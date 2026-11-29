@@ -275,6 +275,7 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
+	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -816,7 +817,9 @@ func pick_up() -> bool:
 ## Nothing while a panel is open.
 func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
-	if crafting_open() or chest_open() or shop_open() or collection_open():
+	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
+	camera.panel_open = panel  # 2-1a: the camera leans toward the mouse only while no panel is open
+	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
 		hud.show_prompt("")

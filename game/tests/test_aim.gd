@@ -177,6 +177,7 @@ func _check_main_aim() -> void:
 	if not check(player != null and player.controls, "main has a local player with controls"):
 		return
 	var spawn: Vector2 = player.sim_position
+	main.camera.lead_on = false  # 2-1a: these check the aim with the camera still; the lean has its own check below
 	var checked: int = 0
 	for win: Vector2i in WINDOWS:
 		root.size = win
@@ -220,6 +221,28 @@ func _check_main_aim() -> void:
 				checked += 1
 			if place == 0 and _centred(main, player):
 				check_eq(seen.size(), 8, "window %s: the viewport edges reach all 8 sectors" % win)
+	# 2-1a: the lean (● gameplay-design §1 R58). The mouse over the view's top-left: once it has eased in, the camera sits
+	# toward it by at most Config.CAMERA_LEAD_MAX_PX, and the aim still points where the mouse is seen.
+	root.size = WINDOWS[0]
+	player.teleport(spawn)
+	main.camera.lead_on = true
+	_move_mouse(Vector2(1, 1))
+	await tree.create_timer(1.0).timeout
+	await tree.physics_frame
+	var lean: Vector2 = main.camera.get_screen_center_position() - player.position
+	check(lean.x < 0.0 and lean.y < 0.0 and lean.length() <= Config.CAMERA_LEAD_MAX_PX + 1.0,
+		"2-1a: the camera leans toward the mouse, weakly (%s)" % lean)
+	check_eq(player.aim_point, main.get_viewport().canvas_transform.affine_inverse() * Aim.window_to_view(Vector2(1, 1),
+		WINDOWS[0]), "2-1a: and the aim is where the mouse is seen")
+	# The shake moves the camera, never the aim (the cursor goes on the wire).
+	var still: Vector2 = player.mouse_world()
+	main.camera.trauma = 1.0
+	for i: int in 10:
+		await await_frames(1)
+		if main.camera.shake != Vector2.ZERO:
+			break
+	check(main.camera.shake != Vector2.ZERO, "2-1a: the camera shakes (%s)" % main.camera.shake)
+	check_eq(player.mouse_world(), still, "2-1a: the shake never moves the aim")
 	note("main aim: %d mouse positions over %d window sizes (view sizes %s)" % [checked, WINDOWS.size(), str(WINDOWS.map(
 		func(w: Vector2i) -> Vector2i: return Aim.view_size(w)))])
 	root.size = old

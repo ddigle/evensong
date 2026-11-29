@@ -1746,3 +1746,42 @@ const HELD_NAME_MS: int = 1500
 const PROMPT_KEY_GAP: int = 3
 ## PROVISIONAL (2-1a, Sfx): a footstep sound every this many px walked (a walk is Config.WALK_SPEED px/s: about 4.5 a second).
 const STEP_PX: float = 16.0
+
+# --- 2-1a hit feel (game-concept §14, core/feel.gd; view only: nothing the simulation or the wire sees) ---------------
+## PROVISIONAL (2-1a, ● gameplay-design §1 R58 "약하게"): the camera leans toward the mouse by this share of the mouse's
+## offset from the screen's middle, at most CAMERA_LEAD_MAX_PX, easing in at CAMERA_LEAD_RATE (per second).
+const CAMERA_LEAD_SHARE: float = 0.15
+const CAMERA_LEAD_MAX_PX: float = 24.0
+const CAMERA_LEAD_RATE: float = 8.0
+## PROVISIONAL (2-1a): the shake. Events add trauma (0..1, falling SHAKE_DECAY_PER_SEC); the camera moves up to
+## SHAKE_MAX_PX x trauma² (whole px), a new random offset every SHAKE_STEP_MS.
+const SHAKE_MAX_PX: float = 6.0
+const SHAKE_DECAY_PER_SEC: float = 2.2
+const SHAKE_STEP_MS: int = 33
+## PROVISIONAL (2-1a): trauma per event: the local player hurt, downed; its own hit landing, killing; the boss hit or
+## killed within SHAKE_NEAR_PX of the local player; its own swing chipping a wall or a tree.
+const SHAKE_HURT: float = 0.5
+const SHAKE_DOWNED: float = 0.8
+const SHAKE_OWN_HIT: float = 0.35
+const SHAKE_OWN_KILL: float = 0.5
+const SHAKE_BOSS_HIT: float = 0.35
+const SHAKE_BOSS_DEATH: float = 1.0
+const SHAKE_CHIP: float = 0.25
+const SHAKE_NEAR_PX: float = 240.0
+## PROVISIONAL (2-1a): the hit pause, view only: a hit foe's picture shakes and (its own hit) the local player's pose holds
+## for this many view syncs (one a tick: about 67 ms).
+const HITSTOP_TICKS: int = 4
+## PROVISIONAL (2-1a): "its own hit" (no client learns who hit whom): the foe is within OWN_HIT_REACH_PX of the local
+## player whose swing landed at most OWN_HIT_TICKS ago.
+const OWN_HIT_REACH_PX: float = 40.0
+const OWN_HIT_TICKS: int = 6
+## PROVISIONAL (2-1a): a damage number rises NUMBER_RISE_PX over NUMBER_MS, fading over the last NUMBER_FADE_SHARE of it;
+## numbers and sparks land up to FEEL_SCATTER_PX off so several on one target do not stack.
+const NUMBER_MS: int = 700
+const NUMBER_RISE_PX: float = 14.0
+const NUMBER_FADE_SHARE: float = 0.35
+const FEEL_SCATTER_PX: int = 3
+## IMPL (2-1a): the effects' z (above every map's figures and marks) and at most this many new ones a frame (a burst of
+## edits cannot flood the screen).
+const FEEL_Z: int = 200
+const FEEL_SPAWNS_PER_FRAME: int = 12
