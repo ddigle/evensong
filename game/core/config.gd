@@ -1734,3 +1734,13 @@ static func safe_radius_px() -> float:
 ## M12a: the safe radius (= the altar light's) at altar tier `tier` (Config.ALTAR_TIER_RADIUS_TILES; tier 0 = safe_radius_px()).
 static func safe_radius_px_at(tier: int) -> float:
 	return float(ALTAR_TIER_RADIUS_TILES[clampi(tier, 0, ALTAR_TIER_RADIUS_TILES.size() - 1)] * TILE)
+
+# --- 2-1a text (game-concept §14) -------------------------------------------------------------------
+## PROVISIONAL (2-1a, not in docs): a top-right note stays this long, fades over its last NOTE_FADE_MS, at most NOTES_SHOWN at once.
+const NOTE_MS: int = 4000
+const NOTE_FADE_MS: int = 600
+const NOTES_SHOWN: int = 4
+## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
+const HELD_NAME_MS: int = 1500
+## PROVISIONAL (2-1a): px between a prompt's [key] and its words.
+const PROMPT_KEY_GAP: int = 3

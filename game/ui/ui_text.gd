@@ -1,0 +1,39 @@
+class_name UiText
+extends RefCounted
+## 2-1a (game-concept §14): the Korean pixel font for code-drawn UI. Galmuri9 by Lee Minseo (SIL OFL 1.1, art/fonts/OFL.txt;
+## every modern Hangul syllable). Drawn at its own pixel size with no antialiasing (the import sets it), so on the 480x270 canvas
+## (● R31) each glyph pixel is one screen pixel. Every string gets a 1 px dark rim (four offsets) so it reads on lit grass and on
+## the evening dark alike.
+
+const FONT: FontFile = preload("res://art/fonts/Galmuri9.ttf")
+## Galmuri9's pixel size (its CSS sets 10px): another size scales the pixel squares unevenly.
+const SIZE: int = 10
+## The baseline sits this far below the top of a line (Galmuri9: ascent 11 at SIZE).
+const ASCENT: int = 9
+const LINE: int = 12
+const INK: Color = Color(0.96, 0.91, 0.78)  # ivory (brief §4 faith row)
+const GOLD: Color = Color(0.93, 0.74, 0.36)
+const DIM: Color = Color(0.72, 0.66, 0.56)
+const RIM: Color = Color(0.08, 0.05, 0.06, 0.92)
+const _RIM_OFFSETS: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1)]
+
+
+static func width(text: String) -> int:
+	return ceili(FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x)
+
+
+## Draws `text` with its top-left at `top_left` (whole pixels), rimmed. `align` 0 = left, 1 = centred on top_left.x,
+## 2 = right-aligned to top_left.x.
+static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color = INK, align: int = 0) -> void:
+	if text.is_empty():
+		return
+	var x: int = top_left.x
+	if align == 1:
+		x -= width(text) / 2
+	elif align == 2:
+		x -= width(text)
+	var base: Vector2 = Vector2(x, top_left.y + ASCENT)
+	var rim: Color = Color(RIM, RIM.a * color.a)
+	for o: Vector2 in _RIM_OFFSETS:
+		ci.draw_string(FONT, base + o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, rim)
+	ci.draw_string(FONT, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, color)
