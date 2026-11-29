@@ -198,7 +198,14 @@ static func _build(a: int) -> void:
 
 
 ## Shows `b` as it is now.
+## 2-1a (Sfx): the HP the sounds last saw (-1 = nothing yet).
+var _snd_hp: int = -1
+
+
 func show_sim(b: BossSim) -> void:
+	if _snd_hp >= 0 and b.hp < _snd_hp:
+		Sfx.play(&"death" if not b.alive() else &"boss_hit", b.pos)  # 2-1a (Sfx)
+	_snd_hp = b.hp
 	position = b.pos.round()
 	anim = b.anim()
 	frame = b.frame()

@@ -1,0 +1,9 @@
+Sound effects in this folder are from three packs by Kenney (www.kenney.nl), all
+Creative Commons Zero (CC0) 1.0: http://creativecommons.org/publicdomain/zero/1.0/
+(checked in each pack's License.txt, 2026-11-29)
+
+- RPG Audio (kenney.nl/assets/rpg-audio): chop, cloth*, drawKnife*, knifeSlice*, handleCoins*, handleSmallLeather*, bookOpen, bookClose
+- Impact Sounds (kenney.nl/assets/impact-sounds): footstep_*, impact*
+- Interface Sounds (kenney.nl/assets/interface-sounds): confirmation_001, pluck_*, glass_*, switch_*
+
+File names are the packs' own. Credit is not required by CC0; we give it anyway.

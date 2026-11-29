@@ -81,6 +81,10 @@ var bar: Node2D
 var halo: Node2D
 var marks: EffectMarks
 var sim_id: int = 0
+## 2-1a (Sfx): the HP and life the sounds last saw of sim `_snd_id` (another sim: nothing on its first look).
+var _snd_id: int = -1
+var _snd_hp: int = 0
+var _snd_alive: bool = true
 ## What is shown (tests read it): the kind, the sheet row (0 south, 1 east, 2 north), the frame (CreatureSim.STAND or a walk frame).
 var kind: StringName = &""
 var row: int = 0
@@ -219,6 +223,14 @@ static func _measure() -> void:
 
 func show_sim(c: CreatureSim) -> void:
 	sim_id = c.id
+	if _snd_id == c.id:
+		if _snd_alive and not c.alive():
+			Sfx.play(&"death", c.pos)
+		elif c.hp < _snd_hp:
+			Sfx.play(&"hit", c.pos)
+	_snd_id = c.id
+	_snd_hp = c.hp
+	_snd_alive = c.alive()
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
 	position = feet

@@ -232,6 +232,14 @@ var walking: bool = false
 var character: Character
 ## Draw between the last two simulation ticks (see the class comment). Off = draw at sim_position.
 var smooth_draw: bool = true
+## 2-1a (Sfx): what the sounds last saw of this player (-1 = nothing yet: the first look plays nothing).
+var _snd_hp: int = -1
+var _snd_life: int = -1
+var _snd_anim: int = -1
+var _snd_tick: int = 0
+var _snd_dash: bool = false
+var _snd_at: Vector2 = Vector2.INF
+var _snd_walked: float = 0.0
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
 var tick_from: Vector2 = Vector2.ZERO
 
@@ -944,6 +952,7 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 
 func _sync_view() -> void:
 	position = sim_position.round()
+	_sounds()
 	character.direction = facing as RigData.Dir
 	character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
@@ -967,6 +976,37 @@ func _sync_view() -> void:
 	else:
 		character.end_action()
 	altar_mark.visible = carrying_altar  # M5b
+
+
+## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
+## walked (grass on the surface, stone below). Nothing on the first look.
+func _sounds() -> void:
+	var first: bool = _snd_hp < 0
+	if not first:
+		if vitals.life != _snd_life and vitals.life != Vitals.Life.ALIVE:
+			Sfx.play(&"death", sim_position)
+		elif vitals.hp < _snd_hp:
+			Sfx.play(&"hurt", sim_position)
+		if vitals.dashing() and not _snd_dash:
+			Sfx.play(&"dash", sim_position)
+		if action_anim >= 0:
+			var ev: StringName = Sfx.action_event(action_anim)
+			var land: int = impact_tick_of(action_item, action_anim) if not action_item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
+			if not ev.is_empty() and from < land and land <= action_tick:
+				Sfx.play(ev, sim_position)
+		if walking and vitals.alive() and _snd_at != Vector2.INF:
+			_snd_walked += minf(sim_position.distance_to(_snd_at), MAX_DRAWN_STEP_PX)
+			if _snd_walked >= Config.STEP_PX:
+				_snd_walked = 0.0
+				var stone: bool = data != null and data.map_id != Config.MAP_SURFACE
+				Sfx.play(&"step_stone" if stone else &"step_grass", sim_position)
+	_snd_hp = vitals.hp
+	_snd_life = vitals.life
+	_snd_dash = vitals.dashing()
+	_snd_anim = action_anim
+	_snd_tick = action_tick
+	_snd_at = sim_position
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a

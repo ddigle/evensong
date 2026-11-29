@@ -274,6 +274,7 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	add_child(hud)
+	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -763,6 +764,7 @@ static func give_requests(item_index: int, count: int, grade: int) -> Array[NetP
 ## Q / E: the hotbar slot left / right (wrapping).
 func select_hotbar(step: int) -> void:
 	var slot: int = posmod(player.inventory.selected + step, player.inventory.hotbar_size)
+	Sfx.ui(&"select")  # 2-1a
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.SELECT, slot))
 	else:

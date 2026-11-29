@@ -176,6 +176,9 @@ var _held_name: String = ""
 var _held_until: int = 0
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
+## 2-1a (Sfx): items held in all and whether a panel was open, as the sounds last saw them (-1: not yet).
+var _snd_items: int = -1
+var _snd_panel: bool = false
 
 
 func _init() -> void:
@@ -243,6 +246,7 @@ func show_prompt(key: String, words: String = "") -> void:
 
 ## 2-1a: a note at the top right for Config.NOTE_MS (the newest at the top, at most Config.NOTES_SHOWN).
 func note(text: String) -> void:
+	Sfx.ui(&"note")
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + Config.NOTE_MS)
 	if _note_texts.size() > Config.NOTES_SHOWN:
@@ -265,11 +269,31 @@ func _text_key() -> String:
 				_held_name = NamesKo.item(s.id, s.grade) if s != null else ""
 				_held_until = now + Config.HELD_NAME_MS
 			_held_key = held
+	_sounds()
 	var anim: bool = now < _held_until
 	for until: int in _note_until:
 		if until - now < Config.NOTE_FADE_MS:
 			anim = true
 	return "%s|%d|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, now / 50 if anim else 0]
+
+
+## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
+func _sounds() -> void:
+	var panel: bool = open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open()
+	if panel != _snd_panel:
+		Sfx.ui(&"open" if panel else &"close")
+		_snd_panel = panel
+	if inventory == null:
+		return
+	var items: int = 0
+	for i: int in inventory.size():
+		var s: ItemStack = inventory.stack_at(i)
+		items += s.count if s != null else 0
+	if _snd_items >= 0 and shop.is_open() and items != _snd_items:
+		Sfx.ui(&"coins")  # a buy or a sell (money is an item)
+	elif _snd_items >= 0 and items > _snd_items:
+		Sfx.ui(&"pickup")
+	_snd_items = items
 
 
 ## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
