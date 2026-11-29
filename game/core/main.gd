@@ -453,6 +453,7 @@ func _physics_process(delta: float) -> void:
 	if player == null or not is_instance_valid(player):
 		return
 	_check_crafting()  # M6b: in a session too
+	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -806,6 +807,68 @@ func pick_up() -> bool:
 	if o.ok() and o.gathered and farming_on:
 		seed_from_wild(player.inventory, o.item)
 	return o.why != WorldItems.WHY_NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+
+
+## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F in pick_up's order (a way to another map, the merchant, a
+## chest, a door, something to pick up, the altar's lift, a revive, the paladin's channel, the prayer), else Tab at a station.
+## Nothing while a panel is open.
+func _show_prompt() -> void:
+	var k: PackedStringArray = prompt_for(player)
+	if crafting_open() or chest_open() or shop_open() or collection_open():
+		k = PackedStringArray()
+	if k.is_empty():
+		hud.show_prompt("")
+	else:
+		hud.show_prompt(k[0], k[1])
+
+
+## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL.
+func prompt_for(p: Player) -> PackedStringArray:
+	var d: WorldData = p.data
+	if d == null:
+		return PackedStringArray()
+	if p.vitals.life == Vitals.Life.DOWN:
+		return PackedStringArray(["F 길게", "포기"])
+	if not p.vitals.alive():
+		return PackedStringArray()
+	if p.prayer_role == Prayer.Role.PRAYING:
+		return PackedStringArray(["F", "기도에서 나가기"])
+	if p.prayer_role == Prayer.Role.MEDITATING:
+		return PackedStringArray(["F", "묵상 끝내기"])
+	if p.carrying_altar:
+		return PackedStringArray(["좌클릭", "제단 내려놓기"])
+	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	var to: int = WorldItems.travel(d, p.sim_position, cell)
+	if to >= 0:
+		return PackedStringArray(["F", "지상으로" if to == Config.MAP_SURFACE else "던전으로"])
+	if d.shop != null and Merchant.at(d, p.sim_position, cell):
+		return PackedStringArray(["F", "상인"])
+	if Storage.chest_for(d, p.sim_position, cell).has_area():
+		return PackedStringArray(["F", "창고"])
+	if Building.door_cell(d, cell) != Walls.NO_CELL:
+		return PackedStringArray(["F", "문"])
+	if WorldItems.pickup_check(d, p.sim_position, cell).is_empty():
+		var what: String = "가방"
+		if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
+			var plant: StringName = WorldItems.gatherable_at(d, cell)
+			var here: Array[WorldData.Drop] = d.drops_at(cell)
+			what = NamesKo.item(plant) if not plant.is_empty() else NamesKo.item(here[0].item, here[0].grade)
+		return PackedStringArray(["F", "줍기 · " + what])
+	if AltarMove.is_altar_cell(d, cell):
+		return PackedStringArray(["F 길게", "제단 들기"])
+	for o: Player in players_on(d.map_id):
+		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
+			return PackedStringArray(["F 길게", "소생"])
+	if p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
+		return PackedStringArray(["F", "정화"])
+	if Prayer.in_circle(d, p.sim_position):
+		if p.class_id() == "cleric":
+			return PackedStringArray(["F", "기도 시작"])
+		var gathering: bool = prayer != null and prayer.data == d and prayer.phase == Prayer.Phase.GATHER
+		return PackedStringArray(["F", "기도 참여" if gathering else "묵상"])
+	if Crafting.station_near(d, p.sim_position) != null:
+		return PackedStringArray(["Tab", "제작"])
+	return PackedStringArray()
 
 
 ## M10b: whether F aimed at tile `c` is taken by something else in a session, as this machine's world has it (what the PICKUP becomes
@@ -1244,6 +1307,7 @@ func note_collection() -> void:
 		before += 1
 		var unit: String = Collection.row_of(id)["unit"]
 		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
+		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), before, Collection.total()])  # 2-1a
 		for which: StringName in Config.COLLECTION_BENEFITS:
 			if Config.COLLECTION_BENEFITS[which] == before:
 				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
@@ -3345,6 +3409,8 @@ func save_now(why: String) -> bool:
 	if not character_name.is_empty() and _character_live:
 		ok = _save_character(why) and ok
 	_since_save = 0
+	if hud != null and why != "quit":
+		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
 	return ok
 
 

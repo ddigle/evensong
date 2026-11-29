@@ -121,6 +121,7 @@ func _check_table() -> void:
 		var def: ItemDB.ItemDef = ItemDB.get_def(id)
 		if not check(def != null and def.id == id, "%s has a definition" % id):
 			continue
+		check(NamesKo.ITEMS.has(id), "2-1a: %s has a Korean name" % id)
 		var seen: int = kinds.get(def.kind, 0)
 		kinds[def.kind] = seen + 1
 		if M7_MATERIALS.has(id):

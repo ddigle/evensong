@@ -168,6 +168,14 @@ var boss_ratio: float = -1.0
 var boss_phase: int = 0
 var boss_exposed: bool = false
 var _shown: String = ""
+## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
+## above the hotbar; the held item's name for a moment after the selection or the held item changes; notes at the top right.
+var prompt: PackedStringArray = PackedStringArray()
+var _held_key: String = ""
+var _held_name: String = ""
+var _held_until: int = 0
+var _note_texts: PackedStringArray = PackedStringArray()  # newest first
+var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 
 
 func _init() -> void:
@@ -222,10 +230,69 @@ func bind_player(p: Player) -> void:
 
 
 func _process(_delta: float) -> void:
-	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key()
+	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key()
 	if key != _shown:
 		_shown = key
 		canvas.queue_redraw()
+
+
+## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
+func show_prompt(key: String, words: String = "") -> void:
+	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+
+
+## 2-1a: a note at the top right for Config.NOTE_MS (the newest at the top, at most Config.NOTES_SHOWN).
+func note(text: String) -> void:
+	_note_texts.insert(0, text)
+	_note_until.insert(0, Time.get_ticks_msec() + Config.NOTE_MS)
+	if _note_texts.size() > Config.NOTES_SHOWN:
+		_note_texts.resize(Config.NOTES_SHOWN)
+		_note_until.resize(Config.NOTES_SHOWN)
+
+
+## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
+func _text_key() -> String:
+	var now: int = Time.get_ticks_msec()
+	while not _note_until.is_empty() and _note_until[-1] <= now:
+		_note_texts.resize(_note_texts.size() - 1)
+		_note_until.resize(_note_until.size() - 1)
+	var held: String = ""
+	if inventory != null:
+		var s: ItemStack = inventory.stack_at(inventory.selected)
+		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
+		if held != _held_key:
+			if not _held_key.is_empty():  # not on the first look: the name shows on a change
+				_held_name = NamesKo.item(s.id, s.grade) if s != null else ""
+				_held_until = now + Config.HELD_NAME_MS
+			_held_key = held
+	var anim: bool = now < _held_until
+	for until: int in _note_until:
+		if until - now < Config.NOTE_FADE_MS:
+			anim = true
+	return "%s|%d|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, now / 50 if anim else 0]
+
+
+## 2-1a: the prompt and the held item's name above the hotbar (not while the inventory grid is open), the notes at the top right.
+func _draw_text() -> void:
+	var view: Vector2i = view_size()
+	var now: int = Time.get_ticks_msec()
+	if inventory != null and not open:
+		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
+		if prompt.size() == 2:
+			var key: String = "[" + prompt[0] + "]"
+			var w: int = UiText.width(key) + Config.PROMPT_KEY_GAP + UiText.width(prompt[1])
+			var x: int = (view.x - w) / 2
+			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
+			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
+			y -= UiText.LINE + 1
+		if now < _held_until and not _held_name.is_empty():
+			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
+	var top: int = 4
+	for i: int in _note_texts.size():
+		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+		UiText.draw(canvas, Vector2i(view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 2)
+		top += UiText.LINE + 1
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.
@@ -483,6 +550,7 @@ func _draw_hud() -> void:
 	_draw_prayer_prompt()  # M10a
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
+	_draw_text()  # 2-1a
 	if inventory == null:
 		return
 	var view: Vector2i = view_size()
