@@ -25,6 +25,10 @@ var bar: Node2D
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
+## 2-1a (Sfx): the HP and life the sounds last saw of sim `_snd_id` (another sim: nothing on its first look).
+var _snd_id: int = -1
+var _snd_hp: int = 0
+var _snd_alive: bool = true
 ## What is shown (tests read it).
 var anim: int = HereticSim.Anim.IDLE
 var frame: int = 0
@@ -66,6 +70,14 @@ static func cell_offset(a: int) -> Vector2i:
 
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
+	if _snd_id == h.id:
+		if _snd_alive and not h.alive():
+			Sfx.play(&"death", h.pos)
+		elif h.hp < _snd_hp:
+			Sfx.play(&"hit", h.pos)
+	_snd_id = h.id
+	_snd_hp = h.hp
+	_snd_alive = h.alive()
 	position = h.pos.round()
 	anim = h.anim()
 	frame = h.frame()

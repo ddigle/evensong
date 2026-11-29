@@ -1744,3 +1744,5 @@ const NOTES_SHOWN: int = 4
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.
 const PROMPT_KEY_GAP: int = 3
+## PROVISIONAL (2-1a, Sfx): a footstep sound every this many px walked (a walk is Config.WALK_SPEED px/s: about 4.5 a second).
+const STEP_PX: float = 16.0
