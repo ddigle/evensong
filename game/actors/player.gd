@@ -245,6 +245,8 @@ var _snd_walked: float = 0.0
 var _snd_hurt: int = 0
 var _hold: int = 0
 var _held_frame: int = -1
+## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
+var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
 var tick_from: Vector2 = Vector2.ZERO
 
@@ -328,8 +330,10 @@ func hold_pose() -> void:
 
 
 ## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 for a player shown from states,
-## which carry no item) came at most `ticks` ago.
+## which carry no item) came at most `ticks` ago: by the action under way, or by the last landing the view saw.
 func landed_within(ticks: int) -> bool:
+	if _land_age <= ticks:
+		return true
 	if action_anim < 0:
 		return false
 	var land: int = _landing_tick()
@@ -1015,6 +1019,7 @@ func _sync_view() -> void:
 ## walked (grass on the surface, stone below). Nothing on the first look.
 func _sounds() -> void:
 	var first: bool = _snd_hp < 0
+	_land_age = mini(_land_age + 1, 1000000)
 	if not first and is_visible_in_tree():  # 2-1a: a hidden map still syncs; nothing from it is heard or shown
 		var downed: bool = vitals.life != _snd_life and vitals.life != Vitals.Life.ALIVE
 		if downed:
@@ -1031,6 +1036,7 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
+				_land_age = action_tick - land
 				if action_anim == RigData.Anim.AXE and data != null \
 						and Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty():
 					Feel.chip(self, action_cell, true)  # 2-1a: a tree takes the swing (its hits are the host's: not in the world)

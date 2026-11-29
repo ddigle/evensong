@@ -89,8 +89,10 @@ func _step(delta: float) -> void:
 	var now: int = Time.get_ticks_msec()
 	if now >= _shake_next_ms:
 		_shake_next_ms = now + Config.SHAKE_STEP_MS
-		var a: float = Config.SHAKE_MAX_PX * trauma * trauma
+		var a: float = maxf(Config.SHAKE_MAX_PX * trauma * trauma, 1.0)
 		shake = Vector2(_rng.randf_range(-a, a), _rng.randf_range(-a, a)).round()
+		if shake == Vector2.ZERO:
+			shake.x = 1.0 if _rng.randi() % 2 == 0 else -1.0  # every step moves at least 1 px while there is trauma
 
 
 ## Closest view centre to `p` that keeps a `view`-sized view inside `area` (centred on an axis where

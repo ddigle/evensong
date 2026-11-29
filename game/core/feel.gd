@@ -6,7 +6,7 @@ extends Node2D
 ##   - a hit spark (art/vfx/hit_spark.png: PixelLab vfx_workbench's impact_burst preset scaled down, assets/concept/03-pixel/
 ##     prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone);
 ##   - the camera shake (PlayerCamera.add_trauma): the local player hurt or downed, its own hit or kill, its own swing chipping
-##     a wall or a tree, the boss hit near it;
+##     a wall or a tree, the boss killed near it;
 ##   - the hit pause, view only: a hit foe's picture shakes for Config.HITSTOP_TICKS syncs (the views keep a count and ask
 ##     jitter()) and, on its own hit, the local player's pose holds as long (Player.hold_pose).
 ## The effects are this node's children in world px, above the maps and unshaded (they read in the dark); only a view on the
@@ -88,12 +88,12 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
-	if me.landed_within(Config.OWN_HIT_TICKS) and far <= Config.OWN_HIT_REACH_PX + (up - BODY_UP):
+	if boss and killed and far <= Config.SHAKE_NEAR_PX:
+		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
+	elif me.landed_within(Config.OWN_HIT_TICKS) and far <= Config.OWN_HIT_REACH_PX + (up - BODY_UP):
 		_live._count(&"own_hit")
 		me.hold_pose()
 		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
-	if boss and far <= Config.SHAKE_NEAR_PX:
-		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH if killed else Config.SHAKE_BOSS_HIT)
 	return Config.HITSTOP_TICKS
 
 
@@ -109,7 +109,7 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	if hp == before and not downed:
 		return
 	if before > hp:
-		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poison else Tone.HURT)
+		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poison and not downed else Tone.HURT)
 	if poison and not downed:
 		return
 	_live._count(&"player_hurt")

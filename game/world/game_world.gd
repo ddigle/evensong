@@ -236,8 +236,9 @@ func set_terrain(v: Vector2i, terrain: int) -> Array[Vector2i]:
 ## edit does not fit the data.
 func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	var altar_before: Rect2i = data.altar_rect
-	# 2-1a (Feel): a wall that takes a swing (its hits go up, or it breaks) shows a chip, on every player's screen.
-	var mined: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.WALL and Walls.is_wall(data, edit.cell)
+	# 2-1a (Feel): a dungeon wall that takes a swing (its hits go up, or it breaks) shows a chip, on every player's screen (not a
+	# built piece taken down or a door opening).
+	var mined: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.WALL and Walls.is_natural(data, edit.cell)
 	var hits_before: int = Walls.hits_at(data, edit.cell) if mined else 0
 	if not EditLog.apply_to_data(data, edit):
 		return false

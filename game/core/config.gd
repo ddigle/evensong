@@ -1754,17 +1754,17 @@ const CAMERA_LEAD_SHARE: float = 0.15
 const CAMERA_LEAD_MAX_PX: float = 24.0
 const CAMERA_LEAD_RATE: float = 8.0
 ## PROVISIONAL (2-1a): the shake. Events add trauma (0..1, falling SHAKE_DECAY_PER_SEC); the camera moves up to
-## SHAKE_MAX_PX x trauma² (whole px), a new random offset every SHAKE_STEP_MS.
+## SHAKE_MAX_PX x trauma² (whole px, at least 1 while there is trauma), a new random offset every SHAKE_STEP_MS.
 const SHAKE_MAX_PX: float = 6.0
 const SHAKE_DECAY_PER_SEC: float = 2.2
 const SHAKE_STEP_MS: int = 33
-## PROVISIONAL (2-1a): trauma per event: the local player hurt, downed; its own hit landing, killing; the boss hit or
-## killed within SHAKE_NEAR_PX of the local player; its own swing chipping a wall or a tree.
+## PROVISIONAL (2-1a): trauma per event: the local player hurt, downed; its own hit landing, killing (the boss too: others'
+## blows on it shake nobody, nine players would keep the screen shaking); the boss killed within SHAKE_NEAR_PX of the local
+## player; its own swing chipping a wall or a tree.
 const SHAKE_HURT: float = 0.5
 const SHAKE_DOWNED: float = 0.8
 const SHAKE_OWN_HIT: float = 0.35
 const SHAKE_OWN_KILL: float = 0.5
-const SHAKE_BOSS_HIT: float = 0.35
 const SHAKE_BOSS_DEATH: float = 1.0
 const SHAKE_CHIP: float = 0.25
 const SHAKE_NEAR_PX: float = 240.0

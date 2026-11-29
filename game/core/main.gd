@@ -818,7 +818,7 @@ func pick_up() -> bool:
 func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
-	camera.panel_open = panel  # 2-1a: the camera leans toward the mouse only while no panel is open
+	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
 	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
