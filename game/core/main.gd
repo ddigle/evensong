@@ -856,11 +856,11 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray(["F", "줍기 · " + what])
 	if AltarMove.is_altar_cell(d, cell):
 		return PackedStringArray(["F 길게", "제단 들기"])
+	if p.purify_on and p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
+		return PackedStringArray(["F", "정화"])
 	for o: Player in players_on(d.map_id):
 		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
 			return PackedStringArray(["F 길게", "소생"])
-	if p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
-		return PackedStringArray(["F", "정화"])
 	if Prayer.in_circle(d, p.sim_position):
 		if p.class_id() == "cleric":
 			return PackedStringArray(["F", "기도 시작"])
@@ -1307,7 +1307,8 @@ func note_collection() -> void:
 		before += 1
 		var unit: String = Collection.row_of(id)["unit"]
 		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
-		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), before, Collection.total()])  # 2-1a
+		if hud != null:
+			hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), before, Collection.total()])  # 2-1a
 		for which: StringName in Config.COLLECTION_BENEFITS:
 			if Config.COLLECTION_BENEFITS[which] == before:
 				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
