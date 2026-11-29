@@ -240,6 +240,13 @@ var _snd_tick: int = 0
 var _snd_dash: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
+## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
+## held by the hit pause (hold_pose) and the action frame it holds.
+var _snd_hurt: int = 0
+var _hold: int = 0
+var _held_frame: int = -1
+## 2-1a (Feel): syncs since the view last saw an action land (a blow that cuts the swing off the same tick still counts).
+var _land_age: int = 1000000
 ## sim_position when the latest tick started: the drawing moves from here to sim_position.
 var tick_from: Vector2 = Vector2.ZERO
 
@@ -309,7 +316,32 @@ func mouse_world() -> Vector2:
 	if test_aim != null:
 		var offset: Vector2 = test_aim
 		return sim_position + offset
-	return get_global_mouse_position()
+	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
+
+
+## 2-1a: the player has moved the mouse at least once (no test aim): the camera may lean toward it (PlayerCamera).
+func mouse_used() -> bool:
+	return test_aim == null and _mouse_moved_msec > -1000000
+
+
+## 2-1a (Feel): its own hit landed: the pose holds for Config.HITSTOP_TICKS syncs.
+func hold_pose() -> void:
+	_hold = Config.HITSTOP_TICKS
+
+
+## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 for a player shown from states,
+## which carry no item) came at most `ticks` ago: by the action under way, or by the last landing the view saw.
+func landed_within(ticks: int) -> bool:
+	if _land_age <= ticks:
+		return true
+	if action_anim < 0:
+		return false
+	var land: int = _landing_tick()
+	return action_tick >= land and action_tick - land <= ticks
+
+
+func _landing_tick() -> int:
+	return impact_tick_of(action_item, action_anim) if not action_item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
 
 ## True while the mouse moved within Config.AIM_HOLD_SEC (always with a test aim).
@@ -970,11 +1002,16 @@ func _sync_view() -> void:
 		character.show_action(RigData.Anim.HURT, mini((Config.HURT_TICKS - vitals.hurt_ticks) / Config.HURT_FRAME_TICKS,
 			RigData.frame_count(RigData.Anim.HURT) - 1))
 	elif action_anim >= 0:
-		character.show_action(action_anim, action_frame())
+		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
+		_held_frame = f
+		character.show_action(action_anim, f)
 	elif channel_tick > 0:
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
+	if action_anim < 0:
+		_held_frame = -1
+	_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 
 
@@ -982,19 +1019,27 @@ func _sync_view() -> void:
 ## walked (grass on the surface, stone below). Nothing on the first look.
 func _sounds() -> void:
 	var first: bool = _snd_hp < 0
-	if not first:
-		if vitals.life != _snd_life and vitals.life != Vitals.Life.ALIVE:
+	_land_age = mini(_land_age + 1, 1000000)
+	if not first and is_visible_in_tree():  # 2-1a: a hidden map still syncs; nothing from it is heard or shown
+		var downed: bool = vitals.life != _snd_life and vitals.life != Vitals.Life.ALIVE
+		if downed:
 			Sfx.play(&"death", sim_position)
 		elif vitals.hp < _snd_hp:
 			Sfx.play(&"hurt", sim_position)
+		if vitals.life == _snd_life or downed:
+			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt, downed)
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
 			var ev: StringName = Sfx.action_event(action_anim)
-			var land: int = impact_tick_of(action_item, action_anim) if not action_item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
+				_land_age = action_tick - land
+				if action_anim == RigData.Anim.AXE and data != null \
+						and Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty():
+					Feel.chip(self, action_cell, true)  # 2-1a: a tree takes the swing (its hits are the host's: not in the world)
 		if walking and vitals.alive() and _snd_at != Vector2.INF:
 			_snd_walked += minf(sim_position.distance_to(_snd_at), MAX_DRAWN_STEP_PX)
 			if _snd_walked >= Config.STEP_PX:
@@ -1003,6 +1048,7 @@ func _sounds() -> void:
 				Sfx.play(&"step_stone" if stone else &"step_grass", sim_position)
 	_snd_hp = vitals.hp
 	_snd_life = vitals.life
+	_snd_hurt = vitals.hurt_ticks
 	_snd_dash = vitals.dashing()
 	_snd_anim = action_anim
 	_snd_tick = action_tick

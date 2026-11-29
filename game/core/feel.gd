@@ -1,0 +1,240 @@
+class_name Feel
+extends Node2D
+## 2-1a (game-concept §14): hit feel, view only (AGENTS.md R58: nothing the simulation, the wire or the host sees; never
+## Engine.time_scale). Main adds one; the views call the static functions below, which do nothing when none is in the tree
+## (tests, tools), like Sfx. What it does:
+##   - a hit spark (art/vfx/hit_spark.png: PixelLab vfx_workbench's impact_burst preset scaled down, assets/concept/03-pixel/
+##     prompts.md 18차) and a damage number rising over whoever lost HP (a heal: a green number, poison: a yellow one alone);
+##   - the camera shake (PlayerCamera.add_trauma): the local player hurt or downed, its own hit or kill, its own swing chipping
+##     a wall or a tree, the boss killed near it;
+##   - the hit pause, view only: a hit foe's picture shakes for Config.HITSTOP_TICKS syncs (the views keep a count and ask
+##     jitter()) and, on its own hit, the local player's pose holds as long (Player.hold_pose).
+## The effects are this node's children in world px, above the maps and unshaded (they read in the dark); only a view on the
+## shown map makes any (shown(): hidden maps still sync). No client learns who hit whom, so "its own hit" is guessed: the foe
+## is within Config.OWN_HIT_REACH_PX of the local player whose swing landed at most Config.OWN_HIT_TICKS ago (PROVISIONAL).
+
+enum Tone { FOE, HURT, HEAL, POISON }
+
+const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
+## The sheet: 3 x 2 cells of 26 x 27, frames left to right then down, 71 ms each (the fifth is blank), the burst's middle
+## at (13, 14) of a cell.
+const SPARK_GRID: Vector2i = Vector2i(3, 2)
+const SPARK_FRAMES: int = 4
+const SPARK_FRAME_MS: int = 71
+const SPARK_ORIGIN: Vector2 = Vector2(13, 14)
+## PROVISIONAL (2-1a): number colours by Tone (ivory on a foe, rust on a player, green heal, the poison yellow of the splash)
+## and spark tints (gold-white on a foe, rust on a player, stone grey and wood brown for chips).
+const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25)]
+const SPARK_FOE: Color = Color.WHITE
+const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
+const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
+const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
+## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
+const BODY_UP: int = 12
+const HEAD_UP: int = 30
+## IMPL (2-1a): a heretic's number starts above its HP bar (Heretic.BAR_Y).
+const FOE_HEAD_UP: int = 36
+
+static var _live: Feel = null
+
+## How many times each event happened (one EVENSONG_FEEL line when the node leaves: the record that the effects fired).
+var played: Dictionary[StringName, int] = {}
+var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
+var _frame: int = -1
+var _spawned: int = 0
+var _chip_frame: int = -1
+
+
+func _init() -> void:
+	name = &"Feel"
+	z_index = Config.FEEL_Z
+	material = FixtureView.unshaded_material()
+	_rng.randomize()
+
+
+func _enter_tree() -> void:
+	_live = self
+
+
+func _exit_tree() -> void:
+	if _live == self:
+		_live = null
+	if not played.is_empty():
+		var parts: PackedStringArray = []
+		for ev: StringName in played:
+			parts.append("%s=%d" % [ev, played[ev]])
+		print("EVENSONG_FEEL " + " ".join(parts))
+
+
+## True when there are effects and `host` is on the shown map.
+static func shown(host: CanvasItem) -> bool:
+	return _live != null and is_instance_valid(_live) and host.is_visible_in_tree()
+
+
+## A foe (heretic, creature, the boss) with feet at `feet` lost `amount` HP (`killed`: to 0; `poison`: a poison tick, which
+## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
+## its HP bar). Returns the hit pause's length (syncs) for the view's shake.
+static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
+		head: int = FOE_HEAD_UP, boss: bool = false) -> int:
+	if not shown(host) or amount <= 0:
+		return 0
+	if poison and not killed:
+		_live._number(feet, head, "%d" % amount, Tone.POISON)
+		return 0
+	_live._count(&"boss_hit" if boss else &"foe_hit")
+	_live._spark(feet - Vector2(0, up), SPARK_FOE)
+	_live._number(feet, head, "%d" % amount, Tone.FOE)
+	var me: Player = local_player()
+	if me == null:
+		return Config.HITSTOP_TICKS
+	var far: float = me.sim_position.distance_to(feet)
+	if boss and killed and far <= Config.SHAKE_NEAR_PX:
+		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
+	elif me.landed_within(Config.OWN_HIT_TICKS) and far <= Config.OWN_HIT_REACH_PX + (up - BODY_UP):
+		_live._count(&"own_hit")
+		me.hold_pose()
+		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
+	return Config.HITSTOP_TICKS
+
+
+## Player `p`'s HP went from `before` to its HP now (`poison`: by its poison tick; `downed`: it just went down).
+static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> void:
+	if not shown(p):
+		return
+	var hp: int = p.vitals.hp
+	var me: bool = p == local_player()
+	if hp > before:
+		_live._number(p.sim_position, HEAD_UP, "+%d" % (hp - before), Tone.HEAL)
+		return
+	if hp == before and not downed:
+		return
+	if before > hp:
+		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poison and not downed else Tone.HURT)
+	if poison and not downed:
+		return
+	_live._count(&"player_hurt")
+	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
+	if me:
+		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
+
+
+## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
+## miner's swing hits a whole patch of walls at once: the first one shows it).
+static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
+	if not shown(host) or _live._chip_frame == Engine.get_process_frames():
+		return
+	_live._chip_frame = Engine.get_process_frames()
+	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	_live._count(&"chip")
+	_live._spark(at, CHIP_WOOD if wood else CHIP_STONE)
+	var me: Player = local_player()
+	if me != null and me.landed_within(Config.OWN_HIT_TICKS) \
+			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:
+		_live._count(&"own_chip")
+		PlayerCamera.add_trauma(Config.SHAKE_CHIP)
+
+
+## A loss of `amount` HP on a foe poisoned now or at the last look is taken for its poison tick (PROVISIONAL: no client sees
+## which; a blow that small on a poisoned foe passes for one too).
+static func poison_tick(poisoned: bool, amount: int) -> bool:
+	return poisoned and amount <= Config.POISON_DAMAGE[Config.POISON_DAMAGE.size() - 1]
+
+
+## The player the shown camera follows (null: none).
+static func local_player() -> Player:
+	var cam: PlayerCamera = PlayerCamera.live()
+	if cam == null or not is_instance_valid(cam.target):
+		return null
+	return cam.target as Player
+
+
+## The x offset of a picture `left` syncs into its hit pause (alternating 1 px; 0 when over).
+static func jitter(left: int) -> Vector2:
+	return Vector2(1.0 if left % 2 == 1 else -1.0, 0.0) if left > 0 else Vector2.ZERO
+
+
+func _count(ev: StringName) -> void:
+	played[ev] = played.get(ev, 0) + 1
+
+
+## False once Config.FEEL_SPAWNS_PER_FRAME effects started this frame.
+func _room() -> bool:
+	var f: int = Engine.get_process_frames()
+	if f != _frame:
+		_frame = f
+		_spawned = 0
+	_spawned += 1
+	return _spawned <= Config.FEEL_SPAWNS_PER_FRAME
+
+
+func _scatter() -> Vector2:
+	return Vector2(_rng.randi_range(-Config.FEEL_SCATTER_PX, Config.FEEL_SCATTER_PX),
+		_rng.randi_range(-Config.FEEL_SCATTER_PX, Config.FEEL_SCATTER_PX))
+
+
+func _spark(at: Vector2, tint: Color) -> void:
+	if not _room():
+		return
+	var s: Spark = Spark.new()
+	s.position = (at + _scatter()).round()
+	s.modulate = tint
+	add_child(s)
+
+
+func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
+	if not _room():
+		return
+	_count(&"number")
+	var n: Number = Number.new()
+	n.text = text
+	n.colour = TONE_COLOURS[tone]
+	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
+	n.position = n.start
+	add_child(n)
+
+
+## One hit spark: plays its frames once and goes.
+class Spark:
+	extends Sprite2D
+
+	var _born: int = Time.get_ticks_msec()
+
+	func _init() -> void:
+		texture = Feel.SPARK
+		hframes = Feel.SPARK_GRID.x
+		vframes = Feel.SPARK_GRID.y
+		centered = false
+		offset = -Feel.SPARK_ORIGIN
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		var f: int = (Time.get_ticks_msec() - _born) / Feel.SPARK_FRAME_MS
+		if f >= Feel.SPARK_FRAMES:
+			queue_free()
+		else:
+			frame = f
+
+
+## One damage number (Galmuri9, UiText): rises easing out, fades at the end, goes.
+class Number:
+	extends Node2D
+
+	var text: String = ""
+	var colour: Color = Color.WHITE
+	var start: Vector2 = Vector2.ZERO
+	var _born: int = Time.get_ticks_msec()
+
+	func _init() -> void:
+		use_parent_material = true
+
+	func _process(_delta: float) -> void:
+		var t: float = float(Time.get_ticks_msec() - _born) / Config.NUMBER_MS
+		if t >= 1.0:
+			queue_free()
+			return
+		var rise: float = 1.0 - pow(1.0 - t, 3.0)
+		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round()
+		modulate.a = clampf((1.0 - t) / Config.NUMBER_FADE_SHARE, 0.0, 1.0)
+
+	func _draw() -> void:
+		UiText.draw(self, Vector2i(0, -UiText.LINE), text, colour, 1)

@@ -29,6 +29,9 @@ var sim_id: int = 0
 var _snd_id: int = -1
 var _snd_hp: int = 0
 var _snd_alive: bool = true
+## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
+var _snd_poisoned: bool = false
+var _hitstop: int = 0
 ## What is shown (tests read it).
 var anim: int = HereticSim.Anim.IDLE
 var frame: int = 0
@@ -70,14 +73,22 @@ static func cell_offset(a: int) -> Vector2i:
 
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
-	if _snd_id == h.id:
+	if _snd_id == h.id and is_visible_in_tree():
+		var lost: int = _snd_hp - h.hp
 		if _snd_alive and not h.alive():
 			Sfx.play(&"death", h.pos)
-		elif h.hp < _snd_hp:
+		elif lost > 0:
 			Sfx.play(&"hit", h.pos)
+		if lost > 0:
+			_hitstop = Feel.foe_hit(self, h.pos, lost, not h.alive(), Feel.poison_tick(_snd_poisoned or h.poisoned(), lost))
+	elif _snd_id != h.id:
+		_hitstop = 0
 	_snd_id = h.id
 	_snd_hp = h.hp
 	_snd_alive = h.alive()
+	_snd_poisoned = h.poisoned()
+	rig.position = Feel.jitter(_hitstop)
+	_hitstop = maxi(_hitstop - 1, 0)
 	position = h.pos.round()
 	anim = h.anim()
 	frame = h.frame()

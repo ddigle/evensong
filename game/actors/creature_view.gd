@@ -85,6 +85,9 @@ var sim_id: int = 0
 var _snd_id: int = -1
 var _snd_hp: int = 0
 var _snd_alive: bool = true
+## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
+var _snd_poisoned: bool = false
+var _hitstop: int = 0
 ## What is shown (tests read it): the kind, the sheet row (0 south, 1 east, 2 north), the frame (CreatureSim.STAND or a walk frame).
 var kind: StringName = &""
 var row: int = 0
@@ -223,14 +226,23 @@ static func _measure() -> void:
 
 func show_sim(c: CreatureSim) -> void:
 	sim_id = c.id
-	if _snd_id == c.id:
+	if _snd_id == c.id and is_visible_in_tree():
+		var lost: int = _snd_hp - c.hp
 		if _snd_alive and not c.alive():
 			Sfx.play(&"death", c.pos)
-		elif c.hp < _snd_hp:
+		elif lost > 0:
 			Sfx.play(&"hit", c.pos)
+		if lost > 0:
+			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), Feel.poison_tick(_snd_poisoned or c.poisoned(), lost),
+				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4)
+	elif _snd_id != c.id:
+		_hitstop = 0
 	_snd_id = c.id
 	_snd_hp = c.hp
 	_snd_alive = c.alive()
+	_snd_poisoned = c.poisoned()
+	rig.position = Feel.jitter(_hitstop)
+	_hitstop = maxi(_hitstop - 1, 0)
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
 	position = feet

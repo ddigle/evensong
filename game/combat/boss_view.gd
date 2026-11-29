@@ -44,6 +44,9 @@ const ACTION_AT: Vector2i = Vector2i(4, 6)
 ## gap over it (rows), their lift over a heretic's (EffectMarks.MARK_Y): the icons' bottom row MARKS_GAP rows clear of the hood.
 const TALLEST_PX: int = 45
 const MARKS_GAP: int = 2
+## IMPL (2-1a, Feel): the hit spark's height on the body and where its damage number starts (px up from the feet).
+const FEEL_BODY_UP: int = 22
+const FEEL_HEAD_UP: int = TALLEST_PX + 4
 const MARKS_LIFT: int = TALLEST_PX + MARKS_GAP + EffectMarks.MARK_Y + EffectMarks.SIZE
 ## A mask pixel at least this opaque burns (FixtureView's rule).
 const GLOW_MIN_ALPHA: int = 128
@@ -200,12 +203,20 @@ static func _build(a: int) -> void:
 ## Shows `b` as it is now.
 ## 2-1a (Sfx): the HP the sounds last saw (-1 = nothing yet).
 var _snd_hp: int = -1
+## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
+var _snd_poisoned: bool = false
+var _hitstop: int = 0
 
 
 func show_sim(b: BossSim) -> void:
-	if _snd_hp >= 0 and b.hp < _snd_hp:
+	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
 		Sfx.play(&"death" if not b.alive() else &"boss_hit", b.pos)  # 2-1a (Sfx)
+		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
+			_snd_hp - b.hp), FEEL_BODY_UP, FEEL_HEAD_UP, true)
 	_snd_hp = b.hp
+	_snd_poisoned = b.poisoned()
+	rig.position = Feel.jitter(_hitstop)
+	_hitstop = maxi(_hitstop - 1, 0)
 	position = b.pos.round()
 	anim = b.anim()
 	frame = b.frame()
