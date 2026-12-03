@@ -911,3 +911,25 @@ brief §5.6 ? 동작 중 다른 표식(R25)을 정하기 위해, 5~7차 표식 �
 2. `render` patch: `{"op": "scale", "factor": 0.45}`, `{"op": "retime", "frames": 6, "keep": "duration"}`, `layers.sparks.count` = 6, `fit_canvas: true` → 26×27
 3. `render` patch: `{"op": "retime", "frames": 5, "keep": "speed"}`, `layers.ring.life` = [0, 1], `layers.sparks.lifespan` = 1.0 → 5장 14 fps(마지막 장은 빈 끝)
 4. `export --name evensong_hit_spark` → 시트 78×54(26×27 칸 3×2, 원점 13,14) = `game/art/vfx/hit_spark.png`. 게임은 앞 4장을 71 ms씩 쓰고, 플레이어가 맞을 때는 녹빛, 벽·나무 파편은 회색·갈색으로 물들인다(`core/feel.gd`)
+
+## PixelLab 19차 (2026-12-04, 캐릭터 화풍 시안 5방향, 40회 사용)
+
+사람이 지금 캐릭터 디자인이 마음에 들지 않는다고 해서, 화풍 방향 다섯 가지를 같은 세 사람으로 그려 비교했다. 사람이 "필요한 만큼 쓰라"고 정함(2026-12-04). 잔액 1,970 → 1,930. Tiny Farm 등 다른 사람 그림은 넣지 않았다(글만).
+
+- 캐릭터: `create_character` `mode: "v3"`, `view: "low top-down"`, 방향마다 3명 × 2회 = 30회. 사람 설명은 공통이고 끝에 화풍 문장만 바꿨다
+  - 팔라딘: "a young woman paladin with tan brown skin and short black hair, steel plate armour over a red tabard (plain, no emblem or symbol), carrying a big round plain steel shield on her left arm and a short sword." (E는 tabard 대신 "under a long flowing red cloak")
+  - 성직자: "an old male cleric with pale skin, white beard and bald head, cream and gold robe, a glowing golden ring of light floating above his head (plain ring, no symbol), holding a wooden staff." (E는 "a long flowing cream hooded cloak with gold trim")
+  - 광부: "a stocky young male miner with freckles and messy ginger hair, leather apron over a green shirt, brown boots, a pickaxe held over his shoulder." (E는 "a short green hooded cloak over a leather apron")
+- 걷기: 팔라딘마다 템플릿 `walking-6-frames` 남·동 = 10회
+
+| 방향 | size · outline · detail | 화풍 문장 | 잰 키 | 팔라딘 / 성직자 / 광부 character id |
+|---|---|---|---|---|
+| A 아기자기 정석 | 24 · single color outline · low | cute chibi, about two heads tall with a very big head and tiny body, bright cheerful saturated cozy farm-game colours, clean simple shapes, few colours, friendly big eyes | 22px | `b34cdd22-3232-4f36-8011-46570bbfc9d8` / `921f51f9-04cd-41f5-9cbc-0ee279aa2b88` / `eb3b9435-c582-4076-babf-e2eca7058318` |
+| B 땅딸막 협동 | 32 · single color black outline · medium | chunky chibi with a huge head and short stubby limbs, thick dark outline, bold flat colour blocks, strong readable silhouette, slightly dark moody colours lit warmly | 29~31px | `1988762d-30a5-4d06-85b9-dae2af69e5ff` / `378bc967-886b-4bf8-b7ae-8f7c7ad7a955` / `85cf14cc-9ee6-4223-91af-95a5f91473dc` |
+| C 고밀도 따뜻함 | 40 · selective outline · high | stylised but detailed, about three heads tall, rich warm colours with soft shading and highlights, expressive face, lots of small costume detail | 36~38px | `26826cc0-1f2a-4cc2-93f4-2f102a6824f4` / `7cdda4b3-ebb5-42f6-ab22-2b96aeace666` / `1a718d75-e4ab-48da-9687-14575093b85b` |
+| D 음울한 중세 | 36 · single color outline · medium | grim medieval style, about three heads tall, believable proportions, muted desaturated earthy colours (ash, leather, mud, rust, candle gold), worn and dented gear, gritty dark fantasy | 32~34px | `c84fa3d2-9f99-4d57-8965-82fb20666122` / `fe1bd57b-ee4d-4255-af8b-5b439f9f667b` / `0ae14f97-b5a0-4489-916d-7efe93b73d26` |
+| E 망토 실루엣 | 32 · selective outline · low | minimal silhouette style, small head, long cloak covering most of the body, very limited palette of about six flat colours, gold trim accents, simple face, elegant and mysterious | 26~30px | `95c787e1-d280-483e-ae99-8559da2edda2` / `00e1b1d6-ddf6-4680-9f0b-3174a557bc9f` / `e6873068-6e16-4544-ae97-5354f781a52e` |
+
+결과: `style_drafts_v01_lineup.png`(남·동·북, 4배, 맨 위는 지금 캐릭터), `style_drafts_v01_map.png`(제단 옆 1배를 3배로, 오른쪽 끝은 지금 팔라딘), `style_drafts_v01_walk.gif`·`_walk_strip.png`(팔라딘 걷기 남·동). 만든 스크립트는 `tools/art/style_drafts.py`.
+- 본 것: 다섯 방향 모두 사람마다 얼굴·머리·피부가 달라 지금의 "같은 아이 다섯"보다 낫다. E는 "6색"이라고 썼지만 34~54색이 나왔다(색 줄이기는 생성 뒤 `reduce_colors`)
+- 남은 흠(동작): 템플릿 걷기가 손에 든 장비를 프레임마다 잃는다(B 남쪽 앞 세 장에 방패·칼이 없음, D 동쪽 방패가 한 장에만, A 방패가 장마다 모양이 바뀜). 화풍과 상관없이 장비는 레이어로 따로 붙이거나(R21·R27) v3 동작으로 그려야 한다
