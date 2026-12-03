@@ -1301,7 +1301,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, dmg, p.get_instance_id())
-				knock_creature(c, c.pos - p.sim_position, dir)  # 2-1b
+				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 		if boss != null:
 			boss.melee(p, dir, a.reach, a.arc_deg, dmg, BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
@@ -1443,9 +1443,10 @@ func knock_heretic(h: HereticSim, away: Vector2, fallback: Vector2) -> void:
 		count("knocked")
 
 
-## 2-1b: the same for creature `c` (Creatures.push).
-func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2) -> void:
-	if Config.HIT_PUSH_PX <= 0.0 or not c.alive():
+## 2-1b: the same for creature `c` (Creatures.push) hit by the player with node instance id `by`: never a rare creature shut out to
+## them (Creatures.shut_out: only the archer's blows touch one).
+func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -> void:
+	if Config.HIT_PUSH_PX <= 0.0 or not c.alive() or Creatures.shut_out(c, by):
 		return
 	herd.push(c, away.normalized() if away.length_squared() > 0.0001 else fallback, Config.HIT_PUSH_PX)
 	count("knocked")
@@ -1948,7 +1949,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if cr != null:
 			hit_creature(cr, s.damage, s.owner_id)
 			if not Skills.ALL.has(s.item):
-				knock_creature(cr, s.dir, s.dir)  # 2-1b
+				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
