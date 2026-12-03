@@ -183,6 +183,13 @@ var altar_hold_ticks: int = 0
 var altar_set_down_failed: bool = false
 var altar_mark: AltarMark
 var _channel_pending: bool = false
+## 2-1b: the input buffer: ticks left for a click, Space and a skill key (0 = none held) and which skill key (BUFFER_KEY_1 = key 1, else
+## the Skills.Slot of key 2 3 R).
+var _buffer_use: int = 0
+var _buffer_dash: int = 0
+var _buffer_skill: int = 0
+var _buffer_skill_key: int = -1
+const BUFFER_KEY_1: int = -2
 var ui_locked: bool = false
 var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
@@ -518,6 +525,29 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
+	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
+	# as pressed, so a refusal still shows).
+	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive() or vitals.staggered():
+		clear_input_buffer()
+	else:
+		var act_ready: bool = not vitals.dashing() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
+		var dash_ready: bool = not vitals.dashing() and vitals.dash_cooldown <= 1 and vitals.stamina >= Config.DASH_STAMINA 			and (action_anim < 0 or action_tick + 1 >= action_ticks(action_anim) 				or (Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick + 1 >= Config.DASH_CANCEL_FROM_TICK))
+		var hold: int = maxi(Config.INPUT_BUFFER_TICKS, 1)  # 1 = goes through at once (no buffer)
+		if dash:
+			_buffer_dash = hold
+		dash = _buffer_fires(_buffer_dash, dash_ready)
+		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
+		if use_pressed:
+			_buffer_use = hold
+		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash)  # the dash wins a tick (PlayerSim), the click waits it out
+		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
+		if skill or skill_slot >= 0:
+			_buffer_skill = hold
+			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
+		var skill_fires: bool = _buffer_fires(_buffer_skill, act_ready and not dash)
+		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
+		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
+		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 0)
 	f.dash = dash
 	f.interact = interact
 	f.aim = Combat.aim_code(mouse - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
@@ -901,6 +931,19 @@ func action_frame() -> int:
 ## How many simulation ticks body action `anim` lasts.
 static func action_ticks(anim: int) -> int:
 	return PlayerSim.action_ticks(anim)
+
+
+## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered.
+func clear_input_buffer() -> void:
+	_buffer_use = 0
+	_buffer_dash = 0
+	_buffer_skill = 0
+	_buffer_skill_key = -1
+
+
+## 2-1b: a held press with `left` ticks goes through now: it can start (`ready`), or this is its last tick.
+static func _buffer_fires(left: int, ready: bool) -> bool:
+	return left > 0 and (ready or left == 1)
 
 
 func _process(_delta: float) -> void:

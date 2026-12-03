@@ -1297,9 +1297,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
 				hit_heretic(h, dmg, p.get_instance_id())
+				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
 				hit_creature(c, dmg, p.get_instance_id())
+				knock_creature(c, c.pos - p.sim_position, dir)  # 2-1b
 		if boss != null:
 			boss.melee(p, dir, a.reach, a.arc_deg, dmg, BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
@@ -1432,10 +1434,27 @@ func slam(p: Player, radius: float, damage: int, push: float) -> int:
 	return n
 
 
+## 2-1b: a basic weapon hit's knockback (Config.HIT_PUSH_PX, enemies only): heretic `h`, still alive, is pushed `away` (any length;
+## `fallback` when it is zero: the swing's or shot's direction) like the slam's push (_push: walls and the light stop it).
+func knock_heretic(h: HereticSim, away: Vector2, fallback: Vector2) -> void:
+	if Config.HIT_PUSH_PX <= 0.0 or not h.alive():
+		return
+	if _push(h, away.normalized() if away.length_squared() > 0.0001 else fallback, Config.HIT_PUSH_PX, false) > 0.0:
+		count("knocked")
+
+
+## 2-1b: the same for creature `c` (Creatures.push).
+func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2) -> void:
+	if Config.HIT_PUSH_PX <= 0.0 or not c.alive():
+		return
+	herd.push(c, away.normalized() if away.length_squared() > 0.0001 else fallback, Config.HIT_PUSH_PX)
+	count("knocked")
+
+
 ## M9a: moves heretic `h` up to `dist` px along unit vector `dir`, a px at a time, stopping where its feet could not stand
 ## (Movement.can_stand: walls, faces, blocking placeables, the map's edge) or (unless Config.HERETIC_ENTERS_LIGHT) would touch the
 ## light. Returns how far it went.
-func _push(h: HereticSim, dir: Vector2, dist: float) -> float:
+func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
 	var steps: int = ceili(dist)
 	for i: int in steps:
@@ -1447,7 +1466,7 @@ func _push(h: HereticSim, dir: Vector2, dist: float) -> float:
 			break
 		h.pos = next
 		gone += step
-	if gone > 0.0:
+	if gone > 0.0 and counted:
 		count("pushed")
 	return gone
 
@@ -1921,11 +1940,15 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		var h: HereticSim = heretic_at(s.pos)
 		if h != null:
 			hit_heretic(h, s.damage, s.owner_id)
+			if not Skills.ALL.has(s.item):
+				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
 			_stop(s, "heretic")
 			return edits
 		var cr: CreatureSim = creature_at(s.pos)  # M11a
 		if cr != null:
 			hit_creature(cr, s.damage, s.owner_id)
+			if not Skills.ALL.has(s.item):
+				knock_creature(cr, s.dir, s.dir)  # 2-1b
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):

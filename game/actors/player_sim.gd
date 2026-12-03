@@ -24,7 +24,7 @@ extends RefCounted
 ## down its invulnerability, dash cooldown and stamina wait / regen; a dash in progress moves it at
 ## Config.DASH_SPEED with Movement's collision and does nothing else; a stagger (hurt) keeps it from
 ## moving, starting an action or dashing; a frame's dash starts one (stamina, cooldown) when no action
-## plays. Damage is hurt() (from outside: the heretic's knife, combat/arena.gd).
+## plays (2-1b: or cuts the playing one off, CUT, dash_can_cut). Damage is hurt() (from outside: the heretic's knife, combat/arena.gd).
 ##
 ## M6a: the Vitals hold the effects too (a buff raising the walking speed, poison taking HP every interval:
 ## items/potions.gd, Config "M6a"); an alive player counts them down first thing (_tick_effects), so the
@@ -97,6 +97,11 @@ func busy_next() -> bool:
 	return action >= 0 and action_tick + 1 < action_ticks(action)
 
 
+## 2-1b: a dash may start as far as the playing action goes (none, or Config.DASH_CANCEL_FROM_TICK reached).
+func dash_can_cut() -> bool:
+	return action < 0 or (Config.DASH_CANCEL_FROM_TICK >= 0 and action_tick >= Config.DASH_CANCEL_FROM_TICK)
+
+
 ## The current frame of the playing action (0 when none).
 func action_frame() -> int:
 	return action_tick / Config.ACTION_FRAME_TICKS if action >= 0 else 0
@@ -137,6 +142,8 @@ const POISON_TICK: int = 1024
 const CHANNEL_STARTED: int = 2048
 const CHANNEL_DONE: int = 4096
 const CHANNEL_BROKEN: int = 8192
+## 2-1b: a dash cut the playing action off this frame (Config.DASH_CANCEL_FROM_TICK; with DASHED).
+const CUT: int = 16384
 
 ## M5b: `channel` (the frame starts the purification channel: the caller checked the class and the ground,
 ## Purify.channel_refusal; M5c: the host decides it for every member, SessionHost._channel). It starts only standing free (no move, dash, use, action, stagger) and
@@ -215,7 +222,11 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		walking = false
 		events |= CHANNEL_STARTED
 		return events
-	if dash and action < 0 and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA:
+	if dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA:
+		if action >= 0:
+			action = -1  # 2-1b: the dash cancels the playing action (its impact frame never comes, like a hit's cut)
+			action_tick = 0
+			events |= CUT
 		vit.stamina -= Config.DASH_STAMINA
 		vit.stamina_wait = Config.STAMINA_REGEN_DELAY_TICKS
 		vit.regen_tick = 0

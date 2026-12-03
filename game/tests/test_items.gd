@@ -84,6 +84,7 @@ func run() -> Array[String]:
 	_check_full()
 	_check_remove_split_move()
 	_check_hotbar()
+	_check_swap()
 	_check_hud_layout()
 	_check_give_flag()
 	await _check_main_keys()
@@ -434,6 +435,34 @@ func _check_remove_split_move() -> void:
 	check(not inv.move(2, 0), "move from an empty slot")
 	check(not inv.move(0, 0), "move onto itself")
 	check(not inv.move(0, 7), "move out of range")
+
+
+## 2-1b: X (Main.swap_slot): from anything else to the class weapon (any tier); from the weapon back to the slot X remembered, if it
+## still holds something; no weapon: nothing.
+func _check_swap() -> void:
+	var inv: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
+	check_eq(Main.swap_slot(inv, "paladin", -1), -1, "X with no weapon: nothing")
+	inv.add(&"hoe", 1)
+	inv.add(&"bow", 1)
+	inv.add(&"sword_t1", 1)
+	var sword: int = slot_of_item(inv, &"sword_t1")
+	check_eq(Main.weapon_slot(inv, "paladin"), sword, "the paladin's weapon: the tier-1 sword before another class's bow")
+	check_eq(Main.weapon_slot(inv, "miner"), slot_of_item(inv, &"bow"), "no class weapon: the first weapon")
+	inv.select(slot_of_item(inv, &"hoe"))
+	check_eq(Main.swap_slot(inv, "paladin", -1), sword, "X holding the hoe: the sword")
+	inv.select(sword)
+	check_eq(Main.swap_slot(inv, "paladin", slot_of_item(inv, &"hoe")), slot_of_item(inv, &"hoe"), "X holding the sword: back to the hoe")
+	check_eq(Main.swap_slot(inv, "paladin", -1), -1, "X holding the sword, nothing remembered: nothing")
+	var empty: int = inv.hotbar_size - 1
+	check_eq(Main.swap_slot(inv, "paladin", empty), -1, "the remembered slot emptied: nothing")
+
+
+static func slot_of_item(inv: Inventory, id: StringName) -> int:
+	for i: int in inv.hotbar_size:
+		var st: ItemStack = inv.stack_at(i)
+		if st != null and st.id == id:
+			return i
+	return -1
 
 
 func _check_hotbar() -> void:
