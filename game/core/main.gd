@@ -200,6 +200,8 @@ var altar_moves: int = 0
 var _respawn_waiting: Dictionary[int, bool] = {}
 var _gave: bool = false
 var _debug_action: int = 0
+## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
+var _last_tool_slot: int = -1
 ## M7b (offline): a forest per map (its trees' swings, its stumps' regrowth); the selected piece's ghost.
 var forests: Dictionary[int, Forest] = {}
 var trees_on: bool = false
@@ -710,6 +712,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+	elif event.is_action_pressed(&"hotbar_swap"):
+		swap_hotbar()  # 2-1b
 	elif event.is_action_pressed(&"toggle_inventory"):
 		toggle_tab()
 	elif event.is_action_pressed(&"craft_hand"):
@@ -764,12 +768,57 @@ static func give_requests(item_index: int, count: int, grade: int) -> Array[NetP
 
 ## Q / E: the hotbar slot left / right (wrapping).
 func select_hotbar(step: int) -> void:
-	var slot: int = posmod(player.inventory.selected + step, player.inventory.hotbar_size)
+	_select_slot(posmod(player.inventory.selected + step, player.inventory.hotbar_size))
+
+
+## 2-1b (gameplay-design §1 ●, R58): X = the weapon <-> the last other thing held. Holding something else it goes to the weapon
+## (remembering that slot); holding the weapon it goes back to the remembered slot. Nothing to swap to: nothing happens.
+func swap_hotbar() -> void:
+	var inv: Inventory = player.inventory
+	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
+		_last_tool_slot = inv.selected
+	var to: int = swap_slot(inv, player.class_id(), _last_tool_slot)
+	if to >= 0:
+		_select_slot(to)
+
+
+## 2-1b: the hotbar slot X selects from inventory `inv` of class `class_id` (-1 = none): the weapon slot (weapon_slot) unless that
+## is selected, then `last_tool` if it still holds something that is not the weapon.
+static func swap_slot(inv: Inventory, class_id: String, last_tool: int) -> int:
+	var weapon: int = weapon_slot(inv, class_id)
+	if weapon < 0:
+		return -1
+	if inv.selected != weapon:
+		return weapon
+	if last_tool < 0 or last_tool >= inv.hotbar_size or last_tool == weapon or inv.stack_at(last_tool) == null:
+		return -1
+	return last_tool
+
+
+## 2-1b: the hotbar slot of the class weapon (any tier, Gear.base), else of the first weapon (Combat.attack_for); -1 = none.
+static func weapon_slot(inv: Inventory, class_id: String) -> int:
+	var own: StringName = Combat.class_weapon(class_id)
+	var first: int = -1
+	for i: int in inv.hotbar_size:
+		var st: ItemStack = inv.stack_at(i)
+		if st == null or Combat.attack_for(st.id) == null:
+			continue
+		if not own.is_empty() and Gear.base(st.id) == own:
+			return i
+		if first < 0:
+			first = i
+	return first
+
+
+func _select_slot(slot: int) -> void:
+	var inv: Inventory = player.inventory
+	if inv.selected != weapon_slot(inv, player.class_id()) and inv.selected_stack() != null:
+		_last_tool_slot = inv.selected  # 2-1b: what X goes back to
 	Sfx.ui(&"select")  # 2-1a
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.SELECT, slot))
 	else:
-		player.inventory.select(slot)
+		inv.select(slot)
 
 
 ## F: pick up what lies on the target tile (offline: at once; in a session: a request). M4a: not while

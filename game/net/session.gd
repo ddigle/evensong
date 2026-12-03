@@ -294,7 +294,7 @@ func take_local_token() -> bool:
 
 
 ## Queues a request of the local player (a frame whose op and fields are set; PICKUP and DROP take
-## the target tile when the frame is built). A client applies a hotbar selection at once (predicted);
+## the target tile when the frame is built). A hotbar selection is applied at once (predicted; 2-1b: the host's too);
 ## everything else waits for the host. At most Config.NET_LOCAL_OPS_MAX wait; one beyond that is
 ## dropped and logged ("request_dropped").
 func queue_op(op_frame: NetProtocol.InputFrame) -> void:
@@ -303,7 +303,8 @@ func queue_op(op_frame: NetProtocol.InputFrame) -> void:
 	if local_ops.size() >= Config.NET_LOCAL_OPS_MAX:
 		log_event("request_dropped", "%s: %d requests already waiting" % [op_frame.describe_op(), local_ops.size()])
 		return
-	if role == Role.CLIENT and op_frame.op == NetProtocol.Op.SELECT and local != null:
+	# 2-1b: the host's own selection is applied at once too, so several wheel notches in one frame step from each other.
+	if op_frame.op == NetProtocol.Op.SELECT and local != null:
 		local.player.inventory.select(op_frame.slot)
 	local_ops.append(op_frame)
 

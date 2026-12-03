@@ -237,12 +237,23 @@ const STAMINA_REGEN_DELAY_TICKS: int = 30
 ## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /
 ## fixture / altar collision as walking (Movement.step), cannot start again for DASH_COOLDOWN_TICKS,
 ## and while it lasts the player takes no damage when DASH_INVULNERABLE. It does not start during a
-## body action, a stagger or while down.
+## stagger or while down. 2-1b: during a body action see DASH_CANCEL_FROM_TICK.
 const DASH_STAMINA: int = 35
 const DASH_TICKS: int = 10
 const DASH_SPEED: float = 240.0
 const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
+## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
+## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
+## frame never comes; a skill's cost stays spent). 0 = at any time; -1 = never (the M4 rule: no dash during an action).
+const DASH_CANCEL_FROM_TICK: int = 0
+## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
+## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
+const INPUT_BUFFER_TICKS: int = 12
+## PROVISIONAL (2-1b knockback, user 2026-12-03: enemies only, a little; ○ gameplay-design §2.4): a player's basic weapon hit (a swing,
+## an arrow or bolt, not a skill) pushes a heretic or a creature still alive this many px away (walls and the light stop it, as the
+## slam's push). The boss and players are never pushed. 0 = off.
+const HIT_PUSH_PX: float = 4.0
 ## PROVISIONAL (not in docs): a hit staggers a player for HURT_TICKS (no moving, no new action or dash;
 ## the playing action is cut off) while base_body_v02_hurt plays at HURT_FRAME_TICKS a frame, and no
 ## further damage lands for HURT_INVULN_TICKS. The heretic uses the same stagger rule

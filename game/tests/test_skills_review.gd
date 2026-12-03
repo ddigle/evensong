@@ -19,6 +19,7 @@ const HEALING: StringName = &"potion_healing"
 
 func run() -> Array[String]:
 	_check_dash_refuses()
+	_check_input_buffer()
 	_check_heal_fizzles()
 	_check_heal_threat_paths()
 	_check_ward_while_down()
@@ -75,6 +76,12 @@ static func _stand(p: Player) -> int:
 	return p.step_frame(NetProtocol.InputFrame.new(), 1.0 / 60.0)
 
 
+## 2-1b: one tick with no key pressed, made by make_frame (a press held in the input buffer may start).
+static func _stand_buffered(p: Player) -> int:
+	p.begin_tick()
+	return p.step_frame(p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, false, false), 1.0 / 60.0)
+
+
 ## Presses key `slot` with the mouse at `mouse` (optionally with the dash) and steps one tick. Returns the frame.
 static func _key(p: Player, slot: int, mouse: Vector2, dash: bool = false) -> NetProtocol.InputFrame:
 	p.begin_tick()
@@ -102,15 +109,69 @@ func _check_dash_refuses() -> void:
 	var why: Array[String] = []
 	m.skill_refused.connect(func(_slot: int, _id: StringName, w: String) -> void: why.append(w))
 	var f: NetProtocol.InputFrame = _key(m, Skills.Slot.IDENTITY, m.sim_position + Vector2(20, 0), true)
-	check(f.anim < 0 and f.op == NetProtocol.Op.NONE and f.skill.is_empty() and why.size() == 1 and why[0] == Skills.WHY_BUSY,
-		"a skill key in the dash's tick: refused mid-action (%s), nothing in the frame" % [why])
-	check(m.skills.refused_slot == Skills.Slot.IDENTITY and m.skills.refused_ticks > 0 and m.vitals.dashing() and m.action_anim < 0,
-		"the HUD marks key 1, the dash goes on, no action")
-	check_eq(m.skills.cooldown(Skills.Slot.IDENTITY), 0, "nothing spent")
-	for i: int in Config.DASH_TICKS + Config.DASH_COOLDOWN_TICKS + 2:
+	check(f.anim < 0 and f.op == NetProtocol.Op.NONE and f.skill.is_empty() and why.is_empty(),
+		"2-1b: a skill key in the dash's tick: held in the input buffer (%s), nothing in the frame" % [why])
+	check(m.vitals.dashing() and m.action_anim < 0 and m.skills.cooldown(Skills.Slot.IDENTITY) == 0, "the dash goes on, nothing spent")
+	var started_at: int = -1
+	for i: int in Config.INPUT_BUFFER_TICKS:
+		_stand_buffered(m)
+		if m.action_skill == Skills.GROUND_SLAM:
+			started_at = i
+			break
+	check(started_at >= 0 and why.is_empty(), "2-1b: the held key starts the slam once the dash is over (tick %d, %s)" % [started_at, why])
+	m.clear_input_buffer()
+	for i: int in Config.DASH_TICKS + Config.DASH_COOLDOWN_TICKS + 2 + 120:
 		_stand(m)
+	m.skills.cooldowns.fill(0)
 	var f2: NetProtocol.InputFrame = _key(m, Skills.Slot.IDENTITY, m.sim_position + Vector2(20, 0))
 	check(f2.skill == Skills.GROUND_SLAM and m.action_skill == Skills.GROUND_SLAM, "the same key without the dash: the slam starts")
+
+
+## 2-1b: a click during a swing (not held) starts the next swing on the tick the first ends; Space during the dash's cooldown dashes
+## when it is over (within Config.INPUT_BUFFER_TICKS); a click held past the buffer is dropped.
+func _check_input_buffer() -> void:
+	var d: WorldData = _open_world()
+	var p: Player = _mk(d, "paladin", Vector2(160, 160))
+	p.inventory.add(&"sword", 1)
+	for i: int in p.inventory.hotbar_size:
+		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"sword":
+			p.inventory.select(i)
+	var aim: Vector2 = p.sim_position + Vector2(20, 0)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, true, false), 1.0 / 60.0)
+	var swing: int = PlayerSim.action_ticks(RigData.Anim.SWORD)
+	check(p.action_anim == RigData.Anim.SWORD and swing > 4, "setup: swinging (%d ticks)" % swing)
+	for i: int in swing - 4:
+		_stand_buffered(p)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, true, false), 1.0 / 60.0)  # a click 3 ticks before the end
+	var again: int = -1
+	for i: int in 6:
+		var ev: int = _stand_buffered(p)
+		if ev & PlayerSim.STARTED:
+			again = i
+			break
+	check(again >= 0 and again <= 3 and p.action_anim == RigData.Anim.SWORD and p.action_tick == 0,
+		"the click late in the swing starts the next one as it ends (tick %d)" % again)
+	p.clear_input_buffer()
+	for i: int in swing + 2:
+		_stand(p)
+	# Space twice: the second, in the cooldown, dashes once it is over if that is within the buffer.
+	p.vitals.stamina = Config.STAMINA_MAX
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i(1, 0), aim, true, false, false, true), 1.0 / 60.0)
+	check(p.vitals.dashing(), "setup: dashing")
+	var wait: int = p.vitals.dash_cooldown
+	for i: int in wait - Config.INPUT_BUFFER_TICKS / 2:
+		_stand(p)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i(1, 0), aim, true, false, false, true), 1.0 / 60.0)
+	var dashed: bool = false
+	for i: int in Config.INPUT_BUFFER_TICKS:
+		if _stand_buffered(p) & PlayerSim.DASHED:
+			dashed = true
+			break
+	check(dashed, "Space late in the cooldown dashes as it ends")
 
 
 func _check_heal_fizzles() -> void:

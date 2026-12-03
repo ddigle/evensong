@@ -279,6 +279,20 @@ func _check_cooldowns() -> void:
 
 ## Presses `slot` on player `p` (made ready by `setup`) and checks the refusal `why`: the HUD's mark on that slot, the signal,
 ## no action, no cooldown, the meter unchanged.
+## 2-1b: a key pressed while busy (an action, a dash) is held in the input buffer: no refusal yet, nothing in the frame. The test then
+## forgets it (Player.clear_input_buffer) so it starts nothing later.
+func _held(p: Player, slot: int, label: String) -> void:
+	var got: Array[String] = []
+	var cb: Callable = func(s: int, _id: StringName, w: String) -> void: got.append("%d:%s" % [s, w])
+	p.skill_refused.connect(cb)
+	p.begin_tick()
+	var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, false, false, false,
+		false, slot == Skills.Slot.IDENTITY, slot if slot != Skills.Slot.IDENTITY else -1)
+	p.skill_refused.disconnect(cb)
+	check(f.skill.is_empty() and got.is_empty() and p._buffer_skill > 0, "%s: held in the input buffer, not refused yet" % label)
+	p.clear_input_buffer()
+
+
 func _refused(p: Player, slot: int, why: String, label: String) -> void:
 	var got: Array[String] = []
 	var cb: Callable = func(s: int, _id: StringName, w: String) -> void: got.append("%d:%s" % [s, w])
@@ -320,13 +334,13 @@ func _check_refusals() -> void:
 	p.begin_tick()
 	p.step_frame(p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, true, true), TICK)
 	check_eq(p.action_anim, RigData.Anim.SWORD, "setup: swinging")
-	_refused(p, Skills.Slot.IDENTITY, Skills.WHY_BUSY, "mid-action")
+	_held(p, Skills.Slot.IDENTITY, "mid-action")
 	for t2: int in 60:
 		tick(p)
 	# Dashing.
 	tick(p, test_dash())
 	check(p.vitals.dashing(), "setup: dashing")
-	_refused(p, Skills.Slot.IDENTITY, Skills.WHY_BUSY, "dashing")
+	_held(p, Skills.Slot.IDENTITY, "dashing")
 	for t3: int in 60:
 		tick(p)
 	# Staggered.

@@ -122,11 +122,13 @@ func _check_dash() -> void:
 	still.pos = feet(Vector2i(5, 5))
 	still.step(d, Vector2i.ZERO, -1, -1, Vector2i.ZERO, TICK, true)
 	check(still.pos.y > feet(Vector2i(5, 5)).y and still.pos.x == feet(Vector2i(5, 5)).x, "no input: the dash goes the facing way")
-	# Not during an action, a stagger or while down.
+	# 2-1b: during an action it cancels it; not during a stagger or while down.
 	var acting: PlayerSim = PlayerSim.new()
 	acting.pos = feet(Vector2i(5, 5))
 	acting.step(d, Vector2i.ZERO, -1, RigData.Anim.SWORD, Aim.feet_cell(acting.pos) + Vector2i(1, 0), TICK)
-	check_eq(acting.step(d, Vector2i(1, 0), -1, -1, Vector2i.ZERO, TICK, true) & PlayerSim.DASHED, 0, "no dash during an action")
+	var cut: int = acting.step(d, Vector2i(1, 0), -1, -1, Vector2i.ZERO, TICK, true)
+	check(cut & PlayerSim.DASHED and cut & PlayerSim.CUT and acting.action < 0 and acting.vit.dashing(),
+		"2-1b: a dash during an action cuts it off and dashes (%d)" % cut)
 	var hit: PlayerSim = PlayerSim.new()
 	hit.pos = feet(Vector2i(5, 5))
 	hit.hurt(5)
@@ -453,6 +455,14 @@ func _check_melee() -> void:
 	check_eq(swings, ceili(float(Config.HERETIC_HP) / Combat.attack_for(&"sword").damage), "sword swings to kill a heretic")
 	check_eq(foe.state, HereticSim.State.DEAD, "dead")
 	check_eq(arena3.stats.get("killed", 0), 1, "counted")
+	# 2-1b: a basic swing pushes a heretic still alive Config.HIT_PUSH_PX away from the swinger (the kill above pushes nothing more).
+	var pushed: HereticSim = arena3.spawn_heretic(s.sim_position + Vector2(12, 0))
+	var knocked_before: int = arena3.stats.get("knocked", 0)
+	arena3.player_attack(s, &"sword", Combat.aim_code(Vector2.RIGHT))
+	check(pushed.alive() and is_equal_approx(pushed.pos.x, s.sim_position.x + 12.0 + Config.HIT_PUSH_PX)
+		and is_equal_approx(pushed.pos.y, s.sim_position.y), "2-1b: the swing pushes it %.0f px away (%s)" % [Config.HIT_PUSH_PX, pushed.pos - s.sim_position])
+	check_eq(arena3.stats.get("knocked", 0) - knocked_before, 1, "2-1b: counted as knocked, not as the slam's push")
+	check_eq(arena3.stats.get("pushed", 0), 0, "2-1b: the slam's count is untouched")
 
 
 ## Shots (arrow, bolt): fly at their speed along the aim, hit the first heretic, stop at walls and
