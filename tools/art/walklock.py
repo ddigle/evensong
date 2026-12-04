@@ -208,3 +208,107 @@ def attack_lock(base, frames, shield_side=None):
                 res.append(o)
             out = res
     return out
+
+
+def lock_head(base, frames, head_frac=0.5, cut_frac=0.72, shield_side=None, shield_front=True):
+    """Natural variant: arms and torso stay from the AI frames (they swing like the pack's walk);
+    only the head (and an optional rigid shield) is the exact base pixels. Bob as in lock()."""
+    base = base.convert("RGBA")
+    pal = palette_of(base)
+    bb = base.getbbox(); h = bb[3] - bb[1]
+    hcut = bb[1] + int(round(h * head_frac))
+    cut = bb[1] + int(round(h * cut_frac))
+    t0, t1 = bb[1] + int(h * 0.45), bb[1] + int(h * 0.8)
+    aligned = []
+    for f in frames:
+        f = quantise(f.convert("RGBA"), pal)
+        best = min(((band_diff(base, f, t0, t1, dx, dy), dx, dy) for dx in range(-2, 3) for dy in range(-2, 3)))
+        aligned.append(clean_orphans(shift(f, -best[1], -best[2]), 0))
+    widths = [leg_width(f, cut) for f in aligned]
+    n = len(aligned)
+    first = sorted(range(n), key=lambda i: (widths[i], i))[0]
+    ups = {first, (first + n // 2) % n} if len(set(widths)) > 1 else set()
+    head = base.crop((0, 0, base.width, hcut))
+    shield = None
+    if shield_side:
+        m = component_mask(base, shield_side)
+        if m:
+            shield = Image.new("RGBA", base.size)
+            ps, pb = shield.load(), base.load()
+            for x, y in m:
+                ps[x, y] = pb[x, y]
+    out = []
+    for i, f in enumerate(aligned):
+        up = -1 if i in ups else 0
+        o = Image.new("RGBA", f.size)
+        legs = f.crop((0, cut, f.width, f.height))
+        upper = f.crop((0, 0, f.width, cut))
+        o.paste(upper, (0, up), upper)
+        if up:
+            o.alpha_composite(f.crop((0, cut - 1, f.width, cut)), (0, cut - 1))
+        o.alpha_composite(legs, (0, cut))
+        # clear the AI head area, then the exact base head
+        po = o.load()
+        for y in range(0, hcut + up):
+            for x in range(o.width):
+                po[x, y] = (0, 0, 0, 0)
+        o.paste(head, (0, up), head)
+        if shield is not None:
+            if shield_front:
+                o.paste(shield, (0, up), shield)
+            else:
+                b2 = Image.new("RGBA", o.size); b2.paste(shield, (0, up), shield); b2.alpha_composite(o); o = b2
+        out.append(o)
+    return out
+
+
+def place(rot, canvas_size, ref):
+    """Put the rotation sprite into a larger animation canvas where it best matches the reference frame."""
+    rot = rot.convert("RGBA")
+    W, H = canvas_size
+    best = None
+    for ox in range(0, W - rot.width + 1):
+        for oy in range(0, H - rot.height + 1):
+            c = Image.new("RGBA", canvas_size); c.alpha_composite(rot, (ox, oy))
+            bb = rot.getbbox()
+            d = band_diff(c, ref, oy + bb[1], oy + bb[3], 0, 0)
+            if best is None or d < best[0]:
+                best = (d, ox, oy)
+    c = Image.new("RGBA", canvas_size); c.alpha_composite(rot, (best[1], best[2]))
+    return c
+
+
+def skel_lock(rot, frames, head_frac=0.5, search=3):
+    """skeleton-v3 walk keeps the design and swings the arms; lock only the head to the exact rotation pixels."""
+    base = place(rot, frames[0].size, frames[0].convert("RGBA"))
+    bb = base.getbbox(); h = bb[3] - bb[1]
+    head = (bb[0], bb[1], bb[2], bb[1] + int(round(h * head_frac)))
+    return base, track_lock(base, frames, head, search)
+
+
+def add_bob(frames, base, cut_frac=0.72):
+    """Raise everything above the legs by 1px on the two passing frames (narrowest feet, then half a cycle later)."""
+    bb = base.getbbox(); h = bb[3] - bb[1]
+    cut = bb[1] + int(round(h * cut_frac))
+    feet0 = bb[3] - 3
+    widths = []
+    for f in frames:
+        b = f.crop((0, feet0, f.width, f.height)).getbbox()
+        widths.append((b[2] - b[0]) if b else 0)
+    n = len(frames)
+    if len(set(widths)) < 2:
+        return frames
+    first = sorted(range(n), key=lambda i: (widths[i], i))[0]
+    ups = {first, (first + n // 2) % n}
+    out = []
+    for i, f in enumerate(frames):
+        if i not in ups:
+            out.append(f); continue
+        o = Image.new("RGBA", f.size)
+        o.alpha_composite(f.crop((0, cut, f.width, f.height)), (0, cut))
+        up = f.crop((0, 0, f.width, cut))
+        o.paste(up.crop((0, 1, up.width, up.height)), (0, 0), up.crop((0, 1, up.width, up.height)))
+        seam = f.crop((0, cut - 1, f.width, cut))
+        o.paste(seam, (0, cut - 1), seam)
+        out.append(o)
+    return out
