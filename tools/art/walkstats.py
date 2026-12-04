@@ -25,12 +25,23 @@ def body_motion(seq):
     return out
 
 
+import legrig
+
+
 def stats(seq):
     r = facestab.stab(seq)
     face = sum(x[0] for x in r) / len(r) / r[0][3]
-    feet = [f.getbbox()[3] for f in seq]
-    tops = [f.getbbox()[1] for f in seq]
-    return face, sum(body_motion(seq)) / (len(seq) - 1), max(feet) - min(feet), sum(1 for t in tops if t < tops[0])
+    f0 = seq[0]; bb = f0.getbbox()
+    c0, c1 = legrig.leg_columns(f0, bb[3] - 3)
+    feet = []
+    for f in seq:
+        b = f.crop((c0, 0, c1, f.height)).getbbox()
+        feet.append(b[3] if b else 0)
+    # head top measured on the head's own columns (centre third of the frame-0 bbox)
+    w = bb[2] - bb[0]; h0, h1 = bb[0] + w // 3, bb[2] - w // 3
+    tops = [f.crop((h0, 0, h1, f.height)).getbbox()[1] for f in seq]
+    low = max(tops)
+    return face, sum(body_motion(seq)) / (len(seq) - 1), max(feet) - min(feet), sum(1 for t in tops if t < low)
 
 
 P = 'C:/dev/share/refs/tiny-farm-rpg/Character/Character/Pre-made/Alex/Walk.png'
