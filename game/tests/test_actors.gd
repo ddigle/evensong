@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## Actors: art copies, the anchor table (measured again from the sheets), the character rig (layer
-## order per direction, west mirror, anchors and v01 -> v02 shift applied to every frame, animation),
+## order per direction, west mirror, anchors and re-pivot applied to every frame, animation),
 ## movement rules (speed, 8 ways, map bounds, altar footprint and side clearance measured from the
 ## art, sliding, determinism, facing), drawing between simulation ticks, spawn slots, and the run
 ## scene main.tscn (local player from the keys, dummies, camera follow and clamp, y-sort parent,
@@ -11,13 +11,13 @@ const CheckRender := preload("res://tools/check_render.gd")
 ## Our art in game/art and where it was copied from (repo-relative). Checked byte for byte when the
 ## repo's assets/ folder is next to game/ (it is not in an exported build or a bare game/ copy).
 const ART_SOURCES: Dictionary[String, String] = {
-	"res://art/chars/base_body_v02_walk.png": "assets/concept/03-pixel/base_body_v02_walk.png",
-	"res://art/chars/base_body_v02_idle.png": "assets/concept/03-pixel/base_body_v02_idle.png",
-	"res://art/chars/sig_paladin_shield_v01.png": "assets/concept/03-pixel/sig_paladin_shield_v01.png",
-	"res://art/chars/sig_miner_pickaxe_v01.png": "assets/concept/03-pixel/sig_miner_pickaxe_v01.png",
-	"res://art/chars/sig_archer_bow_v01.png": "assets/concept/03-pixel/sig_archer_bow_v01.png",
-	"res://art/chars/sig_cleric_halo_v01.png": "assets/concept/03-pixel/sig_cleric_halo_v01.png",
-	"res://art/chars/sig_herbalist_pouch_v02.png": "assets/concept/03-pixel/sig_herbalist_pouch_v02.png",
+	"res://art/chars/base_body_v03_walk.png": "assets/concept/03-pixel/base_body_v03_walk.png",
+	"res://art/chars/base_body_v03_idle.png": "assets/concept/03-pixel/base_body_v03_idle.png",
+	"res://art/chars/sig_paladin_shield_v02.png": "assets/concept/03-pixel/sig_paladin_shield_v02.png",
+	"res://art/chars/sig_miner_pickaxe_v02.png": "assets/concept/03-pixel/sig_miner_pickaxe_v02.png",
+	"res://art/chars/sig_archer_bow_v02.png": "assets/concept/03-pixel/sig_archer_bow_v02.png",
+	"res://art/chars/sig_cleric_halo_v02.png": "assets/concept/03-pixel/sig_cleric_halo_v02.png",
+	"res://art/chars/sig_herbalist_pouch_v03.png": "assets/concept/03-pixel/sig_herbalist_pouch_v03.png",
 	"res://art/env/altar_v04.png": "assets/concept/04-env/altar_v04.png",
 	"res://art/env/altar_v04_unlit.png": "assets/concept/04-env/altar_v04_unlit.png",
 	"res://art/tiles/tiles_grass-soil_v03.png": "assets/concept/04-env/tiles_grass-soil_v03.png",
@@ -33,14 +33,14 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/tiles/tiles_ash_var_1_v02.png": "assets/concept/04-env/tiles_ash_var_1_v02.png",
 	"res://art/tiles/tiles_ash_var_2_v02.png": "assets/concept/04-env/tiles_ash_var_2_v02.png",
 	"res://art/tiles/tiles_ash_var_3_v02.png": "assets/concept/04-env/tiles_ash_var_3_v02.png",
-	"res://art/chars/base_body_v02_pickaxe.png": "assets/concept/03-pixel/base_body_v02_pickaxe.png",
-	"res://art/chars/base_body_v02_hoe.png": "assets/concept/03-pixel/base_body_v02_hoe.png",
-	"res://art/chars/base_body_v02_sickle.png": "assets/concept/03-pixel/base_body_v02_sickle.png",
-	"res://art/chars/base_body_v02_watering.png": "assets/concept/03-pixel/base_body_v02_watering.png",
-	"res://art/chars/base_body_v02_sword.png": "assets/concept/03-pixel/base_body_v02_sword.png",
-	"res://art/chars/base_body_v02_bow.png": "assets/concept/03-pixel/base_body_v02_bow.png",
-	"res://art/chars/base_body_v02_magic.png": "assets/concept/03-pixel/base_body_v02_magic.png",
-	"res://art/chars/base_body_v02_throw.png": "assets/concept/03-pixel/base_body_v02_throw.png",
+	"res://art/chars/base_body_v03_pickaxe.png": "assets/concept/03-pixel/base_body_v03_pickaxe.png",
+	"res://art/chars/base_body_v03_hoe.png": "assets/concept/03-pixel/base_body_v03_hoe.png",
+	"res://art/chars/base_body_v03_sickle.png": "assets/concept/03-pixel/base_body_v03_sickle.png",
+	"res://art/chars/base_body_v03_watering.png": "assets/concept/03-pixel/base_body_v03_watering.png",
+	"res://art/chars/base_body_v03_sword.png": "assets/concept/03-pixel/base_body_v03_sword.png",
+	"res://art/chars/base_body_v03_bow.png": "assets/concept/03-pixel/base_body_v03_bow.png",
+	"res://art/chars/base_body_v03_magic.png": "assets/concept/03-pixel/base_body_v03_magic.png",
+	"res://art/chars/base_body_v03_throw.png": "assets/concept/03-pixel/base_body_v03_throw.png",
 	"res://art/items/item_sprig_healing_v02.png": "assets/concept/04-env/item_sprig_healing_v02.png",
 	"res://art/items/item_sprig_buff_v02.png": "assets/concept/04-env/item_sprig_buff_v02.png",
 	"res://art/items/item_sprig_poison_v02.png": "assets/concept/04-env/item_sprig_poison_v02.png",
@@ -61,8 +61,8 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/items/item_stone_mould_v02.png": "assets/concept/04-env/item_stone_mould_v02.png",
 	"res://art/items/item_stone_block_v02.png": "assets/concept/04-env/item_stone_block_v02.png",
 	# M4a: the base body's hurt and death, the heretic's five sheets, the death bag and the broken shrine's bones
-	"res://art/chars/base_body_v02_hurt.png": "assets/concept/03-pixel/base_body_v02_hurt.png",
-	"res://art/chars/base_body_v02_death.png": "assets/concept/03-pixel/base_body_v02_death.png",
+	"res://art/chars/base_body_v03_hurt.png": "assets/concept/03-pixel/base_body_v03_hurt.png",
+	"res://art/chars/base_body_v03_death.png": "assets/concept/03-pixel/base_body_v03_death.png",
 	"res://art/enemies/heretic_v02_walk.png": "assets/concept/03-pixel/heretic_v02_walk.png",
 	"res://art/enemies/heretic_v02_idle.png": "assets/concept/03-pixel/heretic_v02_idle.png",
 	"res://art/enemies/heretic_v02_attack.png": "assets/concept/03-pixel/heretic_v02_attack.png",
@@ -113,7 +113,7 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/env/storage_chest_v02.png": "assets/concept/04-env/storage_chest_v02.png",
 	"res://art/env/flame_small_v01.png": "assets/concept/04-env/flame_small_v01.png",
 	# M7b: the axe chop sheet, the tree and its stump, the build sheet (● R37 stone candidate, touch-up v02), the lantern post.
-	"res://art/chars/base_body_v02_axe.png": "assets/concept/03-pixel/base_body_v02_axe.png",
+	"res://art/chars/base_body_v03_axe.png": "assets/concept/03-pixel/base_body_v03_axe.png",
 	"res://art/env/tree_v02.png": "assets/concept/04-env/tree_v02.png",
 	"res://art/env/stump_v01.png": "assets/concept/04-env/stump_v01.png",
 	"res://art/env/build_stone_candA_v02.png": "assets/concept/04-env/build_stone_candA_v02.png",
@@ -161,8 +161,8 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/enemies/boss_leader_v03_cast_emissive.png": "assets/concept/03-pixel/boss_leader_v03_cast_emissive.png",
 }
 const SIZES: Dictionary[String, Vector2i] = {
-	"res://art/chars/base_body_v02_walk.png": Vector2i(192, 96),
-	"res://art/chars/base_body_v02_idle.png": Vector2i(128, 96),
+	"res://art/chars/base_body_v03_walk.png": Vector2i(192, 96),
+	"res://art/chars/base_body_v03_idle.png": Vector2i(128, 96),
 	"res://art/npcs/merchant_v02_idle.png": Vector2i(128, 96),
 	"res://art/creatures/hare_v02_rotations.png": Vector2i(96, 24),
 	"res://art/creatures/hare_v02_walk.png": Vector2i(144, 72),
@@ -195,11 +195,11 @@ const SIZES: Dictionary[String, Vector2i] = {
 	"res://art/enemies/boss_leader_v03_death_emissive.png": Vector2i(392, 144),
 	"res://art/enemies/boss_leader_v03_cast.png": Vector2i(576, 192),
 	"res://art/enemies/boss_leader_v03_cast_emissive.png": Vector2i(576, 192),
-	"res://art/chars/sig_paladin_shield_v01.png": Vector2i(192, 96),
-	"res://art/chars/sig_miner_pickaxe_v01.png": Vector2i(96, 32),
-	"res://art/chars/sig_archer_bow_v01.png": Vector2i(96, 32),
-	"res://art/chars/sig_cleric_halo_v01.png": Vector2i(12, 5),
-	"res://art/chars/sig_herbalist_pouch_v02.png": Vector2i(96, 32),
+	"res://art/chars/sig_paladin_shield_v02.png": Vector2i(192, 96),
+	"res://art/chars/sig_miner_pickaxe_v02.png": Vector2i(96, 32),
+	"res://art/chars/sig_archer_bow_v02.png": Vector2i(96, 32),
+	"res://art/chars/sig_cleric_halo_v02.png": Vector2i(12, 5),
+	"res://art/chars/sig_herbalist_pouch_v03.png": Vector2i(96, 32),
 	"res://art/env/altar_v04.png": Vector2i(48, 57),
 	"res://art/env/altar_v04_unlit.png": Vector2i(48, 57),
 }
@@ -214,11 +214,9 @@ const ORDER: Dictionary[String, Array] = {
 	"cleric": [[&"body", &"float"], [&"body", &"float"], [&"body", &"float"], [&"body", &"float"]],
 	"herbalist": [[&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"]],
 }
-## v01 -> v02 re-pivot from 03-pixel/prompts.md "발 맞춤" (walk, idle) and the body actions ("8차" throw
-## +4 +4 +3; the 64 cell actions sit on walk frame 0, "10차"; M4a: "8차" hurt +4 +5 +4, death +3 +4 +5) x
-## (south, east, north).
-const PIVOT: Array[Array] = [[4, 3, 4], [5, 2, 3], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4],
-	[4, 3, 4], [4, 4, 3], [4, 5, 4], [3, 4, 5], [4, 3, 4]]  # M7b: + the axe (the walk values, like the other 64 cells)
+## Re-pivot x (south, east, north): the v03 sheets (03-pixel 21차) are cut with the feet on the frame bottom, so none.
+const PIVOT: Array[Array] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+	[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
 const TICK: float = 1.0 / 60.0
 
 
@@ -283,11 +281,11 @@ func _check_anchor_table() -> void:
 				check_eq(RigData.anchor(anim, RigData.ANCHOR_HEAD, row, 0), Vector2i.ZERO, "walk frame 0 head = 0")
 			check_eq(RigData.shift(anim, row), PIVOT[anim][row], "re-pivot %s %s" % [RigData.ANIM_NAMES[anim],
 				RigData.DIR_NAMES[row]])
-	# The spike measured the same walk anchors (prototypes/engine-spike/chars/char_data.gd).
-	check_eq(str(torso[0]), "[[(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [(0, 0), (0, 1), (0, 1), (0, 0), (0, 0), (0, 0)]]",
-		"walk torso anchors = spike")
-	check_eq(str(head[0]), "[[(0, 0), (0, 0), (0, -1), (0, -1), (0, -1), (0, -1)], [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)], [(0, 0), (0, 0), (0, 0), (0, 0), (0, 0), (0, 0)]]",
-		"walk head anchors = spike")
+	# ● R63 face lock: in the walk the head never slides sideways and only bobs by 1 px (03-pixel 21차).
+	for row: int in RigData.ROWS:
+		for f: int in RigData.frame_count(RigData.Anim.WALK):
+			var h: Vector2i = RigData.anchor(RigData.Anim.WALK, RigData.ANCHOR_HEAD, row, f)
+			check(h.x == 0 and absi(h.y) <= 1, "walk %s frame %d head moves at most 1 px up or down" % [RigData.DIR_NAMES[row], f])
 	note("anchors measured again in %d ms: idle torso %s, idle head %s" % [ms, str(torso[1]), str(head[1])])
 
 
@@ -394,11 +392,11 @@ func _check_layers_follow_anchors() -> void:
 					check_eq(region, Rect2(dir * 32, 0, 32, 32), "%s: column %d" % [class_id, dir])
 		c.free()
 	check_eq(checked, 5 * (6 + 4) * 4, "layer positions checked")
-	# The halo sits right above the head top in walk frame 0 (v02 head top rows: S 4, E 3, N 4).
+	# The halo sits just above the head top in walk frame 0 (v03 head top rows: S 2, E 0, N 2).
 	var halo: RigData.Signature = RigData.signature_for("cleric")
 	for row: int in 3:
 		var bottom: int = RigData.layer_frame_pos(halo, RigData.Anim.WALK, row, 0).y + 4
-		check_eq(bottom, [3, 2, 3][row], "halo bottom row just above the head (%s)" % RigData.DIR_NAMES[row])
+		check_eq(bottom, 0, "halo bottom row on row 0, above the head top (%s)" % RigData.DIR_NAMES[row])
 
 
 func _check_animation() -> void:

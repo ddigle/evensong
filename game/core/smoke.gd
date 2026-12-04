@@ -313,7 +313,7 @@ static func _check_items(r: Report) -> void:
 static func _check_combat(r: Report) -> void:
 	for anim: int in RigData.POSE_ANIMS:
 		var tex: Texture2D = RigData.sheet(anim)
-		var want: Vector2i = Vector2i(32 * RigData.frame_count(anim), 32 * RigData.ROWS)
+		var want: Vector2i = Vector2i(RigData.cell(anim) * RigData.frame_count(anim), RigData.cell(anim) * RigData.ROWS)
 		r.expect(tex != null and Vector2i(tex.get_size()) == want, "%s sheet missing or not %s" % [RigData.ANIM_NAMES[anim], want])
 	for a: int in HereticSim.ANIM_NAMES.size():
 		var tex2: Texture2D = Heretic.SHEETS[a]
@@ -586,7 +586,7 @@ static func _check_chain(r: Report) -> void:
 static func _check_build(r: Report) -> void:
 	for path: String in ["res://art/env/build_stone_candA_v02.png", "res://art/env/tree_v02.png", "res://art/env/stump_v01.png",
 			"res://art/env/prop_lantern_post_c_v03_lit.png", "res://art/env/prop_lantern_post_c_v03_emissive.png",
-			"res://art/chars/base_body_v02_axe.png"]:
+			"res://art/chars/base_body_v03_axe.png"]:
 		r.expect(ResourceLoader.exists(path), "%s missing" % path)
 	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var trees: Array[Vector2i] = Forest.tree_cells(data)

@@ -35,7 +35,7 @@ extends Node2D
 ## M4a (offline; a session has no damage or dash yet): the simulation state holds the Vitals (HP,
 ## stamina, dash, stagger, down / dead, actors/vitals.gd) and the playing action's aim. Space dashes,
 ## F held revives a downed player next to it (combat/arena.gd) or, while down, gives up. take_hit() is
-## a hit (the heretic's knife); the picture shows base_body_v02_hurt while staggered, base_body_v02_death
+## a hit (the heretic's knife); the picture shows base_body_v03_hurt while staggered, base_body_v03_death
 ## while down (then lying), nothing while dead (the death bag marks the spot). Signals: died (drop the
 ## bag), respawn_due (Main puts it back at the altar), action_impact on the weapon's hit frame
 ## (Combat.impact_tick; the pickaxe's is the M3a mining frame).

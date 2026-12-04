@@ -196,7 +196,7 @@ const WALL_HITS_IRON: int = 10
 const MINING_POWER_COMMON: int = 1
 const MINING_POWER_MINER: int = 2
 ## PROVISIONAL (not in docs): the swing lands on this frame of the pickaxe action (0-based; the 4th of
-## 6 frames is where the pick hits the ground in 03-pixel base_body_v02_pickaxe).
+## 6 frames is where the pick hits the ground in 03-pixel base_body_v03_pickaxe).
 const MINING_IMPACT_FRAME: int = 3
 ## PROVISIONAL (● the miner mines 3×3, R11; whether the 3×3 is centred on the hit tile or reaches away
 ## from the player is not in the docs): true = the 3×3 starts at the hit tile and extends away from the
@@ -255,7 +255,7 @@ const INPUT_BUFFER_TICKS: int = 12
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
 ## PROVISIONAL (not in docs): a hit staggers a player for HURT_TICKS (no moving, no new action or dash;
-## the playing action is cut off) while base_body_v02_hurt plays at HURT_FRAME_TICKS a frame, and no
+## the playing action is cut off) while base_body_v03_hurt plays at HURT_FRAME_TICKS a frame, and no
 ## further damage lands for HURT_INVULN_TICKS. The heretic uses the same stagger rule
 ## (HERETIC_HURT_FRAME_TICKS).
 const HURT_FRAME_TICKS: int = 3
@@ -265,7 +265,7 @@ const HURT_INVULN_TICKS: int = 30
 const FRIENDLY_FIRE: bool = false
 ## PROVISIONAL (gameplay-design §2.6 ● R12 writes the flow: "다운 상태 → 아군이 F 홀드로 소생 (성직자는 즉시,
 ## 다른 클래스는 5초) → 30초 넘기면 사망"; recorded here as values): at 0 HP a player goes DOWN
-## (base_body_v02_death, DEATH_FRAME_TICKS a frame, then lying); another player within REVIVE_REACH_PX
+## (base_body_v03_death, DEATH_FRAME_TICKS a frame, then lying); another player within REVIVE_REACH_PX
 ## holding F revives it, a cleric at once (REVIVE_TICKS_CLERIC 0), anyone else after REVIVE_TICKS; after
 ## DOWN_TICKS down it dies. The down timer keeps running during a revive; letting go resets the revive.
 const DEATH_FRAME_TICKS: int = 6
@@ -1552,12 +1552,12 @@ const FEET_HALF_WIDTH: float = 5.0
 const FEET_HEIGHT: float = 4.0
 ## IMPL: extra room (px, beyond the feet box) the feet keep from the altar footprint's west and
 ## east faces while they are level with it (feet between its top and bottom edge, where the
-## character is drawn behind the altar). The base body reaches 9 px right and 9 px left of the feet
+## character is drawn behind the altar). The base body (v03, style B) reaches 11 px right and 12 px left of the feet
 ## in its widest frame (any direction, walk or idle) and the altar art is opaque from column 0 to 46
-## of its 48 px footprint, so with (5, 3) a body pressed against either face touches the art
+## of its 48 px footprint, so with (7, 6) a body pressed against either face touches the art
 ## without going behind it. Carried gear on the back or arm can still reach behind the edge (README).
 ## tests/test_actors.gd measures it again from the sheets and the art.
-const ALTAR_SIDE_CLEARANCE: Vector2i = Vector2i(5, 3)
+const ALTAR_SIDE_CLEARANCE: Vector2i = Vector2i(7, 6)
 ## IMPL: the feet stay at least this far below the map's top edge, so the head (frame row 4 =
 ## 28 px above the feet) never leaves the map.
 const HEAD_ROOM_PX: float = 28.0
