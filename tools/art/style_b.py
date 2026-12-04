@@ -350,6 +350,31 @@ SIGS = {"sig_paladin_shield_v01": "sig_paladin_shield_v02", "sig_miner_pickaxe_v
         "sig_herbalist_pouch_v02": "sig_herbalist_pouch_v03"}
 
 
+# Retime inside a sheet so the contact lands on the column config.gd expects (impact frame, 0-based after the start
+# column: pickaxe / hoe / sickle / axe / magic / throw 3, sword 4, watering 5, bow 6). Same frame count; an order lists
+# which generated frame plays at each position (holds repeat a frame, the dropped ones are follow-through).
+RETIME = {
+    "sword": {"south": [0, 1, 1, 2, 3, 4, 5, 6]},
+    "watering": {f: [0, 1, 1, 2, 3, 4, 6, 7] for f in FACES},
+    "bow": {"south": [0, 1, 2, 2, 3, 3, 4, 7], "east": [0, 1, 2, 3, 3, 4, 5, 7], "north": [0, 1, 2, 3, 3, 4, 5, 7]},
+    "magic": {f: [0, 1, 1, 2, 3, 4] for f in FACES},
+}
+
+
+def retime(s, anim, cell=64):
+    if anim not in RETIME:
+        return s
+    out = s.copy()
+    for r, face in enumerate(FACES):
+        order = RETIME[anim].get(face)
+        if not order:
+            continue
+        for i, k in enumerate(order):  # column 0 is the start picture; played frames start at column 1
+            fr = s.crop(((k + 1) * cell, r * cell, (k + 2) * cell, (r + 1) * cell))
+            out.paste(fr, ((i + 1) * cell, r * cell))
+    return out
+
+
 def finalize(cid, out_dir, extra_per_sheet=8):
     """Snap every opaque pixel to the body's own colours (the rotations), plus up to `extra_per_sheet` tool / effect
     colours per sheet for pixels far from every body colour; alpha becomes 0 or 255. Same body colours in every
@@ -359,7 +384,7 @@ def finalize(cid, out_dir, extra_per_sheet=8):
     report = {}
     for anim in ANIMS:
         src = os.path.join(WORK, "walk.png" if anim == "walk" else (f"pose_{anim}.png" if os.path.exists(os.path.join(WORK, f"pose_{anim}.png")) else f"act_{anim}.png"))
-        s = Image.open(src).convert("RGBA")
+        s = retime(Image.open(src).convert("RGBA"), anim)
         far = [p[:3] for p in s.getdata() if p[3] >= 128 and min(dist(p[:3], c) for c in body) > 1800]
         extra = []
         if far:
