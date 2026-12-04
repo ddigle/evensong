@@ -1,0 +1,210 @@
+# /// script
+# dependencies = ["pillow"]
+# ///
+"""Lock the head (or head+torso) of AI walk frames to the base sprite's exact pixels.
+
+Legs come from the AI frames (quantised to the base palette, aligned to the base body, orphans cleaned);
+everything above `cut` is the base sprite, raised 1px on the passing frames (narrowest legs), like the
+pack's measured walk (head pixels 0% change, 1px bob on 2 of 6 frames).
+"""
+from PIL import Image
+
+
+def opaque(p):
+    return p[3] >= 128
+
+
+def palette_of(img):
+    return sorted({p[:3] for p in img.getdata() if opaque(p)})
+
+
+def quantise(img, pal):
+    out = img.copy()
+    px = out.load()
+    cache = {}
+    for y in range(out.height):
+        for x in range(out.width):
+            p = px[x, y]
+            if not opaque(p):
+                px[x, y] = (0, 0, 0, 0)
+                continue
+            c = p[:3]
+            if c not in cache:
+                cache[c] = min(pal, key=lambda q: (q[0] - c[0]) ** 2 * 3 + (q[1] - c[1]) ** 2 * 4 + (q[2] - c[2]) ** 2 * 2)
+            px[x, y] = cache[c] + (255,)
+    return out
+
+
+def shift(img, dx, dy):
+    out = Image.new("RGBA", img.size)
+    out.alpha_composite(img, (dx, dy)) if dx >= 0 and dy >= 0 else out.paste(img, (dx, dy), img)
+    return out
+
+
+def band_diff(a, b, y0, y1, dx, dy):
+    pa, pb = a.load(), b.load()
+    d = 0
+    for y in range(y0, y1):
+        for x in range(a.width):
+            p = pa[x, y]
+            X, Y = x - dx, y - dy
+            q = pb[X, Y] if 0 <= X < b.width and 0 <= Y < b.height else (0, 0, 0, 0)
+            if opaque(p) != opaque(q) or (opaque(p) and p[:3] != q[:3]):
+                d += 1
+    return d
+
+
+def leg_width(img, y0):
+    bb = img.crop((0, y0, img.width, img.height)).getbbox()
+    return (bb[2] - bb[0]) if bb else 0
+
+
+def clean_orphans(img, y0):
+    px = img.load()
+    for y in range(y0, img.height):
+        for x in range(img.width):
+            p = px[x, y]
+            if not opaque(p):
+                continue
+            ns = [px[x + dx, y + dy] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                  if 0 <= x + dx < img.width and 0 <= y + dy < img.height]
+            if any(not opaque(q) for q in ns):
+                continue
+            if all(q[:3] != p[:3] for q in ns):
+                counts = {}
+                for q in ns:
+                    counts[q[:3]] = counts.get(q[:3], 0) + 1
+                px[x, y] = max(counts, key=counts.get) + (255,)
+    return img
+
+
+def lock(base, frames, cut_frac=0.5, bob=True):
+    base = base.convert("RGBA")
+    pal = palette_of(base)
+    bb = base.getbbox()
+    h = bb[3] - bb[1]
+    cut = bb[1] + int(round(h * cut_frac))
+    t0, t1 = bb[1] + int(h * 0.45), bb[1] + int(h * 0.8)
+    aligned = []
+    for f in frames:
+        f = quantise(f.convert("RGBA"), pal)
+        best = min(((band_diff(base, f, t0, t1, dx, dy), dx, dy) for dx in range(-2, 3) for dy in range(-2, 3)))
+        aligned.append(shift(f, -best[1], -best[2]))
+    widths = [leg_width(f, cut) for f in aligned]
+    n = len(aligned)
+    ups = set()
+    if bob and len(set(widths)) > 1:
+        order = sorted(range(n), key=lambda i: (widths[i], i))
+        first = order[0]
+        ups.add(first)
+        # second passing frame: half a cycle away (pack walk: frames 2 and 5 of 6)
+        ups.add((first + n // 2) % n)
+    out = []
+    for i, (f, w) in enumerate(zip(aligned, widths)):
+        up = -1 if i in ups else 0
+        o = Image.new("RGBA", base.size)
+        legs = f.crop((0, cut, f.width, f.height))
+        o.alpha_composite(legs, (0, cut))
+        top = base.crop((0, 0, base.width, cut))
+        o.alpha_composite(top, (0, up)) if up >= 0 else o.paste(top.crop((0, -up, top.width, top.height)), (0, 0), top.crop((0, -up, top.width, top.height)))
+        if up < 0:  # fill the 1px seam under the raised top with the base row at the cut
+            seam = base.crop((0, cut - 1, base.width, cut))
+            o.alpha_composite(seam, (0, cut - 1))
+        out.append(clean_orphans(o, cut))
+    return out
+
+
+def track_lock(base, frames, box, search=4):
+    """Rigid part (e.g. the head in an attack): find the base box contents in each frame within +-search px,
+    then paste the exact base pixels there. Pixels the part covers in the base are replaced; the rest stays."""
+    base = base.convert("RGBA")
+    part = base.crop(box)
+    pal = palette_of(base)
+    out = []
+    for f in frames:
+        f = quantise(f.convert("RGBA"), pal)
+        best = None
+        for dx in range(-search, search + 1):
+            for dy in range(-search, search + 1):
+                d = 0
+                pp, pf = part.load(), f.load()
+                for y in range(part.height):
+                    for x in range(part.width):
+                        p = pp[x, y]
+                        if not opaque(p):
+                            continue
+                        X, Y = box[0] + x + dx, box[1] + y + dy
+                        q = pf[X, Y] if 0 <= X < f.width and 0 <= Y < f.height else (0, 0, 0, 0)
+                        if not opaque(q) or q[:3] != p[:3]:
+                            d += 1
+                if best is None or d < best[0]:
+                    best = (d, dx, dy)
+        o = f.copy()
+        o.alpha_composite(part, (box[0] + best[1], box[1] + best[2]))
+        out.append(o)
+    return out
+
+
+def component_mask(base, pick="right", min_size=15):
+    """Largest light, low-saturation (steel) 4-connected component on one side: the shield."""
+    import colorsys
+    px = base.load()
+    W, H = base.size
+    ok = set()
+    for y in range(H):
+        for x in range(W):
+            p = px[x, y]
+            if not opaque(p):
+                continue
+            h, l, s = colorsys.rgb_to_hls(*(c / 255 for c in p[:3]))
+            if l > 0.35 and s < 0.3:
+                ok.add((x, y))
+    seen, comps = set(), []
+    for start in ok:
+        if start in seen:
+            continue
+        stack, comp = [start], []
+        seen.add(start)
+        while stack:
+            x, y = stack.pop()
+            comp.append((x, y))
+            for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if n in ok and n not in seen:
+                    seen.add(n); stack.append(n)
+        if len(comp) >= min_size:
+            comps.append(comp)
+    if not comps:
+        return None
+    key = (lambda c: sum(p[0] for p in c) / len(c)) if pick == "right" else (lambda c: -sum(p[0] for p in c) / len(c))
+    comp = max(comps, key=key)
+    # grow by 1px to include the shield's own outline
+    grown = set(comp)
+    for x, y in comp:
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if 0 <= n[0] < W and 0 <= n[1] < H and opaque(px[n]):
+                grown.add(n)
+    return grown
+
+
+def attack_lock(base, frames, shield_side=None):
+    base = base.convert("RGBA")
+    bb = base.getbbox(); h = bb[3] - bb[1]
+    head = (bb[0], bb[1], bb[2], bb[1] + int(h * 0.5))
+    out = track_lock(base, frames, head, 6)
+    if shield_side:
+        mask = component_mask(base, shield_side)
+        if mask:
+            part = Image.new("RGBA", base.size)
+            pp, pb = part.load(), base.load()
+            for x, y in mask:
+                pp[x, y] = pb[x, y]
+            t0, t1 = bb[1] + int(h * 0.45), bb[1] + int(h * 0.85)
+            res = []
+            for f in out:
+                best = min(((band_diff(base, f, t0, t1, dx, dy), dx, dy) for dx in range(-2, 3) for dy in range(-2, 3)))
+                o = Image.new("RGBA", f.size)  # shield behind: fills frames where the AI lost it, the swing stays in front
+                o.paste(part, (best[1], best[2]), part)
+                o.alpha_composite(f)
+                res.append(o)
+            out = res
+    return out
