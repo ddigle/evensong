@@ -291,15 +291,18 @@ def add_bob(frames, base, cut_frac=0.72):
     bb = base.getbbox(); h = bb[3] - bb[1]
     cut = bb[1] + int(round(h * cut_frac))
     feet0 = bb[3] - 3
+    import legrig
+    c0, c1 = legrig.leg_columns(base, feet0)
     widths = []
     for f in frames:
-        b = f.crop((0, feet0, f.width, f.height)).getbbox()
+        b = f.crop((c0, feet0, c1, f.height)).getbbox()
         widths.append((b[2] - b[0]) if b else 0)
     n = len(frames)
     if len(set(widths)) < 2:
-        return frames
-    first = sorted(range(n), key=lambda i: (widths[i], i))[0]
-    ups = {first, (first + n // 2) % n}
+        ups = {2 % n, (2 + n // 2) % n}  # no visible leg change: the pack's own passing frames (3rd and 6th of 6)
+    else:
+        first = sorted(range(n), key=lambda i: (widths[i], i))[0]
+        ups = {first, (first + n // 2) % n}
     out = []
     for i, f in enumerate(frames):
         if i not in ups:
@@ -312,3 +315,62 @@ def add_bob(frames, base, cut_frac=0.72):
         o.paste(seam, (0, cut - 1), seam)
         out.append(o)
     return out
+
+
+def head_columns(base, box):
+    """x-range of the head itself: the opaque run through the head centre at about eye level (40% down the box),
+    widened to the widest such run over the lower half of the box. Items beside the head (pickaxe, staff) fall outside."""
+    px = base.load()
+    x0b, y0b, x1b, y1b = box
+    top_run = base.crop((x0b, y0b, x1b, y0b + 3)).getbbox()
+    cx = x0b + (top_run[0] + top_run[2]) // 2 if top_run else (x0b + x1b) // 2
+    lo, hi = cx, cx
+    for y in range(y0b + (y1b - y0b) * 2 // 5, y1b):
+        if px[cx, y][3] < 128:
+            continue
+        a = cx
+        while a - 1 >= x0b and px[a - 1, y][3] >= 128: a -= 1
+        b = cx
+        while b + 1 < x1b and px[b + 1, y][3] >= 128: b += 1
+        if b - a > hi - lo: lo, hi = a, b
+    return lo, hi + 1
+
+
+def skel_lock2(rot, frames, head_frac=0.5, search=3):
+    """Like skel_lock, but only the head's own columns are replaced, and the AI pixels there are cleared first,
+    so a swinging item next to the head is not doubled."""
+    base = place(rot, frames[0].size, frames[0].convert("RGBA"))
+    bb = base.getbbox(); h = bb[3] - bb[1]
+    box = (bb[0], bb[1], bb[2], bb[1] + int(round(h * head_frac)))
+    c0, c1 = head_columns(base, box)
+    hbox = (c0, box[1], c1, box[3])
+    part = base.crop(hbox)
+    pal = palette_of(base)
+    out = []
+    for f in frames:
+        f = quantise(f.convert("RGBA"), pal)
+        best = None
+        pp, pf = part.load(), f.load()
+        for dx in range(-search, search + 1):
+            for dy in range(-search, search + 1):
+                d = 0
+                for y in range(part.height):
+                    for x in range(part.width):
+                        p = pp[x, y]
+                        if not opaque(p):
+                            continue
+                        X, Y = hbox[0] + x + dx, hbox[1] + y + dy
+                        q = pf[X, Y] if 0 <= X < f.width and 0 <= Y < f.height else (0, 0, 0, 0)
+                        if not opaque(q) or q[:3] != p[:3]:
+                            d += 1
+                if best is None or d < best[0]:
+                    best = (d, dx, dy)
+        o = f.copy(); po = o.load()
+        ox, oy = hbox[0] + best[1], hbox[1] + best[2]
+        for y in range(part.height):
+            for x in range(part.width):
+                X, Y = ox + x, oy + y
+                if 0 <= X < o.width and 0 <= Y < o.height:
+                    po[X, Y] = pp[x, y] if opaque(pp[x, y]) else (0, 0, 0, 0)
+        out.append(o)
+    return base, out, hbox
