@@ -281,7 +281,7 @@ static func _build() -> void:
 	torch.place = WorldData.PLACEABLE_TORCH
 	_add(torch)
 	# M4a (appended): the cleric's basic attack (Config.CLASS_WEAPONS, PROVISIONAL): plays the magic action
-	# (03-pixel base_body_v02_magic, no hand tool drawn) and lets a holy-light bolt go (Combat).
+	# (03-pixel base_body_v03_magic, no hand tool drawn) and lets a holy-light bolt go (Combat).
 	_tool(&"holy_light", RigData.Anim.MAGIC)
 	# M6a (appended): the three potions (● game-concept §12 R28: one per crop, healing / buff / status = poison;
 	# ● brief §5.7 R29: their colours follow the crops). Graded like the herbs they are brewed from (COMMON /
@@ -345,7 +345,7 @@ static func _build() -> void:
 	armor.durability = Config.GEAR_DURABILITY.get(&"armor_t1", 0)
 	_add(armor)
 	# M7b (appended): the axe (○ game-concept §12 R37 "벌목 도구는 도끼"; a hand recipe from stones, Config.BUILD_RECIPES): a
-	# hand tool with its own body action (03-pixel base_body_v02_axe, ● brief §5.6 R25: the tool is drawn into the action).
+	# hand tool with its own body action (03-pixel base_body_v03_axe, ● brief §5.6 R25: the tool is drawn into the action).
 	# Icon drawn in code (PLACEHOLDER, no axe icon art).
 	_tool(&"axe", RigData.Anim.AXE)
 	# M7b: the four build pieces (○ gameplay-design §3.3 "벽·바닥·문·작업대·조명은 공용"; ● R37 walls are stone only), made at

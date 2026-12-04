@@ -455,7 +455,7 @@ func _check_throw_controls() -> void:
 	check(f.throw_to == Potions.throw_target(origin, far_mouse).round() and absf(f.throw_to.distance_to(origin) - Config.THROW_RANGE_PX) < 1.0,
 		"toward the mouse, at most THROW_RANGE_PX, in whole px (%s)" % f.throw_to)
 	tick(herb, f)
-	check_eq(herb.action_anim, RigData.Anim.THROW, "throwing (base_body_v02_throw)")
+	check_eq(herb.action_anim, RigData.Anim.THROW, "throwing (base_body_v03_throw)")
 	check_eq(herb.action_target, f.throw_to, "it remembers where")
 	check_eq(herb.facing, RigData.Dir.EAST, "facing the mouse")
 	var refused: Array[String] = []

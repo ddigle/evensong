@@ -2,30 +2,27 @@ class_name RigData
 extends RefCounted
 ## Tables for the layered character (actors/character.gd). Constants and pure functions only.
 ##
-## Art (copied byte-identical from assets/concept/03-pixel, README "그림 출처"):
-## - base_body_v02_walk.png (6 frames) and base_body_v02_idle.png (4 frames): 32x32 cells, rows
-##   south / east / north, feet on frame row y=31 (● R26). West = east mirrored (● R19).
-## - base_body_v02_<action>.png, the slice body actions (brief §5.6 "슬라이스 몸 동작", 03-pixel/prompts.md
-##   10~12차): the hand tool is drawn into the action (● R25). Actions with a tool or weapon use
-##   64x64 cells holding the 32 frame at (16, 16), feet on cell row y=47 (● R26 "동작 칸"); their
-##   first column is the generation's start picture (= walk frame 0), so playback starts at column 1.
-##   Throw has no tool: 32x32 cells, 7 frames, no start column (template, re-pivot S+4 E+4 N+3).
-## - M4a: base_body_v02_hurt.png (6 frames) and base_body_v02_death.png (7 frames, the last one lying):
-##   32x32 cells like walk, re-pivot hurt S+4 E+5 N+4, death S+3 E+4 N+5 (03-pixel/prompts.md 8차). They
-##   are poses, not body actions (no item plays them): Character.show_action shows them like an action
-##   (actors/player.gd times them from the Vitals). The lying body hides the signature layer
-##   (PROVISIONAL: a standing shield or halo above a lying body cannot be placed by a move, 03-pixel
-##   prompts.md "동작 중 표식 붙이기 시험").
-## - M7b: base_body_v02_axe.png (03-pixel 14차, the axe chop): a 64 cell tool action like the pickaxe (start column + 6
-##   frames, feet on y=47, the walk re-pivot S+4 E+3 N+4). Appended after DEATH (the wire and the anchor table keep the
-##   other numbers); is_action() and ACTION_ANIMS include it.
-## - sig_*.png: one signature layer per class (● R21), drawn on walk v01 frame 0. v02 moved the
-##   body down to put the feet on y=31 (walk S+4 E+3 N+4, idle S+5 E+2 N+3, 03-pixel/prompts.md
-##   "발 맞춤"), so a layer moves down by the same shift, plus the per-frame torso or head anchor
-##   (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
+## Art (copied byte-identical from assets/concept/03-pixel, README "그림 출처"): style B (● R63, game-concept §14
+## 2-1c, 03-pixel/prompts.md 21차, tools/art/style_b.py). One base body, every head pasted from its turnaround picture
+## (face lock), feet on frame row y=31 (● R26), rows south / east / north, west = east mirrored (● R19).
+## - base_body_v03_walk.png (6 frames, skeleton-v3) and base_body_v03_idle.png (4 frames): 32x32 cells.
+## - base_body_v03_<action>.png, the slice body actions (brief §5.6 "슬라이스 몸 동작"): the hand tool is drawn
+##   into the action (● R25). Actions with a tool or weapon use 64x64 cells holding the 32 frame at (16, 16), feet
+##   on cell row y=47 (● R26 "동작 칸"); their first column is the start picture (= walk frame 0), so playback
+##   starts at column 1. Throw has no tool: 32x32 cells, 7 frames, no start column.
+## - base_body_v03_hurt.png (6 frames, 32 cells) and base_body_v03_death.png (7 frames, the last one lying): poses,
+##   not body actions (no item plays them): Character.show_action shows them like an action (actors/player.gd
+##   times them from the Vitals). The lying B body is wider than 32, so death uses a 64 cell like the actions (feet
+##   y=47, no start column). The lying body hides the signature layer (PROVISIONAL: a standing shield or halo above
+##   a lying body cannot be placed by a move, 03-pixel prompts.md "동작 중 표식 붙이기 시험").
+## - The axe (M7b) is appended after DEATH (the wire and the anchor table keep the other numbers); is_action() and
+##   ACTION_ANIMS include it.
+## - sig_*.png: one signature layer per class (● R21), drawn on walk frame 0. The 5차~7차 layers fit the B body's
+##   32 frame as drawn and only got the warm outline (v02, pouch v03); a layer moves by the per-frame torso or head
+##   anchor (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
 ##
 ## Layer position in frame coordinates (0..31, y down) for animation `anim`, sheet row, frame:
-##   pos_v01 + (0, SHIFT[anim][row]) + anchor(anim, torso|head, row, frame) + (0, bob)  [layer_frame_pos]
+##   pos + (0, SHIFT[anim][row]) + anchor(anim, torso|head, row, frame) + (0, bob)  [layer_frame_pos]
 
 enum Dir { SOUTH, EAST, NORTH, WEST }
 ## Walk and idle loop; the others are body actions (played once, actors/player.gd times them).
@@ -42,50 +39,52 @@ const POSE_ANIMS: Array[int] = [Anim.HURT, Anim.DEATH]
 ## Sheet rows (south, east, north); west uses the east row mirrored.
 const ROWS: int = 3
 
-const WALK_SHEET: Texture2D = preload("res://art/chars/base_body_v02_walk.png")
-const IDLE_SHEET: Texture2D = preload("res://art/chars/base_body_v02_idle.png")
+const WALK_SHEET: Texture2D = preload("res://art/chars/base_body_v03_walk.png")
+const IDLE_SHEET: Texture2D = preload("res://art/chars/base_body_v03_idle.png")
 const SHEETS: Array[Texture2D] = [
 	WALK_SHEET, IDLE_SHEET,
-	preload("res://art/chars/base_body_v02_pickaxe.png"), preload("res://art/chars/base_body_v02_hoe.png"),
-	preload("res://art/chars/base_body_v02_sickle.png"), preload("res://art/chars/base_body_v02_watering.png"),
-	preload("res://art/chars/base_body_v02_sword.png"), preload("res://art/chars/base_body_v02_bow.png"),
-	preload("res://art/chars/base_body_v02_magic.png"), preload("res://art/chars/base_body_v02_throw.png"),
-	preload("res://art/chars/base_body_v02_hurt.png"), preload("res://art/chars/base_body_v02_death.png"),
-	preload("res://art/chars/base_body_v02_axe.png"),
+	preload("res://art/chars/base_body_v03_pickaxe.png"), preload("res://art/chars/base_body_v03_hoe.png"),
+	preload("res://art/chars/base_body_v03_sickle.png"), preload("res://art/chars/base_body_v03_watering.png"),
+	preload("res://art/chars/base_body_v03_sword.png"), preload("res://art/chars/base_body_v03_bow.png"),
+	preload("res://art/chars/base_body_v03_magic.png"), preload("res://art/chars/base_body_v03_throw.png"),
+	preload("res://art/chars/base_body_v03_hurt.png"), preload("res://art/chars/base_body_v03_death.png"),
+	preload("res://art/chars/base_body_v03_axe.png"),
 ]
 const SHEET_PATHS: PackedStringArray = [
-	"res://art/chars/base_body_v02_walk.png", "res://art/chars/base_body_v02_idle.png",
-	"res://art/chars/base_body_v02_pickaxe.png", "res://art/chars/base_body_v02_hoe.png",
-	"res://art/chars/base_body_v02_sickle.png", "res://art/chars/base_body_v02_watering.png",
-	"res://art/chars/base_body_v02_sword.png", "res://art/chars/base_body_v02_bow.png",
-	"res://art/chars/base_body_v02_magic.png", "res://art/chars/base_body_v02_throw.png",
-	"res://art/chars/base_body_v02_hurt.png", "res://art/chars/base_body_v02_death.png",
-	"res://art/chars/base_body_v02_axe.png",
+	"res://art/chars/base_body_v03_walk.png", "res://art/chars/base_body_v03_idle.png",
+	"res://art/chars/base_body_v03_pickaxe.png", "res://art/chars/base_body_v03_hoe.png",
+	"res://art/chars/base_body_v03_sickle.png", "res://art/chars/base_body_v03_watering.png",
+	"res://art/chars/base_body_v03_sword.png", "res://art/chars/base_body_v03_bow.png",
+	"res://art/chars/base_body_v03_magic.png", "res://art/chars/base_body_v03_throw.png",
+	"res://art/chars/base_body_v03_hurt.png", "res://art/chars/base_body_v03_death.png",
+	"res://art/chars/base_body_v03_axe.png",
 ]
 ## Frames per direction (brief §5.6: idle 4, walk 6, pickaxe / hoe / sickle / magic 6, watering /
 ## bow / sword 8, throw 7; M4a hurt 6, death 7; M7b axe 6).
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
 ## Cell size per sheet (● R26 "동작 칸": tool and weapon actions 64, the rest 32).
-const CELLS: PackedInt32Array = [32, 32, 64, 64, 64, 64, 64, 64, 64, 32, 32, 32, 64]
+## v03: death 64 too (the lying B body is wider than 32).
+const CELLS: PackedInt32Array = [32, 32, 64, 64, 64, 64, 64, 64, 64, 32, 32, 64, 64]
 ## First played column: the 64 cell sheets start with the reference picture (walk frame 0).
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1]
 ## Character origin (between the feet) inside a frame: bottom edge, horizontally centred. Sprites
 ## sit at -FRAME_ORIGIN, so the node position is the feet and y-sort sorts by the feet.
 const FRAME_ORIGIN: Vector2i = Vector2i(16, 32)
 
-## v01 -> v02 re-pivot per animation and sheet row (03-pixel/prompts.md "발 맞춤", R25-R26). The 64
-## cell actions start from walk frame 0 and were aligned on it (10차), so they share the walk values;
-## throw was re-pivoted on its own (8차: +4, +4, +3).
-const SHIFT: Array[Array] = [[4, 3, 4], [5, 2, 3], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4], [4, 3, 4],
-	[4, 3, 4], [4, 4, 3], [4, 5, 4], [3, 4, 5], [4, 3, 4]]
+## Vertical re-pivot per animation and sheet row (px down). The v02 body needed one (its sheets were drawn with the
+## head on row 0, 03-pixel/prompts.md "발 맞춤"); the v03 sheets are cut with the feet on the frame bottom already
+## (tools/art/style_b.py), so every value is 0. Kept so a later sheet can be re-pivoted without touching the rig.
+const SHIFT: Array[Array] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
+	[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
 ## The class signature an action holds in hand (● R27: the miner's pickaxe action and the archer's
 ## bow action hide the back signature; every other signature stays a layer during actions).
 const HELD_SIGNATURE: Dictionary[int, StringName] = {Anim.PICKAXE: &"pickaxe", Anim.BOW: &"bow"}
 
-## Anchor bands in v01 frame rows and search radius (brief §5.6 R27: torso +/-4 px, head +/-8 px,
-## most colour-matching pixels against walk frame 0). Tolerance = sum of RGB differences.
-const TORSO_BAND: Vector2i = Vector2i(13, 22)
-const HEAD_BAND: Vector2i = Vector2i(0, 11)
+## Anchor bands in frame rows (before SHIFT) and search radius (brief §5.6 R27: torso +/-4 px, head +/-8 px, most
+## colour-matching pixels against walk frame 0). Tolerance = sum of RGB differences. v03: the B body stands on rows
+## 2..31 with a head about half its height (head 2..15, torso 17..25).
+const TORSO_BAND: Vector2i = Vector2i(17, 25)
+const HEAD_BAND: Vector2i = Vector2i(2, 15)
 const TORSO_RADIUS: int = 4
 const HEAD_RADIUS: int = 8
 const ANCHOR_TOLERANCE: int = 60
@@ -130,7 +129,8 @@ class Signature:
 	var path: String
 	var layout: StringName
 	var anchor: StringName
-	## Top-left of the layer image in v01 walk-frame-0 coordinates (cell sheets: (0, 0)).
+	## Top-left of the layer image in walk-frame-0 coordinates (cell sheets: (0, 0)). The halo's bottom row is row 0:
+	## just above the v03 head top facing south / north (row 2), on the hair tip in the side view (row 0).
 	var pos_v01: Vector2i
 
 	func _init(p_id: StringName, p_slot: StringName, p_path: String, p_layout: StringName, p_anchor: StringName,
@@ -164,15 +164,15 @@ static var _signatures: Dictionary[String, Signature] = {}
 ## of each row is used (the same cell the R27 action test used).
 static func signature_for(class_id: String) -> Signature:
 	if _signatures.is_empty():
-		_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, "res://art/chars/sig_paladin_shield_v01.png",
+		_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, "res://art/chars/sig_paladin_shield_v02.png",
 			LAYOUT_ROW_FIRST, ANCHOR_TORSO)
-		_signatures["miner"] = Signature.new(&"pickaxe", SLOT_BACK, "res://art/chars/sig_miner_pickaxe_v01.png",
+		_signatures["miner"] = Signature.new(&"pickaxe", SLOT_BACK, "res://art/chars/sig_miner_pickaxe_v02.png",
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
-		_signatures["archer"] = Signature.new(&"bow", SLOT_BACK, "res://art/chars/sig_archer_bow_v01.png",
+		_signatures["archer"] = Signature.new(&"bow", SLOT_BACK, "res://art/chars/sig_archer_bow_v02.png",
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
-		_signatures["cleric"] = Signature.new(&"halo", SLOT_FLOAT, "res://art/chars/sig_cleric_halo_v01.png",
-			LAYOUT_SINGLE, ANCHOR_HEAD, Vector2i(10, -5))
-		_signatures["herbalist"] = Signature.new(&"pouch", SLOT_WAIST, "res://art/chars/sig_herbalist_pouch_v02.png",
+		_signatures["cleric"] = Signature.new(&"halo", SLOT_FLOAT, "res://art/chars/sig_cleric_halo_v02.png",
+			LAYOUT_SINGLE, ANCHOR_HEAD, Vector2i(10, -4))
+		_signatures["herbalist"] = Signature.new(&"pouch", SLOT_WAIST, "res://art/chars/sig_herbalist_pouch_v03.png",
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
 	return _signatures.get(class_id, null)
 
@@ -252,7 +252,7 @@ static func anchor(anim: int, part: StringName, row: int, frame: int) -> Vector2
 	return offset
 
 
-## v01 -> v02 re-pivot (px down) of an animation's sheet row.
+## Re-pivot (px down) of an animation's sheet row (v03: all 0).
 static func shift(anim: int, row: int) -> int:
 	var rows: Array = SHIFT[anim]
 	var value: int = rows[row]

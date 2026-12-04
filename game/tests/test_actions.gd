@@ -10,24 +10,24 @@ const CheckRender := preload("res://tools/check_render.gd")
 const E: int = RigData.Dir.EAST
 
 ## [sheet file, frames per direction, cell] per action, from brief §5.6 "슬라이스 몸 동작" and
-## 03-pixel/prompts.md 8~12차 (written out here, not read from RigData).
+## 03-pixel/prompts.md 21차 (written out here, not read from RigData).
 const DOC: Dictionary[int, Array] = {
-	RigData.Anim.PICKAXE: ["base_body_v02_pickaxe.png", 6, 64],
-	RigData.Anim.HOE: ["base_body_v02_hoe.png", 6, 64],
-	RigData.Anim.SICKLE: ["base_body_v02_sickle.png", 6, 64],
-	RigData.Anim.WATERING: ["base_body_v02_watering.png", 8, 64],
-	RigData.Anim.SWORD: ["base_body_v02_sword.png", 8, 64],
-	RigData.Anim.BOW: ["base_body_v02_bow.png", 8, 64],
-	RigData.Anim.MAGIC: ["base_body_v02_magic.png", 6, 64],
-	RigData.Anim.THROW: ["base_body_v02_throw.png", 7, 32],
-	RigData.Anim.AXE: ["base_body_v02_axe.png", 6, 64],  # M7b: 03-pixel 14차 (appended after the poses)
+	RigData.Anim.PICKAXE: ["base_body_v03_pickaxe.png", 6, 64],
+	RigData.Anim.HOE: ["base_body_v03_hoe.png", 6, 64],
+	RigData.Anim.SICKLE: ["base_body_v03_sickle.png", 6, 64],
+	RigData.Anim.WATERING: ["base_body_v03_watering.png", 8, 64],
+	RigData.Anim.SWORD: ["base_body_v03_sword.png", 8, 64],
+	RigData.Anim.BOW: ["base_body_v03_bow.png", 8, 64],
+	RigData.Anim.MAGIC: ["base_body_v03_magic.png", 6, 64],
+	RigData.Anim.THROW: ["base_body_v03_throw.png", 7, 32],
+	RigData.Anim.AXE: ["base_body_v03_axe.png", 6, 64],  # M7b (appended after the poses)
 }
-## v01 -> v02 re-pivot of each action's rows (south, east, north): the 64 cell actions were aligned on
-## walk frame 0 (walk +4 +3 +4), throw re-pivoted on its own (+4 +4 +3).
+## Re-pivot of each action's rows (south, east, north): the v03 sheets are cut with the feet on the cell's feet
+## row already (03-pixel 21차), so none.
 const PIVOT: Dictionary[int, Array] = {
-	RigData.Anim.PICKAXE: [4, 3, 4], RigData.Anim.HOE: [4, 3, 4], RigData.Anim.SICKLE: [4, 3, 4],
-	RigData.Anim.WATERING: [4, 3, 4], RigData.Anim.SWORD: [4, 3, 4], RigData.Anim.BOW: [4, 3, 4],
-	RigData.Anim.MAGIC: [4, 3, 4], RigData.Anim.THROW: [4, 4, 3], RigData.Anim.AXE: [4, 3, 4],
+	RigData.Anim.PICKAXE: [0, 0, 0], RigData.Anim.HOE: [0, 0, 0], RigData.Anim.SICKLE: [0, 0, 0],
+	RigData.Anim.WATERING: [0, 0, 0], RigData.Anim.SWORD: [0, 0, 0], RigData.Anim.BOW: [0, 0, 0],
+	RigData.Anim.MAGIC: [0, 0, 0], RigData.Anim.THROW: [0, 0, 0], RigData.Anim.AXE: [0, 0, 0],
 }
 ## Render canvas and the feet point on it.
 const CANVAS: Vector2i = Vector2i(128, 96)

@@ -12,7 +12,7 @@ extends RefCounted
 ## (Config.BUFF_SPEED_PCT for Config.BUFF_TICKS), the poison potion poisons the drinker
 ## (Config.DRINK_POISON_HARMS; else refused). Nothing works while down or dead (no action starts then).
 ## Throwing: the herbalist's skill (Config.THROW_HERBALIST_ONLY; ○ gameplay-design §2.2 identity skill "약제
-## 투척") throws the selected potion toward the mouse (base_body_v02_throw); it leaves the hand on
+## 투척") throws the selected potion toward the mouse (base_body_v03_throw); it leaves the hand on
 ## Config.THROW_RELEASE_FRAME and splashes where it lands (Arena.throw_potion): healing heals and the buff
 ## buffs the players in the splash, poison poisons the heretics (players only with Config.FRIENDLY_FIRE).
 ## Values by grade (COMMON / FINE: the herbs' grade, ● gameplay-design §3.4) are PROVISIONAL rows of Config.

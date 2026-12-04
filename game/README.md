@@ -69,7 +69,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 ### 다시 만드는 파일
 
 - 타일셋: `art/tiles/`나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
-- 캐릭터 기준점 표: `art/chars/base_body_v02_*.png`나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`(생성 파일)를 커밋
+- 캐릭터 기준점 표: `art/chars/base_body_v03_*.png`나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`(생성 파일)를 커밋
 
 ### 스크린샷
 

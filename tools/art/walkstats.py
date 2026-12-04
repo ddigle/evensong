@@ -44,18 +44,19 @@ def stats(seq):
     return face, sum(body_motion(seq)) / (len(seq) - 1), max(feet) - min(feet), sum(1 for t in tops if t < low)
 
 
-P = 'C:/dev/share/refs/tiny-farm-rpg/Character/Character/Pre-made/Alex/Walk.png'
-sh = Image.open(P).convert('RGBA')
-rows = []
-for row, face in ((0, 'south'), (2, 'east'), (1, 'north')):
-    rows.append(("pack", face, stats([sh.crop((k * 32, row * 32, k * 32 + 32, row * 32 + 32)) for k in range(6)])))
-# reuse get() without rebuilding images: exec only the top of the module
-src = open("page3_imgs.py", encoding="utf-8").read().split("stats = {}")[0]
-ns = {"__name__": "x", "__file__": os.path.abspath("page3_imgs.py")}; exec(src, ns)
-for fin in "AB":
-    for role in ("paladin", "cleric", "miner"):
-        for face in ("south", "east", "north"):
-            rows.append((f"{fin} {role} 1st", face, stats(ns["get"]((fin, role, face), 0))))
-            rows.append((f"{fin} {role} final", face, stats(ns["get"]((fin, role, face), 1))))
-for name, face, (fc, bm, fe, bob) in rows:
-    print(f"{name:18} {face:5} face {fc*100:4.0f}%  body-motion {bm*100:4.0f}%  feet-spread {fe}px  bob-frames {bob}")
+if __name__ == "__main__":
+    P = 'C:/dev/share/refs/tiny-farm-rpg/Character/Character/Pre-made/Alex/Walk.png'
+    sh = Image.open(P).convert('RGBA')
+    rows = []
+    for row, face in ((0, 'south'), (2, 'east'), (1, 'north')):
+        rows.append(("pack", face, stats([sh.crop((k * 32, row * 32, k * 32 + 32, row * 32 + 32)) for k in range(6)])))
+    # reuse get() without rebuilding images: exec only the top of the module
+    src = open("page3_imgs.py", encoding="utf-8").read().split("stats = {}")[0]
+    ns = {"__name__": "x", "__file__": os.path.abspath("page3_imgs.py")}; exec(src, ns)
+    for fin in "AB":
+        for role in ("paladin", "cleric", "miner"):
+            for face in ("south", "east", "north"):
+                rows.append((f"{fin} {role} 1st", face, stats(ns["get"]((fin, role, face), 0))))
+                rows.append((f"{fin} {role} final", face, stats(ns["get"]((fin, role, face), 1))))
+    for name, face, (fc, bm, fe, bob) in rows:
+        print(f"{name:18} {face:5} face {fc*100:4.0f}%  body-motion {bm*100:4.0f}%  feet-spread {fe}px  bob-frames {bob}")
