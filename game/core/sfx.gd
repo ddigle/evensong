@@ -67,6 +67,7 @@ var played: Dictionary[StringName, int] = {}
 func _init() -> void:
 	name = &"Sfx"
 	_rng.randomize()
+	GameSettings.ensure_buses()  # 2-2: the 효과음 volume (settings)
 	for ev: StringName in FILES:
 		var names: PackedStringArray = FILES[ev].split(",")
 		_span[ev] = Vector2i(_streams.size(), names.size())
@@ -76,10 +77,12 @@ func _init() -> void:
 		var p: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
 		p.max_distance = REACH_PX
 		p.attenuation = 1.5
+		p.bus = GameSettings.SFX_BUS
 		add_child(p)
 		_voices.append(p)
 	for i: int in UI_VOICES:
 		var u: AudioStreamPlayer = AudioStreamPlayer.new()
+		u.bus = GameSettings.SFX_BUS
 		add_child(u)
 		_ui.append(u)
 

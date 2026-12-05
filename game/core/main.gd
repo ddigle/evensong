@@ -166,6 +166,7 @@ extends Node2D
 ## M5-fix / M13a: why restore_altar put the altar back (its log line), unless the caller says another reason.
 const WHY_RESTORED_HOST_LEFT: String = "the host went while it was carried"
 ## Feet offset (px) from the altar centre where --test-action-lineup puts the camera.
+const TITLE_SCENE: String = "res://scenes/title.tscn"
 const LINEUP_CENTER: Vector2i = Vector2i(0, 110)
 const LINEUP_STEP: int = 56
 ## M10a (IMPL): where --test-ally puts each ally from the local player's feet, in order (the first is M4a's, 18 px east).
@@ -181,6 +182,7 @@ var current_map: int = Config.MAP_SURFACE
 ## M3a: offline --bot (null without it).
 var bot: NetBot
 var hud: Hud
+var pause_menu: PauseMenu
 var marker: TargetMarker
 ## M4a (offline): an arena and its view per map; players that are not the local one (--test-ally).
 var arenas: Dictionary[int, Arena] = {}
@@ -276,6 +278,8 @@ func _ready() -> void:
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
 	add_child(hud)
+	pause_menu = PauseMenu.new(self)  # 2-2: Esc
+	add_child(pause_menu)
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	marker = TargetMarker.new()
@@ -592,6 +596,7 @@ func spawn(local_class: String) -> void:
 	give_start_weapon(player)
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
+	_apply_colors(player)  # 2-2
 	_connect_gear(player)
 	_connect_skills(player)  # M9a (offline; M9c: sessions)
 	player.action_started.connect(_on_action_started)
@@ -618,6 +623,15 @@ func spawn(local_class: String) -> void:
 		slot += 1
 	_follow(player)
 	_bind(player)
+
+
+## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice).
+func _apply_colors(p: Player) -> void:
+	var flags: CliOptions = save_flags if save_flags != null else CliOptions.current()
+	if character != null:
+		p.character.set_colors(character.hair, character.outfit)
+	else:
+		p.character.set_colors(flags.hair, flags.outfit)
 
 
 func _follow(target: Player) -> void:
@@ -668,6 +682,7 @@ func _on_local_player_ready(p: Player) -> void:
 			sig.connect(handler)
 	_follow(p)
 	_bind(p)
+	_apply_colors(p)  # 2-2: this machine shows its own colours (the others' stay drawn until 2-4: the wire carries no colours, v15)
 	_connect_gear(p)  # M7c
 	_connect_skills(p)  # M9c: the skill keys, the near-cursor pick over the players on its map as this machine has them
 	if not p.capture_refused.is_connected(_on_capture_refused):
@@ -732,6 +747,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		demolish()  # M7b: right-click takes a built piece down
 	elif event.is_action_pressed(&"save_now"):
 		save_now("key")  # M13a: F9 (PROVISIONAL README "M13a 키")
+	elif event.is_action_pressed(&"ui_cancel") and pause_menu != null and not pause_menu.is_open():
+		get_viewport().set_input_as_handled()
+		pause_menu.open()  # 2-2: the pause menu (no panel was open: each closes on Esc itself)
 
 
 func _in_session() -> bool:
@@ -876,52 +894,53 @@ func _show_prompt() -> void:
 		hud.show_prompt(k[0], k[1])
 
 
-## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL.
+## 2-1a: [key, words] for player `p` (empty: nothing). The words are NamesKo's and PROVISIONAL. 2-2: the key is the bound one's name.
 func prompt_for(p: Player) -> PackedStringArray:
 	var d: WorldData = p.data
+	var f: String = GameSettings.action_label(&"interact")  # 2-2: the keys the player picked
 	if d == null:
 		return PackedStringArray()
 	if p.vitals.life == Vitals.Life.DOWN:
-		return PackedStringArray(["F 길게", "포기"])
+		return PackedStringArray([f + " 길게", "포기"])
 	if not p.vitals.alive():
 		return PackedStringArray()
 	if p.prayer_role == Prayer.Role.PRAYING:
-		return PackedStringArray(["F", "기도에서 나가기"])
+		return PackedStringArray([f, "기도에서 나가기"])
 	if p.prayer_role == Prayer.Role.MEDITATING:
-		return PackedStringArray(["F", "묵상 끝내기"])
+		return PackedStringArray([f, "묵상 끝내기"])
 	if p.carrying_altar:
-		return PackedStringArray(["좌클릭", "제단 내려놓기"])
+		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
 	var to: int = WorldItems.travel(d, p.sim_position, cell)
 	if to >= 0:
-		return PackedStringArray(["F", "지상으로" if to == Config.MAP_SURFACE else "던전으로"])
+		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else "던전으로"])
 	if d.shop != null and Merchant.at(d, p.sim_position, cell):
-		return PackedStringArray(["F", "상인"])
+		return PackedStringArray([f, "상인"])
 	if Storage.chest_for(d, p.sim_position, cell).has_area():
-		return PackedStringArray(["F", "창고"])
+		return PackedStringArray([f, "창고"])
 	if Building.door_cell(d, cell) != Walls.NO_CELL:
-		return PackedStringArray(["F", "문"])
+		return PackedStringArray([f, "문"])
 	if WorldItems.pickup_check(d, p.sim_position, cell).is_empty():
 		var what: String = "가방"
 		if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
 			var plant: StringName = WorldItems.gatherable_at(d, cell)
 			var here: Array[WorldData.Drop] = d.drops_at(cell)
 			what = NamesKo.item(plant) if not plant.is_empty() else NamesKo.item(here[0].item, here[0].grade)
-		return PackedStringArray(["F", "줍기 · " + what])
+		return PackedStringArray([f, "줍기 · " + what])
 	if AltarMove.is_altar_cell(d, cell):
-		return PackedStringArray(["F 길게", "제단 들기"])
+		return PackedStringArray([f + " 길게", "제단 들기"])
 	if p.purify_on and p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
-		return PackedStringArray(["F", "정화"])
+		return PackedStringArray([f, "정화"])
 	for o: Player in players_on(d.map_id):
 		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
-			return PackedStringArray(["F 길게", "소생"])
+			return PackedStringArray([f + " 길게", "소생"])
 	if Prayer.in_circle(d, p.sim_position):
 		if p.class_id() == "cleric":
-			return PackedStringArray(["F", "기도 시작"])
+			return PackedStringArray([f, "기도 시작"])
 		var gathering: bool = prayer != null and prayer.data == d and prayer.phase == Prayer.Phase.GATHER
-		return PackedStringArray(["F", "기도 참여" if gathering else "묵상"])
+		return PackedStringArray([f, "기도 참여" if gathering else "묵상"])
 	if Crafting.station_near(d, p.sim_position) != null:
-		return PackedStringArray(["Tab", "제작"])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
 	return PackedStringArray()
 
 
@@ -3280,6 +3299,18 @@ func request_close() -> void:
 	get_tree().quit()
 
 
+## 2-2 (the pause menu's 저장하고 첫 화면으로, offline): back to the start menu. Leaving the tree writes the files (_exit_tree), after a
+## downed player dies as a closed window would have it (die_if_down).
+func to_title() -> void:
+	if _in_session():
+		return
+	die_if_down()
+	get_tree().paused = false
+	if _owns_close:
+		get_tree().set_auto_accept_quit(true)
+	get_tree().change_scene_to_file(TITLE_SCENE)
+
+
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and _owns_close:
 		request_close()
@@ -3443,6 +3474,8 @@ func _write_new() -> void:
 	var new_character: bool = not character_name.is_empty() and character == null and player != null
 	if new_character:
 		character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
+		character.hair = player.character.hair_color  # 2-2
+		character.outfit = player.character.outfit_color
 	if not save_writes:
 		return
 	if not world_name.is_empty() and loaded == null:
@@ -3514,6 +3547,8 @@ func _save_character(why: String) -> bool:
 	if player == null or not is_instance_valid(player):
 		return false
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
+	character.hair = player.character.hair_color  # 2-2: the look is the body's
+	character.outfit = player.character.outfit_color
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

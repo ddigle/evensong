@@ -117,6 +117,9 @@ extends RefCounted
 ##                                M13b: a host plays it too; a client brings it to the host (the sheet) and writes it from the
 ##                                host's inventory messages (on leaving, losing the host, F9, every Config.SAVE_AUTOSAVE_TICKS)
 ##   --test-duplicate-classes     M13b, test only (the host): two players of one class may join (● R54 refuses them)
+##   --hair=<n>, --outfit=<n>     2-2: a new character's body colours (actors/body_colors.gd presets, 0 = drawn); a saved one keeps its own
+##   --title                      2-2: show the start menu (scenes/title.tscn) even with other flags (--save-dir, --screenshot ...). With
+##                                no flag at all the game starts there too; any other flag starts the game at once as before
 ##   --save-dir=<folder>          the saves' folder (default Config.SAVE_DIR_DEFAULT); tests always give one
 ##   --no-save                    open (or make) them but never write a file
 ##   --list-worlds, --list-characters   print the saved worlds / characters of the folder (EVENSONG_SAVE lines) and quit (M13 review:
@@ -238,6 +241,11 @@ var test_duplicate_classes: bool = false
 ## host inventory messages late by half its --net-lag (SessionClient.on_inventory).
 var test_close_after: int = 0
 var test_lag_inventory: bool = false
+var hair: int = 0
+var outfit: int = 0
+var title: bool = false
+## 2-2: how many user arguments there were (none: the start menu).
+var given: int = 0
 var errors: PackedStringArray = []
 var unknown: PackedStringArray = []
 
@@ -270,6 +278,7 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 
 static func parse(argv: PackedStringArray) -> CliOptions:
 	var o: CliOptions = CliOptions.new()
+	o.given = argv.size()
 	for raw: String in argv:
 		if not raw.begins_with("--"):
 			o.unknown.append(raw)
@@ -282,6 +291,12 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 		match key:
 			"smoke":
 				o.smoke = true
+			"title":
+				o.title = true
+			"hair":
+				o.hair = _parse_range(value, raw, o.errors, 0, BodyColors.HAIR_PRESETS.size() - 1)
+			"outfit":
+				o.outfit = _parse_range(value, raw, o.errors, 0, BodyColors.OUTFIT_PRESETS.size() - 1)
 			"overlay":
 				o.overlay = true
 			"no-evening":
@@ -598,6 +613,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 
 
 ## M13a: the saves' folder these flags name (--save-dir, else Config.SAVE_DIR_DEFAULT).
+## 2-2: whether this process starts at the menu (scenes/title.tscn): no flag at all, or --title.
+func wants_title() -> bool:
+	return title or given == 0
+
+
 func save_root() -> String:
 	return save_dir if not save_dir.is_empty() else Config.SAVE_DIR_DEFAULT
 
@@ -683,6 +703,13 @@ static func _parse_positive(value: String, raw: String, errors: PackedStringArra
 	if not value.is_valid_int() or value.to_int() < 1:
 		errors.append("%s: expected a whole number >= 1" % raw)
 		return fallback
+	return value.to_int()
+
+
+static func _parse_range(value: String, raw: String, errors: PackedStringArray, lo: int, hi: int) -> int:
+	if not value.is_valid_int() or value.to_int() < lo or value.to_int() > hi:
+		errors.append("%s: expected %d..%d" % [raw, lo, hi])
+		return lo
 	return value.to_int()
 
 

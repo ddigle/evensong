@@ -134,6 +134,8 @@ const BOSS_PIP_OFF: Color = Color8(0x5c, 0x10, 0x10)
 const BOSS_EXPOSED: Color = Color8(0xdf, 0x90, 0x3f)
 const BOSS_PIP: Vector2i = Vector2i(4, 4)
 const BOSS_PHASES: int = 2
+## 2-2: the input action of each skill slot (Skills.Slot order), for the key it shows.
+const SKILL_ACTIONS: Array[StringName] = [&"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
 const DIGITS: Array[Array] = [
 	["111", "101", "101", "101", "111"], ["010", "110", "010", "010", "111"], ["111", "001", "111", "100", "111"],
 	["111", "001", "011", "001", "111"], ["101", "101", "111", "001", "001"], ["111", "100", "111", "001", "111"],
@@ -654,7 +656,12 @@ func _draw_skill_row() -> void:
 
 
 ## M9a: a skill slot's key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
+## 2-2: a key the player changed shows its name in the font instead (its first letters, right-aligned).
 func _draw_key(slot: int, bottom_right: Vector2i) -> void:
+	var shown: String = GameSettings.action_label(SKILL_ACTIONS[slot])
+	if shown != Skills.SLOT_KEYS[slot]:
+		UiText.draw(canvas, Vector2i(bottom_right.x + 2, bottom_right.y - UiText.ASCENT), shown.left(3), UiText.INK, 2)
+		return
 	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
 	var x: int = bottom_right.x - 2
 	var y: int = bottom_right.y - 4

@@ -69,6 +69,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 ### 다시 만드는 파일
 
 - 타일셋: `art/tiles/`나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨)
 - 캐릭터 기준점 표: `art/chars/base_body_v03_*.png`나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`(생성 파일)를 커밋
 
 ### 스크린샷
@@ -77,8 +78,11 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 ## 실행
 
+인자 없이 켜면 시작 메뉴(2-2, `ui/title_menu.gd`): 혼자 하기 → 캐릭터 고르기·만들기(이름, 직업, 머리색·옷 색) → 월드 고르기·만들기 → 시작. 설정(볼륨, 키)도 여기와 일시정지(Esc)에 있다. 인자를 하나라도 주면 예전처럼 바로 게임이 켜진다(`--title`이면 다른 인자가 있어도 메뉴).
+
 ```bash
-"$GODOT" --path game                                          # 팔라딘, 저장 안 함
+"$GODOT" --path game                                          # 시작 메뉴
+"$GODOT" --path game -- --seed=1                              # 바로 게임: 팔라딘, 저장 안 함
 "$GODOT" --path game -- --world=home --character=me --class=miner   # 저장되는 월드와 캐릭터 (없으면 만들고 있으면 엶)
 game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 빌드, 다음부터는 --class 없이
 "$GODOT" --path game res://scenes/world.tscn -- --seed=7 --overlay  # 맵 보기 (자유 카메라)
@@ -105,6 +109,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
 | F9 | 지금 저장 |
+| Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F7 / F6 | (디버그) 도구 묶음 받기 / 고른 칸 버리기 / 몸 동작 차례로 |
 | F4 / F3 | 저녁 어둠 끄고 켜기 / 디버그 선 |
 
@@ -126,6 +131,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 월드는 호스트(혼자면 자기)가 쓰고, 캐릭터(클래스·인벤토리·갑옷·돈·얻어 본 것)는 각자 기기에 쓴다. HP·자원은 담지 않아 들어올 때 가득이다. 열면 모두가 막 떠난 순간이고 꺼진 동안 월드 시간은 멈춘다
 - 다른 이름에 쓰고 읽어 본 뒤 바꾼다. 깨진 파일은 덮어쓰지 않고 거부한다. 범위 밖의 값은 잘라 맞춘다
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
+- 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
+- 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 

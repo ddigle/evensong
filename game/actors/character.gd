@@ -40,6 +40,9 @@ var anim: int = RigData.Anim.IDLE
 ## The body action shown (a RigData action anim), or -1 for walk / idle.
 var action: int = -1
 var signature: RigData.Signature
+## 2-2: BodyColors preset indices (set_colors).
+var hair_color: int = 0
+var outfit_color: int = 0
 
 var rig: Node2D
 var body: Sprite2D
@@ -101,6 +104,13 @@ func set_class_id(value: String) -> void:
 	class_id = value
 	signature = sig
 	_refresh()
+
+
+## 2-2: the body's hair and outfit preset (BodyColors; 0, 0 = the drawn colours). The signature layer keeps its own.
+func set_colors(hair: int, outfit: int) -> void:
+	hair_color = BodyColors.hair_index(hair)
+	outfit_color = BodyColors.outfit_index(outfit)
+	body.material = BodyColors.material(hair_color, outfit_color)
 
 
 func set_direction(value: RigData.Dir) -> void:

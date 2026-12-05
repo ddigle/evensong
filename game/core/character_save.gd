@@ -18,7 +18,8 @@ extends RefCounted
 ##
 ## File (README "M13a 파일 형식"), one JSON object, ASCII:
 ##   {"format": "evensong-character", "version": 1, "name": "<name>", "class": "<class>", "saved": "<date time>",
-##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...]}
+##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...],
+##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty;
@@ -40,6 +41,9 @@ class Sheet:
 	var armor: ItemStack = null
 	var seen: Array[StringName] = []
 	var saved_unix: int = 0
+	## 2-2: the body's colours (BodyColors presets; 0 = the drawn colour).
+	var hair: int = 0
+	var outfit: int = 0
 
 	func _init() -> void:
 		stacks.resize(Config.INVENTORY_SLOTS)
@@ -141,7 +145,7 @@ static func encode(c: Sheet) -> PackedByteArray:
 	var root: Dictionary = {
 		"format": FORMAT, "version": VERSION, "name": c.name, "class": c.class_id,
 		"saved": Time.get_datetime_string_from_system(true), "selected": c.selected,
-		"slots": slots, "armor": _stack_json(c.armor), "seen": seen,
+		"slots": slots, "armor": _stack_json(c.armor), "seen": seen, "colors": {"hair": c.hair, "outfit": c.outfit},
 	}
 	return (JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
 
@@ -278,10 +282,23 @@ static func read(bytes: PackedByteArray) -> Result:
 	for v: Variant in seen:
 		if typeof(v) == TYPE_STRING and ItemDB.has(StringName(str(v))) and not c.seen.has(StringName(str(v))):
 			c.seen.append(StringName(str(v)))
+	var colors_v: Variant = root.get("colors", {})
+	if typeof(colors_v) == TYPE_DICTIONARY:
+		var colors: Dictionary = colors_v
+		c.hair = _color_index(colors.get("hair", 0), BodyColors.HAIR_PRESETS.size(), "hair", fitted)
+		c.outfit = _color_index(colors.get("outfit", 0), BodyColors.OUTFIT_PRESETS.size(), "outfit", fitted)
 	var r: Result = Result.new()
 	r.character = c
 	r.fitted = fitted
 	return r
+
+
+## 2-2: a "colors" entry: a preset index, or 0 (the drawn colour) with a note when it is not one (a look never locks a character out).
+static func _color_index(v: Variant, count: int, what: String, fitted: PackedStringArray) -> int:
+	if _whole(v, 0, count - 1):
+		return _int(v)
+	fitted.append("colors %s %s is no preset (0..%d): the drawn colour" % [what, str(v), count - 1])
+	return 0
 
 
 ## The character in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
