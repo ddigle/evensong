@@ -19,9 +19,14 @@ func run() -> Array[String]:
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
-	GameSettings.new().apply()  # the project's keys and full volume for the next files
 	SaveWorldTest._remove_dir(_dir)
 	return failures
+
+
+## The project's keys and full volume for the next files, even when this one stopped early.
+func cleanup() -> void:
+	GameSettings.new().apply()
+	super.cleanup()
 
 
 func _check_flags() -> void:
@@ -72,10 +77,18 @@ func _check_settings() -> void:
 	m4.pressed = true
 	check(panel.take(SettingsPanel.picked_event(m4)), "a mouse button taken")
 	check_eq(GameSettings.action_label(&"dash"), "마우스 8", "dash on the side button")
+	# One key, one action: the Left arrow picked for interact leaves move_left; the defaults give it back.
+	var left: InputEventKey = InputEventKey.new()
+	left.physical_keycode = KEY_LEFT
+	back.bind(&"interact", left)
+	back.apply()
+	check_eq(InputMap.action_get_events(&"move_left").size(), 1, "move_left gives up the arrow interact took")
 	back.reset_keys()
 	back.apply()
+	check_eq(InputMap.action_get_events(&"move_left").size(), 2, "the defaults give move_left its arrow back")
 	check_eq(GameSettings.action_label(&"interact"), "F", "back to the project's keys")
 	check_eq(GameSettings.action_label(&"dash"), "Space", "dash back on Space")
+	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 
 func _check_colors() -> void:

@@ -183,6 +183,8 @@ var current_map: int = Config.MAP_SURFACE
 var bot: NetBot
 var hud: Hud
 var pause_menu: PauseMenu
+## 2-2: started by the start menu (TitleMenu.start_world): a refused start goes back to it instead of a blank screen.
+var from_title: bool = false
 var marker: TargetMarker
 ## M4a (offline): an arena and its view per map; players that are not the local one (--test-ally).
 var arenas: Dictionary[int, Arena] = {}
@@ -267,7 +269,7 @@ var _ticks_run: int = 0
 
 func _ready() -> void:
 	if world.data == null:
-		world.generate(CliOptions.current().world_seed)
+		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()
 	if not options.errors.is_empty():
 		return  # the Cli autoload reports the bad flags and quits
@@ -711,6 +713,8 @@ func _on_local_map_changed(map_id: int) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if player == null or not is_instance_valid(player):
 		return
+	if pause_menu != null and pause_menu.is_open():
+		return  # 2-2: in a session the game runs on under the menu, but its keys do not
 	if crafting_open():
 		_crafting_input(event)
 		return
@@ -3428,6 +3432,9 @@ func _refuse_start(why: String, code: int) -> bool:
 	save_writes = false
 	if save_flags == null and is_inside_tree():
 		get_tree().quit(code)
+	elif from_title and is_inside_tree():
+		TitleMenu.last_error = "시작하지 못했습니다: %s" % why  # 2-2: back to the menu, which shows why
+		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 	return false
 
 

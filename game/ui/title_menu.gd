@@ -17,6 +17,8 @@ const LIST_ROWS: int = 7
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS }
 
+## 2-2 review: why the last start from the menu was refused (Main._refuse_start), shown once on the first screen.
+static var last_error: String = ""
 ## Only the first title of the process forwards a flagged start to the game (coming back from the pause menu stays here).
 static var _booted: bool = false
 
@@ -122,6 +124,12 @@ func _build_main() -> Control:
 	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
 	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
 	box.add_child(MenuTheme.label("같이 하기는 아직 명령줄로", UiText.DIM))
+	if not last_error.is_empty():
+		var err: Label = MenuTheme.label(last_error, MenuTheme.ERROR_INK)
+		err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		err.custom_minimum_size = Vector2(200, 0)
+		box.add_child(err)
+		last_error = ""
 	return box.get_parent().get_parent() as Control
 
 
@@ -442,6 +450,7 @@ func start_flags(world: String, world_seed: int = 0) -> CliOptions:
 func start_world(world: String, world_seed: int = 0) -> void:
 	var main: Main = (load(MAIN_SCENE) as PackedScene).instantiate() as Main
 	main.save_flags = start_flags(world, world_seed)
+	main.from_title = true
 	started = main
 	get_tree().change_scene_to_node(main)
 

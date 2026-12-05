@@ -15,6 +15,7 @@ var _settings: SettingsPanel
 var _cover: ColorRect
 var _title: Label
 var _to_title: Button
+var _locked_here: bool = false
 
 
 func _init(p_main: Main) -> void:
@@ -62,11 +63,13 @@ func open() -> void:
 	_menu.visible = true
 	_settings.visible = false
 	_title.text = "일시정지" if not main._in_session() else "메뉴 (세션은 계속됩니다)"
-	_to_title.visible = not main._in_session()
+	# 2-2 review: only a game the menu started goes back to it (a flagged start's flags would carry into the next game).
+	_to_title.visible = not main._in_session() and main.from_title
 	if not main._in_session():
 		get_tree().paused = true
-	elif main.player != null and is_instance_valid(main.player):
+	elif main.player != null and is_instance_valid(main.player) and not main.player.ui_locked:
 		main.player.ui_locked = true
+		_locked_here = true
 	(_menu.find_child("Resume", true, false) as Button).grab_focus()
 
 
@@ -75,8 +78,9 @@ func close() -> void:
 		return
 	visible = false
 	get_tree().paused = false
-	if main.player != null and is_instance_valid(main.player):
+	if _locked_here and main.player != null and is_instance_valid(main.player):
 		main.player.ui_locked = false
+	_locked_here = false
 	resumed.emit()
 
 

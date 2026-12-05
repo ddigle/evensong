@@ -30,6 +30,8 @@ var path: String = ""
 
 ## The project's first event of each action, taken before any change (default_event).
 static var _defaults: Dictionary[StringName, InputEvent] = {}
+## Each action's other project events (the arrow keys, the wheel), kept to rebuild the map from (apply).
+static var _default_rest: Dictionary[StringName, Array] = {}
 
 
 static func file_for(save_root: String) -> String:
@@ -79,9 +81,15 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
+	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
+	# from move_left; use_item on the wheel takes the notch from the hotbar).
+	var picked: Array[InputEvent] = []
+	for row: Array in ACTIONS:
+		var a: StringName = row[0]
+		picked.append(event_for(a))
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
-		_set_primary(action, event_for(action))
+		_rebuild(action, event_for(action), picked)
 
 
 ## The event `action` has now (its picked one, else the project's).
@@ -141,17 +149,22 @@ static func _take_defaults() -> void:
 		var evs: Array[InputEvent] = InputMap.action_get_events(action) if InputMap.has_action(action) else []
 		if not evs.is_empty():
 			_defaults[action] = evs[0]
+			_default_rest[action] = evs.slice(1)
 
 
-static func _set_primary(action: StringName, ev: InputEvent) -> void:
+## `action` = its picked event, then its project extras that no action picked.
+static func _rebuild(action: StringName, ev: InputEvent, picked: Array[InputEvent]) -> void:
 	if ev == null or not InputMap.has_action(action):
 		return
-	var evs: Array[InputEvent] = InputMap.action_get_events(action)
 	InputMap.action_erase_events(action)
 	InputMap.action_add_event(action, ev)
-	for i: int in range(1, evs.size()):
-		if not same_event(evs[i], ev):
-			InputMap.action_add_event(action, evs[i])
+	var rest: Array = _default_rest.get(action, [])
+	for extra: Variant in rest:
+		if not extra is InputEvent:
+			continue
+		var e: InputEvent = extra
+		if not picked.any(func(p: InputEvent) -> bool: return same_event(p, e)):
+			InputMap.action_add_event(action, e)
 
 
 ## A key (by its place on the keyboard) or a mouse button; anything else is null.
