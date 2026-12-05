@@ -1,0 +1,185 @@
+class_name SettingsPanel
+extends PanelContainer
+## 2-2 (game-concept §14 "설정(볼륨, 키 바꾸기)"): the settings, opened from the start menu and from the pause menu. Two volume sliders and
+## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one). Every change
+## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
+
+signal closed
+
+## Keys a player cannot pick: Esc (the pause menu) and the development keys F3-F9.
+const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9]
+const SIZE: Vector2 = Vector2(300, 236)
+
+var settings: GameSettings
+var _rows: Dictionary[StringName, Button] = {}
+var _waiting: StringName = &""
+var _note: Label
+var _master: HSlider
+var _sfx: HSlider
+
+
+func _init(p_settings: GameSettings) -> void:
+	settings = p_settings
+	theme = MenuTheme.get_theme()
+	custom_minimum_size = SIZE
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var box: VBoxContainer = VBoxContainer.new()
+	add_child(box)
+	box.add_child(MenuTheme.label("설정", UiText.GOLD))
+	_master = _slider(box, "전체 볼륨", settings.master)
+	_master.value_changed.connect(_on_master)
+	_sfx = _slider(box, "효과음", settings.sfx)
+	_sfx.value_changed.connect(_on_sfx)
+	box.add_child(MenuTheme.label("키 (누르고 새 키를 누르세요)", UiText.DIM))
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	box.add_child(scroll)
+	var grid: GridContainer = GridContainer.new()
+	grid.columns = 4
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(grid)
+	for row: Array in GameSettings.ACTIONS:
+		var action: StringName = row[0]
+		var l: Label = MenuTheme.label(str(row[1]))
+		l.custom_minimum_size = Vector2(70, 0)
+		grid.add_child(l)
+		var b: Button = MenuTheme.button("", _pick.bind(action), 56)
+		grid.add_child(b)
+		_rows[action] = b
+	_note = MenuTheme.label("", UiText.DIM)
+	box.add_child(_note)
+	var buttons: HBoxContainer = HBoxContainer.new()
+	box.add_child(buttons)
+	buttons.add_child(MenuTheme.button("기본 키로", _reset_keys))
+	var close: Button = MenuTheme.button("닫기", _close)
+	close.name = &"Close"
+	buttons.add_child(close)
+	_refresh()
+
+
+func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	var l: Label = MenuTheme.label(text)
+	l.custom_minimum_size = Vector2(76, 0)
+	row.add_child(l)
+	var s: HSlider = HSlider.new()
+	s.min_value = 0
+	s.max_value = 100
+	s.step = 5
+	s.value = value
+	s.custom_minimum_size = Vector2(150, 12)
+	s.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(s)
+	var pct: Label = MenuTheme.label("%d%%" % value, UiText.DIM)
+	row.add_child(pct)
+	s.value_changed.connect(func(v: float) -> void: pct.text = "%d%%" % int(v))
+	return s
+
+
+func _on_master(v: float) -> void:
+	settings.master = int(v)
+	_changed()
+
+
+func _on_sfx(v: float) -> void:
+	settings.sfx = int(v)
+	_changed()
+
+
+func _refresh() -> void:
+	for action: StringName in _rows:
+		_rows[action].text = "..." if action == _waiting else GameSettings.label(settings.event_for(action))
+
+
+func _changed() -> void:
+	settings.apply()
+	settings.save()
+
+
+func _pick(action: StringName) -> void:
+	_waiting = action
+	_note.text = "새 키나 마우스 버튼을 누르세요 (Esc: 그대로)"
+	_refresh()
+
+
+func is_picking() -> bool:
+	return not _waiting.is_empty()
+
+
+## The event a key-pick takes from `event` (null: not one: a release, a repeat, mouse motion).
+static func picked_event(event: InputEvent) -> InputEvent:
+	if event is InputEventKey:
+		var k: InputEventKey = event as InputEventKey
+		if not k.pressed or k.echo:
+			return null
+		var e: InputEventKey = InputEventKey.new()
+		e.physical_keycode = k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		return e
+	if event is InputEventMouseButton:
+		var m: InputEventMouseButton = event as InputEventMouseButton
+		if not m.pressed:
+			return null
+		var e2: InputEventMouseButton = InputEventMouseButton.new()
+		e2.button_index = m.button_index
+		return e2
+	return null
+
+
+func _input(event: InputEvent) -> void:
+	if not is_visible_in_tree():
+		return
+	if _waiting.is_empty():
+		if event.is_action_pressed(&"ui_cancel"):
+			get_viewport().set_input_as_handled()
+			_close()
+		return
+	var ev: InputEvent = picked_event(event)
+	if ev == null:
+		return
+	get_viewport().set_input_as_handled()
+	take(ev)
+
+
+## Gives the action being picked `ev` (Esc cancels; a fixed key is refused). Returns whether the binding changed.
+func take(ev: InputEvent) -> bool:
+	var action: StringName = _waiting
+	if action.is_empty():
+		return false
+	_waiting = &""
+	var key: InputEventKey = ev as InputEventKey
+	if key != null and key.physical_keycode == KEY_ESCAPE:
+		_note.text = ""
+		_refresh()
+		return false
+	if key != null and FIXED_KEYS.has(key.physical_keycode):
+		_note.text = "그 키는 바꿀 수 없습니다"
+		_refresh()
+		return false
+	var swapped: StringName = settings.bind(action, ev)
+	_note.text = "" if swapped.is_empty() else "%s와 바꿨습니다" % _action_name(swapped)
+	_changed()
+	_refresh()
+	return true
+
+
+static func _action_name(action: StringName) -> String:
+	for row: Array in GameSettings.ACTIONS:
+		if row[0] == action:
+			return str(row[1])
+	return String(action)
+
+
+func _reset_keys() -> void:
+	settings.reset_keys()
+	_waiting = &""
+	_note.text = "기본 키로 돌렸습니다"
+	_changed()
+	_refresh()
+
+
+func _close() -> void:
+	_waiting = &""
+	_note.text = ""
+	closed.emit()

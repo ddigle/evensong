@@ -55,7 +55,7 @@ func run() -> Array[String]:
 
 func _check_project_settings() -> void:
 	check_eq(ProjectSettings.get_setting("application/config/name"), "Evensong", "app name")
-	check_eq(ProjectSettings.get_setting("application/run/main_scene"), "res://scenes/main.tscn", "main scene")
+	check_eq(ProjectSettings.get_setting("application/run/main_scene"), "res://scenes/title.tscn", "main scene (2-2: the start menu)")
 	check(ResourceLoader.exists("res://scenes/main.tscn"), "main.tscn exists")
 	check_eq(ProjectSettings.get_setting("display/window/size/viewport_width"), 480, "viewport width")
 	check_eq(ProjectSettings.get_setting("display/window/size/viewport_height"), 270, "viewport height")

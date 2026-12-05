@@ -1,0 +1,102 @@
+class_name BodyColors
+extends RefCounted
+## 2-2 (● concept-art-brief §5.6 R64: per-player colours by palette swap, chosen when the character is made): the base body's hair and
+## outfit colours swapped for a preset's. The body sheets (art/chars/base_body_v03_*) use HAIR and OUTFIT only on the hair and the shirt
+## (tools/art/swap_groups.py moved every other pixel of those colours by 1), so a shader that swaps exact colours touches nothing else.
+## The darkest hair shade (#411a26) is shared with the boots and stays, and so do the skin, the eyes and the signature layers.
+##
+## A preset is a hue and saturation / value factors applied to the source ramp (its light-to-dark order kept), so every preset is a ramp
+## of the same steps. Preset 0 of each is the drawn colour (no swap). PROVISIONAL (brief §5.6 sets no colours): the agent chose them to
+## stay inside the warm, dim world (brief §4); the person changes any after playing.
+
+## The drawn ramps, light to dark (sheet colours).
+const HAIR: Array[Color] = [Color8(0xab, 0x5e, 0x37), Color8(0x79, 0x3f, 0x2d), Color8(0x6d, 0x35, 0x2a), Color8(0x52, 0x26, 0x25)]
+const OUTFIT: Array[Color] = [Color8(0xf1, 0xe3, 0xc5), Color8(0xbb, 0xa1, 0x8e), Color8(0xb6, 0x99, 0x8a), Color8(0xaa, 0x88, 0x81),
+	Color8(0xa1, 0x7d, 0x7b), Color8(0x97, 0x71, 0x72)]
+
+## [name, hue (0..1, < 0 = keep), saturation factor, value factor]. PROVISIONAL.
+const HAIR_PRESETS: Array[Array] = [
+	["갈색", -1.0, 1.0, 1.0],
+	["검정", 0.95, 0.45, 0.45],
+	["금발", 0.11, 0.85, 1.55],
+	["붉은색", 0.02, 1.25, 1.2],
+	["잿빛", 0.08, 0.15, 1.3],
+]
+const OUTFIT_PRESETS: Array[Array] = [
+	["생성", -1.0, 1.0, 1.0],
+	["진홍", 0.99, 3.2, 0.78],
+	["남색", 0.62, 2.4, 0.62],
+	["이끼", 0.22, 2.2, 0.66],
+	["보라", 0.8, 2.0, 0.66],
+	["검정", 0.0, 0.6, 0.38],
+]
+
+const SHADER_CODE: String = """
+shader_type canvas_item;
+uniform vec4 src[10];
+uniform vec4 dst[10];
+uniform int count = 0;
+varying vec4 tint;
+void vertex() {
+	tint = COLOR;  // the node's modulate (the hit flash): fragment's COLOR already holds the texture, so it is kept apart
+}
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	for (int i = 0; i < count; i++) {
+		if (distance(c.rgb, src[i].rgb) < 0.002) {
+			c.rgb = dst[i].rgb;
+			break;
+		}
+	}
+	COLOR = c * tint;
+}
+"""
+
+static var _shader: Shader
+
+
+## One preset's ramp from `ramp` (preset 0: `ramp` itself).
+static func ramp_for(ramp: Array[Color], preset: Array) -> Array[Color]:
+	var out: Array[Color] = []
+	var hue: float = preset[1]
+	var sat: float = preset[2]
+	var val: float = preset[3]
+	for c: Color in ramp:
+		if hue < 0.0:
+			out.append(c)
+		else:
+			out.append(Color.from_hsv(hue, clampf(c.s * sat, 0.0, 1.0), clampf(c.v * val, 0.0, 1.0)))
+	return out
+
+
+static func hair_index(i: int) -> int:
+	return clampi(i, 0, HAIR_PRESETS.size() - 1)
+
+
+static func outfit_index(i: int) -> int:
+	return clampi(i, 0, OUTFIT_PRESETS.size() - 1)
+
+
+## The material for the body sprite (null = the drawn colours: no shader at all).
+static func material(hair: int, outfit: int) -> ShaderMaterial:
+	hair = hair_index(hair)
+	outfit = outfit_index(outfit)
+	if hair == 0 and outfit == 0:
+		return null
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER_CODE
+	var src: Array[Color] = []
+	var dst: Array[Color] = []
+	if hair != 0:
+		src.append_array(HAIR)
+		dst.append_array(ramp_for(HAIR, HAIR_PRESETS[hair]))
+	if outfit != 0:
+		src.append_array(OUTFIT)
+		dst.append_array(ramp_for(OUTFIT, OUTFIT_PRESETS[outfit]))
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = _shader
+	m.set_shader_parameter(&"src", PackedColorArray(src))
+	m.set_shader_parameter(&"dst", PackedColorArray(dst))
+	m.set_shader_parameter(&"count", src.size())
+	return m

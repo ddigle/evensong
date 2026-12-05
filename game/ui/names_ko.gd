@@ -43,3 +43,13 @@ static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
 
 static func entry(id: StringName) -> String:
 	return ENTRIES.get(id, String(id))
+
+
+## 2-2: the classes' names (docs words: game-concept §2).
+const CLASSES: Dictionary[String, String] = {
+	"paladin": "성기사", "miner": "광부", "archer": "궁수", "cleric": "성직자", "herbalist": "약초사",
+}
+
+
+static func class_name_of(id: String) -> String:
+	return CLASSES.get(id, id)

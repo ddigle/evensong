@@ -1,0 +1,226 @@
+class_name GameSettings
+extends RefCounted
+## 2-2 (game-concept §14 "설정(볼륨, 키 바꾸기)"): the player's settings, one small text file (ConfigFile) next to the saves:
+## <save root>/settings.cfg (so a test's --save-dir keeps its own). Only the start menu (ui/title_menu.gd) loads it: a game started from
+## the command line (tests, bots, sessions started by flags) keeps the project's keys and full volume.
+##
+## Volume: two buses, Master (전체) and Sfx (효과음; core/sfx.gd plays on it), 0..100 % each (0 mutes). No music slider until there is music
+## (● R59: BGM later). Keys: each action in ACTIONS has one key or mouse button the player picks (the action's first event in the project's
+## input map); the other events stay (the arrow keys, the wheel). Picking a key another action holds swaps the two. The development keys
+## (F3-F9) and Esc (the pause menu) are fixed.
+
+const FILE_NAME: String = "settings.cfg"
+const SFX_BUS: StringName = &"Sfx"
+const VOLUME_DEFAULT: int = 100
+
+## [action, Korean label] in the order the settings panel lists them. PROVISIONAL labels (NamesKo style).
+const ACTIONS: Array[Array] = [
+	[&"move_up", "위로"], [&"move_down", "아래로"], [&"move_left", "왼쪽"], [&"move_right", "오른쪽"],
+	[&"use_item", "쓰기·공격"], [&"demolish", "허물기"], [&"dash", "대시"], [&"interact", "줍기·상호작용"],
+	[&"toggle_inventory", "가방·제작"], [&"craft_hand", "손 제작"], [&"collection", "수집 기록"],
+	[&"hotbar_prev", "핫바 왼쪽"], [&"hotbar_next", "핫바 오른쪽"], [&"hotbar_swap", "무기 바꾸기"],
+	[&"skill_1", "스킬 1"], [&"skill_2", "스킬 2"], [&"skill_3", "스킬 3"], [&"skill_signature", "고유 스킬"],
+]
+
+var master: int = VOLUME_DEFAULT
+var sfx: int = VOLUME_DEFAULT
+## action -> its picked event (only the ones changed from the project's).
+var keys: Dictionary[StringName, InputEvent] = {}
+var path: String = ""
+
+## The project's first event of each action, taken before any change (default_event).
+static var _defaults: Dictionary[StringName, InputEvent] = {}
+## Each action's other project events (the arrow keys, the wheel), kept to rebuild the map from (apply).
+static var _default_rest: Dictionary[StringName, Array] = {}
+
+
+static func file_for(save_root: String) -> String:
+	return save_root.path_join(FILE_NAME)
+
+
+## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there).
+static func load_from(p: String) -> GameSettings:
+	_take_defaults()
+	var s: GameSettings = GameSettings.new()
+	s.path = p
+	var cfg: ConfigFile = ConfigFile.new()
+	if cfg.load(p) != OK:
+		return s
+	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
+	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
+	for row: Array in ACTIONS:
+		var action: StringName = row[0]
+		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
+		if ev != null:
+			s.keys[action] = ev
+	return s
+
+
+static func _pct(v: Variant) -> int:
+	if typeof(v) != TYPE_INT and typeof(v) != TYPE_FLOAT:
+		return VOLUME_DEFAULT
+	var n: float = v
+	return clampi(roundi(n), 0, 100)
+
+
+func save() -> bool:
+	if path.is_empty():
+		return false
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("volume", "master", master)
+	cfg.set_value("volume", "sfx", sfx)
+	for action: StringName in keys:
+		cfg.set_value("keys", String(action), event_text(keys[action]))
+	return cfg.save(path) == OK
+
+
+## Puts these settings into the running game (the buses' volumes, the input map).
+func apply() -> void:
+	_take_defaults()
+	ensure_buses()
+	_set_volume(&"Master", master)
+	_set_volume(SFX_BUS, sfx)
+	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
+	# from move_left; use_item on the wheel takes the notch from the hotbar).
+	var picked: Array[InputEvent] = []
+	for row: Array in ACTIONS:
+		var a: StringName = row[0]
+		picked.append(event_for(a))
+	for row: Array in ACTIONS:
+		var action: StringName = row[0]
+		_rebuild(action, event_for(action), picked)
+
+
+## The event `action` has now (its picked one, else the project's).
+func event_for(action: StringName) -> InputEvent:
+	_take_defaults()
+	if keys.has(action):
+		return keys[action]
+	return _defaults[action] if _defaults.has(action) else null
+
+
+## Gives `action` the event `ev`; an action that had `ev` gets `action`'s old one (a swap). Returns the swapped action ("" = none).
+func bind(action: StringName, ev: InputEvent) -> StringName:
+	var old: InputEvent = event_for(action)
+	var swapped: StringName = &""
+	for row: Array in ACTIONS:
+		var other: StringName = row[0]
+		if other != action and same_event(event_for(other), ev):
+			_put(other, old)
+			swapped = other
+	_put(action, ev)
+	return swapped
+
+
+func reset_keys() -> void:
+	keys.clear()
+
+
+func _put(action: StringName, ev: InputEvent) -> void:
+	if _defaults.has(action) and same_event(ev, _defaults[action]):
+		keys.erase(action)
+	else:
+		keys[action] = ev
+
+
+## The Sfx bus under Master (made when the project has none).
+static func ensure_buses() -> void:
+	if AudioServer.get_bus_index(SFX_BUS) < 0:
+		AudioServer.add_bus()
+		var i: int = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(i, SFX_BUS)
+		AudioServer.set_bus_send(i, &"Master")
+
+
+static func _set_volume(bus: StringName, pct: int) -> void:
+	var i: int = AudioServer.get_bus_index(bus)
+	if i < 0:
+		return
+	AudioServer.set_bus_mute(i, pct <= 0)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(pct / 100.0, 0.0001)))
+
+
+static func _take_defaults() -> void:
+	if not _defaults.is_empty():
+		return
+	for row: Array in ACTIONS:
+		var action: StringName = row[0]
+		var evs: Array[InputEvent] = InputMap.action_get_events(action) if InputMap.has_action(action) else []
+		if not evs.is_empty():
+			_defaults[action] = evs[0]
+			_default_rest[action] = evs.slice(1)
+
+
+## `action` = its picked event, then its project extras that no action picked.
+static func _rebuild(action: StringName, ev: InputEvent, picked: Array[InputEvent]) -> void:
+	if ev == null or not InputMap.has_action(action):
+		return
+	InputMap.action_erase_events(action)
+	InputMap.action_add_event(action, ev)
+	var rest: Array = _default_rest.get(action, [])
+	for extra: Variant in rest:
+		if not extra is InputEvent:
+			continue
+		var e: InputEvent = extra
+		if not picked.any(func(p: InputEvent) -> bool: return same_event(p, e)):
+			InputMap.action_add_event(action, e)
+
+
+## A key (by its place on the keyboard) or a mouse button; anything else is null.
+static func event_from(text: String) -> InputEvent:
+	var parts: PackedStringArray = text.split(":")
+	if parts.size() != 2 or not parts[1].is_valid_int() or parts[1].to_int() <= 0:
+		return null
+	if parts[0] == "key":
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = parts[1].to_int() as Key
+		return k
+	if parts[0] == "mouse" and parts[1].to_int() <= MOUSE_BUTTON_XBUTTON2:
+		var m: InputEventMouseButton = InputEventMouseButton.new()
+		m.button_index = parts[1].to_int() as MouseButton
+		return m
+	return null
+
+
+static func event_text(ev: InputEvent) -> String:
+	if ev is InputEventKey:
+		var k: InputEventKey = ev as InputEventKey
+		return "key:%d" % (k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode)
+	if ev is InputEventMouseButton:
+		return "mouse:%d" % (ev as InputEventMouseButton).button_index
+	return ""
+
+
+static func same_event(a: InputEvent, b: InputEvent) -> bool:
+	return a != null and b != null and event_text(a) == event_text(b) and not event_text(a).is_empty()
+
+
+## What the HUD and the menu show for `ev` (a key's name, 좌클릭 ...).
+static func label(ev: InputEvent) -> String:
+	if ev is InputEventKey:
+		var k: InputEventKey = ev as InputEventKey
+		var code: Key = k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
+		return OS.get_keycode_string(code)
+	if ev is InputEventMouseButton:
+		match (ev as InputEventMouseButton).button_index:
+			MOUSE_BUTTON_LEFT:
+				return "좌클릭"
+			MOUSE_BUTTON_RIGHT:
+				return "우클릭"
+			MOUSE_BUTTON_MIDDLE:
+				return "휠 클릭"
+			MOUSE_BUTTON_WHEEL_UP:
+				return "휠 위"
+			MOUSE_BUTTON_WHEEL_DOWN:
+				return "휠 아래"
+		return "마우스 %d" % (ev as InputEventMouseButton).button_index
+	return "?"
+
+
+## The label of the event `action` has in the running game (its first one): the prompts follow a changed key.
+static func action_label(action: StringName) -> String:
+	if not InputMap.has_action(action):
+		return "?"
+	var evs: Array[InputEvent] = InputMap.action_get_events(action)
+	return label(evs[0]) if not evs.is_empty() else "?"

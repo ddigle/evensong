@@ -1,0 +1,467 @@
+class_name TitleMenu
+extends Control
+## 2-2 (game-concept §14 "시작 메뉴(월드·캐릭터 만들기와 고르기)", 판정 "명령줄 없이 혼자 시작하는가"): the root of scenes/title.tscn, the
+## project's main scene. With any command-line flag (tests, bots, sessions, screenshots: CliOptions.wants_title) it hands over to
+## scenes/main.tscn at once, as the game started before; with none (or --title) it is the start menu:
+##   첫 화면: 혼자 하기 / 설정 / 끝내기
+##   캐릭터 고르기: the saved characters (name · class; one that does not load is shown and cannot be picked), 새 캐릭터, 지우기 (twice)
+##   새 캐릭터: name, class (● §2: fixed for good), hair and outfit colour (● brief §5.6 R64, BodyColors) with a walking preview
+##   월드 고르기: the saved worlds (name · seed), 새 월드 (name, seed: empty = a random one), 지우기 (twice)
+## Picking a world starts the game: a Main with save flags as --world / --character / --class / --seed / --hair / --outfit would give
+## (Main.save_flags), in the saves' folder (--save-dir, else Config.SAVE_DIR_DEFAULT). Solo only: hosting and joining from the menu are
+## 2-4's (game-concept §14). The menu loads the settings file (GameSettings) and applies it before anything starts.
+## Names: the save names' rules (SaveStore: a-z 0-9 _ -, IMPL), so the menu says 영문 소문자·숫자.
+
+const MAIN_SCENE: String = "res://scenes/main.tscn"
+const LIST_ROWS: int = 7
+
+enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS }
+
+## 2-2 review: why the last start from the menu was refused (Main._refuse_start), shown once on the first screen.
+static var last_error: String = ""
+## Only the first title of the process forwards a flagged start to the game (coming back from the pause menu stays here).
+static var _booted: bool = false
+
+var screen: Screen = Screen.MAIN
+var store: SaveStore
+var settings: GameSettings
+var save_root: String = ""
+## The character picked (or made) for the world screen.
+var picked_character: String = ""
+var new_class: String = ""
+var new_hair: int = 0
+var new_outfit: int = 0
+## The Main this menu started (tests).
+var started: Main = null
+## Tests: the flags to read in place of this process's (their --save-dir), set before the menu enters the tree.
+var options_override: CliOptions = null
+
+var _screens: Dictionary[Screen, Control] = {}
+var _char_list: VBoxContainer
+var _world_list: VBoxContainer
+var _char_name: LineEdit
+var _world_name: LineEdit
+var _world_seed: LineEdit
+var _char_error: Label
+var _world_error: Label
+var _world_title: Label
+var _class_buttons: Dictionary[String, Button] = {}
+var _hair_label: Label
+var _outfit_label: Label
+var _preview: Character
+var _settings_panel: SettingsPanel
+var _armed_delete: String = ""
+
+
+func _ready() -> void:
+	var options: CliOptions = options_override if options_override != null else CliOptions.current()
+	if not _booted:
+		_booted = true
+		if not options.wants_title():
+			_forward.call_deferred()
+			return
+	save_root = options.save_root()
+	store = SaveStore.new(save_root)
+	settings = GameSettings.load_from(GameSettings.file_for(save_root))
+	settings.apply()
+	theme = MenuTheme.get_theme()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_build()
+	show_screen(Screen.MAIN)
+
+
+## A flagged start: the game as before (main.tscn becomes the current scene, so its close button saves: Main._owns_close).
+func _forward() -> void:
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+func _draw() -> void:
+	draw_rect(Rect2(Vector2.ZERO, size), MenuTheme.BG)
+
+
+# --- building ---------------------------------------------------------------------------------------------------------------------
+
+
+func _build() -> void:
+	var title: Label = MenuTheme.label("이븐송", UiText.GOLD)
+	title.position = Vector2(20, 14)
+	add_child(title)
+	var sub: Label = MenuTheme.label("아홉 등불", UiText.DIM)
+	sub.position = Vector2(20, 28)
+	add_child(sub)
+	_screens[Screen.MAIN] = _build_main()
+	_screens[Screen.CHARACTERS] = _build_characters()
+	_screens[Screen.NEW_CHARACTER] = _build_new_character()
+	_screens[Screen.WORLDS] = _build_worlds()
+	_screens[Screen.NEW_WORLD] = _build_new_world()
+	_settings_panel = SettingsPanel.new(settings)
+	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
+	_screens[Screen.SETTINGS] = _centred(_settings_panel)
+
+
+func _panel(width: int) -> VBoxContainer:
+	var p: PanelContainer = PanelContainer.new()
+	p.custom_minimum_size = Vector2(width, 0)
+	var box: VBoxContainer = VBoxContainer.new()
+	p.add_child(box)
+	_centred(p)
+	return box
+
+
+func _centred(c: Control) -> Control:
+	var holder: CenterContainer = CenterContainer.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.offset_top = 40
+	holder.offset_bottom = -6
+	holder.add_child(c)
+	add_child(holder)
+	return holder
+
+
+func _build_main() -> Control:
+	var box: VBoxContainer = _panel(140)
+	box.add_child(MenuTheme.button("혼자 하기", show_screen.bind(Screen.CHARACTERS)))
+	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
+	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
+	box.add_child(MenuTheme.label("같이 하기는 아직 명령줄로", UiText.DIM))
+	if not last_error.is_empty():
+		var err: Label = MenuTheme.label(last_error, MenuTheme.ERROR_INK)
+		err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		err.custom_minimum_size = Vector2(200, 0)
+		box.add_child(err)
+		last_error = ""
+	return box.get_parent().get_parent() as Control
+
+
+func _build_characters() -> Control:
+	var box: VBoxContainer = _panel(260)
+	box.add_child(MenuTheme.label("캐릭터 고르기", UiText.GOLD))
+	_char_list = VBoxContainer.new()
+	box.add_child(_list_scroll(_char_list))
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(MenuTheme.button("새 캐릭터", show_screen.bind(Screen.NEW_CHARACTER)))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MAIN)))
+	return box.get_parent().get_parent() as Control
+
+
+func _build_worlds() -> Control:
+	var box: VBoxContainer = _panel(260)
+	_world_title = MenuTheme.label("월드 고르기", UiText.GOLD)
+	box.add_child(_world_title)
+	_world_list = VBoxContainer.new()
+	box.add_child(_list_scroll(_world_list))
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(MenuTheme.button("새 월드", show_screen.bind(Screen.NEW_WORLD)))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	return box.get_parent().get_parent() as Control
+
+
+func _list_scroll(list: VBoxContainer) -> ScrollContainer:
+	var scroll: ScrollContainer = ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, LIST_ROWS * 19)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(list)
+	return scroll
+
+
+func _build_new_character() -> Control:
+	var box: VBoxContainer = _panel(300)
+	box.add_child(MenuTheme.label("새 캐릭터", UiText.GOLD))
+	var cols: HBoxContainer = HBoxContainer.new()
+	box.add_child(cols)
+	var left: VBoxContainer = VBoxContainer.new()
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cols.add_child(left)
+	_char_name = LineEdit.new()
+	_char_name.placeholder_text = "이름 (영문 소문자·숫자)"
+	_char_name.max_length = Config.SAVE_NAME_MAX
+	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
+	left.add_child(_char_name)
+	left.add_child(MenuTheme.label("직업 (바꿀 수 없음)", UiText.DIM))
+	var classes: GridContainer = GridContainer.new()
+	classes.columns = 3
+	left.add_child(classes)
+	for id: String in Config.CLASSES:
+		var b: Button = MenuTheme.button(NamesKo.class_name_of(id), set_new_class.bind(id))
+		b.toggle_mode = true
+		classes.add_child(b)
+		_class_buttons[id] = b
+	_hair_label = _chooser(left, "머리색", -1)
+	_outfit_label = _chooser(left, "옷 색", 1)
+	var stage: Control = Control.new()
+	stage.custom_minimum_size = Vector2(72, 96)
+	cols.add_child(stage)
+	_preview = Character.new()
+	_preview.scale = Vector2(2, 2)
+	_preview.position = Vector2(36, 86)
+	_preview.walking = true
+	stage.add_child(_preview)
+	_char_error = MenuTheme.label("", MenuTheme.ERROR_INK)
+	box.add_child(_char_error)
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(MenuTheme.button("만들기", create_character))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	set_new_class(Config.DEFAULT_CLASS)
+	return box.get_parent().get_parent() as Control
+
+
+## A "◀ name ▶" row; `which` < 0 = hair, > 0 = outfit. Returns the name label.
+func _chooser(box: VBoxContainer, text: String, which: int) -> Label:
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	var l: Label = MenuTheme.label(text, UiText.DIM)
+	l.custom_minimum_size = Vector2(40, 0)
+	row.add_child(l)
+	row.add_child(MenuTheme.button("<", step_color.bind(which, -1)))
+	var shown: Label = MenuTheme.label("")
+	shown.custom_minimum_size = Vector2(44, 0)
+	shown.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	row.add_child(shown)
+	row.add_child(MenuTheme.button(">", step_color.bind(which, 1)))
+	return shown
+
+
+func _build_new_world() -> Control:
+	var box: VBoxContainer = _panel(220)
+	box.add_child(MenuTheme.label("새 월드", UiText.GOLD))
+	_world_name = LineEdit.new()
+	_world_name.placeholder_text = "이름 (영문 소문자·숫자)"
+	_world_name.max_length = Config.SAVE_NAME_MAX
+	box.add_child(_world_name)
+	_world_seed = LineEdit.new()
+	_world_seed.placeholder_text = "씨앗 (비우면 무작위)"
+	_world_seed.max_length = 18
+	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
+	box.add_child(_world_seed)
+	_world_error = MenuTheme.label("", MenuTheme.ERROR_INK)
+	box.add_child(_world_error)
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(MenuTheme.button("만들고 시작", create_world))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.WORLDS)))
+	return box.get_parent().get_parent() as Control
+
+
+# --- screens ----------------------------------------------------------------------------------------------------------------------
+
+
+func show_screen(s: Screen) -> void:
+	screen = s
+	_armed_delete = ""
+	for k: Screen in _screens:
+		_screens[k].visible = k == s
+	match s:
+		Screen.CHARACTERS:
+			_fill_characters()
+		Screen.WORLDS:
+			_world_title.text = "월드 고르기 · %s" % picked_character
+			_fill_worlds()
+		Screen.NEW_CHARACTER:
+			_char_name.text = ""
+			_char_error.text = ""
+			_char_name.grab_focus.call_deferred()
+		Screen.NEW_WORLD:
+			_world_name.text = ""
+			_world_seed.text = ""
+			_world_error.text = ""
+			_world_name.grab_focus.call_deferred()
+	_focus_first.call_deferred(_screens[s])
+
+
+func _focus_first(root: Control) -> void:
+	if screen == Screen.NEW_CHARACTER or screen == Screen.NEW_WORLD:
+		return
+	var b: Button = _first_button(root)
+	if b != null and b.is_visible_in_tree():
+		b.grab_focus()
+
+
+static func _first_button(n: Node) -> Button:
+	for c: Node in n.get_children():
+		if c is Button and not (c as Button).disabled:
+			return c as Button
+		var deeper: Button = _first_button(c)
+		if deeper != null:
+			return deeper
+	return null
+
+
+func _clear(list: VBoxContainer) -> void:
+	for c: Node in list.get_children():
+		list.remove_child(c)
+		c.queue_free()
+
+
+## [name, line, loads] of every saved character (TitleMenu rows; also the tests').
+func character_rows() -> Array[Array]:
+	var out: Array[Array] = []
+	for n: String in store.character_names():
+		var r: CharacterSave.Result = CharacterSave.load_from(store.character_path(n))
+		if r.ok():
+			out.append([n, "%s · %s" % [n, NamesKo.class_name_of(r.character.class_id)], true])
+		else:
+			out.append([n, "%s · 열 수 없음" % n, false])
+	return out
+
+
+func world_rows() -> Array[Array]:
+	var out: Array[Array] = []
+	for n: String in store.world_names():
+		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
+		out.append([n, "%s · 씨앗 %d" % [n, s.world_seed] if s.ok() else "%s · 열 수 없음" % n, s.ok()])
+	return out
+
+
+func _fill_characters() -> void:
+	_clear(_char_list)
+	var rows: Array[Array] = character_rows()
+	if rows.is_empty():
+		_char_list.add_child(MenuTheme.label("저장된 캐릭터가 없습니다", UiText.DIM))
+	for row: Array in rows:
+		_char_list.add_child(_save_row(row, pick_character.bind(str(row[0])), _delete_character.bind(str(row[0]))))
+
+
+func _fill_worlds() -> void:
+	_clear(_world_list)
+	var rows: Array[Array] = world_rows()
+	if rows.is_empty():
+		_world_list.add_child(MenuTheme.label("저장된 월드가 없습니다", UiText.DIM))
+	for row: Array in rows:
+		_world_list.add_child(_save_row(row, start_world.bind(str(row[0])), _delete_world.bind(str(row[0]))))
+
+
+func _save_row(row: Array, on_pick: Callable, on_delete: Callable) -> HBoxContainer:
+	var h: HBoxContainer = HBoxContainer.new()
+	var b: Button = MenuTheme.button(str(row[1]), on_pick)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	var loads: bool = row[2]
+	b.disabled = not loads
+	h.add_child(b)
+	var d: Button = MenuTheme.button("지우기", Callable())
+	d.pressed.connect(func() -> void: _arm_delete(d, str(row[0]), on_delete))
+	h.add_child(d)
+	return h
+
+
+## 지우기 twice: the first press asks, the second removes.
+func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
+	if _armed_delete == save_name:
+		_armed_delete = ""
+		on_delete.call()
+		return
+	_armed_delete = save_name
+	b.text = "정말?"
+
+
+func _delete_character(save_name: String) -> void:
+	SaveStore.remove(store.character_path(save_name))
+	_fill_characters()
+
+
+func _delete_world(save_name: String) -> void:
+	SaveStore.remove(store.world_path(save_name))
+	_fill_worlds()
+
+
+# --- choices ----------------------------------------------------------------------------------------------------------------------
+
+
+func pick_character(save_name: String) -> void:
+	picked_character = save_name
+	show_screen(Screen.WORLDS)
+
+
+func set_new_class(id: String) -> void:
+	new_class = id
+	for k: String in _class_buttons:
+		_class_buttons[k].button_pressed = k == id
+	_preview.class_id = id
+	_show_colors()
+
+
+func step_color(which: int, step: int) -> void:
+	if which < 0:
+		new_hair = posmod(new_hair + step, BodyColors.HAIR_PRESETS.size())
+	else:
+		new_outfit = posmod(new_outfit + step, BodyColors.OUTFIT_PRESETS.size())
+	_show_colors()
+
+
+func _show_colors() -> void:
+	_hair_label.text = str(BodyColors.HAIR_PRESETS[new_hair][0])
+	_outfit_label.text = str(BodyColors.OUTFIT_PRESETS[new_outfit][0])
+	_preview.set_colors(new_hair, new_outfit)
+
+
+## Why `raw` cannot name a new save in `path_of`'s folder ("" = it can).
+func _name_refusal(raw: String, taken: bool) -> String:
+	if raw.strip_edges().is_empty():
+		return "이름을 넣으세요"
+	if not SaveStore.name_refusal(raw.strip_edges()).is_empty():
+		return "이름은 영문 소문자·숫자·_·- 로, %d자까지" % Config.SAVE_NAME_MAX
+	if taken:
+		return "이미 있는 이름입니다"
+	return ""
+
+
+## 만들기: the new character's file is written when its first world starts (Main._write_new); until then it is only picked.
+func create_character() -> bool:
+	var n: String = _char_name.text.strip_edges().to_lower()
+	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.character_path(n)))
+	_char_error.text = why
+	if not why.is_empty():
+		return false
+	picked_character = n
+	show_screen(Screen.WORLDS)
+	return true
+
+
+func create_world() -> bool:
+	var n: String = _world_name.text.strip_edges().to_lower()
+	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.world_path(n)))
+	var seed_text: String = _world_seed.text.strip_edges()
+	if why.is_empty() and not seed_text.is_empty() and not seed_text.is_valid_int():
+		why = "씨앗은 숫자로"
+	_world_error.text = why
+	if not why.is_empty():
+		return false
+	var world_seed: int = seed_text.to_int() if not seed_text.is_empty() else randi_range(1, 999999)
+	start_world(n, world_seed)
+	return true
+
+
+## The save flags a start from this menu gives Main (the class, the colours only for a character not saved yet; the seed only for a new
+## world).
+func start_flags(world: String, world_seed: int = 0) -> CliOptions:
+	var args: PackedStringArray = ["--save-dir=" + save_root, "--world=" + world, "--character=" + picked_character]
+	if not SaveStore.exists(store.character_path(picked_character)):
+		args.append_array(["--class=" + new_class, "--hair=%d" % new_hair, "--outfit=%d" % new_outfit])
+	if world_seed != 0 and not SaveStore.exists(store.world_path(world)):
+		args.append("--seed=%d" % world_seed)
+	return CliOptions.parse(args)
+
+
+## Starts the game in `world` (a new one of `world_seed`) with the picked character: main.tscn replaces this scene.
+func start_world(world: String, world_seed: int = 0) -> void:
+	var main: Main = (load(MAIN_SCENE) as PackedScene).instantiate() as Main
+	main.save_flags = start_flags(world, world_seed)
+	main.from_title = true
+	started = main
+	get_tree().change_scene_to_node(main)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not event.is_action_pressed(&"ui_cancel"):
+		return
+	match screen:
+		Screen.CHARACTERS:
+			show_screen(Screen.MAIN)
+		Screen.NEW_CHARACTER, Screen.WORLDS:
+			show_screen(Screen.CHARACTERS)
+		Screen.NEW_WORLD:
+			show_screen(Screen.WORLDS)

@@ -88,6 +88,14 @@ static func candidates(path: String) -> PackedStringArray:
 	return out
 
 
+## 2-2 (the start menu's 지우기): removes every file of `path` (it, its .tmp, its .bak). Returns whether none is left.
+static func remove(path: String) -> bool:
+	for p: String in [path, path + TMP_EXT, path + BAK_EXT]:
+		if FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+	return not exists(path)
+
+
 ## Whether anything of `path` exists (the file, its .tmp or its .bak): the name is taken.
 static func exists(path: String) -> bool:
 	return not candidates(path).is_empty()
