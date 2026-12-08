@@ -106,6 +106,8 @@ func _on_sfx(v: float) -> void:
 
 func _refresh() -> void:
 	_art.text = "새 화풍 (시험)" if settings.fable_art else "기존"
+	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
+		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
 	for action: StringName in _rows:
 		_rows[action].text = "..." if action == _waiting else GameSettings.label(settings.event_for(action))
 

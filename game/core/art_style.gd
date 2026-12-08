@@ -15,3 +15,6 @@ const DIR: String = "res://art/fable/"
 static var fable: bool = false
 ## --fable-art was given: the menu's setting cannot turn the set off for this run.
 static var forced: bool = false
+## A game is running (Main is in the tree): the set stays as it is until the game ends, so the pause menu's setting takes effect at
+## the next start (the ground, trees and decor are drawn once; the two sets must not mix on one screen).
+static var locked: bool = false

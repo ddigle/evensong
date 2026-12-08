@@ -86,7 +86,8 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
-	ArtStyle.fable = fable_art or ArtStyle.forced
+	if not ArtStyle.locked:
+		ArtStyle.fable = fable_art or ArtStyle.forced
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
 	var picked: Array[InputEvent] = []
