@@ -1421,6 +1421,99 @@ const HERETIC_FIRE_LIGHT_ENERGY: float = 0.9
 const BOSS_FIRE_LIGHT_RADIUS_PX: int = 64
 const BOSS_FIRE_LIGHT_ENERGY: float = 0.8
 
+# --- PROVISIONAL, 2-3 (the heretic kinds, the elite, the surface's day and night; offline first) ---------------------------------
+# ● decided (R70, docs/gameplay-design.md §9 and §3.1): five first-tier heretic kinds (knife, crossbow, firebomb, flagellant, priest) and
+# what each does, the elite (the same kind: more HP, a little bigger, another colour, one more trick, a bigger reward), the surface's light is
+# a day/night cycle (night: twice the heretics, elites, the altar's light the safety; the dungeon as it is). Every number below is ○ ("game/core/
+# config.gd 임시값", §9) or not in the docs. Offline only until 2-4 (Arena.kinds_on: a session's host leaves it off and keeps today's knife
+# heretics and the constant evening).
+
+## PROVISIONAL (○ gameplay-design §3.1 R70 "낮 약 10분 + 밤 약 5분"; the blends are not in the docs): the surface's clock (DayClock) in ticks of
+## play: DAY_TICKS of day, then NIGHT_TICKS of night (the gameplay night: Arena's night rules); the day's last DUSK_TICKS blend its light to
+## the night's, the night's last DAWN_TICKS back to the day's. A new world (and one saved before 2-3) starts at DAY_START_TICKS (morning).
+const DAY_TICKS: int = 10 * 60 * 60
+const NIGHT_TICKS: int = 5 * 60 * 60
+const DUSK_TICKS: int = 60 * 60
+const DAWN_TICKS: int = 60 * 60
+const DAY_START_TICKS: int = 0
+## PROVISIONAL (● §3.1 "낮에는 그림 색 그대로, 밤에는 어두워지고"; ● game-concept §10 shadows warm, never blue): the surface's darkness colour
+## by the light of the hour: the day the painted colours (white), half way through the dusk EVENING_COLOR (the M1 evening, so a pinned dusk
+## looks as before), the night NIGHT_COLOR (darker, warm). The altar light's energy follows the same way (ALTAR_LIGHT_DAY_ENERGY by day: a
+## faint warm disc that still shows the safe radius on the painted colours; ALTAR_LIGHT_ENERGY at dusk; ALTAR_LIGHT_NIGHT_ENERGY at night),
+## and the torches' and lanterns' lights scale from nothing by day to their own energy from half way through the dusk on.
+const DAY_COLOR: Color = Color(1.0, 1.0, 1.0)
+const NIGHT_COLOR: Color = Color(0.28, 0.23, 0.20)
+const ALTAR_LIGHT_DAY_ENERGY: float = 0.18
+const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
+
+## PROVISIONAL (● §9 R70 the kinds and what each does; every number ○ "game/core/config.gd 임시값"): one row per heretic kind (HereticSim.kind),
+## in this order (the save names a kind by its key). `knife` is the M4 heretic: its numbers are the HERETIC_* rows above, unchanged.
+## Every row: hp, damage (a hit, a bolt, a pulse of burning ground; the priest none), speed (px/s), sight_px (in sight within this, no wall
+## between), telegraph (ticks of warning before the blow), cooldown (ticks after an attack), recover (ticks an attack goes on after its blow;
+## the knife's is its sheet's swing). Then the kind's own:
+##   knife      attack_range_px (starts its swing this near); the elite slashes again `elite_gap` ticks after the first knife
+##   crossbow   keep_min_px / keep_max_px (backs off nearer than the first, closes in farther than the second, aims between: the aim line
+##              shows the telegraph, the direction locked when it starts), bolt_speed (px/s), bolt_range_px; the elite shoots elite_shots
+##              bolts elite_gap ticks apart along the same line
+##   firebomb   keep_min_px / keep_max_px (as the crossbow; the far one at most THROW_RANGE_PX), the flask lobbed at the spot the target stood on
+##              when the wind-up started (a ring marks it), fire_radius_px, fire_ticks, fire_interval (a pulse of `damage` every so many ticks
+##              on every player up inside, never a heretic; the fire never spreads); the elite throws a second flask elite_gap ticks later at
+##              where its target is then
+##   flagellant charge_range_px (crouches when its target is this near, the direction locked), charge_speed (px/s), charge_px (how far a
+##              charge goes at most), hit_radius_px (the first player up whose feet come this near takes the blow and the charge ends;
+##              a dodging one is passed), wall_stun (ticks stunned when it runs into a wall); the elite charges twice, the second crouch
+##              elite_gap ticks
+##   priest     keep_px (stays about this far from its target player: backs off nearer, closes in past it by HERETIC_PRIEST_SLACK_PX),
+##              cast_range_px (another heretic this near, nothing between), heal_hp (the most wounded one in range: the lowest HP share),
+##              shield_hp / shield_ticks (none wounded: a shield on the nearest engaged one without one, absorbing that much damage);
+##              the elite's shield goes on up to elite_shields engaged ones in range at once
+const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
+	&"knife": {"hp": HERETIC_HP, "damage": HERETIC_DAMAGE, "speed": HERETIC_SPEED, "sight_px": HERETIC_SIGHT_PX,
+		"telegraph": HERETIC_TELEGRAPH_TICKS, "cooldown": HERETIC_ATTACK_COOLDOWN_TICKS, "recover": 0,
+		"attack_range_px": HERETIC_ATTACK_RANGE_PX, "elite_gap": 18},
+	&"crossbow": {"hp": 28, "damage": 10, "speed": 40.0, "sight_px": 144.0, "telegraph": 40, "cooldown": 100, "recover": 18,
+		"keep_min_px": 64.0, "keep_max_px": 120.0, "bolt_speed": 170.0, "bolt_range_px": 168.0, "elite_shots": 3, "elite_gap": 10},
+	&"firebomb": {"hp": 32, "damage": 4, "speed": 40.0, "sight_px": 128.0, "telegraph": 36, "cooldown": 150, "recover": 18,
+		"keep_min_px": 48.0, "keep_max_px": 96.0, "fire_radius_px": 20.0, "fire_ticks": 4 * 60, "fire_interval": 30, "elite_gap": 16},
+	&"flagellant": {"hp": 44, "damage": 16, "speed": 44.0, "sight_px": 112.0, "telegraph": 36, "cooldown": 90, "recover": 0,
+		"charge_range_px": 96.0, "charge_speed": 168.0, "charge_px": 128.0, "hit_radius_px": 10.0, "wall_stun": 100, "elite_gap": 18},
+	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
+		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
+}
+## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
+## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
+## shield shows while it lasts).
+const HERETIC_PRIEST_SLACK_PX: float = 24.0
+const HERETIC_BACK_OFF_AIM_PX: float = 32.0
+const HERETIC_HEAL_SHOW_TICKS: int = 30
+## PROVISIONAL (○ §9 "종류마다 섞이는 비율"): the weights a spawn's kind is drawn by, per place: the surface by day, the surface by night, the
+## dungeon. A kind left out (or 0) never spawns there.
+const HERETIC_MIX: Dictionary[String, Dictionary] = {
+	"surface_day": {&"knife": 5, &"crossbow": 2, &"firebomb": 1, &"flagellant": 1, &"priest": 1},
+	"surface_night": {&"knife": 3, &"crossbow": 2, &"firebomb": 2, &"flagellant": 2, &"priest": 1},
+	"dungeon": {&"knife": 4, &"crossbow": 2, &"firebomb": 1, &"flagellant": 2, &"priest": 1},
+}
+## PROVISIONAL (● §9 R70 the elite: "체력이 많고 몸이 조금 크며 색이 다르다 … 보상이 더 크다", where: "정예는 지상에서는 밤에만, 던전에서는 깊은
+## 곳에"; the numbers are ○): an elite has HERETIC_ELITE_HP_PCT percent of its kind's HP; a spawn is an elite at HERETIC_ELITE_PCT_NIGHT percent on
+## the surface at night (never by day) and at HERETIC_ELITE_PCT_DEEP percent in the dungeon on a spawn tile at least HERETIC_ELITE_DEEP_TILES
+## walking tiles from the arrival (the spawn tiles start at HERETIC_SPAWN_ARRIVAL_MIN_TILES); its kill drops HERETIC_ELITE_DROPS ([item, count]
+## rows: money; an ordinary heretic drops nothing, as before). Drawn ~1.2x and recoloured (actors/heretic.gd).
+const HERETIC_ELITE_HP_PCT: int = 200
+const HERETIC_ELITE_PCT_NIGHT: int = 20
+const HERETIC_ELITE_PCT_DEEP: int = 30
+const HERETIC_ELITE_DEEP_TILES: int = 30
+const HERETIC_ELITE_DROPS: Array = [[&"money", 12]]
+## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
+## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of
+## them are put down away from the ash zones: on any standable tile outside the light between HERETIC_SPAWN_MIN_PLAYER_PX and
+## HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX from a player (the others near the ash zones as by day).
+const HERETIC_NIGHT_FACTOR: int = 2
+const HERETIC_NIGHT_FREE_PCT: int = 50
+const HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX: float = 320.0
+## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
+## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
+const HERETIC_KIND_SALT: int = 0x4B1D5
+
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open

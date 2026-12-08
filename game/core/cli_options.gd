@@ -130,6 +130,12 @@ extends RefCounted
 ##   --test-close-after=<ticks>   test only: press the window's close button after that many physics ticks (Main.request_close, the
 ##                                path a person's window close takes; Godot's --quit-after quits without it)
 ##   --test-lag-inventory         test only, a client with --net-lag: the host's inventory messages come half the round trip late too
+## 2-3 (offline; a session keeps the M1 evening and knife heretics until 2-4):
+##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
+##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
+##                                --screenshot stands at dusk (as every screenshot before the clock)
+##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
+##                                order (the last one for the rest; default knife), :elite = an elite
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -246,6 +252,11 @@ var test_lag_inventory: bool = false
 var hair: int = 0
 var outfit: int = 0
 var title: bool = false
+## 2-3: --time: the hour the surface's clock stands at ("" = it runs), or the tick it starts at (-1 = the world's own: a new world's
+## morning, a saved one's); --test-heretic-kind: [kind (StringName), elite (bool)] per test heretic in order.
+var time_pin: String = ""
+var time_start: int = -1
+var test_heretic_kinds: Array[Array] = []
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -276,6 +287,27 @@ static func _parse_creatures(value: String, raw: String, errors: PackedStringArr
 	if out.is_empty():
 		errors.append("%s: expected --test-creature=<kind>:<n>[,...]" % raw)
 	return out
+
+
+## 2-3: --test-heretic-kind=<kind>[:elite][,...]: [kind, elite] rows; a kind outside Config.HERETIC_KINDS is an error.
+static func _parse_heretic_kinds(value: String, raw: String, errors: PackedStringArray) -> Array[Array]:
+	var out: Array[Array] = []
+	for part: String in value.split(",", false):
+		var kv: PackedStringArray = part.split(":")
+		if not Config.HERETIC_KINDS.has(StringName(kv[0])) or kv.size() > 2 or (kv.size() == 2 and kv[1] != "elite"):
+			errors.append("%s: expected --test-heretic-kind=<%s>[:elite][,...]" % [raw, "|".join(Config.HERETIC_KINDS.keys())])
+			return []
+		out.append([StringName(kv[0]), kv.size() == 2])
+	if out.is_empty():
+		errors.append("%s: expected --test-heretic-kind=<kind>[:elite][,...]" % raw)
+	return out
+
+
+## 2-3: the [kind, elite] of test heretic `i` (--test-heretic-kind in order, the last one for the rest; none: a knife, not an elite).
+func test_heretic_kind(i: int) -> Array:
+	if test_heretic_kinds.is_empty():
+		return [HereticSim.KNIFE, false]
+	return test_heretic_kinds[mini(i, test_heretic_kinds.size() - 1)]
 
 
 static func parse(argv: PackedStringArray) -> CliOptions:
@@ -454,6 +486,15 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-at=<x>,<y>" % raw)
 			"test-heretic":
 				o.test_heretics = _parse_tiles(value, raw, o.errors)
+			"test-heretic-kind":
+				o.test_heretic_kinds = _parse_heretic_kinds(value, raw, o.errors)
+			"time":
+				if DayClock.ticks_for(value) >= 0:
+					o.time_pin = value
+				elif value.is_valid_int() and value.to_int() >= 0:
+					o.time_start = value.to_int()
+				else:
+					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
 			"test-down":
 				o.test_down = true
 			"test-ally":

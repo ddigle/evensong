@@ -7,12 +7,40 @@ extends Node2D
 ## on the feet so the y-sorted Entities sorts it with the characters. Light layer: the actors' (hard). M6a: a
 ## poison mark above the head while it is poisoned (EffectMarks, a code-drawn PLACEHOLDER). M9a: a taunt mark while the
 ## paladin's taunt forces it. M9b: a stun mark while stunned (the hurt pose held: HereticSim.anim) and a slow mark while slowed.
+## 2-3 (● gameplay-design §9 R70; offline). With the new picture set (ArtStyle.fable) each kind draws from its own f01 sheets (HereticArt:
+## the manifest heretics_f01.json, the sim's phases on the sheet's columns), an elite from its _elite sheets ~1.2x (ELITE_SCALE), the
+## firebomb's flasks' glow (its _emissive masks) once more unshaded over the body like the boss's fire. With the old set (PLACEHOLDER,
+## the render checks' set): every kind on the knife's heretic_v02 sheets (KIND_SHEETS) in its own colour (KIND_TINT) with a small
+## code-drawn sign of its weapon, an elite ~1.2x in the elite colour on top (ELITE_TINT); the knife that is not an elite exactly as before
+## (white, 1x, no sign). Either set: a priest's shield and heal on it as the fx_shield / fx_heal pictures (shaded, their glow unshaded).
 
 const SHEETS: Array[Texture2D] = [
 	preload("res://art/enemies/heretic_v02_walk.png"), preload("res://art/enemies/heretic_v02_idle.png"),
 	preload("res://art/enemies/heretic_v02_attack.png"), preload("res://art/enemies/heretic_v02_hurt.png"),
 	preload("res://art/enemies/heretic_v02_death.png"),
 ]
+## The old set's cell per sheet (HereticSim.Anim order; the frame counts and first columns are HereticSim's, rule timing).
+const CELLS: PackedInt32Array = [32, 32, 64, 32, 32]
+## 2-3: the old set's sheets per kind (HereticSim.Anim order, the cells as CELLS): the knife's for every kind.
+const KIND_SHEETS: Dictionary[StringName, Array] = {
+	&"knife": SHEETS, &"crossbow": SHEETS, &"firebomb": SHEETS, &"flagellant": SHEETS, &"priest": SHEETS,
+}
+## 2-3 PLACEHOLDER: the kinds' colours (multiplied over the sheet; warm, never blue: brief §4) and the elite's.
+const KIND_TINT: Dictionary[StringName, Color] = {
+	&"knife": Color(1.0, 1.0, 1.0), &"crossbow": Color(0.86, 0.92, 0.74), &"firebomb": Color(1.0, 0.80, 0.62),
+	&"flagellant": Color(1.0, 0.70, 0.66), &"priest": Color(0.98, 0.92, 0.80),
+}
+const ELITE_TINT: Color = Color(1.0, 0.86, 0.5)
+const ELITE_SCALE: float = 1.2
+## 2-3 PLACEHOLDER: the weapon sign's place (from the feet) and colours, the shield ring.
+const SIGN_AT: Vector2 = Vector2(6, -14)
+const SIGN_DARK: Color = Color8(0x1a, 0x17, 0x14)
+const SIGN_WOOD: Color = Color8(0x9c, 0x6a, 0x1f)
+const SIGN_FIRE: Color = Color8(0xff, 0x7a, 0x1a)
+const SIGN_BLOOD: Color = Color8(0xb8, 0x2e, 0x24)
+const SIGN_GOLD: Color = Color8(0xf4, 0xc9, 0x5d)
+## 2-3 IMPL: the shield's and the heal's pictures sit centred this far over the feet (the body's middle; an elite's ×ELITE_SCALE).
+const FX_LIFT_PX: float = 12.0
 ## IMPL: HP bar size and place (above the head, the frame top is 32 px above the feet).
 const BAR_SIZE: Vector2i = Vector2i(14, 2)
 const BAR_Y: int = -34
@@ -21,7 +49,20 @@ const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 
 var rig: Node2D
 var body: Sprite2D
+## 2-3: the body's glowing pixels (the new set; unshaded, the same region), and the shield's and the heal's pictures (either set; each a
+## shaded sprite with its glow unshaded on top).
+var glow: Sprite2D
+var shield_fx: Node2D
+var heal_fx: Node2D
 var bar: Node2D
+## 2-3: the weapon sign and the shield ring (code-drawn, unshaded), and what they show.
+var kind_sign: Node2D
+var kind: StringName = HereticSim.KNIFE
+var elite: bool = false
+var shielded: bool = false
+## 2-3: the new set's picture shown (tests read it): the manifest's anim and the sheet's column.
+var fable_anim: String = ""
+var fable_column: int = 0
 ## M6a: the poison mark above the head (EffectMarks).
 var marks: EffectMarks
 var sim_id: int = 0
@@ -48,6 +89,15 @@ func _init() -> void:
 	body.region_enabled = true
 	body.light_mask = Config.LIGHT_LAYER_ACTORS
 	rig.add_child(body)
+	glow = Sprite2D.new()
+	glow.name = &"Glow"
+	glow.centered = false
+	glow.region_enabled = true
+	glow.material = FixtureView.unshaded_material()
+	glow.visible = false
+	rig.add_child(glow)
+	shield_fx = _fx_node(&"ShieldFx")
+	heal_fx = _fx_node(&"HealFx")
 	bar = Node2D.new()
 	bar.name = &"HpBar"
 	bar.material = FixtureView.unshaded_material()
@@ -55,19 +105,43 @@ func _init() -> void:
 	bar.draw.connect(_draw_bar)
 	add_child(bar)
 	light_mask = Config.LIGHT_LAYER_ACTORS
+	kind_sign = Node2D.new()
+	kind_sign.name = &"KindSign"
+	kind_sign.material = FixtureView.unshaded_material()
+	kind_sign.visible = false
+	kind_sign.draw.connect(_draw_sign)
+	add_child(kind_sign)
 	marks = EffectMarks.new()
 	add_child(marks)
 
 
 ## Source rect of frame `f` of heretic animation `a` in sheet row `row`.
 static func frame_rect(a: int, row: int, f: int) -> Rect2i:
-	var c: int = HereticSim.CELLS[a]
+	var c: int = CELLS[a]
 	return Rect2i(Vector2i((HereticSim.FIRST_COLUMN[a] + f) * c, row * c), Vector2i(c, c))
+
+
+## 2-3: heretic `h`'s picture on the old set's knife sheet: [HereticSim.Anim, frame]. The sim's (HereticSim.anim, frame) for the knife
+## that is not an elite and outside an attack; another kind's telegraph its own length (the frames before the hit frame, the last held),
+## a charge the walk frames (HereticArt.CHARGE_FRAME_TICKS), an elite's next blow the swing again from its hit frame.
+static func old_pose(h: HereticSim) -> Array:
+	var a: int = h.anim()
+	if a != HereticSim.Anim.ATTACK or h.kind == HereticSim.KNIFE and not h.elite:
+		return [a, h.frame()]
+	if h.charging():
+		var walk: int = HereticSim.FRAME_COUNTS[HereticSim.Anim.WALK]
+		return [HereticSim.Anim.WALK, ((h.state_ticks - h.telegraph()) / HereticArt.CHARGE_FRAME_TICKS) % walk]
+	var tel: int = h.telegraph()
+	var t: int = HereticArt.blow_ticks(h, h.state_ticks)
+	var pre: int = HereticSim.hit_frame(h.row())
+	if t < tel:
+		return [a, mini(t / Config.HERETIC_ATTACK_FRAME_TICKS, maxi(pre - 1, 0))]
+	return [a, mini(pre + (t - tel) / Config.HERETIC_ATTACK_FRAME_TICKS, HereticSim.FRAME_COUNTS[a] - 1)]
 
 
 ## Where the cell's top-left goes relative to the feet: (16, 32) of a 32 frame, plus the 64 cell's pad.
 static func cell_offset(a: int) -> Vector2i:
-	var pad: int = (HereticSim.CELLS[a] - Config.CHAR_FRAME.x) / 2
+	var pad: int = (CELLS[a] - Config.CHAR_FRAME.x) / 2
 	return -RigData.FRAME_ORIGIN - Vector2i(pad, pad)
 
 
@@ -90,17 +164,19 @@ func show_sim(h: HereticSim) -> void:
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - 1, 0)
 	position = h.pos.round()
-	anim = h.anim()
-	frame = h.frame()
+	var shown: Array = old_pose(h)
+	anim = shown[0]
+	frame = shown[1]
 	var row: int = RigData.sheet_row(h.facing)
-	rig.scale = Vector2(-1.0 if RigData.is_mirrored(h.facing) else 1.0, 1.0)
-	if body.texture != SHEETS[anim]:
-		body.texture = SHEETS[anim]
-	body.region_rect = Rect2(frame_rect(anim, row, frame))
-	body.position = Vector2(cell_offset(anim))
-	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else Color.WHITE
-	var ratio: float = float(h.hp) / Config.HERETIC_HP
-	bar.visible = h.alive() and h.hp < Config.HERETIC_HP
+	var size: float = ELITE_SCALE if h.elite else 1.0  # 2-3
+	rig.scale = Vector2(-size if RigData.is_mirrored(h.facing) else size, size)
+	if ArtStyle.fable:
+		_show_fable(h, row)
+	else:
+		_show_old(h, row)
+	var full: int = maxi(h.max_hp(), 1)  # 2-3: the kind's (an elite's) full HP; the knife's = Config.HERETIC_HP
+	var ratio: float = float(h.hp) / full
+	bar.visible = h.alive() and h.hp < full
 	var kinds: Array[int] = []
 	if h.alive() and h.poisoned():
 		kinds.append(EffectMarks.Kind.POISON)
@@ -114,6 +190,126 @@ func show_sim(h: HereticSim) -> void:
 	if ratio != hp_ratio:
 		hp_ratio = ratio
 		bar.queue_redraw()
+
+
+## The old set (heretic_v02 for every kind, the 2-3 placeholders on top).
+func _show_old(h: HereticSim, row: int) -> void:
+	var sheets: Array = KIND_SHEETS.get(h.kind, SHEETS)
+	var sheet: Texture2D = sheets[anim]
+	if body.texture != sheet:
+		body.texture = sheet
+	body.region_rect = Rect2(frame_rect(anim, row, frame))
+	body.position = Vector2(cell_offset(anim))
+	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else tint_of(h.kind, h.elite)
+	glow.visible = false
+	if h.kind != kind or h.elite != elite:
+		kind = h.kind
+		elite = h.elite
+		kind_sign.queue_redraw()
+	kind_sign.visible = kind != HereticSim.KNIFE
+	_show_effects(h)
+	if kind_sign.visible:
+		kind_sign.scale = Vector2(-1.0 if RigData.is_mirrored(h.facing) else 1.0, 1.0)
+
+
+## 2-3: the new set (HereticArt): the kind's f01 sheet (an elite's _elite one) at the sim's pose, its glow, the shield and heal pictures.
+func _show_fable(h: HereticSim, row: int) -> void:
+	kind_sign.visible = false
+	kind = h.kind
+	elite = h.elite
+	var p: Array = HereticArt.pose(h)
+	fable_anim = p[0]
+	fable_column = p[1]
+	var r: Dictionary = HereticArt.anim_row(h.kind, fable_anim)
+	var cell: int = HereticArt.num(r, "cell", 32)
+	var file: String = HereticArt.file_of(r, h.elite)
+	var sheet: Texture2D = HereticArt.texture(file)
+	if body.texture != sheet:
+		body.texture = sheet
+	body.region_rect = Rect2(HereticArt.cell_rect(cell, row, fable_column))
+	body.position = Vector2(HereticArt.cell_offset(cell))
+	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else Color.WHITE
+	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
+	glow.visible = g != null
+	if g != null:
+		glow.texture = g
+		glow.region_rect = body.region_rect
+		glow.position = body.position
+		glow.modulate = body.modulate
+	_show_effects(h)
+
+
+## 2-3: a priest's shield and heal on `h` (either set).
+func _show_effects(h: HereticSim) -> void:
+	shielded = h.shielded()
+	var lift: float = (ELITE_SCALE if h.elite else 1.0) * FX_LIFT_PX
+	_show_fx(shield_fx, "shield", shielded, h.clock, lift)
+	_show_fx(heal_fx, "heal", h.alive() and h.heal_ticks > 0, h.clock, lift)
+
+
+## 2-3: a picture of effect `fx` (HereticArt.fx_row) centred `lift` px over the feet while `on`, its frame at `ticks`.
+func _show_fx(n: Node2D, fx: String, on: bool, ticks: int, lift: float) -> void:
+	n.visible = on
+	if not on:
+		return
+	var r: Dictionary = HereticArt.fx_row(fx)
+	var file: String = HereticArt.text(r, "file")
+	var rect: Rect2 = Rect2(HereticArt.fx_rect(fx, ticks))
+	var base: Sprite2D = n.get_node(^"Base") as Sprite2D
+	var lit: Sprite2D = n.get_node(^"Glow") as Sprite2D
+	base.texture = HereticArt.texture(file)
+	base.region_rect = rect
+	var g: Texture2D = HereticArt.glow(file, HereticArt.text(r, "emissive"))
+	lit.visible = g != null
+	lit.texture = g
+	lit.region_rect = rect
+	n.position = Vector2(0.0, -lift)
+
+
+## 2-3: an effect picture's node: a shaded sprite (the actors' light) and its glow unshaded on top, centred.
+func _fx_node(node_name: StringName) -> Node2D:
+	var n: Node2D = Node2D.new()
+	n.name = node_name
+	n.visible = false
+	var base: Sprite2D = Sprite2D.new()
+	base.name = &"Base"
+	base.region_enabled = true
+	base.light_mask = Config.LIGHT_LAYER_ACTORS
+	n.add_child(base)
+	var lit: Sprite2D = Sprite2D.new()
+	lit.name = &"Glow"
+	lit.region_enabled = true
+	lit.material = FixtureView.unshaded_material()
+	n.add_child(lit)
+	add_child(n)
+	return n
+
+
+## 2-3: the colour kind `k` (an elite with `is_elite`) is drawn in (white: the knife, not an elite).
+static func tint_of(k: StringName, is_elite: bool) -> Color:
+	var c: Color = KIND_TINT.get(k, Color.WHITE)
+	return c * ELITE_TINT if is_elite else c
+
+
+## 2-3: the weapon sign (beside the body, mirrored with it; the old set).
+func _draw_sign() -> void:
+	var o: Vector2 = SIGN_AT * (ELITE_SCALE if elite else 1.0)
+	match kind:
+		HereticSim.CROSSBOW:
+			kind_sign.draw_rect(Rect2(o + Vector2(-1, 0), Vector2(5, 1)), SIGN_WOOD)
+			kind_sign.draw_rect(Rect2(o + Vector2(2, -2), Vector2(1, 5)), SIGN_DARK)
+		HereticSim.FIREBOMB:
+			kind_sign.draw_rect(Rect2(o + Vector2(0, -1), Vector2(1, 1)), SIGN_DARK)
+			kind_sign.draw_rect(Rect2(o + Vector2(-1, 0), Vector2(3, 3)), SIGN_FIRE)
+		HereticSim.FLAGELLANT:
+			kind_sign.draw_rect(Rect2(o + Vector2(0, -2), Vector2(1, 3)), SIGN_DARK)
+			kind_sign.draw_rect(Rect2(o + Vector2(1, 1), Vector2(1, 2)), SIGN_BLOOD)
+			kind_sign.draw_rect(Rect2(o + Vector2(2, 2), Vector2(1, 2)), SIGN_BLOOD)
+		HereticSim.PRIEST:
+			var top: Vector2 = Vector2(-1, -24) * (ELITE_SCALE if elite else 1.0)
+			kind_sign.draw_rect(Rect2(top, Vector2(3, 3)), SIGN_GOLD)
+			kind_sign.draw_rect(Rect2(top + Vector2(1, -1), Vector2(1, 5)), SIGN_GOLD)
+			kind_sign.draw_rect(Rect2(top + Vector2(-1, 1), Vector2(5, 1)), SIGN_GOLD)
 
 
 ## The bar's filled width (px) for an HP ratio (at least 1 px while alive).

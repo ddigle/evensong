@@ -39,6 +39,10 @@ extends RefCounted
 ##   HERD  u8 1, i64 random state, u32 clock, u32 next id, u16 n + n x creature, u16 n + n x (u8 len + kind, u32 due)
 ##   BOSS  u8 1, i64 random state, u32 next id, u8 state (0 asleep, 1 awake, 2 dead), u32 clock, u32 state ticks, u8 n + n x (u16 hits,
 ##         u8 fallen)
+## 2-3 (version 2): TIME  u32 the surface's clock (DayClock.ticks), and each heretic of ARN0 / ARN1 ends with u8 len + its kind's name
+## (Config.HERETIC_KINDS) and u8 elite (0 / 1). A version 1 file (before 2-3) still reads (TAGS_V1, no TIME, the old heretic record): its
+## clock is Config.DAY_START_TICKS (the morning) and every heretic the knife, not an elite. A kind this build's table does not have is
+## fitted to the knife. An arena that keeps kinds off (a session's host until 2-4) takes every heretic as a knife (apply_arena).
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -48,11 +52,15 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 1
+const FORMAT_VERSION: int = 2
+## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind).
+const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
 const SECTION_HEADER: int = 8
-const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
+const TAGS_V1: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
+const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME"]
 ## The maps a world file holds (the slice's two, Config.MAP_SURFACE and MAP_DUNGEON).
 const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON]
 ## IMPL: the most bytes a world file may have (two maps' largest snapshots and their sims fit many times; a bigger file is refused before
@@ -77,6 +85,8 @@ class Live:
 	var prayers: int = 0
 	var deaths: int = 0
 	var ticks: int = 0
+	## 2-3: the surface's clock (DayClock.ticks; a session's host keeps none until 2-4: the morning).
+	var clock: int = Config.DAY_START_TICKS
 
 
 ## A heretic as a file keeps it (the fields that outlive a map emptying; the rest is cleared at load).
@@ -96,6 +106,9 @@ class HereticRecord:
 	var poison_timer: int = 0
 	var lit_out: bool = false
 	var clock: int = 0
+	## 2-3 (version 2; a version 1 file's are knives).
+	var kind: StringName = HereticSim.KNIFE
+	var elite: bool = false
 
 
 class ArenaRecord:
@@ -188,6 +201,8 @@ class Saved:
 	var shop_restocks: int = 0
 	var herd: HerdRecord = null
 	var boss: BossRecord = null
+	## 2-3: the surface's clock (a version 1 file: the morning).
+	var clock: int = Config.DAY_START_TICKS
 	## Which file it came from (SaveStore.candidates: the file, its .tmp or its .bak; load_from).
 	var path: String = ""
 	## Why the files tried before it did not read ("" = it was the first: the file itself).
@@ -376,6 +391,9 @@ static func capture(live: Live) -> PackedByteArray:
 	sections["HERD"] = _herd_bytes(surface_arena.herd if surface_arena != null else null)
 	var dungeon_arena: Arena = live.arenas.get(Config.MAP_DUNGEON, null)
 	sections["BOSS"] = _boss_bytes(dungeon_arena.boss if dungeon_arena != null else null)
+	var time: Writer = Writer.new()
+	time.u32(posmod(live.clock, DayClock.cycle()))  # 2-3
+	sections["TIME"] = time.bytes
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -465,6 +483,8 @@ static func _arena_bytes(a: Arena) -> PackedByteArray:
 		w.u32(h.poison_timer)
 		w.u8(1 if h.lit_out else 0)
 		w.u32(h.clock)
+		w.text(String(h.kind))  # 2-3 (version 2)
+		w.u8(1 if h.elite else 0)
 	return w.bytes
 
 
@@ -591,16 +611,17 @@ static func read(bytes: PackedByteArray) -> Saved:
 	if bytes.slice(0, 4) != MAGIC:
 		return _refused("not a world file (no EVSW mark)")
 	var version: int = bytes.decode_u16(4)
-	if version != FORMAT_VERSION:
-		return _refused("world file format %d, this game reads %d" % [version, FORMAT_VERSION])
+	if version < FORMAT_VERSION_MIN or version > FORMAT_VERSION:
+		return _refused("world file format %d, this game reads %d to %d" % [version, FORMAT_VERSION_MIN, FORMAT_VERSION])
 	var body: PackedByteArray = bytes.slice(0, bytes.size() - FOOTER_BYTES)
 	if WorldSnapshot.md5(body) != bytes.slice(bytes.size() - FOOTER_BYTES):
 		return _refused("damaged (its checksum does not match: cut short or changed)")
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	if flags != 0 or count != TAGS.size():
-		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, FORMAT_VERSION, TAGS.size()])
+	var tags: PackedStringArray = TAGS if version >= 2 else TAGS_V1  # 2-3
+	if flags != 0 or count != tags.size():
+		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
 	for i: int in count:
 		var tag_bytes: PackedByteArray = r.take(4)
@@ -609,7 +630,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 		if not r.ok:
 			return _refused("section %d is cut short" % i)
 		var tag: String = tag_bytes.get_string_from_ascii() if _ascii(tag_bytes) else "?"
-		if not TAGS.has(tag) or sections.has(tag):
+		if not tags.has(tag) or sections.has(tag):
 			return _refused("unknown or repeated section '%s'" % tag)
 		sections[tag] = payload
 	if not r.done():
@@ -623,7 +644,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 			why = _read_map(sections["MAP%d" % m], m, s)
 	for m: int in MAPS:
 		if why.is_empty():
-			why = _read_arena(sections["ARN%d" % m], m, s)
+			why = _read_arena(sections["ARN%d" % m], m, s, version)
 		if why.is_empty():
 			why = _read_farm(sections["FRM%d" % m], m, s)
 		if why.is_empty():
@@ -634,9 +655,24 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_herd(sections["HERD"], s)
 	if why.is_empty():
 		why = _read_boss(sections["BOSS"], s)
+	if why.is_empty() and version >= 2:
+		why = _read_time(sections["TIME"], s)  # 2-3 (a version 1 file: the morning)
 	if not why.is_empty():
 		return _refused(why)
 	return s
+
+
+## 2-3: the surface's clock.
+static func _read_time(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var t: int = r.u32()
+	if not r.done():
+		return "TIME is not one"
+	if t >= DayClock.cycle():
+		s.fitted.append("the clock %d past this game's day of %d ticks: the morning" % [t, DayClock.cycle()])  # a tuned DAY_TICKS
+		t = Config.DAY_START_TICKS
+	s.clock = t
+	return ""
 
 
 static func _ascii(b: PackedByteArray) -> bool:
@@ -900,7 +936,7 @@ static func _on_map(p: Vector2, data: WorldData) -> bool:
 	return p.x >= 0.0 and p.y >= 0.0 and p.x <= size.x and p.y <= size.y
 
 
-static func _read_arena(bytes: PackedByteArray, m: int, s: Saved) -> String:
+static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int = FORMAT_VERSION) -> String:
 	var r: Reader = Reader.new(bytes)
 	var has: int = r.u8()
 	if has == 0:
@@ -935,7 +971,17 @@ static func _read_arena(bytes: PackedByteArray, m: int, s: Saved) -> String:
 		var lit: int = r.u8()
 		h.clock = r.u32()
 		h.lit_out = lit == 1
-		if not r.ok or h.id < 1 or h.id >= a.next_id or ids.has(h.id) or not _on_map(h.pos, data) or not _on_map(h.home, data) \
+		var elite: int = 0
+		if version >= 2:
+			# 2-3: its kind and elite (a version 1 file's are knives, not elites).
+			var kind: String = r.text()
+			elite = r.u8()
+			h.kind = StringName(kind)
+			h.elite = elite == 1
+			if r.ok and not Config.HERETIC_KINDS.has(h.kind):
+				s.fitted.append("arena %d: heretic %d of a kind this game has not (%s): a knife" % [m, h.id, kind])
+				h.kind = HereticSim.KNIFE
+		if not r.ok or elite > 1 or h.id < 1 or h.id >= a.next_id or ids.has(h.id) or not _on_map(h.pos, data) or not _on_map(h.home, data) \
 				or h.facing > RigData.Dir.WEST or h.state >= HereticSim.STATE_NAMES.size() or h.hp < 0 or h.hp > 0xFFFF or lit > 1 \
 				or h.state_ticks > 0x7FFFFFFF or h.cooldown > 0x7FFFFFFF or h.poison_ticks > 0x7FFFFFFF:
 			return "arena %d's heretic %d is not one" % [m, i]
@@ -1158,6 +1204,11 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		h.poison_timer = r.poison_timer
 		h.lit_out = r.lit_out
 		h.clock = r.clock
+		if a.kinds_on:
+			h.kind = r.kind  # 2-3
+			h.elite = r.elite
+		else:
+			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a session's host until 2-4): a knife, not an elite
 		a.heretics.append(h)
 	a.occupied = true
 	a.idle_tick()  # on_emptied: nobody is there (targets, an attack under way, the air, the spawn timer)

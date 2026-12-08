@@ -1405,7 +1405,7 @@ const HERETIC_ROWS: Array[int] = [0, 1, 2, 1]
 static func compose_heretic(dir: int, a: int, f: int) -> Image:
 	var canvas: Image = Image.create_empty(COMPOSE_SIZE.x, COMPOSE_SIZE.y, false, Image.FORMAT_RGBA8)
 	var sheet: Image = LightGen.to_rgba8(Heretic.SHEETS[a].get_image())
-	var c: int = HereticSim.CELLS[a]
+	var c: int = Heretic.CELLS[a]
 	var r: Rect2i = Rect2i((HereticSim.FIRST_COLUMN[a] + f) * c, HERETIC_ROWS[dir] * c, c, c)
 	var feet_in_cell: Vector2i = Vector2i(16, 32) if c == 32 else Vector2i(32, 48)
 	canvas.blit_rect_mask(sheet, sheet, r, COMPOSE_FEET - feet_in_cell)

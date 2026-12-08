@@ -317,7 +317,7 @@ static func _check_combat(r: Report) -> void:
 		r.expect(tex != null and Vector2i(tex.get_size()) == want, "%s sheet missing or not %s" % [RigData.ANIM_NAMES[anim], want])
 	for a: int in HereticSim.ANIM_NAMES.size():
 		var tex2: Texture2D = Heretic.SHEETS[a]
-		var c: int = HereticSim.CELLS[a]
+		var c: int = Heretic.CELLS[a]
 		var want2: Vector2i = Vector2i(c * (HereticSim.FIRST_COLUMN[a] + HereticSim.FRAME_COUNTS[a]), c * RigData.ROWS)
 		r.expect(tex2 != null and Vector2i(tex2.get_size()) == want2, "heretic %s sheet not %s" % [HereticSim.ANIM_NAMES[a], want2])
 	for class_id: String in Config.CLASSES:

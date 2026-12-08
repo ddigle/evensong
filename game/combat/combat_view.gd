@@ -55,6 +55,8 @@ var ground: Node2D
 var creatures: Dictionary[int, CreatureView] = {}
 ## M12a: the boss fight's view (null without one).
 var boss_view: BossFightView = null
+## 2-3: the heretic kinds' bolts, flasks, burning ground and telegraphs (an arena with kinds on: offline).
+var kinds_view: HereticKindsView = null
 var _bars: Dictionary[int, Node2D] = {}
 var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
@@ -174,6 +176,9 @@ func clear() -> void:
 		boss_view.clear()  # M12a
 		_free(boss_view)
 		boss_view = null
+	if kinds_view != null:
+		kinds_view.clear()  # 2-3
+		kinds_view = null
 	flasks.clear()
 	splashes.clear()
 	bursts.clear()
@@ -227,6 +232,11 @@ func sync(players: Array[Player] = []) -> void:
 	sync_creatures()  # M11a
 	if boss_view != null:
 		boss_view.sync()  # M12a
+	if arena.kinds_on:
+		if kinds_view == null:
+			kinds_view = HereticKindsView.new()  # 2-3
+			kinds_view.setup(arena, entities, _ground_layer())
+		kinds_view.sync()
 
 
 ## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too).

@@ -128,6 +128,11 @@ const LAMP_SOOT_MAP: PackedStringArray = ["...m.", "..m..", "...m.", ".....", ".
 const BOSS_BAR: Vector2i = Vector2i(150, 4)
 const BOSS_BAR_TOP: int = 7
 const BOSS_FILL: Color = Color8(0xc8, 0x32, 0x1f)
+## 2-3 (offline): the time-of-day mark right of the HP bar (TIME_MARK px square): a gold sun by day, a half sun at dusk and dawn, an ivory
+## moon at night.
+const TIME_MARK: int = 5
+const TIME_SUN: Color = Color8(0xf4, 0xc9, 0x5d)     # §4 faith gold
+const TIME_MOON: Color = Color8(0xef, 0xe3, 0xc6)    # §4 faith ivory
 const BOSS_LOST: Color = Color8(0x2a, 0x08, 0x08)
 const BOSS_PIP_ON: Color = Color8(0xff, 0x7a, 0x1a)
 const BOSS_PIP_OFF: Color = Color8(0x5c, 0x10, 0x10)
@@ -234,8 +239,16 @@ func bind_player(p: Player) -> void:
 	canvas.queue_redraw()
 
 
+## 2-3 (Main offline): the hour's mark (DayClock.Phase; -1 = none: a session until 2-4).
+var time_phase: int = -1
+
+
+func show_time(phase: int) -> void:
+	time_phase = phase
+
+
 func _process(_delta: float) -> void:
-	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key()
+	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() 		+ "|%d" % time_phase
 	if key != _shown:
 		_shown = key
 		canvas.queue_redraw()
@@ -572,6 +585,7 @@ func view_size() -> Vector2i:
 
 func _draw_hud() -> void:
 	_draw_vitals()
+	_draw_time_mark()  # 2-3
 	_draw_skill_row()  # M9a
 	_draw_prayer_prompt()  # M10a
 	_draw_prayer_lamps()  # M10-fix
@@ -771,6 +785,28 @@ func _draw_vitals() -> void:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
 		_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
+
+
+## 2-3: the hour's mark right of the HP bar (nothing for -1).
+func _draw_time_mark() -> void:
+	if time_phase < 0:
+		return
+	var at: Vector2 = Vector2(BAR_AT + Vector2i(HP_BAR.x + 4, -1))
+	var c: Vector2 = at + Vector2(TIME_MARK, TIME_MARK) / 2.0
+	var r: float = TIME_MARK / 2.0
+	canvas.draw_circle(c + Vector2.ONE, r, FRAME_DARK)
+	match time_phase:
+		DayClock.Phase.DAY:
+			canvas.draw_circle(c, r, TIME_SUN)
+		DayClock.Phase.NIGHT:
+			canvas.draw_circle(c, r, TIME_MOON)
+			canvas.draw_circle(c + Vector2(1.5, -1.0), r - 0.5, FRAME_DARK)
+		_:
+			var half: PackedVector2Array = []  # the sun on the horizon: its upper half
+			for i: int in 9:
+				half.append(c + Vector2(r, 0.0).rotated(PI + PI * i / 8.0))
+			canvas.draw_colored_polygon(half, TIME_SUN)
+			canvas.draw_line(c + Vector2(-r - 1.0, 0.5), c + Vector2(r + 1.0, 0.5), TIME_MOON)
 
 
 ## A bar at `at` of `size` filled `ratio` (0..1) with `fill` over `back`, in a 1 px dark frame.

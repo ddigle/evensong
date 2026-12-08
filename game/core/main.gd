@@ -261,6 +261,11 @@ var _relics_seen: int = -1
 var _owns_close: bool = false
 var _closing: bool = false
 var _ticks_run: int = 0
+## 2-3 (offline; a session keeps none until 2-4): the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of
+## play before the combat (the arenas read its night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world
+## file keeps it. The phase last logged (EVENSONG_DAY).
+var day_clock: DayClock = DayClock.new()
+var _day_phase_logged: int = -1
 
 @onready var world: GameWorld = $World
 @onready var camera: PlayerCamera = $Camera
@@ -375,6 +380,7 @@ func _ready() -> void:
 		player.local_input = false
 	_started = true
 	_character_live = true
+	_show_daylight()  # 2-3: the first frame at the clock's hour
 	_write_new()  # M13a: a world or character made now is written at once
 
 
@@ -482,6 +488,7 @@ func _physics_process(delta: float) -> void:
 		_bot_tick(delta)
 	_track_f_tap()  # M10a: an F press let go soon enough that nothing took is the prayer's tap
 	step_altar_hold(player)
+	step_day()  # 2-3: before the combat (the surface's arena reads the night)
 	step_combat(delta)
 	step_creatures()  # M11a: after the combat (its kills' drops lie down this tick), on the game clock
 	check_carriers()  # M5-fix: after the combat, like the host (SessionHost.tick: arenas, then _check_carriers)
@@ -1106,6 +1113,8 @@ func ensure_combat(id: int) -> bool:
 	a.setup(w.data, world_seed())
 	a.spawning = not CliOptions.current().test_no_spawns
 	a.threat_on = true  # M9a: offline (a session's host arenas stay off until M9c)
+	a.kinds_on = true  # 2-3: offline (a session's host arenas stay off until 2-4)
+	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
 	if id == Config.MAP_DUNGEON:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
@@ -1153,6 +1162,24 @@ func players_on(map_id: int) -> Array[Player]:
 		if is_instance_valid(a) and a.data == w.data:
 			out.append(a)
 	return out
+
+
+## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged.
+func step_day() -> void:
+	day_clock.step()
+	_show_daylight()
+
+
+## 2-3 (offline): the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own).
+func _show_daylight() -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w != null and w.lighting != null:
+		w.lighting.show_daylight(day_clock.darkness())
+	if hud != null:
+		hud.show_time(day_clock.phase())
+	if day_clock.phase() != _day_phase_logged:
+		_day_phase_logged = day_clock.phase()
+		print("EVENSONG_DAY %s" % day_clock.describe())
 
 
 ## One combat tick on the local player's map (after the local player stepped): the allies' own tick (no
@@ -3150,6 +3177,12 @@ func put_test_creatures(entries: Array[Array]) -> void:
 
 
 func _apply_test_options(options: CliOptions) -> void:
+	if not options.time_pin.is_empty():
+		day_clock.pin(options.time_pin)  # 2-3: --time=<hour>
+	elif options.time_start >= 0:
+		day_clock.set_ticks(options.time_start)
+	elif not options.screenshot.is_empty():
+		day_clock.pin("dusk")  # 2-3: a screenshot without --time shows the M1 evening, as every one before the clock
 	if options.start_map != Config.MAP_SURFACE:
 		travel(options.start_map)
 	if options.test_select > 0:
@@ -3187,8 +3220,11 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_shrine_hp > 0 and arenas.has(current_map) and arenas[current_map].shrine_rect().has_area():
 		arenas[current_map].shrine_hp = options.test_shrine_hp
 	if arenas.has(current_map):
-		for c: Vector2i in options.test_heretics:
-			arenas[current_map].spawn_heretic(Arena.spawn_feet(c))
+		for i: int in options.test_heretics.size():
+			var kind: Array = options.test_heretic_kind(i)  # 2-3: --test-heretic-kind
+			var k: StringName = kind[0]
+			var e: bool = kind[1]
+			arenas[current_map].spawn_heretic(Arena.spawn_feet(options.test_heretics[i]), k, e)
 		combat_views[current_map].sync(players_on(current_map))
 	put_test_creatures(options.test_creatures)  # M11a
 	if not options.test_near_creature.is_empty():
@@ -3215,8 +3251,11 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
 	if arenas.has(Config.MAP_DUNGEON):
-		for c: Vector2i in options.test_dungeon_heretics:
-			arenas[Config.MAP_DUNGEON].spawn_heretic(Arena.spawn_feet(c))
+		for j: int in options.test_dungeon_heretics.size():
+			var dkind: Array = options.test_heretic_kind(j)  # 2-3
+			var dk: StringName = dkind[0]
+			var de: bool = dkind[1]
+			arenas[Config.MAP_DUNGEON].spawn_heretic(Arena.spawn_feet(options.test_dungeon_heretics[j]), dk, de)
 		combat_views[Config.MAP_DUNGEON].sync(players_on(Config.MAP_DUNGEON))
 	marker.refresh()
 
@@ -3465,6 +3504,7 @@ func _apply_loaded() -> void:
 		prayer.prayers = loaded.prayers
 	deaths = loaded.deaths
 	world_ticks = loaded.ticks
+	day_clock.set_ticks(loaded.clock)  # 2-3 (a file from before it: the morning)
 
 
 ## A loaded surface with no altar (no place allowed it when it was saved: WorldSave writes a carried altar put down) gets it back now, before
@@ -3528,6 +3568,7 @@ func capture_world() -> PackedByteArray:
 	live.prayers = prayer.prayers if prayer != null else 0
 	live.deaths = deaths
 	live.ticks = world_ticks
+	live.clock = day_clock.ticks  # 2-3
 	return WorldSave.capture(live)
 
 
