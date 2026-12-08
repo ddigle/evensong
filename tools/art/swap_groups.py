@@ -11,6 +11,9 @@ patch of outfit colours and the patches touching its box), and moves every other
 skips it (a change no eye sees). Run it again on its own output: nothing changes.
 
     uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars [--check] [--review <dir>]
+
+2-3 `--fable`: the front-village body (body_f01_*.png, BodyColors.FABLE_HAIR / FABLE_OUTFIT; its eyes are a hair colour between skin):
+    uv run --python 3.14.6 tools/art/swap_groups.py assets/concept/04-env/fable-surface --fable
 """
 import sys, os
 from PIL import Image
@@ -25,6 +28,26 @@ SKIN = (0xf1, 0xa4, 0x6d)
 TORSO32 = (7, 12, 25, 28)
 CELL = {"walk": 32, "idle": 32, "hurt": 32, "throw": 32}  # the rest 64 (game/actors/rig_data.gd CELLS)
 ANIMS = ["walk", "idle", "hurt", "death", "throw", "pickaxe", "hoe", "sickle", "axe", "watering", "sword", "bow", "magic"]
+NAME = "base_body_v03_%s.png"
+FABLE_SKIN = {(0xe9, 0x9e, 0x4d), (0xed, 0xb8, 0x64), (0xf3, 0xae, 0x94)}
+
+
+def use_fable():
+    """2-3: the front-village body's groups (game/actors/body_colors.gd FABLE_HAIR / FABLE_OUTFIT). Its darkest hair #582e26 is
+    the boots' too: a link, never swapped. The tunic stands on rows 22..28 of the 32 cell, x 8..24 with the arms."""
+    global HAIR, HAIR_LINK, OUTFIT, TORSO32, NAME, is_iris
+    HAIR = {(0xd7, 0x80, 0x4e), (0xc9, 0x7a, 0x4d), (0xbf, 0x74, 0x60), (0xbf, 0x5e, 0x3d), (0xaf, 0x6b, 0x44), (0xae, 0x73, 0x44),
+            (0x8a, 0x40, 0x32), (0x73, 0x44, 0x30)}
+    HAIR_LINK = (0x58, 0x2e, 0x26)
+    OUTFIT = {(0x5d, 0x7b, 0x82), (0x41, 0x4e, 0x5e)}
+    TORSO32 = (8, 21, 24, 29)
+    NAME = "body_f01_%s.png"
+    is_iris = is_iris_fable
+
+
+def is_iris_fable(px, c):
+    """The front-village eye: a hair-coloured pixel with skin left and right."""
+    return px.get((c[0] - 1, c[1])) in FABLE_SKIN and px.get((c[0] + 1, c[1])) in FABLE_SKIN
 
 
 def patches(px, cells, members):
@@ -116,9 +139,15 @@ def main():
     root = sys.argv[1]
     check = "--check" in sys.argv
     rdir = sys.argv[sys.argv.index("--review") + 1] if "--review" in sys.argv else ""
+    if "--fable" in sys.argv:
+        use_fable()
     total = 0
     for a in ANIMS:
-        path = os.path.join(root, "base_body_v03_%s.png" % a)
+        path = os.path.join(root, NAME % a)
+        if not os.path.exists(path):
+            print("%-9s missing" % a)
+            total += 1
+            continue
         im, out, moved, marks = process(path, CELL.get(a, 64), a == "death")
         total += moved
         print("%-9s moved %d" % (a, moved))

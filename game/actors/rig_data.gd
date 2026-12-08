@@ -21,10 +21,11 @@ extends RefCounted
 ##   32 frame as drawn and only got the warm outline (v02, pouch v03); a layer moves by the per-frame torso or head
 ##   anchor (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
 ##
-## 2-2b (● R67, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_walk / idle, 32 cells, rows
-## south / east / north, feet on row 31, figure about 17px) replaces walk and idle. PROVISIONAL until the person judges the new
-## style: the body actions and poses have no new pictures yet, so they show idle frame 0 of the new body (sheet, body_rect,
-## body_offset; the timing stays the action's), and the signature layers are hidden (they were drawn for the 30px body).
+## 2-2b / 2-3 (● R67, ● R70, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_<anim>.png, figure
+## about 18px on rows 14..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
+## 0 in the 64 cells), feet y=31 / 47, rows south / east / north (src/build.py walk and idle, src/actions.py the rest, fable-surface
+## prompts.md §5). Its signature layers sig_<class>_f01.png (32 cells per direction) sit on its own anchor table (RigAnchorsFable,
+## measured with FABLE_TORSO_BAND / FABLE_HEAD_BAND). sheet(), anchor() and signature_for() pick the set by ArtStyle.fable.
 ##
 ## Layer position in frame coordinates (0..31, y down) for animation `anim`, sheet row, frame:
 ##   pos + (0, SHIFT[anim][row]) + anchor(anim, torso|head, row, frame) + (0, bob)  [layer_frame_pos]
@@ -64,10 +65,20 @@ const SHEET_PATHS: PackedStringArray = [
 	"res://art/chars/base_body_v03_hurt.png", "res://art/chars/base_body_v03_death.png",
 	"res://art/chars/base_body_v03_axe.png",
 ]
-## Frames per direction (brief §5.6: idle 4, walk 6, pickaxe / hoe / sickle / magic 6, watering /
-## bow / sword 8, throw 7; M4a hurt 6, death 7; M7b axe 6).
 const FABLE_WALK_SHEET: Texture2D = preload("res://art/fable/body_f01_walk.png")
 const FABLE_IDLE_SHEET: Texture2D = preload("res://art/fable/body_f01_idle.png")
+## 2-3: the front-village body's sheets, in ANIM_NAMES order (same sizes as SHEETS).
+const FABLE_SHEETS: Array[Texture2D] = [
+	FABLE_WALK_SHEET, FABLE_IDLE_SHEET,
+	preload("res://art/fable/body_f01_pickaxe.png"), preload("res://art/fable/body_f01_hoe.png"),
+	preload("res://art/fable/body_f01_sickle.png"), preload("res://art/fable/body_f01_watering.png"),
+	preload("res://art/fable/body_f01_sword.png"), preload("res://art/fable/body_f01_bow.png"),
+	preload("res://art/fable/body_f01_magic.png"), preload("res://art/fable/body_f01_throw.png"),
+	preload("res://art/fable/body_f01_hurt.png"), preload("res://art/fable/body_f01_death.png"),
+	preload("res://art/fable/body_f01_axe.png"),
+]
+## Frames per direction (brief §5.6: idle 4, walk 6, pickaxe / hoe / sickle / magic 6, watering /
+## bow / sword 8, throw 7; M4a hurt 6, death 7; M7b axe 6).
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
 ## Cell size per sheet (● R26 "동작 칸": tool and weapon actions 64, the rest 32).
 ## v03: death 64 too (the lying B body is wider than 32).
@@ -92,6 +103,11 @@ const HELD_SIGNATURE: Dictionary[int, StringName] = {Anim.PICKAXE: &"pickaxe", A
 ## 2..31 with a head about half its height (head 2..15, torso 17..25).
 const TORSO_BAND: Vector2i = Vector2i(17, 25)
 const HEAD_BAND: Vector2i = Vector2i(2, 15)
+## 2-3: the front-village body stands on rows 14..31 (head 14..21, torso and belt 22..27).
+const FABLE_TORSO_BAND: Vector2i = Vector2i(22, 27)
+const FABLE_HEAD_BAND: Vector2i = Vector2i(14, 21)
+## The front-village halo's top-left in walk frame 0 (an 8x3 ring centred on the head, bottom row 12: one row above the head top).
+const FABLE_HALO_POS: Vector2i = Vector2i(12, 10)
 const TORSO_RADIUS: int = 4
 const HEAD_RADIUS: int = 8
 const ANCHOR_TOLERANCE: int = 60
@@ -164,12 +180,34 @@ class Signature:
 
 
 static var _signatures: Dictionary[String, Signature] = {}
+static var _fable_signatures: Dictionary[String, Signature] = {}
 
 
-## Class -> signature layer (● R21, brief §5.6). The shield sheet holds per-frame cuts of walk
-## south/east, but a hard part is one image per direction on anchors (● R27), so the first cell
-## of each row is used (the same cell the R27 action test used).
+## Class -> signature layer (● R21, brief §5.6) of the picture set ArtStyle draws.
 static func signature_for(class_id: String) -> Signature:
+	return fable_signature_for(class_id) if ArtStyle.fable else old_signature_for(class_id)
+
+
+## 2-3: the front-village body's layers (fable-surface src/actions.py "sigs"): one 32 cell per direction (south, east, north) drawn on
+## walk frame 0, like the v03 layers; the halo is one image whose bottom row sits just above the head top (row 14 facing every way).
+static func fable_signature_for(class_id: String) -> Signature:
+	if _fable_signatures.is_empty():
+		_fable_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, ArtStyle.DIR + "sig_paladin_shield_f01.png",
+			LAYOUT_COLUMNS, ANCHOR_TORSO)
+		_fable_signatures["miner"] = Signature.new(&"pickaxe", SLOT_BACK, ArtStyle.DIR + "sig_miner_pickaxe_f01.png",
+			LAYOUT_COLUMNS, ANCHOR_TORSO)
+		_fable_signatures["archer"] = Signature.new(&"bow", SLOT_BACK, ArtStyle.DIR + "sig_archer_bow_f01.png",
+			LAYOUT_COLUMNS, ANCHOR_TORSO)
+		_fable_signatures["cleric"] = Signature.new(&"halo", SLOT_FLOAT, ArtStyle.DIR + "sig_cleric_halo_f01.png",
+			LAYOUT_SINGLE, ANCHOR_HEAD, FABLE_HALO_POS)
+		_fable_signatures["herbalist"] = Signature.new(&"pouch", SLOT_WAIST, ArtStyle.DIR + "sig_herbalist_pouch_f01.png",
+			LAYOUT_COLUMNS, ANCHOR_TORSO)
+	return _fable_signatures.get(class_id, null)
+
+
+## The v03 layers. The shield sheet holds per-frame cuts of walk south/east, but a hard part is one image per direction on anchors
+## (● R27), so the first cell of each row is used (the same cell the R27 action test used).
+static func old_signature_for(class_id: String) -> Signature:
 	if _signatures.is_empty():
 		_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, "res://art/chars/sig_paladin_shield_v02.png",
 			LAYOUT_ROW_FIRST, ANCHOR_TORSO)
@@ -185,14 +223,11 @@ static func signature_for(class_id: String) -> Signature:
 
 
 static func sheet(anim: int) -> Texture2D:
-	if ArtStyle.fable:
-		return FABLE_WALK_SHEET if anim == Anim.WALK else FABLE_IDLE_SHEET
-	return SHEETS[anim]
+	return sheet_for(anim, ArtStyle.fable)
 
 
-## 2-2b: an animation the front-village body has no picture for (shown as idle frame 0).
-static func fable_still(anim: int) -> bool:
-	return ArtStyle.fable and anim != Anim.WALK and anim != Anim.IDLE
+static func sheet_for(anim: int, fable: bool) -> Texture2D:
+	return FABLE_SHEETS[anim] if fable else SHEETS[anim]
 
 
 static func frame_count(anim: int) -> int:
@@ -225,8 +260,6 @@ static func cell(anim: int) -> int:
 
 ## Top-left of the 32 frame inside a cell: (16, 16) in the 64 cells (● R26), else (0, 0).
 static func body_offset(anim: int) -> Vector2i:
-	if fable_still(anim):
-		return Vector2i.ZERO
 	var pad: int = (cell(anim) - Config.CHAR_FRAME.x) / 2
 	return Vector2i(pad, pad)
 
@@ -234,8 +267,6 @@ static func body_offset(anim: int) -> Vector2i:
 ## True if `sig` is held in hand during `anim`, so it is not drawn as a layer (● R27). M4a: no
 ## signature on the falling / lying body (death, PROVISIONAL, see the class comment).
 static func hides_signature(sig: Signature, anim: int) -> bool:
-	if ArtStyle.fable:
-		return true
 	return sig != null and (HELD_SIGNATURE.get(anim, &"") == sig.id or anim == Anim.DEATH)
 
 
@@ -251,8 +282,6 @@ static func is_mirrored(direction: int) -> bool:
 ## Source rect of a body frame (frame 0 = the first played column; in a 64 cell sheet -1 is the
 ## start picture).
 static func body_rect(row: int, frame: int, anim: int = Anim.WALK) -> Rect2i:
-	if fable_still(anim):
-		return Rect2i(Vector2i(0, row * Config.CHAR_FRAME.y), Config.CHAR_FRAME)
 	var c: int = cell(anim)
 	return Rect2i(Vector2i((FIRST_COLUMN[anim] + frame) * c, row * c), Vector2i(c, c))
 
@@ -263,9 +292,14 @@ static func draw_order(row: int) -> Array[StringName]:
 	return out
 
 
-## Anchor offset (torso or head) of a frame against walk frame 0 (actors/rig_anchors.gd).
+## Anchor offset (torso or head) of a frame against walk frame 0 (actors/rig_anchors.gd; 2-3 the front-village body:
+## actors/rig_anchors_fable.gd).
 static func anchor(anim: int, part: StringName, row: int, frame: int) -> Vector2i:
-	var table: Array[Array] = RigAnchors.HEAD if part == ANCHOR_HEAD else RigAnchors.TORSO
+	var table: Array[Array]
+	if ArtStyle.fable:
+		table = RigAnchorsFable.HEAD if part == ANCHOR_HEAD else RigAnchorsFable.TORSO
+	else:
+		table = RigAnchors.HEAD if part == ANCHOR_HEAD else RigAnchors.TORSO
 	var rows: Array = table[anim]
 	var frames: Array = rows[row]
 	var offset: Vector2i = frames[frame]

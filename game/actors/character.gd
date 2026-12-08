@@ -49,6 +49,9 @@ var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
 
 var _time: float = 0.0
+## 2-3: the picture set the signature and the colour swap were picked for (ArtStyle.fable can change while the start menu's preview
+## exists; in a game it is locked).
+var _fable: bool = false
 
 
 func _init() -> void:
@@ -103,6 +106,7 @@ func set_class_id(value: String) -> void:
 		return
 	class_id = value
 	signature = sig
+	_fable = ArtStyle.fable
 	_refresh()
 
 
@@ -110,8 +114,8 @@ func set_class_id(value: String) -> void:
 func set_colors(hair: int, outfit: int) -> void:
 	hair_color = BodyColors.hair_index(hair)
 	outfit_color = BodyColors.outfit_index(outfit)
-	# 2-2b: the presets swap the old body's colour groups; the front-village body has none yet (ArtStyle, PROVISIONAL)
-	body.material = null if ArtStyle.fable else BodyColors.material(hair_color, outfit_color)
+	_fable = ArtStyle.fable
+	body.material = BodyColors.material(hair_color, outfit_color)
 
 
 func set_direction(value: RigData.Dir) -> void:
@@ -179,6 +183,10 @@ func draw_order() -> Array[StringName]:
 func _refresh() -> void:
 	if rig == null or signature == null:
 		return
+	if _fable != ArtStyle.fable:
+		_fable = ArtStyle.fable
+		signature = RigData.signature_for(class_id)
+		body.material = BodyColors.material(hair_color, outfit_color)
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
 	var sheet: Texture2D = RigData.sheet(anim)

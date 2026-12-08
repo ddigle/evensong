@@ -23,9 +23,11 @@ func run() -> Array[String]:
 	return failures
 
 
-## The project's keys and full volume for the next files, even when this one stopped early.
+## The project's keys and full volume for the next files, even when this one stopped early; and the old picture set, which every game
+## started by flags draws (the start menu's default, the new set, must not reach the next files: their worlds would start in the village).
 func cleanup() -> void:
 	GameSettings.new().apply()
+	ArtStyle.fable = false
 	super.cleanup()
 
 
@@ -88,9 +90,19 @@ func _check_settings() -> void:
 	check_eq(InputMap.action_get_events(&"move_left").size(), 2, "the defaults give move_left its arrow back")
 	check_eq(GameSettings.action_label(&"interact"), "F", "back to the project's keys")
 	check_eq(GameSettings.action_label(&"dash"), "Space", "dash back on Space")
-	# 2-2b: the picture set is saved and applied, but a running game keeps its set until the next start.
+	# 2-2b: the picture set is saved and applied, but a running game keeps its set until the next start. 2-3 (● R70): the new set is the
+	# default, also for a file from before R70 (its [art] fable = false was only the old default); the old set stays a choice.
+	check(GameSettings.load_from(path + ".none").fable_art, "no file: the new set")
+	var legacy: ConfigFile = ConfigFile.new()
+	legacy.set_value("art", "fable", false)
+	legacy.save(path + ".old")
+	check(GameSettings.load_from(path + ".old").fable_art, "a file from before R70: the new set")
+	DirAccess.remove_absolute(path + ".old")
+	back.fable_art = false
+	check(back.save() and not GameSettings.load_from(path).fable_art, "the old set picked and read back")
 	back.fable_art = true
 	check(back.save() and GameSettings.load_from(path).fable_art, "the picture set read back")
+	ArtStyle.fable = false  # the key checks above applied the default (the new set): a game started with the old one
 	ArtStyle.locked = true
 	back.apply()
 	check(not ArtStyle.fable, "in a running game the set does not change")
@@ -145,6 +157,8 @@ func _check_title_and_start() -> void:
 	var t: TitleMenu = _title()
 	await await_frames(1)
 	check_eq(t.screen, TitleMenu.Screen.MAIN, "the menu opens on its first screen")
+	# ● R70: the start menu draws the new set by default, so the game it starts below does too (cleanup puts the old set back).
+	check(ArtStyle.fable and not ArtStyle.forced, "no settings file: the start menu picks the new set")
 	check(t.character_rows().is_empty() and t.world_rows().is_empty(), "an empty saves folder")
 	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	t._char_name.text = "Bad Name!"

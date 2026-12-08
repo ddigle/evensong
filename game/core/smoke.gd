@@ -265,7 +265,7 @@ static func _check_actors(r: Report) -> void:
 		c.class_id = class_id
 		r.expect(c.signature_sprite() != null and c.signature_sprite().visible, "%s signature not shown" % class_id)
 		c.free()
-	for table: Array[Array] in [RigAnchors.TORSO, RigAnchors.HEAD]:
+	for table: Array[Array] in [RigAnchors.TORSO, RigAnchors.HEAD, RigAnchorsFable.TORSO, RigAnchorsFable.HEAD]:
 		for anim: int in RigData.ANIM_NAMES.size():
 			var rows: Array = table[anim]
 			r.expect_eq(rows.size(), RigData.ROWS, "anchor rows")
