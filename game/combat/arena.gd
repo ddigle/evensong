@@ -160,8 +160,10 @@ class Hit:
 ## M9a: what a skill shows for a moment where it worked (display only, CombatView): the taunt's ring around the paladin, the
 ## ground slam's ring around the miner, the heal's sparks over the healed ally. M9b: the oath's ring, the holy burst's ring, the
 ## arrow rain's and the rockfall's rings where they landed, and the melee weapon skills' arcs (CRUSH, HEAVY, SWEEP: `aim`,
-## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index).
-enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE }
+## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, offline: only with kinds_on, so a
+## session never sends them): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
+## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic).
+enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE }
 
 
 class Burst:
@@ -1780,10 +1782,16 @@ func _land_strike(s: Strike) -> void:
 	s.landed = true
 	for h: HereticSim in heretics:
 		if in_circle(s.pos, s.radius, h):
+			var charging: bool = s.kind == StrikeKind.ROCKS and rocks_daze(h)  # 2-3 R73: before the hit cancels the charge
 			hit_heretic(h, s.damage, s.owner_id)
 			s.hits += 1
 			if h.alive():
-				stun_heretic(h, s.stun_ticks)
+				if charging:
+					stun_heretic(h, maxi(s.stun_ticks, h.num_i("wall_stun")))
+					add_burst(BurstKind.DAZE, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, s.owner_id)
+					count("rocks_dazed")
+				else:
+					stun_heretic(h, s.stun_ticks)
 	for c: CreatureSim in hunted():  # M11a
 		if creature_in_circle(s.pos, s.radius, c) and creature_open(c, s.owner_id):
 			hit_creature(c, s.damage, s.owner_id)
@@ -2041,6 +2049,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			for ph: HereticSim in heretics:
 				if ph.alive() and not s.pierced.has(ph.id) and Combat.shot_hits_body(s.pos, ph.pos):
 					s.pierced[ph.id] = true
+					pierce_shield(ph)  # 2-3 R73: the piercing arrow goes through a priest's shield and breaks it
 					hit_heretic(ph, s.damage, s.owner_id)
 					count("pierce_hits")
 			for pc: CreatureSim in hunted():  # M11a: a creature too, each once
@@ -2434,13 +2443,19 @@ static func cells_under(box: Rect2) -> Array[Vector2i]:
 func _chase_kind(h: HereticSim, t: Player) -> void:
 	var d: Vector2 = t.sim_position - h.pos
 	var dist: float = d.length()
+	# 2-3 R73 (● gameplay-design §8, the paladin's answer to the crossbow): taunted onto its target, a heretic that keeps its distance stops
+	# backing off and walks up to Config.TAUNT_PULL_CLOSE_PX before it shoots, throws or casts.
+	var pulled: bool = Config.TAUNT_PULLS_KEEPERS and h.taunted() and t.get_instance_id() == h.taunt_by
+	if pulled and h.kind != HereticSim.FLAGELLANT and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
+		count("taunt_pulled_steps")
+		return  # blocked: it acts from where it stands (no backing off)
 	match h.kind:
 		HereticSim.CROSSBOW, HereticSim.FIREBOMB:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
-			if dist > h.num("keep_max_px"):
+			if dist > h.num("keep_max_px") and not pulled:
 				_move_toward(h, t.sim_position)
 				return
-			if dist < h.num("keep_min_px") and _move_away(h, t.sim_position):
+			if dist < h.num("keep_min_px") and not pulled and _move_away(h, t.sim_position):
 				return
 			if h.cooldown == 0:
 				_start_attack(h, d)
@@ -2455,7 +2470,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			_move_toward(h, t.sim_position)
 		HereticSim.PRIEST:
 			h.facing = RigData.facing_toward(h.pos, t.sim_position)
-			if dist < h.num("keep_px") and _move_away(h, t.sim_position):
+			if dist < h.num("keep_px") and not pulled and _move_away(h, t.sim_position):
 				return
 			if h.cooldown == 0:
 				var on: HereticSim = _cast_choice(h)
@@ -2463,7 +2478,7 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 					h.cast_on = on.id
 					_start_attack(h, on.pos - h.pos)
 					return
-			if dist > h.num("keep_px") + Config.HERETIC_PRIEST_SLACK_PX:
+			if dist > h.num("keep_px") + Config.HERETIC_PRIEST_SLACK_PX and not pulled:
 				_move_toward(h, t.sim_position)
 
 
@@ -2639,6 +2654,8 @@ func _cast_choice(h: HereticSim) -> HereticSim:
 	var bare: HereticSim = null
 	var bare_d: float = INF
 	for o: HereticSim in _cast_range(h):
+		if _cast_blocked(o):
+			continue  # 2-3 R73: the herbalist's poison
 		var s: float = float(o.hp) / maxi(o.max_hp(), 1)
 		if s < share:
 			wounded = o
@@ -2677,6 +2694,10 @@ func _cast(h: HereticSim) -> void:
 	if on == null:
 		count("casts_fizzled")
 		return
+	if _cast_blocked(on):
+		count("casts_fizzled")
+		count("casts_poison_blocked")  # 2-3 R73: poisoned since the priest started
+		return
 	if h.cast_kind == HereticSim.Cast.HEAL:
 		on.hp = mini(on.hp + h.num_i("heal_hp"), on.max_hp())
 		on.heal_ticks = Config.HERETIC_HEAL_SHOW_TICKS  # its picture (the heretic's view)
@@ -2687,7 +2708,7 @@ func _cast(h: HereticSim) -> void:
 		for o: HereticSim in near:
 			if given.size() >= h.num_i("elite_shields"):
 				break
-			if o != on and o.has_target and o.shield <= 0:
+			if o != on and o.has_target and o.shield <= 0 and not _cast_blocked(o):
 				given.append(o)
 	for o: HereticSim in given:
 		o.shield = h.num_i("shield_hp")
@@ -2706,6 +2727,51 @@ func _shielded(h: HereticSim, amount: int) -> int:
 		h.shield_ticks = 0
 		count("shields_broken")
 	return amount - taken
+
+
+## 2-3 R73 (● gameplay-design §8, the herbalist's answer to the priest): a poisoned heretic gets no priest's heal or shield
+## (Config.POISON_BLOCKS_PRIEST).
+func _cast_blocked(o: HereticSim) -> bool:
+	return Config.POISON_BLOCKS_PRIEST and o.poison_ticks > 0
+
+
+## 2-3 R73 (● gameplay-design §8, the archer's answer to the priest): the piercing arrow breaks heretic `h`'s shield whole before its hit
+## (Config.PIERCE_BREAKS_SHIELD), so all of the arrow's damage reaches the HP. Returns whether one broke.
+func pierce_shield(h: HereticSim) -> bool:
+	if not Config.PIERCE_BREAKS_SHIELD or h.shield <= 0:
+		return false
+	h.shield = 0
+	h.shield_ticks = 0
+	add_burst(BurstKind.SHIELD_BREAK, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX)
+	count("shields_broken")
+	count("shields_pierced")
+	return true
+
+
+## 2-3 R73 (● gameplay-design §8, the miner's answer to the flagellant): whether the rockfall's rocks give heretic `h` a wall's stun: a
+## flagellant in its attack (Config.ROCKS_DAZE_IN_CROUCH: its crouch too, else only the run).
+func rocks_daze(h: HereticSim) -> bool:
+	if not Config.ROCKS_DAZE_CHARGE or h.kind != HereticSim.FLAGELLANT or not h.alive() or h.state != HereticSim.State.ATTACK:
+		return false
+	return Config.ROCKS_DAZE_IN_CROUCH or h.state_ticks >= h.telegraph()
+
+
+## 2-3 R73 (● gameplay-design §8, the cleric's answer to the firebomb): puts out every burning ground whose circle meets the circle of
+## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE). Returns how many.
+func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
+	if not Config.HOLY_DOUSES_FIRE or fires.is_empty():
+		return 0
+	var left: Array[Fire] = []
+	var n: int = 0
+	for fire: Fire in fires:
+		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.line_clear(data, at, fire.pos):
+			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
+			n += 1
+		else:
+			left.append(fire)
+	fires = left
+	count("fires_doused", n)
+	return n
 
 
 ## 2-3: one tick of the bolts, the firebombs' flasks and the burning ground.

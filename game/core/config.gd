@@ -925,7 +925,9 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ## `impact` (0-based frame of that action on which it lands; a hit before then cuts it off: nothing spent, no cooldown). Then the
 ## skill's own numbers:
 ## - taunt (팔라딘 도발, ● R42 names it): every heretic alive within `radius_px` of the paladin's feet with nothing blocking between
-##   (not one walking home) is forced onto him for `taunt_ticks` and his threat on it goes to the top (Arena.taunt).
+##   (not one walking home) is forced onto him for `taunt_ticks` and his threat on it goes to the top (Arena.taunt). 2-3 R73: with the
+##   heretic kinds (offline, Arena.kinds_on) it reaches `pull_radius_px` (7 tiles: the crossbow keeps 4-7.5 tiles), so it pulls the ones
+##   that keep their distance (TAUNT_PULLS_KEEPERS below).
 ## - piercing_arrow (아처 꿰뚫는 화살): an arrow along the aim that passes through heretics (each hit once), `damage` each, flying
 ##   `reach_px` at `speed` px/s; a wall or the shrine stops it.
 ## - heal (성직자 치유): `heal_hp` to the ally nearest the cursor (● R42) within `range_px` of the cleric (himself too); nobody there
@@ -966,7 +968,8 @@ const SKILL_BY_WEAPON: Dictionary[StringName, StringName] = {
 ##   `duration_ticks` that heals every player up inside `radius_px` of it `heal_hp` every `interval_ticks` (10 x 4 = 40). It
 ##   spends SKILL_SIGNATURE_COST healing herbs (Config.HERBALIST_MATERIAL_ITEM, any grade).
 const SKILLS: Dictionary[StringName, Dictionary] = {
-	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "taunt_ticks": 4 * 60},
+	&"taunt": {"cooldown": 10 * 60, "anim": RigData.Anim.MAGIC, "impact": 2, "radius_px": 64.0, "pull_radius_px": 112.0,
+		"taunt_ticks": 4 * 60},
 	&"piercing_arrow": {"cooldown": 6 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 16, "reach_px": 240.0,
 		"speed": 260.0},
 	&"heal": {"cooldown": 5 * 60, "anim": RigData.Anim.MAGIC, "impact": 3, "heal_hp": 25, "range_px": 112.0},
@@ -1480,6 +1483,24 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 }
+## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
+## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
+## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
+##   distance and walks up to TAUNT_PULL_CLOSE_PX (the knife's reach) before it shoots, throws or casts; blocked, it acts from where it stands.
+## - PIERCE_BREAKS_SHIELD (archer → the priest's shield): the piercing arrow breaks a heretic's shield whole and all its damage reaches the HP.
+## - HOLY_DOUSES_FIRE (cleric → firebomb): the holy burst puts out every burning ground whose circle meets its own, nothing blocking between.
+## - ROCKS_DAZE_CHARGE (miner → flagellant): a flagellant the rockfall hits in its attack is stunned its kind's wall_stun (as when it runs into
+##   a wall) instead of the rocks' stun; ROCKS_DAZE_IN_CROUCH counts its crouch too ("돌진 중": the rocks fall a second after the cast and a
+##   charge lasts under one, so only the run would be near unhittable).
+## - POISON_BLOCKS_PRIEST (herbalist → the priest's heal): a poisoned heretic is never chosen for a priest's heal or shield, and a cast whose
+##   heretic got poisoned meanwhile fizzles.
+const TAUNT_PULLS_KEEPERS: bool = true
+const TAUNT_PULL_CLOSE_PX: float = 22.0
+const PIERCE_BREAKS_SHIELD: bool = true
+const HOLY_DOUSES_FIRE: bool = true
+const ROCKS_DAZE_CHARGE: bool = true
+const ROCKS_DAZE_IN_CROUCH: bool = true
+const POISON_BLOCKS_PRIEST: bool = true
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
 ## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
 ## shield shows while it lasts).
