@@ -194,7 +194,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창 (글꼴 없음: 아이콘과 숫자 그림) |
-| `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기) |
+| `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd`가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
 | `tools/` | 타일셋·기준점 표를 만드는 도구 |

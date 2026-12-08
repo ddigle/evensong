@@ -1,0 +1,8 @@
+{"wood_tree": {"box": [110,114,156,146], "dark": 70, "keep_all": true, "min_keep": 12},
+ "wood_top2": {"box": [326,0,356,20], "dark": 70, "keep_all": true, "min_keep": 12},
+ "tree_edge": {"box": [0,10,28,60], "dark": 70, "keep_all": true, "min_keep": 12},
+ "bush_r": {"box": [434,0,458,34], "dark": 70, "keep_all": true, "min_keep": 12},
+ "roof_br": {"box": [396,180,458,256], "dark": 70, "keep_all": true,
+   "limit": [[[398,256],[446,192],[446,180],[458,180],[458,256]]],
+   "protect": [[[404,256],[446,198],[446,184],[458,184],[458,256]]]}
+}
