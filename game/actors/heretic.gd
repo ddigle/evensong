@@ -19,7 +19,9 @@ const SHEETS: Array[Texture2D] = [
 	preload("res://art/enemies/heretic_v02_attack.png"), preload("res://art/enemies/heretic_v02_hurt.png"),
 	preload("res://art/enemies/heretic_v02_death.png"),
 ]
-## 2-3: the sheets per kind (HereticSim.Anim order; the cells as HereticSim.CELLS). Swap a row when its kind's own sheets come.
+## The old set's cell per sheet (HereticSim.Anim order; the frame counts and first columns are HereticSim's, rule timing).
+const CELLS: PackedInt32Array = [32, 32, 64, 32, 32]
+## 2-3: the old set's sheets per kind (HereticSim.Anim order, the cells as CELLS): the knife's for every kind.
 const KIND_SHEETS: Dictionary[StringName, Array] = {
 	&"knife": SHEETS, &"crossbow": SHEETS, &"firebomb": SHEETS, &"flagellant": SHEETS, &"priest": SHEETS,
 }
@@ -118,7 +120,7 @@ func _init() -> void:
 
 ## Source rect of frame `f` of heretic animation `a` in sheet row `row`.
 static func frame_rect(a: int, row: int, f: int) -> Rect2i:
-	var c: int = HereticSim.CELLS[a]
+	var c: int = CELLS[a]
 	return Rect2i(Vector2i((HereticSim.FIRST_COLUMN[a] + f) * c, row * c), Vector2i(c, c))
 
 
@@ -142,7 +144,7 @@ static func old_pose(h: HereticSim) -> Array:
 
 ## Where the cell's top-left goes relative to the feet: (16, 32) of a 32 frame, plus the 64 cell's pad.
 static func cell_offset(a: int) -> Vector2i:
-	var pad: int = (HereticSim.CELLS[a] - Config.CHAR_FRAME.x) / 2
+	var pad: int = (CELLS[a] - Config.CHAR_FRAME.x) / 2
 	return -RigData.FRAME_ORIGIN - Vector2i(pad, pad)
 
 

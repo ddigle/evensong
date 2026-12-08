@@ -32,17 +32,10 @@ enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
 const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death"]
-## The knife's heretic_v02 sheet layout. FRAME_COUNTS and FIRST_COLUMN are also rule timing (attack_ticks, hit_frame, hurt_ticks,
-## death_ticks: the same with either picture set); CELLS is drawing only (Heretic, smoke, check_render). The other kinds' pictures
-## (2-3) are the view's: Heretic.old_pose on this sheet, HereticArt on their f01 sheets.
+## The knife's heretic_v02 sheet layout as rule timing (attack_ticks, hit_frame, hurt_ticks, death_ticks: the same with either picture
+## set). The drawing (the cells, the sheets, 2-3 the other kinds' pictures) is the view's: Heretic (CELLS, old_pose), HereticArt (f01).
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7]
-const CELLS: PackedInt32Array = [32, 32, 64, 32, 32]
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0]
-const SHEET_PATHS: PackedStringArray = [
-	"res://art/enemies/heretic_v02_walk.png", "res://art/enemies/heretic_v02_idle.png",
-	"res://art/enemies/heretic_v02_attack.png", "res://art/enemies/heretic_v02_hurt.png",
-	"res://art/enemies/heretic_v02_death.png",
-]
 ## IMPL: walk and idle frame times in ticks (the player's Config.WALK_FRAME_TIME / IDLE_FRAME_TIME).
 const WALK_FRAME_TICKS: int = 7
 const IDLE_FRAME_TICKS: int = 12

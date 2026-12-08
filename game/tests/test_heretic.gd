@@ -76,7 +76,7 @@ func _check_view() -> void:
 			h.state_ticks = 0
 			view.show_sim(h)
 			var a: int = st[2]
-			var c: int = HereticSim.CELLS[a]
+			var c: int = Heretic.CELLS[a]
 			check_eq(view.anim, a, "%s %s anim" % [RigData.DIR_NAMES[dir], HereticSim.STATE_NAMES[st[0]]])
 			check(view.body.texture == Heretic.SHEETS[a], "%s sheet" % HereticSim.ANIM_NAMES[a])
 			check_eq(view.body.region_rect, Rect2((HereticSim.FIRST_COLUMN[a] + view.frame) * c, rows[dir] * c, c, c),
@@ -101,11 +101,11 @@ func _check_view() -> void:
 	# The sheets: rows x frames as the 13차 hand-off says.
 	for a: int in HereticSim.ANIM_NAMES.size():
 		var tex: Texture2D = Heretic.SHEETS[a]
-		var c2: int = HereticSim.CELLS[a]
+		var c2: int = Heretic.CELLS[a]
 		check_eq(Vector2i(tex.get_size()), Vector2i(c2 * (HereticSim.FIRST_COLUMN[a] + HereticSim.FRAME_COUNTS[a]), 3 * c2),
 			"heretic %s sheet size" % HereticSim.ANIM_NAMES[a])
 	check_eq(Array(HereticSim.FRAME_COUNTS), [6, 4, 8, 6, 7], "frames walk, idle, attack, hurt, death (13차)")
-	check_eq(Array(HereticSim.CELLS), [32, 32, 64, 32, 32], "cells")
+	check_eq(Array(Heretic.CELLS), [32, 32, 64, 32, 32], "cells")
 	check_eq(Array(HereticSim.FIRST_COLUMN), [0, 0, 1, 0, 0], "first columns")
 
 
