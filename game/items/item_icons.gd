@@ -15,8 +15,13 @@ extends RefCounted
 ## M11a (PLACEHOLDER too): the meat is a raw haunch on its bone (MAPS "meat").
 ## M11b (PLACEHOLDERS too): the snare is a noose of cord, the rare material a lit amber drop, the rare armour the iron shirt in hide with
 ## gold, and the collection panel's tally and benefit marks (no item: image_from_map).
+## 2-3 (● R70, ArtStyle.fable): every item has a new-set icon, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
+## src/build.py --copy): the mushrooms and stones are their fable world pictures byte for byte, the tier-1 weapons their base's icon
+## with its wood turned iron, its iron brighter and a gold tier mark. Everything above is the old set (unchanged); the code
+## pictures that are no item (the altar upgrade row, the collection marks) keep their old look in both sets.
 
 const SIZE: int = 16
+const FABLE_DIR: String = "res://art/fable/icons/"
 ## Map characters -> colour (brief §4 base / faith rows, 04-env iron and copper item colours).
 const PALETTE: Dictionary[String, Color] = {
 	"k": Color8(0x1a, 0x17, 0x14),  # outline (§4 base)
@@ -469,10 +474,27 @@ const MAPS: Dictionary[StringName, Array] = {
 const TIER_MARK: Array = ["kgk", "ggg", "kgk"]
 
 static var _cache: Dictionary[StringName, Texture2D] = {}
+## 2-3: the new set's icons, cached apart (tests and the start menu switch ArtStyle.fable between games).
+static var _fable_cache: Dictionary[StringName, Texture2D] = {}
 
 
-## Icon of an item (null for unknown items or a missing file).
+## The new-set icon file of `id` (exists for every item).
+static func fable_path(id: StringName) -> String:
+	return FABLE_DIR + "%s_f01.png" % id
+
+
+## Icon of an item (null for unknown items or a missing file). With ArtStyle.fable the new set's (the old one where it has none).
 static func texture_for(id: StringName) -> Texture2D:
+	if ArtStyle.fable:
+		if not _fable_cache.has(id):
+			var path: String = fable_path(id)
+			_fable_cache[id] = load(path) as Texture2D if ItemDB.has(id) and ResourceLoader.exists(path) else _old_texture(id)
+		return _fable_cache[id]
+	return _old_texture(id)
+
+
+## The old set's icon of `id` (cached).
+static func _old_texture(id: StringName) -> Texture2D:
 	if _cache.has(id):
 		return _cache[id]
 	var def: ItemDB.ItemDef = ItemDB.get_def(id)
