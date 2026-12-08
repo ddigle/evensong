@@ -268,6 +268,7 @@ var _ticks_run: int = 0
 
 
 func _ready() -> void:
+	ArtStyle.locked = true  # 2-2b: the picture set holds until this game ends (GameSettings.apply)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()
@@ -3623,6 +3624,7 @@ func _tick_progress_saves() -> void:
 
 ## Quitting (the window closed, get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written once.
 func _exit_tree() -> void:
+	ArtStyle.locked = false
 	if _started and not _quit_saved:
 		_quit_saved = true
 		save_now("quit")

@@ -59,6 +59,8 @@ var fixtures: FixtureView
 var decals: Node2D
 ## M5a: the fields (watered soil over the ground, crops among the entities; world/field_view.gd).
 var fields: FieldView
+## 2-2b (ArtStyle.fable): small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
+var decor: DecorView
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
 ## M7b: the built pieces (world/build_view.gd), above the decals, below the purification view and the entities.
@@ -135,6 +137,12 @@ func load_data(p_data: WorldData) -> void:
 		add_child(fields)
 		move_child(fields, decals.get_index())  # right above the ground, below the decals and the entities
 	fields.setup(data, ground, entities)
+	if decor == null:
+		decor = DecorView.new()
+		decor.name = &"Decor"
+		add_child(decor)
+		move_child(decor, fields.get_index() + 1)  # above the fields, below the decals
+	decor.setup(data)
 	if builds == null:
 		builds = BuildView.new()
 		add_child(builds)
@@ -261,19 +269,24 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				if cave == null:
 					ground.redraw_vertex(edit.cell)
 					fields.update_floor(edit.cell)  # M5a: wet tiles take their quadrants from the redrawn cells
+					decor.update_around(edit.cell)
 			elif edit.layer == WorldData.Layer.VEGETATION:
 				items.update_cell(edit.cell)
 				fields.update_cell(edit.cell)  # M5a: crops and wet soil
+				decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.WALL or edit.layer == WorldData.Layer.ORE:
 				if cave != null:
 					cave.redraw_wall(edit.cell)
 				if edit.layer == WorldData.Layer.WALL:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
+					decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
 				fixtures.update_cell(edit.cell)
 				items.update_bag_cell(edit.cell)
+				decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.FLOOR_PIECE:
 				builds.update_cell(edit.cell)  # M7-rf: a floor piece laid or taken up (under a wall or not)
+				decor.update_cell(edit.cell)
 	return true
 
 

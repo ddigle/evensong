@@ -1,5 +1,5 @@
 extends SceneTree
-## Builds res://world/tilesets/surface.tres and (M3a) res://world/tilesets/dungeon.tres from our
+## Builds res://world/tilesets/surface.tres, (2-2b) surface_fable.tres and (M3a) res://world/tilesets/dungeon.tres from our
 ## PNG + JSON (world/tileset_builder.gd).
 ##
 ##   godot --headless --path game --import
@@ -12,6 +12,7 @@ extends SceneTree
 
 func _initialize() -> void:
 	var ok: bool = _save(TilesetBuilder.SURFACE_PATH, TilesetBuilder.build_surface())
+	ok = _save(TilesetBuilder.SURFACE_FABLE_PATH, TilesetBuilder.build_surface(true)) and ok
 	ok = _save(TilesetBuilder.DUNGEON_PATH, TilesetBuilder.build_dungeon()) and ok
 	quit(0 if ok else 1)
 
@@ -19,7 +20,7 @@ func _initialize() -> void:
 func _save(path: String, ts: TileSet) -> bool:
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var err: Error = ResourceSaver.save(ts, path) if ts != null else ERR_CANT_CREATE
-	var table: WangTable = WangTable.from_tile_set(ts) if ts != null and path == TilesetBuilder.SURFACE_PATH else null
+	var table: WangTable = WangTable.from_tile_set(ts) if ts != null and path != TilesetBuilder.DUNGEON_PATH else null
 	var exact: int = table.exact_keys if table != null else (CaveTable.from_tile_set(ts).exact_keys if ts != null else 0)
 	print("EVENSONG_TILESET %s error=%d sources=%d tiles=%d exact_keys=%d md5=%s" % [
 		path, err, ts.get_source_count() if ts != null else 0, TilesetBuilder.count_tiles(ts) if ts != null else 0,

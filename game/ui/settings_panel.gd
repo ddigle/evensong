@@ -15,6 +15,7 @@ var _rows: Dictionary[StringName, Button] = {}
 var _waiting: StringName = &""
 var _note: Label
 var _master: HSlider
+var _art: Button
 var _sfx: HSlider
 
 
@@ -30,6 +31,14 @@ func _init(p_settings: GameSettings) -> void:
 	_master.value_changed.connect(_on_master)
 	_sfx = _slider(box, "효과음", settings.sfx)
 	_sfx.value_changed.connect(_on_sfx)
+	var art_row: HBoxContainer = HBoxContainer.new()
+	box.add_child(art_row)
+	var art_label: Label = MenuTheme.label("그림")
+	art_label.custom_minimum_size = Vector2(70, 0)
+	art_row.add_child(art_label)
+	_art = MenuTheme.button("", _toggle_art, 120)
+	_art.name = &"Art"
+	art_row.add_child(_art)
 	box.add_child(MenuTheme.label("키 (누르고 새 키를 누르세요)", UiText.DIM))
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -83,12 +92,22 @@ func _on_master(v: float) -> void:
 	_changed()
 
 
+## 2-2b (● R67): the picture set (ArtStyle); a world started after this draws with it.
+func _toggle_art() -> void:
+	settings.fable_art = not settings.fable_art
+	_changed()
+	_refresh()
+
+
 func _on_sfx(v: float) -> void:
 	settings.sfx = int(v)
 	_changed()
 
 
 func _refresh() -> void:
+	_art.text = "새 화풍 (시험)" if settings.fable_art else "기존"
+	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
+		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
 	for action: StringName in _rows:
 		_rows[action].text = "..." if action == _waiting else GameSettings.label(settings.event_for(action))
 

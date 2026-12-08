@@ -21,6 +21,11 @@ extends RefCounted
 ##   32 frame as drawn and only got the warm outline (v02, pouch v03); a layer moves by the per-frame torso or head
 ##   anchor (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
 ##
+## 2-2b (● R67, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_walk / idle, 32 cells, rows
+## south / east / north, feet on row 31, figure about 17px) replaces walk and idle. PROVISIONAL until the person judges the new
+## style: the body actions and poses have no new pictures yet, so they show idle frame 0 of the new body (sheet, body_rect,
+## body_offset; the timing stays the action's), and the signature layers are hidden (they were drawn for the 30px body).
+##
 ## Layer position in frame coordinates (0..31, y down) for animation `anim`, sheet row, frame:
 ##   pos + (0, SHIFT[anim][row]) + anchor(anim, torso|head, row, frame) + (0, bob)  [layer_frame_pos]
 
@@ -61,6 +66,8 @@ const SHEET_PATHS: PackedStringArray = [
 ]
 ## Frames per direction (brief §5.6: idle 4, walk 6, pickaxe / hoe / sickle / magic 6, watering /
 ## bow / sword 8, throw 7; M4a hurt 6, death 7; M7b axe 6).
+const FABLE_WALK_SHEET: Texture2D = preload("res://art/fable/body_f01_walk.png")
+const FABLE_IDLE_SHEET: Texture2D = preload("res://art/fable/body_f01_idle.png")
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
 ## Cell size per sheet (● R26 "동작 칸": tool and weapon actions 64, the rest 32).
 ## v03: death 64 too (the lying B body is wider than 32).
@@ -178,7 +185,14 @@ static func signature_for(class_id: String) -> Signature:
 
 
 static func sheet(anim: int) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_WALK_SHEET if anim == Anim.WALK else FABLE_IDLE_SHEET
 	return SHEETS[anim]
+
+
+## 2-2b: an animation the front-village body has no picture for (shown as idle frame 0).
+static func fable_still(anim: int) -> bool:
+	return ArtStyle.fable and anim != Anim.WALK and anim != Anim.IDLE
 
 
 static func frame_count(anim: int) -> int:
@@ -211,6 +225,8 @@ static func cell(anim: int) -> int:
 
 ## Top-left of the 32 frame inside a cell: (16, 16) in the 64 cells (● R26), else (0, 0).
 static func body_offset(anim: int) -> Vector2i:
+	if fable_still(anim):
+		return Vector2i.ZERO
 	var pad: int = (cell(anim) - Config.CHAR_FRAME.x) / 2
 	return Vector2i(pad, pad)
 
@@ -218,6 +234,8 @@ static func body_offset(anim: int) -> Vector2i:
 ## True if `sig` is held in hand during `anim`, so it is not drawn as a layer (● R27). M4a: no
 ## signature on the falling / lying body (death, PROVISIONAL, see the class comment).
 static func hides_signature(sig: Signature, anim: int) -> bool:
+	if ArtStyle.fable:
+		return true
 	return sig != null and (HELD_SIGNATURE.get(anim, &"") == sig.id or anim == Anim.DEATH)
 
 
@@ -233,6 +251,8 @@ static func is_mirrored(direction: int) -> bool:
 ## Source rect of a body frame (frame 0 = the first played column; in a 64 cell sheet -1 is the
 ## start picture).
 static func body_rect(row: int, frame: int, anim: int = Anim.WALK) -> Rect2i:
+	if fable_still(anim):
+		return Rect2i(Vector2i(0, row * Config.CHAR_FRAME.y), Config.CHAR_FRAME)
 	var c: int = cell(anim)
 	return Rect2i(Vector2i((FIRST_COLUMN[anim] + frame) * c, row * c), Vector2i(c, c))
 

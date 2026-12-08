@@ -25,7 +25,25 @@ func run() -> Array[String]:
 	return failures
 
 
+## 2-2b: the committed front-village surface set is a fresh build of res://art/fable (TilesetBuilder.FABLE_FILES) and has a
+## tile for every corner key the old set has.
+func _check_surface_rebuild(fable: bool) -> void:
+	var path: String = TilesetBuilder.surface_path(fable)
+	var built: TileSet = TilesetBuilder.build_surface(fable)
+	if not check(built != null, "%s builds" % path):
+		return
+	var tmp: String = "user://surface_fable_rebuild_check.tres"
+	check_eq(ResourceSaver.save(built, tmp), OK, "fresh build saves")
+	var fresh: String = normalize_ext_ids(FileAccess.get_file_as_string(tmp))
+	var committed: String = normalize_ext_ids(FileAccess.get_file_as_string(path))
+	check_eq(fresh.md5_text(), committed.md5_text(), "fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	var old_keys: int = WangTable.from_tile_set(load(TilesetBuilder.SURFACE_PATH) as TileSet).exact_keys
+	check_eq(WangTable.from_tile_set(built).exact_keys, old_keys, "%s covers the old set's corner keys" % path)
+
+
 func _check_tileset_is_reproducible() -> void:
+	_check_surface_rebuild(true)  # 2-2b: the front-village set (the same sources and terrain ids)
 	var built: TileSet = TilesetBuilder.build_surface()
 	if not check(built != null, "tileset builds from art/tiles"):
 		return

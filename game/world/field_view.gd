@@ -26,6 +26,13 @@ const WET_PATHS: Dictionary[int, String] = {
 	TilesetBuilder.SRC_SOIL_VARIANTS: "res://art/tiles/tiles_soil_var_1_v01_watered.png",
 	TilesetBuilder.SRC_SOIL_VARIANTS + 1: "res://art/tiles/tiles_soil_var_2_v01_watered.png",
 }
+## 2-2b (● R67, ArtStyle.fable): the front-village soil's watered copies (fable-surface src/build.py: the soil pixels darkened).
+## The crops keep their old sheet and mound colours (PROVISIONAL until the new style is judged).
+const FABLE_WET_PATHS: Dictionary[int, String] = {
+	TilesetBuilder.SRC_GRASS_SOIL: "res://art/fable/tiles_grass-soil_f01_watered.png",
+	TilesetBuilder.SRC_SOIL_VARIANTS: "res://art/fable/tiles_soil_var_1_f01_watered.png",
+	TilesetBuilder.SRC_SOIL_VARIANTS + 1: "res://art/fable/tiles_soil_var_2_f01_watered.png",
+}
 const CELL: int = 16
 const QUAD: int = 8
 ## Sheet columns: stages 0..4, then the harvest bunch and the withered plant.
@@ -61,7 +68,7 @@ var crops: Dictionary[Vector2i, Sprite2D] = {}
 ## Quadrants a wet tile could not take from a watered tile (its display cell shows no soil tile): 0 in a valid world.
 var missing_quads: int = 0
 
-static var _wet_textures: Dictionary[int, Texture2D] = {}
+static var _wet_textures: Dictionary[String, Texture2D] = {}
 static var _sheets: Dictionary[bool, Texture2D] = {}
 
 
@@ -155,11 +162,13 @@ static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 
 ## The watered copy of ground source `source` (null: that source has no soil).
 static func wet_texture(source: int) -> Texture2D:
-	if not WET_PATHS.has(source):
+	var paths: Dictionary[int, String] = FABLE_WET_PATHS if ArtStyle.fable else WET_PATHS
+	if not paths.has(source):
 		return null
-	if not _wet_textures.has(source):
-		_wet_textures[source] = load(WET_PATHS[source]) as Texture2D
-	return _wet_textures[source]
+	var path: String = paths[source]
+	if not _wet_textures.has(path):
+		_wet_textures[path] = load(path) as Texture2D
+	return _wet_textures[path]
 
 
 ## The crop sheet with its mounds in the dry or the watered soil's colours (see the class comment).

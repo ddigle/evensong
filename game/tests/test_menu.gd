@@ -88,6 +88,18 @@ func _check_settings() -> void:
 	check_eq(InputMap.action_get_events(&"move_left").size(), 2, "the defaults give move_left its arrow back")
 	check_eq(GameSettings.action_label(&"interact"), "F", "back to the project's keys")
 	check_eq(GameSettings.action_label(&"dash"), "Space", "dash back on Space")
+	# 2-2b: the picture set is saved and applied, but a running game keeps its set until the next start.
+	back.fable_art = true
+	check(back.save() and GameSettings.load_from(path).fable_art, "the picture set read back")
+	ArtStyle.locked = true
+	back.apply()
+	check(not ArtStyle.fable, "in a running game the set does not change")
+	ArtStyle.locked = false
+	back.apply()
+	check(ArtStyle.fable, "applied before a game: the new set")
+	back.fable_art = false
+	back.apply()
+	check(not ArtStyle.fable, "and back")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 
