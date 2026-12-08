@@ -31,6 +31,9 @@ const BOLT_MAP: Array = [".gggg.", "gglsgg", "glsssg", "glsssg", "gglsgg", ".ggg
 const SHRINE_BAR_Y: int = -40
 ## IMPL (named in M4-fix): the shrine's HP bar width (px).
 const SHRINE_BAR_WIDTH: int = 30
+## 2-3: a small shrine's bar (IMPL: just over its 32 px picture).
+const ASH_BAR_Y: int = -32
+const ASH_BAR_WIDTH: int = 16
 
 var arena: Arena
 var entities: Node2D
@@ -62,6 +65,8 @@ var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
 var _shrine_node_ref: Node2D = null
 var _shrine_node_rect: Rect2i = Rect2i()
+## 2-3: the small heretic shrines' HP bars by tile (a hurt standing one only; Arena.spread).
+var ash_bars: Dictionary[Vector2i, Node2D] = {}
 
 ## IMPL (M6a): the splash picture's half size (px, a little more than Config.THROW_SPLASH_RADIUS_PX), its
 ## frames, droplets per frame, colours per effect [colour, its dark corner, (poison) the rust spot] (● brief
@@ -188,6 +193,9 @@ func clear() -> void:
 	if shrine_bar != null:
 		_free(shrine_bar)
 		shrine_bar = null
+	for c: Vector2i in ash_bars:
+		_free(ash_bars[c])
+	ash_bars.clear()
 	if ground != null:
 		_free(ground)
 		ground = null
@@ -228,6 +236,7 @@ func sync(players: Array[Player] = []) -> void:
 	_sync_strikes()  # M9b
 	_sync_zones()
 	_sync_shrine()
+	_sync_ash_shrines()  # 2-3
 	_sync_down_bars(players)
 	sync_creatures()  # M11a
 	if boss_view != null:
@@ -767,6 +776,53 @@ func _shrine_node(rect: Rect2i) -> Node2D:
 				_shrine_node_ref = n
 				return n
 	return null
+
+
+## 2-3: the corruption spread's small shrines (Arena.spread, offline on the surface): a hurt standing one shows a short HP bar over it and
+## the hit flash, and its cracked picture at half its HP or less (FixtureView.show_ash_shrine_cracked).
+func _sync_ash_shrines() -> void:
+	var seen: Dictionary[Vector2i, bool] = {}
+	var sp: CorruptionSpread = arena.spread if arena.spread != null and arena.spread.data == arena.data else null
+	if sp != null:
+		for i: int in sp.standing_shrines():
+			var s: CorruptionSpread.Source = sp.sources[i]
+			var c: Vector2i = s.rect.position
+			var node: Node2D = _ash_shrine_node(c)
+			if node != null:
+				node.modulate = Player.HIT_FLASH if s.flash > 0 else Color.WHITE
+				FixtureView.show_ash_shrine_cracked(node, s.hp * 2 <= Config.ASH_SHRINE_HP)
+			if s.hp >= Config.ASH_SHRINE_HP:
+				continue
+			seen[c] = true
+			var bar: Node2D = ash_bars.get(c, null)
+			if bar == null:
+				bar = Node2D.new()
+				bar.name = StringName("AshShrineBar_%d_%d" % [c.x, c.y])
+				bar.material = FixtureView.unshaded_material()
+				bar.position = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+				bar.draw.connect(_draw_ash_bar.bind(bar))
+				entities.add_child(bar)
+				ash_bars[c] = bar
+			var ratio: float = float(s.hp) / Config.ASH_SHRINE_HP
+			if bar.get_meta(&"ratio", -1.0) != ratio:
+				bar.set_meta(&"ratio", ratio)
+				bar.queue_redraw()
+	for c2: Vector2i in ash_bars.keys():
+		if not seen.has(c2):
+			_free(ash_bars[c2])
+			ash_bars.erase(c2)
+
+
+func _ash_shrine_node(c: Vector2i) -> Node2D:
+	return entities.get_node_or_null(NodePath("AshShrine_%d_%d" % [c.x, c.y])) as Node2D
+
+
+func _draw_ash_bar(bar: Node2D) -> void:
+	var w: int = ASH_BAR_WIDTH
+	var ratio: float = bar.get_meta(&"ratio", 1.0)
+	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
+	bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
+	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(ratio * w), 2)), Heretic.BAR_FILL)
 
 
 func _draw_shrine_bar() -> void:

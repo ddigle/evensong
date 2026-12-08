@@ -1514,6 +1514,38 @@ const HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX: float = 320.0
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
 
+# --- PROVISIONAL, 2-3 (the corruption's slow spread; offline first) ----------------------------------------------------------
+# ● decided (R70, docs/gameplay-design.md §3.7, game-concept §5): corruption creeps from its sources one tile at a time; the sources are the
+# surface round the dungeon entrance (until the dungeon's heretic shrine is broken) and a small breakable heretic shrine in the middle of each
+# ash zone (breaking it stops that zone); it never comes within the altar light + 2 tiles (CROP_CORRUPTION_REACH_TILES) nor into the start
+# village; spread land stays until purified. Every number below is ○ (§3.7 "구현 임시값"). Offline only until 2-4 (world/corruption_spread.gd:
+# a session never puts the shrines down and runs no spread).
+
+## PROVISIONAL (○ §3.7 "틱 간격"): every this many ticks of the game clock (10 s; the offline game steps it every tick on either map, like the
+## farms and the herd) each active source takes one tile next to its own corrupted land. --spread-fast: SPREAD_FAST_INTERVAL_TICKS.
+const SPREAD_INTERVAL_TICKS: int = 10 * 60
+const SPREAD_FAST_INTERVAL_TICKS: int = 15
+## PROVISIONAL (○ §3.7 "원천마다 번지는 최대 반경"): a shrine's land reaches at most this many tiles from the shrine (an ash zone reaches about
+## ASH_ZONE_RADIUS_MAX + ASH_EDGE_NOISE_TILES), the entrance's from the entrance's middle.
+const SPREAD_SHRINE_RADIUS_TILES: int = 15
+const SPREAD_ENTRANCE_RADIUS_TILES: int = 10
+## (○ §3.7 "희귀 생물 구역에도 번지지 않음": no own number) The spread keeps out of the square the rare zone's site keeps clear of ash (its
+## radius + RARE_ZONE_ASH_CLEARANCE_TILES from its middle, Chebyshev): the zone is placed again from the map on every load (RareZone.place),
+## so spread ash there would move it (CorruptionSpread.in_rare_zone).
+## PROVISIONAL (● §3.7 R70 "작은 이단 사당(부술 수 있음)"; its size and toughness ○): the small shrine is one tile (WorldData.PLACEABLE_ASH_SHRINE,
+## it blocks) with this many hit points (five sword blows); broken by attacks like the dungeon's shrine, it stays as PLACEABLE_ASH_SHRINE_BROKEN
+## (still blocking). Its fire is the heretic side's demon orange with a small light (light only, never safety).
+const ASH_SHRINE_HP: int = 60
+const ASH_SHRINE_LIGHT_RADIUS_PX: int = 32
+const ASH_SHRINE_LIGHT_ENERGY: float = 0.4
+## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile within this many tiles (none free: that zone has none).
+const ASH_SHRINE_SEARCH_TILES: int = 4
+## IMPL: the spread's own random streams (with the world seed and the source: no generator, arena, herd or boss stream moves), how long a
+## newly crept tile shimmers (PurifyView), and how near the light's margin a crept tile is for the HUD's one-time note.
+const SPREAD_SALT: int = 0x5B4EAD
+const SPREAD_SHIMMER_TICKS: int = 90
+const SPREAD_NOTE_NEAR_TILES: int = 3
+
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open

@@ -81,6 +81,11 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/tiles/wall_crack_top_v01.png": "assets/concept/04-env/wall_crack_top_v01.png",
 	"res://art/tiles/wall_crack_face_v01.png": "assets/concept/04-env/wall_crack_face_v01.png",
 	"res://art/env/heretic_shrine_v02.png": "assets/concept/04-env/heretic_shrine_v02.png",
+	"res://art/env/ash_shrine_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_f01.png",
+	"res://art/env/ash_shrine_f01_emissive.png": "assets/concept/04-env/heretic-shrine/ash_shrine_f01_emissive.png",
+	"res://art/env/ash_shrine_cracked_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_cracked_f01.png",
+	"res://art/env/ash_shrine_cracked_f01_emissive.png": "assets/concept/04-env/heretic-shrine/ash_shrine_cracked_f01_emissive.png",
+	"res://art/env/ash_shrine_broken_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_broken_f01.png",
 	"res://art/env/dungeon_entrance_v02.png": "assets/concept/04-env/dungeon_entrance_v02.png",
 	"res://art/env/dungeon_entrance_stairs_v01.png": "assets/concept/04-env/dungeon_entrance_stairs_v01.png",
 	"res://art/env/dungeon_entrance_debris_v01.png": "assets/concept/04-env/dungeon_entrance_debris_v01.png",
@@ -1049,5 +1054,7 @@ func _check_main_scene() -> void:
 	var items: int = world.items.plants.size() + world.items.drops.size()
 	var trees: int = Forest.tree_cells(world.data).size()
 	var creatures: int = main.combat_views[Config.MAP_SURFACE].creatures.size()  # M11a: the herd's views
-	check_eq(world.entities.get_child_count() - items - trees - creatures, 1 + 1 + 4 + 1 + 1,
-		"entities: altar + player + 4 dummies (old ones freed) + the dungeon entrance (M3a) + the merchant (M8a) besides the %d gatherables and drops (M2b) and the %d trees (M7b)" % [items, trees])
+	var shrines: int = world.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size()  # 2-3: the ash zones' small shrines (offline)
+	check_eq(shrines, Config.ASH_ZONE_COUNT, "2-3: the offline game put the ash zones' shrines down")
+	check_eq(world.entities.get_child_count() - items - trees - creatures - shrines, 1 + 1 + 4 + 1 + 1,
+		"entities: altar + player + 4 dummies (old ones freed) + the dungeon entrance (M3a) + the merchant (M8a) besides the %d gatherables and drops (M2b), the %d trees (M7b) and the %d small shrines (2-3)" % [items, trees, shrines])

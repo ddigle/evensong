@@ -86,9 +86,14 @@ const PLACEABLE_MERCHANT: int = 17
 const PLACEABLE_VILLAGE: int = 18
 const PLACEABLE_VILLAGE_FLOOR: int = 19
 const PLACEABLE_VILLAGE_WATER: int = 20
+## 2-3 (● gameplay-design §3.7 R70): the small heretic shrine in the middle of an ash zone (one tile, Config.ASH_SHRINE_HP; SurfaceGen.
+## ash_shrine_edits puts them down, offline only) and the same broken by attacks (its zone's spread stops; it still blocks). Both block.
+## Offline only until 2-4: a session never puts one down (a solo world opened by a host shows them standing still, inert).
+const PLACEABLE_ASH_SHRINE: int = 21
+const PLACEABLE_ASH_SHRINE_BROKEN: int = 22
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
-	"village_floor", "village_water"]
+	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -146,6 +151,9 @@ var boss_fight: BossFight:
 var _boss_fight: WeakRef = null
 ## M12c: the boss site a snapshot brought (BossFight.Site, decoded: a client builds its mirror fight from it, NetCombat.reset); null otherwise.
 var boss_site: BossFight.Site = null
+## 2-3: the ash zones' middle tiles as SurfaceGen picked them (x, y = the tile, z = the zone id; where the small shrines go, SurfaceGen.
+## ash_shrine_spots). Only on data SurfaceGen just made: not in a layer, the content hash, a snapshot or a file.
+var ash_centres: Array[Vector3i] = []
 
 
 ## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability.
