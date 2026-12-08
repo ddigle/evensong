@@ -142,6 +142,8 @@ static func check(data: WorldData, edit: WorldEdit) -> String:
 		return "terrain %d is not editable" % edit.value
 	if data.terrain_at(edit.cell) == Terrain.ASH:
 		return "ash is a fixed corruption zone"
+	if Village.near(data, edit.cell):
+		return "the start village"  # 2-2c: its tiles would hide the change
 	if data.terrain_at(edit.cell) == edit.value:
 		return "no change"
 	if not data.can_set_terrain(edit.cell, edit.value):

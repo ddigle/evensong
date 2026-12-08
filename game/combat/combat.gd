@@ -123,9 +123,11 @@ static func shot_hits_box(ground: Vector2, feet: Vector2, radius: float, height:
 
 
 ## Whether tile `c` stops a shot and a melee line: outside the map, or what blocks walking (walls and
-## faces, the blocking placeables).
+## faces, the blocking placeables). 2-2c: not the village's stream (it blocks walking only).
 static func blocks_line(data: WorldData, c: Vector2i) -> bool:
-	return not data.in_bounds(c) or Movement.is_blocked(data, c)
+	if not data.in_bounds(c):
+		return true
+	return data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_VILLAGE_WATER and Movement.is_blocked(data, c)
 
 
 ## No blocking tile between `a` and `b` (every tile the segment passes through, both ends' included;

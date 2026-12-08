@@ -198,7 +198,7 @@ func update_cell(c: Vector2i) -> void:
 	if FURNITURE.has(p) or _anchor_with(&"table_rect", c) != Walls.NO_CELL:
 		_add_tables()  # M6a: a table is three tile edits; each redraws the tables (M7a: every station and chest)
 		return
-	if nodes.has(c) and (TILE_FIXTURES.has(p) or p == WorldData.PLACEABLE_NONE):
+	if nodes.has(c) and (TILE_FIXTURES.has(p) or p == WorldData.PLACEABLE_NONE or p == WorldData.PLACEABLE_VILLAGE_FLOOR):
 		var old_flame: Sprite2D = nodes[c].get_node_or_null(^"Flame") as Sprite2D
 		if old_flame != null:
 			_flames.erase(old_flame)

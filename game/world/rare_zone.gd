@@ -70,6 +70,8 @@ static func site_ok(data: WorldData, c: Vector2i, r: int) -> bool:
 	if c.x < edge or c.y < edge or c.x >= data.size.x - edge or c.y >= data.size.y - edge:
 		return false
 	var z: RareZone = RareZone.new(c, r)
+	if Village.near(data, c, r + 1):
+		return false  # 2-2c: not on the start village
 	if data.altar_rect.has_area() \
 			and z.center_px().distance_to(data.altar_center_px()) < Config.RARE_ZONE_MIN_ALTAR_TILES * Config.TILE:
 		return false

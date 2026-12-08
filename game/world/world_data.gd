@@ -79,8 +79,16 @@ const PLACEABLE_LANTERN: int = 16
 ## M8a: the merchant beside the altar (one tile on the surface, items/merchant.gd: where he stands follows the altar; he blocks
 ## while PROVISIONAL Config.MERCHANT_BLOCKS). Not a generator's: the offline game puts him down.
 const PLACEABLE_MERCHANT: int = 17
+## 2-2c (● R68): the start village's cells (world/village.gd stamps them; world/village_view.gd draws the village). A building,
+## the well, a stone wall or a prop blocks (VILLAGE); the stream blocks walking but not a shot or sight (VILLAGE_WATER, Combat.
+## blocks_line); a path, the cobble, the bridge and the grass their tiles reach are walkable, but nothing may be tilled, built or put
+## there except what Village.open_for allows (VILLAGE_FLOOR). Generators only.
+const PLACEABLE_VILLAGE: int = 18
+const PLACEABLE_VILLAGE_FLOOR: int = 19
+const PLACEABLE_VILLAGE_WATER: int = 20
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
-	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant"]
+	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
+	"village_floor", "village_water"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -301,8 +309,10 @@ func soil_ash_contacts() -> int:
 ## death bag does not block; the broken shrine does (PROVISIONAL, README "임시값" M4a). M6a: the alchemy table
 ## blocks, like the other fixtures; M7a: so do the three stations and the storage chest. M7b: the tree's trunk and the
 ## lantern post block; the stump while Config.TREE_STUMP_BLOCKS (PROVISIONAL). M8a: the merchant while Config.MERCHANT_BLOCKS
-## (PROVISIONAL).
+## (PROVISIONAL). 2-2c: the village floor does not block; its buildings and water do.
 static func placeable_blocks(p: int) -> bool:
+	if p == PLACEABLE_VILLAGE_FLOOR:
+		return false
 	if p == PLACEABLE_STUMP:
 		return Config.TREE_STUMP_BLOCKS
 	if p == PLACEABLE_MERCHANT:

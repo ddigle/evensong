@@ -1,0 +1,37 @@
+# start-village — 시작 마을 (2-2c, ● R68)
+
+game-concept §14 2-2c, gameplay-design §3.1: 정면 마을 장면(`../fable-draft/village_front_v01.png`, 개발 장면 `game/scenes/dev/village_front.gd`)을
+새 화풍 월드의 시작 자리에 놓는다. 장면 밖으로 잘린 집들은 PixelLab으로 이어 그려 완성했고, 냇물은 위아래 연못에서 끝난다.
+
+- 도구: PixelLab MCP `inpaint_image_pro_flash`. 생성 42회(잔액 1434 → 1392, 2026-12-08). 다운로드 URL은 적지 않는다(아래 image id로 다시 받는다)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/04-env/start-village/src/build.py --copy` → Godot `--import`. `--debug=<png>`는 조각·막힘 칸(빨강)·물(파랑)·시작 자리(하늘색)를 그린다
+- `village_ext_v01.png`(554×400) = 아래 창들을 붙인 확장 그림. build.py는 왼쪽에 32px를 더 붙여 길과 돌바닥이 흙을 거쳐 풀로 끝나게 한다
+
+## 1. 확장 그림 (inpaint_image_pro_flash, no_background false)
+
+시작 캔버스 `src/canvas_start.png`: 554×400 올리브 풀색 위에 장면을 (0, 80)에. 창마다 그 창(256 또는 192 정사각)을 원본으로, 그때까지 붙인
+캔버스 전체를 context_image로(bounding_box = 창 자리), 흰색이 그릴 곳인 마스크(`src/masks/`)를 넣었다.
+
+| 창 | 자리(x, y, 크기) | seed | 마스크 | image id | 결과 |
+|---|---|---|---|---|---|
+| (버림) | 0, 0, 256 | 1 | 위 띠 256×80 사각 | 739dec49-a04a-4e5d-bb23-1fe11894e623 | 참나무 위에 새 집을 그려 버림. 좁은 마스크로 바꿈 |
+| A | 0, 0, 256 | 2 | mask_A | 75aa4b2e-feb1-4826-b9f8-3aeb31bcf4de | 가운데 뒷집 지붕(house_back_c). 왼쪽 집(house_tl)은 못 그려 뺌 |
+| B | 298, 0, 256 | 3 | mask_B | 669a3361-f082-4e11-b21b-e47bb077eb33 | 오른쪽 뒷집 지붕·박공, 오두막 오른쪽 날개 |
+| C | 298, 144, 256 | 4 | mask_C | eef31cf0-3467-404c-bd04-51010df2dd8e | 오른쪽 아래 지붕 밑 벽을 못 그림(떠 있는 벽) |
+| D | 362, 208, 192 | 5 | mask_D | effa88e6-1d59-46c9-a377-cfa07b24fa0c | 지붕 아래 벽 대신 옆에 온전한 집 한 채(house_br로 씀, 지붕 roof_br은 뺌) |
+
+공통 끝맺음: "Same pixel art style as the scene: thick dark brown outlines, chunky clustered shading, warm palette, front three-quarter top-down view."
+
+- 버림: "Seamlessly continue this cozy medieval village pixel art scene upward. Complete the cut-off small timber-framed cottages at the bottom of the masked area: their walls continue up into steep terracotta and slate-blue roofs with a chimney. Above and around them, plain olive-green grass meadow with a couple of round green bushes, fading to open grass at the top edge. …, no text."
+- A: "Complete the two cut-off timber-framed village houses whose lower walls are visible just below the masked areas. Continue each house straight upward: a little more of its timber and plaster wall, then its steep tiled roof with a ridge and a small chimney, finished inside the mask. Left house: terracotta roof tiles. Middle house: slate-blue roof tiles like the chapel. Plain olive grass around the roofs. …"
+- B: "Complete the cut-off buildings of this village corner. The large timber-framed house at the top continues upward into its steep roof with a ridge and chimney, and its right part continues to the right and ends with a gable wall. The red-tiled two-storey cottage on the right continues to the right: finish its roof and end it with a timber-framed gable end wall and a corner post. Finish the stacked woodpile at the top and the bush at the top right. Beyond the buildings, plain olive grass toward the outer edges. …"
+- C: "Complete the cut-off parts of this village corner. The terracotta roof at the bottom right belongs to a small timber-framed house: continue it downward into the house's plaster and timber front wall with a door and a window, standing on grass, and finish the house's right end with a gable wall. The low pink cobblestone wall at the bottom ends with a rounded stone post. Below and right of them, plain olive grass toward the outer edges. …"
+- D: "The slate-blue roof in the middle of this image is the top of a small village house seen from the front: directly under the roof's lower edge draw the house's front wall, timber-framed cream plaster with a wooden door in the middle, a small window, and a grey stone foundation, standing on grass. The house is as wide as its roof. Everything else in the masked area is plain olive-green grass with a few small flowers. …"
+
+## 2. build.py가 하는 일
+
+- 바닥: 개발 장면의 지형(compose.py `_terrain`)을 5줄 내리고, 냇물을 위아래 연못까지 잇는다. 타일은 개발 장면의 PixelLab 세트(흙·돌바닥·물 / 풀, `../fable-draft/village_front/tiles`) 그대로, 풀만인 타일은 지상 바닥에 맡긴다
+- 텃밭(사람이 정함): 우물 앞 흙길(마을 칸 9~16열, 17~20행)을 풀로 바꾸고 돌바닥과 닿는 곳은 흙으로 잇는다. 그중 마을 타일이 닿지 않고 처음 빛(반지름 7칸) 안에 드는 칸이 시작 밭(soil)
+- 조각: 개발 장면 조각에 확장 그림에서 붙은 부분을 더한다(외곽선으로 둘러싸인 곳, 지붕은 풀색이 아닌 곳). 빼는 것: house_tl, 촛대 탁자(제단 자리), roof_br, 둥근 덤불
+- 막힘: 조각 아래쪽 띠(건물은 열마다 벽 밑에서 BAND줄)에 20픽셀 이상 덮인 칸. 다리 밑이 아닌 물 칸은 물(20). 마을 타일이 닿는 나머지는 바닥(19)
+- 시작 자리 9곳: Config.SPAWN_SLOTS를 마당에서 설 수 있는 가장 가까운 곳으로 옮긴 값(`slots`)
