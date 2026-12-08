@@ -223,6 +223,7 @@ const TICK: float = 1.0 / 60.0
 func run() -> Array[String]:
 	_check_art()
 	_check_fable()
+	_check_fable_structures()
 	_check_anchor_table()
 	_check_layer_order()
 	_check_mirror()
@@ -246,14 +247,20 @@ func run() -> Array[String]:
 func _check_fable() -> void:
 	var repo: String = ProjectSettings.globalize_path("res://").path_join("..")
 	var src_dir: String = repo.path_join("assets/concept/04-env/fable-surface")
+	# 2-3 (● R70): the altar, the dungeon entrance and the crops come from fable-structures (its src/build.py --copy)
+	var structures_dir: String = repo.path_join("assets/concept/04-env/fable-structures")
 	var files: int = 0
+	var copies: int = 0
 	for f: String in DirAccess.get_files_at(ArtStyle.DIR):
 		if f.ends_with(".png") or f.ends_with(".json"):
 			files += 1
-			var src: String = src_dir.path_join(f)
-			if FileAccess.file_exists(src):
-				check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of fable-surface" % f)
-	check(files >= 56, "res://art/fable holds the set (%d files)" % files)
+			for dir: String in [src_dir, structures_dir]:
+				var src: String = dir.path_join(f)
+				if FileAccess.file_exists(src):
+					copies += 1
+					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
+	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
+	check_eq(copies, files, "every file of res://art/fable has its source")
 	for anim: int in RigData.ANIM_NAMES.size():
 		var old: Vector2i = Vector2i(RigData.sheet_for(anim, false).get_size())
 		check_eq(Vector2i(RigData.sheet_for(anim, true).get_size()), old, "fable %s: the v03 sheet size" % RigData.ANIM_NAMES[anim])
@@ -288,6 +295,56 @@ func _check_fable() -> void:
 	check_eq(BodyColors.hair_name(2), "금발", "fable: hair preset 2 is still blond")
 	ArtStyle.fable = false
 	check_eq(BodyColors.outfit_name(0), "생성", "old set: outfit 0 named for its colour")
+
+
+## 2-3 (● R70): with the new set the surface's dungeon entrance is fable-structures' arch (steps drawn in, no stairs overlay) on the old
+## arch's place with its ash decal, and the fields draw its crop sheets (crops_v03's 112x48 layout; dry and watered differ only in the
+## seed mound). The altar's own checks are in test_altar_tier.gd.
+func _check_fable_structures() -> void:
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	var rect: Rect2i = d.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
+	var holder: Node2D = Node2D.new()
+	var layers: Array[Node2D] = []
+	for i: int in 3:
+		var layer: Node2D = Node2D.new()
+		holder.add_child(layer)
+		layers.append(layer)
+	var fx: FixtureView = FixtureView.new()
+	holder.add_child(fx)
+	ArtStyle.fable = true
+	fx.setup(d, layers[0], layers[1], layers[2])
+	var n: Node2D = fx.nodes[rect.position]
+	var arch: Sprite2D = n.get_node_or_null(^"Arch") as Sprite2D
+	check(arch != null and arch.texture == FixtureView.FABLE_ENTRANCE, "fable: the entrance's arch")
+	check(n.get_node_or_null(^"Stairs") == null, "fable: its steps are in the picture (no stairs overlay)")
+	if arch != null:
+		check_eq(Vector2i(arch.position + n.position), FixtureView.arch_origin(rect, rect.end.y * Config.TILE - 1), "fable: on the arch's place")
+		check_eq(FixtureView.FABLE_ENTRANCE.get_size(), FixtureView.ARCH.get_size(), "fable: the arch's canvas")
+	check(fx.debris.has(rect.position) and fx.debris[rect.position].texture == FixtureView.FABLE_DEBRIS, "fable: its ash decal")
+	check_eq(fx.verify()["mismatches"], 0, "fable: fixtures = data")
+	var dry: Texture2D = FieldView.crop_sheet(false)
+	var wet: Texture2D = FieldView.crop_sheet(true)
+	check(dry != null and dry.resource_path == FieldView.FABLE_CROPS_PATHS[false], "fable: the dry crop sheet")
+	check(wet != null and wet.resource_path == FieldView.FABLE_CROPS_PATHS[true], "fable: the watered one")
+	if dry != null and wet != null:
+		check_eq(Vector2i(dry.get_size()), Vector2i(112, 48), "fable crops: crops_v03's layout")
+		var a: Image = LightGen.to_rgba8(dry.get_image())
+		var b: Image = LightGen.to_rgba8(wet.get_image())
+		var differ_out: int = 0
+		var differ_mound: int = 0
+		for y: int in 48:
+			for x: int in 112:
+				var ca: Color = a.get_pixel(x, y)
+				var cb: Color = b.get_pixel(x, y)
+				if (ca.a8 > 0 or cb.a8 > 0) and ca != cb:  # the import's alpha-border fill colours clear pixels too
+					if x < 16:
+						differ_mound += 1
+					else:
+						differ_out += 1
+		check(differ_mound > 20 and differ_out == 0, "fable crops: dry and watered differ in the seed mound only (%d px, %d elsewhere)" % [differ_mound, differ_out])
+	ArtStyle.fable = false
+	check(FieldView.crop_sheet(false).resource_path != FieldView.FABLE_CROPS_PATHS[false], "old set: the old crop sheet")
+	holder.free()
 
 
 func _check_art() -> void:

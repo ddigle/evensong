@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_radius_rules()
 	_check_carry_keeps_tier()
 	_check_altar_picture()
+	_check_fable_altar()
 	await _check_world_view()
 	await _check_shrine_fire()
 	_check_pillar_art()
@@ -257,6 +258,67 @@ func _check_altar_picture() -> void:
 	check(view.flames.texture == Altar.tier_flame_texture(1), "its flames")
 	check_eq(Vector2i(view.sprite.position + view.position), Vector2i(160, 160) + Vector2i(-4, -7), "drawn (-4, -7) from v04's place")
 	view.free()
+
+
+## 2-3 (● R70, ArtStyle.fable): the front-village altar keeps the pictures' contract (Altar.FABLE_TIER_ART): the same sizes and shifts,
+## tier 0's 81 flame px on the nine lamp spots (9 each) with every lit/unlit difference in one lamp box, tier 1's 97 (the four candles'
+## 16 in columns 5-8 / 46-49); an altar made with the new set draws it at both tiers and its lamps from it; the old set's mask is untouched.
+func _check_fable_altar() -> void:
+	check_eq(Altar.FABLE_LIT.get_size(), Altar.LIT.get_size(), "fable tier 0: altar_v04's canvas")
+	check_eq(Altar.FABLE_LIT_UP1.get_size(), Altar.LIT_UP1.get_size(), "fable tier 1: candA's canvas")
+	for t: int in 2:
+		check_eq(Altar.tier_row(t, true)[2], Altar.tier_row(t, false)[2], "fable tier %d: the same shift" % t)
+		check_eq(Altar.tier_row(t, true)[3], Altar.tier_row(t, false)[3], "fable tier %d: the same lamp shift" % t)
+	var mask0: Image = Altar.tier_flame_image(0, true)
+	check_eq(LightGen.count_opaque(mask0), 81, "fable tier 0: 81 flame px")
+	var lit: Image = LightGen.to_rgba8(Altar.FABLE_LIT.get_image())
+	var unlit: Image = LightGen.to_rgba8(Altar.FABLE_UNLIT.get_image())
+	var outside: int = 0
+	for y: int in lit.get_height():
+		for x: int in lit.get_width():
+			if lit.get_pixel(x, y) != unlit.get_pixel(x, y):
+				var inside: int = 0
+				for i: int in Config.PRAYER_LAMP_FLAMES.size():
+					if Altar.lamp_box(i).has_point(Vector2i(x, y)):
+						inside += 1
+				if inside != 1:
+					outside += 1
+	check_eq(outside, 0, "fable tier 0: every lit/unlit difference in one lamp box")
+	var mask1: Image = Altar.tier_flame_image(1, true)
+	check_eq(LightGen.count_opaque(mask1), 97, "fable tier 1: the nine lamps and four candles")
+	for i: int in Config.PRAYER_LAMP_FLAMES.size():
+		for t: int in 2:
+			var f: Vector2i = Altar.lamp_flame(i, t)
+			var here: int = 0
+			for dy: int in Altar.FLAME_SIZE.y:
+				for dx: int in Altar.FLAME_SIZE.x:
+					if (mask0 if t == 0 else mask1).get_pixel(f.x + dx, f.y + dy).a8 > 0:
+						here += 1
+			check_eq(here, 9, "fable tier %d lamp %d: 9 flame px" % [t, i])
+	var off: int = 0
+	for y1: int in mask1.get_height():
+		for x1: int in mask1.get_width():
+			if mask1.get_pixel(x1, y1).a8 > 0 and not ((x1 >= 5 and x1 <= 8) or (x1 >= 46 and x1 <= 49)):
+				var on_lamp: bool = false
+				for k: int in Config.PRAYER_LAMP_FLAMES.size():
+					on_lamp = on_lamp or Rect2i(Altar.lamp_flame(k, 1), Altar.FLAME_SIZE).has_point(Vector2i(x1, y1))
+				if not on_lamp:
+					off += 1
+	check_eq(off, 0, "fable tier 1: every flame px on a lamp or a candle")
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var view: Altar = Altar.new()
+	ArtStyle.fable = false  # the view keeps the set it was made with
+	view.setup(Rect2i(10, 10, 3, 3))
+	check(view.fable and view.sprite.texture == Altar.FABLE_LIT and view.flames.texture == Altar.tier_flame_texture(0, true),
+		"an altar made with the new set: its tier-0 picture and flames")
+	view.set_tier(1)
+	check(view.sprite.texture == Altar.FABLE_LIT_UP1 and view.flames.texture == Altar.tier_flame_texture(1, true), "and tier 1's")
+	check_eq(Vector2i(view.sprite.position + view.position), Vector2i(160, 160) + Vector2i(-4, -7), "drawn where candA is")
+	view.free()
+	check_eq(LightGen.count_opaque(Altar.flame_image()), 81, "the old set's mask meanwhile")
+	check(Altar.flame_image() == Altar.tier_flame_image(0, false), "the old set's mask is altar_v04's (cached apart)")
+	ArtStyle.fable = was
 
 
 func _check_world_view() -> void:

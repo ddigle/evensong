@@ -5,8 +5,9 @@ extends RefCounted
 ## false = the pictures from before R67. true = the front-village set, assets/concept/04-env/fable-surface (src/build.py,
 ## src/actions.py) copied byte for byte to res://art/fable/: the surface ground (world/tilesets/surface_fable.tres), trees and stumps,
 ## the gatherables on the ground, ground decor (world/decor_view.gd), and the player body: walk, idle, the 11 body actions and poses,
-## the 5 signature layers and the colour presets (actors/rig_data.gd, actors/body_colors.gd). Everything else keeps its old picture
-## (enemies, the altar, the dungeon, item icons).
+## the 5 signature layers and the colour presets (actors/rig_data.gd, actors/body_colors.gd). 2-3: also the altar at both tiers
+## (world/altar.gd), the surface's dungeon entrance (world/fixture_view.gd) and the crops (world/field_view.gd), from
+## assets/concept/04-env/fable-structures (src/build.py). Everything else keeps its old picture (enemies, the dungeon, item icons).
 ## 2-3 (● R70, 2026-12-08): the new set is the default of the start menu (GameSettings.FABLE_DEFAULT; the old set stays a setting).
 ## This variable's own default stays false: a game started by flags (tests, bots, sessions) draws the old set unless --fable-art,
 ## so world seeds and the tests do not move.

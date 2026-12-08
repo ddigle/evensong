@@ -1,0 +1,571 @@
+# 2-3 새 화풍(● R70) 제단·던전 입구·작물 그림 만들기. 입력은 이 폴더(src/)의 PixelLab 결과(id는 ../prompts.md), 출력은 ../ 의 PNG.
+# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py [altar|entrance|crops|compare|all] [--copy]
+# --copy: 게임 파일(GAME_FILES)을 바이트 그대로 game/art/fable/로 복사한다(test_actors가 md5를 비교). compare는 비교 그림만 만든다.
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Build the fable altar (tier 0 / 1, lit / unlit), the dungeon entrance and its ash decal, and the crop sheets (dry / wet)."""
+import random, shutil, sys
+from collections import Counter
+from pathlib import Path
+from PIL import Image
+
+SRC = Path(__file__).parent
+OUT = SRC.parent
+REPO = OUT.parents[3]
+GAME = REPO / "game" / "art" / "fable"
+REF = OUT.parent / "fable-draft" / "village_front_v01.png"
+GAME_FILES = ["altar_f01.png", "altar_f01_unlit.png", "altar_up1_f01.png", "altar_up1_f01_unlit.png", "entrance_f01.png",
+              "entrance_debris_f01.png", "crops_f01_sheet.png", "crops_f01_sheet_wet.png"]
+
+OUTLINE = (25, 16, 15)     # the north star's outline (#19100f)
+MIN_LUMA = 148.0           # Config.FLAME_MIN_LUMA: a lit/unlit difference this bright is a flame (LightGen.emissive_mask)
+LIFE_MAX = 215             # brief §5.7: life-side highlights at most this bright, so the altar's flames are the brightest
+
+
+def luma(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+PAL = [c for c, _ in Counter(Image.open(REF).convert("RGB").get_flattened_data()).most_common()]
+
+
+def nearest(c, pal=PAL):
+    return min(pal, key=lambda p: 2 * (p[0] - c[0]) ** 2 + 4 * (p[1] - c[1]) ** 2 + 3 * (p[2] - c[2]) ** 2)
+
+
+def snap(im, remap=None, pal=PAL):
+    im = im.convert("RGBA")
+    px = im.load()
+    cache = {}
+    for y in range(im.height):
+        for x in range(im.width):
+            c = px[x, y]
+            if c[3]:
+                if c[:3] not in cache:
+                    n = nearest(c[:3], pal)
+                    cache[c[:3]] = (remap or {}).get(n, n)
+                px[x, y] = cache[c[:3]] + (255,)
+    return im
+
+
+def save(im, name):
+    p = OUT / name
+    im.save(p)
+    print("wrote", p.relative_to(REPO))
+    return p
+
+
+def put(im, x, y, c):
+    if 0 <= x < im.width and 0 <= y < im.height:
+        im.putpixel((x, y), tuple(c) + (255,) if len(c) == 3 else tuple(c))
+
+
+# ======================================================================================================================
+# Altar. The same contract as altar_v04 / candA (game/world/altar.gd): tier 0 is 48x57 with its opaque rows 5..47 (the bottom
+# outline on the footprint's last pixel row), the nine lamps' flames at LAMPS (Config.PRAYER_LAMP_FLAMES) 9 px each inside the 2 x 5,
+# every lit/unlit difference inside BOX round its flame; tier 1 is 56x64 with the tier-0 body at (4, 7) and four candles whose flames
+# are 4 px each in columns 5..8 / 46..49. Lit = unlit + flames (+ a warm glow kept under MIN_LUMA), stamped after the palette snap.
+# The block: PixelLab candidate a0 (altar_raw/a0.png, 34x36) widened and deepened by repeating runs of its own columns and rows.
+LAMPS = [(10, 8), (23, 8), (36, 8), (10, 18), (23, 18), (36, 18), (10, 28), (23, 28), (36, 28)]
+BOX = (-4, -1, 9, 7)
+# a0's pixels: x 7..40, y 6..41. Columns: a run copied in to widen it 34 -> 47; rows: the top outline, the top face (a run copied in
+# to deepen it 18 -> 31 rows), then the front (17 rows of a0 cut to 11: the slab's edge, the dark line, the recessed panel, the gold
+# base trim, the plinth, the outline).
+A0_X0, A0_X1 = 7, 40
+WIDEN_FROM, WIDEN_LEN = 14, 13
+TOP_ROWS = list(range(6, 25))         # outline + top face
+DEEPEN_FROM, DEEPEN_LEN = 11, 13
+FRONT_ROWS = [25, 26, 29, 30, 31, 33, 36, 37, 38, 40, 41]
+# After the snap: a0's light slab colour went to the reference's lightest stone; the top is the well's mid stone instead (so the lamps
+# and the flames read on it and a warm glow fits under MIN_LUMA), and the gold's two brightest steps come down to LIFE_MAX.
+ALTAR_REMAP = {(199, 164, 130): (160, 137, 115), (251, 225, 121): (246, 197, 103), (249, 237, 213): (246, 197, 103),
+               (243, 174, 148): (246, 197, 103)}
+STONE = (160, 137, 115)     # #a08973 the top
+STONE_DARK = (130, 113, 100)  # #827164 seams, clusters
+STONE_LIGHT = (199, 164, 130)  # #c7a482 a seam's lit lip, clusters
+GLOW = (176, 136, 88)        # the stone warmed by a flame (luma 142, under MIN_LUMA)
+# The lamp (a small terracotta oil lamp seen from the front), relative to its flame's top-left: rows +3..+8, columns -3..+4.
+LAMP = [
+    "..OrrO..",
+    ".OhrrhO.",
+    "OccccccO",
+    "OdccccdO",
+    ".OOOOOO.",
+    "..ssss..",
+]
+LAMP_COL = {"O": (63, 34, 31), "r": (63, 34, 31), "c": (191, 94, 61), "h": (215, 128, 78), "d": (138, 64, 50)}
+OIL = (63, 34, 31)           # the unlit lamp's oil (where the flame's base is when lit)
+WICK = (25, 16, 15)
+LIP_LIT = (204, 134, 48)     # #cc8630 the lip catching the flame (luma 145)
+# The flame, 9 px of the 2 x 5 (column 0..1, row 0..4).
+FLAME = {(0, 0): (246, 197, 103), (0, 1): (251, 225, 121), (1, 1): (246, 197, 103), (0, 2): (249, 237, 213), (1, 2): (249, 237, 213),
+         (0, 3): (249, 237, 213), (1, 3): (251, 225, 121), (0, 4): (246, 197, 103), (1, 4): (216, 169, 67)}
+
+
+def widen(im):
+    """Columns: a0's own run WIDEN_FROM.. repeated once more right after it."""
+    w = im.width + WIDEN_LEN
+    out = Image.new("RGBA", (w, im.height))
+    cut = WIDEN_FROM + WIDEN_LEN
+    out.paste(im.crop((0, 0, cut, im.height)), (0, 0))
+    out.paste(im.crop((WIDEN_FROM, 0, cut, im.height)), (cut, 0))
+    out.paste(im.crop((cut, 0, im.width, im.height)), (cut + WIDEN_LEN, 0))
+    return out
+
+
+def altar_body():
+    a0 = Image.open(SRC / "altar_raw" / "a0.png").convert("RGBA")
+    rows = TOP_ROWS[:]
+    k = rows.index(DEEPEN_FROM)
+    rows = rows[:k + DEEPEN_LEN] + rows[k:k + DEEPEN_LEN] + rows[k + DEEPEN_LEN:]
+    rows += FRONT_ROWS
+    assert len(rows) == 43, len(rows)
+    tall = Image.new("RGBA", (A0_X1 - A0_X0 + 1, len(rows)))
+    for i, y in enumerate(rows):
+        tall.paste(a0.crop((A0_X0, y, A0_X1 + 1, y + 1)), (0, i))
+    body = snap(widen(tall), ALTAR_REMAP)
+    assert body.size == (47, 43), body.size
+    canvas = Image.new("RGBA", (48, 57))
+    canvas.paste(body, (0, 5))
+    return canvas
+
+
+def stone_at(im, x, y):
+    c = im.getpixel((x, y))
+    return c[3] and c[:3] in (STONE, STONE_DARK, STONE_LIGHT)
+
+
+def seams(im):
+    """The top as a 3 x 3 of slabs: a dark seam between the lamp cells (the rows' with a lit lip under it), broken here and there."""
+    rnd = random.Random(7)
+    for sx in (17, 30):
+        for y in range(8, 37):
+            if stone_at(im, sx, y) and rnd.random() > 0.12:
+                put(im, sx, y, STONE_DARK)
+    for sy in (17, 27):
+        for x in range(4, 44):
+            if stone_at(im, x, sy) and rnd.random() > 0.12:
+                put(im, x, sy, STONE_DARK)
+                if stone_at(im, x, sy + 1) and x not in (17, 30):
+                    put(im, x, sy + 1, STONE_LIGHT)
+
+
+def clusters(im, boxes):
+    """A few small clusters of darker / lighter stone on the slabs (chunky texture), away from the lamps."""
+    rnd = random.Random(11)
+    shapes = [[(0, 0), (1, 0)], [(0, 0), (1, 0), (0, 1)], [(0, 0), (0, 1)], [(0, 0)]]
+    n = 0
+    while n < 10:
+        x, y = rnd.randint(4, 43), rnd.randint(8, 36)
+        if any(bx - 1 <= x <= bx + bw and by - 1 <= y <= by + bh for bx, by, bw, bh in boxes):
+            continue
+        col = STONE_DARK if n % 3 else STONE_LIGHT
+        cells = [(x + dx, y + dy) for dx, dy in rnd.choice(shapes)]
+        if all(im.getpixel(p)[:3] == STONE and im.getpixel(p)[3] for p in cells):
+            for p in cells:
+                put(im, p[0], p[1], col)
+            n += 1
+
+
+def lamp_boxes(shift=(0, 0)):
+    return [(fx + shift[0] + BOX[0], fy + shift[1] + BOX[1], BOX[2], BOX[3]) for fx, fy in LAMPS]
+
+
+def draw_lamp(im, fx, fy):
+    for r, line in enumerate(LAMP):
+        for c, ch in enumerate(line):
+            if ch == ".":
+                continue
+            x, y = fx - 3 + c, fy + 3 + r
+            if ch == "s":
+                if stone_at(im, x, y):
+                    put(im, x, y, STONE_DARK)  # its shadow on the slab
+                continue
+            put(im, x, y, LAMP_COL[ch])
+    for dx in (0, 1):
+        put(im, fx + dx, fy + 3, OIL)
+        put(im, fx + dx, fy + 4, OIL)
+    put(im, fx, fy + 3, WICK)
+
+
+def light_lamp(im, fx, fy):
+    """The lit lamp over the unlit one: the flame, the lip catching it, the stone warmed round it (all inside BOX)."""
+    for (dx, dy), c in FLAME.items():
+        put(im, fx + dx, fy + dy, c)
+    for x in (fx - 1, fx + 2):  # the lip's inner pixels beside the flame base
+        put(im, x, fy + 3, LIP_LIT)
+    for dx, dy in [(-1, 1), (2, 1), (-1, 2), (2, 2), (0, -1), (1, -1), (-2, 2), (3, 2)]:
+        if stone_at(im, fx + dx, fy + dy):
+            put(im, fx + dx, fy + dy, GLOW)
+
+
+def check_pair(lit, unlit, boxes, flames, extra_flame_cols=()):
+    """The contract: every difference inside one box (or an extra flame column), flames >= MIN_LUMA exactly on the flame cells."""
+    bright = 0
+    for y in range(lit.height):
+        for x in range(lit.width):
+            a, b = lit.getpixel((x, y)), unlit.getpixel((x, y))
+            if a == b or a[3] < 128 or b[3] < 128:  # LightGen.emissive_mask: opaque in both
+                continue
+            inside = sum(1 for bx, by, bw, bh in boxes if bx <= x < bx + bw and by <= y < by + bh)
+            if luma(a) >= MIN_LUMA:
+                bright += 1
+                on = any(fx <= x < fx + 2 and fy <= y < fy + 5 for fx, fy in flames) or x in extra_flame_cols
+                assert on, ("a bright difference off the flames", x, y)
+            assert inside == 1 or x in extra_flame_cols, ("a difference outside the lamp boxes", x, y)
+    return bright
+
+
+def altar_tier0():
+    unlit = altar_body()
+    seams(unlit)
+    clusters(unlit, lamp_boxes())
+    for fx, fy in LAMPS:
+        draw_lamp(unlit, fx, fy)
+    lit = unlit.copy()
+    for fx, fy in LAMPS:
+        light_lamp(lit, fx, fy)
+    n = check_pair(lit, unlit, lamp_boxes(), LAMPS)
+    assert n == 81, n
+    return lit, unlit
+
+
+# Tier 1 (● R49 candA): a stone plinth under the tier-0 body (at (4, 7)), four gold candlesticks with ivory candles on its corners,
+# an ivory cloth with a gold band and fringe over the front.
+UP_BODY = (4, 7)
+PLINTH = (1, 9, 54, 54)        # x0, y0 (its back edge above the body), x1, y_top_end: the top face rows y0..56, the front 57..62
+WAX = (220, 204, 176)          # ivory wax (luma 206)
+WAX_SHADE = (199, 164, 130)
+GOLD = [(132, 107, 42), (182, 152, 62), (216, 169, 67), (246, 197, 103)]  # dark .. light
+IVORY = [(160, 137, 115), (199, 164, 130), (220, 204, 176)]               # cloth shade .. light
+CANDLE_FLAME = {(1, 0): (251, 225, 121), (0, 1): (249, 237, 213), (1, 1): (249, 237, 213), (0, 2): (251, 225, 121)}  # 4 px, no colour of the body
+# A candlestick, 4 wide, standing on a corner of the altar's top (as in candA): the flame (rows 0..2 over columns 1..2), the ivory
+# candle, the gold cup, the stem, the foot. Lit / unlit differ only in the flame (and the wick it hides).
+STICK = [
+    "OwWO",
+    "OwWO",
+    "OwWO",
+    "OwWO",
+    "OLgO",
+    ".Od.",
+    ".Lg.",
+    "OLgO",
+    "LggD",
+    "OOOO",
+]
+
+
+def plinth(im):
+    x0, y0, x1, _ = PLINTH
+    top0, top1, f1 = y0, 56, 62
+    for y in range(top0, f1 + 1):
+        for x in range(x0, x1 + 1):
+            if y in (top0, f1) or x in (x0, x1):
+                c = OUTLINE
+            elif y <= top1:
+                c = (199, 164, 130) if y == top0 + 1 else (160, 137, 115)
+            elif y == top1 + 1:
+                c = (182, 152, 62)  # a gold band along the plinth's top edge
+            elif y == f1 - 1:
+                c = (83, 68, 69)
+            else:
+                c = (108, 93, 88) if (x + y // 2) % 9 else (83, 68, 69)  # the front: dark stone with joints
+            put(im, x, y, c)
+    put(im, x0, top0, (0, 0, 0, 0))
+    put(im, x1, top0, (0, 0, 0, 0))
+
+
+def candlestick(im, x, y_flame, lit):
+    """A candlestick whose flame starts at row y_flame (the candle's top at y_flame + 3); its foot on row y_flame + 12."""
+    cols = {"O": OUTLINE, "w": WAX, "W": WAX_SHADE, "L": GOLD[3], "g": GOLD[2], "d": GOLD[1], "D": GOLD[0]}
+    for r, line in enumerate(STICK):
+        for c, ch in enumerate(line):
+            if ch != ".":
+                put(im, x + c, y_flame + 3 + r, cols[ch])
+    # The unlit picture keeps the flame's 4 cells opaque (a dark wick), so the game's mask (LightGen.emissive_mask: opaque in both)
+    # counts them: the game shows only the lit picture outside the lamp boxes, so this wick is never seen.
+    for (dx, dy), c in CANDLE_FLAME.items():
+        put(im, x + 1 + dx, y_flame + dy, c if lit else WICK)
+
+
+def cloth(im):
+    """The ivory cloth over the front face: the gold band on top, the fringe at the bottom (rows 44..54 of the tier-1 picture)."""
+    x0, x1, y0, y1 = 14, 41, 43, 53
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if x in (x0, x1) or y == y0:
+                c = OUTLINE
+            elif y in (y0 + 1, y0 + 2):
+                c = GOLD[3] if y == y0 + 1 else GOLD[2]
+            elif y == y1:
+                c = GOLD[1] if x % 2 else OUTLINE  # the fringe
+            elif y == y1 - 1:
+                c = GOLD[2]
+            else:
+                c = IVORY[2] if x - x0 > 2 and x1 - x > 3 else IVORY[1]
+                if (x - x0) % 7 == 0:
+                    c = IVORY[1]  # its folds
+            put(im, x, y, c)
+    for x in (x0, x1):
+        put(im, x, y1, (0, 0, 0, 0))
+
+
+def altar_tier1(lit0, unlit0):
+    out = []
+    for body, lit in ((unlit0, False), (lit0, True)):
+        im = Image.new("RGBA", (56, 64))
+        plinth(im)
+        im.alpha_composite(body.crop((0, 0, 48, 57)), UP_BODY)
+        cloth(im)
+        # the four candles on the corners of the altar's top: the back pair's feet on its back rim, the front pair's on its front edge
+        for x in (4, 46):
+            candlestick(im, x, 3, lit)
+            candlestick(im, x, 30, lit)
+        out.append(im)
+    unlit, lit = out
+    shifted = [(fx + UP_BODY[0], fy + UP_BODY[1]) for fx, fy in LAMPS]
+    n = check_pair(lit, unlit, lamp_boxes(UP_BODY), shifted, extra_flame_cols=tuple(range(5, 9)) + tuple(range(46, 50)))
+    assert n == 97, n
+    return lit, unlit
+
+
+def altar():
+    lit, unlit = altar_tier0()
+    save(lit, "altar_f01.png")
+    save(unlit, "altar_f01_unlit.png")
+    lit1, unlit1 = altar_tier1(lit, unlit)
+    save(lit1, "altar_up1_f01.png")
+    save(unlit1, "altar_up1_f01_unlit.png")
+
+
+# ======================================================================================================================
+# Dungeon entrance (threat side, R19: ash, bone, dark stone). PixelLab candidate e0 (entrance_raw/e0.png, 48x48: the arch with its
+# steps drawn in, a bone and a skull at its base). Its warm greys go onto the fable ash ramp (fable-surface ASH_RAMP, stretched to
+# nine steps) so it matches the ash ground and stays apart from the altar's warm stone; the bone comes down to LIFE_MAX.
+ASH = {(46, 40, 52): (46, 40, 52), (50, 47, 57): (60, 53, 66), (74, 66, 80): (74, 66, 80), (83, 68, 69): (84, 76, 90),
+       (108, 93, 88): (96, 88, 100), (130, 113, 100): (112, 104, 114), (160, 137, 115): (132, 124, 128),
+       (149, 142, 140): (149, 142, 140), (196, 188, 172): (196, 188, 172), (232, 224, 204): (214, 206, 188)}
+E0_SRC = {(0x2e, 0x28, 0x34): (46, 40, 52), (0x32, 0x2f, 0x39): (50, 47, 57), (0x4a, 0x42, 0x50): (74, 66, 80),
+          (0x53, 0x44, 0x45): (83, 68, 69), (0x6c, 0x5d, 0x58): (108, 93, 88), (0x82, 0x71, 0x64): (130, 113, 100),
+          (0xa0, 0x89, 0x73): (160, 137, 115), (0x95, 0x8e, 0x8c): (149, 142, 140), (0xc4, 0xbc, 0xac): (196, 188, 172),
+          (0xe8, 0xe0, 0xcc): (232, 224, 204)}
+
+
+def entrance():
+    e = Image.open(SRC / "entrance_raw" / "e0.png").convert("RGBA")
+    px = e.load()
+    for y in range(e.height):
+        for x in range(e.width):
+            c = px[x, y]
+            if c[3] and c[:3] in E0_SRC:
+                px[x, y] = ASH[E0_SRC[c[:3]]] + (255,)
+    save(e, "entrance_f01.png")
+    bb = e.getbbox()
+    print("entrance opaque box", bb, "bottom row", bb[3] - 1)
+    # The ground decal: ash dust thinning out round the base (96 x 40, the entrance picture's top-left at DEBRIS_AT).
+    d = Image.new("RGBA", (96, 40))
+    rnd = random.Random(5)
+    cx, cy = 48, 26
+    dust = [(74, 66, 80), (96, 88, 100), (112, 104, 114), (132, 124, 128)]
+    for y in range(d.height):
+        for x in range(d.width):
+            r = ((x - cx) / 40.0) ** 2 + ((y - cy) / 12.0) ** 2
+            if r < 1 and rnd.random() < (1 - r) ** 1.6 * 0.55:
+                put(d, x, y, rnd.choice(dust))
+    for _ in range(14):  # pebbles: a dark outline pixel under a stone pixel
+        x, y = rnd.randint(14, 82), rnd.randint(18, 36)
+        if ((x - cx) / 40.0) ** 2 + ((y - cy) / 12.0) ** 2 < 0.8:
+            put(d, x, y, (149, 142, 140))
+            put(d, x + 1, y, (112, 104, 114))
+            put(d, x, y + 1, OUTLINE)
+            put(d, x + 1, y + 1, OUTLINE)
+    save(d, "entrance_debris_f01.png")
+    print("debris: the entrance picture's top-left at", (cx - 24, cy - (bb[3] - 1) + 4))
+
+
+# ======================================================================================================================
+# Crops (● R28 three kinds, R29 colours): the 112 x 48 layout of crops_v03 (rows healing / buff / poison; columns stage 0..4, the
+# harvest bunch, withered). Stage 0 is a seed mound drawn here in the fable soil's colours; the rest are PixelLab candidates of one
+# batch (crops_raw/c<i>.png, 16 x 16, style = the three fable wild herbs), as they came but for cap(). The wet sheet has the mound in
+# the watered soil's colours (the soil tile's dry -> watered pixel pairs).
+CROP_CELLS = {  # row -> [stage 1, 2, 3, 4, harvest, withered] candidate indices
+    0: [0, 2, 6, 10, 14, 12],
+    1: [16, 18, 22, 25, 29, 27],
+    2: [30, 33, 36, 40, 44, 42],
+}
+SEED = {0: [(138, 64, 50), (191, 94, 61)], 1: [(140, 82, 29), (204, 134, 48)], 2: [(132, 107, 42), (216, 169, 67)]}
+MOUND = [
+    "....OOOO....",
+    "..OOhHHhOO..",
+    ".OhhhssmmmO.",
+    "OmmmmmmmmddO",
+    "OddddddddddK",
+    ".KKKKKKKKKK.",
+]
+SOIL = {"O": (63, 34, 31), "K": (25, 16, 15), "H": (212, 143, 129), "h": (174, 115, 68), "m": (145, 92, 62), "d": (115, 68, 48)}
+
+
+def cap(im):
+    """Brief §5.7: a life-side pixel brighter than LIFE_MAX is scaled down to it (the poison herb's lemon came out at 255)."""
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            c = px[x, y]
+            l = luma(c)
+            if c[3] and l > LIFE_MAX:
+                px[x, y] = tuple(int(v * LIFE_MAX / l) for v in c[:3]) + (c[3],)
+    return im
+
+
+def wet_map():
+    dry = Image.open(GAME / "tiles_soil_var_1_f01.png").convert("RGBA")
+    wet = Image.open(GAME / "tiles_soil_var_1_f01_watered.png").convert("RGBA")
+    m = {}
+    for y in range(dry.height):
+        for x in range(dry.width):
+            m[dry.getpixel((x, y))[:3]] = wet.getpixel((x, y))[:3]
+    return m
+
+
+def mound(kind, wet):
+    im = Image.new("RGBA", (16, 16))
+    for r, line in enumerate(MOUND):
+        for c, ch in enumerate(line):
+            if ch == ".":
+                continue
+            col = SEED[kind][c % 2] if ch == "s" else SOIL[ch]
+            if ch != "s" and wet:
+                col = wet[col]
+            put(im, 2 + c, 9 + r, col)
+    return im
+
+
+def crops():
+    wet = wet_map()
+    for key, name in ((None, "crops_f01_sheet.png"), (wet, "crops_f01_sheet_wet.png")):
+        sheet = Image.new("RGBA", (112, 48))
+        for row, cells in CROP_CELLS.items():
+            sheet.alpha_composite(mound(row, key), (0, row * 16))
+            for col, idx in enumerate(cells, start=1):
+                c = cap(Image.open(SRC / "crops_raw" / f"c{idx}.png").convert("RGBA"))
+                assert c.size == (16, 16)
+                sheet.alpha_composite(c, (col * 16, row * 16))
+        bright = max(luma(p) for p in sheet.get_flattened_data() if p[3])
+        print(name, "brightest", round(bright))
+        save(sheet, name)
+
+
+# ======================================================================================================================
+# The comparison for the person (not a game file): the old pictures (game/art/env, as the old set draws them) above the new ones, each on
+# the fable ground (grass; the crops on the dry and the watered soil tile), 3x: the altar, the altar with lamps 0..4 lit (the game's
+# rule: the unlit picture's BOX over each lamp not lit), tier 1, the entrance with its decal, the crop sheet.
+OLD = REPO / "game" / "art" / "env"
+OLD_DEBRIS_AT = (24, 12)      # FixtureView.DEBRIS_ARCH_AT
+NEW_DEBRIS_AT = (24, -12)     # FixtureView.FABLE_DEBRIS_AT
+FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
+
+
+def ground(w, h, tile):
+    t = Image.open(GAME / tile).convert("RGBA")
+    g = Image.new("RGBA", (w, h))
+    for y in range(0, h, 16):
+        for x in range(0, w, 16):
+            g.paste(t, (x, y))
+    return g
+
+
+def lamps_lit(lit, unlit, n, shift=(0, 0)):
+    im = lit.copy()
+    for i, (bx, by, bw, bh) in enumerate(lamp_boxes(shift)):
+        if i >= n:
+            im.paste(unlit.crop((bx, by, bx + bw, by + bh)), (bx, by))
+    return im
+
+
+def entrance_panel(arch, extra, debris, at):
+    p = ground(96, 72, "tiles_grass_var_1_f01.png")
+    p.alpha_composite(debris, (0, 0))
+    ox, oy = at[0], at[1]
+    if oy < 0:  # the new decal sits below the arch's top: shift both down so the arch fits
+        p = ground(96, 72, "tiles_grass_var_1_f01.png")
+        p.alpha_composite(debris, (0, 72 - debris.height))
+        ox, oy = at[0], 72 - debris.height + at[1]
+    p.alpha_composite(arch, (ox, oy))
+    if extra is not None:
+        p.alpha_composite(extra, (ox, oy))
+    return p
+
+
+def crops_panel(sheet):
+    p = Image.new("RGBA", (112 * 2 + 8, 48))
+    for k, tile in enumerate(("tiles_soil_var_1_f01.png", "tiles_soil_var_1_f01_watered.png")):
+        g = ground(112, 48, tile)
+        g.alpha_composite(sheet[k], (0, 0))
+        p.alpha_composite(g, (k * 120, 0))
+    return p
+
+
+def compare():
+    from PIL import ImageDraw, ImageFont
+    font = ImageFont.truetype(str(FONT), 10)
+    old_lit, old_unlit = Image.open(OLD / "altar_v04.png").convert("RGBA"), Image.open(OLD / "altar_v04_unlit.png").convert("RGBA")
+    old_up = Image.open(OLD / "altar_up1_candA_v02.png").convert("RGBA")
+    new_lit, new_unlit = Image.open(OUT / "altar_f01.png").convert("RGBA"), Image.open(OUT / "altar_f01_unlit.png").convert("RGBA")
+    new_up = Image.open(OUT / "altar_up1_f01.png").convert("RGBA")
+    old_crops = Image.open(OLD / "crops_v03_sheet.png").convert("RGBA")
+    rows = [
+        ("기존", [old_lit, lamps_lit(old_lit, old_unlit, 5), old_up],
+         entrance_panel(Image.open(OLD / "dungeon_entrance_v02.png").convert("RGBA"),
+                        Image.open(OLD / "dungeon_entrance_stairs_v01.png").convert("RGBA"),
+                        Image.open(OLD / "dungeon_entrance_debris_v01.png").convert("RGBA"), OLD_DEBRIS_AT),
+         crops_panel([old_crops, old_crops])),
+        ("새 화풍", [new_lit, lamps_lit(new_lit, new_unlit, 5), new_up],
+         entrance_panel(Image.open(OUT / "entrance_f01.png").convert("RGBA"), None,
+                        Image.open(OUT / "entrance_debris_f01.png").convert("RGBA"), NEW_DEBRIS_AT),
+         crops_panel([Image.open(OUT / "crops_f01_sheet.png").convert("RGBA"),
+                      Image.open(OUT / "crops_f01_sheet_wet.png").convert("RGBA")])),
+    ]
+    heads = [(40, "제단"), (112, "등잔 5개 켜짐"), (184, "1단계 (candA)"), (256, "던전 입구"), (360, "작물: 마른 흙"),
+             (480, "물 준 흙")]
+    W, rowh, top = 600, 92, 14
+    sheet = Image.new("RGBA", (W, top + rowh * 2 + 14), (34, 30, 26, 255))
+    d = ImageDraw.Draw(sheet)
+    xs = [40, 112, 184, 256, 360]
+    for x, h in heads:
+        d.text((x, 1), h, font=font, fill=(236, 226, 200, 255))
+    for r, (name, altars, ent, crops_p) in enumerate(rows):
+        y = top + r * rowh
+        d.text((4, y + 34), name, font=font, fill=(236, 226, 200, 255))
+        for k, a in enumerate(altars):
+            g = ground(64, 80, "tiles_grass_var_1_f01.png")
+            g.alpha_composite(a, (4, 13) if a.width == 56 else (8, 20))  # the footprint at (8, 20); tier 1 at (-4, -7) from it
+            sheet.alpha_composite(g, (xs[k], y))
+        sheet.alpha_composite(ent, (xs[3], y + 8))
+        sheet.alpha_composite(crops_p, (xs[4], y + 16))
+    d.text((40, top + rowh * 2), "작물 열: 씨앗, 성장 1~4, 수확, 시듦 / 줄: 회복, 버프, 독초", font=font, fill=(236, 226, 200, 255))
+    sheet = sheet.resize((sheet.width * 3, sheet.height * 3), Image.NEAREST)
+    save(sheet, "compare_f01.png")
+
+
+# ======================================================================================================================
+def copy():
+    GAME.mkdir(parents=True, exist_ok=True)
+    for name in GAME_FILES:
+        shutil.copyfile(OUT / name, GAME / name)
+        print("copied", name)
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if what in ("altar", "all"):
+        altar()
+    if what in ("entrance", "all"):
+        entrance()
+    if what in ("crops", "all"):
+        crops()
+    if what in ("compare", "all"):
+        compare()
+    if "--copy" in sys.argv:
+        copy()

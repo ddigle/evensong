@@ -37,6 +37,18 @@ const TIER_ART: Array[Array] = [
 	[LIT, UNLIT, Vector2i(0, 0), Vector2i(0, 0)],
 	[LIT_UP1, UNLIT_UP1, Vector2i(-4, -7), Vector2i(4, 7)],
 ]
+## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village altar (assets/concept/04-env/fable-structures, src/build.py) drawn to the same
+## contract as altar_v04 / candA: the same canvases (48x57, opaque bottom row 47; tier 1 56x64 with the tier-0 body at (4, 7)), the
+## nine lamps' flames on Config.PRAYER_LAMP_FLAMES (9 px each in the 2 x 5, all the lit/unlit difference in Config.PRAYER_LAMP_BOX),
+## tier 1's four candle flames 4 px each in columns 5-8 / 46-49. So the shifts below are TIER_ART's and the prayer lamps work alike.
+const FABLE_LIT: Texture2D = preload("res://art/fable/altar_f01.png")
+const FABLE_UNLIT: Texture2D = preload("res://art/fable/altar_f01_unlit.png")
+const FABLE_LIT_UP1: Texture2D = preload("res://art/fable/altar_up1_f01.png")
+const FABLE_UNLIT_UP1: Texture2D = preload("res://art/fable/altar_up1_f01_unlit.png")
+const FABLE_TIER_ART: Array[Array] = [
+	[FABLE_LIT, FABLE_UNLIT, Vector2i(0, 0), Vector2i(0, 0)],
+	[FABLE_LIT_UP1, FABLE_UNLIT_UP1, Vector2i(-4, -7), Vector2i(4, 7)],
+]
 
 ## M10a: how a lamp looks (lamp_look): lit (its flame), unlit (not answered yet, or a flicker's off beat), the ember of the lamp
 ## being answered, out (soot), a failed one's guttering flame (a flicker's on beat).
@@ -55,12 +67,13 @@ const GUTTER_BASE: Color = Color8(0xc0, 0x6a, 0x2e)
 ## M10a: a flame's size in the mask (2 x 5 px at each Config.PRAYER_LAMP_FLAMES spot).
 const FLAME_SIZE: Vector2i = Vector2i(2, 5)
 
-static var _flame_image: Image
-static var _flame_texture: ImageTexture
 static var _unshaded: CanvasItemMaterial
-## M12a: the flame masks of the other tiers (by tier).
+## M12a: the flame masks by tier. 2-3: and picture set (key tier * 2 + 1 for the new set).
+static var _flame_images: Dictionary[int, Image] = {}
 static var _tier_flames: Dictionary[int, ImageTexture] = {}
 
+## 2-3: the picture set this altar draws (ArtStyle.fable when it was made).
+var fable: bool = false
 var footprint_px: Rect2i
 var sprite: Sprite2D
 var flames: Sprite2D
@@ -73,15 +86,16 @@ var tier: int = 0
 
 
 func _init() -> void:
+	fable = ArtStyle.fable
 	sprite = Sprite2D.new()
 	sprite.name = &"Sprite"
-	sprite.texture = LIT
+	sprite.texture = tier_row(0, fable)[0]
 	sprite.centered = false
 	sprite.light_mask = Config.LIGHT_LAYER_WORLD
 	add_child(sprite)
 	flames = Sprite2D.new()
 	flames.name = &"Flames"
-	flames.texture = flame_texture()
+	flames.texture = tier_flame_texture(0, fable)
 	flames.centered = false
 	flames.material = unshaded_material()
 	sprite.add_child(flames)
@@ -107,10 +121,9 @@ func setup(footprint_cells: Rect2i) -> void:
 ## M12a: shows altar tier `t`'s picture (TIER_ART; beyond the last, the last).
 func set_tier(t: int) -> void:
 	tier = clampi(t, 0, TIER_ART.size() - 1)
-	var row: Array = TIER_ART[tier]
-	var lit: Texture2D = row[0]
+	var lit: Texture2D = tier_row(tier, fable)[0]
 	sprite.texture = lit
-	flames.texture = tier_flame_texture(tier)
+	flames.texture = tier_flame_texture(tier, fable)
 	if footprint_px.has_area():
 		sprite.position = Vector2(footprint_px.position + tier_shift(tier)) - position
 	lamp_cover.queue_redraw()
@@ -131,29 +144,34 @@ static func lamp_shift(t: int) -> Vector2i:
 	return v
 
 
+## 2-3: tier `t`'s row of TIER_ART, or of FABLE_TIER_ART for the new picture set.
+static func tier_row(t: int, p_fable: bool = ArtStyle.fable) -> Array:
+	var rows: Array[Array] = FABLE_TIER_ART if p_fable else TIER_ART
+	return rows[clampi(t, 0, rows.size() - 1)]
+
+
 ## M12a: tier `t`'s unlit picture.
-static func tier_unlit(t: int) -> Texture2D:
-	var row: Array = TIER_ART[clampi(t, 0, TIER_ART.size() - 1)]
-	var tex: Texture2D = row[1]
+static func tier_unlit(t: int, p_fable: bool = ArtStyle.fable) -> Texture2D:
+	var tex: Texture2D = tier_row(t, p_fable)[1]
 	return tex
 
 
-## M12a: tier `t`'s flame mask (tier 0: flame_image(), as before).
-static func tier_flame_image(t: int) -> Image:
-	if t <= 0:
-		return flame_image()
-	var row: Array = TIER_ART[clampi(t, 0, TIER_ART.size() - 1)]
-	var lit: Texture2D = row[0]
-	var unlit: Texture2D = row[1]
-	return LightGen.emissive_mask(lit.get_image(), unlit.get_image(), Config.FLAME_MIN_LUMA)
+## M12a: tier `t`'s flame mask (tier 0: flame_image(), as before). 2-3: of either picture set, cached.
+static func tier_flame_image(t: int, p_fable: bool = ArtStyle.fable) -> Image:
+	var key: int = clampi(t, 0, TIER_ART.size() - 1) * 2 + (1 if p_fable else 0)
+	if not _flame_images.has(key):
+		var row: Array = tier_row(t, p_fable)
+		var lit: Texture2D = row[0]
+		var unlit: Texture2D = row[1]
+		_flame_images[key] = LightGen.emissive_mask(lit.get_image(), unlit.get_image(), Config.FLAME_MIN_LUMA)
+	return _flame_images[key]
 
 
-static func tier_flame_texture(t: int) -> ImageTexture:
-	if t <= 0:
-		return flame_texture()
-	if not _tier_flames.has(t):
-		_tier_flames[t] = ImageTexture.create_from_image(tier_flame_image(t))
-	return _tier_flames[t]
+static func tier_flame_texture(t: int, p_fable: bool = ArtStyle.fable) -> ImageTexture:
+	var key: int = clampi(t, 0, TIER_ART.size() - 1) * 2 + (1 if p_fable else 0)
+	if not _tier_flames.has(key):
+		_tier_flames[key] = ImageTexture.create_from_image(tier_flame_image(t, p_fable))
+	return _tier_flames[key]
 
 
 ## Top-left of the art in world pixels (M12a: its tier's picture, TIER_ART's shift).
@@ -161,16 +179,13 @@ func art_origin() -> Vector2i:
 	return footprint_px.position + tier_shift(tier)
 
 
+## Tier 0's flame mask (2-3: of the current picture set).
 static func flame_image() -> Image:
-	if _flame_image == null:
-		_flame_image = LightGen.emissive_mask(LIT.get_image(), UNLIT.get_image(), Config.FLAME_MIN_LUMA)
-	return _flame_image
+	return tier_flame_image(0)
 
 
 static func flame_texture() -> ImageTexture:
-	if _flame_texture == null:
-		_flame_texture = ImageTexture.create_from_image(flame_image())
-	return _flame_texture
+	return tier_flame_texture(0)
 
 
 static func unshaded_material() -> CanvasItemMaterial:
@@ -218,7 +233,7 @@ func _draw_cover() -> void:
 	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size()):
 		if looks[i] != Look.LIT:
 			var b: Rect2 = Rect2(lamp_box(i, tier))
-			lamp_cover.draw_texture_rect_region(tier_unlit(tier), b, b)
+			lamp_cover.draw_texture_rect_region(tier_unlit(tier, fable), b, b)
 
 
 func _draw_flames() -> void:
@@ -227,7 +242,7 @@ func _draw_flames() -> void:
 		match looks[i]:
 			Look.LIT:
 				var r: Rect2 = Rect2(Vector2(f), Vector2(FLAME_SIZE))
-				lamp_flames.draw_texture_rect_region(tier_flame_texture(tier), r, r)
+				lamp_flames.draw_texture_rect_region(tier_flame_texture(tier, fable), r, r)
 			Look.EMBER:
 				for q: Vector2i in EMBER_PIXELS:
 					lamp_flames.draw_rect(Rect2(Vector2(f + q), Vector2.ONE), EMBER)

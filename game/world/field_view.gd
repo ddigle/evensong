@@ -27,7 +27,13 @@ const WET_PATHS: Dictionary[int, String] = {
 	TilesetBuilder.SRC_SOIL_VARIANTS + 1: "res://art/tiles/tiles_soil_var_2_v01_watered.png",
 }
 ## 2-2b (● R67, ArtStyle.fable): the front-village soil's watered copies (fable-surface src/build.py: the soil pixels darkened).
-## The crops keep their old sheet and mound colours (PROVISIONAL until the new style is judged).
+## 2-3 (● R70): and the front-village crops (assets/concept/04-env/fable-structures src/build.py), crops_v03's layout (112x48, rows
+## healing / buff / poison, columns stage 0..4, harvest, withered), its seed mound already in the fable soil's colours: a dry and a
+## watered sheet, so no recolouring here.
+const FABLE_CROPS_PATHS: Dictionary[bool, String] = {
+	false: "res://art/fable/crops_f01_sheet.png",
+	true: "res://art/fable/crops_f01_sheet_wet.png",
+}
 const FABLE_WET_PATHS: Dictionary[int, String] = {
 	TilesetBuilder.SRC_GRASS_SOIL: "res://art/fable/tiles_grass-soil_f01_watered.png",
 	TilesetBuilder.SRC_SOIL_VARIANTS: "res://art/fable/tiles_soil_var_1_f01_watered.png",
@@ -171,8 +177,10 @@ static func wet_texture(source: int) -> Texture2D:
 	return _wet_textures[path]
 
 
-## The crop sheet with its mounds in the dry or the watered soil's colours (see the class comment).
+## The crop sheet with its mounds in the dry or the watered soil's colours (see the class comment). 2-3: the new set's own sheets.
 static func crop_sheet(is_wet: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return load(FABLE_CROPS_PATHS[is_wet]) as Texture2D
 	if _sheets.has(is_wet):
 		return _sheets[is_wet]
 	var img: Image = LightGen.to_rgba8((load(CROPS_PATH) as Texture2D).get_image())
