@@ -1463,10 +1463,10 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ##              charge goes at most), hit_radius_px (the first player up whose feet come this near takes the blow and the charge ends;
 ##              a dodging one is passed), wall_stun (ticks stunned when it runs into a wall); the elite charges twice, the second crouch
 ##              elite_gap ticks
-##   priest     keep_px (stays at least this far from its target player, backing off), cast_range_px (another heretic this near, nothing
-##              between), heal_hp (the most wounded one in range: the lowest HP share), shield_hp / shield_ticks (none wounded: a shield on
-##              the nearest engaged one without one, absorbing that much damage), follow_px (walks to its nearest engaged ally farther
-##              than this); the elite shields up to elite_shields at once
+##   priest     keep_px (stays about this far from its target player: backs off nearer, closes in past it by HERETIC_PRIEST_SLACK_PX),
+##              cast_range_px (another heretic this near, nothing between), heal_hp (the most wounded one in range: the lowest HP share),
+##              shield_hp / shield_ticks (none wounded: a shield on the nearest engaged one without one, absorbing that much damage);
+##              the elite's shield goes on up to elite_shields engaged ones in range at once
 const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"knife": {"hp": HERETIC_HP, "damage": HERETIC_DAMAGE, "speed": HERETIC_SPEED, "sight_px": HERETIC_SIGHT_PX,
 		"telegraph": HERETIC_TELEGRAPH_TICKS, "cooldown": HERETIC_ATTACK_COOLDOWN_TICKS, "recover": 0,
@@ -1478,9 +1478,13 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"flagellant": {"hp": 44, "damage": 16, "speed": 44.0, "sight_px": 112.0, "telegraph": 36, "cooldown": 90, "recover": 0,
 		"charge_range_px": 96.0, "charge_speed": 168.0, "charge_px": 128.0, "hit_radius_px": 10.0, "wall_stun": 100, "elite_gap": 18},
 	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
-		"keep_px": 96.0, "cast_range_px": 96.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "follow_px": 40.0,
-		"elite_shields": 3},
+		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 }
+## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
+## toward a point this far straight behind it; a priest's heal or shield shows a ring this wide on the one it lands on (Arena.add_burst).
+const HERETIC_PRIEST_SLACK_PX: float = 24.0
+const HERETIC_BACK_OFF_AIM_PX: float = 32.0
+const HERETIC_CAST_RING_PX: float = 14.0
 ## PROVISIONAL (○ §9 "종류마다 섞이는 비율"): the weights a spawn's kind is drawn by, per place: the surface by day, the surface by night, the
 ## dungeon. A kind left out (or 0) never spawns there.
 const HERETIC_MIX: Dictionary[String, Dictionary] = {

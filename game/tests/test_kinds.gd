@@ -14,6 +14,12 @@ func run() -> Array[String]:
 	_check_night_rules()
 	_check_mix()
 	_check_dungeon_elites()
+	_check_crossbow()
+	_check_firebomb()
+	_check_flagellant()
+	_check_priest()
+	_check_effects_on_kinds()
+	_check_view()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -235,3 +241,210 @@ func _check_dungeon_elites() -> void:
 	check(deep_spawns > 0 and deep_spawns < a.spawn_cells.size(), "some dungeon spawn tiles are deep (%d of %d)" % [deep_spawns,
 		a.spawn_cells.size()])
 	check(deep_elites > 0 and shallow_elites == 0, "elites only deep in the dungeon (%d deep)" % deep_elites)
+
+
+# --- the kinds' behaviour (an open dungeon floor: no light) ----------------------------------------------------------------
+
+const TICK: float = 1.0 / 60.0
+const C := preload("res://tests/test_combat.gd")
+
+
+static func kind_arena(d: WorldData) -> Arena:
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	a.threat_on = true
+	a.kinds_on = true
+	return a
+
+
+static func stat(a: Arena, key: String) -> int:
+	var v: int = a.stats.get(key, 0)
+	return v
+
+
+## `n` ticks: the players stand (their hit invulnerability cleared, so every blow shows), the arena steps.
+static func ticks(a: Arena, players: Array[Player], n: int) -> void:
+	for i: int in n:
+		for p: Player in players:
+			p.begin_tick()
+			p.step_frame(NetProtocol.InputFrame.new(), TICK)
+		a.step(players)
+		for p: Player in players:
+			p.vitals.invuln_ticks = 0
+			p.vitals.hurt_ticks = 0
+
+
+func _check_crossbow() -> void:
+	var k: StringName = HereticSim.CROSSBOW
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	check_eq(h.hp, roundi(HereticSim.kind_num(k, "hp")), "a crossbow's HP is its kind's")
+	var p: Player = player(d, "paladin", h.pos + Vector2(96, 0))
+	var players: Array[Player] = [p]
+	var tel: int = h.telegraph()
+	ticks(a, players, tel)
+	check(h.state == HereticSim.State.ATTACK and h.telegraphing() and h.attack_dir.x > 0.99 and stat(a, "bolts") == 0
+		and p.vitals.hp == Config.PLAYER_HP_MAX, "the crossbow aims first (its aim line), no bolt yet")
+	ticks(a, players, 60)
+	check(stat(a, "bolts") == 1 and stat(a, "bolt_player") == 1, "then one bolt flies and hits (%s)" % a.stats)
+	check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - roundi(HereticSim.kind_num(k, "damage")), "the bolt's damage")
+	# A wall put between while it aims stops the bolt.
+	var d2: WorldData = C.open_world(Vector2i(40, 20))
+	var a2: Arena = kind_arena(d2)
+	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p2: Player = player(d2, "paladin", h2.pos + Vector2(96, 0))
+	var two: Array[Player] = [p2]
+	ticks(a2, two, 5)
+	for y: int in range(7, 14):
+		C.wall(d2, Vector2i(13, y))
+	ticks(a2, two, 60)
+	check(stat(a2, "bolt_wall") == 1 and p2.vitals.hp == Config.PLAYER_HP_MAX, "a wall stops the bolt (%s)" % a2.stats)
+	# Walked up to, it backs off.
+	var d3: WorldData = C.open_world(Vector2i(40, 20))
+	var a3: Arena = kind_arena(d3)
+	var h3: HereticSim = a3.spawn_heretic(C.feet(Vector2i(20, 10)), k)
+	var p3: Player = player(d3, "paladin", h3.pos + Vector2(30, 0))
+	var three: Array[Player] = [p3]
+	ticks(a3, three, 40)
+	check(h3.pos.distance_to(p3.sim_position) > 40.0, "approached, the crossbow backs off (%.0f px)" % h3.pos.distance_to(p3.sim_position))
+
+
+func _check_firebomb() -> void:
+	var k: StringName = HereticSim.FIREBOMB
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p: Player = player(d, "paladin", h.pos + Vector2(72, 0))
+	var other: HereticSim = a.spawn_heretic(p.sim_position + Vector2(0, 6))
+	a.stun_heretic(other, 100000)  # a heretic standing in the fire
+	var players: Array[Player] = [p]
+	ticks(a, players, 2)
+	check(h.state == HereticSim.State.ATTACK and h.attack_at.distance_to(p.sim_position) < 1.0, "the firebomb marks where it will land")
+	var landed: int = -1
+	for t: int in 120:
+		ticks(a, players, 1)
+		if landed < 0 and not a.fires.is_empty():
+			landed = t
+	check(landed >= h.telegraph() - 3 and stat(a, "bombs") == 1 and stat(a, "fires") == 1, "the flask lands after its wind-up and burns")
+	check(stat(a, "fire_hits") >= 2 and p.vitals.hp < Config.PLAYER_HP_MAX, "the burning ground hurts the player in it (%s)" % a.stats)
+	check_eq(other.hp, Config.HERETIC_HP, "never a heretic")
+	ticks(a, players, roundi(HereticSim.kind_num(k, "fire_ticks")) + 10)
+	var none_old: bool = true
+	for f: Arena.Fire in a.fires:
+		none_old = none_old and f.age < f.ticks
+	check(none_old, "the fire goes out after its time")
+
+
+func _check_flagellant() -> void:
+	var k: StringName = HereticSim.FLAGELLANT
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p: Player = player(d, "paladin", h.pos + Vector2(80, 0))
+	var players: Array[Player] = [p]
+	ticks(a, players, 1)
+	var at: Vector2 = h.pos
+	ticks(a, players, h.telegraph() - 1)
+	check(h.state == HereticSim.State.ATTACK and h.pos == at and h.telegraphing(), "the flagellant crouches in place first")
+	ticks(a, players, 40)
+	check(stat(a, "charge_hits") == 1 and p.vitals.hp == Config.PLAYER_HP_MAX - roundi(HereticSim.kind_num(k, "damage")),
+		"then charges straight and hits (%s)" % a.stats)
+	# The direction is locked when it crouches: the player steps aside, the charge runs on into a wall and stuns it.
+	var d2: WorldData = C.open_world(Vector2i(40, 20))
+	var a2: Arena = kind_arena(d2)
+	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p2: Player = player(d2, "paladin", h2.pos + Vector2(80, 0))
+	var two: Array[Player] = [p2]
+	ticks(a2, two, 5)
+	p2.teleport(h2.pos + Vector2(70, -48))
+	for y: int in range(4, 16):
+		C.wall(d2, Vector2i(17, y))
+	ticks(a2, two, h2.telegraph() + 60)
+	check(stat(a2, "charge_walls") == 1 and h2.stunned() and p2.vitals.hp == Config.PLAYER_HP_MAX,
+		"into a wall: stunned, the player untouched (%s; %s)" % [a2.stats, h2.describe()])
+
+
+func _check_priest() -> void:
+	var k: StringName = HereticSim.PRIEST
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var knife: HereticSim = a.spawn_heretic(C.feet(Vector2i(13, 10)))
+	knife.hp = 10
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p: Player = player(d, "paladin", h.pos + Vector2(90, 0))
+	var players: Array[Player] = [p]
+	ticks(a, players, h.telegraph() + 1)
+	check(stat(a, "heals") == 1 and knife.hp == 10 + roundi(HereticSim.kind_num(k, "heal_hp")), "the priest heals the wounded one (%s)" %
+		a.stats)
+	# None wounded: a shield, which takes the damage first.
+	var d2: WorldData = C.open_world(Vector2i(40, 20))
+	var a2: Arena = kind_arena(d2)
+	var knife2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(13, 10)))
+	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p2: Player = player(d2, "paladin", h2.pos + Vector2(90, 0))
+	var two: Array[Player] = [p2]
+	ticks(a2, two, h2.telegraph() + 1)
+	var sh: int = roundi(HereticSim.kind_num(k, "shield_hp"))
+	check(stat(a2, "shields") == 1 and knife2.shield == sh and knife2.shielded(), "the priest shields an engaged one")
+	a2.hit_heretic(knife2, sh - 6)
+	check(knife2.hp == Config.HERETIC_HP and knife2.shield == 6, "the shield takes the blow")
+	a2.hit_heretic(knife2, 10)
+	check(knife2.hp == Config.HERETIC_HP - 4 and knife2.shield == 0, "and breaks; the rest goes through")
+	# Walked up to, it flees.
+	var d3: WorldData = C.open_world(Vector2i(40, 20))
+	var a3: Arena = kind_arena(d3)
+	var h3: HereticSim = a3.spawn_heretic(C.feet(Vector2i(20, 10)), k)
+	var p3: Player = player(d3, "paladin", h3.pos + Vector2(30, 0))
+	var three: Array[Player] = [p3]
+	ticks(a3, three, 40)
+	check(h3.pos.distance_to(p3.sim_position) > 40.0, "approached, the priest flees")
+
+
+## Threat, stun, slow and the basic attack's push work on every kind.
+func _check_effects_on_kinds() -> void:
+	for k: StringName in Config.HERETIC_KINDS:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 10)), k)
+		a.add_threat(h, 7, 5)
+		var at: Vector2 = h.pos
+		a.knock_heretic(h, Vector2.RIGHT, Vector2.RIGHT)
+		var pushed: bool = h.pos.x > at.x
+		var slowed: bool = a.slow_heretic(h, 50, 60) and Arena.heretic_speed(h) < h.base_speed()
+		check(h.threat_of(7) == 5 and pushed and slowed and a.stun_heretic(h, 30) and h.stunned(), "%s: threat, push, slow, stun" % k)
+
+
+## The pictures (PLACEHOLDER): the knife as before; another kind in its colour with its sign; an elite bigger in the elite colour; the
+## bolts drawn while they fly.
+func _check_view() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var knife: HereticSim = a.spawn_heretic(C.feet(Vector2i(5, 5)))
+	var elite: HereticSim = a.spawn_heretic(C.feet(Vector2i(8, 5)), HereticSim.CROSSBOW, true)
+	var hk: Heretic = Heretic.new()
+	var he: Heretic = Heretic.new()
+	_nodes.append(hk)
+	_nodes.append(he)
+	hk.show_sim(knife)
+	he.show_sim(elite)
+	check(hk.body.modulate == Color.WHITE and hk.rig.scale.y == 1.0 and not hk.kind_sign.visible, "the knife drawn as before")
+	check(he.body.modulate == Heretic.tint_of(HereticSim.CROSSBOW, true) and he.body.modulate != Color.WHITE
+		and is_equal_approx(he.rig.scale.y, Heretic.ELITE_SCALE) and he.kind_sign.visible, "an elite crossbow: bigger, its colours, its sign")
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var entities: Node2D = Node2D.new()
+	root.add_child(entities)
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(a, entities)
+	var p: Player = player(d, "paladin", elite.pos + Vector2(96, 0))
+	var players: Array[Player] = [p]
+	ticks(a, players, elite.telegraph() + 2)
+	view.sync(players)
+	check(view.kinds_view != null and view.kinds_view.bolts.size() == 1, "a bolt in flight is drawn")
+	ticks(a, players, 120)
+	view.sync(players)
+	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
+	view.clear()
+	check(view.kinds_view == null, "cleared")

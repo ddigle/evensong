@@ -182,6 +182,21 @@ class Burst:
 	var announced: bool = false
 
 
+## 2-3 (● gameplay-design §9 R70 the firebomb heretic): burning ground where its flask broke (feet level): every Config.HERETIC_KINDS
+## firebomb `fire_interval` ticks (the first at once) a pulse of `damage` on every player up whose feet are within `radius` of `pos`, outside
+## the light (the light rule), with nothing blocking a shot between; never a heretic; it never spreads and is gone after `ticks`.
+class Fire:
+	extends RefCounted
+	var id: int = 0
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	var age: int = 0
+	var ticks: int = 0
+	var interval: int = 1
+	var damage: int = 0
+	var hits: int = 0
+
+
 ## M9b: a delayed strike on a circle (the archer's arrow rain, the miner's rockfall): it waits `delay` ticks (a warning ring shows,
 ## CombatView) and then hits every live heretic whose feet are within `radius` of `pos` with nothing blocking between `pos` and
 ## its body point: `damage` (threat for `owner_id`) and, left alive, a stun of `stun_ticks`.
@@ -299,6 +314,14 @@ var boss: BossFight = null
 var kinds_on: bool = false
 var day: DayClock = null
 var kind_seed: int = 0
+## 2-3 (with kinds on): the crossbows' bolts in flight (the boss's bolt, BossFight.Bolt: walls and the light stop it, the first player up
+## it reaches takes it, a dodging one lets it pass), the firebombs' flasks in the air (Flask, item &"firebomb", owner_id the heretic's
+## id: lobbed like a potion, Arena.flask_points) and the burning ground they left. Gone when the map empties. Their ids count apart from
+## the heretics' (`_fx_id`: a heretic's id rolls its kind).
+var bolts: Array[BossFight.Bolt] = []
+var bombs: Array[Flask] = []
+var fires: Array[Fire] = []
+var _fx_id: int = 1
 ## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
@@ -331,6 +354,9 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	bursts.clear()
 	strikes.clear()
 	zones.clear()
+	bolts.clear()  # 2-3
+	bombs.clear()
+	fires.clear()
 	next_id = 1
 	spawn_timer = 0
 	occupied = false
@@ -491,6 +517,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_age_bursts(players)  # M9a
 	_step_strikes()  # M9b
 	_step_zones(players)
+	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
 	var staying: Array[HereticSim] = []
 	for h: HereticSim in heretics:
 		if not h.finished():
@@ -548,6 +575,9 @@ func on_emptied() -> void:
 	bursts.clear()
 	strikes.clear()  # M9b: nobody is there to see them land
 	zones.clear()
+	bolts.clear()  # 2-3: nobody is there for them to reach
+	bombs.clear()
+	fires.clear()
 	spawn_timer = 0
 	attacks_started = 0
 	shrine_flash = 0
@@ -646,6 +676,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.slow_ticks -= 1  # M9b: the slow runs out
 		if h.slow_ticks == 0:
 			h.slow_pct = 0
+	if h.shield_ticks > 0:
+		h.shield_ticks -= 1  # 2-3: a priest's shield runs out
+		if h.shield_ticks == 0:
+			h.shield = 0
 	if h.alive() and h.stun_ticks > 0:
 		# M9b: stunned, it does nothing this tick (its attack was cancelled when the stun landed; its attack cooldown waits).
 		# A watch at the light's edge counts on (as through a stagger: M4-fix).
@@ -670,6 +704,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		HereticSim.State.ATTACK:
 			h.walking = false
 			h.state_ticks += 1
+			if h.kind != HereticSim.KNIFE or h.elite:
+				_step_kind_attack(h, players)  # 2-3: the other kinds' attacks, the elite knife's two slashes
+				return
 			if h.state_ticks == Config.HERETIC_TELEGRAPH_TICKS:
 				_knife(h, players)
 			if h.state_ticks >= h.attack_len():
@@ -725,6 +762,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.watch_ticks = 0
 	h.target_id = t.get_instance_id()
 	_set_state(h, HereticSim.State.CHASE)
+	if h.kind != HereticSim.KNIFE:
+		_chase_kind(h, t)  # 2-3: keeping a distance, backing off, crouching, casting
+		return
 	var d: Vector2 = t.sim_position - h.pos
 	if d.length() <= Config.HERETIC_ATTACK_RANGE_PX:
 		h.facing = RigData.facing_toward(h.pos, t.sim_position)
@@ -967,6 +1007,10 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
 	add_threat(h, by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on)
+	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
+	if amount <= 0:
+		h.flash_ticks = Config.HIT_FLASH_TICKS
+		return  # all of it: no damage, no stagger
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	count("heretic_hits")
@@ -1035,6 +1079,9 @@ static func _end_poison(h: HereticSim) -> void:
 
 func _poison_damage(h: HereticSim, amount: int) -> void:
 	add_threat(h, h.poison_by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on): the thrower's
+	amount = _shielded(h, amount)  # 2-3
+	if amount <= 0:
+		return
 	h.hp = maxi(h.hp - amount, 0)
 	h.flash_ticks = Config.HIT_FLASH_TICKS
 	count("poison_hits")
@@ -2293,3 +2340,416 @@ static func cells_under(box: Rect2) -> Array[Vector2i]:
 		for cx: int in range(floori(box.position.x / t), ceili(box.end.x / t)):
 			out.append(Vector2i(cx, cy))
 	return out
+
+
+# --- 2-3: the heretic kinds (● gameplay-design §9 R70; Config.HERETIC_KINDS; offline: kinds_on) ------------------------------------
+
+## 2-3: heretic `h` (not a knife) has target `t` (up, in sight, outside the light): the crossbow and the firebomb keep their distance band
+## (back off nearer than keep_min_px, close in farther than keep_max_px, attack between: cornered, they attack anyway), the flagellant
+## walks up and crouches within charge_range_px, the priest keeps keep_px from its target (backing off; closing in past it by
+## Config.HERETIC_PRIEST_SLACK_PX) and casts on its allies.
+func _chase_kind(h: HereticSim, t: Player) -> void:
+	var d: Vector2 = t.sim_position - h.pos
+	var dist: float = d.length()
+	match h.kind:
+		HereticSim.CROSSBOW, HereticSim.FIREBOMB:
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			if dist > h.num("keep_max_px"):
+				_move_toward(h, t.sim_position)
+				return
+			if dist < h.num("keep_min_px") and _move_away(h, t.sim_position):
+				return
+			if h.cooldown == 0:
+				_start_attack(h, d)
+				var at: Vector2 = t.sim_position
+				if at.distance_to(h.pos) > Config.THROW_RANGE_PX:
+					at = h.pos + d.normalized() * Config.THROW_RANGE_PX
+				h.attack_at = at  # the firebomb's landing spot (its ring)
+		HereticSim.FLAGELLANT:
+			if dist <= h.num("charge_range_px") and h.cooldown == 0:
+				_start_attack(h, d)
+				return
+			_move_toward(h, t.sim_position)
+		HereticSim.PRIEST:
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			if dist < h.num("keep_px") and _move_away(h, t.sim_position):
+				return
+			if h.cooldown == 0:
+				var on: HereticSim = _cast_choice(h)
+				if on != null:
+					h.cast_on = on.id
+					_start_attack(h, on.pos - h.pos)
+					return
+			if dist > h.num("keep_px") + Config.HERETIC_PRIEST_SLACK_PX:
+				_move_toward(h, t.sim_position)
+
+
+## 2-3: heretic `h` starts an attack along `d` (locked: the crossbow's aim, the flagellant's charge).
+func _start_attack(h: HereticSim, d: Vector2) -> void:
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = 0
+	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
+	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
+	h.extra_left = 1 if h.elite and h.kind == HereticSim.FLAGELLANT else 0
+	h.charge_px = 0.0
+	h.charge_passed.clear()
+	count("attacks")
+	attacks_started += 1
+
+
+## 2-3: one tick of an attack of heretic `h` that is not the plain knife's (state_ticks already counted): its blows on their ticks, then
+## back to the chase with its cooldown after attack_len (the flagellant's charge ends by itself: _charge).
+func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
+	var tel: int = h.telegraph()
+	var t: int = h.state_ticks
+	var gap: int = maxi(h.num_i("elite_gap"), 1)
+	match h.kind:
+		HereticSim.KNIFE:
+			if t == tel or (h.elite and t == tel + gap):
+				_knife(h, players)
+		HereticSim.CROSSBOW:
+			if t >= tel and (t - tel) % gap == 0 and (t - tel) / gap < h.blows():
+				_shoot_bolt(h)
+		HereticSim.FIREBOMB:
+			if t == tel:
+				_throw_bomb(h, h.attack_at)
+			elif h.elite and t == tel + gap:
+				var p: Player = _target_here(h, players)
+				_throw_bomb(h, p.sim_position if p != null else h.attack_at)
+		HereticSim.FLAGELLANT:
+			if t > tel:
+				_charge(h, players)
+			return
+		HereticSim.PRIEST:
+			if t == tel:
+				_cast(h)
+	if t >= h.attack_len():
+		h.state = HereticSim.State.CHASE
+		h.state_ticks = 0
+		h.cooldown = h.cooldown_ticks()
+
+
+## 2-3: heretic `h`'s target among `players` while it is still one it may go for (can_target), else null.
+func _target_here(h: HereticSim, players: Array[Player]) -> Player:
+	for p: Player in players:
+		if p.get_instance_id() == h.target_id and can_target(h, p):
+			return p
+	return null
+
+
+## 2-3: one step of heretic `h` straight away from `from` (the walk's rules: walls, never into the light), still facing it. Returns
+## whether it moved (cornered: no).
+func _move_away(h: HereticSim, from: Vector2) -> bool:
+	var away: Vector2 = h.pos - from
+	if away.length_squared() < 0.0001:
+		away = -Vector2(PlayerSim.facing_vector(h.facing))
+	var moved: bool = _move_toward(h, h.pos + away.normalized() * Config.HERETIC_BACK_OFF_AIM_PX)
+	h.facing = RigData.facing_toward(h.pos, from)
+	return moved
+
+
+## 2-3: the crossbow lets a bolt go from its body point along its locked aim.
+func _shoot_bolt(h: HereticSim) -> void:
+	var b: BossFight.Bolt = BossFight.Bolt.new()
+	b.id = _fx_id
+	_fx_id += 1
+	b.pos = Combat.body_point(h.pos)
+	b.dir = h.attack_dir
+	b.speed = h.num("bolt_speed")
+	b.left = ceili(h.num("bolt_range_px") / maxf(b.speed, 1.0) * Config.NET_TICK_RATE)
+	b.damage = h.num_i("damage")
+	b.origin = b.pos
+	b.angle = b.dir.angle()
+	b.born = now
+	bolts.append(b)
+	count("bolts")
+
+
+## 2-3: the firebomb lobs a flask from its body point at ground spot `at` (feet level; at most Config.THROW_RANGE_PX away). Its damage
+## rides in the flask's grade.
+func _throw_bomb(h: HereticSim, at: Vector2) -> void:
+	if at.distance_to(h.pos) > Config.THROW_RANGE_PX:
+		at = h.pos + (at - h.pos).normalized() * Config.THROW_RANGE_PX
+	var f: Flask = Flask.new()
+	f.id = _fx_id
+	_fx_id += 1
+	f.item = &"firebomb"
+	f.owner_id = h.id
+	f.origin = Combat.body_point(h.pos)
+	f.pos = f.origin
+	f.target = Combat.body_point(at)
+	f.born = now
+	f.grade = h.num_i("damage")
+	bombs.append(f)
+	count("bombs")
+
+
+## 2-3: one tick of a flagellant's charge: charge_speed px (slowed with its walk) in 1 px steps along its locked direction. A step it may
+## not stand on (a wall) ends the charge and stuns it (wall_stun); a step into the light ends it; the first player up (outside the light,
+## not dodging) within hit_radius_px takes the blow and ends it; a dodging one is passed; charge_px ends it. An elite charges once more.
+func _charge(h: HereticSim, players: Array[Player]) -> void:
+	var dist: float = h.num("charge_speed") / Config.NET_TICK_RATE * heretic_speed(h) / maxf(h.base_speed(), 0.001)
+	h.walking = true
+	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
+	var gone: float = 0.0
+	while gone < dist:
+		var step: float = minf(1.0, dist - gone)
+		var next: Vector2 = h.pos + h.attack_dir * step
+		if not Movement.can_stand(data, next):
+			count("charge_walls")
+			_end_charge(h, false, players)
+			stun_heretic(h, h.num_i("wall_stun"))
+			return
+		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
+			count("charge_lit")
+			_end_charge(h, true, players)
+			return
+		h.pos = next
+		gone += step
+		h.charge_px += step
+		for p: Player in players:
+			var pid: int = p.get_instance_id()
+			if not p.vitals.alive() or h.charge_passed.has(pid) or p.sim_position.distance_to(h.pos) > h.num("hit_radius_px"):
+				continue
+			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
+				continue
+			var ev: int = p.take_hit(h.num_i("damage"), true)
+			if ev & PlayerSim.DOWNED:
+				count("downed")
+			if ev & PlayerSim.HURT:
+				count("player_hits")
+				count("charge_hits")
+				_end_charge(h, true, players)
+				return
+			count("player_hits_dodged")
+			h.charge_passed[pid] = true
+		if h.charge_px >= h.num("charge_px"):
+			_end_charge(h, true, players)
+			return
+
+
+## 2-3: a flagellant's charge ends: an elite with a charge left (`again`: not into a wall) crouches again, shorter (elite_gap ticks),
+## aimed anew at its target among `players` if it still has one; otherwise back to the chase with its cooldown.
+func _end_charge(h: HereticSim, again: bool, players: Array[Player]) -> void:
+	h.walking = false
+	h.charge_px = 0.0
+	h.charge_passed.clear()
+	if again and h.extra_left > 0:
+		h.extra_left -= 1
+		h.state_ticks = maxi(h.telegraph() - h.num_i("elite_gap"), 0)
+		var p: Player = _target_here(h, players)
+		if p != null and p.sim_position != h.pos:
+			h.attack_dir = (p.sim_position - h.pos).normalized()
+			h.facing = RigData.facing_toward(h.pos, p.sim_position)
+		count("charges_again")
+		return
+	h.state = HereticSim.State.CHASE
+	h.state_ticks = 0
+	h.cooldown = h.cooldown_ticks()
+
+
+## 2-3: whom a priest casts on now (null: nobody): the most wounded other live heretic within cast_range_px with nothing between (the
+## lowest HP share; a heal), else the nearest engaged one (it has a target) without a shield (a shield). Sets cast_kind.
+func _cast_choice(h: HereticSim) -> HereticSim:
+	var wounded: HereticSim = null
+	var share: float = 1.0
+	var bare: HereticSim = null
+	var bare_d: float = INF
+	for o: HereticSim in _cast_range(h):
+		var s: float = float(o.hp) / maxi(o.max_hp(), 1)
+		if s < share:
+			wounded = o
+			share = s
+		var dd: float = h.pos.distance_to(o.pos)
+		if o.has_target and o.shield <= 0 and dd < bare_d:
+			bare = o
+			bare_d = dd
+	if wounded != null:
+		h.cast_kind = HereticSim.Cast.HEAL
+		return wounded
+	h.cast_kind = HereticSim.Cast.SHIELD
+	return bare
+
+
+## 2-3: the other live heretics within a priest's cast_range_px, nothing blocking a shot between (in the arena's order).
+func _cast_range(h: HereticSim) -> Array[HereticSim]:
+	var out: Array[HereticSim] = []
+	for o: HereticSim in heretics:
+		if o == h or not o.alive() or h.pos.distance_to(o.pos) > h.num("cast_range_px"):
+			continue
+		if Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(o.pos)):
+			out.append(o)
+	return out
+
+
+## 2-3: the priest's cast lands (the telegraph's end) on the heretic it chose when it started, still alive and in range: a heal of heal_hp
+## (up to its full HP) or a shield of shield_hp for shield_ticks (an elite shields up to elite_shields engaged ones in range, its chosen
+## first). Fizzles otherwise.
+func _cast(h: HereticSim) -> void:
+	var on: HereticSim = null
+	var near: Array[HereticSim] = _cast_range(h)
+	for o: HereticSim in near:
+		if o.id == h.cast_on:
+			on = o
+	if on == null:
+		count("casts_fizzled")
+		return
+	if h.cast_kind == HereticSim.Cast.HEAL:
+		on.hp = mini(on.hp + h.num_i("heal_hp"), on.max_hp())
+		add_burst(BurstKind.HEAL, on.pos, Config.HERETIC_CAST_RING_PX)
+		count("heals")
+		return
+	var given: Array[HereticSim] = [on]
+	if h.elite:
+		for o: HereticSim in near:
+			if given.size() >= h.num_i("elite_shields"):
+				break
+			if o != on and o.has_target and o.shield <= 0:
+				given.append(o)
+	for o: HereticSim in given:
+		o.shield = h.num_i("shield_hp")
+		o.shield_ticks = h.num_i("shield_ticks")
+		add_burst(BurstKind.OATH, o.pos, Config.HERETIC_CAST_RING_PX)
+		count("shields")
+
+
+## 2-3: what of `amount` damage gets past heretic `h`'s shield (the shield takes what it can and breaks at 0).
+func _shielded(h: HereticSim, amount: int) -> int:
+	if h.shield <= 0 or amount <= 0:
+		return amount
+	var taken: int = mini(h.shield, amount)
+	h.shield -= taken
+	count("shield_absorbed", taken)
+	if h.shield <= 0:
+		h.shield_ticks = 0
+		count("shields_broken")
+	return amount - taken
+
+
+## 2-3: one tick of the bolts, the firebombs' flasks and the burning ground.
+func _step_kind_fx(players: Array[Player]) -> void:
+	if bolts.is_empty() and bombs.is_empty() and fires.is_empty():
+		return
+	var flying: Array[BossFight.Bolt] = []
+	for b: BossFight.Bolt in bolts:
+		_step_bolt(b, players)
+		if not b.done:
+			flying.append(b)
+	bolts = flying
+	var in_air: Array[Flask] = []
+	for f: Flask in bombs:
+		_step_bomb(f)
+		if not f.done:
+			in_air.append(f)
+	bombs = in_air
+	var burning: Array[Fire] = []
+	for fire: Fire in fires:
+		if fire.age % maxi(fire.interval, 1) == 0:
+			_burn(fire, players)
+		fire.age += 1
+		if fire.age < fire.ticks:
+			burning.append(fire)
+	fires = burning
+
+
+## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between).
+func _burn(fire: Fire, players: Array[Player]) -> void:
+	for p: Player in players:
+		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
+			continue
+		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
+			continue
+		if not Combat.line_clear(data, fire.pos, p.sim_position):
+			continue
+		var ev: int = p.take_hit(fire.damage, true)
+		if ev & PlayerSim.HURT:
+			fire.hits += 1
+			count("player_hits")
+			count("fire_hits")
+		else:
+			count("player_hits_dodged")
+		if ev & PlayerSim.DOWNED:
+			count("downed")
+
+
+## 2-3 (BossFight._step_bolt adapted): one tick of a crossbow bolt: its speed in steps of at most Config.SHOT_STEP_PX; a tile that stops a
+## shot stops it before; the light stops it (the light rule: a heretic hurts nobody in it); the first player up whose drawn box it is inside
+## takes it (a dodging one lets it pass); gone after its range.
+func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
+	var dist: float = b.speed / Config.NET_TICK_RATE
+	var steps: int = maxi(ceili(dist / Config.SHOT_STEP_PX), 1)
+	for i: int in steps:
+		var from: Vector2 = b.pos
+		b.pos += b.dir * (dist / steps)
+		var c: Vector2i = Aim.cell_of(b.pos)
+		var cells: Array[Vector2i] = [c]
+		if c != Aim.cell_of(from):
+			cells = Combat.cells_on_line(from, b.pos)
+		for cc: Vector2i in cells:
+			if Combat.blocks_line(data, cc):
+				if cc != c:
+					b.pos = from
+				_stop_bolt(b, "wall")
+				return
+		if not Config.HERETIC_ENTERS_LIGHT and in_light(b.pos):
+			_stop_bolt(b, "light")
+			return
+		for p: Player in players:
+			var pid: int = p.get_instance_id()
+			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position):
+				continue
+			var ev: int = p.take_hit(b.damage, true)
+			if ev & PlayerSim.DOWNED:
+				count("downed")
+			if ev & PlayerSim.HURT:
+				count("player_hits")
+				_stop_bolt(b, "player")
+				return
+			count("player_hits_dodged")
+			b.dodged[pid] = true
+	b.left -= 1
+	if b.left <= 0:
+		_stop_bolt(b, "spent")
+
+
+func _stop_bolt(b: BossFight.Bolt, why: String) -> void:
+	b.done = true
+	b.stopped_by = why
+	count("bolt_" + why)
+
+
+## 2-3 (_step_flask adapted): one tick of a firebomb's flask: flask_points toward its spot; a tile that stops a shot breaks it there; at its
+## spot it breaks. Where it breaks the ground burns (outside the light; in it the fire goes out at once).
+func _step_bomb(f: Flask) -> void:
+	var arrive: bool = flask_arrives(f.pos, f.target)
+	for to: Vector2 in flask_points(f.pos, f.target):
+		var from: Vector2 = f.pos
+		for c: Vector2i in Combat.cells_on_line(from, to):
+			if Combat.blocks_line(data, c):
+				f.stopped_by = "wall"
+				_burst_bomb(f, from)
+				return
+		f.pos = to
+	if arrive:
+		f.stopped_by = "landed"
+		_burst_bomb(f, f.target)
+
+
+func _burst_bomb(f: Flask, at: Vector2) -> void:
+	f.done = true
+	f.pos = at
+	var feet: Vector2 = at + Vector2(0.0, Config.FEET_HEIGHT / 2.0)  # the body point back to the ground
+	if not Config.HERETIC_ENTERS_LIGHT and in_light(feet):
+		count("bombs_fizzled")
+		return
+	var k: StringName = HereticSim.FIREBOMB
+	var fire: Fire = Fire.new()
+	fire.id = _fx_id
+	_fx_id += 1
+	fire.pos = feet
+	fire.radius = HereticSim.kind_num(k, "fire_radius_px")
+	fire.ticks = roundi(HereticSim.kind_num(k, "fire_ticks"))
+	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
+	fire.damage = f.grade
+	fires.append(fire)
+	count("fires")
