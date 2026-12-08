@@ -292,6 +292,11 @@ var herd: Creatures = null
 var _no_creatures: Array[CreatureSim] = []
 ## M12a: the boss fight on this map (null: none; offline the first dungeon's).
 var boss: BossFight = null
+## 2-3 (offline: Main turns it on for its arenas; a session's host leaves it off until 2-4, so its heretics stay the M4 knives under the
+## constant evening): the heretic kinds and elites in the spawns (Config.HERETIC_MIX) and the elites' drops. `kind_seed`: the world
+## seed's part of a spawn's kind and elite roll (setup; no random stream: the spawn stream stays as it was).
+var kinds_on: bool = false
+var kind_seed: int = 0
 
 
 ## M4b: a client's arena for drawing (CombatView): the map's data and the shrine, never stepped; the
@@ -312,6 +317,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	map_id = data.map_id
 	safe = SafeZone.for_world(data)
 	rng.seed = hash([world_seed, map_id, 0xC0BA7])
+	kind_seed = hash([world_seed, map_id, Config.HERETIC_KIND_SALT])
 	heretics.clear()
 	shots.clear()
 	flasks.clear()
@@ -513,7 +519,7 @@ func on_emptied() -> void:
 		if not h.alive():
 			continue
 		if h.state == HereticSim.State.ATTACK:
-			h.cooldown = Config.HERETIC_ATTACK_COOLDOWN_TICKS
+			h.cooldown = h.cooldown_ticks()
 			count("attacks_cancelled")
 		h.has_target = false
 		h.target_id = 0
@@ -585,11 +591,14 @@ static func reviver_for(p: Player, players: Array[Player]) -> Player:
 
 # --- the heretics --------------------------------------------------------------------------------
 
-## Puts a heretic at feet `feet` (its home). Returns it.
-func spawn_heretic(feet: Vector2) -> HereticSim:
+## Puts a heretic at feet `feet` (its home). Returns it. 2-3: of kind `kind` (Config.HERETIC_KINDS), an elite with `elite` (the knife,
+## not an elite: the M4 heretic, as every caller before 2-3 put down).
+func spawn_heretic(feet: Vector2, kind: StringName = HereticSim.KNIFE, elite: bool = false) -> HereticSim:
 	var h: HereticSim = HereticSim.new()
 	h.id = next_id
 	next_id += 1
+	if kind != HereticSim.KNIFE or elite:
+		h.make(kind, elite)
 	h.pos = feet
 	h.home = feet
 	h.facing = RigData.Dir.SOUTH
@@ -657,10 +666,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 			h.state_ticks += 1
 			if h.state_ticks == Config.HERETIC_TELEGRAPH_TICKS:
 				_knife(h, players)
-			if h.state_ticks >= HereticSim.attack_ticks(h.row()):
+			if h.state_ticks >= h.attack_len():
 				h.state = HereticSim.State.CHASE
 				h.state_ticks = 0
-				h.cooldown = Config.HERETIC_ATTACK_COOLDOWN_TICKS
+				h.cooldown = h.cooldown_ticks()
 			return
 	if h.cooldown > 0:
 		h.cooldown -= 1
@@ -828,7 +837,7 @@ func heal_threat(healer_id: int, healed: Player, amount: int, players: Array[Pla
 
 
 func _in_sight(h: HereticSim, p: Player) -> bool:
-	return h.pos.distance_to(p.sim_position) <= Config.HERETIC_SIGHT_PX \
+	return h.pos.distance_to(p.sim_position) <= h.sight() \
 		and Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(p.sim_position))
 
 
@@ -852,7 +861,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
 		if Combat.melee_hits(data, h.pos, h.attack_dir, p.sim_position, Config.HERETIC_HIT_REACH_PX, Config.HERETIC_HIT_ARC_DEG):
-			var ev: int = p.take_hit(Config.HERETIC_DAMAGE, true)  # M7a: armour (offline, Player.gear_on) takes its part off
+			var ev: int = p.take_hit(h.num_i("damage"), true)  # M7a: armour (offline, Player.gear_on) takes its part off. 2-3: the kind's
 			if ev & PlayerSim.HURT:
 				count("player_hits")
 			else:
@@ -1503,11 +1512,11 @@ func _age_bursts(players: Array[Player]) -> void:
 
 # --- M9b: the weapon skills and signatures that work here -----------------------------------------------------
 
-## M9b: heretic `h`'s walking speed now (Config.HERETIC_SPEED, less its slow while slowed).
+## M9b: heretic `h`'s walking speed now (Config.HERETIC_SPEED, less its slow while slowed). 2-3: its kind's (the knife's = HERETIC_SPEED).
 static func heretic_speed(h: HereticSim) -> float:
 	if not h.slowed():
-		return Config.HERETIC_SPEED
-	return Config.HERETIC_SPEED * float(100 - clampi(h.slow_pct, 0, 100)) / 100.0
+		return h.base_speed()
+	return h.base_speed() * float(100 - clampi(h.slow_pct, 0, 100)) / 100.0
 
 
 ## M9b (Config.SKILL_STUN_CANCELS_ATTACK): stuns live heretic `h` for `ticks` (a second stun keeps the longer). An attack under way
@@ -1519,7 +1528,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 	if h.state == HereticSim.State.ATTACK and Config.SKILL_STUN_CANCELS_ATTACK:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE
 		h.state_ticks = 0
-		h.cooldown = Config.HERETIC_ATTACK_COOLDOWN_TICKS
+		h.cooldown = h.cooldown_ticks()
 		count("attacks_stunned")
 	elif h.state == HereticSim.State.HURT:
 		h.state = HereticSim.State.CHASE if h.has_target else HereticSim.State.IDLE

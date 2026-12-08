@@ -13,8 +13,23 @@ extends RefCounted
 ## Sheets (03-pixel/prompts.md 13차 "M4에 넘길 것"): rows south / east / north, west = east mirrored; walk
 ## 6, idle 4, hurt 6, death 7 frames in 32 cells (feet y=31, first column 0); attack 8 frames in 64 cells
 ## (feet y=47, the body at (16, 16), column 0 = the start picture, play from column 1).
+##
+## 2-3 (● gameplay-design §9 R70, Config.HERETIC_KINDS; offline until 2-4: Arena.kinds_on): `kind` and `elite`. A bare HereticSim.new() is the
+## knife heretic (the M4 one, its numbers the HERETIC_* rows), not an elite: what a session's host and its clients keep making. The other
+## kinds use the same states (the wire's three bits, the save's range): their own phases live inside ATTACK (the crossbow's aim and shot,
+## the firebomb's wind-up and throw, the flagellant's crouch and charge, the priest's cast) and CHASE (keeping a distance, backing off,
+## fleeing); a flagellant that runs into a wall is stunned (Arena.stun_heretic). Until each kind has its own sheets they play the knife's.
 
 enum State { IDLE, CHASE, ATTACK, HURT, EDGE, RETURN, DEAD }
+const KNIFE: StringName = &"knife"
+const CROSSBOW: StringName = &"crossbow"
+const FIREBOMB: StringName = &"firebomb"
+const FLAGELLANT: StringName = &"flagellant"
+const PRIEST: StringName = &"priest"
+## The priest's cast: a heal or a shield (cast_kind).
+enum Cast { HEAL, SHIELD }
+## IMPL (2-3): a charging flagellant steps its walk frames this many ticks each (it runs about four times its walking speed).
+const CHARGE_FRAME_TICKS: int = 3
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
@@ -73,6 +88,95 @@ var lit_out: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
+## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; never sent: a session's are knives).
+var kind: StringName = KNIFE
+var elite: bool = false
+## 2-3 (the host's AI only, not sent; cleared when its map empties): what an attack locked when it started: the firebomb's landing spot,
+## the priest's cast (on whom, a heal or a shield), the elite's extra blows left (the crossbow's bolts, the firebomb's flask, the
+## flagellant's charge), how far a charge has gone (px) and the players it passed while they dodged (node instance ids).
+var attack_at: Vector2 = Vector2.ZERO
+var cast_on: int = 0
+var cast_kind: int = Cast.HEAL
+var extra_left: int = 0
+var charge_px: float = 0.0
+var charge_passed: Dictionary[int, bool] = {}
+## 2-3: a priest's shield on it: the damage it still absorbs and the ticks it lasts (gone when its map empties).
+var shield: int = 0
+var shield_ticks: int = 0
+
+
+## 2-3: kind `k`'s number `key` (Config.HERETIC_KINDS; 0 when the row has none).
+static func kind_num(k: StringName, key: String) -> float:
+	var row: Dictionary = Config.HERETIC_KINDS.get(k, Config.HERETIC_KINDS[KNIFE])
+	var v: float = row.get(key, 0.0)
+	return v
+
+
+func num(key: String) -> float:
+	return kind_num(kind, key)
+
+
+func num_i(key: String) -> int:
+	return roundi(kind_num(kind, key))
+
+
+## 2-3: its full HP (the kind's; an elite's Config.HERETIC_ELITE_HP_PCT percent of it). The knife's = Config.HERETIC_HP.
+func max_hp() -> int:
+	var base: int = num_i("hp")
+	return base * Config.HERETIC_ELITE_HP_PCT / 100 if elite else base
+
+
+## 2-3: it becomes kind `k` (an elite with `is_elite`) at its full HP.
+func make(k: StringName, is_elite: bool) -> void:
+	kind = k if Config.HERETIC_KINDS.has(k) else KNIFE
+	elite = is_elite
+	hp = max_hp()
+
+
+## 2-3: its walking speed unslowed (the knife's = Config.HERETIC_SPEED), its sight (Config.HERETIC_SIGHT_PX), its telegraph and its
+## cooldown after an attack (Config.HERETIC_TELEGRAPH_TICKS, HERETIC_ATTACK_COOLDOWN_TICKS).
+func base_speed() -> float:
+	return num("speed")
+
+
+func sight() -> float:
+	return num("sight_px")
+
+
+func telegraph() -> int:
+	return num_i("telegraph")
+
+
+func cooldown_ticks() -> int:
+	return num_i("cooldown")
+
+
+## 2-3: how long an attack it starts lasts (ticks): the knife's the M4 swing (attack_ticks; an elite's second slash later), the crossbow's
+## and the firebomb's its telegraph, its extra blows and its recover, the priest's its telegraph and recover. The flagellant's charge
+## ends by itself (Arena): its crouch counts here.
+func attack_len() -> int:
+	match kind:
+		KNIFE:
+			return attack_ticks(row()) + (num_i("elite_gap") if elite else 0)
+		CROSSBOW:
+			return telegraph() + (num_i("elite_gap") * (num_i("elite_shots") - 1) if elite else 0) + num_i("recover")
+		FIREBOMB:
+			return telegraph() + (num_i("elite_gap") if elite else 0) + num_i("recover")
+	return telegraph() + num_i("recover")
+
+
+## 2-3: a charging flagellant (past its crouch).
+func charging() -> bool:
+	return kind == FLAGELLANT and state == State.ATTACK and state_ticks > telegraph()
+
+
+## 2-3: the crossbow aiming (its aim line shows), the firebomb winding up (its landing ring), the flagellant crouching, the priest casting.
+func telegraphing() -> bool:
+	return state == State.ATTACK and state_ticks < telegraph() and alive() and not stunned()
+
+
+func shielded() -> bool:
+	return alive() and shield > 0
 
 
 func alive() -> bool:
@@ -96,11 +200,15 @@ static func attack_ticks(r: int) -> int:
 ## The attack frame shown `t` ticks into an attack in row `r`: the frames before the hit frame at the
 ## attack frame time, the last of them held until the telegraph ends, then on from the hit frame.
 static func attack_frame(r: int, t: int) -> int:
+	return attack_frame_at(r, t, Config.HERETIC_TELEGRAPH_TICKS)
+
+
+## 2-3: attack_frame for a telegraph of `tel` ticks (the other kinds' on the knife's sheet).
+static func attack_frame_at(r: int, t: int, tel: int) -> int:
 	var pre: int = hit_frame(r)
-	if t < Config.HERETIC_TELEGRAPH_TICKS:
+	if t < tel:
 		return mini(t / Config.HERETIC_ATTACK_FRAME_TICKS, maxi(pre - 1, 0))
-	return mini(pre + (t - Config.HERETIC_TELEGRAPH_TICKS) / Config.HERETIC_ATTACK_FRAME_TICKS,
-		FRAME_COUNTS[Anim.ATTACK] - 1)
+	return mini(pre + (t - tel) / Config.HERETIC_ATTACK_FRAME_TICKS, FRAME_COUNTS[Anim.ATTACK] - 1)
 
 
 static func hurt_ticks() -> int:
@@ -117,7 +225,7 @@ func anim() -> int:
 		return Anim.HURT
 	match state:
 		State.ATTACK:
-			return Anim.ATTACK
+			return Anim.WALK if charging() else Anim.ATTACK  # 2-3: a charge runs
 		State.HURT:
 			return Anim.HURT
 		State.DEAD:
@@ -130,7 +238,16 @@ func frame() -> int:
 		return Config.SKILL_STUN_FRAME
 	match state:
 		State.ATTACK:
-			return attack_frame(row(), state_ticks)
+			if charging():
+				return (state_ticks / CHARGE_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
+			if kind == KNIFE and not elite:
+				return attack_frame(row(), state_ticks)
+			# 2-3: another kind's telegraph on the knife's sheet; an elite's next blow plays the swing again from its hit frame.
+			var tel: int = telegraph()
+			var t: int = state_ticks
+			if t >= tel and blows() > 1:
+				t -= mini((t - tel) / maxi(num_i("elite_gap"), 1), blows() - 1) * num_i("elite_gap")
+			return attack_frame_at(row(), t, tel)
 		State.HURT:
 			return mini(state_ticks / Config.HERETIC_HURT_FRAME_TICKS, FRAME_COUNTS[Anim.HURT] - 1)
 		State.DEAD:
@@ -138,6 +255,18 @@ func frame() -> int:
 	if walking:
 		return (clock / WALK_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
 	return (clock / IDLE_FRAME_TICKS) % FRAME_COUNTS[Anim.IDLE]
+
+
+## 2-3: the blows one attack lands: one; an elite knife's two, an elite crossbow's elite_shots bolts, an elite firebomb's two flasks.
+func blows() -> int:
+	if not elite:
+		return 1
+	match kind:
+		KNIFE, FIREBOMB:
+			return 2
+		CROSSBOW:
+			return maxi(num_i("elite_shots"), 1)
+	return 1
 
 
 ## The knife is out (the telegraph and the swing): every attack frame but the start picture's.
@@ -151,7 +280,8 @@ func finished() -> bool:
 
 
 func describe() -> String:
-	return "heretic %d %s hp=%d at %.1f,%.1f facing=%s" % [id, STATE_NAMES[state], hp, pos.x, pos.y,
+	var what: String = "" if kind == KNIFE and not elite else " %s%s" % [kind, " elite" if elite else ""]  # 2-3
+	return "heretic %d%s %s hp=%d at %.1f,%.1f facing=%s" % [id, what, STATE_NAMES[state], hp, pos.x, pos.y,
 		RigData.DIR_NAMES[facing]]
 
 
@@ -189,8 +319,10 @@ func slowed() -> bool:
 	return alive() and slow_ticks > 0 and slow_pct > 0
 
 
-## M9b: no stun, no slow (a death, the map emptying).
+## M9b: no stun, no slow (a death, the map emptying). 2-3: and no priest's shield.
 func end_skill_effects() -> void:
 	stun_ticks = 0
 	slow_pct = 0
 	slow_ticks = 0
+	shield = 0
+	shield_ticks = 0

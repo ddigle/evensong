@@ -99,8 +99,9 @@ func show_sim(h: HereticSim) -> void:
 	body.region_rect = Rect2(frame_rect(anim, row, frame))
 	body.position = Vector2(cell_offset(anim))
 	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else Color.WHITE
-	var ratio: float = float(h.hp) / Config.HERETIC_HP
-	bar.visible = h.alive() and h.hp < Config.HERETIC_HP
+	var full: int = maxi(h.max_hp(), 1)  # 2-3: the kind's (an elite's) full HP; the knife's = Config.HERETIC_HP
+	var ratio: float = float(h.hp) / full
+	bar.visible = h.alive() and h.hp < full
 	var kinds: Array[int] = []
 	if h.alive() and h.poisoned():
 		kinds.append(EffectMarks.Kind.POISON)
