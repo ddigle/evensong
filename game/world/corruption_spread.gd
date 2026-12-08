@@ -1,6 +1,6 @@
 class_name CorruptionSpread
 extends RefCounted
-## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 corruption spread"; offline only until 2-4): corruption
+## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 (the corruption's slow spread)"; offline only until 2-4): corruption
 ## creeping over the surface from its sources, one tile at a time.
 ##
 ## The sources (`sources`): the surface round the dungeon entrance (Kind.ENTRANCE, its land CORRUPTION = ENTRANCE_ZONE), active while the
