@@ -1442,7 +1442,7 @@ const DAY_START_TICKS: int = 0
 ## faint warm disc that still shows the safe radius on the painted colours; ALTAR_LIGHT_ENERGY at dusk; ALTAR_LIGHT_NIGHT_ENERGY at night),
 ## and the torches' and lanterns' lights scale from nothing by day to their own energy from half way through the dusk on.
 const DAY_COLOR: Color = Color(1.0, 1.0, 1.0)
-const NIGHT_COLOR: Color = Color(0.22, 0.18, 0.16)
+const NIGHT_COLOR: Color = Color(0.28, 0.23, 0.20)
 const ALTAR_LIGHT_DAY_ENERGY: float = 0.18
 const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 
