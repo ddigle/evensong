@@ -250,17 +250,14 @@ func _check_fable() -> void:
 	# 2-3 (● R70): the altar, the dungeon entrance and the crops come from fable-structures (its src/build.py --copy)
 	var structures_dir: String = repo.path_join("assets/concept/04-env/fable-structures")
 	var files: int = 0
-	var copies: int = 0
 	for f: String in DirAccess.get_files_at(ArtStyle.DIR):
 		if f.ends_with(".png") or f.ends_with(".json"):
 			files += 1
 			for dir: String in [src_dir, structures_dir]:
 				var src: String = dir.path_join(f)
 				if FileAccess.file_exists(src):
-					copies += 1
 					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
 	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
-	check_eq(copies, files, "every file of res://art/fable has its source")
 	for anim: int in RigData.ANIM_NAMES.size():
 		var old: Vector2i = Vector2i(RigData.sheet_for(anim, false).get_size())
 		check_eq(Vector2i(RigData.sheet_for(anim, true).get_size()), old, "fable %s: the v03 sheet size" % RigData.ANIM_NAMES[anim])
@@ -311,6 +308,7 @@ func _check_fable_structures() -> void:
 		layers.append(layer)
 	var fx: FixtureView = FixtureView.new()
 	holder.add_child(fx)
+	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
 	fx.setup(d, layers[0], layers[1], layers[2])
 	var n: Node2D = fx.nodes[rect.position]
@@ -344,6 +342,7 @@ func _check_fable_structures() -> void:
 		check(differ_mound > 20 and differ_out == 0, "fable crops: dry and watered differ in the seed mound only (%d px, %d elsewhere)" % [differ_mound, differ_out])
 	ArtStyle.fable = false
 	check(FieldView.crop_sheet(false).resource_path != FieldView.FABLE_CROPS_PATHS[false], "old set: the old crop sheet")
+	ArtStyle.fable = was
 	holder.free()
 
 

@@ -2,7 +2,7 @@
 
 시작 마을 화면에 기존 화풍으로 남아 있던 셋을 새 화풍(fable-surface와 같은 북극성 팔레트)으로 다시 그렸다. `ArtStyle.fable`일 때만 쓰고, 기존 그림 세트는 바이트 그대로다.
 
-- 도구: PixelLab MCP. 생성 3회 호출 = 30 generations (2026-12-09). 다운로드 URL은 적지 않는다
+- 도구: PixelLab MCP. 생성 3회 호출 = 30 generations (2026-12-09). 같은 시간 계정 잔액은 1183 → 1123(60)인데, 나머지 30은 다른 작업의 job 셋(66a5fa01·da4c5cdb·e8fc8954)이다. 다운로드 URL은 적지 않는다
 - 원본(생성 결과 그대로)은 `src/altar_raw`, `src/entrance_raw`, `src/crops_raw`. 게임 파일은 `src/build.py`가 이 폴더에 만들고 `--copy`로 `game/art/fable/`에 바이트 복사한다(test_actors가 md5 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → Godot `--import`
 - 레퍼런스는 우리 그림만: 제단·입구는 `../start-village/props/well.png`, 작물은 `game/art/fable/item_wild_{healing,buff,poison}_f01.png`
@@ -28,7 +28,7 @@ job `5e3852b3-eb52-465a-abcc-3d7dc5457a77`, 스타일 이미지 well.png(outline
 
 ## 3. 작물 (create_1_direction_object, 16px, 한 묶음 64칸, 10 gen)
 
-object `6b8caa21-60b9-4611-a603-ef3298181718`(review 묶음, 고르지 않음), 스타일 이미지 item_wild 셋.
+review object `6b8caa21-60b9-4611-a603-ef3298181718`(쓴 18칸을 고르고 나머지는 지웠다. 고른 칸은 태그 `fable-structures`인 새 오브젝트 18개, 원본 64칸은 `src/crops_raw`), 스타일 이미지 item_wild 셋.
 공통: "tiny crop plant for a cozy medieval farming game, front three-quarter top-down view, pixel art, 1px dark brown outline, chunky clustered shading, warm hue-shifted palette, the plant alone on a transparent background, no soil, no pot, no ground". 칸마다 종류(회복: 둥근 잎·빨간 열매 / 버프: 뾰족 잎·주황 꽃 / 독초: 톱니 겨자색 잎·녹슨 꼬투리)와 단계(새싹, 어린, 반쯤, 다 자람, 시듦, 수확 다발)를 적었다.
 
 crops_v03과 같은 112x48(줄 회복·버프·독초, 열 씨앗·성장 1~4·수확·시듦). 쓴 칸(CROP_CELLS): 회복 0,2,6,10,14,12 / 버프 16,18,22,25,29,27 / 독초 30,33,36,40,44,42. 고친 것: 밝기 215 넘는 픽셀은 215로 낮춘다(생명 쪽 상한, 제단 불꽃이 가장 밝게). 씨앗 둔덕(0열)은 새 화풍 흙 색으로 스크립트가 그리고, 물 준 시트는 둔덕만 물 준 흙 색이다.
