@@ -11,6 +11,7 @@ const DIRS: Array[String] = ["south", "east", "north", "west"]
 const WALK_FPS: float = 8.0  # PROVISIONAL: 개발 장면 걷기 속도(프레임/초), 눈으로 맞춤
 const WALK_SPEED: float = 16.0  # PROVISIONAL: 개발 장면 걷기 속도(px/초)
 const PATROL: float = 24.0  # PROVISIONAL: 걷는 마을 사람이 왕복하는 거리(px)
+const SCENE_SIZE: Vector2 = Vector2(458.0, 256.0)  # 기준 그림 크기. 화면(480x270)에서 이 밖은 검게 가린다
 
 var _walkers: Array[Dictionary] = []
 
@@ -29,6 +30,7 @@ func _ready() -> void:
 	add_child(world)
 	_build_props(layout, world)
 	_build_villagers(layout, world)
+	_mask_outside()
 
 
 func _build_ground(layout: Dictionary) -> void:
@@ -132,6 +134,18 @@ func _build_villagers(layout: Dictionary, world: Node2D) -> void:
 		world.add_child(a)
 		if i % 2 == 1:  # 둘은 길을 따라 왕복한다
 			_walkers.append({"node": a, "x0": a.position.x, "dir": 1.0})
+
+
+## 기준 그림 밖(오른쪽 22px, 아래 14px)은 조각이 잘려 보이므로 가린다. stretch aspect가 expand라 넉넉히 덮는다.
+func _mask_outside() -> void:
+	var rects: Array[Rect2] = [Rect2(SCENE_SIZE.x, -2000.0, 4000.0, 6000.0), Rect2(-2000.0, SCENE_SIZE.y, 6000.0, 4000.0)]
+	for r: Rect2 in rects:
+		var c: ColorRect = ColorRect.new()
+		c.color = Color.BLACK
+		c.position = r.position
+		c.size = r.size
+		c.z_index = 100
+		add_child(c)
 
 
 func _process(delta: float) -> void:

@@ -1,5 +1,5 @@
-# 정면 마을 재현 배치표 생성기 (scratchpad에서 돌린 그대로). 입력: 같은 폴더 기준의 rb/ (remove_background 결과, job id는 prompts.md),
-# cut2/ (cutout.py + spec*.json 결과), rb/ts_*.png·json (tileset 이미지·메타데이터). 실행: uv run --python 3.14.6 compose.py <out> --export <village_front 폴더>
+# 정면 마을 재현 배치표 생성기. 입력은 이 폴더의 rb/(remove_background 결과와 tileset 이미지·메타데이터, id는 ../../prompts.md §6)와
+# cut2/(cutout.py + spec*.json으로 오린 조각). 실행: uv run --python 3.14.6 compose.py <임시 폴더> --export ..
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageChops
 
 SCR = Path(__file__).parent
-REF = Path("C:/Dev/evensong/assets/concept/04-env/fable-draft/village_front_v01.png")
+REF = SCR.parents[1] / "village_front_v01.png"
 OUT = Path(sys.argv[1]); OUT.mkdir(parents=True, exist_ok=True)
 EXPORT = Path(sys.argv[sys.argv.index("--export") + 1]) if "--export" in sys.argv else None
 
@@ -165,6 +165,8 @@ COBBLE = {(243, 174, 148), (212, 143, 129)}
 SHADE = [([(268, 64), (292, 80), (324, 98), (324, 136), (268, 136)], 0.25),
          ([(98, 104), (184, 104), (184, 150), (150, 164), (98, 160)], 0.25),
          ([(213, 232), (247, 232), (247, 256), (213, 256)], 0.3)]
+if "--church=none" in sys.argv: SHADE = SHADE[1:]
+if "--church=rect" in sys.argv: SHADE[0] = ([(268, 78), (324, 78), (324, 134), (268, 134)], 0.25)
 # sunlit corner: light colours near the top-left, as a lighting decal
 seed = [[(x < 80 or y < 28) and rp[x, y] in LIGHT and not cv[x, y] for x in range(RW)] for y in range(RH)]
 glow_m = dilate(seed, 2)
@@ -201,14 +203,14 @@ for y in range(RH):
                 stamps.append((im, x0, y0))
 print(f"glow px {sum(map(sum, glow_m))}, decor stamps {len(stamps)} ({sum(sum(map(sum, dm)) for _ in [0])} px)")
 
-VDIR = Path("C:/Dev/evensong/assets/concept/04-env/fable-draft/villager_v02")
+VDIR = SCR.parents[1] / "villager_v02"
 VILL = [("south", 222, 167), ("south", 187, 187), ("south", 396, 193), ("south", 433, 177)]
 vill = []
 for d_, fx, fy in VILL:
     im = Image.open(VDIR / f"{d_}.png").convert("RGBA"); bb = im.getbbox()
     vill.append((im, fx - (bb[0] + bb[2]) // 2, fy - bb[3], fy))
 
-SH_DX, SH_DY, SH_A = [float(v) for v in (SCR / "shadow.txt").read_text().split()] if (SCR / "shadow.txt").exists() else (8, 4, 0.4)
+SH_DX, SH_DY, SH_A = [float(v) for v in (SCR / "shadow.txt").read_text().split()] if (SCR / "shadow.txt").exists() else (0, 0, 0)
 CASTERS = {"chapel", "cottage", "house_back_r", "house_back_c", "house_tl", "well", "altar"}
 def render(dx, dy, a):
     base = ground.copy().convert("RGBA")
@@ -253,6 +255,13 @@ side.resize((side.width * 2, side.height * 2), Image.NEAREST).save(OUT / "side.p
 d = list(diff.getdata()); cvd = list(cover.getdata())
 off = sum(v > 15 for v in d) / len(d)
 uncov = [v for v, m in zip(d, cvd) if not m]
+tile_px = [v for k, v in enumerate(d) if not cvd[k] and not glow_m[k // RW][k % RW] and not dm[k // RW][k % RW]]
+print(f"tile-rendered ground: {len(tile_px) / len(d):.1%} of frame, off there {sum(v > 15 for v in tile_px) / len(tile_px):.1%}")
+for a_ in sys.argv:
+    if a_.startswith("--box="):
+        bx = [int(t) for t in a_[6:].split(",")]
+        db = ImageChops.difference(crop.crop(bx), R.crop(bx)).convert("L")
+        print(f"box {bx}: off {sum(v > 15 for v in db.getdata()) / (db.width * db.height):.1%}, mean diff {sum(db.getdata()) / (db.width * db.height):.1f}")
 print(f"pixels off (>15): {off:.1%}; uncovered area {len(uncov) / len(d):.1%}, off there {sum(v > 15 for v in uncov) / max(1, len(uncov)):.1%}")
 
 if EXPORT:
