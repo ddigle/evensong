@@ -46,3 +46,22 @@
 
 - `mock_ground_v01.png`: 타일 두 벌과 마을 사람을 깐 480×270 화면
 - `mock_village_v02.png`: 흙길·풀 위에 소품 76개를 놓고 사람을 걷게 했다. 풀 타일은 좌우를 무작위로 뒤집었다
+
+## 6. 정면 마을 재현 (`village_front/`, Godot `game/scenes/dev/village_front.tscn`)
+
+`village_front_v01.png`을 게임 조각으로 다시 쌓았다. 만드는 법은 `village_front/src/compose.py`(배치표·타일 색 맞춤·내보내기)와 `cutout.py`(다각형 오리기)이고, 입력은 아래 id와 `src/spec*.json`이다.
+
+- 바닥: Wang 타일 4벌(create_topdown_tileset pro, 16px, 세트당 15회). 풀 base e3402d2e-5df7-4f91-9560-0144ba5df603, 흙 base f6aa0f74-0e98-42d5-a09d-2956a3d170a3, 돌바닥 base df0a64cd-9d48-4a97-9861-e1f84e617153, 물 base 4f329061-a2a1-4297-886f-cee91c9430a3. 스타일 그림은 장면에서 자른 바닥 조각이다(흙 (330,150)-(458,210), 돌 (0,190)-(210,226), 물 (270,40)-(340,160))
+
+| 파일 | tileset id | 내용 |
+|---|---|---|
+| `tiles/dg.png` | 595869ac-2233-44bf-8f47-52f7fcd3e8f9 | 흙 / 풀 |
+| `tiles/cg.png` | 8889fd53-b195-411c-a820-f4fca481ab8d | 돌바닥 / 풀 |
+| `tiles/cd.png` | a6aa92a2-0945-4cbb-93ed-cf3104f3f159 | 돌바닥 / 흙 |
+| `tiles/wg.png` | b16a3257-ae10-42fb-8bca-96eda7a39396 | 개울 / 풀 (transition 0, 굽이침 0.15). 먼저 만든 6f212fb7-a124-465a-a55e-08cc0930aeb0은 둑이 넓어 물이 가늘어져 버렸다 |
+
+- 타일 색: 내려받은 타일을 장면의 37색 팔레트로 맞추고, 풀을 한 단계 밝히고 돌 틈을 흙색으로 바꿨다(compose.py `REMAP`)
+- 소품 27개(`props/`): 장면에서 원래 자리 그대로 오렸다. 큰 것은 remove_background(1회)로 테두리만 얻고 색은 장면 픽셀을 그대로 쓴다. 참나무 19b1eda5-e1c3-4f28-b41f-14737ee185f9, 붉은 지붕 집 4b99d838-b055-498a-b211-912c85247c36, 우물 2399f119-4b4f-4bb6-bfe2-be9140f5891f, 제단 35761eb6-0962-4237-983d-1b62ee3bf973, 가로등 279a8dee-fa5f-45ab-a30b-f3ddf1d9ce7d, 다리 a5e008f7-d669-4d59-b47c-35dc3d0aa002, 벤치 ce4f2042-4ad4-4f66-86d6-fe53bc0a51ad·e8030302-b951-46e1-a156-edf95299d9f1, 상자 393fa84c-3efb-4276-b03b-52f25bfbd7b7, 장작 80f3c965-a46b-4474-bc90-0e65fba70e7e·901a3a6d-7149-45de-aa39-adea4b3f4cda·4b7d8912-b089-408e-bf42-6aa0e88eecaf. 예배당·뒷집 셋·울타리 셋·돌담 둘·오른쪽 상자 무리·파란 지붕 모서리·나무 밑 장작·위쪽 장작·왼쪽 가장자리 나무·오른쪽 위 덤불은 다각형으로 오렸다(`src/spec*.json`, 생성 없음). 쓰지 않은 remove_background 결과 7회(예배당, 돌담 둘, 뒷집 둘, 오른쪽 상자, 파란 지붕 모서리)는 버렸다. 돌담 둘·가장자리 나무·덤불은 둘레의 풀까지 함께 오린 것이라 다른 자리에는 그대로 못 쓴다
+- 바닥 장식 61개(`decor.png` 한 장, 자리는 `layout.json`)와 왼쪽 햇빛(`glow.png`)은 장면 픽셀에서 자동으로 뽑았다(생성 없음). 그늘 3곳(예배당 오른쪽, 나무 밑, 돌담 틈)은 엔진의 반투명 검은 다각형이다
+- 비교(480×270 화면의 왼쪽 위 458×256, 픽셀 차 15 초과 비율): 1차 25.3% → 2차 22.0% → 3차 19.5%. 2차 뒤에 검토자 한 명이 차이 목록을 냈고 3차에 반영했다
+- 마을 사람 `villager_v02/`: create_character v3 + 레퍼런스(장면 (426,155)-(445,183)의 마을 사람을 오리고 머리 윗줄을 손으로 둥글게 함, `ref_south_from_scene.png`), 32px 4방향 1회, character 4f33863d-0edf-4bd2-80bc-72eb6e8c7d69. 걷기 walking-6-frames 4방향 4회, group 182d4477-da10-4c0e-a8ff-5bf392074daf. 남쪽만 장면 크기(17px)이고 나머지 방향과 남쪽 걷기는 4~5px 크다
