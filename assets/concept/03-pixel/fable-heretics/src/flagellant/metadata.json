@@ -1,0 +1,167 @@
+{
+  "group_id": "cc010915-9ffd-4749-a18c-7ad2a1396ac2",
+  "states": [
+    {
+      "character": {
+        "id": "538b5bbd-5063-4c97-9245-da5067a28630",
+        "name": "Idle",
+        "prompt": "small chibi flagellant zealot, two heads tall, hunched, big round bald ash-grey head with a ragged blood-red cloth blindfold, bare ash-grey chest with a few dark red welts and a rope tied across it, rough dark brown sackcloth skirt to the knees tied with rope, bare grey feet, holding a short thick dark leather whip with three knotted tails hanging beside the right leg, thick dark brown outline, chunky flat shading with big flat colour areas, grim muted colours, few colours",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-08T13:53:48.520546+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {
+          "windup": {
+            "east": [
+              "Idle/animations/windup/east/frame_000.png",
+              "Idle/animations/windup/east/frame_001.png",
+              "Idle/animations/windup/east/frame_002.png",
+              "Idle/animations/windup/east/frame_003.png",
+              "Idle/animations/windup/east/frame_004.png"
+            ],
+            "north": [
+              "Idle/animations/windup/north/frame_000.png",
+              "Idle/animations/windup/north/frame_001.png",
+              "Idle/animations/windup/north/frame_002.png",
+              "Idle/animations/windup/north/frame_003.png",
+              "Idle/animations/windup/north/frame_004.png"
+            ],
+            "south": [
+              "Idle/animations/windup/south/frame_000.png",
+              "Idle/animations/windup/south/frame_001.png",
+              "Idle/animations/windup/south/frame_002.png",
+              "Idle/animations/windup/south/frame_003.png",
+              "Idle/animations/windup/south/frame_004.png"
+            ]
+          },
+          "hurt": {
+            "east": [
+              "Idle/animations/hurt/east/frame_000.png",
+              "Idle/animations/hurt/east/frame_001.png",
+              "Idle/animations/hurt/east/frame_002.png",
+              "Idle/animations/hurt/east/frame_003.png",
+              "Idle/animations/hurt/east/frame_004.png",
+              "Idle/animations/hurt/east/frame_005.png"
+            ],
+            "south": [
+              "Idle/animations/hurt/south/frame_000.png",
+              "Idle/animations/hurt/south/frame_001.png",
+              "Idle/animations/hurt/south/frame_002.png",
+              "Idle/animations/hurt/south/frame_003.png",
+              "Idle/animations/hurt/south/frame_004.png",
+              "Idle/animations/hurt/south/frame_005.png"
+            ],
+            "north": [
+              "Idle/animations/hurt/north/frame_000.png",
+              "Idle/animations/hurt/north/frame_001.png",
+              "Idle/animations/hurt/north/frame_002.png",
+              "Idle/animations/hurt/north/frame_003.png",
+              "Idle/animations/hurt/north/frame_004.png",
+              "Idle/animations/hurt/north/frame_005.png"
+            ]
+          },
+          "walk": {
+            "south": [
+              "Idle/animations/walk/south/frame_000.png",
+              "Idle/animations/walk/south/frame_001.png",
+              "Idle/animations/walk/south/frame_002.png",
+              "Idle/animations/walk/south/frame_003.png",
+              "Idle/animations/walk/south/frame_004.png",
+              "Idle/animations/walk/south/frame_005.png"
+            ],
+            "east": [
+              "Idle/animations/walk/east/frame_000.png",
+              "Idle/animations/walk/east/frame_001.png",
+              "Idle/animations/walk/east/frame_002.png",
+              "Idle/animations/walk/east/frame_003.png",
+              "Idle/animations/walk/east/frame_004.png",
+              "Idle/animations/walk/east/frame_005.png"
+            ],
+            "north": [
+              "Idle/animations/walk/north/frame_000.png",
+              "Idle/animations/walk/north/frame_001.png",
+              "Idle/animations/walk/north/frame_002.png",
+              "Idle/animations/walk/north/frame_003.png",
+              "Idle/animations/walk/north/frame_004.png",
+              "Idle/animations/walk/north/frame_005.png"
+            ]
+          },
+          "death": {
+            "north": [
+              "Idle/animations/death/north/frame_000.png",
+              "Idle/animations/death/north/frame_001.png",
+              "Idle/animations/death/north/frame_002.png",
+              "Idle/animations/death/north/frame_003.png",
+              "Idle/animations/death/north/frame_004.png",
+              "Idle/animations/death/north/frame_005.png",
+              "Idle/animations/death/north/frame_006.png"
+            ],
+            "east": [
+              "Idle/animations/death/east/frame_000.png",
+              "Idle/animations/death/east/frame_001.png",
+              "Idle/animations/death/east/frame_002.png",
+              "Idle/animations/death/east/frame_003.png",
+              "Idle/animations/death/east/frame_004.png",
+              "Idle/animations/death/east/frame_005.png",
+              "Idle/animations/death/east/frame_006.png"
+            ],
+            "south": [
+              "Idle/animations/death/south/frame_000.png",
+              "Idle/animations/death/south/frame_001.png",
+              "Idle/animations/death/south/frame_002.png",
+              "Idle/animations/death/south/frame_003.png",
+              "Idle/animations/death/south/frame_004.png",
+              "Idle/animations/death/south/frame_005.png",
+              "Idle/animations/death/south/frame_006.png"
+            ]
+          },
+          "charge": {
+            "south": [
+              "Idle/animations/charge/south/frame_000.png",
+              "Idle/animations/charge/south/frame_001.png",
+              "Idle/animations/charge/south/frame_002.png",
+              "Idle/animations/charge/south/frame_003.png",
+              "Idle/animations/charge/south/frame_004.png",
+              "Idle/animations/charge/south/frame_005.png"
+            ],
+            "north": [
+              "Idle/animations/charge/north/frame_000.png",
+              "Idle/animations/charge/north/frame_001.png",
+              "Idle/animations/charge/north/frame_002.png",
+              "Idle/animations/charge/north/frame_003.png",
+              "Idle/animations/charge/north/frame_004.png",
+              "Idle/animations/charge/north/frame_005.png"
+            ],
+            "east": [
+              "Idle/animations/charge/east/frame_000.png",
+              "Idle/animations/charge/east/frame_001.png",
+              "Idle/animations/charge/east/frame_002.png",
+              "Idle/animations/charge/east/frame_003.png",
+              "Idle/animations/charge/east/frame_004.png",
+              "Idle/animations/charge/east/frame_005.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-08T14:17:41.177216"
+}
