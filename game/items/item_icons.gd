@@ -17,8 +17,8 @@ extends RefCounted
 ## gold, and the collection panel's tally and benefit marks (no item: image_from_map).
 ## 2-3 (● R70, ArtStyle.fable): every item has a new-set icon, FABLE_DIR + "<id>_f01.png" (16x16, assets/concept/05-ui/fable-icons,
 ## src/build.py --copy): the mushrooms and stones are their fable world pictures byte for byte, the tier-1 weapons their base's icon
-## with a brighter blade and a gold tier mark. Everything above is the old set (unchanged); the code pictures that are no item (the
-## altar upgrade row, the collection marks) keep their old look in both sets.
+## with its wood turned iron, its iron brighter and a gold tier mark. Everything above is the old set (unchanged); the code
+## pictures that are no item (the altar upgrade row, the collection marks) keep their old look in both sets.
 
 const SIZE: int = 16
 const FABLE_DIR: String = "res://art/fable/icons/"
