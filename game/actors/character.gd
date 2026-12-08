@@ -110,7 +110,8 @@ func set_class_id(value: String) -> void:
 func set_colors(hair: int, outfit: int) -> void:
 	hair_color = BodyColors.hair_index(hair)
 	outfit_color = BodyColors.outfit_index(outfit)
-	body.material = BodyColors.material(hair_color, outfit_color)
+	# 2-2b: the presets swap the old body's colour groups; the front-village body has none yet (ArtStyle, PROVISIONAL)
+	body.material = null if ArtStyle.fable else BodyColors.material(hair_color, outfit_color)
 
 
 func set_direction(value: RigData.Dir) -> void:

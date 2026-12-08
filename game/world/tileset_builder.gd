@@ -16,6 +16,8 @@ extends RefCounted
 ##   10..13  grass variants          tiles_grass_var_1..4_v02.png
 ##   20..21  soil variants           tiles_soil_var_1..2_v01.png
 ##   30..32  ash variants            tiles_ash_var_1..3_v02.png
+## 2-2b (● R67): build_surface(true) makes the same sources with the same terrain ids from the front-village set in
+## res://art/fable/ (ArtStyle, FABLE_FILES) and is saved as SURFACE_FABLE_PATH; GroundView loads the one ArtStyle picks.
 ##
 ## The dungeon TileSet (M3a, build_dungeon, res://world/tilesets/dungeon.tres) comes from the 04-env
 ## cliff tileset (corners lower / upper / transition = floor / wall / wall face, world/walls.gd):
@@ -26,6 +28,7 @@ extends RefCounted
 
 const ART_DIR: String = "res://art/tiles/"
 const SURFACE_PATH: String = "res://world/tilesets/surface.tres"
+const SURFACE_FABLE_PATH: String = "res://world/tilesets/surface_fable.tres"
 const DUNGEON_PATH: String = "res://world/tilesets/dungeon.tres"
 const DATA_CORNERS: String = "corners"
 const DATA_NAME: String = "name"
@@ -58,6 +61,20 @@ const SOIL_VARIANTS: PackedStringArray = ["tiles_soil_var_1_v01.png", "tiles_soi
 const ASH_VARIANTS: PackedStringArray = [
 	"tiles_ash_var_1_v02.png", "tiles_ash_var_2_v02.png", "tiles_ash_var_3_v02.png",
 ]
+## 2-2b: the surface's files per picture set (folder, Wang sets, variants).
+const OLD_FILES: Dictionary = {
+	"dir": ART_DIR, "soil_png": GRASS_SOIL_PNG, "soil_json": GRASS_SOIL_JSON, "ash_png": GRASS_ASH_PNG,
+	"ash_json": GRASS_ASH_JSON, "grass": GRASS_VARIANTS, "soil": SOIL_VARIANTS, "ash": ASH_VARIANTS,
+}
+const FABLE_GRASS: PackedStringArray = ["tiles_grass_var_1_f01.png", "tiles_grass_var_2_f01.png", "tiles_grass_var_3_f01.png",
+	"tiles_grass_var_4_f01.png"]
+const FABLE_SOIL: PackedStringArray = ["tiles_soil_var_1_f01.png", "tiles_soil_var_2_f01.png"]
+const FABLE_ASH: PackedStringArray = ["tiles_ash_var_1_f01.png", "tiles_ash_var_2_f01.png", "tiles_ash_var_3_f01.png"]
+const FABLE_FILES: Dictionary = {
+	"dir": ArtStyle.DIR, "soil_png": "tiles_grass-soil_f01.png", "soil_json": "tiles_grass-soil_f01.json",
+	"ash_png": "tiles_grass-ash_f01.png", "ash_json": "tiles_grass-ash_f01.json",
+	"grass": FABLE_GRASS, "soil": FABLE_SOIL, "ash": FABLE_ASH,
+}
 const CORNER_NAMES: PackedStringArray = ["NW", "NE", "SW", "SE"]
 
 
@@ -122,7 +139,18 @@ static func read_pixellab(json_path: String, terrain_map: Dictionary[String, int
 	return out
 
 
-static func build_surface() -> TileSet:
+## The surface TileSet's path for a picture set (2-2b).
+static func surface_path(fable: bool) -> String:
+	return SURFACE_FABLE_PATH if fable else SURFACE_PATH
+
+
+static func build_surface(fable: bool = false) -> TileSet:
+	var f: Dictionary = FABLE_FILES if fable else OLD_FILES
+	var dir: String = f["dir"]
+	var soil_png: String = f["soil_png"]
+	var soil_json: String = f["soil_json"]
+	var ash_png: String = f["ash_png"]
+	var ash_json: String = f["ash_json"]
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
 	ts.add_custom_data_layer()
@@ -135,18 +163,18 @@ static func build_surface() -> TileSet:
 	var soil_map: Dictionary[String, int] = {"lower": Terrain.SOIL, "upper": Terrain.GRASS}
 	var ash_map: Dictionary[String, int] = {"lower": Terrain.ASH, "upper": Terrain.GRASS}
 	var used_keys: Dictionary[int, bool] = {}
-	var ok: bool = _add_wang_source(ts, SRC_GRASS_SOIL, "grass_soil", GRASS_SOIL_PNG, GRASS_SOIL_JSON, soil_map,
-		used_keys)
-	ok = ok and _add_wang_source(ts, SRC_GRASS_ASH, "grass_ash", GRASS_ASH_PNG, GRASS_ASH_JSON, ash_map, used_keys)
-	for i: int in GRASS_VARIANTS.size():
-		ok = ok and _add_variant_source(ts, SRC_GRASS_VARIANTS + i, "grass_var/%d" % (i + 1), GRASS_VARIANTS[i],
-			Terrain.GRASS)
-	for i: int in SOIL_VARIANTS.size():
-		ok = ok and _add_variant_source(ts, SRC_SOIL_VARIANTS + i, "soil_var/%d" % (i + 1), SOIL_VARIANTS[i],
-			Terrain.SOIL)
-	for i: int in ASH_VARIANTS.size():
-		ok = ok and _add_variant_source(ts, SRC_ASH_VARIANTS + i, "ash_var/%d" % (i + 1), ASH_VARIANTS[i],
-			Terrain.ASH)
+	var ok: bool = _add_wang_source(ts, SRC_GRASS_SOIL, "grass_soil", soil_png, soil_json, soil_map,
+		used_keys, dir)
+	ok = ok and _add_wang_source(ts, SRC_GRASS_ASH, "grass_ash", ash_png, ash_json, ash_map, used_keys, dir)
+	var groups: Array[Array] = [[SRC_GRASS_VARIANTS, "grass", Terrain.GRASS], [SRC_SOIL_VARIANTS, "soil", Terrain.SOIL],
+		[SRC_ASH_VARIANTS, "ash", Terrain.ASH]]
+	for g: Array in groups:
+		var first: int = g[0]
+		var key: String = g[1]
+		var terrain: int = g[2]
+		var files: PackedStringArray = f[key]
+		for i: int in files.size():
+			ok = ok and _add_variant_source(ts, first + i, "%s_var/%d" % [key, i + 1], files[i], terrain, dir)
 	return ts if ok else null
 
 
@@ -208,19 +236,19 @@ static func _new_atlas(ts: TileSet, source_id: int, texture: Texture2D, unique_i
 	return source
 
 
-static func _load_texture(file: String) -> Texture2D:
-	var texture: Texture2D = load(ART_DIR + file) as Texture2D
+static func _load_texture(file: String, dir: String = ART_DIR) -> Texture2D:
+	var texture: Texture2D = load(dir + file) as Texture2D
 	if texture == null:
-		push_error("TilesetBuilder: cannot load %s%s (run --import first)" % [ART_DIR, file])
+		push_error("TilesetBuilder: cannot load %s%s (run --import first)" % [dir, file])
 	return texture
 
 
 static func _add_wang_source(ts: TileSet, source_id: int, name: String, png: String, json: String,
-		terrain_map: Dictionary[String, int], used_keys: Dictionary[int, bool]) -> bool:
-	var texture: Texture2D = _load_texture(png)
+		terrain_map: Dictionary[String, int], used_keys: Dictionary[int, bool], dir: String = ART_DIR) -> bool:
+	var texture: Texture2D = _load_texture(png, dir)
 	if texture == null:
 		return false
-	var tiles: Array[WangTileInfo] = read_pixellab(ART_DIR + json, terrain_map)
+	var tiles: Array[WangTileInfo] = read_pixellab(dir + json, terrain_map)
 	if tiles.is_empty():
 		return false
 	var source: TileSetAtlasSource = _new_atlas(ts, source_id, texture, "wang_" + name)
@@ -237,8 +265,9 @@ static func _add_wang_source(ts: TileSet, source_id: int, name: String, png: Str
 	return true
 
 
-static func _add_variant_source(ts: TileSet, source_id: int, name: String, png: String, terrain: int) -> bool:
-	var texture: Texture2D = _load_texture(png)
+static func _add_variant_source(ts: TileSet, source_id: int, name: String, png: String, terrain: int,
+		dir: String = ART_DIR) -> bool:
+	var texture: Texture2D = _load_texture(png, dir)
 	if texture == null:
 		return false
 	var source: TileSetAtlasSource = _new_atlas(ts, source_id, texture, "variant_" + name.replace("/", "_"))

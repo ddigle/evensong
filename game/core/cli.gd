@@ -22,6 +22,9 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
+	if options.fable_art:
+		ArtStyle.fable = true  # 2-2b: before anything is drawn (the start menu's setting can also turn it on)
+		ArtStyle.forced = true
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:

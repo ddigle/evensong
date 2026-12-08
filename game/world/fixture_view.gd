@@ -117,6 +117,14 @@ const TREE: Texture2D = preload("res://art/env/tree_v02.png")
 const STUMP: Texture2D = preload("res://art/env/stump_v01.png")
 const TREE_BOTTOM_ROW: int = 72
 const TREE_CENTRE_X: int = 32
+## 2-2b (● R67, ArtStyle.fable): the front-village oak (fable-draft props_large l0, 96x96: opaque bottom row 92, the trunk's middle
+## at the ground on column 57) and its stump (fable-surface stump_f01, the same canvas and place). The crown spreads about 3.3
+## tiles left and 2.2 right of the trunk and rises about 5.7 tiles (the old tree's clearances stay: crowns may overlap). View
+## only: every other tree (by tile) is drawn mirrored, so a forest does not repeat one picture.
+const FABLE_TREE: Texture2D = preload("res://art/fable/tree_f01.png")
+const FABLE_STUMP: Texture2D = preload("res://art/fable/stump_f01.png")
+const FABLE_TREE_BOTTOM_ROW: int = 92
+const FABLE_TREE_CENTRE_X: int = 57
 const POST: Texture2D = preload("res://art/env/prop_lantern_post_c_v03_lit.png")
 const POST_EMISSIVE: Texture2D = preload("res://art/env/prop_lantern_post_c_v03_emissive.png")
 const POST_BOTTOM_ROW: int = 46
@@ -334,13 +342,31 @@ static func tree_rest_x(c: Vector2i) -> float:
 
 ## M7b: top-left (world px) of the tree / stump picture on tile `c`.
 static func tree_origin(c: Vector2i) -> Vector2i:
+	if ArtStyle.fable:
+		var w: int = FABLE_TREE.get_width()
+		var centre: int = w - 1 - FABLE_TREE_CENTRE_X if tree_mirrored(c) else FABLE_TREE_CENTRE_X
+		return Vector2i(c.x * Config.TILE + Config.TILE / 2 - centre, (c.y + 1) * Config.TILE - 1 - FABLE_TREE_BOTTOM_ROW)
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - TREE_CENTRE_X, (c.y + 1) * Config.TILE - 1 - TREE_BOTTOM_ROW)
+
+
+## 2-2b: the tree or stump picture of the current picture set.
+static func tree_texture(stump: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_STUMP if stump else FABLE_TREE
+	return STUMP if stump else TREE
+
+
+## 2-2b: whether the tree on tile `c` is drawn mirrored (front-village set only; by tile, so it never changes).
+static func tree_mirrored(c: Vector2i) -> bool:
+	return ArtStyle.fable and WangTable.hash01(c.x, c.y) < 0.5
 
 
 func _add_tree(c: Vector2i, stump: bool) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "%s_%d_%d" % ["Stump" if stump else "Tree", c.x, c.y], foot)
-	_sprite(n, STUMP if stump else TREE, Vector2(tree_origin(c)), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	var s: Sprite2D = _sprite(n, tree_texture(stump), Vector2(tree_origin(c)), foot, Config.LIGHT_LAYER_WORLD)
+	s.name = &"Sprite"
+	s.flip_h = tree_mirrored(c)
 
 
 ## M8a: the merchant on tile `c` (a MerchantView at his feet, in the y-sorted entities).
@@ -614,7 +640,7 @@ func verify() -> Dictionary[String, int]:
 		elif grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 			want += 1
 			trees += 1  # M7b
-			var tex: Texture2D = STUMP if grid[i] == WorldData.PLACEABLE_STUMP else TREE
+			var tex: Texture2D = tree_texture(grid[i] == WorldData.PLACEABLE_STUMP)
 			if not nodes.has(c) or light_nodes.has(c) or _tree_sprite(c) == null or _tree_sprite(c).texture != tex:
 				bad += 1
 		elif grid[i] == WorldData.PLACEABLE_BAG:

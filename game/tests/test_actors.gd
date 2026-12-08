@@ -222,6 +222,7 @@ const TICK: float = 1.0 / 60.0
 
 func run() -> Array[String]:
 	_check_art()
+	_check_fable()
 	_check_anchor_table()
 	_check_layer_order()
 	_check_mirror()
@@ -237,6 +238,38 @@ func run() -> Array[String]:
 	_check_spawn_slots()
 	await _check_main_scene()
 	return failures
+
+
+## 2-2b (● R67): res://art/fable is a byte copy of assets/concept/04-env/fable-surface, and with ArtStyle.fable the rig draws the
+## new body: walk / idle from its sheets, an action as idle frame 0 at the same feet, no signature layer, no colour preset.
+func _check_fable() -> void:
+	var repo: String = ProjectSettings.globalize_path("res://").path_join("..")
+	var src_dir: String = repo.path_join("assets/concept/04-env/fable-surface")
+	var files: int = 0
+	for f: String in DirAccess.get_files_at(ArtStyle.DIR):
+		if f.ends_with(".png") or f.ends_with(".json"):
+			files += 1
+			var src: String = src_dir.path_join(f)
+			if FileAccess.file_exists(src):
+				check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of fable-surface" % f)
+	check(files >= 40, "res://art/fable holds the set (%d files)" % files)
+	ArtStyle.fable = true
+	var c: Character = Character.new()
+	c.animate = false
+	c.class_id = "paladin"
+	c.set_colors(1, 1)
+	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material == null, "fable: idle sheet, no colour preset")
+	c.walking = true
+	c.direction = RigData.Dir.NORTH
+	c.frame = 3
+	check(c.body.texture == RigData.FABLE_WALK_SHEET and c.body.region_rect == Rect2(96, 64, 32, 32), "fable: walk north frame 3")
+	c.show_action(RigData.Anim.SWORD, 2)
+	c.set_frame(2)
+	check_eq(c.body.region_rect, Rect2(0, 64, 32, 32), "fable: an action shows idle frame 0 of its row")
+	check_eq(c.body.position, Vector2(-RigData.FRAME_ORIGIN), "fable: the still stands on the same feet")
+	check(not c.signature_sprite().visible, "fable: the signature layer is hidden")
+	c.free()
+	ArtStyle.fable = false
 
 
 func _check_art() -> void:

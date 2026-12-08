@@ -17,6 +17,11 @@ var plants: Dictionary[Vector2i, Sprite2D] = {}
 var drops: Dictionary[int, Sprite2D] = {}
 
 static var _world_pictures: Dictionary[StringName, Texture2D] = {}
+## 2-2b (● R67, ArtStyle.fable): the scattered gatherables' front-village world pictures (fable-surface item_<id>_f01, 16x16 like
+## the old ones, drawn the same way). Inventory icons and drops keep the old pictures.
+const FABLE_WORLD: PackedStringArray = ["wild_healing", "wild_buff", "wild_poison", "mushroom_a", "mushroom_b", "mushroom_c",
+	"mushroom_d", "mushroom_ash", "stone_a", "stone_b", "stone_c", "stone_mossy", "stone_veined", "stone_mould"]
+static var _fable_pictures: Dictionary[StringName, Texture2D] = {}
 
 
 func _init(p_parent: Node2D) -> void:
@@ -83,6 +88,10 @@ func update_bag_cell(c: Vector2i) -> void:
 
 ## How a gatherable looks in the world (ItemDef.world_path).
 static func world_picture(id: StringName) -> Texture2D:
+	if ArtStyle.fable and FABLE_WORLD.has(String(id)):
+		if not _fable_pictures.has(id):
+			_fable_pictures[id] = load(ArtStyle.DIR + "item_%s_f01.png" % id) as Texture2D
+		return _fable_pictures[id]
 	if not _world_pictures.has(id):
 		var def: ItemDB.ItemDef = ItemDB.get_def(id)
 		_world_pictures[id] = load(def.world_path) as Texture2D if def != null and not def.world_path.is_empty() else null

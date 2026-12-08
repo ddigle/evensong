@@ -22,18 +22,20 @@ var data: WorldData
 var table: WangTable
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 
-static var _surface_table: WangTable
+## 2-2b: one table per picture set (ArtStyle.fable picks; TilesetBuilder.surface_path).
+static var _surface_tables: Dictionary[bool, WangTable] = {}
 
 
-## Loads the committed surface TileSet once and builds its lookup table.
+## Loads the committed surface TileSet of the current picture set once and builds its lookup table.
 static func surface_table() -> WangTable:
-	if _surface_table == null:
-		var ts: TileSet = load(SURFACE_TILESET) as TileSet
+	if not _surface_tables.has(ArtStyle.fable):
+		var path: String = TilesetBuilder.surface_path(ArtStyle.fable)
+		var ts: TileSet = load(path) as TileSet
 		if ts == null:
-			push_error("GroundView: cannot load %s" % SURFACE_TILESET)
+			push_error("GroundView: cannot load %s" % path)
 			return null
-		_surface_table = WangTable.from_tile_set(ts)
-	return _surface_table
+		_surface_tables[ArtStyle.fable] = WangTable.from_tile_set(ts)
+	return _surface_tables[ArtStyle.fable]
 
 
 static func chunk_of(d: Vector2i) -> Vector2i:

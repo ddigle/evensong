@@ -69,6 +69,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 ### 다시 만드는 파일
 
 - 타일셋: `art/tiles/`나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨)
 - 캐릭터 기준점 표: `art/chars/base_body_v03_*.png`나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`(생성 파일)를 커밋
 
@@ -90,6 +91,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 이름(`--world`, `--character`)을 주지 않으면 저장하지 않는다. 혼자 할 때 제단 둘레에 나머지 네 클래스가 더미로 선다
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810
+- 새 화풍(2-2b, ● R67): 설정 "그림 → 새 화풍 (시험)" 또는 `--fable-art`. 지상 바닥·나무·채집물·바닥 장식·플레이어 몸만 `art/fable/`로 바뀐다(보기만, `core/art_style.gd`). 다음에 월드를 열 때 적용된다. 행동 동작은 서 있는 그림, 상징 장비는 숨김, 몸 색 바꾸기는 꺼짐
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
 
 ### 키

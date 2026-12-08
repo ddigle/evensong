@@ -1,0 +1,83 @@
+{
+  "group_id": "ed85d437-507e-4e04-a17e-5dcc1beb977e",
+  "states": [
+    {
+      "character": {
+        "id": "fe8931d5-72c3-4e57-b018-056e8cc1c8b9",
+        "name": "Idle",
+        "prompt": "small chibi village adventurer, two heads tall, big round head with messy brown hair, simple blue-grey tunic with a brown belt, dark trousers, brown boots, thick dark brown outline, chunky flat shading",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-08T01:28:58.571060+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {
+          "idle": {
+            "east": [
+              "Idle/animations/idle/east/frame_000.png",
+              "Idle/animations/idle/east/frame_001.png",
+              "Idle/animations/idle/east/frame_002.png",
+              "Idle/animations/idle/east/frame_003.png"
+            ],
+            "south": [
+              "Idle/animations/idle/south/frame_000.png",
+              "Idle/animations/idle/south/frame_001.png",
+              "Idle/animations/idle/south/frame_002.png",
+              "Idle/animations/idle/south/frame_003.png"
+            ],
+            "north": [
+              "Idle/animations/idle/north/frame_000.png",
+              "Idle/animations/idle/north/frame_001.png",
+              "Idle/animations/idle/north/frame_002.png",
+              "Idle/animations/idle/north/frame_003.png"
+            ]
+          },
+          "walk6": {
+            "east": [
+              "Idle/animations/walk6/east/frame_000.png",
+              "Idle/animations/walk6/east/frame_001.png",
+              "Idle/animations/walk6/east/frame_002.png",
+              "Idle/animations/walk6/east/frame_003.png",
+              "Idle/animations/walk6/east/frame_004.png",
+              "Idle/animations/walk6/east/frame_005.png"
+            ],
+            "north": [
+              "Idle/animations/walk6/north/frame_000.png",
+              "Idle/animations/walk6/north/frame_001.png",
+              "Idle/animations/walk6/north/frame_002.png",
+              "Idle/animations/walk6/north/frame_003.png",
+              "Idle/animations/walk6/north/frame_004.png",
+              "Idle/animations/walk6/north/frame_005.png"
+            ],
+            "south": [
+              "Idle/animations/walk6/south/frame_000.png",
+              "Idle/animations/walk6/south/frame_001.png",
+              "Idle/animations/walk6/south/frame_002.png",
+              "Idle/animations/walk6/south/frame_003.png",
+              "Idle/animations/walk6/south/frame_004.png",
+              "Idle/animations/walk6/south/frame_005.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-08T01:41:07.466386"
+}

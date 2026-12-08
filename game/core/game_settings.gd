@@ -8,6 +8,8 @@ extends RefCounted
 ## (● R59: BGM later). Keys: each action in ACTIONS has one key or mouse button the player picks (the action's first event in the project's
 ## input map); the other events stay (the arrow keys, the wheel). Picking a key another action holds swaps the two. The development keys
 ## (F3-F9) and Esc (the pause menu) are fixed.
+## 2-2b (● R67): the picture set (ArtStyle, [art] fable = true for the front-village set; PROVISIONAL default false), read before a
+## world is drawn.
 
 const FILE_NAME: String = "settings.cfg"
 const SFX_BUS: StringName = &"Sfx"
@@ -24,6 +26,7 @@ const ACTIONS: Array[Array] = [
 
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
+var fable_art: bool = false
 ## action -> its picked event (only the ones changed from the project's).
 var keys: Dictionary[StringName, InputEvent] = {}
 var path: String = ""
@@ -48,6 +51,7 @@ static func load_from(p: String) -> GameSettings:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
+	s.fable_art = cfg.get_value("art", "fable", false) == true
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
@@ -70,6 +74,7 @@ func save() -> bool:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
+	cfg.set_value("art", "fable", fable_art)
 	for action: StringName in keys:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	return cfg.save(path) == OK
@@ -81,6 +86,7 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
+	ArtStyle.fable = fable_art or ArtStyle.forced
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
 	var picked: Array[InputEvent] = []
