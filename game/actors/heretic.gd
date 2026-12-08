@@ -9,10 +9,10 @@ extends Node2D
 ## paladin's taunt forces it. M9b: a stun mark while stunned (the hurt pose held: HereticSim.anim) and a slow mark while slowed.
 ## 2-3 (● gameplay-design §9 R70; offline). With the new picture set (ArtStyle.fable) each kind draws from its own f01 sheets (HereticArt:
 ## the manifest heretics_f01.json, the sim's phases on the sheet's columns), an elite from its _elite sheets ~1.2x (ELITE_SCALE), the
-## firebomb's flasks' glow (its _emissive masks) once more unshaded over the body like the boss's fire, a priest's shield and heal as the
-## fx_shield / fx_heal pictures. With the old set (PLACEHOLDER, the render checks' set): every kind on the knife's heretic_v02 sheets
-## (KIND_SHEETS) in its own colour (KIND_TINT) with a small code-drawn sign of its weapon, an elite ~1.2x in the elite colour on top
-## (ELITE_TINT), a shield a ring, a heal a small gold cross; the knife that is not an elite exactly as before (white, 1x, no sign).
+## firebomb's flasks' glow (its _emissive masks) once more unshaded over the body like the boss's fire. With the old set (PLACEHOLDER,
+## the render checks' set): every kind on the knife's heretic_v02 sheets (KIND_SHEETS) in its own colour (KIND_TINT) with a small
+## code-drawn sign of its weapon, an elite ~1.2x in the elite colour on top (ELITE_TINT); the knife that is not an elite exactly as before
+## (white, 1x, no sign). Either set: a priest's shield and heal on it as the fx_shield / fx_heal pictures (shaded, their glow unshaded).
 
 const SHEETS: Array[Texture2D] = [
 	preload("res://art/enemies/heretic_v02_walk.png"), preload("res://art/enemies/heretic_v02_idle.png"),
@@ -39,8 +39,6 @@ const SIGN_WOOD: Color = Color8(0x9c, 0x6a, 0x1f)
 const SIGN_FIRE: Color = Color8(0xff, 0x7a, 0x1a)
 const SIGN_BLOOD: Color = Color8(0xb8, 0x2e, 0x24)
 const SIGN_GOLD: Color = Color8(0xf4, 0xc9, 0x5d)
-const SHIELD_RING: Color = Color8(0xf4, 0xc9, 0x5d, 0xb0)
-const SHIELD_RADIUS: float = 12.0
 ## 2-3 IMPL: the shield's and the heal's pictures sit centred this far over the feet (the body's middle; an elite's ×ELITE_SCALE).
 const FX_LIFT_PX: float = 12.0
 ## IMPL: HP bar size and place (above the head, the frame top is 32 px above the feet).
@@ -51,8 +49,8 @@ const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 
 var rig: Node2D
 var body: Sprite2D
-## 2-3 (the new set): the body's glowing pixels (unshaded, the same region), and the shield's and the heal's pictures (each a shaded
-## sprite with its glow unshaded on top).
+## 2-3: the body's glowing pixels (the new set; unshaded, the same region), and the shield's and the heal's pictures (either set; each a
+## shaded sprite with its glow unshaded on top).
 var glow: Sprite2D
 var shield_fx: Node2D
 var heal_fx: Node2D
@@ -62,7 +60,6 @@ var kind_sign: Node2D
 var kind: StringName = HereticSim.KNIFE
 var elite: bool = false
 var shielded: bool = false
-var healed: bool = false
 ## 2-3: the new set's picture shown (tests read it): the manifest's anim and the sheet's column.
 var fable_anim: String = ""
 var fable_column: int = 0
@@ -205,15 +202,12 @@ func _show_old(h: HereticSim, row: int) -> void:
 	body.position = Vector2(cell_offset(anim))
 	body.modulate = Player.HIT_FLASH if h.flash_ticks > 0 else tint_of(h.kind, h.elite)
 	glow.visible = false
-	shield_fx.visible = false
-	heal_fx.visible = false
-	if h.kind != kind or h.elite != elite or h.shielded() != shielded or (h.heal_ticks > 0) != healed:
+	if h.kind != kind or h.elite != elite:
 		kind = h.kind
 		elite = h.elite
-		shielded = h.shielded()
-		healed = h.heal_ticks > 0
 		kind_sign.queue_redraw()
-	kind_sign.visible = kind != HereticSim.KNIFE or shielded or healed
+	kind_sign.visible = kind != HereticSim.KNIFE
+	_show_effects(h)
 	if kind_sign.visible:
 		kind_sign.scale = Vector2(-1.0 if RigData.is_mirrored(h.facing) else 1.0, 1.0)
 
@@ -242,8 +236,14 @@ func _show_fable(h: HereticSim, row: int) -> void:
 		glow.region_rect = body.region_rect
 		glow.position = body.position
 		glow.modulate = body.modulate
+	_show_effects(h)
+
+
+## 2-3: a priest's shield and heal on `h` (either set).
+func _show_effects(h: HereticSim) -> void:
+	shielded = h.shielded()
 	var lift: float = (ELITE_SCALE if h.elite else 1.0) * FX_LIFT_PX
-	_show_fx(shield_fx, "shield", h.shielded(), h.clock, lift)
+	_show_fx(shield_fx, "shield", shielded, h.clock, lift)
 	_show_fx(heal_fx, "heal", h.alive() and h.heal_ticks > 0, h.clock, lift)
 
 
@@ -291,14 +291,8 @@ static func tint_of(k: StringName, is_elite: bool) -> Color:
 	return c * ELITE_TINT if is_elite else c
 
 
-## 2-3: the weapon sign (beside the body, mirrored with it) and a shield's ring.
+## 2-3: the weapon sign (beside the body, mirrored with it; the old set).
 func _draw_sign() -> void:
-	if shielded:
-		kind_sign.draw_arc(Vector2(0, -10), SHIELD_RADIUS * (ELITE_SCALE if elite else 1.0), 0.0, TAU, 24, SHIELD_RING, 1.0)
-	if healed:
-		var plus: Vector2 = Vector2(-1, -30) * (ELITE_SCALE if elite else 1.0)
-		kind_sign.draw_rect(Rect2(plus + Vector2(1, 0), Vector2(1, 3)), SIGN_GOLD)
-		kind_sign.draw_rect(Rect2(plus + Vector2(0, 1), Vector2(3, 1)), SIGN_GOLD)
 	var o: Vector2 = SIGN_AT * (ELITE_SCALE if elite else 1.0)
 	match kind:
 		HereticSim.CROSSBOW:

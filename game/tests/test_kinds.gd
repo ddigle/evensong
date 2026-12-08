@@ -600,6 +600,11 @@ func _check_fable_view() -> void:
 	priest.heal_ticks = 0
 	pr.show_sim(priest)
 	check(not pr.shield_fx.visible and not pr.heal_fx.visible, "gone when they end")
+	ArtStyle.fable = false
+	priest.shield = 5
+	pr.show_sim(priest)
+	check(pr.shield_fx.visible and pr.kind_sign.visible and pr.body.texture == Heretic.SHEETS[HereticSim.Anim.IDLE],
+		"the old set: the knife's sheet and the sign, the same shield picture")
 	# The rules do not read the picture set: the same fight, drawn with either set, goes the same way.
 	var runs: Array[String] = []
 	for fable: bool in [false, true]:
@@ -619,19 +624,21 @@ func _check_fable_view() -> void:
 		root.add_child(view)
 		view.setup(a, entities)
 		var log: PackedStringArray = []
+		var bolts_seen: int = 0
+		var bolts_fx: int = 0
 		for t: int in 240:
 			ticks(a, players, 1)
 			view.sync(players)
+			for n: Node2D in view.kinds_view.bolts.values():
+				bolts_seen += 1
+				if (n.get_node(^"Sprite") as Sprite2D).texture == HereticArt.texture("fx_bolt_f01.png"):
+					bolts_fx += 1
 			if t % 10 == 0:
 				var row: String = "%d" % p.vitals.hp
 				for h: HereticSim in a.heretics:
 					row += " %d:%d:%d" % [h.state, h.state_ticks, h.hp]
 				log.append(row)
-		if fable:
-			var drawn: bool = view.kinds_view.bolts.is_empty()
-			for n: Node2D in view.kinds_view.bolts.values():
-				drawn = (n.get_node(^"Sprite") as Sprite2D).texture == HereticArt.texture("fx_bolt_f01.png")
-			check(drawn, "fable: a bolt is the fx_bolt picture")
+		check(bolts_seen > 0 and bolts_fx == bolts_seen, "a bolt is the fx_bolt picture with either set (%d/%d)" % [bolts_fx, bolts_seen])
 		view.clear()
 		runs.append("\n".join(log))
 	check(runs[0] == runs[1] and runs[0].length() > 0, "the same fight with either picture set")
