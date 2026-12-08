@@ -293,10 +293,16 @@ var _no_creatures: Array[CreatureSim] = []
 ## M12a: the boss fight on this map (null: none; offline the first dungeon's).
 var boss: BossFight = null
 ## 2-3 (offline: Main turns it on for its arenas; a session's host leaves it off until 2-4, so its heretics stay the M4 knives under the
-## constant evening): the heretic kinds and elites in the spawns (Config.HERETIC_MIX) and the elites' drops. `kind_seed`: the world
-## seed's part of a spawn's kind and elite roll (setup; no random stream: the spawn stream stays as it was).
+## constant evening): the heretic kinds and elites in the spawns (Config.HERETIC_MIX), the surface's night by `day` (the surface's clock,
+## Main's: twice the heretics, spawns away from the ash zones too, elites) and the elites' drops. `kind_seed`: the world seed's part of a
+## spawn's kind and elite roll (setup; no random stream: by day the spawn stream stays as it was).
 var kinds_on: bool = false
+var day: DayClock = null
 var kind_seed: int = 0
+## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
+var _deep_cells: Dictionary[Vector2i, bool] = {}
+var _deep_terrain: int = 0
+var _deep_done: bool = false
 
 
 ## M4b: a client's arena for drawing (CombatView): the map's data and the shrine, never stepped; the
@@ -492,7 +498,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	heretics = staying
 	if spawning and not players.is_empty():
 		spawn_timer += 1
-		if spawn_timer >= Config.HERETIC_SPAWN_INTERVAL_TICKS:
+		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			try_spawn(players)
 	return edits
@@ -2044,26 +2050,122 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 func spawns_now() -> bool:
 	if map_id == Config.MAP_DUNGEON and Config.SHRINE_STOPS_SPAWNS and not shrine_rect().has_area():
 		return false
-	return not spawn_cells.is_empty()
+	return not spawn_cells.is_empty() or night_now()  # 2-3: the night comes away from the ash zones too
+
+
+## 2-3 (● gameplay-design §9 R70): the surface's night (its arenas with kinds on and the surface's clock; a session's host: never).
+func night_now() -> bool:
+	return kinds_on and day != null and map_id == Config.MAP_SURFACE and day.night()
 
 
 func cap() -> int:
-	return Config.HERETIC_CAP_DUNGEON if map_id == Config.MAP_DUNGEON else Config.HERETIC_CAP_SURFACE
+	var base: int = Config.HERETIC_CAP_DUNGEON if map_id == Config.MAP_DUNGEON else Config.HERETIC_CAP_SURFACE
+	return base * Config.HERETIC_NIGHT_FACTOR if night_now() else base  # 2-3: twice as many at night
+
+
+## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
+func spawn_interval() -> int:
+	return Config.HERETIC_SPAWN_INTERVAL_TICKS / Config.HERETIC_NIGHT_FACTOR if night_now() else Config.HERETIC_SPAWN_INTERVAL_TICKS
 
 
 ## One spawn try: below the cap, a random spawn tile whose feet point (Arena.spawn_feet) can stand,
 ## lies wholly outside the light (game-concept §9.3: the safe radius suppresses spawns) and is at least
 ## Config.HERETIC_SPAWN_MIN_PLAYER_PX from every player. Returns the heretic or null.
+## 2-3: at night HERETIC_NIGHT_FREE_PCT percent of the tries (and all of them with no ash zone left) look away from the ash zones
+## (_try_spawn_free); with kinds on the heretic's kind and elite are rolled (_spawn_rolled).
 func try_spawn(players: Array[Player]) -> HereticSim:
 	if not spawns_now() or alive_heretics() >= cap():
 		return null
+	if night_now() and not players.is_empty() \
+			and (spawn_cells.is_empty() or rng.randi_range(0, 99) < Config.HERETIC_NIGHT_FREE_PCT):
+		var free: HereticSim = _try_spawn_free(players)
+		if free != null or spawn_cells.is_empty():
+			return free
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
 		if spawn_ok(feet, players):
-			return spawn_heretic(feet)
+			return _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
+
+
+## 2-3 (night only): a spawn on any tile standable on the map's own terrain, outside the light, between HERETIC_SPAWN_MIN_PLAYER_PX and
+## HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX from a random player (and at least the first from every player: spawn_ok).
+func _try_spawn_free(players: Array[Player]) -> HereticSim:
+	for attempt: int in Config.HERETIC_SPAWN_TRIES:
+		var p: Player = players[rng.randi_range(0, players.size() - 1)]
+		var off: Vector2 = Vector2.RIGHT.rotated(rng.randf() * TAU) \
+			* rng.randf_range(Config.HERETIC_SPAWN_MIN_PLAYER_PX, Config.HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX)
+		var c: Vector2i = Aim.feet_cell(p.sim_position + off)
+		if not data.in_bounds(c):
+			continue
+		var feet: Vector2 = spawn_feet(c)
+		if terrain_can_stand(data, feet) and spawn_ok(feet, players):
+			count("night_free_spawns")
+			return _spawn_rolled(feet, c)
+	count("spawn_misses")
+	return null
+
+
+## 2-3: a spawned heretic at `feet` (tile `c`): kinds off, the knife (as before); on, its kind and elite rolled for its id.
+func _spawn_rolled(feet: Vector2, c: Vector2i) -> HereticSim:
+	if not kinds_on:
+		return spawn_heretic(feet)
+	return spawn_heretic(feet, roll_kind(next_id), roll_elite(next_id, c))
+
+
+## 2-3: which Config.HERETIC_MIX row spawns here now.
+func mix_key() -> String:
+	if map_id == Config.MAP_DUNGEON:
+		return "dungeon"
+	return "surface_night" if night_now() else "surface_day"
+
+
+## 2-3: the kind of the heretic with id `id` (Config.HERETIC_MIX by weight, from a hash of the world, the map and the id).
+func roll_kind(id: int) -> StringName:
+	var mix: Dictionary = Config.HERETIC_MIX.get(mix_key(), {})
+	var total: int = 0
+	for k: StringName in Config.HERETIC_KINDS:
+		var w: int = mix.get(k, 0)
+		total += maxi(w, 0)
+	if total <= 0:
+		return HereticSim.KNIFE
+	var roll: int = posmod(hash([kind_seed, id, 1]), total)
+	for k: StringName in Config.HERETIC_KINDS:
+		var w: int = mix.get(k, 0)
+		roll -= maxi(w, 0)
+		if roll < 0:
+			return k
+	return HereticSim.KNIFE
+
+
+## 2-3 (● §9 "정예는 지상에서는 밤에만, 던전에서는 깊은 곳에"): whether the heretic with id `id` spawning on tile `c` is an elite.
+func roll_elite(id: int, c: Vector2i) -> bool:
+	var pct: int = 0
+	if map_id == Config.MAP_SURFACE:
+		pct = Config.HERETIC_ELITE_PCT_NIGHT if night_now() else 0
+	elif deep_cells().has(c):
+		pct = Config.HERETIC_ELITE_PCT_DEEP
+	return pct > 0 and posmod(hash([kind_seed, id, 2]), 100) < pct
+
+
+## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
+## changes, like its spawn tiles).
+func deep_cells() -> Dictionary[Vector2i, bool]:
+	if map_id != Config.MAP_DUNGEON or data == null:
+		return _deep_cells
+	var key: int = dungeon_terrain_key(data)
+	if _deep_done and key == _deep_terrain:
+		return _deep_cells
+	_deep_done = true
+	_deep_terrain = key
+	_deep_cells.clear()
+	var dist: Dictionary[Vector2i, int] = arrival_distances(data)
+	for c: Vector2i in dist:
+		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
+			_deep_cells[c] = true
+	return _deep_cells
 
 
 ## M7-fix: the live world decides here (the spawn tiles leave out what players built: terrain_blocked): the feet stand (no

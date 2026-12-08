@@ -4,11 +4,44 @@ extends "res://tests/base_test.gd"
 ## stay as they were).
 
 
+var _nodes: Array[Node] = []
+
+
 func run() -> Array[String]:
 	_check_clock()
 	_check_flags()
 	await _check_daylight()
+	_check_night_rules()
+	_check_mix()
+	_check_dungeon_elites()
+	for n: Node in _nodes:
+		if is_instance_valid(n) and n.get_parent() == null:
+			n.free()
 	return failures
+
+
+func player(d: WorldData, class_id: String, at: Vector2) -> Player:
+	var p: Player = Player.new()
+	p.setup(d, class_id, at)
+	_nodes.append(p)
+	return p
+
+
+## The offline game's arena on `d` (Main.ensure_combat: threat and kinds on, the surface's clock), spawning.
+static func game_arena(d: WorldData, clock: DayClock, kinds: bool = true) -> Arena:
+	var a: Arena = Arena.new()
+	a.setup(d, d.world_seed)
+	a.threat_on = true
+	a.kinds_on = kinds
+	a.day = clock
+	a.spawning = true
+	return a
+
+
+static func pinned(hour: String) -> DayClock:
+	var c: DayClock = DayClock.new()
+	c.pin(hour)
+	return c
 
 
 # --- the clock -----------------------------------------------------------------------------------------------------
@@ -96,3 +129,109 @@ func _check_daylight() -> void:
 	lighting.set_evening(true)
 	check(lighting.evening.visible and altar.is_lit(), "and on")
 
+
+
+# --- the night's spawns, the mix, the elites --------------------------------------------------------------------------
+
+func _check_night_rules() -> void:
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE)
+	var clock: DayClock = pinned("day")
+	var a: Arena = game_arena(d, clock)
+	check(not a.night_now() and a.cap() == Config.HERETIC_CAP_SURFACE and a.spawn_interval() == Config.HERETIC_SPAWN_INTERVAL_TICKS,
+		"by day the surface spawns as before")
+	clock.pin("night")
+	check(a.night_now() and a.cap() == Config.HERETIC_CAP_SURFACE * 2 and a.spawn_interval() == Config.HERETIC_SPAWN_INTERVAL_TICKS / 2,
+		"at night twice as many, twice as often")
+	clock.pin("dawn")
+	check(a.night_now(), "the dawn is still the night")
+	var host: Arena = game_arena(d, pinned("night"), false)
+	check(not host.night_now() and host.cap() == Config.HERETIC_CAP_SURFACE, "kinds off (a session's host): no night")
+	var dungeon: Arena = game_arena(DungeonGen.generate(Config.DEFAULT_SEED), pinned("night"))
+	check(not dungeon.night_now() and dungeon.cap() == Config.HERETIC_CAP_DUNGEON, "the dungeon has no night")
+
+	# Away from the ash zones: none left, yet the night comes (on a ring around the player, outside the light).
+	var p: Player = player(d, "paladin", a.safe.center)
+	clock.pin("night")
+	a.spawn_cells.clear()
+	var got: HereticSim = null
+	for i: int in 20:
+		got = a.try_spawn([p])
+		if got != null:
+			break
+	if check(got != null, "at night a heretic comes with no ash zone left (%s)" % a.stats):
+		var dist: float = got.pos.distance_to(p.sim_position)
+		check(dist >= Config.HERETIC_SPAWN_MIN_PLAYER_PX - 1.0 and dist <= Config.HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX + Config.TILE,
+			"on the ring around the player (%.0f px)" % dist)
+		check(Combat.box_outside_light(d, a.safe, got.pos), "outside the light")
+	clock.pin("day")
+	check(not a.spawns_now() and a.try_spawn([p]) == null, "by day no ash zone, no heretic")
+
+	# By day the spawn stream is the one before 2-3 (kinds on or off: the same places, the same random state); kinds off: knives.
+	var on: Arena = game_arena(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE), pinned("day"))
+	var off: Arena = game_arena(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE), pinned("night"), false)
+	var po: Player = player(on.data, "paladin", on.safe.center)
+	var pf: Player = player(off.data, "paladin", off.safe.center)
+	var same: bool = true
+	var knives: bool = true
+	for i: int in Config.HERETIC_CAP_SURFACE:
+		var x: HereticSim = on.try_spawn([po])
+		var y: HereticSim = off.try_spawn([pf])
+		same = same and x != null and y != null and x.pos == y.pos
+		knives = knives and y != null and y.kind == HereticSim.KNIFE and not y.elite and y.hp == Config.HERETIC_HP
+	check(same and on.rng.state == off.rng.state, "by day the same spawns with kinds on as off")
+	check(knives, "kinds off: every spawn the M4 knife")
+
+
+func _check_mix() -> void:
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE)
+	var clock: DayClock = pinned("day")
+	var a: Arena = game_arena(d, clock)
+	var n: int = 2000
+	for hour: String in ["day", "night"]:
+		clock.pin(hour)
+		var mix: Dictionary = Config.HERETIC_MIX[a.mix_key()]
+		var total: int = 0
+		for k: StringName in mix:
+			var w: int = mix[k]
+			total += w
+		var counts: Dictionary[StringName, int] = {}
+		var elites: int = 0
+		for id: int in range(1, n + 1):
+			var k: StringName = a.roll_kind(id)
+			counts[k] = counts.get(k, 0) + 1
+			if a.roll_elite(id, Vector2i(10, 10)):
+				elites += 1
+		for k: StringName in mix:
+			var w: int = mix[k]
+			var got: int = counts.get(k, 0)
+			var share: float = float(got) / n
+			check_between(share, float(w) / total - 0.04, float(w) / total + 0.04, "%s: %s's share by its weight" % [hour, k])
+		var pct: float = float(elites) * 100.0 / n
+		if hour == "day":
+			check_eq(elites, 0, "no elite on the surface by day")
+		else:
+			check_between(pct, Config.HERETIC_ELITE_PCT_NIGHT - 4.0, Config.HERETIC_ELITE_PCT_NIGHT + 4.0, "elites at night (%.1f%%)" % pct)
+	check_eq(a.roll_kind(77), a.roll_kind(77), "a heretic's kind is its id's (a loaded world rolls the same)")
+
+
+func _check_dungeon_elites() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = game_arena(d, pinned("night"))
+	var deep: Dictionary[Vector2i, bool] = a.deep_cells()
+	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	var deep_spawns: int = 0
+	var shallow_elites: int = 0
+	var deep_elites: int = 0
+	var id: int = 1
+	for c: Vector2i in a.spawn_cells:
+		if deep.has(c):
+			deep_spawns += 1
+			check(dist[c] >= Config.HERETIC_ELITE_DEEP_TILES, "a deep tile is deep")
+			if a.roll_elite(id, c):
+				deep_elites += 1
+		elif a.roll_elite(id, c):
+			shallow_elites += 1
+		id += 1
+	check(deep_spawns > 0 and deep_spawns < a.spawn_cells.size(), "some dungeon spawn tiles are deep (%d of %d)" % [deep_spawns,
+		a.spawn_cells.size()])
+	check(deep_elites > 0 and shallow_elites == 0, "elites only deep in the dungeon (%d deep)" % deep_elites)

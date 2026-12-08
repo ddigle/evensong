@@ -1114,6 +1114,7 @@ func ensure_combat(id: int) -> bool:
 	a.spawning = not CliOptions.current().test_no_spawns
 	a.threat_on = true  # M9a: offline (a session's host arenas stay off until M9c)
 	a.kinds_on = true  # 2-3: offline (a session's host arenas stay off until 2-4)
+	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
 	if id == Config.MAP_DUNGEON:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
