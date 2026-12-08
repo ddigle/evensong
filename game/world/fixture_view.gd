@@ -133,9 +133,23 @@ const POST_GLOW_AT: Vector2i = Vector2i(16, 14)
 ## M7b, PLACEHOLDER: a chopped tree's picture moves this many px aside, one step every SHAKE_STEP_MS (then stands).
 const SHAKE_STEPS: PackedInt32Array = [1, -1, 1, 0]
 const SHAKE_STEP_MS: int = 40
+## 2-3 (● gameplay-design §3.7 R70): the ash zones' small heretic shrine (WorldData.PLACEABLE_ASH_SHRINE, one tile; PixelLab in the
+## new picture style, assets/concept/04-env/heretic-shrine, both picture sets): standing, cracked (CombatView swaps it in at half its HP or
+## less: show_ash_shrine_cracked), broken (PLACEABLE_ASH_SHRINE_BROKEN). The 32 px picture stands on its tile's middle (opaque bottom row
+## 30, middle column 16; its stones overhang the tile like a tree's crown). While it stands its fire bowl's pixels (the _emissive mask) are
+## drawn unshaded and a small demon-orange light (Config.ASH_SHRINE_LIGHT_*) burns at the bowl.
+const ASH_SHRINE: Texture2D = preload("res://art/env/ash_shrine_f01.png")
+const ASH_SHRINE_EMISSIVE: Texture2D = preload("res://art/env/ash_shrine_f01_emissive.png")
+const ASH_SHRINE_CRACKED: Texture2D = preload("res://art/env/ash_shrine_cracked_f01.png")
+const ASH_SHRINE_CRACKED_EMISSIVE: Texture2D = preload("res://art/env/ash_shrine_cracked_f01_emissive.png")
+const ASH_SHRINE_BROKEN: Texture2D = preload("res://art/env/ash_shrine_broken_f01.png")
+const ASH_SHRINE_BOTTOM_ROW: int = 30
+const ASH_SHRINE_CENTRE_X: int = 16
+const ASH_SHRINE_FIRE_AT: Vector2i = Vector2i(23, 10)
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
-	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT]
+	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
+	WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]
 
 var data: WorldData
 var entities: Node2D
@@ -152,6 +166,8 @@ static var _post_glow: ImageTexture
 static var _unshaded: CanvasItemMaterial
 ## M12a: the heretic flames' glowing pixels (large, small).
 static var _heretic_glows: Dictionary[bool, ImageTexture] = {}
+## 2-3: the small shrine's fire pixels (standing, cracked).
+static var _ash_glows: Dictionary[bool, ImageTexture] = {}
 ## M7b: trees being shaken (tile -> the msec the shake started).
 var _shakes: Dictionary[Vector2i, int] = {}
 
@@ -220,6 +236,8 @@ func update_cell(c: Vector2i) -> void:
 			_add_lantern(c)
 		WorldData.PLACEABLE_MERCHANT:
 			_add_merchant(c)
+		WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+			_add_ash_shrine(c, p == WorldData.PLACEABLE_ASH_SHRINE_BROKEN)  # 2-3
 
 
 ## M4a: the anchor (top-left) of a shrine node whose footprint holds tile `c`, or Walls.NO_CELL.
@@ -538,6 +556,56 @@ func _add_broken_shrine(rect: Rect2i) -> void:
 	_sprite(n, BONES, Vector2(bones_at), foot, Config.LIGHT_LAYER_WORLD).name = &"Bones"
 
 
+## 2-3: top-left (world px) of the small shrine's picture on tile `c`.
+static func ash_shrine_origin(c: Vector2i) -> Vector2i:
+	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - ASH_SHRINE_CENTRE_X, (c.y + 1) * Config.TILE - 1 - ASH_SHRINE_BOTTOM_ROW)
+
+
+## 2-3: the small heretic shrine on tile `c`: standing (its fire glowing, its light) or broken (the rubble, dark).
+func _add_ash_shrine(c: Vector2i, broken: bool) -> void:
+	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+	var n: Node2D = _node(c, ("AshShrineBroken_%d_%d" if broken else "AshShrine_%d_%d") % [c.x, c.y], foot)
+	var origin: Vector2i = ash_shrine_origin(c)
+	_sprite(n, ASH_SHRINE_BROKEN if broken else ASH_SHRINE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	if broken:
+		return
+	var g: Sprite2D = _sprite(n, ash_glow_texture(false), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
+	g.name = &"Glow"
+	g.material = unshaded_material()
+	var l: PointLight2D = TorchLight.make(Config.ASH_SHRINE_LIGHT_RADIUS_PX, Config.ASH_SHRINE_LIGHT_ENERGY,
+		Vector2(origin + ASH_SHRINE_FIRE_AT) - foot)
+	l.color = Config.HERETIC_FIRE_LIGHT_COLOR
+	l.name = &"FireLight"
+	n.add_child(l)
+
+
+## 2-3: the small shrine node `n` (a standing one: _add_ash_shrine) shows its cracked picture (`cracked`) or its whole one. CombatView
+## calls it every frame from the shrine's HP (idempotent).
+static func show_ash_shrine_cracked(n: Node2D, cracked: bool) -> void:
+	var s: Sprite2D = n.get_node_or_null(^"Sprite") as Sprite2D
+	var g: Sprite2D = n.get_node_or_null(^"Glow") as Sprite2D
+	if s == null or g == null:
+		return
+	var want: Texture2D = ASH_SHRINE_CRACKED if cracked else ASH_SHRINE
+	if s.texture != want:
+		s.texture = want
+		g.texture = ash_glow_texture(cracked)
+
+
+## 2-3: the small shrine's fire pixels (its _emissive mask's opaque pixels, the picture's own colours), standing or cracked.
+static func ash_glow_texture(cracked: bool) -> ImageTexture:
+	if not _ash_glows.has(cracked):
+		var lit: Image = LightGen.to_rgba8((ASH_SHRINE_CRACKED if cracked else ASH_SHRINE).get_image())
+		var em: Image = LightGen.to_rgba8((ASH_SHRINE_CRACKED_EMISSIVE if cracked else ASH_SHRINE_EMISSIVE).get_image())
+		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
+		for y: int in lit.get_height():
+			for x: int in lit.get_width():
+				if em.get_pixel(x, y).a8 >= 128:
+					out.set_pixel(x, y, lit.get_pixel(x, y))
+		_ash_glows[cracked] = ImageTexture.create_from_image(out)
+	return _ash_glows[cracked]
+
+
 ## M4a: where the sack sits on bag tile `c` (its opaque bottom row 2 px above the tile's bottom edge).
 static func bag_origin(c: Vector2i) -> Vector2i:
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - SACK_CENTER_X, (c.y + 1) * Config.TILE - 3 - SACK_BOTTOM_ROW)
@@ -628,6 +696,7 @@ func verify() -> Dictionary[String, int]:
 	var bags: int = 0
 	var trees: int = 0
 	var merchants: int = 0
+	var ash_shrines: int = 0
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	for i: int in grid.size():
 		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
@@ -653,9 +722,16 @@ func verify() -> Dictionary[String, int]:
 			merchants += 1  # M8a
 			if merchant_at(c) == null or light_nodes.has(c) or merchant_at(c).position != Merchant.feet_of(c):
 				bad += 1
+		elif grid[i] == WorldData.PLACEABLE_ASH_SHRINE or grid[i] == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+			want += 1
+			ash_shrines += 1  # 2-3: its light is its child (none once broken)
+			var broken: bool = grid[i] == WorldData.PLACEABLE_ASH_SHRINE_BROKEN
+			if not nodes.has(c) or light_nodes.has(c) or String(nodes[c].name).begins_with("AshShrineBroken") != broken \
+					or (nodes[c].get_node_or_null(^"FireLight") != null) == broken:
+				bad += 1
 	bad += maxi(nodes.size() - want, 0)
 	return {"fixtures": nodes.size(), "torches": torches, "bags": bags, "trees": trees, "merchants": merchants,
-		"lights": light_nodes.size(), "mismatches": bad}
+		"ash_shrines": ash_shrines, "lights": light_nodes.size(), "mismatches": bad}
 
 
 func _free(n: Node) -> void:

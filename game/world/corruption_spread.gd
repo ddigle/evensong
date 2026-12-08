@@ -1,0 +1,305 @@
+class_name CorruptionSpread
+extends RefCounted
+## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 corruption spread"; offline only until 2-4): corruption
+## creeping over the surface from its sources, one tile at a time.
+##
+## The sources (`sources`): the surface round the dungeon entrance (Kind.ENTRANCE, its land CORRUPTION = ENTRANCE_ZONE), active while the
+## dungeon's heretic shrine stands (DungeonGen.shrine_rect: breaking it stops the entrance), and the small heretic shrine of each ash zone
+## (Kind.SHRINE, WorldData.PLACEABLE_ASH_SHRINE, its land = the zone's id), active while it stands: attacks break it like the dungeon's shrine
+## (Arena: a swing, a weapon skill's arc, a shot; Config.ASH_SHRINE_HP), and then that zone stops.
+##
+## Every `interval` ticks of the game clock (Config.SPREAD_INTERVAL_TICKS; the offline game steps it every tick on either map, Main.step_spread)
+## each active source takes one tile (spread_now): one of the clean tiles touching (4 ways) its own land or its footprint, within its reach
+## (Source.radius_tiles from its middle), that open_tile allows, drawn from the source's own random stream (seeded from the world seed, Config.
+## SPREAD_SALT and the source's tile: no generator, arena, herd or boss stream moves, and one source's draws never move another's). A tile
+## taken becomes ash with the source's id, as edits (CORRUPTION, then FLOOR: purification's in reverse) the caller applies through
+## GameWorld.apply_edit, so the ground, the fields' withering, the heretics' spawn tiles and the creatures follow the data as after a purify.
+## Spread land stays; purification (the paladin's channel, holy water) takes it back as before, and an active source takes purified tiles
+## again (they are clean tiles next to its land). Land whose source has stopped stays until purified.
+##
+## open_tile (● the base is safe, the rest IMPL so nothing breaks): never a tile a lit crop would wither from (guarded: within
+## Config.CROP_CORRUPTION_REACH_TILES of a tile in the altar's light, Farming.in_light, read from the altar as it is now: a moved altar or a
+## raised tier moves the margin), never the start village (+ SurfaceGen.VILLAGE_ASH_MARGIN) nor the rare zone (in_rare_zone: the square its
+## site keeps clear of ash); only plain grass with nothing on it: no placeable (a fixture, a station, a tree, a torch, a death bag),
+## no built wall or door, no floor piece, no soil (so no field), and no soil next to it (ash beside soil has no tile: WorldData.can_set_terrain).
+## Gatherables and drops on a taken tile stay. While the altar is carried (no light to keep the margin from) the spread waits.
+##
+## World state (WorldSave "SPRD", format 3): the clock, and per source its hit points and random state. The shrines' places are the
+## PLACEABLE layer's (SurfaceGen.ash_shrine_edits puts them down); which zone a shrine feeds is the zone whose middle is nearest it.
+
+enum Kind { ENTRANCE, SHRINE }
+const KIND_NAMES: PackedStringArray = ["entrance", "shrine"]
+## The entrance's land: the CORRUPTION value after the generator's ash zones (1..Config.ASH_ZONE_COUNT).
+const ENTRANCE_ZONE: int = Config.ASH_ZONE_COUNT + 1
+const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+
+
+## One source of the spread.
+class Source:
+	extends RefCounted
+	var kind: int = CorruptionSpread.Kind.SHRINE
+	## The CORRUPTION value its land carries (an ash zone's id; the entrance: ENTRANCE_ZONE).
+	var zone: int = 0
+	## Its footprint: the entrance's, or the shrine's one tile.
+	var rect: Rect2i = Rect2i()
+	## A shrine's hit points (0 once broken; the entrance has none).
+	var hp: int = 0
+	## Display: ticks the shrine shows a hit (Config.HIT_FLASH_TICKS).
+	var flash: int = 0
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	## Tiles it took since this world was opened (logs, tests).
+	var taken: int = 0
+
+	func centre_px() -> Vector2:
+		return (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
+
+	func radius_tiles() -> int:
+		return Config.SPREAD_ENTRANCE_RADIUS_TILES if kind == CorruptionSpread.Kind.ENTRANCE else Config.SPREAD_SHRINE_RADIUS_TILES
+
+	func describe() -> String:
+		return "%s@%d,%d zone=%d hp=%d taken=%d" % [CorruptionSpread.KIND_NAMES[kind], rect.position.x, rect.position.y, zone, hp, taken]
+
+
+## The surface it spreads on, and the dungeon whose shrine feeds the entrance (null: unknown, the entrance stays active).
+var data: WorldData = null
+var dungeon: WorldData = null
+var sources: Array[Source] = []
+## Ticks since the last spread tick.
+var clock: int = 0
+## Ticks between spread ticks (Config.SPREAD_INTERVAL_TICKS; --spread-fast: SPREAD_FAST_INTERVAL_TICKS).
+var interval: int = Config.SPREAD_INTERVAL_TICKS
+## The tiles the last spread tick took (the view's shimmer, the log).
+var newest: Array[Vector2i] = []
+## Counters for logs and tests.
+var stats: Dictionary[String, int] = {}
+
+
+## The sources of surface `p_data`: the entrance (when it has one), then every shrine standing or broken, row by row, each feeding the zone
+## of `zones` (SurfaceGen.ash_zones_of: x, y = a zone's middle, z = its id) whose middle is nearest. `p_dungeon`: the world's dungeon.
+func setup(p_data: WorldData, p_dungeon: WorldData, world_seed: int, zones: Array[Vector3i]) -> void:
+	data = p_data
+	dungeon = p_dungeon
+	sources.clear()
+	clock = 0
+	newest.clear()
+	stats.clear()
+	var way: Rect2i = SurfaceGen.entrance_rect(data)
+	if way.has_area():
+		_add(Kind.ENTRANCE, ENTRANCE_ZONE, way, world_seed)
+	var tiles: Array[Vector2i] = []
+	for p: int in [WorldData.PLACEABLE_ASH_SHRINE, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]:
+		for r: Rect2i in data.footprints(p):
+			for y: int in range(r.position.y, r.end.y):
+				for x: int in range(r.position.x, r.end.x):
+					tiles.append(Vector2i(x, y))
+	tiles.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for c: Vector2i in tiles:
+		var zone: int = nearest_zone(c, zones)
+		if zone > 0:
+			var s: Source = _add(Kind.SHRINE, zone, Rect2i(c, Vector2i.ONE), world_seed)
+			s.hp = Config.ASH_SHRINE_HP if standing(s) else 0
+
+
+## The id of the zone of `zones` whose middle is nearest tile `c` (the first on a tie; 0 when there is none).
+static func nearest_zone(c: Vector2i, zones: Array[Vector3i]) -> int:
+	var best: int = 0
+	var best_d: int = -1
+	for z: Vector3i in zones:
+		var d: int = (z.x - c.x) * (z.x - c.x) + (z.y - c.y) * (z.y - c.y)
+		if best_d < 0 or d < best_d:
+			best_d = d
+			best = z.z
+	return best
+
+
+func _add(kind: int, zone: int, rect: Rect2i, world_seed: int) -> Source:
+	var s: Source = Source.new()
+	s.kind = kind
+	s.zone = zone
+	s.rect = rect
+	s.rng.seed = hash([world_seed, Config.SPREAD_SALT, kind, rect.position.x, rect.position.y])
+	sources.append(s)
+	return s
+
+
+func stat(key: String) -> int:
+	var v: int = stats.get(key, 0)
+	return v
+
+
+func count(key: String, n: int = 1) -> void:
+	var v: int = stats.get(key, 0)
+	stats[key] = v + n
+
+
+## Whether shrine source `s` still stands (its tile is a standing shrine).
+func standing(s: Source) -> bool:
+	return s.kind == Kind.SHRINE and data.get_value(WorldData.Layer.PLACEABLE, s.rect.position) == WorldData.PLACEABLE_ASH_SHRINE
+
+
+## Whether the dungeon's heretic shrine still stands (no dungeon known: as if it did).
+func entrance_open() -> bool:
+	return dungeon == null or DungeonGen.shrine_rect(dungeon).has_area()
+
+
+## Whether source `s` spreads now: a standing shrine, or the entrance while the dungeon's shrine stands.
+func active(s: Source) -> bool:
+	return entrance_open() if s.kind == Kind.ENTRANCE else standing(s)
+
+
+## One tick of the game clock: a shrine's hit display fades; every `interval` ticks the sources spread (spread_now). Returns the edits.
+func step() -> Array[EditLog.WorldEdit]:
+	for s: Source in sources:
+		if s.flash > 0:
+			s.flash -= 1
+	clock += 1
+	if clock < maxi(interval, 1):
+		return [] as Array[EditLog.WorldEdit]
+	clock = 0
+	return spread_now()
+
+
+## Every active source takes one tile now (the class comment's rule), in source order (a tile one took is not another's). Returns the
+## edits: CORRUPTION = the source's zone, then FLOOR = ash, per tile. None while the altar is carried.
+func spread_now() -> Array[EditLog.WorldEdit]:
+	newest.clear()
+	var out: Array[EditLog.WorldEdit] = []
+	if data == null or not data.altar_rect.has_area():
+		count("waited")
+		return out
+	var zone: SafeZone = SafeZone.for_world(data)
+	var taken: Dictionary[Vector2i, bool] = {}
+	for s: Source in sources:
+		if not active(s):
+			continue
+		var cands: Array[Vector2i] = candidates(s, zone, taken)
+		if cands.is_empty():
+			count("full")
+			continue
+		var c: Vector2i = cands[s.rng.randi_range(0, cands.size() - 1)]
+		taken[c] = true
+		s.taken += 1
+		newest.append(c)
+		out.append(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, c, s.zone))
+		out.append(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.ASH))
+	count("crept", newest.size())
+	return out
+
+
+## The tiles source `s` may take now, row by row: clean, within its reach, touching its land or its footprint, open_tile, not in `taken`.
+func candidates(s: Source, zone: SafeZone, taken: Dictionary[Vector2i, bool] = {}) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var mid: Vector2 = s.centre_px()
+	var r: int = s.radius_tiles()
+	var reach_sq: float = float(r * Config.TILE) * float(r * Config.TILE)
+	var c0: Vector2i = Vector2i(floori(mid.x / Config.TILE), floori(mid.y / Config.TILE))
+	for y: int in range(c0.y - r - 1, c0.y + r + 2):
+		for x: int in range(c0.x - r - 1, c0.x + r + 2):
+			var c: Vector2i = Vector2i(x, y)
+			if not data.in_bounds(c) or taken.has(c) or data.get_value(WorldData.Layer.CORRUPTION, c) != 0:
+				continue
+			if ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_squared_to(mid) > reach_sq:
+				continue
+			if _touches(s, c) and open_tile(data, c, zone):
+				out.append(c)
+	return out
+
+
+func _touches(s: Source, c: Vector2i) -> bool:
+	for d: Vector2i in STEPS:
+		var n: Vector2i = c + d
+		if s.rect.has_point(n) or data.get_value(WorldData.Layer.CORRUPTION, n) == s.zone:
+			return true
+	return false
+
+
+## Whether corruption may creep onto tile `c` of `d` (the class comment's list), `zone` = the altar's light now (SafeZone.for_world).
+static func open_tile(d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
+	if not d.in_bounds(c):
+		return false
+	if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or d.get_value(WorldData.Layer.WALL, c) != 0 \
+			or d.has_floor_piece(c):
+		return false
+	if d.terrain_at(c) != Terrain.GRASS or not d.can_set_terrain(c, Terrain.ASH):
+		return false
+	if Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN) or in_rare_zone(d, c):
+		return false
+	return not guarded(d, c, zone)
+
+
+## ● §3.7 "제단 빛에서 2칸 앞": whether corruption on tile `c` would reach a tile in the light (Farming.in_light) within Config.
+## CROP_CORRUPTION_REACH_TILES (Chebyshev): the reach a lit crop withers from (Farming.near_corruption), so a crop at the light's edge never
+## withers from the spread.
+static func guarded(d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
+	if zone == null or zone.radius <= 0.0:
+		return false
+	var reach: int = Config.CROP_CORRUPTION_REACH_TILES
+	var dist: float = ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center)
+	# A lit tile's centre lies within radius - TILE / sqrt(2); a tile `reach` away (Chebyshev) within reach * sqrt(2) tiles of it.
+	if dist > zone.radius + (reach * 1.5 + 0.5) * Config.TILE:
+		return false
+	for oy: int in range(-reach, reach + 1):
+		for ox: int in range(-reach, reach + 1):
+			if Farming.in_light(d, c + Vector2i(ox, oy), zone):
+				return true
+	return false
+
+
+## ○ §3.7 "희귀 생물 구역에도 번지지 않음": whether tile `c` lies in the square the rare zone's site keeps clear of ash (its radius +
+## Config.RARE_ZONE_ASH_CLEARANCE_TILES from its middle, Chebyshev: RareZone.site_ok), so the zone, placed again from the map on every load,
+## stays where it is (no zone yet: false; Main.setup_spread places it before the first spread).
+static func in_rare_zone(d: WorldData, c: Vector2i) -> bool:
+	var z: RareZone = d.rare_zone
+	if z == null:
+		return false
+	return maxi(absi(c.x - z.center.x), absi(c.y - z.center.y)) <= z.radius + Config.RARE_ZONE_ASH_CLEARANCE_TILES
+
+
+# --- the small shrines (Arena hits them) -----------------------------------------------------------------------------
+
+## The index (in `sources`) of the standing shrine on tile `c`, or -1.
+func shrine_at(c: Vector2i) -> int:
+	for i: int in sources.size():
+		if sources[i].kind == Kind.SHRINE and sources[i].rect.has_point(c) and standing(sources[i]):
+			return i
+	return -1
+
+
+## The indices of the standing shrines, in source order.
+func standing_shrines() -> Array[int]:
+	var out: Array[int] = []
+	for i: int in sources.size():
+		if standing(sources[i]):
+			out.append(i)
+	return out
+
+
+## `amount` damage on standing shrine `i` (● §3.0: anyone destroys a corruption source by combat). At 0 it breaks: its tile becomes
+## WorldData.PLACEABLE_ASH_SHRINE_BROKEN (the edits returned).
+func damage(i: int, amount: int) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	if i < 0 or i >= sources.size() or amount <= 0 or not standing(sources[i]):
+		return out
+	var s: Source = sources[i]
+	s.hp = maxi(s.hp - amount, 0)
+	s.flash = Config.HIT_FLASH_TICKS
+	count("shrine_hits")
+	if s.hp > 0:
+		return out
+	for y: int in range(s.rect.position.y, s.rect.end.y):
+		for x: int in range(s.rect.position.x, s.rect.end.x):
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_ASH_SHRINE_BROKEN))
+	count("shrine_broken")
+	return out
+
+
+## The corrupted tiles of source `s`'s land (tests, logs).
+func land_of(s: Source) -> int:
+	return data.layers[WorldData.Layer.CORRUPTION].count(s.zone)
+
+
+func describe() -> String:
+	var parts: PackedStringArray = []
+	for s: Source in sources:
+		parts.append(s.describe() + ("" if active(s) else " stopped"))
+	return "clock=%d/%d %s" % [clock, interval, "; ".join(parts)]

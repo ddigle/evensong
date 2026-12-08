@@ -26,6 +26,10 @@ extends RefCounted
 ##      trunk tiles on clean grass (tree_spot_ok: away from the light, the ash, the edges, the entrance, every gatherable and
 ##      placeable around the crown, and each other), from their own random stream (Config.TREE_SALT), after step 5, so
 ##      steps 1-5 are as they were (the gatherables, the entrance).
+##   7. 2-3 (● gameplay-design §3.7 R70; offline only): the small heretic shrine of each ash zone (WorldData.PLACEABLE_ASH_SHRINE, one
+##      tile) on the zone's middle tile as step 3 picked it, or the nearest free tile (ash_shrine_spots). Not part of generate(): the
+##      offline game puts them down as edits on a new world and on a world saved without them (ash_shrine_edits, no random numbers), so
+##      GOLDEN_HASH and a session's world stay as they were.
 ##   Everything else is grass. Soil and ash never share a display cell (WorldData.set_terrain
 ##   refuses it, and the distances keep them far apart anyway).
 
@@ -147,6 +151,7 @@ static func _place_ash(data: WorldData, rng: RandomNumberGenerator) -> void:
 			if not clear:
 				continue
 			zones.append(Vector3i(c.x, c.y, reach))
+			data.ash_centres.append(Vector3i(c.x, c.y, z + 1))  # 2-3: where the zone's small shrine goes (step 7)
 			_fill_zone(data, noise, c, radius, reach, z + 1, altar, min_dist_px)
 			break
 
@@ -305,3 +310,56 @@ static func _place_trees(data: WorldData) -> void:
 			if tree_spot_ok(data, c):
 				data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)
 				break
+
+
+## 2-3, step 7: whether the small shrine may stand on tile `c`: inside the map (GATHER_EDGE from its sides), nothing on it (no placeable,
+## wall, floor piece, gatherable or crop, drop), not soil, not at the start village, not by the rare zone when it is known (an old world's
+## purified zone may hold it: CorruptionSpread.in_rare_zone).
+static func ash_shrine_spot_ok(data: WorldData, c: Vector2i) -> bool:
+	if c.x < GATHER_EDGE or c.y < GATHER_EDGE or c.x >= data.size.x - GATHER_EDGE or c.y >= data.size.y - GATHER_EDGE:
+		return false
+	if CorruptionSpread.in_rare_zone(data, c):
+		return false
+	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or data.get_value(WorldData.Layer.WALL, c) != 0 \
+			or data.get_value(WorldData.Layer.VEGETATION, c) != 0 or data.has_floor_piece(c):
+		return false
+	if data.terrain_at(c) == Terrain.SOIL or Village.near(data, c, 1):
+		return false
+	return data.drops_at(c).is_empty()
+
+
+## 2-3, step 7: the ash zones' middle tiles (x, y = the tile, z = the zone id) of the world `data`, as generate() picked them for its seed,
+## size and start village: `data.ash_centres` when SurfaceGen just made it, else from generating it again (a saved world's zones may be
+## purified, or its altar moved, since).
+static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
+	if not data.ash_centres.is_empty():
+		return data.ash_centres
+	return generate(data.world_seed, data.size, Village.present(data)).ash_centres
+
+
+## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
+## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row).
+static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i]) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	for z: Vector3i in zones:
+		var spot: Vector2i = _nearest_shrine_spot(data, Vector2i(z.x, z.y))
+		if spot != Walls.NO_CELL:
+			out.append(Vector3i(spot.x, spot.y, z.z))
+	return out
+
+
+static func _nearest_shrine_spot(data: WorldData, want: Vector2i) -> Vector2i:
+	for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
+		for y: int in range(want.y - d, want.y + d + 1):
+			for x: int in range(want.x - d, want.x + d + 1):
+				if maxi(absi(x - want.x), absi(y - want.y)) == d and ash_shrine_spot_ok(data, Vector2i(x, y)):
+					return Vector2i(x, y)
+	return Walls.NO_CELL
+
+
+## 2-3, step 7: the edits that put the shrines of `spots` (ash_shrine_spots) down: one PLACEABLE cell each, in zone order.
+static func ash_shrine_edits(spots: Array[Vector3i]) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	for s: Vector3i in spots:
+		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(s.x, s.y), WorldData.PLACEABLE_ASH_SHRINE))
+	return out

@@ -1,0 +1,417 @@
+extends "res://tests/base_test.gd"
+## 2-3 (● gameplay-design §3.7 R70; offline first): the corruption's slow spread (world/corruption_spread.gd). Its rate (one tile per
+## active source every interval), where it never goes (the light + CROP_CORRUPTION_REACH_TILES, the start village, the rare zone, its
+## reach), a broken small shrine stopping its zone and a broken dungeon shrine stopping the entrance, purified land taken again, its own
+## random streams (the generator's golden hash and the arena's stream do not move), the shrines' placement (not in generate()), the
+## arena's blows on them, the world file (format 3, SPRD; format 1 and 2 files still open) and the offline game (Main, --spread-fast, an
+## old world given its shrines). A session's arena has no spread (null: the shrines are inert there) and the protocol stays v16.
+
+const TICK: float = 1.0 / 60.0
+const SEED: int = 5
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+
+var _dir: String = ""
+
+
+func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_spread_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_check_generator()
+	_check_rate()
+	_check_limits(false)
+	_check_limits(true)
+	_check_shrine_break()
+	_check_entrance()
+	_check_purified_again()
+	_check_streams()
+	_check_arena()
+	_check_save()
+	await _check_main()
+	await _check_old_world()
+	SaveWorldTest._remove_dir(_dir)
+	return failures
+
+
+# --- helpers -------------------------------------------------------------------------------------------------------
+
+static func put(d: WorldData, edits: Array[EditLog.WorldEdit]) -> void:
+	for e: EditLog.WorldEdit in edits:
+		EditLog.apply_to_data(d, e)
+
+
+## A surface (with its start village when `village`) and its dungeon, the small shrines put down as the offline game does, and the spread on them.
+static func spread_on(seed: int, village: bool = false) -> CorruptionSpread:
+	var d: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
+	put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
+	var sp: CorruptionSpread = CorruptionSpread.new()
+	sp.setup(d, DungeonGen.generate(seed), seed, d.ash_centres)
+	return sp
+
+
+static func spread_ticks(sp: CorruptionSpread, n: int) -> void:
+	for i: int in n:
+		put(sp.data, sp.spread_now())
+
+
+static func tile_centre(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+# --- the generator and the placement --------------------------------------------------------------------------------
+
+func _check_generator() -> void:
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	check_eq(d.content_hash(), SurfaceGen.GOLDEN_HASH, "generate() is as it was (the shrines are not in it)")
+	check(d.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty(), "no small shrine in a generated world")
+	check_eq(d.ash_centres.size(), Config.ASH_ZONE_COUNT, "the generator names its ash zones' middles")
+	var again: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	again.ash_centres.clear()  # as a loaded world has none
+	check_eq(SurfaceGen.ash_zones_of(again), d.ash_centres, "a loaded world's zones come from generating its seed again")
+	for seed: int in [1, 2, 3, 7, 11]:
+		for village: bool in [false, true]:
+			var w: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
+			var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w, w.ash_centres)
+			var ok: bool = spots.size() == w.ash_centres.size()
+			for s: Vector3i in spots:
+				ok = ok and SurfaceGen.ash_shrine_spot_ok(w, Vector2i(s.x, s.y)) and w.get_value(WorldData.Layer.CORRUPTION, Vector2i(s.x, s.y)) != 0
+			check(ok, "seed %d village %s: a shrine on every zone's ash, on a free tile (%d of %d)" % [seed, village, spots.size(), w.ash_centres.size()])
+			put(w, SurfaceGen.ash_shrine_edits(spots))
+			check_eq(w.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), spots.size(), "seed %d: one-tile shrines put down" % seed)
+
+
+# --- the rule ------------------------------------------------------------------------------------------------------
+
+func _check_rate() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	check_eq(sp.sources.size(), 1 + Config.ASH_ZONE_COUNT, "the entrance and a shrine per zone")
+	check(sp.sources[0].kind == CorruptionSpread.Kind.ENTRANCE and sp.sources[0].zone == CorruptionSpread.ENTRANCE_ZONE, "the entrance first")
+	var before: int = Purify.corrupted_count(sp.data)
+	var early: int = 0
+	for i: int in Config.SPREAD_INTERVAL_TICKS - 1:
+		early += sp.step().size()
+	check_eq(early, 0, "nothing in the first interval")
+	var edits: Array[EditLog.WorldEdit] = sp.step()
+	check_eq(edits.size(), 2 * sp.sources.size(), "every source takes one tile on the interval (CORRUPTION, then FLOOR)")
+	var shaped: bool = true
+	for k: int in range(0, edits.size(), 2):
+		shaped = shaped and edits[k].layer == WorldData.Layer.CORRUPTION and edits[k + 1].layer == WorldData.Layer.FLOOR \
+			and edits[k + 1].value == Terrain.ASH and edits[k].cell == edits[k + 1].cell and edits[k].value == sp.sources[k / 2].zone
+	check(shaped, "each tile becomes its source's ash")
+	put(sp.data, edits)
+	for i: int in 9 * Config.SPREAD_INTERVAL_TICKS:
+		put(sp.data, sp.step())
+	check_eq(Purify.corrupted_count(sp.data) - before, 10 * sp.sources.size(), "ten intervals: ten tiles a source")
+	for s: CorruptionSpread.Source in sp.sources:
+		check_eq(s.taken, 10, "%s: ten tiles" % s.describe())
+
+
+## Where it never goes, with the land filled to its reach (`village`: a world with the start village).
+func _check_limits(village: bool) -> void:
+	var sp: CorruptionSpread = spread_on(1, village)
+	var d: WorldData = sp.data
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, 1, false)  # places the rare zone
+	a.herd = herd
+	var rare: RareZone = d.rare_zone
+	if not check(rare != null, "the rare zone is placed"):
+		return
+	var was: PackedByteArray = d.layers[WorldData.Layer.CORRUPTION].duplicate()
+	var zone: SafeZone = SafeZone.for_world(d)
+	var withering: bool = false
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			withering = withering or (Farming.in_light(d, Vector2i(x, y), zone) and Farming.near_corruption(d, Vector2i(x, y)))
+	check(not withering, "village %s: no lit tile withers to start with" % village)
+	spread_ticks(sp, 1200)
+	check(sp.stat("full") > 0, "village %s: the sources fill their reach (%s)" % [village, sp.describe()])
+	var bad_light: int = 0
+	var bad_village: int = 0
+	var bad_rare: int = 0
+	var bad_reach: int = 0
+	var bad_ground: int = 0
+	var taken: int = 0
+	var by_zone: Dictionary[int, CorruptionSpread.Source] = {}
+	for s: CorruptionSpread.Source in sp.sources:
+		by_zone[s.zone] = s
+	var rare_r: int = rare.radius + Config.RARE_ZONE_ASH_CLEARANCE_TILES
+	for i: int in was.size():
+		var v: int = d.layers[WorldData.Layer.CORRUPTION][i]
+		if v == was[i]:
+			continue
+		taken += 1
+		var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+		if CorruptionSpread.guarded(d, c, zone):
+			bad_light += 1
+		if Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN):
+			bad_village += 1
+		if maxi(absi(c.x - rare.center.x), absi(c.y - rare.center.y)) <= rare_r:
+			bad_rare += 1
+		var s: CorruptionSpread.Source = by_zone.get(v, null)
+		if s == null or tile_centre(c).distance_to(s.centre_px()) > s.radius_tiles() * Config.TILE:
+			bad_reach += 1
+		if d.terrain_at(c) != Terrain.ASH or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE:
+			bad_ground += 1
+	check(taken > 600, "village %s: the spread took %d tiles" % [village, taken])
+	check_eq(bad_light, 0, "village %s: none within the light + %d tiles" % [village, Config.CROP_CORRUPTION_REACH_TILES])
+	check_eq(bad_village, 0, "village %s: none at the start village" % village)
+	check_eq(bad_rare, 0, "village %s: none in the square the rare zone keeps clear of ash" % village)
+	var replaced: RareZone = RareZone.place(d, 1)
+	check(replaced != null and replaced.center == rare.center and replaced.radius == rare.radius,
+		"village %s: the rare zone, placed again on a load, stays where it was" % village)
+	check_eq(bad_reach, 0, "village %s: none past its source's reach" % village)
+	check_eq(bad_ground, 0, "village %s: only bare tiles, now ash" % village)
+	withering = false
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			withering = withering or (Farming.in_light(d, Vector2i(x, y), zone) and Farming.near_corruption(d, Vector2i(x, y)))
+	check(not withering, "village %s: a crop at the light's edge never withers from it" % village)
+	# the margin moves with the altar: a raised tier's wider light guards more (nothing new is taken inside it)
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = Config.ALTAR_TIER_MAX
+	var wide: SafeZone = SafeZone.for_world(d)
+	check(wide.radius > zone.radius, "a raised tier lights farther")
+	var inside: int = 0
+	for s2: CorruptionSpread.Source in sp.sources:
+		for c2: Vector2i in sp.candidates(s2, wide):
+			if CorruptionSpread.guarded(d, c2, wide):
+				inside += 1
+	check_eq(inside, 0, "the margin is read from the altar as it is now")
+	d.altar_rect = Rect2i()
+	check(sp.spread_now().is_empty() and sp.stat("waited") == 1, "the altar carried: the spread waits")
+
+
+func _check_shrine_break() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	var i: int = 1
+	var s: CorruptionSpread.Source = sp.sources[i]
+	check(s.kind == CorruptionSpread.Kind.SHRINE and s.hp == Config.ASH_SHRINE_HP and sp.active(s), "a standing shrine at full HP")
+	check(sp.damage(i, Config.ASH_SHRINE_HP - 1).is_empty() and s.hp == 1 and s.flash > 0, "a blow short of breaking")
+	var edits: Array[EditLog.WorldEdit] = sp.damage(i, 30)
+	check(edits.size() == 1 and edits[0].value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN and s.hp == 0, "the last blow breaks it")
+	put(sp.data, edits)
+	check(not sp.active(s) and sp.shrine_at(s.rect.position) == -1 and sp.damage(i, 10).is_empty(), "broken: stopped, no more blows")
+	var land: int = sp.land_of(s)
+	spread_ticks(sp, 20)
+	check_eq(sp.land_of(s), land, "its zone spreads no more")
+	check_eq(sp.sources[2].taken, 20, "the other zones go on")
+	var again: CorruptionSpread = CorruptionSpread.new()
+	again.setup(sp.data, sp.dungeon, SEED, sp.data.ash_centres)
+	check(again.sources[i].hp == 0 and not again.active(again.sources[i]), "a broken shrine stays broken (its tile says so)")
+
+
+func _check_entrance() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	var e: CorruptionSpread.Source = sp.sources[0]
+	spread_ticks(sp, 5)
+	check_eq(sp.land_of(e), 5, "the entrance spreads while the dungeon's shrine stands")
+	for r: Rect2i in sp.dungeon.footprints(WorldData.PLACEABLE_SHRINE):
+		for y: int in range(r.position.y, r.end.y):
+			for x: int in range(r.position.x, r.end.x):
+				sp.dungeon.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_SHRINE_BROKEN)
+	check(not sp.entrance_open() and not sp.active(e), "the dungeon's shrine broken: the entrance stops")
+	spread_ticks(sp, 10)
+	check_eq(sp.land_of(e), 5, "its land stays as it was")
+	check_eq(sp.sources[1].taken, 15, "the shrines go on")
+
+
+func _check_purified_again() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	spread_ticks(sp, 6)
+	var s: CorruptionSpread.Source = sp.sources[1]
+	var c: Vector2i = sp.newest[1]
+	put(sp.data, Purify.edits_for(sp.data, [c]))
+	check(sp.data.get_value(WorldData.Layer.CORRUPTION, c) == 0 and sp.data.terrain_at(c) == Terrain.GRASS, "purified back to grass")
+	check_has(sp.candidates(s, SafeZone.for_world(sp.data)), c, "an active source may take the purified tile again")
+
+
+func _check_streams() -> void:
+	var a: CorruptionSpread = spread_on(SEED)
+	var b: CorruptionSpread = spread_on(SEED)
+	var same: bool = true
+	for i: int in 30:
+		put(a.data, a.spread_now())
+		put(b.data, b.spread_now())
+		same = same and a.newest == b.newest
+	check(same, "the same world spreads the same way")
+	var other: CorruptionSpread = spread_on(SEED + 1)
+	spread_ticks(other, 3)
+	check_ne(other.newest, a.newest, "another seed, other tiles")
+	var arena: Arena = Arena.new()
+	arena.setup(a.data, SEED)
+	var state: int = arena.rng.state
+	spread_ticks(a, 10)
+	check_eq(arena.rng.state, state, "the spread draws nothing from the arena's stream")
+	var full: CorruptionSpread = spread_on(SEED)
+	var s: CorruptionSpread.Source = full.sources[1]
+	full.data.set_value(WorldData.Layer.PLACEABLE, s.rect.position, WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+	var st: int = s.rng.state
+	spread_ticks(full, 4)
+	check_eq(s.rng.state, st, "a stopped source draws nothing (the others' draws never move it)")
+
+
+# --- the arena's blows ----------------------------------------------------------------------------------------------
+
+func _check_arena() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	var s: CorruptionSpread.Source = sp.sources[1]
+	var c: Vector2i = s.rect.position
+	var from: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2.0, (c.y + 1) * Config.TILE + 6.0)
+	var off: Arena = Arena.new()
+	off.setup(sp.data, SEED)
+	check(off.spread == null, "an arena has no spread unless the offline game gives it one (a session's host never does)")
+	check(off._melee_ash_shrines(from, Vector2.UP, 24.0, 90.0, 10).is_empty() and s.hp == Config.ASH_SHRINE_HP,
+		"no spread: the shrine is inert")
+	check(off.damage_ash_shrine(1, 10).is_empty() and s.hp == Config.ASH_SHRINE_HP, "no spread: no damage")
+	var a: Arena = Arena.new()
+	a.setup(sp.data, SEED)
+	a.spread = sp
+	a._melee_ash_shrines(from, Vector2.UP, 24.0, 90.0, 10)
+	check_eq(s.hp, Config.ASH_SHRINE_HP - 10, "a swing from below hits it")
+	a._melee_ash_shrines(from, Vector2.DOWN, 24.0, 90.0, 10)
+	check_eq(s.hp, Config.ASH_SHRINE_HP - 10, "a swing the other way misses")
+	check_eq(a.stat("ash_shrine_hits"), 1, "the arena counts the hit")
+	var edits: Array[EditLog.WorldEdit] = a.damage_ash_shrine(1, Config.ASH_SHRINE_HP)
+	check(edits.size() == 1 and a.stat("ash_shrine_broken") == 1, "and its break")
+	check_eq(NetProtocol.VERSION, 16, "the protocol stays v16 (sessions run no spread until 2-4)")
+
+
+# --- the world file --------------------------------------------------------------------------------------------------
+
+func _check_save() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	spread_ticks(sp, 7)
+	sp.damage(2, 25)
+	for i: int in 123:
+		sp.step()
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: sp.data, Config.MAP_DUNGEON: sp.dungeon}
+	var r: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, SEED)
+	var live: WorldSave.Live = r.live()
+	live.spread = WorldSave.spread_record(sp)
+	var bytes: PackedByteArray = WorldSave.capture(live)
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(s.ok() and s.fitted.is_empty() and s.spread != null, "a world with its spread reads exactly: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	check_eq(s.spread.sources.size(), sp.sources.size(), "every source")
+	SaveWorldTest.Rig.on_maps(s.maps, SEED)  # the herd places the rare zone, as on sp.data
+	var back: CorruptionSpread = CorruptionSpread.new()
+	back.setup(s.maps[Config.MAP_SURFACE], s.maps[Config.MAP_DUNGEON], SEED, SurfaceGen.ash_zones_of(s.maps[Config.MAP_SURFACE]))
+	WorldSave.apply_spread(back, s.spread)
+	check_eq(back.clock, sp.clock, "the clock comes back")
+	var same: bool = back.sources.size() == sp.sources.size()
+	for i: int in mini(back.sources.size(), sp.sources.size()):
+		same = same and back.sources[i].hp == sp.sources[i].hp and back.sources[i].rng.state == sp.sources[i].rng.state \
+			and back.sources[i].zone == sp.sources[i].zone
+	check(same, "every source's HP, stream and zone come back")
+	check_eq(back.sources[2].hp, Config.ASH_SHRINE_HP - 25, "the hurt shrine's HP")
+	var moved: bool = true
+	for i: int in Config.SPREAD_INTERVAL_TICKS * 3:
+		var x: Array[EditLog.WorldEdit] = sp.step()
+		var y: Array[EditLog.WorldEdit] = back.step()
+		put(sp.data, x)
+		put(back.data, y)
+		moved = moved and x.size() == y.size() and (x.is_empty() or sp.newest == back.newest)
+	check(moved, "it goes on as it would have")
+	# a format 2 file (before SPRD) and the format 1 fixture: no spread kept (fresh sources, nothing spread)
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
+	order.remove_at(order.find("SPRD"))
+	var v2: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order, 2))
+	check(v2.ok() and v2.fitted.is_empty() and v2.spread == null, "a format 2 file reads, with no spread: %s" % v2.error)
+	var v1: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
+	check(v1.ok() and v1.spread == null, "the format 1 fixture reads, with no spread")
+	var fresh: CorruptionSpread = spread_on(SEED)
+	WorldSave.apply_spread(fresh, null)
+	check(fresh.clock == 0 and fresh.sources[1].hp == Config.ASH_SHRINE_HP, "no record: the sources start fresh")
+	live.spread = null
+	check(WorldSave.read(WorldSave.capture(live)).spread == null, "no spread (a bare map) saves as none")
+	var hostile: Dictionary[String, PackedByteArray] = sections.duplicate()
+	hostile["SPRD"] = PackedByteArray([1, 0, 0, 0, 0, 99])
+	order.append("SPRD")
+	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD with too many sources is refused")
+
+
+# --- the offline game ------------------------------------------------------------------------------------------------
+
+func _flags(args: Array) -> CliOptions:
+	var all: PackedStringArray = ["--save-dir=" + _dir]
+	for a: Variant in args:
+		all.append(str(a))
+	var o: CliOptions = CliOptions.parse(all)
+	check(o.errors.is_empty(), "flags %s parse: %s" % [str(args), ", ".join(o.errors)])
+	return o
+
+
+func _open(args: Array) -> Main:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = _flags(args)
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	if main.player != null:
+		main.player.local_input = false
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+func _check_main() -> void:
+	var main: Main = await _open(["--world=Creep", "--seed=%d" % SEED, "--spread-fast", "--test-no-spawns"])
+	var w: GameWorld = main.world
+	if not check(main.spread != null and main.spread.data == w.data, "offline: the surface spreads"):
+		_quit(main)
+		return
+	check_eq(main.spread.interval, Config.SPREAD_FAST_INTERVAL_TICKS, "--spread-fast")
+	check_eq(w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a new world gets its shrines")
+	check(main.ensure_combat(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].spread == main.spread, "the surface's arena hits them")
+	var before: int = Purify.corrupted_count(w.data)
+	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 4:
+		main._physics_process(TICK)
+	check_eq(Purify.corrupted_count(w.data) - before, 4 * main.spread.sources.size(), "four spread ticks in play")
+	var fx: Dictionary[String, int] = w.fixtures.verify()
+	check(fx["mismatches"] == 0 and fx["ash_shrines"] == Config.ASH_ZONE_COUNT, "the shrines are drawn: %s" % str(fx))
+	check(w.purify_view.creeps.size() > 0, "the newest tiles shimmer")
+	main.spread.damage(1, 7)
+	var state: int = main.spread.sources[2].rng.state
+	main.save_now("test")
+	_quit(main)
+	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Creep"))
+	check(s.ok() and s.spread != null and s.spread.sources.size() == 1 + Config.ASH_ZONE_COUNT, "the world file keeps the spread")
+	var again: Main = await _open(["--world=Creep", "--test-no-spawns"])
+	check(again.spread != null and again.spread.sources[1].hp == Config.ASH_SHRINE_HP - 7 and again.spread.sources[2].rng.state == state,
+		"reopened: the hurt shrine and the streams as saved")
+	check_eq(again.world.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "no second set of shrines")
+	check_eq(again.spread.interval, Config.SPREAD_INTERVAL_TICKS, "without the flag: the slow interval")
+	_quit(again)
+
+
+## A world saved before the spread (the format 1 fixture) gets its shrines on opening, where its seed's zones were.
+func _check_old_world() -> void:
+	var path: String = SaveStore.new(_dir).world_path("Old")
+	var old: PackedByteArray = FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD)
+	SaveWorldTest._write(path, old)
+	var d0: WorldData = WorldSave.read(old).maps[Config.MAP_SURFACE]
+	var want: Array[Vector2i] = []
+	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0)):
+		want.append(Vector2i(z.x, z.y))
+	var main: Main = await _open(["--world=Old", "--test-no-spawns"])
+	if not check(main.spread != null, "the old world spreads"):
+		_quit(main)
+		return
+	var d: WorldData = main.world.data
+	var got: Array[Vector2i] = []
+	for r: Rect2i in d.footprints(WorldData.PLACEABLE_ASH_SHRINE):
+		got.append(r.position)
+	got.sort()
+	want.sort()
+	check(want.size() == Config.ASH_ZONE_COUNT and got == want, "its shrines are put down where its seed's zones were: %s" % str(got))
+	check(main.spread.clock == 0 and main.spread.sources[1].hp == Config.ASH_SHRINE_HP, "fresh sources, nothing spread yet")
+	main.save_now("test")
+	_quit(main)
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	check(s.ok() and bytes.decode_u16(4) == WorldSave.FORMAT_VERSION and s.spread != null, "saved again as format %d" % WorldSave.FORMAT_VERSION)

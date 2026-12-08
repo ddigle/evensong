@@ -136,6 +136,8 @@ extends RefCounted
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
 ##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
 ##                                order (the last one for the rest; default knife), :elite = an elite
+##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
+##                                it creep; world/corruption_spread.gd)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -257,6 +259,8 @@ var title: bool = false
 var time_pin: String = ""
 var time_start: int = -1
 var test_heretic_kinds: Array[Array] = []
+## 2-3: --spread-fast (Main.setup_spread).
+var spread_fast: bool = false
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -495,6 +499,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.time_start = value.to_int()
 				else:
 					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
+			"spread-fast":
+				o.spread_fast = true
 			"test-down":
 				o.test_down = true
 			"test-ally":

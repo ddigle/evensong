@@ -43,6 +43,11 @@ extends RefCounted
 ## (Config.HERETIC_KINDS) and u8 elite (0 / 1). A version 1 file (before 2-3) still reads (TAGS_V1, no TIME, the old heretic record): its
 ## clock is Config.DAY_START_TICKS (the morning) and every heretic the knife, not an elite. A kind this build's table does not have is
 ## fitted to the knife. An arena that keeps kinds off (a session's host until 2-4) takes every heretic as a knife (apply_arena).
+## 2-3 (version 3): SPRD  the corruption spread (world/corruption_spread.gd): u8 1 (0 = none: a session's own world, a bare map), u32 clock
+## (ticks since its last spread tick), u8 n + n x (u8 kind (CorruptionSpread.Kind), u16 x, u16 y (the source's footprint's top-left tile),
+## i32 hit points, i64 random state). A version 1 or 2 file (before it) still reads (TAGS_V1 / TAGS_V2, no SPRD): its sources start fresh
+## (full HP, a new stream, nothing spread yet) and the offline game puts its small shrines down (Main.setup_spread). A session's host writes
+## back the spread of the file it opened as it was (it runs none until 2-4).
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -52,15 +57,19 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 2
-## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind).
+const FORMAT_VERSION: int = 3
+## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD).
 const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
 const SECTION_HEADER: int = 8
 const TAGS_V1: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
-const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+const TAGS_V2: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME"]
+const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME", "SPRD"]
+## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
+const MAX_SPREAD_SOURCES: int = 32
 ## The maps a world file holds (the slice's two, Config.MAP_SURFACE and MAP_DUNGEON).
 const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON]
 ## IMPL: the most bytes a world file may have (two maps' largest snapshots and their sims fit many times; a bigger file is refused before
@@ -87,6 +96,24 @@ class Live:
 	var ticks: int = 0
 	## 2-3: the surface's clock (DayClock.ticks; a session's host keeps none until 2-4: the morning).
 	var clock: int = Config.DAY_START_TICKS
+	## 2-3: the corruption spread (spread_record of offline Main's; a session's host: the file's as it was; null = none).
+	var spread: SpreadRecord = null
+
+
+## 2-3: the corruption spread as a file keeps it (CorruptionSpread: its clock, and per source its hit points and random state).
+class SpreadRecord:
+	extends RefCounted
+	var clock: int = 0
+	var sources: Array[SpreadSourceRecord] = []
+
+
+class SpreadSourceRecord:
+	extends RefCounted
+	var kind: int = 0
+	## The source's footprint's top-left tile (how apply_spread finds it again).
+	var cell: Vector2i = Vector2i.ZERO
+	var hp: int = 0
+	var rng_state: int = 0
 
 
 ## A heretic as a file keeps it (the fields that outlive a map emptying; the rest is cleared at load).
@@ -203,6 +230,8 @@ class Saved:
 	var boss: BossRecord = null
 	## 2-3: the surface's clock (a version 1 file: the morning).
 	var clock: int = Config.DAY_START_TICKS
+	## 2-3: the corruption spread (null: none, or a version 1 or 2 file).
+	var spread: SpreadRecord = null
 	## Which file it came from (SaveStore.candidates: the file, its .tmp or its .bak; load_from).
 	var path: String = ""
 	## Why the files tried before it did not read ("" = it was the first: the file itself).
@@ -394,6 +423,7 @@ static func capture(live: Live) -> PackedByteArray:
 	var time: Writer = Writer.new()
 	time.u32(posmod(live.clock, DayClock.cycle()))  # 2-3
 	sections["TIME"] = time.bytes
+	sections["SPRD"] = _spread_bytes(live.spread)  # 2-3
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -596,6 +626,26 @@ static func _boss_bytes(f: BossFight) -> PackedByteArray:
 	return w.bytes
 
 
+## 2-3: the spread's section (the class comment's SPRD).
+static func _spread_bytes(rec: SpreadRecord) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	if rec == null:
+		w.u8(0)
+		return w.bytes
+	w.u8(1)
+	w.u32(clampi(rec.clock, 0, Config.SPREAD_INTERVAL_TICKS - 1))
+	var n: int = mini(rec.sources.size(), MAX_SPREAD_SOURCES)
+	w.u8(n)
+	for i: int in n:
+		var r: SpreadSourceRecord = rec.sources[i]
+		w.u8(r.kind)
+		w.u16(r.cell.x)
+		w.u16(r.cell.y)
+		w.s32(clampi(r.hp, 0, Config.ASH_SHRINE_HP))
+		w.s64(r.rng_state)
+	return w.bytes
+
+
 # --- reading -------------------------------------------------------------------------------------------------------
 
 static func _refused(why: String) -> Saved:
@@ -619,7 +669,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	var tags: PackedStringArray = TAGS if version >= 2 else TAGS_V1  # 2-3
+	var tags: PackedStringArray = TAGS if version >= 3 else (TAGS_V2 if version == 2 else TAGS_V1)  # 2-3
 	if flags != 0 or count != tags.size():
 		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
@@ -657,9 +707,43 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_boss(sections["BOSS"], s)
 	if why.is_empty() and version >= 2:
 		why = _read_time(sections["TIME"], s)  # 2-3 (a version 1 file: the morning)
+	if why.is_empty() and version >= 3:
+		why = _read_spread(sections["SPRD"], s)  # 2-3 (a version 1 or 2 file: none)
 	if not why.is_empty():
 		return _refused(why)
 	return s
+
+
+## 2-3: the corruption spread (SPRD).
+static func _read_spread(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var has: int = r.u8()
+	if has == 0:
+		return "" if r.done() else "SPRD is not one"
+	var rec: SpreadRecord = SpreadRecord.new()
+	rec.clock = r.u32()
+	var n: int = r.u8()
+	if has != 1 or n > MAX_SPREAD_SOURCES:
+		return "SPRD is not one"
+	for i: int in n:
+		var src: SpreadSourceRecord = SpreadSourceRecord.new()
+		src.kind = r.u8()
+		src.cell = Vector2i(r.u16(), r.u16())
+		src.hp = r.s32()
+		src.rng_state = r.s64()
+		if src.kind >= CorruptionSpread.KIND_NAMES.size() or src.hp < 0:
+			return "SPRD source %d is not one" % i
+		if src.hp > Config.ASH_SHRINE_HP:
+			s.fitted.append("spread source %d: its HP %d cut to %d" % [i, src.hp, Config.ASH_SHRINE_HP])  # a tuned ASH_SHRINE_HP
+			src.hp = Config.ASH_SHRINE_HP
+		rec.sources.append(src)
+	if not r.done():
+		return "SPRD is not one"
+	if rec.clock >= Config.SPREAD_INTERVAL_TICKS:
+		s.fitted.append("the spread's clock %d past this game's %d ticks: 0" % [rec.clock, Config.SPREAD_INTERVAL_TICKS])  # a tuned interval
+		rec.clock = 0
+	s.spread = rec
+	return ""
 
 
 ## 2-3: the surface's clock.
@@ -1306,3 +1390,35 @@ static func apply_forest(f: Forest, rec: ForestRecord) -> void:
 	for c: Vector2i in rec.regrow:
 		if f.regrow.has(c):
 			f.regrow[c] = rec.regrow[c]
+
+
+## 2-3: the spread (set up on the loaded surface: fresh sources) takes the saved clock and, per source found again (its kind and tile), its
+## random state and hit points (a standing shrine 1..Config.ASH_SHRINE_HP, a broken one 0). A source the file does not have stays fresh.
+static func apply_spread(spread: CorruptionSpread, rec: SpreadRecord) -> void:
+	if spread == null or rec == null:
+		return
+	spread.clock = rec.clock
+	for r: SpreadSourceRecord in rec.sources:
+		for s: CorruptionSpread.Source in spread.sources:
+			if s.kind != r.kind or s.rect.position != r.cell:
+				continue
+			s.rng.state = r.rng_state
+			if s.kind == CorruptionSpread.Kind.SHRINE:
+				s.hp = clampi(r.hp, 1, Config.ASH_SHRINE_HP) if spread.standing(s) else 0
+			break
+
+
+## 2-3: what the file keeps of the spread `spread` (null: none).
+static func spread_record(spread: CorruptionSpread) -> SpreadRecord:
+	if spread == null:
+		return null
+	var rec: SpreadRecord = SpreadRecord.new()
+	rec.clock = mini(spread.clock, Config.SPREAD_INTERVAL_TICKS - 1)
+	for s: CorruptionSpread.Source in spread.sources:
+		var r: SpreadSourceRecord = SpreadSourceRecord.new()
+		r.kind = s.kind
+		r.cell = s.rect.position
+		r.hp = clampi(s.hp, 0, Config.ASH_SHRINE_HP)
+		r.rng_state = s.rng.state
+		rec.sources.append(r)
+	return rec

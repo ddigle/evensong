@@ -329,6 +329,10 @@ var drops_due: Array[EditLog.WorldEdit] = []
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
 var _deep_done: bool = false
+## 2-3 (offline: Main sets it on the surface's arena; a session's host leaves it null until 2-4, so a solo world's shrines stand inert there):
+## the corruption spread (world/corruption_spread.gd). Its small heretic shrines take blows like the dungeon's shrine (a swing's arc, a melee
+## weapon skill's arc, a shot stops on one) and break into WorldData.PLACEABLE_ASH_SHRINE_BROKEN (damage_ash_shrine's edits).
+var spread: CorruptionSpread = null
 
 
 ## M4b: a client's arena for drawing (CombatView): the map's data and the shrine, never stepped; the
@@ -1384,6 +1388,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		var rect: Rect2i = shrine_rect()
 		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg):
 			edits.append_array(damage_shrine(dmg))
+		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, dmg))  # 2-3
 		return edits
 	_let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot)
 	return edits
@@ -1651,6 +1656,7 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 	var rect: Rect2i = shrine_rect()
 	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg):
 		edits.append_array(damage_shrine(damage))
+	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage))  # 2-3
 	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
 	b.aim = posmod(aim, Combat.AIM_STEPS)
 	b.arc_deg = arc_deg
@@ -1970,9 +1976,13 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			cells = Combat.cells_on_line(from, s.pos)
 		var why: String = ""
 		var pillar: int = -1
+		var ash: int = -1
 		for cc: Vector2i in cells:
 			if rect.has_area() and rect.has_point(cc):
 				why = "shrine"
+			elif _spreading() and spread.shrine_at(cc) >= 0:
+				why = "shrine"  # 2-3: a small heretic shrine (before blocks_line: it blocks like a wall)
+				ash = spread.shrine_at(cc)
 			elif boss != null and boss.pillar_at(cc) >= 0:
 				why = "pillar"  # M12a: a shot is never the miner's blow: the refused mark
 				pillar = boss.pillar_at(cc)
@@ -1983,7 +1993,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 					s.pos = from  # a tile the step crossed between its two points: it stops before it
 				break
 		if why == "shrine":
-			edits.append_array(damage_shrine(s.damage))
+			edits.append_array(damage_ash_shrine(ash, s.damage) if ash >= 0 else damage_shrine(s.damage))
 			_stop(s, "shrine")
 			return edits
 		if why == "pillar":
@@ -2097,6 +2107,36 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 		for x: int in range(rect.position.x, rect.end.x):
 			edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_SHRINE_BROKEN))
 	count("shrine_broken")
+	return edits
+
+
+## 2-3: this map has the corruption spread's shrines to hit (offline Main's surface arena; `spread` on this map's data).
+func _spreading() -> bool:
+	return spread != null and spread.data == data
+
+
+## 2-3: damage on the spread's standing shrine `i` (CorruptionSpread.damage: at 0 its tile becomes PLACEABLE_ASH_SHRINE_BROKEN, the edits).
+func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
+	if not _spreading():
+		return [] as Array[EditLog.WorldEdit]
+	var before: int = spread.stat("shrine_hits")
+	var edits: Array[EditLog.WorldEdit] = spread.damage(i, amount)
+	if spread.stat("shrine_hits") > before:
+		count("ash_shrine_hits")
+	if not edits.is_empty():
+		count("ash_shrine_broken")
+	return edits
+
+
+## 2-3: a melee arc from feet `from` along `dir` (`reach` px, `arc_deg`) on every standing small shrine it reaches with nothing between
+## (Combat.melee_hits_rect, the dungeon shrine's rule): `amount` each. Returns the edits (a shrine breaking).
+func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: float, amount: int) -> Array[EditLog.WorldEdit]:
+	var edits: Array[EditLog.WorldEdit] = []
+	if not _spreading():
+		return edits
+	for i: int in spread.standing_shrines():
+		if Combat.melee_hits_rect(data, from, dir, spread.sources[i].rect, reach, arc_deg):
+			edits.append_array(damage_ash_shrine(i, amount))
 	return edits
 
 

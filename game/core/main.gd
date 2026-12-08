@@ -266,6 +266,13 @@ var _ticks_run: int = 0
 ## file keeps it. The phase last logged (EVENSONG_DAY).
 var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
+## 2-3 (offline; a session runs none until 2-4): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
+## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
+## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
+## creeping near the light yet (once a game).
+var spread: CorruptionSpread = null
+var _spread_noted: bool = false
+var _spread_entrance_noted: bool = false
 
 @onready var world: GameWorld = $World
 @onready var camera: PlayerCamera = $Camera
@@ -364,6 +371,7 @@ func _ready() -> void:
 		worlds[Config.MAP_DUNGEON].generate(flags.world_seed)
 	else:
 		add_dungeon()
+	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
 	setup_combat()
@@ -493,6 +501,7 @@ func _physics_process(delta: float) -> void:
 	step_creatures()  # M11a: after the combat (its kills' drops lie down this tick), on the game clock
 	check_carriers()  # M5-fix: after the combat, like the host (SessionHost.tick: arenas, then _check_carriers)
 	step_prayer()  # M10a: after the combat (a hit this tick is the prayer's), before the views
+	step_spread()  # 2-3: on the game clock, either map (before the farms: they read the corruption this tick left)
 	step_farms()
 	step_forests()  # M7b
 	step_shop()  # M8a
@@ -1115,6 +1124,8 @@ func ensure_combat(id: int) -> bool:
 	a.threat_on = true  # M9a: offline (a session's host arenas stay off until M9c)
 	a.kinds_on = true  # 2-3: offline (a session's host arenas stay off until 2-4)
 	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
+	if spread != null and spread.data == w.data:
+		a.spread = spread  # 2-3: the surface's small shrines take blows (a session's arenas have none until 2-4)
 	if id == Config.MAP_DUNGEON:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
@@ -1182,6 +1193,61 @@ func _show_daylight() -> void:
 		print("EVENSONG_DAY %s" % day_clock.describe())
 
 
+## 2-3 (offline): the corruption spread on the surface. A surface with no small shrine (a new world, or one saved before them) gets them now
+## as edits (SurfaceGen.ash_shrine_edits: on the ash zones' middles as its seed generated them, no random numbers); then the sources start
+## (CorruptionSpread.setup; a loaded world's spread takes its saved state in _apply_loaded). --spread-fast: Config.SPREAD_FAST_INTERVAL_TICKS.
+func setup_spread(fast: bool = false) -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w == null or w.data == null or w.data.map_id != Config.MAP_SURFACE:
+		return
+	if w.data.rare_zone == null:
+		# the herd's own placement (Creatures.setup keeps it), now: before the shrines and the first spread, so neither moves it (the spread
+		# keeps out of the square its site keeps clear, CorruptionSpread.in_rare_zone, also while the surface's arena is not set up yet)
+		w.data.rare_zone = RareZone.place(w.data, world_seed())
+	var zones: Array[Vector3i] = SurfaceGen.ash_zones_of(w.data)
+	if w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty() \
+			and w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE_BROKEN).is_empty():
+		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones)
+		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
+			w.apply_edit(e)
+		print("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	spread = CorruptionSpread.new()
+	spread.setup(w.data, dw.data if dw != null else null, w.data.world_seed, zones)
+	if fast:
+		spread.interval = Config.SPREAD_FAST_INTERVAL_TICKS
+	print("EVENSONG_SPREAD start %s" % spread.describe())
+
+
+## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
+## a moment (PurifyView.creep) and are logged; the first one near the light's margin puts a note on the HUD (once a game).
+func step_spread() -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if spread == null or w == null or spread.data != w.data:
+		return
+	var edits: Array[EditLog.WorldEdit] = spread.step()
+	if edits.is_empty():
+		return
+	for e: EditLog.WorldEdit in edits:
+		w.apply_edit(e)
+	if w.purify_view != null:
+		w.purify_view.creep(spread.newest)
+	var at: PackedStringArray = []
+	for c: Vector2i in spread.newest:
+		at.append("%d,%d" % [c.x, c.y])
+	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
+	if _spread_noted or hud == null:
+		return
+	var zone: SafeZone = SafeZone.for_world(w.data)
+	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
+	for c2: Vector2i in spread.newest:
+		if zone.radius > 0.0 and ((Vector2(c2) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
+			_spread_noted = true
+			hud.note("오염이 제단 빛 가까이 번져 옵니다")
+			print("EVENSONG_SPREAD near the light at=%d,%d" % [c2.x, c2.y])
+			return
+
+
 ## One combat tick on the local player's map (after the local player stepped): the allies' own tick (no
 ## input: their down / respawn timers), then the arena; its edits go into the world, the view follows.
 ## The other maps' arenas wait (M4-fix: emptied once when the local player leaves them).
@@ -1221,7 +1287,7 @@ func _attack(p: Player, item: StringName) -> void:
 	if not ensure_combat(current_map):
 		return
 	var a: Arena = arenas[current_map]
-	var before: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a)
+	var before: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a) + a.stat("ash_shrine_hits")
 	# M7a: the stack that plays it (its tier-1 damage while not broken), then its use wear (M7c: the host's rule too).
 	var stack: ItemStack = Gear.playing_stack(p.inventory, p.action_slot, item)
 	var damage: int = Gear.attack_damage(stack, Combat.attack_for(item).damage) if p.gear_on else -1
@@ -1235,7 +1301,7 @@ func _attack(p: Player, item: StringName) -> void:
 		current_world().apply_edit(e)
 		_log_edit(e)
 	_log_boss(a)  # M12a
-	var after: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a)
+	var after: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a) + a.stat("ash_shrine_hits")
 	if after > before:
 		print("EVENSONG_COMBAT hit item=%s class=%s hits=%d shrine_hp=%d" % [item, p.class_id(), after - before, a.shrine_hp])
 
@@ -1490,6 +1556,13 @@ func _collection_input(event: InputEvent) -> void:
 func _log_edit(e: EditLog.WorldEdit) -> void:
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 		print("EVENSONG_COMBAT shrine broken at=%d,%d" % [e.cell.x, e.cell.y])
+		if spread != null and hud != null and not _spread_entrance_noted:
+			_spread_entrance_noted = true  # 2-3: the entrance's spread stops (one note for the shrine's six tile edits)
+			hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		print("EVENSONG_SPREAD shrine broken at=%d,%d" % [e.cell.x, e.cell.y])  # 2-3
+		if hud != null:
+			hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
@@ -3505,6 +3578,7 @@ func _apply_loaded() -> void:
 	deaths = loaded.deaths
 	world_ticks = loaded.ticks
 	day_clock.set_ticks(loaded.clock)  # 2-3 (a file from before it: the morning)
+	WorldSave.apply_spread(spread, loaded.spread)  # 2-3 (a file from before it: the sources fresh, nothing spread yet)
 
 
 ## A loaded surface with no altar (no place allowed it when it was saved: WorldSave writes a carried altar put down) gets it back now, before
@@ -3569,6 +3643,7 @@ func capture_world() -> PackedByteArray:
 	live.deaths = deaths
 	live.ticks = world_ticks
 	live.clock = day_clock.ticks  # 2-3
+	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
 	return WorldSave.capture(live)
 
 

@@ -8,6 +8,10 @@ extends Node2D
 ##          pixel per Config.PURIFY_FLASH_TICKS / 8 ticks and is gone after Config.PURIFY_FLASH_TICKS; and for each
 ##          channel under way Config.PURIFY_MOTES gold motes (2x2) on a ring at the radius it will purify, one more lit
 ##          per 1 / PURIFY_MOTES of the channel (its progress).
+## 2-3 (the corruption spread, world/corruption_spread.gd; drawn in code, no art): a tile the spread just took shows, unshaded, a square of
+##          demon-orange embers (brief §5.7 R49, the heretic side's fire) growing from its middle to its edge and cooling to blood red
+##          (brief §5.6 R19) over Config.SPREAD_SHIMMER_TICKS (creep), so the ground's creeping catches the eye. The ash itself is the
+##          ground's at once.
 ## GameWorld puts it above the decals, below the entities (characters cover it). Ages advance one per physics tick
 ## (`auto_tick`; tests advance() by hand). The rules for the pixels are the static functions below.
 
@@ -16,6 +20,9 @@ const ASH_PATHS: PackedStringArray = ["res://art/env/decal_ashcreep_1_v01.png", 
 const GOLD: Color = Color8(0xf4, 0xc9, 0x5d)   # brief §4 faith gold
 const IVORY: Color = Color8(0xef, 0xe3, 0xc6)  # brief §4 ivory (the motes' lit centre pixel)
 const MOTE: int = 2
+## 2-3: a crept tile's embers: demon orange (Config.HERETIC_FIRE_LIGHT_COLOR's), then blood red.
+const EMBER: Color = Color(1.0, 0.48, 0.10)
+const BLOOD: Color = Color8(0x8a, 0x1e, 0x1a)
 
 static var _ash: Array[Texture2D] = []
 
@@ -41,6 +48,8 @@ class Channel:
 var auto_tick: bool = true
 var flashes: Array[Flash] = []
 var channels: Array[Channel] = []
+## 2-3: the tiles the spread just took (Flash: no ash smear).
+var creeps: Array[Flash] = []
 var ash_layer: Node2D
 var glow: GlowDraw
 
@@ -54,6 +63,10 @@ class GlowDraw:
 		for f: PurifyView.Flash in view.flashes:
 			for p: Vector2i in PurifyView.flash_pixels(f.age):
 				draw_rect(Rect2(Vector2(f.cell * Config.TILE + p), Vector2.ONE), PurifyView.GOLD)
+		for k: PurifyView.Flash in view.creeps:
+			var col: Color = PurifyView.EMBER if k.age * 2 < Config.SPREAD_SHIMMER_TICKS else PurifyView.BLOOD
+			for p2: Vector2i in PurifyView.creep_pixels(k.age):
+				draw_rect(Rect2(Vector2(k.cell * Config.TILE + p2), Vector2.ONE), col)
 		for ch: PurifyView.Channel in view.channels:
 			var pts: Array[Vector2i] = PurifyView.mote_points(ch.centre)
 			var lit: int = PurifyView.motes_lit(ch.ticks)
@@ -105,8 +118,25 @@ func show_channels(list: Array[Channel]) -> void:
 	glow.queue_redraw()
 
 
-## `n` ticks pass: flashes age, the ash goes after Config.PURIFY_ASH_TICKS.
+## 2-3: shows `cells` as just taken by the spread.
+func creep(cells: Array[Vector2i]) -> void:
+	for c: Vector2i in cells:
+		var f: Flash = Flash.new()
+		f.cell = c
+		creeps.append(f)
+	glow.queue_redraw()
+
+
+## `n` ticks pass: flashes age, the ash goes after Config.PURIFY_ASH_TICKS. 2-3: the spread's embers go after Config.SPREAD_SHIMMER_TICKS.
 func advance(n: int) -> void:
+	if not creeps.is_empty():
+		var left: Array[Flash] = []
+		for k: Flash in creeps:
+			k.age += n
+			if k.age < Config.SPREAD_SHIMMER_TICKS:
+				left.append(k)
+		creeps = left
+		glow.queue_redraw()
 	if flashes.is_empty():
 		return
 	var keep: Array[Flash] = []
@@ -124,8 +154,29 @@ func advance(n: int) -> void:
 
 func clear() -> void:
 	advance(Config.PURIFY_ASH_TICKS)
+	creeps.clear()
 	channels.clear()
 	glow.queue_redraw()
+
+
+## 2-3: the ember pixels (inside the tile, 0..15) of a crept tile at `age`: a 1 px square outline growing from the tile's middle (inset 7) to
+## its edge (inset 0) over Config.SPREAD_SHIMMER_TICKS, every other pixel lit (embers, not a line), none once it is over.
+static func creep_pixels(age: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if age < 0 or age >= Config.SPREAD_SHIMMER_TICKS:
+		return out
+	var k: int = 7 - age * 8 / Config.SPREAD_SHIMMER_TICKS
+	var lo: int = k
+	var hi: int = Config.TILE - 1 - k
+	for x: int in range(lo, hi + 1):
+		if (x + age / 6) % 2 == 0:
+			out.append(Vector2i(x, lo))
+			out.append(Vector2i(x, hi))
+	for y: int in range(lo + 1, hi):
+		if (y + age / 6) % 2 == 0:
+			out.append(Vector2i(lo, y))
+			out.append(Vector2i(hi, y))
+	return out
 
 
 ## Which of the three ash smears tile `c` shows (a hash of the tile: the same tile, the same smear).
