@@ -480,6 +480,8 @@ class Landed:
 	var damage: int = 0
 	var wore: bool = false
 	var edits: Array[EditLog.WorldEdit] = []
+	## 2-3 R73: burning grounds the holy burst put out.
+	var doused: int = 0
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -506,7 +508,9 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		return r
 	match id:
 		TAUNT:
-			r.taunted = arena.taunt(p, num_f(TAUNT, "radius_px"), num_i(TAUNT, "taunt_ticks"))
+			# 2-3 R73: with the heretic kinds (offline) the taunt reaches the ones that keep their distance (pull_radius_px)
+			var reach: float = num_f(TAUNT, "pull_radius_px") if arena.kinds_on else num_f(TAUNT, "radius_px")
+			r.taunted = arena.taunt(p, reach, num_i(TAUNT, "taunt_ticks"))
 		PIERCING_ARROW:
 			r.shot = arena.skill_shot(p, PIERCING_ARROW, p.action_aim,
 				Prayer.zeal_damage(Collection.arrow_damage(num_i(PIERCING_ARROW, "damage"), p), p),
@@ -547,6 +551,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 		HOLY_BURST:
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(HOLY_BURST, "damage")), p)
 			r.hits = arena.area_hit(p, p.action_target, num_f(HOLY_BURST, "radius_px"), r.damage, Arena.BurstKind.HOLY)
+			r.doused = arena.douse_fires(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # 2-3 R73
 			r.wore = wear_weapon(p)
 		GUARDIAN_OATH, ARROW_RAIN, BLESSING, ROCKFALL, HEALING_MIST:
 			# M9b: the signature spends its resource now (all or nothing); too little now (an archer's focus, herbs dropped since
