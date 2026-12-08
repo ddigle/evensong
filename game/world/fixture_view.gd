@@ -466,10 +466,25 @@ static func foot_of(rect: Rect2i) -> Vector2:
 	return Vector2(rect.position.x * Config.TILE + rect.size.x * Config.TILE / 2.0, rect.end.y * Config.TILE)
 
 
+## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village dungeon entrance (assets/concept/04-env/fable-structures entrance_f01: the
+## arch with its steps drawn in, on the fable ash ramp; 48x48 with its opaque bottom row 42 like dungeon_entrance_v02, so arch_origin
+## places it) and its ash-dust decal (entrance_debris_f01, the entrance picture's top-left at FABLE_DEBRIS_AT in it). The dungeon's exit
+## keeps the old arch.
+const FABLE_ENTRANCE: Texture2D = preload("res://art/fable/entrance_f01.png")
+const FABLE_DEBRIS: Texture2D = preload("res://art/fable/entrance_debris_f01.png")
+const FABLE_DEBRIS_AT: Vector2i = Vector2i(24, -12)
+
+
 func _add_entrance(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Entrance", foot)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
+	if ArtStyle.fable:
+		_sprite(n, FABLE_ENTRANCE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
+		var fd: Sprite2D = _sprite(decals, FABLE_DEBRIS, Vector2(origin - FABLE_DEBRIS_AT), Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
+		fd.name = StringName("EntranceDebris_%d_%d" % [rect.position.x, rect.position.y])
+		debris[rect.position] = fd
+		return
 	_sprite(n, ARCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 	_sprite(n, STAIRS, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Stairs"
 	var d: Sprite2D = _sprite(decals, DEBRIS, Vector2(origin - DEBRIS_ARCH_AT), Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
