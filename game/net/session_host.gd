@@ -3157,6 +3157,8 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	live.prayers = prayer.prayers if prayer != null else 0
 	live.deaths = deaths
 	live.ticks = ticks
+	if s.loaded != null:
+		live.clock = s.loaded.clock  # 2-3: a session runs no clock until 2-4; a solo world's hour is kept as it was, not reset to morning
 	return live
 
 

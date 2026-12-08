@@ -311,6 +311,18 @@ func _check_crossbow() -> void:
 	var three: Array[Player] = [p3]
 	ticks(a3, three, 40)
 	check(h3.pos.distance_to(p3.sim_position) > 40.0, "approached, the crossbow backs off (%.0f px)" % h3.pos.distance_to(p3.sim_position))
+	# 2-3 review: the target steps just inside the light while it aims; the bolt, still outside the light, never hurts them there.
+	var d4: WorldData = C.open_world(Vector2i(40, 20))
+	var a4: Arena = kind_arena(d4)
+	var h4: HereticSim = a4.spawn_heretic(C.feet(Vector2i(10, 10)), k)
+	var p4: Player = player(d4, "paladin", h4.pos + Vector2(96, 0))
+	var four: Array[Player] = [p4]
+	ticks(a4, four, h4.telegraph() - 2)
+	a4.safe = SafeZone.new(p4.sim_position + Vector2(40, 0), 44.0)  # the player 4 px inside its edge, the bolt's hit reach outside
+	check(a4.in_light(p4.sim_position) and not a4.in_light(p4.sim_position - Vector2(8, 0)), "the light's edge lies just west of the player")
+	ticks(a4, four, 60)
+	check(p4.vitals.hp == Config.PLAYER_HP_MAX and stat(a4, "bolt_player") == 0,
+		"a player inside the light is not hit by a bolt from outside it (%s)" % a4.stats)
 
 
 func _check_firebomb() -> void:

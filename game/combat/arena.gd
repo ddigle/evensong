@@ -2707,6 +2707,8 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 			var pid: int = p.get_instance_id()
 			if not p.vitals.alive() or b.dodged.has(pid) or not Combat.shot_hits_body(b.pos, p.sim_position):
 				continue
+			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
+				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
 			var ev: int = p.take_hit(b.damage, true)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
