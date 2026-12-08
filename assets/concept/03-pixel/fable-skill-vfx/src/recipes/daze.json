@@ -1,0 +1,72 @@
+{
+ "name": "evensong_daze",
+ "canvas": {
+  "w": 36,
+  "h": 32
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4c95d",
+   "#fbe179",
+   "#fff4d6"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "bonk",
+   "type": "rays",
+   "life": [
+    0,
+    0.5
+   ],
+   "count": 8,
+   "inner": {
+    "from": 2,
+    "to": 6
+   },
+   "length": {
+    "from": 4,
+    "to": 2
+   },
+   "width": 1,
+   "jitter": 0,
+   "alternate": 0.5,
+   "tip_fade": 0.2
+  },
+  {
+   "id": "stars",
+   "type": "particles",
+   "mode": "burst",
+   "count": 3,
+   "together": true,
+   "radius": 2,
+   "speed": 14,
+   "spacing": "even",
+   "direction": -90,
+   "spread": 150,
+   "shape": "custom",
+   "pixels": [
+    "..4..",
+    ".454.",
+    "44544",
+    ".434.",
+    ".3.3."
+   ],
+   "shrink": 0,
+   "lifespan": 1,
+   "drag": 0.6,
+   "fade_out": 0.2,
+   "pixel_ramp": 5,
+   "outline": true
+  }
+ ],
+ "version": 2
+}

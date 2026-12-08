@@ -15,6 +15,8 @@ extends Node
 ## bursts sort with the entities.
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
+## 2-3 R73: with ArtStyle.fable the bursts, the strikes' warning rings and the zones are SkillVfx strips (the code rings stay the old
+## set's, and a kind with no strip keeps them); the falling arrows and rocks stay the code shapes.
 
 ## IMPL: bars over a downed player: width, place above the feet, colours (bleed-out = rust, revive = the
 ## faith gold, background ash black).
@@ -327,9 +329,14 @@ func _sync_bursts() -> void:
 			entities.add_child(n)
 			bursts[b.id] = n
 		n.position = b.pos.round()
+		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
+		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius) if ArtStyle.fable else &""
+		if sheet != &"":  # 2-3 R73: the new set's strip (an arc turned to its aim)
+			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
+				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius))
+			continue
 		var frame: int = burst_frame(b.age)
 		var tex: ImageTexture = burst_texture(b.kind, frame, b.radius, b.aim, b.arc_deg)
-		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		if sprite.texture != tex:
 			sprite.texture = tex
 		sprite.position = Vector2(burst_offset(b.kind, frame, b.radius))
@@ -459,7 +466,12 @@ func _sync_strikes() -> void:
 			strike_rings[s.id] = ring
 		ring.position = s.pos.round()
 		var half: int = burst_half(s.radius)
-		_set_texture(ring, strike_texture(s.kind, strike_frame(s.age, s.delay), s.radius), Vector2(-half, -half))
+		var warn: StringName = SkillVfx.strike_sheet(s.kind) if ArtStyle.fable else &""
+		if warn != &"":  # 2-3 R73: the new set's warning, its frames over the delay
+			SkillVfx.show(ring.get_node(^"Sprite") as Sprite2D, warn, SkillVfx.once_frame(warn, s.age, s.delay), 0.0, 0.0,
+				SkillVfx.scale_for(warn, s.radius))
+		else:
+			_set_texture(ring, strike_texture(s.kind, strike_frame(s.age, s.delay), s.radius), Vector2(-half, -half))
 		var fall: Node2D = strike_falls.get(s.id, null)
 		if fall == null:
 			fall = _sprite_node("Fall_%d" % s.id, entities)
@@ -569,7 +581,11 @@ func _sync_zones() -> void:
 			zones[z.id] = n
 		n.position = z.pos.round()
 		var half: int = burst_half(z.radius)
-		_set_texture(n, zone_texture(z.kind, zone_frame(z.age), z.radius), Vector2(-half, -half))
+		var loop: StringName = SkillVfx.zone_sheet(z.kind) if ArtStyle.fable else &""
+		if loop != &"":  # 2-3 R73: the new set's looping zone
+			SkillVfx.show(n.get_node(^"Sprite") as Sprite2D, loop, SkillVfx.loop_frame(loop, z.age), 0.0, 0.0, SkillVfx.scale_for(loop, z.radius))
+		else:
+			_set_texture(n, zone_texture(z.kind, zone_frame(z.age), z.radius), Vector2(-half, -half))
 	for id: int in zones.keys():
 		if not seen.has(id):
 			_free(zones[id])

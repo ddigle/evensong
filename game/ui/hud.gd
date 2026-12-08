@@ -24,7 +24,8 @@ extends CanvasLayer
 ## right of the hotbar (SKILL_GAP apart): the slots 1 2 3 R (slot frames like the hotbar's, the skill's icon (SkillIcons), the key
 ## in the bottom-right corner like a stack count; a cooling slot is veiled from the top by the share of its cooldown left with a
 ## gold sweep line at the veil's edge; the choice slot 3 is locked (dark, a lock: not in the slice); a named skill not built
-## yet (M9b) shows a dim diamond; a refused key's slot is framed red for Config.SKILL_REFUSED_SHOW_TICKS), and above it the class
+## yet (M9b) shows a dim diamond; 2-3: a skill's name or why its key was refused shows as a line of text over the row, in place of
+## M9a's red frame, and ArtStyle.fable draws the new-set icons (SkillIcons.FABLE_DIR)), and above it the class
 ## resource: a bar in the class's colour with an ivory tick where the signature's cost is, or (the herbalist, whose material is
 ## items) one pip per healing herb carried.
 ## M10a (PLACEHOLDERS drawn in code): the zeal's icon (EffectMarks.Kind.ZEAL) and time-left bar after the other effects', and the
@@ -81,7 +82,7 @@ const ARMOR_GAP: int = 6
 const ARMOR_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.28)
 ## M9a (IMPL): the skill row's gap from the hotbar, the icon's place in a slot, the resource bar's height and its gap above the
 ## slots (from the bar's frame to the slots), the herbalist's pips, and the colours: the cooldown veil (translucent ash black),
-## the sweep line (faith gold), a refused slot's frame (rust), the locked slot's fill (ash black), the signature cost tick (faith
+## the sweep line (faith gold), the locked slot's fill (ash black), the signature cost tick (faith
 ## ivory) and each class meter (paladin conviction faith gold, archer focus buff amber, cleric faith ivory, miner endurance
 ## copper, the herbalist's herbs healing red).
 const SKILL_GAP: int = 6
@@ -92,9 +93,17 @@ const SKILL_PIP: Vector2i = Vector2i(5, 2)
 const SKILL_PIP_GAP: int = 1
 const SKILL_VEIL: Color = Color(0.102, 0.090, 0.078, 0.72)
 const SKILL_SWEEP: Color = Color8(0xf4, 0xc9, 0x5d)
-const SKILL_REFUSED: Color = Color8(0xb8, 0x43, 0x2f)
 const SKILL_LOCKED_FILL: Color = Color8(0x1a, 0x17, 0x14)
 const SKILL_COST_MARK: Color = Color8(0xef, 0xe3, 0xc6)
+## 2-3 (● R73, PROVISIONAL: not in the docs): the line of text over the skill row (UiText, centred on the row, its bottom
+## SKILL_TEXT_GAP px over the resource bar's frame): a skill's name (NamesKo.skill, gold) for SKILL_NAME_MS when it starts, or why a key
+## was refused (NamesKo.skill_refusal, rust) for SKILL_REFUSED_MS; it fades over its last SKILL_TEXT_FADE_MS. It replaces the refused
+## slot's red frame (M9a).
+const SKILL_TEXT_GAP: int = 1
+const SKILL_NAME_MS: int = 1200
+const SKILL_REFUSED_MS: int = 1000
+const SKILL_TEXT_FADE_MS: int = 300
+const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -234,9 +243,37 @@ func _refresh_crafting() -> void:
 
 ## M4a: shows `p`'s HP, stamina, down and respawn state.
 func bind_player(p: Player) -> void:
+	if player != null and is_instance_valid(player):
+		if player.skill_started.is_connected(_on_skill_started):
+			player.skill_started.disconnect(_on_skill_started)
+		if player.skill_refused.is_connected(_on_skill_refused):
+			player.skill_refused.disconnect(_on_skill_refused)
 	player = p
+	_skill_text = ""
+	if p != null:
+		p.skill_started.connect(_on_skill_started)
+		p.skill_refused.connect(_on_skill_refused)
 	_shown = ""
 	canvas.queue_redraw()
+
+
+## 2-3: the line over the skill row (SKILL_NAME_MS): the skill's name when it starts.
+var _skill_text: String = ""
+var _skill_text_refused: bool = false
+var _skill_text_until: int = 0
+
+
+func _on_skill_started(_slot: int, id: StringName) -> void:
+	_skill_text = NamesKo.skill(id)
+	_skill_text_refused = false
+	_skill_text_until = Time.get_ticks_msec() + SKILL_NAME_MS
+
+
+## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
+func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
+	_skill_text = NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else "")
+	_skill_text_refused = true
+	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
 ## 2-3 (Main offline): the hour's mark (DayClock.Phase; -1 = none: a session until 2-4).
@@ -289,7 +326,10 @@ func _text_key() -> String:
 	for until: int in _note_until:
 		if until - now < Config.NOTE_FADE_MS:
 			anim = true
-	return "%s|%d|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, now / 50 if anim else 0]
+	var skill_line: String = _skill_text if now < _skill_text_until else ""
+	if not skill_line.is_empty() and _skill_text_until - now < SKILL_TEXT_FADE_MS:
+		anim = true
+	return "%s|%d|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, now / 50 if anim else 0]
 
 
 ## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
@@ -332,6 +372,24 @@ func _draw_text() -> void:
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 		UiText.draw(canvas, Vector2i(view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 2)
 		top += UiText.LINE + 1
+	_draw_skill_text(view, now)
+
+
+## 2-3: the skill row's line (see SKILL_NAME_MS), centred over the row.
+func _draw_skill_text(view: Vector2i, now: int) -> void:
+	if _skill_text.is_empty() or now >= _skill_text_until or player == null or not is_instance_valid(player) or not player.skills_on:
+		return
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	var at: Vector2i = skill_text_at(hotbar, view)
+	var a: float = clampf(float(_skill_text_until - now) / SKILL_TEXT_FADE_MS, 0.0, 1.0)
+	var c: Color = SKILL_TEXT_REFUSED if _skill_text_refused else UiText.GOLD
+	UiText.draw(canvas, at, _skill_text, Color(c, a), 1)
+
+
+## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
+static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
+	var bar: Rect2i = skill_bar_rect(hotbar, view)
+	return Vector2i(bar.position.x + bar.size.x / 2, bar.position.y - 1 - SKILL_TEXT_GAP - UiText.LINE)
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.
@@ -642,11 +700,11 @@ func _draw_skill_row() -> void:
 		var r: Rect2i = Rect2i(o, Vector2i(SLOT, SLOT))
 		var locked: bool = slot == Skills.Slot.CHOICE
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
-		var refused: bool = player.skills.shows_refusal(slot)
-		_frame(r, SKILL_REFUSED if refused else FRAME_DARK)
-		_frame(r.grow(-1), SKILL_REFUSED if refused else FRAME)
+		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
+		_frame(r.grow(-1), FRAME)
 		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
-		canvas.draw_texture(tex, Vector2(o + SKILL_ICON_AT))
+		# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
+		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))))
 		var rows: int = skill_veil_rows(player, slot)
 		if rows > 0:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))

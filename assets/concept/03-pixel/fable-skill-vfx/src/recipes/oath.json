@@ -1,0 +1,139 @@
+{
+ "name": "evensong_oath",
+ "canvas": {
+  "w": 146,
+  "h": 146
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4d27a",
+   "#efe3c6",
+   "#ffffff"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "shading": "interior",
+ "shade_depth": 1,
+ "layers": [
+  {
+   "id": "rim",
+   "type": "ring",
+   "radius": 64,
+   "width": {
+    "keys": [
+     [
+      0,
+      1
+     ],
+     [
+      0.3,
+      3
+     ],
+     [
+      1,
+      1
+     ]
+    ]
+   },
+   "soft": 0,
+   "intensity": {
+    "keys": [
+     [
+      0,
+      0.8
+     ],
+     [
+      0.4,
+      0.65
+     ],
+     [
+      1,
+      0.45
+     ]
+    ]
+   },
+   "dissolve": {
+    "keys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.7,
+      0
+     ],
+     [
+      1,
+      0.3
+     ]
+    ]
+   }
+  },
+  {
+   "id": "gather",
+   "type": "ring",
+   "life": [
+    0.1,
+    0.9
+   ],
+   "radius": {
+    "from": 62,
+    "to": 30,
+    "ease": "in"
+   },
+   "width": 1,
+   "soft": 0,
+   "intensity": {
+    "from": 0.7,
+    "to": 0.4
+   }
+  },
+  {
+   "id": "motes",
+   "type": "particles",
+   "mode": "burst",
+   "count": 18,
+   "together": true,
+   "shell": 1,
+   "radius": 64,
+   "speed": 10,
+   "direction": -90,
+   "spread": 30,
+   "shape": "sparkle",
+   "size": [
+    2,
+    3
+   ],
+   "shrink": 0.6,
+   "lifespan": 1,
+   "spacing": "even"
+  },
+  {
+   "id": "core",
+   "type": "rays",
+   "life": [
+    0,
+    0.5
+   ],
+   "count": 4,
+   "inner": 2,
+   "length": {
+    "from": 12,
+    "to": 4
+   },
+   "width": 2,
+   "jitter": 0,
+   "alternate": 0,
+   "tip_fade": 0.3,
+   "spin": -90
+  }
+ ],
+ "version": 2
+}

@@ -54,6 +54,8 @@ var body: Sprite2D
 var glow: Sprite2D
 var shield_fx: Node2D
 var heal_fx: Node2D
+## 2-3 R73: the new set's stars looping round a stunned heretic's head (SkillVfx stun_stars, unshaded; the old set has the mark only).
+var stun_stars: Sprite2D
 var bar: Node2D
 ## 2-3: the weapon sign and the shield ring (code-drawn, unshaded), and what they show.
 var kind_sign: Node2D
@@ -113,6 +115,12 @@ func _init() -> void:
 	add_child(kind_sign)
 	marks = EffectMarks.new()
 	add_child(marks)
+	stun_stars = Sprite2D.new()
+	stun_stars.name = &"StunStars"
+	stun_stars.material = FixtureView.unshaded_material()
+	stun_stars.light_mask = Config.LIGHT_LAYER_ACTORS
+	stun_stars.visible = false
+	add_child(stun_stars)
 
 
 ## Source rect of frame `f` of heretic animation `a` in sheet row `row`.
@@ -184,6 +192,9 @@ func show_sim(h: HereticSim) -> void:
 		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it
 	if h.stunned():
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
+	stun_stars.visible = ArtStyle.fable and h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
+	if stun_stars.visible:
+		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
 	if h.slowed():
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)

@@ -1,0 +1,114 @@
+{
+ "name": "evensong_rockfall_land",
+ "canvas": {
+  "w": 68,
+  "h": 68
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#3a1a14",
+   "#8f3a22",
+   "#b8432f",
+   "#df7a4a",
+   "#f4b07a"
+  ],
+  "dust": [
+   "#4a3a2e",
+   "#6b5e4f",
+   "#9a8670",
+   "#c8b48f",
+   "#e6d6b0"
+  ],
+  "rock": [
+   "#2a2420",
+   "#4a423a",
+   "#6b5e4f",
+   "#a39d92",
+   "#d2cbb8"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "ring",
+   "type": "ring",
+   "radius": {
+    "from": 24,
+    "to": 29,
+    "ease": "out"
+   },
+   "width": {
+    "from": 2,
+    "to": 1
+   },
+   "soft": 0,
+   "intensity": {
+    "from": 0.8,
+    "to": 0.4
+   },
+   "dissolve": {
+    "keys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.5,
+      0
+     ],
+     [
+      1,
+      0.35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "dust",
+   "type": "particles",
+   "ramp": "dust",
+   "mode": "burst",
+   "count": 12,
+   "together": true,
+   "radius": 22,
+   "shell": 0.2,
+   "speed": 8,
+   "shape": "dot",
+   "size": [
+    5,
+    8
+   ],
+   "grow_in": 0.3,
+   "shrink": 0.5,
+   "lifespan": 1,
+   "vary": 0.5
+  },
+  {
+   "id": "chunks",
+   "type": "particles",
+   "ramp": "rock",
+   "mode": "burst",
+   "count": 10,
+   "together": true,
+   "radius": 20,
+   "shell": 0.2,
+   "speed": 16,
+   "shape": "chunk",
+   "size": [
+    3,
+    4
+   ],
+   "shrink": 0,
+   "lifespan": 0.9,
+   "gravity": 30,
+   "direction": -90,
+   "spread": 160
+  }
+ ],
+ "version": 2
+}

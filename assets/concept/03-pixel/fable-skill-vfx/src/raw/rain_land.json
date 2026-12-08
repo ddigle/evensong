@@ -1,0 +1,183 @@
+{
+ "frames": [
+  {
+   "filename": "evensong-arrow-rain-land 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-arrow-rain-land 1.png",
+   "frame": {
+    "x": 74,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-arrow-rain-land 2.png",
+   "frame": {
+    "x": 148,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-arrow-rain-land 3.png",
+   "frame": {
+    "x": 0,
+    "y": 74,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-arrow-rain-land 4.png",
+   "frame": {
+    "x": 74,
+    "y": 74,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-arrow-rain-land 5.png",
+   "frame": {
+    "x": 148,
+    "y": 74,
+    "w": 74,
+    "h": 74
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 74,
+    "h": 74
+   },
+   "sourceSize": {
+    "w": 74,
+    "h": 74
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "evensong-arrow-rain-land.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 222,
+   "h": 148
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 37,
+   "y": 37
+  },
+  "frameTags": [
+   {
+    "name": "evensong-arrow-rain-land",
+    "from": 0,
+    "to": 5,
+    "direction": "forward"
+   }
+  ]
+ }
+}

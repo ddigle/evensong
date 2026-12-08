@@ -1,0 +1,108 @@
+{
+ "name": "evensong_arrow_rain_land",
+ "canvas": {
+  "w": 74,
+  "h": 74
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#5c3a14",
+   "#8c4a22",
+   "#e0861a",
+   "#f4b04a",
+   "#fbe179"
+  ],
+  "dust": [
+   "#4a3a2e",
+   "#6b5e4f",
+   "#9a8670",
+   "#c8b48f",
+   "#e6d6b0"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "ring",
+   "type": "ring",
+   "radius": {
+    "from": 28,
+    "to": 33,
+    "ease": "out"
+   },
+   "width": {
+    "from": 2,
+    "to": 1
+   },
+   "soft": 0,
+   "intensity": {
+    "from": 0.8,
+    "to": 0.4
+   },
+   "dissolve": {
+    "keys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.5,
+      0
+     ],
+     [
+      1,
+      0.35
+     ]
+    ]
+   }
+  },
+  {
+   "id": "puffs",
+   "type": "particles",
+   "ramp": "dust",
+   "mode": "burst",
+   "count": 10,
+   "together": true,
+   "radius": 26,
+   "speed": 5,
+   "spacing": "random",
+   "shape": "dot",
+   "size": [
+    4,
+    7
+   ],
+   "grow_in": 0.35,
+   "shrink": 0.5,
+   "lifespan": 1,
+   "vary": 0.5,
+   "direction": -90,
+   "spread": 60,
+   "shell": 0.25
+  },
+  {
+   "id": "flicks",
+   "type": "particles",
+   "mode": "burst",
+   "count": 10,
+   "together": true,
+   "radius": 26,
+   "speed": 10,
+   "shape": "streak",
+   "size": [
+    2,
+    3
+   ],
+   "shrink": 0.8,
+   "lifespan": 0.7,
+   "direction": -90,
+   "spread": 120,
+   "shell": 0.25
+  }
+ ],
+ "version": 2
+}

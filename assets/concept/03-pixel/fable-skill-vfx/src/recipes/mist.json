@@ -1,0 +1,79 @@
+{
+ "name": "evensong_healing_mist",
+ "canvas": {
+  "w": 76,
+  "h": 76
+ },
+ "frames": 8,
+ "fps": 10,
+ "loop": true,
+ "ramps": {
+  "main": [
+   "#6e1c16",
+   "#b82e24",
+   "#d86a54",
+   "#f0a890",
+   "#f6d8c8"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "edge",
+   "type": "ring",
+   "radius": 32,
+   "width": 1,
+   "soft": 0,
+   "intensity": 0.5
+  },
+  {
+   "id": "puffs",
+   "type": "particles",
+   "mode": "twinkle",
+   "radius": 25,
+   "count": 12,
+   "shape": "dot",
+   "size": [
+    4,
+    7
+   ],
+   "shrink": 0,
+   "cycles": 1,
+   "opacity": 1,
+   "intensity": 0.9,
+   "vary": 0.4,
+   "turbulence": 3,
+   "outline": true
+  },
+  {
+   "id": "pluses",
+   "type": "particles",
+   "mode": "twinkle",
+   "radius": 26,
+   "count": 5,
+   "speed": 12,
+   "shape": "custom",
+   "pixels": [
+    "..5..",
+    "..5..",
+    "55655",
+    "..5..",
+    "..5.."
+   ],
+   "shrink": 0,
+   "cycles": 1,
+   "spacing": "random",
+   "fade_in": 0.2,
+   "fade_out": 0.3,
+   "pixel_ramp": 6,
+   "outline": true,
+   "shell": 0.2,
+   "seed": 7,
+   "blink": 1,
+   "blink_duty": 0.6
+  }
+ ],
+ "version": 2
+}

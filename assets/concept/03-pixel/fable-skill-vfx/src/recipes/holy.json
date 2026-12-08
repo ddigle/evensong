@@ -1,0 +1,117 @@
+{
+ "name": "evensong_holy_burst",
+ "canvas": {
+  "w": 60,
+  "h": 60
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4c95d",
+   "#fbe179",
+   "#efe3c6",
+   "#ffffff"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "flash",
+   "type": "glow",
+   "life": [
+    0,
+    0.45
+   ],
+   "radius": {
+    "from": 12,
+    "to": 4,
+    "ease": "in"
+   },
+   "shape": "hard",
+   "intensity": 1
+  },
+  {
+   "id": "rays",
+   "type": "rays",
+   "life": [
+    0,
+    0.7
+   ],
+   "count": 8,
+   "inner": {
+    "from": 4,
+    "to": 14,
+    "ease": "out"
+   },
+   "length": {
+    "from": 14,
+    "to": 4
+   },
+   "width": 2,
+   "jitter": 0,
+   "alternate": 0.45,
+   "tip_fade": 0.4,
+   "spin": -90,
+   "intensity": 0.9
+  },
+  {
+   "id": "ring",
+   "type": "ring",
+   "radius": {
+    "from": 6,
+    "to": 24,
+    "ease": "out"
+   },
+   "width": {
+    "from": 3,
+    "to": 1
+   },
+   "soft": 0,
+   "intensity": {
+    "from": 0.9,
+    "to": 0.5
+   },
+   "dissolve": {
+    "keys": [
+     [
+      0,
+      0
+     ],
+     [
+      0.65,
+      0
+     ],
+     [
+      1,
+      0.3
+     ]
+    ]
+   }
+  },
+  {
+   "id": "sparks",
+   "type": "particles",
+   "mode": "burst",
+   "count": 12,
+   "together": true,
+   "radius": 3,
+   "speed": 26,
+   "shape": "sparkle",
+   "size": [
+    2,
+    3
+   ],
+   "shrink": 0.7,
+   "lifespan": 1,
+   "drag": 0.3,
+   "spacing": "even"
+  }
+ ],
+ "version": 2
+}

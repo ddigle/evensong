@@ -1,0 +1,121 @@
+class_name SkillVfx
+extends RefCounted
+## 2-3 (● gameplay-design §8 R73, view only): the new set's skill effects (ArtStyle.fable). PixelLab vfx_workbench strips made for this
+## game (assets/concept/03-pixel/fable-skill-vfx, copied byte for byte to res://art/fable/skills/vfx/<name>_f01.png): the frames in one
+## row, each cell centred on the skill's point. CombatView draws them in place of the code rings when the set is on: a burst (one
+## shot over Config.SKILL_BURST_TICKS), a strike's warning (over its delay), a zone (looping). A kind with no strip (a snare's catch)
+## keeps its rings. The rules, the timing and the wire are untouched: the picture only reads the burst's kind, age, radius and aim.
+
+const DIR: String = "res://art/fable/skills/vfx/"
+## Strip name -> [frames, cell w, cell h, the radius drawn (px)]. A cell is drawn at 1x unless the skill's radius is more than
+## SCALE_SLACK_PX off the drawn one (then scaled by the ratio, e.g. a changed Config radius before a new strip is made).
+const SHEETS: Dictionary[StringName, Array] = {
+	&"taunt": [6, 136, 136, 64], &"taunt_wide": [6, 232, 232, 112], &"slam": [6, 88, 88, 40], &"heal": [6, 32, 36, 10],
+	&"oath": [6, 146, 146, 64], &"holy": [6, 60, 60, 24], &"rain_land": [6, 74, 74, 32], &"rocks_land": [6, 68, 68, 28],
+	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
+	&"fire_out": [6, 56, 52, 20], &"daze": [6, 36, 32, 10], &"stun_stars": [8, 28, 16, 0],
+	&"rain_warn": [8, 84, 84, 32], &"rocks_warn": [8, 76, 76, 28], &"blessing": [8, 140, 140, 64], &"mist": [8, 76, 76, 32],
+}
+## Arena.BurstKind -> its strips (the one drawn nearest the burst's radius is used: the taunt's 64 or, with the kinds, 112).
+const BURSTS: Dictionary[int, Array] = {
+	Arena.BurstKind.TAUNT: [&"taunt", &"taunt_wide"], Arena.BurstKind.SLAM: [&"slam"], Arena.BurstKind.HEAL: [&"heal"],
+	Arena.BurstKind.OATH: [&"oath"], Arena.BurstKind.HOLY: [&"holy"], Arena.BurstKind.RAIN: [&"rain_land"],
+	Arena.BurstKind.ROCKS: [&"rocks_land"], Arena.BurstKind.CRUSH: [&"crush"], Arena.BurstKind.HEAVY: [&"heavy"],
+	Arena.BurstKind.SWEEP: [&"sweep"], Arena.BurstKind.SHIELD_BREAK: [&"shield_break"], Arena.BurstKind.FIRE_OUT: [&"fire_out"],
+	Arena.BurstKind.DAZE: [&"daze"],
+}
+const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
+const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
+## IMPL: how far over the feet (px) a burst's cell is centred: the heal's pluses and the shield's shards on the body's middle
+## (Heretic.FX_LIFT_PX, where the priest's shield sits), the long stun's stars popping from the head.
+const LIFT_PX: Dictionary[int, int] = {Arena.BurstKind.HEAL: 12, Arena.BurstKind.SHIELD_BREAK: 12, Arena.BurstKind.DAZE: 24}
+## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head; an elite's ×Heretic.ELITE_SCALE).
+const STUN_STARS_LIFT_PX: float = 28.0
+## IMPL: a looping strip's frames last this many ticks (10 fps at Config.NET_TICK_RATE 60, as drawn).
+const LOOP_FRAME_TICKS: int = 6
+const SCALE_SLACK_PX: float = 3.0
+
+static var _textures: Dictionary[StringName, Texture2D] = {}
+
+
+static func path(sheet: StringName) -> String:
+	return DIR + String(sheet) + "_f01.png"
+
+
+## The strip's texture (null when the file is missing: the caller keeps the code picture).
+static func texture(sheet: StringName) -> Texture2D:
+	if not _textures.has(sheet):
+		var p: String = path(sheet)
+		_textures[sheet] = load(p) as Texture2D if ResourceLoader.exists(p) else null
+	return _textures[sheet]
+
+
+static func frames(sheet: StringName) -> int:
+	var row: Array = SHEETS[sheet]
+	var n: int = row[0]
+	return n
+
+
+## The strip for burst kind `kind` reaching `radius` (&"" = none: draw the rings).
+static func burst_sheet(kind: int, radius: float) -> StringName:
+	var best: StringName = &""
+	for s: StringName in BURSTS.get(kind, []):
+		if texture(s) == null:
+			continue
+		if best == &"" or absf(drawn_radius(s) - radius) < absf(drawn_radius(best) - radius):
+			best = s
+	return best
+
+
+static func strike_sheet(kind: int) -> StringName:
+	var s: StringName = STRIKES.get(kind, &"")
+	return s if s != &"" and texture(s) != null else &""
+
+
+static func zone_sheet(kind: int) -> StringName:
+	var s: StringName = ZONES.get(kind, &"")
+	return s if s != &"" and texture(s) != null else &""
+
+
+static func drawn_radius(sheet: StringName) -> float:
+	var row: Array = SHEETS[sheet]
+	var r: float = row[3]
+	return r
+
+
+## A one-shot strip's frame `age` ticks into `span` (its frames spread evenly, the last held).
+static func once_frame(sheet: StringName, age: int, span: int) -> int:
+	var n: int = frames(sheet)
+	return clampi(age * n / maxi(span, 1), 0, n - 1)
+
+
+## A looping strip's frame at `ticks` (one per LOOP_FRAME_TICKS).
+static func loop_frame(sheet: StringName, ticks: int) -> int:
+	return (maxi(ticks, 0) / LOOP_FRAME_TICKS) % frames(sheet)
+
+
+## The strip's scale for a skill reaching `radius` (1 within SCALE_SLACK_PX of the drawn radius).
+static func scale_for(sheet: StringName, radius: float) -> float:
+	var drawn: float = drawn_radius(sheet)
+	if drawn <= 0.0 or absf(radius - drawn) <= SCALE_SLACK_PX:
+		return 1.0
+	return radius / drawn
+
+
+static func burst_lift(kind: int) -> int:
+	return LIFT_PX.get(kind, 0)
+
+
+## Shows frame `frame` of strip `sheet` on `sprite`: centred `lift` px over its node, turned `angle` (an arc drawn facing +x turned to
+## its aim), scaled `scale`.
+static func show(sprite: Sprite2D, sheet: StringName, frame: int, lift: float = 0.0, angle: float = 0.0, scale: float = 1.0) -> void:
+	var tex: Texture2D = texture(sheet)
+	if sprite.texture != tex:
+		sprite.texture = tex
+		sprite.hframes = frames(sheet)
+		sprite.centered = true
+		sprite.region_enabled = false
+	sprite.frame = clampi(frame, 0, frames(sheet) - 1)
+	sprite.position = Vector2(0.0, -lift)
+	sprite.rotation = angle
+	sprite.scale = Vector2(scale, scale)

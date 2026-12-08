@@ -255,7 +255,15 @@ const LOCK_MAP: Array = [
 ## The signature key's glyph, 3x5 like Hud.DIGITS.
 const R_GLYPH: Array = ["110", "101", "110", "101", "101"]
 
+## 2-3 (● R73 "아이콘은 새 화풍으로", ArtStyle.fable): every skill and the lock have a new-set icon, FABLE_DIR + "<id>_f01.png" (16x16
+## like the item icons, drawn at the slot's (1, 1); assets/concept/05-ui/fable-skills, src/build.py --copy). The maps above are the
+## old set (unchanged).
+const FABLE_DIR: String = "res://art/fable/skills/"
+const FABLE_SIZE: int = 16
+const LOCK_ID: StringName = &"lock"
+
 static var _textures: Dictionary[StringName, ImageTexture] = {}
+static var _fable_cache: Dictionary[StringName, Texture2D] = {}
 
 
 static func image_from(rows: Array) -> Image:
@@ -276,13 +284,33 @@ static func map_for(id: StringName) -> Array:
 	return LATER_MAP
 
 
-static func texture_for(id: StringName) -> ImageTexture:
+static func texture_for(id: StringName) -> Texture2D:
+	if ArtStyle.fable:
+		var f: Texture2D = fable_texture(id)
+		if f != null:
+			return f
 	if not _textures.has(id):
 		_textures[id] = ImageTexture.create_from_image(image_from(map_for(id)))
 	return _textures[id]
 
 
-static func lock_texture() -> ImageTexture:
+static func lock_texture() -> Texture2D:
+	if ArtStyle.fable:
+		var f: Texture2D = fable_texture(LOCK_ID)
+		if f != null:
+			return f
 	if not _textures.has(&"_lock"):
 		_textures[&"_lock"] = ImageTexture.create_from_image(image_from(LOCK_MAP))
 	return _textures[&"_lock"]
+
+
+static func fable_path(id: StringName) -> String:
+	return FABLE_DIR + String(id) + "_f01.png"
+
+
+## The new set's icon of `id` (a skill or LOCK_ID), null when it has none (cached either way).
+static func fable_texture(id: StringName) -> Texture2D:
+	if not _fable_cache.has(id):
+		var path: String = fable_path(id)
+		_fable_cache[id] = load(path) as Texture2D if ResourceLoader.exists(path) else null
+	return _fable_cache[id]

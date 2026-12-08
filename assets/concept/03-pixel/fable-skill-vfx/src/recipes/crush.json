@@ -1,0 +1,84 @@
+{
+ "name": "evensong_crushing_blow",
+ "canvas": {
+  "w": 64,
+  "h": 64
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4c95d",
+   "#fbe179",
+   "#fff4d6"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "slash",
+   "type": "arc",
+   "radius": 21,
+   "start": -60,
+   "sweep": 120,
+   "thickness": 7,
+   "soft": 1,
+   "profile": "slash",
+   "head": 0.4,
+   "tail": 0.35,
+   "taper": 5
+  },
+  {
+   "id": "hit",
+   "type": "rays",
+   "x": 54,
+   "y": 32,
+   "life": [
+    0.25,
+    0.8
+   ],
+   "count": 6,
+   "inner": {
+    "from": 1,
+    "to": 4
+   },
+   "length": {
+    "from": 6,
+    "to": 2
+   },
+   "width": 2,
+   "jitter": 0.2,
+   "alternate": 0.4,
+   "tip_fade": 0.3,
+   "spin": -90
+  },
+  {
+   "id": "sparks",
+   "type": "particles",
+   "x": 52,
+   "y": 32,
+   "life": [
+    0.25,
+    1
+   ],
+   "mode": "burst",
+   "count": 6,
+   "together": true,
+   "radius": 2,
+   "speed": 12,
+   "shape": "sparkle",
+   "size": [
+    1,
+    2
+   ],
+   "shrink": 0.6,
+   "lifespan": 1
+  }
+ ],
+ "version": 2
+}
