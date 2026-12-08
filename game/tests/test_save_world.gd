@@ -166,6 +166,7 @@ func run() -> Array[String]:
 	_check_character_file()
 	_check_fixture(bytes)
 	_check_golden()
+	_check_clock_and_kinds()
 	_remove_dir(_dir)
 	return failures
 
@@ -703,6 +704,40 @@ func _check_golden() -> void:
 		"a bare generated surface saves and loads golden: %s" % bare_saved.error)
 
 
+## 2-3: the surface's clock and the heretics' kinds and elites go into the file and come back; an arena that keeps kinds off (a session's
+## host until 2-4) takes every heretic as a knife within the knife's HP.
+func _check_clock_and_kinds() -> void:
+	var r: Rig = Rig.fresh(SEED)
+	var a: Arena = r.arenas[Config.MAP_SURFACE]
+	a.kinds_on = true
+	var bow: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(10, 10)), HereticSim.CROSSBOW, true)
+	var priest: HereticSim = a.spawn_heretic(Arena.spawn_feet(Vector2i(12, 10)), HereticSim.PRIEST)
+	check(bow.hp == bow.max_hp() and bow.max_hp() > HereticSim.kind_num(HereticSim.CROSSBOW, "hp"), "an elite crossbow at its elite HP")
+	var l: WorldSave.Live = r.live()
+	l.clock = Config.DAY_TICKS + 1234
+	var s: WorldSave.Saved = WorldSave.read(WorldSave.capture(l))
+	if not check(s.ok() and s.fitted.is_empty(), "a world with the clock and kinds reads exactly: %s %s" % [s.error, " ".join(s.fitted)]):
+		return
+	check_eq(s.clock, Config.DAY_TICKS + 1234, "the clock comes back")
+	var on: Arena = Rig.on_maps(s.maps, SEED).arenas[Config.MAP_SURFACE]
+	on.kinds_on = true
+	WorldSave.apply_arena(on, s.arenas[Config.MAP_SURFACE])
+	var back: Dictionary[int, HereticSim] = {}
+	for h: HereticSim in on.heretics:
+		back[h.id] = h
+	check(back.has(bow.id) and back[bow.id].kind == HereticSim.CROSSBOW and back[bow.id].elite and back[bow.id].hp == bow.hp,
+		"the elite crossbow comes back as it was")
+	check(back.has(priest.id) and back[priest.id].kind == HereticSim.PRIEST and not back[priest.id].elite, "the priest too")
+	var off: Arena = Rig.on_maps(s.maps, SEED).arenas[Config.MAP_SURFACE]
+	WorldSave.apply_arena(off, s.arenas[Config.MAP_SURFACE])
+	var knives: bool = not off.heretics.is_empty()
+	for h: HereticSim in off.heretics:
+		knives = knives and h.kind == HereticSim.KNIFE and not h.elite and h.hp <= Config.HERETIC_HP
+	check(knives, "kinds off (a session's host): every heretic a knife within the knife's HP")
+	l.clock = 0
+	check_eq(WorldSave.read(WorldSave.capture(l)).clock, 0, "the morning saves as the morning")
+
+
 ## A fight under way when the world was saved comes back as the map emptying leaves it (BossFight.reset): the boss asleep at home with
 ## its full HP, its pillars whole, the heretics it called gone; the other heretics stay.
 func _check_fight_reset() -> void:
@@ -977,6 +1012,11 @@ func _check_fixture(bytes: PackedByteArray) -> void:
 	check(fs.held_chests().size() == 1 and fs.drops.size() >= 2 and fs.shop != null, "its chest, drops (%d) and shop" % fs.drops.size())
 	check(s.herd != null and s.herd.creatures.size() >= 3 and not s.herd.waiting.is_empty(), "its herd and a death waiting")
 	check(s.boss != null and s.boss.state == WorldSave.BOSS_ASLEEP and s.boss.hits.size() >= 2 and s.boss.hits[0] == 4, "its sleeping boss")
+	var knives: bool = true
+	for m: int in s.arenas:
+		for h: WorldSave.HereticRecord in s.arenas[m].heretics:
+			knives = knives and h.kind == HereticSim.KNIFE and not h.elite
+	check(s.clock == Config.DAY_START_TICKS and knives, "2-3: a file from before the clock opens in the morning, its heretics knives")
 	var b: Rig = Rig.loaded(s)
 	b.step(10)
 	check(WorldSave.read(b.capture()).ok(), "it plays and saves")

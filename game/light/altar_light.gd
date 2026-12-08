@@ -60,6 +60,12 @@ func is_lit() -> bool:
 	return ground_light.enabled
 
 
+## 2-3: both lights' energy (Lighting.show_daylight: faint by day, Config.ALTAR_LIGHT_ENERGY at dusk, more at night).
+func set_energy(e: float) -> void:
+	ground_light.energy = e
+	actor_light.energy = e
+
+
 ## M5-fix: the image of a zone (LightGen.zone_light_image) reads the centre only through the 4x4 Bayer phase of its
 ## texels (the origin is round(centre) minus a half size fixed by the radius, and the dither threshold is posmod(px, 4):
 ## so round(centre) mod 4) and the centre's fraction (the disc test is relative to the centre). Two zones with the same
