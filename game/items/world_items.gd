@@ -338,7 +338,8 @@ static func drop(data: WorldData, feet: Vector2, inv: Inventory, slot: int, coun
 		return Outcome.refused(WHY_OUTSIDE)
 	if not in_reach(feet, c):
 		return Outcome.refused(WHY_REACH)
-	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or Walls.blocks(data, c) \
+	# 2-2c: an item may lie on the village floor (it is not put up there)
+	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
 			or Walls.is_wall(data, c) or Walls.is_face(data, c) or data.blockers.has(c):
 		return Outcome.refused(WHY_BLOCKED)  # M7b: nor an open door or its doorway; M12c-fix: nor a standing pillar (WorldData.blockers)
 	if data.drops.size() >= Config.MAX_DROPS:

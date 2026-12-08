@@ -3,7 +3,8 @@ extends "res://tests/base_test.gd"
 ## the village gets it stamped at the start, the altar on its plaza at the map's middle and the start soil in the garden in front of the
 ## well (the person's choice), the rest of the generator off it; without it the world is unchanged. Its buildings and walls block walking
 ## and lines, its stream walking only; its floor is walkable but takes no field, and the altar lifted off its spot leaves the floor. The
-## spawn slots on the plaza are standable, a save or a world sent to a joiner keeps the village, and the view draws it on such a map only.
+## spawn slots on the plaza are standable and a player walks out of the village from each, a save or a world sent to a joiner (both
+## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only.
 
 const SEED: int = 4242
 
@@ -81,7 +82,15 @@ func _check_cells() -> void:
 			floor_lit = o + c
 			break
 	if check(floor_lit != Walls.NO_CELL, "lit village floor exists"):
-		check_eq(Farming.till_refusal(d, _feet_beside(floor_lit), floor_lit), WorldItems.WHY_BLOCKED, "no field on the village floor")
+		var feet: Vector2 = _feet_beside(floor_lit)
+		check_eq(Farming.till_refusal(d, feet, floor_lit), WorldItems.WHY_BLOCKED, "no field on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_WALL, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no wall on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_FLOOR, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no floor piece on it")
+		var inv: Inventory = Inventory.new()
+		inv.add(&"torch", 1)
+		check_ne(WorldItems.place(d, feet, inv, 0, floor_lit).why, "", "no torch put down on it")
+		inv.add(&"stone_a", 3)
+		check_eq(WorldItems.drop(d, feet, inv, 1, 1, floor_lit).why, "", "an item may be dropped on it")
 		check(WorldItems.bag_spot_ok(d, floor_lit), "a death bag may lie on the village floor")
 		check_eq(Village.under(d, floor_lit), WorldData.PLACEABLE_VILLAGE_FLOOR, "the floor comes back under a bag or the merchant")
 	var grass: Vector2i = Walls.NO_CELL
@@ -114,6 +123,7 @@ func _check_altar_and_slots() -> void:
 	for f: Vector2 in feet:
 		ok = ok and Movement.can_stand(d, f) and not px.intersects(Movement.feet_box(f))
 	check(ok, "every spawn slot on the plaza is standable and off the altar")
+	_check_walk_out(d, feet)
 	check(WorldItems.reserved_feet(d).has(centre + Vector2(Village.layout().slots[0])), "the reserved feet are the plaza's slots")
 	# lifted, the altar leaves the village floor; it may go back on its spot
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(d):
@@ -122,6 +132,50 @@ func _check_altar_and_slots() -> void:
 	check(not d.altar_rect.has_area(), "the altar is lifted")
 	check_eq(d.get_value(WorldData.Layer.PLACEABLE, home.position), WorldData.PLACEABLE_VILLAGE_FLOOR, "its spot is village floor again")
 	check_eq(AltarMove.place_refusal(d, home), "", "the altar may go back on its plaza")
+
+
+## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the
+## real rule, with the altar's side bands) from the village's edge reaches every slot (none boxed in between the well and the altar).
+func _check_walk_out(d: WorldData, feet: Array[Vector2]) -> void:
+	var t0: int = Time.get_ticks_msec()
+	var r: Rect2i = Village.rect(d)
+	var lo: Vector2i = r.position * Config.TILE + Vector2i(5, 4)  # feet places whose box lies in the village
+	var hi: Vector2i = r.end * Config.TILE - Vector2i(5, 0)
+	var w: int = hi.x - lo.x + 1
+	var seen: PackedByteArray = PackedByteArray()
+	seen.resize(w * (hi.y - lo.y + 1))
+	var queue: Array[Vector2i] = []
+	for x: int in range(lo.x, hi.x + 1):
+		for y: int in [lo.y, hi.y]:
+			queue.append(Vector2i(x, y))
+	for y: int in range(lo.y + 1, hi.y):
+		for x: int in [lo.x, hi.x]:
+			queue.append(Vector2i(x, y))
+	var start: Array[Vector2i] = []
+	for p: Vector2i in queue:
+		if Movement.can_stand(d, Vector2(p)):
+			seen[(p.y - lo.y) * w + p.x - lo.x] = 1
+			start.append(p)
+	queue = start
+	var head: int = 0
+	while head < queue.size():
+		var p: Vector2i = queue[head]
+		head += 1
+		for n: Vector2i in [p + Vector2i.RIGHT, p + Vector2i.LEFT, p + Vector2i.DOWN, p + Vector2i.UP]:
+			if n.x < lo.x or n.x > hi.x or n.y < lo.y or n.y > hi.y:
+				continue
+			var k: int = (n.y - lo.y) * w + n.x - lo.x
+			if seen[k] == 0 and Movement.can_stand(d, Vector2(n)):
+				seen[k] = 1
+				queue.append(n)
+	var all_out: bool = true
+	for f: Vector2 in feet:
+		var q: Vector2i = Vector2i(f.round())
+		if seen[(q.y - lo.y) * w + q.x - lo.x] == 0:
+			all_out = false
+			fail("spawn slot at %s is boxed in" % f)
+	check(all_out, "a player walks out of the village from every spawn slot")
+	note("walk-out flood %d places, %d ms" % [queue.size(), Time.get_ticks_msec() - t0])
 
 
 func _check_round_trip() -> void:
@@ -139,6 +193,15 @@ func _check_view() -> void:
 	check(w.village != null and w.village.get_child_count() > 0, "the village view draws its ground on a village map")
 	check(w.entities.get_node_or_null(^"Village_chapel") != null, "the chapel stands among the entities (y-sorted)")
 	check_eq(w.spawn_point(0), w.data.altar_center_px() + Vector2(Village.layout().slots[0]), "spawn slot 0 is the plaza's")
+	# lifted through the world (as a carrier's F), the altar's node goes and its spot is floor; put back, it stands again
+	var home: Rect2i = w.data.altar_rect
+	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data):
+		w.apply_edit(e)
+	check(not w.data.altar_rect.has_area() and w.altar == null, "lifted, the altar leaves the world view")
+	check_eq(w.data.get_value(WorldData.Layer.PLACEABLE, home.get_center()), WorldData.PLACEABLE_VILLAGE_FLOOR, "the plaza is floor")
+	for e2: EditLog.WorldEdit in AltarMove.place_edits(home):
+		w.apply_edit(e2)
+	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
 	w.load_data(SurfaceGen.generate(SEED))
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")

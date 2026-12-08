@@ -10,15 +10,15 @@ game-concept §14 2-2c, gameplay-design §3.1: 정면 마을 장면(`../fable-dr
 ## 1. 확장 그림 (inpaint_image_pro_flash, no_background false)
 
 시작 캔버스 `src/canvas_start.png`: 554×400 올리브 풀색 위에 장면을 (0, 80)에. 창마다 그 창(256 또는 192 정사각)을 원본으로, 그때까지 붙인
-캔버스 전체를 context_image로(bounding_box = 창 자리), 흰색이 그릴 곳인 마스크(`src/masks/`)를 넣었다.
+캔버스 전체를 context_image로(bounding_box = 창 자리), 흰색이 그릴 곳인 마스크(`src/masks/`)를 넣었다. 창마다 받은 그대로는 `src/outpaint/`.
 
-| 창 | 자리(x, y, 크기) | seed | 마스크 | image id | 결과 |
-|---|---|---|---|---|---|
-| (버림) | 0, 0, 256 | 1 | 위 띠 256×80 사각 | 739dec49-a04a-4e5d-bb23-1fe11894e623 | 참나무 위에 새 집을 그려 버림. 좁은 마스크로 바꿈 |
-| A | 0, 0, 256 | 2 | mask_A | 75aa4b2e-feb1-4826-b9f8-3aeb31bcf4de | 가운데 뒷집 지붕(house_back_c). 왼쪽 집(house_tl)은 못 그려 뺌 |
-| B | 298, 0, 256 | 3 | mask_B | 669a3361-f082-4e11-b21b-e47bb077eb33 | 오른쪽 뒷집 지붕·박공, 오두막 오른쪽 날개 |
-| C | 298, 144, 256 | 4 | mask_C | eef31cf0-3467-404c-bd04-51010df2dd8e | 오른쪽 아래 지붕 밑 벽을 못 그림(떠 있는 벽) |
-| D | 362, 208, 192 | 5 | mask_D | effa88e6-1d59-46c9-a377-cfa07b24fa0c | 지붕 아래 벽 대신 옆에 온전한 집 한 채(house_br로 씀, 지붕 roof_br은 뺌) |
+| 창 | 자리(x, y, 크기) | seed | 마스크 | job id | asset id | 결과 |
+|---|---|---|---|---|---|---|
+| (버림) | 0, 0, 256 | 1 | 위 띠 256×80 사각 | 739dec49-a04a-4e5d-bb23-1fe11894e623 | - | 참나무 위에 새 집을 그려 버림. 좁은 마스크로 바꿈 |
+| A | 0, 0, 256 | 2 | mask_A | 75aa4b2e-feb1-4826-b9f8-3aeb31bcf4de | 7412ded4-768e-528d-b3f8-132497db865b | 가운데 뒷집 지붕(house_back_c). 왼쪽 집(house_tl)은 못 그려 뺌 |
+| B | 298, 0, 256 | 3 | mask_B | 669a3361-f082-4e11-b21b-e47bb077eb33 | b857c0ed-5f3a-537b-9493-eb522cb69e16 | 오른쪽 뒷집 지붕·박공, 오두막 오른쪽 날개 |
+| C | 298, 144, 256 | 4 | mask_C | eef31cf0-3467-404c-bd04-51010df2dd8e | deda07b2-a6ec-593b-8a1a-e9aa2f4d6e03 | 오른쪽 아래 지붕 밑 벽을 못 그림(떠 있는 벽) |
+| D | 362, 208, 192 | 5 | mask_D | effa88e6-1d59-46c9-a377-cfa07b24fa0c | 57f75286-4f77-5de0-a3ad-bac7a1f8bb36 | 지붕 아래 벽 대신 옆에 온전한 집 한 채(house_br로 씀, 지붕 roof_br은 뺌) |
 
 공통 끝맺음: "Same pixel art style as the scene: thick dark brown outlines, chunky clustered shading, warm palette, front three-quarter top-down view."
 
@@ -34,4 +34,4 @@ game-concept §14 2-2c, gameplay-design §3.1: 정면 마을 장면(`../fable-dr
 - 텃밭(사람이 정함): 우물 앞 흙길(마을 칸 9~16열, 17~20행)을 풀로 바꾸고 돌바닥과 닿는 곳은 흙으로 잇는다. 그중 마을 타일이 닿지 않고 처음 빛(반지름 7칸) 안에 드는 칸이 시작 밭(soil)
 - 조각: 개발 장면 조각에 확장 그림에서 붙은 부분을 더한다(외곽선으로 둘러싸인 곳, 지붕은 풀색이 아닌 곳). 빼는 것: house_tl, 촛대 탁자(제단 자리), roof_br, 둥근 덤불
 - 막힘: 조각 아래쪽 띠(건물은 열마다 벽 밑에서 BAND줄)에 20픽셀 이상 덮인 칸. 다리 밑이 아닌 물 칸은 물(20). 마을 타일이 닿는 나머지는 바닥(19)
-- 시작 자리 9곳: Config.SPAWN_SLOTS를 마당에서 설 수 있는 가장 가까운 곳으로 옮긴 값(`slots`)
+- 시작 자리 9곳: Config.SPAWN_SLOTS를 마당에서 설 수 있고 마을 가장자리까지 걸어 나갈 수 있는(1px 단위) 가장 가까운 곳으로 옮긴 값(`slots`)

@@ -300,7 +300,7 @@ SPAWN_SLOTS = [(-54, 8), (54, 8), (0, -26), (-36, 52), (36, 52), (-54, -30), (54
 FEET_HALF, FEET_H, SIDE = 5, 4, (7, 6)
 apx = (ALTAR[0] * 16, ALTAR[1] * 16, ALTAR[0] * 16 + 48, ALTAR[1] * 16 + 48)  # village px
 centre = (apx[0] + 24, apx[1] + 24)
-bands = [(apx[0] - SIDE[0], apx[1], apx[0], apx[3] - FEET_H), (apx[2], apx[1], apx[2] + SIDE[0], apx[3] - FEET_H)]
+bands = [(apx[0] - SIDE[0], apx[1], apx[0], apx[3] - FEET_H), (apx[2], apx[1], apx[2] + SIDE[1], apx[3] - FEET_H)]
 def hit(r, q):
     return r[0] < q[2] and q[0] < r[2] and r[1] < q[3] and q[1] < r[3]
 def standable(fx, fy):
@@ -312,6 +312,19 @@ def standable(fx, fy):
             if (cx, cy) in solid or (cx, cy) in water:
                 return False
     return not hit(box, apx) and not any(hit(box, b) for b in bands)
+# where a player can walk out of the village from (Movement's rule: 1 px steps between standable feet places, from its edge)
+VW, VH = COLS * 16, ROWS * 16
+q = deque()
+for fx in range(FEET_HALF, VW - FEET_HALF + 1):
+    for fy in range(FEET_H, VH + 1):
+        if (fx in (FEET_HALF, VW - FEET_HALF) or fy in (FEET_H, VH)) and standable(fx, fy):
+            q.append((fx, fy))
+seen = {(fx, fy) for fx, fy in q}
+while q:
+    fx, fy = q.popleft()
+    for nx, ny in ((fx + 1, fy), (fx - 1, fy), (fx, fy + 1), (fx, fy - 1)):
+        if (nx, ny) not in seen and FEET_HALF <= nx <= VW - FEET_HALF and FEET_H <= ny <= VH and standable(nx, ny):
+            seen.add((nx, ny)); q.append((nx, ny))
 slots = []
 for ox, oy in SPAWN_SLOTS:
     best = None
@@ -321,7 +334,7 @@ for ox, oy in SPAWN_SLOTS:
                 if max(abs(dx), abs(dy)) != r:
                     continue
                 fx, fy = centre[0] + ox + dx, centre[1] + oy + dy
-                if standable(fx, fy) and all(abs(fx - centre[0] - a) + abs(fy - centre[1] - b) >= 14 for a, b in slots):
+                if (fx, fy) in seen and all(abs(fx - centre[0] - a) + abs(fy - centre[1] - b) >= 14 for a, b in slots):
                     d = dx * dx + dy * dy
                     if best is None or d < best[0]:
                         best = (d, fx - centre[0], fy - centre[1])

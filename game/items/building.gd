@@ -224,7 +224,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		if kind == Walls.KIND_DOOR and (not data.in_bounds(below) or Walls.is_wall(data, below)):
 			return WHY_DOOR_BELOW
 		if data.in_bounds(below) and not Walls.is_wall(data, below):
-			if data.get_value(WorldData.Layer.PLACEABLE, below) != WorldData.PLACEABLE_NONE or _growing(data, below) \
+			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, below)) or _growing(data, below) \
 					or not data.drops_at(below).is_empty():
 				return WHY_HIDES
 	var cells: Array[Vector2i] = blocked_cells(data, id, c)
@@ -390,7 +390,7 @@ static func _doorway_refusal(data: WorldData, cells: Array[Vector2i], feet: Vect
 	var all: Array[Vector2] = [feet]
 	all.append_array(bodies)
 	for cell: Vector2i in cells:
-		if data.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_NONE:
+		if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, cell)):  # 2-2c: the village floor is open ground
 			return WHY_DOORWAY
 		var px: Rect2 = Rect2(Vector2(cell * Config.TILE), Vector2(Config.TILE, Config.TILE))
 		for b: Vector2 in all:
