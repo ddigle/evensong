@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_flagellant()
 	_check_priest()
 	_check_effects_on_kinds()
+	_check_elites()
 	_check_view()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -414,6 +415,62 @@ func _check_effects_on_kinds() -> void:
 		var pushed: bool = h.pos.x > at.x
 		var slowed: bool = a.slow_heretic(h, 50, 60) and Arena.heretic_speed(h) < h.base_speed()
 		check(h.threat_of(7) == 5 and pushed and slowed and a.stun_heretic(h, 30) and h.stunned(), "%s: threat, push, slow, stun" % k)
+
+
+## The elite: twice the HP, one more trick per kind, money when killed (an ordinary heretic: nothing).
+func _check_elites() -> void:
+	var counts: Dictionary[StringName, String] = {&"knife": "knife_swings", &"crossbow": "bolts", &"firebomb": "bombs"}
+	var want: Dictionary[StringName, int] = {&"knife": 2, &"crossbow": roundi(HereticSim.kind_num(&"crossbow", "elite_shots")),
+		&"firebomb": 2}
+	var gaps: Dictionary[StringName, float] = {&"knife": 14.0, &"crossbow": 96.0, &"firebomb": 72.0}
+	for k: StringName in counts:
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = kind_arena(d)
+		var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k, true)
+		check_eq(h.hp, roundi(HereticSim.kind_num(k, "hp")) * Config.HERETIC_ELITE_HP_PCT / 100, "an elite %s's HP" % k)
+		var p: Player = player(d, "paladin", h.pos + Vector2(gaps[k], 0))
+		var players: Array[Player] = [p]
+		ticks(a, players, h.attack_len() + 2)
+		check_eq(stat(a, counts[k]), want[k], "an elite %s's attack (%s)" % [k, a.stats])
+	# The flagellant charges twice.
+	var d2: WorldData = C.open_world(Vector2i(60, 20))
+	var a2: Arena = kind_arena(d2)
+	var fl: HereticSim = a2.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.FLAGELLANT, true)
+	var p2: Player = player(d2, "paladin", fl.pos + Vector2(80, 0))
+	var two: Array[Player] = [p2]
+	ticks(a2, two, 150)
+	check(stat(a2, "charges_again") == 1 and stat(a2, "charge_hits") == 2, "an elite flagellant charges twice (%s)" % a2.stats)
+	# The priest shields up to three.
+	var d3: WorldData = C.open_world(Vector2i(40, 20))
+	var a3: Arena = kind_arena(d3)
+	var allies: Array[HereticSim] = []
+	for y: int in [8, 10, 12, 9]:
+		allies.append(a3.spawn_heretic(C.feet(Vector2i(13, y))))
+	var pr: HereticSim = a3.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.PRIEST, true)
+	var p3: Player = player(d3, "paladin", pr.pos + Vector2(90, 0))
+	var three: Array[Player] = [p3]
+	ticks(a3, three, pr.telegraph() + 1)
+	var shielded: int = 0
+	for o: HereticSim in allies:
+		if o.shielded():
+			shielded += 1
+	check_eq(shielded, roundi(HereticSim.kind_num(HereticSim.PRIEST, "elite_shields")), "an elite priest shields three at once")
+	# Money for an elite, nothing for an ordinary one.
+	var d4: WorldData = C.open_world(Vector2i(40, 20))
+	var a4: Arena = kind_arena(d4)
+	var none: Array[Player] = []
+	var plain: HereticSim = a4.spawn_heretic(C.feet(Vector2i(5, 5)), HereticSim.CROSSBOW)
+	a4.hit_heretic(plain, 999)
+	check(a4.step(none).is_empty(), "an ordinary heretic drops nothing")
+	var rich: HereticSim = a4.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.PRIEST, true)
+	a4.hit_heretic(rich, 999)
+	var edits: Array[EditLog.WorldEdit] = a4.step(none)
+	var row: Array = Config.HERETIC_ELITE_DROPS[0]
+	var item: StringName = row[0]
+	var how_many: int = row[1]
+	var dropped: bool = edits.size() == 1 and edits[0].kind == EditLog.Kind.DROP_PUT
+	check(dropped and edits[0].drop.item == item and edits[0].drop.count == how_many
+		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
 
 
 ## The pictures (PLACEHOLDER): the knife as before; another kind in its colour with its sign; an elite bigger in the elite colour; the

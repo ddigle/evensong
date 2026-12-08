@@ -322,6 +322,9 @@ var bolts: Array[BossFight.Bolt] = []
 var bombs: Array[Flask] = []
 var fires: Array[Fire] = []
 var _fx_id: int = 1
+## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
+## outside step()).
+var drops_due: Array[EditLog.WorldEdit] = []
 ## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
@@ -483,6 +486,9 @@ func in_light(pos: Vector2) -> bool:
 ## edits it made (the caller applies them before anything else reads the world).
 func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
+	if not drops_due.is_empty():
+		edits.append_array(drops_due)  # 2-3: the elites killed since the last step
+		drops_due.clear()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
@@ -1029,6 +1035,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 		_end_poison(h)  # M6-fix: a heretic killed while poisoned is no longer poisoned
 		h.end_skill_effects()  # M9b
 		count("killed")
+		_drop_elite_reward(h)  # 2-3
 		return
 	if h.stun_ticks > 0:
 		return  # M9b: a stunned heretic stays stunned (no stagger on top)
@@ -1101,6 +1108,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 		h.end_skill_effects()  # M9b
 		count("killed")
 		count("poison_kills")
+		_drop_elite_reward(h)  # 2-3
 
 
 ## IMPL (M6a): a thrown potion this close (px) past a whole tick's flight lands this tick.
@@ -2753,3 +2761,26 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	fire.damage = f.grade
 	fires.append(fire)
 	count("fires")
+
+
+## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's
+## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits. An ordinary heretic drops nothing.
+func _drop_elite_reward(h: HereticSim) -> void:
+	if not kinds_on or not h.elite:
+		return
+	count("elite_kills")
+	var c: Vector2i = WorldItems.bag_cell(data, h.pos)
+	if c == Walls.NO_CELL:
+		c = Aim.feet_cell(h.pos)
+	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+	var n: int = Config.HERETIC_ELITE_DROPS.size()
+	for i: int in n:
+		if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:
+			count("drops_lost")
+			continue
+		var row: Array = Config.HERETIC_ELITE_DROPS[i]
+		var item: StringName = row[0]
+		var how_many: int = row[1]
+		var at: Vector2i = centre + Vector2i((2 * i - (n - 1)) * Config.CREATURE_DROP_SPREAD_PX / 2, 0)
+		drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, how_many,
+			ItemDB.normalize_grade(item), at)))
