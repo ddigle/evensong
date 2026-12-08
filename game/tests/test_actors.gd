@@ -241,7 +241,8 @@ func run() -> Array[String]:
 
 
 ## 2-2b (● R67): res://art/fable is a byte copy of assets/concept/04-env/fable-surface, and with ArtStyle.fable the rig draws the
-## new body: walk / idle from its sheets, an action as idle frame 0 at the same feet, no signature layer, no colour preset.
+## new body. 2-3 (R70): every action has its own sheet in the v03 layout, the signature layer shows on the fable anchors, and the
+## colour presets swap the fable ramps.
 func _check_fable() -> void:
 	var repo: String = ProjectSettings.globalize_path("res://").path_join("..")
 	var src_dir: String = repo.path_join("assets/concept/04-env/fable-surface")
@@ -252,24 +253,41 @@ func _check_fable() -> void:
 			var src: String = src_dir.path_join(f)
 			if FileAccess.file_exists(src):
 				check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of fable-surface" % f)
-	check(files >= 40, "res://art/fable holds the set (%d files)" % files)
+	check(files >= 56, "res://art/fable holds the set (%d files)" % files)
+	for anim: int in RigData.ANIM_NAMES.size():
+		var old: Vector2i = Vector2i(RigData.sheet_for(anim, false).get_size())
+		check_eq(Vector2i(RigData.sheet_for(anim, true).get_size()), old, "fable %s: the v03 sheet size" % RigData.ANIM_NAMES[anim])
 	ArtStyle.fable = true
 	var c: Character = Character.new()
 	c.animate = false
 	c.class_id = "paladin"
 	c.set_colors(1, 1)
-	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material == null, "fable: idle sheet, no colour preset")
+	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material != null, "fable: idle sheet, colour preset on")
+	check(c.signature.path == ArtStyle.DIR + "sig_paladin_shield_f01.png", "fable: the new shield")
 	c.walking = true
 	c.direction = RigData.Dir.NORTH
 	c.frame = 3
 	check(c.body.texture == RigData.FABLE_WALK_SHEET and c.body.region_rect == Rect2(96, 64, 32, 32), "fable: walk north frame 3")
 	c.show_action(RigData.Anim.SWORD, 2)
 	c.set_frame(2)
-	check_eq(c.body.region_rect, Rect2(0, 64, 32, 32), "fable: an action shows idle frame 0 of its row")
-	check_eq(c.body.position, Vector2(-RigData.FRAME_ORIGIN), "fable: the still stands on the same feet")
-	check(not c.signature_sprite().visible, "fable: the signature layer is hidden")
+	check(c.body.texture == RigData.FABLE_SHEETS[RigData.Anim.SWORD], "fable: the sword sheet")
+	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "fable: sword north frame 2 (start column first)")
+	check(c.signature_sprite().visible, "fable: the signature layer shows in an action")
 	c.free()
+	# the swap: each fable ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
+	var walk: Image = RigData.FABLE_WALK_SHEET.get_image()
+	var seen: Dictionary[Color, bool] = {}
+	for y: int in walk.get_height():
+		for x: int in walk.get_width():
+			if walk.get_pixel(x, y).a > 0.5:
+				seen[walk.get_pixel(x, y)] = true
+	for col: Color in BodyColors.FABLE_HAIR + BodyColors.FABLE_OUTFIT:
+		check(seen.has(col), "fable: swap source %s is drawn on the walk sheet" % col.to_html(false))
+	check_eq(BodyColors.FABLE_HAIR_PRESETS.size(), BodyColors.HAIR_PRESETS.size(), "fable: as many hair presets")
+	check_eq(BodyColors.FABLE_OUTFIT_PRESETS.size(), BodyColors.OUTFIT_PRESETS.size(), "fable: as many outfit presets")
+	check_eq(BodyColors.hair_name(2), "금발", "fable: hair preset 2 is still blond")
 	ArtStyle.fable = false
+	check_eq(BodyColors.outfit_name(0), "생성", "old set: outfit 0 named for its colour")
 
 
 func _check_art() -> void:
@@ -301,6 +319,18 @@ func _check_anchor_table() -> void:
 	check_eq(str(RigAnchors.HEAD), str(head), "rig_anchors.gd HEAD = measured (run tools/build_rig_anchors.gd)")
 	var source: String = FileAccess.get_file_as_string("res://actors/rig_anchors.gd")
 	check_eq(source, RigMeasure.anchors_source(torso, head), "rig_anchors.gd is exactly the tool's output")
+	# 2-3: the front-village body's own table (ArtStyle.fable)
+	var ft: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_TORSO, true)
+	var fh: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_HEAD, true)
+	check_eq(FileAccess.get_file_as_string("res://actors/rig_anchors_fable.gd"), RigMeasure.anchors_source(ft, fh, true),
+		"rig_anchors_fable.gd is exactly the tool's output (run tools/build_rig_anchors.gd)")
+	for anim: int in RigData.ANIM_NAMES.size():
+		for row: int in RigData.ROWS:
+			for f: int in RigData.frame_count(anim):
+				var t: Vector2i = ft[anim][row][f]
+				var h: Vector2i = fh[anim][row][f]
+				check(absi(t.x) <= RigData.TORSO_RADIUS and absi(t.y) <= RigData.TORSO_RADIUS, "fable torso anchor in radius")
+				check(absi(h.x) <= RigData.HEAD_RADIUS and absi(h.y) <= RigData.HEAD_RADIUS, "fable head anchor in radius")
 	for anim: int in RigData.ANIM_NAMES.size():
 		for row: int in RigData.ROWS:
 			for f: int in RigData.frame_count(anim):

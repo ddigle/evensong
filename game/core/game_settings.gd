@@ -8,12 +8,15 @@ extends RefCounted
 ## (● R59: BGM later). Keys: each action in ACTIONS has one key or mouse button the player picks (the action's first event in the project's
 ## input map); the other events stay (the arrow keys, the wheel). Picking a key another action holds swaps the two. The development keys
 ## (F3-F9) and Esc (the pause menu) are fixed.
-## 2-2b (● R67): the picture set (ArtStyle, [art] fable = true for the front-village set; PROVISIONAL default false), read before a
-## world is drawn.
+## 2-2b (● R67): the picture set (ArtStyle), read before a world is drawn. 2-3 (● R70: the new set is the default): [art] set = "fable"
+## (the front-village set) or "old"; a file without it (or from before R70, whose [art] fable = false was only the old default) gets
+## FABLE_DEFAULT. Only the menus read this file, so a game started by flags (tests, bots) keeps ArtStyle's own default (the old set).
 
 const FILE_NAME: String = "settings.cfg"
 const SFX_BUS: StringName = &"Sfx"
 const VOLUME_DEFAULT: int = 100
+## ● R70 (2026-12-08, the person): the start menu draws the new set unless the player picked the old one.
+const FABLE_DEFAULT: bool = true
 
 ## [action, Korean label] in the order the settings panel lists them. PROVISIONAL labels (NamesKo style).
 const ACTIONS: Array[Array] = [
@@ -26,7 +29,7 @@ const ACTIONS: Array[Array] = [
 
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
-var fable_art: bool = false
+var fable_art: bool = FABLE_DEFAULT
 ## action -> its picked event (only the ones changed from the project's).
 var keys: Dictionary[StringName, InputEvent] = {}
 var path: String = ""
@@ -51,7 +54,11 @@ static func load_from(p: String) -> GameSettings:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
-	s.fable_art = cfg.get_value("art", "fable", false) == true
+	match str(cfg.get_value("art", "set", "")):
+		"fable":
+			s.fable_art = true
+		"old":
+			s.fable_art = false
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
@@ -74,7 +81,7 @@ func save() -> bool:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
-	cfg.set_value("art", "fable", fable_art)
+	cfg.set_value("art", "set", "fable" if fable_art else "old")
 	for action: StringName in keys:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	return cfg.save(path) == OK

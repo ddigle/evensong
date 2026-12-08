@@ -264,6 +264,7 @@ func show_screen(s: Screen) -> void:
 			_char_name.text = ""
 			_char_error.text = ""
 			_char_name.grab_focus.call_deferred()
+			_show_colors()  # 2-3: the picture set may have changed in the settings since the screen was built
 		Screen.NEW_WORLD:
 			_world_name.text = ""
 			_world_seed.text = ""
@@ -393,8 +394,8 @@ func step_color(which: int, step: int) -> void:
 
 
 func _show_colors() -> void:
-	_hair_label.text = str(BodyColors.HAIR_PRESETS[new_hair][0])
-	_outfit_label.text = str(BodyColors.OUTFIT_PRESETS[new_outfit][0])
+	_hair_label.text = BodyColors.hair_name(new_hair)  # 2-3: the drawn colours' names differ by picture set (preset 0)
+	_outfit_label.text = BodyColors.outfit_name(new_outfit)
 	_preview.set_colors(new_hair, new_outfit)
 
 
