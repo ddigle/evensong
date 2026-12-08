@@ -79,6 +79,7 @@ const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
 func run() -> Array[String]:
 	_check_table()
 	_check_icons()
+	_check_fable_icons()
 	_check_add_and_stack()
 	_check_grades()
 	_check_full()
@@ -334,6 +335,46 @@ func _check_icons() -> void:
 		check(opaque >= 30 and outline >= opaque / 3, "%s icon is a solid outlined shape (%d px, %d outline)" % [code, opaque, outline])
 		var img: Image = ItemIcons.image_from_map(code)
 		check_eq(LightGen.count_opaque(img), opaque, "%s image = map" % code)
+
+
+## 2-3 (● R70): with ArtStyle.fable every item's icon is its new-set file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the
+## mushrooms and stones are their fable world pictures byte for byte, and the old set is back (the same old textures) with it off.
+func _check_fable_icons() -> void:
+	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
+	var was: bool = ArtStyle.fable
+	var old: Dictionary[StringName, Texture2D] = {}
+	ArtStyle.fable = false
+	for id: StringName in ItemDB.ids():
+		old[id] = ItemIcons.texture_for(id)
+	var old_upgrade: Texture2D = ItemIcons.texture_for(Config.ALTAR_UPGRADE)
+	ArtStyle.fable = true
+	var same_as_old: int = 0
+	for id: StringName in ItemDB.ids():
+		var path: String = ItemIcons.fable_path(id)
+		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
+			continue
+		var src: String = src_dir.path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
+			"fable icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
+		var tex: Texture2D = ItemIcons.texture_for(id)
+		check(tex != null and tex.resource_path == path and Vector2i(tex.get_size()) == Vector2i(16, 16),
+			"fable: %s draws its 16x16 new icon" % id)
+		if tex == old[id]:
+			same_as_old += 1
+		var def: ItemDB.ItemDef = ItemDB.get_def(id)
+		if ItemView.FABLE_WORLD.has(String(id)) and def.world_path == def.icon_path:  # the herbs are carried as a picked sprig
+			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(ArtStyle.DIR + "item_%s_f01.png" % id),
+				"fable: the %s icon is its world picture" % id)
+	check_eq(same_as_old, 0, "fable: no item keeps its old icon")
+	check(old_upgrade != null and ItemIcons.texture_for(Config.ALTAR_UPGRADE) == old_upgrade and ItemIcons.texture_for(&"nothing") == null,
+		"fable: a code picture that is no item (the altar upgrade row) keeps its old look, an unknown item has none")
+	ArtStyle.fable = false
+	var back: int = 0
+	for id: StringName in ItemDB.ids():
+		if ItemIcons.texture_for(id) == old[id]:
+			back += 1
+	check_eq(back, ItemDB.count(), "old set: every item's old icon is back")
+	ArtStyle.fable = was
 
 
 func _check_add_and_stack() -> void:

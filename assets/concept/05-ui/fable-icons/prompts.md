@@ -1,0 +1,93 @@
+# fable-icons — 새 화풍 아이템 아이콘 (2-3, ● R70)
+
+옛 그림(04-env 스타일 A 아이템, 코드로 그린 임시 아이콘)이던 아이템 아이콘 61종을 새 화풍으로 다시 그렸다. `ArtStyle.fable`일 때만 쓰고(`game/items/item_icons.gd`), 기존 세트는 그대로다. 핫바·인벤토리·상자·상점·제작 창·바닥에 떨어진 아이템이 모두 이 아이콘을 쓴다.
+
+- 도구: PixelLab MCP `create_1_direction_object`, 스타일 그림 16x16 8장(→ 16px, 후보 64칸), view top-down. 3회 호출 = 30 generations(2026-12-09, 영수증 10씩). 같은 시간 계정 잔액은 1123 → 1034인데 나머지 59는 다른 작업(생물)이다. 다운로드 URL은 적지 않는다
+- 원본(생성 결과 그대로)은 `src/raw/a0..a63`, `b0..b63`, `c0..c63`. 리뷰 묶음은 쓴 칸만 고른 뒤 지웠고, 고른 칸은 태그 `fable-icons`인 오브젝트로 남았다(아래 표)
+- 게임 파일은 `src/build.py`가 이 폴더에 `<id>_f01.png`로 만들고 `--copy`로 `game/art/fable/icons/`에 바이트 복사한다(test_items가 md5 확인)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → Godot `--import`
+- 대조표 `contact_f01.png`: 아이템마다 기존 → 새 아이콘, HUD 칸(#2e2a26, 테두리 둘) 위 4배와 1배, 끝은 새 화풍 풀 위 1배·2배(바닥에 떨어진 모습). 기존 아이콘은 `src/old/`(`game/tools/dump_item_icons.gd`로 뽑음)
+- 게임 화면: `ingame_1_f01.png`·`ingame_2_f01.png`·`ingame_3_f01.png`(`--fable-art --time=day --test-inventory --give=...`, 480x270 1배), `ingame_hud_x4_f01.png`(셋의 핫바·인벤토리를 4배로 이어 붙임). 상자 창을 여는 시험 인자는 없어서 상자 화면은 찍지 않았다
+
+## 1. 생성 (create_1_direction_object, 16px, 묶음당 10 gen)
+
+공통 설명(a): "tiny inventory item icon for a cozy medieval village game, a single object centred on a transparent background, front three-quarter top-down view, pixel art, 1px dark brown outline, chunky clustered shading, warm hue-shifted palette (ochre, moss green, terracotta, slate blue), no ground, no shadow"
+b·c는 "pixel art," 뒤에 "chunky thick shapes, every part outlined with a 1px dark brown line,"을 넣었다(a의 도구가 가늘고 외곽선이 없었다).
+
+| 묶음 | review object | 스타일 그림(우리 그림만) |
+|---|---|---|
+| a | b74e7fb7-fda8-4d26-ab89-0a74c26ed8e9 | `game/art/fable/item_{mushroom_a,mushroom_c,stone_a,stone_mossy,wild_healing,wild_buff,wild_poison,mushroom_b}_f01.png` |
+| b | 424aa8eb-1784-40b8-bc4b-a7ca5b947aaa | a의 칸 a24, a41, a13, a36, a54, a8, a10, a42 |
+| c | 94db8941-de5f-4eb9-8898-4b214f869a1a | 고른 칸 b6, b9, b39, a24, a41, b53, b12, b28 |
+
+a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"로 한 번 더, c는 괭이(곡괭이와 헷갈림) 12칸과 약한 것(올가미·성물 제작대·등불 기둥·풀 덤불·낫·성수·기운 약초)의 다른 판이다.
+
+## 2. 쓴 칸
+
+| 아이템 | 칸 | object id | 칸 설명(item_descriptions) |
+|---|---|---|---|
+| pickaxe | b0 | f84feb48-ec84-4fd2-a782-11d8308c8989 | a chunky miner's pickaxe: thick curved iron head and a thick wooden handle, diagonal from lower left to upper right, dark brown outline |
+| hoe | c6 | 01ecca7c-df9f-4a05-997e-fcb66f54ceb9 | a hoe seen from the side: vertical wooden pole, at the top a flat iron blade sticking out to the right and bent downward, outlined |
+| sickle | c33 | 3f31b6fa-2fa0-4b81-8a68-07e2f7107119 | a sickle with a bright curved iron blade and a stout brown handle, outlined |
+| watering_can | b12 | 7d1d0c59-4bee-4c1a-b440-08abbab79653 | a copper watering can with a round body, a top handle and a long spout pointing right, outlined |
+| sword | b6 | 7d9766dd-a7d0-4e81-bac2-142a33e096ff | a chunky short sword: wide bright iron blade, gold crossguard, brown grip, diagonal pointing up-right, outlined |
+| bow | b10 | efc7341f-c8d8-40f7-87e7-38483508a35d | a chunky wooden bow, thick curved limbs and a pale string, upright, outlined |
+| axe | b9 | 61036128-0259-4d35-a724-99a993e2fb25 | an axe icon, broad bright steel bit, stout brown handle, diagonal, outlined |
+| holy_light | b14 | 17d42f6d-7fb3-4318-a2c9-4daf8df96c4e | a small golden sunburst of holy light: round ivory-white core, eight short golden rays, dark outline around the rays |
+| armor_t1 | b39 | 22647de1-dc5b-48ae-80db-3e2a1a234209 | an iron breastplate with gold shoulder trims, front view, outlined |
+| armor_rare | a53 | daa1945e-15ec-45fc-ad3b-fdd428a091d8 | a leather jerkin armour with gold buckles and gold shoulder pieces, front view |
+| stone_block | b56 | 0d2c38c7-fdcb-4ec8-a681-f6f7e204fcac | a cut grey stone block, outlined |
+| ore_copper | a11 | d1955a5c-227a-4770-97f8-5bf833df6b2e | a raw chunk of rock with bright orange copper ore nuggets in it |
+| ore_iron | b34 | 1a0318e4-961e-4b33-be6e-97913ccc2bb9 | a raw grey rock chunk with rusty brown iron ore patches, outlined |
+| ingot_copper | b58 | c4c2a65a-cad6-45c5-8190-3ac3fc8246d4 | a copper ingot, outlined |
+| ingot_iron | b59 | 55ee6e79-018f-4a18-8192-50a2764dc46d | an iron ingot, outlined |
+| log | a15 | c5993140-12d4-4a9f-a2b1-08eed14a3bca | a short cut wooden log with brown bark and a pale ringed end |
+| planks | a16 | cd455418-777c-4ea5-b2f3-356d88e3a0db | a small stack of three sawn wooden planks |
+| hide_fine | b48 | 52ba320e-1033-4d35-9ff5-43f05b3f7ecd | a tanned animal pelt spread flat, light brown, outlined |
+| hide_worn | b49 | 8b172244-5da0-43ee-9398-d25359378d7f | a dark worn leather hide, folded, outlined |
+| rare_essence | a19 | 3cf5405e-8f24-4d3e-90e1-a1658d4b06c0 | a glowing amber teardrop gem with a bright golden core |
+| wild_healing (딴 줄기) | b28 | e65de368-a3b4-4720-80d9-18e3b139f569 | a single picked herb stem lying diagonally: three bright green round leaves and two small red berries, outlined |
+| wild_buff (딴 줄기) | c45 | 06cd0cd0-b269-4927-9c71-c9e033cdbf8f | a cut stem with a big orange flower and dark green leaves, outlined |
+| wild_poison (딴 줄기) | b32 | 4121c306-c770-498f-86e4-cbc53d3a40f5 | a single picked herb stem lying diagonally: mustard-yellow jagged leaves and a rusty red pod, outlined |
+| herb_clump | c28 | 89cea5d8-f631-4aaf-ace7-5b3970edc6f9 | a clump of wild green herbs with tiny white flowers, outlined |
+| potion_healing | a24 | 28bc19a1-8f47-4fe0-a99a-51921dfb8433 | a small round glass potion bottle with bright red liquid and a cork |
+| potion_buff | a25 | 996960ca-13a5-47db-b719-759ee7d63e7e | a small round glass potion bottle with amber orange liquid and a cork |
+| potion_poison | a26 | 4881ba8d-3a0d-4c26-89b6-48272273fc11 | a small round glass potion bottle with mustard yellow liquid and a rusty red cork |
+| seed_healing | a27 | b4000db4-117b-43eb-99b9-88eeee192ef5 | a small paper seed packet with a picture of red berries on its front |
+| seed_buff | a28 | cb6e8dc6-bcfb-4a0e-968d-36ac13f844e6 | a small paper seed packet with a picture of an orange flower on its front |
+| seed_poison | a29 | eb744f99-c4f1-43aa-9ace-edc63688abb9 | a small paper seed packet with a picture of a mustard-yellow leaf on its front |
+| holy_water | c43 | 28dc9168-930a-4aac-a99e-5e8ae36746b4 | a tall thin vial of shining blessed water, pale blue, gold top, outlined |
+| torch | a31 | c7b1c2ea-98cb-48fc-adf9-71f99753bf6e | a small iron ground lantern with a warm glowing candle flame inside |
+| alchemy_table | a32 | 1b4fd271-a4a4-40d1-a666-d48043302c6f | a small wooden table with three potion bottles on top: red, orange and yellow |
+| workbench | b22 | 00de8e47-6de0-4fc9-8016-48f455673cdd | a small wooden carpenter's workbench with a saw on top, four legs, outlined |
+| anvil | b24 | 0b5bbc72-4340-41f5-a8f0-80ecab52ee21 | a grey iron blacksmith's anvil on a wooden block, outlined |
+| relic_bench | c18 | c4bf333f-0ff5-4bef-b0a4-5b9fa30fe320 | a small dark wooden bench covered with an ivory cloth, a gold reliquary box and a lit candle on it, outlined |
+| storage_chest | b53 | 9fc85a20-e5d6-425c-b543-462af1fde150 | a wooden storage chest with iron bands and a gold lock, front view, outlined |
+| stone_wall | b55 | e4c3d17f-eacf-4891-ac85-99a8a5943de1 | a short section of grey stone brick wall, outlined |
+| door | a38 | 080313c0-4b00-489e-babd-38febbd2d668 | a wooden arched door with iron hinges set in a grey stone frame |
+| stone_floor | b41 | 0a9cee19-14ab-4e76-9c6c-68db7456daa6 | a square of grey flagstone floor seen from above, four slabs, outlined |
+| lantern (등불 기둥) | c26 | 5687428f-0dd1-4c6d-91a2-d05ef7a300ac | a street lantern on a wooden post with a bracket, warm light, outlined |
+| money | a41 | 1f324602-d5b8-4cc0-a813-282a87b43525 | a silver coin with a small gold flame stamped on it |
+| meat | b46 | f8020613-ced3-4ad1-918f-6d14ad9f79ad | a raw meat haunch on a bone, outlined |
+| snare | c16 | 686ddb45-a469-4bba-94a7-2366b7319345 | a hunter's snare: a ring of twisted rope and a wooden toggle, outlined |
+| boss_relic | a44 | c0068804-95d7-444f-88e7-d8d1d35c55c2 | a sinister dark stone reliquary box bound with blood-red bands, a demon-orange flame burning inside, grim |
+
+생성하지 않은 16종:
+- 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
+- 1단계 무기 5종(`*_t1`): 기본 무기 아이콘에서 build.py `tier1()`이 만든다. 나무를 쇠 회색으로, 쇠를 한 단계 밝게, 왼쪽 위에 금 마름모 표식(5x5, 기존 세트의 금 표식 자리). 성광은 나무·쇠가 없어 금빛만 한 단계 밝게
+
+## 3. build.py가 고친 것
+
+- 알파 0/255(원본이 이미 그랬다). 캔버스 16x16 그대로(모든 칸이 1px 여백 안: bbox 1..15)
+- 팔레트: 북극성 37색 + 새 화풍 채집물 14장의 색(바닥에 같이 보이는 색)에서 가장 가까운 색으로(fable-surface build.py와 같은 가중 거리). 성유물(위협 쪽, R19)은 악마 주황·핏빛을 지키려고 맞추지 않는다. 바뀐 정도는 작다(회색이 조금 따뜻해짐)
+- 외곽선: 곡괭이 머리만 외곽선이 없어 투명 쪽에 1px(#33211c, 채집물 stone_c의 짙은 갈색)를 둘렀다. 다른 도구는 b·c에서 외곽선이 같이 나왔다(가장자리의 어두운 픽셀 74~98%)
+- 손으로 찍은 픽셀은 1단계 표식뿐이다
+
+## 4. 남은 흠
+
+- 칸마다 따로 생성한 것이라 물체 크기·명암 세기가 조금씩 다르다(물약·씨앗은 크고 밝고, 올가미·등불 기둥·성수는 가늘다). 성수 병은 폭 4px라 1배에서 가는 막대로 보인다
+- 씨앗 봉투·성광·성수·돌바닥은 짙은 외곽선이 없다(종이 갈색·빛·유리·바닥 타일이라 둠). 풀 위에서는 성수가 가장 약하다
+- 올가미는 짙은 밧줄이라 풀 위 1배에서 고리가 묻힌다
+- 1단계 무기는 표식과 색만 다르고 모양은 기본 무기와 같다(● R21 몸 모습은 그대로라 아이콘도 기본에 묶었다). 쇠 검은 칼날이 밝아져 기본 검과 차이가 작다
+- 성물 제작대·작업대·조제대는 모두 "탁자 위 물건"이라 1배에서 위에 놓인 색(상아 천·톱·물약 셋)으로 가른다
+- 아이템이 아닌 코드 그림(제작 창의 제단 올리기 줄, 컬렉션 창의 표식)은 기존 그림 그대로다. 풀 덤불은 바닥 그림이 아직 기존 그림이라(2-2b FABLE_WORLD 밖) 아이콘만 새것이다

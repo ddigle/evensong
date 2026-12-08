@@ -18,7 +18,7 @@ var drops: Dictionary[int, Sprite2D] = {}
 
 static var _world_pictures: Dictionary[StringName, Texture2D] = {}
 ## 2-2b (● R67, ArtStyle.fable): the scattered gatherables' front-village world pictures (fable-surface item_<id>_f01, 16x16 like
-## the old ones, drawn the same way). Inventory icons and drops keep the old pictures.
+## the old ones, drawn the same way). Drops draw their item's icon, which follows ArtStyle.fable too (ItemIcons.texture_for, 2-3).
 const FABLE_WORLD: PackedStringArray = ["wild_healing", "wild_buff", "wild_poison", "mushroom_a", "mushroom_b", "mushroom_c",
 	"mushroom_d", "mushroom_ash", "stone_a", "stone_b", "stone_c", "stone_mossy", "stone_veined", "stone_mould"]
 static var _fable_pictures: Dictionary[StringName, Texture2D] = {}
