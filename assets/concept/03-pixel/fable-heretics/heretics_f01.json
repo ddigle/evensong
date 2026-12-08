@@ -1,0 +1,380 @@
+{
+ "_": "이단 5종 새 화풍 f01 (R70). 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, 칸 0 = 걷기 첫 장(시작 그림), 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. elite = 같은 배치의 정예 색(게임이 ~1.2배로 키움). 만든 곳: assets/concept/03-pixel/fable-heretics/src/build.py",
+ "rows": [
+  "south",
+  "east",
+  "north"
+ ],
+ "west": "mirror east",
+ "kinds": {
+  "knife": {
+   "anims": {
+    "walk": {
+     "file": "heretic_knife_f01_walk.png",
+     "elite": "heretic_knife_f01_walk_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "heretic_knife_f01_idle.png",
+     "elite": "heretic_knife_f01_idle_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "heretic_knife_f01_hurt.png",
+     "elite": "heretic_knife_f01_hurt_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "heretic_knife_f01_death.png",
+     "elite": "heretic_knife_f01_death_elite.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "attack": {
+     "file": "heretic_knife_f01_attack.png",
+     "elite": "heretic_knife_f01_attack_elite.png",
+     "cell": 64,
+     "columns": 9,
+     "first_column": 1,
+     "frames": 8,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "hit": 4
+     }
+    }
+   }
+  },
+  "crossbow": {
+   "anims": {
+    "walk": {
+     "file": "heretic_crossbow_f01_walk.png",
+     "elite": "heretic_crossbow_f01_walk_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "heretic_crossbow_f01_idle.png",
+     "elite": "heretic_crossbow_f01_idle_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "heretic_crossbow_f01_hurt.png",
+     "elite": "heretic_crossbow_f01_hurt_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "heretic_crossbow_f01_death.png",
+     "elite": "heretic_crossbow_f01_death_elite.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "attack": {
+     "file": "heretic_crossbow_f01_attack.png",
+     "elite": "heretic_crossbow_f01_attack_elite.png",
+     "cell": 64,
+     "columns": 9,
+     "first_column": 1,
+     "frames": 8,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "release": 5
+     },
+     "hold": [
+      3,
+      4
+     ]
+    }
+   }
+  },
+  "firebomb": {
+   "anims": {
+    "walk": {
+     "file": "heretic_firebomb_f01_walk.png",
+     "elite": "heretic_firebomb_f01_walk_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true,
+     "emissive": "heretic_firebomb_f01_walk_emissive.png"
+    },
+    "idle": {
+     "file": "heretic_firebomb_f01_idle.png",
+     "elite": "heretic_firebomb_f01_idle_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true,
+     "emissive": "heretic_firebomb_f01_idle_emissive.png"
+    },
+    "hurt": {
+     "file": "heretic_firebomb_f01_hurt.png",
+     "elite": "heretic_firebomb_f01_hurt_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false,
+     "emissive": "heretic_firebomb_f01_hurt_emissive.png"
+    },
+    "death": {
+     "file": "heretic_firebomb_f01_death.png",
+     "elite": "heretic_firebomb_f01_death_elite.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false,
+     "emissive": "heretic_firebomb_f01_death_emissive.png"
+    },
+    "throw": {
+     "file": "heretic_firebomb_f01_throw.png",
+     "elite": "heretic_firebomb_f01_throw_elite.png",
+     "cell": 64,
+     "columns": 8,
+     "first_column": 1,
+     "frames": 7,
+     "feet_y": 47,
+     "loop": false,
+     "emissive": "heretic_firebomb_f01_throw_emissive.png",
+     "key": {
+      "release": 4
+     }
+    }
+   }
+  },
+  "flagellant": {
+   "anims": {
+    "walk": {
+     "file": "heretic_flagellant_f01_walk.png",
+     "elite": "heretic_flagellant_f01_walk_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "heretic_flagellant_f01_idle.png",
+     "elite": "heretic_flagellant_f01_idle_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "heretic_flagellant_f01_hurt.png",
+     "elite": "heretic_flagellant_f01_hurt_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "heretic_flagellant_f01_death.png",
+     "elite": "heretic_flagellant_f01_death_elite.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "windup": {
+     "file": "heretic_flagellant_f01_windup.png",
+     "elite": "heretic_flagellant_f01_windup_elite.png",
+     "cell": 64,
+     "columns": 6,
+     "first_column": 1,
+     "frames": 5,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "dash": 5
+     },
+     "hold": [
+      5
+     ]
+    },
+    "charge": {
+     "file": "heretic_flagellant_f01_charge.png",
+     "elite": "heretic_flagellant_f01_charge_elite.png",
+     "cell": 64,
+     "columns": 7,
+     "first_column": 1,
+     "frames": 6,
+     "feet_y": 47,
+     "loop": true
+    },
+    "stun": {
+     "file": "heretic_flagellant_f01_stun.png",
+     "elite": "heretic_flagellant_f01_stun_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    }
+   }
+  },
+  "priest": {
+   "anims": {
+    "walk": {
+     "file": "heretic_priest_f01_walk.png",
+     "elite": "heretic_priest_f01_walk_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "heretic_priest_f01_idle.png",
+     "elite": "heretic_priest_f01_idle_elite.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "heretic_priest_f01_hurt.png",
+     "elite": "heretic_priest_f01_hurt_elite.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "heretic_priest_f01_death.png",
+     "elite": "heretic_priest_f01_death_elite.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "cast": {
+     "file": "heretic_priest_f01_cast.png",
+     "elite": "heretic_priest_f01_cast_elite.png",
+     "cell": 64,
+     "columns": 7,
+     "first_column": 1,
+     "frames": 6,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "cast": 4
+     }
+    }
+   }
+  }
+ },
+ "fx": {
+  "bolt": {
+   "file": "fx_bolt_f01.png",
+   "frame": [
+    16,
+    16
+   ],
+   "frames": 1,
+   "loop": false,
+   "points": "east"
+  },
+  "flask": {
+   "file": "fx_flask_f01.png",
+   "frame": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "emissive": "fx_flask_f01_emissive.png",
+   "loop": true
+  },
+  "burn": {
+   "file": "fx_burn_f01.png",
+   "frame": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "emissive": "fx_burn_f01_emissive.png",
+   "loop": true
+  },
+  "heal": {
+   "file": "fx_heal_f01.png",
+   "frame": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "emissive": "fx_heal_f01_emissive.png",
+   "loop": true
+  },
+  "shield": {
+   "file": "fx_shield_f01.png",
+   "frame": [
+    16,
+    16
+   ],
+   "frames": 4,
+   "emissive": "fx_shield_f01_emissive.png",
+   "loop": true
+  }
+ }
+}
