@@ -44,7 +44,8 @@ extends RefCounted
 ## clock is Config.DAY_START_TICKS (the morning) and every heretic the knife, not an elite. A kind this build's table does not have is
 ## fitted to the knife. An arena that keeps kinds off (a session's host until 2-4) takes every heretic as a knife (apply_arena).
 ## 2-3 (version 3): SPRD  the corruption spread (world/corruption_spread.gd): u8 1 (0 = none: a session's own world, a bare map), u32 clock
-## (ticks since its last spread tick), u8 n + n x (u8 kind (CorruptionSpread.Kind), u16 x, u16 y (the source's footprint's top-left tile),
+## (ticks since its last spread tick), u8 n + n x (u8 kind (CorruptionSpread.Kind), u8 zone (the CORRUPTION value its land carries, not 0:
+## kept so a later generator's numbers cannot hand a saved shrine another zone), u16 x, u16 y (the source's footprint's top-left tile),
 ## i32 hit points, i64 random state). A version 1 or 2 file (before it) still reads (TAGS_V1 / TAGS_V2, no SPRD): its sources start fresh
 ## (full HP, a new stream, nothing spread yet) and the offline game puts its small shrines down (Main.setup_spread). A session's host writes
 ## back the spread of the file it opened as it was (it runs none until 2-4).
@@ -110,6 +111,8 @@ class SpreadRecord:
 class SpreadSourceRecord:
 	extends RefCounted
 	var kind: int = 0
+	## The CORRUPTION value its land carries (1..255).
+	var zone: int = 0
 	## The source's footprint's top-left tile (how apply_spread finds it again).
 	var cell: Vector2i = Vector2i.ZERO
 	var hp: int = 0
@@ -639,6 +642,7 @@ static func _spread_bytes(rec: SpreadRecord) -> PackedByteArray:
 	for i: int in n:
 		var r: SpreadSourceRecord = rec.sources[i]
 		w.u8(r.kind)
+		w.u8(r.zone)
 		w.u16(r.cell.x)
 		w.u16(r.cell.y)
 		w.s32(clampi(r.hp, 0, Config.ASH_SHRINE_HP))
@@ -728,10 +732,11 @@ static func _read_spread(bytes: PackedByteArray, s: Saved) -> String:
 	for i: int in n:
 		var src: SpreadSourceRecord = SpreadSourceRecord.new()
 		src.kind = r.u8()
+		src.zone = r.u8()
 		src.cell = Vector2i(r.u16(), r.u16())
 		src.hp = r.s32()
 		src.rng_state = r.s64()
-		if src.kind >= CorruptionSpread.KIND_NAMES.size() or src.hp < 0:
+		if src.kind >= CorruptionSpread.KIND_NAMES.size() or src.zone == 0 or src.hp < 0:
 			return "SPRD source %d is not one" % i
 		if src.hp > Config.ASH_SHRINE_HP:
 			s.fitted.append("spread source %d: its HP %d cut to %d" % [i, src.hp, Config.ASH_SHRINE_HP])  # a tuned ASH_SHRINE_HP
@@ -1393,7 +1398,8 @@ static func apply_forest(f: Forest, rec: ForestRecord) -> void:
 
 
 ## 2-3: the spread (set up on the loaded surface: fresh sources) takes the saved clock and, per source found again (its kind and tile), its
-## random state and hit points (a standing shrine 1..Config.ASH_SHRINE_HP, a broken one 0). A source the file does not have stays fresh.
+## zone, random state and hit points (a standing shrine 1..Config.ASH_SHRINE_HP, a broken one 0). A source the file does not have stays
+## fresh.
 static func apply_spread(spread: CorruptionSpread, rec: SpreadRecord) -> void:
 	if spread == null or rec == null:
 		return
@@ -1403,8 +1409,9 @@ static func apply_spread(spread: CorruptionSpread, rec: SpreadRecord) -> void:
 			if s.kind != r.kind or s.rect.position != r.cell:
 				continue
 			s.rng.state = r.rng_state
+			s.zone = r.zone if r.zone > 0 else s.zone
 			if s.kind == CorruptionSpread.Kind.SHRINE:
-				s.hp = clampi(r.hp, 1, Config.ASH_SHRINE_HP) if spread.standing(s) else 0
+				s.hp = clampi(r.hp, 1, Config.ASH_SHRINE_HP) if spread.tile_standing(s) else 0
 			break
 
 
@@ -1417,6 +1424,7 @@ static func spread_record(spread: CorruptionSpread) -> SpreadRecord:
 	for s: CorruptionSpread.Source in spread.sources:
 		var r: SpreadSourceRecord = SpreadSourceRecord.new()
 		r.kind = s.kind
+		r.zone = clampi(s.zone, 1, 255)
 		r.cell = s.rect.position
 		r.hp = clampi(s.hp, 0, Config.ASH_SHRINE_HP)
 		r.rng_state = s.rng.state

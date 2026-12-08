@@ -414,6 +414,39 @@ func sync_world() -> bool:
 	return true
 
 
+## 2-3 (offline): the spread just took `cells` (Main.step_spread, its edits applied). When the arena was in step with the world before them
+## (the same altar and tier, and the corruption then = now less these tiles: nothing purified meanwhile), the spawn tiles near them go into
+## spawn_cells in order, the list surface_spawn_cells would build again (corruption only grew), without that full rebuild (it reads every
+## corrupted tile: about 17 ms at 2,000 of them, every spread tick). Otherwise nothing: sync_world rebuilds at the next step as before.
+func spread_added(cells: Array[Vector2i]) -> void:
+	if map_id != Config.MAP_SURFACE or data == null or cells.is_empty():
+		return
+	var corrupted: int = Purify.corrupted_count(data)
+	if data.altar_rect != _synced_altar or WorldProgress.tier_of(data) != _synced_tier or corrupted != _synced_corruption + cells.size():
+		return
+	_synced_corruption = corrupted
+	add_spawn_cells_near(data, safe, cells, spawn_cells)
+	count("spawn_cells_added")
+
+
+## The tiles surface_spawn_cells takes because of corrupted tiles `cells` (within Config.HERETIC_SPAWN_ASH_REACH_TILES), put into the
+## sorted list `into` where they are not yet.
+static func add_spawn_cells_near(p_data: WorldData, p_safe: SafeZone, cells: Array[Vector2i], into: Array[Vector2i]) -> void:
+	var reach: int = Config.HERETIC_SPAWN_ASH_REACH_TILES
+	for c: Vector2i in cells:
+		for y: int in range(c.y - reach, c.y + reach + 1):
+			for x: int in range(c.x - reach, c.x + reach + 1):
+				var t: Vector2i = Vector2i(x, y)
+				if not p_data.in_bounds(t):
+					continue
+				var at: int = into.bsearch(t)
+				if at < into.size() and into[at] == t:
+					continue
+				var feet: Vector2 = spawn_feet(t)
+				if terrain_can_stand(p_data, feet) and Combat.box_outside_light(p_data, p_safe, feet):
+					into.insert(at, t)
+
+
 ## M13 review: the dungeon's spawn tiles follow its terrain as mining leaves it (dungeon_spawn_cells reads the generator's walls and the walk
 ## from the arrival): worked out again whenever its walls or placeables changed (dungeon_terrain_key; building changes the key too and gives
 ## the same tiles, terrain_blocked leaving what players build out). Before, they stayed as at setup: a mined dungeon spawned from stale tiles

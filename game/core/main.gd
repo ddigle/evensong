@@ -1207,7 +1207,7 @@ func setup_spread(fast: bool = false) -> void:
 	var zones: Array[Vector3i] = SurfaceGen.ash_zones_of(w.data)
 	if w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty() \
 			and w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE_BROKEN).is_empty():
-		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones)
+		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones, saved_surface_bodies(loaded))
 		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
 			w.apply_edit(e)
 		print("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
@@ -1217,6 +1217,22 @@ func setup_spread(fast: bool = false) -> void:
 	if fast:
 		spread.interval = Config.SPREAD_FAST_INTERVAL_TICKS
 	print("EVENSONG_SPREAD start %s" % spread.describe())
+
+
+## 2-3: the feet positions of saved world `saved`'s surface heretics and creatures (null: none). setup_spread reads them from the file
+## opened, before _apply_loaded puts them back: a shrine put down on an old world's first solo load keeps off them (SurfaceGen.shrine_keep_clear).
+static func saved_surface_bodies(saved: WorldSave.Saved) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if saved == null:
+		return out
+	var ar: WorldSave.ArenaRecord = saved.arenas.get(Config.MAP_SURFACE, null)
+	if ar != null:
+		for h: WorldSave.HereticRecord in ar.heretics:
+			out.append(h.pos)
+	if saved.herd != null:
+		for c: WorldSave.CreatureRecord in saved.herd.creatures:
+			out.append(c.pos)
+	return out
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
@@ -1231,6 +1247,9 @@ func step_spread() -> void:
 		return
 	for e: EditLog.WorldEdit in edits:
 		w.apply_edit(e)
+	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
+	if sa != null:
+		sa.spread_added(spread.newest)  # the heretics' spawn tiles take the new land in place (no full rebuild per spread tick)
 	if w.purify_view != null:
 		w.purify_view.creep(spread.newest)
 	var at: PackedStringArray = []
@@ -1239,7 +1258,7 @@ func step_spread() -> void:
 	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
 	if _spread_noted or hud == null:
 		return
-	var zone: SafeZone = SafeZone.for_world(w.data)
+	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from (the highest tier's)
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
 	for c2: Vector2i in spread.newest:
 		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) == CorruptionSpread.ENTRANCE_ZONE:

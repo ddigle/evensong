@@ -314,11 +314,12 @@ static func _place_trees(data: WorldData) -> void:
 
 ## 2-3, step 7: whether the small shrine may stand on tile `c`: inside the map (GATHER_EDGE from its sides), nothing on it (no placeable,
 ## wall, floor piece, gatherable or crop, drop), not soil, not at the start village, not by the rare zone when it is known (an old world's
-## purified zone may hold it: CorruptionSpread.in_rare_zone).
-static func ash_shrine_spot_ok(data: WorldData, c: Vector2i) -> bool:
+## purified zone may hold it: CorruptionSpread.in_rare_zone), not within the light's margin (CorruptionSpread.guarded: an old world's
+## altar may have moved by a zone), not in `keep_clear` (ash_shrine_spots: the altar's spawn slots, a saved world's bodies).
+static func ash_shrine_spot_ok(data: WorldData, c: Vector2i, keep_clear: Dictionary[Vector2i, bool] = {}) -> bool:
 	if c.x < GATHER_EDGE or c.y < GATHER_EDGE or c.x >= data.size.x - GATHER_EDGE or c.y >= data.size.y - GATHER_EDGE:
 		return false
-	if CorruptionSpread.in_rare_zone(data, c):
+	if keep_clear.has(c) or CorruptionSpread.in_rare_zone(data, c) 			or CorruptionSpread.guarded(data, c, CorruptionSpread.guard_zone(data)):
 		return false
 	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or data.get_value(WorldData.Layer.WALL, c) != 0 \
 			or data.get_value(WorldData.Layer.VEGETATION, c) != 0 or data.has_floor_piece(c):
@@ -339,20 +340,39 @@ static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 
 ## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
 ## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row).
-static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i]) -> Array[Vector3i]:
+## `bodies`: the feet positions a shrine keeps off (shrine_keep_clear).
+static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i], bodies: Array[Vector2] = []) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
+	var keep_clear: Dictionary[Vector2i, bool] = shrine_keep_clear(data, bodies)
 	for z: Vector3i in zones:
-		var spot: Vector2i = _nearest_shrine_spot(data, Vector2i(z.x, z.y))
+		var spot: Vector2i = _nearest_shrine_spot(data, Vector2i(z.x, z.y), keep_clear)
 		if spot != Walls.NO_CELL:
 			out.append(Vector3i(spot.x, spot.y, z.z))
 	return out
 
 
-static func _nearest_shrine_spot(data: WorldData, want: Vector2i) -> Vector2i:
+## 2-3, step 7: the tiles a shrine put down now keeps off: the tile of each of the altar's spawn slots' feet (GameWorld.spawn_point's
+## rule) and the tiles around each feet position of `bodies` (a saved world's heretics and creatures, Main.setup_spread: a blocking tile
+## under or beside one would hold it fast).
+static func shrine_keep_clear(data: WorldData, bodies: Array[Vector2]) -> Dictionary[Vector2i, bool]:
+	var out: Dictionary[Vector2i, bool] = {}
+	if data.altar_rect.has_area():
+		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):
+			var feet: Vector2 = data.altar_center_px() + Vector2(o)
+			out[Vector2i(floori(feet.x / Config.TILE), floori(feet.y / Config.TILE))] = true
+	for feet: Vector2 in bodies:
+		var c: Vector2i = Vector2i(floori(feet.x / Config.TILE), floori(feet.y / Config.TILE))
+		for oy: int in range(-1, 2):
+			for ox: int in range(-1, 2):
+				out[c + Vector2i(ox, oy)] = true
+	return out
+
+
+static func _nearest_shrine_spot(data: WorldData, want: Vector2i, keep_clear: Dictionary[Vector2i, bool]) -> Vector2i:
 	for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
 		for y: int in range(want.y - d, want.y + d + 1):
 			for x: int in range(want.x - d, want.x + d + 1):
-				if maxi(absi(x - want.x), absi(y - want.y)) == d and ash_shrine_spot_ok(data, Vector2i(x, y)):
+				if maxi(absi(x - want.x), absi(y - want.y)) == d and ash_shrine_spot_ok(data, Vector2i(x, y), keep_clear):
 					return Vector2i(x, y)
 	return Walls.NO_CELL
 

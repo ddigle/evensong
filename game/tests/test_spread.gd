@@ -81,6 +81,26 @@ func _check_generator() -> void:
 			check(ok, "seed %d village %s: a shrine on every zone's ash, on a free tile (%d of %d)" % [seed, village, spots.size(), w.ash_centres.size()])
 			put(w, SurfaceGen.ash_shrine_edits(spots))
 			check_eq(w.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), spots.size(), "seed %d: one-tile shrines put down" % seed)
+	# an old world's first solo load: no shrine by a saved body, on a spawn slot, or on the light's margin (an altar moved by a zone)
+	var o: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	var plain: Array[Vector3i] = SurfaceGen.ash_shrine_spots(o, o.ash_centres)
+	var first: Vector2i = Vector2i(plain[0].x, plain[0].y)
+	var bodies: Array[Vector2] = [Arena.spawn_feet(first)]
+	var kept: Array[Vector3i] = SurfaceGen.ash_shrine_spots(o, o.ash_centres, bodies)
+	check(kept.size() == plain.size() and maxi(absi(kept[0].x - first.x), absi(kept[0].y - first.y)) > 1 and kept[1] == plain[1],
+		"a saved heretic's or creature's tile and the ring round it are kept clear (%s -> %s)" % [plain[0], kept[0]])
+	var clear: Dictionary[Vector2i, bool] = SurfaceGen.shrine_keep_clear(o, [] as Array[Vector2])
+	var slots_kept: bool = not clear.is_empty()
+	for t: Vector2i in clear:
+		slots_kept = slots_kept and not SurfaceGen.ash_shrine_spot_ok(o, t, clear)
+	check(slots_kept, "the altar's spawn slots' tiles are kept clear (%d)" % clear.size())
+	var z0: Vector3i = o.ash_centres[0]
+	o.altar_rect = Rect2i(Vector2i(z0.x + 2, z0.y), Config.ALTAR_FOOTPRINT)
+	var by_altar: Array[Vector3i] = SurfaceGen.ash_shrine_spots(o, o.ash_centres)
+	var off_margin: bool = true
+	for z: Vector3i in by_altar:
+		off_margin = off_margin and z.z != z0.z and not CorruptionSpread.guarded(o, Vector2i(z.x, z.y), CorruptionSpread.guard_zone(o))
+	check(off_margin and by_altar.size() == o.ash_centres.size() - 1, "an altar moved by a zone: that zone gets no shrine in the light's margin")
 
 
 # --- the rule ------------------------------------------------------------------------------------------------------
@@ -122,7 +142,23 @@ func _check_limits(village: bool) -> void:
 	if not check(rare != null, "the rare zone is placed"):
 		return
 	var was: PackedByteArray = d.layers[WorldData.Layer.CORRUPTION].duplicate()
+	var was_floor: PackedByteArray = d.layers[WorldData.Layer.FLOOR].duplicate()
 	var zone: SafeZone = SafeZone.for_world(d)
+	var guard: SafeZone = CorruptionSpread.guard_zone(d)
+	check(guard.center == zone.center and guard.radius == Config.safe_radius_px_at(Config.ALTAR_TIER_MAX) and guard.radius > zone.radius,
+		"village %s: the margin keeps from the highest tier's light around the altar" % village)
+	# guarded's per-axis reckoning = Farming.in_light on every tile of the square (the rule it stands for), around the light's edge
+	var same: bool = true
+	var reach: int = Config.CROP_CORRUPTION_REACH_TILES
+	var ac: Vector2i = Vector2i(floori(guard.center.x / Config.TILE), floori(guard.center.y / Config.TILE))
+	for gy: int in range(ac.y - 16, ac.y + 17):
+		for gx: int in range(ac.x - 16, ac.x + 17):
+			var brute: bool = false
+			for oy: int in range(-reach, reach + 1):
+				for ox: int in range(-reach, reach + 1):
+					brute = brute or Farming.in_light(d, Vector2i(gx + ox, gy + oy), guard)
+			same = same and brute == CorruptionSpread.guarded(d, Vector2i(gx, gy), guard)
+	check(same, "village %s: guarded = a lit tile within the reach (Farming.in_light), tile by tile" % village)
 	var withering: bool = false
 	for y: int in d.size.y:
 		for x: int in d.size.x:
@@ -146,7 +182,7 @@ func _check_limits(village: bool) -> void:
 			continue
 		taken += 1
 		var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
-		if CorruptionSpread.guarded(d, c, zone):
+		if CorruptionSpread.guarded(d, c, guard):
 			bad_light += 1
 		if Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN):
 			bad_village += 1
@@ -171,17 +207,31 @@ func _check_limits(village: bool) -> void:
 		for x: int in d.size.x:
 			withering = withering or (Farming.in_light(d, Vector2i(x, y), zone) and Farming.near_corruption(d, Vector2i(x, y)))
 	check(not withering, "village %s: a crop at the light's edge never withers from it" % village)
-	# the margin moves with the altar: a raised tier's wider light guards more (nothing new is taken inside it)
+	var full_cells: Array[Vector2i] = Arena.surface_spawn_cells(d, zone)
+	var now: PackedByteArray = d.layers[WorldData.Layer.CORRUPTION]
+	var now_floor: PackedByteArray = d.layers[WorldData.Layer.FLOOR]
+	d.layers[WorldData.Layer.CORRUPTION] = was  # the world before the spread, a moment
+	d.layers[WorldData.Layer.FLOOR] = was_floor
+	var grown: Array[Vector2i] = Arena.surface_spawn_cells(d, zone)
+	d.layers[WorldData.Layer.CORRUPTION] = now
+	d.layers[WorldData.Layer.FLOOR] = now_floor
+	var added: Array[Vector2i] = []
+	for i2: int in was.size():
+		if d.layers[WorldData.Layer.CORRUPTION][i2] != was[i2]:
+			added.append(Vector2i(i2 % d.size.x, i2 / d.size.x))
+	Arena.add_spawn_cells_near(d, zone, added, grown)
+	check(grown == full_cells, "village %s: the spawn tiles grown in place for the %d new tiles = built again (%d)" % [village, added.size(),
+		full_cells.size()])
+	# the altar raised to its highest tier (WorldProgress.raise_altar's wider light): the newly lit ring's crops do not wither either
 	d.progress = WorldProgress.new()
 	d.progress.altar_tier = Config.ALTAR_TIER_MAX
 	var wide: SafeZone = SafeZone.for_world(d)
 	check(wide.radius > zone.radius, "a raised tier lights farther")
-	var inside: int = 0
-	for s2: CorruptionSpread.Source in sp.sources:
-		for c2: Vector2i in sp.candidates(s2, wide):
-			if CorruptionSpread.guarded(d, c2, wide):
-				inside += 1
-	check_eq(inside, 0, "the margin is read from the altar as it is now")
+	withering = false
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			withering = withering or (Farming.in_light(d, Vector2i(x, y), wide) and Farming.near_corruption(d, Vector2i(x, y)))
+	check(not withering, "village %s: raised to the highest tier, no lit tile withers from the spread (§3.7)" % village)
 	d.altar_rect = Rect2i()
 	check(sp.spread_now().is_empty() and sp.stat("waited") == 1, "the altar carried: the spread waits")
 
@@ -278,6 +328,9 @@ func _check_arena() -> void:
 	check_eq(a.stat("ash_shrine_hits"), 1, "the arena counts the hit")
 	var edits: Array[EditLog.WorldEdit] = a.damage_ash_shrine(1, Config.ASH_SHRINE_HP)
 	check(edits.size() == 1 and a.stat("ash_shrine_broken") == 1, "and its break")
+	check(a.damage_ash_shrine(1, Config.ASH_SHRINE_HP).is_empty() and a.stat("ash_shrine_broken") == 1 and sp.stat("shrine_broken") == 1,
+		"a second blow before the break's edits are applied breaks it no more")
+	check(sp.shrine_at(c) == -1 and not sp.active(s) and not sp.standing_shrines().has(1), "nor does it stand (to be hit, to spread) meanwhile")
 	check_eq(NetProtocol.VERSION, 16, "the protocol stays v16 (sessions run no spread until 2-4)")
 
 
@@ -330,6 +383,20 @@ func _check_real_blows() -> void:
 				break
 			a2.step(none)
 		check(shot.done and s2.hp == Config.ASH_SHRINE_HP - shot.damage, "the arrow stops on the shrine and hurts it (hp %d)" % s2.hp)
+		# two arrows arriving the same step (a fan shot's), the first breaking it: the break's edits come after the step, the second
+		# arrow breaks it no more (it stops on the still drawn shrine as on a wall)
+		s2.hp = 1
+		a2.player_attack(q, &"bow", up)
+		a2.player_attack(q, &"bow", up)
+		var both: Array[Arena.Shot] = a2.shots.slice(a2.shots.size() - 2)
+		var broken_edits: int = 0
+		for i2: int in 120:
+			if both[0].done and both[1].done:
+				break
+			for e2: EditLog.WorldEdit in a2.step(none):
+				broken_edits += 1 if e2.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN else 0
+		check(both[0].done and both[1].done and broken_edits == 1 and a2.stat("ash_shrine_broken") == 1 and sp2.stat("shrine_broken") == 1,
+			"two arrows the same step: one break (%d edits, %d breaks)" % [broken_edits, sp2.stat("shrine_broken")])
 	q.free()
 
 
@@ -361,6 +428,20 @@ func _check_save() -> void:
 			and back.sources[i].zone == sp.sources[i].zone
 	check(same, "every source's HP, stream and zone come back")
 	check_eq(back.sources[2].hp, Config.ASH_SHRINE_HP - 25, "the hurt shrine's HP")
+	# the zones come from the file, not from generating the seed again (a later generator's numbers could hand a shrine another zone)
+	var shuffled: Array[Vector3i] = []
+	for z: Vector3i in SurfaceGen.ash_zones_of(s.maps[Config.MAP_SURFACE]):
+		shuffled.append(Vector3i(z.x, z.y, Config.ASH_ZONE_COUNT + 1 - z.z))
+	var tuned: CorruptionSpread = CorruptionSpread.new()
+	tuned.setup(s.maps[Config.MAP_SURFACE], s.maps[Config.MAP_DUNGEON], SEED, shuffled)
+	var off_zone: bool = false
+	for i: int in range(1, tuned.sources.size()):
+		off_zone = off_zone or tuned.sources[i].zone != sp.sources[i].zone
+	WorldSave.apply_spread(tuned, s.spread)
+	var zoned: bool = off_zone
+	for i: int in tuned.sources.size():
+		zoned = zoned and tuned.sources[i].zone == sp.sources[i].zone
+	check(zoned, "each source takes its zone from the file, whatever the zones generated now")
 	var moved: bool = true
 	for i: int in Config.SPREAD_INTERVAL_TICKS * 3:
 		var x: Array[EditLog.WorldEdit] = sp.step()
@@ -386,6 +467,10 @@ func _check_save() -> void:
 	hostile["SPRD"] = PackedByteArray([1, 0, 0, 0, 0, 99])
 	order.append("SPRD")
 	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD with too many sources is refused")
+	var sprd: PackedByteArray = sections["SPRD"].duplicate()
+	sprd[7] = 0  # the first source's zone (after u8 1, u32 clock, u8 n, u8 kind)
+	hostile["SPRD"] = sprd
+	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD source of zone 0 is refused")
 
 
 ## A solo world with its spread (shrines, spread land, a hurt shrine) opened by a session's host (tests/test_net_saves.gd's host rig): the
@@ -458,12 +543,25 @@ func _check_main() -> void:
 	check_eq(w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "a new world gets its shrines")
 	check(main.ensure_combat(Config.MAP_SURFACE) and main.arenas[Config.MAP_SURFACE].spread == main.spread, "the surface's arena hits them")
 	var before: int = Purify.corrupted_count(w.data)
+	var sa: Arena = main.arenas[Config.MAP_SURFACE]
+	main._physics_process(TICK)  # the arena in step with the world
+	var synced: int = sa.stat("world_synced")
 	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 4:
 		main._physics_process(TICK)
 	check_eq(Purify.corrupted_count(w.data) - before, 4 * main.spread.sources.size(), "four spread ticks in play")
-	main._physics_process(TICK)  # the arena's next step follows the corruption (Arena.sync_world, as after a purify)
-	var sa: Arena = main.arenas[Config.MAP_SURFACE]
+	main._physics_process(TICK)
 	check(sa.spawn_cells == Arena.surface_spawn_cells(w.data, SafeZone.for_world(w.data)), "the heretics' spawn tiles follow the spread land")
+	check(sa.stat("spawn_cells_added") == 4 and sa.stat("world_synced") == synced,
+		"grown in place each spread tick, never built again over all the corruption (%d, %d)" % [sa.stat("spawn_cells_added"),
+		sa.stat("world_synced") - synced])
+	var lit: Vector2i = main.spread.sources[1].rect.position
+	var fire: PointLight2D = w.fixtures.light_nodes.get(lit, null)
+	if check(fire != null and fire.get_parent() == w.lighting.torches, "the shrine's fire light goes with the torches' (Lighting/Torches)"):
+		w.lighting.show_daylight(0.37)
+		check(is_equal_approx(fire.energy, Config.ASH_SHRINE_LIGHT_ENERGY * DayClock.torch_scale_at(0.37)), "the day clock's torch share")
+		w.lighting.set_evening(false)
+		check(not fire.is_visible_in_tree(), "off with the evening (F4)")
+		w.lighting.set_evening(true)
 	var fx: Dictionary[String, int] = w.fixtures.verify()
 	check(fx["mismatches"] == 0 and fx["ash_shrines"] == Config.ASH_ZONE_COUNT, "the shrines are drawn: %s" % str(fx))
 	check(w.purify_view.creeps.size() > 0, "the newest tiles shimmer")
@@ -478,6 +576,10 @@ func _check_main() -> void:
 		"reopened: the hurt shrine and the streams as saved")
 	check_eq(again.world.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "no second set of shrines")
 	check_eq(again.spread.interval, Config.SPREAD_INTERVAL_TICKS, "without the flag: the slow interval")
+	var last: Vector2i = again.spread.sources[3].rect.position
+	for e: EditLog.WorldEdit in again.spread.damage(3, Config.ASH_SHRINE_HP):
+		again.world.apply_edit(e)
+	check(not again.world.fixtures.light_nodes.has(last) and again.world.fixtures.verify()["mismatches"] == 0, "broken: its fire light goes")
 	_quit(again)
 
 
@@ -488,7 +590,7 @@ func _check_old_world() -> void:
 	SaveWorldTest._write(path, old)
 	var d0: WorldData = WorldSave.read(old).maps[Config.MAP_SURFACE]
 	var want: Array[Vector2i] = []
-	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0)):
+	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0), Main.saved_surface_bodies(WorldSave.read(old))):
 		want.append(Vector2i(z.x, z.y))
 	var main: Main = await _open(["--world=Old", "--test-no-spawns"])
 	if not check(main.spread != null, "the old world spreads"):

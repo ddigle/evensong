@@ -18,8 +18,9 @@ extends RefCounted
 ## again (they are clean tiles next to its land). Land whose source has stopped stays until purified.
 ##
 ## open_tile (● the base is safe, the rest IMPL so nothing breaks): never a tile a lit crop would wither from (guarded: within
-## Config.CROP_CORRUPTION_REACH_TILES of a tile in the altar's light, Farming.in_light, read from the altar as it is now: a moved altar or a
-## raised tier moves the margin), never the start village (+ SurfaceGen.VILLAGE_ASH_MARGIN) nor the rare zone (in_rare_zone: the square its
+## Config.CROP_CORRUPTION_REACH_TILES of a tile in the altar's light, Farming.in_light, the light as wide as its highest tier reaches
+## (guard_zone) around the altar as it stands now: a moved altar moves the margin, and a raised tier finds none of the spread inside its
+## wider light's margin), never the start village (+ SurfaceGen.VILLAGE_ASH_MARGIN) nor the rare zone (in_rare_zone: the square its
 ## site keeps clear of ash); only plain grass with nothing on it: no placeable (a fixture, a station, a tree, a torch, a death bag),
 ## no built wall or door, no floor piece, no soil (so no field), and no soil next to it (ash beside soil has no tile: WorldData.can_set_terrain).
 ## Gatherables and drops on a taken tile stay. While the altar is carried (no light to keep the margin from) the spread waits.
@@ -97,7 +98,7 @@ func setup(p_data: WorldData, p_dungeon: WorldData, world_seed: int, zones: Arra
 		var zone: int = nearest_zone(c, zones)
 		if zone > 0:
 			var s: Source = _add(Kind.SHRINE, zone, Rect2i(c, Vector2i.ONE), world_seed)
-			s.hp = Config.ASH_SHRINE_HP if standing(s) else 0
+			s.hp = Config.ASH_SHRINE_HP if tile_standing(s) else 0
 
 
 ## The id of the zone of `zones` whose middle is nearest tile `c` (the first on a tie; 0 when there is none).
@@ -132,8 +133,14 @@ func count(key: String, n: int = 1) -> void:
 	stats[key] = v + n
 
 
-## Whether shrine source `s` still stands (its tile is a standing shrine).
+## Whether shrine source `s` still stands: hit points left and its tile a standing shrine (a shrine its last blow broke this step stands no
+## more, though the edits that show it broken come after the arena's step: a second arrow the same step does not break it again).
 func standing(s: Source) -> bool:
+	return s.hp > 0 and tile_standing(s)
+
+
+## Whether shrine source `s`'s tile is a standing shrine (setup and a load read its hit points from it).
+func tile_standing(s: Source) -> bool:
 	return s.kind == Kind.SHRINE and data.get_value(WorldData.Layer.PLACEABLE, s.rect.position) == WorldData.PLACEABLE_ASH_SHRINE
 
 
@@ -167,7 +174,7 @@ func spread_now() -> Array[EditLog.WorldEdit]:
 	if data == null or not data.altar_rect.has_area():
 		count("waited")
 		return out
-	var zone: SafeZone = SafeZone.for_world(data)
+	var zone: SafeZone = guard_zone(data)
 	var taken: Dictionary[Vector2i, bool] = {}
 	for s: Source in sources:
 		if not active(s):
@@ -187,20 +194,30 @@ func spread_now() -> Array[EditLog.WorldEdit]:
 
 
 ## The tiles source `s` may take now, row by row: clean, within its reach, touching its land or its footprint, open_tile, not in `taken`.
+## `zone`: the light the margin keeps from (guard_zone). Reads the corruption grid directly (a spread tick scans every source's reach).
 func candidates(s: Source, zone: SafeZone, taken: Dictionary[Vector2i, bool] = {}) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var mid: Vector2 = s.centre_px()
 	var r: int = s.radius_tiles()
 	var reach_sq: float = float(r * Config.TILE) * float(r * Config.TILE)
 	var c0: Vector2i = Vector2i(floori(mid.x / Config.TILE), floori(mid.y / Config.TILE))
-	for y: int in range(c0.y - r - 1, c0.y + r + 2):
-		for x: int in range(c0.x - r - 1, c0.x + r + 2):
+	var w: int = data.size.x
+	var grid: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	var any_taken: bool = not taken.is_empty()
+	var village: Rect2i = village_ash_rect(data)
+	for y: int in range(maxi(c0.y - r - 1, 0), mini(c0.y + r + 2, data.size.y)):
+		var dy: float = (y + 0.5) * Config.TILE - mid.y
+		var row: int = y * w
+		for x: int in range(maxi(c0.x - r - 1, 0), mini(c0.x + r + 2, w)):
+			if grid[row + x] != 0:
+				continue
+			var dx: float = (x + 0.5) * Config.TILE - mid.x
+			if dx * dx + dy * dy > reach_sq:
+				continue
 			var c: Vector2i = Vector2i(x, y)
-			if not data.in_bounds(c) or taken.has(c) or data.get_value(WorldData.Layer.CORRUPTION, c) != 0:
+			if any_taken and taken.has(c):
 				continue
-			if ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_squared_to(mid) > reach_sq:
-				continue
-			if _touches(s, c) and open_tile(data, c, zone):
+			if _touches(s, c) and _open(data, c, zone, village):
 				out.append(c)
 	return out
 
@@ -213,36 +230,58 @@ func _touches(s: Source, c: Vector2i) -> bool:
 	return false
 
 
-## Whether corruption may creep onto tile `c` of `d` (the class comment's list), `zone` = the altar's light now (SafeZone.for_world).
+## Whether corruption may creep onto tile `c` of `d` (the class comment's list), `zone` = the light its margin keeps from (guard_zone).
 static func open_tile(d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
-	if not d.in_bounds(c):
+	return _open(d, c, zone, village_ash_rect(d))
+
+
+## The start village's tiles with its ash margin (Village.near with SurfaceGen.VILLAGE_ASH_MARGIN; no village: an empty rect).
+static func village_ash_rect(d: WorldData) -> Rect2i:
+	var r: Rect2i = Village.rect(d)
+	return r.grow(SurfaceGen.VILLAGE_ASH_MARGIN) if r.has_area() else Rect2i()
+
+
+## open_tile with the village's rect worked out once (village_ash_rect), the cheap tests first (a spread tick asks it of every tile at
+## its sources' edges).
+static func _open(d: WorldData, c: Vector2i, zone: SafeZone, village: Rect2i) -> bool:
+	if not d.in_bounds(c) or d.terrain_at(c) != Terrain.GRASS or village.has_point(c):
 		return false
 	if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or d.get_value(WorldData.Layer.WALL, c) != 0 \
 			or d.has_floor_piece(c):
 		return false
-	if d.terrain_at(c) != Terrain.GRASS or not d.can_set_terrain(c, Terrain.ASH):
+	if in_rare_zone(d, c) or guarded(d, c, zone):
 		return false
-	if Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN) or in_rare_zone(d, c):
-		return false
-	return not guarded(d, c, zone)
+	return d.can_set_terrain(c, Terrain.ASH)
 
 
-## ● §3.7 "제단 빛에서 2칸 앞": whether corruption on tile `c` would reach a tile in the light (Farming.in_light) within Config.
-## CROP_CORRUPTION_REACH_TILES (Chebyshev): the reach a lit crop withers from (Farming.near_corruption), so a crop at the light's edge never
-## withers from the spread.
-static func guarded(d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
+## The light the spread's margin keeps from on surface `d`: around the altar as it stands now, as wide as the altar's highest tier lights
+## (Config.ALTAR_TIER_MAX), so raising the altar never finds spread land inside its new light's margin (the crops of the newly lit ring
+## never wither from it: ● §3.7). No altar (carried): an empty zone.
+static func guard_zone(d: WorldData) -> SafeZone:
+	var zone: SafeZone = SafeZone.for_world(d)
+	if zone.radius <= 0.0:
+		return zone
+	return SafeZone.new(zone.center, maxf(zone.radius, Config.safe_radius_px_at(Config.ALTAR_TIER_MAX)))
+
+
+## ● §3.7 "제단 빛에서 2칸 앞": whether corruption on tile `c` would reach a tile in light `zone` (Farming.in_light: all four corners
+## inside) within Config.CROP_CORRUPTION_REACH_TILES (Chebyshev): the reach a lit crop withers from (Farming.near_corruption), so a crop at
+## the light's edge never withers from the spread. Exact and cheap: a tile is lit when its farthest corner is, and that corner's squared
+## distance is a sum of one term per axis, so the square's nearest-to-lit tile is found axis by axis (whole pixels: no rounding).
+static func guarded(_d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
 	if zone == null or zone.radius <= 0.0:
 		return false
 	var reach: int = Config.CROP_CORRUPTION_REACH_TILES
-	var dist: float = ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center)
-	# A lit tile's centre lies within radius - TILE / sqrt(2); a tile `reach` away (Chebyshev) within reach * sqrt(2) tiles of it.
-	if dist > zone.radius + (reach * 1.5 + 0.5) * Config.TILE:
-		return false
-	for oy: int in range(-reach, reach + 1):
-		for ox: int in range(-reach, reach + 1):
-			if Farming.in_light(d, c + Vector2i(ox, oy), zone):
-				return true
-	return false
+	return _nearest_far_sq(c.x, reach, zone.center.x) + _nearest_far_sq(c.y, reach, zone.center.y) <= zone.radius * zone.radius
+
+
+## The least, over tiles `v - reach .. v + reach` along one axis, of the squared distance from `centre` to the tile's farther edge.
+static func _nearest_far_sq(v: int, reach: int, centre: float) -> float:
+	var best: float = INF
+	for t: int in range(v - reach, v + reach + 1):
+		var far: float = maxf(absf(t * Config.TILE - centre), absf((t + 1) * Config.TILE - centre))
+		best = minf(best, far * far)
+	return best
 
 
 ## ○ §3.7 "희귀 생물 구역에도 번지지 않음": whether tile `c` lies in the square the rare zone's site keeps clear of ash (its radius +
@@ -257,7 +296,7 @@ static func in_rare_zone(d: WorldData, c: Vector2i) -> bool:
 
 # --- the small shrines (Arena hits them) -----------------------------------------------------------------------------
 
-## The index (in `sources`) of the standing shrine on tile `c`, or -1.
+## The index (in `sources`) of the standing shrine on tile `c` (standing: hit points left, not only its tile), or -1.
 func shrine_at(c: Vector2i) -> int:
 	for i: int in sources.size():
 		if sources[i].kind == Kind.SHRINE and sources[i].rect.has_point(c) and standing(sources[i]):
@@ -275,7 +314,7 @@ func standing_shrines() -> Array[int]:
 
 
 ## `amount` damage on standing shrine `i` (● §3.0: anyone destroys a corruption source by combat). At 0 it breaks: its tile becomes
-## WorldData.PLACEABLE_ASH_SHRINE_BROKEN (the edits returned).
+## WorldData.PLACEABLE_ASH_SHRINE_BROKEN (the edits returned, once: at 0 it no longer stands).
 func damage(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if i < 0 or i >= sources.size() or amount <= 0 or not standing(sources[i]):

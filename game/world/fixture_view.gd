@@ -587,11 +587,12 @@ func _add_ash_shrine(c: Vector2i, broken: bool) -> void:
 	var g: Sprite2D = _sprite(n, ash_glow_texture(false), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 	g.name = &"Glow"
 	g.material = unshaded_material()
-	var l: PointLight2D = TorchLight.make(Config.ASH_SHRINE_LIGHT_RADIUS_PX, Config.ASH_SHRINE_LIGHT_ENERGY,
-		Vector2(origin + ASH_SHRINE_FIRE_AT) - foot)
+	# Its fire's small light goes with the torches' (Lighting/Torches): the day clock's torch share (DayClock), off with the evening (F4).
+	var l: PointLight2D = TorchLight.make(Config.ASH_SHRINE_LIGHT_RADIUS_PX, Config.ASH_SHRINE_LIGHT_ENERGY, Vector2(origin + ASH_SHRINE_FIRE_AT))
 	l.color = Config.HERETIC_FIRE_LIGHT_COLOR
-	l.name = &"FireLight"
-	n.add_child(l)
+	l.name = StringName("AshShrineLight_%d_%d" % [c.x, c.y])
+	lights.add_child(l)
+	light_nodes[c] = l
 
 
 ## 2-3: the small shrine node `n` (a standing one: _add_ash_shrine) shows its cracked picture (`cracked`) or its whole one. CombatView
@@ -739,10 +740,9 @@ func verify() -> Dictionary[String, int]:
 				bad += 1
 		elif grid[i] == WorldData.PLACEABLE_ASH_SHRINE or grid[i] == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 			want += 1
-			ash_shrines += 1  # 2-3: its light is its child (none once broken)
+			ash_shrines += 1  # 2-3: a standing one's light is with the torches' (none once broken)
 			var broken: bool = grid[i] == WorldData.PLACEABLE_ASH_SHRINE_BROKEN
-			if not nodes.has(c) or light_nodes.has(c) or String(nodes[c].name).begins_with("AshShrineBroken") != broken \
-					or (nodes[c].get_node_or_null(^"FireLight") != null) == broken:
+			if not nodes.has(c) or light_nodes.has(c) == broken or String(nodes[c].name).begins_with("AshShrineBroken") != broken:
 				bad += 1
 	bad += maxi(nodes.size() - want, 0)
 	return {"fixtures": nodes.size(), "torches": torches, "bags": bags, "trees": trees, "merchants": merchants,
