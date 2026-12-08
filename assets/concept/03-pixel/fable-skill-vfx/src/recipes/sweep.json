@@ -1,0 +1,73 @@
+{
+ "name": "evensong_sweep",
+ "canvas": {
+  "w": 64,
+  "h": 64
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#4a5a2e",
+   "#8fae4a",
+   "#c8d890",
+   "#efe3c6",
+   "#ffffff"
+  ],
+  "leaf": [
+   "#2f4a22",
+   "#5a7a2e",
+   "#8fae4a",
+   "#c8e07a"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "slash",
+   "type": "arc",
+   "radius": 20,
+   "start": -120,
+   "sweep": 240,
+   "thickness": 5,
+   "soft": 1,
+   "profile": "slash",
+   "head": 0.5,
+   "tail": 0.3,
+   "taper": 6
+  },
+  {
+   "id": "leaves",
+   "type": "particles",
+   "ramp": "leaf",
+   "life": [
+    0.25,
+    1
+   ],
+   "mode": "burst",
+   "count": 8,
+   "together": true,
+   "shell": 1,
+   "radius": 20,
+   "speed": 10,
+   "radial": true,
+   "spread": 20,
+   "shape": "custom",
+   "pixels": [
+    ".33",
+    "342",
+    "21."
+   ],
+   "shrink": 0,
+   "spin": 1,
+   "lifespan": 1,
+   "fade_out": 0.3,
+   "pixel_ramp": 4,
+   "outline": true
+  }
+ ],
+ "version": 2
+}

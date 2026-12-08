@@ -1,0 +1,83 @@
+{
+ "name": "evensong_shield_break",
+ "canvas": {
+  "w": 44,
+  "h": 44
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#3b1f4d",
+   "#8a5fb0",
+   "#b493cf",
+   "#efe8d6",
+   "#ffffff"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "shell",
+   "type": "ring",
+   "life": [
+    0,
+    0.4
+   ],
+   "radius": {
+    "from": 6,
+    "to": 8
+   },
+   "width": 1,
+   "soft": 0,
+   "intensity": {
+    "from": 0.75,
+    "to": 0.55
+   }
+  },
+  {
+   "id": "crack",
+   "type": "rays",
+   "life": [
+    0,
+    0.5
+   ],
+   "count": 6,
+   "inner": 1,
+   "length": {
+    "from": 5,
+    "to": 9
+   },
+   "width": 1,
+   "jitter": 0.5,
+   "alternate": 0.3,
+   "tip_fade": 0,
+   "intensity": 0.8
+  },
+  {
+   "id": "shards",
+   "type": "particles",
+   "mode": "burst",
+   "count": 12,
+   "together": true,
+   "shell": 1,
+   "radius": 7,
+   "radial": true,
+   "spread": 30,
+   "speed": 14,
+   "shape": "chunk",
+   "size": [
+    2,
+    3
+   ],
+   "shrink": 0.3,
+   "lifespan": 1,
+   "gravity": 6,
+   "intensity": 0.7
+  }
+ ],
+ "version": 2
+}

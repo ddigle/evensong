@@ -1,0 +1,93 @@
+{
+ "name": "evensong_heavy_strike",
+ "canvas": {
+  "w": 62,
+  "h": 62
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#4a2a1c",
+   "#8c4a22",
+   "#c06a2e",
+   "#df903f",
+   "#f4c98a"
+  ],
+  "rock": [
+   "#2a2420",
+   "#4a423a",
+   "#6b5e4f",
+   "#a39d92",
+   "#d2cbb8"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "slash",
+   "type": "arc",
+   "radius": 17,
+   "start": -45,
+   "sweep": 90,
+   "thickness": 8,
+   "soft": 1,
+   "profile": "slash",
+   "head": 0.35,
+   "tail": 0.3,
+   "taper": 4
+  },
+  {
+   "id": "hit",
+   "type": "rays",
+   "x": 50,
+   "y": 31,
+   "life": [
+    0.2,
+    0.75
+   ],
+   "count": 7,
+   "inner": {
+    "from": 1,
+    "to": 5
+   },
+   "length": {
+    "from": 7,
+    "to": 2
+   },
+   "width": 2,
+   "jitter": 0.3,
+   "alternate": 0.4,
+   "tip_fade": 0.3,
+   "spin": -90
+  },
+  {
+   "id": "chips",
+   "type": "particles",
+   "ramp": "rock",
+   "x": 49,
+   "y": 31,
+   "life": [
+    0.2,
+    1
+   ],
+   "mode": "burst",
+   "count": 6,
+   "together": true,
+   "radius": 2,
+   "speed": 11,
+   "shape": "chunk",
+   "size": [
+    2,
+    3
+   ],
+   "shrink": 0,
+   "lifespan": 0.9,
+   "intensity": 0.9
+  }
+ ],
+ "version": 2
+}

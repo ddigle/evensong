@@ -1,0 +1,88 @@
+{
+ "name": "evensong_arrow_rain_warn",
+ "canvas": {
+  "w": 84,
+  "h": 84
+ },
+ "frames": 8,
+ "fps": 12,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#5c3a14",
+   "#8c4a22",
+   "#e0861a",
+   "#f4b04a",
+   "#fbe179"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "edge",
+   "type": "ring",
+   "radius": 32,
+   "width": 1,
+   "soft": 0,
+   "intensity": {
+    "keys": [
+     [
+      0,
+      0.5
+     ],
+     [
+      0.5,
+      0.65
+     ],
+     [
+      1,
+      0.9
+     ]
+    ]
+   }
+  },
+  {
+   "id": "fill",
+   "type": "ring",
+   "radius": {
+    "from": 3,
+    "to": 30,
+    "ease": "linear"
+   },
+   "width": 1,
+   "soft": 0,
+   "intensity": 0.35
+  },
+  {
+   "id": "ticks",
+   "type": "rays",
+   "count": 4,
+   "inner": 34,
+   "length": 4,
+   "width": 2,
+   "jitter": 0,
+   "alternate": 0,
+   "tip_fade": 0,
+   "spin": {
+    "from": 0,
+    "to": 45
+   },
+   "intensity": 0.7
+  },
+  {
+   "id": "mark",
+   "type": "rays",
+   "count": 4,
+   "inner": 0,
+   "length": 3,
+   "width": 1,
+   "jitter": 0,
+   "alternate": 0,
+   "tip_fade": 0,
+   "intensity": 0.8
+  }
+ ],
+ "version": 2
+}

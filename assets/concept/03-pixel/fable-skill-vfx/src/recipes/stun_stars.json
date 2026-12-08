@@ -1,0 +1,52 @@
+{
+ "name": "evensong_stun_stars",
+ "canvas": {
+  "w": 28,
+  "h": 16
+ },
+ "frames": 8,
+ "fps": 10,
+ "loop": true,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4c95d",
+   "#fbe179",
+   "#fff4d6"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "stars",
+   "type": "particles",
+   "mode": "orbit",
+   "radius": 9,
+   "squash": 0.3,
+   "count": 3,
+   "turns": 1,
+   "spacing": "even",
+   "shape": "custom",
+   "pixels": [
+    "..4..",
+    ".454.",
+    "44544",
+    ".434.",
+    ".3.3."
+   ],
+   "shrink": 0,
+   "cycles": 1,
+   "lifespan": 1,
+   "pixel_ramp": 5,
+   "outline": true,
+   "size": [
+    3,
+    3
+   ]
+  }
+ ],
+ "version": 2
+}

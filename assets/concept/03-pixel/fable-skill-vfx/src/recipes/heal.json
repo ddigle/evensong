@@ -1,0 +1,67 @@
+{
+ "name": "evensong_heal",
+ "canvas": {
+  "w": 32,
+  "h": 36
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4c95d",
+   "#fbe179",
+   "#efe3c6"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "pluses",
+   "type": "particles",
+   "mode": "rise",
+   "y": 24,
+   "radius": 10,
+   "count": 4,
+   "speed": 14,
+   "together": true,
+   "spacing": "even",
+   "shape": "custom",
+   "pixels": [
+    "...4...",
+    "...5...",
+    "...5...",
+    "4556554",
+    "...5...",
+    "...5...",
+    "...4..."
+   ],
+   "shrink": 0,
+   "lifespan": 1,
+   "fade_out": 0.3,
+   "wobble": 1,
+   "pixel_ramp": 6,
+   "outline": true
+  },
+  {
+   "id": "sparks",
+   "type": "particles",
+   "mode": "twinkle",
+   "y": 16,
+   "radius": 10,
+   "count": 6,
+   "shape": "sparkle",
+   "size": [
+    1,
+    2
+   ],
+   "blink": 2,
+   "lifespan": 1
+  }
+ ],
+ "version": 2
+}

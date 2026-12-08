@@ -1,0 +1,92 @@
+{
+ "name": "evensong_fire_out",
+ "canvas": {
+  "w": 56,
+  "h": 52
+ },
+ "frames": 6,
+ "fps": 20,
+ "loop": false,
+ "ramps": {
+  "main": [
+   "#3a3436",
+   "#57504f",
+   "#8a8078",
+   "#bfb5a8",
+   "#efe3c6"
+  ],
+  "ember": [
+   "#5c1010",
+   "#c8321f",
+   "#ff7a1a",
+   "#ffb347"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "steam",
+   "type": "particles",
+   "mode": "rise",
+   "radius": 18,
+   "squash": 0.6,
+   "count": 12,
+   "speed": 12,
+   "together": true,
+   "shape": "dot",
+   "size": [
+    6,
+    10
+   ],
+   "grow_in": 0.3,
+   "shrink": 0.35,
+   "lifespan": 1,
+   "vary": 0.5,
+   "turbulence": 3,
+   "opacity": 0.85
+  },
+  {
+   "id": "embers",
+   "type": "particles",
+   "ramp": "ember",
+   "life": [
+    0,
+    0.7
+   ],
+   "mode": "twinkle",
+   "radius": 16,
+   "squash": 0.6,
+   "count": 8,
+   "shape": "dot",
+   "size": [
+    1,
+    2
+   ],
+   "cool": 0.9,
+   "lifespan": 1,
+   "blink": 1
+  },
+  {
+   "id": "hiss",
+   "type": "ring",
+   "life": [
+    0,
+    0.5
+   ],
+   "radius": {
+    "from": 14,
+    "to": 22
+   },
+   "squash": 0.6,
+   "width": 1,
+   "soft": 0,
+   "intensity": {
+    "from": 0.65,
+    "to": 0.4
+   }
+  }
+ ],
+ "version": 2
+}

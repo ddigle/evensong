@@ -4,11 +4,11 @@
 
 - 도구: PixelLab MCP `vfx_workbench`(무료, 생성 0회). 레이어(ring, rays, arc, particles)를 레시피로 쓰고 칸마다 보고 고친 뒤 내보냈다. 레퍼런스 그림은 넣지 않았다(색은 아래 램프, 우리 팔레트에서 골랐다). 다운로드 URL은 적지 않는다
 - 원본(내보낸 그대로)은 `src/raw/<이름>.png`(칸 격자) + `.json`(칸 목록, 칸마다 50 ms 또는 100 ms, 가운데 기준)
-- 레시피 다시 보기·고치기: PixelLab "My effects"의 같은 이름, 또는 `vfx_workbench(argv=['start', '--effect', '<effect id>'])`가 레시피를 그대로 돌려준다
+- 레시피(이 그림의 프롬프트): `src/recipes/<이름>.json`(내보낸 판 그대로, `start --effect <effect id>`가 돌려준 것). 다시 그리기: `vfx_workbench(argv=['start', '--fps', '<fps>'])` → `['<step>', 'render', '{"recipe": <그 JSON>}']` → `['<step>', 'export', '--name', 'evensong_<이름>']`. PixelLab "My effects"의 같은 이름에서도 고칠 수 있다
 - 게임 파일은 `src/build.py`가 칸을 가로 한 줄로 이어 이 폴더에 `<이름>_f01.png`로 만들고 `--copy`로 `game/art/fable/skills/vfx/`에 바이트 복사한다(test_skill_art가 md5와 칸 수 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy` → Godot `--import`
 - 대조표 `contact_f01.png`: 효과마다 칸을 1배(어두운 바닥, 풀밭)와 확대로
-- 게임 화면(창에서 연출해 찍음, 1배): `game/shots/s23_fable_skills_a.png`(도발·치유·땅 울리기·수호의 맹세), `_b`(내려치기·내리찍기·휩쓸기·성광 폭발·화살비와 낙석 착탄), `_c`(보호막 깨짐·긴 기절과 별·불 꺼짐·예고 둘·안개와 축복·HUD 줄)
+- 게임 화면(480x270 1배): 스킬을 쏘는 시험 인자가 없어서 버리는 스크립트로 CombatView·HUD를 풀색 바닥 위에 세우고 버스트 나이를 정해 찍었다(맵·조명 없음). `game/shots/s23_fable_skills_a.png`(도발·치유·땅 울리기·수호의 맹세), `_b`(내려치기·내리찍기·휩쓸기·성광 폭발·화살비와 낙석 착탄), `_arcs`(세 호를 조준 20·45·110·200으로), `_c`(보호막 깨짐·긴 기절과 별·불 꺼짐·예고 둘·안개와 축복·HUD 거절 줄)
 
 ## 램프(색)
 

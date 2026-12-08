@@ -1,0 +1,75 @@
+{
+ "name": "evensong_blessing",
+ "canvas": {
+  "w": 140,
+  "h": 140
+ },
+ "frames": 8,
+ "fps": 10,
+ "loop": true,
+ "ramps": {
+  "main": [
+   "#7a5a20",
+   "#c9932b",
+   "#f4d27a",
+   "#efe3c6",
+   "#ffffff"
+  ]
+ },
+ "outline": {
+  "mode": "dark"
+ },
+ "layers": [
+  {
+   "id": "rim",
+   "type": "ring",
+   "radius": 64,
+   "width": 1,
+   "soft": 0,
+   "intensity": {
+    "wave": {
+     "mid": 0.55,
+     "amp": 0.1,
+     "cycles": 1
+    }
+   }
+  },
+  {
+   "id": "motes",
+   "type": "particles",
+   "mode": "rise",
+   "radius": 58,
+   "count": 14,
+   "speed": 14,
+   "shape": "dot",
+   "size": [
+    1,
+    2
+   ],
+   "shrink": 0.3,
+   "cycles": 1,
+   "fade_in": 0.2,
+   "fade_out": 0.3,
+   "spacing": "even",
+   "intensity": 0.8
+  },
+  {
+   "id": "ticks",
+   "type": "rays",
+   "count": 8,
+   "inner": 61,
+   "length": 6,
+   "width": 2,
+   "jitter": 0,
+   "alternate": 0,
+   "tip_fade": 0,
+   "spin": {
+    "from": 0,
+    "to": 45,
+    "ease": "linear"
+   },
+   "intensity": 0.85
+  }
+ ],
+ "version": 2
+}
