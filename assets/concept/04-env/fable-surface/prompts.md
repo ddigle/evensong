@@ -79,7 +79,7 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 
 ## 5. 몸 동작 11종 · 상징 장비 · 몸 색 (2-3, R70)
 
-- 도구: PixelLab MCP `animate_character` v3, 같은 캐릭터 `fe8931d5-…`. 생성 58회(이 작업, 2026-12-08. 다른 에이전트와 같이 써서 잔액 1392 → 1183). 64px 캔버스, 방향마다 1회, 서는 동을 뒤집는다
+- 도구: PixelLab MCP `animate_character` v3, 같은 캐릭터 `fe8931d5-…`. 생성 58회 = v3 custom 49(방향마다 1회) + 버린 skeleton-v3 `taking-punch` 9(3방향 × 3). 2026-12-08, 다른 에이전트와 같이 써서 잔액 1392 → 1183. 64px 캔버스, 서는 동을 뒤집는다
 - 시작 그림 = 걷기 첫 장을 64칸 (16, 16)에 둔 `src/actions/start64_<방향>.png`(업로드해 custom start frame). 끝 그림도 같은 그림(사망만 끝 없음). 프레임 6(곡괭이·괭이·낫·마법·도끼·피격) / 8(물주기·검·활·던지기·사망, 7장은 8장 중 고름)
 - 프롬프트 = 시점 문구 + 동작 + 도구 한 개 + 끝 문구. 시점: 남 "facing the viewer the whole time, never turning sideways", 동 "seen from the side facing right the whole time … the body and face stay in side view", 북 "seen from behind the whole time … the back stays toward the viewer, never turning around". 끝: "no motion trails, no swoosh lines, no arcs, no effects; same clothes and colours throughout". 예(곡괭이 남): "holding exactly one small iron pickaxe with a short wooden handle in both hands, raising it up above the head, then striking it straight down at the ground just in front of the feet, then lifting it back up; the pickaxe head is small, no wider than the character's head". 방향별 전문은 그룹 id로 남아 있다
 - `palette`: 도구 동작은 몸 31색 + 쇠 `#4a4c56 #767a82 #a6a8aa`(물주기는 물 `#5b8db3 #9cc7e3`, 마법은 쇠 대신 금빛 `#f2c94c #ffe8a0`). v3는 이 팔레트로 휘두름 호를 볼 분홍(#f3ae94)·밝은 살색(#edb864)으로 그려서, 다시 뽑은 것(아래 굵게)은 그 두 색을 뺐다. 자세(피격·던지기·사망)는 팔레트 없이
@@ -104,4 +104,10 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 - 상징 장비(● R21) `sig_<직업>_f01.png`: 생성 없이 `actions.py sigs`가 점을 찍었다(쇠·놋쇠·나무는 몸·북극성 색, 외곽선 자동). 팔라딘 큰 방패(십자), 광부 등의 곡괭이, 궁수 등의 큰 활, 성직자 후광 8×3, 약초사 허리 씨앗 주머니. 기준점 표 `game/actors/rig_anchors_fable.gd`(tools/build_rig_anchors.gd)
 - 몸 색: `tools/art/swap_groups.py <이 폴더> --fable`이 머리 8색·옷 2색(BodyColors.FABLE_HAIR / FABLE_OUTFIT) 밖의 같은 색을 1 옮겼다(눈은 살색 사이라 남김). 걷기·서기도 바뀌어 다시 복사했다
 - 미리보기 `body_f01_actions_x2.gif`(13동작 × 남·동·북·서, 2배), 게임 화면 `ingame_f01.png`(성직자, 금발·진홍, 둘레의 직업 더미)
-- 남은 흠: 검 남은 칼이 놋쇠빛이고 휘두름이 작다, 활 북은 활이 머리 위 가는 선뿐, 던지기 남·북은 팔 움직임이 작다, 마법 남은 빛이 몸까지 밝힌다, 낫 북은 낮게가 아니라 머리 위로 휘두른다, 괭이 북 두 장에 발밑 선, 사망 동만 앞으로 엎어진다(남·북은 옆으로), 남쪽 옷 색은 어깨·아랫단만 바뀐다(가슴은 올리브 속옷)
+- 남은 흠
+  - 휘두름 호가 조금 남음: 곡괭이 북(4·5장), 검 남(4장). 도끼 남 4장 머리 위에 점 하나
+  - 검 남은 칼이 작고 휘두름이 작다, 활 북은 활이 머리 위 가는 선뿐, 낫 북은 낮게가 아니라 머리 위로 휘두른다, 괭이 북 두 장에 발밑 선
+  - 마법: 남은 빛 날개가 몸을 감싸고, 북은 머리 위 큰 빛 터짐(KEEP_EFFECTS로 일부러 남김, 게임에서 볼 것)
+  - 던지기 남·북은 팔 움직임이 작다. 남 1·2장 머리 위 주황 점 하나, 북 0~3장 머리 오른쪽에 작은 돌기(던지는 손)
+  - 피격 동 1·2장 손·다리 쪽에 밝은 점 몇 개. 사망은 동만 앞으로 엎어진다(남·북은 옆으로)
+  - 남쪽 옷 색은 어깨·아랫단만 바뀐다(가슴은 올리브 속옷), 옷 "이끼"는 기본 청회색과 차이가 작다
