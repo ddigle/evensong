@@ -1,7 +1,7 @@
 # fable-surface — 새 화풍 지상 한 화면 (2-2b, ● R67)
 
 game-concept §14 2-2b: 북극성(`../fable-draft/village_front_v01.png`) 화풍으로 지상의 바닥·나무·돌·채집물·플레이어 몸 한 벌을 다시 그렸다.
-게임에서는 `--fable-art` 또는 설정 "그림 → 새 화풍 (시험)"으로 켠다(보기만 바뀐다, 기본은 기존 그림).
+시작 메뉴로 켜면 기본이 새 화풍이고(2-3, R70) 설정 "그림"에서 기존으로 바꾼다. 인자로 바로 켜는 게임은 `--fable-art`로 켠다(보기만 바뀐다).
 
 - 도구: PixelLab MCP. 생성 88회(잔액 1522 → 1434, 2026-12-08). 다운로드 URL은 적지 않는다. 바닥·몸은 아래 id로 다시 받는다. 소품 후보 묶음(review)은 고른 뒤 지워졌고, 고른 칸은 태그 `fable-surface`가 붙은 새 오브젝트로 남았다(아래 표)
 - 원본(생성 결과 그대로)은 `src/`, 게임에 들어가는 파일은 이 폴더에 `src/build.py`가 만든다. `game/art/fable/`은 그 바이트 복사본이다(test_actors가 확인)
@@ -25,7 +25,7 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 - 설명: "small chibi village adventurer, two heads tall, big round head with messy brown hair, simple blue-grey tunic with a brown belt, dark trousers, brown boots, thick dark brown outline, chunky flat shading"
 - 걷기 `walking-6-frames` (group a11e81a5-457a-4056-b4d2-c732ced03170), 숨쉬기 `breathing-idle` (group 808da69e-9f84-4107-b6ec-180f0d6dda70), 남·동·북. 서는 동을 뒤집는다
 - build.py: 남쪽 걷기에 남은 외곽선 없는 덩이(레퍼런스가 든 짐) 지우기, 머리 줄을 회전 그림 머리로 맞추기(얼굴 변화 8% → 2%), 떨어진 점 지우기, 발을 31줄에. → `body_f01_walk.png`(6×3칸), `body_f01_idle.png`(4×3칸)
-- 키 약 18px(프레임 32 그대로). 행동 동작은 아직 없어서 숨쉬기 첫 칸으로 서 있다
+- 키 약 18px(프레임 32 그대로). 행동 동작·상징 장비·몸 색은 §5
 
 ## 3. 소품 (create_1_direction_object, 각 10회)
 
@@ -76,3 +76,38 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 ## 4. 확인한 것
 
 `game/shots/s23_fable_altar.png`(저녁 끔), `s23_fable_evening.png`(저녁), `s23_fable_trees.png`(나무 사이), `s23_old_altar.png`(기존 그림, 같은 자리).
+
+## 5. 몸 동작 11종 · 상징 장비 · 몸 색 (2-3, R70)
+
+- 도구: PixelLab MCP `animate_character` v3, 같은 캐릭터 `fe8931d5-…`. 생성 58회 = v3 custom 49(방향마다 1회) + 버린 skeleton-v3 `taking-punch` 9(3방향 × 3). 2026-12-08, 다른 에이전트와 같이 써서 잔액 1392 → 1183. 64px 캔버스, 서는 동을 뒤집는다
+- 시작 그림 = 걷기 첫 장을 64칸 (16, 16)에 둔 `src/actions/start64_<방향>.png`(업로드해 custom start frame). 끝 그림도 같은 그림(사망만 끝 없음). 프레임 6(곡괭이·괭이·낫·마법·도끼·피격) / 8(물주기·검·활·던지기·사망, 7장은 8장 중 고름)
+- 프롬프트 = 시점 문구 + 동작 + 도구 한 개 + 끝 문구. 시점: 남 "facing the viewer the whole time, never turning sideways", 동 "seen from the side facing right the whole time … the body and face stay in side view", 북 "seen from behind the whole time … the back stays toward the viewer, never turning around". 끝: "no motion trails, no swoosh lines, no arcs, no effects; same clothes and colours throughout". 예(곡괭이 남): "holding exactly one small iron pickaxe with a short wooden handle in both hands, raising it up above the head, then striking it straight down at the ground just in front of the feet, then lifting it back up; the pickaxe head is small, no wider than the character's head". 방향별 전문은 그룹 id로 남아 있다
+- `palette`: 도구 동작은 몸 31색 + 쇠 `#4a4c56 #767a82 #a6a8aa`(물주기는 물 `#5b8db3 #9cc7e3`, 마법은 쇠 대신 금빛 `#f2c94c #ffe8a0`). v3는 이 팔레트로 휘두름 호를 볼 분홍(#f3ae94)·밝은 살색(#edb864)으로 그려서, 다시 뽑은 것(아래 굵게)은 그 두 색을 뺐다. 자세(피격·던지기·사망)는 팔레트 없이
+- 원본은 `src/actions/raw/<이름>_<방향>.png`(+ `frames.json`), 만들기·검토는 `src/actions.py`(머리말에 명령)
+
+| 동작 | 남 | 동 | 북 |
+|---|---|---|---|
+| 곡괭이 | fa_pickaxe3_s e3af0d5a-5362-4b35-8a6b-69ad8989bda6 | **fa_pickaxe4_e** fecab81d-7b9e-457f-b2b5-855fc5754d49 | fa_pickaxe3_n c93094fe-c745-4c24-b3c0-f3ae9b3b4c0c |
+| 괭이 | **fa_hoe2_s** f55edddc-1be6-49c7-a10b-d222fa13ac92 | fa_hoe_e 12e63a2b-85b3-4fb3-9bea-b76d2ad7d86d | **fa_hoe2_n** 692b03a0-e7fe-44c9-b095-5b917173a891 |
+| 낫 | fa_sickle_s 49d9483b-b1c5-40ef-815a-aae8bede4a8a | fa_sickle_e f776d106-4bd8-40c8-9c5f-e5ad6fa30012 | **fa_sickle2_n** 39d0ff17-54d1-4b5e-9810-89ad77de6755 |
+| 물주기 | fa_watering_s 48ae60a4-1f2c-4c2b-994e-8cd9414d48ba | fa_watering_e 6b5989b0-6909-4757-8dc6-706f34f20264 | fa_watering_n c157341c-eff0-45b7-9795-2bd9be9ecdb8 |
+| 검 | **fa_sword3_s** 338100d0-f2a3-46b5-8579-e89a732b96b3 | fa_sword_e d41dc1f8-08ea-4242-b316-698b1790b2b2 | fa_sword_n f177b24e-0b32-4664-b419-8b0aa48a18f1 |
+| 활 | fa_bow_s fe598e2f-6ce4-45f0-983f-0efb0db9e2fe | fa_bow_e 5cb1bc9d-39ab-4b66-9ff4-7e1146007348 | fa_bow_n 67dd92ae-b827-4a2e-a1e3-be2b314ce42d |
+| 마법 | fa_magic_s eb756fda-7e65-4554-bce1-9566a58380a3 | fa_magic_e a72c414f-7b4a-4b13-9a4d-74f40c66e7cb | fa_magic_n 8b9838bf-0fc8-4c7d-bc02-f63a7eacd2ee |
+| 던지기 | fa_throw2_s d8ada262-aea7-4922-a18c-0dcc31748038 | fa_throw_e 70b44b4f-94e7-449b-b170-cca8a129008b | fa_throw_n 365c5dc6-e60f-4f04-b37e-b894ac6277ba |
+| 피격 | fa_hurt3_s 2800c470-001d-4033-b931-f880f79e41a7 | fa_hurt3_e 25f0eb3d-4b7d-417b-bb4e-c05cf8ac4b56 | fa_hurt3_n 7ec1dbeb-498d-402b-b460-4c121aac04ef |
+| 사망 | fa_death2_s 5ac61062-6bb7-4d74-b10b-d6e3abad78d9 | fa_death_e 5085d679-a1e2-4ba4-8402-4aa2a5f6feea | fa_death2_n b7fd9edc-f539-431d-9b55-d987210aeceb |
+| 도끼 | **fa_axe2_s** 92882dd3-8515-475a-88c2-1f80782ac65c | **fa_axe2_e** 761e25ba-0564-4776-92a4-564cfb35f09d | fa_axe_n f1bc6f51-fca5-4b2f-a934-e1debdfce85d |
+
+- 버린 것(캐릭터에 남아 있음): fa_pickaxe_s·pickaxe2_s(호·도구 둘), fa_pickaxe_e·pickaxe3_e(분홍 머리·호), fa_hoe_s(노란 거대 괭이)·hoe_n(분홍 호), fa_sickle_n(낫 없음), fa_sword_s(칼이 머리 위에만)·sword2_s(몸이 뭉개짐), fa_magic2_s(가슴이 흰 덩이), fa_throw_s(뒤로 돌아 얼굴 없음), fa_death_s·death_n(쓰러지지 않고 커짐), fa_axe_s·axe_e(분홍 덩이·호), fa_hurt(skeleton-v3 `taking-punch`, 3방향)·hurt4_s
+- actions.py가 고친 것: 시작 그림을 프레임 0에서 찾아 칸 맞추기(차이 0~9), 머리 고정(● R63, 기준 머리를 찾은 자리에 붙임. 사망은 어긋남 20% 넘으면 AI 머리, 마법은 늘 붙임), 외곽선 없는 밝은 덩이(호·불꽃)·흰 점·발밑 땅선·외곽선만 남은 조각 지우기, 도구의 볼 분홍 → 쇠색, 자세는 몸 덩이만 남기고 머리 위를 비움, 몸 31색 + 도구색 6까지로 한 팔레트(자세는 몸색만), RETIME으로 접촉 프레임을 config의 칸에(곡괭이·괭이·낫·도끼·마법·던지기 3, 검 4, 물주기 5, 활 6)
+- 상징 장비(● R21) `sig_<직업>_f01.png`: 생성 없이 `actions.py sigs`가 점을 찍었다(쇠·놋쇠·나무는 몸·북극성 색, 외곽선 자동). 팔라딘 큰 방패(십자), 광부 등의 곡괭이, 궁수 등의 큰 활, 성직자 후광 8×3, 약초사 허리 씨앗 주머니. 기준점 표 `game/actors/rig_anchors_fable.gd`(tools/build_rig_anchors.gd)
+- 몸 색: `tools/art/swap_groups.py <이 폴더> --fable`이 머리 8색·옷 2색(BodyColors.FABLE_HAIR / FABLE_OUTFIT) 밖의 같은 색을 1 옮겼다(눈은 살색 사이라 남김). 걷기·서기도 바뀌어 다시 복사했다
+- 미리보기 `body_f01_actions_x2.gif`(13동작 × 남·동·북·서, 2배), 게임 화면 `ingame_f01.png`(성직자, 금발·진홍, 둘레의 직업 더미)
+- 남은 흠
+  - 휘두름 호가 조금 남음: 곡괭이 북(4·5장), 검 남(4장). 도끼 남 4장 머리 위에 점 하나
+  - 검 남은 칼이 작고 휘두름이 작다, 활 북은 활이 머리 위 가는 선뿐, 낫 북은 낮게가 아니라 머리 위로 휘두른다, 괭이 북 두 장에 발밑 선
+  - 마법: 남은 빛 날개가 몸을 감싸고, 북은 머리 위 큰 빛 터짐(KEEP_EFFECTS로 일부러 남김, 게임에서 볼 것)
+  - 던지기 남·북은 팔 움직임이 작다. 남 1·2장 머리 위 주황 점 하나, 북 0~3장 머리 오른쪽에 작은 돌기(던지는 손)
+  - 피격 동 1·2장 손·다리 쪽에 밝은 점 몇 개. 사망은 동만 앞으로 엎어진다(남·북은 옆으로)
+  - 남쪽 옷 색은 어깨·아랫단만 바뀐다(가슴은 올리브 속옷), 옷 "이끼"는 기본 청회색과 차이가 작다

@@ -70,8 +70,9 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 - 타일셋: `art/tiles/`나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
-- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨)
-- 캐릭터 기준점 표: `art/chars/base_body_v03_*.png`나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`(생성 파일)를 커밋
+- 새 화풍 몸 동작·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → 아래 색 그룹(`--fable`) → `copy`(걷기·서기도 바뀌었으면 build.py `--copy`를 먼저). 기록은 그 폴더 prompts.md §5
+- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨). 새 화풍은 `tools/art/swap_groups.py assets/concept/04-env/fable-surface --fable` 뒤에 복사
+- 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
 
 ### 스크린샷
 
@@ -91,7 +92,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 이름(`--world`, `--character`)을 주지 않으면 저장하지 않는다. 혼자 할 때 제단 둘레에 나머지 네 클래스가 더미로 선다
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810
-- 새 화풍(2-2b, ● R67): 설정 "그림 → 새 화풍 (시험)" 또는 `--fable-art`. 지상 바닥·나무·채집물·바닥 장식·플레이어 몸만 `art/fable/`로 바뀐다(보기만, `core/art_style.gd`). 다음에 월드를 열 때 적용된다. 행동 동작은 서 있는 그림, 상징 장비는 숨김, 몸 색 바꾸기는 꺼짐
+- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림"에서 기존으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 지상 바닥·나무·채집물·바닥 장식·플레이어 몸(동작 13종, 상징 장비, 몸 색 바꾸기 포함)만 `art/fable/`로 바뀐다(보기만, `core/art_style.gd`)
 - 시작 마을(2-2c, ● R68): 새 화풍으로 **새로 만든** 월드는 지도 가운데에 정면 마을이 박힌다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
 
