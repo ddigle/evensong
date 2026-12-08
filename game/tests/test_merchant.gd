@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_tile_kept()
 	_check_heretics()
 	_check_picture()
+	_check_fable_picture()
 	_check_facing_rule()
 	await _check_test_flags()
 	await _check_main()
@@ -634,6 +635,48 @@ func _check_picture() -> void:
 	check(held == 0 and v.frame == 2 and v.facing == RigData.Dir.WEST
 		and _shown(v, sheet).get_data() == _cell(sheet, RigData.Dir.WEST, 2).get_data(),
 		"breathing: a frame every %.1f s, still facing west" % Config.IDLE_FRAME_TIME)
+
+
+## 2-3 (● R70 새 화풍, ArtStyle.fable): the new set draws him from fable-creatures' merchant_f01_idle (res://art/fable/, test_actors
+## checks the byte copy) in the same layout: 128 x 96, feet on row 31 in every cell, a figure about the new body's height (17-18 px:
+## shorter than the old 27, no taller than 22), every facing and frame its cell with the prompt over that cell's head; the set is the one
+## when the view was made, and the old set's view and head rows stay as they were.
+func _check_fable_picture() -> void:
+	var img: Image = Image.load_from_file(ProjectSettings.globalize_path("res://art/fable/merchant_f01_idle.png"))
+	img.convert(Image.FORMAT_RGBA8)
+	check_eq(img.get_size(), Vector2i(128, 96), "fable: the merchant sheet's layout (4 frames x 3 rows of 32 px)")
+	var feet_on_31: int = 0
+	var tallest: int = 0
+	for row: int in 3:
+		for f: int in 4:
+			var c: Image = img.get_region(Rect2i(f * 32, row * 32, 32, 32))
+			if _last_opaque_row(c) == 31:
+				feet_on_31 += 1
+			tallest = maxi(tallest, 32 - _first_opaque_row(c))
+	check_eq(feet_on_31, 12, "fable: every cell's feet on row 31")
+	check_between(tallest, 17, 22, "fable: about the new body's height (%d px)" % tallest)
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var v: MerchantView = MerchantView.new()
+	_nodes.append(v)
+	v.animate = false
+	ArtStyle.fable = was
+	check(v.fable and v.body.texture == MerchantView.FABLE_SHEET, "fable: a view made with the new set draws its sheet")
+	var wrong: int = 0
+	for f: int in 4:
+		v.frame = f
+		for dir: int in [0, 1, 2, 3]:
+			v.facing = dir
+			var want: Image = _cell(img, dir, f)
+			var top: int = _first_opaque_row(want)
+			if _shown(v, img).get_data() != want.get_data() or MerchantView.head_top(dir, f, true) != top \
+					or Vector2(v.prompt.position) != Vector2(Vector2i((32 - 13) / 2, top - 2 - 11) - Vector2i(16, 32)):
+				wrong += 1
+	check_eq(wrong, 0, "fable: every facing and frame its cell, the prompt over its head (after the set went back)")
+	var old: Image = _sheet_png()
+	check_eq(MerchantView.head_top(RigData.Dir.SOUTH, 0, false), _first_opaque_row(_cell(old, RigData.Dir.SOUTH, 0)),
+		"the old set's head rows are its own (kept apart)")
+	check(MerchantView.sheet_for(false) == MerchantView.SHEET, "the old set's sheet")
 
 
 ## M8 (PROVISIONAL README "M8 상인이 보는 쪽"), written out here: with this machine's player's feet at a tile's arrival point

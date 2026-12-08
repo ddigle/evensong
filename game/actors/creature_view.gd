@@ -23,6 +23,11 @@ extends Node2D
 ## The sheets are read into Images once (_measure: the tops, the corpses, the CPU pictures image() and icon() give), never while it
 ## walks: the body is a Sprite2D region of the imported sheet. CombatView reads them when it is set up on a map with a herd (warm), so
 ## the first creature does not read them mid-play (a session client's first batch).
+## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village set draws each kind from its f01 sheets (FABLE_*: assets/concept/03-pixel/
+## fable-creatures, src/build.py --copy to res://art/fable/), drawn to the new body's scale (a villager about 17 px tall). The same layout
+## contract (one row of four standing cells, three walk rows of WALK_FRAMES, feet on the bottom row, the body on the middle column), each
+## kind its own cell (FABLE_CELLS). Every static function takes the set (default ArtStyle.fable) and keeps each set's measures apart. View
+## only: the hit boxes, the ring's size and the snare's click are the rules' (Config.CREATURES), the same with either set.
 
 ## IMPL (M11 creature art): every kind's cell (W x H), as the art step packed the sheets (03-pixel prompts.md "PixelLab 16차").
 const CELLS: Dictionary[StringName, Vector2i] = {
@@ -48,6 +53,28 @@ const WALKS: Dictionary[StringName, Texture2D] = {
 	&"silver_stag": preload("res://art/creatures/silver_stag_v02_walk.png"),
 	&"ash_owl": preload("res://art/creatures/ash_owl_v02_walk.png"),
 }
+## 2-3 (ArtStyle.fable): the new set's cells and sheets (fable-creatures prompts.md; the same rows and columns as above).
+const FABLE_CELLS: Dictionary[StringName, Vector2i] = {
+	&"hare": Vector2i(16, 16),
+	&"deer": Vector2i(24, 24),
+	&"lamp_fox": Vector2i(32, 20),
+	&"silver_stag": Vector2i(24, 32),
+	&"ash_owl": Vector2i(12, 16),
+}
+const FABLE_ROTATIONS: Dictionary[StringName, Texture2D] = {
+	&"hare": preload("res://art/fable/hare_f01_rotations.png"),
+	&"deer": preload("res://art/fable/deer_f01_rotations.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f01_rotations.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f01_rotations.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f01_rotations.png"),
+}
+const FABLE_WALKS: Dictionary[StringName, Texture2D] = {
+	&"hare": preload("res://art/fable/hare_f01_walk.png"),
+	&"deer": preload("res://art/fable/deer_f01_walk.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f01_walk.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f01_walk.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f01_walk.png"),
+}
 const ROTATION_CELLS: int = 4
 const WALK_FRAMES: int = CreatureSim.WALK_FRAMES
 ## IMPL: HP bar height and how far above the picture's top row it sits, and the gap between the bar and the marks.
@@ -68,11 +95,12 @@ const ROPE_LIT: int = 2
 ## IMPL (M11 creature art review): how far below its tile's bottom edge a corpse sorts (past its drops on that edge, ItemView).
 const CORPSE_SORT_PX: int = 1
 
-## The sheets as RGBA8 Images (key "<kind>/rot" or "<kind>/walk"), each kind's first opaque row over all its cells, and its corpse.
-## Filled once by _measure.
+## The sheets as RGBA8 Images (key "<set>/<kind>/rot" or "<set>/<kind>/walk", set "old" or "fable"), each kind's first opaque row over
+## all its cells and its corpse (key "<set>/<kind>"). Filled once per set by _measure.
 static var _sheets: Dictionary[String, Image] = {}
-static var _tops: Dictionary[StringName, int] = {}
-static var _corpses: Dictionary[StringName, ImageTexture] = {}
+static var _tops: Dictionary[String, int] = {}
+static var _corpses: Dictionary[String, ImageTexture] = {}
+static var _measured: Dictionary[bool, bool] = {}
 
 var rig: Node2D
 var body: Sprite2D
@@ -127,58 +155,65 @@ func _init() -> void:
 	add_child(marks)
 
 
-## The cell size of kind `k` (all its cells, both sheets).
-static func cell_size(k: StringName) -> Vector2i:
-	return CELLS[k]
+## 2-3: the cell table of a picture set (FABLE_CELLS for the new set).
+static func cells_of(p_fable: bool = ArtStyle.fable) -> Dictionary[StringName, Vector2i]:
+	return FABLE_CELLS if p_fable else CELLS
+
+
+## The cell size of kind `k` (all its cells, both sheets) in set `p_fable`.
+static func cell_size(k: StringName, p_fable: bool = ArtStyle.fable) -> Vector2i:
+	return cells_of(p_fable)[k]
 
 
 ## The sheet that holds frame `f` of kind `k`: the rotations for CreatureSim.STAND, else the walk.
-static func sheet(k: StringName, f: int) -> Texture2D:
+static func sheet(k: StringName, f: int, p_fable: bool = ArtStyle.fable) -> Texture2D:
+	if p_fable:
+		return FABLE_ROTATIONS[k] if f == CreatureSim.STAND else FABLE_WALKS[k]
 	return ROTATIONS[k] if f == CreatureSim.STAND else WALKS[k]
 
 
 ## The cell of kind `k` in sheet row `r` (RigData.sheet_row: 0 south, 1 east, 2 north) and frame `f` on sheet(k, f).
-static func region(k: StringName, r: int, f: int) -> Rect2i:
-	var s: Vector2i = CELLS[k]
+static func region(k: StringName, r: int, f: int, p_fable: bool = ArtStyle.fable) -> Rect2i:
+	var s: Vector2i = cell_size(k, p_fable)
 	if f == CreatureSim.STAND:
 		return Rect2i(Vector2i(r * s.x, 0), s)
 	return Rect2i(Vector2i(f * s.x, r * s.y), s)
 
 
 ## The picture (the whole cell, RGBA8) of `k` in sheet row `r`, frame `f`, read from the sheet (no texture is read: _measure keeps it).
-static func image(k: StringName, r: int, f: int) -> Image:
-	_measure()
-	var img: Image = _sheets["%s/%s" % [k, "rot" if f == CreatureSim.STAND else "walk"]]
-	return img.get_region(region(k, r, f))
+static func image(k: StringName, r: int, f: int, p_fable: bool = ArtStyle.fable) -> Image:
+	_measure(p_fable)
+	var img: Image = _sheets["%s/%s/%s" % [_tag(p_fable), k, "rot" if f == CreatureSim.STAND else "walk"]]
+	return img.get_region(region(k, r, f, p_fable))
 
 
 ## Where the cell's top-left goes relative to the feet: bottom middle on the feet (every cell's width is even).
-static func picture_offset(k: StringName) -> Vector2i:
-	var s: Vector2i = CELLS[k]
+static func picture_offset(k: StringName, p_fable: bool = ArtStyle.fable) -> Vector2i:
+	var s: Vector2i = cell_size(k, p_fable)
 	return Vector2i(-s.x / 2, -s.y)
 
 
 ## How tall kind `k` stands: from its feet row to the first opaque row of the tallest of all its cells (the HP bar's place).
-static func height_of(k: StringName) -> int:
-	_measure()
-	return CELLS[k].y - _tops[k]
+static func height_of(k: StringName, p_fable: bool = ArtStyle.fable) -> int:
+	_measure(p_fable)
+	return cell_size(k, p_fable).y - _tops["%s/%s" % [_tag(p_fable), k]]
 
 
 ## The corpse of `k`: its south standing picture turned a quarter clockwise (on its side, the head east), cropped to what is drawn.
-static func corpse_image(k: StringName) -> Image:
-	var img: Image = image(k, RigData.sheet_row(RigData.Dir.SOUTH), CreatureSim.STAND)
+static func corpse_image(k: StringName, p_fable: bool = ArtStyle.fable) -> Image:
+	var img: Image = image(k, RigData.sheet_row(RigData.Dir.SOUTH), CreatureSim.STAND, p_fable)
 	img.rotate_90(CLOCKWISE)
 	return img.get_region(img.get_used_rect())
 
 
-static func corpse_texture(k: StringName) -> ImageTexture:
-	_measure()
-	return _corpses[k]
+static func corpse_texture(k: StringName, p_fable: bool = ArtStyle.fable) -> ImageTexture:
+	_measure(p_fable)
+	return _corpses["%s/%s" % [_tag(p_fable), k]]
 
 
 ## Where the corpse's top-left goes relative to the feet: bottom middle on the feet.
-static func corpse_offset(k: StringName) -> Vector2i:
-	var s: Vector2i = corpse_texture(k).get_size()
+static func corpse_offset(k: StringName, p_fable: bool = ArtStyle.fable) -> Vector2i:
+	var s: Vector2i = corpse_texture(k, p_fable).get_size()
 	return Vector2i(-s.x / 2, -s.y)
 
 
@@ -188,8 +223,8 @@ static func corpse_sort_y(feet: Vector2) -> float:
 
 
 ## The collection panel's picture of `k`: its east standing picture, cropped to what is drawn.
-static func icon(k: StringName) -> Image:
-	var img: Image = image(k, RigData.sheet_row(RigData.Dir.EAST), CreatureSim.STAND)
+static func icon(k: StringName, p_fable: bool = ArtStyle.fable) -> Image:
+	var img: Image = image(k, RigData.sheet_row(RigData.Dir.EAST), CreatureSim.STAND, p_fable)
 	return img.get_region(img.get_used_rect())
 
 
@@ -204,24 +239,31 @@ static func first_opaque_row(img: Image) -> int:
 
 ## Reads the sheets now (CombatView.setup on a map with a herd), not when the first creature comes.
 static func warm() -> void:
-	_measure()
+	_measure(ArtStyle.fable)
 
 
-## Reads every sheet once and keeps the tops (the bar) and the corpses.
-static func _measure() -> void:
-	if not _sheets.is_empty():
+static func _tag(p_fable: bool) -> String:
+	return "fable" if p_fable else "old"
+
+
+## Reads every sheet of set `p_fable` once and keeps the tops (the bar) and the corpses.
+static func _measure(p_fable: bool = ArtStyle.fable) -> void:
+	if _measured.has(p_fable):
 		return
-	for k: StringName in CELLS:
-		_sheets["%s/rot" % k] = LightGen.to_rgba8(ROTATIONS[k].get_image())
-		_sheets["%s/walk" % k] = LightGen.to_rgba8(WALKS[k].get_image())
-	for k2: StringName in CELLS:
-		var top: int = CELLS[k2].y
+	_measured[p_fable] = true
+	var tag: String = _tag(p_fable)
+	var cells: Dictionary[StringName, Vector2i] = cells_of(p_fable)
+	for k: StringName in cells:
+		_sheets["%s/%s/rot" % [tag, k]] = LightGen.to_rgba8(sheet(k, CreatureSim.STAND, p_fable).get_image())
+		_sheets["%s/%s/walk" % [tag, k]] = LightGen.to_rgba8(sheet(k, 0, p_fable).get_image())
+	for k2: StringName in cells:
+		var top: int = cells[k2].y
 		for r: int in RigData.ROWS:
-			top = mini(top, first_opaque_row(image(k2, r, CreatureSim.STAND)))
+			top = mini(top, first_opaque_row(image(k2, r, CreatureSim.STAND, p_fable)))
 			for f: int in WALK_FRAMES:
-				top = mini(top, first_opaque_row(image(k2, r, f)))
-		_tops[k2] = top
-		_corpses[k2] = ImageTexture.create_from_image(corpse_image(k2))
+				top = mini(top, first_opaque_row(image(k2, r, f, p_fable)))
+		_tops["%s/%s" % [tag, k2]] = top
+		_corpses["%s/%s" % [tag, k2]] = ImageTexture.create_from_image(corpse_image(k2, p_fable))
 
 
 func show_sim(c: CreatureSim) -> void:
