@@ -114,7 +114,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | F9 | 지금 저장 |
 | Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F7 / F6 | (디버그) 도구 묶음 받기 / 고른 칸 버리기 / 몸 동작 차례로 |
-| F4 / F3 | 저녁 어둠 끄고 켜기 / 디버그 선 |
+| F4 / F3 | 어둠(낮밤의 빛) 끄고 켜기 / 디버그 선 |
 
 ### 시험용 시작
 
@@ -125,7 +125,11 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --test-heretic=62,58 --test-select=8 --test-resource=100   # 이단 옆, 무기 들고 자원 가득
 "$GODOT" --path game -- --class=cleric --test-at=63,49 --test-resource=100 --test-ally=paladin,archer,miner --test-pray=c,lc,c --test-no-spawns   # 봇 동료 셋과 기도
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
+"$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 ```
+
+- 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
+- 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림은 아직 knife 시트에 색과 표시만 다르다(`actors/heretic.gd` `KIND_SHEETS`, `combat/heretic_kinds_view.gd`)
 
 ### 저장
 
@@ -134,6 +138,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 월드는 호스트(혼자면 자기)가 쓰고, 캐릭터(클래스·인벤토리·갑옷·돈·얻어 본 것)는 각자 기기에 쓴다. HP·자원은 담지 않아 들어올 때 가득이다. 열면 모두가 막 떠난 순간이고 꺼진 동안 월드 시간은 멈춘다
 - 다른 이름에 쓰고 읽어 본 뒤 바꾼다. 깨진 파일은 덮어쓰지 않고 거부한다. 범위 밖의 값은 잘라 맞춘다
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
+- 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife). 세션 호스트는 2-4까지 모두 knife로 읽는다
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
 
