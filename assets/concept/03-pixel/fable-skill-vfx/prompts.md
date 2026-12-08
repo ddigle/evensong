@@ -1,0 +1,48 @@
+# fable-skill-vfx — 새 화풍 스킬 효과 (2-3, ● R73)
+
+코드로 찍던 점 고리·호(CombatView)를 새 화풍 효과로 바꿨다. `ArtStyle.fable`일 때만 쓰고(`game/combat/skill_vfx.gd`), 기존 세트는 그대로다. 보기 전용이라 규칙·시간·전송은 건드리지 않는다(효과는 버스트의 종류·나이·반경·조준만 읽는다).
+
+- 도구: PixelLab MCP `vfx_workbench`(무료, 생성 0회). 레이어(ring, rays, arc, particles)를 레시피로 쓰고 칸마다 보고 고친 뒤 내보냈다. 레퍼런스 그림은 넣지 않았다(색은 아래 램프, 우리 팔레트에서 골랐다). 다운로드 URL은 적지 않는다
+- 원본(내보낸 그대로)은 `src/raw/<이름>.png`(칸 격자) + `.json`(칸 목록, 칸마다 50 ms 또는 100 ms, 가운데 기준)
+- 레시피 다시 보기·고치기: PixelLab "My effects"의 같은 이름, 또는 `vfx_workbench(argv=['start', '--effect', '<effect id>'])`가 레시피를 그대로 돌려준다
+- 게임 파일은 `src/build.py`가 칸을 가로 한 줄로 이어 이 폴더에 `<이름>_f01.png`로 만들고 `--copy`로 `game/art/fable/skills/vfx/`에 바이트 복사한다(test_skill_art가 md5와 칸 수 확인)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy` → Godot `--import`
+- 대조표 `contact_f01.png`: 효과마다 칸을 1배(어두운 바닥, 풀밭)와 확대로
+- 게임 화면(창에서 연출해 찍음, 1배): `game/shots/s23_fable_skills_a.png`(도발·치유·땅 울리기·수호의 맹세), `_b`(내려치기·내리찍기·휩쓸기·성광 폭발·화살비와 낙석 착탄), `_c`(보호막 깨짐·긴 기절과 별·불 꺼짐·예고 둘·안개와 축복·HUD 줄)
+
+## 램프(색)
+
+- 금(도발·치유·성광·기절): #5c3d1e #9c6a1f #c9932b #f4c95d #fbe179 #fff4d6 (치유·기절은 #7a5a20부터)
+- 구리(땅 울리기·내리찍기): #4a2a1c #8c4a22 #c06a2e #df903f #efc58a / 돌 #2a2420 #4a423a #6b5e4f #a39d92 #d2cbb8 / 흙먼지 #4a3a2e #6b5e4f #9a8670 #c8b48f #e6d6b0
+- 상아-금(수호의 맹세·축복): #7a5a20 #c9932b #f4d27a #efe3c6 #ffffff
+- 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 녹(낙석): #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a
+- 풀-상아(휩쓸기): #4a5a2e #8fae4a #c8d890 #efe3c6 #ffffff, 잎 #2f4a22 #5a7a2e #8fae4a #c8e07a
+- 치유 빨강(회복 안개): #6e1c16 #b82e24 #d86a54 #f0a890 #f6d8c8
+- 보라(보호막 깨짐, 이단 사제의 fx_shield 색): #3b1f4d #8a5fb0 #b493cf #efe8d6 #ffffff
+- 김(불 꺼짐): #3a3436 #57504f #8a8078 #bfb5a8 #efe3c6, 불씨 #5c1010 #c8321f #ff7a1a #ffb347
+
+## 효과
+
+| 띠 | 쓰는 곳 | effect id | image id | 칸 | 레이어 |
+|---|---|---|---|---|---|
+| taunt | TAUNT r64 | 0c3ae159-dc7c-40d0-b26e-73e9c732b377 | 1b84631e-cb48-4493-a05b-bc8ceeea0fbb | 6 × 136, 20fps | 금 고리 14→64 + 뒤따르는 고리 8→46, 외침 빛살 8, 반짝이 터짐 |
+| taunt_wide | TAUNT r112(이단 종류가 켜진 판의 끌어당김) | 0dd32413-3a00-4987-a041-83ccb6258736 | 3ac56c27-3f42-4d32-a662-4e89d16e44b6 | 6 × 232, 20fps | taunt를 고리 20→112, 10→80, 반짝이 빠르게 |
+| slam | SLAM r40 | d5d2abb3-2995-4ad6-9a66-7d6f789f5ac0 | 90896a3c-c83b-4dfc-8235-1dcafd6da41c | 6 × 88, 20fps | 구리 고리 6→40, 흙먼지 덩이, 돌 조각 |
+| heal | HEAL(받은 동료 몸 위) | 8bbd9a53-0d58-479f-ad13-c8f9d03f998c | 78839a8d-f7bb-42be-a1d0-c94b1b9b0494 | 6 × 32x36, 20fps | 금 십자 넷이 떠오름(rise, plus_big), 반짝임 |
+| oath | OATH r64 | b1353dd1-bac0-47f2-aff9-06ecaf0a30ab | 7d101b08-3d55-47a2-a92e-ba9d3e8b79d7 | 6 × 146, 20fps | 상아 테두리 64, 안쪽 고리가 62→30으로 모임, 오르는 반짝이, 작은 십자 빛살 |
+| holy | HOLY r24 | 6c13dfa4-d0ef-43d5-b9c2-31547e6007dd | 2d053c56-e3bd-4945-9063-f7b48c06385e | 6 × 60, 20fps | 번쩍임, 빛살 8, 고리 6→24, 반짝이 |
+| rain_land | RAIN 착탄 r32 | 5c70a32e-5993-43fc-bb12-60b7cd478662 | c833c285-326b-4876-8dab-3c97060675d1 | 6 × 74, 20fps | 호박 고리 28→33(사라짐), 흙먼지 점, 튀는 줄 |
+| rocks_land | ROCKS 착탄 r28 | 5f4e0e15-c9ef-4751-8bad-f169fee9e59b | 2c60d3ec-8a08-45d5-a7e3-505a92bafae2 | 6 × 68, 20fps | 녹 고리 24→29, 흙먼지 덩이, 떨어지는 돌 조각(중력) |
+| crush | CRUSH 28 / 120° (+x를 보게 그려 조준으로 돌림) | fa9925b0-60ec-4a4c-9989-f0e3a7e62a03 | f529de41-30c4-434d-8a04-fa0729713b66 | 6 × 64, 20fps | 금 베기 호(arc slash, r21 ±60°), 끝의 충격 빛살, 불꽃 |
+| heavy | HEAVY 24 / 90° | 96a28127-dc95-4e0a-8e48-e4ea31e3f462 | c338ee74-ca5e-4cf4-947a-4de9ef2b2adb | 6 × 62, 20fps | 구리 찍기 호(r17 ±45°, 굵게), 충격 빛살, 돌 조각 |
+| sweep | SWEEP 26 / 240° | 8d1ea560-b68c-4a01-8c4d-50cad4876be7 | c8d0d1f3-4bec-4208-a14d-5ca4d3767e0d | 6 × 64, 20fps | 상아-풀 초승달 호(r20 ±120°), 바깥으로 튀는 잎 |
+| shield_break | SHIELD_BREAK(사제 몸 가운데) | 8de7ace5-1abf-47fe-9764-e789206cd001 | cf5e2bb1-cdf1-425c-ada1-1f0f27e5485c | 6 × 44, 20fps | 보라 껍질 고리 6→8과 금(rays), 바깥으로 흩어지는 조각 |
+| fire_out | FIRE_OUT r20(불바닥 가운데, 0.6 납작) | c2d04d27-9341-4631-8e91-0702e926e775 | eee770cb-75c4-4dd6-af57-b44d0624abda | 6 × 56x52, 20fps | 납작한 김 고리 14→22, 오르는 김 덩이, 꺼지는 불씨 |
+| daze | DAZE(고행자 머리 위로 튀는 별) | f6b37a93-35e8-409d-8ea2-996ec049377e | 0dfaafa2-2caf-44fe-88b1-aa9ab3362b74 | 6 × 36x32, 20fps | 꽝 빛살 8, 위로 튀는 금 별 셋(custom star) |
+| stun_stars | 기절한 이단 머리 둘레(반복) | e635b163-12d8-4756-8e72-2b2cdf5a5781 | 1c31f2fa-f1fe-4ed3-9a63-666e2c09d313 | 8 × 28x16, 10fps | 금 별 셋이 납작한 원(r9, 0.3)을 한 바퀴 |
+| rain_warn | ARROWS 예고 r32(지연 동안 8칸) | c134afc6-d410-4648-a7e3-1eba2975c056 | 0ba0a51f-2461-4583-b28d-88b41db7449d | 8 × 84, 12fps | 호박 테두리 32(점점 밝게), 3→30으로 차오르는 안쪽 고리, 도는 눈금 4, 가운데 표시 |
+| rocks_warn | ROCKS 예고 r28 | 2a8c5935-f4a4-42ea-b593-da1f2f177331 | 8acb7903-9f01-43cd-a9b4-9d6b12df24a4 | 8 × 76, 12fps | rain_warn을 녹 램프로, 테두리 28, 안쪽 3→26 |
+| blessing | BLESSING r64(반복) | 04026905-f05a-4be7-bd35-810384ffe78b | fdb0eaf6-c1a7-42a4-9706-1634e3524012 | 8 × 140, 10fps | 상아 테두리 64(숨쉼), 도는 눈금 8, 오르는 빛 점 |
+| mist | MIST r32(반복) | f266eab1-e528-4ed7-865f-aced214749b9 | 976d9264-7309-43e8-a6ea-62c5d0e08bc4 | 8 × 76, 10fps | 치유 빨강 테두리 32, 깜박이는 분홍 방울, 십자 |
+
+회복 안개는 처음 판(반투명 덩이)이 풀 위에서 갈색으로 탁해 보여서, 방울을 불투명한 분홍으로 바꿔 같은 effect id로 다시 내보냈다(--replace). 띠는 1배로 그리고, 스킬 반경이 그린 반경과 3 px 넘게 다르면 비율로 늘린다(SkillVfx.scale_for).

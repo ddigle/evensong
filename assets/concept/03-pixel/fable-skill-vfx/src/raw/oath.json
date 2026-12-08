@@ -1,0 +1,183 @@
+{
+ "frames": [
+  {
+   "filename": "evensong-oath 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-oath 1.png",
+   "frame": {
+    "x": 146,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-oath 2.png",
+   "frame": {
+    "x": 292,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-oath 3.png",
+   "frame": {
+    "x": 0,
+    "y": 146,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-oath 4.png",
+   "frame": {
+    "x": 146,
+    "y": 146,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-oath 5.png",
+   "frame": {
+    "x": 292,
+    "y": 146,
+    "w": 146,
+    "h": 146
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 146,
+    "h": 146
+   },
+   "sourceSize": {
+    "w": 146,
+    "h": 146
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "evensong-oath.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 438,
+   "h": 292
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 73,
+   "y": 73
+  },
+  "frameTags": [
+   {
+    "name": "evensong-oath",
+    "from": 0,
+    "to": 5,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -1,0 +1,189 @@
+extends "res://tests/base_test.gd"
+## 2-3 R73 (view only): the skill piece's new-set pictures and words. With ArtStyle.fable the HUD's skill row draws 16x16 icons (byte
+## copies of assets/concept/05-ui/fable-skills) and CombatView draws the skills as SkillVfx strips (byte copies of
+## assets/concept/03-pixel/fable-skill-vfx; a kind with no strip keeps its rings); with it off the old set is back. Every skill has a
+## Korean name, every refusal a Korean reason, and the HUD shows them as a line over the skill row.
+
+const K := preload("res://tests/test_kinds.gd")
+const C := preload("res://tests/test_combat.gd")
+
+
+func run() -> Array[String]:
+	var was: bool = ArtStyle.fable
+	_check_icons()
+	_check_vfx_files()
+	_check_view()
+	ArtStyle.fable = was
+	_check_names()
+	_check_hud_line()
+	return failures
+
+
+func _assets(sub: String) -> String:
+	return ProjectSettings.globalize_path("res://").path_join("../assets/concept").path_join(sub)
+
+
+func _check_icons() -> void:
+	var ids: Array[StringName] = Skills.ALL.duplicate()
+	ids.append(SkillIcons.LOCK_ID)
+	ArtStyle.fable = false
+	var old: Dictionary[StringName, Texture2D] = {}
+	for id: StringName in Skills.ALL:
+		old[id] = SkillIcons.texture_for(id)
+	var old_lock: Texture2D = SkillIcons.lock_texture()
+	ArtStyle.fable = true
+	for id: StringName in ids:
+		var path: String = SkillIcons.fable_path(id)
+		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
+			continue
+		var src: String = _assets("05-ui/fable-skills").path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
+			"fable icon of %s is a byte copy of fable-skills/%s" % [id, path.get_file()])
+		var tex: Texture2D = SkillIcons.lock_texture() if id == SkillIcons.LOCK_ID else SkillIcons.texture_for(id)
+		check(tex != null and tex.resource_path == path and Vector2i(tex.get_size()) == Vector2i(16, 16), "fable: %s draws its 16x16 icon" % id)
+		var before: Texture2D = old_lock if id == SkillIcons.LOCK_ID else old[id]
+		check(tex != before, "fable: %s is not its old icon" % id)
+	ArtStyle.fable = false
+	var back: int = 0
+	for id: StringName in Skills.ALL:
+		if SkillIcons.texture_for(id) == old[id]:
+			back += 1
+	check(back == Skills.ALL.size() and SkillIcons.lock_texture() == old_lock, "old set: every old icon is back")
+
+
+func _check_vfx_files() -> void:
+	for sheet: StringName in SkillVfx.SHEETS:
+		var path: String = SkillVfx.path(sheet)
+		var tex: Texture2D = SkillVfx.texture(sheet)
+		if not check(tex != null, "vfx strip %s loads" % sheet):
+			continue
+		var row: Array = SkillVfx.SHEETS[sheet]
+		var n: int = row[0]
+		var w: int = row[1]
+		var h: int = row[2]
+		check_eq(Vector2i(tex.get_size()), Vector2i(n * w, h), "vfx %s: %d frames of %dx%d in a row" % [sheet, n, w, h])
+		var src: String = _assets("03-pixel/fable-skill-vfx").path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
+			"vfx %s is a byte copy of fable-skill-vfx/%s" % [sheet, path.get_file()])
+	for kind: int in Arena.BurstKind.values():
+		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
+		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch keeps its ring)" % kind)
+	check(SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "radius_px")) == &"taunt"
+		and SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "pull_radius_px")) == &"taunt_wide",
+		"the taunt's strip matches its reach (with and without the kinds)")
+	for kind: int in Arena.StrikeKind.values():
+		check(SkillVfx.strike_sheet(kind) != &"", "strike kind %d: a warning strip" % kind)
+	for kind: int in Arena.ZoneKind.values():
+		check(SkillVfx.zone_sheet(kind) != &"", "zone kind %d: a looping strip" % kind)
+	check(SkillVfx.scale_for(&"slam", 40.0) == 1.0 and is_equal_approx(SkillVfx.scale_for(&"slam", 60.0), 1.5), "drawn at 1x unless the radius moved")
+	check(SkillVfx.once_frame(&"slam", 0, 18) == 0 and SkillVfx.once_frame(&"slam", 17, 18) == 5 and SkillVfx.once_frame(&"slam", 99, 18) == 5,
+		"a one-shot runs its frames over its span, the last held")
+	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
+
+
+## CombatView with the new set: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
+## events lifted onto the figure), the snare's catch keeps its ring, a stunned heretic shows the looping stars.
+func _check_view() -> void:
+	ArtStyle.fable = true
+	var d: WorldData = C.open_world(Vector2i(40, 30))
+	var a: Arena = K.kind_arena(d)
+	var holder: Node2D = Node2D.new()
+	add_node(holder)
+	var ents: Node2D = Node2D.new()
+	holder.add_child(ents)
+	var view: CombatView = CombatView.new()
+	add_node(view)
+	view.setup(a, ents)
+	var none: Array[Player] = []
+	var made: Dictionary[int, Arena.Burst] = {}
+	for kind: int in Arena.BurstKind.values():
+		var r: float = 16.0
+		for s: StringName in SkillVfx.BURSTS.get(kind, []):
+			r = SkillVfx.drawn_radius(s)
+		var b: Arena.Burst = a.add_burst(kind, Vector2(200, 200), r)
+		b.aim = Combat.AIM_STEPS / 4  # straight down
+		made[kind] = b
+	var s1: Arena.Strike = a.add_strike(Arena.StrikeKind.ARROWS, Vector2(300, 200), 32.0, 45, 10, 0, 0)
+	var z1: Arena.Zone = a.add_zone(Arena.ZoneKind.BLESSING, Vector2(150, 300), 64.0, 240, 30, 4, 0)
+	var h: HereticSim = a.spawn_heretic(Vector2(400, 300))
+	a.stun_heretic(h, 30)
+	view.sync(none)
+	for kind: int in made:
+		var b: Arena.Burst = made[kind]
+		var sp: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
+		var sheet: StringName = SkillVfx.burst_sheet(kind, b.radius)
+		if kind == Arena.BurstKind.CAPTURE:
+			check(sp.texture is ImageTexture and not sp.centered, "the snare's catch keeps its code ring")
+			continue
+		check(sp.texture == SkillVfx.texture(sheet) and sp.hframes == SkillVfx.frames(sheet) and sp.frame == 0 and sp.centered,
+			"burst %d: its strip %s from frame 0" % [kind, sheet])
+		check_eq(sp.position, Vector2(0, -SkillVfx.burst_lift(kind)), "burst %d: centred on its point (lifted %d)" % [kind, SkillVfx.burst_lift(kind)])
+		check(is_equal_approx(sp.rotation, PI / 2.0) == CombatView.is_arc(kind), "burst %d: turned to its aim only if an arc" % kind)
+	check(SkillVfx.burst_lift(Arena.BurstKind.DAZE) > 0 and SkillVfx.burst_lift(Arena.BurstKind.SHIELD_BREAK) > 0, "the new events sit on the figure")
+	var ring: Sprite2D = view.strike_rings[s1.id].get_node(^"Sprite") as Sprite2D
+	check(ring.texture == SkillVfx.texture(&"rain_warn") and ring.frame == 0, "the arrow rain's warning strip")
+	var zone: Sprite2D = view.zones[z1.id].get_node(^"Sprite") as Sprite2D
+	check(zone.texture == SkillVfx.texture(&"blessing") and view.zones[z1.id].get_parent() == view.ground, "the blessing's strip on the ground")
+	var hn: Heretic = view.heretics[h.id]
+	check(hn.stun_stars.visible and hn.stun_stars.texture == SkillVfx.texture(&"stun_stars") and hn.marks.shown.has(EffectMarks.Kind.STUN),
+		"a stunned heretic: the stars round its head and its mark")
+	for kind: int in made:
+		made[kind].age = Config.SKILL_BURST_TICKS - 1
+	s1.age = s1.delay - 1
+	z1.age = SkillVfx.LOOP_FRAME_TICKS
+	view.sync(none)
+	var slam: Sprite2D = view.bursts[made[Arena.BurstKind.SLAM].id].get_node(^"Sprite") as Sprite2D
+	check_eq(slam.frame, SkillVfx.frames(&"slam") - 1, "a burst ends on its last frame")
+	check_eq(ring.frame, SkillVfx.frames(&"rain_warn") - 1, "the warning is full just before it lands")
+	check_eq(zone.frame, 1, "the zone loops on")
+	view.clear()
+	ArtStyle.fable = false
+	var view2: CombatView = CombatView.new()
+	add_node(view2)
+	var ents2: Node2D = Node2D.new()
+	add_node(ents2)
+	view2.setup(a, ents2)
+	view2.sync(none)
+	var old_slam: Sprite2D = view2.bursts[made[Arena.BurstKind.SLAM].id].get_node(^"Sprite") as Sprite2D
+	check(old_slam.texture is ImageTexture and not old_slam.centered and not view2.heretics[h.id].stun_stars.visible,
+		"old set: the code rings, no stars")
+	view2.clear()
+
+
+func _check_names() -> void:
+	for id: StringName in Skills.ALL:
+		check(NamesKo.SKILLS.has(id) and not NamesKo.skill(id).is_empty(), "skill %s has a Korean name" % id)
+	var seen: Dictionary[String, bool] = {}
+	for path: String in ["res://combat/skills.gd", "res://items/potions.gd"]:
+		var consts: Dictionary = (load(path) as Script).get_script_constant_map()
+		for key: String in consts:
+			if key.begins_with("WHY_") and consts[key] is String:
+				seen[consts[key]] = true
+	for why: String in seen:
+		var ko: String = NamesKo.skill_refusal(why, "paladin")
+		check(why == Skills.WHY_NO_ARENA or ko != NamesKo.SKILL_REFUSED_ANY, "refusal '%s' has its own Korean reason (%s)" % [why, ko])
+	check_eq(NamesKo.skill_refusal(Skills.WHY_RESOURCE, "miner"), "지구력 부족", "a short resource names the class's meter")
+	check_eq(NamesKo.skill_refusal("something new", "miner"), NamesKo.SKILL_REFUSED_ANY, "an unknown reason still says something")
+
+
+func _check_hud_line() -> void:
+	var d: WorldData = C.open_world()
+	var p: Player = Player.new()
+	p.setup(d, "cleric", Arena.spawn_feet(Vector2i(10, 10)))
+	add_node(p)
+	var hud: Hud = Hud.new()
+	add_node(hud)
+	hud.bind(p.inventory)
+	hud.bind_player(p)
+	p.skill_started.emit(Skills.Slot.IDENTITY, &"heal")
+	check(hud._skill_text == "치유" and not hud._skill_text_refused and hud._skill_text_until > Time.get_ticks_msec(), "a skill's name over the row")
+	p.skill_refused.emit(Skills.Slot.SIGNATURE, &"blessing", Skills.WHY_RESOURCE)
+	check(hud._skill_text == "신앙 부족" and hud._skill_text_refused, "a refused key says why")
+	var top: Vector2i = Hud.skill_text_at(Config.HOTBAR_SLOTS, Vector2i(480, 270))
+	check(top.y + UiText.LINE < Hud.skill_bar_rect(Config.HOTBAR_SLOTS, Vector2i(480, 270)).position.y, "the line sits over the resource bar")
+	var p2: Player = Player.new()
+	p2.setup(d, "miner", Arena.spawn_feet(Vector2i(12, 10)))
+	add_node(p2)
+	hud.bind_player(p2)
+	p.skill_started.emit(Skills.Slot.IDENTITY, &"heal")
+	check(hud._skill_text.is_empty() and not p.skill_started.is_connected(hud._on_skill_started), "a new player: the old one's skills are not shown")

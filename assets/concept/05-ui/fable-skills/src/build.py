@@ -1,0 +1,198 @@
+# 2-3 새 화풍 스킬 아이콘(● R73 "아이콘은 새 화풍으로"). 입력은 src/raw/(PixelLab 후보 a0..a63, id는 ../prompts.md), 출력은 ../<skill id>_f01.png
+# (16x16, 자물쇠는 lock_f01.png).
+# 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py [icons|all] [--copy]   (all = 아이콘 + 대조표)
+# 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/로 복사한다(--copy, test_skill_art가 md5 확인).
+# sheet: 클래스마다 HUD의 스킬 줄(1 2 3 R) 그대로, 기존(코드 지도, game/ui/skill_icons.gd) 대 새 아이콘 ../contact_f01.png (4배 + 1배).
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Build the fable skill icons (16x16) from the PixelLab candidates in src/raw/."""
+import re, shutil, sys
+from collections import Counter
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+SRC = Path(__file__).parent
+OUT = SRC.parent
+REPO = OUT.parents[3]
+GAME = REPO / "game" / "art" / "fable" / "skills"
+FABLE = REPO / "game" / "art" / "fable"
+REF = REPO / "assets" / "concept" / "04-env" / "fable-draft" / "village_front_v01.png"
+FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
+NAMES = REPO / "game" / "ui" / "names_ko.gd"
+OLD_MAPS = REPO / "game" / "ui" / "skill_icons.gd"
+OLD_PAL = REPO / "game" / "items" / "item_icons.gd"
+S = 16
+
+# Skill ids (Skills.ALL order) and the lock -> the PixelLab candidate (src/raw/<cell>.png), snapped to PAL.
+ICONS = {
+    "taunt": "a16", "piercing_arrow": "b4", "heal": "a2", "ground_slam": "b25", "potion_throw": "a20",
+    "crushing_blow": "a37", "fan_shot": "b12", "holy_burst": "a39", "heavy_strike": "a56", "sweep": "b43",
+    "guardian_oath": "a26", "arrow_rain": "b16", "blessing": "a12", "rockfall": "b32", "healing_mist": "b62",
+    "lock": "b47",
+}
+# The HUD's rows (Config.SKILL_KITS: identity, weapon, the locked choice, signature).
+KITS = {
+    "paladin": ["taunt", "crushing_blow", "guardian_oath"], "archer": ["piercing_arrow", "fan_shot", "arrow_rain"],
+    "cleric": ["heal", "holy_burst", "blessing"], "miner": ["ground_slam", "heavy_strike", "rockfall"],
+    "herbalist": ["potion_throw", "sweep", "healing_mist"],
+}
+CLASS_KO = {"paladin": "성기사", "archer": "궁수", "cleric": "성직자", "miner": "광부", "herbalist": "약초사"}
+
+
+# ---- palette: the north star's colours and the fable gatherables' and item icons' (the set the HUD and the ground already show)
+def _palette():
+    pal = [c for c, _ in Counter(Image.open(REF).convert("RGB").get_flattened_data()).most_common()]
+    for p in sorted(FABLE.glob("item_*_f01.png")) + sorted((FABLE / "icons").glob("*_f01.png")):
+        for c in Image.open(p).convert("RGBA").get_flattened_data():
+            if c[3] and c[:3] not in pal:
+                pal.append(c[:3])
+    return pal
+
+
+PAL = _palette()
+_near = {}
+
+
+def nearest(c):
+    if c not in _near:
+        _near[c] = min(PAL, key=lambda p: 2 * (p[0] - c[0]) ** 2 + 4 * (p[1] - c[1]) ** 2 + 3 * (p[2] - c[2]) ** 2)
+    return _near[c]
+
+
+def snap(im):
+    im = im.copy()
+    px = im.load()
+    for y in range(im.height):
+        for x in range(im.width):
+            c = px[x, y]
+            if c[3]:
+                px[x, y] = nearest(c[:3]) + (255,)
+    return im
+
+
+def raw(cell):
+    im = Image.open(SRC / "raw" / f"{cell}.png").convert("RGBA")
+    assert im.size == (S, S), cell
+    px = im.load()
+    for y in range(S):
+        for x in range(S):
+            c = px[x, y]
+            px[x, y] = c[:3] + (255,) if c[3] >= 128 else (0, 0, 0, 0)
+    return im
+
+
+def icons():
+    done = {}
+    for sid, cell in ICONS.items():
+        done[sid] = snap(raw(cell))
+        done[sid].save(OUT / f"{sid}_f01.png")
+    print("wrote", len(done), "icons to", OUT.relative_to(REPO))
+    return done
+
+
+# ---- the old set: the 12x12 code maps of game/ui/skill_icons.gd in ItemIcons.PALETTE colours
+def old_icons():
+    pal = {k: (int(r, 16), int(g, 16), int(b, 16)) for k, r, g, b in
+           re.findall(r'"(\w)": Color8\(0x(\w\w), 0x(\w\w), 0x(\w\w)\)', OLD_PAL.read_text(encoding="utf-8"))}
+    text = OLD_MAPS.read_text(encoding="utf-8")
+    out = {}
+    for name, body in re.findall(r'&"(\w+)": \[(.*?)\]', text, re.S) + [("lock", text[text.index("LOCK_MAP"):].split("]")[0])]:
+        rows = re.findall(r'"([.\w]{12})"', body)
+        im = Image.new("RGBA", (12, 12), (0, 0, 0, 0))
+        for y, row in enumerate(rows[:12]):
+            for x, ch in enumerate(row):
+                if ch in pal:
+                    im.putpixel((x, y), pal[ch] + (255,))
+        out[name] = im
+    return out
+
+
+# ---- contact sheet: per class its HUD row (1 2 lock R, the slot fill #2e2a26 with both frames, the key in the corner, slot 2 veiled
+# half as when it cools down), old above new, at 4x and 1x
+SLOT_FILL, FRAME_DARK, FRAME, LOCKED = (46, 42, 38), (26, 23, 20), (74, 66, 58), (26, 23, 20)
+VEIL = (26, 23, 20, 184)
+SWEEP = (244, 201, 93, 255)
+DIGITS = {"1": ["010", "110", "010", "010", "111"], "2": ["111", "001", "111", "100", "111"],
+          "3": ["111", "001", "011", "001", "111"], "R": ["110", "101", "110", "101", "101"]}
+
+
+def slot(icon, key, locked=False, veil=0):
+    im = Image.new("RGBA", (18, 18), FRAME_DARK + (255,))
+    d = ImageDraw.Draw(im)
+    d.rectangle((1, 1, 16, 16), fill=FRAME + (255,))
+    d.rectangle((2, 2, 15, 15), fill=(LOCKED if locked else SLOT_FILL) + (255,))
+    at = (3, 3) if icon.width == 12 else (1, 1)
+    im.alpha_composite(icon, at)
+    if veil:
+        v = Image.new("RGBA", (14, veil), VEIL)
+        im.alpha_composite(v, (2, 2))
+        d.line((2, 2 + veil - 1, 15, 2 + veil - 1), fill=SWEEP)
+    for passes, colour in ((1, FRAME_DARK + (255,)), (0, (239, 227, 198, 255))):
+        for y, row in enumerate(DIGITS[key]):
+            for x, ch in enumerate(row):
+                if ch == "1":
+                    im.putpixel((13 + x + passes, 11 + y + passes), colour) if 13 + x + passes < 18 and 11 + y + passes < 18 else None
+    return im
+
+
+def row(icons_by_id, kit, scale):
+    keys = ["1", "2", "3", "R"]
+    ids = [kit[0], kit[1], "lock", kit[2]]
+    out = Image.new("RGBA", (4 * 18 + 3 * 2, 18), (0, 0, 0, 0))
+    for i, sid in enumerate(ids):
+        out.alpha_composite(slot(icons_by_id[sid], keys[i], sid == "lock", 7 if i == 1 else 0), (i * 20, 0))
+    return out.resize((out.width * scale, out.height * scale), Image.NEAREST)
+
+
+def names_ko():
+    text = NAMES.read_text(encoding="utf-8")
+    block = text[text.index("const SKILLS"):text.index("}", text.index("const SKILLS"))]
+    return dict(re.findall(r'&"(\w+)": "([^"]+)"', block))
+
+
+def sheet(done):
+    old = old_icons()
+    names = names_ko()
+    font = ImageFont.truetype(str(FONT), 12)
+    grass = Image.open(FABLE / "tiles_grass_var_1_f01.png").convert("RGBA")
+    w, rh = 78 * 4 + 78 + 40 + 330, 2 * 72 + 30
+    out = Image.new("RGBA", (w, len(KITS) * rh + 26), (30, 28, 26, 255))
+    d = ImageDraw.Draw(out)
+    d.text((6, 4), "클래스마다 HUD 스킬 줄(1 2 3 R): 위 기존, 아래 새 화풍. 4배, 1배(어두운 칸 위와 풀 위). 2번 칸은 재사용 대기 가림",
+           font=font, fill=(239, 227, 198, 255))
+    for i, (cls, kit) in enumerate(KITS.items()):
+        y = 26 + i * rh
+        d.text((6, y), f"{CLASS_KO[cls]}: " + " / ".join(names.get(s, s) for s in kit), font=font, fill=(239, 227, 198, 255))
+        for j, icons_by_id in enumerate((old, done)):
+            yy = y + 16 + j * 74
+            out.alpha_composite(row(icons_by_id, kit, 4), (6, yy))
+            out.alpha_composite(row(icons_by_id, kit, 1), (6 + 78 * 4 + 12, yy))
+            bg = Image.new("RGBA", (82, 22))
+            for gx in range(0, 82, grass.width):
+                for gy in range(0, 22, grass.height):
+                    bg.alpha_composite(grass, (gx, gy))
+            bg.alpha_composite(row(icons_by_id, kit, 1), (2, 2))
+            out.alpha_composite(bg, (6 + 78 * 4 + 12, yy + 24))
+            out.alpha_composite(bg.resize((164, 44), Image.NEAREST), (6 + 78 * 5 + 20, yy))
+    p = OUT / "contact_f01.png"
+    out.save(p)
+    print("wrote", p.relative_to(REPO))
+
+
+def copy():
+    """Byte copies of the icons into game/art/fable/skills/ (test_skill_art compares md5)."""
+    GAME.mkdir(parents=True, exist_ok=True)
+    for sid in ICONS:
+        shutil.copyfile(OUT / f"{sid}_f01.png", GAME / f"{sid}_f01.png")
+    print("copied", len(ICONS), "icons to", GAME.relative_to(REPO))
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 else "all"
+    built = icons()
+    if what in ("sheet", "all"):
+        sheet(built)
+    if "--copy" in sys.argv:
+        copy()

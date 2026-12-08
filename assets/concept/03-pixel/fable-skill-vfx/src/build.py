@@ -1,0 +1,104 @@
+# 2-3 새 화풍 스킬 효과(● R73). 입력은 src/raw/<이름>.png|.json(PixelLab vfx_workbench 내보내기, 칸 격자 + 칸 목록. id·레시피는 ../prompts.md),
+# 출력은 ../<이름>_f01.png: 칸을 순서대로 가로 한 줄로 이어 붙인 띠(칸 크기 그대로, 픽셀은 바이트 그대로 옮긴다).
+# 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py [strips|all] [--copy]   (all = 띠 + 대조표)
+# 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/vfx/로 복사한다(--copy, test_skill_art가 md5와 칸 수를 확인).
+# sheet: 효과마다 칸을 1배(어두운 바닥과 풀밭)와 3배로 ../contact_f01.png.
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Build the fable skill effect strips from the PixelLab vfx_workbench exports in src/raw/."""
+import json, shutil, sys
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+
+SRC = Path(__file__).parent
+RAW = SRC / "raw"
+OUT = SRC.parent
+REPO = OUT.parents[3]
+GAME = REPO / "game" / "art" / "fable" / "skills" / "vfx"
+FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
+# Strip name -> what it is (the order of the contact sheet; SkillVfx.SHEETS in game/combat/skill_vfx.gd has the same names).
+EFFECTS = {
+    "taunt": "도발 r64", "taunt_wide": "도발 r112 (이단 무리)", "slam": "땅 울리기 r40", "heal": "치유", "oath": "수호의 맹세 r64",
+    "holy": "성광 폭발 r24", "rain_land": "화살비 착탄 r32", "rocks_land": "낙석 착탄 r28", "crush": "내려치기 28/120",
+    "heavy": "내리찍기 24/90", "sweep": "휩쓸기 26/240", "shield_break": "보호막 깨짐", "fire_out": "불 꺼짐 r20",
+    "daze": "긴 기절", "stun_stars": "기절 별(반복)", "rain_warn": "화살비 예고 r32", "rocks_warn": "낙석 예고 r28",
+    "blessing": "축복 r64(반복)", "mist": "회복 안개 r32(반복)",
+}
+DARK = (26, 23, 20, 255)
+GRASS = (92, 122, 54, 255)
+
+
+def frames_of(name):
+    meta = json.loads((RAW / f"{name}.json").read_text(encoding="utf-8"))
+    sheet = Image.open(RAW / f"{name}.png").convert("RGBA")
+    out = []
+    for f in meta["frames"]:
+        r = f["frame"]
+        out.append(sheet.crop((r["x"], r["y"], r["x"] + r["w"], r["y"] + r["h"])))
+    return out
+
+
+def strip(name):
+    fr = frames_of(name)
+    w, h = fr[0].size
+    img = Image.new("RGBA", (w * len(fr), h), (0, 0, 0, 0))
+    for i, f in enumerate(fr):
+        img.paste(f, (i * w, 0))
+    return img, len(fr), w, h
+
+
+def build_strips(copy):
+    rows = []
+    for name in EFFECTS:
+        img, n, w, h = strip(name)
+        dst = OUT / f"{name}_f01.png"
+        img.save(dst)
+        rows.append((name, n, w, h))
+        if copy:
+            GAME.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(dst, GAME / dst.name)
+    for name, n, w, h in rows:
+        print(f"{name}: {n} frames, cell {w}x{h}")
+
+
+def contact():
+    font = ImageFont.truetype(str(FONT), 12)
+    blocks = []
+    for name, label in EFFECTS.items():
+        fr = frames_of(name)
+        w, h = fr[0].size
+        z = 3 if w <= 80 else (2 if w <= 150 else 1)
+        bw = max(len(fr) * (w + 4), len(fr) * (w * z + 4))
+        block = Image.new("RGBA", (bw + 8, 16 + h + 4 + h + 4 + h * z + 8), (40, 36, 32, 255))
+        d = ImageDraw.Draw(block)
+        d.text((4, 2), f"{name}  {label}  ({len(fr)}x {w}x{h})", font=font, fill=(239, 227, 198, 255))
+        y = 16
+        for bg in (DARK, GRASS):
+            for i, f in enumerate(fr):
+                tile = Image.new("RGBA", (w, h), bg)
+                tile.alpha_composite(f)
+                block.paste(tile, (4 + i * (w + 4), y))
+            y += h + 4
+        for i, f in enumerate(fr):
+            tile = Image.new("RGBA", (w, h), DARK)
+            tile.alpha_composite(f)
+            block.paste(tile.resize((w * z, h * z), Image.NEAREST), (4 + i * (w * z + 4), y))
+        blocks.append(block)
+    W = max(b.width for b in blocks)
+    H = sum(b.height + 4 for b in blocks)
+    sheet = Image.new("RGBA", (W, H), (20, 18, 16, 255))
+    y = 0
+    for b in blocks:
+        sheet.paste(b, (0, y))
+        y += b.height + 4
+    sheet.save(OUT / "contact_f01.png")
+    print("contact", sheet.size)
+
+
+if __name__ == "__main__":
+    what = sys.argv[1] if len(sys.argv) > 1 and not sys.argv[1].startswith("--") else "all"
+    build_strips("--copy" in sys.argv)
+    if what == "all":
+        contact()
