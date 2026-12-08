@@ -1,0 +1,36 @@
+{
+  "group_id": "fd6ed1d2-09b0-4f5e-87bc-1fa8061da047",
+  "states": [
+    {
+      "character": {
+        "id": "545591c2-4caf-4f67-9095-ca6506edc69c",
+        "name": "Idle",
+        "prompt": "small round fluffy ash-grey owl bird standing upright on two short yellow legs, soot-dark speckled grey feathers, wings folded at its sides, pale grey heart-shaped face disc, big round amber eyes, tiny beak, small ear tufts, plump egg-shaped body, an animal, no arms, thick warm dark brown outline, chunky flat shading",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "custom",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-08T18:44:02.182055+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-08T18:45:47.090868"
+}

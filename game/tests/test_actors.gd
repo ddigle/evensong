@@ -254,11 +254,13 @@ func _check_fable() -> void:
 	var src_dir: String = repo.path_join("assets/concept/04-env/fable-surface")
 	# 2-3 (● R70): the altar, the dungeon entrance and the crops come from fable-structures (its src/build.py --copy)
 	var structures_dir: String = repo.path_join("assets/concept/04-env/fable-structures")
+	# 2-3: the creatures and the merchant come from 03-pixel/fable-creatures (its src/build.py --copy)
+	var creatures_dir: String = repo.path_join("assets/concept/03-pixel/fable-creatures")
 	var files: int = 0
 	for f: String in DirAccess.get_files_at(ArtStyle.DIR):
 		if f.ends_with(".png") or f.ends_with(".json"):
 			files += 1
-			for dir: String in [src_dir, structures_dir]:
+			for dir: String in [src_dir, structures_dir, creatures_dir]:
 				var src: String = dir.path_join(f)
 				if FileAccess.file_exists(src):
 					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])

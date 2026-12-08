@@ -1,0 +1,36 @@
+{
+  "group_id": "02940255-6a09-4744-8db6-97f33d6ff89d",
+  "states": [
+    {
+      "character": {
+        "id": "7aea75fa-7e50-43d2-85f4-c36065f99ca2",
+        "name": "Idle",
+        "prompt": "small chibi travelling pilgrim merchant, two heads tall, big round head with a friendly smiling face and a short dark brown beard, wide-brimmed mustard-ochre felt pilgrim hat, deep russet-red travelling cloak over a mustard-yellow scarf, a big wooden-frame backpack piled with cloth bundles and a small copper pot, sturdy dark brown boots, empty hands, no weapon, thick dark brown outline, chunky flat shading, cozy warm colours",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-08T18:37:39.445330+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-08T18:39:58.650461"
+}

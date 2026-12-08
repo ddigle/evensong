@@ -6,6 +6,7 @@ extends Node2D
 ## the game goes on behind it (no pause).
 ##   - Header: entries registered / all of them (the HUD's 3x5 digits), a gold underline.
 ##   - One cell per Config.COLLECTION_ENTRIES row: the creature (CreatureView.icon: its east standing picture from the PixelLab 16차 sheet,
+##     or with the new set (2-3, ArtStyle.fable) its fable-creatures sheet,
 ##     cropped to what is drawn; M11 creature art made the cell CELL 40 px, from 30, so the silver stag's 37 x 36 fits) or the item (ItemIcons) once registered,
 ##     its dark silhouette until then, and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). A "kills" entry has a pip per
 ##     kill it needs.
@@ -35,8 +36,9 @@ const SLASH: Array = ["001", "001", "010", "100", "100"]
 const BENEFITS: Array[StringName] = [&"class", &"all", &"world"]
 const BENEFIT_MAPS: Dictionary[StringName, StringName] = {&"class": &"benefit_class", &"all": &"benefit_all", &"world": &"benefit_world"}
 
-static var _pictures: Dictionary[StringName, ImageTexture] = {}
-static var _shadows: Dictionary[StringName, ImageTexture] = {}
+## The pictures and silhouettes per entry, key "<set>/<id>" (2-3: a creature's picture is its set's, CreatureView.icon).
+static var _pictures: Dictionary[String, ImageTexture] = {}
+static var _shadows: Dictionary[String, ImageTexture] = {}
 static var _marks: Dictionary[StringName, ImageTexture] = {}
 
 var collection: Collection
@@ -92,17 +94,22 @@ static func shadow_of(img: Image) -> Image:
 
 
 static func picture_texture(row: Dictionary) -> ImageTexture:
-	var id: StringName = row["id"]
-	if not _pictures.has(id):
-		_pictures[id] = ImageTexture.create_from_image(picture_of(row))
-	return _pictures[id]
+	var key: String = _key(row)
+	if not _pictures.has(key):
+		_pictures[key] = ImageTexture.create_from_image(picture_of(row))
+	return _pictures[key]
 
 
 static func shadow_texture(row: Dictionary) -> ImageTexture:
-	var id: StringName = row["id"]
-	if not _shadows.has(id):
-		_shadows[id] = ImageTexture.create_from_image(shadow_of(picture_of(row)))
-	return _shadows[id]
+	var key: String = _key(row)
+	if not _shadows.has(key):
+		_shadows[key] = ImageTexture.create_from_image(shadow_of(picture_of(row)))
+	return _shadows[key]
+
+
+## 2-3: an entry's cache key: its id under the picture set (ArtStyle.fable).
+static func _key(row: Dictionary) -> String:
+	return "%s/%s" % ["fable" if ArtStyle.fable else "old", row["id"]]
 
 
 static func mark_texture(which: StringName) -> ImageTexture:

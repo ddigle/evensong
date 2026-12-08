@@ -1,0 +1,89 @@
+{
+  "group_id": "0ce1c3b6-9c29-4d92-bab6-613085c4338d",
+  "states": [
+    {
+      "character": {
+        "id": "d7d3a45e-5e08-46e4-ad10-3afbfc8b4f0c",
+        "name": "Idle",
+        "prompt": "small magical rare fox, bright copper-orange fur with a cream chest and black legs, pointed ears, big bushy tail held up and curled forward whose tip is a small glowing lantern: a bright yellow-gold flame ball at the end of the tail, standing on all four legs, thick warm dark brown outline, chunky flat shading, few colours",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "dog",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-08T18:37:39.069636+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {
+          "walk": {
+            "north": [
+              "Idle/animations/walk/north/frame_000.png",
+              "Idle/animations/walk/north/frame_001.png",
+              "Idle/animations/walk/north/frame_002.png",
+              "Idle/animations/walk/north/frame_003.png",
+              "Idle/animations/walk/north/frame_004.png",
+              "Idle/animations/walk/north/frame_005.png"
+            ],
+            "east": [
+              "Idle/animations/walk/east/frame_000.png",
+              "Idle/animations/walk/east/frame_001.png",
+              "Idle/animations/walk/east/frame_002.png",
+              "Idle/animations/walk/east/frame_003.png",
+              "Idle/animations/walk/east/frame_004.png",
+              "Idle/animations/walk/east/frame_005.png"
+            ],
+            "south": [
+              "Idle/animations/walk/south/frame_000.png",
+              "Idle/animations/walk/south/frame_001.png",
+              "Idle/animations/walk/south/frame_002.png",
+              "Idle/animations/walk/south/frame_003.png",
+              "Idle/animations/walk/south/frame_004.png",
+              "Idle/animations/walk/south/frame_005.png"
+            ]
+          },
+          "walk_sk": {
+            "east": [
+              "Idle/animations/walk_sk/east/frame_000.png",
+              "Idle/animations/walk_sk/east/frame_001.png",
+              "Idle/animations/walk_sk/east/frame_002.png",
+              "Idle/animations/walk_sk/east/frame_003.png",
+              "Idle/animations/walk_sk/east/frame_004.png",
+              "Idle/animations/walk_sk/east/frame_005.png"
+            ],
+            "north": [
+              "Idle/animations/walk_sk/north/frame_000.png",
+              "Idle/animations/walk_sk/north/frame_001.png",
+              "Idle/animations/walk_sk/north/frame_002.png",
+              "Idle/animations/walk_sk/north/frame_003.png",
+              "Idle/animations/walk_sk/north/frame_004.png",
+              "Idle/animations/walk_sk/north/frame_005.png"
+            ],
+            "south": [
+              "Idle/animations/walk_sk/south/frame_000.png",
+              "Idle/animations/walk_sk/south/frame_001.png",
+              "Idle/animations/walk_sk/south/frame_002.png",
+              "Idle/animations/walk_sk/south/frame_003.png",
+              "Idle/animations/walk_sk/south/frame_004.png",
+              "Idle/animations/walk_sk/south/frame_005.png"
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-08T18:51:58.887533"
+}
