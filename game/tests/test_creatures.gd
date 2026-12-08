@@ -33,6 +33,7 @@ const RARE_KINDS: int = 3
 func run() -> Array[String]:
 	_check_table()
 	_check_sheets()
+	_check_fable_sheets()
 	_check_spawn_rules()
 	_check_spawn_refusals()
 	_check_caps_and_respawn()
@@ -50,6 +51,7 @@ func run() -> Array[String]:
 	_check_streams_unchanged()
 	_check_ignored_by_heretics()
 	_check_view()
+	_check_fable_view()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -310,6 +312,158 @@ func _check_sheets() -> void:
 	check(CreatureView.height_of(&"deer") > 20, "the deer is large")
 	for k2: StringName in SHEET_CELLS:
 		check(CreatureView.height_of(&"silver_stag") >= CreatureView.height_of(k2), "the silver stag is the tallest (%s)" % k2)
+
+
+## 2-3 (● R70 새 화풍): the new set's cells (fable-creatures prompts.md, src/build.py), written out here, and how tall the new body stands at
+## the least (body_f01_idle: 17 px south, 18 east and north).
+const FABLE_SHEET_CELLS: Dictionary[StringName, Vector2i] = {&"hare": Vector2i(16, 16), &"deer": Vector2i(24, 24),
+	&"lamp_fox": Vector2i(32, 20), &"silver_stag": Vector2i(24, 32), &"ash_owl": Vector2i(12, 16)}
+const FABLE_PLAYER_SHORTEST: int = 17
+
+
+## Every cell of kind `k` in the new set, read here from the PNGs (the same indices as _cells_of).
+static func _fable_cells_of(k: StringName) -> Array[Image]:
+	var cell: Vector2i = FABLE_SHEET_CELLS[k]
+	var rot: Image = LightGen.to_rgba8((load("res://art/fable/%s_f01_rotations.png" % k) as Texture2D).get_image())
+	var walk: Image = LightGen.to_rgba8((load("res://art/fable/%s_f01_walk.png" % k) as Texture2D).get_image())
+	var out: Array[Image] = []
+	for r: int in 3:
+		out.append(rot.get_region(Rect2i(Vector2i(r * cell.x, 0), cell)))
+		for f: int in 6:
+			out.append(walk.get_region(Rect2i(Vector2i(f * cell.x, r * cell.y), cell)))
+	return out
+
+
+## 2-3: the new set keeps the old layout contract (one row of four standing cells, three walk rows of six, feet on the bottom row, west =
+## east mirrored, every walk frame unlike the next), CreatureView reads it by the set it is asked for (the old set's cells, heights and
+## corpses stay as they were: _check_sheets), and its kinds stand at the new body's scale: the hare and the owl shorter than the new body,
+## the deer and the stag taller, the stag the tallest. The hit boxes are the rules' (Config.CREATURES) and stay the old pictures' size:
+## their box against these pictures is noted, not checked.
+func _check_fable_sheets() -> void:
+	check_eq(CreatureView.FABLE_CELLS.keys(), Config.CREATURES.keys(), "fable: a cell for every kind, in the table's order")
+	check_eq(CreatureView.FABLE_ROTATIONS.keys(), Config.CREATURES.keys(), "fable: a rotations sheet for every kind")
+	check_eq(CreatureView.FABLE_WALKS.keys(), Config.CREATURES.keys(), "fable: a walk sheet for every kind")
+	for k: StringName in FABLE_SHEET_CELLS:
+		var cell: Vector2i = FABLE_SHEET_CELLS[k]
+		check_eq(CreatureView.cell_size(k, true), cell, "fable %s: its cell" % k)
+		check_eq(CreatureView.cell_size(k, false), SHEET_CELLS[k], "old %s: its cell unchanged" % k)
+		check_eq(cell.x % 4 + cell.y % 4, 0, "fable %s: a cell of whole 4 px" % k)
+		var rot_tex: Texture2D = load("res://art/fable/%s_f01_rotations.png" % k) as Texture2D
+		var walk_tex: Texture2D = load("res://art/fable/%s_f01_walk.png" % k) as Texture2D
+		check(rot_tex != null and rot_tex == CreatureView.FABLE_ROTATIONS[k] and rot_tex == CreatureView.sheet(k, CreatureSim.STAND, true),
+			"fable %s: the rotations sheet loads (the view's)" % k)
+		check(walk_tex != null and walk_tex == CreatureView.FABLE_WALKS[k] and walk_tex == CreatureView.sheet(k, 0, true),
+			"fable %s: the walk sheet loads (the view's)" % k)
+		if rot_tex == null or walk_tex == null:
+			continue
+		check_eq(Vector2i(rot_tex.get_size()), Vector2i(cell.x * 4, cell.y), "fable %s: one row of four standing cells" % k)
+		check_eq(Vector2i(walk_tex.get_size()), Vector2i(cell.x * 6, cell.y * 3), "fable %s: three rows of six frames" % k)
+		var cells: Array[Image] = _fable_cells_of(k)
+		var top: int = cell.y
+		for r: int in 3:
+			var stand: Image = cells[r * 7]
+			check_eq(CreatureView.image(k, r, CreatureSim.STAND, true).get_data(), stand.get_data(), "fable %s %d: image() standing" % [k, r])
+			check(_opaque(stand) > 40, "fable %s %d: the standing picture draws something" % [k, r])
+			check_eq(_last_row(stand), cell.y - 1, "fable %s %d: standing, the feet on the bottom row" % [k, r])
+			top = mini(top, _first_row(stand))
+			var lowest: int = -1
+			for f: int in 6:
+				var img: Image = cells[r * 7 + 1 + f]
+				check_eq(CreatureView.image(k, r, f, true).get_data(), img.get_data(), "fable %s %d: image() walk frame %d" % [k, r, f])
+				check(_opaque(img) > 40, "fable %s %d: walk frame %d draws something" % [k, r, f])
+				check_between(_last_row(img), cell.y - 3, cell.y - 1, "fable %s %d: walk frame %d's feet within 2 px of the floor" % [k, r, f])
+				lowest = maxi(lowest, _last_row(img))
+				top = mini(top, _first_row(img))
+				var next: Image = cells[r * 7 + 1 + (f + 1) % 6]
+				check(img.get_data() != next.get_data(), "fable %s %d: walk frame %d differs from the next" % [k, r, f])
+			check_eq(lowest, cell.y - 1, "fable %s %d: walking, the feet on the bottom row" % [k, r])
+		var rot: Image = LightGen.to_rgba8(rot_tex.get_image())
+		var east: Image = rot.get_region(Rect2i(Vector2i(cell.x, 0), cell))
+		east.flip_x()
+		check_eq(_drawn_diff(rot.get_region(Rect2i(Vector2i(3 * cell.x, 0), cell)), east), 0, "fable %s: the sheet's west = east mirrored" % k)
+		check_eq(CreatureView.height_of(k, true), cell.y - top, "fable %s: its height = the tallest of its 21 cells" % k)
+		check_eq(CreatureView.picture_offset(k, true), Vector2i(-cell.x / 2, -cell.y), "fable %s: bottom middle on the feet" % k)
+		var turned: Image = cells[0].duplicate() as Image
+		turned.rotate_90(CLOCKWISE)
+		turned = turned.get_region(turned.get_used_rect())
+		var corpse: Image = CreatureView.corpse_image(k, true)
+		check_eq(_drawn_diff(corpse, turned) if corpse.get_size() == turned.get_size() else -1, 0, "fable %s: the corpse = the south picture on its side" % k)
+		check(CreatureView.corpse_texture(k, true) != CreatureView.corpse_texture(k, false), "fable %s: its own corpse texture" % k)
+		check_eq(CreatureView.icon(k, true).get_size(), cells[7].get_used_rect().size, "fable %s: the panel's picture = the east one, cropped" % k)
+		var c: CreatureSim = CreatureSim.new()
+		c.kind = k
+		note("fable %s: picture %d px tall, east %d / south %d px wide; the rules' hit box %d tall, %d wide" % [k, CreatureView.height_of(k, true),
+			cells[7].get_used_rect().size.x, cells[0].get_used_rect().size.x, int(c.num_f("hit_height_px")), int(c.num_f("hit_radius_px") * 2.0)])
+	# Beside the new body (17-18 px): prey and the owl smaller, the deer and the stag taller, the stag the tallest.
+	check(CreatureView.height_of(&"hare", true) < FABLE_PLAYER_SHORTEST, "fable: the hare is shorter than the new body")
+	check(CreatureView.height_of(&"ash_owl", true) < FABLE_PLAYER_SHORTEST, "fable: the owl is shorter than the new body")
+	check(CreatureView.height_of(&"deer", true) > FABLE_PLAYER_SHORTEST, "fable: the deer is taller than the new body")
+	check(CreatureView.height_of(&"hare", true) < CreatureView.height_of(&"deer", true), "fable: the hare is smaller than the deer")
+	for k2: StringName in FABLE_SHEET_CELLS:
+		check(CreatureView.height_of(&"silver_stag", true) >= CreatureView.height_of(k2, true), "fable: the silver stag is the tallest (%s)" % k2)
+		check(CreatureView.height_of(k2, true) < CreatureView.height_of(k2, false), "fable %s: smaller than its old picture" % k2)
+	# The default set is ArtStyle.fable's.
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	check_eq(CreatureView.cell_size(&"deer"), FABLE_SHEET_CELLS[&"deer"], "the default set follows ArtStyle.fable (on)")
+	ArtStyle.fable = false
+	check_eq(CreatureView.cell_size(&"deer"), SHEET_CELLS[&"deer"], "the default set follows ArtStyle.fable (off)")
+	ArtStyle.fable = was
+
+
+## 2-3: a creature drawn with the new set: its fable cells standing and walking, bottom middle on the feet, the bar BAR_GAP px over its
+## tallest fable picture, the fable corpse; the ring is the rules' (glow_pixels: the hit box, the same with either set); the collection
+## panel's picture is the set's (each set cached apart).
+func _check_fable_view() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var c: CreatureSim = CreatureSim.new()
+	c.kind = &"deer"
+	c.id = 4
+	c.hp = c.hp_max()
+	c.pos = Vector2(100.0, 200.0)
+	var v: CreatureView = CreatureView.new()
+	_nodes.append(v)
+	var cell: Vector2i = FABLE_SHEET_CELLS[&"deer"]
+	c.facing = RigData.Dir.EAST
+	v.show_sim(c)
+	check(v.body.texture == CreatureView.FABLE_ROTATIONS[&"deer"], "fable deer: standing, its rotations sheet")
+	check_eq(v.body.region_rect, Rect2(cell.x, 0, cell.x, cell.y), "fable deer: the east standing cell")
+	check_eq(v.body.position, Vector2(-cell.x / 2, -cell.y), "fable deer: bottom middle on the feet")
+	c.walking = true
+	c.state = CreatureSim.State.WANDER
+	c.clock = CreatureSim.WALK_FRAME_TICKS * 3
+	c.facing = RigData.Dir.NORTH
+	v.show_sim(c)
+	check(v.body.texture == CreatureView.FABLE_WALKS[&"deer"] and v.body.region_rect == Rect2(3 * cell.x, 2 * cell.y, cell.x, cell.y),
+		"fable deer: walking north, frame 3")
+	for k: StringName in FABLE_SHEET_CELLS:
+		var s: Vector2i = FABLE_SHEET_CELLS[k]
+		var hurt: CreatureSim = CreatureSim.new()
+		hurt.kind = k
+		hurt.hp = 1
+		v.show_sim(hurt)
+		var highest: int = 0
+		for img: Image in _fable_cells_of(k):
+			highest = mini(highest, -s.y + _first_row(img))
+		check_eq(v._bar_top + CreatureView.BAR_HEIGHT + 1, highest - 1 - CreatureView.BAR_GAP, "fable %s: the bar %d px over its tallest picture" % [k,
+			CreatureView.BAR_GAP])
+		var fable_ring: Array[Vector2i] = CreatureView.glow_pixels(k, 0)
+		ArtStyle.fable = false
+		check_eq(fable_ring, CreatureView.glow_pixels(k, 0), "fable %s: the ring is the rules' (the same with either set)" % k)
+		ArtStyle.fable = true
+	c.state = CreatureSim.State.DEAD
+	c.hp = 0
+	c.walking = false
+	v.show_sim(c)
+	check(v.body.texture == CreatureView.corpse_texture(&"deer", true) and not v.body.region_enabled, "fable deer: its corpse")
+	var row: Dictionary = {"id": &"c_deer_test", "what": &"deer", "how": "creature"}
+	var fable_pic: Image = CollectionPanel.picture_texture(row).get_image()
+	ArtStyle.fable = false
+	var old_pic: Image = CollectionPanel.picture_texture(row).get_image()
+	check_eq(fable_pic.get_size(), CreatureView.icon(&"deer", true).get_size(), "the panel: the new set's deer")
+	check_eq(old_pic.get_size(), CreatureView.icon(&"deer", false).get_size(), "the panel: the old set's deer (cached apart)")
+	ArtStyle.fable = was
 
 
 # --- spawning -----------------------------------------------------------------------------------------

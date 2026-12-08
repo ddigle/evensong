@@ -1,0 +1,56 @@
+# fable-creatures — 새 화풍 지상 생물 다섯·순례 상인 (2-3, ● R70)
+
+16차(생물)와 15차(상인)를 새 화풍으로, 새 몸(약 17 px)에 맞는 크기로 다시 그렸다. `ArtStyle.fable`일 때만 쓰고 기존 세트는 바이트 그대로다. 맞는 상자·고리·올가미(규칙, `Config.CREATURES`)는 그대로다.
+
+- 도구: PixelLab MCP(`create_character_pro_flash`, `animate_character`). 이 작업은 59 generations(2026-12-09, 아래 표의 합). 같은 시간 계정 잔액은 1123 → 1034(89)이고, 나머지 30은 함께 돌던 다른 작업(아이템 아이콘)의 것으로 본다(확인은 안 함). 다운로드 URL은 적지 않는다
+- 원본: `src/<종류>/`(`src/fetch.py`가 받은 캐릭터 ZIP 그대로, `metadata.json`에 프롬프트와 id가 있다). 게임 파일은 `src/build.py`가 이 폴더에 만들고 `--copy`로 `game/art/fable/`에 바이트 복사한다(test_actors가 md5 확인)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build.py all --copy` → Godot `--import`. 칸 크기(CELLS 출력)가 바뀌면 `CreatureView.FABLE_CELLS`와 test_creatures의 `FABLE_SHEET_CELLS`도 바꾼다
+- 레퍼런스는 우리 그림만: style_image는 새 몸(`game/art/fable/body_f01_idle.png` 남쪽 첫 칸, PixelLab 캐릭터 `fe8931d5-72c3-4e57-b018-056e8cc1c8b9`)을 24·20·16 캔버스로 자른 것. 팔레트는 북극성 `04-env/fable-draft/village_front_v01.png`의 색 + 마을에 없는 야생 색(build.py `WILD`)
+- 비교: `creatures_f01_compare.png`(줄 1 옛 그림, 줄 2 새 그림, 줄 3 새 그림 + 규칙의 맞는 상자 점선. 새 화풍 풀 위, 새 몸 옆, 동쪽 서기, HP 막대·고리 포함, 3배. `_1x`는 1배), `creatures_f01_preview.gif`(걷기 남·동·서·북 + 상인 숨쉬기, 2배). 게임 화면: `game/shots/fable_creatures_day.png`, `game/shots/fable_merchant_day.png`(`--fable-art --time=day`)
+
+## 1. 생성
+
+공통 꼬리: "thick warm dark brown outline, chunky flat shading, few colours". `view: low top-down`, `seed: 1`(크기를 준 것만).
+
+| 것 | character id (group) | 방법 | gen |
+|---|---|---|---|
+| 토끼 | `503962f4-53ae-404d-ab6e-329018e3ed27` (`9d452a93`) | first_frame `src/hare_first16.png` + template cat, 회전 1 + walk-6-frames 3 | 4 |
+| 사슴 | `bed715ab-8481-46fb-99ec-e8a50c3c849f` (`585d99bb`) | 24 px, horse, 6 + walk-6-frames 3 | 9 |
+| 은빛 수사슴 | `20a444fe-9fb5-4926-9b63-080dc36d5873` (`223fb3a2`) | 32 px, horse, 6 + walk-6-frames 3 | 9 |
+| 등불 여우 | `d7d3a45e-5e08-46e4-ad10-3afbfc8b4f0c` (`0ce1c3b6`) | 20 px, dog, 6 + walk 템플릿 3(안 씀) + walk_sk skeleton-v3 9 | 18 |
+| 재 올빼미 | `545591c2-4caf-4f67-9095-ca6506edc69c` (`fd6ed1d2`) | first_frame `src/ash_owl_first16.png`(owl_first.py 손그림) + custom, 회전 1. 걷기는 스크립트 | 1 |
+| 순례 상인 | `7aea75fa-7e50-43d2-85f4-c36065f99ca2` (`02940255`) | 24 px, mannequin, 6. 숨쉬기는 스크립트 | 6 |
+| 버림 | 토끼 24 px `e09f2b90-827f-42cb-9baa-4fda24929ad2` (`9b067dfb`, `src/hare24`), 토끼 16 px `9edce02f-77fd-4c44-a928-0e462ed2328b` | 24 px는 19 px로 커서 남쪽만 첫 그림 재료(줄을 덜어 9x12). 16 px는 17 px에 주황·잡티 | 12 |
+
+프롬프트(앞부분, 꼬리 생략):
+- 토끼: "small cute wild hare, warm brown fur with a cream belly, long upright ears with dark tips, short fluffy white tail, small black eye, standing on all four legs"
+- 사슴: "slender young deer (a doe), warm tawny-brown coat with a cream belly and a few small white spots on its back, white tail patch, big dark eye, small black nose, no antlers, standing on all four legs"
+- 수사슴: "majestic rare silver stag, shining silvery white-grey coat with cool blue-grey shading, pale ivory chest, large branching antlers that glow soft pale gold, dark hooves, calm noble face, standing on all four legs, a sacred animal"
+- 여우: "small magical rare fox, bright copper-orange fur with a cream chest and black legs, pointed ears, big bushy tail held up and curled forward whose tip is a small glowing lantern: a bright yellow-gold flame ball at the end of the tail, standing on all four legs"
+- 올빼미: "small round fluffy ash-grey owl bird standing upright on two short yellow legs, soot-dark speckled grey feathers, wings folded at its sides, pale grey heart-shaped face disc, big round amber eyes, tiny beak, small ear tufts, plump egg-shaped body, an animal, no arms"
+- 상인: "small chibi travelling pilgrim merchant, two heads tall, big round head with a friendly smiling face and a short dark brown beard, wide-brimmed mustard-ochre felt pilgrim hat, deep russet-red travelling cloak over a mustard-yellow scarf, a big wooden-frame backpack piled with cloth bundles and a small copper pot, sturdy dark brown boots, empty hands, no weapon" (style 설명: "same pixel size, proportions (two heads tall, about 17 px)")
+
+## 2. 스크립트가 고친 것 (build.py)
+
+- 옛 배치 그대로: 회전 한 줄 네 칸(남·동·북·서, 서 = 동 반전), 걷기 세 줄 6장, 발은 칸 맨 아래 줄, 걷기 무게중심이 가운데 축. 칸(4의 배수): 토끼 16x16, 사슴 24x24, 여우 32x20, 수사슴 24x32, 올빼미 12x16. 상인은 몸 서기 배치(32 칸, 발 y 31)
+- 색: 북극성 + WILD로 맞추고(합 110 미만은 외곽선 #19100f), 1~2 px 잡티를 지우고, 밝은 가장자리에 외곽선
+- 사슴·수사슴: 회전 그림이 걷기와 다른 짐승(작은 뿔)이라 서기 = 걷기 0장
+- 올빼미(16차 "하얗게 나옴"): 색을 손으로(재 회색, 그을음 점, 호박색 눈). PixelLab 북쪽이 납작한 회색 덩어리로 4 px 떠 있어 북쪽도 손그림(owl_first.NORTH). 걷기는 깡충(발 줄 15,15,14,13,14,15). 흰 픽셀 0
+- 여우(16차 "등불 꼬리가 안 보임"): 템플릿 걷기는 꼬리 끝 금색을 잃어 skeleton-v3 걷기를 쓴다. 등불 금색 px: 서기 남·동·북 6·5·4, 걷기 남 2~6, 동 5~7, 북 0~4(북 2장은 0~1). 남쪽은 머리 고정을 하지 않는다(말린 꼬리가 머리 상자 안이라 그대로 붙는다)
+- 머리 고정(tools/art/style_b `find_offset`): 걷기 장의 머리를 서기 머리에 맞춘다. 맞지 않으면(차이 0.5 넘음) 그 장은 그대로
+- 상인 숨쉬기: 2·3장에서 위 55%를 1 px 내린다
+
+## 3. 크기와 수치
+
+새 몸 17~18 px 옆: 토끼 14(남 12), 올빼미 16(서기 12~14), 여우 20(동 15 높이·22 폭), 사슴 23, 수사슴 30(남 26, 동 25, 북 29~30), 상인 19.
+걷기 머리 쪽 절반이 장마다 바뀌는 비율(facestab, `build.py stats`): 토끼 남·동·북 56·17·27%, 사슴 14·19·15%, 여우 62·43·0%(남쪽은 머리 위 말린 꼬리), 수사슴 31·60·67%, 올빼미 0%(깡충).
+`tools/art/walkstats.py`의 stats(몸통 움직임 / 발 퍼짐): 토끼 43·41·62% / 0~1 px, 사슴 75·61·54% / 1~3 px, 여우 38·62·39% / 0~1 px, 수사슴 75·49·63% / 0~3 px, 올빼미 20~27% / 2 px(깡충).
+
+## 남은 흠
+
+- 규칙의 맞는 상자와 포획 고리는 옛 그림 크기라 새 그림보다 1.2~1.5배 크다(높이: 토끼 20 대 14, 사슴 34 대 23, 수사슴 42 대 30, 여우 23 대 20, 올빼미 22 대 16). 규칙이라 바꾸지 않았다
+- HP 막대는 그 종류의 가장 높은 그림 위에 고정이라 낮은 쪽에서 떠 보인다: 수사슴 남·동 4~5 px(북쪽 뿔이 높다), 여우 동·서 5~6 px(남쪽 말린 꼬리가 높다), 올빼미 서기 2~4 px(깡충이 높다)
+- 걷기는 생성 그대로라 머리 쪽이 많이 바뀌는 줄이 있다: 수사슴 동·북 60~67%, 여우 남(꼬리)·동 62·43%, 토끼 남 56%. 수사슴 걷기는 템플릿 그대로(서기를 걷기 0장으로 바꿨다). 여우를 고친 skeleton-v3 걷기(9 gen)로 다시 받을 수 있다
+- 수사슴 뿔의 "빛"은 금색 칠이지 광원이 아니다
+- 여우 북쪽 걷기 2장은 등불이 몸에 가려 0~1 px다
+- 올빼미 걷기는 날개 없이 깡충만, 상인 숨쉬기는 1 px 내림뿐이다
