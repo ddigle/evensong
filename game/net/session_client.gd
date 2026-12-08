@@ -294,7 +294,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.edit_log.base = w.edit_position
 	# Diagnostic only: would this machine's generator have made the host's seed world? (The seed
 	# comes with the snapshot.)
-	s.generator_hash = SurfaceGen.generate(data.world_seed, data.size).content_hash()
+	s.generator_hash = SurfaceGen.generate(data.world_seed, data.size, Village.present(data)).content_hash()
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	for info: NetProtocol.PlayerInfo in w.players:

@@ -1,0 +1,409 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+"""Start village (game-concept §14 2-2c, ● R68): the front-village scene as a stamp for the surface map.
+
+Input: ../village_ext_v01.png (village_front_v01 at (0, 80) of a 554x400 canvas, cut buildings completed with PixelLab, prompts.md),
+the dev scene's pieces in ../../fable-draft/village_front (props, layout.json, tiles, rb/ts_*.json corner metadata).
+Output (this folder's parent): layout.json + props/*.png + tiles/*.png + decor.png; --copy also byte-copies them to game/art/village/.
+
+Coordinates: canvas px = scene px + (32, 80) (village_ext_v01 is padded 32 px on the left here). The scene's terrain vertices sit at
+scene (16i - 2, 16j) (fable-draft compose.py), so canvas vertex (i', j') is at (16i' - 2, 16j') with i' = i + 2, j' = j + 5. In the game a vertex is a world cell (its centre is the tile corner of the
+dual grid), so village px = canvas px + (10, 8), measured from the top-left corner of the village's cell (0, 0).
+
+  uv run -q --python 3.14.6 assets/concept/04-env/start-village/src/build.py [--copy] [--debug=<png>]
+"""
+import colorsys
+import json, shutil, sys
+from collections import deque
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+SRC = Path(__file__).parent
+OUT = SRC.parent
+DRAFT = OUT.parent / "fable-draft" / "village_front"
+GAME = OUT.parents[3] / "game" / "art" / "village"
+DX, DY = 32, 80  # the scene's top-left on the canvas: the picture is padded 32 px on the left (two columns where the road ends)
+_ext = Image.open(OUT / "village_ext_v01.png").convert("RGBA")
+EXT = Image.new("RGBA", (_ext.width + DX, _ext.height), _ext.getpixel((0, 0)))
+EXT.paste(_ext, (DX, 0))
+CW, CH = EXT.size  # 586 x 400
+SCENE = (DX, DY, DX + 458, DY + 256)
+SHIFT = (10, 8)  # canvas px -> village px
+COLS, ROWS = 37, 26  # vertices = village cells (x 16i - 2 up to 574, y 16j up to 400)
+ALTAR = (15, 15)  # top-left cell of the 3x3 altar: on the plaza in front of the chapel door (● R68)
+
+old = json.loads((DRAFT / "layout.json").read_text(encoding="utf-8"))
+
+# ---- terrain vertex map: the dev scene's (compose.py _terrain) moved down 5 rows, the stream ending in ponds above and below
+def scene_terrain():
+    rows, cols = 18, 32
+    T = [["g"] * cols for _ in range(rows)]
+    def put(t, j, i0, i1):
+        for i in range(i0, i1 + 1): T[j][i] = t
+    for j in range(rows): put("w", j, 19, 20)
+    put("d", 2, 22, 28); put("d", 9, 14, 15); put("d", 10, 14, 17); put("d", 10, 26, 26)
+    put("d", 11, 14, 17); put("d", 11, 22, 28); put("d", 12, 0, 11); put("d", 12, 14, 17)
+    put("c", 13, 0, 7); put("d", 13, 8, 15); put("c", 14, 0, 12); put("d", 14, 13, 14)
+    for j in (15, 16, 17): put("c", j, 0, 11); put("d", j, 12, 13)
+    return T
+
+V = [["g"] * COLS for _ in range(ROWS)]
+for j, row in enumerate(scene_terrain()):
+    for i, t in enumerate(row):
+        V[j + 5][i + 2] = t
+for j in range(2, 5): V[j][21] = V[j][22] = "w"           # the stream comes from a pond above the back houses
+for j in (1, 2):
+    for i in range(20, 24): V[j][i] = "w"
+for i in range(COLS):                                      # the cobble below the wall ends in a dirt strip, then grass
+    if V[22][i] in "cd": V[23][i] = "d"
+for j in range(23, 25):                                    # the stream runs on under the wall into a pond below
+    for i in range(20, 24): V[j][i] = "w"
+for j in range(ROWS):                                      # the left road and the cobble end in dirt, then grass
+    if V[j][2] in "cd": V[j][1] = "d"
+# the garden (2-2c, the person's choice): the dirt road in front of the well, inside the altar's light, becomes grass where the
+# start soil lies and fields can be tilled; where it meets the cobble a dirt edge joins them (a tile holds two ground kinds only)
+GARDEN = {(i, j) for j in range(17, 21) for i in range(9, 17)
+          if not (ALTAR[0] <= i < ALTAR[0] + 3 and ALTAR[1] <= j < ALTAR[1] + 3)}
+for i, j in GARDEN:
+    V[j][i] = "g"
+for j in range(ROWS):
+    for i in range(COLS):
+        if V[j][i] == "c" and any((i + a, j + b) in GARDEN for a in (-1, 0, 1) for b in (-1, 0, 1)):
+            V[j][i] = "d"
+PAIRS = {frozenset("dg"), frozenset("cg"), frozenset("cd"), frozenset("gw")}
+for j in range(ROWS - 1):
+    for i in range(COLS - 1):
+        cs = frozenset({V[j][i], V[j][i + 1], V[j + 1][i], V[j + 1][i + 1]})
+        assert len(cs) == 1 or cs in PAIRS, f"illegal tile {i},{j}: {set(cs)}"
+
+# ---- Wang table from the dev scene's tilesets (corner metadata of the PixelLab sets, rb/ts_*.json)
+LOWER_UPPER = {"dg": ("d", "g"), "cg": ("c", "g"), "cd": ("c", "d"), "wg": ("w", "g")}
+TABLE = {}
+for key, (lo, up) in LOWER_UPPER.items():
+    meta = json.loads((DRAFT / "src" / "rb" / f"ts_{key}.json").read_text(encoding="utf-8"))
+    for t in meta["tileset_data"]["tiles"]:
+        c, bb = t["corners"], t["bounding_box"]
+        corners = tuple(lo if c[k] == "lower" else up for k in ("NW", "NE", "SW", "SE"))
+        TABLE.setdefault(corners, (key, bb["x"] // 16, bb["y"] // 16))
+
+cells, drawn = [], set()
+for j in range(ROWS - 1):
+    for i in range(COLS - 1):
+        corners = (V[j][i], V[j][i + 1], V[j + 1][i], V[j + 1][i + 1])
+        if corners == ("g",) * 4:
+            continue  # the surface's own grass (GroundView) shows there, so a tilled cell is never hidden
+        key, ax, ay = TABLE[corners]
+        flip = len(set(corners)) == 1 and (i * 7 + j * 3) % 2 == 1
+        cells.append([i, j, key, ax, ay, int(flip)])
+        drawn.update({(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)})
+
+# ---- sprites: the dev scene's pieces, the cut ones completed from the extended picture
+def lum(p):
+    return 0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2]
+
+def ground(p, hue0=15):
+    """Grass, dirt, bush or leaf: a strong olive-to-brown hue from `hue0` degrees (a roof, a wall, stone and outline are not;
+    hue0 35 leaves out dirt and an orange roof too)."""
+    h, sat, v = colorsys.rgb_to_hsv(p[0] / 255, p[1] / 255, p[2] / 255)
+    return hue0 / 360 <= h <= 95 / 360 and sat >= 0.38 and v >= 0.12
+
+def edge_of(colour, dark):
+    """The flood's wall: dark outline, or (colour: True or the lowest grass hue) anything that is not ground (a piece whose
+    roof has no closed outline)."""
+    if colour:
+        hue0 = 15 if colour is True else colour
+        return lambda p: not ground(p, hue0)
+    return lambda p: lum(p) < dark
+
+def grow(name, box, dark=70, colour=False):
+    """The dev scene piece `name` plus what the extended picture adds to it outside the scene rectangle inside `box`
+    (canvas px): flood-fill from the box border through pixels that are not dark outline, keep what is enclosed and
+    8-connected to the old piece's pixels on the scene border."""
+    o = next(s for s in old["sprites"] if s["name"] == name)
+    piece = Image.open(DRAFT / "props" / f"{name}.png").convert("RGBA")
+    ox, oy = o["x"] + DX, o["y"] + DY
+    x0, y0, x1, y1 = box
+    x0, y0, x1, y1 = min(x0, ox), min(y0, oy), max(x1, ox + piece.width), max(y1, oy + piece.height)
+    w, h = x1 - x0, y1 - y0
+    out = Image.new("RGBA", (w, h)); out.paste(piece, (ox - x0, oy - y0))
+    src = EXT.load(); op = out.load()
+    def outside(cx, cy):
+        return not (SCENE[0] <= cx < SCENE[2] and SCENE[1] <= cy < SCENE[3])
+    stop = edge_of(colour, dark)
+    wall = [[stop(src[x0 + x, y0 + y]) for x in range(w)] for y in range(h)]
+    cleared = [[False] * w for _ in range(h)]
+    q = deque()
+    for x in range(w):
+        for y in (0, h - 1):
+            q.append((x, y))
+    for y in range(h):
+        for x in (0, w - 1):
+            q.append((x, y))
+    seen = set()
+    while q:
+        x, y = q.popleft()
+        if (x, y) in seen or not (0 <= x < w and 0 <= y < h):
+            continue
+        seen.add((x, y))
+        if wall[y][x] or op[x, y][3] or not outside(x0 + x, y0 + y):
+            continue
+        cleared[y][x] = True
+        q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    new = [[outside(x0 + x, y0 + y) and not cleared[y][x] and not op[x, y][3] for x in range(w)] for y in range(h)]
+    # keep the new pixels 8-connected to the old piece
+    keep = [[False] * w for _ in range(h)]
+    q = deque((x, y) for y in range(h) for x in range(w) if op[x, y][3])
+    while q:
+        x, y = q.popleft()
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < w and 0 <= ny < h and new[ny][nx] and not keep[ny][nx]:
+                    keep[ny][nx] = True; q.append((nx, ny))
+    added = 0
+    for y in range(h):
+        for x in range(w):
+            if keep[y][x]:
+                op[x, y] = src[x0 + x, y0 + y][:3] + (255,); added += 1
+    bb = out.getbbox()
+    out = out.crop(bb)
+    return out, x0 + bb[0], y0 + bb[1], added
+
+def fresh(box, dark=70, erase=(), colour=False):
+    """A piece wholly inside the extended part: flood from the box border through non-outline pixels, keep the largest
+    8-connected rest. `erase`: canvas rects cleared first (a neighbour touching the piece)."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    src = EXT.load()
+    stop = edge_of(colour, dark)
+    wall = [[stop(src[x0 + x, y0 + y]) for x in range(w)] for y in range(h)]
+    cleared = [[any(a <= x0 + x < c and b <= y0 + y < d for a, b, c, d in erase) for x in range(w)] for y in range(h)]
+    q = deque([(x, 0) for x in range(w)] + [(x, h - 1) for x in range(w)] + [(0, y) for y in range(h)] + [(w - 1, y) for y in range(h)])
+    done = set()
+    while q:
+        x, y = q.popleft()
+        if not (0 <= x < w and 0 <= y < h) or (cleared[y][x] and (x, y) in done) or wall[y][x] and not cleared[y][x]:
+            continue
+        cleared[y][x] = True; done.add((x, y))
+        q.extend(((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)))
+    lab = [[0] * w for _ in range(h)]; comps = []
+    for y in range(h):
+        for x in range(w):
+            if not cleared[y][x] and not lab[y][x]:
+                n = len(comps) + 1; st = [(x, y)]; lab[y][x] = n; pts = []
+                while st:
+                    a, b = st.pop(); pts.append((a, b))
+                    for da in (-1, 0, 1):
+                        for db in (-1, 0, 1):
+                            c, d = a + da, b + db
+                            if 0 <= c < w and 0 <= d < h and not cleared[d][c] and not lab[d][c]:
+                                lab[d][c] = n; st.append((c, d))
+                comps.append(pts)
+    pts = max(comps, key=len)
+    out = Image.new("RGBA", (w, h)); op = out.load()
+    for a, b in pts:
+        op[a, b] = src[x0 + a, y0 + b][:3] + (255,)
+    bb = out.getbbox()
+    return out.crop(bb), x0 + bb[0], y0 + bb[1]
+
+# house_tl stays cut (behind the oak); the candle table's place is the altar's (● R68); the completion drew no walls under the
+# roof_br roof (twice), so that roof goes and the whole house the second try drew beside it comes in (house_br)
+DROP = {"house_tl", "altar", "roof_br"}
+GROW = {  # piece: box (picture px, before the 32 px padding) of what the extended picture adds, and whether to cut by colour
+    "house_back_c": ((140, 0, 236, 112), True),  # the roofs above the scene have no closed outline: keep what is not grass
+    "house_back_r": ((322, 6, 520, 170), True),
+    "wood_top2": ((318, 56, 364, 104), False),
+    "cottage": ((326, 110, 548, 256), 35),  # its right wing: the orange roof is not grass
+    "wall_r": ((216, 296, 430, 360), False),
+}
+GROW = {n: ((b[0] + DX, b[1], b[2] + DX, b[3]), c) for n, (b, c) in GROW.items()}
+FLAT = {"bridge"}  # drawn under the characters (they walk on it)
+sprites = {}
+for s in old["sprites"]:
+    n = s["name"]
+    if n in DROP:
+        continue
+    if n in GROW:
+        im, x, y, added = grow(n, GROW[n][0], colour=GROW[n][1])
+        print(f"  {n}: +{added} px from the extended picture")
+    else:
+        im = Image.open(DRAFT / "props" / f"{n}.png").convert("RGBA"); x, y = s["x"] + DX, s["y"] + DY
+    sprites[n] = (im, x, y)
+FRESH = {  # pieces wholly in the extended part: box and erased neighbours (picture px), cut by colour (the round bush the completion
+    # added beside the back house is left to the grass: it has no outline and the colour of the grass)
+    "house_br": ((466, 266, 554, 356), ((440, 240, 513, 285), (535, 240, 554, 285))),  # not the loose wall above its roof
+}
+for n, (box, erase) in FRESH.items():
+    im, x, y = fresh((box[0] + DX, box[1], box[2] + DX, box[3]), erase=[(a + DX, b, c + DX, d) for a, b, c, d in erase],
+                     colour=True)
+    sprites[n] = (im, x, y)
+
+# ---- footprints (blocked cells): the cells holding at least COVER opaque pixels of the piece's base band (its lowest BAND rows)
+BAND = {"chapel": 48, "cottage": 52, "house_back_r": 44, "house_back_c": 36, "house_br": 40, "oak": 22, "well": 20,
+        "lamp": 6, "bench_l": 10, "bench_t": 10, "crate_l": 12, "crates_r": 20, "wood_chapel": 18, "wood_tree": 14,
+        "wood_bottom": 18, "wood_top": 16, "wood_top2": 12, "fence_l": 8, "fence_m": 8, "fence_r": 8, "wall_l": 16,
+        "wall_r": 16, "tree_edge": 10, "bush_r": 14}
+COVER = 20
+# a building's base is its wall's bottom in each column (a barrel or a post below it does not lower it); other pieces use their
+# lowest row (an overhanging crown does not block)
+BY_COLUMN = {"chapel", "cottage", "house_back_r", "house_back_c", "house_br"}
+def cell_of(cx, cy):
+    """Canvas px -> village cell (vertex) whose 16px square holds it."""
+    return ((cx + 2 + 8) // 16, (cy + 8) // 16)
+solid, foot_of = set(), {}
+for n, (im, x, y) in sprites.items():
+    bb = im.getbbox(); foot = bb[3]; foot_of[n] = foot
+    if n in FLAT or n not in BAND:
+        continue
+    a = im.getchannel("A").load(); hits = {}
+    for lx in range(im.width):
+        col = [ly for ly in range(im.height) if a[lx, ly] >= 128]
+        if not col:
+            continue
+        base = col[-1] + 1 if n in BY_COLUMN else foot
+        for ly in range(max(0, base - BAND[n]), base):
+            if a[lx, ly] >= 128:
+                c = cell_of(x + lx, y + ly); hits[c] = hits.get(c, 0) + 1
+    got = {c for c, k in hits.items() if k >= COVER} or {max(hits, key=hits.get)}
+    solid |= {c for c in got if 0 <= c[0] < COLS and 0 <= c[1] < ROWS}
+bridge = sprites["bridge"]
+bridge_cells = set()
+for j in range(ROWS):
+    for i in range(COLS):
+        cx, cy = 16 * i - 2, 16 * j
+        lx, ly = cx - bridge[1], cy - bridge[2]
+        if 0 <= lx < bridge[0].width and 0 <= ly < bridge[0].height and bridge[0].getchannel("A").getpixel((lx, ly)) >= 128:
+            bridge_cells.add((i, j))
+water = {(i, j) for j in range(ROWS) for i in range(COLS) if V[j][i] == "w"} - bridge_cells - solid
+altar = {(ALTAR[0] + dx, ALTAR[1] + dy) for dx in range(3) for dy in range(3)}
+clash = (solid | water) & altar
+assert not clash, f"altar on blocked cells {sorted(clash)}"
+floor = (drawn | bridge_cells) - solid - water - altar
+anchor = (21, 2)  # a pond cell: always water
+assert anchor in water
+# the start soil: the garden's cells no village tile touches (all 8 neighbours grass), wholly inside the altar's light at the start
+# (Config.SAFE_RADIUS_TILES 7, Farming.in_light: every corner within the radius), on no piece
+SAFE_RADIUS = 7 * 16
+acx, acy = ALTAR[0] * 16 + 24, ALTAR[1] * 16 + 24
+def lit(i, j):
+    return all((16 * i + a - acx) ** 2 + (16 * j + b - acy) ** 2 <= SAFE_RADIUS ** 2 for a in (0, 16) for b in (0, 16))
+soil = {(i, j) for i, j in GARDEN if j >= 18 and lit(i, j) and (i, j) not in solid  # one plot below the well
+        and all(V[j + b][i + a] == "g" for a in (-1, 0, 1) for b in (-1, 0, 1))}
+assert len(soil) >= 6 and not soil & (drawn | solid | water | altar), sorted(soil)
+print("soil", sorted(soil))
+
+# ---- spawn slots while the altar stands on its village spot: Config.SPAWN_SLOTS (copied) moved to the nearest place where the
+# feet box (10x4, Movement.feet_box) is on no blocked cell, off the altar and its side bands (Movement.side_bands, ALTAR_SIDE_CLEARANCE)
+SPAWN_SLOTS = [(-54, 8), (54, 8), (0, -26), (-36, 52), (36, 52), (-54, -30), (54, -30), (-80, 30), (80, 30)]
+FEET_HALF, FEET_H, SIDE = 5, 4, (7, 6)
+apx = (ALTAR[0] * 16, ALTAR[1] * 16, ALTAR[0] * 16 + 48, ALTAR[1] * 16 + 48)  # village px
+centre = (apx[0] + 24, apx[1] + 24)
+bands = [(apx[0] - SIDE[0], apx[1], apx[0], apx[3] - FEET_H), (apx[2], apx[1], apx[2] + SIDE[1], apx[3] - FEET_H)]
+def hit(r, q):
+    return r[0] < q[2] and q[0] < r[2] and r[1] < q[3] and q[1] < r[3]
+def standable(fx, fy):
+    box = (fx - FEET_HALF, fy - FEET_H, fx + FEET_HALF, fy)
+    if box[0] < 0 or box[1] < 0 or box[2] > COLS * 16 or box[3] > ROWS * 16:
+        return False
+    for cy in range(box[1] // 16, (box[3] - 1) // 16 + 1):
+        for cx in range(box[0] // 16, (box[2] - 1) // 16 + 1):
+            if (cx, cy) in solid or (cx, cy) in water:
+                return False
+    return not hit(box, apx) and not any(hit(box, b) for b in bands)
+# where a player can walk out of the village from (Movement's rule: 1 px steps between standable feet places, from its edge)
+VW, VH = COLS * 16, ROWS * 16
+q = deque()
+for fx in range(FEET_HALF, VW - FEET_HALF + 1):
+    for fy in range(FEET_H, VH + 1):
+        if (fx in (FEET_HALF, VW - FEET_HALF) or fy in (FEET_H, VH)) and standable(fx, fy):
+            q.append((fx, fy))
+seen = {(fx, fy) for fx, fy in q}
+while q:
+    fx, fy = q.popleft()
+    for nx, ny in ((fx + 1, fy), (fx - 1, fy), (fx, fy + 1), (fx, fy - 1)):
+        if (nx, ny) not in seen and FEET_HALF <= nx <= VW - FEET_HALF and FEET_H <= ny <= VH and standable(nx, ny):
+            seen.add((nx, ny)); q.append((nx, ny))
+slots = []
+for ox, oy in SPAWN_SLOTS:
+    best = None
+    for r in range(0, 80, 2):
+        for dx in range(-r, r + 1, 2):
+            for dy in range(-r, r + 1, 2):
+                if max(abs(dx), abs(dy)) != r:
+                    continue
+                fx, fy = centre[0] + ox + dx, centre[1] + oy + dy
+                if (fx, fy) in seen and all(abs(fx - centre[0] - a) + abs(fy - centre[1] - b) >= 14 for a, b in slots):
+                    d = dx * dx + dy * dy
+                    if best is None or d < best[0]:
+                        best = (d, fx - centre[0], fy - centre[1])
+        if best:
+            break
+    assert best, f"no place for slot {(ox, oy)}"
+    slots.append((best[1], best[2]))
+print("slots", slots)
+
+# ---- decor, villagers, shade from the dev scene (moved down), without the sunlight decal (baked daylight)
+decor = [[d[0] + DX + SHIFT[0], d[1] + DY + SHIFT[1]] + d[2:] for d in old["decor"]]
+def on_garden(x0, y0, x1, y1):
+    """A village px rect over a garden cell (decor and villagers keep off the soil and the cells to till)."""
+    return any(16 * i < x1 and x0 < 16 * i + 16 and 16 * j < y1 and y0 < 16 * j + 16 for i, j in GARDEN)
+decor = [d for d in decor if not on_garden(d[0], d[1], d[0] + d[4], d[1] + d[5])]
+villagers = [dict(v, x=v["x"] + DX + SHIFT[0], y=v["y"] + DY + SHIFT[1], foot=v["foot"] + DY + SHIFT[1]) for v in old["villagers"]]
+villagers = [v for v in villagers if not (ALTAR[0] * 16 - 8 <= v["x"] + 8 <= ALTAR[0] * 16 + 56)]  # not inside the altar
+villagers = [v for v in villagers if not on_garden(v["x"] + 4, v["foot"] - 4, v["x"] + 28, v["foot"])]
+shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enumerate(poly)], a] for poly, a in old["shade"]]
+
+layout = {
+    "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
+    "solid": sorted(map(list, solid)), "water": sorted(map(list, water)), "floor": sorted(map(list, floor)),
+    "soil": sorted(map(list, soil)),
+    "cells": cells,
+    "sprites": [{"name": n, "x": x + SHIFT[0], "y": y + SHIFT[1], "foot": foot_of[n], "flat": n in FLAT}
+                for n, (im, x, y) in sorted(sprites.items(), key=lambda t: t[1][2] + foot_of[t[0]])],
+    "decor": decor, "villagers": villagers, "shade": shade,
+}
+(OUT / "props").mkdir(exist_ok=True)
+for stale in (OUT / "props").glob("*.png"):
+    stale.unlink()
+for n, (im, x, y) in sprites.items():
+    im.save(OUT / "props" / f"{n}.png")
+(OUT / "tiles").mkdir(exist_ok=True)
+for key in LOWER_UPPER:
+    shutil.copyfile(DRAFT / "tiles" / f"{key}.png", OUT / "tiles" / f"{key}.png")
+shutil.copyfile(DRAFT / "decor.png", OUT / "decor.png")
+(OUT / "layout.json").write_text(json.dumps(layout, separators=(",", ":")), encoding="utf-8", newline="\n")
+print(f"cells {len(cells)}, sprites {len(sprites)}, solid {len(solid)}, water {len(water)}, floor {len(floor)}, villagers {len(villagers)}")
+print("\n".join(f"{j:2d} " + "".join("A" if (i, j) in altar else "#" if (i, j) in solid else "~" if (i, j) in water else "s" if (i, j) in soil else "+" if (i, j) in floor else V[j][i].replace("g", ".") for i in range(COLS)) for j in range(ROWS)))
+
+for a in sys.argv:
+    if a.startswith("--debug="):  # the village as the game will draw it (ground cells over grass, pieces by feet, blocked cells red)
+        dbg = Image.new("RGBA", EXT.size, (124, 118, 52, 255))  # plain grass: only the pieces show
+        ts = {k: Image.open(OUT / "tiles" / f"{k}.png").convert("RGBA") for k in LOWER_UPPER}
+        for i, j, key, ax, ay, fl in cells:
+            t = ts[key].crop((ax * 16, ay * 16, ax * 16 + 16, ay * 16 + 16))
+            if fl: t = t.transpose(Image.FLIP_LEFT_RIGHT)
+            dbg.paste(t, (16 * i - 2, 16 * j), t)
+        for n, (im, x, y) in sorted(sprites.items(), key=lambda t: (t[0] not in FLAT, t[1][2] + foot_of[t[0]])):
+            dbg.paste(im, (x, y), im)
+        ov = Image.new("RGBA", dbg.size); d = ImageDraw.Draw(ov)
+        for (i, j) in solid:
+            d.rectangle((16 * i - 10, 16 * j - 8, 16 * i + 5, 16 * j + 7), outline=(255, 0, 0, 200))
+        for (i, j) in water:
+            d.rectangle((16 * i - 10, 16 * j - 8, 16 * i + 5, 16 * j + 7), outline=(0, 120, 255, 160))
+        for sx, sy in slots:  # village px -> canvas px
+            fx, fy = centre[0] + sx - SHIFT[0], centre[1] + sy - SHIFT[1]
+            d.rectangle((fx - 5, fy - 4, fx + 5, fy), fill=(0, 255, 255, 220))
+        for (i, j) in altar:
+            d.rectangle((16 * i - 10, 16 * j - 8, 16 * i + 5, 16 * j + 7), fill=(255, 255, 0, 90))
+        Image.alpha_composite(dbg, ov).save(a[8:])
+
+if "--copy" in sys.argv:
+    for stale in (GAME / "props").glob("*.png*"):
+        stale.unlink()
+    for p in [OUT / "layout.json", OUT / "decor.png"] + sorted((OUT / "props").glob("*.png")) + sorted((OUT / "tiles").glob("*.png")):
+        dst = GAME / p.relative_to(OUT)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(p, dst)
+    print("copied to", GAME)

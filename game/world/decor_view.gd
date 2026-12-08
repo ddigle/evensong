@@ -52,8 +52,8 @@ func setup(p_data: WorldData) -> void:
 
 ## The decor picture tile `c` shows (an index into PATHS), or -1.
 static func pick(p_data: WorldData, c: Vector2i) -> int:
-	if not free_grass(p_data, c) or WangTable.hash01(c.x + 7919, c.y + 104729) >= DENSITY:
-		return -1
+	if not free_grass(p_data, c) or WangTable.hash01(c.x + 7919, c.y + 104729) >= DENSITY or Village.near(p_data, c):
+		return -1  # 2-2c: the start village has its own stamps (VillageView)
 	var k: float = WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17)
 	if k < TUFT_SHARE:
 		return mini(TUFTS - 1, int(k / TUFT_SHARE * TUFTS))

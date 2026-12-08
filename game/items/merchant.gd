@@ -80,7 +80,7 @@ static func spot_refusal(data: WorldData, c: Vector2i, bodies: Array[Vector2] = 
 		return WHY_DARK
 	if Crafting.tiles_to(c, data.altar_rect) <= Config.MERCHANT_ALTAR_GAP_TILES:
 		return WHY_ALTAR
-	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or Walls.blocks(data, c) \
+	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
 			or Walls.is_wall(data, c) or Walls.is_face(data, c) or Walls.kind_at(data, c) != Walls.KIND_NONE:
 		return WHY_NOT_OPEN
 	if data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.CORRUPTION, c) != 0:
@@ -171,7 +171,7 @@ static func settle_edits(data: WorldData, bodies: Array[Vector2] = [], others: A
 	if to == Walls.NO_CELL or to == now:
 		return out
 	if now != Walls.NO_CELL:
-		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, now, WorldData.PLACEABLE_NONE))
+		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, now, Village.under(data, now)))  # 2-2c: the village floor back
 	out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, to, WorldData.PLACEABLE_MERCHANT))
 	return out
 

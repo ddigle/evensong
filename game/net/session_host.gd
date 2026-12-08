@@ -2099,7 +2099,7 @@ func spawn_feet(slot: int) -> Vector2:
 		for m: NetMember in s.members.values():
 			if m.player != null and m.player.carrying_altar:
 				around = Rect2i(Aim.feet_cell(m.player.sim_position) - Config.ALTAR_FOOTPRINT / 2, Config.ALTAR_FOOTPRINT)
-	var feet: Array[Vector2] = AltarMove.slot_feet(around)
+	var feet: Array[Vector2] = AltarMove.slot_feet(around, s.world.data)
 	for i: int in feet.size():
 		var at: Vector2 = feet[(slot + i) % feet.size()]
 		if Movement.can_stand(s.world.data, at):
@@ -2113,7 +2113,7 @@ func spawn_feet(slot: int) -> Vector2:
 func carried_reserved_feet() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	if not s.world.data.altar_rect.has_area() and altar_home.has_area() and Config.ALTAR_CARRIED_JOIN_AT_HOME:
-		out = AltarMove.slot_feet(altar_home)
+		out = AltarMove.slot_feet(altar_home, s.world.data)
 	return out
 
 

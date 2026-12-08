@@ -232,7 +232,7 @@ static func open_bag(data: WorldData, inv: Inventory, c: Vector2i) -> Outcome:
 			rest.count -= n
 			o.edits.append(EditLog.WorldEdit.drop_put(rest))
 	if left == 0:
-		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_NONE))
+		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, Village.under(data, c)))  # 2-2c: the village floor back
 	elif o.count == 0:
 		return Outcome.refused(WHY_FULL)
 	return o
@@ -242,7 +242,7 @@ static func open_bag(data: WorldData, inv: Inventory, c: Vector2i) -> Outcome:
 ## or its doorway (a wall still: closing it would cover the bag).
 static func bag_spot_ok(data: WorldData, c: Vector2i) -> bool:
 	return data.in_bounds(c) and not Movement.is_blocked(data, c) and not Walls.is_wall(data, c) \
-		and not Walls.is_face(data, c) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
+		and not Walls.is_face(data, c) and Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) \
 		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and data.drops_at(c).is_empty()
 
 
@@ -338,7 +338,8 @@ static func drop(data: WorldData, feet: Vector2, inv: Inventory, slot: int, coun
 		return Outcome.refused(WHY_OUTSIDE)
 	if not in_reach(feet, c):
 		return Outcome.refused(WHY_REACH)
-	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or Walls.blocks(data, c) \
+	# 2-2c: an item may lie on the village floor (it is not put up there)
+	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
 			or Walls.is_wall(data, c) or Walls.is_face(data, c) or data.blockers.has(c):
 		return Outcome.refused(WHY_BLOCKED)  # M7b: nor an open door or its doorway; M12c-fix: nor a standing pillar (WorldData.blockers)
 	if data.drops.size() >= Config.MAX_DROPS:
@@ -435,7 +436,7 @@ static func place_rect(value: int, c: Vector2i) -> Rect2i:
 ## without walking there, which a blocking placeable may not cover (nothing can take one away again, and a player
 ## put inside one could only walk out on some sides): the arrival point below the way in (the surface entrance, the
 ## dungeon's exit stairs: DungeonGen.arrival_below, where travel from the other map puts a player) and, on a map with
-## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point).
+## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets).
 static func reserved_feet(data: WorldData) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var way: Rect2i = DungeonGen.exit_rect(data) if data.map_id == Config.MAP_DUNGEON else SurfaceGen.entrance_rect(data)
@@ -443,7 +444,7 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 		out.append(DungeonGen.arrival_below(way))
 	if data.altar_rect.has_area():
 		var centre: Vector2 = data.altar_center_px()
-		for o: Vector2i in Config.SPAWN_SLOTS:
+		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):
 			out.append(centre + Vector2(o))
 	return out
 

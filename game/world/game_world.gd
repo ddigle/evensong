@@ -61,6 +61,8 @@ var decals: Node2D
 var fields: FieldView
 ## 2-2b (ArtStyle.fable): small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
 var decor: DecorView
+## 2-2c (● R68): the start village (world/village_view.gd), above the fields and below the ground decor.
+var village: VillageView
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
 ## M7b: the built pieces (world/build_view.gd), above the decals, below the purification view and the entities.
@@ -98,7 +100,7 @@ func _ready() -> void:
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
 	var generated_data: WorldData = DungeonGen.generate(world_seed) if map_id == Config.MAP_DUNGEON \
-		else SurfaceGen.generate(world_seed, size)
+		else SurfaceGen.generate(world_seed, size, ArtStyle.fable)  # 2-2c (● R68): a world made with the new set starts in the village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
 
@@ -142,6 +144,12 @@ func load_data(p_data: WorldData) -> void:
 		decor.name = &"Decor"
 		add_child(decor)
 		move_child(decor, fields.get_index() + 1)  # above the fields, below the decals
+	if village == null:
+		village = VillageView.new()
+		village.name = &"Village"
+		add_child(village)
+		move_child(village, fields.get_index() + 1)  # above the fields, below the ground decor
+	village.setup(data, entities)
 	decor.setup(data)
 	if builds == null:
 		builds = BuildView.new()
@@ -229,9 +237,10 @@ func arrival_point() -> Vector2:
 	return DungeonGen.arrival_below(SurfaceGen.entrance_rect(data))
 
 
-## Feet position of spawn slot i (Config.SPAWN_SLOTS, around the altar).
+## Feet position of spawn slot i (Config.SPAWN_SLOTS around the altar; 2-2c: the village's own on its plaza, Village.slot_offsets).
 func spawn_point(slot: int) -> Vector2:
-	return data.altar_center_px() + Vector2(Config.SPAWN_SLOTS[slot % Config.SPAWN_SLOTS.size()])
+	var slots: Array[Vector2i] = Village.slot_offsets(data, data.altar_rect)
+	return data.altar_center_px() + Vector2(slots[slot % slots.size()])
 
 
 ## Sets the floor terrain at vertex v; returns the redrawn display cells (see GroundView).

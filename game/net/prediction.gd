@@ -298,7 +298,8 @@ func _after_step(events: int, count: bool = true) -> void:
 func respawn_feet() -> Vector2:
 	if spawn_slot < 0 or data == null or not data.altar_rect.has_area():
 		return spawn_feet
-	return data.altar_center_px() + Vector2(Config.SPAWN_SLOTS[spawn_slot % Config.SPAWN_SLOTS.size()])
+	var slots: Array[Vector2i] = Village.slot_offsets(data, data.altar_rect)  # 2-2c: as GameWorld.spawn_point
+	return data.altar_center_px() + Vector2(slots[spawn_slot % slots.size()])
 
 
 ## M5c: whether frame `f` starts the purification channel on this map (a CHANNEL aimed on another map is refused by the

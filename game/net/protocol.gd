@@ -257,7 +257,9 @@ extends RefCounted
 ## hello keeps its 3 B), the refusal "character" and the classes taken in a "class_taken" refusal (● R54 one player per class), the seen bits
 ## in the inventory message. The new RPC sorts after `_rpc_refused`, so `_rpc_hello` (6) and `_rpc_refused` (13) keep their numbers and a
 ## version 14 peer on either side hears `refused: version` (tests/test_net.gd RPC_STABLE). The world, the snapshot and the edits are unchanged.
-const VERSION: int = 15
+## 16 (2-2c, ● R68): the PLACEABLE layer gains the start village's values 18-20 (WorldData.PLACEABLE_VILLAGE, _FLOOR, _WATER), which a
+## version 15 peer would draw and walk wrongly. The messages are unchanged.
+const VERSION: int = 16
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

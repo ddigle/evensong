@@ -1,0 +1,121 @@
+class_name VillageView
+extends Node2D
+## 2-2c (● R68): draws the start village (world/village.gd) of a map that holds it, in both picture sets (its cells block whatever the
+## set). Its ground tiles (paths, cobble, the stream: Village.Layout.cells, the dev scene's PixelLab sets), decor stamps, shade and
+## the bridge lie flat on this node, which GameWorld puts above the fields and below the decals; the buildings, the oak, the well and
+## the other pieces stand in the y-sorted entities by their feet, so a character walks behind and in front of them; the villagers are
+## still figures there too (view only: they block nothing and every machine draws the same). Nothing changes after setup: the
+## village's cells cannot be edited (Village.open_for).
+
+const ART: String = "res://art/village/"
+const VILLAGER_ART: String = "res://art/village_front/villager/"
+const SETS: PackedStringArray = ["dg", "cg", "cd", "wg"]
+
+var data: WorldData
+## The standing pieces and villagers (children of the entities node, freed with this view's next setup).
+var standing: Array[Node2D] = []
+
+
+func setup(p_data: WorldData, entities: Node2D) -> void:
+	data = p_data
+	for n: Node in get_children():
+		n.free()
+	for s: Node2D in standing:
+		if is_instance_valid(s):
+			s.free()
+	standing.clear()
+	if not Village.present(data):
+		return
+	var l: Village.Layout = Village.layout()
+	var at: Vector2 = Vector2(Village.origin_for(data.size) * Config.TILE)
+	_build_ground(l, at)
+	_build_flat(l, at)
+	for e: Variant in l.sprites:
+		var p: Dictionary = e
+		var sp: Sprite2D = Sprite2D.new()
+		sp.name = "Village_%s" % str(p["name"])
+		sp.texture = load(ART + "props/%s.png" % str(p["name"])) as Texture2D
+		sp.centered = false
+		sp.light_mask = Config.LIGHT_LAYER_WORLD
+		var foot: int = Village.num(p["foot"])
+		sp.offset = Vector2(0.0, -foot)  # the feet at the origin, so the y-sort goes by them
+		sp.position = at + Vector2(Village.num(p["x"]), Village.num(p["y"]) + foot)
+		if p.get("flat", false) == true:
+			sp.offset = Vector2.ZERO
+			sp.position.y -= foot
+			add_child(sp)  # the bridge: characters walk on it
+		else:
+			entities.add_child(sp)
+			standing.append(sp)
+	for e: Variant in l.villagers:
+		var v: Dictionary = e
+		var fig: Sprite2D = Sprite2D.new()
+		fig.name = "Villager"
+		fig.texture = load(VILLAGER_ART + "%s.png" % str(v["dir"])) as Texture2D
+		fig.centered = false
+		fig.light_mask = Config.LIGHT_LAYER_ACTORS
+		var feet: int = Village.num(v["foot"])
+		fig.offset = Vector2(0.0, Village.num(v["y"]) - feet)
+		fig.position = at + Vector2(Village.num(v["x"]), feet)
+		entities.add_child(fig)
+		standing.append(fig)
+
+
+func _exit_tree() -> void:
+	for s: Node2D in standing:
+		if is_instance_valid(s):
+			s.queue_free()
+	standing.clear()
+
+
+## The paths, the cobble and the stream: Wang tiles whose corners are village cells (the dual grid, as GroundView), so a tile sits
+## half a cell right and down of its cell. All-grass tiles are left to the surface's own ground.
+func _build_ground(l: Village.Layout, at: Vector2) -> void:
+	var ts: TileSet = TileSet.new()
+	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
+	for i: int in SETS.size():
+		var src: TileSetAtlasSource = TileSetAtlasSource.new()
+		src.texture = load(ART + "tiles/%s.png" % SETS[i]) as Texture2D
+		src.texture_region_size = Vector2i(Config.TILE, Config.TILE)
+		for y: int in 4:
+			for x: int in 4:
+				src.create_tile(Vector2i(x, y))
+		ts.add_source(src, i)
+	var layer: TileMapLayer = TileMapLayer.new()
+	layer.name = "VillageGround"
+	layer.tile_set = ts
+	layer.light_mask = Config.LIGHT_LAYER_WORLD
+	layer.position = at + Vector2(Config.TILE, Config.TILE) / 2.0
+	for e: Variant in l.cells:
+		var c: Array = e
+		var alt: int = TileSetAtlasSource.TRANSFORM_FLIP_H if Village.num(c[5]) == 1 else 0
+		layer.set_cell(Vector2i(Village.num(c[0]), Village.num(c[1])), SETS.find(str(c[2])),
+			Vector2i(Village.num(c[3]), Village.num(c[4])), alt)
+	add_child(layer)
+
+
+## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's, the wall gap).
+func _build_flat(l: Village.Layout, at: Vector2) -> void:
+	var atlas: Texture2D = load(ART + "decor.png") as Texture2D
+	for e: Variant in l.decor:
+		var d: Array = e
+		var sp: Sprite2D = Sprite2D.new()
+		sp.texture = atlas
+		sp.centered = false
+		sp.region_enabled = true
+		sp.region_rect = Rect2(Village.num(d[2]), Village.num(d[3]), Village.num(d[4]), Village.num(d[5]))
+		sp.position = at + Vector2(Village.num(d[0]), Village.num(d[1]))
+		sp.light_mask = Config.LIGHT_LAYER_WORLD
+		add_child(sp)
+	for e: Variant in l.shade:
+		var entry: Array = e
+		var flat: Array = entry[0]
+		var pts: PackedVector2Array = []
+		for k: int in range(0, flat.size() - 1, 2):
+			pts.append(at + Vector2(Village.num(flat[k]), Village.num(flat[k + 1])))
+		var poly: Polygon2D = Polygon2D.new()
+		poly.name = "Shade"
+		poly.polygon = pts
+		var alpha: float = entry[1]
+		poly.color = Color(0.0, 0.0, 0.0, alpha)
+		add_child(poly)

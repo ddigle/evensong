@@ -72,13 +72,14 @@ static func pickup_refusal(data: WorldData, class_id: String, feet: Vector2, c: 
 	return ""
 
 
-## The edits that take the altar out of the world (every footprint tile -> no placeable), row by row.
+## The edits that take the altar out of the world (every footprint tile -> no placeable; 2-2c: the village floor on the village's
+## cells, Village.under), row by row.
 static func pickup_edits(data: WorldData) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	var r: Rect2i = data.altar_rect
 	for y: int in range(r.position.y, r.end.y):
 		for x: int in range(r.position.x, r.end.x):
-			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_NONE))
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), Village.under(data, Vector2i(x, y))))
 	return out
 
 
@@ -100,11 +101,12 @@ static func centre_px(rect: Rect2i) -> Vector2:
 	return (Vector2(rect.position) + Vector2(rect.size) / 2.0) * Config.TILE
 
 
-## The feet points of the spawn slots of an altar on `rect` (GameWorld.spawn_point's rule).
-static func slot_feet(rect: Rect2i) -> Array[Vector2]:
+## The feet points of the spawn slots of an altar on `rect` (GameWorld.spawn_point's rule; 2-2c: on map `data`, the village's own on
+## its plaza, Village.slot_offsets).
+static func slot_feet(rect: Rect2i, data: WorldData = null) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	var centre: Vector2 = centre_px(rect)
-	for o: Vector2i in Config.SPAWN_SLOTS:
+	for o: Vector2i in Village.slot_offsets(data, rect):
 		out.append(centre + Vector2(o))
 	return out
 
@@ -140,7 +142,7 @@ static func _refusal(data: WorldData, rect: Rect2i, bodies: Array[Vector2], here
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			var c: Vector2i = Vector2i(x, y)
-			if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or Walls.blocks(data, c) \
+			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
 					or Walls.is_wall(data, c) or Walls.is_face(data, c) \
 					or not data.drops_at(c).is_empty():
 				return WHY_NOT_OPEN
@@ -178,7 +180,7 @@ static func _slots_refusal(data: WorldData, rect: Rect2i, px: Rect2, lift: Vecto
 	if lifted != WorldData.PLACEABLE_NONE:
 		data.set_value(WorldData.Layer.PLACEABLE, lift, WorldData.PLACEABLE_NONE)
 	var why: String = ""
-	for s: Vector2 in slot_feet(rect):
+	for s: Vector2 in slot_feet(rect, data):
 		if not Movement.can_stand(data, s) or px.intersects(Movement.feet_box(s)):
 			why = WHY_SLOTS
 			break
@@ -189,7 +191,7 @@ static func _slots_refusal(data: WorldData, rect: Rect2i, px: Rect2, lift: Vecto
 		for y2: int in range(rect.position.y, rect.end.y):
 			for x2: int in range(rect.position.x, rect.end.x):
 				cells[Vector2i(x2, y2)] = true
-		for s2: Vector2 in slot_feet(rect):
+		for s2: Vector2 in slot_feet(rect, data):
 			if not Building.reaches(data, Aim.feet_cell(s2), cells):
 				why = WHY_WALLED_IN
 				break

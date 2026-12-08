@@ -30,6 +30,10 @@ extends RefCounted
 ##   refuses it, and the distances keep them far apart anyway).
 
 const MAX_ATTEMPTS: int = 200
+## 2-2c: ash keeps this many cells off the start village, and a tree's trunk this many (its crown is about 5 cells wide). PROVISIONAL
+## (not in docs; so the village's edge meets plain grass).
+const VILLAGE_ASH_MARGIN: int = 3
+const VILLAGE_TREE_MARGIN: int = 3
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants, as
 ## generated on the x86_64 desktop. It pins the output (an unintended change fails test_world.gd,
 ## and --smoke on another machine shows whether that machine generates the same world); whether
@@ -48,13 +52,18 @@ const GATHER_EDGE: int = Config.GATHER_EDGE_TILES
 static var test_perturb: bool = false
 
 
-static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> WorldData:
+## 2-2c (● R68): `village` stamps the start village (world/village.gd) in place of steps 1 and 2, the altar on its plaza at the same
+## spot and the start soil in its garden; steps 3-6 then keep off it (Village.near). Without it the world is as before (GOLDEN_HASH).
+static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false) -> WorldData:
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = world_seed
-	_place_altar(data)
-	_place_soil(data, rng)
+	if village and Village.fits(size):
+		Village.stamp(data)
+	else:
+		_place_altar(data)
+		_place_soil(data, rng)
 	_place_ash(data, rng)
 	_place_gatherables(data, rng, Config.GATHER_ON_GRASS, Terrain.GRASS)
 	_place_gatherables(data, rng, Config.GATHER_ON_ASH, Terrain.ASH)
@@ -151,7 +160,7 @@ static func _fill_zone(data: WorldData, noise: FastNoiseLite, c: Vector2i, radiu
 			if d + noise.get_noise_2d(x, y) * Config.ASH_EDGE_NOISE_TILES > radius:
 				continue
 			var cell_px: Vector2 = (Vector2(cell) + Vector2(0.5, 0.5)) * Config.TILE
-			if cell_px.distance_to(altar) < min_dist_px:
+			if cell_px.distance_to(altar) < min_dist_px or Village.near(data, cell, VILLAGE_ASH_MARGIN):
 				continue
 			if data.set_terrain(cell, Terrain.ASH):
 				data.set_value(WorldData.Layer.CORRUPTION, cell, zone_id)
@@ -162,6 +171,8 @@ static func gatherable_spot_ok(data: WorldData, c: Vector2i, terrain: int) -> bo
 	if c.x < GATHER_EDGE or c.y < GATHER_EDGE or c.x >= data.size.x - GATHER_EDGE or c.y >= data.size.y - GATHER_EDGE:
 		return false
 	if data.terrain_at(c) != terrain or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE:
+		return false
+	if Village.near(data, c, 1):
 		return false
 	var min_px: float = Config.safe_radius_px() + Config.GATHER_CLEARANCE_TILES * Config.TILE
 	if ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(data.altar_center_px()) < min_px:
@@ -213,6 +224,8 @@ static func entrance_spot_ok(data: WorldData, rect: Rect2i) -> bool:
 			var c: Vector2i = Vector2i(x, y)
 			if data.get_value(WorldData.Layer.VEGETATION, c) != 0 or data.get_value(WorldData.Layer.PLACEABLE, c) != 0:
 				return false
+			if Village.near(data, c, 1):
+				return false
 			if data.terrain_at(c) == Terrain.SOIL:
 				return false
 			if rect.has_point(c) and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(data.altar_center_px()) < min_px:
@@ -250,7 +263,7 @@ static func tree_spot_ok(data: WorldData, c: Vector2i) -> bool:
 	if c.x < Config.TREE_EDGE_TILES or c.x >= data.size.x - Config.TREE_EDGE_TILES or c.y < Config.TREE_TOP_TILES \
 			or c.y >= data.size.y - Config.TREE_EDGE_TILES:
 		return false
-	if data.terrain_at(c) != Terrain.GRASS:
+	if data.terrain_at(c) != Terrain.GRASS or Village.near(data, c, VILLAGE_TREE_MARGIN):
 		return false
 	var min_px: float = Config.safe_radius_px() + Config.TREE_LIGHT_CLEARANCE_TILES * Config.TILE
 	if data.altar_rect.has_area() and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(data.altar_center_px()) < min_px:
