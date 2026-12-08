@@ -1220,7 +1220,8 @@ func setup_spread(fast: bool = false) -> void:
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
-## a moment (PurifyView.creep) and are logged; the first one near the light's margin puts a note on the HUD (once a game).
+## a moment (PurifyView.creep) and are logged; the first one near the light's margin puts a note on the HUD (once a game; not the entrance's:
+## it lies just outside the light, so its first tile would say it ten seconds into every game).
 func step_spread() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if spread == null or w == null or spread.data != w.data:
@@ -1241,6 +1242,8 @@ func step_spread() -> void:
 	var zone: SafeZone = SafeZone.for_world(w.data)
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
 	for c2: Vector2i in spread.newest:
+		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) == CorruptionSpread.ENTRANCE_ZONE:
+			continue
 		if zone.radius > 0.0 and ((Vector2(c2) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
 			hud.note("오염이 제단 빛 가까이 번져 옵니다")

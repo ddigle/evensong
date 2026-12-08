@@ -998,5 +998,7 @@ func _check_main_scene() -> void:
 	var items: int = world.items.plants.size() + world.items.drops.size()
 	var trees: int = Forest.tree_cells(world.data).size()
 	var creatures: int = main.combat_views[Config.MAP_SURFACE].creatures.size()  # M11a: the herd's views
-	check_eq(world.entities.get_child_count() - items - trees - creatures, 1 + 1 + 4 + 1 + 1,
-		"entities: altar + player + 4 dummies (old ones freed) + the dungeon entrance (M3a) + the merchant (M8a) besides the %d gatherables and drops (M2b) and the %d trees (M7b)" % [items, trees])
+	var shrines: int = world.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size()  # 2-3: the ash zones' small shrines (offline)
+	check_eq(shrines, Config.ASH_ZONE_COUNT, "2-3: the offline game put the ash zones' shrines down")
+	check_eq(world.entities.get_child_count() - items - trees - creatures - shrines, 1 + 1 + 4 + 1 + 1,
+		"entities: altar + player + 4 dummies (old ones freed) + the dungeon entrance (M3a) + the merchant (M8a) besides the %d gatherables and drops (M2b), the %d trees (M7b) and the %d small shrines (2-3)" % [items, trees, shrines])

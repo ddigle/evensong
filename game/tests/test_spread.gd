@@ -9,6 +9,8 @@ extends "res://tests/base_test.gd"
 const TICK: float = 1.0 / 60.0
 const SEED: int = 5
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const NetSavesTest := preload("res://tests/test_net_saves.gd")
+const NetCombatTest := preload("res://tests/test_net_combat.gd")
 
 var _dir: String = ""
 
@@ -25,7 +27,9 @@ func run() -> Array[String]:
 	_check_purified_again()
 	_check_streams()
 	_check_arena()
+	_check_real_blows()
 	_check_save()
+	_check_session_host()
 	await _check_main()
 	await _check_old_world()
 	SaveWorldTest._remove_dir(_dir)
@@ -277,6 +281,58 @@ func _check_arena() -> void:
 	check_eq(NetProtocol.VERSION, 16, "the protocol stays v16 (sessions run no spread until 2-4)")
 
 
+## Nothing in the way on the six tiles south of `c` (a swing's or a shot's path).
+static func clear_south(d: WorldData, c: Vector2i) -> void:
+	for dy: int in range(1, 7):
+		var t: Vector2i = c + Vector2i(0, dy)
+		d.set_value(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_NONE)
+		d.set_value(WorldData.Layer.VEGETATION, t, 0)
+		d.set_value(WorldData.Layer.WALL, t, 0)
+
+
+## The real blows through Arena.player_attack: a paladin's sword swings break a shrine, an archer's arrow stops on one and hurts it.
+func _check_real_blows() -> void:
+	var sp: CorruptionSpread = spread_on(SEED)
+	var s: CorruptionSpread.Source = sp.sources[1]
+	var c: Vector2i = s.rect.position
+	clear_south(sp.data, c)
+	var a: Arena = Arena.new()
+	a.setup(sp.data, SEED)
+	a.spawning = false
+	a.spread = sp
+	var up: int = Combat.aim_code(Vector2.UP)
+	var p: Player = Player.new()
+	p.setup(sp.data, "paladin", Arena.spawn_feet(c + Vector2i(0, 1)))
+	var swings: int = 0
+	var broke: bool = false
+	while not broke and swings < 30:
+		for e: EditLog.WorldEdit in a.player_attack(p, &"sword", up):
+			broke = broke or (e.layer == WorldData.Layer.PLACEABLE and e.cell == c and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN)
+		swings += 1
+	check(broke and s.hp == 0, "sword swings from below break the shrine (%d swings)" % swings)
+	check_eq(swings, ceili(float(Config.ASH_SHRINE_HP) / Combat.attack_for(&"sword").damage), "as many swings as its HP takes")
+	p.free()
+	var sp2: CorruptionSpread = spread_on(SEED)
+	var s2: CorruptionSpread.Source = sp2.sources[1]
+	clear_south(sp2.data, s2.rect.position)
+	var a2: Arena = Arena.new()
+	a2.setup(sp2.data, SEED)
+	a2.spawning = false
+	a2.spread = sp2
+	var q: Player = Player.new()
+	q.setup(sp2.data, "archer", Arena.spawn_feet(s2.rect.position + Vector2i(0, 4)))
+	a2.player_attack(q, &"bow", up)
+	if check_eq(a2.shots.size(), 1, "the archer lets an arrow go"):
+		var shot: Arena.Shot = a2.shots[0]
+		var none: Array[Player] = []
+		for i: int in 120:
+			if shot.done:
+				break
+			a2.step(none)
+		check(shot.done and s2.hp == Config.ASH_SHRINE_HP - shot.damage, "the arrow stops on the shrine and hurts it (hp %d)" % s2.hp)
+	q.free()
+
+
 # --- the world file --------------------------------------------------------------------------------------------------
 
 func _check_save() -> void:
@@ -332,6 +388,39 @@ func _check_save() -> void:
 	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD with too many sources is refused")
 
 
+## A solo world with its spread (shrines, spread land, a hurt shrine) opened by a session's host (tests/test_net_saves.gd's host rig): the
+## host's arenas have no spread (the shrines are inert there) and the world it writes keeps the file's SPRD and corruption as they were.
+func _check_session_host() -> void:
+	var sp: CorruptionSpread = spread_on(Config.DEFAULT_SEED)
+	spread_ticks(sp, 12)
+	sp.damage(1, 20)
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: sp.data, Config.MAP_DUNGEON: sp.dungeon}
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED)
+	var live: WorldSave.Live = rig.live()
+	live.spread = WorldSave.spread_record(sp)
+	var file: PackedByteArray = WorldSave.capture(live)
+	var saved: WorldSave.Saved = WorldSave.read(file)
+	if not check(saved.ok() and saved.spread != null, "the solo world with its spread reads: %s" % saved.error):
+		return
+	var helper: NetSavesTest = NetSavesTest.new()
+	helper.tree = tree
+	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
+	var ha: Arena = r.host.arenas[Config.MAP_SURFACE]
+	check(ha.spread == null and ha.damage_ash_shrine(1, 10).is_empty(), "the session's host runs no spread: the shrines are inert")
+	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "its shrines stand in the session")
+	var out: PackedByteArray = WorldSave.capture(r.host.live_world("rig", saved.ticks))
+	var a: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(file)
+	var b: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(out)
+	var in_sprd: PackedByteArray = a.get("SPRD", PackedByteArray())
+	var out_sprd: PackedByteArray = b.get("SPRD", PackedByteArray())
+	check(in_sprd == out_sprd and in_sprd.size() > 1, "the host writes the file's SPRD back as it was")
+	var o: WorldSave.Saved = WorldSave.read(out)
+	check(o.ok() and o.maps[Config.MAP_SURFACE].layers[WorldData.Layer.CORRUPTION] == sp.data.layers[WorldData.Layer.CORRUPTION],
+		"and its corruption")
+	helper._free_rig(r)
+	failures.append_array(helper.failures)
+
+
 # --- the offline game ------------------------------------------------------------------------------------------------
 
 func _flags(args: Array) -> CliOptions:
@@ -372,6 +461,9 @@ func _check_main() -> void:
 	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 4:
 		main._physics_process(TICK)
 	check_eq(Purify.corrupted_count(w.data) - before, 4 * main.spread.sources.size(), "four spread ticks in play")
+	main._physics_process(TICK)  # the arena's next step follows the corruption (Arena.sync_world, as after a purify)
+	var sa: Arena = main.arenas[Config.MAP_SURFACE]
+	check(sa.spawn_cells == Arena.surface_spawn_cells(w.data, SafeZone.for_world(w.data)), "the heretics' spawn tiles follow the spread land")
 	var fx: Dictionary[String, int] = w.fixtures.verify()
 	check(fx["mismatches"] == 0 and fx["ash_shrines"] == Config.ASH_ZONE_COUNT, "the shrines are drawn: %s" % str(fx))
 	check(w.purify_view.creeps.size() > 0, "the newest tiles shimmer")
