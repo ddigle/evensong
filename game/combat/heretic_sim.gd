@@ -28,12 +28,13 @@ const FLAGELLANT: StringName = &"flagellant"
 const PRIEST: StringName = &"priest"
 ## The priest's cast: a heal or a shield (cast_kind).
 enum Cast { HEAL, SHIELD }
-## IMPL (2-3): a charging flagellant steps its walk frames this many ticks each (it runs about four times its walking speed).
-const CHARGE_FRAME_TICKS: int = 3
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
 const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death"]
+## The knife's heretic_v02 sheet layout. FRAME_COUNTS and FIRST_COLUMN are also rule timing (attack_ticks, hit_frame, hurt_ticks,
+## death_ticks: the same with either picture set); CELLS is drawing only (Heretic, smoke, check_render). The other kinds' pictures
+## (2-3) are the view's: Heretic.old_pose on this sheet, HereticArt on their f01 sheets.
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7]
 const CELLS: PackedInt32Array = [32, 32, 64, 32, 32]
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0]
@@ -100,9 +101,11 @@ var cast_kind: int = Cast.HEAL
 var extra_left: int = 0
 var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
-## 2-3: a priest's shield on it: the damage it still absorbs and the ticks it lasts (gone when its map empties).
+## 2-3: a priest's shield on it: the damage it still absorbs and the ticks it lasts (gone when its map empties). Display: the ticks a
+## priest's heal still shows on it (Config.HERETIC_HEAL_SHOW_TICKS).
 var shield: int = 0
 var shield_ticks: int = 0
+var heal_ticks: int = 0
 
 
 ## 2-3: kind `k`'s number `key` (Config.HERETIC_KINDS; 0 when the row has none).
@@ -200,15 +203,11 @@ static func attack_ticks(r: int) -> int:
 ## The attack frame shown `t` ticks into an attack in row `r`: the frames before the hit frame at the
 ## attack frame time, the last of them held until the telegraph ends, then on from the hit frame.
 static func attack_frame(r: int, t: int) -> int:
-	return attack_frame_at(r, t, Config.HERETIC_TELEGRAPH_TICKS)
-
-
-## 2-3: attack_frame for a telegraph of `tel` ticks (the other kinds' on the knife's sheet).
-static func attack_frame_at(r: int, t: int, tel: int) -> int:
 	var pre: int = hit_frame(r)
-	if t < tel:
+	if t < Config.HERETIC_TELEGRAPH_TICKS:
 		return mini(t / Config.HERETIC_ATTACK_FRAME_TICKS, maxi(pre - 1, 0))
-	return mini(pre + (t - tel) / Config.HERETIC_ATTACK_FRAME_TICKS, FRAME_COUNTS[Anim.ATTACK] - 1)
+	return mini(pre + (t - Config.HERETIC_TELEGRAPH_TICKS) / Config.HERETIC_ATTACK_FRAME_TICKS,
+		FRAME_COUNTS[Anim.ATTACK] - 1)
 
 
 static func hurt_ticks() -> int:
@@ -225,7 +224,7 @@ func anim() -> int:
 		return Anim.HURT
 	match state:
 		State.ATTACK:
-			return Anim.WALK if charging() else Anim.ATTACK  # 2-3: a charge runs
+			return Anim.ATTACK
 		State.HURT:
 			return Anim.HURT
 		State.DEAD:
@@ -238,16 +237,7 @@ func frame() -> int:
 		return Config.SKILL_STUN_FRAME
 	match state:
 		State.ATTACK:
-			if charging():
-				return (state_ticks / CHARGE_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
-			if kind == KNIFE and not elite:
-				return attack_frame(row(), state_ticks)
-			# 2-3: another kind's telegraph on the knife's sheet; an elite's next blow plays the swing again from its hit frame.
-			var tel: int = telegraph()
-			var t: int = state_ticks
-			if t >= tel and blows() > 1:
-				t -= mini((t - tel) / maxi(num_i("elite_gap"), 1), blows() - 1) * num_i("elite_gap")
-			return attack_frame_at(row(), t, tel)
+			return attack_frame(row(), state_ticks)
 		State.HURT:
 			return mini(state_ticks / Config.HERETIC_HURT_FRAME_TICKS, FRAME_COUNTS[Anim.HURT] - 1)
 		State.DEAD:

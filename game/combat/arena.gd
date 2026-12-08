@@ -669,6 +669,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	h.clock += 1
 	if h.flash_ticks > 0:
 		h.flash_ticks -= 1
+	if h.heal_ticks > 0:
+		h.heal_ticks -= 1  # 2-3: a priest's heal shows
 	if h.alive() and h.poison_ticks > 0:
 		_tick_poison(h)  # M6a
 	if h.taunt_ticks > 0:
@@ -2604,7 +2606,7 @@ func _cast(h: HereticSim) -> void:
 		return
 	if h.cast_kind == HereticSim.Cast.HEAL:
 		on.hp = mini(on.hp + h.num_i("heal_hp"), on.max_hp())
-		add_burst(BurstKind.HEAL, on.pos, Config.HERETIC_CAST_RING_PX)
+		on.heal_ticks = Config.HERETIC_HEAL_SHOW_TICKS  # its picture (the heretic's view)
 		count("heals")
 		return
 	var given: Array[HereticSim] = [on]
@@ -2617,7 +2619,6 @@ func _cast(h: HereticSim) -> void:
 	for o: HereticSim in given:
 		o.shield = h.num_i("shield_hp")
 		o.shield_ticks = h.num_i("shield_ticks")
-		add_burst(BurstKind.OATH, o.pos, Config.HERETIC_CAST_RING_PX)
 		count("shields")
 
 

@@ -1481,10 +1481,11 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
 }
 ## IMPL (2-3): a priest between keep_px and keep_px + HERETIC_PRIEST_SLACK_PX from its target stands (casts); a heretic backing off walks
-## toward a point this far straight behind it; a priest's heal or shield shows a ring this wide on the one it lands on (Arena.add_burst).
+## toward a point this far straight behind it; a priest's heal shows on the one it lands on this many ticks (HereticSim.heal_ticks; a
+## shield shows while it lasts).
 const HERETIC_PRIEST_SLACK_PX: float = 24.0
 const HERETIC_BACK_OFF_AIM_PX: float = 32.0
-const HERETIC_CAST_RING_PX: float = 14.0
+const HERETIC_HEAL_SHOW_TICKS: int = 30
 ## PROVISIONAL (○ §9 "종류마다 섞이는 비율"): the weights a spawn's kind is drawn by, per place: the surface by day, the surface by night, the
 ## dungeon. A kind left out (or 0) never spawns there.
 const HERETIC_MIX: Dictionary[String, Dictionary] = {

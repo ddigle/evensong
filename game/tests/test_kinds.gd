@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_effects_on_kinds()
 	_check_elites()
 	_check_view()
+	_check_fable_view()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -505,3 +506,133 @@ func _check_view() -> void:
 	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
 	view.clear()
 	check(view.kinds_view == null, "cleared")
+
+
+## A heretic of `k` (an elite with `is_elite`) in state `st`, `t` ticks into it.
+static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
+	var h: HereticSim = HereticSim.new()
+	h.make(k, is_elite)
+	h.state = st
+	h.state_ticks = t
+	return h
+
+
+## 2-3 (ArtStyle.fable): the new set draws each kind from its f01 sheets (HereticArt, heretics_f01.json) with the sim's phases on the
+## sheet's columns; the old set keeps its pictures; the rules are the same with either.
+func _check_fable_view() -> void:
+	var was: bool = ArtStyle.fable
+	var kinds: Dictionary = HereticArt.manifest().get("kinds", {})
+	check_eq(kinds.size(), 5, "the manifest has the five kinds")
+	for k: StringName in Config.HERETIC_KINDS:
+		var anims: Dictionary = HereticArt.anim_row(k, "walk")
+		check(not anims.is_empty() and not HereticArt.anim_row(k, HereticArt.ATTACK_ANIM[k]).is_empty(), "%s: its walk and attack" % k)
+		var entry: Dictionary = kinds.get(String(k), {})
+		var all: Dictionary = entry.get("anims", {})
+		for an: String in all:
+			var r: Dictionary = all[an]
+			var cell: int = HereticArt.num(r, "cell")
+			for e: bool in [false, true]:
+				var tex: Texture2D = HereticArt.texture(HereticArt.file_of(r, e))
+				check(tex != null and Vector2i(tex.get_size()) == Vector2i(cell * HereticArt.num(r, "columns"), cell * 3),
+					"%s %s%s: the sheet loads at its layout" % [k, an, " elite" if e else ""])
+	for fx: String in ["bolt", "flask", "burn", "heal", "shield"]:
+		check(HereticArt.texture(HereticArt.text(HereticArt.fx_row(fx), "file")) != null, "fx %s loads" % fx)
+	var at: int = Config.HERETIC_ATTACK_FRAME_TICKS
+	# The attacks: the telegraph before the key (a hold looping while it aims), the key on the sim's act tick, then on.
+	var tel: int = HereticSim.kind_num(HereticSim.KNIFE, "telegraph")
+	check_eq(HereticArt.pose(posed(HereticSim.KNIFE, false, HereticSim.State.ATTACK, 0)), ["attack", 1], "knife: the swing starts")
+	check_eq(HereticArt.pose(posed(HereticSim.KNIFE, false, HereticSim.State.ATTACK, tel - 1)), ["attack", 3], "knife: the wind-up held")
+	check_eq(HereticArt.pose(posed(HereticSim.KNIFE, false, HereticSim.State.ATTACK, tel)), ["attack", 4], "knife: the hit column on the hit")
+	check_eq(HereticArt.pose(posed(HereticSim.KNIFE, false, HereticSim.State.ATTACK, tel + at * 20)), ["attack", 8], "knife: to the last")
+	tel = HereticSim.kind_num(HereticSim.CROSSBOW, "telegraph")
+	var aim: Array = HereticArt.pose(posed(HereticSim.CROSSBOW, false, HereticSim.State.ATTACK, tel - 1))
+	var aim_col: int = aim[1]
+	var aim_name: String = aim[0]
+	check(aim_name == "attack" and (aim_col == 3 or aim_col == 4), "crossbow: the aim holds columns 3-4 (%s)" % [aim])
+	check_eq(HereticArt.pose(posed(HereticSim.CROSSBOW, false, HereticSim.State.ATTACK, tel)), ["attack", 5], "crossbow: release on the shot")
+	var gap: int = HereticSim.kind_num(HereticSim.CROSSBOW, "elite_gap")
+	check_eq(HereticArt.pose(posed(HereticSim.CROSSBOW, true, HereticSim.State.ATTACK, tel + gap)), ["attack", 5],
+		"an elite crossbow's next bolt: the release again")
+	tel = HereticSim.kind_num(HereticSim.FIREBOMB, "telegraph")
+	check_eq(HereticArt.pose(posed(HereticSim.FIREBOMB, false, HereticSim.State.ATTACK, tel - 1)), ["throw", 3], "firebomb: the wind-up")
+	check_eq(HereticArt.pose(posed(HereticSim.FIREBOMB, false, HereticSim.State.ATTACK, tel)), ["throw", 4], "firebomb: release on the throw")
+	tel = HereticSim.kind_num(HereticSim.FLAGELLANT, "telegraph")
+	check_eq(HereticArt.pose(posed(HereticSim.FLAGELLANT, false, HereticSim.State.ATTACK, tel - 1)), ["windup", 5], "flagellant: crouched")
+	check_eq(HereticArt.pose(posed(HereticSim.FLAGELLANT, false, HereticSim.State.ATTACK, tel)), ["windup", 5], "flagellant: the dash")
+	var run: Array = HereticArt.pose(posed(HereticSim.FLAGELLANT, false, HereticSim.State.ATTACK, tel + 7))
+	var run_col: int = run[1]
+	var run_name: String = run[0]
+	check(run_name == "charge" and run_col >= 1 and run_col <= 6, "flagellant: the charge loop (%s)" % [run])
+	var dazed: HereticSim = posed(HereticSim.FLAGELLANT, false, HereticSim.State.CHASE, 0)
+	dazed.stun_ticks = 20
+	var stun: Array = HereticArt.pose(dazed)
+	var stun_col: int = stun[1]
+	var stun_name: String = stun[0]
+	check(stun_name == "stun" and stun_col >= 0 and stun_col <= 3, "flagellant: stunned, the stun loop (%s)" % [stun])
+	dazed.kind = HereticSim.PRIEST
+	check_eq(HereticArt.pose(dazed), ["hurt", Config.SKILL_STUN_FRAME], "another kind stunned: the hurt pose held")
+	tel = HereticSim.kind_num(HereticSim.PRIEST, "telegraph")
+	check_eq(HereticArt.pose(posed(HereticSim.PRIEST, false, HereticSim.State.ATTACK, tel)), ["cast", 4], "priest: the cast on the cast")
+	check_eq(HereticArt.pose(posed(HereticSim.PRIEST, false, HereticSim.State.DEAD, 0))[0], "death", "dead: the death")
+	# The old set: the knife's sheet as before, a charge on its walk frames.
+	var old: Array = Heretic.old_pose(posed(HereticSim.FLAGELLANT, false, HereticSim.State.ATTACK, tel + 7))
+	check_eq(old[0], HereticSim.Anim.WALK, "the old set: a charge runs on the walk frames")
+	# The view: the kind's sheet (an elite's _elite one, bigger, no tint), the firebomb's glow, the shield and heal pictures.
+	ArtStyle.fable = true
+	var fb: Heretic = Heretic.new()
+	_nodes.append(fb)
+	var bomber: HereticSim = posed(HereticSim.FIREBOMB, true, HereticSim.State.IDLE, 0)
+	fb.show_sim(bomber)
+	var idle: Dictionary = HereticArt.anim_row(HereticSim.FIREBOMB, "idle")
+	check(fb.body.texture == HereticArt.texture(HereticArt.text(idle, "elite")) and fb.body.modulate == Color.WHITE
+		and is_equal_approx(fb.rig.scale.y, Heretic.ELITE_SCALE) and not fb.kind_sign.visible, "fable: an elite firebomb from its _elite sheet")
+	check(fb.glow.visible and fb.glow.region_rect == fb.body.region_rect, "its flask's glow drawn unshaded over it")
+	var pr: Heretic = Heretic.new()
+	_nodes.append(pr)
+	var priest: HereticSim = posed(HereticSim.PRIEST, false, HereticSim.State.IDLE, 0)
+	priest.shield = 5
+	priest.shield_ticks = 30
+	priest.heal_ticks = 10
+	pr.show_sim(priest)
+	check(pr.body.texture == HereticArt.texture("heretic_priest_f01_idle.png") and not pr.glow.visible, "fable: a priest's own sheet")
+	check(pr.shield_fx.visible and pr.heal_fx.visible, "its shield and heal pictures")
+	priest.shield = 0
+	priest.heal_ticks = 0
+	pr.show_sim(priest)
+	check(not pr.shield_fx.visible and not pr.heal_fx.visible, "gone when they end")
+	# The rules do not read the picture set: the same fight, drawn with either set, goes the same way.
+	var runs: Array[String] = []
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = kind_arena(d)
+		var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)))
+		var players: Array[Player] = [p]
+		var i: int = 0
+		for k: StringName in Config.HERETIC_KINDS:
+			a.spawn_heretic(C.feet(Vector2i(14 + i * 3, 6)), k, i % 2 == 1)
+			i += 1
+		var root: Node2D = add_node(Node2D.new()) as Node2D
+		var entities: Node2D = Node2D.new()
+		root.add_child(entities)
+		var view: CombatView = CombatView.new()
+		root.add_child(view)
+		view.setup(a, entities)
+		var log: PackedStringArray = []
+		for t: int in 240:
+			ticks(a, players, 1)
+			view.sync(players)
+			if t % 10 == 0:
+				var row: String = "%d" % p.vitals.hp
+				for h: HereticSim in a.heretics:
+					row += " %d:%d:%d" % [h.state, h.state_ticks, h.hp]
+				log.append(row)
+		if fable:
+			var drawn: bool = view.kinds_view.bolts.is_empty()
+			for n: Node2D in view.kinds_view.bolts.values():
+				drawn = (n.get_node(^"Sprite") as Sprite2D).texture == HereticArt.texture("fx_bolt_f01.png")
+			check(drawn, "fable: a bolt is the fx_bolt picture")
+		view.clear()
+		runs.append("\n".join(log))
+	check(runs[0] == runs[1] and runs[0].length() > 0, "the same fight with either picture set")
+	ArtStyle.fable = was
