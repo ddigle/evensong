@@ -222,7 +222,25 @@
     24,
     22
    ],
-   "layer": "ground"
+   "layer": "ground",
+   "emissive": "vfx/pool_f01_emissive.png"
+  },
+  "pool_big": {
+   "file": "vfx/pool_big_f01.png",
+   "frame": [
+    76,
+    68
+   ],
+   "frames": 8,
+   "loop": true,
+   "fps": 10,
+   "radius": 34,
+   "anchor": [
+    38,
+    34
+   ],
+   "layer": "ground",
+   "emissive": "vfx/pool_big_f01_emissive.png"
   },
   "pool_clear": {
    "file": "vfx/pool_clear_f01.png",
@@ -240,19 +258,51 @@
    ],
    "layer": "ground"
   },
-  "burst": {
-   "file": "vfx/burst_f01.png",
+  "pool_clear_big": {
+   "file": "vfx/pool_clear_big_f01.png",
    "frame": [
-    80,
-    76
+    84,
+    80
    ],
    "frames": 8,
    "loop": false,
    "fps": 20,
-   "radius": 28,
+   "radius": 34,
    "anchor": [
-    40,
-    38
+    42,
+    44
+   ],
+   "layer": "ground"
+  },
+  "burst": {
+   "file": "vfx/burst_f01.png",
+   "frame": [
+    92,
+    86
+   ],
+   "frames": 8,
+   "loop": false,
+   "fps": 20,
+   "radius": 32,
+   "anchor": [
+    46,
+    43
+   ],
+   "layer": "air"
+  },
+  "root_dug": {
+   "file": "vfx/root_dug_f01.png",
+   "frame": [
+    48,
+    52
+   ],
+   "frames": 6,
+   "loop": false,
+   "fps": 20,
+   "radius": 16,
+   "anchor": [
+    24,
+    26
    ],
    "layer": "air"
   },

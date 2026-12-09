@@ -380,10 +380,15 @@ def report(kind, anim, rows):
 
 # ---- vfx strips: vfx_workbench grids (src/vfx/<name>.png + .json) -> one row
 FX = {"pool": {"loop": True, "fps": 10, "radius": 20, "anchor": [24, 22], "layer": "ground"},
+      "pool_big": {"loop": True, "fps": 10, "radius": 34, "anchor": [38, 34], "layer": "ground"},  # an elite's
       "pool_clear": {"loop": False, "fps": 20, "radius": 20, "anchor": [28, 32], "layer": "ground"},
-      "burst": {"loop": False, "fps": 20, "radius": 28, "anchor": [40, 38], "layer": "air"},
+      "pool_clear_big": {"loop": False, "fps": 20, "radius": 34, "anchor": [42, 44], "layer": "ground"},
+      "burst": {"loop": False, "fps": 20, "radius": 32, "anchor": [46, 43], "layer": "air"},
+      "root_dug": {"loop": False, "fps": 20, "radius": 16, "anchor": [24, 26], "layer": "air"},
       "spit": {"loop": True, "fps": 10, "anchor": [15, 8], "points": "east", "layer": "air"},
       "spit_hit": {"loop": False, "fps": 20, "anchor": [18, 16], "layer": "air"}}
+
+POOL_FX = ("pool", "pool_big")
 
 
 def fx_strips():
@@ -401,6 +406,9 @@ def fx_strips():
         s.putalpha(s.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
         save(s, f"vfx/{name}_f01.png")
         out[name] = {"file": f"vfx/{name}_f01.png", "frame": [w, h], "frames": n, **m}
+        if name in POOL_FX:  # the rim and the bubbles read in the dark (how far it hurts), like the burning ground
+            save(emissive(s, {"#a9c04e": 205, "#dce87a": 255}), f"vfx/{name}_f01_emissive.png")
+            out[name]["emissive"] = f"vfx/{name}_f01_emissive.png"
     return out
 
 
@@ -514,7 +522,7 @@ def gifs():
 def copy_game():
     (GAME / "vfx").mkdir(parents=True, exist_ok=True)
     names = ["corrupted_f01.json"] + [f"{k}_f01_{a}{s}.png" for k in KINDS for a in ANIMS for s in ("", "_elite", "_emissive")]
-    names += [f"vfx/{n}_f01.png" for n in FX]
+    names += [f"vfx/{n}_f01.png" for n in FX] + [f"vfx/{n}_f01_emissive.png" for n in POOL_FX]
     for n in names:
         shutil.copyfile(OUT / n, GAME / n)
     print("copied", len(names), "files to", GAME.relative_to(REPO))
