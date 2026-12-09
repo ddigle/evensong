@@ -19,6 +19,8 @@ extends RefCounted
 ## kinds use the same states (the wire's three bits, the save's range): their own phases live inside ATTACK (the crossbow's aim and shot,
 ## the firebomb's wind-up and throw, the flagellant's crouch and charge, the priest's cast) and CHASE (keeping a distance, backing off,
 ## fleeing); a flagellant that runs into a wall is stunned (Arena.stun_heretic). Until each kind has its own sheets they play the knife's.
+## R75 (● §9, the second dungeon): the corrupted are three more kinds (corrupted()): the hound (its lunge is a charge), the bloated (its swell is
+## its ATTACK's telegraph; killed, its body swells `burst_in` ticks) and the root (rooted(): nothing moves it).
 
 enum State { IDLE, CHASE, ATTACK, HURT, EDGE, RETURN, DEAD }
 const KNIFE: StringName = &"knife"
@@ -26,6 +28,9 @@ const CROSSBOW: StringName = &"crossbow"
 const FIREBOMB: StringName = &"firebomb"
 const FLAGELLANT: StringName = &"flagellant"
 const PRIEST: StringName = &"priest"
+const HOUND: StringName = &"hound"
+const BLOATED: StringName = &"bloated"
+const ROOT: StringName = &"root"
 ## The priest's cast: a heal or a shield (cast_kind).
 enum Cast { HEAL, SHIELD }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
@@ -94,6 +99,11 @@ var cast_kind: int = Cast.HEAL
 var extra_left: int = 0
 var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
+## R75 (not saved, gone when its map empties): the ticks before a killed bloated one's body bursts (0: it will not).
+var burst_in: int = 0
+## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
+## and landing show (HereticArt.pose).
+var lunged: bool = false
 ## 2-3: a priest's shield on it: the damage it still absorbs and the ticks it lasts (gone when its map empties). Display: the ticks a
 ## priest's heal still shows on it (Config.HERETIC_HEAL_SHOW_TICKS).
 var shield: int = 0
@@ -161,9 +171,33 @@ func attack_len() -> int:
 	return telegraph() + num_i("recover")
 
 
-## 2-3: a charging flagellant (past its crouch).
+## 2-3: a charging flagellant (past its crouch). R75: or a lunging hound.
 func charging() -> bool:
-	return kind == FLAGELLANT and state == State.ATTACK and state_ticks > telegraph()
+	return charges() and state == State.ATTACK and state_ticks > telegraph()
+
+
+## R75: its attack is a crouch and a charge (Arena._charge).
+func charges() -> bool:
+	return kind == FLAGELLANT or kind == HOUND
+
+
+## R75: one of the second dungeon's corrupted.
+func corrupted() -> bool:
+	return kind == HOUND or kind == BLOATED or kind == ROOT
+
+
+## R75: grown into the ground: it never walks and no blow pushes it.
+func rooted() -> bool:
+	return kind == ROOT
+
+
+## R75: how far a bloated one has swollen before it bursts (0..1), alive or dead.
+func swell() -> float:
+	if kind != BLOATED:
+		return 0.0
+	if burst_in > 0:
+		return 1.0 - float(burst_in) / maxi(num_i("death_swell"), 1)
+	return clampf(float(state_ticks) / maxi(telegraph(), 1), 0.0, 1.0) if telegraphing() else 0.0
 
 
 ## 2-3: the crossbow aiming (its aim line shows), the firebomb winding up (its landing ring), the flagellant crouching, the priest casting.

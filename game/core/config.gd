@@ -1470,6 +1470,14 @@ const ALTAR_LIGHT_NIGHT_ENERGY: float = 0.78
 ##              cast_range_px (another heretic this near, nothing between), heal_hp (the most wounded one in range: the lowest HP share),
 ##              shield_hp / shield_ticks (none wounded: a shield on the nearest engaged one without one, absorbing that much damage);
 ##              the elite's shield goes on up to elite_shields engaged ones in range at once
+## R75 (● §9: the corrupted of the second dungeon, appended; their spawn mix is "dungeon2"):
+##   hound      comes `pack` at a time, each to its own side of the target flank_px out; crouches within charge_range_px and lunges like the
+##              flagellant's charge (charge_speed, charge_px, hit_radius_px; wall_stun 0: a wall only stops it); the elite lunges twice
+##   bloated    walks up; within burst_range_px it swells for its telegraph and bursts: `damage` on every player up within burst_radius_px, and a
+##              corruption pool (pool_radius_px, an elite's elite_pool_radius_px; pool_damage every pool_interval ticks for pool_ticks); killed,
+##              its body swells death_swell ticks and bursts the same
+##   root       stands on corrupted floor and never moves; spits along its aim (locked when the telegraph starts): bolt_speed, bolt_range_px;
+##              the elite elite_shots spits elite_spread_deg apart; a miner's pickaxe on or next to its tile digs it out for dig_damage
 const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 	&"knife": {"hp": HERETIC_HP, "damage": HERETIC_DAMAGE, "speed": HERETIC_SPEED, "sight_px": HERETIC_SIGHT_PX,
 		"telegraph": HERETIC_TELEGRAPH_TICKS, "cooldown": HERETIC_ATTACK_COOLDOWN_TICKS, "recover": 0,
@@ -1482,7 +1490,18 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 		"charge_range_px": 96.0, "charge_speed": 168.0, "charge_px": 128.0, "hit_radius_px": 10.0, "wall_stun": 100, "elite_gap": 18},
 	&"priest": {"hp": 24, "damage": 0, "speed": 42.0, "sight_px": 128.0, "telegraph": 40, "cooldown": 240, "recover": 16,
 		"keep_px": 80.0, "cast_range_px": 112.0, "heal_hp": 14, "shield_hp": 16, "shield_ticks": 10 * 60, "elite_shields": 3},
+	&"hound": {"hp": 22, "damage": 8, "speed": 80.0, "sight_px": 144.0, "telegraph": 22, "cooldown": 75, "recover": 0, "pack": 3,
+		"flank_px": 30.0, "charge_range_px": 46.0, "charge_speed": 210.0, "charge_px": 60.0, "hit_radius_px": 10.0, "wall_stun": 0,
+		"elite_gap": 14},
+	&"bloated": {"hp": 60, "damage": 18, "speed": 26.0, "sight_px": 144.0, "telegraph": 48, "cooldown": 60, "recover": 0,
+		"burst_range_px": 24.0, "burst_radius_px": 32.0, "death_swell": 30, "pool_radius_px": 22.0, "elite_pool_radius_px": 34.0,
+		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4},
+	&"root": {"hp": 48, "damage": 10, "speed": 0.0, "sight_px": 152.0, "telegraph": 40, "cooldown": 100, "recover": 18,
+		"bolt_speed": 130.0, "bolt_range_px": 168.0, "elite_shots": 3, "elite_spread_deg": 16.0, "dig_damage": 40},
 }
+## PROVISIONAL (● §9 R75 "정예 … 보상이 더 크다"; the rows are not in the docs): what a corrupted elite's kill drops (HERETIC_ELITE_DROPS' form); an
+## ordinary one drops nothing, like a heretic, and a bloated one that bursts by itself leaves nothing.
+const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1]]
 ## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
 ## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
 ## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
@@ -1513,6 +1532,7 @@ const HERETIC_MIX: Dictionary[String, Dictionary] = {
 	"surface_day": {&"knife": 5, &"crossbow": 2, &"firebomb": 1, &"flagellant": 1, &"priest": 1},
 	"surface_night": {&"knife": 3, &"crossbow": 2, &"firebomb": 2, &"flagellant": 2, &"priest": 1},
 	"dungeon": {&"knife": 4, &"crossbow": 2, &"firebomb": 1, &"flagellant": 2, &"priest": 1},
+	"dungeon2": {&"hound": 3, &"bloated": 3, &"root": 4},
 }
 ## PROVISIONAL (● §9 R70 the elite: "체력이 많고 몸이 조금 크며 색이 다르다 … 보상이 더 크다", where: "정예는 지상에서는 밤에만, 던전에서는 깊은
 ## 곳에"; the numbers are ○): an elite has HERETIC_ELITE_HP_PCT percent of its kind's HP; a spawn is an elite at HERETIC_ELITE_PCT_NIGHT percent on
@@ -1566,6 +1586,47 @@ const ASH_SHRINE_SEARCH_TILES: int = 4
 const SPREAD_SALT: int = 0x5B4EAD
 const SPREAD_SHIMMER_TICKS: int = 90
 const SPREAD_NOTE_NEAR_TILES: int = 3
+
+# --- PROVISIONAL, 2-3 (the second dungeon: the corrupted region, its enemies, silver; offline first) ------------------------------------
+# ● decided (R75, docs/gameplay-design.md §7 and §9, game-concept §14): the corrupted region is a second dungeon on its own map; its entrance
+# lies on the surface's far side, sealed until the altar's tier 1, then open and a corruption source; three corrupted kinds (the hound, the
+# bloated, the root: HERETIC_KINDS) with elites under the heretics' rule; boss 2 is the next piece (a room is kept for it). Every number
+# below is not in the docs. Offline only until 2-4.
+
+## PROVISIONAL (● R75 "제단 1단계에서 봉인이 풀리고"): the altar tier that opens the second entrance.
+const ENTRANCE2_TIER: int = 1
+## PROVISIONAL (● R75 "지상 먼 쪽"; how far is not in the docs): the second entrance goes this many tiles from the side of the surface that lies
+## farther from the altar (an altar within ENTRANCE2_SIDE_SLACK_TILES of the middle: the side away from the first entrance), in the altar's
+## row, or on the nearest clear spot to that one (SurfaceGen.entrance2_spot), at least ENTRANCE2_MIN_TILES from the altar and the first entrance.
+const ENTRANCE2_EDGE_TILES: int = 12
+const ENTRANCE2_SIDE_SLACK_TILES: int = 8
+const ENTRANCE2_MIN_TILES: int = 24
+## PROVISIONAL: no corruption within this many tiles of its footprint when it is put down (its own land starts clean).
+const ENTRANCE2_ASH_CLEARANCE_TILES: int = 3
+## PROVISIONAL (not in docs): the second dungeon's generator numbers (DungeonGen's rules; the first dungeon's numbers where none is given here):
+## its size, the rooms tried besides the boss's, ore veins per kind, the tiles between wall torches (sparser: darker) and its darkness.
+const DUNGEON2_SIZE: Vector2i = Vector2i(72, 54)
+const DUNGEON2_ROOM_COUNT: int = 8
+const DUNGEON2_VEINS: Dictionary[StringName, int] = {&"silver": 9, &"iron": 4, &"copper": 2}
+const DUNGEON2_WALL_TORCH_SPACING: int = 11
+const DUNGEON2_DARK_COLOR: Color = Color(0.12, 0.085, 0.085)
+## PROVISIONAL: the room kept empty for boss 2 (the next piece): its size (the first boss's room needs BOSS_ARENA_MIN_SIZE). No corrupted
+## patch and no spawn in it; the arrival is the room farthest from it that takes the exit stairs.
+const DUNGEON2_BOSS_ROOM_SIZE: Vector2i = Vector2i(15, 11)
+## PROVISIONAL (● §9 R75 "오염 땅에 박혀": where the roots stand): corrupted patches grown over the rooms' and corridors' floor: how many, how big
+## (tiles), how far they stay from the arrival point (tiles, Chebyshev) and their CORRUPTION value (a purify takes them away like the surface's).
+const DUNGEON2_PATCHES: int = 14
+const DUNGEON2_PATCH_MIN: int = 8
+const DUNGEON2_PATCH_MAX: int = 20
+const DUNGEON2_PATCH_ARRIVAL_TILES: int = 8
+const DUNGEON2_ZONE: int = 1
+## PROVISIONAL (the new ore, only in the second dungeon; its numbers are not in the docs): silver's hardness (anyone mines it, like copper) and
+## the hits a tile takes.
+## PROVISIONAL: the second dungeon's heretic cap (a hound pack may go past it by its size less one) and the ticks between two spawn tries.
+const CORRUPTED_CAP: int = 8
+const CORRUPTED_SPAWN_INTERVAL_TICKS: int = 300
+const HARDNESS_SILVER: int = 1
+const WALL_HITS_SILVER: int = 12
 
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
@@ -1722,9 +1783,13 @@ const LIGHT_LAYER_ACTORS: int = 2
 ## IMPL (M3a): map ids. Each player is on exactly one map; the surface is 0, the first dungeon 1.
 const MAP_SURFACE: int = 0
 const MAP_DUNGEON: int = 1
-## IMPL (M3b): how many maps exist (map ids 0..MAP_COUNT - 1); decoders refuse any other map id.
+## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. Offline only until 2-4: a session never makes it.
+const MAP_DUNGEON2: int = 2
+## IMPL (M3b): how many maps a session has (map ids 0..MAP_COUNT - 1); the wire's decoders refuse any other map id. 2-3: the second dungeon is
+## not one of them; WORLD_MAP_COUNT counts it (the offline game's maps, a world file's).
 const MAP_COUNT: int = 2
-const MAP_NAMES: PackedStringArray = ["surface", "dungeon"]
+const WORLD_MAP_COUNT: int = 3
+const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
 ## IMPL (M3a): the dungeon's wall faces (measured from 04-env tiles_dungeon_v02): a wall tile's front
 ## face starts this many px below the wall tile's centre row and is FACE_HEIGHT_PX tall, so it covers
 ## the tile below the wall (blocked: collision = what is drawn) and 3 px of the next one.

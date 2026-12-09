@@ -74,6 +74,8 @@ const M11B: Dictionary[StringName, Array] = {&"snare": [ItemDB.Kind.CONSUMABLE, 
 	&"armor_rare": [ItemDB.Kind.ARMOR, 1]}
 ## M12a: the boss's relic (its own kind, a code icon), appended at the table's end.
 const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
+## 2-3 (R75, appended): silver ore (a material, a code icon in the old set).
+const R75_ORES: Array[StringName] = [&"ore_silver"]
 
 
 func run() -> Array[String]:
@@ -98,7 +100,7 @@ func _check_table() -> void:
 	var m7b: int = M7B_TOOLS.size() + M7B_PIECES.size()
 	var m8: int = M8_MONEY.size()
 	var m11: int = M11_HIDES.size() + M11_FOOD.size() + M11B.size()
-	var m12: int = M12_RELIC.size()
+	var m12: int = M12_RELIC.size() + R75_ORES.size()
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
 		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12,
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
@@ -111,7 +113,7 @@ func _check_table() -> void:
 		"M11a: the hides and the meat appended after it (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(57, 60), [&"snare", &"rare_essence", &"armor_rare"] as Array[StringName],
 		"M11b: the snare, the material and the armour appended after them (every earlier wire index unchanged)")
-	check_eq(ItemDB.ids().slice(60), M12_RELIC, "M12a: the relic appended after them (every earlier wire index unchanged)")
+	check_eq(ItemDB.ids().slice(60), M12_RELIC + R75_ORES, "M12a: the relic, R75: silver ore appended after them (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 4, before_m7 - 1), [&"seed_healing", &"seed_buff", &"seed_poison"] as Array[StringName],
 		"M5a: the seeds appended at the end (the wire's item indices of the others unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 1, before_m7), [&"holy_water"] as Array[StringName], "M5b: holy water appended after them")
@@ -170,6 +172,11 @@ func _check_table() -> void:
 			check_eq(def.icon_path, ItemDB.ART_DIR + M11_HIDES[id], "M11a: %s icon file" % id)
 			check(not def.graded and def.action == -1, "M11a: %s has no grade and no action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M11a: %s stack size" % id)
+			continue
+		if R75_ORES.has(id):
+			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
+				"R75: %s is a material like the other ores" % id)
+			check_eq(String(def.icon_code), String(id), "R75: %s icon drawn in code (old set)" % id)
 			continue
 		if M12_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
@@ -258,7 +265,7 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[13, 10, 15, 6, 3, 3, 2, 2, 4, 1, 1],
+		[13, 11, 15, 6, 3, 3, 2, 2, 4, 1, 1],
 		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe), material (M7a: + wood, ingots), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.

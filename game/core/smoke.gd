@@ -83,6 +83,7 @@ static func run(tree: SceneTree) -> Report:
 	if table != null:
 		_check_world(r, table)
 	_check_dungeon(r)
+	_check_dungeon2(r)  # 2-3 R75
 	_check_actors(r)
 	_check_items(r)
 	_check_combat(r)
@@ -194,6 +195,27 @@ static func _check_world(r: Report, table: WangTable) -> void:
 	r.expect_eq(v["fallbacks"], 0, "display cells drawn with a fallback tile")
 	r.fields.append("seed=%d world=%dx%d hash=%s cells=%d chunks=%d gatherables=%d" % [data.world_seed, data.size.x,
 		data.size.y, data.content_hash().left(12), cells, view.chunk_count(), gatherables])
+	view.free()
+
+
+## 2-3 (R75): the second dungeon of seed 1 (hash, exit stairs, boss 2's room kept, silver, corrupted floor), drawn; its spawn mix's kinds.
+static func _check_dungeon2(r: Report) -> void:
+	var data: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	r.expect_eq(data.content_hash(), DungeonGen.GOLDEN_HASH2, "seed %d second dungeon hash (DungeonGen.GOLDEN_HASH2)" % Config.DEFAULT_SEED)
+	r.expect_eq(DungeonGen.exit_rect(data).size, Config.EXIT_FOOTPRINT, "second dungeon exit stairs")
+	r.expect_eq(DungeonGen.boss2_room(Config.DEFAULT_SEED).size, Config.DUNGEON2_BOSS_ROOM_SIZE, "second dungeon: boss 2's room")
+	r.expect(Movement.can_stand(data, DungeonGen.arrival_point(data)), "second dungeon arrival point open")
+	var view: CaveView = CaveView.new()
+	view.setup(data)
+	var v: Dictionary[String, int] = view.verify()
+	r.expect_eq(v["missing"] + v["mismatches"] + v["overlay_mismatches"], 0, "second dungeon display cells / overlays against the data")
+	var silver: int = 0
+	for c: Vector2i in Walls.ore_cells(data):
+		silver += 1 if Walls.ore_at(data, c) == Walls.ORE_SILVER else 0
+	r.expect(silver > 0, "second dungeon: silver veins")
+	r.expect_eq(view.patches.size(), Purify.corrupted_count(data), "second dungeon: corrupted floor drawn")
+	r.fields.append("dungeon2=%dx%d hash=%s silver=%d corrupted=%d kinds=%s" % [data.size.x, data.size.y, data.content_hash().left(12), silver,
+		view.patches.size(), ",".join(Config.HERETIC_MIX["dungeon2"].keys())])
 	view.free()
 
 

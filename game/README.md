@@ -72,6 +72,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
 - 새 화풍 생물·순례 상인(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build.py all --copy` → 임포트. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
+- 새 화풍 던전 2·타락 3종(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py --copy`(`art/fable/dungeon2/`) → `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy`(`art/fable/corrupted/`) → 임포트 → 위 타일셋 명령(`dungeon2_fable.tres`). 칸·기준점은 `corrupted_f01.json`, 효과 크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도. 기록은 각 폴더 prompts.md
 - 새 화풍 아이템 아이콘(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → 임포트(`art/fable/icons/<id>_f01.png`, 채집물 그림을 바꿨으면 그 뒤에). 대조표의 기존 아이콘은 `timeout 120 "$GODOT" --headless --path game --script res://tools/dump_item_icons.gd -- --out=<저장소>/assets/concept/05-ui/fable-icons/src/old < /dev/null`. 기록은 그 폴더 prompts.md
 - 새 화풍 스킬 아이콘·효과(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py all --copy`(`art/fable/skills/<id>_f01.png`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy`(`art/fable/skills/vfx/<이름>_f01.png`, 칸 수·크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도) → 임포트. 기록은 두 폴더 prompts.md
 - 새 화풍 몸 동작·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → 아래 색 그룹(`--fable`) → `copy`(걷기·서기도 바뀌었으면 build.py `--copy`를 먼저). 기록은 그 폴더 prompts.md §5
@@ -132,6 +133,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --fable-art --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
+"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
 ```
 
 - 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
@@ -147,6 +149,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
 - 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife). 세션 호스트는 2-4까지 모두 knife로 읽는다
 - 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트는 연 파일의 것을 그대로 다시 쓴다
+- 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
 

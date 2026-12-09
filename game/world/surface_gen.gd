@@ -258,6 +258,84 @@ static func entrance_rect(data: WorldData) -> Rect2i:
 	return all[0] if not all.is_empty() else Rect2i()
 
 
+## 2-3: the second dungeon's entrance (PLACEABLE_ENTRANCE2; empty rect when there is none: a session's own world).
+static func entrance2_rect(data: WorldData) -> Rect2i:
+	var all: Array[Rect2i] = data.footprints(WorldData.PLACEABLE_ENTRANCE2)
+	return all[0] if not all.is_empty() else Rect2i()
+
+
+## 2-3 (● gameplay-design §7 R75 "지상 먼 쪽의 둘째 입구"): where the second entrance goes on surface `data` as it is now (a new world, or one
+## saved before it: no random numbers, not part of generate(), so every seed's generated world stays as it was): near the side farther from
+## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first
+## entrance), or the clear spot nearest that one (rings of growing Chebyshev distance, row by row). A clear spot: entrance_spot_ok's rules on the
+## map as it is, nothing built, no drop, no
+## ash near, outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
+## the altar's spawn slots, and (first pass) its arrival tile walkable from the altar. An empty rect when the map has no such spot.
+static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:
+	var fp: Vector2i = Config.ENTRANCE_FOOTPRINT
+	var altar: Vector2i = data.altar_rect.position + data.altar_rect.size / 2
+	var first: Rect2i = entrance_rect(data)
+	var west: bool = altar.x > data.size.x - 1 - altar.x
+	if absi(altar.x * 2 - data.size.x) <= 2 * Config.ENTRANCE2_SIDE_SLACK_TILES or not data.altar_rect.has_area():
+		west = not first.has_area() or first.position.x >= altar.x
+	var want: Vector2i = Vector2i(Config.ENTRANCE2_EDGE_TILES if west else data.size.x - Config.ENTRANCE2_EDGE_TILES - fp.x,
+		altar.y if data.altar_rect.has_area() else data.size.y / 2)
+	var keep: Dictionary[Vector2i, bool] = shrine_keep_clear(data, bodies)
+	for id: int in data.drops:
+		keep[data.drops[id].pos / Config.TILE] = true
+	var walk: Dictionary[Vector2i, bool] = {}
+	if data.altar_rect.has_area():
+		var slots: Array[Vector2i] = Village.slot_offsets(data, data.altar_rect)
+		walk = DungeonGen.reachable(data, Aim.feet_cell(data.altar_center_px() + Vector2(slots[0])))
+	var zone: SafeZone = CorruptionSpread.guard_zone(data)
+	for walked: bool in ([true, false] if not walk.is_empty() else [false]):
+		for d: int in maxi(data.size.x, data.size.y):
+			for y: int in range(want.y - d, want.y + d + 1):
+				for x: int in range(want.x - d, want.x + d + 1):
+					if maxi(absi(x - want.x), absi(y - want.y)) != d:
+						continue
+					var rect: Rect2i = Rect2i(Vector2i(x, y), fp)
+					if walked and not walk.has(Vector2i(x, y + fp.y)):
+						continue
+					if entrance2_spot_ok(data, rect, zone, keep):
+						return rect
+	return Rect2i()
+
+
+## 2-3: whether the second entrance may take footprint `rect` (entrance2_spot's clear spot; its walk from the altar apart).
+static func entrance2_spot_ok(data: WorldData, rect: Rect2i, zone: SafeZone, keep: Dictionary[Vector2i, bool]) -> bool:
+	if not Rect2i(Vector2i(GATHER_EDGE, GATHER_EDGE), data.size - Vector2i(2 * GATHER_EDGE, 2 * GATHER_EDGE)).encloses(rect.grow(2)) \
+			or not entrance_spot_ok(data, rect):
+		return false
+	var min_sq: int = Config.ENTRANCE2_MIN_TILES * Config.ENTRANCE2_MIN_TILES
+	for other: Rect2i in [data.altar_rect, entrance_rect(data)]:
+		if other.has_area() and (other.position + other.size / 2 - rect.position).length_squared() < min_sq:
+			return false
+	var around: Rect2i = rect.grow_individual(1, 1, 1, 2)  # the arrival tiles below and a step past them
+	for y: int in range(around.position.y, around.end.y):
+		for x: int in range(around.position.x, around.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if keep.has(c) or data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.WALL, c) != 0 or data.has_floor_piece(c) \
+					or data.get_value(WorldData.Layer.PLACEABLE, c) != 0 or CorruptionSpread.in_rare_zone(data, c) \
+					or CorruptionSpread.guarded(data, c, zone) or Village.near(data, c, VILLAGE_ASH_MARGIN):
+				return false
+	var ash: Rect2i = rect.grow(Config.ENTRANCE2_ASH_CLEARANCE_TILES)
+	for y: int in range(ash.position.y, ash.end.y):
+		for x: int in range(ash.position.x, ash.end.x):
+			if data.get_value(WorldData.Layer.CORRUPTION, Vector2i(x, y)) != 0:
+				return false
+	return true
+
+
+## 2-3: the edits that put the second entrance on footprint `rect` (none for an empty rect).
+static func entrance2_edits(rect: Rect2i) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_ENTRANCE2))
+	return out
+
+
 ## M7b: whether a tree's trunk may take tile `c` (step 6): clean grass at least Config.TREE_EDGE_TILES from the map's sides
 ## and bottom and Config.TREE_TOP_TILES from its top (the crown rises about 4.4 tiles), its centre at least
 ## Config.TREE_LIGHT_CLEARANCE_TILES beyond the safe radius, no ash within Config.TREE_ASH_CLEARANCE_TILES, nothing growing

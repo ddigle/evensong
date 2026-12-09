@@ -983,7 +983,7 @@ func _check_main_offline() -> void:
 	add_node(main)
 	await await_frames(2)
 	var p: Player = main.player
-	if not check(p != null and main.arenas.size() == 2 and main.combat_views.size() == 2, "main has a player and two arenas"):
+	if not check(p != null and main.arenas.size() == Config.WORLD_MAP_COUNT and main.combat_views.size() == Config.WORLD_MAP_COUNT, "main has a player and an arena per map"):
 		return
 	check_eq(p.inventory.stack_at(Config.START_WEAPON_SLOT).id, &"sword", "the paladin starts with the sword in hotbar 8")
 	check(main.hud.player == p, "the HUD shows the local player's vitals")

@@ -49,6 +49,10 @@ extends RefCounted
 ## i32 hit points, i64 random state). A version 1 or 2 file (before it) still reads (TAGS_V1 / TAGS_V2, no SPRD): its sources start fresh
 ## (full HP, a new stream, nothing spread yet) and the offline game puts its small shrines down (Main.setup_spread). A session's host writes
 ## back the spread of the file it opened as it was (it runs none until 2-4).
+## 2-3 (version 4, ● gameplay-design §7 R75): MAP2, ARN2, FRM2, FOR2  the second dungeon like the other maps' sections (Config.MAP_DUNGEON2,
+## offline only). A world without one (a session's own) writes MAP2 as u8 255 and the others as none; such a file and one of version 1 to 3
+## (TAGS_V1 .. TAGS_V3) read without it, and the offline game then makes it from the seed and puts its entrance down (Main). A session's host
+## writes back the second dungeon of the file it opened (Saved.maps): its tiles and what lies there; its heretics start anew.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -58,8 +62,9 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 3
-## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD).
+const FORMAT_VERSION: int = 4
+## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD; version 3: TAGS_V3, no
+## second dungeon).
 const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
@@ -67,12 +72,16 @@ const SECTION_HEADER: int = 8
 const TAGS_V1: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
 const TAGS_V2: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME"]
-const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+const TAGS_V3: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD"]
+const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2"]
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
-## The maps a world file holds (the slice's two, Config.MAP_SURFACE and MAP_DUNGEON).
-const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON]
+## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAP).
+const MAPS: Array[int] = [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]
+const OPTIONAL_MAP: int = Config.MAP_DUNGEON2
+const NO_MAP: int = 255
 ## IMPL: the most bytes a world file may have (two maps' largest snapshots and their sims fit many times; a bigger file is refused before
 ## it is read), and the most heretics, creatures and waiting respawns a section may hold.
 const MAX_FILE_BYTES: int = 32 * 1024 * 1024
@@ -441,11 +450,11 @@ static func capture(live: Live) -> PackedByteArray:
 
 
 ## A map's section: its snapshot bytes as the file keeps them (a carried altar put back on a copy), its content hash, its next drop id
-## and where its altar last stood. A missing map: map id 255 and nothing more (refused at load: a world file holds both).
+## and where its altar last stood. A missing map: map id NO_MAP and nothing more (refused at load, except for OPTIONAL_MAP).
 static func _map_bytes(data: WorldData, last: Rect2i) -> PackedByteArray:
 	var w: Writer = Writer.new()
 	if data == null:
-		w.u8(255)
+		w.u8(NO_MAP)
 		return w.bytes
 	var raw: PackedByteArray = WorldSnapshot.raw_bytes(data)
 	var hash: String = data.content_hash()
@@ -673,7 +682,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	var tags: PackedStringArray = TAGS if version >= 3 else (TAGS_V2 if version == 2 else TAGS_V1)  # 2-3
+	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS][version - 1]  # 2-3
 	if flags != 0 or count != tags.size():
 		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
@@ -694,9 +703,11 @@ static func read(bytes: PackedByteArray) -> Saved:
 	if why.is_empty():
 		why = _read_items(sections["ITEM"])
 	for m: int in MAPS:
-		if why.is_empty():
+		if why.is_empty() and sections.has("MAP%d" % m):
 			why = _read_map(sections["MAP%d" % m], m, s)
 	for m: int in MAPS:
+		if not s.maps.has(m):
+			continue  # 2-3: no second dungeon in this file (or a map refused: `why`)
 		if why.is_empty():
 			why = _read_arena(sections["ARN%d" % m], m, s, version)
 		if why.is_empty():
@@ -801,6 +812,8 @@ static func _read_items(bytes: PackedByteArray) -> String:
 
 
 static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
+	if m == OPTIONAL_MAP and bytes.size() == 1 and bytes[0] == NO_MAP:
+		return ""  # 2-3: a world without a second dungeon
 	var r: Reader = Reader.new(bytes)
 	var map_id: int = r.u8()
 	var raw_size: int = r.u32()
@@ -823,7 +836,7 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	var notes: PackedStringArray = []
 	var fitted: PackedByteArray = fit_raw(raw, chest_slots, offer_ids, notes)
-	var data: WorldData = WorldSnapshot.decode_raw(fitted)
+	var data: WorldData = WorldSnapshot.decode_raw(fitted, Config.WORLD_MAP_COUNT)
 	if data == null or data.map_id != m:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	if fitted == raw and data.content_hash() != hash:

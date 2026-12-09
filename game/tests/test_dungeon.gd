@@ -42,9 +42,15 @@ func _check_tileset() -> void:
 	check(committed.length() > 1000, "committed %s is readable" % TilesetBuilder.DUNGEON_PATH)
 	check_eq(fresh.md5_text(), committed.md5_text(), "fresh build = committed %s (run tools/build_tileset.gd and commit)" %
 		TilesetBuilder.DUNGEON_PATH)
+	# 2-3 (R75): the second dungeon's new set, the same tiles in the same places.
+	check_eq(ResourceSaver.save(TilesetBuilder.build_dungeon(true), tmp), OK, "the second dungeon's new set builds and saves")
+	check_eq(TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(tmp)).md5_text(),
+		TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(TilesetBuilder.DUNGEON2_FABLE_PATH)).md5_text(),
+		"fresh build = committed %s (run tools/build_tileset.gd and commit)" % TilesetBuilder.DUNGEON2_FABLE_PATH)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	var table: CaveTable = CaveView.cave_table()
 	check_eq(table.exact_keys, 21, "the cliff set covers 21 corner keys")
+	check_eq(CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON2_FABLE_PATH) as TileSet).exact_keys, 21, "and so does the second dungeon's")
 	var map: Dictionary[String, int] = {"lower": Walls.V_FLOOR, "upper": Walls.V_WALL, "transition": Walls.V_FACE}
 	var infos: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + TilesetBuilder.DUNGEON_JSON, map)
 	check_eq(infos.size(), 25, "25 cliff tiles in the JSON")
@@ -456,7 +462,8 @@ func _check_travel_in_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
-	check(main.worlds.size() == 2 and main.worlds[Config.MAP_DUNGEON].visible == false, "offline: two maps, the dungeon hidden")
+	check(main.worlds.size() == Config.WORLD_MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
+		and not main.worlds[Config.MAP_DUNGEON2].visible, "offline: three maps (R75: the second dungeon), the dungeons hidden")
 	var player: Player = main.player
 	var surface: GameWorld = main.world
 	var dungeon: GameWorld = main.worlds[Config.MAP_DUNGEON]

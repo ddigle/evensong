@@ -390,6 +390,11 @@ static func _build() -> void:
 	var relic: ItemDef = ItemDef.new(Config.BOSS_RELIC, Kind.RELIC, Config.STACK_RELIC)
 	relic.icon_code = Config.BOSS_RELIC
 	_add(relic)
+	# 2-3 (appended; ● gameplay-design §7 R75's dungeon): silver ore, mined only in the second dungeon (Walls.ORE_SILVER). Collected for now:
+	# what it makes comes with the tier-2 gear. The old set's icon is a code picture (PLACEHOLDER).
+	var silver: ItemDef = ItemDef.new(&"ore_silver", Kind.MATERIAL, Config.STACK_MATERIAL)
+	silver.icon_code = &"ore_silver"
+	_add(silver)
 
 
 static func _tool(id: StringName, action: int) -> void:

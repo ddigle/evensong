@@ -57,6 +57,25 @@ const PALETTE: Dictionary[String, Color] = {
 ## Plain Arrays on purpose: in Godot 4.7.2 a const Dictionary[..., PackedStringArray] built from
 ## array literals reads back garbage (24 empty strings) and crashed image_from_map (measured, M2a).
 const MAPS: Dictionary[StringName, Array] = {
+	# 2-3 PLACEHOLDER: silver ore, a dark lump with pale metal in it.
+	&"ore_silver": [
+		"................",
+		"................",
+		"......kkkk......",
+		"....kkmmhhkk....",
+		"...kmmhsshmmk...",
+		"..kmmmmhsmmkk...",
+		"..kmkmmmmmhsmk..",
+		".kmmkkmmmhsshk..",
+		".kmhsmkkmmhhmmk.",
+		".kmsshmmkmmmmmk.",
+		".kmhhmmmmkkmhsk.",
+		"..kmmmkmhsmmhk..",
+		"..kkmmmmshmmkk..",
+		"....kkkkkkkk....",
+		"................",
+		"................",
+	],
 	&"meat": [
 		"................",
 		"................",

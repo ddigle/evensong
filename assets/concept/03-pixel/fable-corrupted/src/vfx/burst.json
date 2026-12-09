@@ -1,0 +1,235 @@
+{
+ "frames": [
+  {
+   "filename": "evensong-bloated-burst-r32 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 1.png",
+   "frame": {
+    "x": 92,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 2.png",
+   "frame": {
+    "x": 184,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 3.png",
+   "frame": {
+    "x": 0,
+    "y": 86,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 4.png",
+   "frame": {
+    "x": 92,
+    "y": 86,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 5.png",
+   "frame": {
+    "x": 184,
+    "y": 86,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 6.png",
+   "frame": {
+    "x": 0,
+    "y": 172,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  },
+  {
+   "filename": "evensong-bloated-burst-r32 7.png",
+   "frame": {
+    "x": 92,
+    "y": 172,
+    "w": 92,
+    "h": 86
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 92,
+    "h": 86
+   },
+   "sourceSize": {
+    "w": 92,
+    "h": 86
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.5
+   },
+   "duration": 50
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "evensong-bloated-burst-r32.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 276,
+   "h": 258
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 46,
+   "y": 43
+  },
+  "frameTags": [
+   {
+    "name": "evensong-bloated-burst-r32",
+    "from": 0,
+    "to": 7,
+    "direction": "forward"
+   }
+  ]
+ }
+}

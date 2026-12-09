@@ -1,0 +1,537 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow==13.0.0"]
+# ///
+"""타락 3종(R75: 사냥개·팽창체·뿌리 입) 새 화풍 시트와 효과 줄 만들기.
+입력은 src/<종류>/(PixelLab 캐릭터 ZIP)와 src/vfx/(vfx_workbench 내보내기), id는 ../prompts.md.
+출력은 ../(시트·효과·대조 그림), --copy면 game/art/fable/corrupted/로 바이트 복사.
+
+실행: uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py [--copy]
+배치는 이단 5종 시트(fable-heretics)와 같다: 줄 = 남·동·북(서 = 동 반전), 32칸(발 y 31), 공격은 64칸(32칸 그림을 (16, 16)에, 발 y 47).
+움직임 중 몸이 바뀌면 안 되는 곳(뿌리 입의 흔들기·공격·피격, 팽창체의 부풀기, 쉬는 숨)은 생성하지 않고 첫 그림의 픽셀을 옮겨 만든다.
+대조 그림의 바닥은 fable-dungeon2의 타일이므로 그쪽 build.py --copy를 먼저 돌린다.
+"""
+import json, shutil, sys
+from pathlib import Path
+from PIL import Image
+
+SRC = Path(__file__).resolve().parent
+OUT = SRC.parent
+REPO = OUT.parents[3]
+GAME = REPO / "game" / "art" / "fable" / "corrupted"
+FACES = ["south", "east", "north"]
+CLEAR = (0, 0, 0, 0)
+M = 16  # margin of the 64 working canvas around PixelLab's 32 canvas
+
+
+def hexc(s):
+    return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def hexs(c):
+    return "#%02x%02x%02x" % c
+
+
+OUTLINE = hexc("#19100f")
+
+
+def dist(a, b):
+    return (a[0] - b[0]) ** 2 * 3 + (a[1] - b[1]) ** 2 * 4 + (a[2] - b[2]) ** 2 * 2
+
+
+# ---- kinds. The colour maps run last, on the finished sheet.
+KINDS = {
+    # violet fur lifted one step (a pack has to read on the dark floor), bone spikes along the mane (hound_spikes)
+    "hound": {"recolour": {"#4a3550": "#5f4468", "#5f4468": "#7f5c88", "#7a5a82": "#9a7ba0", "#9a7ba0": "#b493b8"},
+              # elite: pale ash coat, dark mane, bloody muzzle (a red coat read as the lamp fox)
+              "elite": {"#5f4468": "#3a3436", "#7f5c88": "#958e8c", "#9a7ba0": "#c4bcac", "#b493b8": "#d8d2c0",
+                        "#d8d2c0": "#8f1a1a", "#a39c8c": "#5c1010"}},
+    "bloated": {"recolour": {},  # elite: bruise-violet skin, olive sores
+                "elite": {"#b4bf6e": "#b493cf", "#8ea64c": "#8a5fb0", "#6f8f3a": "#5e2d7a", "#4f5a2c": "#3b1f4d",
+                          "#8a5fb0": "#a9c04e", "#b493cf": "#dce87a", "#5e2d7a": "#4f5a2c", "#dce87a": "#e2c6f0"}},
+    # the bulb's browns sat in the floor's colours: mauve flesh (bulb only, RECOLOUR_BULB); the roots stay brown
+    "root": {"recolour": {"#3a2a22": "#19100f"},
+             "elite": {"#a87098": "#c8321f", "#84527a": "#8f1a1a", "#5c3a58": "#5c1010", "#6a2f6e": "#3a1414"}},  # blood-red bulb
+}
+RECOLOUR_BULB = {"#8c6e52": "#a87098", "#6f5540": "#84527a", "#54402f": "#5c3a58", "#7a3d74": "#6a2f6e"}
+# glow strength per colour for the _emissive masks (A=255 where it glows, RGB = strength: the heretic / boss format)
+GLOW = {"hound": {"#dce87a": 255, "#a9c04e": 205},
+        "bloated": {"#b493cf": 150, "#dce87a": 130},
+        "root": {"#dce87a": 255, "#a9c04e": 205, "#6f8f3a": 110}}
+
+
+def rot(kind, face):
+    return Image.open(SRC / kind / "Idle" / "rotations" / f"{face}.png").convert("RGBA")
+
+
+def palette(kind):
+    return sorted({p[:3] for f in FACES for p in rot(kind, f).get_flattened_data() if p[3] >= 128} | {OUTLINE})
+
+
+def quantise(img, pal):
+    out, cache = img.copy(), {}
+    px = out.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            p = px[x, y]
+            if p[3] < 128:
+                px[x, y] = CLEAR
+                continue
+            c = p[:3]
+            if c not in cache:
+                cache[c] = min(pal, key=lambda q: dist(q, c))
+            px[x, y] = cache[c] + (255,)
+    return out
+
+
+def frames(kind, anim, face):
+    """The stored frames on the 64 working canvas: PixelLab grows a clip's canvas around the character's own 32, centred."""
+    pal, out = palette(kind), []
+    for f in sorted((SRC / kind / "Idle" / "animations" / anim / face).glob("*.png")):
+        im = Image.open(f).convert("RGBA")
+        c = Image.new("RGBA", (64, 64))
+        c.alpha_composite(im, ((64 - im.width) // 2, (64 - im.height) // 2))
+        out.append(quantise(c, pal))
+    return out
+
+
+def rest(kind, face):
+    c = Image.new("RGBA", (64, 64))
+    c.alpha_composite(rot(kind, face), (M, M))
+    return quantise(c, palette(kind))
+
+
+def moved(im, dx, dy):
+    out = Image.new("RGBA", im.size)
+    out.paste(im, (dx, dy), im)
+    return out
+
+
+def remap(img, m, box=None):
+    """Exact colour swap (hex -> hex), all at once, inside box (x0, y0, x1, y1) or everywhere."""
+    mm = {hexc(a): hexc(b) for a, b in m.items()}
+    x0, y0, x1, y1 = box or (0, 0, img.width, img.height)
+    out = img.copy()
+    px = out.load()
+    for y in range(y0, y1):
+        for x in range(x0, x1):
+            p = px[x, y]
+            if p[3] and p[:3] in mm:
+                px[x, y] = mm[p[:3]] + (255,)
+    return out
+
+
+def drop_specks(im, upto=3):
+    """Clears loose islands of at most `upto` px (a spit drop, a stray pixel)."""
+    out = im.copy()
+    px = out.load()
+    seen = set()
+    for y in range(out.height):
+        for x in range(out.width):
+            if px[x, y][3] and (x, y) not in seen:
+                st, isl = [(x, y)], []
+                seen.add((x, y))
+                while st:
+                    cx, cy = st.pop()
+                    isl.append((cx, cy))
+                    for nx in range(max(0, cx - 1), min(out.width, cx + 2)):
+                        for ny in range(max(0, cy - 1), min(out.height, cy + 2)):
+                            if px[nx, ny][3] and (nx, ny) not in seen:
+                                seen.add((nx, ny))
+                                st.append((nx, ny))
+                if len(isl) <= upto:
+                    for q in isl:
+                        px[q] = CLEAR
+    return out
+
+
+def inflate(im, n, y0, y1, mid, xl, xr):
+    """Swells the rows y0..y1 by up to n px on each side: columns xl and xr repeat, so the outline, the arms and what lies between the
+    two (sores, the mouth) keep their own pixels. Everything above row mid rises (n + 1) / 2 px (mid repeats)."""
+    W = im.width
+    up = (n + 1) // 2
+    tall = im.copy()
+    tall.paste(im.crop((0, up, W, mid)), (0, 0))
+    for k in range(up + 1):
+        tall.paste(im.crop((0, mid, W, mid + 1)), (0, mid - up + k))
+    top = y0 - up
+    out = tall.copy()
+    for y in range(top, y1 + 1):
+        t = (y - top + 0.5) / (y1 - top + 1)
+        e = round(n * (1 - (2 * t - 1) ** 2) ** 0.5)
+        if e <= 0:
+            continue
+        row = tall.crop((0, y, W, y + 1))
+        new = Image.new("RGBA", (W, 1))
+        new.paste(row.crop((e, 0, xl, 1)), (0, 0))
+        new.paste(row.crop((xl, 0, xl + 1, 1)).resize((e, 1)), (xl - e, 0))
+        new.paste(row.crop((xl, 0, xr + 1, 1)), (xl, 0))
+        new.paste(row.crop((xr, 0, xr + 1, 1)).resize((e, 1)), (xr + 1, 0))
+        new.paste(row.crop((xr + 1, 0, W - e, 1)), (xr + 1 + e, 0))
+        out.paste(new, (0, y))
+    return out
+
+
+def breath(base, frac):
+    """The heretics' idle: the head and shoulders 1 px down on columns 2-3."""
+    b = base.getbbox()
+    cut = b[1] + round((b[3] - b[1]) * frac)
+    low = Image.new("RGBA", base.size)
+    low.alpha_composite(base.crop((0, cut, base.width, base.height)), (0, cut))
+    low.alpha_composite(base.crop((0, 0, base.width, cut)), (0, 1))
+    return [base, base, low, low]
+
+
+# ---- hound: skeleton-v3 clips (the face, the mane and the tail hold from frame to frame)
+def hound_spikes(im, face):
+    """Bone spikes out of the mane: they sit on the mane's own outline / dark pixels, so they move with the body."""
+    mane, bone, dark = hexc("#4a3550"), hexc("#efe8d6") + (255,), hexc("#a39c8c") + (255,)
+    out = im.copy()
+    px, po = im.load(), out.load()
+    cells = [(x, y) for y in range(64) for x in range(64) if px[x, y][3] and px[x, y][:3] == mane]
+    if face == "east":
+        x0 = min(x for x, _ in cells)
+        edge = []
+        for x in range(x0, 64):
+            ys = [y for y in range(64) if px[x, y][3]]
+            if ys and px[x, ys[0]][:3] == OUTLINE and px[x, ys[0] + 1][:3] == mane and px[x, ys[0] + 2][:3] == mane:
+                edge.append((x, ys[0]))
+        for x, y in edge[-2::-3][:3]:  # from the neck down to the back
+            po[x, y], po[x - 1, y - 1], po[x, y + 1] = bone, bone, dark
+    elif face == "north":
+        b = im.getbbox()
+        x = (b[0] + b[2]) // 2
+        for y in (b[1] + 6, b[1] + 9):
+            po[x, y], po[x, y + 1] = bone, dark
+    return out
+
+
+def hound(anim, face):
+    base = rest("hound", face)
+    if anim == "idle":
+        seq = breath(base, 0.6)
+    elif anim == "attack":  # crouch 1-2, held 3-4, leap 5, bite 6 (key), land 7-8
+        f = frames("hound", "attack", face)
+        if face == "south":  # the leap looked up and lost its eyes: the standing head in its place
+            f[4].paste(CLEAR, (9 + M, 3 + M, 23 + M, 13 + M))
+            f[4].alpha_composite(base.crop((10 + M, 5 + M, 22 + M, 18 + M)), (10 + M, 2 + M))
+        elif face == "north":  # the leap's ears were cut flat: the standing figure, raised
+            f[4] = moved(base, 0, -3)
+        seq = [base] + f
+    elif anim == "hurt":
+        f = frames("hound", "hurt", face)
+        seq = [f[1], f[0], f[0], f[1], f[2], base]
+    else:
+        seq = frames("hound", anim, face)
+    return [hound_spikes(s, face) for s in seq]
+
+
+# ---- bloated: walk, hurt = skeleton-v3 templates; swell = script; death = v3 "deflate" (the burst itself is fx burst)
+# rows that swell, the row that repeats, the two columns that repeat (beside the sores)
+SWELL = {f: tuple(v + M for v in t) for f, t in {"south": (12, 21, 14, 11, 20), "east": (11, 20, 13, 12, 18), "north": (9, 18, 14, 13, 18)}.items()}
+FLASH = {"#8ea64c": "#b4bf6e", "#b4bf6e": "#dce87a", "#6f8f3a": "#8ea64c", "#8a5fb0": "#b493cf"}
+
+
+def bloated(anim, face):
+    base = rest("bloated", face)
+
+    def fat(n):
+        return inflate(base, n, *SWELL[face])
+    if anim == "idle":
+        return breath(base, 0.5)
+    if anim == "attack":  # 1, 2, 3 px wider, then two held columns flash, the widest one bursts (key)
+        return [frames("bloated", "walk", face)[0], fat(1), fat(2), fat(3), remap(fat(3), FLASH), fat(4), remap(fat(5), FLASH)]
+    if anim == "death":
+        f = frames("bloated", "deflate", face)
+        if face == "south":  # the model gave the sinking head wide white eyes: the standing head instead
+            head = base.crop((11 + M, 6 + M, 21 + M, 13 + M))
+            for k, (dx, dy) in {5: (2, 1), 6: (2, 2)}.items():
+                f[k].alpha_composite(head, (11 + M + dx, 6 + M + dy))
+        return [f[k] for k in {"south": [5, 6, 7, 7, 8, 8, 8], "east": [3, 5, 6, 7, 8, 8, 8], "north": [4, 5, 6, 7, 8, 8, 8]}[face]]
+    return frames("bloated", anim, face)
+
+
+# ---- root maw: only the death is generated motion. Bulb = rows up to BULB, the stalk leans under it, the roots never move.
+BULB = {"south": 18 + M, "east": 17 + M, "north": 17 + M}
+PUFF = {f: tuple(v + M for v in t) for f, t in {"south": (6, 17, 14, 11, 19), "east": (5, 16, 9, 12, 14), "north": (5, 16, 10, 13, 18)}.items()}
+BACK = {"south": (0, -1), "east": (-1, 0), "north": (0, 1)}  # away from where it aims
+
+
+def throat(im):
+    """The wide-open mouth's black inside: dim olive at the rim, bright in the middle (the spit about to leave)."""
+    out = im.copy()
+    px, po = im.load(), out.load()
+    inside = {(x, y) for y in range(9 + M, 17 + M) for x in range(12 + M, 21 + M) if px[x, y][3] and px[x, y][:3] in (OUTLINE, hexc("#3a2a22"))}
+    for x, y in inside:
+        def ring(r):
+            return all((x + dx, y + dy) in inside for dx in range(-r, r + 1) for dy in range(-r, r + 1) if abs(dx) + abs(dy) <= r)
+        po[x, y] = hexc("#dce87a" if ring(3) else "#a9c04e" if ring(2) else "#6f8f3a" if ring(1) else "#4f5a2c") + (255,)
+    return out
+
+
+def maw(face, dx=0, dy=0, swell=0, mouth="rest"):
+    """The plant with its bulb moved by (dx, dy). mouth: rest / closed / open (the generated attack's mouth on the same bulb; the
+    back view never shows one)."""
+    base, b = rest("root", face), BULB[face]
+    src = base
+    if mouth != "rest" and face != "north":
+        src = drop_specks(frames("root", "attack_" + face[0], face)[{"closed": 2, "open": 8}[mouth]])
+        if mouth == "open" and face == "south":
+            src = throat(src)
+            src.paste(base.crop((0, b - 1, 64, b + 1)), (0, b - 1))  # the open chin dripped two rows down
+    bulb = Image.new("RGBA", (64, 64))
+    bulb.alpha_composite(remap(src, RECOLOUR_BULB).crop((0, 0, 64, b + 1)))
+    if swell:
+        bulb = inflate(bulb, swell, *PUFF[face])
+    out = Image.new("RGBA", (64, 64))
+    for y in range(b + 1, 64):  # the stalk leans: the full shift right under the bulb, none from the fifth row down
+        out.paste(base.crop((0, y, 64, y + 1)), (round(dx * max(0.0, 1 - (y - b - 1) / 4)), y))
+    for y in range(b + 1 + dy, b + 1):  # raised bulb: the stalk's top row fills the gap
+        out.paste(base.crop((0, b + 1, 64, b + 2)), (dx, y))
+    out.alpha_composite(moved(bulb, dx, dy))
+    return out
+
+
+def root(anim, face):
+    bx, by = BACK[face]
+    ax, ay = (1, 0) if by else (0, 1)  # the held shake runs across the aim
+    if anim == "idle":
+        return [maw(face, d) for d in (0, 1, 0, -1)]
+    if anim == "walk":  # it never walks: the same sway in six columns, so a shared walk index never runs out
+        return [maw(face, d) for d in (0, 1, 1, 0, -1, -1)]
+    if anim == "attack":  # lean back 1, swell 2, held 3-4 (shaking), spit 5 (key), 6, back to rest 7-8
+        return [maw(face), maw(face, bx, by, 0, "closed"), maw(face, 2 * bx, 2 * by, 1, "closed"),
+                maw(face, 2 * bx + ax, 2 * by + ay, 2, "closed"), maw(face, 2 * bx - ax, 2 * by - ay, 2, "closed"),
+                maw(face, -2 * bx, -2 * by, 0, "open"), maw(face, -2 * bx, -2 * by, 0, "open"), maw(face, -bx, -by), maw(face)]
+    if anim == "hurt":
+        return [maw(face, bx, by, 0, "closed"), maw(face, 2 * bx, 2 * by, 0, "closed"), maw(face, 2 * bx, 2 * by, 0, "closed"),
+                maw(face, -bx, -by), maw(face, bx, by), maw(face)]
+    f = frames("root", "death", face)
+    fall = [bulb_fallen(f[k], face, i) for i, k in enumerate([2, 3, 4, 5, 5, 7, 7])]
+    if face == "east":  # the drooping mouth turned into an eye: the bulb sinks by script, then lies on its teeth
+        fall = [maw(face, 1, 0, 0, "closed"), maw(face, 2, 1, 0, "closed"), maw(face, 3, 3, 0, "closed")] + [fall[3]] * 4
+    return fall
+
+
+def bulb_fallen(im, face, i):
+    """The death's bulb in mauve: above the stalk in column 0, then everything right of the neck."""
+    if i == 0:
+        return remap(im, RECOLOUR_BULB, (0, 0, 64, BULB[face] + 1))
+    x = {1: 14, 2: 15}.get(i, 16) + M
+    y = {1: 20, 2: 22}.get(i, 31) + M
+    return remap(im, RECOLOUR_BULB, (x, 0, 64, y))
+
+
+MAKERS = {"hound": hound, "bloated": bloated, "root": root}
+ANIMS = {"walk": (6, 32), "idle": (4, 32), "hurt": (6, 32), "death": (7, 32), "attack": (None, 64)}
+# HereticArt jumps from the hold to the key: the hound's key is the leap (5), the bite is the next column
+KEYS = {"hound": ({"lunge": 5}, [3, 4]), "bloated": ({"burst": 6}, [4, 5]), "root": ({"release": 5}, [3, 4])}
+
+
+def ground(kind, face):
+    """Lowest row + 1 the standing / walking figure reaches: every animation of a direction is cut on this one."""
+    b = rest(kind, face).getbbox()[3]
+    return b if kind == "root" else max([b] + [f.getbbox()[3] for f in frames(kind, "walk", face)])
+
+
+def to_cell(im, kind, face, cell):
+    """The working canvas into the cell: x kept, the ground on feet_y. A lying body that would leave a 32 cell moves up just enough."""
+    im = moved(im, 0, 48 - ground(kind, face))
+    if cell == 64:
+        return im
+    im = moved(im, 0, min(0, 48 - im.getbbox()[3]))
+    b = im.getbbox()
+    assert b[0] >= M and b[2] <= 48 and b[1] >= M, ("clipped", kind, face, b)
+    return im.crop((M, M, 48, 48))
+
+
+def sheet(rows, cell):
+    n = len(rows[0])
+    s = Image.new("RGBA", (cell * n, cell * 3))
+    for y, r in enumerate(rows):
+        assert len(r) == n, (len(r), n)
+        for x, f in enumerate(r):
+            s.alpha_composite(f, (x * cell, y * cell))
+    return s
+
+
+def emissive(img, glow):
+    g = {hexc(k): v for k, v in glow.items()}
+    out = Image.new("RGBA", img.size)
+    px, po = img.load(), out.load()
+    for y in range(img.height):
+        for x in range(img.width):
+            if px[x, y][3] and px[x, y][:3] in g:
+                po[x, y] = (g[px[x, y][:3]],) * 3 + (255,)
+    return out
+
+
+def save(img, name):
+    (OUT / name).parent.mkdir(exist_ok=True)
+    img.save(OUT / name)
+
+
+def report(kind, anim, rows):
+    """Opaque pixels of every column against the standing figure: no column may grow or lose the body (the swell only grows)."""
+    for face, r in zip(FACES, rows):
+        n0 = sum(p[3] > 0 for p in rest(kind, face).get_flattened_data())
+        print(f"  {kind:8}{anim:7}{face:6}", " ".join(f"{100 * sum(p[3] > 0 for p in f.get_flattened_data()) // n0:4}%" for f in r))
+
+
+# ---- vfx strips: vfx_workbench grids (src/vfx/<name>.png + .json) -> one row
+FX = {"pool": {"loop": True, "fps": 10, "radius": 20, "anchor": [24, 22], "layer": "ground"},
+      "pool_big": {"loop": True, "fps": 10, "radius": 34, "anchor": [38, 34], "layer": "ground"},  # an elite's
+      "pool_clear": {"loop": False, "fps": 20, "radius": 20, "anchor": [28, 32], "layer": "ground"},
+      "pool_clear_big": {"loop": False, "fps": 20, "radius": 34, "anchor": [42, 44], "layer": "ground"},
+      "burst": {"loop": False, "fps": 20, "radius": 32, "anchor": [46, 43], "layer": "air"},
+      "root_dug": {"loop": False, "fps": 20, "radius": 16, "anchor": [24, 26], "layer": "air"},
+      "spit": {"loop": True, "fps": 10, "anchor": [15, 8], "points": "east", "layer": "air"},
+      "spit_hit": {"loop": False, "fps": 20, "anchor": [18, 16], "layer": "air"}}
+
+POOL_FX = ("pool", "pool_big")
+
+
+def fx_strips():
+    out = {}
+    for name, m in FX.items():
+        meta = json.loads((SRC / "vfx" / f"{name}.json").read_text(encoding="utf8"))
+        img = Image.open(SRC / "vfx" / f"{name}.png").convert("RGBA")
+        cells = [f["frame"] for f in meta["frames"]]
+        w, h, n = cells[0]["w"], cells[0]["h"], len(cells)
+        s = Image.new("RGBA", (w * n, h))
+        for k, c in enumerate(cells):
+            s.alpha_composite(img.crop((c["x"], c["y"], c["x"] + w, c["y"] + h)), (k * w, 0))
+        if name == "burst":  # the gore chunks start stacked on one spot: the flash covers them in the first frame
+            s.paste(remap(s.crop((0, 0, w, h)), {c: "#f4f3c0" for c in ("#3b1f4d", "#5e2d7a", "#8a5fb0", "#b493cf")}), (0, 0))
+        s.putalpha(s.getchannel("A").point(lambda a: 255 if a >= 128 else 0))
+        save(s, f"vfx/{name}_f01.png")
+        out[name] = {"file": f"vfx/{name}_f01.png", "frame": [w, h], "frames": n, **m}
+        if name in POOL_FX:  # the rim and the bubbles read in the dark (how far it hurts), like the burning ground
+            save(emissive(s, {"#a9c04e": 205, "#dce87a": 255}), f"vfx/{name}_f01_emissive.png")
+            out[name]["emissive"] = f"vfx/{name}_f01_emissive.png"
+    return out
+
+
+def build():
+    man = {"_": "타락 3종 새 화풍 f01 (R75). 배치는 heretics_f01.json과 같다: 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, "
+                "칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. 사냥개의 key는 도약(5), bite = 무는 칸(6). elite = 같은 배치의 정예 색. "
+                "emissive = 빛 마스크(A 255 = 빛남, RGB = 세기). 뿌리 입은 걷지 않는다(walk = 흔들기). fx의 anchor = 그 칸에서 바닥(맞는) 자리. 만든 곳: "
+                "assets/concept/03-pixel/fable-corrupted/src/build.py",
+           "rows": FACES, "west": "mirror east", "kinds": {}, "fx": {}}
+    for kind, cfg in KINDS.items():
+        anims, cols = {}, set()
+        for anim, (count, cell) in ANIMS.items():
+            rows = [MAKERS[kind](anim, face) for face in FACES]
+            report(kind, anim, rows)
+            s = remap(sheet([[to_cell(f, kind, face, cell) for f in r] for face, r in zip(FACES, rows)], cell), cfg["recolour"])
+            n = s.width // cell
+            assert count in (None, n), (kind, anim, n)
+            name = f"{kind}_f01_{anim}"
+            save(s, name + ".png")
+            save(remap(s, cfg["elite"]), name + "_elite.png")
+            save(emissive(s, GLOW[kind]), name + "_emissive.png")
+            first = 1 if cell == 64 else 0
+            anims[anim] = {"file": name + ".png", "elite": name + "_elite.png", "emissive": name + "_emissive.png", "cell": cell,
+                           "columns": n, "first_column": first, "frames": n - first, "feet_y": 47 if cell == 64 else 31,
+                           "loop": anim in ("walk", "idle")}
+            if anim == "attack":
+                anims[anim]["key"], anims[anim]["hold"] = KEYS[kind]
+                if kind == "hound":
+                    anims[anim]["bite"] = 6
+            cols |= {p[:3] for p in s.get_flattened_data() if p[3]}
+        man["kinds"][kind] = {"anims": anims}
+        print(kind, len(cols), "colours", " ".join(sorted(map(hexs, cols))))
+    man["fx"] = fx_strips()
+    (OUT / "corrupted_f01.json").write_text(json.dumps(man, ensure_ascii=False, indent=1) + "\n", encoding="utf8", newline="\n")
+
+
+def contact():
+    """contact_<kind>.png (and _elite): every sheet at 3x on the dungeon 2 floor."""
+    tile = Image.open(REPO / "game" / "art" / "fable" / "dungeon2" / "tiles_dungeon2_f01.png").convert("RGBA").crop((32, 32, 48, 48))
+    for kind in KINDS:
+        for suffix in ("", "_elite"):
+            ims = [Image.open(OUT / f"{kind}_f01_{a}{suffix}.png") for a in ANIMS]
+            g = Image.new("RGBA", (max(i.width for i in ims), sum(i.height for i in ims)))
+            for y in range(0, g.height, 16):
+                for x in range(0, g.width, 16):
+                    g.paste(tile, (x, y))
+            y = 0
+            for i in ims:
+                g.alpha_composite(i, (0, y))
+                y += i.height
+            save(g.resize((g.width * 3, g.height * 3), Image.NEAREST), f"contact_{kind}{suffix}.png")
+
+
+def contact_1x():
+    """contact_f01_1x.png: every sheet (left plain, right elite) and every effect strip at 1x on the floor; contact_vfx.png: the strips at 3x."""
+    tile = Image.open(REPO / "game" / "art" / "fable" / "dungeon2" / "tiles_dungeon2_f01.png").convert("RGBA").crop((32, 32, 48, 48))
+
+    def floor(w, h):
+        g = Image.new("RGBA", (w, h))
+        for y in range(0, h, 16):
+            for x in range(0, w, 16):
+                g.paste(tile, (x, y))
+        return g
+    strips = [Image.open(OUT / f"vfx/{n}_f01.png") for n in FX]
+    fx = floor(max(s.width for s in strips), sum(s.height + 4 for s in strips))
+    y = 0
+    for s in strips:
+        fx.alpha_composite(s, (0, y))
+        y += s.height + 4
+    save(fx.resize((fx.width * 3, fx.height * 3), Image.NEAREST), "contact_vfx.png")
+    small, big = [a for a in ANIMS if a != "attack"], 576
+    kh = 96 * len(small) // 2 + 192  # the four 32 px sheets two by two, the attack below
+    g = floor(big * 2, kh * len(KINDS) + fx.height)
+    for i, kind in enumerate(KINDS):
+        for e, suffix in enumerate(("", "_elite")):
+            for j, a in enumerate(small):
+                g.alpha_composite(Image.open(OUT / f"{kind}_f01_{a}{suffix}.png"), (big * e + 240 * (j % 2), kh * i + 96 * (j // 2)))
+            g.alpha_composite(Image.open(OUT / f"{kind}_f01_attack{suffix}.png"), (big * e, kh * i + 96 * len(small) // 2))
+    g.alpha_composite(fx, (0, kh * len(KINDS)))
+    save(g, "contact_f01_1x.png")
+
+
+def gifs():
+    """preview_<kind>.gif: walk, idle, attack (held columns twice) and hurt, rows south / east / north, 2x, 10 fps on the floor."""
+    tile = Image.open(REPO / "game" / "art" / "fable" / "dungeon2" / "tiles_dungeon2_f01.png").convert("RGBA").crop((32, 32, 48, 48))
+    for kind in KINDS:
+        s = {a: Image.open(OUT / f"{kind}_f01_{a}.png") for a in ANIMS}
+        h0, h1 = KEYS[kind][1]
+        n = s["attack"].width // 64
+        play = {"walk": [0, 1, 2, 3, 4, 5], "idle": [0, 1, 2, 3], "hurt": [0, 1, 2, 3, 4, 5],
+                "attack": list(range(1, h0)) + [h0, h1] * 3 + list(range(h1 + 1, n)) + [0] * 4}
+        out = []
+        for k in range(36):
+            g = Image.new("RGBA", (160, 144))
+            for y in range(0, g.height, 16):
+                for x in range(0, g.width, 16):
+                    g.paste(tile, (x, y))
+            for i, a in enumerate(("walk", "idle", "attack", "hurt")):
+                cell, x = (64, 64) if a == "attack" else (32, {"walk": 0, "idle": 32, "hurt": 128}[a])
+                seq = play[a]
+                c = seq[(k // (2 if a == "idle" else 1)) % len(seq)]
+                for r in range(3):
+                    f = s[a].crop((c * cell, r * cell, c * cell + cell, r * cell + cell))
+                    if cell == 64:
+                        f = f.crop((0, 4, 64, 52))
+                    g.alpha_composite(f, (x, r * 48 + (0 if cell == 64 else 12)))
+            out.append(g.resize((320, 288), Image.NEAREST).convert("P", palette=Image.ADAPTIVE))
+        out[0].save(OUT / f"preview_{kind}.gif", save_all=True, append_images=out[1:], duration=100, loop=0, disposal=2)
+
+
+def copy_game():
+    (GAME / "vfx").mkdir(parents=True, exist_ok=True)
+    names = ["corrupted_f01.json"] + [f"{k}_f01_{a}{s}.png" for k in KINDS for a in ANIMS for s in ("", "_elite", "_emissive")]
+    names += [f"vfx/{n}_f01.png" for n in FX] + [f"vfx/{n}_f01_emissive.png" for n in POOL_FX]
+    for n in names:
+        shutil.copyfile(OUT / n, GAME / n)
+    print("copied", len(names), "files to", GAME.relative_to(REPO))
+
+
+if __name__ == "__main__":
+    build()
+    contact()
+    contact_1x()
+    gifs()
+    if "--copy" in sys.argv:
+        copy_game()

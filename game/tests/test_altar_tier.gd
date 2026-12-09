@@ -44,7 +44,7 @@ func _check_relic() -> void:
 	check(def != null, "the relic is an item")
 	check(def.is_relic() and def.kind == ItemDB.Kind.RELIC, "of its own kind")
 	check_eq(ItemDB.KIND_NAMES[ItemDB.Kind.RELIC], "relic", "named")
-	check_eq(ItemDB.index_of(Config.BOSS_RELIC), ItemDB.count() - 1, "appended at the table's end (older indices kept)")
+	check_eq(ItemDB.index_of(Config.BOSS_RELIC), 60, "appended at the table's end (older indices kept; R75: silver ore after it)")
 	check_eq(def.stack_max, Config.STACK_RELIC, "its stack")
 	var icon: Texture2D = ItemIcons.texture_for(Config.BOSS_RELIC)
 	check(icon != null and icon.get_width() == 16 and icon.get_height() == 16, "a 16x16 code icon")

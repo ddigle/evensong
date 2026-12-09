@@ -7,6 +7,9 @@ extends RefCounted
 ## keeps its rings. The rules, the timing and the wire are untouched: the picture only reads the burst's kind, age, radius and aim.
 
 const DIR: String = "res://art/fable/skills/vfx/"
+## R75: the second dungeon's strips lie with the corrupted's sheets (assets/concept/03-pixel/fable-corrupted/vfx).
+const CORRUPTED_DIR: String = HereticArt.CORRUPTED_DIR + "vfx/"
+const CORRUPTED: Array[StringName] = [&"pool_clear", &"pool_clear_big", &"burst", &"root_dug"]
 ## Strip name -> [frames, cell w, cell h, the radius drawn (px)]. A cell is drawn at 1x unless the skill's radius is more than
 ## SCALE_SLACK_PX off the drawn one (then scaled by the ratio, e.g. a changed Config radius before a new strip is made).
 const SHEETS: Dictionary[StringName, Array] = {
@@ -15,6 +18,7 @@ const SHEETS: Dictionary[StringName, Array] = {
 	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
 	&"fire_out": [6, 56, 52, 20], &"daze": [6, 36, 32, 10], &"stun_stars": [8, 28, 16, 0],
 	&"rain_warn": [8, 84, 84, 32], &"rocks_warn": [8, 76, 76, 28], &"blessing": [8, 140, 140, 64], &"mist": [8, 76, 76, 32],
+	&"pool_clear": [8, 56, 56, 20], &"pool_clear_big": [8, 84, 80, 34], &"burst": [8, 92, 86, 32], &"root_dug": [6, 48, 52, 16],
 }
 ## Arena.BurstKind -> its strips (the one drawn nearest the burst's radius is used: the taunt's 64 or, with the kinds, 112).
 const BURSTS: Dictionary[int, Array] = {
@@ -22,13 +26,16 @@ const BURSTS: Dictionary[int, Array] = {
 	Arena.BurstKind.OATH: [&"oath"], Arena.BurstKind.HOLY: [&"holy"], Arena.BurstKind.RAIN: [&"rain_land"],
 	Arena.BurstKind.ROCKS: [&"rocks_land"], Arena.BurstKind.CRUSH: [&"crush"], Arena.BurstKind.HEAVY: [&"heavy"],
 	Arena.BurstKind.SWEEP: [&"sweep"], Arena.BurstKind.SHIELD_BREAK: [&"shield_break"], Arena.BurstKind.FIRE_OUT: [&"fire_out"],
-	Arena.BurstKind.DAZE: [&"daze"],
+	Arena.BurstKind.DAZE: [&"daze"], Arena.BurstKind.POOL_CLEAN: [&"pool_clear", &"pool_clear_big"],
+	Arena.BurstKind.BODY_BURST: [&"burst"], Arena.BurstKind.ROOT_DUG: [&"root_dug"],
 }
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## IMPL: how far over the feet (px) a burst's cell is centred: the heal's pluses and the shield's shards on the body's middle
-## (Heretic.FX_LIFT_PX, where the priest's shield sits), the long stun's stars popping from the head.
-const LIFT_PX: Dictionary[int, int] = {Arena.BurstKind.HEAL: 12, Arena.BurstKind.SHIELD_BREAK: 12, Arena.BurstKind.DAZE: 24}
+## (Heretic.FX_LIFT_PX, where the priest's shield sits), the long stun's stars popping from the head. R75: a cleared pool's steam rises
+## out of its cell's lower part (the strips' anchor).
+const LIFT_PX: Dictionary[int, int] = {Arena.BurstKind.HEAL: 12, Arena.BurstKind.SHIELD_BREAK: 12, Arena.BurstKind.DAZE: 24,
+	Arena.BurstKind.POOL_CLEAN: 4}
 ## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head; an elite's ×Heretic.ELITE_SCALE).
 const STUN_STARS_LIFT_PX: float = 28.0
 ## IMPL: a looping strip's frames last this many ticks (10 fps at Config.NET_TICK_RATE 60, as drawn).
@@ -39,7 +46,7 @@ static var _textures: Dictionary[StringName, Texture2D] = {}
 
 
 static func path(sheet: StringName) -> String:
-	return DIR + String(sheet) + "_f01.png"
+	return (CORRUPTED_DIR if CORRUPTED.has(sheet) else DIR) + String(sheet) + "_f01.png"
 
 
 ## The strip's texture (null when the file is missing: the caller keeps the code picture).
