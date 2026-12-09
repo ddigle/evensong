@@ -93,7 +93,7 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 | 물주기 | fa_watering_s 48ae60a4-1f2c-4c2b-994e-8cd9414d48ba | fa_watering_e 6b5989b0-6909-4757-8dc6-706f34f20264 | fa_watering_n c157341c-eff0-45b7-9795-2bd9be9ecdb8 |
 | 검 | **fa_sword3_s** 338100d0-f2a3-46b5-8579-e89a732b96b3 | fa_sword_e d41dc1f8-08ea-4242-b316-698b1790b2b2 | fa_sword_n f177b24e-0b32-4664-b419-8b0aa48a18f1 |
 | 활 | fa_bow_s fe598e2f-6ce4-45f0-983f-0efb0db9e2fe | fa_bow_e 5cb1bc9d-39ab-4b66-9ff4-7e1146007348 | fa_bow_n 67dd92ae-b827-4a2e-a1e3-be2b314ce42d |
-| 마법 | fa_magic_s eb756fda-7e65-4554-bce1-9566a58380a3 | fa_magic_e a72c414f-7b4a-4b13-9a4d-74f40c66e7cb | fa_magic_n 8b9838bf-0fc8-4c7d-bc02-f63a7eacd2ee |
+| 마법 | **fa_magic4_s** 4c11ffcc-f1b9-4665-9f9c-5faeb16bb401 | fa_magic_e a72c414f-7b4a-4b13-9a4d-74f40c66e7cb | **fa_magic4_n** 98f9416c-1055-450c-bab4-14335bfb4f98 |
 | 던지기 | fa_throw2_s d8ada262-aea7-4922-a18c-0dcc31748038 | fa_throw_e 70b44b4f-94e7-449b-b170-cca8a129008b | fa_throw_n 365c5dc6-e60f-4f04-b37e-b894ac6277ba |
 | 피격 | fa_hurt3_s 2800c470-001d-4033-b931-f880f79e41a7 | fa_hurt3_e 25f0eb3d-4b7d-417b-bb4e-c05cf8ac4b56 | fa_hurt3_n 7ec1dbeb-498d-402b-b460-4c121aac04ef |
 | 사망 | fa_death2_s 5ac61062-6bb7-4d74-b10b-d6e3abad78d9 | fa_death_e 5085d679-a1e2-4ba4-8402-4aa2a5f6feea | fa_death2_n b7fd9edc-f539-431d-9b55-d987210aeceb |
@@ -107,7 +107,7 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 - 남은 흠
   - 휘두름 호가 조금 남음: 곡괭이 북(4·5장), 검 남(4장). 도끼 남 4장 머리 위에 점 하나
   - 검 남은 칼이 작고 휘두름이 작다, 활 북은 활이 머리 위 가는 선뿐, 낫 북은 낮게가 아니라 머리 위로 휘두른다, 괭이 북 두 장에 발밑 선
-  - 마법: 남은 빛 날개가 몸을 감싸고, 북은 머리 위 큰 빛 터짐(KEEP_EFFECTS로 일부러 남김, 게임에서 볼 것)
+  - 마법 남·북 다시 (2026-12-09, 사람이 해 보고: 위아래로 공격할 때 몸 모양이 바뀜. 남은 빛 날개가 몸통을 덮어 옷이 흰색이 되고 팔이 긴 막대, 북은 팔을 V로 벌리고 큰 빛 터짐): v3 6회(남·북 3씩, 같은 시작·끝 그림, 몸 30색 팔레트, 빛 없음). 프롬프트 요지: "a small priest praying: raises both forearms in front of the body … elbows stay at the sides; the head, body, legs and clothes stay exactly the same; no light, no glow …". 고른 것 fa_magic4_s·4_n(몸·옷 그대로, 팔만 조금 벌림). 버린 것: fa_magic3_s bc7d5626-5a5d-4073-be8c-e39f23f7797f(분홍 덩이), 5_s 3a57979d-ec98-4f51-b639-df5beb2075a5(몸이 돌아감), 3_n 772b2146-89c2-4d81-88f7-50134e550f89·5_n 5b544f78-1c1c-4ed6-a24f-7ab8f0999081(분홍 덩이). KEEP_EFFECTS는 동(손의 빛 구슬)만
   - 던지기 남·북은 팔 움직임이 작다. 남 1·2장 머리 위 주황 점 하나, 북 0~3장 머리 오른쪽에 작은 돌기(던지는 손)
   - 피격 동 1·2장 손·다리 쪽에 밝은 점 몇 개. 사망은 동만 앞으로 엎어진다(남·북은 옆으로)
   - 남쪽 옷 색은 어깨·아랫단만 바뀐다(가슴은 올리브 속옷), 옷 "이끼"는 기본 청회색과 차이가 작다
