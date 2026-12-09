@@ -496,9 +496,13 @@ func _add_entrance(rect: Rect2i) -> void:
 	debris[rect.position] = d
 
 
-## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance, PLACEHOLDER until its own pictures (entrance2_texture / entrance2_debris:
-## one place per picture set): the first entrance's pictures of the set in ENTRANCE2_TINT; sealed (the altar below Config.ENTRANCE2_TIER) with
-## a code-drawn stone slab and a blood cross over the way (SEAL_*), open without it.
+## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance, sealed (the altar below Config.ENTRANCE2_TIER) or open. The new set: its own
+## pictures (assets/concept/04-env/fable-dungeon2 entrance2_*_f01, the first entrance's canvas and place), the gold seal glowing over the
+## closed way. The old set, PLACEHOLDER: the first entrance's in ENTRANCE2_TINT, sealed with a code-drawn slab and a blood cross (SEAL_*).
+const FABLE_ENTRANCE2_SEALED: Texture2D = preload("res://art/fable/dungeon2/entrance2_sealed_f01.png")
+const FABLE_ENTRANCE2_SEAL: String = "res://art/fable/dungeon2/entrance2_sealed_f01_emissive.png"
+const FABLE_ENTRANCE2_OPEN: Texture2D = preload("res://art/fable/dungeon2/entrance2_open_f01.png")
+const FABLE_ENTRANCE2_DEBRIS: Texture2D = preload("res://art/fable/dungeon2/entrance2_debris_f01.png")
 const ENTRANCE2_TINT: Color = Color(1.0, 0.66, 0.60)
 const SEAL_STONE: Color = Color8(0x3a, 0x33, 0x2e)
 const SEAL_EDGE: Color = Color8(0x5c, 0x50, 0x46)
@@ -507,12 +511,14 @@ const SEAL_MARK: Color = Color8(0xb8, 0x2e, 0x24)
 
 ## 2-3: the second entrance's whole picture, sealed or open (placed by arch_origin: 48x48, opaque bottom row ARCH_BOTTOM_ROW), and the decal
 ## round it. The old set's stairs overlay goes on separately (_add_entrance2).
-static func entrance2_texture(_open: bool) -> Texture2D:
-	return FABLE_ENTRANCE if ArtStyle.fable else ARCH
+static func entrance2_texture(open: bool) -> Texture2D:
+	if not ArtStyle.fable:
+		return ARCH
+	return FABLE_ENTRANCE2_OPEN if open else FABLE_ENTRANCE2_SEALED
 
 
 static func entrance2_debris() -> Texture2D:
-	return FABLE_DEBRIS if ArtStyle.fable else DEBRIS
+	return FABLE_ENTRANCE2_DEBRIS if ArtStyle.fable else DEBRIS
 
 
 ## 2-3: the second entrance as the data has it now (none, sealed, open). GameWorld calls it when the altar's tier rises.
@@ -537,17 +543,24 @@ func _add_entrance2(rect: Rect2i, open: bool) -> void:
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	var arch: Sprite2D = _sprite(n, entrance2_texture(open), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 	arch.name = &"Arch"
-	arch.modulate = ENTRANCE2_TINT
-	if not ArtStyle.fable:
+	if ArtStyle.fable:
+		if not open:
+			var seal: Sprite2D = _sprite(n, HereticArt.glow(FABLE_ENTRANCE2_SEALED.resource_path, FABLE_ENTRANCE2_SEAL), Vector2(origin), foot,
+				Config.LIGHT_LAYER_WORLD)
+			seal.name = &"Seal"
+			seal.material = unshaded_material()
+	else:
+		arch.modulate = ENTRANCE2_TINT
 		var steps: Sprite2D = _sprite(n, STAIRS, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 		steps.name = &"Stairs"
 		steps.modulate = ENTRANCE2_TINT
-	if not open:
-		_sprite(n, seal_texture(), Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD).name = &"Seal"
+		if not open:
+			_sprite(n, seal_texture(), Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD).name = &"Seal"
 	var d: Sprite2D = _sprite(decals, entrance2_debris(), Vector2(origin - (FABLE_DEBRIS_AT if ArtStyle.fable else DEBRIS_ARCH_AT)),
 		Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
 	d.name = StringName("Entrance2Debris_%d_%d" % [rect.position.x, rect.position.y])
-	d.modulate = ENTRANCE2_TINT
+	if not ArtStyle.fable:
+		d.modulate = ENTRANCE2_TINT
 	debris[rect.position] = d
 
 

@@ -534,7 +534,7 @@ static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
 func _check_fable_view() -> void:
 	var was: bool = ArtStyle.fable
 	var kinds: Dictionary = HereticArt.manifest().get("kinds", {})
-	check_eq(kinds.size(), 8 if FileAccess.file_exists(HereticArt.CORRUPTED_MANIFEST) else 5, "the manifests have the five kinds (R75: and the corrupted)")
+	check_eq(kinds.size(), 8, "the manifests have the five kinds (R75: and the corrupted)")
 	for k: StringName in Config.HERETIC_KINDS:
 		var anims: Dictionary = HereticArt.anim_row(k, "idle" if k == HereticSim.ROOT else "walk")  # R75: a root never walks
 		check(not anims.is_empty() and not HereticArt.anim_row(k, HereticArt.ATTACK_ANIM[k]).is_empty(), "%s: its walk and attack" % k)
@@ -547,7 +547,7 @@ func _check_fable_view() -> void:
 				var tex: Texture2D = HereticArt.texture(HereticArt.file_of(r, e))
 				check(tex != null and Vector2i(tex.get_size()) == Vector2i(cell * HereticArt.num(r, "columns"), cell * 3),
 					"%s %s%s: the sheet loads at its layout" % [k, an, " elite" if e else ""])
-	for fx: String in ["bolt", "flask", "burn", "heal", "shield"]:
+	for fx: String in ["bolt", "flask", "burn", "heal", "shield", "pool", "pool_big", "spit", "spit_hit"]:
 		check(HereticArt.texture(HereticArt.text(HereticArt.fx_row(fx), "file")) != null, "fx %s loads" % fx)
 	var at: int = Config.HERETIC_ATTACK_FRAME_TICKS
 	# The attacks: the telegraph before the key (a hold looping while it aims), the key on the sim's act tick, then on.

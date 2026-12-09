@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## 2-3 R73 (view only): the skill piece's new-set pictures and words. With ArtStyle.fable the HUD's skill row draws 16x16 icons (byte
 ## copies of assets/concept/05-ui/fable-skills) and CombatView draws the skills as SkillVfx strips (byte copies of
-## assets/concept/03-pixel/fable-skill-vfx; a kind with no strip keeps its rings); with it off the old set is back. Every skill has a
+## assets/concept/03-pixel/fable-skill-vfx, R75 fable-corrupted/vfx; a kind with no strip keeps its rings); with it off the old set is back. Every skill has a
 ## Korean name, every refusal a Korean reason, and the HUD shows them as a line over the skill row.
 
 const K := preload("res://tests/test_kinds.gd")
@@ -62,17 +62,22 @@ func _check_vfx_files() -> void:
 		var w: int = row[1]
 		var h: int = row[2]
 		check_eq(Vector2i(tex.get_size()), Vector2i(n * w, h), "vfx %s: %d frames of %dx%d in a row" % [sheet, n, w, h])
-		var src: String = _assets("03-pixel/fable-skill-vfx").path_join(path.get_file())
+		var folder: String = "fable-corrupted/vfx" if SkillVfx.CORRUPTED.has(sheet) else "fable-skill-vfx"
+		var src: String = _assets("03-pixel").path_join(folder).path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
-			"vfx %s is a byte copy of fable-skill-vfx/%s" % [sheet, path.get_file()])
+			"vfx %s is a byte copy of %s/%s" % [sheet, folder, path.get_file()])
 	for kind: int in Arena.BurstKind.values():
 		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
-		if NO_STRIP_YET.has(kind):
-			continue
 		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch keeps its ring)" % kind)
 	check(SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "radius_px")) == &"taunt"
 		and SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "pull_radius_px")) == &"taunt_wide",
 		"the taunt's strip matches its reach (with and without the kinds)")
+	var pool: float = HereticSim.kind_num(HereticSim.BLOATED, "pool_radius_px")  # R75
+	var big: float = HereticSim.kind_num(HereticSim.BLOATED, "elite_pool_radius_px")
+	var blast: float = HereticSim.kind_num(HereticSim.BLOATED, "burst_radius_px")
+	check(SkillVfx.burst_sheet(Arena.BurstKind.POOL_CLEAN, pool) == &"pool_clear" and SkillVfx.scale_for(&"pool_clear", pool) == 1.0
+		and SkillVfx.burst_sheet(Arena.BurstKind.POOL_CLEAN, big) == &"pool_clear_big" and SkillVfx.scale_for(&"pool_clear_big", big) == 1.0
+		and SkillVfx.scale_for(&"burst", blast) == 1.0, "a cleared pool's strip by its size, the burst's as wide as it hurts: all at 1x")
 	for kind: int in Arena.StrikeKind.values():
 		check(SkillVfx.strike_sheet(kind) != &"", "strike kind %d: a warning strip" % kind)
 	for kind: int in Arena.ZoneKind.values():
@@ -81,10 +86,6 @@ func _check_vfx_files() -> void:
 	check(SkillVfx.once_frame(&"slam", 0, 18) == 0 and SkillVfx.once_frame(&"slam", 17, 18) == 5 and SkillVfx.once_frame(&"slam", 99, 18) == 5,
 		"a one-shot runs its frames over its span, the last held")
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
-
-
-## R75: the second dungeon's bursts may still have no strip (SkillVfx.BURSTS: their code rings show); drop one from here once it has.
-const NO_STRIP_YET: Array[int] = [Arena.BurstKind.POOL_CLEAN, Arena.BurstKind.BODY_BURST, Arena.BurstKind.ROOT_DUG]
 
 
 ## CombatView with the new set: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
@@ -118,8 +119,8 @@ func _check_view() -> void:
 		var b: Arena.Burst = made[kind]
 		var sp: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(kind, b.radius)
-		if kind == Arena.BurstKind.CAPTURE or NO_STRIP_YET.has(kind) and sheet == &"":
-			check(sp.texture is ImageTexture and not sp.centered, "burst %d (the snare's catch, one without a strip yet): its code ring" % kind)
+		if kind == Arena.BurstKind.CAPTURE:
+			check(sp.texture is ImageTexture and not sp.centered, "burst %d (the snare's catch): its code ring" % kind)
 			continue
 		check(sp.texture == SkillVfx.texture(sheet) and sp.hframes == SkillVfx.frames(sheet) and sp.frame == 0 and sp.centered,
 			"burst %d: its strip %s from frame 0" % [kind, sheet])

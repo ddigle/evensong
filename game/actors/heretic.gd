@@ -13,8 +13,8 @@ extends Node2D
 ## the render checks' set): every kind on the knife's heretic_v02 sheets (KIND_SHEETS) in its own colour (KIND_TINT) with a small
 ## code-drawn sign of its weapon, an elite ~1.2x in the elite colour on top (ELITE_TINT); the knife that is not an elite exactly as before
 ## (white, 1x, no sign). Either set: a priest's shield and heal on it as the fx_shield / fx_heal pictures (shaded, their glow unshaded).
-## R75 (● §9, the second dungeon's corrupted): PLACEHOLDERS: the old set as the other kinds (KIND_TINT, a sign) in KIND_SHAPE; the new set the same
-## over the knife's f01 sheets until they have their own (HereticArt.has_kind). Either set: a bloated one grows by SWELL_SCALE as it swells.
+## R75 (● §9, the second dungeon's corrupted): the new set from their own f01 sheets (HereticArt, corrupted_f01.json), an elite ~1.2x as the
+## heretics'. The old set PLACEHOLDERS as the other kinds (KIND_TINT, a sign) in KIND_SHAPE, a bloated one growing by SWELL_SCALE as it swells.
 
 const SHEETS: Array[Texture2D] = [
 	preload("res://art/enemies/heretic_v02_walk.png"), preload("res://art/enemies/heretic_v02_idle.png"),
@@ -38,7 +38,7 @@ const KIND_TINT: Dictionary[StringName, Color] = {
 const KIND_SHAPE: Dictionary[StringName, Vector2] = {
 	&"hound": Vector2(1.05, 0.66), &"bloated": Vector2(1.3, 1.0), &"root": Vector2(0.85, 1.15),
 }
-## R75 IMPL: a bloated one about to burst is drawn this much bigger (a share of its size, reached at the burst).
+## R75 PLACEHOLDER: a bloated one about to burst is drawn this much bigger (a share of its size, reached at the burst; the new set's sheet swells).
 const SWELL_SCALE: float = 0.35
 const ELITE_TINT: Color = Color(1.0, 0.86, 0.5)
 const ELITE_SCALE: float = 1.2
@@ -166,7 +166,8 @@ static func cell_offset(a: int) -> Vector2i:
 
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
-	if _snd_id == h.id and is_visible_in_tree():
+	var by_itself: bool = h.kind == HereticSim.BLOATED and not h.alive() and h.burst_in == 0  # R75: it burst, nobody hit it
+	if _snd_id == h.id and is_visible_in_tree() and not by_itself:
 		var lost: int = _snd_hp - h.hp
 		if _snd_alive and not h.alive():
 			Sfx.play(&"death", h.pos)
@@ -188,10 +189,10 @@ func show_sim(h: HereticSim) -> void:
 	frame = shown[1]
 	var row: int = RigData.sheet_row(h.facing)
 	var size: float = ELITE_SCALE if h.elite else 1.0  # 2-3
-	var shape: Vector2 = Vector2.ONE * size * (1.0 + SWELL_SCALE * h.swell())  # R75
-	if not ArtStyle.fable or not HereticArt.has_kind(h.kind):
+	var shape: Vector2 = Vector2.ONE * size
+	if not ArtStyle.fable or not HereticArt.has_kind(h.kind):  # R75
 		var placeholder: Vector2 = KIND_SHAPE.get(h.kind, Vector2.ONE)
-		shape *= placeholder
+		shape *= placeholder * (1.0 + SWELL_SCALE * h.swell())
 	rig.scale = Vector2(-shape.x if RigData.is_mirrored(h.facing) else shape.x, shape.y)
 	if ArtStyle.fable:
 		_show_fable(h, row)
@@ -240,7 +241,7 @@ func _show_old(h: HereticSim, row: int) -> void:
 
 ## 2-3: the new set (HereticArt): the kind's f01 sheet (an elite's _elite one) at the sim's pose, its glow, the shield and heal pictures.
 func _show_fable(h: HereticSim, row: int) -> void:
-	var own: bool = HereticArt.has_kind(h.kind)  # R75: the corrupted before their own sheets: the knife's, coloured, with a sign
+	var own: bool = HereticArt.has_kind(h.kind)  # R75: a kind without sheets: the knife's, coloured, with a sign
 	if h.kind != kind or h.elite != elite:
 		kind_sign.queue_redraw()
 	kind_sign.visible = not own

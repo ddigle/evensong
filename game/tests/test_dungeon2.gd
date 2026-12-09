@@ -32,6 +32,8 @@ func run() -> Array[String]:
 	_check_root()
 	_check_elites()
 	_check_views()
+	_check_fable_poses()
+	_check_fable_map()
 	_check_art_seam()
 	_check_session()
 	await _check_main()
@@ -426,14 +428,23 @@ func _check_views() -> void:
 				for t: int in h.telegraph() + 2:
 					h.state_ticks = t
 					body.show_sim(h)
-				check(body.body.texture != null, "%s drawn (fable %s)" % [k, fable])
+				var sheet: String = body.body.texture.resource_path
+				check(sheet.begins_with(HereticArt.CORRUPTED_DIR + String(k)) == fable and (not fable or sheet.contains("_elite") == elite),
+					"%s drawn from its own sheet only in the new set: %s" % [k, sheet])
+				check(body.kind_sign.visible != fable and (not fable or is_equal_approx(body.rig.scale.y, Heretic.ELITE_SCALE if elite else 1.0)),
+					"%s: the old set's sign and shape only there (fable %s)" % [k, fable])
 		put_pool(a, C.feet(Vector2i(14, 10)))
 		a._spit(a.heretics[-1])
 		view.sync()
 		check(view.spits.size() == 3 and a.pools.size() == 1, "the spits are drawn (fable %s)" % fable)
+		for n: Node2D in view.spits.values():
+			check((n.get_child_count() > 0) == fable, "a spit: its picture in the new set, the blob in the old")
 		a.spits.clear()
 		view.sync()
-		check_eq(view.spits.size(), 0, "and go")
+		check(view.spits.is_empty() and view.splashes.size() == (3 if fable else 0), "and go, with a splash in the new set")
+		for t: int in 60:
+			view.sync()
+		check(view.splashes.is_empty(), "that plays once")
 		view.clear()
 		for n: Node2D in [entities, ground]:
 			n.get_parent().remove_child(n)
@@ -441,7 +452,95 @@ func _check_views() -> void:
 	ArtStyle.fable = was
 
 
-## The corrupted's own manifest (HereticArt.CORRUPTED_MANIFEST, its files relative to its folder) as it will come: here a hound made of the
+## The new set's poses: the hound's leap held through the lunge, then its bite; the bloated one's swell from its sheet, alive or killed, its
+## widest column just before the burst, then the heap; the root's spit column on the spit. A pool's picture by its size.
+func _check_fable_poses() -> void:
+	var hound: HereticSim = K.posed(HereticSim.HOUND, false, HereticSim.State.ATTACK, 0)
+	var tel: int = hound.telegraph()
+	var seen: Array = []
+	for t: int in tel + 18:
+		hound.state_ticks = t
+		var p: Array = HereticArt.pose(hound)
+		if not seen.has(p):
+			seen.append(p)
+	check_eq(seen, [["attack", 1], ["attack", 2], ["attack", 3], ["attack", 4], ["attack", 5]], "the crouch, its hold, the leap held")
+	hound.state = HereticSim.State.CHASE
+	hound.cooldown = hound.cooldown_ticks()
+	check_eq(HereticArt.pose(hound), ["attack", 6], "the lunge over: the bite")
+	hound.cooldown -= HereticArt.LAND_TICKS
+	check_eq(HereticArt.pose(hound), ["idle", hound.frame()], "then on its feet")
+	var bloated: HereticSim = K.posed(HereticSim.BLOATED, false, HereticSim.State.ATTACK, 0)
+	check_eq(HereticArt.pose(bloated), ["attack", 1], "the bloated one starts to swell")
+	bloated.state_ticks = bloated.telegraph() - 1
+	check_eq(HereticArt.pose(bloated), ["attack", 6], "its widest just before it bursts")
+	bloated.hp = 0
+	bloated.state = HereticSim.State.DEAD
+	bloated.state_ticks = 0
+	bloated.burst_in = bloated.num_i("death_swell")
+	check_eq(HereticArt.pose(bloated), ["attack", 1], "killed: its body swells the same way")
+	bloated.burst_in = 1
+	check_eq(HereticArt.pose(bloated), ["attack", 6], "to its widest")
+	bloated.burst_in = 0
+	bloated.state_ticks = 999
+	check_eq(HereticArt.pose(bloated), ["death", 6], "burst: the heap")
+	var root: HereticSim = K.posed(HereticSim.ROOT, false, HereticSim.State.ATTACK, 0)
+	root.state_ticks = root.telegraph()
+	check_eq(HereticArt.pose(root), ["attack", 5], "the root's spit column on the spit")
+	check(HereticKindsView.pool_fx(bloated.num("pool_radius_px")) == "pool" and HereticKindsView.pool_fx(bloated.num("elite_pool_radius_px")) == "pool_big",
+		"a pool's picture by its size")
+
+
+## The new set's second dungeon: its own tiles and silver, the corrupted floor as a dual grid that stops at the walls and follows a purify and a
+## wall; its entrance's own pictures, the seal glowing.
+func _check_fable_map() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var d: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	var view: CaveView = CaveView.new()
+	_nodes.append(view)
+	view.setup(d)
+	check(view.table.tile_set.resource_path == TilesetBuilder.DUNGEON2_FABLE_PATH and view.chunk_layer(Vector2i.ZERO).modulate == Color.WHITE, "its own tiles, no tint")
+	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON_PATH, "the first dungeon keeps its own")
+	var v: Dictionary[String, int] = view.verify()
+	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] == 0 and view.patches.size() == Purify.corrupted_count(d), "drawn as the data says: %s" % v)
+	for c: Vector2i in Walls.ore_cells(d):
+		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
+			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
+			break
+	var over: int = 0
+	for at: Vector2i in view.patch_cells:
+		var img: Image = view.patch_cells[at].texture.get_image()
+		for i: int in 4:
+			var c: Vector2i = at + CaveView.CORNERS[i]
+			if (Walls.is_wall(d, c) or Walls.is_face(d, c)) and not img.get_region(Rect2i(CaveView.CORNERS[i] * 8, Vector2i(8, 8))).is_invisible():
+				over += 1
+	check_eq(over, 0, "no corrupted floor over a wall or its face")
+	var stain: Vector2i = view.patches.keys()[0]
+	d.set_value(WorldData.Layer.CORRUPTION, stain, 0)
+	view.redraw_patch(stain)
+	check(not view.patches.has(stain) and view.verify()["overlay_mismatches"] == 0, "a purified tile is drawn clean")
+	stain = view.patches.keys()[0]
+	d.set_value(WorldData.Layer.WALL, stain, Walls.pack(Walls.KIND_ROCK, 0))
+	view.redraw_wall(stain)
+	check(not view.patches.has(stain) and view.verify()["overlay_mismatches"] == 0, "a wall on it covers it")
+	var sealed: Texture2D = FixtureView.entrance2_texture(false)
+	check(sealed == FixtureView.FABLE_ENTRANCE2_SEALED and FixtureView.entrance2_texture(true) == FixtureView.FABLE_ENTRANCE2_OPEN
+		and sealed.get_size() == FixtureView.FABLE_ENTRANCE.get_size(), "the second entrance's own pictures on the first one's canvas")
+	var s: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	SpreadTest.put(s, SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(s)))
+	var layers: Array[Node2D] = [Node2D.new(), Node2D.new(), Node2D.new()]
+	_nodes.append_array(layers)
+	var fx: FixtureView = FixtureView.new()
+	_nodes.append(fx)
+	fx.setup(s, layers[0], layers[1], layers[2])
+	var n: Node2D = fx.nodes[SurfaceGen.entrance2_rect(s).position]
+	var arch: Sprite2D = n.get_node(^"Arch") as Sprite2D
+	check(n.name == &"Entrance2Sealed" and arch.texture == sealed and arch.modulate == Color.WHITE and n.get_node_or_null(^"Seal") != null
+		and (n.get_node(^"Seal") as Sprite2D).material == FixtureView.unshaded_material(), "drawn sealed, the seal glowing")
+	ArtStyle.fable = was
+
+
+## The corrupted's own manifest (HereticArt.CORRUPTED_MANIFEST, its files relative to its folder): here a hound made of the
 ## flagellant's rows. With it the new set draws the kind from its own sheets, without the placeholder's colour, shape and sign.
 func _check_art_seam() -> void:
 	var was: bool = ArtStyle.fable

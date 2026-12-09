@@ -265,6 +265,16 @@ func _check_fable() -> void:
 				if FileAccess.file_exists(src):
 					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
 	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
+	# 2-3 (R75): the second dungeon's tiles and entrance, the corrupted's sheets and effects (their src/build.py --copy)
+	var folders: Dictionary[String, String] = {"dungeon2": "04-env/fable-dungeon2", "corrupted": "03-pixel/fable-corrupted",
+		"corrupted/vfx": "03-pixel/fable-corrupted/vfx"}
+	for sub: String in folders:
+		var from: String = repo.path_join("assets/concept").path_join(folders[sub])
+		var off: PackedStringArray = []
+		for f: String in DirAccess.get_files_at(ArtStyle.DIR + sub):
+			if (f.ends_with(".png") or f.ends_with(".json")) and FileAccess.get_md5(ArtStyle.DIR + sub.path_join(f)) != FileAccess.get_md5(from.path_join(f)):
+				off.append(f)
+		check(off.is_empty(), "res://art/fable/%s is a byte copy of %s: %s" % [sub, folders[sub], ", ".join(off)])
 	for anim: int in RigData.ANIM_NAMES.size():
 		var old: Vector2i = Vector2i(RigData.sheet_for(anim, false).get_size())
 		check_eq(Vector2i(RigData.sheet_for(anim, true).get_size()), old, "fable %s: the v03 sheet size" % RigData.ANIM_NAMES[anim])

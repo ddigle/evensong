@@ -111,7 +111,7 @@ const BURST_COLOURS: Array[Array] = [
 	[Color8(0xef, 0xe3, 0xc6), Color8(0x8a, 0x9b, 0xb0)],
 	[Color8(0xa3, 0x9d, 0x92), Color8(0xef, 0xe3, 0xc6)],
 	[Color8(0xf4, 0xc9, 0x5d), Color8(0x9c, 0x6a, 0x1f)],
-	# R75 (PLACEHOLDER rings, both sets): a pool cleared ivory with a gold corner, a body bursting blood on near-black, a root dug out copper
+	# R75 (PLACEHOLDER rings, the old set): a pool cleared ivory with a gold corner, a body bursting blood on near-black, a root dug out copper
 	# dust on dark wood.
 	[Color8(0xef, 0xe3, 0xc6), Color8(0xf4, 0xc9, 0x5d)],
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],

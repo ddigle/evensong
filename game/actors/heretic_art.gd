@@ -15,9 +15,12 @@ extends RefCounted
 ## (16, 16), feet y 47, column 0 the start picture).
 
 ## R75 (the second dungeon's corrupted: hound, bloated, root): their own manifest (CORRUPTED_MANIFEST, the same form: "kinds" and "fx", its files
-## relative to CORRUPTED_DIR) is read beside the heretics' as soon as it exists; until then has_kind is false for them and they are drawn as the
-## knife's f01 sheets in a PLACEHOLDER colour and shape (actors/heretic.gd), their pool and spit in code (combat/heretic_kinds_view.gd). Anims:
-## walk, idle, hurt, death as every kind, the attack's name by ATTACK_ANIM (a "charge" loop for the lunge when there is one); fx: "pool", "spit".
+## relative to CORRUPTED_DIR, made by assets/concept/03-pixel/fable-corrupted/src/build.py) is read beside the heretics'. Their poses:
+##   the hound      the crouch (the hold looping), the leap (the key) held while it lunges, then the bite and the landing (LAND_TICKS)
+##   the bloated    the sheet swells: the hold flashing, the widest column (the key) just before it bursts; killed, its body swells the same
+##                  way till it bursts, then lies as the death sheet's heap
+##   the root       as the crossbow (its walk, a sway, is never used: it does not walk)
+## fx: "pool" and an elite's "pool_big", "spit", "spit_hit" (combat/heretic_kinds_view.gd); the rest are SkillVfx strips.
 
 const DIR: String = "res://art/enemies/"
 const MANIFEST: String = DIR + "heretics_f01.json"
@@ -31,6 +34,8 @@ const ATTACK_ANIM: Dictionary[StringName, String] = {
 ## IMPL: ticks per frame of the looping pictures (a charge: about four times its walking speed; the flagellant's stun; the effects).
 const CHARGE_FRAME_TICKS: int = 3
 const STUN_FRAME_TICKS: int = 8
+## R75 IMPL: a lunge over, the bite's column and the next (landing) show this long.
+const LAND_TICKS: int = 12
 const FX_FRAME_TICKS: int = 6
 ## A mask pixel at least this opaque glows (the boss's rule, BossView.GLOW_MIN_ALPHA).
 const GLOW_MIN_ALPHA: int = 128
@@ -90,7 +95,7 @@ static func anim_row(kind: StringName, anim: String) -> Dictionary:
 	return row
 
 
-## The manifest's row for effect `fx` (bolt, flask, burn, heal, shield).
+## The manifest's row for effect `fx` (bolt, flask, burn, heal, shield; R75: pool, pool_big, spit, spit_hit).
 static func fx_row(fx: String) -> Dictionary:
 	var all: Dictionary = manifest().get("fx", {})
 	var row: Dictionary = all.get(fx, {})
@@ -148,6 +153,9 @@ static func file_of(row: Dictionary, elite: bool) -> String:
 ## Heretic `h`'s picture now: [anim name, the sheet's column].
 static func pose(h: HereticSim) -> Array:
 	if not h.alive():
+		if h.burst_in > 0 and has_kind(h.kind):  # R75: a killed bloated one's body swells
+			var swelling: String = ATTACK_ANIM.get(h.kind, "attack")
+			return [swelling, _aim_column(h, anim_row(h.kind, swelling), h.num_i("death_swell") - h.burst_in, h.num_i("death_swell"))]
 		return ["death", h.frame()]
 	if h.stunned():
 		if h.kind == HereticSim.FLAGELLANT and not anim_row(h.kind, "stun").is_empty():
@@ -159,6 +167,12 @@ static func pose(h: HereticSim) -> Array:
 			return ["hurt", h.frame()]
 		HereticSim.State.ATTACK:
 			return _attack_pose(h)
+		HereticSim.State.CHASE:  # R75: a hound that just lunged
+			var since: int = h.cooldown_ticks() - h.cooldown
+			if h.kind == HereticSim.HOUND and since < LAND_TICKS:
+				var lunge: Dictionary = anim_row(h.kind, "attack")
+				if lunge.has("bite"):
+					return ["attack", num(lunge, "bite") + since * 2 / LAND_TICKS]
 	return ["walk" if h.anim() == HereticSim.Anim.WALK else "idle", h.frame()]
 
 
@@ -172,24 +186,41 @@ static func _attack_pose(h: HereticSim) -> Array:
 		return ["charge", num(charge, "first_column") + ((t - tel) / CHARGE_FRAME_TICKS) % n]
 	var name: String = ATTACK_ANIM.get(h.kind, "attack")
 	var row: Dictionary = anim_row(h.kind, name)
-	var first: int = num(row, "first_column", 1)
-	var last: int = first + maxi(num(row, "frames", 1), 1) - 1
-	var keys: Dictionary = row.get("key", {})
-	var key: int = last
-	for k: String in keys:
-		key = num(keys, k)
+	if h.kind == HereticSim.HOUND and t >= tel:
+		return [name, key_column(row)]  # R75: in the air as long as the lunge lasts
 	t = blow_ticks(h, t)
 	if t >= tel:
-		return [name, mini(key + (t - tel) / aft, last)]
+		return [name, mini(key_column(row) + (t - tel) / aft, last_column(row))]
+	return [name, _aim_column(h, row, t, tel)]
+
+
+## The sheet's column `t` ticks into a telegraph of `tel`: the columns before the key, its hold looping. R75: a swelling bloated one's last
+## frame before it bursts is the key (its widest).
+static func _aim_column(h: HereticSim, row: Dictionary, t: int, tel: int) -> int:
+	var aft: int = Config.HERETIC_ATTACK_FRAME_TICKS
+	var first: int = num(row, "first_column", 1)
+	var key: int = key_column(row)
+	if h.kind == HereticSim.BLOATED and tel - t <= aft:
+		return key
 	var hold: Array = row.get("hold", [])
 	var step: int = t / aft
 	if hold.is_empty():
-		return [name, mini(first + step, maxi(key - 1, first))]
-	var hold_from: int = item(hold, 0)
-	var lead: int = maxi(hold_from - first, 0)
-	if step < lead:
-		return [name, first + step]
-	return [name, item(hold, (step - lead) % hold.size())]
+		return mini(first + step, maxi(key - 1, first))
+	var lead: int = maxi(item(hold, 0) - first, 0)
+	return first + step if step < lead else item(hold, (step - lead) % hold.size())
+
+
+static func last_column(row: Dictionary) -> int:
+	return num(row, "first_column", 1) + maxi(num(row, "frames", 1), 1) - 1
+
+
+## The column of `row` the game acts on (its "key"; the last one without).
+static func key_column(row: Dictionary) -> int:
+	var keys: Dictionary = row.get("key", {})
+	var key: int = last_column(row)
+	for k: String in keys:
+		key = num(keys, k)
+	return key
 
 
 ## `t` ticks into `h`'s attack as its current blow sees them: an elite's next blow (every elite_gap ticks after the telegraph) plays
@@ -215,9 +246,26 @@ static func cell_offset(cell: int) -> Vector2i:
 
 ## Frame `i` of effect `fx` (its region in the strip) at `ticks` when it loops.
 static func fx_rect(fx: String, ticks: int) -> Rect2i:
+	return _fx_frame(fx, (ticks / FX_FRAME_TICKS) % maxi(num(fx_row(fx), "frames", 1), 1))
+
+
+## R75: an effect that plays once at its own "fps": its region `ticks` after it started (no area once it is over).
+static func fx_once_rect(fx: String, ticks: int) -> Rect2i:
 	var row: Dictionary = fx_row(fx)
-	var size: Array = row.get("frame", [16, 16])
-	var w: int = item(size, 0)
-	var hgt: int = item(size, 1)
-	var n: int = maxi(num(row, "frames", 1), 1)
-	return Rect2i(Vector2i(((ticks / FX_FRAME_TICKS) % n) * w, 0), Vector2i(w, hgt))
+	var i: int = ticks * num(row, "fps", 10) / Config.NET_TICK_RATE
+	return _fx_frame(fx, i) if i < num(row, "frames", 1) else Rect2i()
+
+
+static func _fx_frame(fx: String, i: int) -> Rect2i:
+	var size: Vector2i = _fx_point(fx, "frame", Vector2i(16, 16))
+	return Rect2i(Vector2i(i * size.x, 0), size)
+
+
+## R75: the pixel of effect `fx`'s frame that goes on its place in the world (its "anchor"; the middle without).
+static func fx_anchor(fx: String) -> Vector2i:
+	return _fx_point(fx, "anchor", _fx_point(fx, "frame", Vector2i(16, 16)) / 2)
+
+
+static func _fx_point(fx: String, key: String, fallback: Vector2i) -> Vector2i:
+	var list: Array = fx_row(fx).get(key, [])
+	return Vector2i(item(list, 0), item(list, 1)) if list.size() == 2 else fallback
