@@ -266,8 +266,9 @@ static func entrance2_rect(data: WorldData) -> Rect2i:
 
 ## 2-3 (● gameplay-design §7 R75 "지상 먼 쪽의 둘째 입구"): where the second entrance goes on surface `data` as it is now (a new world, or one
 ## saved before it: no random numbers, not part of generate(), so every seed's generated world stays as it was): near the side farther from
-## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first entrance), or the clear spot nearest that one
-## (rings of growing Chebyshev distance, row by row). A clear spot: entrance_spot_ok's rules on the map as it is, nothing built, no drop, no
+## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first
+## entrance), or the clear spot nearest that one (rings of growing Chebyshev distance, row by row). A clear spot: entrance_spot_ok's rules on the
+## map as it is, nothing built, no drop, no
 ## ash near, outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
 ## the altar's spawn slots, and (first pass) its arrival tile walkable from the altar. An empty rect when the map has no such spot.
 static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:

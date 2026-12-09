@@ -67,6 +67,8 @@ func _check_vfx_files() -> void:
 			"vfx %s is a byte copy of fable-skill-vfx/%s" % [sheet, path.get_file()])
 	for kind: int in Arena.BurstKind.values():
 		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
+		if NO_STRIP_YET.has(kind):
+			continue
 		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch keeps its ring)" % kind)
 	check(SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "radius_px")) == &"taunt"
 		and SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "pull_radius_px")) == &"taunt_wide",
@@ -79,6 +81,10 @@ func _check_vfx_files() -> void:
 	check(SkillVfx.once_frame(&"slam", 0, 18) == 0 and SkillVfx.once_frame(&"slam", 17, 18) == 5 and SkillVfx.once_frame(&"slam", 99, 18) == 5,
 		"a one-shot runs its frames over its span, the last held")
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
+
+
+## R75: the second dungeon's bursts may still have no strip (SkillVfx.BURSTS: their code rings show); drop one from here once it has.
+const NO_STRIP_YET: Array[int] = [Arena.BurstKind.POOL_CLEAN, Arena.BurstKind.BODY_BURST, Arena.BurstKind.ROOT_DUG]
 
 
 ## CombatView with the new set: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
@@ -112,8 +118,8 @@ func _check_view() -> void:
 		var b: Arena.Burst = made[kind]
 		var sp: Sprite2D = view.bursts[b.id].get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(kind, b.radius)
-		if kind == Arena.BurstKind.CAPTURE:
-			check(sp.texture is ImageTexture and not sp.centered, "the snare's catch keeps its code ring")
+		if kind == Arena.BurstKind.CAPTURE or NO_STRIP_YET.has(kind) and sheet == &"":
+			check(sp.texture is ImageTexture and not sp.centered, "burst %d (the snare's catch, one without a strip yet): its code ring" % kind)
 			continue
 		check(sp.texture == SkillVfx.texture(sheet) and sp.hframes == SkillVfx.frames(sheet) and sp.frame == 0 and sp.centered,
 			"burst %d: its strip %s from frame 0" % [kind, sheet])

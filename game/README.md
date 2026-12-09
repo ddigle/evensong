@@ -132,6 +132,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --fable-art --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
+"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
 ```
 
 - 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
@@ -147,6 +148,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
 - 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife). 세션 호스트는 2-4까지 모두 knife로 읽는다
 - 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트는 연 파일의 것을 그대로 다시 쓴다
+- 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
 
