@@ -34,7 +34,7 @@ ICONS = {
     "mushroom_a": "world", "mushroom_b": "world", "mushroom_c": "world", "mushroom_d": "world", "mushroom_ash": "world",
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
-    "ore_copper": "a11", "ore_iron": "b34",
+    "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
     "torch": "a31", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "a25", "potion_poison": "a26",
     "alchemy_table": "a32",
@@ -236,7 +236,8 @@ def sheet(done):
     d.text((6, 4), "기존(왼쪽) → 새 화풍(오른쪽). 4배·1배는 HUD 칸 위, 끝은 1배 풀 위(바닥에 떨어진 모습)", font=font, fill=(239, 227, 198, 255))
     for i, item in enumerate(items):
         x, y = (i % cols) * cell_w + 6, (i // cols) * cell_h + 26
-        old = Image.open(SRC / "old" / f"{item}.png").convert("RGBA")
+        old_p = SRC / "old" / f"{item}.png"  # items newer than the old set (ore_silver) have none
+        old = Image.open(old_p).convert("RGBA") if old_p.exists() else Image.new("RGBA", (S, S))
         new = done[item]
         d.text((x, y), f"{names.get(item, item)} ({item})", font=font, fill=(239, 227, 198, 255))
         out.alpha_composite(slot(old, 4), (x, y + 16))

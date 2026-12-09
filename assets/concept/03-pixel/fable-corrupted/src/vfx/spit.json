@@ -1,0 +1,131 @@
+{
+ "frames": [
+  {
+   "filename": "evensong-root-spit 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5833333333333334,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "evensong-root-spit 1.png",
+   "frame": {
+    "x": 24,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5833333333333334,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "evensong-root-spit 2.png",
+   "frame": {
+    "x": 0,
+    "y": 16,
+    "w": 24,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5833333333333334,
+    "y": 0.5
+   },
+   "duration": 100
+  },
+  {
+   "filename": "evensong-root-spit 3.png",
+   "frame": {
+    "x": 24,
+    "y": 16,
+    "w": 24,
+    "h": 16
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 16
+   },
+   "sourceSize": {
+    "w": 24,
+    "h": 16
+   },
+   "pivot": {
+    "x": 0.5833333333333334,
+    "y": 0.5
+   },
+   "duration": 100
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "evensong-root-spit.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 48,
+   "h": 32
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 14,
+   "y": 8
+  },
+  "frameTags": [
+   {
+    "name": "evensong-root-spit",
+    "from": 0,
+    "to": 3,
+    "direction": "forward"
+   }
+  ]
+ }
+}

@@ -1,0 +1,10 @@
+[
+ {"frame": 1, "pelvis": [0, -0.05, -0.03], "tilt": [-8, 0], "head": [0, 8]},
+ {"frame": 2, "pelvis": [0, -0.09, -0.06], "tilt": [-14, 0], "head": [0, 2]},
+ {"frame": 3, "pelvis": [0.015, -0.11, -0.075], "tilt": [-17, 0], "head": [0, -6]},
+ {"frame": 4, "pelvis": [-0.015, -0.11, -0.075], "tilt": [-17, 0], "head": [0, -6]},
+ {"frame": 5, "pelvis": [0, 0.15, 0.08], "tilt": [12, 0], "head": [0, -18], "front_right_foot": [0.02, 0.32, 0.13], "front_left_foot": [-0.02, 0.3, 0.12], "back_right_foot": [0, -0.04, 0.07], "back_left_foot": [0, -0.04, 0.07]},
+ {"frame": 6, "pelvis": [0, 0.22, 0], "tilt": [-10, 0], "head": [20, 25], "front_right_foot": [0.02, 0.28, 0], "front_left_foot": [-0.02, 0.26, 0], "back_right_foot": [0, 0.14, 0.02], "back_left_foot": [0, 0.12, 0.02]},
+ {"frame": 7, "pelvis": [0, 0.13, -0.03], "tilt": [-6, 0], "head": [0, 12], "front_right_foot": [0, 0.16, 0], "front_left_foot": [0, 0.14, 0], "back_right_foot": [0, 0.1, 0], "back_left_foot": [0, 0.12, 0]},
+ {"frame": 8, "pelvis": [0, 0.04, -0.01], "head": [0, 4], "front_right_foot": [0, 0.04, 0], "front_left_foot": [0, 0.05, 0.03], "back_right_foot": [0, 0.04, 0.02], "back_left_foot": [0, 0.04, 0]}
+]

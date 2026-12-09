@@ -39,6 +39,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | stone_block | b56 | 0d2c38c7-fdcb-4ec8-a681-f6f7e204fcac | a cut grey stone block, outlined |
 | ore_copper | a11 | d1955a5c-227a-4770-97f8-5bf833df6b2e | a raw chunk of rock with bright orange copper ore nuggets in it |
 | ore_iron | b34 | 1a0318e4-961e-4b33-be6e-97913ccc2bb9 | a raw grey rock chunk with rusty brown iron ore patches, outlined |
+| ore_silver (R75) | d0 | 3812fc88-ad53-4e4a-92b9-ea4dc62a568c | a chunk of silver ore: dark warm brown rock, three large gleaming silver nuggets, outlined (생성 기록은 fable-dungeon2 prompts.md §2. 기존 아이콘 없음) |
 | ingot_copper | b58 | c4c2a65a-cad6-45c5-8190-3ac3fc8246d4 | a copper ingot, outlined |
 | ingot_iron | b59 | 55ee6e79-018f-4a18-8192-50a2764dc46d | an iron ingot, outlined |
 | log | a15 | c5993140-12d4-4a9f-a2b1-08eed14a3bca | a short cut wooden log with brown bark and a pale ringed end |

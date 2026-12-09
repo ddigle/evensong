@@ -1,0 +1,329 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow==13.0.0"]
+# ///
+"""던전 2(R75, 오염된 굴) 타일·입구 2·은광맥 만들기. 입력은 src/(PixelLab 결과, id는 ../prompts.md), 출력은 ../, --copy면 game/art/fable/dungeon2/로 바이트 복사.
+
+실행: uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py [--copy]
+  tiles_dungeon2_f01.png/.json   벽·바닥 25칸. 칸 자리·모서리·문맥이 tiles_dungeon_v02.png/v01.json과 같다(build_dungeon에 파일 이름만 바꿔 넣는다)
+  tiles_dungeon2_f01_var.png     안쪽 변형 바닥 3 + 벽 윗면 2 (tiles_dungeon_v02_var.png와 같은 순서)
+  tiles_corrupt_f01.png/.json    오염 바닥 Wang 16칸(lower = 오염, upper = 던전 2 바닥), _overlay = 바닥을 투명하게 뺀 덧그림
+  tiles_ore_silver_a/b_f01.png   은광맥(투명 바탕: CaveView.ore_image의 차이 계산을 그대로 통과한다)
+  entrance2_open/sealed_f01.png  지상 입구 2 (48x48, 맨 아래 줄 42 = entrance_f01.png), _sealed_emissive = 봉인 빛, entrance2_debris_f01.png = 바닥 흔적
+"""
+import json, random, shutil, sys
+from pathlib import Path
+from PIL import Image
+
+SRC = Path(__file__).resolve().parent
+OUT = SRC.parent
+REPO = OUT.parents[3]
+GAME = REPO / "game" / "art" / "fable" / "dungeon2"
+OLD_JSON = REPO / "game" / "art" / "tiles" / "tiles_dungeon_v01.json"
+T = 16
+CLEAR = (0, 0, 0, 0)
+
+
+def hexc(s):
+    return tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def colours(*names):
+    return {hexc(n) for n in names}
+
+
+def table(m):
+    return {hexc(a): hexc(b) for a, b in m.items()}
+
+
+def load(name):
+    return Image.open(SRC / name).convert("RGBA")
+
+
+def save(img, name):
+    img.save(OUT / name)
+    print("wrote", name, img.size)
+
+
+# ---- values. PixelLab's floor is as light as a courtyard: it goes down to dungeon 1's floor value (mid #6b5e4f), so light, enemies and
+# the pool stand out. Rim and wall face go one step down with it; the wall top stays (already almost black).
+FLOOR = table({"#a8977e": "#7a6a58", "#93826c": "#6b5e4f", "#7d6e5e": "#5c4f48", "#6b5e4f": "#4a3f3c", "#5c4f48": "#3a3030"})
+WALL = table({"#7d6e5e": "#6b5e4f", "#6b5e4f": "#5c4f48", "#5c4f48": "#4a3f3c", "#4a3f3c": "#3a3030", "#3a3030": "#2e2422"})
+LIGHT = colours("#a8977e", "#93826c")  # only the floor has these two
+CRUST = table({"#2e2230": "#2e2230", "#3f2a44": "#43294f", "#533858": "#5e3a6b", "#6d4a70": "#7d5090"})  # a little more violet
+
+
+def near(px, x, y, box):
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        X, Y = x + dx, y + dy
+        if box[0] <= X < box[2] and box[1] <= Y < box[3]:
+            yield X, Y
+
+
+def darken(img):
+    """Floor pixels (the two light colours and the joints within two pixels of them, tile by tile) by FLOOR, the rest by WALL."""
+    out = img.copy()
+    px, po = img.load(), out.load()
+    for ty in range(0, img.height, T):
+        for tx in range(0, img.width, T):
+            box = (tx, ty, tx + T, ty + T)
+            floor = {(x, y) for y in range(ty, ty + T) for x in range(tx, tx + T) if px[x, y][:3] in LIGHT}
+            for _ in range(2):
+                floor |= {q for p in floor for q in near(px, *p, box) if px[q][:3] in FLOOR}
+            for y in range(ty, ty + T):
+                for x in range(tx, tx + T):
+                    m = FLOOR if (x, y) in floor else WALL
+                    c = px[x, y][:3]
+                    po[x, y] = m.get(c, c) + (255,)
+    return out
+
+
+def tiles():
+    img = darken(load("ts_cave2.png"))
+    meta = json.loads((SRC / "ts_cave2.json").read_text(encoding="utf8"))
+    old = json.loads(OLD_JSON.read_text(encoding="utf8"))
+
+    def layout(d):
+        return {t["name"]: (t["corners"], t["pattern_4x4"], t["bounding_box"]) for t in d["tileset_data"]["tiles"]}
+    assert layout(meta) == layout(old), "the tile list, corners, contexts and places must equal dungeon 1's"
+    save(img, "tiles_dungeon2_f01.png")
+    write_json("tiles_dungeon2_f01.json", meta)
+    return img
+
+
+def write_json(name, meta):
+    """What TilesetBuilder.read_pixellab reads (name, corners, pattern, place), nothing of the account."""
+    keep = ("name", "corners", "pattern_4x4", "bounding_box")
+    rows = [{k: t[k] for k in keep if k in t} for t in meta["tileset_data"]["tiles"]]
+    (OUT / name).write_text(json.dumps({"tileset_data": {"tiles": rows}}, ensure_ascii=False, indent=1) + "\n", encoding="utf8", newline="\n")
+
+
+# ---- inner variants: the base tile with a few pixels of its own, never on the border (so every neighbour still fits). The game picks a
+# variant as often as the base (Config.VARIANT_WEIGHT), so nothing that catches the eye: worn joints, pebbles, dim roots and mould.
+VAR_COL = {"f": "#6b5e4f", "l": "#7a6a58", "j": "#5c4f48", "d": "#4a3f3c", "D": "#3a3030", "m": "#545639", "r": "#4d3c4c",
+           "t": "#241b1a", "T": "#2e2422", "k": "#19100f", "v": "#33213c"}
+VARIANTS = [
+    ("floor", ["................", "................", "..ffffffffffff..", "..fffffffffff...", "..ffffflffffff..", "..fffflfffffff..",
+               "..ffffffffffff..", "..fffffffffjff..", "..ffffffffffff..", "..ffjfffffffff..", "..fffffffffflf..", "..ffffffffffff..",
+               "..fffffffffff...", "...ffffffffff...", "................", "................"]),  # a worn slab: the joints inside are gone
+    ("floor", ["................", "................", "................", "....ffffffff....", "...ffffjdffff...", "...fffjlldfff...",
+               "...ffffddffff...", "...fffffffffff..", "...fjdffffffff..", "...jldfffjffff..", "...fdffffffff...", "....fffffffff...",
+               "................", "................", "................", "................"]),  # pebbles
+    ("floor", ["................", "................", "................", "...r............", "...rr...........", "....rr..r.......",
+               ".....rrr........", "......rr........", "........rr......", ".........r.mm...", "..........mmm...", "...mm......m....",
+               "...m............", "................", "................", "................"]),  # a dim root and mould
+    ("top", ["................", "................", "...tttttttttt...", "..tttttttttttt..", "..tttttttttttt..", "..ttttTtttttkt..",
+             "..tttttttttttt..", "..ttttttttttt...", "..tttttttttttt..", "..tttkttttTttt..", "..tttttttttttt..", "...ttttttttttt..",
+             "...tttttttttt...", "................", "................", "................"]),  # a smooth boulder
+    ("top", ["................", "................", "....v...........", "....vv..........", ".....vv.........", "......v..v......",
+             "......vvv.......", "........vv......", ".........vv.....", "...........v....", "................", "................",
+             "................", "................", "................", "................"]),  # a dim root
+]
+
+
+def variants(sheet):
+    plain = {"floor": sheet.crop((32, 32, 48, 48)), "top": sheet.crop((0, 96, 16, 112))}
+    out = Image.new("RGBA", (T * len(VARIANTS), T))
+    for i, (base, rows) in enumerate(VARIANTS):
+        t = plain[base].copy()
+        for y, r in enumerate(rows):
+            for x, c in enumerate(r):
+                if c != ".":
+                    t.putpixel((x, y), hexc(VAR_COL[c]) + (255,))
+        out.paste(t, (i * T, 0))
+    save(out, "tiles_dungeon2_f01_var.png")
+    return out
+
+
+# ---- corrupted floor patches
+def corrupt():
+    raw = load("ts_corrupt.png")
+    px = raw.load()
+    floor_cols = set(FLOOR)
+    img, over = Image.new("RGBA", raw.size), Image.new("RGBA", raw.size)
+    for ty in range(0, raw.height, T):
+        for tx in range(0, raw.width, T):
+            box = (tx, ty, tx + T, ty + T)
+            todo = {(x, y) for y in range(ty, ty + T) for x in range(tx, tx + T) if px[x, y][:3] in floor_cols}
+            floor = set()
+            while todo:  # floor = connected floor colours of 8 px or more; a speck of them inside the crust belongs to the crust
+                st = [todo.pop()]
+                isl = set(st)
+                while st:
+                    for q in near(px, *st.pop(), box):
+                        if q in todo:
+                            todo.discard(q)
+                            isl.add(q)
+                            st.append(q)
+                if len(isl) >= 8:
+                    floor |= isl
+            for y in range(ty, ty + T):
+                for x in range(tx, tx + T):
+                    c = px[x, y][:3]
+                    c = FLOOR.get(c, CRUST.get(c, c))
+                    img.putpixel((x, y), c + (255,))
+                    if (x, y) not in floor:
+                        over.putpixel((x, y), c + (255,))
+    save(img, "tiles_corrupt_f01.png")
+    save(over, "tiles_corrupt_f01_overlay.png")
+    write_json("tiles_corrupt_f01.json", json.loads((SRC / "ts_corrupt.json").read_text(encoding="utf8")))
+    return img
+
+
+# ---- silver ore: the generated nuggets on their own (transparent ground), snapped to a warm silver ramp
+SILVER = [hexc(h) for h in ("#19100f", "#3a3436", "#57504f", "#7a726c", "#a8a39c", "#cfccc4", "#efede6", "#ffffff")]
+
+
+def silver(img):
+    out = Image.new("RGBA", img.size)
+    for y in range(img.height):
+        for x in range(img.width):
+            p = img.getpixel((x, y))
+            if p[3] >= 128:
+                v = sum(p[:3]) / 3
+                out.putpixel((x, y), min(SILVER, key=lambda c: abs(sum(c) / 3 - v)) + (255,))
+    return out
+
+
+def ores():
+    """Nuggets bedded in a lighter lump of rock (on the almost black wall top bare nuggets read as bones)."""
+    for letter, name in (("a", "o1.png"), ("b", "o3.png")):
+        src = silver(load("ore_raw/" + name))
+        # on a faced wall only the rows above the face (0-10) show: the nuggets sit high
+        nug = {(x, y - 2): src.getpixel((x, y))[:3] for y in range(T) for x in range(T) if src.getpixel((x, y))[3]}
+        if letter == "b":  # the cross of five read as a flower: the lower left nugget goes
+            nug = {q: c for q, c in nug.items() if not (q[0] < 8 and q[1] >= 6)}
+        metal = {q for q, c in nug.items() if sum(c) > 300}
+        bed = {(x + dx, y + dy) for x, y in metal for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) if abs(dx) + abs(dy) <= 3}
+        bed = {q for q in bed if 0 <= q[0] < T and 0 <= q[1] < T}
+        t = Image.new("RGBA", (T, T))
+        for x, y in bed:
+            edge = any((x + dx, y + dy) not in bed for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            lit = (x, y - 2) not in bed
+            c = "#19100f" if edge else "#6b5e4f" if lit else "#4a3f3c" if (x, y + 2) in bed else "#3a3030"
+            t.putpixel((x, y), hexc(c) + (255,))
+        for q in metal:
+            t.putpixel(q, nug[q] + (255,))
+            under = (q[0], q[1] + 1)
+            if under in bed and under not in metal:
+                t.putpixel(under, hexc("#241b1a") + (255,))
+        save(t, f"tiles_ore_silver_{letter}_f01.png")
+
+
+# ---- entrance 2: one arch (e17), two states. Only the chains and the seal of the edited picture are taken.
+GOLD = ["#6b481a", "#8d601f", "#c8922f", "#ecb72f", "#fef16b", "#fef9c2"]
+GREY = {"#3e3e3f": "#3a3436", "#4b4e4f": "#57504f", "#53585b": "#57504f", "#64696d": "#7a726c", "#7e858a": "#958e8c", "#9fa5a9": "#c4bcac",
+        "#232220": "#19100f", "#332f2c": "#2e2a26", "#38291a": "#38291a"}
+SEAL_GLOW = {"#8d601f": 110, "#c8922f": 170, "#ecb72f": 215, "#fef16b": 245, "#fef9c2": 255}
+STEP = {36: "#3a3030", 37: "#2e2a26", 38: "#3a3030", 39: "#2e2a26", 40: "#19100f"}
+
+
+def entrance():
+    base = load("entrance_raw/e17.png")
+    edit = load("entrance_sealed_edit.png")
+    for y, c in STEP.items():  # the steps had holes at the threshold: a dark step fills them
+        xs = [x for x in range(15, 34) if base.getpixel((x, y))[3]]
+        for x in range(min(xs), max(xs) + 1):
+            if not base.getpixel((x, y))[3]:
+                base.putpixel((x, y), hexc(c) + (255,))
+    metal = table({**{g: g for g in GOLD}, **GREY})
+    seal = Image.new("RGBA", base.size)
+    for y in range(14, 37):
+        for x in range(13, 36):
+            c, b = edit.getpixel((x, y)), base.getpixel((x, y))
+            if c[3] and c[:3] in metal and sum(abs(c[i] - b[i]) for i in range(3)) > 24:
+                seal.putpixel((x, y), metal[c[:3]] + (255,))
+    stubs = seal.copy()  # the broken ends stay on the posts when it opens
+    for y in range(48):
+        for x in range(48):
+            if 19 <= y <= 33 or 19 <= x <= 28 and y < 36:
+                stubs.putpixel((x, y), CLEAR)
+
+    def down(im):  # opaque bottom row 42, like entrance_f01 (arch_origin)
+        o = Image.new("RGBA", im.size)
+        o.paste(im, (0, 1), im)
+        assert o.getbbox()[3] - 1 == 42, o.getbbox()
+        return o
+    open_, sealed = base.copy(), base.copy()
+    open_.alpha_composite(stubs)
+    sealed.alpha_composite(seal)
+    open_, sealed = down(open_), down(sealed)
+    save(open_, "entrance2_open_f01.png")
+    save(sealed, "entrance2_sealed_f01.png")
+    glow = Image.new("RGBA", base.size)
+    g = {hexc(k): v for k, v in SEAL_GLOW.items()}
+    for y in range(48):
+        for x in range(48):
+            c = sealed.getpixel((x, y))
+            if c[3] and c[:3] in g:
+                glow.putpixel((x, y), (g[c[:3]],) * 3 + (255,))
+    save(glow, "entrance2_sealed_f01_emissive.png")
+    # the ground round it: entrance_debris_f01's scatter in crust violet, with mould and bone specks
+    deb = Image.open(REPO / "game" / "art" / "fable" / "entrance_debris_f01.png").convert("RGBA")
+    m = table({"#605864": "#5e3a6b", "#847c80": "#7d5090", "#706872": "#43294f", "#4a4250": "#2e2230", "#958e8c": "#a39c8c"})
+    rng = random.Random(2)
+    for y in range(deb.height):
+        for x in range(deb.width):
+            p = deb.getpixel((x, y))
+            if p[3]:
+                c = m.get(p[:3], p[:3])
+                if c == hexc("#7d5090") and rng.random() < 0.35:
+                    c = hexc("#6f8f3a")
+                deb.putpixel((x, y), c + (p[3],))
+    save(deb, "entrance2_debris_f01.png")
+
+
+def contact():
+    """contact_f01.png: everything at 1x (left) and 3x: the cliff set, variants, patches, silver on the wall top, the icon beside copper and
+    iron, entrance 2 in both states beside entrance 1 on grass."""
+    g = REPO / "game" / "art"
+    grass = Image.open(g / "fable" / "tiles_grass_var_1_f01.png").convert("RGBA")
+    sheet = Image.open(OUT / "tiles_dungeon2_f01.png").convert("RGBA")
+    floor, top = sheet.crop((32, 32, 48, 48)), sheet.crop((0, 96, 16, 112))
+
+    def fill(img, tile, box):
+        for y in range(box[1], box[3], T):
+            for x in range(box[0], box[2], T):
+                img.paste(tile, (x, y))
+    c = Image.new("RGBA", (272, 208), (25, 16, 15, 255))
+    c.paste(sheet, (0, 0))
+    c.paste(Image.open(OUT / "tiles_corrupt_f01.png"), (72, 0))
+    fill(c, floor, (72, 64, 136, 128))
+    c.alpha_composite(Image.open(OUT / "tiles_corrupt_f01_overlay.png"), (72, 64))
+    c.paste(Image.open(OUT / "tiles_dungeon2_f01_var.png"), (144, 0))
+    fill(c, top, (144, 16, 224, 64))
+    for i, (x, y) in enumerate(((160, 16), (176, 32), (192, 16), (208, 32))):
+        c.alpha_composite(Image.open(OUT / f"tiles_ore_silver_{'ab'[i % 2]}_f01.png").convert("RGBA"), (x, y))
+    fill(c, floor, (144, 64, 224, 96))
+    for i, n in enumerate(("ore_copper", "ore_iron", "ore_silver")):
+        p = g / "fable" / "icons" / f"{n}_f01.png"
+        if p.exists():
+            c.alpha_composite(Image.open(p).convert("RGBA"), (152 + 20 * i, 72))
+    fill(c, grass, (0, 128, 272, 208))
+    # the decal where the game puts entrance_debris_f01 (FixtureView.FABLE_DEBRIS_AT: the entrance's top-left at (24, -12) in it)
+    c.alpha_composite(Image.open(OUT / "entrance2_debris_f01.png"), (0, 164))
+    c.alpha_composite(Image.open(OUT / "entrance2_debris_f01.png"), (88, 164))
+    for i, p in enumerate((OUT / "entrance2_sealed_f01.png", OUT / "entrance2_open_f01.png", g / "fable" / "entrance_f01.png")):
+        c.alpha_composite(Image.open(p).convert("RGBA"), (24 + 88 * i, 152))
+    out = Image.new("RGBA", (c.width * 4, c.height * 3), (25, 16, 15, 255))
+    out.paste(c, (0, 0))
+    out.paste(c.resize((c.width * 3, c.height * 3), Image.NEAREST), (c.width, 0))
+    save(out, "contact_f01.png")
+
+
+NAMES = ["tiles_dungeon2_f01.png", "tiles_dungeon2_f01.json", "tiles_dungeon2_f01_var.png", "tiles_corrupt_f01.png", "tiles_corrupt_f01.json",
+         "tiles_corrupt_f01_overlay.png", "tiles_ore_silver_a_f01.png", "tiles_ore_silver_b_f01.png", "entrance2_open_f01.png",
+         "entrance2_sealed_f01.png", "entrance2_sealed_f01_emissive.png", "entrance2_debris_f01.png"]
+
+if __name__ == "__main__":
+    s = tiles()
+    variants(s)
+    corrupt()
+    ores()
+    entrance()
+    contact()
+    if "--copy" in sys.argv:
+        GAME.mkdir(parents=True, exist_ok=True)
+        for n in NAMES:
+            shutil.copyfile(OUT / n, GAME / n)
+        print("copied", len(NAMES), "files to", GAME.relative_to(REPO))
