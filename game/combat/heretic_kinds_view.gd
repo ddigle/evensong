@@ -72,7 +72,7 @@ func clear() -> void:
 		_free(n)
 	for n: Node2D in spits.values():
 		_free(n)
-	for n: Node2D in splashes:
+	for n: Node2D in splashes.keys():
 		_free(n)
 	splashes.clear()
 	bolts.clear()
@@ -160,7 +160,7 @@ static func pool_fx(radius: float) -> String:
 	return "pool" if near <= absf(HereticArt.num(HereticArt.fx_row("pool_big"), "radius") - radius) else "pool_big"
 
 
-## R75: the roots' spits (fx "spit", or the old set's PLACEHOLDER blob), and the splash where one ended.
+## R75: the roots' spits (fx "spit", or the old set's PLACEHOLDER blob), and the splash where one ended (not one gone with its emptied map).
 func _sync_spits() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for b: BossFight.Bolt in arena.spits:
@@ -190,8 +190,8 @@ func _sync_spits() -> void:
 		for part: Node in n.get_children():
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
-		if not seen.has(id) and not corrupted_fx("spit_hit").is_empty():
-			var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
+		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
+		if not seen.has(id) and ended.done and not corrupted_fx("spit_hit").is_empty():
 			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
 			s.position = ended.pos.round()
 			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)

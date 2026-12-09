@@ -101,6 +101,9 @@ var charge_px: float = 0.0
 var charge_passed: Dictionary[int, bool] = {}
 ## R75 (not saved, gone when its map empties): the ticks before a killed bloated one's body bursts (0: it will not).
 var burst_in: int = 0
+## R75 (display, not saved): its last attack was a charge that ran to its end (not one a stun or an emptied map cut off): the hound's bite
+## and landing show (HereticArt.pose).
+var lunged: bool = false
 ## 2-3: a priest's shield on it: the damage it still absorbs and the ticks it lasts (gone when its map empties). Display: the ticks a
 ## priest's heal still shows on it (Config.HERETIC_HEAL_SHOW_TICKS).
 var shield: int = 0

@@ -197,6 +197,16 @@ func _check_spawns() -> void:
 	a.heretics.clear()
 	var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]), HereticSim.HOUND)
 	check(a.spawn_pack(lead, ps) == 2 and a.alive_heretics() == 3, "a hound comes with two more")
+	# seed 2: a lead just outside boss 2's room brings nobody into it
+	var by_room: Arena = K.game_arena(DungeonGen.generate2(2), null)
+	var beside: Vector2i = Vector2i(24, 26)
+	check(by_room.spawn_cells.has(beside), "a spawn tile next to boss 2's room")
+	by_room.spawn_pack(by_room.spawn_heretic(Arena.spawn_feet(beside), HereticSim.HOUND), [] as Array[Player])
+	var strays: PackedStringArray = []
+	for h: HereticSim in by_room.heretics:
+		if DungeonGen.boss2_room(2).has_point(Aim.feet_cell(h.pos)) or not by_room.spawn_cells.has(Aim.feet_cell(h.pos)):
+			strays.append(h.describe())
+	check(strays.is_empty() and by_room.alive_heretics() > 1, "the pack keeps to the spawn tiles, out of the room: %s" % ", ".join(strays))
 	var no_deep: PackedInt32Array = []
 	for s: int in range(1, SEEDS + 1):
 		var other: Arena = K.game_arena(DungeonGen.generate2(s), null)
@@ -439,12 +449,24 @@ func _check_views() -> void:
 		check(view.spits.size() == 3 and a.pools.size() == 1, "the spits are drawn (fable %s)" % fable)
 		for n: Node2D in view.spits.values():
 			check((n.get_child_count() > 0) == fable, "a spit: its picture in the new set, the blob in the old")
+		for b: BossFight.Bolt in a.spits:
+			b.done = true  # it hit something or is spent (Arena._step_bolt)
 		a.spits.clear()
 		view.sync()
 		check(view.spits.is_empty() and view.splashes.size() == (3 if fable else 0), "and go, with a splash in the new set")
 		for t: int in 60:
 			view.sync()
 		check(view.splashes.is_empty(), "that plays once")
+		a._spit(a.heretics[-1])
+		view.sync()
+		a.on_emptied()
+		view.sync()
+		check(view.spits.is_empty() and view.splashes.is_empty(), "the map left with spits in the air: gone, no splash (fable %s)" % fable)
+		a._spit(a.heretics[-1])
+		view.sync()
+		a.spits[0].done = true
+		a.spits.clear()
+		view.sync()  # cleared below with a splash still showing
 		view.clear()
 		for n: Node2D in [entities, ground]:
 			n.get_parent().remove_child(n)
@@ -464,11 +486,18 @@ func _check_fable_poses() -> void:
 		if not seen.has(p):
 			seen.append(p)
 	check_eq(seen, [["attack", 1], ["attack", 2], ["attack", 3], ["attack", 4], ["attack", 5]], "the crouch, its hold, the leap held")
-	hound.state = HereticSim.State.CHASE
-	hound.cooldown = hound.cooldown_ticks()
+	var a: Arena = K.kind_arena(C.open_world(Vector2i(40, 20)))
+	var none: Array[Player] = []
+	a._end_charge(hound, false, none)
 	check_eq(HereticArt.pose(hound), ["attack", 6], "the lunge over: the bite")
 	hound.cooldown -= HereticArt.LAND_TICKS
 	check_eq(HereticArt.pose(hound), ["idle", hound.frame()], "then on its feet")
+	hound.has_target = true
+	a._start_attack(hound, Vector2.RIGHT)
+	a.stun_heretic(hound, 5)
+	hound.stun_ticks = 0
+	check_eq(hound.state, HereticSim.State.CHASE, "stunned out of its crouch")
+	check_eq(HereticArt.pose(hound), ["idle", hound.frame()], "no bite after the stun")
 	var bloated: HereticSim = K.posed(HereticSim.BLOATED, false, HereticSim.State.ATTACK, 0)
 	check_eq(HereticArt.pose(bloated), ["attack", 1], "the bloated one starts to swell")
 	bloated.state_ticks = bloated.telegraph() - 1
@@ -652,6 +681,13 @@ func _check_main() -> void:
 	var mined: String = below.data.content_hash()
 	main.travel(Config.MAP_SURFACE)
 	check_eq(Aim.feet_cell(main.player.sim_position), Aim.feet_cell(DungeonGen.arrival_below(way)), "back up: in front of the second entrance")
+	# a client that lost its host plays on without this map: the open entrance says it is closed
+	main.worlds.erase(Config.MAP_DUNGEON2)
+	main.player.aim_sector = Aim.Sector.NORTH
+	said = main.prompt_for(main.player)
+	check(said.size() == 2 and said[1].contains("닫혀 있음"), "no second dungeon here: the prompt says closed: %s" % str(said))
+	check(main.pick_up() and main.current_map == Config.MAP_SURFACE and ", ".join(main.hud._note_texts).contains("닫혀"), "and F says so too")
+	main.worlds[Config.MAP_DUNGEON2] = below
 	var rare: Vector2i = main.world.data.rare_zone.center
 	main.save_now("test")
 	_quit(main)

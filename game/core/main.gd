@@ -457,9 +457,9 @@ func _show_map(to: int) -> void:
 ## whether it went. M3-fix: a map with no data is refused (a session client that lost its host before
 ## the host ever sent it the dungeon plays on alone with an empty dungeon world).
 func travel(to: int) -> bool:
-	if player == null or to == current_map or not worlds.has(to) or _in_session():
+	if player == null or to == current_map or _in_session():
 		return false
-	if worlds[to].data == null:
+	if not worlds.has(to) or worlds[to].data == null:
 		print("EVENSONG_MAP travel refused to=%s: that map was never received" % Config.MAP_NAMES[to])
 		return false
 	if player.carrying_altar:
@@ -882,8 +882,9 @@ func pick_up() -> bool:
 	var why: Array[String] = []
 	var to: int = WorldItems.travel(data, player.sim_position, cell, why)
 	if to >= 0:
-		travel(to)  # refused (and logged) for a map never received; F on a way is never a pick up
-		return true
+		if not travel(to) and not worlds.has(to) and hud != null:
+			hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
+		return true  # refused (and logged) for a map never received; F on a way is never a pick up
 	if why.has(WorldItems.WHY_SEALED):
 		if hud != null:
 			hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
@@ -950,6 +951,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var to: int = WorldItems.travel(d, p.sim_position, cell, why)
 	if to == Config.MAP_DUNGEON2 and _in_session():
 		return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
+	if to >= 0 and not worlds.has(to):
+		return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
 	if to >= 0:
 		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
 	if why.has(WorldItems.WHY_SEALED):

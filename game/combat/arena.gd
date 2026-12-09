@@ -606,6 +606,7 @@ func on_emptied() -> void:
 		h.flash_ticks = 0
 		h.walking = false
 		h.burst_in = 0  # R75: nobody is there for a swelling body to reach
+		h.lunged = false
 		if not h.alive():
 			continue
 		if h.state == HereticSim.State.ATTACK:
@@ -1659,6 +1660,7 @@ func stun_heretic(h: HereticSim, ticks: int) -> bool:
 		h.state_ticks = 0
 	h.stun_ticks = maxi(h.stun_ticks, ticks)
 	h.walking = false
+	h.lunged = false  # R75: no landing left to show after it (the cooldown stands still meanwhile)
 	count("stunned")
 	return true
 
@@ -2277,8 +2279,8 @@ func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player]) -> Her
 	return first
 
 
-## R75: the other hounds of `first`'s pack (Config.HERETIC_KINDS hound `pack`, none of them an elite) on the nearest free tiles round it.
-## Returns how many came.
+## R75: the other hounds of `first`'s pack (Config.HERETIC_KINDS hound `pack`, none of them an elite) on the nearest free spawn tiles round
+## it (so never in boss 2's room: dungeon_spawn_cells). Returns how many came.
 func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	var at: Vector2i = Aim.feet_cell(first.pos)
 	var left: int = first.num_i("pack") - 1
@@ -2286,8 +2288,9 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 	for r: int in range(1, 4):
 		for y: int in range(-r, r + 1):
 			for x: int in range(-r, r + 1):
-				var feet: Vector2 = spawn_feet(at + Vector2i(x, y))
-				if n >= left or maxi(absi(x), absi(y)) != r or not data.in_bounds(at + Vector2i(x, y)) or not spawn_ok(feet, players) \
+				var c: Vector2i = at + Vector2i(x, y)
+				var feet: Vector2 = spawn_feet(c)
+				if n >= left or maxi(absi(x), absi(y)) != r or not spawn_cells.has(c) or not spawn_ok(feet, players) \
 						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
 					continue
 				spawn_heretic(feet, HereticSim.HOUND)
@@ -2598,6 +2601,7 @@ func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.extra_left = 1 if h.elite and h.charges() else 0
 	h.charge_px = 0.0
 	h.charge_passed.clear()
+	h.lunged = false
 	count("attacks")
 	attacks_started += 1
 
@@ -2860,6 +2864,7 @@ func _end_charge(h: HereticSim, again: bool, players: Array[Player]) -> void:
 			h.facing = RigData.facing_toward(h.pos, p.sim_position)
 		count("charges_again")
 		return
+	h.lunged = true
 	h.state = HereticSim.State.CHASE
 	h.state_ticks = 0
 	h.cooldown = h.cooldown_ticks()

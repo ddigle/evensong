@@ -169,7 +169,7 @@ static func pose(h: HereticSim) -> Array:
 			return _attack_pose(h)
 		HereticSim.State.CHASE:  # R75: a hound that just lunged
 			var since: int = h.cooldown_ticks() - h.cooldown
-			if h.kind == HereticSim.HOUND and since < LAND_TICKS:
+			if h.kind == HereticSim.HOUND and h.lunged and since < LAND_TICKS:
 				var lunge: Dictionary = anim_row(h.kind, "attack")
 				if lunge.has("bite"):
 					return ["attack", num(lunge, "bite") + since * 2 / LAND_TICKS]
