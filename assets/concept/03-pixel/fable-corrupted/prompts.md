@@ -8,7 +8,7 @@
 - 다시 받기: `src/fetch.py <종류> <character id>`(캐릭터 ZIP을 `src/<종류>/`에). 효과 설정은 `src/recipes.json`
 - 다시 만들기: fable-dungeon2 build.py를 먼저(대조 그림의 바닥), 그 뒤 `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy` → Godot `--import`
 - 결과: 시트 `<종류>_f01_<동작>.png`(+ `_elite`, `_emissive`), 효과 `vfx/<이름>_f01.png`, 목록 `corrupted_f01.json`(칸·칸 수·key·hold·anchor·fps),
-  대조 `contact_<종류>.png`(+ `_elite`, 3배, 던전 2 바닥), 미리보기 `preview_<종류>.gif`(2배, 남·동·북: 걷기·서기·공격·피격).
+  대조 `contact_<종류>.png`(+ `_elite`)와 `contact_vfx.png`(3배, 던전 2 바닥), 모두 1배로 `contact_f01_1x.png`(왼쪽 보통, 오른쪽 정예, 맨 아래 효과), 미리보기 `preview_<종류>.gif`(2배, 남·동·북: 걷기·서기·공격·피격).
   던전 안 화면은 `../../04-env/fable-dungeon2/stage_f01.png`(`_1x`는 1배)
 
 ## 1. 캐릭터 (create_character_pro_flash, low top-down, 6회씩)

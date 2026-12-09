@@ -1,5 +1,5 @@
 {
- "_": "타락 3종 새 화풍 f01 (R75). 배치는 heretics_f01.json과 같다: 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, 칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. elite = 같은 배치의 정예 색. emissive = 빛 마스크(A 255 = 빛남, RGB = 세기). 뿌리 입은 걷지 않는다(walk = 흔들기). fx의 anchor = 그 칸에서 바닥(맞는) 자리. 만든 곳: assets/concept/03-pixel/fable-corrupted/src/build.py",
+ "_": "타락 3종 새 화풍 f01 (R75). 배치는 heretics_f01.json과 같다: 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, 칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. 사냥개의 key는 도약(5), bite = 무는 칸(6). elite = 같은 배치의 정예 색. emissive = 빛 마스크(A 255 = 빛남, RGB = 세기). 뿌리 입은 걷지 않는다(walk = 흔들기). fx의 anchor = 그 칸에서 바닥(맞는) 자리. 만든 곳: assets/concept/03-pixel/fable-corrupted/src/build.py",
  "rows": [
   "south",
   "east",
@@ -64,12 +64,13 @@
      "feet_y": 47,
      "loop": false,
      "key": {
-      "hit": 6
+      "lunge": 5
      },
      "hold": [
       3,
       4
-     ]
+     ],
+     "bite": 6
     }
    }
   },

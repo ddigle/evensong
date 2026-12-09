@@ -187,6 +187,7 @@ def silver(img):
 
 def ores():
     """Nuggets bedded in a lighter lump of rock (on the almost black wall top bare nuggets read as bones)."""
+    old_top = Image.open(REPO / "game" / "art" / "tiles" / "tiles_dungeon_v02.png").convert("RGBA").crop((0, 96, 16, 112))
     for letter, name in (("a", "o1.png"), ("b", "o3.png")):
         src = silver(load("ore_raw/" + name))
         # on a faced wall only the rows above the face (0-10) show: the nuggets sit high
@@ -207,6 +208,11 @@ def ores():
             under = (q[0], q[1] + 1)
             if under in bed and under not in metal:
                 t.putpixel(under, hexc("#241b1a") + (255,))
+        for y in range(T):  # CaveView.ore_image drops pixels equal to dungeon 1's wall top: such a pixel moves by one step of blue
+            for x in range(T):
+                p = t.getpixel((x, y))
+                if p[3] and p == old_top.getpixel((x, y)):
+                    t.putpixel((x, y), (p[0], p[1], p[2] + 1, 255))
         save(t, f"tiles_ore_silver_{letter}_f01.png")
 
 

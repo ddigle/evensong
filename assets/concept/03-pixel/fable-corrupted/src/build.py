@@ -324,7 +324,8 @@ def bulb_fallen(im, face, i):
 
 MAKERS = {"hound": hound, "bloated": bloated, "root": root}
 ANIMS = {"walk": (6, 32), "idle": (4, 32), "hurt": (6, 32), "death": (7, 32), "attack": (None, 64)}
-KEYS = {"hound": ({"hit": 6}, [3, 4]), "bloated": ({"burst": 6}, [4, 5]), "root": ({"release": 5}, [3, 4])}
+# HereticArt jumps from the hold to the key: the hound's key is the leap (5), the bite is the next column
+KEYS = {"hound": ({"lunge": 5}, [3, 4]), "bloated": ({"burst": 6}, [4, 5]), "root": ({"release": 5}, [3, 4])}
 
 
 def ground(kind, face):
@@ -405,7 +406,7 @@ def fx_strips():
 
 def build():
     man = {"_": "타락 3종 새 화풍 f01 (R75). 배치는 heretics_f01.json과 같다: 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, "
-                "칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. elite = 같은 배치의 정예 색. "
+                "칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. 사냥개의 key는 도약(5), bite = 무는 칸(6). elite = 같은 배치의 정예 색. "
                 "emissive = 빛 마스크(A 255 = 빛남, RGB = 세기). 뿌리 입은 걷지 않는다(walk = 흔들기). fx의 anchor = 그 칸에서 바닥(맞는) 자리. 만든 곳: "
                 "assets/concept/03-pixel/fable-corrupted/src/build.py",
            "rows": FACES, "west": "mirror east", "kinds": {}, "fx": {}}
@@ -427,6 +428,8 @@ def build():
                            "loop": anim in ("walk", "idle")}
             if anim == "attack":
                 anims[anim]["key"], anims[anim]["hold"] = KEYS[kind]
+                if kind == "hound":
+                    anims[anim]["bite"] = 6
             cols |= {p[:3] for p in s.get_flattened_data() if p[3]}
         man["kinds"][kind] = {"anims": anims}
         print(kind, len(cols), "colours", " ".join(sorted(map(hexs, cols))))
@@ -449,6 +452,35 @@ def contact():
                 g.alpha_composite(i, (0, y))
                 y += i.height
             save(g.resize((g.width * 3, g.height * 3), Image.NEAREST), f"contact_{kind}{suffix}.png")
+
+
+def contact_1x():
+    """contact_f01_1x.png: every sheet (left plain, right elite) and every effect strip at 1x on the floor; contact_vfx.png: the strips at 3x."""
+    tile = Image.open(REPO / "game" / "art" / "fable" / "dungeon2" / "tiles_dungeon2_f01.png").convert("RGBA").crop((32, 32, 48, 48))
+
+    def floor(w, h):
+        g = Image.new("RGBA", (w, h))
+        for y in range(0, h, 16):
+            for x in range(0, w, 16):
+                g.paste(tile, (x, y))
+        return g
+    strips = [Image.open(OUT / f"vfx/{n}_f01.png") for n in FX]
+    fx = floor(max(s.width for s in strips), sum(s.height + 4 for s in strips))
+    y = 0
+    for s in strips:
+        fx.alpha_composite(s, (0, y))
+        y += s.height + 4
+    save(fx.resize((fx.width * 3, fx.height * 3), Image.NEAREST), "contact_vfx.png")
+    small, big = [a for a in ANIMS if a != "attack"], 576
+    kh = 96 * len(small) // 2 + 192  # the four 32 px sheets two by two, the attack below
+    g = floor(big * 2, kh * len(KINDS) + fx.height)
+    for i, kind in enumerate(KINDS):
+        for e, suffix in enumerate(("", "_elite")):
+            for j, a in enumerate(small):
+                g.alpha_composite(Image.open(OUT / f"{kind}_f01_{a}{suffix}.png"), (big * e + 240 * (j % 2), kh * i + 96 * (j // 2)))
+            g.alpha_composite(Image.open(OUT / f"{kind}_f01_attack{suffix}.png"), (big * e, kh * i + 96 * len(small) // 2))
+    g.alpha_composite(fx, (0, kh * len(KINDS)))
+    save(g, "contact_f01_1x.png")
 
 
 def gifs():
@@ -491,6 +523,7 @@ def copy_game():
 if __name__ == "__main__":
     build()
     contact()
+    contact_1x()
     gifs()
     if "--copy" in sys.argv:
         copy_game()
