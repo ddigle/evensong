@@ -91,9 +91,12 @@ const PLACEABLE_VILLAGE_WATER: int = 20
 ## Offline only until 2-4: a session never puts one down (a solo world opened by a host shows them standing still, inert).
 const PLACEABLE_ASH_SHRINE: int = 21
 const PLACEABLE_ASH_SHRINE_BROKEN: int = 22
+## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance on the surface's far side (Config.ENTRANCE_FOOTPRINT, it blocks; SurfaceGen.
+## entrance2_edits puts it down, offline only). Sealed or open is the world's altar tier (entrance2_open), not a tile value.
+const PLACEABLE_ENTRANCE2: int = 23
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
-	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken"]
+	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -154,6 +157,14 @@ var boss_site: BossFight.Site = null
 ## 2-3: the ash zones' middle tiles as SurfaceGen picked them (x, y = the tile, z = the zone id; where the small shrines go, SurfaceGen.
 ## ash_shrine_spots). Only on data SurfaceGen just made: not in a layer, the content hash, a snapshot or a file.
 var ash_centres: Array[Vector3i] = []
+## 2-3 (offline; Arena keeps it): the corruption pools on this map now (x, y = the middle in px at feet level, z = the radius), so the purify
+## rules see one under or beside the feet (Purify.pool_near). Gone after a few seconds: not in a layer, the content hash, a snapshot or a file.
+var pools: Array[Vector3] = []
+
+
+## 2-3 (● R75): whether the second entrance's seal is broken: the altar's tier is at least Config.ENTRANCE2_TIER.
+func entrance2_open() -> bool:
+	return WorldProgress.tier_of(self) >= Config.ENTRANCE2_TIER
 
 
 ## M7a: one storage chest's slots (Config.CHEST_SLOTS; null = empty). Stacks keep their durability.

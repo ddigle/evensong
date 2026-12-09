@@ -99,7 +99,7 @@ func _ready() -> void:
 ## Config.DUNGEON_SIZE).
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
-	var generated_data: WorldData = DungeonGen.generate(world_seed) if map_id == Config.MAP_DUNGEON \
+	var generated_data: WorldData = DungeonGen.build(world_seed, DungeonGen.size_of(map_id), map_id)[0] if map_id != Config.MAP_SURFACE \
 		else SurfaceGen.generate(world_seed, size, ArtStyle.fable)  # 2-2c (● R68): a world made with the new set starts in the village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
@@ -111,14 +111,14 @@ func load_data(p_data: WorldData) -> void:
 	data = p_data
 	map_id = data.map_id
 	var t1: int = Time.get_ticks_usec()
-	if map_id == Config.MAP_DUNGEON:
+	if map_id != Config.MAP_SURFACE:
 		if cave == null:
 			cave = CaveView.new()
 			cave.name = &"Cave"
 			add_child(cave)
 			move_child(cave, ground.get_index() + 1)
 		cave.setup(data)
-		lighting.set_dark_color(Config.DUNGEON_DARK_COLOR)
+		lighting.set_dark_color(Config.DUNGEON2_DARK_COLOR if map_id == Config.MAP_DUNGEON2 else Config.DUNGEON_DARK_COLOR)
 	else:
 		ground.setup(data)
 	view_ms = (Time.get_ticks_usec() - t1) / 1000.0
@@ -221,6 +221,8 @@ func altar_tier_changed() -> void:
 	lighting.altar_light.setup(safe_zone)
 	lighting.altar_light.set_lit(lighting.evening_on)
 	overlay.queue_redraw()
+	if fixtures != null:
+		fixtures.refresh_entrance2()  # 2-3 (● R75): its seal breaks at the altar's tier 1
 	tier_changed.emit()
 
 
@@ -230,10 +232,12 @@ func is_in_safe_zone(pos: Vector2) -> bool:
 
 
 ## M3a: where a player arrives on this map from the other one (feet, px): south of the dungeon's exit
-## stairs, or south of the surface's entrance.
-func arrival_point() -> Vector2:
-	if map_id == Config.MAP_DUNGEON:
+## stairs, or south of the surface's entrance. 2-3: `from`: the map they come from (the second dungeon: its own entrance).
+func arrival_point(from: int = Config.MAP_DUNGEON) -> Vector2:
+	if map_id != Config.MAP_SURFACE:
 		return DungeonGen.arrival_point(data)
+	if from == Config.MAP_DUNGEON2 and SurfaceGen.entrance2_rect(data).has_area():
+		return DungeonGen.arrival_below(SurfaceGen.entrance2_rect(data))
 	return DungeonGen.arrival_below(SurfaceGen.entrance_rect(data))
 
 
@@ -279,6 +283,9 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					ground.redraw_vertex(edit.cell)
 					fields.update_floor(edit.cell)  # M5a: wet tiles take their quadrants from the redrawn cells
 					decor.update_around(edit.cell)
+			elif edit.layer == WorldData.Layer.CORRUPTION:
+				if cave != null:
+					cave.redraw_patch(edit.cell)  # 2-3: the second dungeon's corrupted floor (the surface's ash is its FLOOR)
 			elif edit.layer == WorldData.Layer.VEGETATION:
 				items.update_cell(edit.cell)
 				fields.update_cell(edit.cell)  # M5a: crops and wet soil
@@ -301,12 +308,12 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 
 ## M3b: md5 of what this map draws (the surface's ground, the dungeon's cave walls and overlays).
 func view_hash() -> String:
-	return cave.view_hash() if cave != null and map_id == Config.MAP_DUNGEON else ground.view_hash()
+	return cave.view_hash() if cave != null and map_id != Config.MAP_SURFACE else ground.view_hash()
 
 
 ## M3b: this map's drawing against its data (GroundView.verify / CaveView.verify).
 func view_check() -> Dictionary[String, int]:
-	return cave.verify() if cave != null and map_id == Config.MAP_DUNGEON else ground.verify()
+	return cave.verify() if cave != null and map_id != Config.MAP_SURFACE else ground.verify()
 
 
 func map_rect_px() -> Rect2:

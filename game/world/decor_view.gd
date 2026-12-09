@@ -43,7 +43,7 @@ func setup(p_data: WorldData) -> void:
 	for s: Sprite2D in sprites.values():
 		s.free()
 	sprites.clear()
-	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON:
+	if not ArtStyle.fable or data.map_id != Config.MAP_SURFACE:
 		return
 	for y: int in data.size.y:
 		for x: int in data.size.x:
@@ -75,7 +75,7 @@ static func free_grass(p_data: WorldData, c: Vector2i) -> bool:
 
 ## Redraws tile `c` (an edit of its vegetation, placeable, wall or floor piece).
 func update_cell(c: Vector2i) -> void:
-	if data == null or not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON:
+	if data == null or not ArtStyle.fable or data.map_id != Config.MAP_SURFACE:
 		return
 	var want: int = pick(data, c)
 	var s: Sprite2D = sprites.get(c, null)

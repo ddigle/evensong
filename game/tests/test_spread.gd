@@ -453,8 +453,7 @@ func _check_save() -> void:
 	# a format 2 file (before SPRD) and the format 1 fixture: no spread kept (fresh sources, nothing spread)
 	var order: PackedStringArray = []
 	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
-	order.remove_at(order.find("SPRD"))
-	var v2: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order, 2))
+	var v2: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V2, 2))
 	check(v2.ok() and v2.fitted.is_empty() and v2.spread == null, "a format 2 file reads, with no spread: %s" % v2.error)
 	var v1: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
 	check(v1.ok() and v1.spread == null, "the format 1 fixture reads, with no spread")
@@ -465,7 +464,6 @@ func _check_save() -> void:
 	check(WorldSave.read(WorldSave.capture(live)).spread == null, "no spread (a bare map) saves as none")
 	var hostile: Dictionary[String, PackedByteArray] = sections.duplicate()
 	hostile["SPRD"] = PackedByteArray([1, 0, 0, 0, 0, 99])
-	order.append("SPRD")
 	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD with too many sources is refused")
 	var sprd: PackedByteArray = sections["SPRD"].duplicate()
 	sprd[7] = 0  # the first source's zone (after u8 1, u32 clock, u8 n, u8 kind)
@@ -548,7 +546,8 @@ func _check_main() -> void:
 	var synced: int = sa.stat("world_synced")
 	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 4:
 		main._physics_process(TICK)
-	check_eq(Purify.corrupted_count(w.data) - before, 4 * main.spread.sources.size(), "four spread ticks in play")
+	check_eq(main.spread.sources.size(), 2 + Config.ASH_ZONE_COUNT, "R75: the second entrance is a source too")
+	check_eq(Purify.corrupted_count(w.data) - before, 4 * (1 + Config.ASH_ZONE_COUNT), "four spread ticks in play (the sealed second entrance: none)")
 	main._physics_process(TICK)
 	check(sa.spawn_cells == Arena.surface_spawn_cells(w.data, SafeZone.for_world(w.data)), "the heretics' spawn tiles follow the spread land")
 	check(sa.stat("spawn_cells_added") == 4 and sa.stat("world_synced") == synced,
@@ -570,7 +569,7 @@ func _check_main() -> void:
 	main.save_now("test")
 	_quit(main)
 	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Creep"))
-	check(s.ok() and s.spread != null and s.spread.sources.size() == 1 + Config.ASH_ZONE_COUNT, "the world file keeps the spread")
+	check(s.ok() and s.spread != null and s.spread.sources.size() == 2 + Config.ASH_ZONE_COUNT, "the world file keeps the spread")
 	var again: Main = await _open(["--world=Creep", "--test-no-spawns"])
 	check(again.spread != null and again.spread.sources[1].hp == Config.ASH_SHRINE_HP - 7 and again.spread.sources[2].rng.state == state,
 		"reopened: the hurt shrine and the streams as saved")

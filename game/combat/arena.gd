@@ -162,8 +162,11 @@ class Hit:
 ## arrow rain's and the rockfall's rings where they landed, and the melee weapon skills' arcs (CRUSH, HEAVY, SWEEP: `aim`,
 ## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, offline: only with kinds_on, so a
 ## session never sends them): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
-## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic).
-enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE }
+## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75 (the same: offline only):
+## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
+## the miner's pickaxe (ROOT_DUG, on the root).
+enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
+	BODY_BURST, ROOT_DUG }
 
 
 class Burst:
@@ -187,6 +190,7 @@ class Burst:
 ## 2-3 (● gameplay-design §9 R70 the firebomb heretic): burning ground where its flask broke (feet level): every Config.HERETIC_KINDS
 ## firebomb `fire_interval` ticks (the first at once) a pulse of `damage` on every player up whose feet are within `radius` of `pos`, outside
 ## the light (the light rule), with nothing blocking a shot between; never a heretic; it never spreads and is gone after `ticks`.
+## R75 (● §9): a bloated one's corruption pool is one too (`pools`, its numbers the bloated row's, its first pulse an interval after the burst).
 class Fire:
 	extends RefCounted
 	var id: int = 0
@@ -323,6 +327,10 @@ var kind_seed: int = 0
 var bolts: Array[BossFight.Bolt] = []
 var bombs: Array[Flask] = []
 var fires: Array[Fire] = []
+## R75 (● §9, the second dungeon): the roots' spits in flight (stepped like the bolts) and the corruption pools the bloated left (WorldData.pools
+## says where they are to the purification, _sync_pools).
+var spits: Array[BossFight.Bolt] = []
+var pools: Array[Fire] = []
 var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
 ## outside step()).
@@ -366,6 +374,9 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	bolts.clear()  # 2-3
 	bombs.clear()
 	fires.clear()
+	spits.clear()  # R75
+	pools.clear()
+	_sync_pools()
 	next_id = 1
 	spawn_timer = 0
 	occupied = false
@@ -377,7 +388,7 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_synced_altar = data.altar_rect
 	_synced_corruption = Purify.corrupted_count(data)
 	_synced_tier = WorldProgress.tier_of(data)
-	_synced_terrain = dungeon_terrain_key(data) if map_id == Config.MAP_DUNGEON else 0
+	_synced_terrain = dungeon_terrain_key(data) if map_id != Config.MAP_SURFACE else 0
 
 
 ## M5b: the world the arena reads changed where it caches: the altar moved (picked up: no light; put down: a new light)
@@ -455,7 +466,7 @@ static func add_spawn_cells_near(p_data: WorldData, p_safe: SafeZone, cells: Arr
 ## (new floor never, and tiles a new tunnel brought near the arrival still), and a world opened from its file (which works them out on the
 ## mined map) spawned elsewhere than the one that never stopped.
 func _sync_dungeon_terrain() -> void:
-	if map_id != Config.MAP_DUNGEON:
+	if map_id == Config.MAP_SURFACE:
 		return
 	var key: int = dungeon_terrain_key(data)
 	if key == _synced_terrain:
@@ -594,6 +605,7 @@ func on_emptied() -> void:
 	for h: HereticSim in heretics:
 		h.flash_ticks = 0
 		h.walking = false
+		h.burst_in = 0  # R75: nobody is there for a swelling body to reach
 		if not h.alive():
 			continue
 		if h.state == HereticSim.State.ATTACK:
@@ -623,6 +635,9 @@ func on_emptied() -> void:
 	bolts.clear()  # 2-3: nobody is there for them to reach
 	bombs.clear()
 	fires.clear()
+	spits.clear()  # R75
+	pools.clear()
+	_sync_pools()
 	spawn_timer = 0
 	attacks_started = 0
 	shrine_flash = 0
@@ -738,6 +753,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 	match h.state:
 		HereticSim.State.DEAD:
 			h.state_ticks += 1
+			if h.burst_in > 0:
+				h.burst_in -= 1
+				if h.burst_in == 0:
+					_burst_body(h, players)  # R75: a killed bloated one
 			return
 		HereticSim.State.HURT:
 			h.walking = false
@@ -1076,7 +1095,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 		_end_poison(h)  # M6-fix: a heretic killed while poisoned is no longer poisoned
 		h.end_skill_effects()  # M9b
 		count("killed")
-		_drop_elite_reward(h)  # 2-3
+		_on_killed(h)  # 2-3
 		return
 	if h.stun_ticks > 0:
 		return  # M9b: a stunned heretic stays stunned (no stagger on top)
@@ -1149,7 +1168,7 @@ func _poison_damage(h: HereticSim, amount: int) -> void:
 		h.end_skill_effects()  # M9b
 		count("killed")
 		count("poison_kills")
-		_drop_elite_reward(h)  # 2-3
+		_on_killed(h)  # 2-3
 
 
 ## IMPL (M6a): a thrown potion this close (px) past a whole tick's flight lands this tick.
@@ -1569,6 +1588,8 @@ func knock_creature(c: CreatureSim, away: Vector2, fallback: Vector2, by: int) -
 ## light. Returns how far it went.
 func _push(h: HereticSim, dir: Vector2, dist: float, counted: bool = true) -> float:
 	var gone: float = 0.0
+	if h.rooted():
+		return gone  # R75: grown into the ground
 	var steps: int = ceili(dist)
 	for i: int in steps:
 		var step: float = minf(1.0, dist - gone)
@@ -2198,12 +2219,19 @@ func night_now() -> bool:
 
 
 func cap() -> int:
-	var base: int = Config.HERETIC_CAP_DUNGEON if map_id == Config.MAP_DUNGEON else Config.HERETIC_CAP_SURFACE
+	match map_id:
+		Config.MAP_DUNGEON:
+			return Config.HERETIC_CAP_DUNGEON
+		Config.MAP_DUNGEON2:
+			return Config.CORRUPTED_CAP  # 2-3
+	var base: int = Config.HERETIC_CAP_SURFACE
 	return base * Config.HERETIC_NIGHT_FACTOR if night_now() else base  # 2-3: twice as many at night
 
 
 ## 2-3: ticks between two spawn tries (Config.HERETIC_SPAWN_INTERVAL_TICKS; at night HERETIC_NIGHT_FACTOR times as often).
 func spawn_interval() -> int:
+	if map_id == Config.MAP_DUNGEON2:
+		return Config.CORRUPTED_SPAWN_INTERVAL_TICKS  # R75
 	return Config.HERETIC_SPAWN_INTERVAL_TICKS / Config.HERETIC_NIGHT_FACTOR if night_now() else Config.HERETIC_SPAWN_INTERVAL_TICKS
 
 
@@ -2224,9 +2252,65 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
 		if spawn_ok(feet, players):
-			return _spawn_rolled(feet, c)
+			return _spawn_corrupted(feet, c, players) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
+
+
+## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
+## tile instead (none free: a bloated one stays at `feet`), a hound brings the rest of its pack (no elites) to the free tiles round it (so a
+## pack may go past the cap). Returns the first one.
+func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player]) -> HereticSim:
+	if not kinds_on:
+		return null  # nothing but the corrupted lives there
+	var kind: StringName = roll_kind(next_id)
+	if kind == HereticSim.ROOT:
+		var ground: Vector2i = _root_cell(players)
+		if ground == Walls.NO_CELL:
+			kind = HereticSim.BLOATED
+		else:
+			c = ground
+			feet = spawn_feet(c)
+	var first: HereticSim = spawn_heretic(feet, kind, roll_elite(next_id, c))
+	if kind == HereticSim.HOUND:
+		spawn_pack(first, players)
+	return first
+
+
+## R75: the other hounds of `first`'s pack (Config.HERETIC_KINDS hound `pack`, none of them an elite) on the nearest free tiles round it.
+## Returns how many came.
+func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
+	var at: Vector2i = Aim.feet_cell(first.pos)
+	var left: int = first.num_i("pack") - 1
+	var n: int = 0
+	for r: int in range(1, 4):
+		for y: int in range(-r, r + 1):
+			for x: int in range(-r, r + 1):
+				var feet: Vector2 = spawn_feet(at + Vector2i(x, y))
+				if n >= left or maxi(absi(x), absi(y)) != r or not data.in_bounds(at + Vector2i(x, y)) or not spawn_ok(feet, players) \
+						or not Combat.line_clear(data, Combat.body_point(first.pos), Combat.body_point(feet)):
+					continue
+				spawn_heretic(feet, HereticSim.HOUND)
+				n += 1
+	count("packs")
+	return n
+
+
+## R75: a random corrupted spawn tile for a root: free, and no other live root on it or next to it (Walls.NO_CELL: none).
+func _root_cell(players: Array[Player]) -> Vector2i:
+	var ground: Array[Vector2i] = []
+	for c: Vector2i in spawn_cells:
+		if Purify.is_corrupted(data, c):
+			ground.append(c)
+	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
+		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
+		var free: bool = spawn_ok(spawn_feet(c), players)
+		for h: HereticSim in heretics:
+			var d: Vector2i = Aim.feet_cell(h.pos) - c
+			free = free and not (h.rooted() and h.alive() and maxi(absi(d.x), absi(d.y)) <= 1)
+		if free:
+			return c
+	return Walls.NO_CELL
 
 
 ## 2-3 (night only): a spawn on any tile standable on the map's own terrain, outside the light, between HERETIC_SPAWN_MIN_PLAYER_PX and
@@ -2258,6 +2342,8 @@ func _spawn_rolled(feet: Vector2, c: Vector2i) -> HereticSim:
 func mix_key() -> String:
 	if map_id == Config.MAP_DUNGEON:
 		return "dungeon"
+	if map_id == Config.MAP_DUNGEON2:
+		return "dungeon2"
 	return "surface_night" if night_now() else "surface_day"
 
 
@@ -2292,7 +2378,7 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 ## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
 ## changes, like its spawn tiles).
 func deep_cells() -> Dictionary[Vector2i, bool]:
-	if map_id != Config.MAP_DUNGEON or data == null:
+	if map_id == Config.MAP_SURFACE or data == null:
 		return _deep_cells
 	var key: int = dungeon_terrain_key(data)
 	if _deep_done and key == _deep_terrain:
@@ -2359,8 +2445,9 @@ static func dungeon_spawn_cells(p_data: WorldData) -> Array[Vector2i]:
 	if not exit.has_area():
 		return out
 	var dist: Dictionary[Vector2i, int] = arrival_distances(p_data)
+	var kept: Rect2i = DungeonGen.boss2_room(p_data.world_seed, p_data.size) if p_data.map_id == Config.MAP_DUNGEON2 else Rect2i()
 	for c: Vector2i in dist:
-		if dist[c] >= Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES and terrain_can_stand(p_data, spawn_feet(c)):
+		if dist[c] >= Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
 			out.append(c)
 	out.sort()
 	return out
@@ -2446,7 +2533,8 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 	# 2-3 R73 (● gameplay-design §8, the paladin's answer to the crossbow): taunted onto its target, a heretic that keeps its distance stops
 	# backing off and walks up to Config.TAUNT_PULL_CLOSE_PX before it shoots, throws or casts.
 	var pulled: bool = Config.TAUNT_PULLS_KEEPERS and h.taunted() and t.get_instance_id() == h.taunt_by
-	if pulled and h.kind != HereticSim.FLAGELLANT and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
+	var keeper: bool = h.kind == HereticSim.CROSSBOW or h.kind == HereticSim.FIREBOMB or h.kind == HereticSim.PRIEST
+	if pulled and keeper and dist > Config.TAUNT_PULL_CLOSE_PX and _move_toward(h, t.sim_position):
 		count("taunt_pulled_steps")
 		return  # blocked: it acts from where it stands (no backing off)
 	match h.kind:
@@ -2480,6 +2568,25 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 					return
 			if dist > h.num("keep_px") + Config.HERETIC_PRIEST_SLACK_PX and not pulled:
 				_move_toward(h, t.sim_position)
+		HereticSim.HOUND:  # R75: each of a pack to its own side of the target, lunging as soon as it is near enough
+			if dist <= h.num("charge_range_px") and h.cooldown == 0:
+				_start_attack(h, d)
+				return
+			var side: Vector2 = t.sim_position + Vector2(h.num("flank_px"), 0.0).rotated(TAU * posmod(h.id, 3) / 3.0)
+			if not _move_toward(h, side) and dist > h.num("charge_range_px"):
+				_move_toward(h, t.sim_position)
+			if not h.walking:
+				h.facing = RigData.facing_toward(h.pos, t.sim_position)
+		HereticSim.BLOATED:  # R75
+			if dist <= h.num("burst_range_px"):
+				if h.cooldown == 0:
+					_start_attack(h, d)
+				return
+			_move_toward(h, t.sim_position)
+		HereticSim.ROOT:  # R75: it never walks (a taunt only turns its aim)
+			h.facing = RigData.facing_toward(h.pos, t.sim_position)
+			if h.cooldown == 0 and dist <= h.num("bolt_range_px"):
+				_start_attack(h, d)
 
 
 ## 2-3: heretic `h` starts an attack along `d` (locked: the crossbow's aim, the flagellant's charge).
@@ -2488,7 +2595,7 @@ func _start_attack(h: HereticSim, d: Vector2) -> void:
 	h.state_ticks = 0
 	h.attack_dir = d.normalized() if d.length_squared() > 0.0001 else Vector2(PlayerSim.facing_vector(h.facing))
 	h.facing = RigData.facing_toward(h.pos, h.pos + h.attack_dir)
-	h.extra_left = 1 if h.elite and h.kind == HereticSim.FLAGELLANT else 0
+	h.extra_left = 1 if h.elite and h.charges() else 0
 	h.charge_px = 0.0
 	h.charge_passed.clear()
 	count("attacks")
@@ -2514,13 +2621,25 @@ func _step_kind_attack(h: HereticSim, players: Array[Player]) -> void:
 			elif h.elite and t == tel + gap:
 				var p: Player = _target_here(h, players)
 				_throw_bomb(h, p.sim_position if p != null else h.attack_at)
-		HereticSim.FLAGELLANT:
+		HereticSim.FLAGELLANT, HereticSim.HOUND:
 			if t > tel:
 				_charge(h, players)
 			return
 		HereticSim.PRIEST:
 			if t == tel:
 				_cast(h)
+		HereticSim.BLOATED:
+			if t >= tel:  # R75: it bursts by itself: no kill, no reward
+				h.hp = 0
+				h.state = HereticSim.State.DEAD
+				h.state_ticks = 0
+				_end_poison(h)
+				h.end_skill_effects()
+				_burst_body(h, players)
+			return
+		HereticSim.ROOT:
+			if t == tel:
+				_spit(h)
 	if t >= h.attack_len():
 		h.state = HereticSim.State.CHASE
 		h.state_ticks = 0
@@ -2548,19 +2667,118 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 
 ## 2-3: the crossbow lets a bolt go from its body point along its locked aim.
 func _shoot_bolt(h: HereticSim) -> void:
+	bolts.append(_bolt_of(h, h.attack_dir))
+	count("bolts")
+
+
+## R75: a root's spit along its locked aim (an elite's elite_shots, elite_spread_deg apart).
+func _spit(h: HereticSim) -> void:
+	var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
+	for i: int in n:
+		spits.append(_bolt_of(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0))))
+		count("spits")
+
+
+## 2-3: a bolt of heretic `h` (its kind's bolt_speed, bolt_range_px, damage) from its body point along `dir`.
+func _bolt_of(h: HereticSim, dir: Vector2) -> BossFight.Bolt:
 	var b: BossFight.Bolt = BossFight.Bolt.new()
 	b.id = _fx_id
 	_fx_id += 1
 	b.pos = Combat.body_point(h.pos)
-	b.dir = h.attack_dir
+	b.dir = dir
 	b.speed = h.num("bolt_speed")
 	b.left = ceili(h.num("bolt_range_px") / maxf(b.speed, 1.0) * Config.NET_TICK_RATE)
 	b.damage = h.num_i("damage")
 	b.origin = b.pos
 	b.angle = b.dir.angle()
 	b.born = now
-	bolts.append(b)
-	count("bolts")
+	return b
+
+
+## R75 (● §9): bloated `h`'s body bursts where it lies: its damage on every player up within burst_radius_px (outside the light, nothing
+## between; a dodging one is missed) and a corruption pool there (never in the light).
+func _burst_body(h: HereticSim, players: Array[Player]) -> void:
+	count("bodies_burst")
+	h.burst_in = 0
+	add_burst(BurstKind.BODY_BURST, h.pos, h.num("burst_radius_px"))
+	var blast: Fire = Fire.new()
+	blast.pos = h.pos
+	blast.radius = h.num("burst_radius_px")
+	blast.damage = h.num_i("damage")
+	_burn(blast, players, "burst_hits")
+	if not Config.HERETIC_ENTERS_LIGHT and in_light(h.pos):
+		return
+	var pool: Fire = Fire.new()
+	pool.id = _fx_id
+	_fx_id += 1
+	pool.pos = h.pos
+	pool.radius = h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px")
+	pool.interval = h.num_i("pool_interval")
+	pool.damage = h.num_i("pool_damage")
+	pool.age = 1  # the burst just hit: its first pulse an interval later
+	pool.ticks = h.num_i("pool_ticks") + 1
+	pools.append(pool)
+	_sync_pools()
+	count("pools")
+
+
+## R75: the map's data says where the pools lie (WorldData.pools: the purification's reach, Purify).
+func _sync_pools() -> void:
+	data.pools.clear()
+	for pool: Fire in pools:
+		data.pools.append(Vector3(pool.pos.x, pool.pos.y, pool.radius))
+
+
+## R75 (● §9 "사제의 정화와 성직자의 축성이 지운다"): clears every pool whose circle meets the circle of `radius` round `at` with nothing blocking a
+## shot between (the cleric's holy burst). Returns how many.
+func cleanse_pools(at: Vector2, radius: float, owner: int = 0) -> int:
+	return _clear_pools(func(pool: Fire) -> bool:
+		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.line_clear(data, at, pool.pos), owner)
+
+
+## R75: the same for a purification of tiles `cells` (the paladin's channel, holy water): every pool lying on one of them.
+func cleanse_pools_on(cells: Array[Vector2i], owner: int = 0) -> int:
+	return _clear_pools(func(pool: Fire) -> bool: return Purify.pool_on(Vector3(pool.pos.x, pool.pos.y, pool.radius), cells), owner)
+
+
+func _clear_pools(gone: Callable, owner: int) -> int:
+	var left: Array[Fire] = []
+	for pool: Fire in pools:
+		if gone.call(pool):
+			add_burst(BurstKind.POOL_CLEAN, pool.pos, pool.radius, 0, owner)
+		else:
+			left.append(pool)
+	var n: int = pools.size() - left.size()
+	if n > 0:
+		pools = left
+		_sync_pools()
+		count("pools_cleansed", n)
+	return n
+
+
+## R75 (● §9 "광부가 땅째 파낸다"): the miner's pickaxe swing on tile `target` (in his reach) takes dig_damage from every root on it or next to it,
+## besides what the swing does anyway (an attack's arc, mining). Returns how many roots it dug at.
+func dig_roots(p: Player, item: StringName, target: Vector2i) -> int:
+	if not kinds_on or item.is_empty() or not BossFight.miner_blow(p, item) or not WorldItems.in_reach(p.sim_position, target):
+		return 0
+	var n: int = 0
+	for h: HereticSim in heretics:
+		var d: Vector2i = Aim.feet_cell(h.pos) - target
+		if not h.rooted() or not h.alive() or maxi(absi(d.x), absi(d.y)) > 1 \
+				or not Combat.line_clear(data, Combat.body_point(p.sim_position), Combat.body_point(h.pos)):
+			continue
+		add_burst(BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, p.get_instance_id())
+		hit_heretic(h, h.num_i("dig_damage"), p.get_instance_id())
+		n += 1
+	count("roots_dug", n)
+	return n
+
+
+## 2-3: what a heretic's death does besides dying: an elite's drops; R75: a bloated one's body swells, then bursts.
+func _on_killed(h: HereticSim) -> void:
+	_drop_elite_reward(h)
+	if h.kind == HereticSim.BLOATED:
+		h.burst_in = maxi(h.num_i("death_swell"), 1)
 
 
 ## 2-3: the firebomb lobs a flask from its body point at ground spot `at` (feet level; at most Config.THROW_RANGE_PX away). Its damage
@@ -2595,8 +2813,9 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 		var next: Vector2 = h.pos + h.attack_dir * step
 		if not Movement.can_stand(data, next):
 			count("charge_walls")
-			_end_charge(h, false, players)
-			stun_heretic(h, h.num_i("wall_stun"))
+			_end_charge(h, h.num_i("wall_stun") == 0, players)
+			if h.num_i("wall_stun") > 0:
+				stun_heretic(h, h.num_i("wall_stun"))  # R75: a hound is only stopped
 			return
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
 			count("charge_lit")
@@ -2776,14 +2995,10 @@ func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 
 ## 2-3: one tick of the bolts, the firebombs' flasks and the burning ground.
 func _step_kind_fx(players: Array[Player]) -> void:
-	if bolts.is_empty() and bombs.is_empty() and fires.is_empty():
+	if bolts.is_empty() and bombs.is_empty() and fires.is_empty() and spits.is_empty() and pools.is_empty():
 		return
-	var flying: Array[BossFight.Bolt] = []
-	for b: BossFight.Bolt in bolts:
-		_step_bolt(b, players)
-		if not b.done:
-			flying.append(b)
-	bolts = flying
+	bolts = _step_bolts(bolts, players)
+	spits = _step_bolts(spits, players)  # R75
 	var in_air: Array[Flask] = []
 	for f: Flask in bombs:
 		_step_bomb(f)
@@ -2798,10 +3013,30 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		if fire.age < fire.ticks:
 			burning.append(fire)
 	fires = burning
+	var lying: Array[Fire] = []  # R75: the corruption pools, the same way
+	for pool: Fire in pools:
+		if pool.age % maxi(pool.interval, 1) == 0:
+			_burn(pool, players, "pool_hits")
+		pool.age += 1
+		if pool.age < pool.ticks:
+			lying.append(pool)
+	if lying.size() != pools.size():
+		pools = lying
+		_sync_pools()
 
 
-## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between).
-func _burn(fire: Fire, players: Array[Player]) -> void:
+func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[BossFight.Bolt]:
+	var flying: Array[BossFight.Bolt] = []
+	for b: BossFight.Bolt in list:
+		_step_bolt(b, players)
+		if not b.done:
+			flying.append(b)
+	return flying
+
+
+## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
+## too (`key`: what its hits count as).
+func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits") -> void:
 	for p: Player in players:
 		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
 			continue
@@ -2813,7 +3048,7 @@ func _burn(fire: Fire, players: Array[Player]) -> void:
 		if ev & PlayerSim.HURT:
 			fire.hits += 1
 			count("player_hits")
-			count("fire_hits")
+			count(key)
 		else:
 			count("player_hits_dodged")
 		if ev & PlayerSim.DOWNED:
@@ -2915,12 +3150,13 @@ func _drop_elite_reward(h: HereticSim) -> void:
 	if c == Walls.NO_CELL:
 		c = Aim.feet_cell(h.pos)
 	var centre: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var n: int = Config.HERETIC_ELITE_DROPS.size()
+	var rows: Array = Config.CORRUPTED_ELITE_DROPS if h.corrupted() else Config.HERETIC_ELITE_DROPS  # R75
+	var n: int = rows.size()
 	for i: int in n:
 		if data.drops.size() + drops_due.size() >= Config.MAX_DROPS:
 			count("drops_lost")
 			continue
-		var row: Array = Config.HERETIC_ELITE_DROPS[i]
+		var row: Array = rows[i]
 		var item: StringName = row[0]
 		var how_many: int = row[1]
 		var at: Vector2i = centre + Vector2i((2 * i - (n - 1)) * Config.CREATURE_DROP_SPREAD_PX / 2, 0)

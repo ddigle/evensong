@@ -28,6 +28,13 @@ extends RefCounted
 ##      face below moves to the nearest one on the same wall, and every room whose north wall has such
 ##      a spot gets at least one; the arrival room always gets one (before, a bad spot was just
 ##      skipped, and about one arrival room in five had no wall torch).
+##
+## 2-3 (● gameplay-design §7 R75): the second dungeon (`map` = Config.MAP_DUNGEON2, offline only) is the same steps with its own seed salt
+## and numbers (Config.DUNGEON2_*), the first dungeon's random numbers and bytes untouched:
+##   - step 2 first places the room kept for boss 2 (DUNGEON2_BOSS_ROOM_SIZE, rooms[boss_room]), then the others;
+##   - step 4 looks for the arrival room from the room farthest from that one on; that room never takes the stairs;
+##   - no shrine (step 5) and no wall torch in the boss's room; the veins are DUNGEON2_VEINS (silver), the torches sparser;
+##   - last, corrupted floor patches (_place_patches: CORRUPTION = DUNGEON2_ZONE; the FLOOR layer stays 0 as in every dungeon).
 
 const MAX_ATTEMPTS: int = 200
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants. It pins
@@ -43,6 +50,10 @@ const SEEDS_GOLDEN: String = "acc0a9bc23599abfd4babd317207231c"
 ## SEED_MULTIPLIER + SEED_SALT; the multiplier is Knuth's multiplicative hash constant).
 const SEED_SALT: int = 0x5D0E5
 const SEED_MULTIPLIER: int = 2654435761
+## 2-3: the second dungeon's: its salt, the content hash of generate(Config.DEFAULT_SEED, MAP_DUNGEON2) and seeds_digest of it.
+const SEED_SALT2: int = 0x2D0E5
+const GOLDEN_HASH2: String = "47ad208082e158da65f02e21dfdeca94"
+const SEEDS_GOLDEN2: String = "7bc61002c01fd5a357a4f83b88c1b999"
 const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -54,30 +65,105 @@ class Layout:
 	var shrine_rect: Rect2i = Rect2i()
 	var arrival_room: int = 0
 	var shrine_room: int = -1
+	## 2-3: the room kept for boss 2 (the second dungeon only; -1: none).
+	var boss_room: int = -1
+
+
+## 2-3: the size of dungeon `map`.
+static func size_of(map: int) -> Vector2i:
+	return Config.DUNGEON2_SIZE if map == Config.MAP_DUNGEON2 else Config.DUNGEON_SIZE
 
 
 static func generate(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE) -> WorldData:
 	return build(world_seed, size)[0]
 
 
-## [WorldData, Layout].
-static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE) -> Array:
+## 2-3: the second dungeon of `world_seed`.
+static func generate2(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> WorldData:
+	return build(world_seed, size, Config.MAP_DUNGEON2)[0]
+
+
+## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment).
+static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: int = Config.MAP_DUNGEON) -> Array:
+	var second: bool = map == Config.MAP_DUNGEON2
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
-	data.map_id = Config.MAP_DUNGEON
+	data.map_id = map
 	data.layers[WorldData.Layer.FLOOR].fill(0)
 	var layout: Layout = Layout.new()
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = (world_seed * SEED_MULTIPLIER + SEED_SALT) & 0x7fffffffffffffff
+	rng.seed = (world_seed * SEED_MULTIPLIER + (SEED_SALT2 if second else SEED_SALT)) & 0x7fffffffffffffff
 	_fill_rock(data)
-	_place_rooms(data, rng, layout)
+	if second:
+		_place_boss_room(data, rng, layout)
+	_place_rooms(data, rng, layout, Config.DUNGEON2_ROOM_COUNT if second else Config.DUNGEON_ROOM_COUNT)
 	_join_rooms(data, rng, layout)
 	_place_exit(data, layout)
-	_place_shrine(data, layout)
+	if not second:
+		_place_shrine(data, layout)
 	_place_wall_torches(data, layout, true)
-	_place_veins(data, rng)
-	_place_wall_torches(data, layout, false)
+	_place_veins(data, rng, Config.DUNGEON2_VEINS if second else Config.DUNGEON_VEINS)
+	_place_wall_torches(data, layout, false, Config.DUNGEON2_WALL_TORCH_SPACING if second else Config.DUNGEON_WALL_TORCH_SPACING)
+	if second:
+		_place_patches(data, rng, layout)
 	return [data, layout]
+
+
+## 2-3: the boss room kept in the second dungeon of `world_seed` (its floor; the top row is its north wall's face), from the seed like the
+## first boss's (world/boss_room.gd); an empty rect when the map is too small for one.
+static func boss2_room(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Rect2i:
+	var key: Vector3i = Vector3i(size.x, size.y, world_seed & 0x7fffffff)
+	if not _boss_rooms.has(key):
+		var layout: Layout = build(world_seed, size, Config.MAP_DUNGEON2)[1]
+		_boss_rooms[key] = layout.rooms[layout.boss_room] if layout.boss_room >= 0 else Rect2i()
+	return _boss_rooms[key]
+
+
+static var _boss_rooms: Dictionary[Vector3i, Rect2i] = {}
+
+
+## 2-3: the room kept for boss 2: the first room placed (so nothing is in its way).
+static func _place_boss_room(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
+	var lo: int = Config.DUNGEON_BORDER_TILES + Config.DUNGEON_ROOM_GAP
+	var fp: Vector2i = Config.DUNGEON2_BOSS_ROOM_SIZE
+	var most: Vector2i = data.size - Vector2i(lo, lo) - fp
+	if most.x < lo or most.y < lo:
+		return
+	layout.boss_room = layout.rooms.size()
+	var r: Rect2i = Rect2i(Vector2i(rng.randi_range(lo, most.x), rng.randi_range(lo, most.y)), fp)
+	layout.rooms.append(r)
+	_carve(data, r)
+
+
+## 2-3: corrupted patches on the open floor (never in the boss's room nor near the arrival): each grown from a random floor tile by a random walk
+## over open floor, DUNGEON2_PATCH_MIN..MAX tiles.
+static func _place_patches(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
+	var start: Vector2i = Aim.feet_cell(arrival_below(layout.exit_rect)) if layout.exit_rect.has_area() else Vector2i(-99, -99)
+	var kept: Rect2i = layout.rooms[layout.boss_room].grow(1) if layout.boss_room >= 0 else Rect2i()
+	var floor_cells: Array[Vector2i] = []
+	var open: Dictionary[Vector2i, bool] = {}
+	for y: int in data.size.y:
+		for x: int in data.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if not _open(data, c) or kept.has_point(c) \
+					or maxi(absi(c.x - start.x), absi(c.y - start.y)) < Config.DUNGEON2_PATCH_ARRIVAL_TILES:
+				continue
+			open[c] = true
+			floor_cells.append(c)
+	if floor_cells.is_empty():
+		return
+	for n: int in Config.DUNGEON2_PATCHES:
+		var at: Vector2i = floor_cells[rng.randi_range(0, floor_cells.size() - 1)]
+		var size: int = rng.randi_range(Config.DUNGEON2_PATCH_MIN, Config.DUNGEON2_PATCH_MAX)
+		var patch: Array[Vector2i] = [at]
+		data.set_value(WorldData.Layer.CORRUPTION, at, Config.DUNGEON2_ZONE)
+		for step: int in size * 6:
+			if patch.size() >= size:
+				break
+			var next: Vector2i = patch[rng.randi_range(0, patch.size() - 1)] + STEPS[rng.randi_range(0, 3)]
+			if open.has(next) and data.get_value(WorldData.Layer.CORRUPTION, next) == 0:
+				data.set_value(WorldData.Layer.CORRUPTION, next, Config.DUNGEON2_ZONE)
+				patch.append(next)
 
 
 static func _fill_rock(data: WorldData) -> void:
@@ -97,9 +183,9 @@ static func _carve(data: WorldData, rect: Rect2i) -> void:
 			data.set_value(WorldData.Layer.WALL, Vector2i(x, y), 0)
 
 
-static func _place_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
+static func _place_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout, rooms: int = Config.DUNGEON_ROOM_COUNT) -> void:
 	var lo: int = Config.DUNGEON_BORDER_TILES + Config.DUNGEON_ROOM_GAP
-	for n: int in Config.DUNGEON_ROOM_COUNT:
+	for n: int in rooms:
 		for attempt: int in MAX_ATTEMPTS:
 			var w: int = rng.randi_range(Config.DUNGEON_ROOM_MIN.x, Config.DUNGEON_ROOM_MAX.x)
 			var h: int = rng.randi_range(Config.DUNGEON_ROOM_MIN.y, Config.DUNGEON_ROOM_MAX.y)
@@ -145,12 +231,13 @@ static func _join_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Lay
 ## Exit stairs: two tiles of the arrival room's top row whose tiles above are rock (wall faces),
 ## nearest the room's middle. M3-fix: a spot that leaves a wall torch spot on the same north wall
 ## (beside the arch, wall_torch_spot_ok) comes first, so the arrival room gets a wall torch: the first
-## room (in placing order) with such a spot; only if no room has one, the first room with any spot.
+## room (in placing order) with such a spot; only if no room has one, the first room with any spot. 2-3: in the second dungeon the rooms
+## come farthest from the boss's room first, and that room takes none (exit_order).
 static func _place_exit(data: WorldData, layout: Layout) -> void:
 	var w: int = Config.EXIT_FOOTPRINT.x
 	var pick: Vector2i = Vector2i(-1, -1)  # (room, x)
 	var fallback: Vector2i = Vector2i(-1, -1)
-	for r: int in layout.rooms.size():
+	for r: int in _exit_order(layout):
 		var room: Rect2i = layout.rooms[r]
 		var y: int = room.position.y - 1
 		var mid: int = room.position.x + (room.size.x - w) / 2
@@ -183,6 +270,22 @@ static func _place_exit(data: WorldData, layout: Layout) -> void:
 	data.put_placeable(layout.exit_rect, WorldData.PLACEABLE_EXIT)
 	for i: int in w:
 		data.set_value(WorldData.Layer.WALL, Vector2i(best + i, room.position.y - 1), Walls.pack(Walls.KIND_BEDROCK, 0))
+
+
+## 2-3: the rooms in the order the exit stairs try them: as placed; with a room kept for a boss, farthest from it first (as placed on a
+## tie), without it.
+static func _exit_order(layout: Layout) -> Array[int]:
+	var out: Array[int] = []
+	for r: int in layout.rooms.size():
+		if r != layout.boss_room:
+			out.append(r)
+	if layout.boss_room >= 0:
+		var b: Vector2i = _center(layout.rooms[layout.boss_room])
+		out.sort_custom(func(p: int, q: int) -> bool:
+			var dp: int = (_center(layout.rooms[p]) - b).length_squared()
+			var dq: int = (_center(layout.rooms[q]) - b).length_squared()
+			return dp > dq or (dp == dq and p < q))
+	return out
 
 
 static func _place_shrine(data: WorldData, layout: Layout) -> void:
@@ -231,16 +334,16 @@ static func _open(data: WorldData, c: Vector2i) -> bool:
 	return data.in_bounds(c) and not Movement.is_blocked(data, c)
 
 
-static func _place_veins(data: WorldData, rng: RandomNumberGenerator) -> void:
+static func _place_veins(data: WorldData, rng: RandomNumberGenerator, veins: Dictionary[StringName, int] = Config.DUNGEON_VEINS) -> void:
 	var seeds: Array[Vector2i] = []
 	for c: Vector2i in Walls.wall_cells(data):
 		if _vein_seed_ok(data, c):
 			seeds.append(c)
 	if seeds.is_empty():
 		return
-	for kind: StringName in Config.DUNGEON_VEINS:
+	for kind: StringName in veins:
 		var ore: int = Walls.ORE_NAMES.find(String(kind))
-		for n: int in Config.DUNGEON_VEINS[kind]:
+		for n: int in veins[kind]:
 			for attempt: int in MAX_ATTEMPTS:
 				var c: Vector2i = seeds[rng.randi_range(0, seeds.size() - 1)]
 				if not _vein_seed_ok(data, c) or not _vein_rock(data, c):
@@ -267,9 +370,9 @@ static func _place_veins(data: WorldData, rng: RandomNumberGenerator) -> void:
 ## nearest on that side of the stairs, else the nearest anywhere on the wall. Torches keep one tile
 ## between them. A room that got none this way gets one at the spot nearest its middle, if its wall
 ## has any spot at all. `arrival` true: the arrival room only (before the veins); false: the others.
-static func _place_wall_torches(data: WorldData, layout: Layout, arrival: bool) -> void:
+static func _place_wall_torches(data: WorldData, layout: Layout, arrival: bool, spacing: int = Config.DUNGEON_WALL_TORCH_SPACING) -> void:
 	for i: int in layout.rooms.size():
-		if (i == layout.arrival_room) != arrival:
+		if (i == layout.arrival_room) != arrival or i == layout.boss_room:
 			continue
 		var room: Rect2i = layout.rooms[i]
 		var y: int = room.position.y - 1
@@ -290,10 +393,10 @@ static func _place_wall_torches(data: WorldData, layout: Layout, arrival: bool) 
 		else:
 			var x: int = room.position.x + 2
 			while x < room.end.x - 1:
-				var spot: int = _torch_spot_near(data, y, x, 1, (Config.DUNGEON_WALL_TORCH_SPACING - 1) / 2, whole, arch, taken)
+				var spot: int = _torch_spot_near(data, y, x, 1, (spacing - 1) / 2, whole, arch, taken)
 				if spot >= 0:
 					taken.append(spot)
-				x += Config.DUNGEON_WALL_TORCH_SPACING
+				x += spacing
 		if taken.is_empty():
 			var mid: int = _torch_spot_near(data, y, room.position.x + room.size.x / 2, 1, room.size.x, whole, arch, taken)
 			if mid >= 0:
@@ -337,12 +440,13 @@ static func _torch_spot_near(data: WorldData, y: int, from: int, away: int, reac
 	return -1
 
 
-## md5 over the content hashes of the dungeons of seeds 1..count (see SEEDS_GOLDEN).
-static func seeds_digest(count: int = SEEDS_DIGEST_COUNT) -> String:
+## md5 over the content hashes of the dungeons of seeds 1..count (see SEEDS_GOLDEN; 2-3: `map` = the second one's, SEEDS_GOLDEN2).
+static func seeds_digest(count: int = SEEDS_DIGEST_COUNT, map: int = Config.MAP_DUNGEON) -> String:
 	var ctx: HashingContext = HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	for i: int in count:
-		ctx.update(generate(i + 1).content_hash().to_ascii_buffer())
+		var d: WorldData = build(i + 1, size_of(map), map)[0]
+		ctx.update(d.content_hash().to_ascii_buffer())
 	return ctx.finish().hex_encode()
 
 

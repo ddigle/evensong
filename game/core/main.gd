@@ -371,6 +371,11 @@ func _ready() -> void:
 		worlds[Config.MAP_DUNGEON].generate(flags.world_seed)
 	else:
 		add_dungeon()
+	add_dungeon(false, Config.MAP_DUNGEON2)  # 2-3 (● R75; offline only): the file's, or (a new world, a file without one) the seed's
+	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON2):
+		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
+	else:
+		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
@@ -394,12 +399,13 @@ func _ready() -> void:
 
 ## M3a: the dungeon's world (a second world.tscn, hidden until the local player goes down).
 ## `generate` false (M3b, a session client): no map yet; the session loads the host's dungeon into it.
-func add_dungeon(generate: bool = true) -> void:
-	if worlds.has(Config.MAP_DUNGEON):
+## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's (offline only).
+func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
+	if worlds.has(map):
 		return
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
-	w.name = &"Dungeon"
-	w.map_id = Config.MAP_DUNGEON
+	w.name = &"Dungeon2" if map == Config.MAP_DUNGEON2 else &"Dungeon"
+	w.map_id = map
 	w.free_camera = false
 	w.auto_generate = generate
 	w.visible = false
@@ -407,7 +413,7 @@ func add_dungeon(generate: bool = true) -> void:
 	if not generate:
 		w.lighting.set_evening(not CliOptions.current().no_evening)
 	move_child(w, world.get_index() + 1)
-	worlds[Config.MAP_DUNGEON] = w
+	worlds[map] = w
 
 
 ## The world the local player is on.
@@ -459,11 +465,12 @@ func travel(to: int) -> bool:
 	if player.carrying_altar:
 		print("EVENSONG_MAP travel refused to=%s: %s" % [Config.MAP_NAMES[to], AltarMove.WHY_CARRYING])  # M5b
 		return false
+	var from: int = current_map
 	_show_map(to)
 	var w: GameWorld = worlds[to]
 	player.get_parent().remove_child(player)
 	w.entities.add_child(player)
-	player.set_world(w.data, w.arrival_point())
+	player.set_world(w.data, w.arrival_point(from))
 	_follow(player)
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[to], roundi(player.sim_position.x),
@@ -872,9 +879,16 @@ func pick_up() -> bool:
 		return session_f_taken(player, Aim.target_cell(player.sim_position, player.aim_sector))  # M10b: as this machine sees it
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var data: WorldData = current_world().data
-	var to: int = WorldItems.travel(data, player.sim_position, cell)
+	var why: Array[String] = []
+	var to: int = WorldItems.travel(data, player.sim_position, cell, why)
 	if to >= 0:
 		travel(to)  # refused (and logged) for a map never received; F on a way is never a pick up
+		return true
+	if why.has(WorldItems.WHY_SEALED):
+		if hud != null:
+			hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
+		print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
+			WorldProgress.tier_of(data)])
 		return true
 	if shop_on and Merchant.at(data, player.sim_position, cell):
 		open_shop(cell)  # M8a: F at the merchant opens his shop (nothing lies on his tile to pick up)
@@ -932,9 +946,14 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var to: int = WorldItems.travel(d, p.sim_position, cell)
+	var why: Array[String] = []
+	var to: int = WorldItems.travel(d, p.sim_position, cell, why)
+	if to == Config.MAP_DUNGEON2 and _in_session():
+		return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
 	if to >= 0:
-		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else "던전으로"])
+		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+	if why.has(WorldItems.WHY_SEALED):
+		return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
 	if d.shop != null and Merchant.at(d, p.sim_position, cell):
 		return PackedStringArray([f, "상인"])
 	if Storage.chest_for(d, p.sim_position, cell).has_area():
@@ -1062,6 +1081,10 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	if Gear.base(item) == Forest.AXE:
 		chop_impact(player, item, target)  # M7b: the axe chops the tree it is aimed at
 		return
+	if Gear.base(item) == Mining.PICKAXE and ensure_combat(current_map):
+		var dug: int = arenas[current_map].dig_roots(player, item, target)  # R75: the miner digs a root out, attacking or mining
+		if dug > 0:
+			print("EVENSONG_COMBAT roots dug n=%d at=%d,%d" % [dug, target.x, target.y])
 	if Combat.attack_for(item) != null and not Combat.is_mining_swing(w.data, item, target):
 		_attack(player, item)
 		return
@@ -1211,6 +1234,14 @@ func setup_spread(fast: bool = false) -> void:
 		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
 			w.apply_edit(e)
 		print("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
+	if not SurfaceGen.entrance2_rect(w.data).has_area():
+		# R75: the second entrance, like the shrines: a new world's, or a world's saved before it (by the map, not the file's version).
+		var bodies: Array[Vector2] = saved_surface_bodies(loaded)
+		var way2: Rect2i = SurfaceGen.entrance2_spot(w.data, bodies)
+		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(way2):
+			w.apply_edit(e)
+		print("EVENSONG_MAP entrance2 placed at=%d,%d" % [way2.position.x, way2.position.y] if way2.has_area() \
+			else "EVENSONG_MAP entrance2 found no place")
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
 	spread = CorruptionSpread.new()
 	spread.setup(w.data, dw.data if dw != null else null, w.data.world_seed, zones)
@@ -1261,7 +1292,7 @@ func step_spread() -> void:
 	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from (the highest tier's)
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
 	for c2: Vector2i in spread.newest:
-		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) == CorruptionSpread.ENTRANCE_ZONE:
+		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
 			continue
 		if zone.radius > 0.0 and ((Vector2(c2) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
@@ -2256,6 +2287,9 @@ func craft_row(i: int) -> void:
 		var lit_out: int = _sync_surface_arena()  # M12b: the heretics the wider light reached walk out of it
 		print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d (recipe=%s)" % [WorldProgress.tier_of(world.data),
 			Config.ALTAR_TIER_RADIUS_TILES[WorldProgress.tier_of(world.data)], lit_out, r.id])
+		var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
+		if way2.has_area() and WorldProgress.tier_of(world.data) == Config.ENTRANCE2_TIER and hud != null:
+			hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
 	else:
@@ -2970,11 +3004,13 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 	w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	var spawn_tiles: int = -1
+	var pools: int = 0
 	if ensure_combat(w.map_id):
+		pools = arenas[w.map_id].cleanse_pools_on(r.area, p.get_instance_id())  # R75
 		arenas[w.map_id].sync_world()
 		spawn_tiles = arenas[w.map_id].spawn_cells.size()
-	print("EVENSONG_PURIFY %s at=%d,%d class=%s tiles=%d corrupted_left=%d spawn_tiles=%d" % [what, cell.x, cell.y,
-		p.class_id(), r.cells.size(), Purify.corrupted_count(w.data), spawn_tiles])
+	print("EVENSONG_PURIFY %s at=%d,%d class=%s tiles=%d corrupted_left=%d spawn_tiles=%d%s" % [what, cell.x, cell.y,
+		p.class_id(), r.cells.size(), Purify.corrupted_count(w.data), spawn_tiles, " pools=%d" % pools if pools > 0 else ""])
 
 
 func _on_channel_started(cell: Vector2i) -> void:
@@ -3280,6 +3316,13 @@ func _apply_test_options(options: CliOptions) -> void:
 		day_clock.pin("dusk")  # 2-3: a screenshot without --time shows the M1 evening, as every one before the clock
 	if options.start_map != Config.MAP_SURFACE:
 		travel(options.start_map)
+	elif options.dungeon2 and SurfaceGen.entrance2_rect(world.data).has_area():
+		if options.test_altar_tier < 0 and world_progress() != null:  # 2-3: --dungeon2
+			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+			world.altar_tier_changed()
+			_sync_surface_arena()
+		player.teleport(world.arrival_point(Config.MAP_DUNGEON2))
+		camera.follow()
 	if options.test_select > 0:
 		player.inventory.select(options.test_select - 1)
 	if options.test_inventory:
@@ -3345,13 +3388,14 @@ func _apply_test_options(options: CliOptions) -> void:
 		equip_armor(options.test_wear - 1)
 	if options.test_resource >= 0:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
-	if arenas.has(Config.MAP_DUNGEON):
+	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2
+	if arenas.has(below):
 		for j: int in options.test_dungeon_heretics.size():
 			var dkind: Array = options.test_heretic_kind(j)  # 2-3
 			var dk: StringName = dkind[0]
 			var de: bool = dkind[1]
-			arenas[Config.MAP_DUNGEON].spawn_heretic(Arena.spawn_feet(options.test_dungeon_heretics[j]), dk, de)
-		combat_views[Config.MAP_DUNGEON].sync(players_on(Config.MAP_DUNGEON))
+			arenas[below].spawn_heretic(Arena.spawn_feet(options.test_dungeon_heretics[j]), dk, de)
+		combat_views[below].sync(players_on(below))
 	marker.refresh()
 
 

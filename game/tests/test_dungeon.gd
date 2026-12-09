@@ -456,7 +456,8 @@ func _check_travel_in_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
-	check(main.worlds.size() == 2 and main.worlds[Config.MAP_DUNGEON].visible == false, "offline: two maps, the dungeon hidden")
+	check(main.worlds.size() == Config.WORLD_MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
+		and not main.worlds[Config.MAP_DUNGEON2].visible, "offline: three maps (R75: the second dungeon), the dungeons hidden")
 	var player: Player = main.player
 	var surface: GameWorld = main.world
 	var dungeon: GameWorld = main.worlds[Config.MAP_DUNGEON]

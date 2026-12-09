@@ -37,6 +37,8 @@ class Result:
 	var why: String = ""
 	var cells: Array[Vector2i] = []
 	var edits: Array[EditLog.WorldEdit] = []
+	## R75: every tile it was poured or prayed over (the corruption pools on them go, Arena.cleanse_pools_on).
+	var area: Array[Vector2i] = []
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -112,9 +114,27 @@ static func holy_water_refusal(data: WorldData, feet: Vector2, c: Vector2i) -> S
 		return WorldItems.WHY_OUTSIDE
 	if not WorldItems.in_reach(feet, c):
 		return WorldItems.WHY_REACH
-	if corrupted_in(data, holy_water_area(c)).is_empty():
+	if corrupted_in(data, holy_water_area(c)).is_empty() and not pools_on(data, holy_water_area(c)):
 		return WHY_NOTHING
 	return ""
+
+
+## R75 (● gameplay-design §9, the bloated): corruption pool `pool` (WorldData.pools: its middle and radius, px) lies on one of `cells`.
+static func pool_on(pool: Vector3, cells: Array[Vector2i]) -> bool:
+	var at: Vector2 = Vector2(pool.x, pool.y)
+	for c: Vector2i in cells:
+		var lo: Vector2 = Vector2(c * Config.TILE)
+		if at.clamp(lo, lo + Vector2(Config.TILE, Config.TILE)).distance_to(at) < pool.z:
+			return true
+	return false
+
+
+## R75: any pool of `data` lies on one of `cells` (a session's data has none).
+static func pools_on(data: WorldData, cells: Array[Vector2i]) -> bool:
+	for pool: Vector3 in data.pools:
+		if pool_on(pool, cells):
+			return true
+	return false
 
 
 ## The holy water's effect frame (one rule for offline Main and M5c's host): checked again, one taken out of `inv`
@@ -126,7 +146,8 @@ static func pour(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: V
 	if not Potions.take_one(inv, slot, HOLY_WATER, ItemDB.Grade.NONE):
 		return Result.refused(WHY_GONE)
 	var r: Result = Result.new()
-	r.cells = corrupted_in(data, holy_water_area(c))
+	r.area = holy_water_area(c)
+	r.cells = corrupted_in(data, r.area)
 	r.edits = edits_for(data, r.cells)
 	return r
 
@@ -138,26 +159,30 @@ static func channel_centre(feet: Vector2) -> Vector2i:
 
 ## Why a player of `class_id` with feet at `feet` may not start the channel ("" = it may): ● the paladin, and a corrupted
 ## tile within Config.PURIFY_START_REACH_TILES of the feet tile (on it or next to it). Being up and free (no action, dash
-## or stagger) is the simulation's (PlayerSim.step).
+## or stagger) is the simulation's (PlayerSim.step). R75: a corruption pool on those tiles counts like a corrupted one.
 static func channel_refusal(data: WorldData, class_id: String, feet: Vector2) -> String:
 	if class_id != PALADIN:
 		return WHY_PALADIN
 	var f: Vector2i = channel_centre(feet)
 	var r: int = Config.PURIFY_START_REACH_TILES
+	var near: Array[Vector2i] = []
 	for y: int in range(f.y - r, f.y + r + 1):
 		for x: int in range(f.x - r, f.x + r + 1):
 			if is_corrupted(data, Vector2i(x, y)):
 				return ""
-	return WHY_NOTHING
+			near.append(Vector2i(x, y))
+	return "" if pools_on(data, near) else WHY_NOTHING
 
 
 ## A channel completed around tile `centre`: the corrupted tiles of its area and their edits (none left: refused,
 ## WHY_NOTHING; another player or holy water may have purified them meanwhile).
 static func channel_done(data: WorldData, centre: Vector2i) -> Result:
-	var cells: Array[Vector2i] = corrupted_in(data, channel_area(centre))
-	if cells.is_empty():
+	var area: Array[Vector2i] = channel_area(centre)
+	var cells: Array[Vector2i] = corrupted_in(data, area)
+	if cells.is_empty() and not pools_on(data, area):
 		return Result.refused(WHY_NOTHING)
 	var r: Result = Result.new()
+	r.area = area
 	r.cells = cells
 	r.edits = edits_for(data, cells)
 	return r

@@ -1,0 +1,527 @@
+extends "res://tests/base_test.gd"
+## 2-3 (● gameplay-design §7 and §9 R75; offline first): the second dungeon. Its generator (its own seed stream, silver, corrupted floor, the
+## room kept for boss 2; the first dungeon's bytes are test_dungeon's), its entrance on the surface's far side (placed by the offline game, sealed
+## until the altar's tier 1, then a way down and a spread source), the world file (format 4; a format 3 file and the format 1 fixture open and
+## get a fresh one), the corrupted (the hounds' pack and lunge, the bloated's burst and pool, the root's spit, the miner's dig, the elites) and
+## what clears a pool. A session has neither the map nor the kinds (MAP_COUNT, protocol v16).
+
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const SpreadTest := preload("res://tests/test_spread.gd")
+const NetSavesTest := preload("res://tests/test_net_saves.gd")
+const NetCombatTest := preload("res://tests/test_net_combat.gd")
+const SEEDS: int = 20
+
+var _nodes: Array[Node] = []
+var _dir: String = ""
+
+
+func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_dungeon2_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(_dir)
+	_check_generator()
+	_check_entrance()
+	_check_source()
+	_check_spawns()
+	_check_hound()
+	_check_bloated()
+	_check_pool_clearing()
+	_check_root()
+	_check_elites()
+	_check_views()
+	_check_session()
+	await _check_main()
+	SaveWorldTest._remove_dir(_dir)
+	for n: Node in _nodes:
+		if is_instance_valid(n) and n.get_parent() == null:
+			n.free()
+	return failures
+
+
+func player(d: WorldData, class_id: String, at: Vector2) -> Player:
+	var p: Player = Player.new()
+	p.setup(d, class_id, at)
+	_nodes.append(p)
+	return p
+
+
+# --- the map -------------------------------------------------------------------------------------------------------
+
+func _check_generator() -> void:
+	check_eq(DungeonGen.generate2(Config.DEFAULT_SEED).content_hash(), DungeonGen.GOLDEN_HASH2, "the seed's second dungeon, the same every time")
+	check_eq(DungeonGen.seeds_digest(DungeonGen.SEEDS_DIGEST_COUNT, Config.MAP_DUNGEON2), DungeonGen.SEEDS_GOLDEN2, "and other seeds'")
+	var bad: PackedStringArray = []
+	for s: int in range(1, SEEDS + 1):
+		var built: Array = DungeonGen.build(s, Config.DUNGEON2_SIZE, Config.MAP_DUNGEON2)
+		var d: WorldData = built[0]
+		var l: DungeonGen.Layout = built[1]
+		var room: Rect2i = DungeonGen.boss2_room(s)
+		if d.map_id != Config.MAP_DUNGEON2 or d.size != Config.DUNGEON2_SIZE:
+			bad.append("%d: map or size" % s)
+		if room != l.rooms[l.boss_room] or room.size != Config.DUNGEON2_BOSS_ROOM_SIZE or l.arrival_room == l.boss_room:
+			bad.append("%d: the boss room %s" % [s, str(room)])
+		if DungeonGen.exit_rect(d).size != Config.EXIT_FOOTPRINT or not Movement.can_stand(d, DungeonGen.arrival_point(d)) \
+				or DungeonGen.shrine_rect(d).has_area():
+			bad.append("%d: the stairs, the arrival, no shrine" % s)
+		var start: Vector2i = Aim.feet_cell(DungeonGen.arrival_point(d))
+		var walk: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+		var silver: int = 0
+		for c: Vector2i in Walls.ore_cells(d):
+			silver += 1 if Walls.ore_at(d, c) == Walls.ORE_SILVER else 0
+		if silver == 0:
+			bad.append("%d: no silver" % s)
+		for y: int in range(room.position.y + 1, room.end.y):
+			for x: int in range(room.position.x, room.end.x):
+				if not walk.has(Vector2i(x, y)) or d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) != 0:
+					bad.append("%d: the boss room is not empty and reached at %d,%d" % [s, x, y])
+		for y: int in d.size.y:
+			for x: int in d.size.x:
+				var c: Vector2i = Vector2i(x, y)
+				if Purify.is_corrupted(d, c) and (Walls.is_wall(d, c) or room.has_point(c) or not walk.has(c) \
+						or maxi(absi(c.x - start.x), absi(c.y - start.y)) < Config.DUNGEON2_PATCH_ARRIVAL_TILES):
+					bad.append("%d: corrupted floor at %d,%d" % [s, x, y])
+		if Purify.corrupted_count(d) < Config.DUNGEON2_PATCHES * 4:
+			bad.append("%d: too little corrupted floor" % s)
+		for c: Vector2i in Walls.ore_cells(DungeonGen.generate(s)):
+			if Walls.ore_at(DungeonGen.generate(s), c) == Walls.ORE_SILVER:
+				bad.append("%d: silver in the first dungeon" % s)
+			break
+	check(bad.is_empty(), "the second dungeon's rules over %d seeds: %s" % [SEEDS, ", ".join(bad.slice(0, 6))])
+	# silver is mined like the other ores
+	var d1: WorldData = DungeonGen.generate2(1)
+	var vein: Vector2i = Walls.NO_CELL
+	for c: Vector2i in Walls.ore_cells(d1):
+		if Walls.ore_at(d1, c) == Walls.ORE_SILVER:
+			vein = c
+	check_eq(Walls.max_hits(d1, vein), Config.WALL_HITS_SILVER, "a silver tile's hits")
+	check_eq(Walls.ORE_ITEMS[Walls.ORE_SILVER], &"ore_silver", "it gives silver ore")
+	check_eq(NamesKo.item(&"ore_silver"), "은광석", "its name")
+
+
+## A surface of `s` with its shrines and second entrance put down as the offline game does.
+static func surface(s: int, village: bool = false) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, village)
+	SpreadTest.put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
+	SpreadTest.put(d, SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(d)))
+	return d
+
+
+func _check_entrance() -> void:
+	check(not SurfaceGen.entrance2_rect(SurfaceGen.generate(1)).has_area(), "generate() has no second entrance (the golden hashes stay)")
+	var bad: PackedStringArray = []
+	for i: int in 2 * SEEDS:
+		var d: WorldData = surface(i / 2 + 1, i % 2 == 1)
+		var rect: Rect2i = SurfaceGen.entrance2_rect(d)
+		if rect.size != Config.ENTRANCE_FOOTPRINT:
+			bad.append("%d: none" % i)
+			continue
+		var far: int = (d.altar_rect.position + d.altar_rect.size / 2 - rect.position).length_squared()
+		if far < Config.ENTRANCE2_MIN_TILES * Config.ENTRANCE2_MIN_TILES or Village.near(d, rect.position, 0):
+			bad.append("%d: near the altar or in the village" % i)
+		var arrival: Vector2 = DungeonGen.arrival_below(rect)
+		if not Movement.can_stand(d, arrival) or CorruptionSpread.guarded(d, Aim.feet_cell(arrival), CorruptionSpread.guard_zone(d)):
+			bad.append("%d: its arrival" % i)
+	check(bad.is_empty(), "the second entrance on %d surfaces: %s" % [2 * SEEDS, ", ".join(bad.slice(0, 6))])
+	# sealed until the altar's tier 1
+	var s: WorldData = surface(1)
+	s.progress = WorldProgress.new()
+	var way: Rect2i = SurfaceGen.entrance2_rect(s)
+	var feet: Vector2 = DungeonGen.arrival_below(way)
+	var why: Array[String] = []
+	check(WorldItems.travel(s, feet, way.position, why) < 0 and why.has(WorldItems.WHY_SEALED), "sealed at the altar's tier 0: %s" % str(why))
+	s.progress.altar_tier = Config.ENTRANCE2_TIER
+	check_eq(WorldItems.travel(s, feet, way.position), Config.MAP_DUNGEON2, "open at tier %d: down to the second dungeon" % Config.ENTRANCE2_TIER)
+	var below: WorldData = DungeonGen.generate2(1)
+	check_eq(WorldItems.travel(below, DungeonGen.arrival_point(below), DungeonGen.exit_rect(below).position), Config.MAP_SURFACE, "and up again")
+
+
+## The second entrance as a spread source: nothing while sealed, then a tile an interval, never in the light's margin or the village.
+func _check_source() -> void:
+	var d: WorldData = surface(5, true)
+	d.progress = WorldProgress.new()
+	var sp: CorruptionSpread = CorruptionSpread.new()
+	sp.setup(d, DungeonGen.generate(5), 5, d.ash_centres)
+	var last: CorruptionSpread.Source = sp.sources[-1]
+	check(last.kind == CorruptionSpread.Kind.ENTRANCE and last.zone == CorruptionSpread.ENTRANCE2_ZONE and sp.sources.size() == 2 + Config.ASH_ZONE_COUNT,
+		"the second entrance is the last source")
+	SpreadTest.spread_ticks(sp, 10)
+	check(d.layers[WorldData.Layer.CORRUPTION].count(CorruptionSpread.ENTRANCE2_ZONE) == 0, "sealed: it spreads nothing")
+	d.progress.altar_tier = Config.ENTRANCE2_TIER
+	SpreadTest.spread_ticks(sp, 60)
+	var zone: SafeZone = CorruptionSpread.guard_zone(d)
+	var taken: int = 0
+	var wrong: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if d.get_value(WorldData.Layer.CORRUPTION, c) == CorruptionSpread.ENTRANCE2_ZONE:
+				taken += 1
+				wrong += 1 if CorruptionSpread.guarded(d, c, zone) or Village.near(d, c, 0) else 0
+	check(taken == 60 and wrong == 0, "open: a tile an interval, none guarded (%d taken, %d wrong)" % [taken, wrong])
+
+
+# --- the corrupted -------------------------------------------------------------------------------------------------
+
+func _check_spawns() -> void:
+	var d: WorldData = DungeonGen.generate2(1)
+	var a: Arena = K.game_arena(d, null)
+	check(a.mix_key() == "dungeon2" and a.cap() == Config.CORRUPTED_CAP and a.spawns_now(), "the second dungeon spawns the corrupted")
+	var room: Rect2i = DungeonGen.boss2_room(1)
+	var in_room: int = 0
+	for c: Vector2i in a.spawn_cells:
+		in_room += 1 if room.has_point(c) else 0
+	check_eq(in_room, 0, "never in boss 2's room")
+	var p: Player = player(d, "paladin", DungeonGen.arrival_point(d))
+	var ps: Array[Player] = [p]
+	var seen: Dictionary[StringName, int] = {}
+	var wrong: PackedStringArray = []
+	var most: int = 0
+	for i: int in 160:
+		var h: HereticSim = a.try_spawn(ps)
+		most = maxi(most, a.alive_heretics())
+		if h == null:
+			a.heretics.clear()
+			continue
+		seen[h.kind] = seen.get(h.kind, 0) + 1
+		if not h.corrupted() or h.rooted() and not Purify.is_corrupted(d, Aim.feet_cell(h.pos)):
+			wrong.append(h.describe())
+	check(seen.size() == 3 and wrong.is_empty(), "only the three kinds, the roots on corrupted floor: %s %s" % [str(seen), ", ".join(wrong.slice(0, 3))])
+	check(most <= Config.CORRUPTED_CAP + 2, "at most a pack past the cap (%d)" % most)
+	a.heretics.clear()
+	var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]), HereticSim.HOUND)
+	check(a.spawn_pack(lead, ps) == 2 and a.alive_heretics() == 3, "a hound comes with two more")
+	var old: Arena = K.game_arena(DungeonGen.generate(1), null)
+	var first_kinds: Dictionary[StringName, bool] = {}
+	for i: int in 200:
+		first_kinds[old.roll_kind(i)] = true
+	check(not first_kinds.has(HereticSim.HOUND) and not first_kinds.has(HereticSim.BLOATED) and not first_kinds.has(HereticSim.ROOT),
+		"the first dungeon keeps its heretics: %s" % str(first_kinds.keys()))
+
+
+func _check_hound() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND)
+	var p: Player = player(d, "paladin", h.pos + Vector2(120, 0))
+	var ps: Array[Player] = [p]
+	check(h.base_speed() > Config.WALK_SPEED, "a hound outruns a walking player")
+	var waited: int = 0
+	while h.state != HereticSim.State.ATTACK and waited < 200:
+		K.ticks(a, ps, 1)
+		waited += 1
+	check(h.telegraphing() and h.pos.distance_to(p.sim_position) <= h.num("charge_range_px") + 2.0, "it runs up and crouches (%d ticks)" % waited)
+	var from: Vector2 = h.pos
+	var hp: int = p.vitals.hp
+	K.ticks(a, ps, h.telegraph())
+	check(p.vitals.hp == hp and h.pos == from, "the crouch warns: no bite yet")
+	K.ticks(a, ps, 20)
+	check_eq(hp - p.vitals.hp, h.num_i("damage"), "the lunge bites once")
+	check(h.state != HereticSim.State.ATTACK and h.cooldown > 0, "then it waits")
+	# stepped aside, it misses; a wall only stops it
+	var a2: Arena = K.kind_arena(d)
+	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND)
+	var p2: Player = player(d, "paladin", h2.pos + Vector2(36, 0))
+	var two: Array[Player] = [p2]
+	K.ticks(a2, two, 3)
+	p2.sim_position += Vector2(0, 40)
+	hp = p2.vitals.hp
+	K.ticks(a2, two, h2.telegraph() + 12)
+	check(p2.vitals.hp == hp and h2.pos.x > 12 * 16 + 30, "its way is locked: a step aside dodges the lunge")
+	var dw: WorldData = C.open_world(Vector2i(40, 20))
+	for y: int in range(6, 14):
+		C.wall(dw, Vector2i(14, y))
+	var a3: Arena = K.kind_arena(dw)
+	var h3: HereticSim = a3.spawn_heretic(C.feet(Vector2i(13, 10)), HereticSim.HOUND)
+	a3._start_attack(h3, Vector2.RIGHT)
+	var none: Array[Player] = []
+	for i: int in h3.telegraph() + 4:
+		a3.step(none)
+	check(a3.stat("charge_walls") == 1 and not h3.stunned(), "into a wall: stopped, not stunned")
+
+
+func _check_bloated() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.BLOATED)
+	var p: Player = player(d, "paladin", h.pos + Vector2(50, 0))
+	var ps: Array[Player] = [p]
+	var waited: int = 0
+	while h.state != HereticSim.State.ATTACK and waited < 200:
+		K.ticks(a, ps, 1)
+		waited += 1
+	check(h.telegraphing() and waited > 30, "slow, it walks up and swells (%d ticks)" % waited)
+	K.ticks(a, ps, h.telegraph() - 2)
+	check(h.alive() and h.swell() > 0.9 and p.vitals.hp == Config.PLAYER_HP_MAX, "the swell warns")
+	K.ticks(a, ps, 2)
+	check(not h.alive() and p.vitals.hp == Config.PLAYER_HP_MAX - h.num_i("damage"), "it bursts on the one beside it (hp %d)" % p.vitals.hp)
+	check(a.stat("killed") == 0 and a.pools.size() == 1 and d.pools.size() == 1, "by itself: no kill; a pool lies there")
+	var hp: int = p.vitals.hp
+	p.sim_position = h.pos
+	K.ticks(a, ps, h.num_i("pool_interval") * 2)
+	check_eq(hp - p.vitals.hp, 2 * h.num_i("pool_damage"), "standing in it hurts every interval")
+	hp = p.vitals.hp
+	p.sim_position = h.pos + Vector2(h.num("pool_radius_px") + 4.0, 0)
+	K.ticks(a, ps, h.num_i("pool_interval") * 2)
+	check_eq(p.vitals.hp, hp, "beside it: nothing")
+	K.ticks(a, ps, h.num_i("pool_ticks"))
+	check(a.pools.is_empty() and d.pools.is_empty(), "it dries up")
+	# killed from afar its body swells and bursts where it fell
+	var h2: HereticSim = a.spawn_heretic(C.feet(Vector2i(30, 10)), HereticSim.BLOATED)
+	a.hit_heretic(h2, 999, p.get_instance_id())
+	check(not h2.alive() and h2.burst_in > 0 and a.stat("killed") == 1 and a.pools.is_empty(), "killed, it swells first")
+	K.ticks(a, ps, h2.num_i("death_swell") + 1)
+	check(a.pools.size() == 1 and a.pools[0].pos == h2.pos and h2.burst_in == 0, "then bursts")
+	a.on_emptied()
+	check(a.pools.is_empty() and d.pools.is_empty(), "an emptied map keeps no pool")
+	# a stun breaks the swell
+	var h3: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 5)), HereticSim.BLOATED)
+	a._start_attack(h3, Vector2.RIGHT)
+	a.stun_heretic(h3, 30)
+	check(h3.state != HereticSim.State.ATTACK and h3.swell() == 0.0, "a stun breaks its swell")
+
+
+## A pool at `at` on the arena's map (a bloated one killed and burst there).
+static func put_pool(a: Arena, at: Vector2) -> void:
+	var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
+	var none: Array[Player] = []
+	a._burst_body(h, none)
+	a.heretics.erase(h)
+
+
+func _check_pool_clearing() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var at: Vector2 = C.feet(Vector2i(12, 10))
+	put_pool(a, at)
+	put_pool(a, at + Vector2(200, 0))
+	# the cleric's holy burst
+	var cleric: Player = player(d, "cleric", at + Vector2(-40, 0))
+	cleric.action_target = at + Vector2(10, 0)
+	var ps: Array[Player] = [cleric]
+	var r: Skills.Landed = Skills.land(cleric, Skills.HOLY_BURST, a, ps)
+	check(r.ok() and r.cleansed == 1 and a.pools.size() == 1 and d.pools.size() == 1, "the holy burst clears the pool it reaches (%d left)" % a.pools.size())
+	var shown: bool = false
+	for b: Arena.Burst in a.bursts:
+		shown = shown or b.kind == Arena.BurstKind.POOL_CLEAN
+	check(shown, "and shows it")
+	# the paladin's channel: on clean floor only the pool lets it start
+	var by: Vector2 = a.pools[0].pos
+	check_eq(Purify.channel_refusal(d, "paladin", by + Vector2(120, 0)), Purify.WHY_NOTHING, "nothing near: no channel")
+	check_eq(Purify.channel_refusal(d, "paladin", by + Vector2(20, 0)), "", "by a pool the paladin may purify")
+	check_eq(Purify.channel_refusal(d, "miner", by), Purify.WHY_PALADIN, "only he")
+	var done: Purify.Result = Purify.channel_done(d, Aim.feet_cell(by + Vector2(20, 0)))
+	check(done.ok() and done.edits.is_empty() and a.cleanse_pools_on(done.area) == 1 and a.pools.is_empty(), "his purification clears it")
+	check(not Purify.channel_done(d, Aim.feet_cell(by)).ok(), "then nothing is left to purify")
+	# holy water
+	put_pool(a, at)
+	var inv: Inventory = Inventory.new()
+	inv.add(Purify.HOLY_WATER, 1)
+	var poured: Purify.Result = Purify.pour(d, at + Vector2(0, 16), inv, 0, Aim.feet_cell(at))
+	check(poured.ok() and a.cleanse_pools_on(poured.area) == 1, "so does holy water")
+
+
+func _check_root() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT)
+	var at: Vector2 = h.pos
+	var p: Player = player(d, "paladin", at + Vector2(100, 0))
+	var ps: Array[Player] = [p]
+	K.ticks(a, ps, 1)
+	check(h.telegraphing() and a.spits.is_empty(), "a root aims first")
+	K.ticks(a, ps, h.telegraph())
+	check_eq(a.spits.size(), 1, "then spits")
+	K.ticks(a, ps, 60)
+	check_eq(Config.PLAYER_HP_MAX - p.vitals.hp, h.num_i("damage"), "the spit hits")
+	# nothing moves it: a taunt, a blow's push, the slam's, its target walking off
+	h.taunt_by = p.get_instance_id()
+	h.taunt_ticks = 120
+	a.knock_heretic(h, Vector2.RIGHT, Vector2.RIGHT)
+	a._push(h, Vector2.RIGHT, 24.0)
+	p.sim_position = at + Vector2(140, 30)
+	K.ticks(a, ps, 100)
+	check(h.pos == at and not h.walking, "it never moves")
+	# the miner digs it out
+	var full: int = h.max_hp()
+	h.hp = full
+	var miner: Player = player(d, "miner", at + Vector2(16, 16))
+	var t: Vector2i = Aim.feet_cell(at)
+	check_eq(a.dig_roots(p, Mining.PICKAXE, t), 0, "another class's pickaxe does not dig it out")
+	check_eq(a.dig_roots(miner, Mining.PICKAXE, t + Vector2i(1, 0)), 1, "the miner's on the tile next to it does")
+	check_eq(full - h.hp, h.num_i("dig_damage"), "for much more than a swing")
+	check(h.num_i("dig_damage") > 2 * Combat.attack_for(Mining.PICKAXE).damage, "(more than twice the pickaxe's blow)")
+	check_eq(a.dig_roots(miner, Mining.PICKAXE, t + Vector2i(3, 0)), 0, "two tiles off: nothing")
+	check_eq(a.dig_roots(miner, Mining.PICKAXE, t), 1, "again")
+	check(not h.alive(), "two digs kill it")
+	var cult: HereticSim = a.spawn_heretic(at)
+	check(a.dig_roots(miner, Mining.PICKAXE, t) == 0 and cult.hp == cult.max_hp(), "a heretic is not dug out")
+
+
+func _check_elites() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	# the hound lunges twice
+	var a: Arena = K.kind_arena(d)
+	var hound: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND, true)
+	check_eq(hound.max_hp(), roundi(HereticSim.kind_num(HereticSim.HOUND, "hp")) * Config.HERETIC_ELITE_HP_PCT / 100, "an elite's HP")
+	var p: Player = player(d, "paladin", hound.pos + Vector2(40, 0))
+	var ps: Array[Player] = [p]
+	K.ticks(a, ps, hound.telegraph() + hound.num_i("elite_gap") + 40)
+	check(a.stat("charges_again") == 1 and a.stat("attacks") == 1 and a.stat("charge_hits") == 2, "the elite hound lunges again (%s)" % str(a.stats))
+	# the bloated's pool is bigger
+	var none: Array[Player] = []
+	var b: Arena = K.kind_arena(d)
+	var fat: HereticSim = b.spawn_heretic(C.feet(Vector2i(20, 10)), HereticSim.BLOATED, true)
+	b._burst_body(fat, none)
+	check(b.pools[0].radius == fat.num("elite_pool_radius_px") and b.pools[0].radius > fat.num("pool_radius_px"), "the elite's pool is bigger")
+	# the root spits a fan; its kill pays
+	var c: Arena = K.kind_arena(d)
+	var root: HereticSim = c.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.ROOT, true)
+	var q: Player = player(d, "paladin", root.pos + Vector2(120, 0))
+	var qs: Array[Player] = [q]
+	K.ticks(c, qs, root.telegraph() + 1)
+	check(c.spits.size() == 3 and absf(c.spits[0].dir.angle_to(c.spits[2].dir)) > deg_to_rad(root.num("elite_spread_deg")), "the elite root spits three")
+	c.hit_heretic(root, 999)
+	var dropped: Dictionary[StringName, int] = {}
+	for e: EditLog.WorldEdit in c.step(qs):
+		if e.drop != null:
+			dropped[e.drop.item] = e.drop.count
+	for row: Array in Config.CORRUPTED_ELITE_DROPS:
+		var item: StringName = row[0]
+		check_eq(dropped.get(item, 0), row[1], "a corrupted elite drops %s" % item)
+
+
+## Both picture sets draw the three kinds, the spits and the pools, and the surface's second entrance sealed and open.
+func _check_views() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		var d: WorldData = C.open_world(Vector2i(40, 20))
+		var a: Arena = K.kind_arena(d)
+		var entities: Node2D = Node2D.new()
+		var ground: Node2D = Node2D.new()
+		add_node(entities)
+		add_node(ground)
+		var view: HereticKindsView = HereticKindsView.new()
+		view.setup(a, entities, ground)
+		for k: StringName in [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT]:
+			for elite: bool in [false, true]:
+				var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k, elite)
+				var body: Heretic = Heretic.new()
+				entities.add_child(body)
+				a._start_attack(h, Vector2.RIGHT)
+				for t: int in h.telegraph() + 2:
+					h.state_ticks = t
+					body.show_sim(h)
+				check(body.body.texture != null, "%s drawn (fable %s)" % [k, fable])
+		put_pool(a, C.feet(Vector2i(14, 10)))
+		a._spit(a.heretics[-1])
+		view.sync()
+		check(view.spits.size() == 3 and a.pools.size() == 1, "the spits are drawn (fable %s)" % fable)
+		a.spits.clear()
+		view.sync()
+		check_eq(view.spits.size(), 0, "and go")
+		view.clear()
+		for n: Node2D in [entities, ground]:
+			n.get_parent().remove_child(n)
+			n.free()
+	ArtStyle.fable = was
+
+
+## A session: two maps, no second dungeon, the protocol as it was; its host writes the solo world's second dungeon back.
+func _check_session() -> void:
+	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == 16, "a session has two maps, protocol v16")
+	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
+	var live: WorldSave.Live = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED).live()
+	check(WorldSave.read(WorldSave.capture(live)).ok(), "a world without a second dungeon saves and reads")
+	live.maps[Config.MAP_DUNGEON2] = below
+	var saved: WorldSave.Saved = WorldSave.read(WorldSave.capture(live))
+	if not check(saved.ok() and saved.maps.has(Config.MAP_DUNGEON2), "the solo world with it reads: %s" % saved.error):
+		return
+	var helper: NetSavesTest = NetSavesTest.new()
+	helper.tree = tree
+	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
+	check(not r.host.arenas.has(Config.MAP_DUNGEON2) and r.host.s.world_of(Config.MAP_DUNGEON2) == null, "the host has no second dungeon")
+	var out: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", saved.ticks)))
+	check(out.ok() and out.maps.has(Config.MAP_DUNGEON2) and out.maps[Config.MAP_DUNGEON2].content_hash() == below.content_hash(),
+		"but writes it back as it was: %s" % out.error)
+	helper._free_rig(r)
+	failures.append_array(helper.failures)
+
+
+# --- the offline game ------------------------------------------------------------------------------------------------
+
+func _open(args: Array) -> Main:
+	var all: PackedStringArray = ["--save-dir=" + _dir]
+	for a: Variant in args:
+		all.append(str(a))
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(all)
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	if main.player != null:
+		main.player.local_input = false
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+## The format 1 fixture (a world from before the second dungeon) opened offline: it gets its entrance and a fresh second dungeon, F at the seal
+## refuses, the altar's tier 1 opens it, the trip there and back; saved as format 4 and opened again everything stands where it was. The same
+## file cut back to format 3 opens too.
+func _check_main() -> void:
+	var path: String = SaveStore.new(_dir).world_path("Old")
+	SaveWorldTest._write(path, FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
+	var main: Main = await _open(["--world=Old", "--test-no-spawns"])
+	var way: Rect2i = SurfaceGen.entrance2_rect(main.world.data)
+	if not check(way.has_area() and main.worlds.has(Config.MAP_DUNGEON2), "an old world gets the second entrance and dungeon"):
+		_quit(main)
+		return
+	var below: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	check(below.data.content_hash() == DungeonGen.generate2(main.world.data.world_seed).content_hash() and not below.visible, "its seed's, hidden")
+	main.world_progress().altar_tier = 0
+	main.world.altar_tier_changed()
+	main.player.teleport(main.world.arrival_point(Config.MAP_DUNGEON2))
+	main.player.aim_sector = Aim.Sector.NORTH
+	check(main.world.fixtures.verify()["mismatches"] == 0 and main.world.fixtures.nodes[way.position].name == &"Entrance2Sealed", "drawn sealed")
+	check(main.pick_up() and main.current_map == Config.MAP_SURFACE, "F at the seal is refused")
+	var said: PackedStringArray = main.prompt_for(main.player)
+	check(said.size() == 2 and said[1].contains("봉인됨"), "the prompt says so: %s" % str(said))
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	main.world.altar_tier_changed()
+	check(main.world.fixtures.nodes[way.position].name == &"Entrance2Open" and main.world.fixtures.verify()["mismatches"] == 0, "tier 1: drawn open")
+	check(main.pick_up() and main.current_map == Config.MAP_DUNGEON2, "F goes down")
+	check(main.player.data == below.data and below.visible, "the player stands in the second dungeon")
+	check(below.view_check()["mismatches"] + below.view_check()["overlay_mismatches"] == 0 and below.cave.patches.size() > 0, "it is drawn, its corrupted floor too")
+	check(main.arenas[Config.MAP_DUNGEON2].kinds_on and main.arenas[Config.MAP_DUNGEON2].boss == null, "its arena: the kinds, no boss yet")
+	var stain: Vector2i = below.cave.patches.keys()[0]
+	for e: EditLog.WorldEdit in Purify.edits_for(below.data, [stain] as Array[Vector2i]):
+		below.apply_edit(e)
+	check(not below.cave.patches.has(stain) and below.view_check()["overlay_mismatches"] == 0, "a purified tile is drawn clean")
+	var mined: String = below.data.content_hash()
+	main.travel(Config.MAP_SURFACE)
+	check_eq(Aim.feet_cell(main.player.sim_position), Aim.feet_cell(DungeonGen.arrival_below(way)), "back up: in front of the second entrance")
+	var rare: Vector2i = main.world.data.rare_zone.center
+	main.save_now("test")
+	_quit(main)
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	check(s.ok() and bytes.decode_u16(4) == 4 and s.maps.size() == 3 and s.maps[Config.MAP_DUNGEON2].content_hash() == mined, "saved as format 4 with its three maps: %s" % s.error)
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes)
+	var v3: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V3, 3))
+	check(v3.ok() and v3.fitted.is_empty() and v3.maps.size() == 2 and v3.spread != null, "a format 3 file reads, without a second dungeon: %s" % v3.error)
+	SaveWorldTest._write(SaveStore.new(_dir).world_path("Three"), SaveWorldTest.rebuild(sections, WorldSave.TAGS_V3, 3))
+	var again: Main = await _open(["--world=Old", "--test-no-spawns"])
+	check(SurfaceGen.entrance2_rect(again.world.data) == way and again.world.data.footprints(WorldData.PLACEABLE_ENTRANCE2).size() == 1, "reopened: the entrance where it was")
+	check_eq(again.worlds[Config.MAP_DUNGEON2].data.content_hash(), mined, "the second dungeon as it was left")
+	check_eq(again.world.data.rare_zone.center, rare, "the rare zone did not move")
+	_quit(again)
+	var three: Main = await _open(["--world=Three", "--test-no-spawns"])
+	check_eq(three.worlds[Config.MAP_DUNGEON2].data.content_hash(), DungeonGen.generate2(three.world.data.world_seed).content_hash(),
+		"a format 3 world opened: a fresh second dungeon")
+	_quit(three)

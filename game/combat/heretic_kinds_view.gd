@@ -7,6 +7,9 @@ extends RefCounted
 ## art): the ring where a flask will land (from the wind-up on), the crossbow's aim line and the flagellant's charge arrow while they
 ## telegraph, unshaded. The bolts and the flasks are y-sorted with the figures (entities); the rest lies on the ground layer under them.
 ## The sounds are view-only (Sfx, the Kenney CC0 ones): a bolt let go, a flask thrown, a charge, a priest's cast.
+## R75 (● §9, the second dungeon's corrupted): the corruption pools (fx "pool" frames on the pool's disc like the burning ground when HereticArt has
+## them, else a code-drawn PLACEHOLDER stain: POOL_*), the roots' spits (fx "spit", else a code-drawn blob), and in code the hound's lunge arrow
+## (the flagellant's), the bloated one's burst ring while it swells, alive or dead, and the root's aim lines (an elite's one per spit).
 
 ## IMPL: the aim line's length and dot spacing (px), the charge arrow's dots, the ring's dot spacing.
 const AIM_LINE_PX: float = 56.0
@@ -19,6 +22,13 @@ const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xe0)
 const RING: Color = Color8(0xff, 0x7a, 0x1a, 0xd0)       # demon orange
 ## IMPL: the burning ground is fx_burn frames at its middle and on a ring BURN_RING_SHARE of its radius out (flattened
 ## like the rings), each a frame apart.
+## R75 PLACEHOLDER: a pool's stain (rows of 2 px blocks, ragged), its bubbles and its rim; the spit's blob.
+const POOL: Color = Color8(0x3a, 0x12, 0x12, 0xd8)
+const POOL_BUBBLE: Color = Color8(0xa3, 0x2c, 0x1e, 0xf0)
+const POOL_RIM: Color = Color8(0xc8, 0x32, 0x1f, 0xb0)
+const POOL_BUBBLES: int = 7
+const POOL_BUBBLE_TICKS: int = 24
+const SPIT_RADIUS_PX: int = 2
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
 
@@ -29,6 +39,7 @@ var ground: Node2D
 var ground_lit: Node2D
 var bolts: Dictionary[int, Node2D] = {}
 var bombs: Dictionary[int, Node2D] = {}
+var spits: Dictionary[int, Node2D] = {}
 var _drawn_any: bool = false
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
 var _heard: Dictionary[String, bool] = {}
@@ -56,8 +67,11 @@ func clear() -> void:
 		_free(n)
 	for n: Node2D in bombs.values():
 		_free(n)
+	for n: Node2D in spits.values():
+		_free(n)
 	bolts.clear()
 	bombs.clear()
+	spits.clear()
 	if ground != null and is_instance_valid(ground):
 		_free(ground)
 	ground = null
@@ -83,6 +97,7 @@ func sync() -> void:
 			_sound(&"bow", "bolt%d" % b.id, b.origin)
 		n.position = b.pos.round()
 	_drop_missing(bolts, seen)
+	_sync_spits()
 	var flying: Dictionary[int, bool] = {}
 	for f: Arena.Flask in arena.bombs:
 		flying[f.id] = true
@@ -109,9 +124,11 @@ func sync() -> void:
 			_sound(&"dash", key + "c%d" % h.extra_left, h.pos)
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"magic", key, h.pos)
-	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty()
+	for pool: Arena.Fire in arena.pools:
+		_sound(&"death", "pool%d" % pool.id, pool.pos)  # R75: a body burst
+	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
-		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE
+		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
 	if any or _drawn_any:
 		ground.queue_redraw()
 		ground_lit.queue_redraw()
@@ -124,6 +141,36 @@ func sync() -> void:
 		_heard.erase(k)
 	for k: String in _heard:
 		_heard[k] = false
+
+
+## R75: the roots' spits (fx "spit", or the PLACEHOLDER blob while there is none).
+func _sync_spits() -> void:
+	var seen: Dictionary[int, bool] = {}
+	for b: BossFight.Bolt in arena.spits:
+		seen[b.id] = true
+		var n: Node2D = spits.get(b.id, null)
+		if n == null:
+			if HereticArt.fx_row("spit").is_empty():
+				n = Node2D.new()
+				n.name = StringName("RootSpit_%d" % b.id)
+				n.material = FixtureView.unshaded_material()
+				var blob: Node2D = n
+				n.draw.connect(func() -> void:
+					var at: Vector2 = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+					blob.draw_circle(at, SPIT_RADIUS_PX + 1, POOL)
+					blob.draw_rect(Rect2(at - Vector2.ONE, Vector2(2, 2)), POOL_BUBBLE))
+				entities.add_child(n)
+			else:
+				n = _sprite("RootSpit_%d" % b.id, "spit")
+				for part: Node in n.get_children():
+					(part as Sprite2D).rotation = b.dir.angle()
+					(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+			spits[b.id] = n
+			_sound(&"throw", "spit%d" % b.id, b.origin)
+		n.position = b.pos.round()
+		for part: Node in n.get_children():
+			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
+	_drop_missing(spits, seen)
 
 
 ## Plays `event` the first sync thing `key` is seen (and remembers it while it is seen).
@@ -172,17 +219,33 @@ func _sprite(node_name: String, fx: String) -> Node2D:
 func _draw_ground_lit() -> void:
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground_lit, fire, HereticArt.texture(HereticArt.text(HereticArt.fx_row("burn"), "file")))
+	var art: Texture2D = HereticArt.texture(HereticArt.text(HereticArt.fx_row("pool"), "file"))
+	for pool: Arena.Fire in arena.pools:
+		if art != null:
+			_draw_burn(ground_lit, pool, art, "pool")
+		else:
+			_draw_pool(ground_lit, pool)
 
 
-## The burn frames of `fire` on `node` from texture `tex` (BURN_RING + 1 of them, a frame apart).
-func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
+## R75 PLACEHOLDER: a pool's stain: an ellipse (the rings' 0.6) of 2 px blocks with a ragged edge.
+func _draw_pool(node: Node2D, pool: Arena.Fire) -> void:
+	var r: int = roundi(pool.radius)
+	for y: int in range(-r, r, 2):
+		for x: int in range(-r, r, 2):
+			var edge: float = Vector2(x + 1, y + 1).length() / pool.radius
+			if edge < 0.82 + 0.18 * WangTable.hash01(x + pool.id * 7, y):
+				node.draw_rect(Rect2((pool.pos + Vector2(x, y * 0.6)).round(), Vector2(2, 2)), POOL)
+
+
+## The burn frames of `fire` on `node` from texture `tex` (BURN_RING + 1 of them, a frame apart). R75: of effect `fx` (a pool's).
+func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D, fx: String = "burn") -> void:
 	if tex == null:
 		return
 	for i: int in BURN_RING + 1:
 		var at: Vector2 = fire.pos
 		if i > 0:
 			at += Vector2(fire.radius * BURN_RING_SHARE, 0.0).rotated(TAU * i / BURN_RING) * Vector2(1.0, 0.6)
-		var src: Rect2 = Rect2(HereticArt.fx_rect("burn", fire.age + i * HereticArt.FX_FRAME_TICKS))
+		var src: Rect2 = Rect2(HereticArt.fx_rect(fx, fire.age + i * HereticArt.FX_FRAME_TICKS))
 		node.draw_texture_rect_region(tex, Rect2((at - src.size / 2.0).round(), src.size), src)
 
 
@@ -191,24 +254,45 @@ func _draw_ground() -> void:
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground, fire, burn_glow)
+	var pool_row: Dictionary = HereticArt.fx_row("pool")  # R75
+	var pool_glow: Texture2D = HereticArt.glow(HereticArt.text(pool_row, "file"), HereticArt.text(pool_row, "emissive"))
+	for pool: Arena.Fire in arena.pools:
+		_draw_burn(ground, pool, pool_glow, "pool")
+		_dot_ring(pool.pos, pool.radius, POOL_RIM)  # how far it hurts
+		if pool_row.is_empty():
+			for i: int in POOL_BUBBLES:
+				var t: int = pool.age / POOL_BUBBLE_TICKS + i * 5
+				var at: Vector2 = Vector2(pool.radius * 0.8 * WangTable.hash01(t, i + pool.id), 0.0).rotated(TAU * WangTable.hash01(i, t))
+				ground.draw_rect(Rect2((pool.pos + at * Vector2(1.0, 0.6)).round(), Vector2(2, 2) if i % 2 == 0 else Vector2.ONE), POOL_BUBBLE)
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:
+		if h.swell() > 0.0:  # R75: how far it will reach, filling up as it swells
+			_dot_ring(h.pos, h.num("burst_radius_px"), AIM)
+			_dot_ring(h.pos, h.num("burst_radius_px") * h.swell(), RING)
 		if not h.telegraphing():
 			continue
 		match h.kind:
 			HereticSim.CROSSBOW:
-				var from: Vector2 = Combat.body_point(h.pos) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
-				var d: float = AIM_DOT_PX * 2.0
-				while d <= AIM_LINE_PX:
-					ground.draw_rect(Rect2((from + h.attack_dir * d).round(), Vector2.ONE), AIM)
-					d += AIM_DOT_PX
+				_aim_line(h, h.attack_dir)
+			HereticSim.ROOT:
+				var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
+				for i: int in n:
+					_aim_line(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0)))
 			HereticSim.FIREBOMB:
 				_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
-			HereticSim.FLAGELLANT:
+			HereticSim.FLAGELLANT, HereticSim.HOUND:
 				for i: int in CHARGE_DOTS:
 					var at: Vector2 = h.pos + h.attack_dir * (10.0 + CHARGE_DOT_PX * i)
 					ground.draw_rect(Rect2(at.round() - Vector2.ONE, Vector2(2, 2)), CHARGE)
+
+
+func _aim_line(h: HereticSim, dir: Vector2) -> void:
+	var from: Vector2 = Combat.body_point(h.pos) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	var d: float = AIM_DOT_PX * 2.0
+	while d <= AIM_LINE_PX:
+		ground.draw_rect(Rect2((from + dir * d).round(), Vector2.ONE), AIM)
+		d += AIM_DOT_PX
 
 
 func _dot_ring(at: Vector2, radius: float, c: Color) -> void:

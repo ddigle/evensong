@@ -14,11 +14,19 @@ extends RefCounted
 ## The sheets' layout is the old one's: rows south, east, north (west mirrored), 32 cells (feet y 31) and 64 cells (the body's 32 at
 ## (16, 16), feet y 47, column 0 the start picture).
 
+## R75 (the second dungeon's corrupted: hound, bloated, root): their own manifest (CORRUPTED_MANIFEST, the same form: "kinds" and "fx", its files
+## relative to CORRUPTED_DIR) is read beside the heretics' as soon as it exists; until then has_kind is false for them and they are drawn as the
+## knife's f01 sheets in a PLACEHOLDER colour and shape (actors/heretic.gd), their pool and spit in code (combat/heretic_kinds_view.gd). Anims:
+## walk, idle, hurt, death as every kind, the attack's name by ATTACK_ANIM (a "charge" loop for the lunge when there is one); fx: "pool", "spit".
+
 const DIR: String = "res://art/enemies/"
 const MANIFEST: String = DIR + "heretics_f01.json"
+const CORRUPTED_DIR: String = "res://art/fable/corrupted/"
+const CORRUPTED_MANIFEST: String = CORRUPTED_DIR + "corrupted_f01.json"
 ## The attack sheet's name per kind (the manifest's anim names).
 const ATTACK_ANIM: Dictionary[StringName, String] = {
 	&"knife": "attack", &"crossbow": "attack", &"firebomb": "throw", &"flagellant": "windup", &"priest": "cast",
+	&"hound": "attack", &"bloated": "attack", &"root": "attack",
 }
 ## IMPL: ticks per frame of the looping pictures (a charge: about four times its walking speed; the flagellant's stun; the effects).
 const CHARGE_FRAME_TICKS: int = 3
@@ -37,7 +45,40 @@ static func manifest() -> Dictionary:
 		var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(MANIFEST))
 		if parsed is Dictionary:
 			_manifest = parsed
+		if FileAccess.file_exists(CORRUPTED_MANIFEST):
+			_add_manifest(JSON.parse_string(FileAccess.get_file_as_string(CORRUPTED_MANIFEST)), CORRUPTED_DIR)
 	return _manifest
+
+
+## R75: manifest `parsed`'s kinds and fx join the heretics' (an fx name they have stays theirs), their files' paths made whole from `dir`.
+static func _add_manifest(parsed: Variant, dir: String) -> void:
+	if not parsed is Dictionary:
+		return
+	var more: Dictionary = parsed
+	for part: String in ["kinds", "fx"]:
+		var into: Dictionary = _manifest.get_or_add(part, {})
+		var rows: Dictionary = more.get(part, {})
+		for name: String in rows:
+			var row: Dictionary = rows[name]
+			if not into.has(name):
+				into[name] = _whole_paths(row, dir)
+
+
+static func _whole_paths(row: Dictionary, dir: String) -> Dictionary:
+	var out: Dictionary = row.duplicate(true)
+	for key: String in out:
+		if out[key] is Dictionary:
+			var inner: Dictionary = out[key]
+			out[key] = _whole_paths(inner, dir)
+		elif key in ["file", "elite", "emissive"] and out[key] is String and not str(out[key]).is_empty():
+			out[key] = dir + str(out[key])
+	return out
+
+
+## R75: kind `kind` has its own sheets (the corrupted: once their manifest is in).
+static func has_kind(kind: StringName) -> bool:
+	var kinds: Dictionary = manifest().get("kinds", {})
+	return kinds.has(String(kind))
 
 
 ## The manifest's row for animation `anim` of kind `kind` ({} when there is none).
@@ -72,12 +113,12 @@ static func num(row: Dictionary, key: String, fallback: int = 0) -> int:
 	return roundi(v)
 
 
-## The texture of file `file` in DIR (loaded once; null for "").
+## The texture of file `file` in DIR (loaded once; null for ""; R75: a whole res:// path as it is).
 static func texture(file: String) -> Texture2D:
 	if file.is_empty():
 		return null
 	if not _textures.has(file):
-		_textures[file] = load(DIR + file) as Texture2D
+		_textures[file] = load(file if file.begins_with("res://") else DIR + file) as Texture2D
 	return _textures[file]
 
 
@@ -125,7 +166,7 @@ static func _attack_pose(h: HereticSim) -> Array:
 	var tel: int = h.telegraph()
 	var t: int = h.state_ticks
 	var aft: int = Config.HERETIC_ATTACK_FRAME_TICKS
-	if h.kind == HereticSim.FLAGELLANT and h.charging():
+	if h.charging() and not anim_row(h.kind, "charge").is_empty():
 		var charge: Dictionary = anim_row(h.kind, "charge")
 		var n: int = maxi(num(charge, "frames", 1), 1)
 		return ["charge", num(charge, "first_column") + ((t - tel) / CHARGE_FRAME_TICKS) % n]

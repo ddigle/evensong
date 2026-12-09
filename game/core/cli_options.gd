@@ -51,7 +51,7 @@ extends RefCounted
 ##   --test-action-lineup[=<frame>]     instead of the dummies, the local class doing every body
 ##                                action (rows facing south and east) frozen at a frame (default middle)
 ## M3a (offline):
-##   --start-map=<surface|dungeon>  start on that map (dungeon: at its arrival point)
+##   --start-map=<surface|dungeon|dungeon2>  start on that map (a dungeon: at its arrival point; 2-3: dungeon2, the second one, offline)
 ##   --bot=<script>               offline too: the bot drives the local player instead of the keys
 ## M4a (offline screenshot / test flags):
 ##   --test-at=<x>,<y>            put the local player on tile x,y of the start map (feet low in the tile)
@@ -138,6 +138,8 @@ extends RefCounted
 ##                                order (the last one for the rest; default knife), :elite = an elite
 ##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
 ##                                it creep; world/corruption_spread.gd)
+##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
+##                                --test-altar-tier=0 with it: sealed)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -261,6 +263,8 @@ var time_start: int = -1
 var test_heretic_kinds: Array[Array] = []
 ## 2-3: --spread-fast (Main.setup_spread).
 var spread_fast: bool = false
+## 2-3: --dungeon2 (Main._apply_test_options).
+var dungeon2: bool = false
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -416,8 +420,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.start_map = Config.MAP_SURFACE
 				elif value == "dungeon":
 					o.start_map = Config.MAP_DUNGEON
+				elif value == "dungeon2":
+					o.start_map = Config.MAP_DUNGEON2
 				else:
-					o.errors.append("%s: map must be surface or dungeon" % raw)
+					o.errors.append("%s: map must be surface, dungeon or dungeon2" % raw)
 			"bot":
 				var bot_error: String = "empty script" if value.strip_edges().is_empty() else NetBot.new().parse(value)
 				if not bot_error.is_empty():
@@ -501,6 +507,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
 			"spread-fast":
 				o.spread_fast = true
+			"dungeon2":
+				o.dungeon2 = true
 			"test-down":
 				o.test_down = true
 			"test-ally":

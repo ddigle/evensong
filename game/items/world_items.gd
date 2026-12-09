@@ -57,6 +57,7 @@ const WHY_NOT_PLACEABLE: String = "not placeable"
 const WHY_PORTAL: String = "a way to another map"
 ## M3b: a TRAVEL request on a tile with no way to another map.
 const WHY_NOT_PORTAL: String = "no way there"
+const WHY_SEALED: String = "sealed"  # 2-3: the second entrance before the altar's tier 1
 ## M3b: a tile request aimed on another map than the one the player is on (frames made before the
 ## sender heard it had moved, or a forged map id).
 const WHY_WRONG_MAP: String = "wrong map"
@@ -382,7 +383,7 @@ static func use_action(feet: Vector2, inv: Inventory, slot: int, c: Vector2i, ou
 ## M3a: whether tile `c` is a way between maps (the surface entrance or the dungeon's exit stairs).
 static func is_portal(data: WorldData, c: Vector2i) -> bool:
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-	return p == WorldData.PLACEABLE_ENTRANCE or p == WorldData.PLACEABLE_EXIT
+	return p == WorldData.PLACEABLE_ENTRANCE or p == WorldData.PLACEABLE_EXIT or p == WorldData.PLACEABLE_ENTRANCE2
 
 
 ## M3b: the map the way on tile `c` leads to (the entrance down to the dungeon, the exit stairs up to
@@ -391,6 +392,8 @@ static func portal_destination(data: WorldData, c: Vector2i) -> int:
 	match data.get_value(WorldData.Layer.PLACEABLE, c):
 		WorldData.PLACEABLE_ENTRANCE:
 			return Config.MAP_DUNGEON
+		WorldData.PLACEABLE_ENTRANCE2:
+			return Config.MAP_DUNGEON2  # 2-3 (a session has no such map: its host refuses)
 		WorldData.PLACEABLE_EXIT:
 			return Config.MAP_SURFACE
 	return -1
@@ -409,6 +412,9 @@ static func travel(data: WorldData, feet: Vector2, c: Vector2i, out_why: Array[S
 	var to: int = portal_destination(data, c)
 	if to < 0:
 		out_why.append(WHY_NOT_PORTAL)
+	elif to == Config.MAP_DUNGEON2 and not data.entrance2_open():
+		out_why.append(WHY_SEALED)  # 2-3 (● R75): sealed until the altar's tier 1
+		return -1
 	return to
 
 
@@ -439,9 +445,9 @@ static func place_rect(value: int, c: Vector2i) -> Rect2i:
 ## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets).
 static func reserved_feet(data: WorldData) -> Array[Vector2]:
 	var out: Array[Vector2] = []
-	var way: Rect2i = DungeonGen.exit_rect(data) if data.map_id == Config.MAP_DUNGEON else SurfaceGen.entrance_rect(data)
-	if way.has_area():
-		out.append(DungeonGen.arrival_below(way))
+	for p: int in [WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2]:
+		for way: Rect2i in data.footprints(p):
+			out.append(DungeonGen.arrival_below(way))
 	if data.altar_rect.has_area():
 		var centre: Vector2 = data.altar_center_px()
 		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):

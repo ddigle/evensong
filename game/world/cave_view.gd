@@ -13,11 +13,26 @@ extends Node2D
 ##   Cracks  a partly mined wall shows stage 1-3 (Walls.crack_stage) of 04-env wall_crack_top_v01 on its
 ##           top and, when its face shows, wall_crack_face_v01 on the face (offsets of the 04-env
 ##           dungeon mockup: face from FACE_TOP_PX below the wall's centre row, top crack just above it)
+##
+## 2-3 (● gameplay-design §7 R75): the second dungeon (Config.MAP_DUNGEON2). PLACEHOLDERS until its own art: the first dungeon's tileset
+## (TILESETS) in DUNGEON2_TINT, its silver the iron tiles bleached (ore_texture), and its corrupted floor (the CORRUPTION layer) drawn in
+## code over the tiles (patch_texture: dark blood veins, ragged where the patch ends), one sprite a tile under the ores.
 
+## The cliff tileset of each dungeon (2-3: the second one's own goes here), and what its tiles are multiplied by.
+const TILESETS: Dictionary[int, String] = {
+	Config.MAP_DUNGEON: TilesetBuilder.DUNGEON_PATH, Config.MAP_DUNGEON2: TilesetBuilder.DUNGEON_PATH,
+}
+const DUNGEON2_TINT: Color = Color(1.0, 0.80, 0.76)
 const ORE_TILES: Dictionary[int, Array] = {
 	Walls.ORE_COPPER: ["res://art/tiles/tiles_ore_copper_a_v02.png", "res://art/tiles/tiles_ore_copper_b_v02.png"],
 	Walls.ORE_IRON: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],
+	Walls.ORE_SILVER: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],  # 2-3 PLACEHOLDER
 }
+## 2-3 PLACEHOLDER: silver = the iron pixels without their colour, this much brighter (1 = as they are; remove with silver's own art).
+const SILVER_BLEACH: float = 1.9
+## 2-3 PLACEHOLDER: the corrupted floor's colours (brief §4: blood and near-black, never blue).
+const PATCH_DARK: Color = Color8(0x2a, 0x12, 0x12, 0xd0)
+const PATCH_VEIN: Color = Color8(0x7a, 0x22, 0x1c, 0xe0)
 const CRACK_TOP: Texture2D = preload("res://art/tiles/wall_crack_top_v01.png")
 const CRACK_FACE: Texture2D = preload("res://art/tiles/wall_crack_face_v01.png")
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
@@ -30,24 +45,33 @@ var cells_written: int = 0
 var ores: Dictionary[Vector2i, Sprite2D] = {}
 var cracks: Dictionary[Vector2i, Array] = {}
 var overlays: Node2D
+## 2-3: the corrupted floor's sprites by tile (under the overlays).
+var patches: Dictionary[Vector2i, Sprite2D] = {}
+var patch_layer: Node2D
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 
-static var _table: CaveTable
+static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
 static var _crack_textures: Dictionary[String, AtlasTexture] = {}
+static var _patch_textures: Dictionary[int, ImageTexture] = {}
 
 
-static func cave_table() -> CaveTable:
-	if _table == null:
-		var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
+## The tiles of dungeon `map` (TILESETS).
+static func cave_table(map: int = Config.MAP_DUNGEON) -> CaveTable:
+	var path: String = TILESETS.get(map, TilesetBuilder.DUNGEON_PATH)
+	if not _tables.has(path):
+		var ts: TileSet = load(path) as TileSet
 		if ts == null:
-			push_error("CaveView: cannot load %s" % TilesetBuilder.DUNGEON_PATH)
+			push_error("CaveView: cannot load %s" % path)
 			return null
-		_table = CaveTable.from_tile_set(ts)
-	return _table
+		_tables[path] = CaveTable.from_tile_set(ts)
+	return _tables[path]
 
 
 func _init() -> void:
+	patch_layer = Node2D.new()
+	patch_layer.name = &"Patches"
+	add_child(patch_layer)
 	overlays = Node2D.new()
 	overlays.name = &"Overlays"
 	add_child(overlays)
@@ -55,7 +79,10 @@ func _init() -> void:
 
 func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 	data = p_data
-	table = p_table if p_table != null else cave_table()
+	table = p_table if p_table != null else cave_table(data.map_id)
+	for c: Vector2i in patches.keys():
+		_free(patches[c])
+	patches.clear()
 	for layer: TileMapLayer in _chunks.values():
 		remove_child(layer)
 		layer.queue_free()
@@ -75,6 +102,66 @@ func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 			_draw_cell(Vector2i(dx, dy))
 	for c: Vector2i in Walls.wall_cells(data):
 		_update_overlays(c)
+	var corruption: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	if corruption.count(0) != corruption.size():
+		for i: int in corruption.size():
+			if corruption[i] != 0:
+				_update_patch(Vector2i(i % data.size.x, i / data.size.x))
+
+
+## 2-3: the corrupted floor after the CORRUPTION of tile `c` changed (its neighbours' edges too).
+func redraw_patch(c: Vector2i) -> void:
+	_update_patch(c)
+	for d: Vector2i in DungeonGen.STEPS:
+		_update_patch(c + d)
+
+
+func _update_patch(c: Vector2i) -> void:
+	if patches.has(c):
+		_free(patches[c])
+		patches.erase(c)
+	if not Purify.is_corrupted(data, c) or Walls.is_wall(data, c):
+		return
+	var s: Sprite2D = Sprite2D.new()
+	s.name = "Patch_%d_%d" % [c.x, c.y]
+	s.texture = patch_texture(patch_mask(data, c), int(WangTable.hash01(c.x + 5, c.y + 3) * 4.0) % 4)
+	s.centered = false
+	s.position = Vector2(c * Config.TILE)
+	patch_layer.add_child(s)
+	patches[c] = s
+
+
+## 2-3: which of tile `c`'s neighbours (DungeonGen.STEPS order: east, west, south, north; bit i) are corrupted too.
+static func patch_mask(d: WorldData, c: Vector2i) -> int:
+	var mask: int = 0
+	for i: int in DungeonGen.STEPS.size():
+		if Purify.is_corrupted(d, c + DungeonGen.STEPS[i]):
+			mask |= 1 << i
+	return mask
+
+
+## 2-3 PLACEHOLDER: a corrupted floor tile's picture (patch_mask `mask`, look `variant` 0..3), over the cave's floor tile: a dark stain with
+## blood veins, its border eaten away (a hashed 0..3 px) on the sides that are not corrupted.
+static func patch_texture(mask: int, variant: int) -> ImageTexture:
+	var key: int = mask * 4 + variant
+	if not _patch_textures.has(key):
+		var n: int = Config.TILE
+		var img: Image = Image.create_empty(n, n, false, Image.FORMAT_RGBA8)
+		for y: int in n:
+			for x: int in n:
+				var gap: PackedInt32Array = [n - 1 - x, x, n - 1 - y, y]
+				var out: bool = false
+				for i: int in 4:
+					var along: int = y if i < 2 else x
+					if mask & (1 << i) == 0 and gap[i] < int(WangTable.hash01(along / 2 + 17 * variant, i * 31 + 7) * 4.0):
+						out = true
+				if out:
+					continue
+				var vein: bool = WangTable.hash01(x / 2 + 41 * variant, (x + y) / 3 + 13) < 0.24
+				if vein or WangTable.hash01(x + 61 * variant, y + 23) < 0.72:
+					img.set_pixel(x, y, PATCH_VEIN if vein else PATCH_DARK)
+		_patch_textures[key] = ImageTexture.create_from_image(img)
+	return _patch_textures[key]
 
 
 func display_rect() -> Rect2i:
@@ -177,6 +264,15 @@ func verify() -> Dictionary[String, int]:
 			if face.texture != crack_texture(true, stage) or face.position != crack_position(c, true, true):
 				bad += 1
 	bad += maxi(cracks.size() - cracked, 0)
+	var stained: int = 0  # 2-3: the corrupted floor
+	for y: int in data.size.y:
+		for x: int in data.size.x:
+			var pc: Vector2i = Vector2i(x, y)
+			if Purify.is_corrupted(data, pc) and not Walls.is_wall(data, pc):
+				stained += 1
+				if not patches.has(pc):
+					bad += 1
+	bad += maxi(patches.size() - stained, 0)
 	result["overlay_mismatches"] = bad
 	return result
 
@@ -228,9 +324,18 @@ static func ore_texture(ore: int, c: Vector2i) -> Texture2D:
 		return null
 	var files: Array = ORE_TILES[ore]
 	var path: String = files[0] if WangTable.hash01(c.x, c.y) < 0.5 else files[1]
-	if not _ore_textures.has(path):
-		_ore_textures[path] = ImageTexture.create_from_image(ore_image(path))
-	return _ore_textures[path]
+	var key: String = path + "|%d" % ore
+	if not _ore_textures.has(key):
+		var img: Image = ore_image(path)
+		if ore == Walls.ORE_SILVER:  # 2-3 PLACEHOLDER
+			for y: int in img.get_height():
+				for x: int in img.get_width():
+					var p: Color = img.get_pixel(x, y)
+					if p.a > 0.0:
+						var v: float = minf(p.get_luminance() * SILVER_BLEACH, 1.0)
+						img.set_pixel(x, y, Color(v, v, v * 0.96, p.a))
+		_ore_textures[key] = ImageTexture.create_from_image(img)
+	return _ore_textures[key]
 
 
 ## An ore tile's pixels that differ from the plain wall top (the rest transparent).
@@ -257,8 +362,11 @@ func _layer_for(chunk: Vector2i) -> TileMapLayer:
 	layer.tile_set = table.tile_set
 	layer.rendering_quadrant_size = Config.GROUND_QUADRANT
 	layer.position = Vector2(chunk * Config.GROUND_CHUNK * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	if data.map_id == Config.MAP_DUNGEON2:
+		layer.modulate = DUNGEON2_TINT  # 2-3 PLACEHOLDER
 	_chunks[chunk] = layer
 	add_child(layer)
+	move_child(patch_layer, get_child_count() - 1)
 	move_child(overlays, get_child_count() - 1)
 	return layer
 

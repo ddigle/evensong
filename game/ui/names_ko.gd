@@ -15,7 +15,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"mushroom_ash": "잿빛버섯",
 	&"stone_a": "돌", &"stone_b": "돌", &"stone_c": "돌", &"stone_mossy": "이끼 낀 돌", &"stone_veined": "줄무늬 돌",
 	&"stone_mould": "곰팡이 돌",
-	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
+	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ore_silver": "은광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
 	&"log": "통나무", &"planks": "널빤지",
 	&"torch": "횃불", &"alchemy_table": "조제대", &"workbench": "작업대", &"anvil": "모루", &"relic_bench": "성물 제작대",
 	&"storage_chest": "창고 상자",

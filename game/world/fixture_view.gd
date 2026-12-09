@@ -182,6 +182,7 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 		_add_entrance(rect)
 	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_EXIT):
 		_add_exit(rect)
+	refresh_entrance2()  # 2-3
 	_add_shrines()
 	_add_tables()
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
@@ -210,6 +211,9 @@ func update_cell(c: Vector2i) -> void:
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
 	if p == WorldData.PLACEABLE_SHRINE or p == WorldData.PLACEABLE_SHRINE_BROKEN or _shrine_anchor_of(c) != Walls.NO_CELL:
 		_add_shrines()
+		return
+	if p == WorldData.PLACEABLE_ENTRANCE2 or _anchor_with(&"entrance2_rect", c) != Walls.NO_CELL:
+		refresh_entrance2()  # 2-3: put down as two tile edits; each redraws it
 		return
 	if FURNITURE.has(p) or _anchor_with(&"table_rect", c) != Walls.NO_CELL:
 		_add_tables()  # M6a: a table is three tile edits; each redraws the tables (M7a: every station and chest)
@@ -492,6 +496,81 @@ func _add_entrance(rect: Rect2i) -> void:
 	debris[rect.position] = d
 
 
+## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance, PLACEHOLDER until its own pictures (entrance2_texture / entrance2_debris:
+## one place per picture set): the first entrance's pictures of the set in ENTRANCE2_TINT; sealed (the altar below Config.ENTRANCE2_TIER) with
+## a code-drawn stone slab and a blood cross over the way (SEAL_*), open without it.
+const ENTRANCE2_TINT: Color = Color(1.0, 0.66, 0.60)
+const SEAL_STONE: Color = Color8(0x3a, 0x33, 0x2e)
+const SEAL_EDGE: Color = Color8(0x5c, 0x50, 0x46)
+const SEAL_MARK: Color = Color8(0xb8, 0x2e, 0x24)
+
+
+## 2-3: the second entrance's whole picture, sealed or open (placed by arch_origin: 48x48, opaque bottom row ARCH_BOTTOM_ROW), and the decal
+## round it. The old set's stairs overlay goes on separately (_add_entrance2).
+static func entrance2_texture(_open: bool) -> Texture2D:
+	return FABLE_ENTRANCE if ArtStyle.fable else ARCH
+
+
+static func entrance2_debris() -> Texture2D:
+	return FABLE_DEBRIS if ArtStyle.fable else DEBRIS
+
+
+## 2-3: the second entrance as the data has it now (none, sealed, open). GameWorld calls it when the altar's tier rises.
+func refresh_entrance2() -> void:
+	if data == null:
+		return
+	for anchor: Vector2i in nodes.keys():
+		if is_instance_valid(nodes[anchor]) and nodes[anchor].has_meta(&"entrance2_rect"):
+			_free(nodes[anchor])
+			nodes.erase(anchor)
+			if debris.has(anchor):
+				_free(debris[anchor])
+				debris.erase(anchor)
+	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):
+		_add_entrance2(rect, data.entrance2_open())
+
+
+func _add_entrance2(rect: Rect2i, open: bool) -> void:
+	var foot: Vector2 = foot_of(rect)
+	var n: Node2D = _node(rect.position, "Entrance2Open" if open else "Entrance2Sealed", foot)
+	n.set_meta(&"entrance2_rect", rect)
+	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
+	var arch: Sprite2D = _sprite(n, entrance2_texture(open), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
+	arch.name = &"Arch"
+	arch.modulate = ENTRANCE2_TINT
+	if not ArtStyle.fable:
+		var steps: Sprite2D = _sprite(n, STAIRS, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
+		steps.name = &"Stairs"
+		steps.modulate = ENTRANCE2_TINT
+	if not open:
+		_sprite(n, seal_texture(), Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD).name = &"Seal"
+	var d: Sprite2D = _sprite(decals, entrance2_debris(), Vector2(origin - (FABLE_DEBRIS_AT if ArtStyle.fable else DEBRIS_ARCH_AT)),
+		Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
+	d.name = StringName("Entrance2Debris_%d_%d" % [rect.position.x, rect.position.y])
+	d.modulate = ENTRANCE2_TINT
+	debris[rect.position] = d
+
+
+static var _seal: ImageTexture
+
+
+## 2-3 PLACEHOLDER: the seal's slab over the way down (the size of the stairs' box), a blood cross on it.
+static func seal_texture() -> ImageTexture:
+	if _seal == null:
+		var s: Vector2i = STAIRS_BOX.size
+		var img: Image = Image.create_empty(s.x, s.y, false, Image.FORMAT_RGBA8)
+		img.fill(SEAL_STONE)
+		for x: int in s.x:
+			img.set_pixel(x, 0, SEAL_EDGE)
+		for y: int in s.y:
+			img.set_pixel(0, y, SEAL_EDGE)
+			img.set_pixel(s.x - 1, y, SEAL_EDGE)
+		img.fill_rect(Rect2i(s.x / 2 - 1, 2, 2, s.y - 4), SEAL_MARK)
+		img.fill_rect(Rect2i(s.x / 2 - 4, 5, 8, 2), SEAL_MARK)
+		_seal = ImageTexture.create_from_image(img)
+	return _seal
+
+
 func _add_exit(rect: Rect2i) -> void:
 	# The footprint is the wall face; the arch stands in it with its base on the face's bottom (2 px
 	# past the face tiles, where the cliff tiles' face shadow ends).
@@ -708,6 +787,11 @@ func verify() -> Dictionary[String, int]:
 			if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
 					or (p == WorldData.PLACEABLE_SHRINE_BROKEN) != (nodes[rect.position].name == &"ShrineBroken"):
 				bad += 1
+	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):  # 2-3
+		want += 1
+		if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
+				or nodes[rect.position].name != (&"Entrance2Open" if data.entrance2_open() else &"Entrance2Sealed"):
+			bad += 1
 	var torches: int = 0
 	var bags: int = 0
 	var trees: int = 0

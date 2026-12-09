@@ -480,8 +480,9 @@ class Landed:
 	var damage: int = 0
 	var wore: bool = false
 	var edits: Array[EditLog.WorldEdit] = []
-	## 2-3 R73: burning grounds the holy burst put out.
+	## 2-3 R73: burning grounds the holy burst put out; R75: corruption pools it cleared.
 	var doused: int = 0
+	var cleansed: int = 0
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -552,6 +553,7 @@ static func land(p: Player, id: StringName, arena: Arena, party: Array[Player], 
 			r.damage = Prayer.zeal_damage(weapon_damage(p, num_i(HOLY_BURST, "damage")), p)
 			r.hits = arena.area_hit(p, p.action_target, num_f(HOLY_BURST, "radius_px"), r.damage, Arena.BurstKind.HOLY)
 			r.doused = arena.douse_fires(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # 2-3 R73
+			r.cleansed = arena.cleanse_pools(p.action_target, num_f(HOLY_BURST, "radius_px"), p.get_instance_id())  # R75
 			r.wore = wear_weapon(p)
 		GUARDIAN_OATH, ARROW_RAIN, BLESSING, ROCKFALL, HEALING_MIST:
 			# M9b: the signature spends its resource now (all or nothing); too little now (an archer's focus, herbs dropped since

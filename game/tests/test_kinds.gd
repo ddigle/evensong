@@ -425,8 +425,8 @@ func _check_effects_on_kinds() -> void:
 		a.add_threat(h, 7, 5)
 		var at: Vector2 = h.pos
 		a.knock_heretic(h, Vector2.RIGHT, Vector2.RIGHT)
-		var pushed: bool = h.pos.x > at.x
-		var slowed: bool = a.slow_heretic(h, 50, 60) and Arena.heretic_speed(h) < h.base_speed()
+		var pushed: bool = h.pos.x > at.x or h.rooted() and h.pos == at  # R75: nothing moves a root
+		var slowed: bool = a.slow_heretic(h, 50, 60) and (Arena.heretic_speed(h) < h.base_speed() or h.rooted())
 		check(h.threat_of(7) == 5 and pushed and slowed and a.stun_heretic(h, 30) and h.stunned(), "%s: threat, push, slow, stun" % k)
 
 
