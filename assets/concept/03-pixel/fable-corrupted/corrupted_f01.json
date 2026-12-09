@@ -1,0 +1,291 @@
+{
+ "_": "타락 3종 새 화풍 f01 (R75). 배치는 heretics_f01.json과 같다: 줄 = south, east, north; west = east 좌우 반전. 64칸 동작: (16, 16)에 32칸, 칸 0 = 걷기 첫 장, 재생은 first_column부터. key = 게임이 행동하는 칸(0부터 센 칸 번호), hold = 겨누는 동안 반복해도 되는 칸. 사냥개의 key는 도약(5), bite = 무는 칸(6). elite = 같은 배치의 정예 색. emissive = 빛 마스크(A 255 = 빛남, RGB = 세기). 뿌리 입은 걷지 않는다(walk = 흔들기). fx의 anchor = 그 칸에서 바닥(맞는) 자리. 만든 곳: assets/concept/03-pixel/fable-corrupted/src/build.py",
+ "rows": [
+  "south",
+  "east",
+  "north"
+ ],
+ "west": "mirror east",
+ "kinds": {
+  "hound": {
+   "anims": {
+    "walk": {
+     "file": "hound_f01_walk.png",
+     "elite": "hound_f01_walk_elite.png",
+     "emissive": "hound_f01_walk_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "hound_f01_idle.png",
+     "elite": "hound_f01_idle_elite.png",
+     "emissive": "hound_f01_idle_emissive.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "hound_f01_hurt.png",
+     "elite": "hound_f01_hurt_elite.png",
+     "emissive": "hound_f01_hurt_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "hound_f01_death.png",
+     "elite": "hound_f01_death_elite.png",
+     "emissive": "hound_f01_death_emissive.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "attack": {
+     "file": "hound_f01_attack.png",
+     "elite": "hound_f01_attack_elite.png",
+     "emissive": "hound_f01_attack_emissive.png",
+     "cell": 64,
+     "columns": 9,
+     "first_column": 1,
+     "frames": 8,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "lunge": 5
+     },
+     "hold": [
+      3,
+      4
+     ],
+     "bite": 6
+    }
+   }
+  },
+  "bloated": {
+   "anims": {
+    "walk": {
+     "file": "bloated_f01_walk.png",
+     "elite": "bloated_f01_walk_elite.png",
+     "emissive": "bloated_f01_walk_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "bloated_f01_idle.png",
+     "elite": "bloated_f01_idle_elite.png",
+     "emissive": "bloated_f01_idle_emissive.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "bloated_f01_hurt.png",
+     "elite": "bloated_f01_hurt_elite.png",
+     "emissive": "bloated_f01_hurt_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "bloated_f01_death.png",
+     "elite": "bloated_f01_death_elite.png",
+     "emissive": "bloated_f01_death_emissive.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "attack": {
+     "file": "bloated_f01_attack.png",
+     "elite": "bloated_f01_attack_elite.png",
+     "emissive": "bloated_f01_attack_emissive.png",
+     "cell": 64,
+     "columns": 7,
+     "first_column": 1,
+     "frames": 6,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "burst": 6
+     },
+     "hold": [
+      4,
+      5
+     ]
+    }
+   }
+  },
+  "root": {
+   "anims": {
+    "walk": {
+     "file": "root_f01_walk.png",
+     "elite": "root_f01_walk_elite.png",
+     "emissive": "root_f01_walk_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": true
+    },
+    "idle": {
+     "file": "root_f01_idle.png",
+     "elite": "root_f01_idle_elite.png",
+     "emissive": "root_f01_idle_emissive.png",
+     "cell": 32,
+     "columns": 4,
+     "first_column": 0,
+     "frames": 4,
+     "feet_y": 31,
+     "loop": true
+    },
+    "hurt": {
+     "file": "root_f01_hurt.png",
+     "elite": "root_f01_hurt_elite.png",
+     "emissive": "root_f01_hurt_emissive.png",
+     "cell": 32,
+     "columns": 6,
+     "first_column": 0,
+     "frames": 6,
+     "feet_y": 31,
+     "loop": false
+    },
+    "death": {
+     "file": "root_f01_death.png",
+     "elite": "root_f01_death_elite.png",
+     "emissive": "root_f01_death_emissive.png",
+     "cell": 32,
+     "columns": 7,
+     "first_column": 0,
+     "frames": 7,
+     "feet_y": 31,
+     "loop": false
+    },
+    "attack": {
+     "file": "root_f01_attack.png",
+     "elite": "root_f01_attack_elite.png",
+     "emissive": "root_f01_attack_emissive.png",
+     "cell": 64,
+     "columns": 9,
+     "first_column": 1,
+     "frames": 8,
+     "feet_y": 47,
+     "loop": false,
+     "key": {
+      "release": 5
+     },
+     "hold": [
+      3,
+      4
+     ]
+    }
+   }
+  }
+ },
+ "fx": {
+  "pool": {
+   "file": "vfx/pool_f01.png",
+   "frame": [
+    48,
+    44
+   ],
+   "frames": 8,
+   "loop": true,
+   "fps": 10,
+   "radius": 20,
+   "anchor": [
+    24,
+    22
+   ],
+   "layer": "ground"
+  },
+  "pool_clear": {
+   "file": "vfx/pool_clear_f01.png",
+   "frame": [
+    56,
+    56
+   ],
+   "frames": 8,
+   "loop": false,
+   "fps": 20,
+   "radius": 20,
+   "anchor": [
+    28,
+    32
+   ],
+   "layer": "ground"
+  },
+  "burst": {
+   "file": "vfx/burst_f01.png",
+   "frame": [
+    80,
+    76
+   ],
+   "frames": 8,
+   "loop": false,
+   "fps": 20,
+   "radius": 28,
+   "anchor": [
+    40,
+    38
+   ],
+   "layer": "air"
+  },
+  "spit": {
+   "file": "vfx/spit_f01.png",
+   "frame": [
+    24,
+    16
+   ],
+   "frames": 4,
+   "loop": true,
+   "fps": 10,
+   "anchor": [
+    15,
+    8
+   ],
+   "points": "east",
+   "layer": "air"
+  },
+  "spit_hit": {
+   "file": "vfx/spit_hit_f01.png",
+   "frame": [
+    36,
+    32
+   ],
+   "frames": 6,
+   "loop": false,
+   "fps": 20,
+   "anchor": [
+    18,
+    16
+   ],
+   "layer": "air"
+  }
+ }
+}

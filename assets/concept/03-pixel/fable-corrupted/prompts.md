@@ -1,0 +1,76 @@
+# fable-corrupted — 타락 3종(사냥개·팽창체·뿌리 입) + 정예 + 효과, 새 화풍 (R75)
+
+2-3 던전 2 첫 조각의 그림. 크기·칸 배치는 이단 5종(fable-heretics, #127)과 같다. 색은 타락 쪽(멍든 보라, 병든 올리브, 뼈색), 외곽선 #19100f.
+색 규칙: 어두운 무광 보라 = 해가 없는 오염 바닥, 밝고 젖은 올리브 = 아픈 것(웅덩이·침·터짐).
+
+- 도구: PixelLab MCP. 이 폴더 생성 126회(버린 것 46회), fable-dungeon2 70회, 합계 196회. 효과(vfx_workbench)는 무료. 다운로드 URL은 적지 않는다(id로 다시 받는다)
+- 레퍼런스(style_image)는 우리 그림만: 몸 south 회전(fable-surface body), 등불여우 south(fable-creatures lamp_fox_f01)
+- 다시 받기: `src/fetch.py <종류> <character id>`(캐릭터 ZIP을 `src/<종류>/`에). 효과 설정은 `src/recipes.json`
+- 다시 만들기: fable-dungeon2 build.py를 먼저(대조 그림의 바닥), 그 뒤 `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy` → Godot `--import`
+- 결과: 시트 `<종류>_f01_<동작>.png`(+ `_elite`, `_emissive`), 효과 `vfx/<이름>_f01.png`, 목록 `corrupted_f01.json`(칸·칸 수·key·hold·anchor·fps),
+  대조 `contact_<종류>.png`(+ `_elite`)와 `contact_vfx.png`(3배, 던전 2 바닥), 모두 1배로 `contact_f01_1x.png`(왼쪽 보통, 오른쪽 정예, 맨 아래 효과), 미리보기 `preview_<종류>.gif`(2배, 남·동·북: 걷기·서기·공격·피격).
+  던전 안 화면은 `../../04-env/fable-dungeon2/stage_f01.png`(`_1x`는 1배)
+
+## 1. 캐릭터 (create_character_pro_flash, low top-down, 6회씩)
+
+| 종류 | character id | 크기·틀·seed | 레퍼런스 |
+|---|---|---|---|
+| hound (g) | ce51caa0-74c5-4b63-8bda-845996bf6f65 | 24, dog, 7 | 등불여우 south |
+| bloated | 0609cf7f-4d89-4eb2-8de0-17933c9ffae9 | 28, mannequin, 1 | 몸 south |
+| root | 56af4533-c972-4879-b5cd-09289a13accd | 28, custom, 1 | 몸 south |
+
+style_options는 셋 다 outline·detail·shading만(color_palette false).
+
+- hound: "wicked corrupted wolf-dog standing on all four legs, muted bruise-violet fur with a pale bone-white muzzle and chest, big pointed ears, two bright yellow-green glowing eyes, white fangs showing, dark legs, scruffy dark violet mane on the neck, thin ragged tail, thick warm dark brown outline, chunky flat shading, big flat colour areas, few colours".
+  팔레트 #19100f #3b1f4d #4a3550 #5f4468 #7a5a82 #9a7ba0 #a39c8c #d8d2c0 #efe8d6 #a9c04e #dce87a
+- bloated: "small chibi bloated corrupted man, short legs and a huge round swollen belly, sickly olive-green skin stretched tight, three big violet pustules on the belly, small drooping bald head sunk between fat shoulders, two small pale empty eyes, open slack mouth, short thick arms hanging, torn dark brown rag around the hips, standing upright facing the viewer, thick warm dark brown outline, chunky flat shading, big flat colour areas, few colours, grim".
+  팔레트 #19100f #3a2a22 #54402f #3b1f4d #5e2d7a #8a5fb0 #b493cf #3e4524 #4f5a2c #6f8f3a #8ea64c #b4bf6e #d6d49a #a39c8c #efe8d6 #5c1010 #8f1a1a
+- root: "root maw, a monstrous carnivorous plant rooted in the ground: one thick short twisted violet-brown root stalk rising from a low clump of thorny roots, on top a big round bulb head split by a wide open mouth full of bone-white teeth, sickly yellow-green glowing throat, no eyes, no arms, no legs, the roots spread flat on the ground at its base, facing the viewer, thick warm dark brown outline, chunky flat shading, big flat colour areas, few colours, menacing".
+  팔레트 #19100f #3a2a22 #54402f #6f5540 #8c6e52 #3b1f4d #5e2d7a #7a3d74 #9c5a8c #b493cf #4f5a2c #6f8f3a #a9c04e #dce87a #a39c8c #d8d2c0 #efe8d6 #5c1010
+
+버린 사냥개 6판(36회): a 3221e87f-b393-4202-95fd-5f331359b91b, b 731ea44c-e98e-4f70-acdc-f00aa9fcfc63, c cdb40cbf-bdd4-48b5-9d5c-cde5a1cd4846,
+d 0ca2a4f6-2aef-4fe0-bda1-0e5ae9a854b8, e ef68395a-a805-4e49-9297-3578caa58726, f 930d322a-e027-4fc4-8102-6723299fe772. 레퍼런스가 사람 몸이거나 없으면 다리가 가늘거나
+잡티가 많았다. 우리 동물을 레퍼런스로 준 f·g에서 얼굴이 또렷해졌고 g를 골랐다(f는 고양이 같음).
+
+## 2. 애니메이션 (animate_character, south·east·north, west = east 반전)
+
+| 종류 | 동작 | 방식 | group id | 비용 |
+|---|---|---|---|---|
+| hound | walk | skeleton-v3, running-6-frames | 0d71fd89-d51e-4314-a8ce-8be0724e6d0c | 9 |
+| hound | attack | skeleton-v3, 직접 쓴 자세 8장(`src/hound_attack_poses.json`) | 735a7d60-b622-4cd4-8e67-27c46cf6fee2 | 9 |
+| hound | hurt | skeleton-v3, move hit, 6장 | c7ad5b8e-d232-49b2-b452-f3549f5eebcd | 9 |
+| hound | death | skeleton-v3, move fall_over, 7장 | c862c613-e16d-4d5d-94e2-b4a3dcb03a29 | 9 |
+| bloated | walk | skeleton-v3, walking-6-frames(stride 0.8, arm_swing 0.5) | bfcab734-fc0d-40b5-8366-7c33e67c1886 | 9 |
+| bloated | hurt | skeleton-v3, taking-punch | 5c79c853-42ca-402d-a924-aa1818be6e85 | 9 |
+| bloated | death | v3 8장(deflate) | 756035c7-4692-4a05-bf63-cb30266b5d3e | 3 |
+| root | 입 모양 | v3 8장 attack_s / attack_e, 2·8번 장의 입만 씀 | 636b6397-24e2-4949-a3ec-46abff285599 / 7e05a1ba-34c2-46ba-b797-ba9dd4bb6f8c | 2 |
+| root | death | v3 8장 | 70c36698-9aab-4cf9-8905-3f3beac37ee6 | 3 |
+
+- deflate: "the swollen body is punctured and collapses straight down like an empty sack: the belly caves in, the head sinks into the shoulders, the legs fold, and it ends as a low flat heap of empty wrinkled green skin and torn brown rags lying on the ground; same colours throughout, no splashes, no effects"
+- root death: "the plant monster dies: the bulb head droops, the stalk bends and goes limp, the head falls to the ground beside the roots and shrivels, then lies flat and still on the roots; same colours throughout, no effects"
+- root attack_s: "the plant monster faces the viewer: the bulb head slowly leans back and its mouth closes while it fills with poison, holds still, then the head snaps forward and the mouth opens wide to spit, then it returns to its first pose; the stalk and the roots on the ground stay in place, same size and colours throughout, nothing leaves the mouth, no effects"(attack_e는 "seen from the side facing right the whole time"로 시작하고 좌우만 적었다)
+- 버림: bloated falling-back-death(9회, 4c950d34-7b2d-482d-81da-cb6f84c33352), root attack_n(1회, a796f1a3-0eca-4a94-9481-a479bc08142d)
+
+## 3. build.py가 만든 것 (장마다 모양이 바뀌지 않게)
+
+- 뿌리 입: 죽음 말고는 모두 첫 그림의 픽셀을 옮긴다. 뿌리는 붙박이고 줄기가 기울고 머리만 움직인다. 동쪽 죽음은 가라앉힌 뒤 생성 장면 하나. 바닥색과 겹치던 갈색 머리는 자주로
+- 팽창체: 부풀기는 첫 그림의 열·줄을 되풀이해 넓힌다(종기와 머리는 픽셀 그대로). 멈춤 두 칸은 밝게 깜박인다. 남쪽 죽음 두 장의 머리는 선 그림의 머리로
+- 사냥개: 등뼈 가시를 찍고 털을 한 단계 밝게. 남쪽 도약의 머리와 북쪽 도약 전체는 선 그림
+- 서기(idle)는 숨쉬기만. 정예는 색만: 사냥개 재색 털·검은 갈기·마른 피 묻은 주둥이(붉은 털은 등불여우로 보였다), 팽창체 보라 살·올리브 종기, 뿌리 입 핏빛 머리. 크기는 게임이 키운다
+- `_emissive`: 이단·보스와 같은 형식(A 255 = 빛남, RGB = 세기). 눈, 종기, 목구멍
+
+## 4. 효과 (vfx_workbench, 무료)
+
+| 이름 | effect id | 칸 | 장·fps |
+|---|---|---|---|
+| pool | 93a40aa6-048f-4e6d-809f-e7dec9a2ad4a | 48x44 | 8, 10, 되풀이 |
+| pool_clear | b8a15499-d640-4b55-8507-a72eac53b35f | 56x56 | 8, 20 |
+| burst | 13c240a7-8424-406d-9fdd-c1c6bbd2378e | 80x76 | 8, 20 |
+| spit | b280a1b9-4675-49e8-af99-dba08f120313 | 24x16 | 4, 10, 되풀이 |
+| spit_hit | d74577e3-b60d-42a9-ad4e-2120aef1e1e2 | 36x32 | 6, 20 |
+
+## 5. 남은 흠
+
+- 사냥개 동쪽 달리기에서 등뼈 가시가 조금 흔들린다
+- 뿌리 입의 남쪽 부풀기는 윤곽이 조금 울퉁불퉁하다. 북쪽은 입이 안 보여 머리 움직임으로만 예고가 읽힌다
+- 팽창체 피격은 몸을 틀어 다른 동작보다 움직임이 크다
