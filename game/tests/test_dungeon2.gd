@@ -11,6 +11,8 @@ const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const SpreadTest := preload("res://tests/test_spread.gd")
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
+## A solo world the build before the second dungeon wrote (format 3: four spread sources, one shrine hurt, spread land, no second entrance).
+const FIXTURE_V3: String = "res://tests/fixtures/saves/r74_world.evw"
 const SEEDS: int = 20
 
 var _nodes: Array[Node] = []
@@ -30,8 +32,10 @@ func run() -> Array[String]:
 	_check_root()
 	_check_elites()
 	_check_views()
+	_check_art_seam()
 	_check_session()
 	await _check_main()
+	await _check_format3()
 	SaveWorldTest._remove_dir(_dir)
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
@@ -191,6 +195,15 @@ func _check_spawns() -> void:
 	a.heretics.clear()
 	var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]), HereticSim.HOUND)
 	check(a.spawn_pack(lead, ps) == 2 and a.alive_heretics() == 3, "a hound comes with two more")
+	var no_deep: PackedInt32Array = []
+	for s: int in range(1, SEEDS + 1):
+		var other: Arena = K.game_arena(DungeonGen.generate2(s), null)
+		var deep: int = 0
+		for c: Vector2i in other.spawn_cells:
+			deep += 1 if other.deep_cells().has(c) else 0
+		if deep < 50:
+			no_deep.append(s)
+	check(no_deep.is_empty(), "every seed has deep spawn tiles, where elites come (too few: %s)" % str(no_deep))
 	var old: Arena = K.game_arena(DungeonGen.generate(1), null)
 	var first_kinds: Dictionary[StringName, bool] = {}
 	for i: int in 200:
@@ -428,6 +441,39 @@ func _check_views() -> void:
 	ArtStyle.fable = was
 
 
+## The corrupted's own manifest (HereticArt.CORRUPTED_MANIFEST, its files relative to its folder) as it will come: here a hound made of the
+## flagellant's rows. With it the new set draws the kind from its own sheets, without the placeholder's colour, shape and sign.
+func _check_art_seam() -> void:
+	var was: bool = ArtStyle.fable
+	var before: Dictionary = HereticArt.manifest()
+	HereticArt._manifest = before.duplicate(true)
+	var kinds: Dictionary = HereticArt._manifest["kinds"]
+	var fx: Dictionary = HereticArt._manifest["fx"]
+	kinds.erase("hound")
+	fx.erase("spit")
+	var like: Dictionary = kinds["flagellant"]
+	var rows: Dictionary = like["anims"]
+	var anims: Dictionary = rows.duplicate(true)
+	anims["attack"] = anims["windup"]
+	HereticArt._add_manifest({"kinds": {"hound": {"anims": anims}, "knife": {}}, "fx": {"spit": fx["flask"]}}, HereticArt.DIR)
+	check(HereticArt.has_kind(HereticSim.HOUND) and not HereticArt.anim_row(HereticSim.KNIFE, "walk").is_empty(), "a kind added, the heretics' own kept")
+	ArtStyle.fable = true
+	var h: HereticSim = HereticSim.new()
+	h.make(HereticSim.HOUND, false)
+	var view: Heretic = Heretic.new()
+	_nodes.append(view)
+	view.show_sim(h)
+	check(view.body.texture.resource_path == HereticArt.DIR + "heretic_flagellant_f01_idle.png" and view.body.modulate == Color.WHITE \
+		and view.rig.scale == Vector2.ONE and not view.kind_sign.visible, "drawn from its own sheet")
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = h.telegraph() + 1
+	view.show_sim(h)
+	check_eq(view.fable_anim, "charge", "its lunge the charge loop")
+	check(HereticArt.texture(HereticArt.text(HereticArt.fx_row("spit"), "file")) != null, "an effect's file too")
+	ArtStyle.fable = was
+	HereticArt._manifest = before
+
+
 ## A session: two maps, no second dungeon, the protocol as it was; its host writes the solo world's second dungeon back.
 func _check_session() -> void:
 	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == 16, "a session has two maps, protocol v16")
@@ -472,8 +518,7 @@ func _quit(main: Main) -> void:
 
 
 ## The format 1 fixture (a world from before the second dungeon) opened offline: it gets its entrance and a fresh second dungeon, F at the seal
-## refuses, the altar's tier 1 opens it, the trip there and back; saved as format 4 and opened again everything stands where it was. The same
-## file cut back to format 3 opens too.
+## refuses, the altar's tier 1 opens it, the trip there and back; saved as format 4 and opened again everything stands where it was.
 func _check_main() -> void:
 	var path: String = SaveStore.new(_dir).world_path("Old")
 	SaveWorldTest._write(path, FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
@@ -500,9 +545,11 @@ func _check_main() -> void:
 	check(below.view_check()["mismatches"] + below.view_check()["overlay_mismatches"] == 0 and below.cave.patches.size() > 0, "it is drawn, its corrupted floor too")
 	check(main.arenas[Config.MAP_DUNGEON2].kinds_on and main.arenas[Config.MAP_DUNGEON2].boss == null, "its arena: the kinds, no boss yet")
 	var stain: Vector2i = below.cave.patches.keys()[0]
-	for e: EditLog.WorldEdit in Purify.edits_for(below.data, [stain] as Array[Vector2i]):
-		below.apply_edit(e)
-	check(not below.cave.patches.has(stain) and below.view_check()["overlay_mismatches"] == 0, "a purified tile is drawn clean")
+	var corrupted: int = Purify.corrupted_count(below.data)
+	main.apply_purify(below, Purify.channel_done(below.data, stain), "channel", stain, main.player)
+	check(not below.cave.patches.has(stain) and Purify.corrupted_count(below.data) < corrupted and below.view_check()["overlay_mismatches"] == 0,
+		"its floor can be purified like the ash, and is drawn clean")
+	await await_frames(2)
 	var mined: String = below.data.content_hash()
 	main.travel(Config.MAP_SURFACE)
 	check_eq(Aim.feet_cell(main.player.sim_position), Aim.feet_cell(DungeonGen.arrival_below(way)), "back up: in front of the second entrance")
@@ -512,16 +559,67 @@ func _check_main() -> void:
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var s: WorldSave.Saved = WorldSave.read(bytes)
 	check(s.ok() and bytes.decode_u16(4) == 4 and s.maps.size() == 3 and s.maps[Config.MAP_DUNGEON2].content_hash() == mined, "saved as format 4 with its three maps: %s" % s.error)
-	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes)
-	var v3: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V3, 3))
-	check(v3.ok() and v3.fitted.is_empty() and v3.maps.size() == 2 and v3.spread != null, "a format 3 file reads, without a second dungeon: %s" % v3.error)
-	SaveWorldTest._write(SaveStore.new(_dir).world_path("Three"), SaveWorldTest.rebuild(sections, WorldSave.TAGS_V3, 3))
 	var again: Main = await _open(["--world=Old", "--test-no-spawns"])
 	check(SurfaceGen.entrance2_rect(again.world.data) == way and again.world.data.footprints(WorldData.PLACEABLE_ENTRANCE2).size() == 1, "reopened: the entrance where it was")
 	check_eq(again.worlds[Config.MAP_DUNGEON2].data.content_hash(), mined, "the second dungeon as it was left")
 	check_eq(again.world.data.rare_zone.center, rare, "the rare zone did not move")
 	_quit(again)
-	var three: Main = await _open(["--world=Three", "--test-no-spawns"])
-	check_eq(three.worlds[Config.MAP_DUNGEON2].data.content_hash(), DungeonGen.generate2(three.world.data.world_seed).content_hash(),
-		"a format 3 world opened: a fresh second dungeon")
-	_quit(three)
+
+
+static func corrupted_by(d: WorldData, zone: int) -> int:
+	return d.layers[WorldData.Layer.CORRUPTION].count(zone)
+
+
+## The format 3 fixture opened offline: its spread goes on as saved beside the new source. The seal broken, the second entrance spreads and the
+## miner digs at a root below; saved and opened again, the land it took, the five sources and the corrupted below are as they were.
+func _check_format3() -> void:
+	var old: PackedByteArray = FileAccess.get_file_as_bytes(FIXTURE_V3)
+	var v3: WorldSave.Saved = WorldSave.read(old)
+	if not check(old.decode_u16(4) == 3 and v3.ok() and v3.fitted.is_empty() and v3.maps.size() == 2 and v3.spread.sources.size() == 4,
+			"the format 3 fixture reads exactly, without a second dungeon: %s %s" % [v3.error, " ".join(v3.fitted)]):
+		return
+	var path: String = SaveStore.new(_dir).world_path("Three")
+	SaveWorldTest._write(path, old)
+	var main: Main = await _open(["--world=Three", "--spread-fast", "--test-no-spawns"])
+	var sp: CorruptionSpread = main.spread
+	var kept: bool = sp.sources.size() == 5 and sp.clock == v3.spread.clock
+	for i: int in 4:
+		kept = kept and sp.sources[i].rng.state == v3.spread.sources[i].rng_state and sp.sources[i].hp == v3.spread.sources[i].hp \
+			and sp.sources[i].rect.position == v3.spread.sources[i].cell
+	check(kept and sp.sources[1].hp == Config.ASH_SHRINE_HP - 20, "its four sources and clock go on as saved")
+	var below: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	check(sp.sources[4].zone == CorruptionSpread.ENTRANCE2_ZONE and not sp.active(sp.sources[4]) \
+		and below.data.content_hash() == DungeonGen.generate2(v3.world_seed).content_hash(), "a fresh fifth, sealed, and a fresh second dungeon")
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
+	main.world.altar_tier_changed()
+	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 6:
+		main._physics_process(1.0 / 60.0)
+	var taken: int = corrupted_by(main.world.data, CorruptionSpread.ENTRANCE2_ZONE)
+	check(taken >= 5, "open, the second entrance spreads in play (%d tiles)" % taken)
+	# below: a root a real pickaxe swing of the miner digs at, an elite hound
+	main.spawn("miner")
+	main.travel(Config.MAP_DUNGEON2)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var t: Vector2i = Aim.feet_cell(main.player.sim_position) + Vector2i(1, 1)
+	var root: HereticSim = a.spawn_heretic(Arena.spawn_feet(t), HereticSim.ROOT)
+	var hound: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spawn_cells[0]), HereticSim.HOUND, true)
+	main.player.aim_sector = Aim.sector(root.pos - main.player.sim_position, main.player.aim_sector)
+	main._on_action_impact(Mining.PICKAXE, RigData.Anim.PICKAXE, t)
+	check(a.stat("roots_dug") == 1 and root.max_hp() - root.hp >= root.num_i("dig_damage"), "the miner's swing digs at the root (hp %d)" % root.hp)
+	root.hp = 7
+	hound.hp = 31
+	main.travel(Config.MAP_SURFACE)
+	var land: PackedByteArray = main.world.data.layers[WorldData.Layer.CORRUPTION].duplicate()
+	var state: int = sp.sources[4].rng.state
+	main.save_now("test")
+	_quit(main)
+	var again: Main = await _open(["--world=Three", "--test-no-spawns"])
+	check(again.world.data.layers[WorldData.Layer.CORRUPTION] == land and again.world.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size() == Config.ASH_ZONE_COUNT,
+		"reopened: the spread land and the small shrines as they were")
+	check(again.spread.sources.size() == 5 and again.spread.sources[4].rng.state == state and again.spread.active(again.spread.sources[4]) \
+		and again.spread.sources[4].zone == CorruptionSpread.ENTRANCE2_ZONE, "the second entrance's source too, open")
+	var found: PackedStringArray = []
+	for h: HereticSim in again.arenas[Config.MAP_DUNGEON2].heretics:
+		found.append("%s %s %d %s" % [h.kind, h.elite, h.hp, h.pos])
+	check_eq(found, PackedStringArray(["root false 7 %s" % root.pos, "hound true 31 %s" % hound.pos]), "and the corrupted below")
+	_quit(again)
