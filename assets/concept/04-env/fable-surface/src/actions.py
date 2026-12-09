@@ -101,6 +101,7 @@ CHOICE = {
     "hurt": {"south": "fa_hurt3_s", "east": "fa_hurt3_e", "north": "fa_hurt3_n"},
     "death": {"south": "fa_death2_s", "north": "fa_death2_n"},
     "axe": {"south": "fa_axe2_s", "east": "fa_axe2_e"},
+    "magic": {"south": "fa_magic4_s", "north": "fa_magic4_n"},  # 2nd round: no light on the body (the user: the shape changed)
 }
 # Which generated frames (1 = the first after the start picture) play at each column, so the contact lands on the column
 # config.gd expects (0-based: pickaxe / hoe / sickle / axe / magic / throw 3, sword 4, watering 5, bow 6). Missing = 1..n.
@@ -298,8 +299,9 @@ def strip_effects(im, outlined_min=0.35, warm_min=5):
     return im
 
 
-# The healing light is the magic action's own picture, so its pale glow stays.
-KEEP_EFFECTS = {"magic"}
+# The healing light is the magic action's own picture, so its pale glow stays: east only (a small orb at the hand). South and
+# north were redrawn without light (fa_magic*_s/_n 2nd round): the old wings and burst covered the body and changed its shape.
+KEEP_EFFECTS = {("magic", "east")}
 CHEEK = (243, 174, 148)  # #f3ae94: on the body only the cheeks (the pasted head brings them back)
 STEEL = (166, 168, 170)  # #a6a8aa
 TOOLS = {"pickaxe", "hoe", "sickle", "sword", "axe", "bow"}
@@ -361,8 +363,8 @@ def keep_body(im, min_size=100):
     return im
 
 
-def clean(anim, f, st):
-    if anim in KEEP_EFFECTS:
+def clean(anim, f, st, face=""):
+    if (anim, face) in KEEP_EFFECTS:
         return f
     f = drop_ground(drop_white(strip_effects(f)), st)
     if anim in POSES:
@@ -425,7 +427,7 @@ def action_rows(anim):
             logs.append((name, "MISSING"))
             continue
         cells, d = to_cells(raw_frames(name, face), st)
-        locked, log = head_lock(st, cells[1:], max_miss=MAX_MISS.get(anim, 0.5), cleaner=lambda f: clean(anim, f, st), clear_above=anim in POSES)
+        locked, log = head_lock(st, cells[1:], max_miss=MAX_MISS.get(anim, 0.5), cleaner=lambda f: clean(anim, f, st, face), clear_above=anim in POSES)
         locked = [keep_body(f) if anim in POSES else drop_specks(drop_outlines(f)) for f in locked]
         order = RETIME.get(anim, {}).get(face) or list(range(1, n + 1))
         played = [locked[k - 1] for k in order]
@@ -458,7 +460,7 @@ def try_row(anim, face, name):
     its number), on grass."""
     st = Image.open(ACT / f"start64_{face}.png").convert("RGBA")
     cells, d = to_cells(raw_frames(name, face), st)
-    locked, log = head_lock(st, cells[1:], max_miss=MAX_MISS.get(anim, 0.5), cleaner=lambda f: clean(anim, f, st), clear_above=anim in POSES)
+    locked, log = head_lock(st, cells[1:], max_miss=MAX_MISS.get(anim, 0.5), cleaner=lambda f: clean(anim, f, st, face), clear_above=anim in POSES)
     seq = [st] + [drop_specks(drop_outlines(f)) for f in locked]
     g = Image.new("RGBA", (65 * len(seq), 64), (92, 120, 64, 255))
     for i, f in enumerate(seq):
