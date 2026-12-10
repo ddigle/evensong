@@ -13,6 +13,10 @@ swing whose arms cross the chest scores low even when nothing was redrawn. redra
 head's and the torso's pixels that differ from the rest picture at the pose's offset and lie outside the arms, the tool and their outline (their
 places alone, rig.cover(), not the finished picture). It has to be 0. covered: the torso core's share under arms and tool.
 idle: the same against the idle sheet's first picture. light: pixels of the healing light's colours (#f2c94c #ffe8a0 and paler) in the body sheet.
+
+swing() holds what "redrawn" cannot see. travel: how far the tool's metal moves from the frame before the hit to the hit frame (px). front: the shirt
+front and belt pixels that show, frame by frame, facing south (12 standing: an arm in the tunic's colour across the chest reads as another torso).
+hidden: the pixels of the tool hand (of 4) under a class mark drawn over the body, frame by frame, where it is not 0.
 """
 import sys
 from pathlib import Path
@@ -110,28 +114,68 @@ def redrawn(folder):
     out, total = [], 0
     for anim, (n, _, first) in ANIMS.items():
         for row, face in enumerate(FACES):
-            head, torso = (rig.grid(p[face]) for p in (rig.P.HEAD, rig.P.TORSO))
+            torso = rig.grid(rig.P.TORSO[face])
             bad = [0, 0]
             most = 0
             for i, p in enumerate(poses.ANIMS[anim][face]):
                 f = frame(folder, anim, row, first + i)
                 pose = p.get("lie", p)
                 if "px" in p:  # lying: turned back upright first (rig.lying)
-                    f = {(y - 10, 38 - x): c for (x, y), c in f.items()}
+                    ax, ay = p["at"]
+                    f = {(y - ay - 10, 38 - x + ax): c for (x, y), c in f.items()}
                 cover = rig.cover(face, pose)
                 t = rig.move(torso, *pose.get("t", (0, 0)))
-                h = rig.move(head, *(pose.get("h") or pose.get("t", (0, 0))))
-                if p.get("head_up"):  # the head is not turned yet: looked for in the frame as drawn
-                    up = rig.move(head, 4, 8)
-                    bad[0] += sum(1 for q, c in up.items() if f.get((q[1] - 10, 38 - q[0])) != rig.RGB[c])
-                    h = {(y - 10, 38 - x): c for (x, y), c in up.items()}
-                else:
-                    bad[0] += sum(1 for q, c in h.items() if q not in cover and f.get(q) != rig.RGB[c])
+                h = rig.move(rig.skull(face, pose), *(pose.get("h") or pose.get("t", (0, 0))))
+                bad[0] += sum(1 for q, c in h.items() if q not in cover and f.get(q) != rig.RGB[c])
                 bad[1] += sum(1 for q, c in t.items() if q not in cover and q not in h and f.get(q) != rig.RGB[c])
                 most = max(most, 100 * sum(1 for q in t if q in cover) // len(t))
             total += sum(bad)
             out.append(f"{anim:8} {face:5}  frames {n}  redrawn head {bad[0]} torso {bad[1]}  covered torso up to {most}%")
     out.append(f"total redrawn {total}")
+    return out
+
+
+HIT = {"pickaxe": 3, "hoe": 3, "sickle": 3, "axe": 3, "sword": 4}
+MARKS = {"paladin_shield": FACES, "herbalist_pouch": FACES, "miner_pickaxe": ["north"], "archer_bow": ["north"]}  # the faces where it is over the body
+HELD = {("pickaxe", "miner_pickaxe"), ("bow", "archer_bow")}  # in the hand, not drawn as a mark (rig_data.gd HELD_SIGNATURE)
+
+
+def swing(folder):
+    sys.path.insert(0, str(SRC))
+    import poses
+    import rig
+    out = []
+    front = {rig.RGB[c] for c in "UVXab"}
+
+    def metal(p):
+        name, at, angle, *kw = p["tool"]
+        m = [q for q, c in rig.turned(rig.TOOLS[name], at, angle, **(kw[0] if kw else {})).items() if c in "1234"]
+        return sum(x for x, _ in m) / len(m), sum(y for _, y in m) / len(m)
+    for a, i in HIT.items():
+        row = []
+        for face in FACES:
+            (x0, y0), (x1, y1) = (metal(poses.ANIMS[a][face][k]) for k in (i - 1, i))
+            row.append(f"{face} {((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5:4.1f}")
+        out.append(f"{a:8} travel into the hit  " + "  ".join(row))
+    for a, (n, _, first) in ANIMS.items():
+        if a != "death":
+            out.append(f"{a:8} south front  " + " ".join(f"{sum(1 for c in frame(folder, a, 0, first + i).values() if c in front):2}" for i in range(n)))
+    for a in ("sword", "pickaxe", "hoe", "axe", "sickle", "watering", "bow"):
+        side = "l" if a == "bow" else "r"
+        for mark, faces in MARKS.items():
+            im = Image.open(Path(folder) / f"sig_{mark}_f01.png").convert("RGBA")
+            for face in faces if (a, mark) not in HELD else []:
+                row = []
+                for p in poses.ANIMS[a][face]:
+                    (tx, ty), (sx, sy), h = p.get("t", (0, 0)), rig.SHOULDER[face][side], p.get(side)
+                    hand = rig.arm(h if isinstance(h, list) else [(sx + tx, sy + ty), h])[1] if isinstance(h, (tuple, list)) else {}
+                    if p.get(side + "z") == "back":  # what the body hides itself does not count
+                        _, head, torso = rig.compose(face, p)
+                        hand = [q for q in hand if q not in head and q not in torso]
+                    x0 = FACES.index(face) * 32
+                    row.append(sum(1 for x, y in hand if 0 <= x - tx < 32 and 0 <= y - ty < 32 and im.getpixel((x0 + x - tx, y - ty))[3]))
+                if any(row):
+                    out.append(f"{a:8} {face:5} hidden by {mark}  " + " ".join(map(str, row)))
     return out
 
 
@@ -144,6 +188,6 @@ if __name__ == "__main__":
         del args[i:i + 2]
     game = REPO / "game" / "art" / "fable"
     s, l = measure(args[0] if args else game)
-    r = [] if args else ["# redrawn pixels (has to be 0)"] + redrawn(game) + [""]
+    r = [] if args else ["# redrawn pixels (has to be 0)"] + redrawn(game) + ["", "# the swing, the shirt front, the tool hand under a class mark"] + swing(game) + [""]
     out.write_text("\n".join(r + ["# the worst frame of each row (src/measure.py)"] + s + ["", "# every frame"] + l) + "\n", encoding="utf8", newline="\n")
     print("\n".join(r + s))

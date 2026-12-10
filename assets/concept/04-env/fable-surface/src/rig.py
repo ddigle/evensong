@@ -178,14 +178,31 @@ def water(x, y0, y1, n, phase=0):
     return out
 
 
-def lying(face, at=(0, 0), head_up=False, **pose):
-    """The standing picture turned a quarter clockwise (the head to the right), its lowest row on the feet row. head_up: the head not down yet."""
-    c, head, torso = compose(face, pose, head=not head_up)
-    check(c, head, torso)
-    out = move({(38 - y, x + 10): q for (x, y), q in c.items()}, *at)
-    if head_up:
-        out.update(move(head, 4 + at[0], 8 + at[1]))
+def water_away(x, y, n):
+    """Facing north: the water leaves the rose at (x, y), arcs up and falls on the tile in front, just over the hair. n 0..3: the first drops, the
+    full stream twice (its drops run on), the last splash."""
+    out = {}
+    for k in range(16):
+        f = (k + n % 2 * 0.5) / 12  # 0 = the rose, 1 = the ground
+        if f <= [0.45, 1, 1, 0][n]:
+            px, py = round(x - 8 * f), round(y + 3 * f - 20 * f * (1 - f))
+            out |= {(px, py): "x", (px, py + 1): "w"} if k % 2 else {}
+            out |= {(px - 1, py + 2): "w"} if k % 4 == 2 else {}
+    for i, (dx, dy) in enumerate([(0, 1), (-3, 0), (3, 0), (-5, -1), (-2, 2), (2, 2)][:[0, 3, 6, 4][n]]):
+        out[(x - 8 + dx, y + 2 + dy)] = "xw"[i % 2]
     return out
+
+
+def lying(face, at=(0, 0), **pose):
+    """The standing picture turned a quarter clockwise (the head to the right), its lowest row on the feet row."""
+    c, head, torso = compose(face, pose)
+    check(c, head, torso)
+    return move({(38 - y, x + 10): q for (x, y), q in c.items()}, *at)
+
+
+def skull(face, pose):
+    """The head's grid: one per direction, the eyelids down with eyes="shut"."""
+    return grid(P.SHUT.get(face, P.HEAD[face]) if pose.get("eyes") == "shut" else P.HEAD[face])
 
 
 def arm(points):
@@ -219,9 +236,9 @@ def put(c, la, soft=False, outline=True):
     c.update(la)
 
 
-def compose(face, pose, head=True, body=True):
+def compose(face, pose, body=True):
     """One frame: {(x, y): letter}, and the masks (head, torso) as drawn places. body False: the arms and the tool alone."""
-    g = dict(t=(0, 0), h=None, legs="stand", lo=(0, 0), r=None, l=None, rz=None, lz=None, tool=None, z="mid", over=(), under=())
+    g = dict(t=(0, 0), h=None, legs="stand", lo=(0, 0), r=None, l=None, rz=None, lz=None, tool=None, z="mid", over=(), under=(), eyes="open")
     unknown = set(pose) - set(g)
     assert not unknown, unknown
     g.update(pose)
@@ -285,13 +302,13 @@ def compose(face, pose, head=True, body=True):
     if body:
         c.update(torso)
     draw("mid")
-    skull = move(grid(P.HEAD[face]), hx, hy)
-    if head and body:
-        c.update(skull)
+    top = move(skull(face, pose), hx, hy)
+    if body:
+        c.update(top)
     draw("front")
     for la in g["over"]:
         c.update(la)
-    return c, skull, torso
+    return c, top, torso
 
 
 def cover(face, pose):

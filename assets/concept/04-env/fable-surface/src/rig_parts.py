@@ -55,6 +55,12 @@ HEAD = {
                        "..AACCCCAA.."]),
 }
 
+# the eyelids down (lying): the same head, only the eyes' pixels differ. The back of the head has none
+SHUT = {
+    "south": (10, 14, HEAD["south"][2][:4] + ["AKILIIIMMIA.", "ACIIAAMMAJA."] + HEAD["south"][2][6:]),
+    "east": (10, 14, HEAD["east"][2][:4] + ["ACgCICCIIIA.", "ACgCIhIAKMA."] + HEAD["east"][2][6:]),
+}
+
 # the torso without arms, its own outline all round: y 22..28 (28 = the hem's outline)
 TORSO = {
     "south": (11, 22, [".ARRKKJRA.",
@@ -179,19 +185,14 @@ CAN = {
                      "....qqrr.qq.",
                      ".....rs...qt",
                      "..........t."]),
-    "front": ((4, 0), ["..ssss..",
-                       ".s....s.",
-                       ".qsssss.",
-                       "qpqqqqqr",
-                       "qpqqqqrr",
-                       "qpqttqrr",
-                       ".qqttrr."]),
-    "pour": ((4, 0), [".ssssss.",
-                      "s.qqqr.s",
-                      ".qsssss.",
-                      "qpssssrr",
-                      "qpqqqqrr",
-                      ".qqqqrr.",
-                      "..qqqr..",
-                      ".ttttts."]),
+    # seen from behind, the spout away from us and up (north); held by the handle at its left
+    "away": ((1, 4), ["....tt...",
+                      "....qp...",
+                      "....qq...",
+                      ".sssqpqs.",
+                      "s.qpqqqr.",
+                      "s.qpqqqrr",
+                      ".sqpqqqrr",
+                      "..qpqqrr.",
+                      "...qrrs.."]),
 }
