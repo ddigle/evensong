@@ -583,7 +583,7 @@ func on_edit(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 	_edits_since_tick += 1
 	if _edits_since_tick <= EDIT_LINES_PER_TICK:
-		s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, w.data.content_hash().left(12)])
+		s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, s.edit_hash_text(w.data)])
 
 
 ## Every tick: the edits past EDIT_LINES_PER_TICK since the last one as one line, with the map this client is on as they left it.

@@ -666,8 +666,7 @@ func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFA
 	s.note_edit(world_edit, map)
 	if quiet:
 		return
-	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map,
-		w.data.content_hash().left(12)])
+	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map, s.edit_hash_text(w.data)])
 
 
 # --- requests (M2b) --------------------------------------------------------------------------

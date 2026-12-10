@@ -35,6 +35,12 @@ const EAST_STAND_LOW: Vector2i = Vector2i(41, 16)
 class CaptureSession:
 	extends NetSession
 	var wire: Array[Array] = []
+	## The log lines ("event text"), as NetSession.log_event prints them (audit 12-11 #62 reads the edit lines).
+	var logged: Array[String] = []
+
+	func log_event(event: String, text: String) -> void:
+		logged.append("%s %s" % [event, text])
+		super(event, text)
 
 	func send_world(peer: int, payload: PackedByteArray) -> void:
 		wire.append([peer, "world", payload])
@@ -143,6 +149,7 @@ func run() -> Array[String]:
 	await _check_malicious_mining()
 	await _check_same_tick_mining()
 	await _check_map_flow()
+	await _check_edit_line_hash()
 	_check_phantom_wall_prediction()
 	_check_prediction_maps()
 	return failures
@@ -282,6 +289,32 @@ func _check_bot_waitmap() -> void:
 	for i: int in 4:
 		bot.step()
 	check_eq(bot.step().dir, Vector2i(0, 1), "it gives up after its limit")
+
+
+## Audit 12-11 #62: an edit's log line on the host and on a client carries the map's hash only in a session test (--net-out: the real
+## sessions read it); otherwise "-" (an md5 of the whole map for each edit cost a purification of 50 edits a frame on every machine).
+func _check_edit_line_hash() -> void:
+	var r: HostRig = _host_rig()
+	await await_frames(1)
+	var a: ClientRig = _client_rig(100, "cleric")
+	r.host.on_hello(100, NetProtocol.encode_hello(NetProtocol.class_index("cleric")))
+	_tick(r)
+	_deliver(r, a)
+	if not check(a.s.active and a.s.local != null, "edit lines: A joined"):
+		return
+	for out: String in ["", "user://net_test/edit_lines"]:
+		r.s.options.net_out = out
+		a.s.options.net_out = out
+		var cell: Vector2i = Vector2i(58 + out.length() % 3, 52)
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, cell, 1), Config.MAP_SURFACE)
+		_deliver(r, a)
+		var want: String = " world=-" if out.is_empty() else " world=" + r.surface.data.content_hash().left(12)
+		var host_line: String = r.s.logged.back() if not r.s.logged.is_empty() else ""
+		var client_line: String = ""
+		for line: String in a.s.logged:
+			client_line = line if line.begins_with("edit ") else client_line
+		check(host_line.begins_with("edit ") and host_line.ends_with(want) and client_line.ends_with(want) and a.surface.data.content_hash() == r.surface.data.content_hash(),
+			"edit lines %s: '%s' on the host, '%s' on the client" % ["with --net-out" if not out.is_empty() else "in play", host_line, client_line])
 
 
 # --- rigs ------------------------------------------------------------------------------------------
