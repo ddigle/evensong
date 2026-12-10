@@ -4527,7 +4527,8 @@ func _check_shop_net() -> void:
 ## the translucent veil darker than the icon; the resource bar's frame ring 6..3 px above the slots, its fill (buff amber) for 50
 ## of 100 and the ivory tick at the archer's signature minimum (30)); 2-3 (R73, in place of M9a's rust frame): a refused key draws its
 ## reason in pale rust (e57f61) inside the 14 rows over the bar's frame (the 12 px line and its rim) and changes no other pixel; then the herbalist's herb pips (healing red, one per herb)
-## and, with skills off (a session until M9c), nothing drawn there at all.
+## and, with skills off (a session until M9c), nothing drawn there at all. Playtest 12-11 (night-12): the archer holds no bow, so slot 2's
+## icon is dim (its bright pixels darker than the icon's); with the bow in hand they are the icon's.
 func _check_skills_hud() -> void:
 	world.lighting.set_evening(false)
 	_look_at(Vector2i(400, 400))
@@ -4564,6 +4565,7 @@ func _check_skills_hud() -> void:
 		SkillIcons.MAPS[&"arrow_rain"]]
 	var want: Dictionary[Vector2i, Color] = {}
 	var veiled: Array[Vector2i] = []
+	var fan_px: Dictionary[Vector2i, Color] = {}  # playtest 12-11: slot 2's icon, dim without the bow
 	var veil_rows: int = 7
 	for slot: int in 4:
 		var o: Vector2i = Vector2i(x0 + slot * 20, top)
@@ -4581,6 +4583,8 @@ func _check_skills_hud() -> void:
 					var q: Vector2i = o + Vector2i(3 + mx, 3 + my)
 					if slot == 0 and my + 3 < 2 + veil_rows:
 						veiled.append(q)
+					elif slot == 1:
+						fan_px[q] = ItemIcons.PALETTE[line[mx]]
 					else:
 						want[q] = ItemIcons.PALETTE[line[mx]]
 		if slot == 0:
@@ -4597,6 +4601,7 @@ func _check_skills_hud() -> void:
 						var gp: Vector2i = o + Vector2i(13 + gx, 11 + gy) + (Vector2i.ONE if pass_i == 0 else Vector2i.ZERO)
 						want[gp] = dark if pass_i == 0 else ivory
 						veiled.erase(gp)
+						fan_px.erase(gp)
 	# The resource bar: the ring of its frame, the fill for 50 of 100 (38 of 76 px) and the ivory tick at 30 (x 22).
 	var bar_at: Vector2i = Vector2i(x0 + 1, top - 5)
 	var bar_px: int = 0
@@ -4641,6 +4646,22 @@ func _check_skills_hud() -> void:
 	if bad > 0 or veil_not_darker > 0 or line_px < 40 or line_stray > 0 or save_all:
 		_save(got, "skills_hud_got.png")
 		_save(got_line, "skills_hud_refused_got.png")
+	# Playtest 12-11: slot 2 dim without the bow (every bright icon pixel darker), as drawn with the bow in hand.
+	var dim_bright: int = 0
+	var dim_not_darker: int = 0
+	for q3: Vector2i in fan_px:
+		if _brightness(fan_px[q3]) <= _brightness(dark) + 0.01:
+			continue
+		dim_bright += 1
+		if _brightness(got.get_pixelv(q3)) >= _brightness(fan_px[q3]):
+			dim_not_darker += 1
+	Main.give_start_weapon(p)
+	p.inventory.select(Config.START_WEAPON_SLOT)
+	hud.canvas.queue_redraw()
+	var got_bow: Image = await _capture()
+	var bad_bow: int = _count_wrong(got_bow, fan_px)
+	if dim_not_darker > 0 or bad_bow > 0 or save_all:
+		_save(got_bow, "skills_hud_bow_got.png")
 	# The herbalist: five healing herbs = five lit pips of twelve (5 x 2, 1 px apart).
 	var herb: Player = Player.new()
 	herb.setup(world.data, "herbalist", Vector2(400, 400))
@@ -4678,9 +4699,11 @@ func _check_skills_hud() -> void:
 	hud.free()
 	p.free()
 	herb.free()
-	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d refusal_line=%d (stray %d) herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d" % [
-		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, line_px, line_stray, pips.size(), bad2, lit_beyond, off_diff]
-	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and line_px >= 40 and line_stray == 0 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
+	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d refusal_line=%d (stray %d) herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d dim=%d (not darker %d) bow_pixels=%d bow_mismatches=%d" % [
+		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, line_px, line_stray, pips.size(), bad2, lit_beyond, off_diff,
+		dim_bright, dim_not_darker, fan_px.size(), bad_bow]
+	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and line_px >= 40 and line_stray == 0 and bad2 == 0 and lit_beyond == 0 and off_diff == 0 \
+			and dim_bright >= 5 and dim_not_darker == 0 and fan_px.size() > 20 and bad_bow == 0:
 		print("EVENSONG_RENDER skills_hud ok %s" % line2)
 	else:
 		_fail("skills_hud", line2)

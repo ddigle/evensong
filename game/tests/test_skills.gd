@@ -1138,6 +1138,21 @@ func _check_hud_rules() -> void:
 	p.skills.resource = 40
 	var k3: String = hud.skills_key()
 	check(not k1.is_empty() and k1 != k2 and k2 != k3, "the row redraws for a cooldown, a refusal, the meter")
+	# Playtest 12-11 (night-12): R is dim without the meter for its cost and flashes when it comes ready; 2 is dim without the sword in hand.
+	p.skills.resource = 0
+	hud.skills_key()
+	check(Hud.skill_dim(p, Skills.Slot.SIGNATURE), "R with an empty meter: dim")
+	p.skills.resource = Skills.signature_cost("paladin")
+	var ready_key: String = hud.skills_key()
+	check(not Hud.skill_dim(p, Skills.Slot.SIGNATURE) and hud._r_flash_until > Time.get_ticks_msec(), "at its cost: bright, and it flashes")
+	hud._r_flash_until = 0
+	check(hud.skills_key() != ready_key, "the flash's end redraws the row")
+	Main.give_start_weapon(p)
+	p.inventory.select(Config.START_WEAPON_SLOT)
+	check(Skills.held_stack(p) != null and Skills.held_stack(p).id == Combat.class_weapon("paladin") and not Hud.skill_dim(p, Skills.Slot.WEAPON),
+		"the sword in hand: 2 is bright")
+	p.inventory.select(0 if Config.START_WEAPON_SLOT != 0 else 1)
+	check(Hud.skill_dim(p, Skills.Slot.WEAPON) and not Hud.skill_dim(p, Skills.Slot.IDENTITY), "another slot in hand: 2 is dim, 1 is not")
 	p.skills_on = false
 	check(hud.skills_key().is_empty(), "skills off (a session until M9c): no row")
 
