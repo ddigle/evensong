@@ -44,6 +44,7 @@ func run() -> Array[String]:
 	await _check_stun_stops_telegraph()
 	await _check_upgrade_refusals()
 	await _check_upgrade_flow()
+	await _check_upgrade2_flow()
 	await _check_boss_late_join()
 	await _check_boss_traffic()
 	await _check_v13_refused()
@@ -833,12 +834,12 @@ func _check_upgrade_refusals() -> void:
 	m.op_budget = NetMember.OP_BUDGET_MAX
 	r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, up))
 	check(progress.altar_tier == 1 and m.player.inventory.count_of(Config.BOSS_RELIC) == 1, "at the bench with a relic: tier 1, one relic spent")
-	var tier_max: int = m.refused(Crafting.WHY_TIER_MAX)
+	var tier_past: int = m.refused(Crafting.WHY_TIER_PAST)
 	var rate: int = m.refused("rate")
 	m.op_budget = NetMember.OP_BUDGET_MAX
 	for k: int in 20:
 		r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, up))
-	check(m.refused(Crafting.WHY_TIER_MAX) - tier_max == Config.NET_OP_BURST and m.refused("rate") - rate == 20 - Config.NET_OP_BURST
+	check(m.refused(Crafting.WHY_TIER_PAST) - tier_past == Config.NET_OP_BURST and m.refused("rate") - rate == 20 - Config.NET_OP_BURST
 		and m.player.inventory.count_of(Config.BOSS_RELIC) == 1 and progress.altar_tier == 1,
 		"twenty more in one burst: %d refused at tier 1, the rest past the budget, nothing spent" % Config.NET_OP_BURST)
 	_free_rig(r)
@@ -893,8 +894,107 @@ func _check_upgrade_flow() -> void:
 	_tick(r, 4)
 	arch.action = null
 	_tick(r, 2)
-	check(hm(r, arch).refused(Crafting.WHY_TIER_MAX) == 1 and arch.s.local.player.inventory.count_of(Config.BOSS_RELIC) == 1
+	check(hm(r, arch).refused(Crafting.WHY_TIER_PAST) == 1 and arch.s.local.player.inventory.count_of(Config.BOSS_RELIC) == 1
 		and progress.altar_tier == 1, "the archer's at tier 1: refused, its relic kept")
+	_free_rig(r)
+
+
+## 2-3 (● gameplay-design §7 R79): a client raises a tier-1 altar with the saint's relic: the corruption at the new light's edge goes on the host and
+## on the client standing on the surface, as edits (flashed there, the ring shown); one in the dungeon gets the tier at once and the clean land
+## with the surface when it comes up; a joiner has both. Refused and kept: the saint's relic at tier 0, the altar being carried.
+func _check_upgrade2_flow() -> void:
+	var r: Rig = _rig(CLERIC)
+	var data: WorldData = r.surface.data
+	var bench: Vector2i = data.altar_rect.position + Vector2i(-1, 6)
+	put_bench(r, bench)
+	var mid: Vector2i = Aim.feet_cell(data.altar_center_px())
+	var ash: Array[Vector2i] = []
+	for x: int in range(10, 18):
+		for y: int in range(-6, 7):
+			var c0: Vector2i = mid + Vector2i(x, y)
+			if data.terrain_at(c0) == Terrain.GRASS and data.can_set_terrain(c0, Terrain.ASH):
+				r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, c0, 1), Config.MAP_SURFACE)
+				r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c0, Terrain.ASH), Config.MAP_SURFACE)
+				ash.append(c0)
+	var pal: Client = _join(r, 101, PALADIN, Arena.spawn_feet(bench + Vector2i(1, 1)))
+	var arch: Client = _join(r, 102, ARCHER, Arena.spawn_feet(bench + Vector2i(3, 1)))
+	_down(r, arch, r.dungeon.arrival_point())
+	var m: NetMember = hm(r, pal)
+	m.player.inventory.add(Config.SAINT_RELIC, 1)
+	m.inventory_dirty = true
+	_tick(r, 4)
+	var up: int = Crafting.index_of(Config.ALTAR_UPGRADE2)
+	var progress: WorldProgress = r.host.world_progress()
+	m.op_budget = NetMember.OP_BUDGET_MAX
+	r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, up))
+	check(m.refused(Crafting.WHY_TIER_LOW) == 1 and progress.altar_tier == 0 and m.player.inventory.count_of(Config.SAINT_RELIC) == 1,
+		"the saint's relic at tier 0: refused, kept")
+	progress.raise_altar()
+	r.host._altar_raised(m, Crafting.recipe(Config.ALTAR_UPGRADE), Crafting.Outcome.new())
+	_tick(r, 4)
+	var was: Rect2i = data.altar_rect
+	data.altar_rect = Rect2i()  # as while it is carried
+	m.op_budget = NetMember.OP_BUDGET_MAX
+	r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, up))
+	data.altar_rect = was
+	check(m.refused(Crafting.WHY_ALTAR_CARRIED) == 1 and progress.altar_tier == 1 and m.player.inventory.count_of(Config.SAINT_RELIC) == 1,
+		"the altar carried: refused, kept")
+	var want: Array[Vector2i] = CorruptionSpread.cleanse_cells(data, 2)
+	var before: int = Purify.corrupted_count(data)
+	var flashes: int = pal.s.client.purify_flashes
+	var bad: int = pal.s.bad_messages + arch.s.bad_messages
+	check(want.size() > 40 and want.size() < ash.size(), "some of the %d ash tiles in the new light's reach (%d)" % [ash.size(), want.size()])
+	var told: Array[Array] = []
+	for w: GameWorld in [r.surface, pal.surface]:
+		w.altar_raised.connect(func(tier: int, cleansed: int) -> void: told.append([tier, cleansed]))
+	pal.s.logged.clear()
+	var edits_before: int = r.s.log_for(Config.MAP_SURFACE).size()
+	pal.action = NetBot.Action.new()
+	pal.action.op = Main.craft_request(up)
+	_tick(r, 4)
+	pal.action = null
+	_tick(r, 4)
+	check(progress.altar_tier == 2 and m.player.inventory.count_of(Config.SAINT_RELIC) == 0, "at tier 1: raised, the relic spent")
+	check(before - Purify.corrupted_count(data) == want.size() and CorruptionSpread.cleanse_cells(data, 2).is_empty(), "the host's land is clean")
+	check(host_lines(r, "cleanse ").size() == 1 and host_lines(r, "altar tier=2 radius_tiles=12 radius_px=192").size() == 1, "logged as one line each")
+	check(pal.s.client.progress.altar_tier == 2 and pal.surface.safe_zone.radius == 192.0 and pal.surface.altar.tier == 2, "the client: tier 2, 12 tiles")
+	check_eq(pal.surface.data.content_hash(), data.content_hash(), "its surface = the host's")
+	var sent: int = r.s.log_for(Config.MAP_SURFACE).size() - edits_before
+	var listed: int = 0
+	var rest: PackedStringArray = []
+	for line: String in pal.s.logged:
+		listed += 1 if line.begins_with("edit ") else 0
+		if line.begins_with("edits "):
+			rest.append(line)
+	check(sent > SessionClient.EDIT_LINES_PER_TICK and listed == SessionClient.EDIT_LINES_PER_TICK, "%d edits in a tick: %d with a line each" % [sent, listed])
+	check_eq(rest, PackedStringArray(["edits unlisted=%d map=0 index=%d world=%s" % [sent - listed, edits_before + sent - 1, data.content_hash().left(12)]]),
+		"the others as one, the client's surface the host's")
+	check(pal.s.client.purify_flashes - flashes == want.size() and pal.surface.raise_view != null, "its tiles flashed and the ring ran there")
+	check(r.surface.raise_view != null, "and on the host's screen")
+	check_eq(told, [[2, want.size()], [2, want.size()]], "both HUDs are told the tier and the tiles cleansed")
+	check(arch.s.client.progress.altar_tier == 2 and pal.s.bad_messages + arch.s.bad_messages == bad, "the one below: the tier, no edit it cannot place")
+	r.host.move_to_map(hm(r, arch), Config.MAP_SURFACE)
+	for i: int in 8 + r.delay:
+		_tick(r)
+	check_eq(arch.surface.data.content_hash(), data.content_hash(), "up again: the host's clean surface")
+	var late: Client = _join(r, 104, MINER)
+	check(late.s.client.progress.altar_tier == 2 and late.surface.data.content_hash() == data.content_hash() and late.surface.raise_view == null,
+		"a joiner after it: tier 2 and the clean land, no ring")
+	# silver at the anvil, whatever the tier: made and worn by a client
+	for x2: int in Config.ANVIL_FOOTPRINT.x:
+		r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, bench + Vector2i(1 + x2, 3), WorldData.PLACEABLE_ANVIL), Config.MAP_SURFACE)
+	m.player.inventory.add(&"ore_silver", 6)
+	m.player.teleport(Arena.spawn_feet(bench + Vector2i(1, 2)))
+	for k: int in 6:
+		m.op_budget = NetMember.OP_BUDGET_MAX
+		r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, Crafting.index_of(&"ingot_silver")))
+	m.op_budget = NetMember.OP_BUDGET_MAX
+	r.host.run_frame(m, craft_frame(Config.MAP_SURFACE, Crafting.index_of(&"armor_t2")))
+	var slot: int = SessionHost.slot_with(m.player.inventory, &"armor_t2")
+	check(slot >= 0 and m.player.inventory.count_of(&"ore_silver") == 0, "a client's silver armour at the host's anvil")
+	check_eq(Gear.equip(m.player.inventory, slot), "", "worn")
+	_tick(r, 4)
+	check(pal.s.local.player.inventory.armor != null and pal.s.local.player.inventory.armor.id == &"armor_t2", "its own machine has it on")
 	_free_rig(r)
 
 
@@ -944,7 +1044,7 @@ func _check_boss_late_join() -> void:
 	check_eq(relic_holder.player.inventory.count_of(Config.BOSS_RELIC), 1, "the paladin got its relic")
 	var progress: WorldProgress = r.host.world_progress()
 	progress.raise_altar()
-	r.host._altar_raised(relic_holder, Crafting.recipe(Config.ALTAR_UPGRADE))
+	r.host._altar_raised(relic_holder, Crafting.recipe(Config.ALTAR_UPGRADE), Crafting.Outcome.new())
 	_tick(r, 3)
 	var after: Client = _join(r, 105, CLERIC)
 	check(after.s.client.progress.altar_tier == 1 and after.s.client.progress.boss_defeated, "a joiner after both: tier 1 and the flag on its welcome")
@@ -994,10 +1094,10 @@ func _check_boss_traffic() -> void:
 	_free_rig(r)
 
 
-## A version 13 hello is refused (and a 15). M13b: v15 is this build's: 13, 14 and 16 are refused. 2-2c: v16 is: 14, 15 and 17 are.
+## A version 13 hello is refused (and a 15). M13b: v15 is this build's: 13, 14 and 16 are refused. 2-2c: v16 is: 14, 15 and 17 are. R79: v17 is: 15, 16 and 18 are.
 func _check_v13_refused() -> void:
 	var r: Rig = _rig(CLERIC)
-	for v: int in [14, 15, 17]:
+	for v: int in [15, 16, 18]:
 		var peer: int = 160 + v
 		r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(PALADIN), v))
 		var msgs: Array[Array] = r.s.take_for(peer)

@@ -146,6 +146,8 @@ extends Node2D
 ## print as EVENSONG_BOSS lines). The HUD's boss bar shows while the local player stands in its room and it is awake (_show_boss_bar).
 ## The relic bench's altar upgrade (Crafting, craft_row with the world's progress) raises the world's altar tier: the surface world rebuilds
 ## its light and its altar's picture (GameWorld.altar_tier_changed), the rules that read the safe zone follow it. --test-boss,
+## 2-3 (● gameplay-design §7 R79): the raise to tier 2 also cleans the new light's land (the craft's edits, _altar_raised); every raise shows
+## (GameWorld.show_altar_raise: here, on a session's host and on its clients) and the HUD says it (_on_altar_raised).
 ## --test-boss-hp, --test-boss-attack, --test-pillar-hits and --test-altar-tier set scenes up (screenshots, tests); the bot's aimboss,
 ## bossfight and waitboss read the boss through _bot_tick.
 ## M13a (offline; a session saves nothing until M13b, the flags refuse it): --world=<name> opens a saved world (core/world_save.gd) or makes
@@ -314,6 +316,7 @@ func _ready() -> void:
 	world.add_child(prayer_view)
 	world.move_child(prayer_view, world.entities.get_index())  # M10a: the prayer circle (the surface's altar)
 	world.altar_moved.connect(_on_altar_moved)
+	world.altar_raised.connect(_on_altar_raised)  # 2-3: here or, in a session, by anyone
 	worlds[Config.MAP_SURFACE] = world
 	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
 	if session_flags.host or session_flags.join:
@@ -1297,7 +1300,7 @@ func step_spread() -> void:
 	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
 	if _spread_noted or hud == null:
 		return
-	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from (the highest tier's)
+	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
 	for c2: Vector2i in spread.newest:
 		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
@@ -1521,22 +1524,42 @@ func _ready_for_saint(options: CliOptions) -> void:
 		_sync_surface_arena()
 	if current_map != Config.MAP_DUNGEON2:
 		travel(Config.MAP_DUNGEON2)
-	ready_kit(player)
+	ready_kit(player, options.boss2_gear)
 
 
-## 2-3: `p` in tier-1 gear (Config.BOSS2_TEST_KIT beside it), its weapon in hand and its armour on.
-static func ready_kit(p: Player) -> void:
+## R79: --altar2 (offline): a tier-1 altar, the player at a relic bench near it with Config.ALTAR2_TEST_KIT, corruption at the tier-2 light's
+## edge (core/altar2_start.gd).
+func _start_altar2(options: CliOptions) -> void:
+	if world_progress() == null or not world.data.altar_rect.has_area():
+		return
+	if options.test_altar_tier < 0:
+		world_progress().altar_tier = maxi(world_progress().altar_tier, 1)
+		world.altar_tier_changed()
+	var at: Vector2i = Altar2Start.set_up(world)
+	_sync_surface_arena()
+	for id: StringName in Config.ALTAR2_TEST_KIT:
+		player.inventory.add(id, Config.ALTAR2_TEST_KIT[id])
+	if at.x >= 0:
+		player.teleport(Arena.spawn_feet(at))
+		camera.follow()
+	print("EVENSONG_ALTAR test at=%d,%d tier=%d corrupted=%d" % [at.x, at.y, world_progress().altar_tier, Purify.corrupted_count(world.data)])
+
+
+## 2-3: `p` in tier-1 gear (Config.BOSS2_TEST_KIT beside it), its weapon in hand and its armour on. R79: or in silver (`gear`: Config.READY_GEAR).
+static func ready_kit(p: Player, gear: String = "iron") -> void:
 	var inv: Inventory = p.inventory
-	var weapon: StringName = &"%s_t1" % Combat.class_weapon(p.class_id())
+	var suffix: String = Config.READY_GEAR[gear][0]
+	var armor: StringName = Config.READY_GEAR[gear][1]
+	var weapon: StringName = StringName(String(Combat.class_weapon(p.class_id())) + suffix)
 	var kit: Dictionary[StringName, int] = Config.BOSS2_TEST_KIT.duplicate()
 	kit[weapon] = 1
 	if inv.armor == null:
-		kit[&"armor_t1"] = 1
+		kit[armor] = 1
 	for id: StringName in kit:
 		inv.add(id, maxi(kit[id] - inv.count_of(id), 0))
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
-		if st != null and st.id == &"armor_t1" and inv.armor == null:
+		if st != null and st.id == armor and inv.armor == null:
 			Gear.equip(inv, i)
 	for i: int in inv.size():
 		var st: ItemStack = inv.stack_at(i)
@@ -2286,6 +2309,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 		return  # M10a
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
+	hud.crafting.surface = world.data if world != null else null
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -2324,30 +2348,63 @@ func _check_crafting() -> void:
 
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
-## host (it checks the station, the recipe, the inputs and the room; the inventory it sends back shows it).
+## host (it checks the station, the recipe, the inputs and the room; the inventory it sends back shows it). 2-3: a refused one says why on the
+## HUD (NamesKo.craft_refusal; in a session what this machine can see of it: the request still goes, the host decides).
 func craft_row(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
+	var surface: WorldData = world.data if world != null else null
+	var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), surface)
+	if not why.is_empty():
+		hud.note_again(NamesKo.craft_refusal(r, why))
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		return
-	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress())
+	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress(), surface)
 	if o.ok() and r.is_upgrade():
-		world.altar_tier_changed()  # M12a: the world's altar went up a tier
-		var lit_out: int = _sync_surface_arena()  # M12b: the heretics the wider light reached walk out of it
-		print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d (recipe=%s)" % [WorldProgress.tier_of(world.data),
-			Config.ALTAR_TIER_RADIUS_TILES[WorldProgress.tier_of(world.data)], lit_out, r.id])
-		var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
-		if way2.has_area() and WorldProgress.tier_of(world.data) == Config.ENTRANCE2_TIER and hud != null:
-			hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
+		_altar_raised(r, o)
 	elif o.ok():
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
 	hud.crafting.refresh()
+
+
+## The offline world's altar went up a tier by upgrade `r`: its light and picture, 2-3 (● R79) the land its craft `o` cleans, the surface's
+## arena, and the moment itself (GameWorld.show_altar_raise).
+func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
+	world.altar_tier_changed()  # M12a: the world's altar went up a tier
+	for e: EditLog.WorldEdit in o.edits:
+		world.apply_edit(e)
+	if not o.cleansed.is_empty():
+		world.purify_view.flash(o.cleansed)
+		purified += o.cleansed.size()
+	var lit_out: int = _sync_surface_arena()  # M12b: the heretics the wider light reached walk out of it
+	var tier: int = WorldProgress.tier_of(world.data)
+	print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d cleansed=%d (recipe=%s)" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier],
+		lit_out, o.cleansed.size(), r.id])
+	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
+	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
+		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
+	world.show_altar_raise()
+
+
+## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
+## closes so the moment is seen.
+func _on_altar_raised(tier: int, cleansed: int) -> void:
+	if hud == null:
+		return
+	if cleansed > 0:
+		hud.note(NamesKo.altar_cleansed(cleansed))
+	hud.note(NamesKo.altar_raised(tier))
+	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
+		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
+	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
+			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
+		close_crafting()
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
@@ -3379,6 +3436,8 @@ func _apply_test_options(options: CliOptions) -> void:
 			_sync_surface_arena()
 		player.teleport(world.arrival_point(Config.MAP_DUNGEON2))
 		camera.follow()
+	elif options.altar2:
+		_start_altar2(options)
 	if options.test_select > 0:
 		player.inventory.select(options.test_select - 1)
 	if options.test_inventory:

@@ -9,6 +9,8 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"axe": "도끼", &"holy_light": "성광",
 	&"sword_t1": "쇠 검", &"bow_t1": "쇠 활", &"holy_light_t1": "쇠 성광", &"pickaxe_t1": "쇠 곡괭이", &"sickle_t1": "쇠 낫",
 	&"armor_t1": "쇠 갑옷", &"armor_rare": "희귀 갑옷",
+	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
+	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -53,6 +55,42 @@ const CLASSES: Dictionary[String, String] = {
 
 static func class_name_of(id: String) -> String:
 	return CLASSES.get(id, id)
+
+
+## 2-3: what the HUD says when a craft is refused (Crafting.WHY_*; a class's recipe: craft_refusal).
+const CRAFT_REFUSALS: Dictionary[String, String] = {
+	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "가방에 자리가 없습니다",
+	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다",
+	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
+	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단 지도자의 성유물이 필요합니다",
+	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
+	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요",
+}
+const CRAFT_REFUSED_ANY: String = "지금은 만들 수 없습니다"
+
+
+## The HUD's words for a craft of `r` refused for `why` (never the English log string).
+static func craft_refusal(r: Crafting.Recipe, why: String) -> String:
+	if r != null and not r.classes.is_empty() and why == r.class_refusal():
+		var who: PackedStringArray = []
+		for id: String in r.classes:
+			who.append(class_name_of(id))
+		return "%s만 만들 수 있습니다" % "·".join(who)
+	return CRAFT_REFUSALS.get(why, CRAFT_REFUSED_ANY)
+
+
+## 2-3 (● R79): the altar went up to tier `tier`.
+static func altar_raised(tier: int) -> String:
+	return "제단이 %d단계가 되었습니다 · 빛이 %d칸까지 닿습니다" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier]]
+
+
+## 2-3 (● R79): `cells` corrupted tiles of the new light and its edge went clean.
+static func altar_cleansed(cells: int) -> String:
+	return "새 빛이 오염된 땅 %d칸을 씻어 냈습니다" % cells
+
+
+## 2-3 (● R79): what the silver armour does, said when it is first put on (no item has a description on screen).
+const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
 
 
 ## 2-3 (● gameplay-design §8 R73 table): the fifteen skills' names (Skills.ALL ids).

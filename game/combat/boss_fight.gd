@@ -137,6 +137,8 @@ class Circle:
 	var born: int = 0
 	## 2-3: the saint's scatter: it leaves a corruption pool where it lands.
 	var pool: bool = false
+	## R79: of the scatter its call waits for: when it lands, the saint calls (_step_circles).
+	var call: bool = false
 
 	func left() -> int:
 		return maxi(telegraph - age, 0)
@@ -710,6 +712,9 @@ func _start_saint_attack(t: Player, players: Array[Player]) -> void:
 		total += w
 	if total <= 0:
 		return
+	if call_waits():
+		begin_attack(BossSim.Attack.SCATTER, t, players)  # ● R79: whatever the weights (and --test-boss-attack) say
+		return
 	var roll: int = rng.randi_range(1, total)
 	var pick: int = BossSim.Attack.SCATTER
 	for i: int in weights.size():
@@ -720,6 +725,18 @@ func _start_saint_attack(t: Player, players: Array[Player]) -> void:
 	if BossSim.SAINT_ATTACKS.has(test_attack):
 		pick = test_attack
 	begin_attack(pick, t, players)
+
+
+## 2-3 (● gameplay-design §9 R79 "절반이 되면 흩뿌리기를 먼저 한 번 하고 나서 부른다"): in phase 2 the saint has not called yet and no scatter of its
+## call is on its way: its next attack is that scatter (one that put no circle down is tried again). Nothing is stored: the reset, the way home and
+## its death end it with the circles and the phase.
+func call_waits() -> bool:
+	if not saint() or sim.phase < 2 or sim.adds_called:
+		return false
+	for c: Circle in circles:
+		if c.call and not c.erupted:
+			return false
+	return true
 
 
 ## Starts attack `a` at player `t` (tests call it directly): it faces `t` and stands for the telegraph. A volley's bolt directions and the
@@ -794,6 +811,7 @@ func targets_by_threat(players: Array[Player], most: int) -> Array[Player]:
 func _place_scatter(t: Player, players: Array[Player]) -> void:
 	var a: int = BossSim.Attack.SCATTER
 	var n: int = sim.own_i("phase2_circles") if sim.phase >= 2 else BossSim.attack_int(a, "circles")
+	var for_call: bool = call_waits()
 	var spots: Array[Vector2] = []
 	for q: Player in targets_by_threat(players, n):
 		spots.append(q.sim_position)
@@ -820,6 +838,7 @@ func _place_scatter(t: Player, players: Array[Player]) -> void:
 		c.damage = BossSim.attack_int(a, "damage")
 		c.born = _now()
 		c.pool = true
+		c.call = for_call
 		circles.append(c)
 	count("scatter_circles", spots.size())
 
@@ -1051,8 +1070,8 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 ## `amount` of damage on the boss by the player with node instance id `by` (every path of the arena): asleep it wakes first; exposed it
 ## takes Config.BOSS exposed_damage_pct; threat for `by`; phase 2 at its threshold; dead at 0. Walking home to reset, nothing lands.
 ## Returns the damage dealt. 2-3 (● R77): the saint with its feet on a corruption pool takes Config.BOSS2 pool_damage_pct of it (at least 1),
-## whatever the blow (a swing, a shot, a skill, poison, a pillar's debris).
-func hit(amount: int, by: int = 0) -> int:
+## whatever the blow (a swing, a shot, a skill, poison). ● R79: but a pillar's debris lands whole (`whole`: no pool takes anything off).
+func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 	if sim == null or not sim.open_to_hits() or amount <= 0:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
@@ -1060,7 +1079,7 @@ func hit(amount: int, by: int = 0) -> int:
 	var dealt: int = amount
 	if sim.exposed():
 		dealt = ceili(amount * sim.own("exposed_damage_pct") / 100.0)
-	if warded():
+	if not whole and warded():
 		var kept: int = maxi(ceili(dealt * sim.own("pool_damage_pct") / 100.0), 1)
 		count("warded_hits")
 		count("warded_damage", dealt - kept)
@@ -1190,12 +1209,12 @@ func _tick_poison() -> void:
 
 
 ## Phase 2 (Config.BOSS phase2_hp_pct): the faster cadence and the bigger volley from now, and phase2_adds heretics called once this fight
-## at the first spots around it they can stand on in its room.
+## at the first spots around it they can stand on in its room. ● R79: the saint makes one scatter first (call_waits) and calls when it lands.
 func _enter_phase2() -> void:
 	sim.phase = 2
 	count("phase2")
 	if saint():
-		_call_corrupted()
+		note("phase 2")
 		return
 	var called: int = 0
 	if not sim.adds_called:
@@ -1212,7 +1231,8 @@ func _enter_phase2() -> void:
 	note("phase 2 adds=%d" % called)
 
 
-## 2-3 (● R77): the saint's call, once a fight: phase2_roots roots, each out of its own pool still on its room's floor (the first laid first; not
+## 2-3 (● R77, R79: the tick the scatter before it lands): the saint's call, once a fight: phase2_roots roots, each out of its own pool still on
+## its room's floor (the first laid first; not
 ## two in one spot), and phase2_adds bloated ones round it like the leader's heretics.
 func _call_corrupted() -> void:
 	if sim.adds_called:
@@ -1227,7 +1247,9 @@ func _call_corrupted() -> void:
 		for r: Vector2 in rooted:
 			apart = apart and r.distance_to(pool.pos) >= ROOT_GAP_PX
 		if apart and room.holds(pool.pos) and Movement.can_stand(data, pool.pos):
-			sim.adds.append(a.spawn_heretic(pool.pos, &"root").id)
+			var root: HereticSim = a.spawn_heretic(pool.pos, &"root")
+			root.cooldown = Config.SAINT_ROOT_RISE_TICKS
+			sim.adds.append(root.id)
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
 	var called: int = 0
@@ -1240,7 +1262,7 @@ func _call_corrupted() -> void:
 			called += 1
 	count("adds", called)
 	count("adds_rooted", rooted.size())
-	note("phase 2 bloated=%d roots=%d pools=%d" % [called, rooted.size(), a.pools.size()])
+	note("called bloated=%d roots=%d pools=%d" % [called, rooted.size(), a.pools.size()])
 
 
 ## 2-3: the saint's ground goes (it died, went home, reset): its circles, beams and pools, the bloated ones and roots it called, up, lying dead or
@@ -1557,10 +1579,12 @@ func _step_circles(players: Array[Player]) -> void:
 	if circles.is_empty():
 		return
 	var lasting: Array[Circle] = []
+	var calls: bool = false
 	for c: Circle in circles:
 		c.age += 1
 		if not c.erupted and c.age >= c.telegraph:
 			c.erupted = true
+			calls = calls or c.call
 			count("eruptions")
 			for p: Player in players:
 				if p.vitals.alive() and p.sim_position.distance_to(c.pos) <= c.radius \
@@ -1572,6 +1596,8 @@ func _step_circles(players: Array[Player]) -> void:
 		if c.age < c.telegraph + c.show:
 			lasting.append(c)
 	circles = lasting
+	if calls and sim.alive():
+		_call_corrupted()  # R79: its pools lie now
 
 
 ## 2-3: scatter circle `c` landed: a corruption pool lies there (Arena.add_pool, marked the saint's: none past Config.BOSS2 pools_max).
@@ -1708,7 +1734,7 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 		var amount: int = maxi(ceili(sim.hp_max * sim.own("debris_damage_pct") / 100.0), 1)
 		var was_exposed: int = sim.exposed_ticks
 		sim.exposed_ticks = 0  # the debris's own damage is not raised by the exposure it brings
-		hit(amount, p.broken_by)
+		hit(amount, p.broken_by, true)
 		sim.exposed_ticks = was_exposed
 		if sim.alive():
 			force_stun(sim.own_i("debris_stun_ticks"))

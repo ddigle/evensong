@@ -234,7 +234,7 @@ func put_room(r: Rig, door_open: bool) -> void:
 # --- the wire (protocol v8) --------------------------------------------------------------------------------------------
 
 func _check_m7_codec() -> void:
-	check_eq(NetProtocol.VERSION, 16, "protocol version 16 (M7c: 8; M7-rf: 9, the floor piece layer; M8b: 10, the shop; M9c: 11, the skills; M10b: 12, the prayer; M11c: 13, the creatures; M12c: 14, the boss; M13b: 15, the characters; 2-2c: 16, the village)")
+	check_eq(NetProtocol.VERSION, 17, "protocol version 17 (M7c: 8; M7-rf: 9, the floor piece layer; M8b: 10, the shop; M9c: 11, the skills; M10b: 12, the prayer; M11c: 13, the creatures; M12c: 14, the boss; M13b: 15, the characters; 2-2c: 16, the village; R79: 17, the altar's tier 2)")
 	check_eq(NetProtocol.CODE_COUNT, 180, "the frame is still one byte (180 codes)")
 	var cases: Array[NetProtocol.InputFrame] = []
 	var d: NetProtocol.InputFrame = _op(NetProtocol.Op.DEMOLISH, Config.MAP_DUNGEON, Vector2i(-3, 700))

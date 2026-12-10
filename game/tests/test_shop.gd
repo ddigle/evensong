@@ -18,13 +18,14 @@ extends "res://tests/base_test.gd"
 const SOLD: Array[StringName] = [&"potion_healing", &"potion_buff", &"holy_water", &"torch", &"ore_copper", &"sword_t1",
 	&"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1", &"hide_worn", &"meat", &"ore_iron"]
 const GEAR: Array[StringName] = [&"sword_t1", &"bow_t1", &"holy_light_t1", &"pickaxe_t1", &"sickle_t1", &"armor_t1"]
-## M11b: repairs beyond the gear he sells.
-const RARE_REPAIRS: int = 1
+## M11b: repairs beyond the gear he sells (2-3: the six silver pieces').
+const RARE_REPAIRS: int = 7
 ## Never bought (written out): money, the basic tools, seeds, placeables, build pieces, holy water, the debug-only items.
 const NOT_BOUGHT: Array[StringName] = [&"money", &"pickaxe", &"hoe", &"sickle", &"watering_can", &"sword", &"bow",
 	&"holy_light", &"axe", &"seed_healing", &"seed_buff", &"seed_poison", &"torch", &"alchemy_table", &"workbench", &"anvil",
 	&"relic_bench", &"storage_chest", &"stone_wall", &"door", &"stone_floor", &"lantern", &"holy_water", &"stone_block",
-	&"herb_clump", &"snare", &"armor_rare"]
+	&"herb_clump", &"snare", &"armor_rare", &"ore_silver", &"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2",
+	&"sickle_t2", &"armor_t2"]
 const BIG: int = 1 << 40
 
 
