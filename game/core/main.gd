@@ -2075,20 +2075,50 @@ func _show_build_ghost() -> void:
 	_ghost_ticks += 1
 	var st: ItemStack = player.inventory.selected_stack()
 	var piece: StringName = st.id if st != null and Building.is_piece(st.id) else &""
-	if piece.is_empty() or not player.aim_active or not player.vitals.alive() or player.carrying_altar \
-			or player.ui_locked or player.action_anim >= 0:
+	# playtest (craft-2): a station or the chest shows where its footprint would go too (WorldItems.place_rect_from).
+	var station: int = WorldItems.placeable_in(player.inventory, player.inventory.selected) if piece.is_empty() else WorldData.PLACEABLE_NONE
+	if not WorldItems.FOOTPRINT_OF.has(station):
+		station = WorldData.PLACEABLE_NONE
+	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.aim_active or not player.vitals.alive() \
+			or player.carrying_altar or player.ui_locked or player.action_anim >= 0:
 		build_ghost.hide_ghost()
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	var key: Array = [cell, piece, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
+	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
+		return
+	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
 		Aim.feet_cell(player.sim_position)]
 	if build_ghost.visible and build_ghost.key == key:
 		return
 	build_ghost.key = key
+	if station != WorldData.PLACEABLE_NONE:
+		_show_station_ghost(w.data, station, cell)
+		return
 	var why: String = Building.refusal(w.data, player.sim_position, piece, cell, player.inventory.count_of(piece),
 		_other_bodies(), [] as Array[Vector2], _other_players())
 	build_ghost.show_at(piece, cell, why.is_empty())
+
+
+## playtest (craft-2): the build ghost of station (or chest) `station` aimed at tile `cell`: where a click puts it (WorldItems.place_rect_from),
+## gold when WorldItems.place_refusal allows it (offline's bodies; a session's host decides), and the tiles that are themselves refused.
+func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
+	var feet: Vector2 = player.sim_position
+	var rect: Rect2i = WorldItems.place_rect_from(station, cell, feet)
+	var bodies: Array[Vector2] = _other_bodies()
+	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
+	var bad: Array[Vector2i] = []
+	bodies.append(feet)
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var t: Vector2i = Vector2i(x, y)
+			var stood_on: bool = false
+			for b: Vector2 in bodies:
+				stood_on = stood_on or Rect2(Vector2(t * Config.TILE), Vector2.ONE * Config.TILE).intersects(Movement.feet_box(b))
+			if stood_on or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
+				bad.append(t)
+	build_ghost.show_station(station, rect, why.is_empty(), bad)
 
 
 # --- M8a: money, the merchant and his shop (offline; M8b: the panel in sessions too) -----------------------------------

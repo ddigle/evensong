@@ -417,6 +417,8 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_NO_ROOM: "둘레에 내려놓을 자리가 없습니다", WorldItems.WHY_BODY: "누가 서 있습니다",
 	WorldItems.WHY_TOO_CLOSE: "같은 것이 너무 가까이 있습니다", WorldItems.WHY_RESERVED: "사람이 나타나는 자리입니다",
 	WorldItems.WHY_WORN: "닳은 장비는 버릴 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
+	# playtest: interact (craft-2)
+	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 마을 밖에 놓으세요",
 	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
 	# The altar (AltarMove, Prayer).
 	AltarMove.WHY_NO_ALTAR: "제단이 없습니다", AltarMove.WHY_SURFACE: "제단은 지상에만 둡니다",

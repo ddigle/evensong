@@ -150,7 +150,9 @@ func _check_altar_and_slots() -> void:
 		var inv: Inventory = Inventory.new()
 		inv.add(id, 1)
 		var why: String = WorldItems.WHY_REACH
-		for step: Vector2i in DungeonGen.STEPS:
+		# playtest (craft-2): from north or south, where the footprint is the one centred on `at` (aimed east or west it runs away from the
+		# placer's feet: WorldItems.place_rect_from, another footprint).
+		for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1)]:
 			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
 				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
 		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
