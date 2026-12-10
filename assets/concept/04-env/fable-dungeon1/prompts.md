@@ -38,7 +38,7 @@
 
 - 바닥 12종: create_1_direction_object 16px 10회, object b103667f-2daf-449b-a607-4282a79b2a85(64장, 고르지 않은 것은 PixelLab에 남아 있다). 쓴 것은 `src/decor_raw/`의 f03 f05 f06 f07 f09 f10 f11 f14 f20 f24 f25 f49. 떨어진 물건으로 보이지 않게 바닥색 쪽으로 24% 눌렀다
 - 32px 소품: create_1_direction_object 10회, object 08f9a216-9643-4421-ab0a-710dd4a348a5(64장). 픽셀은 쓰지 않았다. 벽감이 30px라 24줄 앞면에 안 들어가서 모양만 보고 다시 그렸다
-- 벽 앞면 5종(16x24): 해골 벽감, 뼈를 쌓은 벽감, 무너진 벽감, 두 단 무덤 선반, 찢어진 붉은 천. 아래 줄 다섯은 그 벽에 금이 간 뒤의 모습이다: 벽감과 선반은 무너져 돌로 메워지고 천은 찢겨 나간다(금의 검은 선이 벽감의 검은 구멍에 묻혀서 읽히지 않았다). 바닥 무덤 판석 2종(16x32). 글자와 상징은 없다
+- 벽 앞면 5종(16x24): 해골 벽감, 뼈를 쌓은 벽감, 무너진 벽감, 두 단 무덤 선반, 찢어진 붉은 천. 아래 줄 다섯은 그 벽에 금이 간 뒤의 모습이다: 벽감과 선반은 무너져 돌로 메워지고 천은 찢겨 나간다(금의 검은 선이 벽감의 검은 구멍에 묻혀서 읽히지 않았다). 벽 끝 칸에도 들어가므로 옆 벽을 캐도 그대로 남는다. 바닥 무덤 판석 2종(16x32). 글자와 상징은 없다
 - 바닥 조각은 같은 종류에서 가장 가까운 같은 그림이 가장 먼 것을 고르고 그것과 좌우를 뒤집는다(`DecorView.cave_looks`, 타일만 보므로 어디서나 같다). 4칸 안의 두 조각이 똑같이 보이는 비율은 던전 40개에서 13.6% → 0.6%, 2칸 안은 152쌍 → 0쌍
 - 공통 프롬프트(16px): "tiny flat ground debris for a grim heretic burial cave in a medieval fantasy pixel art game, seen from a front three-quarter top-down view, pixel art, 1px dark brown outline, chunky clustered shading, warm hue-shifted palette of dry brown earth, warm grey ash and bleached bone, lying flat on the ground, no shadow, transparent background"
 - 쓴 항목: "one long thigh bone lying flat", "a few scattered small finger bones", "a small pile of bones with one skull", "a low heap of grey ash with a few bone splinters", "three small brown pebbles", "a cluster of small flat brown stones", "two larger broken grey-brown rocks", "three shards of a broken clay burial urn", "a small animal skull with two horns lying flat", "a lower jaw bone with teeth", "a spine of small bones lying flat"

@@ -67,7 +67,7 @@ const FABLE_CRACK_FACES: Dictionary[int, Texture2D] = {
 const FACE_DECOR: Texture2D = preload("res://art/fable/dungeon1/decor_face_f01.png")
 const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
 ## PROVISIONAL (not in docs; picked by eye in the game): the share of free faces with decor.
-const FACE_DECOR_DENSITY: float = 0.26
+const FACE_DECOR_DENSITY: float = 0.2
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
 
@@ -319,8 +319,7 @@ func redraw_wall(c: Vector2i) -> void:
 	for oy: int in range(-1, 2):
 		_update_overlays(c + Vector2i(0, oy))
 	for oy: int in 2:
-		for ox: int in range(-1, 2):
-			_update_face(c + Vector2i(ox, oy))
+		_update_face(c + Vector2i(0, oy))
 	if patch_layer.get_child_count() > 0:  # 2-3: a wall on the corrupted floor, its face and the rows below it
 		for oy: int in 3:
 			_update_patch(c + Vector2i(0, oy))
@@ -569,17 +568,14 @@ func _update_overlays(c: Vector2i) -> void:
 		cracks[c] = list
 
 
-## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, on a face with a face on both sides, with no torch on
-## its wall and nothing on the tiles beside it (the way out's arch is wider than its footprint).
+## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, with no torch on its wall and nothing on the tiles
+## beside it (the way out's arch is wider than its footprint). The walls beside it do not count: mined, they leave it where it is.
 static func face_decor(p_data: WorldData, c: Vector2i) -> int:
-	if p_data.map_id != Config.MAP_DUNGEON or WangTable.hash01(c.x + 4099, c.y + 8209) >= FACE_DECOR_DENSITY:
+	if p_data.map_id != Config.MAP_DUNGEON or WangTable.hash01(c.x + 4099, c.y + 8209) >= FACE_DECOR_DENSITY or Walls.vertex(p_data, c) != Walls.V_FACE:
 		return -1
-	for x: int in range(-1, 2):
-		var at: Vector2i = c + Vector2i(x, 0)
-		if not p_data.in_bounds(at) or Walls.vertex(p_data, at) != Walls.V_FACE or p_data.get_value(WorldData.Layer.PLACEABLE, at) != 0:
+	for o: Vector2i in [Vector2i(-1, 0), Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, -1)]:
+		if p_data.in_bounds(c + o) and p_data.get_value(WorldData.Layer.PLACEABLE, c + o) != 0:
 			return -1
-	if p_data.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(0, -1)) != 0:
-		return -1
 	var k: float = WangTable.hash01(c.x * 5 + 23, c.y * 3 + 41)
 	for i: int in FACE_DECOR_WEIGHTS.size():
 		k -= FACE_DECOR_WEIGHTS[i]

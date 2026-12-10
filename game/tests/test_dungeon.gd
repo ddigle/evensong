@@ -280,6 +280,7 @@ func _check_cave_decor() -> void:
 	check(before.size() > 20 and cave.faces.size() > 5, "seed 1 has decor (%d on the floor, %d in the faces)" % [before.size(), cave.faces.size()])
 	# One hit on a decorated wall: the same picture's fallen-in look (the sheet's lower row) under the crack, in the old place.
 	var ruined: int = 0
+	var moved_faces: int = 0
 	for c: Vector2i in cave.faces.keys():
 		var wall: Vector2i = c + Vector2i(0, -1)
 		if Walls.hardness(d, wall) == Walls.UNBREAKABLE:
@@ -291,9 +292,14 @@ func _check_cave_decor() -> void:
 		ruined += 1 if cave.faces[c].region_rect == Rect2(whole.position + Vector2(0, whole.size.y), whole.size) and cave.verify()["overlay_mismatches"] == 0 else 0
 		d.set_value(WorldData.Layer.WALL, wall, value)
 		cave.redraw_wall(wall)
-		if cave.faces[c].region_rect != whole:
-			ruined = -1000
-	check(ruined > 5, "%d struck walls' niches have fallen in" % ruined)
+		var pick: int = CaveView.face_decor(d, c)
+		for side: Vector2i in [wall + Vector2i(-1, 0), wall + Vector2i(1, 0)]:
+			value = d.get_value(WorldData.Layer.WALL, side)
+			d.set_value(WorldData.Layer.WALL, side, 0)
+			if cave.faces[c].region_rect != whole or CaveView.face_decor(d, c) != pick:
+				moved_faces += 1
+			d.set_value(WorldData.Layer.WALL, side, value)
+	check(ruined > 5 and moved_faces == 0, "%d struck walls' niches have fallen in; a wall mined beside one leaves it" % ruined)
 	# A torch put down takes its own tile's decor (a grave's: both its tiles) and leaves every other tile's; taken up, all is back.
 	var moved: PackedStringArray = []
 	for y: int in d.size.y:
