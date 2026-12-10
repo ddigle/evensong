@@ -10,7 +10,8 @@
   preview   비교 그림(옛 그림 / 새 그림 / 새 그림 + 맞는 상자, 새 몸 옆, 3배)과 걷기 GIF(2배)
   stats     걷기 안정 수치(tools/art/facestab.py, 머리 쪽 절반이 장마다 바뀌는 비율)
   all       sheets + preview + stats
---copy: 게임에 들어가는 시트를 game/art/fable/로 바이트 복사한다.
+--copy: 게임에 들어가는 시트(지금은 상인뿐)를 game/art/fable/로 바이트 복사한다. 생물 다섯은 f02(build_f02.py)가 게임에 들어가고
+여기서 만드는 f01은 기록으로 남는다.
 
 시트 배치는 옛 것(03-pixel prompts.md 16차, game/actors/creature_view.gd)과 같다: 회전은 한 줄 네 칸(남·동·북·서, 서 = 동 반전),
 걷기는 세 줄(남·동·북) 6장. 칸 맨 아래 줄에 발(걷기는 방향마다 6장 중 가장 낮은 픽셀, 회전은 그림마다), 가로는 방향마다 걷기
@@ -545,7 +546,7 @@ def stats():
 
 
 def copy_to_game():
-    files = [OUT / f"{k}_f01_{s}.png" for k in KINDS for s in ("rotations", "walk")] + [OUT / "merchant_f01_idle.png"]
+    files = [OUT / "merchant_f01_idle.png"]
     for f in files:
         shutil.copyfile(f, GAME / f.name)
         print("copied", f.name, "->", (GAME / f.name).relative_to(REPO))

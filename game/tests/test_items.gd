@@ -378,13 +378,8 @@ func _check_fable_icons() -> void:
 	var old_upgrade: Texture2D = ItemIcons.texture_for(Config.ALTAR_UPGRADE)
 	ArtStyle.fable = true
 	var same_as_old: int = 0
-	var waiting: PackedStringArray = []
 	for id: StringName in ItemDB.ids():
 		var path: String = ItemIcons.fable_path(id)
-		if R79_SILVER.has(id) and not FileAccess.file_exists(path) and not FileAccess.file_exists(src_dir.path_join(path.get_file())):
-			waiting.append(id)  # its picture is made apart (neither file is here yet): the old set's stands in; strict once either is
-			check(ItemIcons.texture_for(id) == old[id], "fable: %s shows the old set's picture until its own comes" % id)
-			continue
 		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
 			continue
 		var src: String = src_dir.path_join(path.get_file())
@@ -399,8 +394,6 @@ func _check_fable_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and def.world_path == def.icon_path:  # the herbs are carried as a picked sprig
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(ArtStyle.DIR + "item_%s_f01.png" % id),
 				"fable: the %s icon is its world picture" % id)
-	if not waiting.is_empty():
-		note("fable icons still to come: %s" % ", ".join(waiting))
 	check_eq(same_as_old, 0, "fable: no item keeps its old icon")
 	check(old_upgrade != null and ItemIcons.texture_for(Config.ALTAR_UPGRADE) == old_upgrade and ItemIcons.texture_for(&"nothing") == null,
 		"fable: a code picture that is no item (the altar upgrade row) keeps its old look, an unknown item has none")

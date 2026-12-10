@@ -21,12 +21,15 @@ FABLE = REPO / "game" / "art" / "fable"
 REF = REPO / "assets" / "concept" / "04-env" / "fable-draft" / "village_front_v01.png"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 NAMES = REPO / "game" / "ui" / "names_ko.gd"
+PIECES = REPO / "assets" / "concept" / "04-env" / "fable-stations"
 S = 16
 
 # Item ids in ItemDB table order (game/items/item_db.gd), each with where its icon comes from:
+#   "piece"       = drawn with the thing that is put down itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
+#   "t2:<base>"   = the base weapon's icon in silver (tier2() below)
 ICONS = {
     "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
     "stone_block": "b56",
@@ -35,7 +38,7 @@ ICONS = {
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
     "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
-    "torch": "a31", "holy_light": "b14",
+    "torch": "piece", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "a25", "potion_poison": "a26",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
@@ -46,11 +49,13 @@ ICONS = {
     "sickle_t1": "t1:sickle",
     "armor_t1": "b39",
     "axe": "b9",
-    "stone_wall": "b55", "door": "a38", "stone_floor": "b41", "lantern": "c26",
+    "stone_wall": "piece", "door": "piece", "stone_floor": "piece", "lantern": "piece",
     "money": "a41",
     "hide_fine": "b48", "hide_worn": "b49", "meat": "b46",
     "snare": "c16", "rare_essence": "a19", "armor_rare": "a53",
     "boss_relic": "a44", "saint_relic": "e0",
+    "ingot_silver": "f27", "sword_t2": "t2:sword", "bow_t2": "t2:bow", "holy_light_t2": "t2:holy_light",
+    "pickaxe_t2": "t2:pickaxe", "sickle_t2": "t2:sickle", "armor_t2": "f22",
 }
 # Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood, the saint relic's bruise violet); not snapped.
 THREAT = {"boss_relic", "saint_relic"}
@@ -71,20 +76,34 @@ PAL = _palette()
 _near = {}
 
 
+def _dist(p, c):
+    return 2 * (p[0] - c[0]) ** 2 + 4 * (p[1] - c[1]) ** 2 + 3 * (p[2] - c[2]) ** 2
+
+
 def nearest(c):
     if c not in _near:
-        _near[c] = min(PAL, key=lambda p: 2 * (p[0] - c[0]) ** 2 + 4 * (p[1] - c[1]) ** 2 + 3 * (p[2] - c[2]) ** 2)
+        _near[c] = min(PAL, key=lambda p: _dist(p, c))
     return _near[c]
 
 
-def snap(im):
+# Silver (R79, gear tier 2): PAL's greys are neutral or warm, so silver sent through them comes out as iron. Its own cool ramp, dark to
+# light, picked from batch f's own colours; the silver things (SILVER_ITEMS) snap to PAL + SILVER.
+SILVER = [(31, 36, 50), (53, 57, 85), (80, 93, 124), (105, 116, 144), (135, 146, 180), (167, 182, 209), (205, 219, 234), (242, 251, 254)]
+SILVER_ITEMS = {"ingot_silver", "armor_t2"}
+
+
+def nearest_silver(c):
+    return min(PAL + SILVER, key=lambda p: _dist(p, c))
+
+
+def snap(im, pick=nearest):
     im = im.copy()
     px = im.load()
     for y in range(im.height):
         for x in range(im.width):
             c = px[x, y]
             if c[3]:
-                px[x, y] = nearest(c[:3]) + (255,)
+                px[x, y] = pick(c[:3]) + (255,)
     return im
 
 
@@ -169,15 +188,81 @@ def tier1(base_id, base):
     return im
 
 
+# Tier 2 (R79, the anvil's 은 weapons): the base icon again, its metal on the SILVER ramp stretched to near white by the icon's own
+# brightest metal (cool blue-white against tier 1's warm ivory-grey and iron's neutral grey), a blade's middle line darker (FULLER),
+# the wooden handle wrapped in slate blue (GRIP), a bow's limbs silver, holy light's rays silver round its gold heart, a few gold
+# fittings (GOLD2); and its own mark: two pale silver stars one over the other at the top left, where tier 1 has one gold one.
+MARK2 = ["..k..", ".kSk.", "kSWSk", ".kSk.", "..k..", ".kSk.", "kSWSk", ".kSk.", "..k.."]
+MARK2_COLOURS = {"k": SILVER[0], "S": SILVER[6], "W": (255, 255, 255)}
+GRIP = [(31, 36, 50), (45, 54, 84), (64, 82, 128), (92, 114, 162), (135, 158, 200)]
+FULLER = {(207, 227, 187): SILVER[4]}
+GOLD2 = {"pickaxe": {(10, 3): (216, 169, 67), (11, 3): (246, 197, 103), (12, 3): (216, 169, 67)},
+         "bow": {(10, 7): (246, 197, 103), (10, 8): (216, 169, 67), (4, 1): (216, 169, 67), (5, 1): (246, 197, 103),
+                 (4, 13): (216, 169, 67), (4, 14): (216, 169, 67)}}
+
+
+def _ramp(ramp, t):
+    return ramp[max(0, min(len(ramp) - 1, int(t * len(ramp))))]
+
+
+def _lum(c):
+    return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+
+
+def _is_metal(c):
+    return _lum(c) >= 42 and _hsv(c[:3])[1] < 0.25
+
+
+def tier2(base_id, base):
+    im = base.copy()
+    px = im.load()
+    top = max([_lum(c) for c in base.get_flattened_data() if c[3] and _is_metal(c)] or [255])
+    for y in range(S):
+        for x in range(S):
+            c = px[x, y]
+            if not c[3]:
+                continue
+            h, s, v = _hsv(c[:3])
+            lum = _lum(c)
+            if base_id == "holy_light":
+                if max(abs(x - 7.5), abs(y - 7.5)) > 2.6:
+                    px[x, y] = _ramp(SILVER, (lum - 60) / 175) + (255,)
+            elif base_id == "bow":
+                px[x, y] = (_ramp(SILVER, (lum + 25) / 185) if lum >= 45 else SILVER[0]) + (255,)
+            elif lum < 42:
+                pass  # the outline stays
+            elif c[:3] in FULLER:
+                px[x, y] = FULLER[c[:3]] + (255,)
+            elif _is_metal(c):
+                px[x, y] = _ramp(SILVER, (lum - 20) / (top - 20) * 0.99) + (255,)
+            elif 0.02 <= h <= 0.12 and not (v > 0.8 and s > 0.45):
+                px[x, y] = _ramp(GRIP, (lum - 25) / 120) + (255,)
+    for q, c in GOLD2.get(base_id, {}).items():
+        px[q] = c + (255,)
+    for my, row in enumerate(MARK2):
+        for mx, ch in enumerate(row):
+            # its dark line only on the empty side, but on holy light over the rays too (silver on silver)
+            if ch in MARK2_COLOURS and (ch != "k" or not px[mx, my][3] or base_id == "holy_light"):
+                px[mx, my] = MARK2_COLOURS[ch] + (255,)
+    return im
+
+
+DERIVED = {"t1:": tier1, "t2:": tier2}
+
+
 def build_one(item, done):
     src = ICONS[item]
+    if src == "piece":
+        return Image.open(PIECES / f"icon_{item}_f01.png").convert("RGBA"), None
     if src == "world":
         return Image.open(FABLE / f"item_{item}_f01.png").convert("RGBA"), FABLE / f"item_{item}_f01.png"
-    if src.startswith("t1:"):
+    if src[:3] in DERIVED:
         base = src[3:]
-        return tier1(base, done[base]), None
+        return DERIVED[src[:3]](base, done[base]), None
     im = raw(src)
-    if item not in THREAT:
+    if item in SILVER_ITEMS:
+        im = snap(im, nearest_silver)
+    elif item not in THREAT:
         im = snap(im)
     if item in NEEDS_OUTLINE:
         im = outline_out(im)
@@ -187,10 +272,10 @@ def build_one(item, done):
 def icons():
     done = {}
     for item in ICONS:
-        if not ICONS[item].startswith("t1:"):
+        if ICONS[item][:3] not in DERIVED:
             done[item], copy_of = build_one(item, done)
     for item in ICONS:
-        if ICONS[item].startswith("t1:"):
+        if ICONS[item][:3] in DERIVED:
             done[item], _ = build_one(item, done)
     for item in ICONS:
         p = OUT / f"{item}_f01.png"
@@ -253,6 +338,32 @@ def sheet(done):
     print("wrote", p.relative_to(REPO))
 
 
+# ---- tier sheet (R79): what a player must tell apart, side by side on HUD slots, 1x (a plain row as in the hotbar) and 6x: per weapon
+# base / tier 1 / tier 2, the ingots and the ores, the three armours; and the same at 1x on the fable grass.
+TIER_ROWS = [["sword", "sword_t1", "sword_t2"], ["bow", "bow_t1", "bow_t2"], ["holy_light", "holy_light_t1", "holy_light_t2"],
+             ["pickaxe", "pickaxe_t1", "pickaxe_t2"], ["sickle", "sickle_t1", "sickle_t2"], ["armor_t1", "armor_t2", "armor_rare"],
+             ["ingot_iron", "ingot_silver", "ingot_copper"], ["ore_iron", "ore_silver", "ore_copper"]]
+
+
+def tier_sheet(done):
+    grass = Image.open(FABLE / "tiles_grass_var_1_f01.png").convert("RGBA")
+    k = 6
+    col = 3 * 18 * k + 18
+    out = Image.new("RGBA", (2 * col + 18, 4 * (18 * k + 12) + 12 + 2 * 24), (30, 28, 26, 255))
+    for i, row in enumerate(TIER_ROWS):
+        for j, item in enumerate(row):
+            out.alpha_composite(slot(done[item], k), (12 + (i % 2) * col + j * 18 * k, 12 + (i // 2) * (18 * k + 12)))
+    y = out.height - 2 * 24
+    for n, item in enumerate(item for row in TIER_ROWS for item in row):  # 1x: the hotbar's row, and dropped on the grass
+        out.alpha_composite(slot(done[item], 1), (12 + n * 18 + (n // 3) * 6, y))
+        g = grass.copy()
+        g.alpha_composite(done[item])
+        out.alpha_composite(g, (13 + n * 18 + (n // 3) * 6, y + 22))
+    p = OUT / "contact_t2_f01.png"
+    out.save(p)
+    print("wrote", p.relative_to(REPO))
+
+
 def copy():
     """Byte copies of the icons into game/art/fable/icons/ (test_items compares md5)."""
     GAME.mkdir(parents=True, exist_ok=True)
@@ -266,5 +377,6 @@ if __name__ == "__main__":
     built = icons()
     if what in ("sheet", "all"):
         sheet(built)
+        tier_sheet(built)
     if "--copy" in sys.argv:
         copy()

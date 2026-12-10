@@ -35,7 +35,7 @@ timeout 300 "$GODOT" --headless --path game --import < /dev/null
 ```bash
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=world < /dev/null        # test_world.gd 하나
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=core,world < /dev/null   # 여럿
-timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /dev/null                       # 전체 (73파일, 약 20분)
+timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /dev/null                       # 전체 (약 25분)
 ```
 
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
@@ -52,7 +52,7 @@ timeout 60 "$GODOT" --headless --path game -- --smoke < /dev/null
 timeout 60 game/build/evensong.console.exe --headless -- --smoke < /dev/null   # 내보낸 빌드
 ```
 
-설정·타일셋·생성 월드 해시·그림·전송 형식·저장을 실제로 확인하고 `EVENSONG_SMOKE ok ... net=v15 checks=537` 한 줄을 찍는다. 하나라도 틀리면 `EVENSONG_SMOKE FAIL ...`, 종료 1. 생성 월드 해시는 지상 `0da8e0d26ded`, 던전 `8dda0ad69ad9`(`world/surface_gen.gd`의 `GOLDEN_HASH`).
+설정·타일셋·생성 월드 해시·그림·전송 형식·저장을 실제로 확인하고 `EVENSONG_SMOKE ok ... net=v<전송 형식> checks=<수>` 한 줄을 찍는다. 하나라도 틀리면 `EVENSONG_SMOKE FAIL ...`, 종료 1. 생성 월드 해시는 지상 `0da8e0d26ded`, 던전 `8dda0ad69ad9`(`world/surface_gen.gd`의 `GOLDEN_HASH`).
 
 ### 내보내기 (Windows release, pck 내장, 콘솔 래퍼)
 
@@ -68,15 +68,19 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 ### 다시 만드는 파일
 
-- 타일셋: `art/tiles/`나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 타일셋: `art/tiles/`, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
-- 새 화풍 생물·순례 상인(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build.py all --copy` → 임포트. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
+- 새 화풍 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
+- 새 화풍 던전 1(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py --copy`(`art/fable/dungeon1/`) → 임포트 → 위 타일셋 명령(`dungeon1_fable.tres`)
+- 새 화풍 보스 1(2-3): `uv run -q --python 3.13 assets/concept/03-pixel/fable-leader/src/build.py --copy`(`art/fable/leader/`) → 임포트. 효과 크기·칸 수가 바뀌면 `combat/leader_art.gd` `FX`도
+- 새 화풍 설비·창고·랜턴·건설 조각(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-stations/src/build.py all --copy`(`art/fable/stations/`) → 임포트. 아이템 아이콘보다 먼저(건설 조각 아이콘이 여기서 나온다)
 - 새 화풍 던전 2·타락 3종(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py --copy`(`art/fable/dungeon2/`) → `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy`(`art/fable/corrupted/`) → 임포트 → 위 타일셋 명령(`dungeon2_fable.tres`). 칸·기준점은 `corrupted_f01.json`, 효과 크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도. 기록은 각 폴더 prompts.md
 - 새 화풍 아이템 아이콘(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → 임포트(`art/fable/icons/<id>_f01.png`, 채집물 그림을 바꿨으면 그 뒤에). 대조표의 기존 아이콘은 `timeout 120 "$GODOT" --headless --path game --script res://tools/dump_item_icons.gd -- --out=<저장소>/assets/concept/05-ui/fable-icons/src/old < /dev/null`. 기록은 그 폴더 prompts.md
 - 새 화풍 스킬 아이콘·효과(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py all --copy`(`art/fable/skills/<id>_f01.png`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy`(`art/fable/skills/vfx/<이름>_f01.png`, 칸 수·크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도) → 임포트. 기록은 두 폴더 prompts.md
-- 새 화풍 몸 동작·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → 아래 색 그룹(`--fable`) → `copy`(걷기·서기도 바뀌었으면 build.py `--copy`를 먼저). 기록은 그 폴더 prompts.md §5
-- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨). 새 화풍은 `tools/art/swap_groups.py assets/concept/04-env/fable-surface --fable` 뒤에 복사
+- 새 화풍 표시·투사체(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-marks/src/build.py --copy`(`art/fable/marks/`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-shots/src/build.py --copy`(`art/fable/shots/`, 칸 수·크기가 바뀌면 `combat/shot_art.gd` `SHOTS`와 `tests/test_mark_art.gd` `FILES`도) → 임포트
+- 새 화풍 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
+- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨).
 - 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
 
 ### 스크린샷
@@ -97,7 +101,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 이름(`--world`, `--character`)을 주지 않으면 저장하지 않는다. 혼자 할 때 제단 둘레에 나머지 네 클래스가 더미로 선다
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810
-- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림"에서 기존으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 지상 바닥·나무·채집물·바닥 장식·플레이어 몸(동작 13종, 상징 장비, 몸 색 바꾸기 포함)·제단(1단계 포함)·지상 던전 입구·작물·지상 생물 5종·순례 상인·아이템 아이콘(핫바·인벤토리·상자·상점·제작 창·바닥에 떨어진 것)만 `art/fable/`로 바뀐다(보기만, `core/art_style.gd`)
+- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림"에서 기존으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 새 그림은 `art/fable/`에 있고 보기만 바뀐다. 무엇이 새 그림인지는 `core/art_style.gd` 머리 주석
 - 시작 마을(2-2c, ● R68): 새 화풍으로 **새로 만든** 월드는 지도 가운데에 정면 마을이 박힌다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
 
@@ -136,7 +140,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
 "$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --fable-art --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
-"$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기)
+"$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
 ```
 
 - 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
@@ -225,7 +229,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창 (글꼴 없음: 아이콘과 숫자 그림) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
-| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd`가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
+| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
 | `tools/` | 타일셋·기준점 표를 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
@@ -277,9 +281,9 @@ func run() -> Array[String]:
 - 타격감(`core/feel.gd`, 화면 쪽에서만): 맞음 파편(PixelLab VFX 프리셋), 피해·회복 숫자, 화면 흔들림, 맞은 쪽이 떨고 내 휘두르기가 잠깐 멈추는 히트스톱, 마우스 쪽으로 살짝 밀리는 카메라. 누가 때렸는지는 클라이언트에 오지 않아 "내 타격"은 가까이 있고 방금 휘두른 것으로 어림한다(지연이 크면 놓친다). 독 피해는 숫자만 나오는데, 독에 걸린 적이 작게(3 이하) 맞아도 독으로 본다. 나무 파편은 내 도끼만 보인다. 광부의 넓은 곡괭이질은 파편 하나. 끝날 때 콘솔에 `EVENSONG_FEEL ...` 한 줄
 - 2-1b 규칙 쪽 손맛(`config.gd` "2-1b"): 바쁠 때 누른 클릭·Space·스킬 키는 12틱 기억했다가 되는 첫 틱에 나간다(선입력). 대시는 하던 동작을 끊는다(끊긴 동작의 효과는 없고 스킬 비용은 쓴 채). 무기 기본 공격(휘두르기·화살·볼트, 스킬 제외)에 맞은 이단·생물은 4px 밀린다(보스·플레이어는 안 밀림). 같은 규칙을 모두가 돌리므로 세션은 모두 새 빌드여야 한다(전송 형식은 v15 그대로)
 - 들고 있는 도구는 휘두를 때만 보인다(걷기·idle의 도구 레이어는 ○ concept-art-brief §5.6 2단계)
-- 열린 문 그림이 문간을 덮어 그 아래의 바닥 조각이 보이지 않는다
-- 1배 황혼에서 토끼와 등불 여우가 비슷해 보이고, 재 올빼미가 흰색으로 나왔고, 등불 여우 꼬리의 등불이 보이지 않는다
-- 보스: 동·서 모습에서 화로가 얼굴 앞에 온다(캐릭터부터 다시 뽑아야 바뀜). 북쪽 2칸에 선 사람이 보스 그림에 가려진다. 휘두르기 남의 예고 동안 셋째 열이 큰 불꼬리를 끌며 지나가서 1배에서는 그때 친 것처럼 보일 수 있다(맞는 열은 5). 지팡이·불은 남·북에서 판정 상자(45×26) 밖이다. 보스 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
+- 기존 그림에서만: 열린 문 그림이 문간을 덮어 그 아래의 바닥 조각이 보이지 않는다
+- 기존 그림에서만: 1배 황혼에서 토끼와 등불 여우가 비슷해 보이고, 재 올빼미가 흰색으로 나왔고, 등불 여우 꼬리의 등불이 보이지 않는다
+- 보스: 북쪽 2칸에 선 사람이 보스 그림에 가려진다(두 화풍 모두). 기존 그림에서만: 동·서 모습에서 화로가 얼굴 앞에 온다. 휘두르기 남의 예고 동안 셋째 열이 큰 불꼬리를 끌며 지나가서 1배에서는 그때 친 것처럼 보일 수 있다(맞는 열은 5). 지팡이·불은 남·북에서 판정 상자(45×26) 밖이다. 보스 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
 
 규칙·세션:
 

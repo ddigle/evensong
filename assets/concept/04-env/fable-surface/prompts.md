@@ -21,11 +21,13 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 
 ## 2. 플레이어 몸 (create_character pro 32px low top-down + animate_character skeleton-v3)
 
+지금 게임의 몸은 §6(조각 인형)이다. 걷기 첫 장의 머리와 옷 색만 여기서 왔고, 아래 프레임은 기록으로 둔다.
+
 - character `fe8931d5-72c3-4e57-b018-056e8cc1c8b9` "fable player body p1". 레퍼런스: `../fable-draft/villager_v02/ref_south_from_scene.png`(북극성에서 오린 사람)
 - 설명: "small chibi village adventurer, two heads tall, big round head with messy brown hair, simple blue-grey tunic with a brown belt, dark trousers, brown boots, thick dark brown outline, chunky flat shading"
 - 걷기 `walking-6-frames` (group a11e81a5-457a-4056-b4d2-c732ced03170), 숨쉬기 `breathing-idle` (group 808da69e-9f84-4107-b6ec-180f0d6dda70), 남·동·북. 서는 동을 뒤집는다
-- build.py: 남쪽 걷기에 남은 외곽선 없는 덩이(레퍼런스가 든 짐) 지우기, 머리 줄을 회전 그림 머리로 맞추기(얼굴 변화 8% → 2%), 떨어진 점 지우기, 발을 31줄에. → `body_f01_walk.png`(6×3칸), `body_f01_idle.png`(4×3칸)
-- 키 약 18px(프레임 32 그대로). 행동 동작·상징 장비·몸 색은 §5
+- build.py(2-3까지): 남쪽 걷기에 남은 외곽선 없는 덩이(레퍼런스가 든 짐) 지우기, 머리 줄을 회전 그림 머리로 맞추기(얼굴 변화 8% → 2%), 떨어진 점 지우기, 발을 31줄에. → `body_f01_walk.png`(6×3칸), `body_f01_idle.png`(4×3칸)
+- 키 약 18px(프레임 32 그대로)
 
 ## 3. 소품 (create_1_direction_object, 각 10회)
 
@@ -79,6 +81,8 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 
 ## 5. 몸 동작 11종 · 상징 장비 · 몸 색 (2-3, R70)
 
+동작 그림은 §6이 바꿨다. 상징 장비는 그대로 쓴다. 아래 생성 기록과 원본(`src/actions/raw/`)은 남겨 둔다. 그때의 actions.py는 커밋 bb8102e에 있다.
+
 - 도구: PixelLab MCP `animate_character` v3, 같은 캐릭터 `fe8931d5-…`. 생성 58회 = v3 custom 49(방향마다 1회) + 버린 skeleton-v3 `taking-punch` 9(3방향 × 3). 2026-12-08, 다른 에이전트와 같이 써서 잔액 1392 → 1183. 64px 캔버스, 서는 동을 뒤집는다
 - 시작 그림 = 걷기 첫 장을 64칸 (16, 16)에 둔 `src/actions/start64_<방향>.png`(업로드해 custom start frame). 끝 그림도 같은 그림(사망만 끝 없음). 프레임 6(곡괭이·괭이·낫·마법·도끼·피격) / 8(물주기·검·활·던지기·사망, 7장은 8장 중 고름)
 - 프롬프트 = 시점 문구 + 동작 + 도구 한 개 + 끝 문구. 시점: 남 "facing the viewer the whole time, never turning sideways", 동 "seen from the side facing right the whole time … the body and face stay in side view", 북 "seen from behind the whole time … the back stays toward the viewer, never turning around". 끝: "no motion trails, no swoosh lines, no arcs, no effects; same clothes and colours throughout". 예(곡괭이 남): "holding exactly one small iron pickaxe with a short wooden handle in both hands, raising it up above the head, then striking it straight down at the ground just in front of the feet, then lifting it back up; the pickaxe head is small, no wider than the character's head". 방향별 전문은 그룹 id로 남아 있다
@@ -104,10 +108,31 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 - 상징 장비(● R21) `sig_<직업>_f01.png`: 생성 없이 `actions.py sigs`가 점을 찍었다(쇠·놋쇠·나무는 몸·북극성 색, 외곽선 자동). 팔라딘 큰 방패(십자), 광부 등의 곡괭이, 궁수 등의 큰 활, 성직자 후광 8×3, 약초사 허리 씨앗 주머니. 기준점 표 `game/actors/rig_anchors_fable.gd`(tools/build_rig_anchors.gd)
 - 몸 색: `tools/art/swap_groups.py <이 폴더> --fable`이 머리 8색·옷 2색(BodyColors.FABLE_HAIR / FABLE_OUTFIT) 밖의 같은 색을 1 옮겼다(눈은 살색 사이라 남김). 걷기·서기도 바뀌어 다시 복사했다
 - 미리보기 `body_f01_actions_x2.gif`(13동작 × 남·동·북·서, 2배), 게임 화면 `ingame_f01.png`(성직자, 금발·진홍, 둘레의 직업 더미)
-- 남은 흠
+- 남았던 흠 (§6에서 없어짐. 마지막 줄의 "이끼"만 그대로)
   - 휘두름 호가 조금 남음: 곡괭이 북(4·5장), 검 남(4장). 도끼 남 4장 머리 위에 점 하나
   - 검 남은 칼이 작고 휘두름이 작다, 활 북은 활이 머리 위 가는 선뿐, 낫 북은 낮게가 아니라 머리 위로 휘두른다, 괭이 북 두 장에 발밑 선
   - 마법 남·북 다시 (2026-12-09, 사람이 해 보고: 위아래로 공격할 때 몸 모양이 바뀜. 남은 빛 날개가 몸통을 덮어 옷이 흰색이 되고 팔이 긴 막대, 북은 팔을 V로 벌리고 큰 빛 터짐): v3 6회(남·북 3씩, 같은 시작·끝 그림, 몸 30색 팔레트, 빛 없음). 프롬프트 요지: "a small priest praying: raises both forearms in front of the body … elbows stay at the sides; the head, body, legs and clothes stay exactly the same; no light, no glow …". 고른 것 fa_magic4_s·4_n(몸·옷 그대로, 팔만 조금 벌림). 버린 것: fa_magic3_s bc7d5626-5a5d-4073-be8c-e39f23f7797f(분홍 덩이), 5_s 3a57979d-ec98-4f51-b639-df5beb2075a5(몸이 돌아감), 3_n 772b2146-89c2-4d81-88f7-50134e550f89·5_n 5b544f78-1c1c-4ed6-a24f-7ab8f0999081(분홍 덩이). KEEP_EFFECTS는 동(손의 빛 구슬)만
   - 던지기 남·북은 팔 움직임이 작다. 남 1·2장 머리 위 주황 점 하나, 북 0~3장 머리 오른쪽에 작은 돌기(던지는 손)
   - 피격 동 1·2장 손·다리 쪽에 밝은 점 몇 개. 사망은 동만 앞으로 엎어진다(남·북은 옆으로)
   - 남쪽 옷 색은 어깨·아랫단만 바뀐다(가슴은 올리브 속옷), 옷 "이끼"는 기본 청회색과 차이가 작다
+
+## 6. 몸을 조각 인형으로 다시 (2026-12-11)
+
+- 왜: 사람이 두 번 말했다(동작마다 몸 모양이 바뀐다). §5의 그림을 재니(`src/measure.py`) 머리는 모든 장이 같은데, 팔이 움직이지 않는 서기에서도 몸통은 남 54%, 동 42%만 걷기 첫 장과 같았다. 서기가 걷기보다 1~2줄 작아서 동작을 시작할 때마다 튀었고, 도구는 장마다 모양이 달랐다
+- 생성 0회. 손으로 찍은 점과 도형이다(방법은 보스 2 `03-pixel/fable-saint`와 같다)
+  - `src/rig_parts.py` 조각: 방향마다 머리 하나(걷기 첫 장의 점 그대로, 북쪽 머리 옆의 튄 점 하나만 뺌), 몸통 하나, 다리 몇 벌, 물뿌리개. 도구 색은 아이템 아이콘에서
+  - `src/rig.py` 그리기: 머리·몸통은 정수 px로만 옮긴다. 팔은 어깨에서 손까지의 소매, 도구(검·곡괭이·괭이·도끼·낫·활)는 쥔 자리에서 돌리는 도형 하나라 크기와 색이 늘 같다
+  - `src/poses.py` 자세표: 13동작 × 3방향. 장 수와 때리는 칸은 그대로(곡괭이·괭이·낫·도끼·마법·던지기 3, 검 4, 물주기 5, 활 6). 그 앞 두 장은 들어 올려 멈추고, 때리는 장에 휘두른 자국(검·도끼·낫, 북쪽은 곡괭이·괭이도), 뒤는 남은 힘
+- 성직자 손의 빛 `body_f01_magic_light.png`: 마법 시트와 같은 칸의 따로 된 그림. 몸 시트에는 빛이 없다(예전 동쪽 빛 덩이 86px도 뺌). 머리·몸통 자리에 한 점이라도 닿으면 만들기가 멈춘다. 게임에서는 성직자의 마법 동작에만 겹친다(`game/actors/character.gd` HandLight)
+- 몸 색: 머리 8색은 머리에만, 옷 2색은 옷과 소매에만 쓰고 만들 때 확인한다. `swap_groups.py --fable`은 더 하는 일이 없다. 남쪽 가슴도 대부분 옷 색이라 옷 색이 잘 보인다
+- 방패 북쪽 칸을 그림 왼쪽(왼팔)으로 옮겼다. 오른쪽에 있어서 검 든 손과 겹쳤다
+- 만들기: `actions.py build` → `sigs` → `copy` → Godot `--import` → `tools/build_rig_anchors.gd` → `measure.py`
+- 잰 값 `measure_f01.txt`: 팔·도구가 가린 곳 밖에서 다시 그려진 점 0(39줄 모두). "torso %"는 가려진 점도 빠진 것으로 세므로 팔이 가슴 앞을 지나는 동작은 새 그림도 낮다(활 남 29%). 예전 값은 커밋 bb8102e의 같은 파일
+- 검토 뒤에 고침(같은 날). "다시 그려진 점 0"으로는 안 보이는 것 셋을 `measure.py`가 더 잰다
+  - 때리는 장에 도구가 움직인 거리: 북쪽 곡괭이 3 → 25px, 괭이 4 → 24px(오른쪽 뒤로 젖혔다가 앞으로), 도끼 10 → 17px, 낫 14 → 17px
+  - 남쪽에서 보이는 가슴·허리띠(서 있을 때 12점): 곡괭이·괭이·도끼 0~5 → 8~12. 올릴 때는 오른손만, 왼팔은 밖으로. 때릴 때 두 손이 낮게 모인다. 동쪽도 같다
+  - 상징 장비가 가린 도구 든 손: 팔라딘·광부·궁수·약초사가 자기 무기를 들 때 모두 0(성직자 후광은 재지 않는다)
+  - 북쪽 활은 머리에서 떨어뜨리고, 북쪽 물뿌리개는 뒤에서 본 그림으로 바꿔 물이 앞 칸에 떨어진다. 쓰러지는 장(사망 3)은 머리까지 돌린 그림, 누운 장은 눈꺼풀 점만 다른 머리
+- 남은 흠
+  - 남쪽에서 활을 당기는 네 장은 활과 시위 당긴 손이 가슴을 가린다(활을 낮추면 다리가 사라져 더 이상하다)
+  - 북쪽에서 성직자 후광이 앞으로 내민 도구·활 위에 그려진다. 팔라딘이 활을 들면 방패가 활 든 손을 가린다(들고 있는 장만)

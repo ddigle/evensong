@@ -54,6 +54,7 @@ func run() -> Array[String]:
 	_check_floor_layer()
 	_check_floor_under_wall_on()
 	await _check_view()
+	_check_fable_view()
 	await _check_main()
 	_check_session()
 	_check_determinism()
@@ -1400,6 +1401,71 @@ func _check_view() -> void:
 		"the post's node at its tile's bottom edge, among the entities (y-sorted)")
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(66, 52), 0))
 	check(not w.fixtures.light_nodes.has(Vector2i(66, 52)) and w.fixtures.verify()["mismatches"] == 0, "taken down: no light")
+
+
+## 2-3 (● R70, ArtStyle.fable): the new set's sheet: every part a wall, door or floor piece asks for lies on it and is drawn there; between
+## an open door's jambs the picture is see-through on its tile and on its face (the floor piece under it and whoever walks through are
+## seen; a shut door is solid); a floor piece's edges follow its neighbours; the ghost shows the new pieces.
+func _check_fable_view() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var sheet: Image = LightGen.to_rgba8(BuildView.sheet().get_image())
+	var bounds: Rect2i = Rect2i(Vector2i.ZERO, sheet.get_size())
+	check_eq(BuildView.sheet(), BuildView.FABLE_SHEET, "fable: the new sheet")
+	var d: WorldData = _plain()
+	var door: Vector2i = Vector2i(4, 5)
+	for x: int in range(2, 7):
+		put(d, Vector2i(x, 2), Walls.KIND_STONE)
+		put(d, Vector2i(x, 5), Walls.KIND_STONE)
+	put(d, Vector2i(2, 3), Walls.KIND_STONE)
+	put(d, Vector2i(2, 4), Walls.KIND_STONE)
+	for kind: int in [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN]:
+		put(d, door, kind)
+		for x: int in range(2, 7):
+			for y: int in [2, 3, 4, 5]:
+				var c: Vector2i = Vector2i(x, y)
+				if not Walls.is_built(d, c):
+					continue
+				for part: Array in BuildView.wall_parts(d, c):
+					var src: Rect2i = part[0]
+					check(bounds.encloses(src) and sheet.get_region(src).get_used_rect().has_area(), "fable: the wall's part %s is on the sheet (%s)" % [src, c])
+		var parts: Array[Array] = BuildView.wall_parts(d, door)
+		check_eq(parts.size(), 2, "fable: the door's top and face")
+		var clear: PackedInt32Array = [0, 0]
+		for i: int in 2:
+			var part_rect: Rect2i = parts[i][0]
+			var cell: Image = sheet.get_region(part_rect)
+			for y: int in cell.get_height():
+				for x: int in range(8, 12):
+					if cell.get_pixel(x, y).a8 < 128:
+						clear[i] += 1
+		var want: PackedInt32Array = [4 * 16, 4 * 24] if kind == Walls.KIND_DOOR_OPEN else [0, 0]
+		check(clear == want, "fable: %s door: %s see-through pixels in the doorway's middle (%s)" % ["open" if kind == Walls.KIND_DOOR_OPEN else "shut", clear, want])
+	# Floor pieces: the edge follows the neighbours; a neighbouring wall, or its face above, carries the paving on.
+	var f: Vector2i = Vector2i(14, 12)
+	lay(d, f)
+	check_eq(BuildView.floor_mask(d, f), 0, "fable: a lone floor piece has four edges")
+	lay(d, f + Vector2i(1, 0))
+	lay(d, f + Vector2i(0, 1))
+	check_eq(BuildView.floor_mask(d, f), 2 | 4, "fable: floor pieces east and south")
+	put(d, f + Vector2i(0, -2), Walls.KIND_STONE)
+	check_eq(BuildView.floor_mask(d, f), 1 | 2 | 4, "fable: a wall's face to the north")
+	var seen: Dictionary[Rect2i, bool] = {}
+	for y: int in 4:
+		for x: int in 4:
+			var src2: Rect2i = BuildView.fable_floor_rect(d, Vector2i(40 + x, 40 + y))
+			check(bounds.encloses(src2) and sheet.get_region(src2).get_used_rect().size == Vector2i(16, 16), "fable: floor piece %s is on the sheet" % src2)
+			seen[src2] = true
+	check_eq(seen.size(), 16, "fable: 4 x 4 floor pieces before the paving repeats")
+	for piece: StringName in [Building.STONE_WALL, Building.DOOR, Building.STONE_FLOOR, Building.LANTERN]:
+		var new_image: Image = BuildGhost.piece_image(piece)
+		var new_ghost: ImageTexture = BuildGhost.texture_for(piece, true)
+		ArtStyle.fable = false
+		var old_image: Image = BuildGhost.piece_image(piece)
+		check(new_image.get_size() == old_image.get_size() and new_image.get_data() != old_image.get_data()
+			and BuildGhost.texture_for(piece, true) != new_ghost, "fable: %s's ghost is the new piece on the old place" % piece)
+		ArtStyle.fable = true
+	ArtStyle.fable = was
 
 
 # --- main.tscn -----------------------------------------------------------------------------------------------

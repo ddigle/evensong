@@ -322,15 +322,10 @@ func _check_fable_altar() -> void:
 	ArtStyle.fable = was
 
 
-## 2-3 (● R79): tier 2's picture. The old set draws tier 1's; the new set its own (Altar.FABLE_UP2: 56 x 87, its footprint 4 px in and 30 px
-## down) with nine flame px on every lamp and the rest in its candles' columns, lit and unlit alike but for the flames, and the flare strip cut
-## in AltarRaise.FLARE_CELL; while a file is missing, tier 1's and no flare.
+## 2-3 (● R79): tier 2's picture. The old set draws tier 1's; the new set its own (Altar.FABLE_LIT_UP2: 56 x 87, its footprint 4 px in and 30 px
+## down) with nine flame px on every lamp and the rest in its candles' columns, and the flare strip cut in AltarRaise.FLARE_CELL.
 func _check_tier2_altar() -> void:
 	check_eq(Altar.tier_row(2, false).slice(0, 2), Altar.tier_row(1, false).slice(0, 2), "the old set: tier 2 as tier 1")
-	if not Altar.has_fable_up2():
-		check_eq(Altar.tier_row(2, true).slice(0, 2), Altar.tier_row(1, true).slice(0, 2), "no picture yet: the new set too")
-		note("altar_up2_f01 is not there yet: tier 2 draws tier 1's picture")
-		return
 	var art: Texture2D = Altar.tier_row(2, true)[0]
 	var lit: Image = LightGen.to_rgba8(art.get_image())
 	var unlit: Image = LightGen.to_rgba8(Altar.tier_unlit(2, true).get_image())
@@ -356,9 +351,8 @@ func _check_tier2_altar() -> void:
 				stray += 1
 	check_eq(stray, 0, "every other flame px on a candle")
 	check(LightGen.count_opaque(mask) > 81, "lamps and candles (%d px)" % LightGen.count_opaque(mask))
-	if ResourceLoader.exists(AltarRaise.FLARE):
-		var strip: Vector2i = Vector2i((load(AltarRaise.FLARE) as Texture2D).get_size())
-		check(strip.y == AltarRaise.FLARE_CELL.y and strip.x % AltarRaise.FLARE_CELL.x == 0 and strip.x > AltarRaise.FLARE_CELL.x, "the flare's cells: %s" % strip)
+	var strip: Vector2i = Vector2i(AltarRaise.FLARE.get_size())
+	check(strip.y == AltarRaise.FLARE_CELL.y and strip.x % AltarRaise.FLARE_CELL.x == 0 and strip.x > AltarRaise.FLARE_CELL.x, "the flare's cells: %s" % strip)
 
 
 func _check_world_view() -> void:
