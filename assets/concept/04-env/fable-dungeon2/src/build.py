@@ -144,7 +144,8 @@ def write_json(name, meta):
 # ---- the plain floor and the inner variants. The game draws the plain tile on 4 of 7 floor cells and each variant on 1 of 7
 # (Config.VARIANT_WEIGHT 0.25), next to each other in any order. So whatever the plain tile shows is seen as a 16 px grid: it is packed earth
 # with blots half a step lighter or darker (h, s) that run over the tile's border, and the stones are in the variants, each a different
-# shape in a different corner, none touching the border.
+# shape in a different corner, none touching the border. A variant still comes up some twenty times in a 15x11 room: nothing that catches the
+# eye (the first set's bones and bright roots repeated like wallpaper).
 VAR_COL = {"f": "#6b5e4f", "l": "#7a6a58", "h": "#716453", "s": "#65584b", "j": "#5c4f48", "d": "#4a3f3c", "D": "#3a3030", "m": "#545639",
            "r": "#4d3c4c", "t": "#241b1a", "T": "#2e2422", "k": "#19100f", "v": "#33213c"}
 PLAIN = ["hfffffffffffsffh", "hffffhffffffffhh", "ffffffffffffffff", "ffffffffsfffffff", "fsffffffssffffff", "ffffffffffffffhf",

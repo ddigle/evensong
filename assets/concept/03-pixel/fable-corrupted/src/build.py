@@ -279,7 +279,7 @@ def on_body(body, frame, face, last, dy, tail=0):
     out.alpha_composite(frame.crop((0, cut + dy, 64, 64)), (0, cut + dy))
     if tail:
         out.alpha_composite(frame.crop((0, cut + dy - 2, M + tail, cut + dy)), (0, cut + dy - 2))
-    out.alpha_composite(moved(body.crop((0, 0, 64, cut)).crop((0, 0, 64, 64)), 0, dy)  # padded to the canvas)
+    out.alpha_composite(moved(body.crop((0, 0, 64, cut)).crop((0, 0, 64, 64)), 0, dy))  # padded to the canvas
     return out
 
 
@@ -303,9 +303,12 @@ def hound(anim, face):
     if face == "south":
         walk = frames("hound", "walk", face)[0].crop((0, 0, M + 21, top + 27))  # its own tail is cut off at x 21
 
-        def run(i, dy, tail, jaw=False):
+        def run(i, dy, tail, jaw=False):  # tail None: the standing picture's, as in the attack's other columns
             g = Image.new("RGBA", (64, 64))
-            put(g, hp.TAIL_S, face, 0, dy + tail)
+            if tail is None:
+                g.alpha_composite(base.crop((M + 20, top + 20, M + 25, top + 25)), (M + 20, top + 20 + dy))
+            else:
+                put(g, hp.TAIL_S, face, 0, dy + tail)
             put(g, (10, 27, hp.LEGS_S[i]), face, 0, dy)
             g.alpha_composite(walk, (0, dy))
             if jaw:
@@ -319,7 +322,7 @@ def hound(anim, face):
             g.paste(CLEAR, (0, 0, M + 22, top + 22 + dy))
             g.alpha_composite(head, (M + 10, dy))
             seq.append(g)
-        return [base] + seq + [moved(base, 0, -3), run(1, 1, 0, True), run(1, 1, 0), base]
+        return [base] + seq + [moved(base, 0, -3), run(1, 1, None, True), run(1, 1, None), base]
     if anim == "walk":
         body = hound_spikes(f[0], face)
         return [on_body(body, g, face, 23, dy, 11) for g, dy in zip(f, (0, 0, 1, 2, 0, 1))]
