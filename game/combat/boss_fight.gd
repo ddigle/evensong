@@ -1247,7 +1247,9 @@ func _call_corrupted() -> void:
 		for r: Vector2 in rooted:
 			apart = apart and r.distance_to(pool.pos) >= ROOT_GAP_PX
 		if apart and room.holds(pool.pos) and Movement.can_stand(data, pool.pos):
-			sim.adds.append(a.spawn_heretic(pool.pos, &"root").id)
+			var root: HereticSim = a.spawn_heretic(pool.pos, &"root")
+			root.cooldown = Config.SAINT_ROOT_RISE_TICKS
+			sim.adds.append(root.id)
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
 	var called: int = 0

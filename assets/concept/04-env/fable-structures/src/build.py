@@ -1,12 +1,12 @@
 # 2-3 새 화풍(● R70) 제단·던전 입구·작물 그림 만들기. 입력은 이 폴더(src/)의 PixelLab 결과(id는 ../prompts.md), 출력은 ../ 의 PNG.
-# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py [altar|entrance|crops|compare|all] [--copy]
-# --copy: 게임 파일(GAME_FILES)을 바이트 그대로 game/art/fable/로 복사한다(test_actors가 md5를 비교). compare는 비교 그림만 만든다.
+# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py [altar|raise|tiers|entrance|crops|compare|all] [--copy]
+# --copy: 게임 파일(GAME_FILES)을 바이트 그대로 game/art/fable/로 복사한다(test_actors가 md5를 비교). compare와 tiers는 비교 그림만 만든다.
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
-"""Build the fable altar (tier 0 / 1, lit / unlit), the dungeon entrance and its ash decal, and the crop sheets (dry / wet)."""
-import random, shutil, sys
+"""Build the fable altar (tier 0 / 1 / 2, lit / unlit) and its raise flare, the dungeon entrance and its ash decal, and the crop sheets (dry / wet)."""
+import json, random, shutil, sys
 from collections import Counter
 from pathlib import Path
 from PIL import Image
@@ -16,7 +16,8 @@ OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable"
 REF = OUT.parent / "fable-draft" / "village_front_v01.png"
-GAME_FILES = ["altar_f01.png", "altar_f01_unlit.png", "altar_up1_f01.png", "altar_up1_f01_unlit.png", "entrance_f01.png",
+GAME_FILES = ["altar_f01.png", "altar_f01_unlit.png", "altar_up1_f01.png", "altar_up1_f01_unlit.png", "altar_up2_f01.png",
+              "altar_up2_f01_unlit.png", "altar_raise_f01.png", "entrance_f01.png",
               "entrance_debris_f01.png", "crops_f01_sheet.png", "crops_f01_sheet_wet.png"]
 
 OUTLINE = (25, 16, 15)     # the north star's outline (#19100f)
@@ -331,6 +332,175 @@ def altar_tier1(lit0, unlit0):
     return lit, unlit
 
 
+# Tier 2 (R79: the saint's relic raises tier 1): tier 1's plinth in pale stone with a silver edge and gold corner plates, a wider cloth with the
+# mended halo on it, four taller candles in silver sticks, and behind the lamps the saint's halo: the thick gold ring of the boss and of
+# its relic (fable-saint, saint_relic_f01), whole again, its breaks closed with silver clamps, standing on the plinth as an arch. The
+# canvas grows upward only (UP2_GROW rows): the same columns and the same bottom row as tier 1. The ring is open and wide enough (26 px inside)
+# that a body standing right behind the altar's middle is seen whole through it.
+UP2_GROW = 23
+UP2_BODY = (UP_BODY[0], UP_BODY[1] + UP2_GROW)
+SILVER = [(50, 47, 57), (83, 92, 108), (127, 142, 156), (172, 184, 192), (208, 216, 218)]  # dark .. light, the light one at LIFE_MAX
+PALE = [(108, 93, 88), (130, 113, 100), (174, 154, 132), (199, 178, 150)]
+ARCH_C = (27, 22)             # the ring's centre
+ARCH_R = 19.4                 # its outer radius
+ARCH_BAND = 4                 # px: an outline, two of gold, a dark gold inner edge
+ARCH_CLAMPS = (14, 68, 122, 166)  # degrees round it (0 = right, 90 = up): where the ring was broken
+ARCH_EDGE = (88, 62, 30)
+STICK2 = [
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "LLggD",
+    "OdgdO",
+    ".OsO.",
+    ".OsO.",
+    "OSsmO",
+    "SSsmM",
+    "OOOOO",
+]
+FLAME2 = {(2, 0): (251, 225, 121), (2, 1): (249, 237, 213), (1, 2): (251, 225, 121), (2, 2): (249, 237, 213), (3, 2): (251, 225, 121),
+          (1, 3): (249, 237, 213), (2, 3): (249, 237, 213), (3, 3): (251, 225, 121)}
+# (column, flame row, rows of wax taken out): the back pair (low, so it hides little of someone behind), the front pair
+CANDLES2 = [(4, UP2_GROW, 2), (46, UP2_GROW, 2), (4, UP2_GROW + 24, 0), (46, UP2_GROW + 24, 0)]
+
+
+def arch(im):
+    import math
+    cx, cy = ARCH_C
+    inner = ARCH_R - ARCH_BAND
+    for y in range(0, UP2_BODY[1] + 5):  # its foot hidden behind the plinth's back edge and the body
+        for x in range(im.width):
+            r = math.hypot(x - cx, y - cy)
+            ang = math.degrees(math.atan2(cy - y, x - cx))
+            clamp = min(abs(ang - a) for a in ARCH_CLAMPS) * math.pi / 180 * (ARCH_R - 2)  # px along the ring
+            grip = clamp < 2.1  # the clamps stand a pixel proud of the gold
+            out = ARCH_R + (1 if grip else 0)
+            if not inner < r <= out:
+                continue
+            side = math.cos(math.radians(ang - 125))   # the light from the upper left
+            if r > out - 1.05:
+                c = OUTLINE
+            elif clamp < 2.6:
+                t = (r - inner) / (out - 1.05 - inner)
+                c = SILVER[0] if not grip else SILVER[4] if t > 0.6 else SILVER[3] if t > 0.3 else SILVER[1]
+            elif r <= inner + 1:
+                c = ARCH_EDGE if side > -0.2 else GOLD[1]
+            else:
+                outer = r > inner + 2
+                c = (GOLD[3] if outer else GOLD[2]) if side > 0.35 else GOLD[2] if side > -0.45 and not outer else GOLD[1 if outer else 2]
+            put(im, x, y, c)
+
+
+def plinth2(im):
+    x0, x1 = PLINTH[0], PLINTH[2]
+    top0, top1, f1 = PLINTH[1] + UP2_GROW, 56 + UP2_GROW, 62 + UP2_GROW
+    for y in range(top0, f1 + 1):
+        for x in range(x0, x1 + 1):
+            edge = x in (x0 + 1, x1 - 1)
+            if y in (top0, f1) or x in (x0, x1):
+                c = OUTLINE
+            elif y <= top1:
+                c = SILVER[4] if y == top0 + 1 or x == x0 + 1 else SILVER[2] if x == x1 - 1 else PALE[2]
+            elif y == top1 + 1:
+                c = GOLD[3] if (x - x0) % 9 else GOLD[1]
+            elif y == f1 - 1:
+                c = PALE[0]
+            elif y == top1 + 2:
+                c = SILVER[3] if not edge else SILVER[1]
+            else:
+                c = PALE[2] if (x - x0) % 9 else PALE[0]
+            put(im, x, y, c)
+    put(im, x0, top0, (0, 0, 0, 0))
+    put(im, x1, top0, (0, 0, 0, 0))
+    for side in (0, 1):  # gold plates on the front corners
+        for y in range(top1 - 4, f1):
+            for k in range(1, 5):
+                if y <= top1 and k > 2:
+                    continue
+                x = x0 + k if side == 0 else x1 - k
+                put(im, x, y, GOLD[3] if k == 1 and side == 0 or y == top1 + 1 else GOLD[2] if k < 4 else GOLD[0])
+
+
+def candlestick2(im, x, y_flame, cut, lit):
+    cols = {"O": OUTLINE, "w": WAX, "W": WAX_SHADE, "L": GOLD[3], "g": GOLD[2], "d": GOLD[1], "D": GOLD[0],
+            "S": SILVER[4], "s": SILVER[3], "m": SILVER[2], "M": SILVER[1]}
+    for r, line in enumerate(STICK2[cut:]):
+        for c, ch in enumerate(line):
+            if ch != ".":
+                put(im, x + c, y_flame + 4 + r, cols[ch])
+    for (dx, dy), c in FLAME2.items():
+        put(im, x + dx, y_flame + dy, c if lit else WICK)  # (candlestick's rule: dark but opaque when unlit)
+
+
+HALO = [
+    "..LLLLg..",
+    ".LL...gg.",
+    "SL.....gd",
+    "L.......d",
+    "L.......S",
+    "Lg.....dd",
+    ".gg...dd.",
+    "..gdSdd..",
+]
+
+
+def cloth2(im):
+    x0, x1, y0, y1 = 11, 43, 43 + UP2_GROW, 57 + UP2_GROW
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if x in (x0, x1) or y == y0:
+                c = OUTLINE
+            elif y == y0 + 1:
+                c = GOLD[3]
+            elif y == y1:
+                c = GOLD[2] if x % 2 else OUTLINE
+            elif y == y1 - 1:
+                c = GOLD[2]
+            elif x in (x0 + 1, x1 - 1):
+                c = GOLD[1]
+            else:
+                c = IVORY[2] if 3 < x - x0 and x1 - x > 4 else IVORY[1]
+                if (x - x0) in (8, 24):
+                    c = IVORY[1]
+            put(im, x, y, c)
+    for x in (x0, x1):
+        put(im, x, y1, (0, 0, 0, 0))
+    cols = {"L": GOLD[2], "g": GOLD[1], "d": GOLD[0], "S": SILVER[2]}
+    for r, line in enumerate(HALO):
+        for c, ch in enumerate(line):
+            if ch != ".":
+                put(im, 23 + c, y0 + 3 + r, cols[ch])
+
+
+def altar_tier2(lit0, unlit0):
+    out = []
+    for body, lit in ((unlit0, False), (lit0, True)):
+        im = Image.new("RGBA", (56, 64 + UP2_GROW))
+        plinth2(im)
+        arch(im)
+        im.alpha_composite(body.crop((0, 0, 48, 57)), UP2_BODY)
+        cloth2(im)
+        for x, y, cut in CANDLES2:
+            candlestick2(im, x, y, cut, lit)
+        out.append(im)
+    unlit, lit = out
+    shifted = [(fx + UP2_BODY[0], fy + UP2_BODY[1]) for fx, fy in LAMPS]
+    cols = tuple(sorted({x + dx for x, _, _ in CANDLES2 for dx, _ in FLAME2}))
+    n = check_pair(lit, unlit, lamp_boxes(UP2_BODY), shifted, extra_flame_cols=cols)
+    want = 81 + len(CANDLES2) * len(FLAME2)
+    assert n == want, (n, want)
+    # nothing that is not a flame is brighter than LIFE_MAX (the flames stay the brightest)
+    top = max(luma(c) for c in unlit.get_flattened_data() if c[3])
+    assert top <= LIFE_MAX + 0.5, top
+    print("tier 2:", lit.size, "body at", UP2_BODY, "flame px", n, "candle flame columns", cols, "bottom row", lit.getbbox()[3] - 1,
+          "brightest but flames", round(top))
+    return lit, unlit
+
+
 def altar():
     lit, unlit = altar_tier0()
     save(lit, "altar_f01.png")
@@ -338,6 +508,9 @@ def altar():
     lit1, unlit1 = altar_tier1(lit, unlit)
     save(lit1, "altar_up1_f01.png")
     save(unlit1, "altar_up1_f01_unlit.png")
+    lit2, unlit2 = altar_tier2(lit, unlit)
+    save(lit2, "altar_up2_f01.png")
+    save(unlit2, "altar_up2_f01_unlit.png")
 
 
 # ======================================================================================================================
@@ -550,6 +723,112 @@ def compare():
 
 
 # ======================================================================================================================
+# The flare when the altar is raised (R79): a one-shot strip over tier 2's picture. PixelLab vfx_workbench (raise_raw/recipe.json), exported in
+# two pieces on a 144 x 176 canvas whose centre is the altar footprint's centre: behind.png (the ground ring) and front.png (the rest).
+# The ring lies on the ground, so it is cut where tier 2's picture stands; the pieces then make one strip, the frames in one row.
+RAISE_RAW = SRC / "raise_raw"
+FOOT_C = (24, 24)  # the footprint's centre from its top-left (3 x 3 tiles of 16)
+
+
+def up2_in_cell(cell):
+    """Tier 2's top-left in a flare cell."""
+    return cell[0] // 2 - FOOT_C[0] - UP2_BODY[0], cell[1] // 2 - FOOT_C[1] - UP2_BODY[1]
+
+
+def raise_frames():
+    meta = json.loads((RAISE_RAW / "manifest.json").read_text(encoding="utf-8"))
+    cell = (meta["canvas"]["w"], meta["canvas"]["h"])
+    assert (meta["anchor"]["x"], meta["anchor"]["y"]) == (cell[0] // 2, cell[1] // 2)
+    altar2 = Image.new("RGBA", cell)
+    altar2.alpha_composite(Image.open(OUT / "altar_up2_f01.png").convert("RGBA"), up2_in_cell(cell))
+    frames = [Image.new("RGBA", cell) for _ in range(meta["frames"])]
+    clips = {c["name"]: c for c in meta["clips"]}
+    for name in ("behind", "front"):
+        c = clips[name]
+        sheet = Image.open(RAISE_RAW / c["sheets"][0]["file"]).convert("RGBA")
+        w, h, cols = c["frame"]["w"], c["frame"]["h"], c["sheets"][0]["columns"]
+        at = (cell[0] // 2 + c["offset"]["x"], cell[1] // 2 + c["offset"]["y"])
+        for i in range(c["frames"]):
+            piece = Image.new("RGBA", cell)
+            piece.paste(sheet.crop((i % cols * w, i // cols * h, i % cols * w + w, i // cols * h + h)), at)
+            if name == "behind":
+                piece.paste((0, 0, 0, 0), (0, 0), altar2.getchannel("A"))
+            frames[c["start_frame"] + i].alpha_composite(piece)
+    return frames, meta["fps"]
+
+
+def raise_flare():
+    frames, fps = raise_frames()
+    w, h = frames[0].size
+    strip = Image.new("RGBA", (w * len(frames), h))
+    for i, f in enumerate(frames):
+        assert f.getbbox(), ("an empty frame", i)
+        strip.paste(f, (i * w, 0))
+    assert set(strip.getchannel("A").get_flattened_data()) == {0, 255}
+    save(strip, "altar_raise_f01.png")
+    print("raise:", len(frames), "frames", (w, h), fps, "fps, tier 2's picture at", up2_in_cell((w, h)), "in the cell")
+
+
+# The tiers side by side (not a game file), all on the fable grass: tiers 0 / 1 / 2 lit, 2 unlit, 2 with five lamps; a body standing right
+# behind tiers 1 and 2 at five places (how much each hides); the flare over tier 2. Each band at 1x, then enlarged.
+BEHIND_AT = (-16, -8, 0, 8, 16)  # px from the altar's middle
+
+
+def tiers():
+    def load(name):
+        return Image.open(OUT / name).convert("RGBA")
+
+    lit = [load("altar_f01.png"), load("altar_up1_f01.png"), load("altar_up2_f01.png")]
+    unlit2 = load("altar_up2_f01_unlit.png")
+    at = [(0, 0), (-UP_BODY[0], -UP_BODY[1]), (-UP2_BODY[0], -UP2_BODY[1])]  # the picture from the footprint's top-left
+    grass = "tiles_grass_var_1_f01.png"
+    body = Image.open(GAME / "body_f01_idle.png").convert("RGBA").crop((0, 0, 32, 32))
+    foot = (12, 40)
+
+    def panel(pic, shift, who=None):
+        g = ground(72, 104, grass)
+        if who is not None:  # the feet 1 px north of the footprint (y-sorted behind the altar)
+            g.alpha_composite(body, (foot[0] + FOOT_C[0] + who - 16, foot[1] - 1 - 32))
+        g.alpha_composite(pic, (foot[0] + shift[0], foot[1] + shift[1]))
+        return g
+
+    def hidden(pic, shift, who):
+        n = k = 0
+        for y in range(32):
+            for x in range(32):
+                if body.getpixel((x, y))[3]:
+                    n += 1
+                    px, py = FOOT_C[0] + who - 16 + x - shift[0], y - 33 - shift[1]
+                    k += 0 <= px < pic.width and 0 <= py < pic.height and pic.getpixel((px, py))[3] > 0
+        return round(100 * k / n)
+
+    bands = [[panel(p, s) for p, s in zip(lit, at)] + [panel(unlit2, at[2]), panel(lamps_lit(lit[2], unlit2, 5, UP2_BODY), at[2])]]
+    for t in (1, 2):
+        print("tier", t, "hides of a body right behind it, % at", BEHIND_AT, [hidden(lit[t], at[t], who) for who in BEHIND_AT])
+        bands.append([panel(lit[t], at[t], who) for who in BEHIND_AT])
+    frames, _ = raise_frames()
+    w, h = frames[0].size
+    flare = []
+    for f in frames:
+        g = ground(w, h, grass)
+        g.alpha_composite(lit[2], up2_in_cell((w, h)))
+        g.alpha_composite(f)
+        flare.append(g.crop((0, 0, w, 152)))
+    bands += [flare[:5], flare[5:]]
+    rows = [(b, k) for b in bands for k in (1, 3 if b[0].width < 100 else 2)]
+    out = Image.new("RGBA", (max(sum(p.width * k + 4 for p in b) for b, k in rows) + 4,
+                             sum(b[0].height * k + 4 for b, k in rows) + 4), (34, 30, 26, 255))
+    y = 4
+    for b, k in rows:
+        x = 4
+        for p in b:
+            out.paste(p.resize((p.width * k, p.height * k), Image.NEAREST), (x, y))
+            x += p.width * k + 4
+        y += b[0].height * k + 4
+    save(out, "tiers_f01.png")
+
+
+# ======================================================================================================================
 def copy():
     GAME.mkdir(parents=True, exist_ok=True)
     for name in GAME_FILES:
@@ -561,6 +840,10 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
     if what in ("altar", "all"):
         altar()
+    if what in ("altar", "raise", "all"):  # the flare's ring is cut by tier 2's picture
+        raise_flare()
+    if what in ("altar", "raise", "tiers", "all"):
+        tiers()
     if what in ("entrance", "all"):
         entrance()
     if what in ("crops", "all"):

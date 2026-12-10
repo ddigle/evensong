@@ -46,16 +46,14 @@ const FABLE_LIT: Texture2D = preload("res://art/fable/altar_f01.png")
 const FABLE_UNLIT: Texture2D = preload("res://art/fable/altar_f01_unlit.png")
 const FABLE_LIT_UP1: Texture2D = preload("res://art/fable/altar_up1_f01.png")
 const FABLE_UNLIT_UP1: Texture2D = preload("res://art/fable/altar_up1_f01_unlit.png")
+## 2-3 (● gameplay-design §7 R79): tier 2's two, by the same contract (56x87, tier 0's body at (4, 30), the saint's halo behind the lamps).
+const FABLE_LIT_UP2: Texture2D = preload("res://art/fable/altar_up2_f01.png")
+const FABLE_UNLIT_UP2: Texture2D = preload("res://art/fable/altar_up2_f01_unlit.png")
 const FABLE_TIER_ART: Array[Array] = [
 	[FABLE_LIT, FABLE_UNLIT, Vector2i(0, 0), Vector2i(0, 0)],
 	[FABLE_LIT_UP1, FABLE_UNLIT_UP1, Vector2i(-4, -7), Vector2i(4, 7)],
+	[FABLE_LIT_UP2, FABLE_UNLIT_UP2, Vector2i(-4, -30), Vector2i(4, 30)],
 ]
-## 2-3 (● gameplay-design §7 R79): the new set's tier-2 picture and its unlit one (assets/concept/04-env/fable-structures: 56x87, tier 0's body at
-## (4, 30), the saint's halo behind the lamps), by the same contract. Looked for when the game runs: without the files tier 1's picture stands
-## for it (fable_up2).
-const FABLE_UP2: PackedStringArray = ["res://art/fable/altar_up2_f01.png", "res://art/fable/altar_up2_f01_unlit.png"]
-const FABLE_UP2_SHIFT: Vector2i = Vector2i(-4, -30)
-const FABLE_UP2_LAMPS: Vector2i = Vector2i(4, 30)
 
 ## M10a: how a lamp looks (lamp_look): lit (its flame), unlit (not answered yet, or a flicker's off beat), the ember of the lamp
 ## being answered, out (soot), a failed one's guttering flame (a flicker's on beat).
@@ -78,7 +76,6 @@ static var _unshaded: CanvasItemMaterial
 ## M12a: the flame masks by tier. 2-3: and picture set (key tier * 2 + 1 for the new set).
 static var _flame_images: Dictionary[int, Image] = {}
 static var _tier_flames: Dictionary[int, ImageTexture] = {}
-static var _fable_up2: Array = []
 
 ## 2-3: the picture set this altar draws (ArtStyle.fable when it was made).
 var fable: bool = false
@@ -150,26 +147,10 @@ static func lamp_shift(t: int, p_fable: bool = ArtStyle.fable) -> Vector2i:
 	return v
 
 
-## 2-3: tier `t`'s row of TIER_ART, or of FABLE_TIER_ART for the new picture set (its tier 2: fable_up2).
+## 2-3: tier `t`'s row of TIER_ART, or of FABLE_TIER_ART for the new picture set.
 static func tier_row(t: int, p_fable: bool = ArtStyle.fable) -> Array:
-	if p_fable and t >= 2:
-		return fable_up2()
 	var rows: Array[Array] = FABLE_TIER_ART if p_fable else TIER_ART
 	return rows[clampi(t, 0, rows.size() - 1)]
-
-
-## R79: the new set's tier-2 row (FABLE_UP2; without both files tier 1's row).
-static func fable_up2() -> Array:
-	if _fable_up2.is_empty():
-		_fable_up2 = FABLE_TIER_ART[1]
-		if ResourceLoader.exists(FABLE_UP2[0]) and ResourceLoader.exists(FABLE_UP2[1]):
-			_fable_up2 = [load(FABLE_UP2[0]) as Texture2D, load(FABLE_UP2[1]) as Texture2D, FABLE_UP2_SHIFT, FABLE_UP2_LAMPS]
-	return _fable_up2
-
-
-## R79: whether the new set has its own tier-2 picture.
-static func has_fable_up2() -> bool:
-	return fable_up2()[0] != FABLE_LIT_UP1
 
 
 ## M12a: tier `t`'s unlit picture.
