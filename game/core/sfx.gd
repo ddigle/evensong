@@ -39,6 +39,9 @@ const SAME_MOMENT_MS: int = 45
 ## IMPL: the most a file's peak reaches (dBFS) before distance and the settings' volume, and the bus's ceiling when many sound at once.
 const PEAK_MAX_DB: float = -1.0
 const BUS_CEILING_DB: float = -0.5
+## IMPL: a 2D player splits its sound between the ears (measured: 6.0 dB less in the middle of the view than the same sound played flat).
+## A place in the world gets that back, so an event is as loud as its table row in the middle and quieter only with distance.
+const MIDDLE_DB: float = 6.0
 
 ## One player and what it plays.
 class Voice:
@@ -64,7 +67,7 @@ var _last: Dictionary[StringName, int] = {}  # event -> msec of its last sound
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Off until the first drawn frame: the world being set up is silent.
 var open: bool = false
-## Tests: the time now (msec; -1 = the real one).
+## The time now where it is not the real one (msec; -1 = it is): a test, a movie being recorded.
 var clock_ms: int = -1
 ## How many times each event sounded (one EVENSONG_SFX line when the node leaves: the record that sounds happened), and how many were
 ## left out (too far, too many at once).
@@ -129,9 +132,12 @@ func _exit_tree() -> void:
 		print("EVENSONG_SFX played %s (left out %d)" % [" ".join(parts), left_out])
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	open = true
-	set_process(false)
+	if OS.has_feature("movie"):
+		clock_ms = maxi(clock_ms, 0) + roundi(delta * 1000.0)  # --write-movie: recorded at another speed than it is heard
+	else:
+		set_process(false)
 
 
 static func _is_live() -> bool:
@@ -238,7 +244,7 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
 		return
 	v.world.global_position = at
 	v.world.stream = _stream(file)
-	v.world.volume_db = SfxTable.gain_db(ev, file)
+	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB
 	v.world.pitch_scale = pitch
 	v.world.play(m.z)
 

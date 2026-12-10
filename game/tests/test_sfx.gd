@@ -199,6 +199,19 @@ func _check_voices() -> void:
 	check(count(&"hit") == 1 and at == 30.0, "far, then near at one moment: the one sound is the near one (%s)" % at)
 	Sfx.play(&"death", Vector2(Sfx.REACH_PX + 10.0, 0))
 	check_eq(count(&"death"), 0, "past its reach: not at all")
+	# an event with one file, at a place and flat: the place's player gets back what the two ears split
+	_sfx.clock_ms += 5000
+	Sfx.play(&"water", Vector2.ZERO)
+	_sfx.clock_ms += 5000
+	Sfx.ui(&"water")
+	var placed: float = NAN
+	var flat: float = NAN
+	for v: Sfx.Voice in _sfx._voices + _sfx._ui:
+		if v.ev == &"water" and v.world != null:
+			placed = v.world.volume_db
+		elif v.ev == &"water":
+			flat = v.flat.volume_db
+	check(is_equal_approx(placed - flat, Sfx.MIDDLE_DB), "as loud in the world as flat (%s, %s)" % [placed, flat])
 	cam.enabled = false
 	# a full house: the small give way to the weighty, never the other way
 	forget()
@@ -544,6 +557,18 @@ func _check_main() -> void:
 	s.clock_ms += 1000
 	p.potion_refused.emit("drink", "no")
 	check_eq(count(&"refuse"), 2, "a refused potion too")
+	# another map; awake at the altar after a death (the view is still far from there)
+	forget()
+	scene._map = Config.MAP_DUNGEON
+	scene._physics_process(TICK)
+	check_eq(count(&"stairs"), 1, "to another map: %s" % [heard()])
+	p.vitals.life = Vitals.Life.DEAD
+	scene._physics_process(TICK)
+	s.clock_ms += 5000
+	p.vitals.life = Vitals.Life.ALIVE
+	scene._physics_process(TICK)
+	scene._physics_process(TICK)
+	check(count(&"revive") == 1 and count(&"stairs") == 1, "awake again, once: %s" % [s.played])
 	# nightfall and dawn, once each
 	main.day_clock.pinned = false
 	main.day_clock.set_ticks(Config.DAY_TICKS - 1)

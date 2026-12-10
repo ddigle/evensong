@@ -70,6 +70,7 @@ func again() -> void:
 	if over():
 		return
 	left = seconds_of(events[at])
+	print("EVENSONG_SFX_TOUR %s frame=%d" % [events[at], Engine.get_process_frames()])
 	if events[at] == &"lamp_lit":
 		_lamps = 0
 		_lamp_left = 0.0

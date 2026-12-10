@@ -74,6 +74,8 @@ func _hear_travel() -> void:
 	var alive: bool = _player.vitals.alive()
 	if _map >= 0 and main.current_map != _map and alive and _alive:
 		Sfx.ui(&"stairs")
+	elif _map >= 0 and alive and not _alive:
+		Sfx.ui(&"revive")  # awake at the altar, far from where the view still is (near by, Player's own is the same moment)
 	_map = main.current_map
 	_alive = alive
 
