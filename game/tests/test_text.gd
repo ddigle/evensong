@@ -481,7 +481,26 @@ func _check_main() -> void:
 		p._press_taken = false
 		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
 		check(not p._press_taken, "a click on a bag slot with the shop open is left to the shop")
+		# ... and the shop sells on it (the panel reads the mouse itself, which a headless run does not move: it is called straight).
+		p.inventory.add(&"stone_a", 3)
+		var money: int = Shop.money_in(p.inventory)
+		check(main.hud.shop.click_at(Vector2(Hud.slot_origin(_slot_of(p.inventory, &"stone_a"), hb, view)) + Vector2(9, 9)),
+				"the shop takes a click on a stone in the bag as a sale")
+		check(Shop.money_in(p.inventory) > money, "and the stone sold brings silver")
 		main.close_shop()
+	# The same with a chest open: a click on a bag slot is the chest's, and it stores the stack.
+	p.inventory.add(&"stone_a", 2)
+	var box: WorldData.Chest = WorldData.Chest.new()
+	main.hud.chest.open_for(box, Rect2i(1, 1, 2, 1), main.current_map, p.inventory)
+	main.hud.set_open(true)
+	var stone_at: Vector2 = Vector2(Hud.slot_origin(_slot_of(p.inventory, &"stone_a"), hb, view)) + Vector2(9, 9)
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_LEFT, stone_at)
+	check(not p._press_taken, "a click on a bag slot with a chest open is left to the chest")
+	check(main.hud.chest.click_at(stone_at), "the chest takes a click on a stone in the bag")
+	check(not box.is_empty(), "and the stone goes into the chest")
+	main.hud.chest.close()
+	main.hud.set_open(false)
 	# The collection: the move keys pick the entry the card tells of.
 	main.toggle_collection()
 	if check(main.collection_open(), "the collection opens"):
@@ -494,6 +513,14 @@ func _check_main() -> void:
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()
+
+
+## The first slot of `inv` holding `id` (-1 = none).
+static func _slot_of(inv: Inventory, id: StringName) -> int:
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == id:
+			return i
+	return -1
 
 
 ## Mouse button `button` pressed and let go at view px `at`, through main's viewport as the window would send it.
