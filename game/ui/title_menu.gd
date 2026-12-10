@@ -3,22 +3,43 @@ extends Control
 ## 2-2 (game-concept §14 "시작 메뉴(월드·캐릭터 만들기와 고르기)", 판정 "명령줄 없이 혼자 시작하는가"): the root of scenes/title.tscn, the
 ## project's main scene. With any command-line flag (tests, bots, sessions, screenshots: CliOptions.wants_title) it hands over to
 ## scenes/main.tscn at once, as the game started before; with none (or --title) it is the start menu:
-##   첫 화면: 혼자 하기 / 설정 / 끝내기
+##   첫 화면: 시작하기 / 설정 / 끝내기
 ##   캐릭터 고르기: the saved characters (name · class; one that does not load is shown and cannot be picked), 새 캐릭터, 지우기 (twice)
 ##   새 캐릭터: name, class (● §2: fixed for good), hair and outfit colour (● brief §5.6 R64, BodyColors) with a walking preview
-##   월드 고르기: the saved worlds (name · seed), 새 월드 (name, seed: empty = a random one), 지우기 (twice)
-## Picking a world starts the game: a Main with save flags as --world / --character / --class / --seed / --hair / --outfit would give
-## (Main.save_flags), in the saves' folder (--save-dir, else Config.SAVE_DIR_DEFAULT). Solo only: hosting and joining from the menu are
-## 2-4's (game-concept §14). The menu loads the settings file (GameSettings) and applies it before anything starts.
+##   어떻게 할까요 (2-4): 혼자 하기 / 방 열기 / 들어가기
+##   월드 고르기 (혼자 하기, 방 열기): the saved worlds (name · seed), 새 월드 (name, seed: empty = a random one), 지우기 (twice)
+##   방 열기 (2-4): what to tell friends (AddressBox), what a session does not have yet (RoomText.missing_in), then start as the host
+##   들어가기 (2-4): the address (RoomAddress.parse), the last ones joined (GameSettings.addresses)
+## Starting makes a Main with save flags as --world / --character / --class / --seed / --hair / --outfit and (2-4) --host / --join would give
+## (Main.save_flags), in the saves' folder (--save-dir, else Config.SAVE_DIR_DEFAULT): the one way a game starts. 2-4: a session that does
+## not start comes back here (Main.to_title) to the room or the address it was started from (`attempt`), with the reason (RoomText). The
+## menu loads the settings file (GameSettings) and applies it before anything starts.
 ## Names: the save names' rules (SaveStore: a-z 0-9 _ -, IMPL), so the menu says 영문 소문자·숫자.
 
 const MAIN_SCENE: String = "res://scenes/main.tscn"
 const LIST_ROWS: int = 7
 
-enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS }
+enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
-## 2-2 review: why the last start from the menu was refused (Main._refuse_start), shown once on the first screen.
+
+## 2-4: a session being started from the menu: what was picked, so a failed start comes back to the same screen (a new character has no
+## file to pick again yet).
+class Attempt:
+	extends RefCounted
+	var screen: Screen = Screen.JOIN
+	var character: String = ""
+	var new_class: String = ""
+	var hair: int = 0
+	var outfit: int = 0
+	var world: String = ""
+	var world_seed: int = 0
+	var address: String = ""
+
+
+## 2-2 review: why the last start from the menu was refused (Main._refuse_start) or its session ended (2-4, Main.to_title), shown once.
 static var last_error: String = ""
+## 2-4: the session start under way, until it is played (Main.to_title) or come back from.
+static var attempt: Attempt = null
 ## Only the first title of the process forwards a flagged start to the game (coming back from the pause menu stays here).
 static var _booted: bool = false
 
@@ -31,6 +52,11 @@ var picked_character: String = ""
 var new_class: String = ""
 var new_hair: int = 0
 var new_outfit: int = 0
+## 2-4: the worlds are picked for 방 열기; the room's world (and a new one's seed) and port.
+var hosting: bool = false
+var room_world: String = ""
+var room_seed: int = 0
+var room_port: int = Config.DEFAULT_PORT
 ## The Main this menu started (tests).
 var started: Main = null
 ## Tests: the flags to read in place of this process's (their --save-dir), set before the menu enters the tree.
@@ -51,6 +77,20 @@ var _outfit_label: Label
 var _preview: Character
 var _settings_panel: SettingsPanel
 var _armed_delete: String = ""
+var _mode_title: Label
+var _new_world_go: Button
+var _room_title: Label
+var _room_addresses: AddressBox
+var _room_note: Label
+var _room_error: Label
+var _join_title: Label
+var _join_address: LineEdit
+var _join_recent: GridContainer
+var _join_recent_label: Label
+var _join_error: Label
+var _join_go: Button
+## 2-4: 들어가기's 다른 캐릭터: the next character picked goes straight back to the address.
+var _pick_for_join: bool = false
 
 
 func _ready() -> void:
@@ -66,8 +106,35 @@ func _ready() -> void:
 	settings.apply()
 	theme = MenuTheme.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	get_tree().set_auto_accept_quit(true)  # back from a game (Main._owns_close): the window's close button quits here
+	get_window().title = str(ProjectSettings.get_setting("application/config/name"))
+	var error: String = last_error if attempt != null else ""  # the first screen shows it otherwise (_build_main)
+	if attempt != null:
+		last_error = ""
 	_build()
-	show_screen(Screen.MAIN)
+	if attempt != null:
+		_come_back(attempt, error)
+		attempt = null
+	else:
+		show_screen(Screen.MAIN)
+
+
+## 2-4: a session that did not start: its screen as it was, with why.
+func _come_back(a: Attempt, error: String) -> void:
+	picked_character = a.character
+	new_hair = a.hair
+	new_outfit = a.outfit
+	set_new_class(a.new_class)
+	hosting = a.screen == Screen.ROOM
+	room_world = a.world
+	room_seed = a.world_seed
+	show_screen(a.screen)
+	_room_error.text = error
+	_join_error.text = error
+	_room_error.visible = not error.is_empty()
+	_join_error.visible = not error.is_empty()
+	if a.screen == Screen.JOIN:
+		_join_address.text = a.address
 
 
 ## A flagged start: the game as before (main.tscn becomes the current scene, so its close button saves: Main._owns_close).
@@ -94,6 +161,9 @@ func _build() -> void:
 	_screens[Screen.NEW_CHARACTER] = _build_new_character()
 	_screens[Screen.WORLDS] = _build_worlds()
 	_screens[Screen.NEW_WORLD] = _build_new_world()
+	_screens[Screen.MODE] = _build_mode()
+	_screens[Screen.ROOM] = _build_room()
+	_screens[Screen.JOIN] = _build_join()
 	_settings_panel = SettingsPanel.new(settings)
 	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
 	_screens[Screen.SETTINGS] = _centred(_settings_panel)
@@ -120,10 +190,9 @@ func _centred(c: Control) -> Control:
 
 func _build_main() -> Control:
 	var box: VBoxContainer = _panel(140)
-	box.add_child(MenuTheme.button("혼자 하기", show_screen.bind(Screen.CHARACTERS)))
+	box.add_child(MenuTheme.button("시작하기", show_screen.bind(Screen.CHARACTERS)))
 	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
 	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
-	box.add_child(MenuTheme.label("같이 하기는 아직 명령줄로", UiText.DIM))
 	if not last_error.is_empty():
 		var err: Label = MenuTheme.label(last_error, MenuTheme.ERROR_INK)
 		err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -154,8 +223,72 @@ func _build_worlds() -> Control:
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 월드", show_screen.bind(Screen.NEW_WORLD)))
-	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MODE)))
 	return box.get_parent().get_parent() as Control
+
+
+func _build_mode() -> Control:
+	var box: VBoxContainer = _panel(170)
+	_mode_title = MenuTheme.label("", UiText.GOLD)
+	box.add_child(_mode_title)
+	box.add_child(MenuTheme.button("혼자 하기", pick_mode.bind(false)))
+	box.add_child(MenuTheme.button("방 열기 (친구가 들어옴)", pick_mode.bind(true)))
+	box.add_child(MenuTheme.button("들어가기 (친구의 방)", show_screen.bind(Screen.JOIN)))
+	box.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	return box.get_parent().get_parent() as Control
+
+
+func _build_room() -> Control:
+	var box: VBoxContainer = _panel(290)
+	_room_title = MenuTheme.label("", UiText.GOLD)
+	box.add_child(_room_title)
+	_room_addresses = AddressBox.new()
+	box.add_child(_room_addresses)
+	box.add_child(MenuTheme.label("친구도 같은 빌드여야 하고, 직업은 서로 달라야 합니다", UiText.DIM))
+	_room_note = _wrapped(box, 274, UiText.INK)
+	_room_error = _wrapped(box, 274, MenuTheme.ERROR_INK)
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	var go: Button = MenuTheme.button("방 열기", start_room)
+	go.name = &"Go"
+	row.add_child(go)
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.WORLDS)))
+	return box.get_parent().get_parent() as Control
+
+
+func _build_join() -> Control:
+	var box: VBoxContainer = _panel(290)
+	_join_title = MenuTheme.label("", UiText.GOLD)
+	box.add_child(_join_title)
+	box.add_child(MenuTheme.label("방을 연 친구가 알려 준 주소", UiText.DIM))
+	_join_address = LineEdit.new()
+	_join_address.placeholder_text = "100.x.x.x"
+	_join_address.max_length = 120
+	_join_address.text_submitted.connect(func(_t: String) -> void: join())
+	box.add_child(_join_address)
+	_join_recent_label = MenuTheme.label("최근에 들어간 방", UiText.DIM)
+	box.add_child(_join_recent_label)
+	_join_recent = GridContainer.new()
+	_join_recent.columns = 2
+	box.add_child(_join_recent)
+	_join_error = _wrapped(box, 274, MenuTheme.ERROR_INK)
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	_join_go = MenuTheme.button("들어가기", join)
+	row.add_child(_join_go)
+	row.add_child(MenuTheme.button("다른 캐릭터", _other_character))
+	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MODE)))
+	return box.get_parent().get_parent() as Control
+
+
+## A label that wraps at `width` (hidden while it says nothing).
+func _wrapped(box: VBoxContainer, width: int, color: Color) -> Label:
+	var l: Label = MenuTheme.label("", color)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.custom_minimum_size = Vector2(width, 0)
+	l.visible = false
+	box.add_child(l)
+	return l
 
 
 func _list_scroll(list: VBoxContainer) -> ScrollContainer:
@@ -241,7 +374,8 @@ func _build_new_world() -> Control:
 	box.add_child(_world_error)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
-	row.add_child(MenuTheme.button("만들고 시작", create_world))
+	_new_world_go = MenuTheme.button("", create_world)
+	row.add_child(_new_world_go)
 	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.WORLDS)))
 	return box.get_parent().get_parent() as Control
 
@@ -255,11 +389,20 @@ func show_screen(s: Screen) -> void:
 	for k: Screen in _screens:
 		_screens[k].visible = k == s
 	match s:
+		Screen.MAIN:
+			_pick_for_join = false
 		Screen.CHARACTERS:
 			_fill_characters()
+		Screen.MODE:
+			_pick_for_join = false
+			_mode_title.text = "%s · 어떻게 할까요?" % picked_character
 		Screen.WORLDS:
-			_world_title.text = "월드 고르기 · %s" % picked_character
+			_world_title.text = ("방을 열 월드 · %s" if hosting else "월드 고르기 · %s") % picked_character
 			_fill_worlds()
+		Screen.ROOM:
+			_fill_room()
+		Screen.JOIN:
+			_fill_join()
 		Screen.NEW_CHARACTER:
 			_char_name.text = ""
 			_char_error.text = ""
@@ -269,12 +412,16 @@ func show_screen(s: Screen) -> void:
 			_world_name.text = ""
 			_world_seed.text = ""
 			_world_error.text = ""
+			_new_world_go.text = "다음" if hosting else "만들고 시작"
 			_world_name.grab_focus.call_deferred()
 	_focus_first.call_deferred(_screens[s])
 
 
 func _focus_first(root: Control) -> void:
-	if screen == Screen.NEW_CHARACTER or screen == Screen.NEW_WORLD:
+	if screen == Screen.NEW_CHARACTER or screen == Screen.NEW_WORLD or screen == Screen.JOIN:
+		return
+	if screen == Screen.ROOM:
+		(root.find_child("Go", true, false) as Button).grab_focus()  # not the first 복사
 		return
 	var b: Button = _first_button(root)
 	if b != null and b.is_visible_in_tree():
@@ -326,13 +473,47 @@ func _fill_characters() -> void:
 		_char_list.add_child(_save_row(row, pick_character.bind(str(row[0])), _delete_character.bind(str(row[0]))))
 
 
+## 2-4
+func _fill_room() -> void:
+	_room_title.text = "방 열기 · %s · %s" % [room_world, picked_character]
+	_room_addresses.fill(RoomAddress.local_rows(), room_port)
+	var path: String = store.world_path(room_world)
+	_room_note.text = RoomText.missing_in(WorldSave.load_from(path)) if SaveStore.exists(path) else ""
+	_room_note.visible = not _room_note.text.is_empty()
+	_room_error.visible = false
+
+
+## 2-4: the newest address is in the field already (press Enter to go back to the same room).
+func _fill_join() -> void:
+	_join_title.text = "들어가기 · %s" % picked_character
+	if _join_address.text.is_empty() and not settings.addresses.is_empty():
+		_join_address.text = settings.addresses[0]
+	for c: Node in _join_recent.get_children():
+		_join_recent.remove_child(c)
+		c.queue_free()
+	for a: String in settings.addresses:
+		var b: Button = MenuTheme.button(a, _use_address.bind(a), 135)
+		b.clip_text = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_join_recent.add_child(b)
+	_join_recent.visible = not settings.addresses.is_empty()
+	_join_recent_label.visible = _join_recent.visible
+	_join_error.visible = false
+	_join_address.grab_focus.call_deferred()
+
+
+func _use_address(text: String) -> void:
+	_join_address.text = text
+	_join_go.grab_focus()
+
+
 func _fill_worlds() -> void:
 	_clear(_world_list)
 	var rows: Array[Array] = world_rows()
 	if rows.is_empty():
 		_world_list.add_child(MenuTheme.label("저장된 월드가 없습니다", UiText.DIM))
 	for row: Array in rows:
-		_world_list.add_child(_save_row(row, start_world.bind(str(row[0])), _delete_world.bind(str(row[0]))))
+		_world_list.add_child(_save_row(row, pick_world.bind(str(row[0])), _delete_world.bind(str(row[0]))))
 
 
 func _save_row(row: Array, on_pick: Callable, on_delete: Callable) -> HBoxContainer:
@@ -374,7 +555,28 @@ func _delete_world(save_name: String) -> void:
 
 func pick_character(save_name: String) -> void:
 	picked_character = save_name
+	show_screen(Screen.JOIN if _pick_for_join else Screen.MODE)
+
+
+## 2-4: 혼자 하기 or 방 열기: the worlds next.
+func pick_mode(p_hosting: bool) -> void:
+	hosting = p_hosting
 	show_screen(Screen.WORLDS)
+
+
+## `world` picked or just named: 방 열기 shows the room first, 혼자 하기 starts.
+func pick_world(world: String, world_seed: int = 0) -> void:
+	if not hosting:
+		start_world(world, world_seed)
+		return
+	room_world = world
+	room_seed = world_seed
+	show_screen(Screen.ROOM)
+
+
+func _other_character() -> void:
+	_pick_for_join = true
+	show_screen(Screen.CHARACTERS)
 
 
 func set_new_class(id: String) -> void:
@@ -417,8 +619,7 @@ func create_character() -> bool:
 	_char_error.text = why
 	if not why.is_empty():
 		return false
-	picked_character = n
-	show_screen(Screen.WORLDS)
+	pick_character(n)
 	return true
 
 
@@ -432,25 +633,64 @@ func create_world() -> bool:
 	if not why.is_empty():
 		return false
 	var world_seed: int = seed_text.to_int() if not seed_text.is_empty() else randi_range(1, 999999)
-	start_world(n, world_seed)
+	pick_world(n, world_seed)
 	return true
 
 
-## The save flags a start from this menu gives Main (the class, the colours only for a character not saved yet; the seed only for a new
-## world).
-func start_flags(world: String, world_seed: int = 0) -> CliOptions:
-	var args: PackedStringArray = ["--save-dir=" + save_root, "--world=" + world, "--character=" + picked_character]
+## The flags a start from this menu gives Main (the class, the colours only for a character not saved yet; the seed only for a new world).
+## 2-4: `session` is the --host / --join flag ("" = alone); a join has no `world` (the host's).
+func start_flags(world: String, world_seed: int = 0, session: String = "") -> CliOptions:
+	var args: PackedStringArray = ["--save-dir=" + save_root, "--character=" + picked_character]
+	if not world.is_empty():
+		args.append("--world=" + world)
+	if not session.is_empty():
+		args.append(session)
 	if not SaveStore.exists(store.character_path(picked_character)):
 		args.append_array(["--class=" + new_class, "--hair=%d" % new_hair, "--outfit=%d" % new_outfit])
-	if world_seed != 0 and not SaveStore.exists(store.world_path(world)):
+	if world_seed != 0 and not world.is_empty() and not SaveStore.exists(store.world_path(world)):
 		args.append("--seed=%d" % world_seed)
 	return CliOptions.parse(args)
 
 
 ## Starts the game in `world` (a new one of `world_seed`) with the picked character: main.tscn replaces this scene.
 func start_world(world: String, world_seed: int = 0) -> void:
+	_start(start_flags(world, world_seed))
+
+
+## 2-4: 방 열기: the room's world as the host (--host).
+func start_room() -> void:
+	_note_attempt(Screen.ROOM)
+	_start(start_flags(room_world, room_seed, "--host=%d" % room_port))
+
+
+## 2-4: 들어가기: the address in the field (--join); why not under it. Returns whether it started.
+func join() -> bool:
+	var p: RoomAddress.Parsed = RoomAddress.parse(_join_address.text)
+	_join_error.text = p.error
+	_join_error.visible = not p.ok()
+	if not p.ok():
+		return false
+	_join_address.text = p.text
+	_note_attempt(Screen.JOIN)
+	_start(start_flags("", 0, "--join=" + p.text))
+	return true
+
+
+func _note_attempt(from: Screen) -> void:
+	attempt = Attempt.new()
+	attempt.screen = from
+	attempt.character = picked_character
+	attempt.new_class = new_class
+	attempt.hair = new_hair
+	attempt.outfit = new_outfit
+	attempt.world = room_world
+	attempt.world_seed = room_seed
+	attempt.address = _join_address.text
+
+
+func _start(flags: CliOptions) -> void:
 	var main: Main = (load(MAIN_SCENE) as PackedScene).instantiate() as Main
-	main.save_flags = start_flags(world, world_seed)
+	main.save_flags = flags
 	main.from_title = true
 	started = main
 	get_tree().change_scene_to_node(main)
@@ -462,7 +702,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	match screen:
 		Screen.CHARACTERS:
 			show_screen(Screen.MAIN)
-		Screen.NEW_CHARACTER, Screen.WORLDS:
+		Screen.NEW_CHARACTER, Screen.MODE:
 			show_screen(Screen.CHARACTERS)
-		Screen.NEW_WORLD:
+		Screen.WORLDS, Screen.JOIN:
+			show_screen(Screen.MODE)
+		Screen.NEW_WORLD, Screen.ROOM:
 			show_screen(Screen.WORLDS)
