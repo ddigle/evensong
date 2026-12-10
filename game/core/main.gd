@@ -1056,10 +1056,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(d, cell)
-			if to == Config.MAP_DUNGEON2 and _in_session():
-				return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
-			if not worlds.has(to):
-				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
+			if not worlds.has(to) or (worlds[to].data == null and not _in_session()):
+				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
 			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
@@ -3275,9 +3273,9 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):
-		pools = arenas[w.map_id].cleanse_pools_on(r.area, p.get_instance_id())  # R75
-		arenas[w.map_id].sync_world()
-		spawn_tiles = arenas[w.map_id].spawn_cells.size()
+		var after: Vector2i = arenas[w.map_id].after_purify(r.area, p.get_instance_id())  # R75: the pools on it; the spawn tiles
+		pools = after.x
+		spawn_tiles = after.y
 	print("EVENSONG_PURIFY %s at=%d,%d class=%s tiles=%d corrupted_left=%d spawn_tiles=%d%s" % [what, cell.x, cell.y,
 		p.class_id(), r.cells.size(), Purify.corrupted_count(w.data), spawn_tiles, " pools=%d" % pools if pools > 0 else ""])
 

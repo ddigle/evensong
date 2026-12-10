@@ -797,7 +797,7 @@ func _check_file() -> void:
 		check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS)).ok(), "a broken section is refused: %s" % str(bad))
 
 
-## A session never has the saint (no second dungeon, the wire as it was); its host writes the saved one back as it was.
+## A session has no saint (2-4b: the second dungeon, but its saint comes in 2-4c); its host writes the saved one back as it was.
 func _check_session() -> void:
 	var r: SaveWorldTest.Rig = _rig()
 	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss

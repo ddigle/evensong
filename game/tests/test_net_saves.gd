@@ -318,8 +318,8 @@ func _rig_with(host_class: String, saved: WorldSave.Saved, character: CharacterS
 	r.s.set_process(false)
 	r.s.world = r.surface
 	r.s.worlds = {Config.MAP_SURFACE: r.surface, Config.MAP_DUNGEON: r.dungeon}
-	if rig_dungeon2:
-		# 2-4b: as Main._add_dungeon2: the file's second dungeon, or the seed's.
+	if rig_dungeon2 or (saved != null and saved.maps.has(Config.MAP_DUNGEON2)):
+		# 2-4b: as Main._add_dungeon2: the file's second dungeon, or the seed's (a file with one: always, as every host plays it now).
 		r.dungeon2 = _world(Config.MAP_DUNGEON2, false)
 		if saved != null and saved.maps.has(Config.MAP_DUNGEON2):
 			r.dungeon2.load_data(saved.maps[Config.MAP_DUNGEON2])

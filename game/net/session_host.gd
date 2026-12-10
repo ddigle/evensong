@@ -803,6 +803,12 @@ func _impact(m: NetMember) -> void:
 	if Gear.base(item) == Forest.AXE:
 		_chop(m)  # M7c: the axe chops the tree it is aimed at (M7b's rule)
 		return
+	if Gear.base(item) == Mining.PICKAXE and arenas.has(m.map_id):
+		var dug: int = arenas[m.map_id].dig_roots(p, item, p.action_cell)  # 2-4b (R75): the miner digs a root out, attacking or mining (offline's)
+		if dug > 0:
+			m.count_done("dig")
+			_changed = true
+			s.log_event("roots_dug", "slot=%d map=%d n=%d at=%d,%d" % [m.slot, m.map_id, dug, p.action_cell.x, p.action_cell.y])
 	# M7a: a tier-1 pickaxe mines as the pickaxe (Gear.base); aimed elsewhere it attacks (M7c: with its tier-1 damage and
 	# wear, _attack).
 	if Gear.base(item) == Mining.PICKAXE and p.action_anim == RigData.Anim.PICKAXE:
@@ -2178,7 +2184,7 @@ func _on_member_channel_broken(why: String, m: NetMember) -> void:
 
 
 ## A pour or a finished channel of member `m` on its map: the edits out, the purified tiles flash on the host's screen,
-## the map's arena follows (Arena.sync_world: its spawn tiles). Refused: counted, logged.
+## the map's arena follows (Arena.after_purify, as offline: 2-4b the pools on the tiles cleansed, its spawn tiles). Refused: counted, logged.
 func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> void:
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
@@ -2192,14 +2198,16 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	var spawn_tiles: int = -1
+	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)
 	if a != null:
-		a.sync_world()
-		spawn_tiles = a.spawn_cells.size()
+		var after: Vector2i = a.after_purify(r.area, m.player.get_instance_id())
+		pools = after.x
+		spawn_tiles = after.y
 	m.count_done("purify_" + what)
 	_changed = true
-	s.log_event("purify", "slot=%d map=%d what=%s at=%d,%d tiles=%d corrupted_left=%d spawn_tiles=%d" % [m.slot, m.map_id,
-		what, cell.x, cell.y, r.cells.size(), Purify.corrupted_count(m.player.data), spawn_tiles])
+	s.log_event("purify", "slot=%d map=%d what=%s at=%d,%d tiles=%d corrupted_left=%d spawn_tiles=%d%s" % [m.slot, m.map_id,
+		what, cell.x, cell.y, r.cells.size(), Purify.corrupted_count(m.player.data), spawn_tiles, " pools=%d" % pools if pools > 0 else ""])
 
 
 ## What a carrier may not do (its click is the altar's, M5b): use, throw, channel, travel, lift. M7c: take a piece down
