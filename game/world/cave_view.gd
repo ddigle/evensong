@@ -317,6 +317,12 @@ func redraw_wall(c: Vector2i) -> void:
 			_update_patch(c + Vector2i(0, oy))
 
 
+## A thing put on tile `c` or gone from it (a wall torch falls after its wall, Mining.strike): the faces whose decor looks at it (face_decor).
+func redraw_placeable(c: Vector2i) -> void:
+	for at: Vector2i in [c + Vector2i(-1, 0), c, c + Vector2i(1, 0), c + Vector2i(0, 1)]:
+		_update_face(at)
+
+
 func chunk_layer(chunk: Vector2i) -> TileMapLayer:
 	return _chunks.get(chunk, null)
 

@@ -19,6 +19,7 @@ func run() -> Array[String]:
 	_check_fable_first()
 	_check_fable_fixtures()
 	_check_cave_decor()
+	_check_torch_wall_faces()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -301,6 +302,37 @@ func _check_cave_decor() -> void:
 	fresh.setup(d)
 	check(mined > 10 and _decor_of(view) == _decor_of(fresh) and _decor_of(view) != before, "%d walls mined: the floor's decor as a fresh view draws it" % mined)
 	check_eq(cave.verify()["overlay_mismatches"], 0, "and the faces'")
+	ArtStyle.fable = was
+
+
+## A wall torch falls after its wall (Mining.strike's edits in their order): the faces are looked at again when it is gone, so the rock behind
+## shows what a fresh view draws there.
+func _check_torch_wall_faces() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var w: GameWorld = _world_node(Config.MAP_DUNGEON)
+	w.generate(1)
+	var d: WorldData = w.data
+	var fell: int = 0
+	var bared: int = 0
+	var off: PackedStringArray = []
+	for c: Vector2i in Walls.wall_cells(d):
+		if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_WALL_TORCH or Walls.hardness(d, c) == Walls.UNBREAKABLE:
+			continue
+		for side: Vector2i in [Vector2i(-1, 0), Vector2i(1, 0)]:
+			if Walls.hardness(d, c + side) != Walls.UNBREAKABLE:
+				w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c + side, 0))
+		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.kind_at(d, c), Walls.max_hits(d, c) - 1)))
+		var r: Mining.Result = Mining.strike(d, Vector2(c * Config.TILE) + Vector2(8, 40), "cleric", Inventory.new(), c + Vector2i(0, 1))  # struck on its face
+		for e: EditLog.WorldEdit in r.edits:
+			w.apply_edit(e)
+		if r.broken != [c] or d.get_value(WorldData.Layer.PLACEABLE, c) != 0:
+			off.append("%s stands" % c)
+		fell += 1
+		bared += 1 if CaveView.face_decor(d, c) >= 0 else 0
+		if w.cave.verify()["overlay_mismatches"] != 0:
+			off.append(str(c))
+	check(fell > 5 and bared > 0 and off.is_empty(), "%d torches' walls mined (%d bare a decorated face): drawn as a fresh view: %s" % [fell, bared, ", ".join(off)])
 	ArtStyle.fable = was
 
 

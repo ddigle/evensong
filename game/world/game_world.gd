@@ -297,6 +297,8 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
 					decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
+				if cave != null:
+					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
 				fixtures.update_cell(edit.cell)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)
