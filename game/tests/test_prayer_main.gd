@@ -245,6 +245,24 @@ func _check_conflicts(main: Main, _south: Vector2i) -> void:
 	set_bot(main, "hold:%d" % (Config.REVIVE_TICKS + 5))
 	step_main(main, Config.REVIVE_TICKS + 3)
 	check(ally.vitals.alive(), "F held revives as before")
+	# A cleric's revive is done while the key is still down: letting go soon is no prayer tap (the friend, up in the circle, would join it).
+	p = place(main, "cleric", at, 100)
+	ally = main.add_ally("archer", true)
+	ally.teleport(p.sim_position + Vector2(14, 0))
+	check(Prayer.in_circle(main.world.data, ally.sim_position), "setup: the downed archer in the circle beside the cleric")
+	main._f_press()
+	set_bot(main, "hold:5")
+	step_main(main, 10)
+	check(ally.vitals.alive(), "the cleric's quick F revives at once")
+	check(p.prayer_role == Prayer.Role.NONE and not main.prayer.running() and main.prayer.meditators.is_empty(), "and starts no prayer, no meditation")
+	set_bot(main, "pray")
+	step_main(main, 2)
+	check(main.prayer.running() and p.prayer_role == Prayer.Role.PRAYING, "the next tap does")
+	ally.teleport(p.sim_position + Vector2(14, 0))
+	ally.vitals.life = Vitals.Life.DOWN
+	set_bot(main, "pray")
+	step_main(main, 2)
+	check_eq(p.prayer_role, Prayer.Role.NONE, "a tap still leaves the prayer, beside a downed player too")
 
 
 func _check_prayer_of_four(main: Main, south: Vector2i) -> void:

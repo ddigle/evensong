@@ -982,9 +982,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if p.purify_on and p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return PackedStringArray([f, "정화"])
-	for o: Player in players_on(d.map_id):
-		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
-			return PackedStringArray([f + " 길게", "소생"])
+	if _downed_beside(p):
+		return PackedStringArray([f + " 길게", "소생"])
 	if Prayer.in_circle(d, p.sim_position):
 		if p.class_id() == "cleric":
 			return PackedStringArray([f, "기도 시작"])
@@ -2710,9 +2709,21 @@ func setup_prayer() -> void:
 func _f_press() -> void:
 	if player == null or not is_instance_valid(player):
 		return
-	_f_consumed = pick_up()
+	# A revive done before the key is let go (the cleric's, Arena.revive_needed) takes the press: no prayer tap after it. The others' is a
+	# hold (a tap there is refused, Prayer.tap_refusal); praying or meditating the tap leaves it, beside a downed player too.
+	var revives: bool = player.vitals.alive() and player.prayer_role == Prayer.Role.NONE \
+		and Arena.revive_needed(player) <= Config.PRAYER_TAP_MAX_TICKS and _downed_beside(player)
+	_f_consumed = pick_up() or revives
 	_f_down = true
 	_f_ticks = 0
+
+
+## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
+func _downed_beside(p: Player) -> bool:
+	for o: Player in players_on(p.data.map_id):
+		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
+			return true
+	return false
 
 
 ## Once a tick after the local player's frame: an F press still held counts its ticks (past Config.PRAYER_TAP_MAX_TICKS it is a
