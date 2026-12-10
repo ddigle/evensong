@@ -123,10 +123,6 @@ func _pick(action: StringName) -> void:
 	_refresh()
 
 
-func is_picking() -> bool:
-	return not _waiting.is_empty()
-
-
 ## The event a key-pick takes from `event` (null: not one: a release, a repeat, mouse motion).
 static func picked_event(event: InputEvent) -> InputEvent:
 	if event is InputEventKey:

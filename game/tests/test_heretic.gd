@@ -495,7 +495,7 @@ func _check_spawn_never_in_light() -> void:
 				near += 1
 		var a: Arena = Arena.new()
 		a.setup(data, seed_value)
-		var p: Player = player(data, "archer", data.altar_center_px() + Vector2(0, Config.safe_radius_px() + 4.0))
+		var p: Player = player(data, "archer", Arena.spawn_feet(cells[cells.size() / 2]))  # on a spawn tile, as in an ash zone
 		var players: Array[Player] = [p]
 		for i: int in 20:
 			var h: HereticSim = a.try_spawn(players)
@@ -521,6 +521,12 @@ func _check_spawn_never_in_light() -> void:
 				if not a1.spawn_ok(f, nobody):
 					refused += 1
 	check(lit > 100 and refused == lit, "spawn_ok refuses every standable spot touching the light (%d of %d)" % [refused, lit])
+	# And a player nearer than the distance.
+	var spot: Vector2 = Arena.spawn_feet(a1.spawn_cells[0])
+	var by: Player = player(s1, "archer", spot + Vector2(Config.HERETIC_SPAWN_MIN_PLAYER_PX - 1.0, 0.0))
+	check(a1.spawn_ok(spot, nobody) and not a1.spawn_ok(spot, [by] as Array[Player]), "spawn_ok refuses a spawn tile within the distance of a player")
+	by.teleport(spot + Vector2(Config.HERETIC_SPAWN_MIN_PLAYER_PX, 0.0))
+	check(a1.spawn_ok(spot, [by] as Array[Player]), "at the distance it is allowed")
 	check_eq(near, 0, "every surface spawn tile is in or around a corruption zone")
 	check(spawned > 500, "spawns happened (%d)" % spawned)
 	for seed_value: int in range(1, 11):

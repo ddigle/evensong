@@ -12,8 +12,6 @@ extends Node2D
 ## A TileMapLayer's cost per edit grows with its size, so many small layers keep edits cheap
 ## (spike RESULTS §3). set_terrain() redraws only the 4 display cells around the vertex.
 
-const SURFACE_TILESET: String = TilesetBuilder.SURFACE_PATH
-
 ## Counters for tests and benchmarks.
 var cells_written: int = 0
 var last_redrawn: Array[Vector2i] = []
