@@ -565,7 +565,8 @@ func on_edit(payload: PackedByteArray) -> void:
 	# M5c: a corrupted tile made clean is purified ground: it flashes here as on the host (world/purify_view.gd).
 	var corrupted: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION and Purify.is_corrupted(w.data, edit.cell)
 	var purifies: bool = corrupted and edit.value == 0
-	var creeps: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION and edit.value != 0 and not corrupted
+	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
+		and edit.value != 0 and not corrupted
 	if w.apply_edit(edit):
 		log.append(edit)
 		if creeps:
