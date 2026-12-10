@@ -76,6 +76,8 @@ const M11B: Dictionary[StringName, Array] = {&"snare": [ItemDB.Kind.CONSUMABLE, 
 const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
 ## 2-3 (R75, appended): silver ore (a material, a code icon in the old set).
 const R75_ORES: Array[StringName] = [&"ore_silver"]
+## R77: the corrupted saint's relic.
+const R77_RELIC: Array[StringName] = [Config.SAINT_RELIC]
 
 
 func run() -> Array[String]:
@@ -100,7 +102,7 @@ func _check_table() -> void:
 	var m7b: int = M7B_TOOLS.size() + M7B_PIECES.size()
 	var m8: int = M8_MONEY.size()
 	var m11: int = M11_HIDES.size() + M11_FOOD.size() + M11B.size()
-	var m12: int = M12_RELIC.size() + R75_ORES.size()
+	var m12: int = M12_RELIC.size() + R75_ORES.size() + R77_RELIC.size()
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
 		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12,
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
@@ -113,7 +115,7 @@ func _check_table() -> void:
 		"M11a: the hides and the meat appended after it (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(57, 60), [&"snare", &"rare_essence", &"armor_rare"] as Array[StringName],
 		"M11b: the snare, the material and the armour appended after them (every earlier wire index unchanged)")
-	check_eq(ItemDB.ids().slice(60), M12_RELIC + R75_ORES, "M12a: the relic, R75: silver ore appended after them (every earlier wire index unchanged)")
+	check_eq(ItemDB.ids().slice(60), M12_RELIC + R75_ORES + R77_RELIC, "M12a: the relic, R75: silver ore, R77: the saint's relic appended after them (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 4, before_m7 - 1), [&"seed_healing", &"seed_buff", &"seed_poison"] as Array[StringName],
 		"M5a: the seeds appended at the end (the wire's item indices of the others unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 1, before_m7), [&"holy_water"] as Array[StringName], "M5b: holy water appended after them")
@@ -178,7 +180,7 @@ func _check_table() -> void:
 				"R75: %s is a material like the other ores" % id)
 			check_eq(String(def.icon_code), String(id), "R75: %s icon drawn in code (old set)" % id)
 			continue
-		if M12_RELIC.has(id):
+		if M12_RELIC.has(id) or R77_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
 			check(def.is_relic() and not def.is_tool() and def.action == -1 and def.place == WorldData.PLACEABLE_NONE,
 				"M12a: %s is neither used nor placed" % id)

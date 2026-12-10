@@ -1628,6 +1628,60 @@ const CORRUPTED_SPAWN_INTERVAL_TICKS: int = 300
 const HARDNESS_SILVER: int = 1
 const WALL_HITS_SILVER: int = 12
 
+# --- PROVISIONAL, 2-3 (boss 2, the corrupted saint: the second dungeon's kept room; offline first) -----------------------------------------
+# ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while
+# its feet are on a corruption pool, phase 2 at half HP (five circles; once a fight two bloated ones and two roots out of the pools still there),
+# the first boss's pillars (BOSS_PILLARS), its death stops the second entrance's spread for good and gives every player on the map one relic
+# (no use yet). The numbers below are not in the docs. Offline only until 2-4: a session never makes it (BossFight.setup_saint).
+
+## PROVISIONAL: BOSS's keys with the saint's numbers (the leader's where nothing is said; hit box: the same picture size, 45 px tall and 26 wide).
+## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of
+## its own standing pool (fewer pools = fewer roots). pool_damage_pct (● R77 half): what it takes of any hit with its feet on a pool, after the
+## exposure (a pillar's debris too; its stun and its exposure stay whole). pools_max: the pools of its scatter and its called bloated ones on
+## the map at once (past it a circle still hits and leaves none).
+const BOSS2: Dictionary[String, float] = {
+	"hp_base": 1500.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
+	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
+	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
+	"recover_ticks": 60.0, "phase2_hp_pct": 50.0, "phase2_cadence_pct": 65.0, "phase2_circles": 5.0, "phase2_adds": 2.0, "phase2_roots": 2.0,
+	"exposed_ticks": 300.0, "exposed_damage_pct": 150.0, "debris_damage_pct": 12.0, "debris_stun_ticks": 180.0,
+	"pool_damage_pct": 50.0, "pools_max": 8.0,
+}
+## PROVISIONAL: the saint's attacks (BOSS_ATTACKS' form: telegraph, after, weight_near within the slam's trigger_px, weight_far past it).
+## scatter: `circles` circles of radius_px (phase 2: BOSS2 phase2_circles), one under each target (the highest threat first), the others on
+## open floor of its room spread_min_px .. spread_max_px from its target and at least gap_px from each other; `telegraph` ticks later each
+## hits every player up inside for `damage` and leaves a corruption pool (the bloated row's numbers: pool_*). It stands cast_ticks of that
+## (throw_tick: its picture lets go), then glides on while they fall.
+## cross: four beams from its body, length_px long and half_width_px to each side of their line, + the first time of a fight and x the next,
+## in turn; walls and standing pillars stop a beam; show_ticks: the light stays drawn after the hit. Not picked when its target is out of reach.
+## slam: every player up within radius_px of its feet, nothing between.
+const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
+	&"scatter": {"telegraph": 54, "after": 0, "cast_ticks": 36, "throw_tick": 24, "circles": 3, "radius_px": 22.0, "damage": 12,
+		"spread_min_px": 30.0, "spread_max_px": 84.0, "gap_px": 34.0,
+		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4, "weight_near": 2, "weight_far": 3},
+	&"cross": {"telegraph": 48, "after": 18, "length_px": 128.0, "half_width_px": 8.0, "damage": 20, "show_ticks": 18,
+		"weight_near": 2, "weight_far": 3},
+	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 24, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+}
+## PROVISIONAL (● R77 "성자의 성유물"; no use yet: the altar's tier 2 is the next piece): the saint's relic, one per player on its map at the kill,
+## kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
+const SAINT_RELIC: StringName = &"saint_relic"
+## IMPL: mixed into the saint's own random stream (BOSS_SALT's use, with the second dungeon's map id).
+const SAINT_SALT: int = 0x5A1272
+## IMPL (--boss2, Main.ready_kit): what the ready character carries beside its tier-1 weapon and armour.
+const BOSS2_TEST_KIT: Dictionary[StringName, int] = {&"potion_healing": 3, &"holy_water": 3}
+## IMPL: how long the saint's ward shows after a blow it halved (ticks).
+const SAINT_WARD_SHOW_TICKS: int = 14
+## PROVISIONAL (view only; not in the docs): its halo lights most of its room (which has no wall torches: with the leader's 64 px a player three tiles
+## off, the called roots and the pillars' cracks could not be seen), pale so its vestment reads white. Dead, the fallen halo still glows
+## (radius and energy below).
+const SAINT_LIGHT_COLOR: Color = Color(0.95, 0.87, 0.70)
+const SAINT_LIGHT_RADIUS_PX: int = 136
+const SAINT_LIGHT_ENERGY: float = 0.85
+const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
+const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
+
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open

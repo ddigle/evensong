@@ -14,6 +14,9 @@ extends RefCounted
 var altar_tier: int = 0
 ## The boss of the first dungeon was killed (it does not come back: Config.BOSS_RESPAWNS).
 var boss_defeated: bool = false
+## 2-3 (● gameplay-design §9 R77): the corrupted saint of the second dungeon was killed (it does not come back; the second entrance's spread has
+## stopped for good). Never on the wire or in a snapshot (a session has no boss 2): the world file's own section keeps it (WorldSave "BOS2").
+var boss2_defeated: bool = false
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
 
@@ -33,6 +36,12 @@ static func tier_of(d: WorldData) -> int:
 static func boss_dead(d: WorldData) -> bool:
 	var p: WorldProgress = of(d)
 	return p != null and p.boss_defeated
+
+
+## 2-3: whether boss 2 of the world `d` belongs to was defeated.
+static func boss2_dead(d: WorldData) -> bool:
+	var p: WorldProgress = of(d)
+	return p != null and p.boss2_defeated
 
 
 ## The safe radius (px) of the world `d` belongs to: its tier's (Config.safe_radius_px_at).
@@ -63,5 +72,14 @@ func defeat_boss() -> bool:
 	return true
 
 
+## 2-3: boss 2 fell (once; false when it already had).
+func defeat_boss2() -> bool:
+	if boss2_defeated:
+		return false
+	boss2_defeated = true
+	revision += 1
+	return true
+
+
 func describe() -> String:
-	return "altar_tier=%d boss_defeated=%s" % [altar_tier, boss_defeated]
+	return "altar_tier=%d boss_defeated=%s%s" % [altar_tier, boss_defeated, " boss2_defeated=true" if boss2_defeated else ""]

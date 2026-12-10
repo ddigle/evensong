@@ -8,7 +8,8 @@ extends Node
 ## it) and their eruption (a ring of flame), a breaking pillar's dust ring over its fall circle (an inner ring closing in), the dust a
 ## landed debris raises, the rubble left round a broken pillar; above every figure: the fire bolts (a ball with a tail, drawn
 ## Config.SHOT_DRAW_LIFT_PX up like a shot) and the pebbles coming down on a breaking pillar's circle. CombatView owns it (sync after every
-## step).
+## step). 2-3 (● R77): the corrupted saint's fight goes through it too: its figure and its attacks are SaintView's, its pillar's picture SaintArt's
+## when there is one (its broken look has its own rubble), its circles the burning ground's warning.
 
 ## IMPL colours (brief §4).
 const ORANGE: Color = Color8(0xff, 0x7a, 0x1a)
@@ -41,6 +42,8 @@ var fight: BossFight
 var entities: Node2D
 var boss: BossView
 var pillar_nodes: Array[Node2D] = []
+## 2-3: the roots bursting out of the saint's pools (SaintView.rise_sprite), by Flash id.
+var rises: Dictionary[int, Node2D] = {}
 var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
@@ -53,6 +56,8 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 	entities = p_entities
 	if fight == null or fight.sim == null:
 		return
+	if fight.saint():
+		SaintArt.warm()  # 2-3
 	BossView.warm()  # the glow textures and flame points now, not on the boss's first frame (README "M12 보스 그림")
 	for k: int in 4:
 		PillarArt.texture(k)
@@ -76,7 +81,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		parent.add_child(above)
 	else:
 		entities.add_child(above)
-	boss = BossView.new()
+	boss = SaintView.new() if fight.saint() else BossView.new()
 	entities.add_child(boss)
 	for i: int in fight.pillars.size():
 		var p: BossFight.Pillar = fight.pillars[i]
@@ -110,6 +115,9 @@ func clear() -> void:
 		_free(n)
 	pillar_nodes.clear()
 	looks.clear()
+	for r: Node2D in rises.values():
+		_free(r)
+	rises.clear()
 	_free(boss)
 	boss = null
 	_free(ground)
@@ -122,6 +130,14 @@ func clear() -> void:
 func sync() -> void:
 	if fight == null or fight.sim == null or boss == null:
 		return
+	if boss is SaintView:
+		var s2: SaintView = boss
+		s2.warded = fight.warded()  # 2-3
+		s2.hear(fight)
+		_sync_rises()
+		var at: int = entities.get_index()
+		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
+			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]
@@ -130,8 +146,11 @@ func sync() -> void:
 		var look: int = p.look()
 		if looks[i] != look:
 			looks[i] = look
-			s.texture = PillarArt.texture(look)
-			(n.get_node(^"Glints") as Sprite2D).texture = PillarArt.glint_texture(look) if look > 0 else null
+			var own: Texture2D = SaintArt.pillar(look) if fight.saint() else null  # 2-3
+			s.texture = own if own != null else PillarArt.texture(look)
+			var g: Sprite2D = n.get_node(^"Glints") as Sprite2D
+			g.texture = null if look == 0 else (SaintArt.pillar_glint(look) if own != null else PillarArt.glint_texture(look))
+			g.self_modulate.a = PillarArt.GLINT_ALPHA if own != null else 1.0  # PillarArt's are cut at that alpha already
 		s.modulate = Player.HIT_FLASH if p.flash_ticks > 0 else Color.WHITE
 		var m: EffectMarks = n.get_node(^"Marks") as EffectMarks
 		var kinds: Array[int] = []
@@ -142,6 +161,22 @@ func sync() -> void:
 	above.queue_redraw()
 
 
+func _sync_rises() -> void:
+	var on: Dictionary[int, bool] = {}
+	for f: BossFight.Flash in fight.flashes:
+		if not rises.has(f.id):
+			var made: Node2D = SaintView.rise_sprite(f)
+			if made == null:
+				continue
+			entities.add_child(made)
+			rises[f.id] = made
+		on[f.id] = SaintView.show_rise(rises[f.id], f)
+	for id: int in rises.keys():
+		if not on.get(id, false):
+			_free(rises[id])
+			rises.erase(id)
+
+
 # --- the ground layer ---------------------------------------------------------------------------------------------------
 
 func _draw_ground() -> void:
@@ -149,7 +184,8 @@ func _draw_ground() -> void:
 		return
 	for p: BossFight.Pillar in fight.pillars:
 		if p.fallen:
-			_rubble(p)
+			if not fight.saint() or SaintArt.pillar(3) == null:
+				_rubble(p)
 		elif p.falling >= 0:
 			var c: Vector2 = p.centre()
 			var r: float = Config.BOSS_PILLARS["fall_radius_px"]
@@ -173,6 +209,8 @@ func _draw_ground() -> void:
 					_aim_lines(b, t)
 	for c: BossFight.Circle in fight.circles:
 		_circle(c)
+	if fight.saint():
+		SaintView.draw_ground(ground, fight)  # 2-3
 
 
 ## The cleave's wedge in front of the boss: dots on its edge and its two sides, and its fill out to `progress` of its reach.
@@ -253,6 +291,8 @@ func _rubble(p: BossFight.Pillar) -> void:
 func _draw_above() -> void:
 	if fight == null or fight.sim == null:
 		return
+	if fight.saint():
+		SaintView.draw_above(above, fight)  # 2-3
 	var lift: Vector2 = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 	for bolt: BossFight.Bolt in fight.bolts:
 		var at: Vector2 = (bolt.pos + lift).round()

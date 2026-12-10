@@ -106,7 +106,8 @@ extends RefCounted
 ##                                nothing wakes), or with dx,dy on the room's tile that far from the boss's home (inside: it wakes);
 ##                                --test-ally allies come along at their offsets
 ##   --test-boss-hp=<1..99999>    the boss's HP when it wakes (its max HP stays the players' scaling)
-##   --test-boss-attack=<cleave|volley|burn>   the boss uses only that attack (the telegraphs one at a time)
+##   --test-boss-attack=<cleave|volley|burn|scatter|cross|slam>   the boss uses only that attack (the telegraphs one at a time; 2-3: the last
+##                                three are the corrupted saint's; a boss without that attack draws its own)
 ##   --test-pillar-hits=<i>:<hits>[,...]   pillar i (1 = the first) starts with that many miner hits (its crack state)
 ##   --test-altar-tier=<0..Config.ALTAR_TIER_MAX>   the world's altar starts at that tier (its light, its picture)
 ## M13a (saving, offline: README "M13a"; M13b: in sessions too, README "M13b"):
@@ -140,6 +141,8 @@ extends RefCounted
 ##                                it creep; world/corruption_spread.gd)
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
 ##                                --test-altar-tier=0 with it: sealed)
+##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
+##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -265,6 +268,8 @@ var test_heretic_kinds: Array[Array] = []
 var spread_fast: bool = false
 ## 2-3: --dungeon2 (Main._apply_test_options).
 var dungeon2: bool = false
+## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
+var boss2: bool = false
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -556,12 +561,13 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_no_spawns = true
 			"test-no-creatures":
 				o.test_no_creatures = true
-			"test-boss":
+			"test-boss", "boss2":
 				o.test_boss = true  # M12a
+				o.boss2 = o.boss2 or key == "boss2"  # 2-3
 				if not value.is_empty():
 					var boss_xy: PackedStringArray = value.split(",")
 					if boss_xy.size() != 2 or not boss_xy[0].is_valid_int() or not boss_xy[1].is_valid_int():
-						o.errors.append("%s: expected --test-boss[=<dx>,<dy>]" % raw)
+						o.errors.append("%s: expected --%s[=<dx>,<dy>]" % [raw, key])
 					else:
 						o.test_boss_at = Vector2i(boss_xy[0].to_int(), boss_xy[1].to_int())
 			"test-boss-hp":
@@ -570,8 +576,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				else:
 					o.test_boss_hp = value.to_int()
 			"test-boss-attack":
-				if not ["cleave", "volley", "burn"].has(value):
-					o.errors.append("%s: expected --test-boss-attack=<cleave|volley|burn>" % raw)
+				if value == "none" or not BossSim.ATTACK_NAMES.has(value):
+					o.errors.append("%s: expected --test-boss-attack=<%s>" % [raw, "|".join(BossSim.ATTACK_NAMES.slice(1))])
 				else:
 					o.test_boss_attack = value
 			"test-pillar-hits":

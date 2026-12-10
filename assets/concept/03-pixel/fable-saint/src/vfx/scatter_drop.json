@@ -1,0 +1,131 @@
+{
+ "frames": [
+  {
+   "filename": "evensong-saint-scatter-drop 0.png",
+   "frame": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7142857142857143
+   },
+   "duration": 83
+  },
+  {
+   "filename": "evensong-saint-scatter-drop 1.png",
+   "frame": {
+    "x": 16,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7142857142857143
+   },
+   "duration": 83
+  },
+  {
+   "filename": "evensong-saint-scatter-drop 2.png",
+   "frame": {
+    "x": 0,
+    "y": 28,
+    "w": 16,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7142857142857143
+   },
+   "duration": 83
+  },
+  {
+   "filename": "evensong-saint-scatter-drop 3.png",
+   "frame": {
+    "x": 16,
+    "y": 28,
+    "w": 16,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 16,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 16,
+    "h": 28
+   },
+   "pivot": {
+    "x": 0.5,
+    "y": 0.7142857142857143
+   },
+   "duration": 83
+  }
+ ],
+ "meta": {
+  "app": "PixelLab VFX Creator",
+  "image": "evensong-saint-scatter-drop.png",
+  "format": "RGBA8888",
+  "size": {
+   "w": 32,
+   "h": 56
+  },
+  "scale": "1",
+  "anchor": {
+   "kind": "origin",
+   "x": 8,
+   "y": 20
+  },
+  "frameTags": [
+   {
+    "name": "evensong-saint-scatter-drop",
+    "from": 0,
+    "to": 3,
+    "direction": "forward"
+   }
+  ]
+ }
+}

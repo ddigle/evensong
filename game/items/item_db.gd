@@ -395,6 +395,11 @@ static func _build() -> void:
 	var silver: ItemDef = ItemDef.new(&"ore_silver", Kind.MATERIAL, Config.STACK_MATERIAL)
 	silver.icon_code = &"ore_silver"
 	_add(silver)
+	# 2-3 (appended; ● gameplay-design §9 R77): the corrupted saint's relic, one per player at its kill; no use yet (the altar's tier 2 is the next
+	# piece). The old set's icon is a code picture (PLACEHOLDER: a cracked halo over a torn vestment).
+	var saint: ItemDef = ItemDef.new(Config.SAINT_RELIC, Kind.RELIC, Config.STACK_RELIC)
+	saint.icon_code = Config.SAINT_RELIC
+	_add(saint)
 
 
 static func _tool(id: StringName, action: int) -> void:

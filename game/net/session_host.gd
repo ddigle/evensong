@@ -3160,6 +3160,7 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null:
 		live.clock = s.loaded.clock  # 2-3: a session runs no clock until 2-4; a solo world's hour is kept as it was, not reset to morning
 		live.spread = s.loaded.spread  # 2-3: nor a spread: a solo world's spread (its shrines' HP, its streams) is kept as it was
+		live.boss2 = s.loaded.boss2  # 2-3 (R77): nor the saint: its fight is written back as it was (whether it was beaten: the progress)
 		for map: int in s.loaded.maps:
 			if not live.maps.has(map):
 				live.maps[map] = s.loaded.maps[map]  # 2-3 (R75): nor a second dungeon: the solo world's is written back as it was mined

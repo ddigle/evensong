@@ -10,22 +10,35 @@ extends RefCounted
 ## the telegraph, the hit, a short after-pause), RETURN (walking home to reset: nobody in its room for a while, or dragged too far; no
 ## blow lands on it), DEAD (the death frames, then lying: it does not come back, Config.BOSS_RESPAWNS). A stun (a skill's, shortened, then
 ## an immunity; or a pillar's debris) holds it still on top of any state but SLEEP and DEAD.
+##
+## 2-3 (● gameplay-design §9 R77): the corrupted saint is one too (`id` SAINT: Config.BOSS2 / BOSS2_ATTACKS through own() and the attack rows).
+## Its attacks and sheets are appended to the enums below (the leader's values and the wire's are as they were); the static num() / num_i()
+## stay the leader's. anim() / frame() of a saint name its own three action sheets; their columns are its picture's (combat/saint_art.gd).
 
 enum State { SLEEP, CHASE, ATTACK, RETURN, DEAD }
-enum Attack { NONE, CLEAVE, VOLLEY, BURN }
+## 2-3: SCATTER, CROSS and SLAM are the saint's (appended: an attack's number is on the wire and the first four keep theirs).
+enum Attack { NONE, CLEAVE, VOLLEY, BURN, SCATTER, CROSS, SLAM }
 ## M12 boss art: its sheets (BossView.SHEETS). The first five are HereticSim.Anim's (same values, same frame counts); CAST is its own.
-enum Anim { WALK, IDLE, ATTACK, HURT, DEATH, CAST }
+## 2-3: SCATTER, CROSS and SLAM: the saint's action sheets (it has no ATTACK or CAST).
+enum Anim { WALK, IDLE, ATTACK, HURT, DEATH, CAST, SCATTER, CROSS, SLAM }
+
+## 2-3: the two bosses.
+const LEADER: StringName = &"leader"
+const SAINT: StringName = &"saint"
 
 const STATE_NAMES: PackedStringArray = ["sleep", "chase", "attack", "return", "dead"]
-const ATTACK_NAMES: PackedStringArray = ["none", "cleave", "volley", "burn"]
-## The Config.BOSS_ATTACKS row of each Attack.
-const ATTACK_IDS: Array[StringName] = [&"", &"cleave", &"volley", &"burn"]
+const ATTACK_NAMES: PackedStringArray = ["none", "cleave", "volley", "burn", "scatter", "cross", "slam"]
+## The Config.BOSS_ATTACKS row of each Attack (2-3: from SCATTER on, Config.BOSS2_ATTACKS').
+const ATTACK_IDS: Array[StringName] = [&"", &"cleave", &"volley", &"burn", &"scatter", &"cross", &"slam"]
+## 2-3: each boss's attacks, in the order a draw goes through them.
+const LEADER_ATTACKS: Array[int] = [Attack.CLEAVE, Attack.VOLLEY, Attack.BURN]
+const SAINT_ATTACKS: Array[int] = [Attack.SCATTER, Attack.CROSS, Attack.SLAM]
 ## M12 boss art (IMPL "M12 보스 그림 시트"): per Anim its name, frames played and the sheet column of the first (the two action sheets'
 ## column 0 is the start picture, as the heretic's attack); the hurt and death frame counts are the heretic's, so the wire's death time
 ## (NetProtocol.boss_death_ticks: HereticSim's 7 x 6 ticks) is this sheet's too.
-const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death", "cast"]
-const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7, 8]
-const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0, 1]
+const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death", "cast", "scatter", "cross", "slam"]
+const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7, 8, 8, 8, 8]
+const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0, 1, 1, 1, 1]
 ## M12 boss art (IMPL "M12 보스 그림 맞는 열", picture only): the sheet column (rows south, east, north) the blow shows on, the attack's
 ## and the cast's; the column before it is the telegraph picture held until the blow (the attack: the staff raised to swing; the cast:
 ## the fire gathering). The art step's candidates (03-pixel prompts.md 17차 "game/에 넘길 것"): with the heretic's columns (Config
@@ -40,6 +53,8 @@ const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0, 1]
 const HIT_COLUMN_ATTACK: PackedInt32Array = [5, 3, 3]
 const HIT_COLUMN_CAST: PackedInt32Array = [3, 3, 3]
 
+## 2-3: LEADER or SAINT.
+var id: StringName = LEADER
 var pos: Vector2 = Vector2.ZERO
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
@@ -86,6 +101,9 @@ var adds: Array[int] = []
 var adds_called: bool = false
 ## The players on the map when it woke (its HP scaling).
 var woke_with: int = 0
+## 2-3, the saint: the crosses it made this fight (even: the next is a +, odd: an x) and the ticks its ward still shows after a blow it halved.
+var crosses: int = 0
+var ward_ticks: int = 0
 
 
 static func num(key: String) -> float:
@@ -96,9 +114,23 @@ static func num_i(key: String) -> int:
 	return roundi(Config.BOSS[key])
 
 
-## Attack `a`'s number `key` (Config.BOSS_ATTACKS).
+## 2-3: this boss's number `key` (the leader's Config.BOSS, the saint's Config.BOSS2).
+func own(key: String) -> float:
+	return Config.BOSS2[key] if id == SAINT else Config.BOSS[key]
+
+
+func own_i(key: String) -> int:
+	return roundi(own(key))
+
+
+## 2-3: the attacks boss `who` has.
+static func attacks_of(who: StringName) -> Array[int]:
+	return SAINT_ATTACKS if who == SAINT else LEADER_ATTACKS
+
+
+## Attack `a`'s number `key` (Config.BOSS_ATTACKS; 2-3: a saint's attack Config.BOSS2_ATTACKS).
 static func attack_num(a: int, key: String) -> float:
-	var row: Dictionary = Config.BOSS_ATTACKS[ATTACK_IDS[a]]
+	var row: Dictionary = Config.BOSS2_ATTACKS[ATTACK_IDS[a]] if a >= Attack.SCATTER else Config.BOSS_ATTACKS[ATTACK_IDS[a]]
 	var v: float = row[key]
 	return v
 
@@ -109,8 +141,17 @@ static func attack_int(a: int, key: String) -> int:
 
 ## Its max HP when it wakes with `players` players on its map (Config.BOSS hp_base x (1 + hp_per_player_pct/100 (n - 1)), n capped).
 static func hp_for(players: int) -> int:
-	var n: int = clampi(players, 1, num_i("players_cap"))
-	return roundi(num("hp_base") * (1.0 + num("hp_per_player_pct") / 100.0 * float(n - 1)))
+	return _hp_in(Config.BOSS, players)
+
+
+## 2-3: this boss's (hp_for is the leader's: the wire checks it).
+func own_hp_for(players: int) -> int:
+	return _hp_in(Config.BOSS2 if id == SAINT else Config.BOSS, players)
+
+
+static func _hp_in(table: Dictionary[String, float], players: int) -> int:
+	var n: int = clampi(players, 1, roundi(table["players_cap"]))
+	return roundi(table["hp_base"] * (1.0 + table["hp_per_player_pct"] / 100.0 * float(n - 1)))
 
 
 func alive() -> bool:
@@ -171,23 +212,24 @@ static func volley_dirs_for(base: float, n: int) -> Array[Vector2]:
 	return out
 
 
-## Ticks its attack `a` lasts in ATTACK (the burn's cast only: its circles wait on their own).
+## Ticks its attack `a` lasts in ATTACK (the burn's and the scatter's cast only: their circles wait on their own).
 static func attack_length(a: int) -> int:
-	if a == Attack.BURN:
+	if a == Attack.BURN or a == Attack.SCATTER:
 		return attack_int(a, "cast_ticks")
 	return attack_int(a, "telegraph") + attack_int(a, "after")
 
 
-## The tick of its attack `a` on which the blow goes (the cleave's hit, the volley's bolts; the burn's circles are placed at the start).
+## The tick of its attack `a` on which the blow goes (the cleave's hit, the volley's bolts; the burn's circles are placed at the start;
+## 2-3: the cross's and the slam's hit, the scatter's circles like the burn's).
 static func strike_tick(a: int) -> int:
-	if a == Attack.BURN:
+	if a == Attack.BURN or a == Attack.SCATTER:
 		return 0
 	return attack_int(a, "telegraph")
 
 
 ## Its walking speed now (Config.BOSS speed, less a slow).
 func speed() -> float:
-	var s: float = num("speed")
+	var s: float = own("speed")
 	return s * float(100 - clampi(slow_pct, 0, 100)) / 100.0 if slowed() else s
 
 
@@ -209,6 +251,8 @@ func anim() -> int:
 
 ## The action sheet of attack `a`: the cleave swings the staff (ATTACK), the fire volley and the burning ground cast (CAST).
 static func action_anim(a: int) -> int:
+	if a >= Attack.SCATTER:
+		return Anim.SCATTER + (a - Attack.SCATTER)  # 2-3: the saint's attacks have a sheet each
 	return Anim.ATTACK if a == Attack.CLEAVE else Anim.CAST
 
 
@@ -220,7 +264,7 @@ func frame() -> int:
 			return mini(state_ticks / Config.HERETIC_DEATH_FRAME_TICKS, FRAME_COUNTS[Anim.DEATH] - 1)
 		Anim.HURT:
 			return Config.SKILL_STUN_FRAME if stunned() else mini((Config.HIT_FLASH_TICKS - flash_ticks) / 2, FRAME_COUNTS[Anim.HURT] - 1)
-		Anim.ATTACK, Anim.CAST:
+		Anim.ATTACK, Anim.CAST, Anim.SCATTER, Anim.CROSS, Anim.SLAM:
 			return attack_frame(a, row(), attack, state_ticks)
 		Anim.WALK:
 			return (clock / HereticSim.WALK_FRAME_TICKS) % FRAME_COUNTS[Anim.WALK]
@@ -229,7 +273,7 @@ func frame() -> int:
 
 ## The sheet column of action sheet `sheet` (Anim.ATTACK or CAST) the blow shows on in row `r` (HIT_COLUMN_*).
 static func hit_column(sheet: int, r: int) -> int:
-	return HIT_COLUMN_ATTACK[r] if sheet == Anim.ATTACK else HIT_COLUMN_CAST[r]
+	return HIT_COLUMN_ATTACK[r] if sheet == Anim.ATTACK or sheet == Anim.SLAM else HIT_COLUMN_CAST[r]  # 2-3: SaintView.SHEET_OF
 
 
 ## Its played frame (the column less FIRST_COLUMN).
@@ -238,8 +282,10 @@ static func hit_frame(sheet: int, r: int) -> int:
 
 
 ## The tick of attack `a` its picture's blow column waits for: the blow (strike_tick), the burn's whole cast (its circles erupt later,
-## while it walks).
+## while it walks), the scatter's throw (2-3: throw_tick).
 static func picture_blow_tick(a: int) -> int:
+	if a == Attack.SCATTER:
+		return attack_int(a, "throw_tick")
 	return strike_tick(a) if a != Attack.BURN else attack_int(a, "cast_ticks")
 
 
@@ -255,5 +301,5 @@ static func attack_frame(sheet: int, r: int, a: int, t: int) -> int:
 
 
 func describe() -> String:
-	return "boss %s%s hp=%d/%d phase=%d at %.1f,%.1f" % [STATE_NAMES[state],
+	return "%s %s%s hp=%d/%d phase=%d at %.1f,%.1f" % ["saint" if id == SAINT else "boss", STATE_NAMES[state],
 		"/" + ATTACK_NAMES[attack] if state == State.ATTACK else "", hp, hp_max, phase, pos.x, pos.y]

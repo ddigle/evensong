@@ -29,6 +29,9 @@ const POOL_BUBBLE: Color = Color8(0xa3, 0x2c, 0x1e, 0xf0)
 const POOL_RIM: Color = Color8(0xc8, 0x32, 0x1f, 0xb0)
 const POOL_BUBBLES: int = 7
 const POOL_BUBBLE_TICKS: int = 24
+## IMPL (R77: a scatter's five pools end on one tick): a pool's picture fades to this alpha over its last ticks (it hurts until it is gone).
+const POOL_FADE_TICKS: int = 45
+const POOL_FADE_ALPHA: float = 0.4
 const SPIT_RADIUS_PX: int = 2
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
@@ -130,8 +133,12 @@ func sync() -> void:
 			_sound(&"dash", key + "c%d" % h.extra_left, h.pos)
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"magic", key, h.pos)
-	for pool: Arena.Fire in arena.pools:
-		_sound(&"death", "pool%d" % pool.id, pool.pos)  # R75: a body burst
+	var burst: bool = false
+	for pool: Arena.Fire in arena.pools:  # R75: a body burst (R77: the saint's scatter lays several on one tick: one sound)
+		if burst:
+			_heard["pool%d" % pool.id] = true
+		burst = burst or not _heard.has("pool%d" % pool.id)
+		_sound(&"death", "pool%d" % pool.id, pool.pos)
 	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
@@ -276,7 +283,9 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	var drawn: float = maxf(HereticArt.num(row, "radius"), 1.0)
 	var by: float = 1.0 if absf(pool.radius - drawn) <= SkillVfx.SCALE_SLACK_PX else pool.radius / drawn
 	var src: Rect2 = Rect2(HereticArt.fx_rect(fx, pool.age))
-	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src)
+	var left: float = clampf(float(pool.ticks - pool.age) / POOL_FADE_TICKS, 0.0, 1.0)
+	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src,
+		Color(1.0, 1.0, 1.0, lerpf(POOL_FADE_ALPHA, 1.0, left)))
 
 
 ## R75 PLACEHOLDER: a pool's stain: an ellipse (the rings' 0.6) of 2 px blocks with a ragged edge.

@@ -7,8 +7,8 @@ extends RefCounted
 ## dungeon's heretic shrine stands (DungeonGen.shrine_rect: breaking it stops the entrance), and the small heretic shrine of each ash zone
 ## (Kind.SHRINE, WorldData.PLACEABLE_ASH_SHRINE, its land = the zone's id), active while it stands: attacks break it like the dungeon's shrine
 ## (Arena: a swing, a weapon skill's arc, a shot; Config.ASH_SHRINE_HP), and then that zone stops. 2-3 (● §7 R75): the second dungeon's
-## entrance too (a second Kind.ENTRANCE source, its land ENTRANCE2_ZONE), from when its seal breaks (WorldData.entrance2_open) on: nothing
-## stops it yet (boss 2's piece).
+## entrance too (a second Kind.ENTRANCE source, its land ENTRANCE2_ZONE), from when its seal breaks (WorldData.entrance2_open) on until
+## the corrupted saint down there is dead (● §9 R77, WorldProgress.boss2_defeated).
 ##
 ## Every `interval` ticks of the game clock (Config.SPREAD_INTERVAL_TICKS; the offline game steps it every tick on either map, Main.step_spread)
 ## each active source takes one tile (spread_now): one of the clean tiles touching (4 ways) its own land or its footprint, within its reach
@@ -158,7 +158,9 @@ func entrance_open() -> bool:
 ## Whether source `s` spreads now: a standing shrine, or the entrance while the dungeon's shrine stands.
 func active(s: Source) -> bool:
 	if s.kind == Kind.ENTRANCE:
-		return data.entrance2_open() if s.zone == ENTRANCE2_ZONE else entrance_open()
+		if s.zone == ENTRANCE2_ZONE:
+			return data.entrance2_open() and not WorldProgress.boss2_dead(data)  # 2-3 (● R77): the saint's death stops it for good
+		return entrance_open()
 	return standing(s)
 
 

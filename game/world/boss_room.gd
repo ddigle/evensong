@@ -15,6 +15,9 @@ extends RefCounted
 ## gap and then the home gap are cut by one and it tries again; M12c-fix (review): still fewer, the spacing between pillars is cut by one
 ## (never below 2: a free tile between any two) and it tries again (only the small fallback rooms get there: a room with 3 or 4 before keeps
 ## them exactly).
+##
+## 2-3 (● gameplay-design §9 R77): the corrupted saint's room is the one the second dungeon's generator keeps (DungeonGen.Layout.boss_room), its
+## home and pillars by the same rules on its own stream (for_saint).
 
 ## A room's walkable part (the rows under its north wall's face row), in tiles.
 static func walk_of(room: Rect2i) -> Rect2i:
@@ -104,6 +107,25 @@ static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> 
 	return out
 
 
+## 2-3: the saint's room of world seed `world_seed`: the second dungeon generated again (whatever was dug or built there since changes neither
+## its home tile nor its pillars, so a saved pillar keeps its number).
+static func for_saint(world_seed: int) -> Layout:
+	var out: Layout = Layout.new()
+	var built: Array = DungeonGen.build(world_seed, Config.DUNGEON2_SIZE, Config.MAP_DUNGEON2)
+	var data: WorldData = built[0]
+	var gen: DungeonGen.Layout = built[1]
+	if gen.boss_room < 0:
+		return out
+	out.room_index = gen.boss_room
+	out.room = gen.rooms[gen.boss_room]
+	out.walk = walk_of(out.room)
+	out.distance = room_distance(out.room, Arena.arrival_distances(data))
+	out.home_tile = out.walk.position + out.walk.size / 2
+	out.doors = doorways(data, out.walk)
+	out.pillars = pick_pillars(data, out, world_seed, hash([world_seed, Config.MAP_DUNGEON2, Config.SAINT_SALT, 1]))
+	return out
+
+
 ## Walking steps from the arrival tile to room `r`'s centre tile (its nearest reachable floor tile when the centre is not reachable; -1 = none).
 static func room_distance(r: Rect2i, dist: Dictionary[Vector2i, int]) -> int:
 	var f: Rect2i = walk_of(r)
@@ -139,8 +161,8 @@ static func cheb(a: Vector2i, b: Vector2i) -> int:
 
 ## The pillars of `room` (its floor, home and doorways set): see the class comment. The first from the stream, then each next the
 ## allowed tile farthest (the least squared distance to the home and the pillars picked so far, largest) from them; ties: the first in
-## row order.
-static func pick_pillars(data: WorldData, room: Layout, world_seed: int) -> Array[Vector2i]:
+## row order. `stream`: the stream's seed (0: the leader's of `world_seed`).
+static func pick_pillars(data: WorldData, room: Layout, world_seed: int, stream: int = 0) -> Array[Vector2i]:
 	var want: int = int(Config.BOSS_PILLARS["count"])
 	var least: int = int(Config.BOSS_PILLARS["min_count"])
 	var door_gap: int = int(Config.BOSS_PILLARS["door_gap_tiles"])
@@ -148,7 +170,7 @@ static func pick_pillars(data: WorldData, room: Layout, world_seed: int) -> Arra
 	var spacing: int = int(Config.BOSS_PILLARS["spacing_tiles"])
 	var picked: Array[Vector2i] = []
 	while true:
-		picked = _pick(data, room, world_seed, want, door_gap, home_gap, spacing)
+		picked = _pick(data, room, world_seed, want, door_gap, home_gap, spacing, stream)
 		if picked.size() >= least:
 			break
 		if door_gap > 1:
@@ -166,7 +188,8 @@ static func pick_pillars(data: WorldData, room: Layout, world_seed: int) -> Arra
 const MIN_SPACING_TILES: int = 2
 
 
-static func _pick(data: WorldData, room: Layout, world_seed: int, want: int, door_gap: int, home_gap: int, spacing: int) -> Array[Vector2i]:
+static func _pick(data: WorldData, room: Layout, world_seed: int, want: int, door_gap: int, home_gap: int, spacing: int,
+		stream: int = 0) -> Array[Vector2i]:
 	var margin: int = int(Config.BOSS_PILLARS["margin_tiles"])
 	var f: Rect2i = room.walk
 	var allowed: Array[Vector2i] = []
@@ -190,7 +213,7 @@ static func _pick(data: WorldData, room: Layout, world_seed: int, want: int, doo
 	if allowed.is_empty() or want <= 0:
 		return out
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
-	rng.seed = hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT, 1])
+	rng.seed = stream if stream != 0 else hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT, 1])
 	out.append(allowed[rng.randi_range(0, allowed.size() - 1)])
 	while out.size() < want:
 		var best: Vector2i = Walls.NO_CELL

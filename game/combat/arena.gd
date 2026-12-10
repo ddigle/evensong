@@ -201,6 +201,8 @@ class Fire:
 	var interval: int = 1
 	var damage: int = 0
 	var hits: int = 0
+	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
+	var saint: bool = false
 
 
 ## M9b: a delayed strike on a circle (the archer's arrow rain, the miner's rockfall): it waits `delay` ticks (a warning ring shows,
@@ -574,6 +576,10 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_step_strikes()  # M9b
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
+	if boss != null:
+		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
+		# (Main._tick_progress_saves) holds them with the flag
+		edits.append_array(boss.take_edits())
 	var staying: Array[HereticSim] = []
 	for h: HereticSim in heretics:
 		if not h.finished():
@@ -2696,6 +2702,7 @@ func _bolt_of(h: HereticSim, dir: Vector2) -> BossFight.Bolt:
 	b.origin = b.pos
 	b.angle = b.dir.angle()
 	b.born = now
+	b.shooter = h.id
 	return b
 
 
@@ -2710,20 +2717,48 @@ func _burst_body(h: HereticSim, players: Array[Player]) -> void:
 	blast.radius = h.num("burst_radius_px")
 	blast.damage = h.num_i("damage")
 	_burn(blast, players, "burst_hits")
-	if not Config.HERETIC_ENTERS_LIGHT and in_light(h.pos):
-		return
+	add_pool(h.pos, h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px"), h.num_i("pool_ticks"), h.num_i("pool_interval"),
+		h.num_i("pool_damage"), boss != null and boss.saint() and boss.sim != null and boss.sim.adds.has(h.id))
+
+
+## A corruption pool at `at` (never in the light), its first pulse an interval later (what left it just hit). 2-3 (● R77): `saint` = boss 2's
+## (its scatter's, a bloated one's it called): none past Config.BOSS2 pools_max of them. Returns whether it lies there.
+func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int, saint: bool = false) -> bool:
+	if not Config.HERETIC_ENTERS_LIGHT and in_light(at) or saint and saint_pools() >= roundi(Config.BOSS2["pools_max"]):
+		return false
 	var pool: Fire = Fire.new()
 	pool.id = _fx_id
 	_fx_id += 1
-	pool.pos = h.pos
-	pool.radius = h.num("elite_pool_radius_px") if h.elite else h.num("pool_radius_px")
-	pool.interval = h.num_i("pool_interval")
-	pool.damage = h.num_i("pool_damage")
-	pool.age = 1  # the burst just hit: its first pulse an interval later
-	pool.ticks = h.num_i("pool_ticks") + 1
+	pool.pos = at
+	pool.radius = radius
+	pool.interval = interval
+	pool.damage = damage
+	pool.age = 1
+	pool.ticks = ticks + 1
+	pool.saint = saint
 	pools.append(pool)
 	_sync_pools()
 	count("pools")
+	return true
+
+
+## 2-3: the pools of boss 2's fight lying now.
+func saint_pools() -> int:
+	var n: int = 0
+	for pool: Fire in pools:
+		n += 1 if pool.saint else 0
+	return n
+
+
+## 2-3: boss 2's fight is over: its pools are gone (no clean light: nobody cleansed them), any other pool lies on.
+func clear_saint_pools() -> void:
+	pools.assign(pools.filter(func(pool: Fire) -> bool: return not pool.saint))
+	_sync_pools()
+
+
+## 2-3: the spits in the air of the roots with ids `ids` are gone (boss 2's, with the roots it called).
+func drop_spits(ids: Array[int]) -> void:
+	spits.assign(spits.filter(func(b: BossFight.Bolt) -> bool: return not ids.has(b.shooter)))
 
 
 ## R75: the map's data says where the pools lie (WorldData.pools: the purification's reach, Purify).

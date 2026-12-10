@@ -23,7 +23,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"seed_healing": "회복 약초 씨앗", &"seed_buff": "기운 약초 씨앗", &"seed_poison": "독초 씨앗",
 	&"holy_water": "성수", &"money": "은화",
 	&"hide_fine": "고운 가죽", &"hide_worn": "낡은 가죽", &"meat": "고기", &"snare": "올가미", &"rare_essence": "희귀 정수",
-	&"boss_relic": "성유물",
+	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물",
 }
 
 ## Collection entries (Config.COLLECTION_ENTRIES ids).

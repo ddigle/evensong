@@ -1152,12 +1152,15 @@ func ensure_combat(id: int) -> bool:
 	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
 	if spread != null and spread.data == w.data:
 		a.spread = spread  # 2-3: the surface's small shrines take blows (a session's arenas have none until 2-4)
-	if id == Config.MAP_DUNGEON:
+	if id == Config.MAP_DUNGEON or id == Config.MAP_DUNGEON2:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
-		a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
+		if id == Config.MAP_DUNGEON:
+			a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
+		else:
+			a.boss.setup_saint(a, w.data.world_seed)  # 2-3 (● R77): the corrupted saint, offline only until 2-4
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
-		print("EVENSONG_BOSS room %s" % a.boss.describe())
+		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
 	if id == Config.MAP_SURFACE:
 		a.herd = Creatures.new()  # M11a: offline (M11c: a session's is the host's, SessionHost._setup_combat)
 		a.herd.setup(w.data, world_seed(), not CliOptions.current().test_no_creatures)
@@ -1419,12 +1422,12 @@ func world_progress() -> WorldProgress:
 
 
 ## The dungeon's boss fight (null: none, or no combat yet). M12c: in a session the host's (a client: its mirror, while it is on the dungeon).
+## 2-3: in the second dungeon (offline) the corrupted saint's.
 func boss_fight() -> BossFight:
 	if _in_session():
 		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON else null
-	if not arenas.has(Config.MAP_DUNGEON):
-		return null
-	return arenas[Config.MAP_DUNGEON].boss
+	var map: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON
+	return arenas[map].boss if arenas.has(map) else null
 
 
 ## M12a: the blows on arena `a`'s boss and its pillars so far (the combat log's hit count).
@@ -1432,12 +1435,18 @@ static func _boss_hits(a: Arena) -> int:
 	return a.boss.stat("boss_hits") + a.boss.stat("pillar_hits") if a.boss != null else 0
 
 
-## Prints arena `a`'s boss events (EVENSONG_BOSS).
+static func _boss_tag(f: BossFight) -> String:
+	return "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
+
+
+## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD).
 func _log_boss(a: Arena) -> void:
 	if a == null or a.boss == null:
 		return
 	for e: String in a.boss.take_events():
-		print("EVENSONG_BOSS %s" % e)
+		print("%s %s" % [_boss_tag(a.boss), e])
+		if a.boss.saint() and e.begins_with("killed") and hud != null:
+			hud.note("타락한 성자가 쓰러졌습니다: 먼 입구의 오염이 멈춥니다")
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -1452,21 +1461,24 @@ static func boss_state_of(f: BossFight) -> String:
 
 
 ## M12a: the HUD's boss bar: while the local player is on the dungeon map standing in the boss's room and it is awake (its HP ratio, its
-## phase, whether it is exposed), else none.
+## phase, whether it is exposed), else none. 2-3: the saint's in the second dungeon, dulled while its feet are on a pool (half damage).
 func _show_boss_bar() -> void:
 	var f: BossFight = boss_fight()
-	if f == null or f.sim == null or current_map != Config.MAP_DUNGEON or player == null or not f.sim.awake() \
-			or not f.room.holds(player.sim_position):
+	if f == null or f.sim == null or current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON) or player == null \
+			or not f.sim.awake() or not f.room.holds(player.sim_position):
 		hud.show_boss(-1.0, 0, false)
 		return
-	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed())
+	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), f.saint() and f.warded())
 
 
 ## M12a: --test-boss: the local player in the dungeon next to the boss's room (outside its first doorway) or on the room's tile `at` from
-## the boss's home; --test-pillar-hits.
+## the boss's home; --test-pillar-hits. 2-3: --boss2 (or any of them started in the second dungeon): the saint's room, with --boss2 ready to
+## fight it (_ready_for_saint).
 func put_test_boss(options: CliOptions) -> void:
 	if not options.test_boss and options.test_pillar_hits.is_empty():
 		return
+	if options.boss2 and not _in_session() and worlds.has(Config.MAP_DUNGEON2):
+		_ready_for_saint(options)
 	var f: BossFight = boss_fight()
 	if f == null or f.sim == null:
 		print("EVENSONG_BOSS test: no boss room")
@@ -1475,17 +1487,18 @@ func put_test_boss(options: CliOptions) -> void:
 		f.set_pillar_hits(i, options.test_pillar_hits[i])
 	if not options.test_boss:
 		return
-	if current_map != Config.MAP_DUNGEON:
-		travel(Config.MAP_DUNGEON)
+	var below: int = Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON
+	if current_map != below:
+		travel(below)
 	var tile: Vector2i = f.room.home_tile
 	if options.test_boss_at != null:
 		var off: Vector2i = options.test_boss_at
 		tile = f.room.home_tile + off
 	elif not f.room.doors.is_empty():
-		tile = outside_door(f.room, worlds[Config.MAP_DUNGEON].data)
+		tile = outside_door(f.room, worlds[below].data)
 	player.teleport(Arena.spawn_feet(tile))
 	camera.follow()
-	var dungeon: GameWorld = worlds[Config.MAP_DUNGEON]
+	var dungeon: GameWorld = worlds[below]
 	for i: int in allies.size():
 		var a: Player = allies[i]  # --test-ally: the allies come along, at their offsets from the local player (screenshots)
 		if not is_instance_valid(a):
@@ -1494,7 +1507,42 @@ func put_test_boss(options: CliOptions) -> void:
 			a.get_parent().remove_child(a)
 			dungeon.entities.add_child(a)
 		a.set_world(dungeon.data, player.sim_position + Vector2(ALLY_OFFSETS[i % ALLY_OFFSETS.size()]))
-	print("EVENSONG_BOSS test at=%d,%d" % [tile.x, tile.y])
+	print("%s test at=%d,%d" % [_boss_tag(f), tile.x, tile.y])
+
+
+## 2-3: --boss2: the altar at the tier that opens the second entrance, then down there with the class's tier-1 weapon in hand, the iron armour
+## on and some healing potions and holy water.
+func _ready_for_saint(options: CliOptions) -> void:
+	if options.test_altar_tier < 0 and world_progress() != null:
+		world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+		world.altar_tier_changed()
+		_sync_surface_arena()
+	if current_map != Config.MAP_DUNGEON2:
+		travel(Config.MAP_DUNGEON2)
+	ready_kit(player)
+
+
+## 2-3: `p` in tier-1 gear (Config.BOSS2_TEST_KIT beside it), its weapon in hand and its armour on.
+static func ready_kit(p: Player) -> void:
+	var inv: Inventory = p.inventory
+	var weapon: StringName = &"%s_t1" % Combat.class_weapon(p.class_id())
+	var kit: Dictionary[StringName, int] = Config.BOSS2_TEST_KIT.duplicate()
+	kit[weapon] = 1
+	if inv.armor == null:
+		kit[&"armor_t1"] = 1
+	for id: StringName in kit:
+		inv.add(id, maxi(kit[id] - inv.count_of(id), 0))
+	for i: int in inv.size():
+		var st: ItemStack = inv.stack_at(i)
+		if st != null and st.id == &"armor_t1" and inv.armor == null:
+			Gear.equip(inv, i)
+	for i: int in inv.size():
+		var st: ItemStack = inv.stack_at(i)
+		if st != null and st.id == weapon:
+			if i >= Config.HOTBAR_SLOTS:
+				inv.move(i, 0)
+			inv.select(mini(i, Config.HOTBAR_SLOTS - 1) if i < Config.HOTBAR_SLOTS else 0)
+			break
 
 
 ## M12a: the walkable tile just outside the boss room's first doorway (the room's door tile's open neighbour out of the room).
@@ -3632,6 +3680,8 @@ func _apply_loaded() -> void:
 		WorldSave.apply_herd(arenas[Config.MAP_SURFACE].herd, loaded.herd)
 	if arenas.has(Config.MAP_DUNGEON):
 		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON].boss, loaded.boss)
+	if arenas.has(Config.MAP_DUNGEON2):
+		WorldSave.apply_boss(arenas[Config.MAP_DUNGEON2].boss, loaded.boss2)  # 2-3 (a file from before it: asleep, its pillars whole)
 	for id: int in loaded.farms:
 		if farms.has(id):
 			WorldSave.apply_farm(farms[id], loaded.farms[id])
@@ -3713,6 +3763,7 @@ func capture_world() -> PackedByteArray:
 	live.ticks = world_ticks
 	live.clock = day_clock.ticks  # 2-3
 	live.spread = WorldSave.spread_record(spread)  # 2-3 (null: none)
+	live.boss2 = loaded.boss2 if loaded != null else null  # 2-3: only used when the second dungeon has no fight here
 	return WorldSave.capture(live)
 
 
@@ -3801,7 +3852,7 @@ func _tick_progress_saves() -> void:
 	var progress: WorldProgress = world_progress()
 	if not Config.SAVE_ON_PROGRESS or progress == null or world_name.is_empty():
 		return
-	var now: int = progress.altar_tier * 2 + (1 if progress.boss_defeated else 0)
+	var now: int = progress.altar_tier * 4 + (2 if progress.boss2_defeated else 0) + (1 if progress.boss_defeated else 0)
 	if _progress_seen >= 0 and now != _progress_seen:
 		save_now("progress")
 	_progress_seen = now
