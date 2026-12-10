@@ -274,7 +274,7 @@ func _session_close() -> void:
 	var dev_host: String = dir.path_join("dev_host")
 	var dev_c1: String = dir.path_join("dev_c1")
 	var dev_c2: String = dir.path_join("dev_c2")
-	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-autosave-ticks=60"]
+	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-no-spread", "--test-autosave-ticks=60"]
 	# The host writes its marker files (--net-out: "ready"; it changes nothing of how it quits): an exported (release) child flushes its log
 	# only at exit, so its log cannot say when it listens.
 	var host: Instance = _launch_plain(dir, "host", ["--quit-after", "720"], ["--host=%d" % port, "--world=closew", "--character=hc",

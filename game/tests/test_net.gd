@@ -9,6 +9,9 @@ extends "res://tests/base_test.gd"
 ## + join between two SceneMultiplayers, Steam unavailable).
 
 const Runner := preload("res://tests/run_all.gd")
+const CombatTest := preload("res://tests/test_combat.gd")
+const KindsTest := preload("res://tests/test_kinds.gd")
+const EV := NetProtocol.ShotEvent.Kind
 
 const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_hello": NetProtocol.CH_CONTROL, "_rpc_world": NetProtocol.CH_CONTROL, "_rpc_welcome": NetProtocol.CH_CONTROL,
@@ -24,13 +27,14 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_wild": NetProtocol.CH_CREATURE, "_rpc_wild_keyframe": NetProtocol.CH_CONTROL,  # M11c: the creatures in a client's view
 	"_rpc_tally": NetProtocol.CH_CONTROL,  # M11c: the world's collection
 	"_rpc_sheet": NetProtocol.CH_CONTROL,  # M13b: a joiner's character, before its hello
+	"_rpc_style": NetProtocol.CH_CONTROL,  # 2-4a: a joiner's look, before its hello
 }
 ## M10-fix: the RPCs a version refusal needs, at the numbers every build since v9 gives them (Godot numbers a node's RPCs by their
 ## sorted names): an older or newer client's hello must reach the host's `_rpc_hello` and the host's refusal its `_rpc_refused`, so a
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
 ## Only these may be called by clients; everything else only by the host (authority).
-const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet"]
+const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style"]
 const UNRELIABLE: PackedStringArray = ["_rpc_input", "_rpc_state", "_rpc_enemies", "_rpc_wild"]
 
 
@@ -40,6 +44,7 @@ func run() -> Array[String]:
 	_check_states_codec()
 	_check_welcome_codec()
 	_check_sheet_codec()  # M13b
+	_check_look_codec()  # 2-4a
 	_check_refusal_codec()  # M13b
 	_check_inventory_seen()  # M13b
 	_check_garbage()
@@ -288,6 +293,13 @@ func _check_states_codec() -> void:
 	var back: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
 	check(ib.size() == NetProtocol.INFO_SIZE and back != null and back.class_index == 4 and back.state.same_as(states[3]),
 		"player info round trip")
+	info.look = NetProtocol.look_code(3, 5)  # 2-4a
+	var dressed: PackedByteArray = NetProtocol.encode_info(info)
+	var dback: NetProtocol.PlayerInfo = NetProtocol.decode_info(dressed)
+	check(dressed.size() == ib.size() and dback != null and dback.look == info.look and dback.state.same_as(states[3]), "2-4a: an info's look round trips")
+	for bad: int in [BodyColors.HAIR_PRESETS.size(), BodyColors.OUTFIT_PRESETS.size() << 4]:
+		dressed[1] = bad
+		check(NetProtocol.decode_info(dressed) == null, "2-4a: a look of a preset there is not (%d) is rejected" % bad)
 	ib[0] = Config.CLASSES.size()
 	check(NetProtocol.decode_info(ib) == null, "unknown class index is rejected")
 	var h: NetProtocol.Hello = NetProtocol.decode_hello(NetProtocol.encode_hello(2))
@@ -526,7 +538,7 @@ func _check_vitals_codec(states: Array[NetProtocol.PlayerState]) -> void:
 	var ib: PackedByteArray = NetProtocol.encode_info(info)
 	var back: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
 	check(ib.size() == NetProtocol.INFO_SIZE + NetProtocol.VITALS_SIZE and back != null and back.state.same_as(states[2])
-		and NetProtocol.info_size_at(ib, 0) == ib.size(), "an info with vitals is 34 B and round trips")
+		and NetProtocol.info_size_at(ib, 0) == ib.size(), "an info with vitals is 35 B and round trips")
 	var e: NetProtocol.MapEntry = NetProtocol.MapEntry.new()
 	e.map = Config.MAP_DUNGEON
 	e.packed_size = 300
@@ -547,7 +559,10 @@ func _check_vitals_codec(states: Array[NetProtocol.PlayerState]) -> void:
 		and Config.DOWN_TICKS <= 65535 and Config.REVIVE_TICKS <= 65535 and Config.HERETIC_HP <= 255
 		and Config.SHRINE_HP <= 65535, "the vitals, enemy and shrine values fit their wire fields")
 	_check_enemy_codec()
+	_check_enemy_kinds_codec()  # 2-4a
 	_check_shot_codec()
+	_check_foe_events_codec()  # 2-4a
+	_check_foe_event_ticks()  # 2-4a
 
 
 func _check_enemy_codec() -> void:
@@ -582,9 +597,6 @@ func _check_enemy_codec() -> void:
 	c[NetProtocol.ENEMY_HEADER + 12] = 7 << 3
 	cases["unknown state"] = c
 	c = bytes.duplicate()
-	c[NetProtocol.ENEMY_HEADER + 12] = 0x80  # M6b: bit 6 is the poison flag now (tests/test_net_potions.gd)
-	cases["unknown flag bits"] = c
-	c = bytes.duplicate()
 	c[NetProtocol.ENEMY_HEADER + 15] = Config.HERETIC_HP + 1
 	cases["HP past its maximum"] = c
 	c = bytes.duplicate()
@@ -611,6 +623,87 @@ func _check_enemy_codec() -> void:
 	check_eq(short_ok, 0, "every truncated enemy batch is refused")
 	check(NetProtocol.decode_enemies(NetProtocol.encode_enemies(1, 0, 0, [] as Array[NetProtocol.EnemyState])).ok,
 		"an empty enemy batch (none left) is valid")
+
+
+## 2-4a (v18): every kind idle, attacking and dead, ordinary and elite: its bytes, its tail, the round trip and what is refused.
+func _check_enemy_kinds_codec() -> void:
+	check(HereticSim.KINDS.size() <= NetProtocol.MARK_KIND_MASK + 1, "the kinds fit the marks byte's three bits (a ninth: a longer record)")
+	check_eq(HereticSim.KINDS.size(), Config.HERETIC_KINDS.size(), "KINDS has every kind")
+	var order: Array = Config.HERETIC_KINDS.keys()
+	var tails: Dictionary[StringName, int] = {&"crossbow": 2, &"flagellant": 2, &"hound": 2, &"root": 2, &"firebomb": 4}
+	var list: Array[NetProtocol.EnemyState] = []
+	var want: int = NetProtocol.ENEMY_HEADER
+	for i: int in HereticSim.KINDS.size():
+		var k: StringName = HereticSim.KINDS[i]
+		check_eq(str(order[i]), str(k), "%s: its place in KINDS is its row's" % k)
+		for elite: bool in [false, true]:
+			check(HereticSim.max_hp_of(k, elite) <= 255, "%s: its HP fits its byte" % k)
+			for state: int in [HereticSim.State.IDLE, HereticSim.State.ATTACK, HereticSim.State.DEAD]:
+				var h: HereticSim = HereticSim.new()
+				h.kind = k
+				h.elite = elite
+				h.id = 500 + list.size()
+				h.pos = Vector2(300.25 + i, 400.5)
+				h.state = state
+				h.state_ticks = 3 if NetProtocol.timed_state(state) else 0
+				h.hp = h.max_hp() if state != HereticSim.State.DEAD else 0
+				h.shield = 6
+				h.heal_ticks = 4
+				h.stun_ticks = 2
+				h.attack_dir = Vector2.RIGHT.rotated(0.7 * i - 2.0)
+				h.attack_at = Vector2(1000.0625, 64.5 + i)
+				h.burst_in = 9 if state == HereticSim.State.DEAD and k == HereticSim.BLOATED else 0
+				var e: NetProtocol.EnemyState = NetProtocol.enemy_of(h, 900)
+				var up: bool = state != HereticSim.State.DEAD
+				check(e.kind == k and e.elite == elite and e.shielded == up and e.healed == up and e.stunned == up
+					and e.bursting == (h.burst_in > 0), "%s %s: what it sends" % [k, HereticSim.STATE_NAMES[state]])
+				var tail: int = tails.get(k, 0) if state == HereticSim.State.ATTACK else 0
+				check_eq(NetProtocol.enemy_tail(k, state), tail, "%s %s: its tail" % [k, HereticSim.STATE_NAMES[state]])
+				want += NetProtocol.ENEMY_SIZE + tail
+				list.append(e)
+	var bytes: PackedByteArray = NetProtocol.encode_enemies(900, Config.MAP_SURFACE, 0, list)
+	check_eq(bytes.size(), want, "18 B a heretic and its tail")
+	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
+	var same: bool = b.ok and b.enemies.size() == list.size()
+	for i: int in mini(b.enemies.size(), list.size()):
+		same = same and b.enemies[i].same_as(list[i])
+		if list[i].tail() == NetProtocol.ENEMY_TAIL_ANGLE:
+			check(absf(angle_difference(b.enemies[i].angle, list[i].angle)) < 0.0001, "%s: the angle it aims along" % list[i].kind)
+		elif list[i].tail() == NetProtocol.ENEMY_TAIL_SPOT:
+			check_eq(b.enemies[i].spot, list[i].spot, "%s: the spot it throws at" % list[i].kind)
+	check(same, "every kind idle, attacking and dead, ordinary and elite, round trips")
+	var short_ok: int = 0
+	for n: int in bytes.size():
+		if NetProtocol.decode_enemies(bytes.slice(0, n)).ok:
+			short_ok += 1
+	check_eq(short_ok, 0, "every truncated batch of the kinds is refused")
+	var more: PackedByteArray = bytes.duplicate()
+	more.append(0)
+	check(not NetProtocol.decode_enemies(more).ok, "a byte more is refused")
+	# The refusals that read the kind.
+	for k: StringName in HereticSim.KINDS:
+		for elite: bool in [false, true]:
+			var one: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+			one.kind = k
+			one.elite = elite
+			one.hp = HereticSim.max_hp_of(k, elite)
+			check(_one_enemy_ok(one), "%s: its whole HP passes" % k)
+			one.hp += 1
+			check(not _one_enemy_ok(one), "%s%s: HP past its kind's is refused" % [k, " elite" if elite else ""])
+			var dead: NetProtocol.EnemyState = NetProtocol.EnemyState.new()
+			dead.kind = k
+			dead.elite = elite
+			dead.state = HereticSim.State.DEAD
+			check(_one_enemy_ok(dead), "%s: a corpse keeps its kind and its elite bit" % k)
+			dead.shielded = true
+			check(not _one_enemy_ok(dead), "%s: a corpse with a shield is refused" % k)
+			dead.shielded = false
+			dead.bursting = true
+			check_eq(_one_enemy_ok(dead), k == HereticSim.BLOATED, "%s: only a bloated one's body bursts" % k)
+
+
+static func _one_enemy_ok(e: NetProtocol.EnemyState) -> bool:
+	return NetProtocol.decode_enemies(NetProtocol.encode_enemies(1, Config.MAP_SURFACE, 0, [e] as Array[NetProtocol.EnemyState])).ok
 
 
 func _check_shot_codec() -> void:
@@ -665,6 +758,185 @@ func _check_shot_codec() -> void:
 		if NetProtocol.decode_shots(bytes.slice(0, n)).ok:
 			short_ok += 1
 	check_eq(short_ok, 0, "every truncated shot message is refused")
+
+
+static func _foe(kind: int, sub: int = 0, why: int = 0) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = kind
+	e.id = 4000000007 if kind != NetProtocol.ShotEvent.Kind.ASH_SHRINE else 0
+	e.tick = 3000000001
+	e.sub = sub
+	e.why = why
+	if kind != NetProtocol.ShotEvent.Kind.GROUND_END and kind != NetProtocol.ShotEvent.Kind.ASH_SHRINE:
+		e.pos = Vector2(512.37, 300.000366)
+	return e
+
+
+## 2-4a (v18): one of each of the heretics' events, of every sub and why.
+static func _foe_samples() -> Array[NetProtocol.ShotEvent]:
+	var out: Array[NetProtocol.ShotEvent] = []
+	for sub: int in NetProtocol.FoeShot.size():
+		var bolt: NetProtocol.ShotEvent = _foe(EV.FOE_BOLT, sub)
+		bolt.angle = NetProtocol.wire_angle(40000 + sub)
+		out.append(bolt)
+	for why: int in NetProtocol.FOE_BOLT_STOPS.size():
+		out.append(_foe(EV.FOE_BOLT_END, 0, why))
+	var bomb: NetProtocol.ShotEvent = _foe(EV.FOE_BOMB)
+	bomb.target = bomb.pos + Vector2(0.0, Config.THROW_RANGE_PX)
+	out.append(bomb)
+	for why: int in NetProtocol.FOE_BOMB_STOPS.size():
+		out.append(_foe(EV.FOE_BOMB_END, 0, why))
+	for sub: int in NetProtocol.Ground.size():
+		var ground: NetProtocol.ShotEvent = _foe(EV.GROUND, sub)
+		ground.radius = 20.0
+		ground.ticks = NetProtocol.GROUND_TICKS_MAX if sub == 0 else 1
+		out.append(ground)
+	out.append(_foe(EV.GROUND_END))
+	var shrine: NetProtocol.ShotEvent = _foe(EV.ASH_SHRINE)
+	shrine.cell = Vector2i(127, 95)
+	shrine.hp = Config.ASH_SHRINE_HP
+	out.append(shrine)
+	return out
+
+
+func _foe_ok(e: NetProtocol.ShotEvent, map: int = Config.MAP_SURFACE) -> bool:
+	return NetProtocol.decode_shots(NetProtocol.encode_shots(map, [e] as Array[NetProtocol.ShotEvent])).ok
+
+
+func _check_foe_events_codec() -> void:
+	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.size() == 23, "the heretics' events are 16 to 22")
+	check(NetProtocol.FOE_EVENT_NAMES.size() == 7 and NetProtocol.FOE_EVENT_SIZES.size() == 7, "a name and a size for each")
+	var all: Array[NetProtocol.ShotEvent] = _foe_samples()
+	var want: int = 2
+	for e: NetProtocol.ShotEvent in all:
+		var one: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, [e] as Array[NetProtocol.ShotEvent])
+		var size: int = NetProtocol.FOE_EVENT_SIZES[e.kind - EV.FOE_BOLT]
+		want += size
+		check_eq(one.size(), 2 + size, "%s: its bytes" % e.foe_name())
+		var back: NetProtocol.ShotEvents = NetProtocol.decode_shots(one)
+		check(back.ok and back.events.size() == 1 and back.events[0].same_as(e), "%s: round trip" % e.foe_name())
+		var short_ok: int = 0
+		for n: int in one.size():
+			if NetProtocol.decode_shots(one.slice(0, n)).ok:
+				short_ok += 1
+		check_eq(short_ok, 0, "%s: cut anywhere it is refused" % e.foe_name())
+	var bytes: PackedByteArray = NetProtocol.encode_shots(Config.MAP_SURFACE, all)
+	var b: NetProtocol.ShotEvents = NetProtocol.decode_shots(bytes)
+	check(b.ok and b.events.size() == all.size() and bytes.size() == want, "all of them in one message")
+	for i: int in b.events.size():
+		check(b.events[i].same_as(all[i]), "%s: in the message" % all[i].foe_name())
+	bytes.append(0)
+	check(not NetProtocol.decode_shots(bytes).ok, "a trailing byte is refused")
+	bytes = NetProtocol.encode_shots(Config.MAP_SURFACE, [_foe(EV.GROUND_END)] as Array[NetProtocol.ShotEvent])
+	bytes[2] = EV.size()
+	check(not NetProtocol.decode_shots(bytes).ok, "an unknown kind (23) is refused")
+	# Out of range.
+	check(not _foe_ok(_foe(EV.FOE_BOLT, NetProtocol.FoeShot.size())), "a shot that is neither a bolt nor a spit is refused")
+	check(not _foe_ok(_foe(EV.FOE_BOLT_END, 0, NetProtocol.FOE_BOLT_STOPS.size())), "an unknown end of a bolt is refused")
+	check(not _foe_ok(_foe(EV.FOE_BOMB_END, 0, NetProtocol.FOE_BOMB_STOPS.size())), "an unknown end of a bottle is refused")
+	for kind: int in [EV.FOE_BOLT, EV.FOE_BOLT_END, EV.FOE_BOMB, EV.FOE_BOMB_END, EV.GROUND]:
+		var nan: NetProtocol.ShotEvent = _foe(kind)
+		nan.radius = 20.0
+		nan.ticks = 60
+		nan.target = nan.pos
+		check(_foe_ok(nan), "%s: passes" % nan.foe_name())
+		nan.pos.y = NAN
+		check(not _foe_ok(nan), "%s: a NaN position is refused" % nan.foe_name())
+	var bomb: NetProtocol.ShotEvent = _foe(EV.FOE_BOMB)
+	bomb.target = Vector2(INF, 0.0)
+	check(not _foe_ok(bomb), "a bottle thrown at infinity is refused")
+	bomb.target = bomb.pos + Vector2(Config.THROW_RANGE_PX + NetProtocol.FLASK_RANGE_SLACK_PX + 1.0, 0.0)
+	check(not _foe_ok(bomb), "a bottle thrown past the reach is refused")
+	for row: Array in [[0.0, 60, 0], [20.0, 0, 0], [20.0, NetProtocol.GROUND_TICKS_MAX + 1, 0], [20.0, 60, NetProtocol.Ground.size()]]:
+		var ground_sub: int = row[2]
+		var ground: NetProtocol.ShotEvent = _foe(EV.GROUND, ground_sub)
+		ground.radius = row[0]
+		ground.ticks = row[1]
+		check(not _foe_ok(ground), "a ground of radius %s, %s ticks, sub %s is refused" % row)
+	var shrine: NetProtocol.ShotEvent = _foe(EV.ASH_SHRINE)
+	shrine.hp = 1
+	check(_foe_ok(shrine) and not _foe_ok(shrine, Config.MAP_DUNGEON), "a small shrine only on the surface")
+	for hp: int in [0, Config.ASH_SHRINE_HP + 1]:
+		shrine.hp = hp
+		check(not _foe_ok(shrine), "a small shrine of %d HP is refused" % hp)
+	# Every ground the game can make fits.
+	for k: StringName in HereticSim.KINDS:
+		for key: String in ["fire_ticks", "pool_ticks"]:
+			check(HereticSim.kind_num(k, key) <= NetProtocol.GROUND_TICKS_MAX, "%s: its %s fit" % [k, key])
+	check(Config.ASH_SHRINE_HP <= 255, "a small shrine's HP fits its byte")
+
+
+## 2-4a: what the makers promise about ticks (NetProtocol "Tick = ..."), on an arena stepped as a host steps it: after host tick t a thing made
+## on tick T has taken t - T + 1 steps; a ground of n ticks is gone after tick T + n - 1, a fire and a pool alike.
+func _check_foe_event_ticks() -> void:
+	var d: WorldData = CombatTest.open_world(Vector2i(40, 20))
+	var a: Arena = KindsTest.kind_arena(d)
+	var none: Array[Player] = []
+	var at: Vector2 = CombatTest.feet(Vector2i(10, 10))
+	var h: HereticSim = a.spawn_heretic(at, HereticSim.CROSSBOW)
+	var thrower: HereticSim = a.spawn_heretic(at, HereticSim.FIREBOMB)
+	const MADE: int = 5000
+	a.now = MADE
+	var shot: BossFight.Bolt = a._bolt_of(h, Vector2.RIGHT.rotated(0.2))
+	a.bolts.append(shot)
+	a._throw_bomb(thrower, at + Vector2(64.0, 0.0))
+	a.add_pool(at + Vector2(0.0, 48.0), 20.0, 30, 10, 1)
+	var bomb: Arena.Flask = a.bombs[0]
+	var bolt_at: NetProtocol.ShotEvent = NetProtocol.foe_bolt_of(shot, NetProtocol.FoeShot.BOLT)
+	var bomb_at: NetProtocol.ShotEvent = NetProtocol.foe_bomb_of(bomb)
+	var pool_at: NetProtocol.ShotEvent = NetProtocol.ground_of(a.pools[0], NetProtocol.Ground.POOL)
+	check(bolt_at.tick == MADE and bomb_at.tick == MADE and pool_at.tick == MADE and pool_at.ticks == 30, "made on tick %d" % MADE)
+	check(_foe_ok(bolt_at) and _foe_ok(bomb_at) and _foe_ok(pool_at), "what an arena makes passes the decoder")
+	var fire_at: NetProtocol.ShotEvent = null
+	var fire_gone: int = -1
+	var pool_gone: int = -1
+	var straight: bool = true
+	var walk: Vector2 = bomb_at.pos
+	var lobbed: bool = true
+	for t: int in range(MADE, MADE + 600):
+		a.now = t
+		a.step(none)
+		if not shot.done:
+			var steps: int = t - bolt_at.tick + 1
+			straight = straight and shot.pos.distance_to(bolt_at.pos + Vector2.from_angle(bolt_at.angle) * shot.speed / Config.NET_TICK_RATE * steps) < 0.1
+		if fire_at == null:
+			var points: PackedVector2Array = Arena.flask_points(walk, bomb_at.target)
+			if not points.is_empty():
+				walk = points[points.size() - 1]
+			lobbed = lobbed and walk.distance_to(bomb.pos) < 0.1
+		if not a.fires.is_empty() and fire_at == null:
+			fire_at = NetProtocol.ground_of(a.fires[0], NetProtocol.Ground.FIRE)
+			var end: NetProtocol.ShotEvent = NetProtocol.foe_bomb_end_of(bomb, t, false)
+			check(fire_at.tick == t and end.tick == t and _foe_ok(fire_at) and _foe_ok(end) and NetProtocol.FOE_BOMB_STOPS[end.why] == "burst",
+				"the bottle breaks and the ground burns on one tick")
+		if pool_gone < 0 and a.pools.is_empty():
+			pool_gone = t
+		if fire_at != null and fire_gone < 0 and a.fires.is_empty():
+			fire_gone = t
+	check(straight, "a bolt after tick t: t - tick + 1 steps from its start")
+	check(lobbed, "a bottle the same, along Arena.flask_points")
+	check_eq(pool_gone, pool_at.tick + pool_at.ticks - 1, "a pool is gone after tick + ticks - 1")
+	if check(fire_at != null, "the bottle burst"):
+		check_eq(fire_gone, fire_at.tick + fire_at.ticks - 1, "a fire is gone after tick + ticks - 1")
+	check(shot.done and NetProtocol.FOE_BOLT_STOPS.has(shot.stopped_by), "the bolt ended for a reason the wire knows (%s)" % shot.stopped_by)
+	shot.stopped_by = ""
+	check_eq(NetProtocol.FOE_BOLT_STOPS[NetProtocol.foe_bolt_end_of(shot, 1).why], "gone", "one taken away is gone")
+
+
+## 2-4a: the look byte and the style message: every preset pair, what is no look, and that no bad style is more than the drawn colours.
+func _check_look_codec() -> void:
+	check(BodyColors.HAIR_PRESETS.size() <= 16 and BodyColors.OUTFIT_PRESETS.size() <= 16, "the presets fit four bits each")
+	var kept: bool = true
+	for hair: int in BodyColors.HAIR_PRESETS.size():
+		for outfit: int in BodyColors.OUTFIT_PRESETS.size():
+			var look: int = NetProtocol.look_code(hair, outfit)
+			var back: int = NetProtocol.decode_style(NetProtocol.encode_style(look))
+			kept = kept and back == look and NetProtocol.look_hair(back) == hair and NetProtocol.look_outfit(back) == outfit
+	check(kept, "every look round trips")
+	check_eq(NetProtocol.look_code(0, 0), 0, "0 = the drawn colours")
+	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([1, 1]), PackedByteArray([BodyColors.HAIR_PRESETS.size()]),
+			PackedByteArray([BodyColors.OUTFIT_PRESETS.size() << 4]), PackedByteArray([255])]:
+		check_eq(NetProtocol.decode_style(bad), 0, "style %s: the drawn colours" % str(bad))
 
 
 func _welcome_sample() -> NetProtocol.Welcome:
@@ -1662,6 +1934,7 @@ func _check_cli() -> void:
 		and o.keep_running and o.test_perturb_generator and o.test_snapshot_chunk_bytes == 32,
 		"session test flag values")
 	var defaults: CliOptions = CliOptions.parse(PackedStringArray([]))
+	check(CliOptions.parse(PackedStringArray(["--test-no-spread"])).test_no_spread and not defaults.test_no_spread, "--test-no-spread")  # 2-4a
 	check(defaults.transport == "enet" and defaults.max_players == 9 and defaults.net_expect == -1
 		and defaults.net_start == 0 and not defaults.test_perturb_generator, "session defaults")
 	for argv: PackedStringArray in [PackedStringArray(["--transport=tcp"]), PackedStringArray(["--max-players=10"]),

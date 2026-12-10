@@ -367,7 +367,7 @@ func _check_event_codec() -> void:
 
 
 func _check_world_codec() -> void:
-	check_eq(NetProtocol.WORLD_SIZE, 8, "the world message: 8 B")
+	check_eq(NetProtocol.WORLD_SIZE, 16, "the world message: 16 B (2-4a: the clock)")
 	var col: Collection = Collection.new()
 	col.put_test(3, 44)
 	var progress: WorldProgress = WorldProgress.new()
@@ -378,7 +378,21 @@ func _check_world_codec() -> void:
 	var w: NetProtocol.WorldState = NetProtocol.decode_world(bytes)
 	check(w.ok and w.bits == 0b111 and w.kills == 44 and w.tier == 1 and w.defeated, "round trip")
 	var none: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(null, null))
-	check(none.ok and none.bits == 0 and none.tier == 0 and not none.defeated, "nothing yet")
+	check(none.ok and none.bits == 0 and none.tier == 0 and not none.defeated and not none.saint_defeated, "nothing yet")
+	check(none.pinned and none.clock == DayClock.ticks_for("dusk") and none.tick == 0, "2-4a: no clock: standing at dusk")
+	var day: DayClock = DayClock.new()
+	day.set_ticks(DayClock.cycle() - 1)
+	progress.defeat_boss2()
+	var full: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(col, progress, 4000000000, day))
+	check(full.ok and full.defeated and full.saint_defeated and full.tick == 4000000000 and full.clock == DayClock.cycle() - 1 and not full.pinned,
+		"2-4a: both bosses, the host tick and a running clock")
+	day.pin("night")
+	var still: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(col, progress, 7, day))
+	check(still.ok and still.pinned and still.clock == day.ticks, "2-4a: a clock that stands still")
+	for hour: int in [DayClock.cycle(), DayClock.cycle() | NetProtocol.CLOCK_PINNED]:
+		var late: PackedByteArray = bytes.duplicate()
+		late.encode_u32(NetProtocol.COLLECTION_SIZE + 6, hour)
+		check(not NetProtocol.decode_world(late).ok, "2-4a: an hour past the day's end is refused")
 	for n: int in bytes.size():
 		check(not NetProtocol.decode_world(bytes.slice(0, n)).ok, "cut at %d is refused" % n)
 	var more: PackedByteArray = bytes.duplicate()
@@ -388,8 +402,8 @@ func _check_world_codec() -> void:
 	t[NetProtocol.COLLECTION_SIZE] = Config.ALTAR_TIER_MAX + 1
 	check(not NetProtocol.decode_world(t).ok, "a tier past the slice's maximum is refused")
 	var f2: PackedByteArray = bytes.duplicate()
-	f2[NetProtocol.COLLECTION_SIZE + 1] = 2
-	check(not NetProtocol.decode_world(f2).ok, "a defeated flag of 2 is refused")
+	f2[NetProtocol.COLLECTION_SIZE + 1] = 4
+	check(not NetProtocol.decode_world(f2).ok, "a defeated bit that is no boss's is refused")
 	var e: PackedByteArray = bytes.duplicate()
 	e.encode_u16(0, 1 << Collection.total())
 	check(not NetProtocol.decode_world(e).ok, "an entry the table does not have is refused")
@@ -1083,9 +1097,10 @@ func _check_boss_traffic() -> void:
 
 
 ## A version 13 hello is refused (and a 15). M13b: v15 is this build's: 13, 14 and 16 are refused. 2-2c: v16 is: 14, 15 and 17 are. R79: v17 is: 15, 16 and 18 are.
+## 2-4a: the two before this build's (WIRE_VERSION) and the next.
 func _check_v13_refused() -> void:
 	var r: Rig = _rig(CLERIC)
-	for v: int in [15, 16, 18]:
+	for v: int in [WIRE_VERSION - 2, WIRE_VERSION - 1, WIRE_VERSION + 1]:
 		var peer: int = 160 + v
 		r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(PALADIN), v))
 		var msgs: Array[Array] = r.s.take_for(peer)

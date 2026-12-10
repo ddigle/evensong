@@ -201,6 +201,8 @@ class Fire:
 	var interval: int = 1
 	var damage: int = 0
 	var hits: int = 0
+	## 2-4a: the host tick it was made on (a late client gets it as made: NetProtocol.ground_of).
+	var born: int = 0
 	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
 	var saint: bool = false
 
@@ -2743,6 +2745,7 @@ func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int
 	pool.damage = damage
 	pool.age = 1
 	pool.ticks = ticks + 1
+	pool.born = now
 	pool.saint = saint
 	pools.append(pool)
 	_sync_pools()
@@ -3193,6 +3196,7 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	fire.ticks = roundi(HereticSim.kind_num(k, "fire_ticks"))
 	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
 	fire.damage = f.grade
+	fire.born = now
 	fires.append(fire)
 	count("fires")
 

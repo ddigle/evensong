@@ -313,6 +313,8 @@ var boss_lines: int = 0
 var pending_sheets: Dictionary[int, PackedByteArray] = {}
 var characters_in: int = 0
 var character_names: Dictionary[int, String] = {}
+## 2-4a: joiners' looks waiting for their hello (by peer; none: the drawn colours).
+var pending_styles: Dictionary[int, int] = {}
 ## M13 review: LEAVE requests run (_leave).
 var leaves: int = 0
 
@@ -324,7 +326,7 @@ func _init(p_session: NetSession) -> void:
 
 func on_opened() -> void:
 	var slot: int = roster.admit(1, s.local_class())
-	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING)
+	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, s.local_look())
 	s.local.player.potions_on = true  # M6b: the host's own player drinks and throws (its frames go through run_frame)
 	s.local.player.party_provider = _local_party  # M9c: the near-cursor pick of its own frames (Main may set the same)
 	s.local.player.farming_on = true  # M5c: and farms, purifies, carries the altar
@@ -360,6 +362,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	refused_ms.erase(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
+	pending_styles.erase(peer_id)
 	if not roster.has(peer_id):
 		return
 	var leaving: NetMember = s.members.get(roster.slot_of(peer_id), null)
@@ -391,6 +394,17 @@ func on_sheet(peer_id: int, payload: PackedByteArray) -> void:
 	pending_sheets[peer_id] = payload.slice(0, Config.NET_SHEET_MAX_BYTES + 1)  # one byte past the limit is enough to refuse it
 
 
+## 2-4a: a joiner's look, before its hello (NetProtocol style: one that does not read is 0, the drawn colours). From a peer already in or refused
+## it is counted and ignored: a look does not change during a session.
+func on_style(peer_id: int, payload: PackedByteArray) -> void:
+	if not s.active or s.over:
+		return
+	if roster.has(peer_id) or refused_ms.has(peer_id):
+		s.bad_messages += 1
+		return
+	pending_styles[peer_id] = NetProtocol.decode_style(payload)
+
+
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
 ## one that does not read refuses the join ("character", with the reason); without one it is a new character (the start kit, M12's way).
 func on_hello(peer_id: int, payload: PackedByteArray) -> void:
@@ -420,11 +434,13 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 			reason = NetProtocol.Refusal.CHARACTER
 			why = "the character's class is %s, the hello says %s" % [sheet.class_id(), class_id]
 	pending_sheets.erase(peer_id)
+	var look: int = pending_styles.get(peer_id, 0)
+	pending_styles.erase(peer_id)
 	if reason != NetProtocol.Refusal.NONE:
 		_refuse(peer_id, reason, why, class_id)
 		return
 	var slot: int = roster.admit(peer_id, class_id)
-	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING)
+	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
 	_equip(m)
 	if sheet != null:

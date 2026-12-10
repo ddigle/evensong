@@ -17,6 +17,8 @@ var slot: int = -1
 ## Peer id on the host (1 = the host itself); 0 on clients, which only know slots.
 var peer_id: int = 0
 var class_id: String = ""
+## 2-4a: its body's colours (NetProtocol.look_code; 0 = the drawn ones), as NetSession.add_member put them on its Player.
+var look: int = 0
 ## M3b: the map this player is on (Config.MAP_SURFACE, MAP_DUNGEON).
 var map_id: int = Config.MAP_SURFACE
 var player: Player
@@ -115,6 +117,7 @@ func state() -> NetProtocol.PlayerState:
 func info() -> NetProtocol.PlayerInfo:
 	var i: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
 	i.class_index = NetProtocol.class_index(class_id)
+	i.look = look
 	i.state = state()
 	return i
 

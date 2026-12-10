@@ -97,7 +97,8 @@ extends RefCounted
 ##               with a body action); the action-frames byte then holds the channel's ticks (1..PURIFY_CHANNEL_TICKS - 1)
 ##               and the tile it purifies around is the feet tile (a channel never moves). The held-item byte's bit 7
 ##               (CARRYING_FLAG) = this player carries the altar. Still 17, 33 or 40 B.
-## Player info   u8 class index + state (18 or 34 B), in welcome and joined
+## Player info   u8 class index, u8 look (v18: bits 0-3 the hair, bits 4-7 the outfit: BodyColors presets) + state (19, 35 or 42 B), in
+##               welcome and joined
 ## Hello         u16 version, u8 class index (M13b: still 3 B, so an older or newer host still reads the version and refuses it)
 ## Sheet         client -> host (M13b, v15, reliable, sent just before its hello, only by a client that brings a saved character): its
 ##               character as its file has it: u16 version, u8 class index, u8 selected hotbar slot, u8 slot count (Config.INVENTORY_SLOTS),
@@ -106,6 +107,9 @@ extends RefCounted
 ##               0-9 _ -, the file's; the host's log only). At most Config.NET_SHEET_MAX_BYTES. The host reads it at the hello, after the
 ##               version (decode_sheet: every value in range, the item ids and counts the file reader allows, the class the hello's), and
 ##               refuses the join as "character" with the reason when it does not read; no sheet = a new character (the start kit)
+## Style         client -> host (2-4a, v18, reliable, sent just before its hello by every client, a new character's too): u8 look (the player
+##               info's). The host keeps it for the hello; missing, malformed or out of range = 0 (the drawn colours), never a refusal. A
+##               look does not change during a session
 ## World chunk   u32 index + at most NET_SNAPSHOT_CHUNK_BYTES of the packed world (net/world_snapshot.gd),
 ##               reliable, before the welcome
 ## Welcome       u16 version, u8 your slot, u8 max players, u32 host tick, u8 bots started,
@@ -208,6 +212,25 @@ extends RefCounted
 ##               breaking), u8 flags: bit 0 rubble, what happened at that tick: bit 1 a refused blow (the refused mark), bit 2 a landed blow
 ##               (the flash), bit 3 its debris landed, bit 4 the debris hit the boss, bits 5-7 the players it hit (at most 7): 9 B).
 ##               SHOT_STOPS gains "pillar" and "boss" (a shot stopped by a pillar or the boss, M12a: sent as "spent" in v13).
+## Enemy batch, 2-4a (v18): a heretic's kind and what it is aiming at. The marks byte is full: bits 0-2 as in v11, bits 3-5 the kind (its index
+##               in HereticSim.KINDS), bit 6 elite, bit 7 a priest's shield. Flags bit 7: alive = a priest's heal shows on it, dead = its body
+##               is swelling and will burst (the bloated one's only). Its HP goes up to its own kind's (HereticSim.max_hp_of). While it attacks
+##               a tail follows its 18 B (enemy_tail): the crossbow, the flagellant, the hound and the root u16 the angle it aims along (1/65536
+##               of a turn), the firebomb u16 x, u16 y the ground spot it throws at (1/16 px). A knife's bytes are v17's
+## Shot events, 2-4a (v18), the heretics' things that fly or lie (the host's arena writes them; each once at its start, once at an early end: a
+##               client computes the middle and an end by age itself). Their ids count apart from the heretics' and the players' shots':
+##               16 = a crossbow's bolt or a root's spit let go (u32 id, u32 tick, f32 x, f32 y, u16 angle, u8 FoeShot: 20 B; it flies its
+##               kind's bolt_speed up to bolt_range_px), 17 = it stopped (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOLT_STOPS: 18 B), 18 = a
+##               firebomb's bottle thrown (u32 id, u32 tick, f32 x, f32 y, f32 x, f32 y (where it lands at most): 25 B; it flies like a thrown
+##               potion, Arena.flask_points), 19 = it broke (u32 id, u32 tick, f32 x, f32 y, u8 why: FOE_BOMB_STOPS: 18 B), 20 = burning
+##               ground or a corruption pool (u32 id, u32 tick, f32 x, f32 y, u8 radius px, u16 ticks it lasts, u8 Ground: 21 B), 21 = it is
+##               gone early: put out, cleansed, cleared (u32 id, u32 tick: 9 B), 22 = a small heretic shrine of the spread was hit and stands
+##               (u32 tick, u16 x, u16 y its tile, u8 HP left: 10 B; the surface's only; its break is a world edit).
+##               Tick = the host tick it was made or ended on; what is made on a tick has taken that tick's step (after tick t it has taken
+##               t - tick + 1).
+## World message, 2-4a (v18): the "boss defeated" byte is a bit set (bit 0 the leader, bit 1 the saint), then u32 host tick, u32 the surface's
+##               clock at that tick (DayClock.ticks; bit 31 = it stands still, --time): WORLD_SIZE 16 B. Also sent at each phase change; the client
+##               runs the clock on from there with the host's ticks.
 
 ## 2: facing left the input frames (the host derives it); late join gets the world as a snapshot.
 ## 3 (M2b): frames carry the look and requests, states the body action and held item, inventories,
@@ -261,7 +284,11 @@ extends RefCounted
 ## version 15 peer would draw and walk wrongly. The messages are unchanged.
 ## 17 (2-3, ● R79): the altar's tier goes to 2 and the item and recipe tables grew at their ends (the silver gear, its recipes and repairs, the second
 ## altar upgrade): a version 16 peer would refuse a tier, an item or a CRAFT index it does not know. The messages are unchanged.
-const VERSION: int = 17
+## 18 (2-4a): day and night, the heretic kinds, the corruption's spread and the players' colours in sessions: the kind, elite and shield bits and
+## the aim tail in the enemy batch, the events 16 to 22 in the shot events message, the clock and the saint's bit in the world message, the look
+## byte in the player info and the style message (new RPC `_rpc_style` client -> host; it sorts after `_rpc_refused`, so `_rpc_hello` (6) and
+## `_rpc_refused` (13) keep their numbers). All eight kinds are read on every map; the maps stay two until v19, the boss the leader until v20.
+const VERSION: int = 18
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -308,7 +335,10 @@ const INPUT_HEADER: int = 5
 const STATE_HEADER: int = 5
 ## A state without its vitals block (and with it: STATE_SIZE + VITALS_SIZE, M4b).
 const STATE_SIZE: int = 17
-const INFO_SIZE: int = 18
+const INFO_SIZE: int = 19
+## 2-4a: where a player info's state starts (after the class and the look), and the style message.
+const INFO_STATE_AT: int = 2
+const STYLE_SIZE: int = 1
 const VITALS_SIZE: int = 16
 const VITALS_FLAG: int = 0x80
 ## M6b: the effects block after the vitals block (its flag: bit 7 of the vitals block's life byte).
@@ -320,8 +350,18 @@ const ENEMY_POISONED: int = 0x40
 const MARK_STUNNED: int = 0x01
 const MARK_SLOWED: int = 0x02
 const MARK_TAUNTED: int = 0x04
-const MARKS_ALL: int = MARK_STUNNED | MARK_SLOWED | MARK_TAUNTED
-## M4b: enemy batches and shot events. M9c: 18 B a heretic (the marks byte).
+const MARKS_SKILL: int = MARK_STUNNED | MARK_SLOWED | MARK_TAUNTED
+## 2-4a (v18): the rest of the marks byte (the kind's index in HereticSim.KINDS: at most 8; a ninth needs a longer record), the flags' last bit
+## (alive: a priest's heal shows; dead: the body will burst) and the tail's sizes (enemy_tail) with the spot's units per px.
+const MARK_KIND_SHIFT: int = 3
+const MARK_KIND_MASK: int = 0x07
+const MARK_ELITE: int = 0x40
+const MARK_SHIELDED: int = 0x80
+const ENEMY_HEAL_OR_BURST: int = 0x80
+const ENEMY_TAIL_ANGLE: int = 2
+const ENEMY_TAIL_SPOT: int = 4
+const SPOT_UNITS: float = 16.0
+## M4b: enemy batches and shot events. M9c: 18 B a heretic (the marks byte). 2-4a: ENEMY_SIZE is the record without its tail (enemy_tail).
 const ENEMY_HEADER: int = 4 + 1 + 2 + 1
 const ENEMY_SIZE: int = 18
 ## Most enemies one batch carries (lowest ids first; the slice's caps are 4 and 6 alive, plus corpses).
@@ -368,7 +408,11 @@ const COLLECTION_SIZE: int = 6
 ## M12c: the world message (the collection + the altar's tier and the boss defeated), the enemy batch's boss block, the boss events (each with
 ## its kind byte), why a fire bolt stopped, the boss stop event's bits, the pillar event's flags, the most pillars a site or an event names, a
 ## pillar not breaking, an angle's units (a whole turn), the boss block's phase bit and marks.
-const WORLD_SIZE: int = COLLECTION_SIZE + 2
+## 2-4a: the world message + the host tick and the surface's clock at it, the clock's "stands still" bit, the defeated byte's bits.
+const WORLD_SIZE: int = COLLECTION_SIZE + 2 + 8
+const CLOCK_PINNED: int = 0x80000000
+const DEFEATED_LEADER: int = 0x01
+const DEFEATED_SAINT: int = 0x02
 const BOSS_SIZE: int = 17
 const BOSS_ATTACK_SIZE: int = 18
 const BOSS_STOP_SIZE: int = 6
@@ -400,6 +444,16 @@ const BOSS_MARKS: int = BOSS_MARK_STUNNED | BOSS_MARK_SLOWED | BOSS_MARK_TAUNTED
 ## where it left the hand is refused (the host clamps it to the range; the slack takes float rounding).
 const FLASK_RANGE_SLACK_PX: float = 1.0
 const SHOT_EVENTS_MAX: int = 255
+## 2-4a (v18): the heretics' events (ShotEvent.Kind FOE_BOLT to ASH_SHRINE, in order): their names (counts, logs), their bytes with the kind byte,
+## what a FOE_BOLT (`sub`: FoeShot) and a GROUND (`sub`: Ground) is, why a bolt or a spit ended ("gone": its root left with the fight) and a
+## bottle ("light": it broke in the altar light, no fire), and the longest ground a decoder takes (IMPL: above every Config ticks of one).
+enum FoeShot { BOLT, SPIT }
+enum Ground { FIRE, POOL }
+const FOE_EVENT_NAMES: PackedStringArray = ["foe_bolt", "foe_bolt_end", "foe_bomb", "foe_bomb_end", "ground", "ground_end", "ash_shrine"]
+const FOE_EVENT_SIZES: PackedInt32Array = [20, 18, 25, 18, 21, 9, 10]
+const FOE_BOLT_STOPS: PackedStringArray = ["wall", "player", "light", "spent", "gone"]
+const FOE_BOMB_STOPS: PackedStringArray = ["burst", "light"]
+const GROUND_TICKS_MAX: int = 1200
 ## Why a shot stopped (Arena.Shot.stopped_by), by wire index. M11c: "creature".
 ## M12c: "pillar" (a cracked pillar in the way: the refused mark) and "boss" (it hit the boss).
 const SHOT_STOPS: PackedStringArray = ["spent", "wall", "heretic", "shrine", "player", "creature", "pillar", "boss"]
@@ -603,6 +657,8 @@ class PlayerState:
 class PlayerInfo:
 	extends RefCounted
 	var class_index: int = 0
+	## 2-4a: the body's colours (NetProtocol.look_code; 0 = the drawn ones).
+	var look: int = 0
 	var state: PlayerState = PlayerState.new()
 
 
@@ -749,16 +805,35 @@ class EnemyState:
 	var stunned: bool = false
 	var slowed: bool = false
 	var taunted: bool = false
+	## 2-4a (v18): its kind (HereticSim.KINDS), an elite, a priest's shield on it, a priest's heal showing on it (alive), its body swelling to
+	## burst (dead, the bloated one's).
+	var kind: StringName = HereticSim.KNIFE
+	var elite: bool = false
+	var shielded: bool = false
+	var healed: bool = false
+	var bursting: bool = false
+	## 2-4a: the tail while it attacks (NetProtocol.enemy_tail): the angle it aims along (radians; HereticSim.attack_dir) or the ground spot it
+	## throws at (HereticSim.attack_at); 0 and ZERO for what its kind and state do not send.
+	var angle: float = 0.0
+	var spot: Vector2 = Vector2.ZERO
 
+	## Equal as the wire has them (the angle and the spot by their codes).
 	func same_as(o: EnemyState) -> bool:
 		return o != null and id == o.id and pos == o.pos and facing == o.facing and walking == o.walking \
 			and state == o.state and since == o.since and hp == o.hp and flash == o.flash and poisoned == o.poisoned \
-			and stunned == o.stunned and slowed == o.slowed and taunted == o.taunted
+			and marks() == o.marks() and healed == o.healed and bursting == o.bursting \
+			and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
+			and NetProtocol.spot_code(spot) == NetProtocol.spot_code(o.spot)
 
-	## M9c: the marks byte.
+	## M9c: the marks byte. 2-4a: with the kind, the elite and the shield.
 	func marks() -> int:
 		return (NetProtocol.MARK_STUNNED if stunned else 0) | (NetProtocol.MARK_SLOWED if slowed else 0) \
-			| (NetProtocol.MARK_TAUNTED if taunted else 0)
+			| (NetProtocol.MARK_TAUNTED if taunted else 0) | (maxi(HereticSim.KINDS.find(kind), 0) << NetProtocol.MARK_KIND_SHIFT) \
+			| (NetProtocol.MARK_ELITE if elite else 0) | (NetProtocol.MARK_SHIELDED if shielded else 0)
+
+	## 2-4a: bytes after its 18.
+	func tail() -> int:
+		return NetProtocol.enemy_tail(kind, state)
 
 
 ## M4b: one map's enemies and its shrine at a host tick.
@@ -814,7 +889,13 @@ class WorldState:
 	var bits: int = 0
 	var kills: int = 0
 	var tier: int = 0
+	## The leader. 2-4a: and the saint.
 	var defeated: bool = false
+	var saint_defeated: bool = false
+	## 2-4a: the surface's clock (DayClock.ticks) at host tick `tick`; pinned: it stands still there (--time).
+	var tick: int = 0
+	var clock: int = 0
+	var pinned: bool = false
 
 
 ## M4b: a shot let go (SPAWN) or stopped (END). M6b: a potion thrown (THROW) or broken (SPLASH). M9c: the skills' events (a skill's
@@ -822,7 +903,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -857,6 +938,15 @@ class ShotEvent:
 	var hits: int = 0
 	var falling: int = -1
 	var flags: int = 0
+	## 2-4a (the heretics' events): FOE_BOLT: `sub` (FoeShot), `pos`, `angle`; FOE_BOLT_END: `pos`, `why` (FOE_BOLT_STOPS); FOE_BOMB: `pos`,
+	## `target`; FOE_BOMB_END: `pos`, `why` (FOE_BOMB_STOPS); GROUND: `sub` (Ground), `pos` (feet level), `radius`, `ticks` it lasts; GROUND_END:
+	## only the id; ASH_SHRINE: `cell` its tile, `hp` left (no id).
+	var cell: Vector2i = Vector2i.ZERO
+	var hp: int = 0
+
+	## 2-4a: "foe_bolt" ... "ash_shrine" (FOE_EVENT_NAMES) for a heretics' event, "" for the others.
+	func foe_name() -> String:
+		return NetProtocol.FOE_EVENT_NAMES[kind - Kind.FOE_BOLT] if NetProtocol.is_foe_event(kind) else ""
 
 	func same_as(o: ShotEvent) -> bool:
 		return o != null and kind == o.kind and id == o.id and item == o.item and owner == o.owner and aim == o.aim \
@@ -864,7 +954,7 @@ class ShotEvent:
 			and follow == o.follow and radius == o.radius and arc_deg == o.arc_deg and ticks == o.ticks and slots == o.slots \
 			and pct == o.pct and face == o.face and NetProtocol.angle_code(angle) == NetProtocol.angle_code(o.angle) \
 			and NetProtocol.angle_code(base) == NetProtocol.angle_code(o.base) and count == o.count and hits == o.hits \
-			and falling == o.falling and flags == o.flags
+			and falling == o.falling and flags == o.flags and cell == o.cell and hp == o.hp
 
 
 class ShotEvents:
@@ -1423,31 +1513,63 @@ static func _get_state(bytes: PackedByteArray, at: int) -> PlayerState:
 
 static func encode_info(info: PlayerInfo) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(1 + state_size(info.state))
+	out.resize(INFO_STATE_AT + state_size(info.state))
 	out.encode_u8(0, info.class_index)
-	_put_state(out, 1, info.state)
+	out.encode_u8(1, info.look & 0xFF)  # 2-4a
+	_put_state(out, INFO_STATE_AT, info.state)
 	return out
 
 
-## Info at `at`, or null when it does not fit or is out of range.
+## Info at `at`, or null when it does not fit or is out of range (2-4a: a look whose presets BodyColors does not have).
 static func decode_info(bytes: PackedByteArray, at: int = 0) -> PlayerInfo:
-	if at < 0 or bytes.size() < at + INFO_SIZE or state_size_at(bytes, at + 1) < 0:
+	if at < 0 or bytes.size() < at + INFO_SIZE or state_size_at(bytes, at + INFO_STATE_AT) < 0:
 		return null
 	var info: PlayerInfo = PlayerInfo.new()
 	info.class_index = bytes.decode_u8(at)
-	if class_name_of(info.class_index).is_empty():
+	info.look = bytes.decode_u8(at + 1)
+	if class_name_of(info.class_index).is_empty() or not valid_look(info.look):
 		return null
-	var s: PlayerState = _get_state(bytes, at + 1)
+	var s: PlayerState = _get_state(bytes, at + INFO_STATE_AT)
 	if s == null:
 		return null
 	info.state = s
 	return info
 
 
-## M4b: the size of the info at `at` (18 or 34 B), or -1.
+## M4b: the size of the info at `at` (19, 35 or 42 B), or -1.
 static func info_size_at(bytes: PackedByteArray, at: int) -> int:
-	var n: int = state_size_at(bytes, at + 1)
-	return 1 + n if n > 0 else -1
+	var n: int = state_size_at(bytes, at + INFO_STATE_AT)
+	return INFO_STATE_AT + n if n > 0 else -1
+
+
+# --- the look (2-4a) ---------------------------------------------------------------------------
+
+## A body's colours as one byte: the hair preset in bits 0-3, the outfit preset in bits 4-7 (BodyColors.HAIR_PRESETS, OUTFIT_PRESETS; a preset
+## they do not have = the nearest, as Character.set_colors takes it). 0 = the drawn colours.
+static func look_code(hair: int, outfit: int) -> int:
+	return BodyColors.hair_index(hair) | (BodyColors.outfit_index(outfit) << 4)
+
+
+static func look_hair(look: int) -> int:
+	return look & 0x0F
+
+
+static func look_outfit(look: int) -> int:
+	return (look >> 4) & 0x0F
+
+
+static func valid_look(look: int) -> bool:
+	return look >= 0 and look <= 0xFF and look_hair(look) < BodyColors.HAIR_PRESETS.size() and look_outfit(look) < BodyColors.OUTFIT_PRESETS.size()
+
+
+## The style message: a joiner's look, just before its hello.
+static func encode_style(look: int) -> PackedByteArray:
+	return PackedByteArray([look & 0xFF])
+
+
+## The look of a style message (0, the drawn colours, when it does not read: never a refusal).
+static func decode_style(bytes: PackedByteArray) -> int:
+	return bytes[0] if bytes.size() == STYLE_SIZE and valid_look(bytes[0]) else 0
 
 
 # --- hello / refused -------------------------------------------------------------------------
@@ -1993,6 +2115,28 @@ static func timed_state(state: int) -> bool:
 		or state == HereticSim.State.DEAD
 
 
+## 2-4a (v18): the bytes that follow a heretic's 18 (0, 2 or 4): while it attacks, what its kind aims along (ENEMY_TAIL_ANGLE: the crossbow, the
+## flagellant, the hound, the root) or at (ENEMY_TAIL_SPOT: the firebomb).
+static func enemy_tail(kind: StringName, state: int) -> int:
+	if state != HereticSim.State.ATTACK:
+		return 0
+	match kind:
+		HereticSim.CROSSBOW, HereticSim.FLAGELLANT, HereticSim.HOUND, HereticSim.ROOT:
+			return ENEMY_TAIL_ANGLE
+		HereticSim.FIREBOMB:
+			return ENEMY_TAIL_SPOT
+	return 0
+
+
+## 2-4a: ground spot `p` as the wire's two u16 (1/16 px, 0 .. 4095.9 px), and back.
+static func spot_code(p: Vector2) -> Vector2i:
+	return Vector2i(clampi(roundi(p.x * SPOT_UNITS), 0, 65535), clampi(roundi(p.y * SPOT_UNITS), 0, 65535))
+
+
+static func wire_spot(code: Vector2i) -> Vector2:
+	return Vector2(code) / SPOT_UNITS
+
+
 ## A heretic's state at host tick `tick`.
 static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	var e: EnemyState = EnemyState.new()
@@ -2008,6 +2152,16 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 	e.stunned = h.stunned()  # M9c: the skill marks (alive only)
 	e.slowed = h.slowed()
 	e.taunted = h.taunted()
+	e.kind = h.kind  # 2-4a
+	e.elite = h.elite
+	e.shielded = h.shielded()
+	e.healed = h.alive() and h.heal_ticks > 0
+	e.bursting = not h.alive() and h.burst_in > 0
+	match e.tail():
+		ENEMY_TAIL_ANGLE:
+			e.angle = h.attack_dir.angle()
+		ENEMY_TAIL_SPOT:
+			e.spot = h.attack_at
 	return e
 
 
@@ -2015,36 +2169,47 @@ static func enemy_of(h: HereticSim, tick: int) -> EnemyState:
 static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[EnemyState], boss: BossState = null) -> PackedByteArray:
 	var n: int = mini(enemies.size(), ENEMY_BATCH_MAX)
 	var out: PackedByteArray = PackedByteArray()
-	out.resize(ENEMY_HEADER + ENEMY_SIZE * n + (BOSS_SIZE if boss != null else 0))
+	var size: int = ENEMY_HEADER + (BOSS_SIZE if boss != null else 0)
+	for i: int in n:
+		size += ENEMY_SIZE + enemies[i].tail()
+	out.resize(size)
 	out.encode_u32(0, tick)
 	out.encode_u8(4, map)
 	out.encode_u16(5, clampi(shrine_hp, 0, 65535))
 	out.encode_u8(7, n)
+	var at: int = ENEMY_HEADER
 	for i: int in n:
 		var e: EnemyState = enemies[i]
-		var at: int = ENEMY_HEADER + ENEMY_SIZE * i
 		out.encode_u32(at, e.id)
 		out.encode_float(at + 4, e.pos.x)
 		out.encode_float(at + 8, e.pos.y)
-		out.encode_u8(at + 12, (e.facing & 3) | (4 if e.walking else 0) | ((e.state & 7) << 3) | (ENEMY_POISONED if e.poisoned else 0))
+		out.encode_u8(at + 12, (e.facing & 3) | (4 if e.walking else 0) | ((e.state & 7) << 3) | (ENEMY_POISONED if e.poisoned else 0)
+			| (ENEMY_HEAL_OR_BURST if e.healed or e.bursting else 0))
 		out.encode_u16(at + 13, e.since & 0xFFFF)
 		out.encode_u8(at + 15, clampi(e.hp, 0, 255))
 		out.encode_u8(at + 16, clampi(e.flash, 0, 255))
 		out.encode_u8(at + 17, e.marks())  # M9c
+		match e.tail():  # 2-4a
+			ENEMY_TAIL_ANGLE:
+				out.encode_u16(at + ENEMY_SIZE, angle_code(e.angle))
+			ENEMY_TAIL_SPOT:
+				var spot: Vector2i = spot_code(e.spot)
+				out.encode_u16(at + ENEMY_SIZE, spot.x)
+				out.encode_u16(at + ENEMY_SIZE + 2, spot.y)
+		at += ENEMY_SIZE + e.tail()
 	if boss != null:
-		_put_boss(out, ENEMY_HEADER + ENEMY_SIZE * n, boss)  # M12c
+		_put_boss(out, at, boss)  # M12c
 	return out
 
 
 ## The batch, or ok = false (size, map, count, a state or field out of range, a NaN, ids twice; M12c: a boss block off the boss's map or
-## out of range).
+## out of range; 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a dead one that will burst and is not bloated).
 static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	var b: EnemyBatch = EnemyBatch.new()
 	if bytes.size() < ENEMY_HEADER:
 		return b
 	var count: int = bytes.decode_u8(7)
-	var heretics_end: int = ENEMY_HEADER + ENEMY_SIZE * count
-	if count > ENEMY_BATCH_MAX or (bytes.size() != heretics_end and bytes.size() != heretics_end + BOSS_SIZE):
+	if count > ENEMY_BATCH_MAX or bytes.size() < ENEMY_HEADER + ENEMY_SIZE * count:
 		return b
 	b.tick = bytes.decode_u32(0)
 	b.map = bytes.decode_u8(4)
@@ -2052,8 +2217,10 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	if not valid_map(b.map) or b.shrine_hp > Config.SHRINE_HP:
 		return b
 	var ids: Dictionary[int, bool] = {}
+	var at: int = ENEMY_HEADER
 	for i: int in count:
-		var at: int = ENEMY_HEADER + ENEMY_SIZE * i
+		if at + ENEMY_SIZE > bytes.size():
+			return b
 		var e: EnemyState = EnemyState.new()
 		e.id = bytes.decode_u32(at)
 		e.pos = Vector2(bytes.decode_float(at + 4), bytes.decode_float(at + 8))
@@ -2069,16 +2236,35 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 		e.stunned = (marks & MARK_STUNNED) != 0
 		e.slowed = (marks & MARK_SLOWED) != 0
 		e.taunted = (marks & MARK_TAUNTED) != 0
-		if (flags & 0x80) != 0 or (e.poisoned and e.state == HereticSim.State.DEAD) or e.state >= HereticSim.STATE_NAMES.size() or not (is_finite(e.pos.x) and is_finite(e.pos.y)) \
-				or e.hp > Config.HERETIC_HP or e.flash > Config.HIT_FLASH_TICKS or ids.has(e.id) \
-				or (e.since != 0 and not timed_state(e.state)) or (marks & ~MARKS_ALL) != 0 \
-				or (marks != 0 and e.state == HereticSim.State.DEAD):
+		var kind_index: int = (marks >> MARK_KIND_SHIFT) & MARK_KIND_MASK  # 2-4a
+		if e.state >= HereticSim.STATE_NAMES.size() or kind_index >= HereticSim.KINDS.size():
 			return b
+		var dead: bool = e.state == HereticSim.State.DEAD
+		e.kind = HereticSim.KINDS[kind_index]
+		e.elite = (marks & MARK_ELITE) != 0
+		e.shielded = (marks & MARK_SHIELDED) != 0
+		e.healed = not dead and (flags & ENEMY_HEAL_OR_BURST) != 0
+		e.bursting = dead and (flags & ENEMY_HEAL_OR_BURST) != 0
+		if not (is_finite(e.pos.x) and is_finite(e.pos.y)) or e.hp > HereticSim.max_hp_of(e.kind, e.elite) or e.flash > Config.HIT_FLASH_TICKS \
+				or ids.has(e.id) or (e.since != 0 and not timed_state(e.state)) \
+				or (dead and (e.poisoned or (marks & (MARKS_SKILL | MARK_SHIELDED)) != 0)) or (e.bursting and e.kind != HereticSim.BLOATED):
+			return b
+		at += ENEMY_SIZE
+		var tail: int = e.tail()
+		if at + tail > bytes.size():
+			return b
+		if tail == ENEMY_TAIL_ANGLE:
+			e.angle = wire_angle(bytes.decode_u16(at))
+		elif tail == ENEMY_TAIL_SPOT:
+			e.spot = wire_spot(Vector2i(bytes.decode_u16(at), bytes.decode_u16(at + 2)))
+		at += tail
 		ids[e.id] = true
 		b.enemies.append(e)
-	if bytes.size() == heretics_end + BOSS_SIZE:
+	if bytes.size() != at and bytes.size() != at + BOSS_SIZE:
+		return b
+	if bytes.size() == at + BOSS_SIZE:
 		# M12c: the boss block, only on the boss's map.
-		b.boss = _get_boss(bytes, heretics_end)
+		b.boss = _get_boss(bytes, at)
 		if b.boss == null or b.map != Config.MAP_DUNGEON:
 			b.boss = null
 			return b
@@ -2271,6 +2457,8 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u8(at + 9, clampi(e.pct, 0, 255))
 		elif e.kind >= ShotEvent.Kind.BOSS_ATTACK and e.kind <= ShotEvent.Kind.PILLAR:
 			_put_boss_event(out, e)  # M12c
+		elif is_foe_event(e.kind):
+			_put_foe_event(out, e)  # 2-4a
 		else:
 			out.resize(at + SHOT_END_SIZE)
 			out.encode_u8(at, ShotEvent.Kind.END)
@@ -2424,6 +2612,11 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 			if at + size > bytes.size() or not _get_boss_event(bytes, at, e):
 				return s
 			at += size  # M12c
+		elif is_foe_event(e.kind):
+			var bytes_in: int = FOE_EVENT_SIZES[e.kind - ShotEvent.Kind.FOE_BOLT]
+			if at + bytes_in > bytes.size() or not _get_foe_event(bytes, at, e, s.map):
+				return s
+			at += bytes_in  # 2-4a
 		else:
 			return s
 		s.events.append(e)
@@ -2543,6 +2736,146 @@ static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent) -> bo
 				and (not fallen or (e.hits == broken and e.falling < 0)) and (e.falling < 0 or e.hits == broken) \
 				and ((e.flags & PILLAR_LANDED) != 0 or (e.flags & (PILLAR_BOSS | (PILLAR_PLAYERS_MAX << PILLAR_PLAYERS_SHIFT))) == 0) \
 				and ((e.flags & PILLAR_LANDED) == 0 or fallen)
+	return false
+
+
+# --- the heretics' events (2-4a, v18) ----------------------------------------------------------------------------
+
+## Whether event kind `kind` is one of the heretics' things (FOE_BOLT to ASH_SHRINE).
+static func is_foe_event(kind: int) -> bool:
+	return kind >= ShotEvent.Kind.FOE_BOLT and kind <= ShotEvent.Kind.ASH_SHRINE
+
+
+static func _foe_event(kind: int, id: int, tick: int, pos: Vector2 = Vector2.ZERO) -> ShotEvent:
+	var e: ShotEvent = ShotEvent.new()
+	e.kind = kind
+	e.id = id
+	e.tick = tick
+	e.pos = pos
+	return e
+
+
+## A crossbow's bolt or a root's spit (`sub`: FoeShot) as let go, whenever it is asked for (a late joiner gets the original start).
+static func foe_bolt_of(b: BossFight.Bolt, sub: int) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT, b.id, b.born, b.origin)
+	e.angle = b.dir.angle()
+	e.sub = sub
+	return e
+
+
+## Its end on host tick `tick`, where it is, why (Bolt.stopped_by; one that stopped by nothing is "gone").
+static func foe_bolt_end_of(b: BossFight.Bolt, tick: int) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOLT_END, b.id, tick, b.pos)
+	var why: int = FOE_BOLT_STOPS.find(b.stopped_by)
+	e.why = why if why >= 0 else FOE_BOLT_STOPS.find("gone")
+	return e
+
+
+## A firebomb's bottle as thrown (Arena.bombs).
+static func foe_bomb_of(f: Arena.Flask) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOMB, f.id, f.born, f.origin)
+	e.target = f.target
+	return e
+
+
+## Where it broke on host tick `tick` (Flask.pos: the body-point height it flew at); `lit`: in the altar light, so nothing burns. The fire it
+## leaves is its own GROUND event.
+static func foe_bomb_end_of(f: Arena.Flask, tick: int, lit: bool) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.FOE_BOMB_END, f.id, tick, f.pos)
+	e.why = FOE_BOMB_STOPS.find("light" if lit else "burst")
+	return e
+
+
+## Burning ground or a corruption pool (`sub`: Ground) as made. `ticks`: it is gone after host tick `tick` + ticks - 1 (a pool starts at age 1 and
+## counts to one more: Arena.add_pool).
+static func ground_of(g: Arena.Fire, sub: int) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.GROUND, g.id, g.born, g.pos)
+	e.radius = g.radius
+	e.ticks = g.ticks - 1 if sub == Ground.POOL else g.ticks
+	e.sub = sub
+	return e
+
+
+## It is gone early on host tick `tick` (put out, cleansed, cleared).
+static func ground_end_of(g: Arena.Fire, tick: int) -> ShotEvent:
+	return _foe_event(ShotEvent.Kind.GROUND_END, g.id, tick)
+
+
+## A small shrine of the spread (a CorruptionSpread.Source of Kind.SHRINE) still standing, as it is at host tick `tick`.
+static func ash_shrine_of(src: CorruptionSpread.Source, tick: int) -> ShotEvent:
+	var e: ShotEvent = _foe_event(ShotEvent.Kind.ASH_SHRINE, 0, tick)
+	e.cell = src.rect.position
+	e.hp = src.hp
+	return e
+
+
+static func _put_foe_event(out: PackedByteArray, e: ShotEvent) -> void:
+	var at: int = out.size()
+	out.resize(at + FOE_EVENT_SIZES[e.kind - ShotEvent.Kind.FOE_BOLT])
+	out.encode_u8(at, e.kind)
+	if e.kind == ShotEvent.Kind.ASH_SHRINE:
+		out.encode_u32(at + 1, e.tick)
+		out.encode_u16(at + 5, clampi(e.cell.x, 0, 65535))
+		out.encode_u16(at + 7, clampi(e.cell.y, 0, 65535))
+		out.encode_u8(at + 9, clampi(e.hp, 0, 255))
+		return
+	out.encode_u32(at + 1, e.id)
+	out.encode_u32(at + 5, e.tick)
+	if e.kind == ShotEvent.Kind.GROUND_END:
+		return
+	out.encode_float(at + 9, e.pos.x)
+	out.encode_float(at + 13, e.pos.y)
+	match e.kind:
+		ShotEvent.Kind.FOE_BOLT:
+			out.encode_u16(at + 17, angle_code(e.angle))
+			out.encode_u8(at + 19, clampi(e.sub, 0, 255))
+		ShotEvent.Kind.FOE_BOLT_END, ShotEvent.Kind.FOE_BOMB_END:
+			out.encode_u8(at + 17, clampi(e.why, 0, 255))
+		ShotEvent.Kind.FOE_BOMB:
+			out.encode_float(at + 17, e.target.x)
+			out.encode_float(at + 21, e.target.y)
+		ShotEvent.Kind.GROUND:
+			out.encode_u8(at + 17, clampi(roundi(e.radius), 0, 255))
+			out.encode_u16(at + 18, clampi(e.ticks, 0, 65535))
+			out.encode_u8(at + 20, clampi(e.sub, 0, 255))
+
+
+## The heretics' event at `at` into `e` (its kind set) on map `map`: false when it is out of range (a NaN, a `sub` or a `why` that is none, a
+## bottle thrown past the reach Arena._throw_bomb keeps (the THROW check's), a ground of radius 0, of no time or past GROUND_TICKS_MAX, a small
+## shrine off the surface, broken or with more HP than one has).
+static func _get_foe_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: int) -> bool:
+	if e.kind == ShotEvent.Kind.ASH_SHRINE:
+		e.tick = bytes.decode_u32(at + 1)
+		e.cell = Vector2i(bytes.decode_u16(at + 5), bytes.decode_u16(at + 7))
+		e.hp = bytes.decode_u8(at + 9)
+		return map == Config.MAP_SURFACE and e.hp >= 1 and e.hp <= Config.ASH_SHRINE_HP
+	e.id = bytes.decode_u32(at + 1)
+	e.tick = bytes.decode_u32(at + 5)
+	if e.kind == ShotEvent.Kind.GROUND_END:
+		return true
+	e.pos = Vector2(bytes.decode_float(at + 9), bytes.decode_float(at + 13))
+	if not (is_finite(e.pos.x) and is_finite(e.pos.y)):
+		return false
+	match e.kind:
+		ShotEvent.Kind.FOE_BOLT:
+			e.angle = wire_angle(bytes.decode_u16(at + 17))
+			e.sub = bytes.decode_u8(at + 19)
+			return e.sub < FoeShot.size()
+		ShotEvent.Kind.FOE_BOLT_END:
+			e.why = bytes.decode_u8(at + 17)
+			return e.why < FOE_BOLT_STOPS.size()
+		ShotEvent.Kind.FOE_BOMB_END:
+			e.why = bytes.decode_u8(at + 17)
+			return e.why < FOE_BOMB_STOPS.size()
+		ShotEvent.Kind.FOE_BOMB:
+			e.target = Vector2(bytes.decode_float(at + 17), bytes.decode_float(at + 21))
+			return is_finite(e.target.x) and is_finite(e.target.y) \
+				and e.pos.distance_to(e.target) <= Config.THROW_RANGE_PX + FLASK_RANGE_SLACK_PX
+		ShotEvent.Kind.GROUND:
+			e.radius = bytes.decode_u8(at + 17)
+			e.ticks = bytes.decode_u16(at + 18)
+			e.sub = bytes.decode_u8(at + 20)
+			return e.radius >= 1.0 and e.ticks >= 1 and e.ticks <= GROUND_TICKS_MAX and e.sub < Ground.size()
 	return false
 
 
@@ -2842,17 +3175,23 @@ static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 
 
 ## M12c: the world message: collection `col` (null = none: nothing registered) and progress `progress` (null = tier 0, nothing defeated).
-static func encode_world(col: Collection, progress: WorldProgress) -> PackedByteArray:
+## 2-4a: the surface's clock `day` as it stands after host tick `tick` (null = a session without one: standing at dusk, the M1 evening it shows).
+static func encode_world(col: Collection, progress: WorldProgress, tick: int = 0, day: DayClock = null) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(WORLD_SIZE)
 	out.encode_u16(0, col.bits() if col != null else 0)
 	out.encode_u32(2, col.kills if col != null else 0)
 	out.encode_u8(COLLECTION_SIZE, progress.altar_tier if progress != null else 0)
-	out.encode_u8(COLLECTION_SIZE + 1, 1 if progress != null and progress.boss_defeated else 0)
+	out.encode_u8(COLLECTION_SIZE + 1, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
+		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
+	out.encode_u32(COLLECTION_SIZE + 2, tick)
+	var clock: int = day.ticks if day != null else DayClock.ticks_for("dusk")
+	out.encode_u32(COLLECTION_SIZE + 6, clock | (CLOCK_PINNED if day == null or day.pinned else 0))
 	return out
 
 
-## M12c: the world message, or ok = false (its size, an entry the table does not have, a tier past Config.ALTAR_TIER_MAX, a flag past 1).
+## M12c: the world message, or ok = false (its size, an entry the table does not have, a tier past Config.ALTAR_TIER_MAX, a defeated bit that is
+## no boss's; 2-4a: an hour past the day's end).
 static func decode_world(bytes: PackedByteArray) -> WorldState:
 	var w: WorldState = WorldState.new()
 	if bytes.size() != WORLD_SIZE:
@@ -2861,9 +3200,14 @@ static func decode_world(bytes: PackedByteArray) -> WorldState:
 	w.bits = c.bits
 	w.kills = c.kills
 	w.tier = bytes.decode_u8(COLLECTION_SIZE)
-	var flag: int = bytes.decode_u8(COLLECTION_SIZE + 1)
-	w.defeated = flag == 1
-	w.ok = c.ok and w.tier <= Config.ALTAR_TIER_MAX and flag <= 1
+	var bosses: int = bytes.decode_u8(COLLECTION_SIZE + 1)
+	w.defeated = (bosses & DEFEATED_LEADER) != 0
+	w.saint_defeated = (bosses & DEFEATED_SAINT) != 0
+	w.tick = bytes.decode_u32(COLLECTION_SIZE + 2)
+	var clock: int = bytes.decode_u32(COLLECTION_SIZE + 6)
+	w.pinned = (clock & CLOCK_PINNED) != 0
+	w.clock = clock & ~CLOCK_PINNED
+	w.ok = c.ok and w.tier <= Config.ALTAR_TIER_MAX and (bosses & ~(DEFEATED_LEADER | DEFEATED_SAINT)) == 0 and w.clock < DayClock.cycle()
 	return w
 
 

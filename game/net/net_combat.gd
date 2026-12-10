@@ -240,6 +240,8 @@ var skill_events: Dictionary[String, int] = {}
 var bursts_seen: Dictionary[String, int] = {}
 var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "taunted": {}}
 var warded_seen: Dictionary[int, bool] = {}
+## 2-4a: how many of the heretics' events came, by name (NetProtocol.FOE_EVENT_NAMES).
+var fx_seen: Dictionary[String, int] = {}
 ## The shrine's HP by host tick ([tick, hp] pairs, oldest first) and the tick of its last drop.
 var shrine: Array[Vector2i] = []
 var shrine_hit_tick: int = -1000000
@@ -388,6 +390,9 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		other_map += 1
 		return false
 	for e: NetProtocol.ShotEvent in s.events:
+		if NetProtocol.is_foe_event(e.kind):
+			_on_foe_event(e)  # 2-4a
+			continue
 		if e.kind >= NetProtocol.ShotEvent.Kind.BOSS_ATTACK:
 			if boss != null:
 				boss.on_event(e)  # M12c: the boss fight's
@@ -426,6 +431,13 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 			shots[e.id].end_tick = e.tick
 			shots[e.id].end_pos = e.pos
 	return true
+
+
+## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"): counted by name.
+func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
+	var event: String = e.foe_name()
+	var n: int = fx_seen.get(event, 0)
+	fx_seen[event] = n + 1
 
 
 ## M6b: a thrown potion's event: thrown (a track and its path), broke (its end; a track of its own when the
@@ -921,6 +933,6 @@ func to_dict() -> Dictionary:
 		"creatures": creature_last.creatures.size() if creature_last != null else 0, "map": map, "batches": batches, "keyframes": keyframes, "stale": stale, "other_map": other_map,
 		"shot_events": shot_events, "hash": latest_hash(), "foe_hp": hp, "flask_events": flask_events,
 		"poisoned_seen": poisoned, "skill_events": skill_events, "bursts_seen": bursts_seen, "marks_seen": marks,
-		"warded_seen": warded,
+		"warded_seen": warded, "fx_seen": fx_seen,
 		"heretics": last_batch.enemies.size() if last_batch != null else 0,
 		"shrine_hp": last_batch.shrine_hp if last_batch != null else -1, "boss_missing": boss_missing}

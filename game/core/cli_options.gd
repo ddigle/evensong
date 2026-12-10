@@ -146,6 +146,9 @@ extends RefCounted
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+## 2-4a:
+##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
+##                                as it was generated or saved)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -267,8 +270,10 @@ var title: bool = false
 var time_pin: String = ""
 var time_start: int = -1
 var test_heretic_kinds: Array[Array] = []
-## 2-3: --spread-fast (Main.setup_spread).
+## 2-3: --spread-fast (WorldRules.make_spread).
 var spread_fast: bool = false
+## 2-4a: --test-no-spread (a session's host).
+var test_no_spread: bool = false
 ## 2-3: --dungeon2 (Main._apply_test_options).
 var dungeon2: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
@@ -518,6 +523,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
 			"spread-fast":
 				o.spread_fast = true
+			"test-no-spread":
+				o.test_no_spread = true
 			"dungeon2":
 				o.dungeon2 = true
 			"altar2":

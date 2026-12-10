@@ -163,7 +163,7 @@ func _check_tables() -> void:
 	var bloated: Dictionary = Config.HERETIC_KINDS[&"bloated"]
 	for keys: Array in [["radius_px", "pool_radius_px"], ["pool_ticks", "pool_ticks"], ["pool_interval", "pool_interval"], ["pool_damage", "pool_damage"]]:
 		check_eq(BossSim.attack_num(SCATTER, str(keys[0])), float(str(bloated[keys[1]])), "its pools are the bloated one's: %s" % keys[1])
-	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == 17, "the leader's HP as before, the wire's version (17: R79's altar tier 2)")
+	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == WIRE_VERSION, "the leader's HP as before, the wire's version")
 
 
 func _check_room() -> void:

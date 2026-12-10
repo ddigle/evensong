@@ -189,7 +189,7 @@ func _check_map_entry_codec() -> void:
 	check(not NetProtocol.decode_map_entry(NetProtocol.encode_map_entry(e)).ok, "more chunks than packed bytes: refused")
 	e.chunk_count = 0
 	check(not NetProtocol.decode_map_entry(NetProtocol.encode_map_entry(e)).ok, "no chunks: refused")
-	check_eq(NetProtocol.VERSION, 17, "protocol version 17 (M3b: 4; M4b: 5; M6b: 6; M5c: 7; M7c: 8; M7-rf: 9; M8b: 10; M9c: 11; M10b: 12; M11c: 13; M12c: 14; M13b: 15, the characters; 2-2c: 16, the village; R79: 17, the altar's tier 2)")
+	check_eq(NetProtocol.VERSION, WIRE_VERSION, "the protocol version")
 	var info: NetProtocol.PlayerInfo = NetProtocol.PlayerInfo.new()
 	info.class_index = 1
 	info.state.map = Config.MAP_DUNGEON
@@ -314,6 +314,7 @@ func _host_rig() -> HostRig:
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
 	r.s.options.test_no_spawns = true  # M4b: these are M3b's map checks; no heretic walks in
 	r.s.options.test_no_creatures = true  # M11c: and no creature
+	r.s.options.test_no_spread = true  # 2-4a: these count exact edits
 	r.s.role = NetSession.Role.HOST
 	r.s.give_allowed = true
 	r.s.transport = OpenTransport.new()

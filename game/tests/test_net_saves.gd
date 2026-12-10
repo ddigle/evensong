@@ -320,6 +320,7 @@ func _rig_with(host_class: String, saved: WorldSave.Saved, character: CharacterS
 	r.s.options.class_id = host_class
 	r.s.options.test_no_spawns = true
 	r.s.options.test_no_creatures = true
+	r.s.options.test_no_spread = true  # 2-4a
 	r.s.role = NetSession.Role.HOST
 	r.s.give_allowed = true
 	r.s.transport = OpenTransport.new()

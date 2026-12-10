@@ -1356,7 +1356,7 @@ func _port() -> int:
 ## always tested; the combat sessions place their heretics with --test-heretic, or turn spawns on).
 func _launch(dir: String, name: String, flags: Array, timeout_sec: int = INSTANCE_TIMEOUT_SEC, spawns: bool = false,
 		creatures: bool = false) -> Instance:
-	var test_flags: Array = ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=%d" % timeout_sec]
+	var test_flags: Array = ["--net-out=" + dir, "--net-name=" + name, "--net-timeout=%d" % timeout_sec, "--test-no-spread"]
 	if not spawns:
 		test_flags.append("--test-no-spawns")
 	if not creatures:

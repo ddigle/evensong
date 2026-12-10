@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## reach), a broken small shrine stopping its zone and a broken dungeon shrine stopping the entrance, purified land taken again, its own
 ## random streams (the generator's golden hash and the arena's stream do not move), the shrines' placement (not in generate()), the
 ## arena's blows on them, the world file (format 3, SPRD; format 1 and 2 files still open) and the offline game (Main, --spread-fast, an
-## old world given its shrines). A session's arena has no spread (null: the shrines are inert there) and the protocol is v17 (R79).
+## old world given its shrines). A session's arena has no spread (null: the shrines are inert there).
 
 const TICK: float = 1.0 / 60.0
 const SEED: int = 5
@@ -334,7 +334,7 @@ func _check_arena() -> void:
 	check(a.damage_ash_shrine(1, Config.ASH_SHRINE_HP).is_empty() and a.stat("ash_shrine_broken") == 1 and sp.stat("shrine_broken") == 1,
 		"a second blow before the break's edits are applied breaks it no more")
 	check(sp.shrine_at(c) == -1 and not sp.active(s) and not sp.standing_shrines().has(1), "nor does it stand (to be hit, to spread) meanwhile")
-	check_eq(NetProtocol.VERSION, 17, "protocol v17 (R79; sessions run no spread until 2-4)")
+	check_eq(NetProtocol.VERSION, WIRE_VERSION, "the protocol version")
 
 
 ## Nothing in the way on the six tiles south of `c` (a swing's or a shot's path).
