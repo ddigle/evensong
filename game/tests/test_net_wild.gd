@@ -820,6 +820,19 @@ func _check_rare_refused() -> void:
 	check(marks > 0, "the client's batches show the mark (%s)" % c.s.client.combat.creature_marks)
 	var drawn: Dictionary[int, CreatureSim] = _drawn(r, c)
 	check(drawn.has(fox.id) and drawn[fox.id].refused_ticks > 0, "and it draws it (%s)" % drawn.keys())
+	# 2-3 text: the mark is all a machine has to say whose the creature is (RequestHint.shut_out): not to the archer, whose it is.
+	var here: Player = c.s.local.player
+	var bow: float = Combat.attack_for(&"bow").reach
+	check_eq(RequestHint.shut_out(here, here.herd_here(), null, bow)[0], "", "the archer's machine has nothing to say")
+	here = r.s.local.player
+	check_eq(RequestHint.shut_out(here, here.herd_here(), null, Combat.attack_for(&"sword").reach)[1], "hunt", "the host's paladin is told")
+	var cl: Client = _join(r, 102, CLERIC, f + Vector2(-48, 0))
+	a.hit_creature(fox, 10, member_of_peer(r, 102).player.get_instance_id())
+	_tick(r, 3 + r.delay)
+	_drawn(r, cl)
+	here = cl.s.local.player
+	check_eq(RequestHint.shut_out(here, here.herd_here(), null, Combat.attack_for(&"holy_light").reach)[1], "hunt", "a client's cleric is told")
+	check_eq(fox.hp, full, "and did nothing to it")
 	# The archer's blow does.
 	a.hit_creature(fox, 10, member_of_peer(r, 101).player.get_instance_id())
 	check_eq(fox.hp, full - 10, "the archer's blow hurts it")
