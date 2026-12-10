@@ -580,6 +580,28 @@ func _check_view() -> void:
 	ticks(a, players, 120)
 	view.sync(players)
 	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
+	# Playtest night-5: hurt in fire, a small flicker at the feet in place of the hurt mark over the body.
+	var feel: Feel = Feel.new()
+	root.add_child(feel)
+	entities.add_child(p)
+	var fire: Arena.Fire = Arena.Fire.new()
+	fire.pos = p.sim_position + Vector2(4, 0)
+	fire.radius = HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")
+	fire.ticks = 600
+	a.fires.append(fire)
+	view.sync(players)
+	var burning: bool = HereticKindsView.burning_at(p.sim_position)
+	check(burning and not HereticKindsView.burning_at(p.sim_position + Vector2(60, 0)), "the view knows the player stands in the fire")
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	var burns: int = feel.played.get(&"player_burn", 0)
+	var hurts: int = feel.played.get(&"player_hurt", 0)
+	check(burns == 1 and hurts == 0, "hurt there: the burn flicker (%s)" % feel.played)
+	p.teleport(p.sim_position + Vector2(60, 0))
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(hurts == 1, "hurt elsewhere: the hurt mark as before")
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
