@@ -60,7 +60,8 @@ extends RefCounted
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
-## slot count, the shop's other offers, drops past the most, the shrine's HP, a pillar's hits, a creature kind the table dropped) are fitted
+## slot count, the shop's other offers, drops past the most, the shrine's HP, a pillar's hits, a creature kind the table dropped, 2-4a a heretic's
+## HP past its kind's: a session's wire refuses one) are fitted
 ## to this build instead (fit_raw, the sections' readers; Saved.fitted says what), so tuning an 임시값 does not lock a world out. The
 ## committed fixture (tests/fixtures/saves) fails a test when a change would still do that: then FORMAT_VERSION goes up with a migration.
 
@@ -1130,6 +1131,11 @@ static func _read_arena(bytes: PackedByteArray, m: int, s: Saved, version: int =
 				or h.facing > RigData.Dir.WEST or h.state >= HereticSim.STATE_NAMES.size() or h.hp < 0 or h.hp > 0xFFFF or lit > 1 \
 				or h.state_ticks > 0x7FFFFFFF or h.cooldown > 0x7FFFFFFF or h.poison_ticks > 0x7FFFFFFF:
 			return "arena %d's heretic %d is not one" % [m, i]
+		var full: int = HereticSim.max_hp_of(h.kind, h.elite)
+		if h.hp > full:
+			# 2-4a: a tuned kind's HP (or a kind fitted to the knife): a session's client refuses a batch with a heretic past its maximum.
+			s.fitted.append("arena %d: heretic %d's HP %d cut to its kind's %d" % [m, h.id, h.hp, full])
+			h.hp = full
 		ids[h.id] = true
 		a.heretics.append(h)
 	if not r.done():
@@ -1375,6 +1381,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		if a.kinds_on:
 			h.kind = r.kind  # 2-3
 			h.elite = r.elite
+			h.hp = mini(h.hp, h.max_hp())  # 2-4a: never past its kind's (the reader fits a file's; a session's wire refuses more)
 		else:
 			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a bare arena): a knife, not an elite
 		a.heretics.append(h)
