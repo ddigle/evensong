@@ -471,6 +471,23 @@ func _check_views() -> void:
 		a.spits[0].done = true
 		a.spits.clear()
 		view.sync()  # cleared below with a splash still showing
+		# Playtest dungeon2-9: a pool with a corrupted body in it darkens over a few syncs (the body reads on it) and comes back once it is empty.
+		put_pool(a, C.feet(Vector2i(24, 10)))
+		var pool: Arena.Fire = a.pools[-1]
+		for h: HereticSim in a.heretics:
+			h.state = HereticSim.State.DEAD  # the bodies above stood on (10, 10): nobody near the pool
+		check(not HereticKindsView.occupied(a, pool), "an empty pool (fable %s)" % fable)
+		var stander: HereticSim = a.spawn_heretic(pool.pos + Vector2(3, 2), HereticSim.BLOATED)
+		view.sync()
+		var dim: float = view.pool_dim.get(pool.id, 0.0)
+		check(dim > 0.0 and dim < 1.0, "a bloated one in it: the pool starts to darken (%.2f)" % dim)
+		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP):
+			view.sync()
+		check_eq(view.pool_dim.get(pool.id, 0.0), 1.0, "then is dark under it")
+		stander.state = HereticSim.State.DEAD
+		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP) + 1:
+			view.sync()
+		check_eq(view.pool_dim.get(pool.id, 0.0), 0.0, "and lit again once nobody stands in it")
 		view.clear()
 		for n: Node2D in [entities, ground]:
 			n.get_parent().remove_child(n)
@@ -539,7 +556,16 @@ func _check_fable_map() -> void:
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
 			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
+			var glint: Sprite2D = view.ores[c].get_node_or_null(^"Glint") as Sprite2D
+			check(glint != null and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED
+				and view.ores[c].texture.get_image().get_pixelv(Vector2i(glint.position)).a > 0.5,
+				"silver twinkles unshaded on its ore (playtest dungeon2-11: told from iron under a torch)")
 			break
+	for c: Vector2i in Walls.ore_cells(d):
+		if Walls.ore_at(d, c) != Walls.ORE_SILVER:
+			check(view.ores[c].get_node_or_null(^"Glint") == null, "other ore does not")
+			break
+	check(CaveView.glint_on(0) and not CaveView.glint_on(CaveView.SILVER_GLINT_ON_MS), "the twinkle is short")
 	var over: int = 0
 	for at: Vector2i in view.patch_cells:
 		var img: Image = view.patch_cells[at].texture.get_image()

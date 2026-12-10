@@ -5,7 +5,8 @@
 """Start village (game-concept §14 2-2c, ● R68): the front-village scene as a stamp for the surface map.
 
 Input: ../village_ext_v01.png (village_front_v01 at (0, 80) of a 554x400 canvas, cut buildings completed with PixelLab, prompts.md),
-the dev scene's pieces in ../../fable-draft/village_front (props, layout.json, tiles, rb/ts_*.json corner metadata).
+the dev scene's pieces in ../../fable-draft/village_front (props, layout.json, tiles, rb/ts_*.json corner metadata), and the surface's
+tree stump ../../fable-surface/stump_f01.png (drawn for tree_edge).
 Output (this folder's parent): layout.json + props/*.png + tiles/*.png + decor.png; --copy also byte-copies them to game/art/village/.
 
 Coordinates: canvas px = scene px + (32, 80) (village_ext_v01 is padded 32 px on the left here). The scene's terrain vertices sit at
@@ -18,7 +19,7 @@ import colorsys
 import json, shutil, sys
 from collections import deque
 from pathlib import Path
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 SRC = Path(__file__).parent
 OUT = SRC.parent
@@ -366,10 +367,19 @@ def on_garden(x0, y0, x1, y1):
     """A village px rect over a garden cell (decor and villagers keep off the soil and the cells to till)."""
     return any(16 * i < x1 and x0 < 16 * i + 16 and 16 * j < y1 and y0 < 16 * j + 16 for i, j in GARDEN)
 decor = [d for d in decor if not on_garden(d[0], d[1], d[0] + d[4], d[1] + d[5])]
+# playtest start-5: the paint left in the scene where the villager stood whose place is the altar's now (half a figure and pink paving
+# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png
+STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31)}
+assert STALE_DECOR <= {tuple(d[2:6]) for d in decor}, "stale decor not found"
+decor = [d for d in decor if tuple(d[2:6]) not in STALE_DECOR]
 villagers = [dict(v, x=v["x"] + DX + SHIFT[0], y=v["y"] + DY + SHIFT[1], foot=v["foot"] + DY + SHIFT[1]) for v in old["villagers"]]
 villagers = [v for v in villagers if not (ALTAR[0] * 16 - 8 <= v["x"] + 8 <= ALTAR[0] * 16 + 56)]  # not inside the altar
 villagers = [v for v in villagers if not on_garden(v["x"] + 4, v["foot"] - 4, v["x"] + 28, v["foot"])]
 shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enumerate(poly)], a] for poly, a in old["shade"]]
+# playtest night-14: the wall gap's shade is a flat dark rectangle with hard sides (village px)
+WALL_GAP_SHADE = [255, 320, 289, 320, 289, 344, 255, 344]
+assert any(poly == WALL_GAP_SHADE for poly, a in shade), "wall gap shade not found"
+shade = [[poly, a] for poly, a in shade if poly != WALL_GAP_SHADE]
 
 layout = {
     "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
@@ -380,6 +390,21 @@ layout = {
                 for n, (im, x, y) in sorted(sprites.items(), key=lambda t: t[1][2] + foot_of[t[0]])],
     "decor": decor, "villagers": villagers, "shade": shade,
 }
+# ---- playtest night-14: tree_edge was a rectangle cut from the scene's left edge (half a tree, hard sides). It keeps its cells, its feet line
+# and the cells it hides (all measured above from that cut: the generated world and the merchant's spots stay as they were) and is drawn as
+# the surface's tree stump, bottom on the cut's trunk foot, inside the cut's opaque pixels (so it hides no more than the cut did)
+cut, tx, ty = sprites["tree_edge"]
+stump = Image.open(OUT.parent / "fable-surface" / "stump_f01.png").convert("RGBA")
+stump = stump.crop(stump.getbbox())
+TRUNK_FOOT = 46  # the cut's lowest trunk row (the rows under it hold two stray pixels)
+drawn = Image.new("RGBA", cut.size)
+drawn.paste(stump, (1, TRUNK_FOOT + 1 - stump.height))
+inside = cut.getchannel("A").point(lambda v: 255 if v >= 128 else 0)
+lost = sum(1 for a, b in zip(drawn.getchannel("A").getdata(), inside.getdata()) if a >= 128 and not b)
+drawn.putalpha(ImageChops.multiply(drawn.getchannel("A"), inside))
+assert drawn.getbbox()[3] <= foot_of["tree_edge"] and lost <= 12, (drawn.getbbox(), lost)
+sprites["tree_edge"] = (drawn, tx, ty)
+print(f"tree_edge drawn as the stump ({lost} px outside the cut left out)")
 (OUT / "props").mkdir(exist_ok=True)
 for stale in (OUT / "props").glob("*.png"):
     stale.unlink()

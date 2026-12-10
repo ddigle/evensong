@@ -9,9 +9,10 @@
   start <종류>      공격 v3의 시작 그림 src/<종류>/start64_<방향>.png (64칸, 손질한 걷기 첫 장을 (16, 16)에)
   sheets [종류...]  시트(+ 정예), 기본은 다섯 종류 모두
   fx                효과 그림(석궁 화살, 화염병, 불타는 땅, 사제 치유·보호막 표시 + 빛 마스크)
+  masks [종류...]   밤에도 보이는 예고 빛 마스크(칼잡이 칼날, 사제 향로 지팡이; 다 만든 시트에서), 기본은 둘 다
   preview           목업(3배)과 종류마다 걷기·공격 GIF(2배)
   manifest          heretics_f01.json
-  all               sheets + fx + manifest + preview
+  all               sheets + masks + fx + manifest + preview
 --copy: 게임에 들어가는 파일을 game/art/enemies/로 바이트 복사한다.
 얼굴 고정과 칸 자르기는 tools/art/style_b.py·walklock.py(21차)를 그대로 쓴다.
 """
@@ -490,6 +491,52 @@ def emissive(im, only=None):
 
 FIRE = {hexc(h) for h in ("#ffe08a", "#ffb347", "#ff7a1a", "#c8321f", "#8f1a1a", "#5c1010")}
 
+# Playtest night-3 (R70 darkness): the blow's warning glows at night like the firebomb's fire. Made from the finished sheets (no generation),
+# in the wind-up columns and the key (first_column .. key): the knife's blade (its bright edge, found only in the attack, and the blade
+# colours touching it) and the priest's raised censer staff (what rises over the top of its rest pose, column 0, the outline left dark).
+# One mask serves base and elite (the same layout).
+WARN = {"knife": ("attack", {hexc("#efe8d6")}, {hexc("#efe8d6"), hexc("#d8d2c0"), hexc("#a39c8c")}),
+        "priest": ("cast", None, None)}
+WARN_STRENGTH = 220
+
+
+def warn_mask(kind):
+    anim, seeds, colours = WARN[kind]
+    im = Image.open(OUT / f"heretic_{kind}_f01_{anim}.png").convert("RGBA")
+    px = im.load()
+    cell, key, rh = 64, KINDS[kind]["actions"][anim]["key"], im.height // 3
+    lit = set()
+    for row in range(3):
+        rest_top = min(y for y in range(row * rh, row * rh + rh) for x in range(cell) if px[x, y][3] >= 128)
+        for col in range(1, key + 1):
+            x0, y0 = col * cell, row * rh
+            for y in range(y0, y0 + rh):
+                for x in range(x0, x0 + cell):
+                    p = px[x, y]
+                    if p[3] < 128:
+                        continue
+                    if seeds is None:
+                        if y < rest_top and p[:3] != OUTLINE:  # raised over the rest pose's top
+                            lit.add((x, y))
+                    elif p[:3] in seeds:
+                        lit.add((x, y))
+            if seeds is not None:  # grow from the blade's edge into the blade colours touching it (inside this cell)
+                todo = [q for q in lit if x0 <= q[0] < x0 + cell and y0 <= q[1] < y0 + rh]
+                while todo:
+                    x, y = todo.pop()
+                    for nx, ny in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                        if x0 <= nx < x0 + cell and y0 <= ny < y0 + rh and (nx, ny) not in lit:
+                            q = px[nx, ny]
+                            if q[3] >= 128 and q[:3] in colours:
+                                lit.add((nx, ny))
+                                todo.append((nx, ny))
+    out = Image.new("RGBA", im.size)
+    po = out.load()
+    for q in lit:
+        po[q] = (WARN_STRENGTH, WARN_STRENGTH, WARN_STRENGTH, 255)
+    save(out, f"heretic_{kind}_f01_{anim}_emissive.png")
+    print(kind, anim, "warning glow px", len(lit))
+
 
 def strip(frs):
     s = Image.new("RGBA", (sum(f.width for f in frs), frs[0].height))
@@ -753,6 +800,9 @@ if __name__ == "__main__":
             build_kind(k)
     elif cmd == "fx":
         build_fx()
+    elif cmd == "masks":
+        for k in args or list(WARN):
+            warn_mask(k)
     elif cmd == "manifest":
         build_manifest()
     elif cmd == "preview":
@@ -762,6 +812,8 @@ if __name__ == "__main__":
     elif cmd == "all":
         for k in KINDS:
             build_kind(k)
+        for k in WARN:
+            warn_mask(k)
         build_manifest()  # writes the fx too
         mockup()
         for k in KINDS:

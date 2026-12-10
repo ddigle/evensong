@@ -1,7 +1,7 @@
 class_name HpBar
 extends RefCounted
 ## The new set's small bars over figures and things (ArtStyle.fable; view only): a heretic's, a creature's and a shrine's HP, a downed
-## player's bleed-out and revive, a meditation's progress. The same box as the old set's flat bars (the inside plus 1 px round it), drawn
+## player's bleed-out and revive, a meditation's progress, a hurt friend's HP. The same box as the old set's flat bars (the inside plus 1 px round it), drawn
 ## like the new pictures: the figures' dark outline with its corner pixels cut, the fill's top row lit, what is lost a dark red-brown (not
 ## black, so a nearly empty bar still reads as a bar over the dark dungeon). Colours are the new set's own (assets/concept/05-ui/fable-marks).
 
@@ -11,6 +11,8 @@ const LOST: Color = Color8(0x58, 0x2e, 0x26)
 const FOE: Array[Color] = [Color8(0xdd, 0x19, 0x23), Color8(0xbc, 0x01, 0x0e)]
 const BLEED: Array[Color] = [Color8(0xd7, 0x80, 0x4e), Color8(0xbf, 0x5e, 0x3d)]
 const GOLD: Array[Color] = [Color8(0xfb, 0xe1, 0x79), Color8(0xf6, 0xbd, 0x13)]
+## Playtest together-1: a hurt friend's HP, in the new set's ivory (not a foe's red, so a friend never reads as an enemy).
+const ALLY: Array[Color] = [Color8(0xf9, 0xed, 0xd5), Color8(0xf1, 0xdd, 0xb3)]
 ## A rare creature's capture notch: an ivory line over the bar's inside, standing NOTCH_UP px out of its top (outlined there), so it is seen
 ## over the fill and over the lost part alike.
 const NOTCH: Color = Color8(0xf9, 0xed, 0xd5)

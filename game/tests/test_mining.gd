@@ -270,6 +270,33 @@ func _check_crack_view() -> void:
 		var top: Sprite2D = side[0]
 		check_eq(top.position, Vector2(2 * 16, 5 * 16), "the top crack on the tile")
 	check_eq(view.verify()["overlay_mismatches"], 0, "overlays = data")
+	# Playtest dungeon1-14: in the new set the cracks differ by tile (mirrored, a pixel sideways), in place all the same.
+	var flips: Dictionary[bool, int] = {}
+	var shifts: Dictionary[int, int] = {}
+	for y: int in 3:
+		for x: int in 3:
+			flips[CaveView.crack_flipped(Vector2i(10 + x, 10 + y))] = 1
+			shifts[CaveView.crack_shift(Vector2i(10 + x, 10 + y))] = 1
+	check(flips.size() == 2 and shifts.size() >= 2 and shifts.keys().all(func(k: int) -> bool: return absi(k) <= CaveView.CRACK_JITTER_PX),
+		"a 3x3 blow's cracks are not one picture in a grid: %s %s" % [flips.keys(), shifts.keys()])
+	ArtStyle.fable = true
+	view.redraw_wall(Vector2i(5, 2))
+	var fable_faced: Array = view.cracks.get(Vector2i(5, 2), [])
+	var varied: bool = fable_faced.size() == 2
+	for item: Variant in fable_faced:
+		var cs: Sprite2D = item
+		varied = varied and cs.flip_h == CaveView.crack_flipped(Vector2i(5, 2)) and cs.offset.x == CaveView.crack_shift(Vector2i(5, 2))
+	if varied:
+		var ftop: Sprite2D = fable_faced[0]
+		var fface: Sprite2D = fable_faced[1]
+		varied = ftop.position == CaveView.crack_position(Vector2i(5, 2), false, true) \
+			and fface.position == CaveView.crack_position(Vector2i(5, 2), true, true)
+	check(varied, "the new set draws a wall's top and face crack varied alike, in place")
+	ArtStyle.fable = false
+	view.redraw_wall(Vector2i(5, 2))
+	var old_list: Array = view.cracks[Vector2i(5, 2)]
+	var old_top: Sprite2D = old_list[0]
+	check(not old_top.flip_h and old_top.offset == Vector2.ZERO, "the old set as before")
 
 
 func _check_torch_rules() -> void:
