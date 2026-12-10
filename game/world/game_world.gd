@@ -254,14 +254,16 @@ func show_altar_raise() -> void:
 func hold_altar_raise(ticks: int) -> void:
 	if raise_view == null or not is_instance_valid(raise_view) or ticks <= 0:
 		return
-	var shown: Altar = altar
-	var tier: int = altar.tier
-	altar.set_tier(tier - 1)
-	raise_view.hold(ticks, func() -> void:
-		if is_instance_valid(shown):
-			shown.set_tier(tier))
+	altar.set_tier(altar.tier - 1)
+	raise_view.hold(ticks, _show_altar_tier)
 	if purify_view != null:
 		purify_view.wait_more(ticks)
+
+
+## The wait is over: the altar that stands now (the node may be another one, or none: lifted meanwhile) shows the world's tier.
+func _show_altar_tier() -> void:
+	if altar != null:
+		altar.set_tier(WorldProgress.tier_of(data))
 
 
 ## THE safe-zone rule for game logic (the light shows the same zone).

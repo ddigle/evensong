@@ -577,6 +577,8 @@ func _check_pillar_blows() -> void:
 	var tick_refused: int = r.s.tick
 	var mf: BossFight = _mirror(r, arch)
 	check(mf.pillars[i].refused_ticks > 0 and mf.pillars[i].hits == 0, "the archer draws it refused (%d ticks left)" % mf.pillars[i].refused_ticks)
+	check_eq(RequestHint.shut_out(pal.s.local.player, null, _mirror(r, pal), Combat.attack_for(&"sword").reach)[1], "pillar",
+		"2-3 text: the paladin's machine tells it whose the pillars are")
 	var refused_before: int = f.stat("pillar_refused")
 	var feet: Vector2 = hm(r, arch).player.sim_position
 	arch.action = swing_at(Vector2(centre.x, feet.y) + (Combat.body_centre(feet) - feet))  # level with its body: the arrow's line crosses the tile
@@ -947,6 +949,8 @@ func _check_upgrade2_flow() -> void:
 	var told: Array[Array] = []
 	for w: GameWorld in [r.surface, pal.surface]:
 		w.altar_raised.connect(func(tier: int, cleansed: int) -> void: told.append([tier, cleansed]))
+	pal.s.logged.clear()
+	var edits_before: int = r.s.log_for(Config.MAP_SURFACE).size()
 	pal.action = NetBot.Action.new()
 	pal.action.op = Main.craft_request(up)
 	_tick(r, 4)
@@ -957,6 +961,16 @@ func _check_upgrade2_flow() -> void:
 	check(host_lines(r, "cleanse ").size() == 1 and host_lines(r, "altar tier=2 radius_tiles=12 radius_px=192").size() == 1, "logged as one line each")
 	check(pal.s.client.progress.altar_tier == 2 and pal.surface.safe_zone.radius == 192.0 and pal.surface.altar.tier == 2, "the client: tier 2, 12 tiles")
 	check_eq(pal.surface.data.content_hash(), data.content_hash(), "its surface = the host's")
+	var sent: int = r.s.log_for(Config.MAP_SURFACE).size() - edits_before
+	var listed: int = 0
+	var rest: PackedStringArray = []
+	for line: String in pal.s.logged:
+		listed += 1 if line.begins_with("edit ") else 0
+		if line.begins_with("edits "):
+			rest.append(line)
+	check(sent > SessionClient.EDIT_LINES_PER_TICK and listed == SessionClient.EDIT_LINES_PER_TICK, "%d edits in a tick: %d with a line each" % [sent, listed])
+	check_eq(rest, PackedStringArray(["edits unlisted=%d map=0 index=%d world=%s" % [sent - listed, edits_before + sent - 1, data.content_hash().left(12)]]),
+		"the others as one, the client's surface the host's")
 	check(pal.s.client.purify_flashes - flashes == want.size() and pal.surface.raise_view != null, "its tiles flashed and the ring ran there")
 	check(r.surface.raise_view != null, "and on the host's screen")
 	check_eq(told, [[2, want.size()], [2, want.size()]], "both HUDs are told the tier and the tiles cleansed")

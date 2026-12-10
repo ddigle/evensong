@@ -815,9 +815,8 @@ const BUILD_FLOOR_UNDER_WALL: bool = false
 ## a code-drawn coin) that stacks to STACK_MONEY, so picking up, dropping, the chest, the death bag (half of every stack, M4a)
 ## and the inventory's wire carry it as they carry every item. 250, not a bigger stack: a stack's count is one byte in a drop,
 ## a chest slot, the snapshot and the inventory message (at most 255), and a bigger stack would need a new wire format.
-## MONEY_NAME is a placeholder name for logs and the README (the human names it).
+## The name the screen shows is NamesKo.ITEMS' (ui/names_ko.gd; the human names it).
 const STACK_MONEY: int = 250
-const MONEY_NAME: String = "은화"
 ## PROVISIONAL (● R11 "제단 곁 상인"; which tile is not in the docs): the merchant stands on one tile of the surface: the tile at
 ## MERCHANT_OFFSET from the altar footprint's top-left tile (two tiles east of the altar's east edge, two rows below its bottom
 ## row: in the light, beside the spawn slots, not under them), else the nearest allowed tile around it, rings of growing Chebyshev
@@ -1400,12 +1399,11 @@ const BOSS_PILLARS: Dictionary[String, float] = {
 ## PROVISIONAL (not in the docs): a broken pillar's rubble blocks nothing (false).
 const PILLAR_RUBBLE_BLOCKS: bool = false
 ## PROVISIONAL (● R49 the altar's next tier needs the boss drop; ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배"; the item, its name and
-## number are not in the docs): the boss's relic (BOSS_RELIC_NAME a placeholder name), one per player on the dungeon map at the kill
+## number are not in the docs): the boss's relic (its shown name: NamesKo.ITEMS), one per player on the dungeon map at the kill
 ## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop); the merchant neither
 ## sells nor buys it (not in SHOP_SELLS / SHOP_BUYS); it stays in the inventory on death (○ gameplay-design §2.6 "장착·퀘스트 아이템 제외":
 ## WorldItems.death_drop_counts leaves ItemDB.Kind.RELIC); the chest takes it like any item. STACK_RELIC: its stack.
 const BOSS_RELIC: StringName = &"boss_relic"
-const BOSS_RELIC_NAME: String = "이단 지도자의 성유물"
 const BOSS_RELICS_PER_PLAYER: int = 1
 const STACK_RELIC: int = 9
 ## PROVISIONAL (not in the docs; the slice has one dungeon and one boss): the boss does not come back once killed (false).
