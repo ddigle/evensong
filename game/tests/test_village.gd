@@ -5,7 +5,7 @@ extends "res://tests/base_test.gd"
 ## and lines, its stream walking only; its floor is walkable but takes no field, and the altar lifted off its spot leaves the floor. The
 ## spawn slots on the plaza are standable and a player walks out of the village from each, a save or a world sent to a joiner (both
 ## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only. A storage chest goes down on the village's free
-## ground, in sight.
+## ground, in sight. Nothing spawns in the strip by the stream nobody can walk to.
 
 const SEED: int = 4242
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_cells()
 	_check_altar_and_slots()
 	_check_chest()
+	_check_closed_strip()
 	_check_round_trip()
 	await _check_view()
 	return failures
@@ -206,6 +207,43 @@ func _check_chest() -> void:
 				on_floor += 0 if d.get_value(WorldData.Layer.PLACEABLE, rect.position + Vector2i(t, 0)) == WorldData.PLACEABLE_NONE else 1
 	check_eq(on_floor, 0, "no chest on the village floor (R68)")
 	check_eq(outside, 0, "no chest past the village's edge, outside the light")
+
+
+## The grass between the stream and the east houses is closed on every side: neither the night's free spawns round a player on the plaza
+## nor the herd put anyone there.
+func _check_closed_strip() -> void:
+	var d: WorldData = _village_world()
+	var feet: Vector2 = AltarMove.slot_feet(d.altar_rect, d)[0]
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(feet))
+	var a: Arena = Arena.new()
+	a.setup(d, SEED)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, SEED, false)
+	var p: Player = Player.new()
+	p.setup(d, "paladin", feet)
+	var ps: Array[Player] = [p]
+	var alone: Array[Player] = []
+	var strip: int = 0
+	var herd_takes: int = 0
+	var r: Rect2i = Village.rect(d)
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if not walk.has(c) and Arena.terrain_can_stand(d, Arena.spawn_feet(c)):
+				strip += 1
+				herd_takes += 1 if herd.spawn_ok(Arena.spawn_feet(c), alone) else 0
+	check(strip > 10, "the village has a closed strip (%d tiles)" % strip)
+	check_eq(herd_takes, 0, "no creature is put in it")
+	var came: int = 0
+	var shut_in: int = 0
+	for i: int in 1500:
+		var h: HereticSim = a._try_spawn_free(ps)
+		if h != null:
+			came += 1
+			shut_in += 0 if walk.has(Aim.feet_cell(h.pos)) else 1
+		a.heretics.clear()
+	check(came > 1000 and shut_in == 0, "no heretic of the night is put in it (%d of %d)" % [shut_in, came])
+	p.free()
 
 
 func _check_round_trip() -> void:

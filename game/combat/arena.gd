@@ -2326,8 +2326,10 @@ func _root_cell(players: Array[Player]) -> Vector2i:
 
 
 ## 2-3 (night only): a spawn on any tile standable on the map's own terrain, outside the light, between HERETIC_SPAWN_MIN_PLAYER_PX and
-## HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX from a random player (and at least the first from every player: spawn_ok).
+## HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX from a random player (and at least the first from every player: spawn_ok), that a walk leads away from
+## (Building.reaches: in a closed strip it would stand for good and keep a place of the cap).
 func _try_spawn_free(players: Array[Player]) -> HereticSim:
+	var none: Dictionary[Vector2i, bool] = {}
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var p: Player = players[rng.randi_range(0, players.size() - 1)]
 		var off: Vector2 = Vector2.RIGHT.rotated(rng.randf() * TAU) \
@@ -2336,7 +2338,7 @@ func _try_spawn_free(players: Array[Player]) -> HereticSim:
 		if not data.in_bounds(c):
 			continue
 		var feet: Vector2 = spawn_feet(c)
-		if terrain_can_stand(data, feet) and spawn_ok(feet, players):
+		if terrain_can_stand(data, feet) and spawn_ok(feet, players) and Building.reaches(data, c, none):
 			count("night_free_spawns")
 			return _spawn_rolled(feet, c)
 	count("spawn_misses")
