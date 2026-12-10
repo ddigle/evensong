@@ -179,3 +179,21 @@ func _check_main() -> void:
 	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(Config.ALTAR_UPGRADE)))
 	check(p.carrying_altar and main.world_progress().altar_tier == 1 and main.hud._note_texts.has(says),
 		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))
+	# Notes beside an open panel (K, a station) are read whole: they run under neither the panel nor its card.
+	for pair: Array in [[true, "오염이 제단 빛 가까이 번져 옵니다"], [true, NamesKo.STEADY_ARMOR_NOTE],
+			[false, NamesKo.craft_refusal(Crafting.recipe(Config.ALTAR_UPGRADE2), Crafting.WHY_TIER_LOW)]]:
+		var k: bool = pair[0]
+		var text: String = pair[1]
+		if k:
+			main.toggle_collection()
+		else:
+			main.open_crafting(station)
+		main.hud._note_texts = PackedStringArray([text])
+		main.hud._note_until = PackedInt64Array([Time.get_ticks_msec() + Config.NOTE_MS])
+		main.hud._refresh_card()
+		var panel: Rect2i = CollectionPanel.panel_rect_for(main.hud.view_size()) if k else main.hud.crafting.panel_rect()
+		var at_note: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(UiText.width(text), UiText.LINE))
+		check(main.hud.card.visible and not at_note.intersects(main.hud.card.rect) and not at_note.intersects(panel),
+			"%s open: '%s' at %s is clear of the card %s and the panel %s" % ["K" if k else "the bench", text, at_note, main.hud.card.rect, panel])
+		main.close_collection()
+		main.close_crafting()

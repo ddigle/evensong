@@ -409,13 +409,25 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, _panel_top_right(),
+	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
 ## 2-3: a panel stands in the top right corner, over the notes' place.
 func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
+
+
+## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
+## when one of the notes would run into that.
+func notes_at() -> Vector2i:
+	if not _panel_top_right():
+		return Vector2i(view_size().x - 4, 4)
+	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
+	for text: String in _note_texts:
+		if card.visible and at.x + UiText.width(text) >= card.rect.position.x:
+			at.y = maxi(at.y, card.rect.end.y + 2)
+	return at
 
 
 ## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
@@ -459,13 +471,12 @@ func _draw_text() -> void:
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
-	# 2-3: beside a panel in the top right corner the notes stand at the left, under the effects.
-	var left: bool = _panel_top_right()
-	var top: int = effect_icon_at(_effect_since.size()).y if left else 4
+	# 2-3: beside a panel in the top right corner the notes stand at the left.
+	var note_at: Vector2i = notes_at()
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, Vector2i(4 if left else view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
-		top += UiText.LINE + 1
+		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if _panel_top_right() else 2)
+		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
 
 
