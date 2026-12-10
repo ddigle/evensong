@@ -312,6 +312,16 @@ var _synced_terrain: int = 0
 ## terrain key worked out for it (terrain_key: a pass over the map, only when the raw one changed).
 var _raw_terrain: int = 0
 var _terrain: int = 0
+## Audit 1211 #59 (the surface): the corruption layer the spawn tiles are in step with, the terrain (terrain_key) they were built on, and
+## whether they are still the full rebuild's (false once spread_added grew them on another terrain: the next change builds them again).
+## `resync_in_place` off: every change builds them again, as before (tests compare the two).
+var resync_in_place: bool = true
+var _synced_layer: PackedByteArray = PackedByteArray()
+var _surface_terrain: int = 0
+var _surface_exact: bool = false
+## Audit 1211: terrain_key's tables, by byte value (built once).
+static var _wall_terrain: PackedByteArray = PackedByteArray()
+static var _place_terrain: PackedByteArray = PackedByteArray()
 ## M9a: threat on (the offline game's arenas; off: the M4 nearest rule, a session's host until M9c), and the skills' bursts
 ## being shown.
 var threat_on: bool = false
@@ -405,6 +415,9 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_terrain = terrain_key(data)
 	_synced_terrain = _terrain if map_id != Config.MAP_SURFACE else 0
 	_deep_done = false
+	_synced_layer = data.layers[WorldData.Layer.CORRUPTION].duplicate()
+	_surface_terrain = _terrain
+	_surface_exact = map_id == Config.MAP_SURFACE
 
 
 ## M5b: the world the arena reads changed where it caches: the altar moved (picked up: no light; put down: a new light)
@@ -426,13 +439,26 @@ func sync_world() -> bool:
 	var tier: int = WorldProgress.tier_of(data)
 	if data.altar_rect == _synced_altar and corrupted == _synced_corruption and tier == _synced_tier:
 		return false
+	# Audit 1211 #59: only the corruption changed (a purification, holy water, a spread tick spread_added missed) on the terrain the surface's
+	# spawn tiles were built on: they follow it in place (_resync_corruption) instead of the full rebuild over every corrupted tile.
+	var in_place: bool = resync_in_place and map_id == Config.MAP_SURFACE and data.altar_rect == _synced_altar and tier == _synced_tier \
+		and _surface_exact and _synced_layer.size() == data.layers[WorldData.Layer.CORRUPTION].size() and terrain_now() == _surface_terrain
 	_synced_altar = data.altar_rect
 	_synced_corruption = corrupted
+	if in_place:
+		_resync_corruption()
+		count("spawn_cells_resynced")
+		count("world_synced")
+		return true
 	var raised: bool = tier > _synced_tier
 	_synced_tier = tier  # M12a: the altar went up a tier: a wider light, fewer spawn tiles
 	safe = SafeZone.for_world(data)
 	if map_id == Config.MAP_SURFACE:
 		spawn_cells = surface_spawn_cells(data, safe)
+		_synced_layer = data.layers[WorldData.Layer.CORRUPTION].duplicate()  # audit #59
+		_surface_terrain = terrain_now()
+		_surface_exact = true
+		count("spawn_cells_built")
 	if raised and Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT and not Config.HERETIC_ENTERS_LIGHT:
 		# M12b: the wider light may reach heretics where they stand (no rule kept them that far out): they walk out of it.
 		for h: HereticSim in heretics:
@@ -456,6 +482,81 @@ func spread_added(cells: Array[Vector2i]) -> void:
 	_synced_corruption = corrupted
 	add_spawn_cells_near(data, safe, cells, spawn_cells)
 	count("spawn_cells_added")
+	# Audit 1211 #59: the corruption these tiles are in step with; grown on another terrain than they were built on, they are no longer the
+	# full rebuild's (as before, the next change builds them again).
+	var layer: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	if _synced_layer.size() != layer.size():
+		_surface_exact = false
+		return
+	for c: Vector2i in cells:
+		var i: int = data.index_of(c)
+		_synced_layer[i] = layer[i]
+	if terrain_now() != _surface_terrain:
+		_surface_exact = false
+
+
+## Audit 1211 #59: the surface's spawn tiles follow the corruption as it is now from the layer they were in step with: the tiles near those
+## purified that no corrupted tile is near any more go (drop_spawn_cells_near), those near new ones come (add_spawn_cells_near). The terrain
+## and the light are as they were built on (the caller checked), so the list is the one surface_spawn_cells would build.
+func _resync_corruption() -> void:
+	var now: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	var gone: Array[Vector2i] = []
+	var came: Array[Vector2i] = []
+	for i: int in changed_indexes(_synced_layer, now):
+		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if now[i] == 0:
+			gone.append(c)
+		elif _synced_layer[i] == 0:
+			came.append(c)
+	_synced_layer = now.duplicate()
+	drop_spawn_cells_near(data, gone, spawn_cells)
+	add_spawn_cells_near(data, safe, came, spawn_cells)
+
+
+## Audit 1211 #59: the indexes where `a` and `b` (the same size) differ: blocks compared whole (natively), bytes only in a block that differs.
+static func changed_indexes(a: PackedByteArray, b: PackedByteArray) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var n: int = b.size()
+	var i: int = 0
+	while i < n:
+		var j: int = mini(i + 256, n)
+		if a.slice(i, j) != b.slice(i, j):
+			var k: int = i
+			while k < j:
+				var m: int = mini(k + 16, j)
+				if a.slice(k, m) != b.slice(k, m):
+					for x: int in range(k, m):
+						if a[x] != b[x]:
+							out.append(x)
+				k = m
+		i = j
+	return out
+
+
+## Audit 1211 #59: the mirror of add_spawn_cells_near: corrupted tiles `cells` were purified, so the tiles of the sorted list `from` within
+## Config.HERETIC_SPAWN_ASH_REACH_TILES of them that no corrupted tile is near any more (surface_spawn_cells would not take them) go.
+static func drop_spawn_cells_near(p_data: WorldData, cells: Array[Vector2i], from: Array[Vector2i]) -> void:
+	var reach: int = Config.HERETIC_SPAWN_ASH_REACH_TILES
+	var seen: Dictionary[Vector2i, bool] = {}
+	for c: Vector2i in cells:
+		for y: int in range(c.y - reach, c.y + reach + 1):
+			for x: int in range(c.x - reach, c.x + reach + 1):
+				var t: Vector2i = Vector2i(x, y)
+				if seen.has(t):
+					continue
+				seen[t] = true
+				var at: int = from.bsearch(t)
+				if at < from.size() and from[at] == t and not corrupted_within(p_data, t, reach):
+					from.remove_at(at)
+
+
+## Audit 1211 #59: whether a corrupted tile lies within `reach` tiles of tile `t` (the square surface_spawn_cells marks around each).
+static func corrupted_within(p_data: WorldData, t: Vector2i, reach: int) -> bool:
+	for y: int in range(t.y - reach, t.y + reach + 1):
+		for x: int in range(t.x - reach, t.x + reach + 1):
+			if p_data.get_value(WorldData.Layer.CORRUPTION, Vector2i(x, y)) != 0:
+				return true
+	return false
 
 
 ## The tiles surface_spawn_cells takes because of corrupted tiles `cells` (within Config.HERETIC_SPAWN_ASH_REACH_TILES), put into the
@@ -497,14 +598,23 @@ static func dungeon_terrain_key(d: WorldData) -> int:
 	return hash([d.layers[WorldData.Layer.WALL], d.layers[WorldData.Layer.PLACEABLE]])
 
 
-## Audit 1211 #36/#60: what the spawn tiles and the deep tiles read of the map (terrain_blocked, DungeonGen.exit_rect), as one number: each
-## wall as rock or bedrock or not (Walls.is_natural; the hits taken, built walls and doors left out) and the placeables.
+## Audit 1211 #36/#60/#59: what the spawn tiles and the deep tiles read of the map (terrain_blocked, DungeonGen.exit_rect), as one number:
+## each wall as rock or bedrock or not (Walls.is_natural; the hits taken, built walls and doors left out) and each placeable where it is
+## terrain (it blocks and no player put it down: a torch, a station or a chest left out).
 static func terrain_key(d: WorldData) -> int:
+	if _wall_terrain.is_empty():
+		for v: int in 256:
+			var k: int = v & Walls.KIND_MASK
+			_wall_terrain.append(1 if k == Walls.KIND_ROCK or k == Walls.KIND_BEDROCK else 0)
+			_place_terrain.append(v if WorldData.placeable_blocks(v) and not PLAYER_PLACED.has(v) else 0)
+	var wall_of: PackedByteArray = _wall_terrain
+	var place_of: PackedByteArray = _place_terrain
 	var walls: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	var places: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
 	for i: int in walls.size():
-		var k: int = walls[i] & Walls.KIND_MASK
-		walls[i] = 1 if k == Walls.KIND_ROCK or k == Walls.KIND_BEDROCK else 0
-	return hash([walls, d.layers[WorldData.Layer.PLACEABLE]])
+		walls[i] = wall_of[walls[i]]
+		places[i] = place_of[places[i]]
+	return hash([walls, places])
 
 
 ## Audit 1211 #36/#60: terrain_key of the map as it is now, worked out only when the raw key (read every tick) changed.
