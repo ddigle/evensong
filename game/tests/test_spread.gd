@@ -71,7 +71,15 @@ func _check_generator() -> void:
 	var again: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	again.ash_centres.clear()  # as a loaded world has none
 	check_eq(SurfaceGen.ash_zones_of(again), d.ash_centres, "a loaded world's zones come from generating its seed again")
-	for seed: int in [1, 2, 3, 7, 11]:
+	# seed 43's world made before the zones' middles kept off the start village keeps the zones it was made with, its shrines not down yet
+	for before: bool in [false, true]:
+		var made: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
+		var loaded: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
+		loaded.ash_centres.clear()
+		check_eq(SurfaceGen.ash_zones_of(loaded), made.ash_centres, "a loaded village world has the zones it was made with (before the rule: %s)" % before)
+	check_ne(SurfaceGen.generate(43, Config.MAP_SIZE, true).ash_centres, SurfaceGen.generate(43, Config.MAP_SIZE, true, true).ash_centres,
+		"seed 43 is one the rule changed")
+	for seed: int in [1, 2, 3, 7, 11, 35, 81]:
 		for village: bool in [false, true]:
 			var w: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 			var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w, w.ash_centres)

@@ -11,7 +11,8 @@ extends RefCounted
 ##      safe radius (corners included), not on the altar or the 1-cell walkway around it, and not
 ##      touching each other.
 ##   3. Ash: Config.ASH_ZONE_COUNT fixed corruption zones (noise-ragged discs) whose cells all lie
-##      at least ASH_CLEARANCE_TILES outside the safe radius. CORRUPTION = zone id (1..).
+##      at least ASH_CLEARANCE_TILES outside the safe radius. CORRUPTION = zone id (1..). A zone's middle (its shrine, step 7) keeps off the
+##      start village and its VILLAGE_ASH_MARGIN, so every zone has ash round it (worlds made before that rule: ash_zones_of).
 ##   4. Gatherables (M2b, VEGETATION = WorldItems value): Config.GATHER_ON_GRASS on clean grass and
 ##      Config.GATHER_ON_ASH on ash, in that order and count, every one with its cell centre at least
 ##      GATHER_CLEARANCE_TILES beyond the safe radius, at least 2 cells from the map edge (so every
@@ -62,7 +63,8 @@ static var test_perturb: bool = false
 
 ## 2-2c (● R68): `village` stamps the start village (world/village.gd) in place of steps 1 and 2, the altar on its plaza at the same
 ## spot and the start soil in its garden; steps 3-6 then keep off it (Village.near). Without it the world is as before (GOLDEN_HASH).
-static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false) -> WorldData:
+## `zones_anywhere` (ash_zones_of only): step 3 as it was before a zone's middle kept off the village.
+static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false, zones_anywhere: bool = false) -> WorldData:
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -72,7 +74,7 @@ static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village:
 	else:
 		_place_altar(data)
 		_place_soil(data, rng)
-	_place_ash(data, rng)
+	_place_ash(data, rng, zones_anywhere)
 	_place_gatherables(data, rng, Config.GATHER_ON_GRASS, Terrain.GRASS)
 	_place_gatherables(data, rng, Config.GATHER_ON_ASH, Terrain.ASH)
 	_place_entrance(data)
@@ -128,7 +130,7 @@ static func _place_soil(data: WorldData, rng: RandomNumberGenerator) -> void:
 			break
 
 
-static func _place_ash(data: WorldData, rng: RandomNumberGenerator) -> void:
+static func _place_ash(data: WorldData, rng: RandomNumberGenerator, zones_anywhere: bool = false) -> void:
 	var noise: FastNoiseLite = FastNoiseLite.new()
 	noise.seed = (data.world_seed & 0x7fffffff) ^ (1 if test_perturb else 0)
 	noise.frequency = Config.ASH_EDGE_NOISE_FREQUENCY
@@ -146,6 +148,8 @@ static func _place_ash(data: WorldData, rng: RandomNumberGenerator) -> void:
 				rng.randi_range(reach + 1, data.size.y - reach - 2))
 			var c_px: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 			if c_px.distance_to(altar) - reach * Config.TILE < min_dist_px:
+				continue
+			if not zones_anywhere and Village.near(data, c, VILLAGE_ASH_MARGIN):
 				continue
 			var clear: bool = true
 			for other: Vector3i in zones:
@@ -421,7 +425,30 @@ static func ash_shrine_spot_ok(data: WorldData, c: Vector2i, keep_clear: Diction
 static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 	if not data.ash_centres.is_empty():
 		return data.ash_centres
-	return generate(data.world_seed, data.size, Village.present(data)).ash_centres
+	return _zones_again(data)
+
+
+## ash_zones_of's second generation. A start-village world made before a zone's middle kept off the village has the zones of that rule: they
+## differ only when one of its middles lies by the village, and then the world's own ash says which rule made it.
+static func _zones_again(data: WorldData) -> Array[Vector3i]:
+	var village: bool = Village.present(data)
+	var before: WorldData = generate(data.world_seed, data.size, village, true)
+	for z: Vector3i in before.ash_centres:
+		if Village.near(data, Vector2i(z.x, z.y), VILLAGE_ASH_MARGIN):
+			var now: WorldData = generate(data.world_seed, data.size, village)
+			return before.ash_centres if _same_ash(data, before) > _same_ash(data, now) else now.ash_centres
+	return before.ash_centres
+
+
+## The tiles that carry the same ash zone in `a` and `b`.
+static func _same_ash(a: WorldData, b: WorldData) -> int:
+	var of_a: PackedByteArray = a.layers[WorldData.Layer.CORRUPTION]
+	var of_b: PackedByteArray = b.layers[WorldData.Layer.CORRUPTION]
+	var n: int = 0
+	for i: int in of_a.size():
+		if of_a[i] != 0 and of_a[i] == of_b[i]:
+			n += 1
+	return n
 
 
 ## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
