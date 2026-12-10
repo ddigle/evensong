@@ -65,7 +65,7 @@ ANIMS["pickaxe"] = {
         f(r=(9, 22), l=(11, 25), tool=("pickaxe", (9, 22), -25), z="front"),
         f(r=(8, 18), l=(10, 22), tool=("pickaxe", (8, 18), -8), z="back", legs="wide"),
         f(t=(0, -1), r=(8, 17), l=(10, 21), tool=("pickaxe", (8, 17), 8), z="back", legs="wide"),
-        f(t=(0, 1), h=(0, 2), r=(14, 28), l=(18, 28), tool=("pickaxe", (16, 27), 180, dict(fs=0.95)), z="front", legs="wide"),
+        f(t=(0, 2), h=(0, 2), r=(14, 28), l=(18, 28), tool=("pickaxe", (16, 27), 180, dict(fs=0.95)), z="front", legs="wide"),
         f(t=(0, 1), h=(0, 1), r=(14, 27), l=(18, 27), tool=("pickaxe", (16, 26), 178, dict(fs=0.95)), z="front", legs="wide"),
         f(r=(11, 26), l=(14, 25), tool=("pickaxe", (11, 26), 215), z="front"),
     ],
@@ -101,9 +101,9 @@ ANIMS["hoe"] = {
         f(r=(12, 25), l=(15, 25), lz="mid", tool=("hoe", (12, 25), -52), z="back"),
         f(r=(10, 20), l=(13, 22), lz="mid", tool=("hoe", (10, 20), -28), z="back", legs="wide"),
         f(t=(-1, 0), r=(9, 20), l=(12, 22), lz="mid", tool=("hoe", (9, 20), -48), z="back", legs="wide"),
-        f(t=(1, 1), h=(2, 1), r=(23, 24), l=(20, 25), lz="mid", tool=("hoe", (22, 24), 118), z="front", legs="step_a"),
-        f(t=(0, 1), h=(0, 1), r=(20, 25), l=(17, 26), lz="mid", tool=("hoe", (19, 25), 114), z="front", legs="step_a"),
-        f(r=(18, 25), l=(15, 26), lz="mid", tool=("hoe", (17, 25), 112), z="front"),
+        f(t=(1, 1), h=(2, 1), r=(23, 26), l=(20, 27), lz="mid", tool=("hoe", (22, 26), 112), z="front", legs="step_a"),
+        f(t=(0, 1), h=(0, 1), r=(20, 26), l=(17, 27), lz="mid", tool=("hoe", (19, 26), 110), z="front", legs="step_a"),
+        f(r=(19, 26), l=(16, 27), lz="mid", tool=("hoe", (18, 26), 108), z="front"),
     ],
     "north": [
         f(r=(23, 22), l="hide", tool=("hoe", (23, 22), 25), z="front"),
@@ -121,7 +121,7 @@ ANIMS["axe"] = {
         f(r=(9, 23), l=(11, 25), tool=("axe", (9, 23), -35, dict(flip=-1)), z="front"),
         f(t=(-1, 0), r=(7, 20), l=(9, 23), tool=("axe", (7, 20), -25, dict(flip=-1)), z="front", legs="wide"),
         f(t=(-1, 0), r=(7, 19), l=(9, 22), tool=("axe", (7, 19), -42, dict(flip=-1)), z="front", legs="wide"),
-        f(t=(0, 1), h=(0, 2), r=(14, 28), l=(17, 27), tool=("axe", (15, 28), 182, dict(flip=-1)), z="front", legs="wide",
+        f(t=(0, 2), h=(0, 2), r=(13, 28), l=(16, 28), tool=("axe", (15, 28), 182, dict(flip=-1)), z="front", legs="wide",
           under=[smear(15, 27, 15, 13, 290, 200)]),
         f(t=(0, 1), r=(14, 27), l=(17, 26), tool=("axe", (15, 27), 178, dict(flip=-1)), z="front", legs="wide"),
         f(r=(12, 26), l=(15, 25), tool=("axe", (12, 26), 205, dict(flip=-1)), z="front"),
@@ -174,8 +174,8 @@ ANIMS["sickle"] = {
 
 # ---- watering can: lifted, tipped, the water falls on the tile in front (most of it on frame 5)
 _CAN = {  # face: (carried, lifted, pouring, where the drops fall: x, from, to)
-    "south": (f(r=(10, 26), l=(13, 26), tool=("can", (11, 25), "level"), z="front"), f(r=(10, 25), l=(13, 25), tool=("can", (11, 24), "level"), z="front"),
-              f(t=(0, 1), r=(11, 25), l=(14, 25), tool=("can", (12, 24), "tip"), z="front"), (19, 33, 40)),
+    "south": (f(r=(8, 27), tool=("can", (8, 26), "level"), z="front"), f(r=(9, 26), l=(12, 27), tool=("can", (9, 25), "level"), z="front"),
+              f(t=(0, 1), r=(9, 27), l=(12, 27), tool=("can", (9, 26), "tip"), z="front"), (16, 35, 41)),
     "east": (f(r=(21, 26), tool=("can", (21, 25), "level"), z="front"), f(r=(23, 24), l=(21, 25), tool=("can", (23, 23), "level"), z="front"),
              f(t=(1, 0), r=(24, 23), l=(22, 24), tool=("can", (24, 22), "tip"), z="front"), (31, 31, 37)),
     "north": (f(r=(22, 24), l="hide", tool=("can", (22, 23), "level"), z="back"), f(r=(23, 20), l="hide", tool=("can", (23, 19), "level"), z="back"),

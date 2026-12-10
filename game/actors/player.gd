@@ -1047,8 +1047,10 @@ func _sync_view() -> void:
 	elif action_anim >= 0:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
 		_held_frame = f
+		character.hands_lit = not Potions.is_drink(action_item)
 		character.show_action(action_anim, f)
 	elif channel_tick > 0:
+		character.hands_lit = true
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()

@@ -2,7 +2,7 @@
 
 One head and one torso per direction (rig_parts.py), moved by whole pixels only; legs are a few fixed grids; an arm is a sleeve from the shoulder to
 the hand; a tool is one shape turned about its grip, so it keeps its size and colours in every frame. poses.py says where everything is, frame by frame.
-actions.py calls sheets(). Hair colours are used only by the head and outfit colours only by the tunic and the sleeves (checked), so the colour swap
+actions.py calls sheet(). Hair colours are used only by the head and outfit colours only by the tunic and the sleeves (checked), so the colour swap
 (game/actors/body_colors.gd) needs no clean-up afterwards."""
 import math
 from PIL import Image
@@ -180,7 +180,8 @@ def water(x, y0, y1, n, phase=0):
 
 def lying(face, at=(0, 0), head_up=False, **pose):
     """The standing picture turned a quarter clockwise (the head to the right), its lowest row on the feet row. head_up: the head not down yet."""
-    c, head, _ = compose(face, pose, head=not head_up)
+    c, head, torso = compose(face, pose, head=not head_up)
+    check(c, head, torso)
     out = move({(38 - y, x + 10): q for (x, y), q in c.items()}, *at)
     if head_up:
         out.update(move(head, 4 + at[0], 8 + at[1]))

@@ -23,8 +23,8 @@ extends RefCounted
 ##
 ## 2-2b / 2-3 (● R67, ● R70, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_<anim>.png, figure
 ## about 18px on rows 14..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
-## 0 in the 64 cells), feet y=31 / 47, rows south / east / north (src/build.py walk and idle, src/actions.py the rest, fable-surface
-## prompts.md §5). Its signature layers sig_<class>_f01.png (32 cells per direction) sit on its own anchor table (RigAnchorsFable,
+## 0 in the 64 cells), feet y=31 / 47, rows south / east / north (a puppet: one head and one torso per direction moved by whole pixels,
+## src/actions.py build, fable-surface prompts.md §6). Its signature layers sig_<class>_f01.png (32 cells per direction) sit on its own anchor table (RigAnchorsFable,
 ## measured with FABLE_TORSO_BAND / FABLE_HEAD_BAND). sheet(), anchor() and signature_for() pick the set by ArtStyle.fable.
 ##
 ## Layer position in frame coordinates (0..31, y down) for animation `anim`, sheet row, frame:
@@ -77,6 +77,8 @@ const FABLE_SHEETS: Array[Texture2D] = [
 	preload("res://art/fable/body_f01_hurt.png"), preload("res://art/fable/body_f01_death.png"),
 	preload("res://art/fable/body_f01_axe.png"),
 ]
+## The light in the praying cleric's hands: the magic sheet's cells, on no pixel of the head or the torso (Character.hand_light).
+const FABLE_MAGIC_LIGHT: Texture2D = preload("res://art/fable/body_f01_magic_light.png")
 ## Frames per direction (brief §5.6: idle 4, walk 6, pickaxe / hoe / sickle / magic 6, watering /
 ## bow / sword 8, throw 7; M4a hurt 6, death 7; M7b axe 6).
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
