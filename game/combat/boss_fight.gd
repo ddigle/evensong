@@ -1122,10 +1122,11 @@ func in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float) -> bool:
 		arc_deg)
 
 
-## Its feet in the circle of `radius` around `at` with nothing between (the holy burst, the strikes, the slam, a splash).
+## Its feet in the circle of `radius` around ground point `at` with nothing between (the holy burst, the strikes, the slam, a splash).
+## Audit 1211: the line between the body points (Combat.ground_clear), so a slam from feet flush on a pillar or a wall to the south reaches.
 func in_circle(at: Vector2, radius: float) -> bool:
 	return sim != null and sim.open_to_hits() and sim.pos.distance_to(at) <= radius \
-		and Combat.line_clear(data, at, Combat.body_point(sim.pos))
+		and Combat.ground_clear(data, at, sim.pos)
 
 
 ## The aim point of its figure (bots, tests): the middle of its box.
@@ -1643,13 +1644,15 @@ func pillars_in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float, m
 	return out
 
 
-## The whole pillars whose tile's middle is within `radius` + half a tile of `at` with nothing else between (the slam, the rocks).
+## The whole pillars whose tile's middle is within `radius` + half a tile of ground point `at` with nothing else between (the slam, the
+## rocks). Audit 1211: the line starts at `at`'s body point (Combat.ground_clear's rule), so feet flush on a pillar or a wall reach.
 func pillars_in_circle(at: Vector2, radius: float) -> Array[int]:
 	var out: Array[int] = []
+	var from: Vector2 = Combat.body_point(at)
 	for i: int in pillars.size():
 		var p: Pillar = pillars[i]
 		if p.whole() and p.centre().distance_to(at) <= radius + Config.TILE / 2.0 \
-				and Combat.line_clear(data, at, p.centre(), Rect2i(p.tile, Vector2i.ONE)):
+				and Combat.line_clear(data, from, p.centre(), Rect2i(p.tile, Vector2i.ONE)):
 			out.append(i)
 	return out
 

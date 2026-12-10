@@ -1421,7 +1421,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 
 ## M11a: in_circle's rule for creature `c`.
 func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
-	return c.alive() and c.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(c.pos))
+	return c.alive() and c.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, c.pos)
 
 
 # --- players' attacks ------------------------------------------------------------------------------
@@ -1778,9 +1778,9 @@ func fan_shot(p: Player, item: StringName, aim: int, damage: int, arrows: int, s
 
 
 ## M9b: whether live heretic `h` is in a circle of `radius` px around ground point `at`: its feet within the radius and nothing
-## blocking between `at` and its body point (the holy burst, the strikes).
+## blocking between `at` and its body point (the holy burst, the strikes). Audit 1211: from `at`'s body point (Combat.ground_clear).
 func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
-	return h.alive() and h.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(h.pos))
+	return h.alive() and h.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, h.pos)
 
 
 ## M9b: the cleric's holy burst (at once): every live heretic in the circle of `radius` around `at` (in_circle) takes `damage`

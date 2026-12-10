@@ -9,6 +9,7 @@ extends "res://tests/base_test.gd"
 ## good after the kill), the boss beaten without a miner. M12c-fix (review): sight (walls hide a player outside its room), the reset's stun
 ## immunity, the adds at its death, the relics at a leave or a map change, at the drops' cap, no refused mark beside it, a dead site.
 
+const C := preload("res://tests/test_combat.gd")
 const TICK: float = 1.0 / 60.0
 const WEAPONS: Dictionary[String, StringName] = {"paladin": &"sword", "miner": &"pickaxe", "herbalist": &"sickle", "archer": &"bow",
 	"cleric": &"holy_light"}
@@ -35,6 +36,7 @@ func run() -> Array[String]:
 	_check_reset()
 	_check_death()
 	_check_pillars()
+	_check_slam_flush()
 	_check_without_miner()
 	_check_review()  # M12c-fix
 	for n: Node in _nodes:
@@ -970,6 +972,35 @@ func _check_pillars() -> void:
 	check(a3.boss.pillars[1].whole(), "the other stands")
 	a3.idle_tick()
 	check(a3.boss.pillars[0].fallen, "the map emptying does not restore them after the kill")
+
+
+## Audit 1211 #93: the miner walked flush against a pillar's north side (where he stands to break it) or a wall to his south (his feet on
+## its tile line): his ground slam hits the boss and every pillar in its reach, as from a step away.
+func _check_slam_flush() -> void:
+	var dmg: int = 6
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room([Vector2i(16, 16), Vector2i(18, 15)]))
+	var m: Player = player(d, "miner", C.walk_south(d, Arena.spawn_feet(Vector2i(16, 14))))
+	check(m.sim_position == Vector2(16.5, 16) * Config.TILE, "setup: flush on the pillar's north side (%s)" % m.sim_position)
+	wake_frozen(a, [m] as Array[Player])
+	a.boss.sim.pos = m.sim_position + Vector2(0, -24)
+	var hp: int = a.boss.sim.hp
+	a.slam(m, 40.0, dmg, 16.0)
+	check_eq(hp - a.boss.sim.hp, dmg, "flush on a pillar: the boss in the slam's circle is hit")
+	check(a.boss.pillars[0].hits == 1 and a.boss.pillars[1].hits == 1, "both pillars in reach take a blow (%d, %d)" % [a.boss.pillars[0].hits,
+		a.boss.pillars[1].hits])
+	var d2: WorldData = open_dungeon()
+	for x: int in range(ROOM.position.x, ROOM.end.x):
+		C.wall(d2, Vector2i(x, 18))
+	var a2: Arena = fight_on(d2, test_room([Vector2i(18, 17)]))
+	var m2: Player = player(d2, "miner", C.walk_south(d2, Arena.spawn_feet(Vector2i(16, 16))))
+	check(m2.sim_position == Vector2(16.5, 18) * Config.TILE, "setup: flush on a wall to his south (%s)" % m2.sim_position)
+	wake_frozen(a2, [m2] as Array[Player])
+	a2.boss.sim.pos = m2.sim_position + Vector2(0, -24)
+	hp = a2.boss.sim.hp
+	a2.slam(m2, 40.0, dmg, 16.0)
+	check_eq(hp - a2.boss.sim.hp, dmg, "flush on a wall: the boss is hit")
+	check_eq(a2.boss.pillars[0].hits, 1, "and the pillar in reach")
 
 
 ## ● gameplay-design §3.0: without a miner the boss is still beaten (the ceiling lower, progress never blocked): four non-miners kill it
