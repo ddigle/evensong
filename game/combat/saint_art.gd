@@ -41,6 +41,8 @@ const PILLAR_LOOKS: int = 4
 
 static var _manifest: Dictionary = {}
 static var _loaded: bool = false
+static var _looked: bool = false
+static var _body: bool = false
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
@@ -63,13 +65,13 @@ static func anim_row(anim: String) -> Dictionary:
 
 ## The saint's own body is drawn (the new set, every sheet there).
 static func has_body() -> bool:
-	if not ArtStyle.fable:
-		return false
-	for anim: String in ANIMS:
-		var file: String = HereticArt.text(anim_row(anim), "file")
-		if file.is_empty() or not ResourceLoader.exists(DIR + file):
-			return false
-	return true
+	if not _looked:  # once: the views ask every tick
+		_looked = true
+		_body = true
+		for anim: String in ANIMS:
+			var file: String = HereticArt.text(anim_row(anim), "file")
+			_body = _body and not file.is_empty() and ResourceLoader.exists(DIR + file)
+	return ArtStyle.fable and _body
 
 
 ## Animation `anim`'s sheet and its glowing part (null without a mask).
