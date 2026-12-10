@@ -431,10 +431,12 @@ static func _same_body(stand: Image, part: Rect2i, img: Image) -> float:
 	return float(best) / maxi(total, 1)
 
 
-## f02 (the body changed shape from frame to frame, PR #141's complaint): every walk and run frame of the new set keeps the standing picture's
-## head side (from the front and behind the top half, from the side the front 45 %) px for px, moved by whole px: at least 75 % in the same
-## colour (f01 had 17-40 % in most rows; the fox's is the lowest: its tail lamp is in that half and sways a px on its own). The run and idle sheets have the walk's layout; idle frame 0 is the standing picture. The rare kinds' glow sheets
-## match their sheets' size, glow in every walk and run frame and are opaque only on px drawn in that very colour; the prey has none.
+## f02 (f01's body changed shape from frame to frame): every walk and run frame of the new set keeps the standing picture's head side (from
+## the front and behind the top half, from the side the front 45 %) px for px, moved by whole px: at least 75 % in the same colour. The
+## fox's south row is the lowest (77 %: its tail lamp is in that half and moves a px on its own); f01's worst frames had 17-44 % of the head
+## in 9 of 15 rows (fable-creatures measure_f01.txt, a near measure). The run and idle sheets have the walk's layout and stay under the HP
+## bar; idle frame 0 is the standing picture. The rare kinds' glow sheets match their sheets' size, glow in every walk and run frame and are
+## opaque only on px drawn in that very colour; the prey has none.
 func _check_fable_moves() -> void:
 	check_eq(CreatureView.FABLE_RUNS.keys(), Config.CREATURES.keys(), "fable: a run sheet for every kind")
 	check_eq(CreatureView.FABLE_IDLES.keys(), Config.CREATURES.keys(), "fable: an idle sheet for every kind")
@@ -448,6 +450,8 @@ func _check_fable_moves() -> void:
 			check_eq(Vector2i(tex.get_size()), Vector2i(cell.x * 6, cell.y * 3), "%s: three rows of six frames" % what)
 			var sheet: Image = LightGen.to_rgba8(tex.get_image())
 			for r: int in 3:
+				var rise: int = cell.y - sheet.get_region(Rect2i(0, r * cell.y, cell.x * 6, cell.y)).get_used_rect().position.y
+				check(rise <= CreatureView.height_of(k, true) + CreatureView.BAR_GAP, "%s %d: no frame runs into the HP bar (%d px tall)" % [what, r, rise])
 				var stand: Image = stands.get_region(Rect2i(Vector2i(r * cell.x, 0), cell))
 				var used: Rect2i = stand.get_used_rect()
 				var part: Rect2i = Rect2i(used.position, Vector2i(used.size.x, used.size.y / 2))
