@@ -64,19 +64,24 @@ static func art_offset(p_piece: StringName) -> Vector2i:
 ## The piece's picture as built alone (no neighbours): a wall = the lone top + the lone face below it, a door = the lone top
 ## + the closed door, a floor = floor piece A, a lantern = the post (RGBA8).
 static func piece_image(p_piece: StringName) -> Image:
-	var sheet: Image = LightGen.to_rgba8(BuildView.SHEET.get_image())
+	var sheet: Image = LightGen.to_rgba8(BuildView.sheet().get_image())
 	var t: int = Config.TILE
+	var fable: bool = ArtStyle.fable  # 2-3: the new set's lone pieces (its door has a top of its own)
 	match p_piece:
 		Building.STONE_WALL, Building.DOOR:
 			var img: Image = Image.create_empty(t, t + BuildView.FACE_SIZE.y, false, Image.FORMAT_RGBA8)
-			img.blit_rect(sheet, Rect2i(0, 0, t, t), Vector2i.ZERO)
-			var face_x: int = BuildView.DOOR_CLOSED_X if p_piece == Building.DOOR else 0
-			img.blend_rect(sheet, Rect2i(Vector2i(face_x, BuildView.FACES_Y), BuildView.FACE_SIZE), Vector2i(0, t))
+			var door: bool = p_piece == Building.DOOR
+			var top_y: int = BuildView.FABLE_DOOR_TOP_Y if fable and door else 0
+			img.blit_rect(sheet, Rect2i(0, top_y, t, t), Vector2i.ZERO)
+			var face: Vector2i = Vector2i(BuildView.DOOR_CLOSED_X if door else 0, BuildView.FACES_Y)
+			if fable:
+				face = Vector2i(0, BuildView.FABLE_DOORS_Y if door else BuildView.FABLE_FACES_Y)
+			img.blend_rect(sheet, Rect2i(face, BuildView.FACE_SIZE), Vector2i(0, t))
 			return img
 		Building.STONE_FLOOR:
-			return sheet.get_region(Rect2i(BuildView.FLOORS_AT, Vector2i(t, t)))
+			return sheet.get_region(Rect2i(Vector2i(0, BuildView.FABLE_FLOORS_Y) if fable else BuildView.FLOORS_AT, Vector2i(t, t)))
 		Building.LANTERN:
-			return LightGen.to_rgba8(FixtureView.POST.get_image())
+			return LightGen.to_rgba8(FixtureView.post_texture().get_image())
 	return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 
 
@@ -96,7 +101,7 @@ static func ghost_image(p_piece: StringName, p_allowed: bool) -> Image:
 
 
 static func texture_for(p_piece: StringName, p_allowed: bool) -> ImageTexture:
-	var k: String = "%s/%s" % [p_piece, p_allowed]
+	var k: String = "%s/%s/%s" % [p_piece, p_allowed, ArtStyle.fable]
 	if not _images.has(k):
 		_images[k] = ImageTexture.create_from_image(ghost_image(p_piece, p_allowed))
 	return _images[k]
