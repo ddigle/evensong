@@ -1151,12 +1151,7 @@ func ensure_combat(id: int) -> bool:
 	_share_progress(w)  # M12a
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
-	a.spawning = not CliOptions.current().test_no_spawns
-	a.threat_on = true  # M9a: offline (a session's host arenas stay off until M9c)
-	a.kinds_on = true  # 2-3: offline (a session's host arenas stay off until 2-4)
-	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
-	if spread != null and spread.data == w.data:
-		a.spread = spread  # 2-3: the surface's small shrines take blows (a session's arenas have none until 2-4)
+	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	if id == Config.MAP_DUNGEON or id == Config.MAP_DUNGEON2:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		if id == Config.MAP_DUNGEON:
@@ -1227,54 +1222,17 @@ func _show_daylight() -> void:
 		print("EVENSONG_DAY %s" % day_clock.describe())
 
 
-## 2-3 (offline): the corruption spread on the surface. A surface with no small shrine (a new world, or one saved before them) gets them now
-## as edits (SurfaceGen.ash_shrine_edits: on the ash zones' middles as its seed generated them, no random numbers); then the sources start
-## (CorruptionSpread.setup; a loaded world's spread takes its saved state in _apply_loaded). --spread-fast: Config.SPREAD_FAST_INTERVAL_TICKS.
+## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
+## WorldRules.place_spread), then the sources start (WorldRules.make_spread; a loaded world's spread takes its saved state in _apply_loaded).
 func setup_spread(fast: bool = false) -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null or w.data.map_id != Config.MAP_SURFACE:
 		return
-	if w.data.rare_zone == null:
-		# the herd's own placement (Creatures.setup keeps it), now: before the shrines and the first spread, so neither moves it (the spread
-		# keeps out of the square its site keeps clear, CorruptionSpread.in_rare_zone, also while the surface's arena is not set up yet)
-		w.data.rare_zone = RareZone.place(w.data, world_seed())
-	var zones: Array[Vector3i] = SurfaceGen.ash_zones_of(w.data)
-	if w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty() \
-			and w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE_BROKEN).is_empty():
-		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones, saved_surface_bodies(loaded))
-		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
-			w.apply_edit(e)
-		print("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
-	if not SurfaceGen.entrance2_rect(w.data).has_area():
-		# R75: the second entrance, like the shrines: a new world's, or a world's saved before it (by the map, not the file's version).
-		var bodies: Array[Vector2] = saved_surface_bodies(loaded)
-		var way2: Rect2i = SurfaceGen.entrance2_spot(w.data, bodies)
-		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(way2):
-			w.apply_edit(e)
-		print("EVENSONG_MAP entrance2 placed at=%d,%d" % [way2.position.x, way2.position.y] if way2.has_area() \
-			else "EVENSONG_MAP entrance2 found no place")
+	for line: String in WorldRules.place_spread(w, world_seed(), loaded):
+		print(line)
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
-	spread = CorruptionSpread.new()
-	spread.setup(w.data, dw.data if dw != null else null, w.data.world_seed, zones)
-	if fast:
-		spread.interval = Config.SPREAD_FAST_INTERVAL_TICKS
+	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, fast)
 	print("EVENSONG_SPREAD start %s" % spread.describe())
-
-
-## 2-3: the feet positions of saved world `saved`'s surface heretics and creatures (null: none). setup_spread reads them from the file
-## opened, before _apply_loaded puts them back: a shrine put down on an old world's first solo load keeps off them (SurfaceGen.shrine_keep_clear).
-static func saved_surface_bodies(saved: WorldSave.Saved) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	if saved == null:
-		return out
-	var ar: WorldSave.ArenaRecord = saved.arenas.get(Config.MAP_SURFACE, null)
-	if ar != null:
-		for h: WorldSave.HereticRecord in ar.heretics:
-			out.append(h.pos)
-	if saved.herd != null:
-		for c: WorldSave.CreatureRecord in saved.herd.creatures:
-			out.append(c.pos)
-	return out
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
@@ -1338,7 +1296,12 @@ func step_combat(delta: float) -> void:
 	# knife, shots in the air are gone, the spawn timer starts over), so a heretic frozen mid-swing does not
 	# finish it on the player's return.
 	for id: int in arenas:
-		if id != current_map and arenas[id].occupied:
+		if id == current_map:
+			continue
+		for e: EditLog.WorldEdit in arenas[id].take_drops_due():  # 2-4a: an elite killed as the player left still drops
+			if _live_world(id) != null:
+				worlds[id].apply_edit(e)
+		if arenas[id].occupied:
 			arenas[id].idle_tick()
 			_log_boss(arenas[id])  # M12a: an awake fight left behind resets
 			var raw: Variant = combat_views.get(id, null)
@@ -3416,12 +3379,7 @@ func put_test_creatures(entries: Array[Array]) -> void:
 
 
 func _apply_test_options(options: CliOptions) -> void:
-	if not options.time_pin.is_empty():
-		day_clock.pin(options.time_pin)  # 2-3: --time=<hour>
-	elif options.time_start >= 0:
-		day_clock.set_ticks(options.time_start)
-	elif not options.screenshot.is_empty():
-		day_clock.pin("dusk")  # 2-3: a screenshot without --time shows the M1 evening, as every one before the clock
+	day_clock.take_options(options)  # 2-3: --time=<hour>
 	if options.start_map != Config.MAP_SURFACE:
 		travel(options.start_map)
 	elif options.dungeon2 and SurfaceGen.entrance2_rect(world.data).has_area():
@@ -3468,11 +3426,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_shrine_hp > 0 and arenas.has(current_map) and arenas[current_map].shrine_rect().has_area():
 		arenas[current_map].shrine_hp = options.test_shrine_hp
 	if arenas.has(current_map):
-		for i: int in options.test_heretics.size():
-			var kind: Array = options.test_heretic_kind(i)  # 2-3: --test-heretic-kind
-			var k: StringName = kind[0]
-			var e: bool = kind[1]
-			arenas[current_map].spawn_heretic(Arena.spawn_feet(options.test_heretics[i]), k, e)
+		WorldRules.put_test_heretics(arenas[current_map], options.test_heretics, options)
 		combat_views[current_map].sync(players_on(current_map))
 	put_test_creatures(options.test_creatures)  # M11a
 	if not options.test_near_creature.is_empty():
@@ -3500,11 +3454,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
 	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2
 	if arenas.has(below):
-		for j: int in options.test_dungeon_heretics.size():
-			var dkind: Array = options.test_heretic_kind(j)  # 2-3
-			var dk: StringName = dkind[0]
-			var de: bool = dkind[1]
-			arenas[below].spawn_heretic(Arena.spawn_feet(options.test_dungeon_heretics[j]), dk, de)
+		WorldRules.put_test_heretics(arenas[below], options.test_dungeon_heretics, options)
 		combat_views[below].sync(players_on(below))
 	marker.refresh()
 

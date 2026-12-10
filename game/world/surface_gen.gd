@@ -409,11 +409,11 @@ static func ash_shrine_spot_ok(data: WorldData, c: Vector2i, keep_clear: Diction
 
 ## 2-3, step 7: the ash zones' middle tiles (x, y = the tile, z = the zone id) of the world `data`, as generate() picked them for its seed,
 ## size and start village: `data.ash_centres` when SurfaceGen just made it, else from generating it again (a saved world's zones may be
-## purified, or its altar moved, since).
+## purified, or its altar moved, since) and kept there (neither saved nor hashed: WorldRules asks twice).
 static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
-	if not data.ash_centres.is_empty():
-		return data.ash_centres
-	return generate(data.world_seed, data.size, Village.present(data)).ash_centres
+	if data.ash_centres.is_empty():
+		data.ash_centres = generate(data.world_seed, data.size, Village.present(data)).ash_centres
+	return data.ash_centres
 
 
 ## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
@@ -430,7 +430,7 @@ static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i], bodies: Ar
 
 
 ## 2-3, step 7: the tiles a shrine put down now keeps off: the tile of each of the altar's spawn slots' feet (GameWorld.spawn_point's
-## rule) and the tiles around each feet position of `bodies` (a saved world's heretics and creatures, Main.setup_spread: a blocking tile
+## rule) and the tiles around each feet position of `bodies` (a saved world's heretics and creatures, WorldRules.place_spread: a blocking tile
 ## under or beside one would hold it fast).
 static func shrine_keep_clear(data: WorldData, bodies: Array[Vector2]) -> Dictionary[Vector2i, bool]:
 	var out: Dictionary[Vector2i, bool] = {}

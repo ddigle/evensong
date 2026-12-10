@@ -93,6 +93,17 @@ func pin(name: String) -> bool:
 	return true
 
 
+## --time=<phase> pins it there, --time=<ticks> starts it there; a screenshot without --time is pinned at dusk (the M1 evening, as every one
+## before the clock). On top of a loaded world's hour.
+func take_options(o: CliOptions) -> void:
+	if not o.time_pin.is_empty():
+		pin(o.time_pin)
+	elif o.time_start >= 0:
+		set_ticks(o.time_start)
+	elif not o.screenshot.is_empty():
+		pin("dusk")
+
+
 ## The darkness colour (CanvasModulate) at darkness `d`: the day's (the painted colours), the M1 evening at 0.5, the night's.
 static func color_at(d: float) -> Color:
 	if d <= 0.0:

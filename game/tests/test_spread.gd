@@ -592,7 +592,7 @@ func _check_old_world() -> void:
 	SaveWorldTest._write(path, old)
 	var d0: WorldData = WorldSave.read(old).maps[Config.MAP_SURFACE]
 	var want: Array[Vector2i] = []
-	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0), Main.saved_surface_bodies(WorldSave.read(old))):
+	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0), WorldRules.saved_surface_bodies(WorldSave.read(old))):
 		want.append(Vector2i(z.x, z.y))
 	var main: Main = await _open(["--world=Old", "--test-no-spawns"])
 	if not check(main.spread != null, "the old world spreads"):

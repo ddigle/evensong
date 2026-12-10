@@ -338,7 +338,7 @@ var spits: Array[BossFight.Bolt] = []
 var pools: Array[Fire] = []
 var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
-## outside step()).
+## outside step()) or for the caller that leaves the map idle (take_drops_due).
 var drops_due: Array[EditLog.WorldEdit] = []
 ## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
@@ -540,10 +540,7 @@ func in_light(pos: Vector2) -> bool:
 ## One tick after `players` (the players on this map, in a fixed order) have stepped. Returns the world
 ## edits it made (the caller applies them before anything else reads the world).
 func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
-	var edits: Array[EditLog.WorldEdit] = []
-	if not drops_due.is_empty():
-		edits.append_array(drops_due)  # 2-3: the elites killed since the last step
-		drops_due.clear()
+	var edits: Array[EditLog.WorldEdit] = take_drops_due()  # 2-3: the elites killed since the last step
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
@@ -594,6 +591,14 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			spawn_timer = 0
 			try_spawn(players)
 	return edits
+
+
+## 2-4a: the drops of the elites killed since the last step (drops_due), handed over once for the caller to apply: step() starts with them; a
+## caller about to leave the arena idle (nobody on its map) takes them itself, or a kill on the tick its last player left would drop nothing.
+func take_drops_due() -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = drops_due
+	drops_due = []
+	return out
 
 
 ## M4-fix: a tick this arena is not stepped (nobody on its map). The first one after it was stepped

@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_priest()
 	_check_effects_on_kinds()
 	_check_elites()
+	await _check_drop_left_behind()
 	_check_view()
 	_check_fable_view()
 	for n: Node in _nodes:
@@ -484,6 +485,33 @@ func _check_elites() -> void:
 	var dropped: bool = edits.size() == 1 and edits[0].kind == EditLog.Kind.DROP_PUT
 	check(dropped and edits[0].drop.item == item and edits[0].drop.count == how_many
 		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
+
+
+## 2-4a: an elite killed on the tick the player leaves its map (the blow, then the stairs, before the arena steps again) still drops there.
+func _check_drop_left_behind() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--test-no-spawns", "--test-no-creatures"]))
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	if not check(main.player != null and main.travel(Config.MAP_DUNGEON), "the offline game goes down"):
+		return
+	main.player.local_input = false
+	main._physics_process(1.0 / 60.0)
+	var a: Arena = main.arenas[Config.MAP_DUNGEON]
+	var rich: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.PRIEST, true)
+	var before: int = a.data.drops.size()
+	a.hit_heretic(rich, 999)
+	check(a.take_drops_due().size() == 1 and a.take_drops_due().is_empty(), "take_drops_due hands a kill's drops over once")
+	var second: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.PRIEST, true)
+	a.hit_heretic(second, 999)
+	main.travel(Config.MAP_SURFACE)
+	main._physics_process(1.0 / 60.0)
+	check(not a.occupied and a.data.drops.size() == before + 1, "an elite killed as the player left still drops (%d)" % (a.data.drops.size() - before))
+	main._physics_process(1.0 / 60.0)
+	check_eq(a.data.drops.size(), before + 1, "once")
+	main.get_parent().remove_child(main)
+	main.free()
 
 
 ## The pictures (PLACEHOLDER): the knife as before; another kind in its colour with its sign; an elite bigger in the elite colour; the

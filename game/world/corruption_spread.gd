@@ -315,7 +315,7 @@ static func _nearest_far_sq(v: int, reach: int, centre: float) -> float:
 
 ## ○ §3.7 "희귀 생물 구역에도 번지지 않음": whether tile `c` lies in the square the rare zone's site keeps clear of ash (its radius +
 ## Config.RARE_ZONE_ASH_CLEARANCE_TILES from its middle, Chebyshev: RareZone.site_ok), so the zone, placed again from the map on every load,
-## stays where it is (no zone yet: false; Main.setup_spread places it before the first spread).
+## stays where it is (no zone yet: false; WorldRules.place_spread places it before the first spread).
 static func in_rare_zone(d: WorldData, c: Vector2i) -> bool:
 	var z: RareZone = d.rare_zone
 	if z == null:

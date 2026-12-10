@@ -1,0 +1,78 @@
+class_name WorldRules
+extends RefCounted
+## 2-4a: the world set-up the offline game (core/main.gd) and a session's host (net/session_host.gd) share, as static functions: what both put
+## into a world or an arena before play, so the two cannot drift apart. Each caller keeps its own way of logging and applying later edits, the
+## boss, the herd and the views.
+
+
+## 2-3: what the surface `w` still lacks, put down now as edits, straight into the world and unlogged (a host does it before anyone can join):
+## the rare zone (RareZone.place from `world_seed`: the herd's own placement, Creatures.setup keeps it; placed before the shrines and the
+## first spread, so neither moves it, CorruptionSpread.in_rare_zone, also while the surface's arena is not set up yet), the ash zones' small
+## shrines when the surface has none, standing or broken (SurfaceGen.ash_shrine_edits: on the zones' middles as its seed generated them, no
+## random numbers), and R75's second entrance when it has none (a new world, or one saved before them: by the map, not the file's version).
+## `saved`: the file opened (null: none), whose heretics and creatures the new pieces keep off. Returns the log lines.
+static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) -> PackedStringArray:
+	var lines: PackedStringArray = []
+	if w.data.rare_zone == null:
+		w.data.rare_zone = RareZone.place(w.data, world_seed)
+	if w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty() \
+			and w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE_BROKEN).is_empty():
+		var zones: Array[Vector3i] = SurfaceGen.ash_zones_of(w.data)
+		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones, saved_surface_bodies(saved))
+		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
+			w.apply_edit(e)
+		lines.append("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
+	if not SurfaceGen.entrance2_rect(w.data).has_area():
+		var way2: Rect2i = SurfaceGen.entrance2_spot(w.data, saved_surface_bodies(saved))
+		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(way2):
+			w.apply_edit(e)
+		lines.append("EVENSONG_MAP entrance2 placed at=%d,%d" % [way2.position.x, way2.position.y] if way2.has_area() \
+			else "EVENSONG_MAP entrance2 found no place")
+	return lines
+
+
+## 2-3: the corruption spread on surface `surface` (its pieces put down: place_spread) with the first dungeon `dungeon` (null: unknown, its
+## entrance stays active), its sources fresh (a loaded world's take their saved state after: WorldSave.apply_spread). `fast`: --spread-fast.
+static func make_spread(surface: WorldData, dungeon: WorldData, fast: bool) -> CorruptionSpread:
+	var sp: CorruptionSpread = CorruptionSpread.new()
+	sp.setup(surface, dungeon, surface.world_seed, SurfaceGen.ash_zones_of(surface))
+	if fast:
+		sp.interval = Config.SPREAD_FAST_INTERVAL_TICKS
+	return sp
+
+
+## 2-3: the feet positions of saved world `saved`'s surface heretics and creatures (null: none). place_spread reads them from the file opened,
+## before its caller puts them back: a shrine put down on an old world's first load keeps off them (SurfaceGen.shrine_keep_clear).
+static func saved_surface_bodies(saved: WorldSave.Saved) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if saved == null:
+		return out
+	var ar: WorldSave.ArenaRecord = saved.arenas.get(Config.MAP_SURFACE, null)
+	if ar != null:
+		for h: WorldSave.HereticRecord in ar.heretics:
+			out.append(h.pos)
+	if saved.herd != null:
+		for c: WorldSave.CreatureRecord in saved.herd.creatures:
+			out.append(c.pos)
+	return out
+
+
+## What every arena that is played (offline, a host's) has switched on, after Arena.setup: threat, natural spawns unless --test-no-spawns, the
+## heretic kinds and elites, the surface's clock `day` (a dungeon's arena never reads it: Arena.night_now) and, on the map `spread` is on, its
+## small shrines to hit (null: none).
+static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: CliOptions) -> void:
+	a.threat_on = true
+	a.spawning = not o.test_no_spawns
+	a.kinds_on = true
+	a.day = day
+	if spread != null and spread.data == a.data:
+		a.spread = spread
+
+
+## A test flag's heretics on tiles `cells` of arena `a` (--test-heretic, --test-dungeon-heretic), each of its --test-heretic-kind.
+static func put_test_heretics(a: Arena, cells: Array[Vector2i], o: CliOptions) -> void:
+	for i: int in cells.size():
+		var row: Array = o.test_heretic_kind(i)
+		var kind: StringName = row[0]
+		var elite: bool = row[1]
+		a.spawn_heretic(Arena.spawn_feet(cells[i]), kind, elite)
