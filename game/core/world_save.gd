@@ -72,7 +72,6 @@ const FORMAT_VERSION: int = 5
 const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
-const SECTION_HEADER: int = 8
 const TAGS_V1: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS"]
 const TAGS_V2: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME"]

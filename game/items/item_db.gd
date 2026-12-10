@@ -32,14 +32,14 @@ extends RefCounted
 ## M7b: BUILD = a build piece (items/building.gd: a click puts one down on the target tile, at the light's cost; right-click
 ## takes a built one down): the stone wall, the door, the stone floor and the lantern post. The axe (TOOL, its own body
 ## action RigData.Anim.AXE) chops trees (world/forest.gd). Both appended at the end.
-## M8a: MONEY = the currency (● gameplay-design §3.0 R41: money; its name is not decided, PROVISIONAL Config.MONEY_NAME): an item
+## M8a: MONEY = the currency (● gameplay-design §3.0 R41: money; its name is not decided, PROVISIONAL NamesKo.ITEMS): an item
 ## like any other (it stacks, drops, goes into the chest and half of it into the death bag), paid to and by the merchant
 ## (items/shop.gd). "Use" does nothing with it. Appended at the end of the table.
 ## M11a: FOOD = eaten with "use" through the M6 drink path (items/potions.gd: a click, Config.DRINK_ANIM, it works on the effect
 ## frame); it is no potion (nobody throws it, it does not splash). The hides are materials.
 ## M11b: the snare (CONSUMABLE, thrown at a rare creature with "use": items/capture.gd), the rare material (MATERIAL) and the rare armour
 ## (ARMOR), appended at the end of the table, their icons drawn in code (PLACEHOLDERS).
-## M12a: RELIC = the boss's relic (Config.BOSS_RELIC, a placeholder name Config.BOSS_RELIC_NAME): kept, used up only by the relic bench's
+## M12a: RELIC = the boss's relic (Config.BOSS_RELIC, its shown name in NamesKo.ITEMS): kept, used up only by the relic bench's
 ## altar upgrade (items/crafting.gd); "use" does nothing with it; it stays in the inventory on death (○ gameplay-design §2.6 "퀘스트 아이템
 ## 제외", WorldItems.death_drop_counts); the merchant neither sells nor buys it; the chest takes it. Appended at the end of the table.
 enum Kind { TOOL, MATERIAL, GATHERABLE, PLACEABLE, POTION, SEED, CONSUMABLE, ARMOR, BUILD, MONEY, FOOD, RELIC }
@@ -345,7 +345,7 @@ static func _build() -> void:
 		b.icon_path = spec[0]
 		b.icon_parts = spec[1]
 		_add(b)
-	# M8a (appended): money (● R41; PROVISIONAL Config.STACK_MONEY, the placeholder name Config.MONEY_NAME). No item art: a silver
+	# M8a (appended): money (● R41; PROVISIONAL Config.STACK_MONEY, the shown name in NamesKo.ITEMS). No item art: a silver
 	# coin drawn in code (ItemIcons, PLACEHOLDER).
 	var money: ItemDef = ItemDef.new(MONEY, Kind.MONEY, Config.STACK_MONEY)
 	money.icon_code = MONEY
@@ -370,7 +370,7 @@ static func _build() -> void:
 	_add(essence)
 	_armor(&"armor_rare", 2)
 	# M12a (appended): the boss's relic (● game-concept §9.3 R49: the boss drop is what the altar's next tier needs; ○ gameplay-design §5 one per
-	# player; the placeholder name Config.BOSS_RELIC_NAME). No art: a code icon (PLACEHOLDER, ItemIcons: a dark reliquary with the
+	# player; the shown name in NamesKo.ITEMS). No art: a code icon (PLACEHOLDER, ItemIcons: a dark reliquary with the
 	# demon-orange fire of the heretic side, ● brief §5.7 R49).
 	var relic: ItemDef = ItemDef.new(Config.BOSS_RELIC, Kind.RELIC, Config.STACK_RELIC)
 	relic.icon_code = Config.BOSS_RELIC

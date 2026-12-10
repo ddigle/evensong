@@ -568,6 +568,29 @@ func _check_skills() -> void:
 			want = Skills.num_i(id, "damage") * a.boss.stat("boss_hits")
 		check_eq(boss_lost(a), want, "%s lands %d on the boss" % [id, want])
 		check(a.boss.stat("boss_hits") >= 1, "%s counted" % id)
+		# Out of its reach it leaves the boss whole: a melee arc and the slam from just too far, the others used away from it.
+		var d2: WorldData = open_dungeon()
+		var a2: Arena = fight_on(d2, test_room())
+		var off: Vector2 = offset
+		var aim_to: Vector2 = -offset
+		if Config.SKILLS[id].has("arc_deg"):
+			off = Vector2(Skills.num_f(id, "reach_px") + Config.BOSS["melee_bonus_px"] + 2.0, 0.0)
+			aim_to = off
+		elif id == Skills.GROUND_SLAM:
+			off = Vector2(Skills.num_f(id, "radius_px") + 2.0, 0.0)
+		var q: Player = player(d2, class_id, a2.boss.sim.home - off)
+		var party2: Array[Player] = [q]
+		wire(q, a2, party2)
+		wake_frozen(a2, party2)
+		if not weapon.is_empty():
+			hold(q, weapon)
+		q.skills.resource = Skills.resource_cap(class_id)
+		_landed = null
+		press(q, slot, q.sim_position + aim_to)
+		ticks(q, Skills.impact_tick(id))
+		run_world(a2, party2, 90)
+		check(_landed != null and _landed.ok(), "%s landed out of reach" % id)
+		check_eq(boss_lost(a2), 0, "%s out of reach of the boss: no damage" % id)
 
 
 ## Zeal, the archer's collection benefit and the exposure all reach the boss's damage.
@@ -618,9 +641,9 @@ func _check_threat() -> void:
 	var cleric: Player = player(d, "cleric", near_home(a, Vector2(90, 30)))
 	var party: Array[Player] = [pal, arch, cleric]
 	a.boss.wake(party)
-	check_eq(a.boss.pick_target(party), pal, "no threat yet: the nearest")
+	check(a.boss.pick_target(party) == pal, "no threat yet: the nearest")
 	a.boss.hit(40, arch.get_instance_id())
-	check_eq(a.boss.pick_target(party), arch, "the archer's threat is the highest")
+	check(a.boss.pick_target(party) == arch, "the archer's threat is the highest")
 	# A heal on the boss's target is threat for the healer.
 	a.boss.sim.target_id = arch.get_instance_id()
 	arch.vitals.hp = 50
@@ -628,9 +651,19 @@ func _check_threat() -> void:
 	check(n >= 1 and a.boss.sim.threat_of(cleric.get_instance_id()) == 20 * Config.THREAT_HEAL_PCT / 100, "a heal is threat on the boss")
 	# The taunt forces it onto the paladin and puts him on top.
 	check_eq(a.taunt(pal, Skills.num_f(Skills.TAUNT, "radius_px"), 120), 1, "the taunt takes")
-	check_eq(a.boss.pick_target(party), pal, "taunted: the paladin")
+	check(a.boss.pick_target(party) == pal, "taunted: the paladin")
 	check(a.boss.sim.threat_of(pal.get_instance_id()) > a.boss.sim.threat_of(arch.get_instance_id()), "his threat on top")
 	check(a.boss.sim.taunted(), "it shows taunted")
+	# Forced for its time whatever the threat; it runs out on the boss's own clock, then the highest threat again (the heretics' rule).
+	a.boss.hit(100, arch.get_instance_id())
+	check(a.boss.sim.threat_of(arch.get_instance_id()) > a.boss.sim.threat_of(pal.get_instance_id()), "setup: the archer out-damages him")
+	check(a.boss.pick_target(party) == pal, "taunted: the paladin, whatever the threat")
+	a.boss.frozen = true
+	run_world(a, party, 119)
+	check(a.boss.sim.taunted() and a.boss.pick_target(party) == pal, "still taunted one tick before the end")
+	run_world(a, party, 1)
+	check(not a.boss.sim.taunted() and a.boss.sim.taunt_by == 0, "the taunt ran out")
+	check(a.boss.pick_target(party) == arch, "then the highest threat")
 	# Asleep it takes no taunt.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room())
@@ -638,7 +671,6 @@ func _check_threat() -> void:
 	check_eq(a2.boss.taunt(p2, 64.0, 60), 0, "asleep: no taunt")
 	# The boss goes after its target in the run.
 	a.boss.frozen = false
-	a.boss.sim.taunt_ticks = 0
 	a.boss.sim.threat.clear()
 	a.boss.hit(80, cleric.get_instance_id())
 	for t: int in 30:

@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_crossbow()
 	_check_firebomb()
 	_check_flagellant()
+	_check_light_and_walls()
 	_check_priest()
 	_check_effects_on_kinds()
 	_check_elites()
@@ -380,6 +381,63 @@ func _check_flagellant() -> void:
 	ticks(a2, two, h2.telegraph() + 60)
 	check(stat(a2, "charge_walls") == 1 and h2.stunned() and p2.vitals.hp == Config.PLAYER_HP_MAX,
 		"into a wall: stunned, the player untouched (%s; %s)" % [a2.stats, h2.describe()])
+
+
+## The light and a wall keep a player from every kind's blow, not only the knife's and the bolt's: stepped just inside the light's edge, still
+## in reach, neither the burning ground nor the charge hurts them; a flask landing in the light goes out, no pool lies in it; a wall stops a burst.
+func _check_light_and_walls() -> void:
+	var fb: StringName = HereticSim.FIREBOMB
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), fb)
+	var p: Player = player(d, "paladin", h.pos + Vector2(72, 0))
+	a.safe = SafeZone.new(p.sim_position + Vector2(66, 0), 60.0)  # its edge 6 px east of the player
+	var players: Array[Player] = [p]
+	ticks(a, players, 2)
+	p.teleport(h.attack_at + Vector2(12, 0))
+	check(h.state == HereticSim.State.ATTACK and a.in_light(p.sim_position) and not a.in_light(h.attack_at), "the flask's mark outside the light, the player in it")
+	ticks(a, players, 150)
+	check(stat(a, "fires") == 1 and p.sim_position.distance_to(h.attack_at) < HereticSim.kind_num(fb, "fire_radius_px"), "the ground burns, its circle over the player")
+	check(stat(a, "fire_hits") == 0 and p.vitals.hp == Config.PLAYER_HP_MAX, "burning ground hurts nobody inside the light (%s)" % a.stats)
+	# The light comes over the mark during the wind-up (an altar raised or put down).
+	var d2: WorldData = C.open_world(Vector2i(40, 20))
+	var a2: Arena = kind_arena(d2)
+	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(10, 10)), fb)
+	var p2: Player = player(d2, "paladin", h2.pos + Vector2(72, 0))
+	var two: Array[Player] = [p2]
+	ticks(a2, two, 2)
+	a2.safe = SafeZone.new(p2.sim_position, 30.0)
+	ticks(a2, two, 100)
+	check(stat(a2, "bombs") == 1 and stat(a2, "bombs_fizzled") == 1 and stat(a2, "fires") == 0, "a flask landing in the light goes out (%s)" % a2.stats)
+	check(not a2.add_pool(p2.sim_position, 22.0, 360, 30, 4) and a2.pools.is_empty(), "no pool lies in the light")
+	# The charge, locked on a player who then stands 2 px inside the edge: it stops at the light within its hit reach.
+	var d3: WorldData = C.open_world(Vector2i(40, 20))
+	var a3: Arena = kind_arena(d3)
+	var h3: HereticSim = a3.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.FLAGELLANT)
+	var p3: Player = player(d3, "paladin", h3.pos + Vector2(80, 0))
+	var three: Array[Player] = [p3]
+	ticks(a3, three, 5)
+	a3.safe = SafeZone.new(p3.sim_position + Vector2(58, 0), 60.0)
+	var near: float = INF
+	for t: int in h3.telegraph() + 40:
+		ticks(a3, three, 1)
+		near = minf(near, h3.pos.distance_to(p3.sim_position))
+	check(stat(a3, "charge_lit") == 1 and near <= h3.num("hit_radius_px"), "the charge stops at the light, the player in its reach (%.1f px)" % near)
+	check(stat(a3, "charge_hits") == 0 and p3.vitals.hp == Config.PLAYER_HP_MAX, "and hurts nobody inside it (%s)" % a3.stats)
+	# A wall between a swelling body and the player.
+	var d4: WorldData = C.open_world(Vector2i(40, 20))
+	var a4: Arena = kind_arena(d4)
+	var h4: HereticSim = a4.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.BLOATED)
+	var p4: Player = player(d4, "paladin", h4.pos + Vector2(20, 0))
+	var four: Array[Player] = [p4]
+	ticks(a4, four, 2)
+	check_eq(h4.state, HereticSim.State.ATTACK, "the bloated one swells")
+	p4.teleport(h4.pos + Vector2(30, 0))
+	for y: int in range(7, 14):
+		C.wall(d4, Vector2i(11, y))
+	ticks(a4, four, h4.telegraph() + 5)
+	check(stat(a4, "bodies_burst") == 1 and p4.sim_position.distance_to(h4.pos) < h4.num("burst_radius_px"), "it bursts, the player in its circle")
+	check(stat(a4, "burst_hits") == 0 and p4.vitals.hp == Config.PLAYER_HP_MAX, "a wall stops the burst (%s)" % a4.stats)
 
 
 func _check_priest() -> void:

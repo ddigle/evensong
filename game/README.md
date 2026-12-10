@@ -64,7 +64,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 - 결과는 `game/build/evensong.exe` + `evensong.console.exe`(x64), `game/build/arm64/`의 둘(서피스 스냅드래곤). 두 파일을 한 폴더에 같이 둔다(콘솔 래퍼가 옆의 exe를 띄운다)
 - `build/arm64` 폴더가 없으면 ARM64 내보내기가 실패한다. 이 데스크탑에서는 ARM64를 실행해 볼 수 없다
-- `tests/`, `tools/`는 내보내기에서 뺀다. `build/`는 임포트하지 않고 커밋하지 않는다
+- `tests/`, `tools/`, 화풍 시험 장면(`scenes/dev/`)과 그 장면만 쓰는 `art/village_front/` 그림은 내보내기에서 뺀다(`villager/`의 네 방향 그림은 게임의 시작 마을이 써서 남긴다). `build/`는 임포트하지 않고 커밋하지 않는다
 
 ### 다시 만드는 파일
 
