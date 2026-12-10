@@ -329,6 +329,7 @@ func _check_main() -> void:
 	if not check(main.chest_open() and main.hud.open and p.ui_locked, "F at the chest: its panel and the inventory, the player stands"):
 		return
 	var panel: ChestPanel = main.hud.chest
+	check_eq(main.world.fixtures.chest_open, Rect2i(LIT + Vector2i(-1, 0), Vector2i(3, 1)), "2-3: its lid is up while the window is open")
 	# Click an inventory slot (the stones): stored.
 	var stone_slot: int = -1
 	for i2: int in p.inventory.size():
@@ -365,6 +366,7 @@ func _check_main() -> void:
 	main.world.apply_edit(EditLog.WorldEdit.chest_slot(key, 5, null))
 	main._chest_input(_action_event(&"toggle_inventory"))
 	check(not main.chest_open() and not main.hud.open and not p.ui_locked, "Tab closes it")
+	check(not main.world.fixtures.chest_open.has_area(), "2-3: and its lid is down")
 	p.aim_sector = Aim.Sector.NORTH  # the locked frames above still turned the aim east
 	main.pick_up()
 	check(main.chest_open(), "F opens it again")

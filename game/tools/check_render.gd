@@ -171,8 +171,8 @@ extends SceneTree
 ##            one (it differs from the bare world there) and gone from the old one, the client's fixtures equal its data; then
 ##            the shop panel each machine opens (the host's from its shop and its inventory, the client's from its world's
 ##            shop and the inventory an inventory message brought): the same pixels, the sold-out holy water veiled.
-##   skills_hud (M9a) the HUD's skill row for an archer, every opaque pixel on the layout written out here: the slots' frames (2-3: a
-##            refused R key says why over the row, its frame stays), the icons from their character maps (the piercing arrow, the "not built yet" diamond on 2 and
+##   skills_hud (M9a) the HUD's skill row for an archer, every opaque pixel on the layout written out here: the slots' frames (2-3: the
+##            refused R slot's too, its refusal is the line of text over the row and nothing else on the screen), the icons from their character maps (the piercing arrow, the "not built yet" diamond on 2 and
 ##            R, the lock on the ash-black choice slot 3), the keys' glyphs 1 2 3 R with their shadows, the half-cooled slot's gold
 ##            sweep line (the icon pixels under the translucent veil darker), the resource bar's frame, its fill for 50 focus and the
 ##            ivory tick at the signature's minimum; then the herbalist's five herb pips of twelve; with skills off nothing there.
@@ -4519,12 +4519,13 @@ func _check_shop_net() -> void:
 
 
 ## M9a: the HUD's skill row for an archer (written out here: the row 6 px right of the hotbar, slots 18 px 2 apart; in a slot the
-## two 1 px frames (ash black, the base frame; rust while refused), the 12 px icon at (3, 3) from its character map (M9b: 2 = the
+## two 1 px frames (ash black, the base frame; 2-3: the same while refused, see below), the 12 px icon at (3, 3) from its character map (M9b: 2 = the
 ## fan shot's, R = the arrow rain's, both built now), the key's 3x5
 ## glyph (1 2 3 / R) with its ash-black shadow one px down-right, bottom-right at (15, 15); the choice slot filled ash black under
 ## its lock; a cooling slot's sweep line (faith gold) on the last veiled row of the 14 x 14 inside at (2, 2), the icon pixels under
 ## the translucent veil darker than the icon; the resource bar's frame ring 6..3 px above the slots, its fill (buff amber) for 50
-## of 100 and the ivory tick at the archer's signature minimum (30)), then the herbalist's herb pips (healing red, one per herb)
+## of 100 and the ivory tick at the archer's signature minimum (30)); 2-3 (R73, in place of M9a's rust frame): a refused key draws its
+## reason in pale rust (e57f61) inside the 14 rows over the bar's frame (the 12 px line and its rim) and changes no other pixel; then the herbalist's herb pips (healing red, one per herb)
 ## and, with skills off (a session until M9c), nothing drawn there at all.
 func _check_skills_hud() -> void:
 	world.lighting.set_evening(false)
@@ -4538,11 +4539,10 @@ func _check_skills_hud() -> void:
 	hud.bind(p.inventory)
 	hud.bind_player(p)
 	# Slot 1 (the piercing arrow) half cooled (7 of 14 rows veiled), slot 2 the fan shot (M9b), slot 3 locked, slot R (the arrow
-	# rain, M9b) refused; focus 50.
+	# rain, M9b) refused (2-3: its frame stays, the line comes with the signal below); focus 50.
 	var full: int = Skills.cooldown_ticks(Skills.PIERCING_ARROW)
 	p.skills.start_cooldown(Skills.Slot.IDENTITY, full / 2)
 	p.skills.refuse(Skills.Slot.SIGNATURE, Skills.WHY_RESOURCE)
-	p.skill_refused.emit(Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, Skills.WHY_RESOURCE)  # 2-3: the line over the row
 	p.skills.resource = 50
 	hud.canvas.queue_redraw()
 	var got: Image = await _capture()
@@ -4555,7 +4555,6 @@ func _check_skills_hud() -> void:
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)
 	var ivory: Color = Color8(0xef, 0xe3, 0xc6)
 	var amber: Color = Color8(0xe0, 0x86, 0x1a)
-	var said: int = _ink(got, Rect2i(x0, top - 6 - 16, 78, 14), Hud.SKILL_TEXT_REFUSED)
 	var glyphs: Array[Array] = [
 		["010", "110", "010", "010", "111"], ["111", "001", "111", "100", "111"], ["111", "001", "011", "001", "111"],
 		["110", "101", "110", "101", "101"],
@@ -4623,8 +4622,24 @@ func _check_skills_hud() -> void:
 		veil_bright += 1
 		if _brightness(got.get_pixelv(q2)) >= _brightness(src):
 			veil_not_darker += 1
-	if bad > 0 or veil_not_darker > 0 or save_all:
+	# 2-3: the refused key's reason over the row (Player.skill_refused, as a refused press sends it).
+	p.skill_refused.emit(Skills.Slot.SIGNATURE, &"arrow_rain", Skills.WHY_RESOURCE)
+	var got_line: Image = await _capture()
+	var line_px: int = 0
+	var line_stray: int = 0
+	var line_box: Rect2i = Rect2i(x0, top - 6 - 14, 78, 14)
+	for ly: int in got.get_height():
+		for lx: int in got.get_width():
+			var lc: Color = got_line.get_pixel(lx, ly)
+			if lc.to_rgba32() == got.get_pixel(lx, ly).to_rgba32():
+				continue
+			if not line_box.has_point(Vector2i(lx, ly)):
+				line_stray += 1
+			elif absi(lc.r8 - 0xe5) <= 1 and absi(lc.g8 - 0x7f) <= 1 and absi(lc.b8 - 0x61) <= 1:
+				line_px += 1  # (0.9, 0.5, 0.38): halves of a step, a GPU may round either way
+	if bad > 0 or veil_not_darker > 0 or line_px < 40 or line_stray > 0 or save_all:
 		_save(got, "skills_hud_got.png")
+		_save(got_line, "skills_hud_refused_got.png")
 	# The herbalist: five healing herbs = five lit pips of twelve (5 x 2, 1 px apart).
 	var herb: Player = Player.new()
 	herb.setup(world.data, "herbalist", Vector2(400, 400))
@@ -4662,9 +4677,9 @@ func _check_skills_hud() -> void:
 	hud.free()
 	p.free()
 	herb.free()
-	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d said=%d" % [
-		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, pips.size(), bad2, lit_beyond, off_diff, said]
-	if bad == 0 and said > 30 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
+	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d refusal_line=%d (stray %d) herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d" % [
+		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, line_px, line_stray, pips.size(), bad2, lit_beyond, off_diff]
+	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and line_px >= 40 and line_stray == 0 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
 		print("EVENSONG_RENDER skills_hud ok %s" % line2)
 	else:
 		_fail("skills_hud", line2)

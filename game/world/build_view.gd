@@ -18,6 +18,10 @@ extends Node2D
 ## between them is not, the corner dot closes the outline. Rows are drawn from the north, so a wall further south covers
 ## the lower half of a face above it; floor pieces go down first (the faces cover them). A floor piece's variant is
 ## floor_variant(). Walls with their faces are drawn only for built pieces: the dungeon's walls are the CaveView's.
+## 2-3 (● R70, ArtStyle.fable): the same assembly from the new set's sheet (04-env/fable-stations build_f01, its src/pieces.py): the
+## stonework runs on over 3 x 2 tiles (a floor's over 4 x 4), a floor piece's open sides have their own edge (floor_mask), and an open
+## door shows nothing between its jambs but a shadow and the leaf folded to the left, on its own tile and on its face, so the ground or
+## the floor piece under the doorway and whoever walks through are seen (the old set's open door is a dark opening).
 
 const SHEET: Texture2D = preload("res://art/env/build_stone_candA_v02.png")
 const TOP_ROW_LEN: int = 8
@@ -28,6 +32,15 @@ const FACES_Y: int = 48
 const FACE_SIZE: Vector2i = Vector2i(16, 24)
 const DOOR_CLOSED_X: int = 64
 const DOOR_OPEN_X: int = 80
+## 2-3: the new set's sheet (256x432) and where its parts start (src/pieces.py).
+const FABLE_SHEET: Texture2D = preload("res://art/fable/stations/build_f01.png")
+const FABLE_PHASES: Vector2i = Vector2i(3, 2)
+const FABLE_FLOOR_PHASES: Vector2i = Vector2i(4, 4)
+const FABLE_DOTS_Y: int = 96
+const FABLE_DOOR_OPEN_TOP_Y: int = 112
+const FABLE_FACES_Y: int = 128
+const FABLE_DOORS_Y: int = 152
+const FABLE_FLOORS_Y: int = 176
 ## Face kinds (sheet order at y 48).
 enum Face { LONE, LEFT_END, MIDDLE, RIGHT_END }
 ## Inner corner dots (sheet order at y 32): [diagonal, the two orthogonals].
@@ -84,17 +97,23 @@ func _draw() -> void:
 	var list: Array[Vector2i] = []
 	list.assign(cells.keys())
 	list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var tex: Texture2D = sheet()
 	for c: Vector2i in list:
 		if data.has_floor_piece(c):  # M7-rf: every floor piece first, those under a wall or door too
-			draw_texture_rect_region(SHEET, Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE)),
-				Rect2(floor_rect(c)))
+			draw_texture_rect_region(tex, Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE)),
+				Rect2(fable_floor_rect(data, c) if ArtStyle.fable else floor_rect(c)))
 	for c2: Vector2i in list:
 		if not Walls.is_built(data, c2):
 			continue
 		for part: Array in wall_parts(data, c2):
 			var src: Rect2i = part[0]
 			var at: Vector2i = part[1]
-			draw_texture_rect_region(SHEET, Rect2(Vector2(at), Vector2(src.size)), Rect2(src))
+			draw_texture_rect_region(tex, Rect2(Vector2(at), Vector2(src.size)), Rect2(src))
+
+
+## The current picture set's build sheet.
+static func sheet() -> Texture2D:
+	return FABLE_SHEET if ArtStyle.fable else SHEET
 
 
 ## The sheet rect of floor piece tile `c`'s variant.
@@ -139,20 +158,64 @@ static func face_of(data: WorldData, c: Vector2i) -> int:
 	return Face.LONE
 
 
-## What built wall `c` draws, in order: [sheet rect, world px top-left] pairs: its top, its corner dots, its face (or door).
+## 2-3: which tile of a stretch of stonework that repeats every `period` tiles tile `c` shows.
+static func fable_phase(c: Vector2i, period: Vector2i) -> int:
+	return posmod(c.x, period.x) + posmod(c.y, period.y) * period.x
+
+
+## 2-3: the sides of floor piece tile `c` (N 1, E 2, S 4, W 8) where the paving runs on: another floor piece, or a built wall's or door's
+## tile or face (the stonework stands on it).
+static func floor_mask(data: WorldData, c: Vector2i) -> int:
+	var m: int = 0
+	var sides: Array[Vector2i] = [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
+	for i: int in sides.size():
+		var n: Vector2i = c + sides[i]
+		if data.has_floor_piece(n) or Walls.is_built(data, n) or Walls.is_built(data, n + Vector2i(0, -1)):
+			m |= 1 << i
+	return m
+
+
+## 2-3: the new sheet's rect of floor piece tile `c`.
+static func fable_floor_rect(data: WorldData, c: Vector2i) -> Rect2i:
+	var t: int = Config.TILE
+	return Rect2i(Vector2i(floor_mask(data, c) * t, FABLE_FLOORS_Y + fable_phase(c, FABLE_FLOOR_PHASES) * t), Vector2i(t, t))
+
+
+## 2-3: the new sheet's rect of built wall or door `c`'s top.
+static func fable_top_rect(data: WorldData, c: Vector2i) -> Rect2i:
+	var t: int = Config.TILE
+	var y: int = FABLE_DOOR_OPEN_TOP_Y if Walls.is_open_door(data, c) else fable_phase(c, FABLE_PHASES) * t
+	return Rect2i(Vector2i(mask_of(data, c) * t, y), Vector2i(t, t))
+
+
+## 2-3: the new sheet's rect of built wall or door `c`'s face.
+static func fable_face_rect(data: WorldData, c: Vector2i) -> Rect2i:
+	var t: int = Config.TILE
+	match Walls.kind_at(data, c):
+		Walls.KIND_DOOR:
+			return Rect2i(Vector2i(face_of(data, c) * t, FABLE_DOORS_Y), FACE_SIZE)
+		Walls.KIND_DOOR_OPEN:
+			return Rect2i(Vector2i((Face.size() + face_of(data, c)) * t, FABLE_DOORS_Y), FACE_SIZE)
+	return Rect2i(Vector2i((face_of(data, c) * FABLE_PHASES.x + posmod(c.x, FABLE_PHASES.x)) * t, FABLE_FACES_Y), FACE_SIZE)
+
+
+## What built wall `c` draws, in order: [rect in sheet(), world px top-left] pairs: its top, its corner dots, its face (or door).
 static func wall_parts(data: WorldData, c: Vector2i) -> Array[Array]:
 	var out: Array[Array] = []
 	var t: int = Config.TILE
 	var m: int = mask_of(data, c)
-	out.append([Rect2i(Vector2i((m % TOP_ROW_LEN) * t, (m / TOP_ROW_LEN) * t), Vector2i(t, t)), c * t])
+	out.append([fable_top_rect(data, c) if ArtStyle.fable else Rect2i(Vector2i((m % TOP_ROW_LEN) * t, (m / TOP_ROW_LEN) * t), Vector2i(t, t)),
+		c * t])
 	for i: int in DOTS.size():
 		var spec: Array = DOTS[i]
 		var diag: Vector2i = spec[0]
 		var a: Vector2i = spec[1]
 		var b: Vector2i = spec[2]
 		if Walls.is_built(data, c + a) and Walls.is_built(data, c + b) and not Walls.is_built(data, c + diag):
-			out.append([Rect2i(Vector2i(i * t, DOTS_Y), Vector2i(t, t)), c * t])
-	if shows_face(data, c):
+			out.append([Rect2i(Vector2i(i * t, FABLE_DOTS_Y if ArtStyle.fable else DOTS_Y), Vector2i(t, t)), c * t])
+	if shows_face(data, c) and ArtStyle.fable:
+		out.append([fable_face_rect(data, c), (c + Vector2i(0, 1)) * t])
+	elif shows_face(data, c):
 		var src: Rect2i
 		match Walls.kind_at(data, c):
 			Walls.KIND_DOOR:

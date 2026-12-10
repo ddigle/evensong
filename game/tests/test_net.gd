@@ -1236,6 +1236,35 @@ func _check_interpolation() -> void:
 	check_between(c.host_tick_at(14.0), 1003.9, 1004.0, "clock keeps the least delayed estimate")
 	c.observe(1100, 100.0)
 	check_between(c.host_tick_at(100.0), 1089.0, 1100.0, "and follows a later one")
+	_check_clock_after_hitch()
+
+
+## The host's clock on a client when the host loses ticks (a hitch) or a batch is only late: batches every 3 ticks.
+func _check_clock_after_hitch() -> void:
+	var delay: float = SessionClient.interp_delay_ticks()
+	var c: Interpolation.RemoteClock = Interpolation.RemoteClock.new()
+	for i: int in 20:
+		c.observe(1000 + 3 * i, 3.0 * i)
+	check_between(c.host_tick_at(60.0), 1059.9, 1060.1, "hitch: the estimate before it")
+	# One batch 10 ticks late, then in time again; then nothing for 24 ticks and the 8 batches of it at once.
+	c.observe(1060, 70.0)
+	c.observe(1072, 72.0)
+	for i: int in 8:
+		c.observe(1075 + 3 * i, 99.0)
+	c.observe(1099, 99.0)
+	check_between(c.host_tick_at(99.0), 1098.9, 1099.1, "hitch: late or bunched batches alone leave the estimate where it was")
+	# The host loses 34 ticks for good: every batch from now on is 34 ticks late against the estimate.
+	var starved: int = 0
+	var steps: int = c.resyncs
+	for i: int in 20:
+		var local: float = 141.0 + 3.0 * i
+		c.observe(1107 + 3 * i, local)
+		for frame: int in 3:
+			if c.host_tick_at(local + frame) - delay > 1107 + 3 * i:
+				starved += 1
+	check_eq(c.resyncs - steps, 1, "hitch: the host lost ticks: one step down")
+	check(starved <= 6, "hitch: only until a buffer of batches came late (%d of 60 frames drawn past the newest batch)" % starved)
+	check_between(c.host_tick_at(198.0), 1163.9, 1164.1, "hitch: then the estimate is the host's tick again")
 
 
 # --- world snapshot ------------------------------------------------------------------------------
