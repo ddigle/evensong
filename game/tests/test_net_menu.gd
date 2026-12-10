@@ -69,7 +69,7 @@ func _session_room() -> void:
 	guest_steps.append_array(_new_character("twin", "성직자"))
 	guest_steps.append_array(["screen:MODE", "click:들어가기", "screen:JOIN", "frames:2", "type: %s " % address, "key:Enter",
 		"see:이미 방에 있는 직업입니다: 성직자", "screen:JOIN", "field:" + address, "click:다른 캐릭터"])
-	guest_steps.append_array(_new_character("guest", "궁수"))
+	guest_steps.append_array(_new_character("guest", "아처"))
 	guest_steps.append_array(["screen:JOIN", "field:" + address, "click:들어가기", "play", "players:2", "key:Escape", "unseen:친구에게 알려 줄 주소",
 		"click:저장하고 방 나가기", "screen:MAIN", "click:시작하기", "unseen:twin", "click:guest", "click:들어가기", "screen:JOIN", "field:" + address,
 		"see:최근에 들어간 방", "frames:2", "key:Enter", "play", "players:2", "mark:" + str(m.call("again")), "see:방이 닫혔거나 연결이 끊겼습니다",
@@ -114,12 +114,12 @@ func _session_flags() -> void:
 		await _reap()
 		return
 	var steps: PackedStringArray = ["screen:MAIN", "click:시작하기"]
-	steps.append_array(_new_character("late", "궁수"))
+	steps.append_array(_new_character("late", "아처"))
 	steps.append_array(["click:들어가기", "screen:JOIN", "frames:2", "type:127.0.0.1:99999", "key:Enter", "see:포트는 1~65535",
 		"type:127.0.0.1:%d" % dead_port, "field:127.0.0.1:%d" % dead_port, "click:들어가기", "see:접속 중…", "click:취소", "screen:JOIN", "field:127.0.0.1:%d" % dead_port, "unseen:답이 없습니다",
 		"click:들어가기", "see:접속 중…", "key:Escape", "screen:JOIN", "click:들어가기", "see:접속 중…", "see:답이 없습니다. 주소가 맞는지", "screen:JOIN",
 		"click:다른 캐릭터", "screen:CHARACTERS", "key:Escape", "screen:MAIN", "click:시작하기"])
-	steps.append_array(_new_character("late", "궁수"))
+	steps.append_array(_new_character("late", "아처"))
 	steps.append_array(["screen:MODE", "click:들어가기", "screen:JOIN", "frames:2", "type:127.0.0.1:%d" % port, "key:Enter", "see:방이 가득 찼습니다", "screen:JOIN"])
 	var late: Instance = _drive(dir, "late", steps)
 	await _reap_children(90.0)

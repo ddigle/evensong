@@ -2,8 +2,8 @@ class_name SfxScene
 extends Node
 ## 2-3 sound round 2 (● game-concept §13 R59): what is heard of the whole scene, not of one map's fight (SfxEars) or one figure (its view):
 ## the prayer at the altar, the altar lifted, set down and raised (and the far seal breaking with it), nightfall and dawn, going to another
-## map, and a soft knock when the local player's key is refused. Main adds one; every tick it looks at what Main shows and compares with the
-## last look (the first one plays nothing). Screen side only: alone, for a host and for a client it reads what that machine draws.
+## map. Main adds one; every tick it looks at what Main shows and compares with the last look (the first one plays nothing). A refused key is
+## the HUD's (Hud.refuse: the words and one soft knock). Screen side only: alone, for a host and for a client it reads what that machine draws.
 
 ## IMPL: the nine lamps of a prayer ring up a pentatonic scale (semitones from the bell's own note), one step for each lamp lit so far.
 const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
@@ -50,77 +50,12 @@ func _physics_process(_delta: float) -> void:
 	_hear_prayer()
 	_hear_raise()
 	_data = main.world.data
-	if main.build_ghost != null and main.build_ghost.visible and not main.build_ghost.allowed and Input.is_action_just_pressed(&"use_item"):
-		Sfx.refuse()  # a click with a build piece where its ghost is red (a client's world foresees the host's answer)
 
 
-## The local player's keys that did nothing (the HUD or a mark says why): one soft knock, Sfx's gap keeps it from drumming.
 func _listen_to(p: Player) -> void:
 	_player = p
 	_map = -1
 	_zealous = p.skills.zealous()
-	for s: Signal in [p.skill_refused, p.potion_refused, p.purify_refused, p.gear_refused, p.capture_refused, p.prayer_refused]:
-		var knock: Callable = _on_refused.unbind(_arguments_of(p, s.get_name()))
-		if not s.is_connected(knock):
-			s.connect(knock)
-
-
-static func _arguments_of(o: Object, signal_name: StringName) -> int:
-	for row: Dictionary in o.get_signal_list():
-		if row["name"] == signal_name:
-			var args: Array = row["args"]
-			return args.size()
-	return 0
-
-
-func _on_refused() -> void:
-	Sfx.refuse()
-
-
-# --- a session's keys: the host decides and sends no word of a refusal, so this machine's own world says whether one is coming ---------
-
-## F of player `p` on tile `c` will do nothing though something is there: a way he may not take (carrying the altar, sealed, the second
-## dungeon: 2-4), a door someone stands in, a plant, a drop or a bag with no room for it. `bodies`, `others`: Building.toggle_door's.
-static func f_looks_refused(p: Player, c: Vector2i, bodies: Array[Vector2], others: Array[Vector2]) -> bool:
-	var d: WorldData = p.data
-	if d == null or not d.in_bounds(c) or not WorldItems.in_reach(p.sim_position, c):
-		return false
-	if WorldItems.is_portal(d, c):
-		var to: int = WorldItems.travel(d, p.sim_position, c)
-		return p.carrying_altar or to < 0 or to == Config.MAP_DUNGEON2
-	if (d.shop != null and Merchant.at(d, p.sim_position, c)) or Storage.chest_for(d, p.sim_position, c).has_area():
-		return false
-	if Building.door_cell(d, c) != Walls.NO_CELL:
-		return not Building.toggle_door(d, p.sim_position, c, bodies, others).ok()
-	var plant: StringName = WorldItems.gatherable_at(d, c)
-	if not plant.is_empty():
-		return p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) < 1
-	var here: Array[WorldData.Drop] = d.drops_at(c)
-	if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG:
-		here = here.slice(0, 1)  # off a bag F takes the first
-	for drop: WorldData.Drop in here:
-		if p.inventory.room_for(drop.item, drop.grade) >= 1:
-			return false
-	return not here.is_empty()
-
-
-## A right-click on tile `c` takes nothing down though something stands there (a dungeon's wall, a floor with something on it).
-static func demolish_looks_refused(d: WorldData, c: Vector2i) -> bool:
-	if d == null or not d.in_bounds(c):
-		return false
-	var piece: StringName = Building.built_at(d, c)[0]
-	return piece.is_empty() and (Walls.owner_of(d, c) != Walls.NO_CELL or d.has_floor_piece(c))
-
-
-## F tapped at the altar by `p`, who neither prays nor meditates, will start nothing (Prayer.tap's order; what only the host knows, being in
-## combat or coming late, is not foreseen). `pr`: the prayer this machine shows.
-static func tap_looks_refused(p: Player, pr: Prayer, players: Array[Player]) -> bool:
-	if p.prayer_role != Prayer.Role.NONE:
-		return false
-	if not Prayer.tap_refusal(p.data, p, players).is_empty():
-		return true
-	var joins: bool = pr != null and (pr.running() or (p.class_id() == Prayer.CLERIC and not pr.alone(p, players)))
-	return Prayer.zeal_blocks(p) if joins else Prayer.zeal_blocks_meditation(p)
 
 
 func _hear_travel() -> void:

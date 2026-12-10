@@ -228,6 +228,10 @@ var prayer_view: PrayerView
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
+## 2-3 (_say_shut_out): the reach of the local player's last blow and until when (_ticks_run) it may still land; until when no pillar is spoken of.
+var _blow_reach: float = 0.0
+var _blow_until: int = 0
+var _pillar_quiet_until: int = 0
 var _ally_scripts: Dictionary[int, String] = {}
 var _ally_turns: Dictionary[int, int] = {}
 var _ally_turn_seen: Dictionary[int, int] = {}
@@ -335,6 +339,7 @@ func _ready() -> void:
 		net.ended.connect(_on_net_ended)
 		net.bot_ui.connect(_on_bot_ui)  # M6b: a bot's tab / craft in a session
 		net.chest_wanted.connect(open_chest)  # M7c: F at a chest opens its panel here
+		net.request_made.connect(_on_request_made)  # 2-3: why the host will refuse it, as this machine sees it
 		net.bot_gear.connect(_on_bot_gear)  # M7c: a bot's chest panel / armour slot clicks
 		net.shop_wanted.connect(open_shop)  # M8b: F at the merchant opens his shop panel here
 		net.bot_shop.connect(_on_bot_shop)  # M8b: a bot's shop panel clicks
@@ -470,7 +475,7 @@ func travel(to: int) -> bool:
 		return false
 	if player.carrying_altar:
 		print("EVENSONG_MAP travel refused to=%s: %s" % [Config.MAP_NAMES[to], AltarMove.WHY_CARRYING])  # M5b
-		Sfx.refuse()  # 2-3
+		say_refused(AltarMove.WHY_CARRYING, "travel")
 		return false
 	var from: int = current_map
 	_show_map(to)
@@ -504,6 +509,7 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
+		_say_shut_out()  # 2-3
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -524,6 +530,7 @@ func _physics_process(delta: float) -> void:
 	_show_merchant()  # M8a (M8: and which way he looks)
 	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
 	_show_boss_bar()  # M12a
+	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
 
 
@@ -708,7 +715,8 @@ func _on_local_player_ready(p: Player) -> void:
 	p.purify_on = true
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
 	for pair: Array in [[p.action_started, _on_action_started], [p.action_impact, _on_action_impact],
-			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused]]:
+			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused],
+			[p.purify_refused, _on_purify_refused]]:  # 2-3: holy water refused on this machine, as offline
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
@@ -785,6 +793,74 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"ui_cancel") and pause_menu != null and not pause_menu.is_open():
 		get_viewport().set_input_as_handled()
 		pause_menu.open()  # 2-2: the pause menu (no panel was open: each closes on Esc itself)
+
+
+## 2-3: tells the local player why its key or click did nothing (NamesKo.refusal; `what` where one reason needs other words; `knock`: heard
+## too, not for a tool's swing or a blow, which is heard itself). The log lines stay as they are.
+func say_refused(why: String, what: String = "", knock: bool = true) -> void:
+	if hud != null and not why.is_empty():
+		hud.refuse(NamesKo.refusal(why, what), knock)
+
+
+## 2-3: the local player's request `f` goes to the host (NetSession.request_made): what this machine's world says against it is told at
+## once (RequestHint); the host decides.
+func _on_request_made(f: NetProtocol.InputFrame) -> void:
+	if player == null or not is_instance_valid(player) or hud == null:
+		return
+	var a: RequestHint.Around = RequestHint.Around.new()
+	if RequestHint.needs_bodies(f):
+		a.players = _other_players()
+		a.heretics = heretics_on(current_map)
+		a.bodies = altar_bodies(current_map) if f.op == NetProtocol.Op.ALTAR_PLACE else _other_bodies()
+	a.party = players_on(current_map)
+	a.prayer = shown_prayer()
+	a.progress = world_progress()
+	a.surface = world.data if world != null else null
+	var r: PackedStringArray = RequestHint.refused(player, f, a)
+	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
+		return
+	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
+## the altar or revives): nothing is said then.
+func _f_elsewhere(p: Player, c: Vector2i) -> bool:
+	if p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position):
+		return true
+	for o: Player in players_on(p.data.map_id):
+		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
+			return true
+	return false
+
+
+## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and
+## on a client.
+func _say_shut_out() -> void:
+	var reach: float = RequestHint.blow_reach(player)
+	if reach > 0.0:
+		_blow_reach = reach
+		_blow_until = _ticks_run + RequestHint.BLOW_TICKS
+	if _ticks_run >= _blow_until:
+		return
+	var r: PackedStringArray = RequestHint.shut_out(player, player.herd_here(), boss_fight(), _blow_reach)
+	if r[0].is_empty():
+		return
+	_blow_until = 0
+	if r[1] == "pillar":
+		if _ticks_run < _pillar_quiet_until:
+			return
+		_pillar_quiet_until = _ticks_run + RequestHint.PILLAR_AGAIN_TICKS
+	say_refused(r[0], r[1], false)
+
+
+## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
+func _say_lift_refused() -> void:
+	if player.carrying_altar or player.prayer_role != Prayer.Role.NONE or player.data == null \
+			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
+		return
+	var pr: Prayer = shown_prayer()
+	say_refused(Prayer.WHY_RUNNING if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
+		player.class_id(), player.sim_position, player.aim_cell))
 
 
 func _in_session() -> bool:
@@ -883,10 +959,7 @@ func pick_up() -> bool:
 		return false
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
-		var aimed: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-		if SfxScene.f_looks_refused(player, aimed, _other_bodies(), _other_players()):
-			Sfx.refuse()  # 2-3
-		return session_f_taken(player, aimed)  # M10b: as this machine sees it
+		return session_f_taken(player, Aim.target_cell(player.sim_position, player.aim_sector))  # M10b: as this machine sees it
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var data: WorldData = current_world().data
 	var why: Array[String] = []
@@ -1040,8 +1113,8 @@ func drop_selected() -> void:
 func _apply_offline(o: WorldItems.Outcome, what: String, cell: Vector2i) -> void:
 	if not o.ok():
 		print("EVENSONG_ITEMS %s refused at=%d,%d: %s" % [what, cell.x, cell.y, o.why])
-		if o.why != WorldItems.WHY_NOTHING:
-			Sfx.refuse()  # 2-3
+		if not (what == "pickup" and o.why == WorldItems.WHY_NOTHING and _f_elsewhere(player, cell)):
+			say_refused(o.why, what)
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		current_world().apply_edit(e)
@@ -1114,6 +1187,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
 	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
 		r.describe() if r.ok() else "refused: " + r.why])
+	say_refused(r.why, "", false)
 
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
@@ -1637,6 +1711,7 @@ func _local_herd() -> Creatures:
 ## A click with the snare that was refused: nothing started or was spent; the creature it was aimed at shows the refused mark.
 func _on_capture_refused(why: String, c: CreatureSim) -> void:
 	print("EVENSONG_CAPTURE refused: %s" % why)
+	say_refused(why, "capture")
 	if c != null:
 		c.refused_ticks = Config.CREATURE_REFUSED_SHOW_TICKS
 		if _in_session() and net.client != null and net.client.combat != null:
@@ -1648,6 +1723,7 @@ func capture_impact(p: Player) -> void:
 	var r: Capture.Landed = Capture.land(p, _local_herd(), p.action_capture)
 	if not r.ok():
 		print("EVENSONG_CAPTURE refused: %s" % r.why)
+		say_refused(r.why, "capture")
 		return
 	arenas[current_map].add_burst(Arena.BurstKind.CAPTURE, r.at, float(Config.TILE), 0, p.get_instance_id())
 	print("EVENSONG_CAPTURE caught kind=%s who=%s material=%d dropped=%d snares=%d" % [r.kind, p.class_id(), r.given, r.dropped,
@@ -1687,6 +1763,14 @@ func close_collection() -> void:
 func _collection_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"collection") or event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel"):
 		close_collection()
+	elif event.is_action_pressed(&"move_left"):
+		hud.collection.move_selection(-1)  # 2-3: the entry its card tells of
+	elif event.is_action_pressed(&"move_right"):
+		hud.collection.move_selection(1)
+	elif event.is_action_pressed(&"move_up"):
+		hud.collection.move_selection(-CollectionPanel.COLUMNS)
+	elif event.is_action_pressed(&"move_down"):
+		hud.collection.move_selection(CollectionPanel.COLUMNS)
 
 
 func _log_edit(e: EditLog.WorldEdit) -> void:
@@ -1894,6 +1978,7 @@ func build(slot: int, cell: Vector2i) -> void:
 		[] as Array[Vector2], _other_players())
 	if not o.ok():
 		print("EVENSONG_BUILD place refused at=%d,%d: %s" % [cell.x, cell.y, o.why])
+		say_refused(o.why)
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
@@ -1908,16 +1993,13 @@ func demolish() -> void:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.DEMOLISH))
-		if SfxScene.demolish_looks_refused(player.data, cell):
-			Sfx.refuse()  # 2-3
 		return
 	var w: GameWorld = current_world()
 	var o: WorldItems.Outcome = Building.demolish(w.data, player.sim_position, player.inventory, cell, _other_bodies(),
 		_other_players())
 	if not o.ok():
 		print("EVENSONG_BUILD demolish refused at=%d,%d: %s" % [cell.x, cell.y, o.why])
-		if o.why != Building.WHY_NOT_BUILT:
-			Sfx.refuse()  # 2-3
+		say_refused(o.why)
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
@@ -1930,7 +2012,7 @@ func toggle_door(cell: Vector2i) -> void:
 	var o: WorldItems.Outcome = Building.toggle_door(w.data, player.sim_position, cell, _other_bodies(), _other_players())
 	if not o.ok():
 		print("EVENSONG_BUILD door refused at=%d,%d: %s" % [cell.x, cell.y, o.why])
-		Sfx.refuse()  # 2-3
+		say_refused(o.why)
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
@@ -1979,6 +2061,8 @@ func chop_impact(p: Player, item: StringName, target: Vector2i) -> void:
 	if not r.ok():
 		if r.why != Forest.WHY_NO_TREE:
 			print("EVENSONG_TREE chop refused at=%d,%d: %s" % [target.x, target.y, r.why])
+			if p == player:
+				say_refused(r.why, "", false)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -2115,6 +2199,8 @@ func open_shop(tile: Vector2i) -> void:
 			or shop_open() or collection_open() or player == null or not player.vitals.alive() \
 			or (player.carrying_altar and not Config.SHOP_WHILE_CARRYING) or _praying_refuses("shop"):
 		return
+	var col: Collection = world_collection()
+	hud.shop.restock = col.restock_ticks(Shop.restock_ticks) if col != null else Shop.restock_ticks  # 2-3: the period it tells
 	hud.shop.open_for(sh, player.inventory, tile, current_map)
 	hud.set_open(true)
 	player.ui_locked = true
@@ -2152,6 +2238,7 @@ func shop_buy(index: int) -> void:
 		var hint: String = hud.shop.shop.buy_refusal(player.inventory, index) if hud.shop.shop != null else ""
 		if not hint.is_empty():
 			hud.shop.flash(hint, index, -1)
+			say_refused(hint)
 		_shop_request(NetProtocol.Op.BUY, index, false, hint)
 		return
 	var d: Shop.Deal = shop.buy(player.inventory, index)
@@ -2160,6 +2247,7 @@ func shop_buy(index: int) -> void:
 			d.left, Shop.money_in(player.inventory)])
 	else:
 		hud.shop.flash(d.why, index, -1)
+		say_refused(d.why)
 		print("EVENSONG_SHOP buy refused item=%s: %s" % [d.item, d.why])
 	hud.shop.queue_redraw()
 
@@ -2179,6 +2267,7 @@ func shop_sell(slot: int, whole: bool) -> void:
 		var hint: String = Shop.sell_refusal(player.inventory, slot, whole)
 		if not hint.is_empty():
 			hud.shop.flash(hint, -1, slot)
+			say_refused(hint)
 		if hint == Shop.WHY_EMPTY:
 			print("EVENSONG_SHOP sell not sent slot=%d: %s" % [slot, hint])
 			return
@@ -2190,6 +2279,7 @@ func shop_sell(slot: int, whole: bool) -> void:
 			Shop.money_in(player.inventory)])
 	else:
 		hud.shop.flash(d.why, -1, slot)
+		say_refused(d.why)
 		print("EVENSONG_SHOP sell refused slot=%d item=%s: %s" % [slot, d.item, d.why])
 	hud.shop.queue_redraw()
 
@@ -2312,6 +2402,8 @@ func toggle_hand() -> void:
 		return
 	if Crafting.shown_recipes(Crafting.HAND, player.inventory).is_empty():
 		print("EVENSONG_CRAFT hand: nothing unlocked")
+		if hud != null:
+			hud.refuse(NamesKo.HAND_EMPTY)
 		return
 	open_crafting(Crafting.hand_station(current_map))
 
@@ -2361,17 +2453,13 @@ func _check_crafting() -> void:
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
 ## host (it checks the station, the recipe, the inputs and the room; the inventory it sends back shows it). 2-3: a refused one says why on the
-## HUD (NamesKo.craft_refusal; in a session what this machine can see of it: the request still goes, the host decides).
+## HUD (say_refused; in a session what this machine can see of it, _on_request_made: the request still goes, the host decides).
 func craft_row(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), surface)
-	if not why.is_empty():
-		hud.note_again(NamesKo.craft_refusal(r, why))
-		Sfx.refuse()  # 2-3
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
@@ -2383,6 +2471,7 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
+		say_refused(o.why, "recipe")
 	hud.crafting.refresh()
 
 
@@ -2463,7 +2552,7 @@ static func _is_enter(event: InputEvent) -> bool:
 # --- M7a: gear and the storage chest (offline) -----------------------------------------------------------
 
 func _connect_gear(p: Player) -> void:
-	for pair: Array in [[p.equip_requested, equip_armor], [p.gear_refused, _on_gear_refused]]:
+	for pair: Array in [[p.equip_requested, equip_armor], [p.gear_refused, _on_gear_refused], [p.use_refused, _on_use_refused]]:
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
@@ -2490,7 +2579,7 @@ func equip_armor(slot: int) -> void:
 			player.inventory.armor.max_durability()])
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
-		Sfx.refuse()  # 2-3
+		say_refused(why)
 
 
 ## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
@@ -2503,10 +2592,16 @@ func unequip_armor() -> void:
 		return
 	var why: String = Gear.unequip(player.inventory)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
+	say_refused(why)
 
 
 func _on_gear_refused(what: String, why: String) -> void:
 	print("EVENSONG_GEAR %s refused: %s" % [what, why])
+	say_refused(why)
+
+
+func _on_use_refused(why: String) -> void:
+	say_refused(why, "use")
 
 
 func chest_open() -> bool:
@@ -2602,8 +2697,7 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 		print("EVENSONG_CHEST %s item=%s count=%d left=%d" % [what, m.item, m.count, m.left])
 	else:
 		print("EVENSONG_CHEST %s refused: %s" % [what, m.why])
-		if m.why != Storage.WHY_EMPTY:
-			Sfx.refuse()  # 2-3
+		say_refused(m.why)
 
 
 func _chest_input(event: InputEvent) -> void:
@@ -2630,6 +2724,8 @@ func potion_impact(p: Player, item: StringName, anim: int) -> void:
 	var what: String = "throw" if r.thrown else "drink"
 	if not r.ok():
 		print("EVENSONG_POTION %s refused item=%s: %s" % [what, item, r.why])
+		if p == player:
+			say_refused(r.why)
 		return
 	if p.skills_on and p.action_skill == Skills.POTION_THROW:
 		p.skills.start_cooldown(Skills.Slot.IDENTITY, Skills.cooldown_ticks(Skills.POTION_THROW))  # M9a: committed (0: M6's rate)
@@ -2645,6 +2741,7 @@ func potion_impact(p: Player, item: StringName, anim: int) -> void:
 
 func _on_potion_refused(what: String, why: String) -> void:
 	print("EVENSONG_POTION %s refused: %s" % [what, why])
+	say_refused(why)
 
 
 # --- M9a: the skill kit (offline) ---------------------------------------------------------------------------
@@ -2743,6 +2840,7 @@ func _track_f_tap() -> void:
 		_f_ticks += 1
 		if _f_ticks > Config.PRAYER_TAP_MAX_TICKS:
 			_f_down = false
+			_say_lift_refused()  # 2-3
 		return
 	_f_down = false
 	if not _f_consumed:
@@ -2759,8 +2857,6 @@ func prayer_tap(p: Player) -> Prayer.Tapped:
 	if _in_session():
 		if p == player and (p.prayer_role != Prayer.Role.NONE or Prayer.in_circle(p.data, p.sim_position)):
 			net.queue_op(request(NetProtocol.Op.PRAY))
-			if SfxScene.tap_looks_refused(p, shown_prayer(), players_on(Config.MAP_SURFACE)):
-				Sfx.refuse()  # 2-3
 			print("EVENSONG_PRAYER tap who=%s (to the host)" % p.name)
 		return null
 	if not prayer_on or prayer == null or p.data != prayer.data:
@@ -2772,7 +2868,7 @@ func prayer_tap(p: Player) -> Prayer.Tapped:
 	if not t.ok():
 		print("EVENSONG_PRAYER refused %s who=%s: %s" % [t.what, p.name, t.why])
 		if p == player:
-			Sfx.refuse()  # 2-3
+			say_refused(t.why)
 	_log_prayer_events()
 	return t
 
@@ -2947,13 +3043,14 @@ static func show_prayer_mark(pr: Prayer, q: Player, on: bool, local: Player) -> 
 func _praying_refuses(what: String) -> bool:
 	if player != null and is_instance_valid(player) and player.prayer_role == Prayer.Role.PRAYING:
 		print("EVENSONG_PRAYER refused %s who=%s: %s" % [what, player.name, Skills.WHY_PRAYING])
-		Sfx.refuse()  # 2-3
+		say_refused(Skills.WHY_PRAYING)
 		return true
 	return false
 
 
 func _on_prayer_refused(what: String) -> void:
 	print("EVENSONG_PRAYER refused %s who=%s: %s" % [what, player.name if player != null else "?", Skills.WHY_PRAYING])
+	say_refused(Skills.WHY_PRAYING)
 
 
 ## The name of the player with node instance id `id` the prayer met (for the logs).
@@ -3068,8 +3165,8 @@ func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Pl
 		w = current_world()
 	if not r.ok():
 		print("EVENSONG_FARM %s refused at=%d,%d class=%s: %s" % [what, cell.x, cell.y, p.class_id(), r.why])
-		if what == "plant":
-			Sfx.refuse()  # 2-3: a click (the tools' swings are heard already)
+		if p == player:
+			say_refused(r.why, "", what == "plant")
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -3134,6 +3231,8 @@ func holy_water_impact(p: Player, target: Vector2i) -> void:
 func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, p: Player) -> void:
 	if not r.ok():
 		print("EVENSONG_PURIFY %s refused at=%d,%d class=%s: %s" % [what, cell.x, cell.y, p.class_id(), r.why])
+		if p == player:
+			say_refused(r.why)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -3167,6 +3266,7 @@ func _on_channel_broken(why: String) -> void:
 
 func _on_purify_refused(what: String, why: String) -> void:
 	print("EVENSONG_PURIFY %s refused: %s" % [what, why])
+	say_refused(why)
 
 
 ## F held aimed at an altar tile (Config.ALTAR_PICKUP_HOLD_TICKS, AltarMove.pickup_refusal) picks the altar up; letting go
@@ -3296,7 +3396,8 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
-		Sfx.refuse()  # 2-3
+		if p == player:
+			say_refused(why)
 		return why
 	_put_altar(w, p, rect, "placed")
 	return ""

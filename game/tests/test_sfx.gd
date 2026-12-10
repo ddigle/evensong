@@ -825,7 +825,8 @@ func _check_main() -> void:
 	check_eq(count(&"pickup"), 1, "one more in the bag: %s" % [heard()])
 
 
-## A craft, the altar's F and the stairs refused (offline), and the keys a session's machine foresees the host will refuse.
+## Refused keys: the HUD says why with one knock, offline and in a session (Main._on_request_made, as this machine foresees the host); a tool's
+## swing is heard itself.
 func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
 	var p: Player = main.player
 	var d: WorldData = main.world.data
@@ -837,51 +838,56 @@ func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
 	forget()
 	check(not main.hud.crafting.recipes.is_empty(), "one stone: what stones make is shown")
 	main.craft_row(0)
-	check(heard() == [&"refuse"], "a craft without its inputs: the knock, not the note's chime too: %s" % [heard()])
+	check(heard() == [&"refuse"] and not main.hud.refused_now().is_empty(), "a craft without its inputs: %s" % [heard()])
 	main.close_crafting()
 	p.inventory.slots.assign(held)
-	s.clock_ms += 1000
 	main.setup_prayer()
+	s.clock_ms += 1000
 	forget()
 	p.skills.zeal_pct = 10
 	p.skills.zeal_from_prayer = true
 	p.skills.zeal_ticks = 600
 	var t: Prayer.Tapped = main.prayer_tap(p)
-	check(t != null and not t.ok() and count(&"refuse") == 1, "F at the altar, refused: %s %s" % [t.why if t != null else "?", _sfx.played])
-	var none: Array[Player] = []
-	check(SfxScene.tap_looks_refused(p, main.shown_prayer(), none), "a session's tap: foreseen")
+	check(t != null and not t.ok() and count(&"refuse") == 1, "F at the altar, refused: %s %s" % [t.why if t != null else "?", s.played])
 	p.skills.zeal_ticks = 0
-	check(not SfxScene.tap_looks_refused(p, main.shown_prayer(), none), "without the zeal it goes to the host quietly")
 	s.clock_ms += 1000
 	forget()
 	p.carrying_altar = true
 	check(not main.travel(Config.MAP_DUNGEON) and count(&"refuse") == 1, "the stairs with the altar in hand")
 	p.carrying_altar = false
-	# what a session's F and right-click will not do, as this machine's world has it
-	var at: Vector2i = Vector2i(altar.position.x - 2, altar.end.y + 2)
+	# a session's requests
+	var at: Vector2i = Vector2i(altar.position.x - 12, altar.end.y + 8)
 	p.teleport(Arena.spawn_feet(at))
 	var c: Vector2i = at + Vector2i.LEFT
-	var nobody: Array[Vector2] = []
-	var feet: Array[Vector2] = [Arena.spawn_feet(c)]
 	for layer: int in [WorldData.Layer.WALL, WorldData.Layer.PLACEABLE, WorldData.Layer.VEGETATION, WorldData.Layer.FLOOR_PIECE]:
 		d.set_value(layer, c, 0)
 	for drop: WorldData.Drop in d.drops_at(c):
 		d.drops.erase(drop.id)
-	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "nothing there: F is silent")
-	check(not SfxScene.demolish_looks_refused(d, c), "and so is the right-click")
-	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_DOOR_OPEN)
-	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "an open door closes")
-	check(SfxScene.f_looks_refused(p, c, feet, nobody), "not on someone in it")
-	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_ROCK)
-	check(SfxScene.demolish_looks_refused(d, c), "a natural wall is not taken down")
-	d.set_value(WorldData.Layer.WALL, c, 0)
 	var put: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"log", 1, ItemDB.Grade.NONE,
 		c * Config.TILE + Vector2i(8, 8)))
 	EditLog.apply_to_data(d, put)
-	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "a log, and room for it")
-	var kept: Inventory = p.inventory
-	p.inventory = Inventory.new()
+	check_eq(_asked(main, s, NetProtocol.Op.PICKUP, c), 0, "a log, and room for it: nothing is refused")
+	p.inventory.slots.fill(null)
 	p.inventory.add(&"stone_a", 100000)
-	check(p.inventory.room_for(&"log") == 0 and SfxScene.f_looks_refused(p, c, nobody, nobody), "a log, and a full bag")
-	p.inventory = kept
+	check_eq(_asked(main, s, NetProtocol.Op.PICKUP, c), 1, "a log, and a full bag")
 	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_remove(put.drop_id))
+	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_ROCK)
+	check_eq(_asked(main, s, NetProtocol.Op.DEMOLISH, c), 1, "a natural wall is not taken down")
+	p.inventory.slots.fill(null)
+	p.inventory.add(Farming.HOE, 1)
+	main.hud._refused_until = 0
+	check_eq(_asked(main, s, NetProtocol.Op.USE, c, RigData.Anim.HOE), 0, "a hoe against it: the swing is heard, no knock")
+	check(not main.hud.refused_now().is_empty(), "and the HUD says why")
+	d.set_value(WorldData.Layer.WALL, c, 0)
+	p.inventory.slots.assign(held)
+
+
+## The knocks of the local player's request `op` on tile `c` in a session.
+func _asked(main: Main, s: Sfx, op: int, c: Vector2i, anim: int = -1) -> int:
+	s.clock_ms += 1000
+	forget()
+	var f: NetProtocol.InputFrame = Main.request(op)
+	f.cell = c
+	f.anim = anim
+	main._on_request_made(f)
+	return count(&"refuse")

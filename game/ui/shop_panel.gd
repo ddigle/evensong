@@ -2,8 +2,8 @@ class_name ShopPanel
 extends Node2D
 ## M8a: the merchant's shop panel (● gameplay-design §3.0 R11 the merchant; PROVISIONAL README "임시값" M8a), drawn in code on the
 ## HUD's canvas layer (ui/hud.gd) above the open inventory grid, like the chest panel (ui/chest_panel.gd): PLACEHOLDER, no UI
-## art, and no text (the HUD has no font: names and refusals are icons, digits and marks; the log prints the Korean lines).
-##   - Header: the money icon and how much the player holds, a gold underline.
+## art. 2-3 text: what the selected or hovered thing is, its price, stock and why it is refused is the HUD's card (ui/info_card.gd).
+##   - Header: his name; the money the player holds and its icon at the right; a gold underline.
 ##   - Buy entries (Config.SHOP_SELLS order, COLUMNS a row): the item in a slot with its stock left (bottom right, always, rust
 ##     when sold out and the icon dimmed), then a small coin and its price (ivory, rust when the player's money is short). The
 ##     keyboard's entry has a gold frame.
@@ -11,7 +11,7 @@ extends Node2D
 ##     slot); a stack he does not buy is dimmed.
 ##   - A refused click flashes the entry or the slot (a red frame, and its reason's mark: a struck coin = not enough money, a
 ##     struck bag = no room; "sold out" is the rust 0, "not bought" / "worn out" the struck slot) for FLASH_FRAMES.
-## Mouse: a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack
+## Mouse: hovering an entry selects it (2-3), a click on an entry buys one (buy_requested), a click on an inventory slot sells one, shift-click the whole stack
 ## (sell_requested); Main does the deal (Shop.buy / sell). Keys (Main): the move keys pick an entry, Enter buys it; Tab, Esc or F
 ## close it.
 
@@ -28,6 +28,7 @@ const ENTRY_W: int = 38
 const ENTRY_GAP: int = 2
 const COIN_SIZE: int = 5
 const FLASH_FRAMES: int = 40
+const TITLE: String = "순례 상인"
 const REFUSE: Color = Color8(0xb8, 0x2e, 0x24)
 const SHORT: Color = Color8(0xb8, 0x43, 0x2f)
 const VEIL: Color = Color(0.102, 0.090, 0.078, 0.62)
@@ -45,6 +46,8 @@ var tile: Vector2i = Walls.NO_CELL
 var map: int = Config.MAP_SURFACE
 ## The keyboard's entry.
 var selected: int = 0
+## 2-3: his restock period in ticks (Main: shorter with the collection's world benefit), for the card.
+var restock: int = Config.SHOP_RESTOCK_TICKS
 ## The last refusal (Shop.WHY_*) and what it flashes: an entry (>= 0) or an inventory slot (>= 0), frames left.
 var refused_why: String = ""
 var flash_entry: int = -1
@@ -117,8 +120,10 @@ func coin_at(i: int) -> Vector2i:
 	return r.position + Vector2i(Hud.SLOT + 2, (Hud.SLOT - COIN_SIZE) / 2)
 
 
+## 2-3: the money icon, at the header's right end.
 func header_icon_at() -> Vector2i:
-	return panel_rect().position + Vector2i(PAD + 1, PAD + 1)
+	var p: Rect2i = panel_rect()
+	return Vector2i(p.end.x - PAD - 17, p.position.y + PAD)
 
 
 ## The entry at viewport point `point`, or -1.
@@ -167,7 +172,6 @@ func flash(why: String, entry: int, slot: int) -> void:
 	flash_entry = entry
 	flash_slot = slot
 	flash_left = FLASH_FRAMES
-	Sfx.refuse()  # 2-3
 	queue_redraw()
 
 
@@ -187,6 +191,11 @@ func _process(_delta: float) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if visible and event is InputEventMouseMotion:
+		var e: int = entry_at(get_local_mouse_position())
+		if e >= 0 and e != selected:
+			selected = e
+			queue_redraw()
 	if not visible or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -209,7 +218,8 @@ func _draw() -> void:
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
 	var money: int = Shop.money_in(inventory)
-	_number(money, header_icon_at() + Vector2i(Hud.SLOT + 2 + 4 * str(money).length() - 2, 11), Hud.DIGIT, true)
+	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + 2), TITLE, UiText.GOLD)
+	UiText.draw(self, Vector2i(header_icon_at().x - 3, p.position.y + PAD + 2), "가진 은화 %d" % money, UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	var all: Array[Shop.Offer] = Shop.offers()
 	for i: int in all.size():
