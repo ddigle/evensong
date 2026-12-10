@@ -207,7 +207,7 @@ const OF: Dictionary[String, Vector4] = {
 	"tiny_wood_twigs_break_01": Vector4(-19.5, 0.5, 0.057, 0.327),
 	"tiny_wood_twigs_break_02": Vector4(-19.2, 0.8, 0.0, 0.569),
 	"tree_creak": Vector4(-30.0, -10.5, 0.0, 0.804),
-	"tree_fall": Vector4(-5.7, 12.2, 0.042, 2.67),
+	"tree_fall": Vector4(-15.3, -2.7, 0.008, 1.1),
 	"wet_slime_09": Vector4(-17.9, -0.3, 0.062, 0.654),
 	"wet_slime_10": Vector4(-22.2, -0.8, 0.083, 0.585),
 	"wet_slime_13": Vector4(-23.2, -1.0, 0.005, 0.574),

@@ -26,7 +26,7 @@ From OpenGameArt (opengameart.org/content/<page>; the licence each page states, 
 - Catching fire, by themightyglider (opengameart.org/content/catching-fire): flame = flame_0.ogg
 - Hammer on Anvil, by themightyglider (opengameart.org/content/hammer-on-anvil): anvil = forger_0.ogg
 - Shovel Sound, by themightyglider (opengameart.org/content/shovel-sound): shovel = shovel_0.ogg
-- tree chop fall thud, by kheetor (opengameart.org/content/tree-chop-fall-thud): tree_fall = chop-tree-fall.ogg
+- tree chop fall thud, by kheetor (opengameart.org/content/tree-chop-fall-thud): tree_fall = chop-tree-fall.ogg, cut to 1.10 s (from 1.22 s on: the cracking and the crash, without the axe at its start)
 - Tree Creaking, by AntumDeluge (opengameart.org/content/tree-creaking): tree_creak = tree_creak_0.ogg, cut to 0.80 s
 - 20 Rustles of dry leaves, by qubodup (opengameart.org/content/20-rustles-dry-leaves): rustle05 = rustle05.flac; rustle09 = rustle09.flac; rustle10 = rustle10.flac; rustle15 = rustle15.flac
 - Liquid Bottle Drink Set, by qubodup (opengameart.org/content/liquid-bottle-drink-set): swallow_01 = swallow-01.flac; swallow_04 = swallow-04.flac; swallow_05 = swallow-05.flac
