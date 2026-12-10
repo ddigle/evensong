@@ -2746,7 +2746,7 @@ func toggle_hand() -> void:
 	if Crafting.shown_recipes(Crafting.HAND, player.inventory).is_empty():
 		print("EVENSONG_CRAFT hand: nothing unlocked")
 		if hud != null:
-			hud.refuse(NamesKo.HAND_EMPTY)
+			hud.refuse(NamesKo.HAND_EMPTY if Village.present(player.data) else NamesKo.HAND_EMPTY_OPEN)
 		return
 	open_crafting(Crafting.hand_station(current_map))
 

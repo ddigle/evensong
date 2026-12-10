@@ -245,6 +245,9 @@ const ALTAR_RAISE: String = "제단 %d단계"
 ## 2-3: C with no hand recipe known yet. playtest (craft-1): the first thing to do (the axe is two plain stones, Config.BUILD_RECIPES; the logs
 ## need it, and the village's log piles are scenery).
 const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 마을 밖 들에서 돌 2개를 주우면 도끼를 만듭니다"
+## Playtest 12-11 integration: the same where no start village stands (the old pictures' worlds, underground), as the next step's
+## NEXT_STONES_OPEN.
+const HAND_EMPTY_OPEN: String = "아직 손으로 만들 것이 없습니다 · 들에서 돌 2개를 주우면 도끼를 만듭니다"
 
 # --- playtest: interact (the first-hour playtest, 2026-12-11: what a key does on the tile looked at) ---
 ## F found nothing (Main.nothing_here): a way to another map in reach but not looked at, a standing piece of the start village, ash for a

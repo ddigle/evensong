@@ -558,7 +558,8 @@ func _check_main() -> void:
 	main.demolish()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Building.WHY_NOT_BUILT), "the right click on open ground")
 	main.toggle_hand()
-	check(main.hud.refused_now() == NamesKo.HAND_EMPTY and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
+	var hand_empty: String = NamesKo.HAND_EMPTY if Village.present(d) else NamesKo.HAND_EMPTY_OPEN  # no village there: not "마을 밖"
+	check(main.hud.refused_now() == hand_empty and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
 	# Playtest 12-11 (together-8): with the bag open a click on it is the bag's: a right click takes nothing down, a left click between two
