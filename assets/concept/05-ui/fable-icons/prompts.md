@@ -7,6 +7,7 @@
 - 게임 파일은 `src/build.py`가 이 폴더에 `<id>_f01.png`로 만들고 `--copy`로 `game/art/fable/icons/`에 바이트 복사한다(test_items가 md5 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → Godot `--import`
 - 대조표 `contact_f01.png`: 아이템마다 기존 → 새 아이콘, HUD 칸(#2e2a26, 테두리 둘) 위 4배와 1배, 끝은 새 화풍 풀 위 1배·2배(바닥에 떨어진 모습). 기존 아이콘은 `src/old/`(`game/tools/dump_item_icons.gd`로 뽑음)
+- 은 장비 대조표(R79) `contact_t2_f01.png`: 무기마다 기본·1단계·은, 갑옷 셋, 주괴 셋, 광석 셋을 HUD 칸 위 6배와 1배, 풀 위 1배로
 - 게임 화면: `ingame_1_f01.png`·`ingame_2_f01.png`·`ingame_3_f01.png`(`--fable-art --time=day --test-inventory --give=...`, 480x270 1배), `ingame_hud_x4_f01.png`(셋의 핫바·인벤토리를 4배로 이어 붙임). 상자 창을 여는 시험 인자는 없어서 상자 화면은 찍지 않았다
 
 ## 1. 생성 (create_1_direction_object, 16px, 묶음당 10 gen)
@@ -22,6 +23,8 @@ b·c는 "pixel art," 뒤에 "chunky thick shapes, every part outlined with a 1px
 
 a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"로 한 번 더, c는 괭이(곡괭이와 헷갈림) 12칸과 약한 것(올가미·성물 제작대·등불 기둥·풀 덤불·낫·성수·기운 약초)의 다른 판이다.
 
+묶음 f (R79 은 장비, 2026-12-10, 10 gen): review object `3301bef1-b376-44f0-9399-95cb2ecf8c70`, 16px 후보 64칸, 원본 `src/raw/f0..f63`. 횟수는 도구 값표(16~32px = 10)로 적었다. 공통 설명: "tiny inventory item icon for a cozy medieval village game, a single object centred on a transparent background, front three-quarter top-down view, pixel art, chunky thick shapes, every part outlined with a 1px dark brown line, chunky clustered shading, gleaming polished pale silver metal with white highlights and cool blue-grey shadows, small gold trims, no ground, no shadow". 만든 에이전트가 중간에 끊겨 스타일 그림 목록과 칸별 설명 전문은 남지 않았다(고른 두 칸은 도구에 남은 이름 앞부분만 아래 표에). 쓴 것은 f22·f27 둘뿐이다
+
 ## 2. 쓴 칸
 
 | 아이템 | 칸 | object id | 칸 설명(item_descriptions) |
@@ -35,6 +38,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | axe | b9 | 61036128-0259-4d35-a724-99a993e2fb25 | an axe icon, broad bright steel bit, stout brown handle, diagonal, outlined |
 | holy_light | b14 | 17d42f6d-7fb3-4318-a2c9-4daf8df96c4e | a small golden sunburst of holy light: round ivory-white core, eight short golden rays, dark outline around the rays |
 | armor_t1 | b39 | 22647de1-dc5b-48ae-80db-3e2a1a234209 | an iron breastplate with gold shoulder trims, front view, outlined |
+| armor_t2 (R79) | f22 | 8064aa2f-393b-4407-aedd-574ed9252b98 | a silver breastplate armour wi… (이름이 잘려 남음. 기존 아이콘 없음) |
 | armor_rare | a53 | daa1945e-15ec-45fc-ad3b-fdd428a091d8 | a leather jerkin armour with gold buckles and gold shoulder pieces, front view |
 | stone_block | b56 | 0d2c38c7-fdcb-4ec8-a681-f6f7e204fcac | a cut grey stone block, outlined |
 | ore_copper | a11 | d1955a5c-227a-4770-97f8-5bf833df6b2e | a raw chunk of rock with bright orange copper ore nuggets in it |
@@ -43,6 +47,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | saint_relic (R77) | e0 | 70cce42e-0b9b-462b-9d1c-2fde72df2390 | a broken piece of a golden halo: a thick curved half ring of bright gold, snapped ends, tied with a violet cloth strip, outlined (묶음 8cd72e8c-6a11-407a-bf58-a91292951c59, 10회, 스타일 그림 ore_silver·lantern·ingot_copper의 f01, 공통 설명은 b·c와 같되 색 이름 없이. 보라를 지키려고 팔레트에 맞추지 않음. 기존 아이콘 없음) |
 | ingot_copper | b58 | c4c2a65a-cad6-45c5-8190-3ac3fc8246d4 | a copper ingot, outlined |
 | ingot_iron | b59 | 55ee6e79-018f-4a18-8192-50a2764dc46d | an iron ingot, outlined |
+| ingot_silver (R79) | f27 | 9d7a6ae3-e7a4-42a0-9a71-43a033f5a929 | two stacked silver ingots, gle… (이름이 잘려 남음. 기존 아이콘 없음) |
 | log | a15 | c5993140-12d4-4a9f-a2b1-08eed14a3bca | a short cut wooden log with brown bark and a pale ringed end |
 | planks | a16 | cd455418-777c-4ea5-b2f3-356d88e3a0db | a small stack of three sawn wooden planks |
 | hide_fine | b48 | 52ba320e-1033-4d35-9ff5-43f05b3f7ecd | a tanned animal pelt spread flat, light brown, outlined |
@@ -74,16 +79,18 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | snare | c16 | 686ddb45-a469-4bba-94a7-2366b7319345 | a hunter's snare: a ring of twisted rope and a wooden toggle, outlined |
 | boss_relic | a44 | c0068804-95d7-444f-88e7-d8d1d35c55c2 | a sinister dark stone reliquary box bound with blood-red bands, a demon-orange flame burning inside, grim |
 
-생성하지 않은 16종:
+생성하지 않은 21종:
 - 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
 - 1단계 무기 5종(`*_t1`): 기본 무기 아이콘에서 build.py `tier1()`이 만든다. 나무를 쇠 회색으로, 쇠를 한 단계 밝게, 왼쪽 위에 금 마름모 표식(5x5, 기존 세트의 금 표식 자리). 성광은 나무·쇠가 없어 금빛만 한 단계 밝게
+- 은 무기 5종(`*_t2`, R79): 기본 무기 아이콘에서 build.py `tier2()`가 만든다. 쇠를 차가운 은 8단(SILVER, f 묶음의 색)으로, 나무 자루를 청회색 감개로, 활대는 은으로, 성광은 금 심지 둘레의 빛살만 은으로, 금 장식 몇 픽셀(GOLD2), 왼쪽 위에 은 별 둘을 위아래로(1단계는 금 별 하나)
 
 ## 3. build.py가 고친 것
 
 - 알파 0/255(원본이 이미 그랬다). 캔버스 16x16 그대로(모든 칸이 1px 여백 안: bbox 1..15)
 - 팔레트: 북극성 37색 + 새 화풍 채집물 14장의 색(바닥에 같이 보이는 색)에서 가장 가까운 색으로(fable-surface build.py와 같은 가중 거리). 성유물(위협 쪽, R19)은 악마 주황·핏빛을 지키려고 맞추지 않는다. 바뀐 정도는 작다(회색이 조금 따뜻해짐)
+- 은 주괴·은 갑옷은 팔레트에 SILVER 8단을 더해 맞춘다(북극성의 회색은 따뜻해서 은이 쇠로 보인다)
 - 외곽선: 곡괭이 머리만 외곽선이 없어 투명 쪽에 1px(#33211c, 채집물 stone_c의 짙은 갈색)를 둘렀다. 다른 도구는 b·c에서 외곽선이 같이 나왔다(가장자리의 어두운 픽셀 74~98%)
-- 손으로 찍은 픽셀은 1단계 표식뿐이다
+- 손으로 찍은 픽셀은 1단계·은 무기의 표식과 은 곡괭이·활의 금 장식뿐이다
 
 ## 4. 남은 흠
 
@@ -91,5 +98,6 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 - 씨앗 봉투·성광·성수·돌바닥은 짙은 외곽선이 없다(종이 갈색·빛·유리·바닥 타일이라 둠). 풀 위에서는 성수가 가장 약하다
 - 올가미는 짙은 밧줄이라 풀 위 1배에서 고리가 묻힌다
 - 1단계 무기는 표식과 색만 다르고 모양은 기본 무기와 같다(● R21 몸 모습은 그대로라 아이콘도 기본에 묶었다). 쇠 검은 칼날이 밝아져 기본 검과 차이가 작다
+- 은 무기도 모양은 기본 무기와 같고 색·감개·표식으로만 가른다. 1배에서 은 성광은 표식의 별이 왼쪽 빛살과 붙어 보인다(심지만 금이라 1단계와는 갈린다). 은 검과 기본 검은 칼날이 둘 다 밝아서 자루 색과 표식으로 본다. 은 장비는 아직 아이템이 아니라 게임 핫바에서는 보지 못했다
 - 성물 제작대·작업대·조제대는 모두 "탁자 위 물건"이라 1배에서 위에 놓인 색(상아 천·톱·물약 셋)으로 가른다
 - 아이템이 아닌 코드 그림(제작 창의 제단 올리기 줄, 컬렉션 창의 표식)은 기존 그림 그대로다. 풀 덤불은 바닥 그림이 아직 기존 그림이라(2-2b FABLE_WORLD 밖) 아이콘만 새것이다
