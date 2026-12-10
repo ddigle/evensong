@@ -165,3 +165,17 @@ func _check_main() -> void:
 	main.put_test_boss(CliOptions.parse(PackedStringArray(["--test-pillar-hits=1:3,2:9"])))
 	check_eq(f.pillars[0].look(), 1, "--test-pillar-hits: cracked")
 	check(f.pillars[1].fallen and not main.worlds[Config.MAP_DUNGEON].data.blockers.has(f.pillars[1].tile), "--test-pillar-hits: 9 = rubble")
+	# The seal's note points from where the altar stands, or stood: raised again with it in hand.
+	var west: bool = SurfaceGen.entrance2_rect(main.world.data).position.x < main.world.data.altar_rect.position.x
+	var says: String = "%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if west else "동쪽")
+	check(west and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.world_progress().altar_tier = 0
+	main.world.altar_tier_changed()
+	p.inventory.add(Config.BOSS_RELIC, 1)
+	main.pick_up_altar(p)
+	main.open_crafting(station)
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(Config.ALTAR_UPGRADE)))
+	check(p.carrying_altar and main.world_progress().altar_tier == 1 and main.hud._note_texts.has(says),
+		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))

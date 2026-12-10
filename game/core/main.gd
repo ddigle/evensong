@@ -2470,7 +2470,7 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 		lit_out, o.cleansed.size(), r.id])
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
-		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
+		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.last_altar_rect.position.x else "동쪽"))  # 2-3 (● R75); carried: from where it stood
 	world.show_altar_raise()
 
 
