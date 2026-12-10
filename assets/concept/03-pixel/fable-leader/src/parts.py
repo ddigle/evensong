@@ -4,7 +4,7 @@
 팔은 몸에서 떼어 자세마다 손으로 그렸고, 화로는 어느 자세에서나 같은 그림이다. id는 ../prompts.md."""
 
 PAL = {"k": "#19100f", "D": "#3a1414", "r": "#541010", "R": "#7d1717", "T": "#a82a1c", "S": "#c8321f",  # outline, blood (S: fire's)
-       "1": "#382f2b", "2": "#574c46", "3": "#7a726c", "4": "#a39c8c", "5": "#d8d2c0", "6": "#efe8d6",  # ash -> bone
+       "1": "#382f2b", "2": "#574c46", "3": "#6e645b", "4": "#8f8473", "5": "#bdb199",  # ash -> bone
        "F": "#ff7a1a", "G": "#ffb347", "H": "#ffe08a"}  # demon orange: only what burns (the emissive mask goes by these)
 
 # ==== south (body x 3..24)
