@@ -604,3 +604,8 @@ static func skill_does(id: StringName) -> String:
 static func resource_how(class_id: String) -> String:
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK})
+
+
+## Playtest 12-11 (craft-4): on a recipe's card, an input of the common grade that is short while the bag holds it of the fine grade (a
+## herbalist's herbs are always fine): the fine row is the one to make.
+const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세요"

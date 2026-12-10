@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_table_placement()
 	_check_reserved_spots()
 	_check_table_blocks()
+	_check_opens_on()
 	await _check_table_drawn()
 	await _check_main_tab()
 	await _check_session_table()
@@ -29,6 +30,37 @@ func run() -> Array[String]:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
 	return failures
+
+
+## Playtest 12-11 (craft-4): a panel opens on the row to make: the relic bench on the upgrade whose relic is in the bag (not on the torches it
+## can also make), the alchemy table on the fine potion when the herbs are fine, the first row when nothing can be made.
+func _check_opens_on() -> void:
+	var panel: CraftingPanel = add_node(CraftingPanel.new()) as CraftingPanel
+	var bench: Crafting.StationAt = Crafting.StationAt.new()
+	bench.kind = Crafting.RELIC
+	bench.rect = Rect2i(10, 10, 2, 1)
+	var progress: WorldProgress = WorldProgress.new()
+	progress.raise_altar()
+	panel.progress = progress
+	var relics: Inventory = inv_with([[Config.SAINT_RELIC, 1], [&"ingot_copper", 2], [&"planks", 2], [&"log", 3]])
+	panel.open_for(bench, relics, "paladin")
+	var r: Crafting.Recipe = panel.selected_recipe()
+	check(r != null and r.upgrade == Config.ALTAR_UPGRADE2, "the relic bench opens on the saint's relic's upgrade: %s" % (r.id if r != null else "none"))
+	progress.raise_altar()  # tier 2: that upgrade is done
+	panel.open_for(bench, relics, "paladin")
+	r = panel.selected_recipe()
+	check(r != null and not r.is_upgrade() and Crafting.refusal(r, "paladin", relics, progress).is_empty(), "once it is done, a row it can make")
+	var table: Crafting.StationAt = Crafting.StationAt.new()
+	table.kind = Crafting.ALCHEMY
+	table.rect = Rect2i(10, 10, 1, 1)
+	var herbs: Inventory = inv_with([[&"wild_healing", 13, ItemDB.Grade.FINE]])
+	panel.open_for(table, herbs, "herbalist")
+	r = panel.selected_recipe()
+	check(r != null and r.out_grade == ItemDB.Grade.FINE and r.output == &"potion_healing", "fine herbs: the fine potion's row")
+	var none: Inventory = inv_with([[&"wild_healing", 1]])
+	panel.open_for(table, none, "herbalist")
+	check_eq(panel.selected, 0, "nothing to make: the first row")
+	panel.close()
 
 
 static func inv_with(items: Array) -> Inventory:

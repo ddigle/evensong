@@ -3736,7 +3736,7 @@ func _check_m7_panels() -> void:
 	var cp: CraftingPanel = hud.crafting
 	var want2: Dictionary[Vector2i, Color] = {}
 	var n_in: int = 3
-	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3 + 3 + UiText.width("성물 제작대")  # 2-3: and its widest name
+	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3 + 3 + UiText.width("성물 제작대") + 3  # 2-3: and its widest name (playtest 12-11: and 3 px)
 	var pr: Rect2i = cp.panel_rect()
 	var layout_ok: bool = pr.size.x == width and pr.end.x == view.x - 4 and pr.position.y == 4
 	_frame_pixels(want2, pr, Hud.FRAME_DARK)

@@ -204,6 +204,16 @@ func _check_fits() -> void:
 			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
 			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
 				"its warning" if warns else "where it goes"])
+	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
+	var fine: Inventory = Inventory.new()
+	fine.add(&"wild_healing", 13, ItemDB.Grade.FINE)
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.output != &"potion_healing":
+			continue
+		var pc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", fine, known)
+		check_eq(pc.says(NamesKo.ONLY_FINE), r.out_grade == ItemDB.Grade.COMMON, "the %s card says the fine row is the one to make" % r.id)
+		var ph: int = _card_fits(pc, "recipe %s with fine herbs" % r.id)
+		check(InfoCard.MARGIN + ph <= HEAD_Y, "and it ends over the player's head: %d px" % ph)
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		beside = maxi(beside, _card_fits(InfoCard.of_entry(row, Collection.new()), "an entry"))
 	# Playtest 12-11: every skill says what it does, and every slot's card fits.
@@ -227,7 +237,7 @@ func _check_fits() -> void:
 		var n: int = 1
 		for r: Crafting.Recipe in rows:
 			n = maxi(n, CraftingPanel.inputs_shown(r))
-		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows)
+		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows) + CraftingPanel.NAME_PAD_RIGHT
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
 	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding

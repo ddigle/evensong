@@ -180,6 +180,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			UiText.INK if have >= i.count else BAD])
 	if block.size() > 0:
 		c.blocks.append(block)
+	for i: Crafting.Ingredient in r.inputs:  # playtest 12-11 (craft-4): the herbs held are of the other row's grade
+		if i.grade == ItemDB.Grade.COMMON and Crafting.have_input(inv, i) < i.count and inv.count_of(i.item, ItemDB.Grade.FINE) > 0:
+			c.line(NamesKo.ONLY_FINE, UiText.DIM)
+			break
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)

@@ -52,6 +52,8 @@ const SKILL_ROW_GAP: int = 2
 const MORE_H: int = 12
 const MORE_UP: String = "▲ %d"
 const MORE_DOWN: String = "▼ %d"
+## PROVISIONAL (playtest 12-11, craft-4): px kept right of the widest name, so the selected row's gold frame does not touch it.
+const NAME_PAD_RIGHT: int = 3
 
 var inventory: Inventory
 var class_id: String = ""
@@ -85,6 +87,9 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
 	refresh()
+	selected = first_pick()
+	_keep_in_view()
+	queue_redraw()
 
 
 func close() -> void:
@@ -108,6 +113,22 @@ func refresh() -> void:
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
 	_keep_in_view()
 	queue_redraw()
+
+
+## Playtest 12-11 (craft-4): the row the panel opens on: the first altar upgrade whose relic is in the bag and that has not raised the altar yet
+## (its tier not passed), else the first row that may be made now, else the first.
+func first_pick() -> int:
+	for i: int in recipes.size():
+		var r: Crafting.Recipe = recipes[i]
+		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
+			continue
+		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface)
+		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
+			return i
+	for i: int in recipes.size():
+		if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty():
+			return i
+	return 0
 
 
 func move_selection(step: int) -> void:
@@ -188,7 +209,7 @@ static func panel_rect_for(view: Vector2i, rows: int, n: int = 1) -> Rect2i:
 ## 2-3: wide enough for the rows' names and the station's.
 func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
-	var w: int = r.size.x + (NAME_GAP + names_width(recipes) if not recipes.is_empty() else 0)
+	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
 		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
