@@ -390,6 +390,14 @@ func _check_shut_out(main: Main) -> void:
 		fight.blow(0, p.get_instance_id(), false)
 		main._say_shut_out()
 		check_eq(main.hud.refused_now(), "" if again else words, "a pillar, %s" % ("the mark alone the next time" if again else "once"))
+	# A miner beside a pillar an ally's shot marked: only a blow of his that does not count there is spoken of.
+	var miner: Player = Player.new()
+	miner.setup(p.data, "miner", p.sim_position)
+	add_node(miner)
+	for item: StringName in [&"pickaxe", &"pickaxe_t1", Skills.GROUND_SLAM, &"bow"]:
+		miner.action_item = item
+		fight.pillars[0].refused_ticks = Config.PILLAR_REFUSED_SHOW_TICKS
+		check_eq(RequestHint.shut_out(miner, null, fight, reach)[1], "pillar" if item == &"bow" else "", "a miner's %s" % item)
 	p.action_anim = -1
 	main.travel(Config.MAP_SURFACE)
 
