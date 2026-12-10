@@ -645,7 +645,7 @@ func _draw_text() -> void:
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
 			y -= UiText.LINE + 1
-		if not refused_now().is_empty():
+		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			var at: Vector2i = refused_at(inventory.hotbar_size, view)
 			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
@@ -758,7 +758,7 @@ static func _subject(c: InfoCard.Content) -> String:
 
 
 ## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
-## grid's. A refusal while a panel is open is the card's last line.
+## grid's. A refusal while a panel is open is the card's last line (playtest 12-11: also under a skill's card, which would cover its line).
 func _refresh_card() -> void:
 	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
 	if picked != _selected_seen:
@@ -768,7 +768,7 @@ func _refresh_card() -> void:
 	var c: InfoCard.Content = card_now()
 	if _subject(c) != _refused_on:
 		_refused_until = 0
-	var why: String = refused_now() if open or collection.is_open() else ""
+	var why: String = refused_now() if open or collection.is_open() or skill_slot_at(hover_point) >= 0 else ""
 	if not why.is_empty():
 		if c == null:
 			c = InfoCard.Content.new()

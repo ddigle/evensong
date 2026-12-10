@@ -414,6 +414,11 @@ func _check_hud() -> void:
 	hud._refresh_card()
 	check(hud.card.visible and hud.card.rect.end.y <= Hud.skill_text_at(p.inventory.hotbar_size, view).y and hud.card.rect.end.x <= view.x,
 		"over the skill row, on the screen: %s" % hud.card.rect)
+	# Playtest 12-11 integration: a refusal then (F's long words) is the card's last line, as beside a panel: the card would cover its line.
+	hud.refuse(full)
+	hud._refresh_card()
+	check(hud.card.content.says(full), "a refusal under a skill's card: its last line")
+	hud._refused_until = 0
 	hud.set_open(true)
 	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.CHOICE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	var choice: InfoCard.Content = hud.card_now()
