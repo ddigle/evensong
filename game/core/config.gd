@@ -245,7 +245,8 @@ const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
-## frame never comes; a skill's cost stays spent). 0 = at any time; -1 = never (the M4 rule: no dash during an action).
+## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
+## 0 = at any time; -1 = never (the M4 rule: no dash during an action).
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
 ## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
@@ -391,6 +392,9 @@ const SHRINE_STOPS_SPAWNS: bool = true
 const BODY_HIT_RADIUS_PX: float = 8.0
 const SHOT_DRAW_LIFT_PX: int = 12
 const BODY_HIT_HEIGHT_PX: float = 28.0
+## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
+## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
+const PICK_POINT_INSET_PX: float = 1.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 

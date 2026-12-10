@@ -893,6 +893,7 @@ func _check_zeal_fight() -> void:
 	var arc: NetMember = r.s.members[2]
 	arc.player.take_hit(Config.PLAYER_HP_MAX * 2)
 	var ac: Client = r.clients[1]
+	_tick(r, 2 * r.delay + 4)  # its machine shows it down: F pressed before that is no give-up (Player.make_frame)
 	ac.action = holding_f()
 	guard = 0
 	while arc.player.vitals.life != Vitals.Life.DEAD and guard < Config.GIVE_UP_HOLD_TICKS + 120:

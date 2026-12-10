@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_spawn_never_in_light()
 	_check_spawner()
 	_check_shrine()
+	_check_marked_shrine()
 	_check_emptied()
 	await _check_main()
 	for n: Node in _nodes:
@@ -370,6 +371,47 @@ func _check_edge_sniping(data: WorldData) -> void:
 			"hit every %d ticks from inside the light while it waits (%d hits): it still walks home %d ticks after it began watching (wait %d)" % [
 			every, hits, left_at - watch_start, Arena.edge_wait_ticks()])
 		check_eq(p.vitals.hp, Config.PLAYER_HP_MAX, "the player inside was never hurt")
+
+
+## The marker's promise: from right below the shrine, a real click (or key 2) with the mouse anywhere on it hits it whenever the marked
+## tile is one of its own, also with the mouse on its lower rows, level with or below where the aim starts (Combat.aim_origin).
+func _check_marked_shrine() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var rect: Rect2i = a.shrine_rect()
+	var top: Vector2 = Vector2(rect.position * Config.TILE)
+	for row: Array in [["paladin", &"sword"], ["miner", &"pickaxe"], ["herbalist", &"sickle"], ["paladin", Skills.CRUSHING_BLOW]]:
+		var class_id: String = row[0]
+		var item: StringName = row[1]
+		var skill: bool = Skills.is_skill(item)
+		var p: Player = player(d, class_id, Vector2(FixtureView.foot_of(rect).x, rect.end.y * Config.TILE + Config.FEET_HEIGHT))
+		p.skills_on = true
+		p.inventory.add(Combat.class_weapon(class_id), 1)
+		p.action_impact.connect(func(id: StringName, _anim: int, _cell: Vector2i) -> void:
+			if skill:
+				Skills.land(p, id, a, [p] as Array[Player])
+			else:
+				a.player_attack(p, id, p.action_aim))
+		var marked: int = 0
+		var missed: PackedStringArray = []
+		for feet_y: float in [4.0, 8.0]:
+			for y: int in range(4, rect.size.y * Config.TILE, 8):
+				for x: int in range(4, rect.size.x * Config.TILE, 12):
+					p.teleport(Vector2(p.sim_position.x, rect.end.y * Config.TILE + feet_y))
+					p.skills.cooldowns.fill(0)
+					a.shrine_hp = Config.SHRINE_HP
+					for t: int in 90:
+						p.begin_tick()
+						p.tick_controls(Vector2i.ZERO, top + Vector2(x, y), true, t == 0 and not skill, false, TICK, false, false, false,
+							Skills.Slot.WEAPON if t == 0 and skill else -1)
+						if t > 0 and p.action_anim < 0:
+							break
+					if rect.has_point(p.action_cell):
+						marked += 1
+						if a.shrine_hp == Config.SHRINE_HP:
+							missed.append("%d,%d from %d" % [x, y, feet_y])
+		check(marked >= 20 and missed.is_empty(), "%s %s: %d of %d presses with the marker on the shrine missed it (%s)" % [class_id, item,
+			missed.size(), marked, "; ".join(missed)])
 
 
 ## M4-fix (README "M4-fix 빈 지도"): an arena its last player left (idle_tick after a step) empties once: an
@@ -752,6 +794,15 @@ func _check_main() -> void:
 	_swing(main, p, Arena.spawn_feet(floor_cell) - Vector2(0, 6))
 	check(foe.hp < Config.HERETIC_HP, "aimed at open floor with a heretic there: it hits the heretic")
 	check_eq(data.content_hash(), wall_hash, "and mines nothing")
+	# The heretic right beside him in the row under the wall, the mouse on its body (drawn over the wall's face: the marked tile is the
+	# wall's): the blow is the heretic's, the wall keeps its hits. Past it at the wall (the first swing above) it mines.
+	foe.pos = p.sim_position + Vector2(16.0 * signf(foe.pos.x - p.sim_position.x), 0)
+	for at: Vector2 in [Combat.body_centre(foe.pos), foe.pos - Vector2(0, Config.BODY_HIT_HEIGHT_PX - 4.0)]:
+		foe.hp = Config.HERETIC_HP
+		foe.pos = Vector2(foe.pos.x, p.sim_position.y)
+		_swing(main, p, at)
+		check(Walls.owner_of(data, p.action_cell) != Walls.NO_CELL, "setup: the marked tile is the wall's (%s)" % p.action_cell)
+		check(foe.hp < Config.HERETIC_HP and data.content_hash() == wall_hash, "the pickaxe pointed at the heretic beside him hits it, not the wall behind it")
 
 
 func _swing(main: Main, p: Player, mouse: Vector2) -> void:

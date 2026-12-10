@@ -671,8 +671,15 @@ func _check_main() -> void:
 	var r: Rect2i = west_rect(data, was)
 	var stand: Vector2i = Vector2i(r.position.x + 1, r.end.y)
 	p.teleport(feet_in(stand))
-	_tick(main, p, centre_of(stand + Vector2i(0, -1)), 1, true)
+	# A real click: the button stays down a few ticks after the press. It is the altar's alone, no swing (the sword is selected).
+	for i: int in 6:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, centre_of(stand + Vector2i(0, -1)), true, i == 0, true, TICK)
+		main.step_altar_hold(p)
 	check(data.altar_rect == r and not p.carrying_altar and not p.altar_mark.visible, "a click put it down there")
+	check_eq(p.action_anim, -1, "and the button still down swings nothing")
+	_tick(main, p, centre_of(stand + Vector2i(0, -1)), 1, false)
+	check(p.make_frame(Vector2i.ZERO, centre_of(stand + Vector2i(0, -1)), true, true, true).anim >= 0, "let go, the next click does")
 	check(not ghost.visible, "the ghost is gone")
 	check(main.world.altar != null and main.world.lighting.altar_light.position == AltarMove.centre_px(r), "its node and light there")
 	check_eq(main.altar_moves, 1, "one move")

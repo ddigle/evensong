@@ -180,6 +180,7 @@ func run() -> Array[String]:
 	await _check_revives()
 	await _check_death_bag()
 	await _check_shrine_and_maps()
+	await _check_pick_points()
 	await _check_late_join_mid_fight()
 	await _check_four_fight()
 	await _check_telegraph_window()
@@ -926,6 +927,43 @@ func _check_shrine_and_maps() -> void:
 		WorldData.PLACEABLE_SHRINE_BROKEN) == rect.size.x * rect.size.y, "a later arrival got the broken shrine in its map snapshot")
 	check_eq(upr.combat.latest_hash(), r.host.combat_hash(Config.MAP_DUNGEON), "and the dungeon's heretics as the host has them")
 	check_prediction("shrine breaker", a)
+	_free_rig(r)
+
+
+## The client miner under a north wall, a heretic 16 px east, the mouse on its body (the marked tile is the wall's): the host gives the blow
+## to the heretic; the mouse on the wall it mines.
+func _check_pick_points() -> void:
+	var r: Rig = _rig("cleric")
+	await await_frames(1)
+	var d: WorldData = r.dungeon.data
+	var c: Client = _join(r, 101, "miner")
+	var m: NetMember = hm(r, c)
+	r.host.move_to_map(m, Config.MAP_DUNGEON)
+	var at: Vector2i = Walls.NO_CELL
+	var home: Vector2i = Aim.feet_cell(m.player.sim_position)
+	for i: int in 81:
+		var t: Vector2i = home + Vector2i(i % 9 - 4, i / 9 - 4)
+		if Walls.is_face(d, t + Vector2i(0, -1)) and Walls.is_face(d, t + Vector2i(1, -1)) and not Movement.is_blocked(d, t) \
+				and not Movement.is_blocked(d, t + Vector2i(1, 0)) and Walls.hardness(d, t + Vector2i(0, -2)) <= Config.HARDNESS_CAP_MINER:
+			at = t
+			break
+	if not check(at != Walls.NO_CELL, "a spot under a wall near the arrival point"):
+		return
+	m.player.teleport(Arena.spawn_feet(at))
+	_tick(r, 12)
+	var foe: HereticSim = r.host.arenas[Config.MAP_DUNGEON].spawn_heretic(m.player.sim_position + Vector2(16, 0))
+	foe.stun_ticks = 6000
+	var before: String = d.content_hash()
+	for wall: bool in [false, true]:
+		foe.hp = Config.HERETIC_HP
+		foe.pos = m.player.sim_position + Vector2(16, 0)
+		c.action = swing_at(Combat.body_centre(foe.pos) if not wall else m.player.sim_position - Vector2(0, 24))
+		_tick(r, 2)
+		c.action = null
+		_tick(r, PlayerSim.action_ticks(RigData.Anim.PICKAXE) + 12)
+		check(Walls.owner_of(d, m.player.action_cell) != Walls.NO_CELL, "setup: the marked tile is the wall's (%s)" % m.player.action_cell)
+		check_eq([foe.hp < Config.HERETIC_HP, d.content_hash() != before], [not wall, wall],
+			"the mouse on the %s: [the heretic hit, the wall mined]" % ["wall" if wall else "heretic"])
 	_free_rig(r)
 
 

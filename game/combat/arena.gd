@@ -1450,12 +1450,33 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 				if o != p and Combat.melee_hits(data, p.sim_position, dir, o.sim_position, a.reach, a.arc_deg):
 					o.take_hit(dmg)
 		var rect: Rect2i = shrine_rect()
-		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg):
+		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg, p.action_cell):
 			edits.append_array(damage_shrine(dmg))
-		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, dmg))  # 2-3
+		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, dmg, p.action_cell))  # 2-3
 		return edits
 	_let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot)
 	return edits
+
+
+## PROVISIONAL (not in docs; narrows M4a's "a pickaxe aimed at a wall hits nobody"): pickaxe `item` of player `p`, its marked tile a wall's,
+## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at): it attacks instead of mining.
+## A figure is drawn 28 px over its feet, so beside the miner under a wall the mouse on its body marks the wall's tile.
+func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
+	var a: Combat.Attack = Combat.attack_for(item)
+	if a == null:
+		return false
+	var from: Vector2 = p.sim_position
+	var dir: Vector2 = Combat.aim_vector(aim)
+	for h: HereticSim in heretics:
+		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, a.arc_deg) \
+				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+			return true
+	for c: CreatureSim in hunted():
+		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, a.arc_deg) \
+				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+			return true
+	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
+		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
 
 
 ## A shot of player `p` leaves its body point along aim code `aim` (M4a; M9a: also a skill's). Returns it.
@@ -1721,9 +1742,9 @@ func melee_skill(p: Player, aim: int, damage: int, reach: float, arc_deg: float,
 			boss.slow(slow_pct, slow_ticks)
 		edits.append_array(boss.take_edits())
 	var rect: Rect2i = shrine_rect()
-	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg):
+	if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, reach, arc_deg, p.action_cell):
 		edits.append_array(damage_shrine(damage))
-	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage))  # 2-3
+	edits.append_array(_melee_ash_shrines(p.sim_position, dir, reach, arc_deg, damage, p.action_cell))  # 2-3
 	var b: Burst = add_burst(kind, p.sim_position, reach, 0, p.get_instance_id())
 	b.aim = posmod(aim, Combat.AIM_STEPS)
 	b.arc_deg = arc_deg
@@ -2204,12 +2225,13 @@ func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 
 ## 2-3: a melee arc from feet `from` along `dir` (`reach` px, `arc_deg`) on every standing small shrine it reaches with nothing between
 ## (Combat.melee_hits_rect, the dungeon shrine's rule): `amount` each. Returns the edits (a shrine breaking).
-func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: float, amount: int) -> Array[EditLog.WorldEdit]:
+func _melee_ash_shrines(from: Vector2, dir: Vector2, reach: float, arc_deg: float, amount: int,
+		marked: Vector2i = Walls.NO_CELL) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	if not _spreading():
 		return edits
 	for i: int in spread.standing_shrines():
-		if Combat.melee_hits_rect(data, from, dir, spread.sources[i].rect, reach, arc_deg):
+		if Combat.melee_hits_rect(data, from, dir, spread.sources[i].rect, reach, arc_deg, marked):
 			edits.append_array(damage_ash_shrine(i, amount))
 	return edits
 

@@ -658,6 +658,28 @@ func _check_main() -> void:
 	main.hud.set_open(true)
 	main.hud.armor_clicked.emit()
 	check(q.inventory.armor == null and q.inventory.count_of(&"armor_t1") == 1, "the armour slot click: taken off")
+	# The real mouse: the click on the slot is the HUD's alone. Not the held item's: the piece is not put back on (it lands in the
+	# selected, empty slot it was worn from), no potion is drunk; the next click in the world is the player's again.
+	q.local_input = true
+	for what: StringName in [&"", &"potion_healing"]:
+		Gear.equip(q.inventory, aslot)
+		q.vitals.hp = 40
+		if not what.is_empty():
+			q.inventory.add(what, 2)
+		check(q.inventory.armor != null and q.inventory.selected == aslot, "setup: worn, '%s' selected" % what)
+		await _mouse_click(Vector2(Hud.armor_slot_origin(q.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
+		check(q.inventory.armor == null and q.inventory.count_of(&"armor_t1") == 1, "a real click on the armour slot: off, and it stays off ('%s' selected)" % what)
+		check(q.action_anim < 0 and q.inventory.count_of(&"potion_healing") == (0 if what.is_empty() else 2), "and nothing was used")
+	await _mouse_click(Vector2(60, 60))
+	check_eq(q.action_item, &"potion_healing", "a click in the world after it: the potion is drunk")
+	q.local_input = false
+	for t: int in 120:
+		q.begin_tick()
+		q.step_frame(NetProtocol.InputFrame.new(), TICK)
+	q.inventory.remove(aslot, 2)
+	for i3: int in q.inventory.size():
+		if q.inventory.stack_at(i3) != null and q.inventory.stack_at(i3).id == &"armor_t1" and i3 != aslot:
+			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
@@ -672,6 +694,24 @@ func _check_main() -> void:
 			sword = s
 	check(sword != null and sword.durability == 96, "and wore 120 -> 96")
 	check_eq(q.inventory.count_of(&"stone_a"), 3, "the stones: half in the bag (M4a)")
+
+
+## A left click at view px `at` through the engine's input: the mouse there, the button down for a few ticks, then up.
+func _mouse_click(at: Vector2) -> void:
+	var w: Vector2 = Aim.view_margin(tree.root.size) + at * float(Aim.view_scale(tree.root.size))
+	var m: InputEventMouseMotion = InputEventMouseMotion.new()
+	m.position = w
+	m.global_position = w
+	Input.parse_input_event(m)
+	for down: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = w
+		e.global_position = w
+		Input.parse_input_event(e)
+		for i: int in 4:
+			await tree.physics_frame
 
 
 ## main.tscn offline, the dungeon: the tier-1 pickaxe mines exactly as the pickaxe (the same swings give the same world)

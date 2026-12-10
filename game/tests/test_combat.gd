@@ -290,6 +290,18 @@ func _check_down_and_death() -> void:
 		t_now[0] = 1000 + t
 		tick(q, frame(Vector2i.ZERO, false, true))
 	check(gave.size() == 1 and q.vitals.life == Vitals.Life.DEAD, "holding F GIVE_UP_HOLD_TICKS gives up (dies) (%s)" % [gave])
+	# F already held for something else (a revive, the altar's lift) when the hit comes is no give-up: only a new press is.
+	var r: Player = player(d, "archer", feet(Vector2i(10, 5)))
+	for t: int in Config.GIVE_UP_HOLD_TICKS * 2 + 10:
+		if t == 10:
+			r.take_hit(Config.PLAYER_HP_MAX)
+		r.begin_tick()
+		r.tick_controls(Vector2i.ZERO, r.sim_position, false, false, false, TICK, false, true)
+	check_eq(r.vitals.life, Vitals.Life.DOWN, "F held since before going down: still down, others can revive it")
+	for t: int in Config.GIVE_UP_HOLD_TICKS + 1:
+		r.begin_tick()
+		r.tick_controls(Vector2i.ZERO, r.sim_position, false, false, false, TICK, false, t > 0)
+	check_eq(r.vitals.life, Vitals.Life.DEAD, "let go and held again: it gives up")
 
 
 func _check_revive() -> void:
