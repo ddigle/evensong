@@ -318,6 +318,17 @@ func _check_hud() -> void:
 	check(hud.effect_words(p, EffectMarks.Kind.WARD).contains("50%"), "a new effect says its number: %s" % hud.effect_words(p, EffectMarks.Kind.WARD))
 	hud._effect_since[EffectMarks.Kind.WARD] = -Hud.EFFECT_WORDS_MS - 1
 	check_eq(hud.effect_words(p, EffectMarks.Kind.WARD), NamesKo.effect(EffectMarks.Kind.WARD), "later only its name")
+	# Playtest 12-11 (together-11): a stronger zeal over a weaker one (a prayer's over a meditation's) says its number again; a weaker not.
+	hud._effect_since[EffectMarks.Kind.ZEAL] = -Hud.EFFECT_WORDS_MS - 1
+	hud.effects_key()
+	check_eq(hud.effect_words(p, EffectMarks.Kind.ZEAL), NamesKo.effect(EffectMarks.Kind.ZEAL), "an old zeal: its name")
+	p.skills.zeal_pct = 23
+	hud.effects_key()
+	check(hud.effect_words(p, EffectMarks.Kind.ZEAL).contains("23%"), "a stronger one: its number again (%s)" % hud.effect_words(p, EffectMarks.Kind.ZEAL))
+	hud._effect_since[EffectMarks.Kind.ZEAL] = -Hud.EFFECT_WORDS_MS - 1
+	p.skills.zeal_pct = 5
+	hud.effects_key()
+	check_eq(hud.effect_words(p, EffectMarks.Kind.ZEAL), NamesKo.effect(EffectMarks.Kind.ZEAL), "a weaker one: no")
 	_check_notes(hud)
 
 

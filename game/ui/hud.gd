@@ -214,6 +214,8 @@ var _refused_until: int = 0
 ## What the card told of when it was said (_subject): over another thing the line would be wrong, so it goes.
 var _refused_on: String = ""
 var _effect_since: Dictionary[int, int] = {}
+## Playtest 12-11: each effect's percent at the last look (a stronger one starts its words over).
+var _effect_pct: Dictionary[int, int] = {}
 ## M10a: the prayer's prompt for the local player (Main sets it every tick): the direction its open turn wants (Prayer.Dir, -1 =
 ## none) and the window's ticks left.
 var prayer_dir: int = -1
@@ -864,10 +866,13 @@ func effects_key() -> String:
 	for kind: int in _effect_since.keys():
 		if not kinds.has(kind):
 			_effect_since.erase(kind)
+			_effect_pct.erase(kind)
 	var parts: PackedStringArray = []
 	for kind: int in kinds:
-		if not _effect_since.has(kind):
-			_effect_since[kind] = Time.get_ticks_msec()
+		var pct: int = effect_pct(player, kind)
+		if not _effect_since.has(kind) or pct > _effect_pct.get(kind, pct):
+			_effect_since[kind] = Time.get_ticks_msec()  # playtest 12-11 (together-11): a stronger one (a prayer's zeal over a meditation's) is new
+		_effect_pct[kind] = pct
 		parts.append("%d:%d:%s" % [kind, effect_bar(player, kind), effect_words(player, kind)])
 	return "/".join(parts)
 
