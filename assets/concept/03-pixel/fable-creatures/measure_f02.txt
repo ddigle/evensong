@@ -34,11 +34,11 @@ hare        north run  2  12x16 top  0 bottom 15 area 140  same 100% (0, -2)  he
 hare        north run  3  12x15 top  0 bottom 14 area 130  same 100% (0, -2)  head 100% (0, -2)  torso 100% (0, -2)
 hare        north run  4  12x14 top  2 bottom 15 area 126  same  90% (0, 0)  head 100% (0, 0)  torso  83% (0, 0)
 hare        north run  5  12x13 top  3 bottom 15 area 120  same  85% (0, 1)  head 100% (0, 1)  torso  86% (0, 0)
-deer        south walk 0  14x21 top  7 bottom 27 area 171  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
-deer        south walk 1  14x21 top  7 bottom 27 area 172  same  69% (0, 1)  head 100% (0, 1)  torso  89% (-1, 0)
+deer        south walk 0  14x21 top  7 bottom 27 area 169  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
+deer        south walk 1  14x21 top  7 bottom 27 area 170  same  69% (0, 1)  head 100% (0, 1)  torso  89% (-1, 0)
 deer        south walk 2  14x22 top  6 bottom 27 area 178  same  71% (0, 0)  head 100% (0, 0)  torso  93% (-1, 0)
-deer        south walk 3  14x21 top  7 bottom 27 area 171  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
-deer        south walk 4  14x21 top  7 bottom 27 area 172  same  69% (0, 1)  head 100% (0, 1)  torso  89% (1, 0)
+deer        south walk 3  14x21 top  7 bottom 27 area 169  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
+deer        south walk 4  14x21 top  7 bottom 27 area 170  same  69% (0, 1)  head 100% (0, 1)  torso  89% (1, 0)
 deer        south walk 5  14x22 top  6 bottom 27 area 178  same  71% (0, 0)  head 100% (0, 0)  torso  93% (1, 0)
 deer        east  walk 0  22x23 top  5 bottom 27 area 232  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
 deer        east  walk 1  22x22 top  6 bottom 27 area 227  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
@@ -53,8 +53,8 @@ deer        north walk 3  14x21 top  7 bottom 27 area 168  same 100% (0, 1)  hea
 deer        north walk 4  14x21 top  7 bottom 27 area 168  same  68% (0, 1)  head 100% (0, 1)  torso  91% (1, 0)
 deer        north walk 5  14x22 top  6 bottom 27 area 172  same  70% (1, 0)  head 100% (0, 0)  torso  95% (1, 0)
 deer        south run  0  14x20 top  8 bottom 27 area 172  same 100% (0, 2)  head 100% (0, 2)  torso 100% (0, 2)
-deer        south run  1  14x20 top  6 bottom 25 area 168  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
-deer        south run  2  14x21 top  4 bottom 24 area 174  same 100% (0, -2)  head 100% (0, -2)  torso 100% (0, -2)
+deer        south run  1  14x19 top  6 bottom 24 area 164  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
+deer        south run  2  14x20 top  4 bottom 23 area 170  same 100% (0, -2)  head 100% (0, -2)  torso 100% (0, -2)
 deer        south run  3  14x21 top  5 bottom 25 area 175  same  85% (0, -1)  head 100% (0, -1)  torso  86% (0, -2)
 deer        south run  4  14x21 top  7 bottom 27 area 178  same  85% (0, 1)  head 100% (0, 1)  torso  86% (0, 0)
 deer        south run  5  14x20 top  8 bottom 27 area 172  same 100% (0, 2)  head 100% (0, 2)  torso 100% (0, 2)
@@ -106,11 +106,11 @@ lamp_fox    north run  2  19x20 top  3 bottom 22 area 222  same  80% (0, -1)  he
 lamp_fox    north run  3  19x19 top  3 bottom 21 area 210  same  97% (0, -1)  head 100% (0, -1)  torso  95% (0, -1)
 lamp_fox    north run  4  19x19 top  4 bottom 22 area 214  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
 lamp_fox    north run  5  19x18 top  5 bottom 22 area 212  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
-silver_stag south walk 0  18x30 top  6 bottom 35 area 324  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
-silver_stag south walk 1  18x30 top  6 bottom 35 area 324  same  83% (0, 1)  head 100% (0, 1)  torso  76% (-1, 0)
+silver_stag south walk 0  18x30 top  6 bottom 35 area 322  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
+silver_stag south walk 1  18x30 top  6 bottom 35 area 322  same  83% (0, 1)  head 100% (0, 1)  torso  76% (-1, 0)
 silver_stag south walk 2  18x31 top  5 bottom 35 area 335  same  85% (0, 0)  head 100% (0, 0)  torso  77% (-1, 0)
-silver_stag south walk 3  18x30 top  6 bottom 35 area 324  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
-silver_stag south walk 4  18x30 top  6 bottom 35 area 324  same  83% (0, 1)  head 100% (0, 1)  torso  76% (1, 0)
+silver_stag south walk 3  18x30 top  6 bottom 35 area 322  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
+silver_stag south walk 4  18x30 top  6 bottom 35 area 322  same  83% (0, 1)  head 100% (0, 1)  torso  76% (1, 0)
 silver_stag south walk 5  18x31 top  5 bottom 35 area 335  same  85% (0, 0)  head 100% (0, 0)  torso  77% (1, 0)
 silver_stag east  walk 0  22x31 top  5 bottom 35 area 332  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
 silver_stag east  walk 1  22x30 top  6 bottom 35 area 328  same 100% (0, 1)  head 100% (0, 1)  torso 100% (0, 1)
@@ -125,8 +125,8 @@ silver_stag north walk 3  18x30 top  6 bottom 35 area 332  same 100% (0, 1)  hea
 silver_stag north walk 4  18x30 top  6 bottom 35 area 329  same  81% (0, 1)  head 100% (0, 1)  torso  78% (1, 0)
 silver_stag north walk 5  18x31 top  5 bottom 35 area 337  same  82% (0, 0)  head 100% (0, 0)  torso  78% (1, 0)
 silver_stag south run  0  18x29 top  7 bottom 35 area 326  same 100% (0, 2)  head 100% (0, 2)  torso 100% (0, 2)
-silver_stag south run  1  18x29 top  5 bottom 33 area 318  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
-silver_stag south run  2  18x30 top  3 bottom 32 area 326  same 100% (0, -2)  head 100% (0, -2)  torso 100% (0, -2)
+silver_stag south run  1  18x28 top  5 bottom 32 area 314  same 100% (0, 0)  head 100% (0, 0)  torso 100% (0, 0)
+silver_stag south run  2  18x29 top  3 bottom 31 area 322  same 100% (0, -2)  head 100% (0, -2)  torso 100% (0, -2)
 silver_stag south run  3  18x30 top  4 bottom 33 area 332  same  86% (0, -1)  head 100% (0, -1)  torso  74% (0, -2)
 silver_stag south run  4  18x30 top  6 bottom 35 area 336  same  86% (0, 1)  head 100% (0, 1)  torso  74% (0, 0)
 silver_stag south run  5  18x29 top  7 bottom 35 area 326  same 100% (0, 2)  head 100% (0, 2)  torso 100% (0, 2)
@@ -194,11 +194,11 @@ ash_owl     run  south same  84/ 87 head 100/100 torso  72/ 78   east same  70/ 
 the steps: px changed per frame in the lowest 6 rows, the highest lift of the left / right foot (south, north); the standing feet's middle
 hare        walk south  29 px lift 1/1 feet +0.0   east  40 px feet +0.0   north  29 px lift 1/1 feet +0.0
 hare        run  south  32 px lift 1/1   east  46 px   north  32 px lift 1/1
-deer        walk south  20 px lift 2/2 feet +0.0   east  58 px feet -2.0   north  17 px lift 3/3 feet +0.0
-deer        run  south  25 px lift 3/3   east  52 px   north  26 px lift 4/4
+deer        walk south  20 px lift 3/3 feet +0.0   east  58 px feet -2.0   north  17 px lift 3/3 feet +0.0
+deer        run  south  24 px lift 4/4   east  52 px   north  26 px lift 4/4
 lamp_fox    walk south  28 px lift 1/1 feet +0.0   east  38 px feet +0.0   north  20 px lift 1/1 feet +0.0
 lamp_fox    run  south  19 px lift 2/2   east  40 px   north  23 px lift 2/2
-silver_stag walk south  23 px lift 2/2 feet +0.0   east  58 px feet -1.0   north  21 px lift 3/3 feet +0.0
-silver_stag run  south  27 px lift 3/3   east  50 px   north  28 px lift 4/4
+silver_stag walk south  23 px lift 3/3 feet +0.0   east  58 px feet -1.0   north  21 px lift 3/3 feet +0.0
+silver_stag run  south  26 px lift 4/4   east  50 px   north  28 px lift 4/4
 ash_owl     walk south  48 px lift 1/1 feet +0.0   east  54 px feet -2.5   north  49 px lift 1/1 feet +0.0
 ash_owl     run  south  34 px lift 2/2   east  21 px   north  34 px lift 2/2

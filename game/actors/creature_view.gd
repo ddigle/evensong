@@ -112,8 +112,8 @@ const IDLE_STEP_TICKS: int = 12
 const IDLE_ID_STEPS: int = 7
 const PANT_STEP_TICKS: int = 9
 ## IMPL (f02): a creature that stops where that order (it runs on while the creature walks) is at frame 3 or 4 shows frame 2 for this many
-## looks first: the deer lowers its head instead of having it on the ground the moment it stops.
-const IDLE_LEAD_LOOKS: int = 8
+## ticks of its clock first: the deer lowers its head instead of having it on the ground the moment it stops.
+const IDLE_LEAD_TICKS: int = 8
 ## f02: what glows on each of those sheets (key: the sheet; the same cells), the rare kinds' only.
 const FABLE_GLOWS: Dictionary[Texture2D, Texture2D] = {
 	preload("res://art/fable/lamp_fox_f02_rotations.png"): preload("res://art/fable/lamp_fox_f02_rotations_glow.png"),
@@ -185,7 +185,7 @@ var frame: int = CreatureSim.STAND
 ## f02 (the new set): the frame is the run sheet's (it flees), and the idle sheet's frame a standing one shows (STAND: the standing picture).
 var running: bool = false
 var idle_frame: int = CreatureSim.STAND
-var _idle_lead: int = 0
+var _idle_lead_to: int = 0
 var hp_ratio: float = 1.0
 ## M11b: the ring's phase (-1 = no ring), the rope's far end from the feet (zero = no rope).
 var glow_phase: int = -1
@@ -378,11 +378,10 @@ func show_sim(c: CreatureSim) -> void:
 	running = ArtStyle.fable and c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
 	idle_frame = idle_of(c) if ArtStyle.fable else CreatureSim.STAND
 	if idle_frame != 3 and idle_frame != 4:
-		_idle_lead = 0
+		_idle_lead_to = 0
 	elif walked:
-		_idle_lead = IDLE_LEAD_LOOKS
-	if _idle_lead > 0:
-		_idle_lead -= 1
+		_idle_lead_to = c.clock + IDLE_LEAD_TICKS
+	if c.clock < _idle_lead_to:
 		idle_frame = 2
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var dead: bool = not c.alive()

@@ -244,7 +244,7 @@ def stag(face, f, anim):
         "pieces": [(body, (x, top + 16), "body", False), (head, (x, top), "head", False)],
         "hips": [(x + 5, top + 23), (x + 12, top + 23), (x + 7, top + 23), (x + 10, top + 23)],
         "near": ("w", "s"), "far": ("D", "D"), "hoof": "k", "hooves": 1, "wide": True, "belly": top + 24,
-        "back": 2, "walk": WALK_F["stag"][face], "wag": FLAT, "run": RUN_F["big"][face],
+        "back": 3 if s else 2, "walk": WALK_F["stag"][face], "wag": FLAT, "run": RUN_F["big"][face],
         "idle": [{}, {"head": (0, 1)}, {"feet": {0: 2}}, {"feet": {0: 4}}, {"feet": {0: 2}, "head": (0, 1)}, {"head": (0, 1)}]}, anim)
 
 
@@ -267,7 +267,7 @@ def deer(face, f, anim):
         "pieces": [(body, (x, top + 8 if not s else top + 9), "body", False), (head, (x, top), "head", False)],
         "hips": [(x + 4, top + 15), (x + 9, top + 15), (x + 5, top + 15), (x + 8, top + 15)],
         "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 17,
-        "back": 2, "walk": WALK_F["deer"][face], "wag": FLAT, "run": RUN_F["big"][face],
+        "back": 3 if s else 2, "walk": WALK_F["deer"][face], "wag": FLAT, "run": RUN_F["big"][face],
         "idle": graze([(P.DEER_F_HUMP, (x, top + 7), "body", False), (body, (x, top + 9), "body", False), (head, (x, top + 4), "head", False)],
                       [(body, (x, top + 9), "body", False), (P.DEER_F_HUMP, (x, top + 5), "body", False),
                        (P.DEER_S_DOWN, (x, top + 11), "head", False)]) if s else

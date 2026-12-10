@@ -582,9 +582,11 @@ func _check_fable_view() -> void:
 	c.walking = true
 	v.show_sim(c)
 	c.walking = false
-	for look: int in CreatureView.IDLE_LEAD_LOOKS + 1:
-		v.show_sim(c)
-		check_eq(v.idle_frame, 2 if look < CreatureView.IDLE_LEAD_LOOKS else 3, "fable deer: stopped, look %d" % look)
+	for tick: int in CreatureView.IDLE_LEAD_TICKS + 1:
+		c.clock = down * CreatureView.IDLE_STEP_TICKS + tick
+		for look: int in 2:  # the view is shown more than once a tick
+			v.show_sim(c)
+			check_eq(v.idle_frame, 2 if tick < CreatureView.IDLE_LEAD_TICKS else 3, "fable deer: stopped %d ticks ago" % tick)
 	c.stun_ticks = 5
 	v.show_sim(c)
 	check_eq(v.idle_frame, CreatureSim.STAND, "fable deer: stunned, it stands still")
