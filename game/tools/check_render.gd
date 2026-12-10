@@ -159,7 +159,7 @@ extends SceneTree
 ##            on his tile's middle 4 px above its bottom; then the evening on: for every facing and frame the prompt over him
 ##            (centred, its bottom 2 px above that cell's first opaque row, measured here) on its exact pixels (unshaded)
 ##            while his body darkens like a character's; taken away, nothing drawn.
-##   shop_panel (M8a) the shop panel over the open inventory (the chest panel's place and width; the money held in the header;
+##   shop_panel (M8a) the shop panel over the open inventory (the chest panel's place and width; 2-3: its name and the money held in the header;
 ##            eleven entries four a row: slot, icon, the stock always, a small coin and the price, ivory or rust when short; the
 ##            selected entry's gold frame; a sold-out entry's icon veiled), the sell marks over the inventory (the price a stack
 ##            fetches in gold top right, a stack not bought veiled), every opaque pixel on the layout written out here; then a
@@ -171,8 +171,8 @@ extends SceneTree
 ##            one (it differs from the bare world there) and gone from the old one, the client's fixtures equal its data; then
 ##            the shop panel each machine opens (the host's from its shop and its inventory, the client's from its world's
 ##            shop and the inventory an inventory message brought): the same pixels, the sold-out holy water veiled.
-##   skills_hud (M9a) the HUD's skill row for an archer, every opaque pixel on the layout written out here: the slots' frames (rust
-##            on the refused R slot), the icons from their character maps (the piercing arrow, the "not built yet" diamond on 2 and
+##   skills_hud (M9a) the HUD's skill row for an archer, every opaque pixel on the layout written out here: the slots' frames (2-3: a
+##            refused R key says why over the row, its frame stays), the icons from their character maps (the piercing arrow, the "not built yet" diamond on 2 and
 ##            R, the lock on the ash-black choice slot 3), the keys' glyphs 1 2 3 R with their shadows, the half-cooled slot's gold
 ##            sweep line (the icon pixels under the translucent veil darker), the resource bar's frame, its fill for 50 focus and the
 ##            ivory tick at the signature's minimum; then the herbalist's five herb pips of twelve; with skills off nothing there.
@@ -190,7 +190,7 @@ extends SceneTree
 ##            colours; a hurt prey has neither ring nor notch.
 ##   creatures (M11a; M11 creature art) every kind, direction (west = east mirrored), standing cell and six walk frames against the sheets
 ##            cut here, the corpse, the flash, the HP bar over the tallest cell, a stun's mark, darker at dusk.
-##   collection_panel (M11b) the panel half filled (the layout written out here): frames, the header's count, registered cells' pictures,
+##   collection_panel (M11b) the panel half filled (the layout written out here): frames, 2-3: the header's and the benefits' words, registered cells' pictures,
 ##            the others' silhouettes, the unit dots, the kills' pips, the benefit marks lit and dimmed, every opaque pixel on its place.
 ## Exit 0 = all ok, 1 = a mismatch (images saved to --out), 2 = run with --headless.
 
@@ -335,6 +335,18 @@ func _run() -> void:
 	print("EVENSONG_RENDER done %s failed_parts=%d window=%dx%d" % ["ok" if failed == 0 else "FAIL", failed,
 		root.size.x, root.size.y])
 	quit(0 if failed == 0 else 1)
+
+
+## 2-3: the pixels of `box` in text colour `c` (UiText draws Galmuri9 without smoothing: its ink is the colour itself, give or take the
+## rounding to 8 bits).
+func _ink(img: Image, box: Rect2i, c: Color) -> int:
+	var n: int = 0
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var got: Color = img.get_pixel(x, y)
+			if absi(got.r8 - c.r8) <= 1 and absi(got.g8 - c.g8) <= 1 and absi(got.b8 - c.b8) <= 1:
+				n += 1
+	return n
 
 
 ## Pastes `img` (RGBA8) with its top-left at `at` (opaque pixels only) into `dst`.
@@ -3724,7 +3736,7 @@ func _check_m7_panels() -> void:
 	var cp: CraftingPanel = hud.crafting
 	var want2: Dictionary[Vector2i, Color] = {}
 	var n_in: int = 3
-	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3
+	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3 + 3 + UiText.width("성물 제작대")  # 2-3: and its widest name
 	var pr: Rect2i = cp.panel_rect()
 	var layout_ok: bool = pr.size.x == width and pr.end.x == view.x - 4 and pr.position.y == 4
 	_frame_pixels(want2, pr, Hud.FRAME_DARK)
@@ -3775,16 +3787,20 @@ func _check_m7_panels() -> void:
 			free_want[q] = want2[q]
 	var bad_panel: int = _count_wrong(got2, free_want)
 	var bad_digit: int = _count_wrong(got2, digit_want)
+	var named: int = 0  # 2-3: the rows with their name right of the output slot
+	for i4: int in cp.recipes.size():
+		if cp.in_view(i4) and _ink(got2, Rect2i(cp.output_slot(i4).x + 18 + 5, cp.row_rect(i4).position.y, 40, 18), UiText.INK) > 15:
+			named += 1
 	if bad_panel > 0 or bad_digit > 0 or save_all:
 		_save(got2, "crafting_anvil_got.png")
 	var rows: int = cp.recipes.size()
 	root.remove_child(hud)
 	hud.free()
-	var line: String = "chest_pixels=%d chest_mismatches=%d chest_place=%s anvil_rows=%d three_input_rows=%d repair_rows=%d repair_default=%s repair_cost=%d cost_digit_mismatches=%d anvil_pixels=%d anvil_mismatches=%d width=%d" % [
+	var line: String = "chest_pixels=%d chest_mismatches=%d chest_place=%s anvil_rows=%d three_input_rows=%d repair_rows=%d repair_default=%s repair_cost=%d cost_digit_mismatches=%d anvil_pixels=%d anvil_mismatches=%d width=%d named=%d" % [
 		want.size(), bad_chest, str(chest_ok), rows, three_rows, repair_rows, str(repair_default), repair_cost, bad_digit,
-		free_want.size(), bad_panel, pr.size.x]
+		free_want.size(), bad_panel, pr.size.x, named]
 	if bad_chest == 0 and chest_ok and bad_panel == 0 and layout_ok and repair_rows == 1 and three_rows >= 1 and rows == 10 \
-			and repair_default and repair_cost == 2 and digit_want.size() == 11 and bad_digit == 0:
+			and repair_default and repair_cost == 2 and digit_want.size() == 11 and bad_digit == 0 and named >= 3:
 		print("EVENSONG_RENDER m7_panels ok %s" % line)
 	else:
 		_fail("m7_panels", line)
@@ -4269,8 +4285,9 @@ func _check_shop_panel() -> void:
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)
 	_frame_pixels(want, p, dark)
 	_frame_pixels(want, p.grow(-1), Hud.FRAME)
-	_icon_pixels(want, ItemDB.MONEY, p.position + Vector2i(4, 4), Rect2i())
-	_digits(want, 30, p.position + Vector2i(4, 4) + Vector2i(18 + 2 + 4 * 2 - 2, 11), ivory, true)
+	_icon_pixels(want, ItemDB.MONEY, Vector2i(p.end.x - 3 - 17, p.position.y + 3), Rect2i())  # 2-3: at the right end, the words left of it
+	var title_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 4, 60, 13), UiText.GOLD)
+	var money_ink: int = _ink(got, Rect2i(p.end.x - 3 - 17 - 80, p.position.y + 4, 78, 13), UiText.INK)
 	for ux: int in range(p.position.x + 3, p.end.x - 3):
 		want[Vector2i(ux, p.position.y + 3 + 18 - 1)] = Hud.SELECT_INNER
 	var coin_colors: Dictionary[String, Color] = {"k": dark, "h": Color8(0xd2, 0xcb, 0xb8), "g": gold}
@@ -4349,10 +4366,10 @@ func _check_shop_panel() -> void:
 	var bad2: int = _count_wrong(got2, want2)
 	root.remove_child(hud)
 	hud.free()
-	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d" % [
-		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2]
+	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d header_ink=%d/%d" % [
+		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2, title_ink, money_ink]
 	if place_ok and bad == 0 and want.size() > 2000 and offers.size() == 14 and veil_darker == veil_px and veil_px > 30 \
-			and holy_darker == holy_px and holy_px > 15 and bad2 == 0:
+			and holy_darker == holy_px and holy_px > 15 and bad2 == 0 and title_ink > 60 and money_ink > 60:
 		print("EVENSONG_RENDER shop_panel ok %s" % line)
 	else:
 		_fail("shop_panel", line)
@@ -4525,6 +4542,7 @@ func _check_skills_hud() -> void:
 	var full: int = Skills.cooldown_ticks(Skills.PIERCING_ARROW)
 	p.skills.start_cooldown(Skills.Slot.IDENTITY, full / 2)
 	p.skills.refuse(Skills.Slot.SIGNATURE, Skills.WHY_RESOURCE)
+	p.skill_refused.emit(Skills.Slot.SIGNATURE, Skills.ARROW_RAIN, Skills.WHY_RESOURCE)  # 2-3: the line over the row
 	p.skills.resource = 50
 	hud.canvas.queue_redraw()
 	var got: Image = await _capture()
@@ -4534,10 +4552,10 @@ func _check_skills_hud() -> void:
 	var x0: int = hotbar_left + 7 * 20 + 18 + 6
 	var dark: Color = Color8(0x1a, 0x17, 0x14)
 	var base: Color = Color8(0x4a, 0x42, 0x3a)
-	var rust: Color = Color8(0xb8, 0x43, 0x2f)
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)
 	var ivory: Color = Color8(0xef, 0xe3, 0xc6)
 	var amber: Color = Color8(0xe0, 0x86, 0x1a)
+	var said: int = _ink(got, Rect2i(x0, top - 6 - 16, 78, 14), Hud.SKILL_TEXT_REFUSED)
 	var glyphs: Array[Array] = [
 		["010", "110", "010", "010", "111"], ["111", "001", "111", "100", "111"], ["111", "001", "011", "001", "111"],
 		["110", "101", "110", "101", "101"],
@@ -4549,13 +4567,12 @@ func _check_skills_hud() -> void:
 	var veil_rows: int = 7
 	for slot: int in 4:
 		var o: Vector2i = Vector2i(x0 + slot * 20, top)
-		var refused: bool = slot == 3
 		if slot == 2:
 			for y: int in range(2, 16):
 				for x: int in range(2, 16):
 					want[o + Vector2i(x, y)] = dark
-		_frame_pixels(want, Rect2i(o, Vector2i(18, 18)), rust if refused else dark)
-		_frame_pixels(want, Rect2i(o + Vector2i(1, 1), Vector2i(16, 16)), rust if refused else base)
+		_frame_pixels(want, Rect2i(o, Vector2i(18, 18)), dark)
+		_frame_pixels(want, Rect2i(o + Vector2i(1, 1), Vector2i(16, 16)), base)
 		var rows: Array = maps[slot]
 		for my: int in 12:
 			var line: String = rows[my]
@@ -4645,9 +4662,9 @@ func _check_skills_hud() -> void:
 	hud.free()
 	p.free()
 	herb.free()
-	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d" % [
-		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, pips.size(), bad2, lit_beyond, off_diff]
-	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
+	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d said=%d" % [
+		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, pips.size(), bad2, lit_beyond, off_diff, said]
+	if bad == 0 and said > 30 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
 		print("EVENSONG_RENDER skills_hud ok %s" % line2)
 	else:
 		_fail("skills_hud", line2)
@@ -5084,13 +5101,17 @@ func _check_prayer_marks() -> void:
 	var zfill: int = clampi(ceili(float(Config.PRAYER_ZEAL_TICKS / 2) / Config.PRAYER_ZEAL_TICKS * 7), 1, 7)
 	for zx: int in 7:
 		want[icon + Vector2i(zx, 8)] = ivory if zx < zfill else ash
+	# 2-3: the zeal's words right of its icon (their own box, not compared pixel by pixel).
+	var words: Rect2i = Rect2i(icon + Vector2i(7 + 2, -3), Vector2i(UiText.width(hud.effect_words(hud.player, EffectMarks.Kind.ZEAL)) + 3, UiText.LINE + 3))
+	var words_ink: int = _ink(got, words, UiText.INK)
 	var bad: int = _count_wrong(got, want)
 	var bad_eve: int = _count_wrong(eve, want)
 	var others: int = 0
 	for y5: int in got.get_height():
 		for x5: int in got.get_width():
 			var pq: Vector2i = Vector2i(x5, y5)
-			if not want.has(pq) and not hud_back.has(pq) and got.get_pixelv(pq).to_rgba32() != bg.get_pixelv(pq).to_rgba32():
+			if not want.has(pq) and not hud_back.has(pq) and not words.has_point(pq) \
+					and got.get_pixelv(pq).to_rgba32() != bg.get_pixelv(pq).to_rgba32():
 				others += 1
 	if bad > 0 or bad_eve > 0 or others > 0 or save_all:
 		_save(got, "prayer_marks_got.png")
@@ -5101,9 +5122,9 @@ func _check_prayer_marks() -> void:
 	for p3: Player in players:
 		world.entities.remove_child(p3)
 		p3.free()
-	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d" % [want.size(), dots, bad, bad_eve,
-		others]
-	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600:
+	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d words_ink=%d" % [want.size(), dots, bad, bad_eve,
+		others, words_ink]
+	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600 and words_ink > 40:
 		print("EVENSONG_RENDER prayer_marks ok %s" % line)
 	else:
 		_fail("prayer_marks", line)
@@ -5797,19 +5818,17 @@ func _check_collection_panel() -> void:
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)
 	var faith: Color = Color8(0x9c, 0x6a, 0x1f)
 	var shade: Color = Color8(0x3f, 0x37, 0x30)
-	var p: Rect2i = Rect2i(480 - 174 - 4, 4, 174, 127)  # top right; 4 + 4 x 40 + 3 x 2 + 4 across; 4 + 14 + 2 x 40 + 2 + 3 + 20 + 4 down (M11 creature art: cells 40)
+	# Top right; 4 + 4 x 40 + 3 x 2 + 4 across; 2-3: 4 + 16 + 2 x 40 + 2 + 3 + 3 x 18 + 2 x 2 + 4 down (M11 creature art: cells 40).
+	var p: Rect2i = Rect2i(480 - 174 - 4, 4, 174, 167)
 	var place_ok: bool = CollectionPanel.panel_rect_for(Config.VIEW_SIZE) == p
 	var want: Dictionary[Vector2i, Color] = {}
 	_frame_pixels(want, p, dark)
 	_frame_pixels(want, p.grow(-1), Hud.FRAME)
-	# The header: "4/8", the underline.
-	var hx: int = p.position.x + 5
-	var hy: int = p.position.y + 6
-	_rows_pixels(want, Hud.DIGITS[4], Vector2i(hx, hy), ivory)
-	_rows_pixels(want, ["001", "001", "010", "100", "100"], Vector2i(hx + 4, hy), faith)
-	_rows_pixels(want, Hud.DIGITS[8], Vector2i(hx + 8, hy), ivory)
+	# The header: its name left, "4/8" right (2-3: text, its ink), the underline.
+	var title_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 3, 40, 13), UiText.GOLD)
+	var count_ink: int = _ink(got, Rect2i(p.end.x - 4 - 22, p.position.y + 3, 22, 13), UiText.INK)
 	for ux: int in range(p.position.x + 4, p.end.x - 4):
-		want[Vector2i(ux, p.position.y + 15)] = faith
+		want[Vector2i(ux, p.position.y + 17)] = faith
 	# The cells: [picture, registered, unit colour].
 	var copper: Color = Color8(0xc0, 0x6a, 0x2e)
 	var east: Dictionary[StringName, Image] = {}
@@ -5824,7 +5843,7 @@ func _check_collection_panel() -> void:
 		[ItemIcons.image_from_map(&"rare_essence"), false, ivory], [ItemIcons.image_from_map(&"tally"), false, gold],
 	]
 	for i: int in pictures.size():
-		var r: Rect2i = Rect2i(p.position + Vector2i(4 + (i % 4) * 42, 4 + 14 + (i / 4) * 42), Vector2i(40, 40))
+		var r: Rect2i = Rect2i(p.position + Vector2i(4 + (i % 4) * 42, 4 + 16 + (i / 4) * 42), Vector2i(40, 40))
 		var img: Image = pictures[i][0]
 		var done: bool = pictures[i][1]
 		var unit: Color = pictures[i][2]
@@ -5833,6 +5852,8 @@ func _check_collection_panel() -> void:
 				for x: int in range(r.position.x, r.end.x):
 					want[Vector2i(x, y)] = dark
 		_frame_pixels(want, r, faith if done else dark)
+		if i == 0:
+			_frame_pixels(want, r.grow(1), gold)  # 2-3: the selected entry
 		var pic_at: Vector2i = r.position + (Vector2i(40, 40) - img.get_size()) / 2
 		for y2: int in img.get_height():
 			for x2: int in img.get_width():
@@ -5851,19 +5872,20 @@ func _check_collection_panel() -> void:
 				for py: int in 2:
 					for pxx: int in 2:
 						want[pip + Vector2i(pxx, py)] = gold if k < 3 else Hud.FRAME
-	# The benefits: the class's lit at 3 (4 registered), the others dim.
+	# The benefits (2-3: a line each): the class's lit at 3 (4 registered), the others dim; what each gives and n / needed (their ink).
 	var lit: Array[bool] = [true, false, false]
-	var counts: Array[int] = [3, 5, 8]
+	var lines_ink: PackedInt32Array = []
 	var maps: Array[StringName] = [&"benefit_class", &"benefit_all", &"benefit_world"]
 	var veiled: Dictionary[Vector2i, Color] = {}
 	for j: int in 3:
-		var b: Rect2i = Rect2i(p.position.x + 4 + j * 56, p.end.y - 4 - 20, 54, 20)  # (166 - 2 x 2) / 3 wide
+		var b: Rect2i = Rect2i(p.position.x + 4, p.end.y - 4 - 58 + j * 20, 166, 18)
 		_frame_pixels(want, b, gold if lit[j] else dark)
 		if lit[j]:
-			_image_pixels(want, ItemIcons.image_from_map(maps[j]), b.position + Vector2i(2, 2))
+			_image_pixels(want, ItemIcons.image_from_map(maps[j]), b.position + Vector2i(2, 1))
 		else:
-			_image_pixels(veiled, ItemIcons.image_from_map(maps[j]), b.position + Vector2i(2, 2))
-		_rows_pixels(want, Hud.DIGITS[counts[j]], b.position + Vector2i(22, 7), gold if lit[j] else Hud.FRAME)
+			_image_pixels(veiled, ItemIcons.image_from_map(maps[j]), b.position + Vector2i(2, 1))
+		lines_ink.append(_ink(got, Rect2i(b.position + Vector2i(21, 2), Vector2i(110, 14)), UiText.INK if lit[j] else UiText.DIM))
+		lines_ink.append(_ink(got, Rect2i(Vector2i(b.end.x - 24, b.position.y + 2), Vector2i(22, 14)), UiText.GOLD if lit[j] else UiText.DIM))
 	var wrong: int = _count_wrong(got, want)
 	var dimmer: int = 0
 	var dim_px: int = 0
@@ -5882,18 +5904,22 @@ func _check_collection_panel() -> void:
 		_save(full, "collection_panel_full.png")
 	var want2: Dictionary[Vector2i, Color] = {}
 	for j2: int in 3:
-		var b2: Rect2i = Rect2i(p.position.x + 4 + j2 * 56, p.end.y - 4 - 20, 54, 20)
+		var b2: Rect2i = Rect2i(p.position.x + 4, p.end.y - 4 - 58 + j2 * 20, 166, 18)
 		_frame_pixels(want2, b2, gold)
-		_image_pixels(want2, ItemIcons.image_from_map(maps[j2]), b2.position + Vector2i(2, 2))
+		_image_pixels(want2, ItemIcons.image_from_map(maps[j2]), b2.position + Vector2i(2, 1))
 	for k2: int in 10:
-		var last: Rect2i = Rect2i(p.position + Vector2i(4 + 3 * 42, 4 + 14 + 42), Vector2i(40, 40))
+		var last: Rect2i = Rect2i(p.position + Vector2i(4 + 3 * 42, 4 + 16 + 42), Vector2i(40, 40))
 		var pip2: Vector2i = Vector2i(last.position.x + 11 + (k2 % 5) * 4, last.end.y - 3 - 6 + (k2 / 5) * 4)
 		want2[pip2] = gold
 	var full_wrong: int = _count_wrong(full, want2)
 	root.remove_child(hud)
 	hud.free()
-	var line: String = "place=%s px=%d wrong=%d dim=%d/%d full=%d" % [place_ok, want.size(), wrong, dimmer, dim_px, full_wrong]
-	if place_ok and want.size() > 1200 and wrong == 0 and dim_px > 40 and dimmer == dim_px and full_wrong == 0:
+	var said: bool = title_ink > 30 and count_ink > 8
+	for ink: int in lines_ink:
+		said = said and ink > 8
+	var line: String = "place=%s px=%d wrong=%d dim=%d/%d full=%d header_ink=%d/%d lines_ink=%s" % [place_ok, want.size(), wrong, dimmer, dim_px,
+		full_wrong, title_ink, count_ink, lines_ink]
+	if place_ok and said and want.size() > 1200 and wrong == 0 and dim_px > 40 and dimmer == dim_px and full_wrong == 0:
 		print("EVENSONG_RENDER collection_panel ok %s" % line)
 	else:
 		_save(got, "collection_panel_got.png")

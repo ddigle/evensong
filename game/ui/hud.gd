@@ -39,6 +39,9 @@ extends CanvasLayer
 ## boss's room, the boss awake): the leader's mitre (BossView.MITRE_MAP) at its left, a scarlet fill over clotted blood, one pip per phase
 ## at its right (the phases reached lit demon orange), its frame ember while the boss is exposed (a pillar's debris). 2-3: the corrupted saint's
 ## has its cracked halo (SaintView.HALO_MAP) and its fill goes ash grey while it stands on a corruption pool (blows are halved).
+## 2-3 text: the boss's name over its bar (and what the changed frame or fill means), the effects as rows (icon, bar, name, and for a moment or
+## while the inventory is open what they do; the ward too), why a key was refused as one line over the hotbar (refuse), and the card
+## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
 
 signal armor_clicked
 
@@ -70,6 +73,17 @@ const REVIVE_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
 const GIVE_UP_FILL: Color = Color8(0xef, 0xe3, 0xc6)
 ## IMPL (named in M6-fix): px between the HUD's effect icons, and from the stamina bar down to them.
 const EFFECT_ICON_GAP: int = 3
+## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
+const EFFECT_ROW: int = 13
+const EFFECT_WORDS_MS: int = 5000
+## 2-3 (IMPL): the refused key's line (refuse): how long it shows (the same words again start over) and how far over the prompt it stands
+## (clear of the skill row's own line).
+const REFUSED_MS: int = 2200
+const REFUSED_RAISE: int = 17
+## IMPL: a dark plate behind it (the rust alone is hard to read over bright ground by day).
+const REFUSED_PAD: int = 5
+const REFUSED_PLATE: float = 0.72
+const NOWHERE: Vector2 = Vector2(-1000.0, -1000.0)
 ## M6a: an effect's time-left bar (§4 faith ivory).
 const EFFECT_LEFT: Color = Color8(0xef, 0xe3, 0xc6)
 ## M7a: the durability bar (IMPL: its place in a slot and its colours: §4 faith gold, the buff amber, the HP rust), and
@@ -136,7 +150,10 @@ const LAMP_SOOT_MAP: PackedStringArray = ["...m.", "..m..", "...m.", ".....", ".
 ## 3x5 digits, rows top to bottom, "1" = lit. Plain Arrays (see items/item_icons.gd MAPS).
 ## M12a (IMPL layout, brief §4 demon row): the boss bar.
 const BOSS_BAR: Vector2i = Vector2i(150, 4)
-const BOSS_BAR_TOP: int = 7
+const BOSS_BAR_TOP: int = 16
+## 2-3: the name's line over it, and the gap to what its state means.
+const BOSS_NAME_TOP: int = 2
+const BOSS_STATE_GAP: int = 6
 const BOSS_FILL: Color = Color8(0xc8, 0x32, 0x1f)
 ## 2-3 (offline): the time-of-day mark right of the HP bar (TIME_MARK px square): a gold sun by day, a half sun at dusk and dawn, an ivory
 ## moon at night.
@@ -172,6 +189,16 @@ var chest: ChestPanel
 var shop: ShopPanel
 ## M11b: the collection panel (ui/collection_panel.gd).
 var collection: CollectionPanel
+## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
+var card: InfoCard
+var hover_point: Vector2 = NOWHERE
+var _selected_seen: Vector2i = Vector2i.ZERO
+## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
+var _refused: String = ""
+var _refused_until: int = 0
+## What the card told of when it was said (_subject): over another thing the line would be wrong, so it goes.
+var _refused_on: String = ""
+var _effect_since: Dictionary[int, int] = {}
 ## M10a: the prayer's prompt for the local player (Main sets it every tick): the direction its open turn wants (Prayer.Dir, -1 =
 ## none) and the window's ticks left.
 var prayer_dir: int = -1
@@ -219,6 +246,8 @@ func _init() -> void:
 	add_child(shop)
 	collection = CollectionPanel.new()
 	add_child(collection)
+	card = InfoCard.new()
+	add_child(card)
 
 
 func _ready() -> void:
@@ -292,10 +321,12 @@ func show_time(phase: int) -> void:
 
 
 func _process(_delta: float) -> void:
-	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() 		+ "|%d" % time_phase
+	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
+		+ "|%d|%s" % [time_phase, effects_key()]
 	if key != _shown:
 		_shown = key
 		canvas.queue_redraw()
+	_refresh_card()
 
 
 ## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
@@ -333,6 +364,19 @@ func _watch_armor() -> void:
 	_armor_worn = worn
 
 
+## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
+## open. The same words again only start the time over (a held button does not stack them).
+func refuse(text: String) -> void:
+	_refused = text
+	_refused_until = Time.get_ticks_msec() + REFUSED_MS
+	_refused_on = _subject(card_now())
+
+
+## 2-3: the refusal showing now ("" = none).
+func refused_now() -> String:
+	return _refused if Time.get_ticks_msec() < _refused_until else ""
+
+
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
 func _text_key() -> String:
 	var now: int = Time.get_ticks_msec()
@@ -357,7 +401,16 @@ func _text_key() -> String:
 	var skill_line: String = _skill_text if now < _skill_text_until else ""
 	if not skill_line.is_empty() and _skill_text_until - now < SKILL_TEXT_FADE_MS:
 		anim = true
-	return "%s|%d|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, now / 50 if anim else 0]
+	var refused: String = refused_now()
+	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
+		anim = true
+	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, _panel_top_right(),
+		now / 50 if anim else 0]
+
+
+## 2-3: a panel stands in the top right corner, over the notes' place.
+func _panel_top_right() -> bool:
+	return crafting.is_open() or collection.is_open()
 
 
 ## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
@@ -392,15 +445,112 @@ func _draw_text() -> void:
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
 			y -= UiText.LINE + 1
-		if now < _held_until and not _held_name.is_empty():
+		if not refused_now().is_empty():
+			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+			var at: Vector2i = refused_at(inventory.hotbar_size, view)
+			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
+			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - 1, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
+			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
+		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
-	var top: int = 4
+	# 2-3: beside a panel in the top right corner the notes stand at the left, under the effects.
+	var left: bool = _panel_top_right()
+	var top: int = effect_icon_at(_effect_since.size()).y if left else 4
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, Vector2i(view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 2)
+		UiText.draw(canvas, Vector2i(4 if left else view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
 		top += UiText.LINE + 1
 	_draw_skill_text(view, now)
+
+
+## 2-3: the top middle of the refused key's line.
+static func refused_at(hotbar: int, view: Vector2i) -> Vector2i:
+	return Vector2i(view.x / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3 - REFUSED_RAISE)
+
+
+# --- 2-3: the card -----------------------------------------------------------------------------------------------------------
+
+## The mouse is at `point` (view px): the slot under it is what the card tells of. (A selection moved by a key takes the card back.)
+func hover_at(point: Vector2) -> void:
+	hover_point = point
+
+
+## The inventory slot under the mouse while the grid is open, or -1.
+func hovered_slot() -> int:
+	if not open or inventory == null:
+		return -1
+	for i: int in inventory.size():
+		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
+			return i
+	return -1
+
+
+## What the card says now (null = no card): the hovered stack (at the merchant what it sells for, at the chest what a click does), the
+## chest's hovered stack, the armour slot, else the selected recipe, offer or collection entry, else the stack in hand.
+func card_now() -> InfoCard.Content:
+	if collection.is_open():
+		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
+	if not open or inventory == null:
+		return null
+	var slot: int = hovered_slot()
+	var stack: ItemStack = inventory.stack_at(slot)
+	if stack != null and shop.is_open():
+		return InfoCard.of_sale(stack)
+	if chest.is_open():
+		var i: int = chest.chest_slot_at(hover_point)
+		var there: ItemStack = chest.chest.slots[i] if i >= 0 else null
+		if there != null or stack != null:
+			var c: InfoCard.Content = InfoCard.of_stack(there if there != null else stack)
+			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
+			return c
+	if stack != null:
+		return InfoCard.of_stack(stack)
+	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
+		return InfoCard.of_armor(inventory.armor)
+	if crafting.is_open():
+		return crafting.card()
+	if shop.is_open():
+		return InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock) if shop.shop != null else null
+	var held: ItemStack = inventory.stack_at(inventory.selected)
+	return InfoCard.of_stack(held) if held != null else null
+
+
+## What card `c` tells of ("" = no card).
+static func _subject(c: InfoCard.Content) -> String:
+	return "%s|%s" % [c.icon, c.title] if c != null else ""
+
+
+## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
+## grid's. A refusal while a panel is open is the card's last line.
+func _refresh_card() -> void:
+	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
+	if picked != _selected_seen:
+		_selected_seen = picked
+		if hovered_slot() >= 0:
+			hover_point = NOWHERE
+	var c: InfoCard.Content = card_now()
+	if _subject(c) != _refused_on:
+		_refused_until = 0
+	var why: String = refused_now() if open or collection.is_open() else ""
+	if not why.is_empty():
+		if c == null:
+			c = InfoCard.Content.new()
+		if not c.says(why):
+			c.line(why, SKILL_TEXT_REFUSED)
+	if c == null:
+		card.hide_card()
+		return
+	var view: Vector2i = view_size()
+	var beside: Rect2i = Rect2i()
+	if collection.is_open():
+		beside = CollectionPanel.panel_rect_for(view)
+	elif crafting.is_open() and inventory.stack_at(hovered_slot()) == null:
+		beside = crafting.panel_rect()
+	if beside.has_area():
+		card.show_content(c, beside.position - Vector2i(InfoCard.MARGIN, 0), true)
+	else:
+		card.show_content(c, Vector2i(InfoCard.MARGIN, slot_origin(0, inventory.hotbar_size, view).y - ROW_GAP), false)
 
 
 ## 2-3: the skill row's line (see SKILL_NAME_MS), centred over the row.
@@ -460,6 +610,12 @@ func _draw_boss_bar() -> void:
 	if w < 0:
 		return
 	var at: Vector2i = boss_bar_at(view_size())
+	# 2-3: its name, and what the frame or the fill says now.
+	var named: String = NamesKo.boss(boss_saint)
+	var state: String = NamesKo.boss_state(boss_saint, boss_exposed, boss_warded)
+	var name_x: int = view_size().x / 2 - (UiText.width(named) + (BOSS_STATE_GAP + UiText.width(state) if not state.is_empty() else 0)) / 2
+	UiText.draw(canvas, Vector2i(name_x, BOSS_NAME_TOP), named)
+	UiText.draw(canvas, Vector2i(name_x + UiText.width(named) + BOSS_STATE_GAP, BOSS_NAME_TOP), state, UiText.GOLD if boss_exposed and not boss_warded else UiText.DIM)
 	canvas.draw_rect(Rect2(Vector2(at - Vector2i.ONE), Vector2(BOSS_BAR + Vector2i(2, 2))), BOSS_EXPOSED if boss_exposed else FRAME_DARK)
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
@@ -549,12 +705,63 @@ static func prompt_fill(left: int) -> int:
 	return clampi(ceili(float(left) / Config.PRAYER_ANSWER_WINDOW_TICKS * PROMPT_BAR.x), 1, PROMPT_BAR.x)
 
 
-## M10a: the effects the HUD shows for player `p` (EffectMarks.kinds_of its vitals, then its zeal).
+## M10a: the effects the HUD shows for player `p` (EffectMarks.kinds_of its vitals, 2-3: its ward, then its zeal).
 static func effect_kinds(p: Player) -> Array[int]:
 	var kinds: Array[int] = EffectMarks.kinds_of(p.vitals)
+	if p.skills.warded():
+		kinds.append(EffectMarks.Kind.WARD)
 	if p.skills.zealous():
 		kinds.append(EffectMarks.Kind.ZEAL)
 	return kinds
+
+
+## 2-3: the percent effect `kind` of `p` has now (0 = it has none to say: poison).
+static func effect_pct(p: Player, kind: int) -> int:
+	match kind:
+		EffectMarks.Kind.BUFF:
+			return p.vitals.buff_pct - 100
+		EffectMarks.Kind.WARD:
+			return p.skills.ward_pct
+		EffectMarks.Kind.ZEAL:
+			return p.skills.zeal_pct
+	return 0
+
+
+## 2-3: the time-left bar (px) of effect `kind` of `p`.
+static func effect_bar(p: Player, kind: int) -> int:
+	match kind:
+		EffectMarks.Kind.BUFF:
+			return effect_fill(p.vitals.buff_ticks, Config.BUFF_TICKS)
+		EffectMarks.Kind.POISON:
+			return effect_fill(p.vitals.poison_ticks, Config.POISON_TICKS)
+		EffectMarks.Kind.WARD:
+			return effect_fill(p.skills.ward_ticks, PackedInt32Array([Skills.num_i(Skills.GUARDIAN_OATH, "ward_ticks")]))
+	return zeal_fill(p.skills.zeal_ticks)
+
+
+## 2-3: what effect `kind` of `p` says beside its icon: its name, and what it does while it is new or the inventory is open.
+func effect_words(p: Player, kind: int) -> String:
+	var since: int = _effect_since.get(kind, 0)
+	if not open and Time.get_ticks_msec() - since >= EFFECT_WORDS_MS:
+		return NamesKo.effect(kind)
+	return NamesKo.effect(kind) + " · " + NamesKo.effect_does(kind, effect_pct(p, kind))
+
+
+## 2-3: what the effects' rows show now (redrawn when it changes). Notes when an effect was first seen.
+func effects_key() -> String:
+	if player == null or not is_instance_valid(player):
+		_effect_since.clear()
+		return ""
+	var kinds: Array[int] = effect_kinds(player)
+	for kind: int in _effect_since.keys():
+		if not kinds.has(kind):
+			_effect_since.erase(kind)
+	var parts: PackedStringArray = []
+	for kind: int in kinds:
+		if not _effect_since.has(kind):
+			_effect_since[kind] = Time.get_ticks_msec()
+		parts.append("%d:%d:%s" % [kind, effect_bar(player, kind), effect_words(player, kind)])
+	return "/".join(parts)
 
 
 ## M10a: the top-left of the turn prompt's arrow for a view of `view` px.
@@ -636,10 +843,10 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	return clampi(ceili(float(ticks) / longest * EffectMarks.SIZE), 1, EffectMarks.SIZE)
 
 
-## M6a: the top-left of the HUD's effect icon `i` (in EffectMarks.kinds_of order), EFFECT_ICON_GAP below the
-## stamina bar and apart.
+## M6a: the top-left of the HUD's effect icon `i` (in effect_kinds order), EFFECT_ICON_GAP below the stamina bar; 2-3: one row each
+## (EFFECT_ROW apart), its words to the right.
 static func effect_icon_at(i: int) -> Vector2i:
-	return BAR_AT + Vector2i(i * (EffectMarks.SIZE + EFFECT_ICON_GAP), HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP)
+	return BAR_AT + Vector2i(0, HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP + i * EFFECT_ROW)
 
 
 ## The respawn countdown in whole seconds (rounded up) for a dead player's vitals.
@@ -648,6 +855,8 @@ static func respawn_seconds(v: Vitals) -> int:
 
 
 func set_open(value: bool) -> void:
+	if value and not open and is_inside_tree():
+		hover_point = canvas.get_local_mouse_position()  # 2-3: a slot that opens under the mouse
 	open = value
 	canvas.queue_redraw()
 
@@ -815,6 +1024,8 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main).
 func _input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion:
+		hover_at(canvas.get_local_mouse_position())  # 2-3
 	if not open or inventory == null or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
@@ -853,15 +1064,13 @@ func _draw_vitals() -> void:
 	_bar(BAR_AT, HP_BAR, float(v.hp) / Config.PLAYER_HP_MAX, HP_FILL, HP_LOST)
 	var st_color: Color = STAMINA_FILL if v.stamina >= Config.DASH_STAMINA else STAMINA_LOW
 	_bar(BAR_AT + Vector2i(0, HP_BAR.y + 3), STAMINA_BAR, float(v.stamina) / Config.STAMINA_MAX, st_color, FILL)
-	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them.
+	# M6a: an icon per effect (EffectMarks), its time left as a 1 px bar under it. M10a: the zeal after them. 2-3: its words beside it.
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
 		var at: Vector2i = effect_icon_at(i)
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
-		var fill: int = effect_fill(v.buff_ticks, Config.BUFF_TICKS) if kinds[i] == EffectMarks.Kind.BUFF \
-			else effect_fill(v.poison_ticks, Config.POISON_TICKS)
-		if kinds[i] == EffectMarks.Kind.ZEAL:
-			fill = zeal_fill(player.skills.zeal_ticks)
+		var fill: int = effect_bar(player, kinds[i])
+		UiText.draw(canvas, at + Vector2i(EffectMarks.SIZE + EFFECT_ICON_GAP, -1), effect_words(player, kinds[i]))
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(EffectMarks.SIZE, 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
@@ -872,10 +1081,12 @@ func _draw_vitals() -> void:
 		if v.give_up_ticks > 0:
 			_bar(at + Vector2i(0, 2 * (DOWN_BAR.y + 3)), Vector2i(DOWN_BAR.x, 1),
 				float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
+		UiText.draw(canvas, Vector2i(view.x / 2, at.y + 3 * (DOWN_BAR.y + 3)), NamesKo.DOWN, UiText.INK, 1)  # 2-3
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
 		_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
+		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD, UiText.INK, 1)  # 2-3
 
 
 ## 2-3: the hour's mark right of the HP bar (nothing for -1).

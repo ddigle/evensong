@@ -24,8 +24,8 @@ const ADDRESSES_MAX: int = 4
 ## [action, Korean label] in the order the settings panel lists them. PROVISIONAL labels (NamesKo style).
 const ACTIONS: Array[Array] = [
 	[&"move_up", "위로"], [&"move_down", "아래로"], [&"move_left", "왼쪽"], [&"move_right", "오른쪽"],
-	[&"use_item", "쓰기·공격"], [&"demolish", "허물기"], [&"dash", "대시"], [&"interact", "줍기·상호작용"],
-	[&"toggle_inventory", "가방·제작"], [&"craft_hand", "손 제작"], [&"collection", "수집 기록"],
+	[&"use_item", "쓰기·공격"], [&"demolish", "철거"], [&"dash", "대시"], [&"interact", "줍기·상호작용"],
+	[&"toggle_inventory", "가방·제작"], [&"craft_hand", "손 제작"], [&"collection", "컬렉션"],
 	[&"hotbar_prev", "핫바 왼쪽"], [&"hotbar_next", "핫바 오른쪽"], [&"hotbar_swap", "무기 바꾸기"],
 	[&"skill_1", "스킬 1"], [&"skill_2", "스킬 2"], [&"skill_3", "스킬 3"], [&"skill_signature", "고유 스킬"],
 ]
