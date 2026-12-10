@@ -1,7 +1,7 @@
 {
  "frames": [
   {
-   "filename": "evensong-heavy-strike 0.png",
+   "filename": "evensong-heavy-strike-v2 0.png",
    "frame": {
     "x": 0,
     "y": 0,
@@ -27,7 +27,7 @@
    "duration": 50
   },
   {
-   "filename": "evensong-heavy-strike 1.png",
+   "filename": "evensong-heavy-strike-v2 1.png",
    "frame": {
     "x": 62,
     "y": 0,
@@ -53,7 +53,7 @@
    "duration": 50
   },
   {
-   "filename": "evensong-heavy-strike 2.png",
+   "filename": "evensong-heavy-strike-v2 2.png",
    "frame": {
     "x": 124,
     "y": 0,
@@ -79,7 +79,7 @@
    "duration": 50
   },
   {
-   "filename": "evensong-heavy-strike 3.png",
+   "filename": "evensong-heavy-strike-v2 3.png",
    "frame": {
     "x": 0,
     "y": 62,
@@ -105,7 +105,7 @@
    "duration": 50
   },
   {
-   "filename": "evensong-heavy-strike 4.png",
+   "filename": "evensong-heavy-strike-v2 4.png",
    "frame": {
     "x": 62,
     "y": 62,
@@ -131,7 +131,7 @@
    "duration": 50
   },
   {
-   "filename": "evensong-heavy-strike 5.png",
+   "filename": "evensong-heavy-strike-v2 5.png",
    "frame": {
     "x": 124,
     "y": 62,
@@ -159,7 +159,7 @@
  ],
  "meta": {
   "app": "PixelLab VFX Creator",
-  "image": "evensong-heavy-strike.png",
+  "image": "evensong-heavy-strike-v2.png",
   "format": "RGBA8888",
   "size": {
    "w": 186,
@@ -173,7 +173,7 @@
   },
   "frameTags": [
    {
-    "name": "evensong-heavy-strike",
+    "name": "evensong-heavy-strike-v2",
     "from": 0,
     "to": 5,
     "direction": "forward"

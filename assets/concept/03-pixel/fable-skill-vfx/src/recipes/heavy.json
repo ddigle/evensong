@@ -8,85 +8,106 @@
  "fps": 20,
  "loop": false,
  "ramps": {
-  "main": [
-   "#4a2a1c",
-   "#8c4a22",
-   "#c06a2e",
-   "#df903f",
-   "#f4c98a"
-  ],
-  "rock": [
-   "#2a2420",
-   "#4a423a",
-   "#6b5e4f",
-   "#a39d92",
-   "#d2cbb8"
-  ]
+  "main": ["#613b18", "#b54c0b", "#f8a102", "#fbe179", "#f9edd5"],
+  "steel": ["#787980", "#b7b9ba", "#e6e5f4"],
+  "rock": ["#3a2d24", "#5e5d5b", "#787980", "#a1a0a0", "#d2cbb8"]
  },
  "outline": {
-  "mode": "dark"
+  "mode": "custom",
+  "color": "#19100f"
  },
  "layers": [
   {
-   "id": "slash",
-   "type": "arc",
-   "radius": 17,
-   "start": -45,
-   "sweep": 90,
-   "thickness": 8,
-   "soft": 1,
-   "profile": "slash",
-   "head": 0.35,
-   "tail": 0.3,
-   "taper": 4
+   "id": "cracks",
+   "type": "shape",
+   "x": 46,
+   "y": 31,
+   "closed": false,
+   "fill": "flat",
+   "level": 1,
+   "width": 2,
+   "taper": 0.6,
+   "points": [
+    [[0, 0], [4, -4], [2, -8], [8, -13]],
+    [[2, -8], [-3, -11]],
+    [[0, 0], [5, 2], [7, -2], [12, 0]],
+    [[0, 0], [1, 5], [6, 7], [5, 13]],
+    [[6, 7], [11, 9]],
+    [[0, 0], [-5, 2], [-6, 7]]
+   ],
+   "reveal": {
+    "keys": [[0, 0.45], [0.3, 0.8], [0.5, 1]]
+   },
+   "intensity": {
+    "keys": [[0, 1], [0.3, 0.75], [0.6, 0.5], [0.8, 0.3], [1, 0.14]],
+    "ease": "linear"
+   },
+   "life": [0.2, 1]
   },
   {
-   "id": "hit",
+   "id": "swing",
+   "type": "arc",
+   "ramp": "steel",
+   "radius": 17,
+   "start": {
+    "from": -88,
+    "to": -50
+   },
+   "sweep": {
+    "from": 72,
+    "to": 46
+   },
+   "thickness": {
+    "from": 5,
+    "to": 3
+   },
+   "soft": 0,
+   "profile": "taper",
+   "trail": 0.8,
+   "life": [0, 0.22]
+  },
+  {
+   "id": "star",
    "type": "rays",
-   "x": 50,
+   "x": 46,
    "y": 31,
-   "life": [
-    0.2,
-    0.75
-   ],
-   "count": 7,
-   "inner": {
-    "from": 1,
-    "to": 5
-   },
+   "life": [0.18, 0.62],
+   "count": 8,
+   "inner": 0,
    "length": {
-    "from": 7,
-    "to": 2
+    "keys": [[0, 14], [0.5, 10], [1, 4]]
    },
-   "width": 2,
-   "jitter": 0.3,
+   "width": 4,
+   "jitter": 0,
    "alternate": 0.4,
-   "tip_fade": 0.3,
-   "spin": -90
+   "tip_fade": 0.35,
+   "spin": 0,
+   "z": "front"
   },
   {
    "id": "chips",
    "type": "particles",
    "ramp": "rock",
-   "x": 49,
+   "z": "front",
+   "x": 45,
    "y": 31,
-   "life": [
-    0.2,
-    1
-   ],
+   "life": [0.35, 1],
    "mode": "burst",
-   "count": 6,
+   "count": 8,
    "together": true,
-   "radius": 2,
-   "speed": 11,
+   "spacing": "even",
+   "radius": 8,
+   "shell": 1,
+   "radial": true,
+   "spread": 20,
+   "speed": 6,
+   "speed_spread": 0.5,
    "shape": "chunk",
-   "size": [
-    2,
-    3
-   ],
-   "shrink": 0,
-   "lifespan": 0.9,
-   "intensity": 0.9
+   "size": [3, 4],
+   "shrink": 0.3,
+   "lifespan": 1,
+   "outline": true,
+   "seed": 4
   }
  ],
  "version": 2

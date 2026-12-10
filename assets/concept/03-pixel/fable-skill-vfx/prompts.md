@@ -13,7 +13,7 @@
 ## 램프(색)
 
 - 금(도발·치유·성광·기절): #5c3d1e #9c6a1f #c9932b #f4c95d #fbe179 #fff4d6 (치유·기절은 #7a5a20부터)
-- 구리(땅 울리기·내리찍기): #4a2a1c #8c4a22 #c06a2e #df903f #efc58a / 돌 #2a2420 #4a423a #6b5e4f #a39d92 #d2cbb8 / 흙먼지 #4a3a2e #6b5e4f #9a8670 #c8b48f #e6d6b0
+- 구리(땅 울리기. 내리찍기는 #613b18 #b54c0b #f8a102 #fbe179 #f9edd5, 쇠 #787980 #b7b9ba #e6e5f4): #4a2a1c #8c4a22 #c06a2e #df903f #efc58a / 돌 #2a2420 #4a423a #6b5e4f #a39d92 #d2cbb8 / 흙먼지 #4a3a2e #6b5e4f #9a8670 #c8b48f #e6d6b0
 - 상아-금(수호의 맹세·축복): #7a5a20 #c9932b #f4d27a #efe3c6 #ffffff
 - 호박(화살비): #5c3a14 #8c4a22 #e0861a #f4b04a #fbe179 / 녹(낙석): #3a1a14 #8f3a22 #b8432f #df7a4a #f4b07a
 - 풀-상아(휩쓸기): #4a5a2e #8fae4a #c8d890 #efe3c6 #ffffff, 잎 #2f4a22 #5a7a2e #8fae4a #c8e07a
@@ -34,7 +34,7 @@
 | rain_land | RAIN 착탄 r32 | 5c70a32e-5993-43fc-bb12-60b7cd478662 | c833c285-326b-4876-8dab-3c97060675d1 | 6 × 74, 20fps | 호박 고리 28→33(사라짐), 흙먼지 점, 튀는 줄 |
 | rocks_land | ROCKS 착탄 r28 | 5f4e0e15-c9ef-4751-8bad-f169fee9e59b | 2c60d3ec-8a08-45d5-a7e3-505a92bafae2 | 6 × 68, 20fps | 녹 고리 24→29, 흙먼지 덩이, 떨어지는 돌 조각(중력) |
 | crush | CRUSH 28 / 120° (+x를 보게 그려 조준으로 돌림) | fa9925b0-60ec-4a4c-9989-f0e3a7e62a03 | f529de41-30c4-434d-8a04-fa0729713b66 | 6 × 64, 20fps | 금 베기 호(arc slash, r21 ±60°), 끝의 충격 빛살, 불꽃 |
-| heavy | HEAVY 24 / 90° | 96a28127-dc95-4e0a-8e48-e4ea31e3f462 | c338ee74-ca5e-4cf4-947a-4de9ef2b2adb | 6 × 62, 20fps | 구리 찍기 호(r17 ±45°, 굵게), 충격 빛살, 돌 조각 |
+| heavy | HEAVY 24 / 90° | 9f7df00c-e12e-44e9-ae7d-47bbbcc1a51e | 7440bad0-00b4-449a-8468-08581f38f090 | 6 × 62, 20fps | 내려오는 쇠 호, 찍은 자리의 별, 갈라지며 식는 땅, 돌 조각 (2026-12-11에 다시. 전 판은 굵은 구리 호라 덩어리로 보였다: 96a28127-dc95-4e0a-8e48-e4ea31e3f462) |
 | sweep | SWEEP 26 / 240° | 8d1ea560-b68c-4a01-8c4d-50cad4876be7 | c8d0d1f3-4bec-4208-a14d-5ca4d3767e0d | 6 × 64, 20fps | 상아-풀 초승달 호(r20 ±120°), 바깥으로 튀는 잎 |
 | shield_break | SHIELD_BREAK(사제 몸 가운데) | 8de7ace5-1abf-47fe-9764-e789206cd001 | cf5e2bb1-cdf1-425c-ada1-1f0f27e5485c | 6 × 44, 20fps | 보라 껍질 고리 6→8과 금(rays), 바깥으로 흩어지는 조각 |
 | fire_out | FIRE_OUT r20(불바닥 가운데, 0.6 납작) | c2d04d27-9341-4631-8e91-0702e926e775 | eee770cb-75c4-4dd6-af57-b44d0624abda | 6 × 56x52, 20fps | 납작한 김 고리 14→22, 오르는 김 덩이, 꺼지는 불씨 |

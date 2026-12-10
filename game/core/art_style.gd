@@ -12,7 +12,8 @@ extends RefCounted
 ## and every item's icon in the hotbar, inventory, chest, shop, crafting panel and on the ground as a drop (items/item_icons.gd,
 ## assets/concept/05-ui/fable-icons). 2-3 (R75): the second dungeon: its tiles, corrupted floor and silver (world/cave_view.gd), its
 ## entrance on the surface (world/fixture_view.gd; both res://art/fable/dungeon2/, assets/concept/04-env/fable-dungeon2) and the corrupted
-## with their effects (res://art/fable/corrupted/, assets/concept/03-pixel/fable-corrupted). Everything else keeps its old picture (the
+## with their effects (res://art/fable/corrupted/, assets/concept/03-pixel/fable-corrupted). 2-3: the marks over heads, the HP bars
+## (actors/hp_bar.gd) and the projectiles (combat/shot_art.gd; 05-ui/fable-marks, 03-pixel/fable-shots). Everything else keeps its old picture (the
 ## boss, the first dungeon).
 ## 2-3 (● R70, 2026-12-08): the new set is the default of the start menu (GameSettings.FABLE_DEFAULT; the old set stays a setting).
 ## This variable's own default stays false: a game started by flags (tests, bots, sessions) draws the old set unless --fable-art,
