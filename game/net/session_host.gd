@@ -242,6 +242,8 @@ var entering_ticks: int = 0
 
 var connected_ms: Dictionary[int, int] = {}
 var refused_ms: Dictionary[int, int] = {}
+## Audit 12-11 #49: when each member that sent LEAVE did (ms; _drop_silent_peers cuts one still connected past Config.NET_LEAVE_GRACE_SEC).
+var leaving_ms: Dictionary[int, int] = {}
 ## Gatherables picked and drops picked up (whole or in part) in this session, for the results.
 var pickups: int = 0
 var _last_take_usec: int = 0
@@ -398,6 +400,7 @@ func on_peer_connected(peer_id: int) -> void:
 func on_peer_disconnected(peer_id: int) -> void:
 	connected_ms.erase(peer_id)
 	refused_ms.erase(peer_id)
+	leaving_ms.erase(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
@@ -887,6 +890,7 @@ func _leave(m: NetMember) -> void:
 	if m.leaving or m.gate == null:
 		return
 	m.leaving = true
+	leaving_ms[m.peer_id] = Time.get_ticks_msec()
 	var died: bool = die_on_leave(m)
 	m.inventory_dirty = true
 	_changed = true
@@ -1607,6 +1611,11 @@ func _drop_silent_peers(now: int) -> void:
 		if now - refused_ms[id] > int(Config.NET_REFUSE_GRACE_SEC * 1000.0):
 			refused_ms.erase(id)
 			s.log_event("dropped", "peer=%d reason=refused_still_connected" % id)
+			peer.disconnect_peer(id)
+	for id: int in leaving_ms.keys():
+		if now - leaving_ms[id] > int(Config.NET_LEAVE_GRACE_SEC * 1000.0):
+			leaving_ms.erase(id)
+			s.log_event("dropped", "peer=%d reason=left_still_connected" % id)
 			peer.disconnect_peer(id)
 
 

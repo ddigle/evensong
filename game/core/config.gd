@@ -1791,6 +1791,9 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 ## is the host's by then: nothing it dropped, placed, stored or sold is both in the world file and in the character file). It waits at most
 ## this many of its ticks (2 s); then it writes what it has and logs that what was in flight may differ.
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
+## PROVISIONAL (audit 12-11 #49; not in the docs): the host cuts off a member still connected this long after its LEAVE (a modified client;
+## an honest one closes within NET_LEAVE_WAIT_TICKS). Nothing runs for a leaving member, so before it stood there for good, holding its class.
+const NET_LEAVE_GRACE_SEC: float = 3.0
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
 ## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in

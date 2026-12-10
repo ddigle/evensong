@@ -185,6 +185,7 @@ class Rig:
 
 func run() -> Array[String]:
 	await _check_malicious()
+	await _check_leave_still_connected()
 	await _check_two_fight_one()
 	await _check_arrow_kill()
 	await _check_revives()
@@ -699,6 +700,35 @@ static func _use(map: int, cell: Vector2i, slot: int, aim: int) -> NetProtocol.I
 
 ## The host (paladin, sword) and a client (archer, bow) fight one heretic; at every enemy batch the client
 ## gets, the heretic's HP is the host's at that batch's tick; both land hits; it dies on both.
+## Audit 12-11 #49: a (modified) client that sends LEAVE and stays connected is cut off a few seconds later, like a refused peer that stays.
+## Nothing runs for a leaving member (what it holds is what its client writes), so before this it stood there for good: hit once, its
+## protection never counting down, its class taken. An honest client closes within Config.NET_LEAVE_WAIT_TICKS.
+func _check_leave_still_connected() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var c: Client = _join(r, 150, "cleric")
+	var m: NetMember = hm(r, c)
+	_tick(r, 4)
+	check(c.s.client.begin_leave("test"), "leave: the client asks to leave")
+	_tick(r, r.delay * 2 + 4)
+	check(m.leaving and r.host.roster.has(150), "leave: the host has its LEAVE, the client is still connected")
+	var now: int = Time.get_ticks_msec()
+	var cut: Callable = func() -> int:
+		var n: int = 0
+		for line: String in r.s.logged:
+			n += 1 if line.contains("dropped peer=150 reason=left_still_connected") else 0
+		return n
+	r.host._drop_silent_peers(now + 1000)
+	check_eq(cut.call(), 0, "leave: a second later the host still waits")
+	r.host._drop_silent_peers(now + 60000)
+	check_eq(cut.call(), 1, "leave: a minute later it cuts the client off")
+	r.host._drop_silent_peers(now + 120000)
+	check_eq(cut.call(), 1, "leave: once")
+	r.host.on_peer_disconnected(150)  # what the cut brings over a real link (the rig has none)
+	check(not r.host.roster.has(150) and not r.host.roster.taken_classes().has("cleric"), "leave: its slot and class are free")
+	_free_rig(r)
+
+
 func _check_two_fight_one() -> void:
 	var r: Rig = _rig("paladin")
 	await await_frames(1)
