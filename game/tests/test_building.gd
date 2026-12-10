@@ -32,6 +32,8 @@ const RECIPES: Dictionary[StringName, Array] = {
 	&"stone_floor": ["workbench", 4, {&"stone_a": 2}],
 	&"lantern": ["workbench", 1, {&"planks": 2, &"stone_a": 1}],
 	&"axe": ["hand", 1, {&"stone_a": 2}],
+	&"hoe": ["hand", 1, {&"stone_a": 1, &"log": 1}],
+	&"watering_can": ["hand", 1, {&"stone_a": 1, &"log": 2}],
 }
 
 var _nodes: Array[Node] = []
@@ -184,8 +186,8 @@ func _check_recipes() -> void:
 	check_eq(Crafting.index_of(&"torch"), 19, "the chain keeps 6-19")
 	check_eq(Crafting.index_of(&"repair_sickle_t1"), 25, "the repairs keep 20-25")
 	check_eq(Crafting.index_of(&"stone_wall"), 26, "the build pieces come after (26-30)")
-	check_eq(Crafting.recipe_count(), 49, "49 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2)")
-	# At a workbench with stones: the pieces; by hand: the workbench (logs) and the axe (stones).
+	check_eq(Crafting.recipe_count(), 51, "51 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2; the hoe and the can)")
+	# At a workbench with stones: the pieces; by hand: the workbench (logs), the axe (stones), the hoe and the watering can (both).
 	var inv: Inventory = inv_with([[&"stone_a", 20], [&"planks", 10], [&"log", 4]])
 	var shown: Array[StringName] = []
 	for r2: Crafting.Recipe in Crafting.shown_recipes(Crafting.WORKBENCH, inv):
@@ -195,7 +197,7 @@ func _check_recipes() -> void:
 	var hand: Array[StringName] = []
 	for r3: Crafting.Recipe in Crafting.shown_recipes(Crafting.HAND, inv):
 		hand.append(r3.id)
-	check_eq(hand, [&"workbench", &"axe"] as Array[StringName], "by hand: the workbench and the axe")
+	check_eq(hand, [&"workbench", &"axe", &"hoe", &"watering_can"] as Array[StringName], "by hand: the workbench, the axe, the farm tools")
 	var stones: Inventory = inv_with([[&"stone_a", 2]])
 	check_eq(Crafting.shown_recipes(Crafting.HAND, stones).size(), 1, "stones only: the axe alone by hand")
 	check(Crafting.craft(Crafting.recipe(&"axe"), "cleric", stones).ok() and stones.count_of(&"axe") == 1

@@ -126,7 +126,7 @@ func _check_recipes() -> void:
 	# Indices: the potions keep theirs (a CRAFT index of M6b).
 	check_eq(Crafting.index_of(&"potion_poison_fine"), 5, "the potions keep their CRAFT indices")
 	check_eq(Crafting.index_of(&"workbench"), 6, "the chain comes after them")
-	check_eq(Crafting.recipes_for(Crafting.HAND).size(), 2, "two hand recipes (M7b: + the axe)")
+	check_eq(Crafting.recipes_for(Crafting.HAND).size(), 4, "four hand recipes (M7b: + the axe; the hoe and the watering can)")
 
 
 ## Unlock on first get (○ §3.5): nothing shows without its inputs; logs open the hand workbench, then planks; stone,
@@ -160,7 +160,7 @@ func _check_chain_unlocks() -> void:
 	check_eq(Crafting.shown_recipes(Crafting.ANVIL, inv).size(), 8, "the unlocks stay when the items are gone")
 
 
-## The ids of `list` without the M7b build pieces and the axe (Config.BUILD_RECIPES: test_building.gd checks those): the
+## The ids of `list` without the M7b build pieces and the tools made by hand (Config.BUILD_RECIPES, FARM_RECIPES: test_building.gd checks those): the
 ## M7a chain as this file wrote it out.
 static func _ids(list: Array[Crafting.Recipe]) -> Array[StringName]:
 	var out: Array[StringName] = []
@@ -171,7 +171,7 @@ static func _ids(list: Array[Crafting.Recipe]) -> Array[StringName]:
 
 
 static func _is_m7b(r: Crafting.Recipe) -> bool:
-	for row: Array in Config.BUILD_RECIPES:
+	for row: Array in Config.BUILD_RECIPES + Config.FARM_RECIPES:
 		var out_item: StringName = row[1]
 		if r.id == out_item:
 			return true

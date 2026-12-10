@@ -229,6 +229,7 @@ static func _build_chain() -> void:
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
 		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item])
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
+	_add_rows(Config.FARM_RECIPES)
 
 
 ## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.

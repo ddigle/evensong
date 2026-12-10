@@ -658,8 +658,8 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 const ARMOR_T1_DEFENCE: int = 4
 const ARMOR_MIN_DAMAGE: int = 1
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
-## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic tools and weapons
-## everyone starts with, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
+## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
+## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
 const GEAR_DURABILITY: Dictionary[StringName, int] = {
 	&"sword_t1": 120, &"bow_t1": 120, &"holy_light_t1": 120, &"pickaxe_t1": 120, &"sickle_t1": 120, &"armor_t1": 100,
 	&"armor_rare": 140,
@@ -739,6 +739,12 @@ const BUILD_RECIPES: Array = [
 	["workbench", &"stone_floor", 4, [[STONES, 2]]],
 	["workbench", &"lantern", 1, [[&"planks", 2], [STONES, 1]]],
 	["hand", &"axe", 1, [[STONES, 2]]],
+]
+## PROVISIONAL (● gameplay-design §3.0 R11 "누구나 농사"; how the two tools are had is not in the docs): the hoe and the watering can by hand, from
+## what any class gathers on the surface. STATION_RECIPES' form; appended after every other recipe (a CRAFT index keeps its meaning).
+const FARM_RECIPES: Array = [
+	["hand", &"hoe", 1, [[STONES, 1], [&"log", 1]]],
+	["hand", &"watering_can", 1, [[STONES, 1], [&"log", 2]]],
 ]
 ## PROVISIONAL (○ brief §5.7 "랜턴(건설 조명)"; its reach is not in the docs: the 04-env mockup draws a small pool): the lantern
 ## post's light (light/torch_light.gd, the placed torch's hard steps). Light only: the safe zone is still the altar's alone.
