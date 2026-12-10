@@ -360,6 +360,8 @@ func on_opened() -> void:
 	s.local.player.purify_on = true
 	s.local.player.capture_on = true  # M11c: its click runs through Capture.refusal here too, then the CAPTURE request (run_frame)
 	s.local.player.herd_provider = _local_herd
+	if s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
+		s.local.player.teleport(s.world.arrival_point(Config.MAP_DUNGEON2))  # 2-4b: --dungeon2, in front of the second entrance
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
@@ -969,12 +971,14 @@ func _travel(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 ## M3b: member `m` goes to map `to`: its arrival point there (facing south, any action stopped), its
 ## Player node into that map's world; a client is sent the map (a stream, then the map entry), the
-## host's own player shows the map at once (local_map_changed).
+## host's own player shows the map at once (local_map_changed). 2-4b: the arrival point is the one of the way in from the map it leaves
+## (up from the second dungeon: south of entrance 2).
 func move_to_map(m: NetMember, to: int) -> void:
 	var w: GameWorld = s.world_of(to)
+	var from: int = m.map_id
 	m.map_id = to
 	NetSession.move_player_node(m, w)
-	m.player.set_world(w.data, w.arrival_point())
+	m.player.set_world(w.data, w.arrival_point(from))
 	broadcast.note_activity(s.tick)
 	if m == s.local:
 		s.local_map_changed.emit(to)
@@ -1666,7 +1670,8 @@ func _on_member_revived(m: NetMember) -> void:
 
 ## One Arena (and its view, and its enemy broadcast) per map this host has, like offline (Main.setup_combat);
 ## spawns from the world seed unless --test-no-spawns; the test heretics (--test-heretic on the surface,
-## --test-dungeon-heretic) and the shrine's test HP (--test-shrine-hp). M11c: the world's collection first, and the surface's arena
+## --test-dungeon-heretic, 2-4b: --test-dungeon2-heretic) and the shrine's test HP (--test-shrine-hp). 2-4b: the second dungeon's arena has no
+## boss (the saint comes in 2-4c): WorldSave.capture writes the file's saint back as it was (live_world). M11c: the world's collection first, and the surface's arena
 ## holds the herd (natural creatures unless --test-no-creatures), which places the rare zone.
 func _setup_combat() -> void:
 	_setup_collection()
@@ -1704,6 +1709,8 @@ func _setup_combat() -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON], s.options.test_dungeon_heretics, s.options)
 		if s.options.test_shrine_hp > 0 and arenas[Config.MAP_DUNGEON].shrine_rect().has_area():
 			arenas[Config.MAP_DUNGEON].shrine_hp = s.options.test_shrine_hp
+	if arenas.has(Config.MAP_DUNGEON2):
+		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], s.options.test_dungeon2_heretics, s.options)
 
 
 ## The players on map `map` in slot order (the arena's fixed order).
@@ -3214,6 +3221,8 @@ func _setup_progress() -> void:
 	var progress: WorldProgress = s.world.data.progress
 	if s.options.test_altar_tier >= 0:
 		progress.altar_tier = clampi(s.options.test_altar_tier, 0, Config.ALTAR_TIER_MAX)
+	elif s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
+		progress.altar_tier = maxi(progress.altar_tier, Config.ENTRANCE2_TIER)  # 2-4b: --dungeon2 opens it (offline Main._apply_test_options)
 	for map: int in s.worlds:
 		var w: GameWorld = s.worlds[map]
 		if w != null and w.data != null:
@@ -3286,10 +3295,7 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null:
 		if spread == null:
 			live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
-		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session: its fight is written back as it was (whether it was beaten: the progress)
-		for map: int in s.loaded.maps:
-			if not live.maps.has(map):
-				live.maps[map] = s.loaded.maps[map]  # 2-3 (R75): nor a second dungeon: the solo world's is written back as it was mined
+		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session until 2-4c: its fight is written back as it was (whether it was beaten: the progress)
 	return live
 
 

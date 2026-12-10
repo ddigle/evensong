@@ -364,6 +364,10 @@ func _ready() -> void:
 			worlds[Config.MAP_DUNGEON].generate(session_flags.world_seed)
 		else:
 			add_dungeon(session_flags.host)  # the host makes the dungeon; a client gets it from the host
+		if session_flags.host:
+			_add_dungeon2()  # 2-4b: the host has the second dungeon too, as offline
+		else:
+			add_dungeon(false, Config.MAP_DUNGEON2)  # 2-4b: an empty world, filled by its map entry (as the first dungeon's)
 		for id: int in worlds:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
@@ -389,11 +393,7 @@ func _ready() -> void:
 		worlds[Config.MAP_DUNGEON].generate(flags.world_seed)
 	else:
 		add_dungeon()
-	add_dungeon(false, Config.MAP_DUNGEON2)  # 2-3 (● R75; offline only): the file's, or (a new world, a file without one) the seed's
-	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON2):
-		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
-	else:
-		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
+	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
@@ -416,9 +416,18 @@ func _ready() -> void:
 	_write_new()  # M13a: a world or character made now is written at once
 
 
+## 2-3 (● R75): the second dungeon's world: the file's map, or (a new world, a file without one) the seed's. 2-4b: offline and on a host.
+func _add_dungeon2() -> void:
+	add_dungeon(false, Config.MAP_DUNGEON2)
+	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON2):
+		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
+	else:
+		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
+
+
 ## M3a: the dungeon's world (a second world.tscn, hidden until the local player goes down).
 ## `generate` false (M3b, a session client): no map yet; the session loads the host's dungeon into it.
-## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's (offline only).
+## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's.
 func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	if worlds.has(map):
 		return
@@ -3648,6 +3657,9 @@ func _apply_test_options(options: CliOptions) -> void:
 	if arenas.has(below):
 		WorldRules.put_test_heretics(arenas[below], options.test_dungeon_heretics, options)
 		combat_views[below].sync(players_on(below))
+	if arenas.has(Config.MAP_DUNGEON2) and not options.test_dungeon2_heretics.is_empty():
+		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
+		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	marker.refresh()
 
 

@@ -26,6 +26,9 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 var rig_duplicates: bool = true
 ## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
 var rig_spread: bool = false
+## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
+## written with (the seed's second dungeon takes about 0.1 s to make).
+var rig_dungeon2: bool = false
 
 
 ## A NetSession whose messages are captured instead of sent: [peer, kind, payload].
@@ -142,6 +145,7 @@ class Client:
 	var peer: int = 0
 	var surface: GameWorld
 	var dungeon: GameWorld
+	var dungeon2: GameWorld = null  ## 2-4b: with rig_dungeon2
 	## This tick's input (the test sets it; idle when null).
 	var action: NetBot.Action
 	## Off: the client sends nothing (a silent or gone client).
@@ -162,6 +166,7 @@ class Rig:
 	var host: SessionHost
 	var surface: GameWorld
 	var dungeon: GameWorld
+	var dungeon2: GameWorld = null  ## 2-4b: with rig_dungeon2
 	var clients: Array[Client] = []
 	## One-way delay in ticks (both ways).
 	var delay: int = 0
@@ -278,6 +283,10 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.set_process(false)
 	r.s.world = r.surface
 	r.s.worlds = {Config.MAP_SURFACE: r.surface, Config.MAP_DUNGEON: r.dungeon}
+	if rig_dungeon2:
+		r.dungeon2 = _world(Config.MAP_DUNGEON2, true)
+		r.dungeon2.visible = false
+		r.s.worlds[Config.MAP_DUNGEON2] = r.dungeon2
 	r.s.options = CliOptions.new()
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
 	r.s.options.class_id = host_class
@@ -293,7 +302,9 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.active = true
 	r.s.local_map_changed.connect(func(map: int) -> void:
 		r.surface.visible = map == Config.MAP_SURFACE
-		r.dungeon.visible = map == Config.MAP_DUNGEON)
+		r.dungeon.visible = map == Config.MAP_DUNGEON
+		if r.dungeon2 != null:
+			r.dungeon2.visible = map == Config.MAP_DUNGEON2)
 	r.host.on_opened()
 	r.s.local.player.inventory.select(WEAPON_SLOT)
 	return r
@@ -314,13 +325,19 @@ func _join(r: Rig, peer: int, class_id: String, at: Variant = null, select_weapo
 	c.s.set_process(false)
 	c.s.world = c.surface
 	c.s.worlds = {Config.MAP_SURFACE: c.surface, Config.MAP_DUNGEON: c.dungeon}
+	if r.dungeon2 != null:
+		c.dungeon2 = _world(Config.MAP_DUNGEON2, false)
+		c.dungeon2.visible = false
+		c.s.worlds[Config.MAP_DUNGEON2] = c.dungeon2
 	c.s.options = CliOptions.new()
 	c.s.options.class_id = class_id
 	c.s.role = NetSession.Role.CLIENT
 	c.s.client = SessionClient.new(c.s)
 	c.s.local_map_changed.connect(func(map: int) -> void:
 		c.surface.visible = map == Config.MAP_SURFACE
-		c.dungeon.visible = map == Config.MAP_DUNGEON)
+		c.dungeon.visible = map == Config.MAP_DUNGEON
+		if c.dungeon2 != null:
+			c.dungeon2.visible = map == Config.MAP_DUNGEON2)
 	r.clients.append(c)
 	r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(class_id)))
 	var m: NetMember = member_of_peer(r, peer)
@@ -526,11 +543,11 @@ static func _follows(seen: Array, all: Array) -> bool:
 
 ## Frees a rig's worlds and sessions (each holds four or more worlds; the next check makes its own).
 func _free_rig(r: Rig) -> void:
-	var nodes: Array[Node] = [r.surface, r.dungeon, r.s]
+	var nodes: Array[Node] = [r.surface, r.dungeon, r.dungeon2, r.s]
 	for c: Client in r.clients:
-		nodes.append_array([c.surface, c.dungeon, c.s])
+		nodes.append_array([c.surface, c.dungeon, c.dungeon2, c.s])
 	for n: Node in nodes:
-		if is_instance_valid(n):
+		if n != null and is_instance_valid(n):
 			_owned_nodes.erase(n)
 			n.get_parent().remove_child(n)
 			n.free()

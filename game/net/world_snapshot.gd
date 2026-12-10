@@ -283,7 +283,7 @@ static func read_site(raw: PackedByteArray, at: int, size: Vector2i, end: Array[
 ## with a count within its cap, M11c: the rare zone on the surface with its whole disc on the map, the collection on the surface with
 ## entries its table has; M12c: the progress with a tier up to Config.ALTAR_TIER_MAX and a 0 / 1 flag, a boss site only on the dungeon and
 ## in range (read_site), nothing after them).
-## 2-3: `maps`: the map ids allowed (a session's Config.MAP_COUNT; a world file's Config.WORLD_MAP_COUNT: the second dungeon).
+## 2-3: `maps`: how many map ids are allowed (2-4b: Config.MAP_COUNT for a session and a world file alike).
 static func decode_raw(raw: PackedByteArray, maps: int = Config.MAP_COUNT) -> WorldData:
 	if raw.size() < HEADER_SIZE:
 		return null

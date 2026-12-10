@@ -1925,12 +1925,11 @@ const LIGHT_LAYER_ACTORS: int = 2
 ## IMPL (M3a): map ids. Each player is on exactly one map; the surface is 0, the first dungeon 1.
 const MAP_SURFACE: int = 0
 const MAP_DUNGEON: int = 1
-## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. Offline only until 2-4: a session never makes it.
+## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. 2-4b: in sessions too.
 const MAP_DUNGEON2: int = 2
-## IMPL (M3b): how many maps a session has (map ids 0..MAP_COUNT - 1); the wire's decoders refuse any other map id. 2-3: the second dungeon is
-## not one of them; WORLD_MAP_COUNT counts it (the offline game's maps, a world file's).
-const MAP_COUNT: int = 2
-const WORLD_MAP_COUNT: int = 3
+## IMPL (M3b): how many maps a game has (map ids 0..MAP_COUNT - 1); the wire's decoders and a world file refuse any other map id. 2-4b: the
+## second dungeon is one of them in sessions too (2-3 counted it apart for the offline game and the file).
+const MAP_COUNT: int = 3
 const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
 ## IMPL (M3a): the dungeon's wall faces (measured from 04-env tiles_dungeon_v02): a wall tile's front
 ## face starts this many px below the wall tile's centre row and is FACE_HEIGHT_PX tall, so it covers

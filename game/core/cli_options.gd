@@ -52,7 +52,7 @@ extends RefCounted
 ##   --test-action-lineup[=<frame>]     instead of the dummies, the local class doing every body
 ##                                action (rows facing south and east) frozen at a frame (default middle)
 ## M3a (offline):
-##   --start-map=<surface|dungeon|dungeon2>  start on that map (a dungeon: at its arrival point; 2-3: dungeon2, the second one, offline)
+##   --start-map=<surface|dungeon|dungeon2>  start on that map (a dungeon: at its arrival point; 2-3: dungeon2, the second one; offline)
 ##   --bot=<script>               offline too: the bot drives the local player instead of the keys
 ## M4a (offline screenshot / test flags):
 ##   --test-at=<x>,<y>            put the local player on tile x,y of the start map (feet low in the tile)
@@ -64,6 +64,8 @@ extends RefCounted
 ## M4b (also in sessions: the host applies them to its arenas and members):
 ##   --test-heretic=...           a host puts them on the surface
 ##   --test-dungeon-heretic=<x>,<y>[/...]   heretics on those dungeon tiles at the start (offline, host)
+##   --test-dungeon2-heretic=<x>,<y>[/...]   2-4b: and on those tiles of the second dungeon (offline, host; their kinds from --test-heretic-kind,
+##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
 ##   --test-no-spawns             no heretic spawns (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
@@ -141,6 +143,7 @@ extends RefCounted
 ##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
 ##                                it creep; world/corruption_spread.gd)
 ##   --dungeon2                   start in front of the second dungeon's entrance, open (the altar at Config.ENTRANCE2_TIER;
+##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's
@@ -212,6 +215,7 @@ var test_pray: PackedStringArray = []
 var test_shrine_hp: int = 0
 ## M4b test flags: dungeon heretic tiles, spawns off, start HP by class (host).
 var test_dungeon_heretics: Array[Vector2i] = []
+var test_dungeon2_heretics: Array[Vector2i] = []  # 2-4b
 var test_no_spawns: bool = false
 var test_start_hp: Dictionary[String, int] = {}
 ## M5a test flag: [tile (Vector2i), crop kind (Farming.KIND_*), stage, wet, fast] per field.
@@ -276,7 +280,7 @@ var test_heretic_kinds: Array[Array] = []
 var spread_fast: bool = false
 ## 2-4a: --test-no-spread (a session's host).
 var test_no_spread: bool = false
-## 2-3: --dungeon2 (Main._apply_test_options).
+## 2-3: --dungeon2 (Main._apply_test_options; 2-4b: a host's SessionHost.on_opened).
 var dungeon2: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
 var boss2: bool = false
@@ -581,6 +585,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.test_shrine_hp = value.to_int()
 			"test-dungeon-heretic":
 				o.test_dungeon_heretics = _parse_tiles(value, raw, o.errors)
+			"test-dungeon2-heretic":
+				o.test_dungeon2_heretics = _parse_tiles(value, raw, o.errors)
 			"test-no-spawns":
 				o.test_no_spawns = true
 			"test-no-creatures":

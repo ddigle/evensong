@@ -149,8 +149,6 @@ static func _travel(p: Player, c: Vector2i) -> String:
 		return AltarMove.WHY_CARRYING
 	var why: Array[String] = []
 	var to: int = WorldItems.travel(p.data, p.sim_position, c, why)
-	if to == Config.MAP_DUNGEON2:
-		return WorldItems.WHY_NOT_PORTAL  # no second dungeon in a session yet (Main.prompt_for)
 	return why[0] if to < 0 and not why.is_empty() else ""
 
 

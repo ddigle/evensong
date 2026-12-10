@@ -288,7 +288,8 @@ extends RefCounted
 ## the aim tail in the enemy batch, the events 16 to 22 in the shot events message, the clock and the saint's bit in the world message, the look
 ## byte in the player info and the style message (new RPC `_rpc_style` client -> host; it sorts after `_rpc_refused`, so `_rpc_hello` (6) and
 ## `_rpc_refused` (13) keep their numbers). All eight kinds are read on every map; the maps stay two until v19, the boss the leader until v20.
-const VERSION: int = 18
+## 19 (2-4b): the second dungeon in sessions: map id 2 is valid wherever a map byte stands (Config.MAP_COUNT 3). No message changed.
+const VERSION: int = 19
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

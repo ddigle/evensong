@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## room kept for boss 2; the first dungeon's bytes are test_dungeon's), its entrance on the surface's far side (placed by the offline game, sealed
 ## until the altar's tier 1, then a way down and a spread source), the world file (from format 4 on; a format 3 file and the format 1 fixture open and
 ## get a fresh one), the corrupted (the hounds' pack and lunge, the bloated's burst and pool, the root's spit, the miner's dig, the elites) and
-## what clears a pool. A session has not the map (MAP_COUNT).
+## what clears a pool. 2-4b: a session has the map too (MAP_COUNT; tests/test_net_deep.gd plays it).
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -606,9 +606,10 @@ func _check_art_seam() -> void:
 	HereticArt._manifest = before
 
 
-## A session: two maps, no second dungeon, the protocol as it was; its host writes the solo world's second dungeon back.
+## 2-4b: a session has three maps, the second dungeon too (v19); its host plays the solo world's second dungeon and writes it back.
 func _check_session() -> void:
-	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == WIRE_VERSION, "a session has two maps")
+	check(Config.MAP_COUNT == 3 and NetProtocol.valid_map(Config.MAP_DUNGEON2) and not NetProtocol.valid_map(Config.MAP_COUNT)
+		and NetProtocol.VERSION == WIRE_VERSION, "a session has three maps")
 	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
 	var live: WorldSave.Live = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED).live()
@@ -619,11 +620,19 @@ func _check_session() -> void:
 		return
 	var helper: NetSavesTest = NetSavesTest.new()
 	helper.tree = tree
+	helper.rig_dungeon2 = true
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
-	check(not r.host.arenas.has(Config.MAP_DUNGEON2) and r.host.s.world_of(Config.MAP_DUNGEON2) == null, "the host has no second dungeon")
+	var a2: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
+	check(a2 != null and a2.kinds_on and a2.boss == null and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"the host plays the file's second dungeon (its kinds; no saint until 2-4c)")
 	var out: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", saved.ticks)))
 	check(out.ok() and out.maps.has(Config.MAP_DUNGEON2) and out.maps[Config.MAP_DUNGEON2].content_hash() == below.content_hash(),
-		"but writes it back as it was: %s" % out.error)
+		"and writes it back as it was: %s" % out.error)
+	helper._free_rig(r)
+	saved.maps.erase(Config.MAP_DUNGEON2)
+	r = helper._rig_with("paladin", saved, null)
+	check(r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"a world a room made before v19 gets the seed's (as offline)")
 	helper._free_rig(r)
 	failures.append_array(helper.failures)
 

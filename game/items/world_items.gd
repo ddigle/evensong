@@ -401,7 +401,7 @@ static func portal_destination(data: WorldData, c: Vector2i) -> int:
 		WorldData.PLACEABLE_ENTRANCE:
 			return Config.MAP_DUNGEON
 		WorldData.PLACEABLE_ENTRANCE2:
-			return Config.MAP_DUNGEON2  # 2-3 (a session has no such map: its host refuses)
+			return Config.MAP_DUNGEON2  # 2-3 (2-4b: in sessions too)
 		WorldData.PLACEABLE_EXIT:
 			return Config.MAP_SURFACE
 	return -1
