@@ -3955,17 +3955,19 @@ func _save_files(why: String, world_too: bool, character_too: bool) -> bool:
 	if parts.is_empty():
 		return true
 	var err: String = saves.write_together(parts)
+	if world_too:
+		_rotate_world = err.is_empty() or parts[0].rotate
+	if character_too:
+		_rotate_character = err.is_empty() or parts[-1].rotate
 	if not err.is_empty():
 		printerr("EVENSONG_SAVE error: %s not saved (%s): %s" % [" and ".join(what), why, err])
 		return false
 	if not saves.unplaced.is_empty():
 		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(what), saves.unplaced])
 	if world_too:
-		_rotate_world = true
 		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, parts[0].bytes.size(), world_ticks,
 			(Time.get_ticks_usec() - t0) / 1000.0])
 	if character_too:
-		_rotate_character = true
 		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(),
 			parts[-1].bytes.size()])
 	return true

@@ -556,6 +556,20 @@ func _check_pair() -> void:
 				"broken world, cut after step %d: the new save, the backup and the broken file are there (%s)" % [cut, got])
 		else:
 			check_eq(got, Vector2i(60, 0), "broken world, cut after step %d: the backup with its character" % cut)
+	# The same when only the world's backup was there and opened: a save that gets as far as its note (blocked here) and is cut off there.
+	_remove_dir(store.root)
+	_write(w + ".bak", old_w)
+	_write(c, old_c)
+	_write((note + ".tmp").path_join("x"), old_c)
+	check_ne(store.write_together([SaveStore.part(w, new_w, false), SaveStore.part(c, new_c)]), "", "only a backup, the note blocked: the save fails")
+	_write(w + ".tmp", new_w)
+	_write(c + ".tmp", new_c)
+	check_eq(counts.call(), Vector2i(60, 0), "cut off before its note: the backup with its character")
+	_remove_dir(note + ".tmp")
+	DirAccess.rename_absolute(w, w + ".bak")
+	check_eq(store.write_together([SaveStore.part(w, new_w, false), SaveStore.part(c, new_c)]), "", "the way free: saved")
+	check_eq(counts.call(), Vector2i(0, 60), "both files are the new save")
+	check(_read(w + ".bak") == old_w and not FileAccess.file_exists(w + ".broken"), "and the backup is the backup again")
 	# Cut off, and another build (which knows no note) played the world since: the note is void, its character is not mixed into that.
 	for i: int in counts_from:
 		steps[i].call()

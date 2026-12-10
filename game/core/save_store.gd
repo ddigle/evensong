@@ -55,7 +55,7 @@ var root: String = ""
 var unplaced: String = ""
 
 
-## One file of a save (write_together): `rotate` as in place().
+## One file of a save (write_together, which sets `rotate` when it made a lone backup the file again): `rotate` as in place().
 class Part:
 	extends RefCounted
 	var path: String = ""
@@ -271,14 +271,19 @@ func write_together(parts: Array[Part]) -> String:
 	unplaced = ""
 	var paths: PackedStringArray = []
 	var names: PackedStringArray = []
-	var lines: PackedStringArray = [NOTE_HEAD]
 	for p: Part in parts:
 		paths.append(p.path)
 		names.append(p.path.get_file())
-		lines.append("%s/%s %s %d" % [p.path.get_base_dir().get_file(), p.path.get_file(), p.md5, 1 if p.rotate else 0])
 	var err: String = finish(paths)
 	if not err.is_empty():
 		return "the save before this one is not in place yet: " + err  # never staged over: its .tmp may be the only whole copy
+	var lines: PackedStringArray = [NOTE_HEAD]
+	for p: Part in parts:
+		# Only the backup is there (the file was deleted, the backup opened): it is the file again, or the .tmp would be read before it
+		# (candidates) when this save is cut off before its note.
+		if not FileAccess.file_exists(p.path) and FileAccess.file_exists(p.path + BAK_EXT) and _moved(p.path + BAK_EXT, p.path) == OK:
+			p.rotate = true
+		lines.append("%s/%s %s %d" % [p.path.get_base_dir().get_file(), p.path.get_file(), p.md5, 1 if p.rotate else 0])
 	var note: String = root.path_join(NOTE_JOIN.join(names) + NOTE_EXT)
 	for p: Part in parts:
 		if err.is_empty():
