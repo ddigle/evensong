@@ -465,7 +465,8 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 ## M6-fix: nor a feet box at a point where players appear (reserved_feet: arrivals and the altar's spawn slots).
 ## M5-fix: `reserved_extra` = more such points the caller knows of (the host: the spawn slots around where a carried
 ## altar was picked up, where joiners appear meanwhile: SessionHost.carried_reserved_feet). M7b: a blocking one may not wall
-## those points in either (Building.seals); M7-fix: nor the feet of `others` (the other players).
+## those points in either (Building.seals); M7-fix: nor the feet of `others` (the other players), nor the placer (nothing takes a station
+## away again: in a notch between two houses he would stay for good).
 static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: Vector2i,
 		bodies: Array[Vector2] = [], reserved_extra: Array[Vector2] = [], others: Array[Vector2] = []) -> Outcome:
 	if slot < 0 or slot >= inv.hotbar_size:
@@ -517,6 +518,7 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 				cells.append(Vector2i(x4, y4))
 		var walkers: Array[Vector2] = spots.duplicate()
 		walkers.append_array(others)
+		walkers.append(feet)
 		if Building.seals(data, cells, walkers):
 			return Outcome.refused(Building.WHY_SEALS)
 		for y2: int in range(rect.position.y - 1, rect.end.y + 1):

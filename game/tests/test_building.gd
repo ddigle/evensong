@@ -525,6 +525,8 @@ func _check_sealing_others() -> void:
 	var o2: WorldItems.Outcome = WorldItems.place(d2, on(Vector2i(20, 16)), inv_with([[&"workbench", 1]]), 0, Vector2i(20, 17),
 		others, [] as Array[Vector2], others)
 	check_eq(o2.why, Building.WHY_SEALS, "a workbench closing a ring round another player: refused")
+	var o4: WorldItems.Outcome = WorldItems.place(d2, on(Vector2i(20, 18)), inv_with([[&"workbench", 1]]), 0, Vector2i(20, 17))
+	check_eq(o4.why, Building.WHY_SEALS, "a workbench closing the ring round its own placer: refused (nothing takes it away again)")
 	var o3: WorldItems.Outcome = WorldItems.place(d2, on(Vector2i(20, 16)), inv_with([[&"workbench", 1]]), 0, Vector2i(20, 17))
 	check(o3.ok(), "with nobody inside: put down (%s)" % o3.why)
 
