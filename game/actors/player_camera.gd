@@ -9,6 +9,8 @@ extends Camera2D
 ## once the player has moved the mouse, never under a test aim, with a panel open or with `lead_on` off) and shakes (add_trauma,
 ## Config.SHAKE_*). The lean is clamped with the player into the map; the shake goes on after the clamp (a few px of the
 ## edge can show for a moment) and Player.mouse_world takes it back out, so the aim never shakes.
+## R79 (view only): glance() shows a place just off the screen for a moment (the altar being raised from a bench away from it): the camera goes
+## over by only as much as that place needs, the player stays on the screen, and it comes back by itself.
 
 var target: Node2D
 var bounds: Rect2 = Rect2()
@@ -19,6 +21,10 @@ var panel_open: bool = false
 var trauma: float = 0.0
 var shake: Vector2 = Vector2.ZERO
 var _lead: Vector2 = Vector2.ZERO
+## R79: the place a glance shows, how long it stays (sec) and how far it is (sec; below 0: no glance).
+var _glance_at: Vector2 = Vector2.ZERO
+var _glance_hold: float = 0.0
+var _glance_age: float = -1.0
 var _shake_next_ms: int = 0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
@@ -50,7 +56,41 @@ func follow() -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var view: Vector2 = get_viewport_rect().size / zoom
-	global_position = clamp_center(target.global_position.round() + _lead.round(), bounds, view).round() + shake
+	var at: Vector2 = target.global_position.round() + _lead.round()
+	if _glance_age >= 0.0:
+		at += (glance_shift(clamp_center(at, bounds, view), _glance_at, view) * glance_share(_glance_age, _glance_hold)).round()
+	global_position = clamp_center(at, bounds, view).round() + shake
+
+
+## R79: shows map point `at` for `hold` seconds. Returns how long the camera takes to get there (sec); 0: no glance, `at` is well on the screen
+## already or so far off that the player would leave it.
+func glance(at: Vector2, hold: float) -> float:
+	if target == null or not is_instance_valid(target):
+		return 0.0
+	var view: Vector2 = get_viewport_rect().size / zoom
+	var from: Vector2 = clamp_center(target.global_position.round(), bounds, view)
+	var shift: Vector2 = glance_shift(from, at, view)
+	if shift == Vector2.ZERO or glance_shift(from + shift, at, view).length() > 0.5:
+		return 0.0
+	_glance_at = at
+	_glance_hold = hold
+	_glance_age = 0.0
+	return Config.GLANCE_GO_SEC
+
+
+## R79: the least move of a `view`-sized view centred on `from` that has `at` Config.GLANCE_INSET_PX inside it, at most what keeps `from` (the
+## player) Config.GLANCE_KEEP_PX inside.
+static func glance_shift(from: Vector2, at: Vector2, view: Vector2) -> Vector2:
+	var room: Vector2 = view / 2.0 - Config.GLANCE_INSET_PX
+	var keep: Vector2 = view / 2.0 - Config.GLANCE_KEEP_PX
+	var d: Vector2 = at - from
+	return (d - d.clamp(-room, room)).clamp(-keep, keep)
+
+
+## R79: how much of the move shows `age` seconds into a glance that stays `hold` (there and back, eased).
+static func glance_share(age: float, hold: float) -> float:
+	var back: float = age - Config.GLANCE_GO_SEC - hold
+	return smoothstep(0.0, 1.0, age / Config.GLANCE_GO_SEC) if back <= 0.0 else 1.0 - smoothstep(0.0, 1.0, back / Config.GLANCE_BACK_SEC)
 
 
 ## The camera in the tree (null: none).
@@ -77,6 +117,10 @@ static func lead_of(off: Vector2) -> Vector2:
 
 
 func _step(delta: float) -> void:
+	if _glance_age >= 0.0:
+		_glance_age += delta
+		if _glance_age >= Config.GLANCE_GO_SEC + _glance_hold + Config.GLANCE_BACK_SEC:
+			_glance_age = -1.0
 	var want: Vector2 = Vector2.ZERO
 	var p: Player = target as Player if target != null and is_instance_valid(target) else null
 	if lead_on and not panel_open and p != null and p.mouse_used():

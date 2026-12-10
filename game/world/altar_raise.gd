@@ -3,14 +3,15 @@ extends Node2D
 ## 2-3 (● gameplay-design §7 R79, view only): the moment the altar goes up a tier. Drawn unshaded (it reads in the evening):
 ##   Ring    a ring of light running over the ground from the altar's middle to the new light's edge over Config.ALTAR_RAISE_RING_TICKS,
 ##           fast first, slowing at the edge, with a thin trail of motes behind it (pixels in code, the prayer's and the purification's gold
-##           and ivory). PurifyView's cleansed tiles flash as it passes them (arrives).
+##           and ivory). PurifyView's cleansed tiles flash as it passes them (arrives), and the altar's light grows with it from the old
+##           light's edge (`light`, `from_radius`; the safe zone itself is the new one at once).
 ##   Flare   the new set's one-shot strip over the raised altar (FLARE, PixelLab vfx_workbench: assets/concept/04-env/fable-structures): cells of
 ##           FLARE_CELL side by side, a cell's middle on the footprint's middle, over Config.ALTAR_RAISE_FLARE_TICKS. Only at tier 2 (it is cut to
-##           that picture); without the file only the ring shows.
+##           that picture).
 ## GameWorld.show_altar_raise puts one under the characters (the flare goes over them) and it frees itself when both are over. Ages advance
 ## one per physics tick (`auto_tick`; tests advance() by hand). Nothing the simulation, the wire or a save sees.
 
-const FLARE: String = "res://art/fable/altar_raise_f01.png"
+const FLARE: Texture2D = preload("res://art/fable/altar_raise_f01.png")
 const FLARE_CELL: Vector2i = Vector2i(144, 176)
 ## IMPL: flashes at most this old belong to this raise (a client's edits come a few ticks before the world message that tells the tier).
 const FRESH_TICKS: int = 12
@@ -22,8 +23,14 @@ const MOTE_STEP: float = 9.0
 
 var auto_tick: bool = true
 var radius: float = 0.0
+## Below 0: it waits (hold()).
 var age: int = 0
-## Null: no flare (no file, or not the picture it is cut to).
+## The altar's light and how far it reached before (px); null: it stays as it is.
+var light: AltarLight = null
+var from_radius: float = 0.0
+## Called once when a held raise starts (the altar's new picture).
+var on_start: Callable = Callable()
+## Null: no flare (not the picture it is cut to).
 var flare: Sprite2D = null
 
 
@@ -32,11 +39,11 @@ func _init(at: Vector2, p_radius: float, with_flare: bool) -> void:
 	position = at
 	radius = p_radius
 	material = Altar.unshaded_material()
-	if with_flare and ResourceLoader.exists(FLARE):
+	if with_flare:
 		flare = Sprite2D.new()
 		flare.name = &"Flare"
-		flare.texture = load(FLARE) as Texture2D
-		flare.hframes = maxi(flare.texture.get_width() / FLARE_CELL.x, 1)
+		flare.texture = FLARE
+		flare.hframes = FLARE.get_width() / FLARE_CELL.x
 		flare.material = Altar.unshaded_material()
 		flare.z_index = 1  # over the altar and whoever stands at it
 		add_child(flare)
@@ -47,10 +54,33 @@ func _physics_process(_delta: float) -> void:
 		advance(1)
 
 
+func _exit_tree() -> void:
+	_start()
+	if light != null and is_instance_valid(light):
+		light.show_reach(radius)
+
+
+## The moment waits `ticks` (the camera is on its way to the altar, GameWorld.hold_altar_raise), then `start` is called and it plays.
+func hold(ticks: int, start: Callable) -> void:
+	age = -ticks
+	on_start = start
+	advance(0)
+
+
+func _start() -> void:
+	if on_start.is_valid():
+		on_start.call()
+	on_start = Callable()
+
+
 func advance(n: int) -> void:
 	age += n
+	if age >= 0:
+		_start()
+	if light != null and is_instance_valid(light):
+		light.show_reach(maxf(reach(age), from_radius))
 	if flare != null:
-		flare.visible = age < Config.ALTAR_RAISE_FLARE_TICKS
+		flare.visible = age >= 0 and age < Config.ALTAR_RAISE_FLARE_TICKS
 		flare.frame = clampi(age * flare.hframes / Config.ALTAR_RAISE_FLARE_TICKS, 0, flare.hframes - 1)
 	queue_redraw()
 	if over() and auto_tick:
@@ -75,7 +105,7 @@ func arrives(c: Vector2i) -> int:
 
 
 func _draw() -> void:
-	if age >= Config.ALTAR_RAISE_RING_TICKS:
+	if age < 0 or age >= Config.ALTAR_RAISE_RING_TICKS:
 		return
 	var r: float = reach(age)
 	var left: float = 1.0 - float(age) / Config.ALTAR_RAISE_RING_TICKS

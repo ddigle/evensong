@@ -227,6 +227,7 @@ func sync(players: Array[Player] = []) -> void:
 			entities.add_child(node)
 			heretics[h.id] = node
 		node.show_sim(h)
+		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
 		if not seen.has(id):
 			_free(heretics[id])
