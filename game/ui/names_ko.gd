@@ -609,3 +609,10 @@ static func resource_how(class_id: String) -> String:
 ## Playtest 12-11 (craft-4): on a recipe's card, an input of the common grade that is short while the bag holds it of the fine grade (a
 ## herbalist's herbs are always fine): the fine row is the one to make.
 const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세요"
+
+
+## Playtest 12-11 (dungeon2-10): an altar upgrade already made (the altar past its tier): its card says so, with no material short nor refusal;
+## before it, the saint's relic's upgrade says where the relic comes from (the corrupted dungeon's boss, BossFight.setup_saint), under the
+## relic's own line (one card row: tests/test_text.gd).
+const UPGRADE_DONE: String = "다 올렸습니다"
+const SAINT_RELIC_FROM: String = "타락한 던전의 보스가 남깁니다"

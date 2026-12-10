@@ -173,6 +173,9 @@ static func of_armor(worn: ItemStack) -> Content:
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
+	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
+		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short
+		return c
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
 		var have: int = Crafting.have_input(inv, i)
@@ -192,10 +195,16 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
-	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first.
+	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
+	# the saint's relic: where it comes from.
+	var extras: Array[Array] = []
 	if not r.is_upgrade() and not r.is_repair():
+		extras = [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]
+	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
+		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
+	if not extras.is_empty():
 		var at: int = c.blocks.size() - 1
-		for extra: Array in [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]:
+		for extra: Array in extras:
 			var text: String = extra[0]
 			if text.is_empty():
 				continue

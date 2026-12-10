@@ -209,6 +209,28 @@ func _check_fits() -> void:
 			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
 			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
 				"its warning" if warns else "where it goes"])
+	# Playtest 12-11 (dungeon2-10): an upgrade made says so, nothing in rust; before, the saint's relic's says where the relic comes from.
+	var raised: WorldProgress = WorldProgress.new()
+	raised.raise_altar()
+	raised.raise_altar()
+	var no_relic: Inventory = Inventory.new()
+	no_relic.seen[Config.BOSS_RELIC] = true  # known from before (a character's knowledge goes from world to world), not held
+	no_relic.seen[Config.SAINT_RELIC] = true
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not r.is_upgrade():
+			continue
+		var done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, raised)
+		var rust: bool = done.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return seg[1] == InfoCard.BAD))
+		check(done.says(NamesKo.UPGRADE_DONE) and not rust, "%s made: done, nothing in rust" % r.id)
+		var before: WorldProgress = WorldProgress.new()
+		for t: int in r.from_tier():
+			before.raise_altar()
+		var ahead: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, before)
+		check_eq(ahead.says(NamesKo.SAINT_RELIC_FROM), r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC),
+			"%s before: where the saint's relic comes from" % r.id)
+		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.WIDTH - 2 * InfoCard.PAD).size() == 1, "on one card row")
+		var ah: int = _card_fits(ahead, "recipe %s before" % r.id)
+		check(InfoCard.MARGIN + ah <= HEAD_Y and not ahead.says(NamesKo.UPGRADE_DONE), "and it ends over the player's head: %d px" % ah)
 	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
 	var fine: Inventory = Inventory.new()
 	fine.add(&"wild_healing", 13, ItemDB.Grade.FINE)
