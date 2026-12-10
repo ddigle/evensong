@@ -482,6 +482,15 @@ func _check_notes(hud: Hud) -> void:
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
 	hud.player.vitals.life = Vitals.Life.DOWN
 	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	# Playtest 12-11 integration: the notes stand under the whole down block (guide's help line too), so the block keeps the top and is not
+	# pushed under them into the middle of the screen; dead, under the bag's line.
+	var down_top: int = Hud.DOWN_TOP + Hud.DOWN_BOSS_DROP
+	check_eq(hud.below_notes(0, view.x, down_top, Hud.down_block_tall()), down_top, "down under a boss bar: the down block keeps the top")
+	hud.player.vitals.life = Vitals.Life.DEAD
+	hud.dead_bag = true
+	check(hud.notes_at().y >= Hud.COUNT_TOP + 5 * Hud.COUNT_SCALE + Hud.DEAD_BAG_GAP + UiText.LINE, "dead with a bag: the notes under its line: %s"
+		% hud.notes_at())
+	hud.dead_bag = false
 	hud.player.vitals.life = Vitals.Life.ALIVE
 	hud.show_boss(-1.0, 0, false)
 	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the

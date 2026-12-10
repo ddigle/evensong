@@ -390,7 +390,10 @@ static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> 
 
 
 ## Another player on this map went down (character names are not on the wire: the class).
-static func friend_down(class_id: String) -> String:
+## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone).
+static func friend_down(class_id: String, can_help: bool = true) -> String:
+	if not can_help:
+		return "%s 쓰러짐" % class_name_of(class_id)
 	return "%s 쓰러짐 · 곁에서 %s를 길게 눌러 일으키세요" % [class_name_of(class_id), GameSettings.action_label(&"interact")]
 
 

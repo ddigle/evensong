@@ -2148,7 +2148,7 @@ func _note_friends_down() -> void:
 		var id: int = o.get_instance_id()
 		now[id] = o.vitals.life
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
-			hud.note(NamesKo.friend_down(o.class_id()))
+			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
 	_lives_seen = now
 
 

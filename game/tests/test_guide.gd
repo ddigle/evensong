@@ -357,6 +357,7 @@ func _check_session_friend(main: Main) -> void:
 	other.take_hit(Config.PLAYER_HP_MAX * 2)
 	main._guide_tick()
 	check(main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_WAKE, "session: every member down: nobody can")
+	check_eq(shown(main)[0], NamesKo.friend_down("cleric", false), "down yourself: the friend's note says only who fell, not to come")
 	main.net.role = role
 	main.net.members = {}
 	main.net.local = null

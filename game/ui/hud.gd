@@ -572,7 +572,7 @@ func notes_at() -> Vector2i:
 		# while the local player is down or dead under the bars and the count at the top middle.
 		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER if boss_fill(boss_ratio) >= 0 else 4
 		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
-			y = maxi(y, centre_stack_end() + NOTES_UNDER)
+			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
 	for text: String in _note_texts:
@@ -581,9 +581,16 @@ func notes_at() -> Vector2i:
 	return at
 
 
-## Playtest 12-11: the bottom of what the top middle shows for a downed player (its bars, their words) or a dead one (its count).
-static func centre_stack_end() -> int:
-	return maxi(DOWN_TOP + 3 * (DOWN_BAR.y + 3) + UiText.LINE, COUNT_TOP + 5 * COUNT_SCALE)
+## Playtest 12-11: the bottom of what the top middle shows for a downed player (the down block: its line, bars and help line; `boss`: lower,
+## under a boss bar) or a dead one (its count; `bag`: and the bag's line under it). The notes stand under it, so the block keeps the top.
+static func centre_stack_end(boss: bool = false, bag: bool = false) -> int:
+	var down: int = DOWN_TOP + (DOWN_BOSS_DROP if boss else 0) + down_block_tall()
+	return maxi(down, COUNT_TOP + 5 * COUNT_SCALE + (DEAD_BAG_GAP + UiText.LINE if bag else 0))
+
+
+## Playtest night-7: the down block's height at most (its line, the bleed, revive and give-up bars, the help line).
+static func down_block_tall() -> int:
+	return 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
 
 
 ## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).
@@ -1412,8 +1419,7 @@ func _draw_vitals() -> void:
 		# while someone fills it, named; under them who could come.
 		var help: String = NamesKo.down_line(down_alone)
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
-		var tall: int = 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
-		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), tall)
+		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), down_block_tall())
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
