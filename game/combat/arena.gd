@@ -3169,13 +3169,14 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
 ## That pulse gives no invulnerability, so a second pool lying over the first waits here as long as it would have for anyone else.
+## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
 		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
-		if not Combat.line_clear(data, fire.pos, p.sim_position):
+		if not Combat.ground_clear(data, fire.pos, p.sim_position):
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
