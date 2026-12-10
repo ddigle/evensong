@@ -6,7 +6,7 @@
 - 원본: `src/<종류>/`(`src/fetch.py`가 받은 캐릭터 ZIP 그대로, `metadata.json`에 프롬프트와 id가 있다). 게임 파일은 `src/build.py`가 이 폴더에 만들고 `--copy`로 `game/art/fable/`에 바이트 복사한다(test_actors가 md5 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build.py all --copy` → Godot `--import`. 칸 크기(CELLS 출력)가 바뀌면 `CreatureView.FABLE_CELLS`와 test_creatures의 `FABLE_SHEET_CELLS`도 바꾼다
 - 레퍼런스는 우리 그림만: style_image는 새 몸(`game/art/fable/body_f01_idle.png` 남쪽 첫 칸, PixelLab 캐릭터 `fe8931d5-72c3-4e57-b018-056e8cc1c8b9`)을 24·20·16 캔버스로 자른 것. 팔레트는 북극성 `04-env/fable-draft/village_front_v01.png`의 색 + 마을에 없는 야생 색(build.py `WILD`)
-- 비교: `creatures_f01_compare.png`(줄 1 옛 그림, 줄 2 새 그림, 줄 3 새 그림 + 규칙의 맞는 상자 점선. 새 화풍 풀 위, 새 몸 옆, 동쪽 서기, HP 막대·고리 포함, 3배. `_1x`는 1배), `creatures_f01_preview.gif`(걷기 남·동·서·북 + 상인 숨쉬기, 2배). 게임 화면: `game/shots/fable_creatures_day.png`, `game/shots/fable_merchant_day.png`(`--fable-art --time=day`)
+- 비교: `creatures_f01_compare.png`(줄 1 옛 그림, 줄 2 새 그림, 줄 3 새 그림 + 규칙의 맞는 상자 점선. 새 화풍 풀 위, 새 몸 옆, 동쪽 서기, HP 막대·고리 포함, 3배. `_1x`는 1배), `creatures_f01_preview.gif`(걷기 남·동·서·북 + 상인 숨쉬기, 2배). 게임 화면: `game/shots/fable_merchant_day.png`(`--fable-art --time=day`)
 
 **지금 게임이 쓰는 생물은 f02다(아래 "f02", 2026-12-11). 1~3과 "남은 흠"은 f01의 기록이고, 상인은 f01 그대로다.**
 
@@ -15,6 +15,7 @@
 f01의 흠: 걷기가 장마다 다른 몸(수사슴이 가장 심함), 저녁에 토끼와 여우가 닮음, 여우 꼬리 등불이 안 보임. 보스 2와 같은 방법으로 다시 만들었다: 방향마다 서 있는 그림 하나를 조각(몸·머리·뿔·꼬리·등불)으로 나눠 정수 px로만 옮기고, 다리(올빼미는 날개·발)만 장마다 그린다.
 
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → Godot `--import`. 조각과 색은 `src/parts_f02.py`(글자 격자). 대조·미리보기·크기는 `src/preview_f02.py`, 걷기 수치는 `src/measure.py f01|f02`
+- 게임 화면: `game/shots/fable_creatures_day.png`, `game/shots/fable_creatures_dusk.png`(`--fable-art --time=day`·`dusk`), 대조 `creatures_f02_compare.png`(줄 1 f01, 2 f02, 3 맞는 상자, 4·5 밤), 움직임 `creatures_f02_preview.gif`
 - 시트: `_rotations`(네 칸), `_walk`·`_run`(달아날 때)·`_idle`(서서 하는 짓)은 세 줄 6장. 희귀 셋은 시트마다 `_glow`(빛나는 픽셀 + 옅은 둘레 빛)가 있고 뷰가 몸 위에 unshaded로 그린다(광원이 아니다)
 - 칸이 커졌다(등불 꼬리, 달리기, 펼친 날개): 토끼 16x16 → 24x16, 사슴 24x24 → 32x28, 여우 32x20 → 36x24, 수사슴 24x32 → 32x36, 올빼미 12x16 → 24x20. 기준점(칸 맨 아랫줄 가운데가 발)과 규칙의 맞는 상자·고리는 그대로다
 - 본: PixelLab `create_character_pro_flash` 다섯(각 6, 합 30 generations), `seed: 3`, `view: low top-down`, `palette` 고정. 사슴·수사슴·여우의 style_image는 우리 새 몸(`body_f01_idle.png` 남쪽 첫 칸을 24x24로 자른 것), 토끼·올빼미는 없음. 받은 그림을 그대로 쓰지 않고 손으로 옮겨 그린 본이다(원본과 전체 프롬프트는 `src/f02/<종류>/`)
