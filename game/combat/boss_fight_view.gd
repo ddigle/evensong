@@ -30,6 +30,10 @@ const TAIL: Array[Color] = [SCARLET, BLOOD, CLOTTED]
 const DOT_PX: float = 4.0
 ## M12b (IMPL): the dots of a breaking pillar's fall ring, one per this many px.
 const DUST_RING_STEP_PX: float = 2.0
+## Playtest dungeon2-5: in the new set the whole fall circle is filled from the warning's first tick (the filling share on top grows toward
+## the fall), so the miner sees where the stones come down as he sees the bosses' filled telegraphs. PROVISIONAL: the collapse's shadow
+## (the light dust filling over it; the dark dust is the floor's own colour).
+const FALL_VEIL: Color = Color(ASH, 0.3)
 const PEBBLE_HEIGHT_PX: float = 44.0
 const PEBBLES: Array[Vector2i] = [Vector2i(-14, -6), Vector2i(9, -12), Vector2i(-4, 10), Vector2i(17, 4), Vector2i(-19, 8), Vector2i(2, -20),
 	Vector2i(12, 15), Vector2i(-10, -16)]
@@ -237,6 +241,7 @@ func _draw_ground() -> void:
 			if own_pillar(3) == null:
 				_rubble(p)
 		elif p.falling >= 0 and LeaderArt.on():
+			ground.draw_circle(p.centre(), Config.BOSS_PILLARS["fall_radius_px"], FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 		elif p.falling >= 0:
 			var c: Vector2 = p.centre()
