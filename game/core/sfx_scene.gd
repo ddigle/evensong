@@ -9,12 +9,12 @@ extends Node
 const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
 ## IMPL: the far seal breaks this long after the altar rose (sec), so the two are heard apart.
 const SEAL_AFTER: float = 1.4
-## IMPL: the altar is silent until the local player was there this many ticks: a loaded world or a joined session is first told its tier.
-const SETTLE_TICKS: int = 60
 
 var main: Main
 var _player: Player = null
-var _there: int = 0  # ticks with a local player
+## The surface and its altar's tier at the last look: a world just loaded or just joined is told its tier, nothing was raised there.
+var _data: WorldData = null
+var _tier: int = 0
 var _map: int = -1
 var _alive: bool = false
 var _day_phase: int = -1
@@ -40,14 +40,15 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	if main == null or main.player == null or not is_instance_valid(main.player):
-		_there = 0
+		_data = null
 		return
-	_there = mini(_there + 1, SETTLE_TICKS)
 	if _player != main.player:
 		_listen_to(main.player)
 	_hear_travel()
 	_hear_day()
 	_hear_prayer()
+	_data = main.world.data
+	_tier = WorldProgress.tier_of(_data)
 	if main.build_ghost != null and main.build_ghost.visible and not main.build_ghost.allowed and Input.is_action_just_pressed(&"use_item"):
 		Sfx.refuse()  # a click with a build piece where its ghost is red (a client's world foresees the host's answer)
 
@@ -137,9 +138,9 @@ func _hear_prayer() -> void:
 
 
 func _on_altar_moved() -> void:
-	if not main.world.visible or _there < SETTLE_TICKS:
-		return
 	var d: WorldData = main.world.data
+	if not main.world.visible or d != _data:
+		return
 	if d.altar_rect.has_area():
 		Sfx.play(&"altar_set", d.altar_center_px())
 	else:
@@ -147,9 +148,10 @@ func _on_altar_moved() -> void:
 
 
 func _on_tier_changed() -> void:
-	if _there < SETTLE_TICKS:
-		return
 	var d: WorldData = main.world.data
+	if d != _data or WorldProgress.tier_of(d) <= _tier:
+		return
+	_tier = WorldProgress.tier_of(d)
 	Sfx.ui(&"altar_raise")
 	if WorldProgress.tier_of(d) == Config.ENTRANCE2_TIER and SurfaceGen.entrance2_rect(d).has_area():
 		Sfx.later(SEAL_AFTER, &"seal_break")

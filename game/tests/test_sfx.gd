@@ -562,14 +562,19 @@ func _check_main() -> void:
 	var r: Rect2i = main.world.data.altar_rect
 	p.teleport(Arena.spawn_feet(Vector2i(r.position.x + 1, r.end.y)))
 	s.clock_ms = 1000000
-	scene._there = 0
-	scene._physics_process(TICK)
+	# a world just loaded or joined (not the one of the last look) is told its tier
+	scene._data = null
 	forget()
+	var tier: int = main.world_progress().altar_tier
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	main.world.tier_changed.emit()
 	main.world.altar_moved.emit()
-	check(s.played.is_empty(), "a loaded world, a joined session: told its altar's tier, nothing was raised: %s" % [heard()])
-	for i: int in SfxScene.SETTLE_TICKS:
-		scene._physics_process(TICK)
+	scene._physics_process(TICK)
+	main.world.tier_changed.emit()
+	check(s.played.is_empty(), "told its altar's tier, nothing was raised: %s" % [heard()])
+	main.world_progress().altar_tier = tier
+	scene._physics_process(TICK)
+	forget()
 	# a refused key
 	p.skill_refused.emit(0, Skills.HOLY_BURST, Skills.WHY_COOLDOWN)
 	check_eq(count(&"refuse"), 1, "a refused skill knocks: %s" % [heard()])
