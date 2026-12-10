@@ -73,7 +73,7 @@ class Chunk:
 	var floors: bool
 	var draws: int = 0
 
-	func _init(p_view: BuildView, p_key: Vector2i, p_floors: bool) -> void:
+	func _init(p_view: BuildView = null, p_key: Vector2i = Vector2i.ZERO, p_floors: bool = false) -> void:
 		view = p_view
 		key = p_key
 		floors = p_floors
@@ -83,9 +83,9 @@ class Chunk:
 	## What it draws, in order: [sheet rect, world rect, tile].
 	func parts() -> Array[Array]:
 		var out: Array[Array] = []
-		var d: WorldData = view.data
-		if d == null:
+		if view == null or view.data == null:
 			return out
+		var d: WorldData = view.data
 		var q: int = Config.GROUND_QUADRANT
 		var t: int = Config.TILE
 		for y: int in range(key.y * q, key.y * q + q):
@@ -106,7 +106,8 @@ class Chunk:
 
 	func _draw() -> void:
 		draws += 1
-		view.draws += 1
+		if view != null:
+			view.draws += 1
 		var tex: Texture2D = BuildView.sheet()
 		for part: Array in parts():
 			var src: Rect2i = part[0]
