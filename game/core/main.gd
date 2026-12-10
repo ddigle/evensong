@@ -519,7 +519,7 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
-		if net.role == NetSession.Role.HOST or net.client.hour != null:
+		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on

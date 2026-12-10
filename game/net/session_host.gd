@@ -341,6 +341,9 @@ var alive_max: Dictionary[int, int] = {}
 func _init(p_session: NetSession) -> void:
 	s = p_session
 	roster = Roster.new(s.options.max_players, s.options.test_duplicate_classes)
+	if s.day == null:
+		s.day = DayClock.new()  # 2-4a: a test rig that ticks without on_opened (Main hands over its own clock before start)
+	day = s.day
 
 
 func on_opened() -> void:
