@@ -706,6 +706,7 @@ func _check_main_keys() -> void:
 	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.HAND, "C opens the hand panel")
 	var slots: Dictionary[int, int] = {KEY_1: Skills.Slot.IDENTITY, KEY_2: Skills.Slot.WEAPON, KEY_3: Skills.Slot.CHOICE, KEY_R: Skills.Slot.SIGNATURE}
 	for code: int in slots:
+		await await_frames(1)  # out of the physics frame: after a slow frame several physics steps run before a key is read
 		player.skills.refused_slot = -1
 		_key(code as Key)
 		for t: int in 3:
