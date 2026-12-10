@@ -1254,7 +1254,7 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	if a.e.bursting:
 		h.burst_in = maxi(h.num_i("death_swell") - h.state_ticks, 0)  # a killed bloated one, its body at t_fresh
 	if not tr.knife():
-		_fresh_attack(tr, h, t_fresh, world)
+		_fresh_attack(tr, h, a.tick, t_fresh, world)
 		if tr.slip != null:
 			h.pos += tr.slip.at(t_fresh)
 	elif Config.NET_ENEMY_WINDUP_FRESH:
@@ -1282,8 +1282,8 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 
 ## 2-4a: the attack of heretic `h` (not a knife), sampled from `tr`, at host time `t_fresh`: its wind-up with its aim and spot, a charge's run
 ## where the host has it, and after one that ran to its end the hound's landing. An attack whose time is up, or whose end the body is not at
-## yet, shows it standing in its chase.
-static func _fresh_attack(tr: FoeTrack, h: HereticSim, t_fresh: float, world: Arena) -> void:
+## yet, shows it standing in its chase. `sampled`: the tick of the batch `h` is from.
+static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: float, world: Arena) -> void:
 	var at: FoeAttack = tr.attack_at(t_fresh)
 	if at == null or at.since > t_fresh:
 		return
@@ -1297,6 +1297,10 @@ static func _fresh_attack(tr: FoeTrack, h: HereticSim, t_fresh: float, world: Ar
 				and at.end.tick > at.since + h.telegraph():
 			h.lunged = true
 			h.cooldown = maxi(h.cooldown_ticks() - floori(t_fresh - at.end.tick), 0)
+			if h.kind == HereticSim.HOUND:  # it turns while it lands, and stays so until the body's time is there
+				for x: FoeSnap in tr.snaps:
+					if x.tick > sampled and x.tick <= minf(t_fresh, at.end.tick + HereticArt.LAND_TICKS) and x.e.state == HereticSim.State.CHASE:
+						h.facing = x.e.facing
 		return
 	if h.kind == HereticSim.BLOATED:
 		st = mini(st, h.telegraph() - 1)  # swollen until the word that it burst

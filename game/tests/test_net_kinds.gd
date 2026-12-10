@@ -302,6 +302,11 @@ func _charge(r: Runs, kind: StringName, elite: bool, how: String, loss: float, p
 
 # --- the same pictures and sounds as alone --------------------------------------------------------------------------------
 
+## The tick of a _watch its heretic is killed on; what a landing hound's pictures begin with.
+const KILLED_AT: int = 300
+const LANDS: String = "lands "
+
+
 ## A view of one fight: what it showed tick by tick and the sounds it played.
 class Seen:
 	extends RefCounted
@@ -321,16 +326,28 @@ func _check_pictures_and_sounds() -> void:
 			var alone: Seen = _watch(kind, false)
 			var client: Seen = _watch(kind, true)
 			var label: String = "%s, %s set" % [kind, "new" if fable else "old"]
-			var differ: int = -1
-			for t: int in alone.things.size():
-				if differ < 0 and (alone.things[t] != client.things[t]
-						or (not alone.attacks[t].is_empty() and not client.attacks[t].is_empty() and alone.attacks[t] != client.attacks[t])):
-					differ = t
-			check(differ < 0, "%s: a client sees what a solo player sees (tick %d: %s | %s; %s | %s)" % [label, differ, alone.things[differ],
-				client.things[differ], alone.attacks[differ], client.attacks[differ]])
+			check_eq(_differ(alone, client), "", "%s: a client sees what a solo player sees" % label)
 			check(not alone.sounds.is_empty() and alone.sounds == client.sounds, "%s: and hears it (%s, a client %s)" % [label, alone.sounds,
 				client.sounds])
 	ArtStyle.fable = was
+
+
+## The first tick where the client's view shows something else than the solo one ("" = none). The things and an attack's pictures are the same
+## every tick, and an attack starts on the same one. What only the next batch tells may come with it (2 ticks): that a swollen body burst, that
+## a landing hound turned. A killed one falls when the drawing buffer is there (a knife's rule since M4b).
+static func _differ(alone: Seen, client: Seen) -> String:
+	var batch: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ - 1
+	var late: int = 0
+	for t: int in alone.things.size():
+		if alone.things[t] != client.things[t]:
+			return "tick %d: %s, the client %s" % [t, alone.things[t], client.things[t]]
+		var a: String = alone.attacks[t]
+		var b: String = client.attacks[t]
+		late = late + 1 if a != b else 0
+		var may_wait: bool = a.is_empty() or a.begins_with(LANDS) and b.begins_with(LANDS)
+		if late > 0 and (not may_wait or late > batch + (ceili(SessionClient.interp_delay_ticks()) if t >= KILLED_AT else 0)):
+			return "tick %d: %s, the client %s (%d ticks)" % [t, a, b, late]
+	return ""
 
 
 func _watch(kind: StringName, as_client: bool) -> Seen:
@@ -352,7 +369,7 @@ func _watch(kind: StringName, as_client: bool) -> Seen:
 	root.add_child(view)
 	view.setup(w.nc.arena if as_client else w.host, entities)
 	for t: int in 420:
-		if t == 300 and h.alive():
+		if t == KILLED_AT and h.alive():
 			w.host.hit_heretic(h, 1000, p.get_instance_id())
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		if as_client:
@@ -371,7 +388,7 @@ func _watch(kind: StringName, as_client: bool) -> Seen:
 		if body != null and attacking:
 			out.attacks.append("%s %s" % [body.body.region_rect, body.rig.scale])
 		elif body != null and ArtStyle.fable and body.fable_anim == "attack":
-			out.attacks.append("lands %d" % body.fable_column)  # a hound; it turns as every walking body does on a client, a moment later
+			out.attacks.append("%s%s %s" % [LANDS, body.body.region_rect, body.rig.scale])  # a hound
 		else:
 			out.attacks.append("")
 	out.sounds = sfx.played.duplicate()
@@ -497,6 +514,8 @@ func _check_newcomer() -> void:
 	_tick(r)
 	seen = seen_now(r, late)
 	check(src != null and src.hp == Config.ASH_SHRINE_HP / 2 - 5 and src.flash > 0, "a hit on it: %s, flash %d" % [src.describe(), src.flash])
+	again.s.client.drop_combat()  # NetSession.continue_offline
+	check_eq(again.s.client.ash_hp.get(cell, -1), Config.ASH_SHRINE_HP / 2 - 5, "a client that loses the host keeps the shrine's HP (_check_host_lost)")
 	for e: EditLog.WorldEdit in a.damage_ash_shrine(shrine, Config.ASH_SHRINE_HP):
 		r.host.apply_world_edit(e, Config.MAP_SURFACE)
 	_tick(r)
