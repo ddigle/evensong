@@ -11,6 +11,8 @@ extends RefCounted
 ## "pool_big"), its rim and bubbles glowing; the roots' spits fx "spit", a splash (fx "spit_hit") where one ends. The old set's are code-drawn
 ## PLACEHOLDERS (a stain with a dotted rim: POOL_*, a blob). Both, in code: the hound's lunge arrow (the flagellant's), the bloated one's burst
 ## ring while it swells, alive or dead, and the root's aim lines (an elite's one per spit).
+## 2-4a: a session's client draws its mirror arena with it (NetCombat fills it, synced every frame, not every tick): the same pictures and
+## sounds. Its clock is the arena's (Arena.now); what was already there when a newcomer first sees it makes no sound (LATE_TICKS).
 
 ## IMPL: the aim line's length and dot spacing (px), the charge arrow's dots, the ring's dot spacing.
 const AIM_LINE_PX: float = 56.0
@@ -35,6 +37,8 @@ const POOL_FADE_ALPHA: float = 0.4
 const SPIT_RADIUS_PX: int = 2
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
+## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
+const LATE_TICKS: int = 30
 
 var arena: Arena
 var entities: Node2D
@@ -44,11 +48,12 @@ var ground_lit: Node2D
 var bolts: Dictionary[int, Node2D] = {}
 var bombs: Dictionary[int, Node2D] = {}
 var spits: Dictionary[int, Node2D] = {}
-## R75: the splashes showing where spits ended -> the sync count they started at.
+## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
 var _heard: Dictionary[String, bool] = {}
+## The arena's tick (2-4a: a session's); offline, where the arena has none, the syncs counted.
 var _clock: int = 0
 
 
@@ -92,7 +97,7 @@ func clear() -> void:
 func sync() -> void:
 	if arena == null:
 		return
-	_clock += 1
+	_clock = arena.now if arena.now > 0 else _clock + 1
 	var seen: Dictionary[int, bool] = {}
 	for b: BossFight.Bolt in arena.bolts:
 		seen[b.id] = true
@@ -103,7 +108,7 @@ func sync() -> void:
 			sp.rotation = b.dir.angle()
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 			bolts[b.id] = n
-			_sound(&"bow", "bolt%d" % b.id, b.origin)
+			_sound(&"bow", "bolt%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
 	_drop_missing(bolts, seen)
 	_sync_spits()
@@ -114,7 +119,7 @@ func sync() -> void:
 		if m == null:
 			m = _sprite("HereticFlask_%d" % f.id, "flask")
 			bombs[f.id] = m
-			_sound(&"throw", "bomb%d" % f.id, f.origin)
+			_sound(&"throw", "bomb%d" % f.id, f.origin, f.born)
 		m.position = f.pos.round()
 		var bottle: Sprite2D = m.get_node(^"Sprite") as Sprite2D
 		var arc: Vector2 = Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
@@ -138,7 +143,7 @@ func sync() -> void:
 		if burst:
 			_heard["pool%d" % pool.id] = true
 		burst = burst or not _heard.has("pool%d" % pool.id)
-		_sound(&"death", "pool%d" % pool.id, pool.pos)
+		_sound(&"death", "pool%d" % pool.id, pool.pos, pool.born)
 	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
@@ -192,7 +197,7 @@ func _sync_spits() -> void:
 					(part as Sprite2D).offset = _fx_offset("spit")
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
-			_sound(&"throw", "spit%d" % b.id, b.origin)
+			_sound(&"throw", "spit%d" % b.id, b.origin, b.born)
 		n.position = b.pos.round()
 		for part: Node in n.get_children():
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
@@ -219,16 +224,18 @@ static func _fx_offset(fx: String) -> Vector2:
 	return Vector2(HereticArt.fx_rect(fx, 0).size) / 2.0 - Vector2(HereticArt.fx_anchor(fx))
 
 
-## Plays `event` the first sync thing `key` is seen (and remembers it while it is seen).
-func _sound(event: StringName, key: String, at: Vector2) -> void:
-	if not _heard.has(key) and entities != null and entities.is_visible_in_tree():
+## Plays `event` the first sync thing `key` is seen (and remembers it while it is seen). 2-4a: not for one made (`born`, the arena's tick; -1: just
+## now) more than LATE_TICKS ago.
+func _sound(event: StringName, key: String, at: Vector2, born: int = -1) -> void:
+	var late: bool = born >= 0 and arena.now - born > LATE_TICKS
+	if not _heard.has(key) and not late and entities != null and entities.is_visible_in_tree():
 		Sfx.play(event, at)
 	_heard[key] = true
 
 
 ## The ticks since `born` on the arena's clock (offline its own count: `_clock`).
 func now_ticks(born: int) -> int:
-	return maxi(_clock - born, 0) if arena.now == 0 else maxi(arena.now - born, 0)
+	return maxi(_clock - born, 0)
 
 
 ## A y-sorted node in the entities showing effect `fx` (its child "Sprite", centred): shaded with its glow unshaded on top ("Glow")
