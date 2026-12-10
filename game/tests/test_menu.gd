@@ -180,6 +180,13 @@ func _check_title_and_start() -> void:
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
 	check(not t._char_error.text.is_empty(), "and why is shown")
+	# Playtest 12-11 (start-10): Enter on a refused name keeps the field taking keys, and Enter in a new world's name tries it like 만들기.
+	check(t._char_name.keep_editing_on_text_submit and t._world_name.keep_editing_on_text_submit and t._world_seed.keep_editing_on_text_submit,
+		"after Enter the name fields still take keys")
+	t._world_name.text = "Bad World!"
+	t._world_error.text = ""
+	t._world_name.text_submitted.emit(t._world_name.text)
+	check(not t._world_error.text.is_empty(), "Enter in the world's name tries it (refused here, and why is shown)")
 	t._char_name.text = "Anna"
 	t.set_new_class("archer")
 	t.step_color(-1, 2)

@@ -330,6 +330,7 @@ func _build_new_character() -> Control:
 	_char_name = LineEdit.new()
 	_char_name.placeholder_text = "이름 (영문 소문자·숫자)"
 	_char_name.max_length = Config.SAVE_NAME_MAX
+	_char_name.keep_editing_on_text_submit = true  # playtest 12-11: Enter on a refused name, the next key still goes into the field
 	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
 	left.add_child(_char_name)
 	left.add_child(MenuTheme.label("직업 (바꿀 수 없음)", UiText.DIM))
@@ -383,10 +384,13 @@ func _build_new_world() -> Control:
 	_world_name = LineEdit.new()
 	_world_name.placeholder_text = "이름 (영문 소문자·숫자)"
 	_world_name.max_length = Config.SAVE_NAME_MAX
+	_world_name.keep_editing_on_text_submit = true  # playtest 12-11: like the character's name; Enter tries it like 만들기
+	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
 	box.add_child(_world_name)
 	_world_seed = LineEdit.new()
 	_world_seed.placeholder_text = "씨앗 (비우면 무작위)"
 	_world_seed.max_length = 18
+	_world_seed.keep_editing_on_text_submit = true
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
 	box.add_child(_world_seed)
 	_world_error = MenuTheme.label("", MenuTheme.ERROR_INK)
