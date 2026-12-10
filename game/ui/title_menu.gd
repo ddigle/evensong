@@ -21,7 +21,8 @@ const LIST_ROWS: int = 7
 const NAME_HEIGHT: int = 40
 ## 2-4: how wide the lines of the room and address screens' texts are.
 const TEXT_WIDTH: int = 274
-## A save in the lists that is whole and that this build cannot read (a newer one wrote it: WorldSave.Saved.stands).
+## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
+const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
@@ -463,15 +464,20 @@ func character_rows() -> Array[Array]:
 		if r.ok():
 			out.append([n, "%s · %s" % [n, NamesKo.class_name_of(r.character.class_id)], true])
 		else:
-			out.append([n, "%s · %s" % [n, OTHER_BUILD if r.stands else "열 수 없음"], false])
+			out.append([n, "%s · %s" % [n, _why_not(store.character_path(n), r.stands)], false])
 	return out
+
+
+## What the list says of save `path` that does not load (`stands`: WorldSave.Saved.stands, also a file another program has for itself now).
+static func _why_not(path: String, stands: bool) -> String:
+	return OTHER_BUILD if stands and not SaveStore.held(path) else NOT_LOADING
 
 
 func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		var what: String = "씨앗 %d" % s.world_seed if s.ok() else (OTHER_BUILD if s.stands else "열 수 없음")
+		var what: String = "씨앗 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
 		out.append([n, "%s · %s" % [n, what], s.ok()])
 	return out
 

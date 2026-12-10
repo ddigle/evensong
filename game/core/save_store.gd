@@ -15,8 +15,8 @@ extends RefCounted
 ##
 ## Writing one file: the whole file goes to <file>.tmp first (stage: written, closed, read back and compared byte for byte); then the
 ## file there becomes <file>.bak (the old backup removed first) and <file>.tmp becomes <file> (place). Every moment between leaves a file
-## that loads: before the rename the old file is whole; between the two renames <file> is missing and <file>.tmp is whole (the loaders try
-## <file>, then <file>.tmp, then <file>.bak: candidates()). A file that did not load (Main loaded the backup) is not rotated into the
+## that loads: before the rename the old file is whole; between the two renames <file> is missing and <file>.tmp is whole (candidates(): the
+## order the loaders try them in). A file that did not load (Main loaded the backup) is not rotated into the
 ## backup (`rotate` false): the good backup stays and the broken one is kept as <file>.broken. A whole file that only this build cannot read
 ## (a newer build wrote it), or one that cannot be opened now, is not broken: the loaders stop at it (load_from's `stands`).
 ##
@@ -117,11 +117,15 @@ func character_path(name: String) -> String:
 	return characters_dir().path_join(normalize_name(name) + CHARACTER_EXT)
 
 
-## The files a load tries for `path`, in order, those that exist: the file, the one being written when a save was cut off between
-## its renames, the backup.
+## The files a load tries for `path`, in order, those that exist: the file, the backup, the .tmp. A .tmp beside its file belongs to a save that
+## never counted (finish() placed every one that did): its world or character would not go with the other. Without the file the .tmp comes
+## first: the save was cut off between its renames.
 static func candidates(path: String) -> PackedStringArray:
 	var out: PackedStringArray = []
-	for p: String in [path, path + TMP_EXT, path + BAK_EXT]:
+	var order: Array[String] = [path, path + BAK_EXT, path + TMP_EXT]
+	if not FileAccess.file_exists(path):
+		order = [path + TMP_EXT, path + BAK_EXT]
+	for p: String in order:
 		if FileAccess.file_exists(p):
 			out.append(p)
 	return out

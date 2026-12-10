@@ -3700,7 +3700,7 @@ func world_seed() -> int:
 	return CliOptions.current().world_seed
 
 
-## Opens what `flags` name (--world, --character): reads the files (the file, else its .tmp, else its .bak: SaveStore.candidates) and
+## Opens what `flags` name (--world, --character): reads the files (the file, else its .bak or .tmp: SaveStore.candidates) and
 ## checks --class and --seed against them. A name with no file is made later (_write_new). Returns false when a file does not load or a
 ## flag conflicts (EVENSONG_SAVE error; the process quits with Config.EXIT_SAVE_REFUSED or 2 unless `save_flags` came from a test); true
 ## otherwise (nothing named: nothing open, nothing ever written).

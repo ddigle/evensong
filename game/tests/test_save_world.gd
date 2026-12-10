@@ -432,7 +432,7 @@ func _check_store() -> void:
 	check(not FileAccess.file_exists(path + ".tmp"), "no .tmp left")
 	_write(path + ".tmp", v2)
 	var c: PackedStringArray = SaveStore.candidates(path)
-	check_eq(c, PackedStringArray([path, path + ".tmp", path + ".bak"]), "a load tries the file, its .tmp, its .bak")
+	check_eq(c, PackedStringArray([path, path + ".bak", path + ".tmp"]), "a load tries the file, its .bak, its .tmp (which never counted beside its file)")
 	check_eq(SaveStore.names_in(_dir.path_join("store/worlds"), ".evw"), PackedStringArray(["s"]), "the folder lists its world once")
 	_write(_dir.path_join("store/worlds/only.evw.bak"), v1)
 	_write(_dir.path_join("store/worlds/junk.txt"), v1)
@@ -533,6 +533,29 @@ func _check_pair() -> void:
 					if save.call(next_w, new_c) != "" or counts.call() != Vector2i(0, 60) or _read(w) != next_w:
 						wrong.append("%s: the next save" % label)
 	check(wrong.is_empty(), "%d states cut off in a save, the stones once in each (%d faults: %s)" % [states, wrong.size(), "; ".join(wrong.slice(0, 4))])
+	# The same when the world's file was broken and its backup is what was opened: the broken one is set aside, the backup stays.
+	var junk: PackedByteArray = old_w.slice(0, 200)
+	var aside_note: PackedByteArray = note_bytes.get_string_from_ascii().replace(
+		WorldSnapshot.md5(new_w).hex_encode() + " 1", WorldSnapshot.md5(new_w).hex_encode() + " 0").to_ascii_buffer()
+	check_ne(aside_note, note_bytes, "a note that sets the world's file aside")
+	var aside: Array[Callable] = steps.slice(0, counts_from - 2)
+	aside.append_array([func() -> void: _write(note + ".tmp", aside_note), steps[6], func() -> void: DirAccess.rename_absolute(w, w + ".broken")]
+		as Array[Callable])
+	aside.append_array(steps.slice(9))
+	for cut: int in aside.size() + 1:
+		_remove_dir(store.root)
+		_write(w, junk)
+		_write(w + ".bak", old_w)
+		_write(c, old_c)
+		for i: int in cut:
+			aside[i].call()
+		check_eq(store.finish([c]), "", "broken world, cut after step %d: finished" % cut)
+		var got: Vector2i = counts.call()
+		if cut >= counts_from:
+			check(got == Vector2i(0, 60) and _read(w) == new_w and _read(w + ".bak") == old_w and _read(w + ".broken") == junk,
+				"broken world, cut after step %d: the new save, the backup and the broken file are there (%s)" % [cut, got])
+		else:
+			check_eq(got, Vector2i(60, 0), "broken world, cut after step %d: the backup with its character" % cut)
 	# Cut off, and another build (which knows no note) played the world since: the note is void, its character is not mixed into that.
 	for i: int in counts_from:
 		steps[i].call()

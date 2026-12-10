@@ -320,7 +320,7 @@ static func _color_index(v: Variant, count: int, what: String, fitted: PackedStr
 	return 0
 
 
-## The character in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
+## The character in file `path` and, when it does not read, the next of SaveStore.candidates (its .bak, its .tmp): the first that reads,
 ## with `path` set to that file; else a Result with every file's refusal. A missing file: error "missing". A whole file that only this build
 ## does not read, or one that cannot be opened now, is not passed over (Result.stands).
 static func load_from(path: String) -> Result:

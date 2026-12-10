@@ -1322,7 +1322,7 @@ static func _read_boss(bytes: PackedByteArray, s: Saved, tag: String = "BOSS") -
 	return ""
 
 
-## The world in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
+## The world in file `path` and, when it does not read, the next of SaveStore.candidates (its .bak, its .tmp): the first that reads,
 ## with `path` set to the file it came from; else a Saved with every file's refusal in `error`. A missing file: error "missing". A whole file
 ## of another build, or one that cannot be opened now, is not passed over (Saved.stands).
 static func load_from(path: String) -> Saved:
