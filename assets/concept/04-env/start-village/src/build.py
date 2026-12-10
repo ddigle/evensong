@@ -344,6 +344,22 @@ for ox, oy in SPAWN_SLOTS:
     slots.append((best[1], best[2]))
 print("slots", slots)
 
+# ---- the open cells where a standing figure (a 12x24 box, its feet where the game puts them: 4 px above the cell's bottom) is at least a
+# quarter behind the pieces drawn in front of it: the merchant takes one only when he finds no other (Merchant.target). Up to 3 cells outside
+# too (a crown or a roof may reach over the edge)
+FIGURE, HIDDEN = (12, 24), 0.25
+standing = [(im.getchannel("A").load(), im.size, x + SHIFT[0], y + SHIFT[1], y + SHIFT[1] + foot_of[n])
+            for n, (im, x, y) in sprites.items() if n not in FLAT]
+def hidden_share(i, j):
+    fx, fy = 16 * i + 8, 16 * j + 12
+    front = [s for s in standing if s[4] > fy]
+    over = sum(any(0 <= px - x < w and 0 <= py - y < h and a[px - x, py - y] >= 128 for a, (w, h), x, y, _ in front)
+               for px in range(fx - FIGURE[0] // 2, fx + FIGURE[0] // 2) for py in range(fy - FIGURE[1], fy))
+    return over / (FIGURE[0] * FIGURE[1])
+covered = [[i, j] for i in range(-3, COLS + 3) for j in range(-3, ROWS + 3)
+           if (i, j) not in solid | water | altar and hidden_share(i, j) >= HIDDEN]
+print("covered", len(covered))
+
 # ---- decor, villagers, shade from the dev scene (moved down), without the sunlight decal (baked daylight)
 decor = [[d[0] + DX + SHIFT[0], d[1] + DY + SHIFT[1]] + d[2:] for d in old["decor"]]
 def on_garden(x0, y0, x1, y1):
@@ -358,7 +374,7 @@ shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enum
 layout = {
     "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
     "solid": sorted(map(list, solid)), "water": sorted(map(list, water)), "floor": sorted(map(list, floor)),
-    "soil": sorted(map(list, soil)),
+    "soil": sorted(map(list, soil)), "covered": covered,
     "cells": cells,
     "sprites": [{"name": n, "x": x + SHIFT[0], "y": y + SHIFT[1], "foot": foot_of[n], "flat": n in FLAT}
                 for n, (im, x, y) in sorted(sprites.items(), key=lambda t: t[1][2] + foot_of[t[0]])],

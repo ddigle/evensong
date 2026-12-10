@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_altar_and_slots()
 	_check_chest()
 	_check_closed_strip()
+	_check_merchant_in_sight()
 	_check_round_trip()
 	await _check_view()
 	return failures
@@ -260,6 +261,37 @@ func _check_closed_strip() -> void:
 		a.heretics.clear()
 	check(came > 1000 and shut_in == 0, "no heretic of the night is put in it (%d of %d)" % [shut_in, came])
 	p.free()
+
+
+## Wherever the altar may go on the village's meadow and just round it, the merchant goes to a tile where he is seen: not under the oak, not
+## behind a house or a tree (he did, wholly, for 16 places).
+func _check_merchant_in_sight() -> void:
+	var d: WorldData = _village_world()
+	NewWorldsTest.put(d, Merchant.settle_edits(d))
+	check_eq(Merchant.tile_of(d), Vector2i(66, 48), "at the start he stands where he did")
+	var sight: NewWorldsTest.Sight = NewWorldsTest.Sight.new(d)
+	NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+	d.refresh_altar_rect()
+	var tried: int = 0
+	var hidden: PackedStringArray = []
+	var places: Array[Vector2i] = [Vector2i(49, 35), Vector2i(50, 34), Vector2i(48, 36), Vector2i(52, 34)]
+	var r: Rect2i = Village.rect(d).grow(2)
+	for y: int in range(r.position.y, r.end.y, 3):
+		for x: int in range(r.position.x, r.end.x, 3):
+			places.append(Vector2i(x, y))
+	for at: Vector2i in places:
+		var rect: Rect2i = Rect2i(at, Config.ALTAR_FOOTPRINT)
+		if not AltarMove.place_refusal(d, rect).is_empty():
+			continue
+		tried += 1
+		NewWorldsTest.put(d, AltarMove.place_edits(rect))
+		d.refresh_altar_rect()
+		var to: Vector2i = Merchant.target(d)
+		if to == Walls.NO_CELL or sight.hidden_body(Merchant.feet_of(to)) > 0.5:
+			hidden.append("altar %s: he at %s" % [at, to])
+		NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+		d.refresh_altar_rect()
+	check(tried > 12 and hidden.is_empty(), "the merchant is in sight for each of %d altar places: %s" % [tried, hidden.slice(0, 6)])
 
 
 func _check_round_trip() -> void:
