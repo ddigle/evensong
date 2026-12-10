@@ -221,23 +221,26 @@ DEER_E_GRAZE = grid("""
 """)
 DEER_F_HUMP = half("""
 ....OOO
-...Ommm
-..OmlmC
-..Ommmm
+...Obmm
 ..Obmmm
+..Omlmm
+..Ommmm
+..Obmlm
 ..Obbmm
-..Obbmm
+..Obbbb
+..Obbbb
+..Obbbb
 """)
 DEER_S_DOWN = half("""
-OOO.uuu
-OmcOmmm
-.Occmmm
-..Ommmm
-..Ommmm
-..OmOmm
-..OOmml
-...OmlO
-....OcC
+....uuu
+OOO.Omm
+OmccOmm
+.OOOmmm
+...OmOm
+...Ommm
+....Oml
+....OlO
+.....Oc
 """)
 # from behind a lowered head would be hidden by the rump: it flicks an ear, then turns its head and looks about, chewing
 DEER_N_FLICK = grid("""
@@ -357,7 +360,7 @@ OFfff
 Offff
 ORfff
 .ORff
-..ORR
+...RR
 """)
 FOX_N_BODY = half("""
 ..OfF

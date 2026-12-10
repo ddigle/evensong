@@ -10,6 +10,8 @@
   head   그 가운데 머리 쪽(남·북은 몸의 위 절반, 동은 오른쪽 45%)만의 비율(머리만 따로 다시 맞춘다)
   torso  나머지의 비율(따로 다시 맞춘다: 머리가 1 px 끄덕이면 same은 낮아지고 head와 torso는 그대로다)
 와 그때의 이동(dx, dy), 그려진 크기, 맨 윗줄과 맨 아랫줄, 픽셀 수를 적는다. 같은 자를 두 판에 댄다.
+same은 다리가 안 움직여도 높으므로 걸음의 크기도 잰다(맨 끝 표): 이웃한 두 장에서 아래 6줄의 달라진 픽셀 수(평균)와, 남·북에서 몸 가운데로 나눈
+왼쪽·오른쪽 발이 가장 높이 뜬 높이(px, 그 반쪽의 가장 낮은 픽셀). 서 있는 칸의 발 가운데(맨 아래 두 줄)와 칸 가운데의 차이도 적는다.
 """
 import sys
 from pathlib import Path
@@ -51,6 +53,20 @@ def head_of(body, face):
     return {p: c for p, c in body.items() if p[1] < cut}
 
 
+def gait(rot, sheet, r, w, h):
+    """(px changed per frame in the lowest 6 rows, how high the left and the right foot get), and the standing feet's middle off the cell's."""
+    frames = [cell(sheet, f, r, w, h) for f in range(6)]
+    legs = [{p: c for p, c in points(im).items() if p[1] >= h - 6} for im in frames]
+    moved = sum(sum(1 for p in a.keys() | b.keys() if a.get(p) != b.get(p)) for a, b in zip(legs, legs[1:] + legs[:1])) / 6
+    xs = [x for x, y in points(cell(rot, r, 0, w, h)) if y >= h - 2]
+    mid = (min(xs) + max(xs) + 1) / 2
+    lift = []
+    for left in (True, False):
+        low = [max((y for x, y in points(im) if (x + 0.5 < mid) == left and abs(x + 0.5 - mid) < 8), default=0) for im in frames]
+        lift.append(max(low) - min(low))
+    return moved, lift, mid - w / 2
+
+
 def measure(tag):
     lines, worst = [], {}
     for kind in KINDS:
@@ -90,6 +106,19 @@ def measure(tag):
                                                  for i, name in enumerate(("same", "head", "torso"))))
             if row:
                 lines.append(f"{kind:11} {anim:4} " + "   ".join(row))
+    lines += ["", "the steps: px changed per frame in the lowest 6 rows, the highest lift of the left / right foot (south, north); the standing feet's middle"]
+    for kind in KINDS:
+        rot = Image.open(OUT / f"{kind}_{tag}_rotations.png").convert("RGBA")
+        w, h = rot.width // 4, rot.height
+        for anim in ("walk", "run"):
+            path = OUT / f"{kind}_{tag}_{anim}.png"
+            if not path.exists():
+                continue
+            row = []
+            for r, face in enumerate(FACES):
+                moved, lift, off = gait(rot, Image.open(path).convert("RGBA"), r, w, h)
+                row.append(f"{face} {moved:3.0f} px" + (f" lift {lift[0]}/{lift[1]}" if face != "east" else "") + (f" feet {off:+.1f}" if anim == "walk" else ""))
+            lines.append(f"{kind:11} {anim:4} " + "   ".join(row))
     return lines
 
 

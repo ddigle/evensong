@@ -166,7 +166,7 @@ def quad_front(kind, f, spec, anim):
     pose = spec["idle"][f] if anim == "idle" else {}
     feet = [pose.get("feet", {}).get(leg, 0) for leg in range(4)]
     if anim == "walk":
-        bx, by, hy = ROLL[f], DIP[f], NOD_F[f]
+        bx, by, hy = spec.get("roll", ROLL)[f], DIP[f], NOD_F[f]
         ty = spec["wag"][f]
         near, far = spec["walk"]
         feet = [near[f], near[(f + 3) % 6], far[(f + 4) % 6], far[(f + 1) % 6]]
@@ -198,6 +198,9 @@ def quad_front(kind, f, spec, anim):
         p.add(place(piece, at, part, by, hy, ty, pose, bx))
     for leg in (0, 1):  # the legs grow out of the body: their fill over its lowest outline
         p.add({q: c for q, c in legs[leg].items() if q[1] >= spec["belly"] + by})
+    for piece, at, part, _ in pose.get("pieces", []):  # a lowered head is in front of them
+        if part == "head":
+            p.add(place(piece, at, part, by, hy, ty, pose))
     return p.px
 
 
@@ -206,7 +209,7 @@ FLAT = [0] * 6
 BOB = [0, 1, 0, 0, 1, 0]
 NOD = [0, 0, 1, 1, 0, 0]
 # the walk from the front and behind (the near left leg lands on frame 0, the right one on 3): the body rolls a px onto the leg that stands,
-# dips as a hoof lands, and the head follows a frame later; it keeps its column
+# dips as a hoof lands, and the head follows a frame later; it keeps its column (the fox from behind does not roll: its tail would come off)
 ROLL = [0, -1, -1, 0, 1, 1]
 DIP = [1, 0, 0, 1, 0, 0]
 NOD_F = [0, 1, 0, 0, 1, 0]
@@ -265,8 +268,8 @@ def deer(face, f, anim):
         "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 17,
         "back": 2, "walk": WALK_F["deer"][face], "wag": FLAT, "run": RUN_F["big"][face],
         "idle": graze([(P.DEER_F_HUMP, (x, top + 7), "body", False), (body, (x, top + 9), "body", False), (head, (x, top + 4), "head", False)],
-                      [(body, (x, top + 9), "body", False), (P.DEER_F_HUMP, (x, top + 6), "body", False),
-                       (P.DEER_S_DOWN, (x, top + 10), "head", False)]) if s else
+                      [(body, (x, top + 9), "body", False), (P.DEER_F_HUMP, (x, top + 5), "body", False),
+                       (P.DEER_S_DOWN, (x, top + 11), "head", False)]) if s else
                 [{}, {"head": (0, 1)}] + [{"pieces": [(body, (x, top + 8), "body", False), (look, (x + at, top), "head", False)]} for look, at in
                                           ((P.DEER_N_FLICK, 0), (P.DEER_N_TURN, 3), (P.DEER_N_TURN_EAR, 3), (P.DEER_N_FLICK, 0))]}, anim)
 
@@ -289,14 +292,14 @@ def fox(face, f, anim):
                        (P.FOX_S_BODY, (x, top + 12), "body", False), (P.FOX_S_HEAD, (x, top + 4), "head", False)],
             "hips": [(x + 2, top + 16), (x + 7, top + 16), (x + 3, top + 16), (x + 6, top + 16)],
             "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 17,
-            "back": 1, "walk": WALK_F["fox"][face], "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"][face],
+            "back": 1, "walk": WALK_F["fox"][face], "wag": NOD_F, "run": RUN_F["fox"][face],
             "idle": [{}, {"head": (0, 1)}, {"lamp": (1, 0)}, {"tail": (1, 0), "lamp": (2, 0)}, {"lamp": (1, 0), "head": (0, 1)}, {"lamp": (-1, 0)}]}, anim)
     return quad_front("lamp_fox", f, {
         "pieces": [(P.FOX_N_BODY, (x, top + 11), "body", False), (P.FOX_N_HEAD, (x, top + 4), "head", False),
                    (P.FOX_N_TAIL, (x - 7, top + 6), "tail", False), (P.FOX_LAMP, (x - 9, top), "lamp", False)],
         "hips": [(x + 2, top + 16), (x + 7, top + 16), (x + 3, top + 16), (x + 6, top + 16)],
         "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 18,
-        "back": 1, "walk": WALK_F["fox"][face], "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"][face],
+        "roll": FLAT, "back": 1, "walk": WALK_F["fox"][face], "wag": NOD_F, "run": RUN_F["fox"][face],
             "idle": [{}, {"head": (0, 1)}, {"lamp": (1, 0)}, {"tail": (1, 0), "lamp": (2, 0)}, {"lamp": (1, 0), "head": (0, 1)}, {"lamp": (-1, 0)}]}, anim)
 
 
