@@ -240,11 +240,30 @@ func show_altar_raise() -> void:
 		if raise_view != null and is_instance_valid(raise_view):
 			raise_view.free()
 		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
+		raise_view.light = lighting.altar_light
+		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE
 		add_child(raise_view)
 		move_child(raise_view, entities.get_index())  # on the ground, below the characters
+		raise_view.advance(0)
 		if purify_view != null:
 			cleansed = purify_view.wait_for(raise_view.arrives, AltarRaise.FRESH_TICKS)
 	altar_raised.emit(tier, cleansed)
+
+
+## R79 (view only): the moment show_altar_raise began waits `ticks` (Main's camera goes over to the altar first): the old picture and light till then.
+func hold_altar_raise(ticks: int) -> void:
+	if raise_view == null or not is_instance_valid(raise_view) or ticks <= 0:
+		return
+	altar.set_tier(altar.tier - 1)
+	raise_view.hold(ticks, _show_altar_tier)
+	if purify_view != null:
+		purify_view.wait_more(ticks)
+
+
+## The wait is over: the altar that stands now (the node may be another one, or none: lifted meanwhile) shows the world's tier.
+func _show_altar_tier() -> void:
+	if altar != null:
+		altar.set_tier(WorldProgress.tier_of(data))
 
 
 ## THE safe-zone rule for game logic (the light shows the same zone).
@@ -318,6 +337,8 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
 					decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
+				if cave != null:
+					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
 				fixtures.update_cell(edit.cell)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)

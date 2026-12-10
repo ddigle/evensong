@@ -57,6 +57,10 @@ const BAR_SIZE: Vector2i = Vector2i(14, 2)
 const BAR_Y: int = -34
 const BAR_BACK: Color = Color8(0x1a, 0x17, 0x14)
 const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
+## 2-3: how far over its feet (px) a kind's new sheets reach under the bar, its wind-up included: a raised knife, a lit staff, a lifted crossbow
+## warn of the blow, so the bar (HpBar) sits over all of it and stays there; the marks a row over the bar. test_mark_art measures the sheets.
+const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 32, HereticSim.CROSSBOW: 31, HereticSim.FIREBOMB: 26,
+	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 32, HereticSim.HOUND: 28, HereticSim.BLOATED: 27, HereticSim.ROOT: 31}
 
 var rig: Node2D
 var body: Sprite2D
@@ -214,6 +218,8 @@ func show_sim(h: HereticSim) -> void:
 	if h.slowed():
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)
+	if ArtStyle.fable:
+		marks.put_bottom(bar_y() - 2)
 	if ratio != hp_ratio:
 		hp_ratio = ratio
 		bar.queue_redraw()
@@ -244,6 +250,7 @@ func _show_fable(h: HereticSim, row: int) -> void:
 	var own: bool = HereticArt.has_kind(h.kind)  # R75: a kind without sheets: the knife's, coloured, with a sign
 	if h.kind != kind or h.elite != elite:
 		kind_sign.queue_redraw()
+		bar.queue_redraw()
 	kind_sign.visible = not own
 	kind = h.kind
 	elite = h.elite
@@ -358,7 +365,18 @@ static func bar_fill(ratio: float) -> int:
 	return clampi(ceili(ratio * BAR_SIZE.x), 1 if ratio > 0.0 else 0, BAR_SIZE.x)
 
 
+## The bar's place (its inside's top row) in the set drawn now: the new set's outline ends right over FABLE_TOPS (an elite's ×ELITE_SCALE).
+func bar_y() -> int:
+	if not ArtStyle.fable:
+		return BAR_Y
+	var top: int = FABLE_TOPS.get(kind, FABLE_TOPS[HereticSim.KNIFE])
+	return -ceili(top * (ELITE_SCALE if elite else 1.0)) - BAR_SIZE.y - 1
+
+
 func _draw_bar() -> void:
-	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, BAR_Y - 1)
+	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, bar_y() - 1)
+	if ArtStyle.fable:
+		HpBar.paint(bar, left, BAR_SIZE, bar_fill(hp_ratio), HpBar.FOE)
+		return
 	bar.draw_rect(Rect2(left, Vector2(BAR_SIZE + Vector2i(2, 2))), BAR_BACK)
 	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(bar_fill(hp_ratio), BAR_SIZE.y)), BAR_FILL)

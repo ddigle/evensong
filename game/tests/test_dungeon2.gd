@@ -529,7 +529,7 @@ func _check_fable_map() -> void:
 	_nodes.append(view)
 	view.setup(d)
 	check(view.table.tile_set.resource_path == TilesetBuilder.DUNGEON2_FABLE_PATH and view.chunk_layer(Vector2i.ZERO).modulate == Color.WHITE, "its own tiles, no tint")
-	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON_PATH, "the first dungeon keeps its own")
+	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON1_FABLE_PATH, "the first dungeon has its own")
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] == 0 and view.patches.size() == Purify.corrupted_count(d), "drawn as the data says: %s" % v)
 	for c: Vector2i in Walls.ore_cells(d):

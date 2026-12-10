@@ -37,6 +37,8 @@ const STATION_ITEM: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic_bench"}
 const KIND_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH: &"workbench",
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic"}
+## 2-3: a new set's picture this tall on its 16 px deep footprint leaves the head of a player (about 17 px) right behind it in sight.
+const FABLE_TALLEST: int = 30
 
 var _nodes: Array[Node] = []
 
@@ -49,6 +51,7 @@ func run() -> Array[String]:
 	_check_reach()
 	_check_placement()
 	await _check_drawn()
+	_check_fable_drawn()
 	await _check_main()
 	_check_session()
 	_check_determinism()
@@ -414,6 +417,75 @@ func _check_drawn() -> void:
 			check(flame == null, "%s has no flame" % WorldData.PLACEABLE_NAMES[p])
 	check_eq(world.fixtures.verify()["mismatches"], 0, "fixture view = data with three stations")
 	check_eq(world.fixtures.verify()["fixtures"] - world.fixtures.verify()["trees"], 4, "three stations + the entrance (M7b: besides the trees)")
+
+
+## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lantern, post and sack stand where the old ones do: centred, the opaque
+## bottom row on the footprint's last pixel row (the small ones: on the old picture's row), no wider than the footprint; the candle's flame
+## sits on its wick; the lamps glow inside their glass; the open chest is the same box under a raised lid. None, the open chest too, is so
+## tall that it hides a player right behind it (FABLE_TALLEST).
+func _check_fable_drawn() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true  # before the world is drawn (ArtStyle)
+	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
+	world.auto_generate = false
+	world.free_camera = false
+	add_node(world)
+	world.generate(Config.DEFAULT_SEED)
+	for p: int in FixtureView.FURNITURE:
+		var what: String = WorldData.PLACEABLE_NAMES[p]
+		var rect: Rect2i = Rect2i(Vector2i(59, 51), WorldItems.place_rect(p, Vector2i(60, 51)).size)
+		_put(world, rect, p)
+		var node: Node2D = world.fixtures.nodes.get(rect.position, null)
+		if not check(node != null, "fable: %s drawn" % what):
+			continue
+		var sprite: Sprite2D = node.get_node(^"Sprite") as Sprite2D
+		check_eq(sprite.texture, FixtureView.FABLE_FURNITURE[p], "fable: %s: the new picture" % what)
+		var px: Rect2i = Rect2i(rect.position * Config.TILE, rect.size * Config.TILE)
+		var box: Rect2i = LightGen.to_rgba8(sprite.texture.get_image()).get_used_rect()
+		box.position += Vector2i(node.position + sprite.position)
+		check_eq(box.end.y, px.end.y, "fable: %s: opaque bottom row on the footprint's last row" % what)
+		check(box.position.x >= px.position.x and box.end.x <= px.end.x, "fable: %s: inside its footprint's width (%s in %s)" % [what, box, px])
+		check_eq(node.position, FixtureView.foot_of(rect), "fable: %s sorted as before" % what)
+		check(box.size.y <= FABLE_TALLEST, "fable: %s: whoever stands behind it stays in sight (%d px tall)" % [what, box.size.y])
+		if p == WorldData.PLACEABLE_RELIC:
+			var flame: Sprite2D = node.get_node(^"Flame") as Sprite2D
+			var base: Vector2i = Vector2i(flame.position - sprite.position) + Vector2i(1, FixtureView.SMALL_FLAME.get_height() - 1)
+			var pic: Image = LightGen.to_rgba8(sprite.texture.get_image())
+			check(pic.get_pixelv(base).a8 == 255 and pic.get_pixelv(base - Vector2i(0, 2)).a8 == 0, "fable: the flame's base is in the candle's tip (%s)" % base)
+		if p == WorldData.PLACEABLE_CHEST:
+			world.fixtures.show_chest_open(rect)
+			var open: Sprite2D = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
+			check(open.texture == FixtureView.FABLE_CHEST_OPEN, "fable: the open chest")
+			var tall: int = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image()).get_used_rect().size.y
+			check(tall <= FABLE_TALLEST, "fable: whoever opens the chest from behind stays in sight (%d px tall)" % tall)
+			var a: Image = LightGen.to_rgba8(FixtureView.FABLE_FURNITURE[p].get_image())
+			var b: Image = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image())
+			var rows: Rect2i = Rect2i(0, FixtureView.FABLE_BOTTOM_ROW - 11, a.get_width(), 12)
+			check(a.get_size() == b.get_size() and a.get_region(rows).get_data() == b.get_region(rows).get_data(), "fable: its box is the shut chest's, pixel for pixel")
+			world.fixtures.show_chest_open(Rect2i())
+			open = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
+			check(open.texture == FixtureView.FABLE_FURNITURE[p], "fable: shut again")
+		_put(world, rect, WorldData.PLACEABLE_NONE)
+	check_eq(world.fixtures.verify()["mismatches"], 0, "fable: fixture view = data")
+	for pair: Array in [[FixtureView.FABLE_LANTERN, FixtureView.LANTERN], [FixtureView.FABLE_POST, FixtureView.POST], [FixtureView.FABLE_SACK, FixtureView.SACK]]:
+		var new_tex: Texture2D = pair[0]
+		var old_tex: Texture2D = pair[1]
+		check_eq(new_tex.get_size(), old_tex.get_size(), "fable %s: the old canvas" % new_tex.resource_path.get_file())
+		check_eq(LightGen.to_rgba8(new_tex.get_image()).get_used_rect().end.y, LightGen.to_rgba8(old_tex.get_image()).get_used_rect().end.y,
+			"fable %s: the old bottom row" % new_tex.resource_path.get_file())
+	for glow: ImageTexture in [FixtureView.glow_texture(), FixtureView.post_glow_texture()]:
+		var lit: int = LightGen.count_opaque(LightGen.to_rgba8(glow.get_image()))
+		check(lit >= 20 and lit <= 80, "fable: the lamp's glass glows (%d px)" % lit)
+	var fable_glow: ImageTexture = FixtureView.glow_texture()
+	ArtStyle.fable = false
+	check(FixtureView.glow_texture() != fable_glow and FixtureView.post_texture() == FixtureView.POST
+		and FixtureView.furniture_texture(WorldData.PLACEABLE_ANVIL) == FixtureView.ANVIL, "the old set is back with it off")
+	ArtStyle.fable = was
+
+
+func _put(world: GameWorld, rect: Rect2i, p: int) -> void:
+	for c: Vector2i in _tiles(rect):
+		world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, p))
 
 
 static func _tiles(rect: Rect2i) -> Array[Vector2i]:

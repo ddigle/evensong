@@ -78,6 +78,26 @@ const HERETIC_FLAME_SMALL_EMISSIVE: Texture2D = preload("res://art/env/flame_her
 const SHRINE_FLAMES: Array[Array] = [[true, Vector2i(3, 22), "FlameLeft"], [true, Vector2i(37, 22), "FlameRight"],
 	[false, Vector2i(21, 3), "FlameTop"]]
 const SHRINE_LIGHT_AT: Vector2i = Vector2i(24, 26)
+## The new set's dungeon fixtures (ArtStyle.fable; assets/concept/04-env/fable-dungeon1, its src/build.py): the shrine standing and broken,
+## its flames, the wall torch and its flame, and the way out of each dungeon. The old pictures' canvases, bottom rows and frames (5: 4
+## looped + the ember); only the torch's flame is wider (8x12, was 6x10). Measured in build.py: a looped flame's lower part is the same in
+## every frame.
+const FABLE_SHRINE: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_f01.png")
+const FABLE_SHRINE_BROKEN: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_broken_f01.png")
+const FABLE_HERETIC_FLAME_LARGE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_large_f01.png")
+const FABLE_HERETIC_FLAME_LARGE_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_large_f01_emissive.png")
+const FABLE_HERETIC_FLAME_SMALL: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01.png")
+const FABLE_HERETIC_FLAME_SMALL_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01_emissive.png")
+## SHRINE_FLAMES for the new picture: in its two stone bowls and between the skull's horns.
+const FABLE_SHRINE_FLAMES: Array[Array] = [[true, Vector2i(5, 16), "FlameLeft"], [true, Vector2i(36, 16), "FlameRight"],
+	[false, Vector2i(22, 8), "FlameTop"]]
+const FABLE_WALL_TORCH: Texture2D = preload("res://art/fable/dungeon1/wall_torch_f01.png")
+const FABLE_FLAME: Texture2D = preload("res://art/fable/dungeon1/flame_torch_f01.png")
+const FABLE_FLAME_AT: Vector2i = Vector2i(12, 1)
+const FABLE_EXITS: Dictionary[int, Texture2D] = {
+	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/exit_f01.png"),
+	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/exit2_f01.png"),
+}
 ## Placeable -> [picture, opaque bottom row, node name prefix] (the alchemy table's row is M6a's).
 const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_ALCHEMY: [TABLE, TABLE_BOTTOM_ROW, "AlchemyTable"],
@@ -86,6 +106,25 @@ const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_RELIC: [RELIC_BENCH, 30, "RelicBench"],
 	WorldData.PLACEABLE_CHEST: [CHEST, 25, "StorageChest"],
 }
+## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lanterns and sack (assets/concept/04-env/fable-stations, its src/build.py).
+## The footprints and the bottom row's place are the old ones; the canvas is 48x48 for all (the old one 48x32, the anvil's 32x32). Every picture,
+## the open chest too, is at most 29 px tall, so a player right behind it (about 17 px) stays in sight.
+const FABLE_BOTTOM_ROW: int = 45
+const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
+	WorldData.PLACEABLE_ALCHEMY: preload("res://art/fable/stations/alchemy_table_f01.png"),
+	WorldData.PLACEABLE_WORKBENCH: preload("res://art/fable/stations/workbench_f01.png"),
+	WorldData.PLACEABLE_ANVIL: preload("res://art/fable/stations/anvil_f01.png"),
+	WorldData.PLACEABLE_RELIC: preload("res://art/fable/stations/relic_bench_f01.png"),
+	WorldData.PLACEABLE_CHEST: preload("res://art/fable/stations/storage_chest_f01.png"),
+}
+## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
+const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")
+const FABLE_RELIC_FLAME_AT: Vector2i = Vector2i(36, 12)
+const FABLE_LANTERN: Texture2D = preload("res://art/fable/stations/lantern_f01.png")
+const FABLE_LANTERN_EMISSIVE: Texture2D = preload("res://art/fable/stations/lantern_f01_emissive.png")
+const FABLE_POST: Texture2D = preload("res://art/fable/stations/lantern_post_f01.png")
+const FABLE_POST_EMISSIVE: Texture2D = preload("res://art/fable/stations/lantern_post_f01_emissive.png")
+const FABLE_SACK: Texture2D = preload("res://art/fable/stations/sack_f01.png")
 const BONES: Texture2D = preload("res://art/env/prop_bone_pile_a_v02.png")
 ## M4a: the shrine art's slab starts at this row (the skull stack is above it); the bone pile's opaque
 ## bottom row and where it lands on the slab (shrine image row); the sack's opaque bottom row and centre.
@@ -160,12 +199,13 @@ var nodes: Dictionary[Vector2i, Node2D] = {}
 var light_nodes: Dictionary[Vector2i, PointLight2D] = {}
 var debris: Dictionary[Vector2i, Sprite2D] = {}
 var _flames: Array[Sprite2D] = []
+## 2-3: the chest drawn open (its footprint; no area = none).
+var chest_open: Rect2i = Rect2i()
 
-static var _glow: ImageTexture
-static var _post_glow: ImageTexture
+static var _glows: Dictionary[Texture2D, ImageTexture] = {}
 static var _unshaded: CanvasItemMaterial
-## M12a: the heretic flames' glowing pixels (large, small).
-static var _heretic_glows: Dictionary[bool, ImageTexture] = {}
+## M12a: the heretic flames' glowing pixels, by flame strip (large, small; each picture set's own).
+static var _heretic_glows: Dictionary[Texture2D, ImageTexture] = {}
 ## 2-3: the small shrine's fire pixels (standing, cracked).
 static var _ash_glows: Dictionary[bool, ImageTexture] = {}
 ## M7b: trees being shaken (tile -> the msec the shake started).
@@ -203,6 +243,7 @@ func clear() -> void:
 	debris.clear()
 	_flames.clear()
 	_shakes.clear()
+	chest_open = Rect2i()
 
 
 ## Shows what the data has on torch tile `c` now (a placed torch or a wall torch, or nothing). M4a: a
@@ -295,15 +336,16 @@ func _add_tables() -> void:
 			nodes.erase(anchor)
 	for p: int in FURNITURE:
 		var row: Array = FURNITURE[p]
-		var tex: Texture2D = row[0]
+		var tex: Texture2D = furniture_texture(p)
 		for rect: Rect2i in data.footprints(p):
 			var foot: Vector2 = foot_of(rect)
 			var n2: Node2D = _node(rect.position, "%s_%d_%d" % [row[2], rect.position.x, rect.position.y], foot)
 			n2.set_meta(&"table_rect", rect)
 			var origin: Vector2i = furniture_origin(p, rect)
-			_sprite(n2, tex, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+			_sprite(n2, FABLE_CHEST_OPEN if _drawn_open(p, rect) else tex, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
 			if p == WorldData.PLACEABLE_RELIC:
-				var f: Sprite2D = _sprite(n2, SMALL_FLAME, Vector2(origin + RELIC_FLAME_AT), foot, Config.LIGHT_LAYER_WORLD)
+				var flame_at: Vector2i = FABLE_RELIC_FLAME_AT if ArtStyle.fable else RELIC_FLAME_AT
+				var f: Sprite2D = _sprite(n2, SMALL_FLAME, Vector2(origin + flame_at), foot, Config.LIGHT_LAYER_WORLD)
 				f.name = &"Flame"
 				f.hframes = FLAME_FRAMES
 				f.material = unshaded_material()
@@ -321,10 +363,30 @@ static func table_origin(rect: Rect2i) -> Vector2i:
 ## footprint's bottom row of pixels).
 static func furniture_origin(p: int, rect: Rect2i) -> Vector2i:
 	var row: Array = FURNITURE[p]
-	var tex: Texture2D = row[0]
-	var bottom: int = row[1]
+	var tex: Texture2D = furniture_texture(p)
+	var bottom: int = FABLE_BOTTOM_ROW if ArtStyle.fable else row[1]
 	return Vector2i(rect.position.x * Config.TILE + rect.size.x * Config.TILE / 2 - tex.get_width() / 2,
 		rect.end.y * Config.TILE - 1 - bottom)
+
+
+## 2-3: the chest on footprint `rect` is drawn open (no area: none is). View only, new set only (the old one has no open chest).
+func show_chest_open(rect: Rect2i) -> void:
+	if rect == chest_open:
+		return
+	chest_open = rect
+	_add_tables()
+
+
+func _drawn_open(p: int, rect: Rect2i) -> bool:
+	return ArtStyle.fable and p == WorldData.PLACEABLE_CHEST and rect == chest_open
+
+
+## 2-3: placeable `p`'s picture in the current picture set.
+static func furniture_texture(p: int) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_FURNITURE[p]
+	var row: Array = FURNITURE[p]
+	return row[0]
 
 
 func _process(_delta: float) -> void:
@@ -412,11 +474,16 @@ static func post_origin(c: Vector2i) -> Vector2i:
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - POST_CENTRE_X, (c.y + 1) * Config.TILE - 1 - POST_BOTTOM_ROW)
 
 
+## 2-3: the lantern post's picture in the current picture set (the same canvas, bottom row and glass in both).
+static func post_texture() -> Texture2D:
+	return FABLE_POST if ArtStyle.fable else POST
+
+
 func _add_lantern(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Lantern_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = post_origin(c)
-	_sprite(n, POST, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	_sprite(n, post_texture(), Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
 	var g: Sprite2D = _sprite(n, post_glow_texture(), Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS)
 	g.name = &"Glow"
 	g.material = unshaded_material()
@@ -429,16 +496,21 @@ func _add_lantern(c: Vector2i) -> void:
 
 ## M7b: the lantern post's glowing pixels (where its emissive mask is opaque), drawn unshaded.
 static func post_glow_texture() -> ImageTexture:
-	if _post_glow == null:
-		var lit: Image = LightGen.to_rgba8(POST.get_image())
-		var em: Image = LightGen.to_rgba8(POST_EMISSIVE.get_image())
+	return _glow_of(post_texture(), FABLE_POST_EMISSIVE if ArtStyle.fable else POST_EMISSIVE)
+
+
+## The pixels of `picture` where its mask `emissive` is opaque (cached by picture).
+static func _glow_of(picture: Texture2D, emissive: Texture2D) -> ImageTexture:
+	if not _glows.has(picture):
+		var lit: Image = LightGen.to_rgba8(picture.get_image())
+		var em: Image = LightGen.to_rgba8(emissive.get_image())
 		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
 		for y: int in lit.get_height():
 			for x: int in lit.get_width():
 				if em.get_pixel(x, y).a8 >= 128:
 					out.set_pixel(x, y, lit.get_pixel(x, y))
-		_post_glow = ImageTexture.create_from_image(out)
-	return _post_glow
+		_glows[picture] = ImageTexture.create_from_image(out)
+	return _glows[picture]
 
 
 ## Top-left (world px) of an arch drawn on footprint `rect` with its bottom row at `bottom_y`.
@@ -472,8 +544,8 @@ static func foot_of(rect: Rect2i) -> Vector2:
 
 ## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village dungeon entrance (assets/concept/04-env/fable-structures entrance_f01: the
 ## arch with its steps drawn in, on the fable ash ramp; 48x48 with its opaque bottom row 42 like dungeon_entrance_v02, so arch_origin
-## places it) and its ash-dust decal (entrance_debris_f01, the entrance picture's top-left at FABLE_DEBRIS_AT in it). The dungeon's exit
-## keeps the old arch.
+## places it) and its ash-dust decal (entrance_debris_f01, the entrance picture's top-left at FABLE_DEBRIS_AT in it). The way out below
+## is the same arch with its steps going up (FABLE_EXITS).
 const FABLE_ENTRANCE: Texture2D = preload("res://art/fable/entrance_f01.png")
 const FABLE_DEBRIS: Texture2D = preload("res://art/fable/entrance_debris_f01.png")
 const FABLE_DEBRIS_AT: Vector2i = Vector2i(24, -12)
@@ -590,6 +662,9 @@ func _add_exit(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Exit", foot)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE + 2)
+	if ArtStyle.fable:
+		_sprite(n, FABLE_EXITS[data.map_id], Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
+		return
 	_sprite(n, ARCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 	var up: Sprite2D = _sprite(n, STAIRS, Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD)
 	up.name = &"StairsUp"
@@ -608,15 +683,15 @@ func _add_shrine(rect: Rect2i) -> void:
 	var n: Node2D = _node(rect.position, "Shrine", foot)
 	n.set_meta(&"shrine_rect", rect)
 	var origin: Vector2i = shrine_origin(rect)
-	_sprite(n, SHRINE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
-	for i: int in SHRINE_FLAMES.size():
-		var spec: Array = SHRINE_FLAMES[i]  # M12a: its demon-orange fire while it stands
+	_sprite(n, FABLE_SHRINE if ArtStyle.fable else SHRINE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	var flames: Array[Array] = FABLE_SHRINE_FLAMES if ArtStyle.fable else SHRINE_FLAMES
+	for i: int in flames.size():
+		var spec: Array = flames[i]  # M12a: its demon-orange fire while it stands
 		var large: bool = spec[0]
 		var at: Vector2i = spec[1]
 		var flame_name: String = spec[2]
 		var phase: int = posmod(rect.position.x * 7 + rect.position.y * 3 + i * 2, FLAME_LOOP)
-		var f: Sprite2D = _sprite(n, HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL, Vector2(origin + at), foot,
-			Config.LIGHT_LAYER_WORLD)
+		var f: Sprite2D = _sprite(n, heretic_flame(large), Vector2(origin + at), foot, Config.LIGHT_LAYER_WORLD)
 		f.name = StringName(flame_name)
 		f.hframes = FLAME_FRAMES
 		f.set_meta(&"phase", phase)
@@ -634,27 +709,45 @@ func _add_shrine(rect: Rect2i) -> void:
 	n.add_child(l)
 
 
+## A heretic flame strip of the current picture set.
+static func heretic_flame(large: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_HERETIC_FLAME_LARGE if large else FABLE_HERETIC_FLAME_SMALL
+	return HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL
+
+
+static func _heretic_flame_mask(large: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_HERETIC_FLAME_LARGE_EMISSIVE if large else FABLE_HERETIC_FLAME_SMALL_EMISSIVE
+	return HERETIC_FLAME_LARGE_EMISSIVE if large else HERETIC_FLAME_SMALL_EMISSIVE
+
+
 ## M12a: a heretic flame strip's glowing pixels (its _emissive mask's opaque pixels, the flame's own colours), the same 5-frame layout:
 ## drawn unshaded over the flame so the fire glows in the dark dungeon (like the lanterns' glow_texture).
 static func heretic_glow_texture(large: bool) -> ImageTexture:
-	if not _heretic_glows.has(large):
-		var lit: Image = LightGen.to_rgba8((HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL).get_image())
-		var em: Image = LightGen.to_rgba8((HERETIC_FLAME_LARGE_EMISSIVE if large else HERETIC_FLAME_SMALL_EMISSIVE).get_image())
+	var strip: Texture2D = heretic_flame(large)
+	if not _heretic_glows.has(strip):
+		var lit: Image = LightGen.to_rgba8(strip.get_image())
+		var em: Image = LightGen.to_rgba8(_heretic_flame_mask(large).get_image())
 		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
 		for y: int in lit.get_height():
 			for x: int in lit.get_width():
 				if em.get_pixel(x, y).a8 >= 128:
 					out.set_pixel(x, y, lit.get_pixel(x, y))
-		_heretic_glows[large] = ImageTexture.create_from_image(out)
-	return _heretic_glows[large]
+		_heretic_glows[strip] = ImageTexture.create_from_image(out)
+	return _heretic_glows[strip]
 
 
-## M4a: the broken shrine (PLACEHOLDER, see the class comment): the slab, the bones on it.
+## M4a: the broken shrine. The new set: its own picture (the same shrine knocked over). The old set: PLACEHOLDER, see the class comment: the
+## slab, the bones on it.
 func _add_broken_shrine(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "ShrineBroken", foot)
 	n.set_meta(&"shrine_rect", rect)
 	var origin: Vector2i = shrine_origin(rect)
+	if ArtStyle.fable:
+		_sprite(n, FABLE_SHRINE_BROKEN, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+		return
 	var slab: Sprite2D = _sprite(n, SHRINE, Vector2(origin + Vector2i(0, SHRINE_SLAB_TOP)), foot, Config.LIGHT_LAYER_WORLD)
 	slab.name = &"Slab"
 	slab.region_enabled = true
@@ -722,7 +815,7 @@ static func bag_origin(c: Vector2i) -> Vector2i:
 func _add_bag(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Bag_%d_%d" % [c.x, c.y], foot)
-	_sprite(n, SACK, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	_sprite(n, FABLE_SACK if ArtStyle.fable else SACK, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
 
 
 ## A wall torch on wall tile `c` hangs on its face: sorted at the face tile's bottom edge.
@@ -735,15 +828,17 @@ func _add_wall_torch(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 2) * Config.TILE)
 	var n: Node2D = _node(c, "WallTorch_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = wall_torch_origin(c)
-	_sprite(n, WALL_TORCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
-	var f: Sprite2D = _sprite(n, FLAME, Vector2(origin + FLAME_AT), foot, Config.LIGHT_LAYER_WORLD)
+	_sprite(n, FABLE_WALL_TORCH if ArtStyle.fable else WALL_TORCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	var flame: Texture2D = FABLE_FLAME if ArtStyle.fable else FLAME
+	var at: Vector2i = origin + (FABLE_FLAME_AT if ArtStyle.fable else FLAME_AT)
+	var f: Sprite2D = _sprite(n, flame, Vector2(at), foot, Config.LIGHT_LAYER_WORLD)
 	f.name = &"Flame"
 	f.hframes = FLAME_FRAMES
 	f.material = unshaded_material()
 	f.set_meta(&"phase", posmod(c.x * 7 + c.y * 3, FLAME_LOOP))
 	_flames.append(f)
 	var l: PointLight2D = TorchLight.make(Config.WALL_TORCH_LIGHT_RADIUS_PX, Config.WALL_TORCH_LIGHT_ENERGY,
-		Vector2(origin + FLAME_AT + Vector2i(3, 6)))
+		Vector2(at + Vector2i(flame.get_width() / FLAME_FRAMES / 2, 6)))
 	l.name = StringName("WallTorchLight_%d_%d" % [c.x, c.y])
 	lights.add_child(l)
 	light_nodes[c] = l
@@ -757,7 +852,7 @@ func _add_torch(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Torch_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = torch_origin(c)
-	_sprite(n, LANTERN, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	_sprite(n, FABLE_LANTERN if ArtStyle.fable else LANTERN, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
 	var g: Sprite2D = _sprite(n, glow_texture(), Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS)
 	g.name = &"Glow"
 	g.material = unshaded_material()
@@ -769,16 +864,7 @@ func _add_torch(c: Vector2i) -> void:
 
 ## The lit lantern's glowing pixels (where the emissive mask is opaque), drawn unshaded.
 static func glow_texture() -> ImageTexture:
-	if _glow == null:
-		var lit: Image = LightGen.to_rgba8(LANTERN.get_image())
-		var em: Image = LightGen.to_rgba8(LANTERN_EMISSIVE.get_image())
-		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
-		for y: int in lit.get_height():
-			for x: int in lit.get_width():
-				if em.get_pixel(x, y).a8 >= 128:
-					out.set_pixel(x, y, lit.get_pixel(x, y))
-		_glow = ImageTexture.create_from_image(out)
-	return _glow
+	return _glow_of(FABLE_LANTERN, FABLE_LANTERN_EMISSIVE) if ArtStyle.fable else _glow_of(LANTERN, LANTERN_EMISSIVE)
 
 
 static func unshaded_material() -> CanvasItemMaterial:

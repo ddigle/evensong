@@ -28,7 +28,8 @@ extends "res://tests/base_test.gd"
 ##         and the client's input queue must catch up afterwards (not stay rate limited behind). Then
 ##         the host edits the world every 4 ticks while a late joiner streams its world in 1-byte
 ##         chunks: the edits made meanwhile follow its welcome and its world equals the host's. M2b:
-##         some of those edits are drops the host puts down while the joiner streams.
+##         some of those edits are drops the host puts down while the joiner streams. Both clients then walk: the
+##         joiner's prediction is compared, and the first client draws it smoothly although the host lost ticks.
 ##   cave  (M3b) host (miner) + c1 (cleric) + a late c2 (herbalist), seed 1. The host goes down the
 ##         entrance, places a torch and cracks the rock west of the arrival room (one 3x3 swing) while
 ##         c1 stays on the surface: c1 gets none of those edits and does not draw the host. c1 goes
@@ -151,11 +152,15 @@ const FIGHT_C1: String = ("select:8;walkto:63,53;fight:1200,2;walkto:72,57;waitl
 const FIGHT_C2: String = "select:8;wait:30;mark:seen;walkto:58,55;fight:1500,0;wait:240"
 ## fight4: H1 (60,57) and H2 (66,57), just south of the light; the paladin and the miner close in on the
 ## nearest, the archer (63,52) and the cleric (62,52) shoot from the light's edge, until both are dead.
+## The three clients start together, so which of them gets spawn slot 2 (north of the altar) changes from run to run: they go
+## around the altar (walkpath; a straight line south pushes against it until the fight is over, which left three fighters, or
+## two who hit), and the fight starts when the archer and the cleric are in place (they stay there): the paladin and the miner
+## go first, the two shoot once the miner can be there too from any slot.
 const FIGHT4_HERETICS: String = "--test-heretic=60,57/66,57"
-const FIGHT4_HOST: String = "select:8;wait:60;fight:1500,0,20;wait:240"
-const FIGHT4_C1: String = "select:8;walkto:63,52;wait:30;fight:1500,0;wait:240"
-const FIGHT4_C2: String = "select:8;wait:60;fight:1500,0,18;wait:240"
-const FIGHT4_C3: String = "select:8;walkto:62,52;wait:30;fight:1500,0;wait:240"
+const FIGHT4_HOST: String = "select:8;walkto:61,53;waitat:63,52;waitat:62,52;fight:1500,0,20;wait:240"
+const FIGHT4_C1: String = "select:8;walkpath:63,52;waitat:62,52;wait:100;fight:1500,0;wait:240"
+const FIGHT4_C2: String = "select:8;walkpath:64,53;waitat:63,52;waitat:62,52;fight:1500,0,18;wait:240"
+const FIGHT4_C3: String = "select:8;walkpath:62,52;waitat:63,52;wait:100;fight:1500,0;wait:240"
 ## fightlag (M4-fix): one heretic just south of the light; c1 (miner, a lagging and lossy link) walks next to
 ## it and stands still for 9 s while it is struck again and again (every hit lands on a client that stood
 ## still: its timers had run out), then walks back into the light. The host stands by.
@@ -165,12 +170,21 @@ const FIGHTLAG_C1: String = "walkto:63,60;wait:540;walkto:63,52;wait:120"
 const FIGHTLAG_LINK: Array = ["--net-lag=120", "--net-loss=5"]
 ## stall: the host blocks this long in a process step (bot "stall") while c1 walks, then edits the
 ## world every STALL_EDIT_EVERY ticks, STALL_EDITS times, while the late joiner c2 streams its world
-## in 1-byte chunks (about 567 chunks, 71 ticks; 341 and 43 in M1).
+## in 1-byte chunks (704 chunks, 88 ticks; 341 and 43 in M1). The edits after the first STALL_EDITS_BEFORE
+## and c1's second round (STALL_ROUND) wait until c2 is in (its stream starts), however long its process takes to start: before,
+## both ran on their own clocks, and once a child took 4 s to start c2 was welcomed after c1 had stopped (a quiet
+## session: no state to anyone) and after all but a few of the edits.
 const STALL_MS: int = 700
 const STALL_EDITS: int = 60
 const STALL_EDIT_EVERY: int = 4
+const STALL_EDITS_BEFORE: int = 20
 const STALL_CHUNK_BYTES: int = 1
-const STALL_C1: String = "move:1,0,60;move:0,1,60;move:-1,0,60;move:0,-1,60;wait:30"
+const STALL_JOINED: String = "waitmap:3,surface"
+const STALL_ROUND: String = "move:1,0,60;move:0,1,60;move:-1,0,60;move:0,-1,60;wait:30"
+## c2 (spawn slot 2, north of the altar) walks off to its side: its own frames, so its prediction has something to compare.
+## c1 walks while c2 comes in, and once more when c2 stands at the end of its way (c2 is surely in and watching then).
+const STALL_C1: String = STALL_ROUND + ";" + STALL_JOINED + ";" + STALL_ROUND + ";waitat:66,43;" + STALL_ROUND
+const STALL_C2: String = "walkto:63,43;walkto:66,43;wait:10"
 ## M2b: every STALL_DROP_EVERY-th edit of the host's loop is followed by a drop of one stone (it starts
 ## with 99) on the tile south of its feet, while c2 streams.
 const STALL_DROP_EVERY: int = 10
@@ -386,15 +400,17 @@ func _session_lag() -> void:
 ## The host stalls (a 0.7 s frame outside the physics ticks, where Godot polls the network only
 ## after its catch-up ticks) while c1 walks: c1's frames must still catch up, not stay rate limited
 ## behind for the rest of the walk. Then the host edits the world every few ticks while a late
-## joiner (c2) receives its world in 341 one-byte chunks: the edits made during the stream reach c2
-## after its welcome (the catch-up edits) and its world ends equal to the host's.
+## joiner (c2) receives its world in one-byte chunks: the edits made during the stream reach c2
+## after its welcome (the catch-up edits) and its world ends equal to the host's. c1 and c2 walk while the other
+## watches: c1 still has to draw c2 from its buffer although the host's ticks fell behind c1's clock in the stall.
 func _session_stall() -> void:
 	var dir: String = _session_dir("stall")
 	var port: int = _port()
 	if not check(port > 0, "stall: free port"):
 		return
-	var host_bot: String = "mark:editing;wait:5;stall:%d;%s;wait:30" % [STALL_MS, _edits_script(STALL_EDITS, STALL_EDIT_EVERY,
-		STALL_DROP_EVERY)]
+	var edits: PackedStringArray = _edits_script(STALL_EDITS, STALL_EDIT_EVERY, STALL_DROP_EVERY)
+	var host_bot: String = "mark:editing;wait:5;stall:%d;%s;%s;%s;wait:30" % [STALL_MS, ";".join(edits.slice(0, STALL_EDITS_BEFORE)),
+		STALL_JOINED, ";".join(edits.slice(STALL_EDITS_BEFORE))]
 	var host: Instance = _launch(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=2",
 		"--test-snapshot-chunk-bytes=%d" % STALL_CHUNK_BYTES, "--bot=" + host_bot, "--give=stone_a:99"])
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "stall: host listens"):
@@ -404,7 +420,7 @@ func _session_stall() -> void:
 	if not check(await _wait_files([dir.path_join("host.editing.marker")], STEP_WAIT_SEC), "stall: host bot started"):
 		await _reap()
 		return
-	var c2: Instance = _launch(dir, "c2", ["--join=127.0.0.1:%d" % port, "--class=herbalist", "--bot=wait:10"])
+	var c2: Instance = _launch(dir, "c2", ["--join=127.0.0.1:%d" % port, "--class=herbalist", "--bot=" + STALL_C2])
 	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json"), dir.path_join("c2.json")],
 		STEP_WAIT_SEC), "stall: every instance wrote its result")
 	await _reap()
@@ -422,6 +438,11 @@ func _session_stall() -> void:
 		g.get("credit_used"))
 	note("stall %d ms: c1's queue peak %s frames, rate limited %s ticks, hitch credit used %s ticks, refill %s ticks in %s takes" % [
 		STALL_MS, g.get("waiting_peak"), g.get("rate_limited_ticks"), g.get("credit_used"), g.get("refilled"), g.get("takes")])
+	# Each saw the other walk (the bound on frames past the newest state is _check_agreement's), c1 after the stall.
+	for c: Instance in [c1, c2]:
+		check(_num(c.result, "interp_samples") > 30.0, "stall/%s: drew the other client walking (%s frames)" % [c.name,
+			c.result.get("interp_samples")])
+	check(_num(c1.result, "clock_resyncs") >= 1.0, "stall/c1: its estimate of the host's tick followed the ticks the host lost")
 	# Edits while c2 streamed (floor edits and drops).
 	var all_edits: int = STALL_EDITS + STALL_DROPS
 	check_eq(_num(host.result, "edits"), float(all_edits), "stall: the host made %d edits (%d of them drops)" % [all_edits,
@@ -444,10 +465,10 @@ func _session_stall() -> void:
 		stream.get("chunks"), stream.get("ticks"), stream.get("edit_position"), catch_up])
 
 
-## A bot script of `count` floor edits (grass -> soil, each allowed by EditLog.check after the ones
+## Bot commands for `count` floor edits (one entry each; grass -> soil, each allowed by EditLog.check after the ones
 ## before it, on the seed-1 world), one every `every` ticks; after every `drop_every`-th (0 = none) one
 ## stone dropped (in place of a tick of waiting).
-static func _edits_script(count: int, every: int, drop_every: int = 0) -> String:
+static func _edits_script(count: int, every: int, drop_every: int = 0) -> PackedStringArray:
 	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var parts: PackedStringArray = []
 	var origin: Vector2i = data.altar_rect.position + Vector2i(-10, data.altar_rect.size.y + 3)
@@ -461,7 +482,7 @@ static func _edits_script(count: int, every: int, drop_every: int = 0) -> String
 					parts.append("edit:%d,%d,soil;drop:1;wait:%d" % [x, y, every - 2])
 				else:
 					parts.append("edit:%d,%d,soil;wait:%d" % [x, y, every - 1])
-	return ";".join(parts)
+	return parts
 
 
 ## The host's record of the stream that sent `joiner` its world ({} if none). The last one for its
