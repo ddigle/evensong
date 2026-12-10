@@ -7,10 +7,10 @@
 실행: uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py [--copy]
   tiles_dungeon1_f01.png/.json   벽·바닥 25칸(자리·모서리·문맥이 tiles_dungeon_v01.json과 같다) + 나머지 모서리 짝 15칸(아래 줄)
   tiles_dungeon1_f01_var.png     안쪽 변형 바닥 3 + 벽 윗면 2 (tiles_dungeon_v02_var.png와 같은 순서)
-  tiles_ore_*, wall_crack_*      구리·철(광맥 픽셀만), 벽 금 3단계
+  tiles_ore_*, wall_crack_*      구리·철(광맥 픽셀만), 벽 금 3단계(top2·face2 = 던전 2)
   heretic_shrine*, flame_*       이단 제단(선 것, 부서진 것), 불꽃 띠 5칸과 빛 마스크
   wall_torch, exit, exit2        벽 횃불, 던전마다 올라가는 출구
-  decor_floor, _grave, _face     바닥 조각 12, 무덤 판석 2, 벽 앞면 조각 5
+  decor_floor, _grave, _face     바닥 조각 12, 무덤 판석 2, 벽 앞면 조각 5(아래 줄: 벽에 금이 간 뒤)
   contact_f01.png                대조 그림 (게임에 복사하지 않는다)
 """
 import json, shutil, sys
@@ -267,20 +267,23 @@ def ores():
 
 
 # cracks: the old strips' shapes (wall_crack_top_v01, wall_crack_face_v01, 3 stages). On this darker rock a dark line alone is lost: the
-# broken edge beside it catches the light.
+# broken edge beside it catches the light. By dungeon 2's torches that edge became yellow dots on its grey stones and orange twigs on its dark
+# tops: its own two have the same cracks with a duller, greyer edge.
 CRACK_TOP = {"#1a1714": "#120b08", "#24201c": "#1f1611", "#8c7b66": "#8b6c49", "#6b5e4f": "#a5845a", "#5a5044": "#73573b"}
 CRACK_FACE = {"#1a1714": "#120b08", "#24201c": "#1f1611", "#5a5044": "#c0a274", "#6b5e4f": "#5c4530", "#4a423a": "#33261c"}
+CRACK_TOP2 = {"#1a1714": "#0f0909", "#24201c": "#190f0f", "#8c7b66": "#5c4d48", "#6b5e4f": "#685852", "#5a5044": "#483b38"}
+CRACK_FACE2 = {"#1a1714": "#0f0a0a", "#24201c": "#1c1413", "#5a5044": "#6e605a", "#6b5e4f": "#544844", "#4a423a": "#2e2524"}
 
 
 def cracks():
-    for part, m in (("top", CRACK_TOP), ("face", CRACK_FACE)):
+    for part, name, m in (("top", "top", CRACK_TOP), ("face", "face", CRACK_FACE), ("top", "top2", CRACK_TOP2), ("face", "face2", CRACK_FACE2)):
         im = Image.open(REPO / "game" / "art" / "tiles" / f"wall_crack_{part}_v01.png").convert("RGBA")
         m = {hexc(a): hexc(b) for a, b in m.items()}
         for y in range(im.height):
             for x in range(im.width):
                 p = im.getpixel((x, y))
                 im.putpixel((x, y), m[p[:3]] + (255,) if p[3] else (0, 0, 0, 0))
-        save(im, f"wall_crack_{part}_f01.png")
+        save(im, f"wall_crack_{name}_f01.png")
 
 
 # ---- the fixtures: the heretic shrine (standing, broken), the wall torch, the exit stairs, the flames. Canvases, footprints and bottom rows
@@ -545,15 +548,33 @@ FACES = [
 ]
 
 
+# The second row: the same five once their wall has been struck (CaveView.face_cracked). A crack's black lines are lost in a niche's black hole, so
+# the hole falls in: rubble in the wall's own steps (digits: cliff.ROCK), which takes a crack like the plain stones beside it. The cloth is torn down.
+RUIN_NICHE = """
+................ / ................ / ....5544.544.... / ...4111111114... / ..411111111114.. / ..411144431113.. / ..51144443111... / ..411333324413.. /
+...54411144442.. / ...44441544431.. / ..444431444331.. / ..433221133213.. / ..31155441bn13.. / ..41544443nb54.. / ..4544443214443. / ..3443332134432. /
+.34222211433321. / .55441444314544. / ..33133321.333.. / ................ / ................ / ................ / ................ / ................"""
+RUIN_SHELF = """
+................ / ................ / .5544543.54444.. / .41111111111113. / .41111111144413. / .41444311144443. / .54444431133332. / ..1333321bb1113. /
+.35544311nb1554. / ..3355544333443. / .41113355544113. / .41444113355442. / .44444431113331. / ..3444431554413. / .42333321444443. / .41bb1112444432. /
+.3nb44411333322. / .54414444314444. / ..33.3333.3333.. / ................ / ................ / ................ / ................ / ................"""
+RUIN_CLOTH = """
+................ / ..i..........i.. / .iIiiiiiiiiiiIi. / ..ehRre....eRe.. / ..eRrDe.....De.. / ..eRDe.......e.. / ...re........... / ...e............ /
+................ / ................ / ................ / ................ / ................ / ................ / ................ / ................ /
+................ / ................ / ................ / ................ / ................ / ................ / ................ / ................"""
+
+
 def faces():
-    sheet = Image.new("RGBA", (T * len(FACES), 24))
-    for i, text in enumerate(FACES):
-        g = grid(text)
-        assert len(g) == 24 and all(len(r) == T for r in g), (i, len(g), [(j, len(r)) for j, r in enumerate(g) if len(r) != T])
-        for y, r in enumerate(g):
-            for x, c in enumerate(r):
-                if c != ".":
-                    sheet.putpixel((i * T + x, y), hexc(NICHE[c]) + (255,))
+    ink = {k: hexc(v) for k, v in NICHE.items()} | {str(i): c for i, c in enumerate(ROCK)}
+    sheet = Image.new("RGBA", (T * len(FACES), 48))
+    for row, texts in enumerate((FACES, [RUIN_NICHE] * 3 + [RUIN_SHELF, RUIN_CLOTH])):
+        for i, text in enumerate(texts):
+            g = grid(text)
+            assert len(g) == 24 and all(len(r) == T for r in g), (row, i, len(g), [(j, len(r)) for j, r in enumerate(g) if len(r) != T])
+            for y, r in enumerate(g):
+                for x, c in enumerate(r):
+                    if c != ".":
+                        sheet.putpixel((i * T + x, row * 24 + y), ink[c] + (255,))
     save(sheet, "decor_face_f01.png")
 
 

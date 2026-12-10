@@ -15,8 +15,9 @@ extends Node2D
 ##           dungeon mockup: face from FACE_TOP_PX below the wall's centre row, top crack just above it)
 ##
 ## With ArtStyle.fable the first dungeon has its own pictures too (res://art/fable/dungeon1/, assets/concept/04-env/fable-dungeon1: a dry
-## burial cave): its tileset, its copper and iron (FABLE_ORES: the ore pixels alone, like the silver), the cracks (both dungeons) and what
-## hangs or lies in its walls' faces (FACE_DECOR: niches with bones, torn cloth; view only, by tile, under the cracks).
+## burial cave): its tileset, its copper and iron (FABLE_ORES: the ore pixels alone, like the silver), the cracks (FABLE_CRACK_*: both dungeons)
+## and what hangs or lies in its walls' faces (FACE_DECOR: niches with bones, torn cloth; view only, by tile, under the cracks; fallen in once
+## the wall is cracked).
 ##
 ## 2-3 (● gameplay-design §7 R75): the second dungeon (Config.MAP_DUNGEON2). With ArtStyle.fable its own pictures (res://art/fable/dungeon2/,
 ## assets/concept/04-env/fable-dungeon2): its tileset (tileset_path), its silver (FABLE_ORES) and its corrupted floor (the CORRUPTION
@@ -52,9 +53,17 @@ const PATCH_DARK: Color = Color8(0x2a, 0x12, 0x12, 0xd0)
 const PATCH_VEIN: Color = Color8(0x7a, 0x22, 0x1c, 0xe0)
 const CRACK_TOP: Texture2D = preload("res://art/tiles/wall_crack_top_v01.png")
 const CRACK_FACE: Texture2D = preload("res://art/tiles/wall_crack_face_v01.png")
-const FABLE_CRACK_TOP: Texture2D = preload("res://art/fable/dungeon1/wall_crack_top_f01.png")
-const FABLE_CRACK_FACE: Texture2D = preload("res://art/fable/dungeon1/wall_crack_face_f01.png")
-## The first dungeon's face decor (new set): 16x24 pictures, the face over one tile, and how often each is taken (the last: the cloth).
+## The new set's cracks by map (the second dungeon's: a duller edge on its grey stones).
+const FABLE_CRACK_TOPS: Dictionary[int, Texture2D] = {
+	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/wall_crack_top_f01.png"),
+	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/wall_crack_top2_f01.png"),
+}
+const FABLE_CRACK_FACES: Dictionary[int, Texture2D] = {
+	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/wall_crack_face_f01.png"),
+	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/wall_crack_face2_f01.png"),
+}
+## The first dungeon's face decor (new set): 16x24 pictures, the face over one tile (below each: the same once its wall is cracked, the niches
+## fallen in so the crack can be read), and how often each is taken (the last: the cloth).
 const FACE_DECOR: Texture2D = preload("res://art/fable/dungeon1/decor_face_f01.png")
 const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
 ## PROVISIONAL (not in docs; picked by eye in the game): the share of free faces with decor.
@@ -388,11 +397,11 @@ func verify() -> Dictionary[String, int]:
 			bad += 1
 			continue
 		var top: Sprite2D = have[0]
-		if top.texture != crack_texture(false, stage) or top.position != crack_position(c, false, want == 2):
+		if top.texture != crack_texture(false, stage, data.map_id) or top.position != crack_position(c, false, want == 2):
 			bad += 1
 		if want == 2:
 			var face: Sprite2D = have[1]
-			if face.texture != crack_texture(true, stage) or face.position != crack_position(c, true, true):
+			if face.texture != crack_texture(true, stage, data.map_id) or face.position != crack_position(c, true, true):
 				bad += 1
 	bad += maxi(cracks.size() - cracked, 0)
 	var stained: int = 0  # 2-3: the corrupted floor
@@ -416,7 +425,7 @@ func verify() -> Dictionary[String, int]:
 		var pick: int = face_decor(data, under) if ArtStyle.fable else -1
 		if pick >= 0:
 			decorated += 1
-			if not faces.has(under) or faces[under].region_rect.position.x != pick * Config.TILE:
+			if not faces.has(under) or faces[under].region_rect != face_region(data, under, pick):
 				bad += 1
 	bad += maxi(faces.size() - decorated, 0)
 	result["overlay_mismatches"] = bad
@@ -452,13 +461,13 @@ static func crack_position(c: Vector2i, face: bool, faced: bool) -> Vector2:
 	return Vector2(c.x * Config.TILE, face_y - Config.TILE if faced else c.y * Config.TILE)
 
 
-## Crack art for a stage (1..3) in the current picture set: top (16x16) or face (16x24).
-static func crack_texture(face: bool, stage: int) -> AtlasTexture:
-	var key: String = "%s%d%s" % ["face" if face else "top", stage, "f" if ArtStyle.fable else ""]
+## Crack art for a stage (1..3) in dungeon `map` in the current picture set: top (16x16) or face (16x24).
+static func crack_texture(face: bool, stage: int, map: int = Config.MAP_DUNGEON) -> AtlasTexture:
+	var key: String = "%s%d%s" % ["face" if face else "top", stage, "f%d" % map if ArtStyle.fable else ""]
 	if not _crack_textures.has(key):
 		var a: AtlasTexture = AtlasTexture.new()
 		if ArtStyle.fable:
-			a.atlas = FABLE_CRACK_FACE if face else FABLE_CRACK_TOP
+			a.atlas = FABLE_CRACK_FACES[map] if face else FABLE_CRACK_TOPS[map]
 		else:
 			a.atlas = CRACK_FACE if face else CRACK_TOP
 		var h: int = Config.FACE_HEIGHT_PX if face else Config.TILE
@@ -553,10 +562,10 @@ func _update_overlays(c: Vector2i) -> void:
 		ores[c] = s
 	var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
 	if stage > 0:
-		var list: Array[Sprite2D] = [_sprite(crack_texture(false, stage), crack_position(c, false, faced),
+		var list: Array[Sprite2D] = [_sprite(crack_texture(false, stage, data.map_id), crack_position(c, false, faced),
 			"CrackTop_%d_%d" % [c.x, c.y])]
 		if faced:
-			list.append(_sprite(crack_texture(true, stage), crack_position(c, true, true), "CrackFace_%d_%d" % [c.x, c.y]))
+			list.append(_sprite(crack_texture(true, stage, data.map_id), crack_position(c, true, true), "CrackFace_%d_%d" % [c.x, c.y]))
 		cracks[c] = list
 
 
@@ -579,6 +588,13 @@ static func face_decor(p_data: WorldData, c: Vector2i) -> int:
 	return 0
 
 
+## Where FACE_DECOR's picture `pick` for the face on tile `c` is in its sheet: the lower row once the wall is cracked.
+static func face_region(p_data: WorldData, c: Vector2i, pick: int) -> Rect2:
+	var wall: Vector2i = c + Vector2i(0, -1)
+	var cracked: bool = Walls.crack_stage(Walls.hits_at(p_data, wall), Walls.max_hits(p_data, wall)) > 0
+	return Rect2(pick * Config.TILE, Config.FACE_HEIGHT_PX if cracked else 0, Config.TILE, Config.FACE_HEIGHT_PX)
+
+
 func _update_face(c: Vector2i) -> void:
 	if faces.has(c):
 		_free(faces[c])
@@ -590,7 +606,7 @@ func _update_face(c: Vector2i) -> void:
 	s.name = "Face_%d_%d" % [c.x, c.y]
 	s.texture = FACE_DECOR
 	s.region_enabled = true
-	s.region_rect = Rect2(pick * Config.TILE, 0, Config.TILE, Config.FACE_HEIGHT_PX)
+	s.region_rect = face_region(data, c, pick)
 	s.centered = false
 	s.position = crack_position(c + Vector2i(0, -1), true, true)
 	face_layer.add_child(s)

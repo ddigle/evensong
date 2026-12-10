@@ -46,7 +46,7 @@ func _check_fable_first() -> void:
 			files += 1
 			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
-	check(files == 22 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
+	check(files == 24 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0
@@ -89,8 +89,10 @@ func _check_fable_first() -> void:
 	var iron: bool = kinds.get(Walls.ORE_IRON, false)
 	check(kinds.size() == 2 and copper and iron, "copper and iron from their own pictures: %s" % kinds)
 	var crack: AtlasTexture = CaveView.crack_texture(true, 2)
-	check(crack.atlas == CaveView.FABLE_CRACK_FACE and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
+	check(crack.atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON] and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
 		"its cracks on the old ones' frames, the old set's kept")
+	check(CaveView.crack_texture(true, 2, Config.MAP_DUNGEON2).atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON2]
+		and CaveView.crack_texture(false, 2, Config.MAP_DUNGEON2).atlas == CaveView.FABLE_CRACK_TOPS[Config.MAP_DUNGEON2], "the second dungeon has its own")
 	ArtStyle.fable = was
 
 
@@ -269,6 +271,22 @@ func _check_cave_decor() -> void:
 	cave.setup(d)
 	var before: Dictionary = _decor_of(view)
 	check(before.size() > 20 and cave.faces.size() > 5, "seed 1 has decor (%d on the floor, %d in the faces)" % [before.size(), cave.faces.size()])
+	# One hit on a decorated wall: the same picture's fallen-in look (the sheet's lower row) under the crack, in the old place.
+	var ruined: int = 0
+	for c: Vector2i in cave.faces.keys():
+		var wall: Vector2i = c + Vector2i(0, -1)
+		if Walls.hardness(d, wall) == Walls.UNBREAKABLE:
+			continue
+		var whole: Rect2 = cave.faces[c].region_rect
+		var value: int = d.get_value(WorldData.Layer.WALL, wall)
+		d.set_value(WorldData.Layer.WALL, wall, Walls.pack(Walls.kind_at(d, wall), 1))
+		cave.redraw_wall(wall)
+		ruined += 1 if cave.faces[c].region_rect == Rect2(whole.position + Vector2(0, whole.size.y), whole.size) and cave.verify()["overlay_mismatches"] == 0 else 0
+		d.set_value(WorldData.Layer.WALL, wall, value)
+		cave.redraw_wall(wall)
+		if cave.faces[c].region_rect != whole:
+			ruined = -1000
+	check(ruined > 5, "%d struck walls' niches have fallen in" % ruined)
 	# A torch put down takes its own tile's decor (a grave's: both its tiles) and leaves every other tile's; taken up, all is back.
 	var moved: PackedStringArray = []
 	for y: int in d.size.y:
