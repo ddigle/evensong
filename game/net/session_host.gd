@@ -2457,7 +2457,9 @@ func _build(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
 		return
-	var extra: Array[Vector2] = carried_reserved_feet() if m.map_id == Config.MAP_SURFACE else [] as Array[Vector2]
+	var extra: Array[Vector2] = []  # audit 12-11 #13: as _place (the old `x if c else [] as T` cast the whole expression: off the surface it failed)
+	if m.map_id == Config.MAP_SURFACE:
+		extra = carried_reserved_feet()
 	var o: WorldItems.Outcome = Building.build(p.data, p.sim_position, p.inventory, frame.slot, frame.cell,
 		bodies_but(m.map_id, p), extra, others_on(m.map_id, p))
 	if not o.ok():
