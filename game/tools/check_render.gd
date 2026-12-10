@@ -4275,7 +4275,7 @@ func _check_shop_panel() -> void:
 	var view: Vector2i = Config.VIEW_SIZE
 	var grid_left: int = (view.x - (8 * 18 + 7 * 2)) / 2
 	var top_inv_row: int = view.y - 4 - 18 - 4 - 18 - 20
-	var h: int = 3 + 18 + 4 * 18 + 3 * 2 + 3  # M11a: 13 offers, a fourth row (M12c-fix: 14, still four rows)
+	var h: int = 3 + 18 + 13 + 4 * 18 + 3 * 2 + 3  # M11a: 13 offers, a fourth row (M12c-fix: 14, still four rows); playtest 12-11: the line that he buys
 	var p: Rect2i = Rect2i(grid_left - 3, top_inv_row - 6 - h, 8 * 18 + 7 * 2 + 6, h)
 	var place_ok: bool = hud.shop.panel_rect() == p
 	var want: Dictionary[Vector2i, Color] = {}
@@ -4288,6 +4288,7 @@ func _check_shop_panel() -> void:
 	_icon_pixels(want, ItemDB.MONEY, Vector2i(p.end.x - 3 - 17, p.position.y + 3), Rect2i())  # 2-3: at the right end, the words left of it
 	var title_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 4, 60, 13), UiText.GOLD)
 	var money_ink: int = _ink(got, Rect2i(p.end.x - 3 - 17 - 80, p.position.y + 4, 78, 13), UiText.INK)
+	var buys_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 3 + 18, p.size.x - 8, 12), UiText.DIM)  # playtest 12-11
 	for ux: int in range(p.position.x + 3, p.end.x - 3):
 		want[Vector2i(ux, p.position.y + 3 + 18 - 1)] = Hud.SELECT_INNER
 	var coin_colors: Dictionary[String, Color] = {"k": dark, "h": Color8(0xd2, 0xcb, 0xb8), "g": gold}
@@ -4295,7 +4296,7 @@ func _check_shop_panel() -> void:
 	var offers: Array[Shop.Offer] = Shop.offers()
 	for i: int in offers.size():
 		var o: Shop.Offer = offers[i]
-		var at: Vector2i = p.position + Vector2i(3 + (i % 4) * 40, 3 + 18 + (i / 4) * 20)
+		var at: Vector2i = p.position + Vector2i(3 + (i % 4) * 40, 3 + 18 + 13 + (i / 4) * 20)
 		var sq: Rect2i = Rect2i(at, Vector2i(18, 18))
 		_frame_pixels(want, sq, dark)
 		_frame_pixels(want, sq.grow(-1), Hud.FRAME)
@@ -4357,7 +4358,7 @@ func _check_shop_panel() -> void:
 	# A refusal: the holy water's entry clicked with 30 money: its frame in red and the coin struck.
 	hud.shop.flash(Shop.WHY_MONEY, 2, -1)
 	var got2: Image = await _capture()
-	var at2: Vector2i = p.position + Vector2i(3 + 2 * 40, 3 + 18)
+	var at2: Vector2i = p.position + Vector2i(3 + 2 * 40, 3 + 18 + 13)
 	var want2: Dictionary[Vector2i, Color] = {}
 	_frame_pixels(want2, Rect2i(at2, Vector2i(18, 18)), ShopPanel.REFUSE)
 	var coin2: Vector2i = at2 + Vector2i(18 + 2, (18 - 5) / 2) - Vector2i(1, 1)
@@ -4366,10 +4367,10 @@ func _check_shop_panel() -> void:
 	var bad2: int = _count_wrong(got2, want2)
 	root.remove_child(hud)
 	hud.free()
-	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d header_ink=%d/%d" % [
-		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2, title_ink, money_ink]
+	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d header_ink=%d/%d buys_ink=%d" % [
+		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2, title_ink, money_ink, buys_ink]
 	if place_ok and bad == 0 and want.size() > 2000 and offers.size() == 14 and veil_darker == veil_px and veil_px > 30 \
-			and holy_darker == holy_px and holy_px > 15 and bad2 == 0 and title_ink > 60 and money_ink > 60:
+			and holy_darker == holy_px and holy_px > 15 and bad2 == 0 and title_ink > 60 and money_ink > 60 and buys_ink > 60:
 		print("EVENSONG_RENDER shop_panel ok %s" % line)
 	else:
 		_fail("shop_panel", line)
