@@ -29,9 +29,10 @@ extends Node2D
 ## kind its own cell (FABLE_CELLS). Every static function takes the set (default ArtStyle.fable) and keeps each set's measures apart. View
 ## only: the hit boxes, the ring's size and the snare's click are the rules' (Config.CREATURES), the same with either set.
 ## f02 (one standing picture cut into pieces that move by whole px, only the limbs differ): besides the walk a run (FABLE_RUNS, the walk
-## sheet's layout) while it flees, what it does while it stands (FABLE_IDLES), and for the rare kinds a glow sheet per sheet (FABLE_GLOWS: the fox's tail lamp, the stag's antlers, the
-## owl's eyes and embers in their own colours and a soft light round them) drawn once more unshaded over the body, like the enemies' _emissive fire,
-## so they shine in the dark. The glow breathes (GLOW_BREATH) and goes out with the creature. No light node: light is the altar's safety.
+## sheet's layout) while it flees, what it does while it stands (FABLE_IDLES), and for the rare kinds a glow sheet per sheet (FABLE_GLOWS:
+## the fox's tail lamp, the stag's antlers, the owl's eyes and embers in their own colours and a soft light round them) drawn once more
+## unshaded over the body, like the enemies' _emissive fire, so they shine in the dark. The glow breathes (GLOW_BREATH) and goes out with
+## the creature. No light node: light is the altar's safety.
 
 ## IMPL (M11 creature art): every kind's cell (W x H), as the art step packed the sheets (03-pixel prompts.md "PixelLab 16차").
 const CELLS: Dictionary[StringName, Vector2i] = {

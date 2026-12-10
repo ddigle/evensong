@@ -1,0 +1,14 @@
+picture (standing, w x h px) against the rules' hit box (Config.CREATURES: 2 x radius, height), f02
+hare         box 16 x 20   south 12 x 14 ( 52 % of the box)   east 17 x 14 ( 74 % of the box)   north 12 x 14 ( 52 % of the box)
+deer         box 24 x 34   south 14 x 22 ( 38 % of the box)   east 22 x 23 ( 62 % of the box)   north 14 x 22 ( 38 % of the box)
+lamp_fox     box 20 x 23   south 17 x 20 ( 74 % of the box)   east 27 x 20 (117 % of the box)   north 19 x 20 ( 83 % of the box)
+silver_stag  box 24 x 42   south 18 x 31 ( 55 % of the box)   east 22 x 31 ( 68 % of the box)   north 18 x 31 ( 55 % of the box)
+ash_owl      box 14 x 22   south 12 x 14 ( 55 % of the box)   east 17 x 14 ( 77 % of the box)   north 12 x 14 ( 55 % of the box)
+
+value at night (standing east, mean luminance 0-255 of the drawn px without the outline, times Config.NIGHT_COLOR; the glow unshaded)
+grass         29.4
+hare         f01 body  33.4 brightest  55.5 f02 body  41.9 brightest  57.2
+deer         f01 body  31.6 brightest  55.5 f02 body  32.7 brightest  57.2
+lamp_fox     f01 body  26.7 brightest  52.6 f02 body  30.1 brightest  58.6 | glow 26 px, 211.1
+silver_stag  f01 body  38.4 brightest  55.5 f02 body  48.6 brightest  57.3 | glow 44 px, 213.2
+ash_owl      f01 body  25.1 brightest  45.1 f02 body  26.9 brightest  54.0 | glow 4 px, 183.3

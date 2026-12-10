@@ -8,8 +8,8 @@ extends RefCounted
 ## the 5 signature layers and the colour presets (actors/rig_data.gd, actors/body_colors.gd). 2-3: also the altar at both tiers
 ## (world/altar.gd), the surface's dungeon entrance (world/fixture_view.gd) and the crops (world/field_view.gd), from
 ## assets/concept/04-env/fable-structures (src/build.py); the five surface creatures (actors/creature_view.gd) and the pilgrim merchant
-## (world/merchant_view.gd), from assets/concept/03-pixel/fable-creatures (src/build_f02.py; the merchant src/build.py). 2-3: the heretics (actors/heretic_art.gd)
-## and every item's icon in the hotbar, inventory, chest, shop, crafting panel and on the ground as a drop (items/item_icons.gd,
+## (world/merchant_view.gd), from assets/concept/03-pixel/fable-creatures (src/build_f02.py; the merchant src/build.py). 2-3: the heretics
+## (actors/heretic_art.gd) and every item's icon in the hotbar, inventory, chest, shop, crafting panel and on the ground as a drop (items/item_icons.gd,
 ## assets/concept/05-ui/fable-icons). 2-3 (R75): the second dungeon: its tiles, corrupted floor and silver (world/cave_view.gd), its
 ## entrance on the surface (world/fixture_view.gd; both res://art/fable/dungeon2/, assets/concept/04-env/fable-dungeon2) and the corrupted
 ## with their effects (res://art/fable/corrupted/, assets/concept/03-pixel/fable-corrupted). Everything else keeps its old picture (the

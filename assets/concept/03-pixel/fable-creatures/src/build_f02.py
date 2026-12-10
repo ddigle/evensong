@@ -4,7 +4,7 @@
 # ///
 """새 화풍 생물 다섯 f02: 서 있는 그림 하나를 조각으로 나눠 움직이는 시트(장마다 모양이 바뀐다는 지적, 보스 2의 방식).
 입력: parts_f02.py(손그림 조각). 본이 된 PixelLab 회전 그림은 src/f02/(id는 ../prompts.md).
-출력: ../<종류>_f02_rotations.png, _walk.png, _run.png, _idle.png(희귀 셋은 + _glow), 대조·미리보기. --copy면 game/art/fable/로 바이트 복사.
+출력: ../<종류>_f02_rotations.png, _walk.png, _run.png, _idle.png(희귀 셋은 + _glow). 대조·미리보기는 preview_f02.py. --copy면 game/art/fable/로 바이트 복사.
 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py [--copy]
 
 배치는 f01과 같다: 회전 한 줄 네 칸(남·동·북·서, 서 = 동 반전), 걷기 세 줄(남·동·북) 6장. 달리기(달아날 때)와 서서 하는 짓(_idle)은 걷기와
