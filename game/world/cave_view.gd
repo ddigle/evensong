@@ -70,6 +70,10 @@ const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
 const FACE_DECOR_DENSITY: float = 0.2
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
+## Playtest dungeon1-14: the new set's cracks differ by tile, so a 3x3 blow no longer stamps one picture in a grid: mirrored on about half
+## the tiles and moved up to CRACK_JITTER_PX sideways, the top and the face crack alike (by Sprite2D.offset and flip_h: their place,
+## crack_position, stays). PROVISIONAL: one pixel.
+const CRACK_JITTER_PX: int = 1
 ## Playtest dungeon2-11: the new set's silver twinkles so it is told from iron under a warm torch: a white-blue pixel and a paler one beside it
 ## on the ore's brightest pixel, unshaded (no light needed), lit SILVER_GLINT_ON_MS of every SILVER_GLINT_PERIOD_MS, each tile out of step.
 ## PROVISIONAL: a slow, rare twinkle.
@@ -579,7 +583,20 @@ func _update_overlays(c: Vector2i) -> void:
 			"CrackTop_%d_%d" % [c.x, c.y])]
 		if faced:
 			list.append(_sprite(crack_texture(true, stage, data.map_id), crack_position(c, true, true), "CrackFace_%d_%d" % [c.x, c.y]))
+		if ArtStyle.fable:
+			for cs: Sprite2D in list:
+				cs.flip_h = crack_flipped(c)
+				cs.offset.x = crack_shift(c)
 		cracks[c] = list
+
+
+## Playtest dungeon1-14: whether the cracks of wall tile `c` are drawn mirrored, and how far sideways (px), in the new set.
+static func crack_flipped(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 1531, c.y + 2713) < 0.5
+
+
+static func crack_shift(c: Vector2i) -> int:
+	return mini(floori(WangTable.hash01(c.x + 3301, c.y + 977) * (2 * CRACK_JITTER_PX + 1)), 2 * CRACK_JITTER_PX) - CRACK_JITTER_PX
 
 
 ## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, with no torch on its wall and not beside the way out
