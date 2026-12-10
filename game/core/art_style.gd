@@ -12,8 +12,10 @@ extends RefCounted
 ## and every item's icon in the hotbar, inventory, chest, shop, crafting panel and on the ground as a drop (items/item_icons.gd,
 ## assets/concept/05-ui/fable-icons). 2-3 (R75): the second dungeon: its tiles, corrupted floor and silver (world/cave_view.gd), its
 ## entrance on the surface (world/fixture_view.gd; both res://art/fable/dungeon2/, assets/concept/04-env/fable-dungeon2) and the corrupted
-## with their effects (res://art/fable/corrupted/, assets/concept/03-pixel/fable-corrupted). Everything else keeps its old picture (the
-## boss, the first dungeon).
+## with their effects (res://art/fable/corrupted/, assets/concept/03-pixel/fable-corrupted). The first dungeon (res://art/fable/dungeon1/,
+## assets/concept/04-env/fable-dungeon1): its tiles, copper, iron and wall decor (world/cave_view.gd), floor decor (world/decor_view.gd), the
+## heretic shrine with its fire; and, in both dungeons, the cracks, the wall torches and the way out (world/fixture_view.gd). Everything
+## else keeps its old picture (the first boss).
 ## 2-3 (● R70, 2026-12-08): the new set is the default of the start menu (GameSettings.FABLE_DEFAULT; the old set stays a setting).
 ## This variable's own default stays false: a game started by flags (tests, bots, sessions) draws the old set unless --fable-art,
 ## so world seeds and the tests do not move.

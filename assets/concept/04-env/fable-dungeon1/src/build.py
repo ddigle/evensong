@@ -7,6 +7,11 @@
 실행: uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py [--copy]
   tiles_dungeon1_f01.png/.json   벽·바닥 25칸(자리·모서리·문맥이 tiles_dungeon_v01.json과 같다) + 나머지 모서리 짝 15칸(아래 줄)
   tiles_dungeon1_f01_var.png     안쪽 변형 바닥 3 + 벽 윗면 2 (tiles_dungeon_v02_var.png와 같은 순서)
+  tiles_ore_*, wall_crack_*      구리·철(광맥 픽셀만), 벽 금 3단계
+  heretic_shrine*, flame_*       이단 제단(선 것, 부서진 것), 불꽃 띠 5칸과 빛 마스크
+  wall_torch, exit, exit2        벽 횃불, 던전마다 올라가는 출구
+  decor_floor, _grave, _face     바닥 조각 12, 무덤 판석 2, 벽 앞면 조각 5
+  contact_f01.png                대조 그림 (게임에 복사하지 않는다)
 """
 import json, shutil, sys
 from pathlib import Path
@@ -21,7 +26,6 @@ SRC = Path(__file__).resolve().parent
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "dungeon1"
-ENV = OUT.parent
 OLD_JSON = REPO / "game" / "art" / "tiles" / "tiles_dungeon_v01.json"
 NAMES = []
 
@@ -125,7 +129,7 @@ CRACKS = """
 
 def top_base():
     """Dungeon 2's boulders (fable-dungeon2 tiles_dungeon2_f01 at (0, 96)) as steps of cliff.TOP, its violet roots gone."""
-    im = Image.open(ENV / "fable-dungeon2" / "tiles_dungeon2_f01.png").convert("RGB").crop((0, 96, 16, 112))
+    im = Image.open(SRC / "top2_raw.png").convert("RGB")
     steps = {hexc("#19100f"): 1, hexc("#241b1a"): 2, hexc("#2e2422"): 3}
     return [[steps.get(im.getpixel((x, y)), 2) for x in range(T)] for y in range(T)]
 
@@ -219,8 +223,9 @@ def tiles():
 
 
 # ---- copper and iron in the rock. The game draws the ore over the wall's top; on a faced wall only rows 0-10 show (CaveView._update_overlays),
-# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10. They differ in shape and value, not in hue alone (a lantern turns everything orange): copper = round, deep
-# orange nuggets; iron = slanted, pale grey plates with sharp corners. Silver (dungeon 2) = small round white ones.
+# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10. They differ in shape and value, not in
+# hue alone (a lantern turns everything orange): copper = round, deep orange nuggets; iron = slanted, pale grey plates with sharp corners.
+# Silver (dungeon 2) = small round white ones.
 COPPER = {"k": "#2a1209", "d": "#7c3614", "m": "#b9531c", "l": "#e07a2c", "h": "#ffc476"}
 IRON = {"k": "#17110f", "d": "#4d4642", "m": "#7d756e", "l": "#a9a198", "h": "#dcd6ca"}
 LUMPS = {
@@ -552,6 +557,27 @@ def faces():
     save(sheet, "decor_face_f01.png")
 
 
+# ---- the contact sheet: everything at 3x on the floor's and the wall's colours (a picture to look at, not for the game)
+def contact():
+    tiles_, face = Image.open(OUT / "tiles_dungeon1_f01.png").convert("RGBA"), Image.open(OUT / "decor_face_f01.png")
+    g = Image.new("RGBA", (330, 214), cliff.FLOOR[F_BASE] + (255,))
+    g.paste(Image.new("RGBA", (330, 30), ROCK[len(ROCK) // 2] + (255,)), (0, 0))
+    g.paste(Image.new("RGBA", (72, 214), TOP[2] + (255,)), (0, 0))
+    g.alpha_composite(tiles_, (4, 4))
+    x = 4
+    for n in ("tiles_ore_copper_a", "tiles_ore_copper_b", "tiles_ore_iron_a", "tiles_ore_iron_b"):
+        g.alpha_composite(Image.open(OUT / f"{n}_f01.png"), (x, 198))
+        x += 16
+    g.alpha_composite(face, (78, 3))
+    g.alpha_composite(Image.open(OUT / "wall_crack_face_f01.png"), (164, 3))
+    g.alpha_composite(Image.open(OUT / "wall_torch_f01.png"), (214, 0))
+    for n, at in (("heretic_shrine_f01", (78, 34)), ("heretic_shrine_broken_f01", (130, 34)), ("exit_f01", (184, 38)), ("exit2_f01", (236, 38)),
+                  ("decor_floor_f01", (78, 92)), ("decor_grave_f01", (290, 48)), ("flame_heretic_large_f01", (78, 118)), ("flame_heretic_small_f01", (126, 122)),
+                  ("flame_torch_f01", (160, 118)), ("tiles_dungeon1_f01_var", (78, 140)), ("wall_crack_top_f01", (164, 140))):
+        g.alpha_composite(Image.open(OUT / f"{n}.png").convert("RGBA"), at)
+    g.resize((g.width * 3, g.height * 3), Image.NEAREST).convert("RGB").save(OUT / "contact_f01.png")
+
+
 if __name__ == "__main__":
     tiles()
     ores()
@@ -562,6 +588,7 @@ if __name__ == "__main__":
     flames()
     decor()
     faces()
+    contact()
     if "--copy" in sys.argv:
         GAME.mkdir(parents=True, exist_ok=True)
         for n in NAMES:
