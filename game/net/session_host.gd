@@ -1286,6 +1286,10 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 		f.piece = Building.top_code(p.data, f.cell) if p.data != null else 0  # M7-rf review: what it shows on top
 	if q.op == NetProtocol.Op.PICKUP and p.data != null and WorldItems.is_portal(p.data, f.cell):
 		f.op = NetProtocol.Op.TRAVEL
+		# 2-1b: a held Space (Player.make_frame) was for this map. The host moves the player before it steps this frame, and a client makes
+		# frames here for a round trip yet: either would dash on the other map (a dash names no map).
+		f.dash = false
+		p.clear_input_buffer()
 	elif q.op == NetProtocol.Op.PICKUP and p.data != null and p.data.shop != null and Merchant.at(p.data, p.sim_position, f.cell):
 		# M8b: F at the merchant opens his shop panel on this machine (Main; offline Main.pick_up's order: after the ways, before
 		# the chest); nothing goes to the host until a click buys or sells.

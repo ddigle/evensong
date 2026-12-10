@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_ring_rules()
 	_check_herbalist_switch_offline()
 	await _check_main_paths()
+	await _check_travel_drops_space()
 	await _check_pick_follows_the_ring()
 	await _check_queued_select()
 	await _check_mist_herbs()
@@ -240,6 +241,42 @@ func _check_buffered_for_then() -> void:
 		for i: int in Config.INPUT_BUFFER_TICKS + 1:
 			events |= _stand_buffered(p)
 		check(not events & (PlayerSim.STARTED | PlayerSim.DASHED), "%s held when the map changes starts nothing there" % what)
+
+
+## The same on a joined client: Space held in the buffer when F on the entrance goes out dashes nowhere, although the client still stands
+## on the old map for a round trip and the cooldown ends in between (a dash frame names no map, so the host would run it on the new one), or
+## ends on the tick F goes out (the host moves the player, then steps that frame). Rows: one-way delay, cooldown ticks left at F.
+func _check_travel_drops_space() -> void:
+	for row: Array in [[0, 7], [3, 7], [9, 7], [0, 1], [3, 1]]:
+		var delay: int = row[0]
+		var left: int = row[1]
+		var r: Rig = _rig("cleric")
+		await await_frames(1)
+		var rect: Rect2i = SurfaceGen.entrance_rect(r.surface.data)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(Vector2i(rect.position.x, rect.end.y)))
+		var m: NetMember = hm(r, c)
+		r.delay = delay
+		_tick(r, 30)
+		var me: Player = c.s.local.player
+		var north: NetBot.Action = NetBot.Action.new()
+		north.dir = Vector2i(0, -1)
+		north.mouse = Vector2(rect.position.x * Config.TILE + 8.0, rect.end.y * Config.TILE - 8.0)
+		north.aiming = true
+		c.action = north
+		north.dash = true  # sent once (_tick)
+		_tick(r)
+		check(me.vitals.dashing(), "setup: the client dashes at the entrance (%s)" % [row])
+		while me.vitals.dash_cooldown > Config.INPUT_BUFFER_TICKS - 2:
+			_tick(r)
+		north.dash = true
+		while me.vitals.dash_cooldown > left:
+			_tick(r)
+		check(me._buffer_dash > 0, "setup: the second Space is held (%s)" % [row])
+		c.s.queue_op(Main.request(NetProtocol.Op.PICKUP))
+		_tick(r, 2 * delay + Config.INPUT_BUFFER_TICKS + 4)
+		check_eq([m.map_id, c.s.local.map_id, m.combat_count("dashes")], [Config.MAP_DUNGEON, Config.MAP_DUNGEON, 1],
+			"Space held when F takes the client down: [host's map, client's map, dashes on the host] (%s)" % [row])
+		_free_rig(r)
 
 
 ## One click (not held) with the mouse 20 px east, stepped.
