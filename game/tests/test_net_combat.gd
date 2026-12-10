@@ -186,6 +186,7 @@ class Rig:
 func run() -> Array[String]:
 	await _check_malicious()
 	await _check_leave_still_connected()
+	await _check_select_through_dropout()
 	await _check_two_fight_one()
 	await _check_arrow_kill()
 	await _check_revives()
@@ -726,6 +727,34 @@ func _check_leave_still_connected() -> void:
 	check_eq(cut.call(), 1, "leave: once")
 	r.host.on_peer_disconnected(150)  # what the cut brings over a real link (the rig has none)
 	check(not r.host.roster.has(150) and not r.host.roster.taken_classes().has("cleric"), "leave: its slot and class are free")
+	_free_rig(r)
+
+
+## Audit 12-11 #52: a hotbar selection made as the client walks into a 45-tick upstream dropout (past Config.NET_MAX_FRAMES_PER_PACKET frames: the
+## frame with the SELECT is never sent again, and an accepted SELECT is not answered) is asked again: host and client agree, and the next
+## inventory message leaves the client's hotbar where its player put it.
+func _check_select_through_dropout() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var c: Client = _join(r, 151, "archer", spot(r))
+	var m: NetMember = hm(r, c)
+	_tick(r, 10)
+	var was: int = m.player.inventory.selected
+	var want: int = (was + 3) % Config.HOTBAR_SLOTS
+	var a: NetBot.Action = _select(want)
+	a.dir = Vector2i(1, 0)
+	c.action = a
+	for i: int in 45:
+		_tick(r)
+		r.up = r.up.filter(func(u: Array) -> bool: return not (u[1] == c.peer and u[2] == "input"))
+	c.action = null
+	_tick(r, 40)
+	check(c.s.local.player.inventory.selected == want and m.player.inventory.selected == want,
+		"select in a dropout: the client on %d, the host on %d (want %d)" % [c.s.local.player.inventory.selected, m.player.inventory.selected, want])
+	m.inventory_dirty = true
+	_tick(r, r.delay * 2 + 4)
+	check_eq(c.s.local.player.inventory.selected, want, "select in a dropout: the next inventory message keeps it")
 	_free_rig(r)
 
 
