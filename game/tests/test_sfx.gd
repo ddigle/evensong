@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	_check_leader()
 	_check_saint()
 	await _check_tour()
+	_put_back()
 	_sfx.get_parent().remove_child(_sfx)
 	_sfx.free()
 	await _check_main()
@@ -40,6 +41,18 @@ func run() -> Array[String]:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
 	return failures
+
+
+## The tour applies the saved settings (this person's volume, keys, picture set): back to what every game started by flags has, for the rest
+## of this file and the next ones (as test_menu leaves them).
+static func _put_back() -> void:
+	GameSettings.new().apply()
+	ArtStyle.fable = false
+
+
+func cleanup() -> void:
+	_put_back()
+	super.cleanup()
 
 
 func player(d: WorldData, class_id: String, at: Vector2) -> Player:
