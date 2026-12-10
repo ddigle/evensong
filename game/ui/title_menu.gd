@@ -24,6 +24,7 @@ const TEXT_WIDTH: int = 274
 ## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
 const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
+const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
@@ -71,6 +72,8 @@ var options_override: CliOptions = null
 var _screens: Dictionary[Screen, Control] = {}
 var _char_list: VBoxContainer
 var _world_list: VBoxContainer
+var _char_list_error: Label
+var _world_list_error: Label
 var _char_name: LineEdit
 var _world_name: LineEdit
 var _world_seed: LineEdit
@@ -214,6 +217,7 @@ func _build_characters() -> Control:
 	box.add_child(MenuTheme.label("캐릭터 고르기", UiText.GOLD))
 	_char_list = VBoxContainer.new()
 	box.add_child(_list_scroll(_char_list))
+	_char_list_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 캐릭터", show_screen.bind(Screen.NEW_CHARACTER)))
@@ -227,6 +231,7 @@ func _build_worlds() -> Control:
 	box.add_child(_world_title)
 	_world_list = VBoxContainer.new()
 	box.add_child(_list_scroll(_world_list))
+	_world_list_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 월드", show_screen.bind(Screen.NEW_WORLD)))
@@ -483,6 +488,7 @@ func world_rows() -> Array[Array]:
 
 
 func _fill_characters() -> void:
+	_say(_char_list_error, "")
 	_clear(_char_list)
 	var rows: Array[Array] = character_rows()
 	if rows.is_empty():
@@ -532,6 +538,7 @@ func _use_address(text: String) -> void:
 
 
 func _fill_worlds() -> void:
+	_say(_world_list_error, "")
 	_clear(_world_list)
 	var rows: Array[Array] = world_rows()
 	if rows.is_empty():
@@ -565,20 +572,21 @@ func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 
 
 func _delete_character(save_name: String) -> void:
-	_remove(store.character_path(save_name))
+	var gone: bool = _remove(store.character_path(save_name))
 	_fill_characters()
+	_say(_char_list_error, "" if gone else NOT_DELETED)
 
 
 func _delete_world(save_name: String) -> void:
-	_remove(store.world_path(save_name))
+	var gone: bool = _remove(store.world_path(save_name))
 	_fill_worlds()
+	_say(_world_list_error, "" if gone else NOT_DELETED)
 
 
 ## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays
-## and must not miss it). When that cannot be done now nothing goes.
-func _remove(path: String) -> void:
-	if store.finish([path]).is_empty():
-		SaveStore.remove(path)
+## and must not miss it). When that cannot be done now nothing goes. Returns whether it is gone.
+func _remove(path: String) -> bool:
+	return store.finish([path]).is_empty() and SaveStore.remove(path)
 
 
 # --- choices ----------------------------------------------------------------------------------------------------------------------

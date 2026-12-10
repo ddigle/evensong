@@ -215,6 +215,22 @@ func _check_title_and_start() -> void:
 	t.picked_character = "anna"
 	var again: CliOptions = t.start_flags("w1", 99)
 	check(again.class_id.is_empty() and again.hair == 0 and not again.seed_given, "a saved one's flags give only the names")
+	# 지우기 of a world whose last save is not in place yet (something stands where its backup goes, as when another program holds it): nothing
+	# goes and the list says why; the way free, the character of that save is the new one before the world goes.
+	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(t.store.world_path("w1"))
+	saved.character.hair = 3
+	SaveWorldTest._write(w0, bytes)
+	SaveWorldTest._write((w0 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
+	check_eq(t.store.write_together([SaveStore.part(w0, bytes),
+		SaveStore.part(t.store.character_path("anna"), CharacterSave.encode(saved.character))]), "", "a save that waits")
+	t.show_screen(TitleMenu.Screen.WORLDS)
+	_press_delete(t._world_list)
+	check(FileAccess.file_exists(w0) and t._world_list_error.visible, "held: the world stays, with the reason (%s)" % t._world_list_error.text)
+	SaveWorldTest._remove_dir(w0 + SaveStore.BAK_EXT)
+	_press_delete(t._world_list)
+	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
+	check_eq(CharacterSave.load_from(t.store.character_path("anna")).character.hair, 3, "and its character is the last save's")
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer
@@ -223,6 +239,13 @@ func _check_title_and_start() -> void:
 	check(SaveStore.exists(t.store.character_path("anna")), "the first 지우기 only asks")
 	del.pressed.emit()
 	check(not SaveStore.exists(t.store.character_path("anna")), "the second removes the file and its backup")
+
+
+## 지우기 pressed twice in the first row of `list`.
+static func _press_delete(list: VBoxContainer) -> void:
+	var b: Button = list.get_child(0).get_child(1) as Button
+	b.pressed.emit()
+	b.pressed.emit()
 
 
 func _check_pause() -> void:

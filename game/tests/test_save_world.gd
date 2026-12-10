@@ -840,6 +840,14 @@ func _check_fallbacks(bytes: PackedByteArray) -> void:
 		var s: WorldSave.Saved = WorldSave.load_from(path)
 		check(not s.ok() and s.stands, "%s: refused although a backup would load (%s)" % [row[0], s.error])
 		check(_read(path) == newer and _read(path + ".bak") == older, "and left as it is")
+	# Nor is one that another program has for itself now (here its reading is denied): an older backup in its place would be saved over it.
+	if OS.get_name() == "Windows":
+		_write(path, bytes)
+		OS.execute("icacls", [path.replace("/", "\\"), "/deny", "*S-1-1-0:(RD)"])
+		var shut: WorldSave.Saved = WorldSave.load_from(path)
+		check(not shut.ok() and shut.stands and shut.error.contains("cannot be opened now"), "a world that cannot be opened now: refused (%s)" % shut.error)
+		OS.execute("icacls", [path.replace("/", "\\"), "/remove:d", "*S-1-1-0"])
+		check_eq(WorldSave.load_from(path).path, path, "let go: it opens")
 	var bad_version: PackedByteArray = bytes.duplicate()
 	bad_version[4] = 0x7f
 	_write(path, bad_version)
