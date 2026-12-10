@@ -14,6 +14,8 @@ const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 const BEFORE_DUSK_TICKS: int = 600
 const PEER: int = 60
+## How far a client's hour may be from the host's at the same host tick.
+const CLOCK_BOUND_TICKS: float = 3.0
 const C1_LOOK: Vector2i = Vector2i(2, 3)
 const C2_LOOK: Vector2i = Vector2i(1, 2)
 
@@ -249,7 +251,7 @@ func _session_dusk() -> void:
 	var host_bot: String = ("waittime:dusk,1800;mark:dusk;walkpath:%d,%d,2400;select:8;aimat:%d,%d;use:240;aim:off;mark:broken;" +
 		"heretic:%d,%d,priest:elite;heretic:%d,%d,crossbow;wait:%d") % [plan.stand.x, plan.stand.y, plan.shrine.x, plan.shrine.y,
 		plan.foes[0].x, plan.foes[0].y, plan.foes[1].x, plan.foes[1].y, Config.SPREAD_FAST_INTERVAL_TICKS * 10]
-	var host: Instance = _launch_dusk(dir, "host", ["--host=%d" % port, "--net-start=2", "--net-expect=2", "--class=paladin",
+	var host: Instance = _launch_dusk(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=2", "--class=paladin",
 		"--time=%d" % (dusk - BEFORE_DUSK_TICKS), "--spread-fast", "--bot=" + host_bot])
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "dusk: host listens"):
 		await _reap()
@@ -271,8 +273,15 @@ func _session_dusk() -> void:
 	_check_dusk_clock(host, dusk)
 	_check_dusk_spread(host, plan)
 	check_eq(host.result.get("kinds_seen", []), ["crossbow", "elite priest"], "dusk: the kinds the host's bot put down")
+	var clock: Dictionary = host.result.get("clock", {})
 	for c: Instance in [c1, c2]:
 		check(_flag(c.result, "generator_match"), "dusk/%s: the shrines are no part of the generated world it compares" % c.name)
+		var its: Dictionary = c.result.get("clock", {})
+		check(absf((_num(its, "ticks") - _num(its, "at")) - (_num(clock, "ticks") - _num(clock, "at"))) <= CLOCK_BOUND_TICKS
+			and str(its.get("phase", "")) == str(clock.get("phase", "?")), "dusk/%s: the host's hour within %d ticks (%s, the host %s)" % [c.name,
+			roundi(CLOCK_BOUND_TICKS), str(its), str(clock)])
+		check_eq(c.result.get("shrines", {}), host.result.get("shrines", {"?": 0}), "dusk/%s: the shrines as the host has them" % c.name)
+		check_eq(c.result.get("kinds_seen", []), host.result.get("kinds_seen", ["?"]), "dusk/%s: the heretic kinds the host has" % c.name)
 	var looks: Dictionary = {"0": 0.0, "1": float(NetProtocol.look_code(C1_LOOK.x, C1_LOOK.y)), "2": float(NetProtocol.look_code(C2_LOOK.x, C2_LOOK.y))}
 	for inst: Instance in [host, c1, c2]:
 		check_eq(inst.result.get("looks", {}), looks, "dusk/%s: everyone drawn in their own colours" % inst.name)
