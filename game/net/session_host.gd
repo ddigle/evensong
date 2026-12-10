@@ -1981,13 +1981,14 @@ func _step_spread() -> void:
 	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
 	if sa != null:
 		sa.spread_added(spread.newest)
-	if s.world.purify_view != null:
-		s.world.purify_view.creep(spread.newest)
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w.purify_view != null:
+		w.purify_view.creep(spread.newest)
 	var at: PackedStringArray = []
 	for c: Vector2i in spread.newest:
 		at.append("%d,%d" % [c.x, c.y])
 	s.log_event("spread", "crept n=%d at=%s index=%d corrupted=%d world=%s" % [spread.newest.size(), "/".join(at),
-		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(s.world.data), s.world.data.content_hash().left(12)])
+		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(w.data), w.data.content_hash().left(12)])
 	s.spread_crept.emit(spread.newest)
 
 
