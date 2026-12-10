@@ -174,8 +174,9 @@ ANIMS["sickle"] = {
 
 # ---- watering can: lifted, tipped, the water falls on the tile in front (most of it on frame 5)
 _CAN = {  # face: (carried, lifted, pouring, where the drops fall: x, from, to)
-    "south": (f(r=(8, 27), tool=("can", (8, 26), "level"), z="front"), f(r=(9, 26), l=(12, 27), tool=("can", (9, 25), "level"), z="front"),
-              f(t=(0, 1), r=(9, 27), l=(12, 27), tool=("can", (9, 26), "tip"), z="front"), (16, 35, 41)),
+    # held out low before the legs: clear of the pouch on the right hip and the shield on the left arm
+    "south": (f(r=(13, 29), l=(17, 29), tool=("can", (13, 28), "level"), z="front"), f(r=(13, 28), l=(17, 28), tool=("can", (13, 27), "level"), z="front"),
+              f(t=(0, 1), r=(13, 29), l=(16, 29), tool=("can", (13, 28), "tip"), z="front", legs="wide"), (20, 37, 43)),
     "east": (f(r=(21, 26), tool=("can", (21, 25), "level"), z="front"), f(r=(23, 24), l=(21, 25), tool=("can", (23, 23), "level"), z="front"),
              f(t=(1, 0), r=(24, 23), l=(22, 24), tool=("can", (24, 22), "tip"), z="front"), (31, 31, 37)),
     "north": (f(r=(22, 24), l="hide", tool=("can", (22, 23), "level"), z="back"), f(r=(23, 20), l="hide", tool=("can", (23, 19), "level"), z="back"),
@@ -308,6 +309,6 @@ ANIMS["hurt"] = {
 _DOWN = {"south": f(r="hide", legs="step_l"), "east": f(r=(18, 21), legs="pass"), "north": f(l="hide", legs="step_l")}
 _REEL = {"south": f(h=(0, 1), r=(9, 26), l=(22, 26)), "east": f(h=(1, 1), r=(19, 25)), "north": f(h=(0, 1), r=(22, 26), l=(9, 26))}
 ANIMS["death"] = {
-    x: [_REEL[x], f(t=(0, 2), h=(0, 3), legs="knees"), f(t=(1, 3), h=(2, 5), legs="knees"), f(px=lying(x, head_up=True, **_DOWN[x]))]
-       + [f(px=lying(x, **_DOWN[x]))] * 3 for x in ("south", "east", "north")
+    x: [_REEL[x], f(t=(0, 2), h=(0, 3), legs="knees"), f(t=(1, 3), h=(2, 5), legs="knees"), f(px=lying(x, head_up=True, **_DOWN[x]), lie=_DOWN[x], head_up=True)]
+       + [f(px=lying(x, **_DOWN[x]), lie=_DOWN[x])] * 3 for x in ("south", "east", "north")
 }

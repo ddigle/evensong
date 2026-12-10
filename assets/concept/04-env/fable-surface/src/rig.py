@@ -219,8 +219,8 @@ def put(c, la, soft=False, outline=True):
     c.update(la)
 
 
-def compose(face, pose, head=True):
-    """One frame: {(x, y): letter}, and the masks (head, torso) as drawn places."""
+def compose(face, pose, head=True, body=True):
+    """One frame: {(x, y): letter}, and the masks (head, torso) as drawn places. body False: the arms and the tool alone."""
     g = dict(t=(0, 0), h=None, legs="stand", lo=(0, 0), r=None, l=None, rz=None, lz=None, tool=None, z="mid", over=(), under=())
     unknown = set(pose) - set(g)
     assert not unknown, unknown
@@ -282,15 +282,30 @@ def compose(face, pose, head=True):
     legs = move(grid(P.LEGS[face][g["legs"]]), *g["lo"]) if g["legs"] else {}
     c.update(legs)
     torso = move(grid(P.TORSO[face]), tx, ty)
-    c.update(torso)
+    if body:
+        c.update(torso)
     draw("mid")
     skull = move(grid(P.HEAD[face]), hx, hy)
-    if head:
+    if head and body:
         c.update(skull)
     draw("front")
     for la in g["over"]:
         c.update(la)
     return c, skull, torso
+
+
+def cover(face, pose):
+    """The places of the arms, the tool and their outline in a pose, drawn with no body under them (measure.py: what may hide the head and the torso).
+    A part that lies behind the body counts only where it is drawn in front of it."""
+    front = {k: v for k, v in pose.items() if k not in ("under", "legs")} | {"legs": None}
+    for side in ("r", "l"):
+        if front.get(side + "z") == "back" or face == "east" and side == "l" and front.get("lz") is None:
+            front[side] = "hide"
+    if front.get("z") == "back" and "tool" in front:
+        if front.get("r") == "nock":
+            front["r"] = "hide"
+        del front["tool"]
+    return set(compose(face, front, body=False)[0])
 
 
 def check(c, head, torso):

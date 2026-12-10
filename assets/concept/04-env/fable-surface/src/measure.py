@@ -8,7 +8,10 @@
 """Per frame: the figure's box, area, colours, loose islands, baked light, and how much of the head and the torso are the rest picture's own pixels.
 
 head / torso: the share of the rest picture's pixels (walk column 0: the head's rows 14..21, the torso's core rows 22..27 x 12..19, no arms)
-found unchanged (exact colour) at the best whole-pixel offset. Nothing may be redrawn, so a missing pixel is one an arm or a tool covers.
+found unchanged (exact colour) at the best whole-pixel offset. It cannot tell a pixel that was redrawn from one that an arm or a tool covers, so a
+swing whose arms cross the chest scores low even when nothing was redrawn. redrawn (only for the game's own sheets, which the puppet drew): the
+head's and the torso's pixels that differ from the rest picture at the pose's offset and lie outside the arms, the tool and their outline (their
+places alone, rig.cover(), not the finished picture). It has to be 0. covered: the torso core's share under arms and tool.
 idle: the same against the idle sheet's first picture. light: pixels of the healing light's colours (#f2c94c #ffe8a0 and paler) in the body sheet.
 """
 import sys
@@ -99,6 +102,39 @@ def measure(folder):
     return summary, lines
 
 
+def redrawn(folder):
+    """One line per row: how many frames, the most covered torso, and the redrawn pixels of the sheets in folder (see above)."""
+    sys.path.insert(0, str(SRC))
+    import poses
+    import rig
+    out, total = [], 0
+    for anim, (n, _, first) in ANIMS.items():
+        for row, face in enumerate(FACES):
+            head, torso = (rig.grid(p[face]) for p in (rig.P.HEAD, rig.P.TORSO))
+            bad = [0, 0]
+            most = 0
+            for i, p in enumerate(poses.ANIMS[anim][face]):
+                f = frame(folder, anim, row, first + i)
+                pose = p.get("lie", p)
+                if "px" in p:  # lying: turned back upright first (rig.lying)
+                    f = {(y - 10, 38 - x): c for (x, y), c in f.items()}
+                cover = rig.cover(face, pose)
+                t = rig.move(torso, *pose.get("t", (0, 0)))
+                h = rig.move(head, *(pose.get("h") or pose.get("t", (0, 0))))
+                if p.get("head_up"):  # the head is not turned yet: looked for in the frame as drawn
+                    up = rig.move(head, 4, 8)
+                    bad[0] += sum(1 for q, c in up.items() if f.get((q[1] - 10, 38 - q[0])) != rig.RGB[c])
+                    h = {(y - 10, 38 - x): c for (x, y), c in up.items()}
+                else:
+                    bad[0] += sum(1 for q, c in h.items() if q not in cover and f.get(q) != rig.RGB[c])
+                bad[1] += sum(1 for q, c in t.items() if q not in cover and q not in h and f.get(q) != rig.RGB[c])
+                most = max(most, 100 * sum(1 for q in t if q in cover) // len(t))
+            total += sum(bad)
+            out.append(f"{anim:8} {face:5}  frames {n}  redrawn head {bad[0]} torso {bad[1]}  covered torso up to {most}%")
+    out.append(f"total redrawn {total}")
+    return out
+
+
 if __name__ == "__main__":
     args = sys.argv[1:]
     out = SRC.parent / "measure_f01.txt"
@@ -106,6 +142,8 @@ if __name__ == "__main__":
         i = args.index("--out")
         out = Path(args[i + 1])
         del args[i:i + 2]
-    s, l = measure(args[0] if args else REPO / "game" / "art" / "fable")
-    out.write_text("# the worst frame of each row (src/measure.py)\n" + "\n".join(s) + "\n\n# every frame\n" + "\n".join(l) + "\n", encoding="utf8", newline="\n")
-    print("\n".join(s))
+    game = REPO / "game" / "art" / "fable"
+    s, l = measure(args[0] if args else game)
+    r = [] if args else ["# redrawn pixels (has to be 0)"] + redrawn(game) + [""]
+    out.write_text("\n".join(r + ["# the worst frame of each row (src/measure.py)"] + s + ["", "# every frame"] + l) + "\n", encoding="utf8", newline="\n")
+    print("\n".join(r + s))
