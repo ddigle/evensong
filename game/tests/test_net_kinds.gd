@@ -19,7 +19,6 @@ const THINGS: PackedStringArray = ["bolts", "spits", "bombs", "fires", "pools"]
 
 
 func run() -> Array[String]:
-	_logs = arena_logs()
 	_check_every_kind()
 	_check_charges()
 	_check_pictures_and_sounds()
@@ -33,68 +32,6 @@ func run() -> Array[String]:
 
 # --- the wire ------------------------------------------------------------------------------------------------------
 
-## What the heretics' things and the small shrines of one arena did since the last look, as the host's events. The host's arena logs them itself
-## (Arena.logging); this stands in for it where it does not yet (arena_logs).
-class FoeLog:
-	extends RefCounted
-	var things: Dictionary[int, RefCounted] = {}
-	var shrines: Dictionary[Vector2i, int] = {}
-
-	## Everything there now, as a newcomer's snapshot has it.
-	static func snapshot(a: Arena, tick: int) -> Array[NetProtocol.ShotEvent]:
-		var out: Array[NetProtocol.ShotEvent] = []
-		for g: Arena.Fire in a.fires:
-			out.append(NetProtocol.ground_of(g, NetProtocol.Ground.FIRE))
-		for g: Arena.Fire in a.pools:
-			out.append(NetProtocol.ground_of(g, NetProtocol.Ground.POOL))
-		for b: BossFight.Bolt in a.bolts:
-			out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT))
-		for b: BossFight.Bolt in a.spits:
-			out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))
-		for f: Arena.Flask in a.bombs:
-			out.append(NetProtocol.foe_bomb_of(f))
-		if a.spread != null:
-			for i: int in a.spread.standing_shrines():
-				if a.spread.sources[i].hp < Config.ASH_SHRINE_HP:
-					out.append(NetProtocol.ash_shrine_of(a.spread.sources[i], tick))
-		return out
-
-	## After `a`'s step of tick `tick`.
-	func events(a: Arena, tick: int) -> Array[NetProtocol.ShotEvent]:
-		var out: Array[NetProtocol.ShotEvent] = []
-		var now: Dictionary[int, RefCounted] = {}
-		for list: Array in [a.fires, a.pools, a.bolts, a.spits, a.bombs]:
-			for x: RefCounted in list:
-				now[x.get("id")] = x
-		for e: NetProtocol.ShotEvent in snapshot(a, tick):
-			if e.kind != NetProtocol.ShotEvent.Kind.ASH_SHRINE:
-				if not things.has(e.id):
-					out.append(e)
-			elif shrines.get(e.cell, Config.ASH_SHRINE_HP) != e.hp:
-				shrines[e.cell] = e.hp
-				out.append(e)
-		for id: int in things:
-			if now.has(id):
-				continue
-			if things[id] is BossFight.Bolt:
-				out.append(NetProtocol.foe_bolt_end_of(things[id] as BossFight.Bolt, tick))
-			elif things[id] is Arena.Flask:
-				var f: Arena.Flask = things[id]
-				out.append(NetProtocol.foe_bomb_end_of(f, tick, a.in_light(f.pos + Vector2(0.0, Config.FEET_HEIGHT / 2.0))))
-			elif (things[id] as Arena.Fire).age < (things[id] as Arena.Fire).ticks:
-				out.append(NetProtocol.ground_end_of(things[id] as Arena.Fire, tick))
-		things = now
-		return out
-
-
-## Whether the host's arena logs the heretics' events itself.
-static func arena_logs() -> bool:
-	var a: Arena = KindsTest.kind_arena(CombatTest.open_world(Vector2i(20, 20)))
-	a.logging = true
-	a.add_pool(Vector2(100, 100), 20.0, 60, 30, 1)
-	return not a.shot_events.is_empty()
-
-
 ## A host's arena on one map and a client's picture of it on a copy of that map, over a link.
 class Wire:
 	extends RefCounted
@@ -105,9 +42,6 @@ class Wire:
 	var tick: int = 999
 	## The client's newest host time is this many ticks old (half the round trip).
 	var behind: int = 0
-	var log: FoeLog = null
-	## Tells the host's end of a charge at once (Arena._end_charge raises attacks_started once the host's side is in).
-	var _was: Dictionary[int, int] = {}
 
 	func _init(host_data: WorldData, client_data: WorldData, lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1) -> void:
 		host = KindsTest.kind_arena(host_data)
@@ -134,15 +68,8 @@ class Wire:
 		host.announce_skill_events()
 		var events: Array[NetProtocol.ShotEvent] = host.shot_events.duplicate()
 		host.shot_events.clear()
-		if log != null:
-			events.append_array(log.events(host, tick))
-		var urgent: bool = host.attacks_started > 0
-		for h: HereticSim in host.heretics:
-			var since: int = tick - h.state_ticks if h.state == HereticSim.State.ATTACK else -1
-			urgent = urgent or (h.charges() and _was.get(h.id, -1) >= 0 and _was[h.id] != since)
-			_was[h.id] = since
 		var now_ms: int = tick * 50 / 3
-		if urgent or tick % (Config.NET_TICK_RATE / Config.NET_STATE_HZ) == 0:
+		if host.attacks_started > 0 or tick % (Config.NET_TICK_RATE / Config.NET_STATE_HZ) == 0:
 			var batch: PackedByteArray = NetProtocol.encode_enemies(tick, host.map_id, host.shrine_hp_now(), host.enemy_states(tick))
 			link.pass_through(func() -> void: nc.on_batch(NetProtocol.decode_enemies(batch), batch, false), now_ms)
 		if not events.is_empty():
@@ -166,14 +93,7 @@ func wire(walls: Array[Vector2i] = [], lag_ms: int = 0, loss: float = 0.0, p_see
 		for c: Vector2i in walls:
 			CombatTest.wall(d, c)
 		maps.append(d)
-	var w: Wire = Wire.new(maps[0], maps[1], lag_ms, loss, p_seed)
-	if not _logs:
-		w.log = FoeLog.new()
-	return w
-
-
-## arena_logs(), asked once.
-var _logs: bool = false
+	return Wire.new(maps[0], maps[1], lag_ms, loss, p_seed)
 
 
 func _player(d: WorldData, at: Vector2, class_id: String = "paladin") -> Player:
@@ -478,53 +398,6 @@ static func _things_shown(view: CombatView) -> String:
 
 # --- the rig: the real host and clients ------------------------------------------------------------------------------------
 
-## What the heretics' things did on each of the host's arenas, while those do not log it themselves (FoeLog).
-var _foe_logs: Dictionary[int, FoeLog] = {}
-
-
-func _tick(r: Rig, n: int = 1) -> void:
-	for i: int in n:
-		super(r, 1)
-		if _logs:
-			continue
-		for map: int in r.host.arenas:
-			var a: Arena = r.host.arenas[map]
-			var known: FoeLog = _foe_logs.get_or_add(a.get_instance_id(), FoeLog.new())
-			_send_foe_events(r, map, known.events(a, r.s.tick), r.clients)
-
-
-func _send_foe_events(r: Rig, map: int, events: Array[NetProtocol.ShotEvent], to: Array[Client]) -> void:
-	if events.is_empty():
-		return
-	var payload: PackedByteArray = NetProtocol.encode_shots(map, events)
-	for c: Client in to:
-		if not c.s.active or hm(r, c) == null or hm(r, c).map_id != map:
-			continue
-		if r.delay == 0:
-			_deliver(c, "shots", payload)
-		else:
-			r.down.append([r.s.tick + r.delay, c.peer, "shots", payload])
-
-
-## _join, with the snapshot of the heretics' things (SessionHost.send_combat_snapshot) while the host does not send it.
-func _join_kinds(r: Rig, peer: int, class_id: String, at: Vector2) -> Client:
-	var c: Client = _join(r, peer, class_id, at, false)
-	if not _logs:
-		_send_foe_events(r, Config.MAP_SURFACE, FoeLog.snapshot(r.host.arenas[Config.MAP_SURFACE], r.s.tick), [c] as Array[Client])
-	return c
-
-
-## The rig's host with its surface arena's kinds on and, with rig_spread, its small shrines (done here while the host does neither itself).
-func _kinds_rig(host_class: String = PALADIN) -> Rig:
-	var r: Rig = _rig(host_class)
-	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
-	a.kinds_on = true
-	if rig_spread and a.spread == null:
-		WorldRules.place_spread(r.surface, SEED, null)
-		a.spread = WorldRules.make_spread(r.surface.data, r.dungeon.data, false)
-	return r
-
-
 ## Client `c`'s picture at the rig's time.
 static func seen_now(r: Rig, c: Client) -> Arena:
 	c.s.client.combat.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
@@ -534,7 +407,7 @@ static func seen_now(r: Rig, c: Client) -> Arena:
 ## A firebomb's fire burns on the host and on two clients; one, the cleric, puts it out with her holy burst: it goes on every machine, with the
 ## steam ring at once.
 func _check_fire_put_out() -> void:
-	var r: Rig = _kinds_rig()
+	var r: Rig = _rig(PALADIN)
 	r.delay = 3
 	await await_frames(1)
 	var f: Vector2 = spot(r)
@@ -581,7 +454,7 @@ func _check_fire_put_out() -> void:
 ## A newcomer while the ground burns, a bolt flies and a small shrine stands half broken sees all three as the host has them, and hears of none.
 func _check_newcomer() -> void:
 	rig_spread = true
-	var r: Rig = _kinds_rig()
+	var r: Rig = _rig(PALADIN)
 	rig_spread = false
 	await await_frames(1)
 	var f: Vector2 = spot(r)
@@ -598,7 +471,7 @@ func _check_newcomer() -> void:
 	check(t < 900, "a fire and a bolt at once on the host (%s)" % [a.stats])
 	r.s.local.player.teleport(f + Vector2(0, 90))
 	var sfx: Sfx = add_node(Sfx.new()) as Sfx
-	var late: Client = _join_kinds(r, 103, CLERIC, r.surface.data.altar_center_px() + Vector2(0, 40))
+	var late: Client = _join(r, 103, CLERIC, r.surface.data.altar_center_px() + Vector2(0, 40), false)
 	var seen: Arena = seen_now(r, late)
 	for list: String in THINGS:
 		var there: Array = a.get(list)
@@ -614,7 +487,7 @@ func _check_newcomer() -> void:
 	check(late.s.client.combat_view.ash_bars.has(cell), "its HP bar shows")
 	for i: int in HereticKindsView.LATE_TICKS + 5:  # past it everything there is old
 		_tick(r)
-	var again: Client = _join_kinds(r, 104, ARCHER, r.surface.data.altar_center_px() + Vector2(20, 40))
+	var again: Client = _join(r, 104, ARCHER, r.surface.data.altar_center_px() + Vector2(20, 40), false)
 	sfx.played.clear()
 	seen_now(r, again)
 	again.s.client.combat_view.sync([] as Array[Player])
@@ -641,28 +514,24 @@ func _check_newcomer() -> void:
 ## tiles the corruption takes shimmer on the client and are told once, together.
 func _check_hour_and_creeping() -> void:
 	rig_spread = true
-	var r: Rig = _kinds_rig()
+	var r: Rig = _rig(PALADIN)
 	rig_spread = false
 	r.delay = 3
 	await await_frames(1)
 	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
 	var c: Client = _join(r, 101, ARCHER, spot(r))
 	c.s.day = DayClock.new()
-	var host_day: DayClock = DayClock.new()
-	host_day.set_ticks(DayClock.cycle() - 20)  # over midnight's wrap
-	var msg: PackedByteArray = NetProtocol.encode_world(r.surface.data.collection, r.surface.data.progress, r.s.tick, host_day)
-	r.down.append([r.s.tick + r.delay, c.peer, "tally", msg])
-	for i: int in 60:
-		_tick(r)
-		if not r.s.day == host_day:
-			host_day.step()
-	var off: int = posmod(host_day.ticks - c.s.day.ticks, DayClock.cycle())
-	check(off <= r.delay + 1 and not c.s.day.pinned, "60 ticks on, the client's hour is the host's %d ticks ago (%d, %d)" % [off, c.s.day.ticks,
-		host_day.ticks])
-	host_day.pin("night")
-	c.s.client.on_tally(NetProtocol.encode_world(r.surface.data.collection, r.surface.data.progress, r.s.tick, host_day))
-	_tick(r, 5)
-	check(c.s.day.pinned and c.s.day.ticks == host_day.ticks and c.s.day.phase() == DayClock.Phase.NIGHT, "a pinned one stands still")
+	for at: int in [0, DayClock.cycle() - 20]:  # as it joined; over the cycle's end
+		if at > 0:
+			r.host.day.set_ticks(at)
+			r.host._send_world()
+		_tick(r, 60)
+		var off: int = posmod(r.host.day.ticks - c.s.day.ticks, DayClock.cycle())
+		check(off <= r.delay + 1 and not c.s.day.pinned, "60 ticks on, the client's hour is the host's %d ticks ago (%d, %d)" % [off,
+			c.s.day.ticks, r.host.day.ticks])
+	r.host.day.pin("night")
+	_tick(r, r.delay + 2)  # a new phase: told by itself
+	check(c.s.day.pinned and c.s.day.ticks == r.host.day.ticks and c.s.day.phase() == DayClock.Phase.NIGHT, "a pinned one stands still")
 	var told: Array[Array] = []
 	c.s.spread_crept.connect(func(cells: Array[Vector2i]) -> void: told.append(cells))
 	var edits: Array[EditLog.WorldEdit] = a.spread.spread_now()
