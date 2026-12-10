@@ -17,7 +17,6 @@ const OF: Dictionary[String, Vector4] = {
 	"bfh1_rock_breaking_01": Vector4(-24.7, -3.2, 0.009, 1.147),
 	"bfh1_rock_breaking_02": Vector4(-22.0, -1.9, 0.0, 0.865),
 	"bfh1_rock_falling_01": Vector4(-20.9, -1.7, 0.013, 0.916),
-	"bfh1_rock_falling_03": Vector4(-25.8, -1.2, 0.064, 0.851),
 	"bfh1_wood_hit_02": Vector4(-18.0, -2.1, 0.0, 0.281),
 	"bird": Vector4(-1.6, 3.9, 0.006, 0.726),
 	"bookClose": Vector4(-17.9, 0.9, 0.065, 0.231),

@@ -64,21 +64,25 @@ var _last: Dictionary[StringName, int] = {}  # event -> msec of its last sound
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
 ## Off until the first drawn frame: the world being set up is silent.
 var open: bool = false
+## Tests: the time now (msec; -1 = the real one).
+var clock_ms: int = -1
 ## How many times each event sounded (one EVENSONG_SFX line when the node leaves: the record that sounds happened), and how many were
 ## left out (too far, too many at once).
 var played: Dictionary[StringName, int] = {}
 var left_out: int = 0
 
 
-func _init() -> void:
+## `all`: every file is read now (the game, so no first sound waits for the disk); else each when it first sounds (the start menu).
+func _init(all: bool = true) -> void:
 	name = &"Sfx"
+	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu's clicks; a sound under way rings out
 	_rng.randomize()
 	GameSettings.ensure_buses()  # 2-2: the 효과음 volume (settings)
 	_limit_bus()
-	for ev: StringName in SfxTable.EVENTS:
-		for f: String in SfxTable.files(ev):
-			if not _streams.has(f):
-				_streams[f] = load(DIR + f + ".ogg") as AudioStream
+	if all:
+		for ev: StringName in SfxTable.EVENTS:
+			for f: String in SfxTable.files(ev):
+				_stream(f)
 	for i: int in VOICES:
 		var v: Voice = Voice.new()
 		v.world = AudioStreamPlayer2D.new()
@@ -93,6 +97,12 @@ func _init() -> void:
 		u.flat.bus = GameSettings.SFX_BUS
 		add_child(u.flat)
 		_ui.append(u)
+
+
+func _stream(file: String) -> AudioStream:
+	if not _streams.has(file):
+		_streams[file] = load(DIR + file + ".ogg") as AudioStream
+	return _streams[file]
 
 
 ## Many sounds at once never clip: one limiter on the effects' bus.
@@ -195,7 +205,7 @@ static func bag_event(before: Dictionary[StringName, int], after: Dictionary[Str
 func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
 	if not open or ev.is_empty() or not SfxTable.EVENTS.has(ev):
 		return
-	var now: int = Time.get_ticks_msec()
+	var now: int = clock_ms if clock_ms >= 0 else Time.get_ticks_msec()
 	var distance: float = 0.0 if flat else _distance_to(at)
 	if distance >= REACH_PX:
 		left_out += 1
@@ -221,13 +231,13 @@ func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
 	_last[ev] = now
 	played[ev] = played.get(ev, 0) + 1
 	if v.flat != null:
-		v.flat.stream = _streams[file]
+		v.flat.stream = _stream(file)
 		v.flat.volume_db = SfxTable.gain_db(ev, file)
 		v.flat.pitch_scale = pitch
 		v.flat.play(m.z)
 		return
 	v.world.global_position = at
-	v.world.stream = _streams[file]
+	v.world.stream = _stream(file)
 	v.world.volume_db = SfxTable.gain_db(ev, file)
 	v.world.pitch_scale = pitch
 	v.world.play(m.z)

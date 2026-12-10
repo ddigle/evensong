@@ -73,6 +73,7 @@ static func button(text: String, on_press: Callable, min_width: int = 0) -> Butt
 	var b: Button = Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(min_width, 0)
+	b.pressed.connect(Sfx.ui.bind(&"select"))  # 2-3
 	if on_press.is_valid():
 		b.pressed.connect(on_press)
 	return b
