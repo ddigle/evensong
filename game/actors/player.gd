@@ -1048,8 +1048,10 @@ func _sync_view() -> void:
 	elif action_anim >= 0:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
 		_held_frame = f
+		character.hands_lit = not Potions.is_drink(action_item)
 		character.show_action(action_anim, f)
 	elif channel_tick > 0:
+		character.hands_lit = true
 		character.show_action(Config.PURIFY_ANIM, channel_frame(channel_tick))  # M5b: a placeholder pose, looped
 	else:
 		character.end_action()
@@ -1057,6 +1059,7 @@ func _sync_view() -> void:
 		_held_frame = -1
 	_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
+	altar_mark.raise(not kinds.is_empty())  # 2-3: the new set's sits on the head
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX

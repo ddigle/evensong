@@ -2462,12 +2462,15 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
+	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CHEST open at=%d,%d items=%s" % [rect.position.x, rect.position.y, chest.describe()])
 
 
 func close_chest() -> void:
+	if worlds.has(hud.chest.map):
+		worlds[hud.chest.map].fixtures.show_chest_open(Rect2i())
 	hud.chest.close()
 	hud.set_open(false)
 	if player != null and is_instance_valid(player):

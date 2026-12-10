@@ -16,7 +16,8 @@ extends Node
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
 ## 2-3 R73: with ArtStyle.fable the bursts, the strikes' warning rings and the zones are SkillVfx strips (the code rings stay the old
-## set's, and a kind with no strip keeps them); the falling arrows and rocks stay the code shapes.
+## set's, and a kind with no strip keeps them). The shots, the thrown potions, their splashes and the strikes' falling arrows and rocks are
+## ShotArt's (all unshaded, arrows too, so they are seen at night), the bars HpBar's; the maps and colours below stay the old set's.
 
 ## IMPL: bars over a downed player: width, place above the feet, colours (bleed-out = rust, revive = the
 ## faith gold, background ash black).
@@ -50,6 +51,8 @@ var flasks: Dictionary[int, Node2D] = {}
 var splashes: Dictionary[int, Node2D] = {}
 ## M9a: a node per skill burst (Arena.bursts).
 var bursts: Dictionary[int, Node2D] = {}
+## 2-3: the ground part of a burst that splits the ground (SkillVfx.GROUND; the new set, on the ground layer).
+var burst_grounds: Dictionary[int, Node2D] = {}
 ## M9b: per strike its ring (ground layer) and its falling shapes (entities); per zone its picture (ground layer); the ground layer
 ## (a Node2D just before the entities in their parent, or under them when they have none).
 var strike_rings: Dictionary[int, Node2D] = {}
@@ -186,6 +189,7 @@ func clear() -> void:
 		_free(sp)
 	for b: Node2D in bursts.values():
 		_free(b)
+	_free_all(burst_grounds)  # 2-3
 	_free_all(strike_rings)  # M9b
 	_free_all(strike_falls)
 	_free_all(zones)
@@ -242,6 +246,8 @@ func sync(players: Array[Player] = []) -> void:
 			n = _shot_node(s)
 			shots[s.id] = n
 		n.position = s.pos.round()
+		if ArtStyle.fable:
+			(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
 	for id: int in shots.keys():
 		if not flying.has(id):
 			_free(shots[id])
@@ -293,9 +299,9 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 	if s.pierce:
 		sp.texture = pierce_texture()  # M9a
 	sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-	sp.rotation = s.dir.angle() if s.kind == Combat.Kind.ARROW else 0.0
+	sp.rotation = s.dir.angle() if s.kind == Combat.Kind.ARROW and not ArtStyle.fable else 0.0
 	sp.light_mask = Config.LIGHT_LAYER_ACTORS
-	if s.kind == Combat.Kind.BOLT:
+	if s.kind == Combat.Kind.BOLT or ArtStyle.fable:
 		sp.material = FixtureView.unshaded_material()
 	n.add_child(sp)
 	entities.add_child(n)
@@ -343,6 +349,8 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: the new set's strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius))
+			if SkillVfx.GROUND.has(b.kind):
+				_show_burst_ground(b, n, sprite, SkillVfx.scale_for(sheet, b.radius))
 			continue
 		var frame: int = burst_frame(b.age)
 		var tex: ImageTexture = burst_texture(b.kind, frame, b.radius, b.aim, b.arc_deg)
@@ -353,6 +361,26 @@ func _sync_bursts() -> void:
 		if not seen.has(id):
 			_free(bursts[id])
 			bursts.erase(id)
+			if burst_grounds.has(id):
+				_free(burst_grounds[id])
+				burst_grounds.erase(id)
+
+
+## 2-3: the split ground of burst `b` where its blow lands, under everybody; the burst's node `n` moves there too (it sorts by it) and its
+## `sprite` back, so the picture stays where it was.
+func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, scale: float) -> void:
+	var row: Array = SkillVfx.GROUND[b.kind]
+	var strip: StringName = row[0]
+	var far: float = row[1]
+	var lands: Vector2 = (Combat.aim_vector(b.aim) * far * scale).round()
+	n.position += lands
+	sprite.position -= lands
+	var split: Node2D = burst_grounds.get(b.id, null)
+	if split == null:
+		split = _sprite_node("BurstGround_%d" % b.id, _ground_layer())
+		burst_grounds[b.id] = split
+	split.position = n.position
+	SkillVfx.show(split.get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS), 0.0, 0.0, scale)
 
 
 ## M9a: the burst frame for a burst `age` ticks old (BURST_FRAMES over Config.SKILL_BURST_TICKS).
@@ -488,7 +516,10 @@ func _sync_strikes() -> void:
 		fall.position = s.pos.round()
 		var drop: int = fall_offset(s.left())
 		fall.visible = drop >= 0
-		_set_texture(fall, fall_texture(s.kind, s.radius), Vector2(-half, -half - maxi(drop, 0)))
+		if ArtStyle.fable:
+			_set_texture(fall, ShotArt.fall(s.kind, s.radius), Vector2(-half, -half - ShotArt.FALL_ROOM - maxi(drop, 0)))
+		else:
+			_set_texture(fall, fall_texture(s.kind, s.radius), Vector2(-half, -half - maxi(drop, 0)))
 	for id: int in strike_rings.keys():
 		if not seen.has(id):
 			_free(strike_rings[id])
@@ -689,6 +720,9 @@ func _sync_flasks() -> void:
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		bottle.position = Vector2(flask_offset(f.progress()))
+		var turning: AtlasTexture = ShotArt.flask(f) if ArtStyle.fable else null
+		if turning != null:
+			bottle.texture = turning
 	for id: int in flasks.keys():
 		if not seen.has(id):
 			_free(flasks[id])
@@ -710,7 +744,8 @@ func _sync_flasks() -> void:
 			n2.add_child(sp2)
 			entities.add_child(n2)
 			splashes[s.id] = n2
-		var tex: ImageTexture = splash_texture(Potions.effect_of(s.item), splash_frame(s.age))
+		var effect: int = Potions.effect_of(s.item)
+		var tex: Texture2D = ShotArt.splash(effect, s.age) if ArtStyle.fable else splash_texture(effect, splash_frame(s.age))
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D
 		if sprite.texture != tex:
 			sprite.texture = tex
@@ -853,6 +888,9 @@ func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
+		return
 	bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
 	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(ratio * w), 2)), Heretic.BAR_FILL)
 
@@ -860,6 +898,9 @@ func _draw_ash_bar(bar: Node2D) -> void:
 func _draw_shrine_bar() -> void:
 	var w: int = SHRINE_BAR_WIDTH
 	var left: Vector2 = Vector2(-w / 2 - 1, SHRINE_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(shrine_bar, left, Vector2i(w, 2), ceili(_shrine_ratio * w), HpBar.FOE)
+		return
 	shrine_bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
 	shrine_bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(_shrine_ratio * w), 2)), Heretic.BAR_FILL)
 
@@ -898,6 +939,11 @@ func _draw_down_bar(b: Node2D) -> void:
 	var bleed: float = b.get_meta(&"bleed", 0.0)
 	var revive: float = b.get_meta(&"revive", 0.0)
 	var left: Vector2 = Vector2(-DOWN_BAR_WIDTH / 2 - 1, DOWN_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(b, left, Vector2i(DOWN_BAR_WIDTH, 4), 0, HpBar.BLEED)
+		HpBar.fill_rows(b, left + Vector2(1, 1), Vector2i(ceili(bleed * DOWN_BAR_WIDTH), 2), HpBar.BLEED)
+		HpBar.fill_rows(b, left + Vector2(1, 3), Vector2i(ceili(revive * DOWN_BAR_WIDTH), 2), HpBar.GOLD)
+		return
 	b.draw_rect(Rect2(left, Vector2(DOWN_BAR_WIDTH + 2, 6)), BAR_BACK)
 	b.draw_rect(Rect2(left + Vector2(1, 1), Vector2(ceili(bleed * DOWN_BAR_WIDTH), 2)), BLEED)
 	b.draw_rect(Rect2(left + Vector2(1, 3), Vector2(ceili(revive * DOWN_BAR_WIDTH), 2)), REVIVE)
