@@ -18,6 +18,7 @@ func run() -> Array[String]:
 	_check_tileset()
 	_check_fable_first()
 	_check_fable_fixtures()
+	_check_cave_decor()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -199,6 +200,80 @@ func _check_fable_fixtures() -> void:
 		var broken: Node2D = view.nodes[rect.position]
 		check(broken.name == &"ShrineBroken" and broken.get_child_count() == 1 and (broken.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE_BROKEN,
 			"broken: its own picture, no fire")
+	ArtStyle.fable = was
+
+
+## What decor `view` shows: tile -> [picture, place].
+static func _decor_of(view: DecorView) -> Dictionary:
+	var out: Dictionary = {}
+	for c: Vector2i in view.sprites:
+		out[c] = [view.sprites[c].texture, view.sprites[c].position]
+	return out
+
+
+## The first dungeon's decor (new set, view only): on the floor only where nothing is, inside its tile and off the walls' faces; in the faces
+## away from the torches and the way out; after walls are mined, as a fresh view draws it. The old set and the second dungeon have none.
+func _check_cave_decor() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = false
+	var old: DecorView = add_node(DecorView.new()) as DecorView
+	var old_cave: CaveView = add_node(CaveView.new()) as CaveView
+	var d: WorldData = DungeonGen.build(1)[0]
+	old.setup(d)
+	old_cave.setup(d)
+	check(old.sprites.is_empty() and old_cave.faces.is_empty(), "the old set has none")
+	ArtStyle.fable = true
+	var second: DecorView = add_node(DecorView.new()) as DecorView
+	second.setup(DungeonGen.generate2(1))
+	check(second.sprites.is_empty(), "nor has the second dungeon")
+	check_eq(DecorView.cave_textures().size(), DecorView.CAVE_GRAVE + 2, "the floor sheet's pictures and two grave slabs")
+	var off: PackedStringArray = []
+	var seen: Dictionary[int, bool] = {}
+	var seen_faces: Dictionary[int, bool] = {}
+	for seed: int in range(1, 13):
+		var m: WorldData = DungeonGen.build(seed)[0]
+		for y: int in m.size.y:
+			for x: int in m.size.x:
+				var c: Vector2i = Vector2i(x, y)
+				var f: int = CaveView.face_decor(m, c)
+				if f >= 0:
+					seen_faces[f] = true
+					if not Walls.is_face(m, c) or DungeonGen.exit_rect(m).grow(1).has_point(c) \
+							or m.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(0, -1)) == WorldData.PLACEABLE_WALL_TORCH:
+						off.append("face %d: %s" % [seed, c])
+				var i: int = DecorView.pick_cave(m, c)
+				if i < 0:
+					continue
+				seen[i] = true
+				var grave: bool = i >= DecorView.CAVE_GRAVE
+				var room: Rect2 = Rect2(c.x * 16, (c.y - (1 if grave else 0)) * 16, 16, 32 if grave else 16)
+				if Walls.is_face(m, c + Vector2i(0, -1)):
+					room = room.grow_side(SIDE_TOP, -Config.FACE_TOP_PX).grow_side(SIDE_BOTTOM, Config.FACE_TOP_PX - 1)  # a wall's top below starts 3 px down
+				if Walls.blocks(m, c) or m.get_value(WorldData.Layer.PLACEABLE, c) != 0 or not room.encloses(Rect2(DecorView.cave_position(m, c, i), DecorView.cave_textures()[i].get_size())):
+					off.append("floor %d: %s picture %d" % [seed, c, i])
+	check(off.is_empty(), "decor on free floor and free faces only: %s" % ", ".join(off.slice(0, 5)))
+	check(seen.size() == DecorView.cave_textures().size() and seen_faces.size() == CaveView.FACE_DECOR_WEIGHTS.size(), "every picture is used in 12 dungeons (%d, %d)" % [seen.size(), seen_faces.size()])
+	var view: DecorView = add_node(DecorView.new()) as DecorView
+	var cave: CaveView = add_node(CaveView.new()) as CaveView
+	view.setup(d)
+	cave.setup(d)
+	var before: Dictionary = _decor_of(view)
+	check(before.size() > 20 and cave.faces.size() > 5, "seed 1 has decor (%d on the floor, %d in the faces)" % [before.size(), cave.faces.size()])
+	var mined: int = 0
+	for c: Vector2i in Walls.wall_cells(d):
+		if mined < 80 and Walls.hardness(d, c) != Walls.UNBREAKABLE and (c.x * 7 + c.y * 5) % 3 == 0 and Walls.is_face(d, c + Vector2i(0, 1)):
+			mined += 1
+			d.set_value(WorldData.Layer.WALL, c, 0)
+			cave.redraw_wall(c)
+			view.update_cell(c)
+	var torch: Vector2i = before.keys()[0]
+	d.set_value(WorldData.Layer.PLACEABLE, torch, WorldData.PLACEABLE_TORCH)
+	view.update_cell(torch)
+	check(not view.sprites.has(torch), "a torch put down covers the tile's decor")
+	var fresh: DecorView = add_node(DecorView.new()) as DecorView
+	fresh.setup(d)
+	check(mined > 10 and _decor_of(view) == _decor_of(fresh) and _decor_of(view) != before, "%d walls mined: the floor's decor as a fresh view draws it" % mined)
+	check_eq(cave.verify()["overlay_mismatches"], 0, "and the faces'")
 	ArtStyle.fable = was
 
 

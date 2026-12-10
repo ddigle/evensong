@@ -15,7 +15,8 @@ extends Node2D
 ##           dungeon mockup: face from FACE_TOP_PX below the wall's centre row, top crack just above it)
 ##
 ## With ArtStyle.fable the first dungeon has its own pictures too (res://art/fable/dungeon1/, assets/concept/04-env/fable-dungeon1: a dry
-## burial cave): its tileset, its copper and iron (FABLE_ORES: the ore pixels alone, like the silver) and the cracks (both dungeons).
+## burial cave): its tileset, its copper and iron (FABLE_ORES: the ore pixels alone, like the silver), the cracks (both dungeons) and what
+## hangs or lies in its walls' faces (FACE_DECOR: niches with bones, torn cloth; view only, by tile, under the cracks).
 ##
 ## 2-3 (● gameplay-design §7 R75): the second dungeon (Config.MAP_DUNGEON2). With ArtStyle.fable its own pictures (res://art/fable/dungeon2/,
 ## assets/concept/04-env/fable-dungeon2): its tileset (tileset_path), its silver (FABLE_ORES) and its corrupted floor (the CORRUPTION
@@ -53,6 +54,11 @@ const CRACK_TOP: Texture2D = preload("res://art/tiles/wall_crack_top_v01.png")
 const CRACK_FACE: Texture2D = preload("res://art/tiles/wall_crack_face_v01.png")
 const FABLE_CRACK_TOP: Texture2D = preload("res://art/fable/dungeon1/wall_crack_top_f01.png")
 const FABLE_CRACK_FACE: Texture2D = preload("res://art/fable/dungeon1/wall_crack_face_f01.png")
+## The first dungeon's face decor (new set): 16x24 pictures, the face over one tile, and how often each is taken (the last: the cloth).
+const FACE_DECOR: Texture2D = preload("res://art/fable/dungeon1/decor_face_f01.png")
+const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
+## PROVISIONAL (not in docs; picked by eye in the game): the share of free faces with decor.
+const FACE_DECOR_DENSITY: float = 0.26
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
 
@@ -63,6 +69,9 @@ var cells_written: int = 0
 var ores: Dictionary[Vector2i, Sprite2D] = {}
 var cracks: Dictionary[Vector2i, Array] = {}
 var overlays: Node2D
+## The face decor's sprites by face tile.
+var faces: Dictionary[Vector2i, Sprite2D] = {}
+var face_layer: Node2D
 ## 2-3: the corrupted floor's sprites by tile (under the overlays). The new set's are by display cell (patch_cells); a corrupted tile's is the
 ## one of the display cell it is the north-west corner of.
 var patches: Dictionary[Vector2i, Sprite2D] = {}
@@ -101,6 +110,9 @@ func _init() -> void:
 	patch_layer = Node2D.new()
 	patch_layer.name = &"Patches"
 	add_child(patch_layer)
+	face_layer = Node2D.new()
+	face_layer.name = &"Faces"
+	add_child(face_layer)
 	overlays = Node2D.new()
 	overlays.name = &"Overlays"
 	add_child(overlays)
@@ -130,8 +142,12 @@ func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 	for dy: int in range(r.position.y, r.end.y):
 		for dx: int in range(r.position.x, r.end.x):
 			_draw_cell(Vector2i(dx, dy))
+	for c: Vector2i in faces.keys():
+		_free(faces[c])
+	faces.clear()
 	for c: Vector2i in Walls.wall_cells(data):
 		_update_overlays(c)
+		_update_face(c + Vector2i(0, 1))
 	var corruption: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
 	if corruption.count(0) != corruption.size():
 		for i: int in corruption.size():
@@ -293,6 +309,9 @@ func redraw_wall(c: Vector2i) -> void:
 				_draw_cell(Vector2i(dx, dy))
 	for oy: int in range(-1, 2):
 		_update_overlays(c + Vector2i(0, oy))
+	for oy: int in 2:
+		for ox: int in range(-1, 2):
+			_update_face(c + Vector2i(ox, oy))
 	if patch_layer.get_child_count() > 0:  # 2-3: a wall on the corrupted floor, its face and the rows below it
 		for oy: int in 3:
 			_update_patch(c + Vector2i(0, oy))
@@ -385,6 +404,15 @@ func verify() -> Dictionary[String, int]:
 	for d: Vector2i in patch_cells:
 		if patch_cells[d].texture != fable_patch(data, d):
 			bad += 1
+	var decorated: int = 0
+	for c: Vector2i in Walls.wall_cells(data):
+		var under: Vector2i = c + Vector2i(0, 1)
+		var pick: int = face_decor(data, under) if ArtStyle.fable else -1
+		if pick >= 0:
+			decorated += 1
+			if not faces.has(under) or faces[under].region_rect.position.x != pick * Config.TILE:
+				bad += 1
+	bad += maxi(faces.size() - decorated, 0)
 	result["overlay_mismatches"] = bad
 	return result
 
@@ -484,6 +512,7 @@ func _layer_for(chunk: Vector2i) -> TileMapLayer:
 	_chunks[chunk] = layer
 	add_child(layer)
 	move_child(patch_layer, get_child_count() - 1)
+	move_child(face_layer, get_child_count() - 1)
 	move_child(overlays, get_child_count() - 1)
 	return layer
 
@@ -523,6 +552,43 @@ func _update_overlays(c: Vector2i) -> void:
 		if faced:
 			list.append(_sprite(crack_texture(true, stage), crack_position(c, true, true), "CrackFace_%d_%d" % [c.x, c.y]))
 		cracks[c] = list
+
+
+## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, on a face with a face on both sides, with no torch on
+## its wall and nothing on the tiles beside it (the way out's arch is wider than its footprint).
+static func face_decor(p_data: WorldData, c: Vector2i) -> int:
+	if p_data.map_id != Config.MAP_DUNGEON or WangTable.hash01(c.x + 4099, c.y + 8209) >= FACE_DECOR_DENSITY:
+		return -1
+	for x: int in range(-1, 2):
+		var at: Vector2i = c + Vector2i(x, 0)
+		if not p_data.in_bounds(at) or Walls.vertex(p_data, at) != Walls.V_FACE or p_data.get_value(WorldData.Layer.PLACEABLE, at) != 0:
+			return -1
+	if p_data.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(0, -1)) != 0:
+		return -1
+	var k: float = WangTable.hash01(c.x * 5 + 23, c.y * 3 + 41)
+	for i: int in FACE_DECOR_WEIGHTS.size():
+		k -= FACE_DECOR_WEIGHTS[i]
+		if k < 0.0:
+			return i
+	return 0
+
+
+func _update_face(c: Vector2i) -> void:
+	if faces.has(c):
+		_free(faces[c])
+		faces.erase(c)
+	var pick: int = face_decor(data, c) if ArtStyle.fable else -1
+	if pick < 0:
+		return
+	var s: Sprite2D = Sprite2D.new()
+	s.name = "Face_%d_%d" % [c.x, c.y]
+	s.texture = FACE_DECOR
+	s.region_enabled = true
+	s.region_rect = Rect2(pick * Config.TILE, 0, Config.TILE, Config.FACE_HEIGHT_PX)
+	s.centered = false
+	s.position = crack_position(c + Vector2i(0, -1), true, true)
+	face_layer.add_child(s)
+	faces[c] = s
 
 
 func _sprite(tex: Texture2D, pos: Vector2, node_name: String) -> Sprite2D:

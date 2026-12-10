@@ -454,6 +454,104 @@ def flames():
             save(glow, name + "_emissive.png")
 
 
+# ---- decor (view only: world/decor_view.gd on the floor, world/cave_view.gd on the walls' faces)
+# Floor: the 16 px pack's pieces (decor_raw/, ../prompts.md), quietened towards the floor's colour so nothing on the ground looks like a drop.
+FLOOR_PIECES = ["f09", "f49", "f11", "f10", "f07", "f03", "f05", "f25", "f24", "f14", "f06", "f20"]  # DecorView.CAVE_* counts on this order
+QUIET = 0.24
+
+
+def quiet(p, k=QUIET):
+    r, g, b = p[:3]
+    if b > r:  # the pack's cold greys (ash): the same value, warm
+        v = (r + g + b) / 3
+        r, g, b = v * 1.10, v * 0.98, v * 0.86
+    f = cliff.FLOOR[F_BASE]
+    r, g, b = (min(v, 214) * (1 - k) + w * k for v, w in zip((r, g, b), f))
+    return (round(r), round(g), round(b), 255)
+
+
+def decor():
+    sheet = Image.new("RGBA", (T * len(FLOOR_PIECES), T))
+    for i, n in enumerate(FLOOR_PIECES):
+        im = hard(load("decor_raw", n + ".png"))
+        im = im.crop(box(im))
+        assert im.width <= T and im.height <= T, (n, im.size)
+        for y in range(im.height):
+            for x in range(im.width):
+                p = im.getpixel((x, y))
+                if p[3]:
+                    im.putpixel((x, y), quiet(p))
+        sheet.paste(im, (T * i + (T - im.width) // 2, T - im.height))
+    save(sheet, "decor_floor_f01.png")
+    graves()
+
+
+# Grave slabs let into the floor, flush with it (the player walks over them): a plain sunk border, no signs. 16x32 = the tile and the one above.
+GRAVE = {"joint": "#463528", "light": "#9b8266", "dark": "#5e4b3a", "body": "#836c54", "worn": "#7a644d", "line": "#69543f"}
+
+
+def graves():
+    c = {k: hexc(v) + (255,) for k, v in GRAVE.items()}
+    w, h, x0, y0 = 12, 23, 2, 6
+    crack = {(1, 13), (2, 13), (3, 12), (4, 12), (5, 11), (6, 11), (6, 10), (7, 10), (8, 9), (9, 9), (10, 8)}
+    sheet = Image.new("RGBA", (T * 2, T * 2))
+    for i in range(2):
+        for y in range(h):
+            for x in range(w):
+                k = "joint" if x in (0, w - 1) or y in (0, h - 1) else "light" if y == 1 or x == 1 else "dark" if y == h - 2 or x == w - 2 else "body"
+                if k == "body" and (x in (3, w - 4) and 3 <= y <= h - 4 or y in (3, h - 4) and 3 <= x <= w - 4):
+                    k = "line"
+                elif k == "body" and ((x * 5 + y * 3 + i * 4) // 7) % 4 == 0:
+                    k = "worn"
+                if (x, y) in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+                    continue
+                if i == 1 and (x, y) in crack:
+                    k = "joint"
+                elif i == 1 and (x, y - 1) in crack and k in ("body", "worn", "line"):
+                    k = "light"
+                if i == 1 and x + y > w + h - 8:  # a corner broken off: the dark under the slab, then the floor
+                    if x + y > w + h - 6:
+                        continue
+                    k = "joint"
+                sheet.putpixel((T * i + x0 + x, y0 + y), c[k])
+    save(sheet, "decor_grave_f01.png")
+
+
+# Faces: 16x24, the part of a wall's face over one tile. Drawn here: the generated niches are 30 px tall and cannot stand in a 24 px face.
+NICHE = {"k": "#120b08", "K": "#21170f", "o": "#241811", "l": "#b3946a", "m": "#86694a", "d": "#54402d", "B": "#dcc79c", "b": "#bb9f70", "n": "#86694a",
+         "x": "#3a2818", "i": "#34312d", "I": "#66635a", "e": "#1d0a08", "D": "#4a1010", "r": "#6b1817", "R": "#86201c", "h": "#a02a22"}
+NICHE_TOP = "................ / ................ / ....mllllllm.... / ...mlooooooold.. / ..mlokkkkkkold.. / ..mokkkkkkkkod.. / ..lokkkkkkkkod.. / ..lokkkkkkkkod.. / "
+NICHE_END = " / ..oooooooooooo.. / .mlllllllllllld. / ..dddddddddddd.. / ................ / ................ / ................ / ................ / ................"
+SHELF = ".mlllllllllllld. / .mooooooooooood. / .mokkkkkkkkkkod. / .mokkkkkkkkkkod. / {} / {} / {} / .mllllllllllllm."
+FACES = [
+    # a skull on the ledge
+    NICHE_TOP + "..mokkkkkkkkod.. / ..mokkkkkkkkod.. / ..mokknBBbkkod.. / ..lokkBBBBbkod.. / ..lokkBxBxbkod.. / ..mokkbBxBnkod.. / ..mokKKnbnKKod.. / ..mokKKnxnKKod.." + NICHE_END,
+    # leg bones stacked with their ends out
+    NICHE_TOP + "..mokkkkkkkkod.. / ..mokkBbkkkkod.. / ..mokknnkBbkod.. / ..lokBbkknnkod.. / ..lokbnBbkBbod.. / ..moBbkbnknnod.. / ..mobnBbkBbKod.. / ..moKKbnKbnKod.." + NICHE_END,
+    # an empty one, its back wall fallen in
+    NICHE_TOP + "..mokkkkkkkkod.. / ..mokkkkkkkkod.. / ..mokkkkkkkkod.. / ..lokkkkkkkkod.. / ..lokkkkkddkod.. / ..mokkkkdmmdod.. / ..mokdmdddmdod.. / ..moddmmdddKod.." + NICHE_END,
+    # two burial shelves
+    "................ / ................ / " + SHELF.format(".mokBBkkkkkkkod.", ".moBxBnkbkbkkod.", ".moKbnbbbbbbnod.") + " / ................ / "
+    + SHELF.format(".mokkkkkkkBBkod.", ".mokkkbkbknBxod.", ".monbbbbbbbbnod.") + " / ................ / ................ / ................ / ................ / ................",
+    # a torn red cloth, like the one on the shrine
+    "................ / ..i..........i.. / .iIiiiiiiiiiiIi. / ..ehRrrRrrrRre.. / ..ehRrrRRrrRDe.. / ..ehRrDRRrrRDe.. / ..eRRrDrRrDRDe.. / ..eRRrDrRrDrDe.. / "
+    "..ehRrDrRrDrDe.. / ..ehRrDrRRDrDe.. / ..eRRrDrhRDrDe.. / ..eRrrDrhRDrDe.. / ..eRrDDrRRDrDe.. / ..eRrDerRRDrDe.. / ..eRDe.eRrDDe... / ...ee..eRrDe.... / "
+    "........eRDe.... / .........ee..... / ................ / ................ / ................ / ................ / ................ / ................",
+]
+
+
+def faces():
+    sheet = Image.new("RGBA", (T * len(FACES), 24))
+    for i, text in enumerate(FACES):
+        g = grid(text)
+        assert len(g) == 24 and all(len(r) == T for r in g), (i, len(g), [(j, len(r)) for j, r in enumerate(g) if len(r) != T])
+        for y, r in enumerate(g):
+            for x, c in enumerate(r):
+                if c != ".":
+                    sheet.putpixel((i * T + x, y), hexc(NICHE[c]) + (255,))
+    save(sheet, "decor_face_f01.png")
+
+
 if __name__ == "__main__":
     tiles()
     ores()
@@ -462,6 +560,8 @@ if __name__ == "__main__":
     wall_torch()
     exits()
     flames()
+    decor()
+    faces()
     if "--copy" in sys.argv:
         GAME.mkdir(parents=True, exist_ok=True)
         for n in NAMES:
