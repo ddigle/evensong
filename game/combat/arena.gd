@@ -306,8 +306,12 @@ var _synced_corruption: int = 0
 ## M12a: the altar tier they were last worked out for (WorldProgress).
 var _synced_tier: int = 0
 ## M13 review: the dungeon's walls and placeables the dungeon's spawn tiles were last worked out for (dungeon_terrain_key: mining opens new
-## floor and new ways from the arrival).
+## floor and new ways from the arrival). Audit 1211 #36/#60: as terrain_key (the walls as rock or not: a crack's hits change no tile).
 var _synced_terrain: int = 0
+## Audit 1211 #36/#60: terrain_now()'s memo: the raw key (dungeon_terrain_key, hits and built pieces in it: a few us, read every tick) and the
+## terrain key worked out for it (terrain_key: a pass over the map, only when the raw one changed).
+var _raw_terrain: int = 0
+var _terrain: int = 0
 ## M9a: threat on (the offline game's arenas; off: the M4 nearest rule, a session's host until M9c), and the skills' bursts
 ## being shown.
 var threat_on: bool = false
@@ -397,7 +401,10 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_synced_altar = data.altar_rect
 	_synced_corruption = Purify.corrupted_count(data)
 	_synced_tier = WorldProgress.tier_of(data)
-	_synced_terrain = dungeon_terrain_key(data) if map_id != Config.MAP_SURFACE else 0
+	_raw_terrain = dungeon_terrain_key(data)
+	_terrain = terrain_key(data)
+	_synced_terrain = _terrain if map_id != Config.MAP_SURFACE else 0
+	_deep_done = false
 
 
 ## M5b: the world the arena reads changed where it caches: the altar moved (picked up: no light; put down: a new light)
@@ -470,14 +477,14 @@ static func add_spawn_cells_near(p_data: WorldData, p_safe: SafeZone, cells: Arr
 
 
 ## M13 review: the dungeon's spawn tiles follow its terrain as mining leaves it (dungeon_spawn_cells reads the generator's walls and the walk
-## from the arrival): worked out again whenever its walls or placeables changed (dungeon_terrain_key; building changes the key too and gives
-## the same tiles, terrain_blocked leaving what players build out). Before, they stayed as at setup: a mined dungeon spawned from stale tiles
-## (new floor never, and tiles a new tunnel brought near the arrival still), and a world opened from its file (which works them out on the
-## mined map) spawned elsewhere than the one that never stopped.
+## from the arrival): worked out again whenever its terrain changed (terrain_now). Before, they stayed as at setup: a mined dungeon spawned from
+## stale tiles (new floor never, and tiles a new tunnel brought near the arrival still), and a world opened from its file (which works them out
+## on the mined map) spawned elsewhere than the one that never stopped. Audit 1211 #36/#60: no longer on every change of the WALL byte (every
+## landed pickaxe swing writes its hits there, a built wall or a door is there too: a walk of the whole dungeon each time, 5-8 ms).
 func _sync_dungeon_terrain() -> void:
 	if map_id == Config.MAP_SURFACE:
 		return
-	var key: int = dungeon_terrain_key(data)
+	var key: int = terrain_now()
 	if key == _synced_terrain:
 		return
 	_synced_terrain = key
@@ -485,9 +492,28 @@ func _sync_dungeon_terrain() -> void:
 	count("terrain_synced")
 
 
-## M13 review: what the dungeon's spawn tiles depend on (its walls and its placeables), as one number.
+## M13 review: the walls and the placeables as they are, as one number (raw: a crack's hits, a built wall and a door change it too).
 static func dungeon_terrain_key(d: WorldData) -> int:
 	return hash([d.layers[WorldData.Layer.WALL], d.layers[WorldData.Layer.PLACEABLE]])
+
+
+## Audit 1211 #36/#60: what the spawn tiles and the deep tiles read of the map (terrain_blocked, DungeonGen.exit_rect), as one number: each
+## wall as rock or bedrock or not (Walls.is_natural; the hits taken, built walls and doors left out) and the placeables.
+static func terrain_key(d: WorldData) -> int:
+	var walls: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	for i: int in walls.size():
+		var k: int = walls[i] & Walls.KIND_MASK
+		walls[i] = 1 if k == Walls.KIND_ROCK or k == Walls.KIND_BEDROCK else 0
+	return hash([walls, d.layers[WorldData.Layer.PLACEABLE]])
+
+
+## Audit 1211 #36/#60: terrain_key of the map as it is now, worked out only when the raw key (read every tick) changed.
+func terrain_now() -> int:
+	var raw: int = dungeon_terrain_key(data)
+	if raw != _raw_terrain:
+		_raw_terrain = raw
+		_terrain = terrain_key(data)
+	return _terrain
 
 
 ## Counter `key` (0 when it never counted).
@@ -2476,11 +2502,11 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 
 
 ## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
-## changes, like its spawn tiles).
+## changes, like its spawn tiles: terrain_now).
 func deep_cells() -> Dictionary[Vector2i, bool]:
 	if map_id == Config.MAP_SURFACE or data == null:
 		return _deep_cells
-	var key: int = dungeon_terrain_key(data)
+	var key: int = terrain_now()
 	if _deep_done and key == _deep_terrain:
 		return _deep_cells
 	_deep_done = true
