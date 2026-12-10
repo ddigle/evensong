@@ -25,6 +25,8 @@ const BURSTS: Dictionary[int, StringName] = {
 }
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
+## The archer's skill arrows -> what is heard over the bow's own shot when they leave it (a fan's arrows are one moment).
+const SKILL_SHOTS: Dictionary[StringName, StringName] = {Skills.PIERCING_ARROW: &"arrow_pierce", Skills.FAN_SHOT: &"arrow_fan"}
 ## BossSim.Attack -> its warning.
 const BOSS_WARN: Dictionary[int, StringName] = {
 	BossSim.Attack.CLEAVE: &"boss_warn_cleave", BossSim.Attack.VOLLEY: &"boss_warn_fire", BossSim.Attack.BURN: &"boss_warn_fire",
@@ -39,6 +41,10 @@ const PUT: Dictionary[int, StringName] = {
 
 ## IMPL: an attack without a strike tick of its own (its circles wait) is warned of while it is no older than this.
 const LATE_TICKS: int = 20
+## IMPL: a priest's shield that goes with no more than this left to it (ticks) ran out; with more it was broken.
+const SHIELD_RAN_OUT_TICKS: int = 2
+## IMPL: how far past a zone's edge (px) a heal's sparks still count as the zone's (a client draws the two at different times).
+const PULSE_SLACK_PX: float = 8.0
 
 ## A heretic as it was at the last look.
 class Foe:
@@ -46,6 +52,9 @@ class Foe:
 	var state: int = 0
 	var ticks: int = 0
 	var burst_in: int = 0
+	var shield: int = 0
+	var shield_ticks: int = 0
+	var flash: int = 0
 
 
 var _looked: bool = false
@@ -53,6 +62,8 @@ var _foes: Dictionary[int, Foe] = {}
 ## What was there at the last look ("burst 12" ...).
 var _seen: Dictionary[String, bool] = {}
 var _now: Dictionary[String, bool] = {}
+## The zones at the last look (one's last heal comes on the tick it ends).
+var _zones: Array[Arena.Zone] = []
 ## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
 var _flying: Dictionary[int, Arena.Shot] = {}
 var _spits: Dictionary[int, BossFight.Bolt] = {}
@@ -71,7 +82,9 @@ func hear(a: Arena, aloud: bool) -> void:
 	_now = {}
 	_hear_foes(a, play)
 	for b: Arena.Burst in a.bursts:
-		_new("burst %d" % b.id, _of(BURSTS, b.kind), b.pos, play)
+		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b))
+		_new("burst %d" % b.id, &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
+	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
 		_new("strike %d" % s.id, _of(STRIKES, s.kind), s.pos, play)
 	for z: Arena.Zone in a.zones:
@@ -97,6 +110,15 @@ func _new(key: String, ev: StringName, at: Vector2, play: bool) -> void:
 		Sfx.play(ev, at)
 
 
+## Whether heal `b` is one of `zones`' (the blessing, the mist: over everyone in it twice a second), not the cleric's one heal: it lies in
+## the zone and started on one of its beats. A client's mirrored zone has no beat (interval 1): there every heal inside one counts.
+static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
+	for z: Arena.Zone in zones:
+		if z.pos.distance_to(b.pos) <= z.radius + PULSE_SLACK_PX and (z.age - b.age) % maxi(z.interval, 1) == 0:
+			return true
+	return false
+
+
 func _hear_foes(a: Arena, play: bool) -> void:
 	var now: Dictionary[int, Foe] = {}
 	for h: HereticSim in a.heretics:
@@ -114,12 +136,28 @@ func _hear_foes(a: Arena, play: bool) -> void:
 					Sfx.play(&"knife_swing", h.pos)
 			if h.burst_in > 0 and was.burst_in == 0:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
+			if h.shield < was.shield:
+				_hear_shield(h, was)
 		var f: Foe = Foe.new()
 		f.state = h.state
 		f.ticks = h.state_ticks
 		f.burst_in = h.burst_in
+		f.shield = h.shield
+		f.shield_ticks = h.shield_ticks
+		f.flash = h.flash_ticks
 		now[h.id] = f
 	_foes = now
+
+
+## A priest's shield on `h` took something since the last look: it broke (by whatever; with the piercing arrow's own burst it is one sound),
+## or it held a blow, which the body's flash shows (no HP went down, so the figure's own hit is silent; a poison's tick on it shows nothing).
+## One that ran out is silent.
+static func _hear_shield(h: HereticSim, was: Foe) -> void:
+	if h.shield > 0:
+		if h.flash_ticks > 0 and h.flash_ticks >= was.flash:
+			Sfx.play(&"shield_hit", h.pos)
+	elif was.shield_ticks > SHIELD_RAN_OUT_TICKS:
+		Sfx.play(&"shield_break", h.pos)
 
 
 ## Whether tick `at` lies after `from` and not after `to`.
@@ -127,11 +165,13 @@ static func _passed(from: int, to: int, at: int) -> bool:
 	return from < at and at <= to
 
 
-## An arrow or a bolt of light that a wall stopped, a root's spit that ended.
+## An archer's skill arrow let go, an arrow or a bolt of light that a wall stopped, a root's spit that ended.
 func _hear_shots(a: Arena, play: bool) -> void:
 	var flying: Dictionary[int, Arena.Shot] = {}
 	for s: Arena.Shot in a.shots:
 		flying[s.id] = s
+		if play and SKILL_SHOTS.has(s.item) and not _flying.has(s.id):
+			Sfx.play(SKILL_SHOTS[s.item], s.pos)
 	if play:
 		for id: int in _flying:
 			if not flying.has(id) and _flying[id].stopped_by == "wall":
@@ -207,9 +247,12 @@ static func centre(c: Vector2i) -> Vector2:
 	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 
 
-## What edit `e`, just applied to `d`, sounds like (&"" = nothing); `was` = the cell's value before it. What the world does by itself (crops
-## growing and drying, stumps growing back, the corruption creeping, the merchant, the generators' pieces) is silent.
+## What edit `e`, just applied to `d`, sounds like (&"" = nothing); `was` = the cell's value before it (an item put on the ground: 1 when it
+## lay there already). What the world does by itself (crops growing and drying, stumps growing back, the corruption creeping, the merchant,
+## the generators' pieces) is silent.
 static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringName:
+	if e.kind == EditLog.Kind.DROP_PUT:
+		return &"drop" if was == 0 else &""  # not the rest of a stack a full bag took some of
 	if e.kind != EditLog.Kind.CELL or e.value == was:
 		return &""
 	match e.layer:

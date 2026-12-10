@@ -168,13 +168,13 @@ static func refuse() -> void:
 	ui(&"refuse")
 
 
-## The world edit `e` was just applied to the map `w` shows (`was`: the cell's value before).
+## The world edit `e` was just applied to the map `w` shows (`was`: what was there before, SfxEars.edit_event).
 static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
-	if not _is_live() or not _live.open or e.kind != EditLog.Kind.CELL or not w.is_visible_in_tree():
+	if not _is_live() or not _live.open or not w.is_visible_in_tree():
 		return
 	var ev: StringName = SfxEars.edit_event(w.data, e, was)
 	if not ev.is_empty():
-		play(ev, SfxEars.centre(e.cell))
+		play(ev, Vector2(e.drop.pos) if e.drop != null else SfxEars.centre(e.cell))
 
 
 ## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; the item of another
@@ -195,7 +195,8 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 
 
 ## What the bag's change from `before` to `after` (item -> count) sounds like, changed at `place` (AT_SHOP, AT_CHEST, a station's kind, or
-## &"": out in the world). Only less of something, away from a panel: nothing (it was used, and that is heard).
+## &"": out in the world). Only less of something: at the anvil a repair (its recipes that give no item), else nothing (it was used, put down
+## or given to the altar, and that is heard).
 static func bag_event(before: Dictionary[StringName, int], after: Dictionary[StringName, int], place: StringName) -> StringName:
 	if place == AT_SHOP:
 		return &"coins"
@@ -205,7 +206,7 @@ static func bag_event(before: Dictionary[StringName, int], after: Dictionary[Str
 	if place == AT_CHEST:
 		return &"chest_move"
 	if not more:
-		return &""
+		return CRAFT_EVENTS[place] if place == Crafting.ANVIL else &""
 	return CRAFT_EVENTS.get(place, &"pickup")
 
 

@@ -46,6 +46,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"heavy": [-19.5, 2, 1, "wm_metal_slam_01,sfx1_metal_09", "광부: 내리찍기"],
 	&"rocks_call": [-23.0, 2, 1, "quake", "광부: 낙석 예고"],
 	&"rocks_land": [-18.0, 2, 1, "explosionCrunch_002", "광부: 낙석"],
+	&"arrow_pierce": [-24.0, 2, 1, "tiny_whistle_whoosh_02", "궁수: 꿰뚫는 화살"],
+	&"arrow_fan": [-24.0, 2, 1, "bow_fan", "궁수: 부채 사격"],
 	&"rain_call": [-25.0, 2, 1, "tiny_arrow_feathers_01", "궁수: 화살비 예고"],
 	&"rain_land": [-21.0, 3, 1, "wm_wood_falling_02,wm_wood_falling_04", "궁수: 화살비 떨어짐"],
 	&"heal": [-23.0, 3, 1, "cure2,cure5", "성직자: 치유"],
@@ -53,6 +55,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"blessing": [-21.0, 2, 1, "health_restore", "성직자: 축복"],
 	&"sweep": [-22.0, 2, 1, "swish_9,swish_3", "약초사: 휩쓸기", -5.0],
 	&"mist": [-26.0, 2, 1, "sfx100v2_air_01", "약초사: 회복 안개"],
+	&"heal_pulse": [-31.0, 1, 0, "cure8", "축복, 안개 속에서 회복"],
 	&"flask_break": [-23.0, 3, 1, "bfh1_glass_breaking_01,bfh1_glass_breaking_05", "약병 깨짐"],
 	&"daze": [-24.0, 2, 1, "sfx1_bell_01", "적이 기절함", -7.0],
 	# heretics and beasts: the warning, then the act
@@ -68,9 +71,10 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"whip_charge": [-20.0, 2, 1, "crea2_human_02", "고행자: 돌진"],
 	&"priest_chant": [-21.0, 2, 2, "chant11", "이단 사제: 읊조림 (예고)"],
 	&"priest_cast": [-20.0, 2, 1, "dark_magic_02", "이단 사제: 술법"],
+	&"shield_hit": [-22.0, 3, 1, "sfx1_metal_08,sfx1_metal_10", "보호막이 막음", -4.0],
 	&"shield_break": [-20.0, 2, 1, "wm_wood_breaking_01,wm_wood_breaking_02", "보호막 깨짐"],
 	&"hound_growl": [-22.0, 2, 2, "dog_growl,dog_snarl,dog_grumble", "타락한 개: 으르렁 (예고)"],
-	&"hound_lunge": [-21.0, 2, 1, "bark_1,bark_2", "타락한 개: 덤벼듦"],
+	&"hound_lunge": [-21.0, 2, 1, "bark_1,bark_2,bark_3", "타락한 개: 덤벼듦"],
 	&"swell": [-20.0, 2, 2, "crea_burble_01,crea_burble_02", "부푼 자: 부풂 (예고)"],
 	&"body_burst": [-17.0, 2, 2, "wet_splash_04,wet_slime_09", "부푼 자: 터짐"],
 	&"pool_clean": [-25.0, 2, 1, "wet_splash_05", "오염 웅덩이 씻김"],
@@ -121,6 +125,7 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"purify": [-23.0, 2, 1, "cure1,cure3", "오염이 씻김"],
 	&"shrine_hit": [-22.0, 3, 1, "rpg_stones_04", "이단 제단을 침"],
 	&"shrine_break": [-18.0, 1, 2, "explosionCrunch_002", "이단 제단이 무너짐", 2.0],
+	&"drop": [-30.0, 2, 0, "dropLeather", "물건이 바닥에 떨어짐", -3.0],
 	&"stairs": [-27.0, 1, 1, "tiny_soil_steps_01", "다른 층으로"],
 	&"nightfall": [-25.0, 1, 2, "sfx1_gong_01", "밤이 됨", -9.0],
 	&"dawn": [-27.0, 1, 2, "bird", "날이 밝음"],
@@ -163,9 +168,10 @@ const GROUPS: Dictionary[StringName, String] = {
 const TUNED: Array[StringName] = [
 	&"lamp_lit", &"prayer_start", &"prayer_turn", &"prayer_end", &"nightfall", &"dawn", &"oath", &"craft_relic", &"blessing", &"saint_warn_cross", &"note",
 ]
-## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles.
+## The least time between two of one event (msec) where it is more than Sfx.SAME_MOMENT_MS: a held key, a crowd, a row of circles, a zone
+## that heals twice a second (heard every other time).
 const GAP_MS: Dictionary[StringName, int] = {
-	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120,
+	&"refuse": 380, &"hound_growl": 160, &"knife_ready": 120, &"boss_erupt": 70, &"purify": 110, &"fire_out": 110, &"heal": 110, &"swell": 120, &"heal_pulse": 900,
 	&"ward_hit": 120, &"boss_volley": 90, &"craft_anvil": 260, &"craft_wood": 260, &"select": 60, &"note": 250,
 }
 

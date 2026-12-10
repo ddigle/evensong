@@ -467,6 +467,7 @@ func travel(to: int) -> bool:
 		return false
 	if player.carrying_altar:
 		print("EVENSONG_MAP travel refused to=%s: %s" % [Config.MAP_NAMES[to], AltarMove.WHY_CARRYING])  # M5b
+		Sfx.refuse()  # 2-3
 		return false
 	var from: int = current_map
 	_show_map(to)
@@ -879,7 +880,10 @@ func pick_up() -> bool:
 		return false
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
-		return session_f_taken(player, Aim.target_cell(player.sim_position, player.aim_sector))  # M10b: as this machine sees it
+		var aimed: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+		if SfxScene.f_looks_refused(player, aimed, _other_bodies(), _other_players()):
+			Sfx.refuse()  # 2-3
+		return session_f_taken(player, aimed)  # M10b: as this machine sees it
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var data: WorldData = current_world().data
 	var why: Array[String] = []
@@ -1881,6 +1885,8 @@ func demolish() -> void:
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.DEMOLISH))
+		if SfxScene.demolish_looks_refused(player.data, cell):
+			Sfx.refuse()  # 2-3
 		return
 	var w: GameWorld = current_world()
 	var o: WorldItems.Outcome = Building.demolish(w.data, player.sim_position, player.inventory, cell, _other_bodies(),
@@ -2698,6 +2704,8 @@ func prayer_tap(p: Player) -> Prayer.Tapped:
 	if _in_session():
 		if p == player and (p.prayer_role != Prayer.Role.NONE or Prayer.in_circle(p.data, p.sim_position)):
 			net.queue_op(request(NetProtocol.Op.PRAY))
+			if SfxScene.tap_looks_refused(p, shown_prayer(), players_on(Config.MAP_SURFACE)):
+				Sfx.refuse()  # 2-3
 			print("EVENSONG_PRAYER tap who=%s (to the host)" % p.name)
 		return null
 	if not prayer_on or prayer == null or p.data != prayer.data:
@@ -2708,6 +2716,8 @@ func prayer_tap(p: Player) -> Prayer.Tapped:
 	var t: Prayer.Tapped = prayer.tap(p, players_on(Config.MAP_SURFACE), _surface_heretics())
 	if not t.ok():
 		print("EVENSONG_PRAYER refused %s who=%s: %s" % [t.what, p.name, t.why])
+		if p == player:
+			Sfx.refuse()  # 2-3
 	_log_prayer_events()
 	return t
 

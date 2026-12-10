@@ -33,12 +33,12 @@ From OpenGameArt (opengameart.org/content/<page>; the licence each page states, 
 - 3 dark magic spells, by qubodup (opengameart.org/content/3-dark-magic-spells): dark_magic_02 = fout-02.flac
 - Ghost Monster Voice Moaning & Growling, by qubodup (opengameart.org/content/ghost-monster-voice-moaning-growling): ghost_moan_05 = qubodup-GhostMoan05.wav; ghost_moan_01 = qubodup-GhostMoan01.wav, cut to 2.40 s
 - Dog Snarl Grunt Grumble, by qubodup (opengameart.org/content/dog-snarl-grunt-grumble): dog_growl = dog-growl.flac; dog_snarl = dog-snarl.flac; dog_grumble = dog-grumble.flac
-- Dog sounds, by pauliuw (opengameart.org/content/dog-sounds): bark_1 = Dog_Bark_1.wav; bark_2 = Dog_Bark_2.wav
+- Dog sounds, by pauliuw (opengameart.org/content/dog-sounds): bark_1 = Dog_1.wav, cut to 0.31 s; bark_2 = Dog_Bark_2.wav; bark_3 = Dog_2.wav, cut to 0.36 s
 - Earth Element Magic Spell, by qubodup (opengameart.org/content/earth-element-magic-spell): earth_magic = Earth_Element_Magic_Spell_3.ogg
 - Cure Magic, by Someoneman (opengameart.org/content/cure-magic): cure1 = Cure1.wav; cure2 = Cure2.wav; cure3 = Cure3.wav; cure5 = Cure5.wav; cure7 = Cure7.wav; cure8 = Cure8.wav
 - Magic Words + Healing Sound Effect, by Spring Spring (opengameart.org/content/magic-words-healing-sound-effect): health_restore = health_restore.wav
 - Magic Spell SFX, by JaggedStone (opengameart.org/content/magic-spell-sfx): magical_1 = magical_1_0.ogg; magical_3; magical_4
-- Fantasy Sound Effects (Tinysized SFX), by Vehicle (opengameart.org/content/fantasy-sound-effects-tinysized-sfx): tiny_cloth_pouch_shake_01 = sfx-cc0_cloth-pouch-shake-01.wav; tiny_cloth_pouch_shake_02 = sfx-cc0_cloth-pouch-shake-02.wav; tiny_vial_glass_uncork_01 = sfx-cc0_vial-glass-uncork-01.wav; tiny_drawer_close_01 = sfx-cc0_drawer-close-01.wav; tiny_arrow_feathers_01 = sfx-cc0_arrow-feathers-01.wav; tiny_knife_unsheathe_02 = sfx-cc0_knife-unsheathe-02.wav; tiny_metal_knife_scrape_03 = sfx-cc0_metal-knife-scrape-03.wav; tiny_match_light_01 = sfx-cc0_match-light-01.wav; tiny_soil_steps_01 = sfx-cc0_soil-steps-01.wav; tiny_wood_twigs_break_01 = sfx-cc0_wood-twigs-break-01.wav; tiny_wood_twigs_break_02 = sfx-cc0_wood-twigs-break-02.wav; tiny_water_pour_01 = sfx-cc0_water-pour-01.wav, cut to 0.90 s; tiny_handsaw = sfx-cc0_handsaw-sawing-wood-01.wav, cut to 1.00 s
+- Fantasy Sound Effects (Tinysized SFX), by Vehicle (opengameart.org/content/fantasy-sound-effects-tinysized-sfx): tiny_cloth_pouch_shake_01 = sfx-cc0_cloth-pouch-shake-01.wav; tiny_cloth_pouch_shake_02 = sfx-cc0_cloth-pouch-shake-02.wav; tiny_vial_glass_uncork_01 = sfx-cc0_vial-glass-uncork-01.wav; tiny_drawer_close_01 = sfx-cc0_drawer-close-01.wav; tiny_arrow_feathers_01 = sfx-cc0_arrow-feathers-01.wav; tiny_knife_unsheathe_02 = sfx-cc0_knife-unsheathe-02.wav; tiny_metal_knife_scrape_03 = sfx-cc0_metal-knife-scrape-03.wav; tiny_match_light_01 = sfx-cc0_match-light-01.wav; tiny_soil_steps_01 = sfx-cc0_soil-steps-01.wav; tiny_wood_twigs_break_01 = sfx-cc0_wood-twigs-break-01.wav; tiny_wood_twigs_break_02 = sfx-cc0_wood-twigs-break-02.wav; tiny_water_pour_01 = sfx-cc0_water-pour-01.wav, cut to 0.90 s; tiny_handsaw = sfx-cc0_handsaw-sawing-wood-01.wav, cut to 1.00 s; tiny_whistle_whoosh_02 = sfx-cc0_tin-whistle-whoosh-02.wav, cut to 0.20 s
 - Creepy Incoherent Chanting, by OwlishMedia (opengameart.org/content/creepy-incoherent-chanting): chant11 = chant11.wav
 - Fire Staff Sound Effects, by LEGIT Audio (opengameart.org/content/fire-staff-sound-effects): fire_staff_1 = LEGIT_FIR_Fire_Staff_1-Audio.wav; fire_staff_3 = LEGIT_FIR_Fire_Staff_3-Audio.wav; fire_staff_6 = LEGIT_FIR_Fire_Staff_6-Audio.wav; fire_staff_8 = LEGIT_FIR_Fire_Staff_8-Audio.wav; fire_staff_9 = LEGIT_FIR_Fire_Staff_9-Audio.wav; fire_staff_11 = LEGIT_FIR_Fire_Staff_11-Audio.wav; fire_staff_16 = LEGIT_FIR_Fire_Staff_16-Audio.wav
 - Chain winch sounds, by bart (opengameart.org/content/chain-winch-sounds): winch = winch_-_Marker_2.wav, cut to 0.65 s
@@ -47,3 +47,12 @@ From OpenGameArt (opengameart.org/content/<page>; the licence each page states, 
 - Earthquake and Open sesame, by mieki256 (opengameart.org/content/earthquake-and-open-sesame): quake = shake.flac, cut to 0.90 s
 - Glass Break, by TinyWorlds (opengameart.org/content/glass-break): glass_breaking = glass_breaking.wav
 - Bird,cricket,frog and mosquito sounds, by Aj_ (opengameart.org/content/birdcricketfrog-and-mosquito-sounds): bird = birdsCrickets_bird.wav
+
+Made here from files above: bow_fan = pluck_001 and pluck_002 (Kenney, Interface Sounds) three times 55 ms apart over swish_4 (artisticdude)
+
+Four of the OpenGameArt pages name the Freesound recording they come from; each of its pages states Creative Commons 0 too (read 2026-12-11)
+
+- flame: "Fire Magic Spell Sound Effect" by qubodup (freesound.org/people/qubodup/sounds/159725)
+- anvil: "Hammer and anvil" by Duasun (freesound.org/people/Duasun/sounds/321889)
+- shovel: "Shovel in dirt" by RavenWolfProds (freesound.org/people/RavenWolfProds/sounds/503672)
+- dog_growl, dog_snarl, dog_grumble: "Dog Growling Snarling Grumbling" by qubodup (freesound.org/people/qubodup/sounds/122183)

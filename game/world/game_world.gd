@@ -264,6 +264,8 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	var was: int = 0  # 2-3 (Sfx): the cell before (a layer that is none is refused below)
 	if edit.kind == EditLog.Kind.CELL and edit.layer >= 0 and edit.layer < data.layers.size():
 		was = data.get_value(edit.layer, edit.cell)
+	elif edit.kind == EditLog.Kind.DROP_PUT and data.drops.has(edit.drop_id):
+		was = 1
 	if not EditLog.apply_to_data(data, edit):
 		return false
 	if mined and (not Walls.is_wall(data, edit.cell) or Walls.hits_at(data, edit.cell) > hits_before):

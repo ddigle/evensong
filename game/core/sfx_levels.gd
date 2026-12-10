@@ -5,8 +5,9 @@ extends RefCounted
 
 const OF: Dictionary[String, Vector4] = {
 	"anvil": Vector4(-10.8, -2.5, 0.074, 2.45),
-	"bark_1": Vector4(-14.2, -0.1, 0.0, 0.212),
+	"bark_1": Vector4(-21.7, -10.9, 0.004, 0.31),
 	"bark_2": Vector4(-15.0, -6.0, 0.017, 0.333),
+	"bark_3": Vector4(-10.1, -0.2, 0.03, 0.36),
 	"bell_ding2": Vector4(-14.4, -0.4, 0.0, 0.803),
 	"bell_ding3": Vector4(-13.7, -1.2, 0.0, 1.191),
 	"bfh1_falling_05": Vector4(-16.8, -2.1, 0.032, 0.927),
@@ -21,6 +22,7 @@ const OF: Dictionary[String, Vector4] = {
 	"bird": Vector4(-1.6, 3.9, 0.006, 0.726),
 	"bookClose": Vector4(-17.9, 0.9, 0.065, 0.231),
 	"bookOpen": Vector4(-34.4, -11.5, 0.014, 0.154),
+	"bow_fan": Vector4(-16.6, -0.7, 0.0, 0.36),
 	"chant11": Vector4(-15.5, -10.1, 0.004, 1.042),
 	"chop": Vector4(-15.3, 0.5, 0.044, 0.24),
 	"cloth1": Vector4(-22.2, -3.5, 0.072, 0.661),
@@ -204,6 +206,7 @@ const OF: Dictionary[String, Vector4] = {
 	"tiny_soil_steps_01": Vector4(-19.3, -0.1, 0.002, 0.811),
 	"tiny_vial_glass_uncork_01": Vector4(-16.2, 0.0, 0.001, 0.238),
 	"tiny_water_pour_01": Vector4(-16.7, -0.3, 0.0, 0.904),
+	"tiny_whistle_whoosh_02": Vector4(-19.8, -0.4, 0.016, 0.2),
 	"tiny_wood_twigs_break_01": Vector4(-19.5, 0.5, 0.057, 0.327),
 	"tiny_wood_twigs_break_02": Vector4(-19.2, 0.8, 0.0, 0.569),
 	"tree_creak": Vector4(-30.0, -10.5, 0.0, 0.804),
