@@ -355,6 +355,25 @@ const MAPS: Dictionary[StringName, Array] = {
 		"................",
 		"................",
 	],
+	# 2-3: the corrupted saint's relic (Config.SAINT_RELIC, PLACEHOLDER: a cracked halo over a torn white vestment with a corrupted heart).
+	&"saint_relic": [
+		".....kkkkkk.....",
+		"...kkggggggkk...",
+		"..kggkkkkkkggk..",
+		"..kgk..kk..kgk..",
+		".kgk...k....kgk.",
+		".kgk........kgk.",
+		"..kgk.kkkk.kgk..",
+		"..kggkssssk.gk..",
+		"...kksssssskk...",
+		"..kssssssssssk..",
+		"..kssssDDssssk..",
+		"..khssDffDsshk..",
+		"..khhssDDsskk...",
+		"...khsskhssk....",
+		"....kkk.kkk.....",
+		"................",
+	],
 	# M12a: the relic bench's altar upgrade row (no item: the world's altar goes up a tier, Crafting; PLACEHOLDER: the altar with its
 	# lamps and a gold arrow up).
 	&"altar_upgrade": [
