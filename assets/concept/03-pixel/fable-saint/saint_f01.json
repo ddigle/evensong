@@ -1,0 +1,202 @@
+{
+ "_": "보스 2 타락한 성자 새 화풍 f01 (R77). 줄 = south, east, north; west = east 좌우 반전. 칸은 모두 64x64, 발점 feet = (32, 58)(맨 아랫줄 y 57, 가운데 x 31과 32 사이). 첫 장을 따로 두지 않는다: columns = frames, 0번 칸부터 재생. hit_column = 때리는 칸(0부터, 세 줄이 같다), 그 앞 칸을 때릴 때까지 붙든다. 기절은 hurt 1번 칸. emissive = 빛 마스크(A 255 = 빛남, RGB = 세기): 후광과 눈. 만든 곳: assets/concept/03-pixel/fable-saint/src/build.py",
+ "rows": [
+  "south",
+  "east",
+  "north"
+ ],
+ "west": "mirror east",
+ "feet": [
+  32,
+  58
+ ],
+ "anims": {
+  "walk": {
+   "file": "saint_f01_walk.png",
+   "emissive": "saint_f01_walk_emissive.png",
+   "cell": 64,
+   "columns": 6,
+   "frames": 6,
+   "hit_column": null,
+   "fps": 8,
+   "loop": true
+  },
+  "idle": {
+   "file": "saint_f01_idle.png",
+   "emissive": "saint_f01_idle_emissive.png",
+   "cell": 64,
+   "columns": 4,
+   "frames": 4,
+   "hit_column": null,
+   "fps": 4,
+   "loop": true
+  },
+  "scatter": {
+   "file": "saint_f01_scatter.png",
+   "emissive": "saint_f01_scatter_emissive.png",
+   "cell": 64,
+   "columns": 8,
+   "frames": 8,
+   "hit_column": 5,
+   "fps": 10,
+   "loop": false
+  },
+  "cross": {
+   "file": "saint_f01_cross.png",
+   "emissive": "saint_f01_cross_emissive.png",
+   "cell": 64,
+   "columns": 8,
+   "frames": 8,
+   "hit_column": 5,
+   "fps": 10,
+   "loop": false
+  },
+  "slam": {
+   "file": "saint_f01_slam.png",
+   "emissive": "saint_f01_slam_emissive.png",
+   "cell": 64,
+   "columns": 8,
+   "frames": 8,
+   "hit_column": 5,
+   "fps": 10,
+   "loop": false
+  },
+  "hurt": {
+   "file": "saint_f01_hurt.png",
+   "emissive": "saint_f01_hurt_emissive.png",
+   "cell": 64,
+   "columns": 6,
+   "frames": 6,
+   "hit_column": null,
+   "fps": 15,
+   "loop": false
+  },
+  "death": {
+   "file": "saint_f01_death.png",
+   "emissive": "saint_f01_death_emissive.png",
+   "cell": 64,
+   "columns": 7,
+   "frames": 7,
+   "hit_column": null,
+   "fps": 8,
+   "loop": false
+  }
+ },
+ "pillar": {
+  "file": "pillar_f01.png",
+  "glint": "pillar_f01_glint.png",
+  "cell": [
+   32,
+   64
+  ],
+  "bottom_row": 61,
+  "centre_x": 16,
+  "states": [
+   "intact",
+   "cracked",
+   "badly_cracked",
+   "broken"
+  ]
+ },
+ "fx": {
+  "slam": {
+   "file": "vfx/slam_f01.png",
+   "frame": [
+    112,
+    112
+   ],
+   "frames": 8,
+   "fps": 20,
+   "loop": false,
+   "radius": 48,
+   "anchor": [
+    56,
+    56
+   ],
+   "layer": "ground"
+  },
+  "scatter_drop": {
+   "file": "vfx/scatter_drop_f01.png",
+   "frame": [
+    16,
+    28
+   ],
+   "frames": 4,
+   "fps": 12,
+   "loop": true,
+   "anchor": [
+    8,
+    26
+   ],
+   "layer": "air"
+  },
+  "scatter_land": {
+   "file": "vfx/scatter_land_f01.png",
+   "frame": [
+    64,
+    60
+   ],
+   "frames": 8,
+   "fps": 20,
+   "loop": false,
+   "radius": 22,
+   "anchor": [
+    32,
+    30
+   ],
+   "layer": "ground"
+  },
+  "root_rise": {
+   "file": "vfx/root_rise_f01.png",
+   "frame": [
+    48,
+    56
+   ],
+   "frames": 10,
+   "fps": 15,
+   "loop": false,
+   "radius": 16,
+   "anchor": [
+    24,
+    45
+   ],
+   "layer": "world"
+  },
+  "beam": {
+   "file": "vfx/beam_f01.png",
+   "frame": [
+    128,
+    16
+   ],
+   "frames": 6,
+   "fps": 20,
+   "loop": false,
+   "length": 128,
+   "width": 16,
+   "anchor": [
+    0,
+    8
+   ],
+   "points": "east",
+   "layer": "ground"
+  },
+  "beam_diag": {
+   "file": "vfx/beam_diag_f01.png",
+   "frame": [
+    104,
+    104
+   ],
+   "frames": 6,
+   "fps": 20,
+   "loop": false,
+   "length": 128,
+   "width": 16,
+   "anchor": [
+    6,
+    6
+   ],
+   "points": "south-east",
+   "layer": "ground"
+  }
+ }
+}
