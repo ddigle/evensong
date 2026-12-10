@@ -21,6 +21,8 @@ class Content:
 	var icon: StringName = &""
 	var title: String = ""
 	var blocks: Array[Array] = []
+	## Playtest 12-11: a picture that is no item's (a skill's icon), drawn where an item's icon goes.
+	var picture: Texture2D = null
 
 	func _init(p_title: String = "", p_icon: StringName = &"") -> void:
 		title = p_title
@@ -109,9 +111,11 @@ func _draw() -> void:
 	var at: Vector2i = rect.position + Vector2i(PAD, PAD)
 	if not content.title.is_empty():
 		var x: int = at.x
-		var tex: Texture2D = ItemIcons.texture_for(content.icon) if not content.icon.is_empty() else null
+		var tex: Texture2D = ItemIcons.texture_for(content.icon) if not content.icon.is_empty() else content.picture
 		if tex != null:
-			draw_texture(tex, Vector2(at.x - 1, at.y - 1))
+			# an item's icon is 16 px; an old-set skill icon 12 px, centred on the same square
+			var inset: int = (16 - tex.get_width()) / 2 if tex.get_width() < 16 else 0
+			draw_texture(tex, Vector2(at.x - 1 + inset, at.y - 1 + inset))
 			x += 18
 		UiText.draw(self, Vector2i(x, at.y + 2), content.title, UiText.GOLD)
 		draw_rect(Rect2(at.x, at.y + HEADER - 4, rect.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
@@ -180,6 +184,36 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.hint("repair" if r.is_repair() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
+	return c
+
+
+## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
+## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
+## (● R42: none in the slice) says so.
+static func of_skill(class_id: String, slot: int) -> Content:
+	if slot == Skills.Slot.CHOICE:
+		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
+		none.picture = SkillIcons.lock_texture()
+		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
+		return none
+	var id: StringName = Skills.kit_skill(class_id, slot)
+	var c: Content = Content.new(NamesKo.skill(id))
+	c.picture = SkillIcons.texture_for(id)
+	c.line(NamesKo.skill_does(id))
+	if slot == Skills.Slot.WEAPON:
+		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
+	if slot == Skills.Slot.SIGNATURE:
+		var cost: int = Skills.signature_cost(class_id)
+		if Skills.resource_cap(class_id) <= 0:
+			c.line(NamesKo.SKILL_SPENDS_HERBS % cost, UiText.GOLD)
+		elif class_id == "archer":
+			c.line(NamesKo.SKILL_SPENDS_ALL % cost, UiText.GOLD)
+		else:
+			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
+		c.line(NamesKo.resource_how(class_id), UiText.DIM)
+	var cool: int = Skills.cooldown_ticks(id)
+	if cool > 0:
+		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
 	return c
 
 

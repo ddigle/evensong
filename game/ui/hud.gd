@@ -121,6 +121,8 @@ const SKILL_NAME_MS: int = 1200
 const SKILL_REFUSED_MS: int = 1000
 const SKILL_TEXT_FADE_MS: int = 300
 const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
+## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
+const SKILL_CARD_GAP: int = 2
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -524,6 +526,9 @@ func slot_at(point: Vector2) -> int:
 func card_now() -> InfoCard.Content:
 	if collection.is_open():
 		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
+	var skill: int = skill_slot_at(hover_point)
+	if skill >= 0:
+		return InfoCard.of_skill(player.class_id(), skill)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
 		return null
 	var slot: int = hovered_slot()
@@ -552,6 +557,17 @@ func card_now() -> InfoCard.Content:
 	return InfoCard.of_stack(held) if held != null else null
 
 
+## Playtest 12-11 (start-9): the skill slot (Skills.Slot) under view px `point`, or -1 (none while the skill row is not shown).
+func skill_slot_at(point: Vector2) -> int:
+	if player == null or not is_instance_valid(player) or not player.skills_on:
+		return -1
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	for slot: int in SkillState.SLOT_COUNT:
+		if Rect2(Rect2i(skill_slot_origin(slot, hotbar, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
+			return slot
+	return -1
+
+
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
@@ -578,6 +594,12 @@ func _refresh_card() -> void:
 		card.hide_card()
 		return
 	var view: Vector2i = view_size()
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	if skill_slot_at(hover_point) >= 0:
+		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
+		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
+		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - SKILL_CARD_GAP), false)
+		return
 	var beside: Rect2i = Rect2i()
 	if collection.is_open():
 		beside = CollectionPanel.panel_rect_for(view)

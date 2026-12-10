@@ -191,6 +191,17 @@ func _check_fits() -> void:
 			beside = maxi(beside, h)
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		beside = maxi(beside, _card_fits(InfoCard.of_entry(row, Collection.new()), "an entry"))
+	# Playtest 12-11: every skill says what it does, and every slot's card fits.
+	for id: StringName in Skills.ALL:
+		_korean(NamesKo.skill_does(id), "what the skill %s does" % id)
+	check(Config.PALADIN_CONVICTION_PER_HP == 1 and Config.CLERIC_FAITH_PER_HP == 1, "a HP fills 1 of conviction and of faith, as the R cards say")
+	for class_id: String in Config.CLASSES:
+		_korean(NamesKo.resource_how(class_id), "how the %s's meter fills" % class_id)
+		for slot: int in SkillState.SLOT_COUNT:
+			var sc: InfoCard.Content = InfoCard.of_skill(class_id, slot)
+			for block: Array in sc.blocks:
+				_korean(str(block[0][0]), "%s's skill card %d" % [class_id, slot])
+			_card_fits(sc, "%s's skill card %d" % [class_id, slot])
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -292,6 +303,27 @@ func _check_hud() -> void:
 	check(hud.effect_words(p, EffectMarks.Kind.WARD).contains("50%"), "a new effect says its number: %s" % hud.effect_words(p, EffectMarks.Kind.WARD))
 	hud._effect_since[EffectMarks.Kind.WARD] = -Hud.EFFECT_WORDS_MS - 1
 	check_eq(hud.effect_words(p, EffectMarks.Kind.WARD), NamesKo.effect(EffectMarks.Kind.WARD), "later only its name")
+	# Playtest 12-11 (start-9): a skill slot has a card of its own, with the bag closed or open: the R slot's names what it spends and how
+	# the meter fills; the locked slot 3 says what it is.
+	p.skills_on = true
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var sig: InfoCard.Content = hud.card_now()
+	check(sig != null and sig.title == NamesKo.skill(&"blessing") and sig.says(NamesKo.resource_how("cleric")),
+		"the R slot's card, bag closed: the blessing and how faith fills (%s)" % (sig.title if sig != null else "no card"))
+	hud._refresh_card()
+	check(hud.card.visible and hud.card.rect.end.y <= Hud.skill_text_at(p.inventory.hotbar_size, view).y and hud.card.rect.end.x <= view.x,
+		"over the skill row, on the screen: %s" % hud.card.rect)
+	hud.set_open(true)
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.CHOICE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var choice: InfoCard.Content = hud.card_now()
+	check(choice != null and choice.title == NamesKo.SKILL_CHOICE, "bag open: the locked slot 3's card")
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.WEAPON, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var weapon: InfoCard.Content = hud.card_now()
+	check(weapon != null and weapon.title == NamesKo.skill(&"holy_burst"), "the weapon slot's card is its class weapon's skill")
+	hud.set_open(false)
+	p.skills_on = false
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	check(hud.card_now() == null, "no skill row, no skill card")
 
 
 # --- the keys ----------------------------------------------------------------------------------------------------------------
