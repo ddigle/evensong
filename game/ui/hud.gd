@@ -552,6 +552,18 @@ func _draw_prayer_prompt() -> void:
 		return
 	var view: Vector2i = view_size()
 	var o: Vector2i = prompt_origin(view)
+	if ArtStyle.fable:
+		canvas.draw_texture(PrayerMark.prompt_texture(d, prayer_dir < 0), Vector2(o))  # 2-3: the new set's, drawn at its size (27 px too)
+	else:
+		_draw_prompt_map(d, o)
+	if prayer_dir < 0:
+		return
+	var bar: Vector2i = prompt_bar_at(view)
+	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
+
+
+## The old set's prompt at `o`: the arrow's map PROMPT_SCALE times.
+func _draw_prompt_map(d: int, o: Vector2i) -> void:
 	var img: Image = PrayerMark.arrow_image(d)
 	for y: int in img.get_height():
 		for x: int in img.get_width():
@@ -559,10 +571,6 @@ func _draw_prayer_prompt() -> void:
 			if c.a8 > 0:
 				var drawn: Color = c if prayer_dir >= 0 else sent_colour(c)
 				canvas.draw_rect(Rect2(Vector2(o + Vector2i(x, y) * PROMPT_SCALE), Vector2(PROMPT_SCALE, PROMPT_SCALE)), drawn)
-	if prayer_dir < 0:
-		return
-	var bar: Vector2i = prompt_bar_at(view)
-	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
 
 
 ## M10b: a sent key's arrow pixel of colour `c`: the faith gold fill as faith ivory at SENT_ALPHA (the outline stays ash black, at it
@@ -832,7 +840,7 @@ func _draw_vitals() -> void:
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
 		var at: Vector2i = effect_icon_at(i)
-		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
+		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at - Vector2i.ONE * ((EffectMarks.size() - EffectMarks.SIZE) / 2)))
 		var fill: int = effect_fill(v.buff_ticks, Config.BUFF_TICKS) if kinds[i] == EffectMarks.Kind.BUFF \
 			else effect_fill(v.poison_ticks, Config.POISON_TICKS)
 		if kinds[i] == EffectMarks.Kind.ZEAL:

@@ -57,6 +57,8 @@ const BAR_SIZE: Vector2i = Vector2i(14, 2)
 const BAR_Y: int = -34
 const BAR_BACK: Color = Color8(0x1a, 0x17, 0x14)
 const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
+## 2-3 IMPL: the new set's bar (HpBar) sits lower: its bodies are 20 to 24 px tall (an elite's and its bar ×ELITE_SCALE), the marks a row over it.
+const FABLE_BAR_Y: int = -27
 
 var rig: Node2D
 var body: Sprite2D
@@ -214,6 +216,8 @@ func show_sim(h: HereticSim) -> void:
 	if h.slowed():
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)
+	if ArtStyle.fable:
+		marks.put_bottom(bar_y() - 2)
 	if ratio != hp_ratio:
 		hp_ratio = ratio
 		bar.queue_redraw()
@@ -358,7 +362,15 @@ static func bar_fill(ratio: float) -> int:
 	return clampi(ceili(ratio * BAR_SIZE.x), 1 if ratio > 0.0 else 0, BAR_SIZE.x)
 
 
+## The bar's place (its inside's top row) in the set drawn now.
+func bar_y() -> int:
+	return roundi(FABLE_BAR_Y * (ELITE_SCALE if elite else 1.0)) if ArtStyle.fable else BAR_Y
+
+
 func _draw_bar() -> void:
-	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, BAR_Y - 1)
+	var left: Vector2 = Vector2(-BAR_SIZE.x / 2 - 1, bar_y() - 1)
+	if ArtStyle.fable:
+		HpBar.paint(bar, left, BAR_SIZE, bar_fill(hp_ratio), HpBar.FOE)
+		return
 	bar.draw_rect(Rect2(left, Vector2(BAR_SIZE + Vector2i(2, 2))), BAR_BACK)
 	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(bar_fill(hp_ratio), BAR_SIZE.y)), BAR_FILL)

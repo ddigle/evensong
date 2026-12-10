@@ -36,8 +36,8 @@ const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing"
 ## out of its cell's lower part (the strips' anchor).
 const LIFT_PX: Dictionary[int, int] = {Arena.BurstKind.HEAL: 12, Arena.BurstKind.SHIELD_BREAK: 12, Arena.BurstKind.DAZE: 24,
 	Arena.BurstKind.POOL_CLEAN: 4}
-## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head; an elite's ×Heretic.ELITE_SCALE).
-const STUN_STARS_LIFT_PX: float = 28.0
+## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head, under its HP bar; an elite's ×Heretic.ELITE_SCALE).
+const STUN_STARS_LIFT_PX: float = 21.0
 ## IMPL: a looping strip's frames last this many ticks (10 fps at Config.NET_TICK_RATE 60, as drawn).
 const LOOP_FRAME_TICKS: int = 6
 const SCALE_SLACK_PX: float = 3.0

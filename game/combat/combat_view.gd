@@ -849,6 +849,9 @@ func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
+		return
 	bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
 	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(ratio * w), 2)), Heretic.BAR_FILL)
 
@@ -856,6 +859,9 @@ func _draw_ash_bar(bar: Node2D) -> void:
 func _draw_shrine_bar() -> void:
 	var w: int = SHRINE_BAR_WIDTH
 	var left: Vector2 = Vector2(-w / 2 - 1, SHRINE_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(shrine_bar, left, Vector2i(w, 2), ceili(_shrine_ratio * w), HpBar.FOE)
+		return
 	shrine_bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
 	shrine_bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(_shrine_ratio * w), 2)), Heretic.BAR_FILL)
 
@@ -894,6 +900,11 @@ func _draw_down_bar(b: Node2D) -> void:
 	var bleed: float = b.get_meta(&"bleed", 0.0)
 	var revive: float = b.get_meta(&"revive", 0.0)
 	var left: Vector2 = Vector2(-DOWN_BAR_WIDTH / 2 - 1, DOWN_BAR_Y - 1)
+	if ArtStyle.fable:
+		HpBar.paint(b, left, Vector2i(DOWN_BAR_WIDTH, 4), 0, HpBar.BLEED)
+		HpBar.fill_rows(b, left + Vector2(1, 1), Vector2i(ceili(bleed * DOWN_BAR_WIDTH), 2), HpBar.BLEED)
+		HpBar.fill_rows(b, left + Vector2(1, 3), Vector2i(ceili(revive * DOWN_BAR_WIDTH), 2), HpBar.GOLD)
+		return
 	b.draw_rect(Rect2(left, Vector2(DOWN_BAR_WIDTH + 2, 6)), BAR_BACK)
 	b.draw_rect(Rect2(left + Vector2(1, 1), Vector2(ceili(bleed * DOWN_BAR_WIDTH), 2)), BLEED)
 	b.draw_rect(Rect2(left + Vector2(1, 3), Vector2(ceili(revive * DOWN_BAR_WIDTH), 2)), REVIVE)
