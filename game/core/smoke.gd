@@ -1767,7 +1767,7 @@ static func _check_net_boss(r: Report) -> void:
 		"M12c: killed: drawn dead, one relic, the flag")
 	var progress: WorldProgress = WorldProgress.new()
 	var o: Crafting.Outcome = Crafting.craft(Crafting.recipe(Config.ALTAR_UPGRADE), "miner", p.inventory, progress)
-	var world: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(null, progress))
+	var world: NetProtocol.WorldState = NetProtocol.decode_world(NetProtocol.encode_world(null, progress, t, DayClock.new()))
 	r.expect(o.ok() and world.ok and world.tier == 1, "M12c: the upgrade's tier in the world message")
 	var sizes: PackedInt32Array = []
 	for kind: int in [NetProtocol.ShotEvent.Kind.BOSS_ATTACK, NetProtocol.ShotEvent.Kind.BOLT, NetProtocol.ShotEvent.Kind.CIRCLE,

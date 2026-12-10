@@ -3175,8 +3175,8 @@ static func decode_collection(bytes: PackedByteArray) -> CollectionState:
 
 
 ## M12c: the world message: collection `col` (null = none: nothing registered) and progress `progress` (null = tier 0, nothing defeated).
-## 2-4a: the surface's clock `day` as it stands after host tick `tick` (null = a session without one: standing at dusk, the M1 evening it shows).
-static func encode_world(col: Collection, progress: WorldProgress, tick: int = 0, day: DayClock = null) -> PackedByteArray:
+## 2-4a: the surface's clock `day` as it stands after host tick `tick`.
+static func encode_world(col: Collection, progress: WorldProgress, tick: int, day: DayClock) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(WORLD_SIZE)
 	out.encode_u16(0, col.bits() if col != null else 0)
@@ -3185,8 +3185,7 @@ static func encode_world(col: Collection, progress: WorldProgress, tick: int = 0
 	out.encode_u8(COLLECTION_SIZE + 1, (DEFEATED_LEADER if progress != null and progress.boss_defeated else 0)
 		| (DEFEATED_SAINT if progress != null and progress.boss2_defeated else 0))
 	out.encode_u32(COLLECTION_SIZE + 2, tick)
-	var clock: int = day.ticks if day != null else DayClock.ticks_for("dusk")
-	out.encode_u32(COLLECTION_SIZE + 6, clock | (CLOCK_PINNED if day == null or day.pinned else 0))
+	out.encode_u32(COLLECTION_SIZE + 6, day.ticks | (CLOCK_PINNED if day.pinned else 0))
 	return out
 
 

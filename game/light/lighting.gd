@@ -10,8 +10,8 @@ extends Node2D
 ## M3a: each map has its own GameWorld and so its own Lighting; only the shown map's darkness applies
 ## (a hidden CanvasModulate is not applied), and F4 goes to the shown one. The dungeon uses
 ## Config.DUNGEON_DARK_COLOR (set_dark_color) and has no altar light.
-## 2-3 (● gameplay-design §3.1 R70 day and night): the offline game drives the surface's Lighting from its clock (show_daylight: the darkness
-## colour, the altar light's energy, the torches' share by DayClock). One nobody drives (a session until 2-4, the map view, the render checks)
+## 2-3 (● gameplay-design §3.1 R70 day and night): the game (2-4a: in a session too) drives the surface's Lighting from its clock (show_daylight: the darkness
+## colour, the altar light's energy, the torches' share by DayClock). One nobody drives (a client before the host's first word, the map view, the render checks)
 ## stays the M1 evening exactly. F4 still turns the darkness and the lights off and on.
 
 var evening: CanvasModulate

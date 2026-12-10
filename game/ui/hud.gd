@@ -283,7 +283,7 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
 
 
-## 2-3 (Main offline): the hour's mark (DayClock.Phase; -1 = none: a session until 2-4).
+## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
 var time_phase: int = -1
 
 
