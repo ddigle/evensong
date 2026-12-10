@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## reach), a broken small shrine stopping its zone and a broken dungeon shrine stopping the entrance, purified land taken again, its own
 ## random streams (the generator's golden hash and the arena's stream do not move), the shrines' placement (not in generate()), the
 ## arena's blows on them, the world file (format 3, SPRD; format 1 and 2 files still open) and the offline game (Main, --spread-fast, an
-## old world given its shrines). A session's arena has no spread (null: the shrines are inert there) and the protocol stays v16.
+## old world given its shrines). A session's arena has no spread (null: the shrines are inert there) and the protocol is v17 (R79).
 
 const TICK: float = 1.0 / 60.0
 const SEED: int = 5
@@ -145,8 +145,8 @@ func _check_limits(village: bool) -> void:
 	var was_floor: PackedByteArray = d.layers[WorldData.Layer.FLOOR].duplicate()
 	var zone: SafeZone = SafeZone.for_world(d)
 	var guard: SafeZone = CorruptionSpread.guard_zone(d)
-	check(guard.center == zone.center and guard.radius == Config.safe_radius_px_at(Config.ALTAR_TIER_MAX) and guard.radius > zone.radius,
-		"village %s: the margin keeps from the highest tier's light around the altar" % village)
+	check(guard.center == zone.center and guard.radius == Config.safe_radius_px_at(1) and guard.radius > zone.radius,
+		"village %s: the margin keeps from tier 1's light around the altar (R79: tier 2 cleanses instead)" % village)
 	# guarded's per-axis reckoning = Farming.in_light on every tile of the square (the rule it stands for), around the light's edge
 	var same: bool = true
 	var reach: int = Config.CROP_CORRUPTION_REACH_TILES
@@ -222,16 +222,19 @@ func _check_limits(village: bool) -> void:
 	Arena.add_spawn_cells_near(d, zone, added, grown)
 	check(grown == full_cells, "village %s: the spawn tiles grown in place for the %d new tiles = built again (%d)" % [village, added.size(),
 		full_cells.size()])
-	# the altar raised to its highest tier (WorldProgress.raise_altar's wider light): the newly lit ring's crops do not wither either
+	# the altar raised (WorldProgress.raise_altar's wider light; 2-3: to tier 2 with its cleanse): the newly lit ring's crops do not wither either
 	d.progress = WorldProgress.new()
-	d.progress.altar_tier = Config.ALTAR_TIER_MAX
-	var wide: SafeZone = SafeZone.for_world(d)
-	check(wide.radius > zone.radius, "a raised tier lights farther")
-	withering = false
-	for y: int in d.size.y:
-		for x: int in d.size.x:
-			withering = withering or (Farming.in_light(d, Vector2i(x, y), wide) and Farming.near_corruption(d, Vector2i(x, y)))
-	check(not withering, "village %s: raised to the highest tier, no lit tile withers from the spread (§3.7)" % village)
+	for tier: int in [1, 2]:
+		d.progress.altar_tier = tier
+		if tier == Config.ALTAR_CLEANSE_TIER:
+			put(d, Purify.edits_for(d, CorruptionSpread.cleanse_cells(d, tier)))
+		var wide: SafeZone = SafeZone.for_world(d)
+		check(wide.radius > zone.radius, "a raised tier lights farther")
+		withering = false
+		for y: int in d.size.y:
+			for x: int in d.size.x:
+				withering = withering or (Farming.in_light(d, Vector2i(x, y), wide) and Farming.near_corruption(d, Vector2i(x, y)))
+		check(not withering, "village %s: raised to tier %d, no lit tile withers from the spread (§3.7)" % [village, tier])
 	d.altar_rect = Rect2i()
 	check(sp.spread_now().is_empty() and sp.stat("waited") == 1, "the altar carried: the spread waits")
 
@@ -331,7 +334,7 @@ func _check_arena() -> void:
 	check(a.damage_ash_shrine(1, Config.ASH_SHRINE_HP).is_empty() and a.stat("ash_shrine_broken") == 1 and sp.stat("shrine_broken") == 1,
 		"a second blow before the break's edits are applied breaks it no more")
 	check(sp.shrine_at(c) == -1 and not sp.active(s) and not sp.standing_shrines().has(1), "nor does it stand (to be hit, to spread) meanwhile")
-	check_eq(NetProtocol.VERSION, 16, "the protocol stays v16 (sessions run no spread until 2-4)")
+	check_eq(NetProtocol.VERSION, 17, "protocol v17 (R79; sessions run no spread until 2-4)")
 
 
 ## Nothing in the way on the six tiles south of `c` (a swing's or a shot's path).

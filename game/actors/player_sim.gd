@@ -272,12 +272,16 @@ func _dash_move(data: WorldData, delta: float) -> void:
 ## A hit of `amount` (M4a): nothing while down, dead or invulnerable (after a hit, dashing). Otherwise
 ## the HP drop (less Config.PLAYER_DEFENCE, 0 in M4a); at 0 the player goes DOWN (its action and dash
 ## stop), else it is staggered (its action is cut off) and invulnerable for a moment. Returns HURT and /
-## or DOWNED, 0 when it did not land.
-func hurt(amount: int) -> int:
+## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour): the HP drop, the
+## flash and going down are the same, but what it does (its action, its channel, its dash, its walk) goes on and it gets no moment of
+## invulnerability (standing in a pool would shield it from everything else).
+func hurt(amount: int, steady: bool = false) -> int:
 	if vit.life != Vitals.Life.ALIVE or vit.invulnerable():
 		return 0
 	vit.hp = maxi(vit.hp - maxi(amount - Config.PLAYER_DEFENCE, 0), 0)
 	vit.flash_ticks = Config.HIT_FLASH_TICKS
+	if steady and vit.hp > 0:
+		return HURT
 	action = -1
 	action_tick = 0
 	channel_tick = 0  # M5b: a hit breaks the purification channel
