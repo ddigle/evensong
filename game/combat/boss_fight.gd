@@ -1342,7 +1342,8 @@ func relic() -> StringName:
 
 
 ## ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배": Config.BOSS_RELICS_PER_PLAYER relics to every player on the map at the kill, straight into
-## the inventory; what does not fit lies on that player's feet tile as one drop (the ground-item path: a drop edit). M12c-fix (review): when
+## the inventory; what does not fit lies on that player's feet tile as one drop (the ground-item path: a drop edit; audit 2: or the nearest free
+## one by the death bag's rule, WorldItems.bag_cell: F on an open door or its doorway works the door, a bag hides it). M12c-fix (review): when
 ## the map already holds Config.MAX_DROPS (the snapshot's cap: never more), the oldest drop that is no relic goes (a drop-remove edit first,
 ## PROVISIONAL Config.RELIC_DISPLACES_DROP) so the relic still lies down: the boss never comes back, so a lost relic could never be had again.
 func _give_relics(players: Array[Player]) -> void:
@@ -1359,7 +1360,9 @@ func _give_relics(players: Array[Player]) -> void:
 				count("drops_displaced")
 				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
 		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
-			var tile: Vector2i = Aim.feet_cell(p.sim_position)
+			var tile: Vector2i = WorldItems.bag_cell(data, p.sim_position)  # audit 2: never an open door, its doorway or a bag
+			if tile == Walls.NO_CELL:
+				tile = Aim.feet_cell(p.sim_position)
 			var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 			pending_edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(),
 				relic(), left, ItemDB.normalize_grade(relic()), centre)))

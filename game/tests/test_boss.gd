@@ -1208,6 +1208,7 @@ func _check_dead_site() -> void:
 func _check_audit2() -> void:
 	_check_south_wall()
 	_check_rewake_feel()
+	_check_relic_spot()
 
 
 ## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
@@ -1291,3 +1292,40 @@ func _check_rewake_feel() -> void:
 	v.free()
 	feel.get_parent().remove_child(feel)
 	feel.free()
+
+
+## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
+## (F there works the door), never on a bag (drawn under it, handed over last); open ground keeps the feet tile (_check_death).
+func _check_relic_spot() -> void:
+	var spot: Vector2i = Vector2i(21, 20)
+	for what: String in ["door", "doorway", "bag"]:
+		var d: WorldData = open_dungeon()
+		d.progress = WorldProgress.new()
+		var a: Arena = fight_on(d, test_room())
+		var feet_tile: Vector2i = spot
+		if what == "bag":
+			d.set_value(WorldData.Layer.PLACEABLE, spot, WorldData.PLACEABLE_BAG)
+		else:
+			d.set_value(WorldData.Layer.WALL, spot, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
+			feet_tile = spot + (Vector2i(0, 1) if what == "doorway" else Vector2i.ZERO)
+		var full: Player = player(d, "paladin", Arena.spawn_feet(feet_tile))
+		check(Movement.can_stand(d, full.sim_position) and Aim.feet_cell(full.sim_position) == feet_tile, "relic %s: he stands there" % what)
+		for s: int in full.inventory.size():
+			full.inventory.add(&"stone_a", Config.STACK_GATHERABLE)
+		var one: Array[Player] = [full]
+		run_world(a, one, 1)
+		a.boss.frozen = true
+		a.boss.hit(a.boss.sim.hp_max, full.get_instance_id())
+		run_world(a, one, 1)
+		var relic: WorldData.Drop = null
+		for id: int in d.drops:
+			if d.drops[id].item == Config.BOSS_RELIC:
+				relic = d.drops[id]
+		if not check(relic != null, "relic %s: it lies on the ground" % what):
+			continue
+		var c: Vector2i = relic.cell()
+		check(Building.door_cell(d, c) == Walls.NO_CELL and d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG,
+			"relic %s: on no door, doorway or bag (at %s, feet %s)" % [what, c, feet_tile])
+		full.inventory.remove(0, Config.STACK_GATHERABLE)
+		var o: WorldItems.Outcome = WorldItems.pickup(d, full.sim_position, full.class_id(), full.inventory, c)
+		check(o.ok() and o.item == Config.BOSS_RELIC, "relic %s: F with a slot free takes it (%s)" % [what, o.why])
