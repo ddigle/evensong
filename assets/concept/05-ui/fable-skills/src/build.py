@@ -9,7 +9,6 @@
 # ///
 """Build the fable skill icons (16x16) from the PixelLab candidates in src/raw/."""
 import re, shutil, sys
-from collections import Counter
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -18,7 +17,6 @@ OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "skills"
 FABLE = REPO / "game" / "art" / "fable"
-REF = REPO / "assets" / "concept" / "04-env" / "fable-draft" / "village_front_v01.png"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 NAMES = REPO / "game" / "ui" / "names_ko.gd"
 OLD_MAPS = REPO / "game" / "ui" / "skill_icons.gd"
@@ -27,11 +25,32 @@ S = 16
 
 # Skill ids (Skills.ALL order) and the lock -> the PixelLab candidate (src/raw/<cell>.png), snapped to PAL.
 ICONS = {
-    "taunt": "a16", "piercing_arrow": "b4", "heal": "a2", "ground_slam": "b25", "potion_throw": "a20",
+    "taunt": "a16", "piercing_arrow": "b4", "heal": "a50", "ground_slam": "hand", "potion_throw": "a20",
     "crushing_blow": "a37", "fan_shot": "b12", "holy_burst": "a39", "heavy_strike": "a56", "sweep": "b43",
     "guardian_oath": "a26", "arrow_rain": "b16", "blessing": "a12", "rockfall": "b32", "healing_mist": "b62",
     "lock": "b47",
 }
+# "hand" = drawn here: the ground slam, an earth block split by light with its stones thrown up (the generated ring b25 read as no thing).
+HAND = {"ground_slam": [
+    ".kk.....kkk.....",
+    "ksSk.kk.ksSk.kk.",
+    "kSTkksSkkSTkksSk",
+    ".kk.kSTk.kk.kSTk",
+    "..k..kk.kGk..kk.",
+    ".kGk.kkkGikk.k..",
+    "..kkkjjkiGkskkGk",
+    "kkjjjjskGiksssSk",
+    "kjjsssskkiGkssSk",
+    "kkksssSSkGikSkkk",
+    "kttkkkSSkiGkkTTk",
+    "kttttkkkGikTTTTk",
+    "ktttttkaGkTTTTTk",
+    ".kkttttkgakTTkk.",
+    "...kktttkbkkk...",
+    ".....kkkkk......",
+]}
+HAND_PAL = {"k": "#19100f", "j": "#e8c58c", "s": "#ce965e", "S": "#ae7344", "t": "#914d29", "T": "#613b18", "i": "#f9edd5", "G": "#fbe179",
+            "g": "#f6bd13", "a": "#f8a102", "b": "#eb7620"}
 # The HUD's rows (Config.SKILL_KITS: identity, weapon, the locked choice, signature).
 KITS = {
     "paladin": ["taunt", "crushing_blow", "guardian_oath"], "archer": ["piercing_arrow", "fan_shot", "arrow_rain"],
@@ -41,14 +60,10 @@ KITS = {
 CLASS_KO = {"paladin": "성기사", "archer": "궁수", "cleric": "성직자", "miner": "광부", "herbalist": "약초사"}
 
 
-# ---- palette: the north star's colours and the fable gatherables' and item icons' (the set the HUD and the ground already show)
+# ---- palette: the north star's colours and the fable gatherables' and item icons' as they were when the icons were made (#139), kept in
+# palette.txt: the icons folder has grown since, and a palette read from it would turn every icon's pixels a little at each rebuild
 def _palette():
-    pal = [c for c, _ in Counter(Image.open(REF).convert("RGB").get_flattened_data()).most_common()]
-    for p in sorted(FABLE.glob("item_*_f01.png")) + sorted((FABLE / "icons").glob("*_f01.png")):
-        for c in Image.open(p).convert("RGBA").get_flattened_data():
-            if c[3] and c[:3] not in pal:
-                pal.append(c[:3])
-    return pal
+    return [tuple(bytes.fromhex(h)) for h in (SRC / "palette.txt").read_text(encoding="utf-8").split()]
 
 
 PAL = _palette()
@@ -83,10 +98,21 @@ def raw(cell):
     return im
 
 
+def hand(sid):
+    im = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+    for y, r in enumerate(HAND[sid]):
+        assert len(r) == S, (sid, y)
+        for x, ch in enumerate(r):
+            if ch != ".":
+                h = HAND_PAL[ch]
+                im.putpixel((x, y), (int(h[1:3], 16), int(h[3:5], 16), int(h[5:7], 16), 255))
+    return im
+
+
 def icons():
     done = {}
     for sid, cell in ICONS.items():
-        done[sid] = snap(raw(cell))
+        done[sid] = snap(hand(sid) if cell == "hand" else raw(cell))
         done[sid].save(OUT / f"{sid}_f01.png")
     print("wrote", len(done), "icons to", OUT.relative_to(REPO))
     return done

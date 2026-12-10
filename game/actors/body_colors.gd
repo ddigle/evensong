@@ -9,8 +9,8 @@ extends RefCounted
 ## of the same steps. Preset 0 of each is the drawn colour (no swap). PROVISIONAL (brief §5.6 sets no colours): the agent chose them to
 ## stay inside the warm, dim world (brief §4); the person changes any after playing.
 ## 2-3 (ArtStyle.fable): the front-village body has its own ramps (FABLE_HAIR: the head's eight browns, its darkest #582e26 shared
-## with the boots stays; FABLE_OUTFIT: the tunic's two blue-greys; tools/art/swap_groups.py --fable moved every other pixel of these
-## colours by 1) and its own factors, so a preset index (saved in the character file, sent on the wire) names the same colour in both
+## with the boots stays; FABLE_OUTFIT: the tunic's two blue-greys; its puppet uses these colours nowhere else, fable-surface src/rig.py)
+## and its own factors, so a preset index (saved in the character file, sent on the wire) names the same colour in both
 ## sets. Only preset 0 differs: the drawn tunic is blue-grey there, not 생성.
 
 ## The drawn ramps, light to dark (sheet colours).
