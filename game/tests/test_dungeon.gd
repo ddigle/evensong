@@ -295,11 +295,15 @@ func _check_cave_decor() -> void:
 		var pick: int = CaveView.face_decor(d, c)
 		for side: Vector2i in [wall + Vector2i(-1, 0), wall + Vector2i(1, 0)]:
 			value = d.get_value(WorldData.Layer.WALL, side)
+			var below: Vector2i = side + Vector2i(0, 1)
+			var thing: int = d.get_value(WorldData.Layer.PLACEABLE, below)
 			d.set_value(WorldData.Layer.WALL, side, 0)
+			d.set_value(WorldData.Layer.PLACEABLE, below, WorldData.PLACEABLE_TORCH)
 			if cave.faces[c].region_rect != whole or CaveView.face_decor(d, c) != pick:
 				moved_faces += 1
+			d.set_value(WorldData.Layer.PLACEABLE, below, thing)
 			d.set_value(WorldData.Layer.WALL, side, value)
-	check(ruined > 5 and moved_faces == 0, "%d struck walls' niches have fallen in; a wall mined beside one leaves it" % ruined)
+	check(ruined > 5 and moved_faces == 0, "%d struck walls' niches have fallen in; a wall mined beside one and a torch put there leave it" % ruined)
 	# A torch put down takes its own tile's decor (a grave's: both its tiles) and leaves every other tile's; taken up, all is back.
 	var moved: PackedStringArray = []
 	for y: int in d.size.y:

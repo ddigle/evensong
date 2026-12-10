@@ -568,13 +568,15 @@ func _update_overlays(c: Vector2i) -> void:
 		cracks[c] = list
 
 
-## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, with no torch on its wall and nothing on the tiles
-## beside it (the way out's arch is wider than its footprint). The walls beside it do not count: mined, they leave it where it is.
+## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, with no torch on its wall and not beside the way out
+## (its arch is wider than its footprint). What else is beside it does not count: a wall mined there or a lantern put down leaves it as it is.
 static func face_decor(p_data: WorldData, c: Vector2i) -> int:
 	if p_data.map_id != Config.MAP_DUNGEON or WangTable.hash01(c.x + 4099, c.y + 8209) >= FACE_DECOR_DENSITY or Walls.vertex(p_data, c) != Walls.V_FACE:
 		return -1
-	for o: Vector2i in [Vector2i(-1, 0), Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, -1)]:
-		if p_data.in_bounds(c + o) and p_data.get_value(WorldData.Layer.PLACEABLE, c + o) != 0:
+	if p_data.get_value(WorldData.Layer.PLACEABLE, c) != 0 or p_data.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(0, -1)) != 0:
+		return -1
+	for side: Vector2i in [c + Vector2i(-1, 0), c + Vector2i(1, 0)]:
+		if p_data.in_bounds(side) and p_data.get_value(WorldData.Layer.PLACEABLE, side) == WorldData.PLACEABLE_EXIT:
 			return -1
 	var k: float = WangTable.hash01(c.x * 5 + 23, c.y * 3 + 41)
 	for i: int in FACE_DECOR_WEIGHTS.size():
