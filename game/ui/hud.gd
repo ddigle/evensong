@@ -44,6 +44,8 @@ extends CanvasLayer
 ## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
 
 signal armor_clicked
+## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
+signal slot_clicked(i: int)
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -192,6 +194,8 @@ var collection: CollectionPanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
 var hover_point: Vector2 = NOWHERE
+## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
+var bag_swaps: bool = true
 var _selected_seen: Vector2i = Vector2i.ZERO
 ## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
 var _refused: String = ""
@@ -478,10 +482,15 @@ func hover_at(point: Vector2) -> void:
 
 ## The inventory slot under the mouse while the grid is open, or -1.
 func hovered_slot() -> int:
+	return slot_at(hover_point)
+
+
+## The slot of the open grid at view px `point`, or -1.
+func slot_at(point: Vector2) -> int:
 	if not open or inventory == null:
 		return -1
 	for i: int in inventory.size():
-		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
+		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
 			return i
 	return -1
 
@@ -505,7 +514,10 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
 			return c
 	if stack != null:
-		return InfoCard.of_stack(stack)
+		var c2: InfoCard.Content = InfoCard.of_stack(stack)
+		if bag_swaps and slot >= inventory.hotbar_size:
+			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		return InfoCard.of_armor(inventory.armor)
 	if crafting.is_open():
@@ -1022,7 +1034,7 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
-## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main).
+## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
@@ -1037,6 +1049,14 @@ func _input(event: InputEvent) -> void:
 			player.take_use()  # this click is the HUD's: it uses nothing the player holds
 		armor_clicked.emit()
 		get_viewport().set_input_as_handled()
+		return
+	var i: int = slot_at(canvas.get_local_mouse_position())
+	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
+		return
+	if player != null and is_instance_valid(player):
+		player.take_use()
+	slot_clicked.emit(i)
+	get_viewport().set_input_as_handled()
 
 
 func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:

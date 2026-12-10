@@ -288,8 +288,10 @@ const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 돌�
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
-	"store": "클릭: 창고에 넣기", "take": "클릭: 가방으로 꺼내기",
+	"store": "클릭: 창고에 넣기", "take": "클릭: 가방으로 꺼내기", "swap": "클릭: 손에 든 칸과 바꾸기",
 }
+## A click on a bag slot in a session (Main.click_slot).
+const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 
 
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "쇠 검 수리").

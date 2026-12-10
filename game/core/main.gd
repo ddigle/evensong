@@ -1003,6 +1003,7 @@ func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
+	hud.bag_swaps = not _in_session()  # click_slot
 	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
@@ -2558,6 +2559,7 @@ func _connect_gear(p: Player) -> void:
 			sig.connect(handler)
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
+		hud.slot_clicked.connect(click_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -2592,6 +2594,27 @@ func unequip_armor() -> void:
 	var why: String = Gear.unequip(player.inventory)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
 	say_refused(why)
+
+
+## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand (Inventory.move: the
+## same item fills up the stack in hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
+## host has the inventory): nothing moves, and the HUD says so.
+func click_slot(i: int) -> void:
+	if player == null or not player.vitals.alive() or i < 0 or i >= player.inventory.size():
+		return
+	var inv: Inventory = player.inventory
+	if i < inv.hotbar_size:
+		if i != inv.selected:
+			_select_slot(i)
+		return
+	if _in_session():
+		hud.refuse(NamesKo.BAG_SESSION)
+		return
+	player.clear_input_buffer()  # a click kept from before was for the other item
+	var moved: bool = inv.move(i, inv.selected) if inv.stack_at(i) != null else inv.move(inv.selected, i)
+	if moved:
+		Sfx.ui(&"select")
+		print("EVENSONG_ITEMS bag slot=%d hand=%d %s" % [i, inv.selected, inv.selected_stack()])
 
 
 func _on_gear_refused(what: String, why: String) -> void:

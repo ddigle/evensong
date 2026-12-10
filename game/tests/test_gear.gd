@@ -672,6 +672,7 @@ func _check_main() -> void:
 		if q.inventory.stack_at(i3) != null and q.inventory.stack_at(i3).id == &"armor_t1" and i3 != aslot:
 			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
+	await _check_bag_clicks(main)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
@@ -685,6 +686,61 @@ func _check_main() -> void:
 			sword = s
 	check(sword != null and sword.durability == 96, "and wore 120 -> 96")
 	check_eq(q.inventory.count_of(&"stone_a"), 3, "the stones: half in the bag (M4a)")
+
+
+## The hotbar full, what is made or taken off lies in the bag: a real click on it there changes it with the stack in hand, and uses nothing.
+func _check_bag_clicks(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	inv.clear()
+	for id: StringName in [&"stone_a", &"mushroom_a", &"mushroom_b", &"mushroom_c", &"wild_healing", &"wild_buff", &"potion_healing"]:
+		inv.add(id, 5)
+	inv.add(&"armor_t1", 1)
+	inv.select(7)
+	main.equip_armor(7)
+	inv.add(Combat.class_weapon(p.class_id()), 1)
+	inv.select(6)
+	p.vitals.hp = 40
+	main.toggle_hand()
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"axe")))
+	main.close_crafting()
+	var at: int = inv.hotbar_size
+	check_eq(inv.stack_at(at).id if inv.stack_at(at) != null else &"", &"axe", "the hotbar full: the axe made lies in the bag")
+	p.local_input = true
+	main.toggle_tab()
+	check(main.hud.open and not p.ui_locked, "setup: the walkable inventory")
+	await _click_slot(main, at)
+	check(inv.selected == 6 and inv.selected_action() == RigData.Anim.AXE and inv.stack_at(at).id == &"potion_healing",
+		"a click on it: the axe in hand, the potions in its place (%s)" % inv.describe())
+	check(inv.count_of(&"potion_healing") == 5 and p.vitals.hp == 40 and p.action_anim < 0, "and nothing is used")
+	await _click_slot(main, 2)
+	check(inv.selected == 2 and p.action_anim < 0, "a click on a hotbar slot takes it in hand")
+	main.unequip_armor()
+	var worn_at: int = at + 1
+	check_eq(inv.stack_at(worn_at).id if inv.stack_at(worn_at) != null else &"", &"armor_t1", "the armour taken off lies in the bag")
+	await _click_slot(main, worn_at)
+	check(inv.selected_stack().id == &"armor_t1" and inv.armor == null, "a click: in hand, not worn yet")
+	await _click_slot(main, at + 5)
+	check(inv.selected_stack() == null and inv.stack_at(at + 5).id == &"armor_t1", "a click on an empty bag slot puts the stack in hand there")
+	# A session: the host has the inventory and no request moves a stack yet.
+	var role: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	var text: String = inv.describe()
+	main.click_slot(at)
+	check(inv.describe() == text and main.net.local_ops.is_empty() and main.hud.refused_now() == NamesKo.BAG_SESSION, "in a session: nothing moves here, and the HUD says so")
+	main.net.role = role
+	p.local_input = false
+	main.toggle_tab()
+	inv.clear()
+	inv.load_state(kept, was)
+
+
+func _click_slot(main: Main, i: int) -> void:
+	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
 
 
 ## A left click at view px `at` through the engine's input: the mouse there, the button down for a few ticks, then up.
