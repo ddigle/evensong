@@ -193,6 +193,10 @@ const ARRIVAL_LIGHT_RADIUS_PX: int = 44
 const ARRIVAL_LIGHT_ENERGY: float = 0.7
 const ARRIVAL_LIGHT_COLOR: Color = Color(0.92, 0.9, 1.0)
 const ARRIVAL_LIGHT_UP_PX: float = 8.0
+## Playtest start-12: a standing tree's crown hides whoever is behind it, so it turns see-through (VillageView's fade and covers(), the
+## village pieces' rule) while this machine's player or an awake heretic stands behind it (in its picture's opaque box, north of its trunk's
+## foot). PROVISIONAL: how often (ticks) the entities are looked through again for the player and the heretics.
+const TREE_SCAN_TICKS: int = 6
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
@@ -220,6 +224,13 @@ static var _heretic_glows: Dictionary[Texture2D, ImageTexture] = {}
 static var _ash_glows: Dictionary[bool, ImageTexture] = {}
 ## M7b: trees being shaken (tile -> the msec the shake started).
 var _shakes: Dictionary[Vector2i, int] = {}
+## Playtest start-12: the trees not whole now (fading or faded), what is looked for behind them (found every TREE_SCAN_TICKS) and the
+## standing tree's opaque box in its picture (by picture set).
+var _faded: Dictionary[Vector2i, bool] = {}
+var _me: Player = null
+var _awake: Array[Heretic] = []
+var _scan_in: int = 0
+static var _tree_boxes: Dictionary[Texture2D, Rect2i] = {}
 
 
 func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D) -> void:
@@ -256,6 +267,9 @@ func clear() -> void:
 	debris.clear()
 	_flames.clear()
 	_shakes.clear()
+	_faded.clear()
+	_me = null
+	_awake.clear()
 	chest_open = Rect2i()
 
 
@@ -418,6 +432,85 @@ func _process(_delta: float) -> void:
 				sprite.position.x = tree_rest_x(c)
 			continue
 		sprite.position.x = tree_rest_x(c) + SHAKE_STEPS[step]
+
+
+func _physics_process(_delta: float) -> void:
+	fade_trees()
+
+
+## Playtest start-12: one tick of the trees' fade (the village's BEHIND_STEP a tick): every standing tree whose crown hides this machine's
+## player or an awake heretic fades to VillageView.BEHIND_ALPHA, the others come back. Only on the map shown.
+func fade_trees() -> void:
+	if data == null or entities == null or not entities.is_visible_in_tree():
+		return
+	if _faded.is_empty() and data.map_id != Config.MAP_SURFACE:
+		return
+	_scan_in -= 1
+	if _scan_in <= 0 or (_me != null and not is_instance_valid(_me)):
+		_scan_behind()
+	var feet: Array[Vector2] = []
+	if _me != null and is_instance_valid(_me) and _me.visible:
+		feet.append(_me.sim_position)
+	for h: Heretic in _awake:
+		if is_instance_valid(h) and h.visible and (h.anim == HereticSim.Anim.WALK or h.anim == HereticSim.Anim.ATTACK
+				or h.anim == HereticSim.Anim.HURT):
+			feet.append(h.position)
+	var behind: Dictionary[Vector2i, bool] = {}
+	for f: Vector2 in feet:
+		for c: Vector2i in trees_hiding(data, f):
+			behind[c] = true
+	for c: Vector2i in behind:
+		_faded[c] = true
+	for c: Vector2i in _faded.keys():
+		var sprite: Sprite2D = _tree_sprite(c) if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE else null
+		if sprite == null:
+			_faded.erase(c)
+			continue
+		VillageView.fade(sprite, behind.has(c))
+		if sprite.modulate.a >= 1.0:
+			_faded.erase(c)
+
+
+## This machine's player (`controls`) and the heretics among the entities.
+func _scan_behind() -> void:
+	_scan_in = TREE_SCAN_TICKS
+	_me = null
+	_awake.clear()
+	for n: Node in entities.get_children():
+		if n is Player and (n as Player).controls:
+			_me = n as Player
+		elif n is Heretic:
+			_awake.append(n as Heretic)
+
+
+## The standing trees whose picture hides a figure with its feet at `feet` (VillageView.covers on the picture's opaque box).
+static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var tex: Texture2D = tree_texture(false)
+	var box: Rect2i = tree_box(tex)
+	var w: int = tex.get_width()
+	var reach_x: int = ceili(float(w) / Config.TILE) + 1
+	var reach_y: int = ceili(float(tex.get_height()) / Config.TILE) + 1
+	var at: Vector2i = Aim.cell_of(feet)
+	for y: int in range(at.y, at.y + reach_y + 1):
+		for x: int in range(at.x - reach_x, at.x + reach_x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if not d.in_bounds(c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
+				continue
+			var b: Rect2i = box
+			if tree_mirrored(c):
+				b.position.x = w - b.end.x
+			var drawn: Rect2 = Rect2(Vector2(tree_origin(c) + b.position), Vector2(b.size))
+			if VillageView.covers(drawn, (c.y + 1) * Config.TILE, feet, 0.0):
+				out.append(c)
+	return out
+
+
+## The opaque part of tree picture `tex` (its used rect, measured once).
+static func tree_box(tex: Texture2D) -> Rect2i:
+	if not _tree_boxes.has(tex):
+		_tree_boxes[tex] = tex.get_image().get_used_rect()
+	return _tree_boxes[tex]
 
 
 ## M7b: a chop landed on the tree on tile `c`: its picture shakes (PLACEHOLDER, SHAKE_STEPS).
