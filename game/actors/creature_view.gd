@@ -23,11 +23,15 @@ extends Node2D
 ## The sheets are read into Images once (_measure: the tops, the corpses, the CPU pictures image() and icon() give), never while it
 ## walks: the body is a Sprite2D region of the imported sheet. CombatView reads them when it is set up on a map with a herd (warm), so
 ## the first creature does not read them mid-play (a session client's first batch).
-## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village set draws each kind from its f01 sheets (FABLE_*: assets/concept/03-pixel/
-## fable-creatures, src/build.py --copy to res://art/fable/), drawn to the new body's scale (a villager about 17 px tall). The same layout
+## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village set draws each kind from its f02 sheets (FABLE_*: assets/concept/03-pixel/
+## fable-creatures, src/build_f02.py --copy to res://art/fable/), drawn to the new body's scale (a villager about 17 px tall). The same layout
 ## contract (one row of four standing cells, three walk rows of WALK_FRAMES, feet on the bottom row, the body on the middle column), each
 ## kind its own cell (FABLE_CELLS). Every static function takes the set (default ArtStyle.fable) and keeps each set's measures apart. View
 ## only: the hit boxes, the ring's size and the snare's click are the rules' (Config.CREATURES), the same with either set.
+## f02 (one standing picture cut into pieces that move by whole px, only the limbs differ): besides the walk a run (FABLE_RUNS, the walk
+## sheet's layout) while it flees, and for the rare kinds a glow sheet per sheet (FABLE_GLOWS: the fox's tail lamp, the stag's antlers, the
+## owl's eyes in their own colours and a soft light round them) drawn once more unshaded over the body, like the enemies' _emissive fire,
+## so they shine in the dark. The glow breathes (GLOW_BREATH) and goes out with the creature. No light node: light is the altar's safety.
 
 ## IMPL (M11 creature art): every kind's cell (W x H), as the art step packed the sheets (03-pixel prompts.md "PixelLab 16차").
 const CELLS: Dictionary[StringName, Vector2i] = {
@@ -55,25 +59,45 @@ const WALKS: Dictionary[StringName, Texture2D] = {
 }
 ## 2-3 (ArtStyle.fable): the new set's cells and sheets (fable-creatures prompts.md; the same rows and columns as above).
 const FABLE_CELLS: Dictionary[StringName, Vector2i] = {
-	&"hare": Vector2i(16, 16),
-	&"deer": Vector2i(24, 24),
-	&"lamp_fox": Vector2i(32, 20),
-	&"silver_stag": Vector2i(24, 32),
-	&"ash_owl": Vector2i(12, 16),
+	&"hare": Vector2i(24, 16),
+	&"deer": Vector2i(32, 28),
+	&"lamp_fox": Vector2i(36, 24),
+	&"silver_stag": Vector2i(32, 36),
+	&"ash_owl": Vector2i(24, 20),
 }
 const FABLE_ROTATIONS: Dictionary[StringName, Texture2D] = {
-	&"hare": preload("res://art/fable/hare_f01_rotations.png"),
-	&"deer": preload("res://art/fable/deer_f01_rotations.png"),
-	&"lamp_fox": preload("res://art/fable/lamp_fox_f01_rotations.png"),
-	&"silver_stag": preload("res://art/fable/silver_stag_f01_rotations.png"),
-	&"ash_owl": preload("res://art/fable/ash_owl_f01_rotations.png"),
+	&"hare": preload("res://art/fable/hare_f02_rotations.png"),
+	&"deer": preload("res://art/fable/deer_f02_rotations.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_rotations.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f02_rotations.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f02_rotations.png"),
 }
 const FABLE_WALKS: Dictionary[StringName, Texture2D] = {
-	&"hare": preload("res://art/fable/hare_f01_walk.png"),
-	&"deer": preload("res://art/fable/deer_f01_walk.png"),
-	&"lamp_fox": preload("res://art/fable/lamp_fox_f01_walk.png"),
-	&"silver_stag": preload("res://art/fable/silver_stag_f01_walk.png"),
-	&"ash_owl": preload("res://art/fable/ash_owl_f01_walk.png"),
+	&"hare": preload("res://art/fable/hare_f02_walk.png"),
+	&"deer": preload("res://art/fable/deer_f02_walk.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_walk.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f02_walk.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f02_walk.png"),
+}
+## f02: the run (a fleeing creature's bound, the owl's low flight), the walk sheets' rows and columns.
+const FABLE_RUNS: Dictionary[StringName, Texture2D] = {
+	&"hare": preload("res://art/fable/hare_f02_run.png"),
+	&"deer": preload("res://art/fable/deer_f02_run.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_run.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f02_run.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f02_run.png"),
+}
+## f02: what glows on each of those sheets (key: the sheet; the same cells), the rare kinds' only.
+const FABLE_GLOWS: Dictionary[Texture2D, Texture2D] = {
+	preload("res://art/fable/lamp_fox_f02_rotations.png"): preload("res://art/fable/lamp_fox_f02_rotations_glow.png"),
+	preload("res://art/fable/lamp_fox_f02_walk.png"): preload("res://art/fable/lamp_fox_f02_walk_glow.png"),
+	preload("res://art/fable/lamp_fox_f02_run.png"): preload("res://art/fable/lamp_fox_f02_run_glow.png"),
+	preload("res://art/fable/silver_stag_f02_rotations.png"): preload("res://art/fable/silver_stag_f02_rotations_glow.png"),
+	preload("res://art/fable/silver_stag_f02_walk.png"): preload("res://art/fable/silver_stag_f02_walk_glow.png"),
+	preload("res://art/fable/silver_stag_f02_run.png"): preload("res://art/fable/silver_stag_f02_run_glow.png"),
+	preload("res://art/fable/ash_owl_f02_rotations.png"): preload("res://art/fable/ash_owl_f02_rotations_glow.png"),
+	preload("res://art/fable/ash_owl_f02_walk.png"): preload("res://art/fable/ash_owl_f02_walk_glow.png"),
+	preload("res://art/fable/ash_owl_f02_run.png"): preload("res://art/fable/ash_owl_f02_run_glow.png"),
 }
 const ROTATION_CELLS: int = 4
 const WALK_FRAMES: int = CreatureSim.WALK_FRAMES
@@ -94,6 +118,9 @@ const ROPE_DASH: int = 4
 const ROPE_LIT: int = 2
 ## IMPL (M11 creature art review): how far below its tile's bottom edge a corpse sorts (past its drops on that edge, ItemView).
 const CORPSE_SORT_PX: int = 1
+## IMPL (f02): the glow's strength, one step every GLOW_BREATH_TICKS of the creature's clock (a slow breath, never out).
+const GLOW_BREATH: Array[float] = [1.0, 0.94, 0.86, 0.8, 0.86, 0.94]
+const GLOW_BREATH_TICKS: int = 14
 
 ## The sheets as RGBA8 Images (key "<set>/<kind>/rot" or "<set>/<kind>/walk", set "old" or "fable"), each kind's first opaque row over
 ## all its cells and its corpse (key "<set>/<kind>"). Filled once per set by _measure.
@@ -104,6 +131,8 @@ static var _measured: Dictionary[bool, bool] = {}
 
 var rig: Node2D
 var body: Sprite2D
+## f02: the body's glowing part (FABLE_GLOWS), the body's cell unshaded.
+var glow: Sprite2D
 var bar: Node2D
 ## M11b: the ring and the rope, under the body.
 var halo: Node2D
@@ -120,6 +149,8 @@ var _hitstop: int = 0
 var kind: StringName = &""
 var row: int = 0
 var frame: int = CreatureSim.STAND
+## f02: the frame is the run sheet's (the new set, fleeing).
+var running: bool = false
 var hp_ratio: float = 1.0
 ## M11b: the ring's phase (-1 = no ring), the rope's far end from the feet (zero = no rope).
 var glow_phase: int = -1
@@ -144,6 +175,13 @@ func _init() -> void:
 	body.region_enabled = true
 	body.light_mask = Config.LIGHT_LAYER_ACTORS
 	rig.add_child(body)
+	glow = Sprite2D.new()
+	glow.name = &"Glow"
+	glow.centered = false
+	glow.region_enabled = true
+	glow.material = FixtureView.unshaded_material()
+	glow.visible = false
+	rig.add_child(glow)
 	bar = Node2D.new()
 	bar.name = &"HpBar"
 	bar.material = FixtureView.unshaded_material()
@@ -165,10 +203,10 @@ static func cell_size(k: StringName, p_fable: bool = ArtStyle.fable) -> Vector2i
 	return cells_of(p_fable)[k]
 
 
-## The sheet that holds frame `f` of kind `k`: the rotations for CreatureSim.STAND, else the walk.
-static func sheet(k: StringName, f: int, p_fable: bool = ArtStyle.fable) -> Texture2D:
+## The sheet that holds frame `f` of kind `k`: the rotations for CreatureSim.STAND, else the walk (the new set's run when `run`).
+static func sheet(k: StringName, f: int, p_fable: bool = ArtStyle.fable, run: bool = false) -> Texture2D:
 	if p_fable:
-		return FABLE_ROTATIONS[k] if f == CreatureSim.STAND else FABLE_WALKS[k]
+		return FABLE_ROTATIONS[k] if f == CreatureSim.STAND else (FABLE_RUNS[k] if run else FABLE_WALKS[k])
 	return ROTATIONS[k] if f == CreatureSim.STAND else WALKS[k]
 
 
@@ -290,9 +328,10 @@ func show_sim(c: CreatureSim) -> void:
 	position = feet
 	row = RigData.sheet_row(c.facing)
 	frame = c.frame()
+	running = ArtStyle.fable and c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var dead: bool = not c.alive()
-	var tex: Texture2D = corpse_texture(kind) if dead else sheet(kind, frame)
+	var tex: Texture2D = corpse_texture(kind) if dead else sheet(kind, frame, ArtStyle.fable, running)
 	if body.texture != tex:
 		body.texture = tex
 	body.region_enabled = not dead
@@ -304,6 +343,15 @@ func show_sim(c: CreatureSim) -> void:
 		position.y = corpse_sort_y(feet)
 		body.position.y += feet.y - position.y  # the picture stays on the feet
 	body.modulate = Player.HIT_FLASH if c.flash_ticks > 0 else Color.WHITE
+	var shine: Texture2D = null if dead else FABLE_GLOWS.get(tex)
+	glow.visible = shine != null
+	if shine != null:
+		if glow.texture != shine:
+			glow.texture = shine
+		if glow.region_rect != cell:
+			glow.region_rect = cell
+		glow.position = body.position
+		glow.modulate = Color(body.modulate, breath(c.clock))
 	var top: int = -height_of(kind) - BAR_GAP - BAR_HEIGHT - 2
 	var ratio: float = float(c.hp) / c.hp_max()
 	bar.visible = c.alive() and c.hp < c.hp_max()
@@ -329,6 +377,11 @@ func show_sim(c: CreatureSim) -> void:
 		rope_to = rope
 		halo.queue_redraw()
 	halo.visible = phase >= 0 or rope != Vector2i.ZERO
+
+
+## f02: how strong the glow is at `clock` (the creature's: the herd's clock, so a session's screens breathe together).
+static func breath(clock: int) -> float:
+	return GLOW_BREATH[(clock / GLOW_BREATH_TICKS) % GLOW_BREATH.size()]
 
 
 ## M11b: the ring's dots of kind `k` in `phase` (0, 1: every other dot), relative to the feet: an ellipse GLOW_MARGIN_PX past its hit box,

@@ -8,6 +8,7 @@
 몸 = 서 있는 칸에서 다리 줄(LEGS: 맨 아래에서 몇 줄)을 뺀 것. 장마다 몸을 정수 px(±3, 달리기 ±5)로 옮겨 가장 잘 맞는 자리에서
   same   서 있는 몸의 픽셀 가운데 그 장에서 색까지 같은 비율
   head   그 가운데 머리 쪽(남·북은 몸의 위 절반, 동은 오른쪽 45%)만의 비율(머리만 따로 다시 맞춘다)
+  torso  나머지의 비율(따로 다시 맞춘다: 머리가 1 px 끄덕이면 same은 낮아지고 head와 torso는 그대로다)
 와 그때의 이동(dx, dy), 그려진 크기, 맨 윗줄과 맨 아랫줄, 픽셀 수를 적는다. 같은 자를 두 판에 댄다.
 """
 import sys
@@ -18,7 +19,8 @@ OUT = Path(__file__).resolve().parent.parent
 KINDS = ["hare", "deer", "lamp_fox", "silver_stag", "ash_owl"]
 FACES = ["south", "east", "north"]
 # rows from the bottom that are legs (they differ from frame to frame: that is the walk)
-LEGS = {"hare": (2, 3, 2), "deer": (5, 8, 6), "lamp_fox": (3, 4, 2), "silver_stag": (7, 8, 7), "ash_owl": (1, 1, 1)}
+LEGS = {"f01": {"hare": (2, 3, 2), "deer": (5, 8, 6), "lamp_fox": (3, 4, 2), "silver_stag": (7, 8, 7), "ash_owl": (1, 1, 1)},
+        "f02": {"hare": (2, 3, 2), "deer": (6, 7, 6), "lamp_fox": (3, 4, 3), "silver_stag": (7, 8, 7), "ash_owl": (1, 1, 1)}}
 
 
 def cell(im, col, row, w, h):
@@ -60,21 +62,23 @@ def measure(tag):
                 continue
             sheet = Image.open(path).convert("RGBA")
             for r, face in enumerate(FACES):
-                body = points(cell(rot, r, 0, w, h), h - LEGS[kind][r])
+                body = points(cell(rot, r, 0, w, h), h - LEGS[tag][kind][r])
                 head = head_of(body, face)
+                torso = {p: c for p, c in body.items() if p not in head}
                 for f in range(6):
                     im = cell(sheet, f, r, w, h)
                     pts = points(im)
                     s, at = best(body, pts, reach)
                     s2, at2 = best(head, pts, reach)
+                    s3, at3 = best(torso, pts, reach)
                     bb = im.getbbox()
                     lines.append(f"{kind:11} {face:5} {anim:4} {f}  {bb[2] - bb[0]:2}x{bb[3] - bb[1]:2} top {bb[1]:2} bottom {bb[3] - 1:2} "
-                                 f"area {len(pts):3}  same {s * 100:3.0f}% {at}  head {s2 * 100:3.0f}% {at2}")
+                                 f"area {len(pts):3}  same {s * 100:3.0f}% {at}  head {s2 * 100:3.0f}% {at2}  torso {s3 * 100:3.0f}% {at3}")
                     key = (kind, face, anim)
-                    worst[key] = [min(a, b) for a, b in zip(worst.get(key, [1.0, 1.0]), [s, s2])]
-                    worst.setdefault((kind, face, anim, "sum"), []).append((s, s2))
+                    worst[key] = [min(a, b) for a, b in zip(worst.get(key, [1.0] * 3), [s, s2, s3])]
+                    worst.setdefault((kind, face, anim, "sum"), []).append((s, s2, s3))
     lines.append("")
-    lines.append("summary (worst / average of the six frames)")
+    lines.append("summary, % (worst / average of the six frames)")
     for kind in KINDS:
         for anim in ("walk", "run"):
             row = []
@@ -82,8 +86,8 @@ def measure(tag):
                 if (kind, face, anim) not in worst:
                     continue
                 a = worst[(kind, face, anim, "sum")]
-                row.append(f"{face} body {worst[(kind, face, anim)][0] * 100:3.0f}/{sum(x[0] for x in a) / 6 * 100:3.0f}% "
-                           f"head {worst[(kind, face, anim)][1] * 100:3.0f}/{sum(x[1] for x in a) / 6 * 100:3.0f}%")
+                row.append(face + " " + " ".join(f"{name} {worst[(kind, face, anim)][i] * 100:3.0f}/{sum(x[i] for x in a) / 6 * 100:3.0f}"
+                                                 for i, name in enumerate(("same", "head", "torso"))))
             if row:
                 lines.append(f"{kind:11} {anim:4} " + "   ".join(row))
     return lines
