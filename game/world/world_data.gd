@@ -87,12 +87,11 @@ const PLACEABLE_VILLAGE: int = 18
 const PLACEABLE_VILLAGE_FLOOR: int = 19
 const PLACEABLE_VILLAGE_WATER: int = 20
 ## 2-3 (● gameplay-design §3.7 R70): the small heretic shrine in the middle of an ash zone (one tile, Config.ASH_SHRINE_HP; SurfaceGen.
-## ash_shrine_edits puts them down, offline only) and the same broken by attacks (its zone's spread stops; it still blocks). Both block.
-## Offline only until 2-4: a session never puts one down (a solo world opened by a host shows them standing still, inert).
+## ash_shrine_edits puts them down) and the same broken by attacks (its zone's spread stops; it still blocks). Both block.
 const PLACEABLE_ASH_SHRINE: int = 21
 const PLACEABLE_ASH_SHRINE_BROKEN: int = 22
 ## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance on the surface's far side (Config.ENTRANCE_FOOTPRINT, it blocks; SurfaceGen.
-## entrance2_edits puts it down, offline only). Sealed or open is the world's altar tier (entrance2_open), not a tile value.
+## entrance2_edits puts it down; a session has no way through it until 2-4b). Sealed or open is the world's altar tier (entrance2_open), not a tile value.
 const PLACEABLE_ENTRANCE2: int = 23
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",

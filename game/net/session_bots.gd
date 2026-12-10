@@ -57,6 +57,7 @@ func local_action() -> NetBot.Action:
 		_prayer_for_bot(p)  # M10b: answer, waitturn, waitprayer
 		_creatures_for_bot()  # M11c: aimprey, hunt, waitprey, huntrare, snare
 		_boss_for_bot()  # M12c: aimboss, bossfight, waitboss
+		bot.day_phase = s.day.phase() if s.day != null else -1  # 2-4a: waittime
 		a = bot.step(feet)
 		if a.f_tap:
 			s.bot_tap.emit()  # M10b: `pray` = F pressed and let go (Main: its pick up, then the prayer's tap: PRAY)

@@ -302,8 +302,8 @@ func _check_host_opens_world() -> void:
 
 
 ## A host rig like tests/test_net_combat.gd's _rig, with a saved world opened (its maps in the worlds, NetSession.loaded) and its own
-## saved character (NetSession.character), set before on_opened as Main does.
-func _rig_with(host_class: String, saved: WorldSave.Saved, character: CharacterSave.Sheet) -> Rig:
+## saved character (NetSession.character), set before on_opened as Main does. 2-4a: `flags` (func(CliOptions)) changes the host's flags first.
+func _rig_with(host_class: String, saved: WorldSave.Saved, character: CharacterSave.Sheet, flags: Callable = Callable()) -> Rig:
 	var r: Rig = Rig.new()
 	r.surface = _world(Config.MAP_SURFACE, saved == null)
 	r.dungeon = _world(Config.MAP_DUNGEON, saved == null)
@@ -323,6 +323,8 @@ func _rig_with(host_class: String, saved: WorldSave.Saved, character: CharacterS
 	r.s.options.test_no_spawns = true
 	r.s.options.test_no_creatures = true
 	r.s.options.test_no_spread = true  # 2-4a
+	if flags.is_valid():
+		flags.call(r.s.options)
 	r.s.role = NetSession.Role.HOST
 	r.s.give_allowed = true
 	r.s.transport = OpenTransport.new()

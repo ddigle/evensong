@@ -705,7 +705,7 @@ func _check_golden() -> void:
 
 
 ## 2-3: the surface's clock and the heretics' kinds and elites go into the file and come back; an arena that keeps kinds off (a session's
-## host until 2-4) takes every heretic as a knife within the knife's HP.
+## host before 2-4a) takes every heretic as a knife within the knife's HP.
 func _check_clock_and_kinds() -> void:
 	var r: Rig = Rig.fresh(SEED)
 	var a: Arena = r.arenas[Config.MAP_SURFACE]
@@ -733,7 +733,7 @@ func _check_clock_and_kinds() -> void:
 	var knives: bool = not off.heretics.is_empty()
 	for h: HereticSim in off.heretics:
 		knives = knives and h.kind == HereticSim.KNIFE and not h.elite and h.hp <= Config.HERETIC_HP
-	check(knives, "kinds off (a session's host): every heretic a knife within the knife's HP")
+	check(knives, "kinds off (a bare arena): every heretic a knife within the knife's HP")
 	l.clock = 0
 	check_eq(WorldSave.read(WorldSave.capture(l)).clock, 0, "the morning saves as the morning")
 

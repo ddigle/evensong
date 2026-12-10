@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## 2-3 (● gameplay-design §3.1 and §9 R70; offline first): the surface's day and night (DayClock, its light, its flags), the heretic kinds,
-## the night's spawns and the elites. A session's host keeps them off (Arena.kinds_on false: test_boss_keeps' digests and the net tests
-## stay as they were).
+## the night's spawns and the elites. 2-4a: a session's host has them too (tests/test_net_dusk.gd, tests/test_net_kinds.gd); here: what its arenas
+## record for the clients (logging) is what happens, and recording changes nothing.
 
 
 var _nodes: Array[Node] = []
@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_effects_on_kinds()
 	_check_elites()
 	await _check_drop_left_behind()
+	_check_logging()
 	_check_view()
 	_check_fable_view()
 	for n: Node in _nodes:
@@ -512,6 +513,125 @@ func _check_drop_left_behind() -> void:
 	check_eq(a.data.drops.size(), before + 1, "once")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## 2-4a (logging on, a session's host): one fight of every kind (elites too), once recording and once not: the same fight to the last position,
+## id and random state. From the recorded events alone (a thing is there from its start's tick on, gone by its end event or, the ground, after
+## its time) the bolts, spits, bottles, fires and pools are the arena's after every tick; every event passes the decoder; what a late client
+## would be told is what is there.
+func _check_logging() -> void:
+	var quiet: Array = _fight(false)
+	var told: Array = _fight(true)
+	check_eq(str(told[0]), str(quiet[0]), "an arena that records fights the same fight")
+	var a: Arena = told[1]
+	var made: int = stat(a, "bolts") + stat(a, "spits") + stat(a, "bombs") + stat(a, "fires") + stat(a, "pools")
+	check(stat(a, "bolts") > 2 and stat(a, "spits") > 3 and stat(a, "bombs") > 1 and stat(a, "fires") > 1 and stat(a, "pools") > 0
+		and stat(a, "fires_doused") > 0 and stat(a, "pools_cleansed") > 0 and stat(a, "charge_hits") + stat(a, "charge_walls") > 0,
+		"the fight had every one of them (%s)" % a.stats)
+	check_eq(told[2], [], "after every tick the events say what lies and flies (%d things)" % made)
+	check_eq(told[3], [], "every event passes the decoder, on its own tick")
+	var charge_ends: int = told[4]
+	check(charge_ends > 0, "a charge's end counts as urgent (attacks_started: the host's batch goes at once)")
+
+
+## The fight of _check_logging: [its end state, the arena, the ticks on which the events' picture differed, the events refused or off their tick,
+## the ticks on which a charge ended without an attack starting and attacks_started said so].
+func _fight(logs: bool) -> Array:
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	for y: int in range(4, 36):
+		C.wall(d, Vector2i(44, y))
+	var a: Arena = kind_arena(d)
+	a.logging = logs
+	var p: Player = player(d, "paladin", C.feet(Vector2i(30, 20)))
+	var players: Array[Player] = [p]
+	var kinds: Array[StringName] = HereticSim.KINDS
+	for i: int in kinds.size() * 2:
+		a.spawn_heretic(p.sim_position + Vector2(84.0, 0.0).rotated(TAU * i / (kinds.size() * 2.0)), kinds[i % kinds.size()], i >= kinds.size())
+	var there: Dictionary[String, int] = {}  # what the events say is there: name and id -> the last tick of it (-1: until its end event)
+	var wrong: Array[int] = []
+	var refused: Array[String] = []
+	var charge_ends: int = 0
+	for t: int in range(1000, 1700):
+		a.now = t
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		if t % 150 == 0:
+			a.douse_fires(p.sim_position, 60.0)
+			a.cleanse_pools(p.sim_position, 60.0)
+		if t == 1400:
+			for h: HereticSim in a.heretics:
+				if h.kind == HereticSim.BLOATED and h.alive():
+					a.hit_heretic(h, 999)
+		if t % 200 == 0:
+			a.spawn_heretic(p.sim_position + Vector2(-70.0, 0.0), HereticSim.BLOATED)
+		var running: int = a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.charging()).size()
+		ticks(a, players, 1)
+		var started: int = a.heretics.filter(func(h: HereticSim) -> bool:
+			return h.state == HereticSim.State.ATTACK and h.state_ticks == 0).size()
+		if a.heretics.filter(func(h: HereticSim) -> bool: return h.alive() and h.charging()).size() < running and started == 0:
+			charge_ends += 1 if a.attacks_started > 0 else 0
+		if not logs:
+			continue
+		var bytes: PackedByteArray = NetProtocol.encode_shots(d.map_id, a.shot_events)
+		if not a.shot_events.is_empty() and not NetProtocol.decode_shots(bytes).ok:
+			refused.append("tick %d" % t)
+		for e: NetProtocol.ShotEvent in a.shot_events:
+			if not NetProtocol.is_foe_event(e.kind):
+				continue
+			if e.tick != t:
+				refused.append("%s at %d says %d" % [e.foe_name(), t, e.tick])
+			_note_foe_event(there, e)
+		a.shot_events.clear()
+		for key: String in there.keys():
+			if there[key] >= 0 and t > there[key]:
+				there.erase(key)
+		if not _same_things(there, a):
+			wrong.append(t)
+		if t % 50 == 0:
+			var late: Dictionary[String, int] = {}
+			for e: NetProtocol.ShotEvent in a.foe_snapshot_events(t):
+				_note_foe_event(late, e)
+			if not _same_things(late, a):
+				wrong.append(-t)  # what a late client is told
+	var state: Array = [a.rng.state, a.next_id, a._fx_id, p.sim_position]
+	for h: HereticSim in a.heretics:
+		state.append("%d %s %s %d" % [h.id, h.describe(), h.pos, h.hp])
+	return [state, a, wrong, refused, charge_ends]
+
+
+static func _note_foe_event(there: Dictionary[String, int], e: NetProtocol.ShotEvent) -> void:
+	match e.kind:
+		NetProtocol.ShotEvent.Kind.FOE_BOLT:
+			there["%s%d" % ["spit" if e.sub == NetProtocol.FoeShot.SPIT else "bolt", e.id]] = -1
+		NetProtocol.ShotEvent.Kind.FOE_BOLT_END:
+			there.erase("spit%d" % e.id)
+			there.erase("bolt%d" % e.id)
+		NetProtocol.ShotEvent.Kind.FOE_BOMB:
+			there["bomb%d" % e.id] = -1
+		NetProtocol.ShotEvent.Kind.FOE_BOMB_END:
+			there.erase("bomb%d" % e.id)
+		NetProtocol.ShotEvent.Kind.GROUND:
+			there["%s%d" % ["pool" if e.sub == NetProtocol.Ground.POOL else "fire", e.id]] = e.tick + e.ticks - 2
+		NetProtocol.ShotEvent.Kind.GROUND_END:
+			there.erase("pool%d" % e.id)
+			there.erase("fire%d" % e.id)
+
+
+static func _same_things(there: Dictionary[String, int], a: Arena) -> bool:
+	var n: int = a.bolts.size() + a.spits.size() + a.bombs.size() + a.fires.size() + a.pools.size()
+	if there.size() != n:
+		return false
+	var ok: bool = true
+	for b: BossFight.Bolt in a.bolts:
+		ok = ok and there.has("bolt%d" % b.id)
+	for b: BossFight.Bolt in a.spits:
+		ok = ok and there.has("spit%d" % b.id)
+	for f: Arena.Flask in a.bombs:
+		ok = ok and there.has("bomb%d" % f.id)
+	for g: Arena.Fire in a.fires:
+		ok = ok and there.has("fire%d" % g.id)
+	for g: Arena.Fire in a.pools:
+		ok = ok and there.has("pool%d" % g.id)
+	return ok
 
 
 ## The pictures (PLACEHOLDER): the knife as before; another kind in its colour with its sign; an elite bigger in the elite colour; the

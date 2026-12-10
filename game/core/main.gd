@@ -269,7 +269,7 @@ var _ticks_run: int = 0
 ## phase last logged (EVENSONG_DAY).
 var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
-## 2-3 (offline; a session runs none until 2-4): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
+## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
 ## creeping near the light yet (once a game).
@@ -340,6 +340,7 @@ func _ready() -> void:
 		net.bot_shop.connect(_on_bot_shop)  # M8b: a bot's shop panel clicks
 		net.bot_tap.connect(_f_press)  # M10b: a bot's `pray` (F pressed and let go: a tap once it is let go)
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
+		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		_connect_shop_panel()
 		if loaded != null:
 			# M13b: the host's saved world (a client's --world is a flag error: the world is the host's).
@@ -357,7 +358,7 @@ func _ready() -> void:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
 		net.loaded = loaded
-		net.day = day_clock  # 2-4a: the session's clock is this one (_show_daylight)
+		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		net.start(world, session_flags)
@@ -550,6 +551,7 @@ func _bot_tick(delta: float) -> void:
 		if f != null and f.sim != null and f.sim.alive():
 			bot.boss_aim = f.aim_point()
 	bot.life = player.vitals.life
+	bot.day_phase = day_clock.phase()  # 2-4a: waittime
 	bot.downed.clear()
 	for p: Player in players_on(current_map):
 		if p.vitals.life == Vitals.Life.DOWN:
@@ -585,7 +587,7 @@ func _bot_tick(delta: float) -> void:
 		demolish()  # M7b: right-click
 	if a.heretic != null and ensure_combat(current_map):
 		var hc: Vector2i = a.heretic
-		arenas[current_map].spawn_heretic(Arena.spawn_feet(hc))  # M7c, test only (bot "heretic")
+		arenas[current_map].spawn_heretic(Arena.spawn_feet(hc), a.heretic_kind, a.heretic_elite)  # M7c, test only (bot "heretic")
 	if not a.creature.is_empty() and ensure_combat(current_map) and arenas[current_map].herd != null:
 		var bot_feet: Vector2 = Arena.spawn_feet(a.creature_cell)  # M11a, test only (bot "creature")
 		if a.creature_pct > 0:
@@ -1241,8 +1243,7 @@ func setup_spread(fast: bool = false) -> void:
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
-## a moment (PurifyView.creep) and are logged; the first one near the light's margin puts a note on the HUD (once a game; not the entrance's:
-## it lies just outside the light, so its first tile would say it ten seconds into every game).
+## a moment (PurifyView.creep) and are logged.
 func step_spread() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if spread == null or w == null or spread.data != w.data:
@@ -1261,17 +1262,25 @@ func step_spread() -> void:
 	for c: Vector2i in spread.newest:
 		at.append("%d,%d" % [c.x, c.y])
 	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
-	if _spread_noted or hud == null:
+	_note_spread(spread.newest)
+
+
+## 2-3: the spread just took tiles `cells` (offline step_spread; 2-4a a session's: NetSession.spread_crept): the first one near the light's
+## margin puts a note on the HUD (once a game; not the entrance's: it lies just outside the light, so its first tile would say it ten seconds
+## into every game).
+func _note_spread(cells: Array[Vector2i]) -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _spread_noted or hud == null or w == null or w.data == null:
 		return
 	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
-	for c2: Vector2i in spread.newest:
-		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
+	for c: Vector2i in cells:
+		if w.data.get_value(WorldData.Layer.CORRUPTION, c) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
 			continue
-		if zone.radius > 0.0 and ((Vector2(c2) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
+		if zone.radius > 0.0 and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
 			hud.note("오염이 제단 빛 가까이 번져 옵니다")
-			print("EVENSONG_SPREAD near the light at=%d,%d" % [c2.x, c2.y])
+			print("EVENSONG_SPREAD near the light at=%d,%d" % [c.x, c.y])
 			return
 
 

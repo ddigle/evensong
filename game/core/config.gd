@@ -1443,8 +1443,8 @@ const BOSS_FIRE_LIGHT_ENERGY: float = 0.8
 # ● decided (R70, docs/gameplay-design.md §9 and §3.1): five first-tier heretic kinds (knife, crossbow, firebomb, flagellant, priest) and
 # what each does, the elite (the same kind: more HP, a little bigger, another colour, one more trick, a bigger reward), the surface's light is
 # a day/night cycle (night: twice the heretics, elites, the altar's light the safety; the dungeon as it is). Every number below is ○ ("game/core/
-# config.gd 임시값", §9) or not in the docs. Offline only until 2-4 (Arena.kinds_on: a session's host leaves it off and keeps today's knife
-# heretics and the constant evening).
+# config.gd 임시값", §9) or not in the docs. 2-4a: in sessions too, with the same numbers however many play (PROVISIONAL: only the bosses' HP is
+# scaled by the players, §9).
 
 ## PROVISIONAL (○ gameplay-design §3.1 R70 "낮 약 10분 + 밤 약 5분"; the blends are not in the docs): the surface's clock (DayClock) in ticks of
 ## play: DAY_TICKS of day, then NIGHT_TICKS of night (the gameplay night: Arena's night rules); the day's last DUSK_TICKS blend its light to
@@ -1574,8 +1574,8 @@ const HERETIC_KIND_SALT: int = 0x4B1D5
 # ● decided (R70, docs/gameplay-design.md §3.7, game-concept §5): corruption creeps from its sources one tile at a time; the sources are the
 # surface round the dungeon entrance (until the dungeon's heretic shrine is broken) and a small breakable heretic shrine in the middle of each
 # ash zone (breaking it stops that zone); it never comes within the altar light + 2 tiles (CROP_CORRUPTION_REACH_TILES) nor into the start
-# village; spread land stays until purified. Every number below is ○ (§3.7 "구현 임시값"). Offline only until 2-4 (world/corruption_spread.gd:
-# a session never puts the shrines down and runs no spread).
+# village; spread land stays until purified. Every number below is ○ (§3.7 "구현 임시값"). 2-4a: in sessions
+# too, as fast however many play (PROVISIONAL).
 
 ## PROVISIONAL (○ §3.7 "틱 간격"): every this many ticks of the game clock (10 s; the offline game steps it every tick on either map, like the
 ## farms and the herd) each active source takes one tile next to its own corrupted land. --spread-fast: SPREAD_FAST_INTERVAL_TICKS.

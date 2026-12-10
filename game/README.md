@@ -139,9 +139,9 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기)
 ```
 
-- 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
+- 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: `--fable-art`면 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 예전 세트는 knife 시트에 색과 표시만 다르다(`actors/heretic.gd` `KIND_SHEETS`). 화살·화염병·불바닥·치유·방패는 두 세트 모두 fx_* 그림. 규칙 시간은 그림 세트와 상관없다. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
-- 2-3 오염 확산(혼자 판만, 세션은 2-4까지 없음): 던전 입구 둘레(던전 이단 제단이 서 있는 동안)와 재 구역마다 작은 이단 사당(`PLACEABLE_ASH_SHRINE`, 공격으로 부숨)에서 `SPREAD_INTERVAL_TICKS`마다 한 칸씩 번진다. 제단 빛 + 2칸(빛은 가장 높은 티어의 반경: 제단을 올려도 새로 밝아진 밭이 시들지 않게), 시작 마을, 희귀 구역에는 번지지 않는다. 숫자는 config.gd의 "2-3 (the corruption's slow spread)" 블록, 규칙은 `world/corruption_spread.gd`. 사당은 `generate()`에 없고(황금 해시 그대로) 혼자 판이 새 월드와 사당 없는 옛 월드에 편집으로 놓는다(`SurfaceGen.ash_shrine_edits`). `--spread-fast`는 `SPREAD_FAST_INTERVAL_TICKS`마다
+- 오염 확산(2-3, 세션은 2-4a: 호스트가 지상 편집으로 보냄): 던전 입구 둘레(던전 이단 제단이 서 있는 동안)와 재 구역마다 작은 이단 사당(`PLACEABLE_ASH_SHRINE`, 공격으로 부숨)에서 `SPREAD_INTERVAL_TICKS`마다 한 칸씩 번진다. 제단 빛 + 2칸(빛은 가장 높은 티어의 반경: 제단을 올려도 새로 밝아진 밭이 시들지 않게), 시작 마을, 희귀 구역에는 번지지 않는다. 숫자는 config.gd의 "2-3 (the corruption's slow spread)" 블록, 규칙은 `world/corruption_spread.gd`. 사당은 `generate()`에 없고(황금 해시 그대로) 혼자 판과 호스트가 새 월드와 사당 없는 옛 월드에 편집으로 놓는다(`WorldRules.place_spread`). `--spread-fast`는 `SPREAD_FAST_INTERVAL_TICKS`마다. 세션 테스트는 편집 수를 세므로 `--test-no-spread`로 끈다
 
 ### 저장
 
@@ -150,8 +150,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 월드는 호스트(혼자면 자기)가 쓰고, 캐릭터(클래스·인벤토리·갑옷·돈·얻어 본 것)는 각자 기기에 쓴다. HP·자원은 담지 않아 들어올 때 가득이다. 열면 모두가 막 떠난 순간이고 꺼진 동안 월드 시간은 멈춘다
 - 다른 이름에 쓰고 읽어 본 뒤 바꾼다. 깨진 파일은 덮어쓰지 않고 거부한다. 범위 밖의 값은 잘라 맞춘다
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
-- 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife). 세션 호스트는 2-4까지 모두 knife로 읽는다
-- 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트는 연 파일의 것을 그대로 다시 쓴다
+- 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife)
+- 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트도 이어서 번지게 하고 쓴다(2-4a)
 - 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키, 메뉴로 최근에 들어간 주소 넷). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
@@ -162,7 +162,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 둘째 던전 지도·보스 2·확산·시각은 그대로 남지만, 살아 있던 다른 종류의 이단은 단검 이단이 되고 둘째 던전의 이단은 사라진다(`--host`도 같다)
+- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·이단은 이어지고 둘째 던전 지도·보스 2는 그대로 남지만, 둘째 던전에 살아 있던 이단은 사라진다(`--host`도 같다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 

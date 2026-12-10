@@ -14,8 +14,8 @@ extends RefCounted
 ## 6, idle 4, hurt 6, death 7 frames in 32 cells (feet y=31, first column 0); attack 8 frames in 64 cells
 ## (feet y=47, the body at (16, 16), column 0 = the start picture, play from column 1).
 ##
-## 2-3 (● gameplay-design §9 R70, Config.HERETIC_KINDS; offline until 2-4: Arena.kinds_on): `kind` and `elite`. A bare HereticSim.new() is the
-## knife heretic (the M4 one, its numbers the HERETIC_* rows), not an elite: what a session's host and its clients keep making. The other
+## 2-3 (● gameplay-design §9 R70, Config.HERETIC_KINDS; Arena.kinds_on): `kind` and `elite`. A bare HereticSim.new() is the
+## knife heretic (the M4 one, its numbers the HERETIC_* rows), not an elite. The other
 ## kinds use the same states (the wire's three bits, the save's range): their own phases live inside ATTACK (the crossbow's aim and shot,
 ## the firebomb's wind-up and throw, the flagellant's crouch and charge, the priest's cast) and CHASE (keeping a distance, backing off,
 ## fleeing); a flagellant that runs into a wall is stunned (Arena.stun_heretic). Until each kind has its own sheets they play the knife's.

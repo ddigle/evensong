@@ -42,13 +42,14 @@ extends RefCounted
 ## 2-3 (version 2): TIME  u32 the surface's clock (DayClock.ticks), and each heretic of ARN0 / ARN1 ends with u8 len + its kind's name
 ## (Config.HERETIC_KINDS) and u8 elite (0 / 1). A version 1 file (before 2-3) still reads (TAGS_V1, no TIME, the old heretic record): its
 ## clock is Config.DAY_START_TICKS (the morning) and every heretic the knife, not an elite. A kind this build's table does not have is
-## fitted to the knife. An arena that keeps kinds off (a session's host until 2-4) takes every heretic as a knife (apply_arena).
-## 2-3 (version 3): SPRD  the corruption spread (world/corruption_spread.gd): u8 1 (0 = none: a session's own world, a bare map), u32 clock
+## fitted to the knife. An arena that keeps kinds off (none that is played since 2-4a) takes every heretic as a knife (apply_arena).
+## 2-3 (version 3): SPRD  the corruption spread (world/corruption_spread.gd): u8 1 (0 = none: a session's own world from before 2-4a, a bare
+## map), u32 clock
 ## (ticks since its last spread tick), u8 n + n x (u8 kind (CorruptionSpread.Kind), u8 zone (the CORRUPTION value its land carries, not 0:
 ## kept so a later generator's numbers cannot hand a saved shrine another zone), u16 x, u16 y (the source's footprint's top-left tile),
 ## i32 hit points, i64 random state). A version 1 or 2 file (before it) still reads (TAGS_V1 / TAGS_V2, no SPRD): its sources start fresh
-## (full HP, a new stream, nothing spread yet) and the offline game puts its small shrines down (Main.setup_spread). A session's host writes
-## back the spread of the file it opened as it was (it runs none until 2-4).
+## (full HP, a new stream, nothing spread yet) and the game that opens it, solo or (2-4a) a session's host, puts its small shrines down
+## (WorldRules.place_spread).
 ## 2-3 (version 4, ● gameplay-design §7 R75): MAP2, ARN2, FRM2, FOR2  the second dungeon like the other maps' sections (Config.MAP_DUNGEON2,
 ## offline only). A world without one (a session's own) writes MAP2 as u8 255 and the others as none; such a file and one of version 1 to 3
 ## (TAGS_V1 .. TAGS_V3) read without it, and the offline game then makes it from the seed and puts its entrance down (Main). A session's host
@@ -109,9 +110,9 @@ class Live:
 	var prayers: int = 0
 	var deaths: int = 0
 	var ticks: int = 0
-	## 2-3: the surface's clock (DayClock.ticks; a session's host keeps none until 2-4: the morning).
+	## 2-3: the surface's clock (DayClock.ticks).
 	var clock: int = Config.DAY_START_TICKS
-	## 2-3: the corruption spread (spread_record of offline Main's; a session's host: the file's as it was; null = none).
+	## 2-3: the corruption spread (spread_record; null = none).
 	var spread: SpreadRecord = null
 	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (a session's host: it runs none until 2-4).
 	var boss2: BossRecord = null
@@ -1359,7 +1360,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 			h.kind = r.kind  # 2-3
 			h.elite = r.elite
 		else:
-			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a session's host until 2-4): a knife, not an elite
+			h.hp = mini(h.hp, Config.HERETIC_HP)  # 2-3: kinds off (a bare arena): a knife, not an elite
 		a.heretics.append(h)
 	a.occupied = true
 	a.idle_tick()  # on_emptied: nobody is there (targets, an attack under way, the air, the spawn timer)

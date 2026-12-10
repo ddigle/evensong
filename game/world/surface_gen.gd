@@ -26,10 +26,10 @@ extends RefCounted
 ##      trunk tiles on clean grass (tree_spot_ok: away from the light, the ash, the edges, the entrance, every gatherable and
 ##      placeable around the crown, and each other), from their own random stream (Config.TREE_SALT), after step 5, so
 ##      steps 1-5 are as they were (the gatherables, the entrance).
-##   7. 2-3 (● gameplay-design §3.7 R70; offline only): the small heretic shrine of each ash zone (WorldData.PLACEABLE_ASH_SHRINE, one
+##   7. 2-3 (● gameplay-design §3.7 R70): the small heretic shrine of each ash zone (WorldData.PLACEABLE_ASH_SHRINE, one
 ##      tile) on the zone's middle tile as step 3 picked it, or the nearest free tile (ash_shrine_spots). Not part of generate(): the
-##      offline game puts them down as edits on a new world and on a world saved without them (ash_shrine_edits, no random numbers), so
-##      GOLDEN_HASH and a session's world stay as they were.
+##      game (offline, 2-4a: a session's host) puts them down as edits on a new world and on a world saved without them (ash_shrine_edits, no
+##      random numbers: WorldRules.place_spread), so GOLDEN_HASH and the hash a joiner compares stay as they were.
 ##   Everything else is grass. Soil and ash never share a display cell (WorldData.set_terrain
 ##   refuses it, and the distances keep them far apart anyway).
 
