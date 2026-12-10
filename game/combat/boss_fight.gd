@@ -1209,7 +1209,8 @@ func _tick_poison() -> void:
 
 
 ## Phase 2 (Config.BOSS phase2_hp_pct): the faster cadence and the bigger volley from now, and phase2_adds heretics called once this fight
-## at the first spots around it they can stand on in its room. ● R79: the saint makes one scatter first (call_waits) and calls when it lands.
+## at the first spots around it they can stand on in its room, else around its home (_call_spots). ● R79: the saint makes one scatter first
+## (call_waits) and calls when it lands.
 func _enter_phase2() -> void:
 	sim.phase = 2
 	count("phase2")
@@ -1219,16 +1220,25 @@ func _enter_phase2() -> void:
 	var called: int = 0
 	if not sim.adds_called:
 		sim.adds_called = true
-		for off: Vector2 in ADD_SPOTS:
-			if called >= sim.own_i("phase2_adds"):
-				break
-			var at: Vector2 = sim.pos + off
-			if room.holds(at) and Movement.can_stand(data, at) and Combat.box_outside_light(data, arena().safe, at):
-				var h: HereticSim = arena().spawn_heretic(at)
-				sim.adds.append(h.id)
-				called += 1
+		for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
+			var h: HereticSim = arena().spawn_heretic(at)
+			sim.adds.append(h.id)
+			called += 1
 		count("adds", called)
 	note("phase 2 adds=%d" % called)
+
+
+## Up to `n` spots for those it calls: ADD_SPOTS around it first, then the same around its home (audit 2: out of its room, past a doorway,
+## none around it would be in its room and the call, once a fight, would bring nobody), each in its room, standable, out of the light.
+func _call_spots(n: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for from: Vector2 in [sim.pos, sim.home]:
+		for off: Vector2 in ADD_SPOTS:
+			var at: Vector2 = from + off
+			if out.size() < n and not out.has(at) and room.holds(at) and Movement.can_stand(data, at) \
+					and Combat.box_outside_light(data, arena().safe, at):
+				out.append(at)
+	return out
 
 
 ## 2-3 (● R77, R79: the tick the scatter before it lands): the saint's call, once a fight: phase2_roots roots, each out of its own pool still on
@@ -1253,13 +1263,9 @@ func _call_corrupted() -> void:
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
 	var called: int = 0
-	for off: Vector2 in ADD_SPOTS:
-		if called >= sim.own_i("phase2_adds"):
-			break
-		var at: Vector2 = sim.pos + off
-		if room.holds(at) and Movement.can_stand(data, at) and Combat.box_outside_light(data, a.safe, at):
-			sim.adds.append(a.spawn_heretic(at, &"bloated").id)
-			called += 1
+	for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
+		sim.adds.append(a.spawn_heretic(at, &"bloated").id)
+		called += 1
 	count("adds", called)
 	count("adds_rooted", rooted.size())
 	note("called bloated=%d roots=%d pools=%d" % [called, rooted.size(), a.pools.size()])

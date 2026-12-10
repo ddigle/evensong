@@ -1209,6 +1209,7 @@ func _check_audit2() -> void:
 	_check_south_wall()
 	_check_rewake_feel()
 	_check_relic_spot()
+	_check_adds_outside()
 
 
 ## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
@@ -1329,3 +1330,22 @@ func _check_relic_spot() -> void:
 		full.inventory.remove(0, Config.STACK_GATHERABLE)
 		var o: WorldItems.Outcome = WorldItems.pickup(d, full.sim_position, full.class_id(), full.inventory, c)
 		check(o.ok() and o.item == Config.BOSS_RELIC, "relic %s: F with a slot free takes it (%s)" % [what, o.why])
+
+
+## Audit 2: half HP crossed while it stands out of its room (it followed its target through a doorway): phase 2 still calls its heretics, in its
+## room where they can stand (around its home when nothing fits around it).
+func _check_adds_outside() -> void:
+	for off: Vector2 in [Vector2(46, 0), Vector2(0, 26)]:
+		var d: WorldData = open_dungeon()
+		var a: Arena = fight_on(d, test_room())
+		var f: BossFight = a.boss
+		var p: Player = player(d, "archer", near_home(a, Vector2(0, 20)))
+		wake_frozen(a, [p] as Array[Player])
+		var edge: Vector2 = f.room.floor_px().end
+		f.sim.pos = Vector2(edge.x + off.x, f.sim.home.y) if off.x > 0.0 else Vector2(f.sim.home.x, edge.y + off.y)
+		check(not f.room.holds(f.sim.pos), "adds outside %s: it stands out of its room" % off)
+		f.hit(f.sim.hp - f.sim.hp_max * roundi(Config.BOSS["phase2_hp_pct"]) / 100, p.get_instance_id())
+		check_eq(f.sim.phase, 2, "adds outside %s: phase 2" % off)
+		check_eq(a.heretics.size(), roundi(Config.BOSS["phase2_adds"]), "adds outside %s: it calls its heretics" % off)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(d, h.pos), "adds outside %s: in its room where they can stand" % off)

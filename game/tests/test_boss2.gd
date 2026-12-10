@@ -38,6 +38,7 @@ func run() -> Array[String]:
 	_check_ward()
 	_check_cap()
 	_check_phase2()
+	_check_call_outside()
 	_check_clean_up()
 	_check_kill()
 	_check_spread()
@@ -599,6 +600,24 @@ func _check_phase2() -> void:
 	b.boss.hit(b.boss.sim.hp_max / 2, q.get_instance_id())
 	b.boss._call_corrupted()
 	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
+
+
+## Audit 2: its call lands while it stands out of its room (it followed its target through a doorway): its bloated ones still come, in its room
+## where they can stand (around its home when nothing fits around it).
+func _check_call_outside() -> void:
+	for off: Vector2 in [Vector2(46, 0), Vector2(0, 26)]:
+		var a: Arena = saint_on()
+		var f: BossFight = a.boss
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+		B.wake_frozen(a, [p] as Array[Player])
+		var edge: Vector2 = f.room.floor_px().end
+		f.sim.pos = Vector2(edge.x + off.x, f.sim.home.y) if off.x > 0.0 else Vector2(f.sim.home.x, edge.y + off.y)
+		check(not f.room.holds(f.sim.pos), "call outside %s: it stands out of its room" % off)
+		f.hit(f.sim.hp_max / 2, p.get_instance_id())
+		f._call_corrupted()  # the tick its scatter lands (_check_call)
+		check_eq(kinds_of(a).get(&"bloated", 0), roundi(Config.BOSS2["phase2_adds"]), "call outside %s: its bloated ones come" % off)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(a.data, h.pos), "call outside %s: in its room where they can stand" % off)
 
 
 ## A saint in phase 2 with its pools, circles, a cross, a called bloated one swelling dead, a root's spit in the air, and what is not its own.
