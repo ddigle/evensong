@@ -156,10 +156,14 @@ static func _refusal(data: WorldData, rect: Rect2i, bodies: Array[Vector2], here
 	for r: Vector2 in reserved:
 		if px.intersects(Movement.feet_box(r)):
 			return WorldItems.WHY_RESERVED
-	var slots_why: String = _slots_refusal(data, rect, px, merchant)
+	# With him in place first: fine there is fine with his tile open too (an open tile only adds room), so the second walk round the nine
+	# slots is only for the places he may be in the way of (a carrier's ghost asks this several times a second).
+	var slots_why: String = _slots_refusal(data, rect, px, Walls.NO_CELL)
 	if not slots_why.is_empty():
-		return slots_why
-	if merchant != Walls.NO_CELL and not _slots_refusal(data, rect, px, Walls.NO_CELL).is_empty():
+		if merchant != Walls.NO_CELL:
+			slots_why = _slots_refusal(data, rect, px, merchant)
+		if not slots_why.is_empty():
+			return slots_why
 		# M8 review: only his waiting tile is in the way: allowed when he will have somewhere to go (he steps off at once).
 		var all: Array[Vector2] = bodies.duplicate()
 		all.append_array(heretics)

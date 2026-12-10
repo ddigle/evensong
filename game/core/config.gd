@@ -698,7 +698,9 @@ const GEAR_REPAIR_MATERIAL: Dictionary[StringName, StringName] = {
 ## PROVISIONAL (○ gameplay-design §5 "공유 창고: 제단 옆"; the size and the rule are not in the docs): a storage chest's
 ## slots, and whether it may only be put down with its whole footprint inside the altar's light (true: "next to the
 ## altar" read as "in its light"; every corner of every footprint tile inside the safe zone, the field rule
-## Farming.in_light). It stays where it is when the altar moves (its contents belong to the map, not to a player).
+## Farming.in_light) or, in a world with the start village, on free ground anywhere inside it (Storage.place_ok: the plaza's light holds
+## no other free ground in sight, ● R68 keeps the paths clear). It stays where it is when the altar moves (its contents belong to the map,
+## not to a player).
 const CHEST_SLOTS: int = 16
 const CHEST_ONLY_IN_LIGHT: bool = true
 
@@ -1599,7 +1601,7 @@ const SPREAD_GUARD_TIER: int = 1
 const ASH_SHRINE_HP: int = 60
 const ASH_SHRINE_LIGHT_RADIUS_PX: int = 32
 const ASH_SHRINE_LIGHT_ENERGY: float = 0.4
-## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile within this many tiles (none free: that zone has none).
+## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile (its ash first) within this many tiles (none free: that zone has none).
 const ASH_SHRINE_SEARCH_TILES: int = 4
 ## IMPL: the spread's own random streams (with the world seed and the source: no generator, arena, herd or boss stream moves), how long a
 ## newly crept tile shimmers (PurifyView), and how near the light's margin a crept tile is for the HUD's one-time note.

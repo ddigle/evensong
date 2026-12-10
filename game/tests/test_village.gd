@@ -4,17 +4,23 @@ extends "res://tests/base_test.gd"
 ## well (the person's choice), the rest of the generator off it; without it the world is unchanged. Its buildings and walls block walking
 ## and lines, its stream walking only; its floor is walkable but takes no field, and the altar lifted off its spot leaves the floor. The
 ## spawn slots on the plaza are standable and a player walks out of the village from each, a save or a world sent to a joiner (both
-## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only.
+## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only. A storage chest goes down on the village's free
+## ground, in sight. Nothing spawns in the strip by the stream nobody can walk to.
 
 const SEED: int = 4242
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 
 
 func run() -> Array[String]:
 	_check_generation()
 	_check_cells()
 	_check_altar_and_slots()
+	_check_chest()
+	_check_closed_strip()
+	_check_merchant_in_sight()
 	_check_round_trip()
 	await _check_view()
+	await _check_behind_main()
 	return failures
 
 
@@ -132,6 +138,22 @@ func _check_altar_and_slots() -> void:
 	check(not d.altar_rect.has_area(), "the altar is lifted")
 	check_eq(d.get_value(WorldData.Layer.PLACEABLE, home.position), WorldData.PLACEABLE_VILLAGE_FLOOR, "its spot is village floor again")
 	check_eq(AltarMove.place_refusal(d, home), "", "the altar may go back on its plaza")
+	# put down elsewhere, its old slots on the plaza stay free: a station (nothing takes one away) may not keep it from coming back
+	var away: Rect2i = Rect2i(Vector2i(88, 40), Config.ALTAR_FOOTPRINT)
+	check_eq(AltarMove.place_refusal(d, away), "", "the altar goes down outside the village")
+	for e: EditLog.WorldEdit in AltarMove.place_edits(away):
+		EditLog.apply_to_data(d, e)
+	d.refresh_altar_rect()
+	for row: Array in [[&"workbench", Vector2i(60, 50), WorldItems.WHY_RESERVED], [&"anvil", Vector2i(60, 43), Building.WHY_SEALS]]:
+		var id: StringName = row[0]
+		var at: Vector2i = row[1]
+		var inv: Inventory = Inventory.new()
+		inv.add(id, 1)
+		var why: String = WorldItems.WHY_REACH
+		for step: Vector2i in DungeonGen.STEPS:
+			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
+				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
+		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
 
 
 ## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the
@@ -178,6 +200,101 @@ func _check_walk_out(d: WorldData, feet: Array[Vector2]) -> void:
 	note("walk-out flood %d places, %d ms" % [queue.size(), Time.get_ticks_msec() - t0])
 
 
+## A storage chest at the altar's tier 0: one place at least in sight (not behind the chapel), also once a torch stands behind the chapel;
+## never on the village floor, nor outside both the village and the light.
+func _check_chest() -> void:
+	var d: WorldData = _village_world()
+	NewWorldsTest.put(d, Merchant.settle_edits(d))
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(63, 41), WorldData.PLACEABLE_TORCH)
+	var spot: Vector2i = NewWorldsTest.chest_spot(d, walk, NewWorldsTest.Sight.new(d))
+	check(spot != Walls.NO_CELL, "a storage chest goes down in sight in the start village (at %s)" % spot)
+	var r: Rect2i = Village.rect(d)
+	var on_floor: int = 0
+	var outside: int = 0
+	for y: int in range(r.position.y - 3, r.end.y + 3):
+		for x: int in range(r.position.x - 3, r.end.x + 3):
+			var c: Vector2i = Vector2i(x, y)
+			var rect: Rect2i = WorldItems.place_rect(WorldData.PLACEABLE_CHEST, c)
+			var inv: Inventory = Inventory.new()
+			inv.add(&"storage_chest", 1)
+			if not WorldItems.place(d, Arena.spawn_feet(c + Vector2i.DOWN), inv, 0, c).ok():
+				continue
+			outside += 0 if r.encloses(rect) else 1
+			for t: int in rect.size.x:
+				on_floor += 0 if d.get_value(WorldData.Layer.PLACEABLE, rect.position + Vector2i(t, 0)) == WorldData.PLACEABLE_NONE else 1
+	check_eq(on_floor, 0, "no chest on the village floor (R68)")
+	check_eq(outside, 0, "no chest past the village's edge, outside the light")
+
+
+## The grass between the stream and the east houses is closed on every side: neither the night's free spawns round a player on the plaza
+## nor the herd put anyone there.
+func _check_closed_strip() -> void:
+	var d: WorldData = _village_world()
+	var feet: Vector2 = AltarMove.slot_feet(d.altar_rect, d)[0]
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(feet))
+	var a: Arena = Arena.new()
+	a.setup(d, SEED)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, SEED, false)
+	var p: Player = Player.new()
+	p.setup(d, "paladin", feet)
+	var ps: Array[Player] = [p]
+	var alone: Array[Player] = []
+	var strip: int = 0
+	var herd_takes: int = 0
+	var r: Rect2i = Village.rect(d)
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if not walk.has(c) and Arena.terrain_can_stand(d, Arena.spawn_feet(c)):
+				strip += 1
+				herd_takes += 1 if herd.spawn_ok(Arena.spawn_feet(c), alone) else 0
+	check(strip > 10, "the village has a closed strip (%d tiles)" % strip)
+	check_eq(herd_takes, 0, "no creature is put in it")
+	var came: int = 0
+	var shut_in: int = 0
+	for i: int in 1500:
+		var h: HereticSim = a._try_spawn_free(ps)
+		if h != null:
+			came += 1
+			shut_in += 0 if walk.has(Aim.feet_cell(h.pos)) else 1
+		a.heretics.clear()
+	check(came > 1000 and shut_in == 0, "no heretic of the night is put in it (%d of %d)" % [shut_in, came])
+	p.free()
+
+
+## Wherever the altar may go on the village's meadow and just round it, the merchant goes to a tile where he is seen: not under the oak, not
+## behind a house or a tree (he did, wholly, for 16 places).
+func _check_merchant_in_sight() -> void:
+	var d: WorldData = _village_world()
+	NewWorldsTest.put(d, Merchant.settle_edits(d))
+	check_eq(Merchant.tile_of(d), Vector2i(66, 48), "at the start he stands where he did")
+	var sight: NewWorldsTest.Sight = NewWorldsTest.Sight.new(d)
+	NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+	d.refresh_altar_rect()
+	var tried: int = 0
+	var hidden: PackedStringArray = []
+	var places: Array[Vector2i] = [Vector2i(49, 35), Vector2i(50, 34), Vector2i(48, 36), Vector2i(52, 34)]
+	var r: Rect2i = Village.rect(d).grow(2)
+	for y: int in range(r.position.y, r.end.y, 3):
+		for x: int in range(r.position.x, r.end.x, 3):
+			places.append(Vector2i(x, y))
+	for at: Vector2i in places:
+		var rect: Rect2i = Rect2i(at, Config.ALTAR_FOOTPRINT)
+		if not AltarMove.place_refusal(d, rect).is_empty():
+			continue
+		tried += 1
+		NewWorldsTest.put(d, AltarMove.place_edits(rect))
+		d.refresh_altar_rect()
+		var to: Vector2i = Merchant.target(d)
+		if to == Walls.NO_CELL or sight.hidden_body(Merchant.feet_of(to)) > 0.5:
+			hidden.append("altar %s: he at %s" % [at, to])
+		NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+		d.refresh_altar_rect()
+	check(tried > 12 and hidden.is_empty(), "the merchant is in sight for each of %d altar places: %s" % [tried, hidden.slice(0, 6)])
+
+
 func _check_round_trip() -> void:
 	var d: WorldData = _village_world()
 	var back: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
@@ -202,6 +319,81 @@ func _check_view() -> void:
 	for e2: EditLog.WorldEdit in AltarMove.place_edits(home):
 		w.apply_edit(e2)
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
+	_check_behind(w)
 	w.load_data(SurfaceGen.generate(SEED))
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
+
+
+## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village
+## hides a body or a bag from someone standing on it or beside it.
+func _check_behind(w: GameWorld) -> void:
+	var oak: Sprite2D = w.entities.get_node(^"Village_oak") as Sprite2D
+	var chapel: Sprite2D = w.entities.get_node(^"Village_chapel") as Sprite2D
+	var under: Vector2 = Arena.spawn_feet(Vector2i(56, 38))
+	for i: int in 30:
+		w.village.show_behind(under)
+	check(is_equal_approx(oak.modulate.a, VillageView.BEHIND_ALPHA) and chapel.modulate.a == 1.0, "under its crown the oak turns see-through, the chapel stays")
+	for i: int in 30:
+		w.village.show_behind(AltarMove.slot_feet(w.data.altar_rect, w.data)[0])
+	check(oak.modulate.a == 1.0 and chapel.modulate.a == 1.0, "on the plaza both are whole")
+	var pieces: Dictionary[Sprite2D, NewWorldsTest.Sight.Piece] = {}
+	for s: Node2D in w.village.standing:
+		var sp: Sprite2D = s as Sprite2D
+		var p: NewWorldsTest.Sight.Piece = NewWorldsTest.Sight.Piece.new()
+		p.image = NewWorldsTest.Sight.image_of(sp.texture)
+		p.at = Vector2i((sp.position + sp.offset).round())
+		pieces[sp] = p
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(w.data, Aim.feet_cell(AltarMove.slot_feet(w.data.altar_rect, w.data)[0]))
+	var hidden: int = 0
+	var still: PackedStringArray = []
+	for c: Vector2i in walk:
+		if not Village.rect(w.data).has_point(c):
+			continue
+		var box: Rect2i = Rect2i(Vector2i(Arena.spawn_feet(c)) - Vector2i(5, 12), Vector2i(10, 12))  # a bag, or a body's lower half
+		hidden += 1 if _covered(box, pieces, Vector2.INF) else 0
+		for step: Vector2i in [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			if walk.has(c + step) and _covered(box, pieces, Arena.spawn_feet(c + step)):
+				still.append("%s from %s" % [c, c + step])
+	check(hidden > 40 and still.is_empty(), "%d tiles lie behind a building or the oak; hidden from beside them: %s" % [hidden, still.slice(0, 5)])
+
+
+## The same in the running game (Main's tick asks the view): a new game in the new set, the player under the oak, then back on the plaza.
+func _check_behind_main() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var oak: Sprite2D = main.world.entities.get_node_or_null(^"Village_oak") as Sprite2D
+	if check(oak != null and main.player != null, "a new game in the new set starts in the village"):
+		main.player.local_input = false
+		var home: Vector2 = main.player.sim_position
+		for row: Array in [[Arena.spawn_feet(Vector2i(56, 38)), VillageView.BEHIND_ALPHA], [home, 1.0]]:
+			var feet: Vector2 = row[0]
+			var alpha: float = row[1]
+			main.player.teleport(feet)
+			for i: int in 30:
+				main._physics_process(1.0 / 60.0)
+			check(is_equal_approx(oak.modulate.a, alpha), "the game's tick shows him behind the oak: its alpha %.2f at %s, not %.2f" % [oak.modulate.a, feet, alpha])
+	main.queue_free()
+	await await_frames(1)
+	ArtStyle.fable = was
+
+
+## Whether the pieces in front of px box `box` cover it wholly, those that let a player with his feet at `feet` see through left out.
+static func _covered(box: Rect2i, pieces: Dictionary[Sprite2D, NewWorldsTest.Sight.Piece], feet: Vector2) -> bool:
+	var front: Array[NewWorldsTest.Sight.Piece] = []
+	for sp: Sprite2D in pieces:
+		if sp.position.y > box.end.y and Rect2i(pieces[sp].at, pieces[sp].image.get_size()).intersects(box) \
+				and (feet == Vector2.INF or not VillageView.hides(sp, feet)):
+			front.append(pieces[sp])
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var over: bool = false
+			for p: NewWorldsTest.Sight.Piece in front:
+				over = over or p.covers(Vector2i(x, y))
+			if not over:
+				return false
+	return true
