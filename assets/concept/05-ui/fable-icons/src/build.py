@@ -25,7 +25,7 @@ PIECES = REPO / "assets" / "concept" / "04-env" / "fable-stations"
 S = 16
 
 # Item ids in ItemDB table order (game/items/item_db.gd), each with where its icon comes from:
-#   "piece"       = drawn with the build piece itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
+#   "piece"       = drawn with the thing that is put down itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
@@ -37,7 +37,7 @@ ICONS = {
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
     "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
-    "torch": "a31", "holy_light": "b14",
+    "torch": "piece", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "a25", "potion_poison": "a26",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",

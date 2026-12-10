@@ -98,17 +98,23 @@ def top_stones():
     return s
 
 
+# The front is a step under the floor's stones: inside a house the north wall's front stands right above the floor, and in the same stones the two
+# ran into each other at 1x. Its joints and its plinth lie between the north star's darkest stones.
+FRONT_JOINT = rgb("413334")
+PLINTH, PLINTH_DARK = rgb("5f504e"), rgb("4a3c3c")
+
+
 def face_stones():
     rng = random.Random(5)
-    s = Stone(PW, 24, ST[1])
+    s = Stone(PW, 24, FRONT_JOINT)
     for y, h, xs in ((1, 4, [0, 9, 17, 28, 37]), (5, 5, [4, 14, 23, 33, 43]), (10, 4, [0, 8, 19, 29, 39])):
-        s.course(y, h, xs, rng, lambda r: (ST[3], ST[4], ST[2]) if r.random() < 0.8 else (ST[4], ST[5], ST[3]))
+        s.course(y, h, xs, rng, lambda r: (ST[2], ST[3], ST[1]) if r.random() < 0.8 else (ST[3], ST[4], ST[2]))
     for x in range(PW):
-        s.put(x, 14, ST[5] if x in (6, 7, 8, 21, 22, 34, 35, 36, 37) else ST[4])  # the plinth's ledge
-        s.put(x, 15, ST[1])
+        s.put(x, 14, ST[4] if x in (6, 7, 8, 21, 22, 34, 35, 36, 37) else ST[3])  # the plinth's ledge
+        s.put(x, 15, FRONT_JOINT)
         s.put(x, 23, OUTL)
     for y, h, xs in ((16, 4, [3, 13, 26, 38]), (20, 4, [8, 20, 32, 45])):
-        s.course(y, h, xs, rng, lambda r: (ST[2], ST[3], ST[1]))
+        s.course(y, h, xs, rng, lambda r: (PLINTH, ST[2], PLINTH_DARK))
     for x in range(PW):
         s.put(x, 23, OUTL)
     return s
@@ -232,13 +238,13 @@ def face_tile(stones, left, right, phase):
     im = cut(stones, phase, 0, 24)
     if right:
         for y in range(1, 23):
-            im.putpixel((T - 2, y), solid(ST[2] if y < 14 else ST[1]))
+            im.putpixel((T - 2, y), solid(ST[1] if y < 14 else PLINTH_DARK))
     return ends(im, left, right)
 
 
 # The door: planks with two iron straps and a ring under a low stone arch, like the chapel's. L M N G D = stone from light to
 # dark, O the outline, a..f = wood from dark to light, r s = the iron straps, R the ring, . = see-through, : = the doorway's shadow.
-DOOR_COL = {"O": OUTL, "L": ST[5], "M": ST[4], "N": ST[3], "G": ST[2], "D": ST[1], "a": WD[0], "b": WD[1], "c": WD[2], "d": WD[3], "e": WD[4],
+DOOR_COL = {"O": OUTL, "L": ST[5], "M": ST[4], "N": ST[3], "G": ST[2], "D": FRONT_JOINT, "a": WD[0], "b": WD[1], "c": WD[2], "d": WD[3], "e": WD[4],
             "f": WD[5], "r": ST[2], "s": ST[1], "R": ST[5]}
 DOOR_CLOSED = """
 DDDDDDDDDDDDDDDD

@@ -87,8 +87,8 @@ const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_CHEST: [CHEST, 25, "StorageChest"],
 }
 ## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lanterns and sack (assets/concept/04-env/fable-stations, its src/build.py).
-## The footprints and the bottom row's place are the old ones; the canvas is 48x48 (the old one 48x32, the anvil's 32x32): the copper still,
-## the cloth's candle and the raised lid stand taller than the old pictures.
+## The footprints and the bottom row's place are the old ones; the canvas is 48x48 for all (the old one 48x32, the anvil's 32x32). Every picture,
+## the open chest too, is at most 29 px tall, so a player right behind it (about 17 px) stays in sight.
 const FABLE_BOTTOM_ROW: int = 45
 const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 	WorldData.PLACEABLE_ALCHEMY: preload("res://art/fable/stations/alchemy_table_f01.png"),
@@ -97,7 +97,7 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 	WorldData.PLACEABLE_RELIC: preload("res://art/fable/stations/relic_bench_f01.png"),
 	WorldData.PLACEABLE_CHEST: preload("res://art/fable/stations/storage_chest_f01.png"),
 }
-## The chest with its lid up (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
+## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
 const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")
 const FABLE_RELIC_FLAME_AT: Vector2i = Vector2i(36, 12)
 const FABLE_LANTERN: Texture2D = preload("res://art/fable/stations/lantern_f01.png")

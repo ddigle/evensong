@@ -98,8 +98,32 @@ def relic_bench():
     return stand(drop_rows(im, {29, 30, 33}))
 
 
+# The drawn still stood 20 px high and hid whoever was behind the table's left half: a squat one in its place, no higher than the bottles, in red
+# copper instead of the wood's and the hair's brown. From column 6, row 16; v and w are the table's top behind it, f H i the flask's neck.
+STILL = """
+.....OOO..........
+....OhamOOOOOOOOO.
+....OamnaaaaaammnO
+OOOOOmmnOOOOOOOaaO
+wwOaaammnnOwwwOffO
+wOaHhaammmnOwwOiiO
+wOahhaammmnOwwOHfO
+vOaaaammmnnOvOffff
+wOnnnnnnnneOO.....
+wOmammmmnneOO.....
+wvOmmmnnneOwO.....
+wwvOnnneeOwwvO....
+wwwvOOOOOvwwwvOOOO
+"""
+STILL_COL = {"O": OUTL, "H": rgb("e8d3ab"), "h": rgb("e99e4d"), "a": rgb("d7804e"), "m": rgb("bf5e3d"), "n": rgb("8a4032"), "e": rgb("582e26"),
+             "w": rgb("ae7344"), "v": rgb("734430"), "f": rgb("b9c6bd"), "i": rgb("9c948c")}
+
+
 def alchemy_table():
-    return stand(drop_rows(snap(raw("a7"), RED), {26, 41}))
+    im = stand(drop_rows(snap(raw("a7"), RED), {26, 41}))
+    im.paste((0, 0, 0, 0), (7, 0, 24, 19))
+    stamp(im, 6, 16, STILL.strip("\n").split("\n"), STILL_COL)
+    return stand(drop_rows(im, {32, 44}))      # as high as the relic bench: the front board and the legs a row shorter
 
 
 def chest_parts():
@@ -122,11 +146,13 @@ def chest():
 
 
 def chest_open():
-    """The same box, pixel for pixel, with a12's goods and raised lid behind it (a12 is 3 px narrower: its middle column is repeated)."""
+    """The same box, pixel for pixel, with a12's goods and raised lid behind it (a12 is 3 px narrower: its middle column is repeated). The lid
+    lies far back (7 of its 17 rows) and the goods sit behind the front rim, so the picture is only 2 px taller than the shut chest: whoever
+    opens it from the north stays in sight (with the lid as drawn, 13 px taller, the player was gone)."""
     box = chest_parts()[1]
     im = snap(raw("a12"), RED)
-    lid = drop_rows(widen(im.crop((0, 5, 45, 22)), 24, 3), {9, 10, 13})
-    inside = widen(im.crop((0, 22, 45, 35)), 24, 3)
+    lid = drop_rows(widen(im.crop((0, 5, 45, 22)), 24, 3), {4, 5, 6, 8, 9, 10, 11, 13, 14, 15})
+    inside = drop_rows(widen(im.crop((0, 22, 45, 35)), 24, 3), {1, 8, 9, 10})
     return stand(stack(lid, inside, box))
 
 
@@ -170,6 +196,20 @@ def emissive(im, box):
     return out
 
 
+def grounded(im):
+    """The bottom row closed with the outline, and the dark pixels of the silhouette in its colour (drawn open, or in brown, on the post and the
+    sack)."""
+    out = im.copy()
+    bottom = im.getbbox()[3] - 1
+    for y in range(im.height):
+        for x in range(im.width):
+            c = im.getpixel((x, y))
+            edge = any(im.getpixel((x + dx, y + dy))[3] == 0 for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1))) if c[3] else False
+            if c[3] and (y == bottom or edge and luma(c) < 50):
+                out.putpixel((x, y), solid(OUTL))
+    return out
+
+
 def small():
     lantern = glass(stand(snap(raw("b0")), (24, 24), 21), (8, 10, 16, 19))
     save(lantern, "lantern_f01.png")
@@ -177,10 +217,10 @@ def small():
     post = raw("a15")
     box = post.getbbox()
     post.paste((0, 0, 0, 0), (0, box[3] - 1, 48, box[3]))  # one stray pixel under the stone foot
-    post = glass(stand(snap(post), (32, 48), 46), (12, 9, 20, 18))
+    post = grounded(glass(stand(snap(post), (32, 48), 46), (12, 9, 20, 18)))
     save(post, "lantern_post_f01.png")
     save(emissive(post, (12, 9, 20, 18)), "lantern_post_f01_emissive.png")
-    save(stand(snap(raw("b10"), pal=[c for c in THINGS if c not in GREYS] + BURLAP), (24, 24), 20), "sack_f01.png")
+    save(grounded(stand(snap(raw("b10"), pal=[c for c in THINGS if c not in GREYS] + BURLAP), (24, 24), 20)), "sack_f01.png")
 
 
 def main():

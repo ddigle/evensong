@@ -59,7 +59,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | seed_buff | a28 | cb6e8dc6-bcfb-4a0e-968d-36ac13f844e6 | a small paper seed packet with a picture of an orange flower on its front |
 | seed_poison | a29 | eb744f99-c4f1-43aa-9ace-edc63688abb9 | a small paper seed packet with a picture of a mustard-yellow leaf on its front |
 | holy_water | c43 | 28dc9168-930a-4aac-a99e-5e8ae36746b4 | a tall thin vial of shining blessed water, pale blue, gold top, outlined |
-| torch | a31 | c7b1c2ea-98cb-48fc-adf9-71f99753bf6e | a small iron ground lantern with a warm glowing candle flame inside |
+| torch (지금은 안 씀, 아래) | a31 | c7b1c2ea-98cb-48fc-adf9-71f99753bf6e | a small iron ground lantern with a warm glowing candle flame inside |
 | alchemy_table | a32 | 1b4fd271-a4a4-40d1-a666-d48043302c6f | a small wooden table with three potion bottles on top: red, orange and yellow |
 | workbench | b22 | 00de8e47-6de0-4fc9-8016-48f455673cdd | a small wooden carpenter's workbench with a saw on top, four legs, outlined |
 | anvil | b24 | 0b5bbc72-4340-41f5-a8f0-80ecab52ee21 | a grey iron blacksmith's anvil on a wooden block, outlined |
@@ -78,7 +78,7 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 - 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
 - 1단계 무기 5종(`*_t1`): 기본 무기 아이콘에서 build.py `tier1()`이 만든다. 나무를 쇠 회색으로, 쇠를 한 단계 밝게, 왼쪽 위에 금 마름모 표식(5x5, 기존 세트의 금 표식 자리). 성광은 나무·쇠가 없어 금빛만 한 단계 밝게
 
-건설 조각 4종(`stone_wall`, `door`, `stone_floor`, `lantern`)은 2026-12-11에 놓이는 그림과 같은 색으로 다시 찍은 `../../04-env/fable-stations/icon_<id>_f01.png`으로 바꿨다(생성 없음, 그 폴더의 `src/icons.py`). `contact_f01.png`과 `ingame_*`은 바꾸기 전 그림이다
+건설 조각 4종(`stone_wall`, `door`, `stone_floor`, `lantern`)과 놓는 랜턴(`torch`)은 2026-12-11에 놓이는 그림과 같은 색으로 다시 찍은 `../../04-env/fable-stations/icon_<id>_f01.png`으로 바꿨다(생성 없음, 그 폴더의 `src/icons.py`). `contact_f01.png`과 `ingame_*`은 바꾸기 전 그림이다
 
 ## 3. build.py가 고친 것
 

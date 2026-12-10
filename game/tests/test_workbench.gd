@@ -37,6 +37,8 @@ const STATION_ITEM: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic_bench"}
 const KIND_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH: &"workbench",
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic"}
+## 2-3: a new set's picture this tall on its 16 px deep footprint leaves the head of a player (about 17 px) right behind it in sight.
+const FABLE_TALLEST: int = 30
 
 var _nodes: Array[Node] = []
 
@@ -419,7 +421,8 @@ func _check_drawn() -> void:
 
 ## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lantern, post and sack stand where the old ones do: centred, the opaque
 ## bottom row on the footprint's last pixel row (the small ones: on the old picture's row), no wider than the footprint; the candle's flame
-## sits on its wick; the lamps glow inside their glass; the open chest is the same box under a raised lid.
+## sits on its wick; the lamps glow inside their glass; the open chest is the same box under a raised lid. None, the open chest too, is so
+## tall that it hides a player right behind it (FABLE_TALLEST).
 func _check_fable_drawn() -> void:
 	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true  # before the world is drawn (ArtStyle)
@@ -443,6 +446,7 @@ func _check_fable_drawn() -> void:
 		check_eq(box.end.y, px.end.y, "fable: %s: opaque bottom row on the footprint's last row" % what)
 		check(box.position.x >= px.position.x and box.end.x <= px.end.x, "fable: %s: inside its footprint's width (%s in %s)" % [what, box, px])
 		check_eq(node.position, FixtureView.foot_of(rect), "fable: %s sorted as before" % what)
+		check(box.size.y <= FABLE_TALLEST, "fable: %s: whoever stands behind it stays in sight (%d px tall)" % [what, box.size.y])
 		if p == WorldData.PLACEABLE_RELIC:
 			var flame: Sprite2D = node.get_node(^"Flame") as Sprite2D
 			var base: Vector2i = Vector2i(flame.position - sprite.position) + Vector2i(1, FixtureView.SMALL_FLAME.get_height() - 1)
@@ -452,6 +456,8 @@ func _check_fable_drawn() -> void:
 			world.fixtures.show_chest_open(rect)
 			var open: Sprite2D = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
 			check(open.texture == FixtureView.FABLE_CHEST_OPEN, "fable: the open chest")
+			var tall: int = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image()).get_used_rect().size.y
+			check(tall <= FABLE_TALLEST, "fable: whoever opens the chest from behind stays in sight (%d px tall)" % tall)
 			var a: Image = LightGen.to_rgba8(FixtureView.FABLE_FURNITURE[p].get_image())
 			var b: Image = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image())
 			var rows: Rect2i = Rect2i(0, FixtureView.FABLE_BOTTOM_ROW - 11, a.get_width(), 12)
