@@ -673,6 +673,7 @@ func _check_main() -> void:
 			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
 	await _check_bag_clicks(main)
+	_check_repair_twice(main)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
@@ -735,6 +736,45 @@ func _check_bag_clicks(main: Main) -> void:
 	main.net.role = role
 	p.local_input = false
 	main.toggle_tab()
+	inv.clear()
+	inv.load_state(kept, was)
+
+
+## The anvil's panel: a repair done, the same press or click again meets the same row (nothing to repair), not the row that moved up.
+func _check_repair_twice(main: Main) -> void:
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	for next: StringName in [&"repair_pickaxe_t1", &"armor_rare"]:
+		inv.clear()
+		for pair: Array in [[&"sword_t1", 1], [&"ingot_iron", 10]] + ([[&"pickaxe_t1", 1]] if next == &"repair_pickaxe_t1" else [[&"rare_essence", 3], [&"hide_fine", 2]]):
+			var id: StringName = pair[0]
+			var n: int = pair[1]
+			inv.add(id, n)
+		for i: int in inv.size():
+			if inv.stack_at(i) != null and inv.stack_at(i).durability > 0:
+				inv.stack_at(i).durability = 3
+		main.open_crafting(at)
+		var panel: CraftingPanel = main.hud.crafting
+		var row: int = panel.recipes.find(Crafting.recipe(&"repair_sword_t1"))
+		if not check(row >= 0 and panel.recipes.size() > row + 1 and panel.recipes[row + 1].id == next, "%s: the row under the sword's repair (%s)" % [next, panel.recipes.map(func(r: Crafting.Recipe) -> StringName: return r.id)]):
+			main.close_crafting()
+			continue
+		var point: Vector2 = Vector2(panel.output_slot(row)) + Vector2(4, 4)
+		panel.click_at(point)
+		check(inv.count_of(&"ingot_iron") == 8 and Gear.most_worn(inv, &"sword_t1") == null, "%s: the sword repaired for two ingots" % next)
+		panel.click_at(point)
+		main.craft_row(panel.selected)
+		check(panel.selected_recipe() == Crafting.recipe(&"repair_sword_t1") and inv.count_of(&"ingot_iron") == 8, "%s: again, a click and a key: still the sword's row, nothing spent" % next)
+		check(inv.count_of(&"rare_essence") == (0 if next == &"repair_pickaxe_t1" else 3), "%s: the essence kept" % next)
+		main.close_crafting()
+		main.open_crafting(at)
+		check(not panel.recipes.has(Crafting.recipe(&"repair_sword_t1")), "%s: opened again: no row for a whole sword" % next)
+		main.close_crafting()
 	inv.clear()
 	inv.load_state(kept, was)
 
