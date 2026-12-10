@@ -26,12 +26,15 @@ extends RefCounted
 ##           "context" = [above NW, above NE, below SW, below SE], 255 = any, from the JSON pattern_4x4)
 ##   10      inner variants          tiles_dungeon_v02_var.png (floor x3, wall top x2)
 ## 2-3 (R75): build_dungeon(true) makes the same from the second dungeon's new-set files (res://art/fable/dungeon2/, the same tiles in the
-## same places), saved as DUNGEON2_FABLE_PATH (CaveView.tileset_path).
+## same places), saved as DUNGEON2_FABLE_PATH (CaveView.tileset_path). The first dungeon's own new set (res://art/fable/dungeon1/,
+## build_cave(DUNGEON1_FABLE_PATH)) has the same 25 + 5 tiles in the same places too, and below them one tile for each of the 15 corner
+## keys the old set lacks (mined walls make them), so it draws every key a cave can have (DUNGEON_FILES lists each set's files).
 
 const ART_DIR: String = "res://art/tiles/"
 const SURFACE_PATH: String = "res://world/tilesets/surface.tres"
 const SURFACE_FABLE_PATH: String = "res://world/tilesets/surface_fable.tres"
 const DUNGEON_PATH: String = "res://world/tilesets/dungeon.tres"
+const DUNGEON1_FABLE_PATH: String = "res://world/tilesets/dungeon1_fable.tres"
 const DUNGEON2_FABLE_PATH: String = "res://world/tilesets/dungeon2_fable.tres"
 const DATA_CORNERS: String = "corners"
 const DATA_NAME: String = "name"
@@ -39,10 +42,17 @@ const DATA_CONTEXT: String = "context"
 const DUNGEON_PNG: String = "tiles_dungeon_v02.png"
 const DUNGEON_JSON: String = "tiles_dungeon_v01.json"
 const DUNGEON_VARIANTS_PNG: String = "tiles_dungeon_v02_var.png"
+const DUNGEON1_DIR: String = ArtStyle.DIR + "dungeon1/"
 const DUNGEON2_DIR: String = ArtStyle.DIR + "dungeon2/"
 const DUNGEON2_PNG: String = "tiles_dungeon2_f01.png"
 const DUNGEON2_JSON: String = "tiles_dungeon2_f01.json"
 const DUNGEON2_VARIANTS_PNG: String = "tiles_dungeon2_f01_var.png"
+## Cliff TileSet -> its files [folder, tiles, their corners and places, inner variants].
+const DUNGEON_FILES: Dictionary[String, Array] = {
+	DUNGEON_PATH: [ART_DIR, DUNGEON_PNG, DUNGEON_JSON, DUNGEON_VARIANTS_PNG],
+	DUNGEON1_FABLE_PATH: [DUNGEON1_DIR, "tiles_dungeon1_f01.png", "tiles_dungeon1_f01.json", "tiles_dungeon1_f01_var.png"],
+	DUNGEON2_FABLE_PATH: [DUNGEON2_DIR, DUNGEON2_PNG, DUNGEON2_JSON, DUNGEON2_VARIANTS_PNG],
+}
 ## Corner values of the variant tiles in tiles_dungeon_v02_var.png, left to right.
 const DUNGEON_VARIANT_CORNERS: PackedInt32Array = [Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_WALL, Walls.V_WALL]
 const SRC_DUNGEON: int = 0
@@ -187,7 +197,13 @@ static func build_surface(fable: bool = false) -> TileSet:
 
 ## The dungeon TileSet (M3a): the cliff set with corner and context data, and the inner variants. `second`: the second dungeon's new set.
 static func build_dungeon(second: bool = false) -> TileSet:
-	var dir: String = DUNGEON2_DIR if second else ART_DIR
+	return build_cave(DUNGEON2_FABLE_PATH if second else DUNGEON_PATH)
+
+
+## The cliff TileSet saved as `path` (a key of DUNGEON_FILES).
+static func build_cave(path: String) -> TileSet:
+	var files: PackedStringArray = PackedStringArray(DUNGEON_FILES[path])
+	var dir: String = files[0]
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
 	for layer: Array in [[DATA_CORNERS, TYPE_PACKED_BYTE_ARRAY], [DATA_NAME, TYPE_STRING], [DATA_CONTEXT, TYPE_PACKED_BYTE_ARRAY]]:
@@ -197,9 +213,9 @@ static func build_dungeon(second: bool = false) -> TileSet:
 		ts.set_custom_data_layer_name(ts.get_custom_data_layers_count() - 1, layer_name)
 		ts.set_custom_data_layer_type(ts.get_custom_data_layers_count() - 1, layer_type)
 	var cliff_map: Dictionary[String, int] = {"lower": Walls.V_FLOOR, "upper": Walls.V_WALL, "transition": Walls.V_FACE}
-	var texture: Texture2D = _load_texture(DUNGEON2_PNG if second else DUNGEON_PNG, dir)
-	var variants: Texture2D = _load_texture(DUNGEON2_VARIANTS_PNG if second else DUNGEON_VARIANTS_PNG, dir)
-	var tiles: Array[WangTileInfo] = read_pixellab(dir + (DUNGEON2_JSON if second else DUNGEON_JSON), cliff_map)
+	var texture: Texture2D = _load_texture(files[1], dir)
+	var variants: Texture2D = _load_texture(files[3], dir)
+	var tiles: Array[WangTileInfo] = read_pixellab(dir + files[2], cliff_map)
 	if texture == null or variants == null or tiles.is_empty():
 		return null
 	var source: TileSetAtlasSource = _new_atlas(ts, SRC_DUNGEON, texture, "cliff_dungeon")

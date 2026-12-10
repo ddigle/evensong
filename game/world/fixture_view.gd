@@ -78,6 +78,26 @@ const HERETIC_FLAME_SMALL_EMISSIVE: Texture2D = preload("res://art/env/flame_her
 const SHRINE_FLAMES: Array[Array] = [[true, Vector2i(3, 22), "FlameLeft"], [true, Vector2i(37, 22), "FlameRight"],
 	[false, Vector2i(21, 3), "FlameTop"]]
 const SHRINE_LIGHT_AT: Vector2i = Vector2i(24, 26)
+## The new set's dungeon fixtures (ArtStyle.fable; assets/concept/04-env/fable-dungeon1, its src/build.py): the shrine standing and broken,
+## its flames, the wall torch and its flame, and the way out of each dungeon. The old pictures' canvases, bottom rows and frames (5: 4
+## looped + the ember); only the torch's flame is wider (8x12, was 6x10). Measured in build.py: a looped flame's lower part is the same in
+## every frame.
+const FABLE_SHRINE: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_f01.png")
+const FABLE_SHRINE_BROKEN: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_broken_f01.png")
+const FABLE_HERETIC_FLAME_LARGE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_large_f01.png")
+const FABLE_HERETIC_FLAME_LARGE_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_large_f01_emissive.png")
+const FABLE_HERETIC_FLAME_SMALL: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01.png")
+const FABLE_HERETIC_FLAME_SMALL_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01_emissive.png")
+## SHRINE_FLAMES for the new picture: in its two stone bowls and between the skull's horns.
+const FABLE_SHRINE_FLAMES: Array[Array] = [[true, Vector2i(5, 16), "FlameLeft"], [true, Vector2i(36, 16), "FlameRight"],
+	[false, Vector2i(22, 8), "FlameTop"]]
+const FABLE_WALL_TORCH: Texture2D = preload("res://art/fable/dungeon1/wall_torch_f01.png")
+const FABLE_FLAME: Texture2D = preload("res://art/fable/dungeon1/flame_torch_f01.png")
+const FABLE_FLAME_AT: Vector2i = Vector2i(12, 1)
+const FABLE_EXITS: Dictionary[int, Texture2D] = {
+	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/exit_f01.png"),
+	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/exit2_f01.png"),
+}
 ## Placeable -> [picture, opaque bottom row, node name prefix] (the alchemy table's row is M6a's).
 const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_ALCHEMY: [TABLE, TABLE_BOTTOM_ROW, "AlchemyTable"],
@@ -184,8 +204,8 @@ var chest_open: Rect2i = Rect2i()
 
 static var _glows: Dictionary[Texture2D, ImageTexture] = {}
 static var _unshaded: CanvasItemMaterial
-## M12a: the heretic flames' glowing pixels (large, small).
-static var _heretic_glows: Dictionary[bool, ImageTexture] = {}
+## M12a: the heretic flames' glowing pixels, by flame strip (large, small; each picture set's own).
+static var _heretic_glows: Dictionary[Texture2D, ImageTexture] = {}
 ## 2-3: the small shrine's fire pixels (standing, cracked).
 static var _ash_glows: Dictionary[bool, ImageTexture] = {}
 ## M7b: trees being shaken (tile -> the msec the shake started).
@@ -524,8 +544,8 @@ static func foot_of(rect: Rect2i) -> Vector2:
 
 ## 2-3 (● R70 새 화풍, ArtStyle.fable): the front-village dungeon entrance (assets/concept/04-env/fable-structures entrance_f01: the
 ## arch with its steps drawn in, on the fable ash ramp; 48x48 with its opaque bottom row 42 like dungeon_entrance_v02, so arch_origin
-## places it) and its ash-dust decal (entrance_debris_f01, the entrance picture's top-left at FABLE_DEBRIS_AT in it). The dungeon's exit
-## keeps the old arch.
+## places it) and its ash-dust decal (entrance_debris_f01, the entrance picture's top-left at FABLE_DEBRIS_AT in it). The way out below
+## is the same arch with its steps going up (FABLE_EXITS).
 const FABLE_ENTRANCE: Texture2D = preload("res://art/fable/entrance_f01.png")
 const FABLE_DEBRIS: Texture2D = preload("res://art/fable/entrance_debris_f01.png")
 const FABLE_DEBRIS_AT: Vector2i = Vector2i(24, -12)
@@ -642,6 +662,9 @@ func _add_exit(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Exit", foot)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE + 2)
+	if ArtStyle.fable:
+		_sprite(n, FABLE_EXITS[data.map_id], Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
+		return
 	_sprite(n, ARCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 	var up: Sprite2D = _sprite(n, STAIRS, Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD)
 	up.name = &"StairsUp"
@@ -660,15 +683,15 @@ func _add_shrine(rect: Rect2i) -> void:
 	var n: Node2D = _node(rect.position, "Shrine", foot)
 	n.set_meta(&"shrine_rect", rect)
 	var origin: Vector2i = shrine_origin(rect)
-	_sprite(n, SHRINE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
-	for i: int in SHRINE_FLAMES.size():
-		var spec: Array = SHRINE_FLAMES[i]  # M12a: its demon-orange fire while it stands
+	_sprite(n, FABLE_SHRINE if ArtStyle.fable else SHRINE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	var flames: Array[Array] = FABLE_SHRINE_FLAMES if ArtStyle.fable else SHRINE_FLAMES
+	for i: int in flames.size():
+		var spec: Array = flames[i]  # M12a: its demon-orange fire while it stands
 		var large: bool = spec[0]
 		var at: Vector2i = spec[1]
 		var flame_name: String = spec[2]
 		var phase: int = posmod(rect.position.x * 7 + rect.position.y * 3 + i * 2, FLAME_LOOP)
-		var f: Sprite2D = _sprite(n, HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL, Vector2(origin + at), foot,
-			Config.LIGHT_LAYER_WORLD)
+		var f: Sprite2D = _sprite(n, heretic_flame(large), Vector2(origin + at), foot, Config.LIGHT_LAYER_WORLD)
 		f.name = StringName(flame_name)
 		f.hframes = FLAME_FRAMES
 		f.set_meta(&"phase", phase)
@@ -686,27 +709,45 @@ func _add_shrine(rect: Rect2i) -> void:
 	n.add_child(l)
 
 
+## A heretic flame strip of the current picture set.
+static func heretic_flame(large: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_HERETIC_FLAME_LARGE if large else FABLE_HERETIC_FLAME_SMALL
+	return HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL
+
+
+static func _heretic_flame_mask(large: bool) -> Texture2D:
+	if ArtStyle.fable:
+		return FABLE_HERETIC_FLAME_LARGE_EMISSIVE if large else FABLE_HERETIC_FLAME_SMALL_EMISSIVE
+	return HERETIC_FLAME_LARGE_EMISSIVE if large else HERETIC_FLAME_SMALL_EMISSIVE
+
+
 ## M12a: a heretic flame strip's glowing pixels (its _emissive mask's opaque pixels, the flame's own colours), the same 5-frame layout:
 ## drawn unshaded over the flame so the fire glows in the dark dungeon (like the lanterns' glow_texture).
 static func heretic_glow_texture(large: bool) -> ImageTexture:
-	if not _heretic_glows.has(large):
-		var lit: Image = LightGen.to_rgba8((HERETIC_FLAME_LARGE if large else HERETIC_FLAME_SMALL).get_image())
-		var em: Image = LightGen.to_rgba8((HERETIC_FLAME_LARGE_EMISSIVE if large else HERETIC_FLAME_SMALL_EMISSIVE).get_image())
+	var strip: Texture2D = heretic_flame(large)
+	if not _heretic_glows.has(strip):
+		var lit: Image = LightGen.to_rgba8(strip.get_image())
+		var em: Image = LightGen.to_rgba8(_heretic_flame_mask(large).get_image())
 		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
 		for y: int in lit.get_height():
 			for x: int in lit.get_width():
 				if em.get_pixel(x, y).a8 >= 128:
 					out.set_pixel(x, y, lit.get_pixel(x, y))
-		_heretic_glows[large] = ImageTexture.create_from_image(out)
-	return _heretic_glows[large]
+		_heretic_glows[strip] = ImageTexture.create_from_image(out)
+	return _heretic_glows[strip]
 
 
-## M4a: the broken shrine (PLACEHOLDER, see the class comment): the slab, the bones on it.
+## M4a: the broken shrine. The new set: its own picture (the same shrine knocked over). The old set: PLACEHOLDER, see the class comment: the
+## slab, the bones on it.
 func _add_broken_shrine(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "ShrineBroken", foot)
 	n.set_meta(&"shrine_rect", rect)
 	var origin: Vector2i = shrine_origin(rect)
+	if ArtStyle.fable:
+		_sprite(n, FABLE_SHRINE_BROKEN, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+		return
 	var slab: Sprite2D = _sprite(n, SHRINE, Vector2(origin + Vector2i(0, SHRINE_SLAB_TOP)), foot, Config.LIGHT_LAYER_WORLD)
 	slab.name = &"Slab"
 	slab.region_enabled = true
@@ -787,15 +828,17 @@ func _add_wall_torch(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 2) * Config.TILE)
 	var n: Node2D = _node(c, "WallTorch_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = wall_torch_origin(c)
-	_sprite(n, WALL_TORCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
-	var f: Sprite2D = _sprite(n, FLAME, Vector2(origin + FLAME_AT), foot, Config.LIGHT_LAYER_WORLD)
+	_sprite(n, FABLE_WALL_TORCH if ArtStyle.fable else WALL_TORCH, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+	var flame: Texture2D = FABLE_FLAME if ArtStyle.fable else FLAME
+	var at: Vector2i = origin + (FABLE_FLAME_AT if ArtStyle.fable else FLAME_AT)
+	var f: Sprite2D = _sprite(n, flame, Vector2(at), foot, Config.LIGHT_LAYER_WORLD)
 	f.name = &"Flame"
 	f.hframes = FLAME_FRAMES
 	f.material = unshaded_material()
 	f.set_meta(&"phase", posmod(c.x * 7 + c.y * 3, FLAME_LOOP))
 	_flames.append(f)
 	var l: PointLight2D = TorchLight.make(Config.WALL_TORCH_LIGHT_RADIUS_PX, Config.WALL_TORCH_LIGHT_ENERGY,
-		Vector2(origin + FLAME_AT + Vector2i(3, 6)))
+		Vector2(at + Vector2i(flame.get_width() / FLAME_FRAMES / 2, 6)))
 	l.name = StringName("WallTorchLight_%d_%d" % [c.x, c.y])
 	lights.add_child(l)
 	light_nodes[c] = l
