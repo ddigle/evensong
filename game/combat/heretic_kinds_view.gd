@@ -39,6 +39,15 @@ const POOL_BUBBLE_TICKS: int = 24
 const POOL_FADE_TICKS: int = 45
 const POOL_FADE_ALPHA: float = 0.4
 const SPIT_RADIUS_PX: int = 2
+## Playtest dungeon2-9. PROVISIONAL (by eye): the bloated one's burst warning filled as it swells (the saint's slam's fill, SaintView.FILL),
+## its full reach in 2 px scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one, olive on the green pool; a root, also the
+## one rising out of it at the saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
+## (no flicker as one walks through), so the body reads on it.
+const BURST_FILL: Color = Color(BossFightView.BLOOD, 0.35)
+const OCCUPIED_POOL: Color = Color(0.5, 0.45, 0.5)
+const OCCUPIED_GLOW_ALPHA: float = 0.35
+const OCCUPIED_STEP: float = 0.125
+const OCCUPIED_SHARE: float = 0.8
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
 
@@ -53,6 +62,8 @@ var spits: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the sync count they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
+## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
+var pool_dim: Dictionary[int, float] = {}
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
 var _heard: Dictionary[String, bool] = {}
 var _clock: int = 0
@@ -139,6 +150,7 @@ func sync() -> void:
 			_sound(&"hound_lunge" if h.kind == HereticSim.HOUND else &"whip_charge", key + "c%d" % h.extra_left, h.pos)
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
+	_step_pool_dim()  # playtest dungeon2-9
 	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
@@ -284,8 +296,31 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	var by: float = 1.0 if absf(pool.radius - drawn) <= SkillVfx.SCALE_SLACK_PX else pool.radius / drawn
 	var src: Rect2 = Rect2(HereticArt.fx_rect(fx, pool.age))
 	var left: float = clampf(float(pool.ticks - pool.age) / POOL_FADE_TICKS, 0.0, 1.0)
-	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src,
-		Color(1.0, 1.0, 1.0, lerpf(POOL_FADE_ALPHA, 1.0, left)))
+	var tint: Color = Color(1.0, 1.0, 1.0, lerpf(POOL_FADE_ALPHA, 1.0, left))
+	var dim: float = pool_dim.get(pool.id, 0.0)  # playtest dungeon2-9
+	if glowing:
+		tint.a *= lerpf(1.0, OCCUPIED_GLOW_ALPHA, dim)
+	else:
+		tint = Color(Color.WHITE.lerp(OCCUPIED_POOL, dim), tint.a)
+	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src, tint)
+
+
+## Playtest dungeon2-9: a living bloated one or root has its feet in `pool` (a root rising at the saint's call is there before it is up).
+static func occupied(a: Arena, pool: Arena.Fire) -> bool:
+	for h: HereticSim in a.heretics:
+		if (h.kind == HereticSim.ROOT or h.kind == HereticSim.BLOATED) and h.alive() \
+				and h.pos.distance_to(pool.pos) <= pool.radius * OCCUPIED_SHARE:
+			return true
+	return false
+
+
+## One sync of the pools' darkening (pool_dim, 0..1 by pool id).
+func _step_pool_dim() -> void:
+	var now: Dictionary[int, float] = {}
+	for pool: Arena.Fire in arena.pools:
+		var was: float = pool_dim.get(pool.id, 0.0)
+		now[pool.id] = move_toward(was, 1.0 if occupied(arena, pool) else 0.0, OCCUPIED_STEP)
+	pool_dim = now
 
 
 ## R75 PLACEHOLDER: a pool's stain: an ellipse (the rings' 0.6) of 2 px blocks with a ragged edge.
@@ -327,9 +362,11 @@ func _draw_ground() -> void:
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:
-		if h.swell() > 0.0:  # R75: how far it will reach, filling up as it swells
-			_dot_ring(h.pos, h.num("burst_radius_px"), AIM)
-			_dot_ring(h.pos, h.num("burst_radius_px") * h.swell(), RING)
+		if h.swell() > 0.0:  # R75: how far it will reach, filling up as it swells (playtest dungeon2-9: filled, the saint's slam's way)
+			var r: float = h.num("burst_radius_px")
+			ground.draw_circle(h.pos, r * h.swell(), BURST_FILL)
+			BossFightView._ring(ground, h.pos, r, BossFightView.ORANGE, 2.0)
+			BossFightView._ring(ground, h.pos, r - 1.0, BossFightView.SCARLET, 2.0)
 		if not h.telegraphing():
 			continue
 		match h.kind:
