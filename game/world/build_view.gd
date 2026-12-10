@@ -19,9 +19,9 @@ extends Node2D
 ## the lower half of a face above it; floor pieces go down first (the faces cover them). A floor piece's variant is
 ## floor_variant(). Walls with their faces are drawn only for built pieces: the dungeon's walls are the CaveView's.
 ## 2-3 (● R70, ArtStyle.fable): the same assembly from the new set's sheet (04-env/fable-stations build_f01, its src/pieces.py): the
-## stonework runs on over 3 x 2 tiles (phase), a floor piece's open sides have their own edge (floor_mask), and a door has its own top:
-## the timber head while it is shut, and while it stands open nothing between the jambs but a shadow and the leaf folded to the left, so
-## the ground or the floor piece under the doorway is seen (the old set's open door is a dark opening).
+## stonework runs on over 3 x 2 tiles (a floor's over 4 x 4), a floor piece's open sides have their own edge (floor_mask), and an open door shows
+## nothing between its jambs but a shadow and the leaf folded to the left, on its own tile and on its face, so the ground or the floor
+## piece under the doorway and whoever walks through are seen (the old set's open door is a dark opening).
 
 const SHEET: Texture2D = preload("res://art/env/build_stone_candA_v02.png")
 const TOP_ROW_LEN: int = 8
@@ -32,15 +32,15 @@ const FACES_Y: int = 48
 const FACE_SIZE: Vector2i = Vector2i(16, 24)
 const DOOR_CLOSED_X: int = 64
 const DOOR_OPEN_X: int = 80
-## 2-3: the new set's sheet (256x288) and where its parts start (src/pieces.py).
+## 2-3: the new set's sheet (256x432) and where its parts start (src/pieces.py).
 const FABLE_SHEET: Texture2D = preload("res://art/fable/stations/build_f01.png")
 const FABLE_PHASES: Vector2i = Vector2i(3, 2)
-const FABLE_FLOORS_Y: int = 96
-const FABLE_DOTS_Y: int = 192
-const FABLE_DOOR_TOP_Y: int = 208
-const FABLE_DOOR_OPEN_TOP_Y: int = 224
-const FABLE_FACES_Y: int = 240
-const FABLE_DOORS_Y: int = 264
+const FABLE_FLOOR_PHASES: Vector2i = Vector2i(4, 4)
+const FABLE_DOTS_Y: int = 96
+const FABLE_DOOR_OPEN_TOP_Y: int = 112
+const FABLE_FACES_Y: int = 128
+const FABLE_DOORS_Y: int = 152
+const FABLE_FLOORS_Y: int = 176
 ## Face kinds (sheet order at y 48).
 enum Face { LONE, LEFT_END, MIDDLE, RIGHT_END }
 ## Inner corner dots (sheet order at y 32): [diagonal, the two orthogonals].
@@ -158,9 +158,9 @@ static func face_of(data: WorldData, c: Vector2i) -> int:
 	return Face.LONE
 
 
-## 2-3: which of the new set's 3 x 2 stretches of stonework tile `c` shows.
-static func fable_phase(c: Vector2i) -> int:
-	return posmod(c.x, FABLE_PHASES.x) + posmod(c.y, FABLE_PHASES.y) * FABLE_PHASES.x
+## 2-3: which tile of a stretch of stonework that repeats every `period` tiles tile `c` shows.
+static func fable_phase(c: Vector2i, period: Vector2i) -> int:
+	return posmod(c.x, period.x) + posmod(c.y, period.y) * period.x
 
 
 ## 2-3: the sides of floor piece tile `c` (N 1, E 2, S 4, W 8) where the paving runs on: another floor piece, or a built wall's or door's
@@ -178,18 +178,13 @@ static func floor_mask(data: WorldData, c: Vector2i) -> int:
 ## 2-3: the new sheet's rect of floor piece tile `c`.
 static func fable_floor_rect(data: WorldData, c: Vector2i) -> Rect2i:
 	var t: int = Config.TILE
-	return Rect2i(Vector2i(floor_mask(data, c) * t, FABLE_FLOORS_Y + fable_phase(c) * t), Vector2i(t, t))
+	return Rect2i(Vector2i(floor_mask(data, c) * t, FABLE_FLOORS_Y + fable_phase(c, FABLE_FLOOR_PHASES) * t), Vector2i(t, t))
 
 
 ## 2-3: the new sheet's rect of built wall or door `c`'s top.
 static func fable_top_rect(data: WorldData, c: Vector2i) -> Rect2i:
 	var t: int = Config.TILE
-	var y: int = fable_phase(c) * t
-	match Walls.kind_at(data, c):
-		Walls.KIND_DOOR:
-			y = FABLE_DOOR_TOP_Y
-		Walls.KIND_DOOR_OPEN:
-			y = FABLE_DOOR_OPEN_TOP_Y
+	var y: int = FABLE_DOOR_OPEN_TOP_Y if Walls.is_open_door(data, c) else fable_phase(c, FABLE_PHASES) * t
 	return Rect2i(Vector2i(mask_of(data, c) * t, y), Vector2i(t, t))
 
 

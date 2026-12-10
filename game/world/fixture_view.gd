@@ -97,6 +97,8 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 	WorldData.PLACEABLE_RELIC: preload("res://art/fable/stations/relic_bench_f01.png"),
 	WorldData.PLACEABLE_CHEST: preload("res://art/fable/stations/storage_chest_f01.png"),
 }
+## The chest with its lid up (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
+const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")
 const FABLE_RELIC_FLAME_AT: Vector2i = Vector2i(36, 12)
 const FABLE_LANTERN: Texture2D = preload("res://art/fable/stations/lantern_f01.png")
 const FABLE_LANTERN_EMISSIVE: Texture2D = preload("res://art/fable/stations/lantern_f01_emissive.png")
@@ -177,6 +179,8 @@ var nodes: Dictionary[Vector2i, Node2D] = {}
 var light_nodes: Dictionary[Vector2i, PointLight2D] = {}
 var debris: Dictionary[Vector2i, Sprite2D] = {}
 var _flames: Array[Sprite2D] = []
+## 2-3: the chest drawn open (its footprint; no area = none).
+var chest_open: Rect2i = Rect2i()
 
 static var _glows: Dictionary[Texture2D, ImageTexture] = {}
 static var _unshaded: CanvasItemMaterial
@@ -219,6 +223,7 @@ func clear() -> void:
 	debris.clear()
 	_flames.clear()
 	_shakes.clear()
+	chest_open = Rect2i()
 
 
 ## Shows what the data has on torch tile `c` now (a placed torch or a wall torch, or nothing). M4a: a
@@ -317,7 +322,7 @@ func _add_tables() -> void:
 			var n2: Node2D = _node(rect.position, "%s_%d_%d" % [row[2], rect.position.x, rect.position.y], foot)
 			n2.set_meta(&"table_rect", rect)
 			var origin: Vector2i = furniture_origin(p, rect)
-			_sprite(n2, tex, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+			_sprite(n2, FABLE_CHEST_OPEN if _drawn_open(p, rect) else tex, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
 			if p == WorldData.PLACEABLE_RELIC:
 				var flame_at: Vector2i = FABLE_RELIC_FLAME_AT if ArtStyle.fable else RELIC_FLAME_AT
 				var f: Sprite2D = _sprite(n2, SMALL_FLAME, Vector2(origin + flame_at), foot, Config.LIGHT_LAYER_WORLD)
@@ -342,6 +347,18 @@ static func furniture_origin(p: int, rect: Rect2i) -> Vector2i:
 	var bottom: int = FABLE_BOTTOM_ROW if ArtStyle.fable else row[1]
 	return Vector2i(rect.position.x * Config.TILE + rect.size.x * Config.TILE / 2 - tex.get_width() / 2,
 		rect.end.y * Config.TILE - 1 - bottom)
+
+
+## 2-3: the chest on footprint `rect` is drawn open (no area: none is). View only, new set only (the old one has no open chest).
+func show_chest_open(rect: Rect2i) -> void:
+	if rect == chest_open:
+		return
+	chest_open = rect
+	_add_tables()
+
+
+func _drawn_open(p: int, rect: Rect2i) -> bool:
+	return ArtStyle.fable and p == WorldData.PLACEABLE_CHEST and rect == chest_open
 
 
 ## 2-3: placeable `p`'s picture in the current picture set.

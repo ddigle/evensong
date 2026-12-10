@@ -66,13 +66,12 @@ static func art_offset(p_piece: StringName) -> Vector2i:
 static func piece_image(p_piece: StringName) -> Image:
 	var sheet: Image = LightGen.to_rgba8(BuildView.sheet().get_image())
 	var t: int = Config.TILE
-	var fable: bool = ArtStyle.fable  # 2-3: the new set's lone pieces (its door has a top of its own)
+	var fable: bool = ArtStyle.fable  # 2-3: the new set's lone pieces
 	match p_piece:
 		Building.STONE_WALL, Building.DOOR:
 			var img: Image = Image.create_empty(t, t + BuildView.FACE_SIZE.y, false, Image.FORMAT_RGBA8)
 			var door: bool = p_piece == Building.DOOR
-			var top_y: int = BuildView.FABLE_DOOR_TOP_Y if fable and door else 0
-			img.blit_rect(sheet, Rect2i(0, top_y, t, t), Vector2i.ZERO)
+			img.blit_rect(sheet, Rect2i(0, 0, t, t), Vector2i.ZERO)
 			var face: Vector2i = Vector2i(BuildView.DOOR_CLOSED_X if door else 0, BuildView.FACES_Y)
 			if fable:
 				face = Vector2i(0, BuildView.FABLE_DOORS_Y if door else BuildView.FABLE_FACES_Y)

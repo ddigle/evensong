@@ -1,22 +1,24 @@
-"""The build sheet (build_f01.png, 256x288): stone walls, doors, floor pieces.
+"""The build sheet (build_f01.png, 256x432): stone walls, doors, floor pieces.
 
-Every tile is cut out of stonework that runs on over 3 x 2 tiles (the phase), so a long wall or a wide floor repeats every 48 px across and
-32 px down and no stone ends at a tile's edge. Drawn here in the village's stone and wood colours (its chapel and chimneys: a light top, the
-front a step darker, a darker plinth under a ledge); nothing generated.
+Every tile is cut out of stonework that runs on over 3 x 2 tiles (walls) or 4 x 4 (floors), the phase, so no stone ends at a tile's edge and a
+wide floor does not show its tiles. Drawn here in the village's stone and wood colours (its chapel and chimneys: a light top, the front a step
+darker, a darker plinth under a ledge); nothing generated.
   y 0..95     wall tops: 16 masks across (N 1, E 2, S 4, W 8 = a built neighbour), 6 phases down (x % 3 + 3 * (y % 2))
-  y 96..191   floor pieces: 16 masks across (a neighbour that carries the paving on), 6 phases down
-  y 192..207  inner corner dots NE, NW, SE, SW
-  y 208..223  the closed door's top by mask, y 224..239 the open door's (see-through between the jambs)
-  y 240..263  faces 16x24: lone, left end, middle, right end, 3 phases each
-  y 264..287  the door's faces: closed x 4 kinds, open x 4 kinds (see-through between the jambs)
+  y 96..111   inner corner dots NE, NW, SE, SW
+  y 112..127  the open door's top by mask (see-through between the jambs; a shut door shows the wall's top)
+  y 128..151  faces 16x24: lone, left end, middle, right end, 3 phases each
+  y 152..175  the door's faces: closed x 4 kinds, open x 4 kinds (see-through between the jambs)
+  y 176..431  floor pieces: 16 masks across (a neighbour that carries the paving on), 16 phases down (x % 4 + 4 * (y % 4))
 """
 import random
 from PIL import Image
 from kit import OUTL, ST, WD, rgb, save, solid
 
 T = 16
-PW, PH = 48, 32
+PW, PH = 48, 32            # how far the walls' stonework runs before it repeats
+FP = 4                     # the floor's, in tiles each way
 N, E, S, W = 1, 2, 4, 8
+FLOORS_Y = 176
 SHADE = OUTL + (96,)       # the doorway's shadow on whatever lies under it
 MOSS = [rgb("584d23"), rgb("6d5924")]
 
@@ -112,17 +114,55 @@ def face_stones():
     return s
 
 
+def flags(cells, rng):
+    """Slabs of 2..4 x 2..4 cells that fill a cells x cells torus, no two big ones alike side by side: [(x, y, w, h)]."""
+    sizes = [(3, 3), (3, 2), (2, 3), (2, 2), (4, 2), (2, 4), (4, 3), (3, 4)]
+    free = [[True] * cells for _ in range(cells)]
+    out = []
+
+    def fits(x, y, w, h):
+        return all(free[(y + j) % cells][(x + i) % cells] for j in range(h) for i in range(w))
+
+    def mark(x, y, w, h, v):
+        for j in range(h):
+            for i in range(w):
+                free[(y + j) % cells][(x + i) % cells] = v
+
+    def fill(budget):
+        if budget[0] <= 0:
+            return False
+        budget[0] -= 1
+        at = next(((x, y) for y in range(cells) for x in range(cells) if free[y][x]), None)
+        if at is None:
+            return True
+        order = sizes[:]
+        rng.shuffle(order)
+        for w, h in order:
+            if fits(*at, w, h):
+                mark(*at, w, h, False)
+                out.append((*at, w, h))
+                if fill(budget):
+                    return True
+                out.pop()
+                mark(*at, w, h, True)
+        return False
+
+    while True:
+        if fill([4000]):
+            return out
+        out.clear()
+        free = [[True] * cells for _ in range(cells)]
+
+
 def floor_stones():
-    """Flagstones: a hand-set pattern of big and small slabs over 48 x 32, earth and a little moss in the joints."""
+    """Flagstones of 7..15 px over 64 x 64, earth and a little moss in the joints; some slabs a step darker."""
     rng = random.Random(23)
-    s = Stone(PW, PH, ST[1])
-    for x, y, w, h in ((0, 0, 13, 9), (14, 0, 9, 6), (24, 0, 12, 10), (37, 0, 10, 7), (14, 7, 9, 11), (0, 10, 7, 8), (8, 10, 5, 8), (24, 11, 7, 8),
-                       (32, 11, 4, 8), (37, 8, 10, 10), (0, 19, 11, 12), (12, 19, 11, 6), (12, 26, 11, 5), (24, 20, 12, 11), (37, 19, 10, 6),
-                       (37, 26, 10, 5)):
-        base, light, dark = (ST[3], ST[4], ST[2]) if rng.random() < 0.75 else (ST[2], ST[3], ST[1])
-        s.stone(x, y, w, h, base, rng, light, dark)
-    for _ in range(40):
-        x, y = rng.randrange(PW), rng.randrange(PH)
+    s = Stone(FP * T, FP * T, ST[1])
+    for x, y, w, h in flags(FP * 4, rng):
+        base, light, dark = (ST[3], ST[4], ST[2]) if rng.random() < 0.8 else (ST[2], ST[3], ST[1])
+        s.stone(x * 4, y * 4, w * 4 - 1, h * 4 - 1, base, rng, light, dark)
+    for _ in range(110):
+        x, y = rng.randrange(s.w), rng.randrange(s.h)
         if s.joint_at(x, y):
             s.put(x, y, rng.choice(MOSS))
     return s
@@ -196,16 +236,16 @@ def face_tile(stones, left, right, phase):
     return ends(im, left, right)
 
 
-# The door: planks with two iron straps and a ring in a gap of the wall under a timber beam, like the cottage's. L M N G D = stone from light to
+# The door: planks with two iron straps and a ring under a low stone arch, like the chapel's. L M N G D = stone from light to
 # dark, O the outline, a..f = wood from dark to light, r s = the iron straps, R the ring, . = see-through, : = the doorway's shadow.
 DOOR_COL = {"O": OUTL, "L": ST[5], "M": ST[4], "N": ST[3], "G": ST[2], "D": ST[1], "a": WD[0], "b": WD[1], "c": WD[2], "d": WD[3], "e": WD[4],
             "f": WD[5], "r": ST[2], "s": ST[1], "R": ST[5]}
 DOOR_CLOSED = """
-DDOeeeeeeeeeeODD
-MMOdddeddddedOMM
-LLOcccccdccccOLN
-MNOaaaaaaaaaaOMN
-GGObabbabbabbOGG
+DDDDDDDDDDDDDDDD
+NGMLLMLLLLMLLMGN
+GMLLMOOOOOOMLLMG
+NMLOOabbabbOOLMN
+MLOabcabccabbOLM
 LLObcdbcccbcbOLL
 LMObcdbcccbcbOLM
 MNObcdbcdcbcbOMN
@@ -267,30 +307,20 @@ def art(text):
     return im
 
 
-def door_top(stones, is_open, mask):
-    """The door's tile from above: the wall's end stones on both sides (2 px), the timber head between them, or nothing but the doorway's
-    shadow and the folded leaf's top edge when it stands open."""
-    base = top_tile(stones, mask | S, 1, 0)
+def open_door_top(stones, mask):
+    """The open door's tile from above: the wall's end stones on both sides (2 px) and between them nothing but the doorway's shadow (the stone
+    over it is left out, so whoever walks through and the floor under them are seen). A shut door's top is the wall's own."""
     im = Image.new("RGBA", (T, T))
-    head = "edddcdddddcddddc"      # one broad timber, its grain running with the wall
+    base = top_tile(stones, mask | S, 1, 0)
     for y in range(T):
         for x in range(T):
             if x < 2 or x > T - 3:
                 im.putpixel((x, y), base.getpixel((x, y)))
             elif x in (2, T - 3):
                 im.putpixel((x, y), solid(OUTL))
-            elif not is_open:
-                c = head[y]
-                if c == "c" and (x + y) % 5 == 0:
-                    c = "d"
-                im.putpixel((x, y), solid(DOOR_COL["c" if x == T - 4 else c]))
             elif x < 7:
                 im.putpixel((x, y), SHADE)
-    if not mask & N:
-        for x in range(T):
-            if not (is_open and 2 < x < T - 3):
-                im.putpixel((x, 0), solid(OUTL))
-    elif is_open:
+    if mask & N:
         for x in range(3, T - 3):          # a wall right behind the doorway: its foot is dark
             im.putpixel((x, 0), solid(OUTL))
             im.putpixel((x, 1), SHADE)
@@ -298,19 +328,19 @@ def door_top(stones, is_open, mask):
 
 
 def build():
-    sheet = Image.new("RGBA", (256, 288))
+    sheet = Image.new("RGBA", (256, 432))
     tops, floors, faces = top_stones(), floor_stones(), face_stones()
     for mask in range(16):
         for ph in range(6):
             sheet.paste(top_tile(tops, mask, ph % 3, ph // 3), (mask * T, ph * T))
-            sheet.paste(floor_tile(floors, mask, ph % 3, ph // 3), (mask * T, 96 + ph * T))
-        sheet.paste(door_top(tops, False, mask), (mask * T, 208))
-        sheet.paste(door_top(tops, True, mask), (mask * T, 224))
+        for ph in range(FP * FP):
+            sheet.paste(floor_tile(floors, mask, ph % FP, ph // FP), (mask * T, FLOORS_Y + ph * T))
+        sheet.paste(open_door_top(tops, mask), (mask * T, 112))
     for i, at in enumerate(((T - 1, 0), (0, 0), (T - 1, T - 1), (0, T - 1))):
-        sheet.putpixel((i * T + at[0], 192 + at[1]), solid(OUTL))
+        sheet.putpixel((i * T + at[0], 96 + at[1]), solid(OUTL))
     for kind, (left, right) in enumerate(((True, True), (True, False), (False, False), (False, True))):
         for ph in range(3):
-            sheet.paste(face_tile(faces, left, right, ph), ((kind * 3 + ph) * T, 240))
-        sheet.paste(ends(art(DOOR_CLOSED), left, right), (kind * T, 264))
-        sheet.paste(ends(art(DOOR_OPEN), left, right), ((4 + kind) * T, 264))
+            sheet.paste(face_tile(faces, left, right, ph), ((kind * 3 + ph) * T, 128))
+        sheet.paste(ends(art(DOOR_CLOSED), left, right), (kind * T, 152))
+        sheet.paste(ends(art(DOOR_OPEN), left, right), ((4 + kind) * T, 152))
     save(sheet, "build_f01.png")

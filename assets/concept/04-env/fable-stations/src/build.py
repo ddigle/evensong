@@ -70,7 +70,7 @@ def workbench():
 
 def anvil():
     """The hammer leaning on the right went over the two tiles' edge: the stump's right side is its left side mirrored, a step darker."""
-    im = snap(raw("a13"))
+    im = snap(raw("a13"), {**RED, rgb("c43a2c"): rgb("915c3e"), rgb("8e2a22"): rgb("582e26"), rgb("bf5e3d"): rgb("915c3e")})
     darker = {rgb("c7a482"): rgb("a08973"), rgb("ae7344"): rgb("915c3e"), rgb("915c3e"): rgb("734430"), rgb("734430"): rgb("582e26"),
               rgb("d7804e"): rgb("ae7344"), rgb("d8bf96"): rgb("c7a482"), rgb("e8d3ab"): rgb("c7a482")}
     for y in range(26, im.height):
