@@ -362,6 +362,8 @@ func _watch(kind: StringName, as_client: bool) -> Seen:
 	w.step()
 	w.step()  # the first batch
 	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true  # main's Sfx (sound round 2): silent until a frame is drawn, a sound's gap by its own clock (test_sfx's way)
+	sfx.clock_ms = 1000
 	var root: Node2D = add_node(Node2D.new()) as Node2D
 	var entities: Node2D = Node2D.new()
 	root.add_child(entities)
@@ -369,6 +371,7 @@ func _watch(kind: StringName, as_client: bool) -> Seen:
 	root.add_child(view)
 	view.setup(w.nc.arena if as_client else w.host, entities)
 	for t: int in 420:
+		sfx.clock_ms += 17
 		if t == KILLED_AT and h.alive():
 			w.host.hit_heretic(h, 1000, p.get_instance_id())
 		p.vitals.hp = Config.PLAYER_HP_MAX
@@ -488,6 +491,7 @@ func _check_newcomer() -> void:
 	check(t < 900, "a fire and a bolt at once on the host (%s)" % [a.stats])
 	r.s.local.player.teleport(f + Vector2(0, 90))
 	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true  # main's Sfx: silent until a frame is drawn
 	var late: Client = _join(r, 103, CLERIC, r.surface.data.altar_center_px() + Vector2(0, 40), false)
 	var seen: Arena = seen_now(r, late)
 	for list: String in THINGS:
@@ -548,6 +552,10 @@ func _check_hour_and_creeping() -> void:
 	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
 	var c: Client = _join(r, 101, ARCHER, spot(r))
 	c.s.day = DayClock.new()
+	var first: NetProtocol.WorldState = c.s.client.hour
+	c.s.client.hour = null  # as before the host's first world message
+	check_eq(c.s.bots.day_phase(), -1, "a client's bot knows no hour before the host's first world message (not its clock's first morning)")
+	c.s.client.hour = first
 	for at: int in [0, DayClock.cycle() - 20]:  # as it joined; over the cycle's end
 		if at > 0:
 			r.host.day.set_ticks(at)
@@ -559,6 +567,7 @@ func _check_hour_and_creeping() -> void:
 	r.host.day.pin("night")
 	_tick(r, r.delay + 2)  # a new phase: told by itself
 	check(c.s.day.pinned and c.s.day.ticks == r.host.day.ticks and c.s.day.phase() == DayClock.Phase.NIGHT, "a pinned one stands still")
+	check_eq(c.s.bots.day_phase(), DayClock.Phase.NIGHT, "the bot's hour is the host's (waittime)")
 	var told: Array[Array] = []
 	c.s.spread_crept.connect(func(cells: Array[Vector2i]) -> void: told.append(cells))
 	var edits: Array[EditLog.WorldEdit] = a.spread.spread_now()

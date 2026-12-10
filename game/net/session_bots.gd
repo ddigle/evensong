@@ -57,7 +57,7 @@ func local_action() -> NetBot.Action:
 		_prayer_for_bot(p)  # M10b: answer, waitturn, waitprayer
 		_creatures_for_bot()  # M11c: aimprey, hunt, waitprey, huntrare, snare
 		_boss_for_bot()  # M12c: aimboss, bossfight, waitboss
-		bot.day_phase = s.day.phase() if s.day != null else -1  # 2-4a: waittime
+		bot.day_phase = day_phase()  # 2-4a: waittime
 		a = bot.step(feet)
 		if a.f_tap:
 			s.bot_tap.emit()  # M10b: `pray` = F pressed and let go (Main: its pick up, then the prayer's tap: PRAY)
@@ -95,6 +95,14 @@ func local_action() -> NetBot.Action:
 		a.interact = false
 		a.skill = false
 	return a
+
+
+## 2-4a: the surface's phase (DayClock.Phase) as this machine knows it for waittime; -1 none: no clock, or a client before the host's first world
+## message (its clock still has the morning it was made with).
+func day_phase() -> int:
+	if s.day == null or s.client != null and s.client.hour == null:
+		return -1
+	return s.day.phase()
 
 
 ## M10b: the prayer as this machine has it, for the bot (answer:auto, waitturn, waitprayer): the host's own (its player's window is
