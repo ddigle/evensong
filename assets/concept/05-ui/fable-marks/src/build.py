@@ -110,9 +110,9 @@ MARKS = {
         ".kkkMmnk.",
         "kGgMmnk..",
         ".kggok...",
-        "..kogk...",
-        ".kwkkok..",
-        "kWk..kk..",
+        ".kkogk...",
+        "kWwkkok..",
+        ".kk..kk..",
     ],
     "refused": [
         ".kk...kk.",

@@ -6,6 +6,6 @@ taunt    body 16 px, brightness 193.8, body px without outline 0
 ward     body 43 px, brightness 194.2, body px without outline 0
 stun     body 28 px, brightness 195.1, body px without outline 0
 slow     body 25 px, brightness 171.7, body px without outline 0
-zeal     body 21 px, brightness 174.5, body px without outline 1
+zeal     body 21 px, brightness 174.5, body px without outline 0
 refused  body 33 px, brightness  67.1, body px without outline 0
 closest two shapes: buff / slow share 72% of their pixels
