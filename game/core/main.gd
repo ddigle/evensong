@@ -226,6 +226,10 @@ var prayer_view: PrayerView
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
+## 2-3 (_say_shut_out): the reach of the local player's last blow and until when (_ticks_run) it may still land; until when no pillar is spoken of.
+var _blow_reach: float = 0.0
+var _blow_until: int = 0
+var _pillar_quiet_until: int = 0
 var _ally_scripts: Dictionary[int, String] = {}
 var _ally_turns: Dictionary[int, int] = {}
 var _ally_turn_seen: Dictionary[int, int] = {}
@@ -501,6 +505,7 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
+		_say_shut_out()  # 2-3
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -521,6 +526,7 @@ func _physics_process(delta: float) -> void:
 	_show_merchant()  # M8a (M8: and which way he looks)
 	ally_mark.show_for(_aim_ring_target(), player.skill_aim_refused)  # M9a (M9 review: dim when refused)
 	_show_boss_bar()  # M12a
+	_say_shut_out()  # 2-3
 	_tick_saves()  # M13a: the world's age, the autosave
 
 
@@ -820,6 +826,26 @@ func _f_elsewhere(p: Player, c: Vector2i) -> bool:
 		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
 			return true
 	return false
+
+
+## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and
+## on a client.
+func _say_shut_out() -> void:
+	var reach: float = RequestHint.blow_reach(player)
+	if reach > 0.0:
+		_blow_reach = reach
+		_blow_until = _ticks_run + RequestHint.BLOW_TICKS
+	if _ticks_run >= _blow_until:
+		return
+	var r: PackedStringArray = RequestHint.shut_out(player, player.herd_here(), boss_fight(), _blow_reach)
+	if r[0].is_empty():
+		return
+	_blow_until = 0
+	if r[1] == "pillar":
+		if _ticks_run < _pillar_quiet_until:
+			return
+		_pillar_quiet_until = _ticks_run + RequestHint.PILLAR_AGAIN_TICKS
+	say_refused(r[0], r[1])
 
 
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
@@ -1437,8 +1463,6 @@ func step_creatures() -> void:
 	herd.kills.clear()
 	for r: Creatures.Kill in herd.refusals:
 		print("EVENSONG_HUNT refused kind=%s by=%s: archer only" % [r.kind, r.who if not r.who.is_empty() else "?"])  # M11b
-		if player != null and is_instance_valid(player) and r.by == player.get_instance_id():
-			say_refused(Capture.WHY_NOT_ARCHER, "hunt")
 	herd.refusals.clear()
 	note_collection()  # M11b
 	combat_views[Config.MAP_SURFACE].sync_creatures()
@@ -2472,7 +2496,7 @@ static func _is_enter(event: InputEvent) -> bool:
 # --- M7a: gear and the storage chest (offline) -----------------------------------------------------------
 
 func _connect_gear(p: Player) -> void:
-	for pair: Array in [[p.equip_requested, equip_armor], [p.gear_refused, _on_gear_refused]]:
+	for pair: Array in [[p.equip_requested, equip_armor], [p.gear_refused, _on_gear_refused], [p.use_refused, _on_use_refused]]:
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
@@ -2518,6 +2542,10 @@ func unequip_armor() -> void:
 func _on_gear_refused(what: String, why: String) -> void:
 	print("EVENSONG_GEAR %s refused: %s" % [what, why])
 	say_refused(why)
+
+
+func _on_use_refused(why: String) -> void:
+	say_refused(why, "use")
 
 
 func chest_open() -> bool:

@@ -6,6 +6,15 @@ extends RefCounted
 ## BUY and SELL have their own hint in Main; a drink, a throw, the snare, holy water and the skills are refused in Player.make_frame
 ## before anything is sent. What only the host knows (its request budget, a slot another player emptied just now) is not foreseen.
 
+## A blow that another class's alone may land is refused where it lands, so it is not foreseen: every machine draws the refused mark (a rare
+## creature's, a pillar's) and shut_out reads it. WHY_PILLAR: the reason in BossFight.blow's log line.
+const WHY_PILLAR: String = "miner only"
+## PROVISIONAL (not in the docs): how long after its action a blow may still land (the light's and the rocks' way, the host's answer), how far
+## past its reach what it met may be by then (a creature runs), and how long a pillar is not spoken of again (shots at the boss meet them often).
+const BLOW_TICKS: int = 90
+const BLOW_SLACK_PX: float = 48.0
+const PILLAR_AGAIN_TICKS: int = 20 * 60
+
 
 ## What a placing rule needs to know of the map besides its tiles (Main fills it only for the requests that look at it: needs_bodies).
 class Around:
@@ -58,6 +67,35 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 static func needs_bodies(f: NetProtocol.InputFrame) -> bool:
 	return f.op == NetProtocol.Op.DOOR or f.op == NetProtocol.Op.DEMOLISH or f.op == NetProtocol.Op.ALTAR_PLACE \
 		or (f.op == NetProtocol.Op.USE and f.anim < 0)
+
+
+## How far the action player `p` plays can hurt something (px; 0 = it plays none that hurts).
+static func blow_reach(p: Player) -> float:
+	if p.action_anim < 0:
+		return 0.0
+	var a: Combat.Attack = Combat.attack_for(p.action_item)
+	if a != null:
+		return a.reach
+	if p.action_anim == RigData.Anim.THROW and Potions.is_potion(p.action_item):
+		return Config.THROW_RANGE_PX + Config.THROW_SPLASH_RADIUS_PX if Potions.effect_of(p.action_item) == Potions.Effect.POISON else 0.0
+	if not Skills.is_skill(p.action_item) or Skills.num_i(p.action_item, "damage") <= 0:
+		return 0.0
+	return maxf(Skills.num_f(p.action_item, "reach_px"), Skills.num_f(p.action_item, "range_px") + Skills.num_f(p.action_item, "radius_px"))
+
+
+## [why, what] of NamesKo.refusal when a blow of player `p` that reaches `reach` px met what its class may not hurt: the refused mark shows on a
+## rare creature of `herd` or on a pillar of `fight` near enough to be its blow's (["", ""] = none).
+static func shut_out(p: Player, herd: Creatures, fight: BossFight, reach: float) -> PackedStringArray:
+	var near: float = reach + BLOW_SLACK_PX
+	if herd != null and p.class_id() != Config.HUNTER_CLASS:
+		for c: CreatureSim in herd.list:
+			if c.refused_ticks > 0 and c.rare() and c.pos.distance_to(p.sim_position) <= near:
+				return PackedStringArray([Capture.WHY_NOT_ARCHER, "hunt"])
+	if fight != null and fight.data == p.data:
+		for q: BossFight.Pillar in fight.pillars:
+			if q.refused_ticks > 0 and q.centre().distance_to(p.sim_position) <= near:
+				return PackedStringArray([WHY_PILLAR, "pillar"])
+	return PackedStringArray(["", ""])
 
 
 ## A click with the stack in hand: a piece, a seed or a placeable goes down; the tools' swings land later on the same tile (the feet are

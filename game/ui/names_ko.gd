@@ -462,6 +462,8 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	# 2-3: no way there = the second dungeon, which a session does not open yet (Main.prompt_for says the same).
 	"travel": {AltarMove.WHY_CARRYING: "제단을 든 채로는 지상을 떠날 수 없습니다", WorldItems.WHY_NOT_PORTAL: "닫혀 있습니다 · 혼자 하는 판에서만 열립니다"},
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
+	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다"},
+	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
 const ONLY: String = " only"

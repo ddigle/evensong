@@ -124,6 +124,8 @@ signal skill_started(slot: int, id: StringName)
 signal prayer_refused(what: String)
 ## M11b: a click with the snare that was refused (Capture.WHY_*; nothing starts or is spent), at creature `c` (null: none under the mouse).
 signal capture_refused(why: String, c: CreatureSim)
+## 2-3 text: a click with nothing in hand or with a thing no click uses (WorldItems.use_action's reason; nothing starts).
+signal use_refused(why: String)
 
 ## Longest tick (px) drawn between its ends: two walking steps (2.4 px) and some float slack. One
 ## frame per tick is one step; more only while the host catches a client up (net/input_gate.gd),
@@ -649,7 +651,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
 	elif free and (use_pressed or (use_held and Config.ACTION_REPEAT_WHILE_HELD)):
-		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell)
+		var why_use: Array[String] = []
+		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:
 			f.op = NetProtocol.Op.USE
 			f.slot = inventory.selected
@@ -668,6 +671,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.slot = inventory.selected
 			f.cell = aim_cell
 			f.item = inventory.selected_stack().id
+		elif use_pressed:
+			use_refused.emit(why_use[0])
 	if f.channel:
 		# M5c: the channel is a request of its own in a session (CHANNEL; the host decides it again); a frame that
 		# already carries another request (a click this tick) starts no channel.

@@ -316,6 +316,17 @@ func _check_main() -> void:
 	check(main.hud.refused_now() == NamesKo.HAND_EMPTY and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# A click with a thing no click uses, then with an empty hand; a button held on from before says nothing.
+	p.inventory.add(&"wild_healing", 1)
+	p.inventory.select(0)
+	_click(main, p, false)
+	check_eq(main.hud.refused_now(), "", "a held button says nothing")
+	_click(main, p, true)
+	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOT_TOOL), "a click with an herb")
+	p.inventory.clear()
+	_click(main, p, true)
+	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_EMPTY, "use"), "a click with an empty hand")
+	_check_shut_out(main)
 	# The merchant: the card's period is the world's, a purchase without silver says so.
 	var tile: Vector2i = Merchant.tile_of(d)
 	p.teleport(Arena.spawn_feet(tile + Vector2i(0, 1)))
@@ -337,6 +348,50 @@ func _check_main() -> void:
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()
+
+
+func _click(main: Main, p: Player, pressed: bool) -> void:
+	main.hud._refused_until = 0
+	var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(0, 40), true, pressed, true)
+	check_eq(f.op, NetProtocol.Op.NONE, "and nothing is asked of the host")
+
+
+## A blow that only another class may land says whose it is: a rare creature's refused mark, a pillar's (once in a while), and only near the
+## player who struck.
+func _check_shut_out(main: Main) -> void:
+	var p: Player = main.player
+	check_eq(p.class_id(), "paladin", "the player of these checks")
+	var surface: Arena = main.arenas[Config.MAP_SURFACE]
+	var fox: CreatureSim = surface.herd.spawn(&"lamp_fox", p.sim_position + Vector2(0, 18))
+	main.hud._refused_until = 0
+	main._say_shut_out()
+	check_eq(main.hud.refused_now(), "", "no blow, no word")
+	p.start_action(RigData.Anim.SWORD, &"sword")
+	main._say_shut_out()
+	check_eq(main.hud.refused_now(), "", "the swing has met nothing yet")
+	surface.player_attack(p, &"sword", Combat.aim_code(Vector2.DOWN), [p] as Array[Player])
+	check(fox.refused_ticks > 0 and fox.hp == fox.hp_max(), "the fox takes nothing and shows its mark")
+	p.action_anim = -1
+	main._say_shut_out()
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Capture.WHY_NOT_ARCHER, "hunt"), "whose the rare creatures are")
+	var reach: float = Combat.attack_for(&"sword").reach
+	fox.pos = p.sim_position + Vector2(0, reach + RequestHint.BLOW_SLACK_PX + 1.0)
+	check_eq(RequestHint.shut_out(p, surface.herd, null, reach)[0], "", "another player's blow farther off says nothing here")
+	surface.herd.list.erase(fox)
+	main.travel(Config.MAP_DUNGEON)
+	var fight: BossFight = main.boss_fight()
+	if not check(fight != null and fight.pillars.size() > 0, "the boss room has its pillars"):
+		return
+	var words: String = NamesKo.refusal(RequestHint.WHY_PILLAR, "pillar")
+	for again: bool in [false, true]:
+		main.hud._refused_until = 0
+		p.teleport(fight.pillars[0].centre() + Vector2(-20, 0))
+		p.start_action(RigData.Anim.SWORD, &"sword")
+		fight.blow(0, p.get_instance_id(), false)
+		main._say_shut_out()
+		check_eq(main.hud.refused_now(), "" if again else words, "a pillar, %s" % ("the mark alone the next time" if again else "once"))
+	p.action_anim = -1
+	main.travel(Config.MAP_SURFACE)
 
 
 ## The nearest tile west or south of `from` with nothing on it nor on the tile south of it.
