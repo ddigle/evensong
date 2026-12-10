@@ -155,14 +155,26 @@ static func _action_at(a: Snap, b: Snap, t: float, out: Snap) -> void:
 ## stalls and then catches up several physics ticks at once would otherwise push the estimate ahead
 ## and draw past the newest state (seen with 10 processes on one machine).
 ## offset = host tick - local time when a batch arrives = true offset - network delay; the largest
-## recent value is the least delayed. It decays very slowly so a clock drift or a route change
+## recent value is the least delayed. It decays very slowly so a clock drift
 ## cannot pin it, and the next batch above it resets it.
+## A host that hitches loses ticks for good (Godot runs at most 8 physics ticks a frame), and a route can get slower: every
+## batch from then on comes late against the estimate, and the decay (7 ticks a minute) would leave every other player and
+## enemy drawn past its newest state, in 20 Hz steps, for minutes (measured: 5 s after a 0.7 s host hitch, 75 of 75 frames).
+## So when the batches of a whole buffer (Config.NET_INTERP_DELAY_MS of host time) all came later than the buffer can hide
+## (late_ticks), the estimate steps down to the least late of them. One late batch changes nothing (the next one in
+## time ends the row), and a bunch after a gap in the network ends where it was (a batch above the estimate raises it at
+## once, before anything is drawn).
 class RemoteClock:
 	extends RefCounted
 	const DECAY_PER_TICK: float = 0.002
 	var offset: float = 0.0
 	var known: bool = false
+	## Steps down so far (results).
+	var resyncs: int = 0
 	var _last_local: float = 0.0
+	## The batches in a row that came too late: the first one's host tick (-1 = none) and the best offset among them.
+	var _late_from: int = -1
+	var _late_best: float = 0.0
 
 	func observe(host_tick: int, local_tick: float) -> void:
 		var sample: float = float(host_tick) - local_tick
@@ -171,7 +183,25 @@ class RemoteClock:
 			known = true
 		else:
 			offset = maxf(sample, offset - DECAY_PER_TICK * maxf(local_tick - _last_local, 0.0))
+			_step_down(host_tick, sample)
 		_last_local = local_tick
+
+	func _step_down(host_tick: int, sample: float) -> void:
+		if offset - sample <= late_ticks():
+			_late_from = -1
+			return
+		if _late_from < 0:
+			_late_from = host_tick
+			_late_best = sample
+		_late_best = maxf(_late_best, sample)
+		if host_tick - _late_from >= SessionClient.interp_delay_ticks():
+			offset = _late_best
+			_late_from = -1
+			resyncs += 1
+
+	## How late a batch may come before a player is drawn past it: the buffer less the wait for the batch after it.
+	static func late_ticks() -> float:
+		return SessionClient.interp_delay_ticks() - float(Config.NET_TICK_RATE) / Config.NET_STATE_HZ
 
 	func host_tick_at(local_tick: float) -> float:
 		return local_tick + offset
