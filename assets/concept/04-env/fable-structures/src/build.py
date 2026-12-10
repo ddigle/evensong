@@ -331,6 +331,175 @@ def altar_tier1(lit0, unlit0):
     return lit, unlit
 
 
+# Tier 2 (R79: the saint's relic raises tier 1): tier 1's plinth in pale stone with a silver edge and gold corner plates, a wider cloth with the
+# mended halo on it, four taller candles in silver sticks, and behind the lamps the saint's halo: the thick gold ring of the boss and of
+# its relic (fable-saint, saint_relic_f01), whole again, its breaks closed with silver clamps, standing on the plinth as an arch. The
+# canvas grows upward only (UP2_GROW rows): the same columns and the same bottom row as tier 1. The ring is open and wide enough (26 px inside)
+# that a body standing right behind the altar's middle is seen whole through it.
+UP2_GROW = 23
+UP2_BODY = (UP_BODY[0], UP_BODY[1] + UP2_GROW)
+SILVER = [(50, 47, 57), (83, 92, 108), (127, 142, 156), (172, 184, 192), (208, 216, 218)]  # dark .. light, the light one at LIFE_MAX
+PALE = [(108, 93, 88), (130, 113, 100), (174, 154, 132), (199, 178, 150)]
+ARCH_C = (27, 22)             # the ring's centre
+ARCH_R = 19.4                 # its outer radius
+ARCH_BAND = 4                 # px: an outline, two of gold, a dark gold inner edge
+ARCH_CLAMPS = (14, 68, 122, 166)  # degrees round it (0 = right, 90 = up): where the ring was broken
+ARCH_EDGE = (88, 62, 30)
+STICK2 = [
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "OwwWO",
+    "LLggD",
+    "OdgdO",
+    ".OsO.",
+    ".OsO.",
+    "OSsmO",
+    "SSsmM",
+    "OOOOO",
+]
+FLAME2 = {(2, 0): (251, 225, 121), (2, 1): (249, 237, 213), (1, 2): (251, 225, 121), (2, 2): (249, 237, 213), (3, 2): (251, 225, 121),
+          (1, 3): (249, 237, 213), (2, 3): (249, 237, 213), (3, 3): (251, 225, 121)}
+# (column, flame row, rows of wax taken out): the back pair (low, so it hides little of someone behind), the front pair
+CANDLES2 = [(4, UP2_GROW, 2), (46, UP2_GROW, 2), (4, UP2_GROW + 24, 0), (46, UP2_GROW + 24, 0)]
+
+
+def arch(im):
+    import math
+    cx, cy = ARCH_C
+    inner = ARCH_R - ARCH_BAND
+    for y in range(0, UP2_BODY[1] + 5):  # its foot hidden behind the plinth's back edge and the body
+        for x in range(im.width):
+            r = math.hypot(x - cx, y - cy)
+            ang = math.degrees(math.atan2(cy - y, x - cx))
+            clamp = min(abs(ang - a) for a in ARCH_CLAMPS) * math.pi / 180 * (ARCH_R - 2)  # px along the ring
+            grip = clamp < 2.1  # the clamps stand a pixel proud of the gold
+            out = ARCH_R + (1 if grip else 0)
+            if not inner < r <= out:
+                continue
+            side = math.cos(math.radians(ang - 125))   # the light from the upper left
+            if r > out - 1.05:
+                c = OUTLINE
+            elif clamp < 2.6:
+                t = (r - inner) / (out - 1.05 - inner)
+                c = SILVER[0] if not grip else SILVER[4] if t > 0.6 else SILVER[3] if t > 0.3 else SILVER[1]
+            elif r <= inner + 1:
+                c = ARCH_EDGE if side > -0.2 else GOLD[1]
+            else:
+                outer = r > inner + 2
+                c = (GOLD[3] if outer else GOLD[2]) if side > 0.35 else GOLD[2] if side > -0.45 and not outer else GOLD[1 if outer else 2]
+            put(im, x, y, c)
+
+
+def plinth2(im):
+    x0, x1 = PLINTH[0], PLINTH[2]
+    top0, top1, f1 = PLINTH[1] + UP2_GROW, 56 + UP2_GROW, 62 + UP2_GROW
+    for y in range(top0, f1 + 1):
+        for x in range(x0, x1 + 1):
+            edge = x in (x0 + 1, x1 - 1)
+            if y in (top0, f1) or x in (x0, x1):
+                c = OUTLINE
+            elif y <= top1:
+                c = SILVER[4] if y == top0 + 1 or x == x0 + 1 else SILVER[2] if x == x1 - 1 else PALE[2]
+            elif y == top1 + 1:
+                c = GOLD[3] if (x - x0) % 9 else GOLD[1]
+            elif y == f1 - 1:
+                c = PALE[0]
+            elif y == top1 + 2:
+                c = SILVER[3] if not edge else SILVER[1]
+            else:
+                c = PALE[2] if (x - x0) % 9 else PALE[0]
+            put(im, x, y, c)
+    put(im, x0, top0, (0, 0, 0, 0))
+    put(im, x1, top0, (0, 0, 0, 0))
+    for side in (0, 1):  # gold plates on the front corners
+        for y in range(top1 - 4, f1):
+            for k in range(1, 5):
+                if y <= top1 and k > 2:
+                    continue
+                x = x0 + k if side == 0 else x1 - k
+                put(im, x, y, GOLD[3] if k == 1 and side == 0 or y == top1 + 1 else GOLD[2] if k < 4 else GOLD[0])
+
+
+def candlestick2(im, x, y_flame, cut, lit):
+    cols = {"O": OUTLINE, "w": WAX, "W": WAX_SHADE, "L": GOLD[3], "g": GOLD[2], "d": GOLD[1], "D": GOLD[0],
+            "S": SILVER[4], "s": SILVER[3], "m": SILVER[2], "M": SILVER[1]}
+    for r, line in enumerate(STICK2[cut:]):
+        for c, ch in enumerate(line):
+            if ch != ".":
+                put(im, x + c, y_flame + 4 + r, cols[ch])
+    for (dx, dy), c in FLAME2.items():
+        put(im, x + dx, y_flame + dy, c if lit else WICK)  # (candlestick's rule: dark but opaque when unlit)
+
+
+HALO = [
+    "..LLLLg..",
+    ".LL...gg.",
+    "SL.....gd",
+    "L.......d",
+    "L.......S",
+    "Lg.....dd",
+    ".gg...dd.",
+    "..gdSdd..",
+]
+
+
+def cloth2(im):
+    x0, x1, y0, y1 = 11, 43, 43 + UP2_GROW, 57 + UP2_GROW
+    for y in range(y0, y1 + 1):
+        for x in range(x0, x1 + 1):
+            if x in (x0, x1) or y == y0:
+                c = OUTLINE
+            elif y == y0 + 1:
+                c = GOLD[3]
+            elif y == y1:
+                c = GOLD[2] if x % 2 else OUTLINE
+            elif y == y1 - 1:
+                c = GOLD[2]
+            elif x in (x0 + 1, x1 - 1):
+                c = GOLD[1]
+            else:
+                c = IVORY[2] if 3 < x - x0 and x1 - x > 4 else IVORY[1]
+                if (x - x0) in (8, 24):
+                    c = IVORY[1]
+            put(im, x, y, c)
+    for x in (x0, x1):
+        put(im, x, y1, (0, 0, 0, 0))
+    cols = {"L": GOLD[2], "g": GOLD[1], "d": GOLD[0], "S": SILVER[2]}
+    for r, line in enumerate(HALO):
+        for c, ch in enumerate(line):
+            if ch != ".":
+                put(im, 23 + c, y0 + 3 + r, cols[ch])
+
+
+def altar_tier2(lit0, unlit0):
+    out = []
+    for body, lit in ((unlit0, False), (lit0, True)):
+        im = Image.new("RGBA", (56, 64 + UP2_GROW))
+        plinth2(im)
+        arch(im)
+        im.alpha_composite(body.crop((0, 0, 48, 57)), UP2_BODY)
+        cloth2(im)
+        for x, y, cut in CANDLES2:
+            candlestick2(im, x, y, cut, lit)
+        out.append(im)
+    unlit, lit = out
+    shifted = [(fx + UP2_BODY[0], fy + UP2_BODY[1]) for fx, fy in LAMPS]
+    cols = tuple(sorted({x + dx for x, _, _ in CANDLES2 for dx, _ in FLAME2}))
+    n = check_pair(lit, unlit, lamp_boxes(UP2_BODY), shifted, extra_flame_cols=cols)
+    want = 81 + len(CANDLES2) * len(FLAME2)
+    assert n == want, (n, want)
+    # nothing that is not a flame is brighter than LIFE_MAX (the flames stay the brightest)
+    top = max(luma(c) for c in unlit.get_flattened_data() if c[3])
+    assert top <= LIFE_MAX + 0.5, top
+    print("tier 2:", lit.size, "body at", UP2_BODY, "flame px", n, "candle flame columns", cols, "bottom row", lit.getbbox()[3] - 1,
+          "brightest but flames", round(top))
+    return lit, unlit
+
+
 def altar():
     lit, unlit = altar_tier0()
     save(lit, "altar_f01.png")
@@ -338,6 +507,9 @@ def altar():
     lit1, unlit1 = altar_tier1(lit, unlit)
     save(lit1, "altar_up1_f01.png")
     save(unlit1, "altar_up1_f01_unlit.png")
+    lit2, unlit2 = altar_tier2(lit, unlit)
+    save(lit2, "altar_up2_f01.png")
+    save(unlit2, "altar_up2_f01_unlit.png")
 
 
 # ======================================================================================================================
