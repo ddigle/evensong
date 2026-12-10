@@ -5,7 +5,7 @@ extends RefCounted
 ## stacks and inventories, like items/crafting.gd, so offline Main and (M7c) the host share them.
 ##
 ## Tier-1 weapons (Config.GEAR_T1_BASE): each is a basic weapon made better. base() names the basic item it stands for:
-## combat (Combat.attack_for, the hit frame), mining (the tier-1 pickaxe mines as the pickaxe does: mining power
+## combat (Combat.attack_for, the hit frame), mining (a better pickaxe mines as the pickaxe does: mining power
 ## unchanged), harvesting (the tier-1 sickle harvests as the sickle) and the picture (the base weapon's action; ● R21: no
 ## new looks) all read the base. What differs: attack_damage() (Config.GEAR_T1_DAMAGE_PCT while not broken) and durability.
 ## Armour (one piece, armor_t1): worn in the inventory's armour slot (Inventory.armor), put on with a click while it is
@@ -19,6 +19,9 @@ extends RefCounted
 ## M7-rf, the human's decision: anyone, Config.GEAR_REPAIR_COST_ANYONE of the material, the higher common cost).
 ## M11b: the rare armour (armor_rare): the same slot and rules, its own defence (Config.ARMOR_DEFENCE) and durability, repaired with
 ## Config.GEAR_REPAIR_RARE. The collection's all-classes benefit adds to the defence, also with no armour on (after_armor's `extra`).
+## 2-3 (● gameplay-design §7 R79): the silver gear (tier 2): the same rules, its own damage (Config.GEAR_DAMAGE_PCT by item: a piece's `tier`
+## does not say it, the rare armour is tier 2 too), defence and durability. Who wears the silver armour does not flinch from a corruption pool
+## (steady).
 
 const WHY_NOT_ARMOR: String = "not armour"
 const WHY_EMPTY: String = "empty slot"
@@ -34,13 +37,13 @@ static var broken_unusable: bool = Config.GEAR_BROKEN_UNUSABLE
 static var repair_on: bool = Config.GEAR_REPAIR_AT_ANVIL
 
 
-## The basic item `item` stands for (a tier-1 weapon's base weapon; any other item itself).
+## The basic item `item` stands for (a tier-1 or silver weapon's base weapon; any other item itself).
 static func base(item: StringName) -> StringName:
 	var def: ItemDB.ItemDef = ItemDB.get_def(item)
 	return def.base if def != null and not def.base.is_empty() else item
 
 
-## The item's tier (0 = the basic items; the tier-1 gear 1).
+## The item's tier (0 = the basic items; the tier-1 gear 1; the rare armour and the silver gear 2).
 static func tier(item: StringName) -> int:
 	var def: ItemDB.ItemDef = ItemDB.get_def(item)
 	return def.tier if def != null else 0
@@ -57,12 +60,13 @@ static func is_armor(item: StringName) -> bool:
 	return def != null and def.is_armor()
 
 
-## The damage an attack with `stack` (its item's base attack does `base_damage`) lands: a tier-1 weapon's
-## Config.GEAR_T1_DAMAGE_PCT of it while not broken (rounded down), else `base_damage`.
+## The damage an attack with `stack` (its item's base attack does `base_damage`) lands: a better weapon's Config.GEAR_DAMAGE_PCT of it while
+## not broken (rounded down), else `base_damage`.
 static func attack_damage(stack: ItemStack, base_damage: int) -> int:
-	if stack == null or tier(stack.id) < 1 or stack.broken():
+	if stack == null or stack.broken():
 		return base_damage
-	return base_damage * Config.GEAR_T1_DAMAGE_PCT / 100
+	var pct: int = Config.GEAR_DAMAGE_PCT.get(stack.id, 100)
+	return base_damage * pct / 100
 
 
 ## The defence of the armour `inv` wears (0 without, or when it is broken).
@@ -71,6 +75,11 @@ static func defence(inv: Inventory) -> int:
 		return 0
 	var d: int = Config.ARMOR_DEFENCE.get(inv.armor.id, 0)
 	return d
+
+
+## 2-3 (● R79): whether who wears `inv`'s armour does not flinch from a corruption pool's pulse (Config.STEADY_ARMOR, not broken).
+static func steady(inv: Inventory) -> bool:
+	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(inv.armor.id)
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, never below Config.ARMOR_MIN_DAMAGE

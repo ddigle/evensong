@@ -23,7 +23,8 @@ extends Node2D
 ## world: an edit that picks it up or puts it down (WorldData.refresh_altar_rect) moves the safe zone, the altar's node and
 ## its light here (_altar_moved) and says so (altar_moved).
 ## M12a: the world's altar tier (WorldProgress on the data) sets the safe zone's radius and the altar's picture (candA at tier 1); a raise
-## (altar_tier_changed) rebuilds both and the light like a move does, and says so (tier_changed).
+## (altar_tier_changed) rebuilds both and the light like a move does, and says so (tier_changed). 2-3 (● R79): the moment a player raises it
+## also shows (show_altar_raise: a ring of light to the new light's edge, world/altar_raise.gd; altar_raised tells Main's HUD).
 ## M7b: built pieces (walls, doors, floor pieces: the WALL layer's built kinds; M7-rf: floor pieces are the FLOOR_PIECE
 ## layer, under the walls) with a BuildView (Builds, right above the
 ## decals, below the entities, on both maps; a dungeon's own walls stay the CaveView's). Trees, stumps and lantern posts
@@ -35,6 +36,8 @@ signal generated
 signal altar_moved
 ## M12a: the world's altar went up a tier (altar_tier_changed): a wider light and safe zone, the tier's picture.
 signal tier_changed
+## 2-3: a player raised the altar just now to tier `tier` (here or in the session), `cleansed` tiles going clean with it (-1: not known here).
+signal altar_raised(tier: int, cleansed: int)
 
 ## Generate in _ready from the --seed flag (Config.DEFAULT_SEED without it). Tests turn this off
 ## and call generate() themselves.
@@ -69,6 +72,8 @@ var purify_view: PurifyView
 var builds: BuildView
 ## M11b: the rare zone's picture (show_rare_zone, once the herd has placed it).
 var rare_view: RareZoneView
+## 2-3: the last raise being shown (null or freed: none).
+var raise_view: AltarRaise
 ## M7b: edits applied since this world was loaded. M7c: chest slot edits applied (an open chest panel redraws on them).
 var revision: int = 0
 var chest_edits: int = 0
@@ -224,6 +229,21 @@ func altar_tier_changed() -> void:
 	if fixtures != null:
 		fixtures.refresh_entrance2()  # 2-3 (● R75): its seal breaks at the altar's tier 1
 	tier_changed.emit()
+
+
+## 2-3 (● R79, view only): the altar was raised just now (call after altar_tier_changed and the cleanse's edits; never for a load or a test
+## flag): the ring of light and, with the new set at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
+func show_altar_raise(cleansed: int = -1) -> void:
+	var tier: int = WorldProgress.tier_of(data)
+	if data.altar_rect.has_area():
+		if raise_view != null and is_instance_valid(raise_view):
+			raise_view.free()
+		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
+		add_child(raise_view)
+		move_child(raise_view, entities.get_index())  # on the ground, below the characters
+		if purify_view != null:
+			purify_view.wait_for(raise_view.arrives, AltarRaise.FRESH_TICKS)
+	altar_raised.emit(tier, cleansed)
 
 
 ## THE safe-zone rule for game logic (the light shows the same zone).
