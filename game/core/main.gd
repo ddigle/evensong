@@ -3601,11 +3601,12 @@ func _on_client_left(_slot: int) -> void:
 
 ## M13 review: the window's close button (NOTIFICATION_WM_CLOSE_REQUEST on the game's own main scene; a test's --test-close-after). A client in
 ## a session leaves its host first (SessionClient.begin_leave: every request it sent is the host's before its character is written; the
-## session's end writes it and quits, _on_net_ended). Offline and on a host a downed player dies first (die_if_down), then the files are
-## written and the game quits; when they cannot be written the player is asked (_saved_to_leave). A second press while leaving or asked quits
-## at once (_exit_tree writes what there is).
+## session's end writes it and quits, _on_net_ended). Offline and on a host the files are written, with the death of a downed player
+## (_saved_out), and the game quits; when they cannot be written the player is asked (_saved_to_leave). A second press while leaving or asked
+## quits at once (_exit_tree writes what there is).
 func request_close() -> void:
 	if _closing:
+		die_if_down()
 		get_tree().quit()
 		return
 	_closing = true
@@ -3616,9 +3617,19 @@ func request_close() -> void:
 
 
 func _close_now() -> void:
-	die_if_down()
-	if _saved_to_leave("quit", _close_now):
+	if _saved_out(_close_now):
 		get_tree().quit()
+
+
+## _saved_to_leave for the player's own way out (the window closed, back to the start menu): once that is sure, a downed player dies (die_if_down)
+## and the files are written again with it. Not before: who cannot save and goes on playing has not left, and may still be revived.
+func _saved_out(again: Callable) -> bool:
+	if not _saved_to_leave("quit", again):
+		return false
+	if not die_if_down():
+		return true
+	_quit_saved = false
+	return _saved_to_leave("quit", again)
 
 
 ## The files are written while the game is still on screen, before it is left. True: go on (written: the game stops there; nothing to write; or
@@ -3648,8 +3659,8 @@ func stay() -> void:
 	_closing = false
 
 
-## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). The files are written first
-## (_saved_to_leave), after a downed player dies as a closed window would have it (die_if_down). 2-4: a host too (its clients lose the
+## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). The files are written first,
+## with the death of a downed player, as a closed window would have it (_saved_out). 2-4: a host too (its clients lose the
 ## connection: the pause menu asked); a client leaves its host first as request_close does, or gives up a join (JoinCover's 취소), and the
 ## session's end comes back here (_on_net_ended).
 func to_title(why: String = "") -> void:
@@ -3657,8 +3668,7 @@ func to_title(why: String = "") -> void:
 		if not net.client.begin_leave("menu"):
 			net.end_session("left", NetSession.EXIT_OK)
 		return
-	die_if_down()
-	if not _saved_to_leave("quit", to_title.bind(why)):
+	if not _saved_out(to_title.bind(why)):
 		return
 	TitleMenu.last_error = why
 	if _started:

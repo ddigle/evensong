@@ -650,8 +650,9 @@ func _check_cut_write() -> void:
 	check(WorldSave.load_from(path).path == path and FileAccess.get_file_as_bytes(path + SaveStore.BROKEN_EXT) == junk, "saved again, the broken file kept as .broken")
 
 
-## M13 review (Config.LEAVE_WHILE_DOWN_DIES, ● gameplay-design §2.6): a player who closes the window while down dies first (Main.die_if_down,
-## what request_close runs before it quits): the bag lies in the world, the gear wears, and the files written on the way out hold that.
+## M13 review (Config.LEAVE_WHILE_DOWN_DIES, ● gameplay-design §2.6): a player who closes the window while down dies (Main._saved_out, what
+## request_close runs before it quits): the bag lies in the world, the gear wears, and the files written on the way out hold that. One who
+## could not be saved, and so is still in the game, does not.
 func _check_down_quit() -> void:
 	var m: Main = await _open(["--world=downw", "--character=downc", "--class=paladin"])
 	var p: Player = m.player
@@ -662,7 +663,12 @@ func _check_down_quit() -> void:
 	check(not m.die_if_down(), "up: nothing happens")
 	p.take_hit(Config.PLAYER_HP_MAX * 4)
 	check_eq(p.vitals.life, Vitals.Life.DOWN, "the player is down")
-	check(m.die_if_down() and p.vitals.life == Vitals.Life.DEAD, "closing the window while down: it dies")
+	SaveWorldTest._write((_world_file("downw") + SaveStore.TMP_EXT).path_join("x"), PackedByteArray([1]))
+	check(not m._saved_out(Callable()) and p.vitals.life == Vitals.Life.DOWN and m.deaths == 0, "it cannot be saved: asked, and still down, not dead")
+	m.pause_menu.close()
+	SaveWorldTest._remove_dir(_world_file("downw") + SaveStore.TMP_EXT)
+	check(m._saved_out(Callable()) and p.vitals.life == Vitals.Life.DEAD, "closing the window while down: it dies")
+	m.get_tree().paused = false
 	check_eq(m.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG), 1, "its bag lies in the world")
 	check(p.inventory.count_of(&"stone_a") < 10 and m.deaths == 1, "the bag took part of what it held")
 	var worn: ItemStack = p.inventory.stack_at(weapon_slot)
