@@ -222,6 +222,14 @@ func _check_fits() -> void:
 		var done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, raised)
 		var rust: bool = done.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return seg[1] == InfoCard.BAD))
 		check(done.says(NamesKo.UPGRADE_DONE) and not rust, "%s made: done, nothing in rust" % r.id)
+		check(not done.says(NamesKo.upgrade_next(Config.SAINT_RELIC)), "and at the top tier no next relic")
+		if r.from_tier() == 0:
+			var one: WorldProgress = WorldProgress.new()
+			one.raise_altar()
+			var first_done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", Inventory.new(), one)
+			check(first_done.says(NamesKo.upgrade_next(Config.SAINT_RELIC)), "tier 1 made: the next relic and where it comes from")
+			var fh: int = _card_fits(first_done, "recipe %s made at tier 1" % r.id)
+			check(InfoCard.MARGIN + fh <= HEAD_Y, "and it ends over the player's head: %d px" % fh)
 		var before: WorldProgress = WorldProgress.new()
 		for t: int in r.from_tier():
 			before.raise_altar()

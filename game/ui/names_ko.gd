@@ -616,3 +616,11 @@ const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세�
 ## relic's own line (one card row: tests/test_text.gd).
 const UPGRADE_DONE: String = "다 올렸습니다"
 const SAINT_RELIC_FROM: String = "타락한 던전의 보스가 남깁니다"
+## A made upgrade's card while the altar may go higher: the relic of the next (the tier-2 row shows only once that relic was seen).
+const UPGRADE_NEXT: String = "다음은 %s"
+
+
+## The line naming the next upgrade's relic `relic` (and, the saint's, where it comes from).
+static func upgrade_next(relic: StringName) -> String:
+	var text: String = UPGRADE_NEXT % item(relic)
+	return text + " · " + SAINT_RELIC_FROM if relic == Config.SAINT_RELIC else text

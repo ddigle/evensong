@@ -174,7 +174,13 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
 	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
-		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short
+		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
+		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
+			if n.is_upgrade() and n.from_tier() == progress.altar_tier and not n.inputs.is_empty():
+				c.line(NamesKo.upgrade_next(n.inputs[0].item), UiText.DIM)
+				if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
+					c.blocks.pop_back()
+				break
 		return c
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
