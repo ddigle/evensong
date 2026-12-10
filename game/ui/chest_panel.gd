@@ -3,6 +3,7 @@ extends Node2D
 ## M7a: the storage chest panel (○ gameplay-design §5 "공유 창고"; PROVISIONAL README "임시값" M7a 공유 창고), drawn in code on the
 ## HUD's canvas layer (ui/hud.gd) above the open inventory grid: the chest's icon and a gold underline, then its
 ## Config.CHEST_SLOTS slots in rows of the hotbar's width (the HUD's slot look: icon, count, FINE dot, durability bar).
+## 2-3 text: its name, that everyone shares it and how many slots are taken in the header (what a stack is: the HUD's card).
 ## PLACEHOLDER (no UI art). Main opens it with F at a chest (items/storage.gd) together with the inventory grid.
 ##
 ## Mouse: a click on a chest slot asks to take that stack (take_requested), a click on an inventory slot (the HUD's grid,
@@ -16,6 +17,8 @@ signal take_requested(slot: int)
 const PAD: int = 3
 const HEADER: int = 18
 const GAP_ABOVE: int = 6
+const TITLE: String = "창고"
+const SHARED: String = "모두 함께 씁니다"
 
 var inventory: Inventory
 var chest: WorldData.Chest
@@ -78,6 +81,14 @@ func slot_origin(i: int) -> Vector2i:
 	return p.position + Vector2i(PAD + (i % cols) * (Hud.SLOT + Hud.GAP), PAD + HEADER + (i / cols) * (Hud.SLOT + Hud.GAP))
 
 
+## 2-3: how many of its slots hold something.
+func taken() -> int:
+	var n: int = 0
+	for st: ItemStack in chest.slots:
+		n += 1 if st != null else 0
+	return n
+
+
 func header_icon_at() -> Vector2i:
 	return panel_rect().position + Vector2i(PAD + 1, PAD + 1)
 
@@ -138,6 +149,10 @@ func _draw() -> void:
 	var icon: Texture2D = ItemIcons.texture_for(&"storage_chest")
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
+	var text_at: Vector2i = header_icon_at() + Vector2i(Hud.SLOT + 2, 1)
+	UiText.draw(self, text_at, TITLE, UiText.GOLD)
+	UiText.draw(self, text_at + Vector2i(UiText.width(TITLE) + 6, 0), SHARED, UiText.DIM)
+	UiText.draw(self, Vector2i(p.end.x - PAD - 2, text_at.y), "%d/%d" % [taken(), chest.slots.size()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in chest.slots.size():
 		_slot(slot_origin(i), chest.slots[i])
