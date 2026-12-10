@@ -380,6 +380,25 @@ func set_pillar_state(i: int, hits: int, falling: int, fallen: bool) -> void:
 	_block_standing()
 
 
+## M13 review (WorldSave.apply_boss), audit 2: a dead fight's pillars as `hits` / `fallen` have them (standing, cracked or rubble; a broken one
+## lies as rubble: the quiet arena lays a falling one down at once). setup lays every pillar of a dead boss down, right for one dead by the flag,
+## not for one killed in play with pillars still standing: a loaded world and a client that lost its host (its mirror's site) keep them. Nothing
+## while it lives (its reset stands them whole).
+func keep_dead_pillars(hits: PackedInt32Array, fallen: Array[bool]) -> void:
+	if sim == null or sim.state != BossSim.State.DEAD:
+		return
+	var broken: int = Pillar.hits_per_state() * 3
+	for i: int in mini(mini(hits.size(), fallen.size()), pillars.size()):
+		var down: bool = fallen[i] or hits[i] >= broken
+		set_pillar_state(i, broken if down else hits[i], -1, down)
+
+
+## Audit 2: the site of the fight on map `data` while it lies dead (a session client's mirror, before the session drops it), else null.
+static func dead_site_on(data: WorldData) -> Site:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f.site() if f != null and f.defeated() else null
+
+
 ## The arena that owns it.
 func arena() -> Arena:
 	if _arena == null:
