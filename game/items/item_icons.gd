@@ -544,7 +544,7 @@ const MAPS: Dictionary[StringName, Array] = {
 		"..k.............",
 		"................",
 	],
-	# M8a: money (● R41; the placeholder name Config.MONEY_NAME, a silver coin): a pale iron coin with a gold lamp flame struck
+	# M8a: money (● R41; NamesKo.ITEMS' 은화, a silver coin): a pale iron coin with a gold lamp flame struck
 	# on it, an ash-black rim (no coin art exists).
 	&"money": [
 		"................",

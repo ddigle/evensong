@@ -171,7 +171,7 @@ func _check_fits() -> void:
 	for i: int in Shop.offers().size():
 		tallest = maxi(tallest, _card_fits(InfoCard.of_offer(shop, inv, i, Config.SHOP_RESTOCK_TICKS), "offer %d" % i))
 	# The effects' rows (the four the HUD can show at once) stay readable over a card at the left of the grid.
-	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.SIZE + 2
+	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.FABLE_SIZE + 2  # the larger of the two sets
 	check(grid - tallest - UiText.LINE >= effects_end, "the tallest card (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
 		tallest, grid - tallest - UiText.LINE, effects_end])
 	check(InfoCard.MARGIN + InfoCard.WIDTH <= Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x, "and ends left of the grid")

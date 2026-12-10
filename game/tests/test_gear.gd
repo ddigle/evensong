@@ -503,6 +503,15 @@ func _check_repair_on(r: Crafting.Recipe) -> void:
 	check(inv.stack_at(2) != null and inv.stack_at(2).id == &"ingot_iron", "(the ingot in slot 3)")
 	inv.remove(2, 1)
 	check_eq(Crafting.craft(r, "cleric", inv).why, Crafting.WHY_MISSING, "no ingot: missing inputs")
+	# Another tool worn more, of the same material: still the sword.
+	var two: Inventory = Inventory.new()
+	two.add(&"sword_t1", 1)
+	two.add(&"pickaxe_t1", 1)
+	two.add(&"ingot_iron", 2)
+	two.stack_at(0).durability = 60
+	two.stack_at(1).durability = 10
+	check(Crafting.craft(r, "miner", two).ok(), "repaired with a more worn pickaxe carried")
+	check_eq([two.stack_at(0).durability, two.stack_at(1).durability], [120, 10], "the sword, not the pickaxe")
 	var armor: Inventory = Inventory.new()
 	armor.add(&"ingot_iron", 2)
 	armor.wear(ItemStack.new(&"armor_t1", 1, 0, 0))

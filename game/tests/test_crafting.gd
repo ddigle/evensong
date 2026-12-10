@@ -116,6 +116,10 @@ func _check_craft_rules() -> void:
 	var made: Crafting.Outcome = Crafting.craft(r_fine, "herbalist", fine)
 	check(made.ok() and made.grade == ItemDB.Grade.FINE and fine.count_of(&"wild_healing") == 0,
 		"the herbalist brews the FINE one (%s)" % made.why)
+	# With both grades held (the COMMON ones in a later slot, taken first otherwise) the FINE ones are used.
+	var both: Inventory = inv_with([[&"wild_healing", 2, ItemDB.Grade.FINE], [&"wild_healing", 5]])
+	check(Crafting.craft(r_fine, "herbalist", both).ok(), "a FINE potion with COMMON herbs held too")
+	check_eq([both.count_of(&"wild_healing", ItemDB.Grade.FINE), both.count_of(&"wild_healing", ItemDB.Grade.COMMON)], [0, 5], "the FINE herbs used")
 	# ● §3.0: the status (poison) potion is the herbalist's at any grade.
 	var tox: Inventory = inv_with([[&"wild_poison", 2]])
 	check_eq(Crafting.craft(r_poison, "paladin", tox).why, Crafting.WHY_CLASS, "a paladin may not brew poison")

@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## and its swap, a fixed key refused, back to the defaults, the prompts' key names), the body colours (presets, the shader only on the body,
 ## the character file's "colors" kept and an unknown one fitted), the start menu (its rows, a bad name refused, a new character and world
 ## into the save flags, which a Main opens: class, colours, seed; written on quit and listed back; 지우기 twice), and the pause menu
-## (offline it stops the tree, Esc and 계속하기 go on).
+## (offline it stops the tree, Esc and 계속하기 go on, 저장하고 첫 화면으로 while down).
 ## 2-4: 같이 하기: the addresses (what is typed, this machine's ranked, the last ones kept), every reason a session ends with in Korean (real
 ## refusal payloads), the timeout, the room and address screens and their flags, coming back to them after a failed start, the host's
 ## question. tests/test_net_menu.gd plays it in real processes.
@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_addresses()
 	_check_reasons()
 	await _check_together_screens()
+	await _check_to_title()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -272,6 +273,37 @@ func _check_pause() -> void:
 	check(draws[0] >= 1 and main.hud._note_texts.size() == Config.NOTES_SHOWN, "a note more than fit: drawn at once")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+## Main.to_title, 저장하고 첫 화면으로 pressed while down: the player dies first, the files hold it, and the start menu opens in a running tree.
+## Last in run(): the start menu it opens applies this machine's settings (cleanup puts them back).
+func _check_to_title() -> void:
+	var dir: String = _dir.path_join("leave")
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=leavew", "--character=leavec", "--class=paladin"]))
+	main.from_title = true
+	add_node(main)
+	tree.current_scene = main  # after _ready: the runner keeps its own close button (Main._owns_close)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.inventory.add(&"stone_a", 10)
+	main.player.sim_position = main.world.spawn_point(0) + Vector2(0, 90)
+	main.player.take_hit(Config.PLAYER_HP_MAX * 4)
+	check_eq(main.player.vitals.life, Vitals.Life.DOWN, "setup: the player is down")
+	main.pause_menu.open()
+	check(main.pause_menu._to_title.visible and tree.paused, "a game from the menu: the button is there, the game stopped")
+	main.pause_menu._to_title.pressed.emit()
+	await await_frames(3)
+	var title: TitleMenu = tree.current_scene as TitleMenu
+	check(title != null and title.can_process() and not tree.paused, "the start menu is open and takes input")
+	tree.paused = false
+	if title != null:
+		title.queue_free()
+	var store: SaveStore = SaveStore.new(dir)
+	check(CharacterSave.load_from(store.character_path("leavec")).ok(), "the character is written")
+	var w: WorldSave.Saved = WorldSave.load_from(store.world_path("leavew"))
+	check(w.ok() and w.deaths == 1 and w.maps[Config.MAP_SURFACE].count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1,
+		"left while down: the world file holds the death and its bag")
 
 
 func _check_addresses() -> void:

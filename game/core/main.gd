@@ -815,6 +815,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.party = players_on(current_map)
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
+	a.surface = world.data if world != null else null
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
 		return
@@ -2430,16 +2431,13 @@ func _check_crafting() -> void:
 
 ## Crafts row `i` of the open panel (Crafting.craft: all or nothing). M6b: in a session a CRAFT request to the
 ## host (it checks the station, the recipe, the inputs and the room; the inventory it sends back shows it). 2-3: a refused one says why on the
-## HUD (NamesKo.craft_refusal; in a session what this machine can see of it: the request still goes, the host decides).
+## HUD (say_refused; in a session what this machine can see of it, _on_request_made: the request still goes, the host decides).
 func craft_row(i: int) -> void:
 	if not crafting_open() or i < 0 or i >= hud.crafting.recipes.size():
 		return
 	var r: Crafting.Recipe = hud.crafting.recipes[i]
 	hud.crafting.selected = i
 	var surface: WorldData = world.data if world != null else null
-	var why: String = Crafting.refusal(r, player.class_id(), player.inventory, world_progress(), surface)
-	if not why.is_empty():
-		hud.note_again(NamesKo.craft_refusal(r, why))
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)

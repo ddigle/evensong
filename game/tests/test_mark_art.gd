@@ -104,8 +104,8 @@ func _check_bars() -> void:
 			check(h.bar_y() + Heretic.BAR_SIZE.y + 1 <= -top * (Heretic.ELITE_SCALE if elite else 1.0), "%s%s: its bar over all of it" % [kind, " elite" if elite else ""])
 			h.free()
 	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.FABLE_SIZE, "the HUD's time-left bar as wide as the new icon")
-	check(Hud.effect_icon_at(1).x == Hud.effect_icon_at(0).x and Hud.effect_icon_at(1).y - Hud.effect_icon_at(0).y > EffectMarks.FABLE_SIZE + 2,
-		"and, its bar too, apart from the next one under it (2-3 text: a row each, with its words)")
+	# 2-3 text: one effect a row (its words stand to the right): the icon, a clear px and its bar end over the next row's icon.
+	check(Hud.effect_icon_at(1).y - Hud.effect_icon_at(0).y > EffectMarks.FABLE_SIZE + 2, "and apart from the next one's row")
 	ArtStyle.fable = false
 	var old: Heretic = Heretic.new()
 	check_eq(old.bar_y(), Heretic.BAR_Y, "old set: the bar's old place")

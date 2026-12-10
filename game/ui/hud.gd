@@ -349,26 +349,6 @@ func note(text: String) -> void:
 	canvas.queue_redraw()  # _text_key has only how many there are
 
 
-## 2-3: note() for something said again and again (a refused craft): one line of it, renewed.
-func note_again(text: String) -> void:
-	var at: int = _note_texts.find(text)
-	if at >= 0:
-		_note_texts.remove_at(at)
-		_note_until.remove_at(at)
-	note(text)
-
-
-## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
-## for one already worn at the first look).
-func _watch_armor() -> void:
-	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
-	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
-		_steady_told = true
-		note(NamesKo.STEADY_ARMOR_NOTE)
-	_armor_seen = true
-	_armor_worn = worn
-
-
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
 ## open. The same words again only start the time over (a held button does not stack them).
 func refuse(text: String) -> void:
@@ -380,6 +360,17 @@ func refuse(text: String) -> void:
 ## 2-3: the refusal showing now ("" = none).
 func refused_now() -> String:
 	return _refused if Time.get_ticks_msec() < _refused_until else ""
+
+
+## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
+## for one already worn at the first look).
+func _watch_armor() -> void:
+	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
+		_steady_told = true
+		note(NamesKo.STEADY_ARMOR_NOTE)
+	_armor_seen = true
+	_armor_worn = worn
 
 
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
@@ -1113,7 +1104,7 @@ func _draw_vitals() -> void:
 		var at: Vector2i = effect_icon_at(i)
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_bar(player, kinds[i])
-		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, (EffectMarks.size() - EffectMarks.SIZE) / 2 - 1), effect_words(player, kinds[i]))
+		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, (EffectMarks.size() - 9) / 2), effect_words(player, kinds[i]))
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:

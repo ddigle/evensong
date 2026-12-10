@@ -181,7 +181,7 @@ func _check_main() -> void:
 		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))
 	# Notes beside an open panel (K, a station) are read whole: they run under neither the panel nor its card.
 	for pair: Array in [[true, "오염이 제단 빛 가까이 번져 옵니다"], [true, NamesKo.STEADY_ARMOR_NOTE],
-			[false, NamesKo.craft_refusal(Crafting.recipe(Config.ALTAR_UPGRADE2), Crafting.WHY_TIER_LOW)]]:
+			[false, NamesKo.altar_raised(1)]]:
 		var k: bool = pair[0]
 		var text: String = pair[1]
 		if k:

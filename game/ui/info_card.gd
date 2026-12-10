@@ -163,9 +163,9 @@ static func of_armor(worn: ItemStack) -> Content:
 
 ## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
 ## it may not be made now or which keys make it.
-static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress) -> Content:
+static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
-	c.line(NamesKo.recipe_does(r, progress.altar_tier if progress != null else 0))
+	c.line(NamesKo.recipe_does(r))
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
 		var have: int = Crafting.have_input(inv, i)
@@ -173,7 +173,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			UiText.INK if have >= i.count else BAD])
 	if block.size() > 0:
 		c.blocks.append(block)
-	var why: String = Crafting.refusal(r, class_id, inv, progress)
+	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	if why.is_empty():

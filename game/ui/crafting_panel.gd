@@ -146,7 +146,7 @@ func card() -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	return InfoCard.of_recipe(r, class_id, inventory, progress) if r != null else InfoCard.of_empty_station(station.kind)
+	return InfoCard.of_recipe(r, class_id, inventory, progress, surface) if r != null else InfoCard.of_empty_station(station.kind)
 
 
 ## M7a: how many rows fit a view of `view` px.

@@ -85,8 +85,8 @@ func _check_upgrades() -> void:
 					"%s, tier %d, %s: only its own relic, only when raised" % [class_id, tier, r.id])
 				check((o.cleansed.size() > 0) == (ok and k == 1) and (ok or o.edits.is_empty()), "only the second cleans")
 				if not ok:
-					var said: String = NamesKo.craft_refusal(r, o.why)
-					check(not said.is_empty() and said != NamesKo.CRAFT_REFUSED_ANY, "%s: the player is told why (%s)" % [o.why, said])
+					var said: String = NamesKo.refusal(o.why, "recipe")
+					check(not said.is_empty() and said != NamesKo.REFUSED_ANY, "%s: the player is told why (%s)" % [o.why, said])
 	d.progress.altar_tier = 0
 	check_eq(d.content_hash(), hash, "the craft itself edits nothing (its caller applies the edits)")
 	# carried, missing, unseen, no world
@@ -100,7 +100,7 @@ func _check_upgrades() -> void:
 	var o2: Crafting.Outcome = Crafting.craft(two, "paladin", held, d.progress, d)
 	check(o2.why == Crafting.WHY_ALTAR_CARRIED and held.count_of(Config.SAINT_RELIC) == 1 and d.progress.altar_tier == 1 and o2.edits.is_empty(),
 		"the altar carried: refused, nothing spent")
-	check(NamesKo.craft_refusal(two, o2.why) != NamesKo.CRAFT_REFUSED_ANY, "and told: %s" % NamesKo.craft_refusal(two, o2.why))
+	check(NamesKo.refusal(o2.why, "recipe") != NamesKo.REFUSED_ANY, "and told: %s" % NamesKo.refusal(o2.why, "recipe"))
 	d.altar_rect = at
 	check(Crafting.craft(two, "paladin", held, d.progress, d).ok(), "put down again: raised")
 	check_eq(Crafting.refusal(two, "paladin", held, WorldProgress.new(), d), Crafting.WHY_TIER_LOW, "another world at tier 0: the tier is said before the missing relic")
@@ -109,10 +109,18 @@ func _check_upgrades() -> void:
 func _check_cleanse() -> void:
 	for seed: int in [1, 9]:
 		var d: WorldData = surface(seed, 1)
+		# on corrupted land in the new light: a crop on tilled soil (corrupted, no ash: the corruption goes, the soil stays), a built wall, a floor piece
+		var field: Vector2i = _open_grass(d, [])
+		var wall: Vector2i = _open_grass(d, [field])
+		var laid: Vector2i = _open_grass(d, [field, wall])
+		SpreadTest.put(d, [EditLog.WorldEdit.new(WorldData.Layer.FLOOR, field, Terrain.SOIL), EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, field, 1),
+			EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, field, Farming.Field.new(Farming.KIND_HEALING, 2).value()),
+			Building.edit_for(Building.STONE_WALL, wall), Building.edit_for(Building.STONE_FLOOR, laid)] as Array[EditLog.WorldEdit])
 		var put: int = ash_round(d, 5, 18)
-		var other: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
+		var other: Array[PackedByteArray] = []
+		for bytes: PackedByteArray in d.layers:
+			other.append(bytes.duplicate())
 		var bare: Array[Vector2i] = []
-		# a corrupted tile that is no ash (the shrine's own floor): the corruption goes, the floor stays
 		var zone: SafeZone = SafeZone.new(d.altar_center_px(), 192.0)
 		var want: Array[Vector2i] = []
 		var lit: int = 0
@@ -131,6 +139,8 @@ func _check_cleanse() -> void:
 				else:
 					bare.append(c)
 		check_eq(CorruptionSpread.cleanse_cells(d, 2), want, "seed %d: the lit tiles and those within a crop's reach of one, no other" % seed)
+		check(want.has(field) and want.has(wall) and want.has(laid) and d.terrain_at(field) == Terrain.SOIL and d.terrain_at(wall) == Terrain.ASH
+			and d.terrain_at(laid) == Terrain.ASH, "seed %d: the field, the wall and the floor piece stand on corrupted land in it" % seed)
 		check(lit > 0 and want.size() > lit and not bare.is_empty(), "seed %d: %d lit, %d at the edge, %d stay (of %d put)" % [seed, lit, want.size() - lit, bare.size(), put])
 		var inv: Inventory = Inventory.new()
 		inv.add(Config.SAINT_RELIC, 1)
@@ -142,11 +152,34 @@ func _check_cleanse() -> void:
 			if d.layers[WorldData.Layer.CORRUPTION][i] != 0:
 				left.append(Vector2i(i % d.size.x, i / d.size.x))
 		check_eq(left, bare, "seed %d: only those went clean" % seed)
-		var grass: bool = true
+		var floor_after: PackedByteArray = other[WorldData.Layer.FLOOR]
 		for c2: Vector2i in want:
-			grass = grass and d.terrain_at(c2) != Terrain.ASH
-		check(grass and d.layers[WorldData.Layer.PLACEABLE] == other, "seed %d: their ash is grass, nothing else touched" % seed)
+			if floor_after[c2.y * d.size.x + c2.x] == Terrain.ASH:
+				floor_after[c2.y * d.size.x + c2.x] = Terrain.GRASS
+		check(d.layers[WorldData.Layer.FLOOR] == floor_after and d.terrain_at(field) == Terrain.SOIL, "seed %d: their ash is grass, every other floor as it was" % seed)
+		for layer: int in WorldData.LAYER_COUNT:
+			if layer != WorldData.Layer.FLOOR and layer != WorldData.Layer.CORRUPTION:
+				check(d.layers[layer] == other[layer], "seed %d: nothing else touched (%s)" % [seed, WorldData.LAYER_NAMES[layer]])
 		check(CorruptionSpread.cleanse_cells(d, 2).is_empty(), "seed %d: nothing left to clean" % seed)
+
+
+## An empty grass tile 8 to 10 tiles from the altar (the new light's, not the old one's), three tiles or more from each of `taken`.
+func _open_grass(d: WorldData, taken: Array[Vector2i]) -> Vector2i:
+	var mid: Vector2i = Aim.feet_cell(d.altar_center_px())
+	var zone: SafeZone = SafeZone.new(d.altar_center_px(), 192.0)
+	var old: SafeZone = SafeZone.new(d.altar_center_px(), 144.0)
+	for y: int in range(mid.y - 10, mid.y + 11):
+		for x: int in range(mid.x - 10, mid.x + 11):
+			var c: Vector2i = Vector2i(x, y)
+			var free: bool = _lit(c, zone) and not _lit(c, old) and d.can_set_terrain(c, Terrain.SOIL) and d.can_set_terrain(c, Terrain.ASH)
+			for layer: int in WorldData.LAYER_COUNT:
+				free = free and d.get_value(layer, c) == 0
+			for t: Vector2i in taken:
+				free = free and maxi(absi(t.x - x), absi(t.y - y)) >= 3
+			if free:
+				return c
+	check(false, "an empty grass tile in the new light")
+	return mid
 
 
 static func _lit(c: Vector2i, zone: SafeZone) -> bool:
@@ -258,6 +291,32 @@ func _check_glance(w: GameWorld) -> void:
 	w.hold_altar_raise(24)
 	v.free()
 	check(w.altar.tier == 2 and w.lighting.altar_light.ground_light.texture_scale == 1.0, "cut short: as after it")
+	# the altar's node is made anew while the moment waits (in a session someone lifts it, or it goes up again): the wait ends on what stands then
+	for cut: bool in [false, true]:
+		w.show_altar_raise()
+		v = w.raise_view
+		v.auto_tick = false
+		w.hold_altar_raise(24)
+		var was: Altar = w.altar
+		w.altar_tier_changed()
+		check(not is_instance_valid(was) and w.altar.tier == 2, "made anew with the data's tier")
+		if cut:
+			v.free()
+		else:
+			v.advance(24)
+		check(w.altar.tier == 2, "its picture stays (%s)" % ("cut short" if cut else "waited out"))
+	w.show_altar_raise()
+	v = w.raise_view
+	v.auto_tick = false
+	w.hold_altar_raise(24)
+	var stood: Rect2i = w.data.altar_rect
+	w.data.altar_rect = Rect2i()
+	w._altar_moved()
+	v.advance(24)
+	check(w.altar == null and v.age == 0, "lifted meanwhile: no altar to change")
+	w.data.altar_rect = stood
+	w._altar_moved()
+	check(w.altar.tier == 2, "put down: tier 2")
 
 
 func _open(args: Array) -> Main:
@@ -314,8 +373,8 @@ func _check_old_world() -> void:
 	p.teleport(Arena.spawn_feet(at + Vector2i(1, 1)))
 	var row: int = _open_row(main, Config.ALTAR_UPGRADE)
 	main.craft_row(row)
-	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and main.hud._note_texts.has(
-		NamesKo.craft_refusal(Crafting.recipe(Config.ALTAR_UPGRADE), Crafting.WHY_TIER_PAST)), "the leader's upgrade at tier 1: refused, and told")
+	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and main.hud.refused_now() ==
+		NamesKo.refusal(Crafting.WHY_TIER_PAST, "recipe"), "the leader's upgrade at tier 1: refused, and told")
 	main.craft_row(_open_row(main, Config.ALTAR_UPGRADE2))
 	check(main.world_progress().altar_tier == 2 and p.inventory.count_of(Config.SAINT_RELIC) == 0, "the saint's raises it")
 	check(main.world.safe_zone.radius == 192.0 and main.world.altar.tier == 2 and main.world.raise_view != null and not main.crafting_open(), "12 tiles, the ring, the panel closed")

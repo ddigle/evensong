@@ -260,6 +260,10 @@ func _check_walls() -> void:
 		a.step([r] as Array[Player])
 	check_eq(c.hp, c.hp_max(), "an arrow stops at the wall")
 	check_eq(a.stat("shot_wall"), 1, "stopped by it")
+	# Nor do the slam and a melee skill.
+	var edits: Array[EditLog.WorldEdit] = []
+	check_eq(a.slam(p, 40.0, 6, 0.0), 0, "a slam stops at a wall")
+	check_eq(a.melee_skill(p, Combat.aim_code(Vector2.RIGHT), 6, 40.0, 120.0, 0, 0, 0, Arena.BurstKind.CRUSH, edits), 0, "a melee skill too")
 	# A wall between a burst's point and the creature shelters it.
 	check(not a.creature_in_circle(Vector2(13.5 * Config.TILE, 12.8 * Config.TILE), 64.0, c), "a circle stops at a wall")
 	check(a.creature_in_circle(c.pos + Vector2(10.0, 0.0), 64.0, c), "and reaches it on its side")
@@ -328,6 +332,15 @@ func _check_skills() -> void:
 		var party: Array[Player] = [p]
 		wire(p, a, party)
 		var c: CreatureSim = held(a, &"deer", p.sim_position + offset)
+		# Out of its reach: behind the player and, for a melee arc, ahead just past its reach; for a circle, just past its radius.
+		var spots: Array[Vector2] = [-offset]
+		if Config.SKILLS[id].has("arc_deg"):
+			spots.append(Vector2(Skills.num_f(id, "reach_px") + 2.0, 0.0))
+		elif Config.SKILLS[id].has("radius_px"):
+			spots = [Vector2((0.0 if id == Skills.GROUND_SLAM else offset.x) + Skills.num_f(id, "radius_px") + 2.0, 0.0)]
+		var spared: Array[CreatureSim] = []
+		for spot: Vector2 in spots:
+			spared.append(held(a, &"deer", p.sim_position + spot))
 		if not weapon.is_empty():
 			hold(p, weapon)
 		p.skills.resource = Skills.resource_cap(class_id)
@@ -338,6 +351,8 @@ func _check_skills() -> void:
 		run_world(a, party, 80)
 		check_eq(c.hp_max() - c.hp, want, "%s lands %d on a creature" % [id, want])
 		check(a.stat("creature_hits") >= 1, "%s counted" % id)
+		for s: CreatureSim in spared:
+			check_eq(s.hp, s.hp_max(), "%s spares a creature out of its reach" % id)
 	# Every damaging skill of the slice is in the list (the README's nine).
 	var damaging: Array[StringName] = [Skills.PIERCING_ARROW, Skills.GROUND_SLAM, Skills.CRUSHING_BLOW, Skills.FAN_SHOT, Skills.HOLY_BURST,
 		Skills.HEAVY_STRIKE, Skills.SWEEP, Skills.ARROW_RAIN, Skills.ROCKFALL]
