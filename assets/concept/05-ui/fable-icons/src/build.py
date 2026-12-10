@@ -50,10 +50,10 @@ ICONS = {
     "money": "a41",
     "hide_fine": "b48", "hide_worn": "b49", "meat": "b46",
     "snare": "c16", "rare_essence": "a19", "armor_rare": "a53",
-    "boss_relic": "a44",
+    "boss_relic": "a44", "saint_relic": "e0",
 }
-# Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood); not snapped.
-THREAT = {"boss_relic"}
+# Threat side (brief §5.6 R19): kept in their own colours (the boss relic's demon orange and clotted blood, the saint relic's bruise violet); not snapped.
+THREAT = {"boss_relic", "saint_relic"}
 
 
 # ---- palette: the north star's 37 colours and the colours of the fable gatherables (fable-surface item_*_f01), the set the ground
