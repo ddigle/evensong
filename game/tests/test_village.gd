@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_merchant_in_sight()
 	_check_round_trip()
 	await _check_view()
+	await _check_behind_main()
 	return failures
 
 
@@ -355,6 +356,30 @@ func _check_behind(w: GameWorld) -> void:
 			if walk.has(c + step) and _covered(box, pieces, Arena.spawn_feet(c + step)):
 				still.append("%s from %s" % [c, c + step])
 	check(hidden > 40 and still.is_empty(), "%d tiles lie behind a building or the oak; hidden from beside them: %s" % [hidden, still.slice(0, 5)])
+
+
+## The same in the running game (Main's tick asks the view): a new game in the new set, the player under the oak, then back on the plaza.
+func _check_behind_main() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var oak: Sprite2D = main.world.entities.get_node_or_null(^"Village_oak") as Sprite2D
+	if check(oak != null and main.player != null, "a new game in the new set starts in the village"):
+		main.player.local_input = false
+		var home: Vector2 = main.player.sim_position
+		for row: Array in [[Arena.spawn_feet(Vector2i(56, 38)), VillageView.BEHIND_ALPHA], [home, 1.0]]:
+			var feet: Vector2 = row[0]
+			var alpha: float = row[1]
+			main.player.teleport(feet)
+			for i: int in 30:
+				main._physics_process(1.0 / 60.0)
+			check(is_equal_approx(oak.modulate.a, alpha), "the game's tick shows him behind the oak: its alpha %.2f at %s, not %.2f" % [oak.modulate.a, feet, alpha])
+	main.queue_free()
+	await await_frames(1)
+	ArtStyle.fable = was
 
 
 ## Whether the pieces in front of px box `box` cover it wholly, those that let a player with his feet at `feet` see through left out.
