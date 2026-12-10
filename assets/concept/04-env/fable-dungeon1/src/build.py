@@ -582,19 +582,22 @@ def faces():
 def contact():
     tiles_, face = Image.open(OUT / "tiles_dungeon1_f01.png").convert("RGBA"), Image.open(OUT / "decor_face_f01.png")
     g = Image.new("RGBA", (330, 214), cliff.FLOOR[F_BASE] + (255,))
-    g.paste(Image.new("RGBA", (330, 30), ROCK[len(ROCK) // 2] + (255,)), (0, 0))
+    for y in (0, 162):
+        g.paste(Image.new("RGBA", (330, 30), ROCK[len(ROCK) // 2] + (255,)), (0, y))
     g.paste(Image.new("RGBA", (72, 214), TOP[2] + (255,)), (0, 0))
     g.alpha_composite(tiles_, (4, 4))
     x = 4
     for n in ("tiles_ore_copper_a", "tiles_ore_copper_b", "tiles_ore_iron_a", "tiles_ore_iron_b"):
         g.alpha_composite(Image.open(OUT / f"{n}_f01.png"), (x, 198))
         x += 16
-    g.alpha_composite(face, (78, 3))
-    g.alpha_composite(Image.open(OUT / "wall_crack_face_f01.png"), (164, 3))
+    for row, y, n in ((0, 3, "face"), (1, 165, "face2")):
+        g.alpha_composite(face.crop((0, row * 24, face.width, row * 24 + 24)), (78, y))
+        g.alpha_composite(Image.open(OUT / f"wall_crack_{n}_f01.png"), (164, y))
     g.alpha_composite(Image.open(OUT / "wall_torch_f01.png"), (214, 0))
     for n, at in (("heretic_shrine_f01", (78, 34)), ("heretic_shrine_broken_f01", (130, 34)), ("exit_f01", (184, 38)), ("exit2_f01", (236, 38)),
                   ("decor_floor_f01", (78, 92)), ("decor_grave_f01", (290, 48)), ("flame_heretic_large_f01", (78, 118)), ("flame_heretic_small_f01", (126, 122)),
-                  ("flame_torch_f01", (160, 118)), ("tiles_dungeon1_f01_var", (78, 140)), ("wall_crack_top_f01", (164, 140))):
+                  ("flame_torch_f01", (160, 118)), ("tiles_dungeon1_f01_var", (78, 140)), ("wall_crack_top_f01", (164, 140)),
+                  ("wall_crack_top2_f01", (216, 140))):
         g.alpha_composite(Image.open(OUT / f"{n}.png").convert("RGBA"), at)
     g.resize((g.width * 3, g.height * 3), Image.NEAREST).convert("RGB").save(OUT / "contact_f01.png")
 

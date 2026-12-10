@@ -215,11 +215,11 @@ func _check_fable_fixtures() -> void:
 	ArtStyle.fable = was
 
 
-## What decor `view` shows: tile -> [picture, place].
+## What decor `view` shows: tile -> [picture, place, mirrored].
 static func _decor_of(view: DecorView) -> Dictionary:
 	var out: Dictionary = {}
 	for c: Vector2i in view.sprites:
-		out[c] = [view.sprites[c].texture, view.sprites[c].position]
+		out[c] = [view.sprites[c].texture, view.sprites[c].position, view.sprites[c].flip_h]
 	return out
 
 
@@ -240,6 +240,7 @@ func _check_cave_decor() -> void:
 	check(second.sprites.is_empty(), "nor has the second dungeon")
 	check_eq(DecorView.cave_textures().size(), DecorView.CAVE_GRAVE + 2, "the floor sheet's pictures and two grave slabs")
 	var off: PackedStringArray = []
+	var stamped: int = 0
 	var seen: Dictionary[int, bool] = {}
 	var seen_faces: Dictionary[int, bool] = {}
 	for seed: int in range(1, 13):
@@ -263,7 +264,13 @@ func _check_cave_decor() -> void:
 					room = room.grow_side(SIDE_TOP, -Config.FACE_TOP_PX).grow_side(SIDE_BOTTOM, Config.FACE_TOP_PX - 1)  # a wall's top below starts 3 px down
 				if Walls.blocks(m, c) or m.get_value(WorldData.Layer.PLACEABLE, c) != 0 or not room.encloses(Rect2(DecorView.cave_position(m, c, i), DecorView.cave_textures()[i].get_size())):
 					off.append("floor %d: %s picture %d" % [seed, c, i])
+				var looks: PackedInt32Array = DecorView.cave_looks(m.size)
+				for n: int in 25:
+					var o: Vector2i = c + Vector2i(n % 5 - 2, n / 5 - 2)
+					if o != c and not grave and DecorView.pick_cave(m, o) == i and looks[o.y * m.size.x + o.x] == looks[c.y * m.size.x + c.x]:
+						stamped += 1
 	check(off.is_empty(), "decor on free floor and free faces only: %s" % ", ".join(off.slice(0, 5)))
+	check_eq(stamped, 0, "no two floor pieces within 2 tiles look the same")
 	check(seen.size() == DecorView.cave_textures().size() and seen_faces.size() == CaveView.FACE_DECOR_WEIGHTS.size(), "every picture is used in 12 dungeons (%d, %d)" % [seen.size(), seen_faces.size()])
 	var view: DecorView = add_node(DecorView.new()) as DecorView
 	var cave: CaveView = add_node(CaveView.new()) as CaveView

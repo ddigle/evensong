@@ -52,6 +52,7 @@ var sprites: Dictionary[Vector2i, Sprite2D] = {}
 
 static var _textures: Array[Texture2D] = []
 static var _cave_textures: Array[AtlasTexture] = []
+static var _cave_looks: Dictionary[Vector2i, PackedInt32Array] = {}
 
 
 static func textures() -> Array[Texture2D]:
@@ -176,13 +177,48 @@ static func pick_cave(p_data: WorldData, c: Vector2i) -> int:
 		return CAVE_GRAVE + int(WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17) * 2.0) if free_floor(p_data, c + Vector2i(0, -1)) else -1
 	if WangTable.hash01(c.x + 7919, c.y + 104729) >= (CAVE_DENSITY_OPEN if _all_ground(p_data, c, -1) else CAVE_DENSITY_WALL):
 		return -1
-	var k: float = WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17)
-	if k < CAVE_STONE_SHARE:
-		return int(k / CAVE_STONE_SHARE * CAVE_STONES)
-	k -= CAVE_STONE_SHARE
-	if k < CAVE_BONE_SHARE:
-		return CAVE_STONES + int(k / CAVE_BONE_SHARE * CAVE_BONES)
-	return CAVE_STONES + CAVE_BONES + mini(CAVE_RARE - 1, int((k - CAVE_BONE_SHARE) / (1.0 - CAVE_STONE_SHARE - CAVE_BONE_SHARE) * CAVE_RARE))
+	return cave_looks(p_data.size)[c.y * p_data.size.x + c.x] / 2
+
+
+## The floor picture every tile of a cave of `size` shows if it shows one (picture * 2, + 1 mirrored; -1 never), by tile like the rest. Left to
+## chance, the same stones lay side by side like a stamp: each tile takes, of its kind (stones, bones, rare ones), the picture whose nearest
+## other one is farthest away, turned the other way round than that one. The tiles with decor even in the open choose first.
+static func cave_looks(size: Vector2i) -> PackedInt32Array:
+	if _cave_looks.has(size):
+		return _cave_looks[size]
+	var looks: PackedInt32Array = []
+	looks.resize(size.x * size.y)
+	looks.fill(-1)
+	var at: Array[PackedVector2Array] = []
+	at.resize(CAVE_GRAVE)
+	for open: bool in [true, false]:
+		for n: int in looks.size():
+			var c: Vector2i = Vector2i(n % size.x, n / size.x)
+			var h: float = WangTable.hash01(c.x + 7919, c.y + 104729)
+			if h >= CAVE_DENSITY_WALL or (h < CAVE_DENSITY_OPEN) != open:
+				continue
+			var k: float = WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17)
+			var kind: Vector2i = Vector2i(0, CAVE_STONES)  # its first picture, how many
+			if k >= CAVE_STONE_SHARE + CAVE_BONE_SHARE:
+				kind = Vector2i(CAVE_STONES + CAVE_BONES, CAVE_RARE)
+			elif k >= CAVE_STONE_SHARE:
+				kind = Vector2i(CAVE_STONES, CAVE_BONES)
+			var turn: int = int(WangTable.hash01(c.x * 7 + 43, c.y * 11 + 29) * kind.y * 2)  # chance decides while nothing is near
+			var farthest: float = -1.0
+			for i: int in kind.y:
+				var picture: int = kind.x + (turn / 2 + i) % kind.y
+				var nearest: float = INF
+				var look: int = picture * 2 + turn % 2
+				for p: Vector2 in at[picture]:
+					if p.distance_squared_to(c) < nearest:
+						nearest = p.distance_squared_to(c)
+						look = looks[int(p.y) * size.x + int(p.x)] ^ 1
+				if nearest > farthest:
+					farthest = nearest
+					looks[n] = look
+			at[looks[n] / 2].append(c)
+	_cave_looks[size] = looks
+	return looks
 
 
 ## The rock leaves open floor on tile `c` and around it, from row `top` (-1 or less) to the row below it.
@@ -231,4 +267,5 @@ func _update_cave(c: Vector2i) -> void:
 		add_child(s)
 		sprites[c] = s
 	s.texture = cave_textures()[want]
+	s.flip_h = want < CAVE_GRAVE and cave_looks(data.size)[c.y * data.size.x + c.x] % 2 == 1
 	s.position = cave_position(data, c, want)
