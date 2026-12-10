@@ -55,8 +55,9 @@ const GLOW_MIN_ALPHA: int = 128
 const SHADOW_SIZE: Vector2i = Vector2i(28, 7)
 const SHADOW: Color = Color(0.06, 0.05, 0.04, 0.6)
 const SHADOW_EXPOSED: Color = Color(0.70, 0.22, 0.06, 0.7)
-## The HUD boss bar's icon in the old set (the new one's: LeaderArt.MITRE_MAP; Hud.show_boss: M12a's placeholder mitre, kept as it was: the sheet's leader wears a tall pointed hood; README
-## "M12 보스 그림" known issues). Rows top first: "k" outline, "d" clotted blood, "b" blood, "g" gold, "F" demon orange, "." nothing.
+## The HUD boss bar's icon in the old set (the new one's: LeaderArt.MITRE_MAP; Hud.show_boss: M12a's placeholder mitre, kept as it was: the
+## sheet's leader wears a tall pointed hood; README "M12 보스 그림" known issues). Rows top first:
+## "k" outline, "d" clotted blood, "b" blood, "g" gold, "F" demon orange, "." nothing.
 const MITRE_MAP: Array = [
 	"...kk...",
 	"..kddk..",
