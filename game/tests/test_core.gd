@@ -137,7 +137,8 @@ func _check_export_presets() -> void:
 		check_eq(cfg.get_value(options, "binary_format/architecture", ""), want[0], "%s architecture" % preset_name)
 		check_eq(cfg.get_value(options, "binary_format/embed_pck", false), true, "%s embeds the pck" % preset_name)
 		check_eq(cfg.get_value(options, "debug/export_console_wrapper", 0), 2, "%s console wrapper" % preset_name)
-		check_has(str(cfg.get_value(section, "exclude_filter", "")), "tests/*", "%s excludes tests/" % preset_name)
+		for left_out: String in ["tests/*", "tools/*", "scenes/dev/*"]:
+			check_has(str(cfg.get_value(section, "exclude_filter", "")), left_out, "%s excludes %s" % [preset_name, left_out])
 
 
 func _check_cli_options() -> void:
