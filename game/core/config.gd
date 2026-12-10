@@ -1669,6 +1669,8 @@ const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
 const SAINT_RELIC: StringName = &"saint_relic"
 ## IMPL: mixed into the saint's own random stream (BOSS_SALT's use, with the second dungeon's map id).
 const SAINT_SALT: int = 0x5A1272
+## IMPL (--boss2, Main.ready_kit): what the ready character carries beside its tier-1 weapon and armour.
+const BOSS2_TEST_KIT: Dictionary[StringName, int] = {&"potion_healing": 3, &"holy_water": 3}
 ## IMPL: how long the saint's ward shows after a blow it halved (ticks).
 const SAINT_WARD_SHOW_TICKS: int = 14
 

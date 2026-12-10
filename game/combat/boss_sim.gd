@@ -273,7 +273,7 @@ func frame() -> int:
 
 ## The sheet column of action sheet `sheet` (Anim.ATTACK or CAST) the blow shows on in row `r` (HIT_COLUMN_*).
 static func hit_column(sheet: int, r: int) -> int:
-	return HIT_COLUMN_ATTACK[r] if sheet == Anim.ATTACK else HIT_COLUMN_CAST[r]
+	return HIT_COLUMN_ATTACK[r] if sheet == Anim.ATTACK or sheet == Anim.SLAM else HIT_COLUMN_CAST[r]  # 2-3: SaintView.SHEET_OF
 
 
 ## Its played frame (the column less FIRST_COLUMN).

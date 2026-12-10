@@ -212,33 +212,21 @@ func show_sim(b: BossSim) -> void:
 	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
 		Sfx.play(&"death" if not b.alive() else &"boss_hit", b.pos)  # 2-1a (Sfx)
 		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
-			_snd_hp - b.hp), FEEL_BODY_UP, FEEL_HEAD_UP, true)
+			_snd_hp - b.hp), FEEL_BODY_UP, FEEL_HEAD_UP, true, b.ward_ticks > 0)
 	_snd_hp = b.hp
 	_snd_poisoned = b.poisoned()
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - 1, 0)
 	position = b.pos.round()
-	anim = b.anim()
-	frame = b.frame()
 	var row: int = RigData.sheet_row(b.facing)
 	var mirror: float = -1.0 if RigData.is_mirrored(b.facing) else 1.0
 	rig.scale = Vector2(mirror, 1.0)
-	if body.texture != SHEETS[anim]:
-		body.texture = SHEETS[anim]
-		glow.texture = glow_texture(anim)
-	var r: Rect2 = Rect2(frame_rect(anim, row, frame))
-	body.region_rect = r
-	glow.region_rect = r
-	body.position = Vector2(cell_offset(anim))
-	glow.position = body.position
+	_show_picture(b, row, mirror)
 	var alive: bool = b.alive()
 	body.modulate = Player.HIT_FLASH if b.flash_ticks > 0 and alive else Color.WHITE
 	glow.modulate = body.modulate
 	light.visible = alive
 	light.enabled = alive
-	var at: Vector2 = fire_point(anim, row, frame)
-	if at != NO_FIRE:
-		light.position = Vector2(at.x * mirror, at.y)
 	if exposed != b.exposed():
 		exposed = b.exposed()
 		shadow.queue_redraw()
@@ -254,6 +242,28 @@ func show_sim(b: BossSim) -> void:
 	if not alive:
 		kinds.clear()
 	marks.show_kinds(kinds)
+
+
+## The sheet, its frame and the light on its flame for `b` as it is now (2-3: the saint has its own, SaintView).
+func _show_picture(b: BossSim, row: int, mirror: float) -> void:
+	anim = _sheet_of(b.anim())
+	frame = b.frame()
+	if body.texture != SHEETS[anim]:
+		body.texture = SHEETS[anim]
+		glow.texture = glow_texture(anim)
+	var r: Rect2 = Rect2(frame_rect(anim, row, frame))
+	body.region_rect = r
+	glow.region_rect = r
+	body.position = Vector2(cell_offset(anim))
+	glow.position = body.position
+	var at: Vector2 = fire_point(anim, row, frame)
+	if at != NO_FIRE:
+		light.position = Vector2(at.x * mirror, at.y)
+
+
+## The sheet (SHEETS) of BossSim.Anim `a`.
+func _sheet_of(a: int) -> int:
+	return a
 
 
 ## The ground shadow's rows from the feet (an ellipse of SHADOW_SIZE), one rect a row (test_boss_art measures them).

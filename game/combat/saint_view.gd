@@ -1,0 +1,219 @@
+class_name SaintView
+extends BossView
+## 2-3 (● gameplay-design §9 R77): the corrupted saint's picture and, for BossFightView, its attacks on the ground. Its own sheets and effects come from
+## SaintArt (the new set, as far as the files are there); without them PLACEHOLDERS: the leader's sheets tinted like old linen (TINT; the scatter
+## and the cross on its cast sheet, the slam on its attack sheet) and effects drawn in code. Always drawn in code, whatever the set: the warnings
+## (the scatter's circles, the cross's four lines, the slam's circle filling up), measured from the rules' own numbers, and the ward: while its feet
+## are on a corruption pool (a blow then does half) ash motes turn round its hem; a halved blow shuts a grey ring round it and its number is grey
+## (Feel.Tone.WARDED), so a player sees why the damage is low.
+
+## PLACEHOLDER: the leader's sheets as the saint (a torn white vestment).
+const TINT: Color = Color(1.0, 0.93, 0.80)
+const SHEET_OF: Dictionary[int, int] = {
+	BossSim.Anim.SCATTER: BossSim.Anim.CAST, BossSim.Anim.CROSS: BossSim.Anim.CAST, BossSim.Anim.SLAM: BossSim.Anim.ATTACK,
+}
+## IMPL: the ward's grey (the HUD bar's fill too) and the light of the cross (old gold and ivory, brief §4 faith row).
+const WARD: Color = Color8(0x8f, 0x84, 0x76)
+const LIGHT: Color = Color8(0xf4, 0xc9, 0x5d)
+const LIGHT_CORE: Color = Color8(0xef, 0xe3, 0xc6)
+## IMPL: its halo's light (px over the feet, its colour), the ward's motes and ring.
+const HALO_UP: float = 36.0
+const HALO_LIGHT: Color = Color8(0xd9, 0xa4, 0x5f)
+const MOTES: int = 6
+const WARD_RING_PX: float = 18.0
+## IMPL: a scatter's blob is seen falling this many ticks, from this high (px).
+const DROP_TICKS: int = 24
+const DROP_HEIGHT_PX: float = 96.0
+## IMPL: the cross's warning: the dots' spacing along a beam's two edges and its middle line.
+const LINE_DOT_PX: float = 3.0
+## The HUD boss bar's icon (Hud.show_boss, the leader's mitre's place): a cracked halo over a hollow face.
+const HALO_MAP: Array = [
+	"..gggg..",
+	".gk..gg.",
+	"gg.....g",
+	"g.kkkk.g",
+	"gkssssk.",
+	".ksssskg",
+	".kFssFk.",
+	".ksssSk.",
+	"..kSSk..",
+	".kSkkSk.",
+	"kSSSSSSk",
+	"kkkkkkkk",
+]
+const HALO_COLOURS: Dictionary[String, Color] = {
+	"k": Color8(0x1a, 0x17, 0x14), "g": Color8(0xc9, 0x93, 0x2b), "s": Color8(0xef, 0xe3, 0xc6), "S": Color8(0xa3, 0x9d, 0x92),
+	"F": Color8(0xff, 0x7a, 0x1a),
+}
+
+var ward: Node2D
+## Its feet are on a pool now (BossFightView.sync); the ticks the last halved blow still shows.
+var warded: bool = false
+var ward_ticks: int = 0
+var _clock: int = 0
+## The last effect a sound played for (BossFight's ids only go up).
+var _heard: int = 0
+
+
+func _init() -> void:
+	super()
+	name = &"Saint"
+	light.color = HALO_LIGHT
+	ward = Node2D.new()
+	ward.name = &"Ward"
+	ward.material = FixtureView.unshaded_material()
+	ward.draw.connect(_draw_ward)
+	add_child(ward)
+
+
+func show_sim(b: BossSim) -> void:
+	super(b)
+	ward_ticks = b.ward_ticks
+	_clock += 1
+	ward.queue_redraw()
+
+
+func _show_picture(b: BossSim, row: int, mirror: float) -> void:
+	if not SaintArt.has_body():
+		super(b, row, mirror)
+		body.self_modulate = TINT
+		return
+	body.self_modulate = Color.WHITE
+	var pose: Array = SaintArt.pose(b)
+	var name_now: String = pose[0]
+	frame = pose[1]
+	anim = b.anim()
+	body.texture = SaintArt.sheet(name_now)
+	glow.texture = SaintArt.glow(name_now)
+	glow.visible = glow.texture != null
+	body.region_rect = Rect2(Vector2(frame * SaintArt.CELL.x, row * SaintArt.CELL.y), Vector2(SaintArt.CELL))
+	glow.region_rect = body.region_rect
+	body.position = -Vector2(SaintArt.FEET)
+	glow.position = body.position
+	light.position = Vector2(0.0, -HALO_UP)
+
+
+func _sheet_of(a: int) -> int:
+	return SHEET_OF.get(a, a)
+
+
+## The motes round its hem while its feet are on a pool, and the ring a halved blow shuts round it.
+func _draw_ward() -> void:
+	if warded:
+		for i: int in MOTES:
+			var a: float = TAU * i / MOTES + _clock * 0.05
+			var at: Vector2 = Vector2(cos(a) * 15.0, sin(a) * 5.0 - 4.0 - float((_clock + i * 9) % 24) / 4.0)
+			ward.draw_rect(Rect2(at.round(), Vector2(2, 2)), WARD)
+	if ward_ticks > 0:
+		var share: float = float(ward_ticks) / Config.SAINT_WARD_SHOW_TICKS
+		var middle: Vector2 = Vector2(0.0, -BossView.FEEL_BODY_UP)
+		BossFightView._ring(ward, middle, WARD_RING_PX + 8.0 * share, WARD, 2.0)
+		BossFightView._ring(ward, middle, WARD_RING_PX + 8.0 * share - 1.0, Color(WARD, 0.5), 2.0)
+
+
+# --- its attacks (BossFightView's ground and above layers, unshaded) -----------------------------------------------------------
+
+## Under the figures: the slam's circle filling up, the cross's lines and then its light, what its blows leave for a moment.
+static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
+	var b: BossSim = fight.sim
+	if b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack):
+		var r: float = BossSim.attack_num(b.attack, "radius_px")
+		var share: float = float(b.state_ticks) / BossSim.strike_tick(b.attack)
+		ci.draw_circle(b.pos, r * share, Color(BossFightView.BLOOD, 0.35))
+		BossFightView._ring(ci, b.pos, r, BossFightView.ORANGE, 2.0)
+		BossFightView._ring(ci, b.pos, r - 1.0, BossFightView.SCARLET, 2.0)
+		BossFightView._ring(ci, b.pos, r * share, BossFightView.SCARLET, 2.0)
+	for m: BossFight.Beam in fight.beams:
+		if m.struck:
+			_light(ci, m)
+		else:
+			_line(ci, m)
+	for f: BossFight.Flash in fight.flashes:
+		_flash(ci, f)
+
+
+## Over the figures: the scatter's blobs coming down on their circles.
+static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
+	for c: BossFight.Circle in fight.circles:
+		if not c.pool or c.erupted or c.left() > DROP_TICKS:
+			continue
+		var share: float = float(c.left()) / DROP_TICKS
+		var at: Vector2 = (c.pos - Vector2(0.0, DROP_HEIGHT_PX * share * share)).round()
+		var tex: Texture2D = SaintArt.strip(SaintArt.DROP)
+		if tex != null:
+			_frame(ci, SaintArt.DROP, tex, c.age / SaintArt.FX_FRAME_TICKS % SaintArt.fx_frames(SaintArt.DROP, tex), at)
+			continue
+		ci.draw_rect(Rect2(at - Vector2(3, 5), Vector2(7, 9)), BossFightView.ASH)
+		ci.draw_rect(Rect2(at - Vector2(2, 4), Vector2(5, 7)), BossFightView.CLOTTED)
+		ci.draw_rect(Rect2(at - Vector2(1, 1), Vector2(3, 3)), BossFightView.SCARLET)
+
+
+## A beam's warning: its two edges and its middle line, the middle's dots running out.
+static func _line(ci: CanvasItem, m: BossFight.Beam) -> void:
+	var side: Vector2 = m.dir.orthogonal() * m.half_width
+	var d: float = 0.0
+	while d <= m.length:
+		BossFightView._dot(ci, m.from + m.dir * d + side, BossFightView.ORANGE)
+		BossFightView._dot(ci, m.from + m.dir * d - side, BossFightView.ORANGE)
+		d += LINE_DOT_PX
+	d = fmod(m.age * 1.5, LINE_DOT_PX * 4.0)
+	while d <= m.length:
+		ci.draw_rect(Rect2((m.from + m.dir * d).floor(), Vector2(2, 2)), LIGHT)
+		d += LINE_DOT_PX * 4.0
+
+
+## A struck beam's light, going out over its show ticks.
+static func _light(ci: CanvasItem, m: BossFight.Beam) -> void:
+	var share: float = float(m.shown) / maxi(m.show, 1)
+	var tex: Texture2D = SaintArt.strip(SaintArt.BEAM)
+	ci.draw_set_transform(m.from.round(), m.dir.angle())
+	if tex != null:
+		var n: int = SaintArt.fx_frames(SaintArt.BEAM, tex)
+		var src: Rect2 = SaintArt.fx_rect(SaintArt.BEAM, tex, mini(int(share * n), n - 1))
+		src.size.x = minf(m.length, src.size.x)
+		ci.draw_texture_rect_region(tex, Rect2(Vector2(0.0, -src.size.y / 2.0), src.size), src)
+	else:
+		var half: float = m.half_width
+		ci.draw_rect(Rect2(0.0, -half, m.length, half * 2.0), Color(LIGHT, 0.55 * (1.0 - share)))
+		ci.draw_rect(Rect2(0.0, -half * 0.45 * (1.0 - share), m.length, half * 0.9 * (1.0 - share)), Color(LIGHT_CORE, 1.0 - share * 0.6))
+	ci.draw_set_transform(Vector2.ZERO)
+
+
+## What a blow leaves for a moment: its strip once, or rings going out.
+static func _flash(ci: CanvasItem, f: BossFight.Flash) -> void:
+	var fx: String = {&"land": SaintArt.LAND, &"slam": SaintArt.SLAM, &"rise": SaintArt.RISE}[f.what]
+	var tex: Texture2D = SaintArt.strip(fx)
+	if tex != null:
+		if f.age / SaintArt.FX_FRAME_TICKS < SaintArt.fx_frames(fx, tex):
+			_frame(ci, fx, tex, f.age / SaintArt.FX_FRAME_TICKS, f.pos)
+		return
+	var ticks: int = 16
+	if f.age >= ticks:
+		return
+	var share: float = float(f.age) / ticks
+	var colour: Color = BossFightView.DUST if f.what == &"slam" else BossFightView.CLOTTED
+	BossFightView._ring(ci, f.pos, f.radius * (0.4 + 0.6 * share), Color(colour, 1.0 - share), 1.5)
+	BossFightView._ring(ci, f.pos, f.radius * (0.2 + 0.7 * share), Color(BossFightView.SCARLET, 1.0 - share), 2.5)
+
+
+static func _frame(ci: CanvasItem, fx: String, tex: Texture2D, f: int, at: Vector2) -> void:
+	var src: Rect2 = SaintArt.fx_rect(fx, tex, f)
+	ci.draw_texture_rect_region(tex, Rect2(at.round() - Vector2(SaintArt.fx_origin(fx, tex)), src.size), src)
+
+
+## The sounds of what its blows did since the last sync (view only, the CC0 set's events) and the slam's shake near the local player.
+func hear(fight: BossFight) -> void:
+	var last: int = _heard
+	for f: BossFight.Flash in fight.flashes:
+		if f.id > _heard and is_visible_in_tree():
+			Sfx.play(&"death" if f.what == &"slam" else &"hoe", f.pos)
+			var me: Player = Feel.local_player()
+			if f.what == &"slam" and me != null and me.sim_position.distance_to(f.pos) <= Config.SHAKE_NEAR_PX:
+				PlayerCamera.add_trauma(Config.SHAKE_HURT)
+		last = maxi(last, f.id)
+	for m: BossFight.Beam in fight.beams:
+		if m.struck and m.id > _heard:
+			if is_visible_in_tree() and m.id == fight.beams[0].id:
+				Sfx.play(&"magic", m.from)
+			last = maxi(last, m.id)
+	_heard = last

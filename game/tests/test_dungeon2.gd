@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## 2-3 (● gameplay-design §7 and §9 R75; offline first): the second dungeon. Its generator (its own seed stream, silver, corrupted floor, the
 ## room kept for boss 2; the first dungeon's bytes are test_dungeon's), its entrance on the surface's far side (placed by the offline game, sealed
-## until the altar's tier 1, then a way down and a spread source), the world file (format 4; a format 3 file and the format 1 fixture open and
+## until the altar's tier 1, then a way down and a spread source), the world file (from format 4 on; a format 3 file and the format 1 fixture open and
 ## get a fresh one), the corrupted (the hounds' pack and lunge, the bloated's burst and pool, the root's spit, the miner's dig, the elites) and
 ## what clears a pool. A session has neither the map nor the kinds (MAP_COUNT, protocol v16).
 
@@ -646,7 +646,7 @@ func _quit(main: Main) -> void:
 
 
 ## The format 1 fixture (a world from before the second dungeon) opened offline: it gets its entrance and a fresh second dungeon, F at the seal
-## refuses, the altar's tier 1 opens it, the trip there and back; saved as format 4 and opened again everything stands where it was.
+## refuses, the altar's tier 1 opens it, the trip there and back; saved and opened again everything stands where it was.
 func _check_main() -> void:
 	var path: String = SaveStore.new(_dir).world_path("Old")
 	SaveWorldTest._write(path, FileAccess.get_file_as_bytes(SaveWorldTest.FIXTURE_WORLD))
@@ -671,7 +671,7 @@ func _check_main() -> void:
 	check(main.pick_up() and main.current_map == Config.MAP_DUNGEON2, "F goes down")
 	check(main.player.data == below.data and below.visible, "the player stands in the second dungeon")
 	check(below.view_check()["mismatches"] + below.view_check()["overlay_mismatches"] == 0 and below.cave.patches.size() > 0, "it is drawn, its corrupted floor too")
-	check(main.arenas[Config.MAP_DUNGEON2].kinds_on and main.arenas[Config.MAP_DUNGEON2].boss == null, "its arena: the kinds, no boss yet")
+	check(main.arenas[Config.MAP_DUNGEON2].kinds_on and main.arenas[Config.MAP_DUNGEON2].boss.saint(), "its arena: the kinds, the corrupted saint (R77)")
 	var stain: Vector2i = below.cave.patches.keys()[0]
 	var corrupted: int = Purify.corrupted_count(below.data)
 	main.apply_purify(below, Purify.channel_done(below.data, stain), "channel", stain, main.player)
@@ -693,7 +693,7 @@ func _check_main() -> void:
 	_quit(main)
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var s: WorldSave.Saved = WorldSave.read(bytes)
-	check(s.ok() and bytes.decode_u16(4) == 4 and s.maps.size() == 3 and s.maps[Config.MAP_DUNGEON2].content_hash() == mined, "saved as format 4 with its three maps: %s" % s.error)
+	check(s.ok() and bytes.decode_u16(4) == WorldSave.FORMAT_VERSION and s.maps.size() == 3 and s.maps[Config.MAP_DUNGEON2].content_hash() == mined, "saved with its three maps: %s" % s.error)
 	var again: Main = await _open(["--world=Old", "--test-no-spawns"])
 	check(SurfaceGen.entrance2_rect(again.world.data) == way and again.world.data.footprints(WorldData.PLACEABLE_ENTRANCE2).size() == 1, "reopened: the entrance where it was")
 	check_eq(again.worlds[Config.MAP_DUNGEON2].data.content_hash(), mined, "the second dungeon as it was left")

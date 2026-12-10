@@ -99,6 +99,7 @@ static func run(tree: SceneTree) -> Report:
 	_check_net_wild(r)  # M11c
 	_check_collection(r)  # M11b
 	_check_boss(r)  # M12a
+	_check_saint(r)  # 2-3
 	_check_net_boss(r)  # M12c
 	_check_light(r)
 	_check_net(r)
@@ -930,6 +931,51 @@ static func _check_collection(r: Report) -> void:
 	archer.free()
 	r.fields.append("rare_zone=%s rare=%d capture=%d/%d collection=%d/%d" % [data.rare_zone.describe(), rare, snares, material,
 		data.collection.count(), Collection.total()])
+
+
+## 2-3 (R77): the corrupted saint of seed 1 in the second dungeon: its room and pillars, asleep, a scatter that leaves pools, half damage on one
+## and whole off it, the kill: its relic, its flag (not the leader's), its pools gone; nothing for a session's arena.
+static func _check_saint(r: Report) -> void:
+	var d: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	d.progress = WorldProgress.new()
+	var a: Arena = Arena.new()
+	a.setup(d, Config.DEFAULT_SEED)
+	a.spawning = false
+	a.kinds_on = true
+	a.logging = true
+	var none: BossFight = BossFight.new()
+	none.setup_saint(a, Config.DEFAULT_SEED)
+	r.expect(none.sim == null, "R77: a session's arena gets no saint")
+	a.logging = false
+	a.boss = BossFight.new()
+	a.boss.setup_saint(a, Config.DEFAULT_SEED)
+	var f: BossFight = a.boss
+	if not r.expect(f.sim != null and f.pillars.size() >= roundi(Config.BOSS_PILLARS["min_count"]), "R77: the saint and its pillars on seed 1"):
+		return
+	r.expect_eq(f.room.room, DungeonGen.boss2_room(Config.DEFAULT_SEED), "R77: in the kept room")
+	r.expect(d.boss_fight == null and d.content_hash() == DungeonGen.GOLDEN_HASH2, "R77: nothing of it in the map's data")
+	var p: Player = Player.new()
+	p.setup(d, "paladin", f.sim.home + Vector2(0, 20))
+	var players: Array[Player] = [p]
+	a.step(players)
+	r.expect(f.sim.awake(), "R77: a player in its room wakes it")
+	f.frozen = true
+	f.begin_attack(BossSim.Attack.SCATTER, p, players)
+	for t: int in BossSim.attack_int(BossSim.Attack.SCATTER, "telegraph") + 1:
+		a.step(players)
+	var pools: int = a.saint_pools()
+	r.expect_eq(pools, BossSim.attack_int(BossSim.Attack.SCATTER, "circles"), "R77: a pool under every circle")
+	f.sim.pos = a.pools[0].pos
+	var on: int = f.hit(20, p.get_instance_id())
+	a.cleanse_pools(f.sim.pos, 400.0)
+	var off: int = f.hit(20, p.get_instance_id())
+	r.expect(on == 10 and off == 20, "R77: half damage on a pool, whole off it")
+	f.hit(f.sim.hp_max, p.get_instance_id())
+	r.expect(not f.sim.alive() and d.progress.boss2_defeated and not d.progress.boss_defeated, "R77: killed, its own flag")
+	r.expect_eq(p.inventory.count_of(Config.SAINT_RELIC), 1, "R77: one relic of the saint")
+	r.fields.append("saint=%dx%d pillars=%d hp=%d pools=%d on_pool=%d/%d art=%s" % [f.room.room.size.x, f.room.room.size.y, f.pillars.size(),
+		f.sim.hp_max, pools, on, off, ResourceLoader.exists(SaintArt.DIR + "saint_f01_walk.png")])
+	p.free()
 
 
 ## M12a: the seed-1 boss room (not the shrine's or the arrival room, its pillars blocking with no tile edit: the dungeon still hashes golden),

@@ -13,7 +13,7 @@ extends Node2D
 ## shown map makes any (shown(): hidden maps still sync). No client learns who hit whom, so "its own hit" is guessed: the foe
 ## is within Config.OWN_HIT_REACH_PX of the local player whose swing landed at most Config.OWN_HIT_TICKS ago (PROVISIONAL).
 
-enum Tone { FOE, HURT, HEAL, POISON }
+enum Tone { FOE, HURT, HEAL, POISON, WARDED }
 
 const SPARK: Texture2D = preload("res://art/vfx/hit_spark.png")
 ## The sheet: 3 x 2 cells of 26 x 27, frames left to right then down, 71 ms each (the fifth is blank), the burst's middle
@@ -22,9 +22,11 @@ const SPARK_GRID: Vector2i = Vector2i(3, 2)
 const SPARK_FRAMES: int = 4
 const SPARK_FRAME_MS: int = 71
 const SPARK_ORIGIN: Vector2 = Vector2(13, 14)
-## PROVISIONAL (2-1a): number colours by Tone (ivory on a foe, rust on a player, green heal, the poison yellow of the splash)
+## PROVISIONAL (2-1a): number colours by Tone (ivory on a foe, rust on a player, green heal, the poison yellow of the splash;
+## 2-3: ash grey for a blow the corrupted saint's pool halved)
 ## and spark tints (gold-white on a foe, rust on a player, stone grey and wood brown for chips).
-const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25)]
+const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25),
+	Color8(0x8f, 0x84, 0x76)]
 const SPARK_FOE: Color = Color.WHITE
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
@@ -73,9 +75,9 @@ static func shown(host: CanvasItem) -> bool:
 
 ## A foe (heretic, creature, the boss) with feet at `feet` lost `amount` HP (`killed`: to 0; `poison`: a poison tick, which
 ## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
-## its HP bar). Returns the hit pause's length (syncs) for the view's shake.
+## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). Returns the hit pause's length (syncs) for the view's shake.
 static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
-		head: int = FOE_HEAD_UP, boss: bool = false) -> int:
+		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false) -> int:
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
@@ -83,7 +85,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
 	_live._spark(feet - Vector2(0, up), SPARK_FOE)
-	_live._number(feet, head, "%d" % amount, Tone.FOE)
+	_live._number(feet, head, "%d" % amount, Tone.WARDED if warded else Tone.FOE)
 	var me: Player = local_player()
 	if me == null:
 		return Config.HITSTOP_TICKS

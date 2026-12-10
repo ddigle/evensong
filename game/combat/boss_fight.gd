@@ -1266,6 +1266,7 @@ func _die(by: int) -> void:
 	b.slow_ticks = 0
 	b.poison_ticks = 0
 	b.taunt_ticks = 0
+	b.ward_ticks = 0
 	_quiet()
 	var calmed: int = 0
 	if saint():

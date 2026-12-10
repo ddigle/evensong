@@ -53,6 +53,9 @@ extends RefCounted
 ## offline only). A world without one (a session's own) writes MAP2 as u8 255 and the others as none; such a file and one of version 1 to 3
 ## (TAGS_V1 .. TAGS_V3) read without it, and the offline game then makes it from the seed and puts its entrance down (Main). A session's host
 ## writes back the second dungeon of the file it opened (Saved.maps): its tiles and what lies there; its heretics start anew.
+## 2-3 (version 5, ● gameplay-design §9 R77): BOS2  the corrupted saint: u8 defeated (WorldProgress.boss2_defeated: not in a snapshot, so the maps'
+## bytes and the wire stay as they were), then BOSS's form for its fight (u8 0: none). A file of version 1 to 4 (TAGS_V1 .. TAGS_V4) reads without
+## it: not defeated, asleep, its pillars whole. A session's host writes back the one of the file it opened as it was.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -62,9 +65,9 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 4
+const FORMAT_VERSION: int = 5
 ## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD; version 3: TAGS_V3, no
-## second dungeon).
+## second dungeon; version 4: TAGS_V4, no BOS2).
 const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
@@ -74,8 +77,10 @@ const TAGS_V2: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN
 	"TIME"]
 const TAGS_V3: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD"]
-const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+const TAGS_V4: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2"]
+const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2"]
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
 ## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAP).
@@ -108,6 +113,8 @@ class Live:
 	var clock: int = Config.DAY_START_TICKS
 	## 2-3: the corruption spread (spread_record of offline Main's; a session's host: the file's as it was; null = none).
 	var spread: SpreadRecord = null
+	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (a session's host: it runs none until 2-4).
+	var boss2: BossRecord = null
 
 
 ## 2-3: the corruption spread as a file keeps it (CorruptionSpread: its clock, and per source its hit points and random state).
@@ -240,6 +247,8 @@ class Saved:
 	var shop_restocks: int = 0
 	var herd: HerdRecord = null
 	var boss: BossRecord = null
+	## 2-3: the corrupted saint's fight (null: none, or a file before version 5); whether it was defeated is in the surface's progress.
+	var boss2: BossRecord = null
 	## 2-3: the surface's clock (a version 1 file: the morning).
 	var clock: int = Config.DAY_START_TICKS
 	## 2-3: the corruption spread (null: none, or a version 1 or 2 file).
@@ -436,6 +445,11 @@ static func capture(live: Live) -> PackedByteArray:
 	time.u32(posmod(live.clock, DayClock.cycle()))  # 2-3
 	sections["TIME"] = time.bytes
 	sections["SPRD"] = _spread_bytes(live.spread)  # 2-3
+	var saint_arena: Arena = live.arenas.get(Config.MAP_DUNGEON2, null)
+	var saint: Writer = Writer.new()
+	saint.u8(1 if WorldProgress.boss2_dead(surface) else 0)
+	saint.put(_record_bytes(boss_record(saint_arena.boss) if saint_arena != null and saint_arena.boss != null else live.boss2))
+	sections["BOS2"] = saint.bytes  # 2-3
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -619,22 +633,40 @@ static func _herd_bytes(h: Creatures) -> PackedByteArray:
 
 
 static func _boss_bytes(f: BossFight) -> PackedByteArray:
-	var w: Writer = Writer.new()
+	return _record_bytes(boss_record(f))
+
+
+## Boss fight `f` as a file keeps it (null: none).
+static func boss_record(f: BossFight) -> BossRecord:
 	if f == null or f.sim == null:
+		return null
+	var rec: BossRecord = BossRecord.new()
+	rec.rng_state = f.rng.state
+	rec.next_id = f.next_id
+	rec.state = BOSS_DEAD if f.sim.state == BossSim.State.DEAD else (BOSS_AWAKE if f.sim.awake() else BOSS_ASLEEP)
+	rec.clock = f.sim.clock
+	rec.state_ticks = f.sim.state_ticks
+	for i: int in mini(f.pillars.size(), NetProtocol.PILLARS_MAX):
+		rec.hits.append(mini(f.pillars[i].hits, BossFight.Pillar.hits_per_state() * 3))  # as site() cuts them: a test flag may give more
+		rec.fallen.append(f.pillars[i].fallen)
+	return rec
+
+
+static func _record_bytes(rec: BossRecord) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	if rec == null:
 		w.u8(0)
 		return w.bytes
 	w.u8(1)
-	w.s64(f.rng.state)
-	w.u32(f.next_id)
-	var state: int = BOSS_DEAD if f.sim.state == BossSim.State.DEAD else (BOSS_AWAKE if f.sim.awake() else BOSS_ASLEEP)
-	w.u8(state)
-	w.u32(f.sim.clock)
-	w.u32(f.sim.state_ticks)
-	var n: int = mini(f.pillars.size(), NetProtocol.PILLARS_MAX)
-	w.u8(n)
-	for i: int in n:
-		w.u16(mini(f.pillars[i].hits, BossFight.Pillar.hits_per_state() * 3))  # as site() cuts them: a test flag may give more
-		w.u8(1 if f.pillars[i].fallen else 0)
+	w.s64(rec.rng_state)
+	w.u32(rec.next_id)
+	w.u8(rec.state)
+	w.u32(rec.clock)
+	w.u32(rec.state_ticks)
+	w.u8(rec.hits.size())
+	for i: int in rec.hits.size():
+		w.u16(rec.hits[i])
+		w.u8(1 if rec.fallen[i] else 0)
 	return w.bytes
 
 
@@ -682,7 +714,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS][version - 1]  # 2-3
+	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS_V4, TAGS][version - 1]  # 2-3
 	if flags != 0 or count != tags.size():
 		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
@@ -724,6 +756,8 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_time(sections["TIME"], s)  # 2-3 (a version 1 file: the morning)
 	if why.is_empty() and version >= 3:
 		why = _read_spread(sections["SPRD"], s)  # 2-3 (a version 1 or 2 file: none)
+	if why.is_empty() and version >= 5:
+		why = _read_boss2(sections["BOS2"], s)  # 2-3 (a file before it: the saint asleep, not defeated)
 	if not why.is_empty():
 		return _refused(why)
 	return s
@@ -1232,11 +1266,23 @@ static func _read_herd(bytes: PackedByteArray, s: Saved) -> String:
 	return ""
 
 
-static func _read_boss(bytes: PackedByteArray, s: Saved) -> String:
+## 2-3: the saint's section: whether it was defeated (into the surface's progress), then its fight in BOSS's form.
+static func _read_boss2(bytes: PackedByteArray, s: Saved) -> String:
+	if bytes.is_empty() or bytes[0] > 1:
+		return "BOS2 is not one"
+	var surface: WorldData = s.maps.get(Config.MAP_SURFACE, null)
+	if bytes[0] == 1 and surface != null:
+		if surface.progress == null:
+			surface.progress = WorldProgress.new()
+		surface.progress.boss2_defeated = true
+	return _read_boss(bytes.slice(1), s, "BOS2")
+
+
+static func _read_boss(bytes: PackedByteArray, s: Saved, tag: String = "BOSS") -> String:
 	var r: Reader = Reader.new(bytes)
 	var has: int = r.u8()
 	if has == 0:
-		return "" if r.done() else "BOSS is not one"
+		return "" if r.done() else "%s is not one" % tag
 	var b: BossRecord = BossRecord.new()
 	b.rng_state = r.s64()
 	b.next_id = r.u32()
@@ -1247,20 +1293,23 @@ static func _read_boss(bytes: PackedByteArray, s: Saved) -> String:
 	var broken: int = BossFight.Pillar.hits_per_state() * 3
 	if has != 1 or b.state > BOSS_DEAD or n > NetProtocol.PILLARS_MAX or b.next_id < 1 or b.clock > 0x7FFFFFFF \
 			or b.state_ticks > 0x7FFFFFFF:
-		return "BOSS's numbers are out of range"
+		return "%s's numbers are out of range" % tag
 	for i: int in n:
 		var hits: int = r.u16()
 		var fallen: int = r.u8()
 		if not r.ok or fallen > 1:
-			return "BOSS's pillar %d is not one" % i
+			return "%s's pillar %d is not one" % [tag, i]
 		if hits > broken:
-			s.fitted.append("BOSS: pillar %d's hits %d cut to %d" % [i, hits, broken])  # M13 review: a tuned BOSS_PILLARS hits_per_state
+			s.fitted.append("%s: pillar %d's hits %d cut to %d" % [tag, i, hits, broken])  # M13 review: a tuned BOSS_PILLARS hits_per_state
 			hits = broken
 		b.hits.append(hits)
 		b.fallen.append(fallen == 1)
 	if not r.done():
-		return "BOSS is not one"
-	s.boss = b
+		return "%s is not one" % tag
+	if tag == "BOS2":
+		s.boss2 = b
+	else:
+		s.boss = b
 	return ""
 
 
