@@ -15,7 +15,7 @@ extends Node2D
 ##     the ring of fire read in the dark dungeon; and the orange point light (Config.BOSS_FIRE_LIGHT_*, HERETIC_FIRE_LIGHT_COLOR) on the
 ##     flame of the frame shown (the centroid of its mask pixels, mirrored west; kept where it was on a frame without fire)
 ##   - dead: the light goes out (as M12a); the lying frames' brazier still shows its flame pixels unshaded (an ember, no light) - IMPL
-##     "M12 보스 그림 죽음", README
+##     "M12 보스 그림 죽음", README (the new set: the embers keep a faint light, _show_light)
 ##   - the ground shadow (SHADOW_SIZE: the new robe's hem; ember-tinted while exposed), the hit flash on the body and its fire, the effect
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
 ## The node sits on the feet in the y-sorted entities. With the new set (ArtStyle.fable) the six sheets are LeaderArt's, on the same cells and columns:
@@ -55,7 +55,7 @@ const GLOW_MIN_ALPHA: int = 128
 const SHADOW_SIZE: Vector2i = Vector2i(28, 7)
 const SHADOW: Color = Color(0.06, 0.05, 0.04, 0.6)
 const SHADOW_EXPOSED: Color = Color(0.70, 0.22, 0.06, 0.7)
-## The HUD boss bar's icon (Hud.show_boss: M12a's placeholder mitre, kept as it was: the sheet's leader wears a tall pointed hood; README
+## The HUD boss bar's icon in the old set (the new one's: LeaderArt.MITRE_MAP; Hud.show_boss: M12a's placeholder mitre, kept as it was: the sheet's leader wears a tall pointed hood; README
 ## "M12 보스 그림" known issues). Rows top first: "k" outline, "d" clotted blood, "b" blood, "g" gold, "F" demon orange, "." nothing.
 const MITRE_MAP: Array = [
 	"...kk...",
