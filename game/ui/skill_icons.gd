@@ -259,7 +259,6 @@ const R_GLYPH: Array = ["110", "101", "110", "101", "101"]
 ## like the item icons, drawn at the slot's (1, 1); assets/concept/05-ui/fable-skills, src/build.py --copy). The maps above are the
 ## old set (unchanged).
 const FABLE_DIR: String = "res://art/fable/skills/"
-const FABLE_SIZE: int = 16
 const LOCK_ID: StringName = &"lock"
 
 static var _textures: Dictionary[StringName, ImageTexture] = {}
