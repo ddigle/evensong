@@ -196,6 +196,8 @@ const BUFFER_KEY_1: int = -2
 ## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
 var _press_taken: bool = false
 var _hold_taken: bool = false
+## F has been down since before this player went down (make_frame).
+var _f_from_before: bool = false
 var ui_locked: bool = false
 var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
@@ -567,7 +569,12 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
 		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 0)
 	f.dash = dash
-	f.interact = interact
+	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
+	if vitals.life != Vitals.Life.DOWN:
+		_f_from_before = interact
+	elif not interact:
+		_f_from_before = false
+	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
 	f.aim = Combat.aim_code(mouse - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
