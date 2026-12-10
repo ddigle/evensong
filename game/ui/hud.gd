@@ -91,8 +91,9 @@ const REFUSED_PLATE: float = 0.72
 ## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
 ## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
 const NOTE_PAD: int = 3
-## PROVISIONAL (playtest 12-11): px between the boss bar's frame and the first note while the bar shows (notes_at).
-const NOTES_UNDER_BOSS: int = 3
+## PROVISIONAL (playtest 12-11): px between the first note and what stands at the top middle over it (notes_at): the boss bar's frame,
+## or the down bars' words and the respawn count.
+const NOTES_UNDER: int = 3
 const NOWHERE: Vector2 = Vector2(-1000.0, -1000.0)
 ## M6a: an effect's time-left bar (§4 faith ivory).
 const EFFECT_LEFT: Color = Color8(0xef, 0xe3, 0xc6)
@@ -468,13 +469,22 @@ func _panel_top_right() -> bool:
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
 	if not _panel_top_right():
-		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them).
-		return Vector2i(view_size().x - 4, BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER_BOSS if boss_fill(boss_ratio) >= 0 else 4)
+		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
+		# while the local player is down or dead under the bars and the count at the top middle.
+		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER if boss_fill(boss_ratio) >= 0 else 4
+		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
+			y = maxi(y, centre_stack_end() + NOTES_UNDER)
+		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
 	for text: String in _note_texts:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
 	return at
+
+
+## Playtest 12-11: the bottom of what the top middle shows for a downed player (its bars, their words) or a dead one (its count).
+static func centre_stack_end() -> int:
+	return maxi(DOWN_TOP + 3 * (DOWN_BAR.y + 3) + UiText.LINE, COUNT_TOP + 5 * COUNT_SCALE)
 
 
 ## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).

@@ -348,6 +348,9 @@ func _check_notes(hud: Hud) -> void:
 	check(Rect2i(Vector2i.ZERO, view).encloses(plate) and plate.position.y < 8, "its plate at the top right, on the screen: %s" % plate)
 	hud.show_boss(0.5, 1, false)
 	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
+	hud.player.vitals.life = Vitals.Life.DOWN
+	check(hud.notes_at().y > Hud.centre_stack_end(), "down: under the down bars and their words: %s" % hud.notes_at())
+	hud.player.vitals.life = Vitals.Life.ALIVE
 	hud.show_boss(-1.0, 0, false)
 	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the
 	# goal's time); a bag that held nothing yet (a client's before the host's first message) says nothing when its things come.
