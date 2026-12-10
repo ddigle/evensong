@@ -1657,6 +1657,7 @@ const WALL_HITS_SILVER: int = 12
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
+## hp_base (R79, tools/boss2_bot.gd, ten seeds, 8 potions): silver wins in 80-98 s (cleric) to 265 s (herbalist); iron wins 9-10 of 10, the herbalist 5 with herbs, 1 without.
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
