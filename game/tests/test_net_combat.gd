@@ -229,12 +229,9 @@ func _check_looks() -> void:
 		if check(m != null, "peer %d is let in" % peer):
 			check(m.look == want and m.info().look == want and m.player.character.hair_color == NetProtocol.look_hair(want)
 				and m.player.character.outfit_color == NetProtocol.look_outfit(want), "peer %d wears look %d" % [peer, want])
-	var welcome: NetProtocol.Welcome = null
-	for msg: Array in r.s.take_for(43):
-		if str(msg[1]) == "welcome":
-			var payload: PackedByteArray = msg[2]
-			welcome = NetProtocol.decode_welcome(payload)
-	if check(welcome != null and welcome.ok, "the last joiner's welcome reads"):
+	# The welcome the last joiner gets once its world has come.
+	var welcome: NetProtocol.Welcome = NetProtocol.decode_welcome(NetProtocol.encode_welcome(r.host._welcome_for(r.host.streams[43])))
+	if check(welcome.ok and welcome.players.size() == r.s.members.size(), "the last joiner's welcome reads"):
 		var worn: Array[int] = []
 		for info: NetProtocol.PlayerInfo in welcome.players:
 			worn.append(info.look)

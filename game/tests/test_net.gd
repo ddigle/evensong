@@ -694,6 +694,7 @@ func _check_enemy_kinds_codec() -> void:
 			dead.kind = k
 			dead.elite = elite
 			dead.state = HereticSim.State.DEAD
+			dead.hp = 0
 			check(_one_enemy_ok(dead), "%s: a corpse keeps its kind and its elite bit" % k)
 			dead.shielded = true
 			check(not _one_enemy_ok(dead), "%s: a corpse with a shield is refused" % k)
