@@ -3623,12 +3623,14 @@ func _notification(what: int) -> void:
 
 ## M13 review (Config.LEAVE_WHILE_DOWN_DIES, ● gameplay-design §2.6): the local player leaves while down (the window closed offline or on a
 ## host): it dies now as if its down time ran out (the bag in the world, the gear worn), so the files written next hold the death. Returns
-## whether it died. (A client's is the host's to do: its LEAVE, SessionHost._leave.)
+## whether it died. (A client's is the host's to do: its LEAVE, SessionHost._leave.) In a world no file keeps nobody dies on leaving.
 func die_if_down() -> bool:
 	if not Config.LEAVE_WHILE_DOWN_DIES or not _started or player == null or not is_instance_valid(player):
 		return false
 	if net.host != null and net.role == NetSession.Role.HOST:
 		return net.host.die_on_leave(net.local)
+	if world_name.is_empty():
+		return false  # no file keeps this world (a client that lost its host and went on alone): its bag would be lost with it
 	if _in_session() or not player.vitals.die_now():
 		return false
 	print("EVENSONG_DEATH died on leaving who=%s" % player.name)

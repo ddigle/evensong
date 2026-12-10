@@ -1765,7 +1765,8 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
-## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death).
+## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
+## a world no file keeps (a client that lost its host and went on alone): no bag would be there to come back to, so it keeps everything.
 const LEAVE_WHILE_DOWN_DIES: bool = true
 ## PROVISIONAL (● R54 "영속 월드"; when is not in the docs): the open world (and the open character) is written as soon as the world's progress
 ## changes (the boss killed, the altar raised), offline and on a host, so a crash afterwards cannot bring a killed boss back.

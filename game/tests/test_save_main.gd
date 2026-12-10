@@ -78,6 +78,17 @@ func _character_file(name: String) -> String:
 	return SaveStore.new(_dir).character_path(name)
 
 
+## How many of `id` the character file `path` holds (-1: it does not load).
+static func _held(path: String, id: StringName) -> int:
+	var r: CharacterSave.Result = CharacterSave.load_from(path)
+	if not r.ok():
+		return -1
+	var n: int = 0
+	for st: ItemStack in r.character.stacks:
+		n += st.count if st != null and st.id == id else 0
+	return n
+
+
 # --- flags ---------------------------------------------------------------------------------------------------------
 
 func _check_cli() -> void:
@@ -552,3 +563,13 @@ func _check_down_quit() -> void:
 	check(c.ok() and kept == held, "the character file holds what the death left (%d)" % kept)
 	check(w.ok() and w.maps[Config.MAP_SURFACE].count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1 and w.deaths == 1,
 		"the world file holds the bag and the death")
+	# A world no file keeps (a client that lost its host and went on alone; here a character opened without a world): no death on leaving, or
+	# half of what it carried would lie in a bag that is in no file.
+	var alone: Main = await _open(["--character=lostc", "--class=paladin"])
+	alone.player.inventory.add(&"stone_a", 10)
+	alone.player.sim_position = alone.world.spawn_point(0) + Vector2(0, 90)
+	alone.player.take_hit(Config.PLAYER_HP_MAX * 4)
+	check_eq(alone.player.vitals.life, Vitals.Life.DOWN, "down in a world no file keeps")
+	check(not alone.die_if_down(), "leaving there is no death")
+	_quit(alone)
+	check_eq(_held(_character_file("lostc"), &"stone_a"), 10, "and the character file keeps all it carried")
