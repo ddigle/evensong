@@ -143,6 +143,8 @@ const ANCHOR_HEAD: StringName = &"head"
 ## Floating layers bob up 1 px on walk frames 2-4 (03-pixel/prompts.md 5차, halo). Idle and the
 ## actions: no bob.
 const FLOAT_BOB: Array[Array] = [[0, 0, -1, -1, -1, 0], [0, 0, 0, 0]]
+## The front-village body's head dips 1 px when a foot lands (walk frames 1 and 4): its halo keeps its height over it.
+const FABLE_FLOAT_BOB: Array[Array] = [[0, -1, 0, 0, -1, 0], [0, 0, 0, 0]]
 
 
 ## One class's signature layer.
@@ -319,7 +321,7 @@ static func shift(anim: int, row: int) -> int:
 static func bob(anim: int, frame: int) -> int:
 	if anim >= FLOAT_BOB.size():
 		return 0
-	var frames: Array = FLOAT_BOB[anim]
+	var frames: Array = (FABLE_FLOAT_BOB if ArtStyle.fable else FLOAT_BOB)[anim]
 	var value: int = frames[frame]
 	return value
 

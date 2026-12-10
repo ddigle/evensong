@@ -295,6 +295,12 @@ func _check_fable() -> void:
 	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "fable: sword north frame 2 (start column first)")
 	check(c.signature_sprite().visible, "fable: the signature layer shows in an action")
 	_check_hand_light(c)
+	c.end_action()
+	for dir: int in 4:  # the cleric's halo (its class since _check_hand_light) does not jump while the head dips with the steps
+		c.direction = dir as RigData.Dir
+		for f: int in RigData.frame_count(RigData.Anim.WALK):
+			c.frame = f
+			check_eq(c.signature_sprite().position, Vector2(RigData.FABLE_HALO_POS - RigData.FRAME_ORIGIN), "fable: walk %s frame %d halo height" % [RigData.DIR_NAMES[dir], f])
 	c.free()
 	# the swap: each fable ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
 	var walk: Image = RigData.FABLE_WALK_SHEET.get_image()
