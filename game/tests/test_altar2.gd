@@ -207,6 +207,8 @@ func _check_view() -> void:
 	w.show_altar_raise()
 	var v: AltarRaise = w.raise_view
 	v.auto_tick = false
+	var lamp: AltarLight = w.lighting.altar_light
+	check(is_equal_approx(lamp.ground_light.texture_scale, 144.0 / 192.0) and is_equal_approx(lamp.actor_light.texture_scale, 144.0 / 192.0), "the light starts at the old edge")
 	check_eq(told, [[2, o.cleansed.size()]], "the HUD is told the tier and the tiles")
 	check(v.position == d.altar_center_px() and v.radius == 192.0 and w.safe_zone.radius == 192.0 and w.altar.tier == 2, "the ring runs to the new light's edge")
 	check(v.reach(0) == AltarRaise.START_PX and is_equal_approx(v.reach(Config.ALTAR_RAISE_RING_TICKS), 192.0)
@@ -227,10 +229,36 @@ func _check_view() -> void:
 	check(shown > 0 and shown == w.purify_view.flashes.size(), "once it is out: all of them")
 	v.advance(Config.ALTAR_RAISE_RING_TICKS)
 	check(v.over() or v.flare != null, "the ring is over")
+	check(lamp.ground_light.texture_scale == 1.0 and lamp.actor_light.texture_scale == 1.0, "the light is whole, a texel a pixel")
 	v.advance(Config.ALTAR_RAISE_FLARE_TICKS)
 	check(v.over(), "and the flare")
 	w.show_altar_raise()
 	check(w.raise_view != null and not is_instance_valid(v), "another raise takes the last one's place")
+	_check_glance(w)
+
+
+## The altar is off the screen of whoever raises it: the camera goes over (no farther than it must, the player stays on the screen) and the moment
+## waits for it with the old picture and light; taken away half way, everything is as after it.
+func _check_glance(w: GameWorld) -> void:
+	var view: Vector2 = Vector2(Config.VIEW_SIZE)
+	check_eq(PlayerCamera.glance_shift(Vector2(500, 500), Vector2(560, 460), view), Vector2.ZERO, "well on the screen: the camera stays")
+	var shift: Vector2 = PlayerCamera.glance_shift(Vector2(500, 500), Vector2(490, 320), view)
+	check_eq([shift.x, 500.0 + shift.y - view.y / 2.0], [0.0, 320.0 - Config.GLANCE_INSET_PX.y], "180 px up: only as far as shows it")
+	check(absf(PlayerCamera.glance_shift(Vector2(500, 500), Vector2(500, 0), view).y) <= view.y / 2.0 - Config.GLANCE_KEEP_PX.y, "never past the player")
+	var hold: float = Config.ALTAR_RAISE_GLANCE_SEC
+	check_eq([PlayerCamera.glance_share(0.0, hold), PlayerCamera.glance_share(Config.GLANCE_GO_SEC, hold), PlayerCamera.glance_share(Config.GLANCE_GO_SEC + hold, hold),
+		PlayerCamera.glance_share(Config.GLANCE_GO_SEC + hold + Config.GLANCE_BACK_SEC, hold)], [0.0, 1.0, 1.0, 0.0], "there, a while, and back")
+	check(hold * Config.NET_TICK_RATE >= maxi(Config.ALTAR_RAISE_RING_TICKS, Config.ALTAR_RAISE_FLARE_TICKS), "it stays for the ring and the flare")
+	var v: AltarRaise = w.raise_view
+	v.auto_tick = false
+	w.hold_altar_raise(24)
+	v.advance(23)
+	check(w.altar.tier == 1 and w.safe_zone.radius == 192.0 and is_equal_approx(w.lighting.altar_light.ground_light.texture_scale, 0.75), "it waits: the old picture and light, the new rule")
+	v.advance(1)
+	check(w.altar.tier == 2 and v.age == 0, "then the new one")
+	w.hold_altar_raise(24)
+	v.free()
+	check(w.altar.tier == 2 and w.lighting.altar_light.ground_light.texture_scale == 1.0, "cut short: as after it")
 
 
 func _open(args: Array) -> Main:

@@ -66,6 +66,13 @@ func set_energy(e: float) -> void:
 	actor_light.energy = e
 
 
+## R79 (view only, AltarRaise): both lights drawn out to `px` from the middle (the zone's radius = whole, one texel a pixel again).
+func show_reach(px: float) -> void:
+	var share: float = clampf(px / zone.radius, 0.0, 1.0) if zone != null and zone.radius > 0.0 else 1.0
+	ground_light.texture_scale = maxf(share, 0.01)
+	actor_light.texture_scale = maxf(share, 0.01)
+
+
 ## M5-fix: the image of a zone (LightGen.zone_light_image) reads the centre only through the 4x4 Bayer phase of its
 ## texels (the origin is round(centre) minus a half size fixed by the radius, and the dither threshold is posmod(px, 4):
 ## so round(centre) mod 4) and the centre's fraction (the disc test is relative to the centre). Two zones with the same
