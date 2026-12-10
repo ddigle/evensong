@@ -1924,7 +1924,7 @@ func _update_next_step() -> void:
 	_note_new_hand_recipes(inv)
 	var step: PackedStringArray = PackedStringArray()
 	if not _next_done and player.data.map_id == Config.MAP_SURFACE:
-		step = next_step(inv)
+		step = next_step(inv, Village.present(player.data))
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
 		_next_done = step.is_empty() or (at != null and at.kind == Crafting.WORKBENCH)
 	if _next_done or step.size() != 2:
@@ -1935,7 +1935,8 @@ func _update_next_step() -> void:
 
 ## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
 ## longer in the bag (put down). Stones -> the axe by hand -> logs with it -> the workbench by hand -> put down; the counts are the recipes'.
-static func next_step(inv: Inventory) -> PackedStringArray:
+## `village`: the world has its start village (the stones lie outside it).
+static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
 	if inv.has_seen(Crafting.WORKBENCH):
@@ -1953,7 +1954,7 @@ static func next_step(inv: Inventory) -> PackedStringArray:
 	var stones: int = count_any(inv, axe)
 	if stones >= axe.count:
 		return PackedStringArray([craft, NamesKo.NEXT_AXE])
-	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES, stones, axe.count)])
+	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
 
 
 ## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).

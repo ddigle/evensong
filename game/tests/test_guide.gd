@@ -43,6 +43,7 @@ func _check_next_step() -> void:
 	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES, 0, axe_need)]), "nothing: pick up stones")
 	inv.add(&"stone_b", 1)
 	check_eq(Main.next_step(inv)[1], NamesKo.next_step(NamesKo.NEXT_STONES, 1, axe_need), "one: counted")
+	check_eq(Main.next_step(inv, false)[1], NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 1, axe_need), "a world with no village: no village named")
 	inv.add(&"stone_c", 1)
 	check_eq(Main.next_step(inv), PackedStringArray([craft, NamesKo.NEXT_AXE]), "two of the plain stones (any of them): the axe by hand")
 	inv.add(Forest.AXE, 1)
@@ -76,6 +77,7 @@ func _check_bag_words() -> void:
 ## The new lines fit the 480 px view (the next step with its key and plate, the notes, the down and dead lines).
 func _check_words_fit() -> void:
 	var lines: PackedStringArray = [NamesKo.next_step(NamesKo.NEXT_STONES, 1, 2), NamesKo.next_step(NamesKo.NEXT_LOGS, 3, 4),
+		NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 0, 2),
 		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false),
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
@@ -118,7 +120,8 @@ static func clear_notes(main: Main) -> void:
 func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 1)
 	var hud: Hud = main.hud
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES, 0, 2)]), "the first look: the next step shows")
+	var stones: String = NamesKo.NEXT_STONES if Village.present(main.world.data) else NamesKo.NEXT_STONES_OPEN
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_step(stones, 0, 2)]), "the first look: the next step shows")
 	check(hud.next_step_shown(), "and is drawn")
 	hud.set_open(true)
 	check(not hud.next_step_shown(), "not over the open bag")

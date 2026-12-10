@@ -331,6 +331,7 @@ const DEAD: String = "제단에서 깨어나기까지"
 # --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
 const NEXT_STONES: String = "마을 밖 들에서 돌 줍기 · {have}/{need}"
+const NEXT_STONES_OPEN: String = "들에서 돌 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
 const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
