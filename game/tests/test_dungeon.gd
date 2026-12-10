@@ -37,6 +37,15 @@ func run() -> Array[String]:
 ## The first dungeon's new set: the old set's tiles in the old places (so both sets pick the same cells), then every corner key the old set
 ## lacks, so a mined cave never falls back; its own pictures over them (ores, cracks).
 func _check_fable_first() -> void:
+	var from: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/04-env/fable-dungeon1")
+	var files: int = 0
+	var off: PackedStringArray = []
+	for f: String in DirAccess.get_files_at(TilesetBuilder.DUNGEON1_DIR):
+		if f.ends_with(".png") or f.ends_with(".json"):
+			files += 1
+			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
+				off.append(f)
+	check(files == 22 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0
