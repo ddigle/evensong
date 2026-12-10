@@ -332,6 +332,8 @@ const NEXT_STEP_TOP: int = 4
 const NEXT_STEP_PAD: int = 4
 ## PROVISIONAL (playtest night-7): the down block's top (its line, then the bars), and under a boss bar this much lower, apart from it.
 const DOWN_BOSS_DROP: int = 6
+## PROVISIONAL (playtest night-7): the revive bar this much further under the bleed bar, so its name beside it stands clear of the bleed bar.
+const REVIVE_GAP: int = 3
 ## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
 const DEAD_BAG_GAP: int = 6
 ## The next step (Main, every tick): [key, words] ([] = none).
@@ -1207,15 +1209,15 @@ func _draw_vitals() -> void:
 		# while someone fills it, named; under them who could come.
 		var help: String = NamesKo.down_line(down_alone)
 		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
-		var tall: int = 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + 4
+		var tall: int = 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
 		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), tall)
 		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
 		if v.revive_ticks > 0:
-			at.y += DOWN_BAR.y + 3
+			at.y += DOWN_BAR.y + 3 + REVIVE_GAP
 			_bar(at, DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0), REVIVE_FILL, FILL)
-			UiText.draw(canvas, Vector2i(at.x - 3, at.y + DOWN_BAR.y / 2 - UiText.LINE / 2), NamesKo.DOWN_REVIVE, UiText.GOLD, 2)
+			UiText.draw(canvas, Vector2i(at.x - 3, at.y + DOWN_BAR.y / 2 - 5), NamesKo.DOWN_REVIVE, UiText.GOLD, 2)  # its glyphs' middle
 		if v.give_up_ticks > 0:
 			at.y += DOWN_BAR.y + 3
 			_bar(at, Vector2i(DOWN_BAR.x, 1), float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
