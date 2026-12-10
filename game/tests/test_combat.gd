@@ -845,6 +845,13 @@ func _check_bag_through_edits() -> void:
 	check_eq(w.fixtures.verify()["mismatches"], 0, "the bag is drawn (FixtureView)")
 	check_eq(w.fixtures.verify()["bags"], 1, "one bag")
 	check(w.fixtures.nodes.has(cell) and w.fixtures.nodes[cell].name == StringName("Bag_%d_%d" % [cell.x, cell.y]), "a bag node on its tile")
+	var glint: Sprite2D = w.fixtures.nodes[cell].get_node_or_null(^"Glint") as Sprite2D if w.fixtures.nodes.has(cell) else null
+	var sack: Sprite2D = w.fixtures.nodes[cell].get_node_or_null(^"Sprite") as Sprite2D if w.fixtures.nodes.has(cell) else null
+	check(glint != null and glint.material == FixtureView.unshaded_material() and sack != null
+		and Rect2(sack.position, sack.texture.get_size()).encloses(Rect2(glint.position, glint.texture.get_size())),
+		"the bag glints unshaded on the sack (playtest dungeon1-3: found on a black dungeon floor)")
+	check(FixtureView.glint_on(0) and not FixtureView.glint_on(FixtureView.BAG_GLINT_ON_MS)
+		and FixtureView.glint_on(FixtureView.BAG_GLINT_PERIOD_MS), "and blinks slowly")
 	check_eq(w.items.verify()["mismatches"], 0, "the drops in it are not drawn as icons")
 	check_eq(w.items.drops.size(), 0, "no drop icon")
 	var packed: WorldSnapshot.Packed = WorldSnapshot.encode(w.data)

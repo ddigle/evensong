@@ -132,6 +132,11 @@ const SHRINE_SLAB_TOP: int = 33
 const BONES_BOTTOM_ROW: int = 27
 const BONES_ON_ROW: int = 40
 const SACK_BOTTOM_ROW: int = 20
+## Playtest dungeon1-3: a death bag's glint, two unshaded pixels on top of the sack (light-independent, so the bag shows on a black dungeon
+## floor) lit BAG_GLINT_ON_MS of every BAG_GLINT_PERIOD_MS. PROVISIONAL: a slow blink that reads as "something here" without calling.
+const BAG_GLINT_PERIOD_MS: int = 1800
+const BAG_GLINT_ON_MS: int = 500
+const BAG_GLINT: Color = Color8(0xff, 0xf1, 0xc8)
 const SACK_CENTER_X: int = 12
 
 ## Arch art (48x48): opaque rows end at 42, the arch is centred; the stairs overlay's opaque box.
@@ -213,6 +218,9 @@ var debris: Dictionary[Vector2i, Sprite2D] = {}
 ## Playtest dungeon1-1: the arrival lights (one per exit stairs).
 var arrival_lights: Array[PointLight2D] = []
 var _flames: Array[Sprite2D] = []
+## Playtest dungeon1-3: the death bags' glints (blinked in _process).
+var _glints: Array[Sprite2D] = []
+static var _glint_texture: ImageTexture
 ## 2-3: the chest drawn open (its footprint; no area = none).
 var chest_open: Rect2i = Rect2i()
 
@@ -266,6 +274,7 @@ func clear() -> void:
 	light_nodes.clear()
 	debris.clear()
 	_flames.clear()
+	_glints.clear()
 	_shakes.clear()
 	_faded.clear()
 	_me = null
@@ -423,6 +432,14 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(f):
 			var phase: int = f.get_meta(&"phase", 0)
 			f.frame = (t + phase) % FLAME_LOOP
+	for i: int in range(_glints.size() - 1, -1, -1):
+		var v: Variant = _glints[i]
+		if not is_instance_valid(v):
+			_glints.remove_at(i)  # its bag was taken
+			continue
+		var g: Sprite2D = v
+		var offset: int = g.get_meta(&"phase", 0)
+		g.visible = glint_on(now + offset)
 	for c: Vector2i in _shakes.keys():
 		var sprite: Sprite2D = _tree_sprite(c)
 		var step: int = (now - _shakes[c]) / SHAKE_STEP_MS
@@ -927,7 +944,34 @@ static func bag_origin(c: Vector2i) -> Vector2i:
 func _add_bag(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Bag_%d_%d" % [c.x, c.y], foot)
-	_sprite(n, FABLE_SACK if ArtStyle.fable else SACK, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	var tex: Texture2D = FABLE_SACK if ArtStyle.fable else SACK
+	_sprite(n, tex, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	var g: Sprite2D = _sprite(n, glint_texture(), Vector2(bag_origin(c) + glint_at(tex)), foot, Config.LIGHT_LAYER_ACTORS)
+	g.name = &"Glint"
+	g.material = unshaded_material()
+	var phase: int = int(WangTable.hash01(c.x, c.y) * BAG_GLINT_PERIOD_MS)
+	g.set_meta(&"phase", phase)
+	g.visible = glint_on(Time.get_ticks_msec() + phase)
+	_glints.append(g)
+
+
+## Playtest dungeon1-3: where the glint sits in sack picture `tex`: the middle of its top row, one row down (on the knot).
+static func glint_at(tex: Texture2D) -> Vector2i:
+	var used: Rect2i = tex.get_image().get_used_rect()
+	return Vector2i(used.position.x + used.size.x / 2 - 1, used.position.y + 1)
+
+
+## Whether a glint is lit at `msec` (its own phase added).
+static func glint_on(msec: int) -> bool:
+	return posmod(msec, BAG_GLINT_PERIOD_MS) < BAG_GLINT_ON_MS
+
+
+static func glint_texture() -> ImageTexture:
+	if _glint_texture == null:
+		var im: Image = Image.create(2, 1, false, Image.FORMAT_RGBA8)
+		im.fill(BAG_GLINT)
+		_glint_texture = ImageTexture.create_from_image(im)
+	return _glint_texture
 
 
 ## A wall torch on wall tile `c` hangs on its face: sorted at the face tile's bottom edge.
