@@ -883,8 +883,13 @@ func _check_main() -> void:
 	main._show_boss_bar()
 	check(f.sim.awake() and main.hud.boss_ratio == 1.0 and main.hud.boss_saint and not main.hud.boss_warded, "inside: it wakes, its bar")
 	pool_at(main.arenas[Config.MAP_DUNGEON2], f.sim.pos)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	main._show_boss_bar()
 	check(main.hud.boss_warded, "on a pool the bar is dulled")
+	main._show_boss_bar()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.saint_warded_note(), NamesKo.SAINT_WARDED_HOW]),
+		"playtest 12-11: the first time on a pool, what it does and what to do (once)")
 	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
 	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
 	check(main.spread.active(entrance), "the second entrance spreads")

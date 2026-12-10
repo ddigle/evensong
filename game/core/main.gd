@@ -234,6 +234,11 @@ var _said_member: bool = false
 var _said_cleric: bool = false
 ## PROVISIONAL (playtest 12-11): a prayer's start or end is said only this many ticks after it (an older one came with a snapshot).
 const PRAYER_SAID_TICKS: int = 60
+## Playtest 12-11: the boss's blows counted at its last reset or death (by its BossFight's instance id: _log_boss says a reset only when
+## blows landed since), whether this fight's first pillar was said (_log_boss), whether the saint's pool was (_show_boss_bar).
+var _boss_hits_reset: Dictionary[int, int] = {}
+var _pillar_said: bool = false
+var _ward_said: bool = false
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
@@ -1540,8 +1545,22 @@ func _log_boss(a: Arena) -> void:
 		return
 	for e: String in a.boss.take_events():
 		print("%s %s" % [_boss_tag(a.boss), e])
-		if e.begins_with("killed") and hud != null:
+		if hud == null:
+			continue
+		if e.begins_with("killed"):
 			hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
+		# "returns home" comes first, the reset at home).
+		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
+			hud.note(NamesKo.boss_reset(a.boss.saint()))
+		if e.begins_with("reset") or e.begins_with("killed"):
+			_boss_hits_reset[a.boss.get_instance_id()] = a.boss.stat("boss_hits")
+		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
+			_pillar_said = false
+		# (dungeon1-12): the first pillar a miner cracks or breaks in a fight says what its fall does.
+		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
+			_pillar_said = true
+			hud.note(NamesKo.PILLAR_DEBRIS)
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -1557,13 +1576,23 @@ static func boss_state_of(f: BossFight) -> String:
 
 ## M12a: the HUD's boss bar: while the local player is on the dungeon map standing in the boss's room and it is awake (its HP ratio, its
 ## phase, whether it is exposed), else none. 2-3: the saint's in the second dungeon, dulled while its feet are on a pool (half damage).
+## Playtest 12-11 (dungeon1-4): or within its sight (it chases out into the corridor, and walks home in view). (dungeon2-7): the first
+## time in a fight the saint stands on a pool, two notes say what that does and what to do.
 func _show_boss_bar() -> void:
 	var f: BossFight = boss_fight()
 	if f == null or f.sim == null or current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON) or player == null \
-			or not f.sim.awake() or not f.room.holds(player.sim_position):
+			or not f.sim.awake() or not (f.room.holds(player.sim_position)
+				or player.sim_position.distance_to(f.sim.pos) <= f.sim.own("sight_px")):
 		hud.show_boss(-1.0, 0, false)
+		if f == null or f.sim == null or not f.sim.awake():
+			_ward_said = false  # the next fight says it again
 		return
-	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), f.saint() and f.warded())
+	var warded: bool = f.saint() and f.warded()
+	if warded and not _ward_said:
+		_ward_said = true
+		hud.note(NamesKo.SAINT_WARDED_HOW)
+		hud.note(NamesKo.saint_warded_note())
+	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), warded)
 
 
 ## M12a: --test-boss: the local player in the dungeon next to the boss's room (outside its first doorway) or on the room's tile `at` from

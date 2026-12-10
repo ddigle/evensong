@@ -98,6 +98,24 @@ func _check_main() -> void:
 	check(f.sim.awake(), "awake")
 	check_eq(main.hud.boss_ratio, 1.0, "the bar: full")
 	check_eq(main.hud.boss_phase, 1, "phase 1")
+	# Playtest 12-11 (dungeon1-4): out in the corridor within its sight the bar stays; out of its sight it goes. A blow, then home: whole
+	# again, said; home again without a blow since: nothing.
+	p.teleport(Arena.spawn_feet(Main.outside_door(f.room, main.worlds[Config.MAP_DUNGEON].data)))
+	main._show_boss_bar()
+	check(not f.room.holds(p.sim_position) and main.hud.boss_ratio > 0.0, "out in the corridor within its sight: the bar stays")
+	p.teleport(f.sim.pos + Vector2(0, f.sim.own("sight_px") + 40))
+	main._show_boss_bar()
+	check(main.hud.boss_ratio < 0.0, "out of its sight and its room: no bar")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	f.hit(10, p.get_instance_id())
+	f.reset("home")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(false)]), "home after a blow: said")
+	f.reset("home")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	check_eq(main.hud._note_texts.size(), 1, "home again with no blow since: nothing more")
 	# A tier-1 sword through Main: its damage on the boss and its wear (the M7a swing rule, as on a heretic).
 	f.frozen = true
 	p.teleport(f.sim.pos + Vector2(0, 18))
