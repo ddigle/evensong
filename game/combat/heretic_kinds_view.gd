@@ -130,8 +130,12 @@ func sync() -> void:
 			_sound(&"dash", key + "c%d" % h.extra_left, h.pos)
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"magic", key, h.pos)
-	for pool: Arena.Fire in arena.pools:
-		_sound(&"death", "pool%d" % pool.id, pool.pos)  # R75: a body burst
+	var burst: bool = false
+	for pool: Arena.Fire in arena.pools:  # R75: a body burst (R77: the saint's scatter lays several on one tick: one sound)
+		if burst:
+			_heard["pool%d" % pool.id] = true
+		burst = burst or not _heard.has("pool%d" % pool.id)
+		_sound(&"death", "pool%d" % pool.id, pool.pos)
 	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0

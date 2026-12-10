@@ -10,34 +10,38 @@ extends RefCounted
 ##   walk, idle   loop, HereticSim.WALK_FRAME_TICKS / IDLE_FRAME_TICKS a frame (asleep: idle)
 ##   hurt         the hit flash while it stands, 2 ticks a frame; a stun holds frame Config.SKILL_STUN_FRAME
 ##   death        Config.HERETIC_DEATH_FRAME_TICKS a frame, the last one held for good
-##   the attacks  the columns before hit_column at Config.HERETIC_ATTACK_FRAME_TICKS each, the last of them held until the blow's tick
-##                (BossSim.picture_blow_tick: the cross's and the slam's hit at their telegraph's end, the scatter's throw at its throw_tick),
-##                hit_column on that tick, then on at the same pace, the last held while it stands. hit_column: a number, or one per row
+##   the attacks  the columns before hit_column at Config.HERETIC_ATTACK_FRAME_TICKS each, or faster when the wind-up is short (the scatter's), so
+##                the last of them (the warning pose) is reached and held until the blow's tick (BossSim.picture_blow_tick: the cross's and
+##                the slam's hit at their telegraph's end, the scatter's throw at its throw_tick), hit_column on that tick, then on at
+##                HERETIC_ATTACK_FRAME_TICKS, the last held while it stands. hit_column: a number, or one per row
 ##
-## The pillar: pillar_f01.png, the four looks (BossFight.Pillar.look) side by side, each PillarArt's picture size on the same foot point.
-## The effects (vfx/): strips of frames FX_FRAME_TICKS each, drawn 1:1 on the rules' places: beam_f01 (BEAM_CELL frames pointing east from their left
-## edge, their middle row on the beam's line, cut where the beam stops, played once over its show_ticks), scatter_drop_f01 (a blob coming down),
-## scatter_land_f01, slam_f01, root_rise_f01 (square frames in one row, or the manifest's "vfx": {"<name>": {"cell": [w, h], "origin": [x, y]}}).
-## An origin not given is the frame's middle, root_rise's the middle of its bottom row.
+## The pillar: pillar_f01.png, the four looks (BossFight.Pillar.look) side by side, each PillarArt's picture size on the same foot point, and
+## pillar_f01_glint.png, the cracks' lit edges in the same layout (drawn unshaded at PillarArt.GLINT_ALPHA: the states read in the dark).
+## The effects (vfx/<name>_f01.png, the manifest's "fx": {"<name>": {frame, frames, fps, anchor}}): frames in one row, drawn 1:1 with the anchor on
+## the rules' place: beam (BEAM_CELL frames pointing east) and beam_diag (the same beam drawn at 45 degrees, south-east; the other turns are quarter
+## turns and flips), both cut where the beam stops and played once over its show_ticks; scatter_drop (a blob coming down, looping),
+## scatter_land, slam and root_rise (once).
 
 const DIR: String = "res://art/fable/saint/"
 const MANIFEST: String = DIR + "saint_f01.json"
 const PILLAR: String = DIR + "pillar_f01.png"
+const PILLAR_GLINT: String = DIR + "pillar_f01_glint.png"
 const ANIMS: PackedStringArray = ["walk", "idle", "scatter", "cross", "slam", "hurt", "death"]
 const CELL: Vector2i = Vector2i(64, 64)
 const FEET: Vector2i = Vector2i(32, 58)
 const BEAM: String = "beam"
+const BEAM_DIAG: String = "beam_diag"
 const DROP: String = "scatter_drop"
 const LAND: String = "scatter_land"
 const SLAM: String = "slam"
 const RISE: String = "root_rise"
+const FX: PackedStringArray = [BEAM, BEAM_DIAG, DROP, LAND, SLAM, RISE]
 const BEAM_CELL: Vector2i = Vector2i(128, 16)
-const FX_FRAME_TICKS: int = 4
 const PILLAR_LOOKS: int = 4
 
 static var _manifest: Dictionary = {}
 static var _loaded: bool = false
-static var _pillars: Dictionary[int, AtlasTexture] = {}
+static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
 static func manifest() -> Dictionary:
@@ -109,21 +113,31 @@ static func pose(b: BossSim) -> Array:
 	var blow: int = BossSim.picture_blow_tick(b.attack)
 	var step: int = Config.HERETIC_ATTACK_FRAME_TICKS
 	if b.state_ticks < blow:
-		return [anim, mini(first + b.state_ticks / step, maxi(hit - 1, first))]
+		var pace: int = clampi(blow / (hit - first + 1), 1, step)
+		return [anim, mini(first + b.state_ticks / pace, maxi(hit - 1, first))]
 	return [anim, mini(hit + (b.state_ticks - blow) / step, columns - 1)]
 
 
 ## The pillar's picture of state `look` (null: the first boss's is drawn, PillarArt).
 static func pillar(look: int) -> Texture2D:
-	if not ArtStyle.fable or not ResourceLoader.exists(PILLAR):
+	return _pillar_part(PILLAR, look)
+
+
+## Its cracks' lit edges in state `look` (full alpha: the view draws them at PillarArt.GLINT_ALPHA).
+static func pillar_glint(look: int) -> Texture2D:
+	return _pillar_part(PILLAR_GLINT, look)
+
+
+static func _pillar_part(path: String, look: int) -> Texture2D:
+	if not ArtStyle.fable or not ResourceLoader.exists(path):
 		return null
-	var k: int = clampi(look, 0, PILLAR_LOOKS - 1)
+	var k: String = "%s|%d" % [path, clampi(look, 0, PILLAR_LOOKS - 1)]
 	if not _pillars.has(k):
-		var whole: Texture2D = HereticArt.texture(PILLAR)
+		var whole: Texture2D = HereticArt.texture(path)
 		var size: Vector2i = Vector2i(whole.get_width() / PILLAR_LOOKS, whole.get_height())
 		var part: AtlasTexture = AtlasTexture.new()
 		part.atlas = whole
-		part.region = Rect2(Vector2(size.x * k, 0), Vector2(size))
+		part.region = Rect2(Vector2(size.x * clampi(look, 0, PILLAR_LOOKS - 1), 0), Vector2(size))
 		_pillars[k] = part
 	return _pillars[k]
 
@@ -136,34 +150,40 @@ static func strip(fx: String) -> Texture2D:
 	return HereticArt.texture(path) if ArtStyle.fable and ResourceLoader.exists(path) else null
 
 
-static func _fx_point(fx: String, key: String, fallback: Vector2i) -> Vector2i:
-	var all: Dictionary = manifest().get("vfx", {})
+## Effect `fx`'s manifest row ({}: none).
+static func fx_row(fx: String) -> Dictionary:
+	var all: Dictionary = manifest().get("fx", {})
 	var row: Dictionary = all.get(fx, {})
-	var v: Array = row.get(key, [])
+	return row
+
+
+static func _fx_point(fx: String, key: String, fallback: Vector2i) -> Vector2i:
+	var v: Array = fx_row(fx).get(key, [])
 	return Vector2i(HereticArt.item(v, 0), HereticArt.item(v, 1)) if v.size() == 2 else fallback
 
 
-static func fx_cell(fx: String, tex: Texture2D) -> Vector2i:
-	if fx == BEAM:
-		return BEAM_CELL
-	return _fx_point(fx, "cell", Vector2i(tex.get_height(), tex.get_height()))
+static func fx_cell(fx: String) -> Vector2i:
+	return _fx_point(fx, "frame", BEAM_CELL if fx == BEAM else Vector2i(16, 16))
 
 
-static func fx_frames(fx: String, tex: Texture2D) -> int:
-	var c: Vector2i = fx_cell(fx, tex)
-	return maxi(tex.get_width() / maxi(c.x, 1), 1) * maxi(tex.get_height() / maxi(c.y, 1), 1)
+static func fx_frames(fx: String) -> int:
+	return maxi(HereticArt.num(fx_row(fx), "frames", 1), 1)
 
 
-## The source rect of frame `f` (frames left to right, then down).
-static func fx_rect(fx: String, tex: Texture2D, f: int) -> Rect2:
-	var c: Vector2i = fx_cell(fx, tex)
-	var across: int = maxi(tex.get_width() / maxi(c.x, 1), 1)
-	return Rect2(Vector2(f % across * c.x, f / across * c.y), Vector2(c))
+## The frame of `fx` `ticks` after it started, at its own pace (fx_frames or more: it is over, or the caller loops it).
+static func fx_frame(fx: String, ticks: int) -> int:
+	return ticks * maxi(HereticArt.num(fx_row(fx), "fps", 15), 1) / Config.NET_TICK_RATE
 
 
-static func fx_origin(fx: String, tex: Texture2D) -> Vector2i:
-	var c: Vector2i = fx_cell(fx, tex)
-	return _fx_point(fx, "origin", Vector2i(c.x / 2, c.y - 1 if fx == RISE else c.y / 2))
+## The source rect of frame `f`.
+static func fx_rect(fx: String, f: int) -> Rect2:
+	var c: Vector2i = fx_cell(fx)
+	return Rect2(Vector2(f * c.x, 0), Vector2(c))
+
+
+## The pixel of a frame that goes on the rules' place.
+static func fx_anchor(fx: String) -> Vector2i:
+	return _fx_point(fx, "anchor", fx_cell(fx) / 2)
 
 
 ## Everything the fight will draw, loaded now (BossFightView.setup: no hitch on its first frame).
@@ -171,7 +191,8 @@ static func warm() -> void:
 	if has_body():
 		for anim: String in ANIMS:
 			glow(anim)
-	for fx: String in [BEAM, DROP, LAND, SLAM, RISE]:
+	for fx: String in FX:
 		strip(fx)
 	for k: int in PILLAR_LOOKS:
 		pillar(k)
+		pillar_glint(k)

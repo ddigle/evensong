@@ -76,10 +76,8 @@ const M11B: Dictionary[StringName, Array] = {&"snare": [ItemDB.Kind.CONSUMABLE, 
 const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
 ## 2-3 (R75, appended): silver ore (a material, a code icon in the old set).
 const R75_ORES: Array[StringName] = [&"ore_silver"]
-## R77: the corrupted saint's relic. FABLE_PENDING: items whose new-set icon is still being drawn (they show their old icon until the file is
-## there, and then it is checked like every other).
+## R77: the corrupted saint's relic.
 const R77_RELIC: Array[StringName] = [Config.SAINT_RELIC]
-const FABLE_PENDING: Array[StringName] = [Config.SAINT_RELIC]
 
 
 func run() -> Array[String]:
@@ -362,9 +360,6 @@ func _check_fable_icons() -> void:
 	var same_as_old: int = 0
 	for id: StringName in ItemDB.ids():
 		var path: String = ItemIcons.fable_path(id)
-		if FABLE_PENDING.has(id) and not ResourceLoader.exists(path):
-			check(ItemIcons.texture_for(id) == old[id] and old[id] != null, "fable: %s shows its old icon until its own is drawn" % id)
-			continue
 		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
 			continue
 		var src: String = src_dir.path_join(path.get_file())

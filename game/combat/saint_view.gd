@@ -141,7 +141,7 @@ static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
 		var at: Vector2 = (c.pos - Vector2(0.0, DROP_HEIGHT_PX * share * share)).round()
 		var tex: Texture2D = SaintArt.strip(SaintArt.DROP)
 		if tex != null:
-			_frame(ci, SaintArt.DROP, tex, c.age / SaintArt.FX_FRAME_TICKS % SaintArt.fx_frames(SaintArt.DROP, tex), at)
+			_frame(ci, SaintArt.DROP, tex, SaintArt.fx_frame(SaintArt.DROP, c.age) % SaintArt.fx_frames(SaintArt.DROP), at)
 			continue
 		ci.draw_rect(Rect2(at - Vector2(3, 5), Vector2(7, 9)), BossFightView.ASH)
 		ci.draw_rect(Rect2(at - Vector2(2, 4), Vector2(5, 7)), BossFightView.CLOTTED)
@@ -165,13 +165,26 @@ static func _line(ci: CanvasItem, m: BossFight.Beam) -> void:
 ## A struck beam's light, going out over its show ticks.
 static func _light(ci: CanvasItem, m: BossFight.Beam) -> void:
 	var share: float = float(m.shown) / maxi(m.show, 1)
-	var tex: Texture2D = SaintArt.strip(SaintArt.BEAM)
+	var slant: bool = absf(m.dir.x) > 0.1 and absf(m.dir.y) > 0.1
+	var fx: String = SaintArt.BEAM_DIAG if slant else SaintArt.BEAM
+	var tex: Texture2D = SaintArt.strip(fx)
 	ci.draw_set_transform(m.from.round(), m.dir.angle())
 	if tex != null:
-		var n: int = SaintArt.fx_frames(SaintArt.BEAM, tex)
-		var src: Rect2 = SaintArt.fx_rect(SaintArt.BEAM, tex, mini(int(share * n), n - 1))
-		src.size.x = minf(m.length, src.size.x)
-		ci.draw_texture_rect_region(tex, Rect2(Vector2(0.0, -src.size.y / 2.0), src.size), src)
+		var n: int = SaintArt.fx_frames(fx)
+		var src: Rect2 = SaintArt.fx_rect(fx, mini(int(share * n), n - 1))
+		var anchor: Vector2 = Vector2(SaintArt.fx_anchor(fx))
+		if slant:  # drawn south-east, flipped for the other three; cut square across its line like the straight one
+			ci.draw_set_transform(m.from.round(), 0.0, Vector2(signf(m.dir.x), signf(m.dir.y)))
+			var along: Vector2 = Vector2.ONE.normalized()
+			var side: Vector2 = along.orthogonal() * m.half_width
+			var quad: PackedVector2Array = [side, along * m.length + side, along * m.length - side, -side]
+			var uvs: PackedVector2Array = []
+			for q: Vector2 in quad:
+				uvs.append((src.position + anchor + q) / tex.get_size())
+			ci.draw_colored_polygon(quad, Color.WHITE, uvs, tex)
+		else:
+			src.size.x = minf(roundf(m.length), src.size.x)
+			ci.draw_texture_rect_region(tex, Rect2(-anchor, src.size), src)
 	else:
 		var half: float = m.half_width
 		ci.draw_rect(Rect2(0.0, -half, m.length, half * 2.0), Color(LIGHT, 0.55 * (1.0 - share)))
@@ -179,13 +192,13 @@ static func _light(ci: CanvasItem, m: BossFight.Beam) -> void:
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-## What a blow leaves for a moment: its strip once, or rings going out.
+## What a blow leaves for a moment: its strip once, or rings going out (a root's rising stands among the figures: rise_sprite).
 static func _flash(ci: CanvasItem, f: BossFight.Flash) -> void:
 	var fx: String = {&"land": SaintArt.LAND, &"slam": SaintArt.SLAM, &"rise": SaintArt.RISE}[f.what]
 	var tex: Texture2D = SaintArt.strip(fx)
 	if tex != null:
-		if f.age / SaintArt.FX_FRAME_TICKS < SaintArt.fx_frames(fx, tex):
-			_frame(ci, fx, tex, f.age / SaintArt.FX_FRAME_TICKS, f.pos)
+		if SaintArt.fx_frame(fx, f.age) < SaintArt.fx_frames(fx) and f.what != &"rise":
+			_frame(ci, fx, tex, SaintArt.fx_frame(fx, f.age), f.pos)
 		return
 	var ticks: int = 16
 	if f.age >= ticks:
@@ -197,16 +210,45 @@ static func _flash(ci: CanvasItem, f: BossFight.Flash) -> void:
 
 
 static func _frame(ci: CanvasItem, fx: String, tex: Texture2D, f: int, at: Vector2) -> void:
-	var src: Rect2 = SaintArt.fx_rect(fx, tex, f)
-	ci.draw_texture_rect_region(tex, Rect2(at.round() - Vector2(SaintArt.fx_origin(fx, tex)), src.size), src)
+	var src: Rect2 = SaintArt.fx_rect(fx, f)
+	ci.draw_texture_rect_region(tex, Rect2(at.round() - Vector2(SaintArt.fx_anchor(fx)), src.size), src)
+
+
+## The roots bursting out of a pool round the one that grows there: a y-sorted figure just in front of it, or null (no picture, or over).
+static func rise_sprite(f: BossFight.Flash) -> Node2D:
+	var tex: Texture2D = SaintArt.strip(SaintArt.RISE)
+	if f.what != &"rise" or tex == null or SaintArt.fx_frame(SaintArt.RISE, f.age) >= SaintArt.fx_frames(SaintArt.RISE):
+		return null
+	var n: Node2D = Node2D.new()
+	n.name = StringName("RootRise_%d" % f.id)
+	n.position = f.pos.round() + Vector2.DOWN
+	var s: Sprite2D = Sprite2D.new()
+	s.name = &"Sprite"
+	s.texture = tex
+	s.centered = false
+	s.region_enabled = true
+	s.light_mask = Config.LIGHT_LAYER_ACTORS
+	s.position = Vector2.UP - Vector2(SaintArt.fx_anchor(SaintArt.RISE))
+	n.add_child(s)
+	return n
+
+
+## Moves `n` (rise_sprite's) on to `f`'s frame now. Returns false once it is over.
+static func show_rise(n: Node2D, f: BossFight.Flash) -> bool:
+	var i: int = SaintArt.fx_frame(SaintArt.RISE, f.age)
+	(n.get_node(^"Sprite") as Sprite2D).region_rect = SaintArt.fx_rect(SaintArt.RISE, i)
+	return i < SaintArt.fx_frames(SaintArt.RISE)
 
 
 ## The sounds of what its blows did since the last sync (view only, the CC0 set's events) and the slam's shake near the local player.
 func hear(fight: BossFight) -> void:
 	var last: int = _heard
+	var landed: bool = false  # several circles land on one tick: one sound
 	for f: BossFight.Flash in fight.flashes:
 		if f.id > _heard and is_visible_in_tree():
-			Sfx.play(&"death" if f.what == &"slam" else &"hoe", f.pos)
+			if f.what == &"slam" or not landed:
+				Sfx.play(&"death" if f.what == &"slam" else &"hoe", f.pos)
+			landed = landed or f.what != &"slam"
 			var me: Player = Feel.local_player()
 			if f.what == &"slam" and me != null and me.sim_position.distance_to(f.pos) <= Config.SHAKE_NEAR_PX:
 				PlayerCamera.add_trauma(Config.SHAKE_HURT)

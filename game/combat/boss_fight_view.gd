@@ -42,6 +42,8 @@ var fight: BossFight
 var entities: Node2D
 var boss: BossView
 var pillar_nodes: Array[Node2D] = []
+## 2-3: the roots bursting out of the saint's pools (SaintView.rise_sprite), by Flash id.
+var rises: Dictionary[int, Node2D] = {}
 var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
@@ -113,6 +115,9 @@ func clear() -> void:
 		_free(n)
 	pillar_nodes.clear()
 	looks.clear()
+	for r: Node2D in rises.values():
+		_free(r)
+	rises.clear()
 	_free(boss)
 	boss = null
 	_free(ground)
@@ -129,6 +134,7 @@ func sync() -> void:
 		var s2: SaintView = boss
 		s2.warded = fight.warded()  # 2-3
 		s2.hear(fight)
+		_sync_rises()
 	boss.show_sim(fight.sim)
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]
@@ -139,7 +145,9 @@ func sync() -> void:
 			looks[i] = look
 			var own: Texture2D = SaintArt.pillar(look) if fight.saint() else null  # 2-3
 			s.texture = own if own != null else PillarArt.texture(look)
-			(n.get_node(^"Glints") as Sprite2D).texture = PillarArt.glint_texture(look) if look > 0 and own == null else null
+			var g: Sprite2D = n.get_node(^"Glints") as Sprite2D
+			g.texture = null if look == 0 else (SaintArt.pillar_glint(look) if own != null else PillarArt.glint_texture(look))
+			g.self_modulate.a = PillarArt.GLINT_ALPHA if own != null else 1.0  # PillarArt's are cut at that alpha already
 		s.modulate = Player.HIT_FLASH if p.flash_ticks > 0 else Color.WHITE
 		var m: EffectMarks = n.get_node(^"Marks") as EffectMarks
 		var kinds: Array[int] = []
@@ -148,6 +156,22 @@ func sync() -> void:
 		m.show_kinds(kinds)
 	ground.queue_redraw()
 	above.queue_redraw()
+
+
+func _sync_rises() -> void:
+	var on: Dictionary[int, bool] = {}
+	for f: BossFight.Flash in fight.flashes:
+		if not rises.has(f.id):
+			var made: Node2D = SaintView.rise_sprite(f)
+			if made == null:
+				continue
+			entities.add_child(made)
+			rises[f.id] = made
+		on[f.id] = SaintView.show_rise(rises[f.id], f)
+	for id: int in rises.keys():
+		if not on.get(id, false):
+			_free(rises[id])
+			rises.erase(id)
 
 
 # --- the ground layer ---------------------------------------------------------------------------------------------------

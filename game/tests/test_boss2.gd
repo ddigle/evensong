@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## in turn, beams stopped by a pillar, the pools, their cap and the half damage on every damage path until a pool is cleared or left, phase 2's call
 ## and its roots' pools, the clean-up (reset, going home, the map emptied, its death: nothing bursts), the relic and its flag, the second
 ## entrance's spread stopping, the file (formats 1 to 4 read, 5 written, a session's host writes it back, a session has none), the offline game
-## (--boss2) and the pictures' contract (saint_f01, once the files are there).
+## (--boss2) and the pictures' contract (saint_f01).
 
 const B := preload("res://tests/test_boss.gd")
 const D2 := preload("res://tests/test_dungeon2.gd")
@@ -857,14 +857,13 @@ func _check_view() -> void:
 	ArtStyle.fable = was
 
 
-## The art contract, enforced on each file once it is there (until then the placeholders above): the manifest's seven sheets on 64 x 64 cells in
-## three rows with the figure in its box, the pillar's four looks, the effects' frames as wide as the rules' reach.
+## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,
+## the pillar's four looks, the effects as wide and long as the rules' reach.
 func _check_art() -> void:
 	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
 	var drawn: PackedStringArray = []
-	if not SaintArt.manifest().is_empty():
-		check(SaintArt.has_body(), "the manifest names its seven sheets and they are there")
+	if check(SaintArt.has_body(), "the manifest names its seven sheets and they are there"):
 		for anim: String in SaintArt.ANIMS:
 			var row: Dictionary = SaintArt.anim_row(anim)
 			var columns: int = HereticArt.num(row, "columns")
@@ -875,6 +874,15 @@ func _check_art() -> void:
 				for r: int in 3:
 					check(SaintArt.hit_column(row, r) > columns - HereticArt.num(row, "frames") and SaintArt.hit_column(row, r) < columns,
 						"%s row %d: a blow column after a wind-up" % [anim, r])
+				var s: BossSim = BossSim.new()
+				s.id = BossSim.SAINT
+				s.state = BossSim.State.ATTACK
+				s.attack = BossSim.ATTACK_NAMES.find(anim)
+				var blow: int = BossSim.picture_blow_tick(s.attack)
+				s.state_ticks = blow - 4
+				check_eq(SaintArt.pose(s), [anim, SaintArt.hit_column(row, 0) - 1], "%s: the warning pose is reached and held" % anim)
+				s.state_ticks = blow
+				check_eq(SaintArt.pose(s), [anim, SaintArt.hit_column(row, 0)], "%s: the blow's column on the blow" % anim)
 			if anim in ["walk", "idle"]:
 				var img: Image = LightGen.to_rgba8(tex.get_image())
 				for c: int in columns * 3:
@@ -883,25 +891,38 @@ func _check_art() -> void:
 					check(used.has_area() and used.size.y <= 45 and used.end.y >= SaintArt.FEET.y - 2 and used.end.y <= SaintArt.FEET.y + 1,
 						"%s cell %d: at most 45 px tall, on its feet: %s" % [anim, c, used])
 		drawn.append("body")
-	if ResourceLoader.exists(SaintArt.PILLAR):
-		var whole_tex: Texture2D = load(SaintArt.PILLAR)
-		check_eq(Vector2i(whole_tex.get_size()), Vector2i(PillarArt.PICTURE.get_size()) * Vector2i(4, 1), "the pillar: four looks of the first one's size")
-		drawn.append("pillar")
+	for path: String in [SaintArt.PILLAR, SaintArt.PILLAR_GLINT]:
+		check(ResourceLoader.exists(path) and Vector2i((load(path) as Texture2D).get_size()) == Vector2i(PillarArt.PICTURE.get_size()) * Vector2i(4, 1),
+			"%s: four looks of the first pillar's size" % path.get_file())
+	# the effects lie on the rules' places and are as wide as what they hurt
 	var reach: Dictionary[String, float] = {SaintArt.LAND: BossSim.attack_num(SCATTER, "radius_px"), SaintArt.SLAM: BossSim.attack_num(SLAM, "radius_px")}
-	for fx: String in [SaintArt.BEAM, SaintArt.DROP, SaintArt.LAND, SaintArt.SLAM, SaintArt.RISE]:
+	var length: float = BossSim.attack_num(CROSS, "length_px")
+	var half: float = BossSim.attack_num(CROSS, "half_width_px")
+	for fx: String in SaintArt.FX:
 		var tex: Texture2D = SaintArt.strip(fx)
-		if tex == null:
+		var cell: Vector2i = SaintArt.fx_cell(fx)
+		if not check(tex != null and Vector2i(tex.get_size()) == cell * Vector2i(SaintArt.fx_frames(fx), 1) and SaintArt.fx_frames(fx) > 1,
+				"%s: its strip, whole frames of %s" % [fx, cell]):
 			continue
-		var cell: Vector2i = SaintArt.fx_cell(fx, tex)
-		check(tex.get_width() % cell.x == 0 and tex.get_height() % cell.y == 0 and SaintArt.fx_frames(fx, tex) > 1, "%s: whole frames of %s" % [fx, cell])
+		check(Rect2i(Vector2i.ZERO, cell).has_point(SaintArt.fx_anchor(fx)), "%s: its anchor in the frame" % fx)
+		var img: Image = LightGen.to_rgba8(tex.get_image())
 		if reach.has(fx):
 			var widest: int = 0
-			var img: Image = LightGen.to_rgba8(tex.get_image())
-			for f: int in SaintArt.fx_frames(fx, tex):
-				widest = maxi(widest, img.get_region(Rect2i(SaintArt.fx_rect(fx, tex, f))).get_used_rect().size.x)
+			for f: int in SaintArt.fx_frames(fx):
+				widest = maxi(widest, img.get_region(Rect2i(SaintArt.fx_rect(fx, f))).get_used_rect().size.x)
 			check(absf(widest - 2.0 * reach[fx]) <= 6.0, "%s: as wide as it hurts (%d px, radius %d)" % [fx, widest, roundi(reach[fx])])
+			check(SaintArt.fx_frame(fx, BossFight.FLASH_TICKS) >= SaintArt.fx_frames(fx), "%s is over before its flash is" % fx)
+		elif fx == SaintArt.BEAM or fx == SaintArt.BEAM_DIAG:
+			var dir: Vector2 = Vector2.RIGHT if fx == SaintArt.BEAM else Vector2.ONE.normalized()
+			var far: float = 0.0
+			var off: float = 0.0
+			for y: int in cell.y:
+				for x: int in cell.x:
+					if img.get_pixel(x, y).a8 > 0:
+						var v: Vector2 = Vector2(x + 0.5, y + 0.5) - Vector2(SaintArt.fx_anchor(fx))
+						far = maxf(far, v.dot(dir))
+						off = maxf(off, absf(v.cross(dir)))
+			check(absf(far - length) <= 2.0 and absf(off - half) <= 1.5, "%s: the beam's length and width (%.1f, %.1f each side)" % [fx, far, off])
 		drawn.append(fx)
-	check(BossSim.attack_num(CROSS, "length_px") == SaintArt.BEAM_CELL.x and BossSim.attack_num(CROSS, "half_width_px") * 2.0 == SaintArt.BEAM_CELL.y,
-		"a beam's frame is the beam")
-	note("the saint's own pictures so far: %s" % ("none (placeholders)" if drawn.is_empty() else ", ".join(drawn)))
+	check_eq(drawn.size(), 1 + SaintArt.FX.size(), "every picture was looked at")
 	ArtStyle.fable = was
