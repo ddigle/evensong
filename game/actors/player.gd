@@ -184,11 +184,13 @@ var altar_set_down_failed: bool = false
 var altar_mark: AltarMark
 var _channel_pending: bool = false
 ## 2-1b: the input buffer: ticks left for a click, Space and a skill key (0 = none held) and which skill key (BUFFER_KEY_1 = key 1, else
-## the Skills.Slot of key 2 3 R).
+## the Skills.Slot of key 2 3 R). A click and the herbalist's throw are for the hotbar slot selected at the press (_buffer_*_slot).
 var _buffer_use: int = 0
+var _buffer_use_slot: int = -1
 var _buffer_dash: int = 0
 var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
+var _buffer_skill_slot: int = -1
 const BUFFER_KEY_1: int = -2
 var ui_locked: bool = false
 var action_slot: int = 0
@@ -539,11 +541,18 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
 		if use_pressed:
 			_buffer_use = hold
+			_buffer_use_slot = inventory.selected
+		elif _buffer_use_slot != inventory.selected:
+			_buffer_use = 0  # the hotbar was switched since: that click was not for this item
 		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash)  # the dash wins a tick (PlayerSim), the click waits it out
 		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
 		if skill or skill_slot >= 0:
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
+			_buffer_skill_slot = inventory.selected
+		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
+				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
+			_buffer_skill = 0  # nor was that throw for this potion
 		var skill_fires: bool = _buffer_fires(_buffer_skill, act_ready and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
@@ -935,7 +944,7 @@ static func action_ticks(anim: int) -> int:
 	return PlayerSim.action_ticks(anim)
 
 
-## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered.
+## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0
 	_buffer_dash = 0
@@ -1001,6 +1010,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_ticks = 0
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
+	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
 	teleport(feet)
 
 
