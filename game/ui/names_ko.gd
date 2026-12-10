@@ -241,8 +241,28 @@ static func station(kind: StringName) -> String:
 const REPAIR: String = "수리"
 ## 2-3: an upgrade, by the tier it raises to (● R79: one relic for each).
 const ALTAR_RAISE: String = "제단 %d단계"
-## 2-3: C with no hand recipe known yet.
-const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 돌이나 통나무를 모으세요"
+## 2-3: C with no hand recipe known yet. playtest (craft-1): the first thing to do (the axe is two plain stones, Config.BUILD_RECIPES; the logs
+## need it, and the village's log piles are scenery).
+const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 마을 밖 들에서 돌 2개를 주우면 도끼를 만듭니다"
+
+# --- playtest: interact (the first-hour playtest, 2026-12-11: what a key does on the tile looked at) ---
+## F found nothing (Main.nothing_here): a way to another map in reach but not looked at, a standing piece of the start village, ash for a
+## class that cannot channel ({paladin}: facts()).
+const F_FACE_ENTRANCE: String = "입구를 바라보고 누르세요"
+const F_FACE_STAIRS: String = "계단을 바라보고 누르세요"
+const F_VILLAGE: String = "마을의 것입니다 · 나무와 돌은 마을 밖에 있습니다"
+const F_ASH: String = "{paladin}의 정화나 성수로 씻습니다"
+## F on a ripe crop (Main.pick_up): the sickle harvests it.
+const F_CROP: String = "낫으로 거두세요"
+## The local player lifted the altar (Main.pick_up_altar).
+const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼지고 상인이 쉽니다"
+## What a click does on the tile looked at (Main._aimed_prompt): a whole boss pillar (a miner with a pickaxe), the dungeon's heretic shrine and
+## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
+const PROMPT_PILLAR: String = "기둥 무너뜨리기 · 무너지면 둘레에 잔해"
+const PROMPT_SHRINE: String = "이단의 제단 · 부수면 입구의 오염이 멈춥니다"
+const PROMPT_ASH_SHRINE: String = "이단 사당 · 부수면 이 구역의 오염이 멈춥니다"
+const PROMPT_HARVEST: String = "낫으로 거두기"
+const PROMPT_DRY: String = "물이 필요합니다 · 물뿌리개로"
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",
@@ -481,7 +501,7 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	# 2-3: no way there = the second dungeon, which a session does not open yet (Main.prompt_for says the same).
 	"travel": {AltarMove.WHY_CARRYING: "제단을 든 채로는 지상을 떠날 수 없습니다", WorldItems.WHY_NOT_PORTAL: "닫혀 있습니다 · 혼자 하는 판에서만 열립니다"},
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
-	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다"},
+	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 보스가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"

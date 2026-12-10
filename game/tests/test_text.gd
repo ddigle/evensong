@@ -210,6 +210,13 @@ func _check_fits() -> void:
 				check(said <= BOSS_ROOM, "the boss's name and state fit the view's top middle: %d px" % said)
 	check(Hud.BOSS_NAME_TOP + UiText.LINE <= Hud.boss_bar_at(VIEW).y, "the boss's name sits over its bar")
 	var widest: String = NamesKo.HAND_EMPTY
+	# playtest: interact: F's own words, the altar's note (a note's line at the top right, as wide as a refusal's at most).
+	for said: String in [NamesKo.F_FACE_ENTRANCE, NamesKo.F_FACE_STAIRS, NamesKo.F_VILLAGE, NamesKo.F_ASH.format(NamesKo.facts()),
+			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
+		widest = _wider(widest, said)
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+		var line: int = UiText.width("[" + GameSettings.action_label(&"use_item") + "]") + Config.PROMPT_KEY_GAP + UiText.width(words)
+		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
 		widest = _wider(widest, NamesKo.refusal(why))
 	for what: String in NamesKo.REFUSALS_FOR:
@@ -310,6 +317,9 @@ func _check_main() -> void:
 	p.aim_sector = Aim.Sector.SOUTH
 	main.pick_up()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOTHING, "pickup"), "F with nothing there")
+	_check_f_words(main, p, d)
+	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
+	p.aim_sector = Aim.Sector.SOUTH
 	main.demolish()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Building.WHY_NOT_BUILT), "the right click on open ground")
 	main.toggle_hand()
@@ -348,6 +358,94 @@ func _check_main() -> void:
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()
+
+
+## playtest (interact): what F says where "주울 것이 없습니다" misled, and a pick up done clearing an older refusal; a ripe crop's F and prompt.
+func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
+	# start-13: the refusal of the F before goes when a stone is picked up.
+	var c: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	d.set_value(WorldData.Layer.VEGETATION, c, WorldItems.value_of(&"stone_b"))
+	check_ne(main.hud.refused_now(), "", "the refusal still shows")
+	main.pick_up()
+	check(p.inventory.count_of(&"stone_b") == 1 and main.hud.refused_now() == "", "a stone picked up: the older refusal gone ('%s')" %
+		main.hud.refused_now())
+	p.inventory.clear()
+	p.inventory.seen.clear()
+	# craft-1: a standing piece of the start village is scenery (a world made with the village: the new set's).
+	var vd: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, true)
+	var piece: Vector2i = _village_piece(vd)
+	if check(piece != Walls.NO_CELL, "a village piece with open ground south of it"):
+		var villager: Player = Player.new()
+		villager.setup(vd, "miner", Arena.spawn_feet(piece + Vector2i(0, 1)))
+		add_node(villager)
+		check_eq(Main.nothing_here(villager, piece), NamesKo.F_VILLAGE, "F on a village piece")
+		check_eq(Main.nothing_here(villager, piece + Vector2i(1, 1)), "", "F on the open ground beside it: the plain words")
+	# start-4: beside the entrance, looking elsewhere: where to look (F still acts on the tile looked at).
+	p.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(d)))
+	var side: int = -1
+	for s: int in [Aim.Sector.EAST, Aim.Sector.WEST, Aim.Sector.SOUTH]:
+		var t: Vector2i = Aim.target_cell(p.sim_position, s)
+		if side < 0 and not WorldItems.is_portal(d, t) and WorldItems.pickup_check(d, p.sim_position, t) == WorldItems.WHY_NOTHING:
+			side = s
+	if check(side >= 0, "a tile beside the entrance's arrival with nothing on it"):
+		p.aim_sector = side
+		main.hud._refused_until = 0
+		main.pick_up()
+		check(main.current_map == Config.MAP_SURFACE and main.hud.refused_now() == NamesKo.F_FACE_ENTRANCE,
+			"F beside the entrance looking away: no travel, says to look at it ('%s')" % main.hud.refused_now())
+	# night-11: ash says who washes it (a class that cannot channel); the paladin's F there is his channel, no words.
+	var ash: Vector2i = Walls.NO_CELL
+	for i: int in d.layers[WorldData.Layer.CORRUPTION].size():
+		var a: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+		if ash == Walls.NO_CELL and Purify.is_corrupted(d, a) and d.get_value(WorldData.Layer.PLACEABLE, a) == WorldData.PLACEABLE_NONE \
+				and d.in_bounds(a + Vector2i(0, 1)) and not _near_way(d, a + Vector2i(0, 1)):
+			ash = a
+	if check(ash != Walls.NO_CELL, "ash away from the ways"):
+		var miner: Player = Player.new()
+		miner.setup(d, "miner", Arena.spawn_feet(ash + Vector2i(0, 1)))
+		miner.purify_on = true
+		add_node(miner)
+		check_eq(Main.nothing_here(miner, ash), NamesKo.F_ASH.format(NamesKo.facts()), "F on ash by a miner: the paladin's or holy water")
+		p.teleport(Arena.spawn_feet(ash + Vector2i(0, 1)))
+		check_eq(Main.nothing_here(p, ash), "", "the paladin's F there is his channel: no words")
+	# craft-5: a ripe crop in the prayer's circle: the prompt says the sickle; F on it is taken (no prayer tap) and says so.
+	p.teleport(d.altar_center_px() + Vector2(0, 2.5 * Config.TILE))
+	p.aim_sector = Aim.Sector.SOUTH
+	var crop: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	var was: int = d.get_value(WorldData.Layer.VEGETATION, crop)
+	d.set_value(WorldData.Layer.VEGETATION, crop, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value())
+	var click: String = GameSettings.action_label(&"use_item")
+	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_HARVEST]), "a ripe crop: the sickle's prompt")
+	main.hud._refused_until = 0
+	check(main.pick_up() and main.hud.refused_now() == NamesKo.F_CROP and p.prayer_role == Prayer.Role.NONE,
+		"F on it: taken, no meditation, the sickle said ('%s')" % main.hud.refused_now())
+	d.set_value(WorldData.Layer.VEGETATION, crop, Farming.Field.new(Farming.KIND_HEALING, 1).value())
+	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_DRY]), "sown and dry: it wants water")
+	d.set_value(WorldData.Layer.VEGETATION, crop, was)
+	main.hud._refused_until = 0
+
+
+## Whether a way to another map lies within two tiles of tile `c`.
+func _near_way(d: WorldData, c: Vector2i) -> bool:
+	for y: int in range(c.y - 2, c.y + 3):
+		for x: int in range(c.x - 2, c.x + 3):
+			if d.in_bounds(Vector2i(x, y)) and WorldItems.is_portal(d, Vector2i(x, y)):
+				return true
+	return false
+
+
+## A standing piece of the start village with a tile south of it to stand on, outside the prayer's circle and away from every way.
+func _village_piece(d: WorldData) -> Vector2i:
+	var r: Rect2i = Village.rect(d)
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			var feet: Vector2 = Arena.spawn_feet(c + Vector2i(0, 1))
+			if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE and Movement.can_stand(d, feet) \
+					and not Prayer.in_circle(d, feet) and not _near_way(d, c) \
+					and d.get_value(WorldData.Layer.PLACEABLE, c + Vector2i(1, 1)) != WorldData.PLACEABLE_VILLAGE:
+				return c
+	return Walls.NO_CELL
 
 
 func _click(main: Main, p: Player, pressed: bool) -> void:
@@ -398,6 +496,22 @@ func _check_shut_out(main: Main) -> void:
 		miner.action_item = item
 		fight.pillars[0].refused_ticks = Config.PILLAR_REFUSED_SHOW_TICKS
 		check_eq(RequestHint.shut_out(miner, null, fight, reach)[1], "pillar" if item == &"bow" else "", "a miner's %s" % item)
+	# playtest (dungeon1-12): a miner with a pickaxe looking at a whole pillar is told what a click does there; nobody else is.
+	fight.pillars[0].refused_ticks = 0
+	var pillar: Vector2i = fight.pillars[0].tile
+	var click: String = GameSettings.action_label(&"use_item")
+	for who: Player in [miner, p]:
+		who.teleport(Arena.spawn_feet(pillar + Vector2i(-1, 0)))
+		who.aim_sector = Aim.Sector.EAST
+		who.inventory.clear()
+		who.inventory.add(&"pickaxe" if who == miner else &"sword", 1)
+		who.inventory.select(0)
+		var shown: PackedStringArray = main.prompt_for(who)
+		if who == miner:
+			check_eq(shown, PackedStringArray([click, NamesKo.PROMPT_PILLAR]), "a miner with a pickaxe at a whole pillar")
+		else:
+			check(shown.is_empty() or shown[1] != NamesKo.PROMPT_PILLAR, "a paladin at it: no pillar words (%s)" % [shown])
+	p.inventory.clear()
 	p.action_anim = -1
 	main.travel(Config.MAP_SURFACE)
 
