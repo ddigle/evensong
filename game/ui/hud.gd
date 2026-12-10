@@ -822,6 +822,8 @@ func _input(event: InputEvent) -> void:
 		return
 	var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
 	if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(canvas.get_local_mouse_position()):
+		if player != null and is_instance_valid(player):
+			player.take_use()  # this click is the HUD's: it uses nothing the player holds
 		armor_clicked.emit()
 		get_viewport().set_input_as_handled()
 

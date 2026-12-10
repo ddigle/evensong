@@ -192,6 +192,10 @@ var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
 var _buffer_skill_slot: int = -1
 const BUFFER_KEY_1: int = -2
+## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
+## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
+var _press_taken: bool = false
+var _hold_taken: bool = false
 var ui_locked: bool = false
 var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
@@ -527,6 +531,9 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
+	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
+	use_pressed = use_pressed and not _press_taken
+	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
 	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive() or vitals.staggered():
@@ -657,7 +664,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
-	elif free and (use_pressed or (use_held and Config.ACTION_REPEAT_WHILE_HELD)):
+	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)):
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell)
 		if anim >= 0:
 			f.op = NetProtocol.Op.USE
@@ -942,6 +949,12 @@ func action_frame() -> int:
 ## How many simulation ticks body action `anim` lasts.
 static func action_ticks(anim: int) -> int:
 	return PlayerSim.action_ticks(anim)
+
+
+## The HUD took the use button's press (a click on its armour slot): this player uses nothing with it (Input polling, which a handled
+## event does not stop: _physics_process, SessionBots.local_action).
+func take_use() -> void:
+	_press_taken = true
 
 
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
