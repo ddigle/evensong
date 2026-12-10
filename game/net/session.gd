@@ -117,6 +117,9 @@ signal bot_ui(tab: bool, craft_row: int)
 ## tick (Main sends the CHEST / ARMOR request).
 signal chest_wanted(rect: Rect2i)
 signal bot_gear(store_slot: int, take_slot: int, unequip: bool)
+## 2-3 text: the local player's frame `f` carries a request (host and client, just before it runs or goes out): Main tells its player what
+## this machine's world says against it (RequestHint). Nothing of the session hangs on it.
+signal request_made(f: NetProtocol.InputFrame)
 ## M8b: F at the merchant in reach (the local player's keys or bot, SessionHost.attach_local_op): Main opens his shop panel on
 ## this machine's world (his tile `tile`); a bot clicked a shop panel entry (buy, -1 = none) or an inventory slot (sell, -1 =
 ## none; `sell_all` shift) this tick (Main sends the BUY / SELL request).

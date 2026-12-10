@@ -1268,6 +1268,8 @@ func _local_frame(action: NetBot.Action) -> NetProtocol.InputFrame:
 	note_pick(s, f)  # M9 review
 	_attach_answer(p, f)  # M10b: praying, a key pressed in the window it shows is this player's ANSWER (as a client's)
 	attach_local_op(s, p, f, action)
+	if f.op != NetProtocol.Op.NONE:
+		s.request_made.emit(f)  # 2-3
 	return f
 
 

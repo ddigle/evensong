@@ -1,0 +1,243 @@
+class_name InfoCard
+extends Node2D
+## 2-3 text: the card that says what the hovered or selected thing is (ui/hud.gd makes its content every frame a panel is open and puts it
+## at the left of the inventory grid, or beside the crafting / collection panel). One card, one look: the item's icon and name in gold over
+## the panels' gold line, then wrapped lines (NamesKo): what it does (ivory), who or where (dim), numbers, why it may not be done now (rust),
+## what a click does (dim). View only; the words come from NamesKo, the rules' answers from Crafting.refusal, Shop.buy_refusal, ...
+
+## IMPL layout (px): as wide as the free column left of the shop and chest panels at 480 px.
+const WIDTH: int = 150
+const PAD: int = 4
+const HEADER: int = 19
+const MARGIN: int = 4
+## Between two words of a flowed row (the ingredients).
+const SEGMENT_GAP: int = 8
+const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_TEXT_REFUSED)
+
+
+## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
+class Content:
+	extends RefCounted
+	var icon: StringName = &""
+	var title: String = ""
+	var blocks: Array[Array] = []
+
+	func _init(p_title: String = "", p_icon: StringName = &"") -> void:
+		title = p_title
+		icon = p_icon
+
+	func line(text: String, color: Color = UiText.INK) -> void:
+		if not text.is_empty():
+			blocks.append([[text, color]])
+
+	func says(text: String) -> bool:
+		for block: Array in blocks:
+			for seg: Array in block:
+				if seg[0] == text:
+					return true
+		return false
+
+
+var content: Content
+var rect: Rect2i = Rect2i()
+var _rows: Array[Array] = []
+var _seen: String = ""
+
+
+func _init() -> void:
+	name = &"InfoCard"
+	visible = false
+
+
+func hide_card() -> void:
+	visible = false
+	content = null
+	_seen = ""
+
+
+## Shows `c`: its bottom left at `at` (grows up), or its top right at `at` with `beside` (a card next to a panel grows down).
+func show_content(c: Content, at: Vector2i, beside: bool) -> void:
+	content = c
+	_rows = rows_of(c)
+	var size: Vector2i = Vector2i(WIDTH, height_of(c, _rows.size()))
+	rect = Rect2i(at - (Vector2i(WIDTH, 0) if beside else Vector2i(0, size.y)), size)
+	visible = true
+	var key: String = "%s|%s|%s|%s" % [rect, c.icon, c.title, _rows]
+	if key != _seen:
+		_seen = key
+		queue_redraw()
+
+
+## The card's height for `n` rows of text.
+static func height_of(c: Content, n: int) -> int:
+	return 2 * PAD + (HEADER if not c.title.is_empty() else 0) + n * UiText.LINE
+
+
+## The rows of `c` as drawn: each an Array of [x, text, colour].
+static func rows_of(c: Content) -> Array[Array]:
+	var inside: int = WIDTH - 2 * PAD
+	var out: Array[Array] = []
+	for block: Array in c.blocks:
+		if block.size() == 1:
+			var text: String = block[0][0]
+			var color: Color = block[0][1]
+			for row: String in UiText.wrap(text, inside):
+				out.append([[0, row, color]])
+			continue
+		var x: int = 0
+		var flowed: Array = []
+		for seg: Array in block:
+			var text: String = seg[0]
+			var color: Color = seg[1]
+			if x > 0 and x + UiText.width(text) > inside:
+				out.append(flowed)
+				flowed = []
+				x = 0
+			flowed.append([x, text, color])
+			x += UiText.width(text) + SEGMENT_GAP
+		if not flowed.is_empty():
+			out.append(flowed)
+	return out
+
+
+func _draw() -> void:
+	if content == null:
+		return
+	draw_rect(Rect2(rect), Color(Hud.FILL, 0.94))
+	_frame(rect, Hud.FRAME_DARK)
+	_frame(rect.grow(-1), Hud.FRAME)
+	var at: Vector2i = rect.position + Vector2i(PAD, PAD)
+	if not content.title.is_empty():
+		var x: int = at.x
+		var tex: Texture2D = ItemIcons.texture_for(content.icon) if not content.icon.is_empty() else null
+		if tex != null:
+			draw_texture(tex, Vector2(at.x - 1, at.y - 1))
+			x += 18
+		UiText.draw(self, Vector2i(x, at.y + 2), content.title, UiText.GOLD)
+		draw_rect(Rect2(at.x, at.y + HEADER - 4, rect.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+		at.y += HEADER
+	for row: Array in _rows:
+		for seg: Array in row:
+			var x: int = seg[0]
+			var text: String = seg[1]
+			var color: Color = seg[2]
+			UiText.draw(self, at + Vector2i(x, 0), text, color)
+		at.y += UiText.LINE
+
+
+func _frame(r: Rect2i, color: Color) -> void:
+	draw_rect(Rect2(r.position.x, r.position.y, r.size.x, 1), color)
+	draw_rect(Rect2(r.position.x, r.end.y - 1, r.size.x, 1), color)
+	draw_rect(Rect2(r.position.x, r.position.y + 1, 1, r.size.y - 2), color)
+	draw_rect(Rect2(r.end.x - 1, r.position.y + 1, 1, r.size.y - 2), color)
+
+
+# --- what the cards say ------------------------------------------------------------------------------------------------------
+
+## An item stack: what it does, who or where, the stations that take it, how worn it is.
+static func of_stack(s: ItemStack) -> Content:
+	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
+	c.line(NamesKo.item_does(s.id, s.grade))
+	c.line(NamesKo.item_note(s.id), UiText.DIM)
+	c.line(NamesKo.item_warns(s.id), BAD)
+	var at: String = NamesKo.used_at(s.id)
+	c.line("재료로 쓰는 곳: " + at if not at.is_empty() else "", UiText.DIM)
+	var full: int = s.max_durability()
+	if full > 0:
+		var low: bool = s.durability * 4 <= full
+		c.line("내구 %d/%d%s" % [s.durability, full, " · 부서짐" if s.broken() else ""], BAD if low else UiText.INK)
+	return c
+
+
+## The armour slot: the worn piece, or what goes there.
+static func of_armor(worn: ItemStack) -> Content:
+	if worn == null:
+		var c: Content = Content.new("갑옷 칸")
+		c.line("입은 갑옷이 없습니다.")
+		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
+		return c
+	var c2: Content = of_stack(worn)
+	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
+	return c2
+
+
+## A recipe at a crafting station for a player of `class_id` with `inv`: what it makes, its materials (held / needed, rust when short), why
+## it may not be made now or which keys make it.
+static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null) -> Content:
+	var c: Content = Content.new(NamesKo.recipe(r), r.output)
+	c.line(NamesKo.recipe_does(r))
+	var block: Array = []
+	for i: Crafting.Ingredient in r.inputs:
+		var have: int = Crafting.have_input(inv, i)
+		block.append(["%s %d/%d" % [NamesKo.ingredient(i), have, i.count],
+			UiText.INK if have >= i.count else BAD])
+	if block.size() > 0:
+		c.blocks.append(block)
+	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
+	if not r.classes.is_empty() and r.allows(class_id):
+		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
+	if why.is_empty():
+		c.line(NamesKo.hint("repair" if r.is_repair() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
+	else:
+		c.line(NamesKo.refusal(why, "recipe"), BAD)
+	return c
+
+
+## The crafting panel with nothing to make yet.
+static func of_empty_station(kind: StringName) -> Content:
+	var c: Content = Content.new(NamesKo.station(kind), Crafting.station_icon(kind))
+	c.line("아직 아는 제작법이 없습니다.")
+	c.line("재료를 손에 넣으면 나타납니다.", UiText.DIM)
+	return c
+
+
+## The merchant's offer `index`: the item, its price and stock, why it may not be bought now. `restock`: his restock period in ticks.
+static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int) -> Content:
+	var o: Shop.Offer = Shop.offer_at(index)
+	if o == null:
+		return null
+	var c: Content = Content.new(NamesKo.item(o.item, o.grade), o.item)
+	c.line(NamesKo.item_does(o.item, o.grade))
+	c.line(NamesKo.item_note(o.item), UiText.DIM)
+	var left: int = shop.left_of(o.item)
+	c.blocks.append([["값 은화 %d" % o.price, UiText.GOLD if Shop.money_in(inv) >= o.price else BAD],
+		["남은 수 %d" % left, UiText.INK if left > 0 else BAD]])
+	c.line("%s마다 다시 채웁니다" % NamesKo.span(restock) if restock > 0 else "", UiText.DIM)
+	var why: String = shop.buy_refusal(inv, index)
+	if why.is_empty():
+		c.line(NamesKo.hint("buy"), UiText.DIM)
+	else:
+		c.line(NamesKo.refusal(why), BAD)
+	return c
+
+
+## A stack of the player's at the merchant: the item and what it sells for.
+static func of_sale(s: ItemStack) -> Content:
+	var c: Content = of_stack(s)
+	if s.id == ItemDB.MONEY:
+		return c
+	var each: int = Shop.pays_for_stack(s)
+	if each <= 0:
+		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
+		return c
+	if s.count == 1:
+		c.line("팔면 은화 %d" % each, UiText.GOLD)
+	else:
+		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
+	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
+	return c
+
+
+## A collection entry (Config.COLLECTION_ENTRIES row): how it is registered, how far it is.
+static func of_entry(row: Dictionary, col: Collection) -> Content:
+	var id: StringName = row["id"]
+	var c: Content = Content.new(NamesKo.entry(id))
+	c.line(NamesKo.entry_how(row))
+	var need: int = row["count"]
+	if col.has(id):
+		c.line("등록했습니다", UiText.GOLD)
+	elif need > 1:
+		c.line("지금까지 %d/%d" % [mini(col.progress_of(id), need), need], UiText.DIM)
+	else:
+		c.line("아직 등록하지 않았습니다", UiText.DIM)
+	return c

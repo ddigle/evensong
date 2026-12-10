@@ -591,6 +591,8 @@ func _check_pillar_blows() -> void:
 	var tick_refused: int = r.s.tick
 	var mf: BossFight = _mirror(r, arch)
 	check(mf.pillars[i].refused_ticks > 0 and mf.pillars[i].hits == 0, "the archer draws it refused (%d ticks left)" % mf.pillars[i].refused_ticks)
+	check_eq(RequestHint.shut_out(pal.s.local.player, null, _mirror(r, pal), Combat.attack_for(&"sword").reach)[1], "pillar",
+		"2-3 text: the paladin's machine tells it whose the pillars are")
 	var refused_before: int = f.stat("pillar_refused")
 	var feet: Vector2 = hm(r, arch).player.sim_position
 	arch.action = swing_at(Vector2(centre.x, feet.y) + (Combat.body_centre(feet) - feet))  # level with its body: the arrow's line crosses the tile
