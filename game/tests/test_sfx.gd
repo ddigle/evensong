@@ -647,6 +647,8 @@ func _check_main() -> void:
 	check_eq(count(&"door_close"), 0, "a map nobody here looks at is silent")
 	main.world.visible = true
 	forget()
+	check(not main.world.apply_edit(EditLog.WorldEdit.new(main.world.data.layers.size(), c, 1)) and s.played.is_empty(),
+		"an edit on a layer that is none: refused, silent, no error")
 	main.hud.note("a note")
 	check_eq(count(&"note"), 1, "a note in the HUD")
 	main.hud._sounds()
