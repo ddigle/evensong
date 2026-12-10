@@ -228,8 +228,6 @@ static func _build(a: int) -> void:
 ## Shows `b` as it is now.
 ## 2-1a (Sfx): the HP the sounds last saw (-1 = nothing yet).
 var _snd_hp: int = -1
-## Audit 2: its max HP at the last look (a wake works it out again for the players on its map: fewer than before, its HP drops with no blow).
-var _snd_max: int = -1
 ## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
 var _snd_poisoned: bool = false
 var _hitstop: int = 0
@@ -243,9 +241,9 @@ static func hit_event(b: BossSim) -> StringName:
 
 
 func show_sim(b: BossSim) -> void:
-	if _snd_hp >= 0 and b.hp_max != _snd_max:
-		_snd_hp = b.hp_max  # a wake worked its HP out again: only what is under the new full is a blow
-	_snd_max = b.hp_max
+	# Audit 2: a wake by fewer players than its last fight works its max HP out lower (its HP drops with no blow): only what is under the new
+	# full is a blow. A max that went up changes nothing here (a late joiner's first body: NetBoss's).
+	_snd_hp = mini(_snd_hp, b.hp_max)
 	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
 		Sfx.play(hit_event(b), b.pos)  # 2-1a (Sfx)
 		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
