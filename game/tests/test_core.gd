@@ -249,6 +249,9 @@ func _check_runner_helpers() -> void:
 	check_has(found, "test_light.gd", "runner finds test_light.gd")
 	check_eq(Runner.discover("res://tests", "test_", PackedStringArray(["world"])), PackedStringArray(["test_world.gd"]),
 		"--only filters by name")
+	var asked: PackedStringArray = ["world", "wrold", ""]
+	check_eq(Runner.unmatched(asked, Runner.discover("res://tests", "test_", asked), "test_"), PackedStringArray(['"wrold"', '""']),
+		"--only names without a file are found")
 	var errs: Array[String] = ["error: A happened", "error: B happened", "error: B happened", "error: C happened"]
 	var allow: Array[TestCase.Allowance] = []
 	for pair: Array in [["A happened", 1], ["B happened", 2]]:
@@ -354,6 +357,12 @@ func _check_runner_fixtures() -> void:
 	check(not text.contains("fixture: error from a node left under the root"),
 		"the runner freed the left node before it could log into case_pass.gd")
 	check_has(text, "ports %d-%d" % [Runner.port_first, Runner.port_last], "the child runner uses the block passed down")
+
+	result = await _run_runner(PackedStringArray(["--dir=res://tests/fixtures", "--prefix=case_", "--only=pass,passs"]), CHILD_DEADLINE_SEC)
+	code = result[0]
+	text = result[1]
+	check(code == 1 and text.contains('FAIL --only: no test file for "passs"') and not text.contains("PASS case_pass.gd"),
+		"a misspelled --only name: exit 1, named, no file run")
 
 	result = await _run_runner(PackedStringArray(["--dir=res://tests/fixtures", "--prefix=late_", "--timeout=2"]),
 		CHILD_DEADLINE_SEC)
