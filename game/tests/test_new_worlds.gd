@@ -7,8 +7,9 @@ extends "res://tests/base_test.gd"
 const FIRST_SEED: int = 1
 const SEEDS: int = 10
 ## Seeds that were wrong once, with the village: the second entrance behind a crown (6, 235, 292), a zone with no or little ash (35, 81,
-## 100, 359), a creature in the closed strip by the stream (43, 73).
-const WRONG_WITH: PackedInt32Array = [6, 35, 43, 73, 81, 100, 235, 292, 359]
+## 100, 359), a creature in the closed strip by the stream (43, 73), a shrine on the grass beside its zone (32639, 770259: a gatherable on the
+## zone's middle, the first free tile beside it in the village's margin).
+const WRONG_WITH: PackedInt32Array = [6, 35, 43, 73, 81, 100, 235, 292, 359, 32639, 770259]
 ## Without it: the first entrance's corruption had no tile to take.
 const WRONG_WITHOUT: PackedInt32Array = [45, 48, 110, 144]
 ## Hidden at most (share of the opaque pixels under what is drawn in front).

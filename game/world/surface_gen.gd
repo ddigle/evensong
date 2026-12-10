@@ -466,13 +466,14 @@ static func _same_ash(a: WorldData, b: WorldData) -> int:
 
 
 ## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
-## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row).
+## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row), on
+## the zone's own ash when it has such a tile (a middle next to the start village has grass beside it, an old world's zone may be purified).
 ## `bodies`: the feet positions a shrine keeps off (shrine_keep_clear).
 static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i], bodies: Array[Vector2] = []) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	var keep_clear: Dictionary[Vector2i, bool] = shrine_keep_clear(data, bodies)
 	for z: Vector3i in zones:
-		var spot: Vector2i = _nearest_shrine_spot(data, Vector2i(z.x, z.y), keep_clear)
+		var spot: Vector2i = _nearest_shrine_spot(data, z, keep_clear)
 		if spot != Walls.NO_CELL:
 			out.append(Vector3i(spot.x, spot.y, z.z))
 	return out
@@ -495,12 +496,15 @@ static func shrine_keep_clear(data: WorldData, bodies: Array[Vector2]) -> Dictio
 	return out
 
 
-static func _nearest_shrine_spot(data: WorldData, want: Vector2i, keep_clear: Dictionary[Vector2i, bool]) -> Vector2i:
-	for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
-		for y: int in range(want.y - d, want.y + d + 1):
-			for x: int in range(want.x - d, want.x + d + 1):
-				if maxi(absi(x - want.x), absi(y - want.y)) == d and ash_shrine_spot_ok(data, Vector2i(x, y), keep_clear):
-					return Vector2i(x, y)
+static func _nearest_shrine_spot(data: WorldData, want: Vector3i, keep_clear: Dictionary[Vector2i, bool]) -> Vector2i:
+	for own_ash: bool in [true, false]:
+		for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
+			for y: int in range(want.y - d, want.y + d + 1):
+				for x: int in range(want.x - d, want.x + d + 1):
+					if maxi(absi(x - want.x), absi(y - want.y)) != d or (own_ash and data.get_value(WorldData.Layer.CORRUPTION, Vector2i(x, y)) != want.z):
+						continue
+					if ash_shrine_spot_ok(data, Vector2i(x, y), keep_clear):
+						return Vector2i(x, y)
 	return Walls.NO_CELL
 
 
