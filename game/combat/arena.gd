@@ -1458,6 +1458,27 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	return edits
 
 
+## PROVISIONAL (not in docs; narrows M4a's "a pickaxe aimed at a wall hits nobody"): pickaxe `item` of player `p`, its marked tile a wall's,
+## points along aim code `aim` at a live heretic, a creature or the boss its blow reaches (Combat.points_at): it attacks instead of mining.
+## A figure is drawn 28 px over its feet, so beside the miner under a wall the mouse on its body marks the wall's tile.
+func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
+	var a: Combat.Attack = Combat.attack_for(item)
+	if a == null:
+		return false
+	var from: Vector2 = p.sim_position
+	var dir: Vector2 = Combat.aim_vector(aim)
+	for h: HereticSim in heretics:
+		if h.alive() and Combat.melee_hits(data, from, dir, h.pos, a.reach, a.arc_deg) \
+				and Combat.points_at(from, dir, a.reach, h.pos, Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX):
+			return true
+	for c: CreatureSim in hunted():
+		if c.alive() and Combat.melee_hits(data, from, dir, c.pos, a.reach, a.arc_deg) \
+				and Combat.points_at(from, dir, a.reach, c.pos, c.num_f("hit_radius_px"), c.num_f("hit_height_px")):
+			return true
+	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
+		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
+
+
 ## A shot of player `p` leaves its body point along aim code `aim` (M4a; M9a: also a skill's). Returns it.
 func _let_go(p: Player, kind: int, item: StringName, aim: int, dmg: int, speed: float, life: int, owner_slot: int) -> Shot:
 	var s: Shot = Shot.new()

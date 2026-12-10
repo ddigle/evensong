@@ -1068,7 +1068,7 @@ func debug_next_action() -> void:
 
 ## M3a, offline: a pickaxe swing lands (Config.MINING_IMPACT_FRAME): mine the target (items/mining.gd).
 ## M4a: a weapon's hit frame attacks (Arena.player_attack); the pickaxe mines only when it is aimed at a
-## wall or a wall's face (Combat.is_mining_swing), and attacks otherwise.
+## wall or a wall's face (Combat.is_mining_swing) and not at someone before it (Arena.pick_points_at), and attacks otherwise.
 func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	if _in_session() or player == null:
 		return
@@ -1095,7 +1095,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		var dug: int = arenas[current_map].dig_roots(player, item, target)  # R75: the miner digs a root out, attacking or mining
 		if dug > 0:
 			print("EVENSONG_COMBAT roots dug n=%d at=%d,%d" % [dug, target.x, target.y])
-	if Combat.attack_for(item) != null and not Combat.is_mining_swing(w.data, item, target):
+	if Combat.attack_for(item) != null and (not Combat.is_mining_swing(w.data, item, target) \
+			or (ensure_combat(current_map) and arenas[current_map].pick_points_at(player, item, player.action_aim))):
 		_attack(player, item)
 		return
 	if Gear.base(item) != Mining.PICKAXE:

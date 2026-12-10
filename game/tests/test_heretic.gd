@@ -788,6 +788,15 @@ func _check_main() -> void:
 	_swing(main, p, Arena.spawn_feet(floor_cell) - Vector2(0, 6))
 	check(foe.hp < Config.HERETIC_HP, "aimed at open floor with a heretic there: it hits the heretic")
 	check_eq(data.content_hash(), wall_hash, "and mines nothing")
+	# The heretic right beside him in the row under the wall, the mouse on its body (drawn over the wall's face: the marked tile is the
+	# wall's): the blow is the heretic's, the wall keeps its hits. Past it at the wall (the first swing above) it mines.
+	foe.pos = p.sim_position + Vector2(16.0 * signf(foe.pos.x - p.sim_position.x), 0)
+	for at: Vector2 in [Combat.body_centre(foe.pos), foe.pos - Vector2(0, Config.BODY_HIT_HEIGHT_PX - 4.0)]:
+		foe.hp = Config.HERETIC_HP
+		foe.pos = Vector2(foe.pos.x, p.sim_position.y)
+		_swing(main, p, at)
+		check(Walls.owner_of(data, p.action_cell) != Walls.NO_CELL, "setup: the marked tile is the wall's (%s)" % p.action_cell)
+		check(foe.hp < Config.HERETIC_HP and data.content_hash() == wall_hash, "the pickaxe pointed at the heretic beside him hits it, not the wall behind it")
 
 
 func _swing(main: Main, p: Player, mouse: Vector2) -> void:

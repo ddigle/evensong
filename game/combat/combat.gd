@@ -18,7 +18,8 @@ extends RefCounted
 ##   shot inside the drawn figure's box), or after its reach.
 ## Friendly fire is off (Config.FRIENDLY_FIRE): attacks never hurt players.
 ## The miner's pickaxe is also the mining tool: a swing whose target tile is a wall or a wall's face
-## mines it (items/mining.gd) and hits nobody; any other swing is a melee attack and mines nothing.
+## mines it (items/mining.gd) and hits nobody; any other swing is a melee attack and mines nothing. Pointed at
+## someone its blow reaches it attacks too, although the marked tile is the wall behind them (Arena.pick_points_at).
 
 enum Kind { MELEE, ARROW, BOLT }
 
@@ -122,6 +123,15 @@ static func shot_hits_box(ground: Vector2, feet: Vector2, radius: float, height:
 	return absf(drawn.x - feet.x) <= radius and drawn.y <= feet.y and drawn.y >= feet.y - height
 
 
+## A swing from feet `from` along `dir` points at the figure standing at `feet` (`radius` either side, `height` up): the line the mouse
+## aimed along (from aim_origin, a shot's) runs through its drawn box, not only along its edge. `length` = how far to look.
+static func points_at(from: Vector2, dir: Vector2, length: float, feet: Vector2, radius: float, height: float) -> bool:
+	for px: int in ceili(length) + 1:
+		if shot_hits_box(body_point(from) + dir * px, feet, radius - 1.0, height):
+			return true
+	return false
+
+
 ## Whether tile `c` stops a shot and a melee line: outside the map, or what blocks walking (walls and
 ## faces, the blocking placeables). 2-2c: not the village's stream (it blocks walking only).
 static func blocks_line(data: WorldData, c: Vector2i) -> bool:
@@ -209,7 +219,7 @@ static func melee_hits_rect(data: WorldData, from: Vector2, dir: Vector2, rect: 
 
 
 ## The miner's rule: a pickaxe swing whose target tile is a wall or a wall's face mines (and hits
-## nobody); every other weapon swing is an attack. M7a: the tier-1 pickaxe is a pickaxe here (mining power unchanged).
+## nobody, unless it points at someone: Arena.pick_points_at, asked by the callers); every other weapon swing is an attack. M7a: the tier-1 pickaxe is a pickaxe here (mining power unchanged).
 ## M7-fix: only where a wall blocks (Walls.blocks, the collision): an open door and its doorway are open ground that
 ## players, heretics and shots pass, so a pickaxe aimed there attacks (a heretic in the doorway can be hit). A closed door
 ## or a built wall still takes the swing as mining ("too hard", like bedrock).
