@@ -64,10 +64,6 @@ static func east(d: WorldData, k: int) -> Vector2i:
 	return Aim.cell_of(d.altar_center_px()) + Vector2i(k, 0)
 
 
-static func tile_middle(c: Vector2i) -> Vector2:
-	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
-
-
 # --- M12c-fix: a party with no miner reaches the relic bench --------------------------------------------------------------------------
 
 ## What class `class_id` can come by alone: logs (anyone fells a tree with the hand-made axe), the rock and the ores its own pick breaks

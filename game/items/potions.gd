@@ -22,7 +22,6 @@ extends RefCounted
 
 enum Effect { HEAL, BUFF, POISON }
 
-const EFFECT_NAMES: PackedStringArray = ["heal", "buff", "poison"]
 ## Why a drink or a throw was refused (logs and tests count these).
 const WHY_NOT_POTION: String = "not a potion"
 const WHY_FULL_HP: String = "full hp"

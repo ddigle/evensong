@@ -15,9 +15,7 @@ extends "res://tests/test_net_session.gd"
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=keep).
 
 const KEEP_WORLD: String = "keepw"
-## Where the host drops the stones c1 picks up (c1 stands east of it), and the 3 that stay (west).
-const KEEP_DROP: Vector2i = Vector2i(63, 53)
-const KEEP_STAY: Vector2i = Vector2i(60, 53)
+## The host drops the stones c1 picks up at 63,53 (c1 stands east of it), and the 3 that stay at 60,53 (west).
 const KEEP_HOST: String = ("wait:20;walkto:63,52;aimat:63,53;wait:30;drop:5;mark:dropped;wait:60;walkto:60,52;aimat:60,53;drop:3;" +
 	"mark:stays;wait:10;" + EDIT + ";mark:edited;wait:120")
 const KEEP_C1: String = "walkto:66,50;walkto:64,53;aimat:63,53;pick:420;wait:30;mark:picked;wait:10;leave"
