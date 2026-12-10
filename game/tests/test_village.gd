@@ -286,6 +286,57 @@ func _check_view() -> void:
 	for e2: EditLog.WorldEdit in AltarMove.place_edits(home):
 		w.apply_edit(e2)
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
+	_check_behind(w)
 	w.load_data(SurfaceGen.generate(SEED))
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
+
+
+## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village
+## hides a body or a bag from someone standing on it or beside it.
+func _check_behind(w: GameWorld) -> void:
+	var oak: Sprite2D = w.entities.get_node(^"Village_oak") as Sprite2D
+	var chapel: Sprite2D = w.entities.get_node(^"Village_chapel") as Sprite2D
+	var under: Vector2 = Arena.spawn_feet(Vector2i(56, 38))
+	for i: int in 30:
+		w.village.show_behind(under)
+	check(is_equal_approx(oak.modulate.a, VillageView.BEHIND_ALPHA) and chapel.modulate.a == 1.0, "under its crown the oak turns see-through, the chapel stays")
+	for i: int in 30:
+		w.village.show_behind(AltarMove.slot_feet(w.data.altar_rect, w.data)[0])
+	check(oak.modulate.a == 1.0 and chapel.modulate.a == 1.0, "on the plaza both are whole")
+	var pieces: Dictionary[Sprite2D, NewWorldsTest.Sight.Piece] = {}
+	for s: Node2D in w.village.standing:
+		var sp: Sprite2D = s as Sprite2D
+		var p: NewWorldsTest.Sight.Piece = NewWorldsTest.Sight.Piece.new()
+		p.image = NewWorldsTest.Sight.image_of(sp.texture)
+		p.at = Vector2i((sp.position + sp.offset).round())
+		pieces[sp] = p
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(w.data, Aim.feet_cell(AltarMove.slot_feet(w.data.altar_rect, w.data)[0]))
+	var hidden: int = 0
+	var still: PackedStringArray = []
+	for c: Vector2i in walk:
+		if not Village.rect(w.data).has_point(c):
+			continue
+		var box: Rect2i = Rect2i(Vector2i(Arena.spawn_feet(c)) - Vector2i(5, 12), Vector2i(10, 12))  # a bag, or a body's lower half
+		hidden += 1 if _covered(box, pieces, Vector2.INF) else 0
+		for step: Vector2i in [Vector2i.ZERO, Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			if walk.has(c + step) and _covered(box, pieces, Arena.spawn_feet(c + step)):
+				still.append("%s from %s" % [c, c + step])
+	check(hidden > 40 and still.is_empty(), "%d tiles lie behind a building or the oak; hidden from beside them: %s" % [hidden, still.slice(0, 5)])
+
+
+## Whether the pieces in front of px box `box` cover it wholly, those that let a player with his feet at `feet` see through left out.
+static func _covered(box: Rect2i, pieces: Dictionary[Sprite2D, NewWorldsTest.Sight.Piece], feet: Vector2) -> bool:
+	var front: Array[NewWorldsTest.Sight.Piece] = []
+	for sp: Sprite2D in pieces:
+		if sp.position.y > box.end.y and Rect2i(pieces[sp].at, pieces[sp].image.get_size()).intersects(box) \
+				and (feet == Vector2.INF or not VillageView.hides(sp, feet)):
+			front.append(pieces[sp])
+	for y: int in range(box.position.y, box.end.y):
+		for x: int in range(box.position.x, box.end.x):
+			var over: bool = false
+			for p: NewWorldsTest.Sight.Piece in front:
+				over = over or p.covers(Vector2i(x, y))
+			if not over:
+				return false
+	return true

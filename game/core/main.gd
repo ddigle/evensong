@@ -491,6 +491,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
+	if world != null and world.village != null:
+		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
