@@ -517,7 +517,8 @@ func _check_pair() -> void:
 	for blocked: String in [w, c] as Array[String]:
 		SaveWorldTest._write((blocked + SaveStore.TMP_EXT).path_join("x"), PackedByteArray([1]))  # it cannot be written
 		m.to_title()
-		check(m.is_inside_tree() and menu.is_open() and unsaved.visible and m.get_tree().paused, "%s: the game stays and asks" % blocked.get_file())
+		if not check(m.is_inside_tree() and menu.is_open() and unsaved.visible and m.get_tree().paused, "%s: the game stays and asks" % blocked.get_file()):
+			return  # the close button below would quit the runner
 		check(_held(c, &"stone_a") == 60 and _chest_held(w, chest_at) == 0, "both files are the save before (the haul once)")
 		(menu.find_child("Stay", true, false) as Button).pressed.emit()
 		check(menu.is_open() and not unsaved.visible, "돌아가기: the pause menu")
