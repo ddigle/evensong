@@ -181,12 +181,12 @@ static func _pray(p: Player, around: Around) -> String:
 	var pr: Prayer = around.prayer
 	if pr == null or pr.data != p.data:
 		return Prayer.tap_refusal(p.data, p, around.party)
-	var id: int = p.get_instance_id()
-	if pr.is_member(id) or pr.is_meditating(id):
-		return ""
 	var none: Array[HereticSim] = []
-	if pr.running():
-		return pr.join_refusal(p, around.party)
-	if p.class_id() == Prayer.CLERIC and Prayer.tap_refusal(p.data, p, around.party).is_empty() and not pr.alone(p, around.party):
-		return pr.start_refusal(p, around.party, none)
-	return pr.meditate_refusal(p, around.party, none)
+	match pr.tap_does(p, around.party):
+		"join":
+			return pr.join_refusal(p, around.party)
+		"start":
+			return pr.start_refusal(p, around.party, none)
+		"meditate":
+			return pr.meditate_refusal(p, around.party, none)
+	return ""

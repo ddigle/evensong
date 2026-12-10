@@ -216,7 +216,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 | 폴더 | 내용 |
 |---|---|
-| `core/` | 시작과 흐름(`main.gd`), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 저장, 효과음(`sfx.gd`)·타격감(`feel.gd`) |
+| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 저장, 효과음(`sfx.gd`)·타격감(`feel.gd`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |
