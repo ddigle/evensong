@@ -236,9 +236,74 @@ static func station(kind: StringName) -> String:
 	return STATIONS.get(kind, String(kind))
 
 
-## 2-3 (● game-concept §6, gameplay-design §9): the bosses' names over their bar.
+const REPAIR: String = "수리"
+const ALTAR_RAISE: String = "제단 올리기"
+## 2-3: C with no hand recipe known yet.
+const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 돌이나 통나무를 모으세요"
+## 2-3: what a click or a key does in a panel (ui/info_card.gd).
+const HINTS: Dictionary[String, String] = {
+	"craft": "클릭 · {f} · Enter: 만들기", "buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
+	"store": "클릭: 창고에 넣기", "take": "클릭: 가방으로 꺼내기",
+}
+
+
+## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "쇠 검 수리").
+static func recipe(r: Crafting.Recipe) -> String:
+	if r.is_upgrade():
+		return ALTAR_RAISE
+	if r.is_repair():
+		return item(r.repair) + " " + REPAIR
+	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
+
+
+## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a repair's worn item, a count).
+static func recipe_label(r: Crafting.Recipe) -> String:
+	if r.is_upgrade():
+		return ALTAR_RAISE
+	return REPAIR if r.is_repair() else item(r.output, r.out_grade)
+
+
+## 2-3: what making `r` gives; `tier` = the altar's tier now (an upgrade says how far its light will reach).
+static func recipe_does(r: Crafting.Recipe, tier: int) -> String:
+	if r.is_repair():
+		return "닳은 장비의 내구를 모두 채웁니다."
+	if not r.is_upgrade():
+		return item_does(r.output, r.out_grade)
+	if tier + 1 >= Config.ALTAR_TIER_RADIUS_TILES.size():
+		return ""
+	var text: String = "제단 빛이 %d칸에서 %d칸으로 넓어집니다." % [Config.ALTAR_TIER_RADIUS_TILES[tier], Config.ALTAR_TIER_RADIUS_TILES[tier + 1]]
+	return text + (" 먼 곳의 봉인도 풀립니다." if tier + 1 == Config.ENTRANCE2_TIER else "")
+
+
+static func hint(what: String) -> String:
+	var text: String = HINTS.get(what, "")
+	return text.format(facts())
+
+
+## 2-3 (● game-concept §6, gameplay-design §9): the bosses' names over their bar, and why its frame or fill changed.
 const BOSS_LEADER: String = "이단의 지도자"
 const BOSS_SAINT: String = "타락한 성자"
+const BOSS_OPEN: String = "빈틈 · 피해 {n}%"
+const BOSS_WARDED: String = "오염 위 · 피해 {n}%"
+
+
+static func boss(saint: bool) -> String:
+	return BOSS_SAINT if saint else BOSS_LEADER
+
+
+## What the boss bar's state means ("" = nothing special): a pillar's debris opened it, or the saint stands on a pool.
+static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
+	var pct: float = (Config.BOSS2 if saint else Config.BOSS)["exposed_damage_pct"] if exposed else 100.0
+	if warded:
+		pct *= Config.BOSS2["pool_damage_pct"] / 100.0
+	if not exposed and not warded:
+		return ""
+	var text: String = BOSS_WARDED if warded else BOSS_OPEN
+	return text.format({"n": roundi(pct)})
+
+## 2-3: under the down bars, over the respawn countdown.
+const DOWN: String = "쓰러졌습니다 · 막대가 비면 죽습니다"
+const DEAD: String = "제단에서 깨어나기까지"
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
 const EFFECTS: Dictionary[int, Array] = {
@@ -389,7 +454,7 @@ static func refusal(why: String, what: String = "") -> String:
 	var text: String = here.get(why, REFUSALS.get(why, ""))
 	if text.is_empty():
 		var only: String = _only(why)
-		text = only + "만 할 수 있습니다" if not only.is_empty() else REFUSED_ANY
+		text = only + ("만 만듭니다" if what == "recipe" else "만 할 수 있습니다") if not only.is_empty() else REFUSED_ANY
 	return text.format(facts())
 
 

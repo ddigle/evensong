@@ -5,7 +5,7 @@ extends Node2D
 ## unlocked (Crafting.shown_recipes): the input (icon, count, the FINE dot) -> the output, and a small mark on
 ## the herbalist's recipes (● gameplay-design §3.0: gold when this player may brew it, rust when not). Rows
 ## that cannot be crafted now (Crafting.refusal) are dimmed. The selected row has a gold frame. PLACEHOLDER
-## (no UI art exists; the sacred-fire UI, game-concept §10, is 2차). No text: counts are the HUD's 3x5 digits.
+## (no UI art exists; the sacred-fire UI, game-concept §10, is 2차). Counts are the HUD's 3x5 digits.
 ## Small for 480x270 at integer scale (● R31): 60 px wide at the top right.
 ## M7a: a row shows every input of its recipe (up to three, 1 px apart; the panel is as wide as its widest row needs, so
 ## the alchemy table's stays 60 px), a repair row shows the worn item and its material -> the item with a full
@@ -13,6 +13,9 @@ extends Node2D
 ## the view scroll (the selection stays in view; a 1 px gold notch at the top / bottom edge says more rows are there).
 ## M11b: an input of several items shows the one the player holds (Crafting.shown_input); a class's recipe shows that class's mark
 ## (the herbalist's pouch, the archer's arrow; both PLACEHOLDERS).
+## 2-3 text: the station's name in the header and each recipe's after its output (NamesKo.recipe_label; the panel is as wide as the widest,
+## dim when it cannot be made now); what the selected one does, its materials held / needed and why it is refused is the HUD's card beside
+## the panel (card()). The wheel moves the selection too (the rows past the view's end).
 ##
 ## Mouse: hovering a row selects it, a left click crafts it (craft_requested). Keys (Main, PROVISIONAL README
 ## "M6a 키"): W / S or the arrows move the selection, F or Enter crafts, Tab or Esc closes. Main does the
@@ -33,6 +36,8 @@ const INPUT_GAP: int = 1
 ## The width with one input a row (M6a's panel).
 const WIDTH: int = PAD + Hud.SLOT + ARROW_GAP + ARROW_W + ARROW_GAP + Hud.SLOT + 2 + MARK_W + PAD
 const MARGIN: int = 4
+## 2-3 (IMPL): between the class mark and a recipe's name.
+const NAME_GAP: int = 3
 const DIM: Color = Color(0.102, 0.090, 0.078, 0.62)      # #1a1714 (§4 base) over a row that cannot be crafted
 const ARROW: Array = ["1....", "11...", "111..", "11...", "1...."]
 const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouch, 3x5
@@ -118,6 +123,22 @@ func inputs_max() -> int:
 	return n
 
 
+## 2-3: the widest name of `shown`'s rows (px).
+static func names_width(shown: Array[Crafting.Recipe]) -> int:
+	var w: int = 0
+	for r: Crafting.Recipe in shown:
+		w = maxi(w, UiText.width(NamesKo.recipe_label(r)))
+	return w
+
+
+## 2-3: what the card says: the selected recipe, or that none is known yet.
+func card() -> InfoCard.Content:
+	var r: Crafting.Recipe = selected_recipe()
+	if station == null:
+		return null
+	return InfoCard.of_recipe(r, class_id, inventory, progress) if r != null else InfoCard.of_empty_station(station.kind)
+
+
 ## M7a: how many rows fit a view of `view` px.
 static func rows_fit(view: Vector2i) -> int:
 	return maxi((view.y - 2 * MARGIN - 2 * PAD - HEADER + ROW_GAP) / (ROW + ROW_GAP), 1)
@@ -132,8 +153,13 @@ static func panel_rect_for(view: Vector2i, rows: int, n: int = 1) -> Rect2i:
 	return Rect2i(view.x - MARGIN - w, MARGIN, w, h)
 
 
+## 2-3: wide enough for the rows' names and the station's.
 func panel_rect() -> Rect2i:
-	return panel_rect_for(_view(), recipes.size(), inputs_max())
+	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
+	var w: int = r.size.x + (NAME_GAP + names_width(recipes) if not recipes.is_empty() else 0)
+	if station != null:
+		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
+	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
 
 
 ## Whether row `i` is in view (M7a: the rows scroll).
@@ -203,6 +229,10 @@ func _input(event: InputEvent) -> void:
 		var mb: InputEventMouseButton = event as InputEventMouseButton
 		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position()) >= 0:
 			get_viewport().set_input_as_handled()
+		elif mb.pressed and Rect2(panel_rect()).has_point(get_local_mouse_position()) \
+				and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
+			move_selection(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)  # 2-3
+			get_viewport().set_input_as_handled()
 
 
 func _view() -> Vector2i:
@@ -219,6 +249,7 @@ func _draw() -> void:
 	var icon: Texture2D = ItemIcons.texture_for(Crafting.station_icon(station.kind))  # M6-fix: the station's own
 	if icon != null:
 		draw_texture(icon, Vector2(header_icon_at()))
+	UiText.draw(self, header_icon_at() + Vector2i(Hud.SLOT + 2, 2), NamesKo.station(station.kind), UiText.GOLD)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 	for i: int in recipes.size():
 		if not in_view(i):
@@ -238,8 +269,11 @@ func _draw() -> void:
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
-		if not Crafting.refusal(r, class_id, inventory, progress).is_empty():
+		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress).is_empty()
+		if refused:
 			draw_rect(Rect2(row_rect(i)), DIM)
+		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),
+			Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
 	# M7a: more rows above / below the view.

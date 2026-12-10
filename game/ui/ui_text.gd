@@ -37,3 +37,26 @@ static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color 
 	for o: Vector2 in _RIM_OFFSETS:
 		ci.draw_string(FONT, base + o, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, rim)
 	ci.draw_string(FONT, base, text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE, color)
+
+
+## 2-3: `text` broken at its spaces into lines at most `w` px wide (a word wider than that is broken where it must be).
+static func wrap(text: String, w: int) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var line: String = ""
+	for word: String in text.split(" ", false):
+		var longer: String = word if line.is_empty() else line + " " + word
+		if width(longer) <= w:
+			line = longer
+			continue
+		if not line.is_empty():
+			out.append(line)
+		line = word
+		while width(line) > w and line.length() > 1:
+			var n: int = line.length() - 1
+			while n > 1 and width(line.left(n)) > w:
+				n -= 1
+			out.append(line.left(n))
+			line = line.substr(n)
+	if not line.is_empty():
+		out.append(line)
+	return out
