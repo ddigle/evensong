@@ -860,10 +860,9 @@ func _aim_cross() -> void:
 	sim.crosses += 1
 
 
-## 2-3: how far a beam from `from` along unit `dir` goes: Config.BOSS2_ATTACKS cross length_px, less where its line meets a tile that stops a
-## shot (walls, faces, blocking placeables, a standing pillar).
-func beam_reach(from: Vector2, dir: Vector2) -> float:
-	var reach: float = BossSim.attack_num(BossSim.Attack.CROSS, "length_px")
+## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px), less where its line meets a tile that
+## stops a shot (walls, faces, blocking placeables, a standing pillar).
+func beam_reach(from: Vector2, dir: Vector2, reach: float = BossSim.attack_num(BossSim.Attack.CROSS, "length_px")) -> float:
 	for c: Vector2i in Combat.cells_on_line(from, from + dir * reach):
 		if not Combat.blocks_line(data, c):
 			continue
@@ -1248,7 +1247,9 @@ func _call_corrupted() -> void:
 		for r: Vector2 in rooted:
 			apart = apart and r.distance_to(pool.pos) >= ROOT_GAP_PX
 		if apart and room.holds(pool.pos) and Movement.can_stand(data, pool.pos):
-			sim.adds.append(a.spawn_heretic(pool.pos, &"root").id)
+			var root: HereticSim = a.spawn_heretic(pool.pos, &"root")
+			root.cooldown = Config.SAINT_ROOT_RISE_TICKS
+			sim.adds.append(root.id)
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
 	var called: int = 0

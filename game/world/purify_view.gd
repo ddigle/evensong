@@ -128,6 +128,13 @@ func wait_for(arrives: Callable, fresh: int) -> int:
 	return n
 
 
+## R79: the flashes still waiting (wait_for) wait `ticks` more.
+func wait_more(ticks: int) -> void:
+	for f: Flash in flashes:
+		if f.age <= 0:
+			f.age -= ticks
+
+
 ## The channels under way now (Main sets them every tick from the players).
 func show_channels(list: Array[Channel]) -> void:
 	channels = list

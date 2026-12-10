@@ -465,18 +465,21 @@ func _check_resources() -> void:
 	check(during <= 100 and arc.skills.resource < 100, "a dash counts as moving (%d)" % arc.skills.resource)
 	for t11b: int in Config.DASH_TICKS:
 		tick(arc)
+	var before_hit: int = arc.skills.resource
 	arc.take_hit(Config.PLAYER_HP_MAX)
 	check_eq(arc.vitals.life, Vitals.Life.DOWN, "setup: the archer is down")
+	check(before_hit < Skills.resource_cap("archer") and arc.skills.resource == before_hit,
+		"a hit that lands gives an archer no focus (%d, %d before)" % [arc.skills.resource, before_hit])
 	var down_at: int = arc.skills.resource
 	for t12: int in 60:
 		tick(arc)
 	check_eq(arc.skills.resource, down_at, "no focus while down")
-	check_eq(arc.skills.on_hurt("archer", 30), 0, "an archer's damage gives nothing")
+	check_eq(SkillState.new().on_hurt("archer", 30), 0, "an archer's damage gives nothing")
 	# Cleric: faith from HP healed (Skills.land, below); the rule itself.
 	var cle: Player = player(d, "cleric", feet)
 	check_eq(cle.skills.on_heal_done("cleric", 25), 25 * Config.CLERIC_FAITH_PER_HP, "cleric: +1 per HP healed")
 	check_eq(cle.skills.on_heal_done("cleric", 500), 75, "up to the cap")
-	check_eq(cle.skills.on_heal_done("paladin", 10), 0, "nobody else's heal counts")
+	check_eq(SkillState.new().on_heal_done("paladin", 10), 0, "nobody else's heal counts")
 	for t13: int in 600:
 		tick(cle)
 	check_eq(cle.skills.resource, 100, "faith does not fade")

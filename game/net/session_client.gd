@@ -102,6 +102,10 @@ extends RefCounted
 ## refusal says what it carries: class_taken the classes taken (and so the free ones), character why the host would not take it; both go
 ## to the console in one line for the person at this machine.
 
+## IMPL (the log only): so many edits between two ticks get a line each (a paladin's whole channel: 29 tiles, two edits each); the rest, the
+## altar's raise to tier 2 with its hundreds, share one (_log_unlisted): a line hashes the map, and all of them would stop the screen.
+const EDIT_LINES_PER_TICK: int = 60
+
 var s: NetSession
 var prediction: Prediction
 var clock: Interpolation.RemoteClock = Interpolation.RemoteClock.new()
@@ -181,6 +185,7 @@ var leave_ticks: int = 0
 var leave_end: String = ""
 
 var _last_state_tick: int = -1
+var _edits_since_tick: int = 0
 
 
 func _init(p_session: NetSession) -> void:
@@ -548,7 +553,19 @@ func on_edit(payload: PackedByteArray) -> void:
 			purify_flashes += 1
 	else:
 		s.bad_messages += 1
-	s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, w.data.content_hash().left(12)])
+	_edits_since_tick += 1
+	if _edits_since_tick <= EDIT_LINES_PER_TICK:
+		s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, w.data.content_hash().left(12)])
+
+
+## Every tick: the edits past EDIT_LINES_PER_TICK since the last one as one line, with the map this client is on as they left it.
+func _log_unlisted() -> void:
+	var unlisted: int = _edits_since_tick - EDIT_LINES_PER_TICK
+	_edits_since_tick = 0
+	var w: GameWorld = s.world_of(s.local_map())
+	if unlisted > 0 and w != null and w.data != null:
+		s.log_event("edits", "unlisted=%d map=%d index=%d world=%s" % [unlisted, s.local_map(), s.log_for(s.local_map()).size() - 1,
+			w.data.content_hash().left(12)])
 
 
 ## The own inventory as the host has it after frame `ack`; hotbar selections the host has not handled
@@ -653,6 +670,7 @@ func _show_predicted(tick: bool) -> void:
 
 
 func tick(action: NetBot.Action) -> void:
+	_log_unlisted()
 	var me: Player = s.local.player
 	if leaving:
 		# M13 review (begin_leave): the player stands and asks nothing new; only the LEAVE frame (and the frames before it) go out.

@@ -378,13 +378,8 @@ func _check_fable_icons() -> void:
 	var old_upgrade: Texture2D = ItemIcons.texture_for(Config.ALTAR_UPGRADE)
 	ArtStyle.fable = true
 	var same_as_old: int = 0
-	var waiting: PackedStringArray = []
 	for id: StringName in ItemDB.ids():
 		var path: String = ItemIcons.fable_path(id)
-		if R79_SILVER.has(id) and not FileAccess.file_exists(path) and not FileAccess.file_exists(src_dir.path_join(path.get_file())):
-			waiting.append(id)  # its picture is made apart (neither file is here yet): the old set's stands in; strict once either is
-			check(ItemIcons.texture_for(id) == old[id], "fable: %s shows the old set's picture until its own comes" % id)
-			continue
 		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
 			continue
 		var src: String = src_dir.path_join(path.get_file())
@@ -399,8 +394,6 @@ func _check_fable_icons() -> void:
 		if ItemView.FABLE_WORLD.has(String(id)) and def.world_path == def.icon_path:  # the herbs are carried as a picked sprig
 			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(ArtStyle.DIR + "item_%s_f01.png" % id),
 				"fable: the %s icon is its world picture" % id)
-	if not waiting.is_empty():
-		note("fable icons still to come: %s" % ", ".join(waiting))
 	check_eq(same_as_old, 0, "fable: no item keeps its old icon")
 	check(old_upgrade != null and ItemIcons.texture_for(Config.ALTAR_UPGRADE) == old_upgrade and ItemIcons.texture_for(&"nothing") == null,
 		"fable: a code picture that is no item (the altar upgrade row) keeps its old look, an unknown item has none")
@@ -691,6 +684,37 @@ func _check_main_keys() -> void:
 	_press(&"toggle_inventory")
 	await await_frames(1)
 	check(not main.hud.open, "Tab closes it")
+	# X (● §1, R58): the tool held -> the weapon -> that tool again, with the real keys from here on.
+	var inv: Inventory = player.inventory
+	var weapon: int = Main.weapon_slot(inv, player.class_id())
+	var tool: int = -1
+	for i: int in inv.hotbar_size:
+		if i != weapon and inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == &"hoe":
+			tool = i
+	if check(weapon >= 0 and tool > 0, "setup: the weapon and the hoe in the hotbar (%d, %d)" % [weapon, tool]):
+		inv.select(tool)
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, weapon, "X: the hoe -> the weapon")
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, tool, "X again: back to the hoe")
+	# C: the hand panel. While it is open a skill key is refused, marked on its own slot.
+	inv.add(&"log", 9)
+	_key(KEY_C)
+	await await_frames(1)
+	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.HAND, "C opens the hand panel")
+	var slots: Dictionary[int, int] = {KEY_1: Skills.Slot.IDENTITY, KEY_2: Skills.Slot.WEAPON, KEY_3: Skills.Slot.CHOICE, KEY_R: Skills.Slot.SIGNATURE}
+	for code: int in slots:
+		await await_frames(1)  # out of the physics frame: after a slow frame several physics steps run before a key is read
+		player.skills.refused_slot = -1
+		_key(code as Key)
+		for t: int in 3:
+			await tree.physics_frame
+		check_eq(player.skills.refused_slot, slots[code], "%s is its own skill slot" % OS.get_keycode_string(code as Key))
+	_key(KEY_C)
+	await await_frames(2)  # from a physics frame: the key is read in the next frame
+	check(not main.crafting_open(), "C closes the panel")
 	main.spawn("archer")
 	check(main.hud.inventory == main.player.inventory, "respawn rebinds the HUD")
 
@@ -703,6 +727,16 @@ func _given_slots() -> int:
 		var grade: int = entry[2]
 		inv.add(id, count, grade)
 	return Config.INVENTORY_SLOTS - inv.free_slots()
+
+
+## The key itself, down and up (the project's input map decides what it is).
+static func _key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventKey = InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 static func _press(action: StringName) -> void:

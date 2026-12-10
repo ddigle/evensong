@@ -2403,6 +2403,8 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
+		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
 			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
 		close_crafting()
@@ -2510,12 +2512,15 @@ func open_chest(rect: Rect2i) -> void:
 	if chest == null:
 		return
 	hud.chest.open_for(chest, rect, current_map, player.inventory)
+	current_world().fixtures.show_chest_open(rect)  # 2-3: its lid up while the window is open (view only)
 	hud.set_open(true)
 	player.ui_locked = true
 	print("EVENSONG_CHEST open at=%d,%d items=%s" % [rect.position.x, rect.position.y, chest.describe()])
 
 
 func close_chest() -> void:
+	if worlds.has(hud.chest.map):
+		worlds[hud.chest.map].fixtures.show_chest_open(Rect2i())
 	hud.chest.close()
 	hud.set_open(false)
 	if player != null and is_instance_valid(player):

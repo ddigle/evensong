@@ -1,6 +1,7 @@
 # 2-3 새 화풍 스킬 효과(● R73). 입력은 src/raw/<이름>.png|.json(PixelLab vfx_workbench 내보내기, 칸 격자 + 칸 목록. id·레시피는 ../prompts.md),
 # 출력은 ../<이름>_f01.png: 칸을 순서대로 가로 한 줄로 이어 붙인 띠(칸 크기 그대로, 픽셀은 바이트 그대로 옮긴다).
 # 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py [strips|all] [--copy]   (all = 띠 + 대조표)
+# heavy_ground(내리찍기가 가른 땅)만 여기서 그린다(CRACKS): 금의 픽셀은 칸마다 같고 색만 식는다. 게임은 몸들 아래에, 돌리지 않고 그린다.
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/skills/vfx/로 복사한다(--copy, test_skill_art가 md5와 칸 수를 확인).
 # sheet: 효과마다 칸을 1배(어두운 바닥과 풀밭)와 3배로 ../contact_f01.png.
 # /// script
@@ -8,7 +9,7 @@
 # dependencies = ["pillow"]
 # ///
 """Build the fable skill effect strips from the PixelLab vfx_workbench exports in src/raw/."""
-import json, shutil, sys
+import json, math, shutil, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -22,15 +23,66 @@ FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 EFFECTS = {
     "taunt": "도발 r64", "taunt_wide": "도발 r112 (이단 무리)", "slam": "땅 울리기 r40", "heal": "치유", "oath": "수호의 맹세 r64",
     "holy": "성광 폭발 r24", "rain_land": "화살비 착탄 r32", "rocks_land": "낙석 착탄 r28", "crush": "내려치기 28/120",
-    "heavy": "내리찍기 24/90", "sweep": "휩쓸기 26/240", "shield_break": "보호막 깨짐", "fire_out": "불 꺼짐 r20",
+    "heavy": "내리찍기 24/90", "heavy_ground": "내리찍기가 가른 땅(몸 아래)", "sweep": "휩쓸기 26/240", "shield_break": "보호막 깨짐", "fire_out": "불 꺼짐 r20",
     "daze": "긴 기절", "stun_stars": "기절 별(반복)", "rain_warn": "화살비 예고 r32", "rocks_warn": "낙석 예고 r28",
     "blessing": "축복 r64(반복)", "mist": "회복 안개 r32(반복)",
 }
+# The ground the heavy strike splits: cracks out from the blow (px from it, lying flat: wider than deep), the same px in every frame. They open
+# in two frames, then only cool from the tips in: the colour is a px's heat, its frame's less a step per HEAT_PX along its crack.
+CRACK_CELL = (36, 26)
+CRACKS = [
+    [(0, 0), (5, -2), (8, -6), (14, -7)], [(8, -6), (7, -10)], [(0, 0), (6, 2), (10, 0), (15, 3)], [(0, 0), (2, 4), (7, 5), (8, 9)],
+    [(0, 0), (-4, 3), (-5, 7), (-10, 9)], [(0, 0), (-6, 1), (-9, -1), (-15, 1)], [(-9, -1), (-12, -5)], [(0, 0), (-3, -4), (-4, -9)],
+]
+CRACK_BRANCH = {1: 10.4, 6: 8.9}                                # a branch -> how far along it starts (its parent's px up to there)
+CRACK_WIDE = 6.0                                                # two px wide up to here
+CRACK_HEAT = ["#3a2d24", "#613b18", "#b54c0b", "#f8a102", "#fbe179", "#f9edd5"]
+CRACK_FRAMES = [None, (9.0, 6.4), (99.0, 6.4), (99.0, 5.2), (99.0, 3.9), (99.0, 2.4)]     # (open to, the heat in the middle); frame 0: the swing
+HEAT_PX = 5.0
 DARK = (26, 23, 20, 255)
 GRASS = (92, 122, 54, 255)
 
 
+def crack_px():
+    """{(x, y): how far along its crack}."""
+    out = {}
+    for i, line in enumerate(CRACKS):
+        far = CRACK_BRANCH.get(i, 0.0)
+        for (ax, ay), (bx, by) in zip(line, line[1:]):
+            n = max(abs(bx - ax), abs(by - ay))
+            for k in range(n + 1):
+                x, y = round(ax + (bx - ax) * k / n), round(ay + (by - ay) * k / n)
+                d = far + math.hypot(bx - ax, by - ay) * k / n
+                wide = [(x, y)] + ([(x, y + 1) if abs(bx - ax) >= abs(by - ay) else (x + 1, y)] if d < CRACK_WIDE else [])
+                for q in wide:
+                    out[q] = min(out.get(q, 99.0), d)
+            far += math.hypot(bx - ax, by - ay)
+    return out
+
+
+def ground_frames():
+    w, h = CRACK_CELL
+    px = crack_px()
+    out = []
+    for fr in CRACK_FRAMES:
+        im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        if fr is not None:
+            open_to, heat = fr
+            seen = {q: d for q, d in px.items() if d <= open_to}
+            for x, y in seen:                                   # the split's dark edge
+                for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, y + dy) not in seen:
+                        im.putpixel((w // 2 + x + dx, h // 2 + y + dy), (0x19, 0x10, 0x0f, 255))
+            for (x, y), d in seen.items():
+                c = CRACK_HEAT[max(0, min(len(CRACK_HEAT) - 1, int(heat - d / HEAT_PX)))]
+                im.putpixel((w // 2 + x, h // 2 + y), (int(c[1:3], 16), int(c[3:5], 16), int(c[5:7], 16), 255))
+        out.append(im)
+    return out
+
+
 def frames_of(name):
+    if name == "heavy_ground":
+        return ground_frames()
     meta = json.loads((RAW / f"{name}.json").read_text(encoding="utf-8"))
     sheet = Image.open(RAW / f"{name}.png").convert("RGBA")
     out = []

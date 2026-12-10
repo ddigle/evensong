@@ -211,6 +211,16 @@ func _check_transfer() -> void:
 	m = Storage.take(full, tight, 0)
 	check(m.ok() and m.count == 20 and full.slots[0].count == 79 and tight.slots[3].count == 99, "partial out: 20 taken, 79 stay")
 	check_eq(Storage.take(full, tight, 1).why, Storage.WHY_FULL, "a full inventory: refused")
+	# Into a bag holding other things with room: every item and grade stays itself.
+	var mixed: WorldData.Chest = WorldData.Chest.new()
+	mixed.slots[0] = ItemStack.new(&"planks", 20, ItemDB.Grade.NONE)
+	mixed.slots[1] = ItemStack.new(&"wild_healing", 4, ItemDB.Grade.FINE)
+	var bag: Inventory = Inventory.new()
+	bag.add(&"stone_a", 40)
+	bag.add(&"wild_healing", 7)
+	check(Storage.take(mixed, bag, 0).ok() and Storage.take(mixed, bag, 1).ok(), "planks and FINE herbs taken into a bag of stones and COMMON herbs")
+	check_eq([bag.count_of(&"stone_a"), bag.count_of(&"planks"), bag.count_of(&"wild_healing", ItemDB.Grade.COMMON),
+		bag.count_of(&"wild_healing", ItemDB.Grade.FINE)], [40, 20, 7, 4], "nothing became something else")
 	# Gear into a chest with one free slot: one at a time.
 	var one: WorldData.Chest = WorldData.Chest.new(2)
 	one.slots[0] = ItemStack.new(&"stone_a", 1, 0)
@@ -329,6 +339,7 @@ func _check_main() -> void:
 	if not check(main.chest_open() and main.hud.open and p.ui_locked, "F at the chest: its panel and the inventory, the player stands"):
 		return
 	var panel: ChestPanel = main.hud.chest
+	check_eq(main.world.fixtures.chest_open, Rect2i(LIT + Vector2i(-1, 0), Vector2i(3, 1)), "2-3: its lid is up while the window is open")
 	# Click an inventory slot (the stones): stored.
 	var stone_slot: int = -1
 	for i2: int in p.inventory.size():
@@ -365,6 +376,7 @@ func _check_main() -> void:
 	main.world.apply_edit(EditLog.WorldEdit.chest_slot(key, 5, null))
 	main._chest_input(_action_event(&"toggle_inventory"))
 	check(not main.chest_open() and not main.hud.open and not p.ui_locked, "Tab closes it")
+	check(not main.world.fixtures.chest_open.has_area(), "2-3: and its lid is down")
 	p.aim_sector = Aim.Sector.NORTH  # the locked frames above still turned the aim east
 	main.pick_up()
 	check(main.chest_open(), "F opens it again")
