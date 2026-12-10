@@ -1207,6 +1207,7 @@ func _check_dead_site() -> void:
 
 func _check_audit2() -> void:
 	_check_south_wall()
+	_check_rewake_feel()
 
 
 ## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
@@ -1242,3 +1243,51 @@ func _check_south_wall() -> void:
 	check(a2.boss.stat("returns") == 0 and a2.boss.stat("resets") == 0 and a2.boss.sim.awake(),
 		"south wall: a player on the wall longer than reset_ticks keeps it fighting (returns %d, resets %d, at %s)" % [a2.boss.stat("returns"),
 		a2.boss.stat("resets"), p.sim_position])
+
+
+## The numbers Feel `feel` shows now.
+static func feel_numbers(feel: Feel) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for c: Node in feel.get_children():
+		if c is Feel.Number:
+			out.append((c as Feel.Number).text)
+	return out
+
+
+## Audit 2: a boss woken by two, reset (its HP still the two's) and woken again by one works its HP out again lower: the view shows no blow for
+## that (no number, no hit), and a blow that wakes it shows only its own damage.
+func _check_rewake_feel() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var v: BossView = add_node(BossView.new()) as BossView
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room())
+	var f: BossFight = a.boss
+	var p: Player = player(d, "paladin", near_home(a, Vector2(0, 20)))
+	var q: Player = player(d, "cleric", near_home(a, Vector2(20, 20)))
+	f.wake([p, q] as Array[Player])
+	v.show_sim(f.sim)
+	f.reset("test")
+	v.show_sim(f.sim)
+	check(f.sim.hp == f.sim.own_hp_for(2), "rewake: asleep at the two's full HP")
+	f.wake([p] as Array[Player])
+	v.show_sim(f.sim)
+	check(f.sim.hp == f.sim.own_hp_for(1) and f.sim.hp < f.sim.own_hp_for(2), "rewake: woken by one, the one's HP")
+	check(feel.played.is_empty() and feel_numbers(feel).is_empty(), "rewake: no blow shown for it (played %s, numbers %s)" % [feel.played,
+		feel_numbers(feel)])
+	# A blow of 12 that wakes it (asleep at the two's full HP, one on its map): only its 12 shows.
+	f.reset("test")
+	f.wake([p, q] as Array[Player])
+	v.show_sim(f.sim)
+	f.reset("test")
+	v.show_sim(f.sim)
+	var before: int = feel_numbers(feel).size()
+	var hits: int = feel.played.get(&"boss_hit", 0)
+	f.hit(12, p.get_instance_id())
+	v.show_sim(f.sim)
+	check(f.sim.awake() and f.sim.hp == f.sim.own_hp_for(1) - 12, "rewake: a blow of 12 woke it, the one's HP")
+	check_eq(feel_numbers(feel).slice(before), PackedStringArray(["12"]), "rewake: the waking blow shows its own 12")
+	check_eq(feel.played.get(&"boss_hit", 0), hits + 1, "rewake: one hit")
+	v.get_parent().remove_child(v)
+	v.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
