@@ -245,7 +245,7 @@ const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
-## frame never comes; a skill's cost stays spent). 0 = at any time; -1 = never (the M4 rule: no dash during an action).
+## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd). 0 = at any time; -1 = never (the M4 rule: no dash during an action).
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
 ## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
