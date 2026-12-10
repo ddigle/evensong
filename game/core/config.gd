@@ -1597,7 +1597,7 @@ const SPREAD_GUARD_TIER: int = 1
 const ASH_SHRINE_HP: int = 60
 const ASH_SHRINE_LIGHT_RADIUS_PX: int = 32
 const ASH_SHRINE_LIGHT_ENERGY: float = 0.4
-## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile within this many tiles (none free: that zone has none).
+## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile (its ash first) within this many tiles (none free: that zone has none).
 const ASH_SHRINE_SEARCH_TILES: int = 4
 ## IMPL: the spread's own random streams (with the world seed and the source: no generator, arena, herd or boss stream moves), how long a
 ## newly crept tile shimmers (PurifyView), and how near the light's margin a crept tile is for the HUD's one-time note.
