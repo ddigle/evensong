@@ -1866,6 +1866,7 @@ func _go_offline_combat() -> void:
 	setup_shop()
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
+	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)
 	# M11b: and the snare (the world's collection came with setup_combat).
 	_connect_capture(player)
