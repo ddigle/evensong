@@ -672,7 +672,7 @@ func start_flags(world: String, world_seed: int = 0, session: String = "") -> Cl
 		args.append(session)
 	if not SaveStore.exists(store.character_path(picked_character)):
 		args.append_array(["--class=" + new_class, "--hair=%d" % new_hair, "--outfit=%d" % new_outfit])
-	if world_seed != 0 and not world.is_empty() and not SaveStore.exists(store.world_path(world)):
+	if not world.is_empty() and not SaveStore.exists(store.world_path(world)):
 		args.append("--seed=%d" % world_seed)
 	return CliOptions.parse(args)
 

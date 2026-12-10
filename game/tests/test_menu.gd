@@ -190,6 +190,8 @@ func _check_title_and_start() -> void:
 	check_eq(flags.hair, 2, "hair preset 2")
 	check_eq(flags.outfit, BodyColors.OUTFIT_PRESETS.size() - 1, "outfit stepped back past 0")
 	check_eq(flags.save_root(), _dir, "the menu's saves folder")
+	var zero: CliOptions = t.start_flags("w1", 0)
+	check(zero.seed_given and zero.world_seed == 0, "seed 0 is a seed like any other")
 	# The Main those flags open (main.tscn as the menu starts it, without changing the runner's scene).
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = flags
