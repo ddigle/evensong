@@ -278,6 +278,44 @@ const MAPS: Dictionary[StringName, Array] = {
 		"................",
 		"................",
 	],
+	# 2-3 PLACEHOLDER: the silver armour (the armour's shape in pale plate with ivory light and no copper).
+	&"armor_t2": [
+		"................",
+		"....kk....kk....",
+		"...kssk..kssk...",
+		"..khsskkkksshk..",
+		".khsssshhsssshk.",
+		".kkkkkkkkkkkkkk.",
+		"..khsssssssshk..",
+		"..kkkkkggkkkkk..",
+		"...khsskkssmk...",
+		"...kkkkkkkkkk...",
+		"...khssssssmk...",
+		"...kkkkkkkkkk...",
+		"...khshshshsk...",
+		"...kkkkkkkkkk...",
+		"................",
+		"................",
+	],
+	# 2-3 PLACEHOLDER: the silver ingot (a pale bar).
+	&"ingot_silver": [
+		"................",
+		"................",
+		"................",
+		"................",
+		".....kkkkkkkkk..",
+		"....ksssssssshk.",
+		"...kssssssshkhk.",
+		"..kkkkkkkkkkhhk.",
+		"..khssssssmkhk..",
+		"..khhhhhhmmkk...",
+		"..khmmmmmmmk....",
+		"..kkkkkkkkkk....",
+		"................",
+		"................",
+		"................",
+		"................",
+	],
 	# M11b: the rare armour (the armour's shape in tanned hide and gold; a picture of the item only: ● R21 no new looks on the body).
 	&"armor_rare": [
 		"................",
@@ -381,6 +419,25 @@ const MAPS: Dictionary[StringName, Array] = {
 		"......gggg......",
 		".....gg..gg.....",
 		".......gg.......",
+		"..kkkkkkkkkkkk..",
+		"..khhhhhhhhhhk..",
+		"..khgmhgmhgmhk..",
+		"..khmmhmmhmmhk..",
+		"..khgmhgmhgmhk..",
+		"..khmmhmmhmmhk..",
+		"..kmmmmmmmmmmk..",
+		".kkkkkkkkkkkkkk.",
+		".kgssssssssssgk.",
+		".kgsssssssssskk.",
+		".kkkkkkkkkkkkkk.",
+		"................",
+	],
+	# 2-3: the second upgrade's row (PLACEHOLDER: the altar with two gold arrows up).
+	&"altar_upgrade2": [
+		"...gg......gg...",
+		"..gggg....gggg..",
+		".gg..gg..gg..gg.",
+		"...gg......gg...",
 		"..kkkkkkkkkkkk..",
 		"..khhhhhhhhhhk..",
 		"..khgmhgmhgmhk..",
@@ -508,8 +565,10 @@ const MAPS: Dictionary[StringName, Array] = {
 		"................",
 	],
 }
-## M7a: the tier mark drawn over a tier-1 weapon's base icon (top left, 3x3, gold with an ash-black edge).
+## M7a: the tier mark drawn over a better weapon's base icon (top left, 3x3, gold with an ash-black edge). 2-3 PLACEHOLDER: a silver weapon's is
+## bigger and pale (5x5).
 const TIER_MARK: Array = ["kgk", "ggg", "kgk"]
+const TIER2_MARK: Array = ["kkskk", "kssmk", "ssssm", "kssmk", "kkmkk"]
 
 static var _cache: Dictionary[StringName, Texture2D] = {}
 ## 2-3: the new set's icons, cached apart (tests and the start menu switch ArtStyle.fable between games).
@@ -544,7 +603,7 @@ static func _old_texture(id: StringName) -> Texture2D:
 			var img: Image = image_from_map(def.icon_code)
 			if img != null:
 				if def.tier >= 1 and not def.base.is_empty():
-					_mark_tier(img)  # M7a: a tier-1 weapon = its base weapon's icon + the tier mark
+					_mark_tier(img, TIER_MARK if def.tier == 1 else TIER2_MARK)  # M7a: a better weapon = its base's icon + the mark
 				tex = ImageTexture.create_from_image(img)
 		elif not def.icon_parts.is_empty() and ResourceLoader.exists(def.icon_path):
 			# M7b: a build piece's icon composed from parts of its art (ItemDB.BUILD_ICONS).
@@ -579,10 +638,10 @@ static func image_from_map(code: StringName) -> Image:
 	return img
 
 
-## M7a: draws TIER_MARK at the top left of `img`.
-static func _mark_tier(img: Image) -> void:
-	for y: int in TIER_MARK.size():
-		var row: String = TIER_MARK[y]
+## M7a: draws `mark` (TIER_MARK, TIER2_MARK) at the top left of `img`.
+static func _mark_tier(img: Image, mark: Array) -> void:
+	for y: int in mark.size():
+		var row: String = mark[y]
 		for x: int in row.length():
 			if PALETTE.has(row[x]):
 				img.set_pixel(x, y, PALETTE[row[x]])

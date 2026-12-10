@@ -821,16 +821,18 @@ func load_sim(st: PlayerSim) -> void:
 ## M4a: a hit of `amount` (PlayerSim.hurt: nothing while down, dead or invulnerable). Returns the
 ## PlayerSim event bits (HURT, DOWNED; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
-## defence, with or without armour on.
-func take_hit(amount: int, armored: bool = false) -> int:
+## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
+## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`).
+func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
+	var steady: bool = pool and gear_on and Gear.steady(inventory)
 	if armored and gear_on:
 		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data))
 	if skills_on:
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
 	var hp_before: int = vitals.hp
-	var events: int = st.hurt(amount)
+	var events: int = st.hurt(amount, steady)
 	if events == 0:
 		return 0
 	if armored and gear_on:
@@ -839,7 +841,7 @@ func take_hit(amount: int, armored: bool = false) -> int:
 	if skills_on:
 		skills.on_hurt(class_id(), hp_before - vitals.hp)  # M9a: the paladin's conviction grows with the damage taken
 	_sync_view()
-	if was_channel:
+	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events

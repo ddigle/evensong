@@ -12,9 +12,10 @@ const SEAL_AFTER: float = 1.4
 
 var main: Main
 var _player: Player = null
-## The surface and its altar's tier at the last look: a world just loaded or just joined is told its tier, nothing was raised there.
+## The surface at the last look (a world just loaded or just joined is told where its altar is, nobody moved it).
 var _data: WorldData = null
-var _tier: int = 0
+## The tier the altar was just raised to, not heard yet (0: none).
+var _raised: int = 0
 var _map: int = -1
 var _alive: bool = false
 var _day_phase: int = -1
@@ -35,7 +36,7 @@ func _ready() -> void:
 	if main == null or main.world == null:
 		return
 	main.world.altar_moved.connect(_on_altar_moved)
-	main.world.tier_changed.connect(_on_tier_changed)
+	main.world.altar_raised.connect(_on_altar_raised)
 
 
 func _physics_process(_delta: float) -> void:
@@ -47,8 +48,8 @@ func _physics_process(_delta: float) -> void:
 	_hear_travel()
 	_hear_day()
 	_hear_prayer()
+	_hear_raise()
 	_data = main.world.data
-	_tier = WorldProgress.tier_of(_data)
 	if main.build_ghost != null and main.build_ghost.visible and not main.build_ghost.allowed and Input.is_action_just_pressed(&"use_item"):
 		Sfx.refuse()  # a click with a build piece where its ghost is red (a client's world foresees the host's answer)
 
@@ -193,11 +194,16 @@ func _on_altar_moved() -> void:
 		Sfx.play(&"altar_lift", SfxEars.centre(main.world.last_altar_rect.position))
 
 
-func _on_tier_changed() -> void:
-	var d: WorldData = main.world.data
-	if d != _data or WorldProgress.tier_of(d) <= _tier:
+func _on_altar_raised(tier: int, _cleansed: int) -> void:
+	_raised = tier
+
+
+## The altar raised by someone (never a world loaded or joined: GameWorld.altar_raised): heard when its light starts out, which waits for the
+## camera to get there (AltarRaise.hold); on another map at once.
+func _hear_raise() -> void:
+	if _raised == 0 or (main.world.visible and is_instance_valid(main.world.raise_view) and main.world.raise_view.age < 0):
 		return
-	_tier = WorldProgress.tier_of(d)
 	Sfx.ui(&"altar_raise")
-	if WorldProgress.tier_of(d) == Config.ENTRANCE2_TIER and SurfaceGen.entrance2_rect(d).has_area():
+	if _raised == Config.ENTRANCE2_TIER and SurfaceGen.entrance2_rect(main.world.data).has_area():
 		Sfx.later(SEAL_AFTER, &"seal_break")
+	_raised = 0

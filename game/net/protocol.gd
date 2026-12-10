@@ -259,7 +259,9 @@ extends RefCounted
 ## version 14 peer on either side hears `refused: version` (tests/test_net.gd RPC_STABLE). The world, the snapshot and the edits are unchanged.
 ## 16 (2-2c, ● R68): the PLACEABLE layer gains the start village's values 18-20 (WorldData.PLACEABLE_VILLAGE, _FLOOR, _WATER), which a
 ## version 15 peer would draw and walk wrongly. The messages are unchanged.
-const VERSION: int = 16
+## 17 (2-3, ● R79): the altar's tier goes to 2 and the item and recipe tables grew at their ends (the silver gear, its recipes and repairs, the second
+## altar upgrade): a version 16 peer would refuse a tier, an item or a CRAFT index it does not know. The messages are unchanged.
+const VERSION: int = 17
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

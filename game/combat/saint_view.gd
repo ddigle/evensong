@@ -21,6 +21,8 @@ const HALO_UP: float = 36.0
 const FALLEN_HALO_UP: float = 5.0
 const MOTES: int = 6
 const WARD_RING_PX: float = 18.0
+## The rising picture's frame on which its roots hide a whole body (below).
+const ROOT_UP_FRAME: int = 2
 ## IMPL: a scatter's blob is seen falling this many ticks, from this high (px).
 const DROP_TICKS: int = 24
 const DROP_HEIGHT_PX: float = 96.0
@@ -260,6 +262,16 @@ static func rise_sprite(f: BossFight.Flash) -> Node2D:
 	s.position = Vector2.UP - Vector2(SaintArt.fx_anchor(SaintArt.RISE))
 	n.add_child(s)
 	return n
+
+
+## The one growing out of the pool at `at` is still below: the roots round it (rise_sprite) are not up yet (RISE's frames before ROOT_UP_FRAME).
+static func below(fight: BossFight, at: Vector2) -> bool:
+	if fight == null or SaintArt.strip(SaintArt.RISE) == null:
+		return false
+	for f: BossFight.Flash in fight.flashes:
+		if f.what == &"rise" and f.pos == at and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:
+			return true
+	return false
 
 
 ## Moves `n` (rise_sprite's) on to `f`'s frame now. Returns false once it is over.

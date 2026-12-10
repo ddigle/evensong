@@ -195,6 +195,10 @@ var _held_name: String = ""
 var _held_until: int = 0
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
+## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
+var _armor_worn: StringName = &""
+var _armor_seen: bool = false
+var _steady_told: bool = false
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
@@ -303,13 +307,34 @@ func show_prompt(key: String, words: String = "") -> void:
 
 
 ## 2-1a: a note at the top right for Config.NOTE_MS (the newest at the top, at most Config.NOTES_SHOWN).
-func note(text: String) -> void:
-	Sfx.ui(&"note")
+func note(text: String, chime: bool = true) -> void:
+	if chime:
+		Sfx.ui(&"note")
 	_note_texts.insert(0, text)
 	_note_until.insert(0, Time.get_ticks_msec() + Config.NOTE_MS)
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
+
+
+## 2-3: note() for something said again and again (a refused craft): one line of it, renewed, without the chime (the refusal's knock is heard).
+func note_again(text: String) -> void:
+	var at: int = _note_texts.find(text)
+	if at >= 0:
+		_note_texts.remove_at(at)
+		_note_until.remove_at(at)
+	note(text, false)
+
+
+## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
+## for one already worn at the first look).
+func _watch_armor() -> void:
+	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
+		_steady_told = true
+		note(NamesKo.STEADY_ARMOR_NOTE)
+	_armor_seen = true
+	_armor_worn = worn
 
 
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
@@ -320,6 +345,7 @@ func _text_key() -> String:
 		_note_until.resize(_note_until.size() - 1)
 	var held: String = ""
 	if inventory != null:
+		_watch_armor()
 		var s: ItemStack = inventory.stack_at(inventory.selected)
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:

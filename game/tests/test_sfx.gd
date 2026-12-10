@@ -708,10 +708,11 @@ func _check_main() -> void:
 	forget()
 	var tier: int = main.world_progress().altar_tier
 	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
-	main.world.tier_changed.emit()
+	main.world.altar_tier_changed()
 	main.world.altar_moved.emit()
 	scene._physics_process(TICK)
-	main.world.tier_changed.emit()
+	main.world.altar_tier_changed()
+	scene._physics_process(TICK)
 	check(s.played.is_empty(), "told its altar's tier, nothing was raised: %s" % [heard()])
 	main.world_progress().altar_tier = tier
 	scene._physics_process(TICK)
@@ -775,11 +776,21 @@ func _check_main() -> void:
 	check_eq(count(&"altar_lift"), 1, "and lifted")
 	main.world.data.altar_rect = was
 	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the world has its sealed entrance")
-	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
-	main.world.tier_changed.emit()
-	check(count(&"altar_raise") == 1 and count(&"seal_break") == 0, "and raised: %s" % [heard()])
-	await main.get_tree().create_timer(SfxScene.SEAL_AFTER + 0.2).timeout
-	check_eq(count(&"seal_break"), 1, "then the far seal breaks")
+	for raised: int in range(1, Config.ALTAR_TIER_MAX + 1):
+		s.clock_ms += 3000
+		forget()
+		main.world_progress().altar_tier = raised
+		main.world.altar_tier_changed()
+		main.world.show_altar_raise()
+		main.world.hold_altar_raise(24)  # as Main's camera does for an altar off the screen
+		scene._physics_process(TICK)
+		check(main.world.raise_view.age < 0 and count(&"altar_raise") == 0, "raised to %d: it waits for the camera %s" % [raised, heard()])
+		main.world.raise_view.advance(-main.world.raise_view.age)
+		scene._physics_process(TICK)
+		scene._physics_process(TICK)
+		check(count(&"altar_raise") == 1 and count(&"seal_break") == 0, "and is heard with its light: %s" % [heard()])
+		await main.get_tree().create_timer(SfxScene.SEAL_AFTER + 0.2).timeout
+		check_eq(count(&"seal_break"), 1 if raised == Config.ENTRANCE2_TIER else 0, "then the far seal breaks, on its tier only")
 	# a door in the shown world, not in the hidden one
 	forget()
 	var c: Vector2i = Vector2i(r.position.x - 3, r.end.y + 2)
@@ -814,10 +825,22 @@ func _check_main() -> void:
 	check_eq(count(&"pickup"), 1, "one more in the bag: %s" % [heard()])
 
 
-## The altar's F and the stairs refused (offline), and the keys a session's machine foresees the host will refuse.
+## A craft, the altar's F and the stairs refused (offline), and the keys a session's machine foresees the host will refuse.
 func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
 	var p: Player = main.player
 	var d: WorldData = main.world.data
+	var held: Array[ItemStack] = p.inventory.slots.duplicate()
+	p.inventory.slots.fill(null)
+	p.inventory.add(&"stone_a", 1)
+	main.open_crafting(Crafting.hand_station(main.current_map))
+	s.clock_ms += 1000
+	forget()
+	check(not main.hud.crafting.recipes.is_empty(), "one stone: what stones make is shown")
+	main.craft_row(0)
+	check(heard() == [&"refuse"], "a craft without its inputs: the knock, not the note's chime too: %s" % [heard()])
+	main.close_crafting()
+	p.inventory.slots.assign(held)
+	s.clock_ms += 1000
 	main.setup_prayer()
 	forget()
 	p.skills.zeal_pct = 10
