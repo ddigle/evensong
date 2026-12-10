@@ -9,9 +9,12 @@ extends Node
 const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
 ## IMPL: the far seal breaks this long after the altar rose (sec), so the two are heard apart.
 const SEAL_AFTER: float = 1.4
+## IMPL: the altar is silent until the local player was there this many ticks: a loaded world or a joined session is first told its tier.
+const SETTLE_TICKS: int = 60
 
 var main: Main
 var _player: Player = null
+var _there: int = 0  # ticks with a local player
 var _map: int = -1
 var _alive: bool = false
 var _day_phase: int = -1
@@ -37,7 +40,9 @@ func _ready() -> void:
 
 func _physics_process(_delta: float) -> void:
 	if main == null or main.player == null or not is_instance_valid(main.player):
+		_there = 0
 		return
+	_there = mini(_there + 1, SETTLE_TICKS)
 	if _player != main.player:
 		_listen_to(main.player)
 	_hear_travel()
@@ -132,7 +137,7 @@ func _hear_prayer() -> void:
 
 
 func _on_altar_moved() -> void:
-	if not main.world.visible:
+	if not main.world.visible or _there < SETTLE_TICKS:
 		return
 	var d: WorldData = main.world.data
 	if d.altar_rect.has_area():
@@ -142,6 +147,8 @@ func _on_altar_moved() -> void:
 
 
 func _on_tier_changed() -> void:
+	if _there < SETTLE_TICKS:
+		return
 	var d: WorldData = main.world.data
 	Sfx.ui(&"altar_raise")
 	if WorldProgress.tier_of(d) == Config.ENTRANCE2_TIER and SurfaceGen.entrance2_rect(d).has_area():

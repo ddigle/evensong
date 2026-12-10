@@ -158,7 +158,7 @@ static func ui(ev: StringName) -> void:
 
 ## Plays event `ev` flat in `sec` seconds.
 static func later(sec: float, ev: StringName) -> void:
-	if _is_live() and _live.is_inside_tree():
+	if _is_live() and _live.open and _live.is_inside_tree():
 		_live.get_tree().create_timer(sec).timeout.connect(Sfx.ui.bind(ev))
 
 

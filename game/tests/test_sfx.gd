@@ -549,8 +549,14 @@ func _check_main() -> void:
 	var r: Rect2i = main.world.data.altar_rect
 	p.teleport(Arena.spawn_feet(Vector2i(r.position.x + 1, r.end.y)))
 	s.clock_ms = 1000000
+	scene._there = 0
 	scene._physics_process(TICK)
 	forget()
+	main.world.tier_changed.emit()
+	main.world.altar_moved.emit()
+	check(s.played.is_empty(), "a loaded world, a joined session: told its altar's tier, nothing was raised: %s" % [heard()])
+	for i: int in SfxScene.SETTLE_TICKS:
+		scene._physics_process(TICK)
 	# a refused key
 	p.skill_refused.emit(0, Skills.HOLY_BURST, Skills.WHY_COOLDOWN)
 	check_eq(count(&"refuse"), 1, "a refused skill knocks: %s" % [heard()])
@@ -609,8 +615,12 @@ func _check_main() -> void:
 	main.world.altar_moved.emit()
 	check_eq(count(&"altar_lift"), 1, "and lifted")
 	main.world.data.altar_rect = was
+	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the world has its sealed entrance")
+	main.world_progress().altar_tier = Config.ENTRANCE2_TIER
 	main.world.tier_changed.emit()
-	check_eq(count(&"altar_raise"), 1, "and raised")
+	check(count(&"altar_raise") == 1 and count(&"seal_break") == 0, "and raised: %s" % [heard()])
+	await main.get_tree().create_timer(SfxScene.SEAL_AFTER + 0.2).timeout
+	check_eq(count(&"seal_break"), 1, "then the far seal breaks")
 	# a door in the shown world, not in the hidden one
 	forget()
 	var c: Vector2i = Vector2i(r.position.x - 3, r.end.y + 2)
