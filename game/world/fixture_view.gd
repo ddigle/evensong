@@ -132,6 +132,9 @@ const SHRINE_SLAB_TOP: int = 33
 const BONES_BOTTOM_ROW: int = 27
 const BONES_ON_ROW: int = 40
 const SACK_BOTTOM_ROW: int = 20
+## Playtest craft-13: the start village's lamp post (VillageView draws it) is lit at night like a lantern (light only, never safety: the rules
+## read the data), at its glass in the village picture (props/lamp.png). PROVISIONAL: a lantern's light (Config.LANTERN_LIGHT_*).
+const VILLAGE_LAMP_GLASS: Vector2i = Vector2i(10, 22)
 ## Playtest dungeon1-3: a death bag's glint, two unshaded pixels on top of the sack (light-independent, so the bag shows on a black dungeon
 ## floor) lit BAG_GLINT_ON_MS of every BAG_GLINT_PERIOD_MS. PROVISIONAL: a slow blink that reads as "something here" without calling.
 const BAG_GLINT_PERIOD_MS: int = 1800
@@ -217,6 +220,8 @@ var light_nodes: Dictionary[Vector2i, PointLight2D] = {}
 var debris: Dictionary[Vector2i, Sprite2D] = {}
 ## Playtest dungeon1-1: the arrival lights (one per exit stairs).
 var arrival_lights: Array[PointLight2D] = []
+## Playtest craft-13: the village lamp post's light (null without the village).
+var lamp_light: PointLight2D = null
 var _flames: Array[Sprite2D] = []
 ## Playtest dungeon1-3: the death bags' glints (blinked in _process).
 var _glints: Array[Sprite2D] = []
@@ -254,6 +259,7 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 	refresh_entrance2()  # 2-3
 	_add_shrines()
 	_add_tables()
+	_add_village_lamp()
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	for i: int in grid.size():
 		if TILE_FIXTURES.has(grid[i]):
@@ -270,6 +276,9 @@ func clear() -> void:
 	for l: PointLight2D in arrival_lights:
 		_free(l)
 	arrival_lights.clear()
+	if lamp_light != null:
+		_free(lamp_light)
+		lamp_light = null
 	nodes.clear()
 	light_nodes.clear()
 	debris.clear()
@@ -934,6 +943,27 @@ static func ash_glow_texture(cracked: bool) -> ImageTexture:
 					out.set_pixel(x, y, lit.get_pixel(x, y))
 		_ash_glows[cracked] = ImageTexture.create_from_image(out)
 	return _ash_glows[cracked]
+
+
+## Playtest craft-13: where the village lamp post's glass is (world px), or Vector2.INF without the village.
+static func village_lamp_at(d: WorldData) -> Vector2:
+	if not Village.present(d):
+		return Vector2.INF
+	for e: Variant in Village.layout().sprites:
+		var p: Dictionary = e
+		if str(p["name"]) == "lamp":
+			return Vector2(Village.origin_for(d.size) * Config.TILE) + Vector2(Village.num(p["x"]), Village.num(p["y"])) \
+				+ Vector2(VILLAGE_LAMP_GLASS)
+	return Vector2.INF
+
+
+func _add_village_lamp() -> void:
+	var at: Vector2 = village_lamp_at(data)
+	if at == Vector2.INF or lights == null:
+		return
+	lamp_light = TorchLight.make(Config.LANTERN_LIGHT_RADIUS_PX, Config.LANTERN_LIGHT_ENERGY, at)
+	lamp_light.name = &"VillageLamp"
+	lights.add_child(lamp_light)
 
 
 ## M4a: where the sack sits on bag tile `c` (its opaque bottom row 2 px above the tile's bottom edge).

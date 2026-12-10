@@ -321,7 +321,13 @@ func _check_view() -> void:
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
 	_check_behind(w)
 	_check_tree_fade(w)
+	var lamp: PointLight2D = w.fixtures.lamp_light
+	var glass: Color = (load(VillageView.ART + "props/lamp.png") as Texture2D).get_image().get_pixelv(FixtureView.VILLAGE_LAMP_GLASS)
+	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
+		and glass.a > 0.5 and glass.r > 0.9 and glass.g > 0.7 and glass.b < 0.6,
+		"the lamp post's glass has a light (playtest craft-13: lit at night, scaled by day like the torches)")
 	w.load_data(SurfaceGen.generate(SEED))
+	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
 
