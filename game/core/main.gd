@@ -1430,11 +1430,13 @@ func _note_daylight(was: int, now: int) -> void:
 	if was < 0 or day_clock.pinned or hud == null:
 		return
 	if now == DayClock.Phase.DUSK:
-		if world_ticks < DayClock.cycle():
+		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
+		if world_ticks < DayClock.cycle() and not _first_dusk_said:
 			hud.note(NamesKo.DUSK_SAFE)
 			hud.note(NamesKo.DUSK_FIRST)  # the newest stands on top
 		else:
 			hud.note(NamesKo.DUSK)
+		_first_dusk_said = true
 	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
 		hud.note(NamesKo.DAWN)
 
@@ -2010,6 +2012,8 @@ var _hand_inv: Inventory = null
 var _hand_seen: int = -1
 var _zone_noted: bool = false
 var _dark_noted: Dictionary[int, bool] = {}
+## The first evening's two lines were said in this run (_note_daylight).
+var _first_dusk_said: bool = false
 ## The other players on the local player's map at the last look: instance id -> Vitals.Life.
 var _lives_seen: Dictionary[int, int] = {}
 

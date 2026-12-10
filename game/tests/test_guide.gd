@@ -262,6 +262,14 @@ func _check_evening(main: Main) -> void:
 	main.step_day()
 	check_eq(shown(main), PackedStringArray([NamesKo.DUSK]), "a later evening: short")
 	clear_notes(main)
+	# A session's client keeps no world age (world_ticks 0): its next evening is short too, not the first evening's words again.
+	main.world_ticks = 0
+	main.day_clock.set_ticks(Config.DAY_TICKS - Config.DUSK_TICKS - 1)
+	main._show_daylight()
+	clear_notes(main)
+	main.step_day()
+	check_eq(shown(main), PackedStringArray([NamesKo.DUSK]), "no world age (a client's): the first evening's words once a run")
+	clear_notes(main)
 	main.day_clock.pin("night")
 	main._show_daylight()
 	check(shown(main).is_empty(), "a pinned clock says nothing")
