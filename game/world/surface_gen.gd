@@ -38,6 +38,10 @@ const MAX_ATTEMPTS: int = 200
 ## (not in docs; so the village's edge meets plain grass).
 const VILLAGE_ASH_MARGIN: int = 3
 const VILLAGE_TREE_MARGIN: int = 3
+## The second entrance keeps trees (and stumps: they grow back) off the rows below it and the columns beside those, so no crown hides it or
+## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side: FixtureView.FABLE_TREE).
+const ENTRANCE2_CROWN_FRONT_TILES: int = 6
+const ENTRANCE2_CROWN_SIDE_TILES: int = 4
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants, as
 ## generated on the x86_64 desktop. It pins the output (an unintended change fails test_world.gd,
 ## and --smoke on another machine shows whether that machine generates the same world); whether
@@ -269,7 +273,7 @@ static func entrance2_rect(data: WorldData) -> Rect2i:
 ## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first
 ## entrance), or the clear spot nearest that one (rings of growing Chebyshev distance, row by row). A clear spot: entrance_spot_ok's rules on the
 ## map as it is, nothing built, no drop, no
-## ash near, outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
+## ash near, no tree in front of it (ENTRANCE2_CROWN_FRONT_TILES), outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
 ## the altar's spawn slots, and (first pass) its arrival tile walkable from the altar. An empty rect when the map has no such spot.
 static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:
 	var fp: Vector2i = Config.ENTRANCE_FOOTPRINT
@@ -318,6 +322,10 @@ static func entrance2_spot_ok(data: WorldData, rect: Rect2i, zone: SafeZone, kee
 			if keep.has(c) or data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.WALL, c) != 0 or data.has_floor_piece(c) \
 					or data.get_value(WorldData.Layer.PLACEABLE, c) != 0 or CorruptionSpread.in_rare_zone(data, c) \
 					or CorruptionSpread.guarded(data, c, zone) or Village.near(data, c, VILLAGE_ASH_MARGIN):
+				return false
+	for y: int in range(rect.end.y, rect.end.y + ENTRANCE2_CROWN_FRONT_TILES):
+		for x: int in range(rect.position.x - ENTRANCE2_CROWN_SIDE_TILES, rect.end.x + ENTRANCE2_CROWN_SIDE_TILES):
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP]:
 				return false
 	var ash: Rect2i = rect.grow(Config.ENTRANCE2_ASH_CLEARANCE_TILES)
 	for y: int in range(ash.position.y, ash.end.y):
