@@ -135,6 +135,9 @@ func sync() -> void:
 		s2.warded = fight.warded()  # 2-3
 		s2.hear(fight)
 		_sync_rises()
+		var at: int = entities.get_index()
+		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
+			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]

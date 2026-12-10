@@ -115,13 +115,19 @@ func _init() -> void:
 	glow.region_enabled = true
 	glow.material = FixtureView.unshaded_material()
 	rig.add_child(glow)
-	light = TorchLight.make(Config.BOSS_FIRE_LIGHT_RADIUS_PX, Config.BOSS_FIRE_LIGHT_ENERGY, Vector2.ZERO)
-	light.color = Config.HERETIC_FIRE_LIGHT_COLOR
+	light = _make_light()
 	light.name = &"FireLight"
 	add_child(light)
 	marks = EffectMarks.new()
 	marks.position = Vector2(0, -MARKS_LIFT)
 	add_child(marks)
+
+
+## Its light (2-3: the saint's halo has its own, SaintView).
+func _make_light() -> PointLight2D:
+	var l: PointLight2D = TorchLight.make(Config.BOSS_FIRE_LIGHT_RADIUS_PX, Config.BOSS_FIRE_LIGHT_ENERGY, Vector2.ZERO)
+	l.color = Config.HERETIC_FIRE_LIGHT_COLOR
+	return l
 
 
 ## The cell size of sheet `a` (BossSim.Anim).

@@ -835,6 +835,12 @@ func _check_view() -> void:
 		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(30, 0)))
 		var party: Array[Player] = [p]
 		check(v.boss is SaintView, "the saint's own view")
+		# the pools' layer comes later (CombatView makes it with the first kinds): the warnings and beams still go over it
+		var pools_layer: Node2D = Node2D.new()
+		host.add_child(pools_layer)
+		host.move_child(pools_layer, entities.get_index())
+		v.sync()
+		check(v.ground.get_index() > pools_layer.get_index() and v.ground.get_index() < entities.get_index(), "its warnings lie over the pools, under the figures")
 		for what: int in BossSim.SAINT_ATTACKS:
 			attack(a, what, p, party, 0)
 			for t: int in 90:
@@ -849,10 +855,17 @@ func _check_view() -> void:
 		v.sync()
 		var saint: SaintView = v.boss
 		check(saint.warded and saint.ward_ticks > 0, "the ward shows on a halved blow")
+		a.boss._flash(&"rise", B.near_home(a, Vector2(-40, 0)), 16.0)
+		v.sync()
+		check_eq(v.rises.size(), 1 if fable else 0, "a called root's rising stands among the figures (the old set: rings on the ground)")
+		B.run_world(a, party, BossFight.FLASH_TICKS)
+		v.sync()
+		check(v.rises.is_empty(), "and is gone")
 		a.boss.hit(99999, p.get_instance_id(), true)
 		B.run_world(a, party, 60)
 		v.sync()
 		check(not saint.warded and not saint.light.visible, "dead: no ward, no light")
+		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
 		v.clear()
 	ArtStyle.fable = was
 

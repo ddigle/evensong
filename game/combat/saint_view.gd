@@ -16,9 +16,9 @@ const SHEET_OF: Dictionary[int, int] = {
 const WARD: Color = Color8(0x8f, 0x84, 0x76)
 const LIGHT: Color = Color8(0xf4, 0xc9, 0x5d)
 const LIGHT_CORE: Color = Color8(0xef, 0xe3, 0xc6)
-## IMPL: its halo's light (px over the feet, its colour), the ward's motes and ring.
+## IMPL: its halo's light (px over the feet; Config.SAINT_LIGHT_*), where the fallen halo lies, the ward's motes and ring.
 const HALO_UP: float = 36.0
-const HALO_LIGHT: Color = Color8(0xd9, 0xa4, 0x5f)
+const FALLEN_HALO_UP: float = 5.0
 const MOTES: int = 6
 const WARD_RING_PX: float = 18.0
 ## IMPL: a scatter's blob is seen falling this many ticks, from this high (px).
@@ -26,6 +26,8 @@ const DROP_TICKS: int = 24
 const DROP_HEIGHT_PX: float = 96.0
 ## IMPL: the cross's warning: the dots' spacing along a beam's two edges and its middle line.
 const LINE_DOT_PX: float = 3.0
+## IMPL: what fills each warning up as its blow comes (the slam's circle, the beams' strips, the scatter's circles).
+const FILL: Color = Color(BossFightView.BLOOD, 0.35)
 ## The HUD boss bar's icon (Hud.show_boss, the leader's mitre's place): a cracked halo over a hollow face.
 const HALO_MAP: Array = [
 	"..gggg..",
@@ -47,6 +49,8 @@ const HALO_COLOURS: Dictionary[String, Color] = {
 }
 
 var ward: Node2D
+## The light of its fallen halo (dead, with its own pictures: the leader's have none).
+var ember: PointLight2D
 ## Its feet are on a pool now (BossFightView.sync); the ticks the last halved blow still shows.
 var warded: bool = false
 var ward_ticks: int = 0
@@ -58,7 +62,11 @@ var _heard: int = 0
 func _init() -> void:
 	super()
 	name = &"Saint"
-	light.color = HALO_LIGHT
+	ember = TorchLight.make(Config.SAINT_DEAD_LIGHT_RADIUS_PX, Config.SAINT_DEAD_LIGHT_ENERGY, Vector2(0.0, -FALLEN_HALO_UP))
+	ember.name = &"FallenHalo"
+	ember.color = Config.SAINT_LIGHT_COLOR
+	ember.enabled = false
+	add_child(ember)
 	ward = Node2D.new()
 	ward.name = &"Ward"
 	ward.material = FixtureView.unshaded_material()
@@ -66,9 +74,24 @@ func _init() -> void:
 	add_child(ward)
 
 
+func _make_light() -> PointLight2D:
+	var l: PointLight2D = TorchLight.make(Config.SAINT_LIGHT_RADIUS_PX, Config.SAINT_LIGHT_ENERGY, Vector2(0.0, -HALO_UP))
+	l.color = Config.SAINT_LIGHT_COLOR
+	return l
+
+
 func show_sim(b: BossSim) -> void:
 	super(b)
 	ward_ticks = b.ward_ticks
+	ember.enabled = not b.alive() and SaintArt.has_body()
+	if b.alive():
+		light.energy = Config.SAINT_LIGHT_ENERGY
+	elif ember.enabled:  # its light goes out over the death frames as the fallen halo's comes up, and that one stays
+		var left: float = 1.0 - float(b.state_ticks) / (Config.HERETIC_DEATH_FRAME_TICKS * BossSim.FRAME_COUNTS[BossSim.Anim.DEATH])
+		light.energy = Config.SAINT_LIGHT_ENERGY * maxf(left, 0.0)
+		ember.energy = Config.SAINT_DEAD_LIGHT_ENERGY * (1.0 - maxf(left, 0.0))
+		light.visible = left > 0.0
+		light.enabled = light.visible
 	_clock += 1
 	ward.queue_redraw()
 
@@ -116,10 +139,13 @@ func _draw_ward() -> void:
 ## Under the figures: the slam's circle filling up, the cross's lines and then its light, what its blows leave for a moment.
 static func draw_ground(ci: CanvasItem, fight: BossFight) -> void:
 	var b: BossSim = fight.sim
+	for c: BossFight.Circle in fight.circles:
+		if c.pool and not c.erupted:
+			ci.draw_circle(c.pos, c.radius * clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0), FILL)  # its rings: BossFightView
 	if b.state == BossSim.State.ATTACK and b.attack == BossSim.Attack.SLAM and not b.stunned() and b.state_ticks < BossSim.strike_tick(b.attack):
 		var r: float = BossSim.attack_num(b.attack, "radius_px")
 		var share: float = float(b.state_ticks) / BossSim.strike_tick(b.attack)
-		ci.draw_circle(b.pos, r * share, Color(BossFightView.BLOOD, 0.35))
+		ci.draw_circle(b.pos, r * share, FILL)
 		BossFightView._ring(ci, b.pos, r, BossFightView.ORANGE, 2.0)
 		BossFightView._ring(ci, b.pos, r - 1.0, BossFightView.SCARLET, 2.0)
 		BossFightView._ring(ci, b.pos, r * share, BossFightView.SCARLET, 2.0)
@@ -148,8 +174,11 @@ static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
 		ci.draw_rect(Rect2(at - Vector2(1, 1), Vector2(3, 3)), BossFightView.SCARLET)
 
 
-## A beam's warning: its two edges and its middle line, the middle's dots running out.
+## A beam's warning: its two edges and its middle line, the middle's dots running out, and its strip filling up from the body (full: it strikes).
 static func _line(ci: CanvasItem, m: BossFight.Beam) -> void:
+	ci.draw_set_transform(m.from, m.dir.angle())
+	ci.draw_rect(Rect2(0.0, -m.half_width, m.length * clampf(float(m.age) / maxi(m.telegraph, 1), 0.0, 1.0), m.half_width * 2.0), FILL)
+	ci.draw_set_transform(Vector2.ZERO)
 	var side: Vector2 = m.dir.orthogonal() * m.half_width
 	var d: float = 0.0
 	while d <= m.length:
@@ -227,7 +256,7 @@ static func rise_sprite(f: BossFight.Flash) -> Node2D:
 	s.texture = tex
 	s.centered = false
 	s.region_enabled = true
-	s.light_mask = Config.LIGHT_LAYER_ACTORS
+	s.material = FixtureView.unshaded_material()  # it reads in the dark, like the other effects
 	s.position = Vector2.UP - Vector2(SaintArt.fx_anchor(SaintArt.RISE))
 	n.add_child(s)
 	return n

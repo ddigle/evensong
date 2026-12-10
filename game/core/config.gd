@@ -1673,6 +1673,14 @@ const SAINT_SALT: int = 0x5A1272
 const BOSS2_TEST_KIT: Dictionary[StringName, int] = {&"potion_healing": 3, &"holy_water": 3}
 ## IMPL: how long the saint's ward shows after a blow it halved (ticks).
 const SAINT_WARD_SHOW_TICKS: int = 14
+## PROVISIONAL (view only; not in the docs): its halo lights most of its room (which has no wall torches: with the leader's 64 px a player three tiles
+## off, the called roots and the pillars' cracks could not be seen), pale so its vestment reads white. Dead, the fallen halo still glows
+## (radius and energy below).
+const SAINT_LIGHT_COLOR: Color = Color(0.95, 0.87, 0.70)
+const SAINT_LIGHT_RADIUS_PX: int = 136
+const SAINT_LIGHT_ENERGY: float = 0.85
+const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
+const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
 
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
