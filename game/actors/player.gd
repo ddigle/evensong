@@ -388,11 +388,13 @@ func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: b
 		skill_slot = -1
 	var f: NetProtocol.InputFrame = make_frame(input, mouse, aiming, use_pressed, use_held, dash, interact, skill,
 		skill_slot)
-	step_frame(f, delta)
+	# The request first, where the frame was made, then the step (the host's order, SessionHost.run_frame): a step over a tile border
+	# would put the aimed tile out of reach.
 	if f.op == NetProtocol.Op.USE and f.anim < 0:
 		place_requested.emit(f.slot, f.cell)
 	if f.altar_place:
 		altar_place_requested.emit(f.cell)  # M5b: Main puts the carried altar down (or says why not)
+	step_frame(f, delta)
 
 
 ## M5b: puts the purification channel into the next frame (Main, on F with nothing to pick up; the frame starts it
