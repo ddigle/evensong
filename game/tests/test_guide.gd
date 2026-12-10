@@ -106,6 +106,7 @@ func _check_main() -> void:
 	_check_dark(main)
 	_check_zone(main)
 	_check_friend_down(main)
+	_check_session_friend(main)
 
 
 static func shown(main: Main) -> PackedStringArray:
@@ -319,4 +320,43 @@ func _check_friend_down(main: Main) -> void:
 	PM.step_main(main, 3)
 	check_eq(shown(main).size(), 1, "once")
 	PM.clear_allies(main)
+	clear_notes(main)
+
+
+## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going
+## down is said; the downed local player with a member up is told a friend can come, with every member down that nobody can.
+func _check_session_friend(main: Main) -> void:
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	var other: Player = Player.new()
+	other.local_input = false
+	other.setup(main.world.data, "cleric", p.sim_position + Vector2(25 * Config.TILE, 0))
+	main.world.entities.add_child(other)
+	var me: NetMember = NetMember.new()
+	me.slot = 0
+	me.player = p
+	var them: NetMember = NetMember.new()
+	them.slot = 1
+	them.player = other
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.net.members = {0: me, 1: them}
+	main.net.local = me
+	main._guide_tick()
+	clear_notes(main)
+	other.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check_eq(shown(main), PackedStringArray([NamesKo.friend_down("cleric")]), "session: a member down 25 tiles off is said")
+	other.vitals = Vitals.new()
+	main._guide_tick()
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check(not main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_GIVE_UP, "session: a member up on the map: a friend can come")
+	other.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check(main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_WAKE, "session: every member down: nobody can")
+	main.net.role = role
+	main.net.members = {}
+	main.net.local = null
+	other.get_parent().remove_child(other)
+	other.free()
 	clear_notes(main)
