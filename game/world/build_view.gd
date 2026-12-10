@@ -22,6 +22,11 @@ extends Node2D
 ## stonework runs on over 3 x 2 tiles (a floor's over 4 x 4), a floor piece's open sides have their own edge (floor_mask), and an open
 ## door shows nothing between its jambs but a shadow and the leaf folded to the left, on its own tile and on its face, so the ground or
 ## the floor piece under the doorway and whoever walks through are seen (the old set's open door is a dark opening).
+## Audit 1211 #54: drawn in chunks of Config.GROUND_QUADRANT x GROUND_QUADRANT tiles, each its own canvas item (Chunk) with the world light:
+## a canvas item takes at most 15 lights (spike RESULTS §4, the ground's quadrants), and one item for every piece of the map left built floors
+## and walls dark beside the torches past the 15th. The floor pieces' chunks (Floors) are all drawn below the walls' and doors' (Walls), those
+## in rows from the north, so a face hanging into the chunk below is covered there by its walls and covers its floor pieces as before (parts
+## never reach into the next column). An edit draws again only the chunks of the tiles whose picture it can change (update_cell).
 
 const SHEET: Texture2D = preload("res://art/env/build_stone_candA_v02.png")
 const TOP_ROW_LEN: int = 8
@@ -50,23 +55,119 @@ const DOTS: Array = [[Vector2i(1, -1), Vector2i(0, -1), Vector2i(1, 0)], [Vector
 var data: WorldData
 ## Built tiles (walls, doors, floor pieces; M7-rf: a tile with a floor piece and a wall on it once), by tile.
 var cells: Dictionary[Vector2i, bool] = {}
+## Draws of the chunks (each Chunk's _draw counts one).
 var draws: int = 0
+## Audit 1211 #54: the chunks by square (square_of), made when a built tile first lies in one (an emptied one stays and draws nothing), under
+## the two holders.
+var _floor_chunks: Dictionary[Vector2i, Chunk] = {}
+var _wall_chunks: Dictionary[Vector2i, Chunk] = {}
+var _floors: Node2D
+var _walls: Node2D
+
+
+## Audit 1211 #54: one square's floor pieces (`floors`) or walls and doors, drawn in the single item's order: tiles from the north.
+class Chunk:
+	extends Node2D
+	var view: BuildView
+	var key: Vector2i
+	var floors: bool
+	var draws: int = 0
+
+	func _init(p_view: BuildView, p_key: Vector2i, p_floors: bool) -> void:
+		view = p_view
+		key = p_key
+		floors = p_floors
+		name = "%s_%d_%d" % ["F" if floors else "W", key.x, key.y]
+		light_mask = Config.LIGHT_LAYER_WORLD
+
+	## What it draws, in order: [sheet rect, world rect, tile].
+	func parts() -> Array[Array]:
+		var out: Array[Array] = []
+		var d: WorldData = view.data
+		if d == null:
+			return out
+		var q: int = Config.GROUND_QUADRANT
+		var t: int = Config.TILE
+		for y: int in range(key.y * q, key.y * q + q):
+			for x: int in range(key.x * q, key.x * q + q):
+				var c: Vector2i = Vector2i(x, y)
+				if not view.cells.has(c):
+					continue
+				if floors:
+					if d.has_floor_piece(c):  # M7-rf: every floor piece, those under a wall or door too
+						out.append([BuildView.fable_floor_rect(d, c) if ArtStyle.fable else BuildView.floor_rect(c), Rect2(Vector2(c * t),
+							Vector2(t, t)), c])
+				elif Walls.is_built(d, c):
+					for part: Array in BuildView.wall_parts(d, c):
+						var src: Rect2i = part[0]
+						var at: Vector2i = part[1]
+						out.append([src, Rect2(Vector2(at), Vector2(src.size)), c])
+		return out
+
+	func _draw() -> void:
+		draws += 1
+		view.draws += 1
+		var tex: Texture2D = BuildView.sheet()
+		for part: Array in parts():
+			var src: Rect2i = part[0]
+			var at: Rect2 = part[1]
+			draw_texture_rect_region(tex, at, Rect2(src))
 
 
 func _init() -> void:
 	name = &"Builds"
 	light_mask = Config.LIGHT_LAYER_WORLD
+	_floors = Node2D.new()
+	_floors.name = &"Floors"
+	add_child(_floors)
+	_walls = Node2D.new()
+	_walls.name = &"Walls"
+	add_child(_walls)
 
 
 func setup(p_data: WorldData) -> void:
 	data = p_data
 	cells.clear()
+	for holder: Node2D in [_floors, _walls]:
+		for n: Node in holder.get_children():
+			holder.remove_child(n)
+			n.free()
+	_floor_chunks.clear()
+	_wall_chunks.clear()
 	var grid: PackedByteArray = data.layers[WorldData.Layer.WALL]
 	var floors: PackedByteArray = data.layers[WorldData.Layer.FLOOR_PIECE]
 	for i: int in grid.size():
 		if Walls.is_built_kind(grid[i] & Walls.KIND_MASK) or floors[i] != WorldData.FLOOR_PIECE_NONE:
-			cells[Vector2i(i % data.size.x, i / data.size.x)] = true
-	queue_redraw()
+			var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+			cells[c] = true
+			_chunks_for(c)
+
+
+## Audit 1211 #54: the square of Config.GROUND_QUADRANT x GROUND_QUADRANT tiles tile `c` lies in.
+static func square_of(c: Vector2i) -> Vector2i:
+	return Vector2i(floori(float(c.x) / Config.GROUND_QUADRANT), floori(float(c.y) / Config.GROUND_QUADRANT))
+
+
+## Audit 1211 #54: the floor and wall chunks of tile `c`'s square, made (and put in order: rows from the north) when not there yet.
+func _chunks_for(c: Vector2i) -> void:
+	var k: Vector2i = square_of(c)
+	if _floor_chunks.has(k):
+		return
+	for floors: bool in [true, false]:
+		var ch: Chunk = Chunk.new(self, k, floors)
+		var holder: Node2D = _floors if floors else _walls
+		var at: int = holder.get_child_count()
+		for i: int in holder.get_child_count():
+			var other: Chunk = holder.get_child(i) as Chunk
+			if other.key.y > k.y or (other.key.y == k.y and other.key.x > k.x):
+				at = i
+				break
+		holder.add_child(ch)
+		holder.move_child(ch, at)
+		if floors:
+			_floor_chunks[k] = ch
+		else:
+			_wall_chunks[k] = ch
 
 
 ## Whether tile `c` of `p_data` holds anything this view draws: a built wall or door, or (M7-rf) a floor piece.
@@ -78,37 +179,27 @@ static func is_built_tile(p_data: WorldData, c: Vector2i) -> bool:
 ## piece laid or taken up): what the data has now.
 ## M7-rf: also when the tile held the last built thing on the map (M7b redrew only while something stayed built or the tile
 ## was a wall, so the map's last piece taken down stayed drawn until the next build).
+## Audit 1211 #54: the chunks drawn again are those of the tiles whose picture the edit can change, where there are any: one column either
+## side and from the row above to two rows below (the neighbours' masks and corner dots, the face of the wall above and its neighbours' face
+## kinds, and the new set's floor edges, which read a wall's face two rows up: floor_mask). A dungeon wall mined far from any piece draws
+## nothing.
 func update_cell(c: Vector2i) -> void:
 	if data == null:
 		return
-	var had: bool = cells.has(c)
 	if is_built_tile(data, c):
 		cells[c] = true
+		_chunks_for(c)
 	else:
 		cells.erase(c)
-	if had or not cells.is_empty():
-		queue_redraw()  # the neighbours' masks, faces and dots follow (one draw of every built tile)
-
-
-func _draw() -> void:
-	draws += 1
-	if data == null:
-		return
-	var list: Array[Vector2i] = []
-	list.assign(cells.keys())
-	list.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	var tex: Texture2D = sheet()
-	for c: Vector2i in list:
-		if data.has_floor_piece(c):  # M7-rf: every floor piece first, those under a wall or door too
-			draw_texture_rect_region(tex, Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE)),
-				Rect2(fable_floor_rect(data, c) if ArtStyle.fable else floor_rect(c)))
-	for c2: Vector2i in list:
-		if not Walls.is_built(data, c2):
-			continue
-		for part: Array in wall_parts(data, c2):
-			var src: Rect2i = part[0]
-			var at: Vector2i = part[1]
-			draw_texture_rect_region(tex, Rect2(Vector2(at), Vector2(src.size)), Rect2(src))
+	var done: Dictionary[Vector2i, bool] = {}
+	for y: int in range(c.y - 1, c.y + 3):
+		for x: int in range(c.x - 1, c.x + 2):
+			var k: Vector2i = square_of(Vector2i(x, y))
+			if done.has(k) or not _floor_chunks.has(k):
+				continue
+			done[k] = true
+			_floor_chunks[k].queue_redraw()
+			_wall_chunks[k].queue_redraw()
 
 
 ## The current picture set's build sheet.

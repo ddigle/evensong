@@ -56,6 +56,7 @@ func run() -> Array[String]:
 	_check_floor_layer()
 	_check_floor_under_wall_on()
 	await _check_view()
+	await _check_view_chunks()
 	_check_fable_view()
 	await _check_main()
 	_check_session()
@@ -1427,6 +1428,116 @@ func _check_view() -> void:
 		"the post's node at its tile's bottom edge, among the entities (y-sorted)")
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(66, 52), 0))
 	check(not w.fixtures.light_nodes.has(Vector2i(66, 52)) and w.fixtures.verify()["mismatches"] == 0, "taken down: no light")
+
+
+## Audit 1211 #54: the built pieces are drawn in chunks of Config.GROUND_QUADRANT tiles, each its own canvas item lit by the world light (a
+## canvas item takes at most 15 lights: one item for every piece of the map left built floors and walls dark beside the torches past the
+## 15th, spike RESULTS §4, like the ground's quadrants). Every floor chunk is drawn below every wall chunk and the wall chunks go in rows from
+## the north, so whatever overlaps (a face hanging into the chunk below, onto its floor pieces) is drawn in the order the single item drew it;
+## an edit redraws only the chunks around it. Both picture sets.
+func _check_view_chunks() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		var d: WorldData = _plain(Vector2i(40, 30))
+		for y: int in range(3, 21):
+			for x: int in range(3, 27):
+				lay(d, Vector2i(x, y))
+		for x: int in range(2, 28):
+			put(d, Vector2i(x, 2), Walls.KIND_STONE)
+			put(d, Vector2i(x, 7), Walls.KIND_STONE if x != 12 else Walls.KIND_DOOR)  # its faces hang over rows 8-9: the next chunk row
+			put(d, Vector2i(x, 15), Walls.KIND_STONE if x != 20 else Walls.KIND_DOOR_OPEN)
+		for y: int in range(3, 22):
+			put(d, Vector2i(2, y), Walls.KIND_STONE)
+			put(d, Vector2i(27, y), Walls.KIND_STONE)
+		put(d, Vector2i(16, 6), Walls.KIND_STONE)  # a face over the border row's wall
+		var view: BuildView = BuildView.new()
+		add_node(view)
+		view.setup(d)
+		await await_frames(1)
+		var q: int = Config.GROUND_QUADRANT
+		var squares: Dictionary[Vector2i, bool] = {}
+		for c: Vector2i in view.cells:
+			squares[Vector2i(c.x / q, c.y / q)] = true
+		var items: Array[Node] = view.find_children("*", "Node2D", true, false)
+		var lit: int = 0
+		for n: Node in items:
+			lit += 1 if (n as Node2D).light_mask == Config.LIGHT_LAYER_WORLD else 0
+		if not check(items.size() >= squares.size() and lit == items.size(),
+				"fable=%s: the pieces of %d squares drawn by %d canvas items under the view (%d with the world light)" % [fable, squares.size(),
+				items.size(), lit]):
+			continue
+		# In draw order (tree order), what each chunk draws: its tiles only, and every overlapping pair as the single item drew it.
+		var drawn: Array[Array] = []
+		var stray: int = 0
+		var chunks: Array[Node] = []
+		for n2: Node in items:
+			if n2.has_method("parts"):
+				chunks.append(n2)
+		for ch: Node in chunks:
+			var key: Vector2i = ch.get("key")
+			var its: Array = ch.call("parts")
+			for part: Array in its:
+				var cell: Vector2i = part[2]
+				stray += 0 if Vector2i(cell.x / q, cell.y / q) == key else 1
+				drawn.append(part)
+		var before: Array[Array] = _single_item_parts(d)
+		var order: Dictionary[String, int] = {}
+		for i: int in drawn.size():
+			order["%s|%s" % [drawn[i][0], drawn[i][1]]] = i
+		var missing: int = 0
+		var swapped: int = 0
+		for i2: int in before.size():
+			if not order.has("%s|%s" % [before[i2][0], before[i2][1]]):
+				missing += 1
+				continue
+			for j: int in range(i2 + 1, before.size()):
+				var a2: Rect2 = before[i2][1]
+				var b2: Rect2 = before[j][1]
+				if a2.intersects(b2) and order.get("%s|%s" % [before[j][0], before[j][1]], -1) < order["%s|%s" % [before[i2][0], before[i2][1]]]:
+					swapped += 1
+		check(stray == 0 and missing == 0 and drawn.size() == before.size() and swapped == 0,
+			"fable=%s: %d parts in %d chunks, each its own square's (%d stray), all of the single item's (%d missing, %d vs %d), overlaps in its order (%d swapped)"
+			% [fable, drawn.size(), chunks.size(), stray, missing, drawn.size(), before.size(), swapped])
+		# One edit (a wall inside square (1, 1), away from its borders): only that square's chunks draw again.
+		var counts: Dictionary[Node, int] = {}
+		for ch2: Node in chunks:
+			counts[ch2] = ch2.get("draws")
+		put(d, Vector2i(12, 11), Walls.KIND_STONE)
+		view.update_cell(Vector2i(12, 11))
+		await await_frames(1)
+		var again: Array[Vector2i] = []
+		for ch3: Node in chunks:
+			var now: int = ch3.get("draws")
+			if now > counts[ch3]:
+				again.append(ch3.get("key"))
+		check(not again.is_empty() and again.all(func(k: Vector2i) -> bool: return k == Vector2i(1, 1)),
+			"fable=%s: one edit redraws only its square's chunks (%s)" % [fable, again])
+		view.get_parent().remove_child(view)
+		view.free()
+	ArtStyle.fable = was
+
+
+## What the single build item drew before the chunks, in its order ([sheet rect, world rect, tile]): every floor piece from the north, then
+## every built wall's parts from the north.
+static func _single_item_parts(d: WorldData) -> Array[Array]:
+	var list: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if BuildView.is_built_tile(d, Vector2i(x, y)):
+				list.append(Vector2i(x, y))
+	var out: Array[Array] = []
+	var t: int = Config.TILE
+	for c: Vector2i in list:
+		if d.has_floor_piece(c):
+			out.append([BuildView.fable_floor_rect(d, c) if ArtStyle.fable else BuildView.floor_rect(c), Rect2(Vector2(c * t), Vector2(t, t)), c])
+	for c2: Vector2i in list:
+		if Walls.is_built(d, c2):
+			for part: Array in BuildView.wall_parts(d, c2):
+				var src: Rect2i = part[0]
+				var at: Vector2i = part[1]
+				out.append([src, Rect2(Vector2(at), Vector2(src.size)), c2])
+	return out
 
 
 ## 2-3 (● R70, ArtStyle.fable): the new set's sheet: every part a wall, door or floor piece asks for lies on it and is drawn there; between
