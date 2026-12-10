@@ -89,6 +89,13 @@ func _check_generator() -> void:
 			check(ok, "seed %d village %s: a shrine on every zone's ash, on a free tile (%d of %d)" % [seed, village, spots.size(), w.ash_centres.size()])
 			put(w, SurfaceGen.ash_shrine_edits(spots))
 			check_eq(w.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), spots.size(), "seed %d: one-tile shrines put down" % seed)
+	# the entrance is never wholly inside the light's margin (without the village, the seeds where it was): it has a tile to take
+	var dead: PackedInt32Array = []
+	for seed: int in [1, 2, 45, 48, 51, 58, 110]:
+		var sp: CorruptionSpread = spread_on(seed)
+		if sp.sources[0].kind != CorruptionSpread.Kind.ENTRANCE or sp.candidates(sp.sources[0], CorruptionSpread.guard_zone(sp.data)).is_empty():
+			dead.append(seed)
+	check(dead.is_empty(), "the entrance has a tile its corruption may take (seeds without one: %s)" % dead)
 	# an old world's first solo load: no shrine by a saved body, on a spawn slot, or on the light's margin (an altar moved by a zone)
 	var o: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var plain: Array[Vector3i] = SurfaceGen.ash_shrine_spots(o, o.ash_centres)

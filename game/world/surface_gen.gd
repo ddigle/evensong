@@ -21,8 +21,8 @@ extends RefCounted
 ##      ENTRANCE_OFFSET_TILES from the altar footprint's top-left cell, or, if that spot is not clear,
 ##      the nearest clear one (rings of growing distance around it, row by row): every footprint cell
 ##      centre beyond the safe radius + 1 tile, the footprint and the tiles around it inside the map
-##      (2 tiles from the edge) with no gatherable, no placeable and no soil. Placed after step 4 and
-##      without random numbers, so the gatherables are where they were in M2b.
+##      (2 tiles from the edge) with no gatherable, no placeable and no soil, and a tile beside it its corruption may take (● §3.7: the
+##      entrance is a source; spreads_from). Placed after step 4 and without random numbers, so the gatherables are where they were in M2b.
 ##   6. Trees (M7b, PLACEABLE_TREE, ● game-concept §12 R37 one species; the rest PROVISIONAL Config "M7b"): Config.TREE_COUNT
 ##      trunk tiles on clean grass (tree_spot_ok: away from the light, the ash, the edges, the entrance, every gatherable and
 ##      placeable around the crown, and each other), from their own random stream (Config.TREE_SALT), after step 5, so
@@ -249,15 +249,29 @@ static func entrance_spot_ok(data: WorldData, rect: Rect2i) -> bool:
 static func _place_entrance(data: WorldData) -> void:
 	var want: Vector2i = data.altar_rect.position + Config.ENTRANCE_OFFSET_TILES
 	var reach: int = maxi(data.size.x, data.size.y)
-	for d: int in reach:
-		for y: int in range(want.y - d, want.y + d + 1):
-			for x: int in range(want.x - d, want.x + d + 1):
-				if maxi(absi(x - want.x), absi(y - want.y)) != d:
-					continue
-				var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ENTRANCE_FOOTPRINT)
-				if entrance_spot_ok(data, rect):
-					data.put_placeable(rect, WorldData.PLACEABLE_ENTRANCE)
-					return
+	var zone: SafeZone = CorruptionSpread.guard_zone(data)
+	for spreading: bool in [true, false]:  # a map too small for a spreading one still gets its entrance
+		for d: int in reach:
+			for y: int in range(want.y - d, want.y + d + 1):
+				for x: int in range(want.x - d, want.x + d + 1):
+					if maxi(absi(x - want.x), absi(y - want.y)) != d:
+						continue
+					var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ENTRANCE_FOOTPRINT)
+					if entrance_spot_ok(data, rect) and (not spreading or spreads_from(data, rect, zone)):
+						data.put_placeable(rect, WorldData.PLACEABLE_ENTRANCE)
+						return
+
+
+## Whether corruption can creep out of an entrance on footprint `rect`: a tile touching it (4 ways) that CorruptionSpread.open_tile allows
+## (`zone`: guard_zone, whose margin reaches farther out than entrance_spot_ok's distance from the light).
+static func spreads_from(data: WorldData, rect: Rect2i, zone: SafeZone) -> bool:
+	for x: int in range(rect.position.x, rect.end.x):
+		if CorruptionSpread.open_tile(data, Vector2i(x, rect.position.y - 1), zone) or CorruptionSpread.open_tile(data, Vector2i(x, rect.end.y), zone):
+			return true
+	for y: int in range(rect.position.y, rect.end.y):
+		if CorruptionSpread.open_tile(data, Vector2i(rect.position.x - 1, y), zone) or CorruptionSpread.open_tile(data, Vector2i(rect.end.x, y), zone):
+			return true
+	return false
 
 
 ## The dungeon entrance's footprint (empty rect when there is none).
