@@ -65,10 +65,10 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 | anvil | b24 | 0b5bbc72-4340-41f5-a8f0-80ecab52ee21 | a grey iron blacksmith's anvil on a wooden block, outlined |
 | relic_bench | c18 | c4bf333f-0ff5-4bef-b0a4-5b9fa30fe320 | a small dark wooden bench covered with an ivory cloth, a gold reliquary box and a lit candle on it, outlined |
 | storage_chest | b53 | 9fc85a20-e5d6-425c-b543-462af1fde150 | a wooden storage chest with iron bands and a gold lock, front view, outlined |
-| stone_wall | b55 | e4c3d17f-eacf-4891-ac85-99a8a5943de1 | a short section of grey stone brick wall, outlined |
-| door | a38 | 080313c0-4b00-489e-babd-38febbd2d668 | a wooden arched door with iron hinges set in a grey stone frame |
-| stone_floor | b41 | 0a9cee19-14ab-4e76-9c6c-68db7456daa6 | a square of grey flagstone floor seen from above, four slabs, outlined |
-| lantern (등불 기둥) | c26 | 5687428f-0dd1-4c6d-91a2-d05ef7a300ac | a street lantern on a wooden post with a bracket, warm light, outlined |
+| stone_wall (지금은 안 씀, 아래) | b55 | e4c3d17f-eacf-4891-ac85-99a8a5943de1 | a short section of grey stone brick wall, outlined |
+| door (지금은 안 씀, 아래) | a38 | 080313c0-4b00-489e-babd-38febbd2d668 | a wooden arched door with iron hinges set in a grey stone frame |
+| stone_floor (지금은 안 씀, 아래) | b41 | 0a9cee19-14ab-4e76-9c6c-68db7456daa6 | a square of grey flagstone floor seen from above, four slabs, outlined |
+| lantern (등불 기둥) (지금은 안 씀, 아래) | c26 | 5687428f-0dd1-4c6d-91a2-d05ef7a300ac | a street lantern on a wooden post with a bracket, warm light, outlined |
 | money | a41 | 1f324602-d5b8-4cc0-a813-282a87b43525 | a silver coin with a small gold flame stamped on it |
 | meat | b46 | f8020613-ced3-4ad1-918f-6d14ad9f79ad | a raw meat haunch on a bone, outlined |
 | snare | c16 | 686ddb45-a469-4bba-94a7-2366b7319345 | a hunter's snare: a ring of twisted rope and a wooden toggle, outlined |
@@ -77,6 +77,8 @@ a는 아이템마다 한 칸 + 어려운 것 둘째 칸, b는 모두 "outlined"�
 생성하지 않은 16종:
 - 버섯 5·돌 6(`mushroom_*`, `stone_*`): 2-2b의 채집물 그림 `game/art/fable/item_<id>_f01.png`을 바이트 그대로(기존 세트처럼 바닥 그림 = 아이콘). 약초 셋은 바닥 그림이 자라는 포기라 떨어진 것과 구별되게 딴 줄기를 따로 그렸고 잎·꽃 색을 포기에 맞췄다
 - 1단계 무기 5종(`*_t1`): 기본 무기 아이콘에서 build.py `tier1()`이 만든다. 나무를 쇠 회색으로, 쇠를 한 단계 밝게, 왼쪽 위에 금 마름모 표식(5x5, 기존 세트의 금 표식 자리). 성광은 나무·쇠가 없어 금빛만 한 단계 밝게
+
+건설 조각 4종(`stone_wall`, `door`, `stone_floor`, `lantern`)은 2026-12-11에 놓이는 그림과 같은 색으로 다시 찍은 `../../04-env/fable-stations/icon_<id>_f01.png`으로 바꿨다(생성 없음, 그 폴더의 `src/icons.py`). `contact_f01.png`과 `ingame_*`은 바꾸기 전 그림이다
 
 ## 3. build.py가 고친 것
 
