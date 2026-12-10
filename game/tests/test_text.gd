@@ -324,6 +324,31 @@ func _check_hud() -> void:
 	p.skills_on = false
 	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	check(hud.card_now() == null, "no skill row, no skill card")
+	# Playtest 12-11 (dungeon2-8): the anvil's whole list ends over the skill row's bar and counts the rows past its ends.
+	var anvil: Crafting.StationAt = Crafting.StationAt.new()
+	anvil.kind = Crafting.ANVIL
+	anvil.rect = Rect2i(10, 10, 2, 1)
+	var cp: CraftingPanel = hud.crafting
+	var anvil_rows: Array[Crafting.Recipe] = []
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
+		if not r.is_repair():
+			anvil_rows.append(r)
+	var bar_frame: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1
+	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
+	check(tall.end.y <= bar_frame, "the anvil's %d rows end over the skill row's bar: %d <= %d" % [anvil_rows.size(), tall.end.y, bar_frame])
+	check(CraftingPanel.rows_fit(VIEW, anvil_rows.size()) < anvil_rows.size(), "not all of them fit at 480x270")
+	cp.open_for(anvil, p.inventory, "miner")
+	cp.recipes.clear()
+	while cp.recipes.size() <= CraftingPanel.rows_fit(view):  # this test's view may be taller: the list made longer than it
+		cp.recipes.append_array(anvil_rows)
+	cp.move_selection(0)
+	var shown: int = cp.fit()
+	check(cp.panel_rect().end.y <= Hud.skill_bar_rect(p.inventory.hotbar_size, view).position.y - 1, "here too")
+	check_eq(cp.rows_past(), Vector2i(0, cp.recipes.size() - shown), "on the first row the rows below are counted")
+	cp.move_selection(-1)
+	check(cp.in_view(cp.recipes.size() - 1) and cp.rows_past() == Vector2i(cp.recipes.size() - shown, 0), "on the last, the rows above")
+	check(cp.row_rect(cp.recipes.size() - 1).end.y + 1 + UiText.LINE <= cp.panel_rect().end.y, "the count's line is under the last row")
+	cp.close()
 
 
 # --- the keys ----------------------------------------------------------------------------------------------------------------
