@@ -62,6 +62,8 @@ var creatures: Dictionary[int, CreatureView] = {}
 var boss_view: BossFightView = null
 ## 2-3: the heretic kinds' bolts, flasks, burning ground and telegraphs (an arena with kinds on: offline).
 var kinds_view: HereticKindsView = null
+## 2-3: what is heard of this arena (core/sfx_ears.gd).
+var ears: SfxEars = SfxEars.new()
 var _bars: Dictionary[int, Node2D] = {}
 var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
@@ -159,6 +161,7 @@ static var _zone: Dictionary[String, ImageTexture] = {}
 
 func setup(p_arena: Arena, p_entities: Node2D) -> void:
 	clear()
+	ears = SfxEars.new()
 	arena = p_arena
 	entities = p_entities
 	if arena != null and arena.herd != null:
@@ -258,6 +261,7 @@ func sync(players: Array[Player] = []) -> void:
 			kinds_view = HereticKindsView.new()  # 2-3
 			kinds_view.setup(arena, entities, _ground_layer())
 		kinds_view.sync()
+	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 
 
 ## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too).

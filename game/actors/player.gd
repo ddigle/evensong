@@ -245,6 +245,7 @@ var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
 var _snd_dash: bool = false
+var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
 ## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
@@ -1069,12 +1070,16 @@ func _sounds() -> void:
 			Sfx.play(&"death", sim_position)
 		elif vitals.hp < _snd_hp:
 			Sfx.play(&"hurt", sim_position)
+		elif vitals.life != _snd_life:
+			Sfx.play(&"revive", sim_position)  # 2-3: up again, revived or at the altar
+		if channel_tick > 0 and not _snd_channel:
+			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt, downed)
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
-			var ev: StringName = Sfx.action_event(action_anim)
+			var ev: StringName = Sfx.action_event(action_anim, action_item, _tool_bites())
 			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:
@@ -1093,9 +1098,22 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_dash = vitals.dashing()
+	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim
 	_snd_tick = action_tick
 	_snd_at = sim_position
+
+
+## 2-3 (Sfx): the pickaxe or the axe in this action meets a wall or a tree (a swing at nothing is only heard in the air). Another machine's
+## player (no item known here) always counts as meeting it.
+func _tool_bites() -> bool:
+	if data == null or action_item.is_empty():
+		return true
+	if Gear.base(action_item) == Mining.PICKAXE:
+		return Combat.is_mining_swing(data, action_item, action_cell)
+	if Gear.base(action_item) == Forest.AXE:
+		return Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty()
+	return true
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a

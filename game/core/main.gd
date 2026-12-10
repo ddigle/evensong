@@ -296,6 +296,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
+	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
@@ -1030,6 +1031,8 @@ func drop_selected() -> void:
 func _apply_offline(o: WorldItems.Outcome, what: String, cell: Vector2i) -> void:
 	if not o.ok():
 		print("EVENSONG_ITEMS %s refused at=%d,%d: %s" % [what, cell.x, cell.y, o.why])
+		if o.why != WorldItems.WHY_NOTHING:
+			Sfx.refuse()  # 2-3
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		current_world().apply_edit(e)
@@ -1882,6 +1885,8 @@ func demolish() -> void:
 		_other_players())
 	if not o.ok():
 		print("EVENSONG_BUILD demolish refused at=%d,%d: %s" % [cell.x, cell.y, o.why])
+		if o.why != Building.WHY_NOT_BUILT:
+			Sfx.refuse()  # 2-3
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
@@ -1894,6 +1899,7 @@ func toggle_door(cell: Vector2i) -> void:
 	var o: WorldItems.Outcome = Building.toggle_door(w.data, player.sim_position, cell, _other_bodies(), _other_players())
 	if not o.ok():
 		print("EVENSONG_BUILD door refused at=%d,%d: %s" % [cell.x, cell.y, o.why])
+		Sfx.refuse()  # 2-3
 		return
 	for e: EditLog.WorldEdit in o.edits:
 		w.apply_edit(e)
@@ -2330,6 +2336,8 @@ func craft_row(i: int) -> void:
 	hud.crafting.selected = i
 	if _in_session():
 		net.queue_op(craft_request(Crafting.index_of(r.id)))
+		if not Crafting.refusal(r, player.class_id(), player.inventory, world_progress()).is_empty():
+			Sfx.refuse()  # 2-3: a dimmed row, as this machine has it (the host decides)
 		print("EVENSONG_CRAFT request recipe=%s" % r.id)
 		return
 	var o: Crafting.Outcome = Crafting.craft(r, player.class_id(), player.inventory, world_progress())
@@ -2345,6 +2353,7 @@ func craft_row(i: int) -> void:
 		print("EVENSONG_CRAFT made recipe=%s item=%s count=%d grade=%s" % [r.id, o.item, o.count, ItemDB.GRADE_NAMES[o.grade]])
 	else:
 		print("EVENSONG_CRAFT refused recipe=%s: %s" % [r.id, o.why])
+		Sfx.refuse()  # 2-3
 	hud.crafting.refresh()
 
 
@@ -2418,6 +2427,7 @@ func equip_armor(slot: int) -> void:
 			player.inventory.armor.max_durability()])
 	else:
 		print("EVENSONG_GEAR equip refused: %s" % why)
+		Sfx.refuse()  # 2-3
 
 
 ## A click on the armour slot of the open inventory: take the worn armour off (Gear.unequip).
@@ -2526,6 +2536,8 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 		print("EVENSONG_CHEST %s item=%s count=%d left=%d" % [what, m.item, m.count, m.left])
 	else:
 		print("EVENSONG_CHEST %s refused: %s" % [what, m.why])
+		if m.why != Storage.WHY_EMPTY:
+			Sfx.refuse()  # 2-3
 
 
 func _chest_input(event: InputEvent) -> void:
@@ -2865,6 +2877,7 @@ static func show_prayer_mark(pr: Prayer, q: Player, on: bool, local: Player) -> 
 func _praying_refuses(what: String) -> bool:
 	if player != null and is_instance_valid(player) and player.prayer_role == Prayer.Role.PRAYING:
 		print("EVENSONG_PRAYER refused %s who=%s: %s" % [what, player.name, Skills.WHY_PRAYING])
+		Sfx.refuse()  # 2-3
 		return true
 	return false
 
@@ -2985,6 +2998,8 @@ func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Pl
 		w = current_world()
 	if not r.ok():
 		print("EVENSONG_FARM %s refused at=%d,%d class=%s: %s" % [what, cell.x, cell.y, p.class_id(), r.why])
+		if what == "plant":
+			Sfx.refuse()  # 2-3: a click (the tools' swings are heard already)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -3211,6 +3226,7 @@ func place_altar(p: Player, cell: Vector2i) -> String:
 	var why: String = AltarMove.place_refusal(w.data, rect, altar_bodies(w.map_id), heretics_on(w.map_id))
 	if not why.is_empty():
 		print("EVENSONG_ALTAR place refused at=%d,%d who=%s: %s" % [rect.position.x, rect.position.y, p.name, why])
+		Sfx.refuse()  # 2-3
 		return why
 	_put_altar(w, p, rect, "placed")
 	return ""

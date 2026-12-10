@@ -195,9 +195,12 @@ var _held_name: String = ""
 var _held_until: int = 0
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
-## 2-1a (Sfx): items held in all and whether a panel was open, as the sounds last saw them (-1: not yet).
-var _snd_items: int = -1
-var _snd_panel: bool = false
+## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
+## 1 any, 2 the chest).
+var _snd_items: Dictionary[StringName, int] = {}
+var _snd_bag: Inventory = null
+var _snd_worn: StringName = &""
+var _snd_panel: int = 0
 
 
 func _init() -> void:
@@ -335,22 +338,32 @@ func _text_key() -> String:
 	return "%s|%d|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, now / 50 if anim else 0]
 
 
-## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
+## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
+## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off.
 func _sounds() -> void:
-	var panel: bool = open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open()
+	var panel: int = 2 if chest.is_open() else int(open or crafting.is_open() or shop.is_open() or collection.is_open())
 	if panel != _snd_panel:
-		Sfx.ui(&"open" if panel else &"close")
+		if panel == 2 or _snd_panel == 2:
+			Sfx.ui(&"chest_open" if panel == 2 else &"chest_close")
+		else:
+			Sfx.ui(&"open" if panel == 1 else &"close")
 		_snd_panel = panel
 	if inventory == null:
 		return
-	var items: int = 0
+	var items: Dictionary[StringName, int] = {}
 	for i: int in inventory.size():
 		var s: ItemStack = inventory.stack_at(i)
-		items += s.count if s != null else 0
-	if _snd_items >= 0 and shop.is_open() and items != _snd_items:
-		Sfx.ui(&"coins")  # a buy or a sell (money is an item)
-	elif _snd_items >= 0 and items > _snd_items:
-		Sfx.ui(&"pickup")
+		if s != null:
+			items[s.id] = items.get(s.id, 0) + s.count
+	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	if _snd_bag == inventory:
+		if worn != _snd_worn:
+			Sfx.ui(&"equip")
+		elif items != _snd_items:
+			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+	_snd_bag = inventory
+	_snd_worn = worn
 	_snd_items = items
 
 

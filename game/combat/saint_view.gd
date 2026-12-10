@@ -269,15 +269,18 @@ static func show_rise(n: Node2D, f: BossFight.Flash) -> bool:
 	return i < SaintArt.fx_frames(SaintArt.RISE)
 
 
-## The sounds of what its blows did since the last sync (view only, the CC0 set's events) and the slam's shake near the local player.
+## BossFight.Flash.what -> its sound.
+const FLASH_SOUNDS: Dictionary[StringName, StringName] = {&"slam": &"saint_slam", &"rise": &"root_rise", &"land": &"pool_land"}
+
+
+## The sounds of what its blows did since the last sync (view only; its warnings, waking and phase: SfxEars) and the slam's shake near the
+## local player. Several circles landing on one tick are one sound (Sfx).
 func hear(fight: BossFight) -> void:
 	var last: int = _heard
-	var landed: bool = false  # several circles land on one tick: one sound
 	for f: BossFight.Flash in fight.flashes:
 		if f.id > _heard and is_visible_in_tree():
-			if f.what == &"slam" or not landed:
-				Sfx.play(&"death" if f.what == &"slam" else &"hoe", f.pos)
-			landed = landed or f.what != &"slam"
+			var ev: StringName = FLASH_SOUNDS.get(f.what, &"")
+			Sfx.play(ev, f.pos)
 			var me: Player = Feel.local_player()
 			if f.what == &"slam" and me != null and me.sim_position.distance_to(f.pos) <= Config.SHAKE_NEAR_PX:
 				PlayerCamera.add_trauma(Config.SHAKE_HURT)
@@ -285,6 +288,6 @@ func hear(fight: BossFight) -> void:
 	for m: BossFight.Beam in fight.beams:
 		if m.struck and m.id > _heard:
 			if is_visible_in_tree() and m.id == fight.beams[0].id:
-				Sfx.play(&"magic", m.from)
+				Sfx.play(&"saint_light", m.from)
 			last = maxi(last, m.id)
 	_heard = last

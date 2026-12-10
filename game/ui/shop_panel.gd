@@ -167,6 +167,7 @@ func flash(why: String, entry: int, slot: int) -> void:
 	flash_entry = entry
 	flash_slot = slot
 	flash_left = FLASH_FRAMES
+	Sfx.refuse()  # 2-3
 	queue_redraw()
 
 
