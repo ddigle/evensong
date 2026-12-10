@@ -1,12 +1,12 @@
 # 2-3 새 화풍(● R70) 제단·던전 입구·작물 그림 만들기. 입력은 이 폴더(src/)의 PixelLab 결과(id는 ../prompts.md), 출력은 ../ 의 PNG.
-# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py [altar|entrance|crops|compare|all] [--copy]
-# --copy: 게임 파일(GAME_FILES)을 바이트 그대로 game/art/fable/로 복사한다(test_actors가 md5를 비교). compare는 비교 그림만 만든다.
+# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py [altar|raise|tiers|entrance|crops|compare|all] [--copy]
+# --copy: 게임 파일(GAME_FILES)을 바이트 그대로 game/art/fable/로 복사한다(test_actors가 md5를 비교). compare와 tiers는 비교 그림만 만든다.
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
-"""Build the fable altar (tier 0 / 1, lit / unlit), the dungeon entrance and its ash decal, and the crop sheets (dry / wet)."""
-import random, shutil, sys
+"""Build the fable altar (tier 0 / 1 / 2, lit / unlit) and its raise flare, the dungeon entrance and its ash decal, and the crop sheets (dry / wet)."""
+import json, random, shutil, sys
 from collections import Counter
 from pathlib import Path
 from PIL import Image
@@ -16,7 +16,8 @@ OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable"
 REF = OUT.parent / "fable-draft" / "village_front_v01.png"
-GAME_FILES = ["altar_f01.png", "altar_f01_unlit.png", "altar_up1_f01.png", "altar_up1_f01_unlit.png", "entrance_f01.png",
+GAME_FILES = ["altar_f01.png", "altar_f01_unlit.png", "altar_up1_f01.png", "altar_up1_f01_unlit.png", "altar_up2_f01.png",
+              "altar_up2_f01_unlit.png", "altar_raise_f01.png", "entrance_f01.png",
               "entrance_debris_f01.png", "crops_f01_sheet.png", "crops_f01_sheet_wet.png"]
 
 OUTLINE = (25, 16, 15)     # the north star's outline (#19100f)
@@ -722,6 +723,112 @@ def compare():
 
 
 # ======================================================================================================================
+# The flare when the altar is raised (R79): a one-shot strip over tier 2's picture. PixelLab vfx_workbench (raise_raw/recipe.json), exported in
+# two pieces on a 144 x 176 canvas whose centre is the altar footprint's centre: behind.png (the ground ring) and front.png (the rest).
+# The ring lies on the ground, so it is cut where tier 2's picture stands; the pieces then make one strip, the frames in one row.
+RAISE_RAW = SRC / "raise_raw"
+FOOT_C = (24, 24)  # the footprint's centre from its top-left (3 x 3 tiles of 16)
+
+
+def up2_in_cell(cell):
+    """Tier 2's top-left in a flare cell."""
+    return cell[0] // 2 - FOOT_C[0] - UP2_BODY[0], cell[1] // 2 - FOOT_C[1] - UP2_BODY[1]
+
+
+def raise_frames():
+    meta = json.loads((RAISE_RAW / "manifest.json").read_text(encoding="utf-8"))
+    cell = (meta["canvas"]["w"], meta["canvas"]["h"])
+    assert (meta["anchor"]["x"], meta["anchor"]["y"]) == (cell[0] // 2, cell[1] // 2)
+    altar2 = Image.new("RGBA", cell)
+    altar2.alpha_composite(Image.open(OUT / "altar_up2_f01.png").convert("RGBA"), up2_in_cell(cell))
+    frames = [Image.new("RGBA", cell) for _ in range(meta["frames"])]
+    clips = {c["name"]: c for c in meta["clips"]}
+    for name in ("behind", "front"):
+        c = clips[name]
+        sheet = Image.open(RAISE_RAW / c["sheets"][0]["file"]).convert("RGBA")
+        w, h, cols = c["frame"]["w"], c["frame"]["h"], c["sheets"][0]["columns"]
+        at = (cell[0] // 2 + c["offset"]["x"], cell[1] // 2 + c["offset"]["y"])
+        for i in range(c["frames"]):
+            piece = Image.new("RGBA", cell)
+            piece.paste(sheet.crop((i % cols * w, i // cols * h, i % cols * w + w, i // cols * h + h)), at)
+            if name == "behind":
+                piece.paste((0, 0, 0, 0), (0, 0), altar2.getchannel("A"))
+            frames[c["start_frame"] + i].alpha_composite(piece)
+    return frames, meta["fps"]
+
+
+def raise_flare():
+    frames, fps = raise_frames()
+    w, h = frames[0].size
+    strip = Image.new("RGBA", (w * len(frames), h))
+    for i, f in enumerate(frames):
+        assert f.getbbox(), ("an empty frame", i)
+        strip.paste(f, (i * w, 0))
+    assert set(strip.getchannel("A").get_flattened_data()) == {0, 255}
+    save(strip, "altar_raise_f01.png")
+    print("raise:", len(frames), "frames", (w, h), fps, "fps, tier 2's picture at", up2_in_cell((w, h)), "in the cell")
+
+
+# The tiers side by side (not a game file), all on the fable grass: tiers 0 / 1 / 2 lit, 2 unlit, 2 with five lamps; a body standing right
+# behind tiers 1 and 2 at five places (how much each hides); the flare over tier 2. Each band at 1x, then enlarged.
+BEHIND_AT = (-16, -8, 0, 8, 16)  # px from the altar's middle
+
+
+def tiers():
+    def load(name):
+        return Image.open(OUT / name).convert("RGBA")
+
+    lit = [load("altar_f01.png"), load("altar_up1_f01.png"), load("altar_up2_f01.png")]
+    unlit2 = load("altar_up2_f01_unlit.png")
+    at = [(0, 0), (-UP_BODY[0], -UP_BODY[1]), (-UP2_BODY[0], -UP2_BODY[1])]  # the picture from the footprint's top-left
+    grass = "tiles_grass_var_1_f01.png"
+    body = Image.open(GAME / "body_f01_idle.png").convert("RGBA").crop((0, 0, 32, 32))
+    foot = (12, 40)
+
+    def panel(pic, shift, who=None):
+        g = ground(72, 104, grass)
+        if who is not None:  # the feet 1 px north of the footprint (y-sorted behind the altar)
+            g.alpha_composite(body, (foot[0] + FOOT_C[0] + who - 16, foot[1] - 1 - 32))
+        g.alpha_composite(pic, (foot[0] + shift[0], foot[1] + shift[1]))
+        return g
+
+    def hidden(pic, shift, who):
+        n = k = 0
+        for y in range(32):
+            for x in range(32):
+                if body.getpixel((x, y))[3]:
+                    n += 1
+                    px, py = FOOT_C[0] + who - 16 + x - shift[0], y - 33 - shift[1]
+                    k += 0 <= px < pic.width and 0 <= py < pic.height and pic.getpixel((px, py))[3] > 0
+        return round(100 * k / n)
+
+    bands = [[panel(p, s) for p, s in zip(lit, at)] + [panel(unlit2, at[2]), panel(lamps_lit(lit[2], unlit2, 5, UP2_BODY), at[2])]]
+    for t in (1, 2):
+        print("tier", t, "hides of a body right behind it, % at", BEHIND_AT, [hidden(lit[t], at[t], who) for who in BEHIND_AT])
+        bands.append([panel(lit[t], at[t], who) for who in BEHIND_AT])
+    frames, _ = raise_frames()
+    w, h = frames[0].size
+    flare = []
+    for f in frames:
+        g = ground(w, h, grass)
+        g.alpha_composite(lit[2], up2_in_cell((w, h)))
+        g.alpha_composite(f)
+        flare.append(g.crop((0, 0, w, 152)))
+    bands += [flare[:5], flare[5:]]
+    rows = [(b, k) for b in bands for k in (1, 3 if b[0].width < 100 else 2)]
+    out = Image.new("RGBA", (max(sum(p.width * k + 4 for p in b) for b, k in rows) + 4,
+                             sum(b[0].height * k + 4 for b, k in rows) + 4), (34, 30, 26, 255))
+    y = 4
+    for b, k in rows:
+        x = 4
+        for p in b:
+            out.paste(p.resize((p.width * k, p.height * k), Image.NEAREST), (x, y))
+            x += p.width * k + 4
+        y += b[0].height * k + 4
+    save(out, "tiers_f01.png")
+
+
+# ======================================================================================================================
 def copy():
     GAME.mkdir(parents=True, exist_ok=True)
     for name in GAME_FILES:
@@ -733,6 +840,10 @@ if __name__ == "__main__":
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
     if what in ("altar", "all"):
         altar()
+    if what in ("altar", "raise", "all"):  # the flare's ring is cut by tier 2's picture
+        raise_flare()
+    if what in ("altar", "raise", "tiers", "all"):
+        tiers()
     if what in ("entrance", "all"):
         entrance()
     if what in ("crops", "all"):
