@@ -1054,7 +1054,7 @@ func _draw_vitals() -> void:
 		var at: Vector2i = effect_icon_at(i)
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_bar(player, kinds[i])
-		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, -1), effect_words(player, kinds[i]))
+		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, (EffectMarks.size() - 9) / 2), effect_words(player, kinds[i]))
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
