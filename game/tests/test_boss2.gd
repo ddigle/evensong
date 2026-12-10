@@ -1,21 +1,60 @@
 extends "res://tests/base_test.gd"
-## 2-3 (● gameplay-design §9 "보스 2 타락한 성자", R77): the corrupted saint's rules.
+## 2-3, boss 2 the corrupted saint (● gameplay-design §9 R77; every number PROVISIONAL, Config.BOSS2 / BOSS2_ATTACKS): the leader's fight byte for
+## byte as before it, the saint's room and pillars from the seed (a dug-into room too), each attack's telegraph, what it hits and misses, + and x
+## in turn, beams stopped by a pillar, the pools, their cap and the half damage on every damage path until a pool is cleared or left, phase 2's call
+## and its roots' pools, the clean-up (reset, going home, the map emptied, its death: nothing bursts), the relic and its flag, the second
+## entrance's spread stopping, the file (formats 1 to 4 read, 5 written, a session's host writes it back, a session has none), the offline game
+## (--boss2) and the pictures' contract (saint_f01, once the files are there).
 
 const B := preload("res://tests/test_boss.gd")
+const D2 := preload("res://tests/test_dungeon2.gd")
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const SpreadTest := preload("res://tests/test_spread.gd")
+const NetSavesTest := preload("res://tests/test_net_saves.gd")
+const NetCombatTest := preload("res://tests/test_net_combat.gd")
 ## The heretic leader's fight of leader_trace() as the build before this piece ran it (recorded on main 6df28cc + r77_world.evw): its wire
 ## events' bytes, its notes, its random stream and its file section.
 const LEADER_GOLDEN: String = "be82e04452fec5b0c6ebbe3c282f00fe"
+## A format 4 world of the build before this piece (seed 7, tier 1, silver mined, tunnels dug into the saint's room, a hurt bloated one).
+const FIXTURE_V4: String = "res://tests/fixtures/saves/r77_world.evw"
+const SCATTER: int = BossSim.Attack.SCATTER
+const CROSS: int = BossSim.Attack.CROSS
+const SLAM: int = BossSim.Attack.SLAM
 
 var _nodes: Array[Node] = []
+var _dir: String = ""
 
 
 func run() -> Array[String]:
+	_dir = OS.get_temp_dir().path_join("evensong_test_boss2_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	DirAccess.make_dir_recursive_absolute(_dir)
 	check_eq(leader_trace(), LEADER_GOLDEN, "the leader fight is byte for byte the one before this piece")
+	_check_tables()
+	_check_room()
+	_check_scatter()
+	_check_cross()
+	_check_slam()
+	_check_choice()
+	_check_ward()
+	_check_cap()
+	_check_phase2()
+	_check_clean_up()
+	_check_kill()
+	_check_spread()
+	_check_file()
+	_check_session()
+	await _check_main()
+	await _check_old_world()
+	_check_view()
+	_check_art()
+	SaveWorldTest._remove_dir(_dir)
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
 	return failures
 
+
+# --- helpers ---------------------------------------------------------------------------------------------------------
 
 func player(d: WorldData, class_id: String, at: Vector2) -> Player:
 	var p: Player = Player.new()
@@ -24,6 +63,45 @@ func player(d: WorldData, class_id: String, at: Vector2) -> Player:
 	p.potions_on = true
 	_nodes.append(p)
 	return p
+
+
+## A second-dungeon kind of map (open floor) with the saint in test_boss's room.
+static func saint_on(pillars: Array[Vector2i] = []) -> Arena:
+	var d: WorldData = B.open_dungeon()
+	d.map_id = Config.MAP_DUNGEON2
+	d.progress = WorldProgress.new()
+	var a: Arena = Arena.new()
+	a.setup(d, 1)
+	a.spawning = false
+	a.threat_on = true
+	a.kinds_on = true
+	a.boss = BossFight.new()
+	a.boss.setup_saint_with(a, B.test_room(pillars), 1)
+	return a
+
+
+## Attack `a` from the start to `ticks` later, the saint doing nothing else (no new attack: `recover` long).
+func attack(a: Arena, what: int, at: Player, party: Array[Player], ticks: int) -> void:
+	a.boss.wake(party)
+	a.boss.sim.recover = 9999
+	a.boss.begin_attack(what, at, party)
+	a.boss.sim.recover = 9999
+	B.run_world(a, party, ticks)
+	a.boss.sim.recover = 9999
+
+
+static func whole(p: Player) -> void:
+	p.vitals.hp = Config.PLAYER_HP_MAX
+	p.vitals.invuln_ticks = 0
+	p.vitals.hurt_ticks = 0
+
+
+static func lost(p: Player) -> int:
+	return Config.PLAYER_HP_MAX - p.vitals.hp
+
+
+static func pool_at(a: Arena, at: Vector2, saint: bool = true) -> void:
+	a.add_pool(at, 22.0, 360, 30, 4, saint)
 
 
 ## A whole logged fight with the leader: a paladin circling it and a miner beside it, a pillar broken, the phase 2 call, a reset, a kill.
@@ -63,3 +141,755 @@ func leader_trace() -> String:
 			out.append_array(WorldSave._boss_bytes(a.boss))
 	out.append_array("\n".join(a.boss.take_events()).to_utf8_buffer())
 	return WorldSnapshot.md5(out).hex_encode()
+
+
+# --- the numbers and the room ------------------------------------------------------------------------------------------------
+
+func _check_tables() -> void:
+	check(BossSim.Attack.BURN == 3 and SCATTER == 4 and BossSim.Anim.CAST == 5 and BossSim.Anim.SCATTER == 6,
+		"the saint's attacks and sheets are appended: the leader's keep their numbers")
+	var missing: PackedStringArray = []
+	for key: String in Config.BOSS:
+		if key != "phase2_bolts" and not Config.BOSS2.has(key):
+			missing.append(key)
+	check(missing.is_empty(), "BOSS2 has BOSS's keys: %s" % ", ".join(missing))
+	var bloated: Dictionary = Config.HERETIC_KINDS[&"bloated"]
+	for keys: Array in [["radius_px", "pool_radius_px"], ["pool_ticks", "pool_ticks"], ["pool_interval", "pool_interval"], ["pool_damage", "pool_damage"]]:
+		check_eq(BossSim.attack_num(SCATTER, str(keys[0])), float(str(bloated[keys[1]])), "its pools are the bloated one's: %s" % keys[1])
+	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == 16, "the leader's HP and the wire's version as before")
+
+
+func _check_room() -> void:
+	var counts: Dictionary[int, int] = {}
+	for s: int in range(1, 21):
+		var r: BossRoom.Layout = BossRoom.for_saint(s)
+		var d: WorldData = DungeonGen.generate2(s)
+		counts[r.pillars.size()] = counts.get(r.pillars.size(), 0) + 1
+		if r.room != DungeonGen.boss2_room(s) or r.pillars.size() < roundi(Config.BOSS_PILLARS["min_count"]) \
+				or not Movement.can_stand(d, r.home_feet()) or r.doors.is_empty():
+			fail("seed %d: %s" % [s, r.describe()])
+	note("the saint's pillars on seeds 1..20: %s" % counts)
+	# a room dug into since: the saint and the same pillars
+	var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_V4))
+	if not check(old.ok(), "the format 4 world reads: %s" % old.error):
+		return
+	var dug: WorldData = old.maps[Config.MAP_DUNGEON2]
+	check(dug.content_hash() != DungeonGen.generate2(old.world_seed).content_hash(), "its second dungeon was dug")
+	var a: Arena = Arena.new()
+	a.setup(dug, old.world_seed)
+	a.boss = BossFight.new()
+	a.boss.setup_saint(a, old.world_seed)
+	var tiles: Array[Vector2i] = []
+	for p: BossFight.Pillar in a.boss.pillars:
+		tiles.append(p.tile)
+		check(Movement.is_blocked(dug, p.tile), "a pillar stands")
+	check(a.boss.sim != null and tiles == BossRoom.for_saint(old.world_seed).pillars, "the saint and its pillars as the seed has them")
+	var home: Vector2i = a.boss.room.home_tile
+	dug.set_value(WorldData.Layer.PLACEABLE, home, WorldData.PLACEABLE_ANVIL)
+	a.boss.setup_saint(a, old.world_seed)
+	check(Movement.can_stand(dug, a.boss.sim.home) and a.boss.room.holds(a.boss.sim.home)
+		and a.boss.sim.home.distance_to(a.boss.room.home_feet()) < Config.TILE * 2.0, "an anvil on its home tile: it sleeps right beside")
+
+
+# --- the attacks -------------------------------------------------------------------------------------------------------------
+
+func _check_scatter() -> void:
+	var a: Arena = saint_on()
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(70, 0)))
+	var party: Array[Player] = [p]
+	var tele: int = BossSim.attack_int(SCATTER, "telegraph")
+	attack(a, SCATTER, p, party, tele - 1)
+	var f: BossFight = a.boss
+	check(f.circles.size() == 3 and f.circles[0].pos == p.sim_position, "three circles, the first under its target")
+	for i: int in f.circles.size():
+		for j: int in i:
+			check(f.circles[i].pos.distance_to(f.circles[j].pos) >= BossSim.attack_num(SCATTER, "gap_px") and f.room.holds(f.circles[i].pos),
+				"apart, on its room's floor")
+	check(lost(p) == 0 and a.pools.is_empty(), "nothing before it lands")
+	check(f.sim.state == BossSim.State.CHASE, "it glides on while they fall")
+	var spots: Array[Vector2] = [f.circles[0].pos, f.circles[1].pos, f.circles[2].pos]
+	B.run_world(a, party, 1)
+	check_eq(lost(p), BossSim.attack_int(SCATTER, "damage"), "landing: its damage")
+	check(f.circles.is_empty() and a.pools.size() == 3 and a.saint_pools() == 3, "and a pool under each circle")
+	var lie: bool = true
+	for i: int in 3:
+		lie = lie and a.pools[i].pos == spots[i] and a.pools[i].radius == 22.0 and a.pools[i].damage == 4
+	check(lie and a.data.pools.size() == 3, "where they were, as the purification sees them")
+	whole(p)
+	B.run_world(a, party, BossSim.attack_int(SCATTER, "pool_interval") - 2)  # the landing tick is its first
+	check_eq(lost(p), 0, "no pulse in the first interval")
+	B.run_world(a, party, 1)
+	check_eq(lost(p), 4, "then its pulse on who stands in it")
+	p.sim_position = B.near_home(a, Vector2(150, 100))
+	B.run_world(a, party, BossSim.attack_int(SCATTER, "pool_ticks"))
+	check(a.pools.is_empty(), "the pools end by themselves")
+	# out of the circle
+	whole(p)
+	attack(a, SCATTER, p, party, tele - 1)
+	p.sim_position = f.circles[0].pos + Vector2(0, 22.5)
+	var clear: bool = f.circles[1].pos.distance_to(p.sim_position) > 22.0 and f.circles[2].pos.distance_to(p.sim_position) > 22.0
+	B.run_world(a, party, 1)
+	check(lost(p) == 0 or not clear, "a step out of it: nothing")
+	# phase 2, two players: five circles, one under each
+	var q: Player = player(a.data, "archer", B.near_home(a, Vector2(-70, 20)))
+	party.append(q)
+	a.clear_saint_pools()
+	f.sim.phase = 2
+	attack(a, SCATTER, p, party, 1)
+	var under: int = 0
+	for c: BossFight.Circle in f.circles:
+		under += 1 if c.pos == p.sim_position or c.pos == q.sim_position else 0
+	check(f.circles.size() == 5 and under == 2, "phase 2: five circles, one under each player")
+
+
+func _check_cross() -> void:
+	var pillar: Vector2i = Vector2i(25, 15)
+	var a: Arena = saint_on([pillar])
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(-100, 0)))
+	var party: Array[Player] = [p]
+	var tele: int = BossSim.attack_int(CROSS, "telegraph")
+	attack(a, CROSS, p, party, tele - 1)
+	check(f.beams.size() == 4 and lost(p) == 0 and not f.beams[0].struck, "four lines, no damage yet")
+	var dirs: Array[Vector2] = []
+	for m: BossFight.Beam in f.beams:
+		dirs.append(m.dir)
+	check_eq(dirs, BossFight.CROSS_PLUS, "a + first")
+	B.run_world(a, party, 1)
+	check_eq(lost(p), BossSim.attack_int(CROSS, "damage"), "the light hits who stands on its line")
+	B.run_world(a, party, BossSim.attack_int(CROSS, "show_ticks") - 1)
+	check(f.beams.size() == 4 and f.beams[0].struck, "it shows on")
+	B.run_world(a, party, 1)
+	check(f.beams.is_empty(), "then goes out")
+	# off the + : an x is next, then a + again
+	for step: Array in [[Vector2(-100, 0), false, "the x misses the + line"], [Vector2(-100, 0), true, "the next + hits it again"],
+			[Vector2(70, 70), true, "an x hits its diagonal"], [Vector2(70, 70), false, "and a + misses it"]]:
+		var off: Vector2 = step[0]
+		var hits: bool = step[1]
+		whole(p)
+		p.sim_position = f.sim.pos + off
+		attack(a, CROSS, p, party, tele)
+		check_eq(lost(p) > 0, hits, str(step[2]))
+		B.run_world(a, party, 30)
+	# its width and its reach (a + each time: the count set)
+	for step: Array in [[Vector2(-60, 7.5), true], [Vector2(-60, 9), false], [Vector2(-127, 0), true], [Vector2(-130, 0), false], [Vector2(0, 90), true]]:
+		var off: Vector2 = step[0]
+		whole(p)
+		f.sim.crosses = 0
+		p.sim_position = f.sim.pos + off
+		attack(a, CROSS, p, party, tele)
+		check_eq(lost(p) > 0, step[1], "the + at %s" % off)
+		B.run_world(a, party, 30)
+	# a standing pillar stops it, a fallen one no more
+	f.sim.pos = Vector2(Arena.spawn_feet(pillar - Vector2i(4, 0)))
+	var behind: Vector2 = f.sim.pos + Vector2(Config.TILE * 6, 0)
+	whole(p)
+	f.sim.crosses = 0
+	p.sim_position = behind
+	attack(a, CROSS, p, party, tele)
+	check(lost(p) == 0 and f.beams[0].length < Config.TILE * 4.0 and f.beams[1].length == 128.0, "a beam ends at the pillar (%.1f px)" % f.beams[0].length)
+	f.set_pillar_hits(0, 9)
+	f.sim.crosses = 0
+	B.run_world(a, party, 30)
+	attack(a, CROSS, p, party, tele)
+	check(lost(p) > 0, "its rubble stops nothing")
+	# a stun before the light: no cross
+	whole(p)
+	B.run_world(a, party, 30)
+	f.sim.stun_immune = 0
+	attack(a, CROSS, p, party, 10)
+	f.stun(60)
+	check(f.beams.is_empty() and f.sim.state == BossSim.State.CHASE, "a stun in its telegraph stops it, its lines go")
+	f.reset("test")
+	check_eq(f.sim.crosses, 0, "a reset starts with a + again")
+
+
+func _check_slam() -> void:
+	var a: Arena = saint_on()
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(0, 47)))
+	var out: Player = player(a.data, "archer", B.near_home(a, Vector2(49, 0)))
+	var party: Array[Player] = [p, out]
+	attack(a, SLAM, p, party, BossSim.attack_int(SLAM, "telegraph") - 1)
+	check(lost(p) == 0, "no damage while its circle fills")
+	B.run_world(a, party, 1)
+	check(lost(p) == BossSim.attack_int(SLAM, "damage") and lost(out) == 0, "then whoever is in it (48 px), not a step outside")
+	whole(p)
+	p.sim_position = B.near_home(a, Vector2(0, 60))
+	B.run_world(a, party, 40)
+	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.
+func _check_choice() -> void:
+	var seen: Array[PackedStringArray] = []
+	for round: int in 2:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(30, 0)))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		var picks: PackedStringArray = []
+		for i: int in 90:
+			var off: float = [30.0, 100.0, 140.0][i % 3]
+			p.sim_position = a.boss.sim.pos + Vector2(off, 0)
+			a.boss._start_attack(p, party)
+			picks.append("%d:%s" % [i % 3, BossSim.ATTACK_NAMES[a.boss.sim.attack]])
+		seen.append(picks)
+	check(seen[0] == seen[1], "the same seed picks the same attacks")
+	check(seen[0].has("0:slam") and seen[0].has("0:cross") and seen[0].has("0:scatter") and not seen[0].has("1:slam") and seen[0].has("1:cross")
+		and not seen[0].has("2:slam") and not seen[0].has("2:cross"), "near: all three, far: no slam, out of its reach: no cross")
+	var b: Arena = saint_on()
+	var q: Player = player(b.data, "paladin", B.near_home(b, Vector2(30, 0)))
+	var ps: Array[Player] = [q]
+	b.boss.wake(ps)
+	b.boss.test_attack = BossSim.Attack.CLEAVE
+	b.boss._start_attack(q, ps)
+	check(BossSim.SAINT_ATTACKS.has(b.boss.sim.attack), "a leader's test attack: the saint draws its own")
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lp: Player = player(l.data, "paladin", B.near_home(l, Vector2(30, 0)))
+	var lps: Array[Player] = [lp]
+	l.boss.wake(lps)
+	l.boss.test_attack = SLAM
+	l.boss._start_attack(lp, lps)
+	check(BossSim.LEADER_ATTACKS.has(l.boss.sim.attack), "a saint's test attack: the leader draws its own")
+
+
+# --- the pools and the half damage ---------------------------------------------------------------------------------------------
+
+func _check_ward() -> void:
+	var a: Arena = saint_on([Vector2i(21, 14)])
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(0, 18)))
+	var id: int = p.get_instance_id()
+	var party: Array[Player] = [p]
+	B.run_world(a, party, 1)
+	B.wake_frozen(a, party)
+	f.frozen = true
+	check(f.hit(21, id) == 21 and not f.warded(), "off a pool: whole")
+	pool_at(a, f.sim.pos + Vector2(21, 0), false)
+	check(f.warded() and f.hit(21, id) == 11 and f.sim.ward_ticks > 0, "its feet on a pool, anyone's: half")
+	check_eq(f.hit(1, id), 1, "at least 1")
+	f.sim.exposed_ticks = 100
+	check_eq(f.hit(20, id), 15, "exposed on a pool: half of the raised damage")
+	f.sim.exposed_ticks = 0
+	# every path: a swing, a shot, the cleric's burst, poison
+	var hp: int = f.sim.hp
+	a.player_attack(p, &"sword", B.aim_at_boss(p, a), party)
+	var on: int = hp - f.sim.hp
+	a.clear_saint_pools()
+	check(a.pools.size() == 1, "the saint's clean-up leaves another's pool")
+	a.cleanse_pools(f.sim.pos, 60.0)
+	check(not f.warded(), "the cleric's holy burst clears it: whole again")
+	hp = f.sim.hp
+	a.player_attack(p, &"sword", B.aim_at_boss(p, a), party)
+	check(on == ceili((hp - f.sim.hp) / 2.0) and on > 0, "a swing: %d on it, %d off it" % [on, hp - f.sim.hp])
+	var archer: Player = player(a.data, "archer", B.near_home(a, Vector2(80, 0)))
+	party.append(archer)
+	var shots: Array[int] = []
+	for warded: bool in [false, true]:
+		if warded:
+			pool_at(a, f.sim.pos)
+		hp = f.sim.hp
+		a.player_attack(archer, &"bow", B.aim_at_boss(archer, a), party)
+		B.run_world(a, party, 40)
+		shots.append(hp - f.sim.hp)
+	check(shots[0] > 0 and shots[1] == ceili(shots[0] / 2.0), "an arrow: %s" % str(shots))
+	f.poison(6, Config.POISON_INTERVAL_TICKS + 1, id)
+	hp = f.sim.hp
+	B.run_world(a, party, Config.POISON_INTERVAL_TICKS + 1)
+	check_eq(hp - f.sim.hp, 3, "poison too")
+	# the paladin's purification, holy water, the pool's own end, walking off it
+	var channel: Purify.Result = Purify.channel_done(a.data, Aim.feet_cell(f.sim.pos))
+	check(f.warded() and channel.ok() and a.cleanse_pools_on(channel.area) == 1 and f.hit(20, id) == 20, "the paladin's purification: whole")
+	pool_at(a, f.sim.pos)
+	var inv: Inventory = Inventory.new()
+	inv.add(Purify.HOLY_WATER, 1)
+	var poured: Purify.Result = Purify.pour(a.data, f.sim.pos + Vector2(0, 16), inv, 0, Aim.feet_cell(f.sim.pos))
+	check(poured.ok() and a.cleanse_pools_on(poured.area) == 1 and f.hit(20, id) == 20, "anyone's holy water: whole")
+	pool_at(a, f.sim.pos)
+	for q: Player in party:
+		q.sim_position = B.near_home(a, Vector2(90, 60))
+	B.run_world(a, party, 361)
+	check(f.sim.awake() and not f.warded() and f.hit(20, id) == 20, "the pool ended: whole")
+	pool_at(a, f.sim.pos)
+	f.sim.pos += Vector2(23, 0)
+	check(f.hit(20, id) == 20 and f.sim.ward_ticks == 0, "drawn off it: whole")
+	# a pillar's debris comes through whole
+	f.sim.pos = f.pillars[0].centre() + Vector2(10, 12)
+	pool_at(a, f.sim.pos)
+	hp = f.sim.hp
+	for i: int in 9:
+		f.blow(0, id, true)
+	p.sim_position = B.near_home(a, Vector2(90, 60))
+	B.run_world(a, party, roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
+	check(f.warded() and hp - f.sim.hp == ceili(f.sim.hp_max * f.sim.own("debris_damage_pct") / 100.0) and f.sim.exposed() and f.sim.stunned(),
+		"the debris does its whole damage on a pool (%d), stuns and exposes" % (hp - f.sim.hp))
+	# the leader has no such rule
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	pool_at(l, l.boss.sim.pos, false)
+	check_eq(l.boss.hit(20, id), 20, "the leader on a pool: whole")
+
+
+func _check_cap() -> void:
+	var a: Arena = saint_on()
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(70, 0)))
+	var party: Array[Player] = [p]
+	pool_at(a, B.near_home(a, Vector2(-150, 120)), false)
+	for i: int in 6:
+		pool_at(a, B.near_home(a, Vector2(-160 + 30 * i, -120)))
+	attack(a, SCATTER, p, party, BossSim.attack_int(SCATTER, "telegraph"))
+	check(a.saint_pools() == 8 and a.pools.size() == 9 and f.stat("pools_capped") == 1, "eight of its pools at most (another's is not counted)")
+	p.sim_position = B.near_home(a, Vector2(40, 130))
+	whole(p)
+	attack(a, SCATTER, p, party, BossSim.attack_int(SCATTER, "telegraph"))
+	check_eq([lost(p), a.saint_pools()], [BossSim.attack_int(SCATTER, "damage"), 8], "past it a circle still hits and leaves none")
+	# its called bloated ones count, an ordinary one does not
+	var h: HereticSim = a.spawn_heretic(B.near_home(a, Vector2(150, -100)), &"bloated")
+	f.sim.adds.append(h.id)
+	var none: Array[Player] = []
+	a._burst_body(h, none)
+	check(a.saint_pools() == 8 and a.pools.size() == 9, "nor does a bloated one it called")
+	D2.put_pool(a, B.near_home(a, Vector2(150, 100)))
+	check(a.saint_pools() == 8 and a.pools.size() == 10, "an ordinary bloated one's pool lies as ever")
+	a.clear_saint_pools()
+	var h2: HereticSim = a.spawn_heretic(B.near_home(a, Vector2(150, -100)), &"bloated")
+	f.sim.adds.append(h2.id)
+	a._burst_body(h2, none)
+	check_eq(a.saint_pools(), 1, "below it, a called one's pool is the fight's")
+
+
+# --- phase 2, the clean-up, the kill --------------------------------------------------------------------------------------------
+
+func kinds_of(a: Arena) -> Dictionary[StringName, int]:
+	var out: Dictionary[StringName, int] = {}
+	for h: HereticSim in a.heretics:
+		out[h.kind] = out.get(h.kind, 0) + 1
+	return out
+
+
+func _check_phase2() -> void:
+	for pools: int in 4:
+		var a: Arena = saint_on()
+		var f: BossFight = a.boss
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+		var party: Array[Player] = [p]
+		B.wake_frozen(a, party)
+		for i: int in pools:
+			pool_at(a, B.near_home(a, Vector2(-100 + 40 * i, -60)))
+		f.hit(f.sim.hp_max / 2 - 1, p.get_instance_id())
+		check(f.sim.phase == 1 and a.heretics.is_empty(), "above half: nobody")
+		f.hit(1, p.get_instance_id())
+		var got: Dictionary[StringName, int] = kinds_of(a)
+		check_eq(f.sim.phase, 2, "at half: phase 2")
+		check_eq([got.get(&"bloated", 0), got.get(&"root", 0)], [2, mini(pools, 2)], "%d pools: its bloated ones and roots" % pools)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(a.data, h.pos) and not h.elite, "where they can stand")
+			if h.kind == &"root":
+				check(a.pools[0].pos == h.pos or a.pools[1].pos == h.pos, "a root in its own pool")
+		f.hit(10, p.get_instance_id())
+		check_eq(a.heretics.size(), 2 + mini(pools, 2), "once a fight")
+		if pools == 2:
+			a.clear_saint_pools()
+			B.run_world(a, party, 5)
+			check_eq(kinds_of(a).get(&"root", 0), 2, "its pool gone, a root stays")
+	# two pools on one spot: one root
+	var b: Arena = saint_on()
+	var q: Player = player(b.data, "paladin", B.near_home(b, Vector2(90, 60)))
+	var ps: Array[Player] = [q]
+	B.wake_frozen(b, ps)
+	pool_at(b, B.near_home(b, Vector2(-60, -60)))
+	pool_at(b, B.near_home(b, Vector2(-55, -60)))
+	b.boss.hit(b.boss.sim.hp_max / 2, q.get_instance_id())
+	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
+
+
+## A saint in phase 2 with its pools, circles, a cross, a called bloated one swelling dead, a root's spit in the air, and what is not its own.
+func _mess() -> Arena:
+	var a: Arena = saint_on()
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+	var party: Array[Player] = [p]
+	B.run_world(a, party, 1)
+	f.frozen = true
+	for i: int in 3:
+		pool_at(a, B.near_home(a, Vector2(-100 + 40 * i, -60)))
+	pool_at(a, B.near_home(a, Vector2(-150, 120)), false)
+	f.hit(f.sim.hp_max / 2, p.get_instance_id())
+	var own: HereticSim = a.spawn_heretic(B.near_home(a, Vector2(-160, 100)), &"bloated")
+	check(f.sim.adds.size() == 4 and not f.sim.adds.has(own.id), "it called four")
+	for h: HereticSim in a.heretics:
+		if h.kind == &"bloated" and h != own:
+			a.hit_heretic(h, 999, p.get_instance_id())
+			check(not h.alive() and h.burst_in > 0, "a called bloated one swells dead")
+			break
+	for h: HereticSim in a.heretics:
+		if h.kind == &"root":
+			a.spits.append(a._bolt_of(h, Vector2.RIGHT))
+			break
+	f.begin_attack(SCATTER, p, party)
+	f.begin_attack(CROSS, p, party)
+	check(f.circles.size() == 5 and f.beams.size() == 4 and a.spits.size() == 1, "and its ground is full")
+	return a
+
+
+func _cleaned(a: Arena, what: String, others: bool = true) -> void:
+	var f: BossFight = a.boss
+	check(a.saint_pools() == 0 and f.circles.is_empty() and f.beams.is_empty() and a.spits.is_empty() and f.sim.adds.is_empty(),
+		"%s: its pools, circles, beams and spits are gone" % what)
+	check(a.heretics.size() == 1 and a.stat("bodies_burst") == 0, "%s: those it called too, none burst (%d left)" % [what, a.heretics.size()])
+	check_eq(a.pools.size(), 1 if others else 0, "%s: another's pool" % what)
+	var far: Array[Player] = [_nodes[-1] as Player]
+	B.run_world(a, far, 40)
+	check_eq(a.stat("bodies_burst"), 0, "%s: nothing bursts after" % what)
+
+
+func _check_clean_up() -> void:
+	var a: Arena = _mess()
+	a.boss.reset("test")
+	_cleaned(a, "a reset")
+	a = _mess()
+	a.boss._start_return("test")
+	check_eq(a.boss.sim.state, BossSim.State.RETURN, "it goes home")
+	_cleaned(a, "going home")
+	a = _mess()
+	a.on_emptied()
+	check_eq(a.boss.sim.state, BossSim.State.SLEEP, "the map emptied: asleep")
+	check(a.pools.is_empty() and a.boss.circles.is_empty() and a.boss.beams.is_empty() and a.heretics.size() == 1 and a.stat("bodies_burst") == 0,
+		"and nothing of the fight is left")
+	a = _mess()
+	a.boss.hit(99999, 0, true)
+	check(not a.boss.sim.alive(), "killed")
+	_cleaned(a, "its death")
+
+
+func _check_kill() -> void:
+	var a: Arena = saint_on([Vector2i(17, 12), Vector2i(25, 12)])
+	var f: BossFight = a.boss
+	var party: Array[Player] = [player(a.data, "paladin", B.near_home(a, Vector2(30, 30))), player(a.data, "archer", B.near_home(a, Vector2(-30, 30)))]
+	var full: Inventory = party[1].inventory
+	for i: int in full.size():
+		if full.stack_at(i) == null:
+			full.add(&"stone", Config.STACK_MATERIAL)
+	B.run_world(a, party, 1)
+	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.6), "two players: more HP")
+	f.frozen = true
+	f.blow(0, party[0].get_instance_id(), true)
+	f.hit(99999, party[0].get_instance_id())
+	for e: EditLog.WorldEdit in f.take_edits():
+		EditLog.apply_to_data(a.data, e)
+	var lying: int = 0
+	for drop: int in a.data.drops:
+		lying += 1 if a.data.drops[drop].item == Config.SAINT_RELIC else 0
+	check(party[0].inventory.count_of(Config.SAINT_RELIC) == 1 and full.count_of(Config.SAINT_RELIC) + lying == 1, "one relic for each player on the map")
+	check(party[0].inventory.count_of(Config.BOSS_RELIC) == 0, "its own, not the leader's")
+	check(a.data.progress.boss2_defeated and not a.data.progress.boss_defeated, "its own flag")
+	check(Crafting.recipe_count() == 35 and Config.ALTAR_TIER_MAX == 1 and NamesKo.item(Config.SAINT_RELIC) == "성자의 성유물", "the relic has a name, no use yet")
+	# it stays dead
+	f.setup_saint_with(a, B.test_room([Vector2i(17, 12)]), 1)
+	check(not f.sim.alive() and f.pillars[0].fallen, "a world where it fell: it lies there")
+	var other: Arena = B.fight_on(a.data, B.test_room())
+	check(other.boss.sim.alive(), "the leader does not")
+
+
+func _check_spread() -> void:
+	var d: WorldData = D2.surface(5, true)
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = Config.ENTRANCE2_TIER
+	var sp: CorruptionSpread = CorruptionSpread.new()
+	sp.setup(d, DungeonGen.generate(5), 5, d.ash_centres)
+	var src: CorruptionSpread.Source = sp.sources[-1]
+	SpreadTest.spread_ticks(sp, 10)
+	var taken: int = D2.corrupted_by(d, CorruptionSpread.ENTRANCE2_ZONE)
+	check(sp.active(src) and taken == 10, "the saint alive: the second entrance spreads")
+	d.progress.boss_defeated = true
+	check(sp.active(src), "the leader's death does not stop it")
+	d.progress.defeat_boss2()
+	SpreadTest.spread_ticks(sp, 10)
+	check(not sp.active(src) and D2.corrupted_by(d, CorruptionSpread.ENTRANCE2_ZONE) == taken, "the saint dead: it stopped, the land it took stays")
+	check(sp.active(sp.sources[0]), "the other sources go on")
+
+
+# --- the file and the session -----------------------------------------------------------------------------------------------------
+
+func _rig() -> SaveWorldTest.Rig:
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: D2.surface(1), Config.MAP_DUNGEON: DungeonGen.generate(1)}
+	var r: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, 1)
+	var below: WorldData = DungeonGen.generate2(1)
+	below.progress = maps[Config.MAP_SURFACE].progress
+	maps[Config.MAP_DUNGEON2] = below
+	var a: Arena = Arena.new()
+	a.setup(below, 1)
+	a.kinds_on = true
+	a.boss = BossFight.new()
+	a.boss.setup_saint(a, 1)
+	r.arenas[Config.MAP_DUNGEON2] = a
+	return r
+
+
+func _reopened(s: WorldSave.Saved) -> BossFight:
+	var d: WorldData = s.maps[Config.MAP_DUNGEON2]
+	d.progress = s.maps[Config.MAP_SURFACE].progress
+	var a: Arena = Arena.new()
+	a.setup(d, s.world_seed)
+	a.boss = BossFight.new()
+	a.boss.setup_saint(a, s.world_seed)
+	WorldSave.apply_boss(a.boss, s.boss2)
+	_kept.append(a)
+	return a.boss
+
+
+var _kept: Array[Arena] = []
+
+
+func _check_file() -> void:
+	var r: SaveWorldTest.Rig = _rig()
+	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss
+	var raw: PackedByteArray = WorldSnapshot.raw_bytes(f.data)
+	check(WorldSnapshot.raw_bytes(DungeonGen.generate2(1)).size() + 2 == raw.size(), "the second dungeon's map bytes hold nothing of the fight (its progress aside)")
+	# asleep with a cracked pillar
+	for i: int in 4:
+		f.blow(1, 0, true)
+	f.rng.randi()
+	var s: WorldSave.Saved = WorldSave.read(r.capture())
+	if not check(s.ok() and s.fitted.is_empty() and s.boss2 != null, "format 5 reads: %s" % s.error):
+		return
+	var back: BossFight = _reopened(s)
+	check(back.sim.state == BossSim.State.SLEEP and back.pillars[1].hits == 4 and back.rng.state == f.rng.state and back.next_id == f.next_id,
+		"asleep, its pillar's cracks, its stream")
+	check(s.boss.hits.size() == r.arenas[Config.MAP_DUNGEON].boss.pillars.size(), "the leader's section beside it")
+	# awake with those it called: asleep again, nobody called
+	var p: Player = player(f.data, "paladin", f.sim.home + Vector2(0, 20))
+	var party: Array[Player] = [p]
+	B.run_world(r.arenas[Config.MAP_DUNGEON2], party, 1)
+	f.frozen = true
+	pool_at(r.arenas[Config.MAP_DUNGEON2], f.sim.pos + Vector2(40, 0))
+	f.hit(f.sim.hp_max / 2, p.get_instance_id())
+	var awake: WorldSave.Saved = WorldSave.read(r.capture())
+	check(awake.ok() and f.sim.adds.size() == 3 and awake.arenas[Config.MAP_DUNGEON2].heretics.is_empty() and _reopened(awake).sim.state == BossSim.State.SLEEP,
+		"saved mid-fight: asleep, whole, those it called not there: %s" % awake.error)
+	# dead with one pillar broken, the rest standing
+	for i: int in 9:
+		f.blow(0, p.get_instance_id(), true)
+	f.hit(99999, p.get_instance_id(), true)
+	var dead: WorldSave.Saved = WorldSave.read(r.capture())
+	check(dead.ok() and dead.maps[Config.MAP_SURFACE].progress.boss2_defeated and not dead.maps[Config.MAP_SURFACE].progress.boss_defeated,
+		"the flag is in the file: %s" % dead.error)
+	var lies: BossFight = _reopened(dead)
+	var stand: PackedStringArray = []
+	for q: BossFight.Pillar in lies.pillars:
+		stand.append("%d%s" % [q.hits, "R" if q.fallen else ""])
+	check(not lies.sim.alive() and lies.pillars[0].fallen and lies.pillars[1].hits == 4 and not lies.pillars[1].fallen and Movement.is_blocked(lies.data,
+		lies.pillars[1].tile) and not Movement.is_blocked(lies.data, lies.pillars[0].tile), "dead, its pillars as the fight left them: %s" % ", ".join(stand))
+	# the older formats: the same file without it, and the fixtures
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(r.capture(), order)
+	check(order == WorldSave.TAGS, "its section is the last")
+	var v4: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V4, 4))
+	check(v4.ok() and v4.boss2 == null and not v4.maps[Config.MAP_SURFACE].progress.boss2_defeated and _reopened(v4).sim.state == BossSim.State.SLEEP,
+		"a format 4 file: asleep, not defeated: %s" % v4.error)
+	for path: String in [SaveWorldTest.FIXTURE_WORLD, D2.FIXTURE_V3, FIXTURE_V4]:
+		var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(path))
+		check(old.ok() and old.fitted.is_empty() and old.boss2 == null and not WorldProgress.boss2_dead(old.maps[Config.MAP_SURFACE]),
+			"%s reads: %s" % [path.get_file(), old.error])
+	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2, 0]), PackedByteArray([0, 1, 5]), PackedByteArray([0, 0, 0])]:
+		sections["BOS2"] = bad
+		check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS)).ok(), "a broken section is refused: %s" % str(bad))
+
+
+## A session never has the saint (no second dungeon, the wire as it was); its host writes the saved one back as it was.
+func _check_session() -> void:
+	var r: SaveWorldTest.Rig = _rig()
+	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss
+	f.rng.randi()
+	f.blow(0, 0, true)
+	r.maps[Config.MAP_SURFACE].progress.defeat_boss2()
+	var file: PackedByteArray = r.capture()
+	var saved: WorldSave.Saved = WorldSave.read(file)
+	if not check(saved.ok(), "the solo world reads: %s" % saved.error):
+		return
+	var helper: NetSavesTest = NetSavesTest.new()
+	helper.tree = tree
+	var h: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
+	var bosses: int = 0
+	for m: int in h.host.arenas:
+		bosses += 1 if h.host.arenas[m].boss != null else 0
+	check(bosses == 1 and not h.host.boss_fight().saint(), "a host runs the leader's fight alone")
+	var out: PackedByteArray = WorldSave.capture(h.host.live_world("rig", saved.ticks))
+	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes the saint's section back byte for byte")
+	helper._free_rig(h)
+	failures.append_array(helper.failures)
+	var a: Arena = Arena.new()
+	a.setup(DungeonGen.generate2(1), 1)
+	a.logging = true
+	var none: BossFight = BossFight.new()
+	none.setup_saint(a, 1)
+	check(none.sim == null and none.pillars.is_empty() and a.data.blockers.is_empty(), "an arena that logs for the wire gets no saint")
+	var w: PackedByteArray = WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE])
+	r.maps[Config.MAP_SURFACE].progress.boss2_defeated = false
+	check(WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE]) == w, "its flag is in no snapshot")
+
+
+# --- the offline game --------------------------------------------------------------------------------------------------------------
+
+func _open(args: Array) -> Main:
+	var all: PackedStringArray = ["--save-dir=" + _dir]
+	for a: Variant in args:
+		all.append(str(a))
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(all)
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(1)
+	main.player.local_input = false
+	return main
+
+
+func _quit(main: Main) -> void:
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+func _check_main() -> void:
+	var o: CliOptions = CliOptions.parse(PackedStringArray(["--boss2", "--test-boss-attack=cross", "--test-boss-hp=900"]))
+	check(o.errors.is_empty() and o.boss2 and o.test_boss and o.test_boss_attack == "cross", "the flags: %s" % str(o.errors))
+	for bad: String in ["--test-boss-attack=none", "--test-boss-attack=bite", "--boss2=1"]:
+		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)
+	var main: Main = await _open(["--world=Saint", "--test-no-spawns"])
+	main.put_test_boss(o)
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON2].boss
+	var p: Player = main.player
+	check(main.current_map == Config.MAP_DUNGEON2 and not f.room.holds(p.sim_position) and f.sim.state == BossSim.State.SLEEP, "--boss2: beside its room, asleep")
+	check(main.world_progress().altar_tier == Config.ENTRANCE2_TIER and p.inventory.armor != null and p.inventory.selected_stack() != null
+		and p.inventory.selected_stack().id == &"%s_t1" % Combat.class_weapon(p.class_id()), "tier 1: the altar, the weapon in hand, the armour on")
+	check(main.boss_fight() == f and main.arenas[Config.MAP_DUNGEON].boss != f, "the fight of the dungeon he is in")
+	main._show_boss_bar()
+	check(main.hud.boss_ratio < 0.0, "no bar outside")
+	p.teleport(f.sim.home + Vector2(0, 40))
+	for i: int in 3:
+		main._physics_process(1.0 / 60.0)
+	main._show_boss_bar()
+	check(f.sim.awake() and main.hud.boss_ratio == 1.0 and main.hud.boss_saint and not main.hud.boss_warded, "inside: it wakes, its bar")
+	pool_at(main.arenas[Config.MAP_DUNGEON2], f.sim.pos)
+	main._show_boss_bar()
+	check(main.hud.boss_warded, "on a pool the bar is dulled")
+	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
+	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
+	check(main.spread.active(entrance), "the second entrance spreads")
+	f.hit(99999, p.get_instance_id(), true)
+	main._physics_process(1.0 / 60.0)
+	check(p.inventory.count_of(Config.SAINT_RELIC) == 1 and not main.spread.active(entrance), "killed: the relic, the spread stopped")
+	main.travel(Config.MAP_SURFACE)
+	check(main.boss_fight() == main.arenas[Config.MAP_DUNGEON].boss, "back on the surface: the first dungeon's, as before")
+	main.save_now("test")
+	_quit(main)
+	var again: Main = await _open(["--world=Saint", "--test-no-spawns"])
+	check(not again.arenas[Config.MAP_DUNGEON2].boss.sim.alive() and again.world_progress().boss2_defeated and not again.spread.active(again.spread.sources[-1])
+		and again.arenas[Config.MAP_DUNGEON].boss.sim.alive(), "opened again: it lies dead, the spread stopped, the leader alive")
+	_quit(again)
+
+
+## The format 4 fixture opened offline: the saint asleep in the room its player had dug into, the rest as saved.
+func _check_old_world() -> void:
+	SaveWorldTest._write(SaveStore.new(_dir).world_path("Four"), FileAccess.get_file_as_bytes(FIXTURE_V4))
+	var main: Main = await _open(["--world=Four", "--test-no-spawns"])
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	check(a.boss.sim != null and a.boss.sim.state == BossSim.State.SLEEP and a.boss.pillars.size() >= 3, "the saint sleeps there, its pillars stand")
+	var hurt: int = 0
+	for h: HereticSim in a.heretics:
+		hurt += 1 if h.kind == &"bloated" and h.hp == 51 else 0
+		check(not a.boss.room.holds(h.pos), "nobody spawned in its room")
+	check(hurt == 1 and main.world_progress().altar_tier == 1, "the hurt bloated one and the altar's tier as saved")
+	main.save_now("test")
+	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Four"))
+	check(s.ok() and s.boss2 != null and s.fitted.is_empty(), "written again as format 5: %s" % s.error)
+	_quit(main)
+
+
+# --- the pictures --------------------------------------------------------------------------------------------------------------------
+
+## The view draws every state of the fight in both sets (placeholders or not) and shows the ward.
+func _check_view() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		var a: Arena = saint_on([Vector2i(17, 12)])
+		var host: Node2D = Node2D.new()
+		var entities: Node2D = Node2D.new()
+		host.add_child(entities)
+		add_node(host)
+		var v: BossFightView = BossFightView.new()
+		host.add_child(v)
+		v.setup(a.boss, entities)
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(30, 0)))
+		var party: Array[Player] = [p]
+		check(v.boss is SaintView, "the saint's own view")
+		for what: int in BossSim.SAINT_ATTACKS:
+			attack(a, what, p, party, 0)
+			for t: int in 90:
+				B.run_world(a, party, 1)
+				a.boss.sim.recover = 9999
+				v.sync()
+				if v.boss.body.texture == null or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
+					fail("%s tick %d: no picture" % [BossSim.ATTACK_NAMES[what], t])
+					break
+		a.boss.sim.pos = a.pools[0].pos
+		a.boss.hit(20, p.get_instance_id())
+		v.sync()
+		var saint: SaintView = v.boss
+		check(saint.warded and saint.ward_ticks > 0, "the ward shows on a halved blow")
+		a.boss.hit(99999, p.get_instance_id(), true)
+		B.run_world(a, party, 60)
+		v.sync()
+		check(not saint.warded and not saint.light.visible, "dead: no ward, no light")
+		v.clear()
+	ArtStyle.fable = was
+
+
+## The art contract, enforced on each file once it is there (until then the placeholders above): the manifest's seven sheets on 64 x 64 cells in
+## three rows with the figure in its box, the pillar's four looks, the effects' frames as wide as the rules' reach.
+func _check_art() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var drawn: PackedStringArray = []
+	if not SaintArt.manifest().is_empty():
+		check(SaintArt.has_body(), "the manifest names its seven sheets and they are there")
+		for anim: String in SaintArt.ANIMS:
+			var row: Dictionary = SaintArt.anim_row(anim)
+			var columns: int = HereticArt.num(row, "columns")
+			var tex: Texture2D = SaintArt.sheet(anim)
+			check(tex != null and Vector2i(tex.get_size()) == Vector2i(columns * SaintArt.CELL.x, 3 * SaintArt.CELL.y), "%s: %d columns, three rows of 64" % [anim, columns])
+			check(HereticArt.num(row, "frames") >= 1 and HereticArt.num(row, "frames") <= columns, "%s: its frames" % anim)
+			if anim in ["scatter", "cross", "slam"]:
+				for r: int in 3:
+					check(SaintArt.hit_column(row, r) > columns - HereticArt.num(row, "frames") and SaintArt.hit_column(row, r) < columns,
+						"%s row %d: a blow column after a wind-up" % [anim, r])
+			if anim in ["walk", "idle"]:
+				var img: Image = LightGen.to_rgba8(tex.get_image())
+				for c: int in columns * 3:
+					var cell: Rect2i = Rect2i(Vector2i(c % columns, c / columns) * SaintArt.CELL, SaintArt.CELL)
+					var used: Rect2i = img.get_region(cell).get_used_rect()
+					check(used.has_area() and used.size.y <= 45 and used.end.y >= SaintArt.FEET.y - 2 and used.end.y <= SaintArt.FEET.y + 1,
+						"%s cell %d: at most 45 px tall, on its feet: %s" % [anim, c, used])
+		drawn.append("body")
+	if ResourceLoader.exists(SaintArt.PILLAR):
+		var whole_tex: Texture2D = load(SaintArt.PILLAR)
+		check_eq(Vector2i(whole_tex.get_size()), Vector2i(PillarArt.PICTURE.get_size()) * Vector2i(4, 1), "the pillar: four looks of the first one's size")
+		drawn.append("pillar")
+	var reach: Dictionary[String, float] = {SaintArt.LAND: BossSim.attack_num(SCATTER, "radius_px"), SaintArt.SLAM: BossSim.attack_num(SLAM, "radius_px")}
+	for fx: String in [SaintArt.BEAM, SaintArt.DROP, SaintArt.LAND, SaintArt.SLAM, SaintArt.RISE]:
+		var tex: Texture2D = SaintArt.strip(fx)
+		if tex == null:
+			continue
+		var cell: Vector2i = SaintArt.fx_cell(fx, tex)
+		check(tex.get_width() % cell.x == 0 and tex.get_height() % cell.y == 0 and SaintArt.fx_frames(fx, tex) > 1, "%s: whole frames of %s" % [fx, cell])
+		if reach.has(fx):
+			var widest: int = 0
+			var img: Image = LightGen.to_rgba8(tex.get_image())
+			for f: int in SaintArt.fx_frames(fx, tex):
+				widest = maxi(widest, img.get_region(Rect2i(SaintArt.fx_rect(fx, tex, f))).get_used_rect().size.x)
+			check(absf(widest - 2.0 * reach[fx]) <= 6.0, "%s: as wide as it hurts (%d px, radius %d)" % [fx, widest, roundi(reach[fx])])
+		drawn.append(fx)
+	check(BossSim.attack_num(CROSS, "length_px") == SaintArt.BEAM_CELL.x and BossSim.attack_num(CROSS, "half_width_px") * 2.0 == SaintArt.BEAM_CELL.y,
+		"a beam's frame is the beam")
+	note("the saint's own pictures so far: %s" % ("none (placeholders)" if drawn.is_empty() else ", ".join(drawn)))
+	ArtStyle.fable = was
