@@ -71,6 +71,8 @@ const MITRE_COLOURS: Dictionary[String, Color] = {
 ## IMPL: his figure as a bolt flying away from us (north) sees it: half its width and its height (px). One that is still behind it is not drawn.
 const COVER_HALF_PX: float = 11.0
 const COVER_UP_PX: float = 42.0
+## PROVISIONAL: the light the fallen brazier's embers keep when he is dead (no document gives one): half the saint's fallen halo's, so the body shows.
+const DEAD_LIGHT_ENERGY: float = Config.SAINT_DEAD_LIGHT_ENERGY * 0.5
 
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 

@@ -266,13 +266,13 @@ func show_sim(b: BossSim) -> void:
 	marks.show_kinds(kinds)
 
 
-## The light: out when he is dead. The new set's leader: it sinks with him over the death frames to the embers of the fallen brazier (the saint's
-## fallen halo's energy), so what is left of him can be seen. The saint does its own (SaintView.show_sim).
+## The light: out when he is dead. The new set's leader: it sinks with him over the death frames to the embers of the fallen brazier
+## (LeaderArt.DEAD_LIGHT_ENERGY), so what is left of him can be seen. The saint does its own (SaintView.show_sim).
 func _show_light(b: BossSim) -> void:
 	light.visible = b.alive()
 	if b.id == BossSim.LEADER and LeaderArt.on():
 		var sunk: float = clampf(float(b.state_ticks) / (Config.HERETIC_DEATH_FRAME_TICKS * BossSim.FRAME_COUNTS[BossSim.Anim.DEATH]), 0.0, 1.0)
-		light.energy = Config.BOSS_FIRE_LIGHT_ENERGY if b.alive() else lerpf(Config.BOSS_FIRE_LIGHT_ENERGY, Config.SAINT_DEAD_LIGHT_ENERGY * 0.5, sunk)
+		light.energy = Config.BOSS_FIRE_LIGHT_ENERGY if b.alive() else lerpf(Config.BOSS_FIRE_LIGHT_ENERGY, LeaderArt.DEAD_LIGHT_ENERGY, sunk)
 		light.visible = true
 	light.enabled = light.visible
 
