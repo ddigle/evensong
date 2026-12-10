@@ -39,7 +39,7 @@ const ITEMS_NEXT: Dictionary[StringName, String] = {
 }
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
-## (used_at), a worn item's durability from its stack (ui/info_card.gd).
+## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
 const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe": ["벽과 광석을 캡니다. 적도 때립니다.", "{miner}의 무기. 철광석은 {miner}만 캡니다."],
 	&"hoe": ["풀밭을 갈아 밭을 만듭니다.", "제단 빛 안에서만 됩니다."],
@@ -57,7 +57,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
-	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. 우클릭으로 뜯습니다."],
+	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요."],
 	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
@@ -91,14 +91,14 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"storage_chest": ["모두가 함께 쓰는 {chest}칸 창고입니다.", "제단 빛 안에만 놓습니다. {f} 키로 엽니다."],
 	&"potion_healing": ["마시면 체력이 {heal} 찹니다.", "동료에게 던지기는 {herbalist}의 스킬입니다."],
 	&"potion_buff": ["마시면 {buff_time} 동안 {speed}% 빨리 걷습니다.", "동료에게 던지기는 {herbalist}의 스킬입니다."],
-	&"potion_poison": ["맞은 적이 {poison_time} 동안 체력을 잃습니다.", "{herbalist}만 만들고 던집니다."],
+	&"potion_poison": ["던져 맞히면 적이 {poison_time} 동안 체력을 잃습니다.", "{herbalist}만 만들고 던집니다.", "클릭하면 내가 마셔 독에 걸립니다."],
 	&"seed_healing": ["갈아 둔 밭에 심고 물을 주면 회복 약초가 됩니다.", "누구나 심습니다."],
 	&"seed_buff": ["갈아 둔 밭에 심고 물을 주면 기운 약초가 됩니다.", "누구나 심습니다."],
 	&"seed_poison": ["갈아 둔 밭에 심고 물을 주면 독초가 됩니다.", "{herbalist}만 심습니다."],
 	&"holy_water": ["뿌린 곳 둘레 {holy}칸의 오염을 씻습니다.", "누구나 씁니다. 상인이 팝니다."],
 	&"money": ["상인과 주고받는 돈입니다.", "모은 것을 상인에게 팔아 법니다."],
 	&"hide_fine": ["상하지 않은 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
-	&"hide_worn": ["흠집이 난 가죽입니다.", "누가 사냥해도 나옵니다. 상인도 조금 팝니다."],
+	&"hide_worn": ["흠집이 난 가죽입니다.", "{archer} 말고 다른 직업이 사냥하면 나옵니다. 상인도 조금 팝니다."],
 	&"meat": ["먹으면 체력이 {meat} 찹니다.", "사냥에서 나옵니다. 상인도 조금 팝니다."],
 	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
 	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "희귀 생물을 올가미로 잡으면 나옵니다."],
@@ -157,6 +157,12 @@ static func item_note(id: StringName) -> String:
 	return text.format(facts(id))
 
 
+## 2-3: what item `id` does to the one who clicks with it, when that is bad ("" for most).
+static func item_warns(id: StringName) -> String:
+	var row: Array = ITEM_INFO.get(id, [])
+	return row[2] if row.size() > 2 else ""
+
+
 ## 2-3: the stations whose recipes take item `id` ("작업대 · 모루"; "" = no recipe takes it). Repairs are not counted.
 static func used_at(id: StringName) -> String:
 	var out: PackedStringArray = []
@@ -183,7 +189,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"water": span(Config.WATER_TICKS), "holy": "%d×%d" % [holy, holy], "cap": Config.CAPTURE_HP_PCT, "faith": Config.PRAYER_FAITH_COST,
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
-		"tab": GameSettings.action_label(&"toggle_inventory"),
+		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 	}
 	for class_id: String in CLASSES:
 		out[class_id] = CLASSES[class_id]
@@ -242,7 +248,8 @@ const ALTAR_RAISE: String = "제단 올리기"
 const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 돌이나 통나무를 모으세요"
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
+	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",
+	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기", "take": "클릭: 가방으로 꺼내기",
 }
 
@@ -410,7 +417,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Prayer.WHY_NO_PRAYER: "참여할 기도가 없습니다", Prayer.WHY_JOINED: "이미 기도하고 있습니다",
 	Prayer.WHY_CLOSED: "차례가 시작되어 끼어들 수 없습니다", Prayer.WHY_FULL: "기도할 자리가 다 찼습니다",
 	Prayer.WHY_ZEAL: "열정이 남아 있습니다 · 끝나면 다시 하세요", Prayer.WHY_FAITH: "신앙이 모자랍니다 · {faith} 필요",
-	Prayer.WHY_COMBAT: "싸우는 중에는 할 수 없습니다", Prayer.WHY_MEDITATING: "이미 묵상하고 있습니다",
+	Prayer.WHY_COMBAT: "싸우는 중이거나 방금 다쳤습니다 · 잠시 뒤에 하세요", Prayer.WHY_MEDITATING: "이미 묵상하고 있습니다",
 	Prayer.WHY_NOBODY: "아무도 참여하지 않았습니다", Prayer.WHY_NOT_PRAYING: "기도 중이 아닙니다",
 	Prayer.WHY_OTHER_PRAYER: "그 기도는 끝났습니다", Prayer.WHY_NOT_YET: "아직 그 차례가 아닙니다", Prayer.WHY_TURN_OVER: "차례가 지나갔습니다",
 	Prayer.WHY_NOT_YOURS: "내 차례가 아닙니다", Prayer.WHY_ANSWERED: "이미 답했습니다", Prayer.WHY_BAD_ANSWER: "알 수 없는 답입니다",
@@ -420,7 +427,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_FLOOR_FIRST: "바닥은 벽보다 먼저 깔아야 합니다", Building.WHY_ON_TOP: "위에 놓인 것이 있습니다",
 	Building.WHY_TOP_CHANGED: "방금 바뀌었습니다 · 다시 누르세요", Building.WHY_GROWING: "밭이나 풀이 있습니다",
 	Building.WHY_DOOR_BELOW: "문 아래 칸이 비어 있어야 합니다", Building.WHY_HIDES: "벽이 아래 칸의 물건을 가립니다",
-	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "뜯을 것이 없습니다",
+	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "철거할 것이 없습니다",
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
 	# Hunting and the snare.

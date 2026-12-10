@@ -60,6 +60,15 @@ func _check_items() -> void:
 	check(NamesKo.item_does(&"armor_t1").contains(str(Config.ARMOR_DEFENCE[&"armor_t1"])) and
 		NamesKo.item_does(&"armor_rare").contains(str(Config.ARMOR_DEFENCE[&"armor_rare"])), "an armour says its own defence")
 	check(NamesKo.item_does(&"sword_t1").begins_with("피해가 검의 "), "better gear is measured by the plain one: %s" % NamesKo.item_does(&"sword_t1"))
+	# What a card claims of a rule is the rule's: a click drinks the poison too, and who hunts the worn hide.
+	var warning: String = NamesKo.item_warns(&"potion_poison")
+	_korean(warning, "what the poison potion's click does")
+	check_eq(InfoCard.of_stack(ItemStack.new(&"potion_poison", 1, ItemDB.Grade.COMMON)).says(warning), Config.DRINK_POISON_HARMS,
+		"its card warns of it")
+	for kind: StringName in Config.CREATURES:
+		var hunted: Array = Config.CREATURES[kind]["drops_hunter"]
+		check(not hunted.any(func(row: Array) -> bool: return row[0] == &"hide_worn"), "no archer's %s gives the worn hide, as its card says" % kind)
+	check(NamesKo.item_note(&"hide_worn").begins_with(NamesKo.class_name_of(Config.HUNTER_CLASS) + " 말고"), "the worn hide names who does not get it")
 	check_eq(NamesKo.used_at(&"log"), "손 제작 · 작업대", "the stations that take a log")
 	check_eq(NamesKo.used_at(&"mushroom_a"), "", "a mushroom is no material")
 	check_eq(NamesKo.item(&"no_such_item"), "no_such_item", "an unknown id shows as itself")
@@ -79,6 +88,13 @@ func _check_words() -> void:
 	for kind: int in NamesKo.EFFECTS:
 		_korean(NamesKo.effect(kind), "effect %d" % kind)
 		_korean(NamesKo.effect_does(kind, 25), "what effect %d does" % kind)
+	# One word per thing: the key settings say what the panel and the cards say, and a card's key is the one the action has now.
+	var labels: Dictionary[StringName, String] = {}
+	for row: Array in GameSettings.ACTIONS:
+		labels[row[0]] = row[1]
+	check_eq(labels[&"collection"], CollectionPanel.TITLE, "the collection's key")
+	check(NamesKo.item_note(&"stone_wall").ends_with("%s: %s" % [GameSettings.action_label(&"demolish"), labels[&"demolish"]])
+		and NamesKo.refusal(Building.WHY_NOT_BUILT).begins_with(labels[&"demolish"]), "the key that takes a piece down")
 	var wood: Crafting.Ingredient = Crafting.Ingredient.new(&"planks", 1)
 	check_eq(NamesKo.ingredient(wood), NamesKo.item(&"planks"), "an ingredient")
 	wood.others = [&"log", &"hide_worn", &"stone_a"]

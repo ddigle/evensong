@@ -139,6 +139,7 @@ static func of_stack(s: ItemStack) -> Content:
 	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
 	c.line(NamesKo.item_does(s.id, s.grade))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
+	c.line(NamesKo.item_warns(s.id), BAD)
 	var at: String = NamesKo.used_at(s.id)
 	c.line("재료로 쓰는 곳: " + at if not at.is_empty() else "", UiText.DIM)
 	var full: int = s.max_durability()
@@ -176,7 +177,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
 	if why.is_empty():
-		c.line(NamesKo.hint("craft"), UiText.DIM)
+		c.line(NamesKo.hint("repair" if r.is_repair() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
 	return c
