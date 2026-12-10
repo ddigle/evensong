@@ -226,9 +226,14 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
-## 2-1a (Sfx): items held in all and whether a panel was open, as the sounds last saw them (-1: not yet).
-var _snd_items: int = -1
-var _snd_panel: bool = false
+## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
+## 1 any, 2 the chest).
+var _snd_items: Dictionary[StringName, int] = {}
+var _snd_bag: Inventory = null
+var _snd_worn: StringName = &""
+var _snd_panel: int = 0
+## That inventory has held something (a client's is empty until the host's first message: what that brings was not picked up now).
+var _snd_had: bool = false
 
 
 func _init() -> void:
@@ -307,6 +312,7 @@ func _on_skill_started(_slot: int, id: StringName) -> void:
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
 func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
+	Sfx.refuse()
 	_skill_text = NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else "")
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
@@ -345,8 +351,10 @@ func note(text: String) -> void:
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
-## open. The same words again only start the time over (a held button does not stack them).
-func refuse(text: String) -> void:
+## open. The same words again only start the time over (a held button does not stack them). `knock`: one soft knock with it (Sfx.refuse).
+func refuse(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_refused = text
 	_refused_until = Time.get_ticks_msec() + REFUSED_MS
 	_refused_on = _subject(card_now())
@@ -404,22 +412,35 @@ func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
 
 
-## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
+## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
+## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off.
 func _sounds() -> void:
-	var panel: bool = open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open()
+	var panel: int = 2 if chest.is_open() else int(open or crafting.is_open() or shop.is_open() or collection.is_open())
 	if panel != _snd_panel:
-		Sfx.ui(&"open" if panel else &"close")
+		if panel == 2 or _snd_panel == 2:
+			Sfx.ui(&"chest_open" if panel == 2 else &"chest_close")
+		else:
+			Sfx.ui(&"open" if panel == 1 else &"close")
 		_snd_panel = panel
 	if inventory == null:
 		return
-	var items: int = 0
+	var items: Dictionary[StringName, int] = {}
 	for i: int in inventory.size():
 		var s: ItemStack = inventory.stack_at(i)
-		items += s.count if s != null else 0
-	if _snd_items >= 0 and shop.is_open() and items != _snd_items:
-		Sfx.ui(&"coins")  # a buy or a sell (money is an item)
-	elif _snd_items >= 0 and items > _snd_items:
-		Sfx.ui(&"pickup")
+		if s != null:
+			items[s.id] = items.get(s.id, 0) + s.count
+	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	if _snd_bag != inventory:
+		_snd_had = false
+	elif _snd_had:
+		if worn != _snd_worn:
+			Sfx.ui(&"equip")
+		elif items != _snd_items:
+			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+	_snd_bag = inventory
+	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
+	_snd_worn = worn
 	_snd_items = items
 
 

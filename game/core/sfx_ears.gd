@@ -1,0 +1,305 @@
+class_name SfxEars
+extends RefCounted
+## 2-3 sound round 2 (● game-concept §13 R59): what is heard of one map's fight. CombatView has one and calls hear() at the end of every
+## sync, so it works the same alone, for a host and for a client (whose arena is the mirror it draws). It keeps what it saw at the last
+## look and plays an event (Sfx) when something new shows: a telegraph starts, a blow lands, a skill's burst, strike or zone appears, a
+## fire, a splash, the boss's state, a pillar. Screen side only: it reads the arena, never changes it, and nothing of it is on the wire.
+## The first look, and every look while the map is hidden, only remember.
+## Elsewhere: HP going down, deaths, the kinds' shots and charges and the saint's blows are played by the figures' own views; what a
+## player's own body does by Player; world edits (doors, building, trees, ore, farming, purifying) by edit_event() below.
+
+## A heretic kind's warning (its telegraph starts).
+const WARN: Dictionary[StringName, StringName] = {
+	HereticSim.KNIFE: &"knife_ready", HereticSim.CROSSBOW: &"crossbow_wind", HereticSim.FIREBOMB: &"bomb_light",
+	HereticSim.FLAGELLANT: &"whip_ready", HereticSim.PRIEST: &"priest_chant", HereticSim.HOUND: &"hound_growl",
+	HereticSim.BLOATED: &"swell", HereticSim.ROOT: &"root_ready",
+}
+## Arena.BurstKind -> its event.
+const BURSTS: Dictionary[int, StringName] = {
+	Arena.BurstKind.TAUNT: &"taunt", Arena.BurstKind.SLAM: &"slam", Arena.BurstKind.HEAL: &"heal", Arena.BurstKind.OATH: &"oath",
+	Arena.BurstKind.HOLY: &"holy_burst", Arena.BurstKind.RAIN: &"rain_land", Arena.BurstKind.ROCKS: &"rocks_land",
+	Arena.BurstKind.CRUSH: &"crush", Arena.BurstKind.HEAVY: &"heavy", Arena.BurstKind.SWEEP: &"sweep",
+	Arena.BurstKind.CAPTURE: &"snare", Arena.BurstKind.SHIELD_BREAK: &"shield_break", Arena.BurstKind.FIRE_OUT: &"fire_out",
+	Arena.BurstKind.DAZE: &"daze", Arena.BurstKind.POOL_CLEAN: &"pool_clean", Arena.BurstKind.BODY_BURST: &"body_burst",
+	Arena.BurstKind.ROOT_DUG: &"root_dug",
+}
+const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_call", Arena.StrikeKind.ROCKS: &"rocks_call"}
+const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
+## The archer's skill arrows -> what is heard over the bow's own shot when they leave it (a fan's arrows are one moment).
+const SKILL_SHOTS: Dictionary[StringName, StringName] = {Skills.PIERCING_ARROW: &"arrow_pierce", Skills.FAN_SHOT: &"arrow_fan"}
+## BossSim.Attack -> its warning.
+const BOSS_WARN: Dictionary[int, StringName] = {
+	BossSim.Attack.CLEAVE: &"boss_warn_cleave", BossSim.Attack.VOLLEY: &"boss_warn_fire", BossSim.Attack.BURN: &"boss_warn_fire",
+	BossSim.Attack.SCATTER: &"saint_warn_scatter", BossSim.Attack.CROSS: &"saint_warn_cross", BossSim.Attack.SLAM: &"saint_warn_slam",
+}
+## The placeables a player puts down (taking one away is heard as demolishing) -> the event of putting it down.
+const PUT: Dictionary[int, StringName] = {
+	WorldData.PLACEABLE_TORCH: &"torch", WorldData.PLACEABLE_WALL_TORCH: &"torch", WorldData.PLACEABLE_LANTERN: &"torch",
+	WorldData.PLACEABLE_ALCHEMY: &"build_wood", WorldData.PLACEABLE_WORKBENCH: &"build_wood", WorldData.PLACEABLE_ANVIL: &"build_stone",
+	WorldData.PLACEABLE_RELIC: &"build_stone", WorldData.PLACEABLE_CHEST: &"build_wood",
+}
+
+## IMPL: an attack without a strike tick of its own (its circles wait) is warned of while it is no older than this.
+const LATE_TICKS: int = 20
+## IMPL: a priest's shield that goes with no more than this left to it (ticks) ran out; with more it was broken.
+const SHIELD_RAN_OUT_TICKS: int = 2
+## IMPL: how far past a zone's edge (px) a heal's sparks still count as the zone's (a client draws the two at different times).
+const PULSE_SLACK_PX: float = 8.0
+
+## A heretic as it was at the last look.
+class Foe:
+	extends RefCounted
+	var state: int = 0
+	var ticks: int = 0
+	var burst_in: int = 0
+	var shield: int = 0
+	var shield_ticks: int = 0
+	var flash: int = 0
+
+
+var _looked: bool = false
+var _foes: Dictionary[int, Foe] = {}
+## What was there at the last look ("burst 12" ...).
+var _seen: Dictionary[String, bool] = {}
+var _now: Dictionary[String, bool] = {}
+## The zones at the last look (one's last heal comes on the tick it ends).
+var _zones: Array[Arena.Zone] = []
+## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
+var _flying: Dictionary[int, Arena.Shot] = {}
+var _spits: Dictionary[int, BossFight.Bolt] = {}
+var _shrine_hp: int = 0
+var _ash_hp: Dictionary[Vector2i, int] = {}
+var _boss_state: int = 0
+var _boss_ticks: int = 0
+var _boss_phase: int = 1
+var _pillars: Dictionary[int, Vector3i] = {}  # pillar index -> (hits, falling or fallen, refused)
+
+
+## Looks at `a` as it is now. `aloud`: its map is on the screen.
+func hear(a: Arena, aloud: bool) -> void:
+	var play: bool = aloud and _looked
+	_looked = true
+	_now = {}
+	_hear_foes(a, play)
+	for b: Arena.Burst in a.bursts:
+		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b))
+		_new("burst %d" % b.id, &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
+	_zones.assign(a.zones)
+	for s: Arena.Strike in a.strikes:
+		_new("strike %d" % s.id, _of(STRIKES, s.kind), s.pos, play)
+	for z: Arena.Zone in a.zones:
+		_new("zone %d" % z.id, _of(ZONES, z.kind), z.pos, play)
+	for sp: Arena.Splash in a.splashes:
+		_new("splash %d" % sp.id, &"flask_break", sp.pos, play)
+	for f: Arena.Fire in a.fires:
+		_new("fire %d" % f.id, &"fire_burst", f.pos, play)
+	_hear_shots(a, play)
+	_hear_shrines(a, play)
+	if a.boss != null and a.boss.sim != null:
+		_hear_boss(a.boss, play)
+	_seen = _now
+
+
+static func _of(table: Dictionary[int, StringName], key: int) -> StringName:
+	return table.get(key, &"")
+
+
+func _new(key: String, ev: StringName, at: Vector2, play: bool) -> void:
+	_now[key] = true
+	if play and not ev.is_empty() and not _seen.has(key):
+		Sfx.play(ev, at)
+
+
+## Whether heal `b` is one of `zones`' (the blessing, the mist: over everyone in it twice a second), not the cleric's one heal: it lies in
+## the zone and started on one of its beats. A client's mirrored zone has no beat (interval 1): there every heal inside one counts.
+static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
+	for z: Arena.Zone in zones:
+		if z.pos.distance_to(b.pos) <= z.radius + PULSE_SLACK_PX and (z.age - b.age) % maxi(z.interval, 1) == 0:
+			return true
+	return false
+
+
+func _hear_foes(a: Arena, play: bool) -> void:
+	var now: Dictionary[int, Foe] = {}
+	for h: HereticSim in a.heretics:
+		var was: Foe = _foes.get(h.id, null)
+		if play and was != null:
+			var attacking: bool = h.alive() and h.state == HereticSim.State.ATTACK
+			var again: bool = was.state == HereticSim.State.ATTACK and h.state_ticks >= was.ticks
+			if attacking and not again and h.state_ticks < h.telegraph():
+				var warning: StringName = WARN.get(h.kind, &"knife_ready")
+				Sfx.play(warning, h.pos)
+			if attacking and h.kind == HereticSim.KNIFE:
+				var from: int = was.ticks if again else -1
+				if _passed(from, h.state_ticks, h.telegraph()) \
+						or (h.elite and _passed(from, h.state_ticks, h.telegraph() + h.num_i("elite_gap"))):
+					Sfx.play(&"knife_swing", h.pos)
+			if h.burst_in > 0 and was.burst_in == 0:
+				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
+			if h.shield < was.shield:
+				_hear_shield(h, was)
+		var f: Foe = Foe.new()
+		f.state = h.state
+		f.ticks = h.state_ticks
+		f.burst_in = h.burst_in
+		f.shield = h.shield
+		f.shield_ticks = h.shield_ticks
+		f.flash = h.flash_ticks
+		now[h.id] = f
+	_foes = now
+
+
+## A priest's shield on `h` took something since the last look: it broke (by whatever; with the piercing arrow's own burst it is one sound),
+## or it held a blow, which the body's flash shows (no HP went down, so the figure's own hit is silent; a poison's tick on it shows nothing).
+## One that ran out is silent.
+static func _hear_shield(h: HereticSim, was: Foe) -> void:
+	if h.shield > 0:
+		if h.flash_ticks > 0 and h.flash_ticks >= was.flash:
+			Sfx.play(&"shield_hit", h.pos)
+	elif was.shield_ticks > SHIELD_RAN_OUT_TICKS:
+		Sfx.play(&"shield_break", h.pos)
+
+
+## Whether tick `at` lies after `from` and not after `to`.
+static func _passed(from: int, to: int, at: int) -> bool:
+	return from < at and at <= to
+
+
+## An archer's skill arrow let go, an arrow or a bolt of light that a wall stopped, a root's spit that ended.
+func _hear_shots(a: Arena, play: bool) -> void:
+	var flying: Dictionary[int, Arena.Shot] = {}
+	for s: Arena.Shot in a.shots:
+		flying[s.id] = s
+		if play and SKILL_SHOTS.has(s.item) and not _flying.has(s.id):
+			Sfx.play(SKILL_SHOTS[s.item], s.pos)
+	if play:
+		for id: int in _flying:
+			if not flying.has(id) and _flying[id].stopped_by == "wall":
+				Sfx.play(&"shot_wall", _flying[id].pos)
+	_flying = flying
+	var spits: Dictionary[int, BossFight.Bolt] = {}
+	for b: BossFight.Bolt in a.spits:
+		spits[b.id] = b
+	if play:
+		for id: int in _spits:
+			if not spits.has(id) and _spits[id].done:
+				Sfx.play(&"spit_hit", _spits[id].pos)
+	_spits = spits
+
+
+## A blow on the heretics' shrine or on a small one in the ash (breaking is a world edit: edit_event).
+func _hear_shrines(a: Arena, play: bool) -> void:
+	if play and a.shrine_hp < _shrine_hp and a.shrine_hp > 0 and a.shrine_rect().has_area():
+		Sfx.play(&"shrine_hit", FixtureView.foot_of(a.shrine_rect()))
+	_shrine_hp = a.shrine_hp
+	if a.spread == null or a.spread.data != a.data:
+		return
+	for i: int in a.spread.standing_shrines():
+		var s: CorruptionSpread.Source = a.spread.sources[i]
+		var c: Vector2i = s.rect.position
+		if play and s.hp < _ash_hp.get(c, 0):
+			Sfx.play(&"shrine_hit", centre(c))
+		_ash_hp[c] = s.hp
+
+
+func _hear_boss(f: BossFight, play: bool) -> void:
+	var b: BossSim = f.sim
+	var saint: bool = f.saint()
+	if play:
+		if _boss_state == BossSim.State.SLEEP and b.state != BossSim.State.SLEEP and b.alive():
+			Sfx.play(&"saint_wake" if saint else &"boss_wake", b.pos)
+		elif b.phase > _boss_phase and b.alive():
+			Sfx.play(&"saint_phase" if saint else &"boss_phase", b.pos)
+		if b.state == BossSim.State.ATTACK and b.alive():
+			var again: bool = _boss_state == BossSim.State.ATTACK and b.state_ticks >= _boss_ticks
+			if not again and b.state_ticks < maxi(BossSim.strike_tick(b.attack), LATE_TICKS):  # the circles' attacks strike at tick 0
+				Sfx.play(_of(BOSS_WARN, b.attack), b.pos)
+			if b.attack == BossSim.Attack.CLEAVE and not b.stunned() \
+					and _passed(_boss_ticks if again else -1, b.state_ticks, BossSim.strike_tick(b.attack)):
+				Sfx.play(&"boss_cleave", b.pos)
+	_boss_state = b.state
+	_boss_ticks = b.state_ticks
+	_boss_phase = b.phase
+	for bolt: BossFight.Bolt in f.bolts:
+		_new("bolt %d" % bolt.id, &"boss_volley", bolt.origin, play)
+	for c: BossFight.Circle in f.circles:
+		if c.erupted and not c.pool:
+			_new("circle %d" % c.id, &"boss_erupt", c.pos, play)
+	for d: BossFight.Debris in f.debris:
+		_new("debris %d" % d.id, &"pillar_land", d.pos, play)
+	for i: int in f.pillars.size():
+		var p: BossFight.Pillar = f.pillars[i]
+		var now: Vector3i = Vector3i(p.hits, 0 if p.whole() else 1, p.refused_ticks)
+		var was: Vector3i = _pillars.get(i, now)
+		if play:
+			if now.y > was.y:
+				Sfx.play(&"pillar_fall", p.centre())
+			elif now.x > was.x:
+				Sfx.play(&"pillar_crack", p.centre())
+			elif now.z > was.z:
+				Sfx.play(&"clink", p.centre())  # not a miner's blow: the pillar's refused mark shows
+		_pillars[i] = now
+
+
+# --- the world's edits (GameWorld.apply_edit: every machine applies the same ones) ------------------------------------------------
+
+static func centre(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+## What edit `e`, just applied to `d`, sounds like (&"" = nothing); `was` = the cell's value before it (an item put on the ground: 1 when it
+## lay there already). What the world does by itself (crops growing and drying, stumps growing back, the corruption creeping, the merchant,
+## the generators' pieces) is silent.
+static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringName:
+	if e.kind == EditLog.Kind.DROP_PUT:
+		return &"drop" if was == 0 else &""  # not the rest of a stack a full bag took some of
+	if e.kind != EditLog.Kind.CELL or e.value == was:
+		return &""
+	match e.layer:
+		WorldData.Layer.WALL:
+			return _wall_event(d, e, was)
+		WorldData.Layer.FLOOR_PIECE:
+			return &"demolish" if e.value == WorldData.FLOOR_PIECE_NONE else &"build_wood"
+		WorldData.Layer.PLACEABLE:
+			return _placeable_event(e.value, was)
+		WorldData.Layer.CORRUPTION:
+			return &"purify" if e.value == 0 else &""
+		WorldData.Layer.VEGETATION:
+			return _field_event(Farming.Field.of(e.value), Farming.Field.of(was))
+	return &""
+
+
+static func _wall_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringName:
+	var now_kind: int = e.value & Walls.KIND_MASK
+	var was_kind: int = was & Walls.KIND_MASK
+	if now_kind == was_kind:
+		return &""  # a natural wall's hits: the swing's own sound
+	if was_kind == Walls.KIND_DOOR and now_kind == Walls.KIND_DOOR_OPEN:
+		return &"door_open"
+	if was_kind == Walls.KIND_DOOR_OPEN and now_kind == Walls.KIND_DOOR:
+		return &"door_close"
+	if was_kind == Walls.KIND_NONE:
+		return &"build_wood" if now_kind == Walls.KIND_DOOR else &"build_stone"
+	if was_kind == Walls.KIND_ROCK and now_kind == Walls.KIND_NONE:
+		return &"ore_break" if Walls.ore_at(d, e.cell) != Walls.ORE_NONE else &"rock_break"  # its ore goes with the next edit
+	return &"demolish" if now_kind == Walls.KIND_NONE else &""
+
+
+static func _placeable_event(now: int, was: int) -> StringName:
+	if was == WorldData.PLACEABLE_TREE and now == WorldData.PLACEABLE_STUMP:
+		return &"tree_fall"
+	if now == WorldData.PLACEABLE_SHRINE_BROKEN or now == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		return &"shrine_break"
+	if PUT.has(now):
+		return PUT[now]
+	return &"demolish" if PUT.has(was) else &""
+
+
+static func _field_event(now: Farming.Field, was: Farming.Field) -> StringName:
+	var now_kind: int = now.kind if now != null else Farming.KIND_NONE
+	var was_kind: int = was.kind if was != null else Farming.KIND_NONE
+	if was_kind == Farming.KIND_NONE and now_kind != Farming.KIND_NONE:
+		return &"plant"
+	if was_kind != Farming.KIND_NONE and now_kind == Farming.KIND_NONE and was.ripe():
+		return &"harvest"
+	return &""

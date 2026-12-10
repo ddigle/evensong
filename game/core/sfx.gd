@@ -1,90 +1,122 @@
 class_name Sfx
 extends Node2D
-## 2-1a (game-concept §14, ● §13 R59 audio: CC0 packs for now): sound effects. Kenney's RPG Audio, Impact Sounds and Interface
-## Sounds (CC0, art/sfx/LICENSE.txt). Main adds one; views and the HUD call the static play() / ui(), which do nothing when none is
-## in the tree (tests, tools). View only: the sounds key off what the views already show (HP going down, an action's frame, a
-## step), so the simulation, the wire and the host never see them. A sound in the world plays where it happens (2D: quieter
-## away from the camera); a UI sound plays flat. Each play takes one of the event's files at random and a small pitch wobble.
-## Which file goes with which event and the volumes are PROVISIONAL (the person changes any after playing).
+## 2-1a (game-concept §14, ● §13 R59 audio: CC0 packs for now): sound effects. Main adds one; views and the HUD call the static play() /
+## ui(), which do nothing when none is in the tree (tests, tools). View only: the sounds key off what the views already show (HP going
+## down, an action's frame, a step, a telegraph), so the simulation, the wire and the host never see them. A sound in the world plays where
+## it happens (2D: quieter away from the camera); a UI sound plays flat. Each play takes one of the event's files at random and a small
+## pitch wobble.
+## 2-3 (sound round 2): which file goes with which event and how loud: core/sfx_table.gd. The files come from many packs at very different
+## loudness, so the table gives the loudness to be heard and each file's own is measured (tools/sfx/measure.py writes core/sfx_levels.gd);
+## the gain is the difference. Who listens: SfxEars (a map's fight, the world's edits), SfxScene (the prayer, the altar, nightfall,
+## refusals), the figures' own views, the HUD. `--sfx-tour` plays every event by name (core/sfx_tour.gd).
 
 const DIR: String = "res://art/sfx/"
-## event -> volume (dB)
-const VOLUME: Dictionary[StringName, float] = {
-	&"step_grass": -17.0, &"step_stone": -17.0, &"dash": -9.0, &"sword": -8.0, &"bow": -6.0, &"magic": -9.0,
-	&"throw": -9.0, &"pickaxe": -6.0, &"axe": -6.0, &"hoe": -9.0, &"sickle": -8.0, &"hit": -5.0,
-	&"hurt": -4.0, &"death": -4.0, &"boss_hit": -5.0, &"pickup": -8.0, &"coins": -7.0, &"select": -14.0,
-	&"open": -9.0, &"close": -9.0, &"note": -10.0,
-}
-## event -> its files, comma-separated (one at random)
-const FILES: Dictionary[StringName, String] = {
-	&"step_grass": "footstep_grass_000,footstep_grass_001,footstep_grass_002,footstep_grass_003,footstep_grass_004",
-	&"step_stone": "footstep_concrete_000,footstep_concrete_001,footstep_concrete_002,footstep_concrete_003,footstep_concrete_004",
-	&"dash": "cloth1,cloth2,cloth3,cloth4",
-	&"sword": "drawKnife1,drawKnife2,drawKnife3",
-	&"bow": "pluck_001,pluck_002",
-	&"magic": "glass_001,glass_002,glass_003",
-	&"throw": "cloth1,cloth3",
-	&"pickaxe": "impactMining_000,impactMining_001,impactMining_002,impactMining_003,impactMining_004",
-	&"axe": "chop,impactWood_medium_000,impactWood_medium_001,impactWood_medium_002",
-	&"hoe": "impactSoft_medium_000,impactSoft_medium_001,impactSoft_medium_002",
-	&"sickle": "knifeSlice,knifeSlice2",
-	&"hit": "impactPunch_medium_000,impactPunch_medium_001,impactPunch_medium_002,impactPunch_medium_003,impactPunch_medium_004",
-	&"hurt": "impactPunch_heavy_000,impactPunch_heavy_001,impactPunch_heavy_002,impactPunch_heavy_003,impactPunch_heavy_004",
-	&"death": "impactSoft_heavy_000,impactSoft_heavy_001,impactSoft_heavy_002,impactSoft_heavy_003",
-	&"boss_hit": "impactPlate_heavy_000,impactPlate_heavy_001,impactPlate_heavy_002,impactPlate_heavy_003,impactPlate_heavy_004",
-	&"pickup": "handleSmallLeather,handleSmallLeather2",
-	&"coins": "handleCoins,handleCoins2",
-	&"select": "switch_001,switch_002,switch_003",
-	&"open": "bookOpen",
-	&"close": "bookClose",
-	&"note": "confirmation_001",
-}
 ## Body actions (RigData.Anim) -> the event of their landing frame.
 const ACTION_EVENTS: Dictionary[int, StringName] = {
 	RigData.Anim.PICKAXE: &"pickaxe", RigData.Anim.HOE: &"hoe", RigData.Anim.SICKLE: &"sickle", RigData.Anim.SWORD: &"sword",
 	RigData.Anim.BOW: &"bow", RigData.Anim.MAGIC: &"magic", RigData.Anim.THROW: &"throw", RigData.Anim.AXE: &"axe",
+	RigData.Anim.WATERING: &"water",
 }
-## PROVISIONAL: players in the world, how many sounds at once (the oldest is cut), the pitch wobble, how far a sound carries (px;
-## the view is 480 x 270, ● R31).
-const VOICES: int = 16
-const UI_VOICES: int = 4
+## The skills whose own effect is heard where it lands (SfxEars): their action's frame is silent.
+const HEARD_WHERE_THEY_LAND: Array[StringName] = [
+	&"taunt", &"heal", &"ground_slam", &"crushing_blow", &"holy_burst", &"heavy_strike", &"sweep", &"guardian_oath", &"arrow_rain",
+	&"blessing", &"rockfall",
+]
+## Where the bag changes (bag_event): at the merchant, at a chest, or a crafting station's kind.
+const AT_SHOP: StringName = &"shop"
+const AT_CHEST: StringName = &"chest"
+const CRAFT_EVENTS: Dictionary[StringName, StringName] = {
+	Crafting.ALCHEMY: &"craft_alchemy", Crafting.WORKBENCH: &"craft_wood", Crafting.ANVIL: &"craft_anvil", Crafting.RELIC: &"craft_relic",
+	Crafting.HAND: &"craft_hand",
+}
+## PROVISIONAL: players in the world and flat ones, the pitch wobble, how far a sound carries (px; the view is 480 x 270, ● R31).
+const VOICES: int = 20
+const UI_VOICES: int = 6
 const PITCH_WOBBLE: float = 0.06
 const REACH_PX: float = 360.0
+## IMPL: the same event asked for again within this (msec) is the same moment: one sound, moved to the nearer place.
+const SAME_MOMENT_MS: int = 45
+## IMPL: the most a file's peak reaches (dBFS) before distance and the settings' volume, and the bus's ceiling when many sound at once.
+const PEAK_MAX_DB: float = -1.0
+const BUS_CEILING_DB: float = -0.5
+## IMPL: a 2D player splits its sound between the ears (measured: 6.0 dB less in the middle of the view than the same sound played flat).
+## A place in the world gets that back, so an event is as loud as its table row in the middle and quieter only with distance.
+const MIDDLE_DB: float = 6.0
+
+## One player and what it plays.
+class Voice:
+	extends RefCounted
+	var world: AudioStreamPlayer2D = null
+	var flat: AudioStreamPlayer = null
+	var ev: StringName = &""
+	var weight: int = 0
+	var from_ms: int = 0
+	var until_ms: int = -1
+	var distance: float = 0.0
+
+	func busy(now: int) -> bool:
+		return now < until_ms
+
 
 static var _live: Sfx = null
 
-var _streams: Array[AudioStream] = []
-var _span: Dictionary[StringName, Vector2i] = {}  # event -> (first index in _streams, count)
-var _voices: Array[AudioStreamPlayer2D] = []
-var _ui: Array[AudioStreamPlayer] = []
-var _next: int = 0
-var _next_ui: int = 0
+var _streams: Dictionary[String, AudioStream] = {}
+var _voices: Array[Voice] = []
+var _ui: Array[Voice] = []
+var _last: Dictionary[StringName, int] = {}  # event -> msec of its last sound
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
-## How many times each event played (one EVENSONG_SFX line when the node leaves: the record that sounds happened).
+## Off until the first drawn frame: the world being set up is silent.
+var open: bool = false
+## The time now where it is not the real one (msec; -1 = it is): a test, a movie being recorded.
+var clock_ms: int = -1
+## How many times each event sounded (one EVENSONG_SFX line when the node leaves: the record that sounds happened), and how many were
+## left out (too far, too many at once).
 var played: Dictionary[StringName, int] = {}
+var left_out: int = 0
 
 
-func _init() -> void:
+## `all`: every file is read now (the game, so no first sound waits for the disk); else each when it first sounds (the start menu, and a
+## process without a window: a session test starts dozens, about 150 ms each).
+func _init(all: bool = true) -> void:
 	name = &"Sfx"
+	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu's clicks; a sound under way rings out
 	_rng.randomize()
 	GameSettings.ensure_buses()  # 2-2: the 효과음 volume (settings)
-	for ev: StringName in FILES:
-		var names: PackedStringArray = FILES[ev].split(",")
-		_span[ev] = Vector2i(_streams.size(), names.size())
-		for f: String in names:
-			_streams.append(load(DIR + f + ".ogg") as AudioStream)
+	_limit_bus()
+	if all and DisplayServer.get_name() != "headless":
+		for ev: StringName in SfxTable.EVENTS:
+			for f: String in SfxTable.files(ev):
+				_stream(f)
 	for i: int in VOICES:
-		var p: AudioStreamPlayer2D = AudioStreamPlayer2D.new()
-		p.max_distance = REACH_PX
-		p.attenuation = 1.5
-		p.bus = GameSettings.SFX_BUS
-		add_child(p)
-		_voices.append(p)
+		var v: Voice = Voice.new()
+		v.world = AudioStreamPlayer2D.new()
+		v.world.max_distance = REACH_PX
+		v.world.attenuation = 1.5
+		v.world.bus = GameSettings.SFX_BUS
+		add_child(v.world)
+		_voices.append(v)
 	for i: int in UI_VOICES:
-		var u: AudioStreamPlayer = AudioStreamPlayer.new()
-		u.bus = GameSettings.SFX_BUS
-		add_child(u)
+		var u: Voice = Voice.new()
+		u.flat = AudioStreamPlayer.new()
+		u.flat.bus = GameSettings.SFX_BUS
+		add_child(u.flat)
 		_ui.append(u)
+
+
+func _stream(file: String) -> AudioStream:
+	if not _streams.has(file):
+		_streams[file] = load(DIR + file + ".ogg") as AudioStream
+	return _streams[file]
+
+
+## Many sounds at once never clip: one limiter on the effects' bus.
+static func _limit_bus() -> void:
+	var bus: int = AudioServer.get_bus_index(GameSettings.SFX_BUS)
+	if bus < 0 or AudioServer.get_bus_effect_count(bus) > 0:
+		return
+	var limiter: AudioEffectHardLimiter = AudioEffectHardLimiter.new()
+	limiter.ceiling_db = BUS_CEILING_DB
+	AudioServer.add_bus_effect(bus, limiter)
 
 
 func _enter_tree() -> void:
@@ -98,46 +130,164 @@ func _exit_tree() -> void:
 		var parts: PackedStringArray = []
 		for ev: StringName in played:
 			parts.append("%s=%d" % [ev, played[ev]])
-		print("EVENSONG_SFX played " + " ".join(parts))
+		print("EVENSONG_SFX played %s (left out %d)" % [" ".join(parts), left_out])
 
 
-## Plays event `ev` at world point `at`.
-static func play(ev: StringName, at: Vector2) -> void:
-	if _live != null and is_instance_valid(_live):
-		_live._play(ev, at, false)
+func _process(delta: float) -> void:
+	open = true
+	if OS.has_feature("movie"):
+		clock_ms = maxi(clock_ms, 0) + roundi(delta * 1000.0)  # --write-movie: recorded at another speed than it is heard
+	else:
+		set_process(false)
 
 
-## Plays event `ev` flat (the HUD, the panels).
+static func _is_live() -> bool:
+	return _live != null and is_instance_valid(_live)
+
+
+## Plays event `ev` at world point `at` (`semitones` off its own pitch: the prayer's lamps).
+static func play(ev: StringName, at: Vector2, semitones: float = 0.0) -> void:
+	if _is_live():
+		_live._play(ev, at, false, semitones)
+
+
+## Plays event `ev` flat (the HUD, the panels, what is heard everywhere).
 static func ui(ev: StringName) -> void:
-	if _live != null and is_instance_valid(_live):
-		_live._play(ev, Vector2.ZERO, true)
+	if _is_live():
+		_live._play(ev, Vector2.ZERO, true, 0.0)
 
 
-## The event of body action `anim` ("" = none: walking, hurt, the watering can).
-static func action_event(anim: int) -> StringName:
+## Plays event `ev` flat in `sec` seconds.
+static func later(sec: float, ev: StringName) -> void:
+	if _is_live() and _live.open and _live.is_inside_tree():
+		_live.get_tree().create_timer(sec).timeout.connect(Sfx.ui.bind(ev))
+
+
+## The local player's key or click that did nothing: one soft knock (SfxTable.GAP_MS: never a drumming).
+static func refuse() -> void:
+	ui(&"refuse")
+
+
+## The world edit `e` was just applied to the map `w` shows (`was`: what was there before, SfxEars.edit_event).
+static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
+	if not _is_live() or not _live.open or not w.is_visible_in_tree():
+		return
+	var ev: StringName = SfxEars.edit_event(w.data, e, was)
+	if not ev.is_empty():
+		play(ev, Vector2(e.drop.pos) if e.drop != null else SfxEars.centre(e.cell))
+
+
+## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; the item of another
+## machine's player is not known: &""). `bites`: the pickaxe or the axe meets a wall or a tree.
+static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
+	if item in HEARD_WHERE_THEY_LAND:
+		return &""
+	if anim == RigData.Anim.MAGIC and not item.is_empty():
+		if Potions.is_food(item):
+			return &"eat"
+		if Potions.is_drink(item):
+			return &"drink"
+		if Purify.is_holy_water(item):
+			return &"pour"
+	if (anim == RigData.Anim.PICKAXE or anim == RigData.Anim.AXE) and not bites:
+		return &"swing"
 	return ACTION_EVENTS.get(anim, &"")
 
 
-func _play(ev: StringName, at: Vector2, flat: bool) -> void:
-	if not _span.has(ev):
+## What the bag's change from `before` to `after` (item -> count) sounds like, changed at `place` (AT_SHOP, AT_CHEST, a station's kind, or
+## &"": out in the world). Only less of something: at the anvil a repair (its recipes that give no item), else nothing (it was used, put down
+## or given to the altar, and that is heard).
+static func bag_event(before: Dictionary[StringName, int], after: Dictionary[StringName, int], place: StringName) -> StringName:
+	if place == AT_SHOP:
+		return &"coins"
+	var more: bool = false
+	for id: StringName in after:
+		more = more or after[id] > before.get(id, 0)
+	if place == AT_CHEST:
+		return &"chest_move"
+	if not more:
+		return CRAFT_EVENTS[place] if place == Crafting.ANVIL else &""
+	return CRAFT_EVENTS.get(place, &"pickup")
+
+
+func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:
+	if not open or ev.is_empty() or not SfxTable.EVENTS.has(ev):
 		return
+	var now: int = clock_ms if clock_ms >= 0 else Time.get_ticks_msec()
+	var distance: float = 0.0 if flat else _distance_to(at)
+	if distance >= REACH_PX:
+		left_out += 1
+		return
+	if _last.has(ev) and now - _last[ev] < SfxTable.gap_ms(ev):
+		_move_nearer(ev, at, distance, flat)
+		return
+	var v: Voice = _voice_for(ev, distance, now, _ui if flat else _voices)
+	if v == null:
+		left_out += 1
+		return
+	var names: PackedStringArray = SfxTable.files(ev)
+	var file: String = names[_rng.randi() % names.size()]
+	var pitch: float = pow(2.0, (SfxTable.semitones(ev) + semitones) / 12.0)
+	if not SfxTable.TUNED.has(ev):
+		pitch *= 1.0 + _rng.randf_range(-PITCH_WOBBLE, PITCH_WOBBLE)
+	var m: Vector4 = SfxLevels.OF.get(file, Vector4(0.0, 0.0, 0.0, 1.0))
+	v.ev = ev
+	v.weight = SfxTable.weight(ev)
+	v.from_ms = now
+	v.until_ms = now + ceili((m.w - m.z) / pitch * 1000.0)
+	v.distance = distance
+	_last[ev] = now
 	played[ev] = played.get(ev, 0) + 1
-	var span: Vector2i = _span[ev]
-	var stream: AudioStream = _streams[span.x + _rng.randi() % span.y]
-	var db: float = VOLUME[ev]
-	var pitch: float = 1.0 + _rng.randf_range(-PITCH_WOBBLE, PITCH_WOBBLE)
-	if flat:
-		var u: AudioStreamPlayer = _ui[_next_ui]
-		_next_ui = (_next_ui + 1) % _ui.size()
-		u.stream = stream
-		u.volume_db = db
-		u.pitch_scale = pitch
-		u.play()
+	if v.flat != null:
+		v.flat.stream = _stream(file)
+		v.flat.volume_db = SfxTable.gain_db(ev, file)
+		v.flat.pitch_scale = pitch
+		v.flat.play(m.z)
 		return
-	var p: AudioStreamPlayer2D = _voices[_next]
-	_next = (_next + 1) % _voices.size()
-	p.global_position = at
-	p.stream = stream
-	p.volume_db = db
-	p.pitch_scale = pitch
-	p.play()
+	v.world.global_position = at
+	v.world.stream = _stream(file)
+	v.world.volume_db = SfxTable.gain_db(ev, file) + MIDDLE_DB
+	v.world.pitch_scale = pitch
+	v.world.play(m.z)
+
+
+## How far world point `at` is from the middle of the view (0 when nothing looks: tests, tools).
+func _distance_to(at: Vector2) -> float:
+	var cam: Camera2D = get_viewport().get_camera_2d() if is_inside_tree() else null
+	return at.distance_to(cam.get_screen_center_position()) if cam != null else 0.0
+
+
+## The same moment heard twice: the one sound goes to the nearer of the two places.
+func _move_nearer(ev: StringName, at: Vector2, distance: float, flat: bool) -> void:
+	left_out += 1
+	if flat:
+		return
+	for v: Voice in _voices:
+		if v.ev == ev and v.from_ms == _last[ev] and distance < v.distance:
+			v.world.global_position = at
+			v.distance = distance
+			return
+
+
+## The voice event `ev` may take at `distance`, or null: with the event's own share of voices used up, its farthest one when that is
+## farther; else a free one; else the oldest of the least weighty that weighs no more.
+func _voice_for(ev: StringName, distance: float, now: int, pool: Array[Voice]) -> Voice:
+	var free: Voice = null
+	var same: int = 0
+	var farthest: Voice = null
+	var least: Voice = null
+	for v: Voice in pool:
+		if not v.busy(now):
+			free = v if free == null else free
+			continue
+		if v.ev == ev:
+			same += 1
+			if farthest == null or v.distance > farthest.distance:
+				farthest = v
+		if least == null or v.weight < least.weight or (v.weight == least.weight and v.from_ms < least.from_ms):
+			least = v
+	if same >= SfxTable.voices(ev):
+		return farthest if distance <= farthest.distance else null
+	if free != null:
+		return free
+	return least if least.weight <= SfxTable.weight(ev) else null

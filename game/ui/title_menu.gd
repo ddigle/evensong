@@ -107,6 +107,7 @@ func _ready() -> void:
 	store = SaveStore.new(save_root)
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
+	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	theme = MenuTheme.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().set_auto_accept_quit(true)  # back from a game (Main._owns_close): the window's close button quits here
@@ -139,7 +140,7 @@ func _come_back(a: Attempt, error: String) -> void:
 
 ## A flagged start: the game as before (main.tscn becomes the current scene, so its close button saves: Main._owns_close).
 func _forward() -> void:
-	get_tree().change_scene_to_file(MAIN_SCENE)
+	get_tree().change_scene_to_file(SfxTour.SCENE if CliOptions.current().sfx_tour else MAIN_SCENE)
 
 
 func _draw() -> void:

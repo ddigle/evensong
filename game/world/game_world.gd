@@ -301,10 +301,16 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	# built piece taken down or a door opening).
 	var mined: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.WALL and Walls.is_natural(data, edit.cell)
 	var hits_before: int = Walls.hits_at(data, edit.cell) if mined else 0
+	var was: int = 0  # 2-3 (Sfx): the cell before (a layer that is none is refused below)
+	if edit.kind == EditLog.Kind.CELL and edit.layer >= 0 and edit.layer < data.layers.size():
+		was = data.get_value(edit.layer, edit.cell)
+	elif edit.kind == EditLog.Kind.DROP_PUT and data.drops.has(edit.drop_id):
+		was = 1
 	if not EditLog.apply_to_data(data, edit):
 		return false
 	if mined and (not Walls.is_wall(data, edit.cell) or Walls.hits_at(data, edit.cell) > hits_before):
 		Feel.chip(self, edit.cell, false)
+	Sfx.edited(self, edit, was)  # 2-3: doors, building, trees, ore, fields, purifying
 	revision += 1
 	if data.altar_rect != altar_before:
 		# M5-fix: where it stood (picked up: the place it left; put down: the new one).

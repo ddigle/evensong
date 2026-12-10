@@ -302,6 +302,7 @@ func _ready() -> void:
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
+	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
@@ -797,11 +798,11 @@ func _unhandled_input(event: InputEvent) -> void:
 		pause_menu.open()  # 2-2: the pause menu (no panel was open: each closes on Esc itself)
 
 
-## 2-3: tells the local player why its key or click did nothing (NamesKo.refusal; `what` where one reason needs other words). The log
-## lines stay as they are.
-func say_refused(why: String, what: String = "") -> void:
+## 2-3: tells the local player why its key or click did nothing (NamesKo.refusal; `what` where one reason needs other words; `knock`: heard
+## too, not for a tool's swing or a blow, which is heard itself). The log lines stay as they are.
+func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 	if hud != null and not why.is_empty():
-		hud.refuse(NamesKo.refusal(why, what))
+		hud.refuse(NamesKo.refusal(why, what), knock)
 
 
 ## 2-3: the local player's request `f` goes to the host (NetSession.request_made): what this machine's world says against it is told at
@@ -821,7 +822,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
 		return
-	say_refused(r[0], r[1])
+	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
@@ -852,7 +853,7 @@ func _say_shut_out() -> void:
 		if _ticks_run < _pillar_quiet_until:
 			return
 		_pillar_quiet_until = _ticks_run + RequestHint.PILLAR_AGAIN_TICKS
-	say_refused(r[0], r[1])
+	say_refused(r[0], r[1], false)
 
 
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
@@ -1189,7 +1190,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
 	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
 		r.describe() if r.ok() else "refused: " + r.why])
-	say_refused(r.why)
+	say_refused(r.why, "", false)
 
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
@@ -2064,7 +2065,7 @@ func chop_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		if r.why != Forest.WHY_NO_TREE:
 			print("EVENSONG_TREE chop refused at=%d,%d: %s" % [target.x, target.y, r.why])
 			if p == player:
-				say_refused(r.why)
+				say_refused(r.why, "", false)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -3180,7 +3181,7 @@ func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Pl
 	if not r.ok():
 		print("EVENSONG_FARM %s refused at=%d,%d class=%s: %s" % [what, cell.x, cell.y, p.class_id(), r.why])
 		if p == player:
-			say_refused(r.why)
+			say_refused(r.why, "", what == "plant")
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)

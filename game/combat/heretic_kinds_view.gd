@@ -6,7 +6,7 @@ extends RefCounted
 ## their _emissive glow once more unshaded on top (HereticArt, heretics_f01.json; the boss's fire's way). Drawn in code (PLACEHOLDER, no
 ## art): the ring where a flask will land (from the wind-up on), the crossbow's aim line and the flagellant's charge arrow while they
 ## telegraph, unshaded. The bolts and the flasks are y-sorted with the figures (entities); the rest lies on the ground layer under them.
-## The sounds are view-only (Sfx, the Kenney CC0 ones): a bolt let go, a flask thrown, a charge, a priest's cast.
+## The sounds are view-only (Sfx): a bolt let go, a flask thrown, a charge, a priest's cast, a spit (the warnings and what lands: SfxEars).
 ## R75 (● §9, the second dungeon's corrupted). The new set: a corruption pool is one whole picture as wide as it hurts (fx "pool", an elite's
 ## "pool_big"), its rim and bubbles glowing; the roots' spits fx "spit", a splash (fx "spit_hit") where one ends. The old set's are code-drawn
 ## PLACEHOLDERS (a stain with a dotted rim: POOL_*, a blob). Both, in code: the hound's lunge arrow (the flagellant's), the bloated one's burst
@@ -103,7 +103,7 @@ func sync() -> void:
 			sp.rotation = b.dir.angle()
 			sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 			bolts[b.id] = n
-			_sound(&"bow", "bolt%d" % b.id, b.origin)
+			_sound(&"crossbow", "bolt%d" % b.id, b.origin)
 		n.position = b.pos.round()
 	_drop_missing(bolts, seen)
 	_sync_spits()
@@ -114,7 +114,7 @@ func sync() -> void:
 		if m == null:
 			m = _sprite("HereticFlask_%d" % f.id, "flask")
 			bombs[f.id] = m
-			_sound(&"throw", "bomb%d" % f.id, f.origin)
+			_sound(&"bomb_throw", "bomb%d" % f.id, f.origin)
 		m.position = f.pos.round()
 		var bottle: Sprite2D = m.get_node(^"Sprite") as Sprite2D
 		var arc: Vector2 = Vector2(CombatView.flask_offset(f.progress()) + Vector2i(8, 8))
@@ -130,15 +130,9 @@ func sync() -> void:
 			continue
 		var key: String = "atk%d" % h.id
 		if h.charging():
-			_sound(&"dash", key + "c%d" % h.extra_left, h.pos)
+			_sound(&"hound_lunge" if h.kind == HereticSim.HOUND else &"whip_charge", key + "c%d" % h.extra_left, h.pos)
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
-			_sound(&"magic", key, h.pos)
-	var burst: bool = false
-	for pool: Arena.Fire in arena.pools:  # R75: a body burst (R77: the saint's scatter lays several on one tick: one sound)
-		if burst:
-			_heard["pool%d" % pool.id] = true
-		burst = burst or not _heard.has("pool%d" % pool.id)
-		_sound(&"death", "pool%d" % pool.id, pool.pos)
+			_sound(&"priest_cast", key, h.pos)
 	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
@@ -192,7 +186,7 @@ func _sync_spits() -> void:
 					(part as Sprite2D).offset = _fx_offset("spit")
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
-			_sound(&"throw", "spit%d" % b.id, b.origin)
+			_sound(&"spit", "spit%d" % b.id, b.origin)
 		n.position = b.pos.round()
 		for part: Node in n.get_children():
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
