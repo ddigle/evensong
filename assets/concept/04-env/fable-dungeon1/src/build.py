@@ -223,8 +223,8 @@ def tiles():
 
 
 # ---- copper and iron in the rock. The game draws the ore over the wall's top; on a faced wall only rows 0-10 show (CaveView._update_overlays),
-# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10. They differ in shape and value, not in
-# hue alone (a lantern turns everything orange): copper = round, deep orange nuggets; iron = slanted, pale grey plates with sharp corners.
+# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10. They differ in shape and saturation,
+# not in hue alone (a lantern turns everything orange): copper = round, deep orange nuggets; iron = slanted, pale grey plates with sharp corners.
 # Silver (dungeon 2) = small round white ones.
 COPPER = {"k": "#2a1209", "d": "#7c3614", "m": "#b9531c", "l": "#e07a2c", "h": "#ffc476"}
 IRON = {"k": "#17110f", "d": "#4d4642", "m": "#7d756e", "l": "#a9a198", "h": "#dcd6ca"}

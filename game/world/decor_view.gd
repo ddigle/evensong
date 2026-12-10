@@ -103,8 +103,8 @@ static func free_grass(p_data: WorldData, c: Vector2i) -> bool:
 func update_cell(c: Vector2i) -> void:
 	if data == null or not ArtStyle.fable:
 		return
-	if data.map_id == Config.MAP_DUNGEON:  # a wall's face is the tile below it, and a tile's decor looks at the tiles around it
-		for dy: int in range(-1, 4):
+	if data.map_id == Config.MAP_DUNGEON:  # a wall's face is the tile below it, and a tile's decor looks at the rock two rows up and down
+		for dy: int in range(-2, 4):
 			for dx: int in range(-1, 2):
 				_update_cave(c + Vector2i(dx, dy))
 		return
@@ -167,17 +167,14 @@ static func free_floor(p_data: WorldData, c: Vector2i) -> bool:
 	return true
 
 
-## The decor cave tile `c` shows (an index into cave_textures), or -1.
+## The decor cave tile `c` shows (an index into cave_textures), or -1. What lies on the tiles around it does not count, only the rock does: a
+## torch put down takes the decor of its own tile and changes nothing beside it.
 static func pick_cave(p_data: WorldData, c: Vector2i) -> int:
-	if not free_floor(p_data, c):
+	if not free_floor(p_data, c) or _grave_spot(p_data, c + Vector2i(0, 1)):
 		return -1
-	var open: bool = true
-	for dy: int in range(-1, 2):
-		for dx: int in range(-1, 2):
-			open = open and free_floor(p_data, c + Vector2i(dx, dy))
-	if _grave(p_data, c):
-		return CAVE_GRAVE + int(WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17) * 2.0)
-	if WangTable.hash01(c.x + 7919, c.y + 104729) >= (CAVE_DENSITY_OPEN if open else CAVE_DENSITY_WALL) or _grave(p_data, c + Vector2i(0, 1)):
+	if _grave_spot(p_data, c):  # whole or not at all: its upper half is on the tile above
+		return CAVE_GRAVE + int(WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17) * 2.0) if free_floor(p_data, c + Vector2i(0, -1)) else -1
+	if WangTable.hash01(c.x + 7919, c.y + 104729) >= (CAVE_DENSITY_OPEN if _all_ground(p_data, c, -1) else CAVE_DENSITY_WALL):
 		return -1
 	var k: float = WangTable.hash01(c.x * 3 + 11, c.y * 5 + 17)
 	if k < CAVE_STONE_SHARE:
@@ -188,18 +185,21 @@ static func pick_cave(p_data: WorldData, c: Vector2i) -> int:
 	return CAVE_STONES + CAVE_BONES + mini(CAVE_RARE - 1, int((k - CAVE_BONE_SHARE) / (1.0 - CAVE_STONE_SHARE - CAVE_BONE_SHARE) * CAVE_RARE))
 
 
-## A grave slab lies on cave tile `c` and the one above it.
-static func _grave(p_data: WorldData, c: Vector2i) -> bool:
+## The rock leaves open floor on tile `c` and around it, from row `top` (-1 or less) to the row below it.
+static func _all_ground(p_data: WorldData, c: Vector2i, top: int) -> bool:
+	for dy: int in range(top, 2):
+		for dx: int in range(-1, 2):
+			if Walls.vertex(p_data, c + Vector2i(dx, dy)) != Walls.V_FLOOR:
+				return false
+	return true
+
+
+## A grave slab belongs on cave tile `c` and the one above it.
+static func _grave_spot(p_data: WorldData, c: Vector2i) -> bool:
 	if posmod(c.x, 2) != 0 or posmod(c.y, 3) != 0 or WangTable.hash01(c.x + 7919, c.y + 104729) >= CAVE_GRAVE_KEPT:
 		return false
 	var plot: Vector2i = Vector2i((Vector2(c) / Vector2(CAVE_GRAVE_PLOT)).floor())
-	if WangTable.hash01(plot.x + 619, plot.y + 283) >= CAVE_GRAVE_SHARE:
-		return false
-	for dy: int in range(-2, 2):
-		for dx: int in range(-1, 2):
-			if not free_floor(p_data, c + Vector2i(dx, dy)):
-				return false
-	return true
+	return WangTable.hash01(plot.x + 619, plot.y + 283) < CAVE_GRAVE_SHARE and _all_ground(p_data, c, -2)
 
 
 ## Top-left (world px) of picture `i` on cave tile `c`: inside the tile (a grave: from the tile up), below the wall's face that hangs over a

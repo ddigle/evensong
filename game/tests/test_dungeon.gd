@@ -268,6 +268,24 @@ func _check_cave_decor() -> void:
 	cave.setup(d)
 	var before: Dictionary = _decor_of(view)
 	check(before.size() > 20 and cave.faces.size() > 5, "seed 1 has decor (%d on the floor, %d in the faces)" % [before.size(), cave.faces.size()])
+	# A torch put down takes its own tile's decor (a grave's: both its tiles) and leaves every other tile's; taken up, all is back.
+	var moved: PackedStringArray = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if not DecorView.free_floor(d, c):
+				continue
+			d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TORCH)
+			view.update_cell(c)
+			var want: Dictionary = before.duplicate()
+			want.erase(c)
+			if DecorView.cave_textures().find(before.get(c + Vector2i(0, 1), [null])[0]) >= DecorView.CAVE_GRAVE:
+				want.erase(c + Vector2i(0, 1))
+			if _decor_of(view) != want:
+				moved.append(str(c))
+			d.set_value(WorldData.Layer.PLACEABLE, c, 0)
+			view.update_cell(c)
+	check(moved.is_empty() and _decor_of(view) == before, "a torch changes the decor of its own tile only: %s" % ", ".join(moved.slice(0, 5)))
 	var mined: int = 0
 	for c: Vector2i in Walls.wall_cells(d):
 		if mined < 80 and Walls.hardness(d, c) != Walls.UNBREAKABLE and (c.x * 7 + c.y * 5) % 3 == 0 and Walls.is_face(d, c + Vector2i(0, 1)):
