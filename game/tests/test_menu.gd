@@ -194,8 +194,8 @@ func _check_title_and_start() -> void:
 	main.get_parent().remove_child(main)
 	main.free()  # quit: written on _exit_tree
 	var rows: Array[Array] = t.character_rows()
-	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 궁수" and str(rows[0][2]) == "true"
-	check(listed, "the menu lists anna · 궁수: %s" % str(rows))
+	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 아처" and str(rows[0][2]) == "true"
+	check(listed, "the menu lists anna · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
 	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 씨앗 7", "and w1 · 씨앗 7: %s" % str(wrows))
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("anna"))
