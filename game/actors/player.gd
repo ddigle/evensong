@@ -1058,6 +1058,7 @@ func _sync_view() -> void:
 		_held_frame = -1
 	_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
+	altar_mark.raise(not kinds.is_empty())  # 2-3: the new set's sits on the head
 
 
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX

@@ -495,6 +495,11 @@ static func notch_x() -> int:
 func _draw_bar() -> void:
 	var w: int = Heretic.BAR_SIZE.x
 	var left: Vector2 = Vector2(-w / 2 - 1, _bar_top)
+	if ArtStyle.fable:  # 2-3: the new set's bar, the notch standing out of it
+		HpBar.paint(bar, left, Vector2i(w, BAR_HEIGHT), Heretic.bar_fill(hp_ratio), HpBar.FOE)
+		if Creatures.is_rare(kind):
+			HpBar.notch(bar, left, Vector2i(w, BAR_HEIGHT), notch_x())
+		return
 	bar.draw_rect(Rect2(left, Vector2(w + 2, BAR_HEIGHT + 2)), Heretic.BAR_BACK)
 	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(Heretic.bar_fill(hp_ratio), BAR_HEIGHT)), Heretic.BAR_FILL)
 	if Creatures.is_rare(kind):
