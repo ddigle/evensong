@@ -1412,7 +1412,8 @@ const BOSS_PILLARS: Dictionary[String, float] = {
 const PILLAR_RUBBLE_BLOCKS: bool = false
 ## PROVISIONAL (● R49 the altar's next tier needs the boss drop; ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배"; the item, its name and
 ## number are not in the docs): the boss's relic (its shown name: NamesKo.ITEMS), one per player on the dungeon map at the kill
-## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop); the merchant neither
+## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop, or on the nearest free tile
+## by the death bag's rule: never an open door, its doorway or a bag); the merchant neither
 ## sells nor buys it (not in SHOP_SELLS / SHOP_BUYS); it stays in the inventory on death (○ gameplay-design §2.6 "장착·퀘스트 아이템 제외":
 ## WorldItems.death_drop_counts leaves ItemDB.Kind.RELIC); the chest takes it like any item. STACK_RELIC: its stack.
 const BOSS_RELIC: StringName = &"boss_relic"

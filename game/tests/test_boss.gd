@@ -39,6 +39,7 @@ func run() -> Array[String]:
 	_check_slam_flush()
 	_check_without_miner()
 	_check_review()  # M12c-fix
+	_check_audit2()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -1231,3 +1232,189 @@ func _check_dead_site() -> void:
 	var ev: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON,
 		[a.boss.pillar_event(0)] as Array[NetProtocol.ShotEvent]))
 	check(ev.ok and ev.events.size() == 1, "dead site: its pillar event decodes")
+
+
+# --- audit 2 (2026-12-11) ------------------------------------------------------------------------------------------------------
+
+func _check_audit2() -> void:
+	_check_south_wall()
+	_check_rewake_feel()
+	_check_relic_spot()
+	_check_adds_outside()
+	_check_nothing_on_boss()
+
+
+## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
+## the feet box, as Aim.feet_cell), so the boss neither resets on a player fighting from there nor loses him behind a pillar.
+func _check_south_wall() -> void:
+	var d: WorldData = open_dungeon()
+	wall_south(d)
+	var pillar: Vector2i = Vector2i(21, 24)
+	var a: Arena = fight_on(d, test_room([pillar]))
+	var f: BossFight = a.boss
+	var at: Vector2 = Vector2(f.sim.home.x + 40.0, f.sim.home.y)
+	for i: int in 600:
+		at = Movement.step(d, at, Vector2i(0, 1), TICK)
+	check_eq(at.y, f.room.floor_px().end.y, "south wall: walking south stops on the floor's bottom edge")
+	check(f.room.holds(at), "south wall: feet flush to it stand in its room")
+	var below: Vector2 = Vector2(Arena.spawn_feet(pillar).x, f.room.floor_px().end.y)
+	check(Movement.can_stand(d, below) and f.room.holds(below), "south wall: flush below the pillar, in its room")
+	var hid: Player = player(d, "archer", below)
+	f.wake([hid] as Array[Player])
+	check(f.can_target(hid), "south wall: flush below a pillar he can still be targeted (nobody hides in its room)")
+	# Fighting from the wall for longer than reset_ticks: no return, no reset.
+	var d2: WorldData = open_dungeon()
+	wall_south(d2)
+	var a2: Arena = fight_on(d2, test_room())
+	var p: Player = player(d2, "archer", at)
+	var one: Array[Player] = [p]
+	a2.boss.wake(one)  # a shot from the wall woke it
+	for t: int in roundi(Config.BOSS["reset_ticks"]) + 60:
+		tick(p)
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		for e: EditLog.WorldEdit in a2.step(one):
+			EditLog.apply_to_data(d2, e)
+	check(a2.boss.stat("returns") == 0 and a2.boss.stat("resets") == 0 and a2.boss.sim.awake(),
+		"south wall: a player on the wall longer than reset_ticks keeps it fighting (returns %d, resets %d, at %s)" % [a2.boss.stat("returns"),
+		a2.boss.stat("resets"), p.sim_position])
+
+
+## The numbers Feel `feel` shows now.
+static func feel_numbers(feel: Feel) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for c: Node in feel.get_children():
+		if c is Feel.Number:
+			out.append((c as Feel.Number).text)
+	return out
+
+
+## Audit 2: a boss woken by two, reset (its HP still the two's) and woken again by one works its HP out again lower: the view shows no blow for
+## that (no number, no hit), and a blow that wakes it shows only its own damage.
+func _check_rewake_feel() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var v: BossView = add_node(BossView.new()) as BossView
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room())
+	var f: BossFight = a.boss
+	var p: Player = player(d, "paladin", near_home(a, Vector2(0, 20)))
+	var q: Player = player(d, "cleric", near_home(a, Vector2(20, 20)))
+	f.wake([p, q] as Array[Player])
+	v.show_sim(f.sim)
+	f.reset("test")
+	v.show_sim(f.sim)
+	check(f.sim.hp == f.sim.own_hp_for(2), "rewake: asleep at the two's full HP")
+	f.wake([p] as Array[Player])
+	v.show_sim(f.sim)
+	check(f.sim.hp == f.sim.own_hp_for(1) and f.sim.hp < f.sim.own_hp_for(2), "rewake: woken by one, the one's HP")
+	check(feel.played.is_empty() and feel_numbers(feel).is_empty(), "rewake: no blow shown for it (played %s, numbers %s)" % [feel.played,
+		feel_numbers(feel)])
+	# A blow of 12 that wakes it (asleep at the two's full HP, one on its map): only its 12 shows.
+	f.reset("test")
+	f.wake([p, q] as Array[Player])
+	v.show_sim(f.sim)
+	f.reset("test")
+	v.show_sim(f.sim)
+	var before: int = feel_numbers(feel).size()
+	var hits: int = feel.played.get(&"boss_hit", 0)
+	f.hit(12, p.get_instance_id())
+	v.show_sim(f.sim)
+	check(f.sim.awake() and f.sim.hp == f.sim.own_hp_for(1) - 12, "rewake: a blow of 12 woke it, the one's HP")
+	check_eq(feel_numbers(feel).slice(before), PackedStringArray(["12"]), "rewake: the waking blow shows its own 12")
+	check_eq(feel.played.get(&"boss_hit", 0), hits + 1, "rewake: one hit")
+	v.get_parent().remove_child(v)
+	v.free()
+	feel.get_parent().remove_child(feel)
+	feel.free()
+
+
+## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
+## (F there works the door), never on a bag (drawn under it, handed over last); open ground keeps the feet tile (_check_death).
+func _check_relic_spot() -> void:
+	var spot: Vector2i = Vector2i(21, 20)
+	for what: String in ["door", "doorway", "bag"]:
+		var d: WorldData = open_dungeon()
+		d.progress = WorldProgress.new()
+		var a: Arena = fight_on(d, test_room())
+		var feet_tile: Vector2i = spot
+		if what == "bag":
+			d.set_value(WorldData.Layer.PLACEABLE, spot, WorldData.PLACEABLE_BAG)
+		else:
+			d.set_value(WorldData.Layer.WALL, spot, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
+			feet_tile = spot + (Vector2i(0, 1) if what == "doorway" else Vector2i.ZERO)
+		var full: Player = player(d, "paladin", Arena.spawn_feet(feet_tile))
+		check(Movement.can_stand(d, full.sim_position) and Aim.feet_cell(full.sim_position) == feet_tile, "relic %s: he stands there" % what)
+		for s: int in full.inventory.size():
+			full.inventory.add(&"stone_a", Config.STACK_GATHERABLE)
+		var one: Array[Player] = [full]
+		run_world(a, one, 1)
+		a.boss.frozen = true
+		a.boss.hit(a.boss.sim.hp_max, full.get_instance_id())
+		run_world(a, one, 1)
+		var relic: WorldData.Drop = null
+		for id: int in d.drops:
+			if d.drops[id].item == Config.BOSS_RELIC:
+				relic = d.drops[id]
+		if not check(relic != null, "relic %s: it lies on the ground" % what):
+			continue
+		var c: Vector2i = relic.cell()
+		check(Building.door_cell(d, c) == Walls.NO_CELL and d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG,
+			"relic %s: on no door, doorway or bag (at %s, feet %s)" % [what, c, feet_tile])
+		full.inventory.remove(0, Config.STACK_GATHERABLE)
+		var o: WorldItems.Outcome = WorldItems.pickup(d, full.sim_position, full.class_id(), full.inventory, c)
+		check(o.ok() and o.item == Config.BOSS_RELIC, "relic %s: F with a slot free takes it (%s)" % [what, o.why])
+
+
+## Audit 2: half HP crossed while it stands out of its room (it followed its target through a doorway): phase 2 still calls its heretics, in its
+## room where they can stand (around its home when nothing fits around it).
+func _check_adds_outside() -> void:
+	for off: Vector2 in [Vector2(46, 0), Vector2(0, 26)]:
+		var d: WorldData = open_dungeon()
+		var a: Arena = fight_on(d, test_room())
+		var f: BossFight = a.boss
+		var p: Player = player(d, "archer", near_home(a, Vector2(0, 20)))
+		wake_frozen(a, [p] as Array[Player])
+		var edge: Vector2 = f.room.floor_px().end
+		f.sim.pos = Vector2(edge.x + off.x, f.sim.home.y) if off.x > 0.0 else Vector2(f.sim.home.x, edge.y + off.y)
+		check(not f.room.holds(f.sim.pos), "adds outside %s: it stands out of its room" % off)
+		f.hit(f.sim.hp - f.sim.hp_max * roundi(Config.BOSS["phase2_hp_pct"]) / 100, p.get_instance_id())
+		check_eq(f.sim.phase, 2, "adds outside %s: phase 2" % off)
+		check_eq(a.heretics.size(), roundi(Config.BOSS["phase2_adds"]), "adds outside %s: it calls its heretics" % off)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(d, h.pos), "adds outside %s: in its room where they can stand" % off)
+
+
+## Audit 2: nothing that blocks goes on a living boss's feet (its attacks start at its body point, inside the piece: none would land) nor on its
+## home feet (a reset puts it back there). The shared rules read the map's fight (WorldData.boss_fight): the bodies list stays empty here, as a
+## session host's (SessionHost.bodies_but: players, heretics, creatures) would leave it. Dead: allowed.
+func _check_nothing_on_boss() -> void:
+	var d: WorldData = open_dungeon()
+	d.progress = WorldProgress.new()
+	var a: Arena = fight_on(d, test_room())
+	var f: BossFight = a.boss
+	var none: Array[Vector2] = []
+	var p: Player = player(d, "paladin", near_home(a, Vector2(0, 16)))
+	wake_frozen(a, [p] as Array[Player])
+	for where: String in ["feet", "home"]:
+		if where == "home":
+			f.sim.pos = f.sim.home + Vector2(-64, 0)
+		var at: Vector2 = f.sim.home if where == "home" else f.sim.pos
+		var c: Vector2i = Aim.feet_cell(at)
+		p.teleport(Arena.spawn_feet(c + Vector2i(1, 1)))  # in reach, clear of the bench's row and the wall's face
+		var inv: Inventory = Inventory.new()
+		inv.add(&"workbench", 1)
+		inv.add(Building.STONE_WALL, 9)
+		check_eq(WorldItems.place(d, p.sim_position, inv, 0, c, none).why, WorldItems.WHY_BODY, "on boss %s: no workbench" % where)
+		check_eq(Building.refusal(d, p.sim_position, Building.STONE_WALL, c, 9, none), WorldItems.WHY_BODY, "on boss %s: no stone wall" % where)
+		# An open door in the way: it does not close on it.
+		d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
+		check_eq(Building.toggle_door(d, p.sim_position, c, none).why, Building.WHY_DOORWAY, "on boss %s: the door does not close" % where)
+		d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_NONE, 0))
+	f.sim.pos = f.sim.home
+	f.hit(f.sim.hp_max, p.get_instance_id())
+	check(not f.sim.alive(), "on boss: dead")
+	var c2: Vector2i = Aim.feet_cell(f.sim.pos)
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
+	var inv2: Inventory = Inventory.new()
+	inv2.add(&"workbench", 1)
+	var o2: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2, none)
+	check(o2.ok(), "on boss: dead, the workbench goes down where it lies (%s)" % o2.why)

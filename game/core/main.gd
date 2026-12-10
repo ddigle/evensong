@@ -1951,6 +1951,8 @@ func _other_bodies() -> Array[Vector2]:
 		for c: CreatureSim in arenas[current_map].hunted():
 			if c.alive():
 				bodies.append(c.pos)
+		if arenas[current_map].boss != null:
+			bodies.append_array(arenas[current_map].boss.feet())  # audit 2: the saint's (the leader's the rules read off the map too)
 	return bodies
 
 
@@ -3702,8 +3704,12 @@ func _on_net_ended(reason: String, code: int) -> void:
 	var writes: bool = _started and (net.is_host() or _character_live) and (why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST)
 	if playing_on:
 		var saved: bool = writes and save_now(why)
+		var dungeon: GameWorld = _live_world(Config.MAP_DUNGEON)
+		var kept: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
+		if kept != null and arenas.has(Config.MAP_DUNGEON) and arenas[Config.MAP_DUNGEON].boss != null:
+			arenas[Config.MAP_DUNGEON].boss.keep_dead_pillars(kept.hits, kept.fallen)  # audit 2: as the host's fight left them
 		if from_title and pause_menu != null:
 			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
 		elif pause_menu != null and pause_menu.is_open():

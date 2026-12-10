@@ -40,6 +40,7 @@ func run() -> Array[String]:
 	_check_ward()
 	_check_cap()
 	_check_phase2()
+	_check_call_outside()
 	_check_clean_up()
 	_check_kill()
 	_check_spread()
@@ -638,6 +639,24 @@ func _check_phase2() -> void:
 	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
 
 
+## Audit 2: its call lands while it stands out of its room (it followed its target through a doorway): its bloated ones still come, in its room
+## where they can stand (around its home when nothing fits around it).
+func _check_call_outside() -> void:
+	for off: Vector2 in [Vector2(46, 0), Vector2(0, 26)]:
+		var a: Arena = saint_on()
+		var f: BossFight = a.boss
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+		B.wake_frozen(a, [p] as Array[Player])
+		var edge: Vector2 = f.room.floor_px().end
+		f.sim.pos = Vector2(edge.x + off.x, f.sim.home.y) if off.x > 0.0 else Vector2(f.sim.home.x, edge.y + off.y)
+		check(not f.room.holds(f.sim.pos), "call outside %s: it stands out of its room" % off)
+		f.hit(f.sim.hp_max / 2, p.get_instance_id())
+		f._call_corrupted()  # the tick its scatter lands (_check_call)
+		check_eq(kinds_of(a).get(&"bloated", 0), roundi(Config.BOSS2["phase2_adds"]), "call outside %s: its bloated ones come" % off)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(a.data, h.pos), "call outside %s: in its room where they can stand" % off)
+
+
 ## A saint in phase 2 with its pools, circles, a cross, a called bloated one swelling dead, a root's spit in the air, and what is not its own.
 func _mess() -> Arena:
 	var a: Arena = saint_on()
@@ -923,6 +942,24 @@ func _check_main() -> void:
 	main._show_boss_bar()
 	check(main.hud.boss_warded, "on a pool the bar is dulled")
 	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
+	# Audit 2: no workbench on the saint's feet nor on its home (offline Main passes them with the other bodies; it keeps off its map's data).
+	f.frozen = true
+	var stood: Vector2 = p.sim_position
+	var dd: WorldData = main.current_world().data
+	var cases: Array = [[f.sim.home + Vector2(0, 40), f.sim.home + Vector2(0, 40), "its feet"], [f.sim.home + Vector2(-64, 0), f.sim.home, "its home"]]
+	for cs: Array in cases:
+		var stand: Vector2 = cs[0]
+		var aim: Vector2 = cs[1]
+		f.sim.pos = stand
+		var on: Vector2i = Aim.feet_cell(aim)
+		p.teleport(Arena.spawn_feet(on + Vector2i(1, 1)))
+		var bench: int = B.hold(p, &"workbench")
+		main._on_place_requested(bench, on)
+		check(bench < p.inventory.hotbar_size and dd.get_value(WorldData.Layer.PLACEABLE, on) == WorldData.PLACEABLE_NONE
+			and p.inventory.count_of(&"workbench") == 1, "--boss2: no workbench on %s %s" % [cs[2], on])
+	f.sim.pos = f.sim.home
+	p.teleport(stood)
+	f.frozen = false
 	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
 	check(main.spread.active(entrance), "the second entrance spreads")
 	f.hit(99999, p.get_instance_id())
