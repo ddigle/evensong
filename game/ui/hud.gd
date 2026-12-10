@@ -334,6 +334,76 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 ## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
 var time_phase: int = -1
 
+# --- playtest: guide ---------------------------------------------------------------------------------------------------------------
+## PROVISIONAL (playtest 2026-12-11, not in the docs): the next step's line at the top middle (under any note that would run into it), its
+## plate as see-through as a refusal's, this far past the text each side.
+const NEXT_STEP_TOP: int = 4
+const NEXT_STEP_PAD: int = 4
+## PROVISIONAL (playtest night-7): the down block's top (its line, then the bars), and under a boss bar this much lower, apart from it.
+const DOWN_BOSS_DROP: int = 6
+## PROVISIONAL (playtest night-7): the revive bar this much further under the bleed bar, so its name beside it stands clear of the bleed bar.
+const REVIVE_GAP: int = 3
+## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
+const DEAD_BAG_GAP: int = 6
+## The next step (Main, every tick): [key, words] ([] = none).
+var next_step: PackedStringArray = PackedStringArray()
+var _next_step_key: String = ""
+## Main, while the local player is down: nobody else on its map (no one could come).
+var down_alone: bool = false
+## Main (offline), from the local player's death to its respawn: a bag fell.
+var dead_bag: bool = false
+
+
+## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it). Redraws when it, or whether it
+## shows, changes.
+func show_next_step(words: String, key: String = "") -> void:
+	next_step = PackedStringArray() if words.is_empty() else PackedStringArray([key, words])
+	var k: String = "%s|%s" % [" ".join(next_step), next_step_shown()]
+	if k != _next_step_key:
+		_next_step_key = k
+		canvas.queue_redraw()
+
+
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## while the local player is down or dead.
+func next_step_shown() -> bool:
+	if next_step.is_empty() or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
+		return false
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+		return false
+	return player == null or not is_instance_valid(player) or player.vitals.alive()
+
+
+## The top-left of the next step's line `w` px wide: the top middle, or under a note that would run into it.
+func next_step_at(w: int) -> Vector2i:
+	var x: int = (view_size().x - w) / 2
+	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, NEXT_STEP_TOP, UiText.LINE + 1))
+
+
+## The top (`y` or lower) where a box `w` x `h` px from `x` across clears the notes in the top right (right-aligned, the newest first, one row
+## each: the box goes under any row it would run into). Beside a panel the notes stand at the left, where nothing of the top middle shows.
+func below_notes(x: int, w: int, y: int, h: int) -> int:
+	if _panel_top_right():
+		return y
+	var at: Vector2i = notes_at()
+	for text: String in _note_texts:
+		if at.y < y + h and at.y + UiText.LINE + 1 > y and at.x - UiText.width(text) - 2 <= x + w:
+			y = at.y + UiText.LINE + 2
+		at.y += UiText.LINE + 1
+	return y
+
+
+func _draw_next_step() -> void:
+	if not next_step_shown():
+		return
+	var key: String = "" if next_step[0].is_empty() else "[" + next_step[0] + "]"
+	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
+	var w: int = UiText.width(key) + gap + UiText.width(next_step[1])
+	var at: Vector2i = next_step_at(w)
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, key, UiText.GOLD)
+	UiText.draw(canvas, at + Vector2i(UiText.width(key) + gap, 0), next_step[1])
+
 
 func show_time(phase: int) -> void:
 	time_phase = phase
@@ -940,6 +1010,11 @@ static func effect_icon_at(i: int) -> Vector2i:
 	return BAR_AT + Vector2i(0, HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP + i * EFFECT_ROW)
 
 
+## playtest night-7: a downed player's seconds left before it dies (rounded up).
+static func down_seconds(v: Vitals) -> int:
+	return ceili(float(maxi(Config.DOWN_TICKS - v.life_ticks, 0)) / Config.NET_TICK_RATE)
+
+
 ## The respawn countdown in whole seconds (rounded up) for a dead player's vitals.
 static func respawn_seconds(v: Vitals) -> int:
 	return ceili(float(maxi(Config.RESPAWN_TICKS - v.life_ticks, 0)) / Config.NET_TICK_RATE)
@@ -981,6 +1056,7 @@ func _draw_hud() -> void:
 	_draw_prayer_prompt()  # M10a
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
+	_draw_next_step()  # playtest: guide
 	_draw_text()  # 2-1a
 	if inventory == null:
 		return
@@ -1203,19 +1279,30 @@ func _draw_vitals() -> void:
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
-		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, DOWN_TOP)
+		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
+		# while someone fills it, named; under them who could come.
+		var help: String = NamesKo.down_line(down_alone)
+		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
+		var tall: int = 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
+		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), tall)
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
-		_bar(at + Vector2i(0, DOWN_BAR.y + 3), DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0),
-			REVIVE_FILL, FILL)
+		if v.revive_ticks > 0:
+			at.y += DOWN_BAR.y + 3 + REVIVE_GAP
+			_bar(at, DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0), REVIVE_FILL, FILL)
+			UiText.draw(canvas, Vector2i(at.x - 3, at.y + DOWN_BAR.y / 2 - 5), NamesKo.DOWN_REVIVE, UiText.GOLD, 2)  # its glyphs' middle
 		if v.give_up_ticks > 0:
-			_bar(at + Vector2i(0, 2 * (DOWN_BAR.y + 3)), Vector2i(DOWN_BAR.x, 1),
-				float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
-		UiText.draw(canvas, Vector2i(view.x / 2, at.y + 3 * (DOWN_BAR.y + 3)), NamesKo.DOWN, UiText.INK, 1)  # 2-3
+			at.y += DOWN_BAR.y + 3
+			_bar(at, Vector2i(DOWN_BAR.x, 1), float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
+		UiText.draw(canvas, Vector2i(view.x / 2, at.y + DOWN_BAR.y + 4), help, UiText.DIM, 1)
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
 		_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
 		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD, UiText.INK, 1)  # 2-3
+		if dead_bag:
+			UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG, UiText.DIM, 1)  # playtest night-6
 
 
 ## 2-3: the hour's mark right of the HP bar (nothing for -1).

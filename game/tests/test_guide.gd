@@ -1,0 +1,365 @@
+extends "res://tests/base_test.gd"
+## playtest: guide (2026-12-11 first-hour playtest): the start weapon in hand, the first hour's next step and a new hand recipe's note, the
+## down and dead screens' words, where the bag lies after the respawn, the evening's notes, the dungeon's dark, the rare zone, another player
+## going down. View only: no rule is checked here but which words show when.
+
+const C := preload("res://tests/test_combat.gd")
+const PM := preload("res://tests/test_prayer_main.gd")
+const VIEW: Vector2i = Vector2i(480, 270)
+
+
+func run() -> Array[String]:
+	_check_start_weapon()
+	_check_next_step()
+	_check_bag_words()
+	_check_words_fit()
+	await _check_main()
+	return failures
+
+
+## start-1: the weapon the start gives is in hand; a filled weapon slot (a saved character's) leaves the selection alone.
+func _check_start_weapon() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(), "archer", Arena.spawn_feet(Vector2i(10, 10)))
+	add_node(p)
+	p.inventory.clear()
+	p.inventory.select(0)
+	Main.give_start_weapon(p)
+	check(p.inventory.stack_at(Config.START_WEAPON_SLOT) != null and p.inventory.stack_at(Config.START_WEAPON_SLOT).id == &"bow",
+		"the bow in the weapon slot")
+	check_eq(p.inventory.selected, 0, "a session member's (the host's call): the selection as it was")
+	p.inventory.clear()
+	Main.give_start_weapon(p, true)
+	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "start-1 (offline): in hand, so the first click shoots")
+	p.inventory.select(2)
+	Main.give_start_weapon(p, true)
+	check_eq(p.inventory.selected, 2, "a weapon already there: the selection stays")
+
+
+## start-1: the steps from the bag, the counts the recipes'.
+func _check_next_step() -> void:
+	var craft: String = GameSettings.action_label(&"craft_hand")
+	var inv: Inventory = Inventory.new()
+	var axe_need: int = Main.hand_input(Forest.AXE).count
+	var bench_need: int = Main.hand_input(Crafting.WORKBENCH).count
+	check(axe_need == 2 and bench_need == 4, "the recipes: the axe from %d stones, the workbench from %d logs" % [axe_need, bench_need])
+	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES, 0, axe_need)]), "nothing: pick up stones")
+	inv.add(&"stone_b", 1)
+	check_eq(Main.next_step(inv)[1], NamesKo.next_step(NamesKo.NEXT_STONES, 1, axe_need), "one: counted")
+	check_eq(Main.next_step(inv, false)[1], NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 1, axe_need), "a world with no village: no village named")
+	inv.add(&"stone_c", 1)
+	check_eq(Main.next_step(inv), PackedStringArray([craft, NamesKo.NEXT_AXE]), "two of the plain stones (any of them): the axe by hand")
+	inv.add(Forest.AXE, 1)
+	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS, 0, bench_need)]), "the axe: chop logs")
+	inv.add(&"log", bench_need - 1)
+	check_eq(Main.next_step(inv)[1], NamesKo.next_step(NamesKo.NEXT_LOGS, bench_need - 1, bench_need), "logs counted")
+	inv.add(&"log", 1)
+	check_eq(Main.next_step(inv), PackedStringArray([craft, NamesKo.NEXT_BENCH]), "enough logs: the workbench by hand")
+	inv.clear()
+	inv.add(Crafting.WORKBENCH, 1)
+	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH]), "a workbench in the bag: put it down")
+	inv.clear()
+	check(Main.next_step(inv).is_empty(), "made and put down: nothing more")
+	var logs_only: Inventory = Inventory.new()
+	logs_only.add(&"log", bench_need)
+	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
+
+
+## night-6: the bag's way and distance from the respawn's feet, or the map it lies on.
+func _check_bag_words() -> void:
+	var feet: Vector2 = Arena.spawn_feet(Vector2i(40, 40))
+	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(6, 40)), NamesKo.bag_dropped(4, 34), "34 tiles west")
+	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(40, 30)), NamesKo.bag_dropped(6, 10), "10 tiles north")
+	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(48, 48)), NamesKo.bag_dropped(1, 11), "south-east")
+	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(40, 40)), NamesKo.bag_dropped(0, 0), "under the feet: right there")
+	check(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(6, 40)).contains("서쪽 34칸"), "the words: %s" % Main.bag_words(feet, 0, Vector2i(6, 40)))
+	check(Main.bag_words(feet, Config.MAP_DUNGEON, Vector2i(6, 40)).contains(NamesKo.BAG_MAPS[Config.MAP_DUNGEON]),
+		"on the dungeon: the map, not a way across maps")
+
+
+## The new lines fit the 480 px view (the next step with its key and plate, the notes, the down and dead lines).
+func _check_words_fit() -> void:
+	var lines: PackedStringArray = [NamesKo.next_step(NamesKo.NEXT_STONES, 1, 2), NamesKo.next_step(NamesKo.NEXT_LOGS, 3, 4),
+		NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 0, 2),
+		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false),
+		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
+		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
+		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2])]
+	for text: String in lines:
+		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
+	# The next step's line at its widest leaves the corners' notes some room on a short note's row.
+	check(UiText.width(NamesKo.NEXT_PLACE_BENCH) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "the next step stays in the middle half")
+
+
+# --- main.tscn ---------------------------------------------------------------------------------------------------------------------
+
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	for id: int in main.arenas:
+		main.arenas[id].spawning = false
+	var p: Player = main.player
+	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "offline: the new player holds its weapon")
+	await _check_next_step_line(main)
+	_check_recipe_note(main)
+	_check_down_words(main)
+	_check_death_words(main)
+	_check_evening(main)
+	_check_dark(main)
+	_check_zone(main)
+	_check_friend_down(main)
+	_check_session_friend(main)
+
+
+static func shown(main: Main) -> PackedStringArray:
+	return main.hud._note_texts
+
+
+static func clear_notes(main: Main) -> void:
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+
+
+func _check_next_step_line(main: Main) -> void:
+	PM.step_main(main, 1)
+	var hud: Hud = main.hud
+	var stones: String = NamesKo.NEXT_STONES if Village.present(main.world.data) else NamesKo.NEXT_STONES_OPEN
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_step(stones, 0, 2)]), "the first look: the next step shows")
+	check(hud.next_step_shown(), "and is drawn")
+	hud.set_open(true)
+	check(not hud.next_step_shown(), "not over the open bag")
+	hud.set_open(false)
+	hud.show_boss(0.5, 0, false)
+	check(not hud.next_step_shown(), "nor with a boss bar up")
+	hud.show_boss(-1.0, 0, false)
+	# A note that reaches the middle pushes the line under it; a short one does not.
+	clear_notes(main)
+	var w: int = 120
+	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "no note: at the top")
+	hud.note("짧음")
+	check_eq(hud.next_step_at(w).y, Hud.NEXT_STEP_TOP, "a short note in the corner: still at the top")
+	hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+	var at: Vector2i = hud.next_step_at(w)
+	check(at.y >= Hud.NEXT_STEP_TOP + UiText.LINE, "a long note on the first row: under it (%d)" % at.y)
+	clear_notes(main)
+	# Off the surface it hides; a workbench made and put down ends it for good.
+	main.travel(Config.MAP_DUNGEON)
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty(), "in the dungeon: no surface step")
+	main.travel(Config.MAP_SURFACE)
+	PM.step_main(main, 1)
+	check(not hud.next_step.is_empty(), "back up: again")
+	main.player.inventory.add(Crafting.WORKBENCH, 1)
+	PM.step_main(main, 1)
+	check_eq(hud.next_step[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
+	for i: int in main.player.inventory.size():
+		var s: ItemStack = main.player.inventory.stack_at(i)
+		if s != null and s.id == Crafting.WORKBENCH:
+			main.player.inventory.remove(i, 1)
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty() and main._next_done, "put down: over")
+	clear_notes(main)
+	await await_frames(1)
+
+
+## start-1: the first stones unlock the axe: one note, once (the start's own recipes are known at the first look).
+func _check_recipe_note(main: Main) -> void:
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	PM.step_main(main, 1)
+	clear_notes(main)
+	p.inventory.add(&"stone_a", 1)
+	PM.step_main(main, 1)
+	var said: PackedStringArray = shown(main)
+	check(said.size() == 1 and said[0] == NamesKo.NEW_RECIPE % NamesKo.item(Forest.AXE), "the first stone: the axe's recipe is new (%s)" % [said])
+	p.inventory.add(&"stone_b", 1)
+	PM.step_main(main, 2)
+	check_eq(shown(main).size(), 1, "the next stone: nothing new")
+	clear_notes(main)
+	p.inventory.add(&"log", 1)
+	PM.step_main(main, 1)
+	said = shown(main)
+	check(said.size() == 1 and said[0].contains(NamesKo.item(Crafting.WORKBENCH)), "the first log: one note for its recipes (%s)" % [said])
+	clear_notes(main)
+
+
+## night-7: the down screen's prompt and line say whether anyone could come.
+func _check_down_words(main: Main) -> void:
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	PM.step_main(main, 1)
+	check_eq(p.vitals.life, Vitals.Life.DOWN, "setup: down")
+	check_eq(main.prompt_for(p)[1], NamesKo.DOWN_WAKE, "alone: F held wakes at the altar")
+	check(main.hud.down_alone, "and the line says nobody is near")
+	var a: Player = main.add_ally("cleric", false)
+	PM.step_main(main, 1)
+	check_eq(main.prompt_for(p)[1], NamesKo.DOWN_GIVE_UP, "with someone on the map: giving up")
+	check(not main.hud.down_alone, "and the line says a friend can raise him")
+	check_eq(Hud.down_seconds(p.vitals), ceili(float(Config.DOWN_TICKS - p.vitals.life_ticks) / Config.NET_TICK_RATE), "the seconds left")
+	a.take_hit(Config.PLAYER_HP_MAX * 2)
+	PM.step_main(main, 1)
+	check(main.prompt_for(p)[1] == NamesKo.DOWN_WAKE and main.hud.down_alone, "the friend down too: nobody can come")
+	PM.clear_allies(main)
+	a = null
+	clear_notes(main)
+
+
+## night-6: a death with materials says a bag fell, and the respawn where it lies; a death with nothing to drop says neither.
+func _check_death_words(main: Main) -> void:
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 6))
+	p.inventory.add(&"log", 8)
+	var spot: Vector2i = Aim.feet_cell(p.sim_position)
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	tick_player(main, p, Config.GIVE_UP_HOLD_TICKS, true)
+	check_eq(p.vitals.life, Vitals.Life.DEAD, "setup: F held gives up")
+	check(main.hud.dead_bag, "the dead screen: a bag fell")
+	clear_notes(main)
+	tick_player(main, p, Config.RESPAWN_TICKS)
+	check(p.vitals.alive(), "setup: respawned")
+	check(not main.hud.dead_bag, "the line goes with the respawn")
+	var said: PackedStringArray = shown(main)
+	check(main.world.data.get_value(WorldData.Layer.PLACEABLE, spot) == WorldData.PLACEABLE_BAG and said.size() == 1
+		and said[0] == Main.bag_words(p.sim_position, Config.MAP_SURFACE, spot), "the respawn says where the bag is (%s)" % [said])
+	clear_notes(main)
+	p = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 6))
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	tick_player(main, p, Config.GIVE_UP_HOLD_TICKS, true)
+	check(p.vitals.life == Vitals.Life.DEAD and not main.hud.dead_bag, "nothing to drop: no bag line")
+	tick_player(main, p, Config.RESPAWN_TICKS)
+	check(p.vitals.alive() and shown(main).is_empty(), "nor a bag note (%s)" % [shown(main)])
+	clear_notes(main)
+
+
+## Player `p`'s own ticks (no keys but F held with `interact`) and the combat's, `n` times (test_combat's way).
+static func tick_player(main: Main, p: Player, n: int, interact: bool = false) -> void:
+	for t: int in n:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, Vector2(16, 0), false, false, false, 1.0 / Config.NET_TICK_RATE, false, interact)
+		main.step_combat(1.0 / Config.NET_TICK_RATE)
+
+
+## start-7: the evening and the morning, only when the clock gets there in play; the world's first evening says more.
+func _check_evening(main: Main) -> void:
+	clear_notes(main)
+	main.day_clock.pinned = false
+	main.world_ticks = 100
+	main.day_clock.set_ticks(Config.DAY_TICKS - Config.DUSK_TICKS - 1)
+	main._show_daylight()
+	clear_notes(main)
+	main.step_day()
+	check_eq(shown(main), PackedStringArray([NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE]), "the first evening: what the night does")
+	clear_notes(main)
+	main.day_clock.set_ticks(DayClock.cycle() - 1)
+	main._show_daylight()
+	clear_notes(main)
+	main.step_day()
+	check_eq(shown(main), PackedStringArray([NamesKo.DAWN]), "the morning")
+	clear_notes(main)
+	main.world_ticks = DayClock.cycle() + 100
+	main.day_clock.set_ticks(Config.DAY_TICKS - Config.DUSK_TICKS - 1)
+	main._show_daylight()
+	clear_notes(main)
+	main.step_day()
+	check_eq(shown(main), PackedStringArray([NamesKo.DUSK]), "a later evening: short")
+	clear_notes(main)
+	main.day_clock.pin("night")
+	main._show_daylight()
+	check(shown(main).is_empty(), "a pinned clock says nothing")
+	main.day_clock.pin("day")
+	main._show_daylight()
+	clear_notes(main)
+
+
+## dungeon1-1: the first trip down without a torch says it is dark; once a map; not with a torch.
+func _check_dark(main: Main) -> void:
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	main._dark_noted.clear()
+	clear_notes(main)
+	main.player.inventory.add(&"torch", 2)
+	main.travel(Config.MAP_DUNGEON)
+	check(not shown(main).has(NamesKo.DARK_FIRST), "with torches: nothing")
+	main.travel(Config.MAP_SURFACE)
+	main.spawn("paladin")
+	main.travel(Config.MAP_DUNGEON)
+	check(shown(main).has(NamesKo.DARK_FIRST), "without: it is dark, the merchant sells them")
+	clear_notes(main)
+	main.travel(Config.MAP_SURFACE)
+	main.travel(Config.MAP_DUNGEON)
+	check(not shown(main).has(NamesKo.DARK_FIRST), "the second time: nothing")
+	main.travel(Config.MAP_SURFACE)
+	clear_notes(main)
+
+
+## night-13: the rare zone's first entry names it, once.
+func _check_zone(main: Main) -> void:
+	var z: RareZone = main.world.data.rare_zone
+	if not check(z != null and z.radius > 0, "setup: the world has its rare zone"):
+		return
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	main._zone_noted = false
+	PM.step_main(main, 1)
+	clear_notes(main)
+	p.teleport(Arena.spawn_feet(z.center))
+	PM.step_main(main, 1)
+	check(shown(main).has(NamesKo.rare_zone()), "in the zone: its name")
+	clear_notes(main)
+	p.teleport(Arena.spawn_feet(main.world.data.altar_rect.position + Vector2i(1, 4)))
+	PM.step_main(main, 1)
+	p.teleport(Arena.spawn_feet(z.center))
+	PM.step_main(main, 1)
+	check(shown(main).is_empty(), "the second time: nothing")
+
+
+## together-2: another player on the map going down is said, once, wherever he lies.
+func _check_friend_down(main: Main) -> void:
+	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	var a: Player = main.add_ally("archer", false)
+	PM.step_main(main, 1)
+	clear_notes(main)
+	a.teleport(a.sim_position + Vector2(30 * Config.TILE, 0))
+	a.take_hit(Config.PLAYER_HP_MAX * 2)
+	PM.step_main(main, 1)
+	check_eq(shown(main), PackedStringArray([NamesKo.friend_down("archer")]), "far off and down: said")
+	PM.step_main(main, 3)
+	check_eq(shown(main).size(), 1, "once")
+	PM.clear_allies(main)
+	clear_notes(main)
+
+
+## together-2, night-7 in a session (as a client has it: the members on its map, their vitals from the host's states): a member far off going
+## down is said; the downed local player with a member up is told a friend can come, with every member down that nobody can.
+func _check_session_friend(main: Main) -> void:
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	var other: Player = Player.new()
+	other.local_input = false
+	other.setup(main.world.data, "cleric", p.sim_position + Vector2(25 * Config.TILE, 0))
+	main.world.entities.add_child(other)
+	var me: NetMember = NetMember.new()
+	me.slot = 0
+	me.player = p
+	var them: NetMember = NetMember.new()
+	them.slot = 1
+	them.player = other
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.net.members = {0: me, 1: them}
+	main.net.local = me
+	main._guide_tick()
+	clear_notes(main)
+	other.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check_eq(shown(main), PackedStringArray([NamesKo.friend_down("cleric")]), "session: a member down 25 tiles off is said")
+	other.vitals = Vitals.new()
+	main._guide_tick()
+	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check(not main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_GIVE_UP, "session: a member up on the map: a friend can come")
+	other.take_hit(Config.PLAYER_HP_MAX * 2)
+	main._guide_tick()
+	check(main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_WAKE, "session: every member down: nobody can")
+	main.net.role = role
+	main.net.members = {}
+	main.net.local = null
+	other.get_parent().remove_child(other)
+	other.free()
+	clear_notes(main)
