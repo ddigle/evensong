@@ -185,6 +185,14 @@ const ASH_SHRINE_BROKEN: Texture2D = preload("res://art/env/ash_shrine_broken_f0
 const ASH_SHRINE_BOTTOM_ROW: int = 30
 const ASH_SHRINE_CENTRE_X: int = 16
 const ASH_SHRINE_FIRE_AT: Vector2i = Vector2i(23, 10)
+## Playtest dungeon1-1 / dungeon2-2: a small light at each dungeon's arrival (under the exit stairs), so the first screen is never black when
+## the wall torches stand far off. View only (light, never safety; no tile, so the generated dungeon stays), with the torches' lights (Lighting's
+## Torches: dimmed, hidden with the darkness), but not one of light_nodes (verify counts the torches'). PROVISIONAL (by eye): a little under a
+## wall torch's reach, pale like the day coming down the stairs, centred this far over the arrival feet.
+const ARRIVAL_LIGHT_RADIUS_PX: int = 44
+const ARRIVAL_LIGHT_ENERGY: float = 0.7
+const ARRIVAL_LIGHT_COLOR: Color = Color(0.92, 0.9, 1.0)
+const ARRIVAL_LIGHT_UP_PX: float = 8.0
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
@@ -198,6 +206,8 @@ var lights: Node2D
 var nodes: Dictionary[Vector2i, Node2D] = {}
 var light_nodes: Dictionary[Vector2i, PointLight2D] = {}
 var debris: Dictionary[Vector2i, Sprite2D] = {}
+## Playtest dungeon1-1: the arrival lights (one per exit stairs).
+var arrival_lights: Array[PointLight2D] = []
 var _flames: Array[Sprite2D] = []
 ## 2-3: the chest drawn open (its footprint; no area = none).
 var chest_open: Rect2i = Rect2i()
@@ -238,6 +248,9 @@ func clear() -> void:
 		_free(light_nodes[c])
 	for c: Vector2i in debris.keys():
 		_free(debris[c])
+	for l: PointLight2D in arrival_lights:
+		_free(l)
+	arrival_lights.clear()
 	nodes.clear()
 	light_nodes.clear()
 	debris.clear()
@@ -662,6 +675,12 @@ func _add_exit(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Exit", foot)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE + 2)
+	var l: PointLight2D = TorchLight.make(ARRIVAL_LIGHT_RADIUS_PX, ARRIVAL_LIGHT_ENERGY,
+		DungeonGen.arrival_below(rect) - Vector2(0.0, ARRIVAL_LIGHT_UP_PX))  # playtest dungeon1-1
+	l.name = &"ArrivalLight"
+	l.color = ARRIVAL_LIGHT_COLOR
+	lights.add_child(l)
+	arrival_lights.append(l)
 	if ArtStyle.fable:
 		_sprite(n, FABLE_EXITS[data.map_id], Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 		return
