@@ -181,6 +181,7 @@ func _build() -> void:
 	_settings_panel = SettingsPanel.new(settings)
 	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
 	_screens[Screen.SETTINGS] = _centred(_settings_panel)
+	_screens[Screen.SETTINGS].offset_top = 20  # taller than the room under the name (SettingsPanel.SIZE, 270 px of view at 16:9)
 
 
 func _panel(width: int) -> VBoxContainer:

@@ -941,19 +941,10 @@ func _place(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
 		return
-	var bodies: Array[Vector2] = []
-	for other: Player in players_on(m.map_id):
-		if other != p:
-			bodies.append(other.sim_position)
-	var a: Arena = arenas.get(m.map_id, null)
-	if a != null:
-		for h: HereticSim in a.heretics:
-			bodies.append(h.pos)
-	bodies.append_array(creature_feet(m.map_id))  # M11c: M11a's rule (offline Main._on_place_requested)
 	var extra: Array[Vector2] = []
 	if m.map_id == Config.MAP_SURFACE:
 		extra = carried_reserved_feet()
-	var o: WorldItems.Outcome = WorldItems.place(p.data, p.sim_position, p.inventory, frame.slot, frame.cell, bodies, extra,
+	var o: WorldItems.Outcome = WorldItems.place(p.data, p.sim_position, p.inventory, frame.slot, frame.cell, bodies_but(m.map_id, p), extra,
 		others_on(m.map_id, p))
 	if not o.ok():
 		_refuse_op(m, frame, o.why)

@@ -167,6 +167,15 @@ func _check_title_and_start() -> void:
 	# ● R70: the start menu draws the new set by default, so the game it starts below does too (cleanup puts the old set back).
 	check(ArtStyle.fable and not ArtStyle.forced, "no settings file: the start menu picks the new set")
 	check(t.character_rows().is_empty() and t.world_rows().is_empty(), "an empty saves folder")
+	# Every screen fits the view of a 16:9 window.
+	t.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	t.size = Vector2(Config.VIEW_SIZE)
+	for s: TitleMenu.Screen in t._screens:
+		t.show_screen(s)
+		await await_frames(2)
+		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
+		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
@@ -286,6 +295,28 @@ func _check_pause() -> void:
 		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
 	main.pause_menu.close()
 	check(not main.get_tree().paused, "and lets it go on")
+	# What the HUD's redraw key does not hold: a skill's key picked in 설정, a note that pushes the oldest out.
+	var draws: Array[int] = [0]
+	main.hud.canvas.draw.connect(func() -> void: draws[0] += 1)
+	main.pause_menu.open()
+	main.pause_menu._open_settings()
+	await await_frames(3)
+	check(main.pause_menu._settings.size.y <= Config.VIEW_SIZE.y, "설정 in the pause menu (the whole height) fits the view")
+	var z: InputEventKey = InputEventKey.new()
+	z.physical_keycode = KEY_Z
+	main.pause_menu._settings._pick(&"skill_1")
+	check(main.pause_menu._settings.take(z) and GameSettings.action_label(&"skill_1") == "Z", "스킬 1 on Z")
+	draws[0] = 0
+	main.pause_menu.close()
+	await await_frames(2)
+	check(draws[0] >= 1, "back in the game: the HUD draws the new key")
+	for i: int in Config.NOTES_SHOWN:
+		main.hud.note("note %d" % i)
+	await await_frames(3)
+	draws[0] = 0
+	main.hud.note("one more")
+	await await_frames(2)
+	check(draws[0] >= 1 and main.hud._note_texts.size() == Config.NOTES_SHOWN, "a note more than fit: drawn at once")
 	main.get_parent().remove_child(main)
 	main.free()
 

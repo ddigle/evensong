@@ -127,7 +127,7 @@ extends Node2D
 ## (Altar.show_lamps), the marks over the heads (PrayerMark) and the local player's turn prompt on the HUD. --test-ally takes
 ## several classes and --test-pray scripts them (join, then answer each of their turns right, wrong, late or quit): one process
 ## shows a prayer of several.
-## M10b (sessions): the same F; an untaken tap (session_f_taken: this machine's world) in the circle, or while praying or
+## M10b (sessions): the same F; an untaken tap (FKey.press: this machine's world) in the circle, or while praying or
 ## meditating, is a PRAY request (prayer_tap), a participant's key on its turn an ANSWER (NetPrayer.attach, before the frame's
 ## other requests). The host's prayer (a client: its mirror, NetPrayer) is drawn by the same code (shown_prayer, show_prayer_from);
 ## a bot's `pray` comes through NetSession.bot_tap.
@@ -303,6 +303,7 @@ func _ready() -> void:
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
+	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
@@ -834,12 +835,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
 ## the altar or revives): nothing is said then.
 func _f_elsewhere(p: Player, c: Vector2i) -> bool:
-	if p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position):
-		return true
-	for o: Player in players_on(p.data.map_id):
-		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
-			return true
-	return false
+	return p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
 
 
 ## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and
@@ -966,54 +962,54 @@ func _select_slot(slot: int) -> void:
 func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role == Prayer.Role.PRAYING:
 		return false
+	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+	var does: FKey.Does = FKey.press(player, cell)
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
-		return session_f_taken(player, Aim.target_cell(player.sim_position, player.aim_sector))  # M10b: as this machine sees it
-	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+		return does != FKey.Does.NOTHING  # M10b: as this machine sees it (the host decides again)
 	var data: WorldData = current_world().data
-	var why: Array[String] = []
-	var to: int = WorldItems.travel(data, player.sim_position, cell, why)
-	if to >= 0:
-		if not travel(to) and not worlds.has(to) and hud != null:
-			hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
-		return true  # refused (and logged) for a map never received; F on a way is never a pick up
-	if why.has(WorldItems.WHY_SEALED):
-		if hud != null:
-			hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
-		print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
-			WorldProgress.tier_of(data)])
-		return true
-	if shop_on and Merchant.at(data, player.sim_position, cell):
-		open_shop(cell)  # M8a: F at the merchant opens his shop (nothing lies on his tile to pick up)
-		return true
-	var chest_rect: Rect2i = Storage.chest_for(data, player.sim_position, cell)
-	if chest_rect.has_area():
-		open_chest(chest_rect)  # M7a: F at a storage chest opens it (nothing lies on a chest tile to pick up)
-		return true
-	if Building.door_cell(data, cell) != Walls.NO_CELL:
-		toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it
-		return true
+	match does:
+		FKey.Does.TRAVEL:
+			var to: int = WorldItems.portal_destination(data, cell)
+			if not travel(to) and not worlds.has(to) and hud != null:
+				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
+			return true  # refused (and logged) for a map never received; F on a way is never a pick up
+		FKey.Does.SEALED:
+			if hud != null:
+				hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
+			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
+				WorldProgress.tier_of(data)])
+			return true
+		FKey.Does.SHOP:
+			open_shop(cell)  # M8a: F at the merchant opens his shop (nothing lies on his tile to pick up)
+			return true
+		FKey.Does.CHEST:
+			open_chest(Storage.chest_for(data, player.sim_position, cell))  # M7a: F at a storage chest opens it (nothing lies on a chest tile)
+			return true
+		FKey.Does.DOOR:
+			toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it
+			return true
+		FKey.Does.CHANNEL:
+			# M5b: F with nothing to pick up, on or next to corruption: the paladin's channel. M5-fix: not F aimed at the altar
+			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
+			player.request_channel()
+			return true
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
-	if not o.ok() and o.why == WorldItems.WHY_NOTHING and purify_on and not player.carrying_altar \
-			and not AltarMove.is_altar_cell(data, cell) \
-			and Purify.channel_refusal(data, player.class_id(), player.sim_position).is_empty():
-		# M5b: F with nothing to pick up, on or next to corruption: the paladin's channel. M5-fix: not F aimed at the altar
-		# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
-		player.request_channel()
-		return true
 	_apply_offline(o, "pickup", cell)
 	if o.ok() and o.gathered and farming_on:
 		seed_from_wild(player.inventory, o.item)
-	return o.why != WorldItems.WHY_NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
-## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F in pick_up's order (a way to another map, the merchant, a
-## chest, a door, something to pick up, the altar's lift, a revive, the paladin's channel, the prayer), else Tab at a station.
+## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F's press (FKey.press, the one pick_up acts on: a way to
+## another map, the merchant, a chest, a door, something to pick up), a revive, the altar's lift, the paladin's channel, the prayer's tap
+## (Prayer.tap_does), else Tab at a station.
 ## Nothing while a panel is open.
 func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
+	hud.bag_swaps = not _in_session()  # click_slot
 	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
@@ -1039,57 +1035,51 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var why: Array[String] = []
-	var to: int = WorldItems.travel(d, p.sim_position, cell, why)
-	if to == Config.MAP_DUNGEON2 and _in_session():
-		return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
-	if to >= 0 and not worlds.has(to):
-		return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
-	if to >= 0:
-		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
-	if why.has(WorldItems.WHY_SEALED):
-		return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
-	if d.shop != null and Merchant.at(d, p.sim_position, cell):
-		return PackedStringArray([f, "상인"])
-	if Storage.chest_for(d, p.sim_position, cell).has_area():
-		return PackedStringArray([f, "창고"])
-	if Building.door_cell(d, cell) != Walls.NO_CELL:
-		return PackedStringArray([f, "문"])
-	if WorldItems.pickup_check(d, p.sim_position, cell).is_empty():
-		var what: String = "가방"
-		if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-			var plant: StringName = WorldItems.gatherable_at(d, cell)
-			var here: Array[WorldData.Drop] = d.drops_at(cell)
-			what = NamesKo.item(plant) if not plant.is_empty() else NamesKo.item(here[0].item, here[0].grade)
-		return PackedStringArray([f, "줍기 · " + what])
+	var does: FKey.Does = FKey.press(p, cell)
+	match does:
+		FKey.Does.TRAVEL:
+			var to: int = WorldItems.portal_destination(d, cell)
+			if to == Config.MAP_DUNGEON2 and _in_session():
+				return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
+			if not worlds.has(to):
+				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
+			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+		FKey.Does.SEALED:
+			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
+		FKey.Does.SHOP:
+			return PackedStringArray([f, "상인"])
+		FKey.Does.CHEST:
+			return PackedStringArray([f, "창고"])
+		FKey.Does.DOOR:
+			return PackedStringArray([f, "문"])
+		FKey.Does.PICK_UP:
+			var what: String = "가방"
+			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
+				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				if plant.is_empty():
+					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
+					what = NamesKo.item(drop.item, drop.grade)
+				else:
+					what = NamesKo.item(plant)
+			return PackedStringArray([f, "줍기 · " + what])
+	if _downed_beside(p):
+		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	if AltarMove.is_altar_cell(d, cell):
 		return PackedStringArray([f + " 길게", "제단 들기"])
-	if p.purify_on and p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
+	if does == FKey.Does.CHANNEL:
 		return PackedStringArray([f, "정화"])
-	if _downed_beside(p):
-		return PackedStringArray([f + " 길게", "소생"])
 	if Prayer.in_circle(d, p.sim_position):
-		if p.class_id() == "cleric":
+		var pr: Prayer = shown_prayer()
+		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
+		if tap == "start":
 			return PackedStringArray([f, "기도 시작"])
-		var gathering: bool = prayer != null and prayer.data == d and prayer.phase == Prayer.Phase.GATHER
-		return PackedStringArray([f, "기도 참여" if gathering else "묵상"])
+		if tap == "meditate":
+			return PackedStringArray([f, "묵상"])
+		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
+			return PackedStringArray([f, "기도 참여"])
 	if Crafting.station_near(d, p.sim_position) != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
 	return PackedStringArray()
-
-
-## M10b: whether F aimed at tile `c` is taken by something else in a session, as this machine's world has it (what the PICKUP becomes
-## or does there: SessionHost.attach_local_op's order: a way to another map, the merchant, a chest, a door, something to pick up
-## (or a full inventory's refusal), the paladin's channel). An untaken press let go soon is the prayer's tap (PRAY); the host decides
-## both again.
-static func session_f_taken(p: Player, c: Vector2i) -> bool:
-	var d: WorldData = p.data
-	if d == null:
-		return false
-	if WorldItems.is_portal(d, c) or (d.shop != null and Merchant.at(d, p.sim_position, c)) \
-			or Storage.chest_for(d, p.sim_position, c).has_area() or Building.door_cell(d, c) != Walls.NO_CELL:
-		return true
-	return SessionHost.wants_channel(p, c) or WorldItems.pickup_check(d, p.sim_position, c) != WorldItems.WHY_NOTHING
 
 
 ## M5a (offline): a wild herb picked where it grew gives Config.SEEDS_PER_WILD_HERB seeds of its crop (PROVISIONAL: the
@@ -1934,24 +1924,14 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 			_apply_farm(farms[current_map], farms[current_map].plant(player.sim_position, player.class_id(), player.inventory,
 				slot, cell), "plant", cell, player)
 		return
-	var bodies: Array[Vector2] = []
-	for p: Player in players_on(current_map):
-		if p != player:
-			bodies.append(p.sim_position)
-	if arenas.has(current_map):
-		for h: HereticSim in arenas[current_map].heretics:
-			bodies.append(h.pos)
-		for c: CreatureSim in arenas[current_map].hunted():  # M11a
-			if c.alive():
-				bodies.append(c.pos)
-	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, bodies,
+	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, _other_bodies(),
 		[] as Array[Vector2], _other_players()),
 		"place", cell)
 
 
 # --- M7b: building, doors, trees (offline) ---------------------------------------------------------------
 
-## The other bodies on the local player's map: the other players' feet and the heretics' (what a blocking piece may not
+## The other bodies on the local player's map: the other players' feet and the live heretics' (what a blocking piece or station may not
 ## cover). M11a: the creatures' too.
 func _other_bodies() -> Array[Vector2]:
 	var bodies: Array[Vector2] = []
@@ -2499,7 +2479,7 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 		lit_out, o.cleansed.size(), r.id])
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
-		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
+		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.last_altar_rect.position.x else "동쪽"))  # 2-3 (● R75); carried: from where it stood
 	world.show_altar_raise()
 
 
@@ -2568,6 +2548,7 @@ func _connect_gear(p: Player) -> void:
 			sig.connect(handler)
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
+		hud.slot_clicked.connect(click_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -2602,6 +2583,26 @@ func unequip_armor() -> void:
 	var why: String = Gear.unequip(player.inventory)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
 	say_refused(why)
+
+
+## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand
+## (Inventory.swap_with_hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
+## host has the inventory): nothing moves, and the HUD says so.
+func click_slot(i: int) -> void:
+	if player == null or not player.vitals.alive() or i < 0 or i >= player.inventory.size():
+		return
+	var inv: Inventory = player.inventory
+	if i < inv.hotbar_size:
+		if i != inv.selected:
+			_select_slot(i)
+		return
+	if _in_session():
+		hud.refuse(NamesKo.BAG_SESSION)
+		return
+	player.clear_input_buffer()  # a click kept from before was for the other item
+	if inv.swap_with_hand(i):
+		Sfx.ui(&"select")
+		print("EVENSONG_ITEMS bag slot=%d hand=%d %s" % [i, inv.selected, inv.selected_stack()])
 
 
 func _on_gear_refused(what: String, why: String) -> void:

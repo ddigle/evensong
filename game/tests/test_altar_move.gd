@@ -773,6 +773,21 @@ func _check_main_holds() -> void:
 		for e3: EditLog.WorldEdit in AltarMove.place_edits(r):
 			main.world.apply_edit(e3)
 		p.set_carrying_altar(false)
+	# The prompt beside a downed ally is the revive, by the ash too (the channel's press there still works).
+	var ash: Vector2i = Vector2i(-1, -1)
+	for i: int in data.layers[WorldData.Layer.CORRUPTION].size():
+		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if Purify.is_corrupted(data, c) and Movement.can_stand(data, feet_in(c)) and not r.grow(6).has_point(c) \
+				and WorldItems.pickup_check(data, feet_in(c), c + Vector2i(0, 1)) == WorldItems.WHY_NOTHING:
+			ash = c
+			break
+	p.teleport(feet_in(ash))
+	p.aim_sector = Aim.Sector.SOUTH
+	check_eq(main.prompt_for(p)[1], "정화", "by the ash: the channel")
+	var fallen: Player = main.add_ally("miner", true)
+	fallen.teleport(p.sim_position)
+	check_eq(main.prompt_for(p)[1], "소생", "a friend down there: the revive")
+	fallen.revive_now()
 	# A downed ally within revive reach: F held there is the revive; the altar only after it.
 	var home: Rect2i = data.altar_rect
 	var stand: Vector2i = Vector2i(home.position.x + 1, home.end.y)
@@ -784,6 +799,8 @@ func _check_main_holds() -> void:
 			break
 	check(ally.vitals.life == Vitals.Life.DOWN and ally.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX,
 		"an archer downed beside the paladin")
+	_tick(main, p, centre_of(stand + Vector2i(0, -1)), 1, false)
+	check_eq(main.prompt_for(p)[1], "소생", "aimed at the altar beside him: the prompt says the revive")
 	var revived_at: int = -1
 	var lifted_at: int = -1
 	for i: int in Config.REVIVE_TICKS + Config.ALTAR_PICKUP_HOLD_TICKS + 20:

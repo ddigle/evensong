@@ -129,6 +129,7 @@ func _check_main() -> void:
 	var r: Rect2i = main.world.data.altar_rect
 	var south: Vector2i = Vector2i(r.position.x + 1, r.end.y)  # the middle tile just south of the altar
 	_check_tap_and_hold(main, r, south)
+	_check_prompt(main, south)
 	_check_lift_blocked(main, south)
 	_check_conflicts(main, south)
 	_check_prayer_of_four(main, south)
@@ -178,6 +179,36 @@ func _check_tap_and_hold(main: Main, r: Rect2i, south: Vector2i) -> void:
 	check(not main.prayer.running() and main.prayer.meditators.is_empty(), "carried: a tap prays nothing")
 	check_eq(main.place_altar(p, Vector2i(south.x, south.y - 1)), "", "put back down")
 	check(main.world.data.altar_rect.has_area(), "the altar stands again")
+
+
+## The HUD's words for F in the circle are what the tap does (Prayer.tap_does), in a session too (there the prayer is the host's or the mirror).
+func _check_prompt(main: Main, south: Vector2i) -> void:
+	var p: Player = place(main, "cleric", south, 100)
+	p.aim_sector = Aim.Sector.SOUTH
+	check_eq(main.prompt_for(p)[1], "묵상", "a cleric alone: F meditates, and the prompt says so")
+	main.add_ally("paladin", false)
+	check_eq(main.prompt_for(p)[1], "기도 시작", "a companion in the circle: F starts a prayer")
+	p = place(main, "paladin", south, 0)
+	p.aim_sector = Aim.Sector.SOUTH
+	var cleric: Player = main.add_ally("cleric", false)
+	check_eq(main.prompt_for(p)[1], "묵상", "a paladin beside a cleric: F meditates")
+	main.prayer.start(cleric)
+	check_eq(main.prompt_for(p)[1], "기도 참여", "a prayer gathers: F joins")
+	var role: int = main.net.role
+	main.prayer = null
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	var mirror: Prayer = main.net.client.prayer_net.mirror
+	mirror.setup(main.world.data, main.world_seed())
+	check_eq(main.prompt_for(p)[1], "묵상", "a session's client, no prayer: F meditates")
+	mirror.start(cleric)
+	check_eq(main.prompt_for(p)[1], "기도 참여", "the host's prayer gathers: F joins")
+	mirror.phase = Prayer.Phase.TURNS
+	var said: PackedStringArray = main.prompt_for(p)
+	check(said.is_empty() or not (said[1] in ["묵상", "기도 참여", "기도 시작"]), "its turns have begun: F joins nothing, no such words (%s)" % [said])
+	main.net.client = null
+	main.net.role = role
+	fresh_prayer(main)
 
 
 ## M10-fix: a tile next to `target` (8 around it, nearest the altar first) whose feet stand inside the prayer circle and that is

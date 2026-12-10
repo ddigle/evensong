@@ -34,7 +34,7 @@ extends RefCounted
 ##     but bare ground or a floor piece; a door needs open ground below it (its face is the door) and no wall may go right
 ##     below a door;
 ##   - right-click takes any built piece down (demolish: anyone's, the docs keep no owner), giving Config.BUILD_REFUND of
-##     its piece back (M7-fix: what does not fit lies at the feet); dungeon walls are mined, never taken down (Mining: a
+##     its piece back (M7-fix: what does not fit lies at the feet; not in a doorway, where F works the door); dungeon walls are mined, never taken down (Mining: a
 ##     built piece is UNBREAKABLE for the pickaxe);
 ##   - F on a door (or on its face tile) opens or closes it (toggle_door, Config.DOOR_ANYONE); an open door and its face
 ##     let everyone through, a closed door is a wall; closing is refused while someone stands in the doorway;
@@ -338,7 +338,8 @@ static func built_at(data: WorldData, c: Vector2i) -> Array:
 ## Right-click on tile `c` for feet at `feet`: the built thing there comes down (any player's; built_at) and
 ## Config.BUILD_REFUND of its piece goes into `inv`. A dungeon wall is mined, not taken down (WHY_NATURAL).
 ## M7-fix (PROVISIONAL README "M7-fix 철거"): what does not fit lies on the feet tile as one drop (none when the map holds
-## MAX_DROPS: lost), like the logs of a felled tree; M7b refused it ("inventory full"), so someone walled in with a full
+## MAX_DROPS: lost), like the logs of a felled tree, or beside another door's doorway stood in (WorldItems.bag_cell: F there works the door,
+## so nobody could pick it up); M7b refused it ("inventory full"), so someone walled in with a full
 ## inventory could not get out. And an open door with a wall right above it leaves that wall's face on its tile, which
 ## blocks: it comes down only as a closing door would (nobody of `feet` / `bodies` and no placeable on that tile, no other
 ## player of `others` within Config.BLOCK_CLEARANCE_PX of it; toggle_door's rule), so nobody ends up inside a blocking tile.
@@ -377,6 +378,9 @@ static func demolish(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i
 	var left: int = inv.add(piece, Config.BUILD_REFUND)
 	if left > 0 and data.drops.size() < Config.MAX_DROPS:
 		var tile: Vector2i = Aim.feet_cell(feet)
+		var door: Vector2i = door_cell(data, tile)
+		if door != Walls.NO_CELL and door != at and WorldItems.bag_cell(data, feet) != Walls.NO_CELL:
+			tile = WorldItems.bag_cell(data, feet)
 		var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), piece, left,
 			ItemDB.normalize_grade(piece), centre)))

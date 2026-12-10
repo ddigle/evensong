@@ -165,3 +165,45 @@ func _check_main() -> void:
 	main.put_test_boss(CliOptions.parse(PackedStringArray(["--test-pillar-hits=1:3,2:9"])))
 	check_eq(f.pillars[0].look(), 1, "--test-pillar-hits: cracked")
 	check(f.pillars[1].fallen and not main.worlds[Config.MAP_DUNGEON].data.blockers.has(f.pillars[1].tile), "--test-pillar-hits: 9 = rubble")
+	# The seal's note points from where the altar stands, or stood: raised again with it in hand.
+	var west: bool = SurfaceGen.entrance2_rect(main.world.data).position.x < main.world.data.altar_rect.position.x
+	var says: String = "%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if west else "동쪽")
+	check(west and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	main.world_progress().altar_tier = 0
+	main.world.altar_tier_changed()
+	p.inventory.add(Config.BOSS_RELIC, 1)
+	main.pick_up_altar(p)
+	main.open_crafting(station)
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(Config.ALTAR_UPGRADE)))
+	check(p.carrying_altar and main.world_progress().altar_tier == 1 and main.hud._note_texts.has(says),
+		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))
+	# Notes beside an open panel (K, a station) are read whole: they run under neither the panel nor its card.
+	for pair: Array in [[true, "오염이 제단 빛 가까이 번져 옵니다"], [true, NamesKo.STEADY_ARMOR_NOTE],
+			[false, NamesKo.altar_raised(1)]]:
+		var k: bool = pair[0]
+		var text: String = pair[1]
+		if k:
+			main.toggle_collection()
+		else:
+			main.open_crafting(station)
+		main.hud._note_texts = PackedStringArray([text])
+		main.hud._note_until = PackedInt64Array([Time.get_ticks_msec() + Config.NOTE_MS])
+		main.hud._refresh_card()
+		var panel: Rect2i = CollectionPanel.panel_rect_for(main.hud.view_size()) if k else main.hud.crafting.panel_rect()
+		var at_note: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(UiText.width(text), UiText.LINE))
+		check(main.hud.card.visible and not at_note.intersects(main.hud.card.rect) and not at_note.intersects(panel),
+			"%s open: '%s' at %s is clear of the card %s and the panel %s" % ["K" if k else "the bench", text, at_note, main.hud.card.rect, panel])
+		main.close_collection()
+		main.close_crafting()
+	# The mouse on a stack in the grid: its card stands at the bottom left, and all the notes that may show stand over it, on the screen.
+	main.open_crafting(station)
+	main.hud.hover_at(Vector2(Hud.slot_origin(p.inventory.selected, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+	for i: int in Config.NOTES_SHOWN:
+		main.hud.note(NamesKo.STEADY_ARMOR_NOTE)
+	main.hud._refresh_card()
+	var all: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(UiText.width(NamesKo.STEADY_ARMOR_NOTE), Config.NOTES_SHOWN * (UiText.LINE + 1)))
+	check(main.hud.card.visible and main.hud.card.rect.position.x == InfoCard.MARGIN and not all.intersects(main.hud.card.rect)
+		and Rect2i(Vector2i.ZERO, main.hud.view_size()).encloses(all), "a stack's card %s: the notes %s clear of it, on the screen" % [main.hud.card.rect, all])
+	main.close_crafting()

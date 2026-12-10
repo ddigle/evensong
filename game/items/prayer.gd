@@ -525,32 +525,40 @@ func tap(p: Player, players: Array[Player], heretics: Array[HereticSim]) -> Tapp
 	events.clear()
 	var t: Tapped = Tapped.new()
 	var id: int = p.get_instance_id()
-	if is_member(id):
-		t.what = "stop" if id == cleric_id else "leave"
-		leave(id, "quit")
-		return t
-	if is_meditating(id):
-		t.what = "quit"
-		break_meditation(id, "quit")
-		return t
-	if running():
-		t.what = "join"
-		t.why = join_refusal(p, players)
-		if t.ok():
-			join(p)
-	elif p.class_id() == CLERIC and tap_refusal(data, p, players).is_empty() and not alone(p, players):
-		t.what = "start"
-		t.why = start_refusal(p, players, heretics)
-		if t.ok():
-			start(p)
-	else:
-		t.what = "meditate"
-		t.why = meditate_refusal(p, players, heretics)
-		if t.ok():
-			meditate(p)
+	t.what = tap_does(p, players)
+	match t.what:
+		"stop", "leave":
+			leave(id, "quit")
+		"quit":
+			break_meditation(id, "quit")
+		"join":
+			t.why = join_refusal(p, players)
+			if t.ok():
+				join(p)
+		"start":
+			t.why = start_refusal(p, players, heretics)
+			if t.ok():
+				start(p)
+		"meditate":
+			t.why = meditate_refusal(p, players, heretics)
+			if t.ok():
+				meditate(p)
 	if not t.ok():
 		count("refused_" + t.what)
 	return t
+
+
+## What a tap of player `p` is for, whether or not it is refused then (tap, and the HUD's words about it: Main.prompt_for, RequestHint): "stop"
+## or "leave" the prayer, "quit" the meditation, "join", "start" or "meditate".
+func tap_does(p: Player, players: Array[Player]) -> String:
+	var id: int = p.get_instance_id()
+	if is_member(id):
+		return "stop" if id == cleric_id else "leave"
+	if is_meditating(id):
+		return "quit"
+	if running():
+		return "join"
+	return "start" if p.class_id() == CLERIC and not alone(p, players) else "meditate"
 
 
 ## Cleric `p` starts a prayer (start_refusal said yes): the gather opens, the directions are drawn, every meditation here ends.

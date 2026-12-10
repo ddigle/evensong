@@ -32,6 +32,8 @@ const RECIPES: Dictionary[StringName, Array] = {
 	&"stone_floor": ["workbench", 4, {&"stone_a": 2}],
 	&"lantern": ["workbench", 1, {&"planks": 2, &"stone_a": 1}],
 	&"axe": ["hand", 1, {&"stone_a": 2}],
+	&"hoe": ["hand", 1, {&"stone_a": 1, &"log": 1}],
+	&"watering_can": ["hand", 1, {&"stone_a": 1, &"log": 2}],
 }
 
 var _nodes: Array[Node] = []
@@ -185,8 +187,8 @@ func _check_recipes() -> void:
 	check_eq(Crafting.index_of(&"torch"), 19, "the chain keeps 6-19")
 	check_eq(Crafting.index_of(&"repair_sickle_t1"), 25, "the repairs keep 20-25")
 	check_eq(Crafting.index_of(&"stone_wall"), 26, "the build pieces come after (26-30)")
-	check_eq(Crafting.recipe_count(), 49, "49 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2)")
-	# At a workbench with stones: the pieces; by hand: the workbench (logs) and the axe (stones).
+	check_eq(Crafting.recipe_count(), 51, "51 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2; the hoe and the can)")
+	# At a workbench with stones: the pieces; by hand: the workbench (logs), the axe (stones), the hoe and the watering can (both).
 	var inv: Inventory = inv_with([[&"stone_a", 20], [&"planks", 10], [&"log", 4]])
 	var shown: Array[StringName] = []
 	for r2: Crafting.Recipe in Crafting.shown_recipes(Crafting.WORKBENCH, inv):
@@ -196,11 +198,20 @@ func _check_recipes() -> void:
 	var hand: Array[StringName] = []
 	for r3: Crafting.Recipe in Crafting.shown_recipes(Crafting.HAND, inv):
 		hand.append(r3.id)
-	check_eq(hand, [&"workbench", &"axe"] as Array[StringName], "by hand: the workbench and the axe")
+	check_eq(hand, [&"workbench", &"axe", &"hoe", &"watering_can"] as Array[StringName], "by hand: the workbench, the axe, the farm tools")
 	var stones: Inventory = inv_with([[&"stone_a", 2]])
 	check_eq(Crafting.shown_recipes(Crafting.HAND, stones).size(), 1, "stones only: the axe alone by hand")
 	check(Crafting.craft(Crafting.recipe(&"axe"), "cleric", stones).ok() and stones.count_of(&"axe") == 1
 		and stones.count_of(&"stone_a") == 0, "an axe from two stones, any class")
+	# The three plain stones are one material: any two make the axe, and no recipe takes one of them without the others.
+	var mixed: Inventory = inv_with([[&"stone_b", 1], [&"stone_c", 1]])
+	check_eq(Crafting.shown_recipes(Crafting.HAND, mixed).size(), 1, "a pebble and a flat stone: the axe shows")
+	check(Crafting.craft(Crafting.recipe(&"axe"), "archer", mixed).ok() and mixed.count_of(&"axe") == 1
+		and mixed.count_of(&"stone_b") + mixed.count_of(&"stone_c") == 0, "and is made of them")
+	for r4: Crafting.Recipe in Crafting.recipes():
+		for ing2: Crafting.Ingredient in r4.inputs:
+			var kinds: Array[StringName] = ing2.items()
+			check(kinds.has(&"stone_a") == kinds.has(&"stone_b") and kinds.has(&"stone_a") == kinds.has(&"stone_c"), "%s takes all three stones or none" % r4.id)
 	var mats: Inventory = inv_with([[&"stone_a", 7], [&"planks", 5]])
 	for id3: StringName in [&"stone_wall", &"door", &"stone_floor", &"lantern"]:
 		check(Crafting.craft(Crafting.recipe(id3), "miner", mats).ok(), "%s crafted" % id3)
@@ -1000,6 +1011,19 @@ func _check_demolish() -> void:
 		"the wall gone, the drop there")
 	check_eq(full.count_of(&"sword"), full.size(), "the inventory as it was")
 	put(d, Vector2i(11, 9), Walls.KIND_STONE)
+	# Standing in an open doorway: the piece lies beside it (F in a doorway works the door, nobody could pick it up there).
+	var door: WorldData = _plain()
+	put(door, Vector2i(10, 9), Walls.KIND_DOOR_OPEN)
+	for stand: Vector2i in [Vector2i(10, 9), Vector2i(10, 10)]:
+		put(door, Vector2i(11, 9), Walls.KIND_STONE)
+		var by: WorldItems.Outcome = Building.demolish(door, on(stand), full, Vector2i(11, 9))
+		if not check(by.ok() and by.edits.size() == 2, "in the doorway on %s: the wall comes down (%s)" % [stand, by.why]):
+			continue
+		apply(door, by.edits)
+		var lies: Vector2i = by.edits[1].drop.cell()
+		check(Building.door_cell(door, lies) == Walls.NO_CELL and not Movement.is_blocked(door, lies) \
+			and WorldItems.pickup(door, on(lies + Vector2i(0, 1)), "miner", Inventory.new(), lies).item == &"stone_wall",
+			"its piece lies beside the doorway (%s), and F takes it" % lies)
 	# Anyone's: another class, the same wall.
 	check(Building.demolish(d, on(Vector2i(12, 10)), Inventory.new(), Vector2i(11, 9)).ok(), "anyone takes any piece down")
 	# Which piece a right-click on a face tile with a floor piece takes: the wall above first (built_at's order), then the

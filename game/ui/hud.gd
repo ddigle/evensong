@@ -44,6 +44,8 @@ extends CanvasLayer
 ## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
 
 signal armor_clicked
+## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
+signal slot_clicked(i: int)
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -192,6 +194,8 @@ var collection: CollectionPanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
 var hover_point: Vector2 = NOWHERE
+## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
+var bag_swaps: bool = true
 var _selected_seen: Vector2i = Vector2i.ZERO
 ## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
 var _refused: String = ""
@@ -348,6 +352,7 @@ func note(text: String) -> void:
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
+	canvas.queue_redraw()  # _text_key has only how many there are
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
@@ -403,13 +408,25 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, _panel_top_right(),
+	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
 ## 2-3: a panel stands in the top right corner, over the notes' place.
 func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
+
+
+## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
+## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
+func notes_at() -> Vector2i:
+	if not _panel_top_right():
+		return Vector2i(view_size().x - 4, 4)
+	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
+	for text: String in _note_texts:
+		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) >= card.rect.position.x:
+			at.y = maxi(at.y, card.rect.end.y + 2)
+	return at
 
 
 ## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
@@ -466,13 +483,12 @@ func _draw_text() -> void:
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
-	# 2-3: beside a panel in the top right corner the notes stand at the left, under the effects.
-	var left: bool = _panel_top_right()
-	var top: int = effect_icon_at(_effect_since.size()).y if left else 4
+	# 2-3: beside a panel in the top right corner the notes stand at the left.
+	var note_at: Vector2i = notes_at()
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, Vector2i(4 if left else view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
-		top += UiText.LINE + 1
+		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if _panel_top_right() else 2)
+		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
 
 
@@ -490,10 +506,15 @@ func hover_at(point: Vector2) -> void:
 
 ## The inventory slot under the mouse while the grid is open, or -1.
 func hovered_slot() -> int:
+	return slot_at(hover_point)
+
+
+## The slot of the open grid at view px `point`, or -1.
+func slot_at(point: Vector2) -> int:
 	if not open or inventory == null:
 		return -1
 	for i: int in inventory.size():
-		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
+		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
 			return i
 	return -1
 
@@ -517,7 +538,10 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
 			return c
 	if stack != null:
-		return InfoCard.of_stack(stack)
+		var c2: InfoCard.Content = InfoCard.of_stack(stack)
+		if bag_swaps and slot >= inventory.hotbar_size:
+			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		return InfoCard.of_armor(inventory.armor)
 	if crafting.is_open():
@@ -1043,7 +1067,7 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
-## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main).
+## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
@@ -1058,6 +1082,14 @@ func _input(event: InputEvent) -> void:
 			player.take_use()  # this click is the HUD's: it uses nothing the player holds
 		armor_clicked.emit()
 		get_viewport().set_input_as_handled()
+		return
+	var i: int = slot_at(canvas.get_local_mouse_position())
+	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
+		return
+	if player != null and is_instance_valid(player):
+		player.take_use()
+	slot_clicked.emit(i)
+	get_viewport().set_input_as_handled()
 
 
 func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:

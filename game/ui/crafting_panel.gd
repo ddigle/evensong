@@ -75,6 +75,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	selected = 0
 	first = 0
 	visible = true
+	recipes.clear()  # the repair rows kept for the last opening
 	refresh()
 
 
@@ -83,12 +84,19 @@ func close() -> void:
 	station = null
 
 
-## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws.
+## Re-reads the recipes the player has unlocked (after a craft, a pick-up) and redraws. A repair row whose item is whole now stays, dimmed, until
+## the panel closes, and the selection stays on its recipe: a second press or click meets the same row, not what moved up into its place.
 func refresh() -> void:
-	if station == null or inventory == null:
-		recipes.clear()
-	else:
-		recipes = Crafting.shown_recipes(station.kind, inventory)
+	var was: Crafting.Recipe = selected_recipe()
+	var now: Array[Crafting.Recipe] = []
+	if station != null and inventory != null:
+		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory)
+		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
+			if shown.has(r) or (r.is_repair() and recipes.has(r)):
+				now.append(r)
+	recipes = now
+	if recipes.has(was):
+		selected = recipes.find(was)
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
 	_keep_in_view()
 	queue_redraw()
@@ -260,7 +268,7 @@ func _draw() -> void:
 		if r.is_repair():
 			# M7a: the worn item (its bar as it is) and the material -> the item at full durability.
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
-			_slot(input_slot(i, 0), r.repair, 1, ItemDB.Grade.NONE, worn.durability if worn != null else 0)
+			_slot(input_slot(i, 0), r.repair, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
 			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
