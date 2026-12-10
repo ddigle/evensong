@@ -5,7 +5,7 @@ extends RefCounted
 ## used: BossView and BossFightView draw what they always did.
 ##   the body   leader_f01_<BossSim.ANIM_NAMES>.png and its _emissive mask: the old sheets' cells, columns and blow columns (BossView.cell,
 ##              BossSim.HIT_COLUMN_*). In the mask the brazier's fire is full strength, the eyes, the burnt mitre and the fire in his hand weaker:
-##              the light sits on the brazier (LIGHT_STRENGTH)
+##              the light sits on the brazier (LIGHT_STRENGTH), no higher than LIGHT_UP_PX. A stun holds STUN_FRAME of the hurt sheet
 ##   the pillar pillar_f01.png, its four looks side by side on PillarArt's cell and foot point (the broken one has its own rubble), and
 ##              pillar_f01_glint.png, the cracks' lit edges (unshaded at PillarArt.GLINT_ALPHA). Boss 2 has its own (SaintArt)
 ##   the fight  strips (FX) drawn 1:1 on BossFightView's unshaded layers, and the warnings, in code from the rules' own numbers: every area fills up
@@ -75,8 +75,8 @@ const OUT_FRAMES: int = 4
 ## The hurt sheet's column a stun holds, bent over the staff. A hit plays columns 0 to 2, a small flinch, and BossSim.frame's column for a stun
 ## (Config.SKILL_STUN_FRAME) is one of those.
 const STUN_FRAME: int = 3
-## IMPL: the highest over his feet his fire's light sits (px). On a brazier raised over his head it lit the floor behind him and left whoever stood in
-## the fan before him dark.
+## IMPL: the highest over his feet his fire's light sits (px) unless he faces north. On a brazier raised over his head it lit the floor behind him and
+## left whoever stood in the fan before him dark.
 const LIGHT_UP_PX: float = 20.0
 ## PROVISIONAL: the light the fallen brazier's embers keep when he is dead (no document gives one): half the saint's fallen halo's, so the body shows.
 const DEAD_LIGHT_ENERGY: float = Config.SAINT_DEAD_LIGHT_ENERGY * 0.5

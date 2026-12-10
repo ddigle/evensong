@@ -19,7 +19,7 @@ extends Node2D
 ##   - the ground shadow (SHADOW_SIZE: the new robe's hem; ember-tinted while exposed), the hit flash on the body and its fire, the effect
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
 ## The node sits on the feet in the y-sorted entities. With the new set (ArtStyle.fable) the six sheets are LeaderArt's, on the same cells and columns:
-## ask sheet() and emissive(), not SHEETS and EMISSIVE (the old set's).
+## ask sheet() and emissive(), not SHEETS and EMISSIVE (the old set's); a stun holds LeaderArt.STUN_FRAME and the light stays low (LIGHT_UP_PX).
 
 ## The sheets (BossSim.Anim order) and their flame masks (A=255 where a pixel burns, RGB its glow strength: the 04-env candB format).
 const SHEETS: Array[Texture2D] = [
@@ -297,7 +297,9 @@ func _show_picture(b: BossSim, row: int, mirror: float) -> void:
 	var at: Vector2 = fire_point(anim, row, frame)
 	if at != NO_FIRE:
 		fire_at = Vector2(at.x * mirror, at.y)
-		light.position = Vector2(fire_at.x, maxf(at.y, -LeaderArt.LIGHT_UP_PX)) if LeaderArt.on() else fire_at
+		light.position = fire_at
+		if LeaderArt.on() and row != RigData.Dir.NORTH:
+			light.position.y = maxf(at.y, -LeaderArt.LIGHT_UP_PX)
 
 
 ## The sheet (SHEETS) of BossSim.Anim `a`.
