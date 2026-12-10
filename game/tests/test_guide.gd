@@ -27,9 +27,12 @@ func _check_start_weapon() -> void:
 	Main.give_start_weapon(p)
 	check(p.inventory.stack_at(Config.START_WEAPON_SLOT) != null and p.inventory.stack_at(Config.START_WEAPON_SLOT).id == &"bow",
 		"the bow in the weapon slot")
-	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "start-1: and in hand, so the first click shoots")
+	check_eq(p.inventory.selected, 0, "a session member's (the host's call): the selection as it was")
+	p.inventory.clear()
+	Main.give_start_weapon(p, true)
+	check_eq(p.inventory.selected, Config.START_WEAPON_SLOT, "start-1 (offline): in hand, so the first click shoots")
 	p.inventory.select(2)
-	Main.give_start_weapon(p)
+	Main.give_start_weapon(p, true)
 	check_eq(p.inventory.selected, 2, "a weapon already there: the selection stays")
 
 

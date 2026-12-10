@@ -641,7 +641,7 @@ func spawn(local_class: String) -> void:
 	player.purify_on = true  # M5b (M5c: likewise)
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
-	give_start_weapon(player)
+	give_start_weapon(player, true)  # playtest start-1: in hand
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
 	_apply_colors(player)  # 2-2
@@ -1196,9 +1196,10 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 # --- M4a: combat (offline) ----------------------------------------------------------------------
 
 ## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
-## playtest start-1: and in hand, so the first click swings it (a session sends the host's selection with the inventory). A saved
-## character's own selection comes after (CharacterSave.to_inventory); a weapon slot already filled changes nothing.
-static func give_start_weapon(p: Player) -> void:
+## playtest start-1: `in_hand` (offline, Main.spawn): and selected, so the first click swings it. A saved character's own selection comes
+## after (CharacterSave.to_inventory); a weapon slot already filled changes nothing. Not yet for a session's members: the host's selection
+## goes to the client, and the session tests' bot scripts drop and swing the selected slot from slot 1 on (left for after the v18 net work).
+static func give_start_weapon(p: Player, in_hand: bool = false) -> void:
 	var weapon: StringName = Combat.class_weapon(p.class_id())
 	if weapon.is_empty() or not p.inventory.is_empty_slot(Config.START_WEAPON_SLOT):
 		return
@@ -1209,7 +1210,7 @@ static func give_start_weapon(p: Player) -> void:
 				p.inventory.move(slot, Config.START_WEAPON_SLOT)
 				break
 	var placed: ItemStack = p.inventory.stack_at(Config.START_WEAPON_SLOT)
-	if placed != null and placed.id == weapon:
+	if in_hand and placed != null and placed.id == weapon:
 		p.inventory.select(Config.START_WEAPON_SLOT)
 
 
