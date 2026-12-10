@@ -239,6 +239,12 @@ func _check_pause() -> void:
 	main.pause_menu.open()
 	(main.pause_menu.find_child("Resume", true, false) as Button).pressed.emit()
 	check(not main.get_tree().paused, "계속하기: it goes on")
+	main.hud.set_open(true)
+	main._unhandled_input(esc)
+	check(not main.hud.open and not main.pause_menu.is_open() and not main.get_tree().paused, "Esc with the Tab inventory open closes it, no pause")
+	main._unhandled_input(esc)
+	check(main.pause_menu.is_open(), "the next Esc pauses")
+	main.pause_menu._unhandled_input(esc)
 	main.get_parent().remove_child(main)
 	main.free()
 

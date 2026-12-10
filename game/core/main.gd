@@ -780,6 +780,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		demolish()  # M7b: right-click takes a built piece down
 	elif event.is_action_pressed(&"save_now"):
 		save_now("key")  # M13a: F9 (PROVISIONAL README "M13a 키")
+	elif event.is_action_pressed(&"ui_cancel") and hud != null and hud.open:
+		get_viewport().set_input_as_handled()
+		hud.set_open(false)  # the Tab inventory closes on Esc like the panels
 	elif event.is_action_pressed(&"ui_cancel") and pause_menu != null and not pause_menu.is_open():
 		get_viewport().set_input_as_handled()
 		pause_menu.open()  # 2-2: the pause menu (no panel was open: each closes on Esc itself)
