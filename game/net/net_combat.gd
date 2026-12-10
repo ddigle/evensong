@@ -641,6 +641,7 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		s.id = tr.id
 		s.kind = tr.kind
 		s.dir = tr.dir
+		s.origin = tr.origin  # 2-3: the new set's frames step with the way flown (ShotArt.shot)
 		s.pos = p
 		s.item = tr.item
 		s.pierce = tr.pierce  # M9c

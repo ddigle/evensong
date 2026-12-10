@@ -1,0 +1,11 @@
+fable-shots measure (src/build.py)
+arrow: 32 directions, opaque px 49..55
+arrow: shaft px 6..10, body px without outline 0
+pierce: arrow px that differ from the plain arrow over 96 cells: 0
+bolt: core px that differ over 128 cells: 0
+flask healing: belly px (of 76) that differ by frame [0, 0, 0, 0, 0, 0, 0, 0]; upright / leaning: along the axis 14.0 / 13.7 px, across 10.0 / 9.5, the neck 4.0 / 3.8 wide and 14 / 15 px, opaque 90 / 91; the middle at most 0.3 px from the cell's
+flask buff: belly px (of 76) that differ by frame [0, 0, 0, 0, 0, 0, 0, 0]; upright / leaning: along the axis 14.0 / 13.7 px, across 10.0 / 9.5, the neck 4.0 / 3.8 wide and 14 / 15 px, opaque 90 / 91; the middle at most 0.3 px from the cell's
+flask poison: belly px (of 76) that differ by frame [0, 0, 0, 0, 0, 0, 0, 0]; upright / leaning: along the axis 14.0 / 13.7 px, across 10.0 / 9.5, the neck 4.0 / 3.8 wide and 14 / 15 px, opaque 90 / 91; the middle at most 0.3 px from the cell's
+splash healing: the farthest px by frame [5.4, 20.1, 18.8, 21.9, 24.5, 24.8] (the splash radius 24)
+splash buff: the farthest px by frame [10.0, 18.2, 23.2, 24.2, 24.8, 24.8] (the splash radius 24)
+splash poison: the farthest px by frame [10.0, 18.2, 23.2, 24.2, 24.8, 24.8] (the splash radius 24)

@@ -184,7 +184,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		"gates": gates, "refusals": {}, "batches": 0, "keyframes": 0, "quiet_violations": 0, "max_players": 0,
 		"snapshots_sent": 0, "snapshot_bytes_sent": 0, "streams": [],
 		# Client side (defaults on the host).
-		"prediction": {}, "refused": "", "stale_batches": 0, "interp_samples": 0, "interp_starved": 0,
+		"prediction": {}, "refused": "", "stale_batches": 0, "interp_samples": 0, "interp_starved": 0, "clock_resyncs": 0,
 		"join_ms": -1.0, "world_build_ms": -1.0, "snapshot_bytes": 0, "snapshot_raw": 0, "snapshot_chunks": 0,
 		"host_generator_hash": "", "generator_match": false,
 	}
@@ -220,6 +220,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		out["stale_batches"] = c.stale_batches
 		out["interp_samples"] = c.interp_samples
 		out["interp_starved"] = c.interp_starved
+		out["clock_resyncs"] = c.clock.resyncs
 		out["join_ms"] = c.join_ms
 		out["world_build_ms"] = c.world_build_ms
 		out["snapshot_bytes"] = c.snapshot_bytes
