@@ -4,6 +4,9 @@ extends "res://tests/base_test.gd"
 ## the character file's "colors" kept and an unknown one fitted), the start menu (its rows, a bad name refused, a new character and world
 ## into the save flags, which a Main opens: class, colours, seed; written on quit and listed back; 지우기 twice), and the pause menu
 ## (offline it stops the tree, Esc and 계속하기 go on).
+## 2-4: 같이 하기: the addresses (what is typed, this machine's ranked, the last ones kept), every reason a session ends with in Korean (real
+## refusal payloads), the timeout, the room and address screens and their flags, coming back to them after a failed start, the host's
+## question. tests/test_net_menu.gd plays it in real processes.
 
 const TICK: float = 1.0 / 60.0
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -19,6 +22,9 @@ func run() -> Array[String]:
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
+	_check_addresses()
+	_check_reasons()
+	await _check_together_screens()
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
@@ -170,7 +176,9 @@ func _check_title_and_start() -> void:
 	t.step_color(1, -1)
 	check(t._preview.body.material != null, "the preview shows the colours")
 	check(t.create_character(), "a new character")
-	check_eq(t.screen, TitleMenu.Screen.WORLDS, "on to the worlds")
+	check_eq(t.screen, TitleMenu.Screen.MODE, "on to alone, a room or a friend's room (2-4)")
+	t.pick_mode(false)
+	check_eq(t.screen, TitleMenu.Screen.WORLDS, "혼자 하기: on to the worlds")
 	t.show_screen(TitleMenu.Screen.NEW_WORLD)
 	t._world_name.text = "w1"
 	t._world_seed.text = "abc"
@@ -233,3 +241,118 @@ func _check_pause() -> void:
 	check(not main.get_tree().paused, "계속하기: it goes on")
 	main.get_parent().remove_child(main)
 	main.free()
+
+
+func _check_addresses() -> void:
+	for row: Array in [["127.0.0.1", "127.0.0.1", Config.DEFAULT_PORT], ["  127.0.0.1:25000\r\n", "127.0.0.1:25000", 25000],
+			["127.0.0.1:%d" % Config.DEFAULT_PORT, "127.0.0.1", Config.DEFAULT_PORT], ["my-desktop", "my-desktop", Config.DEFAULT_PORT],
+			["[::1]:25000", "[::1]:25000", 25000], ["::1", "::1", Config.DEFAULT_PORT]]:
+		var p: RoomAddress.Parsed = RoomAddress.parse(str(row[0]))
+		check(p.ok() and p.text == str(row[1]) and p.port == int(str(row[2])), "'%s' reads as %s (%s %d %s)" % [row[0], row[1], p.text, p.port, p.error])
+		var o: CliOptions = CliOptions.parse(PackedStringArray(["--join=" + p.text]))
+		check(o.errors.is_empty() and o.join_address == p.address and o.port == p.port, "and --join=%s is the same room" % p.text)
+	for bad: String in ["", "   ", "127.0.0.1:0", "127.0.0.1:70000", "127.0.0.1:abc", ":25000", "127.0.0", "127.0.0.300", "친구집", "a/b"]:
+		check(not RoomAddress.parse(bad).ok(), "'%s' refused" % bad)
+	# This machine's: Tailscale first, then private ones; no IPv6, loopback, 169.254, virtual adapter or public address (made-up rows).
+	var rows: Array[Dictionary] = [
+		{"friendly": "vEthernet (WSL (Hyper-V firewall))", "addresses": ["172.16.0.1"]}, {"friendly": "Loopback", "addresses": ["::1", "127.0.0.1"]},
+		{"friendly": "Wi-Fi", "addresses": ["fe80::1", "169.254.0.1"]}, {"friendly": "Ethernet", "addresses": ["203.0.113.1", "192.168.0.1"]},
+		{"friendly": "Tailscale", "addresses": ["fd7a::1", "100.64.0.1"]}, {"friendly": "Other", "addresses": ["100.128.0.1"]}]
+	check_eq(RoomAddress.rank(rows), [["100.64.0.1", RoomAddress.TAILSCALE], ["192.168.0.1", RoomAddress.LAN]] as Array[Array], "useful addresses, best first")
+	check(RoomAddress.rank([] as Array[Dictionary]).is_empty(), "no network: none")
+	var path: String = GameSettings.file_for(_dir)
+	var s: GameSettings = GameSettings.load_from(path)
+	check(s.addresses.is_empty(), "no address yet")
+	for i: int in GameSettings.ADDRESSES_MAX + 2:
+		s.remember_address("127.0.0.1:%d" % (25000 + i))
+	s.remember_address("127.0.0.1:25003")
+	s.remember_address("not an address!")
+	check(s.save(), "written")
+	var back: PackedStringArray = GameSettings.load_from(path).addresses
+	check(back.size() == GameSettings.ADDRESSES_MAX and back[0] == "127.0.0.1:25003" and back.count("127.0.0.1:25003") == 1 \
+		and back[1] == "127.0.0.1:25005", "the last %d, the newest first, each once: %s" % [GameSettings.ADDRESSES_MAX, ", ".join(back)])
+
+
+## A client session (no connection) of an archer.
+func _client_session() -> NetSession:
+	var s: NetSession = NetSession.new()
+	add_node(s)
+	s.set_physics_process(false)
+	s.options = CliOptions.parse(PackedStringArray(["--join=127.0.0.1", "--class=archer"]))
+	s.role = NetSession.Role.CLIENT
+	s.client = SessionClient.new(s)
+	return s
+
+
+func _check_reasons() -> void:
+	var taken: PackedStringArray = ["paladin", "archer"]
+	for row: Array in [[NetProtocol.Refusal.FULL, "가득"], [NetProtocol.Refusal.VERSION, "모두 같은 빌드"], [NetProtocol.Refusal.CLASS_TAKEN, "다른 캐릭터로"],
+			[NetProtocol.Refusal.CHARACTER, "이 캐릭터를 읽지 못했습니다"], [NetProtocol.Refusal.CLASS, "같은 빌드"], [NetProtocol.Refusal.BAD_HELLO, "같은 빌드"]]:
+		var refusal: NetProtocol.Refusal = row[0]
+		var s: NetSession = _client_session()
+		s.client.on_refused(NetProtocol.encode_refusal(refusal, taken, "slot 3: unknown item 200"))
+		var text: String = RoomText.ended(s, s.end_reason, NetSession.EXIT_REFUSED)
+		check(s.over and text.contains(str(row[1])), "%s: %s" % [NetProtocol.REFUSAL_NAMES[refusal], text])
+		check(not text.contains("unknown item"), "no English log line in it")
+		if refusal == NetProtocol.Refusal.CLASS_TAKEN:
+			check(text.contains("아처") and text.ends_with("빈 직업: 광부, 성직자, 약초사"), "the class and the free ones: %s" % text)
+	# No answer: the connect timeout ends the session (SessionClient.before_tick), and the text says what to check.
+	var late: NetSession = _client_session()
+	var limit: int = int(Config.NET_CONNECT_TIMEOUT_SEC * 1000.0)
+	check(late.client.before_tick(limit, 0) and not late.over, "within the limit: still trying")
+	check(not late.client.before_tick(limit + 1, 0) and late.over, "past it: over")
+	var none: String = RoomText.ended(late, late.end_reason, NetSession.EXIT_FAILED)
+	check(none.begins_with("답이 없습니다") and none.contains("방화벽") and none.contains(str(Config.DEFAULT_PORT)), "no answer: %s" % none)
+	late.client.receiver.chunks = 3
+	check(RoomText.ended(late, late.end_reason, NetSession.EXIT_FAILED).contains("월드를 다 받지"), "the world did not come whole")
+	check(RoomText.ended(late, "lost the host", NetSession.EXIT_FAILED).contains("끊겼습니다"), "the host went while joining")
+	check(RoomText.ended(late, "world mismatch: x", NetSession.EXIT_WORLD_MISMATCH).contains("같은 빌드"), "another world")
+	check_eq(RoomText.ended(late, "left", NetSession.EXIT_OK), "", "left or cancelled: nothing to say")
+
+
+## The room and the address screens: their flags (the ones the command line has), the notes, and coming back to them.
+func _check_together_screens() -> void:
+	var t: TitleMenu = _title()
+	await await_frames(1)
+	t.set_new_class("miner")
+	t._char_name.text = "mina"
+	check(t.create_character() and t.screen == TitleMenu.Screen.MODE, "a new character: alone, a room or a friend's room")
+	t.pick_mode(true)
+	t.show_screen(TitleMenu.Screen.NEW_WORLD)
+	t._world_name.text = "room1"
+	t._world_seed.text = "5"
+	check(t.create_world() and t.screen == TitleMenu.Screen.ROOM and t.started == null, "방 열기: the room first, nothing started")
+	check(not t._room_note.visible, "a new world misses nothing")
+	var host: CliOptions = t.start_flags(t.room_world, t.room_seed, "--host=%d" % t.room_port)
+	check(host.errors.is_empty() and host.host and host.port == Config.DEFAULT_PORT and host.world_name == "room1" and host.world_seed == 5
+		and host.class_id == "miner", "the host's flags: --host --world --seed --character --class")
+	# w1 was played alone (_check_title_and_start): the room says what a session does not have yet.
+	t.pick_world("w1")
+	check(t._room_note.visible and t._room_note.text.replace("\n", " ") == RoomText.MISSING, "a world played alone: what is not there together yet")
+	for line: String in t._room_note.text.split("\n"):
+		check(UiText.width(line) <= TitleMenu.TEXT_WIDTH, "its line fits: %s" % line)
+	t.show_screen(TitleMenu.Screen.JOIN)
+	check_eq(t._join_address.text, "127.0.0.1:25003", "the last address is in the field")
+	check_eq(t._join_recent.get_child_count(), GameSettings.ADDRESSES_MAX, "and the last ones below")
+	t._join_address.text = "127.0.0.1:x"
+	check(not t.join() and t._join_error.visible and t.started == null, "a bad address: why, and nothing started")
+	var join_flags: CliOptions = t.start_flags("", 0, "--join=127.0.0.1:25003")
+	check(join_flags.errors.is_empty() and join_flags.join and join_flags.join_address == "127.0.0.1" and join_flags.port == 25003
+		and join_flags.world_name.is_empty() and join_flags.character_name == "mina", "the guest's flags: --join --character --class, no world")
+	var esc: InputEventAction = InputEventAction.new()
+	esc.action = &"ui_cancel"
+	esc.pressed = true
+	t._unhandled_input(esc)
+	check_eq(t.screen, TitleMenu.Screen.MODE, "Esc: back to the choice")
+	# A failed join comes back to the address with the reason and the same new character (it has no file).
+	t._join_address.text = "127.0.0.1:25003"
+	t._note_attempt(TitleMenu.Screen.JOIN)
+	TitleMenu.last_error = "이유"
+	var again: TitleMenu = _title()
+	await await_frames(1)
+	check(again.screen == TitleMenu.Screen.JOIN and again._join_error.visible and again._join_error.text == "이유", "back at the address with why")
+	check(again.picked_character == "mina" and again.new_class == "miner" and again._join_address.text == "127.0.0.1:25003", "as it was")
+	check(TitleMenu.attempt == null and TitleMenu.last_error.is_empty(), "once")
+	var fresh: TitleMenu = _title()
+	await await_frames(1)
+	check_eq(fresh.screen, TitleMenu.Screen.MAIN, "the next time: the first screen")

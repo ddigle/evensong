@@ -315,12 +315,14 @@ func _ready() -> void:
 	world.move_child(prayer_view, world.entities.get_index())  # M10a: the prayer circle (the surface's altar)
 	world.altar_moved.connect(_on_altar_moved)
 	worlds[Config.MAP_SURFACE] = world
-	if options.host or options.join:
-		var session_flags: CliOptions = save_flags if save_flags != null else options
+	var session_flags: CliOptions = save_flags if save_flags != null else options  # 2-4: --host / --join from the process or the start menu
+	if session_flags.host or session_flags.join:
+		if from_title and session_flags.join:
+			add_child(JoinCover.new(self))  # 2-4: "접속 중…" until the host lets this player in
 		if not open_saves(session_flags):
 			return  # M13b: refused (logged): the process quits with the code
-		var title_class: String = character.class_id if character != null else options.class_id
-		get_window().title = "Evensong (%s, %s)" % ["host" if options.host else "client",
+		var title_class: String = character.class_id if character != null else session_flags.class_id
+		get_window().title = "Evensong (%s, %s)" % ["host" if session_flags.host else "client",
 			title_class if not title_class.is_empty() else Config.DEFAULT_CLASS]
 		net.local_player_ready.connect(_on_local_player_ready)
 		net.client_left.connect(_on_client_left)  # M13b: the host writes the world when a client leaves
@@ -342,19 +344,19 @@ func _ready() -> void:
 			add_dungeon(false)
 			worlds[Config.MAP_DUNGEON].load_data(loaded.maps[Config.MAP_DUNGEON])
 			_restore_loaded_altar()  # before anyone stands on its spawn slots
-		elif options.host and not world_name.is_empty() and session_flags.world_seed != world.data.world_seed:
+		elif session_flags.host and not world_name.is_empty() and session_flags.world_seed != world.data.world_seed:
 			world.generate(session_flags.world_seed)  # a new world of a test's own seed (save_flags), as offline
 			add_dungeon(false)
 			worlds[Config.MAP_DUNGEON].generate(session_flags.world_seed)
 		else:
-			add_dungeon(options.host)  # the host makes the dungeon; a client gets it from the host
+			add_dungeon(session_flags.host)  # the host makes the dungeon; a client gets it from the host
 		for id: int in worlds:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
 		net.loaded = loaded
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
-		net.start(world, options)
+		net.start(world, session_flags)
 		return
 	if options.list_worlds or options.list_characters:
 		return  # the Cli autoload lists the saves and quits
@@ -3604,6 +3606,11 @@ func _on_net_ended(reason: String, code: int) -> void:
 	if playing_on:
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
+		if from_title and pause_menu != null:
+			pause_menu.open_lost()  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+		return
+	if from_title and not _closing:
+		to_title(RoomText.ended(net, reason, code))  # 2-4: a session started from the menu ends there, with the reason
 		return
 	get_tree().quit(code)
 
@@ -3631,11 +3638,18 @@ func request_close() -> void:
 	get_tree().quit()
 
 
-## 2-2 (the pause menu's 저장하고 첫 화면으로, offline): back to the start menu. Leaving the tree writes the files (_exit_tree), after a
-## downed player dies as a closed window would have it (die_if_down).
-func to_title() -> void:
-	if _in_session():
+## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). Leaving the tree writes the
+## files (_exit_tree), after a downed player dies as a closed window would have it (die_if_down). 2-4: a host too (its clients lose the
+## connection: the pause menu asked); a client leaves its host first as request_close does, or gives up a join (JoinCover's 취소), and the
+## session's end comes back here (_on_net_ended).
+func to_title(why: String = "") -> void:
+	if net.role == NetSession.Role.CLIENT and not net.over:
+		if not net.client.begin_leave("menu"):
+			net.end_session("left", NetSession.EXIT_OK)
 		return
+	TitleMenu.last_error = why
+	if _started:
+		TitleMenu.attempt = null  # it was played: the menu opens on its first screen, not on the room or the address
 	die_if_down()
 	get_tree().paused = false
 	if _owns_close:
