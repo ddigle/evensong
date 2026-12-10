@@ -11,6 +11,8 @@ extends Node2D
 ## 2-3 (the corruption spread, world/corruption_spread.gd; drawn in code, no art): a tile the spread just took shows, unshaded, a few
 ##          demon-orange embers (brief §5.7 R49, the heretic side's fire) rising off it and cooling to blood red (brief §5.6 R19) over
 ##          Config.SPREAD_SHIMMER_TICKS (creep), so the ground's creeping catches the eye. The ash itself is the ground's at once.
+## R79 (the altar raised to tier 2, world/altar_raise.gd): the tiles the new light cleans wait for the ring of light to reach them (wait_for):
+##          a flash's age starts below 0, and until 0 only its ash smear shows.
 ## GameWorld puts it above the decals, below the entities (characters cover it). Ages advance one per physics tick
 ## (`auto_tick`; tests advance() by hand). The rules for the pixels are the static functions below.
 
@@ -111,6 +113,26 @@ func flash(cells: Array[Vector2i]) -> void:
 		f.ash = s
 		flashes.append(f)
 	glow.queue_redraw()
+
+
+## R79: the flashes that have only just begun (at most `fresh` ticks old: the cleanse of this moment) wait until `arrives` (tile -> ticks from
+## now, the ring of light's pace). Returns how many they are.
+func wait_for(arrives: Callable, fresh: int) -> int:
+	var n: int = 0
+	for f: Flash in flashes:
+		if f.age >= 0 and f.age <= fresh:
+			var ticks: int = arrives.call(f.cell)
+			f.age = -ticks
+			n += 1
+	glow.queue_redraw()
+	return n
+
+
+## R79: the flashes still waiting (wait_for) wait `ticks` more.
+func wait_more(ticks: int) -> void:
+	for f: Flash in flashes:
+		if f.age <= 0:
+			f.age -= ticks
 
 
 ## The channels under way now (Main sets them every tick from the players).

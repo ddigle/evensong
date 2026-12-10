@@ -25,6 +25,7 @@ class Around:
 	var party: Array[Player] = []  ## The players on this map, the local one too.
 	var prayer: Prayer = null
 	var progress: WorldProgress = null
+	var surface: WorldData = null  ## The altar's map (the upgrade needs the altar standing on it).
 
 
 ## [why, what] of NamesKo.refusal for request `f` of player `p` (["", ""] = nothing to say).
@@ -51,7 +52,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			what = "recipe"
 			var all: Array[Crafting.Recipe] = Crafting.recipes()
 			if f.recipe >= 0 and f.recipe < all.size():
-				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress)
+				why = Crafting.refusal(all[f.recipe], p.class_id(), p.inventory, around.progress, around.surface)
 		NetProtocol.Op.ARMOR:
 			why = _armor(p.inventory, f.slot)
 		NetProtocol.Op.CHEST:

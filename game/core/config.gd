@@ -638,9 +638,17 @@ const GEAR_T1_BASE: Dictionary[StringName, StringName] = {
 	&"sword_t1": &"sword", &"bow_t1": &"bow", &"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe",
 	&"sickle_t1": &"sickle",
 }
-## PROVISIONAL (not in docs): a tier-1 weapon's damage in percent of its base weapon's (Config.WEAPON_ATTACKS), while not
-## broken. 150: the sword's 14 becomes 21, so a heretic (40 HP) falls in two swings instead of three.
+## PROVISIONAL (not in docs; ● gameplay-design §7 R79 names the 150): a tier-1 weapon's damage in percent of its base weapon's
+## (Config.WEAPON_ATTACKS), while not broken. 150: the sword's 14 becomes 21, so a heretic (40 HP) falls in two swings instead of three.
 const GEAR_T1_DAMAGE_PCT: int = 150
+## 2-3 (● R79): a silver weapon's; GEAR_DAMAGE_PCT: every better weapon's percent by item (Gear.attack_damage; an item not in it: 100).
+const GEAR_T2_DAMAGE_PCT: int = 200
+const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
+	&"sword_t1": GEAR_T1_DAMAGE_PCT, &"bow_t1": GEAR_T1_DAMAGE_PCT, &"holy_light_t1": GEAR_T1_DAMAGE_PCT,
+	&"pickaxe_t1": GEAR_T1_DAMAGE_PCT, &"sickle_t1": GEAR_T1_DAMAGE_PCT,
+	&"sword_t2": GEAR_T2_DAMAGE_PCT, &"bow_t2": GEAR_T2_DAMAGE_PCT, &"holy_light_t2": GEAR_T2_DAMAGE_PCT,
+	&"pickaxe_t2": GEAR_T2_DAMAGE_PCT, &"sickle_t2": GEAR_T2_DAMAGE_PCT,
+}
 ## PROVISIONAL (○ gameplay-design §2.4 "HP + 방어력(피해 감소)"; numbers and slots are not in the docs): one armour piece,
 ## worn in the inventory's one armour slot (equipped with a click while it is selected in the hotbar). While worn and not
 ## broken it takes this much off every heretic knife hit (Config.HERETIC_DAMAGE 12 -> 8), never below ARMOR_MIN_DAMAGE.
@@ -649,10 +657,11 @@ const ARMOR_T1_DEFENCE: int = 4
 const ARMOR_MIN_DAMAGE: int = 1
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
 ## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic tools and weapons
-## everyone starts with, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe).
+## everyone starts with, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
 const GEAR_DURABILITY: Dictionary[StringName, int] = {
 	&"sword_t1": 120, &"bow_t1": 120, &"holy_light_t1": 120, &"pickaxe_t1": 120, &"sickle_t1": 120, &"armor_t1": 100,
 	&"armor_rare": 140,
+	&"sword_t2": 160, &"bow_t2": 160, &"holy_light_t2": 160, &"pickaxe_t2": 160, &"sickle_t2": 160, &"armor_t2": 130,
 }
 ## PROVISIONAL (not in docs): use wear. A weapon loses GEAR_WEAR_PER_ATTACK on every attack it lands on its hit frame (a
 ## swing or a shot let go, hit or miss; not a mining or harvest swing of the tier-1 pickaxe / sickle, whose mining power is
@@ -804,9 +813,8 @@ const BUILD_FLOOR_UNDER_WALL: bool = false
 ## a code-drawn coin) that stacks to STACK_MONEY, so picking up, dropping, the chest, the death bag (half of every stack, M4a)
 ## and the inventory's wire carry it as they carry every item. 250, not a bigger stack: a stack's count is one byte in a drop,
 ## a chest slot, the snapshot and the inventory message (at most 255), and a bigger stack would need a new wire format.
-## MONEY_NAME is a placeholder name for logs and the README (the human names it).
+## The name the screen shows is NamesKo.ITEMS' (ui/names_ko.gd; the human names it).
 const STACK_MONEY: int = 250
-const MONEY_NAME: String = "은화"
 ## PROVISIONAL (● R11 "제단 곁 상인"; which tile is not in the docs): the merchant stands on one tile of the surface: the tile at
 ## MERCHANT_OFFSET from the altar footprint's top-left tile (two tiles east of the altar's east edge, two rows below its bottom
 ## row: in the light, beside the spawn slots, not under them), else the nearest allowed tile around it, rings of growing Chebyshev
@@ -1301,7 +1309,7 @@ const COLLECTION_RECIPES: Array = [
 ## PROVISIONAL (○ §2.4 "방어력"; the numbers are not in the docs; ● game-concept §12 R21 no new looks): the armour pieces' defence by item
 ## (Gear.defence); the rare armour's full durability is in GEAR_DURABILITY. Its repair material is apart from GEAR_REPAIR_MATERIAL so that
 ## a CRAFT index keeps its meaning (appended after COLLECTION_RECIPES).
-const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6}
+const ARMOR_DEFENCE: Dictionary[StringName, int] = {&"armor_t1": ARMOR_T1_DEFENCE, &"armor_rare": 6, &"armor_t2": 5}  # 2-3: ● R79 the 5
 const GEAR_REPAIR_RARE: Dictionary[StringName, StringName] = {&"armor_rare": &"hide_fine"}
 
 # --- PROVISIONAL, M12a (the boss: the heretic leader, its arena, the cracked pillars, its relic, the altar's tier 1; offline first) ---
@@ -1389,12 +1397,11 @@ const BOSS_PILLARS: Dictionary[String, float] = {
 ## PROVISIONAL (not in the docs): a broken pillar's rubble blocks nothing (false).
 const PILLAR_RUBBLE_BLOCKS: bool = false
 ## PROVISIONAL (● R49 the altar's next tier needs the boss drop; ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배"; the item, its name and
-## number are not in the docs): the boss's relic (BOSS_RELIC_NAME a placeholder name), one per player on the dungeon map at the kill
+## number are not in the docs): the boss's relic (its shown name: NamesKo.ITEMS), one per player on the dungeon map at the kill
 ## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop); the merchant neither
 ## sells nor buys it (not in SHOP_SELLS / SHOP_BUYS); it stays in the inventory on death (○ gameplay-design §2.6 "장착·퀘스트 아이템 제외":
 ## WorldItems.death_drop_counts leaves ItemDB.Kind.RELIC); the chest takes it like any item. STACK_RELIC: its stack.
 const BOSS_RELIC: StringName = &"boss_relic"
-const BOSS_RELIC_NAME: String = "이단 지도자의 성유물"
 const BOSS_RELICS_PER_PLAYER: int = 1
 const STACK_RELIC: int = 9
 ## PROVISIONAL (not in the docs; the slice has one dungeon and one boss): the boss does not come back once killed (false).
@@ -1402,13 +1409,19 @@ const BOSS_RESPAWNS: bool = false
 ## PROVISIONAL (● R49 the boss drop alone raises the altar; ○ game-concept §9.3 "안전 반경 … 티어가 오르면 넓어진다"; the radius and the
 ## recipe are not in the docs): the altar upgrade is a relic bench recipe (the M6 / M7 crafting frame, unlocked by the first relic held:
 ## Config.RECIPES_UNLOCK_ON_FIRST_GET) taking exactly one relic and nothing else; it raises the world's altar tier by one (WorldProgress,
-## not an item) up to ALTAR_TIER_MAX (the slice's: at the maximum it is refused and nothing is spent). ALTAR_TIER_RADIUS_TILES: the safe
-## radius = the light's by tier (tier 0 is SAFE_RADIUS_TILES, as before). No recipe, region or collection zone opens at tier 1 (no next
-## tier exists in the slice). Appended after every other recipe (a CRAFT index keeps its meaning).
+## not an item) up to ALTAR_TIER_MAX (at the maximum it is refused and nothing is spent). ALTAR_TIER_RADIUS_TILES: the safe
+## radius = the light's by tier (tier 0 is SAFE_RADIUS_TILES, as before; ● gameplay-design §7 R79: tier 2 is 12). Appended after every other
+## recipe of its time (a CRAFT index keeps its meaning).
+## 2-3 (● R79 "단계마다 그 단계의 성유물만 쓴다"): ALTAR_UPGRADE_FROM: the tier each upgrade raises from (the leader's relic 0 -> 1, the saint's
+## 1 -> 2: ALTAR_UPGRADE2_RECIPES); on any other tier it is refused. ALTAR_CLEANSE_TIER (● R79): the raise to that tier also makes the corrupted
+## land in the new light and at its edge clean (CorruptionSpread.cleanse_cells).
 const ALTAR_UPGRADE: StringName = &"altar_upgrade"
 const ALTAR_UPGRADE_RECIPES: Array = [["relic", ALTAR_UPGRADE, 1, [[BOSS_RELIC, 1]]]]
-const ALTAR_TIER_MAX: int = 1
-const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9]
+const ALTAR_UPGRADE2: StringName = &"altar_upgrade2"
+const ALTAR_UPGRADE_FROM: Dictionary[StringName, int] = {ALTAR_UPGRADE: 0, ALTAR_UPGRADE2: 1}
+const ALTAR_CLEANSE_TIER: int = 2
+const ALTAR_TIER_MAX: int = 2
+const ALTAR_TIER_RADIUS_TILES: PackedInt32Array = [SAFE_RADIUS_TILES, 9, 12]
 ## PROVISIONAL M12b (not in the docs; ○ game-concept §9.3 the light grows with the tier, and a heretic never stands in the light, M4a): when the
 ## altar goes up a tier, a heretic standing where the wider light now reaches forgets its target and walks straight out of it (away from
 ## the altar's middle, never nearer it) and makes its home where it got out - the creatures' M11a rule (Creatures._walk_clear) for a
@@ -1570,6 +1583,9 @@ const SPREAD_FAST_INTERVAL_TICKS: int = 15
 ## ASH_ZONE_RADIUS_MAX + ASH_EDGE_NOISE_TILES), the entrance's from the entrance's middle.
 const SPREAD_SHRINE_RADIUS_TILES: int = 15
 const SPREAD_ENTRANCE_RADIUS_TILES: int = 10
+## IMPL: the spread's margin keeps from the light at least as wide as this tier's (CorruptionSpread.guard_zone), so a raise to it finds no spread
+## land in its margin. Not the highest tier's: the raise to tier 2 cleanses instead (ALTAR_CLEANSE_TIER) and older worlds stay as they were.
+const SPREAD_GUARD_TIER: int = 1
 ## (○ §3.7 "희귀 생물 구역에도 번지지 않음": no own number) The spread keeps out of the square the rare zone's site keeps clear of ash (its
 ## radius + RARE_ZONE_ASH_CLEARANCE_TILES from its middle, Chebyshev): the zone is placed again from the map on every load (RareZone.place),
 ## so spread ash there would move it (CorruptionSpread.in_rare_zone).
@@ -1632,15 +1648,16 @@ const WALL_HITS_SILVER: int = 12
 # ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while
 # its feet are on a corruption pool, phase 2 at half HP (five circles; once a fight two bloated ones and two roots out of the pools still there),
 # the first boss's pillars (BOSS_PILLARS), its death stops the second entrance's spread for good and gives every player on the map one relic
-# (no use yet). The numbers below are not in the docs. Offline only until 2-4: a session never makes it (BossFight.setup_saint).
+# (● R79: it raises the altar to tier 2, ALTAR_UPGRADE2). The numbers below are not in the docs. Offline only until 2-4: a session never makes it (BossFight.setup_saint).
 
 ## PROVISIONAL: BOSS's keys with the saint's numbers (the leader's where nothing is said; hit box: the same picture size, 45 px tall and 26 wide).
 ## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of
-## its own standing pool (fewer pools = fewer roots). pool_damage_pct (● R77 half): what it takes of any hit with its feet on a pool, after the
-## exposure (a pillar's debris too; its stun and its exposure stay whole). pools_max: the pools of its scatter and its called bloated ones on
-## the map at once (past it a circle still hits and leaves none).
+## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
+## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
+## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
+## hp_base (R79, tools/boss2_bot.gd, ten seeds, 8 potions): silver wins in 80-98 s (cleric) to 265 s (herbalist); iron wins 9-10 of 10, the herbalist 5 with herbs, 1 without.
 const BOSS2: Dictionary[String, float] = {
-	"hp_base": 1500.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1664,13 +1681,16 @@ const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
 		"weight_near": 2, "weight_far": 3},
 	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 24, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
-## PROVISIONAL (● R77 "성자의 성유물"; no use yet: the altar's tier 2 is the next piece): the saint's relic, one per player on its map at the kill,
-## kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
+## PROVISIONAL (● R77 "성자의 성유물"; ● R79: it raises the altar to tier 2, ALTAR_UPGRADE2): the saint's relic, one per player on its map at the
+## kill, kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
 const SAINT_RELIC: StringName = &"saint_relic"
 ## IMPL: mixed into the saint's own random stream (BOSS_SALT's use, with the second dungeon's map id).
 const SAINT_SALT: int = 0x5A1272
 ## IMPL (--boss2, Main.ready_kit): what the ready character carries beside its tier-1 weapon and armour.
 const BOSS2_TEST_KIT: Dictionary[StringName, int] = {&"potion_healing": 3, &"holy_water": 3}
+## PROVISIONAL (R79's look at the fight; not in the docs): a root the saint calls attacks only once it is up (ticks, nearly the rising picture's 40):
+## its first warning (40 ticks) ran hidden behind the roots bursting out round it.
+const SAINT_ROOT_RISE_TICKS: int = 36
 ## IMPL: how long the saint's ward shows after a blow it halved (ticks).
 const SAINT_WARD_SHOW_TICKS: int = 14
 ## PROVISIONAL (view only; not in the docs): its halo lights most of its room (which has no wall torches: with the leader's 64 px a player three tiles
@@ -1681,6 +1701,55 @@ const SAINT_LIGHT_RADIUS_PX: int = 136
 const SAINT_LIGHT_ENERGY: float = 0.85
 const SAINT_DEAD_LIGHT_RADIUS_PX: int = 64
 const SAINT_DEAD_LIGHT_ENERGY: float = 0.75
+
+# --- 2-3 (the altar's tier 2 and the silver gear, ● gameplay-design §7 R79) ------------------------------------------------------------
+# ● decided: the saint's relic raises a tier-1 altar (its light 12 tiles; the corruption in the new light and at its edge goes), the silver
+# gear is tier 2 and anyone's at the anvil as soon as silver is in hand, the five weapons do 200% (GEAR_DAMAGE_PCT), the armour takes 5 off
+# (ARMOR_DEFENCE) and its wearer does not flinch from a corruption pool (the damage stays). Amounts, durability and repair are ○.
+
+## ● R79: each silver weapon is its class's basic weapon made better (GEAR_T1_BASE's rule, apart from it so the older items keep their indices).
+const GEAR_T2_BASE: Dictionary[StringName, StringName] = {
+	&"sword_t2": &"sword", &"bow_t2": &"bow", &"holy_light_t2": &"holy_light", &"pickaxe_t2": &"pickaxe", &"sickle_t2": &"sickle",
+}
+## ● R79: the armour whose wearer does not flinch from a corruption pool's pulses while it is not broken (Gear.steady: no stagger, nothing it
+## does breaks off, and no moment of invulnerability either). The heretics' fire and every other blow stagger as before.
+const STEADY_ARMOR: Array[StringName] = [&"armor_t2"]
+## PROVISIONAL (○ R79; a second dungeon holds about 30 silver tiles that never come back, a corrupted elite drops one): STATION_RECIPES' form. The
+## whole set of one class (a weapon and the armour) takes 10 ore.
+const SILVER_RECIPES: Array = [
+	["anvil", &"ingot_silver", 1, [[&"ore_silver", 1]]],
+	["anvil", &"sword_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
+	["anvil", &"bow_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
+	["anvil", &"holy_light_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
+	["anvil", &"pickaxe_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
+	["anvil", &"sickle_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
+	["anvil", &"armor_t2", 1, [[&"ingot_silver", 6]]],
+]
+## PROVISIONAL (○ R79): repaired like the tier-1 piece it follows, with iron or copper, never silver (a world out of silver is not stuck).
+const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
+	&"sword_t2": &"ingot_iron", &"pickaxe_t2": &"ingot_iron", &"armor_t2": &"ingot_iron",
+	&"bow_t2": &"ingot_copper", &"holy_light_t2": &"ingot_copper", &"sickle_t2": &"ingot_copper",
+}
+## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
+const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
+## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the
+## flare over the altar plays (art/fable/altar_raise_f01.png).
+const ALTAR_RAISE_RING_TICKS: int = 48
+const ALTAR_RAISE_FLARE_TICKS: int = 50
+## PROVISIONAL (view only; not in the docs): the village has no room for a relic bench by the altar, so the raise happens just off the screen:
+## PlayerCamera.glance goes there first (seconds), stays while the ring and the flare play, and comes back. How far inside the screen the
+## altar's middle then is (px; tier 2 stands 54 px over it) and how far inside the player stays.
+const GLANCE_GO_SEC: float = 0.4
+const GLANCE_BACK_SEC: float = 0.5
+const ALTAR_RAISE_GLANCE_SEC: float = 1.6
+const GLANCE_INSET_PX: Vector2 = Vector2(40.0, 58.0)
+const GLANCE_KEEP_PX: Vector2 = Vector2(24.0, 24.0)
+## IMPL (--altar2, core/altar2_start.gd): what the player at the relic bench holds, and how far from the altar's middle the four patches of
+## corruption put there lie and their radius (tiles: some of each inside the new light and its edge, some past it).
+const ALTAR2_TEST_KIT: Dictionary[StringName, int] = {SAINT_RELIC: 1, &"ore_silver": 30, &"planks": 10, &"ingot_iron": 4, &"ingot_copper": 4}
+const ALTAR2_TEST_ASH_TILES: Vector2i = Vector2i(13, 4)
+## IMPL (--boss2-gear): the gear sets Main.ready_kit gives (the weapon's suffix after the class's, and the armour).
+const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "silver": ["_t2", &"armor_t2"]}
 
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and

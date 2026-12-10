@@ -153,7 +153,7 @@ func stock_up(m: NetMember, money: int, extra: Array = []) -> void:
 # --- the wire (protocol v10) ------------------------------------------------------------------------------------------
 
 func _check_shop_codec() -> void:
-	check_eq(NetProtocol.VERSION, 16, "protocol version 16 (M8b: 10, the shop; M9c: 11, the skills; M10b: 12, the prayer; M11c: 13, the creatures; M12c: 14, the boss; M13b: 15, the characters; 2-2c: 16, the village)")
+	check_eq(NetProtocol.VERSION, 17, "protocol version 17 (M8b: 10, the shop; M9c: 11, the skills; M10b: 12, the prayer; M11c: 13, the creatures; M12c: 14, the boss; M13b: 15, the characters; 2-2c: 16, the village; R79: 17, the altar's tier 2)")
 	check_eq([NetProtocol.OP_SIZES[NetProtocol.Op.BUY], NetProtocol.OP_SIZES[NetProtocol.Op.SELL]], [6, 9],
 		"BUY 6 B (map, the merchant's tile, the offer), SELL 9 B (+ the whole byte; M8 review: + the item and grade seen)")
 	check(NetProtocol.op_has_map(NetProtocol.Op.BUY) and NetProtocol.op_has_map(NetProtocol.Op.SELL), "both name their map")

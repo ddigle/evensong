@@ -604,8 +604,9 @@ func edit(world_edit: EditLog.WorldEdit) -> String:
 
 
 ## Applies, logs and sends an edit the rules already allowed (debug edit, or a request's outcome) on
-## map `map` (M3b: numbered in that map's log, sent to the members on that map).
-func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFACE) -> void:
+## map `map` (M3b: numbered in that map's log, sent to the members on that map). 2-3: `quiet` = no log line of its own (the raise's hundreds of
+## edits in one tick: each line hashes the map; the caller logs them as one).
+func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFACE, quiet: bool = false) -> void:
 	var w: GameWorld = s.world_of(map)
 	var log: EditLog = s.log_for(map)
 	w.apply_edit(world_edit)
@@ -613,6 +614,8 @@ func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFA
 	log.append(world_edit)
 	for peer: int in peers_on(map):
 		s.send_edit(peer, payload)
+	if quiet:
+		return
 	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map,
 		w.data.content_hash().left(12)])
 
@@ -1131,7 +1134,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, Crafting.WHY_NO_STATION)
 		return
 	# M12c: the world's progress (the altar upgrade raises its tier: the relic held, below the slice's maximum, all or nothing).
-	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress())
+	var o: Crafting.Outcome = Crafting.craft(r, m.class_id, p.inventory, world_progress(), s.world.data)
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
 		return
@@ -1141,7 +1144,7 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	s.log_event("craft", "slot=%d map=%d recipe=%s item=%s count=%d grade=%s station=%d,%d" % [m.slot, m.map_id, r.id,
 		o.item, o.count, ItemDB.GRADE_NAMES[o.grade], at.rect.position.x, at.rect.position.y])
 	if r.is_upgrade():
-		_altar_raised(m, r)
+		_altar_raised(m, r, o)
 
 
 ## Select, then pick up, drop, give: rate, then the rules (items/world_items.gd).
@@ -3202,10 +3205,20 @@ func _step_boss() -> void:
 
 ## The altar went up a tier (member `m`'s upgrade, recipe `r`): the host's light and altar picture (GameWorld.altar_tier_changed), the
 ## surface's arena at once (Arena.sync_world: its light rule and spawn tiles; the heretics the wider light reached walk out, M12b). The
-## world message tells the clients (_send_world).
-func _altar_raised(m: NetMember, r: Crafting.Recipe) -> void:
+## world message tells the clients (_send_world). 2-3 (● gameplay-design §7 R79): the land craft `o` cleans goes out as the surface's edits,
+## whichever map the bench is on (clients on the surface flash them, SessionClient.on_edit; the others get them with the map), and the moment
+## shows here (GameWorld.show_altar_raise; a client's when the tier reaches it).
+func _altar_raised(m: NetMember, r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	upgrades += 1
 	s.world.altar_tier_changed()
+	for e: EditLog.WorldEdit in o.edits:
+		apply_world_edit(e, Config.MAP_SURFACE, true)
+	if not o.cleansed.is_empty():
+		s.world.purify_view.flash(o.cleansed)
+		purified += o.cleansed.size()
+		s.log_event("cleanse", "slot=%d tiles=%d edits=%d index=%d corrupted_left=%d world=%s" % [m.slot, o.cleansed.size(), o.edits.size(),
+			s.log_for(Config.MAP_SURFACE).size(), Purify.corrupted_count(s.world.data), s.world.data.content_hash().left(12)])
+	s.world.show_altar_raise()
 	var lit: int = 0
 	var spawn_tiles: int = -1
 	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)

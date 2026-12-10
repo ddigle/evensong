@@ -163,7 +163,7 @@ func _check_tables() -> void:
 	var bloated: Dictionary = Config.HERETIC_KINDS[&"bloated"]
 	for keys: Array in [["radius_px", "pool_radius_px"], ["pool_ticks", "pool_ticks"], ["pool_interval", "pool_interval"], ["pool_damage", "pool_damage"]]:
 		check_eq(BossSim.attack_num(SCATTER, str(keys[0])), float(str(bloated[keys[1]])), "its pools are the bloated one's: %s" % keys[1])
-	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == 16, "the leader's HP and the wire's version as before")
+	check(BossSim.hp_for(1) == 1200 and NetProtocol.VERSION == 17, "the leader's HP as before, the wire's version (17: R79's altar tier 2)")
 
 
 func _check_room() -> void:
@@ -420,7 +420,7 @@ func _check_ward() -> void:
 	pool_at(a, f.sim.pos)
 	f.sim.pos += Vector2(23, 0)
 	check(f.hit(20, id) == 20 and f.sim.ward_ticks == 0, "drawn off it: whole")
-	# a pillar's debris too (● R77 has no exception); its stun and its exposure stay whole
+	# but a pillar's debris lands whole (● R79), and its stun and its exposure
 	f.sim.pos = f.pillars[0].centre() + Vector2(10, 12)
 	pool_at(a, f.sim.pos)
 	hp = f.sim.hp
@@ -429,8 +429,10 @@ func _check_ward() -> void:
 	p.sim_position = B.near_home(a, Vector2(90, 60))
 	B.run_world(a, party, roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
 	var whole: int = ceili(f.sim.hp_max * f.sim.own("debris_damage_pct") / 100.0)
-	check(f.warded() and hp - f.sim.hp == ceili(whole * f.sim.own("pool_damage_pct") / 100.0) and f.sim.exposed() and f.sim.stunned(),
-		"the debris on a pool: half (%d of %d), stuns and exposes" % [hp - f.sim.hp, whole])
+	check(f.warded() and hp - f.sim.hp == whole and f.sim.ward_ticks == 0 and f.sim.exposed() and f.sim.stunned(),
+		"the debris on a pool: whole (%d of %d), stuns and exposes" % [hp - f.sim.hp, whole])
+	hp = f.sim.hp
+	check(f.hit(20, id) == 15 and hp - f.sim.hp == 15, "the next blow: exposed x 1.5, halved by the pool")
 	# the leader has no such rule
 	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
 	pool_at(l, l.boss.sim.pos, false)
@@ -475,7 +477,92 @@ func kinds_of(a: Arena) -> Dictionary[StringName, int]:
 	return out
 
 
+## ● R79: at half HP the attack under way ends as it would, the next one is a scatter of five, and it calls on the tick that lands.
+func _check_call() -> void:
+	var a: Arena = saint_on()
+	var f: BossFight = a.boss
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(20, 30)))
+	p.vitals.hp = 100
+	var party: Array[Player] = [p]
+	f.test_attack = SLAM  # what it would do next, near its target
+	attack(a, CROSS, p, party, 3)
+	f.hit(f.sim.hp_max / 2, p.get_instance_id())
+	check(f.sim.phase == 2 and f.sim.attack == CROSS and f.call_waits() and a.heretics.is_empty(), "at half HP mid-cross: the cross goes on, nobody yet")
+	B.run_world(a, party, BossSim.attack_length(CROSS) - 3)
+	check(f.sim.state == BossSim.State.CHASE and a.stat("eruptions") == 0 and f.stat("cross_hits") <= 1, "the cross ended")
+	f.sim.recover = 1
+	whole(p)
+	B.run_world(a, party, 2)
+	check(f.sim.attack == SCATTER and f.circles.size() == 5 and not f.call_waits(), "then a scatter of five, whatever else it would pick")
+	var lands: int = BossSim.attack_int(SCATTER, "telegraph")
+	var at: int = f.circles[0].age
+	f.stun(30)  # a stun does not stop what it has thrown
+	B.run_world(a, party, lands - at - 1)
+	check(a.heretics.is_empty() and a.saint_pools() == 0 and not f.sim.adds_called, "the tick before it lands: nobody")
+	B.run_world(a, party, 1)
+	var got: Dictionary[StringName, int] = kinds_of(a)
+	check_eq([got.get(&"bloated", 0), got.get(&"root", 0), a.saint_pools()], [2, 2, 5], "it lands: five pools, two bloated ones, two roots")
+	for h: HereticSim in a.heretics:
+		var in_pool: bool = false
+		for pool: Arena.Fire in a.pools:
+			in_pool = in_pool or pool.pos == h.pos
+		check(h.kind != &"root" or in_pool, "a root out of one of its pools")
+		check(h.kind != &"root" or h.cooldown >= Config.SAINT_ROOT_RISE_TICKS - 1, "it attacks once it is up (cooldown %d)" % h.cooldown)
+	check(not f.call_waits() and f.sim.adds.size() == 4, "once a fight")
+	f.sim.recover = 1
+	whole(p)
+	p.sim_position = f.sim.pos + Vector2(0, 20)
+	for i: int in 200:
+		if f.sim.state == BossSim.State.ATTACK and f.sim.attack != SCATTER:
+			break
+		whole(p)
+		B.run_world(a, party, 1)
+	check_eq(f.sim.attack, SLAM, "the next attack is its own choice again")
+	# one that left nothing on the way is made again; a reset and its death end the wait
+	for end: String in ["again", "reset", "death", "home"]:
+		a = saint_on()
+		f = a.boss
+		p = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+		party = [p]
+		f.wake(party)
+		f.hit(f.sim.hp_max / 2, p.get_instance_id())
+		f.sim.recover = 1
+		B.run_world(a, party, 3)
+		check(f.circles.size() == 5 and f.circles[0].call, "%s: its scatter is on its way" % end)
+		match end:
+			"again":
+				f.circles.clear()
+				check(f.call_waits(), "its circles gone: it waits again")
+				f._end_attack()
+				f.sim.recover = 1
+				whole(p)
+				B.run_world(a, party, 2)
+				check(f.sim.attack == SCATTER and f.circles.size() == 5 and f.stat("attack_scatter") == 2, "a second scatter")
+				whole(p)
+				B.run_world(a, party, lands)
+				check(f.sim.adds_called and f.sim.adds.size() == 4, "then it calls")
+				continue
+			"reset":
+				f.reset("test")
+			"death":
+				f.hit(99999)
+			"home":
+				f._start_return("test")
+		p.sim_position = Vector2(40, 40)
+		B.run_world(a, [p] as Array[Player], lands + 5)
+		check(f.circles.is_empty() and a.heretics.is_empty() and not f.sim.adds_called and a.saint_pools() == 0, "%s: no circle, no pool, nobody called" % end)
+		if end == "reset":
+			check(f.sim.phase == 1 and not f.call_waits(), "the next fight starts whole")
+	# the leader never waits
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lp: Player = player(l.data, "paladin", B.near_home(l, Vector2(20, 30)))
+	B.wake_frozen(l, [lp] as Array[Player])
+	l.boss.hit(l.boss.sim.hp_max / 2, lp.get_instance_id())
+	check(l.boss.sim.phase == 2 and l.boss.sim.adds_called and not l.boss.call_waits(), "the leader calls at once as before")
+
+
 func _check_phase2() -> void:
+	_check_call()
 	for pools: int in 4:
 		var a: Arena = saint_on()
 		var f: BossFight = a.boss
@@ -487,6 +574,7 @@ func _check_phase2() -> void:
 		f.hit(f.sim.hp_max / 2 - 1, p.get_instance_id())
 		check(f.sim.phase == 1 and a.heretics.is_empty(), "above half: nobody")
 		f.hit(1, p.get_instance_id())
+		f._call_corrupted()  # the tick its scatter lands (_check_call), these pools left
 		var got: Dictionary[StringName, int] = kinds_of(a)
 		check_eq(f.sim.phase, 2, "at half: phase 2")
 		check_eq([got.get(&"bloated", 0), got.get(&"root", 0)], [2, mini(pools, 2)], "%d pools: its bloated ones and roots" % pools)
@@ -495,6 +583,7 @@ func _check_phase2() -> void:
 			if h.kind == &"root":
 				check(a.pools[0].pos == h.pos or a.pools[1].pos == h.pos, "a root in its own pool")
 		f.hit(10, p.get_instance_id())
+		f._call_corrupted()
 		check_eq(a.heretics.size(), 2 + mini(pools, 2), "once a fight")
 		if pools == 2:
 			a.clear_saint_pools()
@@ -508,6 +597,7 @@ func _check_phase2() -> void:
 	pool_at(b, B.near_home(b, Vector2(-60, -60)))
 	pool_at(b, B.near_home(b, Vector2(-55, -60)))
 	b.boss.hit(b.boss.sim.hp_max / 2, q.get_instance_id())
+	b.boss._call_corrupted()
 	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
 
 
@@ -523,6 +613,7 @@ func _mess() -> Arena:
 		pool_at(a, B.near_home(a, Vector2(-100 + 40 * i, -60)))
 	pool_at(a, B.near_home(a, Vector2(-150, 120)), false)
 	f.hit(f.sim.hp_max / 2, p.get_instance_id())
+	f._call_corrupted()
 	var own: HereticSim = a.spawn_heretic(B.near_home(a, Vector2(-160, 100)), &"bloated")
 	check(f.sim.adds.size() == 4 and not f.sim.adds.has(own.id), "it called four")
 	for h: HereticSim in a.heretics:
@@ -591,7 +682,8 @@ func _check_kill() -> void:
 		full.count_of(Config.SAINT_RELIC), lying])
 	check(party[0].inventory.count_of(Config.BOSS_RELIC) == 0, "its own, not the leader's")
 	check(a.data.progress.boss2_defeated and not a.data.progress.boss_defeated, "its own flag")
-	check(Crafting.recipe_count() == 35 and Config.ALTAR_TIER_MAX == 1 and NamesKo.item(Config.SAINT_RELIC) == "성자의 성유물", "the relic has a name, no use yet")
+	check(Crafting.recipe(Config.ALTAR_UPGRADE2).inputs[0].item == Config.SAINT_RELIC and NamesKo.item(Config.SAINT_RELIC) == "성자의 성유물",
+		"the relic has a name and its use (R79: the altar's tier 2, test_altar2.gd)")
 	# it stays dead
 	f.setup_saint_with(a, B.test_room([Vector2i(17, 12)]), 1)
 	check(not f.sim.alive() and f.pillars[0].fallen, "a world where it fell: it lies there")
@@ -672,6 +764,7 @@ func _check_file() -> void:
 	f.frozen = true
 	pool_at(r.arenas[Config.MAP_DUNGEON2], f.sim.pos + Vector2(40, 0))
 	f.hit(f.sim.hp_max / 2, p.get_instance_id())
+	f._call_corrupted()
 	var awake: WorldSave.Saved = WorldSave.read(r.capture())
 	check(awake.ok() and f.sim.adds.size() == 3 and awake.arenas[Config.MAP_DUNGEON2].heretics.is_empty() and _reopened(awake).sim.state == BossSim.State.SLEEP,
 		"saved mid-fight: asleep, whole, those it called not there: %s" % awake.error)

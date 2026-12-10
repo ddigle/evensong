@@ -49,6 +49,12 @@ extends RefCounted
 ## altar tier (WorldProgress.raise_altar, the `progress` the caller passes: offline Main's world). Refused with nothing spent at the slice's
 ## maximum tier (WHY_TIER_MAX) and where there is no world progress to raise (WHY_NO_ALTAR: a session's host until M12c, a test's bare
 ## inventory). Unlocked like any recipe: once the relic has been in the inventory (Inventory.seen).
+## 2-3 (● gameplay-design §7 R79): the silver ingot, the silver gear and its repairs (Config.SILVER_RECIPES, GEAR_REPAIR_SILVER: the anvil's,
+## anyone's, whatever the altar's tier), then the second altar upgrade (Config.ALTAR_UPGRADE2: the saint's relic), appended after everything else.
+## Each upgrade raises from one tier only (Config.ALTAR_UPGRADE_FROM): a relic on another tier is refused and kept (WHY_TIER_LOW, WHY_TIER_PAST;
+## relics follow a character between worlds, so both happen). The raise to Config.ALTAR_CLEANSE_TIER also cleans the new light's land: it needs
+## the surface (`surface`) with the altar standing on it (WHY_ALTAR_CARRIED) and gives the edits with the outcome (Outcome.edits, `cleansed`: the
+## caller applies them, offline Main and a session's host alike).
 
 ## Station kinds. M7a: the workbench, the anvil, the relic bench, and HAND (no station).
 const ALCHEMY: StringName = &"alchemy"
@@ -77,9 +83,13 @@ const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
-## M12a: the altar upgrade at the slice's maximum tier (Config.ALTAR_TIER_MAX), and with no world progress to raise.
+## M12a: an altar upgrade at the maximum tier (Config.ALTAR_TIER_MAX), and with no world progress to raise.
 const WHY_TIER_MAX: String = "the altar is at its highest tier"
 const WHY_NO_ALTAR: String = "no altar to raise here"
+## 2-3: the altar is below the tier this relic raises from, or already past it; nobody has set the altar down.
+const WHY_TIER_LOW: String = "the altar is below this relic's tier"
+const WHY_TIER_PAST: String = "the altar is past this relic's tier"
+const WHY_ALTAR_CARRIED: String = "the altar is carried"
 
 
 ## One input of a recipe: `count` of `item` at `grade` (-1 = any grade). M11b: `others` = items that do as well (taken after `item`).
@@ -127,6 +137,14 @@ class Recipe:
 	func is_upgrade() -> bool:
 		return not upgrade.is_empty()
 
+	## 2-3: the altar tier an upgrade raises from (the only one it works on).
+	func from_tier() -> int:
+		return Config.ALTAR_UPGRADE_FROM.get(upgrade, 0)
+
+	## 2-3 (● R79): an upgrade that also cleans the land of the new light.
+	func cleanses() -> bool:
+		return is_upgrade() and from_tier() + 1 == Config.ALTAR_CLEANSE_TIER
+
 	## M6-fix: why another class may not craft it ("<class>[/<class>...] only"; WHY_CLASS for the herbalist's).
 	func class_refusal() -> String:
 		return "%s only" % "/".join(classes)
@@ -160,6 +178,9 @@ class Outcome:
 	var item: StringName = &""
 	var count: int = 0
 	var grade: int = 0
+	## 2-3 (Recipe.cleanses): the surface's corrupted tiles that go clean with the raise, and the edits that clean them.
+	var cleansed: Array[Vector2i] = []
+	var edits: Array[EditLog.WorldEdit] = []
 
 	func ok() -> bool:
 		return why.is_empty()
@@ -203,8 +224,17 @@ static func _build_chain() -> void:
 	_add_rows(Config.COLLECTION_RECIPES)  # M11b
 	for rare_item: StringName in Config.GEAR_REPAIR_RARE:
 		_add_repair(rare_item, Config.GEAR_REPAIR_RARE[rare_item])
+	_add_upgrades(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier
+	_add_rows(Config.SILVER_RECIPES)  # 2-3
+	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
+		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item])
+	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
+
+
+## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.
+static func _add_upgrades(rows: Array) -> void:
 	var before: int = _recipes.size()
-	_add_rows(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier (its output names what it raises)
+	_add_rows(rows)
 	for i: int in range(before, _recipes.size()):
 		_recipes[i].upgrade = _recipes[i].output
 
@@ -432,8 +462,9 @@ static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
 
 ## Why a player of `class_id` with `inv` may not craft `r` now ("" = it may). Checks the class, the inputs
 ## and the room for the output after the inputs are out. M7a: a repair needs a worn one of its item (no room needed).
-## M12a: an upgrade needs `progress` (the world's) below its maximum tier (no room needed: no item out).
-static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null) -> String:
+## M12a: an upgrade needs `progress` (the world's) at the tier it raises from (no room needed: no item out). 2-3: one that cleanses also the
+## altar standing on `surface` (the surface's data).
+static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null) -> String:
 	if r == null:
 		return WHY_BAD_RECIPE
 	if r.is_repair() and not Gear.repair_on:
@@ -443,10 +474,9 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	if not r.allows(class_id):
 		return r.class_refusal()
 	if r.is_upgrade():
-		if progress == null:
-			return WHY_NO_ALTAR  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
-		if not progress.can_raise():
-			return WHY_TIER_MAX
+		var why: String = _upgrade_refusal(r, progress, surface)
+		if not why.is_empty():
+			return why  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
 	for i: Ingredient in r.inputs:
 		if have_input(inv, i) < i.count:
 			return WHY_MISSING
@@ -461,13 +491,31 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 	return ""
 
 
+## Why upgrade `r` may not raise the altar of `progress` now ("" = it may, if the relic is there).
+static func _upgrade_refusal(r: Recipe, progress: WorldProgress, surface: WorldData) -> String:
+	if progress == null:
+		return WHY_NO_ALTAR
+	if not progress.can_raise():
+		return WHY_TIER_MAX
+	if progress.altar_tier < r.from_tier():
+		return WHY_TIER_LOW
+	if progress.altar_tier > r.from_tier():
+		return WHY_TIER_PAST
+	if not r.cleanses():
+		return ""
+	if surface == null:
+		return WHY_NO_ALTAR
+	return "" if surface.altar_rect.has_area() else WHY_ALTAR_CARRIED
+
+
 ## Crafts `r` for a player of `class_id` from `inv`, all or nothing (see the class comment). M7a: a repair takes its
 ## material (M7-rf: Config.GEAR_REPAIR_COST_ANYONE of it) and gives the most worn one of its item (Gear.most_worn) its
 ## full durability; nothing is added.
-## M12a: an upgrade takes its inputs (the one relic) and raises `progress` (WorldProgress.raise_altar); `item` is what it raised.
-static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null) -> Outcome:
+## M12a: an upgrade takes its inputs (the one relic) and raises `progress` (WorldProgress.raise_altar); `item` is what it raised. 2-3: one that
+## cleanses also says which tiles of `surface` go clean and by which edits (nothing is changed on the data here).
+static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldProgress = null, surface: WorldData = null) -> Outcome:
 	var o: Outcome = Outcome.new()
-	o.why = refusal(r, class_id, inv, progress)
+	o.why = refusal(r, class_id, inv, progress, surface)
 	if not o.ok():
 		return o
 	if r.is_upgrade():
@@ -475,6 +523,9 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		progress.raise_altar()
 		o.item = r.upgrade
 		o.count = 1
+		if r.cleanses():
+			o.cleansed = CorruptionSpread.cleanse_cells(surface, progress.altar_tier)
+			o.edits = Purify.edits_for(surface, o.cleansed)
 		return o
 	if r.is_repair():
 		var target: ItemStack = Gear.most_worn(inv, r.repair)

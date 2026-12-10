@@ -480,7 +480,13 @@ func _check_crushing_blow() -> void:
 	dp.action_slot = hold(dp, &"sword")
 	dp.action_aim = Combat.aim_code(Vector2.UP)
 	var dparty: Array[Player] = [dp]
+	var past: Vector2 = below + Vector2(0, 20)  # open floor, just past the blow's reach
+	check(Movement.can_stand(dungeon, past), "a spot out of reach with nothing between")
+	dp.teleport(past)
 	var r: Skills.Landed = Skills.land(dp, Skills.CRUSHING_BLOW, da, dparty)
+	check_eq(da.shrine_hp, Config.SHRINE_HP, "out of its reach: the shrine whole")
+	dp.teleport(below)
+	r = Skills.land(dp, Skills.CRUSHING_BLOW, da, dparty)
 	check(da.shrine_hp == Config.SHRINE_HP - dmg and r.edits.is_empty(), "the shrine takes %d (%d left)" % [dmg, da.shrine_hp])
 	da.shrine_hp = dmg
 	r = Skills.land(dp, Skills.CRUSHING_BLOW, da, dparty)

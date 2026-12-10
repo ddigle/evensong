@@ -123,11 +123,6 @@ func own_i(key: String) -> int:
 	return roundi(own(key))
 
 
-## 2-3: the attacks boss `who` has.
-static func attacks_of(who: StringName) -> Array[int]:
-	return SAINT_ATTACKS if who == SAINT else LEADER_ATTACKS
-
-
 ## Attack `a`'s number `key` (Config.BOSS_ATTACKS; 2-3: a saint's attack Config.BOSS2_ATTACKS).
 static func attack_num(a: int, key: String) -> float:
 	var row: Dictionary = Config.BOSS2_ATTACKS[ATTACK_IDS[a]] if a >= Attack.SCATTER else Config.BOSS_ATTACKS[ATTACK_IDS[a]]

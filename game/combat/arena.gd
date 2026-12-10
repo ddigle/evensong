@@ -277,6 +277,9 @@ var shrine_flash: int = 0
 var spawn_cells: Array[Vector2i] = []
 ## Counters for logs and tests.
 var stats: Dictionary[String, int] = {}
+## R79: ticks stepped, and player id -> the one from which a pool may pulse on its silver armour again (_burn).
+var _pool_clock: int = 0
+var _pool_next: Dictionary[int, int] = {}
 ## Spawning on / off (tests; the offline game keeps it on).
 var spawning: bool = true
 ## M4b: the host tick (the session sets it), recording on, the records since the session last took them,
@@ -3035,6 +3038,7 @@ func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 
 ## 2-3: one tick of the bolts, the firebombs' flasks and the burning ground.
 func _step_kind_fx(players: Array[Player]) -> void:
+	_pool_clock += 1
 	if bolts.is_empty() and bombs.is_empty() and fires.is_empty() and spits.is_empty() and pools.is_empty():
 		return
 	bolts = _step_bolts(bolts, players)
@@ -3056,7 +3060,7 @@ func _step_kind_fx(players: Array[Player]) -> void:
 	var lying: Array[Fire] = []  # R75: the corruption pools, the same way
 	for pool: Fire in pools:
 		if pool.age % maxi(pool.interval, 1) == 0:
-			_burn(pool, players, "pool_hits")
+			_burn(pool, players, "pool_hits", true)
 		pool.age += 1
 		if pool.age < pool.ticks:
 			lying.append(pool)
@@ -3075,8 +3079,9 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 
 
 ## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
-## too (`key`: what its hits count as).
-func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits") -> void:
+## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
+## That pulse gives no invulnerability, so a second pool lying over the first waits here as long as it would have for anyone else.
+func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
 		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
 			continue
@@ -3084,7 +3089,14 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits") -> voi
 			continue
 		if not Combat.line_clear(data, fire.pos, p.sim_position):
 			continue
-		var ev: int = p.take_hit(fire.damage, true)
+		var pid: int = p.get_instance_id()
+		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
+		if steady and _pool_next.get(pid, 0) > _pool_clock:
+			continue
+		var ev: int = p.take_hit(fire.damage, true, pool)
+		if steady and ev & PlayerSim.HURT:
+			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
+			count("steady_hits")
 		if ev & PlayerSim.HURT:
 			fire.hits += 1
 			count("player_hits")

@@ -74,9 +74,9 @@ static func inv_text(inv: Inventory) -> String:
 	return "%s | sel %d | armor %s" % [inv.describe(), inv.selected, str(inv.armor)]
 
 
-## M11b's rows: tests/test_collection.gd.
+## M11b's rows: tests/test_collection.gd. 2-3's silver rows: tests/test_altar2.gd.
 static func _is_m11b(r: Crafting.Recipe) -> bool:
-	return r.id == Capture.SNARE or r.id == &"armor_rare"
+	return r.id == Capture.SNARE or r.id == &"armor_rare" or r.id == &"ingot_silver" or String(r.id).ends_with("_t2")
 
 
 ## A class that may craft `r` (`other` unless it is a class's).

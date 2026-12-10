@@ -49,6 +49,8 @@ var inventory: Inventory
 var class_id: String = ""
 ## M12a: the world's progress an upgrade row is checked against (Crafting.refusal; offline Main sets it, null = refused like a host's).
 var progress: WorldProgress = null
+## 2-3: the surface's data, for the upgrade that needs the altar standing.
+var surface: WorldData = null
 var station: Crafting.StationAt
 var recipes: Array[Crafting.Recipe] = []
 var selected: int = 0
@@ -136,7 +138,7 @@ func card() -> InfoCard.Content:
 	var r: Crafting.Recipe = selected_recipe()
 	if station == null:
 		return null
-	return InfoCard.of_recipe(r, class_id, inventory, progress) if r != null else InfoCard.of_empty_station(station.kind)
+	return InfoCard.of_recipe(r, class_id, inventory, progress, surface) if r != null else InfoCard.of_empty_station(station.kind)
 
 
 ## M7a: how many rows fit a view of `view` px.
@@ -269,7 +271,7 @@ func _draw() -> void:
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)
-		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress).is_empty()
+		var refused: bool = not Crafting.refusal(r, class_id, inventory, progress, surface).is_empty()
 		if refused:
 			draw_rect(Rect2(row_rect(i)), DIM)
 		UiText.draw(self, output_slot(i) + Vector2i(Hud.SLOT + 2 + MARK_W + NAME_GAP, 3), NamesKo.recipe_label(r),

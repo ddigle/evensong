@@ -14,6 +14,8 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"axe": "도끼", &"holy_light": "성광",
 	&"sword_t1": "쇠 검", &"bow_t1": "쇠 활", &"holy_light_t1": "쇠 성광", &"pickaxe_t1": "쇠 곡괭이", &"sickle_t1": "쇠 낫",
 	&"armor_t1": "쇠 갑옷", &"armor_rare": "희귀 갑옷",
+	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
+	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
@@ -30,12 +32,6 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"holy_water": "성수", &"money": "은화",
 	&"hide_fine": "고운 가죽", &"hide_worn": "낡은 가죽", &"meat": "고기", &"snare": "올가미", &"rare_essence": "희귀 정수",
 	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물",
-}
-## 2-3 (● gameplay-design §7 R79, the silver gear): names of items the item table does not have yet (the altar's second tier is another
-## branch). ITEMS wins, so an id that moves there later changes nothing.
-const ITEMS_NEXT: Dictionary[StringName, String] = {
-	&"ingot_silver": "은 주괴", &"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이",
-	&"sickle_t2": "은 낫", &"armor_t2": "은 갑옷",
 }
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
@@ -104,7 +100,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
-	# ● R79: not in the item table yet (ITEMS_NEXT).
+	# ● R79: the silver gear.
 	&"ingot_silver": ["은 장비를 만드는 은입니다.", "모루에서 은광석을 녹입니다."],
 	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin}의 무기. 모루에서 고칩니다."],
 	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer}의 무기. 모루에서 고칩니다."],
@@ -139,7 +135,7 @@ const GRADE_FINE: String = "상급"
 
 ## The name of item `id` (with 상급 for a FINE one); an id without one shows as itself.
 static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
-	var n: String = ITEMS.get(id, ITEMS_NEXT.get(id, String(id)))
+	var n: String = ITEMS.get(id, String(id))
 	return n + " · " + GRADE_FINE if grade == ItemDB.Grade.FINE else n
 
 
@@ -243,7 +239,8 @@ static func station(kind: StringName) -> String:
 
 
 const REPAIR: String = "수리"
-const ALTAR_RAISE: String = "제단 올리기"
+## 2-3: an upgrade, by the tier it raises to (● R79: one relic for each).
+const ALTAR_RAISE: String = "제단 %d단계"
 ## 2-3: C with no hand recipe known yet.
 const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 돌이나 통나무를 모으세요"
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
@@ -257,7 +254,7 @@ const HINTS: Dictionary[String, String] = {
 ## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "쇠 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
-		return ALTAR_RAISE
+		return ALTAR_RAISE % (r.from_tier() + 1)
 	if r.is_repair():
 		return item(r.repair) + " " + REPAIR
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
@@ -266,7 +263,7 @@ static func recipe(r: Crafting.Recipe) -> String:
 ## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a repair's worn item, a count).
 static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
-		return ALTAR_RAISE
+		return ALTAR_RAISE % (r.from_tier() + 1)
 	return REPAIR if r.is_repair() else item(r.output, r.out_grade)
 
 
@@ -286,16 +283,17 @@ static func _ends_closed(text: String) -> bool:
 	return last >= 0xAC00 and last <= 0xD7A3 and (last - 0xAC00) % 28 != 0
 
 
-## 2-3: what making `r` gives; `tier` = the altar's tier now (an upgrade says how far its light will reach).
-static func recipe_does(r: Crafting.Recipe, tier: int) -> String:
+## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
+static func recipe_does(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
 	if not r.is_upgrade():
 		return item_does(r.output, r.out_grade)
-	if tier + 1 >= Config.ALTAR_TIER_RADIUS_TILES.size():
-		return ""
+	var tier: int = r.from_tier()
 	var text: String = "제단 빛이 %d칸에서 %d칸으로 넓어집니다." % [Config.ALTAR_TIER_RADIUS_TILES[tier], Config.ALTAR_TIER_RADIUS_TILES[tier + 1]]
-	return text + (" 먼 곳의 봉인도 풀립니다." if tier + 1 == Config.ENTRANCE2_TIER else "")
+	if tier + 1 == Config.ENTRANCE2_TIER:
+		text += " 먼 곳의 봉인도 풀립니다."
+	return text + (" 새 빛 안의 오염도 걷힙니다." if r.cleanses() else "")
 
 
 static func hint(what: String) -> String:
@@ -344,6 +342,20 @@ static func effect_does(kind: int, n: int) -> String:
 	var row: Array = EFFECTS.get(kind, ["", ""])
 	var text: String = row[1]
 	return text.format({"n": n})
+
+
+## 2-3 (● R79): the altar went up to tier `tier`.
+static func altar_raised(tier: int) -> String:
+	return "제단이 %d단계가 되었습니다 · 빛이 %d칸까지 닿습니다" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier]]
+
+
+## 2-3 (● R79): `cells` corrupted tiles of the new light and its edge went clean.
+static func altar_cleansed(cells: int) -> String:
+	return "새 빛이 오염된 땅 %d칸을 씻어 냈습니다" % cells
+
+
+## 2-3 (● R79): what the silver armour does, said when it is first put on.
+const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
 
 
 ## 2-3 (● gameplay-design §8 R73 table): the fifteen skills' names (Skills.ALL ids).
@@ -438,6 +450,9 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
 	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
+	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단 지도자의 성유물이 필요합니다",
+	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
+	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요",
 	# The fields.
 	Farming.WHY_NO_GROUND: "갈 수 있는 땅이 아닙니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
 	Farming.WHY_ASH_NEAR: "오염이 너무 가깝습니다 · 먼저 정화하세요", Farming.WHY_NOT_TILLED: "먼저 괭이로 땅을 가세요",

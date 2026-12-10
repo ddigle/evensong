@@ -185,7 +185,7 @@ func _check_recipes() -> void:
 	check_eq(Crafting.index_of(&"torch"), 19, "the chain keeps 6-19")
 	check_eq(Crafting.index_of(&"repair_sickle_t1"), 25, "the repairs keep 20-25")
 	check_eq(Crafting.index_of(&"stone_wall"), 26, "the build pieces come after (26-30)")
-	check_eq(Crafting.recipe_count(), 35, "35 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade last)")
+	check_eq(Crafting.recipe_count(), 49, "49 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2)")
 	# At a workbench with stones: the pieces; by hand: the workbench (logs) and the axe (stones).
 	var inv: Inventory = inv_with([[&"stone_a", 20], [&"planks", 10], [&"log", 4]])
 	var shown: Array[StringName] = []
@@ -247,6 +247,14 @@ func _check_cost() -> void:
 	inv2.add(&"stone_wall", 2)
 	var o2: WorldItems.Outcome = Building.build(w, feet2, inv2, 0, Vector2i(72, 56))
 	check(o2.ok() and o2.count == 2 and inv2.count_of(&"stone_wall") == 1, "outside: two pieces (%s)" % o2.why)
+	# One piece in the selected slot, the rest in another, something else in the last: the second piece is a wall too.
+	var inv3: Inventory = Inventory.new()
+	inv3.slots[0] = ItemStack.new(&"stone_wall", 1, ItemDB.Grade.NONE)
+	inv3.slots[1] = ItemStack.new(&"stone_wall", 5, ItemDB.Grade.NONE)
+	inv3.slots[inv3.size() - 1] = ItemStack.new(&"potion_healing", 3, ItemDB.Grade.COMMON)
+	var o3: WorldItems.Outcome = Building.build(w, feet2, inv3, 0, Vector2i(72, 56))
+	check(o3.ok() and inv3.stack_at(0) == null and inv3.count_of(&"stone_wall") == 4 and inv3.count_of(&"potion_healing") == 3,
+		"two pieces from two stacks, the potions kept (%s; %s)" % [o3.why, inv3.describe()])
 
 
 # --- placement rules ----------------------------------------------------------------------------------
@@ -1548,7 +1556,10 @@ func _check_main() -> void:
 	p.teleport(on(Vector2i(65, 51)))
 	p.aim_sector = Aim.sector(Vector2(66 * 16 + 8, 51 * 16 + 8) - p.sim_position, p.aim_sector)
 	p.aim_cell = Aim.target_cell(p.sim_position, p.aim_sector)
-	main.demolish()
+	var right: InputEventMouseButton = InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	main._unhandled_input(right)
 	check_eq(Walls.kind_at(data, Vector2i(66, 51)), Walls.KIND_NONE, "right-click took the wall down")
 	check_eq(p.inventory.count_of(&"stone_wall"), 6, "and gave the piece back")
 	# M7-rf: a floor piece, then a wall on it (two clicks); right-click takes the wall down, the floor piece stays; again: the

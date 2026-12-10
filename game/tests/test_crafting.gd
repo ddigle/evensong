@@ -50,8 +50,9 @@ func _check_recipes() -> void:
 	var all: Array[Crafting.Recipe] = Crafting.recipes().slice(0, 6)  # M7a: the workbench chain's come after (test_workbench.gd)
 	check_eq(Crafting.recipes_for(Crafting.ALCHEMY).size(), 6, "six alchemy recipes: three potions x two grades")
 	check_eq(Crafting.recipes().size(), 6 + Config.STATION_RECIPES.size() + Config.GEAR_REPAIR_MATERIAL.size()
-		+ Config.BUILD_RECIPES.size() + Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size() + Config.ALTAR_UPGRADE_RECIPES.size(),
-		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade)")
+		+ Config.BUILD_RECIPES.size() + Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size() + Config.ALTAR_UPGRADE_RECIPES.size()
+		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size(),
+		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade; 2-3: the silver rows, their repairs, the second upgrade)")
 	var want: Dictionary[StringName, Array] = {  # id: [herb, potion, grade, herbalist only]
 		&"potion_healing_common": [&"wild_healing", &"potion_healing", ItemDB.Grade.COMMON, not Config.COMMON_POTIONS_ANYONE],
 		&"potion_healing_fine": [&"wild_healing", &"potion_healing", ItemDB.Grade.FINE, true],
@@ -115,6 +116,10 @@ func _check_craft_rules() -> void:
 	var made: Crafting.Outcome = Crafting.craft(r_fine, "herbalist", fine)
 	check(made.ok() and made.grade == ItemDB.Grade.FINE and fine.count_of(&"wild_healing") == 0,
 		"the herbalist brews the FINE one (%s)" % made.why)
+	# With both grades held (the COMMON ones in a later slot, taken first otherwise) the FINE ones are used.
+	var both: Inventory = inv_with([[&"wild_healing", 2, ItemDB.Grade.FINE], [&"wild_healing", 5]])
+	check(Crafting.craft(r_fine, "herbalist", both).ok(), "a FINE potion with COMMON herbs held too")
+	check_eq([both.count_of(&"wild_healing", ItemDB.Grade.FINE), both.count_of(&"wild_healing", ItemDB.Grade.COMMON)], [0, 5], "the FINE herbs used")
 	# ● §3.0: the status (poison) potion is the herbalist's at any grade.
 	var tox: Inventory = inv_with([[&"wild_poison", 2]])
 	check_eq(Crafting.craft(r_poison, "paladin", tox).why, Crafting.WHY_CLASS, "a paladin may not brew poison")

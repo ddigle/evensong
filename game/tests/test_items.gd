@@ -78,6 +78,10 @@ const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
 const R75_ORES: Array[StringName] = [&"ore_silver"]
 ## R77: the corrupted saint's relic.
 const R77_RELIC: Array[StringName] = [Config.SAINT_RELIC]
+## R79 (appended): the silver ingot, the silver weapons (their base) and the silver armour. Written out here.
+const R79_SILVER: Array[StringName] = [&"ingot_silver", &"sword_t2", &"bow_t2", &"holy_light_t2", &"pickaxe_t2", &"sickle_t2", &"armor_t2"]
+const R79_WEAPONS: Dictionary[StringName, StringName] = {&"sword_t2": &"sword", &"bow_t2": &"bow", &"holy_light_t2": &"holy_light",
+	&"pickaxe_t2": &"pickaxe", &"sickle_t2": &"sickle"}
 
 
 func run() -> Array[String]:
@@ -102,7 +106,7 @@ func _check_table() -> void:
 	var m7b: int = M7B_TOOLS.size() + M7B_PIECES.size()
 	var m8: int = M8_MONEY.size()
 	var m11: int = M11_HIDES.size() + M11_FOOD.size() + M11B.size()
-	var m12: int = M12_RELIC.size() + R75_ORES.size() + R77_RELIC.size()
+	var m12: int = M12_RELIC.size() + R75_ORES.size() + R77_RELIC.size() + R79_SILVER.size()
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
 		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12,
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
@@ -115,7 +119,8 @@ func _check_table() -> void:
 		"M11a: the hides and the meat appended after it (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(57, 60), [&"snare", &"rare_essence", &"armor_rare"] as Array[StringName],
 		"M11b: the snare, the material and the armour appended after them (every earlier wire index unchanged)")
-	check_eq(ItemDB.ids().slice(60), M12_RELIC + R75_ORES + R77_RELIC, "M12a: the relic, R75: silver ore, R77: the saint's relic appended after them (every earlier wire index unchanged)")
+	check_eq(ItemDB.ids().slice(60), M12_RELIC + R75_ORES + R77_RELIC + R79_SILVER,
+		"M12a: the relic, R75: silver ore, R77: the saint's relic, R79: the silver things appended after them (every earlier wire index unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 4, before_m7 - 1), [&"seed_healing", &"seed_buff", &"seed_poison"] as Array[StringName],
 		"M5a: the seeds appended at the end (the wire's item indices of the others unchanged)")
 	check_eq(ItemDB.ids().slice(before_m7 - 1, before_m7), [&"holy_water"] as Array[StringName], "M5b: holy water appended after them")
@@ -179,6 +184,21 @@ func _check_table() -> void:
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
 				"R75: %s is a material like the other ores" % id)
 			check_eq(String(def.icon_code), String(id), "R75: %s icon drawn in code (old set)" % id)
+			continue
+		if R79_WEAPONS.has(id):
+			var silver_base: ItemDB.ItemDef = ItemDB.get_def(R79_WEAPONS[id])
+			check(def.kind == ItemDB.Kind.TOOL and def.action == silver_base.action and def.base == silver_base.id and Gear.base(id) == silver_base.id
+				and def.tier == 2 and def.stack_max == Config.STACK_TOOL and def.icon_code == silver_base.icon_code and not def.graded,
+				"R79: %s is its base weapon made better (tier 2)" % id)
+			check_eq(def.durability, Config.GEAR_DURABILITY[id], "R79: %s durability" % id)
+			continue
+		if id == &"armor_t2":
+			check(def.is_armor() and not def.is_tool() and def.action == -1 and def.tier == 2 and def.stack_max == 1
+				and def.durability == Config.GEAR_DURABILITY[id] and def.icon_code == id, "R79: the silver armour is worn, not used")
+			continue
+		if id == &"ingot_silver":
+			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1
+				and def.icon_code == id, "R79: the silver ingot is a material")
 			continue
 		if M12_RELIC.has(id) or R77_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
@@ -267,8 +287,8 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[13, 11, 15, 6, 3, 3, 2, 2, 4, 1, 1],
-		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe), material (M7a: + wood, ingots), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one), build (M7b), money (M8a), food (M11a))")
+		[18, 12, 15, 6, 3, 3, 2, 3, 4, 1, 1],
+		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe; R79: + 5 silver), material (M7a: + wood, ingots; R79: + silver), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one, R79: + silver), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.
 	var actions: Array[int] = []
@@ -664,6 +684,37 @@ func _check_main_keys() -> void:
 	_press(&"toggle_inventory")
 	await await_frames(1)
 	check(not main.hud.open, "Tab closes it")
+	# X (● §1, R58): the tool held -> the weapon -> that tool again, with the real keys from here on.
+	var inv: Inventory = player.inventory
+	var weapon: int = Main.weapon_slot(inv, player.class_id())
+	var tool: int = -1
+	for i: int in inv.hotbar_size:
+		if i != weapon and inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == &"hoe":
+			tool = i
+	if check(weapon >= 0 and tool > 0, "setup: the weapon and the hoe in the hotbar (%d, %d)" % [weapon, tool]):
+		inv.select(tool)
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, weapon, "X: the hoe -> the weapon")
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, tool, "X again: back to the hoe")
+	# C: the hand panel. While it is open a skill key is refused, marked on its own slot.
+	inv.add(&"log", 9)
+	_key(KEY_C)
+	await await_frames(1)
+	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.HAND, "C opens the hand panel")
+	var slots: Dictionary[int, int] = {KEY_1: Skills.Slot.IDENTITY, KEY_2: Skills.Slot.WEAPON, KEY_3: Skills.Slot.CHOICE, KEY_R: Skills.Slot.SIGNATURE}
+	for code: int in slots:
+		await await_frames(1)  # out of the physics frame: after a slow frame several physics steps run before a key is read
+		player.skills.refused_slot = -1
+		_key(code as Key)
+		for t: int in 3:
+			await tree.physics_frame
+		check_eq(player.skills.refused_slot, slots[code], "%s is its own skill slot" % OS.get_keycode_string(code as Key))
+	_key(KEY_C)
+	await await_frames(2)  # from a physics frame: the key is read in the next frame
+	check(not main.crafting_open(), "C closes the panel")
 	main.spawn("archer")
 	check(main.hud.inventory == main.player.inventory, "respawn rebinds the HUD")
 
@@ -676,6 +727,16 @@ func _given_slots() -> int:
 		var grade: int = entry[2]
 		inv.add(id, count, grade)
 	return Config.INVENTORY_SLOTS - inv.free_slots()
+
+
+## The key itself, down and up (the project's input map decides what it is).
+static func _key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventKey = InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 static func _press(action: StringName) -> void:

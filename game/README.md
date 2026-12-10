@@ -64,7 +64,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 - 결과는 `game/build/evensong.exe` + `evensong.console.exe`(x64), `game/build/arm64/`의 둘(서피스 스냅드래곤). 두 파일을 한 폴더에 같이 둔다(콘솔 래퍼가 옆의 exe를 띄운다)
 - `build/arm64` 폴더가 없으면 ARM64 내보내기가 실패한다. 이 데스크탑에서는 ARM64를 실행해 볼 수 없다
-- `tests/`, `tools/`는 내보내기에서 뺀다. `build/`는 임포트하지 않고 커밋하지 않는다
+- `tests/`, `tools/`, 화풍 시험 장면(`scenes/dev/`)과 그 장면만 쓰는 `art/village_front/` 그림은 내보내기에서 뺀다(`villager/`의 네 방향 그림은 게임의 시작 마을이 써서 남긴다). `build/`는 임포트하지 않고 커밋하지 않는다
 
 ### 다시 만드는 파일
 
@@ -138,7 +138,9 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --fable-art --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
 "$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
-"$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`
+"$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
+"$GODOT" --path game -- --fable-art --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
+"$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
 ```
 
 - 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
@@ -225,7 +227,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `combat/` | 아레나(이단·생물·보스·날아가는 것), 스킬, 보스 시뮬레이션과 그림 |
 | `net/` | 세션(호스트·클라이언트), 전송 형식(`NetProtocol`), 예측·보간, 스냅샷, 봇 |
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
-| `ui/` | HUD, 제작·창고·상점·컬렉션 창 (글꼴 없음: 아이콘과 숫자 그림) |
+| `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
@@ -274,7 +276,7 @@ func run() -> Array[String]:
 
 화면·체감:
 
-- 글자는 Galmuri9(OFL, `art/fonts/`, `ui/ui_text.gd`)로 안내(F·Tab이 지금 하는 일), 든 물건 이름, 저장·컬렉션 알림만 쓴다. 상점·컬렉션 창과 거부 이유는 아직 아이콘·숫자·콘솔이다.
+- 글자는 Galmuri9(OFL, `art/fonts/`, `ui/ui_text.gd`)로 쓴다. 세션에서 호스트만 아는 거부 이유(요청이 너무 많음, 남이 방금 바꾼 칸, 기도 중의 전투)는 참가자에게 글자로 가지 않는다.
 - 효과음은 Kenney CC0 팩(`art/sfx/`, `core/sfx.gd`, 화면 쪽에서만)이다. 배경음과 이 게임만의 소리(기도·제단·보스), 문·건설·거부 소리는 아직 없다(§13 R59). 끝날 때 콘솔에 `EVENSONG_SFX played ...` 한 줄
 - 타격감(`core/feel.gd`, 화면 쪽에서만): 맞음 파편(PixelLab VFX 프리셋), 피해·회복 숫자, 화면 흔들림, 맞은 쪽이 떨고 내 휘두르기가 잠깐 멈추는 히트스톱, 마우스 쪽으로 살짝 밀리는 카메라. 누가 때렸는지는 클라이언트에 오지 않아 "내 타격"은 가까이 있고 방금 휘두른 것으로 어림한다(지연이 크면 놓친다). 독 피해는 숫자만 나오는데, 독에 걸린 적이 작게(3 이하) 맞아도 독으로 본다. 나무 파편은 내 도끼만 보인다. 광부의 넓은 곡괭이질은 파편 하나. 끝날 때 콘솔에 `EVENSONG_FEEL ...` 한 줄
 - 2-1b 규칙 쪽 손맛(`config.gd` "2-1b"): 바쁠 때 누른 클릭·Space·스킬 키는 12틱 기억했다가 되는 첫 틱에 나간다(선입력). 대시는 하던 동작을 끊는다(끊긴 동작의 효과는 없고 스킬 비용은 쓴 채). 무기 기본 공격(휘두르기·화살·볼트, 스킬 제외)에 맞은 이단·생물은 4px 밀린다(보스·플레이어는 안 밀림). 같은 규칙을 모두가 돌리므로 세션은 모두 새 빌드여야 한다(전송 형식은 v15 그대로)

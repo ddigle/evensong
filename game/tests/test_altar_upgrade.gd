@@ -64,10 +64,6 @@ static func east(d: WorldData, k: int) -> Vector2i:
 	return Aim.cell_of(d.altar_center_px()) + Vector2i(k, 0)
 
 
-static func tile_middle(c: Vector2i) -> Vector2:
-	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
-
-
 # --- M12c-fix: a party with no miner reaches the relic bench --------------------------------------------------------------------------
 
 ## What class `class_id` can come by alone: logs (anyone fells a tree with the hand-made axe), the rock and the ores its own pick breaks
@@ -284,10 +280,10 @@ func _check_recipe() -> void:
 	check_eq(changed, 1, "one slot changed")
 	# At tier 1: refused, nothing at all spent.
 	var held: Array[String] = slots(three)
-	check_eq(Crafting.refusal(r, "paladin", three, prog), Crafting.WHY_TIER_MAX, "tier 1: refused")
+	check_eq(Crafting.refusal(r, "paladin", three, prog), Crafting.WHY_TIER_PAST, "tier 1: refused (● R79: the leader's relic raises 0 -> 1 only)")
 	check(not Crafting.craft(r, "paladin", three, prog).ok(), "not crafted")
 	check_eq(slots(three), held, "nothing spent")
-	check_eq(prog.altar_tier, 1, "still tier 1 (the slice's maximum)")
+	check_eq(prog.altar_tier, 1, "still tier 1")
 	check_eq(prog.revision, 1, "one change only")
 
 
