@@ -22,8 +22,8 @@ static func set_up(w: GameWorld) -> Vector2i:
 				var f: Vector2i = Vector2i(x, y)
 				if maxi(absi(x - mid.x), absi(y - mid.y)) != r or not Movement.can_stand(d, Arena.spawn_feet(f)):
 					continue
-				var bench: Array[EditLog.WorldEdit] = _station(d, f, &"relic_bench", f + Vector2i(0, -1))
-				var anvil: Array[EditLog.WorldEdit] = _station(d, f, &"anvil", f + Vector2i(3, -1))
+				var bench: Array[EditLog.WorldEdit] = _station(d, &"relic_bench", f + Vector2i(-1, -1))
+				var anvil: Array[EditLog.WorldEdit] = _station(d, &"anvil", f + Vector2i(2, -1))
 				if bench.is_empty() or anvil.is_empty():
 					continue
 				for e: EditLog.WorldEdit in bench + anvil:
@@ -32,11 +32,11 @@ static func set_up(w: GameWorld) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
-## The edits that put station item `item` on tile `c` by the placing rules (none: they refuse it).
-static func _station(d: WorldData, feet_tile: Vector2i, item: StringName, c: Vector2i) -> Array[EditLog.WorldEdit]:
+## The edits that put station item `item` on tile `c` by the placing rules, from the tile below it (none: they refuse it).
+static func _station(d: WorldData, item: StringName, c: Vector2i) -> Array[EditLog.WorldEdit]:
 	var hand: Inventory = Inventory.new()
 	hand.add(item, 1)
-	return WorldItems.place(d, Arena.spawn_feet(feet_tile), hand, 0, c).edits
+	return WorldItems.place(d, Arena.spawn_feet(c + Vector2i(0, 1)), hand, 0, c).edits
 
 
 ## The plain grass tiles of four patches round the altar (Config.ALTAR2_TEST_ASH_TILES: their middles' distance and their radius).
