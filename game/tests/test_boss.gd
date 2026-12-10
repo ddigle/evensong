@@ -568,6 +568,29 @@ func _check_skills() -> void:
 			want = Skills.num_i(id, "damage") * a.boss.stat("boss_hits")
 		check_eq(boss_lost(a), want, "%s lands %d on the boss" % [id, want])
 		check(a.boss.stat("boss_hits") >= 1, "%s counted" % id)
+		# Out of its reach it leaves the boss whole: a melee arc and the slam from just too far, the others used away from it.
+		var d2: WorldData = open_dungeon()
+		var a2: Arena = fight_on(d2, test_room())
+		var off: Vector2 = offset
+		var aim_to: Vector2 = -offset
+		if Config.SKILLS[id].has("arc_deg"):
+			off = Vector2(Skills.num_f(id, "reach_px") + Config.BOSS["melee_bonus_px"] + 2.0, 0.0)
+			aim_to = off
+		elif id == Skills.GROUND_SLAM:
+			off = Vector2(Skills.num_f(id, "radius_px") + 2.0, 0.0)
+		var q: Player = player(d2, class_id, a2.boss.sim.home - off)
+		var party2: Array[Player] = [q]
+		wire(q, a2, party2)
+		wake_frozen(a2, party2)
+		if not weapon.is_empty():
+			hold(q, weapon)
+		q.skills.resource = Skills.resource_cap(class_id)
+		_landed = null
+		press(q, slot, q.sim_position + aim_to)
+		ticks(q, Skills.impact_tick(id))
+		run_world(a2, party2, 90)
+		check(_landed != null and _landed.ok(), "%s landed out of reach" % id)
+		check_eq(boss_lost(a2), 0, "%s out of reach of the boss: no damage" % id)
 
 
 ## Zeal, the archer's collection benefit and the exposure all reach the boss's damage.
