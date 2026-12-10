@@ -177,6 +177,7 @@ def quad_front(kind, f, spec, anim):
     for leg in range(4):
         hx, hy0 = spec["hips"][leg]
         fill, shade = spec["near"] if leg < 2 else spec["far"]
+        hx += bx if leg < 2 and feet[leg] else 0  # a raised leg hangs from the rolling body, the one that stands stays where it stands
         hip = (hx, hy0 + by)
         foot = (hx + spread[leg] * (-1 if leg % 2 == 0 else 1), max(g - feet[leg] - (spec["back"] if leg >= 2 else 0), hip[1] + 1))
         legs.append(limb([hip, foot], fill, shade, spec["hoof"], 99 if spec["wide"] and leg < 2 else 0, spec["hooves"], 1 if leg % 2 == 0 else -1))
