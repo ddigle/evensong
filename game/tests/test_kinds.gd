@@ -676,6 +676,29 @@ func _check_fable_view() -> void:
 	priest.heal_ticks = 0
 	pr.show_sim(priest)
 	check(not pr.shield_fx.visible and not pr.heal_fx.visible, "gone when they end")
+	# Playtest night-3: through the telegraph (R70 night) the knife's raised blade and the priest's raised staff glow unshaded like the flask,
+	# an elite's too (one mask for both sheets); at rest nothing of them glows.
+	for k: StringName in [HereticSim.KNIFE, HereticSim.PRIEST]:
+		for is_elite: bool in [false, true]:
+			var hv: Heretic = Heretic.new()
+			_nodes.append(hv)
+			var sim: HereticSim = posed(k, is_elite, HereticSim.State.ATTACK, 0)
+			sim.state_ticks = sim.telegraph() - 1
+			hv.show_sim(sim)
+			var lit: int = 0
+			if hv.glow.visible and hv.glow.texture != null:
+				var img: Image = hv.glow.texture.get_image()
+				var r: Rect2i = Rect2i(hv.glow.region_rect)
+				for y: int in range(r.position.y, r.end.y):
+					for x: int in range(r.position.x, r.end.x):
+						if img.get_pixel(x, y).a > 0.5:
+							lit += 1
+			check(hv.glow.visible and hv.glow.region_rect == hv.body.region_rect and lit >= 4,
+				"night-3: a %s%s's wind-up glows (%d px)" % [k, " elite" if is_elite else "", lit])
+			sim.state = HereticSim.State.IDLE
+			sim.state_ticks = 0
+			hv.show_sim(sim)
+			check(not hv.glow.visible, "night-3: and nothing of it glows at rest (%s)" % k)
 	ArtStyle.fable = false
 	priest.shield = 5
 	pr.show_sim(priest)
