@@ -409,7 +409,7 @@ PIECES = [(16, 50, ["......kkkkk.....",
                    "kRPPPNNOk",
                    ".kkRPNkk.",
                    "...kkk..."]),
-          (1, 57, ["..kkk.", ".kMMLk", "kLMLNk", "kPRNOk", ".kkkk."]), (8, 59, ["kkkk", "kMLk", "kkkk"]), (26, 43, ["kkkk.", "kMMLk", "kPRNk", ".kkk."])]
+          (1, 57, ["..kkk.", ".kMMLk", "kLMLNk", "kPRNOk", ".kkkk."]), (8, 59, ["kkkk", "kMLk", "kkkk"])]
 
 
 def broken(whole):

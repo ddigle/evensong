@@ -11,7 +11,7 @@
 
 ## 1. 남쪽 그림 (create_image_pro_flash, 5회씩)
 
-style_options는 outline·detail·shading(s2는 color_palette도). 팔레트는 `src/parts.py`의 PAL에서 #ffe08a를 뺀 것(s1~s3은 #2a1512를 더했다).
+style_options는 outline·detail·shading(s2는 color_palette도). 팔레트는 #19100f #3a1414 #5c1010 #8f1a1a #c8321f #3a3436 #57504f #7a726c #a39c8c #d8d2c0 #efe8d6 #ff7a1a #ffb347(s1~s3은 #2a1512를 더했다). 지금 `src/parts.py`의 PAL은 그 뒤 탁하게 바꾼 색이다(§4).
 
 | 후보 | job id | 크기·seed | 레퍼런스 | |
 |---|---|---|---|---|
