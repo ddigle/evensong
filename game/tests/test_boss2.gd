@@ -7,6 +7,7 @@ extends "res://tests/base_test.gd"
 ## (--boss2) and the pictures' contract (saint_f01).
 
 const B := preload("res://tests/test_boss.gd")
+const C := preload("res://tests/test_combat.gd")
 const D2 := preload("res://tests/test_dungeon2.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const SpreadTest := preload("res://tests/test_spread.gd")
@@ -32,6 +33,7 @@ func run() -> Array[String]:
 	_check_tables()
 	_check_room()
 	_check_scatter()
+	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
 	_check_choice()
@@ -247,6 +249,41 @@ func _check_scatter() -> void:
 	for c: BossFight.Circle in f.circles:
 		under += 1 if c.pos == p.sim_position or c.pos == q.sim_position else 0
 	check(f.circles.size() == 5 and under == 2, "phase 2: five circles, one under each player")
+
+
+## Audit 1211 #23, #94: a scatter at a player walked flush against a wall to his south: its first circle, so its pool's middle, lies on the
+## wall's tile line. The pool still pulses on him a step north inside it, and a holy burst from the open floor clears it (the saint on it
+## whole again).
+func _check_scatter_south_wall() -> void:
+	var a: Arena = saint_on()
+	var f: BossFight = a.boss
+	var start: Vector2 = B.near_home(a, Vector2(70, 0))
+	var row: int = Aim.cell_of(start).y + 2
+	for x: int in range(B.ROOM.position.x, B.ROOM.end.x):
+		C.wall(a.data, Vector2i(x, row))
+	var p: Player = player(a.data, "paladin", C.walk_south(a.data, start))
+	check(p.sim_position.y == row * Config.TILE, "setup: flush on the wall (%s)" % p.sim_position)
+	var party: Array[Player] = [p]
+	attack(a, SCATTER, p, party, BossSim.attack_int(SCATTER, "telegraph") - 1)
+	check(f.circles.size() == 3 and f.circles[0].pos == p.sim_position, "setup: the first circle under him")
+	B.run_world(a, party, 1)
+	var pool: Arena.Fire = null
+	for each: Arena.Fire in a.pools:
+		pool = each if each.pos == p.sim_position else pool
+	check(pool != null, "setup: its pool on the wall's line")
+	if pool == null:
+		return
+	whole(p)
+	p.sim_position += Vector2(0, -11)
+	var alone: bool = true
+	for each: Arena.Fire in a.pools:
+		alone = alone and (each == pool or each.pos.distance_to(p.sim_position) > each.radius)
+	B.run_world(a, party, BossSim.attack_int(SCATTER, "pool_interval"))
+	check(alone and lost(p) > 0, "a step north inside it: its pulse (lost %d)" % lost(p))
+	f.sim.pos = pool.pos + Vector2(0, -6)
+	check(f.warded(), "setup: the saint on it is warded")
+	check(a.cleanse_pools(pool.pos + Vector2(0, -8), Skills.num_f(Skills.HOLY_BURST, "radius_px")) >= 1 and not a.pools.has(pool) and not f.warded(),
+		"a holy burst from the open floor clears it: whole again")
 
 
 func _check_cross() -> void:

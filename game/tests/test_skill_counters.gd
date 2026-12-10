@@ -112,6 +112,20 @@ func _check_holy_douse() -> void:
 	p.teleport(near.pos)
 	K.ticks(a, players, 40)
 	check_eq(p.vitals.hp, hurt, "the put-out ground burns no more")
+	# Audit 1211 #94: a fire whose middle lies on a wall's tile line (thrown at feet flush on it) goes out under a burst from the open floor
+	# north of it; one past the wall in the circle's reach burns on.
+	var d2: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(4, 36):
+		C.wall(d2, Vector2i(x, 12))
+	var a2: Arena = K.kind_arena(d2)
+	var lined: Arena.Fire = _fire(a2, C.walk_south(d2, C.feet(Vector2i(12, 11))))
+	var past: Arena.Fire = _fire(a2, lined.pos + Vector2(0, 36))  # below the wall's face row
+	var p2: Player = player(d2, "cleric", C.feet(Vector2i(8, 8)))
+	var two: Array[Player] = [p2]
+	p2.action_target = lined.pos + Vector2(0, -6)
+	var r2: Skills.Landed = Skills.land(p2, Skills.HOLY_BURST, a2, two)
+	check(lined.pos.y == 12.0 * Config.TILE and r2.ok() and r2.doused == 1 and not a2.fires.has(lined) and a2.fires.has(past),
+		"a fire on a wall's line goes out, the one past the wall burns on (%d doused)" % r2.doused)
 
 
 func _fire(a: Arena, at: Vector2) -> Arena.Fire:

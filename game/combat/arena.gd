@@ -1421,7 +1421,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 
 ## M11a: in_circle's rule for creature `c`.
 func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
-	return c.alive() and c.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(c.pos))
+	return c.alive() and c.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, c.pos)
 
 
 # --- players' attacks ------------------------------------------------------------------------------
@@ -1778,9 +1778,9 @@ func fan_shot(p: Player, item: StringName, aim: int, damage: int, arrows: int, s
 
 
 ## M9b: whether live heretic `h` is in a circle of `radius` px around ground point `at`: its feet within the radius and nothing
-## blocking between `at` and its body point (the holy burst, the strikes).
+## blocking between `at` and its body point (the holy burst, the strikes). Audit 1211: from `at`'s body point (Combat.ground_clear).
 func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
-	return h.alive() and h.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(h.pos))
+	return h.alive() and h.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, h.pos)
 
 
 ## M9b: the cleric's holy burst (at once): every live heretic in the circle of `radius` around `at` (in_circle) takes `damage`
@@ -2851,10 +2851,10 @@ func _sync_pools() -> void:
 
 
 ## R75 (● §9 "사제의 정화와 성직자의 축성이 지운다"): clears every pool whose circle meets the circle of `radius` round `at` with nothing blocking a
-## shot between (the cleric's holy burst). Returns how many.
+## shot between (the cleric's holy burst; audit 1211: Combat.ground_clear, a middle on a wall's line counts). Returns how many.
 func cleanse_pools(at: Vector2, radius: float, owner: int = 0) -> int:
 	return _clear_pools(func(pool: Fire) -> bool:
-		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.line_clear(data, at, pool.pos), owner)
+		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.ground_clear(data, at, pool.pos), owner)
 
 
 ## R75: the same for a purification of tiles `cells` (the paladin's channel, holy water): every pool lying on one of them.
@@ -3105,14 +3105,15 @@ func rocks_daze(h: HereticSim) -> bool:
 
 
 ## 2-3 R73 (● gameplay-design §8, the cleric's answer to the firebomb): puts out every burning ground whose circle meets the circle of
-## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE). Returns how many.
+## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE; audit 1211: Combat.ground_clear).
+## Returns how many.
 func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 	if not Config.HOLY_DOUSES_FIRE or fires.is_empty():
 		return 0
 	var left: Array[Fire] = []
 	var n: int = 0
 	for fire: Fire in fires:
-		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.line_clear(data, at, fire.pos):
+		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.ground_clear(data, at, fire.pos):
 			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
 			if logging:
 				shot_events.append(NetProtocol.ground_end_of(fire, now))  # 2-4a
@@ -3169,13 +3170,14 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
 ## That pulse gives no invulnerability, so a second pool lying over the first waits here as long as it would have for anyone else.
+## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
 		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
-		if not Combat.line_clear(data, fire.pos, p.sim_position):
+		if not Combat.ground_clear(data, fire.pos, p.sim_position):
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)

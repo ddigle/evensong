@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_dungeon_elites()
 	_check_crossbow()
 	_check_firebomb()
+	_check_firebomb_south_wall()
 	_check_flagellant()
 	_check_light_and_walls()
 	_check_priest()
@@ -352,6 +353,33 @@ func _check_firebomb() -> void:
 	for f: Arena.Fire in a.fires:
 		none_old = none_old and f.age < f.ticks
 	check(none_old, "the fire goes out after its time")
+
+
+## Audit 1211 #3, #23: the firebomb's target walked flush against blocking tiles to his south (his feet on their tile line): the flask lands at his
+## feet, so the fire's middle lies on that line too. It burns him and a friend standing in it on open floor, never one just past the row.
+func _check_firebomb_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.block_row(d, 12, 4, 36)
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.FIREBOMB)
+	var p: Player = player(d, "paladin", C.walk_south(d, h.pos + Vector2(72, 0)))
+	check(p.sim_position.y == 12.0 * Config.TILE, "setup: the target flush on the row (%s)" % p.sim_position)
+	var players: Array[Player] = [p]
+	for t: int in 150:
+		ticks(a, players, 1)
+		if not a.fires.is_empty():
+			break
+	check(a.fires.size() == 1 and a.fires[0].pos.distance_to(p.sim_position) < 1.0, "setup: the fire's middle at his feet (%s)" % a.stats)
+	a.stun_heretic(h, 100000)  # no second flask
+	var fire: Arena.Fire = a.fires[0]
+	var friend: Player = player(d, "paladin", fire.pos + Vector2(0, -14))
+	var past: Player = player(d, "paladin", Vector2(fire.pos.x, 13 * Config.TILE + Config.FEET_HEIGHT))  # the first spot past the row
+	check(past.sim_position.distance_to(fire.pos) <= fire.radius, "setup: the one past the row in the fire's circle (%s)" % past.sim_position)
+	players.append_array([friend, past] as Array[Player])
+	ticks(a, players, 120)
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and friend.vitals.hp < Config.PLAYER_HP_MAX,
+		"it burns the target and the friend in it on open floor (%d, %d; %s)" % [p.vitals.hp, friend.vitals.hp, a.stats])
+	check_eq(past.vitals.hp, Config.PLAYER_HP_MAX, "never one past the row, though in its circle")
 
 
 func _check_flagellant() -> void:
