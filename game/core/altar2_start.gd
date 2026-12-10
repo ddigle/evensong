@@ -6,6 +6,9 @@ extends RefCounted
 ## IMPL: how far from the altar's middle the place by the bench is looked for (tiles, nearest first).
 const NEAR: int = 4
 const FAR: int = 16
+## IMPL: the open rows wanted below it, tried in turn (a house or a tree close before it would hide the player), all but the last time south
+## of the altar (the village's church and its great tree stand north of it).
+const CLEAR_ROWS: PackedInt32Array = [3, 2, 0]
 
 
 ## Puts the bench, the anvil and the corruption into `w`; returns the tile to stand on (by the bench: Tab opens it; a step right: the anvil's),
@@ -16,20 +19,37 @@ static func set_up(w: GameWorld) -> Vector2i:
 	for at: Vector2i in _corruption_cells(d, mid):
 		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, at, 1))
 		w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, at, Terrain.ASH))
-	for r: int in range(NEAR, FAR + 1):
-		for y: int in range(mid.y - r, mid.y + r + 1):
-			for x: int in range(mid.x - r, mid.x + r + 1):
+	for rows: int in CLEAR_ROWS:
+		var best: Vector2i = Vector2i(-1, -1)
+		var put: Array[EditLog.WorldEdit] = []
+		for y: int in range(mid.y - FAR, mid.y + FAR + 1):
+			for x: int in range(mid.x - FAR, mid.x + FAR + 1):
 				var f: Vector2i = Vector2i(x, y)
-				if maxi(absi(x - mid.x), absi(y - mid.y)) != r or not Movement.can_stand(d, Arena.spawn_feet(f)):
+				var far: int = (f - mid).length_squared()
+				if far < NEAR * NEAR or (best.x >= 0 and far >= (best - mid).length_squared()) or (rows > 0 and y <= d.altar_rect.end.y) \
+						or not _open(d, f, rows):
 					continue
 				var bench: Array[EditLog.WorldEdit] = _station(d, &"relic_bench", f + Vector2i(-1, -1))
 				var anvil: Array[EditLog.WorldEdit] = _station(d, &"anvil", f + Vector2i(2, -1))
-				if bench.is_empty() or anvil.is_empty():
-					continue
-				for e: EditLog.WorldEdit in bench + anvil:
-					w.apply_edit(e)
-				return f
+				if not bench.is_empty() and not anvil.is_empty():
+					best = f
+					put = bench + anvil
+		if best.x >= 0:
+			for e: EditLog.WorldEdit in put:
+				w.apply_edit(e)
+			return best
 	return Vector2i(-1, -1)
+
+
+## Tile `f` can be stood on, and so can the `rows` rows below it, as wide as the bench and the anvil.
+static func _open(d: WorldData, f: Vector2i, rows: int) -> bool:
+	if not Movement.can_stand(d, Arena.spawn_feet(f)):
+		return false
+	for y: int in rows:
+		for x: int in range(-2, 5):
+			if not Movement.can_stand(d, Arena.spawn_feet(f + Vector2i(x, y))):
+				return false
+	return true
 
 
 ## The edits that put station item `item` on tile `c` by the placing rules, from the tile below it (none: they refuse it).

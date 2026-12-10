@@ -28,7 +28,7 @@ func _check_cli_and_bot() -> void:
 	var at_off: bool = o2.test_boss_at == Vector2i(0, 3)
 	check(o2.errors.is_empty() and at_off, "--test-boss=dx,dy")
 	for bad: String in ["--test-boss=1", "--test-boss=x,2", "--test-boss-hp=0", "--test-boss-hp=x", "--test-boss-attack=bite",
-			"--test-pillar-hits=0:1", "--test-pillar-hits=1", "--test-pillar-hits=9:1", "--test-altar-tier=2", "--test-altar-tier=-1"]:
+			"--test-pillar-hits=0:1", "--test-pillar-hits=1", "--test-pillar-hits=9:1", "--test-altar-tier=3", "--test-altar-tier=-1"]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)
 	check_eq(NetBot.new().parse("aimboss;bossfight:60;bossfight:60,20;waitboss:awake;waitboss:dead,300"), "", "the bot's boss commands parse")
 	for bad2: String in ["aimboss:1", "bossfight", "bossfight:0", "bossfight:x", "waitboss", "waitboss:angry", "waitboss:dead,0"]:
@@ -158,9 +158,9 @@ func _check_main() -> void:
 	check_eq(main.world.safe_zone.radius, float(9 * Config.TILE), "main: the zone 9 tiles (was %d)" % roundi(zone_before))
 	check(main.world.altar.tier == 1 and main.world.altar.sprite.texture == Altar.LIT_UP1, "main: candA")
 	check_eq(main.world.lighting.altar_light.zone.radius, float(9 * Config.TILE), "main: the light is the zone")
-	check_eq(Crafting.refusal(main.hud.crafting.recipes[row], "paladin", p.inventory, main.world_progress(), main.world.data),
-		Crafting.WHY_TIER_PAST, "main: the row is refused now")
-	main.close_crafting()
+	check(not main.crafting_open() and main.world.raise_view != null, "main: the panel closed, the ring of light runs (2-3)")
+	check_eq(Crafting.refusal(Crafting.recipe(Config.ALTAR_UPGRADE), "paladin", p.inventory, main.world_progress(), main.world.data),
+		Crafting.WHY_TIER_PAST, "main: its recipe is refused now")
 	# --test-pillar-hits and --test-altar-tier on the world as Main has it.
 	main.put_test_boss(CliOptions.parse(PackedStringArray(["--test-pillar-hits=1:3,2:9"])))
 	check_eq(f.pillars[0].look(), 1, "--test-pillar-hits: cracked")
