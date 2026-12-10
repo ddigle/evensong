@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_channel_rules()
 	_check_channel_sim()
 	_check_spawn_tiles()
+	_check_spawn_tiles_in_place()
 	_check_crop_revival()
 	_check_determinism()
 	await _check_view()
@@ -303,6 +304,86 @@ func _check_channel_sim() -> void:
 
 # --- the heretics' spawn tiles -------------------------------------------------------------------------------
 
+## Audit 1211 #59: a purification (a channel, holy water) no longer builds the surface's spawn tiles again from every corrupted tile (17 ms at
+## 2,000 of them, on every channel): Arena.sync_world follows it in place near the purified tiles. Over many random changes of every kind (the
+## spread, channels, holy water, a tree felled or grown, a station put down, the altar lifted and put back, its tier raised), after each sync,
+## the list is the one the full rebuild gives (an arena that always builds it again, as before).
+func _check_spawn_tiles_in_place() -> void:
+	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, true)
+	apply(data, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(data, data.ash_centres)))
+	data.progress = WorldProgress.new()
+	var sp: CorruptionSpread = CorruptionSpread.new()
+	sp.setup(data, DungeonGen.generate(Config.DEFAULT_SEED), Config.DEFAULT_SEED, data.ash_centres)
+	var a: Arena = Arena.new()
+	a.setup(data, Config.DEFAULT_SEED)
+	var full: Arena = Arena.new()
+	full.setup(data, Config.DEFAULT_SEED)
+	full.set("resync_in_place", false)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 59
+	var kinds: Dictionary[String, int] = {}
+	var differ: int = 0
+	var altar: Rect2i = data.altar_rect
+	for i: int in 220:
+		var what: String = ["spread", "spread", "spread", "spread", "channel", "channel", "channel", "holy", "holy", "tree", "station", "altar",
+			"tier", "nothing"][rng.randi_range(0, 13)]
+		var edits: Array[EditLog.WorldEdit] = []
+		var at: Vector2i = Vector2i(rng.randi_range(2, data.size.x - 3), rng.randi_range(2, data.size.y - 3))
+		match what:
+			"spread":
+				edits = sp.spread_now()
+			"channel":
+				for t: int in 400:
+					if not Purify.corrupted_in(data, Purify.channel_area(at)).is_empty():
+						break
+					at = Vector2i(rng.randi_range(2, data.size.x - 3), rng.randi_range(2, data.size.y - 3))
+				var r: Purify.Result = Purify.channel_done(data, at)
+				edits = r.edits if r.ok() else edits
+			"holy":
+				var some: Array[Vector2i] = []
+				for t2: int in 4000:
+					var c: Vector2i = Vector2i(rng.randi_range(0, data.size.x - 1), rng.randi_range(0, data.size.y - 1))
+					if Purify.is_corrupted(data, c):
+						some.append(c)
+						if some.size() >= rng.randi_range(1, 6):
+							break
+				edits = Purify.edits_for(data, some)
+			"tree":
+				var p: int = data.get_value(WorldData.Layer.PLACEABLE, at)
+				if p == WorldData.PLACEABLE_TREE:
+					edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_STUMP if rng.randi() % 2 == 0
+						else WorldData.PLACEABLE_NONE))
+				elif p == WorldData.PLACEABLE_NONE or p == WorldData.PLACEABLE_STUMP:
+					edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_TREE))
+			"station":
+				if data.get_value(WorldData.Layer.PLACEABLE, at) == WorldData.PLACEABLE_NONE:
+					edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at, WorldData.PLACEABLE_WORKBENCH))
+			"altar":
+				data.altar_rect = Rect2i() if data.altar_rect.has_area() else altar
+			"tier":
+				if data.progress.can_raise():
+					data.progress.altar_tier += 1
+		apply(data, edits)
+		if what == "spread":
+			a.spread_added(sp.newest)
+			full.spread_added(sp.newest)
+		if not edits.is_empty() or what == "altar" or what == "tier":
+			var had: int = kinds.get(what, 0)
+			kinds[what] = had + 1
+		a.sync_world()
+		full.sync_world()
+		differ += 0 if a.spawn_cells == full.spawn_cells else 1
+	note("in place: %s, %d followed in place, %d built again (full: %d)" % [kinds, a.stat("spawn_cells_resynced"), a.stat("spawn_cells_built"),
+		full.stat("world_synced")])
+	var channels: int = kinds.get("channel", 0)
+	check(differ == 0 and channels > 20 and a.stat("spawn_cells_resynced") > 20,
+		"over %s: the spawn tiles = the full rebuild's after every sync (%d differ), %d purifications followed in place" % [kinds, differ,
+		a.stat("spawn_cells_resynced")])
+	data.altar_rect = altar
+	a.sync_world()
+	check_eq(a.spawn_cells, Arena.surface_spawn_cells(data, SafeZone.for_world(data)), "and at the end, the rule worked out from scratch")
+
+
 func _check_spawn_tiles() -> void:
 	var data: WorldData = world()
 	var arena: Arena = Arena.new()
@@ -333,6 +414,8 @@ func _check_spawn_tiles() -> void:
 			stray += 1
 	check_eq(stray, 0, "no spawn tile around the purified zone any more")
 	check_eq(arena.stat("world_synced"), 1, "synced once")
+	check_eq(arena.stat("spawn_cells_resynced"), 1,
+		"audit #59: followed in place near the purified tiles, not built again from every corrupted tile on the map")
 	# step() syncs by itself.
 	var zone2: Array[Vector2i] = []
 	for i2: int in grid.size():

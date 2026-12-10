@@ -22,6 +22,7 @@ func run() -> Array[String]:
 	_check_priest()
 	_check_effects_on_kinds()
 	_check_elites()
+	_check_elite_drops_at_cap()
 	await _check_drop_left_behind()
 	_check_logging()
 	_check_view()
@@ -572,6 +573,42 @@ func _check_elites() -> void:
 	var dropped: bool = edits.size() == 1 and edits[0].kind == EditLog.Kind.DROP_PUT
 	check(dropped and edits[0].drop.item == item and edits[0].drop.count == how_many
 		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
+
+
+## Audit 1211 #19: an elite's drops wait for the next step (drops_due) while other writers put theirs down at once (a pickaxe's rocks in
+## the same blow, a tree's logs): handed over, they never take the map past Config.MAX_DROPS (the snapshot's cap: a world past it is
+## refused by every save and by a joiner). What does not fit is lost and counted, by step() and by take_drops_due (the idle hand-over).
+func _check_elite_drops_at_cap() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var none: Array[Player] = []
+	while d.drops.size() < Config.MAX_DROPS - 1:
+		_put_drop(d)
+	var rich: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(rich, 999)
+	check_eq(a.drops_due.size(), 1, "cap: an elite killed with one place left: its drop waits")
+	_put_drop(d)  # another writer's drop, put down at once (Mining.strike in the same blow)
+	for e: EditLog.WorldEdit in a.step(none):
+		EditLog.apply_to_data(d, e)
+	check_eq(d.drops.size(), Config.MAX_DROPS, "cap: handed over by step(), the map holds its most and no more")
+	check_eq(stat(a, "drops_lost"), 1, "cap: the elite's drop that no longer fit is lost, counted")
+	check(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d)) != null, "cap: the map's snapshot still decodes")
+	d.drops.erase(d.drops.keys()[0])
+	var second: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(second, 999)
+	_put_drop(d)
+	for e2: EditLog.WorldEdit in a.take_drops_due():
+		EditLog.apply_to_data(d, e2)
+	check(d.drops.size() == Config.MAX_DROPS and stat(a, "drops_lost") == 2,
+		"cap: the idle hand-over (take_drops_due) keeps it too (%d drops, %d lost)" % [d.drops.size(), stat(a, "drops_lost")])
+
+
+## One stone lying on the map (another writer's drop), at the next free tile.
+static func _put_drop(d: WorldData) -> void:
+	var n: int = d.drops.size()
+	var c: Vector2i = Vector2i(1 + n % (d.size.x - 2), 1 + (n / (d.size.x - 2)) % (d.size.y - 2))
+	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, ItemDB.normalize_grade(&"stone_a"),
+		c * Config.TILE + Vector2i(8, 8))))
 
 
 ## 2-4a: an elite killed on the tick the player leaves its map (the blow, then the stairs, before the arena steps again) still drops there.
