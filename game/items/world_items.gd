@@ -442,7 +442,9 @@ static func place_rect(value: int, c: Vector2i) -> Rect2i:
 ## without walking there, which a blocking placeable may not cover (nothing can take one away again, and a player
 ## put inside one could only walk out on some sides): the arrival point below the way in (the surface entrance, the
 ## dungeon's exit stairs: DungeonGen.arrival_below, where travel from the other map puts a player) and, on a map with
-## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets).
+## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets). While
+## the altar is away from the start village's plaza its slots there stay reserved too: they are the plaza's only ones, and a station on one
+## would keep the altar from ever coming back.
 static func reserved_feet(data: WorldData) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for p: int in [WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2]:
@@ -452,6 +454,8 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 		var centre: Vector2 = data.altar_center_px()
 		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):
 			out.append(centre + Vector2(o))
+	if Village.present(data) and data.altar_rect != Village.altar_rect_for(data.size):
+		out.append_array(AltarMove.slot_feet(Village.altar_rect_for(data.size), data))
 	return out
 
 

@@ -136,6 +136,22 @@ func _check_altar_and_slots() -> void:
 	check(not d.altar_rect.has_area(), "the altar is lifted")
 	check_eq(d.get_value(WorldData.Layer.PLACEABLE, home.position), WorldData.PLACEABLE_VILLAGE_FLOOR, "its spot is village floor again")
 	check_eq(AltarMove.place_refusal(d, home), "", "the altar may go back on its plaza")
+	# put down elsewhere, its old slots on the plaza stay free: a station (nothing takes one away) may not keep it from coming back
+	var away: Rect2i = Rect2i(Vector2i(88, 40), Config.ALTAR_FOOTPRINT)
+	check_eq(AltarMove.place_refusal(d, away), "", "the altar goes down outside the village")
+	for e: EditLog.WorldEdit in AltarMove.place_edits(away):
+		EditLog.apply_to_data(d, e)
+	d.refresh_altar_rect()
+	for row: Array in [[&"workbench", Vector2i(60, 50), WorldItems.WHY_RESERVED], [&"anvil", Vector2i(60, 43), Building.WHY_SEALS]]:
+		var id: StringName = row[0]
+		var at: Vector2i = row[1]
+		var inv: Inventory = Inventory.new()
+		inv.add(id, 1)
+		var why: String = WorldItems.WHY_REACH
+		for step: Vector2i in DungeonGen.STEPS:
+			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
+				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
+		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
 
 
 ## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the
