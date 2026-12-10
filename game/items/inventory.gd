@@ -218,6 +218,21 @@ func move(from: int, to: int) -> bool:
 	return true
 
 
+## A click on bag slot `slot` (Main.click_slot): its stack and the one in hand change places. The same item first fills up the stack in hand
+## (move); when that has no room they change places too (a new pickaxe for the broken one in hand). False if nothing changed.
+func swap_with_hand(slot: int) -> bool:
+	var there: ItemStack = stack_at(slot)
+	if there == null:
+		return move(selected, slot)
+	if slot == selected:
+		return false
+	if not move(slot, selected):
+		slots[slot] = slots[selected]
+		slots[selected] = there
+		changed.emit()
+	return true
+
+
 ## Total count of `id` (any grade when `grade` is -1).
 func count_of(id: StringName, grade: int = -1) -> int:
 	var n: int = 0

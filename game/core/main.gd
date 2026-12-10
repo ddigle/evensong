@@ -2574,8 +2574,8 @@ func unequip_armor() -> void:
 	say_refused(why)
 
 
-## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand (Inventory.move: the
-## same item fills up the stack in hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
+## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand
+## (Inventory.swap_with_hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
 ## host has the inventory): nothing moves, and the HUD says so.
 func click_slot(i: int) -> void:
 	if player == null or not player.vitals.alive() or i < 0 or i >= player.inventory.size():
@@ -2589,8 +2589,7 @@ func click_slot(i: int) -> void:
 		hud.refuse(NamesKo.BAG_SESSION)
 		return
 	player.clear_input_buffer()  # a click kept from before was for the other item
-	var moved: bool = inv.move(i, inv.selected) if inv.stack_at(i) != null else inv.move(inv.selected, i)
-	if moved:
+	if inv.swap_with_hand(i):
 		Sfx.ui(&"select")
 		print("EVENSONG_ITEMS bag slot=%d hand=%d %s" % [i, inv.selected, inv.selected_stack()])
 

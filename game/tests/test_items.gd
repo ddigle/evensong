@@ -505,6 +505,10 @@ func _check_remove_split_move() -> void:
 	check(not inv.move(2, 0), "move from an empty slot")
 	check(not inv.move(0, 0), "move onto itself")
 	check(not inv.move(0, 7), "move out of range")
+	inv.select(1)
+	inv.stack_at(4).count = 40
+	check(inv.swap_with_hand(4) and inv.stack_at(1).count == 40 and inv.stack_at(4).count == 99, "a full stack in hand changes places with more of it")
+	check(inv.swap_with_hand(4) and inv.stack_at(1).count == 99 and inv.stack_at(4).count == 40, "one with room is filled up")
 
 
 ## 2-1b: X (Main.swap_slot): from anything else to the class weapon (any tier); from the weapon back to the slot X remembered, if it

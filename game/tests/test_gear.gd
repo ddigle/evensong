@@ -736,6 +736,12 @@ func _check_bag_clicks(main: Main) -> void:
 	check(inv.selected_stack().id == &"armor_t1" and inv.armor == null, "a click: in hand, not worn yet")
 	await _click_slot(main, at + 5)
 	check(inv.selected_stack() == null and inv.stack_at(at + 5).id == &"armor_t1", "a click on an empty bag slot puts the stack in hand there")
+	# The same tool, worn out in hand and new in the bag: they change places too (neither can fill the other up).
+	inv.slots[2] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE, 0)
+	inv.slots[at + 2] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE)
+	await _click_slot(main, at + 2)
+	check(inv.selected == 2 and inv.selected_stack().durability == Gear.max_durability(&"pickaxe_t1") and inv.stack_at(at + 2).durability == 0,
+		"a click on a new pickaxe with the broken one in hand: the new one in hand, the broken one in the bag")
 	# A session: the host has the inventory and no request moves a stack yet.
 	var role: int = main.net.role
 	main.net.role = NetSession.Role.CLIENT
