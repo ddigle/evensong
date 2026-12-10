@@ -545,9 +545,12 @@ func _check_pair() -> void:
 	check_eq(left, [false] as Array[bool], "저장하지 않고 나가기: it leaves")
 	m._leave_anyway = false
 	SaveWorldTest._remove_dir(w + SaveStore.TMP_EXT)
+	menu.close()
+	check(m.can_process() and m.net.can_process(), "the game runs")
 	leave.call(leave)
 	check_eq(left, [false, true] as Array[bool], "the way free: saved and left")
-	menu.close()
+	check(not m.can_process() and not m.net.can_process(), "and nothing ticks after the files are written (quitting runs one more)")
+	m.get_tree().paused = false
 	_quit(m)
 	check(_held(c, &"stone_a") == 0 and _chest_held(w, chest_at) == 60, "both files are new: the haul is in the chest, once")
 	# A client whose session ended has no game to go back to: asked too, without 돌아가기.

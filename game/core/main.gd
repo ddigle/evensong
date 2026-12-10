@@ -3621,14 +3621,15 @@ func _close_now() -> void:
 		get_tree().quit()
 
 
-## The files are written while the game is still on screen, before it is left. True: go on (written, nothing to write, or the player leaves all
-## the same). False: they could not be written; the pause menu says so and asks (PauseMenu.open_unsaved): `again` tries once more,
+## The files are written while the game is still on screen, before it is left. True: go on (written: the game stops there; nothing to write; or
+## the player leaves all the same). False: they could not be written; the pause menu says so and asks (PauseMenu.open_unsaved): `again` tries once more,
 ## leave_unsaved leaves, and while there is a game left to play (not a session that ended) it can also go on. A run nobody watches (a bot, a
 ## test's flags) is not asked: it leaves, and _exit_tree tries once more.
 func _saved_to_leave(why: String, again: Callable) -> bool:
 	if _quit_saved or _leave_anyway or not _has_saves():
 		return true
 	_quit_saved = save_now(why)
+	get_tree().paused = _quit_saved  # quitting still runs a tick: a host would take a friend's request into a chest no file has any more
 	var o: CliOptions = CliOptions.current()
 	if _quit_saved or pause_menu == null or not o.bot.is_empty() or not o.net_out.is_empty() or o.test_close_after > 0:
 		return true
