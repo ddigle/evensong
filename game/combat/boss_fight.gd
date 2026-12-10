@@ -1052,8 +1052,8 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 ## `amount` of damage on the boss by the player with node instance id `by` (every path of the arena): asleep it wakes first; exposed it
 ## takes Config.BOSS exposed_damage_pct; threat for `by`; phase 2 at its threshold; dead at 0. Walking home to reset, nothing lands.
 ## Returns the damage dealt. 2-3 (● R77): the saint with its feet on a corruption pool takes Config.BOSS2 pool_damage_pct of it (at least 1),
-## whatever the blow (a swing, a shot, a skill, poison) but a pillar's debris (`through`).
-func hit(amount: int, by: int = 0, through: bool = false) -> int:
+## whatever the blow (a swing, a shot, a skill, poison, a pillar's debris).
+func hit(amount: int, by: int = 0) -> int:
 	if sim == null or not sim.open_to_hits() or amount <= 0:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
@@ -1061,7 +1061,7 @@ func hit(amount: int, by: int = 0, through: bool = false) -> int:
 	var dealt: int = amount
 	if sim.exposed():
 		dealt = ceili(amount * sim.own("exposed_damage_pct") / 100.0)
-	if warded() and not through:
+	if warded():
 		var kept: int = maxi(ceili(dealt * sim.own("pool_damage_pct") / 100.0), 1)
 		count("warded_hits")
 		count("warded_damage", dealt - kept)
@@ -1709,7 +1709,7 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 		var amount: int = maxi(ceili(sim.hp_max * sim.own("debris_damage_pct") / 100.0), 1)
 		var was_exposed: int = sim.exposed_ticks
 		sim.exposed_ticks = 0  # the debris's own damage is not raised by the exposure it brings
-		hit(amount, p.broken_by, true)
+		hit(amount, p.broken_by)
 		sim.exposed_ticks = was_exposed
 		if sim.alive():
 			force_stun(sim.own_i("debris_stun_ticks"))

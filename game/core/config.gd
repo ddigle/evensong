@@ -1636,8 +1636,8 @@ const WALL_HITS_SILVER: int = 12
 
 ## PROVISIONAL: BOSS's keys with the saint's numbers (the leader's where nothing is said; hit box: the same picture size, 45 px tall and 26 wide).
 ## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of
-## its own standing pool (fewer pools = fewer roots). pool_damage_pct: what it takes of a hit with its feet on a pool (after the exposure; the
-## debris is not cut: PROVISIONAL, the miner's answer to a warded saint). pools_max: the pools of its scatter and its called bloated ones on
+## its own standing pool (fewer pools = fewer roots). pool_damage_pct (● R77 half): what it takes of any hit with its feet on a pool, after the
+## exposure (a pillar's debris too; its stun and its exposure stay whole). pools_max: the pools of its scatter and its called bloated ones on
 ## the map at once (past it a circle still hits and leaves none).
 const BOSS2: Dictionary[String, float] = {
 	"hp_base": 1500.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,

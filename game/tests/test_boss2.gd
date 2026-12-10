@@ -44,6 +44,7 @@ func run() -> Array[String]:
 	_check_file()
 	_check_session()
 	await _check_main()
+	await _check_kill_saved()
 	await _check_old_world()
 	_check_view()
 	_check_art()
@@ -63,6 +64,12 @@ func player(d: WorldData, class_id: String, at: Vector2) -> Player:
 	p.potions_on = true
 	_nodes.append(p)
 	return p
+
+
+## Every empty slot of `inv` takes a full stack: nothing more fits.
+func fill(inv: Inventory) -> void:
+	inv.add(&"ore_iron", Config.STACK_MATERIAL * inv.size())
+	check(inv.free_slots() == 0 and inv.room_for(Config.SAINT_RELIC) == 0, "the bag is full (%d free)" % inv.free_slots())
 
 
 ## A second-dungeon kind of map (open floor) with the saint in test_boss's room.
@@ -413,7 +420,7 @@ func _check_ward() -> void:
 	pool_at(a, f.sim.pos)
 	f.sim.pos += Vector2(23, 0)
 	check(f.hit(20, id) == 20 and f.sim.ward_ticks == 0, "drawn off it: whole")
-	# a pillar's debris comes through whole
+	# a pillar's debris too (● R77 has no exception); its stun and its exposure stay whole
 	f.sim.pos = f.pillars[0].centre() + Vector2(10, 12)
 	pool_at(a, f.sim.pos)
 	hp = f.sim.hp
@@ -421,8 +428,9 @@ func _check_ward() -> void:
 		f.blow(0, id, true)
 	p.sim_position = B.near_home(a, Vector2(90, 60))
 	B.run_world(a, party, roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
-	check(f.warded() and hp - f.sim.hp == ceili(f.sim.hp_max * f.sim.own("debris_damage_pct") / 100.0) and f.sim.exposed() and f.sim.stunned(),
-		"the debris does its whole damage on a pool (%d), stuns and exposes" % (hp - f.sim.hp))
+	var whole: int = ceili(f.sim.hp_max * f.sim.own("debris_damage_pct") / 100.0)
+	check(f.warded() and hp - f.sim.hp == ceili(whole * f.sim.own("pool_damage_pct") / 100.0) and f.sim.exposed() and f.sim.stunned(),
+		"the debris on a pool: half (%d of %d), stuns and exposes" % [hp - f.sim.hp, whole])
 	# the leader has no such rule
 	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
 	pool_at(l, l.boss.sim.pos, false)
@@ -557,7 +565,7 @@ func _check_clean_up() -> void:
 	check(a.pools.is_empty() and a.boss.circles.is_empty() and a.boss.beams.is_empty() and a.heretics.size() == 1 and a.stat("bodies_burst") == 0,
 		"and nothing of the fight is left")
 	a = _mess()
-	a.boss.hit(99999, 0, true)
+	a.boss.hit(99999)
 	check(not a.boss.sim.alive(), "killed")
 	_cleaned(a, "its death")
 
@@ -567,9 +575,7 @@ func _check_kill() -> void:
 	var f: BossFight = a.boss
 	var party: Array[Player] = [player(a.data, "paladin", B.near_home(a, Vector2(30, 30))), player(a.data, "archer", B.near_home(a, Vector2(-30, 30)))]
 	var full: Inventory = party[1].inventory
-	for i: int in full.size():
-		if full.stack_at(i) == null:
-			full.add(&"stone", Config.STACK_MATERIAL)
+	fill(full)
 	B.run_world(a, party, 1)
 	check_eq(f.sim.hp_max, roundi(Config.BOSS2["hp_base"] * 1.6), "two players: more HP")
 	f.frozen = true
@@ -580,7 +586,9 @@ func _check_kill() -> void:
 	var lying: int = 0
 	for drop: int in a.data.drops:
 		lying += 1 if a.data.drops[drop].item == Config.SAINT_RELIC else 0
-	check(party[0].inventory.count_of(Config.SAINT_RELIC) == 1 and full.count_of(Config.SAINT_RELIC) + lying == 1, "one relic for each player on the map")
+	check_eq(party[0].inventory.count_of(Config.SAINT_RELIC), 1, "one relic for each player on the map")
+	check(full.count_of(Config.SAINT_RELIC) == 0 and lying == 1, "no room in the bag: it lies on the ground (%d held, %d lying)" % [
+		full.count_of(Config.SAINT_RELIC), lying])
 	check(party[0].inventory.count_of(Config.BOSS_RELIC) == 0, "its own, not the leader's")
 	check(a.data.progress.boss2_defeated and not a.data.progress.boss_defeated, "its own flag")
 	check(Crafting.recipe_count() == 35 and Config.ALTAR_TIER_MAX == 1 and NamesKo.item(Config.SAINT_RELIC) == "성자의 성유물", "the relic has a name, no use yet")
@@ -670,7 +678,7 @@ func _check_file() -> void:
 	# dead with one pillar broken, the rest standing
 	for i: int in 9:
 		f.blow(0, p.get_instance_id(), true)
-	f.hit(99999, p.get_instance_id(), true)
+	f.hit(99999, p.get_instance_id())
 	var dead: WorldSave.Saved = WorldSave.read(r.capture())
 	check(dead.ok() and dead.maps[Config.MAP_SURFACE].progress.boss2_defeated and not dead.maps[Config.MAP_SURFACE].progress.boss_defeated,
 		"the flag is in the file: %s" % dead.error)
@@ -787,7 +795,7 @@ func _check_main() -> void:
 	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
 	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
 	check(main.spread.active(entrance), "the second entrance spreads")
-	f.hit(99999, p.get_instance_id(), true)
+	f.hit(99999, p.get_instance_id())
 	main._physics_process(1.0 / 60.0)
 	check(p.inventory.count_of(Config.SAINT_RELIC) == 1 and not main.spread.active(entrance), "killed: the relic, the spread stopped")
 	main.travel(Config.MAP_SURFACE)
@@ -798,6 +806,34 @@ func _check_main() -> void:
 	check(not again.arenas[Config.MAP_DUNGEON2].boss.sim.alive() and again.world_progress().boss2_defeated and not again.spread.active(again.spread.sources[-1])
 		and again.arenas[Config.MAP_DUNGEON].boss.sim.alive(), "opened again: it lies dead, the spread stopped, the leader alive")
 	_quit(again)
+
+
+## An arrow kills it while the bag is full: the world written on that tick (Config.SAVE_ON_PROGRESS) has the relic on the ground with the flag
+## (the arrows fly after the boss's own step: Arena.step takes its edits again at its end).
+func _check_kill_saved() -> void:
+	var main: Main = await _open(["--world=Relic", "--class=archer", "--test-no-spawns"])
+	main.put_test_boss(CliOptions.parse(PackedStringArray(["--boss2"])))
+	var a: Arena = main.arenas[Config.MAP_DUNGEON2]
+	var f: BossFight = a.boss
+	var p: Player = main.player
+	fill(p.inventory)
+	p.teleport(f.sim.home + Vector2(0, 40))
+	main._physics_process(1.0 / 60.0)
+	f.frozen = true
+	f.sim.hp = 1
+	a.player_attack(p, Combat.class_weapon("archer"), Combat.aim_code(f.sim.pos - p.sim_position))
+	for i: int in 30:
+		if f.sim.alive():
+			main._physics_process(1.0 / 60.0)
+	check(not f.sim.alive() and a.shots.is_empty() and p.inventory.count_of(Config.SAINT_RELIC) == 0, "an arrow killed it, the bag full")
+	var s: WorldSave.Saved = WorldSave.load_from(SaveStore.new(_dir).world_path("Relic"))
+	var lying: int = 0
+	if s.ok():
+		for drop: int in s.maps[Config.MAP_DUNGEON2].drops:
+			lying += 1 if s.maps[Config.MAP_DUNGEON2].drops[drop].item == Config.SAINT_RELIC else 0
+	check(s.ok() and s.maps[Config.MAP_SURFACE].progress.boss2_defeated and lying == 1,
+		"the file of the kill's tick: the flag and the relic on the ground (%d) %s" % [lying, s.error])
+	_quit(main)
 
 
 ## The format 4 fixture opened offline: the saint asleep in the room its player had dug into, the rest as saved.
@@ -861,7 +897,7 @@ func _check_view() -> void:
 		B.run_world(a, party, BossFight.FLASH_TICKS)
 		v.sync()
 		check(v.rises.is_empty(), "and is gone")
-		a.boss.hit(99999, p.get_instance_id(), true)
+		a.boss.hit(99999, p.get_instance_id())
 		B.run_world(a, party, 60)
 		v.sync()
 		check(not saint.warded and not saint.light.visible, "dead: no ward, no light")

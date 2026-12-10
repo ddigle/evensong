@@ -576,6 +576,10 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	_step_strikes()  # M9b
 	_step_zones(players)
 	_step_kind_fx(players)  # 2-3: the bolts, the firebombs' flasks, the burning ground
+	if boss != null:
+		# killed after its own step (a shot, a strike): the relics on the ground lie down this tick, so the world written at the kill
+		# (Main._tick_progress_saves) holds them with the flag
+		edits.append_array(boss.take_edits())
 	var staying: Array[HereticSim] = []
 	for h: HereticSim in heretics:
 		if not h.finished():
