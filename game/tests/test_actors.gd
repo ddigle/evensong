@@ -267,7 +267,7 @@ func _check_fable() -> void:
 	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
 	# 2-3 (R75): the second dungeon's tiles and entrance, the corrupted's sheets and effects (their src/build.py --copy)
 	var folders: Dictionary[String, String] = {"dungeon2": "04-env/fable-dungeon2", "corrupted": "03-pixel/fable-corrupted",
-		"corrupted/vfx": "03-pixel/fable-corrupted/vfx"}
+		"corrupted/vfx": "03-pixel/fable-corrupted/vfx", "stations": "04-env/fable-stations"}
 	for sub: String in folders:
 		var from: String = repo.path_join("assets/concept").path_join(folders[sub])
 		var off: PackedStringArray = []

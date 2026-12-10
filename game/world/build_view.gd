@@ -19,9 +19,9 @@ extends Node2D
 ## the lower half of a face above it; floor pieces go down first (the faces cover them). A floor piece's variant is
 ## floor_variant(). Walls with their faces are drawn only for built pieces: the dungeon's walls are the CaveView's.
 ## 2-3 (● R70, ArtStyle.fable): the same assembly from the new set's sheet (04-env/fable-stations build_f01, its src/pieces.py): the
-## stonework runs on over 3 x 2 tiles (a floor's over 4 x 4), a floor piece's open sides have their own edge (floor_mask), and an open door shows
-## nothing between its jambs but a shadow and the leaf folded to the left, on its own tile and on its face, so the ground or the floor
-## piece under the doorway and whoever walks through are seen (the old set's open door is a dark opening).
+## stonework runs on over 3 x 2 tiles (a floor's over 4 x 4), a floor piece's open sides have their own edge (floor_mask), and an open
+## door shows nothing between its jambs but a shadow and the leaf folded to the left, on its own tile and on its face, so the ground or
+## the floor piece under the doorway and whoever walks through are seen (the old set's open door is a dark opening).
 
 const SHEET: Texture2D = preload("res://art/env/build_stone_candA_v02.png")
 const TOP_ROW_LEN: int = 8
