@@ -16,8 +16,9 @@ const TICK: float = 1.0 / 60.0
 var _dir: String = ""
 
 ## Measured on the build before this piece (main 5fa7043): surfaces_md5 of a tier-0 and a tier-1 world, the first 63 item ids and the first 35
-## recipes (their indices are in the files and on the wire).
-const GOLDEN_SURFACES: PackedStringArray = ["1aa3a332de4169098acff9118971bf67", "691a6f1cc18a70afcc1fdcaeafcf0b4d"]
+## recipes (their indices are in the files and on the wire). The surfaces again since the second entrance keeps out from behind a tree
+## (SurfaceGen.ENTRANCE2_CROWN_FRONT_TILES): of the six only seed 9 without the village changed (12,47 -> 13,47).
+const GOLDEN_SURFACES: PackedStringArray = ["9c63523ade5a2d314fcb5083003532a3", "683d5997f287bf611db9a3ed5d8e4356"]
 const GOLDEN_ITEMS: String = "4e00c4067e2e237163367180e123e7fb"
 const ITEMS_BEFORE: int = 63
 const GOLDEN_RECIPES: String = "8b97b9b9e4446aaefd2a2d557baea05f"
