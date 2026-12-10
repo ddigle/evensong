@@ -132,7 +132,6 @@ func load_data(p_data: WorldData) -> void:
 	_place_altar()
 	if items == null:
 		items = ItemView.new(entities)
-	items.setup(data)
 	if decals == null:
 		decals = Node2D.new()
 		decals.name = &"Decals"
@@ -171,6 +170,7 @@ func load_data(p_data: WorldData) -> void:
 		fixtures.name = &"Fixtures"
 		add_child(fixtures)
 	fixtures.setup(data, entities, decals, lighting.torches)
+	items.setup(data)  # after the fixtures, as apply_edit adds them: at the same y (logs on a stump's tile) the drop lies in front
 	lighting.setup(safe_zone, lighting.evening_on)
 	if camera != null:
 		camera.bounds = map_rect_px()

@@ -336,6 +336,17 @@ func _check_view() -> void:
 	check(s2.texture == FixtureView.STUMP and s2.global_position == Vector2(t0.x * 16 + 8 - 32, (t0.y + 1) * 16 - 1 - 72),
 		"felled: the stump's picture in the same place")
 	check_eq(w.fixtures.verify()["mismatches"], 0, "the view follows")
+	# Logs left on the trunk's tile lie in front of the stump and of the tree grown back, also after the world is loaded again.
+	var logs: WorldData.Drop = WorldData.Drop.new(900, &"log", 4, 0, t0 * Config.TILE + Vector2i(8, 8))
+	w.apply_edit(EditLog.WorldEdit.drop_put(logs))
+	for grown: bool in [false, true]:
+		if grown:
+			w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TREE))
+		var before: bool = w.items.drops[900].get_index() > (w.fixtures.nodes[t0] as Node2D).get_index()
+		w.load_data(w.data)
+		check(before and w.items.drops[900].get_index() > (w.fixtures.nodes[t0] as Node2D).get_index() \
+			and w.items.drops[900].position.y == (w.fixtures.nodes[t0] as Node2D).position.y, "logs on the trunk's tile in front of it, loaded again too (grown back: %s)" % grown)
+	w.apply_edit(EditLog.WorldEdit.drop_remove(900))
 	# The shake (PLACEHOLDER): the picture moves 1 px aside for a moment, then stands again.
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TREE))
 	var s3: Sprite2D = (w.fixtures.nodes[t0] as Node2D).get_node(^"Sprite") as Sprite2D
