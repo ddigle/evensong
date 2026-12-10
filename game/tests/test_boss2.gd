@@ -717,6 +717,18 @@ func _check_session() -> void:
 	var out: PackedByteArray = WorldSave.capture(h.host.live_world("rig", saved.ticks))
 	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes the saint's section back byte for byte")
 	helper._free_rig(h)
+	# a world from before the saint opened by a host and saved, then alone again: the saint sleeps there, whole, its pillars up
+	var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_V4))
+	h = helper._rig_with("paladin", old, null)
+	var hosted: WorldSave.Saved = WorldSave.read(WorldSave.capture(h.host.live_world("rig", old.ticks)))
+	helper._free_rig(h)
+	if check(hosted.ok() and hosted.fitted.is_empty() and hosted.maps.has(Config.MAP_DUNGEON2), "a host's file without a saint reads: %s" % hosted.error):
+		var f2: BossFight = _reopened(hosted)
+		var up: int = 0
+		for q: BossFight.Pillar in f2.pillars:
+			up += 1 if q.whole() and q.hits == 0 else 0
+		check_eq([f2.sim.state, f2.sim.hp, up], [BossSim.State.SLEEP, f2.sim.hp_max, BossRoom.for_saint(old.world_seed).pillars.size()],
+			"and gives a sleeping saint, whole, all its pillars standing")
 	failures.append_array(helper.failures)
 	var a: Arena = Arena.new()
 	a.setup(DungeonGen.generate2(1), 1)
