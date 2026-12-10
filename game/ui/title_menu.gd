@@ -81,6 +81,9 @@ var _char_error: Label
 var _world_error: Label
 var _world_title: Label
 var _class_buttons: Dictionary[String, Button] = {}
+## Playtest 12-11: the picked class's two lines (NamesKo.class_info).
+var _class_role: Label
+var _class_only: Label
 var _hair_label: Label
 var _outfit_label: Label
 var _preview: Character
@@ -342,6 +345,11 @@ func _build_new_character() -> Control:
 		b.toggle_mode = true
 		classes.add_child(b)
 		_class_buttons[id] = b
+	# Playtest 12-11 (start-8): what the picked class does, beside its figure (NamesKo.CLASS_INFO).
+	_class_role = MenuTheme.label("")
+	left.add_child(_class_role)
+	_class_only = MenuTheme.label("", UiText.DIM)
+	left.add_child(_class_only)
 	_hair_label = _chooser(left, "머리색", -1)
 	_outfit_label = _chooser(left, "옷 색", 1)
 	var stage: Control = Control.new()
@@ -628,6 +636,9 @@ func set_new_class(id: String) -> void:
 	new_class = id
 	for k: String in _class_buttons:
 		_class_buttons[k].button_pressed = k == id
+	var info: PackedStringArray = NamesKo.class_info(id)
+	_class_role.text = info[0]
+	_class_only.text = info[1]
 	_preview.class_id = id
 	_show_colors()
 

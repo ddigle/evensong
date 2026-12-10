@@ -9,6 +9,8 @@ const VIEW: Vector2i = Vector2i(480, 270)
 ## The top of the player standing in the middle of VIEW (a card beside a panel ends over it), and the room between the bars and the notes.
 const HEAD_Y: int = 107
 const BOSS_ROOM: int = 220
+## The new-character panel's left column (300 px less its 8 px margins, the 72 px figure and the 4 px between).
+const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
 ## picks another place), and why a lost host's altar was put back (a log line).
@@ -85,6 +87,10 @@ func _check_words() -> void:
 		check(NamesKo.STATIONS.has(r.station), "the station %s has a name" % r.station)
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)
+		# Playtest 12-11: what it does, two lines beside its figure in the 300 px new-character panel (its left column: 208 px).
+		for line: String in NamesKo.class_info(id):
+			_korean(line, "what the class %s does" % id)
+			check(UiText.width(line) <= CLASS_INFO_WIDTH, "%s: '%s' fits beside the figure (%d px)" % [id, line, UiText.width(line)])
 	for kind: int in NamesKo.EFFECTS:
 		_korean(NamesKo.effect(kind), "effect %d" % kind)
 		_korean(NamesKo.effect_does(kind, 25), "what effect %d does" % kind)

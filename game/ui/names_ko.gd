@@ -511,3 +511,29 @@ static func _only(why: String) -> String:
 			return ""
 		out.append(CLASSES[class_id])
 	return " · ".join(out)
+
+
+# --- playtest: panels (12-11 first-hour playtest: the class, skill and recipe words the panels and cards were missing) -------------
+
+## What each class is for, two lines beside the new character's figure (ui/title_menu.gd): its weapon and role, then what only it does in the
+## slice (gameplay-design §3.0 R11, as the code has it: the paladin's purification channel, the miner's 3x3 and iron, the archer's fine hide
+## and snare, the cleric's prayer and quick revive, the herbalist's fine herbs and poison). {weapon} = its class weapon's name.
+const CLASS_INFO: Dictionary[String, Array] = {
+	"paladin": ["{weapon} · 적을 끌어 모으고 동료를 지킵니다", "{f} 키로 둘레의 오염을 한꺼번에 정화합니다"],
+	"miner": ["{weapon} · 땅을 울리고 바위를 떨굽니다", "한 번에 3×3을 캐고 철광석도 캡니다"],
+	"archer": ["{weapon} · 멀리서 쏘아 맞힙니다", "고운 가죽을 얻고 희귀 생물을 잡습니다"],
+	"cleric": ["{weapon} · 동료를 치유하고 축복합니다", "기도를 이끌고 동료를 빨리 일으킵니다"],
+	"herbalist": ["{weapon} · 물약을 던져 동료를 돕습니다", "상급 약초를 거두고 독 물약을 만듭니다"],
+}
+
+
+## The two lines of CLASS_INFO for class `class_id` (["", ""] for an unknown one).
+static func class_info(class_id: String) -> PackedStringArray:
+	var row: Array = CLASS_INFO.get(class_id, ["", ""])
+	var f: Dictionary = facts()
+	var weapon: StringName = Config.CLASS_WEAPONS.get(class_id, &"")
+	f["weapon"] = item(weapon)
+	var out: PackedStringArray = []
+	for text: String in row:
+		out.append(text.format(f))
+	return out
