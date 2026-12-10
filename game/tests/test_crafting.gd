@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_unlock()
 	_check_station_reach()
 	_check_table_placement()
+	_check_station_aim()
 	_check_reserved_spots()
 	_check_table_blocks()
 	_check_opens_on()
@@ -288,6 +289,49 @@ func _check_station_reach() -> void:
 	check(not Crafting.still_at(two, between, moved), "another map: not")
 
 
+## playtest (craft-2): a station aimed east or west of the feet goes down beside them, away from them (WorldItems.place_rect_from), not over
+## the placer (WHY_BODY "누가 서 있습니다" before, alone in the field); its own feet still under it are WHY_SELF, someone else's WHY_BODY;
+## the start village's ground is WHY_VILLAGE (the same refusal as before, its own words).
+func _check_station_aim() -> void:
+	var feet: Vector2 = Arena.spawn_feet(Vector2i(10, 10))
+	var rows: Array = [[&"workbench", Vector2i(11, 10), Rect2i(11, 10, 3, 1)], [&"workbench", Vector2i(9, 10), Rect2i(7, 10, 3, 1)],
+		[&"anvil", Vector2i(11, 10), Rect2i(11, 10, 2, 1)], [&"anvil", Vector2i(9, 10), Rect2i(8, 10, 2, 1)],
+		[&"workbench", Vector2i(10, 11), Rect2i(9, 11, 3, 1)], [&"workbench", Vector2i(11, 11), Rect2i(10, 11, 3, 1)]]
+	for row: Array in rows:
+		var id: StringName = row[0]
+		var c: Vector2i = row[1]
+		var want: Rect2i = row[2]
+		var value: int = ItemDB.get_def(id).place
+		check_eq(WorldItems.place_rect_from(value, c, feet), want, "%s aimed at %s: its footprint" % [id, c])
+		var d: WorldData = WorldData.new(Vector2i(30, 20))
+		d.map_id = Config.MAP_DUNGEON
+		var o: WorldItems.Outcome = WorldItems.place(d, feet, inv_with([[id, 1]]), 0, c)
+		if check(o.ok(), "%s aimed at %s from the feet beside it: placed (%s)" % [id, c, o.why]):
+			for e: EditLog.WorldEdit in o.edits:
+				EditLog.apply_to_data(d, e)
+			check_eq(d.footprints(value), [want] as Array[Rect2i], "%s aimed at %s: where it stands" % [id, c])
+	# Standing at the east edge of the feet tile, the feet box reaches into the next tile: aimed east, only the placer is under it.
+	var edge: Vector2 = Vector2(10 * Config.TILE + Config.TILE - 2, feet.y)
+	var d2: WorldData = WorldData.new(Vector2i(30, 20))
+	d2.map_id = Config.MAP_DUNGEON
+	check_eq(WorldItems.place(d2, edge, inv_with([[&"workbench", 1]]), 0, Vector2i(11, 10)).why, WorldItems.WHY_SELF,
+		"the placer's own feet under it: step back")
+	var other: Array[Vector2] = [Arena.spawn_feet(Vector2i(12, 10))]
+	check_eq(WorldItems.place(d2, feet, inv_with([[&"workbench", 1]]), 0, Vector2i(11, 10), other).why, WorldItems.WHY_BODY,
+		"someone else under it: someone stands there")
+	check_eq(WorldItems.place_refusal(d2, edge, WorldData.PLACEABLE_WORKBENCH, Vector2i(11, 10)), WorldItems.WHY_SELF,
+		"the dry run says the same")
+	# The start village's ground: refused as before (nothing goes there, ● R68), now saying so.
+	for p: int in [WorldData.PLACEABLE_VILLAGE_FLOOR, WorldData.PLACEABLE_VILLAGE, WorldData.PLACEABLE_VILLAGE_WATER]:
+		var v: WorldData = WorldData.new(Vector2i(30, 20))
+		v.map_id = Config.MAP_SURFACE
+		v.set_value(WorldData.Layer.PLACEABLE, Vector2i(10, 11), p)
+		var inv: Inventory = inv_with([[&"workbench", 1], [&"torch", 1]])
+		check_eq(WorldItems.place(v, feet, inv, 0, Vector2i(10, 11)).why, WorldItems.WHY_VILLAGE, "a station on %s" % WorldData.PLACEABLE_NAMES[p])
+		check_eq(WorldItems.place(v, feet, inv, 1, Vector2i(10, 11)).why, WorldItems.WHY_VILLAGE, "a torch on %s" % WorldData.PLACEABLE_NAMES[p])
+		check_eq(inv.count_of(&"workbench") + inv.count_of(&"torch"), 2, "nothing used on %s" % WorldData.PLACEABLE_NAMES[p])
+
+
 func _check_table_placement() -> void:
 	var d: WorldData = WorldData.new(Vector2i(30, 20))
 	d.map_id = Config.MAP_DUNGEON
@@ -297,8 +341,13 @@ func _check_table_placement() -> void:
 	check_eq(WorldItems.place_rect(WorldData.PLACEABLE_ALCHEMY, Vector2i(10, 11)), Rect2i(9, 11, 3, 1),
 		"the target tile is the middle of the footprint's bottom row")
 	check_eq(WorldItems.place_rect(WorldData.PLACEABLE_TORCH, Vector2i(10, 11)), Rect2i(10, 11, 1, 1), "a torch: its tile")
-	# Aimed east, the footprint would cover the placer's own feet tile.
-	check_eq(WorldItems.place(d, feet, inv, 0, Vector2i(11, 10)).why, WorldItems.WHY_BODY, "not on the placer's feet")
+	# playtest (craft-2): aimed east the footprint no longer covers the placer's own feet tile (centred on the target it did: WHY_BODY); it
+	# starts at the target and runs east (_check_station_aim).
+	var east_d: WorldData = WorldData.new(Vector2i(30, 20))
+	east_d.map_id = Config.MAP_DUNGEON
+	var east: WorldItems.Outcome = WorldItems.place(east_d, feet, inv_with([[&"alchemy_table", 1]]), 0, Vector2i(11, 10))
+	check(east.ok() and east.edits.size() == 3 and east.edits[0].cell == Vector2i(11, 10),
+		"aimed east of the feet: placed east of them (%s)" % east.why)
 	check_eq(WorldItems.place(d, feet, inv, 0, Vector2i(10, 13)).why, WorldItems.WHY_REACH, "out of reach")
 	check_eq(WorldItems.place(d, Arena.spawn_feet(Vector2i(1, 10)), inv, 0, Vector2i(0, 11)).why, WorldItems.WHY_OUTSIDE,
 		"a footprint off the map's edge")

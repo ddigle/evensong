@@ -76,6 +76,8 @@ const STAMINA_LOW: Color = Color8(0x9c, 0x6a, 0x1f)      # §4 faith (below the 
 const BLEED_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 const REVIVE_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
 const GIVE_UP_FILL: Color = Color8(0xef, 0xe3, 0xc6)
+## PROVISIONAL (playtest start-3, not in the docs): the altar's hold bar's width when no prompt shows (px; with one it is the prompt's).
+const HOLD_BAR_W: int = 60
 ## IMPL (named in M6-fix): px between the HUD's effect icons, and from the stamina bar down to them.
 const EFFECT_ICON_GAP: int = 3
 ## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
@@ -473,6 +475,24 @@ func refused_now() -> String:
 	return _refused if Time.get_ticks_msec() < _refused_until else ""
 
 
+## playtest (start-13): the refusal showing goes at once (a pick up just done: an older red line beside it read as its failure).
+func clear_refusal() -> void:
+	if _refused_until != 0:
+		_refused_until = 0
+		canvas.queue_redraw()
+
+
+## playtest (start-3): how far F held on the altar has come (0..1; 0 = no bar), Main._show_altar_ghost. The bar is drawn under the prompt.
+var hold_fill: float = 0.0
+
+
+func set_hold(fill: float) -> void:
+	var f: float = clampf(fill, 0.0, 1.0)
+	if f != hold_fill:
+		hold_fill = f
+		canvas.queue_redraw()  # _text_key does not know it
+
+
 ## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
 ## for one already worn at the first look).
 func _watch_armor() -> void:
@@ -636,6 +656,19 @@ func _draw_text() -> void:
 		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
+
+
+## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
+## styled like the give-up bar (GIVE_UP_FILL on FILL in a dark frame), in the 3 px between the prompt and the hotbar.
+func _draw_hold_bar() -> void:
+	if hold_fill <= 0.0 or inventory == null or open:
+		return
+	var view: Vector2i = view_size()
+	var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
+	var w: int = HOLD_BAR_W
+	if prompt.size() == 2:
+		w = UiText.width("[" + prompt[0] + "]") + Config.PROMPT_KEY_GAP + UiText.width(prompt[1])
+	_bar(Vector2i((view.x - w) / 2, y + UiText.LINE + 1), Vector2i(w, 1), hold_fill, GIVE_UP_FILL, FILL)
 
 
 ## 2-3: the top middle of the refused key's line.
@@ -1153,6 +1186,7 @@ func _draw_hud() -> void:
 	_draw_boss_bar()  # M12a
 	_draw_next_step()  # playtest: guide
 	_draw_text()  # 2-1a
+	_draw_hold_bar()  # playtest (start-3)
 	if inventory == null:
 		return
 	var view: Vector2i = view_size()

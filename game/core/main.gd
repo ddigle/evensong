@@ -990,8 +990,13 @@ func pick_up() -> bool:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell)
+	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
+		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
+		return true
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
+		if does == FKey.Does.PICK_UP and hud != null:
+			hud.clear_refusal()  # playtest (start-13): as this machine sees it, taken (the host's refusal comes as RequestHint's)
 		return does != FKey.Does.NOTHING  # M10b: as this machine sees it (the host decides again)
 	var data: WorldData = current_world().data
 	match does:
@@ -1024,7 +1029,59 @@ func pick_up() -> bool:
 	_apply_offline(o, "pickup", cell)
 	if o.ok() and o.gathered and farming_on:
 		seed_from_wild(player.inventory, o.item)
+	if hud != null and o.ok():
+		hud.clear_refusal()  # playtest (start-13): an older refusal does not stay over a pick up done
+	elif hud != null and o.why == WorldItems.WHY_NOTHING and not _f_elsewhere(player, cell):
+		var here: String = nothing_here(player, cell)
+		if not here.is_empty():
+			hud.refuse(here, false)  # playtest: what this tile is, in place of "주울 것이 없습니다" (_apply_offline knocked already)
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+
+
+## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
+## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
+## the trees and stones are outside), ash for a class that cannot channel. Words only: what F does is FKey.press's.
+static func nothing_here(p: Player, c: Vector2i) -> String:
+	var d: WorldData = p.data
+	if d == null:
+		return ""
+	var feet: Vector2i = Aim.feet_cell(p.sim_position)
+	for y: int in range(feet.y - Config.REACH_TILES, feet.y + Config.REACH_TILES + 1):
+		for x: int in range(feet.x - Config.REACH_TILES, feet.x + Config.REACH_TILES + 1):
+			var t: Vector2i = Vector2i(x, y)
+			if t != c and d.in_bounds(t) and WorldItems.is_portal(d, t) and WorldItems.in_reach(p.sim_position, t):
+				return NamesKo.F_FACE_STAIRS if d.get_value(WorldData.Layer.PLACEABLE, t) == WorldData.PLACEABLE_EXIT else NamesKo.F_FACE_ENTRANCE
+	if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		return NamesKo.F_VILLAGE
+	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
+		return NamesKo.F_ASH.format(NamesKo.facts())
+	return ""
+
+
+## playtest (craft-5): a ripe crop (not withered) on tile `c` of `d`: the sickle harvests it (Farming.harvest_refusal).
+static func _ripe_crop(d: WorldData, c: Vector2i) -> bool:
+	var f: Farming.Field = Farming.field_at(d, c) if d != null and d.in_bounds(c) else null
+	return f != null and f.ripe() and not f.withered
+
+
+## playtest (craft-5): F by player `p` aimed at a ripe crop on tile `c` is the crop's (refused: the sickle harvests it) only where F would
+## otherwise be a meditation or nothing: never while carrying the altar, praying or meditating, beside a downed player (a revive), on the
+## altar, nor where its tap starts or joins a prayer (Prayer.tap_does).
+func _crop_takes_f(p: Player, c: Vector2i) -> bool:
+	var d: WorldData = p.data
+	if not _ripe_crop(d, c) or p.carrying_altar or p.prayer_role != Prayer.Role.NONE or _downed_beside(p) or AltarMove.is_altar_cell(d, c):
+		return false
+	if not Prayer.in_circle(d, p.sim_position):
+		return true
+	var pr: Prayer = shown_prayer()
+	var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
+	return tap != "start" and tap != "join"
+
+
+## playtest: says `text` as a refused key's line (Hud.refuse, with its knock).
+func say_refused_text(text: String) -> void:
+	if hud != null:
+		hud.refuse(text)
 
 
 ## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F's press (FKey.press, the one pick_up acts on: a way to
@@ -1095,6 +1152,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
 		return PackedStringArray([f, "정화"])
+	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
+	if not aimed.is_empty():
+		return aimed
 	if Prayer.in_circle(d, p.sim_position):
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
@@ -1104,8 +1164,35 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
+	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
+	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
+		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	if Crafting.station_near(d, p.sim_position) != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
+	return PackedStringArray()
+
+
+## playtest (dungeon1-12, night-11, craft-5): [key, words] for what a click does on tile `c` that player `p` looks at, where F does nothing
+## (empty: nothing to say): a whole boss pillar for a miner holding a pickaxe (nobody else may break one: no words for them), a standing
+## heretic shrine while the corruption spreads (breaking it stops the spread it feeds), a ripe crop where F is the crop's (_crop_takes_f:
+## the sickle; F there is refused). A sown dry field's words stand below the prayer's (prompt_for).
+func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
+	var d: WorldData = p.data
+	var click: String = GameSettings.action_label(&"use_item")
+	var fight: BossFight = boss_fight()
+	if fight != null and fight.data == d:
+		var i: int = fight.pillar_at(c)
+		var st: ItemStack = p.inventory.selected_stack()
+		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
+			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
+	if spread != null:
+		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+		if on == WorldData.PLACEABLE_SHRINE:
+			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
+		if on == WorldData.PLACEABLE_ASH_SHRINE:
+			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+	if _crop_takes_f(p, c):
+		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()
 
 
@@ -2312,20 +2399,50 @@ func _show_build_ghost() -> void:
 	_ghost_ticks += 1
 	var st: ItemStack = player.inventory.selected_stack()
 	var piece: StringName = st.id if st != null and Building.is_piece(st.id) else &""
-	if piece.is_empty() or not player.aim_active or not player.vitals.alive() or player.carrying_altar \
-			or player.ui_locked or player.action_anim >= 0:
+	# playtest (craft-2): a station or the chest shows where its footprint would go too (WorldItems.place_rect_from).
+	var station: int = WorldItems.placeable_in(player.inventory, player.inventory.selected) if piece.is_empty() else WorldData.PLACEABLE_NONE
+	if not WorldItems.FOOTPRINT_OF.has(station):
+		station = WorldData.PLACEABLE_NONE
+	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.aim_active or not player.vitals.alive() \
+			or player.carrying_altar or player.ui_locked or player.action_anim >= 0:
 		build_ghost.hide_ghost()
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	var key: Array = [cell, piece, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
+	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
+		return
+	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
 		Aim.feet_cell(player.sim_position)]
 	if build_ghost.visible and build_ghost.key == key:
 		return
 	build_ghost.key = key
+	if station != WorldData.PLACEABLE_NONE:
+		_show_station_ghost(w.data, station, cell)
+		return
 	var why: String = Building.refusal(w.data, player.sim_position, piece, cell, player.inventory.count_of(piece),
 		_other_bodies(), [] as Array[Vector2], _other_players())
 	build_ghost.show_at(piece, cell, why.is_empty())
+
+
+## playtest (craft-2): the build ghost of station (or chest) `station` aimed at tile `cell`: where a click puts it (WorldItems.place_rect_from),
+## gold when WorldItems.place_refusal allows it (offline's bodies; a session's host decides), and the tiles that are themselves refused.
+func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
+	var feet: Vector2 = player.sim_position
+	var rect: Rect2i = WorldItems.place_rect_from(station, cell, feet)
+	var bodies: Array[Vector2] = _other_bodies()
+	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
+	var bad: Array[Vector2i] = []
+	bodies.append(feet)
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var t: Vector2i = Vector2i(x, y)
+			var stood_on: bool = false
+			for b: Vector2 in bodies:
+				stood_on = stood_on or Rect2(Vector2(t * Config.TILE), Vector2.ONE * Config.TILE).intersects(Movement.feet_box(b))
+			if stood_on or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
+				bad.append(t)
+	build_ghost.show_station(station, rect, why.is_empty(), bad)
 
 
 # --- M8a: money, the merchant and his shop (offline; M8b: the panel in sessions too) -----------------------------------
@@ -3615,10 +3732,15 @@ func step_altar_hold(p: Player) -> void:
 func _show_altar_ghost(p: Player) -> void:
 	if ghost == null or p == null or not is_instance_valid(p):
 		return
+	if p == player and hud != null:  # playtest (start-3): how far F held on the altar has come (offline and in a session)
+		hud.set_hold(0.0 if p.carrying_altar else float(p.altar_hold_ticks) / Config.ALTAR_PICKUP_HOLD_TICKS)
 	var w: GameWorld = _world_of(p)
 	if w == null or not p.carrying_altar:
+		ghost.home = Rect2i()
 		ghost.show_at(Rect2i(), false)
 		return
+	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back).
+	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else Rect2i()
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, p.aim_cell)
 	# M7c: worked out again only when the footprint, the world, a body's or a heretic's tile change, and every
 	# GHOST_RECHECK_TICKS (like the build ghost): M7b's seal check (Building.reaches from the nine new spawn slots) takes
@@ -3665,6 +3787,8 @@ func pick_up_altar(p: Player) -> void:
 	p.altar_hold_ticks = 0
 	p.set_carrying_altar(true)
 	print("EVENSONG_ALTAR picked up who=%s class=%s from=%d,%d" % [p.name, p.class_id(), from.position.x, from.position.y])
+	if p == player and hud != null:
+		hud.note(NamesKo.ALTAR_LIFTED)  # playtest (start-3): what lifting it stops, said once as it happens
 
 
 ## The feet of the players on map `map_id` (bodies a footprint may not cover) and of its live heretics.
