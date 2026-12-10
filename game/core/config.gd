@@ -614,10 +614,12 @@ const CHEST_FOOTPRINT: Vector2i = Vector2i(3, 1)
 ## collection M11 are what a relic bench would make; the torch's placed picture is the 04-env brass lantern, the relic
 ## bench's picture shows a brass lamp being made, and lights are anyone's to build, ○ §3.3). Logs come from --give until
 ## the tree (M7b); stone_a is the mined rock (Config.MINED_ROCK_ITEM) and lies on the surface.
+## STONES (PROVISIONAL, the docs know one 돌: gameplay-design §7): every recipe that takes stone takes any of the three plain ones, the mined rock first.
+const STONES: Array = [&"stone_a", &"stone_b", &"stone_c"]
 const STATION_RECIPES: Array = [
 	["hand", &"workbench", 1, [[&"log", 4]]],
 	["workbench", &"planks", 2, [[&"log", 1]]],
-	["workbench", &"anvil", 1, [[&"stone_a", 10], [&"ore_iron", 2], [&"planks", 2]]],
+	["workbench", &"anvil", 1, [[STONES, 10], [&"ore_iron", 2], [&"planks", 2]]],
 	["workbench", &"storage_chest", 1, [[&"planks", 8], [&"ingot_iron", 1]]],
 	["anvil", &"ingot_copper", 1, [[&"ore_copper", 1]]],
 	["anvil", &"ingot_iron", 1, [[&"ore_iron", 1]]],
@@ -730,13 +732,13 @@ const DOOR_ANYONE: bool = true
 ## appended after the repairs (a CRAFT index keeps its meaning). The stone wall, door, floor and lantern post are the four
 ## pieces of §3.3 (the brief's build sheet build_stone_candA: wall, door, floor; the 04-env lantern post c with its stone
 ## base and wooden pole = the light). The axe (○ game-concept §12 R37 "벌목 도구는 도끼") is a hand recipe from stones:
-## the tree needs the axe before any log exists (the workbench needs logs), and stone_a lies on the surface.
+## the tree needs the axe before any log exists (the workbench needs logs), and the stones (STONES) lie on the surface.
 const BUILD_RECIPES: Array = [
-	["workbench", &"stone_wall", 2, [[&"stone_a", 2]]],
-	["workbench", &"door", 1, [[&"planks", 3], [&"stone_a", 2]]],
-	["workbench", &"stone_floor", 4, [[&"stone_a", 2]]],
-	["workbench", &"lantern", 1, [[&"planks", 2], [&"stone_a", 1]]],
-	["hand", &"axe", 1, [[&"stone_a", 2]]],
+	["workbench", &"stone_wall", 2, [[STONES, 2]]],
+	["workbench", &"door", 1, [[&"planks", 3], [STONES, 2]]],
+	["workbench", &"stone_floor", 4, [[STONES, 2]]],
+	["workbench", &"lantern", 1, [[&"planks", 2], [STONES, 1]]],
+	["hand", &"axe", 1, [[STONES, 2]]],
 ]
 ## PROVISIONAL (○ brief §5.7 "랜턴(건설 조명)"; its reach is not in the docs: the 04-env mockup draws a small pool): the lantern
 ## post's light (light/torch_light.gd, the placed torch's hard steps). Light only: the safe zone is still the altar's alone.

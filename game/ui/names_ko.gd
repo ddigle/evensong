@@ -20,7 +20,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
 	&"mushroom_ash": "잿빛버섯",
-	# 2-3: the three stones were all 돌 and only stone_a makes anything: told apart by their pictures.
+	# 2-3: the three plain stones (Config.STONES: every recipe takes any of them) told apart by their pictures.
 	&"stone_a": "돌", &"stone_b": "조약돌", &"stone_c": "납작돌", &"stone_mossy": "이끼 낀 돌", &"stone_veined": "줄무늬 돌",
 	&"stone_mould": "곰팡이 돌",
 	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ore_silver": "은광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
@@ -73,8 +73,8 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"mushroom_d": ["자루가 긴 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 던전 벽을 캐면 나옵니다."],
-	&"stone_b": ["자잘한 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
-	&"stone_c": ["납작한 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
+	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
+	&"stone_c": ["납작한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
 	&"stone_mossy": ["이끼가 앉은 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
 	&"stone_veined": ["오염된 땅의 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
 	&"stone_mould": ["오염된 땅의 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],

@@ -200,6 +200,15 @@ func _check_recipes() -> void:
 	check_eq(Crafting.shown_recipes(Crafting.HAND, stones).size(), 1, "stones only: the axe alone by hand")
 	check(Crafting.craft(Crafting.recipe(&"axe"), "cleric", stones).ok() and stones.count_of(&"axe") == 1
 		and stones.count_of(&"stone_a") == 0, "an axe from two stones, any class")
+	# The three plain stones are one material: any two make the axe, and no recipe takes one of them without the others.
+	var mixed: Inventory = inv_with([[&"stone_b", 1], [&"stone_c", 1]])
+	check_eq(Crafting.shown_recipes(Crafting.HAND, mixed).size(), 1, "a pebble and a flat stone: the axe shows")
+	check(Crafting.craft(Crafting.recipe(&"axe"), "archer", mixed).ok() and mixed.count_of(&"axe") == 1
+		and mixed.count_of(&"stone_b") + mixed.count_of(&"stone_c") == 0, "and is made of them")
+	for r4: Crafting.Recipe in Crafting.recipes():
+		for ing2: Crafting.Ingredient in r4.inputs:
+			var kinds: Array[StringName] = ing2.items()
+			check(kinds.has(&"stone_a") == kinds.has(&"stone_b") and kinds.has(&"stone_a") == kinds.has(&"stone_c"), "%s takes all three stones or none" % r4.id)
 	var mats: Inventory = inv_with([[&"stone_a", 7], [&"planks", 5]])
 	for id3: StringName in [&"stone_wall", &"door", &"stone_floor", &"lantern"]:
 		check(Crafting.craft(Crafting.recipe(id3), "miner", mats).ok(), "%s crafted" % id3)
