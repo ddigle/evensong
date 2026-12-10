@@ -264,8 +264,9 @@ var _owns_close: bool = false
 var _closing: bool = false
 var _ticks_run: int = 0
 ## 2-3: the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of play before the combat (the arenas read its
-## night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world file keeps it. 2-4a: in a session too: the
-## same object is NetSession.day (a host steps it, a client sets it). The phase last logged (EVENSONG_DAY).
+## night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world file keeps it. 2-4a: in a session it is
+## NetSession.day: the host steps it (SessionHost), a client runs it by the host's word (SessionClient._run_clock), Main only shows it. The
+## phase last logged (EVENSONG_DAY).
 var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
@@ -504,6 +505,8 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
+		if net.role == NetSession.Role.HOST or net.client.hour != null:
+			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -659,7 +662,8 @@ func spawn(local_class: String) -> void:
 	_bind(player)
 
 
-## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice).
+## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice). 2-4a: the
+## same ones a session sends for everyone else's screen (NetSession.local_look); the others' come with them (NetSession.add_member).
 func _apply_colors(p: Player) -> void:
 	var flags: CliOptions = save_flags if save_flags != null else CliOptions.current()
 	if character != null:
@@ -716,7 +720,7 @@ func _on_local_player_ready(p: Player) -> void:
 			sig.connect(handler)
 	_follow(p)
 	_bind(p)
-	_apply_colors(p)  # 2-2: this machine shows its own colours (the others' stay drawn until 2-4: the wire carries no colours, v15)
+	_apply_colors(p)  # 2-2
 	_connect_gear(p)  # M7c
 	_connect_skills(p)  # M9c: the skill keys, the near-cursor pick over the players on its map as this machine has them
 	if not p.capture_refused.is_connected(_on_capture_refused):
@@ -1213,7 +1217,7 @@ func step_day() -> void:
 	_show_daylight()
 
 
-## 2-3 (offline): the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own).
+## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
 func _show_daylight() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w != null and w.lighting != null:
@@ -1743,6 +1747,7 @@ func _go_offline_combat() -> void:
 	# allowed place around it (PROVISIONAL README "M5c 호스트를 잃었을 때 제단"), before the offline arena takes its light.
 	if not world.data.altar_rect.has_area() and not player.carrying_altar:
 		restore_altar(world, bodies_on(Config.MAP_SURFACE))
+	_take_over_spread()  # 2-4a: before the arenas (the surface's hits its shrines); the clock (day_clock) goes on from the host's hour
 	setup_combat()
 	# M5a: and farming (the fields the host's world had, with fresh timers: Farm.setup).
 	player.farming_on = true
@@ -1767,6 +1772,20 @@ func _go_offline_combat() -> void:
 	# the host's last event gave runs on from where it is).
 	player.prayer_role = Prayer.Role.NONE
 	setup_prayer()
+
+
+## 2-4a: the host is gone: the corruption goes on from the sources as this machine has them (the surface and the small shrines the host sent,
+## their HP as last heard; its spread clock and random streams start anew). A dungeon never visited is unknown: its shrine counts as standing.
+func _take_over_spread() -> void:
+	var o: CliOptions = save_flags if save_flags != null else CliOptions.current()
+	if o.test_no_spread or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	spread = WorldRules.make_spread(world.data, dw.data if dw != null else null, o.spread_fast)
+	for src: CorruptionSpread.Source in spread.sources:
+		if spread.standing(src):
+			src.hp = net.client.ash_hp.get(src.rect.position, src.hp) if net.client != null else src.hp
+	print("EVENSONG_SPREAD taken over %s" % spread.describe())
 
 
 ## --test-ally: a player of `class_id` beside the local one (no input; `down` = it starts downed). M10a: the next one stands at the
