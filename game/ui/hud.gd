@@ -346,6 +346,7 @@ func note(text: String) -> void:
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
+	canvas.queue_redraw()  # _text_key has only how many there are
 
 
 ## 2-3: note() for something said again and again (a refused craft): one line of it, renewed.

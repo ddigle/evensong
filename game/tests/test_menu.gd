@@ -239,6 +239,28 @@ func _check_pause() -> void:
 	main.pause_menu.open()
 	(main.pause_menu.find_child("Resume", true, false) as Button).pressed.emit()
 	check(not main.get_tree().paused, "계속하기: it goes on")
+	# What the HUD's redraw key does not hold: a skill's key picked in 설정, a note that pushes the oldest out.
+	var draws: Array[int] = [0]
+	main.hud.canvas.draw.connect(func() -> void: draws[0] += 1)
+	main.pause_menu.open()
+	main.pause_menu._open_settings()
+	await await_frames(3)
+	check(main.get_viewport().get_visible_rect().encloses(main.pause_menu._settings.get_global_rect()), "설정 in the pause menu lies on the screen")
+	var z: InputEventKey = InputEventKey.new()
+	z.physical_keycode = KEY_Z
+	main.pause_menu._settings._pick(&"skill_1")
+	check(main.pause_menu._settings.take(z) and GameSettings.action_label(&"skill_1") == "Z", "스킬 1 on Z")
+	draws[0] = 0
+	main.pause_menu.close()
+	await await_frames(2)
+	check(draws[0] >= 1, "back in the game: the HUD draws the new key")
+	for i: int in Config.NOTES_SHOWN:
+		main.hud.note("note %d" % i)
+	await await_frames(3)
+	draws[0] = 0
+	main.hud.note("one more")
+	await await_frames(2)
+	check(draws[0] >= 1 and main.hud._note_texts.size() == Config.NOTES_SHOWN, "a note more than fit: drawn at once")
 	main.get_parent().remove_child(main)
 	main.free()
 
