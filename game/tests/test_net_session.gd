@@ -28,7 +28,8 @@ extends "res://tests/base_test.gd"
 ##         and the client's input queue must catch up afterwards (not stay rate limited behind). Then
 ##         the host edits the world every 4 ticks while a late joiner streams its world in 1-byte
 ##         chunks: the edits made meanwhile follow its welcome and its world equals the host's. M2b:
-##         some of those edits are drops the host puts down while the joiner streams.
+##         some of those edits are drops the host puts down while the joiner streams. Both clients then walk: the
+##         joiner's prediction is compared, and the first client draws it smoothly although the host lost ticks.
 ##   cave  (M3b) host (miner) + c1 (cleric) + a late c2 (herbalist), seed 1. The host goes down the
 ##         entrance, places a torch and cracks the rock west of the arrival room (one 3x3 swing) while
 ##         c1 stays on the surface: c1 gets none of those edits and does not draw the host. c1 goes
@@ -170,7 +171,7 @@ const FIGHTLAG_LINK: Array = ["--net-lag=120", "--net-loss=5"]
 ## stall: the host blocks this long in a process step (bot "stall") while c1 walks, then edits the
 ## world every STALL_EDIT_EVERY ticks, STALL_EDITS times, while the late joiner c2 streams its world
 ## in 1-byte chunks (704 chunks, 88 ticks; 341 and 43 in M1). The edits after the first STALL_EDITS_BEFORE
-## and c1's second round wait until c2 is in (its stream starts), however long its process takes to start: before,
+## and c1's second round (STALL_ROUND) wait until c2 is in (its stream starts), however long its process takes to start: before,
 ## both ran on their own clocks, and once a child took 4 s to start c2 was welcomed after c1 had stopped (a quiet
 ## session: no state to anyone) and after all but a few of the edits.
 const STALL_MS: int = 700
@@ -180,9 +181,10 @@ const STALL_EDITS_BEFORE: int = 20
 const STALL_CHUNK_BYTES: int = 1
 const STALL_JOINED: String = "waitmap:3,surface"
 const STALL_ROUND: String = "move:1,0,60;move:0,1,60;move:-1,0,60;move:0,-1,60;wait:30"
-const STALL_C1: String = STALL_ROUND + ";" + STALL_JOINED + ";" + STALL_ROUND
-## c2 (spawn slot 2, north of the altar) walks away from it: its own frames, so its prediction has something to compare.
-const STALL_C2: String = "move:0,-1,40;move:1,0,40;wait:10"
+## c2 (spawn slot 2, north of the altar) walks off to its side: its own frames, so its prediction has something to compare.
+## c1 walks while c2 comes in, and once more when c2 stands at the end of its way (c2 is surely in and watching then).
+const STALL_C1: String = STALL_ROUND + ";" + STALL_JOINED + ";" + STALL_ROUND + ";waitat:66,43;" + STALL_ROUND
+const STALL_C2: String = "walkto:63,43;walkto:66,43;wait:10"
 ## M2b: every STALL_DROP_EVERY-th edit of the host's loop is followed by a drop of one stone (it starts
 ## with 99) on the tile south of its feet, while c2 streams.
 const STALL_DROP_EVERY: int = 10
