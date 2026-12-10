@@ -40,8 +40,8 @@ extends SceneTree
 ## the session tests then fail to host on it. An explicit base that is taken fails the run
 ## (FAIL (startup)) instead of moving on, and no test file runs (they would have no ports).
 ##
-## Exit code: 0 = every file passed, 1 = any failure, load error, timeout, error outside the files
-## or no test files.
+## Exit code: 0 = every file passed, 1 = any failure, load error, timeout, error outside the files,
+## no test files or an --only name without a file (then no file runs).
 
 const TestCase := preload("res://tests/base_test.gd")
 const DEFAULT_DIR: String = "res://tests"
@@ -133,6 +133,15 @@ static func discover(dir: String, prefix: String, only: PackedStringArray) -> Pa
 	return out
 
 
+## The names of an --only list that no file of `files` has (a typo; "" = an empty one, "a, b" with a space is two arguments).
+static func unmatched(names: PackedStringArray, files: PackedStringArray, prefix: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for name: String in names:
+		if not files.has("%s%s.gd" % [prefix, name]):
+			out.append("\"%s\"" % name)
+	return out
+
+
 ## Matches logged errors against a test's allowances. Returns the failure messages: every error
 ## no allowance covers, and every allowance with a fixed count that was not met. Each error uses
 ## up one match of the first allowance whose pattern it contains.
@@ -207,6 +216,11 @@ func _run_all() -> void:
 	if not port_problem.is_empty():
 		# The files would use a block this run does not hold (another run's, maybe): run none.
 		print("EVENSONG_TESTS done: 0 passed, 0 failed, 0 checks, 0 ms (+ startup errors; no file ran: test ports not claimed)")
+		_finish(1)
+		return
+	var missing: PackedStringArray = [] if only_text.is_empty() else unmatched(only_text.split(","), files, prefix)
+	if not missing.is_empty():
+		print("FAIL --only: no test file for %s in %s (no file ran)" % [", ".join(missing), dir])
 		_finish(1)
 		return
 	if files.is_empty():
