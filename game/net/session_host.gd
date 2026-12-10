@@ -327,7 +327,7 @@ var pending_styles: Dictionary[int, int] = {}
 ## M13 review: LEAVE requests run (_leave).
 var leaves: int = 0
 ## 2-4a: the surface's clock (NetSession.day, or one of its own in a rig without), the phase last sent in the world message; the corruption's
-## spread (null: --test-no-spread); for the results: the heretic kinds that were on a played map ("<kind>" or "<kind>:elite" -> how many),
+## spread (null: --test-no-spread); for the results: the heretic kinds that were on a played map ("<kind>" or "elite <kind>" -> how many),
 ## the heretics' events sent by name, the most live heretics on each map.
 var day: DayClock = null
 var _phase_sent: int = -1
@@ -1772,7 +1772,7 @@ func _note_kinds(map: int) -> void:
 		var key: Vector2i = Vector2i(map, h.id)
 		if not _kind_ids.has(key):
 			_kind_ids[key] = true
-			var kind: String = String(h.kind) + (":elite" if h.elite else "")
+			var kind: String = ("elite " if h.elite else "") + String(h.kind)
 			var n: int = kinds_seen.get(kind, 0)
 			kinds_seen[kind] = n + 1
 	var most: int = alive_max.get(map, 0)
@@ -1969,8 +1969,9 @@ func _step_day() -> void:
 
 ## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for
 ## the tick), the surface's arena takes them in place, they shimmer on the host's screen and Main hears of them (the note near the light).
+## A test session that is finishing (its result written, its clients leaving) creeps no more.
 func _step_spread() -> void:
-	if spread == null:
+	if spread == null or s.bots.finishing:
 		return
 	var edits: Array[EditLog.WorldEdit] = spread.step()
 	if edits.is_empty():
