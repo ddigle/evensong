@@ -23,6 +23,7 @@ func run() -> Array[String]:
 	_check_files()
 	_check_marks()
 	_check_bars()
+	_check_friend_bars()
 	_check_prayer()
 	_check_shots()
 	_check_bottle()
@@ -111,6 +112,60 @@ func _check_bars() -> void:
 	check_eq(old.bar_y(), Heretic.BAR_Y, "old set: the bar's old place")
 	old.free()
 	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.SIZE, "old set: the HUD's bar too")
+
+
+## Playtest together-1: a hurt friend shows its HP over its head (the cleric sees whom to heal); this machine's own player (its HUD has it), a
+## friend at full HP and a downed one (its bleed-out bar) show none. In both sets, under the effect marks' row.
+func _check_friend_bars() -> void:
+	for fable: bool in [true, false]:
+		ArtStyle.fable = fable
+		var d: WorldData = C.open_world(Vector2i(40, 30))
+		var a: Arena = K.kind_arena(d)
+		var view: CombatView = _view_of(a)
+		var me: Player = _friend(d, Vector2(100, 100), 30)
+		me.controls = true
+		var hurt: Player = _friend(d, Vector2(140, 100), 30)
+		var full: Player = _friend(d, Vector2(180, 100), Config.PLAYER_HP_MAX)
+		var down: Player = _friend(d, Vector2(220, 100), 0)
+		down.vitals.life = Vitals.Life.DOWN
+		var players: Array[Player] = [me, hurt, full, down]
+		view.sync(players)
+		var set_name: String = "new set" if fable else "old set"
+		check(me.get_node_or_null(^"FriendBar") == null, "%s: no bar over this machine's own player" % set_name)
+		check(full.get_node_or_null(^"FriendBar") == null, "%s: none over a friend at full HP" % set_name)
+		check(down.get_node_or_null(^"FriendBar") == null, "%s: none over a downed friend (its bleed-out bar)" % set_name)
+		var bar: Node2D = hurt.get_node_or_null(^"FriendBar")
+		if check(bar != null, "%s: a bar over a hurt friend" % set_name):
+			check_eq(CombatView.friend_fill(30), ceili(0.3 * CombatView.FRIEND_BAR_SIZE.x), "%s: filled as far as its HP" % set_name)
+			check(bar.material != null, "%s: unshaded, read at night" % set_name)
+			var marks_bottom: int = EffectMarks.FABLE_BOTTOM if fable else EffectMarks.MARK_Y + EffectMarks.SIZE
+			check(CombatView.friend_bar_y() - 1 >= marks_bottom, "%s: under the effect marks' row" % set_name)
+		hurt.vitals.hp = Config.PLAYER_HP_MAX
+		view.sync(players)
+		check(hurt.get_node_or_null(^"FriendBar") == null, "%s: gone once healed to full" % set_name)
+		check_eq(CombatView.friend_fill(1), 1, "%s: 1 px while alive" % set_name)
+		# A friend who leaves while hurt takes its bar along (freed with it); the next sync and clear() pass over it.
+		var gone: Player = Player.new()  # not add_node: freed here
+		gone.local_input = false
+		tree.root.add_child(gone)
+		gone.setup(d, "archer", Vector2(260, 100))
+		gone.vitals.hp = 50
+		var with_gone: Array[Player] = [me, hurt, full, down, gone]
+		view.sync(with_gone)
+		check(gone.get_node_or_null(^"FriendBar") != null, "%s: a bar once hurt" % set_name)
+		gone.free()
+		view.sync(players)
+		check(view.friend_bars.is_empty(), "%s: its bar forgotten when it leaves" % set_name)
+		view.clear()
+
+
+func _friend(d: WorldData, at: Vector2, hp: int) -> Player:
+	var p: Player = Player.new()
+	p.local_input = false
+	add_node(p)
+	p.setup(d, "paladin", at)
+	p.vitals.hp = hp
+	return p
 
 
 ## The highest opaque px over the feet in any `cell` px cell of sheet `img`, within `reach` px of the cell's middle.
