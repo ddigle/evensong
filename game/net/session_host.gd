@@ -185,6 +185,15 @@ extends RefCounted
 ## one that reads replaces the start kit in the new member's inventory, and the host owns it from then on as before. ● One player per class
 ## at a time: the roster refuses a class a connected player holds (the host's own included) as "class_taken" with the classes taken; a
 ## leaver frees its class (and Main writes the world: client_left).
+##
+## 2-4a (day and night, the heretic kinds and elites, the corruption's spread: 2-3's offline rules, here the host decides; what both set up is
+## WorldRules): `day` is the surface's one clock (Main's, NetSession.day), stepped every tick whatever map anyone is on (_step_day, before the
+## arenas: they read its night); the world message carries it after a welcome, a map entry and at each change of its phase, a client works out
+## the hour between. `spread` takes its tiles on the game clock (_step_spread, after the prayer, before the farms) as the surface's edits, its
+## small shrines and the second entrance put down before anyone can join (_setup_spread; --test-no-spread: none of it). The arenas play the
+## kinds (PROVISIONAL: the solo caps, HP and spread speed, not scaled by the players; gameplay-design §9 scales only the bosses): what a heretic
+## does rides in its record of the batch, what it lets go or leaves is a shot event at its start and one at an early end
+## (Arena.foe_snapshot_events for an arriving member, with the original starts). The world file gets the clock and the spread as they are.
 
 ## M4b: why a request is refused while its player is down or dead.
 const WHY_DOWN: String = "down"
@@ -313,18 +322,38 @@ var boss_lines: int = 0
 var pending_sheets: Dictionary[int, PackedByteArray] = {}
 var characters_in: int = 0
 var character_names: Dictionary[int, String] = {}
+## 2-4a: joiners' looks waiting for their hello (by peer; none: the drawn colours).
+var pending_styles: Dictionary[int, int] = {}
 ## M13 review: LEAVE requests run (_leave).
 var leaves: int = 0
+## 2-4a: the surface's clock (NetSession.day, or one of its own in a rig without), the phase last sent in the world message; the corruption's
+## spread (null: --test-no-spread); for the results: the heretic kinds that were on a played map ("<kind>" or "elite <kind>" -> how many),
+## the heretics' events sent by name, the most live heretics on each map.
+var day: DayClock = null
+var _phase_sent: int = -1
+var spread: CorruptionSpread = null
+var kinds_seen: Dictionary[String, int] = {}
+var _kind_ids: Dictionary[Vector2i, bool] = {}
+var fx_seen: Dictionary[String, int] = {}
+var alive_max: Dictionary[int, int] = {}
 
 
 func _init(p_session: NetSession) -> void:
 	s = p_session
 	roster = Roster.new(s.options.max_players, s.options.test_duplicate_classes)
+	if s.day == null:
+		s.day = DayClock.new()  # 2-4a: a test rig that ticks without on_opened (Main hands over its own clock before start)
+	day = s.day
 
 
 func on_opened() -> void:
+	if s.day == null:
+		s.day = DayClock.new()
+	day = s.day  # 2-4a
+	_setup_progress()  # M12c: before the arenas (their light reads the tier, the fight the flag) and 2-4a the spread (its sources read it)
+	_setup_spread()  # 2-4a: before anyone stands on the surface, as offline
 	var slot: int = roster.admit(1, s.local_class())
-	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING)
+	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, s.local_look())
 	s.local.player.potions_on = true  # M6b: the host's own player drinks and throws (its frames go through run_frame)
 	s.local.player.party_provider = _local_party  # M9c: the near-cursor pick of its own frames (Main may set the same)
 	s.local.player.farming_on = true  # M5c: and farms, purifies, carries the altar
@@ -342,6 +371,10 @@ func on_opened() -> void:
 	_setup_shop()  # M8b: after the test pieces (the merchant's tile keeps off them)
 	_setup_prayer()  # M10b
 	_apply_loaded_rest()  # M13b: the saved world's shop clock, prayers made, deaths (its arenas, herd, boss, fields, stumps: in the setups)
+	day.take_options(s.options)  # 2-4a: --time on top of the world's hour
+	s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
+	if spread != null:
+		s.log_event("spread", "start %s" % spread.describe())
 	s.active = true
 	_last_take_usec = Time.get_ticks_usec()
 	s.log_event("hosting", "port=%d slot=%d class=%s" % [s.options.port, slot, s.local.class_id])
@@ -360,6 +393,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	refused_ms.erase(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
+	pending_styles.erase(peer_id)
 	if not roster.has(peer_id):
 		return
 	var leaving: NetMember = s.members.get(roster.slot_of(peer_id), null)
@@ -391,6 +425,17 @@ func on_sheet(peer_id: int, payload: PackedByteArray) -> void:
 	pending_sheets[peer_id] = payload.slice(0, Config.NET_SHEET_MAX_BYTES + 1)  # one byte past the limit is enough to refuse it
 
 
+## 2-4a: a joiner's look, before its hello (NetProtocol style: one that does not read is 0, the drawn colours). From a peer already in or refused
+## it is counted and ignored: a look does not change during a session.
+func on_style(peer_id: int, payload: PackedByteArray) -> void:
+	if not s.active or s.over:
+		return
+	if roster.has(peer_id) or refused_ms.has(peer_id):
+		s.bad_messages += 1
+		return
+	pending_styles[peer_id] = NetProtocol.decode_style(payload)
+
+
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
 ## one that does not read refuses the join ("character", with the reason); without one it is a new character (the start kit, M12's way).
 func on_hello(peer_id: int, payload: PackedByteArray) -> void:
@@ -420,11 +465,13 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 			reason = NetProtocol.Refusal.CHARACTER
 			why = "the character's class is %s, the hello says %s" % [sheet.class_id(), class_id]
 	pending_sheets.erase(peer_id)
+	var look: int = pending_styles.get(peer_id, 0)
+	pending_styles.erase(peer_id)
 	if reason != NetProtocol.Refusal.NONE:
 		_refuse(peer_id, reason, why, class_id)
 		return
 	var slot: int = roster.admit(peer_id, class_id)
-	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING)
+	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
 	_equip(m)
 	if sheet != null:
@@ -614,6 +661,7 @@ func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFA
 	log.append(world_edit)
 	for peer: int in peers_on(map):
 		s.send_edit(peer, payload)
+	s.note_edit(world_edit, map)
 	if quiet:
 		return
 	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map,
@@ -1405,11 +1453,13 @@ func tick(action: NetBot.Action, now: int) -> void:
 		var m: NetMember = s.members[slot]
 		if m.respawn_pending and not streams.has(m.peer_id):
 			_respawn(m)
+	_step_day()  # 2-4a: before the arenas (the surface's reads the night), like offline Main
 	_step_arenas()
 	_step_boss()  # M12c: the fight's log lines, a kill's relics (in this tick's frames or the step) to their owners
 	_step_creatures()  # M11c: after the combat (its kills' drops lie down this tick), like offline Main
 	_check_carriers()  # M5c: a carrier who went down this tick sets the altar down
 	_step_prayer()  # M10b: after the combat and the carriers (a hit this tick is the prayer's), like offline Main
+	_step_spread()  # 2-4a: then the spread (the farms read the corruption this tick left), like offline Main
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
@@ -1429,8 +1479,8 @@ func tick(action: NetBot.Action, now: int) -> void:
 		var hc: Vector2i = action.heretic
 		var ha: Arena = arenas.get(s.local.map_id, null)
 		if ha != null:
-			var h: HereticSim = ha.spawn_heretic(Arena.spawn_feet(hc))
-			s.log_event("heretic", "map=%d id=%d at=%d,%d" % [s.local.map_id, h.id, hc.x, hc.y])
+			var h: HereticSim = ha.spawn_heretic(Arena.spawn_feet(hc), action.heretic_kind, action.heretic_elite)
+			s.log_event("heretic", "map=%d id=%d at=%d,%d kind=%s%s" % [s.local.map_id, h.id, hc.x, hc.y, h.kind, ":elite" if h.elite else ""])
 	if not action.creature.is_empty():
 		_put_bot_creature(action)  # M11c, test only (bot "creature")
 	if action.hurt_slot >= 0:
@@ -1620,7 +1670,6 @@ func _on_member_revived(m: NetMember) -> void:
 ## holds the herd (natural creatures unless --test-no-creatures), which places the rare zone.
 func _setup_combat() -> void:
 	_setup_collection()
-	_setup_progress()  # M12c: before the arenas (their light reads the tier, the fight the flag)
 	for map: int in s.worlds:
 		var w: GameWorld = s.worlds[map]
 		if w == null or w.data == null:
@@ -1628,8 +1677,7 @@ func _setup_combat() -> void:
 		var a: Arena = Arena.new()
 		a.setup(w.data, w.data.world_seed)
 		a.logging = true
-		a.threat_on = true  # M9c: threat in sessions (M9a's offline rule)
-		a.spawning = not s.options.test_no_spawns
+		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
 		if map == Config.MAP_DUNGEON:
 			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds)
 		if map == Config.MAP_SURFACE:
@@ -1651,11 +1699,9 @@ func _setup_combat() -> void:
 		arenas[Config.MAP_DUNGEON].shot_events.clear()  # nobody is on the map yet: the pillars' states go with the snapshot
 		s.log_event("boss", "room %s" % fight.describe())
 	if arenas.has(Config.MAP_SURFACE):
-		for c: Vector2i in s.options.test_heretics:
-			arenas[Config.MAP_SURFACE].spawn_heretic(Arena.spawn_feet(c))
+		WorldRules.put_test_heretics(arenas[Config.MAP_SURFACE], s.options.test_heretics, s.options)
 	if arenas.has(Config.MAP_DUNGEON):
-		for c: Vector2i in s.options.test_dungeon_heretics:
-			arenas[Config.MAP_DUNGEON].spawn_heretic(Arena.spawn_feet(c))
+		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON], s.options.test_dungeon_heretics, s.options)
 		if s.options.test_shrine_hp > 0 and arenas[Config.MAP_DUNGEON].shrine_rect().has_area():
 			arenas[Config.MAP_DUNGEON].shrine_hp = s.options.test_shrine_hp
 
@@ -1692,8 +1738,8 @@ func _step_arenas() -> void:
 				for h: HereticSim in a.heretics:
 					if h.state == HereticSim.State.ATTACK and h.state_ticks == 0:
 						var target: NetMember = member_of(h.target_id)
-						s.log_event("heretic_attack", "map=%d heretic=%d slot=%d at=%d,%d" % [map, h.id,
-							target.slot if target != null else -1, roundi(h.pos.x), roundi(h.pos.y)])
+						s.log_event("heretic_attack", "map=%d heretic=%d slot=%d at=%d,%d kind=%s" % [map, h.id,
+							target.slot if target != null else -1, roundi(h.pos.x), roundi(h.pos.y), h.kind])
 			for e: EditLog.WorldEdit in edits:
 				apply_world_edit(e, map)
 				_changed = true
@@ -1705,6 +1751,10 @@ func _step_arenas() -> void:
 					_changed = true
 					s.log_event("splash", "map=%d id=%d item=%s at=%d,%d why=%s players=%d heretics=%d" % [map, sp.id,
 						sp.item, roundi(sp.pos.x), roundi(sp.pos.y), sp.why, sp.players, sp.heretics])
+			_note_kinds(map)
+		else:
+			for e: EditLog.WorldEdit in a.take_drops_due():  # 2-4a: an elite killed on the tick its last player left still drops
+				apply_world_edit(e, map)
 		var emptied: bool = players.is_empty() and a.occupied
 		if emptied:
 			# M4-fix: its last player left: attacks stop without the knife, the shots in the air are gone
@@ -1717,6 +1767,20 @@ func _step_arenas() -> void:
 		# M4-fix: a map nobody is on is drawn once more when it empties, then left alone (it does not change).
 		if (emptied or not players.is_empty()) and views.has(map) and is_instance_valid(views[map]):
 			views[map].sync(players)
+
+
+## 2-4a results: the kinds on map `map` after its step and the most live heretics it had.
+func _note_kinds(map: int) -> void:
+	var a: Arena = arenas[map]
+	for h: HereticSim in a.heretics:
+		var key: Vector2i = Vector2i(map, h.id)
+		if not _kind_ids.has(key):
+			_kind_ids[key] = true
+			var kind: String = ("elite " if h.elite else "") + String(h.kind)
+			var n: int = kinds_seen.get(kind, 0)
+			kinds_seen[kind] = n + 1
+	var most: int = alive_max.get(map, 0)
+	alive_max[map] = maxi(most, a.alive_heretics())
 
 
 ## The hits on map `map`'s heretics since the last tick: logged, counted per member. M6-fix: a poison tick counts
@@ -1777,7 +1841,7 @@ func send_combat_snapshot(peer: int, map: int) -> void:
 	enemy_keyframes_sent += 1
 	if map == Config.MAP_SURFACE:
 		_creature_snapshot(peer)  # M11c
-	var flying: Array[NetProtocol.ShotEvent] = []
+	var flying: Array[NetProtocol.ShotEvent] = a.foe_snapshot_events(s.tick)  # 2-4a: first: the burning ground, then what flies
 	for shot: Arena.Shot in a.shots:
 		if not shot.done:
 			flying.append(Arena.shot_event(shot))  # M9c: a skill's shot names its skill
@@ -1806,6 +1870,10 @@ func _send_shot_events() -> void:
 		a.announce_skill_events()
 		if a.shot_events.is_empty():
 			continue
+		for e: NetProtocol.ShotEvent in a.shot_events:
+			if NetProtocol.is_foe_event(e.kind):  # 2-4a results
+				var n: int = fx_seen.get(e.foe_name(), 0)
+				fx_seen[e.foe_name()] = n + 1
 		var payload: PackedByteArray = NetProtocol.encode_shots(map, a.shot_events)
 		for peer: int in peers_on(map):
 			s.send_shots(peer, payload)
@@ -1826,7 +1894,7 @@ func fighting() -> bool:
 func combat_quiet() -> bool:
 	for map: int in arenas:
 		var a: Arena = arenas[map]
-		if enemy_casts[map].dirty or not a.shots.is_empty() or not a.flasks.is_empty() or not a.splashes.is_empty():
+		if enemy_casts[map].dirty or not a.shots.is_empty() or not a.flasks.is_empty() or not a.splashes.is_empty() or a.foe_things():
 			return false
 		if a.boss != null and (not a.boss.bolts.is_empty() or not a.boss.circles.is_empty() or a.boss.falling_any()):
 			return false  # M12c
@@ -1877,6 +1945,55 @@ func combat_result() -> Dictionary:
 	return {"maps": maps, "deaths": deaths, "enemy_batches_sent": enemy_batches_sent,
 		"enemy_keyframes_sent": enemy_keyframes_sent, "enemy_urgent_sends": enemy_urgent_sends,
 		"shot_messages_sent": shot_messages_sent}
+
+
+# --- day and night, the corruption's spread (2-4a) -----------------------------------------------------------
+
+## The spread on the host's surface (offline Main.setup_spread's steps, WorldRules): what the surface still lacks goes straight into the world,
+## unlogged, before anyone can join (a joiner gets it with its snapshot), after NetSession.start took generator_hash (a joiner compares that
+## with its own generation). --test-no-spread: nothing is placed or stepped, and the file opened keeps its spread (live_world).
+func _setup_spread() -> void:
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w == null or w.data == null or s.options.test_no_spread:
+		return
+	for line: String in WorldRules.place_spread(w, w.data.world_seed, s.loaded):
+		print(line)
+	var dw: GameWorld = s.world_of(Config.MAP_DUNGEON)
+	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, s.options.spread_fast)
+
+
+## One tick of the surface's clock, whatever map anyone is on (none while --time pins it); a new phase is logged and goes to every client
+## (_send_world).
+func _step_day() -> void:
+	var was: int = day.phase()
+	day.step()
+	if day.phase() != was:
+		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
+
+
+## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for
+## the tick), the surface's arena takes them in place, they shimmer on the host's screen and Main hears of them (the note near the light).
+## A test session that is finishing (its result written, its clients leaving) creeps no more.
+func _step_spread() -> void:
+	if spread == null or s.bots.finishing:
+		return
+	var edits: Array[EditLog.WorldEdit] = spread.step()
+	if edits.is_empty():
+		return
+	for e: EditLog.WorldEdit in edits:
+		apply_world_edit(e, Config.MAP_SURFACE, true)
+	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
+	if sa != null:
+		sa.spread_added(spread.newest)
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w.purify_view != null:
+		w.purify_view.creep(spread.newest)
+	var at: PackedStringArray = []
+	for c: Vector2i in spread.newest:
+		at.append("%d,%d" % [c.x, c.y])
+	s.log_event("spread", "crept n=%d at=%s index=%d corrupted=%d world=%s" % [spread.newest.size(), "/".join(at),
+		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(w.data), w.data.content_hash().left(12)])
+	s.spread_crept.emit(spread.newest)
 
 
 # --- farming, purification, the altar (M5c) ----------------------------------------------------------------
@@ -3053,28 +3170,30 @@ func _creature_snapshot(peer: int) -> void:
 
 
 ## The collection to every client when it changed (absolute; a client on any map, since its panel shows it there too). M12c: the world
-## message: with the world's progress (the altar's tier, the boss defeated), sent when either changed.
+## message: with the world's progress (the altar's tier, the boss defeated), sent when either changed. 2-4a: and the surface's clock, sent at
+## each change of its phase (a client works out the hour between from the host's ticks).
 func _send_world() -> void:
 	var col: Collection = collection()
 	var progress: WorldProgress = world_progress()
 	var col_rev: int = col.revision if col != null else -1
 	var progress_rev: int = progress.revision if progress != null else -1
-	if col_rev == _collection_sent and progress_rev == _progress_sent:
+	if col_rev == _collection_sent and progress_rev == _progress_sent and day.phase() == _phase_sent:
 		return
 	_collection_sent = col_rev
 	_progress_sent = progress_rev
-	var payload: PackedByteArray = NetProtocol.encode_world(col, progress)
+	_phase_sent = day.phase()
+	var payload: PackedByteArray = NetProtocol.encode_world(col, progress, s.tick, day)
 	for peer: int in remote_peers():
 		s.send_tally(peer, payload)
 		collection_msgs_sent += 1
 
 
 ## A member who just arrived (welcome, map entry): the collection as it is now, after the snapshot that may be older. M12c: and the world's
-## progress (the world message).
+## progress (the world message), 2-4a: and the hour.
 func send_collection_snapshot(peer: int) -> void:
 	if collection() == null and world_progress() == null:
 		return
-	s.send_tally(peer, NetProtocol.encode_world(collection(), world_progress()))
+	s.send_tally(peer, NetProtocol.encode_world(collection(), world_progress(), s.tick, day))
 	collection_msgs_sent += 1
 
 
@@ -3132,7 +3251,7 @@ func _apply_loaded_combat() -> void:
 
 
 ## M13b: the rest of a saved world's state (offline Main._apply_loaded): the shop's clock, the prayers made (the next prayer's directions),
-## the deaths (the next death bag's draw).
+## the deaths (the next death bag's draw), 2-4a: the hour and the spread (a file from before them: the morning, its sources fresh).
 func _apply_loaded_rest() -> void:
 	if s.loaded == null:
 		return
@@ -3143,6 +3262,8 @@ func _apply_loaded_rest() -> void:
 	if prayer != null:
 		prayer.prayers = s.loaded.prayers
 	deaths = s.loaded.deaths
+	day.set_ticks(s.loaded.clock)
+	WorldSave.apply_spread(spread, s.loaded.spread)
 
 
 ## M13b: the world as a file now (WorldSave.Live of the host's maps and sims; Main writes it). `name` and `ticks` are Main's.
@@ -3160,10 +3281,12 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	live.prayers = prayer.prayers if prayer != null else 0
 	live.deaths = deaths
 	live.ticks = ticks
+	live.clock = day.ticks  # 2-4a: the hour and the spread went on here
+	live.spread = WorldSave.spread_record(spread)
 	if s.loaded != null:
-		live.clock = s.loaded.clock  # 2-3: a session runs no clock until 2-4; a solo world's hour is kept as it was, not reset to morning
-		live.spread = s.loaded.spread  # 2-3: nor a spread: a solo world's spread (its shrines' HP, its streams) is kept as it was
-		live.boss2 = s.loaded.boss2  # 2-3 (R77): nor the saint: its fight is written back as it was (whether it was beaten: the progress)
+		if spread == null:
+			live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
+		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session: its fight is written back as it was (whether it was beaten: the progress)
 		for map: int in s.loaded.maps:
 			if not live.maps.has(map):
 				live.maps[map] = s.loaded.maps[map]  # 2-3 (R75): nor a second dungeon: the solo world's is written back as it was mined

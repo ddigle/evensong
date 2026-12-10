@@ -132,7 +132,7 @@ extends RefCounted
 ##   --test-close-after=<ticks>   test only: press the window's close button after that many physics ticks (Main.request_close, the
 ##                                path a person's window close takes; Godot's --quit-after quits without it)
 ##   --test-lag-inventory         test only, a client with --net-lag: the host's inventory messages come half the round trip late too
-## 2-3 (offline; a session keeps the M1 evening and knife heretics until 2-4):
+## 2-3 (offline; 2-4a: --time, --test-heretic-kind and --spread-fast for a session's host too, a client has the host's):
 ##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
 ##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
@@ -147,6 +147,9 @@ extends RefCounted
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
+## 2-4a:
+##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
+##                                as it was generated or saved; a saved world keeps its spread as it was)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -269,8 +272,10 @@ var title: bool = false
 var time_pin: String = ""
 var time_start: int = -1
 var test_heretic_kinds: Array[Array] = []
-## 2-3: --spread-fast (Main.setup_spread).
+## 2-3: --spread-fast (WorldRules.make_spread).
 var spread_fast: bool = false
+## 2-4a: --test-no-spread (a session's host).
+var test_no_spread: bool = false
 ## 2-3: --dungeon2 (Main._apply_test_options).
 var dungeon2: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
@@ -522,6 +527,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
 			"spread-fast":
 				o.spread_fast = true
+			"test-no-spread":
+				o.test_no_spread = true
 			"dungeon2":
 				o.dungeon2 = true
 			"altar2":

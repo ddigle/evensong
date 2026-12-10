@@ -129,6 +129,12 @@ signal bot_shop(buy_entry: int, sell_slot: int, sell_all: bool)
 signal bot_tap
 ## M11c: a bot's `collection` this tick (K: Main opens or closes the panel on this machine).
 signal bot_collection
+## 2-4a: the corruption's spread just took tiles `cells` of the surface (a host: its spread's tick; a client: the edits that came): Main's HUD
+## says when it nears the light.
+signal spread_crept(cells: Array[Vector2i])
+## 2-4a: a tile of a heretic shrine on the local player's map broke (WorldData.PLACEABLE_SHRINE_BROKEN or PLACEABLE_ASH_SHRINE_BROKEN; the
+## host's edit, a client's as it comes): Main's HUD says whose corruption stops.
+signal shrine_broken(placeable: int)
 ## M13b (host): a client it had admitted left (Main writes the open world then: Config.SAVE_WHEN_CLIENT_LEAVES).
 signal client_left(slot: int)
 ## M13 review, test only (bot "close"): the window's close button, pressed by a bot (Main.request_close).
@@ -192,6 +198,9 @@ var local_budget: int = NetMember.OP_BUDGET_MAX
 ## its own into its player and the world's saved sims into its own (SessionHost._apply_loaded*).
 var character: CharacterSave.Sheet = null
 var loaded: WorldSave.Saved = null
+## 2-4a (Main sets it before start: its own, the one clock this machine's light, HUD and arenas read): the surface's clock. A host steps it and
+## sends it (the world message), a client sets it from there. null: a test's session without one.
+var day: DayClock = null
 
 ## The flows (net/session_host.gd, net/session_client.gd, net/session_bots.gd). host or client is
 ## null for the other role.
@@ -275,6 +284,13 @@ func local_map() -> int:
 	return local.map_id if local != null else Config.MAP_SURFACE
 
 
+## 2-4a: edit `e` was just applied to map `map` here (shrine_broken).
+func note_edit(e: EditLog.WorldEdit, map: int) -> void:
+	if map == local_map() and e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE \
+			and e.value in [WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]:
+		shrine_broken.emit(e.value)
+
+
 ## M3b: the world this machine shows: the local player's map's.
 func view_world() -> GameWorld:
 	var w: GameWorld = world_of(local_map())
@@ -321,6 +337,13 @@ func local_class() -> String:
 	if character != null and not character.class_id.is_empty():
 		return character.class_id
 	return options.class_id if not options.class_id.is_empty() else Config.DEFAULT_CLASS
+
+
+## 2-4a: the local player's look (NetProtocol.look_code): the saved character's colours, else --hair and --outfit (Main._apply_colors' rule).
+func local_look() -> int:
+	if character != null:
+		return NetProtocol.look_code(character.hair, character.outfit)
+	return NetProtocol.look_code(options.hair, options.outfit)
 
 
 # --- connection ------------------------------------------------------------------------------
@@ -443,6 +466,13 @@ func _rpc_hello(payload: PackedByteArray) -> void:
 func _rpc_sheet(payload: PackedByteArray) -> void:
 	if role == Role.HOST:
 		host.on_sheet(multiplayer.get_remote_sender_id(), payload)
+
+
+## Host (2-4a): a joiner's look, just before its hello (NetProtocol style). Named so it sorts after `_rpc_refused` (see `_rpc_vespers`).
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rpc_style(payload: PackedByteArray) -> void:
+	if role == Role.HOST:
+		host.on_style(multiplayer.get_remote_sender_id(), payload)
 
 
 ## Client: one chunk of the world snapshot (before the welcome).
@@ -607,6 +637,10 @@ func send_sheet(payload: PackedByteArray) -> void:
 	_rpc_sheet.rpc_id(1, payload)
 
 
+func send_style(payload: PackedByteArray) -> void:
+	_rpc_style.rpc_id(1, payload)
+
+
 func send_world(peer: int, payload: PackedByteArray) -> void:
 	_rpc_world.rpc_id(peer, payload)
 
@@ -753,14 +787,18 @@ func _exit_tree() -> void:
 # --- players ---------------------------------------------------------------------------------
 
 ## A player on map `map_id`. The host puts it into that map's world (it steps there); a client into the
-## world it shows, hidden unless it is on the client's own map (the client has no other map).
+## world it shows, hidden unless it is on the client's own map (the client has no other map). 2-4a: in its own colours (`look`:
+## NetProtocol.look_code).
 func add_member(slot: int, peer_id: int, class_id: String, pos: Vector2, facing: int,
-		map_id: int = Config.MAP_SURFACE) -> NetMember:
+		map_id: int = Config.MAP_SURFACE, look: int = 0) -> NetMember:
 	var w: GameWorld = view_world() if role == Role.CLIENT else world_of(map_id)
 	if w == null:
 		w = world
 	var m: NetMember = NetMember.create(w.data, w.entities, slot, peer_id, class_id, pos, facing)
 	m.map_id = map_id
+	m.look = look
+	if look != 0:
+		m.player.character.set_colors(NetProtocol.look_hair(look), NetProtocol.look_outfit(look))
 	m.player.skills_on = true  # M9c: the skill kit (the host's clock: SessionHost; a client draws the others' wards)
 	members[slot] = m
 	if role == Role.CLIENT and local != null:

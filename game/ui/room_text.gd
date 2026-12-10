@@ -4,11 +4,11 @@ extends RefCounted
 ## knows (the refusal's name and what it carries, the exit code, how far the join got), never the English log line. Also what a session
 ## does not have yet (MISSING).
 
-## What a solo world has and a session does not until the rest of stage 2-4 is in. The host writes the second dungeon's map, the saint, the
-## spread and the hour back as they were (SessionHost.live_world), but not the living heretics: other kinds and elites become knives
-## (WorldSave.apply_arena) and the second dungeon's are gone (a session has no arena there), for good. So the line says that too.
-## The 방 열기 screen shows it for a world played alone. Empty it ("") when sessions have them all.
-const MISSING: String = "같이 할 때는 아직 둘째 던전, 이단 종류, 오염 확산, 낮밤이 없습니다. 남은 이단은 단검 이단이 되거나 사라집니다."
+## What a solo world has and a session does not until the rest of stage 2-4 is in (2-4a brought the heretic kinds, the spread and the hour). The
+## host writes the second dungeon's map and the saint back as they were (SessionHost.live_world), but not the heretics living there: they are
+## gone (a session has no arena there), for good. So the line says that too.
+## The 방 열기 screen shows it for a world that has a second dungeon. Empty it ("") when sessions have it.
+const MISSING: String = "같이 할 때는 아직 둘째 던전이 없습니다. 둘째 던전에 남아 있던 이단은 사라집니다."
 
 const SAME_BUILD: String = "모두 같은 빌드여야 합니다. 같은 게임 파일을 받아 다시 켜세요."
 
@@ -49,8 +49,8 @@ static func refused(name: String, taken: PackedStringArray, class_id: String) ->
 	return "방과 말이 통하지 않습니다. " + SAME_BUILD  # class, bad_hello, bad_refusal: only another build sends or hears them
 
 
-## MISSING when `w` was played alone (it holds the second dungeon or the spread), else "".
+## MISSING when `w` was played alone (it holds the second dungeon; 2-4a: a session's own world has a spread too), else "".
 static func missing_in(w: WorldSave.Saved) -> String:
-	if w == null or not w.ok() or not (w.maps.has(Config.MAP_DUNGEON2) or w.spread != null):
+	if w == null or not w.ok() or not w.maps.has(Config.MAP_DUNGEON2):
 		return ""
 	return MISSING

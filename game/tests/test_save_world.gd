@@ -906,7 +906,7 @@ func _check_golden() -> void:
 
 
 ## 2-3: the surface's clock and the heretics' kinds and elites go into the file and come back; an arena that keeps kinds off (a session's
-## host until 2-4) takes every heretic as a knife within the knife's HP.
+## host before 2-4a) takes every heretic as a knife within the knife's HP.
 func _check_clock_and_kinds() -> void:
 	var r: Rig = Rig.fresh(SEED)
 	var a: Arena = r.arenas[Config.MAP_SURFACE]
@@ -934,9 +934,31 @@ func _check_clock_and_kinds() -> void:
 	var knives: bool = not off.heretics.is_empty()
 	for h: HereticSim in off.heretics:
 		knives = knives and h.kind == HereticSim.KNIFE and not h.elite and h.hp <= Config.HERETIC_HP
-	check(knives, "kinds off (a session's host): every heretic a knife within the knife's HP")
+	check(knives, "kinds off (a bare arena): every heretic a knife within the knife's HP")
 	l.clock = 0
 	check_eq(WorldSave.read(WorldSave.capture(l)).clock, 0, "the morning saves as the morning")
+	# 2-4a: a heretic past its kind's HP (a file from before a kind's HP was tuned down, a kind fitted to the knife) comes back at its kind's
+	# full HP, noted; a host's batch with it then reads on a client (its decoder refuses the whole batch for one past it).
+	priest.hp = priest.max_hp() + 4
+	var over: WorldSave.Saved = WorldSave.read(WorldSave.capture(l))
+	check(over.ok() and "; ".join(over.fitted).contains("heretic %d's HP %d cut to its kind's %d" % [priest.id, priest.hp, priest.max_hp()]),
+		"a heretic's HP past its kind's is fitted, noted: %s %s" % [over.error, "; ".join(over.fitted)])
+	if not over.ok():
+		return
+	var rec: WorldSave.ArenaRecord = over.arenas[Config.MAP_SURFACE]
+	for h: WorldSave.HereticRecord in rec.heretics:
+		h.hp = HereticSim.max_hp_of(h.kind, h.elite) + 4  # every record past it, however it came: apply_arena fits it too
+	var host: Arena = Rig.on_maps(over.maps, SEED).arenas[Config.MAP_SURFACE]
+	host.kinds_on = true
+	WorldSave.apply_arena(host, rec)
+	var fits: bool = not host.heretics.is_empty()
+	for h: HereticSim in host.heretics:
+		fits = fits and h.hp == h.max_hp()
+	check(fits, "a kinds-on arena (offline, a host) takes no heretic past its kind's HP")
+	var batch: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(NetProtocol.encode_enemies(1, Config.MAP_SURFACE, host.shrine_hp_now(),
+		host.enemy_states(1)))
+	check(batch.ok and batch.enemies.size() == host.heretics.size(), "a client reads the host's batch of them (%s, %d of %d)" % [batch.ok,
+		batch.enemies.size(), host.heretics.size()])
 
 
 ## A fight under way when the world was saved comes back as the map emptying leaves it (BossFight.reset): the boss asleep at home with

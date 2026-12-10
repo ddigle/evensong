@@ -1,7 +1,7 @@
 class_name CorruptionSpread
 extends RefCounted
-## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 (the corruption's slow spread)"; offline only until 2-4): corruption
-## creeping over the surface from its sources, one tile at a time.
+## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 (the corruption's slow spread)"; 2-4a: in a
+## session the host's, SessionHost._step_spread): corruption creeping over the surface from its sources, one tile at a time.
 ##
 ## The sources (`sources`): the surface round the dungeon entrance (Kind.ENTRANCE, its land CORRUPTION = ENTRANCE_ZONE), active while the
 ## dungeon's heretic shrine stands (DungeonGen.shrine_rect: breaking it stops the entrance), and the small heretic shrine of each ash zone
@@ -329,7 +329,7 @@ static func _nearest_far_sq(v: int, reach: int, centre: float) -> float:
 
 ## ○ §3.7 "희귀 생물 구역에도 번지지 않음": whether tile `c` lies in the square the rare zone's site keeps clear of ash (its radius +
 ## Config.RARE_ZONE_ASH_CLEARANCE_TILES from its middle, Chebyshev: RareZone.site_ok), so the zone, placed again from the map on every load,
-## stays where it is (no zone yet: false; Main.setup_spread places it before the first spread).
+## stays where it is (no zone yet: false; WorldRules.place_spread places it before the first spread).
 static func in_rare_zone(d: WorldData, c: Vector2i) -> bool:
 	var z: RareZone = d.rare_zone
 	if z == null:

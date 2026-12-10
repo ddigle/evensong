@@ -101,6 +101,10 @@ extends RefCounted
 ## first inventory message (with what the player has seen) is the character as it counts from then on, and Main writes it from there. A
 ## refusal says what it carries: class_taken the classes taken (and so the free ones), character why the host would not take it; both go
 ## to the console in one line for the person at this machine.
+##
+## 2-4a: this player's colours go just before its hello (the style message), everyone's come with the player infos. The world message says the
+## surface's hour at a host tick: NetSession.day runs on from it by the host's time (_run_clock; Main shows it). Tiles the corruption took (edits)
+## shimmer and NetSession.spread_crept tells them, a tick's together.
 
 ## IMPL (the log only): so many edits between two ticks get a line each (a paladin's whole channel: 29 tiles, two edits each); the rest, the
 ## altar's raise to tier 2 with its hundreds, share one (_log_unlisted): a line hashes the map, and all of them would stop the screen.
@@ -177,6 +181,16 @@ var wild_msgs: int = 0
 ## M12c: the world's progress as this client has it (the host's; one object for the session), and the tier changes it took.
 var progress: WorldProgress
 var tier_changes: int = 0
+## 2-4a: the surface's hour as the last world message had it (null: none came yet).
+var hour: NetProtocol.WorldState = null
+## 2-4a: the tiles the corruption took since the last tick, and how many in all; the process frame the world was hashed in last for an edit's
+## log line, and the edits in that frame (altar2's raise sends hundreds at once).
+var crept: Array[Vector2i] = []
+var crept_tiles: int = 0
+## 2-4a: the surface's seed-made ash zones (SurfaceGen.ash_zones_of: each surface the host sends is asked for them; made once a session).
+var _ash_centres: Array[Vector3i] = []
+## 2-4a: the small shrines' HP when the host was lost (NetCombat.ash_hp: Main._go_offline_combat plays on with them).
+var ash_hp: Dictionary[Vector2i, int] = {}
 ## M13 review (begin_leave): leaving (a LEAVE request queued or sent), its frame's seq (0 = not numbered yet), ticks since it began, and
 ## how it ended ("confirmed": the host's inventory message for it came; "unconfirmed": Config.NET_LEAVE_WAIT_TICKS ran out; "host gone").
 var leaving: bool = false
@@ -200,6 +214,7 @@ func on_opened() -> void:
 		var sheet: PackedByteArray = NetProtocol.encode_sheet(s.character)
 		s.send_sheet(sheet)
 		s.log_event("character", "name=%s %s sheet_bytes=%d" % [s.character.name, s.character.describe(), sheet.size()])
+	s.send_style(NetProtocol.encode_style(s.local_look()))  # 2-4a: before the hello too
 	s.send_hello(NetProtocol.encode_hello(NetProtocol.class_index(s.local_class())))
 
 
@@ -299,12 +314,15 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.edit_log.base = w.edit_position
 	# Diagnostic only: would this machine's generator have made the host's seed world? (The seed
 	# comes with the snapshot.)
-	s.generator_hash = SurfaceGen.generate(data.world_seed, data.size, Village.present(data)).content_hash()
+	var made: WorldData = SurfaceGen.generate(data.world_seed, data.size, Village.present(data))
+	s.generator_hash = made.content_hash()
+	_ash_centres = made.ash_centres  # 2-4a
+	data.ash_centres = _ash_centres
 	host_generator_hash = w.generator_md5.hex_encode()
 	generator_match = s.generator_hash == host_generator_hash
 	for info: NetProtocol.PlayerInfo in w.players:
 		var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-			info.state.facing, info.state.map)
+			info.state.facing, info.state.map, info.look)
 		if info.state.slot == w.slot:
 			s.local = m
 		else:
@@ -397,8 +415,12 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	_keep_progress(data)  # M12c: before the world is built
 	w.load_data(data)
 	_keep_collection(data)  # M11c
+	crept.clear()
 	if e.map == Config.MAP_SURFACE:
 		w.show_rare_zone()
+		data.ash_centres = _ash_centres  # 2-4a
+		if w.lighting != null:
+			w.lighting.daylight_shown = -1.0  # its torches are new ones: shown the hour again (Main._show_daylight)
 	s.edit_logs.erase(old)
 	s.edit_logs.erase(e.map)
 	s.log_for(e.map).base = e.edit_position
@@ -494,7 +516,7 @@ func on_joined(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
-		info.state.facing, info.state.map)
+		info.state.facing, info.state.map, info.look)
 	_as_remote(m, info.state)
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
 	if combat != null:
@@ -544,10 +566,16 @@ func on_edit(payload: PackedByteArray) -> void:
 	if index != log.size():
 		s.bad_messages += 1
 	# M5c: a corrupted tile made clean is purified ground: it flashes here as on the host (world/purify_view.gd).
-	var purifies: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION and edit.value == 0 \
-		and Purify.is_corrupted(w.data, edit.cell)
+	var corrupted: bool = edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION and Purify.is_corrupted(w.data, edit.cell)
+	var purifies: bool = corrupted and edit.value == 0
+	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
+		and edit.value != 0 and not corrupted
 	if w.apply_edit(edit):
 		log.append(edit)
+		s.note_edit(edit, map)
+		if creeps:
+			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
+			crept_tiles += 1
 		if purifies and w.purify_view != null:
 			w.purify_view.flash([edit.cell] as Array[Vector2i])
 			purify_flashes += 1
@@ -566,6 +594,26 @@ func _log_unlisted() -> void:
 	if unlisted > 0 and w != null and w.data != null:
 		s.log_event("edits", "unlisted=%d map=%d index=%d world=%s" % [unlisted, s.local_map(), s.log_for(s.local_map()).size() - 1,
 			w.data.content_hash().left(12)])
+
+
+## 2-4a: the tiles the corruption took since the last tick shimmer (the offline spread's, Main.step_spread), and Main hears of them.
+func _show_crept() -> void:
+	if crept.is_empty():
+		return
+	var cells: Array[Vector2i] = crept
+	crept = []
+	var w: GameWorld = s.view_world()
+	if w != null and w.purify_view != null:
+		w.purify_view.creep(cells)
+	s.spread_crept.emit(cells)
+
+
+## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour.
+func _run_clock() -> void:
+	if s.day == null or hour == null:
+		return
+	s.day.pinned = hour.pinned
+	s.day.set_ticks(hour.clock + (0 if hour.pinned else host_now() - hour.tick))
 
 
 ## The own inventory as the host has it after frame `ack`; hotbar selections the host has not handled
@@ -685,6 +733,8 @@ func tick(action: NetBot.Action) -> void:
 	# same copy, _send_skills).
 	_run_skills_copy(me)
 	prayer_net.tick(s, host_now())  # M10b: the prayer's ages, the meditations, every player's zeal
+	_run_clock()  # 2-4a
+	_show_crept()
 	var f: NetProtocol.InputFrame = me.make_frame(action.dir, action.mouse, action.aiming, action.use_pressed,
 		action.use_held, action.dash, action.interact, action.skill, action.skill_slot)  # M9c: the keys 2 3 R too
 	SessionHost.note_pick(s, f)  # M9 review: the ally this machine's ring showed goes with a SKILL / THROW
@@ -771,6 +821,9 @@ func drop_combat() -> void:
 		combat_view.get_parent().remove_child(combat_view)
 		combat_view.free()
 	combat_view = null
+	if combat != null:
+		combat.clear_pools()  # 2-4a: the pools went with them, and the shrines stand as they were
+		ash_hp = combat.ash_hp
 	combat = null
 
 
@@ -950,6 +1003,9 @@ func on_tally(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	tally_msgs += 1
+	if hour == null or c.tick >= hour.tick:
+		hour = c  # 2-4a: the surface's clock
+		_run_clock()
 	collection.take_state(c.bits, c.kills)
 	var at: int = collection.count()
 	var fresh: Array[StringName] = collection.take_fresh()
@@ -961,6 +1017,10 @@ func on_tally(payload: PackedByteArray) -> void:
 		progress.boss_defeated = c.defeated
 		progress.revision += 1
 		s.log_event("progress", "boss_defeated=%s" % c.defeated)
+	if c.saint_defeated != progress.boss2_defeated:
+		progress.boss2_defeated = c.saint_defeated  # 2-4a: the second entrance's corruption stops (CorruptionSpread.active)
+		progress.revision += 1
+		s.log_event("progress", "boss2_defeated=%s" % c.saint_defeated)
 	if c.tier != progress.altar_tier:
 		var raised: bool = c.tier > progress.altar_tier
 		progress.altar_tier = c.tier

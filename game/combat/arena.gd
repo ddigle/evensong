@@ -14,7 +14,9 @@ extends RefCounted
 ##
 ## M4b (sessions): the host keeps one arena per map (net/session_host.gd) and steps the ones with players
 ## on them; `now` is the host tick (set by the host each tick) and, with `logging` on, every shot let go or
-## stopped and every hit on a heretic is recorded (shot_events, hits) for the host to send and log. A client
+## stopped and every hit on a heretic is recorded (shot_events, hits) for the host to send and log. 2-4a: the
+## heretics' bolts, bottles, fires, pools and the small shrines' HP too. Recording never draws a random number
+## or takes an id: an arena that logs plays as one that does not. A client
 ## draws a mirror arena (Arena.mirror: data only, never stepped) filled from the host's enemy batches and
 ## shot events (net/net_combat.gd).
 ##
@@ -160,9 +162,9 @@ class Hit:
 ## M9a: what a skill shows for a moment where it worked (display only, CombatView): the taunt's ring around the paladin, the
 ## ground slam's ring around the miner, the heal's sparks over the healed ally. M9b: the oath's ring, the holy burst's ring, the
 ## arrow rain's and the rockfall's rings where they landed, and the melee weapon skills' arcs (CRUSH, HEAVY, SWEEP: `aim`,
-## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, offline: only with kinds_on, so a
-## session never sends them): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
-## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75 (the same: offline only):
+## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, only with
+## kinds_on): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
+## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,
@@ -201,6 +203,8 @@ class Fire:
 	var interval: int = 1
 	var damage: int = 0
 	var hits: int = 0
+	## 2-4a: the host tick it was made on (a late client gets it as made: NetProtocol.ground_of).
+	var born: int = 0
 	## 2-3 (● R77): a pool of boss 2's fight (its scatter's, its called bloated ones'): counted for its cap, gone with the fight.
 	var saint: bool = false
 
@@ -283,7 +287,7 @@ var _pool_next: Dictionary[int, int] = {}
 ## Spawning on / off (tests; the offline game keeps it on).
 var spawning: bool = true
 ## M4b: the host tick (the session sets it), recording on, the records since the session last took them,
-## and how many heretics started an attack in the last step (the host sends that map's batch at once).
+## and how many heretics started an attack in the last step (the host sends that map's batch at once; 2-4a: or ended a charge).
 var now: int = 0
 var logging: bool = false
 var shot_events: Array[NetProtocol.ShotEvent] = []
@@ -318,10 +322,10 @@ var herd: Creatures = null
 var _no_creatures: Array[CreatureSim] = []
 ## M12a: the boss fight on this map (null: none; offline the first dungeon's).
 var boss: BossFight = null
-## 2-3 (offline: Main turns it on for its arenas; a session's host leaves it off until 2-4, so its heretics stay the M4 knives under the
-## constant evening): the heretic kinds and elites in the spawns (Config.HERETIC_MIX), the surface's night by `day` (the surface's clock,
-## Main's: twice the heretics, spawns away from the ash zones too, elites) and the elites' drops. `kind_seed`: the world seed's part of a
-## spawn's kind and elite roll (setup; no random stream: by day the spawn stream stays as it was).
+## 2-3 (on in every arena that is played, offline or 2-4a a host's: WorldRules.setup_arena): the heretic kinds and elites in the spawns
+## (Config.HERETIC_MIX), the surface's night by `day` (the surface's clock: twice the heretics, spawns away from the ash zones too, elites)
+## and the elites' drops. `kind_seed`: the world seed's part of a spawn's kind and elite roll (setup; no random stream: by day the spawn
+## stream stays as it was).
 var kinds_on: bool = false
 var day: DayClock = null
 var kind_seed: int = 0
@@ -338,14 +342,14 @@ var spits: Array[BossFight.Bolt] = []
 var pools: Array[Fire] = []
 var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
-## outside step()).
+## outside step()) or for the caller that leaves the map idle (take_drops_due).
 var drops_due: Array[EditLog.WorldEdit] = []
 ## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
 var _deep_done: bool = false
-## 2-3 (offline: Main sets it on the surface's arena; a session's host leaves it null until 2-4, so a solo world's shrines stand inert there):
-## the corruption spread (world/corruption_spread.gd). Its small heretic shrines take blows like the dungeon's shrine (a swing's arc, a melee
+## 2-3 (the surface's arena, offline and 2-4a a host's: WorldRules.setup_arena; null: none, its shrines stand inert): the corruption spread
+## (world/corruption_spread.gd). Its small heretic shrines take blows like the dungeon's shrine (a swing's arc, a melee
 ## weapon skill's arc, a shot stops on one) and break into WorldData.PLACEABLE_ASH_SHRINE_BROKEN (damage_ash_shrine's edits).
 var spread: CorruptionSpread = null
 
@@ -432,10 +436,10 @@ func sync_world() -> bool:
 	return true
 
 
-## 2-3 (offline): the spread just took `cells` (Main.step_spread, its edits applied). When the arena was in step with the world before them
-## (the same altar and tier, and the corruption then = now less these tiles: nothing purified meanwhile), the spawn tiles near them go into
-## spawn_cells in order, the list surface_spawn_cells would build again (corruption only grew), without that full rebuild (it reads every
-## corrupted tile: about 17 ms at 2,000 of them, every spread tick). Otherwise nothing: sync_world rebuilds at the next step as before.
+## 2-3: the spread just took `cells` (Main.step_spread, SessionHost._step_spread; its edits applied). When the arena was in step with the
+## world before them (the same altar and tier, and the corruption then = now less these tiles: nothing purified meanwhile), the spawn tiles
+## near them go into spawn_cells in order, the list surface_spawn_cells would build again (corruption only grew), without that full rebuild (it
+## reads every corrupted tile: about 17 ms at 2,000 of them, every spread tick). Otherwise nothing: sync_world rebuilds at the next step.
 func spread_added(cells: Array[Vector2i]) -> void:
 	if map_id != Config.MAP_SURFACE or data == null or cells.is_empty():
 		return
@@ -540,10 +544,7 @@ func in_light(pos: Vector2) -> bool:
 ## One tick after `players` (the players on this map, in a fixed order) have stepped. Returns the world
 ## edits it made (the caller applies them before anything else reads the world).
 func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
-	var edits: Array[EditLog.WorldEdit] = []
-	if not drops_due.is_empty():
-		edits.append_array(drops_due)  # 2-3: the elites killed since the last step
-		drops_due.clear()
+	var edits: Array[EditLog.WorldEdit] = take_drops_due()  # 2-3: the elites killed since the last step
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
@@ -594,6 +595,14 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			spawn_timer = 0
 			try_spawn(players)
 	return edits
+
+
+## 2-4a: the drops of the elites killed since the last step (drops_due), handed over once for the caller to apply: step() starts with them; a
+## caller about to leave the arena idle (nobody on its map) takes them itself, or a kill on the tick its last player left would drop nothing.
+func take_drops_due() -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = drops_due
+	drops_due = []
+	return out
 
 
 ## M4-fix: a tick this arena is not stepped (nobody on its map). The first one after it was stepped
@@ -2176,12 +2185,39 @@ func shrine_hp_now() -> int:
 ## M4b: anything fighting on this map (a heretic not idle at home, a shot in flight): the traffic counts
 ## it as a fight.
 func fighting() -> bool:
-	if not shots.is_empty() or not flasks.is_empty() or not splashes.is_empty() or not strikes.is_empty() or not zones.is_empty():
+	if not shots.is_empty() or not flasks.is_empty() or not splashes.is_empty() or not strikes.is_empty() or not zones.is_empty() \
+			or foe_things():
 		return true
 	for h: HereticSim in heretics:
 		if h.state != HereticSim.State.IDLE or h.walking:
 			return true
 	return boss != null and boss.fighting()
+
+
+## 2-4a: a heretics' thing in the air or on the ground (a bolt, a spit, a firebomb's bottle, burning ground, a corruption pool).
+func foe_things() -> bool:
+	return not (bolts.is_empty() and spits.is_empty() and bombs.is_empty() and fires.is_empty() and pools.is_empty())
+
+
+## 2-4a: what a client that comes to this map now has to be told of the heretics' things, each with its original start: the ground first (a
+## full message keeps the first 255 events), then the bolts, spits and bottles in the air, then every small shrine standing hurt.
+func foe_snapshot_events(tick: int) -> Array[NetProtocol.ShotEvent]:
+	var out: Array[NetProtocol.ShotEvent] = []
+	for fire: Fire in fires:
+		out.append(NetProtocol.ground_of(fire, NetProtocol.Ground.FIRE))
+	for pool: Fire in pools:
+		out.append(NetProtocol.ground_of(pool, NetProtocol.Ground.POOL))
+	for b: BossFight.Bolt in bolts:
+		out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT))
+	for b: BossFight.Bolt in spits:
+		out.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))
+	for f: Flask in bombs:
+		out.append(NetProtocol.foe_bomb_of(f))
+	if _spreading():
+		for i: int in spread.standing_shrines():
+			if spread.sources[i].hp < Config.ASH_SHRINE_HP:
+				out.append(NetProtocol.ash_shrine_of(spread.sources[i], tick))
+	return out
 
 
 # --- the shrine ----------------------------------------------------------------------------------
@@ -2205,7 +2241,7 @@ func damage_shrine(amount: int) -> Array[EditLog.WorldEdit]:
 	return edits
 
 
-## 2-3: this map has the corruption spread's shrines to hit (offline Main's surface arena; `spread` on this map's data).
+## 2-3: this map has the corruption spread's shrines to hit (`spread` on this map's data).
 func _spreading() -> bool:
 	return spread != null and spread.data == data
 
@@ -2218,6 +2254,8 @@ func damage_ash_shrine(i: int, amount: int) -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = spread.damage(i, amount)
 	if spread.stat("shrine_hits") > before:
 		count("ash_shrine_hits")
+		if logging and edits.is_empty():
+			shot_events.append(NetProtocol.ash_shrine_of(spread.sources[i], now))  # 2-4a: still standing (its break goes out as the edits)
 	if not edits.is_empty():
 		count("ash_shrine_broken")
 	return edits
@@ -2246,7 +2284,7 @@ func spawns_now() -> bool:
 	return not spawn_cells.is_empty() or night_now()  # 2-3: the night comes away from the ash zones too
 
 
-## 2-3 (● gameplay-design §9 R70): the surface's night (its arenas with kinds on and the surface's clock; a session's host: never).
+## 2-3 (● gameplay-design §9 R70): the surface's night (its arenas with kinds on and the surface's clock).
 func night_now() -> bool:
 	return kinds_on and day != null and map_id == Config.MAP_SURFACE and day.night()
 
@@ -2557,7 +2595,7 @@ static func cells_under(box: Rect2) -> Array[Vector2i]:
 	return out
 
 
-# --- 2-3: the heretic kinds (● gameplay-design §9 R70; Config.HERETIC_KINDS; offline: kinds_on) ------------------------------------
+# --- 2-3: the heretic kinds (● gameplay-design §9 R70; Config.HERETIC_KINDS; kinds_on) ------------------------------------
 
 ## 2-3: heretic `h` (not a knife) has target `t` (up, in sight, outside the light): the crossbow and the firebomb keep their distance band
 ## (back off nearer than keep_min_px, close in farther than keep_max_px, attack between: cornered, they attack anyway), the flagellant
@@ -2704,7 +2742,10 @@ func _move_away(h: HereticSim, from: Vector2) -> bool:
 
 ## 2-3: the crossbow lets a bolt go from its body point along its locked aim.
 func _shoot_bolt(h: HereticSim) -> void:
-	bolts.append(_bolt_of(h, h.attack_dir))
+	var b: BossFight.Bolt = _bolt_of(h, h.attack_dir)
+	bolts.append(b)
+	if logging:
+		shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.BOLT))  # 2-4a
 	count("bolts")
 
 
@@ -2712,7 +2753,10 @@ func _shoot_bolt(h: HereticSim) -> void:
 func _spit(h: HereticSim) -> void:
 	var n: int = maxi(h.num_i("elite_shots"), 1) if h.elite else 1
 	for i: int in n:
-		spits.append(_bolt_of(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0))))
+		var b: BossFight.Bolt = _bolt_of(h, h.attack_dir.rotated(deg_to_rad(h.num("elite_spread_deg")) * (i - (n - 1) / 2.0)))
+		spits.append(b)
+		if logging:
+			shot_events.append(NetProtocol.foe_bolt_of(b, NetProtocol.FoeShot.SPIT))  # 2-4a
 		count("spits")
 
 
@@ -2762,8 +2806,11 @@ func add_pool(at: Vector2, radius: float, ticks: int, interval: int, damage: int
 	pool.damage = damage
 	pool.age = 1
 	pool.ticks = ticks + 1
+	pool.born = now
 	pool.saint = saint
 	pools.append(pool)
+	if logging:
+		shot_events.append(NetProtocol.ground_of(pool, NetProtocol.Ground.POOL))  # 2-4a
 	_sync_pools()
 	count("pools")
 	return true
@@ -2779,12 +2826,20 @@ func saint_pools() -> int:
 
 ## 2-3: boss 2's fight is over: its pools are gone (no clean light: nobody cleansed them), any other pool lies on.
 func clear_saint_pools() -> void:
+	if logging:
+		for gone: Fire in pools:
+			if gone.saint:
+				shot_events.append(NetProtocol.ground_end_of(gone, now))  # 2-4a
 	pools.assign(pools.filter(func(pool: Fire) -> bool: return not pool.saint))
 	_sync_pools()
 
 
 ## 2-3: the spits in the air of the roots with ids `ids` are gone (boss 2's, with the roots it called).
 func drop_spits(ids: Array[int]) -> void:
+	if logging:
+		for gone: BossFight.Bolt in spits:
+			if ids.has(gone.shooter):
+				shot_events.append(NetProtocol.foe_bolt_end_of(gone, now))  # 2-4a
 	spits.assign(spits.filter(func(b: BossFight.Bolt) -> bool: return not ids.has(b.shooter)))
 
 
@@ -2812,6 +2867,8 @@ func _clear_pools(gone: Callable, owner: int) -> int:
 	for pool: Fire in pools:
 		if gone.call(pool):
 			add_burst(BurstKind.POOL_CLEAN, pool.pos, pool.radius, 0, owner)
+			if logging:
+				shot_events.append(NetProtocol.ground_end_of(pool, now))  # 2-4a
 		else:
 			left.append(pool)
 	var n: int = pools.size() - left.size()
@@ -2863,6 +2920,8 @@ func _throw_bomb(h: HereticSim, at: Vector2) -> void:
 	f.born = now
 	f.grade = h.num_i("damage")
 	bombs.append(f)
+	if logging:
+		shot_events.append(NetProtocol.foe_bomb_of(f))  # 2-4a
 	count("bombs")
 
 
@@ -2912,8 +2971,11 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 
 
 ## 2-3: a flagellant's charge ends: an elite with a charge left (`again`: not into a wall) crouches again, shorter (elite_gap ticks),
-## aimed anew at its target among `players` if it still has one; otherwise back to the chase with its cooldown.
+## aimed anew at its target among `players` if it still has one; otherwise back to the chase with its cooldown. 2-4a: counted in
+## attacks_started, so a host's batch goes out at once (the one place an attack's ticks or aim turn inside it, and where a client that draws
+## the run ahead of its data has to stop).
 func _end_charge(h: HereticSim, again: bool, players: Array[Player]) -> void:
+	attacks_started += 1
 	h.walking = false
 	h.charge_px = 0.0
 	h.charge_passed.clear()
@@ -3052,6 +3114,8 @@ func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 	for fire: Fire in fires:
 		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.line_clear(data, at, fire.pos):
 			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
+			if logging:
+				shot_events.append(NetProtocol.ground_end_of(fire, now))  # 2-4a
 			n += 1
 		else:
 			left.append(fire)
@@ -3063,7 +3127,7 @@ func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 ## 2-3: one tick of the bolts, the firebombs' flasks and the burning ground.
 func _step_kind_fx(players: Array[Player]) -> void:
 	_pool_clock += 1
-	if bolts.is_empty() and bombs.is_empty() and fires.is_empty() and spits.is_empty() and pools.is_empty():
+	if not foe_things():
 		return
 	bolts = _step_bolts(bolts, players)
 	spits = _step_bolts(spits, players)  # R75
@@ -3176,6 +3240,8 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 func _stop_bolt(b: BossFight.Bolt, why: String) -> void:
 	b.done = true
 	b.stopped_by = why
+	if logging:
+		shot_events.append(NetProtocol.foe_bolt_end_of(b, now))  # 2-4a
 	count("bolt_" + why)
 
 
@@ -3200,7 +3266,10 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	f.done = true
 	f.pos = at
 	var feet: Vector2 = at + Vector2(0.0, Config.FEET_HEIGHT / 2.0)  # the body point back to the ground
-	if not Config.HERETIC_ENTERS_LIGHT and in_light(feet):
+	var lit: bool = not Config.HERETIC_ENTERS_LIGHT and in_light(feet)
+	if logging:
+		shot_events.append(NetProtocol.foe_bomb_end_of(f, now, lit))  # 2-4a: then the fire it leaves
+	if lit:
 		count("bombs_fizzled")
 		return
 	var k: StringName = HereticSim.FIREBOMB
@@ -3212,7 +3281,10 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 	fire.ticks = roundi(HereticSim.kind_num(k, "fire_ticks"))
 	fire.interval = roundi(HereticSim.kind_num(k, "fire_interval"))
 	fire.damage = f.grade
+	fire.born = now
 	fires.append(fire)
+	if logging:
+		shot_events.append(NetProtocol.ground_of(fire, NetProtocol.Ground.FIRE))  # 2-4a
 	count("fires")
 
 

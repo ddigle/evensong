@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## room kept for boss 2; the first dungeon's bytes are test_dungeon's), its entrance on the surface's far side (placed by the offline game, sealed
 ## until the altar's tier 1, then a way down and a spread source), the world file (from format 4 on; a format 3 file and the format 1 fixture open and
 ## get a fresh one), the corrupted (the hounds' pack and lunge, the bloated's burst and pool, the root's spit, the miner's dig, the elites) and
-## what clears a pool. A session has neither the map nor the kinds (MAP_COUNT, protocol v17).
+## what clears a pool. A session has not the map (MAP_COUNT).
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -608,7 +608,7 @@ func _check_art_seam() -> void:
 
 ## A session: two maps, no second dungeon, the protocol as it was; its host writes the solo world's second dungeon back.
 func _check_session() -> void:
-	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == 17, "a session has two maps, protocol v17")
+	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == WIRE_VERSION, "a session has two maps")
 	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
 	var live: WorldSave.Live = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED).live()

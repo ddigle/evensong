@@ -293,8 +293,8 @@ func _check_effects_codec() -> void:
 	info.state = states[2]
 	var ib: PackedByteArray = NetProtocol.encode_info(info)
 	var ib_back: NetProtocol.PlayerInfo = NetProtocol.decode_info(ib)
-	check(ib.size() == 41 and ib_back != null and ib_back.state.same_as(states[2]) and NetProtocol.info_size_at(ib, 0) == 41,
-		"an info with effects is 41 B and round trips (a late joiner sees them)")
+	check(ib.size() == 42 and ib_back != null and ib_back.state.same_as(states[2]) and NetProtocol.info_size_at(ib, 0) == 42,
+		"an info with effects is 42 B and round trips (a late joiner sees them)")
 	var me: NetProtocol.MapEntry = NetProtocol.MapEntry.new()
 	me.map = Config.MAP_DUNGEON
 	me.packed_size = 300

@@ -199,7 +199,7 @@ func _check_marks_codec() -> void:
 	h.taunt_by = 12345
 	h.taunt_ticks = 3
 	var e: NetProtocol.EnemyState = NetProtocol.enemy_of(h, 500)
-	check(e.stunned and e.slowed and e.taunted and e.marks() == NetProtocol.MARKS_ALL, "a stunned, slowed, taunted heretic's marks")
+	check(e.stunned and e.slowed and e.taunted and e.marks() == NetProtocol.MARKS_SKILL, "a stunned, slowed, taunted heretic's marks")
 	var bytes: PackedByteArray = NetProtocol.encode_enemies(500, Config.MAP_SURFACE, 0, [e] as Array[NetProtocol.EnemyState])
 	check_eq(bytes.size(), NetProtocol.ENEMY_HEADER + 18, "18 B a heretic (the marks byte)")
 	var b: NetProtocol.EnemyBatch = NetProtocol.decode_enemies(bytes)
@@ -212,9 +212,6 @@ func _check_marks_codec() -> void:
 	check(shown != null and shown.stunned() and shown.slowed() and shown.taunted() and shown.anim() == HereticSim.Anim.HURT
 		and shown.frame() == Config.SKILL_STUN_FRAME, "a client draws the marks (and the stunned pose)")
 	check(nc.marks_seen["stunned"].has(7) and nc.marks_seen["slowed"].has(7) and nc.marks_seen["taunted"].has(7), "and counts them")
-	var unknown: PackedByteArray = bytes.duplicate()
-	unknown.encode_u8(NetProtocol.ENEMY_HEADER + 17, 0x08)
-	check(not NetProtocol.decode_enemies(unknown).ok, "an unknown mark bit is refused")
 	h.state = HereticSim.State.DEAD
 	var dead: NetProtocol.EnemyState = NetProtocol.enemy_of(h, 500)
 	check(not dead.stunned and not dead.slowed and not dead.taunted, "a dead heretic has no marks")

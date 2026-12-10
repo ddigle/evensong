@@ -136,6 +136,33 @@ static func fields_of(data: WorldData) -> Dictionary:
 		"ripe": ripe, "wet": wet}
 
 
+## 2-4a: the surface's clock as this machine has it: its ticks and phase, and `at` the host tick it is of (a client: the one it works out), so
+## two machines' results written at other moments compare by ticks - at.
+static func clock_of(s: NetSession) -> Dictionary:
+	if s.day == null:
+		return {}
+	return {"ticks": s.day.ticks, "phase": DayClock.PHASE_NAMES[s.day.phase()], "at": s.client.host_now() if s.client != null else s.tick}
+
+
+## 2-4a: every player's body colours as drawn on this machine, by slot (NetProtocol.look_code).
+static func looks_of(s: NetSession) -> Dictionary:
+	var out: Dictionary = {}
+	for slot: int in sorted_slots(s.members):
+		var c: Character = s.members[slot].player.character
+		out[str(slot)] = NetProtocol.look_code(c.hair_color, c.outfit_color)
+	return out
+
+
+## 2-4a: the small shrines' hit points by tile ("x,y"; a broken one 0) as `spread` has them (null: none known here).
+static func shrines_of(spread: CorruptionSpread) -> Dictionary:
+	var out: Dictionary = {}
+	if spread != null:
+		for src: CorruptionSpread.Source in spread.sources:
+			if src.kind == CorruptionSpread.Kind.SHRINE:
+				out["%d,%d" % [src.rect.position.x, src.rect.position.y]] = src.hp if spread.tile_standing(src) else 0
+	return out
+
+
 static func build(s: NetSession, reason: String) -> Dictionary:
 	var players: Array = []
 	var gates: Dictionary = {}
@@ -187,6 +214,8 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		"prediction": {}, "refused": "", "stale_batches": 0, "interp_samples": 0, "interp_starved": 0, "clock_resyncs": 0,
 		"join_ms": -1.0, "world_build_ms": -1.0, "snapshot_bytes": 0, "snapshot_raw": 0, "snapshot_chunks": 0,
 		"host_generator_hash": "", "generator_match": false,
+		# 2-4a: the hour, the looks, the small shrines, the heretic kinds and the heretics' events that were there (the host) or came (a client).
+		"clock": clock_of(s), "looks": looks_of(s), "shrines": {}, "kinds_seen": [], "fx_seen": {},
 	}
 	if s.host != null:
 		out["refusals"] = s.host.refusals
@@ -213,6 +242,11 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 			names[str(slot)] = s.host.character_names[slot]
 		out["characters"] = names  # M13b: the character each slot brought ("new": none), the ones that came in
 		out["characters_in"] = s.host.characters_in
+		out["shrines"] = shrines_of(s.host.spread)  # 2-4a
+		var kinds: Array = s.host.kinds_seen.keys()
+		kinds.sort()
+		out["kinds_seen"] = kinds
+		out["fx_seen"] = s.host.fx_seen
 	if s.client != null:
 		var c: SessionClient = s.client
 		out["prediction"] = c.prediction.to_dict() if c.prediction != null else {}
@@ -236,7 +270,11 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		out["wrong_map_edits"] = c.wrong_map_edits
 		out["refused_taken"] = Array(c.refused_taken)  # M13b: a class_taken refusal's classes, a character refusal's reason
 		out["refused_why"] = c.refused_why
-		out["combat"] = c.combat_result()
+		var combat: Dictionary = c.combat_result()
+		out["combat"] = combat
+		out["shrines"] = shrines_of(c.combat.arena.spread if c.combat != null and c.combat.arena != null else null)  # 2-4a: as it draws them
+		out["kinds_seen"] = combat.get("foe_kinds", [])
+		out["fx_seen"] = combat.get("fx_seen", {})
 		out["effects_on_welcome"] = c.effects_on_welcome
 		out["purify_flashes"] = c.purify_flashes  # M5c
 		out["skills"] = c.skills_result()  # M9c

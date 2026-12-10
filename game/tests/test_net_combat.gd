@@ -24,6 +24,8 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 ## M13b: the rig's host allows two players of one class (--test-duplicate-classes): these files were written before ● R54. tests/
 ## test_net_saves.gd sets it false and checks the rule.
 var rig_duplicates: bool = true
+## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
+var rig_spread: bool = false
 
 
 ## A NetSession whose messages are captured instead of sent: [peer, kind, payload].
@@ -106,6 +108,9 @@ class CaptureSession:
 
 	func send_sheet(payload: PackedByteArray) -> void:
 		wire.append([1, "sheet", payload])  # M13b: a joiner's character, before its hello
+
+	func send_style(payload: PackedByteArray) -> void:
+		wire.append([1, "style", payload])  # 2-4a: a joiner's colours, before its hello
 
 	func send_done() -> void:
 		wire.append([1, "done", PackedByteArray()])
@@ -194,6 +199,7 @@ func run() -> Array[String]:
 	await _check_dungeon_death()
 	await _check_respawn_waits_for_stream()
 	_check_m12c_boss_on()  # M12c (M12a: none in a session)
+	_check_looks()  # 2-4a
 	return failures
 
 
@@ -211,6 +217,37 @@ func _check_m12c_boss_on() -> void:
 	var inv: Inventory = r.s.local.player.inventory
 	var o: Crafting.Outcome = Crafting.craft(Crafting.recipe(Config.ALTAR_UPGRADE), "paladin", inv, r.host.world_progress())
 	check(not o.ok() and o.why != Crafting.WHY_NO_ALTAR and r.host.world_progress().altar_tier == 0, "M12c: the host's upgrade path has the progress")
+	_free_rig(r)
+
+
+## 2-4a: a joiner's look (the style message before its hello): its host player wears it and every player info the host sends carries it; none
+## or a bad one is the drawn colours, never a refusal; one from a player already in changes nothing; one whose peer left is forgotten.
+func _check_looks() -> void:
+	var r: Rig = _rig()
+	var look: int = NetProtocol.look_code(2, 3)
+	var styles: Dictionary[int, PackedByteArray] = {40: NetProtocol.encode_style(look), 41: PackedByteArray([255]), 42: PackedByteArray()}
+	for peer: int in [40, 41, 42, 43]:
+		if styles.has(peer):  # 43 sends none
+			r.host.on_style(peer, styles[peer])
+		r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index("archer")))
+		var m: NetMember = member_of_peer(r, peer)
+		var want: int = look if peer == 40 else 0
+		if check(m != null, "peer %d is let in" % peer):
+			check(m.look == want and m.info().look == want and m.player.character.hair_color == NetProtocol.look_hair(want)
+				and m.player.character.outfit_color == NetProtocol.look_outfit(want), "peer %d wears look %d" % [peer, want])
+	# The welcome the last joiner gets once its world has come.
+	var welcome: NetProtocol.Welcome = NetProtocol.decode_welcome(NetProtocol.encode_welcome(r.host._welcome_for(r.host.streams[43])))
+	if check(welcome.ok and welcome.players.size() == r.s.members.size(), "the last joiner's welcome reads"):
+		var worn: Array[int] = []
+		for info: NetProtocol.PlayerInfo in welcome.players:
+			worn.append(info.look)
+		check(worn.count(look) == 1 and worn.count(0) == worn.size() - 1, "a late joiner's welcome has the first one's look (%s)" % str(worn))
+	var bad: int = r.s.bad_messages
+	r.host.on_style(40, NetProtocol.encode_style(NetProtocol.look_code(1, 1)))
+	check(member_of_peer(r, 40).look == look and r.s.bad_messages == bad + 1, "a look does not change during a session")
+	r.host.on_style(50, NetProtocol.encode_style(look))
+	r.host.on_peer_disconnected(50)
+	check(r.host.pending_styles.is_empty(), "no look is kept for a peer that left")
 	_free_rig(r)
 
 
@@ -246,6 +283,7 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.options.class_id = host_class
 	r.s.options.test_no_spawns = not spawns
 	r.s.options.test_no_creatures = not creatures  # M11c: these are the fights' checks; tests/test_net_wild.gd turns the herd on
+	r.s.options.test_no_spread = not rig_spread  # 2-4a: and the surface keeps its tiles
 	r.s.options.test_start_hp = start_hp
 	r.s.role = NetSession.Role.HOST
 	r.s.give_allowed = true

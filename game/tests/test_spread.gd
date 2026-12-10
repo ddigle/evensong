@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## reach), a broken small shrine stopping its zone and a broken dungeon shrine stopping the entrance, purified land taken again, its own
 ## random streams (the generator's golden hash and the arena's stream do not move), the shrines' placement (not in generate()), the
 ## arena's blows on them, the world file (format 3, SPRD; format 1 and 2 files still open) and the offline game (Main, --spread-fast, an
-## old world given its shrines). A session's arena has no spread (null: the shrines are inert there) and the protocol is v17 (R79).
+## old world given its shrines), 2-4a a session's host going on with a solo world's spread.
 
 const TICK: float = 1.0 / 60.0
 const SEED: int = 5
@@ -392,7 +392,7 @@ func _check_arena() -> void:
 	var from: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2.0, (c.y + 1) * Config.TILE + 6.0)
 	var off: Arena = Arena.new()
 	off.setup(sp.data, SEED)
-	check(off.spread == null, "an arena has no spread unless the offline game gives it one (a session's host never does)")
+	check(off.spread == null, "an arena has no spread unless the offline game or a session's host gives it one")
 	check(off._melee_ash_shrines(from, Vector2.UP, 24.0, 90.0, 10).is_empty() and s.hp == Config.ASH_SHRINE_HP,
 		"no spread: the shrine is inert")
 	check(off.damage_ash_shrine(1, 10).is_empty() and s.hp == Config.ASH_SHRINE_HP, "no spread: no damage")
@@ -409,7 +409,7 @@ func _check_arena() -> void:
 	check(a.damage_ash_shrine(1, Config.ASH_SHRINE_HP).is_empty() and a.stat("ash_shrine_broken") == 1 and sp.stat("shrine_broken") == 1,
 		"a second blow before the break's edits are applied breaks it no more")
 	check(sp.shrine_at(c) == -1 and not sp.active(s) and not sp.standing_shrines().has(1), "nor does it stand (to be hit, to spread) meanwhile")
-	check_eq(NetProtocol.VERSION, 17, "protocol v17 (R79; sessions run no spread until 2-4)")
+	check_eq(NetProtocol.VERSION, WIRE_VERSION, "the protocol version")
 
 
 ## Nothing in the way on the six tiles south of `c` (a swing's or a shot's path).
@@ -559,8 +559,10 @@ func _check_save() -> void:
 	check(not WorldSave.read(SaveWorldTest.rebuild(hostile, order)).ok(), "a SPRD source of zone 0 is refused")
 
 
-## A solo world with its spread (shrines, spread land, a hurt shrine) opened by a session's host (tests/test_net_saves.gd's host rig): the
-## host's arenas have no spread (the shrines are inert there) and the world it writes keeps the file's SPRD and corruption as they were.
+## A solo world with its spread (shrines, spread land, a hurt shrine) opened by a session's host (tests/test_net_saves.gd's host rig). With
+## --test-no-spread: its arenas have no spread (the shrines are inert there) and the world it writes keeps the file's SPRD and corruption as
+## they were. 2-4a, without it: it takes the same tiles in the same order as the solo game would have (the saved streams go on), each as the
+## surface's edits, and writes them.
 func _check_session_host() -> void:
 	var sp: CorruptionSpread = spread_on(Config.DEFAULT_SEED)
 	spread_ticks(sp, 12)
@@ -577,7 +579,7 @@ func _check_session_host() -> void:
 	helper.tree = tree
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
 	var ha: Arena = r.host.arenas[Config.MAP_SURFACE]
-	check(ha.spread == null and ha.damage_ash_shrine(1, 10).is_empty(), "the session's host runs no spread: the shrines are inert")
+	check(ha.spread == null and ha.damage_ash_shrine(1, 10).is_empty(), "--test-no-spread: the host runs no spread, the shrines are inert")
 	check_eq(r.surface.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), Config.ASH_ZONE_COUNT, "its shrines stand in the session")
 	var out: PackedByteArray = WorldSave.capture(r.host.live_world("rig", saved.ticks))
 	var a: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(file)
@@ -589,7 +591,47 @@ func _check_session_host() -> void:
 	check(o.ok() and o.maps[Config.MAP_SURFACE].layers[WorldData.Layer.CORRUPTION] == sp.data.layers[WorldData.Layer.CORRUPTION],
 		"and its corruption")
 	helper._free_rig(r)
+	_check_session_goes_on(helper, file, sp)
 	failures.append_array(helper.failures)
+
+
+## 2-4a: `file` (solo spread `sp` as it was written) hosted with its spread on, against `sp` going on by itself.
+func _check_session_goes_on(helper: NetSavesTest, file: PackedByteArray, sp: CorruptionSpread) -> void:
+	var r: NetCombatTest.Rig = helper._rig_with("paladin", WorldSave.read(file), null, func(o: CliOptions) -> void:
+		o.test_no_spread = false
+		o.spread_fast = true)
+	var hs: CorruptionSpread = r.host.spread
+	if not check(hs != null and r.host.arenas[Config.MAP_SURFACE].spread == hs, "the host runs the spread, its surface's arena hits the shrines"):
+		helper._free_rig(r)
+		return
+	check(r.host.arenas[Config.MAP_DUNGEON].spread == null, "the dungeon's arena has none")
+	check_eq(hs.sources[1].hp, sp.sources[1].hp, "the hurt shrine as the file had it")
+	sp.interval = hs.interval
+	var edits_before: int = r.s.log_for(Config.MAP_SURFACE).size()
+	var taken: int = 0
+	var same: bool = true
+	for i: int in Config.SPREAD_FAST_INTERVAL_TICKS * 10:
+		var solo: Array[EditLog.WorldEdit] = sp.step()
+		put(sp.data, solo)
+		helper._tick(r)
+		if not solo.is_empty():
+			taken += sp.newest.size()
+			same = same and hs.newest == sp.newest
+	check(same and taken > 10, "ten spread ticks take the tiles a solo game would have taken (%d)" % taken)
+	check(r.surface.data.layers[WorldData.Layer.CORRUPTION] == sp.data.layers[WorldData.Layer.CORRUPTION], "the corruption is the solo game's")
+	check_eq(r.s.log_for(Config.MAP_SURFACE).size() - edits_before, taken * 2, "every tile went out as the surface's two edits")
+	var o: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", 1)))
+	var written: Dictionary[Vector2i, String] = {}
+	if check(o.ok() and o.spread != null, "the world the host writes reads, with its spread: %s" % o.error):
+		for s: WorldSave.SpreadSourceRecord in o.spread.sources:
+			written[s.cell] = "%d %d" % [s.rng_state, s.hp]
+	var kept: int = 0
+	for s: WorldSave.SpreadSourceRecord in WorldSave.spread_record(sp).sources:
+		if written.get(s.cell, "") == "%d %d" % [s.rng_state, s.hp]:
+			kept += 1
+	check(kept == sp.sources.size() and written.size() == kept + 1,
+		"each source as the solo game has it now (%d), and the second entrance the host put down" % kept)
+	helper._free_rig(r)
 
 
 # --- the offline game ------------------------------------------------------------------------------------------------
@@ -677,7 +719,7 @@ func _check_old_world() -> void:
 	SaveWorldTest._write(path, old)
 	var d0: WorldData = WorldSave.read(old).maps[Config.MAP_SURFACE]
 	var want: Array[Vector2i] = []
-	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0), Main.saved_surface_bodies(WorldSave.read(old))):
+	for z: Vector3i in SurfaceGen.ash_shrine_spots(d0, SurfaceGen.ash_zones_of(d0), WorldRules.saved_surface_bodies(WorldSave.read(old))):
 		want.append(Vector2i(z.x, z.y))
 	var main: Main = await _open(["--world=Old", "--test-no-spawns"])
 	if not check(main.spread != null, "the old world spreads"):

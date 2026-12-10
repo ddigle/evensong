@@ -12,8 +12,13 @@ extends "res://tests/test_net_session.gd"
 ##         phase 2: the host restarts with --world=keepw --character=hostc (no --class: hostc's) and opens the world as phase 1 left it (the
 ##         same content hash); bob (c1c) and cara (c2b) rejoin a loaded world with what they had; bob leaves, the host quits by its own
 ##         timeout while cara is in: cara loses the host and writes herself (host_lost), the host writes the world (ended).
+##   hours (2-4a)  a world played alone (its hour, its spread with a hurt shrine, a priest and an elite crossbow) hosted for some seconds with a
+##         client, written by the host, opened alone again: the hour and the spread went on both times, the shrine and the heretics are as they
+##         were.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=keep).
 
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const SpreadTest := preload("res://tests/test_spread.gd")
 const KEEP_WORLD: String = "keepw"
 ## Where the host drops the stones c1 picks up (c1 stands east of it), and the 3 that stay (west).
 const KEEP_DROP: Vector2i = Vector2i(63, 53)
@@ -54,6 +59,8 @@ func run() -> Array[String]:
 		await _session_close()
 	if only.is_empty() or only.has("inflight"):
 		await _session_inflight()
+	if only.is_empty() or only.has("hours"):
+		await _session_hours()
 	_check_logs()
 	note("keep sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
@@ -274,7 +281,7 @@ func _session_close() -> void:
 	var dev_host: String = dir.path_join("dev_host")
 	var dev_c1: String = dir.path_join("dev_c1")
 	var dev_c2: String = dir.path_join("dev_c2")
-	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-autosave-ticks=60"]
+	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-no-spread", "--test-autosave-ticks=60"]
 	# The host writes its marker files (--net-out: "ready"; it changes nothing of how it quits): an exported (release) child flushes its log
 	# only at exit, so its log cannot say when it listens.
 	var host: Instance = _launch_plain(dir, "host", ["--quit-after", "720"], ["--host=%d" % port, "--world=closew", "--character=hc",
@@ -414,3 +421,101 @@ func _session_inflight() -> void:
 	check(sword != null and sword.id == &"sword_t1" and sword.durability < 100, "inflight/c3: dan's sword wore with the death (%s)" %
 		(str(sword.durability) if sword != null else "none"))
 	check(surface.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1, "inflight: dan's death bag lies in the world")
+
+
+# --- 2-4a: the hour, the spread and the kinds of a world played alone ------------------------------------------------
+
+const HOURS_WORLD: String = "hoursw"
+## The hurt shrine (its index in CorruptionSpread.sources) and the damage it has.
+const HOURS_SHRINE: int = 1
+const HOURS_DAMAGE: int = 20
+
+
+## Writes the world played alone into `root`: a little before the dusk, twelve spread ticks in, one shrine hurt, a priest and an elite crossbow
+## far from the altar. Returns it as the game reads it (null: it does not).
+func _write_hours_world(root: String) -> WorldSave.Saved:
+	var sp: CorruptionSpread = SpreadTest.spread_on(Config.DEFAULT_SEED)
+	SpreadTest.spread_ticks(sp, 12)
+	sp.damage(HOURS_SHRINE, HOURS_DAMAGE)
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: sp.data, Config.MAP_DUNGEON: sp.dungeon}
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED)
+	var a: Arena = rig.arenas[Config.MAP_SURFACE]
+	a.kinds_on = true
+	var far: Array[Vector2i] = []
+	for c: Vector2i in a.spawn_cells:
+		if far.size() < 2 and Arena.spawn_feet(c).distance_to(sp.data.altar_center_px()) > 400.0 \
+				and (far.is_empty() or Vector2(c).distance_to(Vector2(far[0])) >= 3.0):
+			far.append(c)
+	if not check(far.size() == 2, "hours: two tiles far from the altar"):
+		return null
+	a.spawn_heretic(Arena.spawn_feet(far[0]), HereticSim.PRIEST)
+	a.spawn_heretic(Arena.spawn_feet(far[1]), HereticSim.CROSSBOW, true)
+	var live: WorldSave.Live = rig.live()
+	live.name = HOURS_WORLD
+	live.clock = Config.DAY_TICKS - Config.DUSK_TICKS - 60
+	live.spread = WorldSave.spread_record(sp)
+	var path: String = SaveStore.new(root).world_path(HOURS_WORLD)
+	var err: String = SaveStore.write_atomic(path, WorldSave.capture(live), false)
+	var saved: WorldSave.Saved = WorldSave.load_from(path)
+	if not check(err.is_empty() and saved.ok() and saved.fitted.is_empty(), "hours: the test wrote the world played alone (%s %s %s)" % [err,
+			saved.error, " ".join(saved.fitted)]):
+		return null
+	return saved
+
+
+## `now` (a later file of the world) against `was`: the hour went on with the world's age, the spread took tiles, the hurt shrine and the two
+## heretics are as they were.
+func _check_hours(label: String, was: WorldSave.Saved, now: WorldSave.Saved) -> void:
+	if not check(now.ok() and now.fitted.is_empty(), "%s: the world file reads exactly (%s %s)" % [label, now.error, " ".join(now.fitted)]):
+		return
+	var played: int = now.ticks - was.ticks
+	check(played > 60 and absi(now.clock - was.clock - played) <= 5, "%s: the hour went on with the world's age (%d to %d in %d ticks)" % [label,
+		was.clock, now.clock, played])
+	var land: int = Purify.corrupted_count(was.maps[Config.MAP_SURFACE])
+	var more: int = Purify.corrupted_count(now.maps[Config.MAP_SURFACE])
+	check(more > land, "%s: the spread went on (%d corrupted tiles, then %d)" % [label, land, more])
+	check(now.spread != null and now.spread.sources.size() > HOURS_SHRINE
+		and now.spread.sources[HOURS_SHRINE].hp == Config.ASH_SHRINE_HP - HOURS_DAMAGE, "%s: the hurt shrine is as hurt as it was" % label)
+	var kinds: PackedStringArray = []
+	for h: WorldSave.HereticRecord in now.arenas[Config.MAP_SURFACE].heretics:
+		kinds.append("%s%s %d" % ["elite " if h.elite else "", h.kind, h.hp])
+	var before: PackedStringArray = []
+	for h: WorldSave.HereticRecord in was.arenas[Config.MAP_SURFACE].heretics:
+		before.append("%s%s %d" % ["elite " if h.elite else "", h.kind, h.hp])
+	check(kinds == before and kinds.size() == 2, "%s: the priest and the elite crossbow stay what they are (%s)" % [label, ", ".join(kinds)])
+
+
+func _session_hours() -> void:
+	var dir: String = _session_dir("hours")
+	var port: int = _port()
+	if not check(port > 0, "hours: free port"):
+		return
+	var dev: String = dir.path_join("dev_host")
+	var solo: WorldSave.Saved = _write_hours_world(dev)
+	if solo == null:
+		return
+	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--spread-fast"]  # not _launch: it turns the spread off
+	var out: Array = ["--net-out=" + dir, "--net-timeout=60"]
+	var host: Instance = _launch_plain(dir, "host", [], ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--world=" + HOURS_WORLD,
+		"--character=hh", "--class=paladin", "--save-dir=" + dev, "--net-name=host", "--bot=waittime:dusk,900;wait:120"] + out + quiet)
+	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "hours: host listens"):
+		await _reap()
+		return
+	var c1: Instance = _launch_plain(dir, "c1", [], ["--join=127.0.0.1:%d" % port, "--class=archer", "--net-name=c1", "--bot=move:-1,0,30;wait:60"]
+		+ out + quiet)
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 50.0), "hours: both wrote their results")
+	await _reap_after(15.0)
+	if not _load_results(dir, [host, c1]):
+		return
+	_expect_codes("hours", {host: 0, c1: 0})
+	check_eq(c1.result.get("world_hash", ""), host.result.get("world_hash", "?"), "hours: the client has the host's surface")
+	check(_line_with(_log_lines(host), "host time dusk ").length() > 0, "hours: the dusk came in the session")
+	check_eq(host.result.get("kinds_seen", []), ["elite crossbow", "priest"], "hours: the host plays the file's kinds")
+	var path: String = SaveStore.new(dev).world_path(HOURS_WORLD)
+	var hosted: WorldSave.Saved = WorldSave.load_from(path)
+	_check_hours("hours: hosted", solo, hosted)
+	var alone: Instance = _launch_plain(dir, "alone", ["--quit-after", "240"], ["--world=" + HOURS_WORLD, "--character=hh", "--save-dir=" + dev] + quiet)
+	await _reap_after(30.0)
+	_expect_codes("hours", {alone: 0})
+	if hosted.ok():
+		_check_hours("hours: alone again", hosted, WorldSave.load_from(path))

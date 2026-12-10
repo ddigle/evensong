@@ -38,6 +38,16 @@ extends RefCounted
 ##
 ## M12c: on a map whose snapshot brought a boss site (the dungeon) the mirror arena holds a mirror fight (BossFight.mirror) that `boss`
 ## (net/net_boss.gd) fills from the batches' boss block and the fight's events; CombatView draws it, the HUD's bar and the bots read it.
+##
+## 2-4a: the heretic kinds (protocol v18; HereticKindsView draws the mirror's like offline). A knife is drawn as above. What warns a player of
+## the others is drawn at t_fresh too: the aim and the landing spot (the batch's tail), a swelling body alive or dead, and everything they
+## throw and leave, flown and aged here on the host's own steps from its events (FoeShotTrack, BombTrack, GroundTrack: a thing made on host
+## tick T has taken t - T + 1 steps after tick t), until its end event or its time is up. The bursts that end one of them (FRESH_BURSTS) too.
+## A charge (FoeTrack.run_pos): the body runs at t_fresh from the newest batch along its locked aim at the kind's speed, as far as the host's
+## own steps allow (Movement.can_stand, the light, charge_px). When the host says it is over the body stands at that batch's place until
+## t_draw gets there (FoeTrack.body_time), or it would jump back the delay's worth of run; the same for an attack cut off by a stun or a
+## death. What the run went too far by the time the word came (a player hit and that batch lost) is taken back slowly (FoeSlip).
+## The surface's small shrines (ASH_SHRINE) are the sources of a mirror CorruptionSpread, never stepped; their HP is kept for playing on alone.
 
 ## M9c: a skill's burst as the host's event tells it (Arena.Burst at its age, drawn by CombatView).
 class BurstTrack:
@@ -103,14 +113,18 @@ class FlaskTrack:
 	var end_pos: Vector2 = Vector2.ZERO
 
 	## The flight's points tick by tick, the host's steps without its walls (the broke event cuts it): at most the
-	## ticks a whole range takes plus FLASK_PATH_SPARE_TICKS (it stops on the tick it lands).
-	func build_path() -> void:
+	## ticks a whole range takes plus FLASK_PATH_SPARE_TICKS (it stops on the tick it lands). 2-4a: `walls` (a firebomb's bottle,
+	## BombTrack): the map whose walls break it here too (Arena._step_bomb).
+	func build_path(walls: WorldData = null) -> void:
 		path.clear()
 		var at: Vector2 = origin
 		for i: int in ceili(Config.THROW_RANGE_PX / (Config.THROW_SPEED / Config.NET_TICK_RATE)) + FLASK_PATH_SPARE_TICKS:
 			var arrive: bool = Arena.flask_arrives(at, target)
-			var points: PackedVector2Array = Arena.flask_points(at, target)
-			at = points[points.size() - 1]
+			for to: Vector2 in Arena.flask_points(at, target):
+				if walls != null and not Combat.line_clear(walls, at, to):
+					arrive = true  # it breaks where it was
+					break
+				at = to
 			path.append(at)
 			if arrive:
 				break
@@ -150,6 +164,95 @@ class FlaskTrack:
 			return floori(t) - end_tick >= Config.SPLASH_SHOW_TICKS
 		return t - tick > path.size() + Config.SPLASH_SHOW_TICKS + FLASK_WAIT_BROKE_TICKS
 
+
+## 2-4a: a firebomb's bottle (Arena.bombs): a thrown potion's flight, its walls known here too. The fire it leaves is a GroundTrack.
+class BombTrack:
+	extends FlaskTrack
+
+	## Gone for good by host time `t`: it broke (its event, or here: it landed or hit a wall).
+	func over(t: float) -> bool:
+		return floori(t) - tick > last_flying()
+
+
+## 2-4a: a crossbow's bolt or a root's spit (Arena.bolts, spits). `bolt` is the one object the view keeps while it is drawn (its `done` says
+## it ended somewhere, so a spit's splash shows there).
+class FoeShotTrack:
+	extends RefCounted
+	var sub: int = NetProtocol.FoeShot.BOLT
+	var tick: int = 0
+	var bolt: BossFight.Bolt = BossFight.Bolt.new()
+	## The host's own flight without its players (Arena._step_bolt), stepped as far as it was asked for: where it is after each host tick from
+	## `tick` on; done once a wall, the light or its range stops it.
+	var sim: BossFight.Bolt = BossFight.Bolt.new()
+	var path: PackedVector2Array = PackedVector2Array()
+	## The host's word of its end: the tick (-1 = not yet), where, and whether it stopped there ("gone": it just is no more).
+	var end_tick: int = -1
+	var end_pos: Vector2 = Vector2.ZERO
+	var stopped: bool = false
+
+	func setup(e: NetProtocol.ShotEvent) -> void:
+		sub = e.sub
+		tick = e.tick
+		var kind: StringName = HereticSim.CROSSBOW if sub == NetProtocol.FoeShot.BOLT else HereticSim.ROOT
+		for b: BossFight.Bolt in [bolt, sim]:
+			b.id = e.id
+			b.born = e.tick
+			b.origin = e.pos
+			b.pos = e.pos
+			b.angle = e.angle
+			b.dir = Vector2.from_angle(e.angle)
+			b.speed = HereticSim.kind_num(kind, "bolt_speed")
+			b.left = ceili(HereticSim.kind_num(kind, "bolt_range_px") / maxf(b.speed, 1.0) * Config.NET_TICK_RATE)
+
+	## Puts `bolt` where it is at host time `t` in `world` (the mirror arena: its walls and light). False: not in the air then (`bolt.done`: it
+	## stopped, at bolt.pos).
+	func fly(t: float, world: Arena) -> bool:
+		if t < tick:
+			return false
+		var i: int = floori(t) - tick
+		var nobody: Array[Player] = []
+		while path.size() <= i + 1 and not sim.done:
+			world._step_bolt(sim, nobody)
+			path.append(sim.pos)
+		if end_tick >= 0 and t >= end_tick:
+			bolt.pos = end_pos
+			bolt.done = stopped
+			return false
+		if sim.done and i >= path.size() - 1:
+			bolt.pos = sim.pos
+			bolt.done = true
+			return false
+		bolt.pos = path[i].lerp(end_pos if end_tick == tick + i + 1 else path[i + 1], t - floorf(t))
+		return true
+
+
+## 2-4a: burning ground or a corruption pool (Arena.fires, pools).
+class GroundTrack:
+	extends RefCounted
+	var id: int = 0
+	var sub: int = NetProtocol.Ground.FIRE
+	var tick: int = 0
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	var ticks: int = 0
+	## The tick it went early (put out, cleansed, cleared; -1 = it did not).
+	var end_tick: int = -1
+
+	func over(t: int) -> bool:
+		return t >= tick + ticks - 1 or (end_tick >= 0 and t >= end_tick)
+
+	## As the host's arena has it after tick `t` (a pool starts at age 1 and counts to one more: Arena.add_pool).
+	func at(t: int) -> Arena.Fire:
+		var g: Arena.Fire = Arena.Fire.new()
+		var pool: int = 1 if sub == NetProtocol.Ground.POOL else 0
+		g.id = id
+		g.pos = pos
+		g.radius = radius
+		g.born = tick
+		g.age = t - tick + 1 + pool
+		g.ticks = ticks + pool
+		return g
+
 ## One received heretic state at a host tick (its timed state's start as a whole host tick).
 class FoeSnap:
 	extends RefCounted
@@ -158,12 +261,144 @@ class FoeSnap:
 	var since: int = 0
 
 
+## 2-4a: one attack of a heretic as its batches tell it: those in a row with one start tick (an elite's second charge has its own).
+class FoeAttack:
+	extends RefCounted
+	var since: int = 0
+	## How many it started before (its charge's sound plays once each: HereticKindsView).
+	var nth: int = 0
+	## The first and the newest batch in it, and the first one after it (null: under way as far as this client knows).
+	var first: FoeSnap
+	var last: FoeSnap
+	var end: FoeSnap = null
+	## A charge's line from first.pos along its aim: nothing stops it up to `free` px; `blocked`: something does right after.
+	var free: float = 0.0
+	var blocked: bool = false
+
+
+## 2-4a: how far off the host's word a body was drawn when the word came, from host time `from` on (until then: what `before` says).
+class FoeSlip:
+	extends RefCounted
+	## IMPL: how fast (px per tick) it comes back, and the most it does so (farther off it jumps).
+	const PX_PER_TICK: float = 0.5
+	const MAX_PX: float = 48.0
+	var off: Vector2 = Vector2.ZERO
+	var from: float = 0.0
+	var before: FoeSlip = null
+
+	func at(t: float) -> Vector2:
+		if t < from:
+			return before.at(t) if before != null else Vector2.ZERO
+		return off.limit_length(maxf(off.length() - (t - from) * PX_PER_TICK, 0.0))
+
+
 class FoeTrack:
 	extends RefCounted
+	## IMPL (2-4a): the attacks kept (an elite's two charges and the ones before).
+	const ATTACKS_KEPT: int = 4
 	var id: int = 0
 	var snaps: Array[FoeSnap] = []
 	## The host tick of the first batch it was missing from (-1 = still there).
 	var gone_at: int = -1
+	## 2-4a: its kind and elite mark as a bare heretic (their numbers), its attacks (oldest first), where the body was drawn last (INF: not yet)
+	## and the last slip (null: none).
+	var as_kind: HereticSim = HereticSim.new()
+	var attacks: Array[FoeAttack] = []
+	var drawn: Vector2 = Vector2.INF
+	var slip: FoeSlip = null
+
+	## Batch state `s` is its newest.
+	func add(s: FoeSnap) -> void:
+		snaps.append(s)
+		while snaps.size() > 64:
+			snaps.pop_front()
+		as_kind.kind = s.e.kind
+		as_kind.elite = s.e.elite
+		var at: FoeAttack = attacks.back() if not attacks.is_empty() else null
+		var attacking: bool = s.e.state == HereticSim.State.ATTACK
+		if at != null and at.end == null:
+			if attacking and s.since == at.since:
+				at.last = s
+				return
+			at.end = s
+		if attacking:
+			var next: FoeAttack = FoeAttack.new()
+			next.since = s.since
+			next.nth = at.nth + 1 if at != null else 0
+			next.first = s
+			next.last = s
+			attacks.append(next)
+			while attacks.size() > ATTACKS_KEPT:
+				attacks.pop_front()
+
+	func knife() -> bool:
+		return as_kind.kind == HereticSim.KNIFE
+
+	## The last attack the host was in by host time `t` (over by then or not), or null.
+	func attack_at(t: float) -> FoeAttack:
+		for i: int in range(attacks.size() - 1, -1, -1):
+			if attacks[i].first.tick <= t:
+				return attacks[i]
+		return null
+
+	## The host time the body is drawn at when the drawing time is still behind it (-INF: never; a knife's always): the end of a charge or of an
+	## attack that was cut off (a stun, a death, a bloated one's burst); `t_fresh` for a dead bloated one (it swells and bursts).
+	func body_time(t_fresh: float) -> float:
+		if knife() or snaps.is_empty():
+			return -INF
+		var n: FoeSnap = snaps.back()
+		if as_kind.kind == HereticSim.BLOATED and n.e.state == HereticSim.State.DEAD and n.tick <= t_fresh:
+			return t_fresh
+		for i: int in range(attacks.size() - 1, -1, -1):
+			var at: FoeAttack = attacks[i]
+			if at.end != null and at.end.tick <= t_fresh:
+				var whole: bool = not as_kind.charges() and at.end.tick >= at.since + as_kind.attack_len()
+				return -INF if whole else float(at.end.tick)
+		return -INF
+
+	## Its charge runs at `t` as far as this client knows: past the crouch, no word of its end by then.
+	func running(at: FoeAttack, t: float) -> bool:
+		return as_kind.charges() and at != null and t >= at.since + as_kind.telegraph() and (at.end == null or at.end.tick > t)
+
+	## The body is drawn ahead of t_draw (a knife's never).
+	func ahead(t_draw: float, t_fresh: float) -> bool:
+		return body_time(t_fresh) > t_draw or running(attack_at(t_fresh), t_fresh)
+
+	## Where charge `at` has the body at host time `t`: from its newest batch along its aim at the kind's speed (slowed: by the sweep, the only
+	## slow there is), as far as the host's steps go in `world` (Arena._charge; null: no walls).
+	func run_pos(at: FoeAttack, t: float, world: Arena) -> Vector2:
+		var s: FoeSnap = at.last
+		var dir: Vector2 = Vector2.from_angle(s.e.angle)
+		var speed: float = as_kind.num("charge_speed") / Config.NET_TICK_RATE
+		if s.e.slowed:
+			speed *= 1.0 - Skills.num_f(Skills.SWEEP, "slow_pct") / 100.0
+		var run_from: float = at.since + as_kind.telegraph()
+		var known: float = maxf(s.tick, run_from)
+		var off: float = (s.e.pos - at.first.e.pos).dot(dir)
+		var gone: float = off if at.first.tick <= run_from else (known - run_from) * speed
+		var on: float = (maxf(t, run_from) - known) * speed
+		if on <= 0.0:
+			return s.e.pos + dir * maxf(on, -maxf(gone, 0.0))
+		on = minf(on, maxf(as_kind.num("charge_px") - gone, 0.0))
+		if at.end != null:
+			on = minf(on, maxf((at.end.e.pos - s.e.pos).dot(dir), 0.0))
+		return s.e.pos + dir * (_free_to(at, dir, off, off + on, world) - off)
+
+	## How far (px from first.pos, at most `want`) charge `at`'s line is free, every px of it looked at once; a batch past a stop (a door opened)
+	## starts it anew there.
+	func _free_to(at: FoeAttack, dir: Vector2, off: float, want: float, world: Arena) -> float:
+		if world == null:
+			return want
+		if off > at.free:
+			at.free = off
+			at.blocked = false
+		while not at.blocked and at.free < want:
+			var next: Vector2 = at.first.e.pos + dir * (at.free + 1.0)
+			if Movement.can_stand(world.data, next) and (Config.HERETIC_ENTERS_LIGHT or Combat.box_outside_light(world.data, world.safe, next)):
+				at.free += 1.0
+			else:
+				at.blocked = true
+		return minf(want, at.free)
 
 
 ## M11c: one received creature state at a host tick, and its track.
@@ -250,6 +485,20 @@ var skill_events: Dictionary[String, int] = {}
 var bursts_seen: Dictionary[String, int] = {}
 var marks_seen: Dictionary[String, Dictionary] = {"stunned": {}, "slowed": {}, "taunted": {}}
 var warded_seen: Dictionary[int, bool] = {}
+## 2-4a: the bursts that end something drawn at t_fresh, or hurt when they show: at t_fresh whoever made them.
+const FRESH_BURSTS: Array[int] = [Arena.BurstKind.SHIELD_BREAK, Arena.BurstKind.FIRE_OUT, Arena.BurstKind.DAZE, Arena.BurstKind.POOL_CLEAN,
+	Arena.BurstKind.BODY_BURST]
+## 2-4a: what the heretics threw and left, by id (their own ids, not the players' shots'): bolts and spits, bottles, burning ground and pools.
+var foe_shots: Dictionary[int, FoeShotTrack] = {}
+var bombs: Dictionary[int, BombTrack] = {}
+var grounds: Dictionary[int, GroundTrack] = {}
+## 2-4a: the surface's small shrines hit and still standing: tile -> HP left, and the tick of the last hit seen (its flash: a hit from before
+## this client came up there has none). The HPs stay while this client is down below, for playing on alone (Main._go_offline_combat).
+var ash_hp: Dictionary[Vector2i, int] = {}
+var ash_hit: Dictionary[Vector2i, int] = {}
+## 2-4a: how many of the heretics' events came, by name (NetProtocol.FOE_EVENT_NAMES); the heretic kinds seen ("elite <kind>": an elite).
+var fx_seen: Dictionary[String, int] = {}
+var foe_kinds: Dictionary[String, bool] = {}
 ## The shrine's HP by host tick ([tick, hp] pairs, oldest first) and the tick of its last drop.
 var shrine: Array[Vector2i] = []
 var shrine_hit_tick: int = -1000000
@@ -281,6 +530,9 @@ var kinds_seen: Dictionary[String, bool] = {}
 var creature_marks: Dictionary[String, int] = {}
 var _refused_until: Dictionary[int, float] = {}
 var _t_fresh: float = 0.0
+var _t_draw: float = 0.0
+## 2-4a: the tick of the first batch since this client came to the map (-1 = none yet).
+var _entered: int = -1
 ## M12c: the boss fight's tracks (null on a map without a boss site); boss blocks on a map without one (malformed, skipped).
 var boss: NetBoss = null
 var boss_missing: int = 0
@@ -288,11 +540,22 @@ var boss_missing: int = 0
 
 ## Starts over on map `p_map` (its data): no heretic, no shot until the host's keyframe.
 func reset(p_map: int, p_data: WorldData) -> void:
+	clear_pools()
 	map = p_map
 	data = p_data
 	arena = Arena.mirror(p_data)
+	arena.kinds_on = true  # 2-4a: CombatView draws the kinds' things
+	foe_shots.clear()
+	bombs.clear()
+	grounds.clear()
+	clear_pools()
+	_entered = -1
 	if p_map == Config.MAP_SURFACE:
 		arena.herd = Creatures.mirror(p_data)  # M11c: filled from the host's batches, never stepped
+		ash_hp.clear()
+		ash_hit.clear()
+		if not p_data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty():
+			arena.spread = WorldRules.make_spread(p_data, null, false)  # 2-4a: for its shrines (the spread itself comes as edits)
 	boss = null
 	if p_data.boss_site != null:
 		# M12c: the fight as the snapshot left it (asleep at home, or dead), the pillars as it said; the keyframe and events follow.
@@ -326,6 +589,8 @@ func on_batch(b: NetProtocol.EnemyBatch, payload: PackedByteArray, keyframe: boo
 		stale += 1
 		return true
 	last_tick = b.tick
+	if _entered < 0:
+		_entered = b.tick
 	last_body = payload.slice(4)
 	last_batch = b
 	if keyframe:
@@ -344,9 +609,8 @@ func on_batch(b: NetProtocol.EnemyBatch, payload: PackedByteArray, keyframe: boo
 		s.tick = b.tick
 		s.e = e
 		s.since = b.tick - ((b.tick - e.since) & 0xFFFF) if NetProtocol.timed_state(e.state) else b.tick
-		tr.snaps.append(s)
-		while tr.snaps.size() > 64:
-			tr.snaps.pop_front()
+		_add_snap(tr, s)
+		foe_kinds[("elite " if e.elite else "") + String(e.kind)] = true  # 2-4a
 		_note_hp(e.id, e.hp)
 		if e.poisoned:
 			poisoned_seen[e.id] = true
@@ -376,6 +640,31 @@ func on_batch(b: NetProtocol.EnemyBatch, payload: PackedByteArray, keyframe: boo
 	return true
 
 
+## 2-4a: batch state `s` onto track `tr`. A body drawn ahead of the batches (FoeTrack.ahead) that the word puts elsewhere than its run takes it by
+## then comes there from where it was drawn last (FoeSlip).
+func _add_snap(tr: FoeTrack, s: FoeSnap) -> void:
+	var fresh: float = maxf(_t_fresh, s.tick)
+	var draw: float = fresh - (_t_fresh - _t_draw)
+	var ahead: bool = tr.ahead(draw, fresh)
+	tr.add(s)
+	if tr.drawn == Vector2.INF or not (ahead or tr.ahead(draw, fresh)):
+		return
+	var before: FoeSlip = tr.slip
+	tr.slip = null
+	var there: Vector2 = sample_foe(tr, draw, fresh, arena).pos
+	var off: Vector2 = tr.drawn - there
+	if tr.as_kind.charges() and not tr.attacks.is_empty():
+		var ran: FoeAttack = tr.attacks[-2] if tr.attacks[-1].first == s and tr.attacks.size() > 1 else tr.attacks[-1]
+		var dir: Vector2 = Vector2.from_angle(ran.last.e.angle)
+		off += dir * clampf(-off.dot(dir), 0.0, (fresh - _t_fresh) * tr.as_kind.num("charge_speed") / Config.NET_TICK_RATE)
+	tr.slip = FoeSlip.new()
+	tr.slip.off = off if off.length() <= FoeSlip.MAX_PX else Vector2.ZERO
+	tr.slip.from = fresh
+	tr.slip.before = before
+	if before != null:
+		before.before = null
+
+
 func _note_hp(id: int, hp: int) -> void:
 	var seen: Array = foe_hp.get(id, [])
 	var last: int = seen.back() if not seen.is_empty() else -1
@@ -398,6 +687,9 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		other_map += 1
 		return false
 	for e: NetProtocol.ShotEvent in s.events:
+		if NetProtocol.is_foe_event(e.kind):
+			_on_foe_event(e)  # 2-4a
+			continue
 		if e.kind >= NetProtocol.ShotEvent.Kind.BOSS_ATTACK:
 			if boss != null:
 				boss.on_event(e)  # M12c: the boss fight's
@@ -435,6 +727,71 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		elif shots.has(e.id):
 			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
 	return true
+
+
+## 2-4a: an event of the heretics' things (NetProtocol "the heretics' events"), counted by name: its track. One already known (a newcomer's
+## snapshot and the same tick's live event) just sets the same track again; an end of something never heard of says nothing.
+func _on_foe_event(e: NetProtocol.ShotEvent) -> void:
+	var event: String = e.foe_name()
+	var n: int = fx_seen.get(event, 0)
+	fx_seen[event] = n + 1
+	match e.kind:
+		NetProtocol.ShotEvent.Kind.FOE_BOLT:
+			if not foe_shots.has(e.id):
+				foe_shots[e.id] = FoeShotTrack.new()
+				foe_shots[e.id].setup(e)
+		NetProtocol.ShotEvent.Kind.FOE_BOLT_END:
+			if foe_shots.has(e.id):
+				foe_shots[e.id].end_tick = e.tick
+				foe_shots[e.id].end_pos = e.pos
+				foe_shots[e.id].stopped = NetProtocol.FOE_BOLT_STOPS[e.why] != "gone"
+		NetProtocol.ShotEvent.Kind.FOE_BOMB:
+			var b: BombTrack = BombTrack.new()
+			b.id = e.id
+			b.item = &"firebomb"
+			b.thrown = true
+			b.tick = e.tick
+			b.origin = e.pos
+			b.target = e.target
+			b.build_path(data)
+			bombs[e.id] = b
+		NetProtocol.ShotEvent.Kind.FOE_BOMB_END:
+			if bombs.has(e.id):
+				bombs[e.id].end_tick = e.tick
+				bombs[e.id].end_pos = e.pos
+		NetProtocol.ShotEvent.Kind.GROUND:
+			var g: GroundTrack = GroundTrack.new()
+			g.id = e.id
+			g.sub = e.sub
+			g.tick = e.tick
+			g.pos = e.pos
+			g.radius = e.radius
+			g.ticks = e.ticks
+			grounds[e.id] = g
+			_note_pools()
+		NetProtocol.ShotEvent.Kind.GROUND_END:
+			if grounds.has(e.id):
+				grounds[e.id].end_tick = e.tick
+				_note_pools()
+		NetProtocol.ShotEvent.Kind.ASH_SHRINE:
+			ash_hp[e.cell] = e.hp
+			if _entered >= 0 and e.tick > _entered:
+				ash_hit[e.cell] = e.tick
+
+
+## 2-4a: the map's data says where the pools lie (WorldData.pools, as the host's Arena._sync_pools: this client's purify checks ask it).
+func _note_pools() -> void:
+	data.pools.clear()
+	for id: int in grounds:
+		var g: GroundTrack = grounds[id]
+		if g.sub == NetProtocol.Ground.POOL and g.end_tick < 0 and not g.over(floori(_t_fresh)):
+			data.pools.append(Vector3(g.pos.x, g.pos.y, g.radius))
+
+
+## 2-4a: no pool lies on the map's data any more (this client leaves the map, or the host is gone).
+func clear_pools() -> void:
+	if data != null:
+		data.pools.clear()
 
 
 ## M6b: a thrown potion's event: thrown (a track and its path), broke (its end; a track of its own when the
@@ -627,13 +984,19 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		return
 	var t_draw: float = t_fresh - delay
 	_t_fresh = t_fresh
+	_t_draw = t_draw
+	arena.now = maxi(floori(t_fresh), 0)  # 2-4a: what the kinds' things are aged by (HereticKindsView)
 	_sample_creatures(t_draw, positions)  # M11c
 	arena.heretics.clear()
 	for id: int in foes.keys():
-		var h: HereticSim = sample_foe(foes[id], t_draw, t_fresh)
+		var snaps: Array[FoeSnap] = foes[id].snaps
+		while snaps.size() >= 2 and snaps[1].tick <= t_draw:
+			snaps.pop_front()
+		var h: HereticSim = sample_foe(foes[id], t_draw, t_fresh, arena)
 		if h == null and foes[id].gone_at >= 0 and t_draw >= foes[id].gone_at:
 			foes.erase(id)
 		elif h != null:
+			foes[id].drawn = h.pos
 			arena.heretics.append(h)
 	arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
 	arena.shots.clear()
@@ -691,10 +1054,55 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 			sp.age = age
 			arena.splashes.append(sp)
 	_sample_skills(t_fresh, t_draw, positions)  # M9c
+	_sample_foe_things(t_fresh)  # 2-4a
 	if boss != null:
 		boss.sample(t_fresh, t_draw)  # M12c: the body a buffer behind, the warnings at once
 	arena.shrine_hp = shrine_hp_at(t_draw)
 	arena.shrine_flash = maxi(Config.HIT_FLASH_TICKS - floori(t_draw - shrine_hit_tick), 0) if t_draw >= shrine_hit_tick else 0
+
+
+## 2-4a: what the heretics threw and left, and the small shrines' hits, as the mirror arena's at `t_fresh`; gone ones forgotten.
+func _sample_foe_things(t_fresh: float) -> void:
+	var tick: int = floori(t_fresh)
+	arena.bolts.clear()
+	arena.spits.clear()
+	for id: int in foe_shots.keys():
+		var tr: FoeShotTrack = foe_shots[id]
+		if tr.fly(t_fresh, arena):
+			(arena.bolts if tr.sub == NetProtocol.FoeShot.BOLT else arena.spits).append(tr.bolt)
+		elif t_fresh >= tr.tick:
+			foe_shots.erase(id)
+	arena.bombs.clear()
+	for id: int in bombs.keys():
+		var b: BombTrack = bombs[id]
+		var at: Vector2 = b.pos_at(t_fresh)
+		if b.over(t_fresh):
+			bombs.erase(id)
+		elif at != Vector2.INF:
+			var f: Arena.Flask = Arena.Flask.new()
+			f.id = b.id
+			f.item = b.item
+			f.origin = b.origin
+			f.target = b.target
+			f.born = b.tick
+			f.pos = at
+			arena.bombs.append(f)
+	arena.fires.clear()
+	arena.pools.clear()
+	for id: int in grounds.keys():
+		var g: GroundTrack = grounds[id]
+		if g.over(tick):
+			grounds.erase(id)
+		elif tick >= g.tick:
+			(arena.fires if g.sub == NetProtocol.Ground.FIRE else arena.pools).append(g.at(tick))
+	_note_pools()
+	if arena.spread == null:
+		return
+	for src: CorruptionSpread.Source in arena.spread.sources:
+		var c: Vector2i = src.rect.position
+		if src.kind == CorruptionSpread.Kind.SHRINE:
+			src.hp = ash_hp.get(c, src.hp)
+			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
 
 
 ## M11c: the creatures as the mirror herd's at `t_draw`; gone ones forgotten.
@@ -754,7 +1162,7 @@ func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Ve
 	arena.bursts.clear()
 	for id: int in bursts.keys():
 		var b: BurstTrack = bursts[id]
-		var t: float = t_fresh if b.owner == local_slot or (b.follow == local_slot and local_slot >= 0) else t_draw
+		var t: float = t_fresh if b.owner == local_slot or (b.follow == local_slot and local_slot >= 0) or FRESH_BURSTS.has(b.kind) else t_draw
 		var age: int = floori(t) - b.tick
 		if age >= Config.SKILL_BURST_TICKS:
 			bursts.erase(id)
@@ -818,26 +1226,32 @@ func shrine_hp_at(t: float) -> int:
 	return hp
 
 
-## One heretic as drawn at `t_draw` (its wind-up at `t_fresh`), or null (not there yet, or gone).
-static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float) -> HereticSim:
+## One heretic as drawn at `t_draw` (its wind-up at `t_fresh`), or null (not there yet, or gone). 2-4a: another kind than the knife: its body
+## from FoeTrack.body_time on, its attack by _fresh_attack (`world`: the mirror arena, whose walls and light stop a charge; null: none do); a
+## priest's shield and heal at `t_fresh` like his cast.
+static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena = null) -> HereticSim:
 	if tr.snaps.is_empty() or (tr.gone_at >= 0 and t_draw >= tr.gone_at):
 		return null
-	while tr.snaps.size() >= 2 and tr.snaps[1].tick <= t_draw:
-		tr.snaps.pop_front()
-	var a: FoeSnap = tr.snaps[0]
-	var b: FoeSnap = tr.snaps[1] if tr.snaps.size() > 1 else null
+	var t: float = maxf(t_draw, tr.body_time(t_fresh))
+	var i: int = 0
+	while i + 1 < tr.snaps.size() and tr.snaps[i + 1].tick <= t:
+		i += 1
+	var a: FoeSnap = tr.snaps[i]
+	var b: FoeSnap = tr.snaps[i + 1] if i + 1 < tr.snaps.size() else null
+	var n: FoeSnap = tr.snaps.back()
 	var h: HereticSim = HereticSim.new()
 	h.id = tr.id
+	h.kind = a.e.kind  # 2-4a
+	h.elite = a.e.elite
 	h.pos = a.e.pos
-	if b != null and t_draw > a.tick:
-		h.pos = a.e.pos.lerp(b.e.pos, clampf((t_draw - a.tick) / float(b.tick - a.tick), 0.0, 1.0))
-	h.home = h.pos
+	if b != null and t > a.tick:
+		h.pos = a.e.pos.lerp(b.e.pos, clampf((t - a.tick) / float(b.tick - a.tick), 0.0, 1.0))
 	h.facing = a.e.facing
 	h.walking = a.e.walking
 	h.state = a.e.state
 	h.hp = a.e.hp
-	h.flash_ticks = maxi(a.e.flash - maxi(floori(t_draw - a.tick), 0), 0)
-	h.state_ticks = maxi(floori(t_draw - a.since), 0) if NetProtocol.timed_state(a.e.state) else 0
+	h.flash_ticks = maxi(a.e.flash - maxi(floori(t - a.tick), 0), 0)
+	h.state_ticks = maxi(floori(t - a.since), 0) if NetProtocol.timed_state(a.e.state) else 0
 	h.clock = maxi(floori(t_draw), 0)
 	h.poison_ticks = 1 if a.e.poisoned else 0  # M6b: the mark (the poison's time and damage are the host's)
 	# M9c: the skill marks (their times are the host's): a stunned one holds its hurt pose (HereticSim.anim).
@@ -846,8 +1260,16 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float) -> HereticSi
 	h.slow_ticks = 1 if a.e.slowed else 0
 	h.taunt_by = -1 if a.e.taunted else 0
 	h.taunt_ticks = 1 if a.e.taunted else 0
-	if Config.NET_ENEMY_WINDUP_FRESH:
-		var n: FoeSnap = tr.snaps.back()
+	h.shield = 1 if n.e.shielded else 0  # 2-4a
+	h.shield_ticks = h.shield
+	h.heal_ticks = 1 if n.e.healed else 0
+	if a.e.bursting:
+		h.burst_in = maxi(h.num_i("death_swell") - h.state_ticks, 0)  # a killed bloated one, its body at t_fresh
+	if not tr.knife():
+		_fresh_attack(tr, h, a.tick, t_fresh, world)
+		if tr.slip != null:
+			h.pos += tr.slip.at(t_fresh)
+	elif Config.NET_ENEMY_WINDUP_FRESH:
 		var src: FoeSnap = null
 		if n.e.state == HereticSim.State.ATTACK:
 			src = n
@@ -855,7 +1277,8 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float) -> HereticSi
 			src = a
 		if src != null:
 			var st: int = floori(t_fresh - src.since)
-			if st >= 0 and st < HereticSim.attack_ticks(RigData.sheet_row(src.e.facing)):
+			var lasts: int = HereticSim.attack_ticks(RigData.sheet_row(src.e.facing)) + (h.num_i("elite_gap") if h.elite else 0)
+			if st >= 0 and st < lasts:
 				h.state = HereticSim.State.ATTACK
 				h.state_ticks = st
 				h.facing = src.e.facing
@@ -865,11 +1288,61 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float) -> HereticSi
 				h.state = HereticSim.State.CHASE
 				h.state_ticks = 0
 				h.walking = n.e.walking
+	h.home = h.pos
 	return h
 
 
-## Anything fighting in the newest batch (a heretic not idle at home) or a shot in the air. M9c: or a strike or a zone.
+## 2-4a: the attack of heretic `h` (not a knife), sampled from `tr`, at host time `t_fresh`: its wind-up with its aim and spot, a charge's run
+## where the host has it, and after one that ran to its end the hound's landing. An attack whose time is up, or whose end the body is not at
+## yet, shows it standing in its chase. `sampled`: the tick of the batch `h` is from.
+static func _fresh_attack(tr: FoeTrack, h: HereticSim, sampled: int, t_fresh: float, world: Arena) -> void:
+	var at: FoeAttack = tr.attack_at(t_fresh)
+	if at == null or at.since > t_fresh:
+		return
+	var st: int = floori(t_fresh - at.since)
+	if at.end != null and at.end.tick <= t_fresh:
+		if h.state == HereticSim.State.ATTACK:
+			h.state = HereticSim.State.CHASE
+			h.state_ticks = 0
+			h.walking = false
+		elif h.charges() and h.state == HereticSim.State.CHASE and at.end.e.state == HereticSim.State.CHASE and not at.end.e.stunned \
+				and at.end.tick > at.since + h.telegraph():
+			h.lunged = true
+			h.cooldown = maxi(h.cooldown_ticks() - floori(t_fresh - at.end.tick), 0)
+			if h.kind == HereticSim.HOUND:  # it turns while it lands, and stays so until the body's time is there
+				for x: FoeSnap in tr.snaps:
+					if x.tick > sampled and x.tick <= minf(t_fresh, at.end.tick + HereticArt.LAND_TICKS) and x.e.state == HereticSim.State.CHASE:
+						h.facing = x.e.facing
+		return
+	if h.kind == HereticSim.BLOATED:
+		st = mini(st, h.telegraph() - 1)  # swollen until the word that it burst
+	elif not h.charges() and st >= h.attack_len():
+		if h.state == HereticSim.State.ATTACK:
+			h.state = HereticSim.State.CHASE
+			h.state_ticks = 0
+		return
+	var e: NetProtocol.EnemyState = at.last.e
+	h.state = HereticSim.State.ATTACK
+	h.state_ticks = st
+	h.facing = e.facing
+	h.walking = false
+	h.stun_ticks = 0
+	h.extra_left = at.nth
+	match e.tail():
+		NetProtocol.ENEMY_TAIL_ANGLE:
+			h.attack_dir = Vector2.from_angle(e.angle)
+		NetProtocol.ENEMY_TAIL_SPOT:
+			h.attack_at = e.spot
+	if tr.running(at, t_fresh):
+		h.walking = h.charging()
+		h.pos = tr.run_pos(at, t_fresh, world)
+
+
+## Anything fighting in the newest batch (a heretic not idle at home) or a shot in the air. M9c: or a strike or a zone. 2-4a: or
+## something a heretic threw or left.
 func fighting() -> bool:
+	if not foe_shots.is_empty() or not bombs.is_empty() or not grounds.is_empty():
+		return true
 	if not shots.is_empty() or not flasks.is_empty() or not strikes.is_empty() or not zones.is_empty():
 		return true
 	if boss != null and boss.fighting():
@@ -928,11 +1401,16 @@ func to_dict() -> Dictionary:
 		creature_hps[str(id)] = creature_hp[id]
 	var kinds: Array = kinds_seen.keys()
 	kinds.sort()
+	var heretics: Array = foe_kinds.keys()  # 2-4a
+	heretics.sort()
+	var shrines: Dictionary = {}
+	for c: Vector2i in ash_hp:
+		shrines["%d,%d" % [c.x, c.y]] = ash_hp[c]
 	return {"creature_batches": creature_batches, "creature_keyframes": creature_keyframes, "creature_stale": creature_stale,
 		"creature_hp": creature_hps, "creature_kinds": kinds, "creature_marks": creature_marks,
 		"creatures": creature_last.creatures.size() if creature_last != null else 0, "map": map, "batches": batches, "keyframes": keyframes, "stale": stale, "other_map": other_map,
 		"shot_events": shot_events, "hash": latest_hash(), "foe_hp": hp, "flask_events": flask_events,
 		"poisoned_seen": poisoned, "skill_events": skill_events, "bursts_seen": bursts_seen, "marks_seen": marks,
-		"warded_seen": warded,
+		"warded_seen": warded, "fx_seen": fx_seen, "foe_kinds": heretics, "shrines": shrines,
 		"heretics": last_batch.enemies.size() if last_batch != null else 0,
 		"shrine_hp": last_batch.shrine_hp if last_batch != null else -1, "boss_missing": boss_missing}

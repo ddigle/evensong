@@ -14,8 +14,8 @@ extends RefCounted
 ## 6, idle 4, hurt 6, death 7 frames in 32 cells (feet y=31, first column 0); attack 8 frames in 64 cells
 ## (feet y=47, the body at (16, 16), column 0 = the start picture, play from column 1).
 ##
-## 2-3 (● gameplay-design §9 R70, Config.HERETIC_KINDS; offline until 2-4: Arena.kinds_on): `kind` and `elite`. A bare HereticSim.new() is the
-## knife heretic (the M4 one, its numbers the HERETIC_* rows), not an elite: what a session's host and its clients keep making. The other
+## 2-3 (● gameplay-design §9 R70, Config.HERETIC_KINDS; Arena.kinds_on): `kind` and `elite`. A bare HereticSim.new() is the
+## knife heretic (the M4 one, its numbers the HERETIC_* rows), not an elite. The other
 ## kinds use the same states (the wire's three bits, the save's range): their own phases live inside ATTACK (the crossbow's aim and shot,
 ## the firebomb's wind-up and throw, the flagellant's crouch and charge, the priest's cast) and CHASE (keeping a distance, backing off,
 ## fleeing); a flagellant that runs into a wall is stunned (Arena.stun_heretic). Until each kind has its own sheets they play the knife's.
@@ -31,6 +31,8 @@ const PRIEST: StringName = &"priest"
 const HOUND: StringName = &"hound"
 const BLOATED: StringName = &"bloated"
 const ROOT: StringName = &"root"
+## 2-4a: every kind in the order of Config.HERETIC_KINDS' rows: a kind's index here is what the wire sends (NetProtocol, three bits: at most 8).
+const KINDS: Array[StringName] = [KNIFE, CROSSBOW, FIREBOMB, FLAGELLANT, PRIEST, HOUND, BLOATED, ROOT]
 ## The priest's cast: a heal or a shield (cast_kind).
 enum Cast { HEAL, SHIELD }
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
@@ -88,7 +90,7 @@ var lit_out: bool = false
 ## Display: ticks since spawning (walk / idle frames), hit flash ticks left.
 var clock: int = 0
 var flash_ticks: int = 0
-## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; never sent: a session's are knives).
+## 2-3: its kind (Config.HERETIC_KINDS) and whether it is an elite (saved; 2-4a: and sent, the enemy batch's marks byte).
 var kind: StringName = KNIFE
 var elite: bool = false
 ## 2-3 (the host's AI only, not sent; cleared when its map empties): what an attack locked when it started: the firebomb's landing spot,
@@ -129,8 +131,13 @@ func num_i(key: String) -> int:
 
 ## 2-3: its full HP (the kind's; an elite's Config.HERETIC_ELITE_HP_PCT percent of it). The knife's = Config.HERETIC_HP.
 func max_hp() -> int:
-	var base: int = num_i("hp")
-	return base * Config.HERETIC_ELITE_HP_PCT / 100 if elite else base
+	return max_hp_of(kind, elite)
+
+
+## 2-4a: the full HP of a heretic of kind `k` (an elite with `is_elite`): the most the wire takes for one.
+static func max_hp_of(k: StringName, is_elite: bool) -> int:
+	var base: int = roundi(kind_num(k, "hp"))
+	return base * Config.HERETIC_ELITE_HP_PCT / 100 if is_elite else base
 
 
 ## 2-3: it becomes kind `k` (an elite with `is_elite`) at its full HP.

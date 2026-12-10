@@ -269,12 +269,13 @@ var _closing: bool = false
 ## The player was told that the save failed and leaves all the same (leave_unsaved).
 var _leave_anyway: bool = false
 var _ticks_run: int = 0
-## 2-3 (offline; a session keeps none until 2-4): the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of
-## play before the combat (the arenas read its night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world
-## file keeps it. The phase last logged (EVENSONG_DAY).
+## 2-3: the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of play before the combat (the arenas read its
+## night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world file keeps it. 2-4a: in a session it is
+## NetSession.day: the host steps it (SessionHost), a client runs it by the host's word (SessionClient._run_clock), Main only shows it. The
+## phase last logged (EVENSONG_DAY).
 var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
-## 2-3 (offline; a session runs none until 2-4): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
+## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
 ## creeping near the light yet (once a game).
@@ -348,6 +349,8 @@ func _ready() -> void:
 		net.bot_shop.connect(_on_bot_shop)  # M8b: a bot's shop panel clicks
 		net.bot_tap.connect(_f_press)  # M10b: a bot's `pray` (F pressed and let go: a tap once it is let go)
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
+		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
+		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		_connect_shop_panel()
 		if loaded != null:
 			# M13b: the host's saved world (a client's --world is a flag error: the world is the host's).
@@ -365,6 +368,7 @@ func _ready() -> void:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
 		net.loaded = loaded
+		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
 		net.start(world, session_flags)
@@ -515,6 +519,8 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
+		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
+			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
@@ -561,6 +567,7 @@ func _bot_tick(delta: float) -> void:
 		if f != null and f.sim != null and f.sim.alive():
 			bot.boss_aim = f.aim_point()
 	bot.life = player.vitals.life
+	bot.day_phase = day_clock.phase()  # 2-4a: waittime
 	bot.downed.clear()
 	for p: Player in players_on(current_map):
 		if p.vitals.life == Vitals.Life.DOWN:
@@ -596,7 +603,7 @@ func _bot_tick(delta: float) -> void:
 		demolish()  # M7b: right-click
 	if a.heretic != null and ensure_combat(current_map):
 		var hc: Vector2i = a.heretic
-		arenas[current_map].spawn_heretic(Arena.spawn_feet(hc))  # M7c, test only (bot "heretic")
+		arenas[current_map].spawn_heretic(Arena.spawn_feet(hc), a.heretic_kind, a.heretic_elite)  # M7c, test only (bot "heretic")
 	if not a.creature.is_empty() and ensure_combat(current_map) and arenas[current_map].herd != null:
 		var bot_feet: Vector2 = Arena.spawn_feet(a.creature_cell)  # M11a, test only (bot "creature")
 		if a.creature_pct > 0:
@@ -671,7 +678,8 @@ func spawn(local_class: String) -> void:
 	_bind(player)
 
 
-## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice).
+## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice). 2-4a: the
+## same ones a session sends for everyone else's screen (NetSession.local_look); the others' come with them (NetSession.add_member).
 func _apply_colors(p: Player) -> void:
 	var flags: CliOptions = save_flags if save_flags != null else CliOptions.current()
 	if character != null:
@@ -729,7 +737,7 @@ func _on_local_player_ready(p: Player) -> void:
 			sig.connect(handler)
 	_follow(p)
 	_bind(p)
-	_apply_colors(p)  # 2-2: this machine shows its own colours (the others' stay drawn until 2-4: the wire carries no colours, v15)
+	_apply_colors(p)  # 2-2
 	_connect_gear(p)  # M7c
 	_connect_skills(p)  # M9c: the skill keys, the near-cursor pick over the players on its map as this machine has them
 	if not p.capture_refused.is_connected(_on_capture_refused):
@@ -1231,12 +1239,7 @@ func ensure_combat(id: int) -> bool:
 	_share_progress(w)  # M12a
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
-	a.spawning = not CliOptions.current().test_no_spawns
-	a.threat_on = true  # M9a: offline (a session's host arenas stay off until M9c)
-	a.kinds_on = true  # 2-3: offline (a session's host arenas stay off until 2-4)
-	a.day = day_clock  # 2-3: the surface's night (the dungeon's arena reads it never: night_now)
-	if spread != null and spread.data == w.data:
-		a.spread = spread  # 2-3: the surface's small shrines take blows (a session's arenas have none until 2-4)
+	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
 	if id == Config.MAP_DUNGEON or id == Config.MAP_DUNGEON2:
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
 		if id == Config.MAP_DUNGEON:
@@ -1295,7 +1298,7 @@ func step_day() -> void:
 	_show_daylight()
 
 
-## 2-3 (offline): the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own).
+## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
 func _show_daylight() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w != null and w.lighting != null:
@@ -1307,59 +1310,21 @@ func _show_daylight() -> void:
 		print("EVENSONG_DAY %s" % day_clock.describe())
 
 
-## 2-3 (offline): the corruption spread on the surface. A surface with no small shrine (a new world, or one saved before them) gets them now
-## as edits (SurfaceGen.ash_shrine_edits: on the ash zones' middles as its seed generated them, no random numbers); then the sources start
-## (CorruptionSpread.setup; a loaded world's spread takes its saved state in _apply_loaded). --spread-fast: Config.SPREAD_FAST_INTERVAL_TICKS.
+## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
+## WorldRules.place_spread), then the sources start (WorldRules.make_spread; a loaded world's spread takes its saved state in _apply_loaded).
 func setup_spread(fast: bool = false) -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null or w.data.map_id != Config.MAP_SURFACE:
 		return
-	if w.data.rare_zone == null:
-		# the herd's own placement (Creatures.setup keeps it), now: before the shrines and the first spread, so neither moves it (the spread
-		# keeps out of the square its site keeps clear, CorruptionSpread.in_rare_zone, also while the surface's arena is not set up yet)
-		w.data.rare_zone = RareZone.place(w.data, world_seed())
-	var zones: Array[Vector3i] = SurfaceGen.ash_zones_of(w.data)
-	if w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty() \
-			and w.data.footprints(WorldData.PLACEABLE_ASH_SHRINE_BROKEN).is_empty():
-		var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w.data, zones, saved_surface_bodies(loaded))
-		for e: EditLog.WorldEdit in SurfaceGen.ash_shrine_edits(spots):
-			w.apply_edit(e)
-		print("EVENSONG_SPREAD shrines placed n=%d zones=%d" % [spots.size(), zones.size()])
-	if not SurfaceGen.entrance2_rect(w.data).has_area():
-		# R75: the second entrance, like the shrines: a new world's, or a world's saved before it (by the map, not the file's version).
-		var bodies: Array[Vector2] = saved_surface_bodies(loaded)
-		var way2: Rect2i = SurfaceGen.entrance2_spot(w.data, bodies)
-		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(way2):
-			w.apply_edit(e)
-		print("EVENSONG_MAP entrance2 placed at=%d,%d" % [way2.position.x, way2.position.y] if way2.has_area() \
-			else "EVENSONG_MAP entrance2 found no place")
+	for line: String in WorldRules.place_spread(w, world_seed(), loaded):
+		print(line)
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
-	spread = CorruptionSpread.new()
-	spread.setup(w.data, dw.data if dw != null else null, w.data.world_seed, zones)
-	if fast:
-		spread.interval = Config.SPREAD_FAST_INTERVAL_TICKS
+	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, fast)
 	print("EVENSONG_SPREAD start %s" % spread.describe())
 
 
-## 2-3: the feet positions of saved world `saved`'s surface heretics and creatures (null: none). setup_spread reads them from the file
-## opened, before _apply_loaded puts them back: a shrine put down on an old world's first solo load keeps off them (SurfaceGen.shrine_keep_clear).
-static func saved_surface_bodies(saved: WorldSave.Saved) -> Array[Vector2]:
-	var out: Array[Vector2] = []
-	if saved == null:
-		return out
-	var ar: WorldSave.ArenaRecord = saved.arenas.get(Config.MAP_SURFACE, null)
-	if ar != null:
-		for h: WorldSave.HereticRecord in ar.heretics:
-			out.append(h.pos)
-	if saved.herd != null:
-		for c: WorldSave.CreatureRecord in saved.herd.creatures:
-			out.append(c.pos)
-	return out
-
-
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
-## a moment (PurifyView.creep) and are logged; the first one near the light's margin puts a note on the HUD (once a game; not the entrance's:
-## it lies just outside the light, so its first tile would say it ten seconds into every game).
+## a moment (PurifyView.creep) and are logged.
 func step_spread() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if spread == null or w == null or spread.data != w.data:
@@ -1378,17 +1343,25 @@ func step_spread() -> void:
 	for c: Vector2i in spread.newest:
 		at.append("%d,%d" % [c.x, c.y])
 	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
-	if _spread_noted or hud == null:
+	_note_spread(spread.newest)
+
+
+## 2-3: the spread just took tiles `cells` (offline step_spread; 2-4a a session's: NetSession.spread_crept): the first one near the light's
+## margin puts a note on the HUD (once a game; not the entrance's: it lies just outside the light, so its first tile would say it ten seconds
+## into every game).
+func _note_spread(cells: Array[Vector2i]) -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if _spread_noted or hud == null or w == null or w.data == null:
 		return
 	var zone: SafeZone = CorruptionSpread.guard_zone(w.data)  # the light its margin keeps from
 	var near_px: float = zone.radius + (Config.CROP_CORRUPTION_REACH_TILES + Config.SPREAD_NOTE_NEAR_TILES) * Config.TILE
-	for c2: Vector2i in spread.newest:
-		if w.data.get_value(WorldData.Layer.CORRUPTION, c2) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
+	for c: Vector2i in cells:
+		if w.data.get_value(WorldData.Layer.CORRUPTION, c) in [CorruptionSpread.ENTRANCE_ZONE, CorruptionSpread.ENTRANCE2_ZONE]:
 			continue
-		if zone.radius > 0.0 and ((Vector2(c2) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
+		if zone.radius > 0.0 and ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(zone.center) <= near_px:
 			_spread_noted = true
 			hud.note("오염이 제단 빛 가까이 번져 옵니다")
-			print("EVENSONG_SPREAD near the light at=%d,%d" % [c2.x, c2.y])
+			print("EVENSONG_SPREAD near the light at=%d,%d" % [c.x, c.y])
 			return
 
 
@@ -1418,7 +1391,12 @@ func step_combat(delta: float) -> void:
 	# knife, shots in the air are gone, the spawn timer starts over), so a heretic frozen mid-swing does not
 	# finish it on the player's return.
 	for id: int in arenas:
-		if id != current_map and arenas[id].occupied:
+		if id == current_map:
+			continue
+		for e: EditLog.WorldEdit in arenas[id].take_drops_due():  # 2-4a: an elite killed as the player left still drops
+			if _live_world(id) != null:
+				worlds[id].apply_edit(e)
+		if arenas[id].occupied:
 			arenas[id].idle_tick()
 			_log_boss(arenas[id])  # M12a: an awake fight left behind resets
 			var raw: Variant = combat_views.get(id, null)
@@ -1775,13 +1753,23 @@ func _collection_input(event: InputEvent) -> void:
 func _log_edit(e: EditLog.WorldEdit) -> void:
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 		print("EVENSONG_COMBAT shrine broken at=%d,%d" % [e.cell.x, e.cell.y])
-		if spread != null and hud != null and not _spread_entrance_noted:
-			_spread_entrance_noted = true  # 2-3: the entrance's spread stops (one note for the shrine's six tile edits)
-			hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+		if spread != null:
+			_note_broken(e.value)
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		print("EVENSONG_SPREAD shrine broken at=%d,%d" % [e.cell.x, e.cell.y])  # 2-3
-		if hud != null:
-			hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+		_note_broken(e.value)
+
+
+## 2-3: the HUD says whose spread a broken shrine's tile stops (offline _log_edit; 2-4a a session's: NetSession.shrine_broken): an ash zone's
+## small one, or the dungeon's, the entrance's (one note for its six tile edits).
+func _note_broken(placeable: int) -> void:
+	if hud == null:
+		return
+	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+	elif not _spread_entrance_noted:
+		_spread_entrance_noted = true
+		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
@@ -1860,6 +1848,7 @@ func _go_offline_combat() -> void:
 	# allowed place around it (PROVISIONAL README "M5c 호스트를 잃었을 때 제단"), before the offline arena takes its light.
 	if not world.data.altar_rect.has_area() and not player.carrying_altar:
 		restore_altar(world, bodies_on(Config.MAP_SURFACE))
+	_take_over_spread()  # 2-4a: before the arenas (the surface's hits its shrines); the clock (day_clock) goes on from the host's hour
 	setup_combat()
 	# M5a: and farming (the fields the host's world had, with fresh timers: Farm.setup).
 	player.farming_on = true
@@ -1884,6 +1873,20 @@ func _go_offline_combat() -> void:
 	# the host's last event gave runs on from where it is).
 	player.prayer_role = Prayer.Role.NONE
 	setup_prayer()
+
+
+## 2-4a: the host is gone: the corruption goes on from the sources as this machine has them (the surface and the small shrines the host sent,
+## their HP as last heard; its spread clock and random streams start anew). A dungeon never visited is unknown: its shrine counts as standing.
+func _take_over_spread() -> void:
+	var o: CliOptions = save_flags if save_flags != null else CliOptions.current()
+	if o.test_no_spread or world.data == null or world.data.map_id != Config.MAP_SURFACE:
+		return
+	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
+	spread = WorldRules.make_spread(world.data, dw.data if dw != null else null, o.spread_fast)
+	for src: CorruptionSpread.Source in spread.sources:
+		if spread.standing(src):
+			src.hp = net.client.ash_hp.get(src.rect.position, src.hp) if net.client != null else src.hp
+	print("EVENSONG_SPREAD taken over %s" % spread.describe())
 
 
 ## --test-ally: a player of `class_id` beside the local one (no input; `down` = it starts downed). M10a: the next one stands at the
@@ -3568,12 +3571,7 @@ func put_test_creatures(entries: Array[Array]) -> void:
 
 
 func _apply_test_options(options: CliOptions) -> void:
-	if not options.time_pin.is_empty():
-		day_clock.pin(options.time_pin)  # 2-3: --time=<hour>
-	elif options.time_start >= 0:
-		day_clock.set_ticks(options.time_start)
-	elif not options.screenshot.is_empty():
-		day_clock.pin("dusk")  # 2-3: a screenshot without --time shows the M1 evening, as every one before the clock
+	day_clock.take_options(options)  # 2-3: --time=<hour>
 	if options.start_map != Config.MAP_SURFACE:
 		travel(options.start_map)
 	elif options.dungeon2 and SurfaceGen.entrance2_rect(world.data).has_area():
@@ -3620,11 +3618,7 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_shrine_hp > 0 and arenas.has(current_map) and arenas[current_map].shrine_rect().has_area():
 		arenas[current_map].shrine_hp = options.test_shrine_hp
 	if arenas.has(current_map):
-		for i: int in options.test_heretics.size():
-			var kind: Array = options.test_heretic_kind(i)  # 2-3: --test-heretic-kind
-			var k: StringName = kind[0]
-			var e: bool = kind[1]
-			arenas[current_map].spawn_heretic(Arena.spawn_feet(options.test_heretics[i]), k, e)
+		WorldRules.put_test_heretics(arenas[current_map], options.test_heretics, options)
 		combat_views[current_map].sync(players_on(current_map))
 	put_test_creatures(options.test_creatures)  # M11a
 	if not options.test_near_creature.is_empty():
@@ -3652,11 +3646,7 @@ func _apply_test_options(options: CliOptions) -> void:
 		player.skills.resource = clampi(options.test_resource, 0, Skills.resource_cap(player.class_id()))  # M9b
 	var below: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON  # R75: --start-map=dungeon2
 	if arenas.has(below):
-		for j: int in options.test_dungeon_heretics.size():
-			var dkind: Array = options.test_heretic_kind(j)  # 2-3
-			var dk: StringName = dkind[0]
-			var de: bool = dkind[1]
-			arenas[below].spawn_heretic(Arena.spawn_feet(options.test_dungeon_heretics[j]), dk, de)
+		WorldRules.put_test_heretics(arenas[below], options.test_dungeon_heretics, options)
 		combat_views[below].sync(players_on(below))
 	marker.refresh()
 

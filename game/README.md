@@ -143,9 +143,9 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
 ```
 
-- 2-3 낮밤(혼자 판만, 세션은 저녁 그대로): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
+- 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: `--fable-art`면 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 예전 세트는 knife 시트에 색과 표시만 다르다(`actors/heretic.gd` `KIND_SHEETS`). 화살·화염병·불바닥·치유·방패는 두 세트 모두 fx_* 그림. 규칙 시간은 그림 세트와 상관없다. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
-- 2-3 오염 확산(혼자 판만, 세션은 2-4까지 없음): 던전 입구 둘레(던전 이단 제단이 서 있는 동안)와 재 구역마다 작은 이단 사당(`PLACEABLE_ASH_SHRINE`, 공격으로 부숨)에서 `SPREAD_INTERVAL_TICKS`마다 한 칸씩 번진다. 제단 빛 + 2칸(빛은 가장 높은 티어의 반경: 제단을 올려도 새로 밝아진 밭이 시들지 않게), 시작 마을, 희귀 구역에는 번지지 않는다. 숫자는 config.gd의 "2-3 (the corruption's slow spread)" 블록, 규칙은 `world/corruption_spread.gd`. 사당은 `generate()`에 없고(황금 해시 그대로) 혼자 판이 새 월드와 사당 없는 옛 월드에 편집으로 놓는다(`SurfaceGen.ash_shrine_edits`). `--spread-fast`는 `SPREAD_FAST_INTERVAL_TICKS`마다
+- 오염 확산(2-3, 세션은 2-4a: 호스트가 지상 편집으로 보냄): 던전 입구 둘레(던전 이단 제단이 서 있는 동안)와 재 구역마다 작은 이단 사당(`PLACEABLE_ASH_SHRINE`, 공격으로 부숨)에서 `SPREAD_INTERVAL_TICKS`마다 한 칸씩 번진다. 제단 빛 + 2칸(빛은 가장 높은 티어의 반경: 제단을 올려도 새로 밝아진 밭이 시들지 않게), 시작 마을, 희귀 구역에는 번지지 않는다. 숫자는 config.gd의 "2-3 (the corruption's slow spread)" 블록, 규칙은 `world/corruption_spread.gd`. 사당은 `generate()`에 없고(황금 해시 그대로) 혼자 판과 호스트가 새 월드와 사당 없는 옛 월드에 편집으로 놓는다(`WorldRules.place_spread`). `--spread-fast`는 `SPREAD_FAST_INTERVAL_TICKS`마다. 세션 테스트는 편집 수를 세므로 `--test-no-spread`로 끈다
 
 ### 저장
 
@@ -155,11 +155,11 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 다른 이름(`.tmp`)에 쓰고 읽어 본 뒤 바꾼다. 깨진 파일은 건너뛰고 `.bak`을 열며(화면에 알린다) 다음 저장 때 `.broken`으로 남긴다. 둘 다 깨졌으면 거부한다. 멀쩡하지만 이 빌드가 모르는 파일(새 빌드가 쓴 형식이나 아이템)은 `.bak`으로 대신 열지 않고 거부한다. 범위 밖의 값은 잘라 맞춘다
 - 월드와 캐릭터는 한 번의 저장이다(상자와 주머니 사이를 오간 물건이 사라지거나 두 벌이 되지 않게). 하나라도 쓸 수 없으면 둘 다 그대로 둔다. 둘 다 `.tmp`에 쓴 뒤 저장 폴더에 쪽지(`<월드>.evw+<캐릭터>.json.saving`)를 남기고 이름을 바꾼 다음 쪽지를 지운다. 쪽지가 남아 있으면(바꾸는 중에 꺼졌거나 다른 프로그램이 파일을 잡고 있었음) 다음 저장이나 시작이 마저 바꾼다. 손으로 옮기거나 지우지 않는다
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
-- 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife). 세션 호스트는 2-4까지 모두 knife로 읽는다
-- 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트는 연 파일의 것을 그대로 다시 쓴다
+- 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife)
+- 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트도 이어서 번지게 하고 쓴다(2-4a)
 - 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키, 메뉴로 최근에 들어간 주소 넷). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
-- 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 자기 색만 자기 화면에 보이고 남은 기본색이다(전송 형식 v15에 색이 없다, 2-4에서)
+- 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 들어올 때 한 번 보내고(`_rpc_style`, v18) 모두의 화면에 각자 색으로 보인다(2-4a)
 
 ### 메뉴로 같이 하기 (2-4)
 
@@ -167,7 +167,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 둘째 던전 지도·보스 2·확산·시각은 그대로 남지만, 살아 있던 다른 종류의 이단은 단검 이단이 되고 둘째 던전의 이단은 사라진다(`--host`도 같다)
+- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·이단은 이어지고 둘째 던전 지도·보스 2는 그대로 남지만, 둘째 던전에 살아 있던 이단은 사라진다(`--host`도 같다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -183,7 +183,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(v15, M13 검토 뒤)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`이거나 나갈 때 확인(`LEAVE`)을 모른다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v18, 2-4a)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)
