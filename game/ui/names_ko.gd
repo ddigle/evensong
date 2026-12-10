@@ -84,10 +84,10 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
 	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
-	&"alchemy_table": ["놓고 곁에서 {tab} 키를 누르면 약초로 물약을 만듭니다.", "누구나 씁니다. 상급은 {herbalist}만 만듭니다."],
-	&"workbench": ["놓고 곁에서 {tab} 키를 누르면 널빤지, 벽, 문, 모루를 만듭니다.", "누구나 씁니다."],
-	&"anvil": ["놓고 곁에서 {tab} 키를 누르면 광석을 녹이고 장비를 만들고 고칩니다.", "누구나 씁니다."],
-	&"relic_bench": ["놓고 곁에서 {tab} 키를 누르면 성유물로 제단을 올립니다.", "횃불도 만듭니다. 누구나 씁니다."],
+	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "바닥에 놓습니다. 누구나 씁니다. 상급은 {herbalist}만 만듭니다."],
+	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 문, 모루를 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
+	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "바닥에 놓습니다. 누구나 씁니다."],
+	&"relic_bench": ["곁에서 {tab}: 성유물로 제단을 올립니다. 횃불도 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
 	&"storage_chest": ["모두가 함께 쓰는 {chest}칸 창고입니다.", "제단 빛 안에만 놓습니다. {f} 키로 엽니다."],
 	&"potion_healing": ["마시면 체력이 {heal} 찹니다.", "동료에게 던지기는 {herbalist}의 스킬입니다."],
 	&"potion_buff": ["마시면 {buff_time} 동안 {speed}% 빨리 걷습니다.", "동료에게 던지기는 {herbalist}의 스킬입니다."],
@@ -436,7 +436,8 @@ const REFUSALS: Dictionary[String, String] = {
 const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	"pickup": {WorldItems.WHY_NOTHING: "주울 것이 없습니다"},
 	"capture": {WorldItems.WHY_NOTHING: "올가미를 던질 생물이 없습니다"},
-	"travel": {AltarMove.WHY_CARRYING: "제단을 든 채로는 지상을 떠날 수 없습니다"},
+	# 2-3: no way there = the second dungeon, which a session does not open yet (Main.prompt_for says the same).
+	"travel": {AltarMove.WHY_CARRYING: "제단을 든 채로는 지상을 떠날 수 없습니다", WorldItems.WHY_NOT_PORTAL: "닫혀 있습니다 · 혼자 하는 판에서만 열립니다"},
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"

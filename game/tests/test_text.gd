@@ -4,6 +4,11 @@ extends "res://tests/base_test.gd"
 ## can meet has a line of its own (walked over every script of the game, so a new one without words fails here), and every line fits
 ## where it is drawn on the 480x270 canvas.
 
+const C := preload("res://tests/test_combat.gd")
+const VIEW: Vector2i = Vector2i(480, 270)
+## The top of the player standing in the middle of VIEW (a card beside a panel ends over it), and the room between the bars and the notes.
+const HEAD_Y: int = 107
+const BOSS_ROOM: int = 220
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
 ## picks another place), and why a lost host's altar was put back (a log line).
@@ -20,6 +25,10 @@ func run() -> Array[String]:
 	_check_items()
 	_check_words()
 	_check_refusals()
+	_check_fits()
+	_check_hud()
+	await _check_main()
+	_check_request_hints()
 	return failures
 
 
@@ -122,3 +131,249 @@ func _scripts(dir: String) -> PackedStringArray:
 	for d: String in DirAccess.get_directories_at(dir):
 		out.append_array(_scripts(dir.path_join(d)))
 	return out
+
+
+# --- it fits -----------------------------------------------------------------------------------------------------------------
+
+func _check_fits() -> void:
+	var grid: int = Hud.slot_origin(0, Config.HOTBAR_SLOTS, VIEW).y - Hud.ROW_GAP
+	var tallest: int = 0
+	for id: StringName in ItemDB.ids():
+		for g: int in ItemDB.Grade.size():
+			if ItemDB.normalize_grade(id, g) != g:
+				continue
+			var stack: ItemStack = ItemStack.new(id, ItemDB.get_def(id).stack_max, g)
+			var held: InfoCard.Content = InfoCard.of_stack(stack)
+			held.line(NamesKo.hint("store"))
+			tallest = maxi(tallest, maxi(_card_fits(held, "%s %d" % [id, g]), _card_fits(InfoCard.of_sale(stack), "%s %d sold" % [id, g])))
+	var inv: Inventory = Inventory.new()
+	var shop: Shop = Shop.new()
+	for i: int in Shop.offers().size():
+		tallest = maxi(tallest, _card_fits(InfoCard.of_offer(shop, inv, i, Config.SHOP_RESTOCK_TICKS), "offer %d" % i))
+	# The effects' rows (the four the HUD can show at once) stay readable over a card at the left of the grid.
+	var effects_end: int = Hud.effect_icon_at(3).y + EffectMarks.SIZE + 2
+	check(grid - tallest - UiText.LINE >= effects_end, "the tallest card (%d px, and a refusal's line) starts under the effects: %d >= %d" % [
+		tallest, grid - tallest - UiText.LINE, effects_end])
+	check(InfoCard.MARGIN + InfoCard.WIDTH <= Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x, "and ends left of the grid")
+	# Beside a panel it ends over the player in the view's middle.
+	var beside: int = 0
+	var progress: WorldProgress = WorldProgress.new()
+	for r: Crafting.Recipe in Crafting.recipes():
+		for who: String in ["miner", "herbalist"]:
+			var h: int = _card_fits(InfoCard.of_recipe(r, who, inv, progress), "recipe %s" % r.id)
+			check(InfoCard.MARGIN + h <= HEAD_Y, "recipe %s for a %s: %d px, over the player's head" % [r.id, who, h])
+			beside = maxi(beside, h)
+	for row: Dictionary in Config.COLLECTION_ENTRIES:
+		beside = maxi(beside, _card_fits(InfoCard.of_entry(row, Collection.new()), "an entry"))
+	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
+	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
+	# The panels' own words.
+	for kind: StringName in NamesKo.STATIONS:
+		var rows: Array[Crafting.Recipe] = Crafting.recipes_for(kind)
+		if rows.is_empty():
+			continue
+		var n: int = 1
+		for r: Crafting.Recipe in rows:
+			n = maxi(n, CraftingPanel.inputs_shown(r))
+		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows)
+		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
+		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
+	for j: int in CollectionPanel.BENEFITS.size():
+		var which: StringName = CollectionPanel.BENEFITS[j]
+		var need: int = Config.COLLECTION_BENEFITS[which]
+		check(21 + UiText.width(NamesKo.benefit(which)) + 4 + UiText.width("%d/%d" % [need, need]) + 3 <= CollectionPanel.benefit_rect(j, VIEW).size.x,
+			"the benefit %s fits its line" % which)
+	for saint: bool in [false, true]:
+		for exposed: bool in [false, true]:
+			for warded: bool in [false, true]:
+				var said: int = UiText.width(NamesKo.boss(saint)) + Hud.BOSS_STATE_GAP + UiText.width(NamesKo.boss_state(saint, exposed, warded))
+				check(said <= BOSS_ROOM, "the boss's name and state fit the view's top middle: %d px" % said)
+	check(Hud.BOSS_NAME_TOP + UiText.LINE <= Hud.boss_bar_at(VIEW).y, "the boss's name sits over its bar")
+	var widest: String = NamesKo.HAND_EMPTY
+	for why: String in NamesKo.REFUSALS:
+		widest = _wider(widest, NamesKo.refusal(why))
+	for what: String in NamesKo.REFUSALS_FOR:
+		for why: String in NamesKo.REFUSALS_FOR[what]:
+			widest = _wider(widest, NamesKo.refusal(why, what))
+	check(UiText.width(widest) <= VIEW.x - 2 * InfoCard.MARGIN, "the widest refusal fits one line: '%s' %d px" % [widest, UiText.width(widest)])
+
+
+static func _wider(a: String, b: String) -> String:
+	return b if UiText.width(b) > UiText.width(a) else a
+
+
+## Every row of card `c` inside its frame; returns its height.
+func _card_fits(c: InfoCard.Content, what: String) -> int:
+	var inside: int = InfoCard.WIDTH - 2 * InfoCard.PAD
+	check(18 + UiText.width(c.title) <= inside, "%s: the title '%s' fits" % [what, c.title])
+	var rows: Array[Array] = InfoCard.rows_of(c)
+	for row: Array in rows:
+		for seg: Array in row:
+			var x: int = seg[0]
+			var text: String = seg[1]
+			check(x + UiText.width(text) <= inside, "%s: '%s' fits" % [what, text])
+	return InfoCard.height_of(c, rows.size())
+
+
+# --- the HUD -----------------------------------------------------------------------------------------------------------------
+
+func _check_hud() -> void:
+	var p: Player = Player.new()
+	p.setup(C.open_world(), "cleric", Arena.spawn_feet(Vector2i(10, 10)))
+	add_node(p)
+	var hud: Hud = Hud.new()
+	add_node(hud)
+	hud.bind(p.inventory)
+	hud.bind_player(p)
+	var view: Vector2i = hud.view_size()
+	p.inventory.clear()
+	p.inventory.add(&"potion_healing", 2, ItemDB.Grade.FINE)
+	p.inventory.add(&"log", 5)
+	p.inventory.select(0)
+	check(hud.card_now() == null, "no card while nothing is open")
+	hud.set_open(true)
+	hud.hover_at(Vector2(-99, -99))
+	check_eq(hud.card_now().title, NamesKo.item(&"potion_healing", ItemDB.Grade.FINE), "the card tells of the stack in hand")
+	hud.hover_at(Vector2(Hud.slot_origin(1, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	check_eq(hud.card_now().title, NamesKo.item(&"log"), "and of the slot under the mouse")
+	hud.hover_at(Vector2(Hud.armor_slot_origin(p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	check_eq(hud.card_now().title, InfoCard.of_armor(null).title, "and of the empty armour slot")
+	# A refusal: one line, the card's last while a panel is open.
+	var full: String = NamesKo.refusal(WorldItems.WHY_FULL)
+	hud.refuse(full)
+	check_eq(hud.refused_now(), full, "a refusal shows")
+	hud._refresh_card()
+	var blocks: int = hud.card.content.blocks.size()
+	check(hud.card.visible and hud.card.content.says(full), "in the card while the grid is open")
+	hud.refuse(full)
+	hud._refresh_card()
+	check_eq(hud.card.content.blocks.size(), blocks, "the same one again does not stack")
+	hud._refused_until = 0
+	check_eq(hud.refused_now(), "", "for a moment only")
+	# The effects: poison, the ward and the zeal each with a name, and what they do while they are new.
+	p.vitals.poison_ticks = 60
+	p.skills.ward_ticks = 60
+	p.skills.ward_pct = 50
+	p.skills.zeal_ticks = 60
+	p.skills.zeal_pct = 20
+	check_eq(Hud.effect_kinds(p), [EffectMarks.Kind.POISON, EffectMarks.Kind.WARD, EffectMarks.Kind.ZEAL] as Array[int], "poison, ward, zeal")
+	hud.set_open(false)
+	hud.effects_key()
+	check(hud.effect_words(p, EffectMarks.Kind.WARD).contains("50%"), "a new effect says its number: %s" % hud.effect_words(p, EffectMarks.Kind.WARD))
+	hud._effect_since[EffectMarks.Kind.WARD] = -Hud.EFFECT_WORDS_MS - 1
+	check_eq(hud.effect_words(p, EffectMarks.Kind.WARD), NamesKo.effect(EffectMarks.Kind.WARD), "later only its name")
+
+
+# --- the keys ----------------------------------------------------------------------------------------------------------------
+
+## main.tscn offline: what a refused key says.
+func _check_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var p: Player = main.player
+	p.local_input = false
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	p.inventory.clear()
+	p.inventory.seen.clear()
+	var d: WorldData = main.world.data
+	p.teleport(d.altar_center_px() + Vector2(0, 2.5 * Config.TILE))
+	p.aim_sector = Aim.Sector.SOUTH
+	check(Prayer.in_circle(d, p.sim_position), "in the prayer's circle")
+	main.pick_up()
+	check_eq(main.hud.refused_now(), "", "F there with nothing to pick up is the prayer's tap: nothing is said")
+	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
+	p.aim_sector = Aim.Sector.SOUTH
+	main.pick_up()
+	check_eq(main.hud.refused_now(), NamesKo.refusal(WorldItems.WHY_NOTHING, "pickup"), "F with nothing there")
+	main.demolish()
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Building.WHY_NOT_BUILT), "the right click on open ground")
+	main.toggle_hand()
+	check(main.hud.refused_now() == NamesKo.HAND_EMPTY and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
+	main.unequip_armor()
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# The merchant: the card's period is the world's, a purchase without silver says so.
+	var tile: Vector2i = Merchant.tile_of(d)
+	p.teleport(Arena.spawn_feet(tile + Vector2i(0, 1)))
+	main.open_shop(tile)
+	if check(main.shop_open(), "the shop opens"):
+		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
+		main.shop_buy(0)
+		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		main.close_shop()
+	# The collection: the move keys pick the entry the card tells of.
+	main.toggle_collection()
+	if check(main.collection_open(), "the collection opens"):
+		for action: StringName in [&"move_right", &"move_down", &"move_left"]:
+			var e: InputEventAction = InputEventAction.new()
+			e.action = action
+			e.pressed = true
+			main._collection_input(e)
+		check_eq(main.hud.collection.selected, CollectionPanel.COLUMNS, "right, down, left: the second row's first entry")
+		var id: StringName = main.hud.collection.selected_row()["id"]
+		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
+		main.close_collection()
+
+
+## The nearest tile west or south of `from` with nothing on it nor on the tile south of it.
+func _open_tile(d: WorldData, from: Vector2i) -> Vector2i:
+	for k: int in 200:
+		var c: Vector2i = from + Vector2i(-(k / 10), k % 10)
+		if _bare(d, c) and _bare(d, c + Vector2i(0, 1)):
+			return c
+	fail("no open tile near %s" % from)
+	return from
+
+
+func _bare(d: WorldData, c: Vector2i) -> bool:
+	return d.in_bounds(c) and d.get_value(WorldData.Layer.VEGETATION, c) == 0 \
+		and d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE and not Walls.blocks(d, c) and d.drops_at(c).is_empty()
+
+
+# --- a session's player ------------------------------------------------------------------------------------------------------
+
+## What this machine says against a request is what the rule itself says, and asking changes nothing.
+func _check_request_hints() -> void:
+	var d: WorldData = C.open_world()
+	d.map_id = Config.MAP_SURFACE
+	var p: Player = Player.new()
+	p.setup(d, "archer", Arena.spawn_feet(Vector2i(10, 10)))
+	add_node(p)
+	p.inventory.clear()
+	p.inventory.add(&"torch", 3)
+	p.inventory.add(&"seed_healing", 2)
+	p.inventory.add(&"hoe", 1)
+	p.inventory.add(&"stone_wall", 1)
+	var here: Vector2i = Vector2i(10, 11)
+	var around: RequestHint.Around = RequestHint.Around.new()
+	around.party = [p]
+	check_eq(_hint(p, around, NetProtocol.Op.PICKUP, 0, here), [WorldItems.WHY_NOTHING, "pickup"], "F on nothing")
+	check_eq(_hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0], Building.WHY_NOT_BUILT, "nothing to take down")
+	check_eq(_hint(p, around, NetProtocol.Op.DOOR, 0, here)[0], Building.WHY_NO_DOOR, "no door")
+	check_eq(_hint(p, around, NetProtocol.Op.USE, 0, here)[0], "", "a torch may go down")
+	check_eq(_hint(p, around, NetProtocol.Op.USE, 0, Vector2i(20, 11))[0], WorldItems.WHY_REACH, "not that far")
+	check_eq(_hint(p, around, NetProtocol.Op.USE, 1, here)[0], Farming.WHY_NOT_TILLED, "a seed on grass")
+	check_eq(_hint(p, around, NetProtocol.Op.USE, 2, here, RigData.Anim.HOE)[0], Farming.till_refusal(d, p.sim_position, here), "the hoe")
+	check_eq(_hint(p, around, NetProtocol.Op.USE, 3, here)[0], Building.WHY_COST, "one wall is too few out of the light")
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, 0, here)[0], Gear.WHY_NOT_ARMOR, "a torch is no armour")
+	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0], Gear.WHY_NO_ARMOR, "none worn")
+	check_eq(_hint(p, around, NetProtocol.Op.CHEST, 0, here)[0], Storage.WHY_NO_CHEST, "no chest")
+	check_eq(_hint(p, around, NetProtocol.Op.PRAY, 0, here)[0], Prayer.WHY_NO_ALTAR, "no altar to pray at")
+	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
+	for i: int in recipes.size():
+		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)
+	var sword: ItemStack = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	for i: int in p.inventory.size():
+		if p.inventory.stack_at(i) == null:
+			p.inventory.slots[i] = sword.copy()
+	d.drops[7] = WorldData.Drop.new(7, &"log", 1, ItemDB.Grade.NONE, here * Config.TILE + Vector2i(8, 8))
+	check_eq(_hint(p, around, NetProtocol.Op.PICKUP, 0, here)[0], WorldItems.WHY_FULL, "a full bag")
+	check(p.inventory.count_of(&"torch") == 3 and p.inventory.count_of(&"stone_wall") == 1 and d.drops.size() == 1
+		and d.get_value(WorldData.Layer.PLACEABLE, here) == WorldData.PLACEABLE_NONE, "asking took and changed nothing")
+
+
+func _hint(p: Player, around: RequestHint.Around, op: int, slot: int, cell: Vector2i, anim: int = -1) -> Array:
+	var f: NetProtocol.InputFrame = Main.request(op, slot)
+	f.cell = cell
+	f.anim = anim
+	return Array(RequestHint.refused(p, f, around))

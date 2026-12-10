@@ -672,6 +672,8 @@ func tick(action: NetBot.Action) -> void:
 	SessionHost.note_pick(s, f)  # M9 review: the ally this machine's ring showed goes with a SKILL / THROW
 	prayer_net.attach_local(me, f, s.tick)  # M10b: praying, no move; a key in its window = the ANSWER
 	SessionHost.attach_local_op(s, me, f, action)
+	if f.op != NetProtocol.Op.NONE:
+		s.request_made.emit(f)  # 2-3
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
