@@ -1233,6 +1233,13 @@ func _check_bodies() -> void:
 	check_eq(m.ops_refused.get(WorldItems.WHY_BODY, 0), 1, "the host refused it: a body is there (%s)" % m.ops_refused)
 	herd.hit(deer, deer.hp, 0)
 	check(not r.host.creature_feet(Config.MAP_SURFACE).has(deer.pos), "a corpse does not")
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var heretic: HereticSim = a.spawn_heretic(Arena.spawn_feet(target))
+	m.op_budget = NetMember.OP_BUDGET_MAX
+	r.host.run_frame(m, _op(NetProtocol.Op.USE, Config.MAP_SURFACE, target, slot))
+	check_eq(m.ops_refused.get(WorldItems.WHY_BODY, 0), 2, "a live heretic there: refused (%s)" % m.ops_refused)
+	a.hit_heretic(heretic, 999)
+	check(not heretic.alive() and a.heretics.has(heretic), "dead, its corpse still there: no body either")
 	m.op_budget = NetMember.OP_BUDGET_MAX
 	r.host.run_frame(m, _op(NetProtocol.Op.USE, Config.MAP_SURFACE, target, slot))
 	check_eq(m.ops_done.get("place", 0), 1, "with the creature dead it goes down (%s)" % m.ops_refused)

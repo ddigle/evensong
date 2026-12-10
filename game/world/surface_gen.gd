@@ -11,7 +11,8 @@ extends RefCounted
 ##      safe radius (corners included), not on the altar or the 1-cell walkway around it, and not
 ##      touching each other.
 ##   3. Ash: Config.ASH_ZONE_COUNT fixed corruption zones (noise-ragged discs) whose cells all lie
-##      at least ASH_CLEARANCE_TILES outside the safe radius. CORRUPTION = zone id (1..).
+##      at least ASH_CLEARANCE_TILES outside the safe radius. CORRUPTION = zone id (1..). A zone's middle (its shrine, step 7) keeps off the
+##      start village and its VILLAGE_ASH_MARGIN, so every zone has ash round it (worlds made before that rule: ash_zones_of).
 ##   4. Gatherables (M2b, VEGETATION = WorldItems value): Config.GATHER_ON_GRASS on clean grass and
 ##      Config.GATHER_ON_ASH on ash, in that order and count, every one with its cell centre at least
 ##      GATHER_CLEARANCE_TILES beyond the safe radius, at least 2 cells from the map edge (so every
@@ -20,14 +21,14 @@ extends RefCounted
 ##      ENTRANCE_OFFSET_TILES from the altar footprint's top-left cell, or, if that spot is not clear,
 ##      the nearest clear one (rings of growing distance around it, row by row): every footprint cell
 ##      centre beyond the safe radius + 1 tile, the footprint and the tiles around it inside the map
-##      (2 tiles from the edge) with no gatherable, no placeable and no soil. Placed after step 4 and
-##      without random numbers, so the gatherables are where they were in M2b.
+##      (2 tiles from the edge) with no gatherable, no placeable and no soil, and a tile beside it its corruption may take (● §3.7: the
+##      entrance is a source; spreads_from). Placed after step 4 and without random numbers, so the gatherables are where they were in M2b.
 ##   6. Trees (M7b, PLACEABLE_TREE, ● game-concept §12 R37 one species; the rest PROVISIONAL Config "M7b"): Config.TREE_COUNT
 ##      trunk tiles on clean grass (tree_spot_ok: away from the light, the ash, the edges, the entrance, every gatherable and
 ##      placeable around the crown, and each other), from their own random stream (Config.TREE_SALT), after step 5, so
 ##      steps 1-5 are as they were (the gatherables, the entrance).
 ##   7. 2-3 (● gameplay-design §3.7 R70; offline only): the small heretic shrine of each ash zone (WorldData.PLACEABLE_ASH_SHRINE, one
-##      tile) on the zone's middle tile as step 3 picked it, or the nearest free tile (ash_shrine_spots). Not part of generate(): the
+##      tile) on the zone's middle tile as step 3 picked it, or the nearest free tile of its ash (ash_shrine_spots). Not part of generate(): the
 ##      offline game puts them down as edits on a new world and on a world saved without them (ash_shrine_edits, no random numbers), so
 ##      GOLDEN_HASH and a session's world stay as they were.
 ##   Everything else is grass. Soil and ash never share a display cell (WorldData.set_terrain
@@ -38,6 +39,10 @@ const MAX_ATTEMPTS: int = 200
 ## (not in docs; so the village's edge meets plain grass).
 const VILLAGE_ASH_MARGIN: int = 3
 const VILLAGE_TREE_MARGIN: int = 3
+## The second entrance keeps trees (and stumps: they grow back) off the rows below it and the columns beside those, so no crown hides it or
+## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side: FixtureView.FABLE_TREE).
+const ENTRANCE2_CROWN_FRONT_TILES: int = 6
+const ENTRANCE2_CROWN_SIDE_TILES: int = 4
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants, as
 ## generated on the x86_64 desktop. It pins the output (an unintended change fails test_world.gd,
 ## and --smoke on another machine shows whether that machine generates the same world); whether
@@ -58,7 +63,8 @@ static var test_perturb: bool = false
 
 ## 2-2c (● R68): `village` stamps the start village (world/village.gd) in place of steps 1 and 2, the altar on its plaza at the same
 ## spot and the start soil in its garden; steps 3-6 then keep off it (Village.near). Without it the world is as before (GOLDEN_HASH).
-static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false) -> WorldData:
+## `zones_anywhere` (ash_zones_of only): step 3 as it was before a zone's middle kept off the village.
+static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false, zones_anywhere: bool = false) -> WorldData:
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -68,7 +74,7 @@ static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village:
 	else:
 		_place_altar(data)
 		_place_soil(data, rng)
-	_place_ash(data, rng)
+	_place_ash(data, rng, zones_anywhere)
 	_place_gatherables(data, rng, Config.GATHER_ON_GRASS, Terrain.GRASS)
 	_place_gatherables(data, rng, Config.GATHER_ON_ASH, Terrain.ASH)
 	_place_entrance(data)
@@ -124,7 +130,7 @@ static func _place_soil(data: WorldData, rng: RandomNumberGenerator) -> void:
 			break
 
 
-static func _place_ash(data: WorldData, rng: RandomNumberGenerator) -> void:
+static func _place_ash(data: WorldData, rng: RandomNumberGenerator, zones_anywhere: bool = false) -> void:
 	var noise: FastNoiseLite = FastNoiseLite.new()
 	noise.seed = (data.world_seed & 0x7fffffff) ^ (1 if test_perturb else 0)
 	noise.frequency = Config.ASH_EDGE_NOISE_FREQUENCY
@@ -142,6 +148,8 @@ static func _place_ash(data: WorldData, rng: RandomNumberGenerator) -> void:
 				rng.randi_range(reach + 1, data.size.y - reach - 2))
 			var c_px: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 			if c_px.distance_to(altar) - reach * Config.TILE < min_dist_px:
+				continue
+			if not zones_anywhere and Village.near(data, c, VILLAGE_ASH_MARGIN):
 				continue
 			var clear: bool = true
 			for other: Vector3i in zones:
@@ -241,15 +249,29 @@ static func entrance_spot_ok(data: WorldData, rect: Rect2i) -> bool:
 static func _place_entrance(data: WorldData) -> void:
 	var want: Vector2i = data.altar_rect.position + Config.ENTRANCE_OFFSET_TILES
 	var reach: int = maxi(data.size.x, data.size.y)
-	for d: int in reach:
-		for y: int in range(want.y - d, want.y + d + 1):
-			for x: int in range(want.x - d, want.x + d + 1):
-				if maxi(absi(x - want.x), absi(y - want.y)) != d:
-					continue
-				var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ENTRANCE_FOOTPRINT)
-				if entrance_spot_ok(data, rect):
-					data.put_placeable(rect, WorldData.PLACEABLE_ENTRANCE)
-					return
+	var zone: SafeZone = CorruptionSpread.guard_zone(data)
+	for spreading: bool in [true, false]:  # a map too small for a spreading one still gets its entrance
+		for d: int in reach:
+			for y: int in range(want.y - d, want.y + d + 1):
+				for x: int in range(want.x - d, want.x + d + 1):
+					if maxi(absi(x - want.x), absi(y - want.y)) != d:
+						continue
+					var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ENTRANCE_FOOTPRINT)
+					if entrance_spot_ok(data, rect) and (not spreading or spreads_from(data, rect, zone)):
+						data.put_placeable(rect, WorldData.PLACEABLE_ENTRANCE)
+						return
+
+
+## Whether corruption can creep out of an entrance on footprint `rect`: a tile touching it (4 ways) that CorruptionSpread.open_tile allows
+## (`zone`: guard_zone, whose margin reaches farther out than entrance_spot_ok's distance from the light).
+static func spreads_from(data: WorldData, rect: Rect2i, zone: SafeZone) -> bool:
+	for x: int in range(rect.position.x, rect.end.x):
+		if CorruptionSpread.open_tile(data, Vector2i(x, rect.position.y - 1), zone) or CorruptionSpread.open_tile(data, Vector2i(x, rect.end.y), zone):
+			return true
+	for y: int in range(rect.position.y, rect.end.y):
+		if CorruptionSpread.open_tile(data, Vector2i(rect.position.x - 1, y), zone) or CorruptionSpread.open_tile(data, Vector2i(rect.end.x, y), zone):
+			return true
+	return false
 
 
 ## The dungeon entrance's footprint (empty rect when there is none).
@@ -269,7 +291,7 @@ static func entrance2_rect(data: WorldData) -> Rect2i:
 ## the altar, in its row (Config.ENTRANCE2_EDGE_TILES; an altar about the middle, ENTRANCE2_SIDE_SLACK_TILES: the side away from the first
 ## entrance), or the clear spot nearest that one (rings of growing Chebyshev distance, row by row). A clear spot: entrance_spot_ok's rules on the
 ## map as it is, nothing built, no drop, no
-## ash near, outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
+## ash near, no tree in front of it (ENTRANCE2_CROWN_FRONT_TILES), outside the light's margin, the village's and the rare zone's land, off `bodies` (a saved world's creatures and heretics) and
 ## the altar's spawn slots, and (first pass) its arrival tile walkable from the altar. An empty rect when the map has no such spot.
 static func entrance2_spot(data: WorldData, bodies: Array[Vector2] = []) -> Rect2i:
 	var fp: Vector2i = Config.ENTRANCE_FOOTPRINT
@@ -318,6 +340,10 @@ static func entrance2_spot_ok(data: WorldData, rect: Rect2i, zone: SafeZone, kee
 			if keep.has(c) or data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.WALL, c) != 0 or data.has_floor_piece(c) \
 					or data.get_value(WorldData.Layer.PLACEABLE, c) != 0 or CorruptionSpread.in_rare_zone(data, c) \
 					or CorruptionSpread.guarded(data, c, zone) or Village.near(data, c, VILLAGE_ASH_MARGIN):
+				return false
+	for y: int in range(rect.end.y, rect.end.y + ENTRANCE2_CROWN_FRONT_TILES):
+		for x: int in range(rect.position.x - ENTRANCE2_CROWN_SIDE_TILES, rect.end.x + ENTRANCE2_CROWN_SIDE_TILES):
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP]:
 				return false
 	var ash: Rect2i = rect.grow(Config.ENTRANCE2_ASH_CLEARANCE_TILES)
 	for y: int in range(ash.position.y, ash.end.y):
@@ -413,17 +439,43 @@ static func ash_shrine_spot_ok(data: WorldData, c: Vector2i, keep_clear: Diction
 static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 	if not data.ash_centres.is_empty():
 		return data.ash_centres
-	return generate(data.world_seed, data.size, Village.present(data)).ash_centres
+	return _zones_again(data)
+
+
+## ash_zones_of's second generation. A start-village world made before a zone's middle kept off the village has the zones of that rule: they
+## differ only when one of its middles lies by the village, and then the world's own ash says which rule made it. Land that spread for long
+## may match the other rule's ash as well (5 of the 109 such worlds of seeds 1-1200, after 600 spread ticks) and gets that rule's middles:
+## harmless, for a world that spread has its shrines, and each feeds the same zone by either (the file keeps it too: WorldSave.apply_spread).
+static func _zones_again(data: WorldData) -> Array[Vector3i]:
+	var village: bool = Village.present(data)
+	var before: WorldData = generate(data.world_seed, data.size, village, true)
+	for z: Vector3i in before.ash_centres:
+		if Village.near(data, Vector2i(z.x, z.y), VILLAGE_ASH_MARGIN):
+			var now: WorldData = generate(data.world_seed, data.size, village)
+			return before.ash_centres if _same_ash(data, before) > _same_ash(data, now) else now.ash_centres
+	return before.ash_centres
+
+
+## The tiles that carry the same ash zone in `a` and `b`.
+static func _same_ash(a: WorldData, b: WorldData) -> int:
+	var of_a: PackedByteArray = a.layers[WorldData.Layer.CORRUPTION]
+	var of_b: PackedByteArray = b.layers[WorldData.Layer.CORRUPTION]
+	var n: int = 0
+	for i: int in of_a.size():
+		if of_a[i] != 0 and of_a[i] == of_b[i]:
+			n += 1
+	return n
 
 
 ## 2-3, step 7: where each zone of `zones` (ash_zones_of) puts its shrine: x, y = the tile, z = the zone id, per zone with a free tile
-## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row).
+## (ash_shrine_spot_ok) at its middle or within Config.ASH_SHRINE_SEARCH_TILES of it (rings of growing Chebyshev distance, row by row), on
+## the zone's own ash when it has such a tile (a middle next to the start village has grass beside it, an old world's zone may be purified).
 ## `bodies`: the feet positions a shrine keeps off (shrine_keep_clear).
 static func ash_shrine_spots(data: WorldData, zones: Array[Vector3i], bodies: Array[Vector2] = []) -> Array[Vector3i]:
 	var out: Array[Vector3i] = []
 	var keep_clear: Dictionary[Vector2i, bool] = shrine_keep_clear(data, bodies)
 	for z: Vector3i in zones:
-		var spot: Vector2i = _nearest_shrine_spot(data, Vector2i(z.x, z.y), keep_clear)
+		var spot: Vector2i = _nearest_shrine_spot(data, z, keep_clear)
 		if spot != Walls.NO_CELL:
 			out.append(Vector3i(spot.x, spot.y, z.z))
 	return out
@@ -446,12 +498,15 @@ static func shrine_keep_clear(data: WorldData, bodies: Array[Vector2]) -> Dictio
 	return out
 
 
-static func _nearest_shrine_spot(data: WorldData, want: Vector2i, keep_clear: Dictionary[Vector2i, bool]) -> Vector2i:
-	for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
-		for y: int in range(want.y - d, want.y + d + 1):
-			for x: int in range(want.x - d, want.x + d + 1):
-				if maxi(absi(x - want.x), absi(y - want.y)) == d and ash_shrine_spot_ok(data, Vector2i(x, y), keep_clear):
-					return Vector2i(x, y)
+static func _nearest_shrine_spot(data: WorldData, want: Vector3i, keep_clear: Dictionary[Vector2i, bool]) -> Vector2i:
+	for own_ash: bool in [true, false]:
+		for d: int in Config.ASH_SHRINE_SEARCH_TILES + 1:
+			for y: int in range(want.y - d, want.y + d + 1):
+				for x: int in range(want.x - d, want.x + d + 1):
+					if maxi(absi(x - want.x), absi(y - want.y)) != d or (own_ash and data.get_value(WorldData.Layer.CORRUPTION, Vector2i(x, y)) != want.z):
+						continue
+					if ash_shrine_spot_ok(data, Vector2i(x, y), keep_clear):
+						return Vector2i(x, y)
 	return Walls.NO_CELL
 
 

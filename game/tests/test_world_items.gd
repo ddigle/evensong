@@ -145,6 +145,20 @@ func _check_rules() -> void:
 	EditLog.apply_to_data(data, part.edits[0])
 	var whole: WorldItems.Outcome = WorldItems.pickup(data, feet, "miner", Inventory.new(), Vector2i(5, 6))
 	check(whole.ok() and whole.count == 3 and whole.edits[0].kind == EditLog.Kind.DROP_REMOVE, "the rest picked whole: removed")
+	# Two drops on one tile (a deer's hide and meat), no slot free, room on the meat's stack: F takes the one that fits.
+	for pair: Array in [[&"hide_fine", 2], [&"meat", 2]]:
+		var lies: StringName = pair[0]
+		var many: int = pair[1]
+		EditLog.apply_to_data(data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), lies, many, 0, Vector2i(6 * 16 + 8, 6 * 16 + 8))))
+	var tight: Inventory = Inventory.new(2, 2)
+	tight.add(&"sword", 1)
+	tight.add(&"meat", 5)
+	var fits: WorldItems.Outcome = WorldItems.pickup(data, feet, "archer", tight, Vector2i(6, 6))
+	check(fits.ok() and fits.item == &"meat" and tight.count_of(&"meat") == 7, "the meat is taken past the hide that does not fit (%s)" % fits.why)
+	EditLog.apply_to_data(data, fits.edits[0])
+	check_eq(WorldItems.pickup(data, feet, "archer", tight, Vector2i(6, 6)).why, WorldItems.WHY_FULL, "then nothing fits: full")
+	EditLog.apply_to_data(data, EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), &"meat", 1, 0, Vector2i(6 * 16 + 8, 6 * 16 + 8))))
+	check_eq(WorldItems.pickup(data, feet, "archer", Inventory.new(), Vector2i(6, 6)).item, &"hide_fine", "with room for both: the one that lay there first")
 	# Use: the selected tool toward the target tile.
 	var u: Inventory = Inventory.new()
 	u.add(&"pickaxe", 1)

@@ -4,12 +4,19 @@ extends Node2D
 ## set). Its ground tiles (paths, cobble, the stream: Village.Layout.cells, the dev scene's PixelLab sets), decor stamps, shade and
 ## the bridge lie flat on this node, which GameWorld puts above the fields and below the decals; the buildings, the oak, the well and
 ## the other pieces stand in the y-sorted entities by their feet, so a character walks behind and in front of them; the villagers are
-## still figures there too (view only: they block nothing and every machine draws the same). Nothing changes after setup: the
-## village's cells cannot be edited (Village.open_for).
+## still figures there too (view only: they block nothing and every machine draws the same). The village's cells cannot be edited
+## (Village.open_for); all that changes after setup is the tall piece the local player walks behind: it turns see-through (show_behind), so
+## he sees himself, and what lies there (a death bag, a drop), on his own screen.
 
 const ART: String = "res://art/village/"
 const VILLAGER_ART: String = "res://art/village_front/villager/"
 const SETS: PackedStringArray = ["dg", "cg", "cd", "wg"]
+## A piece the local player is behind: how much of it stays, how much changes a tick, the least height (feet to top, px) that hides anyone (the
+## fences, benches and walls are lower), and how far round its picture it starts. PROVISIONAL (not in docs; by eye).
+const BEHIND_ALPHA: float = 0.4
+const BEHIND_STEP: float = 0.08
+const BEHIND_MIN_PX: float = 45.0
+const BEHIND_GROW_PX: float = 8.0
 
 var data: WorldData
 ## The standing pieces and villagers (children of the entities node, freed with this view's next setup).
@@ -59,6 +66,21 @@ func setup(p_data: WorldData, entities: Node2D) -> void:
 		fig.position = at + Vector2(Village.num(v["x"]), feet)
 		entities.add_child(fig)
 		standing.append(fig)
+
+
+## Whether piece `piece` hides a player with his feet at `feet`: tall, drawn in front of him, its picture over his middle.
+static func hides(piece: Sprite2D, feet: Vector2) -> bool:
+	if -piece.offset.y < BEHIND_MIN_PX or piece.position.y <= feet.y:
+		return false
+	return Rect2(piece.position + piece.offset, piece.texture.get_size()).grow(BEHIND_GROW_PX).has_point(feet - Vector2(0.0, 8.0))
+
+
+## One tick (Main, the local player's feet): the pieces that hide him fade to BEHIND_ALPHA, the others come back.
+func show_behind(feet: Vector2) -> void:
+	for s: Node2D in standing:
+		var piece: Sprite2D = s as Sprite2D
+		if piece != null:
+			piece.modulate.a = move_toward(piece.modulate.a, BEHIND_ALPHA if hides(piece, feet) else 1.0, BEHIND_STEP)
 
 
 func _exit_tree() -> void:

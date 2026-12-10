@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_ring_rules()
 	_check_herbalist_switch_offline()
 	await _check_main_paths()
+	await _check_travel_drops_space()
 	await _check_pick_follows_the_ring()
 	await _check_queued_select()
 	await _check_mist_herbs()
@@ -172,6 +173,116 @@ func _check_input_buffer() -> void:
 			dashed = true
 			break
 	check(dashed, "Space late in the cooldown dashes as it ends")
+	_check_buffered_for_then()
+
+
+## A held press was for what the player held, where it stood: switching the hotbar or changing maps before it starts drops it (no potion
+## drunk, no torch placed, no dash on the other map); a click after the switch is the new item's.
+func _check_buffered_for_then() -> void:
+	var d: WorldData = _open_world()
+	var p: Player = _mk(d, "herbalist", Vector2(160, 160))
+	p.vitals.hp = 50
+	p.inventory.add(&"sickle", 1)
+	p.inventory.add(&"potion_poison", 2)
+	p.inventory.add(HEALING, 2)
+	var swing: int = PlayerSim.action_ticks(RigData.Anim.SICKLE)
+	# Each row: the slot the press is made with, then switched to; whether key 1 is pressed (else a click); what may start.
+	var rows: Array[Array] = [[0, 2, false, &"", "a click with the sickle, then the potion's slot"],
+		[1, 2, true, &"", "key 1 with the poison, then the healing potion's slot"],
+		[2, 2, false, HEALING, "a click with the potion selected, no switch"],
+		[1, 1, true, &"potion_poison", "key 1 with the poison, no switch"]]
+	for row: Array in rows:
+		var from: int = row[0]
+		var to: int = row[1]
+		var key: bool = row[2]
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		p.inventory.select(0)
+		_click(p)
+		check(p.action_anim == RigData.Anim.SICKLE, "setup: the sickle swings (%s)" % row[4])
+		for i: int in swing - 5:
+			_stand(p)
+		p.inventory.select(from)
+		if key:
+			_key(p, Skills.Slot.IDENTITY, p.sim_position + Vector2(20, 0))
+		else:
+			_click(p)
+		p.inventory.select(to)
+		var started: StringName = &""
+		for i: int in Config.INPUT_BUFFER_TICKS + 1:
+			if _stand_buffered(p) & PlayerSim.STARTED:
+				started = p.action_item
+				break
+		check_eq(started, row[3], "%s: what starts as the swing ends" % row[4])
+	# The same presses, then another map (Player.set_world) within the buffer.
+	for what: String in ["a click", "key 1", "Space"]:
+		p.clear_input_buffer()
+		for i: int in 120:
+			_stand(p)
+		p.skills.cooldowns.fill(0)
+		p.vitals.stamina = Config.STAMINA_MAX
+		p.inventory.select(0)
+		_click(p)
+		for i: int in swing - 5:
+			_stand(p)
+		p.inventory.select(1)
+		if what == "Space":
+			p.vitals.dash_cooldown = Config.INPUT_BUFFER_TICKS / 2
+			p.begin_tick()
+			p.step_frame(p.make_frame(Vector2i(1, 0), p.sim_position + Vector2(20, 0), true, false, false, true), 1.0 / 60.0)
+		elif what == "key 1":
+			_key(p, Skills.Slot.IDENTITY, p.sim_position + Vector2(20, 0))
+		else:
+			_click(p)
+		p.set_world(_open_world(), p.sim_position)
+		var events: int = 0
+		for i: int in Config.INPUT_BUFFER_TICKS + 1:
+			events |= _stand_buffered(p)
+		check(not events & (PlayerSim.STARTED | PlayerSim.DASHED), "%s held when the map changes starts nothing there" % what)
+
+
+## The same on a joined client: Space held in the buffer when F on the entrance goes out dashes nowhere, although the client still stands
+## on the old map for a round trip and the cooldown ends in between (a dash frame names no map, so the host would run it on the new one), or
+## ends on the tick F goes out (the host moves the player, then steps that frame). Rows: one-way delay, cooldown ticks left at F.
+func _check_travel_drops_space() -> void:
+	for row: Array in [[0, 7], [3, 7], [9, 7], [0, 1], [3, 1]]:
+		var delay: int = row[0]
+		var left: int = row[1]
+		var r: Rig = _rig("cleric")
+		await await_frames(1)
+		var rect: Rect2i = SurfaceGen.entrance_rect(r.surface.data)
+		var c: Client = _join(r, 101, "paladin", Arena.spawn_feet(Vector2i(rect.position.x, rect.end.y)))
+		var m: NetMember = hm(r, c)
+		r.delay = delay
+		_tick(r, 30)
+		var me: Player = c.s.local.player
+		var north: NetBot.Action = NetBot.Action.new()
+		north.dir = Vector2i(0, -1)
+		north.mouse = Vector2(rect.position.x * Config.TILE + 8.0, rect.end.y * Config.TILE - 8.0)
+		north.aiming = true
+		c.action = north
+		north.dash = true  # sent once (_tick)
+		_tick(r)
+		check(me.vitals.dashing(), "setup: the client dashes at the entrance (%s)" % [row])
+		while me.vitals.dash_cooldown > Config.INPUT_BUFFER_TICKS - 2:
+			_tick(r)
+		north.dash = true
+		while me.vitals.dash_cooldown > left:
+			_tick(r)
+		check(me._buffer_dash > 0, "setup: the second Space is held (%s)" % [row])
+		c.s.queue_op(Main.request(NetProtocol.Op.PICKUP))
+		_tick(r, 2 * delay + Config.INPUT_BUFFER_TICKS + 4)
+		check_eq([m.map_id, c.s.local.map_id, m.combat_count("dashes")], [Config.MAP_DUNGEON, Config.MAP_DUNGEON, 1],
+			"Space held when F takes the client down: [host's map, client's map, dashes on the host] (%s)" % [row])
+		_free_rig(r)
+
+
+## One click (not held) with the mouse 20 px east, stepped.
+static func _click(p: Player) -> void:
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, true, false), 1.0 / 60.0)
 
 
 func _check_heal_fizzles() -> void:

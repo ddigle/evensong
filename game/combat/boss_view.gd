@@ -233,9 +233,16 @@ var _snd_poisoned: bool = false
 var _hitstop: int = 0
 
 
+## 2-3: what its HP going down sounds like: its death, a blow its pool halved (the saint's ward), any other.
+static func hit_event(b: BossSim) -> StringName:
+	if not b.alive():
+		return &"saint_death" if b.id == BossSim.SAINT else &"boss_death"
+	return &"ward_hit" if b.ward_ticks > 0 else &"boss_hit"
+
+
 func show_sim(b: BossSim) -> void:
 	if _snd_hp >= 0 and b.hp < _snd_hp and is_visible_in_tree():
-		Sfx.play(&"death" if not b.alive() else &"boss_hit", b.pos)  # 2-1a (Sfx)
+		Sfx.play(hit_event(b), b.pos)  # 2-1a (Sfx)
 		_hitstop = Feel.foe_hit(self, b.pos, _snd_hp - b.hp, not b.alive(), Feel.poison_tick(_snd_poisoned or b.poisoned(),
 			_snd_hp - b.hp), FEEL_BODY_UP, FEEL_HEAD_UP, true, b.ward_ticks > 0)
 	_snd_hp = b.hp

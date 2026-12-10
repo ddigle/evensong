@@ -256,6 +256,19 @@ func _check_blows() -> void:
 		if shot:
 			check_eq(a.stat("shot_pillar"), 1, "%s's shot stops at the pillar" % class_id)
 		check_eq(f.sim.hp, f.sim.hp_max, "%s: the boss 9 tiles off untouched" % class_id)
+	# The miner's real click from right below a pillar, the mouse on its tile's lower half (the marker on it): a blow.
+	var d2: WorldData = open_dungeon()
+	var a2: Arena = fight_on(d2, test_room([SPOT] as Array[Vector2i]))
+	var m: Player = player(d2, "miner", Vector2(Arena.spawn_feet(SPOT).x, (SPOT.y + 1) * Config.TILE + Config.FEET_HEIGHT))
+	var alone: Array[Player] = [m]
+	a2.boss.wake(alone)
+	a2.boss.frozen = true
+	hold(m, &"pickaxe")
+	m.action_impact.connect(func(id: StringName, _anim: int, _cell: Vector2i) -> void: a2.player_attack(m, id, m.action_aim, alone))
+	for t: int in PlayerSim.action_ticks(RigData.Anim.PICKAXE):
+		m.begin_tick()
+		m.tick_controls(Vector2i.ZERO, Vector2(SPOT * Config.TILE) + Vector2(11, 10), true, t == 0, false, TICK)
+	check(m.action_cell == SPOT and a2.boss.pillars[0].hits == 1, "the miner's click on the pillar's lower half is a blow (marked %s)" % m.action_cell)
 
 
 ## Skills aimed at the pillar: the miner's three damaging skills are a blow each; the other classes' weapon skills and shots are refused

@@ -186,12 +186,20 @@ var altar_set_down_failed: bool = false
 var altar_mark: AltarMark
 var _channel_pending: bool = false
 ## 2-1b: the input buffer: ticks left for a click, Space and a skill key (0 = none held) and which skill key (BUFFER_KEY_1 = key 1, else
-## the Skills.Slot of key 2 3 R).
+## the Skills.Slot of key 2 3 R). A click and the herbalist's throw are for the hotbar slot selected at the press (_buffer_*_slot).
 var _buffer_use: int = 0
+var _buffer_use_slot: int = -1
 var _buffer_dash: int = 0
 var _buffer_skill: int = 0
 var _buffer_skill_key: int = -1
+var _buffer_skill_slot: int = -1
 const BUFFER_KEY_1: int = -2
+## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
+## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
+var _press_taken: bool = false
+var _hold_taken: bool = false
+## F has been down since before this player went down (make_frame).
+var _f_from_before: bool = false
 var ui_locked: bool = false
 var action_slot: int = 0
 var action_grade: int = ItemDB.Grade.NONE
@@ -247,6 +255,7 @@ var _snd_life: int = -1
 var _snd_anim: int = -1
 var _snd_tick: int = 0
 var _snd_dash: bool = false
+var _snd_channel: bool = false
 var _snd_at: Vector2 = Vector2.INF
 var _snd_walked: float = 0.0
 ## 2-1a (Feel): the stagger the effects last saw (a blow restarts it, a poison tick does not), the syncs left of the pose
@@ -384,11 +393,13 @@ func tick_controls(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: b
 		skill_slot = -1
 	var f: NetProtocol.InputFrame = make_frame(input, mouse, aiming, use_pressed, use_held, dash, interact, skill,
 		skill_slot)
-	step_frame(f, delta)
+	# The request first, where the frame was made, then the step (the host's order, SessionHost.run_frame): a step over a tile border
+	# would put the aimed tile out of reach.
 	if f.op == NetProtocol.Op.USE and f.anim < 0:
 		place_requested.emit(f.slot, f.cell)
 	if f.altar_place:
 		altar_place_requested.emit(f.cell)  # M5b: Main puts the carried altar down (or says why not)
+	step_frame(f, delta)
 
 
 ## M5b: puts the purification channel into the next frame (Main, on F with nothing to pick up; the frame starts it
@@ -527,6 +538,9 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
+	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
+	use_pressed = use_pressed and not _press_taken
+	_press_taken = false
 	# 2-1b: the input buffer (Config.INPUT_BUFFER_TICKS) holds a press until it can start, or until it runs out (then it goes through
 	# as pressed, so a refusal still shows).
 	if ui_locked or carrying_altar or prayer_role == Prayer.Role.PRAYING or not vitals.alive() or vitals.staggered():
@@ -541,17 +555,29 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_buffer_dash = 0 if dash else maxi(_buffer_dash - 1, 0)
 		if use_pressed:
 			_buffer_use = hold
+			_buffer_use_slot = inventory.selected
+		elif _buffer_use_slot != inventory.selected:
+			_buffer_use = 0  # the hotbar was switched since: that click was not for this item
 		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash)  # the dash wins a tick (PlayerSim), the click waits it out
 		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
 		if skill or skill_slot >= 0:
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
+			_buffer_skill_slot = inventory.selected
+		elif _buffer_skill_key == BUFFER_KEY_1 and _buffer_skill_slot != inventory.selected \
+				and Skills.kit_skill(class_id(), Skills.Slot.IDENTITY) == Skills.POTION_THROW:
+			_buffer_skill = 0  # nor was that throw for this potion
 		var skill_fires: bool = _buffer_fires(_buffer_skill, act_ready and not dash)
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
 		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 0)
 	f.dash = dash
-	f.interact = interact
+	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
+	if vitals.life != Vitals.Life.DOWN:
+		_f_from_before = interact
+	elif not interact:
+		_f_from_before = false
+	f.interact = interact and not (_f_from_before and vitals.life == Vitals.Life.DOWN)
 	f.aim = Combat.aim_code(mouse - Combat.aim_origin(sim_position))  # M4-fix: the drawn shot flies through the mouse
 	# M9c: a SKILL's and a THROW's point on the wire, in whole px (the host's near-cursor pick, a point skill's point, a throw's
 	# landing): the skill kit below works from it too, so offline and the host resolve a press alike.
@@ -650,7 +676,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
 		if use_pressed:
 			gear_refused.emit("use", Gear.WHY_BROKEN)  # M7a, Config.GEAR_BROKEN_UNUSABLE
-	elif free and (use_pressed or (use_held and Config.ACTION_REPEAT_WHILE_HELD)):
+	elif free and (use_pressed or (use_held and not _hold_taken and Config.ACTION_REPEAT_WHILE_HELD)):
 		var why_use: Array[String] = []
 		var anim: int = WorldItems.use_action(sim_position, inventory, inventory.selected, aim_cell, why_use)
 		if anim >= 0:
@@ -940,7 +966,13 @@ static func action_ticks(anim: int) -> int:
 	return PlayerSim.action_ticks(anim)
 
 
-## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered.
+## The HUD took the use button's press (a click on its armour slot): this player uses nothing with it (Input polling, which a handled
+## event does not stop: _physics_process, SessionBots.local_action).
+func take_use() -> void:
+	_press_taken = true
+
+
+## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0
 	_buffer_dash = 0
@@ -1006,6 +1038,7 @@ func set_world(p_data: WorldData, feet: Vector2) -> void:
 	vitals.dash_ticks = 0
 	vitals.dash_dir = Vector2i.ZERO
 	channel_tick = 0  # M5b: another map ends a purification channel
+	clear_input_buffer()  # 2-1b: a press held for the old map starts nothing on this one
 	teleport(feet)
 
 
@@ -1079,12 +1112,16 @@ func _sounds() -> void:
 			Sfx.play(&"death", sim_position)
 		elif vitals.hp < _snd_hp:
 			Sfx.play(&"hurt", sim_position)
+		elif vitals.life != _snd_life:
+			Sfx.play(&"revive", sim_position)  # 2-3: up again, revived or at the altar
+		if channel_tick > 0 and not _snd_channel:
+			Sfx.play(&"channel", sim_position)  # 2-3: the paladin's purification starts
 		if vitals.life == _snd_life or downed:
 			Feel.player_hp(self, _snd_hp, vitals.hurt_ticks <= _snd_hurt, downed)
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
-			var ev: StringName = Sfx.action_event(action_anim)
+			var ev: StringName = Sfx.action_event(action_anim, action_item, _tool_bites())
 			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:
@@ -1103,9 +1140,22 @@ func _sounds() -> void:
 	_snd_life = vitals.life
 	_snd_hurt = vitals.hurt_ticks
 	_snd_dash = vitals.dashing()
+	_snd_channel = channel_tick > 0
 	_snd_anim = action_anim
 	_snd_tick = action_tick
 	_snd_at = sim_position
+
+
+## 2-3 (Sfx): the pickaxe or the axe in this action meets a wall or a tree (a swing at nothing is only heard in the air). Another machine's
+## player (no item known here) always counts as meeting it.
+func _tool_bites() -> bool:
+	if data == null or action_item.is_empty():
+		return true
+	if Gear.base(action_item) == Mining.PICKAXE:
+		return Combat.is_mining_swing(data, action_item, action_cell)
+	if Gear.base(action_item) == Forest.AXE:
+		return Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty()
+	return true
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a

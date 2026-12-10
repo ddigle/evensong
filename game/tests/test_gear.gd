@@ -658,7 +658,31 @@ func _check_main() -> void:
 	main.hud.set_open(true)
 	main.hud.armor_clicked.emit()
 	check(q.inventory.armor == null and q.inventory.count_of(&"armor_t1") == 1, "the armour slot click: taken off")
+	# The real mouse: the click on the slot is the HUD's alone. Not the held item's: the piece is not put back on (it lands in the
+	# selected, empty slot it was worn from), no potion is drunk; the next click in the world is the player's again.
+	q.local_input = true
+	for what: StringName in [&"", &"potion_healing"]:
+		Gear.equip(q.inventory, aslot)
+		q.vitals.hp = 40
+		if not what.is_empty():
+			q.inventory.add(what, 2)
+		check(q.inventory.armor != null and q.inventory.selected == aslot, "setup: worn, '%s' selected" % what)
+		await _mouse_click(Vector2(Hud.armor_slot_origin(q.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
+		check(q.inventory.armor == null and q.inventory.count_of(&"armor_t1") == 1, "a real click on the armour slot: off, and it stays off ('%s' selected)" % what)
+		check(q.action_anim < 0 and q.inventory.count_of(&"potion_healing") == (0 if what.is_empty() else 2), "and nothing was used")
+	await _mouse_click(Vector2(60, 60))
+	check_eq(q.action_item, &"potion_healing", "a click in the world after it: the potion is drunk")
+	q.local_input = false
+	for t: int in 120:
+		q.begin_tick()
+		q.step_frame(NetProtocol.InputFrame.new(), TICK)
+	q.inventory.remove(aslot, 2)
+	for i3: int in q.inventory.size():
+		if q.inventory.stack_at(i3) != null and q.inventory.stack_at(i3).id == &"armor_t1" and i3 != aslot:
+			q.inventory.move(i3, aslot)
 	main.hud.set_open(false)
+	await _check_bag_clicks(main)
+	_check_repair_twice(main)
 	# A death: the gear wears, the bag takes none of it.
 	q.inventory.add(&"sword_t1", 1)
 	q.inventory.add(&"stone_a", 6)
@@ -672,6 +696,124 @@ func _check_main() -> void:
 			sword = s
 	check(sword != null and sword.durability == 96, "and wore 120 -> 96")
 	check_eq(q.inventory.count_of(&"stone_a"), 3, "the stones: half in the bag (M4a)")
+
+
+## The hotbar full, what is made or taken off lies in the bag: a real click on it there changes it with the stack in hand, and uses nothing.
+func _check_bag_clicks(main: Main) -> void:
+	var p: Player = main.player
+	var inv: Inventory = p.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	inv.clear()
+	for id: StringName in [&"stone_a", &"mushroom_a", &"mushroom_b", &"mushroom_c", &"wild_healing", &"wild_buff", &"potion_healing"]:
+		inv.add(id, 5)
+	inv.add(&"armor_t1", 1)
+	inv.select(7)
+	main.equip_armor(7)
+	inv.add(Combat.class_weapon(p.class_id()), 1)
+	inv.select(6)
+	p.vitals.hp = 40
+	main.toggle_hand()
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(&"axe")))
+	main.close_crafting()
+	var at: int = inv.hotbar_size
+	check_eq(inv.stack_at(at).id if inv.stack_at(at) != null else &"", &"axe", "the hotbar full: the axe made lies in the bag")
+	p.local_input = true
+	main.toggle_tab()
+	check(main.hud.open and not p.ui_locked, "setup: the walkable inventory")
+	await _click_slot(main, at)
+	check(inv.selected == 6 and inv.selected_action() == RigData.Anim.AXE and inv.stack_at(at).id == &"potion_healing",
+		"a click on it: the axe in hand, the potions in its place (%s)" % inv.describe())
+	check(inv.count_of(&"potion_healing") == 5 and p.vitals.hp == 40 and p.action_anim < 0, "and nothing is used")
+	await _click_slot(main, 2)
+	check(inv.selected == 2 and p.action_anim < 0, "a click on a hotbar slot takes it in hand")
+	main.unequip_armor()
+	var worn_at: int = at + 1
+	check_eq(inv.stack_at(worn_at).id if inv.stack_at(worn_at) != null else &"", &"armor_t1", "the armour taken off lies in the bag")
+	await _click_slot(main, worn_at)
+	check(inv.selected_stack().id == &"armor_t1" and inv.armor == null, "a click: in hand, not worn yet")
+	await _click_slot(main, at + 5)
+	check(inv.selected_stack() == null and inv.stack_at(at + 5).id == &"armor_t1", "a click on an empty bag slot puts the stack in hand there")
+	# The same tool, worn out in hand and new in the bag: they change places too (neither can fill the other up).
+	inv.slots[2] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE, 0)
+	inv.slots[at + 2] = ItemStack.new(&"pickaxe_t1", 1, ItemDB.Grade.NONE)
+	await _click_slot(main, at + 2)
+	check(inv.selected == 2 and inv.selected_stack().durability == Gear.max_durability(&"pickaxe_t1") and inv.stack_at(at + 2).durability == 0,
+		"a click on a new pickaxe with the broken one in hand: the new one in hand, the broken one in the bag")
+	# A session: the host has the inventory and no request moves a stack yet.
+	var role: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	var text: String = inv.describe()
+	main.click_slot(at)
+	check(inv.describe() == text and main.net.local_ops.is_empty() and main.hud.refused_now() == NamesKo.BAG_SESSION, "in a session: nothing moves here, and the HUD says so")
+	main.net.role = role
+	p.local_input = false
+	main.toggle_tab()
+	inv.clear()
+	inv.load_state(kept, was)
+
+
+## The anvil's panel: a repair done, the same press or click again meets the same row (nothing to repair), not the row that moved up.
+func _check_repair_twice(main: Main) -> void:
+	var inv: Inventory = main.player.inventory
+	var kept: Array[ItemStack] = []
+	for s: ItemStack in inv.slots:
+		kept.append(s.copy() if s != null else null)
+	var was: int = inv.selected
+	var at: Crafting.StationAt = Crafting.StationAt.new()
+	at.kind = Crafting.ANVIL
+	for next: StringName in [&"repair_pickaxe_t1", &"armor_rare"]:
+		inv.clear()
+		for pair: Array in [[&"sword_t1", 1], [&"ingot_iron", 10]] + ([[&"pickaxe_t1", 1]] if next == &"repair_pickaxe_t1" else [[&"rare_essence", 3], [&"hide_fine", 2]]):
+			var id: StringName = pair[0]
+			var n: int = pair[1]
+			inv.add(id, n)
+		for i: int in inv.size():
+			if inv.stack_at(i) != null and inv.stack_at(i).durability > 0:
+				inv.stack_at(i).durability = 3
+		main.open_crafting(at)
+		var panel: CraftingPanel = main.hud.crafting
+		var row: int = panel.recipes.find(Crafting.recipe(&"repair_sword_t1"))
+		if not check(row >= 0 and panel.recipes.size() > row + 1 and panel.recipes[row + 1].id == next, "%s: the row under the sword's repair (%s)" % [next, panel.recipes.map(func(r: Crafting.Recipe) -> StringName: return r.id)]):
+			main.close_crafting()
+			continue
+		var point: Vector2 = Vector2(panel.output_slot(row)) + Vector2(4, 4)
+		panel.click_at(point)
+		check(inv.count_of(&"ingot_iron") == 8 and Gear.most_worn(inv, &"sword_t1") == null, "%s: the sword repaired for two ingots" % next)
+		panel.click_at(point)
+		main.craft_row(panel.selected)
+		check(panel.selected_recipe() == Crafting.recipe(&"repair_sword_t1") and inv.count_of(&"ingot_iron") == 8, "%s: again, a click and a key: still the sword's row, nothing spent" % next)
+		check(inv.count_of(&"rare_essence") == (0 if next == &"repair_pickaxe_t1" else 3), "%s: the essence kept" % next)
+		main.close_crafting()
+		main.open_crafting(at)
+		check(not panel.recipes.has(Crafting.recipe(&"repair_sword_t1")), "%s: opened again: no row for a whole sword" % next)
+		main.close_crafting()
+	inv.clear()
+	inv.load_state(kept, was)
+
+
+func _click_slot(main: Main, i: int) -> void:
+	await _mouse_click(Vector2(Hud.slot_origin(i, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(9, 9))
+
+
+## A left click at view px `at` through the engine's input: the mouse there, the button down for a few ticks, then up.
+func _mouse_click(at: Vector2) -> void:
+	var w: Vector2 = Aim.view_margin(tree.root.size) + at * float(Aim.view_scale(tree.root.size))
+	var m: InputEventMouseMotion = InputEventMouseMotion.new()
+	m.position = w
+	m.global_position = w
+	Input.parse_input_event(m)
+	for down: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = w
+		e.global_position = w
+		Input.parse_input_event(e)
+		for i: int in 4:
+			await tree.physics_frame
 
 
 ## main.tscn offline, the dungeon: the tier-1 pickaxe mines exactly as the pickaxe (the same swings give the same world)

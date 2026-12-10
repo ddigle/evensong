@@ -89,6 +89,7 @@ func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 
 func _on_master(v: float) -> void:
 	settings.master = int(v)
+	Sfx.ui(&"note")  # 2-3: heard as loud as it now is
 	_changed()
 
 
@@ -101,6 +102,7 @@ func _toggle_art() -> void:
 
 func _on_sfx(v: float) -> void:
 	settings.sfx = int(v)
+	Sfx.ui(&"note")
 	_changed()
 
 

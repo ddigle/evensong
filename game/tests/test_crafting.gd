@@ -51,7 +51,7 @@ func _check_recipes() -> void:
 	check_eq(Crafting.recipes_for(Crafting.ALCHEMY).size(), 6, "six alchemy recipes: three potions x two grades")
 	check_eq(Crafting.recipes().size(), 6 + Config.STATION_RECIPES.size() + Config.GEAR_REPAIR_MATERIAL.size()
 		+ Config.BUILD_RECIPES.size() + Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size() + Config.ALTAR_UPGRADE_RECIPES.size()
-		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size(),
+		+ Config.SILVER_RECIPES.size() + Config.GEAR_REPAIR_SILVER.size() + Config.ALTAR_UPGRADE2_RECIPES.size() + Config.FARM_RECIPES.size(),
 		"M7a: after them the chain's recipes and the repairs (M7b: then the build pieces, the axe; M11b: then the snare, the rare armour and its repair; M12a: the altar upgrade; 2-3: the silver rows, their repairs, the second upgrade)")
 	var want: Dictionary[StringName, Array] = {  # id: [herb, potion, grade, herbalist only]
 		&"potion_healing_common": [&"wild_healing", &"potion_healing", ItemDB.Grade.COMMON, not Config.COMMON_POTIONS_ANYONE],

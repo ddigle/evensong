@@ -382,6 +382,27 @@ func _check_altar_beside_him() -> void:
 		if Movement.can_stand(d, s):
 			standing += 1
 	check_eq(standing, Config.SPAWN_SLOTS.size(), "every new spawn slot can be stood on")
+	# Where he is in nobody's way the answer is the one without him (and asks for the slots' walk once: the note's two costs are about the same).
+	var with_him: WorldData = _lifted_with_merchant()
+	var without: WorldData = _lifted_with_merchant()
+	without.set_value(WorldData.Layer.PLACEABLE, SPOT, WorldData.PLACEABLE_NONE)
+	var cost: PackedInt64Array = [0, 0]
+	var agree: bool = true
+	for x: int in range(20, 50, 2):
+		var away: Rect2i = Rect2i(Vector2i(x, 40), Config.ALTAR_FOOTPRINT)
+		var whys: PackedStringArray = []
+		for k: int in 2:
+			var d3: WorldData = with_him if k == 0 else without
+			whys.append(AltarMove.place_refusal(d3, away))
+			var best: int = 1 << 30  # the best of four: a busy machine does not count
+			for again: int in 4:
+				var t0: int = Time.get_ticks_usec()
+				AltarMove.place_refusal(d3, away)
+				best = mini(best, Time.get_ticks_usec() - t0)
+			cost[k] += best
+		agree = agree and whys[0] == whys[1]
+	check(agree, "far from him the answer is the one without him")
+	note("altar place check far from him: %d us for 15 places, without him %d us" % [cost[0], cost[1]])
 	for off: Vector2i in [Vector2i(2, 0), Vector2i(-1, 1), Vector2i(0, 3), Vector2i(1, 3)]:
 		var d2: WorldData = _lifted_with_merchant()
 		check_eq(AltarMove.place_refusal(d2, Rect2i(ALTAR_AT + off, Config.ALTAR_FOOTPRINT)), "",

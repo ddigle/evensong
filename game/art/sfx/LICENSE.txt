@@ -1,9 +1,58 @@
-Sound effects in this folder are from three packs by Kenney (www.kenney.nl), all
-Creative Commons Zero (CC0) 1.0: http://creativecommons.org/publicdomain/zero/1.0/
-(checked in each pack's License.txt, 2026-11-29)
+All sound effects in this folder are Creative Commons Zero (CC0) 1.0: http://creativecommons.org/publicdomain/zero/1.0/
+Credit is not required by CC0; we give it anyway. "name = original": our file name and the pack's own (no "=": the same name).
+Files that were .wav or .flac in their pack were written as mono Ogg Vorbis here (silence at the ends cut off); "cut" ones are the part
+named. Every other file is the pack's own, unchanged. What each is used for: core/sfx_table.gd.
 
-- RPG Audio (kenney.nl/assets/rpg-audio): chop, cloth*, drawKnife*, knifeSlice*, handleCoins*, handleSmallLeather*, bookOpen, bookClose
+Kenney (www.kenney.nl), from each pack's own page (licence checked in each pack's License.txt, 2026-11-29)
+
+- RPG Audio (kenney.nl/assets/rpg-audio): chop, cloth1 - cloth4, knifeSlice*, handleCoins*, handleSmallLeather*, bookOpen, bookClose
 - Impact Sounds (kenney.nl/assets/impact-sounds): footstep_*, impact*
-- Interface Sounds (kenney.nl/assets/interface-sounds): confirmation_001, pluck_*, glass_*, switch_*
+- Interface Sounds (kenney.nl/assets/interface-sounds): confirmation_001, pluck_*, glass_00*, switch_*
 
-File names are the packs' own. Credit is not required by CC0; we give it anyway.
+From OpenGameArt (opengameart.org/content/<page>; the licence each page states, read 2026-12-11)
+
+- 50 RPG sound effects, by Kenney (opengameart.org/content/50-rpg-sound-effects): doorOpen_1; doorOpen_2; doorClose_1; doorClose_2; creak2; dropLeather
+- Sci-Fi Sounds, by Kenney (opengameart.org/content/sci-fi-sounds): explosionCrunch_000; explosionCrunch_001; explosionCrunch_002; explosionCrunch_003
+- 80 CC0 RPG SFX, by rubberduck (opengameart.org/content/80-cc0-rpg-sfx): rpg_item_stone_01 = item_stone_01.ogg; rpg_stones_01 = stones_01.ogg; rpg_stones_02 = stones_02.ogg; rpg_stones_03 = stones_03.ogg; rpg_stones_04 = stones_04.ogg; rpg_item_gem_01 = item_gem_01.ogg; rpg_item_gem_04 = item_gem_04.ogg; rpg_chain_01 = chain_01.ogg; rpg_chain_02 = chain_02.ogg; rpg_spell_01 = spell_01.ogg; rpg_spell_02 = spell_02.ogg
+- 80 CC0 creature SFX, by rubberduck (opengameart.org/content/80-cc0-creature-sfx): crea_eat_01 = eat_01.ogg; crea_eat_04 = eat_04.ogg; crea_burble_01 = burble_01.ogg; crea_burble_02 = burble_02.ogg; crea_spit_01 = spit_01.ogg; crea_spit_02 = spit_02.ogg
+- 80 CC0 creture SFX #2, by rubberduck (opengameart.org/content/80-cc0-creture-sfx-2): crea2_human_01 = human_01.ogg; crea2_human_02 = human_02.ogg; crea2_human_06 = human_06.ogg
+- 100 CC0 SFX, by rubberduck (opengameart.org/content/100-cc0-sfx): sfx1_bell_01 = bell_01.ogg; sfx1_gong_01 = gong_01.ogg; sfx1_slam_03 = slam_03.ogg; sfx1_shot_01 = shot_01.ogg; sfx1_spring_06 = spring_06.ogg; sfx1_spring_08 = spring_08.ogg; sfx1_metal_08 = metal_08.ogg; sfx1_metal_09 = metal_09.ogg; sfx1_metal_10 = metal_10.ogg
+- 100 CC0 SFX #2, by rubberduck (opengameart.org/content/100-cc0-sfx-2): sfx100v2_misc_12; sfx100v2_air_02; sfx100v2_air_03; sfx100v2_air_01 = sfx100v2_air_01.ogg, cut to 1.30 s
+- 100 CC0 metal and wood SFX, by rubberduck (opengameart.org/content/100-cc0-metal-and-wood-sfx): wm_wood_hammer_01 = wood_hammer_01.ogg; wm_wood_hammer_02 = wood_hammer_02.ogg; wm_wood_hit_03 = wood_hit_03.ogg; wm_wood_hit_04 = wood_hit_04.ogg; wm_wood_hit_07 = wood_hit_07.ogg; wm_wood_falling_01 = wood_falling_01.ogg; wm_wood_falling_02 = wood_falling_02.ogg; wm_wood_falling_04 = wood_falling_04.ogg; wm_wood_falling_05 = wood_falling_05.ogg; wm_wood_breaking_01 = wood_breaking_01.ogg; wm_wood_breaking_02 = wood_breaking_02.ogg; wm_wood_squeak_01 = wood_squeak_01.ogg; wm_wood_squeak_02 = wood_squeak_02.ogg; wm_metal_slam_01 = metal_slam_01.ogg; wm_metal_hit_04 = metal_hit_04.ogg; wm_hammer_02 = hammer_02.ogg
+- 40 CC0 water / splash / slime SFX, by rubberduck (opengameart.org/content/40-cc0-water-splash-slime-sfx): wet_slime_09 = slime_09.ogg; wet_slime_10 = slime_10.ogg; wet_slime_13 = slime_13.ogg; wet_slime_15 = slime_15.ogg; wet_slime_16 = slime_16.ogg; wet_splash_04 = splash_04.ogg; wet_splash_05 = splash_05.ogg
+- 75 CC0 breaking / falling / hit sfx, by rubberduck (opengameart.org/content/75-cc0-breaking-falling-hit-sfx): bfh1_rock_falling_01; bfh1_rock_breaking_01; bfh1_rock_breaking_02; bfh1_falling_05; bfh1_glass_breaking_01; bfh1_glass_breaking_05; bfh1_hit_02; bfh1_hit_07; bfh1_wood_hit_02
+- Swishes Sound Pack, by artisticdude (opengameart.org/content/swishes-sound-pack): swish_1 = swish-1.wav; swish_2 = swish-2.wav; swish_3 = swish-3.wav; swish_4 = swish-4.wav; swish_5 = swish-5.wav; swish_6 = swish-6.wav; swish_7 = swish-7.wav; swish_8 = swish-8.wav; swish_9 = swish-9.wav; swish_10 = swish-10.wav; swish_11 = swish-11.wav; swish_12 = swish-12.wav
+- RPG Sound Pack, by artisticdude (opengameart.org/content/rpg-sound-pack): rsp_armor_light = armor-light.wav; rsp_chainmail1 = chainmail1.wav; rsp_bubble = bubble.wav; rsp_bubble2 = bubble2.wav; rsp_bubble3 = bubble3.wav; rsp_cloth = cloth.wav; rsp_cloth_heavy = cloth-heavy.wav; rsp_unsheathe2 = sword-unsheathe2.wav; rsp_unsheathe4 = sword-unsheathe4.wav; rsp_giant2 = giant2.wav; rsp_giant5 = giant5.wav; rsp_shade8 = shade8.wav; rsp_shade9 = shade9.wav; rsp_shade11 = shade11.wav; rsp_spell = spell.wav, cut to 1.20 s
+- Catching fire, by themightyglider (opengameart.org/content/catching-fire): flame = flame_0.ogg
+- Hammer on Anvil, by themightyglider (opengameart.org/content/hammer-on-anvil): anvil = forger_0.ogg
+- Shovel Sound, by themightyglider (opengameart.org/content/shovel-sound): shovel = shovel_0.ogg
+- tree chop fall thud, by kheetor (opengameart.org/content/tree-chop-fall-thud): tree_fall = chop-tree-fall.ogg, cut to 1.10 s (from 1.22 s on: the cracking and the crash, without the axe at its start)
+- Tree Creaking, by AntumDeluge (opengameart.org/content/tree-creaking): tree_creak = tree_creak_0.ogg, cut to 0.80 s
+- 20 Rustles of dry leaves, by qubodup (opengameart.org/content/20-rustles-dry-leaves): rustle05 = rustle05.flac; rustle09 = rustle09.flac; rustle10 = rustle10.flac; rustle15 = rustle15.flac
+- Liquid Bottle Drink Set, by qubodup (opengameart.org/content/liquid-bottle-drink-set): swallow_01 = swallow-01.flac; swallow_04 = swallow-04.flac; swallow_05 = swallow-05.flac
+- 3 dark magic spells, by qubodup (opengameart.org/content/3-dark-magic-spells): dark_magic_02 = fout-02.flac
+- Ghost Monster Voice Moaning & Growling, by qubodup (opengameart.org/content/ghost-monster-voice-moaning-growling): ghost_moan_05 = qubodup-GhostMoan05.wav; ghost_moan_01 = qubodup-GhostMoan01.wav, cut to 2.40 s
+- Dog Snarl Grunt Grumble, by qubodup (opengameart.org/content/dog-snarl-grunt-grumble): dog_growl = dog-growl.flac; dog_snarl = dog-snarl.flac; dog_grumble = dog-grumble.flac
+- Dog sounds, by pauliuw (opengameart.org/content/dog-sounds): bark_1 = Dog_1.wav, cut to 0.31 s; bark_2 = Dog_Bark_2.wav; bark_3 = Dog_2.wav, cut to 0.36 s
+- Earth Element Magic Spell, by qubodup (opengameart.org/content/earth-element-magic-spell): earth_magic = Earth_Element_Magic_Spell_3.ogg
+- Cure Magic, by Someoneman (opengameart.org/content/cure-magic): cure1 = Cure1.wav; cure2 = Cure2.wav; cure3 = Cure3.wav; cure5 = Cure5.wav; cure7 = Cure7.wav; cure8 = Cure8.wav
+- Magic Words + Healing Sound Effect, by Spring Spring (opengameart.org/content/magic-words-healing-sound-effect): health_restore = health_restore.wav
+- Magic Spell SFX, by JaggedStone (opengameart.org/content/magic-spell-sfx): magical_1 = magical_1_0.ogg; magical_3; magical_4
+- Fantasy Sound Effects (Tinysized SFX), by Vehicle (opengameart.org/content/fantasy-sound-effects-tinysized-sfx): tiny_cloth_pouch_shake_01 = sfx-cc0_cloth-pouch-shake-01.wav; tiny_cloth_pouch_shake_02 = sfx-cc0_cloth-pouch-shake-02.wav; tiny_vial_glass_uncork_01 = sfx-cc0_vial-glass-uncork-01.wav; tiny_drawer_close_01 = sfx-cc0_drawer-close-01.wav; tiny_arrow_feathers_01 = sfx-cc0_arrow-feathers-01.wav; tiny_knife_unsheathe_02 = sfx-cc0_knife-unsheathe-02.wav; tiny_metal_knife_scrape_03 = sfx-cc0_metal-knife-scrape-03.wav; tiny_match_light_01 = sfx-cc0_match-light-01.wav; tiny_soil_steps_01 = sfx-cc0_soil-steps-01.wav; tiny_wood_twigs_break_01 = sfx-cc0_wood-twigs-break-01.wav; tiny_wood_twigs_break_02 = sfx-cc0_wood-twigs-break-02.wav; tiny_water_pour_01 = sfx-cc0_water-pour-01.wav, cut to 0.90 s; tiny_handsaw = sfx-cc0_handsaw-sawing-wood-01.wav, cut to 1.00 s; tiny_whistle_whoosh_02 = sfx-cc0_tin-whistle-whoosh-02.wav, cut to 0.20 s
+- Creepy Incoherent Chanting, by OwlishMedia (opengameart.org/content/creepy-incoherent-chanting): chant11 = chant11.wav
+- Fire Staff Sound Effects, by LEGIT Audio (opengameart.org/content/fire-staff-sound-effects): fire_staff_1 = LEGIT_FIR_Fire_Staff_1-Audio.wav; fire_staff_3 = LEGIT_FIR_Fire_Staff_3-Audio.wav; fire_staff_6 = LEGIT_FIR_Fire_Staff_6-Audio.wav; fire_staff_8 = LEGIT_FIR_Fire_Staff_8-Audio.wav; fire_staff_9 = LEGIT_FIR_Fire_Staff_9-Audio.wav; fire_staff_11 = LEGIT_FIR_Fire_Staff_11-Audio.wav; fire_staff_16 = LEGIT_FIR_Fire_Staff_16-Audio.wav
+- Chain winch sounds, by bart (opengameart.org/content/chain-winch-sounds): winch = winch_-_Marker_2.wav, cut to 0.65 s
+- Bell dings/chimes, by PWL (opengameart.org/content/bell-dingschimes): bell_ding2 = bell_ding2.wav; bell_ding3 = bell_ding3.wav
+- Stone Door, by bonebrah (opengameart.org/content/stone-door): stone_door
+- Earthquake and Open sesame, by mieki256 (opengameart.org/content/earthquake-and-open-sesame): quake = shake.flac, cut to 0.90 s
+- Glass Break, by TinyWorlds (opengameart.org/content/glass-break): glass_breaking = glass_breaking.wav
+- Bird,cricket,frog and mosquito sounds, by Aj_ (opengameart.org/content/birdcricketfrog-and-mosquito-sounds): bird = birdsCrickets_bird.wav
+
+Made here from files above: bow_fan = pluck_001 and pluck_002 (Kenney, Interface Sounds) three times 55 ms apart over swish_4 (artisticdude)
+
+Four of the OpenGameArt pages name the Freesound recording they come from; each of its pages states Creative Commons 0 too (read 2026-12-11)
+
+- flame: "Fire Magic Spell Sound Effect" by qubodup (freesound.org/people/qubodup/sounds/159725)
+- anvil: "Hammer and anvil" by Duasun (freesound.org/people/Duasun/sounds/321889)
+- shovel: "Shovel in dirt" by RavenWolfProds (freesound.org/people/RavenWolfProds/sounds/503672)
+- dog_growl, dog_snarl, dog_grumble: "Dog Growling Snarling Grumbling" by qubodup (freesound.org/people/qubodup/sounds/122183)

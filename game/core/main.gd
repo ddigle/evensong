@@ -127,7 +127,7 @@ extends Node2D
 ## (Altar.show_lamps), the marks over the heads (PrayerMark) and the local player's turn prompt on the HUD. --test-ally takes
 ## several classes and --test-pray scripts them (join, then answer each of their turns right, wrong, late or quit): one process
 ## shows a prayer of several.
-## M10b (sessions): the same F; an untaken tap (session_f_taken: this machine's world) in the circle, or while praying or
+## M10b (sessions): the same F; an untaken tap (FKey.press: this machine's world) in the circle, or while praying or
 ## meditating, is a PRAY request (prayer_tap), a participant's key on its turn an ANSWER (NetPrayer.attach, before the frame's
 ## other requests). The host's prayer (a client: its mirror, NetPrayer) is drawn by the same code (shown_prayer, show_prayer_from);
 ## a bot's `pray` comes through NetSession.bot_tap.
@@ -266,6 +266,8 @@ var _progress_seen: int = -1
 var _relics_seen: int = -1
 var _owns_close: bool = false
 var _closing: bool = false
+## The player was told that the save failed and leaves all the same (leave_unsaved).
+var _leave_anyway: bool = false
 var _ticks_run: int = 0
 ## 2-3 (offline; a session keeps none until 2-4): the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of
 ## play before the combat (the arenas read its night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world
@@ -301,7 +303,9 @@ func _ready() -> void:
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
+	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
+	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
@@ -404,6 +408,7 @@ func _ready() -> void:
 	_started = true
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
+	_note_backup()
 	_write_new()  # M13a: a world or character made now is written at once
 
 
@@ -497,6 +502,8 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
+	if world != null and world.village != null:
+		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -732,6 +739,7 @@ func _on_local_player_ready(p: Player) -> void:
 		# name made now is written at once. A client's player holds nothing of its own until the host's first inventory message
 		# (_tick_session_saves): its character is written only from then on.
 		_started = true
+		_note_backup()
 		if net.is_host():
 			_character_live = true
 			_write_new()
@@ -789,16 +797,19 @@ func _unhandled_input(event: InputEvent) -> void:
 		demolish()  # M7b: right-click takes a built piece down
 	elif event.is_action_pressed(&"save_now"):
 		save_now("key")  # M13a: F9 (PROVISIONAL README "M13a 키")
+	elif event.is_action_pressed(&"ui_cancel") and hud != null and hud.open:
+		get_viewport().set_input_as_handled()
+		hud.set_open(false)  # the Tab inventory closes on Esc like the panels
 	elif event.is_action_pressed(&"ui_cancel") and pause_menu != null and not pause_menu.is_open():
 		get_viewport().set_input_as_handled()
 		pause_menu.open()  # 2-2: the pause menu (no panel was open: each closes on Esc itself)
 
 
-## 2-3: tells the local player why its key or click did nothing (NamesKo.refusal; `what` where one reason needs other words). The log
-## lines stay as they are.
-func say_refused(why: String, what: String = "") -> void:
+## 2-3: tells the local player why its key or click did nothing (NamesKo.refusal; `what` where one reason needs other words; `knock`: heard
+## too, not for a tool's swing or a blow, which is heard itself). The log lines stay as they are.
+func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 	if hud != null and not why.is_empty():
-		hud.refuse(NamesKo.refusal(why, what))
+		hud.refuse(NamesKo.refusal(why, what), knock)
 
 
 ## 2-3: the local player's request `f` goes to the host (NetSession.request_made): what this machine's world says against it is told at
@@ -818,18 +829,13 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
 		return
-	say_refused(r[0], r[1])
+	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
 ## the altar or revives): nothing is said then.
 func _f_elsewhere(p: Player, c: Vector2i) -> bool:
-	if p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position):
-		return true
-	for o: Player in players_on(p.data.map_id):
-		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
-			return true
-	return false
+	return p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
 
 
 ## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and
@@ -849,7 +855,7 @@ func _say_shut_out() -> void:
 		if _ticks_run < _pillar_quiet_until:
 			return
 		_pillar_quiet_until = _ticks_run + RequestHint.PILLAR_AGAIN_TICKS
-	say_refused(r[0], r[1])
+	say_refused(r[0], r[1], false)
 
 
 ## 2-3: F held past a tap on the altar that will not lift it: says why (a prayer under way, the class).
@@ -956,54 +962,54 @@ func _select_slot(slot: int) -> void:
 func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role == Prayer.Role.PRAYING:
 		return false
+	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+	var does: FKey.Does = FKey.press(player, cell)
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
-		return session_f_taken(player, Aim.target_cell(player.sim_position, player.aim_sector))  # M10b: as this machine sees it
-	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
+		return does != FKey.Does.NOTHING  # M10b: as this machine sees it (the host decides again)
 	var data: WorldData = current_world().data
-	var why: Array[String] = []
-	var to: int = WorldItems.travel(data, player.sim_position, cell, why)
-	if to >= 0:
-		if not travel(to) and not worlds.has(to) and hud != null:
-			hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
-		return true  # refused (and logged) for a map never received; F on a way is never a pick up
-	if why.has(WorldItems.WHY_SEALED):
-		if hud != null:
-			hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
-		print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
-			WorldProgress.tier_of(data)])
-		return true
-	if shop_on and Merchant.at(data, player.sim_position, cell):
-		open_shop(cell)  # M8a: F at the merchant opens his shop (nothing lies on his tile to pick up)
-		return true
-	var chest_rect: Rect2i = Storage.chest_for(data, player.sim_position, cell)
-	if chest_rect.has_area():
-		open_chest(chest_rect)  # M7a: F at a storage chest opens it (nothing lies on a chest tile to pick up)
-		return true
-	if Building.door_cell(data, cell) != Walls.NO_CELL:
-		toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it
-		return true
+	match does:
+		FKey.Does.TRAVEL:
+			var to: int = WorldItems.portal_destination(data, cell)
+			if not travel(to) and not worlds.has(to) and hud != null:
+				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
+			return true  # refused (and logged) for a map never received; F on a way is never a pick up
+		FKey.Does.SEALED:
+			if hud != null:
+				hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
+			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
+				WorldProgress.tier_of(data)])
+			return true
+		FKey.Does.SHOP:
+			open_shop(cell)  # M8a: F at the merchant opens his shop (nothing lies on his tile to pick up)
+			return true
+		FKey.Does.CHEST:
+			open_chest(Storage.chest_for(data, player.sim_position, cell))  # M7a: F at a storage chest opens it (nothing lies on a chest tile)
+			return true
+		FKey.Does.DOOR:
+			toggle_door(cell)  # M7b: F on a door (or its face) opens or closes it
+			return true
+		FKey.Does.CHANNEL:
+			# M5b: F with nothing to pick up, on or next to corruption: the paladin's channel. M5-fix: not F aimed at the altar
+			# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
+			player.request_channel()
+			return true
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
-	if not o.ok() and o.why == WorldItems.WHY_NOTHING and purify_on and not player.carrying_altar \
-			and not AltarMove.is_altar_cell(data, cell) \
-			and Purify.channel_refusal(data, player.class_id(), player.sim_position).is_empty():
-		# M5b: F with nothing to pick up, on or next to corruption: the paladin's channel. M5-fix: not F aimed at the altar
-		# (that F is the altar's: holding it lifts the altar, PROVISIONAL README "M5b 키").
-		player.request_channel()
-		return true
 	_apply_offline(o, "pickup", cell)
 	if o.ok() and o.gathered and farming_on:
 		seed_from_wild(player.inventory, o.item)
-	return o.why != WorldItems.WHY_NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
 
 
-## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F in pick_up's order (a way to another map, the merchant, a
-## chest, a door, something to pick up, the altar's lift, a revive, the paladin's channel, the prayer), else Tab at a station.
+## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F's press (FKey.press, the one pick_up acts on: a way to
+## another map, the merchant, a chest, a door, something to pick up), a revive, the altar's lift, the paladin's channel, the prayer's tap
+## (Prayer.tap_does), else Tab at a station.
 ## Nothing while a panel is open.
 func _show_prompt() -> void:
 	var k: PackedStringArray = prompt_for(player)
 	var panel: bool = crafting_open() or chest_open() or shop_open() or collection_open()
 	camera.panel_open = panel or (hud != null and hud.open)  # 2-1a: the camera leans toward the mouse only while no panel is open
+	hud.bag_swaps = not _in_session()  # click_slot
 	if panel:
 		k = PackedStringArray()
 	if k.is_empty():
@@ -1029,58 +1035,51 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var why: Array[String] = []
-	var to: int = WorldItems.travel(d, p.sim_position, cell, why)
-	if to == Config.MAP_DUNGEON2 and _in_session():
-		return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
-	if to >= 0 and not worlds.has(to):
-		return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
-	if to >= 0:
-		return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
-	if why.has(WorldItems.WHY_SEALED):
-		return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
-	if d.shop != null and Merchant.at(d, p.sim_position, cell):
-		return PackedStringArray([f, "상인"])
-	if Storage.chest_for(d, p.sim_position, cell).has_area():
-		return PackedStringArray([f, "창고"])
-	if Building.door_cell(d, cell) != Walls.NO_CELL:
-		return PackedStringArray([f, "문"])
-	if WorldItems.pickup_check(d, p.sim_position, cell).is_empty():
-		var what: String = "가방"
-		if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
-			var plant: StringName = WorldItems.gatherable_at(d, cell)
-			var here: Array[WorldData.Drop] = d.drops_at(cell)
-			what = NamesKo.item(plant) if not plant.is_empty() else NamesKo.item(here[0].item, here[0].grade)
-		return PackedStringArray([f, "줍기 · " + what])
+	var does: FKey.Does = FKey.press(p, cell)
+	match does:
+		FKey.Does.TRAVEL:
+			var to: int = WorldItems.portal_destination(d, cell)
+			if to == Config.MAP_DUNGEON2 and _in_session():
+				return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
+			if not worlds.has(to):
+				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
+			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
+		FKey.Does.SEALED:
+			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
+		FKey.Does.SHOP:
+			return PackedStringArray([f, "상인"])
+		FKey.Does.CHEST:
+			return PackedStringArray([f, "창고"])
+		FKey.Does.DOOR:
+			return PackedStringArray([f, "문"])
+		FKey.Does.PICK_UP:
+			var what: String = "가방"
+			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
+				var plant: StringName = WorldItems.gatherable_at(d, cell)
+				if plant.is_empty():
+					var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
+					what = NamesKo.item(drop.item, drop.grade)
+				else:
+					what = NamesKo.item(plant)
+			return PackedStringArray([f, "줍기 · " + what])
+	if _downed_beside(p):
+		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	if AltarMove.is_altar_cell(d, cell):
 		return PackedStringArray([f + " 길게", "제단 들기"])
-	if p.purify_on and p.class_id() == "paladin" and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
+	if does == FKey.Does.CHANNEL:
 		return PackedStringArray([f, "정화"])
-	for o: Player in players_on(d.map_id):
-		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
-			return PackedStringArray([f + " 길게", "소생"])
 	if Prayer.in_circle(d, p.sim_position):
-		if p.class_id() == "cleric":
+		var pr: Prayer = shown_prayer()
+		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
+		if tap == "start":
 			return PackedStringArray([f, "기도 시작"])
-		var gathering: bool = prayer != null and prayer.data == d and prayer.phase == Prayer.Phase.GATHER
-		return PackedStringArray([f, "기도 참여" if gathering else "묵상"])
+		if tap == "meditate":
+			return PackedStringArray([f, "묵상"])
+		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
+			return PackedStringArray([f, "기도 참여"])
 	if Crafting.station_near(d, p.sim_position) != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
 	return PackedStringArray()
-
-
-## M10b: whether F aimed at tile `c` is taken by something else in a session, as this machine's world has it (what the PICKUP becomes
-## or does there: SessionHost.attach_local_op's order: a way to another map, the merchant, a chest, a door, something to pick up
-## (or a full inventory's refusal), the paladin's channel). An untaken press let go soon is the prayer's tap (PRAY); the host decides
-## both again.
-static func session_f_taken(p: Player, c: Vector2i) -> bool:
-	var d: WorldData = p.data
-	if d == null:
-		return false
-	if WorldItems.is_portal(d, c) or (d.shop != null and Merchant.at(d, p.sim_position, c)) \
-			or Storage.chest_for(d, p.sim_position, c).has_area() or Building.door_cell(d, c) != Walls.NO_CELL:
-		return true
-	return SessionHost.wants_channel(p, c) or WorldItems.pickup_check(d, p.sim_position, c) != WorldItems.WHY_NOTHING
 
 
 ## M5a (offline): a wild herb picked where it grew gives Config.SEEDS_PER_WILD_HERB seeds of its crop (PROVISIONAL: the
@@ -1145,7 +1144,7 @@ func debug_next_action() -> void:
 
 ## M3a, offline: a pickaxe swing lands (Config.MINING_IMPACT_FRAME): mine the target (items/mining.gd).
 ## M4a: a weapon's hit frame attacks (Arena.player_attack); the pickaxe mines only when it is aimed at a
-## wall or a wall's face (Combat.is_mining_swing), and attacks otherwise.
+## wall or a wall's face (Combat.is_mining_swing) and not at someone before it (Arena.pick_points_at), and attacks otherwise.
 func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	if _in_session() or player == null:
 		return
@@ -1172,7 +1171,8 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		var dug: int = arenas[current_map].dig_roots(player, item, target)  # R75: the miner digs a root out, attacking or mining
 		if dug > 0:
 			print("EVENSONG_COMBAT roots dug n=%d at=%d,%d" % [dug, target.x, target.y])
-	if Combat.attack_for(item) != null and not Combat.is_mining_swing(w.data, item, target):
+	if Combat.attack_for(item) != null and (not Combat.is_mining_swing(w.data, item, target) \
+			or (ensure_combat(current_map) and arenas[current_map].pick_points_at(player, item, player.action_aim))):
 		_attack(player, item)
 		return
 	if Gear.base(item) != Mining.PICKAXE:
@@ -1186,7 +1186,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
 	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
 		r.describe() if r.ok() else "refused: " + r.why])
-	say_refused(r.why)
+	say_refused(r.why, "", false)
 
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
@@ -1924,24 +1924,14 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 			_apply_farm(farms[current_map], farms[current_map].plant(player.sim_position, player.class_id(), player.inventory,
 				slot, cell), "plant", cell, player)
 		return
-	var bodies: Array[Vector2] = []
-	for p: Player in players_on(current_map):
-		if p != player:
-			bodies.append(p.sim_position)
-	if arenas.has(current_map):
-		for h: HereticSim in arenas[current_map].heretics:
-			bodies.append(h.pos)
-		for c: CreatureSim in arenas[current_map].hunted():  # M11a
-			if c.alive():
-				bodies.append(c.pos)
-	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, bodies,
+	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, _other_bodies(),
 		[] as Array[Vector2], _other_players()),
 		"place", cell)
 
 
 # --- M7b: building, doors, trees (offline) ---------------------------------------------------------------
 
-## The other bodies on the local player's map: the other players' feet and the heretics' (what a blocking piece may not
+## The other bodies on the local player's map: the other players' feet and the live heretics' (what a blocking piece or station may not
 ## cover). M11a: the creatures' too.
 func _other_bodies() -> Array[Vector2]:
 	var bodies: Array[Vector2] = []
@@ -2061,7 +2051,7 @@ func chop_impact(p: Player, item: StringName, target: Vector2i) -> void:
 		if r.why != Forest.WHY_NO_TREE:
 			print("EVENSONG_TREE chop refused at=%d,%d: %s" % [target.x, target.y, r.why])
 			if p == player:
-				say_refused(r.why)
+				say_refused(r.why, "", false)
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -2489,7 +2479,7 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 		lit_out, o.cleansed.size(), r.id])
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
-		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.data.altar_rect.position.x else "동쪽"))  # 2-3 (● R75)
+		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.last_altar_rect.position.x else "동쪽"))  # 2-3 (● R75); carried: from where it stood
 	world.show_altar_raise()
 
 
@@ -2558,6 +2548,7 @@ func _connect_gear(p: Player) -> void:
 			sig.connect(handler)
 	if hud != null and not hud.armor_clicked.is_connected(unequip_armor):
 		hud.armor_clicked.connect(unequip_armor)
+		hud.slot_clicked.connect(click_slot)
 	if hud != null and not hud.chest.store_requested.is_connected(chest_store):
 		hud.chest.store_requested.connect(chest_store)
 		hud.chest.take_requested.connect(chest_take)
@@ -2592,6 +2583,26 @@ func unequip_armor() -> void:
 	var why: String = Gear.unequip(player.inventory)
 	print("EVENSONG_GEAR unequip %s" % ("done" if why.is_empty() else "refused: " + why))
 	say_refused(why)
+
+
+## A click on slot `i` of the open inventory: a hotbar slot is taken in hand; a bag slot changes places with the one in hand
+## (Inventory.swap_with_hand), the way to what went into the bag with the hotbar full. A session has no request for that yet (the
+## host has the inventory): nothing moves, and the HUD says so.
+func click_slot(i: int) -> void:
+	if player == null or not player.vitals.alive() or i < 0 or i >= player.inventory.size():
+		return
+	var inv: Inventory = player.inventory
+	if i < inv.hotbar_size:
+		if i != inv.selected:
+			_select_slot(i)
+		return
+	if _in_session():
+		hud.refuse(NamesKo.BAG_SESSION)
+		return
+	player.clear_input_buffer()  # a click kept from before was for the other item
+	if inv.swap_with_hand(i):
+		Sfx.ui(&"select")
+		print("EVENSONG_ITEMS bag slot=%d hand=%d %s" % [i, inv.selected, inv.selected_stack()])
 
 
 func _on_gear_refused(what: String, why: String) -> void:
@@ -2824,9 +2835,21 @@ func setup_prayer() -> void:
 func _f_press() -> void:
 	if player == null or not is_instance_valid(player):
 		return
-	_f_consumed = pick_up()
+	# A revive done before the key is let go (the cleric's, Arena.revive_needed) takes the press: no prayer tap after it. The others' is a
+	# hold (a tap there is refused, Prayer.tap_refusal); praying or meditating the tap leaves it, beside a downed player too.
+	var revives: bool = player.vitals.alive() and player.prayer_role == Prayer.Role.NONE \
+		and Arena.revive_needed(player) <= Config.PRAYER_TAP_MAX_TICKS and _downed_beside(player)
+	_f_consumed = pick_up() or revives
 	_f_down = true
 	_f_ticks = 0
+
+
+## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
+func _downed_beside(p: Player) -> bool:
+	for o: Player in players_on(p.data.map_id):
+		if o != p and o.vitals.life == Vitals.Life.DOWN and o.sim_position.distance_to(p.sim_position) <= Config.REVIVE_REACH_PX:
+			return true
+	return false
 
 
 ## Once a tick after the local player's frame: an F press still held counts its ticks (past Config.PRAYER_TAP_MAX_TICKS it is a
@@ -3165,7 +3188,7 @@ func _apply_farm(farm: Farm, r: Farm.Result, what: String, cell: Vector2i, p: Pl
 	if not r.ok():
 		print("EVENSONG_FARM %s refused at=%d,%d class=%s: %s" % [what, cell.x, cell.y, p.class_id(), r.why])
 		if p == player:
-			say_refused(r.why)
+			say_refused(r.why, "", what == "plant")
 		return
 	for e: EditLog.WorldEdit in r.edits:
 		w.apply_edit(e)
@@ -3683,19 +3706,28 @@ func _on_net_ended(reason: String, code: int) -> void:
 	var playing_on: bool = options.net_out.is_empty() and code == NetSession.EXIT_FAILED and reason == "lost the host" and player != null \
 		and not _closing
 	_left_save_due = false  # the end's write below covers it
-	if _started and (net.is_host() or _character_live):
-		# M13b: what this machine owns, now: the host its world (and character), a client its character as the host last sent it
-		# (Config.SAVE_CLIENT_ON_HOST_LOST). A refused or failed join was never live: nothing is written.
-		var why: String = "host_lost" if reason == "lost the host" else ("left" if reason == "left" else "ended")
-		if why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST:
-			save_now(why)
-		if not playing_on:
-			_quit_saved = true  # the quit right after writes nothing more
+	# M13b: what this machine owns, now: the host its world (and character), a client its character as the host last sent it
+	# (Config.SAVE_CLIENT_ON_HOST_LOST). A refused or failed join was never live: nothing is written.
+	var why: String = "host_lost" if reason == "lost the host" else ("left" if reason == "left" else "ended")
+	var writes: bool = _started and (net.is_host() or _character_live) and (why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST)
 	if playing_on:
+		var saved: bool = writes and save_now(why)
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
 		if from_title and pause_menu != null:
-			pause_menu.open_lost()  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+		elif pause_menu != null and pause_menu.is_open():
+			pause_menu.close()  # it was open over the session, which nothing stops: again as the pause of a game played alone
+			pause_menu.open()
+		return
+	_quit_saved = _quit_saved or not writes
+	_leave_ended(why, reason, code)
+
+
+## The session is over: this machine's part of it is written, then the game goes back to the start menu or quits. When the write fails the
+## player is asked first (_saved_to_leave), and 다시 comes back here.
+func _leave_ended(why: String, reason: String, code: int) -> void:
+	if not _saved_to_leave(why, _leave_ended.bind(why, reason, code)):
 		return
 	if from_title and not _closing:
 		to_title(RoomText.ended(net, reason, code))  # 2-4: a session started from the menu ends there, with the reason
@@ -3712,22 +3744,66 @@ func _on_client_left(_slot: int) -> void:
 
 ## M13 review: the window's close button (NOTIFICATION_WM_CLOSE_REQUEST on the game's own main scene; a test's --test-close-after). A client in
 ## a session leaves its host first (SessionClient.begin_leave: every request it sent is the host's before its character is written; the
-## session's end writes it and quits, _on_net_ended). Offline and on a host a downed player dies first (die_if_down), then the game quits
-## (_exit_tree writes). A second press while leaving quits at once (_exit_tree writes what there is).
+## session's end writes it and quits, _on_net_ended). Offline and on a host the files are written, with the death of a downed player
+## (_saved_out), and the game quits; when they cannot be written the player is asked (_saved_to_leave). A second press while leaving or asked
+## quits at once (_exit_tree writes what there is).
 func request_close() -> void:
 	if _closing:
+		die_if_down()
 		get_tree().quit()
 		return
 	_closing = true
 	print("EVENSONG_SAVE close requested role=%s" % NetSession.ROLE_NAMES[net.role])
 	if net.client != null and net.role == NetSession.Role.CLIENT and not net.over and net.client.begin_leave("window"):
 		return
-	die_if_down()
-	get_tree().quit()
+	_close_now()
 
 
-## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). Leaving the tree writes the
-## files (_exit_tree), after a downed player dies as a closed window would have it (die_if_down). 2-4: a host too (its clients lose the
+func _close_now() -> void:
+	if _saved_out(_close_now):
+		get_tree().quit()
+
+
+## _saved_to_leave for the player's own way out (the window closed, back to the start menu): once that is sure, a downed player dies (die_if_down)
+## and the files are written again with it. Not before: who cannot save and goes on playing has not left, and may still be revived.
+func _saved_out(again: Callable) -> bool:
+	if not _saved_to_leave("quit", again):
+		return false
+	if not die_if_down():
+		return true
+	_quit_saved = false
+	return _saved_to_leave("quit", again)
+
+
+## The files are written while the game is still on screen, before it is left. True: go on (written: the game stops there; nothing to write; or
+## the player leaves all the same). False: they could not be written; the pause menu says so and asks (PauseMenu.open_unsaved): `again` tries once more,
+## leave_unsaved leaves, and while there is a game left to play (not a session that ended) it can also go on. A run nobody watches (a bot, a
+## test's flags) is not asked: it leaves, and _exit_tree tries once more.
+func _saved_to_leave(why: String, again: Callable) -> bool:
+	if _quit_saved or _leave_anyway or not _has_saves():
+		return true
+	_quit_saved = save_now(why)
+	get_tree().paused = _quit_saved  # quitting still runs a tick: a host would take a friend's request into a chest no file has any more
+	var o: CliOptions = CliOptions.current()
+	if _quit_saved or pause_menu == null or not o.bot.is_empty() or not o.net_out.is_empty() or o.test_close_after > 0:
+		return true
+	pause_menu.open_unsaved(again)
+	return false
+
+
+## The pause menu's 저장하지 않고 나가기: `leave` goes through (_exit_tree still tries once more).
+func leave_unsaved(leave: Callable) -> void:
+	_leave_anyway = true
+	leave.call()
+
+
+## The player goes on playing after a save on leaving failed.
+func stay() -> void:
+	_closing = false
+
+
+## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). The files are written first,
+## with the death of a downed player, as a closed window would have it (_saved_out). 2-4: a host too (its clients lose the
 ## connection: the pause menu asked); a client leaves its host first as request_close does, or gives up a join (JoinCover's 취소), and the
 ## session's end comes back here (_on_net_ended).
 func to_title(why: String = "") -> void:
@@ -3735,10 +3811,11 @@ func to_title(why: String = "") -> void:
 		if not net.client.begin_leave("menu"):
 			net.end_session("left", NetSession.EXIT_OK)
 		return
+	if not _saved_out(to_title.bind(why)):
+		return
 	TitleMenu.last_error = why
 	if _started:
 		TitleMenu.attempt = null  # it was played: the menu opens on its first screen, not on the room or the address
-	die_if_down()
 	get_tree().paused = false
 	if _owns_close:
 		get_tree().set_auto_accept_quit(true)
@@ -3752,12 +3829,14 @@ func _notification(what: int) -> void:
 
 ## M13 review (Config.LEAVE_WHILE_DOWN_DIES, ● gameplay-design §2.6): the local player leaves while down (the window closed offline or on a
 ## host): it dies now as if its down time ran out (the bag in the world, the gear worn), so the files written next hold the death. Returns
-## whether it died. (A client's is the host's to do: its LEAVE, SessionHost._leave.)
+## whether it died. (A client's is the host's to do: its LEAVE, SessionHost._leave.) In a world no file keeps nobody dies on leaving.
 func die_if_down() -> bool:
 	if not Config.LEAVE_WHILE_DOWN_DIES or not _started or player == null or not is_instance_valid(player):
 		return false
 	if net.host != null and net.role == NetSession.Role.HOST:
 		return net.host.die_on_leave(net.local)
+	if world_name.is_empty():
+		return false  # no file keeps this world (a client that lost its host and went on alone): its bag would be lost with it
 	if _in_session() or not player.vitals.die_now():
 		return false
 	print("EVENSONG_DEATH died on leaving who=%s" % player.name)
@@ -3775,7 +3854,7 @@ func world_seed() -> int:
 	return CliOptions.current().world_seed
 
 
-## Opens what `flags` name (--world, --character): reads the files (the file, else its .tmp, else its .bak: SaveStore.candidates) and
+## Opens what `flags` name (--world, --character): reads the files (the file, else its .bak or .tmp: SaveStore.candidates) and
 ## checks --class and --seed against them. A name with no file is made later (_write_new). Returns false when a file does not load or a
 ## flag conflicts (EVENSONG_SAVE error; the process quits with Config.EXIT_SAVE_REFUSED or 2 unless `save_flags` came from a test); true
 ## otherwise (nothing named: nothing open, nothing ever written).
@@ -3789,12 +3868,14 @@ func open_saves(flags: CliOptions) -> bool:
 	autosave_ticks = flags.test_autosave_ticks if flags.test_autosave_ticks > 0 else Config.SAVE_AUTOSAVE_TICKS
 	print("EVENSONG_SAVE folder=%s writes=%s autosave=%d" % [saves.shown_root(), "on" if save_writes else "off (--no-save)",
 		autosave_ticks])
+	if save_writes and not _finish_saves():
+		return false
 	if not world_name.is_empty():
 		var path: String = saves.world_path(world_name)
 		var cut_off: bool = false
 		if SaveStore.lone_tmp(path):
 			var cut: WorldSave.Saved = WorldSave.load_from(path)
-			cut_off = not cut.ok()
+			cut_off = not cut.ok() and not cut.stands
 			if cut_off and not _set_aside_cut_write(path, "world", world_name, cut.error):
 				return _refuse_start("world %s does not load: %s" % [world_name, cut.error], Config.EXIT_SAVE_REFUSED)
 		if not cut_off and SaveStore.exists(path):
@@ -3804,8 +3885,10 @@ func open_saves(flags: CliOptions) -> bool:
 			if flags.seed_given and flags.world_seed != s.world_seed:
 				return _refuse_start("world %s has seed %d: --seed=%d conflicts (a world keeps its seed)" % [world_name, s.world_seed,
 					flags.world_seed], 2)
+			if not _place_loaded(path, s.path):
+				return false
 			loaded = s
-			_rotate_world = s.path == path  # loaded from its backup: the broken file is not kept as the backup
+			_rotate_world = s.path != path + SaveStore.BAK_EXT  # loaded from its backup: the broken file is not kept as the backup
 			print("EVENSONG_SAVE world loaded name=%s file=%s %s hash=%s dungeon=%s%s" % [world_name, s.path.get_file(), s.describe(),
 				s.hashes[Config.MAP_SURFACE], s.hashes[Config.MAP_DUNGEON], "" if s.skipped.is_empty() else " (skipped %s)" % s.skipped])
 			if not s.fitted.is_empty():
@@ -3817,7 +3900,7 @@ func open_saves(flags: CliOptions) -> bool:
 		var cut_off_c: bool = false
 		if SaveStore.lone_tmp(cpath):
 			var cut_c: CharacterSave.Result = CharacterSave.load_from(cpath)
-			cut_off_c = not cut_c.ok()
+			cut_off_c = not cut_c.ok() and not cut_c.stands
 			if cut_off_c and not _set_aside_cut_write(cpath, "character", character_name, cut_c.error):
 				return _refuse_start("character %s does not load: %s" % [character_name, cut_c.error], Config.EXIT_SAVE_REFUSED)
 		if not cut_off_c and SaveStore.exists(cpath):
@@ -3827,9 +3910,11 @@ func open_saves(flags: CliOptions) -> bool:
 			if not flags.class_id.is_empty() and flags.class_id != r.character.class_id:
 				return _refuse_start("character %s is %s %s (a class is fixed): --class=%s conflicts" % [character_name,
 					"an" if "aeiou".contains(r.character.class_id.left(1)) else "a", r.character.class_id, flags.class_id], 2)
+			if not _place_loaded(cpath, r.path):
+				return false
 			character = r.character
 			character.name = character_name
-			_rotate_character = r.path == cpath
+			_rotate_character = r.path != cpath + SaveStore.BAK_EXT
 			print("EVENSONG_SAVE character loaded name=%s file=%s %s%s" % [character_name, r.path.get_file(), character.describe(),
 				"" if r.skipped.is_empty() else " (skipped %s)" % r.skipped])
 			if not r.fitted.is_empty():
@@ -3840,6 +3925,30 @@ func open_saves(flags: CliOptions) -> bool:
 		else:
 			print("EVENSONG_SAVE character new name=%s class=%s" % [character_name, flags.class_id])
 	return true
+
+
+## A save of the open names that was cut off, or that another program blocked, is put in place before anything is read (SaveStore.finish: the
+## world and the character of one save). When that cannot be done now the start is refused: what would load is older, and saving it would
+## lose the newer one. Returns whether the start goes on.
+func _finish_saves() -> bool:
+	var paths: PackedStringArray = []
+	if not world_name.is_empty():
+		paths.append(saves.world_path(world_name))
+	if not character_name.is_empty():
+		paths.append(saves.character_path(character_name))
+	var err: String = saves.finish(paths)
+	return err.is_empty() or _refuse_start("the last save is not in place: %s" % err, Config.EXIT_SAVE_REFUSED,
+		"다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요.")
+
+
+## The file that loaded (`from`) is `path`'s .tmp (an older build cut off between its renames): it becomes the file now, or the next save would
+## write over the only copy. With --no-save it stays. Returns whether the start goes on.
+func _place_loaded(path: String, from: String) -> bool:
+	if not save_writes or from != path + SaveStore.TMP_EXT:
+		return true
+	var err: String = SaveStore.place(path, false)
+	return err.is_empty() or _refuse_start("the last save is not in place: %s" % err, Config.EXIT_SAVE_REFUSED,
+		"다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요.")
 
 
 ## M13 review: the only file of name `name` is a .tmp that does not load (`why`): the process died in the very first write, so nothing was
@@ -3857,13 +3966,14 @@ func _set_aside_cut_write(path: String, what: String, name: String, why: String)
 
 
 ## A start that cannot go on: logged, nothing is ever written, and the process quits with `code` (a test's Main only stops: `save_flags`).
-func _refuse_start(why: String, code: int) -> bool:
+## The start menu shows `shown` (none: `why`).
+func _refuse_start(why: String, code: int, shown: String = "") -> bool:
 	printerr("EVENSONG_SAVE error: %s" % why)
 	save_writes = false
 	if save_flags == null and is_inside_tree():
 		get_tree().quit(code)
 	elif from_title and is_inside_tree():
-		TitleMenu.last_error = "시작하지 못했습니다: %s" % why  # 2-2: back to the menu, which shows why
+		TitleMenu.last_error = "시작하지 못했습니다: %s" % (shown if not shown.is_empty() else why)  # 2-2: back to the menu, which shows why
 		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 	return false
 
@@ -3917,26 +4027,30 @@ func _write_new() -> void:
 		character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 		character.hair = player.character.hair_color  # 2-2
 		character.outfit = player.character.outfit_color
-	if not save_writes:
-		return
-	if not world_name.is_empty() and loaded == null:
-		_save_world("new")
-	if new_character:
-		_save_character("new")
+	if save_writes:
+		_save_files("new", not world_name.is_empty() and loaded == null, new_character)
 
 
-## Writes the open world and the open character now (`why`: quit, autosave, key, a test's; M13b: left, host_lost, ended). Returns whether
-## every file it wrote was written (false: nothing open, --no-save, or a write failed: logged, the files there as they were). M13b: in a
+## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).
+func _note_backup() -> void:
+	if hud != null and not (_rotate_world and _rotate_character):
+		hud.note("저장 파일이 깨져 그 전 저장을 열었습니다")
+
+
+## Whether this game writes anything (a started one with a name open, without --no-save).
+func _has_saves() -> bool:
+	return save_writes and _started and not (world_name.is_empty() and character_name.is_empty())
+
+
+## Writes the open world and the open character now (`why`: quit, autosave, key, a test's; M13b: left, host_lost, ended), both as one save
+## (_save_files). Returns whether it counts (false: nothing open, --no-save, or it failed: logged, the save before it stands). M13b: in a
 ## session the host writes its world (from its session's sims) and its own character; a client writes only its character, and only once
 ## the host's first inventory message came (_character_live); a client never writes a world (the flags refuse --world with --join).
 func save_now(why: String) -> bool:
-	if not save_writes or not _started or (world_name.is_empty() and character_name.is_empty()):
+	if not _has_saves():
 		return false
-	var ok: bool = true
-	if not world_name.is_empty() and net.role != NetSession.Role.CLIENT:
-		ok = _save_world(why) and ok
-	if not character_name.is_empty() and _character_live:
-		ok = _save_character(why) and ok
+	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
+		not character_name.is_empty() and _character_live)
 	_since_save = 0
 	if hud != null and why != "quit":
 		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
@@ -3967,8 +4081,43 @@ func capture_world() -> PackedByteArray:
 	return WorldSave.capture(live)
 
 
-func _save_world(why: String) -> bool:
+## Writes the open world and the open character as one save (SaveStore.write_together): what moved between the pockets and a chest is in both
+## files or in neither, so when one of the two cannot be written the other is not either.
+func _save_files(why: String, world_too: bool, character_too: bool) -> bool:
 	var t0: int = Time.get_ticks_usec()
+	var parts: Array[SaveStore.Part] = []
+	var what: PackedStringArray = []
+	if world_too:
+		parts.append(_world_part(why))
+		what.append("world " + world_name)
+	if character_too:
+		parts.append(_character_part(why))
+		what.append("character " + character_name)
+	if parts.has(null):
+		return false
+	if parts.is_empty():
+		return true
+	var err: String = saves.write_together(parts)
+	if world_too:
+		_rotate_world = err.is_empty() or parts[0].rotate
+	if character_too:
+		_rotate_character = err.is_empty() or parts[-1].rotate
+	if not err.is_empty():
+		printerr("EVENSONG_SAVE error: %s not saved (%s): %s" % [" and ".join(what), why, err])
+		return false
+	if not saves.unplaced.is_empty():
+		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(what), saves.unplaced])
+	if world_too:
+		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, parts[0].bytes.size(), world_ticks,
+			(Time.get_ticks_usec() - t0) / 1000.0])
+	if character_too:
+		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(),
+			parts[-1].bytes.size()])
+	return true
+
+
+## The open world as its file, or null (logged) when its own reader would refuse it.
+func _world_part(why: String) -> SaveStore.Part:
 	var bytes: PackedByteArray = capture_world()
 	var back: WorldSave.Saved = WorldSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():
@@ -3976,20 +4125,14 @@ func _save_world(why: String) -> bool:
 		# have to fit (M13 review: this build writes only what it reads exactly): the files there are kept.
 		printerr("EVENSONG_SAVE error: world %s not saved (%s): the file would not load (%s); the files there are kept" % [world_name, why,
 			back.error if not back.ok() else "it would need fitting: " + "; ".join(back.fitted)])
-		return false
-	var err: String = SaveStore.write_atomic(saves.world_path(world_name), bytes, _rotate_world)
-	if not err.is_empty():
-		printerr("EVENSONG_SAVE error: world %s not saved (%s): %s" % [world_name, why, err])
-		return false
-	_rotate_world = true
-	print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, bytes.size(), world_ticks,
-		(Time.get_ticks_usec() - t0) / 1000.0])
-	return true
+		return null
+	return SaveStore.part(saves.world_path(world_name), bytes, _rotate_world)
 
 
-func _save_character(why: String) -> bool:
+## The open character as its file, or null (logged) like _world_part.
+func _character_part(why: String) -> SaveStore.Part:
 	if player == null or not is_instance_valid(player):
-		return false
+		return null
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
@@ -3998,14 +4141,8 @@ func _save_character(why: String) -> bool:
 	if not back.ok() or not back.fitted.is_empty():
 		printerr("EVENSONG_SAVE error: character %s not saved (%s): the file would not load (%s); the files there are kept" % [
 			character_name, why, back.error if not back.ok() else "it would need fitting: " + "; ".join(back.fitted)])
-		return false
-	var err: String = SaveStore.write_atomic(saves.character_path(character_name), bytes, _rotate_character)
-	if not err.is_empty():
-		printerr("EVENSONG_SAVE error: character %s not saved (%s): %s" % [character_name, why, err])
-		return false
-	_rotate_character = true
-	print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(), bytes.size()])
-	return true
+		return null
+	return SaveStore.part(saves.character_path(character_name), bytes, _rotate_character)
 
 
 ## M13b: a session tick. A client's player holds its character as the host has it from the host's first inventory message on: then a
@@ -4015,7 +4152,7 @@ func _tick_session_saves() -> void:
 	if net.client != null and not _character_live and net.client.inventories > 0:
 		_character_live = true
 		if not character_name.is_empty() and character == null and save_writes:
-			_save_character("new")
+			_save_files("new", false, true)
 	if _left_save_due:
 		_left_save_due = false
 		save_now("left")  # M13 review: once for every client that left since the last tick
@@ -4058,7 +4195,8 @@ func _tick_progress_saves() -> void:
 	_progress_seen = now
 
 
-## Quitting (the window closed, get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written once.
+## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
+## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
 	ArtStyle.locked = false
 	if _started and not _quit_saved:

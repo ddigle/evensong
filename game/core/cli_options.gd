@@ -16,6 +16,7 @@ extends RefCounted
 ##   --overlay                    start with the debug overlay on (F3 toggles it)
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --fable-art                  2-2b: draw the front-village picture set (core/art_style.gd; the start menu has the same setting)
+##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
 ##   --transport=<enet|steam>     session transport (default enet; steam is a placeholder in M1)
 ##   --bot=<script>               scripted input for the local player (net/net_bot.gd)
 ## Session test flags (tests/test_net_session.gd uses them; a human does not need them):
@@ -167,6 +168,7 @@ var scale: int = 0
 var overlay: bool = false
 var no_evening: bool = false
 var fable_art: bool = false
+var sfx_tour: bool = false
 var keep_running: bool = false
 var transport: String = Transports.DEFAULT_KIND
 var bot: String = ""
@@ -356,6 +358,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.no_evening = true
 			"fable-art":
 				o.fable_art = true
+			"sfx-tour":
+				o.sfx_tour = true
 			"keep-running":
 				o.keep_running = true
 			"test-perturb-generator":

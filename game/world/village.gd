@@ -24,6 +24,9 @@ class Layout:
 	var floor_cells: Array[Vector2i] = []
 	## The start soil: the garden in front of the well (the person's choice: the altar's light holds no other open ground).
 	var soil: Array[Vector2i] = []
+	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
+	## the houses; up to 3 cells outside the village too).
+	var covered: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
 	## Raw entries for VillageView (see build.py).
@@ -55,6 +58,8 @@ static func layout() -> Layout:
 	l.water = _vecs(d["water"])
 	l.floor_cells = _vecs(d["floor"])
 	l.soil = _vecs(d["soil"])
+	for c: Vector2i in _vecs(d.get("covered", [])):
+		l.covered[c] = true
 	for c: Vector2i in l.floor_cells:
 		l.under[c] = true
 	for y: int in Config.ALTAR_FOOTPRINT.y:
@@ -96,6 +101,11 @@ static func rect(data: WorldData) -> Rect2i:
 ## Cell `c` lies in the village or within `margin` cells of it (false without one).
 static func near(data: WorldData, c: Vector2i, margin: int = 0) -> bool:
 	return present(data) and Rect2i(origin_for(data.size), layout().size).grow(margin).has_point(c)
+
+
+## Whether someone standing on cell `c` is hidden behind a piece of the village (Layout.covered; false without one).
+static func covered(data: WorldData, c: Vector2i) -> bool:
+	return present(data) and layout().covered.has(c - origin_for(data.size))
 
 
 ## The altar's footprint on its village spot.
