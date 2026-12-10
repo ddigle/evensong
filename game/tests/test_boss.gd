@@ -37,6 +37,7 @@ func run() -> Array[String]:
 	_check_pillars()
 	_check_without_miner()
 	_check_review()  # M12c-fix
+	_check_audit2()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -1200,3 +1201,44 @@ func _check_dead_site() -> void:
 	var ev: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_DUNGEON,
 		[a.boss.pillar_event(0)] as Array[NetProtocol.ShotEvent]))
 	check(ev.ok and ev.events.size() == 1, "dead site: its pillar event decodes")
+
+
+# --- audit 2 (2026-12-11) ------------------------------------------------------------------------------------------------------
+
+func _check_audit2() -> void:
+	_check_south_wall()
+
+
+## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
+## the feet box, as Aim.feet_cell), so the boss neither resets on a player fighting from there nor loses him behind a pillar.
+func _check_south_wall() -> void:
+	var d: WorldData = open_dungeon()
+	wall_south(d)
+	var pillar: Vector2i = Vector2i(21, 24)
+	var a: Arena = fight_on(d, test_room([pillar]))
+	var f: BossFight = a.boss
+	var at: Vector2 = Vector2(f.sim.home.x + 40.0, f.sim.home.y)
+	for i: int in 600:
+		at = Movement.step(d, at, Vector2i(0, 1), TICK)
+	check_eq(at.y, f.room.floor_px().end.y, "south wall: walking south stops on the floor's bottom edge")
+	check(f.room.holds(at), "south wall: feet flush to it stand in its room")
+	var below: Vector2 = Vector2(Arena.spawn_feet(pillar).x, f.room.floor_px().end.y)
+	check(Movement.can_stand(d, below) and f.room.holds(below), "south wall: flush below the pillar, in its room")
+	var hid: Player = player(d, "archer", below)
+	f.wake([hid] as Array[Player])
+	check(f.can_target(hid), "south wall: flush below a pillar he can still be targeted (nobody hides in its room)")
+	# Fighting from the wall for longer than reset_ticks: no return, no reset.
+	var d2: WorldData = open_dungeon()
+	wall_south(d2)
+	var a2: Arena = fight_on(d2, test_room())
+	var p: Player = player(d2, "archer", at)
+	var one: Array[Player] = [p]
+	a2.boss.wake(one)  # a shot from the wall woke it
+	for t: int in roundi(Config.BOSS["reset_ticks"]) + 60:
+		tick(p)
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		for e: EditLog.WorldEdit in a2.step(one):
+			EditLog.apply_to_data(d2, e)
+	check(a2.boss.stat("returns") == 0 and a2.boss.stat("resets") == 0 and a2.boss.sim.awake(),
+		"south wall: a player on the wall longer than reset_ticks keeps it fighting (returns %d, resets %d, at %s)" % [a2.boss.stat("returns"),
+		a2.boss.stat("resets"), p.sim_position])
