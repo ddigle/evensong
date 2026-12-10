@@ -1153,7 +1153,9 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		var i: int = slot_at(at)
-		if i >= 0 and not (chest.is_open() or shop.is_open() or collection.is_open()):
+		if i >= 0 and (chest.is_open() or shop.is_open() or collection.is_open()):
+			return  # the open panel's (a sale, a store), as before
+		if i >= 0:
 			if mine:
 				player.take_use()
 			slot_clicked.emit(i)

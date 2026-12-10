@@ -469,6 +469,10 @@ func _check_main() -> void:
 		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
 		main.shop_buy(0)
 		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
+		p._press_taken = false
+		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
+		check(not p._press_taken, "a click on a bag slot with the shop open is left to the shop")
 		main.close_shop()
 	# The collection: the move keys pick the entry the card tells of.
 	main.toggle_collection()
