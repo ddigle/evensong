@@ -827,11 +827,17 @@ func _check_rare_refused() -> void:
 	here = r.s.local.player
 	check_eq(RequestHint.shut_out(here, here.herd_here(), null, Combat.attack_for(&"sword").reach)[1], "hunt", "the host's paladin is told")
 	var cl: Client = _join(r, 102, CLERIC, f + Vector2(-48, 0))
-	a.hit_creature(fox, 10, member_of_peer(r, 102).player.get_instance_id())
-	_tick(r, 3 + r.delay)
-	_drawn(r, cl)
+	var light: float = Combat.attack_for(&"holy_light").reach
 	here = cl.s.local.player
-	check_eq(RequestHint.shut_out(here, here.herd_here(), null, Combat.attack_for(&"holy_light").reach)[1], "hunt", "a client's cleric is told")
+	var shown: int = ceili(SessionClient.interp_delay_ticks()) + 4 + r.delay  # a client draws the creatures that far behind the host
+	fox.refused_ticks = 0  # the paladin's mark is over: what the cleric hears next is of its own blow
+	_tick(r, shown)
+	check(_drawn(r, cl).has(fox.id), "the cleric's machine draws the fox")
+	check_eq(RequestHint.shut_out(here, here.herd_here(), null, light)[0], "", "no mark, no word")
+	a.hit_creature(fox, 10, member_of_peer(r, 102).player.get_instance_id())
+	_tick(r, shown)
+	_drawn(r, cl)
+	check_eq(RequestHint.shut_out(here, here.herd_here(), null, light)[1], "hunt", "a client's cleric is told")
 	check_eq(fox.hp, full, "and did nothing to it")
 	# The archer's blow does.
 	a.hit_creature(fox, 10, member_of_peer(r, 101).player.get_instance_id())
