@@ -24,6 +24,8 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 ## M13b: the rig's host allows two players of one class (--test-duplicate-classes): these files were written before ● R54. tests/
 ## test_net_saves.gd sets it false and checks the rule.
 var rig_duplicates: bool = true
+## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
+var rig_spread: bool = false
 
 
 ## A NetSession whose messages are captured instead of sent: [peer, kind, payload].
@@ -106,6 +108,9 @@ class CaptureSession:
 
 	func send_sheet(payload: PackedByteArray) -> void:
 		wire.append([1, "sheet", payload])  # M13b: a joiner's character, before its hello
+
+	func send_style(payload: PackedByteArray) -> void:
+		wire.append([1, "style", payload])  # 2-4a: a joiner's colours, before its hello
 
 	func send_done() -> void:
 		wire.append([1, "done", PackedByteArray()])
@@ -277,7 +282,7 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.options.class_id = host_class
 	r.s.options.test_no_spawns = not spawns
 	r.s.options.test_no_creatures = not creatures  # M11c: these are the fights' checks; tests/test_net_wild.gd turns the herd on
-	r.s.options.test_no_spread = true  # 2-4a: and the surface keeps its tiles
+	r.s.options.test_no_spread = not rig_spread  # 2-4a: and the surface keeps its tiles
 	r.s.options.test_start_hp = start_hp
 	r.s.role = NetSession.Role.HOST
 	r.s.give_allowed = true

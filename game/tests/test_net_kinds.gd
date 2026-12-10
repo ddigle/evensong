@@ -19,8 +19,15 @@ const THINGS: PackedStringArray = ["bolts", "spits", "bombs", "fires", "pools"]
 
 
 func run() -> Array[String]:
+	_logs = arena_logs()
 	_check_every_kind()
 	_check_charges()
+	_check_pictures_and_sounds()
+	await _check_fire_put_out()
+	await _check_newcomer()
+	await _check_hour_and_creeping()
+	await _check_colours()
+	await _check_host_lost()
 	return failures
 
 
@@ -160,9 +167,13 @@ func wire(walls: Array[Vector2i] = [], lag_ms: int = 0, loss: float = 0.0, p_see
 			CombatTest.wall(d, c)
 		maps.append(d)
 	var w: Wire = Wire.new(maps[0], maps[1], lag_ms, loss, p_seed)
-	if not arena_logs():
+	if not _logs:
 		w.log = FoeLog.new()
 	return w
+
+
+## arena_logs(), asked once.
+var _logs: bool = false
 
 
 func _player(d: WorldData, at: Vector2, class_id: String = "paladin") -> Player:
@@ -367,3 +378,373 @@ func _charge(r: Runs, kind: StringName, elite: bool, how: String, loss: float, p
 			r.back = maxf(r.back, (last - s.pos).dot(dir))
 		last = s.pos
 	w.link.clear()
+
+
+# --- the same pictures and sounds as alone --------------------------------------------------------------------------------
+
+## A view of one fight: what it showed tick by tick and the sounds it played.
+class Seen:
+	extends RefCounted
+	var things: PackedStringArray = []
+	var attacks: PackedStringArray = []
+	var sounds: Dictionary[StringName, int] = {}
+
+
+## The same fight of each kind (an elite) drawn by the solo game's view of its arena and by a client's view of its mirror, which syncs twice a tick
+## (a client draws every frame): the same bolts, spits, bottles, splashes and bursts at the same places every tick, the same pose while it
+## attacks, and the same sounds as often. Both picture sets.
+func _check_pictures_and_sounds() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		for kind: StringName in Config.HERETIC_KINDS:
+			var alone: Seen = _watch(kind, false)
+			var client: Seen = _watch(kind, true)
+			var label: String = "%s, %s set" % [kind, "new" if fable else "old"]
+			var differ: int = -1
+			for t: int in alone.things.size():
+				if differ < 0 and (alone.things[t] != client.things[t]
+						or (not alone.attacks[t].is_empty() and not client.attacks[t].is_empty() and alone.attacks[t] != client.attacks[t])):
+					differ = t
+			check(differ < 0, "%s: a client sees what a solo player sees (tick %d: %s | %s; %s | %s)" % [label, differ, alone.things[differ],
+				client.things[differ], alone.attacks[differ], client.attacks[differ]])
+			check(not alone.sounds.is_empty() and alone.sounds == client.sounds, "%s: and hears it (%s, a client %s)" % [label, alone.sounds,
+				client.sounds])
+	ArtStyle.fable = was
+
+
+func _watch(kind: StringName, as_client: bool) -> Seen:
+	var out: Seen = Seen.new()
+	var w: Wire = wire()
+	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), kind, true)
+	if kind == HereticSim.PRIEST:
+		w.host.spawn_heretic(CombatTest.feet(Vector2i(14, 10))).hp = 10
+	var p: Player = _player(w.host.data, h.pos + Vector2(48, 20))
+	w.players = [p]
+	w.step()
+	w.step()
+	w.step()  # the first batch
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var entities: Node2D = Node2D.new()
+	root.add_child(entities)
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(w.nc.arena if as_client else w.host, entities)
+	for t: int in 420:
+		if t == 300 and h.alive():
+			w.host.hit_heretic(h, 1000, p.get_instance_id())
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		if as_client:
+			w.nc.sample(w.fresh() + 0.5, SessionClient.interp_delay_ticks())
+			view.sync(w.players)
+		w.step()
+		if not as_client:
+			w.host.now = 0  # the solo game's arena has no clock of its own
+		view.sync(w.players)
+		w.host.now = w.tick
+		out.things.append(_things_shown(view))
+		var body: Heretic = view.heretics.get(h.id, null)
+		var attacking: bool = false
+		for x: HereticSim in view.arena.heretics:
+			attacking = attacking or x.id == h.id and x.state == HereticSim.State.ATTACK
+		if body != null and attacking:
+			out.attacks.append("%s %s" % [body.body.region_rect, body.rig.scale])
+		elif body != null and ArtStyle.fable and body.fable_anim == "attack":
+			out.attacks.append("lands %d" % body.fable_column)  # a hound; it turns as every walking body does on a client, a moment later
+		else:
+			out.attacks.append("")
+	out.sounds = sfx.played.duplicate()
+	sfx.played.clear()
+	w.link.clear()
+	view.clear()
+	for n: Node in [sfx, root]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()
+	return out
+
+
+static func _things_shown(view: CombatView) -> String:
+	var out: PackedStringArray = []
+	for nodes: Dictionary[int, Node2D] in [view.kinds_view.bolts, view.kinds_view.spits, view.kinds_view.bombs, view.bursts]:
+		var ids: Array[int] = nodes.keys()
+		ids.sort()
+		for id: int in ids:
+			out.append("%s@%s" % [nodes[id].name, nodes[id].position])
+	out.append("splashes %d" % view.kinds_view.splashes.size())
+	return " ".join(out)
+
+
+# --- the rig: the real host and clients ------------------------------------------------------------------------------------
+
+## What the heretics' things did on each of the host's arenas, while those do not log it themselves (FoeLog).
+var _foe_logs: Dictionary[int, FoeLog] = {}
+
+
+func _tick(r: Rig, n: int = 1) -> void:
+	for i: int in n:
+		super(r, 1)
+		if _logs:
+			continue
+		for map: int in r.host.arenas:
+			var a: Arena = r.host.arenas[map]
+			var known: FoeLog = _foe_logs.get_or_add(a.get_instance_id(), FoeLog.new())
+			_send_foe_events(r, map, known.events(a, r.s.tick), r.clients)
+
+
+func _send_foe_events(r: Rig, map: int, events: Array[NetProtocol.ShotEvent], to: Array[Client]) -> void:
+	if events.is_empty():
+		return
+	var payload: PackedByteArray = NetProtocol.encode_shots(map, events)
+	for c: Client in to:
+		if not c.s.active or hm(r, c) == null or hm(r, c).map_id != map:
+			continue
+		if r.delay == 0:
+			_deliver(c, "shots", payload)
+		else:
+			r.down.append([r.s.tick + r.delay, c.peer, "shots", payload])
+
+
+## _join, with the snapshot of the heretics' things (SessionHost.send_combat_snapshot) while the host does not send it.
+func _join_kinds(r: Rig, peer: int, class_id: String, at: Vector2) -> Client:
+	var c: Client = _join(r, peer, class_id, at, false)
+	if not _logs:
+		_send_foe_events(r, Config.MAP_SURFACE, FoeLog.snapshot(r.host.arenas[Config.MAP_SURFACE], r.s.tick), [c] as Array[Client])
+	return c
+
+
+## The rig's host with its surface arena's kinds on and, with rig_spread, its small shrines (done here while the host does neither itself).
+func _kinds_rig(host_class: String = PALADIN) -> Rig:
+	var r: Rig = _rig(host_class)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	a.kinds_on = true
+	if rig_spread and a.spread == null:
+		WorldRules.place_spread(r.surface, SEED, null)
+		a.spread = WorldRules.make_spread(r.surface.data, r.dungeon.data, false)
+	return r
+
+
+## Client `c`'s picture at the rig's time.
+static func seen_now(r: Rig, c: Client) -> Arena:
+	c.s.client.combat.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
+	return c.s.client.combat.arena
+
+
+## A firebomb's fire burns on the host and on two clients; one, the cleric, puts it out with her holy burst: it goes on every machine, with the
+## steam ring at once.
+func _check_fire_put_out() -> void:
+	var r: Rig = _kinds_rig()
+	r.delay = 3
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var cleric: Client = _join(r, 101, CLERIC, f)
+	var archer: Client = _join(r, 102, ARCHER, f + Vector2(-20, 40))
+	r.s.local.player.teleport(f + Vector2(0, 80))
+	var h: HereticSim = a.spawn_heretic(f + Vector2(-72, 0), HereticSim.FIREBOMB)
+	var t: int = tick_until(r, func() -> bool: return not a.fires.is_empty(), 300)
+	if not check(t < 300, "a firebomb set the ground on fire (%s, %s)" % [h.describe(), a.stats]):
+		_free_rig(r)
+		return
+	a.stun_heretic(h, 100000)
+	_tick(r, r.delay)
+	var lit: int = 0
+	for c: Client in [cleric, archer]:
+		lit += seen_now(r, c).fires.size()
+	check_eq(lit, 2, "it burns on both clients")
+	var at: Vector2 = a.fires[0].pos
+	var doused: int = -1
+	var gone: Dictionary[int, int] = {}
+	var rings: Dictionary[int, bool] = {}
+	for i: int in 180:
+		if i % 20 == 0 and doused < 0:
+			cleric.action = key_at(Skills.slot_of(CLERIC, Skills.HOLY_BURST), at)
+		_tick(r)
+		if doused < 0 and a.stat("fires_doused") > 0:
+			doused = r.s.tick
+		for c: Client in r.clients:
+			var seen: Arena = seen_now(r, c)
+			if seen.fires.is_empty() and not gone.has(c.peer):
+				gone[c.peer] = r.s.tick
+			for b: Arena.Burst in seen.bursts:
+				if b.kind == Arena.BurstKind.FIRE_OUT and gone.get(c.peer, -1) == r.s.tick:
+					rings[c.peer] = true
+		if doused >= 0 and r.s.tick > doused + 10:
+			break
+	check(doused >= 0 and gone == {101: doused + r.delay, 102: doused + r.delay}, "she put it out (tick %d): gone on every client as the word comes (%s)" % [
+		doused, gone])
+	check_eq(rings.size(), 2, "with its ring the same moment")
+	_free_rig(r)
+
+
+## A newcomer while the ground burns, a bolt flies and a small shrine stands half broken sees all three as the host has them, and hears of none.
+func _check_newcomer() -> void:
+	rig_spread = true
+	var r: Rig = _kinds_rig()
+	rig_spread = false
+	await await_frames(1)
+	var f: Vector2 = spot(r)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var shrine: int = a.spread.standing_shrines()[0]
+	a.damage_ash_shrine(shrine, Config.ASH_SHRINE_HP / 2)
+	var cell: Vector2i = a.spread.sources[shrine].rect.position
+	r.s.local.player.teleport(f)
+	a.spawn_heretic(f + Vector2(-72, 10), HereticSim.FIREBOMB)
+	a.spawn_heretic(f + Vector2(90, 0), HereticSim.CROSSBOW)
+	var t: int = tick_until(r, func() -> bool:
+		r.s.local.player.vitals.hp = Config.PLAYER_HP_MAX
+		return not a.fires.is_empty() and not a.bolts.is_empty() and a.bolts[0].left > 30, 900)
+	check(t < 900, "a fire and a bolt at once on the host (%s)" % [a.stats])
+	r.s.local.player.teleport(f + Vector2(0, 90))
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	var late: Client = _join_kinds(r, 103, CLERIC, r.surface.data.altar_center_px() + Vector2(0, 40))
+	var seen: Arena = seen_now(r, late)
+	for list: String in THINGS:
+		var there: Array = a.get(list)
+		var drawn: Array = seen.get(list)
+		check_eq(same_things(there, drawn), "", "the newcomer's %s (%d)" % [list, there.size()])
+	check(not a.fires.is_empty() and not a.bolts.is_empty(), "both were still there (%d fires, %d bolts)" % [a.fires.size(), a.bolts.size()])
+	var src: CorruptionSpread.Source = null
+	for x: CorruptionSpread.Source in (seen.spread.sources if seen.spread != null else [] as Array[CorruptionSpread.Source]):
+		src = x if x.rect.position == cell else src
+	check(src != null and src.hp == Config.ASH_SHRINE_HP / 2 and src.flash == 0, "and the shrine half broken, not flashing (%s)" % [
+		src.describe() if src != null else "none"])
+	late.s.client.combat_view.sync([] as Array[Player])
+	check(late.s.client.combat_view.ash_bars.has(cell), "its HP bar shows")
+	for i: int in HereticKindsView.LATE_TICKS + 5:  # past it everything there is old
+		_tick(r)
+	var again: Client = _join_kinds(r, 104, ARCHER, r.surface.data.altar_center_px() + Vector2(20, 40))
+	sfx.played.clear()
+	seen_now(r, again)
+	again.s.client.combat_view.sync([] as Array[Player])
+	check(not a.fires.is_empty() and sfx.played.is_empty(), "a later one hears nothing of what was there before (%s)" % [sfx.played])
+	# Hit again while they watch: the flash and the HP; broken, it stands no more.
+	a.damage_ash_shrine(shrine, 5)
+	_tick(r)
+	seen = seen_now(r, late)
+	check(src != null and src.hp == Config.ASH_SHRINE_HP / 2 - 5 and src.flash > 0, "a hit on it: %s, flash %d" % [src.describe(), src.flash])
+	for e: EditLog.WorldEdit in a.damage_ash_shrine(shrine, Config.ASH_SHRINE_HP):
+		r.host.apply_world_edit(e, Config.MAP_SURFACE)
+	_tick(r)
+	seen = seen_now(r, late)
+	check(not seen.spread.standing(src), "broken on the host, broken here")
+	check_eq(late.surface.data.content_hash(), r.surface.data.content_hash(), "the same world")
+	_owned_nodes.erase(sfx)
+	sfx.played.clear()
+	sfx.get_parent().remove_child(sfx)
+	sfx.free()
+	_free_rig(r)
+
+
+## The hour runs on a client from the host's world message by the host's time (3 ticks late here), stands still when the host's is pinned; the
+## tiles the corruption takes shimmer on the client and are told once, together.
+func _check_hour_and_creeping() -> void:
+	rig_spread = true
+	var r: Rig = _kinds_rig()
+	rig_spread = false
+	r.delay = 3
+	await await_frames(1)
+	var a: Arena = r.host.arenas[Config.MAP_SURFACE]
+	var c: Client = _join(r, 101, ARCHER, spot(r))
+	c.s.day = DayClock.new()
+	var host_day: DayClock = DayClock.new()
+	host_day.set_ticks(DayClock.cycle() - 20)  # over midnight's wrap
+	var msg: PackedByteArray = NetProtocol.encode_world(r.surface.data.collection, r.surface.data.progress, r.s.tick, host_day)
+	r.down.append([r.s.tick + r.delay, c.peer, "tally", msg])
+	for i: int in 60:
+		_tick(r)
+		if not r.s.day == host_day:
+			host_day.step()
+	var off: int = posmod(host_day.ticks - c.s.day.ticks, DayClock.cycle())
+	check(off <= r.delay + 1 and not c.s.day.pinned, "60 ticks on, the client's hour is the host's %d ticks ago (%d, %d)" % [off, c.s.day.ticks,
+		host_day.ticks])
+	host_day.pin("night")
+	c.s.client.on_tally(NetProtocol.encode_world(r.surface.data.collection, r.surface.data.progress, r.s.tick, host_day))
+	_tick(r, 5)
+	check(c.s.day.pinned and c.s.day.ticks == host_day.ticks and c.s.day.phase() == DayClock.Phase.NIGHT, "a pinned one stands still")
+	var told: Array[Array] = []
+	c.s.spread_crept.connect(func(cells: Array[Vector2i]) -> void: told.append(cells))
+	var edits: Array[EditLog.WorldEdit] = a.spread.spread_now()
+	var newest: Array[Vector2i] = a.spread.newest.duplicate()
+	for e: EditLog.WorldEdit in edits:
+		r.host.apply_world_edit(e, Config.MAP_SURFACE, true)
+	_tick(r, r.delay + 2)
+	check(newest.size() >= 2 and told.size() == 1 and told[0] == newest, "the tiles it took are told once, together (%s of %s)" % [told, newest])
+	check_eq(c.surface.purify_view.creeps.size(), newest.size(), "and shimmer")
+	check_eq(c.surface.data.content_hash(), r.surface.data.content_hash(), "the same world")
+	_free_rig(r)
+
+
+## Everyone's colours on every screen: a client sends its own before its hello; the host's player, the members there and a newcomer show them.
+func _check_colours() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var looks: Dictionary[int, int] = {101: NetProtocol.look_code(1, 2), 102: NetProtocol.look_code(3, 0)}
+	for peer: int in looks:
+		var sender: CaptureSession = CaptureSession.new()
+		sender.options = CliOptions.new()
+		sender.options.hair = NetProtocol.look_hair(looks[peer])
+		sender.options.outfit = NetProtocol.look_outfit(looks[peer])
+		sender.options.class_id = ARCHER
+		sender.role = NetSession.Role.CLIENT
+		sender.client = SessionClient.new(sender)
+		sender.client.on_opened()
+		var sent: Array[Array] = sender.take_for(1)
+		var order: PackedStringArray = []
+		for msg: Array in sent:
+			order.append(str(msg[1]))
+		check_eq(order, PackedStringArray(["style", "hello"]), "its colours go before its hello")
+		var style: PackedByteArray = sent[0][2]
+		r.host.on_style(peer, style)
+		sender.free()
+		_join(r, peer, ARCHER)
+	_tick(r, 2)
+	var sessions: Array[CaptureSession] = [r.s, r.clients[0].s, r.clients[1].s]
+	for s: CaptureSession in sessions:
+		var worn: Dictionary[int, int] = {}
+		for peer: int in looks:
+			var slot: int = member_of_peer(r, peer).slot
+			var shown: Character = s.members[slot].player.character
+			worn[peer] = NetProtocol.look_code(shown.hair_color, shown.outfit_color)
+		check_eq(worn, looks, "%s shows both clients' colours" % s.name)
+	_free_rig(r)
+
+
+## A client that lost its host plays on alone (Main._go_offline_combat): the hour goes on from where it was, the corruption from the small shrines
+## as hurt as last heard, in the surface arena too.
+func _check_host_lost() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.spawn("archer")
+	var p: Player = main.player
+	p.local_input = false
+	p.died.disconnect(main._on_died.bind(p))
+	p.respawn_due.disconnect(main._on_respawn_due.bind(p))
+	p.hurt.disconnect(main._on_hurt.bind(p))
+	var hurt: CorruptionSpread.Source = main.spread.sources[main.spread.standing_shrines()[0]]
+	var host_spread: CorruptionSpread = main.spread
+	# What a session leaves: no arenas, no spread, the clock as the host's word had it, the shrines' HP.
+	for map: int in main.combat_views:
+		main.combat_views[map].clear()
+	main.arenas.clear()
+	main.spread = null
+	main.day_clock.set_ticks(Config.DAY_TICKS - 3)
+	main.net.client = SessionClient.new(main.net)
+	main.net.client.ash_hp = {hurt.rect.position: 25}
+	main._go_offline_combat()
+	check(main.spread != null and main.spread != host_spread and main.spread.sources.size() == host_spread.sources.size()
+		and main.arenas[Config.MAP_SURFACE].spread == main.spread, "the corruption goes on here, and the arena hits its shrines")
+	var hps: Array[int] = []
+	for i: int in main.spread.standing_shrines():
+		hps.append(main.spread.sources[i].hp)
+	hps.sort()
+	check(hps.size() >= 2 and hps[0] == 25 and hps[1] == Config.ASH_SHRINE_HP, "the hurt shrine is as hurt as it was (%s)" % [hps])
+	var at: int = main.spread.clock
+	for i: int in 5:
+		main.step_day()
+		main.step_spread()
+	check(main.day_clock.night() and main.day_clock.ticks == Config.DAY_TICKS + 2 and main.spread.clock == at + 5, "the hour and the spread run on (%s)" %
+		main.day_clock.describe())
+	main.net.client = null
