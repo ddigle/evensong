@@ -219,7 +219,8 @@ static func melee_hits_rect(data: WorldData, from: Vector2, dir: Vector2, rect: 
 
 
 ## The miner's rule: a pickaxe swing whose target tile is a wall or a wall's face mines (and hits
-## nobody, unless it points at someone: Arena.pick_points_at, asked by the callers); every other weapon swing is an attack. M7a: the tier-1 pickaxe is a pickaxe here (mining power unchanged).
+## nobody, unless it points at someone: Arena.pick_points_at, asked by the callers); every other weapon swing is an attack.
+## M7a: the tier-1 pickaxe is a pickaxe here (mining power unchanged).
 ## M7-fix: only where a wall blocks (Walls.blocks, the collision): an open door and its doorway are open ground that
 ## players, heretics and shots pass, so a pickaxe aimed there attacks (a heretic in the doorway can be hit). A closed door
 ## or a built wall still takes the swing as mining ("too hard", like bedrock).
