@@ -9,6 +9,8 @@ const VIEW: Vector2i = Vector2i(480, 270)
 ## The top of the player standing in the middle of VIEW (a card beside a panel ends over it), and the room between the bars and the notes.
 const HEAD_Y: int = 107
 const BOSS_ROOM: int = 220
+## The new-character panel's left column (300 px less its 8 px margins, the 72 px figure and the 4 px between).
+const CLASS_INFO_WIDTH: int = 208
 const DIRS: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 ## WHY_* constants that answer no key press, so the HUD never says them: where the merchant may come down (items/merchant.gd: the rule
 ## picks another place), and why a lost host's altar was put back (a log line).
@@ -65,6 +67,8 @@ func _check_items() -> void:
 	_korean(warning, "what the poison potion's click does")
 	check_eq(InfoCard.of_stack(ItemStack.new(&"potion_poison", 1, ItemDB.Grade.COMMON)).says(warning), Config.DRINK_POISON_HARMS,
 		"its card warns of it")
+	check(NamesKo.item_note(&"stone_a").contains(NamesKo.item(&"pickaxe_t1")) and Shop.offers().any(func(o: Shop.Offer) -> bool: return o.item == &"pickaxe_t1"),
+		"the merchant sells the iron pickaxe, as the stone's card says")  # playtest 12-11 (craft-8)
 	for kind: StringName in Config.CREATURES:
 		var hunted: Array = Config.CREATURES[kind]["drops_hunter"]
 		check(not hunted.any(func(row: Array) -> bool: return row[0] == &"hide_worn"), "no archer's %s gives the worn hide, as its card says" % kind)
@@ -75,6 +79,9 @@ func _check_items() -> void:
 
 
 func _check_words() -> void:
+	# Playtest 12-11 (start-14): the particle after a word follows its last syllable ("줍기·상호작용과", "대시와").
+	check_eq(NamesKo.josa("줍기·상호작용", "과", "와"), "줍기·상호작용과", "과 after a closed syllable")
+	check_eq(NamesKo.josa("대시", "과", "와"), "대시와", "와 after an open one")
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		var id: StringName = row["id"]
 		check(NamesKo.ENTRIES.has(id), "the entry %s has a name" % id)
@@ -85,6 +92,10 @@ func _check_words() -> void:
 		check(NamesKo.STATIONS.has(r.station), "the station %s has a name" % r.station)
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)
+		# Playtest 12-11: what it does, two lines beside its figure in the 300 px new-character panel (its left column: 208 px).
+		for line: String in NamesKo.class_info(id):
+			_korean(line, "what the class %s does" % id)
+			check(UiText.width(line) <= CLASS_INFO_WIDTH, "%s: '%s' fits beside the figure (%d px)" % [id, line, UiText.width(line)])
 	for kind: int in NamesKo.EFFECTS:
 		_korean(NamesKo.effect(kind), "effect %d" % kind)
 		_korean(NamesKo.effect_does(kind, 25), "what effect %d does" % kind)
@@ -183,8 +194,74 @@ func _check_fits() -> void:
 			var h: int = _card_fits(InfoCard.of_recipe(r, who, inv, progress), "recipe %s" % r.id)
 			check(InfoCard.MARGIN + h <= HEAD_Y, "recipe %s for a %s: %d px, over the player's head" % [r.id, who, h])
 			beside = maxi(beside, h)
+	# Playtest 12-11 (craft-7): a recipe's card says what its item's card says when it is paid for: the chest's light rule, the poison's warning.
+	var held: Inventory = Inventory.new()
+	held.add(&"planks", 20)
+	held.add(&"ingot_iron", 4)
+	held.add(&"wild_poison", 2)
+	var known: WorldProgress = WorldProgress.new()
+	for pair: Array in [[&"storage_chest", false], [&"potion_poison", true]]:
+		var out: StringName = pair[0]
+		var warns: bool = pair[1]
+		for r: Crafting.Recipe in Crafting.recipes():
+			if r.output != out or r.is_repair():
+				continue
+			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
+			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
+				"its warning" if warns else "where it goes"])
+	# Playtest 12-11 (dungeon2-10): an upgrade made says so, nothing in rust; before, the saint's relic's says where the relic comes from.
+	var raised: WorldProgress = WorldProgress.new()
+	raised.raise_altar()
+	raised.raise_altar()
+	var no_relic: Inventory = Inventory.new()
+	no_relic.seen[Config.BOSS_RELIC] = true  # known from before (a character's knowledge goes from world to world), not held
+	no_relic.seen[Config.SAINT_RELIC] = true
+	for r: Crafting.Recipe in Crafting.recipes():
+		if not r.is_upgrade():
+			continue
+		var done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, raised)
+		var rust: bool = done.blocks.any(func(b: Array) -> bool: return b.any(func(seg: Array) -> bool: return seg[1] == InfoCard.BAD))
+		check(done.says(NamesKo.UPGRADE_DONE) and not rust, "%s made: done, nothing in rust" % r.id)
+		check(not done.says(NamesKo.upgrade_next(Config.SAINT_RELIC)), "and at the top tier no next relic")
+		if r.from_tier() == 0:
+			var one: WorldProgress = WorldProgress.new()
+			one.raise_altar()
+			var first_done: InfoCard.Content = InfoCard.of_recipe(r, "paladin", Inventory.new(), one)
+			check(first_done.says(NamesKo.upgrade_next(Config.SAINT_RELIC)), "tier 1 made: the next relic and where it comes from")
+			var fh: int = _card_fits(first_done, "recipe %s made at tier 1" % r.id)
+			check(InfoCard.MARGIN + fh <= HEAD_Y, "and it ends over the player's head: %d px" % fh)
+		var before: WorldProgress = WorldProgress.new()
+		for t: int in r.from_tier():
+			before.raise_altar()
+		var ahead: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, before)
+		check_eq(ahead.says(NamesKo.SAINT_RELIC_FROM), r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC),
+			"%s before: where the saint's relic comes from" % r.id)
+		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.WIDTH - 2 * InfoCard.PAD).size() == 1, "on one card row")
+		var ah: int = _card_fits(ahead, "recipe %s before" % r.id)
+		check(InfoCard.MARGIN + ah <= HEAD_Y and not ahead.says(NamesKo.UPGRADE_DONE), "and it ends over the player's head: %d px" % ah)
+	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
+	var fine: Inventory = Inventory.new()
+	fine.add(&"wild_healing", 13, ItemDB.Grade.FINE)
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.output != &"potion_healing":
+			continue
+		var pc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", fine, known)
+		check_eq(pc.says(NamesKo.ONLY_FINE), r.out_grade == ItemDB.Grade.COMMON, "the %s card says the fine row is the one to make" % r.id)
+		var ph: int = _card_fits(pc, "recipe %s with fine herbs" % r.id)
+		check(InfoCard.MARGIN + ph <= HEAD_Y, "and it ends over the player's head: %d px" % ph)
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		beside = maxi(beside, _card_fits(InfoCard.of_entry(row, Collection.new()), "an entry"))
+	# Playtest 12-11: every skill says what it does, and every slot's card fits.
+	for id: StringName in Skills.ALL:
+		_korean(NamesKo.skill_does(id), "what the skill %s does" % id)
+	check(Config.PALADIN_CONVICTION_PER_HP == 1 and Config.CLERIC_FAITH_PER_HP == 1, "a HP fills 1 of conviction and of faith, as the R cards say")
+	for class_id: String in Config.CLASSES:
+		_korean(NamesKo.resource_how(class_id), "how the %s's meter fills" % class_id)
+		for slot: int in SkillState.SLOT_COUNT:
+			var sc: InfoCard.Content = InfoCard.of_skill(class_id, slot)
+			for block: Array in sc.blocks:
+				_korean(str(block[0][0]), "%s's skill card %d" % [class_id, slot])
+			_card_fits(sc, "%s's skill card %d" % [class_id, slot])
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
@@ -195,9 +272,11 @@ func _check_fits() -> void:
 		var n: int = 1
 		for r: Crafting.Recipe in rows:
 			n = maxi(n, CraftingPanel.inputs_shown(r))
-		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows)
+		var wide: int = CraftingPanel.width_for(n) + CraftingPanel.NAME_GAP + CraftingPanel.names_width(rows) + CraftingPanel.NAME_PAD_RIGHT
 		var grid_end: int = VIEW.x - Hud.slot_origin(Config.HOTBAR_SLOTS, Config.HOTBAR_SLOTS, VIEW).x
 		check(VIEW.x - CraftingPanel.MARGIN - wide >= grid_end, "%s's panel (%d px wide) is clear of the grid (it ends at %d)" % [kind, wide, grid_end])
+	var shop_inside: int = Config.HOTBAR_SLOTS * Hud.SLOT + (Config.HOTBAR_SLOTS - 1) * Hud.GAP - 2 * 3  # the shop panel's, 3 px in from its padding
+	check(UiText.width(ShopPanel.BUYS_TOO) <= shop_inside, "the merchant's line that he buys fits his panel: %d px" % UiText.width(ShopPanel.BUYS_TOO))
 	for j: int in CollectionPanel.BENEFITS.size():
 		var which: StringName = CollectionPanel.BENEFITS[j]
 		var need: int = Config.COLLECTION_BENEFITS[which]
@@ -286,6 +365,52 @@ func _check_hud() -> void:
 	check(hud.effect_words(p, EffectMarks.Kind.WARD).contains("50%"), "a new effect says its number: %s" % hud.effect_words(p, EffectMarks.Kind.WARD))
 	hud._effect_since[EffectMarks.Kind.WARD] = -Hud.EFFECT_WORDS_MS - 1
 	check_eq(hud.effect_words(p, EffectMarks.Kind.WARD), NamesKo.effect(EffectMarks.Kind.WARD), "later only its name")
+	# Playtest 12-11 (start-9): a skill slot has a card of its own, with the bag closed or open: the R slot's names what it spends and how
+	# the meter fills; the locked slot 3 says what it is.
+	p.skills_on = true
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var sig: InfoCard.Content = hud.card_now()
+	check(sig != null and sig.title == NamesKo.skill(&"blessing") and sig.says(NamesKo.resource_how("cleric")),
+		"the R slot's card, bag closed: the blessing and how faith fills (%s)" % (sig.title if sig != null else "no card"))
+	hud._refresh_card()
+	check(hud.card.visible and hud.card.rect.end.y <= Hud.skill_text_at(p.inventory.hotbar_size, view).y and hud.card.rect.end.x <= view.x,
+		"over the skill row, on the screen: %s" % hud.card.rect)
+	hud.set_open(true)
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.CHOICE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var choice: InfoCard.Content = hud.card_now()
+	check(choice != null and choice.title == NamesKo.SKILL_CHOICE, "bag open: the locked slot 3's card")
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.WEAPON, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	var weapon: InfoCard.Content = hud.card_now()
+	check(weapon != null and weapon.title == NamesKo.skill(&"holy_burst"), "the weapon slot's card is its class weapon's skill")
+	hud.set_open(false)
+	p.skills_on = false
+	hud.hover_at(Vector2(Hud.skill_slot_origin(Skills.Slot.SIGNATURE, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	check(hud.card_now() == null, "no skill row, no skill card")
+	# Playtest 12-11 (dungeon2-8): the anvil's whole list ends over the skill row's bar and counts the rows past its ends.
+	var anvil: Crafting.StationAt = Crafting.StationAt.new()
+	anvil.kind = Crafting.ANVIL
+	anvil.rect = Rect2i(10, 10, 2, 1)
+	var cp: CraftingPanel = hud.crafting
+	var anvil_rows: Array[Crafting.Recipe] = []
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
+		if not r.is_repair():
+			anvil_rows.append(r)
+	var bar_frame: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1
+	var tall: Rect2i = CraftingPanel.panel_rect_for(VIEW, anvil_rows.size(), 3)
+	check(tall.end.y <= bar_frame, "the anvil's %d rows end over the skill row's bar: %d <= %d" % [anvil_rows.size(), tall.end.y, bar_frame])
+	check(CraftingPanel.rows_fit(VIEW, anvil_rows.size()) < anvil_rows.size(), "not all of them fit at 480x270")
+	cp.open_for(anvil, p.inventory, "miner")
+	cp.recipes.clear()
+	while cp.recipes.size() <= CraftingPanel.rows_fit(view):  # this test's view may be taller: the list made longer than it
+		cp.recipes.append_array(anvil_rows)
+	cp.move_selection(0)
+	var shown: int = cp.fit()
+	check(cp.panel_rect().end.y <= Hud.skill_bar_rect(p.inventory.hotbar_size, view).position.y - 1, "here too")
+	check_eq(cp.rows_past(), Vector2i(0, cp.recipes.size() - shown), "on the first row the rows below are counted")
+	cp.move_selection(-1)
+	check(cp.in_view(cp.recipes.size() - 1) and cp.rows_past() == Vector2i(cp.recipes.size() - shown, 0), "on the last, the rows above")
+	check(cp.row_rect(cp.recipes.size() - 1).end.y + 1 + UiText.LINE <= cp.panel_rect().end.y, "the count's line is under the last row")
+	cp.close()
 
 
 # --- the keys ----------------------------------------------------------------------------------------------------------------
@@ -316,6 +441,23 @@ func _check_main() -> void:
 	check(main.hud.refused_now() == NamesKo.HAND_EMPTY and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# Playtest 12-11 (together-8): with the bag open a click on it is the bag's: a right click takes nothing down, a left click between two
+	# slots swings nothing; off the bag the right click still does.
+	main.hud.set_open(true)
+	var view: Vector2i = main.hud.view_size()
+	var hb: int = p.inventory.hotbar_size
+	var gap: Vector2 = Vector2(Hud.slot_origin(hb + 1, hb, view)) + Vector2(Hud.SLOT + 1, 5)  # between two slots of a bag row
+	check(main.hud.over_bag(gap) and main.hud.slot_at(gap) < 0, "a gap between two bag slots is on the bag")
+	main.hud._refused_until = 0
+	_mouse(main, MOUSE_BUTTON_RIGHT, gap)
+	check_eq(main.hud.refused_now(), "", "a right click on the open bag takes nothing down")
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_LEFT, gap)
+	check(p._press_taken, "a left click between two bag slots is the bag's: the hand swings nothing")
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_RIGHT, Vector2(view.x - 8, 8))
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Building.WHY_NOT_BUILT), "a right click off the bag is the world's")
+	main.hud.set_open(false)
 	# A click with a thing no click uses, then with an empty hand; a button held on from before says nothing.
 	p.inventory.add(&"wild_healing", 1)
 	p.inventory.select(0)
@@ -335,7 +477,30 @@ func _check_main() -> void:
 		check_eq(main.hud.shop.restock, main.world_collection().restock_ticks(Shop.restock_ticks), "the period it tells is the world's")
 		main.shop_buy(0)
 		check_eq(main.hud.refused_now(), NamesKo.refusal(Shop.WHY_MONEY), "no silver")
+		# Playtest 12-11 (together-8): a left click on a bag slot with the shop open is the shop's (a sale): the bag leaves it to the panel.
+		p._press_taken = false
+		_mouse(main, MOUSE_BUTTON_LEFT, Vector2(Hud.slot_origin(0, hb, view)) + Vector2(9, 9))
+		check(not p._press_taken, "a click on a bag slot with the shop open is left to the shop")
+		# ... and the shop sells on it (the panel reads the mouse itself, which a headless run does not move: it is called straight).
+		p.inventory.add(&"stone_a", 3)
+		var money: int = Shop.money_in(p.inventory)
+		check(main.hud.shop.click_at(Vector2(Hud.slot_origin(_slot_of(p.inventory, &"stone_a"), hb, view)) + Vector2(9, 9)),
+				"the shop takes a click on a stone in the bag as a sale")
+		check(Shop.money_in(p.inventory) > money, "and the stone sold brings silver")
 		main.close_shop()
+	# The same with a chest open: a click on a bag slot is the chest's, and it stores the stack.
+	p.inventory.add(&"stone_a", 2)
+	var box: WorldData.Chest = WorldData.Chest.new()
+	main.hud.chest.open_for(box, Rect2i(1, 1, 2, 1), main.current_map, p.inventory)
+	main.hud.set_open(true)
+	var stone_at: Vector2 = Vector2(Hud.slot_origin(_slot_of(p.inventory, &"stone_a"), hb, view)) + Vector2(9, 9)
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_LEFT, stone_at)
+	check(not p._press_taken, "a click on a bag slot with a chest open is left to the chest")
+	check(main.hud.chest.click_at(stone_at), "the chest takes a click on a stone in the bag")
+	check(not box.is_empty(), "and the stone goes into the chest")
+	main.hud.chest.close()
+	main.hud.set_open(false)
 	# The collection: the move keys pick the entry the card tells of.
 	main.toggle_collection()
 	if check(main.collection_open(), "the collection opens"):
@@ -348,6 +513,25 @@ func _check_main() -> void:
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()
+
+
+## The first slot of `inv` holding `id` (-1 = none).
+static func _slot_of(inv: Inventory, id: StringName) -> int:
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == id:
+			return i
+	return -1
+
+
+## Mouse button `button` pressed and let go at view px `at`, through main's viewport as the window would send it.
+func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		main.get_viewport().push_input(e, true)
 
 
 func _click(main: Main, p: Player, pressed: bool) -> void:

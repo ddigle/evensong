@@ -801,8 +801,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		give_debug_kit()
 	elif event.is_action_pressed(&"debug_action"):
 		debug_next_action()
-	elif event.is_action_pressed(&"demolish"):
-		demolish()  # M7b: right-click takes a built piece down
+	elif event.is_action_pressed(&"demolish") and not (event is InputEventMouseButton and hud != null
+			and hud.over_bag((hud.canvas.make_input_local(event) as InputEventMouseButton).position)):
+		demolish()  # M7b: right-click takes a built piece down (playtest 12-11: not a click on the open bag, which is the bag's)
 	elif event.is_action_pressed(&"save_now"):
 		save_now("key")  # M13a: F9 (PROVISIONAL README "M13a 키")
 	elif event.is_action_pressed(&"ui_cancel") and hud != null and hud.open:

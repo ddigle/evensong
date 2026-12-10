@@ -13,6 +13,9 @@ const MARGIN: int = 4
 ## Between two words of a flowed row (the ingredients).
 const SEGMENT_GAP: int = 8
 const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_TEXT_REFUSED)
+## PROVISIONAL (playtest 12-11, craft-7): the tallest a recipe's card grows with its item's own lines (beside the crafting panel it ends over the
+## player's head in the view's middle at 480x270: tests/test_text.gd HEAD_Y 107, less MARGIN).
+const BESIDE_MAX_H: int = 103
 
 
 ## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
@@ -21,6 +24,8 @@ class Content:
 	var icon: StringName = &""
 	var title: String = ""
 	var blocks: Array[Array] = []
+	## Playtest 12-11: a picture that is no item's (a skill's icon), drawn where an item's icon goes.
+	var picture: Texture2D = null
 
 	func _init(p_title: String = "", p_icon: StringName = &"") -> void:
 		title = p_title
@@ -109,9 +114,11 @@ func _draw() -> void:
 	var at: Vector2i = rect.position + Vector2i(PAD, PAD)
 	if not content.title.is_empty():
 		var x: int = at.x
-		var tex: Texture2D = ItemIcons.texture_for(content.icon) if not content.icon.is_empty() else null
+		var tex: Texture2D = ItemIcons.texture_for(content.icon) if not content.icon.is_empty() else content.picture
 		if tex != null:
-			draw_texture(tex, Vector2(at.x - 1, at.y - 1))
+			# an item's icon is 16 px; an old-set skill icon 12 px, centred on the same square
+			var inset: int = (16 - tex.get_width()) / 2 if tex.get_width() < 16 else 0
+			draw_texture(tex, Vector2(at.x - 1 + inset, at.y - 1 + inset))
 			x += 18
 		UiText.draw(self, Vector2i(x, at.y + 2), content.title, UiText.GOLD)
 		draw_rect(Rect2(at.x, at.y + HEADER - 4, rect.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
@@ -166,6 +173,15 @@ static func of_armor(worn: ItemStack) -> Content:
 static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, progress: WorldProgress, surface: WorldData = null) -> Content:
 	var c: Content = Content.new(NamesKo.recipe(r), r.output)
 	c.line(NamesKo.recipe_does(r))
+	if r.is_upgrade() and progress != null and progress.altar_tier > r.from_tier():
+		c.line(NamesKo.UPGRADE_DONE, UiText.DIM)  # playtest 12-11 (dungeon2-10): done, nothing short; the next relic while there is one
+		for n: Crafting.Recipe in Crafting.recipes() if progress.can_raise() else []:
+			if n.is_upgrade() and n.from_tier() == progress.altar_tier and not n.inputs.is_empty():
+				c.line(NamesKo.upgrade_next(n.inputs[0].item), UiText.DIM)
+				if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
+					c.blocks.pop_back()
+				break
+		return c
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
 		var have: int = Crafting.have_input(inv, i)
@@ -173,6 +189,10 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 			UiText.INK if have >= i.count else BAD])
 	if block.size() > 0:
 		c.blocks.append(block)
+	for i: Crafting.Ingredient in r.inputs:  # playtest 12-11 (craft-4): the herbs held are of the other row's grade
+		if i.grade == ItemDB.Grade.COMMON and Crafting.have_input(inv, i) < i.count and inv.count_of(i.item, ItemDB.Grade.FINE) > 0:
+			c.line(NamesKo.ONLY_FINE, UiText.DIM)
+			break
 	var why: String = Crafting.refusal(r, class_id, inv, progress, surface)
 	if not r.classes.is_empty() and r.allows(class_id):
 		c.line(NamesKo.refusal(r.class_refusal(), "recipe"), UiText.DIM)
@@ -180,6 +200,53 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.hint("repair" if r.is_repair() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
+	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
+	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first. (dungeon2-10) An upgrade short of
+	# the saint's relic: where it comes from.
+	var extras: Array[Array] = []
+	if not r.is_upgrade() and not r.is_repair():
+		extras = [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]
+	elif r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC and Crafting.have_input(inv, i) < i.count):
+		extras = [[NamesKo.SAINT_RELIC_FROM, UiText.DIM]]
+	if not extras.is_empty():
+		var at: int = c.blocks.size() - 1
+		for extra: Array in extras:
+			var text: String = extra[0]
+			if text.is_empty():
+				continue
+			c.blocks.insert(at, [[text, extra[1]]])
+			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
+				c.blocks.remove_at(at)
+	return c
+
+
+## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
+## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
+## (● R42: none in the slice) says so.
+static func of_skill(class_id: String, slot: int) -> Content:
+	if slot == Skills.Slot.CHOICE:
+		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
+		none.picture = SkillIcons.lock_texture()
+		none.line(NamesKo.SKILL_CHOICE_NONE, UiText.DIM)
+		return none
+	var id: StringName = Skills.kit_skill(class_id, slot)
+	var c: Content = Content.new(NamesKo.skill(id))
+	c.picture = SkillIcons.texture_for(id)
+	c.line(NamesKo.skill_does(id))
+	if slot == Skills.Slot.WEAPON:
+		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
+	if slot == Skills.Slot.SIGNATURE:
+		var cost: int = Skills.signature_cost(class_id)
+		if Skills.resource_cap(class_id) <= 0:
+			c.line(NamesKo.SKILL_SPENDS_HERBS % cost, UiText.GOLD)
+		elif class_id == "archer":
+			c.line(NamesKo.SKILL_SPENDS_ALL % cost, UiText.GOLD)
+		else:
+			c.line(NamesKo.SKILL_SPENDS % [NamesKo.RESOURCES.get(class_id, ""), cost], UiText.GOLD)
+		c.line(NamesKo.resource_how(class_id), UiText.DIM)
+	var cool: int = Skills.cooldown_ticks(id)
+	if cool > 0:
+		c.line(NamesKo.SKILL_COOLDOWN % NamesKo.span(cool), UiText.DIM)
 	return c
 
 

@@ -121,6 +121,12 @@ const SKILL_NAME_MS: int = 1200
 const SKILL_REFUSED_MS: int = 1000
 const SKILL_TEXT_FADE_MS: int = 300
 const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
+## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
+const SKILL_CARD_GAP: int = 2
+## PROVISIONAL (playtest 12-11, night-12): a skill kept from use by its meter (R) or by the weapon in hand (2) shows its icon at SKILL_DIM_ALPHA
+## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
+const SKILL_DIM_ALPHA: float = 0.4
+const SKILL_READY_FLASH_MS: int = 600
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -218,6 +224,9 @@ var boss_exposed: bool = false
 var boss_saint: bool = false
 var boss_warded: bool = false
 var _shown: String = ""
+## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
+var _r_ready_was: int = -1
+var _r_flash_until: int = 0
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
 ## above the hotbar; the held item's name for a moment after the selection or the held item changes; notes at the top right.
 var prompt: PackedStringArray = PackedStringArray()
@@ -524,6 +533,9 @@ func slot_at(point: Vector2) -> int:
 func card_now() -> InfoCard.Content:
 	if collection.is_open():
 		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
+	var skill: int = skill_slot_at(hover_point)
+	if skill >= 0:
+		return InfoCard.of_skill(player.class_id(), skill)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
 		return null
 	var slot: int = hovered_slot()
@@ -552,6 +564,17 @@ func card_now() -> InfoCard.Content:
 	return InfoCard.of_stack(held) if held != null else null
 
 
+## Playtest 12-11 (start-9): the skill slot (Skills.Slot) under view px `point`, or -1 (none while the skill row is not shown).
+func skill_slot_at(point: Vector2) -> int:
+	if player == null or not is_instance_valid(player) or not player.skills_on:
+		return -1
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	for slot: int in SkillState.SLOT_COUNT:
+		if Rect2(Rect2i(skill_slot_origin(slot, hotbar, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
+			return slot
+	return -1
+
+
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
@@ -578,6 +601,12 @@ func _refresh_card() -> void:
 		card.hide_card()
 		return
 	var view: Vector2i = view_size()
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	if skill_slot_at(hover_point) >= 0:
+		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
+		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
+		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - SKILL_CARD_GAP), false)
+		return
 	var beside: Rect2i = Rect2i()
 	if collection.is_open():
 		beside = CollectionPanel.panel_rect_for(view)
@@ -849,14 +878,31 @@ static func sent_colour(c: Color) -> Color:
 	return Color(base.r, base.g, base.b, SENT_ALPHA)
 
 
-## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource.
+## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource. Playtest 12-11
+## (night-12): and whether each is dim, and R's flash, which starts here when R is ready and was not the last time.
 func skills_key() -> String:
 	if player == null or not is_instance_valid(player) or not player.skills_on:
 		return ""
-	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player))]
+	var now: int = Time.get_ticks_msec()
+	var ready: int = 1 if Skills.can_spend_signature(player) and player.skills.cooldown(Skills.Slot.SIGNATURE) <= 0 else 0
+	if ready == 1 and _r_ready_was == 0:
+		_r_flash_until = now + SKILL_READY_FLASH_MS
+	_r_ready_was = ready
+	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
 	for slot: int in SkillState.SLOT_COUNT:
-		parts.append("%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0])
+		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if skill_dim(player, slot) else 0])
 	return "/".join(parts)
+
+
+## Playtest 12-11 (night-12): whether skill slot `slot` of `p` is dim: R without the meter for its cost, 2 without the class weapon in hand or
+## with it broken (Skills.refusal's own answers). A cooldown is its veil, not this.
+static func skill_dim(p: Player, slot: int) -> bool:
+	if slot == Skills.Slot.SIGNATURE:
+		return not Skills.can_spend_signature(p)
+	if slot == Skills.Slot.WEAPON:
+		var why: String = Skills.refusal(p, slot)
+		return why == Skills.WHY_NO_WEAPON or why == Skills.WHY_BROKEN
+	return false
 
 
 ## M9a: the rows of a slot's inner area its cooldown veil covers (0 = ready): the share of the cooldown left, rounded up.
@@ -991,13 +1037,16 @@ func _draw_skill_row() -> void:
 		_frame(r.grow(-1), FRAME)
 		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
 		# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
-		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))))
+		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if skill_dim(player, slot) else Color.WHITE)  # playtest 12-11
 		var rows: int = skill_veil_rows(player, slot)
 		if rows > 0:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
 		_draw_key(slot, o + Vector2i(SLOT - 3, SLOT - 3))
+		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
+			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
 	var colour: Color = RESOURCE_COLOURS.get(class_id, SKILL_COST_MARK)
 	var cap: int = Skills.resource_cap(class_id)
@@ -1067,28 +1116,53 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
+## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
+func over_bag(point: Vector2) -> bool:
+	if not open or inventory == null:
+		return false
+	var view: Vector2i = view_size()
+	var hb: int = inventory.hotbar_size
+	var top_left: Vector2i = Vector2i(slot_origin(0, hb, view).x, slot_origin(inventory.size() - 1, hb, view).y)
+	var bottom_right: Vector2i = slot_origin(hb - 1, hb, view) + Vector2i(SLOT, SLOT)
+	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point):
+		return true
+	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
+
+
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
+## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
+## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
 	if not open or inventory == null or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if not mb.pressed or mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
 		return
-	var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
-	if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(canvas.get_local_mouse_position()):
-		if player != null and is_instance_valid(player):
-			player.take_use()  # this click is the HUD's: it uses nothing the player holds
-		armor_clicked.emit()
-		get_viewport().set_input_as_handled()
+	var at: Vector2 = (canvas.make_input_local(mb) as InputEventMouseButton).position
+	if not over_bag(at):
 		return
-	var i: int = slot_at(canvas.get_local_mouse_position())
-	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
-		return
-	if player != null and is_instance_valid(player):
+	var mine: bool = player != null and is_instance_valid(player)
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
+		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):
+			if mine:
+				player.take_use()  # this click is the HUD's: it uses nothing the player holds
+			armor_clicked.emit()
+			get_viewport().set_input_as_handled()
+			return
+		var i: int = slot_at(at)
+		if i >= 0 and (chest.is_open() or shop.is_open() or collection.is_open()):
+			return  # the open panel's (a sale, a store), as before
+		if i >= 0:
+			if mine:
+				player.take_use()
+			slot_clicked.emit(i)
+			get_viewport().set_input_as_handled()
+			return
+	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
 		player.take_use()
-	slot_clicked.emit(i)
 	get_viewport().set_input_as_handled()
 
 
