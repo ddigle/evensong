@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_generator()
 	_check_rate()
+	_check_scan()
 	_check_limits(false)
 	_check_limits(true)
 	_check_shrine_break()
@@ -142,6 +143,65 @@ func _check_rate() -> void:
 	check_eq(Purify.corrupted_count(sp.data) - before, 10 * sp.sources.size(), "ten intervals: ten tiles a source")
 	for s: CorruptionSpread.Source in sp.sources:
 		check_eq(s.taken, 10, "%s: ten tiles" % s.describe())
+
+
+## The tiles a source may take, the rule written out plainly (CorruptionSpread.candidates reads the grids and must give the same list).
+static func plain_scan(sp: CorruptionSpread, s: CorruptionSpread.Source, zone: SafeZone, taken: Dictionary[Vector2i, bool]) -> Array[Vector2i]:
+	var d: WorldData = sp.data
+	var out: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if absi(x - s.rect.position.x) > 40 or tile_centre(c).distance_squared_to(s.centre_px()) > pow(s.radius_tiles() * Config.TILE, 2.0):
+				continue
+			var touches: bool = false
+			for step: Vector2i in CorruptionSpread.STEPS:
+				touches = touches or s.rect.has_point(c + step) or d.get_value(WorldData.Layer.CORRUPTION, c + step) == s.zone
+			if touches and not taken.has(c) and d.get_value(WorldData.Layer.CORRUPTION, c) == 0 and d.terrain_at(c) == Terrain.GRASS \
+					and not Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN) and d.get_value(WorldData.Layer.PLACEABLE, c) == 0 \
+					and d.get_value(WorldData.Layer.WALL, c) == 0 and not d.has_floor_piece(c) and not CorruptionSpread.in_rare_zone(d, c) \
+					and not CorruptionSpread.guarded(d, c, zone) and d.can_set_terrain(c, Terrain.ASH):
+				out.append(c)
+	return out
+
+
+## The same list as the plain rule's while the land grows, with soil, walls, floor pieces and placeables left at its edge and tiles already taken.
+func _check_scan() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var compared: int = 0
+	var differ: int = 0
+	for village: bool in [false, true]:
+		var sp: CorruptionSpread = spread_on(SEED, village)
+		var d: WorldData = sp.data
+		d.rare_zone = RareZone.place(d, SEED)
+		var best: int = 1 << 30
+		for again: int in 5:
+			var t0: int = Time.get_ticks_usec()
+			for s: CorruptionSpread.Source in sp.sources:
+				sp.candidates(s, CorruptionSpread.guard_zone(d))
+			best = mini(best, Time.get_ticks_usec() - t0)
+		note("village %s: the scan of a fresh world's %d sources: %d us" % [village, sp.sources.size(), best])
+		for k: int in 12:
+			spread_ticks(sp, 25)
+			for s: CorruptionSpread.Source in sp.sources:
+				var zone: SafeZone = CorruptionSpread.guard_zone(d)
+				var none: Dictionary[Vector2i, bool] = {}
+				var all: Array[Vector2i] = plain_scan(sp, s, zone, none)
+				var some: Dictionary[Vector2i, bool] = {}
+				for n: int in mini(all.size(), 3):
+					some[all[rng.randi_range(0, all.size() - 1)]] = true
+				compared += all.size()
+				differ += 0 if sp.candidates(s, zone) == all and sp.candidates(s, zone, some) == plain_scan(sp, s, zone, some) else 1
+				if all.is_empty():
+					continue
+				var e: Vector2i = all[rng.randi_range(0, all.size() - 1)]
+				match k % 4:
+					0: d.set_value(WorldData.Layer.FLOOR, e + Vector2i(1, 1), Terrain.SOIL)
+					1: d.set_value(WorldData.Layer.WALL, e, 1)
+					2: d.set_value(WorldData.Layer.FLOOR_PIECE, e, 1)
+					3: d.set_value(WorldData.Layer.PLACEABLE, e, WorldData.PLACEABLE_TORCH)
+	check(differ == 0 and compared > 1000, "candidates() = the plain rule's list (%d tiles, %d lists differ)" % [compared, differ])
 
 
 ## Where it never goes, with the land filled to its reach (`village`: a world with the start village).
