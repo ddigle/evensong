@@ -1,8 +1,9 @@
 extends "res://tests/base_test.gd"
 ## 2-3 sound round 2 (● game-concept §13 R59; view only): the table (every event has files, each measured, its gain never past the peak; every
 ## file used and named in the licence file; every event asked for in the code is in the table and the other way round), the voices (one
-## moment is one sound, an event's share, who gives way), the world's edits, each kind's warning and act, both bosses, the actions, the bag,
-## and in main.tscn the prayer, the altar, nightfall, travel and refusals. What it sounds like is the person's to judge (--sfx-tour).
+## moment is one sound, an event's share, who gives way), the world's edits, each kind's warning and act, a priest's shield, the healing
+## zones, the arrows (a client's too), both bosses, the actions, the bag, and in main.tscn the prayer, the altar, nightfall, travel and
+## refusals. What it sounds like is the person's to judge (--sfx-tour).
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -29,7 +30,10 @@ func run() -> Array[String]:
 	_check_actions()
 	_check_bag()
 	_check_kinds()
+	_check_shield()
 	_check_skills()
+	_check_zones()
+	_check_arrows()
 	_check_leader()
 	_check_saint()
 	await _check_tour()
@@ -302,6 +306,10 @@ func _check_edits() -> void:
 		ripe.stage += 1
 	check_eq(edit_of(d, field, c, ripe.value()), &"", "it grows: silent")
 	check_eq(edit_of(d, field, c, Farming.Field.new(Farming.KIND_NONE, 0, true).value()), &"harvest", "harvested")
+	var dropped: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"log", 3, ItemDB.Grade.NONE, Vector2i(88, 88)))
+	check_eq(SfxEars.edit_event(d, dropped, 0), &"drop", "an item falls to the ground")
+	check_eq(SfxEars.edit_event(d, dropped, 1), &"", "the rest of one picked up: it lay there")
+	check_eq(SfxEars.edit_event(d, EditLog.WorldEdit.drop_remove(dropped.drop_id), 0), &"", "picked up: the bag's sound")
 
 
 func _check_actions() -> void:
@@ -329,6 +337,12 @@ func _check_bag() -> void:
 	check_eq(Sfx.bag_event(more, one, Sfx.AT_CHEST), &"chest_move", "into the chest")
 	for kind: StringName in [Crafting.HAND, Crafting.WORKBENCH, Crafting.ANVIL, Crafting.ALCHEMY, Crafting.RELIC]:
 		check(Sfx.CRAFT_EVENTS.has(kind) and Sfx.bag_event(one, made, kind) == Sfx.CRAFT_EVENTS[kind], "made at %s" % kind)
+	# the recipes that only take: a repair rings (all at the anvil), the altar's upgrade has its own sound (none there)
+	check_eq(Sfx.bag_event(more, one, Crafting.ANVIL), &"craft_anvil", "repaired at the anvil")
+	check_eq(Sfx.bag_event(more, one, Crafting.RELIC), &"", "a relic given to the altar")
+	for r: Crafting.Recipe in Crafting.recipes():
+		if r.is_repair() or r.is_upgrade():
+			check((r.station == Crafting.ANVIL) == r.is_repair(), "%s: at the anvil only when it is a repair" % r.id)
 
 
 # --- the fights ---------------------------------------------------------------------------------------------------------------
@@ -405,6 +419,57 @@ func _check_kinds() -> void:
 	pv.get_parent().queue_free()
 
 
+## A priest's shield: a blow it holds, the one that breaks it, the piercing arrow, running out, a poison's tick.
+func _check_shield() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var none: Array[Player] = []
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 10)))
+	var view: CombatView = view_on(a, none)
+	_shield(h, view)
+	a.hit_heretic(h, 12)
+	_look(view, none)
+	check(heard() == [&"shield_hit"] and h.hp == h.max_hp(), "a blow the shield holds: %s" % [heard()])
+	watch(a, view, none, Config.HIT_FLASH_TICKS - 2)
+	check_eq(count(&"shield_hit"), 1, "once")
+	h.poison_ticks = 1
+	h.poison_timer = 1
+	h.poison_damage = 1
+	watch(a, view, none, 1)
+	check(h.shield == 3 and h.flash_ticks > 0 and count(&"shield_hit") == 1, "a poison's tick on it shows nothing and is silent (%d)" % h.shield)
+	forget()
+	a.hit_heretic(h, h.shield)
+	_look(view, none)
+	check_eq(heard(), [&"shield_break"] as Array[StringName], "the blow that takes the last of it")
+	_shield(h, view)
+	a.hit_heretic(h, h.shield + 4)
+	_look(view, none)
+	check(count(&"shield_break") == 1 and count(&"hit") == 1 and heard().size() == 2, "one that goes through: both %s" % [heard()])
+	_shield(h, view)
+	a.pierce_shield(h)
+	a.hit_heretic(h, 5)
+	view.sync(none)
+	check(count(&"shield_break") == 1 and count(&"hit") == 1, "the piercing arrow breaks it, one sound: %s" % [_sfx.played])
+	_shield(h, view)
+	h.shield_ticks = 3
+	a.hit_heretic(h, 1)
+	_look(view, none)
+	forget()
+	watch(a, view, none, 5)
+	check(h.shield == 0 and heard().is_empty(), "it runs out: silent %s" % [heard()])
+	view.get_parent().queue_free()
+
+
+func _shield(h: HereticSim, view: CombatView) -> void:
+	h.flash_ticks = 0
+	h.shield = 16
+	h.shield_ticks = 600
+	var none: Array[Player] = []
+	view.sync(none)
+	_sfx.clock_ms += 3000
+	forget()
+
+
 ## Every burst, strike and zone a skill leaves is heard once, when it shows.
 func _check_skills() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
@@ -427,6 +492,82 @@ func _check_skills() -> void:
 	for kind: StringName in Config.HERETIC_KINDS:
 		check(SfxEars.WARN.has(kind), "%s has a warning" % kind)
 	view.get_parent().queue_free()
+
+
+## The blessing heals twice a second: a soft sound once a second, its last beat too; the cleric's own heal in it keeps its chime.
+func _check_zones() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "cleric", C.feet(Vector2i(12, 10)))
+	var party: Array[Player] = [p]
+	p.vitals.hp = 20
+	var view: CombatView = view_on(a, party)
+	var long: int = Skills.num_i(Skills.BLESSING, "duration_ticks")
+	var beat: int = Skills.num_i(Skills.BLESSING, "interval_ticks")
+	a.add_zone(Arena.ZoneKind.BLESSING, p.sim_position, 64.0, long, beat, 5, p.get_instance_id())
+	watch(a, view, party, beat + beat / 2)
+	check(count(&"heal_pulse") == 1 and count(&"heal") == 0, "its first beat: %s" % [_sfx.played])
+	a.add_burst(Arena.BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), p.get_instance_id())
+	watch(a, view, party, long - beat - beat / 2 + 5)
+	check(a.zones.is_empty() and p.vitals.hp == 20 + 5 * (long / beat), "it healed to its end (%d HP)" % p.vitals.hp)
+	check(count(&"heal") == 1, "the heal cast in it, and no beat, has the chime: %s" % [_sfx.played])
+	check_between(count(&"heal_pulse"), long / beat / 2, long / beat / 2 + 1, "every other beat is heard")
+	# the last beat comes on the tick the zone ends
+	a.add_zone(Arena.ZoneKind.MIST, p.sim_position, 32.0, beat, beat, 4, p.get_instance_id())
+	_sfx.clock_ms += 3000
+	forget()
+	watch(a, view, party, beat + 2)
+	check(count(&"heal_pulse") == 1 and count(&"heal") == 0, "a zone's last beat is a beat: %s" % [_sfx.played])
+	view.get_parent().queue_free()
+
+
+## The archer's two skill arrows over the bow, an arrow in a wall; and a client, whose mirror is told by the host's shot events alone.
+func _check_arrows() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for y: int in 20:
+		C.wall(d, Vector2i(16, y))
+	var a: Arena = K.kind_arena(d)
+	a.logging = true
+	var p: Player = player(d, "archer", C.feet(Vector2i(12, 10)))
+	var party: Array[Player] = [p]
+	var view: CombatView = view_on(a, party)
+	var client: NetCombat = NetCombat.new()
+	client.reset(d.map_id, d)
+	client.sample(0.0, 0.0)
+	var far: CombatView = view_on(client.arena, [] as Array[Player])
+	for row: Array in [[&"bow", &""], [Skills.PIERCING_ARROW, &"arrow_pierce"], [Skills.FAN_SHOT, &"arrow_fan"]]:
+		var item: StringName = row[0]
+		var ev: StringName = row[1]
+		for who: String in ["the host", "a client, another's", "a client, its own"]:
+			var mirrored: bool = who != "the host"
+			client.local_slot = 255 if who.ends_with("own") else -1  # its own are drawn at once, the others' a buffer behind
+			forget()
+			for i: int in 60:
+				a.now += 1
+				if i == 1 and item == Skills.PIERCING_ARROW:
+					a.skill_shot(p, item, 0, 5, 240.0, Skills.num_f(item, "speed"), true)
+				elif i == 1 and item == Skills.FAN_SHOT:
+					a.fan_shot(p, item, 0, 5, Skills.num_i(item, "arrows"), Skills.num_i(item, "spread_aim"), 200.0, Skills.num_f(item, "speed"))
+				elif i == 1:
+					a.player_attack(p, item, 0, party)
+				a.step(party)
+				_sfx.clock_ms += 17
+				if not mirrored:
+					view.sync(party)
+				var told: NetProtocol.ShotEvents = NetProtocol.ShotEvents.new()
+				told.map = d.map_id
+				told.events.assign(a.shot_events)
+				a.shot_events.clear()
+				client.on_shots(told)
+				client.sample(a.now, 4.0)
+				if mirrored:
+					far.sync([] as Array[Player])
+			check(count(&"shot_wall") > 0, "%s (%s): the wall is heard: %s" % [item, who, _sfx.played])
+			check(ev.is_empty() and heard().size() == 1 or count(ev) == 1, "%s (%s): let go, heard once: %s" % [item, who, _sfx.played])
+			view.sync(party)
+			far.sync([] as Array[Player])
+	view.get_parent().queue_free()
+	far.get_parent().queue_free()
 
 
 func _check_leader() -> void:
@@ -654,6 +795,16 @@ func _check_main() -> void:
 	forget()
 	check(not main.world.apply_edit(EditLog.WorldEdit.new(main.world.data.layers.size(), c, 1)) and s.played.is_empty(),
 		"an edit on a layer that is none: refused, silent, no error")
+	var bag_at: Vector2i = Vector2i(r.position.x - 3, r.end.y + 3)
+	var lying: WorldData.Drop = WorldData.Drop.new(main.world.data.new_drop_id(), &"log", 5, ItemDB.Grade.NONE, bag_at * Config.TILE)
+	main.world.apply_edit(EditLog.WorldEdit.drop_put(lying))
+	check_eq(count(&"drop"), 1, "an item put on the ground")
+	s.clock_ms += 1000
+	lying.count = 2
+	main.world.apply_edit(EditLog.WorldEdit.drop_put(lying))
+	check_eq(count(&"drop"), 1, "some of it picked up: not again")
+	_check_main_refusals(main, s, r)
+	forget()
 	main.hud.note("a note")
 	check_eq(count(&"note"), 1, "a note in the HUD")
 	main.hud._sounds()
@@ -661,3 +812,53 @@ func _check_main() -> void:
 	p.inventory.add(&"log", 1)
 	main.hud._sounds()
 	check_eq(count(&"pickup"), 1, "one more in the bag: %s" % [heard()])
+
+
+## The altar's F and the stairs refused (offline), and the keys a session's machine foresees the host will refuse.
+func _check_main_refusals(main: Main, s: Sfx, altar: Rect2i) -> void:
+	var p: Player = main.player
+	var d: WorldData = main.world.data
+	main.setup_prayer()
+	forget()
+	p.skills.zeal_pct = 10
+	p.skills.zeal_from_prayer = true
+	p.skills.zeal_ticks = 600
+	var t: Prayer.Tapped = main.prayer_tap(p)
+	check(t != null and not t.ok() and count(&"refuse") == 1, "F at the altar, refused: %s %s" % [t.why if t != null else "?", _sfx.played])
+	var none: Array[Player] = []
+	check(SfxScene.tap_looks_refused(p, main.shown_prayer(), none), "a session's tap: foreseen")
+	p.skills.zeal_ticks = 0
+	check(not SfxScene.tap_looks_refused(p, main.shown_prayer(), none), "without the zeal it goes to the host quietly")
+	s.clock_ms += 1000
+	forget()
+	p.carrying_altar = true
+	check(not main.travel(Config.MAP_DUNGEON) and count(&"refuse") == 1, "the stairs with the altar in hand")
+	p.carrying_altar = false
+	# what a session's F and right-click will not do, as this machine's world has it
+	var at: Vector2i = Vector2i(altar.position.x - 2, altar.end.y + 2)
+	p.teleport(Arena.spawn_feet(at))
+	var c: Vector2i = at + Vector2i.LEFT
+	var nobody: Array[Vector2] = []
+	var feet: Array[Vector2] = [Arena.spawn_feet(c)]
+	for layer: int in [WorldData.Layer.WALL, WorldData.Layer.PLACEABLE, WorldData.Layer.VEGETATION, WorldData.Layer.FLOOR_PIECE]:
+		d.set_value(layer, c, 0)
+	for drop: WorldData.Drop in d.drops_at(c):
+		d.drops.erase(drop.id)
+	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "nothing there: F is silent")
+	check(not SfxScene.demolish_looks_refused(d, c), "and so is the right-click")
+	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_DOOR_OPEN)
+	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "an open door closes")
+	check(SfxScene.f_looks_refused(p, c, feet, nobody), "not on someone in it")
+	d.set_value(WorldData.Layer.WALL, c, Walls.KIND_ROCK)
+	check(SfxScene.demolish_looks_refused(d, c), "a natural wall is not taken down")
+	d.set_value(WorldData.Layer.WALL, c, 0)
+	var put: EditLog.WorldEdit = EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"log", 1, ItemDB.Grade.NONE,
+		c * Config.TILE + Vector2i(8, 8)))
+	EditLog.apply_to_data(d, put)
+	check(not SfxScene.f_looks_refused(p, c, nobody, nobody), "a log, and room for it")
+	var kept: Inventory = p.inventory
+	p.inventory = Inventory.new()
+	p.inventory.add(&"stone_a", 100000)
+	check(p.inventory.room_for(&"log") == 0 and SfxScene.f_looks_refused(p, c, nobody, nobody), "a log, and a full bag")
+	p.inventory = kept
+	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_remove(put.drop_id))
