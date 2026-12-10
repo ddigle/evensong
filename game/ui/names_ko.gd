@@ -12,8 +12,8 @@ extends RefCounted
 const ITEMS: Dictionary[StringName, String] = {
 	&"pickaxe": "곡괭이", &"hoe": "괭이", &"sickle": "낫", &"watering_can": "물뿌리개", &"sword": "검", &"bow": "활",
 	&"axe": "도끼", &"holy_light": "성광",
-	&"sword_t1": "쇠 검", &"bow_t1": "쇠 활", &"holy_light_t1": "쇠 성광", &"pickaxe_t1": "쇠 곡괭이", &"sickle_t1": "쇠 낫",
-	&"armor_t1": "쇠 갑옷", &"armor_rare": "희귀 갑옷",
+	&"sword_t1": "철 검", &"bow_t1": "강화 활", &"holy_light_t1": "강화 성광", &"pickaxe_t1": "철 곡괭이", &"sickle_t1": "철 낫",
+	&"armor_t1": "철 갑옷", &"armor_rare": "희귀 갑옷",
 	&"sword_t2": "은 검", &"bow_t2": "은 활", &"holy_light_t2": "은 성광", &"pickaxe_t2": "은 곡괭이", &"sickle_t2": "은 낫",
 	&"armor_t2": "은 갑옷", &"ingot_silver": "은 주괴",
 	&"stone_block": "돌 블록", &"stone_wall": "돌벽", &"door": "문", &"stone_floor": "돌바닥", &"lantern": "등불 기둥",
@@ -66,7 +66,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"mushroom_c": ["흰 점이 박힌 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"mushroom_d": ["자루가 긴 버섯입니다.", "상인에게 팔 수 있습니다."],
 	&"mushroom_ash": ["오염된 땅에서 자란 버섯입니다.", "상인에게 팔 수 있습니다."],
-	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 던전 벽을 캐면 나옵니다."],
+	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
 	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
 	&"stone_c": ["납작한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
 	&"stone_mossy": ["이끼가 앉은 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
@@ -76,7 +76,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "{miner}만 캡니다. 상인도 조금 팝니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
 	&"ingot_copper": ["장비와 성물 제작대에 드는 구리입니다.", "모루에서 구리 광석을 녹입니다."],
-	&"ingot_iron": ["장비와 창고 상자에 드는 쇠입니다.", "모루에서 철광석을 녹입니다."],
+	&"ingot_iron": ["장비와 창고 상자에 드는 철입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
 	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
@@ -254,7 +254,7 @@ const HINTS: Dictionary[String, String] = {
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
 
 
-## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "쇠 검 수리").
+## 2-3: what recipe `r` makes, as a title ("횃불 ×4", "철 검 수리").
 static func recipe(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)

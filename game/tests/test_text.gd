@@ -67,6 +67,8 @@ func _check_items() -> void:
 	_korean(warning, "what the poison potion's click does")
 	check_eq(InfoCard.of_stack(ItemStack.new(&"potion_poison", 1, ItemDB.Grade.COMMON)).says(warning), Config.DRINK_POISON_HARMS,
 		"its card warns of it")
+	check(NamesKo.item_note(&"stone_a").contains(NamesKo.item(&"pickaxe_t1")) and Shop.offers().any(func(o: Shop.Offer) -> bool: return o.item == &"pickaxe_t1"),
+		"the merchant sells the iron pickaxe, as the stone's card says")  # playtest 12-11 (craft-8)
 	for kind: StringName in Config.CREATURES:
 		var hunted: Array = Config.CREATURES[kind]["drops_hunter"]
 		check(not hunted.any(func(row: Array) -> bool: return row[0] == &"hide_worn"), "no archer's %s gives the worn hide, as its card says" % kind)
