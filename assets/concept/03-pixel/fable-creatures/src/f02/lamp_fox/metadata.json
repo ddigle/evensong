@@ -1,0 +1,36 @@
+{
+  "group_id": "29f562ec-77d2-4f77-adfa-999f3a73d0a6",
+  "states": [
+    {
+      "character": {
+        "id": "cf0cec90-bf12-4ab0-b01c-6d01da5af0c1",
+        "name": "Idle",
+        "prompt": "small magical fox standing still on four short legs, long low body, deep russet-red coat in big flat areas, black legs and black ear tips, cream muzzle and chest, big pointed ears, a very big thick bushy tail raised high in an S curve, and at the very tip of the tail a big round glowing golden lantern ball, bright yellow with a pale centre, thick warm dark brown outline, chunky flat shading, few colours, no noise",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "dog",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-10T15:02:11.192557+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-10T15:03:53.417759"
+}

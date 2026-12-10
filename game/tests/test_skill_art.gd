@@ -124,9 +124,22 @@ func _check_view() -> void:
 			continue
 		check(sp.texture == SkillVfx.texture(sheet) and sp.hframes == SkillVfx.frames(sheet) and sp.frame == 0 and sp.centered,
 			"burst %d: its strip %s from frame 0" % [kind, sheet])
-		check_eq(sp.position, Vector2(0, -SkillVfx.burst_lift(kind)), "burst %d: centred on its point (lifted %d)" % [kind, SkillVfx.burst_lift(kind)])
+		check_eq(view.bursts[b.id].position + sp.position, b.pos + Vector2(0, -SkillVfx.burst_lift(kind)), "burst %d: centred on its point (lifted %d)" % [kind, SkillVfx.burst_lift(kind)])
+		check(view.burst_grounds.has(b.id) == SkillVfx.GROUND.has(kind), "burst %d: a ground part only if it splits the ground" % kind)
 		check(is_equal_approx(sp.rotation, PI / 2.0) == CombatView.is_arc(kind), "burst %d: turned to its aim only if an arc" % kind)
 	check(SkillVfx.burst_lift(Arena.BurstKind.DAZE) > 0 and SkillVfx.burst_lift(Arena.BurstKind.SHIELD_BREAK) > 0, "the new events sit on the figure")
+	var heavy: Arena.Burst = made[Arena.BurstKind.HEAVY]
+	var split: Node2D = view.burst_grounds[heavy.id]
+	var split_sprite: Sprite2D = split.get_node(^"Sprite") as Sprite2D
+	check(split.get_parent() == view.ground and split_sprite.texture == SkillVfx.texture(&"heavy_ground") and split_sprite.rotation == 0.0,
+		"the heavy strike splits the ground under everybody, its cracks not turned")
+	var up: int = Combat.AIM_STEPS * 3 / 4  # straight up
+	for way: Array in [[Combat.AIM_STEPS / 4, 1.0], [up, -1.0]]:
+		heavy.aim = way[0]
+		view.sync(none)
+		var side: float = way[1]
+		check(signf(view.bursts[heavy.id].position.y - heavy.pos.y) == side and split.position == view.bursts[heavy.id].position,
+			"struck %s: it sorts where the blow lands, so %s the striker" % [["up", "behind"], ["down", "before"]][int(side > 0.0)])
 	var ring: Sprite2D = view.strike_rings[s1.id].get_node(^"Sprite") as Sprite2D
 	check(ring.texture == SkillVfx.texture(&"rain_warn") and ring.frame == 0, "the arrow rain's warning strip")
 	var zone: Sprite2D = view.zones[z1.id].get_node(^"Sprite") as Sprite2D
@@ -139,6 +152,7 @@ func _check_view() -> void:
 	s1.age = s1.delay - 1
 	z1.age = SkillVfx.LOOP_FRAME_TICKS
 	view.sync(none)
+	check_eq(split_sprite.frame, SkillVfx.frames(&"heavy_ground") - 1, "the split ground runs with its burst")
 	var slam: Sprite2D = view.bursts[made[Arena.BurstKind.SLAM].id].get_node(^"Sprite") as Sprite2D
 	check_eq(slam.frame, SkillVfx.frames(&"slam") - 1, "a burst ends on its last frame")
 	check_eq(ring.frame, SkillVfx.frames(&"rain_warn") - 1, "the warning is full just before it lands")
@@ -152,8 +166,8 @@ func _check_view() -> void:
 	view2.setup(a, ents2)
 	view2.sync(none)
 	var old_slam: Sprite2D = view2.bursts[made[Arena.BurstKind.SLAM].id].get_node(^"Sprite") as Sprite2D
-	check(old_slam.texture is ImageTexture and not old_slam.centered and not view2.heretics[h.id].stun_stars.visible,
-		"old set: the code rings, no stars")
+	check(old_slam.texture is ImageTexture and not old_slam.centered and not view2.heretics[h.id].stun_stars.visible and view2.burst_grounds.is_empty(),
+		"old set: the code rings, no stars, no split ground")
 	view2.clear()
 
 

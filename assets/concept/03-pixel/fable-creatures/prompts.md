@@ -6,9 +6,53 @@
 - 원본: `src/<종류>/`(`src/fetch.py`가 받은 캐릭터 ZIP 그대로, `metadata.json`에 프롬프트와 id가 있다). 게임 파일은 `src/build.py`가 이 폴더에 만들고 `--copy`로 `game/art/fable/`에 바이트 복사한다(test_actors가 md5 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build.py all --copy` → Godot `--import`. 칸 크기(CELLS 출력)가 바뀌면 `CreatureView.FABLE_CELLS`와 test_creatures의 `FABLE_SHEET_CELLS`도 바꾼다
 - 레퍼런스는 우리 그림만: style_image는 새 몸(`game/art/fable/body_f01_idle.png` 남쪽 첫 칸, PixelLab 캐릭터 `fe8931d5-72c3-4e57-b018-056e8cc1c8b9`)을 24·20·16 캔버스로 자른 것. 팔레트는 북극성 `04-env/fable-draft/village_front_v01.png`의 색 + 마을에 없는 야생 색(build.py `WILD`)
-- 비교: `creatures_f01_compare.png`(줄 1 옛 그림, 줄 2 새 그림, 줄 3 새 그림 + 규칙의 맞는 상자 점선. 새 화풍 풀 위, 새 몸 옆, 동쪽 서기, HP 막대·고리 포함, 3배. `_1x`는 1배), `creatures_f01_preview.gif`(걷기 남·동·서·북 + 상인 숨쉬기, 2배). 게임 화면: `game/shots/fable_creatures_day.png`, `game/shots/fable_merchant_day.png`(`--fable-art --time=day`)
+- 비교: `creatures_f01_compare.png`(줄 1 옛 그림, 줄 2 새 그림, 줄 3 새 그림 + 규칙의 맞는 상자 점선. 새 화풍 풀 위, 새 몸 옆, 동쪽 서기, HP 막대·고리 포함, 3배. `_1x`는 1배), `creatures_f01_preview.gif`(걷기 남·동·서·북 + 상인 숨쉬기, 2배). 게임 화면: `game/shots/fable_merchant_day.png`(`--fable-art --time=day`)
 
-## 1. 생성
+**지금 게임이 쓰는 생물은 f02다(아래 "f02", 2026-12-11). 1~3과 "남은 흠"은 f01의 기록이고, 상인은 f01 그대로다.**
+
+## f02: 조각으로 움직이는 생물과 희귀 생물의 빛 (2026-12-11)
+
+f01의 흠: 걷기가 장마다 다른 몸(수사슴이 가장 심함), 저녁에 토끼와 여우가 닮음, 여우 꼬리 등불이 안 보임. 보스 2와 같은 방법으로 다시 만들었다: 방향마다 서 있는 그림 하나를 조각(몸·머리·뿔·꼬리·등불)으로 나눠 정수 px로만 옮기고, 다리(올빼미는 날개·발)만 장마다 그린다.
+
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → Godot `--import`. 조각과 색은 `src/parts_f02.py`(글자 격자). 대조·미리보기·크기는 `src/preview_f02.py`, 걷기 수치는 `src/measure.py f01|f02`
+- 게임 화면: `game/shots/fable_creatures_day.png`, `game/shots/fable_creatures_dusk.png`(`--fable-art --time=day`·`dusk`), 대조 `creatures_f02_compare.png`(줄 1 f01, 2 f02, 3 맞는 상자, 4·5 밤), 움직임 `creatures_f02_preview.gif`
+- 시트: `_rotations`(네 칸), `_walk`·`_run`(달아날 때)·`_idle`(서서 하는 짓)은 세 줄 6장. 희귀 셋은 시트마다 `_glow`(빛나는 픽셀 + 옅은 둘레 빛)가 있고 뷰가 몸 위에 unshaded로 그린다(광원이 아니다)
+- 칸이 커졌다(등불 꼬리, 달리기, 펼친 날개): 토끼 16x16 → 24x16, 사슴 24x24 → 32x28, 여우 32x20 → 40x24, 수사슴 24x32 → 32x36, 올빼미 12x16 → 24x20. 기준점(칸 맨 아랫줄 가운데가 발)과 규칙의 맞는 상자·고리는 그대로다. 여우는 몸이 칸 가운데고 꼬리와 등불이 옆으로 나간다
+- 본: PixelLab `create_character_pro_flash` 다섯(각 6, 합 30 generations), `seed: 3`, `view: low top-down`, `palette` 고정. 사슴·수사슴·여우의 style_image는 우리 새 몸(`body_f01_idle.png` 남쪽 첫 칸을 24x24로 자른 것), 토끼·올빼미는 없음. 받은 그림을 그대로 쓰지 않고 손으로 옮겨 그린 본이다(원본과 전체 프롬프트는 `src/f02/<종류>/`)
+
+| 것 | character id | 요청한 크기(받은 캔버스는 모두 32x32), 템플릿 |
+|---|---|---|
+| 은빛 수사슴 | `9925a1d9-9307-4715-b967-6328875690f8` | 32, horse |
+| 사슴 | `b495b16d-14e0-40b0-a886-376de29e591a` | 24, horse |
+| 등불 여우 | `cf0cec90-bf12-4ab0-b01c-6d01da5af0c1` | 24, dog |
+| 토끼 | `7a01f2d1-f928-4c6e-bcca-7f0cc16c1193` | 16, cat |
+| 재 올빼미 | `3e6ff849-3364-4114-92a7-55270986099d` | 20, custom |
+
+걷기 여섯 장이 서 있는 그림과 같은 몸 픽셀(다리 빼고, 가장 잘 맞는 정수 px 이동에서)의 가장 나쁜 장 / 평균, %(`measure_f01.txt`, `measure_f02.txt`):
+
+| | f01 남 | f01 동 | f01 북 | f02 남 | f02 동 | f02 북 |
+|---|---|---|---|---|---|---|
+| 토끼 | 19/26 | 58/61 | 22/29 | 87/96 | 73/88 | 83/92 |
+| 사슴 | 35/73 | 43/77 | 39/75 | 69/80 | 80/93 | 68/80 |
+| 여우 | 47/49 | 43/49 | 65/74 | 87/93 | 74/91 | 97/99 |
+| 수사슴 | 26/64 | 40/61 | 36/49 | 83/89 | 79/93 | 81/87 |
+| 올빼미 | 62/88 | 67/89 | 71/90 | 85/95 | 75/92 | 85/95 |
+
+f02에 남은 차이는 머리가 몸 위에서 1 px 끄덕이거나, 앞뒤로 걸을 때 몸통이 머리 밑에서 딛는 발 쪽으로 1 px 실리거나, 꼬리·날개가 몸을 가리는 것이다(조각 자체는 같은 픽셀. 머리만 재면 남·북 걷기는 다섯 모두 100%).
+
+이 비율은 다리가 안 움직여도 높다. 첫 f02의 수사슴과 사슴은 앞뒤로 걸을 때 발이 1 px만 떠서 미끄러져 보였다(검토). `measure_f02.txt` 끝의 걸음 표로 같이 본다: 앞뒤 걷기에서 발이 뜨는 높이는 수사슴·사슴 모두 3 px(가까운 발굽 자체는 수사슴 4, 사슴 3 px 뜨고, 그 밑에 먼 다리의 발굽이 조금 보인다), 달리기는 4 px. 아래 6줄에서 한 장에 달라지는 픽셀은 수사슴 11 → 남 23·북 21, 사슴 15 → 남 20·북 17.
+
+밤의 몸 밝기(0~255, 풀 29): 토끼 33 → 42, 여우 27 → 30(등불 포함), 빛은 여우 등불 26 px·수사슴 뿔 44 px가 약 212, 올빼미 눈 4 px가 183. 그림 크기와 맞는 상자의 비율은 `measure_f02_size.txt`.
+
+f02에 남은 흠:
+- 사슴·수사슴·올빼미의 달리기는 HP 막대 높이를 재는 걷기보다 최대 2 px 높아, 뛰어오른 장에서 막대에 닿는다(겹치지는 않는다)
+- 규칙의 맞는 상자는 옛 그림 크기라 그림보다 크다(사슴 34 대 23, 수사슴 42 대 31 px 높이). 여우는 반대로 꼬리 등불이 상자 밖으로 나간다(동 27 대 20 px 폭)
+- 여우는 다리가 3 px라 앞뒤로 걸을 때 발이 1~2 px만 뜬다
+- 빛이 없는 사슴은 밤에 풀과 밝기가 비슷해 가장 안 보인다(몸 33, 풀 29). 낮과 저녁에는 읽힌다
+
+f02에서 검토 뒤 고친 것(생성 없음, 손그림 조각과 스크립트만): 여우의 몸을 남·동·북 모두 칸 가운데로(전에는 남 -4, 동 +2, 북 +3 px라 돌아설 때 7 px 튀었다), 사슴·수사슴·여우의 앞뒤 걷기와 달리기(`WALK_F`·`RUN_F`), 북쪽 사슴은 풀을 뜯는 대신 귀를 털고 고개를 돌려 둘러본다(머리가 사라지지 않게), 앞을 보고 풀 뜯는 사슴의 등과 머리, 올빼미 등의 불씨는 얼굴로 읽히지 않게 한 줄로, 시체는 남쪽 그림을 뒤집어 돌려 여우 꼬리가 몸 뒤에 눕고 빛나던 곳은 꺼진 색(뷰의 `corpse_image`).
+
+## 1. 생성 (f01)
 
 공통 꼬리: "thick warm dark brown outline, chunky flat shading, few colours". `view: low top-down`, `seed: 1`(크기를 준 것만).
 
@@ -30,7 +74,7 @@
 - 올빼미: "small round fluffy ash-grey owl bird standing upright on two short yellow legs, soot-dark speckled grey feathers, wings folded at its sides, pale grey heart-shaped face disc, big round amber eyes, tiny beak, small ear tufts, plump egg-shaped body, an animal, no arms"
 - 상인: "small chibi travelling pilgrim merchant, two heads tall, big round head with a friendly smiling face and a short dark brown beard, wide-brimmed mustard-ochre felt pilgrim hat, deep russet-red travelling cloak over a mustard-yellow scarf, a big wooden-frame backpack piled with cloth bundles and a small copper pot, sturdy dark brown boots, empty hands, no weapon" (style 설명: "same pixel size, proportions (two heads tall, about 17 px)")
 
-## 2. 스크립트가 고친 것 (build.py)
+## 2. 스크립트가 고친 것 (f01, build.py)
 
 - 옛 배치 그대로: 회전 한 줄 네 칸(남·동·북·서, 서 = 동 반전), 걷기 세 줄 6장, 발은 칸 맨 아래 줄, 걷기 무게중심이 가운데 축. 칸(4의 배수): 토끼 16x16, 사슴 24x24, 여우 32x20, 수사슴 24x32, 올빼미 12x16. 상인은 몸 서기 배치(32 칸, 발 y 31)
 - 색: 북극성 + WILD로 맞추고(합 110 미만은 외곽선 #19100f), 1~2 px 잡티를 지우고, 밝은 가장자리에 외곽선
@@ -40,13 +84,13 @@
 - 머리 고정(tools/art/style_b `find_offset`): 걷기 장의 머리를 서기 머리에 맞춘다. 맞지 않으면(차이 0.5 넘음) 그 장은 그대로
 - 상인 숨쉬기: 2·3장에서 위 55%를 1 px 내린다
 
-## 3. 크기와 수치
+## 3. 크기와 수치 (f01)
 
 새 몸 17~18 px 옆: 토끼 14(남 12), 올빼미 16(서기 12~14), 여우 20(동 15 높이·22 폭), 사슴 23, 수사슴 30(남 26, 동 25, 북 29~30), 상인 19.
 걷기 머리 쪽 절반이 장마다 바뀌는 비율(facestab, `build.py stats`): 토끼 남·동·북 56·17·27%, 사슴 14·19·15%, 여우 62·43·0%(남쪽은 머리 위 말린 꼬리), 수사슴 31·60·67%, 올빼미 0%(깡충).
 `tools/art/walkstats.py`의 stats(몸통 움직임 / 발 퍼짐): 토끼 43·41·62% / 0~1 px, 사슴 75·61·54% / 1~3 px, 여우 38·62·39% / 0~1 px, 수사슴 75·49·63% / 0~3 px, 올빼미 20~27% / 2 px(깡충).
 
-## 남은 흠
+## 남은 흠 (f01)
 
 - 규칙의 맞는 상자와 포획 고리는 옛 그림 크기라 새 그림보다 1.2~1.5배 크다(높이: 토끼 20 대 14, 사슴 34 대 23, 수사슴 42 대 30, 여우 23 대 20, 올빼미 22 대 16). 규칙이라 바꾸지 않았다
 - HP 막대는 그 종류의 가장 높은 그림 위에 고정이라 낮은 쪽에서 떠 보인다: 수사슴 남·동 4~5 px(북쪽 뿔이 높다), 여우 동·서 5~6 px(남쪽 말린 꼬리가 높다), 올빼미 서기 2~4 px(깡충이 높다)
