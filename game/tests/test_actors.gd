@@ -294,6 +294,7 @@ func _check_fable() -> void:
 	check(c.body.texture == RigData.FABLE_SHEETS[RigData.Anim.SWORD], "fable: the sword sheet")
 	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "fable: sword north frame 2 (start column first)")
 	check(c.signature_sprite().visible, "fable: the signature layer shows in an action")
+	_check_hand_light(c)
 	c.free()
 	# the swap: each fable ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
 	var walk: Image = RigData.FABLE_WALK_SHEET.get_image()
@@ -309,6 +310,32 @@ func _check_fable() -> void:
 	check_eq(BodyColors.hair_name(2), "금발", "fable: hair preset 2 is still blond")
 	ArtStyle.fable = false
 	check_eq(BodyColors.outfit_name(0), "생성", "old set: outfit 0 named for its colour")
+
+
+## The light in the praying cleric's hands (Character.hand_light): the body's cell of its own sheet in every direction, mirrored with the
+## rig facing west; nobody else's, no other action's, not while drinking, not in the old set.
+func _check_hand_light(c: Character) -> void:
+	check_eq(RigData.FABLE_MAGIC_LIGHT.get_size(), RigData.FABLE_SHEETS[RigData.Anim.MAGIC].get_size(), "hand light: the magic sheet's cells")
+	c.show_action(RigData.Anim.MAGIC, 3)
+	check(not c.hand_light.visible, "hand light: not the paladin's")
+	c.class_id = "cleric"
+	var sheet: Image = RigData.FABLE_MAGIC_LIGHT.get_image()
+	for dir: int in 4:
+		c.direction = dir as RigData.Dir
+		check(c.hand_light.visible and c.hand_light.region_rect == c.body.region_rect and c.hand_light.offset == c.body.position
+			and c.hand_light.scale == c.rig.scale, "hand light %s: on the body's cell" % RigData.DIR_NAMES[dir])
+		check(not sheet.get_region(Rect2i(c.hand_light.region_rect)).is_invisible(), "hand light %s: there on the casting frame" % RigData.DIR_NAMES[dir])
+	check_eq(c.draw_order().size(), 2, "hand light: not a rig layer (body and halo)")
+	c.hands_lit = false
+	c.show_action(RigData.Anim.MAGIC, 3)
+	check(not c.hand_light.visible, "hand light: off while drinking")
+	c.hands_lit = true
+	c.show_action(RigData.Anim.THROW, 3)
+	check(not c.hand_light.visible, "hand light: the magic action only")
+	ArtStyle.fable = false
+	c.show_action(RigData.Anim.MAGIC, 3)
+	check(not c.hand_light.visible, "hand light: not in the old set")
+	ArtStyle.fable = true
 
 
 ## 2-3 (● R70): with the new set the surface's dungeon entrance is fable-structures' arch (steps drawn in, no stairs overlay) on the old
