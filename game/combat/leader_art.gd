@@ -67,9 +67,9 @@ const MITRE_COLOURS: Dictionary[String, Color] = {
 	"k": Color8(0x19, 0x10, 0x0f), "r": Color8(0x54, 0x10, 0x10), "R": Color8(0x7d, 0x17, 0x17), "S": Color8(0xa8, 0x2a, 0x1c),
 	"5": Color8(0x8f, 0x84, 0x73), "6": Color8(0xbd, 0xb1, 0x99), "F": Color8(0xff, 0x7a, 0x1a), "G": Color8(0xff, 0xb3, 0x47),
 }
-## IMPL: his figure, for what bursts behind it: half its width and its height (px).
+## IMPL: his figure, for what bursts behind it: half its width, and its height with a burst's lower half over the mitre's tip (px).
 const COVER_HALF_PX: float = 11.0
-const COVER_UP_PX: float = 42.0
+const COVER_UP_PX: float = 54.0
 ## The frames of TAIL a bolt that nothing stopped goes out with.
 const OUT_FRAMES: int = 4
 ## The hurt sheet's column a stun holds, bent over the staff. A hit plays columns 0 to 2, a small flinch, and BossSim.frame's column for a stun
