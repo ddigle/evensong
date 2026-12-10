@@ -85,8 +85,8 @@ func _check_upgrades() -> void:
 					"%s, tier %d, %s: only its own relic, only when raised" % [class_id, tier, r.id])
 				check((o.cleansed.size() > 0) == (ok and k == 1) and (ok or o.edits.is_empty()), "only the second cleans")
 				if not ok:
-					var said: String = NamesKo.craft_refusal(r, o.why)
-					check(not said.is_empty() and said != NamesKo.CRAFT_REFUSED_ANY, "%s: the player is told why (%s)" % [o.why, said])
+					var said: String = NamesKo.refusal(o.why, "recipe")
+					check(not said.is_empty() and said != NamesKo.REFUSED_ANY, "%s: the player is told why (%s)" % [o.why, said])
 	d.progress.altar_tier = 0
 	check_eq(d.content_hash(), hash, "the craft itself edits nothing (its caller applies the edits)")
 	# carried, missing, unseen, no world
@@ -100,7 +100,7 @@ func _check_upgrades() -> void:
 	var o2: Crafting.Outcome = Crafting.craft(two, "paladin", held, d.progress, d)
 	check(o2.why == Crafting.WHY_ALTAR_CARRIED and held.count_of(Config.SAINT_RELIC) == 1 and d.progress.altar_tier == 1 and o2.edits.is_empty(),
 		"the altar carried: refused, nothing spent")
-	check(NamesKo.craft_refusal(two, o2.why) != NamesKo.CRAFT_REFUSED_ANY, "and told: %s" % NamesKo.craft_refusal(two, o2.why))
+	check(NamesKo.refusal(o2.why, "recipe") != NamesKo.REFUSED_ANY, "and told: %s" % NamesKo.refusal(o2.why, "recipe"))
 	d.altar_rect = at
 	check(Crafting.craft(two, "paladin", held, d.progress, d).ok(), "put down again: raised")
 	check_eq(Crafting.refusal(two, "paladin", held, WorldProgress.new(), d), Crafting.WHY_TIER_LOW, "another world at tier 0: the tier is said before the missing relic")
@@ -373,8 +373,8 @@ func _check_old_world() -> void:
 	p.teleport(Arena.spawn_feet(at + Vector2i(1, 1)))
 	var row: int = _open_row(main, Config.ALTAR_UPGRADE)
 	main.craft_row(row)
-	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and main.hud._note_texts.has(
-		NamesKo.craft_refusal(Crafting.recipe(Config.ALTAR_UPGRADE), Crafting.WHY_TIER_PAST)), "the leader's upgrade at tier 1: refused, and told")
+	check(main.world_progress().altar_tier == 1 and p.inventory.count_of(Config.SAINT_RELIC) == 1 and main.hud.refused_now() ==
+		NamesKo.refusal(Crafting.WHY_TIER_PAST, "recipe"), "the leader's upgrade at tier 1: refused, and told")
 	main.craft_row(_open_row(main, Config.ALTAR_UPGRADE2))
 	check(main.world_progress().altar_tier == 2 and p.inventory.count_of(Config.SAINT_RELIC) == 0, "the saint's raises it")
 	check(main.world.safe_zone.radius == 192.0 and main.world.altar.tier == 2 and main.world.raise_view != null and not main.crafting_open(), "12 tiles, the ring, the panel closed")

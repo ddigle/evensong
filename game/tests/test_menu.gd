@@ -203,8 +203,8 @@ func _check_title_and_start() -> void:
 	main.get_parent().remove_child(main)
 	main.free()  # quit: written on _exit_tree
 	var rows: Array[Array] = t.character_rows()
-	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 궁수" and str(rows[0][2]) == "true"
-	check(listed, "the menu lists anna · 궁수: %s" % str(rows))
+	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 아처" and str(rows[0][2]) == "true"
+	check(listed, "the menu lists anna · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
 	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 씨앗 7", "and w1 · 씨앗 7: %s" % str(wrows))
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("anna"))
@@ -327,7 +327,7 @@ func _check_reasons() -> void:
 		check(s.over and text.contains(str(row[1])), "%s: %s" % [NetProtocol.REFUSAL_NAMES[refusal], text])
 		check(not text.contains("unknown item"), "no English log line in it")
 		if refusal == NetProtocol.Refusal.CLASS_TAKEN:
-			check(text.contains("궁수") and text.ends_with("빈 직업: 광부, 성직자, 약초사"), "the class and the free ones: %s" % text)
+			check(text.contains("아처") and text.ends_with("빈 직업: 광부, 성직자, 약초사"), "the class and the free ones: %s" % text)
 	# No answer: the connect timeout ends the session (SessionClient.before_tick), and the text says what to check.
 	var late: NetSession = _client_session()
 	var limit: int = int(Config.NET_CONNECT_TIMEOUT_SEC * 1000.0)

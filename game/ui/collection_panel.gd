@@ -1,26 +1,30 @@
 class_name CollectionPanel
 extends Node2D
 ## M11b: the world's collection panel (game-concept §4; ● §2 the units and scopes; 코덱스·채색 필사본 UI is 2차, so this is a PLACEHOLDER drawn in
-## code, no UI art and no text: the HUD has no font), on the HUD's canvas layer like the chest and shop panels. Key K (Main.toggle_collection)
+## code, no UI art), on the HUD's canvas layer like the chest and shop panels. Key K (Main.toggle_collection)
 ## opens it; the player stands while it is open (Player.ui_locked), K, Tab or Esc close it, going down closes it, a prayer refuses it, and
 ## the game goes on behind it (no pause).
-##   - Header: entries registered / all of them (the HUD's 3x5 digits), a gold underline.
+##   - Header: its name, entries registered / all of them, a gold underline.
 ##   - One cell per Config.COLLECTION_ENTRIES row: the creature (CreatureView.icon: its east standing picture from the PixelLab 16차 sheet,
 ##     or with the new set (2-3, ArtStyle.fable) its fable-creatures sheet,
 ##     cropped to what is drawn; M11 creature art made the cell CELL 40 px, from 30, so the silver stag's 37 x 36 fits) or the item (ItemIcons) once registered,
 ##     its dark silhouette until then, and a corner dot for its unit (생물 copper, 자원 ivory, 업적 gold). A "kills" entry has a pip per
 ##     kill it needs.
-##   - One mark per benefit (class, all, world): lit, framed gold, at its count (the digit beside it); dimmed before that.
+##   - 2-3: the selected entry (the mouse over it, or the move keys) has a gold frame; what it is, how it is registered and how far it is is
+##     the HUD's card beside the panel (ui/info_card.gd).
+##   - One line per benefit (class, all, world): its mark, what it gives (NamesKo.benefit) and entries / needed; lit, framed gold, at its
+##     count; dimmed before that.
 ## What it shows is read from the Collection (the world's); it redraws when that changes.
 
 const PAD: int = 4
-const HEADER: int = 14
+const HEADER: int = 16
 const COLUMNS: int = 4
 ## IMPL (M11 creature art, from 30): a cell holds the largest creature picture (the silver stag's east standing one, 37 x 36) inside its frame.
 const CELL: int = 40
 const CELL_GAP: int = 2
 const BENEFIT_GAP: int = 3
-const BENEFIT_H: int = 20
+const BENEFIT_H: int = 18
+const TITLE: String = "컬렉션"
 const MARGIN: int = 4
 const DOT: int = 2
 const PIP: int = 2
@@ -31,7 +35,6 @@ const CELL_DARK: Color = Color8(0x1a, 0x17, 0x14)
 const VEIL: Color = Color(0.102, 0.090, 0.078, 0.72)
 const UNIT_COLOURS: Dictionary[String, Color] = {"creature": Color8(0xc0, 0x6a, 0x2e), "resource": Color8(0xef, 0xe3, 0xc6),
 	"achievement": Color8(0xf4, 0xc9, 0x5d)}
-const SLASH: Array = ["001", "001", "010", "100", "100"]
 ## The benefits, left to right, and their marks' pictures (ItemIcons.MAPS).
 const BENEFITS: Array[StringName] = [&"class", &"all", &"world"]
 const BENEFIT_MAPS: Dictionary[StringName, StringName] = {&"class": &"benefit_class", &"all": &"benefit_all", &"world": &"benefit_world"}
@@ -42,6 +45,8 @@ static var _shadows: Dictionary[String, ImageTexture] = {}
 static var _marks: Dictionary[StringName, ImageTexture] = {}
 
 var collection: Collection
+## 2-3: the entry the card tells of (Config.COLLECTION_ENTRIES order).
+var selected: int = 0
 var _seen: int = -1
 
 
@@ -64,6 +69,34 @@ func open_for(c: Collection) -> void:
 func close() -> void:
 	visible = false
 	collection = null
+
+
+func selected_row() -> Dictionary:
+	return Config.COLLECTION_ENTRIES[selected]
+
+
+## 2-3: the move keys (Main): left / right = 1, up / down = COLUMNS, staying on the entries.
+func move_selection(step: int) -> void:
+	if selected + step >= 0 and selected + step < Collection.total():
+		selected += step
+		queue_redraw()
+
+
+## 2-3: the entry at view point `point`, or -1.
+func entry_at(point: Vector2) -> int:
+	for i: int in Collection.total():
+		if Rect2(cell_rect(i, _view())).has_point(point):
+			return i
+	return -1
+
+
+func _input(event: InputEvent) -> void:
+	if not visible or not (event is InputEventMouseMotion):
+		return
+	var i: int = entry_at(get_local_mouse_position())
+	if i >= 0 and i != selected:
+		selected = i
+		queue_redraw()
 
 
 func _process(_delta: float) -> void:
@@ -127,7 +160,7 @@ static func rows() -> int:
 ## game goes on behind it).
 static func panel_rect_for(view: Vector2i) -> Rect2i:
 	var w: int = 2 * PAD + COLUMNS * CELL + (COLUMNS - 1) * CELL_GAP
-	var h: int = PAD + HEADER + rows() * CELL + (rows() - 1) * CELL_GAP + BENEFIT_GAP + BENEFIT_H + PAD
+	var h: int = PAD + HEADER + rows() * CELL + (rows() - 1) * CELL_GAP + BENEFIT_GAP + BENEFITS.size() * (BENEFIT_H + CELL_GAP) - CELL_GAP + PAD
 	return Rect2i(view.x - w - MARGIN, MARGIN, w, h)
 
 
@@ -153,12 +186,11 @@ static func pip_rect(i: int, k: int, need: int, view: Vector2i) -> Rect2i:
 	return Rect2i(r.position.x + (CELL - across) / 2 + (k % PIPS_A_ROW) * (PIP + PIP_GAP), top + (k / PIPS_A_ROW) * (PIP + PIP_GAP), PIP, PIP)
 
 
-## Benefit `j`'s rect (three across the panel's inside, under the cells).
+## Benefit `j`'s rect (2-3: one under the other across the panel's inside, under the cells).
 static func benefit_rect(j: int, view: Vector2i) -> Rect2i:
 	var p: Rect2i = panel_rect_for(view)
-	var inside: int = p.size.x - 2 * PAD
-	var w: int = (inside - 2 * CELL_GAP) / BENEFITS.size()
-	return Rect2i(p.position.x + PAD + j * (w + CELL_GAP), p.end.y - PAD - BENEFIT_H, w, BENEFIT_H)
+	var from_end: int = (BENEFITS.size() - j) * (BENEFIT_H + CELL_GAP) - CELL_GAP
+	return Rect2i(p.position.x + PAD, p.end.y - PAD - from_end, p.size.x - 2 * PAD, BENEFIT_H)
 
 
 func _view() -> Vector2i:
@@ -182,12 +214,10 @@ func _draw() -> void:
 		_benefit(j, view)
 
 
-## "n/8" at the top left, the gold underline.
+## Its name, "n/8" at the right, the gold underline.
 func _header(p: Rect2i) -> void:
-	var at: Vector2i = p.position + Vector2i(PAD + 1, PAD + 2)
-	at = _digits(collection.count(), at, Hud.DIGIT)
-	_pixels(SLASH, at, Hud.SELECT_INNER)
-	_digits(Collection.total(), at + Vector2i(4, 0), Hud.DIGIT)
+	UiText.draw(self, p.position + Vector2i(PAD + 1, PAD - 1), TITLE, UiText.GOLD)
+	UiText.draw(self, Vector2i(p.end.x - PAD - 1, p.position.y + PAD - 1), "%d/%d" % [collection.count(), Collection.total()], UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 3, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
 
 
@@ -207,39 +237,25 @@ func _cell(i: int, row: Dictionary, view: Vector2i) -> void:
 		var have: int = collection.progress_of(id)
 		for k: int in need:
 			draw_rect(Rect2(pip_rect(i, k, need, view)), Hud.SELECT if k < have else Hud.FRAME)
+	if i == selected:
+		_frame(r.grow(1), Hud.SELECT)
 
 
-## Benefit mark `j`: its picture and count, lit and framed gold at its count, veiled before.
+## Benefit line `j`: its mark, what it gives, entries / needed; lit and framed gold at its count, dim before.
 func _benefit(j: int, view: Vector2i) -> void:
 	var r: Rect2i = benefit_rect(j, view)
 	var which: StringName = BENEFITS[j]
 	var lit: bool = collection.benefit(which)
 	draw_rect(Rect2(r), Hud.FILL if lit else CELL_DARK)
 	_frame(r, Hud.SELECT if lit else Hud.FRAME_DARK)
-	var at: Vector2i = r.position + Vector2i(2, 2)
+	var at: Vector2i = r.position + Vector2i(2, 1)
 	draw_texture(mark_texture(which), Vector2(at))
 	if not lit:
 		draw_rect(Rect2(Vector2(at), Vector2(16, 16)), VEIL)
 	var need: int = Config.COLLECTION_BENEFITS[which]
-	_digits(need, r.position + Vector2i(22, 7), Hud.SELECT if lit else Hud.FRAME)
-
-
-## `n` in the HUD's 3x5 digits in `color`, left to right from `at`. Returns the point after it.
-func _digits(n: int, at: Vector2i, color: Color) -> Vector2i:
-	var x: Vector2i = at
-	for ch: String in str(n):
-		var rows_map: Array = Hud.DIGITS[ch.to_int()]
-		_pixels(rows_map, x, color)
-		x.x += 4
-	return x
-
-
-func _pixels(rows_map: Array, at: Vector2i, color: Color) -> void:
-	for y: int in rows_map.size():
-		var row: String = rows_map[y]
-		for x: int in row.length():
-			if row[x] == "1":
-				draw_rect(Rect2(Vector2(at + Vector2i(x, y)), Vector2.ONE), color)
+	UiText.draw(self, r.position + Vector2i(21, 3), NamesKo.benefit(which), UiText.INK if lit else UiText.DIM)
+	UiText.draw(self, Vector2i(r.end.x - 3, r.position.y + 3), "%d/%d" % [mini(collection.count(), need), need],
+		UiText.GOLD if lit else UiText.DIM, 2)
 
 
 func _frame(r: Rect2i, color: Color) -> void:
