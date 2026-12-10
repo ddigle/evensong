@@ -1,0 +1,96 @@
+class_name AltarRaise
+extends Node2D
+## 2-3 (● gameplay-design §7 R79, view only): the moment the altar goes up a tier. Drawn unshaded (it reads in the evening):
+##   Ring    a ring of light running over the ground from the altar's middle to the new light's edge over Config.ALTAR_RAISE_RING_TICKS,
+##           fast first, slowing at the edge, with a thin trail of motes behind it (pixels in code, the prayer's and the purification's gold
+##           and ivory). PurifyView's cleansed tiles flash as it passes them (arrives).
+##   Flare   the new set's one-shot strip over the raised altar (FLARE, PixelLab vfx_workbench: assets/concept/04-env/fable-structures): cells of
+##           FLARE_CELL side by side, a cell's middle on the footprint's middle, over Config.ALTAR_RAISE_FLARE_TICKS. Only at tier 2 (it is cut to
+##           that picture); without the file only the ring shows.
+## GameWorld.show_altar_raise puts one under the characters (the flare goes over them) and it frees itself when both are over. Ages advance
+## one per physics tick (`auto_tick`; tests advance() by hand). Nothing the simulation, the wire or a save sees.
+
+const FLARE: String = "res://art/fable/altar_raise_f01.png"
+const FLARE_CELL: Vector2i = Vector2i(144, 176)
+## IMPL: flashes at most this old belong to this raise (a client's edits come a few ticks before the world message that tells the tier).
+const FRESH_TICKS: int = 12
+## IMPL: the ring starts this far out (px, the altar's own rim), its trail is this many fainter rings this far apart, one mote every this many px.
+const START_PX: float = 20.0
+const TRAIL: int = 3
+const TRAIL_STEP: float = 7.0
+const MOTE_STEP: float = 9.0
+
+var auto_tick: bool = true
+var radius: float = 0.0
+var age: int = 0
+## Null: no flare (no file, or not the picture it is cut to).
+var flare: Sprite2D = null
+
+
+func _init(at: Vector2, p_radius: float, with_flare: bool) -> void:
+	name = &"AltarRaise"
+	position = at
+	radius = p_radius
+	material = Altar.unshaded_material()
+	if with_flare and ResourceLoader.exists(FLARE):
+		flare = Sprite2D.new()
+		flare.name = &"Flare"
+		flare.texture = load(FLARE) as Texture2D
+		flare.hframes = maxi(flare.texture.get_width() / FLARE_CELL.x, 1)
+		flare.material = Altar.unshaded_material()
+		flare.z_index = 1  # over the altar and whoever stands at it
+		add_child(flare)
+
+
+func _physics_process(_delta: float) -> void:
+	if auto_tick:
+		advance(1)
+
+
+func advance(n: int) -> void:
+	age += n
+	if flare != null:
+		flare.visible = age < Config.ALTAR_RAISE_FLARE_TICKS
+		flare.frame = clampi(age * flare.hframes / Config.ALTAR_RAISE_FLARE_TICKS, 0, flare.hframes - 1)
+	queue_redraw()
+	if over() and auto_tick:
+		queue_free()
+
+
+func over() -> bool:
+	return age >= Config.ALTAR_RAISE_RING_TICKS and (flare == null or age >= Config.ALTAR_RAISE_FLARE_TICKS)
+
+
+## How far out the ring is `ticks` after the raise (px; it slows as it nears the light's edge).
+func reach(ticks: int) -> float:
+	var t: float = clampf(float(ticks) / Config.ALTAR_RAISE_RING_TICKS, 0.0, 1.0)
+	return START_PX + (radius - START_PX) * (1.0 - (1.0 - t) * (1.0 - t))
+
+
+## Ticks until the ring reaches tile `c` (past the light's edge: its last tick).
+func arrives(c: Vector2i) -> int:
+	var far: float = ((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE).distance_to(position)
+	var k: float = clampf((far - START_PX) / maxf(radius - START_PX, 1.0), 0.0, 1.0)
+	return roundi((1.0 - sqrt(1.0 - k)) * Config.ALTAR_RAISE_RING_TICKS)
+
+
+func _draw() -> void:
+	if age >= Config.ALTAR_RAISE_RING_TICKS:
+		return
+	var r: float = reach(age)
+	var left: float = 1.0 - float(age) / Config.ALTAR_RAISE_RING_TICKS
+	var strength: float = minf(left * 3.0, 1.0)  # whole, then gone over the last third
+	_ring(r, 1.0, 2, Color(PurifyView.GOLD, strength))
+	_ring(r - 2.0, 1.0, 1, Color(PurifyView.IVORY, strength * 0.8))
+	for i: int in TRAIL:
+		_ring(r - TRAIL_STEP * (i + 1), MOTE_STEP * (i + 1), 1, Color(PurifyView.GOLD, strength * (0.6 - 0.15 * i)))
+
+
+## Squares of `size` px every `step` px round the ring of radius `r` (whole pixels).
+func _ring(r: float, step: float, size: int, color: Color) -> void:
+	if r < START_PX:
+		return
+	var n: int = maxi(ceili(TAU * r / step), 8)
+	for i: int in n:
+		var a: float = TAU * i / n
+		draw_rect(Rect2((Vector2(cos(a), sin(a)) * r).round(), Vector2(size, size)), color)
