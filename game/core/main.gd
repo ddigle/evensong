@@ -346,6 +346,7 @@ func _ready() -> void:
 		net.bot_tap.connect(_f_press)  # M10b: a bot's `pray` (F pressed and let go: a tap once it is let go)
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
+		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		_connect_shop_panel()
 		if loaded != null:
 			# M13b: the host's saved world (a client's --world is a flag error: the world is the host's).
@@ -1752,13 +1753,23 @@ func _collection_input(event: InputEvent) -> void:
 func _log_edit(e: EditLog.WorldEdit) -> void:
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_SHRINE_BROKEN:
 		print("EVENSONG_COMBAT shrine broken at=%d,%d" % [e.cell.x, e.cell.y])
-		if spread != null and hud != null and not _spread_entrance_noted:
-			_spread_entrance_noted = true  # 2-3: the entrance's spread stops (one note for the shrine's six tile edits)
-			hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+		if spread != null:
+			_note_broken(e.value)
 	if e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE and e.value == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
 		print("EVENSONG_SPREAD shrine broken at=%d,%d" % [e.cell.x, e.cell.y])  # 2-3
-		if hud != null:
-			hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+		_note_broken(e.value)
+
+
+## 2-3: the HUD says whose spread a broken shrine's tile stops (offline _log_edit; 2-4a a session's: NetSession.shrine_broken): an ash zone's
+## small one, or the dungeon's, the entrance's (one note for its six tile edits).
+func _note_broken(placeable: int) -> void:
+	if hud == null:
+		return
+	if placeable == WorldData.PLACEABLE_ASH_SHRINE_BROKEN:
+		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
+	elif not _spread_entrance_noted:
+		_spread_entrance_noted = true
+		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:

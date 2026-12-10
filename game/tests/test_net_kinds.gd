@@ -516,9 +516,17 @@ func _check_newcomer() -> void:
 	check(src != null and src.hp == Config.ASH_SHRINE_HP / 2 - 5 and src.flash > 0, "a hit on it: %s, flash %d" % [src.describe(), src.flash])
 	again.s.client.drop_combat()  # NetSession.continue_offline
 	check_eq(again.s.client.ash_hp.get(cell, -1), Config.ASH_SHRINE_HP / 2 - 5, "a client that loses the host keeps the shrine's HP (_check_host_lost)")
+	var told: Dictionary[String, Array] = {"host": [], "there": [], "below": []}
+	again.s.local.map_id = Config.MAP_DUNGEON  # its player went down: no note there
+	for who: String in told:
+		var s: CaptureSession = {"host": r.s, "there": late.s, "below": again.s}[who]
+		s.shrine_broken.connect(func(placeable: int) -> void: told[who].append(placeable))
 	for e: EditLog.WorldEdit in a.damage_ash_shrine(shrine, Config.ASH_SHRINE_HP):
 		r.host.apply_world_edit(e, Config.MAP_SURFACE)
+		again.s.note_edit(e, Config.MAP_SURFACE)
 	_tick(r)
+	check_eq(told, {"host": [WorldData.PLACEABLE_ASH_SHRINE_BROKEN], "there": [WorldData.PLACEABLE_ASH_SHRINE_BROKEN], "below": []} as Dictionary[String, Array],
+		"the HUD of everyone on its map is told once that it broke")
 	seen = seen_now(r, late)
 	check(not seen.spread.standing(src), "broken on the host, broken here")
 	check_eq(late.surface.data.content_hash(), r.surface.data.content_hash(), "the same world")

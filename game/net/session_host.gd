@@ -658,6 +658,7 @@ func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFA
 	log.append(world_edit)
 	for peer: int in peers_on(map):
 		s.send_edit(peer, payload)
+	s.note_edit(world_edit, map)
 	if quiet:
 		return
 	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map,

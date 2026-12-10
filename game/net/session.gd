@@ -132,6 +132,9 @@ signal bot_collection
 ## 2-4a: the corruption's spread just took tiles `cells` of the surface (a host: its spread's tick; a client: the edits that came): Main's HUD
 ## says when it nears the light.
 signal spread_crept(cells: Array[Vector2i])
+## 2-4a: a tile of a heretic shrine on the local player's map broke (WorldData.PLACEABLE_SHRINE_BROKEN or PLACEABLE_ASH_SHRINE_BROKEN; the
+## host's edit, a client's as it comes): Main's HUD says whose corruption stops.
+signal shrine_broken(placeable: int)
 ## M13b (host): a client it had admitted left (Main writes the open world then: Config.SAVE_WHEN_CLIENT_LEAVES).
 signal client_left(slot: int)
 ## M13 review, test only (bot "close"): the window's close button, pressed by a bot (Main.request_close).
@@ -279,6 +282,13 @@ func world_of(map_id: int) -> GameWorld:
 ## M3b: the map the local player is on (the surface before it exists).
 func local_map() -> int:
 	return local.map_id if local != null else Config.MAP_SURFACE
+
+
+## 2-4a: edit `e` was just applied to map `map` here (shrine_broken).
+func note_edit(e: EditLog.WorldEdit, map: int) -> void:
+	if map == local_map() and e.kind == EditLog.Kind.CELL and e.layer == WorldData.Layer.PLACEABLE \
+			and e.value in [WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE_BROKEN]:
+		shrine_broken.emit(e.value)
 
 
 ## M3b: the world this machine shows: the local player's map's.
