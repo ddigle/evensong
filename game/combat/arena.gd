@@ -600,13 +600,14 @@ static func dungeon_terrain_key(d: WorldData) -> int:
 
 ## Audit 1211 #36/#60/#59: what the spawn tiles and the deep tiles read of the map (terrain_blocked, DungeonGen.exit_rect), as one number:
 ## each wall as rock or bedrock or not (Walls.is_natural; the hits taken, built walls and doors left out) and each placeable where it is
-## terrain (it blocks and no player put it down: a torch, a station or a chest left out).
+## terrain (it blocks and no player put it down: a station or a chest left out; a torch too unless Config.TORCH_LIGHT_IS_SAFE).
 static func terrain_key(d: WorldData) -> int:
 	if _wall_terrain.is_empty():
 		for v: int in 256:
 			var k: int = v & Walls.KIND_MASK
 			_wall_terrain.append(1 if k == Walls.KIND_ROCK or k == Walls.KIND_BEDROCK else 0)
-			_place_terrain.append(v if WorldData.placeable_blocks(v) and not PLAYER_PLACED.has(v) else 0)
+			var terrain: bool = WorldData.placeable_blocks(v) and not PLAYER_PLACED.has(v)
+			_place_terrain.append(v if terrain or (v == WorldData.PLACEABLE_TORCH and Config.TORCH_LIGHT_IS_SAFE) else 0)  # in_safe_light
 	var wall_of: PackedByteArray = _wall_terrain
 	var place_of: PackedByteArray = _place_terrain
 	var walls: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
