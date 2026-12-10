@@ -80,6 +80,9 @@ const EFFECT_WORDS_MS: int = 5000
 ## (clear of the skill row's own line).
 const REFUSED_MS: int = 2200
 const REFUSED_RAISE: int = 17
+## IMPL: a dark plate behind it (the rust alone is hard to read over bright ground by day).
+const REFUSED_PAD: int = 5
+const REFUSED_PLATE: float = 0.72
 const NOWHERE: Vector2 = Vector2(-1000.0, -1000.0)
 ## M6a: an effect's time-left bar (§4 faith ivory).
 const EFFECT_LEFT: Color = Color8(0xef, 0xe3, 0xc6)
@@ -193,6 +196,8 @@ var _selected_seen: Vector2i = Vector2i.ZERO
 ## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
 var _refused: String = ""
 var _refused_until: int = 0
+## What the card told of when it was said (_subject): over another thing the line would be wrong, so it goes.
+var _refused_on: String = ""
 var _effect_since: Dictionary[int, int] = {}
 ## M10a: the prayer's prompt for the local player (Main sets it every tick): the direction its open turn wants (Prayer.Dir, -1 =
 ## none) and the window's ticks left.
@@ -340,6 +345,7 @@ func note(text: String) -> void:
 func refuse(text: String) -> void:
 	_refused = text
 	_refused_until = Time.get_ticks_msec() + REFUSED_MS
+	_refused_on = _subject(card_now())
 
 
 ## 2-3: the refusal showing now ("" = none).
@@ -416,7 +422,10 @@ func _draw_text() -> void:
 			y -= UiText.LINE + 1
 		if not refused_now().is_empty():
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-			UiText.draw(canvas, refused_at(inventory.hotbar_size, view), _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
+			var at: Vector2i = refused_at(inventory.hotbar_size, view)
+			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
+			canvas.draw_rect(Rect2(at.x - wide / 2, at.y - 1, wide, UiText.LINE + 1), Color(FILL, REFUSED_PLATE * fade))
+			UiText.draw(canvas, at, _refused, Color(SKILL_TEXT_REFUSED, fade), 1)
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
@@ -482,6 +491,11 @@ func card_now() -> InfoCard.Content:
 	return InfoCard.of_stack(held) if held != null else null
 
 
+## What card `c` tells of ("" = no card).
+static func _subject(c: InfoCard.Content) -> String:
+	return "%s|%s" % [c.icon, c.title] if c != null else ""
+
+
 ## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
 ## grid's. A refusal while a panel is open is the card's last line.
 func _refresh_card() -> void:
@@ -491,6 +505,8 @@ func _refresh_card() -> void:
 		if hovered_slot() >= 0:
 			hover_point = NOWHERE
 	var c: InfoCard.Content = card_now()
+	if _subject(c) != _refused_on:
+		_refused_until = 0
 	var why: String = refused_now() if open or collection.is_open() else ""
 	if not why.is_empty():
 		if c == null:

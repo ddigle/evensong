@@ -168,7 +168,7 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 	var block: Array = []
 	for i: Crafting.Ingredient in r.inputs:
 		var have: int = Crafting.have_input(inv, i)
-		block.append(["%s %d/%d" % [NamesKo.item(Crafting.shown_input(inv, i), maxi(i.grade, 0)), have, i.count],
+		block.append(["%s %d/%d" % [NamesKo.ingredient(i), have, i.count],
 			UiText.INK if have >= i.count else BAD])
 	if block.size() > 0:
 		c.blocks.append(block)

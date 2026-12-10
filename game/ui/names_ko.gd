@@ -100,7 +100,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"hide_fine": ["상하지 않은 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
 	&"hide_worn": ["흠집이 난 가죽입니다.", "누가 사냥해도 나옵니다. 상인도 조금 팝니다."],
 	&"meat": ["먹으면 체력이 {meat} 찹니다.", "사냥에서 나옵니다. 상인도 조금 팝니다."],
-	&"snare": ["지친 희귀 생물에게 던져 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
+	&"snare": ["지친 희귀 생물을 산 채로 잡습니다.", "{archer}만 씁니다. 체력이 {cap}% 아래여야 잡힙니다."],
 	&"rare_essence": ["희귀 갑옷에 꼭 드는 재료입니다.", "희귀 생물을 올가미로 잡으면 나옵니다."],
 	&"boss_relic": ["성물 제작대에서 제단을 1단계로 올립니다.", "이단의 지도자가 남깁니다. 죽어도 잃지 않습니다."],
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
@@ -261,6 +261,22 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
 		return ALTAR_RAISE
 	return REPAIR if r.is_repair() else item(r.output, r.out_grade)
+
+
+## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together.
+static func ingredient(i: Crafting.Ingredient) -> String:
+	var text: String = ""
+	for id: StringName in i.items():
+		if not text.is_empty():
+			text += ("이나 " if _ends_closed(text) else "나 ")
+		text += item(id, maxi(i.grade, 0))
+	return text
+
+
+## Whether `text` ends in a syllable with a final consonant (the particle after it).
+static func _ends_closed(text: String) -> bool:
+	var last: int = text.unicode_at(text.length() - 1)
+	return last >= 0xAC00 and last <= 0xD7A3 and (last - 0xAC00) % 28 != 0
 
 
 ## 2-3: what making `r` gives; `tier` = the altar's tier now (an upgrade says how far its light will reach).

@@ -79,6 +79,10 @@ func _check_words() -> void:
 	for kind: int in NamesKo.EFFECTS:
 		_korean(NamesKo.effect(kind), "effect %d" % kind)
 		_korean(NamesKo.effect_does(kind, 25), "what effect %d does" % kind)
+	var wood: Crafting.Ingredient = Crafting.Ingredient.new(&"planks", 1)
+	check_eq(NamesKo.ingredient(wood), NamesKo.item(&"planks"), "an ingredient")
+	wood.others = [&"log", &"hide_worn", &"stone_a"]
+	check_eq(NamesKo.ingredient(wood), "널빤지나 통나무나 낡은 가죽이나 돌", "every item that does")
 	var spans: PackedStringArray = [NamesKo.span(600 * 60), NamesKo.span(20 * 60), NamesKo.span(90 * 60)]
 	check_eq("/".join(spans), "10분/20초/1분 30초", "spans of time")
 
@@ -248,8 +252,12 @@ func _check_hud() -> void:
 	hud.refuse(full)
 	hud._refresh_card()
 	check_eq(hud.card.content.blocks.size(), blocks, "the same one again does not stack")
+	hud.hover_at(Vector2(Hud.slot_origin(1, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	hud._refresh_card()
+	check_eq(hud.refused_now(), "", "over another thing it goes")
+	hud.refuse(full)
 	hud._refused_until = 0
-	check_eq(hud.refused_now(), "", "for a moment only")
+	check_eq(hud.refused_now(), "", "and it shows for a moment only")
 	# The effects: poison, the ward and the zeal each with a name, and what they do while they are new.
 	p.vitals.poison_ticks = 60
 	p.skills.ward_ticks = 60
