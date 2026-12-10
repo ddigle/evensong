@@ -22,8 +22,11 @@ func run() -> Array[String]:
 	var was: bool = ArtStyle.fable
 	_check_files()
 	_check_marks()
+	_check_bars()
 	_check_prayer()
 	_check_shots()
+	_check_bottle()
+	_check_client_shot()
 	ArtStyle.fable = was
 	return failures
 
@@ -75,6 +78,56 @@ func _check_marks() -> void:
 	check(EffectMarks.texture(EffectMarks.Kind.STUN) == old and EffectMarks.icon_offset(0, 2) == old_at, "old set: its marks are back")
 	for n: Node in [plain, altar_old, marks, altar]:
 		n.free()
+
+
+## A heretic's HP bar never covers its figure: Heretic.FABLE_TOPS is the highest px of the kind's living frames (its raised weapon warns of the
+## blow) in the bar's columns, plain and elite, and the bar with its outline is over it. The HUD's effect bars are as wide as their icons.
+func _check_bars() -> void:
+	ArtStyle.fable = true
+	var reach: int = Heretic.BAR_SIZE.x / 2 + 1
+	var kinds: Dictionary = HereticArt.manifest().get("kinds", {})
+	check_eq(Heretic.FABLE_TOPS.size(), kinds.size(), "a top for every kind with sheets")
+	for kind: StringName in Heretic.FABLE_TOPS:
+		var top: int = 0
+		var anims: Dictionary = kinds[String(kind)]["anims"]
+		for anim: String in anims:
+			if anim == "death":
+				continue
+			var row: Dictionary = HereticArt.anim_row(kind, anim)
+			for elite: bool in [false, true]:
+				top = maxi(top, _top_of(HereticArt.texture(HereticArt.file_of(row, elite)).get_image(), HereticArt.num(row, "cell", 32), reach))
+		check_eq(Heretic.FABLE_TOPS[kind], top, "%s: how high its living frames reach under its bar" % kind)
+		for elite: bool in [false, true]:
+			var h: Heretic = Heretic.new()
+			h.kind = kind
+			h.elite = elite
+			check(h.bar_y() + Heretic.BAR_SIZE.y + 1 <= -top * (Heretic.ELITE_SCALE if elite else 1.0), "%s%s: its bar over all of it" % [kind, " elite" if elite else ""])
+			h.free()
+	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.FABLE_SIZE, "the HUD's time-left bar as wide as the new icon")
+	check_eq(Hud.effect_icon_at(1).x - Hud.effect_icon_at(0).x, EffectMarks.FABLE_SIZE + Hud.EFFECT_ICON_GAP, "and apart from the next one")
+	ArtStyle.fable = false
+	var old: Heretic = Heretic.new()
+	check_eq(old.bar_y(), Heretic.BAR_Y, "old set: the bar's old place")
+	old.free()
+	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.SIZE, "old set: the HUD's bar too")
+
+
+## The highest opaque px over the feet in any `cell` px cell of sheet `img`, within `reach` px of the cell's middle.
+static func _top_of(img: Image, cell: int, reach: int) -> int:
+	var top: int = 0
+	var feet: int = -HereticArt.cell_offset(cell).y
+	for cy: int in img.get_height() / cell:
+		for cx: int in img.get_width() / cell:
+			for y: int in maxi(feet - top, 0):
+				var hit: bool = false
+				for x: int in range(cell / 2 - reach, cell / 2 + reach):
+					if img.get_pixel(cx * cell + x, cy * cell + y).a > 0.5:
+						hit = true
+						break
+				if hit:
+					top = feet - y
+					break
+	return top
 
 
 func _check_prayer() -> void:
@@ -176,3 +229,49 @@ func _check_shots() -> void:
 		if falls.get_pixelv(Vector2i(half, half + ShotArt.FALL_ROOM) + spot).a > 0.0:
 			landed += 1
 	check_eq(landed, CombatView.STRIKE_SHAPES, "an arrow's tip on each of the old spots")
+
+
+## The thrown bottle keeps its shape as it turns: the same belly (the px away from the neck, whole) in all eight cells, only moved.
+func _check_bottle() -> void:
+	var img: Image = ShotArt.sheet("flask").get_image()
+	var c: int = ShotArt.FLASK_CELL
+	for row: int in 3:
+		var off: int = 0
+		var least: int = c * c
+		var most: int = 0
+		for f: int in ShotArt.FLASK_FRAMES:
+			var way: Vector2 = Vector2.UP.rotated(TAU * f / ShotArt.FLASK_FRAMES)
+			var belly: Vector2i = Vector2i(c / 2, c / 2) - Vector2i(way.round())
+			var n: int = 0
+			for y: int in c:
+				for x: int in c:
+					var at: Vector2 = Vector2(x - belly.x + 0.5, y - belly.y + 0.5)
+					var there: bool = img.get_pixel(f * c + x, row * c + y).a > 0.5
+					n += 1 if there else 0
+					if at.dot(way) <= 0.0 and there != (at.length() < 4.8):
+						off += 1
+			least = mini(least, n)
+			most = maxi(most, n)
+		check_eq(off, 0, "potion %d: one belly, whichever way it points" % row)
+		check(most - least <= 2, "potion %d: as large in every cell (%d..%d px)" % [row, least, most])
+
+
+## A session client builds its shots anew each frame: they must carry where they were let go, or the new set's frames run by the way to (0, 0).
+func _check_client_shot() -> void:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = NetProtocol.ShotEvent.Kind.SKILL_SHOT
+	e.id = 70
+	e.item = Skills.PIERCING_ARROW
+	e.owner = 2
+	e.tick = 900
+	e.pos = Vector2(410.5, 320.25)
+	e.aim = 160
+	var got: NetProtocol.ShotEvents = NetProtocol.decode_shots(NetProtocol.encode_shots(Config.MAP_SURFACE, [e] as Array[NetProtocol.ShotEvent]))
+	var nc: NetCombat = NetCombat.new()
+	nc.reset(Config.MAP_SURFACE, C.open_world(Vector2i(40, 30)))
+	nc.local_slot = 2
+	nc.on_shots(got)
+	for t: float in [900.0, 906.0]:
+		nc.sample(t, 0.0)
+		if check_eq(nc.arena.shots.size(), 1, "a client's piercing arrow in the air"):
+			check(nc.arena.shots[0].origin.is_equal_approx(e.pos), "it knows where it was let go (%s)" % nc.arena.shots[0].origin)

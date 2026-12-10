@@ -51,6 +51,8 @@ var flasks: Dictionary[int, Node2D] = {}
 var splashes: Dictionary[int, Node2D] = {}
 ## M9a: a node per skill burst (Arena.bursts).
 var bursts: Dictionary[int, Node2D] = {}
+## 2-3: the ground part of a burst that splits the ground (SkillVfx.GROUND; the new set, on the ground layer).
+var burst_grounds: Dictionary[int, Node2D] = {}
 ## M9b: per strike its ring (ground layer) and its falling shapes (entities); per zone its picture (ground layer); the ground layer
 ## (a Node2D just before the entities in their parent, or under them when they have none).
 var strike_rings: Dictionary[int, Node2D] = {}
@@ -184,6 +186,7 @@ func clear() -> void:
 		_free(sp)
 	for b: Node2D in bursts.values():
 		_free(b)
+	_free_all(burst_grounds)  # 2-3
 	_free_all(strike_rings)  # M9b
 	_free_all(strike_falls)
 	_free_all(zones)
@@ -342,6 +345,8 @@ func _sync_bursts() -> void:
 		if sheet != &"":  # 2-3 R73: the new set's strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius))
+			if SkillVfx.GROUND.has(b.kind):
+				_show_burst_ground(b, n, sprite, SkillVfx.scale_for(sheet, b.radius))
 			continue
 		var frame: int = burst_frame(b.age)
 		var tex: ImageTexture = burst_texture(b.kind, frame, b.radius, b.aim, b.arc_deg)
@@ -352,6 +357,26 @@ func _sync_bursts() -> void:
 		if not seen.has(id):
 			_free(bursts[id])
 			bursts.erase(id)
+			if burst_grounds.has(id):
+				_free(burst_grounds[id])
+				burst_grounds.erase(id)
+
+
+## 2-3: the split ground of burst `b` where its blow lands, under everybody; the burst's node `n` moves there too (it sorts by it) and its
+## `sprite` back, so the picture stays where it was.
+func _show_burst_ground(b: Arena.Burst, n: Node2D, sprite: Sprite2D, scale: float) -> void:
+	var row: Array = SkillVfx.GROUND[b.kind]
+	var strip: StringName = row[0]
+	var far: float = row[1]
+	var lands: Vector2 = (Combat.aim_vector(b.aim) * far * scale).round()
+	n.position += lands
+	sprite.position -= lands
+	var split: Node2D = burst_grounds.get(b.id, null)
+	if split == null:
+		split = _sprite_node("BurstGround_%d" % b.id, _ground_layer())
+		burst_grounds[b.id] = split
+	split.position = n.position
+	SkillVfx.show(split.get_node(^"Sprite") as Sprite2D, strip, SkillVfx.once_frame(strip, b.age, Config.SKILL_BURST_TICKS), 0.0, 0.0, scale)
 
 
 ## M9a: the burst frame for a burst `age` ticks old (BURST_FRAMES over Config.SKILL_BURST_TICKS).

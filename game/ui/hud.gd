@@ -608,7 +608,7 @@ func vitals_key() -> String:
 		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
-## M6a: the time-left bar's width (px, 0..EffectMarks.SIZE) for `ticks` left of an effect whose longest
+## M6a: the time-left bar's width (px, 0..EffectMarks.size(): the icon's) for `ticks` left of an effect whose longest
 ## duration is the largest of `durations` (by grade); -1 when it is not on.
 static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	if ticks <= 0:
@@ -616,13 +616,13 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	var longest: int = 1
 	for d: int in durations:
 		longest = maxi(longest, d)
-	return clampi(ceili(float(ticks) / longest * EffectMarks.SIZE), 1, EffectMarks.SIZE)
+	return clampi(ceili(float(ticks) / longest * EffectMarks.size()), 1, EffectMarks.size())
 
 
 ## M6a: the top-left of the HUD's effect icon `i` (in EffectMarks.kinds_of order), EFFECT_ICON_GAP below the
 ## stamina bar and apart.
 static func effect_icon_at(i: int) -> Vector2i:
-	return BAR_AT + Vector2i(i * (EffectMarks.SIZE + EFFECT_ICON_GAP), HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP)
+	return BAR_AT + Vector2i(i * (EffectMarks.size() + EFFECT_ICON_GAP), HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP)
 
 
 ## The respawn countdown in whole seconds (rounded up) for a dead player's vitals.
@@ -840,13 +840,13 @@ func _draw_vitals() -> void:
 	var kinds: Array[int] = effect_kinds(player)
 	for i: int in kinds.size():
 		var at: Vector2i = effect_icon_at(i)
-		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at - Vector2i.ONE * ((EffectMarks.size() - EffectMarks.SIZE) / 2)))
+		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_fill(v.buff_ticks, Config.BUFF_TICKS) if kinds[i] == EffectMarks.Kind.BUFF \
 			else effect_fill(v.poison_ticks, Config.POISON_TICKS)
 		if kinds[i] == EffectMarks.Kind.ZEAL:
 			fill = zeal_fill(player.skills.zeal_ticks)
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(EffectMarks.SIZE, 1)), FRAME_DARK)
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, DOWN_TOP)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)

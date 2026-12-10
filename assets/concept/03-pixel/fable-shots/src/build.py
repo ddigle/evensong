@@ -245,49 +245,60 @@ def bolt(k, f, cell):
     return im
 
 
-# ---- the thrown potion: one small bottle drawn upright and leaning, the other six eighths of a turn from those two
+# ---- the thrown potion: the icon's round bottle. Its belly (52 px and their outline, lit from the upper left) and its cork (2x2) are the SAME
+# px in all eight frames: the cork goes round the belly 7 px out, the neck between them as wide leaning as upright, the glass over the liquid with it.
 FLASK_FRAMES = 8
-FLASK_UP = [
-    "...kkkk...",
-    "...kGgk...",
-    "...kook...",
-    "...kCck...",
-    "..kkCckk..",
-    "..kCCcnk..",
-    ".kCCccnnk.",
-    ".kELLLLdk.",
-    "kELLLLLddk",
-    "kLLLLLLddk",
-    "kLLLddDDDk",
-    ".kkkkkkkk.",
-]
-FLASK_LEAN = [
-    ".........kk.",
-    "........kGgk",
-    "....kkkkCgok",
-    "..kkCCCCcok.",
-    ".kLLCCCcnk..",
-    "kELLLCcnk...",
-    "kLLLLLnnk...",
-    "kdLLLLLdk...",
-    ".kdLLLddk...",
-    "..kdddDk....",
-    "...kkkk.....",
-]
-LIQUIDS = [  # Potions.Effect order: healing, buff, poison -> the liquid's light, mid, dark, its glint
+FLASK_R = 4.0       # the belly's inside: the px whose middle is this near the bottle's (a point between four px)
+FLASK_NECK = 0.8    # half the neck's width across the axis (px middles): 2 px upright, three rows of the diagonal (2.1 px) leaning
+FLASK_CORK = 7.0    # how far out the cork's middle is (7 upright, 5 and 5 = 7.07 leaning); the neck's glass runs up to it
+FLASK_LEVEL = 1.6   # the belly over this is glass
+FLASK_SPECKS = [(-0.9, 1.4), (-2.2, -1.3)]     # the poison's two rust specks (along, across): they turn with the bottle
+LIQUIDS = [  # Potions.Effect order: healing, buff, poison -> the liquid's light, mid, dark, the glint (and the specks)
     {"L": "#dd1923", "d": "#bc010e", "D": "#9a1310", "E": "#f9edd5"},
     {"L": "#ff8f0d", "d": "#d84b0a", "D": "#b54c0b", "E": "#f9edd5"},
-    {"L": "#c9b625", "d": "#d09902", "D": "#6a6c1a", "E": "#d84b0a"},
+    {"L": "#c9b625", "d": "#d09902", "D": "#6a6c1a", "E": "#f9edd5", "R": "#b54c0b"},
 ]
+
+
+def flask_axis(f):
+    """The way the neck points in frame f (clockwise from up) and where the belly's middle is in the cell."""
+    a = math.radians(45 * f - 90)
+    return (math.cos(a), math.sin(a)), (8 - round(math.cos(a)), 8 - round(math.sin(a)))
+
+
+def flask_body(f, specks=False):
+    """{(x, y) from the belly's middle: key}: the px inside the outline."""
+    (c, s), _ = flask_axis(f)
+    out = {}
+    for y in range(-8, 8):
+        for x in range(-8, 8):
+            px, py = x + 0.5, y + 0.5
+            u, v = px * c + py * s, -px * s + py * c
+            shade = px + py                                   # the light from the upper left, however the bottle lies
+            if math.hypot(px, py) <= FLASK_R:
+                if u > FLASK_LEVEL:
+                    out[(x, y)] = "C" if shade < -1 else ("c" if shade < 3 else "n")
+                else:
+                    out[(x, y)] = "L" if shade < 2 else ("d" if shade < 4.5 else "D")
+            elif 0 < u <= FLASK_CORK and abs(v) <= FLASK_NECK:
+                lit = shade < u * (c + s) - 0.1 or (abs(v) < 0.1 and shade <= 0)      # the half of the neck to the light
+                out[(x, y)] = "C" if lit else "c"
+    kx, ky = round(FLASK_CORK * c), round(FLASK_CORK * s)
+    for q, ch in (((-1, -1), "G"), ((0, -1), "g"), ((-1, 0), "g"), ((0, 0), "o")):
+        out[(kx + q[0], ky + q[1])] = ch
+    for u, v in FLASK_SPECKS if specks else []:
+        out[(math.floor(u * c - v * s), math.floor(u * s + v * c))] = "R"
+    for q in ((-3, -2), (-2, -3)):                            # the glint on the belly
+        out[q] = "E"
+    return out
 
 
 def flask(effect, f):
-    """Frame f: the bottle turned f eighths clockwise, centred in the item icons' 16x16 cell (CombatView.flask_offset's)."""
-    im = image(FLASK_LEAN if f % 2 else FLASK_UP, LIQUIDS[effect])
-    for _ in range(f // 2):
-        im = im.transpose(Image.ROTATE_270)
+    """Frame f: the bottle turned f eighths clockwise, in the middle of the item icons' 16x16 cell (CombatView.flask_offset's)."""
+    _, (bx, by) = flask_axis(f)
     out = blank(16, 16)
-    out.alpha_composite(im, ((16 - im.width) // 2, (16 - im.height) // 2))
+    for (x, y), ch in outlined(flask_body(f, "R" in LIQUIDS[effect]), "k").items():
+        out.putpixel((bx + x, by + y), rgba(LIQUIDS[effect].get(ch) or PAL[ch]))
     return out
 
 
@@ -347,7 +358,8 @@ ROCKS = [
 
 # ---- the potion breaking: one splat of liquid thrown out to the splash radius (24 px, Config.THROW_SPLASH_RADIUS_PX), drawn by rule: arms at
 # fixed angles that only get longer, a hole that opens behind them until the arms part into drops, glass shards flying, and the potion's own
-# small sign rising (a plus, an up arrow, a skull), so healing red is not read as blood.
+# small sign rising (an up arrow, a skull). The healing potion's is no splat (a spiked red one reads as a wound): a wreath of round rose drops
+# with ivory tops that opens at once, and large ivory-gold pluses from the second frame.
 SPLASHES = ["healing", "buff", "poison"]
 SPLASH_FRAMES = 6
 SPLASH_HALF = 27
@@ -357,17 +369,22 @@ SPLASH_DROPS = [(26, 0.9, 3), (57, 1.0, 2), (92, 0.95, 3), (124, 0.88, 2), (158,
 SPLASH_DROP_AT = [0.0, 13.0, 18.0, 21.0, 22.5, 23.0]
 SPLASH_SHARDS = [(20, 1.0), (80, 0.7), (150, 0.95), (215, 0.75), (262, 1.0), (320, 0.8)]
 SPLASH_SHARD_AT = [2.5, 8.0, 12.0, 14.5, 0.0, 0.0]
+WREATH = [10 + 36 * i for i in range(10)]                                          # the healing drops' angles (degrees)
+WREATH_AT = [(0.0, 9, 9), (8.5, 7, 7), (14.5, 7, 5), (18.5, 5, 4), (21.0, 4, 4), (22.5, 2, 0)]   # by frame: how far out, the drops' sizes (every other one's)
+ROUND = {9: (5, 7, 9, 9, 9, 9, 9, 7, 5), 7: (3, 5, 7, 7, 7, 5, 3), 5: (3, 5, 5, 5, 3), 4: (2, 4, 4, 2), 2: (2, 2), 0: ()}     # a drop's rows, always round
 LIQUID_TONES = [  # light, mid, dark, specks (None = none)
-    ("#eb5446", "#dd1923", "#9a1310", None),
+    ("#fbc7a0", "#e4604f", "#ab2824", None),
     ("#fbb13a", "#eb7620", "#b54c0b", None),
     ("#e4d44e", "#c9b625", "#6a6c1a", "#b54c0b"),
 ]
+PLUS = ["..kkkkk..", "..kiiik..", "kkkiiikkk", "kiiiiiigk", "kiiiiiggk", "kigggiggk", "kkkiigkkk", "..kiggk..", "..kkkkk.."]
 SPLASH_SIGNS = [
-    ["..k..", ".kik.", "kiiik", ".kik.", "..k.."],
+    PLUS,
     ["...k...", "..kGk..", ".kGGGk.", "kGGGGGk", "kkkgkkk", "..kgk..", "..kkk.."],
     [".kkkkk.", "kiiiiik", "kikikik", "kiiijjk", ".kikjk.", ".kkkkk."],
 ]
 SIGN_AT = [(-9, 2), (8, -3), (0, 10)]
+PLUS_AT = [(-11, 3), (10, -2), (0, 13)]
 
 
 def splash(effect, f):
@@ -375,7 +392,13 @@ def splash(effect, f):
     c = SPLASH_HALF
     body_r, arm_r, hole_r = SPLASH_SIZE[f]
     body = set()
-    if arm_r > 0:
+    if effect == 0:
+        far, *sizes = WREATH_AT[f]
+        for i, a in enumerate(WREATH):
+            size = sizes[i % 2]
+            dx, dy = round(far * math.cos(math.radians(a))) - size // 2, round(far * math.sin(math.radians(a))) - size // 2
+            body |= {(dx + x, dy + y) for y, w in enumerate(ROUND[size]) for x in range((size - w) // 2, (size + w) // 2)}
+    elif arm_r > 0:
         for y in range(-c, c + 1):
             for x in range(-c, c + 1):
                 r = math.hypot(x, y)
@@ -387,7 +410,7 @@ def splash(effect, f):
                 hole = hole_r * (1.12 - 0.25 * arm)
                 if r <= out and (hole_r == 0 or r >= hole):
                     body.add((x, y))
-    if 0 < f:
+    if 0 < f and effect > 0:
         for a, k, size in SPLASH_DROPS:
             d = SPLASH_DROP_AT[f] * k
             if f == SPLASH_FRAMES - 1 and size == 2:
@@ -422,9 +445,9 @@ def splash(effect, f):
             shape = [[(0, 0), (1, 0), (1, 1)], [(0, 0), (0, 1), (1, 1)], [(0, 0), (1, 0), (0, 1)], [(1, 0), (0, 1), (1, 1)]][(i + f) % 4]
             for q, col in outlined({(sx + u, sy + v): PAL["M" if n == 0 else "m"] for n, (u, v) in enumerate(shape)}).items():
                 whole[q] = col
-    if f >= 2:
+    if f >= (2 if effect else 1):
         rows = SPLASH_SIGNS[effect]
-        for i, (sx, sy) in enumerate(SIGN_AT):
+        for i, (sx, sy) in enumerate(SIGN_AT if effect else PLUS_AT):
             if f == SPLASH_FRAMES - 1 and i == 2:
                 continue
             for y, r in enumerate(rows):
@@ -471,6 +494,30 @@ def solid(im):
     return {(x, y): px[x, y][:3] for y in range(im.height) for x in range(im.width) if px[x, y][3]}
 
 
+def measure_flask(rows):
+    """The bottle read back from the sheet, frame by frame along its own axis: the same belly, as long, as wide, the neck as thick."""
+    ring = set(outlined({(x, y): 1 for x in range(-8, 8) for y in range(-8, 8) if math.hypot(x + 0.5, y + 0.5) <= FLASK_R}))
+    lines = []
+    for e, name in enumerate(SPLASHES):
+        off, long, wide, neck, thick, count, far = [], [], [], [], [], [], 0.0
+        for f, im in enumerate(rows[e]):
+            (c, s), (bx, by) = flask_axis(f)
+            uv = {(x - bx, y - by): ((x - bx + 0.5) * c + (y - by + 0.5) * s, -(x - bx + 0.5) * s + (y - by + 0.5) * c) for x, y in solid(im)}
+            off.append(len(ring - set(uv)) + sum(1 for q, (u, _) in uv.items() if u <= 0 and q not in ring))
+            out = [t for q, t in uv.items() if q not in ring]
+            long.append(max(u for u, _ in uv.values()) - min(u for u, _ in uv.values()) + 1)
+            wide.append(max(v for _, v in uv.values()) - min(v for _, v in uv.values()) + 1)
+            thick.append(max(v for _, v in out) - min(v for _, v in out) + 1)
+            neck.append(len(out))
+            count.append(len(uv))
+            far = max(far, math.hypot(sum(x for x, _ in uv) / len(uv) + bx - 7.5, sum(y for _, y in uv) / len(uv) + by - 7.5))
+        lines.append(f"flask {name}: belly px (of {len(ring)}) that differ by frame {off}; upright / leaning: along the axis {long[0]:.1f} / {long[1]:.1f} px, "
+                     f"across {wide[0]:.1f} / {wide[1]:.1f}, the neck {thick[0]:.1f} / {thick[1]:.1f} wide and {neck[0]} / {neck[1]} px, "
+                     f"opaque {count[0]} / {count[1]}; the middle at most {far:.1f} px from the cell's")
+        assert max(off) == 0 and all(max(q) - min(q) <= 1 for q in (long, wide, thick)), lines[-1]
+    return lines
+
+
 def measure(sheets):
     lines = ["fable-shots measure (src/build.py)"]
     n = [len(solid(im)) for im in sheets["arrow_f01"][0]]
@@ -500,14 +547,7 @@ def measure(sheets):
                     if ch != "." and s.get((m + x - 3, m + y - 3)) != rgba(PAL[ch])[:3]:
                         off += 1
     lines.append(f"bolt: core px that differ over {DIRS * BOLT_FRAMES} cells: {off}")
-    for e, name in enumerate(SPLASHES):
-        counts = [len(solid(im)) for im in sheets["flask_f01"][e]]
-        mids = []
-        for im in sheets["flask_f01"][e]:
-            s = solid(im)
-            mids.append((sum(x for x, _ in s) / len(s) - 7.5, sum(y for _, y in s) / len(s) - 7.5))
-        far = max(math.hypot(*q) for q in mids)
-        lines.append(f"flask {name}: opaque px by frame {counts}, the middle never more than {far:.1f} px from the cell's")
+    lines += measure_flask(sheets["flask_f01"])
     for e, name in enumerate(SPLASHES):
         reach = [max((math.hypot(x - SPLASH_HALF, y - SPLASH_HALF) for x, y in solid(im)), default=0) for im in sheets["splash_f01"][e]]
         lines.append(f"splash {name}: the farthest px by frame {[round(r, 1) for r in reach]} (the splash radius 24)")
