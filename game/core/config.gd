@@ -1653,7 +1653,7 @@ const BOSS2: Dictionary[String, float] = {
 ## open floor of its room spread_min_px .. spread_max_px from its target and at least gap_px from each other; `telegraph` ticks later each
 ## hits every player up inside for `damage` and leaves a corruption pool (the bloated row's numbers: pool_*). It stands cast_ticks of that
 ## (throw_tick: its picture lets go), then glides on while they fall.
-## cross: four beams from its feet, length_px long and half_width_px to each side of their line, + the first time of a fight and x the next,
+## cross: four beams from its body, length_px long and half_width_px to each side of their line, + the first time of a fight and x the next,
 ## in turn; walls and standing pillars stop a beam; show_ticks: the light stays drawn after the hit. Not picked when its target is out of reach.
 ## slam: every player up within radius_px of its feet, nothing between.
 const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
