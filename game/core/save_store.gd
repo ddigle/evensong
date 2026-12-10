@@ -4,7 +4,7 @@ extends RefCounted
 ##   <root>/worlds/<name>.evw         a world (core/world_save.gd), the host's (offline = hosting alone)
 ##   <root>/characters/<name>.json    a character (core/character_save.gd), each player's own, several per device
 ## next to each: <file>.bak (the save before the last one) and, only while a save is being written or after a crash in the middle
-## of one, <file>.tmp.
+## of one, <file>.tmp; and then also <root>/<files>.saving (the note, below).
 ##
 ## The root has no default here (a test cannot fall through to the human's folder): Main gives `--save-dir=<dir>` or
 ## Config.SAVE_DIR_DEFAULT ("user://saves": with the project's custom user dir, %APPDATA%\Evensong\saves on Windows, README "M13a").
@@ -13,11 +13,19 @@ extends RefCounted
 ## letter or digit, never a Windows device name (con, nul, com1 ...): a name is the file's name, so it can hold no folder, no dot and no
 ## character a file system treats differently. Case-insensitive because Windows' file names are.
 ##
-## Writing (write_atomic): the whole file goes to <file>.tmp first (written, closed, read back and compared byte for byte); then the
-## file there becomes <file>.bak (the old backup removed first) and <file>.tmp becomes <file>. Every moment between leaves a file that
-## loads: before the rename the old file is whole; between the two renames <file> is missing and <file>.tmp is whole (the loaders try
+## Writing one file: the whole file goes to <file>.tmp first (stage: written, closed, read back and compared byte for byte); then the
+## file there becomes <file>.bak (the old backup removed first) and <file>.tmp becomes <file> (place). Every moment between leaves a file
+## that loads: before the rename the old file is whole; between the two renames <file> is missing and <file>.tmp is whole (the loaders try
 ## <file>, then <file>.tmp, then <file>.bak: candidates()). A file that did not load (Main loaded the backup) is not rotated into the
 ## backup (`rotate` false): the good backup stays until a good file replaces the broken one.
+##
+## Writing a world and its player's character (write_together): things move between the two (a chest, the pockets), so they are ONE save, or
+## what was put into a chest since would be in neither file, or in both. Both are staged, then the note <root>/<files>.saving says so (each
+## file's md5; written as .tmp and renamed: that one rename is the moment the save counts), then both are placed and the note goes. Cut off
+## before the note, the old pair stands (a .tmp beside its file is not read). Cut off after it, or a file held by another program: finish()
+## places the rest, before the next save and before anything the note names is opened or deleted, also when only one of the two is (the
+## character goes to another world, or to a friend's). It places only what the note's md5s name: if another build wrote either file since,
+## the note is void and nothing moves.
 
 const WORLDS_DIR: String = "worlds"
 const CHARACTERS_DIR: String = "characters"
@@ -31,9 +39,39 @@ const BROKEN_EXT: String = ".broken"
 const RESERVED: PackedStringArray = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
 	"com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"]
 const NAME_CHARS: String = "abcdefghijklmnopqrstuvwxyz0123456789_-"
+## The note of a save whose files are not all in place (the class comment): its name's end, what joins the names in it, its first line, and
+## the most bytes it may have.
+const NOTE_EXT: String = ".saving"
+const NOTE_JOIN: String = "+"
+const NOTE_HEAD: String = "evensong saving 1"
+const NOTE_MAX_BYTES: int = 1024
+## _md5_of: the file is there and cannot be opened now.
+const HELD: String = "held"
 
 ## The root folder (a user:// or absolute path).
 var root: String = ""
+## Why the last write_together could not put every file in place yet ("" = it did). The save counts all the same (finish()).
+var unplaced: String = ""
+
+
+## One file of a save (write_together): `rotate` as in place().
+class Part:
+	extends RefCounted
+	var path: String = ""
+	var bytes: PackedByteArray = []
+	var md5: String = ""
+	var rotate: bool = true
+
+	func _init(p_path: String, p_md5: String, p_rotate: bool) -> void:
+		path = p_path
+		md5 = p_md5
+		rotate = p_rotate
+
+
+static func part(path: String, bytes: PackedByteArray, rotate: bool = true) -> Part:
+	var p: Part = Part.new(path, WorldSnapshot.md5(bytes).hex_encode(), rotate)
+	p.bytes = bytes
+	return p
 
 
 func _init(p_root: String) -> void:
@@ -156,9 +194,15 @@ static func read_bytes(path: String, limit: int) -> PackedByteArray:
 	return out
 
 
-## Writes `bytes` to `path` the safe way (the class comment). `rotate`: the file there becomes the backup (false: it is replaced and
-## the backup stays). Returns "" or why it failed (then the files there are as they were, but for a stray .tmp).
+## Writes `bytes` to `path` alone, the safe way (stage, place; `rotate` as in place()). Returns "" or why it failed. The game writes through
+## write_together.
 static func write_atomic(path: String, bytes: PackedByteArray, rotate: bool = true) -> String:
+	var err: String = stage(path, bytes)
+	return err if not err.is_empty() else place(path, rotate)
+
+
+## `bytes` whole in <path>.tmp (its folder made), read back. Returns "" or why not (the file and its backup are as they were).
+static func stage(path: String, bytes: PackedByteArray) -> String:
 	var dir: String = path.get_base_dir()
 	if not DirAccess.dir_exists_absolute(dir):
 		var made: Error = DirAccess.make_dir_recursive_absolute(dir)
@@ -177,24 +221,156 @@ static func write_atomic(path: String, bytes: PackedByteArray, rotate: bool = tr
 	var back: PackedByteArray = read_bytes(tmp, bytes.size() + 1)
 	if back != bytes:
 		return "%s reads back differently (%d of %d bytes)" % [tmp, back.size(), bytes.size()]
+	return ""
+
+
+## <path>.tmp becomes the file. `rotate`: the file there becomes the backup (false: it is replaced and the backup stays). Returns "" or why
+## not: then the .tmp is still whole and so is the file or the backup (the older backup may be gone); doing it again goes on from there.
+static func place(path: String, rotate: bool) -> String:
 	var bak: String = path + BAK_EXT
 	if FileAccess.file_exists(path):
 		if rotate:
-			if FileAccess.file_exists(bak):
-				var gone: Error = DirAccess.remove_absolute(bak)
-				if gone != OK:
-					return "cannot remove the old backup %s (error %d)" % [bak, gone]
-			var moved: Error = DirAccess.rename_absolute(path, bak)
+			var gone: Error = _removed(bak)
+			if gone != OK:
+				return "cannot remove the old backup %s (error %d)" % [bak, gone]
+			var moved: Error = _moved(path, bak)
 			if moved != OK:
 				return "cannot keep %s as the backup (error %d)" % [path, moved]
 		else:
-			var removed: Error = DirAccess.remove_absolute(path)
+			var removed: Error = _removed(path)
 			if removed != OK:
 				return "cannot replace %s (error %d)" % [path, removed]
-	var done: Error = DirAccess.rename_absolute(tmp, path)
+	var done: Error = _moved(path + TMP_EXT, path)
 	if done != OK:
-		return "cannot rename %s to %s (error %d)" % [tmp, path, done]
+		return "cannot rename %s to %s (error %d)" % [path + TMP_EXT, path, done]
 	return ""
+
+
+## Writes `parts` (a world and a character, or one of them) as one save (the class comment). Returns "" once it counts (`unplaced`: a file
+## another program holds is put in place later), or why it does not: then what loads is the save before it.
+func write_together(parts: Array[Part]) -> String:
+	unplaced = ""
+	var paths: PackedStringArray = []
+	var names: PackedStringArray = []
+	var lines: PackedStringArray = [NOTE_HEAD]
+	for p: Part in parts:
+		paths.append(p.path)
+		names.append(p.path.get_file())
+		lines.append("%s/%s %s %d" % [p.path.get_base_dir().get_file(), p.path.get_file(), p.md5, 1 if p.rotate else 0])
+	var err: String = finish(paths)
+	if not err.is_empty():
+		return "the save before this one is not in place yet: " + err  # never staged over: its .tmp may be the only whole copy
+	var note: String = root.path_join(NOTE_JOIN.join(names) + NOTE_EXT)
+	for p: Part in parts:
+		if err.is_empty():
+			err = stage(p.path, p.bytes)
+	if err.is_empty():
+		err = stage(note, "\n".join(lines).to_ascii_buffer())
+	if err.is_empty() and _moved(note + TMP_EXT, note) != OK:
+		err = "cannot rename %s" % (note + TMP_EXT)
+	if not err.is_empty():
+		paths.append(note)
+		for path: String in paths:
+			_removed(path + TMP_EXT)
+		return err
+	unplaced = _finish_note(note)
+	return ""
+
+
+## Puts in place what a save of any of `paths` left when it was cut off or a file was held (the class comment). Returns "" (nothing is left
+## to do) or why it cannot be done now.
+func finish(paths: PackedStringArray) -> String:
+	if not DirAccess.dir_exists_absolute(root):
+		return ""
+	for file: String in DirAccess.get_files_at(root):
+		if not file.ends_with(NOTE_EXT):
+			continue
+		var names: PackedStringArray = file.trim_suffix(NOTE_EXT).split(NOTE_JOIN)
+		for path: String in paths:
+			if names.has(path.get_file()):
+				var err: String = _finish_note(root.path_join(file))
+				if not err.is_empty():
+					return err
+				print("EVENSONG_SAVE finished what a save left: %s" % file)
+				break
+	return ""
+
+
+func _finish_note(note: String) -> String:
+	if _md5_of(note) == HELD:
+		return "cannot open %s" % note
+	var parts: Array[Part] = _read_note(read_bytes(note, NOTE_MAX_BYTES))
+	var whole: bool = not parts.is_empty()  # no note at all (the power went while it was written): void
+	var waiting: Array[Part] = []
+	for p: Part in parts:
+		var staged: String = _md5_of(p.path + TMP_EXT)
+		var there: String = _md5_of(p.path) if staged != p.md5 else ""
+		if staged == HELD or there == HELD:
+			return "cannot open %s" % (p.path + TMP_EXT if staged == HELD else p.path)
+		if staged == p.md5:
+			waiting.append(p)
+		elif there != p.md5:
+			whole = false
+	if whole:
+		for p: Part in waiting:
+			var err: String = place(p.path, p.rotate)
+			if not err.is_empty():
+				return err
+	var gone: Error = _removed(note)
+	return "" if gone == OK else "cannot remove %s (error %d)" % [note, gone]
+
+
+## The files a note's `bytes` name (none: it is no note).
+func _read_note(bytes: PackedByteArray) -> Array[Part]:
+	var none: Array[Part] = []
+	var out: Array[Part] = []
+	var lines: PackedStringArray = bytes.get_string_from_ascii().split("\n")
+	if lines[0] != NOTE_HEAD:
+		return none
+	for i: int in range(1, lines.size()):
+		var words: PackedStringArray = lines[i].split(" ")
+		var path: String = root.path_join(words[0])
+		var save_name: String = path.get_file().get_basename()
+		if words.size() != 3 or not name_refusal(save_name).is_empty() or (path != world_path(save_name) and path != character_path(save_name)):
+			return none
+		out.append(Part.new(path, words[1], words[2] == "1"))
+	return out
+
+
+## The md5 of file `path`: "" when there is none, HELD when it cannot be opened now.
+static func _md5_of(path: String) -> String:
+	if not FileAccess.file_exists(path):
+		return ""
+	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return HELD
+	f.close()
+	return FileAccess.get_md5(path)
+
+
+## Renames `from` to `to`, trying again for a moment when another program (a virus scanner, a backup) holds it (Config.SAVE_TRIES).
+static func _moved(from: String, to: String) -> Error:
+	var err: Error = DirAccess.rename_absolute(from, to)
+	for i: int in Config.SAVE_TRIES - 1:
+		if err == OK:
+			break
+		OS.delay_msec(Config.SAVE_TRY_WAIT_MS)
+		err = DirAccess.rename_absolute(from, to)
+	return err
+
+
+## Removes file `path` (OK when there is none), trying again like _moved.
+static func _removed(path: String) -> Error:
+	var err: Error = OK
+	for i: int in Config.SAVE_TRIES:
+		if not FileAccess.file_exists(path):
+			return OK
+		if i > 0:
+			OS.delay_msec(Config.SAVE_TRY_WAIT_MS)
+		err = DirAccess.remove_absolute(path)
+		if err == OK:
+			break
+	return err
 
 
 ## The folder as the human finds it (user:// made absolute).

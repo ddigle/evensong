@@ -1746,6 +1746,10 @@ const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "si
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open
 ## character every this many ticks of play (5 minutes at NET_TICK_RATE 60). 0 = only on quit and the key.
 const SAVE_AUTOSAVE_TICKS: int = 5 * 60 * 60
+## PROVISIONAL (not in the docs): a save's rename that another program blocks is tried this often, this far apart (80 ms in all: the game
+## stands still meanwhile). A file still held then is put in place at the next save or start (SaveStore.finish).
+const SAVE_TRIES: int = 5
+const SAVE_TRY_WAIT_MS: int = 20
 
 # --- PROVISIONAL, M13b (saving in sessions: the host's world, each client's character, the class rule) --------------------------
 ## PROVISIONAL (● game-concept §12 R54 "호스트가 월드를 저장"; when is not in the docs): a session host writes its open world (and its own

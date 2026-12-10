@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	await _check_play_on()
 	await _check_altar_restore()
 	await _check_guard()
+	await _check_pair()
 	await _check_collection_carry()
 	await _check_cut_write()
 	await _check_down_quit()
@@ -468,26 +469,128 @@ func _check_altar_restore() -> void:
 
 
 ## Never a file its own reader refuses: a sim in a state the world file cannot hold (a heretic at NaN) or a stack no character file may
-## have (money past its stack) is not written, the files there are kept (not rotated into the backup), the error logged.
+## have (money past its stack) is not written, the files there are kept (not rotated into the backup), the error logged. The world and the
+## character are one save: when one is refused the other is not written either.
 func _check_guard() -> void:
 	var a: Main = await _open(["--world=guard", "--character=guardian", "--class=paladin"])
 	var world_before: PackedByteArray = FileAccess.get_file_as_bytes(_world_file("guard"))
+	var character_before: PackedByteArray = FileAccess.get_file_as_bytes(_character_file("guardian"))
+	a.player.inventory.add(&"stone_a", 1)
 	var surface: Arena = a.arenas[Config.MAP_SURFACE]
 	var h: HereticSim = surface.spawn_heretic(Arena.spawn_feet(surface.spawn_cells[0]))
 	h.pos = Vector2(NAN, 0.0)
 	check(not a.save_now("key"), "a world its reader would refuse is not written")
 	check_eq(FileAccess.get_file_as_bytes(_world_file("guard")), world_before, "the world file there is kept")
 	check(not FileAccess.file_exists(_world_file("guard") + ".bak"), "and not rotated into the backup")
+	check_eq(FileAccess.get_file_as_bytes(_character_file("guardian")), character_before, "nor is its character written without it")
 	surface.heretics.erase(h)
-	var character_before: PackedByteArray = FileAccess.get_file_as_bytes(_character_file("guardian"))
+	_step(a, 1)
 	a.player.inventory.slots[5] = ItemStack.new(ItemDB.MONEY, Config.STACK_MONEY + 1, ItemDB.Grade.NONE)
 	check(not a.save_now("key"), "a character its reader would refuse is not written")
 	check_eq(FileAccess.get_file_as_bytes(_character_file("guardian")), character_before, "the character file there is kept")
-	check(WorldSave.load_from(_world_file("guard")).ticks == 0 and FileAccess.file_exists(_world_file("guard") + ".bak"),
-		"the world (now whole) was written beside it, the good file kept as the backup")
+	check(FileAccess.get_file_as_bytes(_world_file("guard")) == world_before and not FileAccess.file_exists(_world_file("guard") + ".bak"),
+		"nor is the world (now whole) written without it")
 	a.player.inventory.slots[5] = null
 	_quit(a)
-	check(CharacterSave.load_from(_character_file("guardian")).ok(), "once it is whole again the quit writes it")
+	check(_held(_character_file("guardian"), &"stone_a") == 1 and WorldSave.load_from(_world_file("guard")).ticks == 1,
+		"once both are whole again the quit writes both")
+
+
+## The audit's case: a haul goes from the pockets into a chest, then the player leaves while one of the two files cannot be written. Before, the
+## other was written alone: the haul was in neither file (or in both). Now the game stays, says so and asks; nothing moves until both can.
+func _check_pair() -> void:
+	var args: Array = ["--world=pairw", "--character=pairc", "--class=miner"]
+	var w: String = _world_file("pairw")
+	var c: String = _character_file("pairc")
+	var m: Main = await _open(args)
+	var chest_at: Vector2i = m.world.data.altar_rect.position + Vector2i(-6, 8)
+	for x: int in Config.CHEST_FOOTPRINT.x:
+		m.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, chest_at + Vector2i(x, 0), WorldData.PLACEABLE_CHEST))
+	m.player.inventory.add(&"stone_a", 60)
+	check(m.save_now("key"), "the haul in the pockets is saved")
+	for slot: int in Config.INVENTORY_SLOTS:
+		if m.player.inventory.stack_at(slot) != null and m.player.inventory.stack_at(slot).id == &"stone_a":
+			m.player.inventory.remove(slot, 60)
+	m.world.data.chest_at(chest_at).slots[0] = ItemStack.new(&"stone_a", 60, ItemDB.Grade.NONE)
+	var menu: PauseMenu = m.pause_menu
+	var unsaved: Control = menu.find_child("Unsaved", true, false) as Control
+	for blocked: String in [w, c] as Array[String]:
+		SaveWorldTest._write((blocked + SaveStore.TMP_EXT).path_join("x"), PackedByteArray([1]))  # it cannot be written
+		m.to_title()
+		check(m.is_inside_tree() and menu.is_open() and unsaved.visible and m.get_tree().paused, "%s: the game stays and asks" % blocked.get_file())
+		check(_held(c, &"stone_a") == 60 and _chest_held(w, chest_at) == 0, "both files are the save before (the haul once)")
+		(menu.find_child("Stay", true, false) as Button).pressed.emit()
+		check(menu.is_open() and not unsaved.visible, "돌아가기: the pause menu")
+		menu.close()
+		m.request_close()
+		check(m.is_inside_tree() and unsaved.visible, "the window's close button asks too")
+		var esc: InputEventAction = InputEventAction.new()
+		esc.action = &"ui_cancel"
+		esc.pressed = true
+		menu._unhandled_input(esc)
+		check(not m._closing and not unsaved.visible, "Esc: back, and the next press asks again")
+		menu.close()
+		SaveWorldTest._remove_dir(blocked + SaveStore.TMP_EXT)
+	# 다시 저장하고 나가기 and 저장하지 않고 나가기 (the runner's scene stays: `left` stands for leaving).
+	SaveWorldTest._write((w + SaveStore.TMP_EXT).path_join("x"), PackedByteArray([1]))
+	var left: Array[bool] = []
+	var leave: Callable = func(self_call: Callable) -> void:
+		if m._saved_to_leave("quit", self_call.bind(self_call)):
+			left.append(m._quit_saved)
+	leave.call(leave)
+	(menu.find_child("Retry", true, false) as Button).pressed.emit()
+	check(unsaved.visible and left.is_empty(), "다시: still blocked, asked again")
+	(menu.find_child("LeaveUnsaved", true, false) as Button).pressed.emit()
+	check_eq(left, [false] as Array[bool], "저장하지 않고 나가기: it leaves")
+	m._leave_anyway = false
+	SaveWorldTest._remove_dir(w + SaveStore.TMP_EXT)
+	leave.call(leave)
+	check_eq(left, [false, true] as Array[bool], "the way free: saved and left")
+	menu.close()
+	_quit(m)
+	check(_held(c, &"stone_a") == 0 and _chest_held(w, chest_at) == 60, "both files are new: the haul is in the chest, once")
+	# A client whose session ended has no game to go back to: asked too, without 돌아가기.
+	var guest: Main = await _open(["--character=pairg", "--class=miner"])
+	guest.net.role = NetSession.Role.CLIENT
+	guest.net.over = true
+	SaveWorldTest._write((_character_file("pairg") + SaveStore.TMP_EXT).path_join("x"), PackedByteArray([1]))
+	guest._on_net_ended("left", NetSession.EXIT_OK)
+	check(guest.pause_menu.is_open() and (guest.pause_menu.find_child("Unsaved", true, false) as Control).visible and guest.get_tree().paused
+		and not (guest.pause_menu.find_child("Stay", true, false) as Button).visible, "a client that left and cannot write its character is asked")
+	SaveWorldTest._remove_dir(_character_file("pairg") + SaveStore.TMP_EXT)
+	guest.pause_menu.close()
+	_quit(guest)
+	# Another program holds the world as the player quits (here something stands where its backup goes): the save waits whole beside it. Opening it
+	# meanwhile is refused; the character going to another world brings both into place.
+	var again: Main = await _open(args)
+	again.world.data.chest_at(chest_at).slots[0] = null
+	again.player.inventory.add(&"stone_a", 60)
+	DirAccess.remove_absolute(w + SaveStore.BAK_EXT)
+	SaveWorldTest._write((w + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
+	_quit(again)
+	var refused: Main = await _open(args)
+	check(refused.player == null, "while it is held the older files do not open in its place")
+	_quit(refused)
+	SaveWorldTest._remove_dir(w + SaveStore.BAK_EXT)
+	var other: Main = await _open(["--world=pairother", "--character=pairc"])
+	check_eq(other.player.inventory.count_of(&"stone_a"), 60, "the character has the haul in another world")
+	_quit(other)
+	check_eq(_chest_held(w, chest_at), 0, "and the first world's chest does not")
+	# An older build cut off between its renames (no file, a whole .tmp): it becomes the file at once, so the next save has nothing to write over.
+	DirAccess.remove_absolute(w + SaveStore.BAK_EXT)
+	DirAccess.rename_absolute(w, w + SaveStore.TMP_EXT)
+	var cut: Main = await _open(args)
+	check(cut.loaded != null and FileAccess.file_exists(w) and not FileAccess.file_exists(w + SaveStore.TMP_EXT), "a lone whole .tmp is put in place on opening")
+	_quit(cut)
+
+
+## How many stones the chest at `at` in world file `path` holds (-1: it does not load).
+static func _chest_held(path: String, at: Vector2i) -> int:
+	var s: WorldSave.Saved = WorldSave.load_from(path)
+	if not s.ok():
+		return -1
+	var st: ItemStack = s.maps[Config.MAP_SURFACE].chest_at(at).slots[0]
+	return st.count if st != null else 0
 
 
 ## M13 review (● game-concept §4 "월드마다 독립, 새 월드 = 새 컬렉션"): a veteran character (its file has seen the whole hide and the rare

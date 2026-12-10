@@ -556,13 +556,20 @@ func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 
 
 func _delete_character(save_name: String) -> void:
-	SaveStore.remove(store.character_path(save_name))
+	_remove(store.character_path(save_name))
 	_fill_characters()
 
 
 func _delete_world(save_name: String) -> void:
-	SaveStore.remove(store.world_path(save_name))
+	_remove(store.world_path(save_name))
 	_fill_worlds()
+
+
+## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays
+## and must not miss it). When that cannot be done now nothing goes.
+func _remove(path: String) -> void:
+	if store.finish([path]).is_empty():
+		SaveStore.remove(path)
 
 
 # --- choices ----------------------------------------------------------------------------------------------------------------------

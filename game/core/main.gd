@@ -262,6 +262,8 @@ var _progress_seen: int = -1
 var _relics_seen: int = -1
 var _owns_close: bool = false
 var _closing: bool = false
+## The player was told that the save failed and leaves all the same (leave_unsaved).
+var _leave_anyway: bool = false
 var _ticks_run: int = 0
 ## 2-3 (offline; a session keeps none until 2-4): the surface's clock (● gameplay-design §3.1 R70 day and night): stepped every tick of
 ## play before the combat (the arenas read its night), it drives the surface's light (Lighting.show_daylight) and the HUD's mark; the world
@@ -3554,19 +3556,25 @@ func _on_net_ended(reason: String, code: int) -> void:
 	var playing_on: bool = options.net_out.is_empty() and code == NetSession.EXIT_FAILED and reason == "lost the host" and player != null \
 		and not _closing
 	_left_save_due = false  # the end's write below covers it
-	if _started and (net.is_host() or _character_live):
-		# M13b: what this machine owns, now: the host its world (and character), a client its character as the host last sent it
-		# (Config.SAVE_CLIENT_ON_HOST_LOST). A refused or failed join was never live: nothing is written.
-		var why: String = "host_lost" if reason == "lost the host" else ("left" if reason == "left" else "ended")
-		if why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST:
-			save_now(why)
-		if not playing_on:
-			_quit_saved = true  # the quit right after writes nothing more
+	# M13b: what this machine owns, now: the host its world (and character), a client its character as the host last sent it
+	# (Config.SAVE_CLIENT_ON_HOST_LOST). A refused or failed join was never live: nothing is written.
+	var why: String = "host_lost" if reason == "lost the host" else ("left" if reason == "left" else "ended")
+	var writes: bool = _started and (net.is_host() or _character_live) and (why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST)
 	if playing_on:
+		var saved: bool = writes and save_now(why)
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
 		if from_title and pause_menu != null:
-			pause_menu.open_lost()  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+		return
+	_quit_saved = _quit_saved or not writes
+	_leave_ended(why, reason, code)
+
+
+## The session is over: this machine's part of it is written, then the game goes back to the start menu or quits. When the write fails the
+## player is asked first (_saved_to_leave), and 다시 comes back here.
+func _leave_ended(why: String, reason: String, code: int) -> void:
+	if not _saved_to_leave(why, _leave_ended.bind(why, reason, code)):
 		return
 	if from_title and not _closing:
 		to_title(RoomText.ended(net, reason, code))  # 2-4: a session started from the menu ends there, with the reason
@@ -3583,8 +3591,9 @@ func _on_client_left(_slot: int) -> void:
 
 ## M13 review: the window's close button (NOTIFICATION_WM_CLOSE_REQUEST on the game's own main scene; a test's --test-close-after). A client in
 ## a session leaves its host first (SessionClient.begin_leave: every request it sent is the host's before its character is written; the
-## session's end writes it and quits, _on_net_ended). Offline and on a host a downed player dies first (die_if_down), then the game quits
-## (_exit_tree writes). A second press while leaving quits at once (_exit_tree writes what there is).
+## session's end writes it and quits, _on_net_ended). Offline and on a host a downed player dies first (die_if_down), then the files are
+## written and the game quits; when they cannot be written the player is asked (_saved_to_leave). A second press while leaving or asked quits
+## at once (_exit_tree writes what there is).
 func request_close() -> void:
 	if _closing:
 		get_tree().quit()
@@ -3593,12 +3602,43 @@ func request_close() -> void:
 	print("EVENSONG_SAVE close requested role=%s" % NetSession.ROLE_NAMES[net.role])
 	if net.client != null and net.role == NetSession.Role.CLIENT and not net.over and net.client.begin_leave("window"):
 		return
+	_close_now()
+
+
+func _close_now() -> void:
 	die_if_down()
-	get_tree().quit()
+	if _saved_to_leave("quit", _close_now):
+		get_tree().quit()
 
 
-## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). Leaving the tree writes the
-## files (_exit_tree), after a downed player dies as a closed window would have it (die_if_down). 2-4: a host too (its clients lose the
+## The files are written while the game is still on screen, before it is left. True: go on (written, nothing to write, or the player leaves all
+## the same). False: they could not be written; the pause menu says so and asks (PauseMenu.open_unsaved): `again` tries once more,
+## leave_unsaved leaves, and while there is a game left to play (not a session that ended) it can also go on. A run nobody watches (a bot, a
+## test's flags) is not asked: it leaves, and _exit_tree tries once more.
+func _saved_to_leave(why: String, again: Callable) -> bool:
+	if _quit_saved or _leave_anyway or not _has_saves():
+		return true
+	_quit_saved = save_now(why)
+	var o: CliOptions = CliOptions.current()
+	if _quit_saved or pause_menu == null or not o.bot.is_empty() or not o.net_out.is_empty() or o.test_close_after > 0:
+		return true
+	pause_menu.open_unsaved(again)
+	return false
+
+
+## The pause menu's 저장하지 않고 나가기: `leave` goes through (_exit_tree still tries once more).
+func leave_unsaved(leave: Callable) -> void:
+	_leave_anyway = true
+	leave.call()
+
+
+## The player goes on playing after a save on leaving failed.
+func stay() -> void:
+	_closing = false
+
+
+## 2-2 (the pause menu's 저장하고 첫 화면으로): back to the start menu, which shows `why` ("" = nothing went wrong). The files are written first
+## (_saved_to_leave), after a downed player dies as a closed window would have it (die_if_down). 2-4: a host too (its clients lose the
 ## connection: the pause menu asked); a client leaves its host first as request_close does, or gives up a join (JoinCover's 취소), and the
 ## session's end comes back here (_on_net_ended).
 func to_title(why: String = "") -> void:
@@ -3606,10 +3646,12 @@ func to_title(why: String = "") -> void:
 		if not net.client.begin_leave("menu"):
 			net.end_session("left", NetSession.EXIT_OK)
 		return
+	die_if_down()
+	if not _saved_to_leave("quit", to_title.bind(why)):
+		return
 	TitleMenu.last_error = why
 	if _started:
 		TitleMenu.attempt = null  # it was played: the menu opens on its first screen, not on the room or the address
-	die_if_down()
 	get_tree().paused = false
 	if _owns_close:
 		get_tree().set_auto_accept_quit(true)
@@ -3662,6 +3704,8 @@ func open_saves(flags: CliOptions) -> bool:
 	autosave_ticks = flags.test_autosave_ticks if flags.test_autosave_ticks > 0 else Config.SAVE_AUTOSAVE_TICKS
 	print("EVENSONG_SAVE folder=%s writes=%s autosave=%d" % [saves.shown_root(), "on" if save_writes else "off (--no-save)",
 		autosave_ticks])
+	if save_writes and not _finish_saves():
+		return false
 	if not world_name.is_empty():
 		var path: String = saves.world_path(world_name)
 		var cut_off: bool = false
@@ -3677,8 +3721,10 @@ func open_saves(flags: CliOptions) -> bool:
 			if flags.seed_given and flags.world_seed != s.world_seed:
 				return _refuse_start("world %s has seed %d: --seed=%d conflicts (a world keeps its seed)" % [world_name, s.world_seed,
 					flags.world_seed], 2)
+			if not _place_loaded(path, s.path):
+				return false
 			loaded = s
-			_rotate_world = s.path == path  # loaded from its backup: the broken file is not kept as the backup
+			_rotate_world = s.path != path + SaveStore.BAK_EXT  # loaded from its backup: the broken file is not kept as the backup
 			print("EVENSONG_SAVE world loaded name=%s file=%s %s hash=%s dungeon=%s%s" % [world_name, s.path.get_file(), s.describe(),
 				s.hashes[Config.MAP_SURFACE], s.hashes[Config.MAP_DUNGEON], "" if s.skipped.is_empty() else " (skipped %s)" % s.skipped])
 			if not s.fitted.is_empty():
@@ -3700,9 +3746,11 @@ func open_saves(flags: CliOptions) -> bool:
 			if not flags.class_id.is_empty() and flags.class_id != r.character.class_id:
 				return _refuse_start("character %s is %s %s (a class is fixed): --class=%s conflicts" % [character_name,
 					"an" if "aeiou".contains(r.character.class_id.left(1)) else "a", r.character.class_id, flags.class_id], 2)
+			if not _place_loaded(cpath, r.path):
+				return false
 			character = r.character
 			character.name = character_name
-			_rotate_character = r.path == cpath
+			_rotate_character = r.path != cpath + SaveStore.BAK_EXT
 			print("EVENSONG_SAVE character loaded name=%s file=%s %s%s" % [character_name, r.path.get_file(), character.describe(),
 				"" if r.skipped.is_empty() else " (skipped %s)" % r.skipped])
 			if not r.fitted.is_empty():
@@ -3713,6 +3761,30 @@ func open_saves(flags: CliOptions) -> bool:
 		else:
 			print("EVENSONG_SAVE character new name=%s class=%s" % [character_name, flags.class_id])
 	return true
+
+
+## A save of the open names that was cut off, or that another program blocked, is put in place before anything is read (SaveStore.finish: the
+## world and the character of one save). When that cannot be done now the start is refused: what would load is older, and saving it would
+## lose the newer one. Returns whether the start goes on.
+func _finish_saves() -> bool:
+	var paths: PackedStringArray = []
+	if not world_name.is_empty():
+		paths.append(saves.world_path(world_name))
+	if not character_name.is_empty():
+		paths.append(saves.character_path(character_name))
+	var err: String = saves.finish(paths)
+	return err.is_empty() or _refuse_start("the last save is not in place: %s" % err, Config.EXIT_SAVE_REFUSED,
+		"다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요.")
+
+
+## The file that loaded (`from`) is `path`'s .tmp (an older build cut off between its renames): it becomes the file now, or the next save would
+## write over the only copy. With --no-save it stays. Returns whether the start goes on.
+func _place_loaded(path: String, from: String) -> bool:
+	if not save_writes or from != path + SaveStore.TMP_EXT:
+		return true
+	var err: String = SaveStore.place(path, false)
+	return err.is_empty() or _refuse_start("the last save is not in place: %s" % err, Config.EXIT_SAVE_REFUSED,
+		"다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요.")
 
 
 ## M13 review: the only file of name `name` is a .tmp that does not load (`why`): the process died in the very first write, so nothing was
@@ -3730,13 +3802,14 @@ func _set_aside_cut_write(path: String, what: String, name: String, why: String)
 
 
 ## A start that cannot go on: logged, nothing is ever written, and the process quits with `code` (a test's Main only stops: `save_flags`).
-func _refuse_start(why: String, code: int) -> bool:
+## The start menu shows `shown` (none: `why`).
+func _refuse_start(why: String, code: int, shown: String = "") -> bool:
 	printerr("EVENSONG_SAVE error: %s" % why)
 	save_writes = false
 	if save_flags == null and is_inside_tree():
 		get_tree().quit(code)
 	elif from_title and is_inside_tree():
-		TitleMenu.last_error = "시작하지 못했습니다: %s" % why  # 2-2: back to the menu, which shows why
+		TitleMenu.last_error = "시작하지 못했습니다: %s" % (shown if not shown.is_empty() else why)  # 2-2: back to the menu, which shows why
 		get_tree().change_scene_to_file.call_deferred(TITLE_SCENE)
 	return false
 
@@ -3790,26 +3863,24 @@ func _write_new() -> void:
 		character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 		character.hair = player.character.hair_color  # 2-2
 		character.outfit = player.character.outfit_color
-	if not save_writes:
-		return
-	if not world_name.is_empty() and loaded == null:
-		_save_world("new")
-	if new_character:
-		_save_character("new")
+	if save_writes:
+		_save_files("new", not world_name.is_empty() and loaded == null, new_character)
 
 
-## Writes the open world and the open character now (`why`: quit, autosave, key, a test's; M13b: left, host_lost, ended). Returns whether
-## every file it wrote was written (false: nothing open, --no-save, or a write failed: logged, the files there as they were). M13b: in a
+## Whether this game writes anything (a started one with a name open, without --no-save).
+func _has_saves() -> bool:
+	return save_writes and _started and not (world_name.is_empty() and character_name.is_empty())
+
+
+## Writes the open world and the open character now (`why`: quit, autosave, key, a test's; M13b: left, host_lost, ended), both as one save
+## (_save_files). Returns whether it counts (false: nothing open, --no-save, or it failed: logged, the save before it stands). M13b: in a
 ## session the host writes its world (from its session's sims) and its own character; a client writes only its character, and only once
 ## the host's first inventory message came (_character_live); a client never writes a world (the flags refuse --world with --join).
 func save_now(why: String) -> bool:
-	if not save_writes or not _started or (world_name.is_empty() and character_name.is_empty()):
+	if not _has_saves():
 		return false
-	var ok: bool = true
-	if not world_name.is_empty() and net.role != NetSession.Role.CLIENT:
-		ok = _save_world(why) and ok
-	if not character_name.is_empty() and _character_live:
-		ok = _save_character(why) and ok
+	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
+		not character_name.is_empty() and _character_live)
 	_since_save = 0
 	if hud != null and why != "quit":
 		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
@@ -3840,8 +3911,41 @@ func capture_world() -> PackedByteArray:
 	return WorldSave.capture(live)
 
 
-func _save_world(why: String) -> bool:
+## Writes the open world and the open character as one save (SaveStore.write_together): what moved between the pockets and a chest is in both
+## files or in neither, so when one of the two cannot be written the other is not either.
+func _save_files(why: String, world_too: bool, character_too: bool) -> bool:
 	var t0: int = Time.get_ticks_usec()
+	var parts: Array[SaveStore.Part] = []
+	var what: PackedStringArray = []
+	if world_too:
+		parts.append(_world_part(why))
+		what.append("world " + world_name)
+	if character_too:
+		parts.append(_character_part(why))
+		what.append("character " + character_name)
+	if parts.has(null):
+		return false
+	if parts.is_empty():
+		return true
+	var err: String = saves.write_together(parts)
+	if not err.is_empty():
+		printerr("EVENSONG_SAVE error: %s not saved (%s): %s" % [" and ".join(what), why, err])
+		return false
+	if not saves.unplaced.is_empty():
+		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(what), saves.unplaced])
+	if world_too:
+		_rotate_world = true
+		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, parts[0].bytes.size(), world_ticks,
+			(Time.get_ticks_usec() - t0) / 1000.0])
+	if character_too:
+		_rotate_character = true
+		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(),
+			parts[-1].bytes.size()])
+	return true
+
+
+## The open world as its file, or null (logged) when its own reader would refuse it.
+func _world_part(why: String) -> SaveStore.Part:
 	var bytes: PackedByteArray = capture_world()
 	var back: WorldSave.Saved = WorldSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():
@@ -3849,20 +3953,14 @@ func _save_world(why: String) -> bool:
 		# have to fit (M13 review: this build writes only what it reads exactly): the files there are kept.
 		printerr("EVENSONG_SAVE error: world %s not saved (%s): the file would not load (%s); the files there are kept" % [world_name, why,
 			back.error if not back.ok() else "it would need fitting: " + "; ".join(back.fitted)])
-		return false
-	var err: String = SaveStore.write_atomic(saves.world_path(world_name), bytes, _rotate_world)
-	if not err.is_empty():
-		printerr("EVENSONG_SAVE error: world %s not saved (%s): %s" % [world_name, why, err])
-		return false
-	_rotate_world = true
-	print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, bytes.size(), world_ticks,
-		(Time.get_ticks_usec() - t0) / 1000.0])
-	return true
+		return null
+	return SaveStore.part(saves.world_path(world_name), bytes, _rotate_world)
 
 
-func _save_character(why: String) -> bool:
+## The open character as its file, or null (logged) like _world_part.
+func _character_part(why: String) -> SaveStore.Part:
 	if player == null or not is_instance_valid(player):
-		return false
+		return null
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
@@ -3871,14 +3969,8 @@ func _save_character(why: String) -> bool:
 	if not back.ok() or not back.fitted.is_empty():
 		printerr("EVENSONG_SAVE error: character %s not saved (%s): the file would not load (%s); the files there are kept" % [
 			character_name, why, back.error if not back.ok() else "it would need fitting: " + "; ".join(back.fitted)])
-		return false
-	var err: String = SaveStore.write_atomic(saves.character_path(character_name), bytes, _rotate_character)
-	if not err.is_empty():
-		printerr("EVENSONG_SAVE error: character %s not saved (%s): %s" % [character_name, why, err])
-		return false
-	_rotate_character = true
-	print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(), bytes.size()])
-	return true
+		return null
+	return SaveStore.part(saves.character_path(character_name), bytes, _rotate_character)
 
 
 ## M13b: a session tick. A client's player holds its character as the host has it from the host's first inventory message on: then a
@@ -3888,7 +3980,7 @@ func _tick_session_saves() -> void:
 	if net.client != null and not _character_live and net.client.inventories > 0:
 		_character_live = true
 		if not character_name.is_empty() and character == null and save_writes:
-			_save_character("new")
+			_save_files("new", false, true)
 	if _left_save_due:
 		_left_save_due = false
 		save_now("left")  # M13 review: once for every client that left since the last tick
@@ -3931,7 +4023,8 @@ func _tick_progress_saves() -> void:
 	_progress_seen = now
 
 
-## Quitting (the window closed, get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written once.
+## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
+## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
 	ArtStyle.locked = false
 	if _started and not _quit_saved:

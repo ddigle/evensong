@@ -147,6 +147,7 @@ func run() -> Array[String]:
 	_check_names()
 	_check_reader()
 	_check_store()
+	_check_pair()
 	var a: Rig = _rich()
 	a.step(PLAY_TICKS)
 	_stage_players(a)
@@ -438,6 +439,123 @@ func _check_store() -> void:
 	check_eq(SaveStore.names_in(_dir.path_join("store/worlds"), ".evw"), PackedStringArray(["only", "s"]),
 		"a world with only its backup left is listed, junk and bad names are not")
 	check_eq(SaveStore.read_bytes(path, 2), PackedByteArray(), "a file larger than the limit is not read")
+
+
+## A world and a character as one save (SaveStore.write_together): 60 stones went from the pockets into a chest since the save before. Cut off
+## before and after every step (both files' .tmp, the note, both files' renames), with and without backups and an earlier crash's stray .tmp,
+## and opened next by the world's or the character's name alone: the stones are there once, and the next save goes through.
+func _check_pair() -> void:
+	var rig: Rig = Rig.fresh(SEED)
+	var surface: WorldData = rig.maps[Config.MAP_SURFACE]
+	var at: Vector2i = surface.altar_rect.position + Vector2i(-6, 8)
+	for x: int in Config.CHEST_FOOTPRINT.x:
+		Rig.put(surface, [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at + Vector2i(x, 0), WorldData.PLACEABLE_CHEST)])
+	var hero: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	hero.class_id = "miner"
+	hero.stacks[3] = ItemStack.new(&"stone_a", 60, ItemDB.Grade.NONE)
+	var old_w: PackedByteArray = rig.capture()
+	var old_c: PackedByteArray = CharacterSave.encode(hero)
+	surface.chest_at(at).slots[0] = hero.stacks[3]
+	hero.stacks[3] = null
+	var new_w: PackedByteArray = rig.capture()
+	var new_c: PackedByteArray = CharacterSave.encode(hero)
+	rig.ticks += 1
+	var next_w: PackedByteArray = rig.capture()
+	var store: SaveStore = SaveStore.new(_dir.path_join("pair"))
+	var w: String = store.world_path("home")
+	var c: String = store.character_path("me")
+	var note: String = store.root.path_join("home.evw+me.json.saving")
+	var counts: Callable = func() -> Vector2i:
+		var sw: WorldSave.Saved = WorldSave.load_from(w)
+		var sc: CharacterSave.Result = CharacterSave.load_from(c)
+		if not sw.ok() or not sc.ok():
+			return Vector2i(-1, -1)
+		var chest: ItemStack = sw.maps[Config.MAP_SURFACE].chest_at(at).slots[0]
+		return Vector2i(sc.character.stacks[3].count if sc.character.stacks[3] != null else 0, chest.count if chest != null else 0)
+	var save: Callable = func(world: PackedByteArray, character: PackedByteArray) -> String:
+		return store.write_together([SaveStore.part(w, world), SaveStore.part(c, character)])
+	# A file that cannot be put in place (something stands where its backup goes, as when another program holds it): the save counts, waits
+	# whole, is not written over by the next one, and is there once the way is free.
+	check_eq(save.call(old_w, old_c), "", "the pair written (its folders made)")
+	check(not FileAccess.file_exists(note) and store.unplaced.is_empty(), "in place, no note left")
+	_write((w + ".bak").path_join("x"), old_c)
+	check_eq(save.call(new_w, new_c), "", "the world's renames blocked: the save counts all the same")
+	var note_bytes: PackedByteArray = _read(note)
+	check(not store.unplaced.is_empty() and not note_bytes.is_empty(), "its note waits: %s" % store.unplaced)
+	check_ne(save.call(next_w, new_c), "", "a save after it fails while it cannot be put in place")
+	check(_read(w + ".tmp") == new_w and _read(c + ".tmp") == new_c and _read(w) == old_w and _read(c) == old_c, "and touches nothing")
+	_remove_dir(w + ".bak")
+	check_eq(store.finish([c]), "", "the way free: put in place")
+	check_eq(counts.call(), Vector2i(0, 60), "both files are the new save")
+	# Every cut. The steps are write_together's own (the last state is compared with what it leaves).
+	var steps: Array[Callable] = [
+		func() -> void: _write(w + ".tmp", new_w.slice(0, new_w.size() / 2)),
+		func() -> void: _write(w + ".tmp", new_w),
+		func() -> void: _write(c + ".tmp", new_c.slice(0, new_c.size() / 2)),
+		func() -> void: _write(c + ".tmp", new_c),
+		func() -> void: _write(note + ".tmp", note_bytes.slice(0, 30)),
+		func() -> void: _write(note + ".tmp", note_bytes),
+		func() -> void: DirAccess.rename_absolute(note + ".tmp", note),
+		func() -> void: _drop(w + ".bak"),
+		func() -> void: DirAccess.rename_absolute(w, w + ".bak"),
+		func() -> void: DirAccess.rename_absolute(w + ".tmp", w),
+		func() -> void: _drop(c + ".bak"),
+		func() -> void: DirAccess.rename_absolute(c, c + ".bak"),
+		func() -> void: DirAccess.rename_absolute(c + ".tmp", c),
+		func() -> void: DirAccess.remove_absolute(note),
+	]
+	var counts_from: int = 7
+	var wrong: PackedStringArray = []
+	var states: int = 0
+	for backups: bool in [false, true]:
+		for stray: PackedByteArray in [PackedByteArray(), old_w.slice(0, 99), next_w]:
+			for cut: int in steps.size() + 1:
+				for path: String in [w, c] as Array[String]:
+					_remove_dir(store.root)
+					_write(w, old_w)
+					_write(c, old_c)
+					if backups:
+						_write(w + ".bak", old_w)
+						_write(c + ".bak", old_c)
+					if not stray.is_empty():
+						_write(w + ".tmp", stray)
+						_write(c + ".tmp", old_c.slice(0, 99))
+					for i: int in cut:
+						steps[i].call()
+					states += 1
+					var label: String = "cut after step %d, backups %s, stray %d, opened by %s" % [cut, backups, stray.size(), path.get_file()]
+					var want: Vector2i = Vector2i(0, 60) if cut >= counts_from else Vector2i(60, 0)
+					if store.finish([path]) != "" or counts.call() != want or FileAccess.file_exists(note):
+						wrong.append("%s: %s" % [label, counts.call()])
+					if cut >= counts_from and (_read(w) != new_w or _read(c) != new_c or _read(w + ".bak") != old_w or _read(c + ".bak") != old_c):
+						wrong.append("%s: not as a whole save leaves it" % label)
+					if save.call(next_w, new_c) != "" or counts.call() != Vector2i(0, 60) or _read(w) != next_w:
+						wrong.append("%s: the next save" % label)
+	check(wrong.is_empty(), "%d states cut off in a save, the stones once in each (%d faults: %s)" % [states, wrong.size(), "; ".join(wrong.slice(0, 4))])
+	# Cut off, and another build (which knows no note) played the world since: the note is void, its character is not mixed into that.
+	for i: int in counts_from:
+		steps[i].call()
+	_write(w, next_w)
+	_write(w + ".tmp", next_w)
+	_write(c, old_c)
+	check(store.finish([w]) == "" and _read(w) == next_w and _read(c) == old_c and not FileAccess.file_exists(note), "a note whose world moved on is void")
+	_write(note, note_bytes.slice(0, 40))
+	check(store.finish([w]) == "" and _read(w) == next_w and not FileAccess.file_exists(note), "so is half a note")
+	# One of the two cannot even be written (a full disk; here a folder in its .tmp's place): neither file changes.
+	for blocked: String in [w, c] as Array[String]:
+		_write(w, old_w)
+		_write(c, old_c)
+		_drop(blocked + ".tmp")
+		_write((blocked + ".tmp").path_join("x"), old_c)
+		check_ne(save.call(new_w, new_c), "", "%s cannot be written: the save fails" % blocked.get_file())
+		check_eq(store.finish([w]), "", "and leaves nothing to finish")
+		check_eq(counts.call(), Vector2i(60, 0), "neither file changed")
+		_remove_dir(blocked + ".tmp")
+
+
+static func _drop(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
 # --- the world file ------------------------------------------------------------------------------------------------
