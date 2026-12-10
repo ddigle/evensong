@@ -59,7 +59,8 @@ ANIMS["sword"] = {
     ],
 }
 
-# ---- pickaxe: both hands, up over the right shoulder and straight down on the tile in front
+# ---- pickaxe: the right hand lifts it (the left arm out, so the chest never goes under a sleeve), both bring it down on the tile in front.
+# North: in front of him is up and half hidden by his head, so it is cocked back low at his right and comes over to the front
 ANIMS["pickaxe"] = {
     "south": [
         f(r=(9, 22), tool=("pickaxe", (9, 22), -25), z="front"),
@@ -115,7 +116,7 @@ ANIMS["hoe"] = {
     ],
 }
 
-# ---- axe: both hands, a heavy swing from the right into the trunk in front
+# ---- axe: lifted with the right hand, both hands at the blow: a heavy swing from the right into the trunk in front
 ANIMS["axe"] = {
     "south": [
         f(r=(9, 22), tool=("axe", (9, 22), -35, dict(flip=-1)), z="front"),
@@ -144,7 +145,7 @@ ANIMS["axe"] = {
     ],
 }
 
-# ---- sickle: one hand, low: he ducks and sweeps it round in front from his right to his left
+# ---- sickle: one hand, low: he ducks and sweeps it round in front from his right to his left. The wind-up hand stays above the herbalist's pouch
 ANIMS["sickle"] = {
     "south": [
         f(t=(0, 1), r=(8, 22), tool=("sickle", (8, 22), 285, dict(flip=-1)), z="front"),
@@ -309,7 +310,7 @@ ANIMS["hurt"] = {
     ],
 }
 
-# ---- death: the knees give way, he folds and lies on his side (the same head and torso turned a quarter, one arm flung up)
+# ---- death: the knees give way, he tips over (the same head and torso turned a quarter, still 3 px up) and lies on his side, the eyes shut
 _DOWN = {"south": f(r="hide", legs="step_l"), "east": f(r=(18, 21), legs="pass"), "north": f(l="hide", legs="step_l")}
 _REEL = {"south": f(h=(0, 1), r=(9, 26), l=(22, 26)), "east": f(h=(1, 1), r=(19, 25)), "north": f(h=(0, 1), r=(22, 26), l=(9, 26))}
 ANIMS["death"] = {
