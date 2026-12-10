@@ -1,0 +1,36 @@
+{
+  "group_id": "4e90fa14-767f-447e-875b-10a20bc88d5c",
+  "states": [
+    {
+      "character": {
+        "id": "9925a1d9-9307-4715-b967-6328875690f8",
+        "name": "Idle",
+        "prompt": "majestic rare silver stag, a sacred animal, standing still on four straight slender legs, smooth silver-white coat in big flat areas with a few soft grey shading areas, thick ivory chest ruff, big simple symmetrical branching antlers of pale glowing gold with clear thick tines, dark hooves, calm noble face with one clear dark eye, thick warm dark brown outline, chunky flat shading, few colours, no pattern, no noise",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "horse",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-10T15:02:10.281400+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-10T15:03:55.126985"
+}

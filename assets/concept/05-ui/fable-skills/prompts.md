@@ -27,8 +27,8 @@ a는 스킬마다 네 판(칸 = 판 × 16 + 스킬 순서: taunt, piercing_arrow
 |---|---|---|---|
 | taunt 도발 | a16 | eebc18a8-18ad-4d45-9497-dde08bfcb094 | a round steel shield with a big red exclamation mark painted on it, outlined |
 | piercing_arrow 꿰뚫는 화살 | b4 | f42c53db-1ad3-41bc-aeb7-8f45aae1fe90 | a chunky arrow with a huge silver arrowhead pointing up-right, an amber comet trail behind it, outlined |
-| heal 치유 | a2 | 29462415-90d4-452a-9eb5-ea25e2cd7262 | a bright golden plus sign glowing above an open ivory palm, small sparkles, outlined |
-| ground_slam 땅 울리기 | b25 | 4b0ab650-7175-47ed-a8aa-36ce85999c5e | a round orange shockwave ring around a cracked ground spot with rock chips flying out, outlined |
+| heal 치유 | a50 | (리뷰 묶음 a의 칸, 오브젝트로 남기지 않음) | 푸른 잎 화환 안의 금 더하기(heal의 네째 판) |
+| ground_slam 땅 울리기 | hand | 없음(`src/build.py`의 HAND 지도) | 빛으로 갈라진 흙덩이와 튀어 오르는 돌 |
 | potion_throw 약제 투척 | a20 | f6b7dbe6-c275-40d2-9b07-94dfb864b7e1 | a red potion bottle tumbling mid-air with a splash of red drops, outlined |
 | crushing_blow 내려치기 | a37 | 542a1550-fa88-451b-8db2-c69d68a3ab83 | a heavy steel sword and a big yellow impact star under its tip, outlined |
 | fan_shot 부채 사격 | b12 | 4998db92-74c3-4d28-9e56-e091dbd870d7 | three thick white arrows fanning upward with bright amber streaks, outlined |
@@ -42,4 +42,4 @@ a는 스킬마다 네 판(칸 = 판 × 16 + 스킬 순서: taunt, piercing_arrow
 | healing_mist 회복 안개 | b62 | 31db1737-b5cf-4a1c-8440-de73be8d7364 | a puffy pink healing cloud with a red cross, outlined |
 | lock 자물쇠 | b47 | f32ff3be-28bc-4c36-9918-25354a82ef9f | a grey padlock with a curved shackle and a dark keyhole, outlined |
 
-1배에서 볼 것: 땅 울리기는 금 간 땅의 주황 고리라 읽히지만 추상적이다. 치유(손바닥 위 금 십자)와 축복(모은 손 위 금 고리)은 둘 다 상아색 손이라 위의 십자와 고리로 가른다(둘은 같은 성직자 줄의 1번과 R).
+2026-12-11에 둘을 바꿨다(생성 0회). 치유는 손바닥 위 금 십자(a2, 29462415-90d4-452a-9eb5-ea25e2cd7262)였는데 같은 줄 R의 축복(모은 손 위 금 고리)과 둘 다 상아색 손이라 닮아서 화환의 금 더하기로, 땅 울리기는 주황 고리(b25, 4b0ab650-7175-47ed-a8aa-36ce85999c5e)가 추상적이라 손으로 찍은 갈라진 땅으로.

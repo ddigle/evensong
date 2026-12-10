@@ -1,0 +1,36 @@
+{
+  "group_id": "5ac27bb3-5a91-4bf9-834f-eac2df24c204",
+  "states": [
+    {
+      "character": {
+        "id": "3e6ff849-3364-4114-92a7-55270986099d",
+        "name": "Idle",
+        "prompt": "small round plump owl bird standing upright on two short feet, wings folded at its sides, smoke-grey ash feathers in big flat areas with a few dark soot speckles on the chest, dark charcoal wings and back, pale ash-grey heart-shaped face disc, two big round glowing amber-gold eyes, tiny beak, two pointed feather ear tufts, thick warm dark brown outline, chunky flat shading, few colours, no noise, an animal, no arms, not white",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "custom",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-10T15:04:13.077492+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-10T15:06:06.919707"
+}

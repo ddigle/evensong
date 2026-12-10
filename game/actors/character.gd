@@ -17,6 +17,9 @@ extends Node2D
 ## simulation ticks); advance() leaves it alone. A 64 cell action frame sits so its feet row (y=47)
 ## lands on the same feet as the 32 walk frame (● R26). The other signature layers stay on their
 ## per-frame anchors; the one the action holds in hand is hidden (● R27, RigData.hides_signature).
+##
+## HandLight (Sprite2D, after Rig; not a rig layer): the light in the cleric's hands during the magic action, front-village set only
+## (RigData.FABLE_MAGIC_LIGHT, same cell as the body's, unshaded). hands_lit = false keeps it off (a drink uses the same action).
 
 const SLOT_NODE_NAMES: Dictionary[StringName, StringName] = {
 	RigData.SLOT_BODY: &"Body", RigData.SLOT_BACK: &"Back", RigData.SLOT_ARM: &"Arm",
@@ -47,6 +50,8 @@ var outfit_color: int = 0
 var rig: Node2D
 var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
+var hand_light: Sprite2D
+var hands_lit: bool = true
 
 var _time: float = 0.0
 ## 2-3: the picture set the signature and the colour swap were picked for (ArtStyle.fable can change while the start menu's preview
@@ -65,6 +70,13 @@ func _init() -> void:
 		var s: Sprite2D = _new_sprite(SLOT_NODE_NAMES[slot])
 		s.visible = false
 		slots[slot] = s
+	hand_light = Sprite2D.new()
+	hand_light.name = &"HandLight"
+	hand_light.centered = false
+	hand_light.region_enabled = true
+	hand_light.visible = false
+	hand_light.material = FixtureView.unshaded_material()
+	add_child(hand_light)
 	light_mask = Config.LIGHT_LAYER_ACTORS
 	set_class_id(class_id)
 
@@ -194,6 +206,12 @@ func _refresh() -> void:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
 	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
+	hand_light.visible = _fable and hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
+	if hand_light.visible:
+		hand_light.texture = RigData.FABLE_MAGIC_LIGHT
+		hand_light.region_rect = body.region_rect
+		hand_light.offset = body.position
+		hand_light.scale = rig.scale
 	var held: bool = RigData.hides_signature(signature, anim)
 	for slot: StringName in RigData.SLOTS:
 		slots[slot].visible = slot == signature.slot and not held

@@ -21,9 +21,11 @@ FABLE = REPO / "game" / "art" / "fable"
 REF = REPO / "assets" / "concept" / "04-env" / "fable-draft" / "village_front_v01.png"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 NAMES = REPO / "game" / "ui" / "names_ko.gd"
+PIECES = REPO / "assets" / "concept" / "04-env" / "fable-stations"
 S = 16
 
 # Item ids in ItemDB table order (game/items/item_db.gd), each with where its icon comes from:
+#   "piece"       = drawn with the thing that is put down itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
@@ -35,7 +37,7 @@ ICONS = {
     "stone_a": "world", "stone_b": "world", "stone_c": "world", "stone_mossy": "world", "stone_veined": "world",
     "stone_mould": "world",
     "ore_copper": "a11", "ore_iron": "b34", "ore_silver": "d0",
-    "torch": "a31", "holy_light": "b14",
+    "torch": "piece", "holy_light": "b14",
     "potion_healing": "a24", "potion_buff": "a25", "potion_poison": "a26",
     "alchemy_table": "a32",
     "seed_healing": "a27", "seed_buff": "a28", "seed_poison": "a29",
@@ -46,7 +48,7 @@ ICONS = {
     "sickle_t1": "t1:sickle",
     "armor_t1": "b39",
     "axe": "b9",
-    "stone_wall": "b55", "door": "a38", "stone_floor": "b41", "lantern": "c26",
+    "stone_wall": "piece", "door": "piece", "stone_floor": "piece", "lantern": "piece",
     "money": "a41",
     "hide_fine": "b48", "hide_worn": "b49", "meat": "b46",
     "snare": "c16", "rare_essence": "a19", "armor_rare": "a53",
@@ -171,6 +173,8 @@ def tier1(base_id, base):
 
 def build_one(item, done):
     src = ICONS[item]
+    if src == "piece":
+        return Image.open(PIECES / f"icon_{item}_f01.png").convert("RGBA"), None
     if src == "world":
         return Image.open(FABLE / f"item_{item}_f01.png").convert("RGBA"), FABLE / f"item_{item}_f01.png"
     if src.startswith("t1:"):
