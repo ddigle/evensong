@@ -211,6 +211,16 @@ func _check_transfer() -> void:
 	m = Storage.take(full, tight, 0)
 	check(m.ok() and m.count == 20 and full.slots[0].count == 79 and tight.slots[3].count == 99, "partial out: 20 taken, 79 stay")
 	check_eq(Storage.take(full, tight, 1).why, Storage.WHY_FULL, "a full inventory: refused")
+	# Into a bag holding other things with room: every item and grade stays itself.
+	var mixed: WorldData.Chest = WorldData.Chest.new()
+	mixed.slots[0] = ItemStack.new(&"planks", 20, ItemDB.Grade.NONE)
+	mixed.slots[1] = ItemStack.new(&"wild_healing", 4, ItemDB.Grade.FINE)
+	var bag: Inventory = Inventory.new()
+	bag.add(&"stone_a", 40)
+	bag.add(&"wild_healing", 7)
+	check(Storage.take(mixed, bag, 0).ok() and Storage.take(mixed, bag, 1).ok(), "planks and FINE herbs taken into a bag of stones and COMMON herbs")
+	check_eq([bag.count_of(&"stone_a"), bag.count_of(&"planks"), bag.count_of(&"wild_healing", ItemDB.Grade.COMMON),
+		bag.count_of(&"wild_healing", ItemDB.Grade.FINE)], [40, 20, 7, 4], "nothing became something else")
 	# Gear into a chest with one free slot: one at a time.
 	var one: WorldData.Chest = WorldData.Chest.new(2)
 	one.slots[0] = ItemStack.new(&"stone_a", 1, 0)

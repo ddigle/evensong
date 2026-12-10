@@ -246,6 +246,14 @@ func _check_cost() -> void:
 	inv2.add(&"stone_wall", 2)
 	var o2: WorldItems.Outcome = Building.build(w, feet2, inv2, 0, Vector2i(72, 56))
 	check(o2.ok() and o2.count == 2 and inv2.count_of(&"stone_wall") == 1, "outside: two pieces (%s)" % o2.why)
+	# One piece in the selected slot, the rest in another, something else in the last: the second piece is a wall too.
+	var inv3: Inventory = Inventory.new()
+	inv3.slots[0] = ItemStack.new(&"stone_wall", 1, ItemDB.Grade.NONE)
+	inv3.slots[1] = ItemStack.new(&"stone_wall", 5, ItemDB.Grade.NONE)
+	inv3.slots[inv3.size() - 1] = ItemStack.new(&"potion_healing", 3, ItemDB.Grade.COMMON)
+	var o3: WorldItems.Outcome = Building.build(w, feet2, inv3, 0, Vector2i(72, 56))
+	check(o3.ok() and inv3.stack_at(0) == null and inv3.count_of(&"stone_wall") == 4 and inv3.count_of(&"potion_healing") == 3,
+		"two pieces from two stacks, the potions kept (%s; %s)" % [o3.why, inv3.describe()])
 
 
 # --- placement rules ----------------------------------------------------------------------------------
