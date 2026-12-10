@@ -1,0 +1,84 @@
+{
+	"format": "evensong-character",
+	"version": 1,
+	"name": "r79",
+	"class": "paladin",
+	"saved": "2026-12-10T06:39:14",
+	"selected": 0,
+	"slots": [
+		{
+			"item": "ore_silver",
+			"count": 10,
+			"grade": "none"
+		},
+		{
+			"item": "saint_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "planks",
+			"count": 6,
+			"grade": "none"
+		},
+		{
+			"item": "ingot_iron",
+			"count": 4,
+			"grade": "none"
+		},
+		{
+			"item": "ingot_copper",
+			"count": 4,
+			"grade": "none"
+		},
+		{
+			"item": "sword_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 70
+		},
+		null,
+		{
+			"item": "sword",
+			"count": 1,
+			"grade": "none"
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"armor": {
+		"item": "armor_t1",
+		"count": 1,
+		"grade": "none",
+		"durability": 60
+	},
+	"seen": [
+		"armor_t1",
+		"boss_relic",
+		"ingot_copper",
+		"ingot_iron",
+		"ore_silver",
+		"planks",
+		"saint_relic",
+		"sword",
+		"sword_t1"
+	],
+	"colors": {
+		"hair": 0,
+		"outfit": 0
+	}
+}
