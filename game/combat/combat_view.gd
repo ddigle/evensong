@@ -16,7 +16,8 @@ extends Node
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
 ## 2-3 R73: with ArtStyle.fable the bursts, the strikes' warning rings and the zones are SkillVfx strips (the code rings stay the old
-## set's, and a kind with no strip keeps them); the falling arrows and rocks stay the code shapes.
+## set's, and a kind with no strip keeps them). The shots, the thrown potions, their splashes and the strikes' falling arrows and rocks are
+## ShotArt's (all unshaded, arrows too, so they are seen at night), the bars HpBar's; the maps and colours below stay the old set's.
 
 ## IMPL: bars over a downed player: width, place above the feet, colours (bleed-out = rust, revive = the
 ## faith gold, background ash black).
@@ -239,6 +240,8 @@ func sync(players: Array[Player] = []) -> void:
 			n = _shot_node(s)
 			shots[s.id] = n
 		n.position = s.pos.round()
+		if ArtStyle.fable:
+			(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
 	for id: int in shots.keys():
 		if not flying.has(id):
 			_free(shots[id])
@@ -289,9 +292,9 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 	if s.pierce:
 		sp.texture = pierce_texture()  # M9a
 	sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-	sp.rotation = s.dir.angle() if s.kind == Combat.Kind.ARROW else 0.0
+	sp.rotation = s.dir.angle() if s.kind == Combat.Kind.ARROW and not ArtStyle.fable else 0.0
 	sp.light_mask = Config.LIGHT_LAYER_ACTORS
-	if s.kind == Combat.Kind.BOLT:
+	if s.kind == Combat.Kind.BOLT or ArtStyle.fable:
 		sp.material = FixtureView.unshaded_material()
 	n.add_child(sp)
 	entities.add_child(n)
@@ -484,7 +487,10 @@ func _sync_strikes() -> void:
 		fall.position = s.pos.round()
 		var drop: int = fall_offset(s.left())
 		fall.visible = drop >= 0
-		_set_texture(fall, fall_texture(s.kind, s.radius), Vector2(-half, -half - maxi(drop, 0)))
+		if ArtStyle.fable:
+			_set_texture(fall, ShotArt.fall(s.kind, s.radius), Vector2(-half, -half - ShotArt.FALL_ROOM - maxi(drop, 0)))
+		else:
+			_set_texture(fall, fall_texture(s.kind, s.radius), Vector2(-half, -half - maxi(drop, 0)))
 	for id: int in strike_rings.keys():
 		if not seen.has(id):
 			_free(strike_rings[id])
@@ -685,6 +691,9 @@ func _sync_flasks() -> void:
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		bottle.position = Vector2(flask_offset(f.progress()))
+		var turning: AtlasTexture = ShotArt.flask(f) if ArtStyle.fable else null
+		if turning != null:
+			bottle.texture = turning
 	for id: int in flasks.keys():
 		if not seen.has(id):
 			_free(flasks[id])
@@ -706,7 +715,8 @@ func _sync_flasks() -> void:
 			n2.add_child(sp2)
 			entities.add_child(n2)
 			splashes[s.id] = n2
-		var tex: ImageTexture = splash_texture(Potions.effect_of(s.item), splash_frame(s.age))
+		var effect: int = Potions.effect_of(s.item)
+		var tex: Texture2D = ShotArt.splash(effect, s.age) if ArtStyle.fable else splash_texture(effect, splash_frame(s.age))
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D
 		if sprite.texture != tex:
 			sprite.texture = tex
