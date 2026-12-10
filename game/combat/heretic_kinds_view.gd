@@ -12,14 +12,20 @@ extends RefCounted
 ## PLACEHOLDERS (a stain with a dotted rim: POOL_*, a blob). Both, in code: the hound's lunge arrow (the flagellant's), the bloated one's burst
 ## ring while it swells, alive or dead, and the root's aim lines (an elite's one per spit).
 
-## IMPL: the aim line's length and dot spacing (px), the charge arrow's dots, the ring's dot spacing.
-const AIM_LINE_PX: float = 56.0
-const AIM_DOT_PX: float = 4.0
-const CHARGE_DOTS: int = 4
-const CHARGE_DOT_PX: float = 6.0
+## IMPL: the ring's dot spacing (px).
 const RING_DOT_PX: float = 4.0
-const AIM: Color = Color8(0xc8, 0x32, 0x1f, 0xd0)        # scarlet (the heretics' warnings: the boss's cleave)
-const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xe0)
+## Playtest night-9 (● §9: the counters need a line to read). PROVISIONAL (by eye): the aim line and the charge arrow run as far as the bolt or
+## the charge would (its kind's bolt_range_px / charge_px, stopped by the first tile that stops it, the bolt by the light too): 2 px dots
+## every *_DOT_PX with a dark 1 px edge, turning AIM_HOT in the telegraph's last AIM_HOT_TICKS. The charge's dots start CHARGE_START_PX out.
+const AIM_DOT_PX: float = 6.0
+const CHARGE_DOT_PX: float = 6.0
+const CHARGE_START_PX: float = 10.0
+const AIM_HOT_TICKS: int = 12
+const REACH_STEP_PX: float = 2.0
+const AIM: Color = Color8(0xc8, 0x32, 0x1f, 0xe8)        # scarlet (the heretics' warnings: the boss's cleave)
+const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xf0)
+const AIM_HOT: Color = Color8(0xff, 0x7a, 0x1a)         # demon orange: it lets go now
+const AIM_EDGE: Color = Color8(0x19, 0x10, 0x0f, 0xb0)   # the figures' outline
 const RING: Color = Color8(0xff, 0x7a, 0x1a, 0xd0)       # demon orange
 ## IMPL: the burning ground is fx_burn frames at its middle and on a ring BURN_RING_SHARE of its radius out (flattened
 ## like the rings), each a frame apart.
@@ -336,17 +342,52 @@ func _draw_ground() -> void:
 			HereticSim.FIREBOMB:
 				_dot_ring(h.attack_at, h.num("fire_radius_px"), RING)
 			HereticSim.FLAGELLANT, HereticSim.HOUND:
-				for i: int in CHARGE_DOTS:
-					var at: Vector2 = h.pos + h.attack_dir * (10.0 + CHARGE_DOT_PX * i)
-					ground.draw_rect(Rect2(at.round() - Vector2.ONE, Vector2(2, 2)), CHARGE)
+				var c: Color = AIM_HOT if _hot(h) else CHARGE
+				var length: float = reach(arena, h.pos, h.attack_dir, h.num("charge_px"), true)
+				var d: float = CHARGE_START_PX
+				while d <= length:
+					_dot(h.pos + h.attack_dir * d, c)
+					d += CHARGE_DOT_PX
 
 
+## Playtest night-9: the bolt's line, drawn where the bolt flies (its ground point from the body point, lifted like a shot) as far as it goes.
 func _aim_line(h: HereticSim, dir: Vector2) -> void:
-	var from: Vector2 = Combat.body_point(h.pos) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	var start: Vector2 = Combat.body_point(h.pos)
+	var lift: Vector2 = Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
+	var length: float = reach(arena, start, dir, h.num("bolt_range_px"), false)
+	var c: Color = AIM_HOT if _hot(h) else AIM
 	var d: float = AIM_DOT_PX * 2.0
-	while d <= AIM_LINE_PX:
-		ground.draw_rect(Rect2((from + dir * d).round(), Vector2.ONE), AIM)
+	while d <= length:
+		_dot(start + dir * d - lift, c)
 		d += AIM_DOT_PX
+
+
+## A 2 px dot centred on `at` with its dark edge.
+func _dot(at: Vector2, c: Color) -> void:
+	var p: Vector2 = at.round() - Vector2.ONE
+	ground.draw_rect(Rect2(p - Vector2.ONE, Vector2(4, 4)), AIM_EDGE)
+	ground.draw_rect(Rect2(p, Vector2(2, 2)), c)
+
+
+## Whether `h`'s telegraph is in its last AIM_HOT_TICKS (it lets go now).
+static func _hot(h: HereticSim) -> bool:
+	return h.telegraph() - h.state_ticks <= AIM_HOT_TICKS
+
+
+## How far (px, at most `length`) from `from` along `dir` a bolt (`walk` false: the first tile that stops a shot, Combat.blocks_line, or the
+## light when heretics stay out of it) or a charging body (`walk`: the first tile that blocks walking) gets, in REACH_STEP_PX steps. View only.
+static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bool) -> float:
+	var d: float = 0.0
+	while d < length:
+		var next: float = minf(d + REACH_STEP_PX, length)
+		var at: Vector2 = from + dir * next
+		var c: Vector2i = Aim.cell_of(at)
+		if (not a.data.in_bounds(c) or Movement.is_blocked(a.data, c)) if walk else Combat.blocks_line(a.data, c):
+			break
+		if not walk and not Config.HERETIC_ENTERS_LIGHT and a.in_light(at):
+			break
+		d = next
+	return d
 
 
 func _dot_ring(at: Vector2, radius: float, c: Color) -> void:

@@ -300,8 +300,14 @@ func _check_crossbow() -> void:
 	var p2: Player = player(d2, "paladin", h2.pos + Vector2(96, 0))
 	var two: Array[Player] = [p2]
 	ticks(a2, two, 5)
+	var start: Vector2 = Combat.body_point(h2.pos)
+	check_eq(HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false), h2.num("bolt_range_px"),
+		"playtest night-9: its aim line runs the bolt's whole range")
 	for y: int in range(7, 14):
 		C.wall(d2, Vector2i(13, y))
+	var to_wall: float = HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false)
+	check(to_wall < 13 * Config.TILE - start.x and to_wall >= 13 * Config.TILE - start.x - HereticKindsView.REACH_STEP_PX,
+		"and stops at the wall the bolt will stop at (%.0f px)" % to_wall)
 	ticks(a2, two, 60)
 	check(stat(a2, "bolt_wall") == 1 and p2.vitals.hp == Config.PLAYER_HP_MAX, "a wall stops the bolt (%s)" % a2.stats)
 	# Walked up to, it backs off.
