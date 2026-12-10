@@ -202,6 +202,11 @@ def splay(roots, n):
     return {(x + (-n if x < mid else n), y): c for (x, y), c in roots.items()}
 
 
+def hunch(glide, k):
+    """The cross's wind-up: folded in on itself, so that throwing the arms open at the hit is a rise."""
+    return dict(body=(0, 3 if k else 2), head=(0, 1 if k else 0), roots=splay(glide[3], 1))
+
+
 def poses_south_north(pc, face, glide):
     n, hb = face == "north", HEAD_BOX[face]
 
@@ -212,7 +217,9 @@ def poses_south_north(pc, face, glide):
 
     scatter = [dict(near_arm=arms("scatter", k)) for k in range(8)]
     cross = [dict(near_arm=arms("cross", k, behind=n)) for k in (0, 1, 2, 3, 3, 4, 5, 7)]
-    cross[3]["head"] = cross[4]["head"] = (0, 1)
+    cross[1]["body"] = (0, 1)
+    for k in range(3):
+        cross[2 + k].update(hunch(glide, k))
     left = part(parts.FISTS_UP)
     raised = over({(37 - x, y): {"d": "c", "c": "b", "x": "w"}.get(c, c) for (x, y), c in left.items()}, left)
     raised = over({p: c for p, c in arms("slam", 3).items() if p[1] >= 12}, move(raised, int(n), 0))
@@ -224,18 +231,19 @@ def poses_south_north(pc, face, glide):
     slam += [dict(near_arm=arms("slam", 7), body=(0, 3), roots=splay(glide[3], 1))]
     if n:
         for k in range(1, 5):
-            cross[k]["front"] = {p: c for p, c in over(*map(part, parts.CLAWS_N)).items() if (p[0], p[1] - (k > 2)) not in pc["halo"]}
+            cross[k]["front"] = {p: c for p, c in over(*map(part, parts.CLAWS_N)).items() if (p[0], p[1] - cross[k].get("head", (0, 0))[1]) not in pc["halo"]}
     return scatter, cross, slam, arms("scatter", 0)
 
 
 def poses_east(pc, glide):
     arm = {k: part(getattr(parts, k)) for k in dir(parts) if k.startswith(("NEAR_", "FAR_"))}
     rest, low = pc["arm"], arm["NEAR_LOW"]
-    up = dict(near_arm=rest, far_arm=arm["FAR_UP"])
+    up = dict(near_arm=arm["NEAR_UP_BACK"], far_arm=arm["FAR_UP"])
     scatter = [dict(near_arm=rest, far_arm=move(arm["FAR_MID"], -1, 5)), dict(near_arm=rest, far_arm=arm["FAR_MID"]), up, up, up,
                dict(near_arm=arm["NEAR_FWD"], far_arm=move(arm["FAR_FWD"], 0, 4)), dict(near_arm=low), dict(near_arm=rest)]
     fold, wide = dict(near_arm=arm["NEAR_CHEST"]), dict(near_arm=arm["NEAR_BACK"], far_arm=arm["FAR_FWD"])
-    cross = [dict(near_arm=move(arm["NEAR_CHEST"], 0, 2)), fold, fold, dict(fold, head=(0, 1)), dict(fold, head=(0, 1)), wide, wide, dict(near_arm=low)]
+    cross = [dict(near_arm=move(arm["NEAR_CHEST"], 0, 2)), dict(fold, body=(0, 1))]
+    cross += [dict(fold, far_arm=move(arm["FAR_MID"], 1, 3), **hunch(glide, k)) for k in range(3)] + [wide, wide, dict(near_arm=low)]
     lift = dict(near_arm=arm["NEAR_UP"], far_arm=arm["FAR_FIST_UP"])
     down = dict(near_arm=move(low, 1, 3), body=(1, 7), head=(1, 1), roots=splay(glide[3], 3))
     slam = [fold, dict(near_arm=arm["NEAR_FWD"]), lift, lift, lift, down, down, dict(near_arm=low, body=(0, 3), roots=splay(glide[3], 1))]
@@ -253,12 +261,12 @@ def death(pc, face, glide):
         return over(g, {p: "k" for p in eye})
     down = part(parts.HALO_DOWN)
     if face == "south":
-        seq += [over(move(pc["halo"], 10, 18), gen(7)), over(gen(8), move(down, -2, 35))]
+        seq += [over(move(pc["halo"], 10, 18), gen(7)), over(gen(8), move(down, -2, 31))]
     elif face == "east":
-        seq += [over(move(pc["halo"], 12, 21), gen(7, eye=[(34, 29)])), over(gen(8, -1, eye=[(36, 34)]), move(down, 4, 35))]
+        seq += [over(move(pc["halo"], 12, 21), gen(7, eye=[(34, 29)])), over(gen(8, -1, eye=[(36, 34)]), move(down, 4, 31))]
     else:
-        seq = seq[:2] + [over(gen(5), move(pc["halo"], 0, 12)), over(gen(6), move(pc["halo"], 0, 17)), over(gen(7), move(down, 12, 35)),
-                         over(gen(8), move(down, 12, 35))]
+        seq = seq[:2] + [over(gen(5), move(pc["halo"], 0, 12)), over(gen(6), move(pc["halo"], 0, 17)), over(gen(7), move(down, 12, 31)),
+                         over(gen(8), move(down, 12, 31))]
     return seq + [seq[-1]] * (7 - len(seq))
 
 
@@ -339,7 +347,8 @@ def floor(w, h):
 
 def measure(pieces):
     """On the saved sheets, per frame against idle column 0: the figure's box, and how many pixels of the head, the halo and the robe are found
-    unchanged at the best whole-pixel offset (what an arm covers is missing, nothing may be redrawn). Death is listed, not checked."""
+    unchanged at the best whole-pixel offset (what an arm covers is missing, nothing may be redrawn; the death's heap is). Then how far each held warning column
+    is from standing."""
     lines, bad = [], []
     for j, face in enumerate(FACES):
         ox, oy = OFF[face]
@@ -360,10 +369,19 @@ def measure(pieces):
                 area = sum(1 for p in cell.get_flattened_data() if p[3])
                 lines.append(f"{face:5} {a:7} {i}  {b[2] - b[0]:2}x{b[3] - b[1]:2} top {b[1]:2} bottom {b[3] - 1}  area {area:4}  "
                              + "  ".join(f"{k} {v[0]:3}% {v[1]}" for k, v in got.items()))
-                if a != "death" and (got["head"][0] < 97 or got["halo"][0] < 99 or b[1] < 13 or b[3] != 58):
+                if a != "death" and (got["head"][0] < 97 or got["halo"][0] < 99) or b[1] < 13 or b[3] != 58:
                     bad.append(lines[-1])
+    idle = Image.open(OUT / "saint_f01_idle.png")
+    for a, (_, hit, _) in ANIMS.items():
+        for j, face in enumerate(FACES if hit else []):
+            stand = idle.crop((0, j * CELL, CELL, (j + 1) * CELL)).get_flattened_data()
+            held = Image.open(OUT / f"saint_f01_{a}.png").crop(((hit - 1) * CELL, j * CELL, hit * CELL, (j + 1) * CELL)).get_flattened_data()
+            n = sum((p[3] > 0) != (q[3] > 0) for p, q in zip(stand, held))
+            lines.append(f"warning {a:7} {face:5} column {hit - 1}: {n} px of the silhouette differ from standing")
+            if n < 110:
+                bad.append(lines[-1])
     (OUT / "measure_f01.txt").write_text("\n".join(lines) + "\n", encoding="utf8", newline="\n")
-    print(len(lines), "frames measured,", len(bad), "outside the limits")
+    print(len(lines), "lines measured,", len(bad), "outside the limits")
     print("\n".join(bad))
 
 
