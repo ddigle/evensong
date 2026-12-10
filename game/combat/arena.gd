@@ -2851,10 +2851,10 @@ func _sync_pools() -> void:
 
 
 ## R75 (● §9 "사제의 정화와 성직자의 축성이 지운다"): clears every pool whose circle meets the circle of `radius` round `at` with nothing blocking a
-## shot between (the cleric's holy burst). Returns how many.
+## shot between (the cleric's holy burst; audit 1211: Combat.ground_clear, a middle on a wall's line counts). Returns how many.
 func cleanse_pools(at: Vector2, radius: float, owner: int = 0) -> int:
 	return _clear_pools(func(pool: Fire) -> bool:
-		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.line_clear(data, at, pool.pos), owner)
+		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.ground_clear(data, at, pool.pos), owner)
 
 
 ## R75: the same for a purification of tiles `cells` (the paladin's channel, holy water): every pool lying on one of them.
@@ -3105,14 +3105,15 @@ func rocks_daze(h: HereticSim) -> bool:
 
 
 ## 2-3 R73 (● gameplay-design §8, the cleric's answer to the firebomb): puts out every burning ground whose circle meets the circle of
-## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE). Returns how many.
+## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE; audit 1211: Combat.ground_clear).
+## Returns how many.
 func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 	if not Config.HOLY_DOUSES_FIRE or fires.is_empty():
 		return 0
 	var left: Array[Fire] = []
 	var n: int = 0
 	for fire: Fire in fires:
-		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.line_clear(data, at, fire.pos):
+		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.ground_clear(data, at, fire.pos):
 			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
 			if logging:
 				shot_events.append(NetProtocol.ground_end_of(fire, now))  # 2-4a
