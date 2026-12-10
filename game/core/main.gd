@@ -2482,6 +2482,8 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
+		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
 			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
 		close_crafting()

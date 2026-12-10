@@ -507,6 +507,7 @@ func _check_call() -> void:
 		for pool: Arena.Fire in a.pools:
 			in_pool = in_pool or pool.pos == h.pos
 		check(h.kind != &"root" or in_pool, "a root out of one of its pools")
+		check(h.kind != &"root" or h.cooldown >= Config.SAINT_ROOT_RISE_TICKS - 1, "it attacks once it is up (cooldown %d)" % h.cooldown)
 	check(not f.call_waits() and f.sim.adds.size() == 4, "once a fight")
 	f.sim.recover = 1
 	whole(p)

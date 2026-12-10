@@ -1665,8 +1665,9 @@ const WALL_HITS_SILVER: int = 12
 ## its own standing pool (fewer pools = fewer roots); ● R79: it calls them when the scatter it makes first in phase 2 lands. pool_damage_pct
 ## (● R77 half): what it takes of any hit with its feet on a pool, after the exposure (● R79: not of a pillar's debris, which lands whole).
 ## pools_max: the pools of its scatter and its called bloated ones on the map at once (past it a circle still hits and leaves none).
+## hp_base (R79, tools/boss2_bot.gd, ten seeds, 8 potions): silver wins in 80-98 s (cleric) to 265 s (herbalist); iron wins 9-10 of 10, the herbalist 5 with herbs, 1 without.
 const BOSS2: Dictionary[String, float] = {
-	"hp_base": 1500.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
+	"hp_base": 2100.0, "hp_per_player_pct": 60.0, "players_cap": 9.0,
 	"speed": 38.0, "sight_px": 256.0, "reset_ticks": 480.0, "leash_px": 320.0, "home_stuck_ticks": 120.0,
 	"hit_radius_px": 13.0, "hit_height_px": 45.0, "melee_bonus_px": 4.0,
 	"stun_pct": 40.0, "stun_immune_ticks": 240.0, "slow_pct": 50.0,
@@ -1697,6 +1698,9 @@ const SAINT_RELIC: StringName = &"saint_relic"
 const SAINT_SALT: int = 0x5A1272
 ## IMPL (--boss2, Main.ready_kit): what the ready character carries beside its tier-1 weapon and armour.
 const BOSS2_TEST_KIT: Dictionary[StringName, int] = {&"potion_healing": 3, &"holy_water": 3}
+## PROVISIONAL (R79's look at the fight; not in the docs): a root the saint calls attacks only once it is up (ticks, nearly the rising picture's 40):
+## its first warning (40 ticks) ran hidden behind the roots bursting out round it.
+const SAINT_ROOT_RISE_TICKS: int = 36
 ## IMPL: how long the saint's ward shows after a blow it halved (ticks).
 const SAINT_WARD_SHOW_TICKS: int = 14
 ## PROVISIONAL (view only; not in the docs): its halo lights most of its room (which has no wall torches: with the leader's 64 px a player three tiles
@@ -1739,9 +1743,17 @@ const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the
-## flare over the altar plays (art/fable/altar_raise_f01.png, when it is there).
+## flare over the altar plays (art/fable/altar_raise_f01.png).
 const ALTAR_RAISE_RING_TICKS: int = 48
 const ALTAR_RAISE_FLARE_TICKS: int = 50
+## PROVISIONAL (view only; not in the docs): the village has no room for a relic bench by the altar, so the raise happens just off the screen:
+## PlayerCamera.glance goes there first (seconds), stays while the ring and the flare play, and comes back. How far inside the screen the
+## altar's middle then is (px; tier 2 stands 54 px over it) and how far inside the player stays.
+const GLANCE_GO_SEC: float = 0.4
+const GLANCE_BACK_SEC: float = 0.5
+const ALTAR_RAISE_GLANCE_SEC: float = 1.6
+const GLANCE_INSET_PX: Vector2 = Vector2(40.0, 58.0)
+const GLANCE_KEEP_PX: Vector2 = Vector2(24.0, 24.0)
 ## IMPL (--altar2, core/altar2_start.gd): what the player at the relic bench holds, and how far from the altar's middle the four patches of
 ## corruption put there lie and their radius (tiles: some of each inside the new light and its edge, some past it).
 const ALTAR2_TEST_KIT: Dictionary[StringName, int] = {SAINT_RELIC: 1, &"ore_silver": 30, &"planks": 10, &"ingot_iron": 4, &"ingot_copper": 4}

@@ -3,7 +3,7 @@ extends SceneTree
 ## real game offline (main.tscn, a world of its own seed, nothing written): --boss2's ready character (Main.ready_kit) against the room as it is.
 ##
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--classes=paladin,archer] [--gears=iron,silver] [--seeds=1,2,3]
-##         [--hp=1500] [--react=15] [--potions=3] [--max-seconds=600] [--stats]
+##         [--hp=2100] [--react=15] [--potions=3] [--water=3] [--herbs=0] [--poison=0] [--max-seconds=600] [--stats]
 ##
 ## Prints one "EVENSONG_BOT2 ..." line per fight and a table at the end (win / loss / time, seconds from its waking, damage taken, what it landed;
 ## RESET: the saint was left alone and healed, that fight's time says nothing).
@@ -11,8 +11,10 @@ extends SceneTree
 ##
 ## The bot is an ordinary player, not a perfect one: it sees a warning `react` ticks after it starts, walks out of circles, beams, the slam and
 ## the pools, dashes when it is late (not every time), hits what it can reach (the called corrupted first, then the saint), steps back while the
-## saint stands on a pool so that it walks off it, uses its class's skills and drinks below half HP. It
-## pours no holy water, so a good player is faster. The miner's does bring the pillars down on it. --potions: healing potions carried (the kit's 3).
+## saint stands on a pool so that it walks off it (or pours holy water there when it is beside it), uses its class's skills (not the taunt: it is
+## alone) and drinks below half HP. The miner brings the pillars down on it; the herbalist throws poison and makes his mist when he has the stuff.
+## --potions: healing potions carried (the kit's 3), --water: holy water, --herbs / --poison: the herbalist's healing herbs and poison potions (the
+## kit has none).
 
 const TICK: float = 1.0 / 60.0
 const DIRS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1),
@@ -29,6 +31,10 @@ var boss_hp: int = 0
 var react: int = 15
 var kit_potions: int = Config.BOSS2_TEST_KIT[&"potion_healing"]
 var max_seconds: int = 600
+## The kit's holy water, and what a herbalist brings of his own (healing herbs for the mist, poison he brewed: FINE, as his are).
+var water: int = Config.BOSS2_TEST_KIT[&"holy_water"]
+var herbs: int = 0
+var poison: int = 0
 
 
 ## A warned blow: when it lands (ticks from now) and where it hurts.
@@ -91,6 +97,12 @@ func _initialize() -> void:
 				boss_hp = value.to_int()
 			"--potions":
 				kit_potions = value.to_int()
+			"--water":
+				water = value.to_int()
+			"--herbs":
+				herbs = value.to_int()
+			"--poison":
+				poison = value.to_int()
 			"--react":
 				react = value.to_int()
 			"--max-seconds":
@@ -109,7 +121,7 @@ func _run() -> void:
 					return
 				print(r.line())
 				results.append(r)
-	print("\nboss 2 hp=%d react=%d potions=%d\n| gear | class | %s | taken (mean) | hits a minute | damage a second |" % [boss_hp if boss_hp > 0 else int(Config.BOSS2["hp_base"]), react, kit_potions,
+	print("\nboss 2 hp=%d react=%d potions=%d water=%d herbs=%d poison=%d\n| gear | class | %s | taken (mean) | hits a minute | damage a second |" % [boss_hp if boss_hp > 0 else int(Config.BOSS2["hp_base"]), react, kit_potions, water, herbs, poison,
 		" | ".join(Array(seeds).map(func(s: int) -> String: return "seed %d" % s))])
 	for gear: String in gears:
 		for c: String in classes:
@@ -145,7 +157,11 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 	if f == null or f.sim == null or main.current_map != Config.MAP_DUNGEON2:
 		push_error("boss2_bot: no saint on seed %d" % world_seed)
 		return null
-	p.inventory.add(&"potion_healing", kit_potions - p.inventory.count_of(&"potion_healing"))
+	_carry(p.inventory, &"potion_healing", kit_potions)
+	_carry(p.inventory, &"holy_water", water)
+	if class_id == Potions.HERB_CLASS:
+		_carry(p.inventory, Config.HERBALIST_MATERIAL_ITEM, herbs)
+		_carry(p.inventory, &"potion_poison", poison, ItemDB.Grade.FINE)
 	a.spawning = false
 	a.heretics.clear()
 	p.local_input = false
@@ -195,6 +211,17 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 	return out
 
 
+## `n` of item `id` in the bag (its kit's count raised or lowered).
+static func _carry(inv: Inventory, id: StringName, n: int, grade: int = -1) -> void:
+	var have: int = inv.count_of(id)
+	if n > have:
+		inv.add(id, n - have, grade)
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if have > n and s != null and s.id == id:
+			have -= inv.remove(i, have - n)
+
+
 class Brain:
 	extends RefCounted
 	var main: Main
@@ -223,6 +250,12 @@ class Brain:
 		melee = blow.kind == Combat.Kind.MELEE
 
 	func step() -> void:
+		p.begin_tick()
+		act()
+		main.step_combat(TICK)
+
+	## Its keys and mouse this tick.
+	func act() -> void:
 		var dir: Vector2i = Vector2i.ZERO
 		var mouse: Vector2 = f.aim_point()
 		var click: bool = false
@@ -252,19 +285,28 @@ class Brain:
 			else:
 				_hold_weapon()
 				var pick: int = _skill(foe)
-				if pick >= 0:
+				var pour: Vector2 = _pour_at() if f.warded() and _foe_is_boss(foe) else Vector2.INF
+				var bottle: int = _slot_of(&"potion_poison")
+				if bottle >= 0 and _throws_poison():
+					p.inventory.select(bottle)
+					identity = true
+					mouse = f.sim.pos
+				elif pour != Vector2.INF:
+					p.inventory.select(_slot_of(&"holy_water"))
+					click = true
+					mouse = pour
+					dir = Vector2i.ZERO
+				elif pick >= 0:
 					identity = pick == Skills.Slot.IDENTITY
 					skill = pick if not identity else -1
 					mouse = _skill_mouse(pick, foe)
 				elif _reaches(foe):
 					click = true
-					mouse = foe
+					mouse = _at(foe)
 		var why: String = "act" if p.action_anim >= 0 else "dash" if dash else "danger" if near <= _act_ticks() else "soon" if _blow_soon() \
 			else "stagger" if p.vitals.staggered() else "click" if click or skill >= 0 or identity else "reach_warded" if f.warded() else "reach"
 		spent[why] = spent.get(why, 0) + 1
-		p.begin_tick()
 		p.tick_controls(dir, mouse, true, click, click, TICK, dash, false, identity, skill)
-		main.step_combat(TICK)
 
 	## Ticks to walk straight out of threat `t`.
 	func _walk_out(t: Threat) -> int:
@@ -353,7 +395,8 @@ class Brain:
 				best = mini(best, t.left)
 		return best
 
-	## The pillar the miner works on (-1: none): the nearest whole one; on its last blow only while the saint stands under it.
+	## The pillar the miner works on (-1: none, he fights the saint): one a blow from falling with the saint under it; else, while the saint is on a
+	## pool (its blows halved), the nearest one not yet that far.
 	func _pillar() -> int:
 		if p.class_id() != "miner" or f.sim.stunned() or f.sim.exposed():
 			return -1
@@ -365,9 +408,11 @@ class Brain:
 				continue
 			var d: float = q.centre().distance_to(p.sim_position)
 			if q.hits >= BossFight.Pillar.hits_per_state() * 3 - 1:
-				if q.centre().distance_to(f.sim.pos) > Config.BOSS_PILLARS["fall_radius_px"] - 8.0:
+				if d > 60.0 or q.centre().distance_to(f.sim.pos) > Config.BOSS_PILLARS["fall_radius_px"] - 6.0:
 					continue
 				d -= 1000.0
+			elif not f.warded() and d > 24.0:
+				continue
 			if d < far:
 				far = d
 				best = i
@@ -394,20 +439,23 @@ class Brain:
 	func _reaches(foe: Vector2) -> bool:
 		if _foe_is_boss(foe) and not f.sim.alive():
 			return false
-		var dir: Vector2 = (foe - Combat.body_centre(p.sim_position)).normalized()
 		if melee:
 			if _foe_is_boss(foe):
-				return f.in_arc(p.sim_position, dir, blow.reach, blow.arc_deg)
-			return foe.distance_to(Combat.body_centre(p.sim_position)) <= blow.reach + (0.0 if _pillar() >= 0 else 4.0)
+				return f.in_arc(p.sim_position, p.sim_position.direction_to(f.sim.pos), blow.reach, blow.arc_deg)
+			var i: int = _pillar()
+			if i >= 0 and foe == Combat.body_centre(f.pillars[i].centre()):
+				return f.pillars_in_arc(p.sim_position, p.sim_position.direction_to(f.pillars[i].centre()), blow.reach, blow.arc_deg).has(i)
+			return foe.distance_to(Combat.body_centre(p.sim_position)) <= blow.reach + 4.0
 		return foe.distance_to(Combat.body_centre(p.sim_position)) <= blow.reach - 12.0 \
 			and Combat.line_clear(p.data, p.sim_position, foe + Vector2(0, Config.BODY_HIT_HEIGHT_PX / 2.0))
 
-	## The direction (or none) whose next moments hurt least and end nearest to where it wants to stand.
+	## The direction (or none) to walk now: of every direction walked for one of LOOK's times and then stood still, the one whose next moments
+	## hurt least and end nearest to where it wants to stand.
 	func _best_dir(threats: Array[Threat], foe: Vector2) -> Vector2i:
-		var foe_feet: Vector2 = foe + Vector2(0, Config.BODY_HIT_HEIGHT_PX / 2.0)
-		var want: float = (38.0 if _blow_soon() else 20.0) if melee else 84.0
+		var foe_feet: Vector2 = f.sim.pos if _foe_is_boss(foe) else foe + Vector2(0, Config.BODY_HIT_HEIGHT_PX / 2.0)
+		var want: float = (38.0 if _blow_soon() else 18.0) if melee else 84.0
 		if melee and not _foe_is_boss(foe):
-			want = 26.0  # a called root stands in its pool
+			want = 26.0 if _pillar() < 0 else 16.0  # a called root stands in its pool
 		var off_pool: bool = f.warded() and _foe_is_boss(foe) and f.sim.state != BossSim.State.ATTACK
 		if off_pool:
 			want = 46.0 if melee else 110.0
@@ -417,44 +465,67 @@ class Brain:
 		var best_cost: float = INF
 		for d: Vector2i in DIRS:
 			var v: Vector2 = Vector2(d).normalized() * Config.WALK_SPEED * TICK
-			var at: Vector2 = p.sim_position
-			var cost: float = 0.0
-			var done: int = 0
-			for look: int in LOOK:
-				var to: Vector2 = at + v * (look - done)
-				if d != Vector2i.ZERO and (not Movement.can_stand(p.data, to) or (inside and not f.room.holds(to))):
-					cost += 4.0 if done == 0 else 1.0
-				else:
-					at = to
-				for t: Threat in threats:
-					if t.left <= look and t.left > done and t.hurts(at):
-						cost += t.cost * 10.0
-					elif t.left > 50 and look == 50 and t.hurts(at):
-						cost += t.cost * 2.0
-				for pool: Arena.Fire in a.pools:
-					if pool.pos.distance_to(at) <= pool.radius + 3.0:
-						cost += 4.0 + (20.0 if look >= 24 else 0.0)
-				for h: HereticSim in a.heretics:
-					if h.alive() and h.kind == HereticSim.BLOATED and h.burst_in > 0 and h.pos.distance_to(at) < h.num("pool_radius_px") + 6.0:
-						cost += 30.0
-				done = look
-			var gap: float = absf(at.distance_to(foe_feet) - want) if inside else at.distance_to(centre)
-			cost += gap * 0.12 + at.distance_to(centre) * 0.01
-			if not melee and not Combat.line_clear(p.data, at, foe_feet):
-				cost += 6.0
-			if d == Vector2i.ZERO:
-				cost -= 0.3
-			if cost < best_cost:
-				best_cost = cost
-				best = d
+			for stop: int in (LOOK if d != Vector2i.ZERO else PackedInt32Array([0])):
+				var at: Vector2 = p.sim_position
+				var cost: float = 0.0 if d == Vector2i.ZERO else 0.3
+				var done: int = 0
+				for look: int in LOOK:
+					if look <= stop:
+						var to: Vector2 = at + v * (look - done)
+						if not Movement.can_stand(p.data, to) or (inside and not f.room.holds(to)):
+							cost += 4.0 if done == 0 else 1.0
+						else:
+							at = to
+					for t: Threat in threats:
+						if t.left <= look and t.left > done and t.hurts(at):
+							cost += t.cost * 10.0
+						elif t.left > 50 and look == 50 and t.hurts(at):
+							cost += t.cost * 2.0
+					for pool: Arena.Fire in a.pools:
+						if pool.pos.distance_to(at) <= pool.radius + 3.0:
+							cost += 4.0 + (20.0 if look >= 24 else 0.0)
+					for h: HereticSim in a.heretics:
+						if h.alive() and h.kind == HereticSim.BLOATED and h.burst_in > 0 and h.pos.distance_to(at) < h.num("pool_radius_px") + 6.0:
+							cost += 30.0
+					done = look
+				var gap: float = absf(at.distance_to(foe_feet) - want) if inside else at.distance_to(centre)
+				cost += gap * 0.12 + at.distance_to(centre) * 0.01 + stop * 0.01
+				if not melee and not Combat.line_clear(p.data, at, foe_feet):
+					cost += 6.0
+				if cost < best_cost:
+					best_cost = cost
+					best = d
 		return best
 
 	func _potion_slot() -> int:
+		return _slot_of(&"potion_healing")
+
+	func _slot_of(id: StringName) -> int:
 		for i: int in p.inventory.hotbar_size:
 			var s: ItemStack = p.inventory.stack_at(i)
-			if s != null and s.id == &"potion_healing":
+			if s != null and s.id == id:
 				return i
 		return -1
+
+	## The herbalist's bottle of poison: when the last one has worn off and the saint is in throwing range.
+	func _throws_poison() -> bool:
+		return p.class_id() == Potions.HERB_CLASS and f.sim.awake() and f.sim.poison_ticks <= 0 and not f.warded() \
+			and Skills.refusal(p, Skills.Slot.IDENTITY).is_empty() and f.sim.pos.distance_to(p.sim_position) < Config.THROW_RANGE_PX \
+			and Combat.line_clear(p.data, p.sim_position, Combat.body_point(f.sim.pos))
+
+	## The point to pour holy water on so that the pools under the saint go (INF: none left, or out of reach).
+	func _pour_at() -> Vector2:
+		if _slot_of(&"holy_water") < 0:
+			return Vector2.INF
+		for pool: Arena.Fire in a.pools:
+			if pool.pos.distance_to(f.sim.pos) > pool.radius:
+				continue
+			for d: Vector2i in DIRS:
+				var c: Vector2i = Aim.feet_cell(pool.pos) + d
+				if Purify.holy_water_refusal(p.data, p.sim_position, c).is_empty() \
+						and Purify.pool_on(Vector3(pool.pos.x, pool.pos.y, pool.radius), Purify.holy_water_area(c)):
+					return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+		return Vector2.INF
 
 	func _hold_weapon() -> void:
 		for i: int in p.inventory.hotbar_size:
@@ -497,4 +568,8 @@ class Brain:
 				return Combat.body_centre(p.sim_position)
 			&"rockfall", &"arrow_rain":
 				return f.sim.pos
-		return foe
+		return _at(foe)
+
+	## The cursor for a blow at `foe`: beside the saint a fighter points from his own middle at its feet's side (its figure's middle is over his head).
+	func _at(foe: Vector2) -> Vector2:
+		return Combat.aim_origin(p.sim_position) + p.sim_position.direction_to(f.sim.pos) * 24.0 if melee and _foe_is_boss(foe) else foe
