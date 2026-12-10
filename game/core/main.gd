@@ -1049,8 +1049,11 @@ func prompt_for(p: Player) -> PackedStringArray:
 		var what: String = "가방"
 		if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
 			var plant: StringName = WorldItems.gatherable_at(d, cell)
-			var here: Array[WorldData.Drop] = d.drops_at(cell)
-			what = NamesKo.item(plant) if not plant.is_empty() else NamesKo.item(here[0].item, here[0].grade)
+			if plant.is_empty():
+				var drop: WorldData.Drop = WorldItems.drop_to_take(d, p.inventory, cell)
+				what = NamesKo.item(drop.item, drop.grade)
+			else:
+				what = NamesKo.item(plant)
 		return PackedStringArray([f, "줍기 · " + what])
 	if AltarMove.is_altar_cell(d, cell):
 		return PackedStringArray([f + " 길게", "제단 들기"])

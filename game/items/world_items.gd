@@ -149,7 +149,7 @@ static func in_reach(feet: Vector2, c: Vector2i) -> bool:
 	return n >= 1 and n <= Config.REACH_TILES
 
 
-## F on tile `c`: the gatherable there, else the lowest-id drop there, into `inv`. M4a: on a death bag
+## F on tile `c`: the gatherable there, else the lowest-id drop there that fits (drop_to_take), into `inv`. M4a: on a death bag
 ## tile, every drop there (as much as fits; the bag goes when it is empty).
 static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Inventory, c: Vector2i) -> Outcome:
 	if not data.in_bounds(c):
@@ -173,10 +173,9 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		o.gathered = true
 		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 		return o
-	var here: Array[WorldData.Drop] = data.drops_at(c)
-	if here.is_empty():
+	var d: WorldData.Drop = drop_to_take(data, inv, c)
+	if d == null:
 		return Outcome.refused(WHY_NOTHING)
-	var d: WorldData.Drop = here[0]
 	var n: int = mini(d.count, inv.room_for(d.item, d.grade))
 	if n < 1:
 		return Outcome.refused(WHY_FULL)
@@ -191,6 +190,15 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		rest.count -= n
 		o.edits.append(EditLog.WorldEdit.drop_put(rest))
 	return o
+
+
+## The drop F takes of those on tile `c`: the first (lowest id) `inv` has room for, else the first (a full inventory's refusal); null = none.
+static func drop_to_take(data: WorldData, inv: Inventory, c: Vector2i) -> WorldData.Drop:
+	var here: Array[WorldData.Drop] = data.drops_at(c)
+	for d: WorldData.Drop in here:
+		if inv.room_for(d.item, d.grade) > 0:
+			return d
+	return here[0] if not here.is_empty() else null
 
 
 ## M5c: what F on tile `c` would meet without taking anything ("" = something to pick up there: a gatherable, a drop, a

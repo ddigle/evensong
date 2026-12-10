@@ -139,13 +139,8 @@ static func _pickup(p: Player, c: Vector2i) -> String:
 	var plant: StringName = WorldItems.gatherable_at(p.data, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL
-	var here: Array[WorldData.Drop] = p.data.drops_at(c)
-	for d: WorldData.Drop in here:
-		if p.inventory.room_for(d.item, d.grade) > 0:
-			return ""
-		if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG:
-			break  # outside a bag F takes the first only (WorldItems.pickup)
-	return "" if here.is_empty() else WorldItems.WHY_FULL
+	var d: WorldData.Drop = WorldItems.drop_to_take(p.data, p.inventory, c)
+	return "" if d == null or p.inventory.room_for(d.item, d.grade) > 0 else WorldItems.WHY_FULL
 
 
 static func _travel(p: Player, c: Vector2i) -> String:
