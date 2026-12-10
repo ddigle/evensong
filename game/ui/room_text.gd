@@ -8,7 +8,7 @@ extends RefCounted
 ## spread and the hour back as they were (SessionHost.live_world), but not the living heretics: other kinds and elites become knives
 ## (WorldSave.apply_arena) and the second dungeon's are gone (a session has no arena there), for good. So the line says that too.
 ## The 방 열기 screen shows it for a world played alone. Empty it ("") when sessions have them all.
-const MISSING: String = "같이 할 때는 아직 둘째 던전, 이단 종류, 오염 확산, 낮밤이 없습니다. 지금 살아 있는 이단은 단검 이단이 되거나 사라집니다."
+const MISSING: String = "같이 할 때는 아직 둘째 던전, 이단 종류, 오염 확산, 낮밤이 없습니다. 남은 이단은 단검 이단이 되거나 사라집니다."
 
 const SAME_BUILD: String = "모두 같은 빌드여야 합니다. 같은 게임 파일을 받아 다시 켜세요."
 
