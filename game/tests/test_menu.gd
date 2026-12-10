@@ -191,6 +191,8 @@ func _check_title_and_start() -> void:
 	check_eq(flags.hair, 2, "hair preset 2")
 	check_eq(flags.outfit, BodyColors.OUTFIT_PRESETS.size() - 1, "outfit stepped back past 0")
 	check_eq(flags.save_root(), _dir, "the menu's saves folder")
+	var zero: CliOptions = t.start_flags("w1", 0)
+	check(zero.seed_given and zero.world_seed == 0, "seed 0 is a seed like any other")
 	# The Main those flags open (main.tscn as the menu starts it, without changing the runner's scene).
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	main.save_flags = flags
@@ -213,6 +215,22 @@ func _check_title_and_start() -> void:
 	t.picked_character = "anna"
 	var again: CliOptions = t.start_flags("w1", 99)
 	check(again.class_id.is_empty() and again.hair == 0 and not again.seed_given, "a saved one's flags give only the names")
+	# 지우기 of a world whose last save is not in place yet (something stands where its backup goes, as when another program holds it): nothing
+	# goes and the list says why; the way free, the character of that save is the new one before the world goes.
+	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
+	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(t.store.world_path("w1"))
+	saved.character.hair = 3
+	SaveWorldTest._write(w0, bytes)
+	SaveWorldTest._write((w0 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
+	check_eq(t.store.write_together([SaveStore.part(w0, bytes),
+		SaveStore.part(t.store.character_path("anna"), CharacterSave.encode(saved.character))]), "", "a save that waits")
+	t.show_screen(TitleMenu.Screen.WORLDS)
+	_press_delete(t._world_list)
+	check(FileAccess.file_exists(w0) and t._world_list_error.visible, "held: the world stays, with the reason (%s)" % t._world_list_error.text)
+	SaveWorldTest._remove_dir(w0 + SaveStore.BAK_EXT)
+	_press_delete(t._world_list)
+	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
+	check_eq(CharacterSave.load_from(t.store.character_path("anna")).character.hair, 3, "and its character is the last save's")
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer
@@ -221,6 +239,13 @@ func _check_title_and_start() -> void:
 	check(SaveStore.exists(t.store.character_path("anna")), "the first 지우기 only asks")
 	del.pressed.emit()
 	check(not SaveStore.exists(t.store.character_path("anna")), "the second removes the file and its backup")
+
+
+## 지우기 pressed twice in the first row of `list`.
+static func _press_delete(list: VBoxContainer) -> void:
+	var b: Button = list.get_child(0).get_child(1) as Button
+	b.pressed.emit()
+	b.pressed.emit()
 
 
 func _check_pause() -> void:
@@ -246,6 +271,21 @@ func _check_pause() -> void:
 	main._unhandled_input(esc)
 	check(main.pause_menu.is_open(), "the next Esc pauses")
 	main.pause_menu._unhandled_input(esc)
+	check(not main.get_tree().paused, "and the Esc after it goes on")
+	# A client (--join: not from the start menu) with the menu open when its host goes: the game is its own now, so the menu stops it.
+	var p: Player = main.player
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	main.net.role = NetSession.Role.CLIENT
+	main.pause_menu.open()
+	check(not main.get_tree().paused and p.ui_locked, "in a session: only a cover")
+	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	check(main.pause_menu.is_open() and main.get_tree().paused and not p.ui_locked and main.pause_menu._title.text == "일시정지",
+		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
+	main.pause_menu.close()
+	check(not main.get_tree().paused, "and lets it go on")
 	main.get_parent().remove_child(main)
 	main.free()
 

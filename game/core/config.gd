@@ -1760,6 +1760,10 @@ const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "si
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open
 ## character every this many ticks of play (5 minutes at NET_TICK_RATE 60). 0 = only on quit and the key.
 const SAVE_AUTOSAVE_TICKS: int = 5 * 60 * 60
+## PROVISIONAL (not in the docs): a save's rename that another program blocks is tried this often, this far apart (80 ms in all: the game
+## stands still meanwhile). A file still held then is put in place at the next save or start (SaveStore.finish).
+const SAVE_TRIES: int = 5
+const SAVE_TRY_WAIT_MS: int = 20
 
 # --- PROVISIONAL, M13b (saving in sessions: the host's world, each client's character, the class rule) --------------------------
 ## PROVISIONAL (● game-concept §12 R54 "호스트가 월드를 저장"; when is not in the docs): a session host writes its open world (and its own
@@ -1779,7 +1783,8 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
-## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death).
+## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
+## a world no file keeps (a client that lost its host and went on alone): no bag would be there to come back to, so it keeps everything.
 const LEAVE_WHILE_DOWN_DIES: bool = true
 ## PROVISIONAL (● R54 "영속 월드"; when is not in the docs): the open world (and the open character) is written as soon as the world's progress
 ## changes (the boss killed, the altar raised), offline and on a host, so a crash afterwards cannot bring a killed boss back.

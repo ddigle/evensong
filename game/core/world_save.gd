@@ -256,6 +256,9 @@ class Saved:
 	var path: String = ""
 	## Why the files tried before it did not read ("" = it was the first: the file itself).
 	var skipped: String = ""
+	## load_from stopped at this file: it is whole (its checksum is right) and only this build cannot read it, or it cannot be opened now.
+	## Nothing older may open in its place: the next save would replace it.
+	var stands: bool = false
 	## M13 review: what was fitted to this build's PROVISIONAL values (fit_raw and the sections' readers; empty = the file is exactly this
 	## build's). Main logs it; the write guard wants it empty (this build never writes a file that needs fitting).
 	var fitted: PackedStringArray = []
@@ -698,6 +701,12 @@ static func _refused(why: String) -> Saved:
 	return s
 
 
+## Whether `bytes` are a world file as some build wrote it (its mark and its checksum), whatever its version.
+static func is_whole(bytes: PackedByteArray) -> bool:
+	return bytes.size() >= HEADER_BYTES + FOOTER_BYTES and bytes.slice(0, 4) == MAGIC \
+		and WorldSnapshot.md5(bytes.slice(0, bytes.size() - FOOTER_BYTES)) == bytes.slice(bytes.size() - FOOTER_BYTES)
+
+
 ## The world in file bytes `bytes`, or a Saved with `error` (the class comment's checks; nothing half made).
 static func read(bytes: PackedByteArray) -> Saved:
 	if bytes.size() < HEADER_BYTES + FOOTER_BYTES:
@@ -708,7 +717,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	if version < FORMAT_VERSION_MIN or version > FORMAT_VERSION:
 		return _refused("world file format %d, this game reads %d to %d" % [version, FORMAT_VERSION_MIN, FORMAT_VERSION])
 	var body: PackedByteArray = bytes.slice(0, bytes.size() - FOOTER_BYTES)
-	if WorldSnapshot.md5(body) != bytes.slice(bytes.size() - FOOTER_BYTES):
+	if not is_whole(bytes):
 		return _refused("damaged (its checksum does not match: cut short or changed)")
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
@@ -1312,8 +1321,9 @@ static func _read_boss(bytes: PackedByteArray, s: Saved, tag: String = "BOSS") -
 	return ""
 
 
-## The world in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
-## with `path` set to the file it came from; else a Saved with every file's refusal in `error`. A missing file: error "missing".
+## The world in file `path` and, when it does not read, the next of SaveStore.candidates (its .bak, its .tmp): the first that reads,
+## with `path` set to the file it came from; else a Saved with every file's refusal in `error`. A missing file: error "missing". A whole file
+## of another build, or one that cannot be opened now, is not passed over (Saved.stands).
 static func load_from(path: String) -> Saved:
 	var tried: PackedStringArray = []
 	for p: String in SaveStore.candidates(path):
@@ -1323,13 +1333,20 @@ static func load_from(path: String) -> Saved:
 			s.path = p
 			s.skipped = "; ".join(tried)
 			return s
-		tried.append("%s: %s" % [p.get_file(), s.error])
+		var held: bool = bytes.is_empty() and SaveStore.held(p)
+		tried.append("%s: %s" % [p.get_file(), s.error if not held else "cannot be opened now"])
+		if held or is_whole(bytes):
+			s = _refused("; ".join(tried))
+			s.stands = true
+			return s
 	return _refused("missing" if tried.is_empty() else "; ".join(tried))
 
 
 # --- putting the saved sims back (after the caller set its sims up on the loaded maps) ---------------------------------------
 
-## Arena `a` (set up on the loaded map) takes its saved state, then the map empties (the class comment's rule).
+## Arena `a` (set up on the loaded map) takes its saved state, then the map empties (the class comment's rule). A heretic in the altar's light
+## (the world was saved while the altar was carried, its light off, and the file has it put back) walks out of it, like one that a raised
+## altar's wider light reaches (HereticSim.lit_out, Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT); it could not take a step there.
 static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	if a == null or rec == null:
 		return
@@ -1362,6 +1379,26 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		a.heretics.append(h)
 	a.occupied = true
 	a.idle_tick()  # on_emptied: nobody is there (targets, an attack under way, the air, the spawn timer)
+	if Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT and not Config.HERETIC_ENTERS_LIGHT:
+		for h: HereticSim in a.heretics:
+			if h.alive() and not Combat.box_outside_light(a.data, a.safe, h.pos):
+				h.pos = _beside_altar(a.data, h.pos)
+				h.lit_out = true
+
+
+## `feet`, or when the altar put back stands on them the nearest free tile around it (from inside its tiles there is no way out).
+static func _beside_altar(data: WorldData, feet: Vector2) -> Vector2:
+	var tiles: Rect2i = data.altar_rect
+	if not Rect2(tiles.position * Config.TILE, tiles.size * Config.TILE).intersects(Movement.feet_box(feet)):
+		return feet
+	var best: Vector2 = feet
+	var around: Rect2i = tiles.grow(1)
+	for y: int in range(around.position.y, around.end.y):
+		for x: int in range(around.position.x, around.end.x):
+			var at: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if Movement.can_stand(data, at) and (best == feet or at.distance_squared_to(feet) < best.distance_squared_to(feet)):
+				best = at
+	return best
 
 
 ## The herd (set up on the loaded surface: its first fill is replaced) takes its saved state. A snare's hold and a poison's thrower were

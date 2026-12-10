@@ -147,6 +147,7 @@ func run() -> Array[String]:
 	_check_names()
 	_check_reader()
 	_check_store()
+	_check_pair()
 	var a: Rig = _rich()
 	a.step(PLAY_TICKS)
 	_stage_players(a)
@@ -427,10 +428,11 @@ func _check_store() -> void:
 	check_eq(SaveStore.write_atomic(path, v3, false), "", "a write that keeps the backup (the file there did not load)")
 	check_eq(_read(path), v3, "the file holds the newest")
 	check_eq(_read(path + ".bak"), v1, "the backup is still the old good one")
+	check_eq(_read(path + ".broken"), v2, "and what did not load is kept aside, not deleted")
 	check(not FileAccess.file_exists(path + ".tmp"), "no .tmp left")
 	_write(path + ".tmp", v2)
 	var c: PackedStringArray = SaveStore.candidates(path)
-	check_eq(c, PackedStringArray([path, path + ".tmp", path + ".bak"]), "a load tries the file, its .tmp, its .bak")
+	check_eq(c, PackedStringArray([path, path + ".bak", path + ".tmp"]), "a load tries the file, its .bak, its .tmp (which never counted beside its file)")
 	check_eq(SaveStore.names_in(_dir.path_join("store/worlds"), ".evw"), PackedStringArray(["s"]), "the folder lists its world once")
 	_write(_dir.path_join("store/worlds/only.evw.bak"), v1)
 	_write(_dir.path_join("store/worlds/junk.txt"), v1)
@@ -438,6 +440,160 @@ func _check_store() -> void:
 	check_eq(SaveStore.names_in(_dir.path_join("store/worlds"), ".evw"), PackedStringArray(["only", "s"]),
 		"a world with only its backup left is listed, junk and bad names are not")
 	check_eq(SaveStore.read_bytes(path, 2), PackedByteArray(), "a file larger than the limit is not read")
+
+
+## A world and a character as one save (SaveStore.write_together): 60 stones went from the pockets into a chest since the save before. Cut off
+## before and after every step (both files' .tmp, the note, both files' renames), with and without backups and an earlier crash's stray .tmp,
+## and opened next by the world's or the character's name alone: the stones are there once, and the next save goes through.
+func _check_pair() -> void:
+	var rig: Rig = Rig.fresh(SEED)
+	var surface: WorldData = rig.maps[Config.MAP_SURFACE]
+	var at: Vector2i = surface.altar_rect.position + Vector2i(-6, 8)
+	for x: int in Config.CHEST_FOOTPRINT.x:
+		Rig.put(surface, [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, at + Vector2i(x, 0), WorldData.PLACEABLE_CHEST)])
+	var hero: CharacterSave.Sheet = CharacterSave.Sheet.new()
+	hero.class_id = "miner"
+	hero.stacks[3] = ItemStack.new(&"stone_a", 60, ItemDB.Grade.NONE)
+	var old_w: PackedByteArray = rig.capture()
+	var old_c: PackedByteArray = CharacterSave.encode(hero)
+	surface.chest_at(at).slots[0] = hero.stacks[3]
+	hero.stacks[3] = null
+	var new_w: PackedByteArray = rig.capture()
+	var new_c: PackedByteArray = CharacterSave.encode(hero)
+	rig.ticks += 1
+	var next_w: PackedByteArray = rig.capture()
+	var store: SaveStore = SaveStore.new(_dir.path_join("pair"))
+	var w: String = store.world_path("home")
+	var c: String = store.character_path("me")
+	var note: String = store.root.path_join("home.evw+me.json.saving")
+	var counts: Callable = func() -> Vector2i:
+		var sw: WorldSave.Saved = WorldSave.load_from(w)
+		var sc: CharacterSave.Result = CharacterSave.load_from(c)
+		if not sw.ok() or not sc.ok():
+			return Vector2i(-1, -1)
+		var chest: ItemStack = sw.maps[Config.MAP_SURFACE].chest_at(at).slots[0]
+		return Vector2i(sc.character.stacks[3].count if sc.character.stacks[3] != null else 0, chest.count if chest != null else 0)
+	var save: Callable = func(world: PackedByteArray, character: PackedByteArray) -> String:
+		return store.write_together([SaveStore.part(w, world), SaveStore.part(c, character)])
+	# A file that cannot be put in place (something stands where its backup goes, as when another program holds it): the save counts, waits
+	# whole, is not written over by the next one, and is there once the way is free.
+	check_eq(save.call(old_w, old_c), "", "the pair written (its folders made)")
+	check(not FileAccess.file_exists(note) and store.unplaced.is_empty(), "in place, no note left")
+	_write((w + ".bak").path_join("x"), old_c)
+	check_eq(save.call(new_w, new_c), "", "the world's renames blocked: the save counts all the same")
+	var note_bytes: PackedByteArray = _read(note)
+	check(not store.unplaced.is_empty() and not note_bytes.is_empty(), "its note waits: %s" % store.unplaced)
+	check_ne(save.call(next_w, new_c), "", "a save after it fails while it cannot be put in place")
+	check(_read(w + ".tmp") == new_w and _read(c + ".tmp") == new_c and _read(w) == old_w and _read(c) == old_c, "and touches nothing")
+	_remove_dir(w + ".bak")
+	check_eq(store.finish([c]), "", "the way free: put in place")
+	check_eq(counts.call(), Vector2i(0, 60), "both files are the new save")
+	# Every cut. The steps are write_together's own (the last state is compared with what it leaves).
+	var steps: Array[Callable] = [
+		func() -> void: _write(w + ".tmp", new_w.slice(0, new_w.size() / 2)),
+		func() -> void: _write(w + ".tmp", new_w),
+		func() -> void: _write(c + ".tmp", new_c.slice(0, new_c.size() / 2)),
+		func() -> void: _write(c + ".tmp", new_c),
+		func() -> void: _write(note + ".tmp", note_bytes.slice(0, 30)),
+		func() -> void: _write(note + ".tmp", note_bytes),
+		func() -> void: DirAccess.rename_absolute(note + ".tmp", note),
+		func() -> void: _drop(w + ".bak"),
+		func() -> void: DirAccess.rename_absolute(w, w + ".bak"),
+		func() -> void: DirAccess.rename_absolute(w + ".tmp", w),
+		func() -> void: _drop(c + ".bak"),
+		func() -> void: DirAccess.rename_absolute(c, c + ".bak"),
+		func() -> void: DirAccess.rename_absolute(c + ".tmp", c),
+		func() -> void: DirAccess.remove_absolute(note),
+	]
+	var counts_from: int = 7
+	var wrong: PackedStringArray = []
+	var states: int = 0
+	for backups: bool in [false, true]:
+		for stray: PackedByteArray in [PackedByteArray(), old_w.slice(0, 99), next_w]:
+			for cut: int in steps.size() + 1:
+				for path: String in [w, c] as Array[String]:
+					_remove_dir(store.root)
+					_write(w, old_w)
+					_write(c, old_c)
+					if backups:
+						_write(w + ".bak", old_w)
+						_write(c + ".bak", old_c)
+					if not stray.is_empty():
+						_write(w + ".tmp", stray)
+						_write(c + ".tmp", old_c.slice(0, 99))
+					for i: int in cut:
+						steps[i].call()
+					states += 1
+					var label: String = "cut after step %d, backups %s, stray %d, opened by %s" % [cut, backups, stray.size(), path.get_file()]
+					var want: Vector2i = Vector2i(0, 60) if cut >= counts_from else Vector2i(60, 0)
+					if store.finish([path]) != "" or counts.call() != want or FileAccess.file_exists(note):
+						wrong.append("%s: %s" % [label, counts.call()])
+					if cut >= counts_from and (_read(w) != new_w or _read(c) != new_c or _read(w + ".bak") != old_w or _read(c + ".bak") != old_c):
+						wrong.append("%s: not as a whole save leaves it" % label)
+					if save.call(next_w, new_c) != "" or counts.call() != Vector2i(0, 60) or _read(w) != next_w:
+						wrong.append("%s: the next save" % label)
+	check(wrong.is_empty(), "%d states cut off in a save, the stones once in each (%d faults: %s)" % [states, wrong.size(), "; ".join(wrong.slice(0, 4))])
+	# The same when the world's file was broken and its backup is what was opened: the broken one is set aside, the backup stays.
+	var junk: PackedByteArray = old_w.slice(0, 200)
+	var aside_note: PackedByteArray = note_bytes.get_string_from_ascii().replace(
+		WorldSnapshot.md5(new_w).hex_encode() + " 1", WorldSnapshot.md5(new_w).hex_encode() + " 0").to_ascii_buffer()
+	check_ne(aside_note, note_bytes, "a note that sets the world's file aside")
+	var aside: Array[Callable] = steps.slice(0, counts_from - 2)
+	aside.append_array([func() -> void: _write(note + ".tmp", aside_note), steps[6], func() -> void: DirAccess.rename_absolute(w, w + ".broken")]
+		as Array[Callable])
+	aside.append_array(steps.slice(9))
+	for cut: int in aside.size() + 1:
+		_remove_dir(store.root)
+		_write(w, junk)
+		_write(w + ".bak", old_w)
+		_write(c, old_c)
+		for i: int in cut:
+			aside[i].call()
+		check_eq(store.finish([c]), "", "broken world, cut after step %d: finished" % cut)
+		var got: Vector2i = counts.call()
+		if cut >= counts_from:
+			check(got == Vector2i(0, 60) and _read(w) == new_w and _read(w + ".bak") == old_w and _read(w + ".broken") == junk,
+				"broken world, cut after step %d: the new save, the backup and the broken file are there (%s)" % [cut, got])
+		else:
+			check_eq(got, Vector2i(60, 0), "broken world, cut after step %d: the backup with its character" % cut)
+	# The same when only the world's backup was there and opened: a save that gets as far as its note (blocked here) and is cut off there.
+	_remove_dir(store.root)
+	_write(w + ".bak", old_w)
+	_write(c, old_c)
+	_write((note + ".tmp").path_join("x"), old_c)
+	check_ne(store.write_together([SaveStore.part(w, new_w, false), SaveStore.part(c, new_c)]), "", "only a backup, the note blocked: the save fails")
+	_write(w + ".tmp", new_w)
+	_write(c + ".tmp", new_c)
+	check_eq(counts.call(), Vector2i(60, 0), "cut off before its note: the backup with its character")
+	_remove_dir(note + ".tmp")
+	DirAccess.rename_absolute(w, w + ".bak")
+	check_eq(store.write_together([SaveStore.part(w, new_w, false), SaveStore.part(c, new_c)]), "", "the way free: saved")
+	check_eq(counts.call(), Vector2i(0, 60), "both files are the new save")
+	check(_read(w + ".bak") == old_w and not FileAccess.file_exists(w + ".broken"), "and the backup is the backup again")
+	# Cut off, and another build (which knows no note) played the world since: the note is void, its character is not mixed into that.
+	for i: int in counts_from:
+		steps[i].call()
+	_write(w, next_w)
+	_write(w + ".tmp", next_w)
+	_write(c, old_c)
+	check(store.finish([w]) == "" and _read(w) == next_w and _read(c) == old_c and not FileAccess.file_exists(note), "a note whose world moved on is void")
+	_write(note, note_bytes.slice(0, 40))
+	check(store.finish([w]) == "" and _read(w) == next_w and not FileAccess.file_exists(note), "so is half a note")
+	# One of the two cannot even be written (a full disk; here a folder in its .tmp's place): neither file changes.
+	for blocked: String in [w, c] as Array[String]:
+		_write(w, old_w)
+		_write(c, old_c)
+		_drop(blocked + ".tmp")
+		_write((blocked + ".tmp").path_join("x"), old_c)
+		check_ne(save.call(new_w, new_c), "", "%s cannot be written: the save fails" % blocked.get_file())
+		check_eq(store.finish([w]), "", "and leaves nothing to finish")
+		check_eq(counts.call(), Vector2i(60, 0), "neither file changed")
+		_remove_dir(blocked + ".tmp")
+
+
+static func _drop(path: String) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(path)
 
 
 # --- the world file ------------------------------------------------------------------------------------------------
@@ -667,6 +823,35 @@ func _check_fallbacks(bytes: PackedByteArray) -> void:
 	check_eq(SaveStore.write_atomic(path, bytes, loaded.path == path), "", "the next save writes")
 	check_eq(_read(path), bytes, "the file is the new save")
 	check_eq(_read(path + ".bak"), older, "the good backup was not replaced by the broken file")
+	# A whole file this build cannot read (a newer build's format or items) is not broken: an older backup does not open in its place, or the next
+	# save would replace it. Only a file whose checksum is wrong, its version included, is passed over.
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+	var more: Dictionary[String, PackedByteArray] = sections.duplicate()
+	var items: WorldSave.Writer = WorldSave.Writer.new()
+	items.u16(ItemDB.count() + 1)
+	items.put(sections["ITEM"].slice(2))
+	items.text("from_a_newer_build")
+	more["ITEM"] = items.bytes
+	for row: Array in [["a newer format", rebuild(sections, order, WorldSave.FORMAT_VERSION + 1)], ["an item this build does not know", rebuild(more, order)]]:
+		var newer: PackedByteArray = row[1]
+		_write(path, newer)
+		_write(path + ".bak", older)
+		var s: WorldSave.Saved = WorldSave.load_from(path)
+		check(not s.ok() and s.stands, "%s: refused although a backup would load (%s)" % [row[0], s.error])
+		check(_read(path) == newer and _read(path + ".bak") == older, "and left as it is")
+	# Nor is one that another program has for itself now (here its reading is denied): an older backup in its place would be saved over it.
+	if OS.get_name() == "Windows":
+		_write(path, bytes)
+		OS.execute("icacls", [path.replace("/", "\\"), "/deny", "*S-1-1-0:(RD)"])
+		var shut: WorldSave.Saved = WorldSave.load_from(path)
+		check(not shut.ok() and shut.stands and shut.error.contains("cannot be opened now"), "a world that cannot be opened now: refused (%s)" % shut.error)
+		OS.execute("icacls", [path.replace("/", "\\"), "/remove:d", "*S-1-1-0"])
+		check_eq(WorldSave.load_from(path).path, path, "let go: it opens")
+	var bad_version: PackedByteArray = bytes.duplicate()
+	bad_version[4] = 0x7f
+	_write(path, bad_version)
+	check_eq(WorldSave.load_from(path).path, path + ".bak", "a damaged version number: the backup loads")
 
 
 ## A carried altar (its tiles empty, the world's altar_rect empty) is written put back where it last stood; the live world keeps it carried.
@@ -676,6 +861,12 @@ func _check_carried_altar() -> void:
 	var home: Rect2i = s.altar_rect
 	Rig.put(s, AltarMove.pickup_edits(s))
 	check(not s.altar_rect.has_area(), "the rig's altar is carried")
+	# No light now: heretics came in, one to 72 px from the altar's place, one onto it.
+	var surface: Arena = r.arenas[Config.MAP_SURFACE]
+	surface.sync_world()
+	var inside: Array[int] = []
+	for off: Vector2 in [Vector2(72, 0), Vector2(0, 6)] as Array[Vector2]:
+		inside.append(surface.spawn_heretic(AltarMove.centre_px(home) + off).id)
 	var hash_carried: String = s.content_hash()
 	var saved: WorldSave.Saved = WorldSave.read(r.capture())
 	if not check(saved.ok(), "a world with its altar carried saves: %s" % saved.error):
@@ -685,6 +876,16 @@ func _check_carried_altar() -> void:
 	check_ne(saved.hashes[Config.MAP_SURFACE], hash_carried, "the saved hash is the world with its altar")
 	check_eq(saved.maps[Config.MAP_SURFACE].content_hash(), saved.hashes[Config.MAP_SURFACE], "and the loaded one has it")
 	check(not s.altar_rect.has_area() and s.content_hash() == hash_carried, "the live world still has it carried")
+	# Opened, the altar's light is back over them: they walk out of it, as when a raised altar's wider light reaches one.
+	var b: Rig = Rig.loaded(saved)
+	var back: Arena = b.arenas[Config.MAP_SURFACE]
+	b.step(300)
+	for h: HereticSim in back.heretics:
+		if inside.has(h.id):
+			inside.erase(h.id)
+			check(Combat.box_outside_light(back.data, back.safe, h.pos) and not h.lit_out, "heretic %d is out of the light (%d px from the altar)" % [
+				h.id, roundi(h.pos.distance_to(AltarMove.centre_px(home)))])
+	check(inside.is_empty(), "both heretics came back")
 
 
 ## Saving changes no generated world (the golden hashes) and reads none differently.
@@ -1146,6 +1347,11 @@ func _check_character_file() -> void:
 	var from_bak: CharacterSave.Result = CharacterSave.load_from(path)
 	check(from_bak.ok() and from_bak.path == path + ".bak" and from_bak.skipped.contains("hand.json:"),
 		"a broken character file and a good backup: the backup loads, the reason kept (%s)" % from_bak.skipped)
+	_write(path, CharacterSave.encode(c).get_string_from_ascii().replace("\"sword_t1\"", "\"sword_t9\"").to_ascii_buffer())
+	var newer: CharacterSave.Result = CharacterSave.load_from(path)
+	check(not newer.ok() and newer.stands and newer.error.contains("sword_t9"),
+		"a whole character file with an item this build does not know: refused, no older backup in its place (%s)" % newer.error)
+	_write(path, junk)
 	_write(path + ".bak", junk)
 	var none: CharacterSave.Result = CharacterSave.load_from(path)
 	check(not none.ok() and none.error.contains("hand.json:") and none.error.contains("hand.json.bak:"), "nothing loads: every file's reason")
