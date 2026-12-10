@@ -16,6 +16,9 @@ from pathlib import Path
 from PIL import Image
 
 SRC = Path(__file__).resolve().parent
+sys.path.insert(0, str(SRC))
+import hound_parts as hp  # noqa: E402
+
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "corrupted"
@@ -172,6 +175,26 @@ def inflate(im, n, y0, y1, mid, xl, xr):
     return out
 
 
+def row0(kind, face):
+    """The working canvas' row of the 32 cell's row 0 (to_cell puts the ground on the cell's last row)."""
+    return ground(kind, face) - 32
+
+
+def bands(im, top, cuts):
+    """The picture cut into bands of rows, each moved by whole pixels: cuts = [(last row in the 32 cell, dx, dy), ...] from the top, the rest
+    stays. An upper band lies over the lower ones. top = row0()."""
+    parts, y = [], 0
+    for last, dx, dy in cuts + [(63 - top, 0, 0)]:
+        band = Image.new("RGBA", im.size)
+        band.paste(im.crop((0, y, 64, top + last + 1)), (0, y))
+        parts.append(moved(band, dx, dy))
+        y = top + last + 1
+    out = Image.new("RGBA", im.size)
+    for b in reversed(parts):
+        out.alpha_composite(b)
+    return out
+
+
 def breath(base, frac):
     """The heretics' idle: the head and shoulders 1 px down on columns 2-3."""
     b = base.getbbox()
@@ -182,9 +205,10 @@ def breath(base, frac):
     return [base, base, low, low]
 
 
-# ---- hound: skeleton-v3 clips (the face, the mane and the tail hold from frame to frame)
+# ---- hound: one body per view (head, mane with its spikes, trunk), moved by whole pixels; only the legs and the tail differ from column to
+# column. East = letter grids (hound_parts.py); south and north = the first gallop frame or the standing picture, with the clips' hind parts.
 def hound_spikes(im, face):
-    """Bone spikes out of the mane: they sit on the mane's own outline / dark pixels, so they move with the body."""
+    """Bone spikes out of the mane: on a generated frame (the death) and on the pictures the bodies are cut from."""
     mane, bone, dark = hexc("#4a3550"), hexc("#efe8d6") + (255,), hexc("#a39c8c") + (255,)
     out = im.copy()
     px, po = im.load(), out.load()
@@ -206,27 +230,105 @@ def hound_spikes(im, face):
     return out
 
 
-def hound(anim, face):
+def put(out, piece, face, dx=0, dy=0):
+    """A letter piece of hound_parts, (x, y, rows) in the 32 cell, onto the working canvas."""
+    for y, r in enumerate(piece[2], piece[1] + row0("hound", face) + dy):
+        for x, c in enumerate(r, piece[0] + M + dx):
+            if c != ".":
+                out.putpixel((x, y), hexc(hp.PAL[c]) + (255,))
+
+
+def hound_rest(face):
     base = rest("hound", face)
+    if face != "east":
+        return hound_spikes(base, face)
+    put(base, hp.REST_SPIKES_E, face)
+    return base
+
+
+def hound_east(legs, dx=0, dy=0, tail=0, jaw=False):
+    """The gallop's body at (dx, dy) on a set of legs; the tail's outer half `tail` px lower."""
+    out = Image.new("RGBA", (64, 64))
+    x, y, rows = hp.TAIL_E
+    put(out, (x, y + tail, [r[:4] for r in rows]), "east", dx, dy)
+    put(out, (x + 4, y, [r[4:] for r in rows]), "east", dx, dy)
+    put(out, (1, 26, legs), "east", dx, dy)
+    put(out, hp.BODY_E, "east", dx, dy)
+    if jaw:
+        put(out, hp.JAW_E, "east", dx, dy)
+    return out
+
+
+def hound_crouch(i, dx, tail):
+    """The same body with its rump, loin and front at their own heights, on folded legs that stay on the ground."""
+    (rump, loin, front), legs = hp.CROUCH_E[i]
+    out = Image.new("RGBA", (64, 64))
+    body = hound_east([], 0, 0, tail)
+    put(out, (1, 26, legs), "east", dx)
+    for x0, x1, dy in ((0, hp.CUTS_E[0], rump), (hp.CUTS_E[0], hp.CUTS_E[1], loin), (hp.CUTS_E[1], 48, front)):
+        out.alpha_composite(body.crop((M + x0, 0, M + x1, 60)), (M + x0 + dx, dy))
+    return out
+
+
+def on_body(body, frame, face, last, dy, tail=0):
+    """The body's rows down to `last` (32 cell) moved by dy; under them the generated frame (its columns left of `tail` from two rows higher)."""
+    top = row0("hound", face)
+    cut = top + last + 1
+    out = Image.new("RGBA", (64, 64))
+    out.alpha_composite(frame.crop((0, cut + dy, 64, 64)), (0, cut + dy))
+    if tail:
+        out.alpha_composite(frame.crop((0, cut + dy - 2, M + tail, cut + dy)), (0, cut + dy - 2))
+    out.alpha_composite(moved(body.crop((0, 0, 64, cut)).crop((0, 0, 64, 64)), 0, dy))
+    return out
+
+
+def hound(anim, face):
+    base, top = hound_rest(face), row0("hound", face)
     if anim == "idle":
-        seq = breath(base, 0.6)
-    elif anim == "attack":  # crouch 1-2, held 3-4, leap 5, bite 6 (key), land 7-8
-        f = frames("hound", "attack", face)
-        if face == "south":  # the leap looked up and lost its eyes: the standing head in its place
-            f[4].paste(CLEAR, (9 + M, 3 + M, 23 + M, 13 + M))
-            f[4].alpha_composite(base.crop((10 + M, 5 + M, 22 + M, 18 + M)), (10 + M, 2 + M))
-        elif face == "north":  # the leap's ears were cut flat: the standing figure, raised
-            f[4] = moved(base, 0, -3)
-        seq = [base] + f
-    elif anim == "hurt":
-        f = frames("hound", "hurt", face)
-        seq = [f[1], f[0], f[0], f[1], f[2], base]
-    else:
-        seq = frames("hound", anim, face)
-    return [hound_spikes(s, face) for s in seq]
+        return breath(base, 0.6)
+    if anim == "death":
+        return [hound_spikes(s, face) for s in frames("hound", anim, face)]
+    if anim == "hurt":  # the head and the mane thrown back and down, the feet stay
+        side, far, neck = {"south": (-1, 2, 21), "east": (-1, 3, 20), "north": (1, 2, 18)}[face]
+        return [bands(base, top, [(neck, side * d, dy), (neck + 1, side * max(0, d - 1), 0), (neck + 2, side * max(0, d - 2), 0)])
+                for d, dy in ((1, 0), (far, 1), (far, 1), (far - 1, 1), (0, 1))] + [base]
+    f = frames("hound", anim, face)
+    if face == "east":
+        if anim == "walk":
+            return [hound_east(hp.LEGS_E[i], 0, hp.GALLOP_DY[i], hp.TAIL_DY[i]) for i in range(6)]
+        # crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7-8
+        return [base, hound_crouch(0, -1, 0), hound_crouch(1, -2, -1), hound_crouch(2, -3, -1), hound_crouch(2, -2, -2),
+                hound_east(hp.LEGS_E[0], 1, -5, -1), hound_east(hp.LEGS_E[1], 3, 0, 0, True), hound_east(hp.STAND_E, 1, 1), base]
+    if face == "south":
+        walk = frames("hound", "walk", face)[0].crop((0, 0, M + 21, top + 27))  # its own tail is cut off at x 21
+
+        def run(i, dy, tail, jaw=False):
+            g = Image.new("RGBA", (64, 64))
+            put(g, hp.TAIL_S, face, 0, dy + tail)
+            put(g, (10, 27, hp.LEGS_S[i]), face, 0, dy)
+            g.alpha_composite(walk, (0, dy))
+            if jaw:
+                put(g, hp.JAW_S, face, 0, dy)
+            return g
+        if anim == "walk":
+            return [run(i, dy, hp.TAIL_DY[i]) for i, dy in enumerate(hp.GALLOP_DY_S)]
+        head = base.crop((M + 10, 0, M + 22, top + 22))
+        seq = []
+        for g, dy in zip(f, (3, 4, 5, 5)):  # the crouch: the standing head on the clip's body
+            g.paste(CLEAR, (0, 0, M + 22, top + 22 + dy))
+            g.alpha_composite(head, (M + 10, dy))
+            seq.append(g)
+        return [base] + seq + [moved(base, 0, -3), run(1, 1, 0, True), run(1, 1, 0), base]
+    if anim == "walk":
+        body = hound_spikes(f[0], face)
+        return [on_body(body, g, face, 23, dy, 11) for g, dy in zip(f, (0, 0, 1, 2, 0, 1))]
+    seq = [on_body(base, g, face, 18, dy) for g, dy in zip(f, (1, 3, 5, 5))]
+    return [base] + seq + [moved(base, 0, -3), bands(base, top, [(18, 0, 2)]), bands(base, top, [(18, 0, 1)]), base]
 
 
-# ---- bloated: walk, hurt = skeleton-v3 templates; swell = script; death = v3 "deflate" (the burst itself is fx burst)
+# ---- bloated: walk = skeleton-v3 template; swell, hurt = script; death = v3 "deflate" (the burst itself is fx burst)
+# the last rows (32 cell) of the head and of the belly: the hurt throws them back by whole pixels, the generated one redrew the body turning away
+FLESH = {"south": (16, 24, -1), "east": (16, 24, -1), "north": (13, 22, 1)}  # and the side it goes to
 # rows that swell, the row that repeats, the two columns that repeat (beside the sores)
 SWELL = {f: tuple(v + M for v in t) for f, t in {"south": (12, 21, 14, 11, 20), "east": (11, 20, 13, 12, 18), "north": (9, 18, 14, 13, 18)}.items()}
 FLASH = {"#8ea64c": "#b4bf6e", "#b4bf6e": "#dce87a", "#6f8f3a": "#8ea64c", "#8a5fb0": "#b493cf"}
@@ -248,6 +350,10 @@ def bloated(anim, face):
             for k, (dx, dy) in {5: (2, 1), 6: (2, 2)}.items():
                 f[k].alpha_composite(head, (11 + M + dx, 6 + M + dy))
         return [f[k] for k in {"south": [5, 6, 7, 7, 8, 8, 8], "east": [3, 5, 6, 7, 8, 8, 8], "north": [4, 5, 6, 7, 8, 8, 8]}[face]]
+    if anim == "hurt":
+        neck, belt, side = FLESH[face]
+        return [bands(base, row0("bloated", face), [(neck, side * h, dy), (belt, side * b, 0), (belt + 1, side * (b // 2), 0)])
+                for h, dy, b in ((2, 0, 1), (4, 1, 3), (3, 1, 2), (1, 1, 1), (-1, 0, -1))] + [base]
     return frames("bloated", anim, face)
 
 
