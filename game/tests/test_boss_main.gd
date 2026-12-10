@@ -197,3 +197,13 @@ func _check_main() -> void:
 			"%s open: '%s' at %s is clear of the card %s and the panel %s" % ["K" if k else "the bench", text, at_note, main.hud.card.rect, panel])
 		main.close_collection()
 		main.close_crafting()
+	# The mouse on a stack in the grid: its card stands at the bottom left, and all the notes that may show stand over it, on the screen.
+	main.open_crafting(station)
+	main.hud.hover_at(Vector2(Hud.slot_origin(p.inventory.selected, p.inventory.hotbar_size, main.hud.view_size())) + Vector2(5, 5))
+	for i: int in Config.NOTES_SHOWN:
+		main.hud.note(NamesKo.STEADY_ARMOR_NOTE)
+	main.hud._refresh_card()
+	var all: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(UiText.width(NamesKo.STEADY_ARMOR_NOTE), Config.NOTES_SHOWN * (UiText.LINE + 1)))
+	check(main.hud.card.visible and main.hud.card.rect.position.x == InfoCard.MARGIN and not all.intersects(main.hud.card.rect)
+		and Rect2i(Vector2i.ZERO, main.hud.view_size()).encloses(all), "a stack's card %s: the notes %s clear of it, on the screen" % [main.hud.card.rect, all])
+	main.close_crafting()

@@ -410,13 +410,13 @@ func _panel_top_right() -> bool:
 
 
 ## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
-## when one of the notes would run into that.
+## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
 	if not _panel_top_right():
 		return Vector2i(view_size().x - 4, 4)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
 	for text: String in _note_texts:
-		if card.visible and at.x + UiText.width(text) >= card.rect.position.x:
+		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
 	return at
 
