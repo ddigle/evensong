@@ -116,13 +116,16 @@ func flash(cells: Array[Vector2i]) -> void:
 
 
 ## R79: the flashes that have only just begun (at most `fresh` ticks old: the cleanse of this moment) wait until `arrives` (tile -> ticks from
-## now, the ring of light's pace).
-func wait_for(arrives: Callable, fresh: int) -> void:
+## now, the ring of light's pace). Returns how many they are.
+func wait_for(arrives: Callable, fresh: int) -> int:
+	var n: int = 0
 	for f: Flash in flashes:
 		if f.age >= 0 and f.age <= fresh:
 			var ticks: int = arrives.call(f.cell)
 			f.age = -ticks
+			n += 1
 	glow.queue_redraw()
+	return n
 
 
 ## The channels under way now (Main sets them every tick from the players).

@@ -233,8 +233,9 @@ func altar_tier_changed() -> void:
 
 ## 2-3 (● R79, view only): the altar was raised just now (call after altar_tier_changed and the cleanse's edits; never for a load or a test
 ## flag): the ring of light and, with the new set at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
-func show_altar_raise(cleansed: int = -1) -> void:
+func show_altar_raise() -> void:
 	var tier: int = WorldProgress.tier_of(data)
+	var cleansed: int = 0  # as the screen shows it: a client has the edits, not the craft
 	if data.altar_rect.has_area():
 		if raise_view != null and is_instance_valid(raise_view):
 			raise_view.free()
@@ -242,7 +243,7 @@ func show_altar_raise(cleansed: int = -1) -> void:
 		add_child(raise_view)
 		move_child(raise_view, entities.get_index())  # on the ground, below the characters
 		if purify_view != null:
-			purify_view.wait_for(raise_view.arrives, AltarRaise.FRESH_TICKS)
+			cleansed = purify_view.wait_for(raise_view.arrives, AltarRaise.FRESH_TICKS)
 	altar_raised.emit(tier, cleansed)
 
 

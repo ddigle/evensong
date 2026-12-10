@@ -944,6 +944,9 @@ func _check_upgrade2_flow() -> void:
 	var flashes: int = pal.s.client.purify_flashes
 	var bad: int = pal.s.bad_messages + arch.s.bad_messages
 	check(want.size() > 40 and want.size() < ash.size(), "some of the %d ash tiles in the new light's reach (%d)" % [ash.size(), want.size()])
+	var told: Array[Array] = []
+	for w: GameWorld in [r.surface, pal.surface]:
+		w.altar_raised.connect(func(tier: int, cleansed: int) -> void: told.append([tier, cleansed]))
 	pal.action = NetBot.Action.new()
 	pal.action.op = Main.craft_request(up)
 	_tick(r, 4)
@@ -956,6 +959,7 @@ func _check_upgrade2_flow() -> void:
 	check_eq(pal.surface.data.content_hash(), data.content_hash(), "its surface = the host's")
 	check(pal.s.client.purify_flashes - flashes == want.size() and pal.surface.raise_view != null, "its tiles flashed and the ring ran there")
 	check(r.surface.raise_view != null, "and on the host's screen")
+	check_eq(told, [[2, want.size()], [2, want.size()]], "both HUDs are told the tier and the tiles cleansed")
 	check(arch.s.client.progress.altar_tier == 2 and pal.s.bad_messages + arch.s.bad_messages == bad, "the one below: the tier, no edit it cannot place")
 	r.host.move_to_map(hm(r, arch), Config.MAP_SURFACE)
 	for i: int in 8 + r.delay:
