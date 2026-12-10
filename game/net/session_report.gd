@@ -153,13 +153,13 @@ static func looks_of(s: NetSession) -> Dictionary:
 	return out
 
 
-## 2-4a: the small shrines' hit points by tile ("x,y") as `spread` has them (null: none known here).
+## 2-4a: the small shrines' hit points by tile ("x,y"; a broken one 0) as `spread` has them (null: none known here).
 static func shrines_of(spread: CorruptionSpread) -> Dictionary:
 	var out: Dictionary = {}
 	if spread != null:
 		for src: CorruptionSpread.Source in spread.sources:
 			if src.kind == CorruptionSpread.Kind.SHRINE:
-				out["%d,%d" % [src.rect.position.x, src.rect.position.y]] = src.hp
+				out["%d,%d" % [src.rect.position.x, src.rect.position.y]] = src.hp if spread.tile_standing(src) else 0
 	return out
 
 
@@ -271,7 +271,7 @@ static func build(s: NetSession, reason: String) -> Dictionary:
 		out["refused_why"] = c.refused_why
 		var combat: Dictionary = c.combat_result()
 		out["combat"] = combat
-		out["shrines"] = combat.get("shrines", {})  # 2-4a
+		out["shrines"] = shrines_of(c.combat.arena.spread if c.combat != null and c.combat.arena != null else null)  # 2-4a: as it draws them
 		out["kinds_seen"] = combat.get("foe_kinds", [])
 		out["fx_seen"] = combat.get("fx_seen", {})
 		out["effects_on_welcome"] = c.effects_on_welcome

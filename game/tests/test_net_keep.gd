@@ -496,7 +496,7 @@ func _session_hours() -> void:
 		return
 	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--spread-fast"]  # not _launch: it turns the spread off
 	var out: Array = ["--net-out=" + dir, "--net-timeout=60"]
-	var host: Instance = _launch_plain(dir, "host", [], ["--host=%d" % port, "--net-start=2", "--net-expect=1", "--world=" + HOURS_WORLD,
+	var host: Instance = _launch_plain(dir, "host", [], ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--world=" + HOURS_WORLD,
 		"--character=hh", "--class=paladin", "--save-dir=" + dev, "--net-name=host", "--bot=waittime:dusk,900;wait:120"] + out + quiet)
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "hours: host listens"):
 		await _reap()
