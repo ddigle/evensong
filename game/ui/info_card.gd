@@ -13,6 +13,9 @@ const MARGIN: int = 4
 ## Between two words of a flowed row (the ingredients).
 const SEGMENT_GAP: int = 8
 const BAD: Color = Color(0.9, 0.5, 0.38)    # the HUD's refusal rust (Hud.SKILL_TEXT_REFUSED)
+## PROVISIONAL (playtest 12-11, craft-7): the tallest a recipe's card grows with its item's own lines (beside the crafting panel it ends over the
+## player's head in the view's middle at 480x270: tests/test_text.gd HEAD_Y 107, less MARGIN).
+const BESIDE_MAX_H: int = 103
 
 
 ## What a card says: an icon and a title, then its blocks: each an Array of [text, colour]. One alone wraps; several flow on rows.
@@ -184,6 +187,17 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 		c.line(NamesKo.hint("repair" if r.is_repair() else ("raise" if r.is_upgrade() else "craft")), UiText.DIM)
 	else:
 		c.line(NamesKo.refusal(why, "recipe"), BAD)
+	# Playtest 12-11 (craft-7): the item's own lines, as its card in the bag says them (who uses it or where it goes, dim; what a click with it
+	# does to its holder, rust), over the last line while the card stays BESIDE_MAX_H tall: the warning first.
+	if not r.is_upgrade() and not r.is_repair():
+		var at: int = c.blocks.size() - 1
+		for extra: Array in [[NamesKo.item_warns(r.output), BAD], [NamesKo.item_note(r.output), UiText.DIM]]:
+			var text: String = extra[0]
+			if text.is_empty():
+				continue
+			c.blocks.insert(at, [[text, extra[1]]])
+			if height_of(c, rows_of(c).size()) > BESIDE_MAX_H:
+				c.blocks.remove_at(at)
 	return c
 
 

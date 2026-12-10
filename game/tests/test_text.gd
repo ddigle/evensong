@@ -189,6 +189,21 @@ func _check_fits() -> void:
 			var h: int = _card_fits(InfoCard.of_recipe(r, who, inv, progress), "recipe %s" % r.id)
 			check(InfoCard.MARGIN + h <= HEAD_Y, "recipe %s for a %s: %d px, over the player's head" % [r.id, who, h])
 			beside = maxi(beside, h)
+	# Playtest 12-11 (craft-7): a recipe's card says what its item's card says when it is paid for: the chest's light rule, the poison's warning.
+	var held: Inventory = Inventory.new()
+	held.add(&"planks", 20)
+	held.add(&"ingot_iron", 4)
+	held.add(&"wild_poison", 2)
+	var known: WorldProgress = WorldProgress.new()
+	for pair: Array in [[&"storage_chest", false], [&"potion_poison", true]]:
+		var out: StringName = pair[0]
+		var warns: bool = pair[1]
+		for r: Crafting.Recipe in Crafting.recipes():
+			if r.output != out or r.is_repair():
+				continue
+			var rc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", held, known)
+			check(rc.says(NamesKo.item_warns(out)) if warns else rc.says(NamesKo.item_note(out)), "the %s recipe's card says %s" % [r.id,
+				"its warning" if warns else "where it goes"])
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		beside = maxi(beside, _card_fits(InfoCard.of_entry(row, Collection.new()), "an entry"))
 	# Playtest 12-11: every skill says what it does, and every slot's card fits.
