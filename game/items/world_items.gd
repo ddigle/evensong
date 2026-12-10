@@ -485,8 +485,8 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 		for x: int in range(rect.position.x, rect.end.x):
 			if not data.in_bounds(Vector2i(x, y)):
 				return Outcome.refused(WHY_OUTSIDE)
-	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.in_light(data, rect):
-		return Outcome.refused(Storage.WHY_LIGHT)  # M7a: the shared storage stands in the altar's light
+	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.place_ok(data, rect):
+		return Outcome.refused(Storage.WHY_LIGHT)  # M7a: the shared storage stands in the altar's light or the start village
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			var t: Vector2i = Vector2i(x, y)

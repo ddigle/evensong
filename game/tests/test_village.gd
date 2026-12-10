@@ -4,15 +4,18 @@ extends "res://tests/base_test.gd"
 ## well (the person's choice), the rest of the generator off it; without it the world is unchanged. Its buildings and walls block walking
 ## and lines, its stream walking only; its floor is walkable but takes no field, and the altar lifted off its spot leaves the floor. The
 ## spawn slots on the plaza are standable and a player walks out of the village from each, a save or a world sent to a joiner (both
-## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only.
+## WorldSnapshot.raw_bytes) keeps the village, and the view draws it on such a map only. A storage chest goes down on the village's free
+## ground, in sight.
 
 const SEED: int = 4242
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 
 
 func run() -> Array[String]:
 	_check_generation()
 	_check_cells()
 	_check_altar_and_slots()
+	_check_chest()
 	_check_round_trip()
 	await _check_view()
 	return failures
@@ -176,6 +179,33 @@ func _check_walk_out(d: WorldData, feet: Array[Vector2]) -> void:
 			fail("spawn slot at %s is boxed in" % f)
 	check(all_out, "a player walks out of the village from every spawn slot")
 	note("walk-out flood %d places, %d ms" % [queue.size(), Time.get_ticks_msec() - t0])
+
+
+## A storage chest at the altar's tier 0: one place at least in sight (not behind the chapel), also once a torch stands behind the chapel;
+## never on the village floor, nor outside both the village and the light.
+func _check_chest() -> void:
+	var d: WorldData = _village_world()
+	NewWorldsTest.put(d, Merchant.settle_edits(d))
+	var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, Aim.feet_cell(AltarMove.slot_feet(d.altar_rect, d)[0]))
+	d.set_value(WorldData.Layer.PLACEABLE, Vector2i(63, 41), WorldData.PLACEABLE_TORCH)
+	var spot: Vector2i = NewWorldsTest.chest_spot(d, walk, NewWorldsTest.Sight.new(d))
+	check(spot != Walls.NO_CELL, "a storage chest goes down in sight in the start village (at %s)" % spot)
+	var r: Rect2i = Village.rect(d)
+	var on_floor: int = 0
+	var outside: int = 0
+	for y: int in range(r.position.y - 3, r.end.y + 3):
+		for x: int in range(r.position.x - 3, r.end.x + 3):
+			var c: Vector2i = Vector2i(x, y)
+			var rect: Rect2i = WorldItems.place_rect(WorldData.PLACEABLE_CHEST, c)
+			var inv: Inventory = Inventory.new()
+			inv.add(&"storage_chest", 1)
+			if not WorldItems.place(d, Arena.spawn_feet(c + Vector2i.DOWN), inv, 0, c).ok():
+				continue
+			outside += 0 if r.encloses(rect) else 1
+			for t: int in rect.size.x:
+				on_floor += 0 if d.get_value(WorldData.Layer.PLACEABLE, rect.position + Vector2i(t, 0)) == WorldData.PLACEABLE_NONE else 1
+	check_eq(on_floor, 0, "no chest on the village floor (R68)")
+	check_eq(outside, 0, "no chest past the village's edge, outside the light")
 
 
 func _check_round_trip() -> void:

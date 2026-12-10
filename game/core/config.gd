@@ -694,7 +694,9 @@ const GEAR_REPAIR_MATERIAL: Dictionary[StringName, StringName] = {
 ## PROVISIONAL (○ gameplay-design §5 "공유 창고: 제단 옆"; the size and the rule are not in the docs): a storage chest's
 ## slots, and whether it may only be put down with its whole footprint inside the altar's light (true: "next to the
 ## altar" read as "in its light"; every corner of every footprint tile inside the safe zone, the field rule
-## Farming.in_light). It stays where it is when the altar moves (its contents belong to the map, not to a player).
+## Farming.in_light) or, in a world with the start village, on free ground anywhere inside it (Storage.place_ok: the plaza's light holds
+## no other free ground in sight, ● R68 keeps the paths clear). It stays where it is when the altar moves (its contents belong to the map,
+## not to a player).
 const CHEST_SLOTS: int = 16
 const CHEST_ONLY_IN_LIGHT: bool = true
 
