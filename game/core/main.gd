@@ -1911,24 +1911,14 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 			_apply_farm(farms[current_map], farms[current_map].plant(player.sim_position, player.class_id(), player.inventory,
 				slot, cell), "plant", cell, player)
 		return
-	var bodies: Array[Vector2] = []
-	for p: Player in players_on(current_map):
-		if p != player:
-			bodies.append(p.sim_position)
-	if arenas.has(current_map):
-		for h: HereticSim in arenas[current_map].heretics:
-			bodies.append(h.pos)
-		for c: CreatureSim in arenas[current_map].hunted():  # M11a
-			if c.alive():
-				bodies.append(c.pos)
-	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, bodies,
+	_apply_offline(WorldItems.place(current_world().data, player.sim_position, player.inventory, slot, cell, _other_bodies(),
 		[] as Array[Vector2], _other_players()),
 		"place", cell)
 
 
 # --- M7b: building, doors, trees (offline) ---------------------------------------------------------------
 
-## The other bodies on the local player's map: the other players' feet and the heretics' (what a blocking piece may not
+## The other bodies on the local player's map: the other players' feet and the live heretics' (what a blocking piece or station may not
 ## cover). M11a: the creatures' too.
 func _other_bodies() -> Array[Vector2]:
 	var bodies: Array[Vector2] = []

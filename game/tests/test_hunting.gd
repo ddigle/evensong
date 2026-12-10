@@ -761,6 +761,10 @@ func _check_cli_and_bot() -> void:
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------
 
+static func herd_arena(main: Main) -> Arena:
+	return main.arenas[Config.MAP_SURFACE]
+
+
 ## M11a's rule through offline Main: a live creature is a body. M11 review: under the altar's footprint too, the way players are.
 func _check_main_bodies(main: Main, herd: Creatures) -> void:
 	main.spawn("paladin")
@@ -780,8 +784,14 @@ func _check_main_bodies(main: Main, herd: Creatures) -> void:
 	check_eq(p.inventory.count_of(&"alchemy_table"), 1, "main: a station is not put down on a creature")
 	check_eq(main.world.data.get_value(WorldData.Layer.PLACEABLE, target), WorldData.PLACEABLE_NONE, "main: nothing there")
 	herd.list.erase(deer)
+	var heretic: HereticSim = herd_arena(main).spawn_heretic(Arena.spawn_feet(target))
 	main._on_place_requested(slot, target)
-	check_eq(p.inventory.count_of(&"alchemy_table"), 0, "main: with the creature gone it goes down")
+	check_eq(p.inventory.count_of(&"alchemy_table"), 1, "main: nor on a live heretic")
+	herd_arena(main).hit_heretic(heretic, 999)
+	check(not heretic.alive() and herd_arena(main).heretics.has(heretic), "main: its corpse still lies there")
+	main._on_place_requested(slot, target)
+	check_eq(p.inventory.count_of(&"alchemy_table"), 0, "main: with the creature gone, the heretic dead it goes down")
+	herd_arena(main).heretics.erase(heretic)
 	for x: int in range(target.x - 1, target.x + 2):
 		main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, target.y), WorldData.PLACEABLE_NONE))
 	# The altar: lifted, then put down on a resting creature: refused, the ghost says so.
