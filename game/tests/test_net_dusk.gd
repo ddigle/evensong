@@ -278,7 +278,7 @@ func _session_dusk() -> void:
 		check(_flag(c.result, "generator_match"), "dusk/%s: the shrines are no part of the generated world it compares" % c.name)
 		var its: Dictionary = c.result.get("clock", {})
 		check(absf((_num(its, "ticks") - _num(its, "at")) - (_num(clock, "ticks") - _num(clock, "at"))) <= CLOCK_BOUND_TICKS
-			and its.get("phase", "") == clock.get("phase", "?"), "dusk/%s: the host's hour within %d ticks (%s, the host %s)" % [c.name,
+			and str(its.get("phase", "")) == str(clock.get("phase", "?")), "dusk/%s: the host's hour within %d ticks (%s, the host %s)" % [c.name,
 			roundi(CLOCK_BOUND_TICKS), str(its), str(clock)])
 		check_eq(c.result.get("shrines", {}), host.result.get("shrines", {"?": 0}), "dusk/%s: the shrines as the host has them" % c.name)
 		check_eq(c.result.get("kinds_seen", []), host.result.get("kinds_seen", ["?"]), "dusk/%s: the heretic kinds the host has" % c.name)
