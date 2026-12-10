@@ -248,15 +248,15 @@ def rock():
 
 
 def puff(s, f, x, y, r, tone):
-    """A dust cloud: lit from the upper left, `tone` steps darker as it thins."""
-    ramp = "QMLPNO"
+    """A dust cloud: lit from the upper left, `tone` steps darker as it thins (its shaded side open first, so it ends as dust, not as a stone)."""
+    ramp = "MLPNOO"
     for j in range(math.floor(y - r), math.ceil(y + r) + 1):
         for i in range(math.floor(x - r), math.ceil(x + r) + 1):
             if math.hypot(i + 0.5 - x, j + 0.5 - y) > r:
                 continue
             d = math.hypot(i + 0.5 - x + r * 0.34, j + 0.5 - y + r * 0.42) / r
             k = tone + (0 if d < 0.62 else (1 if d < 1.14 else 2))
-            if k < 6:
+            if k < 6 and not (tone >= 2 and d >= (1.0 if tone == 2 else 0.62) and (i + j) % 2):
                 s.put(f, i, j, ramp[k])
 
 
