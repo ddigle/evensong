@@ -42,6 +42,9 @@ extends CanvasLayer
 ## 2-3 text: the boss's name over its bar (and what the changed frame or fill means), the effects as rows (icon, bar, name, and for a moment or
 ## while the inventory is open what they do; the ward too), why a key was refused as one line over the hotbar (refuse), and the card
 ## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
+## Playtest 12-11 (milestones): the notes on dark plates (under the boss bar while it shows; a goal's stays longer), a relic got says what
+## it is for (_watch_relics), the lamps grid on a framed plate a little lower, and the turn's words (yours under the prompt, another's
+## under the grid).
 
 signal armor_clicked
 ## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
