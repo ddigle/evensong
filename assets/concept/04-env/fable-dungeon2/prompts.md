@@ -38,7 +38,7 @@ o0의 항목은 "a chunk of silver ore: dark warm brown rock, three large gleami
 ## 3. 지상 입구 2 (48x48, seed 1)
 
 - 열림: create_image_pro 10회, job 589874a1-f9d3-4b49-84d5-39faf0199ff3, 후보 25장 중 e17. 레퍼런스는 우리 입구 1(entrance_f01, 외곽선·세밀함·명암만)
-- 봉인: edit_image_pro_flash 5회, job d6857807-2b6f-42c2-89a8-917320a42c82(e17에서). 사슬과 금빛 봉인만 떼어 열린 그림에 얹었다(두 상태의 돌이 같다)
+- 봉인: edit_image_pro_flash 5회, job d6857807-2b6f-42c2-89a8-917320a42c82(e17에서). 금빛 봉인만 떼어 열린 그림에 얹었다(두 상태의 돌이 같다). 사슬은 build.py가 그린다(손질, 생성 0회): 편집 결과의 사슬은 1px 회색이라 1배에서 보이지 않아서, 굵기 2px 고리(앞 고리 4x4 + 옆 고리)를 어두운 외곽선과 함께 기둥의 꺾쇠에서 봉인까지 넷 그렸다. 열리면 꺾쇠만 남는다. 빛 마스크는 봉인만
 - 열림 프롬프트: "A dark stone archway entrance to a corrupted underground cave for a pixel art game, seen straight from the front in a three-quarter top-down view: a heavy pointed arch of rough warm grey-brown stone blocks set into the ground, overgrown with thick twisted bruise-violet roots climbing both sides and curling over the top, patches of sickly olive mould, worn stone steps going down into pitch darkness inside the arch. Two bone-white tusks flank the bottom. The opening is empty and completely dark. Symmetric, square-on to the viewer, not rotated, not isometric. Grim and menacing, no letters, no crosses, no symbols. Thick dark-brown outline, chunky clustered shading, few colours. Use the reference only for its outline, size and shading; make a different arch."
 - 봉인 프롬프트: "Seal the dark opening of the arch: two heavy iron chains cross the opening from the upper corners to the lower corners in an X, and where they meet hangs one round golden glowing seal disc with a plain bright centre, no letters and no cross on it. The stone arch, the roots and the steps stay exactly as they are."
 - 바닥 흔적(`entrance2_debris`)은 build.py가 만든다(입구 1의 것과 같은 96x40, 같은 자리)
@@ -46,5 +46,4 @@ o0의 항목은 "a chunk of silver ore: dark warm brown rock, three large gleami
 ## 4. 남은 흠
 
 - 바닥이 전보다 차분하다(판석 바닥이 아니라 돌이 박힌 흙바닥). 변형 자리가 셋뿐이라 같은 돌이 나란히 놓이는 곳이 있다(자리를 늘리려면 `DUNGEON_VARIANT_CORNERS`를 바꿔야 한다)
-- 봉인의 사슬이 가늘어 1배에서는 금빛 봉인으로 읽힌다
 - 오염 바닥의 잎맥 무늬는 넓게 깔면 되풀이가 보인다(한 곳에 열 칸 안팎이 알맞다)

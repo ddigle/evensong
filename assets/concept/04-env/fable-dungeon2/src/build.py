@@ -261,10 +261,17 @@ def ores():
         save(t, f"tiles_ore_silver_{letter}_f01.png")
 
 
-# ---- entrance 2: one arch (e17), two states. Only the chains and the seal of the edited picture are taken.
+# ---- entrance 2: one arch (e17), two states. Only the gold seal of the edited picture is taken; the chains are drawn here (the edit's were
+# one pixel wide and grey: at 1x nothing but the seal read).
 GOLD = ["#6b481a", "#8d601f", "#c8922f", "#ecb72f", "#fef16b", "#fef9c2"]
-GREY = {"#3e3e3f": "#3a3436", "#4b4e4f": "#57504f", "#53585b": "#57504f", "#64696d": "#7a726c", "#7e858a": "#958e8c", "#9fa5a9": "#c4bcac",
-        "#232220": "#19100f", "#332f2c": "#2e2a26", "#38291a": "#38291a"}
+IRON = {"k": "#19100f", "d": "#7a726c", "m": "#a8a39c", "h": "#d8d2c0", "p": "#57504f"}
+# two pixels thick; each piece for the arms that fall to the right and for those that rise to the right (the light stays above)
+RING = (["hhm.", "hkkm", "mkkd", ".mdd"], [".hhm", "hkkm", "mkkd", "mdd."])  # a link seen from the front
+SIDE = (["hm.", "hmd", ".md"], [".hm", "hmd", "md."])  # the next one, edge on
+PLATE = (["pp.", "pmp", ".pp"], [".pp", "pmp", "pp."])  # the staple in the post
+# the upper left arm, (x, y) on the 48 canvas, from the post to the seal; the other three mirror it
+ARM = [(PLATE, 13, 12), (RING, 15, 14), (SIDE, 17, 16), (RING, 19, 18)]
+AXIS = (47, 48)  # x -> 47 - x, y -> 48 - y (the middle of the seal)
 SEAL_GLOW = {"#8d601f": 110, "#c8922f": 170, "#ecb72f": 215, "#fef16b": 245, "#fef9c2": 255}
 STEP = {36: "#3a3030", 37: "#2e2a26", 38: "#3a3030", 39: "#2e2a26", 40: "#19100f"}
 
@@ -277,18 +284,36 @@ def entrance():
         for x in range(min(xs), max(xs) + 1):
             if not base.getpixel((x, y))[3]:
                 base.putpixel((x, y), hexc(c) + (255,))
-    metal = table({**{g: g for g in GOLD}, **GREY})
-    seal = Image.new("RGBA", base.size)
+    gold = colours(*GOLD)
+    disc = Image.new("RGBA", base.size)
     for y in range(14, 37):
         for x in range(13, 36):
             c, b = edit.getpixel((x, y)), base.getpixel((x, y))
-            if c[3] and c[:3] in metal and sum(abs(c[i] - b[i]) for i in range(3)) > 24:
-                seal.putpixel((x, y), metal[c[:3]] + (255,))
-    stubs = seal.copy()  # the broken ends stay on the posts when it opens
-    for y in range(48):
-        for x in range(48):
-            if 19 <= y <= 33 or 19 <= x <= 28 and y < 36:
-                stubs.putpixel((x, y), CLEAR)
+            if c[3] and c[:3] in gold and sum(abs(c[i] - b[i]) for i in range(3)) > 24:
+                disc.putpixel((x, y), c)
+
+    def chains(arm):
+        """The pieces in all four arms with a one pixel dark outline round them."""
+        im = Image.new("RGBA", base.size)
+        for piece, x0, y0 in arm:
+            for mx, my in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                rows = piece[mx ^ my]
+                w, h = len(rows[0]), len(rows)
+                X = AXIS[0] - x0 - w + 1 if mx else x0
+                Y = AXIS[1] - y0 - h + 1 if my else y0
+                for j, r in enumerate(rows):
+                    for i, c in enumerate(r):
+                        if c != ".":
+                            im.putpixel((X + i, Y + j), hexc(IRON[c]) + (255,))
+        solid = {(x, y) for y in range(48) for x in range(48) if im.getpixel((x, y))[3]}
+        for x, y in solid:
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if q not in solid:
+                    im.putpixel(q, hexc(IRON["k"]) + (255,))
+        return im
+    seal = chains(ARM)
+    seal.alpha_composite(disc)
+    stubs = chains(ARM[:1])  # the staples stay in the posts when it opens
 
     def down(im):  # opaque bottom row 42, like entrance_f01 (arch_origin)
         o = Image.new("RGBA", im.size)
