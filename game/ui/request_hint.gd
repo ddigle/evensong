@@ -140,13 +140,8 @@ static func _pickup(p: Player, c: Vector2i) -> String:
 	var plant: StringName = WorldItems.gatherable_at(p.data, c)
 	if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG and not plant.is_empty():
 		return "" if p.inventory.room_for(plant, WorldItems.pick_grade(plant, p.class_id())) > 0 else WorldItems.WHY_FULL
-	var here: Array[WorldData.Drop] = p.data.drops_at(c)
-	for d: WorldData.Drop in here:
-		if p.inventory.room_for(d.item, d.grade) > 0:
-			return ""
-		if p.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_BAG:
-			break  # outside a bag F takes the first only (WorldItems.pickup)
-	return "" if here.is_empty() else WorldItems.WHY_FULL
+	var d: WorldData.Drop = WorldItems.drop_to_take(p.data, p.inventory, c)
+	return "" if d == null or p.inventory.room_for(d.item, d.grade) > 0 else WorldItems.WHY_FULL
 
 
 static func _travel(p: Player, c: Vector2i) -> String:
@@ -187,12 +182,12 @@ static func _pray(p: Player, around: Around) -> String:
 	var pr: Prayer = around.prayer
 	if pr == null or pr.data != p.data:
 		return Prayer.tap_refusal(p.data, p, around.party)
-	var id: int = p.get_instance_id()
-	if pr.is_member(id) or pr.is_meditating(id):
-		return ""
 	var none: Array[HereticSim] = []
-	if pr.running():
-		return pr.join_refusal(p, around.party)
-	if p.class_id() == Prayer.CLERIC and Prayer.tap_refusal(p.data, p, around.party).is_empty() and not pr.alone(p, around.party):
-		return pr.start_refusal(p, around.party, none)
-	return pr.meditate_refusal(p, around.party, none)
+	match pr.tap_does(p, around.party):
+		"join":
+			return pr.join_refusal(p, around.party)
+		"start":
+			return pr.start_refusal(p, around.party, none)
+		"meditate":
+			return pr.meditate_refusal(p, around.party, none)
+	return ""

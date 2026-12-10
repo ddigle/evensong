@@ -44,6 +44,8 @@ extends CanvasLayer
 ## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
 
 signal armor_clicked
+## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
+signal slot_clicked(i: int)
 
 const SLOT: int = 18                 # slot square, px (16 px icon + 1 px frame)
 const GAP: int = 2                   # between slots
@@ -192,6 +194,8 @@ var collection: CollectionPanel
 ## 2-3: the card of the hovered or selected thing (over every panel), where the mouse last moved to (view px), what the panels had selected.
 var card: InfoCard
 var hover_point: Vector2 = NOWHERE
+## Whether a click on a bag slot moves it (Main.click_slot: not in a session yet): the card says so.
+var bag_swaps: bool = true
 var _selected_seen: Vector2i = Vector2i.ZERO
 ## 2-3: why the last key was refused, shown until then (msec); when each effect on the HUD was first seen (msec).
 var _refused: String = ""
@@ -226,9 +230,14 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
-## 2-1a (Sfx): items held in all and whether a panel was open, as the sounds last saw them (-1: not yet).
-var _snd_items: int = -1
-var _snd_panel: bool = false
+## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
+## 1 any, 2 the chest).
+var _snd_items: Dictionary[StringName, int] = {}
+var _snd_bag: Inventory = null
+var _snd_worn: StringName = &""
+var _snd_panel: int = 0
+## That inventory has held something (a client's is empty until the host's first message: what that brings was not picked up now).
+var _snd_had: bool = false
 
 
 func _init() -> void:
@@ -307,6 +316,7 @@ func _on_skill_started(_slot: int, id: StringName) -> void:
 
 ## 2-3: why a key was refused, in place of M9a's red frame (SKILL_REFUSED_MS).
 func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
+	Sfx.refuse()
 	_skill_text = NamesKo.skill_refusal(why, player.class_id() if player != null and is_instance_valid(player) else "")
 	_skill_text_refused = true
 	_skill_text_until = Time.get_ticks_msec() + SKILL_REFUSED_MS
@@ -342,11 +352,14 @@ func note(text: String) -> void:
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
+	canvas.queue_redraw()  # _text_key has only how many there are
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
-## open. The same words again only start the time over (a held button does not stack them).
-func refuse(text: String) -> void:
+## open. The same words again only start the time over (a held button does not stack them). `knock`: one soft knock with it (Sfx.refuse).
+func refuse(text: String, knock: bool = true) -> void:
+	if knock:
+		Sfx.refuse()
 	_refused = text
 	_refused_until = Time.get_ticks_msec() + REFUSED_MS
 	_refused_on = _subject(card_now())
@@ -395,7 +408,7 @@ func _text_key() -> String:
 	var refused: String = refused_now()
 	if not refused.is_empty() and _refused_until - now < Config.NOTE_FADE_MS:
 		anim = true
-	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, _panel_top_right(),
+	return "%s|%d|%s|%s|%s|%s|%d" % [" ".join(prompt), _note_texts.size(), _held_name, skill_line, refused, notes_at(),
 		now / 50 if anim else 0]
 
 
@@ -404,22 +417,47 @@ func _panel_top_right() -> bool:
 	return crafting.is_open() or collection.is_open()
 
 
-## 2-1a (Sfx): a panel opening or closing; more items held than before (a pick up, a craft); at the merchant any change is coins.
+## Where the first note stands: its top right at the view's corner; beside a panel there its top left, under the effects, or under the panel's card
+## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
+func notes_at() -> Vector2i:
+	if not _panel_top_right():
+		return Vector2i(view_size().x - 4, 4)
+	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
+	for text: String in _note_texts:
+		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) >= card.rect.position.x:
+			at.y = maxi(at.y, card.rect.end.y + 2)
+	return at
+
+
+## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
+## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off.
 func _sounds() -> void:
-	var panel: bool = open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open()
+	var panel: int = 2 if chest.is_open() else int(open or crafting.is_open() or shop.is_open() or collection.is_open())
 	if panel != _snd_panel:
-		Sfx.ui(&"open" if panel else &"close")
+		if panel == 2 or _snd_panel == 2:
+			Sfx.ui(&"chest_open" if panel == 2 else &"chest_close")
+		else:
+			Sfx.ui(&"open" if panel == 1 else &"close")
 		_snd_panel = panel
 	if inventory == null:
 		return
-	var items: int = 0
+	var items: Dictionary[StringName, int] = {}
 	for i: int in inventory.size():
 		var s: ItemStack = inventory.stack_at(i)
-		items += s.count if s != null else 0
-	if _snd_items >= 0 and shop.is_open() and items != _snd_items:
-		Sfx.ui(&"coins")  # a buy or a sell (money is an item)
-	elif _snd_items >= 0 and items > _snd_items:
-		Sfx.ui(&"pickup")
+		if s != null:
+			items[s.id] = items.get(s.id, 0) + s.count
+	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	if _snd_bag != inventory:
+		_snd_had = false
+	elif _snd_had:
+		if worn != _snd_worn:
+			Sfx.ui(&"equip")
+		elif items != _snd_items:
+			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")
+			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+	_snd_bag = inventory
+	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
+	_snd_worn = worn
 	_snd_items = items
 
 
@@ -445,13 +483,12 @@ func _draw_text() -> void:
 		elif now < _held_until and not _held_name.is_empty():
 			var a: float = clampf(float(_held_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
-	# 2-3: beside a panel in the top right corner the notes stand at the left, under the effects.
-	var left: bool = _panel_top_right()
-	var top: int = effect_icon_at(_effect_since.size()).y if left else 4
+	# 2-3: beside a panel in the top right corner the notes stand at the left.
+	var note_at: Vector2i = notes_at()
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, Vector2i(4 if left else view.x - 4, top), _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
-		top += UiText.LINE + 1
+		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if _panel_top_right() else 2)
+		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
 
 
@@ -469,10 +506,15 @@ func hover_at(point: Vector2) -> void:
 
 ## The inventory slot under the mouse while the grid is open, or -1.
 func hovered_slot() -> int:
+	return slot_at(hover_point)
+
+
+## The slot of the open grid at view px `point`, or -1.
+func slot_at(point: Vector2) -> int:
 	if not open or inventory == null:
 		return -1
 	for i: int in inventory.size():
-		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
+		if Rect2(Rect2i(slot_origin(i, inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
 			return i
 	return -1
 
@@ -496,7 +538,10 @@ func card_now() -> InfoCard.Content:
 			c.line(NamesKo.hint("take" if there != null else "store"), UiText.GOLD)
 			return c
 	if stack != null:
-		return InfoCard.of_stack(stack)
+		var c2: InfoCard.Content = InfoCard.of_stack(stack)
+		if bag_swaps and slot >= inventory.hotbar_size:
+			c2.line(NamesKo.hint("swap"), UiText.GOLD)
+		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		return InfoCard.of_armor(inventory.armor)
 	if crafting.is_open():
@@ -1022,7 +1067,7 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
-## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main).
+## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
@@ -1033,8 +1078,18 @@ func _input(event: InputEvent) -> void:
 		return
 	var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
 	if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(canvas.get_local_mouse_position()):
+		if player != null and is_instance_valid(player):
+			player.take_use()  # this click is the HUD's: it uses nothing the player holds
 		armor_clicked.emit()
 		get_viewport().set_input_as_handled()
+		return
+	var i: int = slot_at(canvas.get_local_mouse_position())
+	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
+		return
+	if player != null and is_instance_valid(player):
+		player.take_use()
+	slot_clicked.emit(i)
+	get_viewport().set_input_as_handled()
 
 
 func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:

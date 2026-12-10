@@ -431,6 +431,16 @@ class ShotTrack:
 	var life: int = 0
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
+	## 2-3 (SfxEars): what stopped it (Arena.Shot.stopped_by) and the shot last drawn for it, which is told too.
+	var why: String = ""
+	var drawn: Arena.Shot
+
+	func ended(t: int, at: Vector2, p_why: String) -> void:
+		end_tick = t
+		end_pos = at
+		why = p_why
+		if drawn != null:
+			drawn.stopped_by = why
 
 	## Where the shot is at host tick `t` (after tick t's step, like the host's), or Vector2.INF when it is
 	## not in the air then (not let go yet, or stopped).
@@ -715,8 +725,7 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 				t.life = a.life_ticks()
 			shots[e.id] = t
 		elif shots.has(e.id):
-			shots[e.id].end_tick = e.tick
-			shots[e.id].end_pos = e.pos
+			shots[e.id].ended(e.tick, e.pos, NetProtocol.SHOT_STOPS[e.why])
 	return true
 
 
@@ -1008,6 +1017,8 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		s.pos = p
 		s.item = tr.item
 		s.pierce = tr.pierce  # M9c
+		s.stopped_by = tr.why
+		tr.drawn = s
 		arena.shots.append(s)
 	# M6b: the thrown potions and their splashes (this client's own at t_fresh, the others' at t_draw).
 	arena.flasks.clear()

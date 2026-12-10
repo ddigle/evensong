@@ -129,6 +129,7 @@ func _check_main() -> void:
 	var r: Rect2i = main.world.data.altar_rect
 	var south: Vector2i = Vector2i(r.position.x + 1, r.end.y)  # the middle tile just south of the altar
 	_check_tap_and_hold(main, r, south)
+	_check_prompt(main, south)
 	_check_lift_blocked(main, south)
 	_check_conflicts(main, south)
 	_check_prayer_of_four(main, south)
@@ -178,6 +179,36 @@ func _check_tap_and_hold(main: Main, r: Rect2i, south: Vector2i) -> void:
 	check(not main.prayer.running() and main.prayer.meditators.is_empty(), "carried: a tap prays nothing")
 	check_eq(main.place_altar(p, Vector2i(south.x, south.y - 1)), "", "put back down")
 	check(main.world.data.altar_rect.has_area(), "the altar stands again")
+
+
+## The HUD's words for F in the circle are what the tap does (Prayer.tap_does), in a session too (there the prayer is the host's or the mirror).
+func _check_prompt(main: Main, south: Vector2i) -> void:
+	var p: Player = place(main, "cleric", south, 100)
+	p.aim_sector = Aim.Sector.SOUTH
+	check_eq(main.prompt_for(p)[1], "묵상", "a cleric alone: F meditates, and the prompt says so")
+	main.add_ally("paladin", false)
+	check_eq(main.prompt_for(p)[1], "기도 시작", "a companion in the circle: F starts a prayer")
+	p = place(main, "paladin", south, 0)
+	p.aim_sector = Aim.Sector.SOUTH
+	var cleric: Player = main.add_ally("cleric", false)
+	check_eq(main.prompt_for(p)[1], "묵상", "a paladin beside a cleric: F meditates")
+	main.prayer.start(cleric)
+	check_eq(main.prompt_for(p)[1], "기도 참여", "a prayer gathers: F joins")
+	var role: int = main.net.role
+	main.prayer = null
+	main.net.role = NetSession.Role.CLIENT
+	main.net.client = SessionClient.new(main.net)
+	var mirror: Prayer = main.net.client.prayer_net.mirror
+	mirror.setup(main.world.data, main.world_seed())
+	check_eq(main.prompt_for(p)[1], "묵상", "a session's client, no prayer: F meditates")
+	mirror.start(cleric)
+	check_eq(main.prompt_for(p)[1], "기도 참여", "the host's prayer gathers: F joins")
+	mirror.phase = Prayer.Phase.TURNS
+	var said: PackedStringArray = main.prompt_for(p)
+	check(said.is_empty() or not (said[1] in ["묵상", "기도 참여", "기도 시작"]), "its turns have begun: F joins nothing, no such words (%s)" % [said])
+	main.net.client = null
+	main.net.role = role
+	fresh_prayer(main)
 
 
 ## M10-fix: a tile next to `target` (8 around it, nearest the altar first) whose feet stand inside the prayer circle and that is
@@ -245,6 +276,24 @@ func _check_conflicts(main: Main, _south: Vector2i) -> void:
 	set_bot(main, "hold:%d" % (Config.REVIVE_TICKS + 5))
 	step_main(main, Config.REVIVE_TICKS + 3)
 	check(ally.vitals.alive(), "F held revives as before")
+	# A cleric's revive is done while the key is still down: letting go soon is no prayer tap (the friend, up in the circle, would join it).
+	p = place(main, "cleric", at, 100)
+	ally = main.add_ally("archer", true)
+	ally.teleport(p.sim_position + Vector2(14, 0))
+	check(Prayer.in_circle(main.world.data, ally.sim_position), "setup: the downed archer in the circle beside the cleric")
+	main._f_press()
+	set_bot(main, "hold:5")
+	step_main(main, 10)
+	check(ally.vitals.alive(), "the cleric's quick F revives at once")
+	check(p.prayer_role == Prayer.Role.NONE and not main.prayer.running() and main.prayer.meditators.is_empty(), "and starts no prayer, no meditation")
+	set_bot(main, "pray")
+	step_main(main, 2)
+	check(main.prayer.running() and p.prayer_role == Prayer.Role.PRAYING, "the next tap does")
+	ally.teleport(p.sim_position + Vector2(14, 0))
+	ally.vitals.life = Vitals.Life.DOWN
+	set_bot(main, "pray")
+	step_main(main, 2)
+	check_eq(p.prayer_role, Prayer.Role.NONE, "a tap still leaves the prayer, beside a downed player too")
 
 
 func _check_prayer_of_four(main: Main, south: Vector2i) -> void:

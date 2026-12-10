@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_world_edits()
 	await _check_view()
 	await _check_main()
+	await _check_from_nothing()
 	await _check_session()
 	return failures
 
@@ -944,6 +945,117 @@ func _check_main() -> void:
 	for bad: String in ["--test-field=3,3", "--test-field=3,3:wheat", "--test-field=3,3:soil:2", "--test-field=3,3:buff:5",
 			"--test-field=3,3:none", "--test-field=3:buff"]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)
+
+
+## The whole loop in a new world from what the player starts with (its class's weapon): stones and a wild herb picked up with F, the axe, a tree,
+## the hoe and the watering can by hand (C), then till, plant, water until it is ripe, cut it. The herbalist has the sickle; another class
+## earns the merchant's. Only the walks are skipped.
+func _check_from_nothing() -> void:
+	for who: String in ["herbalist", "paladin"]:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		add_node(main)
+		await await_frames(2)
+		main.spawn(who)
+		var p: Player = main.player
+		var data: WorldData = main.world.data
+		p.local_input = false
+		main.arenas[Config.MAP_SURFACE].spawning = false
+		check(p.inventory.free_slots() == p.inventory.size() - 1 and p.inventory.stack_at(Config.START_WEAPON_SLOT) != null, "%s: starts with its weapon alone" % who)
+		for i: int in 4:
+			_gather(main, Config.STONES)
+		_make(main, &"axe")
+		var trunk: Vector2i = _tree(data)
+		_use(main, &"axe", trunk, Config.TREE_CHOP_HITS)
+		check_eq(p.inventory.count_of(&"log"), Config.TREE_LOGS, "%s: logs" % who)
+		_make(main, &"hoe")
+		_make(main, &"watering_can")
+		_gather(main, [&"wild_healing"])
+		check_eq(p.inventory.count_of(&"seed_healing"), Config.SEEDS_PER_WILD_HERB, "%s: a seed" % who)
+		var g: Vector2i = lit_grass(data)[0]
+		_use(main, &"hoe", g)
+		check_eq(data.terrain_at(g), Terrain.SOIL, "%s: tilled" % who)
+		_use(main, &"seed_healing", g)
+		var cans: int = 0
+		while Farming.field_at(data, g) != null and Farming.field_at(data, g).stage < Farming.RIPE_STAGE and cans < 8:
+			_use(main, &"watering_can", g)
+			cans += 1
+			for i: int in Config.WATER_TICKS:
+				main.step_farms()
+		check(Farming.field_at(data, g) != null and Farming.field_at(data, g).stage == Farming.RIPE_STAGE, "%s: ripe after %d cans of water" % [who, cans])
+		var sickle: StringName = &"sickle"
+		if who != Farming.HERB_CLASS:
+			sickle = &"sickle_t1"
+			_earn_sickle(main)
+		var grade: int = ItemDB.Grade.FINE if who == Farming.HERB_CLASS else ItemDB.Grade.COMMON
+		var herbs: int = p.inventory.count_of(&"wild_healing", grade)
+		_use(main, sickle, g)
+		check_eq(p.inventory.count_of(&"wild_healing", grade), herbs + Config.CROP_HARVEST_HERBS, "%s: harvested" % who)
+		main.queue_free()
+
+
+## F on the first gatherable of `kinds` (an open tile south of it to stand on).
+func _gather(main: Main, kinds: Array) -> void:
+	for c: Vector2i in WorldItems.gatherable_cells(main.world.data):
+		if kinds.has(WorldItems.gatherable_at(main.world.data, c)) and Movement.can_stand(main.world.data, feet_for(c)):
+			var before: int = main.player.inventory.count_of(WorldItems.gatherable_at(main.world.data, c))
+			main.player.teleport(feet_for(c))
+			main.player.aim_sector = Aim.Sector.NORTH
+			var id: StringName = WorldItems.gatherable_at(main.world.data, c)
+			main.pick_up()
+			check_eq(main.player.inventory.count_of(id), before + 1, "%s picked up" % id)
+			return
+	check(false, "one of %s lies on the map" % [kinds])
+
+
+## C and the row of hand recipe `id`.
+func _make(main: Main, id: StringName) -> void:
+	main.toggle_hand()
+	main.craft_row(main.hud.crafting.recipes.find(Crafting.recipe(id)))
+	main.close_crafting()
+	check_eq(main.player.inventory.count_of(id), 1, "%s made by hand" % id)
+
+
+## `item` in hand, `clicks` clicks on tile `c`, each played to its end.
+func _use(main: Main, item: StringName, c: Vector2i, clicks: int = 1) -> void:
+	var p: Player = main.player
+	var slot: int = -1
+	for i: int in p.inventory.hotbar_size:
+		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == item:
+			slot = i
+	if not check(slot >= 0, "%s in the hotbar (%s)" % [item, p.inventory.describe()]):
+		return
+	p.inventory.select(slot)
+	p.teleport(feet_for(c))
+	for i: int in clicks:
+		_tick(main, p, Vector2(c * 16) + Vector2(8, 8), 48, true)
+
+
+static func _tree(data: WorldData) -> Vector2i:
+	for i: int in data.layers[WorldData.Layer.PLACEABLE].size():
+		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and Movement.can_stand(data, feet_for(c)):
+			return c
+	return Vector2i(-1, -1)
+
+
+## Sells herbs and mushrooms to the merchant until his sickle is paid, and buys it.
+func _earn_sickle(main: Main) -> void:
+	var p: Player = main.player
+	var offer: int = -1
+	for i: int in Shop.offers().size():
+		if Shop.offers()[i].item == &"sickle_t1":
+			offer = i
+	for i: int in 15:
+		_gather(main, [&"wild_healing", &"wild_buff"])
+	p.teleport(feet_for(Merchant.tile_of(main.world.data)))
+	main.open_shop(Merchant.tile_of(main.world.data))
+	for i: int in p.inventory.size():
+		var s: ItemStack = p.inventory.stack_at(i)
+		if s != null and (s.id == &"wild_healing" or s.id == &"wild_buff"):
+			main.shop_sell(i, true)
+	main.shop_buy(offer)
+	main.close_shop()
+	check_eq(p.inventory.count_of(&"sickle_t1"), 1, "the merchant's sickle (%d silver left)" % Shop.money_in(p.inventory))
 
 
 # --- a session (M5c: the host farms; tests/test_net_fields.gd has the whole session) ------------------------

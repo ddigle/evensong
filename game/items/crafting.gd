@@ -229,6 +229,7 @@ static func _build_chain() -> void:
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
 		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item])
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
+	_add_rows(Config.FARM_RECIPES)
 
 
 ## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.
@@ -390,7 +391,8 @@ static func station_of_kind_near(data: WorldData, feet: Vector2, kind: StringNam
 	return _nearest(data, feet, kind)
 
 
-## The nearest station (of kind `kind`, &"" = any) within reach of feet `feet`; between two as near, the one whose
+## The nearest station (of kind `kind`, &"" = any) within reach of feet `feet`; between two as near in tiles, the one nearer in px (so the one
+## stood against: a station is never taken down, and one no tile opened would be lost), then the one whose
 ## footprint's top-left tile comes first row by row. M6-fix: every tile within reach of the feet tile is looked at
 ## and a station tile there names its whole footprint (WorldData.footprint_at), so a footprint of any size counts
 ## (the tile of a footprint nearest the feet tile is within reach when the footprint is); before, the window was
@@ -402,6 +404,7 @@ static func _nearest(data: WorldData, feet: Vector2, kind: StringName) -> Statio
 	var reach: int = Config.STATION_REACH_TILES
 	var best: StationAt = null
 	var best_d: int = reach + 1
+	var best_px: float = INF
 	for y: int in range(f.y - reach, f.y + reach + 1):
 		for x: int in range(f.x - reach, f.x + reach + 1):
 			var c: Vector2i = Vector2i(x, y)
@@ -412,13 +415,21 @@ static func _nearest(data: WorldData, feet: Vector2, kind: StringName) -> Statio
 			var d: int = tiles_to(f, rect)
 			if d > reach:
 				continue
-			if best == null or d < best_d or (d == best_d and _before(rect.position, best.rect.position)):
+			var px: float = _px_to(feet, rect)
+			if best == null or d < best_d or (d == best_d and (px < best_px or (px == best_px and _before(rect.position, best.rect.position)))):
 				best_d = d
+				best_px = px
 				best = StationAt.new()
 				best.kind = k
 				best.rect = rect
 				best.map = data.map_id
 	return best
+
+
+## The squared px from the middle of the feet box at `feet` to the nearest point of footprint `rect` (tiles).
+static func _px_to(feet: Vector2, rect: Rect2i) -> float:
+	var at: Vector2 = feet - Vector2(0, Config.FEET_HEIGHT / 2.0)
+	return at.distance_squared_to(at.clamp(Vector2(rect.position * Config.TILE), Vector2(rect.end * Config.TILE)))
 
 
 static func _before(a: Vector2i, b: Vector2i) -> bool:

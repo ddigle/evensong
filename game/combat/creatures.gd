@@ -441,7 +441,8 @@ func spawn_ok(feet: Vector2, players: Array[Player], in_zone: bool = false) -> b
 	for p: Player in players:
 		if p.sim_position.distance_to(feet) < Config.CREATURE_SPAWN_MIN_PLAYER_PX:
 			return false
-	return true
+	var none: Dictionary[Vector2i, bool] = {}
+	return Building.reaches(data, cell, none)  # not shut in (the closed strip by the start village's stream)
 
 
 ## A corrupted tile lies within Config.CREATURE_SPAWN_ASH_CLEARANCE_TILES (Chebyshev) of tile `cell`.

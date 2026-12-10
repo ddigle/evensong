@@ -149,7 +149,7 @@ static func in_reach(feet: Vector2, c: Vector2i) -> bool:
 	return n >= 1 and n <= Config.REACH_TILES
 
 
-## F on tile `c`: the gatherable there, else the lowest-id drop there, into `inv`. M4a: on a death bag
+## F on tile `c`: the gatherable there, else the lowest-id drop there that fits (drop_to_take), into `inv`. M4a: on a death bag
 ## tile, every drop there (as much as fits; the bag goes when it is empty).
 static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Inventory, c: Vector2i) -> Outcome:
 	if not data.in_bounds(c):
@@ -173,10 +173,9 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		o.gathered = true
 		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0))
 		return o
-	var here: Array[WorldData.Drop] = data.drops_at(c)
-	if here.is_empty():
+	var d: WorldData.Drop = drop_to_take(data, inv, c)
+	if d == null:
 		return Outcome.refused(WHY_NOTHING)
-	var d: WorldData.Drop = here[0]
 	var n: int = mini(d.count, inv.room_for(d.item, d.grade))
 	if n < 1:
 		return Outcome.refused(WHY_FULL)
@@ -191,6 +190,15 @@ static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		rest.count -= n
 		o.edits.append(EditLog.WorldEdit.drop_put(rest))
 	return o
+
+
+## The drop F takes of those on tile `c`: the first (lowest id) `inv` has room for, else the first (a full inventory's refusal); null = none.
+static func drop_to_take(data: WorldData, inv: Inventory, c: Vector2i) -> WorldData.Drop:
+	var here: Array[WorldData.Drop] = data.drops_at(c)
+	for d: WorldData.Drop in here:
+		if inv.room_for(d.item, d.grade) > 0:
+			return d
+	return here[0] if not here.is_empty() else null
 
 
 ## M5c: what F on tile `c` would meet without taking anything ("" = something to pick up there: a gatherable, a drop, a
@@ -442,7 +450,9 @@ static func place_rect(value: int, c: Vector2i) -> Rect2i:
 ## without walking there, which a blocking placeable may not cover (nothing can take one away again, and a player
 ## put inside one could only walk out on some sides): the arrival point below the way in (the surface entrance, the
 ## dungeon's exit stairs: DungeonGen.arrival_below, where travel from the other map puts a player) and, on a map with
-## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets).
+## the altar, every Config.SPAWN_SLOTS place around it (joining and respawning; GameWorld.spawn_point; 2-2c: Village.slot_offsets). While
+## the altar is away from the start village's plaza its slots there stay reserved too: they are the plaza's only ones, and a station on one
+## would keep the altar from ever coming back.
 static func reserved_feet(data: WorldData) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for p: int in [WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_ENTRANCE2]:
@@ -452,6 +462,8 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 		var centre: Vector2 = data.altar_center_px()
 		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):
 			out.append(centre + Vector2(o))
+	if Village.present(data) and data.altar_rect != Village.altar_rect_for(data.size):
+		out.append_array(AltarMove.slot_feet(Village.altar_rect_for(data.size), data))
 	return out
 
 
@@ -465,7 +477,8 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 ## M6-fix: nor a feet box at a point where players appear (reserved_feet: arrivals and the altar's spawn slots).
 ## M5-fix: `reserved_extra` = more such points the caller knows of (the host: the spawn slots around where a carried
 ## altar was picked up, where joiners appear meanwhile: SessionHost.carried_reserved_feet). M7b: a blocking one may not wall
-## those points in either (Building.seals); M7-fix: nor the feet of `others` (the other players).
+## those points in either (Building.seals); M7-fix: nor the feet of `others` (the other players), nor the placer (nothing takes a station
+## away again: in a notch between two houses he would stay for good).
 static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: Vector2i,
 		bodies: Array[Vector2] = [], reserved_extra: Array[Vector2] = [], others: Array[Vector2] = []) -> Outcome:
 	if slot < 0 or slot >= inv.hotbar_size:
@@ -485,8 +498,8 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 		for x: int in range(rect.position.x, rect.end.x):
 			if not data.in_bounds(Vector2i(x, y)):
 				return Outcome.refused(WHY_OUTSIDE)
-	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.in_light(data, rect):
-		return Outcome.refused(Storage.WHY_LIGHT)  # M7a: the shared storage stands in the altar's light
+	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.place_ok(data, rect):
+		return Outcome.refused(Storage.WHY_LIGHT)  # M7a: the shared storage stands in the altar's light or the start village
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			var t: Vector2i = Vector2i(x, y)
@@ -517,6 +530,7 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 				cells.append(Vector2i(x4, y4))
 		var walkers: Array[Vector2] = spots.duplicate()
 		walkers.append_array(others)
+		walkers.append(feet)
 		if Building.seals(data, cells, walkers):
 			return Outcome.refused(Building.WHY_SEALS)
 		for y2: int in range(rect.position.y - 1, rect.end.y + 1):

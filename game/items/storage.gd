@@ -5,8 +5,8 @@ extends RefCounted
 ##
 ## The chest is a placeable (WorldData.PLACEABLE_CHEST, Config.CHEST_FOOTPRINT, it blocks) put down like the alchemy table
 ## (WorldItems.place: open floor, nobody's feet, not where players appear, not touching another chest) and, with
-## Config.CHEST_ONLY_IN_LIGHT, only with its whole footprint inside the altar's light (in_light: the field rule). It stays
-## where it is when the altar moves; nothing takes it away again (like the stations). Its contents are the map's
+## Config.CHEST_ONLY_IN_LIGHT, only with its whole footprint inside the altar's light (in_light: the field rule) or inside the start
+## village (place_ok). It stays where it is when the altar moves; nothing takes it away again (like the stations). Its contents are the map's
 ## (WorldData.chests by footprint), Config.CHEST_SLOTS slots, stacks keeping their durability.
 ## F aimed at a chest tile in reach opens it (Main: the chest panel next to the inventory); while open the player stands.
 ## A click on an inventory slot stores that stack, a click on a chest slot takes it (store / take): onto stacks of the
@@ -44,6 +44,12 @@ static func in_light(data: WorldData, rect: Rect2i) -> bool:
 			if not Farming.in_light(data, Vector2i(x, y)):
 				return false
 	return true
+
+
+## Where a chest may go (Config.CHEST_ONLY_IN_LIGHT): footprint `rect` wholly in the light, or wholly inside the start village (its paths
+## and plaza take nothing all the same: WorldItems.place needs empty tiles).
+static func place_ok(data: WorldData, rect: Rect2i) -> bool:
+	return in_light(data, rect) or (Village.present(data) and Village.rect(data).encloses(rect))
 
 
 ## The chest footprint F on tile `c` opens for feet at `feet` (an empty rect when `c` is no chest tile or not in reach).

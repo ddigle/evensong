@@ -783,8 +783,8 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 
 ## M4b: member `m`'s action reached its hit frame (Combat.impact_tick). The pickaxe aimed at a wall or a
-## wall's face mines (M3b's _mine); any other weapon swing is an attack from the host's state of the
-## player now (M4a's pickaxe rule: never both; a pickaxe swing that is no mining swing counts as
+## wall's face mines (M3b's _mine), unless it points at someone before it (Arena.pick_points_at); any other weapon swing is an attack
+## from the host's state of the player now (M4a's pickaxe rule: never both; a pickaxe swing that is no mining swing counts as
 ## "no wall", as in M3b).
 func _impact(m: NetMember) -> void:
 	var p: Player = m.player
@@ -801,11 +801,14 @@ func _impact(m: NetMember) -> void:
 	# M7a: a tier-1 pickaxe mines as the pickaxe (Gear.base); aimed elsewhere it attacks (M7c: with its tier-1 damage and
 	# wear, _attack).
 	if Gear.base(item) == Mining.PICKAXE and p.action_anim == RigData.Anim.PICKAXE:
-		if Combat.is_mining_swing(p.data, item, p.action_cell):
+		var wall: bool = Combat.is_mining_swing(p.data, item, p.action_cell)
+		var a: Arena = arenas.get(m.map_id, null)
+		if wall and (a == null or not a.pick_points_at(p, item, p.action_aim)):
 			_mine(m)
 			return
-		var n: int = m.swings_missed.get(Mining.WHY_NO_WALL, 0)
-		m.swings_missed[Mining.WHY_NO_WALL] = n + 1
+		if not wall:
+			var n: int = m.swings_missed.get(Mining.WHY_NO_WALL, 0)
+			m.swings_missed[Mining.WHY_NO_WALL] = n + 1
 	if Combat.attack_for(item) != null:
 		_attack(m, item)
 
@@ -983,19 +986,10 @@ func _place(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
 		return
-	var bodies: Array[Vector2] = []
-	for other: Player in players_on(m.map_id):
-		if other != p:
-			bodies.append(other.sim_position)
-	var a: Arena = arenas.get(m.map_id, null)
-	if a != null:
-		for h: HereticSim in a.heretics:
-			bodies.append(h.pos)
-	bodies.append_array(creature_feet(m.map_id))  # M11c: M11a's rule (offline Main._on_place_requested)
 	var extra: Array[Vector2] = []
 	if m.map_id == Config.MAP_SURFACE:
 		extra = carried_reserved_feet()
-	var o: WorldItems.Outcome = WorldItems.place(p.data, p.sim_position, p.inventory, frame.slot, frame.cell, bodies, extra,
+	var o: WorldItems.Outcome = WorldItems.place(p.data, p.sim_position, p.inventory, frame.slot, frame.cell, bodies_but(m.map_id, p), extra,
 		others_on(m.map_id, p))
 	if not o.ok():
 		_refuse_op(m, frame, o.why)
@@ -1330,6 +1324,10 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 		f.piece = Building.top_code(p.data, f.cell) if p.data != null else 0  # M7-rf review: what it shows on top
 	if q.op == NetProtocol.Op.PICKUP and p.data != null and WorldItems.is_portal(p.data, f.cell):
 		f.op = NetProtocol.Op.TRAVEL
+		# 2-1b: a held Space (Player.make_frame) was for this map. The host moves the player before it steps this frame, and a client makes
+		# frames here for a round trip yet: either would dash on the other map (a dash names no map).
+		f.dash = false
+		p.clear_input_buffer()
 	elif q.op == NetProtocol.Op.PICKUP and p.data != null and p.data.shop != null and Merchant.at(p.data, p.sim_position, f.cell):
 		# M8b: F at the merchant opens his shop panel on this machine (Main; offline Main.pick_up's order: after the ways, before
 		# the chest); nothing goes to the host until a click buys or sells.

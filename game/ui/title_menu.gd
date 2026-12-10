@@ -21,6 +21,10 @@ const LIST_ROWS: int = 7
 const NAME_HEIGHT: int = 40
 ## 2-4: how wide the lines of the room and address screens' texts are.
 const TEXT_WIDTH: int = 274
+## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
+const NOT_LOADING: String = "열 수 없음"
+const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
+const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
@@ -68,6 +72,8 @@ var options_override: CliOptions = null
 var _screens: Dictionary[Screen, Control] = {}
 var _char_list: VBoxContainer
 var _world_list: VBoxContainer
+var _char_list_error: Label
+var _world_list_error: Label
 var _char_name: LineEdit
 var _world_name: LineEdit
 var _world_seed: LineEdit
@@ -107,6 +113,7 @@ func _ready() -> void:
 	store = SaveStore.new(save_root)
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
+	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	theme = MenuTheme.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().set_auto_accept_quit(true)  # back from a game (Main._owns_close): the window's close button quits here
@@ -139,7 +146,7 @@ func _come_back(a: Attempt, error: String) -> void:
 
 ## A flagged start: the game as before (main.tscn becomes the current scene, so its close button saves: Main._owns_close).
 func _forward() -> void:
-	get_tree().change_scene_to_file(MAIN_SCENE)
+	get_tree().change_scene_to_file(SfxTour.SCENE if CliOptions.current().sfx_tour else MAIN_SCENE)
 
 
 func _draw() -> void:
@@ -174,6 +181,7 @@ func _build() -> void:
 	_settings_panel = SettingsPanel.new(settings)
 	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
 	_screens[Screen.SETTINGS] = _centred(_settings_panel)
+	_screens[Screen.SETTINGS].offset_top = 20  # taller than the room under the name (SettingsPanel.SIZE, 270 px of view at 16:9)
 
 
 func _panel(width: int) -> VBoxContainer:
@@ -211,6 +219,7 @@ func _build_characters() -> Control:
 	box.add_child(MenuTheme.label("캐릭터 고르기", UiText.GOLD))
 	_char_list = VBoxContainer.new()
 	box.add_child(_list_scroll(_char_list))
+	_char_list_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 캐릭터", show_screen.bind(Screen.NEW_CHARACTER)))
@@ -224,6 +233,7 @@ func _build_worlds() -> Control:
 	box.add_child(_world_title)
 	_world_list = VBoxContainer.new()
 	box.add_child(_list_scroll(_world_list))
+	_world_list_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 월드", show_screen.bind(Screen.NEW_WORLD)))
@@ -461,19 +471,26 @@ func character_rows() -> Array[Array]:
 		if r.ok():
 			out.append([n, "%s · %s" % [n, NamesKo.class_name_of(r.character.class_id)], true])
 		else:
-			out.append([n, "%s · 열 수 없음" % n, false])
+			out.append([n, "%s · %s" % [n, _why_not(store.character_path(n), r.stands)], false])
 	return out
+
+
+## What the list says of save `path` that does not load (`stands`: WorldSave.Saved.stands, also a file another program has for itself now).
+static func _why_not(path: String, stands: bool) -> String:
+	return OTHER_BUILD if stands and not SaveStore.held(path) else NOT_LOADING
 
 
 func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		out.append([n, "%s · 씨앗 %d" % [n, s.world_seed] if s.ok() else "%s · 열 수 없음" % n, s.ok()])
+		var what: String = "씨앗 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
+		out.append([n, "%s · %s" % [n, what], s.ok()])
 	return out
 
 
 func _fill_characters() -> void:
+	_say(_char_list_error, "")
 	_clear(_char_list)
 	var rows: Array[Array] = character_rows()
 	if rows.is_empty():
@@ -523,6 +540,7 @@ func _use_address(text: String) -> void:
 
 
 func _fill_worlds() -> void:
+	_say(_world_list_error, "")
 	_clear(_world_list)
 	var rows: Array[Array] = world_rows()
 	if rows.is_empty():
@@ -556,13 +574,21 @@ func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 
 
 func _delete_character(save_name: String) -> void:
-	SaveStore.remove(store.character_path(save_name))
+	var gone: bool = _remove(store.character_path(save_name))
 	_fill_characters()
+	_say(_char_list_error, "" if gone else NOT_DELETED)
 
 
 func _delete_world(save_name: String) -> void:
-	SaveStore.remove(store.world_path(save_name))
+	var gone: bool = _remove(store.world_path(save_name))
 	_fill_worlds()
+	_say(_world_list_error, "" if gone else NOT_DELETED)
+
+
+## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays
+## and must not miss it). When that cannot be done now nothing goes. Returns whether it is gone.
+func _remove(path: String) -> bool:
+	return store.finish([path]).is_empty() and SaveStore.remove(path)
 
 
 # --- choices ----------------------------------------------------------------------------------------------------------------------
@@ -662,7 +688,7 @@ func start_flags(world: String, world_seed: int = 0, session: String = "") -> Cl
 		args.append(session)
 	if not SaveStore.exists(store.character_path(picked_character)):
 		args.append_array(["--class=" + new_class, "--hair=%d" % new_hair, "--outfit=%d" % new_outfit])
-	if world_seed != 0 and not world.is_empty() and not SaveStore.exists(store.world_path(world)):
+	if not world.is_empty() and not SaveStore.exists(store.world_path(world)):
 		args.append("--seed=%d" % world_seed)
 	return CliOptions.parse(args)
 

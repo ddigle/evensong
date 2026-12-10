@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_generator()
 	_check_rate()
+	_check_scan()
 	_check_limits(false)
 	_check_limits(true)
 	_check_shrine_break()
@@ -71,7 +72,15 @@ func _check_generator() -> void:
 	var again: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	again.ash_centres.clear()  # as a loaded world has none
 	check_eq(SurfaceGen.ash_zones_of(again), d.ash_centres, "a loaded world's zones come from generating its seed again")
-	for seed: int in [1, 2, 3, 7, 11]:
+	# seed 43's world made before the zones' middles kept off the start village keeps the zones it was made with, its shrines not down yet
+	for before: bool in [false, true]:
+		var made: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
+		var loaded: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
+		loaded.ash_centres.clear()
+		check_eq(SurfaceGen.ash_zones_of(loaded), made.ash_centres, "a loaded village world has the zones it was made with (before the rule: %s)" % before)
+	check_ne(SurfaceGen.generate(43, Config.MAP_SIZE, true).ash_centres, SurfaceGen.generate(43, Config.MAP_SIZE, true, true).ash_centres,
+		"seed 43 is one the rule changed")
+	for seed: int in [1, 2, 3, 7, 11, 35, 81]:
 		for village: bool in [false, true]:
 			var w: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 			var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w, w.ash_centres)
@@ -81,6 +90,13 @@ func _check_generator() -> void:
 			check(ok, "seed %d village %s: a shrine on every zone's ash, on a free tile (%d of %d)" % [seed, village, spots.size(), w.ash_centres.size()])
 			put(w, SurfaceGen.ash_shrine_edits(spots))
 			check_eq(w.footprints(WorldData.PLACEABLE_ASH_SHRINE).size(), spots.size(), "seed %d: one-tile shrines put down" % seed)
+	# the entrance is never wholly inside the light's margin (without the village, the seeds where it was): it has a tile to take
+	var dead: PackedInt32Array = []
+	for seed: int in [1, 2, 45, 48, 51, 58, 110]:
+		var sp: CorruptionSpread = spread_on(seed)
+		if sp.sources[0].kind != CorruptionSpread.Kind.ENTRANCE or sp.candidates(sp.sources[0], CorruptionSpread.guard_zone(sp.data)).is_empty():
+			dead.append(seed)
+	check(dead.is_empty(), "the entrance has a tile its corruption may take (seeds without one: %s)" % dead)
 	# an old world's first solo load: no shrine by a saved body, on a spawn slot, or on the light's margin (an altar moved by a zone)
 	var o: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var plain: Array[Vector3i] = SurfaceGen.ash_shrine_spots(o, o.ash_centres)
@@ -127,6 +143,65 @@ func _check_rate() -> void:
 	check_eq(Purify.corrupted_count(sp.data) - before, 10 * sp.sources.size(), "ten intervals: ten tiles a source")
 	for s: CorruptionSpread.Source in sp.sources:
 		check_eq(s.taken, 10, "%s: ten tiles" % s.describe())
+
+
+## The tiles a source may take, the rule written out plainly (CorruptionSpread.candidates reads the grids and must give the same list).
+static func plain_scan(sp: CorruptionSpread, s: CorruptionSpread.Source, zone: SafeZone, taken: Dictionary[Vector2i, bool]) -> Array[Vector2i]:
+	var d: WorldData = sp.data
+	var out: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			if absi(x - s.rect.position.x) > 40 or tile_centre(c).distance_squared_to(s.centre_px()) > pow(s.radius_tiles() * Config.TILE, 2.0):
+				continue
+			var touches: bool = false
+			for step: Vector2i in CorruptionSpread.STEPS:
+				touches = touches or s.rect.has_point(c + step) or d.get_value(WorldData.Layer.CORRUPTION, c + step) == s.zone
+			if touches and not taken.has(c) and d.get_value(WorldData.Layer.CORRUPTION, c) == 0 and d.terrain_at(c) == Terrain.GRASS \
+					and not Village.near(d, c, SurfaceGen.VILLAGE_ASH_MARGIN) and d.get_value(WorldData.Layer.PLACEABLE, c) == 0 \
+					and d.get_value(WorldData.Layer.WALL, c) == 0 and not d.has_floor_piece(c) and not CorruptionSpread.in_rare_zone(d, c) \
+					and not CorruptionSpread.guarded(d, c, zone) and d.can_set_terrain(c, Terrain.ASH):
+				out.append(c)
+	return out
+
+
+## The same list as the plain rule's while the land grows, with soil, walls, floor pieces and placeables left at its edge and tiles already taken.
+func _check_scan() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var compared: int = 0
+	var differ: int = 0
+	for village: bool in [false, true]:
+		var sp: CorruptionSpread = spread_on(SEED, village)
+		var d: WorldData = sp.data
+		d.rare_zone = RareZone.place(d, SEED)
+		var best: int = 1 << 30
+		for again: int in 5:
+			var t0: int = Time.get_ticks_usec()
+			for s: CorruptionSpread.Source in sp.sources:
+				sp.candidates(s, CorruptionSpread.guard_zone(d))
+			best = mini(best, Time.get_ticks_usec() - t0)
+		note("village %s: the scan of a fresh world's %d sources: %d us" % [village, sp.sources.size(), best])
+		for k: int in 12:
+			spread_ticks(sp, 25)
+			for s: CorruptionSpread.Source in sp.sources:
+				var zone: SafeZone = CorruptionSpread.guard_zone(d)
+				var none: Dictionary[Vector2i, bool] = {}
+				var all: Array[Vector2i] = plain_scan(sp, s, zone, none)
+				var some: Dictionary[Vector2i, bool] = {}
+				for n: int in mini(all.size(), 3):
+					some[all[rng.randi_range(0, all.size() - 1)]] = true
+				compared += all.size()
+				differ += 0 if sp.candidates(s, zone) == all and sp.candidates(s, zone, some) == plain_scan(sp, s, zone, some) else 1
+				if all.is_empty():
+					continue
+				var e: Vector2i = all[rng.randi_range(0, all.size() - 1)]
+				match k % 4:
+					0: d.set_value(WorldData.Layer.FLOOR, e + Vector2i(1, 1), Terrain.SOIL)
+					1: d.set_value(WorldData.Layer.WALL, e, 1)
+					2: d.set_value(WorldData.Layer.FLOOR_PIECE, e, 1)
+					3: d.set_value(WorldData.Layer.PLACEABLE, e, WorldData.PLACEABLE_TORCH)
+	check(differ == 0 and compared > 1000, "candidates() = the plain rule's list (%d tiles, %d lists differ)" % [compared, differ])
 
 
 ## Where it never goes, with the land filled to its reach (`village`: a world with the start village).
@@ -359,6 +434,16 @@ func _check_real_blows() -> void:
 	var up: int = Combat.aim_code(Vector2.UP)
 	var p: Player = Player.new()
 	p.setup(sp.data, "paladin", Arena.spawn_feet(c + Vector2i(0, 1)))
+	# A real click with the mouse on the shrine's lower half, the marker on it: the swing lands (the aim alone points past it).
+	p.teleport(Vector2(p.sim_position.x, (c.y + 1) * Config.TILE + Config.FEET_HEIGHT))
+	p.inventory.add(&"sword", 1)
+	p.action_impact.connect(func(id: StringName, _anim: int, _cell: Vector2i) -> void: a.player_attack(p, id, p.action_aim))
+	for t: int in PlayerSim.action_ticks(RigData.Anim.SWORD):
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, Vector2(c * Config.TILE) + Vector2(11, 10), true, t == 0, false, 1.0 / 60.0)
+	check(p.action_cell == c and s.hp == Config.ASH_SHRINE_HP - Combat.attack_for(&"sword").damage, "a click on its lower half hits it (marked %s, hp %d)" % [p.action_cell, s.hp])
+	s.hp = Config.ASH_SHRINE_HP
+	p.teleport(Arena.spawn_feet(c + Vector2i(0, 1)))
 	var swings: int = 0
 	var broke: bool = false
 	while not broke and swings < 30:

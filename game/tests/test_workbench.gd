@@ -129,7 +129,7 @@ func _check_recipes() -> void:
 	# Indices: the potions keep theirs (a CRAFT index of M6b).
 	check_eq(Crafting.index_of(&"potion_poison_fine"), 5, "the potions keep their CRAFT indices")
 	check_eq(Crafting.index_of(&"workbench"), 6, "the chain comes after them")
-	check_eq(Crafting.recipes_for(Crafting.HAND).size(), 2, "two hand recipes (M7b: + the axe)")
+	check_eq(Crafting.recipes_for(Crafting.HAND).size(), 4, "four hand recipes (M7b: + the axe; the hoe and the watering can)")
 
 
 ## Unlock on first get (○ §3.5): nothing shows without its inputs; logs open the hand workbench, then planks; stone,
@@ -163,7 +163,7 @@ func _check_chain_unlocks() -> void:
 	check_eq(Crafting.shown_recipes(Crafting.ANVIL, inv).size(), 8, "the unlocks stay when the items are gone")
 
 
-## The ids of `list` without the M7b build pieces and the axe (Config.BUILD_RECIPES: test_building.gd checks those): the
+## The ids of `list` without the M7b build pieces and the tools made by hand (Config.BUILD_RECIPES, FARM_RECIPES: test_building.gd checks those): the
 ## M7a chain as this file wrote it out.
 static func _ids(list: Array[Crafting.Recipe]) -> Array[StringName]:
 	var out: Array[StringName] = []
@@ -174,7 +174,7 @@ static func _ids(list: Array[Crafting.Recipe]) -> Array[StringName]:
 
 
 static func _is_m7b(r: Crafting.Recipe) -> bool:
-	for row: Array in Config.BUILD_RECIPES:
+	for row: Array in Config.BUILD_RECIPES + Config.FARM_RECIPES:
 		var out_item: StringName = row[1]
 		if r.id == out_item:
 			return true
@@ -280,8 +280,25 @@ func _check_reach() -> void:
 	check_eq(row.footprint_at(Vector2i(8, 8)), Rect2i(8, 8, 2, 1), "touching stations of other kinds keep their footprints")
 	var feet: Vector2 = Arena.spawn_feet(Vector2i(9, 9))
 	check_eq(Crafting.station_near(row, feet).kind, Crafting.ANVIL, "south of the anvil: the anvil's panel")
-	check_eq(Crafting.station_near(row, Arena.spawn_feet(Vector2i(8, 9))).kind, Crafting.WORKBENCH,
-		"between two as near: the one whose footprint comes first")
+	check_eq(Crafting.station_near(row, Arena.spawn_feet(Vector2i(8, 9))).kind, Crafting.ANVIL,
+		"right below the anvil, the workbench as near in tiles: the one stood against")
+	check_eq(Crafting.station_near(row, Vector2(8 * Config.TILE, Arena.spawn_feet(Vector2i(8, 9)).y)).kind, Crafting.WORKBENCH,
+		"between two as near to the px: the one whose footprint comes first")
+	# An anvil put down right below the workbench, against a wall: each still has a tile that opens it.
+	var tight: WorldData = WorldData.new(Vector2i(24, 18))
+	tight.put_placeable(Rect2i(9, 8, 3, 1), WorldData.PLACEABLE_WORKBENCH)
+	tight.put_placeable(Rect2i(10, 9, 2, 1), WorldData.PLACEABLE_ANVIL)
+	for wx: int in 24:
+		for wy: int in [10, 11]:
+			tight.set_value(WorldData.Layer.WALL, Vector2i(wx, wy), 1)
+	var opens: Dictionary[StringName, int] = {}
+	for ty: int in range(4, 10):
+		for tx: int in range(5, 16):
+			var stand: Vector2 = Arena.spawn_feet(Vector2i(tx, ty))
+			var got: Crafting.StationAt = Crafting.station_near(tight, stand) if Movement.can_stand(tight, stand) else null
+			if got != null:
+				opens[got.kind] = opens.get(got.kind, 0) + 1
+	check(opens.has(Crafting.WORKBENCH) and opens.has(Crafting.ANVIL), "the anvil under the workbench by a wall: both open from somewhere (%s)" % opens)
 	check_eq(Crafting.station_of_kind_near(row, feet, Crafting.WORKBENCH).rect, Rect2i(5, 8, 3, 1), "the workbench is in reach too")
 	check_eq(Crafting.station_of_kind_near(row, feet, Crafting.RELIC).rect, Rect2i(10, 8, 3, 1), "and the relic bench")
 	check(Crafting.station_of_kind_near(row, Arena.spawn_feet(Vector2i(20, 15)), Crafting.ANVIL) == null, "far: none")

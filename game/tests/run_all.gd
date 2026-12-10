@@ -41,7 +41,8 @@ extends SceneTree
 ## (FAIL (startup)) instead of moving on, and no test file runs (they would have no ports).
 ##
 ## Exit code: 0 = every file passed, 1 = any failure, load error, timeout, error outside the files,
-## no test files or an --only name without a file (then no file runs).
+## no test files, an --only name without a file (then no file runs) or a file that quit the tree (a
+## game under test that closed itself: _finalize; the files after it did not run).
 
 const TestCase := preload("res://tests/base_test.gd")
 const DEFAULT_DIR: String = "res://tests"
@@ -113,11 +114,19 @@ var _done: bool = false
 var _result: Variant = null
 var _run_token: int = 0  # a timed-out run() that finishes later must not end the next file
 var _port_lock: TCPServer
+var _running: String = ""
+var _finished: bool = false
 
 
 func _initialize() -> void:
 	OS.add_logger(_log)
 	_run_all()
+
+
+func _finalize() -> void:
+	if not _finished:
+		print("FAIL (cut off) something quit the run in %s; no file after it ran" % (_running if not _running.is_empty() else "its startup"))
+		quit(1)
 
 
 ## Test files in `dir` named <prefix><name>.gd, sorted; `only` filters by <name>.
@@ -234,6 +243,7 @@ func _run_all() -> void:
 	var previous: String = ""
 	for file: String in files:
 		var t0: int = Time.get_ticks_msec()
+		_running = file
 		var report: FileReport = await _run_file(dir.path_join(file), timeout_sec, previous)
 		previous = file
 		var messages: Array[String] = report.messages
@@ -345,6 +355,7 @@ func _print_warnings(warnings: Array[String]) -> void:
 
 
 func _finish(code: int) -> void:
+	_finished = true
 	if _port_lock != null:
 		_port_lock.stop()
 	OS.remove_logger(_log)

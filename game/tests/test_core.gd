@@ -365,6 +365,11 @@ func _check_runner_fixtures() -> void:
 	check(code == 1 and text.contains('FAIL --only: no test file for "passs"') and not text.contains("PASS case_pass.gd"),
 		"a misspelled --only name: exit 1, named, no file run")
 
+	result = await _run_runner(PackedStringArray(["--dir=res://tests/fixtures", "--prefix=quits_"]), CHILD_DEADLINE_SEC)
+	code = result[0]
+	text = result[1]
+	check(code == 1 and text.contains("FAIL (cut off) something quit the run in quits_tree.gd"), "a file that quits the tree: exit 1, named")
+
 	result = await _run_runner(PackedStringArray(["--dir=res://tests/fixtures", "--prefix=late_", "--timeout=2"]),
 		CHILD_DEADLINE_SEC)
 	code = result[0]

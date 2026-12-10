@@ -12,7 +12,8 @@ extends RefCounted
 ## heretics' spawn tiles leave him out (Arena.terrain_blocked) and spawn_ok checks the live world.
 ## ○ / not in the docs (PROVISIONAL, core/config.gd "M8a", README "임시값" M8a):
 ##   - where: spot_for(): Config.MERCHANT_OFFSET from the altar footprint's top-left tile, else the nearest allowed tile around
-##     it (rings out to Config.MERCHANT_SEARCH_TILES, row by row in a ring); allowed = spot_refusal() "" (see there);
+##     it (rings out to Config.MERCHANT_SEARCH_TILES, row by row in a ring); allowed = spot_refusal() "" (see there); a tile where he
+##     would stand behind a tree or a building of the start village (out_of_sight) only when no other is allowed (target);
 ##   - when: the offline game puts him down when the world starts (settle_edits) and moves him by the same rule each time the
 ##     altar is put down (placed, set down, restored); while the altar is carried he waits where he stood, and when no tile
 ##     around the new altar allows him he stays where he is (both logged). M8 review: the altar may go down where his waiting
@@ -123,12 +124,30 @@ static func reachable(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## How far a tree's crown hides someone behind it (rows up from the trunk's, columns to either side; the new set's, the larger).
+## PROVISIONAL (not in docs; measured on FixtureView.FABLE_TREE).
+const CROWN_ROWS: int = 5
+const CROWN_SIDE: int = 3
+
+
+## Whether the merchant on tile `c` would stand behind something tall: a piece of the start village (Village.covered), or a tree or stump (it
+## grows back) whose crown reaches over him.
+static func out_of_sight(data: WorldData, c: Vector2i) -> bool:
+	if Village.covered(data, c):
+		return true
+	for y: int in range(c.y, c.y + CROWN_ROWS):
+		for x: int in range(c.x - CROWN_SIDE, c.x + CROWN_SIDE + 1):
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP]:
+				return true
+	return false
+
+
 ## The tile the merchant stands on for `data`'s altar: preferred_tile() if spot_refusal allows it, else the nearest tile it
 ## allows in rings of growing Chebyshev distance around it (row by row in a ring) out to Config.MERCHANT_SEARCH_TILES;
 ## Walls.NO_CELL when none does (or no altar). Where he stands now counts as free (the rule is where he would stand if he were
-## not there: his tile is cleared for the search and put back).
+## not there: his tile is cleared for the search and put back). `in_sight`: leaves out the tiles where he is out_of_sight.
 static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array[Vector2] = [],
-		predicted: Array[Vector2] = []) -> Vector2i:
+		predicted: Array[Vector2] = [], in_sight: bool = false) -> Vector2i:
 	var want: Vector2i = preferred_tile(data)
 	if want == Walls.NO_CELL or data.map_id != MAP:
 		return Walls.NO_CELL
@@ -141,6 +160,8 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 			for x: int in range(want.x - d, want.x + d + 1):
 				if found != Walls.NO_CELL or maxi(absi(x - want.x), absi(y - want.y)) != d:
 					continue
+				if in_sight and out_of_sight(data, Vector2i(x, y)):
+					continue
 				if spot_refusal(data, Vector2i(x, y), bodies, others, predicted).is_empty():
 					found = Vector2i(x, y)
 		if found != Walls.NO_CELL:
@@ -151,13 +172,17 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 
 
 ## M8 review: where settle_edits puts him: spot_for with `predicted` (the clearance), else without it (the clearance is a
-## preference: a tile within it beats staying on a spot the new altar needs); Walls.NO_CELL when neither finds one.
+## preference: a tile within it beats staying on a spot the new altar needs); Walls.NO_CELL when neither finds one. A tile in sight first
+## (a preference too: no altar place is lost to it), then any.
 static func target(data: WorldData, bodies: Array[Vector2] = [], others: Array[Vector2] = [],
 		predicted: Array[Vector2] = []) -> Vector2i:
-	var to: Vector2i = spot_for(data, bodies, others, predicted)
-	if to == Walls.NO_CELL and not predicted.is_empty():
-		to = spot_for(data, bodies, others)
-	return to
+	for in_sight: bool in [true, false]:
+		var to: Vector2i = spot_for(data, bodies, others, predicted, in_sight)
+		if to == Walls.NO_CELL and not predicted.is_empty():
+			to = spot_for(data, bodies, others, [] as Array[Vector2], in_sight)
+		if to != Walls.NO_CELL:
+			return to
+	return Walls.NO_CELL
 
 
 ## The edits that put the merchant where target() says for `data` now: off his old tile (if any) and onto the new one. None

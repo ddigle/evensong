@@ -361,13 +361,12 @@ func footprint_at(c: Vector2i) -> Rect2i:
 func footprints(p: int) -> Array[Rect2i]:
 	var out: Array[Rect2i] = []
 	var grid: PackedByteArray = layers[Layer.PLACEABLE]
-	for i: int in grid.size():
-		if grid[i] != p:
-			continue
+	var i: int = grid.find(p)  # from one of its cells to the next (the spots where players appear ask for three values each time)
+	while i >= 0:
 		var c: Vector2i = Vector2i(i % size.x, i / size.x)
-		if get_value(Layer.PLACEABLE, c + Vector2i(-1, 0)) == p or get_value(Layer.PLACEABLE, c + Vector2i(0, -1)) == p:
-			continue
-		out.append(footprint_at(c))
+		if get_value(Layer.PLACEABLE, c + Vector2i(-1, 0)) != p and get_value(Layer.PLACEABLE, c + Vector2i(0, -1)) != p:
+			out.append(footprint_at(c))
+		i = grid.find(p, i + 1)
 	return out
 
 

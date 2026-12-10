@@ -273,6 +273,19 @@ func _check_cooldowns() -> void:
 		tick(p4)
 	check(a4.stat("taunts") == 0 and p4.skills.cooldown(Skills.Slot.IDENTITY) == 0,
 		"a hit before the impact frame: nothing landed, no cooldown (the M6 drink rule)")
+	# 2-1b: a dash before it cuts the skill off the same way: the signature's meter stays, no cooldown.
+	p4.skills.resource = Skills.resource_cap("paladin")
+	p4.vitals.stamina = Config.STAMINA_MAX
+	press(p4, Skills.Slot.SIGNATURE, p4.sim_position + Vector2(30, 0))
+	check_eq(p4.action_skill_slot, Skills.Slot.SIGNATURE, "setup: the signature plays")
+	tick(p4)
+	var dash: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, Vector2i(1, 0))
+	dash.dash = true
+	check(p4.step_frame(dash, TICK) & PlayerSim.CUT != 0, "the dash cuts it off")
+	for t8: int in 60:
+		tick(p4)
+	check(p4.skills.resource == Skills.resource_cap("paladin") and p4.skills.cooldown(Skills.Slot.SIGNATURE) == 0 and not p4.skills.warded(),
+		"a dash before the impact frame: nothing landed, the meter stays full (%d), no cooldown" % p4.skills.resource)
 
 
 # --- refusals -------------------------------------------------------------------------------------------

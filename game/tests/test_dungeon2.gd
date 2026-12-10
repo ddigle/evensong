@@ -11,6 +11,7 @@ const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const SpreadTest := preload("res://tests/test_spread.gd")
 const NetSavesTest := preload("res://tests/test_net_saves.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 ## A solo world the build before the second dungeon wrote (format 3: four spread sources, one shrine hurt, spread land, no second entrance).
 const FIXTURE_V3: String = "res://tests/fixtures/saves/r74_world.evw"
 const SEEDS: int = 20
@@ -128,6 +129,9 @@ func _check_entrance() -> void:
 		var arrival: Vector2 = DungeonGen.arrival_below(rect)
 		if not Movement.can_stand(d, arrival) or CorruptionSpread.guarded(d, Aim.feet_cell(arrival), CorruptionSpread.guard_zone(d)):
 			bad.append("%d: its arrival" % i)
+		var arch: Rect2i = Rect2i(FixtureView.arch_origin(rect, rect.end.y * Config.TILE - 1), FixtureView.FABLE_ENTRANCE2_SEALED.get_size())
+		if not NewWorldsTest.Sight.new(d).before(arch, rect.end.y * Config.TILE).is_empty():
+			bad.append("%d: a tree's picture over it" % i)
 	check(bad.is_empty(), "the second entrance on %d surfaces: %s" % [2 * SEEDS, ", ".join(bad.slice(0, 6))])
 	# sealed until the altar's tier 1
 	var s: WorldData = surface(1)

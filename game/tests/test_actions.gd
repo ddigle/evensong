@@ -42,6 +42,7 @@ func run() -> Array[String]:
 	_check_node_render()
 	_check_hide_rules()
 	_check_player_timing()
+	_check_place_while_walking()
 	await _check_main_use()
 	return failures
 
@@ -323,6 +324,34 @@ func _check_player_timing() -> void:
 	check_eq(p.action_anim, -1, "throw over after 7 frames")
 	p.start_action(RigData.Anim.WALK)
 	check_eq(p.action_anim, -1, "walk cannot be started as an action")
+	p.free()
+
+
+## A placing click (a torch; the carried altar) while walking along the aim is asked for where the frame was made, on every phase of the
+## walk: the tick that carries the feet over a tile border does not turn the aimed tile out of reach (the host's order too,
+## SessionHost.run_frame: the request, then the step).
+func _check_place_while_walking() -> void:
+	var d: WorldData = WorldData.new(Vector2i(40, 20))
+	var p: Player = Player.new()
+	p.setup(d, "paladin", Vector2(160, 160))
+	p.inventory.add(&"torch", 5)
+	var asked: Array[Vector2] = []
+	p.place_requested.connect(func(_slot: int, _cell: Vector2i) -> void: asked.append(p.sim_position))
+	p.altar_place_requested.connect(func(_cell: Vector2i) -> void: asked.append(p.sim_position))
+	for altar: bool in [false, true]:
+		for side: float in [60.0, -60.0]:
+			var late: int = 0
+			for i: int in Config.TILE:
+				var from: Vector2 = Vector2(160.0 + i, 160.0)
+				asked.clear()
+				p.teleport(from)
+				p.carrying_altar = altar
+				p.begin_tick()
+				p.tick_controls(Vector2i(1, 0), from + Vector2(side, 0), true, true, false, 1.0 / 60.0)
+				check(p.sim_position.x > from.x, "setup: it walks on")
+				if asked.size() != 1 or asked[0] != from:
+					late += 1
+			check_eq(late, 0, "%s, the mouse %d px off: clicks asked for after the step" % ["the altar" if altar else "a torch", side])
 	p.free()
 
 

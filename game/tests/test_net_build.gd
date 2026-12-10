@@ -1272,6 +1272,7 @@ func _check_gear_flow() -> void:
 	check_eq(mism, 0, "every inventory the client got carried the host's durability")
 	# Death on the client's machine: down, give up (F held), the bag, the death wear.
 	m.player.take_hit(Config.PLAYER_HP_MAX)
+	_tick(r, 3)  # its machine shows it down: F pressed before that is no give-up (Player.make_frame)
 	c.action = holding_f()
 	var t2: int = 0
 	while m.player.vitals.life != Vitals.Life.DEAD and t2 < 200:

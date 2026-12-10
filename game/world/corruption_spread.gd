@@ -205,7 +205,8 @@ func spread_now() -> Array[EditLog.WorldEdit]:
 
 
 ## The tiles source `s` may take now, row by row: clean, within its reach, touching its land or its footprint, open_tile, not in `taken`.
-## `zone`: the light the margin keeps from (guard_zone). Reads the corruption grid directly (a spread tick scans every source's reach).
+## `zone`: the light the margin keeps from (guard_zone). Reads the corruption grid directly, the cheap test first (a spread tick scans every
+## source's reach in one go): next to its land by the grid, next to its footprint (_touches) only round that.
 func candidates(s: Source, zone: SafeZone, taken: Dictionary[Vector2i, bool] = {}) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var mid: Vector2 = s.centre_px()
@@ -213,14 +214,21 @@ func candidates(s: Source, zone: SafeZone, taken: Dictionary[Vector2i, bool] = {
 	var reach_sq: float = float(r * Config.TILE) * float(r * Config.TILE)
 	var c0: Vector2i = Vector2i(floori(mid.x / Config.TILE), floori(mid.y / Config.TILE))
 	var w: int = data.size.x
+	var h: int = data.size.y
 	var grid: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
 	var any_taken: bool = not taken.is_empty()
 	var village: Rect2i = village_ash_rect(data)
-	for y: int in range(maxi(c0.y - r - 1, 0), mini(c0.y + r + 2, data.size.y)):
+	var own: int = s.zone
+	var mouth: Rect2i = s.rect.grow(1)
+	for y: int in range(maxi(c0.y - r - 1, 0), mini(c0.y + r + 2, h)):
 		var dy: float = (y + 0.5) * Config.TILE - mid.y
 		var row: int = y * w
 		for x: int in range(maxi(c0.x - r - 1, 0), mini(c0.x + r + 2, w)):
-			if grid[row + x] != 0:
+			var i: int = row + x
+			if grid[i] != 0:
+				continue
+			if not ((x + 1 < w and grid[i + 1] == own) or (x > 0 and grid[i - 1] == own) or (y + 1 < h and grid[i + w] == own) \
+					or (y > 0 and grid[i - w] == own) or (mouth.has_point(Vector2i(x, y)) and _touches(s, Vector2i(x, y)))):
 				continue
 			var dx: float = (x + 0.5) * Config.TILE - mid.x
 			if dx * dx + dy * dy > reach_sq:
@@ -228,7 +236,7 @@ func candidates(s: Source, zone: SafeZone, taken: Dictionary[Vector2i, bool] = {
 			var c: Vector2i = Vector2i(x, y)
 			if any_taken and taken.has(c):
 				continue
-			if _touches(s, c) and _open(data, c, zone, village):
+			if _open(data, c, zone, village):
 				out.append(c)
 	return out
 
@@ -257,12 +265,19 @@ static func village_ash_rect(d: WorldData) -> Rect2i:
 static func _open(d: WorldData, c: Vector2i, zone: SafeZone, village: Rect2i) -> bool:
 	if not d.in_bounds(c) or d.terrain_at(c) != Terrain.GRASS or village.has_point(c):
 		return false
-	if d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE or d.get_value(WorldData.Layer.WALL, c) != 0 \
-			or d.has_floor_piece(c):
+	var w: int = d.size.x
+	var i: int = c.y * w + c.x
+	if d.layers[WorldData.Layer.PLACEABLE][i] != WorldData.PLACEABLE_NONE or d.layers[WorldData.Layer.WALL][i] != 0 \
+			or d.layers[WorldData.Layer.FLOOR_PIECE][i] != WorldData.FLOOR_PIECE_NONE:
 		return false
 	if in_rare_zone(d, c) or guarded(d, c, zone):
 		return false
-	return d.can_set_terrain(c, Terrain.ASH)
+	if c.x < 1 or c.y < 1 or c.x >= w - 1 or c.y >= d.size.y - 1:
+		return d.can_set_terrain(c, Terrain.ASH)
+	var ground: PackedByteArray = d.layers[WorldData.Layer.FLOOR]  # can_set_terrain off the map's edge: soil is all that ash may not touch
+	return ground[i - 1] != Terrain.SOIL and ground[i + 1] != Terrain.SOIL \
+		and ground[i - w - 1] != Terrain.SOIL and ground[i - w] != Terrain.SOIL and ground[i - w + 1] != Terrain.SOIL \
+		and ground[i + w - 1] != Terrain.SOIL and ground[i + w] != Terrain.SOIL and ground[i + w + 1] != Terrain.SOIL
 
 
 ## The light the spread's margin keeps from on surface `d`: around the altar as it stands now, as wide as its light, at least tier 1's
@@ -305,12 +320,11 @@ static func guarded(_d: WorldData, c: Vector2i, zone: SafeZone) -> bool:
 
 
 ## The least, over tiles `v - reach .. v + reach` along one axis, of the squared distance from `centre` to the tile's farther edge.
+## (the tile the centre lies on, or the one of them nearest it).
 static func _nearest_far_sq(v: int, reach: int, centre: float) -> float:
-	var best: float = INF
-	for t: int in range(v - reach, v + reach + 1):
-		var far: float = maxf(absf(t * Config.TILE - centre), absf((t + 1) * Config.TILE - centre))
-		best = minf(best, far * far)
-	return best
+	var t: int = clampi(floori(centre / Config.TILE), v - reach, v + reach)
+	var far: float = maxf(absf(t * Config.TILE - centre), absf((t + 1) * Config.TILE - centre))
+	return far * far
 
 
 ## ○ §3.7 "희귀 생물 구역에도 번지지 않음": whether tile `c` lies in the square the rare zone's site keeps clear of ash (its radius +

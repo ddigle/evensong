@@ -245,7 +245,8 @@ const DASH_COOLDOWN_TICKS: int = 30
 const DASH_INVULNERABLE: bool = true
 ## PROVISIONAL (2-1b dash cancel, gameplay-design §1 / game-concept §14; the window is not in the docs): Space cuts a playing body
 ## action (a swing, a drink, a throw, a skill's) from this tick of it on and dashes; whatever it had not landed yet is lost (its impact
-## frame never comes; a skill's cost stays spent). 0 = at any time; -1 = never (the M4 rule: no dash during an action).
+## frame never comes, so nothing is spent and no cooldown starts, as when a hit cuts it off: combat/skills.gd).
+## 0 = at any time; -1 = never (the M4 rule: no dash during an action).
 const DASH_CANCEL_FROM_TICK: int = 0
 ## PROVISIONAL (2-1b input buffer, game-concept §14; not in the docs): a click, Space or a skill key pressed while it cannot start yet
 ## (an action playing, the dash's cooldown) is kept this many ticks and starts on the first tick it can. 0 = off.
@@ -391,6 +392,9 @@ const SHRINE_STOPS_SPAWNS: bool = true
 const BODY_HIT_RADIUS_PX: float = 8.0
 const SHOT_DRAW_LIFT_PX: int = 12
 const BODY_HIT_HEIGHT_PX: float = 28.0
+## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
+## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
+const PICK_POINT_INSET_PX: float = 1.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 
@@ -614,10 +618,12 @@ const CHEST_FOOTPRINT: Vector2i = Vector2i(3, 1)
 ## collection M11 are what a relic bench would make; the torch's placed picture is the 04-env brass lantern, the relic
 ## bench's picture shows a brass lamp being made, and lights are anyone's to build, ○ §3.3). Logs come from --give until
 ## the tree (M7b); stone_a is the mined rock (Config.MINED_ROCK_ITEM) and lies on the surface.
+## STONES (PROVISIONAL, the docs know one 돌: gameplay-design §7): every recipe that takes stone takes any of the three plain ones, the mined rock first.
+const STONES: Array = [&"stone_a", &"stone_b", &"stone_c"]
 const STATION_RECIPES: Array = [
 	["hand", &"workbench", 1, [[&"log", 4]]],
 	["workbench", &"planks", 2, [[&"log", 1]]],
-	["workbench", &"anvil", 1, [[&"stone_a", 10], [&"ore_iron", 2], [&"planks", 2]]],
+	["workbench", &"anvil", 1, [[STONES, 10], [&"ore_iron", 2], [&"planks", 2]]],
 	["workbench", &"storage_chest", 1, [[&"planks", 8], [&"ingot_iron", 1]]],
 	["anvil", &"ingot_copper", 1, [[&"ore_copper", 1]]],
 	["anvil", &"ingot_iron", 1, [[&"ore_iron", 1]]],
@@ -656,8 +662,8 @@ const GEAR_DAMAGE_PCT: Dictionary[StringName, int] = {
 const ARMOR_T1_DEFENCE: int = 4
 const ARMOR_MIN_DAMAGE: int = 1
 ## PROVISIONAL (● gameplay-design §2.6 R12: "장착 장비는 유지하되 내구도 손상"; the amounts, use wear and which items wear
-## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic tools and weapons
-## everyone starts with, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
+## are not in the docs): durability points of the items that have it (only the tier-1 gear: the basic weapon each class
+## starts with and the basic tools made by hand, M2-M4, have none, so nobody is ever left without a basic attack or a pickaxe). 2-3: silver a bit above (○ R79).
 const GEAR_DURABILITY: Dictionary[StringName, int] = {
 	&"sword_t1": 120, &"bow_t1": 120, &"holy_light_t1": 120, &"pickaxe_t1": 120, &"sickle_t1": 120, &"armor_t1": 100,
 	&"armor_rare": 140,
@@ -694,7 +700,9 @@ const GEAR_REPAIR_MATERIAL: Dictionary[StringName, StringName] = {
 ## PROVISIONAL (○ gameplay-design §5 "공유 창고: 제단 옆"; the size and the rule are not in the docs): a storage chest's
 ## slots, and whether it may only be put down with its whole footprint inside the altar's light (true: "next to the
 ## altar" read as "in its light"; every corner of every footprint tile inside the safe zone, the field rule
-## Farming.in_light). It stays where it is when the altar moves (its contents belong to the map, not to a player).
+## Farming.in_light) or, in a world with the start village, on free ground anywhere inside it (Storage.place_ok: the plaza's light holds
+## no other free ground in sight, ● R68 keeps the paths clear). It stays where it is when the altar moves (its contents belong to the map,
+## not to a player).
 const CHEST_SLOTS: int = 16
 const CHEST_ONLY_IN_LIGHT: bool = true
 
@@ -730,13 +738,19 @@ const DOOR_ANYONE: bool = true
 ## appended after the repairs (a CRAFT index keeps its meaning). The stone wall, door, floor and lantern post are the four
 ## pieces of §3.3 (the brief's build sheet build_stone_candA: wall, door, floor; the 04-env lantern post c with its stone
 ## base and wooden pole = the light). The axe (○ game-concept §12 R37 "벌목 도구는 도끼") is a hand recipe from stones:
-## the tree needs the axe before any log exists (the workbench needs logs), and stone_a lies on the surface.
+## the tree needs the axe before any log exists (the workbench needs logs), and the stones (STONES) lie on the surface.
 const BUILD_RECIPES: Array = [
-	["workbench", &"stone_wall", 2, [[&"stone_a", 2]]],
-	["workbench", &"door", 1, [[&"planks", 3], [&"stone_a", 2]]],
-	["workbench", &"stone_floor", 4, [[&"stone_a", 2]]],
-	["workbench", &"lantern", 1, [[&"planks", 2], [&"stone_a", 1]]],
-	["hand", &"axe", 1, [[&"stone_a", 2]]],
+	["workbench", &"stone_wall", 2, [[STONES, 2]]],
+	["workbench", &"door", 1, [[&"planks", 3], [STONES, 2]]],
+	["workbench", &"stone_floor", 4, [[STONES, 2]]],
+	["workbench", &"lantern", 1, [[&"planks", 2], [STONES, 1]]],
+	["hand", &"axe", 1, [[STONES, 2]]],
+]
+## PROVISIONAL (● gameplay-design §3.0 R11 "누구나 농사"; how the two tools are had is not in the docs): the hoe and the watering can by hand, from
+## what any class gathers on the surface. STATION_RECIPES' form; appended after every other recipe (a CRAFT index keeps its meaning).
+const FARM_RECIPES: Array = [
+	["hand", &"hoe", 1, [[STONES, 1], [&"log", 1]]],
+	["hand", &"watering_can", 1, [[STONES, 1], [&"log", 2]]],
 ]
 ## PROVISIONAL (○ brief §5.7 "랜턴(건설 조명)"; its reach is not in the docs: the 04-env mockup draws a small pool): the lantern
 ## post's light (light/torch_light.gd, the placed torch's hard steps). Light only: the safe zone is still the altar's alone.
@@ -1595,7 +1609,7 @@ const SPREAD_GUARD_TIER: int = 1
 const ASH_SHRINE_HP: int = 60
 const ASH_SHRINE_LIGHT_RADIUS_PX: int = 32
 const ASH_SHRINE_LIGHT_ENERGY: float = 0.4
-## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile within this many tiles (none free: that zone has none).
+## IMPL: the shrine goes on the ash zone's middle tile, or the nearest free tile (its ash first) within this many tiles (none free: that zone has none).
 const ASH_SHRINE_SEARCH_TILES: int = 4
 ## IMPL: the spread's own random streams (with the world seed and the source: no generator, arena, herd or boss stream moves), how long a
 ## newly crept tile shimmers (PurifyView), and how near the light's margin a crept tile is for the HUD's one-time note.
@@ -1756,6 +1770,10 @@ const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "si
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open
 ## character every this many ticks of play (5 minutes at NET_TICK_RATE 60). 0 = only on quit and the key.
 const SAVE_AUTOSAVE_TICKS: int = 5 * 60 * 60
+## PROVISIONAL (not in the docs): a save's rename that another program blocks is tried this often, this far apart (80 ms in all: the game
+## stands still meanwhile). A file still held then is put in place at the next save or start (SaveStore.finish).
+const SAVE_TRIES: int = 5
+const SAVE_TRY_WAIT_MS: int = 20
 
 # --- PROVISIONAL, M13b (saving in sessions: the host's world, each client's character, the class rule) --------------------------
 ## PROVISIONAL (● game-concept §12 R54 "호스트가 월드를 저장"; when is not in the docs): a session host writes its open world (and its own
@@ -1775,7 +1793,8 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
-## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death).
+## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
+## a world no file keeps (a client that lost its host and went on alone): no bag would be there to come back to, so it keeps everything.
 const LEAVE_WHILE_DOWN_DIES: bool = true
 ## PROVISIONAL (● R54 "영속 월드"; when is not in the docs): the open world (and the open character) is written as soon as the world's progress
 ## changes (the boss killed, the altar raised), offline and on a host, so a crash afterwards cannot bring a killed boss back.

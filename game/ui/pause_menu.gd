@@ -7,6 +7,7 @@ extends CanvasLayer
 ## 2-4, in a session: a client's 저장하고 방 나가기 and a host's 저장하고 방 닫기 go back to the start menu too. A host sees its addresses and the
 ## port for friends (AddressBox), and is asked first when others are in the room (they lose the connection). open_lost: a client the menu
 ## started lost its host; the game goes on alone (M1's rule), so this menu says so and offers the start menu.
+## open_unsaved: the save on the way out failed, so the game is still here: try again, leave all the same, or go on playing.
 
 signal resumed
 
@@ -27,6 +28,11 @@ var _ask: PanelContainer
 var _ask_text: Label
 var _ask_no: Button
 var _ask_then: Callable
+## The save on the way out failed: the question, and how the player was leaving.
+var _unsaved: PanelContainer
+var _unsaved_retry: Button
+var _unsaved_stay: Button
+var _unsaved_then: Callable
 var _locked_here: bool = false
 
 ## The settings file this game's menus change (2-4: also the joined addresses, JoinCover).
@@ -72,6 +78,7 @@ func _init(p_main: Main) -> void:
 	_addresses.visible = false
 	box.add_child(_addresses)
 	_build_ask(holder)
+	_build_unsaved(holder)
 	var flags: CliOptions = main.save_flags if main.save_flags != null else CliOptions.current()
 	settings = GameSettings.load_from(GameSettings.file_for(flags.save_root()))
 	_settings = SettingsPanel.new(settings)
@@ -96,6 +103,27 @@ func _build_ask(holder: CenterContainer) -> void:
 	row.add_child(_ask_no)
 
 
+func _build_unsaved(holder: CenterContainer) -> void:
+	_unsaved = PanelContainer.new()
+	_unsaved.name = &"Unsaved"
+	_unsaved.visible = false
+	holder.add_child(_unsaved)
+	var box: VBoxContainer = VBoxContainer.new()
+	_unsaved.add_child(box)
+	box.add_child(MenuTheme.label("저장하지 못했습니다", MenuTheme.ERROR_INK))
+	box.add_child(MenuTheme.label(MenuTheme.wrap("디스크가 가득 찼거나 다른 프로그램이 저장 파일을 쓰고 있을 수 있습니다. 그냥 나가면 마지막 저장 뒤의 진행이 사라집니다.",
+		NOTE_WIDTH)))
+	_unsaved_retry = MenuTheme.button("다시 저장하고 나가기", func() -> void: _unsaved_then.call())
+	_unsaved_retry.name = &"Retry"
+	box.add_child(_unsaved_retry)
+	var leave: Button = MenuTheme.button("저장하지 않고 나가기", func() -> void: main.leave_unsaved(_unsaved_then))
+	leave.name = &"LeaveUnsaved"
+	box.add_child(leave)
+	_unsaved_stay = MenuTheme.button("돌아가기", _close_unsaved)
+	_unsaved_stay.name = &"Stay"
+	box.add_child(_unsaved_stay)
+
+
 func is_open() -> bool:
 	return visible
 
@@ -105,6 +133,7 @@ func open() -> void:
 	_menu.visible = true
 	_settings.visible = false
 	_ask.visible = false
+	_unsaved.visible = false
 	_note.visible = false
 	_resume.text = "계속하기"
 	_title.text = "일시정지" if not main._in_session() else "메뉴 (세션은 계속됩니다)"
@@ -124,13 +153,38 @@ func open() -> void:
 
 
 ## 2-4: the host went and the game goes on alone (Main._on_net_ended has made it offline): say so, with the start menu one press away.
-func open_lost() -> void:
+## `saved`: whether the character was written then.
+func open_lost(saved: bool) -> void:
 	close()
 	open()
 	_title.text = "방이 닫혔거나 연결이 끊겼습니다"
-	_note.text = MenuTheme.wrap("캐릭터는 저장했습니다. 혼자 계속할 수 있지만 이 월드는 저장되지 않습니다.", NOTE_WIDTH)
+	_note.text = MenuTheme.wrap(("캐릭터는 저장했습니다." if saved else "캐릭터를 저장하지 못했습니다. 나갈 때 다시 저장합니다.")
+		+ " 혼자 계속할 수 있지만 이 월드는 저장되지 않습니다.", NOTE_WIDTH)
 	_note.visible = true
 	_resume.text = "혼자 계속하기"
+
+
+## The save on the way out failed (Main._saved_to_leave): `then` leaves again. A session that is over leaves no game to go back to: the tree
+## stops, and the ways out are the only ones.
+func open_unsaved(then: Callable) -> void:
+	open()
+	_unsaved_then = then
+	_menu.visible = false
+	_unsaved.visible = true
+	_unsaved_stay.visible = not _over()
+	if _over():
+		get_tree().paused = true
+	_unsaved_retry.grab_focus()
+
+
+func _close_unsaved() -> void:
+	main.stay()
+	open()
+
+
+## Whether the session this game was in has ended (a client that lost its host and went on alone is offline: not over).
+func _over() -> bool:
+	return main._in_session() and main.net.over
 
 
 ## 2-4: leaving by `then`: a host with others in its room is asked first.
@@ -187,6 +241,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	if _ask.visible:
 		get_viewport().set_input_as_handled()
 		_close_ask()
+	elif _unsaved.visible:
+		get_viewport().set_input_as_handled()
+		if _unsaved_stay.visible:
+			_close_unsaved()
 	elif _menu.visible:
 		get_viewport().set_input_as_handled()
 		close()
