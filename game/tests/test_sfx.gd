@@ -814,6 +814,20 @@ func _check_main() -> void:
 	lying.count = 2
 	main.world.apply_edit(EditLog.WorldEdit.drop_put(lying))
 	check_eq(count(&"drop"), 1, "some of it picked up: not again")
+	# a joined client's bag is empty until the host's first message
+	var own: Inventory = main.hud.inventory
+	main.hud.inventory = Inventory.new()
+	main.hud._sounds()
+	forget()
+	main.hud.inventory.add(&"bow", 1)
+	main.hud.inventory.armor = ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE)
+	main.hud._sounds()
+	check(heard().is_empty(), "what it holds when it joins is not picked up: %s" % [heard()])
+	main.hud.inventory.add(&"log", 1)
+	main.hud._sounds()
+	check_eq(heard(), [&"pickup"] as Array[StringName], "what comes after is")
+	main.hud.inventory = own
+	main.hud._sounds()
 	_check_main_refusals(main, s, r)
 	forget()
 	main.hud.note("a note")

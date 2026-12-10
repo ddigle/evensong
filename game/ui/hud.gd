@@ -232,6 +232,8 @@ var _snd_items: Dictionary[StringName, int] = {}
 var _snd_bag: Inventory = null
 var _snd_worn: StringName = &""
 var _snd_panel: int = 0
+## That inventory has held something (a client's is empty until the host's first message: what that brings was not picked up now).
+var _snd_had: bool = false
 
 
 func _init() -> void:
@@ -428,13 +430,16 @@ func _sounds() -> void:
 		if s != null:
 			items[s.id] = items.get(s.id, 0) + s.count
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
-	if _snd_bag == inventory:
+	if _snd_bag != inventory:
+		_snd_had = false
+	elif _snd_had:
 		if worn != _snd_worn:
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
 	_snd_bag = inventory
+	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn
 	_snd_items = items
 
