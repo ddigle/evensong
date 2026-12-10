@@ -371,8 +371,10 @@ func _check_firebomb_south_wall() -> void:
 			break
 	check(a.fires.size() == 1 and a.fires[0].pos.distance_to(p.sim_position) < 1.0, "setup: the fire's middle at his feet (%s)" % a.stats)
 	a.stun_heretic(h, 100000)  # no second flask
-	var friend: Player = player(d, "paladin", p.sim_position + Vector2(0, -14))
-	var past: Player = player(d, "paladin", p.sim_position + Vector2(0, 20))
+	var fire: Arena.Fire = a.fires[0]
+	var friend: Player = player(d, "paladin", fire.pos + Vector2(0, -14))
+	var past: Player = player(d, "paladin", Vector2(fire.pos.x, 13 * Config.TILE + Config.FEET_HEIGHT))  # the first spot past the row
+	check(past.sim_position.distance_to(fire.pos) <= fire.radius, "setup: the one past the row in the fire's circle (%s)" % past.sim_position)
 	players.append_array([friend, past] as Array[Player])
 	ticks(a, players, 120)
 	check(p.vitals.hp < Config.PLAYER_HP_MAX and friend.vitals.hp < Config.PLAYER_HP_MAX,
