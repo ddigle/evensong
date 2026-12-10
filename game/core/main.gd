@@ -225,6 +225,15 @@ var skills_landed: int = 0
 var prayer: Prayer
 var prayer_on: bool = false
 var prayer_view: PrayerView
+## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
+## said, and whether the local player was in it and was its cleric at the last look while it ran.
+var _said_prayer: Prayer = null
+var _said_number: int = 0
+var _said_last: Prayer.Result = null
+var _said_member: bool = false
+var _said_cleric: bool = false
+## PROVISIONAL (playtest 12-11): a prayer's start or end is said only this many ticks after it (an older one came with a snapshot).
+const PRAYER_SAID_TICKS: int = 60
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
@@ -1524,14 +1533,15 @@ static func _boss_tag(f: BossFight) -> String:
 	return "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
 
 
-## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD).
+## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD). Playtest 12-11
+## (dungeon1-2): the leader's death too (the relic it gives says itself: Hud._watch_relics).
 func _log_boss(a: Arena) -> void:
 	if a == null or a.boss == null:
 		return
 	for e: String in a.boss.take_events():
 		print("%s %s" % [_boss_tag(a.boss), e])
-		if a.boss.saint() and e.begins_with("killed") and hud != null:
-			hud.note("타락한 성자가 쓰러졌습니다: 먼 입구의 오염이 멈춥니다")
+		if e.begins_with("killed") and hud != null:
+			hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -2477,25 +2487,35 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	var tier: int = WorldProgress.tier_of(world.data)
 	print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d cleansed=%d (recipe=%s)" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier],
 		lit_out, o.cleansed.size(), r.id])
-	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
-	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
-		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.last_altar_rect.position.x else "동쪽"))  # 2-3 (● R75); carried: from where it stood
 	world.show_altar_raise()
 
 
 ## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
-## closes so the moment is seen.
+## closes so the moment is seen. Playtest 12-11: then where the second entrance opened, newest (_note_entrance2).
 func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if hud == null:
 		return
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	_note_entrance2(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
 			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
 		close_crafting()
+
+
+## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
+## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. Offline only (a session's second
+## entrance stays shut).
+func _note_entrance2(tier: int) -> void:
+	if _in_session() or tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
+		return
+	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
+	if way2.has_area():
+		hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.entrance2_open(way2.position.x < world.last_altar_rect.position.x), Config.NOTE_GOAL_MS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
@@ -2610,7 +2630,12 @@ func _on_gear_refused(what: String, why: String) -> void:
 	say_refused(why)
 
 
+## Playtest 12-11 (dungeon1-2): a click with a relic in hand says where it is used (not that it is no tool).
 func _on_use_refused(why: String) -> void:
+	var held: ItemStack = player.inventory.selected_stack() if player != null and is_instance_valid(player) else null
+	if why == WorldItems.WHY_NOT_TOOL and held != null and NamesKo.RELIC_GOT.has(held.id) and hud != null:
+		hud.refuse(NamesKo.RELIC_USE)
+		return
 	say_refused(why, "use")
 
 
@@ -3004,6 +3029,40 @@ func _show_prayer() -> void:
 	else:
 		everyone.append_array(allies)
 	show_prayer_from(pr, on, world, prayer_view, everyone, player, hud, prompt, left, sent)
+	_say_prayer(pr, on)
+
+
+## Playtest 12-11 (together-3, together-9): what the shown prayer `pr` did, said on the HUD from its state, so offline, on a host and on a
+## client (its mirror) alike: its gather to everyone on the surface (the cleric's own words: its F would stop it), how it ended (the
+## lamps and the zeal to who was in it, that it ended to the others), a stop, and a gather nobody joined (the cleric meditates instead:
+## Prayer._gathered_alone). Only what began or ended within PRAYER_SAID_TICKS is said (a client's snapshot replays an older one); a new
+## Prayer (a session, a test's world, a client's mirror cleared) is taken as it stands, unsaid. `on`: it is this world's.
+func _say_prayer(pr: Prayer, on: bool) -> void:
+	if pr != _said_prayer:
+		_said_prayer = pr
+		_said_number = pr.prayers
+		_said_last = pr.last
+		_said_member = false
+		_said_cleric = false
+	var id: int = player.get_instance_id() if player != null and is_instance_valid(player) else 0
+	var here: bool = on and hud != null and current_map == Config.MAP_SURFACE
+	if pr.running() and pr.prayers != _said_number:
+		_said_number = pr.prayers
+		if here and pr.phase == Prayer.Phase.GATHER and pr.phase_ticks <= PRAYER_SAID_TICKS:
+			hud.note(NamesKo.prayer_opens(pr.cleric_id == id))
+	if pr.last != _said_last and pr.last != null:
+		_said_last = pr.last
+		var r: Prayer.Result = pr.last
+		if here and pr.shown_until - pr.clock >= Config.PRAYER_RESULT_SHOW_TICKS - PRAYER_SAID_TICKS:
+			if r.stopped and r.why == Prayer.WHY_NOBODY:
+				hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
+			elif r.stopped:
+				hud.note(NamesKo.PRAYER_STOPPED)
+			else:
+				hud.note(NamesKo.prayer_done(r, _said_member))
+	if pr.running():
+		_said_member = pr.is_member(id)
+		_said_cleric = pr.cleric_id == id
 
 
 ## Draws prayer `pr` (`on`: it is world `w`'s): the lamps on its altar while it is shown, the circle (`view`) while it runs, the marks
@@ -3027,7 +3086,17 @@ static func show_prayer_from(pr: Prayer, on: bool, w: GameWorld, view: PrayerVie
 	if h != null:
 		h.show_prayer_prompt(prompt if on else -1, left)
 		h.show_prayer_sent(sent if on else -1)
-		h.show_prayer_lamps(looks if at_altar(pr, w.data, local) else PackedInt32Array())
+		var near: bool = at_altar(pr, w.data, local)
+		h.show_prayer_lamps(looks if near else PackedInt32Array())
+		h.show_prayer_turn(turn_class(pr, local) if on and near else "")  # playtest 12-11 (together-3)
+
+
+## Playtest 12-11 (together-3): the class whose turn is open in prayer `pr` when it is not `local`'s (its own prompt says what to do), else "".
+static func turn_class(pr: Prayer, local: Player) -> String:
+	if pr.current_lamp() < 0 or local == null or not is_instance_valid(local) or pr.turn_owner == local.get_instance_id():
+		return ""
+	var owner: Player = pr.person(pr.turn_owner)
+	return owner.class_id() if owner != null and owner.character != null else ""
 
 
 ## M10-fix: whether this machine's own player `local` is at prayer `pr`'s altar on map data `d` (the HUD's lamps grid): it prays or

@@ -216,6 +216,38 @@ func _check_fits() -> void:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			widest = _wider(widest, NamesKo.refusal(why, what))
 	check(UiText.width(widest) <= VIEW.x - 2 * InfoCard.MARGIN, "the widest refusal fits one line: '%s' %d px" % [widest, UiText.width(widest)])
+	_check_milestone_fits()
+
+
+## Playtest 12-11 (milestones): the new notes on their plates stay right of the effects' rows (their widest words); the prayer's own notes
+## right of the HUD's lamps grid too, and its words under the prompt within the view.
+func _check_milestone_fits() -> void:
+	var effects_end: int = Hud.effect_icon_at(0).x + EffectMarks.FABLE_SIZE + Hud.EFFECT_ICON_GAP
+	var words: int = 0
+	for kind: int in NamesKo.EFFECTS:
+		words = maxi(words, UiText.width(NamesKo.effect(kind) + " · " + NamesKo.effect_does(kind, 100)))
+	effects_end += words
+	var room: int = VIEW.x - 4 - 2 * Hud.NOTE_PAD - effects_end
+	var r: Prayer.Result = Prayer.Result.new()
+	r.lit = Config.PRAYER_TURNS
+	r.zeal_pct = 100
+	var prayer: PackedStringArray = [NamesKo.prayer_opens(false), NamesKo.prayer_opens(true), NamesKo.prayer_done(r, true),
+		NamesKo.prayer_done(r, false), NamesKo.PRAYER_DONE_NO_FAITH.format({"lit": 9, "n": 9}), NamesKo.PRAYER_STOPPED, NamesKo.PRAYER_NOBODY,
+		NamesKo.PRAYER_NOBODY_OTHERS]
+	var lines: PackedStringArray = [NamesKo.entrance2_open(true), NamesKo.entrance2_open(false), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
+		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
+		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
+	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(prayer)
+	for text: String in lines:
+		_korean(text, "a milestone note")
+		check(UiText.width(text) <= room, "'%s' (%d px) stays right of the effects' words (%d px of room)" % [text, UiText.width(text), room])
+	var grid_end: int = Hud.lamps_rect(VIEW).end.x
+	for text: String in prayer:
+		check(Hud.note_plate(Vector2i(VIEW.x - 4, 4), text, false).position.x > grid_end, "'%s' stays right of the lamps grid" % text)
+	for text: String in [NamesKo.prayer_answer(), NamesKo.prayer_turn_of("herbalist")]:
+		_korean(text, "the prompt's words")
+		check(UiText.width(text) <= VIEW.x / 2, "'%s' fits under the prompt" % text)
 
 
 static func _wider(a: String, b: String) -> String:
@@ -286,6 +318,56 @@ func _check_hud() -> void:
 	check(hud.effect_words(p, EffectMarks.Kind.WARD).contains("50%"), "a new effect says its number: %s" % hud.effect_words(p, EffectMarks.Kind.WARD))
 	hud._effect_since[EffectMarks.Kind.WARD] = -Hud.EFFECT_WORDS_MS - 1
 	check_eq(hud.effect_words(p, EffectMarks.Kind.WARD), NamesKo.effect(EffectMarks.Kind.WARD), "later only its name")
+	_check_notes(hud)
+
+
+## Playtest 12-11 (dungeon1-8): notes of two lengths (a goal's stays Config.NOTE_GOAL_MS): a newer, shorter one goes first and leaves
+## no empty row; each note's plate is on the screen; in a boss fight they stand under its bar.
+func _check_notes(hud: Hud) -> void:
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
+	hud.note(NamesKo.PRAYER_STOPPED)
+	check(hud._note_until[1] - hud._note_until[0] >= Config.NOTE_GOAL_MS - Config.NOTE_MS - 50, "a goal's note stays longer")
+	hud._note_until[0] = Time.get_ticks_msec() - 1
+	hud._text_key()
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.ENTRANCE2_HOLDS]), "the newer, shorter note went first; the older stays")
+	var view: Vector2i = hud.view_size()
+	var plate: Rect2i = Hud.note_plate(hud.notes_at(), NamesKo.ENTRANCE2_HOLDS, false)
+	check(Rect2i(Vector2i.ZERO, view).encloses(plate) and plate.position.y < 8, "its plate at the top right, on the screen: %s" % plate)
+	hud.show_boss(0.5, 1, false)
+	check(hud.notes_at().y > Hud.boss_bar_at(view).y + Hud.BOSS_BAR.y, "in a boss fight the notes stand under its bar: %s" % hud.notes_at())
+	hud.show_boss(-1.0, 0, false)
+	# Playtest 12-11 (dungeon1-2): the relic watcher. A bag first seen with a relic says nothing; one more relic says what it is for (the
+	# goal's time); a bag that held nothing yet (a client's before the host's first message) says nothing when its things come.
+	var held: Inventory = hud.inventory
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	var bag: Inventory = Inventory.new()
+	bag.add(Config.SAINT_RELIC, 1)
+	hud.bind(bag)
+	hud._text_key()
+	check(hud._note_texts.is_empty(), "a relic in a bag seen first is not news: %s" % ", ".join(hud._note_texts))
+	bag.add(Config.BOSS_RELIC, 1)
+	hud._text_key()
+	check(hud._note_texts.size() == 1 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the leader's relic got: what it is for (%s)" % ", ".join(hud._note_texts))
+	hud._text_key()
+	check_eq(hud._note_texts.size(), 1, "said once")
+	var fresh: Inventory = Inventory.new()
+	hud.bind(fresh)
+	hud._text_key()
+	hud._text_key()
+	fresh.add(&"log", 3)
+	fresh.add(Config.SAINT_RELIC, 1)
+	hud._text_key()
+	check_eq(hud._note_texts.size(), 1, "an empty bag's first things (a client's character) are not news")
+	fresh.add(Config.SAINT_RELIC, 1)
+	hud._text_key()
+	check_eq(hud._note_texts[0], NamesKo.RELIC_GOT[Config.SAINT_RELIC], "then the saint's relic got is")
+	hud.bind(held)
+	hud._note_texts.clear()
+	hud._note_until.clear()
 
 
 # --- the keys ----------------------------------------------------------------------------------------------------------------

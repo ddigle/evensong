@@ -85,6 +85,11 @@ const REFUSED_RAISE: int = 17
 ## IMPL: a dark plate behind it (the rust alone is hard to read over bright ground by day).
 const REFUSED_PAD: int = 5
 const REFUSED_PLATE: float = 0.72
+## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
+## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
+const NOTE_PAD: int = 3
+## PROVISIONAL (playtest 12-11): px between the boss bar's frame and the first note while the bar shows (notes_at).
+const NOTES_UNDER_BOSS: int = 3
 const NOWHERE: Vector2 = Vector2(-1000.0, -1000.0)
 ## M6a: an effect's time-left bar (§4 faith ivory).
 const EFFECT_LEFT: Color = Color8(0xef, 0xe3, 0xc6)
@@ -130,7 +135,10 @@ const SKILL_INNER: Rect2i = Rect2i(2, 2, 14, 14)
 ## M10a (IMPL): the turn prompt at the top centre (the arrow PrayerMark.ARROW_MAP drawn PROMPT_SCALE times, its top PROMPT_TOP px
 ## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the arrow; faith gold over the HUD fill).
 const PROMPT_SCALE: int = 3
-const PROMPT_TOP: int = 26
+const PROMPT_TOP: int = 32  # playtest 12-11: under the lamps grid moved down (was 26)
+## PROVISIONAL (playtest 12-11 together-3): px from the window bar down to the turn's words (prayer_answer), and from the grid's frame
+## down to another's turn words.
+const PROMPT_WORDS_GAP: int = 3
 const PROMPT_BAR: Vector2i = Vector2i(40, 2)
 const PROMPT_BAR_GAP: int = 4
 const PROMPT_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
@@ -141,9 +149,12 @@ const SENT_ALPHA: float = 0.6
 ## its Altar.Look (LAMP_*_MAP, ItemIcons colours: lit = a gold flame with an ivory heart over a copper bowl; not yet = the dark
 ## bowl; the ember of the lamp being answered, whose frame is faith gold; a guttering rust flame; out = a grey wisp over the dark
 ## bowl); the frame base brown, the answered one's gold.
-const LAMPS_TOP: int = 1
+const LAMPS_TOP: int = 4  # playtest 12-11 together-3: off the top edge (was 1)
 const LAMP_CELL: int = 7
 const LAMP_GAP: int = 1
+## PROVISIONAL (playtest 12-11 together-3: the grid was lost against the roofs): an ash plate round the grid, LAMP_GAP px past its squares,
+## inside a 1 px frame of dim ivory (UiText.DIM).
+const LAMPS_RIM: Color = Color8(0xb8, 0xa8, 0x8f)
 const LAMP_LIT_MAP: PackedStringArray = ["..g..", ".ggg.", ".gsg.", ".ggg.", ".ccc."]
 const LAMP_UNLIT_MAP: PackedStringArray = [".....", ".....", ".....", ".....", ".ooo."]
 const LAMP_EMBER_MAP: PackedStringArray = [".....", ".....", ".....", "..C..", ".ooo."]
@@ -211,6 +222,8 @@ var prayer_left: int = 0
 var prayer_sent: int = -1
 ## M10-fix: the nine lamps as the altar shows them (Altar.Look each; empty = no grid).
 var prayer_lamps: PackedInt32Array = PackedInt32Array()
+## Playtest 12-11: the class whose turn it is when it is not the local player's ("" = none; Main every tick with the grid).
+var prayer_turn: String = ""
 ## M12a: the boss bar (show_boss): its HP ratio (< 0 = not shown), phase and exposed.
 var boss_ratio: float = -1.0
 var boss_phase: int = 0
@@ -230,6 +243,10 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
+## Playtest 12-11 (_watch_relics): the relics held at the last look (by id), of which inventory, and whether it had held anything then.
+var _relic_counts: Dictionary[StringName, int] = {}
+var _relic_bag: Inventory = null
+var _relic_had: bool = false
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
@@ -344,11 +361,12 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
 
 
-## 2-1a: a note at the top right for Config.NOTE_MS (the newest at the top, at most Config.NOTES_SHOWN).
-func note(text: String) -> void:
+## 2-1a: a note at the top right for `ms` (the newest at the top, at most Config.NOTES_SHOWN). Playtest 12-11: a note that says where
+## to go next stays Config.NOTE_GOAL_MS; each stands on a dark plate (_draw_text).
+func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	Sfx.ui(&"note")
 	_note_texts.insert(0, text)
-	_note_until.insert(0, Time.get_ticks_msec() + Config.NOTE_MS)
+	_note_until.insert(0, Time.get_ticks_msec() + ms)
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
@@ -381,15 +399,39 @@ func _watch_armor() -> void:
 	_armor_worn = worn
 
 
+## Playtest 12-11 (dungeon1-2, dungeon2-3): a relic came into the bag (a boss's kill gives it straight there): says what it is for, the
+## goal's time (offline and in a session: it watches the inventory). Not on the first look at a bag, nor while it has held nothing yet
+## (a client's is empty until the host's first message: a relic kept in the character is not new).
+func _watch_relics() -> void:
+	var counts: Dictionary[StringName, int] = {}
+	var any: bool = inventory.armor != null
+	for i: int in inventory.size():
+		var s: ItemStack = inventory.stack_at(i)
+		if s == null:
+			continue
+		any = true
+		if NamesKo.RELIC_GOT.has(s.id):
+			counts[s.id] = counts.get(s.id, 0) + s.count
+	if _relic_bag == inventory and _relic_had:
+		for id: StringName in counts:
+			if counts[id] > _relic_counts.get(id, 0):
+				note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
+	_relic_had = (_relic_had and _relic_bag == inventory) or any
+	_relic_bag = inventory
+	_relic_counts = counts
+
+
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
 func _text_key() -> String:
 	var now: int = Time.get_ticks_msec()
-	while not _note_until.is_empty() and _note_until[-1] <= now:
-		_note_texts.resize(_note_texts.size() - 1)
-		_note_until.resize(_note_until.size() - 1)
+	for i: int in range(_note_until.size() - 1, -1, -1):  # notes of several lengths: a newer one may go first
+		if _note_until[i] <= now:
+			_note_texts.remove_at(i)
+			_note_until.remove_at(i)
 	var held: String = ""
 	if inventory != null:
 		_watch_armor()
+		_watch_relics()  # playtest 12-11
 		var s: ItemStack = inventory.stack_at(inventory.selected)
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
@@ -421,12 +463,20 @@ func _panel_top_right() -> bool:
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
 	if not _panel_top_right():
-		return Vector2i(view_size().x - 4, 4)
+		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them).
+		return Vector2i(view_size().x - 4, BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER_BOSS if boss_fill(boss_ratio) >= 0 else 4)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
 	for text: String in _note_texts:
-		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) >= card.rect.position.x:
+		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
 	return at
+
+
+## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).
+static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
+	var w: int = UiText.width(text)
+	var x: int = at.x - NOTE_PAD if left else at.x - w - NOTE_PAD
+	return Rect2i(x, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
 ## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
@@ -485,9 +535,11 @@ func _draw_text() -> void:
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
 	# 2-3: beside a panel in the top right corner the notes stand at the left.
 	var note_at: Vector2i = notes_at()
+	var left: bool = _panel_top_right()
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if _panel_top_right() else 2)
+		canvas.draw_rect(Rect2(note_plate(note_at, _note_texts[i], left)), Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
+		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
 
@@ -610,8 +662,8 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 func prayer_key() -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
-	return "%d/%d/%d/%d/%s" % [zeal_fill(player.skills.zeal_ticks), prayer_dir, prompt_fill(prayer_left), prayer_sent,
-		str(prayer_lamps)]
+	return "%d/%d/%d/%d/%s/%s" % [zeal_fill(player.skills.zeal_ticks), prayer_dir, prompt_fill(prayer_left), prayer_sent,
+		str(prayer_lamps), prayer_turn]
 
 
 ## M12a: what the boss bar shows (redrawn when it changes).
@@ -686,6 +738,12 @@ func show_prayer_lamps(looks: PackedInt32Array) -> void:
 		prayer_lamps = looks.duplicate()
 
 
+## Playtest 12-11 (together-3): whose turn it is when it is another's (`class_id`; "" = none: no turn open, or it is the local player's,
+## whose prompt says what to do). Main every tick.
+func show_prayer_turn(class_id: String) -> void:
+	prayer_turn = class_id
+
+
 ## M10-fix: the picture of a lamp of Altar.Look `look` in the grid (5 x 5 ItemIcons letters).
 static func lamp_map(look: int) -> PackedStringArray:
 	match look:
@@ -706,11 +764,24 @@ static func lamp_cell_at(view: Vector2i, i: int) -> Vector2i:
 	return Vector2i((view.x - size) / 2 + (i % 3) * (LAMP_CELL + LAMP_GAP), LAMPS_TOP + (i / 3) * (LAMP_CELL + LAMP_GAP))
 
 
-## M10-fix: the lamps' grid (see prayer_lamps).
+## Playtest 12-11: the lamps grid's plate with its frame (LAMPS_RIM) for a view of `view` px.
+static func lamps_rect(view: Vector2i) -> Rect2i:
+	var first: Vector2i = lamp_cell_at(view, 0)
+	var size: int = 3 * LAMP_CELL + 2 * LAMP_GAP
+	return Rect2i(first - Vector2i.ONE * (LAMP_GAP + 1), Vector2i.ONE * (size + 2 * (LAMP_GAP + 1)))
+
+
+## M10-fix: the lamps' grid (see prayer_lamps). Playtest 12-11: on an ash plate in a dim ivory frame; under it, while another's turn is
+## open, whose it is.
 func _draw_prayer_lamps() -> void:
 	if prayer_lamps.is_empty():
 		return
 	var view: Vector2i = view_size()
+	var plate: Rect2i = lamps_rect(view)
+	canvas.draw_rect(Rect2(plate), FRAME_DARK)
+	_frame(plate, LAMPS_RIM)
+	if not prayer_turn.is_empty() and prayer_dir < 0 and prayer_sent < 0:
+		UiText.draw(canvas, Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP), NamesKo.prayer_turn_of(prayer_turn), UiText.INK, 1)
 	for i: int in mini(prayer_lamps.size(), Config.PRAYER_TURNS):
 		var at: Vector2i = lamp_cell_at(view, i)
 		var look: int = prayer_lamps[i]
@@ -829,6 +900,12 @@ func _draw_prayer_prompt() -> void:
 		return
 	var bar: Vector2i = prompt_bar_at(view)
 	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
+	UiText.draw(canvas, prompt_words_at(view), NamesKo.prayer_answer(), UiText.INK, 1)  # playtest 12-11 together-3
+
+
+## Playtest 12-11: the top middle of the words under the turn prompt's window bar (its frame's bottom + PROMPT_WORDS_GAP).
+static func prompt_words_at(view: Vector2i) -> Vector2i:
+	return Vector2i(view.x / 2, prompt_bar_at(view).y + PROMPT_BAR.y + 1 + PROMPT_WORDS_GAP)
 
 
 ## The old set's prompt at `o`: the arrow's map PROMPT_SCALE times.

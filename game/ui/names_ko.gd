@@ -307,7 +307,7 @@ static func hint(what: String) -> String:
 const BOSS_LEADER: String = "이단의 지도자"
 const BOSS_SAINT: String = "타락한 성자"
 const BOSS_OPEN: String = "빈틈 · 피해 {n}%"
-const BOSS_WARDED: String = "오염 위 · 피해 {n}%"
+const BOSS_WARDED: String = "웅덩이 위 · 받는 피해 {n}%"  # playtest 12-11 dungeon2-7: whose feet, which damage
 
 
 static func boss(saint: bool) -> String:
@@ -358,6 +358,82 @@ static func altar_cleansed(cells: int) -> String:
 
 ## 2-3 (● R79): what the silver armour does, said when it is first put on.
 const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하지 않습니다 (피해는 받습니다)"
+
+# --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
+## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
+## would run over the effects' words at the left).
+const ENTRANCE2_OPEN: String = "{side} 먼 곳에 타락한 던전이 열렸습니다"
+const ENTRANCE2_HOLDS: String = "성자의 성유물이 그곳에 있습니다"
+## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
+const RELIC_GOT: Dictionary[StringName, String] = {
+	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
+	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
+}
+const RELIC_USE: String = "성물 제작대에서 씁니다"
+## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
+const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
+const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
+const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
+const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 적과 사람에게 잔해가 떨어집니다"
+## The first time in a fight the saint stands on a pool (● R77: the blows on him are cut to {n}%), and what to do (two lines).
+const SAINT_WARDED_NOTE: String = "성자가 웅덩이 위에 있으면 받는 피해가 {n}%입니다"
+const SAINT_WARDED_HOW: String = "끌어내거나 성수로 웅덩이를 지우세요"
+## The group prayer (● R45): its gather to everyone on the surface (the cleric's own words: its F would stop it), the turn under the
+## prompt (yours, another's), and how it ended (a participant's, another's), stopped, or no one joined (the cleric meditates). Its
+## notes stay right of the HUD's lamps grid (tests/test_text.gd).
+const PRAYER_OPENS: String = "성직자가 기도를 엽니다 · 원 안에서 {f} ({gather})"
+const PRAYER_OPENED: String = "기도를 열었습니다 · 동료를 기다립니다 ({gather})"
+const PRAYER_ANSWER: String = "{keys}로 답하세요"
+const PRAYER_TURN_OF: String = "{who} 차례"
+const PRAYER_DONE: String = "등잔 {lit}/{n} · 열정 +{pct}%"
+const PRAYER_DONE_NO_FAITH: String = "등잔 {lit}/{n} · 신앙이 모자라 열정은 없습니다"
+const PRAYER_DONE_OTHERS: String = "기도가 끝났습니다 · 등잔 {lit}/{n}"
+const PRAYER_STOPPED: String = "기도가 멈췄습니다"
+const PRAYER_NOBODY: String = "아무도 참여하지 않아 묵상합니다"
+const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 성직자가 묵상합니다"
+
+
+## Where the second entrance is from the altar (`west`), as a note.
+static func entrance2_open(west: bool) -> String:
+	return ENTRANCE2_OPEN.format({"side": "서쪽" if west else "동쪽"})
+
+
+## The boss (`saint`) went home and is whole again.
+static func boss_reset(saint: bool) -> String:
+	return BOSS_RESET.format({"boss": boss(saint)})
+
+
+## The saint's ward, once a fight (its pool's cut of the blows).
+static func saint_warded_note() -> String:
+	return SAINT_WARDED_NOTE.format({"n": roundi(Config.BOSS2["pool_damage_pct"])})
+
+
+## A prayer's gather, to the cleric who opened it (`cleric`) or to everyone else on the surface.
+static func prayer_opens(cleric: bool) -> String:
+	return (PRAYER_OPENED if cleric else PRAYER_OPENS).format({"f": facts()["f"], "gather": span(Config.PRAYER_GATHER_TICKS)})
+
+
+## The words under the prompt on your own turn: the four move keys as the settings have them.
+static func prayer_answer() -> String:
+	var keys: PackedStringArray = []
+	var short: bool = true
+	for action: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
+		keys.append(GameSettings.action_label(action))
+		short = short and keys[-1].length() == 1
+	return PRAYER_ANSWER.format({"keys": ("" if short else " ").join(keys)})
+
+
+## Another's turn: its class.
+static func prayer_turn_of(class_id: String) -> String:
+	return PRAYER_TURN_OF.format({"who": class_name_of(class_id)})
+
+
+## How a prayer ended (Prayer.Result `r`) for one who was in it at the end (`member`) or not.
+static func prayer_done(r: Prayer.Result, member: bool) -> String:
+	var said: Dictionary = {"lit": r.lit, "n": Config.PRAYER_TURNS, "pct": r.zeal_pct}
+	if not member:
+		return PRAYER_DONE_OTHERS.format(said)
+	return (PRAYER_DONE if r.zeal_pct > 0 else PRAYER_DONE_NO_FAITH).format(said)
 
 
 ## 2-3 (● gameplay-design §8 R73 table): the fifteen skills' names (Skills.ALL ids).
