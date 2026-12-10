@@ -121,7 +121,7 @@ const ENTRIES: Dictionary[StringName, String] = {
 ## 2-3: how an entry is registered, by its rule (Config.COLLECTION_ENTRIES `how`).
 const ENTRY_HOW: Dictionary[String, String] = {
 	"hunt": "들에서 한 마리를 사냥합니다. 누가 잡아도 됩니다.",
-	"capture": "체력을 {cap}% 아래로 낮춘 뒤 {archer}의 올가미로 잡습니다.",
+	"capture": "체력을 {cap}% 아래로 낮춘 뒤 {archer}의 올가미로 잡습니다. 올가미는 {archer}가 작업대에서 만듭니다.",
 	"item": "누구든 처음으로 손에 넣으면 됩니다.",
 	"kills": "짐승을 모두 합쳐 {need}마리 사냥합니다.",
 }
@@ -324,9 +324,68 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 	var text: String = BOSS_WARDED if warded else BOSS_OPEN
 	return text.format({"n": roundi(pct)})
 
-## 2-3: under the down bars, over the respawn countdown.
-const DOWN: String = "쓰러졌습니다 · 막대가 비면 죽습니다"
+## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown.
+const DOWN: String = "쓰러졌습니다 · %d초"
 const DEAD: String = "제단에서 깨어나기까지"
+
+# --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
+## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
+const NEXT_STONES: String = "마을 밖 들에서 돌 줍기 · {have}/{need}"
+const NEXT_AXE: String = "손 제작 · 도끼"
+const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
+const NEXT_BENCH: String = "손 제작 · 작업대"
+const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 땅을 클릭해 놓기"
+## A hand recipe the bag's things just unlocked (several: joined by " · ").
+const NEW_RECIPE: String = "새 제작법 · %s"
+## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
+const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
+const DOWN_HELP: String = "동료가 곁에서 {f}를 길게 누르면 일어납니다"
+const DOWN_REVIVE: String = "소생"
+const DOWN_GIVE_UP: String = "포기"
+const DOWN_WAKE: String = "제단에서 깨어나기"
+## Under the respawn countdown when a bag fell (● gameplay-design §2.6).
+const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
+## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
+const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
+const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
+const DUSK: String = "해가 집니다"
+const DAWN: String = "날이 밝았습니다"
+## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
+const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
+## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
+const RARE_ZONE: String = "희귀 생물 구역 · 희귀 생물은 {archer}만 사냥하고 잡습니다"
+## Eight ways from east, clockwise on the screen (y grows south).
+const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽", "서쪽", "북서쪽", "북쪽", "북동쪽"]
+## Where a bag on another map than the respawn's lies.
+const BAG_MAPS: Dictionary[int, String] = {Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
+const BAG_NEAR: String = "바로 곁"
+
+
+## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
+static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> String:
+	var where: String = BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [COMPASS[way % COMPASS.size()], tiles])
+	return "떨어뜨린 가방 · %s · %s로 되찾습니다" % [where, GameSettings.action_label(&"interact")]
+
+
+## Another player on this map went down (character names are not on the wire: the class).
+static func friend_down(class_id: String) -> String:
+	return "%s 쓰러짐 · 곁에서 %s를 길게 눌러 일으키세요" % [class_name_of(class_id), GameSettings.action_label(&"interact")]
+
+
+## The down screen's second line: alone on the map, or with someone who could come.
+static func down_line(alone: bool) -> String:
+	return DOWN_ALONE if alone else DOWN_HELP.format({"f": GameSettings.action_label(&"interact")})
+
+
+## The rare zone's note.
+static func rare_zone() -> String:
+	return RARE_ZONE.format(CLASSES)
+
+
+## The next step's words with the facts they name.
+static func next_step(text: String, have: int = 0, need: int = 0) -> String:
+	return text.format({"have": have, "need": need})
+# --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
 const EFFECTS: Dictionary[int, Array] = {

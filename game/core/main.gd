@@ -491,6 +491,7 @@ func travel(to: int) -> bool:
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[to], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
+	_note_dark(to)  # playtest: guide
 	return true
 
 
@@ -502,6 +503,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
+	_guide_tick()  # playtest: guide (view only), in a session too
 	if world != null and world.village != null:
 		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
 	if _in_session():
@@ -754,6 +756,7 @@ func _on_local_map_changed(map_id: int) -> void:
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[map_id], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
+	_note_dark(map_id)  # playtest: guide
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -1025,7 +1028,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if d == null:
 		return PackedStringArray()
 	if p.vitals.life == Vitals.Life.DOWN:
-		return PackedStringArray([f + " 길게", "포기"])
+		# playtest night-7: with nobody up on the map nobody can come, so F held (giving up, the same rule) is waking at the altar.
+		return PackedStringArray([f + " 길게", NamesKo.DOWN_WAKE if nobody_to_raise(p) else NamesKo.DOWN_GIVE_UP])
 	if not p.vitals.alive():
 		return PackedStringArray()
 	if p.prayer_role == Prayer.Role.PRAYING:
@@ -1191,7 +1195,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
 
-## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline only).
+## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
+## playtest start-1: and in hand, so the first click swings it (a session sends the host's selection with the inventory). A saved
+## character's own selection comes after (CharacterSave.to_inventory); a weapon slot already filled changes nothing.
 static func give_start_weapon(p: Player) -> void:
 	var weapon: StringName = Combat.class_weapon(p.class_id())
 	if weapon.is_empty() or not p.inventory.is_empty_slot(Config.START_WEAPON_SLOT):
@@ -1202,6 +1208,9 @@ static func give_start_weapon(p: Player) -> void:
 			if s != null and s.id == weapon and slot != Config.START_WEAPON_SLOT:
 				p.inventory.move(slot, Config.START_WEAPON_SLOT)
 				break
+	var placed: ItemStack = p.inventory.stack_at(Config.START_WEAPON_SLOT)
+	if placed != null and placed.id == weapon:
+		p.inventory.select(Config.START_WEAPON_SLOT)
 
 
 ## An arena and a view for every map (offline only: a session, and a client that lost its host and
@@ -1303,8 +1312,25 @@ func _show_daylight() -> void:
 	if hud != null:
 		hud.show_time(day_clock.phase())
 	if day_clock.phase() != _day_phase_logged:
+		var was: int = _day_phase_logged
 		_day_phase_logged = day_clock.phase()
 		print("EVENSONG_DAY %s" % day_clock.describe())
+		_note_daylight(was, _day_phase_logged)  # playtest: guide
+
+
+## playtest start-7, night-8: what a phase reached in play means (not the first look, not a pinned clock): the evening (the world's first one,
+## from its age: also what the night does and where it is safe, ● R70), and the morning once the dawn is over (the gameplay night ends there).
+func _note_daylight(was: int, now: int) -> void:
+	if was < 0 or day_clock.pinned or hud == null:
+		return
+	if now == DayClock.Phase.DUSK:
+		if world_ticks < DayClock.cycle():
+			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_FIRST)  # the newest stands on top
+		else:
+			hud.note(NamesKo.DUSK)
+	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
+		hud.note(NamesKo.DAWN)
 
 
 ## 2-3 (offline): the corruption spread on the surface. A surface with no small shrine (a new world, or one saved before them) gets them now
@@ -1806,6 +1832,12 @@ func _on_died(p: Player) -> void:
 		w.apply_edit(e)
 	print("EVENSONG_DEATH died who=%s map=%s bag=%s items=%d" % [p.name, Config.MAP_NAMES[w.map_id],
 		"none (%s)" % o.why if not o.ok() else "%d,%d" % [o.edits[0].cell.x, o.edits[0].cell.y], o.count])
+	if p == player:
+		# playtest night-6: the dead screen and the respawn say where the bag is (nothing when none fell).
+		_bag_map = w.map_id if o.ok() else -1
+		_bag_cell = o.edits[0].cell if o.ok() else Vector2i.ZERO
+		if hud != null:
+			hud.dead_bag = o.ok()
 	if p.gear_on:
 		var worn: int = Gear.wear_on_death(p.inventory)  # M7a: ● §2.6 the gear stays and wears
 		if worn > 0:
@@ -1833,6 +1865,11 @@ func _on_respawn_due(p: Player) -> void:
 	if p == player:
 		_follow(p)
 		marker.refresh()
+		if hud != null:
+			hud.dead_bag = false
+			if _bag_map >= 0:
+				hud.note(bag_words(p.sim_position, _bag_map, _bag_cell))  # playtest night-6
+		_bag_map = -1
 	print("EVENSONG_DEATH respawn who=%s feet=%d,%d" % [p.name, roundi(p.sim_position.x), roundi(p.sim_position.y)])
 
 
@@ -1841,6 +1878,161 @@ func _world_of(p: Player) -> GameWorld:
 		if worlds[id].data == p.data:
 			return worlds[id]
 	return null
+
+
+# --- playtest: guide (2026-12-11 first-hour playtest; view only: words on the HUD, no rule) --------------------------------------
+
+## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: a session's deaths are the
+## host's).
+var _bag_map: int = -1
+var _bag_cell: Vector2i = Vector2i.ZERO
+## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
+var _next_done: bool = false
+## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
+var _hand_known: Dictionary[StringName, bool] = {}
+var _hand_inv: Inventory = null
+var _hand_seen: int = -1
+var _zone_noted: bool = false
+var _dark_noted: Dictionary[int, bool] = {}
+## The other players on the local player's map at the last look: instance id -> Vitals.Life.
+var _lives_seen: Dictionary[int, int] = {}
+
+
+## Once a tick, offline and in a session (as this machine has the players): the next step and a new hand recipe, whether anyone could come
+## to the downed local player, the rare zone's first entry, another player going down on this map.
+func _guide_tick() -> void:
+	if hud == null or player.data == null:
+		return
+	_update_next_step()
+	if player.vitals.life == Vitals.Life.DOWN:
+		hud.down_alone = nobody_to_raise(player)
+	_check_rare_zone()
+	_note_friends_down()
+
+
+## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
+func nobody_to_raise(p: Player) -> bool:
+	for o: Player in players_on(p.data.map_id):
+		if o != p and o.vitals.alive():
+			return false
+	return true
+
+
+## playtest start-1: the next step's line at the top middle (on the surface only: its steps are the surface's), until it is over for good.
+func _update_next_step() -> void:
+	var inv: Inventory = player.inventory
+	_note_new_hand_recipes(inv)
+	var step: PackedStringArray = PackedStringArray()
+	if not _next_done and player.data.map_id == Config.MAP_SURFACE:
+		step = next_step(inv)
+		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
+		_next_done = step.is_empty() or (at != null and at.kind == Crafting.WORKBENCH)
+	if _next_done or step.size() != 2:
+		hud.show_next_step("")
+	else:
+		hud.show_next_step(step[1], step[0])
+
+
+## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
+## longer in the bag (put down). Stones -> the axe by hand -> logs with it -> the workbench by hand -> put down; the counts are the recipes'.
+static func next_step(inv: Inventory) -> PackedStringArray:
+	if inv.count_of(Crafting.WORKBENCH) > 0:
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
+	if inv.has_seen(Crafting.WORKBENCH):
+		return PackedStringArray()
+	var craft: String = GameSettings.action_label(&"craft_hand")
+	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
+	var logs: int = count_any(inv, bench)
+	if logs >= bench.count:
+		return PackedStringArray([craft, NamesKo.NEXT_BENCH])
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.base(s.id) == Forest.AXE:
+			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS, logs, bench.count)])
+	var axe: Crafting.Ingredient = hand_input(Forest.AXE)
+	var stones: int = count_any(inv, axe)
+	if stones >= axe.count:
+		return PackedStringArray([craft, NamesKo.NEXT_AXE])
+	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES, stones, axe.count)])
+
+
+## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).
+static func hand_input(output: StringName) -> Crafting.Ingredient:
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
+		if r.output == output and not r.inputs.is_empty():
+			return r.inputs[0]
+	return Crafting.Ingredient.new(output, 1)
+
+
+## How many of input `ing`'s items bag `inv` holds, together (any grade).
+static func count_any(inv: Inventory, ing: Crafting.Ingredient) -> int:
+	var n: int = 0
+	for id: StringName in ing.items():
+		n += inv.count_of(id)
+	return n
+
+
+## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
+## client's bag fills from the host's first inventory) only takes what is known: a loaded character knows its own.
+func _note_new_hand_recipes(inv: Inventory) -> void:
+	if inv.seen.is_empty() or (inv == _hand_inv and inv.seen.size() == _hand_seen):
+		return
+	var first: bool = inv != _hand_inv
+	_hand_inv = inv
+	_hand_seen = inv.seen.size()
+	if first:
+		_hand_known.clear()
+	var fresh: PackedStringArray = []
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
+		if r.allows(player.class_id()) and not _hand_known.has(r.id) and Crafting.unlocked(r, inv):
+			_hand_known[r.id] = true
+			fresh.append(NamesKo.recipe_label(r))
+	if not first and not fresh.is_empty():
+		hud.note(NamesKo.NEW_RECIPE % " · ".join(fresh))
+
+
+## playtest night-6: where the bag that fell on map `map` at `cell` lies from feet `feet` on the surface (the respawn's): a way and tiles, or
+## the map it is on.
+static func bag_words(feet: Vector2, map: int, cell: Vector2i) -> String:
+	if map != Config.MAP_SURFACE:
+		return NamesKo.bag_dropped(-1, 0, map)
+	var d: Vector2 = Vector2(cell) * Config.TILE + Vector2.ONE * (Config.TILE / 2.0) - feet
+	var way: int = posmod(roundi(d.angle() / (PI / 4.0)), NamesKo.COMPASS.size())
+	return NamesKo.bag_dropped(way, roundi(d.length() / Config.TILE))
+
+
+## playtest dungeon1-1: a dungeon reached the first time with no torch in the bag says it is dark and who sells them (once a map).
+func _note_dark(map: int) -> void:
+	if map == Config.MAP_SURFACE or _dark_noted.has(map) or hud == null or player == null:
+		return
+	if player.inventory.count_of(&"torch") > 0:
+		return
+	_dark_noted[map] = true
+	hud.note(NamesKo.DARK_FIRST)
+
+
+## playtest night-13: the rare zone entered the first time this game says what it is.
+func _check_rare_zone() -> void:
+	if _zone_noted or player.data.map_id != Config.MAP_SURFACE or not player.vitals.alive():
+		return
+	var z: RareZone = player.data.rare_zone
+	if z != null and z.radius > 0 and z.holds(player.sim_position):
+		_zone_noted = true
+		hud.note(NamesKo.rare_zone())
+
+
+## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline
+## the --test-ally players; in a session the members this machine has on its map, their vitals from the host's states).
+func _note_friends_down() -> void:
+	var now: Dictionary[int, int] = {}
+	for o: Player in players_on(player.data.map_id):
+		if o == player:
+			continue
+		var id: int = o.get_instance_id()
+		now[id] = o.vitals.life
+		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
+			hud.note(NamesKo.friend_down(o.class_id()))
+	_lives_seen = now
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
