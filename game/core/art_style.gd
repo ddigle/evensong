@@ -17,7 +17,8 @@ extends RefCounted
 ## (world/build_view.gd, world/build_ghost.gd; res://art/fable/stations/, assets/concept/04-env/fable-stations). The first dungeon
 ## (res://art/fable/dungeon1/, assets/concept/04-env/fable-dungeon1): its tiles, copper, iron and wall decor (world/cave_view.gd), floor
 ## decor (world/decor_view.gd), the heretic shrine with its fire; and, in both dungeons, the cracks, the wall torches and the way out
-## (world/fixture_view.gd). Everything else keeps its old picture (the first boss).
+## (world/fixture_view.gd). The heretic leader, his pillars and his fight's effects (combat/leader_art.gd, res://art/fable/leader/,
+## assets/concept/03-pixel/fable-leader).
 ## 2-3 (● R70, 2026-12-08): the new set is the default of the start menu (GameSettings.FABLE_DEFAULT; the old set stays a setting).
 ## This variable's own default stays false: a game started by flags (tests, bots, sessions) draws the old set unless --fable-art,
 ## so world seeds and the tests do not move.

@@ -1,0 +1,36 @@
+{
+  "group_id": "10d627d6-3f75-4f22-89be-d336fc76c474",
+  "states": [
+    {
+      "character": {
+        "id": "c6c6ed79-a411-44c2-81f1-a7f0636665cc",
+        "name": "Idle",
+        "prompt": "evil heretic bishop boss with a very tall pointed blood red mitre with a bone-white stripe, a pale skull face with slanted burning orange eyes, a short pointed ash-grey beard, a round blood red shoulder mantle over a long red cope, a charcoal robe and two bone-white stole bands in front, bony grey hands hanging at the sides, the scorched hem on the ground hides the feet",
+        "size": {
+          "width": 48,
+          "height": 48
+        },
+        "template_id": "mannequin",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-10T15:05:02.899557+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-10T15:06:26.012894"
+}
