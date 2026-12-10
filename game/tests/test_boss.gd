@@ -1012,6 +1012,7 @@ func _check_review() -> void:
 	_check_adds_at_death()
 	_check_relics_live()
 	_check_relic_at_cap()
+	_check_relic_before_elite_drop()
 	_check_refused_beside_boss()
 	_check_dead_site()
 
@@ -1164,6 +1165,35 @@ func _check_relic_at_cap() -> void:
 		relic = relic or dr.item == Config.BOSS_RELIC
 	check(relic, "cap: the relic lies at his feet")
 	check_eq(a.boss.stat("drops_displaced"), 1, "cap: one drop displaced")
+
+
+## Audit 1211 #19: an elite killed before the boss (its drop waiting in drops_due) and the boss's relic handed over in the same step, with
+## one place left on the map: the relic lies down, the elite's drop is the one lost (the boss never comes back), never both past the cap.
+func _check_relic_before_elite_drop() -> void:
+	var d: WorldData = open_dungeon()
+	d.progress = WorldProgress.new()
+	var a: Arena = fight_on(d, test_room())
+	a.kinds_on = true
+	var full: Player = player(d, "paladin", near_home(a, Vector2(0, 26)))
+	for s: int in full.inventory.size():
+		full.inventory.add(&"stone_a", Config.STACK_GATHERABLE)
+	var one: Array[Player] = [full]
+	run_world(a, one, 1)
+	a.boss.frozen = true
+	for i: int in Config.MAX_DROPS - 1:
+		var c: Vector2i = Vector2i(ROOM.position.x + i % ROOM.size.x, ROOM.position.y + 1 + i / ROOM.size.x)
+		EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"stone_b", 1,
+			ItemDB.normalize_grade(&"stone_b"), c * Config.TILE + Vector2i(8, 8))))
+	var elite: HereticSim = a.spawn_heretic(near_home(a, Vector2(40, 26)), HereticSim.PRIEST, true)
+	a.hit_heretic(elite, 999)
+	check_eq(a.drops_due.size(), 1, "relic first: the elite's drop waits")
+	a.boss.hit(a.boss.sim.hp, full.get_instance_id())
+	run_world(a, one, 1)
+	check_eq(d.drops.size(), Config.MAX_DROPS, "relic first: the map holds its most and no more")
+	var relic: bool = false
+	for dr: WorldData.Drop in d.drops_at(Aim.feet_cell(full.sim_position)):
+		relic = relic or dr.item == Config.BOSS_RELIC
+	check(relic and a.stat("drops_lost") == 1, "relic first: the relic lies at his feet, the elite's drop lost (%d)" % a.stat("drops_lost"))
 
 
 func _check_refused_beside_boss() -> void:

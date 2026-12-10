@@ -544,7 +544,9 @@ func in_light(pos: Vector2) -> bool:
 ## One tick after `players` (the players on this map, in a fixed order) have stepped. Returns the world
 ## edits it made (the caller applies them before anything else reads the world).
 func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
-	var edits: Array[EditLog.WorldEdit] = take_drops_due()  # 2-3: the elites killed since the last step
+	var edits: Array[EditLog.WorldEdit] = drops_due  # 2-3: the elites killed since the last step (audit #19: fitted to the cap at the end)
+	drops_due = []
+	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
@@ -594,15 +596,39 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			try_spawn(players)
+	_fit_drops_due(edits, due)
 	return edits
 
 
 ## 2-4a: the drops of the elites killed since the last step (drops_due), handed over once for the caller to apply: step() starts with them; a
 ## caller about to leave the arena idle (nobody on its map) takes them itself, or a kill on the tick its last player left would drop nothing.
+## Audit 1211 #19: fitted to the cap as they are handed over (_fit_drops_due).
 func take_drops_due() -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = drops_due
 	drops_due = []
+	_fit_drops_due(out, out.size())
 	return out
+
+
+## Audit 1211 #19: the first `due` of `edits` are the elites' drops handed over (drops_due, counted against the map at the kill); other writers
+## put theirs down at once meanwhile (a pickaxe's rocks in the same blow, a tree's logs, a creature's), so the map once `edits` are applied must
+## still hold no more than Config.MAX_DROPS (the snapshot's cap: a world past it is refused by every save and by a joiner). The other edits go
+## first (a boss's relic and the drop it displaced: the boss never comes back); the elites' drops that no longer fit are lost, counted.
+func _fit_drops_due(edits: Array[EditLog.WorldEdit], due: int) -> void:
+	if due == 0 or data == null:
+		return
+	var n: int = data.drops.size()
+	for i: int in range(due, edits.size()):
+		if edits[i].kind == EditLog.Kind.DROP_PUT:
+			n += 1
+		elif edits[i].kind == EditLog.Kind.DROP_REMOVE:
+			n -= 1
+	var room: int = clampi(Config.MAX_DROPS - n, 0, due)
+	if room == due:
+		return
+	count("drops_lost", due - room)
+	for i: int in due - room:
+		edits.remove_at(room)
 
 
 ## M4-fix: a tick this arena is not stepped (nobody on its map). The first one after it was stepped
@@ -3289,7 +3315,8 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 
 
 ## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's
-## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits. An ordinary heretic drops nothing.
+## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
+## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
 	if not kinds_on or not h.elite:
 		return

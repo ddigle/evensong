@@ -577,6 +577,21 @@ func _check_drops() -> void:
 	a7.hit_creature(c8, c8.hp, r7.get_instance_id())
 	check_eq(a7.herd.edits.size(), 1, "one more fits")
 	check_eq(a7.herd.stat("drops_lost"), 1, "the other is lost and counted")
+	# Audit 1211 #19: the kill's drops wait for the herd's step while other writers put theirs down at once (an elite's in the arena's
+	# step, a pickaxe's): handed over (take_edits), they never take the map past the cap; what no longer fits is lost, counted.
+	var d_cap: WorldData = open_world()
+	var a_cap: Arena = arena_for(d_cap)
+	for i: int in Config.MAX_DROPS - 2:
+		d_cap.drops[i + 1] = WorldData.Drop.new(i + 1, &"stone_a", 1, 0, Vector2i(8, 8))
+	var c_cap: CreatureSim = held(a_cap, &"deer", Vector2(240, 200))
+	a_cap.hit_creature(c_cap, c_cap.hp, r7.get_instance_id())
+	check_eq(a_cap.herd.edits.size(), 2, "cap: two places left, the deer's two drops wait")
+	var other: int = d_cap.new_drop_id()
+	d_cap.drops[other] = WorldData.Drop.new(other, &"stone_a", 1, 0, Vector2i(8, 8))  # another writer's, at once
+	for e_cap: EditLog.WorldEdit in a_cap.herd.take_edits():
+		EditLog.apply_to_data(d_cap, e_cap)
+	check(d_cap.drops.size() == Config.MAX_DROPS and a_cap.herd.stat("drops_lost") == 1,
+		"cap: handed over, the map holds its most and no more (%d drops, %d lost)" % [d_cap.drops.size(), a_cap.herd.stat("drops_lost")])
 	# Never in a doorway (F there works the door, no drop could be picked up) nor on a gatherable or another drop: the nearest free tile.
 	var d9: WorldData = open_world()
 	var a9: Arena = arena_for(d9)
