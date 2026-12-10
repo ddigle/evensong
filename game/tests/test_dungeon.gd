@@ -17,6 +17,7 @@ const SEEDS: int = 40
 func run() -> Array[String]:
 	_check_tileset()
 	_check_fable_first()
+	_check_fable_fixtures()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -131,6 +132,74 @@ func _check_tileset() -> void:
 	var gap: int = CaveTable.key_of(Walls.V_FACE, Walls.V_FACE, Walls.V_WALL, Walls.V_WALL)
 	check(not table.is_exact(gap) and table.pick(gap, PackedByteArray([1, 1, 1, 1]), Vector2i.ZERO) != null,
 		"a missing key falls back to a near one")
+
+
+## The new set's fixtures: the old ones' canvases and bottom rows (nothing that blocks or is hit moves), the shrine's fire in its bowls (its
+## hues, the lower part the same in every looped frame), the torch's gold, each dungeon's own way out.
+func _check_fable_fixtures() -> void:
+	var pictures: Dictionary[Texture2D, Array] = {
+		FixtureView.FABLE_SHRINE: [FixtureView.SHRINE, FixtureView.SHRINE_BOTTOM_ROW], FixtureView.FABLE_SHRINE_BROKEN: [FixtureView.SHRINE, FixtureView.SHRINE_BOTTOM_ROW],
+		FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]: [FixtureView.ARCH, FixtureView.ARCH_BOTTOM_ROW],
+		FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]: [FixtureView.ARCH, FixtureView.ARCH_BOTTOM_ROW],
+	}
+	for tex: Texture2D in pictures:
+		var old: Texture2D = pictures[tex][0]
+		var bottom: int = pictures[tex][1]
+		var used: Rect2i = LightGen.to_rgba8(tex.get_image()).get_used_rect()
+		check(tex.get_size() == old.get_size() and used.end.y - 1 == bottom, "%s: the old canvas and bottom row (%s)" % [tex.resource_path.get_file(), used])
+	check_eq(FixtureView.FABLE_WALL_TORCH.get_size(), FixtureView.WALL_TORCH.get_size(), "the wall torch's canvas")
+	# Flame strip -> [its hues, how many rows at the bottom stand still]
+	var strips: Dictionary[Texture2D, Array] = {FixtureView.FABLE_HERETIC_FLAME_LARGE: [0.0, 30.0, 5], FixtureView.FABLE_HERETIC_FLAME_SMALL: [0.0, 30.0, 3],
+		FixtureView.FABLE_FLAME: [30.0, 60.0, 5]}
+	for tex: Texture2D in strips:
+		var img: Image = LightGen.to_rgba8(tex.get_image())
+		var w: int = img.get_width() / FixtureView.FLAME_FRAMES
+		var still: int = strips[tex][2]
+		var base: Rect2i = Rect2i(0, img.get_height() - still, w, still)
+		var same: bool = w * FixtureView.FLAME_FRAMES == img.get_width()
+		var moved: bool = true
+		for i: int in range(1, FixtureView.FLAME_LOOP):
+			same = same and img.get_region(Rect2i(base.position + Vector2i(i * w, 0), base.size)).get_data() == img.get_region(base).get_data()
+			moved = moved and img.get_region(Rect2i(i * w, 0, w, base.position.y)).get_data() != img.get_region(Rect2i((i - 1) * w, 0, w, base.position.y)).get_data()
+		var lo: float = strips[tex][0]
+		var hi: float = strips[tex][1]
+		var off: int = 0
+		for y: int in img.get_height():
+			for x: int in img.get_width():
+				var c: Color = img.get_pixel(x, y)
+				if c.a8 > 0 and (c.h * 360.0 < lo or c.h * 360.0 > hi):
+					off += 1
+		check(same and moved and off == 0, "%s: its lower %d rows still, its tongues moving, hues %d-%d (%d off)" % [tex.resource_path.get_file(), still, lo, hi, off])
+	var was: bool = ArtStyle.fable
+	var old_glow: ImageTexture = FixtureView.heretic_glow_texture(true)
+	ArtStyle.fable = true
+	check(FixtureView.heretic_glow_texture(true) != old_glow, "each picture set's own glow")
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var d: WorldData = DungeonGen.generate2(1) if map == Config.MAP_DUNGEON2 else DungeonGen.build(1)[0]
+		var layers: Array[Node2D] = [add_node(Node2D.new()) as Node2D, add_node(Node2D.new()) as Node2D, add_node(Node2D.new()) as Node2D]
+		var view: FixtureView = add_node(FixtureView.new()) as FixtureView
+		view.setup(d, layers[0], layers[1], layers[2])
+		check_eq(view.verify()["mismatches"], 0, "map %d: fixtures = data" % map)
+		var out: Node2D = view.nodes[DungeonGen.exit_rect(d).position]
+		check((out.get_node(^"Arch") as Sprite2D).texture == FixtureView.FABLE_EXITS[map] and out.get_child_count() == 1, "map %d: its own way out" % map)
+		if map == Config.MAP_DUNGEON2:
+			continue
+		var rect: Rect2i = DungeonGen.shrine_rect(d)
+		var shrine: Node2D = view.nodes[rect.position]
+		check((shrine.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE and shrine.get_node_or_null(^"FireLight") != null, "the new shrine, burning")
+		for spec: Array in FixtureView.FABLE_SHRINE_FLAMES:
+			var large: bool = spec[0]
+			var flame_name: String = spec[2]
+			var flame: Sprite2D = shrine.get_node_or_null(NodePath(flame_name)) as Sprite2D
+			check(flame != null and flame.texture == FixtureView.heretic_flame(large), "%s: the new flame" % flame_name)
+		for y: int in range(rect.position.y, rect.end.y):
+			for x: int in range(rect.position.x, rect.end.x):
+				d.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_SHRINE_BROKEN)
+		view.update_cell(rect.position)
+		var broken: Node2D = view.nodes[rect.position]
+		check(broken.name == &"ShrineBroken" and broken.get_child_count() == 1 and (broken.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE_BROKEN,
+			"broken: its own picture, no fire")
+	ArtStyle.fable = was
 
 
 # --- generator -------------------------------------------------------------------------------

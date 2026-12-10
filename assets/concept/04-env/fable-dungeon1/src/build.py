@@ -278,10 +278,190 @@ def cracks():
         save(im, f"wall_crack_{part}_f01.png")
 
 
+# ---- the fixtures: the heretic shrine (standing, broken), the wall torch, the exit stairs, the flames. Canvases, footprints and bottom rows
+# are the old pictures' (FixtureView), so nothing that can be walked into or hit moves.
+def load(*path):
+    return Image.open(SRC.joinpath(*path)).convert("RGBA")
+
+
+def hard(im):
+    """Alpha 0 or 255."""
+    out = Image.new("RGBA", im.size)
+    for y in range(im.height):
+        for x in range(im.width):
+            p = im.getpixel((x, y))
+            if p[3] >= 128:
+                out.putpixel((x, y), p[:3] + (255,))
+    return out
+
+
+def box(im):
+    return im.getchannel("A").getbbox()
+
+
+def on_row(im, size, bottom, dx=0):
+    """`im` on a canvas of `size`, moved straight down (and dx aside) so its last opaque row is `bottom`."""
+    out = Image.new("RGBA", size)
+    out.alpha_composite(im, (dx, 0)) if box(im)[3] - 1 == bottom else out.paste(im, (dx, bottom + 1 - box(im)[3]))
+    assert box(out)[3] - 1 == bottom, box(out)
+    return out
+
+
+def shrine():
+    save(on_row(hard(load("shrine_raw", "f12.png")), (48, 48), 47), "heretic_shrine_f01.png")
+    save(on_row(hard(load("shrine_raw", "broken.png")), (48, 48), 47), "heretic_shrine_broken_f01.png")
+
+
+# A torch in an iron holder, seen from the front, drawn here (the generated one was 31 rows tall, the wall's face is 24, and its wrapped head
+# read as a little man at 1x). It hangs in the middle of the face (rows 7-30 of the canvas) with stone under it.
+TORCH = {"k": "#160d09", "q": "#3a2419", "b": "#a07f5f", "B": "#cdaf7b", "n": "#6a5342", "W": "#8a5632", "w": "#6b3f2c", "v": "#4a2b1d",
+         "I": "#7a776d", "i": "#4f4d47", "m": "#34312d"}
+TORCH_PIC = """
+...kkkkkk...
+..kqqqqqqk..
+..kbBbqbqk..
+..kBBbbbnk..
+..kbBbnnnk..
+...kbbnnk...
+.kkkkkkkkkk.
+.kIiiiiiimk.
+.kkkkkkkkkk.
+....kWwk....
+....kWwk....
+....kWwk....
+..kkkkkkkk..
+..kIiiiimk..
+...kkkkkk...
+....kWwk....
+....kwvk....
+.....kk.....
+"""
+TORCH_AT = (10, 10)
+
+
+def wall_torch():
+    out = Image.new("RGBA", (32, 32))
+    for j, r in enumerate(TORCH_PIC.split()):
+        for i, c in enumerate(r):
+            if c != ".":
+                out.putpixel((TORCH_AT[0] + i, TORCH_AT[1] + j), hexc(TORCH[c]) + (255,))
+    save(out, "wall_torch_f01.png")
+
+
+ARCH_WARM = {"#0e0b0d": "#150d0a", "#19100f": "#1f140f", "#2e2834": "#34271e", "#3c3542": "#47362a", "#4a4250": "#57432f", "#544c5a": "#66503d",
+             "#605864": "#755d46", "#706872": "#8a7056", "#847c80": "#a3876a", "#958e8c": "#b99d7b", "#c4bcac": "#cdb894", "#d6cebc": "#e3d2ab"}
+STAIR = ["#1f140f", "#2e2018", "#402e22", "#57412f", "#70563f", "#8c6e50", "#a98863", "#c7a67b", "#e2c795"]
+
+
+def stairs_up(im, opening, bottom):
+    """Steps going up inside the arch: each one lighter and narrower than the one below, the last in the light from outside."""
+    ramp = [hexc(c) + (255,) for c in STAIR]
+    x0, x1 = min(x for x, _ in opening), max(x for x, _ in opening)
+    rows_of = {}
+    y = bottom
+    for i, h in enumerate([4, 4, 3, 3, 3, 3]):
+        for k in range(h):  # k = 0 the riser's foot .. h-1 the tread's lit edge
+            tone = i + (3 if k == h - 1 else 2 if k == h - 2 else 1 if k > 0 else 0)
+            rows_of[y - k] = (i // 2 + (i > 4), min(tone, 8))
+        y -= h
+    for q in opening:
+        inset, tone = rows_of.get(q[1], (3, 7))
+        edge = q[0] < x0 + inset or q[0] > x1 - inset
+        im.putpixel(q, ramp[1 if edge else tone])
+    for q in opening:  # the arch's shadow on what is right under it
+        if (q[0], q[1] - 1) not in opening:
+            im.putpixel(q, ramp[2])
+
+
+def opening_of(im, dark, x0, x1, y0, y1, floor_y):
+    """The dark hole from its middle, then the old steps under it (rows floor_y..y1 between the jambs)."""
+    seen, todo = set(), [(24, 20)]
+    while todo:
+        q = todo.pop()
+        if q in seen or not (x0 <= q[0] <= x1 and y0 <= q[1] <= y1) or im.getpixel(q)[:3] != dark:
+            continue
+        seen.add(q)
+        todo += [(q[0] + 1, q[1]), (q[0] - 1, q[1]), (q[0], q[1] + 1), (q[0], q[1] - 1)]
+    return seen | {(x, y) for y in range(floor_y, y1 + 1) for x in range(x0, x1 + 1)}
+
+
+def exits():
+    """The way out, seen from below: each dungeon's own entrance arch (the surface's pictures) with its steps going up."""
+    a = load("arch1_raw.png")
+    hole = opening_of(a, hexc("#19100f"), 16, 31, 12, 37, 26)
+    warm = {hexc(k): hexc(v) for k, v in ARCH_WARM.items()}
+    for y in range(48):
+        for x in range(48):
+            p = a.getpixel((x, y))
+            a.putpixel((x, y), warm[p[:3]] + (255,) if p[3] else (0, 0, 0, 0))
+    stairs_up(a, hole, 37)
+    save(a, "exit_f01.png")
+    b = load("arch2_raw.png")
+    for q in [(17, 17), (18, 18), (31, 17), (30, 18), (29, 19), (18, 17)]:  # the seal's clasps: nothing was ever chained down here
+        if b.getpixel(q)[:3] == hexc("#958e8c"):
+            b.putpixel(q, hexc("#5c4f48") + (255,))
+    stairs_up(b, opening_of(b, hexc("#19100f"), 16, 31, 12, 38, 27), 38)
+    save(b, "exit2_f01.png")
+
+
+# ---- the flames: 5 frames (4 looped + an ember), drawn as characters. The lower part is the same in all four looped frames, pixel for pixel:
+# the fire stands still on its bowl and only the tongues above it move.
+DEMON = {"d": "#5a1010", "r": "#a3221a", "s": "#d8421c", "O": "#ff7a1a", "c": "#ff9a3a"}  # hues 0-30 (the heretics' fire)
+GOLD = {"o": "#a8681f", "a": "#eda233", "y": "#ffd262", "w": "#fff3c8"}  # hues 30-60 (the faith's candles and torches)
+FLAMES = {
+    "flame_heretic_large_f01": (DEMON, "d", """
+        ...d.... / ...r.... / ..rs..d. / d.rs..r. / r.rOs.r. / r.sOsrs. / rssOOss. / rsOOOssr
+        ........ / ....d... / .d..r... / .r..sr.. / .rr.sr.d / .srsOr.r / .ssOOsrr / rsOOOssr
+        .....d.. / ........ / ...d.... / .d.r..d. / .r.sr.r. / .r.Os.r. / rssOOssr / rsOOOOsr
+        ..d..... / ..r..... / ..sr..d. / ..sr..r. / d.rs.rs. / r.sOrrs. / rssOOss. / rssOOOsr
+        """, "rsOOOOsr / rsOccOsr / .sOccOs. / .rsOOsr. / ..rrrr..",
+        "........ / ........ / ........ / ........ / ........ / ........ / ........ / ....d... / ........ / ..d..... / ....r... / ..rsr... / .rsOsr.."),
+    "flame_heretic_small_f01": (DEMON, "d", """
+        ..d.. / ..r.. / ..sr. / .rOr. / .sOs.
+        ..... / ...d. / ..rr. / .rsr. / .sOs.
+        ..d.. / ..... / ..r.. / .rsr. / .sOs.
+        ..... / .d... / .rr.. / .rsr. / .sOs.
+        """, "rsOsr / rOcOr / .rsr.", "..... / ..... / ..... / ...d. / ..... / ..r.. / .rsr. / .rsr."),
+    "flame_torch_f01": (GOLD, "", """
+        ........ / ...o.... / ...ao... / ..oao... / ..ayao.. / .oayyo.. / .oayyao.
+        ........ / ........ / .....o.. / ....ao.. / ...aao.. / ..oayao. / .oayyao.
+        ...o.... / ........ / ........ / ...oo... / ..oaao.. / ..ayyao. / .oayyao.
+        ........ / ........ / ..o..... / ..ao.... / ..oaa... / .oayao.. / .oayyao.
+        """, "oayywyao / oaywwyao / oaywwyao / .oayyao. / ..oaao..",
+        "........ / ........ / ........ / ........ / ........ / ........ / ........ / ....o... / ........ / ...o.... / ..oao... / ..oao..."),
+}
+
+
+def grid(text):
+    return [r.strip() for r in text.strip().split("/")]
+
+
+def flames():
+    for name, (pal, dim, tops, base, ember) in FLAMES.items():
+        frames = [grid(line) + grid(base) for line in tops.strip().splitlines()] + [grid(ember)]
+        w, h = len(frames[0][0]), len(frames[0])
+        assert len(frames) == 5 and all(len(f) == h and all(len(r) == w for r in f) for f in frames), (name, [(len(f), {len(r) for r in f}) for f in frames])
+        strip, glow = Image.new("RGBA", (w * 5, h)), Image.new("RGBA", (w * 5, h))
+        for i, f in enumerate(frames):
+            for y, r in enumerate(f):
+                for x, c in enumerate(r):
+                    if c != ".":
+                        strip.putpixel((i * w + x, y), hexc(pal[c]) + (255,))
+                        if c not in dim:
+                            glow.putpixel((i * w + x, y), (255, 255, 255, 255))
+        save(strip, name + ".png")
+        if dim:
+            save(glow, name + "_emissive.png")
+
+
 if __name__ == "__main__":
     tiles()
     ores()
     cracks()
+    shrine()
+    wall_torch()
+    exits()
+    flames()
     if "--copy" in sys.argv:
         GAME.mkdir(parents=True, exist_ok=True)
         for n in NAMES:
