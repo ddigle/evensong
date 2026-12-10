@@ -69,6 +69,20 @@ static func label(text: String, color: Color = UiText.INK) -> Label:
 	return l
 
 
+## 2-4: `text` broken into lines at most `width` px wide, at spaces only (a Label's own wrapping also breaks inside Korean words).
+static func wrap(text: String, width: int) -> String:
+	var out: String = ""
+	var line: String = ""
+	for word: String in text.split(" "):
+		var longer: String = word if line.is_empty() else line + " " + word
+		if not line.is_empty() and UiText.width(longer) > width:
+			out += line + "\n"
+			line = word
+		else:
+			line = longer
+	return out + line
+
+
 static func button(text: String, on_press: Callable, min_width: int = 0) -> Button:
 	var b: Button = Button.new()
 	b.text = text
