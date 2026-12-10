@@ -25,9 +25,9 @@ PIECES = REPO / "assets" / "concept" / "04-env" / "fable-stations"
 S = 16
 
 # Item ids in ItemDB table order (game/items/item_db.gd), each with where its icon comes from:
+#   "piece"       = drawn with the build piece itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
-#   "piece"       = drawn with the build piece itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
 ICONS = {
     "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
@@ -173,10 +173,10 @@ def tier1(base_id, base):
 
 def build_one(item, done):
     src = ICONS[item]
-    if src == "world":
-        return Image.open(FABLE / f"item_{item}_f01.png").convert("RGBA"), FABLE / f"item_{item}_f01.png"
     if src == "piece":
         return Image.open(PIECES / f"icon_{item}_f01.png").convert("RGBA"), None
+    if src == "world":
+        return Image.open(FABLE / f"item_{item}_f01.png").convert("RGBA"), FABLE / f"item_{item}_f01.png"
     if src.startswith("t1:"):
         base = src[3:]
         return tier1(base, done[base]), None
