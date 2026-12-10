@@ -50,8 +50,9 @@ var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
 var looks: PackedInt32Array = PackedInt32Array()
-## The new set: the syncs so far (the loops' clock), where each bolt was last seen, and the bursts [place, syncs old] of those that are gone.
+## The new set: the syncs so far (the loops' clock), where each bolt was first and last seen, and the bursts [place, syncs old] of those that are gone.
 var ticks: int = 0
+var bolts_from: Dictionary[int, Vector2] = {}
 var bolts_at: Dictionary[int, Vector2] = {}
 var bursts: Array[Array] = []
 
@@ -126,6 +127,7 @@ func clear() -> void:
 	for r: Node2D in rises.values():
 		_free(r)
 	rises.clear()
+	bolts_from.clear()
 	bolts_at.clear()
 	bursts.clear()
 	_free(boss)
@@ -187,9 +189,12 @@ func _sync_bursts() -> void:
 	var now: Dictionary[int, Vector2] = {}
 	for bolt: BossFight.Bolt in fight.bolts:
 		now[bolt.id] = bolt.pos
+		if not bolts_from.has(bolt.id):
+			bolts_from[bolt.id] = bolt.pos
 	for id: int in bolts_at:
 		if not now.has(id):
 			bursts.append([bolts_at[id], 0])
+			bolts_from.erase(id)
 	bolts_at = now
 
 
@@ -248,7 +253,7 @@ func _draw_ground() -> void:
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack):
 					if LeaderArt.on():
-						LeaderArt.warn_volley(ground, b)
+						LeaderArt.warn_volley(ground, fight)
 					else:
 						_aim_lines(b, t)
 	for c: BossFight.Circle in fight.circles:
@@ -371,7 +376,9 @@ func _draw_above_new() -> void:
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
 			boss.position + boss.light.position)
 	for bolt: BossFight.Bolt in fight.bolts:
-		LeaderArt.draw_bolt(above, bolt, ticks)
+		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
+		if not LeaderArt.covered(bolt.pos, bolt.dir, b.pos):
+			LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks)
 	for q: Array in bursts:
 		var at: Vector2 = q[0]
 		var age: int = q[1]

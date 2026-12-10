@@ -49,6 +49,29 @@ const ROCK_HEIGHT_PX: float = 84.0
 const DUST_FILL: Color = Color(BossFightView.DUST, 0.28)
 const ROCK_SHADOW: Color = Color(BossFightView.ASH, 0.55)
 
+## The HUD boss bar's icon (Hud, in BossView.MITRE_MAP's place and size): his burnt mitre over the bone face.
+const MITRE_MAP: Array = [
+	"...kk...",
+	"..k66k..",
+	".kS66Rk.",
+	"kSR66RFk",
+	"kSR66RrF",
+	"kRR66RRk",
+	"krR66Rrk",
+	".k6655k.",
+	".kkkkkk.",
+	".kG65Gk.",
+	".k5kk5k.",
+	"..kkkk..",
+]
+const MITRE_COLOURS: Dictionary[String, Color] = {
+	"k": Color8(0x19, 0x10, 0x0f), "r": Color8(0x5c, 0x10, 0x10), "R": Color8(0x8f, 0x1a, 0x1a), "S": Color8(0xc8, 0x32, 0x1f),
+	"5": Color8(0xd8, 0xd2, 0xc0), "6": Color8(0xef, 0xe8, 0xd6), "F": Color8(0xff, 0x7a, 0x1a), "G": Color8(0xff, 0xb3, 0x47),
+}
+## IMPL: his figure as a bolt flying away from us (north) sees it: half its width and its height (px). One that is still behind it is not drawn.
+const COVER_HALF_PX: float = 11.0
+const COVER_UP_PX: float = 42.0
+
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
@@ -193,17 +216,21 @@ static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## The volley's lanes filling up outwards, one along each bolt's way; full, the bolts fly.
-static func warn_volley(ci: CanvasItem, b: BossSim) -> void:
+## The volley's lanes filling up outwards, one along each bolt's way up to what stops it (a wall, a standing pillar); full, the bolts fly.
+static func warn_volley(ci: CanvasItem, fight: BossFight) -> void:
+	var b: BossSim = fight.sim
 	var from: Vector2 = Combat.body_point(b.pos)
 	var share: float = clampf(float(b.state_ticks) / maxi(BossSim.strike_tick(BossSim.Attack.VOLLEY), 1), 0.0, 1.0)
 	for dir: Vector2 in b.volley_dirs:
-		var tip: float = LANE_FROM_PX + (LANE_PX - LANE_FROM_PX) * share
+		var reach: float = minf(fight.beam_reach(from, dir), LANE_PX) if fight.data != null else LANE_PX
+		if reach <= LANE_FROM_PX + LANE_HALF_PX:
+			continue
+		var tip: float = LANE_FROM_PX + (reach - LANE_HALF_PX - LANE_FROM_PX) * share
 		var side: Vector2 = dir.orthogonal() * LANE_HALF_PX
 		ci.draw_colored_polygon([from + dir * LANE_FROM_PX + side, from + dir * tip + side, from + dir * (tip + LANE_HALF_PX), from + dir * tip - side,
 			from + dir * LANE_FROM_PX - side], SaintView.FILL)
 		var d: float = LANE_FROM_PX
-		while d < LANE_PX:
+		while d < reach:
 			BossFightView._dot(ci, from + dir * d + side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
 			BossFightView._dot(ci, from + dir * d - side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
 			d += EDGE_STEP_PX * 1.5
@@ -251,11 +278,18 @@ static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
 	draw_fx(ci, DEBRIS, d.age * frames(DEBRIS) / BossFight.DEBRIS_SHOW_TICKS, d.pos, grow_for(DEBRIS, d.radius))
 
 
-## A fire bolt: its ball, the puffs behind it going out with the distance.
-static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, ticks: int) -> void:
+## Whether a bolt at `at` is behind his figure standing at `feet`: let go northwards it comes out from behind him.
+static func covered(at: Vector2, dir: Vector2, feet: Vector2) -> bool:
+	return dir.y < 0.0 and absf(at.x - feet.x) < COVER_HALF_PX and at.y < feet.y and at.y - Config.SHOT_DRAW_LIFT_PX > feet.y - COVER_UP_PX
+
+
+## A fire bolt: its ball, and behind it, as far as it has flown (`flown` px), puffs going out.
+static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, flown: float, ticks: int) -> void:
 	var at: Vector2 = (bolt.pos - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)).round()
 	var beat: int = ticks / FRAME_TICKS + bolt.id
 	for k: int in [3, 2, 1, 0]:
+		if 5.0 + 4.0 * k > flown:
+			continue
 		var sway: Vector2 = bolt.dir.orthogonal() * [0.0, 1.0, 0.0, -1.0][(beat + k) % 4]
 		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - bolt.dir * (5.0 + 4.0 * k) + sway)
 	draw_fx(ci, BOLT, beat % frames(BOLT), at)

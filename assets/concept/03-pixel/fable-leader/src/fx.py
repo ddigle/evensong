@@ -95,9 +95,9 @@ def bolt():
             for x in range(13):
                 dx, dy = x - 6, y - 6
                 r, a = math.hypot(dx, dy), math.atan2(dy, dx)
-                lick = 4.1 + 1.7 * (n(math.cos(a) * 1.6 + 9 + f * 3.1, math.sin(a) * 1.6 + 9) - 0.35)
+                lick = 4.3 + 1.9 * (n(math.cos(a) * 1.6 + 9 + f * 3.1, math.sin(a) * 1.6 + 9) - 0.35)
                 if r <= lick:
-                    s.put(f, x, y, "H" if r < 1.9 else ("G" if r < 2.9 else ("F" if r < 3.9 else "S")))
+                    s.put(f, x, y, "H" if r < 2.3 else ("G" if r < 3.2 else ("F" if r < 4.2 else "S")))
     return s, dict(anchor=(6, 6))
 
 
@@ -105,7 +105,7 @@ def tail():
     """What trails behind it: puffs big to small (frames 0-3), then the same puffs half out (4-7)."""
     s = Strip(9, 9, 8)
     for f in range(8):
-        size, out = (3.6, 2.9, 2.2, 1.3)[f % 4], f >= 4
+        size, out = (3.6, 2.6, 2.1, 1.1)[f % 4], f >= 4
         for y in range(9):
             for x in range(9):
                 r = math.hypot(x - 4, y - 4)
