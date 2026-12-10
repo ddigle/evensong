@@ -7,7 +7,7 @@
 # ---- colours (one ramp per kind: the value and the hue tell them apart at dusk; O is the village's outline)
 PAL = {
     # pale sandy fawn, the lightest of the small ones
-    "hare": {"O": "#19100f", "k": "#3f221f", "u": "#8a6a4c", "t": "#b3926a", "b": "#d6b88e", "l": "#ecd9b2", "C": "#f7efdc", "p": "#d48f81"},
+    "hare": {"O": "#19100f", "k": "#3f221f", "u": "#8a6a4c", "t": "#a8845c", "b": "#cca87c", "l": "#e4cb9f", "C": "#f7efdc", "p": "#d48f81"},
     # chestnut, cream underneath, spots
     "deer": {"O": "#19100f", "k": "#3f221f", "u": "#6b3f2a", "b": "#8f552f", "m": "#b87540", "l": "#d79a5c", "c": "#efdcb8", "C": "#f7efdc"},
     # deep russet (dark at dusk) and the lamp (Y L I y: drawn unshaded, used nowhere else on it)
@@ -18,7 +18,7 @@ PAL = {
                     "j": "#d2c4a4", "D": "#55505f", "d": "#b0762c", "g": "#f2b94a", "G": "#ffe08a"},
     # ash and soot, amber eyes (Y y: unshaded)
     "ash_owl": {"O": "#19100f", "n": "#2e2834", "d": "#4a4250", "m": "#6e6670", "l": "#958e8c", "p": "#c4bcac", "Y": "#ffe08a", "y": "#f2a033",
-                "z": "#a8702a"},
+                "z": "#a8702a", "a": "#d8953a"},
 }
 # the letters that glow (the _glow sheets): only these pixels, and a soft halo of the kind's halo colour round them
 GLOW = {"lamp_fox": "yYLI", "silver_stag": "Gg", "ash_owl": "Yy"}
@@ -191,6 +191,65 @@ OcCOmmmlmmmlmmmlO.
 ..ObbbmmmmmmmmbO..
 ...ObbbccccccbbO..
 ...ObbOOOOOOObbO..
+""")
+# grazing: the body without the raised neck, and the neck and head down to the grass
+DEER_E_LOW = grid("""
+..O...............
+.OCOOOOOOOOOOOOO..
+OCCOmlmmmlmmmmmmO.
+OcCOmmmlmmmlmmmmmO
+.OObmmmmmmmmmmmmmO
+..ObbmmmmmmmmmmmmO
+..ObbbmmmmmmmmbcO.
+...ObbbccccccbbO..
+...ObbOOOOOOObbO..
+""")
+DEER_E_GRAZE = grid("""
+.OOO........
+.mmmOO......
+.mmmmmO.....
+.lmmmmmO....
+..cllmmmO...
+..OcclmmO.OO
+...OOclmmOmO
+.....OcmmmcO
+......OmmmmO
+......OmOmmO
+......OmmmO.
+......OcmO..
+.......OO...
+""")
+DEER_F_HUMP = half("""
+....OOO
+...Ommm
+..OmlmC
+..Ommmm
+..Obmmm
+..Obbmm
+..Obbmm
+""")
+DEER_S_DOWN = half("""
+OOO....
+OmcObmm
+.Occbmm
+..Obmmm
+..Ommmm
+..OmOmm
+..OOmml
+...OmlO
+....OcC
+""")
+DEER_N_LOW = half("""
+....OOO
+...Obmm
+...Ommm
+..Ommmm
+..OmlmC
+..Ommmm
+..ObmcC
+..ObcCb
+..ObbCb
+...ObbO
 """)
 
 # ==================================================================== the lamp fox (20 px to the lamp's top, 15 to the ears; cell 36 x 24)
@@ -369,7 +428,7 @@ OtbtCC
 OttttC
 """)
 
-# ==================================================================== the ash owl (14 px tall, cell 24 x 20)
+# ==================================================================== the ash owl (14 px tall, 16 in its hop, cell 24 x 20)
 OWL_S_BODY = half("""
 .OO...
 .OdO..
@@ -381,7 +440,6 @@ OpyOpz
 Omlppz
 .Olllm
 .Olmll
-.Ollml
 .Omlll
 ..Omml
 ...OOO
@@ -404,12 +462,13 @@ Ommlmm
 Ommmml
 Omlmmm
 .Ommlm
-.Ommmm
 .Odmml
 .Odmmm
 ..Oddm
 ...Odd
 """)
+# what still smoulders in the ash of its back (and one on the wing)
+OWL_N_EMBERS = {(3, 8): "y", (8, 9): "Y", (5, 10): "y"}
 OWL_E_BODY = grid("""
 ......OO.OO...
 .....OdO.OdO..
@@ -420,7 +479,6 @@ OWL_E_BODY = grid("""
 ..OmmmmlpyOpzO
 .OmmmmmllppzO.
 .OmmmmmmlllO..
-.OmmmmmlmllO..
 ..OmmmmllmlO..
 ..OdmmmmllO...
 ...OddmmlO....
@@ -437,7 +495,7 @@ OWL_E_WING = grid("""
 ..OOOO.
 .OdddmO
 OddddmO
-Odndddo
+Odnyddo
 OnddnO.
 OnnnO..
 .OOO...

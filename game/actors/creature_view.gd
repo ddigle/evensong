@@ -29,8 +29,8 @@ extends Node2D
 ## kind its own cell (FABLE_CELLS). Every static function takes the set (default ArtStyle.fable) and keeps each set's measures apart. View
 ## only: the hit boxes, the ring's size and the snare's click are the rules' (Config.CREATURES), the same with either set.
 ## f02 (one standing picture cut into pieces that move by whole px, only the limbs differ): besides the walk a run (FABLE_RUNS, the walk
-## sheet's layout) while it flees, and for the rare kinds a glow sheet per sheet (FABLE_GLOWS: the fox's tail lamp, the stag's antlers, the
-## owl's eyes in their own colours and a soft light round them) drawn once more unshaded over the body, like the enemies' _emissive fire,
+## sheet's layout) while it flees, what it does while it stands (FABLE_IDLES), and for the rare kinds a glow sheet per sheet (FABLE_GLOWS: the fox's tail lamp, the stag's antlers, the
+## owl's eyes and embers in their own colours and a soft light round them) drawn once more unshaded over the body, like the enemies' _emissive fire,
 ## so they shine in the dark. The glow breathes (GLOW_BREATH) and goes out with the creature. No light node: light is the altar's safety.
 
 ## IMPL (M11 creature art): every kind's cell (W x H), as the art step packed the sheets (03-pixel prompts.md "PixelLab 16차").
@@ -87,17 +87,41 @@ const FABLE_RUNS: Dictionary[StringName, Texture2D] = {
 	&"silver_stag": preload("res://art/fable/silver_stag_f02_run.png"),
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_run.png"),
 }
+## f02: what it does while it stands, the same rows and columns: frame 0 = the standing picture, 1 = a breath, the rest its own (the hare
+## sniffs, the deer grazes, the fox's tail sways, the stag paws, the owl blinks).
+const FABLE_IDLES: Dictionary[StringName, Texture2D] = {
+	&"hare": preload("res://art/fable/hare_f02_idle.png"),
+	&"deer": preload("res://art/fable/deer_f02_idle.png"),
+	&"lamp_fox": preload("res://art/fable/lamp_fox_f02_idle.png"),
+	&"silver_stag": preload("res://art/fable/silver_stag_f02_idle.png"),
+	&"ash_owl": preload("res://art/fable/ash_owl_f02_idle.png"),
+}
+## IMPL (f02): the idle frames in the order they are shown, one every IDLE_STEP_TICKS, round and round (each creature starts elsewhere:
+## IDLE_ID_STEPS per id); out of breath (CreatureSim.State.REST) it pants: frames 0 and 1 every PANT_STEP_TICKS.
+const IDLE_PLAY: Dictionary[StringName, Array] = {
+	&"hare": [0, 0, 0, 1, 1, 0, 0, 0, 2, 3, 2, 3, 2, 4, 0, 1, 1, 0, 0, 0, 1, 1, 0, 5, 1, 0],
+	&"deer": [0, 0, 0, 1, 1, 1, 0, 0, 0, 2, 3, 3, 4, 3, 4, 3, 3, 4, 3, 3, 5, 0, 0, 0, 1, 1],
+	&"lamp_fox": [0, 0, 1, 1, 1, 0, 2, 3, 3, 4, 0, 5, 5, 0, 2, 3, 3, 4, 0, 0, 1, 1, 1, 0, 0, 5],
+	&"silver_stag": [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 2, 3, 4, 5, 2, 3, 4, 5, 1],
+	&"ash_owl": [0, 0, 0, 0, 1, 1, 1, 2, 0, 0, 0, 0, 1, 1, 1, 0, 0, 2, 0, 3, 4, 3, 4, 1, 5, 1],
+}
+const IDLE_STEP_TICKS: int = 12
+const IDLE_ID_STEPS: int = 7
+const PANT_STEP_TICKS: int = 9
 ## f02: what glows on each of those sheets (key: the sheet; the same cells), the rare kinds' only.
 const FABLE_GLOWS: Dictionary[Texture2D, Texture2D] = {
 	preload("res://art/fable/lamp_fox_f02_rotations.png"): preload("res://art/fable/lamp_fox_f02_rotations_glow.png"),
 	preload("res://art/fable/lamp_fox_f02_walk.png"): preload("res://art/fable/lamp_fox_f02_walk_glow.png"),
 	preload("res://art/fable/lamp_fox_f02_run.png"): preload("res://art/fable/lamp_fox_f02_run_glow.png"),
+	preload("res://art/fable/lamp_fox_f02_idle.png"): preload("res://art/fable/lamp_fox_f02_idle_glow.png"),
 	preload("res://art/fable/silver_stag_f02_rotations.png"): preload("res://art/fable/silver_stag_f02_rotations_glow.png"),
 	preload("res://art/fable/silver_stag_f02_walk.png"): preload("res://art/fable/silver_stag_f02_walk_glow.png"),
 	preload("res://art/fable/silver_stag_f02_run.png"): preload("res://art/fable/silver_stag_f02_run_glow.png"),
+	preload("res://art/fable/silver_stag_f02_idle.png"): preload("res://art/fable/silver_stag_f02_idle_glow.png"),
 	preload("res://art/fable/ash_owl_f02_rotations.png"): preload("res://art/fable/ash_owl_f02_rotations_glow.png"),
 	preload("res://art/fable/ash_owl_f02_walk.png"): preload("res://art/fable/ash_owl_f02_walk_glow.png"),
 	preload("res://art/fable/ash_owl_f02_run.png"): preload("res://art/fable/ash_owl_f02_run_glow.png"),
+	preload("res://art/fable/ash_owl_f02_idle.png"): preload("res://art/fable/ash_owl_f02_idle_glow.png"),
 }
 const ROTATION_CELLS: int = 4
 const WALK_FRAMES: int = CreatureSim.WALK_FRAMES
@@ -149,8 +173,9 @@ var _hitstop: int = 0
 var kind: StringName = &""
 var row: int = 0
 var frame: int = CreatureSim.STAND
-## f02: the frame is the run sheet's (the new set, fleeing).
+## f02 (the new set): the frame is the run sheet's (it flees), and the idle sheet's frame a standing one shows (STAND: the standing picture).
 var running: bool = false
+var idle_frame: int = CreatureSim.STAND
 var hp_ratio: float = 1.0
 ## M11b: the ring's phase (-1 = no ring), the rope's far end from the feet (zero = no rope).
 var glow_phase: int = -1
@@ -329,13 +354,14 @@ func show_sim(c: CreatureSim) -> void:
 	row = RigData.sheet_row(c.facing)
 	frame = c.frame()
 	running = ArtStyle.fable and c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
+	idle_frame = idle_of(c) if ArtStyle.fable else CreatureSim.STAND
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var dead: bool = not c.alive()
-	var tex: Texture2D = corpse_texture(kind) if dead else sheet(kind, frame, ArtStyle.fable, running)
+	var tex: Texture2D = corpse_texture(kind) if dead else (FABLE_IDLES[kind] if idle_frame > 0 else sheet(kind, frame, ArtStyle.fable, running))
 	if body.texture != tex:
 		body.texture = tex
 	body.region_enabled = not dead
-	var cell: Rect2 = Rect2(region(kind, row, frame))
+	var cell: Rect2 = Rect2(region(kind, row, idle_frame if idle_frame > 0 else frame))
 	if not dead and body.region_rect != cell:
 		body.region_rect = cell
 	body.position = Vector2(corpse_offset(kind) if dead else picture_offset(kind))
@@ -377,6 +403,17 @@ func show_sim(c: CreatureSim) -> void:
 		rope_to = rope
 		halo.queue_redraw()
 	halo.visible = phase >= 0 or rope != Vector2i.ZERO
+
+
+## f02: the idle sheet's frame `c` shows now (IDLE_PLAY), STAND when it walks, lies dead, is stunned or held by a snare (it stands still).
+static func idle_of(c: CreatureSim) -> int:
+	if c.walking or not c.alive() or c.stunned() or c.held():
+		return CreatureSim.STAND
+	if c.state == CreatureSim.State.REST:
+		return (c.clock / PANT_STEP_TICKS) % 2
+	var play: Array = IDLE_PLAY[c.kind]
+	var f: int = play[(c.clock / IDLE_STEP_TICKS + c.id * IDLE_ID_STEPS) % play.size()]
+	return f
 
 
 ## f02: how strong the glow is at `clock` (the creature's: the herd's clock, so a session's screens breathe together).
