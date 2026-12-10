@@ -5,7 +5,8 @@ extends SceneTree
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--classes=paladin,archer] [--gears=iron,silver] [--seeds=1,2,3]
 ##         [--hp=1500] [--react=15] [--potions=3] [--max-seconds=600] [--stats]
 ##
-## Prints one "EVENSONG_BOT2 ..." line per fight and a table at the end (win / loss / time, seconds from its waking, damage taken, potions drunk).
+## Prints one "EVENSONG_BOT2 ..." line per fight and a table at the end (win / loss / time, seconds from its waking, damage taken, what it landed;
+## RESET: the saint was left alone and healed, that fight's time says nothing).
 ## Exit 0 when every fight ran.
 ##
 ## The bot is an ordinary player, not a perfect one: it sees a warning `react` ticks after it starts, walks out of circles, beams, the slam and
@@ -62,10 +63,16 @@ class Result:
 	var potions: int = 0
 	var boss_left: int = 0
 	var half_at: float = -1.0
+	var half_hp: int = 0
+	## How often it went home and healed (its room left empty): such a fight's time says nothing.
+	var resets: int = 0
+	## What landed on the saint: blows, damage.
+	var hits: int = 0
+	var damage: int = 0
 
 	func line() -> String:
-		return "EVENSONG_BOT2 class=%s gear=%s seed=%d result=%s seconds=%.0f half_at=%.0f taken=%d hurts=%d potions=%d boss_hp=%d" % [
-			class_id, gear, world_seed, what, seconds, half_at, taken, hurts, potions, boss_left]
+		return "EVENSONG_BOT2 class=%s gear=%s seed=%d result=%s seconds=%.0f half_at=%.0f taken=%d hurts=%d potions=%d boss_hp=%d half_hp=%d resets=%d hits=%d dps=%.1f" % [
+			class_id, gear, world_seed, what, seconds, half_at, taken, hurts, potions, boss_left, half_hp, resets, hits, damage / maxf(seconds, 1.0)]
 
 
 func _initialize() -> void:
@@ -102,17 +109,25 @@ func _run() -> void:
 					return
 				print(r.line())
 				results.append(r)
-	print("\nboss 2 hp=%d react=%d potions=%d\n| gear | class | %s | taken (mean) |" % [boss_hp if boss_hp > 0 else int(Config.BOSS2["hp_base"]), react, kit_potions,
+	print("\nboss 2 hp=%d react=%d potions=%d\n| gear | class | %s | taken (mean) | hits a minute | damage a second |" % [boss_hp if boss_hp > 0 else int(Config.BOSS2["hp_base"]), react, kit_potions,
 		" | ".join(Array(seeds).map(func(s: int) -> String: return "seed %d" % s))])
 	for gear: String in gears:
 		for c: String in classes:
 			var cells: PackedStringArray = []
 			var taken: int = 0
+			var hits: int = 0
+			var damage: int = 0
+			var seconds: float = 0.0
 			for r: Result in results:
 				if r.gear == gear and r.class_id == c:
-					cells.append("%s %.0fs" % [r.what, r.seconds] if r.what != "loss" else "loss %.0fs (%d left)" % [r.seconds, r.boss_left])
+					cells.append(("%s %.0fs" % [r.what, r.seconds] if r.what != "loss" else "loss %.0fs (%d left)" % [r.seconds, r.boss_left])
+						+ (" RESET x%d" % r.resets if r.resets > 0 else ""))
 					taken += r.taken
-			print("| %s | %s | %s | %d |" % [gear, c, " | ".join(cells), taken / maxi(cells.size(), 1)])
+					hits += r.hits
+					damage += r.damage
+					seconds += r.seconds
+			print("| %s | %s | %s | %d | %.0f | %.1f |" % [gear, c, " | ".join(cells), taken / maxi(cells.size(), 1), hits * 60.0 / maxf(seconds, 1.0),
+				damage / maxf(seconds, 1.0)])
 	quit(0)
 
 
@@ -159,6 +174,7 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 			ticks += 1
 		if f.sim.phase >= 2 and out.half_at < 0.0:
 			out.half_at = ticks * TICK
+			out.half_hp = f.sim.hp
 		if not f.sim.alive():
 			out.what = "win"
 			break
@@ -168,6 +184,9 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 	out.seconds = ticks * TICK
 	out.potions = kit_potions - p.inventory.count_of(&"potion_healing")
 	out.boss_left = f.sim.hp
+	out.resets = f.stat("resets")
+	out.hits = f.stat("boss_hits")
+	out.damage = f.stat("boss_damage")
 	if OS.get_cmdline_user_args().has("--stats"):  # what hit whom, for tuning
 		print("EVENSONG_BOT2 spent=%s fight=%s arena=%s" % [b.spent, f.stats, a.stats])
 	root.remove_child(main)
