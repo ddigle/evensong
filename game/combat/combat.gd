@@ -124,10 +124,10 @@ static func shot_hits_box(ground: Vector2, feet: Vector2, radius: float, height:
 
 
 ## A swing from feet `from` along `dir` points at the figure standing at `feet` (`radius` either side, `height` up): the line the mouse
-## aimed along (from aim_origin, a shot's) runs through its drawn box, not only along its edge. `length` = how far to look.
+## aimed along (from aim_origin, a shot's) runs through its drawn box, not only along its edge (Config.PICK_POINT_INSET_PX). `length` = how far to look.
 static func points_at(from: Vector2, dir: Vector2, length: float, feet: Vector2, radius: float, height: float) -> bool:
 	for px: int in ceili(length) + 1:
-		if shot_hits_box(body_point(from) + dir * px, feet, radius - 1.0, height):
+		if shot_hits_box(body_point(from) + dir * px, feet, radius - Config.PICK_POINT_INSET_PX, height):
 			return true
 	return false
 

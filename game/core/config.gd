@@ -392,6 +392,9 @@ const SHRINE_STOPS_SPAWNS: bool = true
 const BODY_HIT_RADIUS_PX: float = 8.0
 const SHOT_DRAW_LIFT_PX: int = 12
 const BODY_HIT_HEIGHT_PX: float = 28.0
+## PROVISIONAL (not in docs): how far inside the sides of that box the miner's aim must run to count as pointed at the figure and not at the
+## wall behind it (Combat.points_at): a line that only grazes the box's edge still mines.
+const PICK_POINT_INSET_PX: float = 1.0
 
 # --- PROVISIONAL, M4b (combat in sessions: the host decides, README "임시값" M4b) ----------------
 
