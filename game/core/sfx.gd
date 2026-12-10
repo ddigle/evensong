@@ -75,14 +75,15 @@ var played: Dictionary[StringName, int] = {}
 var left_out: int = 0
 
 
-## `all`: every file is read now (the game, so no first sound waits for the disk); else each when it first sounds (the start menu).
+## `all`: every file is read now (the game, so no first sound waits for the disk); else each when it first sounds (the start menu, and a
+## process without a window: a session test starts dozens, about 150 ms each).
 func _init(all: bool = true) -> void:
 	name = &"Sfx"
 	process_mode = Node.PROCESS_MODE_ALWAYS  # the pause menu's clicks; a sound under way rings out
 	_rng.randomize()
 	GameSettings.ensure_buses()  # 2-2: the 효과음 volume (settings)
 	_limit_bus()
-	if all:
+	if all and DisplayServer.get_name() != "headless":
 		for ev: StringName in SfxTable.EVENTS:
 			for f: String in SfxTable.files(ev):
 				_stream(f)
