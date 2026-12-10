@@ -315,6 +315,11 @@ func _check_edit_line_hash() -> void:
 			client_line = line if line.begins_with("edit ") else client_line
 		check(host_line.begins_with("edit ") and host_line.ends_with(want) and client_line.ends_with(want) and a.surface.data.content_hash() == r.surface.data.content_hash(),
 			"edit lines %s: '%s' on the host, '%s' on the client" % ["with --net-out" if not out.is_empty() else "in play", host_line, client_line])
+	# Audit 12-11 #64 (the client half): a client counts the edits of its map but keeps none (nothing there reads them; the host keeps its own
+	# for a joiner's catch-up, edit_log.gd).
+	var mine: EditLog = a.s.log_for(Config.MAP_SURFACE)
+	check(mine.edits.is_empty() and mine.size() == r.s.log_for(Config.MAP_SURFACE).size() and r.s.log_for(Config.MAP_SURFACE).edits.size() >= 2,
+		"the client's log counts %d edits and keeps %d" % [mine.size(), mine.edits.size()])
 
 
 # --- rigs ------------------------------------------------------------------------------------------

@@ -571,7 +571,7 @@ func on_edit(payload: PackedByteArray) -> void:
 	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
 		and edit.value != 0 and not corrupted
 	if w.apply_edit(edit):
-		log.append(edit)
+		log.skip()  # audit 12-11 #64: counted, not kept
 		s.note_edit(edit, map)
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
