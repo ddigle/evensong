@@ -20,9 +20,10 @@ extends RefCounted
 ## again (they are clean tiles next to its land). Land whose source has stopped stays until purified.
 ##
 ## open_tile (● the base is safe, the rest IMPL so nothing breaks): never a tile a lit crop would wither from (guarded: within
-## Config.CROP_CORRUPTION_REACH_TILES of a tile in the altar's light, Farming.in_light, the light as wide as its highest tier reaches
-## (guard_zone) around the altar as it stands now: a moved altar moves the margin, and a raised tier finds none of the spread inside its
-## wider light's margin), never the start village (+ SurfaceGen.VILLAGE_ASH_MARGIN) nor the rare zone (in_rare_zone: the square its
+## Config.CROP_CORRUPTION_REACH_TILES of a tile in the altar's light, Farming.in_light, the light at least as wide as its tier 1 reaches
+## (guard_zone) around the altar as it stands now: a moved altar moves the margin, and the raise to tier 1 finds none of the spread inside its
+## wider light's margin; ● §7 R79: the raise to tier 2 cleans what lies in its own, cleanse_cells), never the start village
+## (+ SurfaceGen.VILLAGE_ASH_MARGIN) nor the rare zone (in_rare_zone: the square its
 ## site keeps clear of ash); only plain grass with nothing on it: no placeable (a fixture, a station, a tree, a torch, a death bag),
 ## no built wall or door, no floor piece, no soil (so no field), and no soil next to it (ash beside soil has no tile: WorldData.can_set_terrain).
 ## Gatherables and drops on a taken tile stay. While the altar is carried (no light to keep the margin from) the spread waits.
@@ -264,14 +265,32 @@ static func _open(d: WorldData, c: Vector2i, zone: SafeZone, village: Rect2i) ->
 	return d.can_set_terrain(c, Terrain.ASH)
 
 
-## The light the spread's margin keeps from on surface `d`: around the altar as it stands now, as wide as the altar's highest tier lights
-## (Config.ALTAR_TIER_MAX), so raising the altar never finds spread land inside its new light's margin (the crops of the newly lit ring
+## The light the spread's margin keeps from on surface `d`: around the altar as it stands now, as wide as its light, at least tier 1's
+## (Config.SPREAD_GUARD_TIER), so the raise to tier 1 never finds spread land inside its new light's margin (the crops of the newly lit ring
 ## never wither from it: ● §3.7). No altar (carried): an empty zone.
 static func guard_zone(d: WorldData) -> SafeZone:
 	var zone: SafeZone = SafeZone.for_world(d)
 	if zone.radius <= 0.0:
 		return zone
-	return SafeZone.new(zone.center, maxf(zone.radius, Config.safe_radius_px_at(Config.ALTAR_TIER_MAX)))
+	return SafeZone.new(zone.center, maxf(zone.radius, Config.safe_radius_px_at(Config.SPREAD_GUARD_TIER)))
+
+
+## 2-3 (● §7 R79 "올리는 순간 새 빛 안과 그 가장자리의 오염된 땅이 깨끗해진다"): the corrupted tiles of surface `d` that go clean when its altar, where
+## it stands now, is raised to tier `tier`: every one `guarded` from that tier's light (lit, or within a crop's reach of a lit tile: no crop of
+## the new light withers), row by row. No altar (carried): none. Purify.edits_for makes the edits.
+static func cleanse_cells(d: WorldData, tier: int) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	if d == null or not d.altar_rect.has_area():
+		return out
+	var zone: SafeZone = SafeZone.new(d.altar_center_px(), Config.safe_radius_px_at(tier))
+	var reach: int = ceili(zone.radius / Config.TILE) + Config.CROP_CORRUPTION_REACH_TILES + 1
+	var mid: Vector2i = Vector2i((zone.center / Config.TILE).floor())
+	for y: int in range(mid.y - reach, mid.y + reach + 1):
+		for x: int in range(mid.x - reach, mid.x + reach + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if Purify.is_corrupted(d, c) and guarded(d, c, zone):
+				out.append(c)
+	return out
 
 
 ## ● §3.7 "제단 빛에서 2칸 앞": whether corruption on tile `c` would reach a tile in light `zone` (Farming.in_light: all four corners

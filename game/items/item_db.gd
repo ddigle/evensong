@@ -330,20 +330,9 @@ static func _build() -> void:
 	# M7a: the tier-1 weapons (● gameplay-design §3.5: tier 1 anyone's at the anvil): each plays its base weapon's body
 	# action and attacks like it, harder (Config.GEAR_T1_BASE, GEAR_T1_DAMAGE_PCT), and wears (Config.GEAR_DURABILITY).
 	# Icons: the base weapon's code icon with a gold tier mark (PLACEHOLDER, ItemIcons). No new looks (● R21).
-	for t1_id: StringName in Config.GEAR_T1_BASE:
-		var base_def: ItemDef = _table[Config.GEAR_T1_BASE[t1_id]]
-		var w: ItemDef = ItemDef.new(t1_id, Kind.TOOL, Config.STACK_TOOL, false, base_def.action)
-		w.icon_code = base_def.icon_code
-		w.base = base_def.id
-		w.tier = 1
-		w.durability = Config.GEAR_DURABILITY.get(t1_id, 0)
-		_add(w)
+	_weapons(Config.GEAR_T1_BASE, 1)
 	# M7a: the one armour piece (○ gameplay-design §2.4 "방어력"; README "임시값" M7a 갑옷), worn in the armour slot.
-	var armor: ItemDef = ItemDef.new(&"armor_t1", Kind.ARMOR, Config.STACK_TOOL)
-	armor.icon_code = &"armor_t1"
-	armor.tier = 1
-	armor.durability = Config.GEAR_DURABILITY.get(&"armor_t1", 0)
-	_add(armor)
+	_armor(&"armor_t1", 1)
 	# M7b (appended): the axe (○ game-concept §12 R37 "벌목 도구는 도끼"; a hand recipe from stones, Config.BUILD_RECIPES): a
 	# hand tool with its own body action (03-pixel base_body_v03_axe, ● brief §5.6 R25: the tool is drawn into the action).
 	# Icon drawn in code (PLACEHOLDER, no axe icon art).
@@ -379,27 +368,51 @@ static func _build() -> void:
 	var essence: ItemDef = ItemDef.new(Config.RARE_MATERIAL, Kind.MATERIAL, Config.STACK_MATERIAL)
 	essence.icon_code = Config.RARE_MATERIAL
 	_add(essence)
-	var rare_armor: ItemDef = ItemDef.new(&"armor_rare", Kind.ARMOR, Config.STACK_TOOL)
-	rare_armor.icon_code = &"armor_rare"
-	rare_armor.tier = 2
-	rare_armor.durability = Config.GEAR_DURABILITY.get(&"armor_rare", 0)
-	_add(rare_armor)
+	_armor(&"armor_rare", 2)
 	# M12a (appended): the boss's relic (● game-concept §9.3 R49: the boss drop is what the altar's next tier needs; ○ gameplay-design §5 one per
 	# player; the placeholder name Config.BOSS_RELIC_NAME). No art: a code icon (PLACEHOLDER, ItemIcons: a dark reliquary with the
 	# demon-orange fire of the heretic side, ● brief §5.7 R49).
 	var relic: ItemDef = ItemDef.new(Config.BOSS_RELIC, Kind.RELIC, Config.STACK_RELIC)
 	relic.icon_code = Config.BOSS_RELIC
 	_add(relic)
-	# 2-3 (appended; ● gameplay-design §7 R75's dungeon): silver ore, mined only in the second dungeon (Walls.ORE_SILVER). Collected for now:
-	# what it makes comes with the tier-2 gear. The old set's icon is a code picture (PLACEHOLDER).
+	# 2-3 (appended; ● gameplay-design §7 R75's dungeon): silver ore, mined only in the second dungeon (Walls.ORE_SILVER); R79: smelted for the
+	# silver gear below. The old set's icon is a code picture (PLACEHOLDER).
 	var silver: ItemDef = ItemDef.new(&"ore_silver", Kind.MATERIAL, Config.STACK_MATERIAL)
 	silver.icon_code = &"ore_silver"
 	_add(silver)
-	# 2-3 (appended; ● gameplay-design §9 R77): the corrupted saint's relic, one per player at its kill; no use yet (the altar's tier 2 is the next
-	# piece). The old set's icon is a code picture (PLACEHOLDER: a cracked halo over a torn vestment).
+	# 2-3 (appended; ● gameplay-design §9 R77): the corrupted saint's relic, one per player at its kill; ● R79: the relic bench raises a tier-1
+	# altar with it. The old set's icon is a code picture (PLACEHOLDER: a cracked halo over a torn vestment).
 	var saint: ItemDef = ItemDef.new(Config.SAINT_RELIC, Kind.RELIC, Config.STACK_RELIC)
 	saint.icon_code = Config.SAINT_RELIC
 	_add(saint)
+	# 2-3 (appended; ● gameplay-design §7 R79): the silver ingot, the five silver weapons (the tier-1 weapons' rule: Config.GEAR_T2_BASE) and the
+	# silver armour. The old set's icons are code pictures (PLACEHOLDERS: a weapon's is its base's with a silver mark).
+	var ingot: ItemDef = ItemDef.new(&"ingot_silver", Kind.MATERIAL, Config.STACK_MATERIAL)
+	ingot.icon_code = &"ingot_silver"
+	_add(ingot)
+	_weapons(Config.GEAR_T2_BASE, 2)
+	_armor(&"armor_t2", 2)
+
+
+## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).
+static func _weapons(bases: Dictionary[StringName, StringName], tier: int) -> void:
+	for id: StringName in bases:
+		var base_def: ItemDef = _table[bases[id]]
+		var w: ItemDef = ItemDef.new(id, Kind.TOOL, Config.STACK_TOOL, false, base_def.action)
+		w.icon_code = base_def.icon_code
+		w.base = base_def.id
+		w.tier = tier
+		w.durability = Config.GEAR_DURABILITY.get(id, 0)
+		_add(w)
+
+
+## An armour piece (Config.ARMOR_DEFENCE), its old icon the code picture of its own id.
+static func _armor(id: StringName, tier: int) -> void:
+	var a: ItemDef = ItemDef.new(id, Kind.ARMOR, Config.STACK_TOOL)
+	a.icon_code = id
+	a.tier = tier
+	a.durability = Config.GEAR_DURABILITY.get(id, 0)
+	_add(a)
 
 
 static func _tool(id: StringName, action: int) -> void:

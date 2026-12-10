@@ -143,6 +143,9 @@ extends RefCounted
 ##                                --test-altar-tier=0 with it: sealed)
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
 ##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's
+##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
+##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
+##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -270,6 +273,9 @@ var spread_fast: bool = false
 var dungeon2: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
 var boss2: bool = false
+## R79: --boss2-gear (Config.READY_GEAR) and --altar2 (Main._start_altar2).
+var boss2_gear: String = "iron"
+var altar2: bool = false
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -514,6 +520,13 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.spread_fast = true
 			"dungeon2":
 				o.dungeon2 = true
+			"altar2":
+				o.altar2 = true
+			"boss2-gear":
+				if not Config.READY_GEAR.has(value):
+					o.errors.append("%s: expected --boss2-gear=<%s>" % [raw, "|".join(Config.READY_GEAR.keys())])
+				else:
+					o.boss2_gear = value
 			"test-down":
 				o.test_down = true
 			"test-ally":
