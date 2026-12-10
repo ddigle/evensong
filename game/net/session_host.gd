@@ -1466,7 +1466,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 		var m: NetMember = s.members[slot]
 		if m.gate == null:
 			continue
-		run_client_frames(m, m.gate.take(elapsed_ticks))
+		run_client_frames(m, m.gate.take(elapsed_ticks), elapsed_ticks)
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.respawn_pending and not streams.has(m.peer_id):
@@ -1535,20 +1535,27 @@ func tick(action: NetBot.Action, now: int) -> void:
 ## cooldown, invulnerability, down and respawn time, the action) never run faster than the host's clock.
 ## When its vitals run and the debt passes the threshold (a client that went quiet, or sends a frame now and
 ## then), the host steps it itself with an empty frame each tick. Idle, the debt is 0.
-func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame]) -> void:
+## Audit 12-11 #14: `elapsed` is the real time (ticks) this host tick measured. Time a host stall lost (beyond the ticks Godot ran) counts too
+## (NetMember.clock_lost): that many more frames may run, so the timers still never run faster than real time, and a client that keeps a timer
+## running is no longer left behind by every stall. The host-step threshold reads the debt alone.
+func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame], elapsed: float = 1.0) -> void:
 	if m.leaving:
 		return  # M13 review: after its LEAVE nothing of it runs (the gate took the frames: acknowledged, never run)
 	if timed(m):
 		m.clock_debt += 1
+		m.clock_lost += clampf(elapsed, 0.0, float(InputGate.MAX_REFILL_TICKS)) - 1.0
 	else:
 		m.clock_debt = 0
+		m.clock_lost = 0.0
+	var ahead: int = maxi(0, floori(m.clock_lost))
+	m.clock_debt = mini(m.clock_debt, InputGate.MAX_REFILL_TICKS - ahead)  # the sum is bounded, not the time lost
 	var ran: int = 0
 	for frame: NetProtocol.InputFrame in frames:
 		if m.leaving:
 			ran += 1
 			continue  # M13 review: the frames after its LEAVE in this tick's take: acknowledged, never run
 		var was_timed: bool = timed(m)
-		if was_timed and m.clock_debt <= 0:
+		if was_timed and m.clock_debt + ahead <= 0:
 			break
 		run_frame(m, frame)
 		ran += 1
@@ -1561,6 +1568,7 @@ func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame]) -> v
 		m.frames_held += held.size()
 	if not timed(m) or m.leaving:
 		m.clock_debt = 0
+		m.clock_lost = 0.0
 		m.host_stepping = false
 		return
 	if m.clock_debt <= Config.NET_HOST_STEPS_AFTER_TICKS:

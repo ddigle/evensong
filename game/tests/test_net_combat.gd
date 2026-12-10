@@ -181,6 +181,11 @@ class Rig:
 	var hp_at: Dictionary[int, Dictionary] = {}
 	## Most messages (kind -> bytes) to clients, for the traffic estimate.
 	var bytes_by_kind: Dictionary[String, int] = {}
+	## Audit 12-11 #14 (_stall): 1 = the host stands still (the clients tick, nothing is delivered either way); 2 = it catches up (it ticks,
+	## the clients do not, their packets wait: Godot runs the physics ticks before the network is polled). 0 = as always.
+	var stall: int = 0
+	## The real time (ticks) the host's next tick measures since its last (InputGate.ticks_between); then one again.
+	var host_elapsed: float = 1.0
 
 
 func run() -> Array[String]:
@@ -202,6 +207,7 @@ func run() -> Array[String]:
 	await _check_idle_then_hit()
 	await _check_trickle_client()
 	await _check_burst_client()
+	await _check_host_stall_swinging()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
 	await _check_respawn_waits_for_stream()
@@ -405,7 +411,7 @@ func _tick(r: Rig, n: int = 1) -> void:
 	for i: int in n:
 		var next: int = r.s.tick + 1
 		for c: Client in r.clients:
-			if not c.s.active or not c.ticking or c.s.over:
+			if not c.s.active or not c.ticking or c.s.over or r.stall == 2:
 				continue
 			c.s.tick += 1
 			var a: NetBot.Action = c.action if c.action != null else idle_for(c.s.local.player)
@@ -417,10 +423,12 @@ func _tick(r: Rig, n: int = 1) -> void:
 				c.action.dash = false
 			for msg: Array in c.s.take_for(1):
 				r.up.append([next + r.delay, c.peer, msg[1], msg[2]])
+		if r.stall == 1:
+			continue
 		var rest: Array[Array] = []
 		for u: Array in r.up:
 			var due: int = u[0]
-			if due > next:
+			if due > next or r.stall == 2:
 				rest.append(u)
 				continue
 			var kind: String = u[2]
@@ -430,7 +438,8 @@ func _tick(r: Rig, n: int = 1) -> void:
 				r.host.on_input(peer, payload)
 		r.up = rest
 		r.s.tick = next
-		r.host._last_take_usec = Time.get_ticks_usec() - 16667  # one tick of real time per host tick
+		r.host._last_take_usec = Time.get_ticks_usec() - int(16667.0 * r.host_elapsed)  # one tick of real time per host tick (_stall: other)
+		r.host_elapsed = 1.0
 		var ha: NetBot.Action = r.action if r.action != null else idle_for(r.s.local.player)
 		if r.action != null and not r.action.aiming:
 			r.action.mouse = r.s.local.player.sim_position
@@ -1368,6 +1377,55 @@ func _check_trickle_client() -> void:
 	check(m.player.vitals.life == Vitals.Life.DEAD and t <= Config.DOWN_TICKS + Config.NET_HOST_STEPS_AFTER_TICKS + 2,
 		"a client trickling a frame every 20 ticks died %d host ticks after going down (down time %d + the host's wait %d; host steps %d)" % [
 		t, Config.DOWN_TICKS, Config.NET_HOST_STEPS_AFTER_TICKS, m.host_steps])
+	_free_rig(r)
+
+
+## Audit 12-11 #14: the host stands still for `n` ticks of real time (a long frame) while the clients tick on; Godot then runs at most 8 of the
+## lost physics ticks back to back (the first measures the whole stall, the others none), and only after them the clients' packets come.
+func _stall(r: Rig, n: int) -> void:
+	r.stall = 1
+	_tick(r, n)
+	r.stall = 2
+	for k: int in mini(n, 8):
+		r.host_elapsed = float(n) if k == 0 else 0.0
+		_tick(r)
+	r.stall = 0
+
+
+## Audit 12-11 #14: after a host stall a client that keeps swinging is back at its usual input delay within a second (its unacknowledged
+## frames): the time the stall lost counts for its timed frames too (NetMember.clock_lost), where before every stall added its lost ticks to
+## the delay for as long as the player kept a timer running. The rule that saved-up frames never run a timer faster than real time holds: a
+## dashing client is not stepped by the host through a stall.
+func _check_host_stall_swinging() -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = 2
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", spot(r))
+	var m: NetMember = hm(r, c)
+	_tick(r, 20)
+	c.action = swing_at(m.player.sim_position + Vector2(24, 0))
+	_tick(r, 60)
+	var usual: int = c.s.client.prediction.pending.size()
+	for n: int in [18, 42]:
+		_stall(r, n)
+		_tick(r, 60)
+		var after: int = c.s.client.prediction.pending.size()
+		check(after <= usual + 3, "a %d ms host stall while swinging: %d unacknowledged frames a second later (%d before)" % [
+			n * 1000 / Config.NET_TICK_RATE, after, usual])
+	c.action = null
+	_tick(r, 120)
+	var steps: int = m.host_steps
+	var dash: NetBot.Action = NetBot.Action.new()
+	dash.dir = Vector2i(0, 1)
+	dash.dash = true
+	c.action = dash
+	_tick(r)
+	c.action = null
+	_tick(r, 2)
+	_stall(r, 42)
+	_tick(r, 60)
+	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
+	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
 	_free_rig(r)
 
 
