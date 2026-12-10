@@ -905,6 +905,24 @@ func _check_main() -> void:
 	main._show_boss_bar()
 	check(main.hud.boss_warded, "on a pool the bar is dulled")
 	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
+	# Audit 2: no workbench on the saint's feet nor on its home (offline Main passes them with the other bodies; it keeps off its map's data).
+	f.frozen = true
+	var stood: Vector2 = p.sim_position
+	var dd: WorldData = main.current_world().data
+	var cases: Array = [[f.sim.home + Vector2(0, 40), f.sim.home + Vector2(0, 40), "its feet"], [f.sim.home + Vector2(-64, 0), f.sim.home, "its home"]]
+	for cs: Array in cases:
+		var stand: Vector2 = cs[0]
+		var aim: Vector2 = cs[1]
+		f.sim.pos = stand
+		var on: Vector2i = Aim.feet_cell(aim)
+		p.teleport(Arena.spawn_feet(on + Vector2i(1, 1)))
+		var bench: int = B.hold(p, &"workbench")
+		main._on_place_requested(bench, on)
+		check(bench < p.inventory.hotbar_size and dd.get_value(WorldData.Layer.PLACEABLE, on) == WorldData.PLACEABLE_NONE
+			and p.inventory.count_of(&"workbench") == 1, "--boss2: no workbench on %s %s" % [cs[2], on])
+	f.sim.pos = f.sim.home
+	p.teleport(stood)
+	f.frozen = false
 	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
 	check(main.spread.active(entrance), "the second entrance spreads")
 	f.hit(99999, p.get_instance_id())

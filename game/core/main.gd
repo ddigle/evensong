@@ -1951,6 +1951,8 @@ func _other_bodies() -> Array[Vector2]:
 		for c: CreatureSim in arenas[current_map].hunted():
 			if c.alive():
 				bodies.append(c.pos)
+		if arenas[current_map].boss != null:
+			bodies.append_array(arenas[current_map].boss.feet())  # audit 2: the saint's (the leader's the rules read off the map too)
 	return bodies
 
 

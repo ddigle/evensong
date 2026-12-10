@@ -1210,6 +1210,7 @@ func _check_audit2() -> void:
 	_check_rewake_feel()
 	_check_relic_spot()
 	_check_adds_outside()
+	_check_nothing_on_boss()
 
 
 ## Audit 2: feet walked flush to the room's south wall stop on its floor's bottom edge (the tile line): they stand in its room (the middle of
@@ -1349,3 +1350,40 @@ func _check_adds_outside() -> void:
 		check_eq(a.heretics.size(), roundi(Config.BOSS["phase2_adds"]), "adds outside %s: it calls its heretics" % off)
 		for h: HereticSim in a.heretics:
 			check(f.room.holds(h.pos) and Movement.can_stand(d, h.pos), "adds outside %s: in its room where they can stand" % off)
+
+
+## Audit 2: nothing that blocks goes on a living boss's feet (its attacks start at its body point, inside the piece: none would land) nor on its
+## home feet (a reset puts it back there). The shared rules read the map's fight (WorldData.boss_fight): the bodies list stays empty here, as a
+## session host's (SessionHost.bodies_but: players, heretics, creatures) would leave it. Dead: allowed.
+func _check_nothing_on_boss() -> void:
+	var d: WorldData = open_dungeon()
+	d.progress = WorldProgress.new()
+	var a: Arena = fight_on(d, test_room())
+	var f: BossFight = a.boss
+	var none: Array[Vector2] = []
+	var p: Player = player(d, "paladin", near_home(a, Vector2(0, 16)))
+	wake_frozen(a, [p] as Array[Player])
+	for where: String in ["feet", "home"]:
+		if where == "home":
+			f.sim.pos = f.sim.home + Vector2(-64, 0)
+		var at: Vector2 = f.sim.home if where == "home" else f.sim.pos
+		var c: Vector2i = Aim.feet_cell(at)
+		p.teleport(Arena.spawn_feet(c + Vector2i(1, 1)))  # in reach, clear of the bench's row and the wall's face
+		var inv: Inventory = Inventory.new()
+		inv.add(&"workbench", 1)
+		inv.add(Building.STONE_WALL, 9)
+		check_eq(WorldItems.place(d, p.sim_position, inv, 0, c, none).why, WorldItems.WHY_BODY, "on boss %s: no workbench" % where)
+		check_eq(Building.refusal(d, p.sim_position, Building.STONE_WALL, c, 9, none), WorldItems.WHY_BODY, "on boss %s: no stone wall" % where)
+		# An open door in the way: it does not close on it.
+		d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
+		check_eq(Building.toggle_door(d, p.sim_position, c, none).why, Building.WHY_DOORWAY, "on boss %s: the door does not close" % where)
+		d.set_value(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_NONE, 0))
+	f.sim.pos = f.sim.home
+	f.hit(f.sim.hp_max, p.get_instance_id())
+	check(not f.sim.alive(), "on boss: dead")
+	var c2: Vector2i = Aim.feet_cell(f.sim.pos)
+	p.teleport(Arena.spawn_feet(c2 + Vector2i(1, 1)))
+	var inv2: Inventory = Inventory.new()
+	inv2.add(&"workbench", 1)
+	var o2: WorldItems.Outcome = WorldItems.place(d, p.sim_position, inv2, 0, c2, none)
+	check(o2.ok(), "on boss: dead, the workbench goes down where it lies (%s)" % o2.why)

@@ -506,6 +506,24 @@ func defeated() -> bool:
 	return sim != null and not sim.alive()
 
 
+## Audit 2: the feet a blocking piece, a station or a closing door may not cover while it lives (asleep too): where it stands and its home (a
+## reset puts it back there). Inside a piece its attacks, which start at its body point, would land on nobody. Dead or no room: none.
+func feet() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if sim != null and sim.alive():
+		out.append(sim.pos)
+		out.append(sim.home)
+	return out
+
+
+## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: the leader's on a session host, offline and a client's mirror; the saint
+## keeps off its map's data, so offline Main passes its feet with the other bodies). WorldItems.place, Building.refusal and the doorway's rule
+## read it, so every caller's bodies count it.
+static func feet_on(data: WorldData) -> Array[Vector2]:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f.feet() if f != null else [] as Array[Vector2]
+
+
 func _block_standing() -> void:
 	for p: Pillar in pillars:
 		if p.blocks():
