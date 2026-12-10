@@ -1345,7 +1345,9 @@ static func load_from(path: String) -> Saved:
 
 # --- putting the saved sims back (after the caller set its sims up on the loaded maps) ---------------------------------------
 
-## Arena `a` (set up on the loaded map) takes its saved state, then the map empties (the class comment's rule).
+## Arena `a` (set up on the loaded map) takes its saved state, then the map empties (the class comment's rule). A heretic in the altar's light
+## (the world was saved while the altar was carried, its light off, and the file has it put back) walks out of it, like one that a raised
+## altar's wider light reaches (HereticSim.lit_out, Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT); it could not take a step there.
 static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	if a == null or rec == null:
 		return
@@ -1378,6 +1380,26 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 		a.heretics.append(h)
 	a.occupied = true
 	a.idle_tick()  # on_emptied: nobody is there (targets, an attack under way, the air, the spawn timer)
+	if Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT and not Config.HERETIC_ENTERS_LIGHT:
+		for h: HereticSim in a.heretics:
+			if h.alive() and not Combat.box_outside_light(a.data, a.safe, h.pos):
+				h.pos = _beside_altar(a.data, h.pos)
+				h.lit_out = true
+
+
+## `feet`, or when the altar put back stands on them the nearest free tile around it (from inside its tiles there is no way out).
+static func _beside_altar(data: WorldData, feet: Vector2) -> Vector2:
+	var tiles: Rect2i = data.altar_rect
+	if not Rect2(tiles.position * Config.TILE, tiles.size * Config.TILE).intersects(Movement.feet_box(feet)):
+		return feet
+	var best: Vector2 = feet
+	var around: Rect2i = tiles.grow(1)
+	for y: int in range(around.position.y, around.end.y):
+		for x: int in range(around.position.x, around.end.x):
+			var at: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if Movement.can_stand(data, at) and (best == feet or at.distance_squared_to(feet) < best.distance_squared_to(feet)):
+				best = at
+	return best
 
 
 ## The herd (set up on the loaded surface: its first fill is replaced) takes its saved state. A snare's hold and a poison's thrower were

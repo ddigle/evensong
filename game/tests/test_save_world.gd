@@ -816,6 +816,12 @@ func _check_carried_altar() -> void:
 	var home: Rect2i = s.altar_rect
 	Rig.put(s, AltarMove.pickup_edits(s))
 	check(not s.altar_rect.has_area(), "the rig's altar is carried")
+	# No light now: heretics came in, one to 72 px from the altar's place, one onto it.
+	var surface: Arena = r.arenas[Config.MAP_SURFACE]
+	surface.sync_world()
+	var inside: Array[int] = []
+	for off: Vector2 in [Vector2(72, 0), Vector2(0, 6)] as Array[Vector2]:
+		inside.append(surface.spawn_heretic(AltarMove.centre_px(home) + off).id)
 	var hash_carried: String = s.content_hash()
 	var saved: WorldSave.Saved = WorldSave.read(r.capture())
 	if not check(saved.ok(), "a world with its altar carried saves: %s" % saved.error):
@@ -825,6 +831,16 @@ func _check_carried_altar() -> void:
 	check_ne(saved.hashes[Config.MAP_SURFACE], hash_carried, "the saved hash is the world with its altar")
 	check_eq(saved.maps[Config.MAP_SURFACE].content_hash(), saved.hashes[Config.MAP_SURFACE], "and the loaded one has it")
 	check(not s.altar_rect.has_area() and s.content_hash() == hash_carried, "the live world still has it carried")
+	# Opened, the altar's light is back over them: they walk out of it, as when a raised altar's wider light reaches one.
+	var b: Rig = Rig.loaded(saved)
+	var back: Arena = b.arenas[Config.MAP_SURFACE]
+	b.step(300)
+	for h: HereticSim in back.heretics:
+		if inside.has(h.id):
+			inside.erase(h.id)
+			check(Combat.box_outside_light(back.data, back.safe, h.pos) and not h.lit_out, "heretic %d is out of the light (%d px from the altar)" % [
+				h.id, roundi(h.pos.distance_to(AltarMove.centre_px(home)))])
+	check(inside.is_empty(), "both heretics came back")
 
 
 ## Saving changes no generated world (the golden hashes) and reads none differently.
