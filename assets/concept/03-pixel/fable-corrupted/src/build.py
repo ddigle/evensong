@@ -8,7 +8,8 @@
 
 실행: uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py [--copy]
 배치는 이단 5종 시트(fable-heretics)와 같다: 줄 = 남·동·북(서 = 동 반전), 32칸(발 y 31), 공격은 64칸(32칸 그림을 (16, 16)에, 발 y 47).
-움직임 중 몸이 바뀌면 안 되는 곳(뿌리 입의 흔들기·공격·피격, 팽창체의 부풀기, 쉬는 숨)은 생성하지 않고 첫 그림의 픽셀을 옮겨 만든다.
+움직임 중 몸이 바뀌면 안 되는 곳(사냥개의 달리기·공격·피격, 뿌리 입의 흔들기·공격·피격, 팽창체의 부풀기·피격, 쉬는 숨)은 생성하지 않고 그림 하나의 픽셀을
+옮겨 만든다(사냥개 동쪽은 hound_parts.py). measure()가 시트에서 다시 잰다(measure_f01.txt).
 대조 그림의 바닥은 fable-dungeon2의 타일이므로 그쪽 build.py --copy를 먼저 돌린다.
 """
 import json, shutil, sys
@@ -16,6 +17,9 @@ from pathlib import Path
 from PIL import Image
 
 SRC = Path(__file__).resolve().parent
+sys.path.insert(0, str(SRC))
+import hound_parts as hp  # noqa: E402
+
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "corrupted"
@@ -172,6 +176,26 @@ def inflate(im, n, y0, y1, mid, xl, xr):
     return out
 
 
+def row0(kind, face):
+    """The working canvas' row of the 32 cell's row 0 (to_cell puts the ground on the cell's last row)."""
+    return ground(kind, face) - 32
+
+
+def bands(im, top, cuts):
+    """The picture cut into bands of rows, each moved by whole pixels: cuts = [(last row in the 32 cell, dx, dy), ...] from the top, the rest
+    stays. An upper band lies over the lower ones. top = row0()."""
+    parts, y = [], 0
+    for last, dx, dy in cuts + [(63 - top, 0, 0)]:
+        band = Image.new("RGBA", im.size)
+        band.paste(im.crop((0, y, 64, top + last + 1)), (0, y))
+        parts.append(moved(band, dx, dy))
+        y = top + last + 1
+    out = Image.new("RGBA", im.size)
+    for b in reversed(parts):
+        out.alpha_composite(b)
+    return out
+
+
 def breath(base, frac):
     """The heretics' idle: the head and shoulders 1 px down on columns 2-3."""
     b = base.getbbox()
@@ -182,9 +206,10 @@ def breath(base, frac):
     return [base, base, low, low]
 
 
-# ---- hound: skeleton-v3 clips (the face, the mane and the tail hold from frame to frame)
+# ---- hound: one body per view (head, mane with its spikes, trunk), moved by whole pixels; only the legs and the tail differ from column to
+# column. East = letter grids (hound_parts.py); south and north = the first gallop frame or the standing picture, with the clips' hind parts.
 def hound_spikes(im, face):
-    """Bone spikes out of the mane: they sit on the mane's own outline / dark pixels, so they move with the body."""
+    """Bone spikes out of the mane: on a generated frame (the death) and on the pictures the bodies are cut from."""
     mane, bone, dark = hexc("#4a3550"), hexc("#efe8d6") + (255,), hexc("#a39c8c") + (255,)
     out = im.copy()
     px, po = im.load(), out.load()
@@ -206,27 +231,108 @@ def hound_spikes(im, face):
     return out
 
 
-def hound(anim, face):
+def put(out, piece, face, dx=0, dy=0):
+    """A letter piece of hound_parts, (x, y, rows) in the 32 cell, onto the working canvas."""
+    for y, r in enumerate(piece[2], piece[1] + row0("hound", face) + dy):
+        for x, c in enumerate(r, piece[0] + M + dx):
+            if c != ".":
+                out.putpixel((x, y), hexc(hp.PAL[c]) + (255,))
+
+
+def hound_rest(face):
     base = rest("hound", face)
+    if face != "east":
+        return hound_spikes(base, face)
+    put(base, hp.REST_SPIKES_E, face)
+    return base
+
+
+def hound_east(legs, dx=0, dy=0, tail=0, jaw=False):
+    """The gallop's body at (dx, dy) on a set of legs; the tail's outer half `tail` px lower."""
+    out = Image.new("RGBA", (64, 64))
+    x, y, rows = hp.TAIL_E
+    put(out, (x, y + tail, [r[:4] for r in rows]), "east", dx, dy)
+    put(out, (x + 4, y, [r[4:] for r in rows]), "east", dx, dy)
+    put(out, (1, 26, legs), "east", dx, dy)
+    put(out, hp.BODY_E, "east", dx, dy)
+    if jaw:
+        put(out, hp.JAW_E, "east", dx, dy)
+    return out
+
+
+def hound_crouch(i, dx, tail):
+    """The same body with its rump, loin and front at their own heights, on folded legs that stay on the ground."""
+    (rump, loin, front), legs = hp.CROUCH_E[i]
+    out = Image.new("RGBA", (64, 64))
+    body = hound_east([], 0, 0, tail)
+    put(out, (1, 26, legs), "east", dx)
+    for x0, x1, dy in ((0, hp.CUTS_E[0], rump), (hp.CUTS_E[0], hp.CUTS_E[1], loin), (hp.CUTS_E[1], 48, front)):
+        out.alpha_composite(body.crop((M + x0, 0, M + x1, 60)), (M + x0 + dx, dy))
+    return out
+
+
+def on_body(body, frame, face, last, dy, tail=0):
+    """The body's rows down to `last` (32 cell) moved by dy; under them the generated frame (its columns left of `tail` from two rows higher)."""
+    top = row0("hound", face)
+    cut = top + last + 1
+    out = Image.new("RGBA", (64, 64))
+    out.alpha_composite(frame.crop((0, cut + dy, 64, 64)), (0, cut + dy))
+    if tail:
+        out.alpha_composite(frame.crop((0, cut + dy - 2, M + tail, cut + dy)), (0, cut + dy - 2))
+    out.alpha_composite(moved(body.crop((0, 0, 64, cut)).crop((0, 0, 64, 64)), 0, dy))  # padded to the canvas
+    return out
+
+
+def hound(anim, face):
+    base, top = hound_rest(face), row0("hound", face)
     if anim == "idle":
-        seq = breath(base, 0.6)
-    elif anim == "attack":  # crouch 1-2, held 3-4, leap 5, bite 6 (key), land 7-8
-        f = frames("hound", "attack", face)
-        if face == "south":  # the leap looked up and lost its eyes: the standing head in its place
-            f[4].paste(CLEAR, (9 + M, 3 + M, 23 + M, 13 + M))
-            f[4].alpha_composite(base.crop((10 + M, 5 + M, 22 + M, 18 + M)), (10 + M, 2 + M))
-        elif face == "north":  # the leap's ears were cut flat: the standing figure, raised
-            f[4] = moved(base, 0, -3)
-        seq = [base] + f
-    elif anim == "hurt":
-        f = frames("hound", "hurt", face)
-        seq = [f[1], f[0], f[0], f[1], f[2], base]
-    else:
-        seq = frames("hound", anim, face)
-    return [hound_spikes(s, face) for s in seq]
+        return breath(base, 0.6)
+    if anim == "death":
+        return [hound_spikes(s, face) for s in frames("hound", anim, face)]
+    if anim == "hurt":  # the head and the mane thrown back and down, the feet stay
+        side, far, neck = {"south": (-1, 2, 21), "east": (-1, 3, 20), "north": (1, 2, 18)}[face]
+        return [bands(base, top, [(neck, side * d, dy), (neck + 1, side * max(0, d - 1), 0), (neck + 2, side * max(0, d - 2), 0)])
+                for d, dy in ((1, 0), (far, 1), (far, 1), (far - 1, 1), (0, 1))] + [base]
+    f = frames("hound", anim, face)
+    if face == "east":
+        if anim == "walk":
+            return [hound_east(hp.LEGS_E[i], 0, hp.GALLOP_DY[i], hp.TAIL_DY[i]) for i in range(6)]
+        # crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7-8
+        return [base, hound_crouch(0, -1, 0), hound_crouch(1, -2, -1), hound_crouch(2, -3, -1), hound_crouch(2, -2, -2),
+                hound_east(hp.LEGS_E[0], 1, -5, -1), hound_east(hp.LEGS_E[1], 3, 0, 0, True), hound_east(hp.STAND_E, 1, 1), base]
+    if face == "south":
+        walk = frames("hound", "walk", face)[0].crop((0, 0, M + 21, top + 27))  # its own tail is cut off at x 21
+
+        def run(i, dy, tail, jaw=False):  # tail None: the standing picture's, as in the attack's other columns
+            g = Image.new("RGBA", (64, 64))
+            if tail is None:
+                g.alpha_composite(base.crop((M + 20, top + 20, M + 25, top + 25)), (M + 20, top + 20 + dy))
+            else:
+                put(g, hp.TAIL_S, face, 0, dy + tail)
+            put(g, (10, 27, hp.LEGS_S[i]), face, 0, dy)
+            g.alpha_composite(walk, (0, dy))
+            if jaw:
+                put(g, hp.JAW_S, face, 0, dy)
+            return g
+        if anim == "walk":
+            return [run(i, dy, hp.TAIL_DY[i]) for i, dy in enumerate(hp.GALLOP_DY_S)]
+        head = base.crop((M + 10, 0, M + 22, top + 22))
+        seq = []
+        for g, dy in zip(f, (3, 4, 5, 5)):  # the crouch: the standing head on the clip's body
+            g.paste(CLEAR, (0, 0, M + 22, top + 22 + dy))
+            g.alpha_composite(head, (M + 10, dy))
+            seq.append(g)
+        return [base] + seq + [moved(base, 0, -3), run(1, 1, None, True), run(1, 1, None), base]
+    if anim == "walk":
+        body = hound_spikes(f[0], face)
+        return [on_body(body, g, face, 23, dy, 11) for g, dy in zip(f, (0, 0, 1, 2, 0, 1))]
+    seq = [on_body(base, g, face, 18, dy) for g, dy in zip(f, (1, 3, 5, 5))]
+    return [base] + seq + [moved(base, 0, -3), bands(base, top, [(18, 0, 2)]), bands(base, top, [(18, 0, 1)]), base]
 
 
-# ---- bloated: walk, hurt = skeleton-v3 templates; swell = script; death = v3 "deflate" (the burst itself is fx burst)
+# ---- bloated: walk = skeleton-v3 template; swell, hurt = script; death = v3 "deflate" (the burst itself is fx burst)
+# the last rows (32 cell) of the head and of the belly: the hurt throws them back by whole pixels, the generated one redrew the body turning away
+FLESH = {"south": (16, 24, -1), "east": (16, 24, -1), "north": (13, 22, 1)}  # and the side it goes to
 # rows that swell, the row that repeats, the two columns that repeat (beside the sores)
 SWELL = {f: tuple(v + M for v in t) for f, t in {"south": (12, 21, 14, 11, 20), "east": (11, 20, 13, 12, 18), "north": (9, 18, 14, 13, 18)}.items()}
 FLASH = {"#8ea64c": "#b4bf6e", "#b4bf6e": "#dce87a", "#6f8f3a": "#8ea64c", "#8a5fb0": "#b493cf"}
@@ -248,12 +354,16 @@ def bloated(anim, face):
             for k, (dx, dy) in {5: (2, 1), 6: (2, 2)}.items():
                 f[k].alpha_composite(head, (11 + M + dx, 6 + M + dy))
         return [f[k] for k in {"south": [5, 6, 7, 7, 8, 8, 8], "east": [3, 5, 6, 7, 8, 8, 8], "north": [4, 5, 6, 7, 8, 8, 8]}[face]]
+    if anim == "hurt":
+        neck, belt, side = FLESH[face]
+        return [bands(base, row0("bloated", face), [(neck, side * h, dy), (belt, side * b, 0), (belt + 1, side * (b // 2), 0)])
+                for h, dy, b in ((2, 0, 1), (4, 1, 3), (3, 1, 2), (1, 1, 1), (-1, 0, -1))] + [base]
     return frames("bloated", anim, face)
 
 
 # ---- root maw: only the death is generated motion. Bulb = rows up to BULB, the stalk leans under it, the roots never move.
 BULB = {"south": 18 + M, "east": 17 + M, "north": 17 + M}
-PUFF = {f: tuple(v + M for v in t) for f, t in {"south": (6, 17, 14, 11, 19), "east": (5, 16, 9, 12, 14), "north": (5, 16, 10, 13, 18)}.items()}
+PUFF = {f: tuple(v + M for v in t) for f, t in {"south": (6, 17, 14, 13, 17), "east": (5, 16, 9, 12, 14), "north": (5, 16, 10, 13, 18)}.items()}
 BACK = {"south": (0, -1), "east": (-1, 0), "north": (0, 1)}  # away from where it aims
 
 
@@ -269,7 +379,53 @@ def throat(im):
     return out
 
 
-def maw(face, dx=0, dy=0, swell=0, mouth="rest"):
+# from behind the mouth never shows, so its lips fold back: its teeth come up behind the bulb's upper edge and fan out, the throat's light
+# between them, and the bulb's rim catches it. (x, y in the 32 cell for a bulb at rest, rows); the bulb lies over them.
+LIPS = {"k": "#19100f", "P": "#a87098", "i": "#a9c04e", "J": "#dce87a", "g": "#6f8f3a", "b": "#a39c8c", "c": "#d8d2c0"}
+FAN = {"bud": (7, 5, [".......kkkk.......",
+                      "...kk.kckkck.kk...",
+                      "..kckgkckkckgkck..",
+                      "..kcckiccccikcck..",
+                      "...kbkiiJJiikbk...",
+                      "....kPiiiiiiPk...."]),
+       "open": (4, 3, ["...........kk...........",
+                       "......kk..kcck..kk......",
+                       ".....kcckgkcckgkcck.....",
+                       "..kk.kcckikcckikcck.kk..",
+                       ".kcckgkccikcckicckgkcck.",
+                       ".kccckikbciJJicbkikccck.",
+                       "..kbcckiiiJJJJiiikccbk..",
+                       "...kbbkiJJJJJJJJikbbk...",
+                       "....kPiJJJJJJJJJJiPk....",
+                       "...kPPPiiJJJJJJiiPPPk...",
+                       "...kPPPPPPPPPPPPPPPPk..."]),
+       "spit": (3, 3, ["...........J..J...........",
+                       "......kk..JJ..JJ..kk......",
+                       "..kk..kck..JJJJ..kck..kk..",
+                       ".kcckkkcckiJJJJikcckkkcck.",
+                       "..kbcckkbciJJJJicbkkccbk..",
+                       "....kbbkiiJJJJJJiikbbk....",
+                       "......kPiiJJJJJJiiPk......",
+                       ".....kPPPiiiiiiiiPPPk....."])}
+RIM = {"dim": ("#6f8f3a", None), "lit": ("#a9c04e", "#6f8f3a"), "bright": ("#dce87a", "#a9c04e")}
+
+
+def lit_rim(bulb, rim):
+    """The light over the bulb's upper edge: its outline there and, when strong, the pixels under it."""
+    edge, under = RIM[rim]
+    out = bulb.copy()
+    px, po = bulb.load(), out.load()
+    b = bulb.getbbox()
+    upper = [(x, y) for y in range(b[1], (b[1] + b[3]) // 2 - 1) for x in range(b[0], b[2]) if px[x, y][3]]
+    line = {(x, y) for x, y in upper if not px[x, y - 1][3] or not px[x - 1, y][3] or not px[x + 1, y][3]}
+    for x, y in line:
+        po[x, y] = hexc(edge) + (255,)
+        if under and (x, y + 1) not in line and px[x, y + 1][3]:
+            po[x, y + 1] = hexc(under) + (255,)
+    return out
+
+
+def maw(face, dx=0, dy=0, swell=0, mouth="rest", fan=None, rim=None):
     """The plant with its bulb moved by (dx, dy). mouth: rest / closed / open (the generated attack's mouth on the same bulb; the
     back view never shows one)."""
     base, b = rest("root", face), BULB[face]
@@ -283,6 +439,17 @@ def maw(face, dx=0, dy=0, swell=0, mouth="rest"):
     bulb.alpha_composite(remap(src, RECOLOUR_BULB).crop((0, 0, 64, b + 1)))
     if swell:
         bulb = inflate(bulb, swell, *PUFF[face])
+    if rim:
+        bulb = lit_rim(bulb, rim)
+    if fan:
+        x0, y0, rows = FAN[fan]
+        back = Image.new("RGBA", (64, 64))
+        for y, r in enumerate(rows, y0 + row0("root", face) - (swell + 1) // 2):
+            for x, c in enumerate(r, x0 + M):
+                if c != ".":
+                    back.putpixel((x, y), hexc(LIPS[c]) + (255,))
+        back.alpha_composite(bulb)
+        bulb = back
     out = Image.new("RGBA", (64, 64))
     for y in range(b + 1, 64):  # the stalk leans: the full shift right under the bulb, none from the fifth row down
         out.paste(base.crop((0, y, 64, y + 1)), (round(dx * max(0.0, 1 - (y - b - 1) / 4)), y))
@@ -299,6 +466,10 @@ def root(anim, face):
         return [maw(face, d) for d in (0, 1, 0, -1)]
     if anim == "walk":  # it never walks: the same sway in six columns, so a shared walk index never runs out
         return [maw(face, d) for d in (0, 1, 1, 0, -1, -1)]
+    if anim == "attack" and face == "north":  # the same beats from behind: the teeth fan out 2-4, the rim flickers in the hold
+        return [maw(face), maw(face, 0, 1, 0, rim="dim"), maw(face, 0, 2, 1, fan="bud", rim="lit"),
+                maw(face, 1, 2, 2, fan="open", rim="bright"), maw(face, -1, 2, 2, fan="open", rim="lit"),
+                maw(face, 0, -2, fan="spit", rim="bright"), maw(face, 0, -2, fan="bud", rim="lit"), maw(face, 0, -1, rim="dim"), maw(face)]
     if anim == "attack":  # lean back 1, swell 2, held 3-4 (shaking), spit 5 (key), 6, back to rest 7-8
         return [maw(face), maw(face, bx, by, 0, "closed"), maw(face, 2 * bx, 2 * by, 1, "closed"),
                 maw(face, 2 * bx + ax, 2 * by + ay, 2, "closed"), maw(face, 2 * bx - ax, 2 * by - ay, 2, "closed"),
@@ -376,6 +547,70 @@ def report(kind, anim, rows):
     for face, r in zip(FACES, rows):
         n0 = sum(p[3] > 0 for p in rest(kind, face).get_flattened_data())
         print(f"  {kind:8}{anim:7}{face:6}", " ".join(f"{100 * sum(p[3] > 0 for p in f.get_flattened_data()) // n0:4}%" for f in r))
+
+
+# ---- measure: the pieces that must not change, as boxes (x0, y0, x1, y1) of the 32 cell in the sheet's own column 0 of idle or walk
+PIECES = {("hound", "south"): {"head": ("idle", (10, 9, 22, 20))},
+          ("hound", "east"): {"head": ("idle", (20, 9, 28, 19)), "spikes+mane": ("walk", (14, 11, 23, 24)), "trunk": ("walk", (8, 21, 22, 25))},
+          ("hound", "north"): {"head+spikes": ("idle", (10, 7, 23, 19))},
+          ("bloated", "south"): {"head": ("idle", (11, 10, 20, 17)), "belly": ("idle", (11, 18, 20, 25))},
+          ("bloated", "east"): {"head": ("idle", (9, 9, 22, 17)), "belly": ("idle", (19, 18, 24, 24))},
+          ("bloated", "north"): {"head": ("idle", (10, 8, 22, 14)), "back": ("idle", (11, 15, 20, 22))},
+          ("root", "south"): {"bulb": ("idle", (8, 8, 24, 21)), "roots": ("idle", (4, 26, 30, 32))},
+          ("root", "east"): {"bulb": ("idle", (8, 8, 24, 20)), "roots": ("idle", (4, 26, 30, 32))},
+          ("root", "north"): {"bulb": ("idle", (8, 8, 24, 20)), "roots": ("idle", (4, 26, 30, 32))}}
+# meant to change: the bloated one swells and flashes, the root's bulb closes its mouth, swells and spits, the crouching hound's trunk bends
+# (rump, loin and front are the same pixels at their own heights), a breath covers the belly's top row
+MEANT = {("hound", "attack"): ("trunk",), ("bloated", "idle"): ("belly", "back"), ("bloated", "attack"): ("head", "belly", "back"),
+         ("root", "attack"): ("bulb",), ("root", "hurt"): ("bulb",)}
+
+
+def measure(folder=OUT):
+    """Per column of walk, idle, hurt and attack: how much of each piece is found unchanged at its best whole-pixel offset, and that offset. Then
+    per attack how many pixels of the silhouette, and how many glowing ones, differ from standing in the second held column. Writes
+    measure_f01.txt; measure(Path(...)) runs on another folder (an older set) and writes nothing."""
+    lines, bad = [], []
+
+    def cell(im, size, i, j):
+        o = (size - 32) // 2
+        c = Image.new("RGBA", (96, 96))
+        c.paste(im.crop((i * size, j * size, (i + 1) * size, (j + 1) * size)), (32 - o, 32 - o))
+        return c
+    for kind in KINDS:
+        sh = {a: Image.open(folder / f"{kind}_f01_{a}.png").convert("RGBA") for a in ("walk", "idle", "hurt", "attack")}
+        for j, face in enumerate(FACES):
+            for name, (ref, box) in PIECES[kind, face].items():
+                px = cell(sh[ref], 32, 0, j).load()
+                piece = {(x + 32, y + 32): px[x + 32, y + 32] for x in range(box[0], box[2]) for y in range(box[1], box[3]) if px[x + 32, y + 32][3]}
+                for a, im in sh.items():
+                    size, got = ANIMS[a][1], []
+                    if ref == "walk" and a in ("idle", "hurt"):
+                        continue  # another pose: the standing body
+                    for i in range(im.width // size):
+                        q = cell(im, size, i, j).load()
+                        got.append(max((sum(q[x + dx, y + dy] == c for (x, y), c in piece.items()), -abs(dx) - abs(dy), dx, dy)
+                                       for dx in range(-7, 8) for dy in range(-7, 10)))
+                    share = [100 * g[0] // len(piece) for g in got]
+                    meant = name in MEANT.get((kind, a), ())
+                    if a == "attack":
+                        check = share[1:KEYS[kind][1][1] + 1] if ref == "walk" else share[:KEYS[kind][1][1] + 1]
+                    else:
+                        check = share
+                    line = f"{kind:8}{face:6}{a:7}{name:12}" + " ".join(f"{s:3}%({g[2]:+},{g[3]:+})" for s, g in zip(share, got)) + (" meant" if meant else "")
+                    lines.append(line)
+                    if not meant and min(check) < 95:
+                        bad.append(line)
+            hold = KEYS[kind][1][1]
+            glow = Image.open(folder / f"{kind}_f01_attack_emissive.png").convert("RGBA")
+            at = [list(cell(im, 64, i, j).get_flattened_data()) for im in (sh["attack"], glow) for i in (0, hold)]
+            shape = sum((p[3] > 0) != (q[3] > 0) for p, q in zip(at[0], at[1]))
+            light = sum(q[3] > 0 and p != q for p, q in zip(at[2], at[3]))
+            lines.append(f"{kind:8}{face:6}warning column {hold}: {shape} px of the silhouette, {light} glowing px differ from standing")
+    if folder == OUT:
+        (OUT / "measure_f01.txt").write_text("\n".join(lines) + "\n", encoding="utf8", newline="\n")
+    print(len(lines), "lines measured,", len(bad), "with a piece under 95%")
+    print("\n".join(bad))
+    return lines
 
 
 # ---- vfx strips: vfx_workbench grids (src/vfx/<name>.png + .json) -> one row
@@ -530,6 +765,7 @@ def copy_game():
 
 if __name__ == "__main__":
     build()
+    measure()
     contact()
     contact_1x()
     gifs()

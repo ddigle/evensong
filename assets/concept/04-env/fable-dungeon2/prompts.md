@@ -21,7 +21,12 @@
 - 팔레트는 `src/ts_*.json`에 있다
 
 build.py: 칸 자리·모서리·문맥이 `tiles_dungeon_v01.json`과 같은지 확인하고, 바닥을 던전 1 밝기로 내린다. 안쪽 변형(바닥 3 + 벽 윗면 2)은 바탕 칸에 직접 찍는다.
-게임이 변형을 바탕만큼 자주 고르므로, 처음 넣은 뼈와 밝은 뿌리는 벽지처럼 되풀이됐다. 그래서 닳은 돌·자갈·흐린 뿌리로 바꿨다.
+
+바닥(손질, 생성 0회): 게임은 바닥 칸 7곳 중 4곳에 바탕 칸을, 변형 셋을 1곳씩 놓는다(`Config.VARIANT_WEIGHT` 0.25). 바탕 칸에 있는 무늬는 무엇이든 16px 격자로 보인다.
+그래서 PixelLab 바탕 칸의 둥근 이음을 버리고 글자 격자(`PLAIN`)로 다시 그렸다: 다진 흙에 반 단계 밝고 어두운 얼룩만 두고, 돌은 변형에만 둔다(깨진 판석 하나 / 작은 돌 셋 / 자갈과 곰팡이, 모두 칸 테두리에 닿지 않는다).
+변형 하나도 15x11 방에 스무 번 남짓 나온다. 첫 판의 뼈와 밝은 뿌리는 벽지처럼 되풀이됐으니, 변형에도 눈에 띄는 색이나 물건은 넣지 않는다.
+벽 칸과 오염 칸의 바닥 부분은 PixelLab이 같은 바탕 칸을 픽셀 그대로 넣은 것이라, 같은 자리의 픽셀을 새 바탕으로 바꿨다(벽 밑 그림자와 밝은 테두리는 그대로). 코드·확률·칸 자리는 그대로다.
+15x11 방을 게임과 같은 해시로 깔고 16px 옆·아래의 자기 자신과 견준 상관: 0.78 / 0.79 → 0.22 / 0.21(1 = 완전한 격자), 명암 표준편차 11.2 → 4.8.
 
 ## 2. 은광맥과 은광석 아이콘 (create_1_direction_object, 16x16, 10회)
 
@@ -34,13 +39,12 @@ o0의 항목은 "a chunk of silver ore: dark warm brown rock, three large gleami
 ## 3. 지상 입구 2 (48x48, seed 1)
 
 - 열림: create_image_pro 10회, job 589874a1-f9d3-4b49-84d5-39faf0199ff3, 후보 25장 중 e17. 레퍼런스는 우리 입구 1(entrance_f01, 외곽선·세밀함·명암만)
-- 봉인: edit_image_pro_flash 5회, job d6857807-2b6f-42c2-89a8-917320a42c82(e17에서). 사슬과 금빛 봉인만 떼어 열린 그림에 얹었다(두 상태의 돌이 같다)
+- 봉인: edit_image_pro_flash 5회, job d6857807-2b6f-42c2-89a8-917320a42c82(e17에서). 금빛 봉인만 떼어 열린 그림에 얹었다(두 상태의 돌이 같다). 사슬은 build.py가 그린다(손질, 생성 0회): 편집 결과의 사슬은 1px 회색이라 1배에서 보이지 않아서, 굵기 2px 고리(앞 고리 4x4 + 옆 고리)를 어두운 외곽선과 함께 기둥의 꺾쇠에서 봉인까지 넷 그렸다. 열리면 꺾쇠만 남는다. 빛 마스크는 봉인만
 - 열림 프롬프트: "A dark stone archway entrance to a corrupted underground cave for a pixel art game, seen straight from the front in a three-quarter top-down view: a heavy pointed arch of rough warm grey-brown stone blocks set into the ground, overgrown with thick twisted bruise-violet roots climbing both sides and curling over the top, patches of sickly olive mould, worn stone steps going down into pitch darkness inside the arch. Two bone-white tusks flank the bottom. The opening is empty and completely dark. Symmetric, square-on to the viewer, not rotated, not isometric. Grim and menacing, no letters, no crosses, no symbols. Thick dark-brown outline, chunky clustered shading, few colours. Use the reference only for its outline, size and shading; make a different arch."
 - 봉인 프롬프트: "Seal the dark opening of the arch: two heavy iron chains cross the opening from the upper corners to the lower corners in an X, and where they meet hangs one round golden glowing seal disc with a plain bright centre, no letters and no cross on it. The stone arch, the roots and the steps stay exactly as they are."
 - 바닥 흔적(`entrance2_debris`)은 build.py가 만든다(입구 1의 것과 같은 96x40, 같은 자리)
 
 ## 4. 남은 흠
 
-- 변형이 없는 곳에서는 바닥의 둥근 이음 무늬가 되풀이돼 보인다
-- 봉인의 사슬이 가늘어 1배에서는 금빛 봉인으로 읽힌다
+- 바닥이 전보다 차분하다(판석 바닥이 아니라 돌이 박힌 흙바닥). 변형 자리가 셋뿐이라 같은 돌이 나란히 놓이는 곳이 있다(자리를 늘리려면 `DUNGEON_VARIANT_CORNERS`를 바꿔야 한다)
 - 오염 바닥의 잎맥 무늬는 넓게 깔면 되풀이가 보인다(한 곳에 열 칸 안팎이 알맞다)

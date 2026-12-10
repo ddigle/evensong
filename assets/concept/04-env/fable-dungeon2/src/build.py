@@ -60,26 +60,69 @@ def near(px, x, y, box):
             yield X, Y
 
 
-def darken(img):
-    """Floor pixels (the two light colours and the joints within two pixels of them, tile by tile) by FLOOR, the rest by WALL."""
+def between(px, x, y, box):
+    """The light floor colour on both sides of (x, y) in its row or column, at most two pixels away (the tile's border counts as one), or None."""
+    for dx, dy in ((1, 0), (0, 1)):
+        found = []
+        for sign in (1, -1):
+            hit = None
+            for k in (1, 2):
+                X, Y = x + sign * k * dx, y + sign * k * dy
+                if not (box[0] <= X < box[2] and box[1] <= Y < box[3]):
+                    hit = "border"
+                    break
+                if px[X, Y][:3] in LIGHT:
+                    hit = px[X, Y][:3]
+                    break
+            found.append(hit)
+        light = [c for c in found if c and c != "border"]
+        if all(found) and light:
+            return light[0]
+    return None
+
+
+def darken(img, plain=None):
+    """Floor pixels (the two light colours and the joints within two pixels of them, tile by tile) by FLOOR, the rest by WALL.
+    plain: the new plain floor; PixelLab's own (generated at (32, 32)) lies pixel for pixel in the floor part of every wall and patch tile,
+    so it is swapped there too and the shadow lines and rims at the walls stay."""
     out = img.copy()
     px, po = img.load(), out.load()
+    old = load("ts_cave2.png").crop((32, 32, 48, 48))
     for ty in range(0, img.height, T):
         for tx in range(0, img.width, T):
             box = (tx, ty, tx + T, ty + T)
             floor = {(x, y) for y in range(ty, ty + T) for x in range(tx, tx + T) if px[x, y][:3] in LIGHT}
             for _ in range(2):
                 floor |= {q for p in floor for q in near(px, *p, box) if px[q][:3] in FLOOR}
+            edge = set(floor) if plain else set()
+            while edge:  # the old floor's joints that run on to the wall
+                edge = {q for p in edge for q in near(px, *p, box) if q not in floor and px[q][:3] == old.getpixel((q[0] - tx, q[1] - ty))[:3]}
+                floor |= edge
             for y in range(ty, ty + T):
                 for x in range(tx, tx + T):
-                    m = FLOOR if (x, y) in floor else WALL
                     c = px[x, y][:3]
-                    po[x, y] = m.get(c, c) + (255,)
+                    if (x, y) in floor and plain and c == old.getpixel((x - tx, y - ty))[:3]:
+                        po[x, y] = plain.getpixel((x - tx, y - ty))
+                    elif plain and c in WALL and (rim := between(px, x, y, box)):  # an old joint's end in the light rim
+                        po[x, y] = FLOOR[rim] + (255,)
+                    else:
+                        po[x, y] = (FLOOR if (x, y) in floor else WALL).get(c, c) + (255,)
     return out
 
 
+def letters(rows, base=None):
+    """A 16x16 letter grid (VAR_COL) as a tile; '.' keeps the base tile's pixel."""
+    t = base.copy() if base else Image.new("RGBA", (T, T))
+    for y, r in enumerate(rows):
+        assert len(r) == T, (y, r)
+        for x, c in enumerate(r):
+            if c != ".":
+                t.putpixel((x, y), hexc(VAR_COL[c]) + (255,))
+    return t
+
+
 def tiles():
-    img = darken(load("ts_cave2.png"))
+    img = darken(load("ts_cave2.png"), letters(PLAIN))
     meta = json.loads((SRC / "ts_cave2.json").read_text(encoding="utf8"))
     old = json.loads(OLD_JSON.read_text(encoding="utf8"))
 
@@ -98,20 +141,26 @@ def write_json(name, meta):
     (OUT / name).write_text(json.dumps({"tileset_data": {"tiles": rows}}, ensure_ascii=False, indent=1) + "\n", encoding="utf8", newline="\n")
 
 
-# ---- inner variants: the base tile with a few pixels of its own, never on the border (so every neighbour still fits). The game picks a
-# variant as often as the base (Config.VARIANT_WEIGHT), so nothing that catches the eye: worn joints, pebbles, dim roots and mould.
-VAR_COL = {"f": "#6b5e4f", "l": "#7a6a58", "j": "#5c4f48", "d": "#4a3f3c", "D": "#3a3030", "m": "#545639", "r": "#4d3c4c",
-           "t": "#241b1a", "T": "#2e2422", "k": "#19100f", "v": "#33213c"}
+# ---- the plain floor and the inner variants. The game draws the plain tile on 4 of 7 floor cells and each variant on 1 of 7
+# (Config.VARIANT_WEIGHT 0.25), next to each other in any order. So whatever the plain tile shows is seen as a 16 px grid: it is packed earth
+# with blots half a step lighter or darker (h, s) that run over the tile's border, and the stones are in the variants, each a different
+# shape in a different corner, none touching the border. A variant still comes up some twenty times in a 15x11 room: nothing that catches the
+# eye (the first set's bones and bright roots repeated like wallpaper).
+VAR_COL = {"f": "#6b5e4f", "l": "#7a6a58", "h": "#716453", "s": "#65584b", "j": "#5c4f48", "d": "#4a3f3c", "D": "#3a3030", "m": "#545639",
+           "r": "#4d3c4c", "t": "#241b1a", "T": "#2e2422", "k": "#19100f", "v": "#33213c"}
+PLAIN = ["hfffffffffffsffh", "hffffhffffffffhh", "ffffffffffffffff", "ffffffffsfffffff", "fsffffffssffffff", "ffffffffffffffhf",
+         "ffffhhffffffffff", "fffhhfffffffffff", "fffffffffffsffff", "ffffffffffffffff", "fffffffhffffffff", "sfffffffffffhfff",
+         "ffffsfffffffhhff", "fffssfffffffffff", "ffffffffffffffff", "ffffffffsfffffff"]
 VARIANTS = [
-    ("floor", ["................", "................", "..ffffffffffff..", "..fffffffffff...", "..ffffflffffff..", "..fffflfffffff..",
-               "..ffffffffffff..", "..fffffffffjff..", "..ffffffffffff..", "..ffjfffffffff..", "..fffffffffflf..", "..ffffffffffff..",
-               "..fffffffffff...", "...ffffffffff...", "................", "................"]),  # a worn slab: the joints inside are gone
-    ("floor", ["................", "................", "................", "....ffffffff....", "...ffffjdffff...", "...fffjlldfff...",
-               "...ffffddffff...", "...fffffffffff..", "...fjdffffffff..", "...jldfffjffff..", "...fdffffffff...", "....fffffffff...",
-               "................", "................", "................", "................"]),  # pebbles
-    ("floor", ["................", "................", "................", "...r............", "...rr...........", "....rr..r.......",
-               ".....rrr........", "......rr........", "........rr......", ".........r.mm...", "..........mmm...", "...mm......m....",
-               "...m............", "................", "................", "................"]),  # a dim root and mould
+    ("floor", ["................", ".......jjjj.....", "...jjjjlllljj...", "..jlllhhhhhhhj..", "..jlhhhhhhhhhhj.", "..jhhhhhhhhhhfj.",
+               ".jlhhhhhhhhhhd..", ".jhhhhfhhhhhfj..", ".jhhhhhhhhhfd...", ".jfhhhhhhhhfj...", "..jdfhhhhffd....", "....jjfffdj.lj..",
+               "......jjj..jfd..", "................", "................", "................"]),  # a worn flagstone sunk in the earth, a piece broken off
+    ("floor", ["................", "........lll.....", "......jlhhhll...", "......jhhhhhhj..", "...ll..jhhhhhj..", "..lhhl.jhhhhfj..",
+               ".jhhhhl.jfffj...", ".jhhhhhj.ddj....", ".jhhhhhj...ll...", "..jhhhfj..jhhl..", "..jjffj..jhhhfj.", "....jd...jfhhfj.",
+               "..........jjjd..", "................", "................", "................"]),  # three smaller stones
+    ("floor", ["................", "................", "...........l....", "..........jd....", "...mm...........", "....mr..........",
+               "................", ".......ll.......", "......jhhj....m.", "......jffd......", ".......dd.......", "..l.............",
+               ".jd.........l...", "...........jd...", "................", "................"]),  # pebbles and mould
     ("top", ["................", "................", "...tttttttttt...", "..tttttttttttt..", "..tttttttttttt..", "..ttttTtttttkt..",
              "..tttttttttttt..", "..ttttttttttt...", "..tttttttttttt..", "..tttkttttTttt..", "..tttttttttttt..", "...ttttttttttt..",
              "...tttttttttt...", "................", "................", "................"]),  # a smooth boulder
@@ -125,12 +174,7 @@ def variants(sheet):
     plain = {"floor": sheet.crop((32, 32, 48, 48)), "top": sheet.crop((0, 96, 16, 112))}
     out = Image.new("RGBA", (T * len(VARIANTS), T))
     for i, (base, rows) in enumerate(VARIANTS):
-        t = plain[base].copy()
-        for y, r in enumerate(rows):
-            for x, c in enumerate(r):
-                if c != ".":
-                    t.putpixel((x, y), hexc(VAR_COL[c]) + (255,))
-        out.paste(t, (i * T, 0))
+        out.paste(letters(rows, plain[base]), (i * T, 0))
     save(out, "tiles_dungeon2_f01_var.png")
     return out
 
@@ -138,6 +182,7 @@ def variants(sheet):
 # ---- corrupted floor patches
 def corrupt():
     raw = load("ts_corrupt.png")
+    old, plain = load("ts_cave2.png").crop((32, 32, 48, 48)), letters(PLAIN)
     px = raw.load()
     floor_cols = set(FLOOR)
     img, over = Image.new("RGBA", raw.size), Image.new("RGBA", raw.size)
@@ -160,7 +205,8 @@ def corrupt():
             for y in range(ty, ty + T):
                 for x in range(tx, tx + T):
                     c = px[x, y][:3]
-                    c = FLOOR.get(c, CRUST.get(c, c))
+                    same = (x, y) in floor and c == old.getpixel((x - tx, y - ty))[:3]
+                    c = plain.getpixel((x - tx, y - ty))[:3] if same else FLOOR.get(c, CRUST.get(c, c))
                     img.putpixel((x, y), c + (255,))
                     if (x, y) not in floor:
                         over.putpixel((x, y), c + (255,))
@@ -216,10 +262,17 @@ def ores():
         save(t, f"tiles_ore_silver_{letter}_f01.png")
 
 
-# ---- entrance 2: one arch (e17), two states. Only the chains and the seal of the edited picture are taken.
+# ---- entrance 2: one arch (e17), two states. Only the gold seal of the edited picture is taken; the chains are drawn here (the edit's were
+# one pixel wide and grey: at 1x nothing but the seal read).
 GOLD = ["#6b481a", "#8d601f", "#c8922f", "#ecb72f", "#fef16b", "#fef9c2"]
-GREY = {"#3e3e3f": "#3a3436", "#4b4e4f": "#57504f", "#53585b": "#57504f", "#64696d": "#7a726c", "#7e858a": "#958e8c", "#9fa5a9": "#c4bcac",
-        "#232220": "#19100f", "#332f2c": "#2e2a26", "#38291a": "#38291a"}
+IRON = {"k": "#19100f", "d": "#7a726c", "m": "#a8a39c", "h": "#d8d2c0", "p": "#57504f"}
+# two pixels thick; each piece for the arms that fall to the right and for those that rise to the right (the light stays above)
+RING = (["hhm.", "hkkm", "mkkd", ".mdd"], [".hhm", "hkkm", "mkkd", "mdd."])  # a link seen from the front
+SIDE = (["hm.", "hmd", ".md"], [".hm", "hmd", "md."])  # the next one, edge on
+PLATE = (["pp.", "pmp", ".pp"], [".pp", "pmp", "pp."])  # the staple in the post
+# the upper left arm, (x, y) on the 48 canvas, from the post to the seal; the other three mirror it
+ARM = [(PLATE, 13, 12), (RING, 15, 14), (SIDE, 17, 16), (RING, 19, 18)]
+AXIS = (47, 48)  # x -> 47 - x, y -> 48 - y (the middle of the seal)
 SEAL_GLOW = {"#8d601f": 110, "#c8922f": 170, "#ecb72f": 215, "#fef16b": 245, "#fef9c2": 255}
 STEP = {36: "#3a3030", 37: "#2e2a26", 38: "#3a3030", 39: "#2e2a26", 40: "#19100f"}
 
@@ -232,18 +285,36 @@ def entrance():
         for x in range(min(xs), max(xs) + 1):
             if not base.getpixel((x, y))[3]:
                 base.putpixel((x, y), hexc(c) + (255,))
-    metal = table({**{g: g for g in GOLD}, **GREY})
-    seal = Image.new("RGBA", base.size)
+    gold = colours(*GOLD)
+    disc = Image.new("RGBA", base.size)
     for y in range(14, 37):
         for x in range(13, 36):
             c, b = edit.getpixel((x, y)), base.getpixel((x, y))
-            if c[3] and c[:3] in metal and sum(abs(c[i] - b[i]) for i in range(3)) > 24:
-                seal.putpixel((x, y), metal[c[:3]] + (255,))
-    stubs = seal.copy()  # the broken ends stay on the posts when it opens
-    for y in range(48):
-        for x in range(48):
-            if 19 <= y <= 33 or 19 <= x <= 28 and y < 36:
-                stubs.putpixel((x, y), CLEAR)
+            if c[3] and c[:3] in gold and sum(abs(c[i] - b[i]) for i in range(3)) > 24:
+                disc.putpixel((x, y), c)
+
+    def chains(arm):
+        """The pieces in all four arms with a one pixel dark outline round them."""
+        im = Image.new("RGBA", base.size)
+        for piece, x0, y0 in arm:
+            for mx, my in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                rows = piece[mx ^ my]
+                w, h = len(rows[0]), len(rows)
+                X = AXIS[0] - x0 - w + 1 if mx else x0
+                Y = AXIS[1] - y0 - h + 1 if my else y0
+                for j, r in enumerate(rows):
+                    for i, c in enumerate(r):
+                        if c != ".":
+                            im.putpixel((X + i, Y + j), hexc(IRON[c]) + (255,))
+        solid = {(x, y) for y in range(48) for x in range(48) if im.getpixel((x, y))[3]}
+        for x, y in solid:
+            for q in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+                if q not in solid:
+                    im.putpixel(q, hexc(IRON["k"]) + (255,))
+        return im
+    seal = chains(ARM)
+    seal.alpha_composite(disc)
+    stubs = chains(ARM[:1])  # the staples stay in the posts when it opens
 
     def down(im):  # opaque bottom row 42, like entrance_f01 (arch_origin)
         o = Image.new("RGBA", im.size)
