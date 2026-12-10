@@ -4,8 +4,8 @@ extends RefCounted
 ## surface's time of day, in ticks into one day: Config.DAY_TICKS of day (its last DUSK_TICKS the dusk: the light goes from the day's to the
 ## night's), then Config.NIGHT_TICKS of night (its last DAWN_TICKS the dawn: back to the day's). The gameplay night (Arena: twice the
 ## heretics, elites) is the whole night part, dawn included. World state: the offline game keeps one (Main.day_clock) and steps it every
-## tick of play, the world file keeps it (WorldSave "TIME"; a file from before it opens at Config.DAY_START_TICKS, the morning). A session
-## keeps none until 2-4 (its host's arenas leave the night off, its screens keep the M1 evening).
+## tick of play, the world file keeps it (WorldSave "TIME"; a file from before it opens at Config.DAY_START_TICKS, the morning). 2-4a: a
+## session has the host's (SessionHost._step_day, every tick whatever map anyone is on; it goes out in the world message).
 ##
 ## What it shows (the view reads it: Lighting.show_daylight): the darkness 0 (day) .. 1 (night); half way through the dusk and the dawn it is
 ## 0.5, where the colour is the M1 evening exactly (Config.EVENING_COLOR, ALTAR_LIGHT_ENERGY), so a clock pinned at dusk (--time=dusk) looks

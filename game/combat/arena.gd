@@ -162,9 +162,9 @@ class Hit:
 ## M9a: what a skill shows for a moment where it worked (display only, CombatView): the taunt's ring around the paladin, the
 ## ground slam's ring around the miner, the heal's sparks over the healed ally. M9b: the oath's ring, the holy burst's ring, the
 ## arrow rain's and the rockfall's rings where they landed, and the melee weapon skills' arcs (CRUSH, HEAVY, SWEEP: `aim`,
-## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, offline: only with kinds_on, so a
-## session never sends them): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
-## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75 (the same: offline only):
+## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, only with
+## kinds_on): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
+## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root).
 enum BurstKind { TAUNT, SLAM, HEAL, OATH, HOLY, RAIN, ROCKS, CRUSH, HEAVY, SWEEP, CAPTURE, SHIELD_BREAK, FIRE_OUT, DAZE, POOL_CLEAN,

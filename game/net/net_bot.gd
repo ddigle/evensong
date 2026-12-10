@@ -64,7 +64,8 @@ extends RefCounted
 ##                                kind now: waitfloor
 ##   waitfloor:<x>,<y>,<none|stone>[,<ticks>]   M7-rf: stand until tile x,y's floor piece layer (WorldData.Layer.FLOOR_PIECE)
 ##                                holds that (a stone floor piece, nothing; under a wall too; default 1800 ticks)
-##   heretic:<x>,<y>              test only, offline and the host: a heretic on tile x,y of the local player's map now
+##   heretic:<x>,<y>[,<kind>[:elite]]   test only, offline and the host: a heretic on tile x,y of the local player's map now (2-4a: of that
+##                                kind, Config.HERETIC_KINDS, default knife; :elite = an elite)
 ##   waitat:<x>,<y>[,<ticks>]     stand until another player on this map (as this machine has it, `others`) has its feet
 ##                                on tile x,y (default 1800 ticks)
 ##   waitplaced:<x>,<y>,<placeable>[,<ticks>]   stand until tile x,y holds that placeable (WorldData.PLACEABLE_NAMES:
@@ -117,6 +118,8 @@ extends RefCounted
 ##   walkpath:<x>,<y>[,<ticks>]   walk to the centre of tile x,y along the shortest 4-way path of standing tiles on this machine's map
 ##                                (find_path: walls, faces, placeables and standing pillars in the way; worked out when it starts),
 ##                                tile centre to tile centre; gives up after <ticks> (default 1800) or when there is no path
+## 2-4a (the surface's hour as this machine has it, `day_phase`):
+##   waittime:<day|dusk|night|dawn>[,<ticks>]   stand until the surface's clock is in that phase (default 1800 ticks)
 ## A finished bot stands still. Its script starts when the host says go (session flags).
 
 ## M11b: `snare` clicks this far inside the snare's reach (measured to the figure's middle; its feet are a little farther); `huntrare`
@@ -127,7 +130,7 @@ const OPS: PackedStringArray = ["wait", "move", "edit", "mark", "leave", "stall"
 	"select", "drop", "give", "waitmap", "dash", "hold", "aimfoe", "fight", "closein", "waitfoe", "waitlife", "waitdown",
 	"walkdown", "tab", "craft", "throw", "waitfield", "store", "take", "unequip", "wreck", "waitwall", "heretic", "waitat",
 	"waitplaced", "waitchest", "waitfloor", "buy", "sell", "waitstock", "skill", "pray", "answer", "waitturn", "waitprayer", "hurt",
-	"aimprey", "hunt", "waitprey", "creature", "huntrare", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath",
+	"aimprey", "hunt", "waitprey", "creature", "huntrare", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
 	"close"]
 ## M12a: waitboss's states (BossFight's as Main names them: boss_state).
 const BOSS_STATES: PackedStringArray = ["sleep", "awake", "phase2", "dead"]
@@ -197,6 +200,9 @@ class Action:
 	var demolish: bool = false
 	## M7c (test only): put a heretic on this tile of the local player's map this tick (Vector2i, or null).
 	var heretic: Variant = null
+	## 2-4a: of this kind, an elite.
+	var heretic_kind: StringName = HereticSim.KNIFE
+	var heretic_elite: bool = false
 	## M8a: a shop panel click this tick: an entry to buy (0-based, -1 = none), an inventory slot to sell (-1 = none) and whether
 	## the whole stack (shift).
 	var buy_entry: int = -1
@@ -243,6 +249,8 @@ var rare_ready: Array[bool] = []
 ## M12a: the boss's aim point while it lives (null: no boss or dead) and its state (BOSS_STATES; "" = none), as Main has them.
 var boss_aim: Variant = null
 var boss_state: String = ""
+## 2-4a: the surface's phase (DayClock.Phase, -1 = none known) as this machine has it (waittime).
+var day_phase: int = -1
 ## walkdown stops this near a downed player (well inside Config.REVIVE_REACH_PX).
 const DOWN_NEAR_PX: float = 12.0
 var index: int = 0
@@ -528,9 +536,20 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 			c.count = WorldData.FLOOR_PIECE_NAMES.find(args[2])
 			c.ticks = args[3].to_int() if args.size() == 4 else WAITMAP_LIMIT_TICKS
 		"heretic":
-			if args.size() != 2 or not _whole(args[0], 0) or not _whole(args[1], 0):
-				return "expected heretic:<x>,<y>"
+			if args.size() < 2 or args.size() > 3 or not _whole(args[0], 0) or not _whole(args[1], 0):
+				return "expected heretic:<x>,<y>[,<kind>[:elite]]"
 			c.cell = Vector2i(args[0].to_int(), args[1].to_int())
+			c.item = HereticSim.KNIFE
+			if args.size() == 3:
+				c.item = StringName(args[2].trim_suffix(":elite"))
+				c.count = 1 if args[2].ends_with(":elite") else 0
+				if not HereticSim.KINDS.has(c.item):
+					return "expected heretic:<x>,<y>[,<%s>[:elite]]" % "|".join(Config.HERETIC_KINDS.keys())
+		"waittime":
+			if args.size() < 1 or args.size() > 2 or not DayClock.PHASE_NAMES.has(args[0]) or (args.size() == 2 and not _whole(args[1], 1)):
+				return "expected waittime:<%s>[,<ticks>]" % "|".join(DayClock.PHASE_NAMES)
+			c.count = DayClock.PHASE_NAMES.find(args[0])
+			c.ticks = args[1].to_int() if args.size() == 2 else WAITMAP_LIMIT_TICKS
 		"waitat":
 			if args.size() < 2 or args.size() > 3 or not _whole(args[0], 0) or not _whole(args[1], 0) \
 					or (args.size() == 3 and not _whole(args[2], 1)):
@@ -835,7 +854,16 @@ func _advance(a: Action, feet: Vector2) -> void:
 				return
 			"heretic":
 				a.heretic = c.cell
+				a.heretic_kind = c.item
+				a.heretic_elite = c.count > 0
 				_next()
+				return
+			"waittime":
+				if _left < 0:
+					_left = c.ticks
+				_left -= 1
+				if day_phase == c.count or _left <= 0:
+					_next()
 				return
 			"waitat", "waitplaced", "waitchest", "waitstock":
 				if _left < 0:

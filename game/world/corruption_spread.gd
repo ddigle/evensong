@@ -1,7 +1,7 @@
 class_name CorruptionSpread
 extends RefCounted
-## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 (the corruption's slow spread)"; offline only until 2-4): corruption
-## creeping over the surface from its sources, one tile at a time.
+## 2-3 (● gameplay-design §3.7 R70, game-concept §5; every number ○, Config "2-3 (the corruption's slow spread)"; 2-4a: in a
+## session the host's, SessionHost._step_spread): corruption creeping over the surface from its sources, one tile at a time.
 ##
 ## The sources (`sources`): the surface round the dungeon entrance (Kind.ENTRANCE, its land CORRUPTION = ENTRANCE_ZONE), active while the
 ## dungeon's heretic shrine stands (DungeonGen.shrine_rect: breaking it stops the entrance), and the small heretic shrine of each ash zone
