@@ -33,7 +33,7 @@ func _init(p_settings: GameSettings) -> void:
 	_sfx.value_changed.connect(_on_sfx)
 	var art_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(art_row)
-	var art_label: Label = MenuTheme.label("그림")
+	var art_label: Label = MenuTheme.label("그림체")
 	art_label.custom_minimum_size = Vector2(70, 0)
 	art_row.add_child(art_label)
 	_art = MenuTheme.button("", _toggle_art, 120)
@@ -107,7 +107,7 @@ func _on_sfx(v: float) -> void:
 
 
 func _refresh() -> void:
-	_art.text = "새 화풍" if settings.fable_art else "기존"
+	_art.text = "새" if settings.fable_art else "예전"
 	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
 		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
 	for action: StringName in _rows:
@@ -175,7 +175,7 @@ func take(ev: InputEvent) -> bool:
 		_refresh()
 		return false
 	var swapped: StringName = settings.bind(action, ev)
-	_note.text = "" if swapped.is_empty() else "%s와 바꿨습니다" % _action_name(swapped)
+	_note.text = "" if swapped.is_empty() else NamesKo.josa(_action_name(swapped), "과", "와") + " 바꿨습니다"
 	_changed()
 	_refresh()
 	return true

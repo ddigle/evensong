@@ -396,7 +396,7 @@ func _build_new_world() -> Control:
 	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
 	box.add_child(_world_name)
 	_world_seed = LineEdit.new()
-	_world_seed.placeholder_text = "씨앗 (비우면 무작위)"
+	_world_seed.placeholder_text = "시드 (비우면 무작위)"
 	_world_seed.max_length = 18
 	_world_seed.keep_editing_on_text_submit = true
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
@@ -496,7 +496,7 @@ func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		var what: String = "씨앗 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
+		var what: String = "시드 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
 		out.append([n, "%s · %s" % [n, what], s.ok()])
 	return out
 
@@ -684,7 +684,7 @@ func create_world() -> bool:
 	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.world_path(n)))
 	var seed_text: String = _world_seed.text.strip_edges()
 	if why.is_empty() and not seed_text.is_empty() and not seed_text.is_valid_int():
-		why = "씨앗은 숫자로"
+		why = "시드는 숫자로"
 	_world_error.text = why
 	if not why.is_empty():
 		return false

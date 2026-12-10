@@ -79,12 +79,20 @@ func _init(p_main: Main) -> void:
 	box.add_child(_addresses)
 	_build_ask(holder)
 	_build_unsaved(holder)
+	_focus_on_hover(holder)
 	var flags: CliOptions = main.save_flags if main.save_flags != null else CliOptions.current()
 	settings = GameSettings.load_from(GameSettings.file_for(flags.save_root()))
 	_settings = SettingsPanel.new(settings)
 	_settings.visible = false
 	_settings.closed.connect(_close_settings)
 	holder.add_child(_settings)
+
+
+## Playtest 12-11 (start-14): the button under the mouse takes the keys' focus, so one button is lit, not one by the keys and one by the mouse.
+static func _focus_on_hover(under: Node) -> void:
+	for n: Node in under.find_children("*", "Button", true, false):
+		var b: Button = n as Button
+		b.mouse_entered.connect(b.grab_focus)
 
 
 func _build_ask(holder: CenterContainer) -> void:

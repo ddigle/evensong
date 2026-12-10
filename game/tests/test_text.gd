@@ -79,6 +79,9 @@ func _check_items() -> void:
 
 
 func _check_words() -> void:
+	# Playtest 12-11 (start-14): the particle after a word follows its last syllable ("줍기·상호작용과", "대시와").
+	check_eq(NamesKo.josa("줍기·상호작용", "과", "와"), "줍기·상호작용과", "과 after a closed syllable")
+	check_eq(NamesKo.josa("대시", "과", "와"), "대시와", "와 after an open one")
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
 		var id: StringName = row["id"]
 		check(NamesKo.ENTRIES.has(id), "the entry %s has a name" % id)
