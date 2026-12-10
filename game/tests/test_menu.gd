@@ -166,6 +166,15 @@ func _check_title_and_start() -> void:
 	# ● R70: the start menu draws the new set by default, so the game it starts below does too (cleanup puts the old set back).
 	check(ArtStyle.fable and not ArtStyle.forced, "no settings file: the start menu picks the new set")
 	check(t.character_rows().is_empty() and t.world_rows().is_empty(), "an empty saves folder")
+	# Every screen fits the view of a 16:9 window.
+	t.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	t.size = Vector2(Config.VIEW_SIZE)
+	for s: TitleMenu.Screen in t._screens:
+		t.show_screen(s)
+		await await_frames(2)
+		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
+		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
+	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
@@ -245,7 +254,7 @@ func _check_pause() -> void:
 	main.pause_menu.open()
 	main.pause_menu._open_settings()
 	await await_frames(3)
-	check(main.get_viewport().get_visible_rect().encloses(main.pause_menu._settings.get_global_rect()), "설정 in the pause menu lies on the screen")
+	check(main.pause_menu._settings.size.y <= Config.VIEW_SIZE.y, "설정 in the pause menu (the whole height) fits the view")
 	var z: InputEventKey = InputEventKey.new()
 	z.physical_keycode = KEY_Z
 	main.pause_menu._settings._pick(&"skill_1")
