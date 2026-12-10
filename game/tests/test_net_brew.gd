@@ -27,15 +27,17 @@ const BREW_C1: String = ("wait:120;walkto:66,49;tab;wait:10;craft:2;wait:10;craf
 	"walkto:63,53;mark:edge;wait:240;aimfoe;wait:4;throw;wait:60;mark:poisoned;wait:330;aimfoe;wait:4;throw;" +
 	"waitfoe:0,900;wait:60")
 const BREW_C2: String = "wait:60;mark:seen;wait:60"
-## brew4: two heretics south of the light (fight4's), the herbalists at its edge.
+## brew4: two heretics south of the light (fight4's), the herbalists at its edge. The clients walk around the altar from whatever
+## spawn slot they got (walkpath, see fight4), and the archer and the paladin start once c1 stands in its place (it stays there)
+## and both herbalists' first bottles had the time to land: before, they killed the heretics first when c1 got slot 2.
 const BREW4_HERETICS: String = "--test-heretic=60,57/66,57"
 const BREW4_HERB_GIVE: String = "--give=potion_poison:4:fine"
 const BREW4_HOST: String = ("select:1;walkto:61,53;wait:40;aimfoe;wait:4;throw;wait:70;throw;wait:70;throw;wait:70;throw;" +
 	"waitfoe:0,1500;wait:240")
-const BREW4_C1: String = ("select:1;walkto:65,53;wait:80;aimfoe;wait:4;throw;wait:70;throw;wait:70;throw;wait:70;throw;" +
+const BREW4_C1: String = ("select:1;walkpath:65,53;wait:80;aimfoe;wait:4;throw;wait:70;throw;wait:70;throw;wait:70;throw;" +
 	"waitfoe:0,1500;wait:240")
-const BREW4_C2: String = "select:8;walkto:63,52;wait:30;fight:1500,0;wait:240"
-const BREW4_C3: String = "select:8;wait:60;fight:1500,0,18;wait:240"
+const BREW4_C2: String = "select:8;walkpath:63,52;waitat:65,53;wait:150;fight:1500,0;wait:240"
+const BREW4_C3: String = "select:8;walkpath:62,53;waitat:65,53;wait:150;fight:1500,0,18;wait:240"
 
 
 func run() -> Array[String]:
