@@ -12,15 +12,18 @@
   화로(뒤) < 예복(밑단 세 줄은 땅에 붙어 있다: 몸이 낮아지면 그 위 줄이 밑단 뒤로 들어간다) < 화로(앞) < 팔 < 얼굴·관 < 앞 팔
 팔과 불꽃만 장마다 다르다. 죽음의 뒤 장면만 생성 그림(쓰러진 몸)이다. measure()가 잰다.
 """
-import shutil, sys
+import importlib.util, shutil, sys
 from pathlib import Path
 from PIL import Image
 
 SRC = Path(__file__).resolve().parent
+sys.dont_write_bytecode = True
 sys.path.insert(0, str(SRC))
+import fx  # noqa: E402
 import parts as P  # noqa: E402
 
 OUT = SRC.parent
+SAINT = OUT.parent / "fable-saint"
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "leader"
 FACES = ["south", "east", "north"]
@@ -148,7 +151,7 @@ def compose(pc, face, staff=None, arms=(), front=(), body=(0, 0), head=(0, 0), m
     robe = {p: c for p, c in move(pc["robe"], *body).items() if p[1] < HEM_Y}  # a lowered body goes down behind its hem
     out = over(under, robe, move(pc["hem"][hem], body[0] if hem_dx is None else hem_dx, 0), mid,
                *[move(arm(a), *body) for a in arms], move(fc, hx, hy), move(mt, hx + mitre[0], hy + mitre[1]), top, *[move(arm(a), *body) for a in front],
-               move(part(P.ORB), *orb) if orb else {})
+               move(part(P.ORB, weak=True), *orb) if orb else {})  # weak: the light and the gathering sparks stay on the brazier
     return out
 
 
@@ -368,6 +371,71 @@ def measure(pieces):
     print("\n".join(bad) or "measure: nothing out of line", f"| tallest {tallest}")
 
 
+def pillars():
+    """Boss 2's pillar (fable-saint/src/pillar.py, drawn to boss 1's cell and foot point) without its roots and the last of their violet and moss."""
+    sp = importlib.util.spec_from_file_location("saint_pillar", SAINT / "src" / "pillar.py")
+    m = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    m.ROOTS = []
+    whole = m.intact
+    m.intact = lambda: {p: {"u": "K", "v": "O", "w": "N", "g": "N", "h": "R"}.get(c, c) for p, c in whole().items()}
+    return m.sheets()
+
+
+def effects():
+    out = {}
+    for name, (s, m) in fx.strips().items():
+        save(s.im, f"vfx/{name}_f01.png")
+        out[name] = (s, m)
+        px = s.im.load()
+        r = 0.0
+        if "radius" in m:  # how far it reaches on the ground from its place, against the rule (upwards a flame or a stone stands over it)
+            ax, ay = m["anchor"]
+            for j in range(s.rows):
+                for f in range(s.frames):
+                    for y in range(0 if name == "sweep" else ay, s.h):
+                        for x in range(s.w):
+                            if px[f * s.w + x, j * s.h + y][3]:
+                                r = max(r, ((x + 0.5 - ax) ** 2 + (y + 0.5 - ay) ** 2) ** 0.5)
+        print(f"fx {name:7} {s.w}x{s.h} x{s.frames}{f' x{s.rows} rows' if s.rows > 1 else ''} anchor {m['anchor']}" + (f" reaches {r:.1f} of {m['radius']}" if r else ""))
+    return out
+
+
+def compare(ims):
+    """At 1x and 3x on one floor: the saint and the leader (idle, the held cleave, the blow, the held cast), a pillar."""
+    g = floor(336, 72)
+    x = 4
+    body = REPO / "game" / "art" / "fable"
+
+    def put(im, feet_y):
+        nonlocal x
+        g.alpha_composite(im, (x, 66 - feet_y))
+        x += im.width - 8
+    put(Image.open(body / "saint" / "saint_f01_idle.png").convert("RGBA").crop((0, 0, 64, 64)), 58)
+    put(ims["idle"].crop((0, 0, 56, 48)), 48)
+    for a, i in (("attack", 4), ("attack", 5), ("cast", 2)):
+        put(ims[a].crop((i * 64, 0, i * 64 + 64, 60)), 54)
+    put(Image.open(OUT / "pillar_f01.png").crop((0, 0, 32, 64)), 62)
+    t = Image.new("RGB", (g.width * 3, g.height * 4))
+    t.paste(g.convert("RGB"), (0, 0))
+    t.paste(g.resize((g.width * 3, g.height * 3), Image.NEAREST).convert("RGB"), (0, g.height))
+    save(t, "compare_f01.png")
+
+
+def gifs(sheets_im):
+    """Each sheet's south, east and north rows playing at 3x, at the game's pace."""
+    for a, (n, first, _, fps) in ANIMS.items():
+        w, h = cell(a)
+        frames = []
+        for i in range(first, n + first):
+            g = floor(w * 3, h)
+            for j in range(3):
+                g.alpha_composite(sheets_im[a].crop((i * w, j * h, (i + 1) * w, (j + 1) * h)), (j * w, 0))
+            frames.append(g.resize((g.width * 3, g.height * 3), Image.NEAREST).convert("RGB"))
+        (OUT / "preview").mkdir(exist_ok=True)
+        frames[0].save(OUT / "preview" / f"{a}.gif", save_all=True, append_images=frames[1:], duration=1000 // fps, loop=0)
+
+
 def floor(w, h):
     g = Image.new("RGBA", (w, h), (62, 54, 48, 255))
     for y in range(0, h, 16):
@@ -408,7 +476,13 @@ def main():
         save(sheet, f"leader_f01_{a}.png")
         save(mask, f"leader_f01_{a}_emissive.png")
         files += [f"leader_f01_{a}.png", f"leader_f01_{a}_emissive.png"]
-    contact(ims)
+    stone, glint = pillars()
+    save(stone, "pillar_f01.png")
+    save(glint, "pillar_f01_glint.png")
+    files += ["pillar_f01.png", "pillar_f01_glint.png"] + [f"vfx/{n}_f01.png" for n in effects()]
+    contact({**ims, "pillar": stone, "glint": glint})
+    compare(ims)
+    gifs(ims)
     measure(pieces)
     if "--copy" in sys.argv:
         for f in files:
