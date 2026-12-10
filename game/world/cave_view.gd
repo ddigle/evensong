@@ -70,6 +70,13 @@ const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
 const FACE_DECOR_DENSITY: float = 0.2
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
+## Playtest dungeon2-11: the new set's silver twinkles so it is told from iron under a warm torch: a white-blue pixel and a paler one beside it
+## on the ore's brightest pixel, unshaded (no light needed), lit SILVER_GLINT_ON_MS of every SILVER_GLINT_PERIOD_MS, each tile out of step.
+## PROVISIONAL: a slow, rare twinkle.
+const SILVER_GLINT_PERIOD_MS: int = 2600
+const SILVER_GLINT_ON_MS: int = 350
+const SILVER_GLINT: Color = Color8(0xec, 0xf6, 0xff)
+const SILVER_GLINT_EDGE: Color = Color8(0x9e, 0xc6, 0xf0)
 
 var data: WorldData
 var table: CaveTable
@@ -87,12 +94,17 @@ var patches: Dictionary[Vector2i, Sprite2D] = {}
 var patch_cells: Dictionary[Vector2i, Sprite2D] = {}
 var patch_layer: Node2D
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
+## Playtest dungeon2-11: the silver glints (children of their ore sprites, blinked in _process).
+var glints: Array[Sprite2D] = []
 
 static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
 static var _crack_textures: Dictionary[String, AtlasTexture] = {}
 static var _patch_textures: Dictionary[int, ImageTexture] = {}
 static var _fable_patches: Dictionary[int, ImageTexture] = {}
+static var _glint_spots: Dictionary[String, Vector2i] = {}
+static var _glint_texture: ImageTexture
+static var _glint_material: CanvasItemMaterial
 static var _patch_at: Dictionary[int, Vector2i] = {}
 
 
@@ -559,6 +571,8 @@ func _update_overlays(c: Vector2i) -> void:
 			s.region_enabled = true
 			s.region_rect = Rect2(0, 0, Config.TILE, Config.TILE / 2 + Config.FACE_TOP_PX)
 		ores[c] = s
+		if ArtStyle.fable and ore == Walls.ORE_SILVER:
+			_add_glint(s, c, Config.TILE / 2 + Config.FACE_TOP_PX if faced else Config.TILE)
 	var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
 	if stage > 0:
 		var list: Array[Sprite2D] = [_sprite(crack_texture(false, stage, data.map_id), crack_position(c, false, faced),
@@ -591,6 +605,63 @@ static func face_region(p_data: WorldData, c: Vector2i, pick: int) -> Rect2:
 	var wall: Vector2i = c + Vector2i(0, -1)
 	var cracked: bool = Walls.crack_stage(Walls.hits_at(p_data, wall), Walls.max_hits(p_data, wall)) > 0
 	return Rect2(pick * Config.TILE, Config.FACE_HEIGHT_PX if cracked else 0, Config.TILE, Config.FACE_HEIGHT_PX)
+
+
+func _process(_delta: float) -> void:
+	if glints.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for i: int in range(glints.size() - 1, -1, -1):
+		var v: Variant = glints[i]
+		if not is_instance_valid(v):
+			glints.remove_at(i)  # its wall was mined
+			continue
+		var g: Sprite2D = v
+		var phase: int = g.get_meta(&"phase", 0)
+		g.visible = glint_on(now + phase)
+
+
+## Whether a silver glint is lit at `msec` (its own phase added).
+static func glint_on(msec: int) -> bool:
+	return posmod(msec, SILVER_GLINT_PERIOD_MS) < SILVER_GLINT_ON_MS
+
+
+## Where the glint goes in ore picture `tex` showing its top `rows` rows: its brightest opaque pixel (with room for the second pixel).
+static func glint_spot(tex: Texture2D, rows: int) -> Vector2i:
+	var key: String = "%s|%d" % [tex.resource_path, rows]
+	if not _glint_spots.has(key):
+		var img: Image = tex.get_image()
+		var best: Vector2i = Vector2i(Config.TILE / 2, rows / 2)
+		var lum: float = -1.0
+		for y: int in mini(rows, img.get_height()):
+			for x: int in img.get_width() - 1:
+				var p: Color = img.get_pixel(x, y)
+				if p.a >= 0.5 and p.get_luminance() > lum:
+					lum = p.get_luminance()
+					best = Vector2i(x, y)
+		_glint_spots[key] = best
+	return _glint_spots[key]
+
+
+func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
+	if _glint_texture == null:
+		var im: Image = Image.create(2, 1, false, Image.FORMAT_RGBA8)
+		im.set_pixel(0, 0, SILVER_GLINT)
+		im.set_pixel(1, 0, SILVER_GLINT_EDGE)
+		_glint_texture = ImageTexture.create_from_image(im)
+		_glint_material = CanvasItemMaterial.new()
+		_glint_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var g: Sprite2D = Sprite2D.new()
+	g.name = &"Glint"
+	g.texture = _glint_texture
+	g.centered = false
+	g.material = _glint_material
+	g.position = Vector2(glint_spot(ore_sprite.texture, rows))
+	var phase: int = int(WangTable.hash01(c.x + 811, c.y + 307) * SILVER_GLINT_PERIOD_MS)
+	g.set_meta(&"phase", phase)
+	g.visible = glint_on(Time.get_ticks_msec() + phase)
+	ore_sprite.add_child(g)
+	glints.append(g)
 
 
 func _update_face(c: Vector2i) -> void:
