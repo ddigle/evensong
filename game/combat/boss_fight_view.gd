@@ -10,6 +10,8 @@ extends Node
 ## Config.SHOT_DRAW_LIFT_PX up like a shot) and the pebbles coming down on a breaking pillar's circle. CombatView owns it (sync after every
 ## step). 2-3 (● R77): the corrupted saint's fight goes through it too: its figure and its attacks are SaintView's, its pillar's picture SaintArt's
 ## when there is one (its broken look has its own rubble), its circles the burning ground's warning.
+## With the new set (ArtStyle.fable) the leader's fire, the falling stones and his pillars are LeaderArt's strips, and his warnings fill up until they
+## hit, as the saint's do; a bolt that is gone bursts where it was last seen (bursts: the view's own, a session's mirror shows the same).
 
 ## IMPL colours (brief §4).
 const ORANGE: Color = Color8(0xff, 0x7a, 0x1a)
@@ -48,6 +50,10 @@ var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
 var looks: PackedInt32Array = PackedInt32Array()
+## The new set: the syncs so far (the loops' clock), where each bolt was last seen, and the bursts [place, syncs old] of those that are gone.
+var ticks: int = 0
+var bolts_at: Dictionary[int, Vector2] = {}
+var bursts: Array[Array] = []
 
 
 func setup(p_fight: BossFight, p_entities: Node2D) -> void:
@@ -58,6 +64,8 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		return
 	if fight.saint():
 		SaintArt.warm()  # 2-3
+	if LeaderArt.on():
+		LeaderArt.warm()
 	BossView.warm()  # the glow textures and flame points now, not on the boss's first frame (README "M12 보스 그림")
 	for k: int in 4:
 		PillarArt.texture(k)
@@ -118,6 +126,8 @@ func clear() -> void:
 	for r: Node2D in rises.values():
 		_free(r)
 	rises.clear()
+	bolts_at.clear()
+	bursts.clear()
 	_free(boss)
 	boss = null
 	_free(ground)
@@ -139,6 +149,8 @@ func sync() -> void:
 		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
 			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
+	if LeaderArt.on():
+		_sync_bursts()
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]
 		var n: Node2D = pillar_nodes[i]
@@ -146,10 +158,11 @@ func sync() -> void:
 		var look: int = p.look()
 		if looks[i] != look:
 			looks[i] = look
-			var own: Texture2D = SaintArt.pillar(look) if fight.saint() else null  # 2-3
+			var own: Texture2D = own_pillar(look)
 			s.texture = own if own != null else PillarArt.texture(look)
 			var g: Sprite2D = n.get_node(^"Glints") as Sprite2D
-			g.texture = null if look == 0 else (SaintArt.pillar_glint(look) if own != null else PillarArt.glint_texture(look))
+			var own_glint: Texture2D = SaintArt.pillar_glint(look) if fight.saint() else LeaderArt.pillar_glint(look)
+			g.texture = null if look == 0 else (own_glint if own != null else PillarArt.glint_texture(look))
 			g.self_modulate.a = PillarArt.GLINT_ALPHA if own != null else 1.0  # PillarArt's are cut at that alpha already
 		s.modulate = Player.HIT_FLASH if p.flash_ticks > 0 else Color.WHITE
 		var m: EffectMarks = n.get_node(^"Marks") as EffectMarks
@@ -159,6 +172,25 @@ func sync() -> void:
 		m.show_kinds(kinds)
 	ground.queue_redraw()
 	above.queue_redraw()
+
+
+## The new set's pillar in state `look`: the saint's (2-3) or the leader's; null with the old set (PillarArt).
+func own_pillar(look: int) -> Texture2D:
+	return SaintArt.pillar(look) if fight.saint() else LeaderArt.pillar(look)
+
+
+func _sync_bursts() -> void:
+	ticks += 1
+	for b: Array in bursts:
+		b[1] += 1
+	bursts = bursts.filter(func(b: Array) -> bool: return b[1] < LeaderArt.frames(LeaderArt.IMPACT) * LeaderArt.FRAME_TICKS)
+	var now: Dictionary[int, Vector2] = {}
+	for bolt: BossFight.Bolt in fight.bolts:
+		now[bolt.id] = bolt.pos
+	for id: int in bolts_at:
+		if not now.has(id):
+			bursts.append([bolts_at[id], 0])
+	bolts_at = now
 
 
 func _sync_rises() -> void:
@@ -184,8 +216,10 @@ func _draw_ground() -> void:
 		return
 	for p: BossFight.Pillar in fight.pillars:
 		if p.fallen:
-			if not fight.saint() or SaintArt.pillar(3) == null:
+			if own_pillar(3) == null:
 				_rubble(p)
+		elif p.falling >= 0 and LeaderArt.on():
+			LeaderArt.warn_fall(ground, p)
 		elif p.falling >= 0:
 			var c: Vector2 = p.centre()
 			var r: float = Config.BOSS_PILLARS["fall_radius_px"]
@@ -195,6 +229,9 @@ func _draw_ground() -> void:
 			var left: float = float(p.falling) / maxf(Config.BOSS_PILLARS["telegraph_ticks"], 1.0)
 			_ring(ground, c, r * left, DUST, DOT_PX)
 	for d: BossFight.Debris in fight.debris:
+		if LeaderArt.on():
+			LeaderArt.draw_debris(ground, d)
+			continue
 		var grow: float = d.radius * (0.6 + 0.6 * float(d.age) / BossFight.DEBRIS_SHOW_TICKS)
 		_ring(ground, d.pos, grow, DUST if d.age % 4 < 2 else DUST_DARK, DOT_PX * 0.75)
 	var b: BossSim = fight.sim
@@ -202,13 +239,23 @@ func _draw_ground() -> void:
 		var t: int = b.state_ticks
 		match b.attack:
 			BossSim.Attack.CLEAVE:
-				if t < BossSim.strike_tick(b.attack):
+				if LeaderArt.on() and t < BossSim.strike_tick(b.attack):
+					LeaderArt.warn_cleave(ground, b)
+				elif LeaderArt.on():
+					LeaderArt.draw_sweep(ground, b, t - BossSim.strike_tick(b.attack))
+				elif t < BossSim.strike_tick(b.attack):
 					_wedge(b, float(t) / BossSim.strike_tick(b.attack))
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack):
-					_aim_lines(b, t)
+					if LeaderArt.on():
+						LeaderArt.warn_volley(ground, b)
+					else:
+						_aim_lines(b, t)
 	for c: BossFight.Circle in fight.circles:
-		_circle(c)
+		if LeaderArt.on() and not c.pool:
+			LeaderArt.draw_circle(ground, c)
+		else:
+			_circle(c)
 	if fight.saint():
 		SaintView.draw_ground(ground, fight)  # 2-3
 
@@ -293,6 +340,9 @@ func _draw_above() -> void:
 		return
 	if fight.saint():
 		SaintView.draw_above(above, fight)  # 2-3
+	if LeaderArt.on():
+		_draw_above_new()
+		return
 	var lift: Vector2 = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
 	for bolt: BossFight.Bolt in fight.bolts:
 		var at: Vector2 = (bolt.pos + lift).round()
@@ -312,6 +362,23 @@ func _draw_above() -> void:
 			var at2: Vector2 = (p.centre() + off - Vector2(0, h)).round()
 			above.draw_rect(Rect2(at2 - Vector2.ONE, Vector2(3, 3)), ASH)
 			above.draw_rect(Rect2(at2, Vector2(1 + i % 2, 1)), DUST)
+
+
+## The new set over the figures: the bolts and their bursts, the sparks gathering on his brazier while a blow of his is coming, the stones.
+func _draw_above_new() -> void:
+	var b: BossSim = fight.sim
+	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
+		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
+			boss.position + boss.light.position)
+	for bolt: BossFight.Bolt in fight.bolts:
+		LeaderArt.draw_bolt(above, bolt, ticks)
+	for q: Array in bursts:
+		var at: Vector2 = q[0]
+		var age: int = q[1]
+		LeaderArt.draw_fx(above, LeaderArt.IMPACT, age / LeaderArt.FRAME_TICKS, at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX))
+	for p: BossFight.Pillar in fight.pillars:
+		if p.falling >= 0:
+			LeaderArt.draw_rocks(above, p, ticks)
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------------

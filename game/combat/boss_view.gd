@@ -18,7 +18,8 @@ extends Node2D
 ##     "M12 보스 그림 죽음", README
 ##   - the ground shadow (SHADOW_SIZE: the new robe's hem; ember-tinted while exposed), the hit flash on the body and its fire, the effect
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
-## The node sits on the feet in the y-sorted entities.
+## The node sits on the feet in the y-sorted entities. With the new set (ArtStyle.fable) the six sheets are LeaderArt's, on the same cells and columns:
+## ask sheet() and emissive(), not SHEETS and EMISSIVE (the old set's).
 
 ## The sheets (BossSim.Anim order) and their flame masks (A=255 where a pixel burns, RGB its glow strength: the 04-env candB format).
 const SHEETS: Array[Texture2D] = [
@@ -75,8 +76,8 @@ const MITRE_COLOURS: Dictionary[String, Color] = {
 	"F": Color8(0xff, 0x7a, 0x1a),
 }
 
-## Per sheet: its glow texture (the sheet's pixels where the mask burns, the same layout) and, per frame (row x columns + column), the
-## flame's middle from the feet (unmirrored, whole px) or NO_FIRE.
+## Per sheet (and set: _key): its glow texture (the sheet's pixels where the mask burns, the same layout) and, per frame (row x columns + column),
+## the flame's middle from the feet (unmirrored, whole px) or NO_FIRE.
 static var _glows: Dictionary[int, ImageTexture] = {}
 static var _fire: Dictionary[int, PackedVector2Array] = {}
 const NO_FIRE: Vector2 = Vector2(INF, INF)
@@ -160,6 +161,19 @@ static func frame_rect(a: int, row: int, f: int) -> Rect2i:
 	return Rect2i(Vector2i((BossSim.FIRST_COLUMN[a] + f) * c.x, row * c.y), c)
 
 
+## Sheet `a` and its flame mask in the set drawn now.
+static func sheet(a: int) -> Texture2D:
+	return LeaderArt.sheet(a) if LeaderArt.on() else SHEETS[a]
+
+
+static func emissive(a: int) -> Texture2D:
+	return LeaderArt.emissive(a) if LeaderArt.on() else EMISSIVE[a]
+
+
+static func _key(a: int) -> int:
+	return a + (SHEETS.size() if LeaderArt.on() else 0)
+
+
 ## Every glow texture and flame point now (BossFightView.setup, when the dungeon's fight gets its view: 22-27 ms of pixel loops measured
 ## headless on this desktop, which would hitch the boss's first frame mid-fight).
 static func warm() -> void:
@@ -169,27 +183,28 @@ static func warm() -> void:
 
 ## Sheet `a`'s glow: its pixels where its mask burns, nothing else (cached).
 static func glow_texture(a: int) -> ImageTexture:
-	if not _glows.has(a):
+	if not _glows.has(_key(a)):
 		_build(a)
-	return _glows[a]
+	return _glows[_key(a)]
 
 
 ## The flame's middle in frame `f` of sheet `a`, row `row`, from the feet (whole px, unmirrored), or NO_FIRE.
 static func fire_point(a: int, row: int, f: int) -> Vector2:
-	if not _fire.has(a):
+	if not _fire.has(_key(a)):
 		_build(a)
-	return _fire[a][row * BossSim.FRAME_COUNTS[a] + f]
+	return _fire[_key(a)][row * BossSim.FRAME_COUNTS[a] + f]
 
 
 static func _build(a: int) -> void:
-	var lit: Image = LightGen.to_rgba8(SHEETS[a].get_image())
-	var em: Image = LightGen.to_rgba8(EMISSIVE[a].get_image())
+	var lit: Image = LightGen.to_rgba8(sheet(a).get_image())
+	var em: Image = LightGen.to_rgba8(emissive(a).get_image())
+	var strong: int = LeaderArt.LIGHT_STRENGTH if LeaderArt.on() else 0  # the new set's eyes and burnt mitre glow but carry no light
 	var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
 	for y: int in lit.get_height():
 		for x: int in lit.get_width():
 			if em.get_pixel(x, y).a8 >= GLOW_MIN_ALPHA:
 				out.set_pixel(x, y, lit.get_pixel(x, y))
-	_glows[a] = ImageTexture.create_from_image(out)
+	_glows[_key(a)] = ImageTexture.create_from_image(out)
 	var points: PackedVector2Array = PackedVector2Array()
 	var feet: Vector2i = feet_in_cell(a)
 	for row: int in RigData.ROWS:
@@ -199,11 +214,12 @@ static func _build(a: int) -> void:
 			var n: int = 0
 			for y2: int in range(r.position.y, r.end.y):
 				for x2: int in range(r.position.x, r.end.x):
-					if em.get_pixel(x2, y2).a8 >= GLOW_MIN_ALPHA:
+					var m: Color = em.get_pixel(x2, y2)
+					if m.a8 >= GLOW_MIN_ALPHA and m.r8 >= strong:
 						sum += Vector2(x2 - r.position.x, y2 - r.position.y) + Vector2(0.5, 0.5)
 						n += 1
 			points.append(NO_FIRE if n == 0 else (sum / n - Vector2(feet)).round())
-	_fire[a] = points
+	_fire[_key(a)] = points
 
 
 ## Shows `b` as it is now.
@@ -254,8 +270,9 @@ func show_sim(b: BossSim) -> void:
 func _show_picture(b: BossSim, row: int, mirror: float) -> void:
 	anim = _sheet_of(b.anim())
 	frame = b.frame()
-	if body.texture != SHEETS[anim]:
-		body.texture = SHEETS[anim]
+	var tex: Texture2D = sheet(anim)
+	if body.texture != tex:
+		body.texture = tex
 		glow.texture = glow_texture(anim)
 	var r: Rect2 = Rect2(frame_rect(anim, row, frame))
 	body.region_rect = r

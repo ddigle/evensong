@@ -1,0 +1,261 @@
+class_name LeaderArt
+extends RefCounted
+## The heretic leader (boss 1) in the new set (ArtStyle.fable; view only: the rules, their timing and the wire are BossFight's whatever is drawn).
+## Made by assets/concept/03-pixel/fable-leader/src/build.py and copied byte for byte to res://art/fable/leader/. With the old set none of this is
+## used: BossView and BossFightView draw what they always did.
+##   the body   leader_f01_<BossSim.ANIM_NAMES>.png and its _emissive mask: the old sheets' cells, columns and blow columns (BossView.cell,
+##              BossSim.HIT_COLUMN_*). In the mask the brazier's fire is full strength, the eyes, the burnt mitre and the fire in his hand weaker:
+##              the light sits on the brazier (LIGHT_STRENGTH)
+##   the pillar pillar_f01.png, its four looks side by side on PillarArt's cell and foot point (the broken one has its own rubble), and
+##              pillar_f01_glint.png, the cracks' lit edges (unshaded at PillarArt.GLINT_ALPHA). Boss 2 has its own (SaintArt)
+##   the fight  strips (FX) drawn 1:1 on BossFightView's unshaded layers, and the warnings, in code from the rules' own numbers: every area fills up
+##              until the moment it hits, in boss 2's way (SaintView.FILL, two rings on the edge). Everything is read from what a session's mirror
+##              has too (the boss's state and tick, the circles, the pillars, the debris, the bolts' ids and places)
+
+const DIR: String = "res://art/fable/leader/"
+const SHEETS: int = 6
+## A mask pixel this strong is the brazier's fire.
+const LIGHT_STRENGTH: int = 200
+const PILLAR_LOOKS: int = 4
+
+## The strips (vfx/<name>_f01.png): [frames in a row, cell width, cell height, the cell's point on the rules' place x, y, the radius drawn (px, 0:
+## none)]. SWEEP has a row per direction (SWEEP_ROWS).
+const SWEEP: StringName = &"sweep"
+const BOLT: StringName = &"bolt"
+const TAIL: StringName = &"tail"
+const IMPACT: StringName = &"impact"
+const ERUPT: StringName = &"erupt"
+const EMBERS: StringName = &"embers"
+const GATHER: StringName = &"gather"
+const ROCK: StringName = &"rock"
+const DEBRIS: StringName = &"debris"
+const FX: Dictionary[StringName, Array] = {
+	SWEEP: [6, 80, 80, 40, 40, 36], BOLT: [4, 13, 13, 6, 6, 0], TAIL: [8, 9, 9, 4, 4, 0], IMPACT: [6, 32, 32, 16, 16, 0],
+	ERUPT: [8, 48, 64, 24, 42, 18], EMBERS: [8, 40, 40, 20, 20, 18], GATHER: [8, 36, 36, 18, 18, 0], ROCK: [6, 11, 9, 5, 4, 0],
+	DEBRIS: [10, 84, 84, 42, 42, 32],
+}
+## The sweep's directions: STEPS round the circle, rows -45..45 degrees of them drawn, the rest exact quarter turns of those.
+const SWEEP_STEPS: int = 32
+const SWEEP_ROWS: int = 9
+## IMPL: ticks a frame of the strips that run at their own pace.
+const FRAME_TICKS: int = 3
+## IMPL: the warnings' dot spacing; the volley's lanes: how far out they are marked (px; the bolts fly on), where they start, half their width (the
+## ball's); the falling stones' height (px) and the fall circle's fill (stone dust, not fire: it hurts both sides).
+const EDGE_STEP_PX: float = 2.0
+const LANE_PX: float = 96.0
+const LANE_FROM_PX: float = 10.0
+const LANE_HALF_PX: float = 3.5
+const ROCK_HEIGHT_PX: float = 84.0
+const DUST_FILL: Color = Color(BossFightView.DUST, 0.28)
+const ROCK_SHADOW: Color = Color(BossFightView.ASH, 0.55)
+
+static var _pillars: Dictionary[String, AtlasTexture] = {}
+
+
+## The new set's leader is drawn.
+static func on() -> bool:
+	return ArtStyle.fable
+
+
+## Sheet `a` (BossSim.Anim, walk to cast) and its fire mask.
+static func sheet(a: int) -> Texture2D:
+	return HereticArt.texture(DIR + "leader_f01_%s.png" % BossSim.ANIM_NAMES[a])
+
+
+static func emissive(a: int) -> Texture2D:
+	return HereticArt.texture(DIR + "leader_f01_%s_emissive.png" % BossSim.ANIM_NAMES[a])
+
+
+## The pillar's picture of state `look`, and its cracks' lit edges (null with the old set: PillarArt's).
+static func pillar(look: int) -> Texture2D:
+	return _pillar_part("pillar_f01.png", look) if on() else null
+
+
+static func pillar_glint(look: int) -> Texture2D:
+	return _pillar_part("pillar_f01_glint.png", look) if on() else null
+
+
+static func _pillar_part(file: String, look: int) -> Texture2D:
+	var i: int = clampi(look, 0, PILLAR_LOOKS - 1)
+	var key: String = "%s|%d" % [file, i]
+	if not _pillars.has(key):
+		var part: AtlasTexture = AtlasTexture.new()
+		part.atlas = HereticArt.texture(DIR + file)
+		var size: Vector2 = Vector2(part.atlas.get_width() / PILLAR_LOOKS, part.atlas.get_height())
+		part.region = Rect2(Vector2(size.x * i, 0.0), size)
+		_pillars[key] = part
+	return _pillars[key]
+
+
+static func strip(fx: StringName) -> Texture2D:
+	return HereticArt.texture(DIR + "vfx/%s_f01.png" % fx)
+
+
+static func frames(fx: StringName) -> int:
+	return HereticArt.item(FX[fx], 0)
+
+
+static func cell(fx: StringName) -> Vector2i:
+	return Vector2i(HereticArt.item(FX[fx], 1), HereticArt.item(FX[fx], 2))
+
+
+static func anchor(fx: StringName) -> Vector2i:
+	return Vector2i(HereticArt.item(FX[fx], 3), HereticArt.item(FX[fx], 4))
+
+
+static func drawn_radius(fx: StringName) -> int:
+	return HereticArt.item(FX[fx], 5)
+
+
+## Every strip and pillar now (BossFightView.setup: no hitch on the first frame it is drawn).
+static func warm() -> void:
+	for fx: StringName in FX:
+		strip(fx)
+	for k: int in PILLAR_LOOKS:
+		pillar(k)
+		pillar_glint(k)
+
+
+# --- drawing (ci: BossFightView's ground or above layer) ---------------------------------------------------------------------
+
+## Frame `f` of strip `fx` on `at`, `grow` times its size (1 unless a rule's radius is no longer the drawn one: SkillVfx.SCALE_SLACK_PX).
+static func draw_fx(ci: CanvasItem, fx: StringName, f: int, at: Vector2, grow: float = 1.0) -> void:
+	var c: Vector2i = cell(fx)
+	var src: Rect2 = Rect2(Vector2(clampi(f, 0, frames(fx) - 1) * c.x, 0), Vector2(c))
+	ci.draw_texture_rect_region(strip(fx), Rect2(at.round() - Vector2(anchor(fx)) * grow, src.size * grow), src)
+
+
+static func grow_for(fx: StringName, radius: float) -> float:
+	var drawn: float = drawn_radius(fx)
+	return 1.0 if drawn <= 0.0 or absf(radius - drawn) <= SkillVfx.SCALE_SLACK_PX else radius / drawn
+
+
+## A warned circle: what fills it (full: it hits), two rings on its edge, the ring of the fill.
+static func warn_circle(ci: CanvasItem, at: Vector2, radius: float, share: float, fill: Color, outer: Color, inner: Color) -> void:
+	ci.draw_circle(at, radius * share, fill)
+	BossFightView._ring(ci, at, radius, outer, EDGE_STEP_PX)
+	BossFightView._ring(ci, at, radius - 1.0, inner, EDGE_STEP_PX)
+	BossFightView._ring(ci, at, radius * share, inner, EDGE_STEP_PX)
+
+
+## The cleave's fan filling up from his feet to its reach.
+static func warn_cleave(ci: CanvasItem, b: BossSim) -> void:
+	var reach: float = BossSim.attack_num(BossSim.Attack.CLEAVE, "reach_px")
+	var half: float = deg_to_rad(BossSim.attack_num(BossSim.Attack.CLEAVE, "arc_deg")) / 2.0
+	var share: float = clampf(float(b.state_ticks) / maxi(BossSim.strike_tick(BossSim.Attack.CLEAVE), 1), 0.0, 1.0)
+	var mid: float = b.attack_dir.angle()
+	var n: int = maxi(ceili(reach * half * 2.0 / EDGE_STEP_PX), 6)
+	if reach * share > 2.0:
+		var fan: PackedVector2Array = [b.pos]
+		for i: int in n + 1:
+			fan.append(b.pos + Vector2.from_angle(mid - half + half * 2.0 * i / n) * reach * share)
+		ci.draw_colored_polygon(fan, SaintView.FILL)
+	for i: int in n + 1:
+		var way: Vector2 = Vector2.from_angle(mid - half + half * 2.0 * i / n)
+		BossFightView._dot(ci, b.pos + way * reach, BossFightView.ORANGE)
+		BossFightView._dot(ci, b.pos + way * (reach - 1.0), BossFightView.SCARLET)
+		BossFightView._dot(ci, b.pos + way * reach * share, BossFightView.SCARLET)
+	for side: float in [-half, half]:
+		var d: float = 6.0
+		while d < reach:
+			BossFightView._dot(ci, b.pos + Vector2.from_angle(mid + side) * d, BossFightView.ORANGE)
+			d += EDGE_STEP_PX
+
+
+## The sweep's row and turn for a cleave along `dir`: the brazier runs clockwise over the fan; `mirrored` (he faces west, the east picture turned
+## round) the other way.
+static func sweep_pose(dir: Vector2, mirrored: bool) -> Array:
+	var d: Vector2 = Vector2(-dir.x, dir.y) if mirrored else dir
+	var step: int = posmod(roundi(d.angle() * SWEEP_STEPS / TAU), SWEEP_STEPS)
+	var per: int = SWEEP_STEPS / 4
+	var quarter: int = roundi(float(step) / per)
+	var x: Vector2 = [Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT, Vector2.UP][quarter % 4]
+	var y: Vector2 = Vector2(-x.y, x.x)
+	if mirrored:
+		x.x = -x.x
+		y.x = -y.x
+	return [step - quarter * per + SWEEP_ROWS / 2, Transform2D(x, y, Vector2.ZERO)]
+
+
+## The fire his staff leaves over the fan, `age` ticks after the blow.
+static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
+	var f: int = age / FRAME_TICKS
+	if f >= frames(SWEEP):
+		return
+	var pose: Array = sweep_pose(b.attack_dir, RigData.is_mirrored(b.facing))
+	var row: int = pose[0]
+	var turn: Transform2D = pose[1]
+	turn.origin = b.pos.round()
+	var c: Vector2i = cell(SWEEP)
+	var grow: float = grow_for(SWEEP, BossSim.attack_num(BossSim.Attack.CLEAVE, "reach_px"))
+	ci.draw_set_transform_matrix(turn)
+	ci.draw_texture_rect_region(strip(SWEEP), Rect2(-Vector2(anchor(SWEEP)) * grow, Vector2(c) * grow), Rect2(Vector2(f * c.x, row * c.y), Vector2(c)))
+	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
+
+
+## The volley's lanes filling up outwards, one along each bolt's way; full, the bolts fly.
+static func warn_volley(ci: CanvasItem, b: BossSim) -> void:
+	var from: Vector2 = Combat.body_point(b.pos)
+	var share: float = clampf(float(b.state_ticks) / maxi(BossSim.strike_tick(BossSim.Attack.VOLLEY), 1), 0.0, 1.0)
+	for dir: Vector2 in b.volley_dirs:
+		var tip: float = LANE_FROM_PX + (LANE_PX - LANE_FROM_PX) * share
+		var side: Vector2 = dir.orthogonal() * LANE_HALF_PX
+		ci.draw_colored_polygon([from + dir * LANE_FROM_PX + side, from + dir * tip + side, from + dir * (tip + LANE_HALF_PX), from + dir * tip - side,
+			from + dir * LANE_FROM_PX - side], SaintView.FILL)
+		var d: float = LANE_FROM_PX
+		while d < LANE_PX:
+			BossFightView._dot(ci, from + dir * d + side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
+			BossFightView._dot(ci, from + dir * d - side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
+			d += EDGE_STEP_PX * 1.5
+		for k: int in 4:  # the arrow's head
+			BossFightView._dot(ci, from + dir * (tip + LANE_HALF_PX - k) + dir.orthogonal() * k, BossFightView.ORANGE)
+			BossFightView._dot(ci, from + dir * (tip + LANE_HALF_PX - k) - dir.orthogonal() * k, BossFightView.ORANGE)
+
+
+## A burning circle: filling up with the ground cracking open under it, then the fire standing on it.
+static func draw_circle(ci: CanvasItem, c: BossFight.Circle) -> void:
+	if not c.erupted:
+		var share: float = clampf(float(c.age) / maxi(c.telegraph, 1), 0.0, 1.0)
+		warn_circle(ci, c.pos, c.radius, share, SaintView.FILL, BossFightView.ORANGE, BossFightView.SCARLET)
+		draw_fx(ci, EMBERS, int(share * frames(EMBERS)), c.pos, grow_for(EMBERS, c.radius))
+		return
+	draw_fx(ci, ERUPT, (c.age - c.telegraph) * frames(ERUPT) / maxi(c.show, 1), c.pos, grow_for(ERUPT, c.radius))
+
+
+## A breaking pillar's fall circle filling up with dust, and the stones' shadows coming together on it.
+static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
+	var left: float = fall_left(p)
+	warn_circle(ci, p.centre(), Config.BOSS_PILLARS["fall_radius_px"], 1.0 - left, DUST_FILL, BossFightView.DUST, BossFightView.DUST_DARK)
+	for i: int in BossFightView.PEBBLES.size():
+		var w: float = roundf((7.0 - 2.0 * (i % 3)) * (1.0 - 0.6 * left))
+		ci.draw_rect(Rect2((rock_place(p, i) - Vector2(w / 2.0, 1.0)).floor(), Vector2(w, 2.0)), ROCK_SHADOW)
+
+
+## The stones coming down on it (over the figures).
+static func draw_rocks(ci: CanvasItem, p: BossFight.Pillar, ticks: int) -> void:
+	for i: int in BossFightView.PEBBLES.size():
+		var left: float = clampf(fall_left(p) - 0.06 * (i % 3), 0.0, 1.0)
+		draw_fx(ci, ROCK, (i % 3) * 2 + (ticks / 5 + i) % 2, rock_place(p, i) - Vector2(0.0, ROCK_HEIGHT_PX * left * (0.4 + 0.6 * left)))
+
+
+static func fall_left(p: BossFight.Pillar) -> float:
+	return clampf(float(p.falling) / maxf(Config.BOSS_PILLARS["telegraph_ticks"], 1.0), 0.0, 1.0)
+
+
+static func rock_place(p: BossFight.Pillar, i: int) -> Vector2:
+	return p.centre() + Vector2(BossFightView.PEBBLES[i]) * (Config.BOSS_PILLARS["fall_radius_px"] / 22.0)
+
+
+## The stones landed: the dust rolling out to the circle's edge.
+static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
+	draw_fx(ci, DEBRIS, d.age * frames(DEBRIS) / BossFight.DEBRIS_SHOW_TICKS, d.pos, grow_for(DEBRIS, d.radius))
+
+
+## A fire bolt: its ball, the puffs behind it going out with the distance.
+static func draw_bolt(ci: CanvasItem, bolt: BossFight.Bolt, ticks: int) -> void:
+	var at: Vector2 = (bolt.pos - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)).round()
+	var beat: int = ticks / FRAME_TICKS + bolt.id
+	for k: int in [3, 2, 1, 0]:
+		var sway: Vector2 = bolt.dir.orthogonal() * [0.0, 1.0, 0.0, -1.0][(beat + k) % 4]
+		draw_fx(ci, TAIL, k + (4 if (beat + k) % 3 == 0 else 0), at - bolt.dir * (5.0 + 4.0 * k) + sway)
+	draw_fx(ci, BOLT, beat % frames(BOLT), at)
