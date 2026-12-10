@@ -860,10 +860,9 @@ func _aim_cross() -> void:
 	sim.crosses += 1
 
 
-## 2-3: how far a beam from `from` along unit `dir` goes: Config.BOSS2_ATTACKS cross length_px, less where its line meets a tile that stops a
-## shot (walls, faces, blocking placeables, a standing pillar).
-func beam_reach(from: Vector2, dir: Vector2) -> float:
-	var reach: float = BossSim.attack_num(BossSim.Attack.CROSS, "length_px")
+## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px), less where its line meets a tile that
+## stops a shot (walls, faces, blocking placeables, a standing pillar).
+func beam_reach(from: Vector2, dir: Vector2, reach: float = BossSim.attack_num(BossSim.Attack.CROSS, "length_px")) -> float:
 	for c: Vector2i in Combat.cells_on_line(from, from + dir * reach):
 		if not Combat.blocks_line(data, c):
 			continue

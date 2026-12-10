@@ -15,7 +15,7 @@ const CORRUPTED: Array[StringName] = [&"pool_clear", &"pool_clear_big", &"burst"
 const SHEETS: Dictionary[StringName, Array] = {
 	&"taunt": [6, 136, 136, 64], &"taunt_wide": [6, 232, 232, 112], &"slam": [6, 88, 88, 40], &"heal": [6, 32, 36, 10],
 	&"oath": [6, 146, 146, 64], &"holy": [6, 60, 60, 24], &"rain_land": [6, 74, 74, 32], &"rocks_land": [6, 68, 68, 28],
-	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
+	&"crush": [6, 64, 64, 28], &"heavy": [6, 62, 62, 24], &"heavy_ground": [6, 36, 26, 24], &"sweep": [6, 64, 64, 26], &"shield_break": [6, 44, 44, 10],
 	&"fire_out": [6, 56, 52, 20], &"daze": [6, 36, 32, 10], &"stun_stars": [8, 28, 16, 0],
 	&"rain_warn": [8, 84, 84, 32], &"rocks_warn": [8, 76, 76, 28], &"blessing": [8, 140, 140, 64], &"mist": [8, 76, 76, 32],
 	&"pool_clear": [8, 56, 56, 20], &"pool_clear_big": [8, 84, 80, 34], &"burst": [8, 92, 86, 32], &"root_dug": [6, 48, 52, 16],
@@ -29,6 +29,9 @@ const BURSTS: Dictionary[int, Array] = {
 	Arena.BurstKind.DAZE: [&"daze"], Arena.BurstKind.POOL_CLEAN: [&"pool_clear", &"pool_clear_big"],
 	Arena.BurstKind.BODY_BURST: [&"burst"], Arena.BurstKind.ROOT_DUG: [&"root_dug"],
 }
+## A burst that splits the ground: [its ground strip, how far along the aim the blow lands (px, as drawn)]. CombatView shows that strip on the
+## ground layer, under everybody and never turned, and sorts the burst itself by where it lands (a blow struck north is behind the striker).
+const GROUND: Dictionary[int, Array] = {Arena.BurstKind.HEAVY: [&"heavy_ground", 15.0]}
 const STRIKES: Dictionary[int, StringName] = {Arena.StrikeKind.ARROWS: &"rain_warn", Arena.StrikeKind.ROCKS: &"rocks_warn"}
 const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing", Arena.ZoneKind.MIST: &"mist"}
 ## IMPL: how far over the feet (px) a burst's cell is centred: the heal's pluses and the shield's shards on the body's middle
@@ -36,8 +39,8 @@ const ZONES: Dictionary[int, StringName] = {Arena.ZoneKind.BLESSING: &"blessing"
 ## out of its cell's lower part (the strips' anchor).
 const LIFT_PX: Dictionary[int, int] = {Arena.BurstKind.HEAL: 12, Arena.BurstKind.SHIELD_BREAK: 12, Arena.BurstKind.DAZE: 24,
 	Arena.BurstKind.POOL_CLEAN: 4}
-## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head; an elite's ×Heretic.ELITE_SCALE).
-const STUN_STARS_LIFT_PX: float = 28.0
+## IMPL: a stunned heretic's looping stars sit this far over its feet (round its head, under its HP bar; an elite's ×Heretic.ELITE_SCALE).
+const STUN_STARS_LIFT_PX: float = 21.0
 ## IMPL: a looping strip's frames last this many ticks (10 fps at Config.NET_TICK_RATE 60, as drawn).
 const LOOP_FRAME_TICKS: int = 6
 const SCALE_SLACK_PX: float = 3.0

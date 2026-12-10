@@ -68,7 +68,6 @@ var zeal_sent_until: int = 0
 var zeal_sent_prayer: bool = false
 ## Host (M11c): this client's creature batches (what it can see differs per client: SessionHost._send_creatures).
 var creature_cast: StateBroadcast = StateBroadcast.new()
-var _last_action: int = -1
 var _last_action_start: float = -1.0
 
 
@@ -170,15 +169,14 @@ func count_refused(why: String) -> int:
 	return n
 
 
-## Notes an action shown at host tick `t` (with its frames so far): counts each start once.
+## Notes an action shown at host tick `t` (with its frames so far): counts each start once, also when the estimate of the
+## host's tick stepped back (Interpolation.RemoteClock) and an action shown before shows again.
 func note_action(action: int, action_tick: int, t: float) -> void:
 	if action < 0:
-		_last_action = -1
 		return
 	var start: float = t - action_tick
-	if action != _last_action or absf(start - _last_action_start) > 1.5:
+	if start > _last_action_start + 1.5:
 		var name: String = RigData.ANIM_NAMES[action]
 		var n: int = actions_seen.get(name, 0)
 		actions_seen[name] = n + 1
-	_last_action = action
-	_last_action_start = start
+	_last_action_start = maxf(_last_action_start, start)

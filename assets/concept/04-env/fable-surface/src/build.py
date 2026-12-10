@@ -124,99 +124,11 @@ def tiles():
         save(watered(im, soil_colours), f"tiles_soil_var_{i}_f01_watered.png")
 
 
-# ---- player body (character fe8931d5…, src/body/ = its ZIP): walk 6 and idle 4, rows south / east / north, 32 cells
-BODY = SRC / "body" / "Idle"
-DIRS = ["south", "east", "north"]
-# The south walk drew the reference villager's held bundle as an unoutlined grey blob left of the body: in each row, opaque
-# pixels left of the first outline pixel are cleared when they are these greys.
-BLOB = {(108, 93, 88), (130, 113, 100)}
-
-
-def dark(c):
-    return c[3] and sum(c[:3]) < 120
-
-
-def strip_blob(im):
-    px = im.load()
-    for y in range(im.height):
-        for x in range(im.width):
-            c = px[x, y]
-            if not c[3]:
-                continue
-            if dark(c):
-                break
-            if c[:3] in BLOB:
-                px[x, y] = (0, 0, 0, 0)
-    return im
-
-
-def drop_specks(im):
-    """Clears every opaque island (8-connected) but the largest: what is left of the blob after strip_blob."""
-    px = im.load()
-    seen, islands = set(), []
-    for y in range(im.height):
-        for x in range(im.width):
-            if px[x, y][3] and (x, y) not in seen:
-                stack, island = [(x, y)], []
-                seen.add((x, y))
-                while stack:
-                    cx, cy = stack.pop()
-                    island.append((cx, cy))
-                    for nx in (cx - 1, cx, cx + 1):
-                        for ny in (cy - 1, cy, cy + 1):
-                            if 0 <= nx < im.width and 0 <= ny < im.height and px[nx, ny][3] and (nx, ny) not in seen:
-                                seen.add((nx, ny))
-                                stack.append((nx, ny))
-                islands.append(island)
-    islands.sort(key=len)
-    for island in islands[:-1]:
-        for q in island:
-            px[q] = (0, 0, 0, 0)
-    return im
-
-
-def head_rows(base):
-    """Rows of the head: from the top of the figure to just under the chin (half the figure's height)."""
-    l, t, r, b = base.getbbox()
-    return t, t + (b - t) // 2
-
-
-def lock_head(base, f):
-    """The base picture's head pasted into frame f at the shift that matches it best (face pixels stay the same)."""
-    t, m = head_rows(base)
-    bp, fp = base.load(), f.load()
-    best = None
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            n = sum(1 for y in range(t, m) for x in range(32) if bp[x, y][3] and 0 <= x + dx < 32
-                    and fp[x + dx, y + dy] != bp[x, y])
-            if best is None or n < best[0]:
-                best = (n, dx, dy)
-    _, dx, dy = best
-    out = f.copy()
-    op = out.load()
-    for y in range(t, m):
-        for x in range(32):
-            X, Y = x + dx, y + dy
-            if 0 <= X < 32 and 0 <= Y < 32:
-                op[X, Y] = bp[x, y]
-    return out
-
-
+# ---- player body: the puppet (actions.py build: rig.py, rig_parts.py, poses.py). Until 2-3 walk and idle came from src/body/ (../prompts.md §2)
 def body():
-    sheets = {"walk": (6, "walk6"), "idle": (4, "idle")}
-    for name, (n, folder) in sheets.items():
-        sheet = Image.new("RGBA", (32 * n, 32 * len(DIRS)), (0, 0, 0, 0))
-        for row, d in enumerate(DIRS):
-            base = Image.open(BODY / "rotations" / f"{d}.png").convert("RGBA")
-            frames = [Image.open(BODY / "animations" / folder / d / f"frame_{i:03d}.png").convert("RGBA") for i in range(n)]
-            frames = [drop_specks(lock_head(base, strip_blob(f))) for f in frames]
-            # feet on row 31 (● R26), the lowest row of this direction's walk and idle frames
-            bottoms = [Image.open(p).getbbox()[3] for p in (BODY / "animations").glob(f"*/{d}/*.png")]
-            dy = 32 - max(bottoms)
-            for i, f in enumerate(frames):
-                sheet.alpha_composite(f, (32 * i, 32 * row + dy), (0, 0, 32, 32 - dy))
-        save(sheet, f"body_f01_{name}.png")
+    sys.path.insert(0, str(SRC.resolve()))
+    import actions
+    actions.build(list(actions.LAYOUT))
 
 
 # ---- gatherables and decor (16px object batch b37210a5…, frames in src/obj16/f<i>.png), tree (fable-draft l0) and stump

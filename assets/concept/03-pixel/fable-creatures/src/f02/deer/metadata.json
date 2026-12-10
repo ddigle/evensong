@@ -1,0 +1,36 @@
+{
+  "group_id": "5f5697f6-85df-46cb-8f0a-b2198263684e",
+  "states": [
+    {
+      "character": {
+        "id": "b495b16d-14e0-40b0-a886-376de29e591a",
+        "name": "Idle",
+        "prompt": "slender young doe, no antlers, standing still on four straight slender legs, warm chestnut-brown coat in big flat areas, cream belly and throat, three small cream spots on its back, white rump patch, two big leaf-shaped ears, big dark eye, small black nose, dark hooves, thick warm dark brown outline, chunky flat shading, few colours, no noise",
+        "size": {
+          "width": 32,
+          "height": 32
+        },
+        "template_id": "horse",
+        "directions": 8,
+        "view": "low top-down",
+        "created_at": "2026-12-10T15:02:10.748929+00:00"
+      },
+      "folder": "Idle",
+      "frames": {
+        "rotations": {
+          "south": "Idle/rotations/south.png",
+          "south-east": "Idle/rotations/south-east.png",
+          "east": "Idle/rotations/east.png",
+          "north-east": "Idle/rotations/north-east.png",
+          "north": "Idle/rotations/north.png",
+          "north-west": "Idle/rotations/north-west.png",
+          "west": "Idle/rotations/west.png",
+          "south-west": "Idle/rotations/south-west.png"
+        },
+        "animations": {}
+      }
+    }
+  ],
+  "export_version": "3.1",
+  "export_date": "2026-12-10T15:03:49.883153"
+}

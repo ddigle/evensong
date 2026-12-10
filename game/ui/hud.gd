@@ -644,8 +644,9 @@ func _draw_boss_bar() -> void:
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
 		canvas.draw_rect(Rect2(Vector2(at), Vector2(w, BOSS_BAR.y)), SaintView.WARD if boss_warded else BOSS_FILL)
-	var mark: Array = SaintView.HALO_MAP if boss_saint else BossView.MITRE_MAP
-	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else BossView.MITRE_COLOURS
+	var mark: Array = SaintView.HALO_MAP if boss_saint else (LeaderArt.MITRE_MAP if LeaderArt.on() else BossView.MITRE_MAP)
+	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else (
+		LeaderArt.MITRE_COLOURS if LeaderArt.on() else BossView.MITRE_COLOURS)
 	var first: String = mark[0]
 	var mitre_w: int = first.length()
 	var mitre_at: Vector2i = at + Vector2i(-mitre_w - 4, BOSS_BAR.y / 2 - mark.size() / 2 - 1)
@@ -808,6 +809,18 @@ func _draw_prayer_prompt() -> void:
 		return
 	var view: Vector2i = view_size()
 	var o: Vector2i = prompt_origin(view)
+	if ArtStyle.fable:
+		canvas.draw_texture(PrayerMark.prompt_texture(d, prayer_dir < 0), Vector2(o))  # 2-3: the new set's, drawn at its size (27 px too)
+	else:
+		_draw_prompt_map(d, o)
+	if prayer_dir < 0:
+		return
+	var bar: Vector2i = prompt_bar_at(view)
+	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
+
+
+## The old set's prompt at `o`: the arrow's map PROMPT_SCALE times.
+func _draw_prompt_map(d: int, o: Vector2i) -> void:
 	var img: Image = PrayerMark.arrow_image(d)
 	for y: int in img.get_height():
 		for x: int in img.get_width():
@@ -815,10 +828,6 @@ func _draw_prayer_prompt() -> void:
 			if c.a8 > 0:
 				var drawn: Color = c if prayer_dir >= 0 else sent_colour(c)
 				canvas.draw_rect(Rect2(Vector2(o + Vector2i(x, y) * PROMPT_SCALE), Vector2(PROMPT_SCALE, PROMPT_SCALE)), drawn)
-	if prayer_dir < 0:
-		return
-	var bar: Vector2i = prompt_bar_at(view)
-	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
 
 
 ## M10b: a sent key's arrow pixel of colour `c`: the faith gold fill as faith ivory at SENT_ALPHA (the outline stays ash black, at it
@@ -856,7 +865,7 @@ func vitals_key() -> String:
 		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
-## M6a: the time-left bar's width (px, 0..EffectMarks.SIZE) for `ticks` left of an effect whose longest
+## M6a: the time-left bar's width (px, 0..EffectMarks.size(): the icon's) for `ticks` left of an effect whose longest
 ## duration is the largest of `durations` (by grade); -1 when it is not on.
 static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	if ticks <= 0:
@@ -864,7 +873,7 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	var longest: int = 1
 	for d: int in durations:
 		longest = maxi(longest, d)
-	return clampi(ceili(float(ticks) / longest * EffectMarks.SIZE), 1, EffectMarks.SIZE)
+	return clampi(ceili(float(ticks) / longest * EffectMarks.size()), 1, EffectMarks.size())
 
 
 ## M6a: the top-left of the HUD's effect icon `i` (in effect_kinds order), EFFECT_ICON_GAP below the stamina bar; 2-3: one row each
@@ -1104,9 +1113,9 @@ func _draw_vitals() -> void:
 		var at: Vector2i = effect_icon_at(i)
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_bar(player, kinds[i])
-		UiText.draw(canvas, at + Vector2i(EffectMarks.SIZE + EFFECT_ICON_GAP, -1), effect_words(player, kinds[i]))
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(EffectMarks.SIZE, 1)), FRAME_DARK)
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
+		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, (EffectMarks.size() - EffectMarks.SIZE) / 2 - 1), effect_words(player, kinds[i]))
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
 		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, DOWN_TOP)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
