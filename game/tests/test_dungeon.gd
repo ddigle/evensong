@@ -16,6 +16,7 @@ const SEEDS: int = 40
 
 func run() -> Array[String]:
 	_check_tileset()
+	_check_fable_first()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -31,6 +32,56 @@ func run() -> Array[String]:
 
 # --- tileset ---------------------------------------------------------------------------------
 
+## The first dungeon's new set: the old set's tiles in the old places (so both sets pick the same cells), then every corner key the old set
+## lacks, so a mined cave never falls back; its own pictures over them (ores, cracks).
+func _check_fable_first() -> void:
+	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
+	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
+	var differ: int = 0
+	for source_id: int in [TilesetBuilder.SRC_DUNGEON, TilesetBuilder.SRC_DUNGEON_VARIANTS]:
+		var a: TileSetAtlasSource = old_set.get_source(source_id) as TileSetAtlasSource
+		var b: TileSetAtlasSource = new_set.get_source(source_id) as TileSetAtlasSource
+		for i: int in a.get_tiles_count():
+			var at: Vector2i = a.get_tile_id(i)
+			if not b.has_tile(at):
+				differ += 1
+				continue
+			for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
+				if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(at, 0).get_custom_data(key):
+					differ += 1
+	check_eq(differ, 0, "the new set has the old set's tiles in the old places")
+	var columns: Array[Vector2i] = [Vector2i(Walls.V_FLOOR, Walls.V_FLOOR), Vector2i(Walls.V_WALL, Walls.V_WALL), Vector2i(Walls.V_WALL, Walls.V_FACE),
+		Vector2i(Walls.V_FACE, Walls.V_FLOOR), Vector2i(Walls.V_FACE, Walls.V_WALL), Vector2i(Walls.V_FLOOR, Walls.V_WALL)]
+	var table: CaveTable = CaveTable.from_tile_set(new_set)
+	var lacks: int = 0
+	for west: Vector2i in columns:
+		for east: Vector2i in columns:
+			if not table.is_exact(CaveTable.key_of(west.x, east.x, west.y, east.y)):
+				lacks += 1
+	check_eq(lacks, 0, "and every corner key a cave can make")
+	var was: bool = ArtStyle.fable
+	var old_crack: AtlasTexture = CaveView.crack_texture(true, 2)
+	ArtStyle.fable = true
+	check_eq(CaveView.tileset_path(Config.MAP_DUNGEON), TilesetBuilder.DUNGEON1_FABLE_PATH, "the new set's first dungeon")
+	var d: WorldData = DungeonGen.build(1)[0]
+	d.set_value(WorldData.Layer.WALL, Walls.ore_cells(d)[0], Walls.pack(Walls.KIND_ROCK, 1))
+	var view: CaveView = add_node(CaveView.new()) as CaveView
+	view.setup(d)
+	var v: Dictionary[String, int] = view.verify()
+	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] + v["fallbacks"] == 0, "drawn as the data says, no fallback: %s" % v)
+	var kinds: Dictionary[int, bool] = {}
+	for c: Vector2i in view.ores:
+		var ore: int = Walls.ore_at(d, c)
+		kinds[ore] = CaveView.FABLE_ORES[ore].has(view.ores[c].texture.resource_path) and kinds.get(ore, true)
+	var copper: bool = kinds.get(Walls.ORE_COPPER, false)
+	var iron: bool = kinds.get(Walls.ORE_IRON, false)
+	check(kinds.size() == 2 and copper and iron, "copper and iron from their own pictures: %s" % kinds)
+	var crack: AtlasTexture = CaveView.crack_texture(true, 2)
+	check(crack.atlas == CaveView.FABLE_CRACK_FACE and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
+		"its cracks on the old ones' frames, the old set's kept")
+	ArtStyle.fable = was
+
+
 func _check_tileset() -> void:
 	var built: TileSet = TilesetBuilder.build_dungeon()
 	if not check(built != null, "dungeon tileset builds from art/tiles"):
@@ -42,11 +93,12 @@ func _check_tileset() -> void:
 	check(committed.length() > 1000, "committed %s is readable" % TilesetBuilder.DUNGEON_PATH)
 	check_eq(fresh.md5_text(), committed.md5_text(), "fresh build = committed %s (run tools/build_tileset.gd and commit)" %
 		TilesetBuilder.DUNGEON_PATH)
-	# 2-3 (R75): the second dungeon's new set, the same tiles in the same places.
-	check_eq(ResourceSaver.save(TilesetBuilder.build_dungeon(true), tmp), OK, "the second dungeon's new set builds and saves")
-	check_eq(TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(tmp)).md5_text(),
-		TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(TilesetBuilder.DUNGEON2_FABLE_PATH)).md5_text(),
-		"fresh build = committed %s (run tools/build_tileset.gd and commit)" % TilesetBuilder.DUNGEON2_FABLE_PATH)
+	# 2-3 (R75): the new set's two dungeons, the same tiles in the same places.
+	for path: String in [TilesetBuilder.DUNGEON1_FABLE_PATH, TilesetBuilder.DUNGEON2_FABLE_PATH]:
+		check_eq(ResourceSaver.save(TilesetBuilder.build_cave(path), tmp), OK, "%s builds and saves" % path)
+		check_eq(TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(tmp)).md5_text(),
+			TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(path)).md5_text(),
+			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	var table: CaveTable = CaveView.cave_table()
 	check_eq(table.exact_keys, 21, "the cliff set covers 21 corner keys")

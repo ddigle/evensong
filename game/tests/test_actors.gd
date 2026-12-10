@@ -265,8 +265,8 @@ func _check_fable() -> void:
 				if FileAccess.file_exists(src):
 					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
 	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
-	# 2-3 (R75): the second dungeon's tiles and entrance, the corrupted's sheets and effects (their src/build.py --copy)
-	var folders: Dictionary[String, String] = {"dungeon2": "04-env/fable-dungeon2", "corrupted": "03-pixel/fable-corrupted",
+	# 2-3 (R75): the dungeons' tiles and fixtures, the corrupted's sheets and effects (their src/build.py --copy)
+	var folders: Dictionary[String, String] = {"dungeon1": "04-env/fable-dungeon1", "dungeon2": "04-env/fable-dungeon2", "corrupted": "03-pixel/fable-corrupted",
 		"corrupted/vfx": "03-pixel/fable-corrupted/vfx"}
 	for sub: String in folders:
 		var from: String = repo.path_join("assets/concept").path_join(folders[sub])

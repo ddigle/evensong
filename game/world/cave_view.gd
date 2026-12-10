@@ -14,8 +14,11 @@ extends Node2D
 ##           top and, when its face shows, wall_crack_face_v01 on the face (offsets of the 04-env
 ##           dungeon mockup: face from FACE_TOP_PX below the wall's centre row, top crack just above it)
 ##
+## With ArtStyle.fable the first dungeon has its own pictures too (res://art/fable/dungeon1/, assets/concept/04-env/fable-dungeon1: a dry
+## burial cave): its tileset, its copper and iron (FABLE_ORES: the ore pixels alone, like the silver) and the cracks (both dungeons).
+##
 ## 2-3 (● gameplay-design §7 R75): the second dungeon (Config.MAP_DUNGEON2). With ArtStyle.fable its own pictures (res://art/fable/dungeon2/,
-## assets/concept/04-env/fable-dungeon2): its tileset (tileset_path), its silver (FABLE_SILVER) and its corrupted floor (the CORRUPTION
+## assets/concept/04-env/fable-dungeon2): its tileset (tileset_path), its silver (FABLE_ORES) and its corrupted floor (the CORRUPTION
 ## layer): a second dual grid over the tiles, tiles_corrupt_f01_overlay picked by which of a display cell's corners are corrupted
 ## (fable_patch), never over a wall or its face. The old set's PLACEHOLDERS: the first dungeon's tileset in DUNGEON2_TINT, its silver the
 ## iron tiles bleached (ore_texture), its corrupted floor drawn in code (patch_texture), one sprite a tile. The floor's sprites lie under
@@ -28,9 +31,14 @@ const ORE_TILES: Dictionary[int, Array] = {
 	Walls.ORE_IRON: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],
 	Walls.ORE_SILVER: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],  # 2-3 PLACEHOLDER
 }
-## 2-3: the new set's silver (the ore pixels alone, nothing behind them).
+## 2-3: the new set's ores (the ore pixels alone, nothing behind them).
 const FABLE_SILVER: Array[String] = [TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_a_f01.png",
 	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png"]
+const FABLE_ORES: Dictionary[int, Array] = {
+	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png"],
+	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png"],
+	Walls.ORE_SILVER: FABLE_SILVER,
+}
 ## 2-3: the new set's corrupted floor: the overlay and its corners ("lower" = corrupted).
 const PATCH_PNG: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01_overlay.png"
 const PATCH_JSON: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01.json"
@@ -43,6 +51,8 @@ const PATCH_DARK: Color = Color8(0x2a, 0x12, 0x12, 0xd0)
 const PATCH_VEIN: Color = Color8(0x7a, 0x22, 0x1c, 0xe0)
 const CRACK_TOP: Texture2D = preload("res://art/tiles/wall_crack_top_v01.png")
 const CRACK_FACE: Texture2D = preload("res://art/tiles/wall_crack_face_v01.png")
+const FABLE_CRACK_TOP: Texture2D = preload("res://art/fable/dungeon1/wall_crack_top_f01.png")
+const FABLE_CRACK_FACE: Texture2D = preload("res://art/fable/dungeon1/wall_crack_face_f01.png")
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
 
@@ -68,9 +78,11 @@ static var _fable_patches: Dictionary[int, ImageTexture] = {}
 static var _patch_at: Dictionary[int, Vector2i] = {}
 
 
-## The cliff tileset of dungeon `map` (2-3: the second one has its own in the new set).
+## The cliff tileset of dungeon `map` (the new set: each has its own).
 static func tileset_path(map: int) -> String:
-	return TilesetBuilder.DUNGEON2_FABLE_PATH if map == Config.MAP_DUNGEON2 and ArtStyle.fable else TilesetBuilder.DUNGEON_PATH
+	if not ArtStyle.fable:
+		return TilesetBuilder.DUNGEON_PATH
+	return TilesetBuilder.DUNGEON2_FABLE_PATH if map == Config.MAP_DUNGEON2 else TilesetBuilder.DUNGEON1_FABLE_PATH
 
 
 ## The tiles of dungeon `map`.
@@ -406,12 +418,15 @@ static func crack_position(c: Vector2i, face: bool, faced: bool) -> Vector2:
 	return Vector2(c.x * Config.TILE, face_y - Config.TILE if faced else c.y * Config.TILE)
 
 
-## Crack art for a stage (1..3): top (16x16) or face (16x24).
+## Crack art for a stage (1..3) in the current picture set: top (16x16) or face (16x24).
 static func crack_texture(face: bool, stage: int) -> AtlasTexture:
-	var key: String = "%s%d" % ["face" if face else "top", stage]
+	var key: String = "%s%d%s" % ["face" if face else "top", stage, "f" if ArtStyle.fable else ""]
 	if not _crack_textures.has(key):
 		var a: AtlasTexture = AtlasTexture.new()
-		a.atlas = CRACK_FACE if face else CRACK_TOP
+		if ArtStyle.fable:
+			a.atlas = FABLE_CRACK_FACE if face else FABLE_CRACK_TOP
+		else:
+			a.atlas = CRACK_FACE if face else CRACK_TOP
 		var h: int = Config.FACE_HEIGHT_PX if face else Config.TILE
 		a.region = Rect2((stage - 1) * Config.TILE, 0, Config.TILE, h)
 		_crack_textures[key] = a
@@ -422,10 +437,9 @@ static func crack_texture(face: bool, stage: int) -> AtlasTexture:
 static func ore_texture(ore: int, c: Vector2i) -> Texture2D:
 	if not ORE_TILES.has(ore):
 		return null
-	var own: bool = ore == Walls.ORE_SILVER and ArtStyle.fable  # 2-3
-	var files: Array = FABLE_SILVER if own else ORE_TILES[ore]
+	var files: Array = FABLE_ORES[ore] if ArtStyle.fable else ORE_TILES[ore]
 	var path: String = files[0] if WangTable.hash01(c.x, c.y) < 0.5 else files[1]
-	if own:
+	if ArtStyle.fable:
 		return load(path) as Texture2D
 	var key: String = path + "|%d" % ore
 	if not _ore_textures.has(key):
