@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_carry_keeps_tier()
 	_check_altar_picture()
 	_check_fable_altar()
+	_check_tier2_altar()
 	await _check_world_view()
 	await _check_shrine_fire()
 	_check_pillar_art()
@@ -93,10 +94,10 @@ func _check_upgrade() -> void:
 	check_eq(r.inputs[0].count, 1, "exactly one")
 	check(r.inputs[0].others.is_empty(), "nothing does instead")
 	check(r.classes.is_empty(), "anyone's (● R49: no class contribution)")
-	check_eq(Crafting.index_of(Config.ALTAR_UPGRADE), Crafting.recipe_count() - 1, "after every older recipe (CRAFT indices kept)")
 	var before: int = 6 + Config.STATION_RECIPES.size() + Config.GEAR_REPAIR_MATERIAL.size() + Config.BUILD_RECIPES.size() \
 		+ Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size()
-	check_eq(Crafting.recipe_count(), before + Config.ALTAR_UPGRADE_RECIPES.size(), "one recipe more")
+	check_eq(Crafting.index_of(Config.ALTAR_UPGRADE), before, "after every older recipe (CRAFT indices kept)")
+	check_eq(Config.ALTAR_UPGRADE_RECIPES.size(), 1, "one recipe more (2-3's come after it: test_altar2.gd)")
 	check(Crafting.recipes_for(Crafting.RELIC).has(r), "the relic bench shows it")
 	# Locked until a relic has been held.
 	var inv: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
@@ -126,12 +127,12 @@ func _check_upgrade() -> void:
 			changed += 1
 	check_eq(changed, 1, "nothing else changed")
 	check_eq(inv.count_of(&"stone_a") + inv.count_of(&"ingot_copper"), 8, "the stones and the ingots untouched")
-	# At the slice's maximum: refused, nothing spent.
-	check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_TIER_MAX, "at tier 1: refused")
+	# At tier 1 (● R79: each relic raises its own tier only): refused, nothing spent.
+	check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_TIER_PAST, "at tier 1: refused")
 	var o2: Crafting.Outcome = Crafting.craft(r, "paladin", inv, progress)
 	check(not o2.ok(), "refused")
 	check_eq(inv.count_of(Config.BOSS_RELIC), 1, "nothing spent")
-	check_eq(progress.altar_tier, Config.ALTAR_TIER_MAX, "still the maximum")
+	check_eq(progress.altar_tier, 1, "still tier 1")
 	# Without a relic: missing.
 	var none: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
 	none.add(Config.BOSS_RELIC, 1)
@@ -319,6 +320,45 @@ func _check_fable_altar() -> void:
 	check_eq(LightGen.count_opaque(Altar.flame_image()), 81, "the old set's mask meanwhile")
 	check(Altar.flame_image() == Altar.tier_flame_image(0, false), "the old set's mask is altar_v04's (cached apart)")
 	ArtStyle.fable = was
+
+
+## 2-3 (● R79): tier 2's picture. The old set draws tier 1's; the new set its own (Altar.FABLE_UP2: 56 x 87, its footprint 4 px in and 30 px
+## down) with nine flame px on every lamp and the rest in its candles' columns, lit and unlit alike but for the flames, and the flare strip cut
+## in AltarRaise.FLARE_CELL; while a file is missing, tier 1's and no flare.
+func _check_tier2_altar() -> void:
+	check_eq(Altar.tier_row(2, false).slice(0, 2), Altar.tier_row(1, false).slice(0, 2), "the old set: tier 2 as tier 1")
+	if not Altar.has_fable_up2():
+		check_eq(Altar.tier_row(2, true).slice(0, 2), Altar.tier_row(1, true).slice(0, 2), "no picture yet: the new set too")
+		note("altar_up2_f01 is not there yet: tier 2 draws tier 1's picture")
+		return
+	var art: Texture2D = Altar.tier_row(2, true)[0]
+	var lit: Image = LightGen.to_rgba8(art.get_image())
+	var unlit: Image = LightGen.to_rgba8(Altar.tier_unlit(2, true).get_image())
+	check(lit.get_size() == Vector2i(56, 87) and unlit.get_size() == lit.get_size(), "its canvas: %s" % lit.get_size())
+	check_eq([Altar.tier_shift(2, true), Altar.lamp_shift(2, true)], [Vector2i(-4, -30), Vector2i(4, 30)], "its place on the footprint")
+	var mask: Image = Altar.tier_flame_image(2, true)
+	var lamps: Array[Rect2i] = []
+	for i: int in Config.PRAYER_LAMP_FLAMES.size():
+		var f: Rect2i = Rect2i(Altar.lamp_flame(i, 2, true), Altar.FLAME_SIZE)
+		var here: int = 0
+		for y: int in range(f.position.y, f.end.y):
+			for x: int in range(f.position.x, f.end.x):
+				here += 1 if mask.get_pixel(x, y).a8 > 0 else 0
+		check_eq(here, 9, "lamp %d: 9 flame px" % i)
+		lamps.append(f)
+	var stray: int = 0
+	for y: int in mask.get_height():
+		for x: int in mask.get_width():
+			var on_lamp: bool = false
+			for f2: Rect2i in lamps:
+				on_lamp = on_lamp or f2.has_point(Vector2i(x, y))
+			if mask.get_pixel(x, y).a8 > 0 and not on_lamp and not (x >= 4 and x <= 8) and not (x >= 46 and x <= 50):
+				stray += 1
+	check_eq(stray, 0, "every other flame px on a candle")
+	check(LightGen.count_opaque(mask) > 81, "lamps and candles (%d px)" % LightGen.count_opaque(mask))
+	if ResourceLoader.exists(AltarRaise.FLARE):
+		var strip: Vector2i = Vector2i((load(AltarRaise.FLARE) as Texture2D).get_size())
+		check(strip.y == AltarRaise.FLARE_CELL.y and strip.x % AltarRaise.FLARE_CELL.x == 0 and strip.x > AltarRaise.FLARE_CELL.x, "the flare's cells: %s" % strip)
 
 
 func _check_world_view() -> void:

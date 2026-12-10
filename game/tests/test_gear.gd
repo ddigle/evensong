@@ -8,6 +8,8 @@ extends "res://tests/base_test.gd"
 ## rule unchanged, broken = base stats, repair at the anvil restores the most worn, the debug drop keeps worn gear),
 ## main.tscn (an attack lands tier-1 damage and wears the weapon, a click puts armour on, the armour slot takes it off, a
 ## death wears the gear), a session (no tier-1 damage, no wear, no armour until M7c) and determinism.
+## 2-3 (● gameplay-design §7 R79): the silver gear (tier 2): each weapon's basic attack and weapon skill at 200%, its mining, harvesting, pillar
+## blows and root digging as its base's, wear, broken, death, repair and recipes; the armour's defence (its steadiness: test_steady.gd).
 
 const SessionHostScript := preload("res://net/session_host.gd")
 const TICK: float = 1.0 / 60.0
@@ -21,10 +23,21 @@ const CLASS_GEAR: Dictionary[String, Array] = {
 	"herbalist": [&"sickle", &"sickle_t1", 8, 12],
 }
 
+## 2-3 (● R79), written out: class -> [silver weapon, its damage]; item -> its repair material.
+const CLASS_SILVER: Dictionary[String, Array] = {
+	"paladin": [&"sword_t2", 28], "archer": [&"bow_t2", 24], "cleric": [&"holy_light_t2", 20], "miner": [&"pickaxe_t2", 20], "herbalist": [&"sickle_t2", 16],
+}
+const SILVER_REPAIRS: Dictionary[StringName, StringName] = {
+	&"sword_t2": &"ingot_iron", &"pickaxe_t2": &"ingot_iron", &"armor_t2": &"ingot_iron",
+	&"bow_t2": &"ingot_copper", &"holy_light_t2": &"ingot_copper", &"sickle_t2": &"ingot_copper",
+}
+
 var _nodes: Array[Node] = []
 
 
 func run() -> Array[String]:
+	_check_silver()
+	await _check_silver_in_main()
 	_check_tables()
 	_check_damage()
 	_check_mining_and_harvest()
@@ -84,6 +97,141 @@ func _check_tables() -> void:
 		check_eq(Gear.max_durability(id), 0, "%s has no durability" % id)
 	check_eq(Gear.death_wear_points(&"sword_t1"), 24, "a death takes 20% of 120 = 24")
 	check_eq(Gear.death_wear_points(&"armor_t1"), 20, "and 20 of the armour's 100")
+
+
+## 2-3 (● R79): the silver gear against the rules (the arena, the skills, the tables; main.tscn below).
+func _check_silver() -> void:
+	for c: String in CLASS_SILVER:
+		var item: StringName = CLASS_SILVER[c][0]
+		var want: int = CLASS_SILVER[c][1]
+		var basic: StringName = CLASS_GEAR[c][0]
+		var t1: StringName = CLASS_GEAR[c][1]
+		check(Gear.base(item) == basic and Gear.tier(item) == 2 and ItemDB.get_def(item).action == ItemDB.get_def(basic).action, "%s stands for %s, tier 2" % [item, basic])
+		check(Combat.attack_for(item) == Combat.attack_for(basic) and Combat.impact_tick(item) == Combat.impact_tick(basic), "%s: its base's attack and frame" % item)
+		check(Gear.max_durability(item) > Gear.max_durability(t1), "%s lasts longer than %s (%d)" % [item, t1, Gear.max_durability(item)])
+		# the basic attack
+		var d: WorldData = open_world()
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.spawning = false
+		var p: Player = player(d, c, Arena.spawn_feet(Vector2i(5, 10)))
+		p.gear_on = true
+		p.inventory.add(item, 1)
+		p.inventory.select(0)
+		var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(14, 0))
+		a.player_attack(p, item, Combat.aim_code(Vector2.RIGHT), [], 255, Gear.attack_damage(p.inventory.stack_at(0), Combat.attack_for(item).damage))
+		var none: Array[Player] = []
+		for t: int in 40:
+			if h.hp < Config.HERETIC_HP:
+				break
+			a.step(none)
+		check_eq(Config.HERETIC_HP - h.hp, want, "%s with %s: %d" % [c, item, want])
+		# the weapon skill's rule, its wear, broken
+		var id: StringName = Config.SKILL_BY_WEAPON[Combat.class_weapon(c)]
+		p.action_slot = 0
+		check_eq(Skills.weapon_damage(p, Skills.num_i(id, "damage")), Skills.num_i(id, "damage") * 2, "%s: %s lands 200%%" % [c, id])
+		check(Skills.wear_weapon(p) and p.inventory.stack_at(0).durability == Gear.max_durability(item) - Config.GEAR_WEAR_PER_ATTACK, "%s: and wears it" % c)
+		p.inventory.stack_at(0).durability = 0
+		check(Skills.weapon_damage(p, 10) == 10 and Gear.attack_damage(p.inventory.stack_at(0), 14) == 14, "%s broken: the base damage" % item)
+		var rec: Crafting.Recipe = Crafting.recipe(item)
+		check(rec.station == Crafting.ANVIL and rec.classes.is_empty() and rec.inputs[0].item == &"ingot_silver", "%s: anyone's, at the anvil, of silver" % item)
+	var smelt: Crafting.Recipe = Crafting.recipe(&"ingot_silver")
+	check(smelt.station == Crafting.ANVIL and smelt.inputs.size() == 1 and smelt.inputs[0].item == &"ore_silver" and smelt.inputs[0].count == 1, "one ore an ingot")
+	# mining, harvesting, a pillar, a root
+	var m: WorldData = open_world()
+	m.set_value(WorldData.Layer.WALL, Vector2i(10, 5), Walls.pack(Walls.KIND_ROCK, 0))
+	check(Combat.is_mining_swing(m, &"pickaxe_t2", Vector2i(10, 5)) and not Combat.is_mining_swing(m, &"sword_t2", Vector2i(10, 5)), "the silver pickaxe mines, a silver sword does not")
+	var farm: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	var f: Vector2i = Vector2i(58, 49)
+	farm.set_value(WorldData.Layer.FLOOR, f, Terrain.SOIL)
+	farm.set_value(WorldData.Layer.VEGETATION, f, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value())
+	check(Farming.is_harvest_swing(farm, &"sickle_t2", f), "the silver sickle harvests")
+	var miner: Player = player(m, "miner", Arena.spawn_feet(Vector2i(5, 5)))
+	var pal: Player = player(m, "paladin", Arena.spawn_feet(Vector2i(5, 5)))
+	check(BossFight.miner_blow(miner, &"pickaxe_t2") and not BossFight.miner_blow(pal, &"pickaxe_t2") and not BossFight.miner_blow(miner, &"sword_t2"),
+		"the miner's blow on a pillar")
+	var ka: Arena = Arena.new()
+	ka.setup(open_world(), 1)
+	ka.spawning = false
+	ka.kinds_on = true
+	var root: HereticSim = ka.spawn_heretic(Arena.spawn_feet(Vector2i(6, 5)), HereticSim.ROOT)
+	var full: int = root.hp
+	check(ka.dig_roots(miner, &"pickaxe_t2", Vector2i(6, 5)) == 1 and full - root.hp == root.num_i("dig_damage"), "and digs a root out as the pickaxe does")
+	# the armour: tier 1 takes 4, silver 5, the rare one 6
+	var got: Array[int] = []
+	for armor: StringName in [&"armor_t1", &"armor_t2", &"armor_rare"]:
+		var inv: Inventory = Inventory.new()
+		inv.wear(ItemStack.new(armor, 1, 0))
+		got.append(Config.HERETIC_DAMAGE - Gear.after_armor(Config.HERETIC_DAMAGE, inv))
+	check_eq(got, [4, 5, 6] as Array[int], "the armours' defence")
+	# a death
+	var bag: Inventory = Inventory.new()
+	bag.add(&"bow_t2", 1)
+	bag.wear(ItemStack.new(&"armor_t2", 1, 0))
+	check_eq(Gear.wear_on_death(bag), 2, "a death wears both")
+	check_eq([bag.stack_at(0).durability, bag.armor.durability], [128, 104], "by 20% (of 160 and 130)")
+	check(WorldItems.death_drop_counts(bag, Config.DEATH_DROP_HALF, 0).is_empty(), "and the bag takes neither")
+
+
+## 2-3 (● R79), main.tscn: each silver weapon held lands its damage and wears 1, its weapon skill lands twice the skill's base; silver armour goes
+## on with a click and the HUD says what it does.
+func _check_silver_in_main() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var arena: Arena = main.arenas[Config.MAP_SURFACE]
+	arena.spawning = false
+	for c: String in CLASS_SILVER:
+		main.spawn(c)
+		var p: Player = main.player
+		p.local_input = false
+		var item: StringName = CLASS_SILVER[c][0]
+		var want: int = CLASS_SILVER[c][1]
+		p.inventory.add(item, 1)
+		var slot: int = -1
+		for i: int in p.inventory.hotbar_size:
+			if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == item:
+				slot = i
+		p.inventory.select(slot)
+		var out: Vector2 = main.world.data.altar_center_px() + Vector2(0, Config.safe_radius_px() + 40.0)
+		var id: StringName = Config.SKILL_BY_WEAPON[Combat.class_weapon(c)]
+		for skill: bool in [false, true]:
+			arena.heretics.clear()
+			p.teleport(out)
+			var h: HereticSim = arena.spawn_heretic(out + Vector2(18 if Combat.attack_for(item).kind == Combat.Kind.MELEE else 56, 0))
+			h.hp = 400
+			var wear: int = p.inventory.stack_at(slot).durability
+			for t: int in 120:
+				if h.hp < 400:
+					break
+				p.vitals.hp = Config.PLAYER_HP_MAX
+				h.state = HereticSim.State.IDLE
+				h.pos = out + Vector2(18 if Combat.attack_for(item).kind == Combat.Kind.MELEE else 56, 0)
+				p.begin_tick()
+				p.tick_controls(Vector2i.ZERO, Combat.body_centre(h.pos), true, t == 0 and not skill, false, TICK, false, false, false,
+					Skills.Slot.WEAPON if t == 0 and skill else -1)
+				main.step_combat(TICK)
+			check_eq(400 - h.hp, Skills.num_i(id, "damage") * 2 if skill else want, "%s in main: %s" % [c, id if skill else item])
+			check_eq(wear - p.inventory.stack_at(slot).durability, 1, "%s: it wore 1" % c)
+			arena.heretics.clear()
+			for t2: int in 60:
+				p.begin_tick()
+				p.tick_controls(Vector2i.ZERO, out + Vector2(40, 0), true, false, false, TICK)
+				main.step_combat(TICK)
+	var q: Player = main.player
+	await await_frames(2)  # the HUD has seen it unarmoured
+	q.inventory.add(&"armor_t2", 1)
+	for i2: int in q.inventory.hotbar_size:
+		if q.inventory.stack_at(i2) != null and q.inventory.stack_at(i2).id == &"armor_t2":
+			q.inventory.select(i2)
+	q.begin_tick()
+	q.tick_controls(Vector2i.ZERO, q.sim_position + Vector2(0, 16), true, true, true, TICK)
+	check(q.inventory.armor != null and q.inventory.armor.id == &"armor_t2", "a click puts the silver armour on")
+	await await_frames(2)
+	check(main.hud._note_texts.has(NamesKo.STEADY_ARMOR_NOTE), "the HUD says what it does")
+	main.get_parent().remove_child(main)
+	main.free()
 
 
 ## Each class with its tier-1 weapon in an arena: the heretic loses the tier-1 damage (melee at once, shots when they
@@ -374,8 +522,11 @@ func _check_repair_on(r: Crafting.Recipe) -> void:
 ## (every class), one of its material is refused, two restore the most worn one fully and leave the other as it was.
 func _check_repair_every_item() -> void:
 	check_eq(Config.GEAR_REPAIR_MATERIAL.size(), REPAIRS.size(), "six items repair")
-	for item: StringName in REPAIRS:
-		var mat: StringName = REPAIRS[item]
+	check_eq(Config.GEAR_REPAIR_SILVER.size(), SILVER_REPAIRS.size(), "and six of silver (R79)")
+	var all: Dictionary[StringName, StringName] = REPAIRS.duplicate()
+	all.merge(SILVER_REPAIRS)
+	for item: StringName in all:
+		var mat: StringName = all[item]
 		var rr: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % item))
 		if not check(rr != null and rr.is_repair() and rr.repair == item, "%s has a repair" % item):
 			continue
@@ -518,7 +669,7 @@ func _check_main() -> void:
 ## and mining wears nothing.
 func _check_main_mining() -> void:
 	var hashes: Array[String] = []
-	for item: StringName in [&"pickaxe", &"pickaxe_t1"]:
+	for item: StringName in [&"pickaxe", &"pickaxe_t1", &"pickaxe_t2"]:
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 		add_node(main)
 		await await_frames(2)
@@ -556,6 +707,7 @@ func _check_main_mining() -> void:
 		main.get_parent().remove_child(main)
 		main.free()
 	check_eq(hashes[0], hashes[1], "the tier-1 pickaxe mines exactly as the pickaxe (same world after 240 ticks)")
+	check_eq(hashes[0], hashes[2], "and the silver one (R79)")
 
 
 ## A session (M7c, changed on purpose: M7a's host swung a tier-1 sword as the basic one, wore nothing and left the armour

@@ -942,11 +942,14 @@ func on_tally(payload: PackedByteArray) -> void:
 		progress.revision += 1
 		s.log_event("progress", "boss_defeated=%s" % c.defeated)
 	if c.tier != progress.altar_tier:
+		var raised: bool = c.tier > progress.altar_tier
 		progress.altar_tier = c.tier
 		progress.revision += 1
 		tier_changes += 1
 		if s.world != null and s.world.data != null:
 			s.world.altar_tier_changed()  # the light, the safe zone, the altar's picture: the host's tier
+			if raised:
+				s.world.show_altar_raise()  # 2-3: someone raised it just now (a joiner gets the tier with the map, not here)
 		if combat != null and combat.arena != null:
 			combat.arena.sync_world()  # the mirror's light rule (the build ghost, the bots)
 		s.log_event("altar", "tier=%d radius_tiles=%d radius_px=%d light_px=%d" % [c.tier, Config.ALTAR_TIER_RADIUS_TILES[c.tier],
