@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	_check_spawn_never_in_light()
 	_check_spawner()
 	_check_shrine()
+	_check_marked_shrine()
 	_check_emptied()
 	await _check_main()
 	for n: Node in _nodes:
@@ -377,6 +378,47 @@ func _check_edge_sniping(data: WorldData) -> void:
 ## the edge watch are forgotten, the shots in the air are gone, the spawn timer starts over, nothing counts
 ## as a fresh attack; a second idle tick changes nothing. Then a returning player at the heretic's side is
 ## not hit before a whole new telegraph.
+## The marker's promise: from right below the shrine, a real click (or key 2) with the mouse anywhere on it hits it whenever the marked
+## tile is one of its own, also with the mouse on its lower rows, level with or below where the aim starts (Combat.aim_origin).
+func _check_marked_shrine() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var a: Arena = _arena(d)
+	var rect: Rect2i = a.shrine_rect()
+	var top: Vector2 = Vector2(rect.position * Config.TILE)
+	for row: Array in [["paladin", &"sword"], ["miner", &"pickaxe"], ["herbalist", &"sickle"], ["paladin", Skills.CRUSHING_BLOW]]:
+		var class_id: String = row[0]
+		var item: StringName = row[1]
+		var skill: bool = Skills.is_skill(item)
+		var p: Player = player(d, class_id, Vector2(FixtureView.foot_of(rect).x, rect.end.y * Config.TILE + Config.FEET_HEIGHT))
+		p.skills_on = true
+		p.inventory.add(Combat.class_weapon(class_id), 1)
+		p.action_impact.connect(func(id: StringName, _anim: int, _cell: Vector2i) -> void:
+			if skill:
+				Skills.land(p, id, a, [p] as Array[Player])
+			else:
+				a.player_attack(p, id, p.action_aim))
+		var marked: int = 0
+		var missed: PackedStringArray = []
+		for feet_y: float in [4.0, 8.0]:
+			for y: int in range(4, rect.size.y * Config.TILE, 8):
+				for x: int in range(4, rect.size.x * Config.TILE, 12):
+					p.teleport(Vector2(p.sim_position.x, rect.end.y * Config.TILE + feet_y))
+					p.skills.cooldowns.fill(0)
+					a.shrine_hp = Config.SHRINE_HP
+					for t: int in 90:
+						p.begin_tick()
+						p.tick_controls(Vector2i.ZERO, top + Vector2(x, y), true, t == 0 and not skill, false, TICK, false, false, false,
+							Skills.Slot.WEAPON if t == 0 and skill else -1)
+						if t > 0 and p.action_anim < 0:
+							break
+					if rect.has_point(p.action_cell):
+						marked += 1
+						if a.shrine_hp == Config.SHRINE_HP:
+							missed.append("%d,%d from %d" % [x, y, feet_y])
+		check(marked >= 20 and missed.is_empty(), "%s %s: %d of %d presses with the marker on the shrine missed it (%s)" % [class_id, item,
+			missed.size(), marked, "; ".join(missed)])
+
+
 func _check_emptied() -> void:
 	var d: WorldData = C.open_world(Vector2i(30, 20))
 	var a: Arena = _arena(d)

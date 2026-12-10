@@ -359,6 +359,16 @@ func _check_real_blows() -> void:
 	var up: int = Combat.aim_code(Vector2.UP)
 	var p: Player = Player.new()
 	p.setup(sp.data, "paladin", Arena.spawn_feet(c + Vector2i(0, 1)))
+	# A real click with the mouse on the shrine's lower half, the marker on it: the swing lands (the aim alone points past it).
+	p.teleport(Vector2(p.sim_position.x, (c.y + 1) * Config.TILE + Config.FEET_HEIGHT))
+	p.inventory.add(&"sword", 1)
+	p.action_impact.connect(func(id: StringName, _anim: int, _cell: Vector2i) -> void: a.player_attack(p, id, p.action_aim))
+	for t: int in PlayerSim.action_ticks(RigData.Anim.SWORD):
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, Vector2(c * Config.TILE) + Vector2(11, 10), true, t == 0, false, 1.0 / 60.0)
+	check(p.action_cell == c and s.hp == Config.ASH_SHRINE_HP - Combat.attack_for(&"sword").damage, "a click on its lower half hits it (marked %s, hp %d)" % [p.action_cell, s.hp])
+	s.hp = Config.ASH_SHRINE_HP
+	p.teleport(Arena.spawn_feet(c + Vector2i(0, 1)))
 	var swings: int = 0
 	var broke: bool = false
 	while not broke and swings < 30:

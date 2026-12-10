@@ -1632,11 +1632,12 @@ func pillar_at(cell: Vector2i) -> int:
 	return -1
 
 
-## The whole pillars a melee arc from feet `from` along `dir` reaches (Combat.melee_hits_rect on its tile).
-func pillars_in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float) -> Array[int]:
+## The whole pillars a melee arc from feet `from` along `dir` reaches (Combat.melee_hits_rect on its tile; `marked` = the action's
+## target tile).
+func pillars_in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float, marked: Vector2i = Walls.NO_CELL) -> Array[int]:
 	var out: Array[int] = []
 	for i: int in pillars.size():
-		if pillars[i].whole() and Combat.melee_hits_rect(data, from, dir, Rect2i(pillars[i].tile, Vector2i.ONE), reach, arc_deg):
+		if pillars[i].whole() and Combat.melee_hits_rect(data, from, dir, Rect2i(pillars[i].tile, Vector2i.ONE), reach, arc_deg, marked):
 			out.append(i)
 	return out
 
@@ -1689,7 +1690,7 @@ func melee(p: Player, dir: Vector2, reach: float, arc_deg: float, amount: int, p
 		landed += 1
 	if landed > 0 and not pick_blow:
 		return landed
-	for i: int in pillars_in_arc(p.sim_position, dir, reach, arc_deg):
+	for i: int in pillars_in_arc(p.sim_position, dir, reach, arc_deg, p.action_cell):
 		blow(i, p.get_instance_id(), pick_blow)
 	return landed
 

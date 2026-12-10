@@ -195,12 +195,15 @@ static func melee_hits(data: WorldData, from: Vector2, dir: Vector2, to: Vector2
 
 
 ## A melee hit on footprint `rect` (tiles, the shrine): its nearest point to the attacker's body point
-## is in the arc and the line to it is clear (the footprint's own tiles not counted).
-static func melee_hits_rect(data: WorldData, from: Vector2, dir: Vector2, rect: Rect2i, reach: float, arc_deg: float) -> bool:
+## is in the arc and the line to it is clear (the footprint's own tiles not counted). `marked`: the action's target tile
+## (the marker): one of the footprint's counts as in the arc. The aim starts above the feet (aim_origin, level with the
+## bottom row of what stands right above them), so a mouse on that row would aim past what the marker is on.
+static func melee_hits_rect(data: WorldData, from: Vector2, dir: Vector2, rect: Rect2i, reach: float, arc_deg: float,
+		marked: Vector2i = Walls.NO_CELL) -> bool:
 	var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
 	var o: Vector2 = body_point(from)
 	var near: Vector2 = Vector2(clampf(o.x, px.position.x, px.end.x), clampf(o.y, px.position.y, px.end.y))
-	if not in_arc(o, dir, near, reach, arc_deg):
+	if not in_arc(o, dir, near, reach, 360.0 if rect.has_point(marked) else arc_deg):
 		return false
 	return line_clear(data, o, near, rect)
 
