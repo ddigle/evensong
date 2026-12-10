@@ -354,6 +354,23 @@ func _check_main() -> void:
 	check(main.hud.refused_now() == NamesKo.HAND_EMPTY and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# Playtest 12-11 (together-8): with the bag open a click on it is the bag's: a right click takes nothing down, a left click between two
+	# slots swings nothing; off the bag the right click still does.
+	main.hud.set_open(true)
+	var view: Vector2i = main.hud.view_size()
+	var hb: int = p.inventory.hotbar_size
+	var gap: Vector2 = Vector2(Hud.slot_origin(hb + 1, hb, view)) + Vector2(Hud.SLOT + 1, 5)  # between two slots of a bag row
+	check(main.hud.over_bag(gap) and main.hud.slot_at(gap) < 0, "a gap between two bag slots is on the bag")
+	main.hud._refused_until = 0
+	_mouse(main, MOUSE_BUTTON_RIGHT, gap)
+	check_eq(main.hud.refused_now(), "", "a right click on the open bag takes nothing down")
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_LEFT, gap)
+	check(p._press_taken, "a left click between two bag slots is the bag's: the hand swings nothing")
+	p._press_taken = false
+	_mouse(main, MOUSE_BUTTON_RIGHT, Vector2(view.x - 8, 8))
+	check_eq(main.hud.refused_now(), NamesKo.refusal(Building.WHY_NOT_BUILT), "a right click off the bag is the world's")
+	main.hud.set_open(false)
 	# A click with a thing no click uses, then with an empty hand; a button held on from before says nothing.
 	p.inventory.add(&"wild_healing", 1)
 	p.inventory.select(0)
@@ -386,6 +403,17 @@ func _check_main() -> void:
 		var id: StringName = main.hud.collection.selected_row()["id"]
 		check_eq(main.hud.card_now().title, NamesKo.entry(id), "the card tells of it")
 		main.close_collection()
+
+
+## Mouse button `button` pressed and let go at view px `at`, through main's viewport as the window would send it.
+func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = button
+		e.pressed = down
+		e.position = at
+		e.global_position = at
+		main.get_viewport().push_input(e, true)
 
 
 func _click(main: Main, p: Player, pressed: bool) -> void:

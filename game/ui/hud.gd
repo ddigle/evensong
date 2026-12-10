@@ -1089,28 +1089,51 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
+## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
+func over_bag(point: Vector2) -> bool:
+	if not open or inventory == null:
+		return false
+	var view: Vector2i = view_size()
+	var hb: int = inventory.hotbar_size
+	var top_left: Vector2i = Vector2i(slot_origin(0, hb, view).x, slot_origin(inventory.size() - 1, hb, view).y)
+	var bottom_right: Vector2i = slot_origin(hb - 1, hb, view) + Vector2i(SLOT, SLOT)
+	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point):
+		return true
+	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
+
+
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
+## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
+## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
 	if not open or inventory == null or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if not mb.pressed or mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
 		return
-	var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
-	if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(canvas.get_local_mouse_position()):
-		if player != null and is_instance_valid(player):
-			player.take_use()  # this click is the HUD's: it uses nothing the player holds
-		armor_clicked.emit()
-		get_viewport().set_input_as_handled()
+	var at: Vector2 = (canvas.make_input_local(mb) as InputEventMouseButton).position
+	if not over_bag(at):
 		return
-	var i: int = slot_at(canvas.get_local_mouse_position())
-	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
-		return
-	if player != null and is_instance_valid(player):
+	var mine: bool = player != null and is_instance_valid(player)
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
+		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):
+			if mine:
+				player.take_use()  # this click is the HUD's: it uses nothing the player holds
+			armor_clicked.emit()
+			get_viewport().set_input_as_handled()
+			return
+		var i: int = slot_at(at)
+		if i >= 0 and not (chest.is_open() or shop.is_open() or collection.is_open()):
+			if mine:
+				player.take_use()
+			slot_clicked.emit(i)
+			get_viewport().set_input_as_handled()
+			return
+	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
 		player.take_use()
-	slot_clicked.emit(i)
 	get_viewport().set_input_as_handled()
 
 
