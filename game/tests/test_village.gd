@@ -156,6 +156,23 @@ func _check_altar_and_slots() -> void:
 			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
 				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
 		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
+		# From east or west (its footprint away from the feet): still never over a reserved slot nor sealing one (refused, or put where
+		# neither holds).
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0)]:
+			var side_feet: Vector2 = Arena.spawn_feet(at + step)
+			if not Movement.can_stand(d, side_feet):
+				continue
+			var side: Inventory = Inventory.new()
+			side.add(id, 1)
+			var o: WorldItems.Outcome = WorldItems.place(d, side_feet, side, 0, at)
+			var rect: Rect2i = WorldItems.place_rect_from(WorldItems.placeable_in(side, 0), at, side_feet)
+			var side_px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
+			var on_slot: bool = false
+			for f: Vector2 in WorldItems.reserved_feet(d):
+				on_slot = on_slot or side_px.intersects(Movement.feet_box(f))
+			check(not o.ok() or not on_slot, "the altar away: %s from the side not on a plaza slot (%s)" % [id, o.why])
+			check(o.ok() or o.why in [WorldItems.WHY_RESERVED, Building.WHY_SEALS, WorldItems.WHY_VILLAGE, WorldItems.WHY_BODY,
+				WorldItems.WHY_SELF], "from the side: refused for the plaza or a body ('%s')" % o.why)
 
 
 ## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the

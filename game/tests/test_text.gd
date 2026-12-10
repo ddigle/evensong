@@ -419,9 +419,25 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	main.hud._refused_until = 0
 	check(main.pick_up() and main.hud.refused_now() == NamesKo.F_CROP and p.prayer_role == Prayer.Role.NONE,
 		"F on it: taken, no meditation, the sickle said ('%s')" % main.hud.refused_now())
+	# Where F means something else there, it stays that: meditating (F ends it), a downed ally beside (F held revives).
+	p.prayer_role = Prayer.Role.MEDITATING
+	check(not main._crop_takes_f(p, crop) and main.prompt_for(p)[1] == "묵상 끝내기", "meditating: F ends it, not the crop's")
+	p.prayer_role = Prayer.Role.NONE
+	var downed: Player = main.add_ally("archer", true)
+	downed.teleport(p.sim_position + Vector2(10, 0))
+	check(not main._crop_takes_f(p, crop) and main.prompt_for(p)[1] == "소생", "a downed ally beside: F revives, not the crop's")
+	main.allies.erase(downed)
+	downed.queue_free()
+	# A sown dry field: in the circle F still meditates (its words); elsewhere the field says it wants water.
 	d.set_value(WorldData.Layer.VEGETATION, crop, Farming.Field.new(Farming.KIND_HEALING, 1).value())
-	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_DRY]), "sown and dry: it wants water")
+	check_eq(main.prompt_for(p)[1], "묵상", "sown and dry in the circle: F's meditation said")
 	d.set_value(WorldData.Layer.VEGETATION, crop, was)
+	p.teleport(Arena.spawn_feet(_open_tile(d, d.altar_rect.position + Vector2i(-12, 2))))
+	p.aim_sector = Aim.Sector.SOUTH
+	var dry: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
+	d.set_value(WorldData.Layer.VEGETATION, dry, Farming.Field.new(Farming.KIND_HEALING, 1).value())
+	check_eq(main.prompt_for(p), PackedStringArray([click, NamesKo.PROMPT_DRY]), "sown and dry elsewhere: it wants water")
+	d.set_value(WorldData.Layer.VEGETATION, dry, 0)
 	main.hud._refused_until = 0
 
 

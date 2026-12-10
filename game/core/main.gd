@@ -964,8 +964,8 @@ func pick_up() -> bool:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell)
-	if does == FKey.Does.NOTHING and _ripe_crop(player.data, cell):
-		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no prayer tap): the sickle harvests
+	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
+		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
 		return true
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
@@ -1036,6 +1036,20 @@ static func nothing_here(p: Player, c: Vector2i) -> String:
 static func _ripe_crop(d: WorldData, c: Vector2i) -> bool:
 	var f: Farming.Field = Farming.field_at(d, c) if d != null and d.in_bounds(c) else null
 	return f != null and f.ripe() and not f.withered
+
+
+## playtest (craft-5): F by player `p` aimed at a ripe crop on tile `c` is the crop's (refused: the sickle harvests it) only where F would
+## otherwise be a meditation or nothing: never while carrying the altar, praying or meditating, beside a downed player (a revive), on the
+## altar, nor where its tap starts or joins a prayer (Prayer.tap_does).
+func _crop_takes_f(p: Player, c: Vector2i) -> bool:
+	var d: WorldData = p.data
+	if not _ripe_crop(d, c) or p.carrying_altar or p.prayer_role != Prayer.Role.NONE or _downed_beside(p) or AltarMove.is_altar_cell(d, c):
+		return false
+	if not Prayer.in_circle(d, p.sim_position):
+		return true
+	var pr: Prayer = shown_prayer()
+	var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
+	return tap != "start" and tap != "join"
 
 
 ## playtest: says `text` as a refused key's line (Hud.refuse, with its knock).
@@ -1123,6 +1137,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
+	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
+	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
+		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	if Crafting.station_near(d, p.sim_position) != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
 	return PackedStringArray()
@@ -1130,8 +1147,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 
 ## playtest (dungeon1-12, night-11, craft-5): [key, words] for what a click does on tile `c` that player `p` looks at, where F does nothing
 ## (empty: nothing to say): a whole boss pillar for a miner holding a pickaxe (nobody else may break one: no words for them), a standing
-## heretic shrine while the corruption spreads (breaking it stops the spread it feeds), a ripe crop (the sickle; F there is refused), a
-## sown dry field (the watering can).
+## heretic shrine while the corruption spreads (breaking it stops the spread it feeds), a ripe crop where F is the crop's (_crop_takes_f:
+## the sickle; F there is refused). A sown dry field's words stand below the prayer's (prompt_for).
 func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	var d: WorldData = p.data
 	var click: String = GameSettings.action_label(&"use_item")
@@ -1147,11 +1164,8 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
 		if on == WorldData.PLACEABLE_ASH_SHRINE:
 			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
-	var field: Farming.Field = Farming.field_at(d, c) if d.in_bounds(c) else null
-	if _ripe_crop(d, c):
+	if _crop_takes_f(p, c):
 		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
-	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered:
-		return PackedStringArray([click, NamesKo.PROMPT_DRY])
 	return PackedStringArray()
 
 
