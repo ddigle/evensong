@@ -25,7 +25,7 @@ REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable"
 FACES = ["south", "east", "north"]
 KINDS = ["hare", "deer", "lamp_fox", "silver_stag", "ash_owl"]
-CELLS = {"hare": (24, 16), "deer": (32, 28), "lamp_fox": (36, 24), "silver_stag": (32, 36), "ash_owl": (24, 20)}
+CELLS = {"hare": (24, 16), "deer": (32, 28), "lamp_fox": (40, 24), "silver_stag": (32, 36), "ash_owl": (24, 20)}
 FRAMES = 6
 # the soft light round the glowing pixels: (reach in px, alpha) per step and its colour
 HALO = {"lamp_fox": ("#ffc94d", ((1.5, 96), (2.9, 52), (4.3, 22))), "silver_stag": ("#ffe08a", ((1.5, 62), (2.9, 26))),
@@ -82,13 +82,15 @@ class Pic:
         for la in layers:
             self.px.update(la)
 
-    def leg(self, layer, below=None, flat=False):
+    def leg(self, layer, below=None, flat=False, sole=True):
         """A leg with its outline (`flat`: none, the far legs are one dark colour); with `below` the outline is drawn only from that row down
-        and on empty px (the leg grows out of the body)."""
+        and on empty px (the leg grows out of the body). Without `sole` nothing is drawn under the hoof: the dark hoof is the leg's end in the
+        air as it is on the ground (an outline under a raised hoof hid a px of the lift)."""
         if flat:
             self.px.update(layer)
             return
-        for p, c in edge(layer, self.ground).items():
+        low = self.ground if sole else max(y for _, y in layer)
+        for p, c in edge(layer, low).items():
             if below is None or p[1] >= below or p not in self.px:
                 self.px[p] = c
         self.px.update(layer)
@@ -107,10 +109,11 @@ def rnd(v):
     return math.floor(v + 0.5)
 
 
-def place(piece, at, part, by, hy, ty, pose):
-    """A piece where it goes: its own place, the part's whole-px shift of the frame and the idle pose's."""
+def place(piece, at, part, by, hy, ty, pose, bx=0):
+    """A piece where it goes: its own place, the part's whole-px shift of the frame and the idle pose's. `bx`: the body rolls sideways under
+    the head, the tail and the lamp (the walk from the front and behind)."""
     dx, dy = pose.get(part, (0, 0))
-    return move(piece, at[0] + dx, at[1] + dy + {"body": by, "head": by + hy, "tail": by + ty, "lamp": by + ty}[part])
+    return move(piece, at[0] + dx + (bx if part == "body" else 0), at[1] + dy + {"body": by, "head": by + hy, "tail": by + ty, "lamp": by + ty}[part])
 
 
 def quad_east(kind, f, spec, anim):
@@ -155,42 +158,44 @@ def quad_east(kind, f, spec, anim):
 
 def quad_front(kind, f, spec, anim):
     """A four-legged one seen from the front or the back: the two near legs (the fore ones seen from the front, the hind ones from behind)
-    step in turn, the far pair shows darker between and behind them."""
+    step in turn (WALK_F) and the body rolls onto the one that stands, the far pair shows darker between and behind them."""
     p = Pic(kind)
     g = p.ground
-    by = hy = ty = 0
-    feet = [0, 0, 0, 0]
+    bx = by = hy = ty = 0
     spread = [0, 0, 0, 0]
     pose = spec["idle"][f] if anim == "idle" else {}
     feet = [pose.get("feet", {}).get(leg, 0) for leg in range(4)]
     if anim == "walk":
-        by, hy, ty = spec["bob"][f], spec["nod"][f], spec["wag"][f]
-        feet = []
-        for off in (0.0, 0.5, 1 / 3, 5 / 6):
-            along, up = step(f / 6 + off, 1, spec["lift"])
-            feet.append(rnd(up) + (1 if along < -0.3 and up == 0 else 0))
+        bx, by, hy = ROLL[f], DIP[f], NOD_F[f]
+        ty = spec["wag"][f]
+        near, far = spec["walk"]
+        feet = [near[f], near[(f + 3) % 6], far[(f + 4) % 6], far[(f + 1) % 6]]
     elif anim == "run":
-        by, hy, ty, feet, spread = spec["run"][f]
+        by, hy, ty, feet, wide = spec["run"][f]
+        spread = [wide, wide, 0, 0]
     legs = []
     for leg in range(4):
         hx, hy0 = spec["hips"][leg]
         fill, shade = spec["near"] if leg < 2 else spec["far"]
         hip = (hx, hy0 + by)
-        foot = (hx + spread[leg] * (-1 if leg % 2 == 0 else 1), max(g - feet[leg] - (1 if leg >= 2 else 0), hip[1] + 1))
+        foot = (hx + spread[leg] * (-1 if leg % 2 == 0 else 1), max(g - feet[leg] - (spec["back"] if leg >= 2 else 0), hip[1] + 1))
         legs.append(limb([hip, foot], fill, shade, spec["hoof"], 99 if spec["wide"] and leg < 2 else 0, spec["hooves"], 1 if leg % 2 == 0 else -1))
         if spec["wide"] and spec["hooves"] and leg < 2:  # a two px leg has a two px hoof
             for (x, y), c in list(legs[-1].items()):
                 if c == spec["hoof"]:
                     legs[-1][(x + (1 if leg % 2 == 0 else -1), y)] = c
     for leg in (2, 3):
-        p.leg(legs[leg], flat=True)
+        if feet[leg - 2] < max(feet[leg] + 1, 2):  # a far leg stands behind the near one: it shows only under a raised near hoof, two px wide
+            continue
+        outer = -1 if leg == 2 else 1
+        p.leg(legs[leg] | ({(x + outer, y): c for (x, y), c in legs[leg].items()} if spec["hooves"] else {}), flat=True)
     pieces = pose.get("pieces", spec["pieces"])
     for piece, at, part, _ in [x for x in pieces if x[3]]:
-        p.add(place(piece, at, part, by, hy, ty, pose))
+        p.add(place(piece, at, part, by, hy, ty, pose, bx))
     for leg in (0, 1):
-        p.leg(legs[leg], flat=spec.get("flat", False))
+        p.leg(legs[leg], flat=spec.get("flat", False), sole=False)
     for piece, at, part, _ in [x for x in pieces if not x[3]]:
-        p.add(place(piece, at, part, by, hy, ty, pose))
+        p.add(place(piece, at, part, by, hy, ty, pose, bx))
     for leg in (0, 1):  # the legs grow out of the body: their fill over its lowest outline
         p.add({q: c for q, c in legs[leg].items() if q[1] >= spec["belly"] + by})
     return p.px
@@ -200,10 +205,20 @@ def quad_front(kind, f, spec, anim):
 FLAT = [0] * 6
 BOB = [0, 1, 0, 0, 1, 0]
 NOD = [0, 0, 1, 1, 0, 0]
+# the walk from the front and behind (the near left leg lands on frame 0, the right one on 3): the body rolls a px onto the leg that stands,
+# dips as a hoof lands, and the head follows a frame later; it keeps its column
+ROLL = [0, -1, -1, 0, 1, 1]
+DIP = [1, 0, 0, 1, 0, 0]
+NOD_F = [0, 1, 0, 0, 1, 0]
+# px off the ground of a near hoof over the six frames (three standing, three in the air) and of a far one, by the view: towards us it lands
+# low and lifts behind, away from us it lands high and lifts from the lowest row
+WALK_F = {"stag": {"south": ([0, 0, 0, 3, 4, 2], [0, 0, 0, 1, 2, 1]), "north": ([0, 0, 0, 2, 4, 3], [0, 0, 0, 1, 2, 1])},
+          "deer": {"south": ([0, 0, 0, 3, 3, 2], [0, 0, 0, 1, 2, 1]), "north": ([0, 0, 0, 2, 3, 3], [0, 0, 0, 1, 2, 1])},
+          "fox": {"south": ([0, 0, 0, 2, 2, 1], [0, 0, 0, 1, 1, 0]), "north": ([0, 0, 0, 2, 2, 1], [0, 0, 0, 1, 1, 0])}}
 
 
 def graze(half, down):
-    """The deer's idle: stand, breathe, the head half way down, down, chewing (1 px), half way up."""
+    """The deer's idle from the front and the side: stand, breathe, the head half way down, down, chewing (1 px), half way up."""
     return [{}, {"head": (0, 1)}, {"pieces": half}, {"pieces": down}, {"pieces": down, "head": (0, -1)}, {"pieces": half, "head": (0, 1)}]
 
 
@@ -224,9 +239,9 @@ def stag(face, f, anim):
     return quad_front("silver_stag", f, {
         "pieces": [(body, (x, top + 16), "body", False), (head, (x, top), "head", False)],
         "hips": [(x + 5, top + 23), (x + 12, top + 23), (x + 7, top + 23), (x + 10, top + 23)],
-        "near": ("w", "s"), "far": ("D", "D"), "hoof": "k", "hooves": 1, "wide": True, "belly": top + 24, "lift": 2,
-        "bob": BOB, "nod": NOD, "wag": FLAT, "run": RUN_F["big"],
-        "idle": [{}, {"head": (0, 1)}, {"feet": {0: 1}}, {"feet": {0: 2}}, {"feet": {0: 1}, "head": (0, 1)}, {"feet": {1: 1}, "head": (0, 1)}]}, anim)
+        "near": ("w", "s"), "far": ("D", "D"), "hoof": "k", "hooves": 1, "wide": True, "belly": top + 24,
+        "back": 2, "walk": WALK_F["stag"][face], "wag": FLAT, "run": RUN_F["big"][face],
+        "idle": [{}, {"head": (0, 1)}, {"feet": {0: 2}}, {"feet": {0: 4}}, {"feet": {0: 2}, "head": (0, 1)}, {"head": (0, 1)}]}, anim)
 
 
 def deer(face, f, anim):
@@ -247,13 +262,13 @@ def deer(face, f, anim):
     return quad_front("deer", f, {
         "pieces": [(body, (x, top + 8 if not s else top + 9), "body", False), (head, (x, top), "head", False)],
         "hips": [(x + 4, top + 15), (x + 9, top + 15), (x + 5, top + 15), (x + 8, top + 15)],
-        "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 17, "lift": 2,
-        "bob": BOB, "nod": NOD, "wag": FLAT, "run": RUN_F["big"],
-        "idle": graze([(P.DEER_F_HUMP, (x, top + 7), "body", not s), (body, (x, top + 8 if not s else top + 9), "body", False),
-                       (head, (x, top + 4), "head", not s)] if s else
-                      [(head, (x, top + 4), "head", True), (P.DEER_N_LOW, (x, top + 7), "body", False)],
-                      [(body, (x, top + 9), "body", False), (P.DEER_F_HUMP, (x, top + 6), "body", False), (P.DEER_S_DOWN, (x, top + 10), "head", False)] if s else
-                      [(P.DEER_N_LOW, (x, top + 7), "body", False)])}, anim)
+        "near": ("m", "b"), "far": ("u", "u"), "hoof": "k", "hooves": 1, "wide": False, "belly": top + 17,
+        "back": 2, "walk": WALK_F["deer"][face], "wag": FLAT, "run": RUN_F["big"][face],
+        "idle": graze([(P.DEER_F_HUMP, (x, top + 7), "body", False), (body, (x, top + 9), "body", False), (head, (x, top + 4), "head", False)],
+                      [(body, (x, top + 9), "body", False), (P.DEER_F_HUMP, (x, top + 6), "body", False),
+                       (P.DEER_S_DOWN, (x, top + 10), "head", False)]) if s else
+                [{}, {"head": (0, 1)}] + [{"pieces": [(body, (x, top + 8), "body", False), (look, (x + at, top), "head", False)]} for look, at in
+                                          ((P.DEER_N_FLICK, 0), (P.DEER_N_TURN, 3), (P.DEER_N_TURN_EAR, 3), (P.DEER_N_FLICK, 0))]}, anim)
 
 
 def fox(face, f, anim):
@@ -267,22 +282,21 @@ def fox(face, f, anim):
             "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "thick": 9, "flat": True, "hooves": 1, "hock": 0, "knee": 0, "belly": top + 17,
             "stride": 3, "lift": 1, "phase": (0.0, 0.5, 0.5, 0.0), "bob": BOB, "nod": FLAT, "wag": [0, 0, 1, 1, 0, 0], "run": RUN_E["fox"],
             "idle": [{}, {"head": (0, 1)}, {"lamp": (1, 0)}, {"tail": (1, 0), "lamp": (2, 0)}, {"lamp": (1, 0), "head": (0, 1)}, {"lamp": (-1, 0)}]}, anim)
+    x = 15  # from the front and behind: the body on the middle column, the tail and the lamp beside it
     if face == "south":
-        x = 9
         return quad_front("lamp_fox", f, {
             "pieces": [(P.FOX_S_TAIL, (x + 8, top + 6), "tail", True), (P.FOX_LAMP, (x + 9, top), "lamp", True),
                        (P.FOX_S_BODY, (x, top + 12), "body", False), (P.FOX_S_HEAD, (x, top + 4), "head", False)],
             "hips": [(x + 2, top + 16), (x + 7, top + 16), (x + 3, top + 16), (x + 6, top + 16)],
-            "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 17, "lift": 1,
-            "bob": BOB, "nod": FLAT, "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"],
+            "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 17,
+            "back": 1, "walk": WALK_F["fox"][face], "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"][face],
             "idle": [{}, {"head": (0, 1)}, {"lamp": (1, 0)}, {"tail": (1, 0), "lamp": (2, 0)}, {"lamp": (1, 0), "head": (0, 1)}, {"lamp": (-1, 0)}]}, anim)
-    x = 16
     return quad_front("lamp_fox", f, {
         "pieces": [(P.FOX_N_BODY, (x, top + 11), "body", False), (P.FOX_N_HEAD, (x, top + 4), "head", False),
                    (P.FOX_N_TAIL, (x - 7, top + 6), "tail", False), (P.FOX_LAMP, (x - 9, top), "lamp", False)],
         "hips": [(x + 2, top + 16), (x + 7, top + 16), (x + 3, top + 16), (x + 6, top + 16)],
-        "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 18, "lift": 1,
-        "bob": BOB, "nod": FLAT, "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"],
+        "near": ("k", "k"), "far": ("O", "O"), "hoof": "k", "hooves": 0, "wide": True, "flat": True, "belly": top + 18,
+        "back": 1, "walk": WALK_F["fox"][face], "wag": [0, 0, 1, 1, 0, 0], "run": RUN_F["fox"][face],
             "idle": [{}, {"head": (0, 1)}, {"lamp": (1, 0)}, {"tail": (1, 0), "lamp": (2, 0)}, {"lamp": (1, 0), "head": (0, 1)}, {"lamp": (-1, 0)}]}, anim)
 
 
@@ -294,12 +308,17 @@ RUN_E = {
     "fox": [(1, 0, 0, [(1, 0), (-1, 0), (2, 0), (-2, 0)]), (0, 0, 0, [(-2, 0), (2, 1), (-1, 0), (3, 2)]), (-1, 0, 1, [(-4, 1), (4, 2), (-3, 1), (5, 2)]),
             (-1, 0, 1, [(-4, 2), (4, 1), (-3, 2), (5, 1)]), (0, 0, 0, [(-2, 2), (2, 0), (-1, 2), (3, 0)]), (1, 0, 0, [(1, 1), (0, 0), (2, 1), (-1, 0)])],
 }
-# front and back: body dy, head nod, tail dy, the four hooves' px off the ground (near left, near right, far left, far right), their spread
+# front and back: body dy, head nod, tail dy, the four hooves' px off the ground (near left, near right, far left, far right) and how far the
+# near ones spread. From the front the fore legs fold, reach and land; from behind the hind ones push, trail and fold under
 RUN_F = {
-    "big": [(1, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0]), (0, 0, 0, [2, 2, 0, 0], [0, 0, 1, 1]), (-2, 0, 0, [4, 4, 2, 2], [0, 0, 1, 1]),
-            (-2, 1, 0, [3, 3, 4, 4], [0, 0, 1, 1]), (0, 1, 0, [0, 0, 4, 4], [0, 0, 0, 0]), (1, 0, 0, [0, 0, 1, 1], [0, 0, 0, 0])],
-    "fox": [(1, 0, 0, [0, 0, 0, 0], [0, 0, 0, 0]), (0, 0, 0, [1, 1, 0, 0], [0, 0, 1, 1]), (-1, 0, 1, [2, 2, 1, 1], [0, 0, 1, 1]),
-            (-1, 0, 1, [1, 1, 2, 2], [0, 0, 1, 1]), (0, 0, 0, [0, 0, 2, 2], [0, 0, 0, 0]), (1, 0, 0, [0, 0, 1, 1], [0, 0, 0, 0])],
+    "big": {"south": [(2, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [4, 4, 0, 0], 0), (-2, 0, 0, [5, 5, 1, 1], 0), (-2, 1, 0, [3, 2, 5, 5], 0),
+                      (0, 1, 0, [0, 0, 5, 5], 0), (2, 0, 0, [0, 0, 3, 3], 1)],
+            "north": [(2, 0, 0, [0, 0, 2, 2], 1), (0, 0, 0, [0, 0, 4, 4], 0), (-2, 0, 0, [1, 2, 5, 5], 0), (-2, 1, 0, [5, 5, 2, 2], 0),
+                      (0, 1, 0, [4, 4, 0, 0], 0), (2, 0, 0, [1, 1, 0, 0], 1)]},
+    "fox": {"south": [(1, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
+                      (0, 0, 0, [0, 0, 2, 2], 0), (1, 0, 0, [0, 0, 1, 1], 1)],
+            "north": [(1, 0, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 2, 2], 0), (-2, 0, 1, [1, 2, 2, 2], 0), (-2, 1, 1, [3, 3, 1, 1], 0),
+                      (0, 0, 0, [3, 3, 0, 0], 0), (1, 0, 0, [1, 1, 0, 0], 1)]},
 }
 
 

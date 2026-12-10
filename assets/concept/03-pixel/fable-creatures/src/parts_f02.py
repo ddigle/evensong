@@ -229,30 +229,52 @@ DEER_F_HUMP = half("""
 ..Obbmm
 """)
 DEER_S_DOWN = half("""
-OOO....
-OmcObmm
-.Occbmm
-..Obmmm
+OOO.uuu
+OmcOmmm
+.Occmmm
+..Ommmm
 ..Ommmm
 ..OmOmm
 ..OOmml
 ...OmlO
 ....OcC
 """)
-DEER_N_LOW = half("""
-....OOO
-...Obmm
-...Ommm
-..Ommmm
-..OmlmC
-..Ommmm
-..ObmcC
-..ObcCb
-..ObbCb
-...ObbO
+# from behind a lowered head would be hidden by the rump: it flicks an ear, then turns its head and looks about, chewing
+DEER_N_FLICK = grid("""
+...........OOO
+OOOOO....OObmO
+ObmmbOOOObmbO.
+.OOOmmmmmmOO..
+...OmmmmmmO...
+...OmmmmmmO...
+...ObmmmmbO...
+....ObmmbO....
+....ObmmbO....
+""")
+DEER_N_TURN = grid("""
+.OO.......
+OmcO..OO..
+OmcO.OmO..
+OmccOmmO..
+.OmmmmmmO.
+.OmmmOmmmO
+.OmmmmmmmO
+.ObmmmmccO
+.ObmmbOOO.
+""")
+DEER_N_TURN_EAR = grid("""
+..........
+OOO...OO..
+OmmOOOmO..
+.OmcOmmO..
+..OmmmmmO.
+.OmmmOmmmO
+.OmmmmmmmO
+.ObmmmmccO
+.ObmmbOOO.
 """)
 
-# ==================================================================== the lamp fox (20 px to the lamp's top, 15 to the ears; cell 36 x 24)
+# ==================================================================== the lamp fox (20 px to the lamp's top, 15 to the ears; cell 40 x 24)
 FOX_LAMP = grid("""
 ..OOOO..
 .OYLLYO.
@@ -333,13 +355,13 @@ OfkOO
 Offff
 OFfff
 Offff
-Offff
-.Offf
-..Off
+ORfff
+.ORff
+..ORR
 """)
 FOX_N_BODY = half("""
-..Off
-.Offf
+..OfF
+.OfFf
 .Offf
 .Offf
 .ORff
@@ -468,7 +490,7 @@ Omlmmm
 ...Odd
 """)
 # what still smoulders in the ash of its back (and one on the wing)
-OWL_N_EMBERS = {(3, 8): "y", (8, 9): "Y", (5, 10): "y"}
+OWL_N_EMBERS = {(8, 6): "y", (7, 7): "Y", (7, 8): "y", (4, 10): "y"}
 OWL_E_BODY = grid("""
 ......OO.OO...
 .....OdO.OdO..

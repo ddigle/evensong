@@ -32,7 +32,9 @@ extends Node2D
 ## sheet's layout) while it flees, what it does while it stands (FABLE_IDLES), and for the rare kinds a glow sheet per sheet (FABLE_GLOWS:
 ## the fox's tail lamp, the stag's antlers, the owl's eyes and embers in their own colours and a soft light round them) drawn once more
 ## unshaded over the body, like the enemies' _emissive fire, so they shine in the dark. The glow breathes (GLOW_BREATH) and goes out with
-## the creature. No light node: light is the altar's safety.
+## the creature. No light node: light is the altar's safety. The body is on the middle column in every direction (the feet, the bar and the
+## ring share it; the fox's tail and lamp reach out beside it). The corpse is the south picture mirrored before it is turned, so the fox's
+## tail lies behind it and not under it, and what glowed on it has gone dull (DULL).
 
 ## IMPL (M11 creature art): every kind's cell (W x H), as the art step packed the sheets (03-pixel prompts.md "PixelLab 16차").
 const CELLS: Dictionary[StringName, Vector2i] = {
@@ -62,7 +64,7 @@ const WALKS: Dictionary[StringName, Texture2D] = {
 const FABLE_CELLS: Dictionary[StringName, Vector2i] = {
 	&"hare": Vector2i(24, 16),
 	&"deer": Vector2i(32, 28),
-	&"lamp_fox": Vector2i(36, 24),
+	&"lamp_fox": Vector2i(40, 24),
 	&"silver_stag": Vector2i(32, 36),
 	&"ash_owl": Vector2i(24, 20),
 }
@@ -89,7 +91,7 @@ const FABLE_RUNS: Dictionary[StringName, Texture2D] = {
 	&"ash_owl": preload("res://art/fable/ash_owl_f02_run.png"),
 }
 ## f02: what it does while it stands, the same rows and columns: frame 0 = the standing picture, 1 = a breath, the rest its own (the hare
-## sniffs, the deer grazes, the fox's tail sways, the stag paws, the owl blinks).
+## sniffs, the deer grazes and from behind looks about, the fox's tail sways, the stag paws, the owl blinks); 2 and 5 lead in and out.
 const FABLE_IDLES: Dictionary[StringName, Texture2D] = {
 	&"hare": preload("res://art/fable/hare_f02_idle.png"),
 	&"deer": preload("res://art/fable/deer_f02_idle.png"),
@@ -109,6 +111,9 @@ const IDLE_PLAY: Dictionary[StringName, Array] = {
 const IDLE_STEP_TICKS: int = 12
 const IDLE_ID_STEPS: int = 7
 const PANT_STEP_TICKS: int = 9
+## IMPL (f02): a creature that stops where that order (it runs on while the creature walks) is at frame 3 or 4 shows frame 2 for this many
+## looks first: the deer lowers its head instead of having it on the ground the moment it stops.
+const IDLE_LEAD_LOOKS: int = 8
 ## f02: what glows on each of those sheets (key: the sheet; the same cells), the rare kinds' only.
 const FABLE_GLOWS: Dictionary[Texture2D, Texture2D] = {
 	preload("res://art/fable/lamp_fox_f02_rotations.png"): preload("res://art/fable/lamp_fox_f02_rotations_glow.png"),
@@ -146,6 +151,9 @@ const CORPSE_SORT_PX: int = 1
 ## IMPL (f02): the glow's strength, one step every GLOW_BREATH_TICKS of the creature's clock (a slow breath, never out).
 const GLOW_BREATH: Array[float] = [1.0, 0.94, 0.86, 0.8, 0.86, 0.94]
 const GLOW_BREATH_TICKS: int = 14
+## IMPL (f02): the colour a corpse's glowing px go to, and how far (the lamp, the antlers and the eyes are out).
+const DULL: Color = Color8(0x4a, 0x37, 0x2c)
+const DULL_SHARE: float = 0.65
 
 ## The sheets as RGBA8 Images (key "<set>/<kind>/rot" or "<set>/<kind>/walk", set "old" or "fable"), each kind's first opaque row over
 ## all its cells and its corpse (key "<set>/<kind>"). Filled once per set by _measure.
@@ -177,6 +185,7 @@ var frame: int = CreatureSim.STAND
 ## f02 (the new set): the frame is the run sheet's (it flees), and the idle sheet's frame a standing one shows (STAND: the standing picture).
 var running: bool = false
 var idle_frame: int = CreatureSim.STAND
+var _idle_lead: int = 0
 var hp_ratio: float = 1.0
 ## M11b: the ring's phase (-1 = no ring), the rope's far end from the feet (zero = no rope).
 var glow_phase: int = -1
@@ -263,9 +272,20 @@ static func height_of(k: StringName, p_fable: bool = ArtStyle.fable) -> int:
 	return cell_size(k, p_fable).y - _tops["%s/%s" % [_tag(p_fable), k]]
 
 
-## The corpse of `k`: its south standing picture turned a quarter clockwise (on its side, the head east), cropped to what is drawn.
+## The corpse of `k`: its south standing picture turned a quarter clockwise (on its side, the head east), cropped to what is drawn. The new
+## set's is mirrored first (what hangs to the right of it, the fox's tail, lies behind it) and its glowing px are dull.
 static func corpse_image(k: StringName, p_fable: bool = ArtStyle.fable) -> Image:
-	var img: Image = image(k, RigData.sheet_row(RigData.Dir.SOUTH), CreatureSim.STAND, p_fable)
+	var south: int = RigData.sheet_row(RigData.Dir.SOUTH)
+	var img: Image = image(k, south, CreatureSim.STAND, p_fable)
+	if p_fable:
+		var shine: Texture2D = FABLE_GLOWS.get(FABLE_ROTATIONS[k])
+		if shine != null:
+			var lit: Image = LightGen.to_rgba8(shine.get_image()).get_region(region(k, south, CreatureSim.STAND, true))
+			for y: int in img.get_height():
+				for x: int in img.get_width():
+					if lit.get_pixel(x, y).a8 == 255:
+						img.set_pixel(x, y, img.get_pixel(x, y).lerp(DULL, DULL_SHARE))
+		img.flip_x()
 	img.rotate_90(CLOCKWISE)
 	return img.get_region(img.get_used_rect())
 
@@ -331,6 +351,7 @@ static func _measure(p_fable: bool = ArtStyle.fable) -> void:
 
 
 func show_sim(c: CreatureSim) -> void:
+	var walked: bool = sim_id == c.id and kind == c.kind and frame != CreatureSim.STAND
 	sim_id = c.id
 	if _snd_id == c.id and is_visible_in_tree():
 		var lost: int = _snd_hp - c.hp
@@ -356,6 +377,13 @@ func show_sim(c: CreatureSim) -> void:
 	frame = c.frame()
 	running = ArtStyle.fable and c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
 	idle_frame = idle_of(c) if ArtStyle.fable else CreatureSim.STAND
+	if idle_frame != 3 and idle_frame != 4:
+		_idle_lead = 0
+	elif walked:
+		_idle_lead = IDLE_LEAD_LOOKS
+	if _idle_lead > 0:
+		_idle_lead -= 1
+		idle_frame = 2
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var dead: bool = not c.alive()
 	var tex: Texture2D = corpse_texture(kind) if dead else (FABLE_IDLES[kind] if idle_frame > 0 else sheet(kind, frame, ArtStyle.fable, running))
