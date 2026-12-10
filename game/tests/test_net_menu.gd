@@ -17,6 +17,10 @@ func run() -> Array[String]:
 	_keep = Runner.parse_args(OS.get_cmdline_user_args()).has("net-keep")
 	await _session_room()
 	await _session_flags()
+	# The one error line meant to be there: the engine's own when a second room opens on a port in use (checked in room). Nothing else.
+	for i: int in range(_all.size() - 1, -1, -1):
+		if _all[i].name == "second":
+			_all.remove_at(i)
 	_check_logs()
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
@@ -91,6 +95,11 @@ func _session_room() -> void:
 	check_eq(store.character_names(), PackedStringArray(["guest"]), "room: the guest's folder holds the character that played")
 	var s: GameSettings = GameSettings.load_from(GameSettings.file_for(dir.path_join("dev_guest")))
 	check_eq(s.addresses, PackedStringArray([address]), "room: the address that let it in is remembered, once")
+	var errors: PackedStringArray = []
+	for line: String in _log_lines(second):
+		if line.contains("ERROR:"):
+			errors.append(line.strip_edges())
+	check(errors.size() == 1 and errors[0].contains("Couldn't create an ENet host"), "room/second: only the engine's error for a port in use: %s" % errors)
 	check_eq(SaveStore.new(dir.path_join("dev_second")).world_names().size(), 0, "room: the room that could not open wrote no world")
 
 
@@ -106,10 +115,10 @@ func _session_flags() -> void:
 		return
 	var steps: PackedStringArray = ["screen:MAIN", "click:시작하기"]
 	steps.append_array(_new_character("late", "궁수"))
-	steps.append_array(["click:들어가기", "screen:JOIN", "frames:2", "type:127.0.0.1:99999", "key:Enter", "see:포트는 1~65535", "clear",
-		"type:127.0.0.1:%d" % dead_port, "click:들어가기", "see:접속 중…", "click:취소", "screen:JOIN", "field:127.0.0.1:%d" % dead_port, "unseen:답이 없습니다",
+	steps.append_array(["click:들어가기", "screen:JOIN", "frames:2", "type:127.0.0.1:99999", "key:Enter", "see:포트는 1~65535",
+		"type:127.0.0.1:%d" % dead_port, "field:127.0.0.1:%d" % dead_port, "click:들어가기", "see:접속 중…", "click:취소", "screen:JOIN", "field:127.0.0.1:%d" % dead_port, "unseen:답이 없습니다",
 		"click:들어가기", "see:접속 중…", "key:Escape", "screen:JOIN", "click:들어가기", "see:접속 중…", "see:답이 없습니다. 주소가 맞는지", "screen:JOIN",
-		"clear", "click:다른 캐릭터", "key:Escape", "screen:MAIN", "click:시작하기"])
+		"click:다른 캐릭터", "screen:CHARACTERS", "key:Escape", "screen:MAIN", "click:시작하기"])
 	steps.append_array(_new_character("late", "궁수"))
 	steps.append_array(["screen:MODE", "click:들어가기", "screen:JOIN", "frames:2", "type:127.0.0.1:%d" % port, "key:Enter", "see:방이 가득 찼습니다", "screen:JOIN"])
 	var late: Instance = _drive(dir, "late", steps)

@@ -3,7 +3,7 @@ extends SceneTree
 ##   godot [--headless] --path game --script res://tests/fixtures/menu_driver.gd -- --title --save-dir=<dir> --drive=<steps file>
 ## One step a line (tests/test_net_menu.gd):
 ##   click:<text>       the first visible, enabled button whose text starts so (waits until there is one)
-##   type:<text>        typed into the field that has the focus; clear empties it
+##   type:<text>        typed into the field that has the focus (over what is selected); clear empties it
 ##   key:<name>         a key (Escape, Enter, Tab ...)
 ##   see:<text>         waits until a visible label or button holds the text
 ##   unseen:<text>      none does now
@@ -128,7 +128,7 @@ func _until(ready: Callable) -> bool:
 	return false
 
 
-## The visible controls of type `T` in the window, in tree order.
+## The visible controls in the window, in tree order.
 func _visible(n: Node, out: Array[Control]) -> void:
 	for c: Node in n.get_children():
 		if c is CanvasLayer and not (c as CanvasLayer).visible:
@@ -164,7 +164,7 @@ func _texts() -> PackedStringArray:
 	_visible(root, all)
 	for c: Control in all:
 		if c is Label and not (c as Label).text.is_empty():
-			out.append((c as Label).text)
+			out.append((c as Label).text.replace("\n", " "))
 		elif c is Button:
 			out.append("[%s]" % (c as Button).text)
 	return out

@@ -22,8 +22,10 @@ func _ready() -> void:
 	back.color = MenuTheme.BG
 	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(back)
+	TitleMenu.add_name(self)
 	var holder: CenterContainer = CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.offset_top = TitleMenu.NAME_HEIGHT
 	holder.theme = MenuTheme.get_theme()
 	add_child(holder)
 	var panel: PanelContainer = PanelContainer.new()

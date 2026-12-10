@@ -11,6 +11,7 @@ extends CanvasLayer
 signal resumed
 
 const LAYER: int = 20
+const NOTE_WIDTH: int = 190
 
 var main: Main
 var _menu: PanelContainer
@@ -24,7 +25,7 @@ var _addresses: AddressBox
 ## 2-4: the host's question before it closes the room, and what 방 닫기 does then.
 var _ask: PanelContainer
 var _ask_text: Label
-var _ask_yes: Button
+var _ask_no: Button
 var _ask_then: Callable
 var _locked_here: bool = false
 
@@ -55,8 +56,6 @@ func _init(p_main: Main) -> void:
 	_title = MenuTheme.label("일시정지", UiText.GOLD)
 	box.add_child(_title)
 	_note = MenuTheme.label("", UiText.INK)
-	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_note.custom_minimum_size = Vector2(190, 0)
 	_note.visible = false
 	box.add_child(_note)
 	_resume = MenuTheme.button("계속하기", close)
@@ -92,9 +91,9 @@ func _build_ask(holder: CenterContainer) -> void:
 	box.add_child(_ask_text)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
-	_ask_yes = MenuTheme.button("방 닫기", func() -> void: _ask_then.call())
-	row.add_child(_ask_yes)
-	row.add_child(MenuTheme.button("취소", _close_ask))
+	row.add_child(MenuTheme.button("방 닫기", func() -> void: _ask_then.call()))
+	_ask_no = MenuTheme.button("취소", _close_ask)
+	row.add_child(_ask_no)
 
 
 func is_open() -> bool:
@@ -129,8 +128,7 @@ func open_lost() -> void:
 	close()
 	open()
 	_title.text = "방이 닫혔거나 연결이 끊겼습니다"
-	_note.text = "캐릭터는 저장했습니다. 혼자 계속할 수 있지만 이 월드는 저장되지 않습니다." if not main.character_name.is_empty() \
-		else "혼자 계속할 수 있지만 저장되지 않습니다."
+	_note.text = MenuTheme.wrap("캐릭터는 저장했습니다. 혼자 계속할 수 있지만 이 월드는 저장되지 않습니다.", NOTE_WIDTH)
 	_note.visible = true
 	_resume.text = "혼자 계속하기"
 
@@ -145,7 +143,7 @@ func _leave(then: Callable) -> void:
 	_ask_text.text = "함께 있는 %d명의 연결이 끊깁니다.\n월드와 내 캐릭터는 저장됩니다." % others
 	_menu.visible = false
 	_ask.visible = true
-	_ask_yes.grab_focus()
+	_ask_no.grab_focus()  # a second Enter must not cut everyone off
 
 
 func _close_ask() -> void:

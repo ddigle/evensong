@@ -18,6 +18,9 @@ extends Control
 
 const MAIN_SCENE: String = "res://scenes/main.tscn"
 const LIST_ROWS: int = 7
+const NAME_HEIGHT: int = 40
+## 2-4: how wide the lines of the room and address screens' texts are.
+const TEXT_WIDTH: int = 274
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
@@ -129,10 +132,7 @@ func _come_back(a: Attempt, error: String) -> void:
 	room_world = a.world
 	room_seed = a.world_seed
 	show_screen(a.screen)
-	_room_error.text = error
-	_join_error.text = error
-	_room_error.visible = not error.is_empty()
-	_join_error.visible = not error.is_empty()
+	_say(_room_error if hosting else _join_error, error)
 	if a.screen == Screen.JOIN:
 		_join_address.text = a.address
 
@@ -149,13 +149,20 @@ func _draw() -> void:
 # --- building ---------------------------------------------------------------------------------------------------------------------
 
 
-func _build() -> void:
+## The game's name at the top left (2-4: JoinCover's too).
+static func add_name(to: Node) -> void:
 	var title: Label = MenuTheme.label("이븐송", UiText.GOLD)
 	title.position = Vector2(20, 14)
-	add_child(title)
+	title.theme = MenuTheme.get_theme()
+	to.add_child(title)
 	var sub: Label = MenuTheme.label("아홉 등불", UiText.DIM)
 	sub.position = Vector2(20, 28)
-	add_child(sub)
+	sub.theme = MenuTheme.get_theme()
+	to.add_child(sub)
+
+
+func _build() -> void:
+	add_name(self)
 	_screens[Screen.MAIN] = _build_main()
 	_screens[Screen.CHARACTERS] = _build_characters()
 	_screens[Screen.NEW_CHARACTER] = _build_new_character()
@@ -181,7 +188,7 @@ func _panel(width: int) -> VBoxContainer:
 func _centred(c: Control) -> Control:
 	var holder: CenterContainer = CenterContainer.new()
 	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	holder.offset_top = 40
+	holder.offset_top = NAME_HEIGHT
 	holder.offset_bottom = -6
 	holder.add_child(c)
 	add_child(holder)
@@ -194,10 +201,7 @@ func _build_main() -> Control:
 	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
 	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
 	if not last_error.is_empty():
-		var err: Label = MenuTheme.label(last_error, MenuTheme.ERROR_INK)
-		err.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		err.custom_minimum_size = Vector2(200, 0)
-		box.add_child(err)
+		box.add_child(MenuTheme.label(MenuTheme.wrap(last_error, TEXT_WIDTH), MenuTheme.ERROR_INK))
 		last_error = ""
 	return box.get_parent().get_parent() as Control
 
@@ -244,9 +248,10 @@ func _build_room() -> Control:
 	box.add_child(_room_title)
 	_room_addresses = AddressBox.new()
 	box.add_child(_room_addresses)
-	box.add_child(MenuTheme.label("친구도 같은 빌드여야 하고, 직업은 서로 달라야 합니다", UiText.DIM))
-	_room_note = _wrapped(box, 274, UiText.INK)
-	_room_error = _wrapped(box, 274, MenuTheme.ERROR_INK)
+	box.add_child(MenuTheme.label("모두 같은 빌드, 서로 다른 직업이어야 합니다", UiText.DIM))
+	box.add_child(MenuTheme.label("처음 열 때 방화벽 창이 뜨면 허용하세요", UiText.DIM))
+	_room_note = _quiet_label(box, UiText.INK)
+	_room_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	var go: Button = MenuTheme.button("방 열기", start_room)
@@ -262,8 +267,9 @@ func _build_join() -> Control:
 	box.add_child(_join_title)
 	box.add_child(MenuTheme.label("방을 연 친구가 알려 준 주소", UiText.DIM))
 	_join_address = LineEdit.new()
-	_join_address.placeholder_text = "100.x.x.x"
+	_join_address.placeholder_text = "예: 100.x.x.x"
 	_join_address.max_length = 120
+	_join_address.keep_editing_on_text_submit = true  # Enter on a bad address: the next key still goes into the field
 	_join_address.text_submitted.connect(func(_t: String) -> void: join())
 	box.add_child(_join_address)
 	_join_recent_label = MenuTheme.label("최근에 들어간 방", UiText.DIM)
@@ -271,7 +277,7 @@ func _build_join() -> Control:
 	_join_recent = GridContainer.new()
 	_join_recent.columns = 2
 	box.add_child(_join_recent)
-	_join_error = _wrapped(box, 274, MenuTheme.ERROR_INK)
+	_join_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
 	_join_go = MenuTheme.button("들어가기", join)
@@ -281,14 +287,17 @@ func _build_join() -> Control:
 	return box.get_parent().get_parent() as Control
 
 
-## A label that wraps at `width` (hidden while it says nothing).
-func _wrapped(box: VBoxContainer, width: int, color: Color) -> Label:
+## A label that takes no room while it says nothing (_say).
+func _quiet_label(box: VBoxContainer, color: Color) -> Label:
 	var l: Label = MenuTheme.label("", color)
-	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.custom_minimum_size = Vector2(width, 0)
 	l.visible = false
 	box.add_child(l)
 	return l
+
+
+func _say(l: Label, text: String) -> void:
+	l.text = MenuTheme.wrap(text, TEXT_WIDTH)
+	l.visible = not text.is_empty()
 
 
 func _list_scroll(list: VBoxContainer) -> ScrollContainer:
@@ -478,9 +487,8 @@ func _fill_room() -> void:
 	_room_title.text = "방 열기 · %s · %s" % [room_world, picked_character]
 	_room_addresses.fill(RoomAddress.local_rows(), room_port)
 	var path: String = store.world_path(room_world)
-	_room_note.text = RoomText.missing_in(WorldSave.load_from(path)) if SaveStore.exists(path) else ""
-	_room_note.visible = not _room_note.text.is_empty()
-	_room_error.visible = false
+	_say(_room_note, RoomText.missing_in(WorldSave.load_from(path)) if SaveStore.exists(path) else "")
+	_say(_room_error, "")
 
 
 ## 2-4: the newest address is in the field already (press Enter to go back to the same room).
@@ -498,8 +506,15 @@ func _fill_join() -> void:
 		_join_recent.add_child(b)
 	_join_recent.visible = not settings.addresses.is_empty()
 	_join_recent_label.visible = _join_recent.visible
-	_join_error.visible = false
-	_join_address.grab_focus.call_deferred()
+	_say(_join_error, "")
+	_focus_address.call_deferred()
+
+
+## All of it selected: Enter goes there, a paste or typing replaces it.
+func _focus_address() -> void:
+	_join_address.grab_focus()
+	_join_address.caret_column = _join_address.text.length()
+	_join_address.select_all()
 
 
 func _use_address(text: String) -> void:
@@ -666,9 +681,9 @@ func start_room() -> void:
 ## 2-4: 들어가기: the address in the field (--join); why not under it. Returns whether it started.
 func join() -> bool:
 	var p: RoomAddress.Parsed = RoomAddress.parse(_join_address.text)
-	_join_error.text = p.error
-	_join_error.visible = not p.ok()
+	_say(_join_error, p.error)
 	if not p.ok():
+		_focus_address()
 		return false
 	_join_address.text = p.text
 	_note_attempt(Screen.JOIN)

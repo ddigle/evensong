@@ -328,7 +328,9 @@ func _check_together_screens() -> void:
 		and host.class_id == "miner", "the host's flags: --host --world --seed --character --class")
 	# w1 was played alone (_check_title_and_start): the room says what a session does not have yet.
 	t.pick_world("w1")
-	check(t._room_note.visible and t._room_note.text == RoomText.MISSING, "a world played alone: what is not there together yet")
+	check(t._room_note.visible and t._room_note.text.replace("\n", " ") == RoomText.MISSING, "a world played alone: what is not there together yet")
+	for line: String in t._room_note.text.split("\n"):
+		check(UiText.width(line) <= TitleMenu.TEXT_WIDTH, "its line fits: %s" % line)
 	t.show_screen(TitleMenu.Screen.JOIN)
 	check_eq(t._join_address.text, "127.0.0.1:25003", "the last address is in the field")
 	check_eq(t._join_recent.get_child_count(), GameSettings.ADDRESSES_MAX, "and the last ones below")
