@@ -257,6 +257,9 @@ class Saved:
 	var path: String = ""
 	## Why the files tried before it did not read ("" = it was the first: the file itself).
 	var skipped: String = ""
+	## load_from stopped at this file: it is whole (its checksum is right) and only this build cannot read it, or it cannot be opened now.
+	## Nothing older may open in its place: the next save would replace it.
+	var stands: bool = false
 	## M13 review: what was fitted to this build's PROVISIONAL values (fit_raw and the sections' readers; empty = the file is exactly this
 	## build's). Main logs it; the write guard wants it empty (this build never writes a file that needs fitting).
 	var fitted: PackedStringArray = []
@@ -699,6 +702,12 @@ static func _refused(why: String) -> Saved:
 	return s
 
 
+## Whether `bytes` are a world file as some build wrote it (its mark and its checksum), whatever its version.
+static func is_whole(bytes: PackedByteArray) -> bool:
+	return bytes.size() >= HEADER_BYTES + FOOTER_BYTES and bytes.slice(0, 4) == MAGIC \
+		and WorldSnapshot.md5(bytes.slice(0, bytes.size() - FOOTER_BYTES)) == bytes.slice(bytes.size() - FOOTER_BYTES)
+
+
 ## The world in file bytes `bytes`, or a Saved with `error` (the class comment's checks; nothing half made).
 static func read(bytes: PackedByteArray) -> Saved:
 	if bytes.size() < HEADER_BYTES + FOOTER_BYTES:
@@ -709,7 +718,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	if version < FORMAT_VERSION_MIN or version > FORMAT_VERSION:
 		return _refused("world file format %d, this game reads %d to %d" % [version, FORMAT_VERSION_MIN, FORMAT_VERSION])
 	var body: PackedByteArray = bytes.slice(0, bytes.size() - FOOTER_BYTES)
-	if WorldSnapshot.md5(body) != bytes.slice(bytes.size() - FOOTER_BYTES):
+	if not is_whole(bytes):
 		return _refused("damaged (its checksum does not match: cut short or changed)")
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
@@ -1314,7 +1323,8 @@ static func _read_boss(bytes: PackedByteArray, s: Saved, tag: String = "BOSS") -
 
 
 ## The world in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
-## with `path` set to the file it came from; else a Saved with every file's refusal in `error`. A missing file: error "missing".
+## with `path` set to the file it came from; else a Saved with every file's refusal in `error`. A missing file: error "missing". A whole file
+## of another build, or one that cannot be opened now, is not passed over (Saved.stands).
 static func load_from(path: String) -> Saved:
 	var tried: PackedStringArray = []
 	for p: String in SaveStore.candidates(path):
@@ -1324,7 +1334,12 @@ static func load_from(path: String) -> Saved:
 			s.path = p
 			s.skipped = "; ".join(tried)
 			return s
-		tried.append("%s: %s" % [p.get_file(), s.error])
+		var held: bool = bytes.is_empty() and SaveStore.held(p)
+		tried.append("%s: %s" % [p.get_file(), s.error if not held else "cannot be opened now"])
+		if held or is_whole(bytes):
+			s = _refused("; ".join(tried))
+			s.stands = true
+			return s
 	return _refused("missing" if tried.is_empty() else "; ".join(tried))
 
 

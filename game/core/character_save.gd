@@ -93,6 +93,9 @@ class Result:
 	var path: String = ""
 	## Why the files tried before it did not read ("" = it was the first: the file itself).
 	var skipped: String = ""
+	## load_from stopped at this file, as WorldSave.Saved.stands (whole: a character file in its form, only with something this build does not
+	## know, e.g. a newer build's item).
+	var stands: bool = false
 	## M13 review: what was fitted to this build (a count past its stack's size, durability past full: a tuned 임시값 or a hand edit); empty =
 	## the file is exactly this build's. Main logs it; the write guard wants it empty.
 	var fitted: PackedStringArray = []
@@ -217,25 +220,41 @@ static func _read_stack(v: Variant, where: String, fitted: PackedStringArray) ->
 	return [st, ""]
 
 
-## The character in file bytes `bytes`, or a Result with `error` (the class comment's checks).
-static func read(bytes: PackedByteArray) -> Result:
+## Whether `bytes` are a whole character file, whatever its version and what it holds (a cut-off one is no JSON).
+static func is_whole(bytes: PackedByteArray) -> bool:
+	var root: Dictionary = {}
+	return _read_root(bytes, root).is_empty()
+
+
+## The JSON object of character file `bytes` into `root`. Returns "" or why it is none.
+static func _read_root(bytes: PackedByteArray, root: Dictionary) -> String:
 	if bytes.is_empty() or bytes.size() > Config.CHARACTER_FILE_MAX_BYTES:
-		return _refused("empty or larger than %d bytes" % Config.CHARACTER_FILE_MAX_BYTES)
+		return "empty or larger than %d bytes" % Config.CHARACTER_FILE_MAX_BYTES
 	if bytes.size() >= 3 and bytes[0] == 0xEF and bytes[1] == 0xBB and bytes[2] == 0xBF:
 		bytes = bytes.slice(3)  # a UTF-8 mark an editor put in front (Notepad's "UTF-8 with BOM"): the text after it is what counts
 	for b: int in bytes:
 		if (b < 0x20 and b != 0x09 and b != 0x0a and b != 0x0d) or b > 0x7e:
-			return _refused("not plain ASCII text (byte %d)" % b)
+			return "not plain ASCII text (byte %d)" % b
 	var json: JSON = JSON.new()
 	if json.parse(bytes.get_string_from_ascii()) != OK:
-		return _refused("not JSON (line %d: %s)" % [json.get_error_line(), json.get_error_message()])
+		return "not JSON (line %d: %s)" % [json.get_error_line(), json.get_error_message()]
 	var parsed: Variant = json.data
 	if typeof(parsed) != TYPE_DICTIONARY:
-		return _refused("not a JSON object")
-	var root: Dictionary = parsed
+		return "not a JSON object"
+	var object: Dictionary = parsed
+	root.assign(object)
 	var format_v: Variant = root.get("format", null)
 	if typeof(format_v) != TYPE_STRING or str(format_v) != FORMAT:
-		return _refused("not a character file (format is not '%s')" % FORMAT)
+		return "not a character file (format is not '%s')" % FORMAT
+	return ""
+
+
+## The character in file bytes `bytes`, or a Result with `error` (the class comment's checks).
+static func read(bytes: PackedByteArray) -> Result:
+	var root: Dictionary = {}
+	var not_one: String = _read_root(bytes, root)
+	if not not_one.is_empty():
+		return _refused(not_one)
 	var version_v: Variant = root.get("version", null)
 	if not _whole(version_v, 0, 1 << 30):
 		return _refused("no version")
@@ -302,14 +321,21 @@ static func _color_index(v: Variant, count: int, what: String, fitted: PackedStr
 
 
 ## The character in file `path` and, when it does not read, the next of SaveStore.candidates (its .tmp, its .bak): the first that reads,
-## with `path` set to that file; else a Result with every file's refusal. A missing file: error "missing".
+## with `path` set to that file; else a Result with every file's refusal. A missing file: error "missing". A whole file that only this build
+## does not read, or one that cannot be opened now, is not passed over (Result.stands).
 static func load_from(path: String) -> Result:
 	var tried: PackedStringArray = []
 	for p: String in SaveStore.candidates(path):
-		var r: Result = read(SaveStore.read_bytes(p, Config.CHARACTER_FILE_MAX_BYTES))
+		var bytes: PackedByteArray = SaveStore.read_bytes(p, Config.CHARACTER_FILE_MAX_BYTES)
+		var r: Result = read(bytes)
 		if r.ok():
 			r.path = p
 			r.skipped = "; ".join(tried)
 			return r
-		tried.append("%s: %s" % [p.get_file(), r.error])
+		var held: bool = bytes.is_empty() and SaveStore.held(p)
+		tried.append("%s: %s" % [p.get_file(), r.error if not held else "cannot be opened now"])
+		if held or is_whole(bytes):
+			r = _refused("; ".join(tried))
+			r.stands = true
+			return r
 	return _refused("missing" if tried.is_empty() else "; ".join(tried))

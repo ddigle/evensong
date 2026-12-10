@@ -428,6 +428,7 @@ func _check_store() -> void:
 	check_eq(SaveStore.write_atomic(path, v3, false), "", "a write that keeps the backup (the file there did not load)")
 	check_eq(_read(path), v3, "the file holds the newest")
 	check_eq(_read(path + ".bak"), v1, "the backup is still the old good one")
+	check_eq(_read(path + ".broken"), v2, "and what did not load is kept aside, not deleted")
 	check(not FileAccess.file_exists(path + ".tmp"), "no .tmp left")
 	_write(path + ".tmp", v2)
 	var c: PackedStringArray = SaveStore.candidates(path)
@@ -785,6 +786,27 @@ func _check_fallbacks(bytes: PackedByteArray) -> void:
 	check_eq(SaveStore.write_atomic(path, bytes, loaded.path == path), "", "the next save writes")
 	check_eq(_read(path), bytes, "the file is the new save")
 	check_eq(_read(path + ".bak"), older, "the good backup was not replaced by the broken file")
+	# A whole file this build cannot read (a newer build's format or items) is not broken: an older backup does not open in its place, or the next
+	# save would replace it. Only a file whose checksum is wrong, its version included, is passed over.
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = sections_of(bytes, order)
+	var more: Dictionary[String, PackedByteArray] = sections.duplicate()
+	var items: WorldSave.Writer = WorldSave.Writer.new()
+	items.u16(ItemDB.count() + 1)
+	items.put(sections["ITEM"].slice(2))
+	items.text("from_a_newer_build")
+	more["ITEM"] = items.bytes
+	for row: Array in [["a newer format", rebuild(sections, order, WorldSave.FORMAT_VERSION + 1)], ["an item this build does not know", rebuild(more, order)]]:
+		var newer: PackedByteArray = row[1]
+		_write(path, newer)
+		_write(path + ".bak", older)
+		var s: WorldSave.Saved = WorldSave.load_from(path)
+		check(not s.ok() and s.stands, "%s: refused although a backup would load (%s)" % [row[0], s.error])
+		check(_read(path) == newer and _read(path + ".bak") == older, "and left as it is")
+	var bad_version: PackedByteArray = bytes.duplicate()
+	bad_version[4] = 0x7f
+	_write(path, bad_version)
+	check_eq(WorldSave.load_from(path).path, path + ".bak", "a damaged version number: the backup loads")
 
 
 ## A carried altar (its tiles empty, the world's altar_rect empty) is written put back where it last stood; the live world keeps it carried.
@@ -1264,6 +1286,11 @@ func _check_character_file() -> void:
 	var from_bak: CharacterSave.Result = CharacterSave.load_from(path)
 	check(from_bak.ok() and from_bak.path == path + ".bak" and from_bak.skipped.contains("hand.json:"),
 		"a broken character file and a good backup: the backup loads, the reason kept (%s)" % from_bak.skipped)
+	_write(path, CharacterSave.encode(c).get_string_from_ascii().replace("\"sword_t1\"", "\"sword_t9\"").to_ascii_buffer())
+	var newer: CharacterSave.Result = CharacterSave.load_from(path)
+	check(not newer.ok() and newer.stands and newer.error.contains("sword_t9"),
+		"a whole character file with an item this build does not know: refused, no older backup in its place (%s)" % newer.error)
+	_write(path, junk)
 	_write(path + ".bak", junk)
 	var none: CharacterSave.Result = CharacterSave.load_from(path)
 	check(not none.ok() and none.error.contains("hand.json:") and none.error.contains("hand.json.bak:"), "nothing loads: every file's reason")

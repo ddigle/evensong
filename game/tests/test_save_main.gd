@@ -635,7 +635,15 @@ func _check_cut_write() -> void:
 	SaveWorldTest._write(path + SaveStore.TMP_EXT, "junk".to_ascii_buffer())
 	var again: Main = await _open(["--world=cutw"])
 	check(again.loaded != null and again.loaded.path == path, "with its file there the junk .tmp is passed over")
+	check(again.hud._note_texts.is_empty(), "with nothing to say about it")
 	_quit(again)
+	# A broken file: its backup opens, the player is told, and the next save keeps the broken one aside.
+	var junk: PackedByteArray = FileAccess.get_file_as_bytes(path).slice(0, 500)
+	SaveWorldTest._write(path, junk)
+	var older: Main = await _open(["--world=cutw"])
+	check(older.loaded != null and older.loaded.path == path + SaveStore.BAK_EXT and older.hud._note_texts.size() == 1, "the backup opened, with a note")
+	_quit(older)
+	check(WorldSave.load_from(path).path == path and FileAccess.get_file_as_bytes(path + SaveStore.BROKEN_EXT) == junk, "saved again, the broken file kept as .broken")
 
 
 ## M13 review (Config.LEAVE_WHILE_DOWN_DIES, ● gameplay-design §2.6): a player who closes the window while down dies first (Main.die_if_down,

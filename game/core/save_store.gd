@@ -17,7 +17,8 @@ extends RefCounted
 ## file there becomes <file>.bak (the old backup removed first) and <file>.tmp becomes <file> (place). Every moment between leaves a file
 ## that loads: before the rename the old file is whole; between the two renames <file> is missing and <file>.tmp is whole (the loaders try
 ## <file>, then <file>.tmp, then <file>.bak: candidates()). A file that did not load (Main loaded the backup) is not rotated into the
-## backup (`rotate` false): the good backup stays until a good file replaces the broken one.
+## backup (`rotate` false): the good backup stays and the broken one is kept as <file>.broken. A whole file that only this build cannot read
+## (a newer build wrote it), or one that cannot be opened now, is not broken: the loaders stop at it (load_from's `stands`).
 ##
 ## Writing a world and its player's character (write_together): things move between the two (a chest, the pockets), so they are ONE save, or
 ## what was put into a chest since would be in neither file, or in both. Both are staged, then the note <root>/<files>.saving says so (each
@@ -33,7 +34,7 @@ const WORLD_EXT: String = ".evw"
 const CHARACTER_EXT: String = ".json"
 const TMP_EXT: String = ".tmp"
 const BAK_EXT: String = ".bak"
-## M13 review: a cut-off first write set aside (set_aside: <file>.tmp.broken).
+## A file that did not load, set aside (set_aside): <file>.broken, and M13 review: a cut-off first write, <file>.tmp.broken.
 const BROKEN_EXT: String = ".broken"
 ## Windows device names (with or without an extension they name a device, not a file).
 const RESERVED: PackedStringArray = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
@@ -148,9 +149,7 @@ static func lone_tmp(path: String) -> bool:
 ## went ("" = it could not be moved).
 static func set_aside(path: String) -> String:
 	var to: String = path + BROKEN_EXT
-	if FileAccess.file_exists(to) and DirAccess.remove_absolute(to) != OK:
-		return ""
-	return to if DirAccess.rename_absolute(path, to) == OK else ""
+	return to if _removed(to) == OK and _moved(path, to) == OK else ""
 
 
 ## The names of the saved files in `dir` with extension `ext` (a file, or only its .tmp / .bak left), sorted.
@@ -182,7 +181,7 @@ func character_names() -> PackedStringArray:
 
 ## The bytes of file `path`, or an empty array (missing, unreadable, or larger than `limit` bytes: refused before reading).
 static func read_bytes(path: String, limit: int) -> PackedByteArray:
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	var f: FileAccess = _opened(path)
 	if f == null:
 		return PackedByteArray()
 	var n: int = f.get_length()
@@ -192,6 +191,24 @@ static func read_bytes(path: String, limit: int) -> PackedByteArray:
 	var out: PackedByteArray = f.get_buffer(n)
 	f.close()
 	return out
+
+
+## File `path` opened for reading (null: there is none, or it cannot be opened), trying again for a moment like _moved.
+static func _opened(path: String) -> FileAccess:
+	for i: int in Config.SAVE_TRIES:
+		if not FileAccess.file_exists(path):
+			break
+		if i > 0:
+			OS.delay_msec(Config.SAVE_TRY_WAIT_MS)
+		var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+		if f != null:
+			return f
+	return null
+
+
+## Whether file `path` is there and cannot be opened (another program has it for itself).
+static func held(path: String) -> bool:
+	return FileAccess.file_exists(path) and FileAccess.open(path, FileAccess.READ) == null
 
 
 ## Writes `bytes` to `path` alone, the safe way (stage, place; `rotate` as in place()). Returns "" or why it failed. The game writes through
@@ -224,7 +241,7 @@ static func stage(path: String, bytes: PackedByteArray) -> String:
 	return ""
 
 
-## <path>.tmp becomes the file. `rotate`: the file there becomes the backup (false: it is replaced and the backup stays). Returns "" or why
+## <path>.tmp becomes the file. `rotate`: the file there becomes the backup (false: it did not load: set aside, the backup stays). Returns "" or why
 ## not: then the .tmp is still whole and so is the file or the backup (the older backup may be gone); doing it again goes on from there.
 static func place(path: String, rotate: bool) -> String:
 	var bak: String = path + BAK_EXT
@@ -236,10 +253,8 @@ static func place(path: String, rotate: bool) -> String:
 			var moved: Error = _moved(path, bak)
 			if moved != OK:
 				return "cannot keep %s as the backup (error %d)" % [path, moved]
-		else:
-			var removed: Error = _removed(path)
-			if removed != OK:
-				return "cannot replace %s (error %d)" % [path, removed]
+		elif set_aside(path).is_empty():
+			return "cannot set %s aside" % path
 	var done: Error = _moved(path + TMP_EXT, path)
 	if done != OK:
 		return "cannot rename %s to %s (error %d)" % [path + TMP_EXT, path, done]
@@ -341,7 +356,7 @@ func _read_note(bytes: PackedByteArray) -> Array[Part]:
 static func _md5_of(path: String) -> String:
 	if not FileAccess.file_exists(path):
 		return ""
-	var f: FileAccess = FileAccess.open(path, FileAccess.READ)
+	var f: FileAccess = _opened(path)
 	if f == null:
 		return HELD
 	f.close()

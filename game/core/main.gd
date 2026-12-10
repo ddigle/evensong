@@ -401,6 +401,7 @@ func _ready() -> void:
 	_started = true
 	_character_live = true
 	_show_daylight()  # 2-3: the first frame at the clock's hour
+	_note_backup()
 	_write_new()  # M13a: a world or character made now is written at once
 
 
@@ -725,6 +726,7 @@ func _on_local_player_ready(p: Player) -> void:
 		# name made now is written at once. A client's player holds nothing of its own until the host's first inventory message
 		# (_tick_session_saves): its character is written only from then on.
 		_started = true
+		_note_backup()
 		if net.is_host():
 			_character_live = true
 			_write_new()
@@ -3711,7 +3713,7 @@ func open_saves(flags: CliOptions) -> bool:
 		var cut_off: bool = false
 		if SaveStore.lone_tmp(path):
 			var cut: WorldSave.Saved = WorldSave.load_from(path)
-			cut_off = not cut.ok()
+			cut_off = not cut.ok() and not cut.stands
 			if cut_off and not _set_aside_cut_write(path, "world", world_name, cut.error):
 				return _refuse_start("world %s does not load: %s" % [world_name, cut.error], Config.EXIT_SAVE_REFUSED)
 		if not cut_off and SaveStore.exists(path):
@@ -3736,7 +3738,7 @@ func open_saves(flags: CliOptions) -> bool:
 		var cut_off_c: bool = false
 		if SaveStore.lone_tmp(cpath):
 			var cut_c: CharacterSave.Result = CharacterSave.load_from(cpath)
-			cut_off_c = not cut_c.ok()
+			cut_off_c = not cut_c.ok() and not cut_c.stands
 			if cut_off_c and not _set_aside_cut_write(cpath, "character", character_name, cut_c.error):
 				return _refuse_start("character %s does not load: %s" % [character_name, cut_c.error], Config.EXIT_SAVE_REFUSED)
 		if not cut_off_c and SaveStore.exists(cpath):
@@ -3865,6 +3867,12 @@ func _write_new() -> void:
 		character.outfit = player.character.outfit_color
 	if save_writes:
 		_save_files("new", not world_name.is_empty() and loaded == null, new_character)
+
+
+## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).
+func _note_backup() -> void:
+	if hud != null and not (_rotate_world and _rotate_character):
+		hud.note("저장 파일이 깨져 그 전 저장을 열었습니다")
 
 
 ## Whether this game writes anything (a started one with a name open, without --no-save).

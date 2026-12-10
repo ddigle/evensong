@@ -21,6 +21,8 @@ const LIST_ROWS: int = 7
 const NAME_HEIGHT: int = 40
 ## 2-4: how wide the lines of the room and address screens' texts are.
 const TEXT_WIDTH: int = 274
+## A save in the lists that is whole and that this build cannot read (a newer one wrote it: WorldSave.Saved.stands).
+const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
 
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
@@ -461,7 +463,7 @@ func character_rows() -> Array[Array]:
 		if r.ok():
 			out.append([n, "%s · %s" % [n, NamesKo.class_name_of(r.character.class_id)], true])
 		else:
-			out.append([n, "%s · 열 수 없음" % n, false])
+			out.append([n, "%s · %s" % [n, OTHER_BUILD if r.stands else "열 수 없음"], false])
 	return out
 
 
@@ -469,7 +471,8 @@ func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		out.append([n, "%s · 씨앗 %d" % [n, s.world_seed] if s.ok() else "%s · 열 수 없음" % n, s.ok()])
+		var what: String = "씨앗 %d" % s.world_seed if s.ok() else (OTHER_BUILD if s.stands else "열 수 없음")
+		out.append([n, "%s · %s" % [n, what], s.ok()])
 	return out
 
 
