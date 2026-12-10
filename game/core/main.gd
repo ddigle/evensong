@@ -1841,6 +1841,10 @@ func _world_of(p: Player) -> GameWorld:
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
 ## again and every map gets an offline arena (the host's heretics went with the host).
 func _go_offline_combat() -> void:
+	# Audit 12-11 #82: the action under way ends here. A client kept only its action, tick and cell (SessionClient.tick), not its aim, target
+	# or skill: landing it offline would put a skill at the map's corner and spend its cost.
+	player.action_anim = -1
+	player.action_tick = 0
 	for pair: Array in [[player.died, _on_died.bind(player)], [player.respawn_due, _on_respawn_due.bind(player)],
 			[player.hurt, _on_hurt.bind(player)]]:
 		var sig: Signal = pair[0]

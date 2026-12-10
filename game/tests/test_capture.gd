@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_marks()
 	await _check_main()
 	await _check_after_host_lost()
+	await _check_action_at_host_lost()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -793,6 +794,33 @@ func _check_after_host_lost() -> void:
 		main.step_creatures()
 	check_eq(herd.by_id(fox.id), null, "offline: it took the fox")
 	check(main.world_collection().has(&"take_lamp_fox"), "offline: the entry")
+
+
+## Audit 12-11 #82: the action a client's player is in when the host goes ends there (a client keeps only its action, tick and cell:
+## SessionClient.tick; its aim, target and skill data were never filled), so nothing of it lands offline at the map's corner, nothing is spent.
+func _check_action_at_host_lost() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	main.spawn("archer")
+	var p: Player = main.player
+	p.local_input = false
+	p.died.disconnect(main._on_died.bind(p))
+	p.respawn_due.disconnect(main._on_respawn_due.bind(p))
+	p.hurt.disconnect(main._on_hurt.bind(p))
+	# A predicted bow shot under way, as a session left it: the action and its tick, no aim.
+	p.action_anim = RigData.Anim.BOW
+	p.action_tick = 2
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	var shots: int = a.shots.size()
+	main._go_offline_combat()
+	check(p.action_anim < 0 and p.action_tick == 0, "the host gone: the action under way ends (%d at %d)" % [p.action_anim, p.action_tick])
+	for t: int in PlayerSim.action_ticks(RigData.Anim.BOW) + 4:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, p.sim_position, false, false, false, TICK)
+		main.step_combat(TICK)
+	check_eq(a.shots.size(), shots, "and no arrow flies from it")
 
 
 func _check_main() -> void:
