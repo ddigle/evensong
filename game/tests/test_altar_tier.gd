@@ -93,10 +93,10 @@ func _check_upgrade() -> void:
 	check_eq(r.inputs[0].count, 1, "exactly one")
 	check(r.inputs[0].others.is_empty(), "nothing does instead")
 	check(r.classes.is_empty(), "anyone's (● R49: no class contribution)")
-	check_eq(Crafting.index_of(Config.ALTAR_UPGRADE), Crafting.recipe_count() - 1, "after every older recipe (CRAFT indices kept)")
 	var before: int = 6 + Config.STATION_RECIPES.size() + Config.GEAR_REPAIR_MATERIAL.size() + Config.BUILD_RECIPES.size() \
 		+ Config.COLLECTION_RECIPES.size() + Config.GEAR_REPAIR_RARE.size()
-	check_eq(Crafting.recipe_count(), before + Config.ALTAR_UPGRADE_RECIPES.size(), "one recipe more")
+	check_eq(Crafting.index_of(Config.ALTAR_UPGRADE), before, "after every older recipe (CRAFT indices kept)")
+	check_eq(Config.ALTAR_UPGRADE_RECIPES.size(), 1, "one recipe more (2-3's come after it: test_altar2.gd)")
 	check(Crafting.recipes_for(Crafting.RELIC).has(r), "the relic bench shows it")
 	# Locked until a relic has been held.
 	var inv: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
@@ -126,12 +126,12 @@ func _check_upgrade() -> void:
 			changed += 1
 	check_eq(changed, 1, "nothing else changed")
 	check_eq(inv.count_of(&"stone_a") + inv.count_of(&"ingot_copper"), 8, "the stones and the ingots untouched")
-	# At the slice's maximum: refused, nothing spent.
-	check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_TIER_MAX, "at tier 1: refused")
+	# At tier 1 (● R79: each relic raises its own tier only): refused, nothing spent.
+	check_eq(Crafting.refusal(r, "paladin", inv, progress), Crafting.WHY_TIER_PAST, "at tier 1: refused")
 	var o2: Crafting.Outcome = Crafting.craft(r, "paladin", inv, progress)
 	check(not o2.ok(), "refused")
 	check_eq(inv.count_of(Config.BOSS_RELIC), 1, "nothing spent")
-	check_eq(progress.altar_tier, Config.ALTAR_TIER_MAX, "still the maximum")
+	check_eq(progress.altar_tier, 1, "still tier 1")
 	# Without a relic: missing.
 	var none: Inventory = Inventory.new(Config.INVENTORY_SLOTS, Config.HOTBAR_SLOTS)
 	none.add(Config.BOSS_RELIC, 1)

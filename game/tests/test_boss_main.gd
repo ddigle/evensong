@@ -158,8 +158,8 @@ func _check_main() -> void:
 	check_eq(main.world.safe_zone.radius, float(9 * Config.TILE), "main: the zone 9 tiles (was %d)" % roundi(zone_before))
 	check(main.world.altar.tier == 1 and main.world.altar.sprite.texture == Altar.LIT_UP1, "main: candA")
 	check_eq(main.world.lighting.altar_light.zone.radius, float(9 * Config.TILE), "main: the light is the zone")
-	check_eq(Crafting.refusal(main.hud.crafting.recipes[row], "paladin", p.inventory, main.world_progress()), Crafting.WHY_TIER_MAX,
-		"main: the row is refused now")
+	check_eq(Crafting.refusal(main.hud.crafting.recipes[row], "paladin", p.inventory, main.world_progress(), main.world.data),
+		Crafting.WHY_TIER_PAST, "main: the row is refused now")
 	main.close_crafting()
 	# --test-pillar-hits and --test-altar-tier on the world as Main has it.
 	main.put_test_boss(CliOptions.parse(PackedStringArray(["--test-pillar-hits=1:3,2:9"])))

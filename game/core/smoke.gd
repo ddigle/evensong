@@ -84,6 +84,7 @@ static func run(tree: SceneTree) -> Report:
 		_check_world(r, table)
 	_check_dungeon(r)
 	_check_dungeon2(r)  # 2-3 R75
+	_check_altar2(r)  # 2-3 R79
 	_check_actors(r)
 	_check_items(r)
 	_check_combat(r)
@@ -318,7 +319,7 @@ static func _check_items(r: Report) -> void:
 		if def.is_tool():
 			tools += 1
 			r.expect(RigData.is_action(def.action), "tool %s has no body action" % id)
-	r.expect_eq(tools, 13, "tools (M4a: + holy_light; M7a: + 5 tier-1 weapons; M7b: + the axe)")
+	r.expect_eq(tools, 18, "tools (M4a: + holy_light; M7a: + 5 tier-1 weapons; M7b: + the axe; R79: + 5 silver weapons)")
 	for action: String in ["use_item", "hotbar_prev", "hotbar_next", "toggle_inventory", "debug_give", "debug_action",
 			"interact", "debug_drop", "dash", "skill_1", "demolish", "craft_hand", "skill_2", "skill_3", "skill_signature", "collection",
 			"hotbar_swap"]:
@@ -1038,6 +1039,37 @@ static func _check_boss(r: Report) -> void:
 	p.free()
 	r.fields.append("boss=%d,%d/%dx%d/%d cleave=%d/%d relic=%d tier1=%d" % [room.room.position.x, room.room.position.y, room.room.size.x,
 		room.room.size.y, room.pillars.size(), tele, cleave, relics, roundi(radius)])
+
+
+## 2-3 (● gameplay-design §7 R79): silver from ore to the sword and the armour at the anvil, what they do, and the saint's relic raising a tier-1
+## altar with the corruption at its new light's edge going clean. Field `altar2=<light px>/<tiles cleansed> silver=<sword>/<knife through it>/
+## <steady>`.
+static func _check_altar2(r: Report) -> void:
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	d.progress = WorldProgress.new()
+	var inv: Inventory = Inventory.new()
+	inv.add(&"ore_silver", 10)
+	inv.add(&"planks", 1)
+	inv.add(Config.SAINT_RELIC, 1)
+	for i: int in 10:
+		r.expect(Crafting.craft(Crafting.recipe(&"ingot_silver"), "paladin", inv, d.progress, d).ok(), "R79: silver smelts")
+	for id: StringName in [&"sword_t2", &"armor_t2"]:
+		r.expect(Crafting.craft(Crafting.recipe(id), "paladin", inv, d.progress, d).ok(), "R79: %s at any altar tier" % id)
+	var sword: int = Gear.attack_damage(ItemStack.new(&"sword_t2", 1, 0), Combat.attack_for(&"sword_t2").damage)
+	r.expect_eq(sword, 28, "R79: the silver sword")
+	inv.wear(ItemStack.new(&"armor_t2", 1, 0))
+	var knife: int = Gear.after_armor(Config.HERETIC_DAMAGE, inv)
+	r.expect_eq(knife, 7, "R79: a knife through the silver armour")
+	var up: Crafting.Recipe = Crafting.recipe(Config.ALTAR_UPGRADE2)
+	r.expect_eq(Crafting.craft(up, "paladin", inv, d.progress, d).why, Crafting.WHY_TIER_LOW, "R79: not from tier 0")
+	d.progress.raise_altar()
+	var c: Vector2i = Aim.feet_cell(d.altar_center_px()) + Vector2i(13, 0)  # past the light, within a crop's reach of it
+	d.layers[WorldData.Layer.CORRUPTION][c.y * d.size.x + c.x] = 1
+	var o: Crafting.Outcome = Crafting.craft(up, "paladin", inv, d.progress, d)
+	var radius: float = SafeZone.for_world(d).radius
+	r.expect(o.ok() and inv.count_of(Config.SAINT_RELIC) == 0 and o.cleansed.has(c), "R79: the saint's relic raises it and cleans the edge")
+	r.expect_eq(radius, float(12 * Config.TILE), "R79: tier 2's light")
+	r.fields.append("altar2=%d/%d silver=%d/%d/%s" % [roundi(radius), o.cleansed.size(), sword, knife, Gear.steady(inv)])
 
 
 static func _check_light(r: Report) -> void:
