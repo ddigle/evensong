@@ -11,7 +11,8 @@ extends Node
 ## step). 2-3 (● R77): the corrupted saint's fight goes through it too: its figure and its attacks are SaintView's, its pillar's picture SaintArt's
 ## when there is one (its broken look has its own rubble), its circles the burning ground's warning.
 ## With the new set (ArtStyle.fable) the leader's fire, the falling stones and his pillars are LeaderArt's strips, and his warnings fill up until they
-## hit, as the saint's do; a bolt that is gone bursts where it was last seen (bursts: the view's own, a session's mirror shows the same).
+## hit, as the saint's do; a bolt that is gone bursts where it was (bursts: the view's own, a session's mirror shows the same), one that nothing
+## stopped (Bolt.stopped_by) only goes out.
 
 ## IMPL colours (brief §4).
 const ORANGE: Color = Color8(0xff, 0x7a, 0x1a)
@@ -40,6 +41,15 @@ const RUBBLE: Array[Array] = [
 const RUBBLE_COLOURS: Array[Color] = [Color8(0xb6, 0xaa, 0x9d), Color8(0x94, 0x82, 0x6f), Color8(0x6a, 0x5d, 0x4e)]
 const PILLAR_MARK_Y: int = -22
 
+
+## The new set: where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
+class Burst:
+	extends RefCounted
+	var pos: Vector2 = Vector2.ZERO
+	var age: int = 0
+	var out: bool = false
+
+
 var fight: BossFight
 var entities: Node2D
 var boss: BossView
@@ -50,11 +60,11 @@ var ground: Node2D
 var above: Node2D
 ## What is drawn (tests read it): the pillars' looks.
 var looks: PackedInt32Array = PackedInt32Array()
-## The new set: the syncs so far (the loops' clock), where each bolt was first and last seen, and the bursts [place, syncs old] of those that are gone.
+## The new set: the syncs so far (the loops' clock), where each bolt was first seen, the bolts of the last sync, and the bursts of those that are gone.
 var ticks: int = 0
 var bolts_from: Dictionary[int, Vector2] = {}
-var bolts_at: Dictionary[int, Vector2] = {}
-var bursts: Array[Array] = []
+var bolts_at: Dictionary[int, BossFight.Bolt] = {}
+var bursts: Array[Burst] = []
 
 
 func setup(p_fight: BossFight, p_entities: Node2D) -> void:
@@ -183,17 +193,20 @@ func own_pillar(look: int) -> Texture2D:
 
 func _sync_bursts() -> void:
 	ticks += 1
-	for b: Array in bursts:
-		b[1] += 1
-	bursts = bursts.filter(func(b: Array) -> bool: return b[1] < LeaderArt.frames(LeaderArt.IMPACT) * LeaderArt.FRAME_TICKS)
-	var now: Dictionary[int, Vector2] = {}
+	for b: Burst in bursts:
+		b.age += 1
+	bursts = bursts.filter(func(b: Burst) -> bool: return b.age < LeaderArt.burst_ticks(b.out))
+	var now: Dictionary[int, BossFight.Bolt] = {}
 	for bolt: BossFight.Bolt in fight.bolts:
-		now[bolt.id] = bolt.pos
+		now[bolt.id] = bolt
 		if not bolts_from.has(bolt.id):
 			bolts_from[bolt.id] = bolt.pos
 	for id: int in bolts_at:
 		if not now.has(id):
-			bursts.append([bolts_at[id], 0])
+			var b: Burst = Burst.new()
+			b.pos = bolts_at[id].pos
+			b.out = bolts_at[id].stopped_by in ["quiet", "spent"]
+			bursts.append(b)
 			bolts_from.erase(id)
 	bolts_at = now
 
@@ -261,8 +274,16 @@ func _draw_ground() -> void:
 			LeaderArt.draw_circle(ground, c)
 		else:
 			_circle(c)
+	_draw_bursts(ground, true)
 	if fight.saint():
 		SaintView.draw_ground(ground, fight)  # 2-3
+
+
+## The bursts behind his figure (the ground layer, under him) or the others (over the figures).
+func _draw_bursts(ci: CanvasItem, behind: bool) -> void:
+	for b: Burst in bursts:
+		if LeaderArt.behind(b.pos, fight.sim.pos) == behind:
+			LeaderArt.draw_burst(ci, b.pos, b.age, b.out)
 
 
 ## The cleave's wedge in front of the boss: dots on its edge and its two sides, and its fill out to `progress` of its reach.
@@ -374,15 +395,11 @@ func _draw_above_new() -> void:
 	var b: BossSim = fight.sim
 	if not fight.saint() and b.state == BossSim.State.ATTACK and not b.stunned() and b.state_ticks < BossSim.picture_blow_tick(b.attack):
 		LeaderArt.draw_fx(above, LeaderArt.GATHER, (ticks / LeaderArt.FRAME_TICKS) % LeaderArt.frames(LeaderArt.GATHER),
-			boss.position + boss.light.position)
+			boss.position + boss.fire_at)
 	for bolt: BossFight.Bolt in fight.bolts:
 		var from: Vector2 = bolts_from.get(bolt.id, bolt.pos)
-		if not LeaderArt.covered(bolt.pos, bolt.dir, b.pos):
-			LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks)
-	for q: Array in bursts:
-		var at: Vector2 = q[0]
-		var age: int = q[1]
-		LeaderArt.draw_fx(above, LeaderArt.IMPACT, age / LeaderArt.FRAME_TICKS, at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX))
+		LeaderArt.draw_bolt(above, bolt, from.distance_to(bolt.pos), ticks)
+	_draw_bursts(above, false)
 	for p: BossFight.Pillar in fight.pillars:
 		if p.falling >= 0:
 			LeaderArt.draw_rocks(above, p, ticks)

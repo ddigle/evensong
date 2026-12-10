@@ -9,7 +9,7 @@
 
 칸과 열은 기존 시트(boss_leader_v03)와 같다: 몸 칸 56x48(발점 (28, 48)), 공격·시전 칸 64x64(몸 칸이 (4, 6)에), 줄 = 남·동·북(서 = 동 반전).
 장마다 몸이 바뀌지 않게(사람의 지적, PR #141) 몸은 조각 하나씩을 정수 px로 옮기기만 한다:
-  화로(뒤) < 예복(밑단 세 줄은 땅에 붙어 있다: 몸이 낮아지면 그 위 줄이 밑단 뒤로 들어간다) < 화로(앞) < 팔 < 얼굴·관 < 앞 팔
+  화로(뒤) < 예복(탄 밑단은 땅에 붙어 있다: 몸이 낮아지면 그 위의 민무늬 줄이 밑단 뒤로 들어간다) < 화로(앞) < 팔 < 얼굴·관 < 앞 팔
 팔과 불꽃만 장마다 다르다. 죽음의 뒤 장면만 생성 그림(쓰러진 몸)이다. measure()가 잰다.
 """
 import importlib.util, shutil, sys
@@ -31,7 +31,8 @@ BODY, ACTION, AT = (56, 48), (64, 64), (4, 6)
 OFF_X = {"south": 16, "east": 1, "north": 2}  # a view's x -> the body cell's: the body and its staff together fill the 26 px hit box
 OFF_Y = 3  # row 44 of a view is the feet row 47
 BOX = (15, 40)  # the hit box (Config.BOSS r 13) in body cell x
-GROUND, HEM_Y = 44, 42
+GROUND = 44
+HEM_Y = 37  # from here down the robe stands on the ground: a lowered body loses plain rows above it, the charred edge stays as it is
 # frames, columns before them (the start picture), the blow's column (south, east, north; BossSim.HIT_COLUMN_*), a fitting fps
 ANIMS = {"walk": (6, 0, None, 9), "idle": (4, 0, None, 5), "attack": (8, 1, (5, 3, 3), 10), "hurt": (6, 0, None, 30), "death": (7, 0, None, 10),
          "cast": (8, 1, (3, 3, 3), 10)}
@@ -48,6 +49,11 @@ def part(p, weak=False):
     return {(x0 + i, y0 + j): (c.lower() if weak and c in FIRE else c) for j, r in enumerate(rows) for i, c in enumerate(r) if c not in " ."}
 
 
+def cloth(p):
+    """A part of him that is not the staff's fire: what smoulders on it glows weakly, its brightest red is the cloth's (T), not the fire's (S)."""
+    return {q: "T" if c == "S" else c for q, c in part(p, weak=True).items()}
+
+
 def move(layer, dx, dy):
     return {(x + dx, y + dy): c for (x, y), c in layer.items()}
 
@@ -59,7 +65,7 @@ def over(*layers):
     return out
 
 
-SWAP = {"S": "R", "R": "R", "r": "r"}
+SWAP = {"T": "R", "R": "R", "r": "r"}
 
 
 def flip(layer, axis, relight=True):
@@ -67,8 +73,8 @@ def flip(layer, axis, relight=True):
     out = {(axis - x, y): (SWAP.get(c, c) if relight else c) for (x, y), c in layer.items()}
     if relight:
         for (x, y), c in list(out.items()):
-            if c == "R" and out.get((x - 1, y)) == "k" and out.get((x, y - 1)) in ("k", "S"):
-                out[(x, y)] = "S"
+            if c == "R" and out.get((x - 1, y)) == "k" and out.get((x, y - 1)) in ("k", "T"):
+                out[(x, y)] = "T"
             elif c == "R" and out.get((x + 1, y)) == "k":
                 out[(x, y)] = "r"
     return out
@@ -114,12 +120,12 @@ BRIM = 14  # the mitre's last row in HEAD_*
 
 
 def make_pieces(face):
-    robe, head = part(ROBE[face]), part(HEAD[face], weak=True)
+    robe, head = cloth(ROBE[face]), cloth(HEAD[face])
     return {"robe": {p: c for p, c in robe.items() if p[1] < HEM_Y}, "face": {p: c for p, c in head.items() if p[1] > BRIM},
-            "mitre": {p: c for p, c in head.items() if p[1] <= BRIM}, "hem": [part((ROBE[face][0], HEM_Y, h)) for h in HEMS[face]]}
+            "mitre": {p: c for p, c in head.items() if p[1] <= BRIM}, "hem": [over({p: c for p, c in robe.items() if p[1] >= HEM_Y}, cloth((ROBE[face][0], GROUND - 2, h))) for h in HEMS[face]]}
 
 
-ARMS = {k: part(getattr(P, k)) for k in dir(P) if k.startswith(("ARM_", "PALM_", "FAR_"))}
+ARMS = {k: cloth(getattr(P, k)) for k in dir(P) if k.startswith(("ARM_", "PALM_", "FAR_"))}
 S_TO_N = 10  # the south body's x 3 is the north body's x 13
 for k in ("ARM_UP", "PALM_UP", "ARM_LOW", "ARM_BACK", "ARM_CROSS", "ARM_DOWN", "ARM_OUT"):
     ARMS[k + "_S_FLIP"] = flip(ARMS[k + "_S"], MID["south"])
@@ -186,13 +192,13 @@ def common(face):
     for k in range(4):
         idle.append(dict(staff=st(face, 0, ("flame", k)), arms=rest_arms(face, -(k // 2)), body=(0, k // 2)))
     b = {"south": 1, "east": -1, "north": 1}[face]
-    reel = dict(arms=rest_arms(face, -2), mitre=(b, 0))
-    # a hit shows frames 0-2, a stun holds frame 1: bent over and hanging on the staff, the mitre slipped, the fire guttering
+    # a hit plays frames 0-2 and goes back to standing: a flinch of 2 px at most, or a party's blows would make him bob (the saint's is 3).
+    # a stun holds frame 3 (LeaderArt.STUN_FRAME): the head hanging, the mitre slipped; the robe stays up, only the head goes down over it
     hurt = [dict(staff=st(face, 0, ("gutter", 0)), arms=rest_arms(face), body=(b, 1), head=(b, 0)),
-            dict(reel, staff=st(face, 0, ("gutter", 1)), body=(b, 5), head=(0, 3)),
-            dict(reel, staff=st(face, 0, ("gutter", 0)), body=(b, 4), head=(0, 2)),
-            dict(staff=st(face, 0, ("gutter", 1)), arms=rest_arms(face), body=(0, 3), head=(0, 1)),
-            dict(staff=st(face, 0, ("flame", 1)), arms=rest_arms(face), body=(0, 1)), dict(staff=st(face, 0, ("flame", 0)), arms=rest_arms(face))]
+            dict(staff=st(face, 0, ("gutter", 1)), arms=rest_arms(face, -1), body=(b, 2), head=(b, 0)),
+            dict(staff=st(face, 0, ("gutter", 0)), arms=rest_arms(face), body=(b, 1), mitre=(b, 0)),
+            dict(staff=st(face, 0, ("gutter", 1)), arms=rest_arms(face, -2), body=(b, 2), head=(0, 4), mitre=(b, 1)),
+            dict(staff=st(face, 0, ("flame", 1)), arms=rest_arms(face), body=(0, 1), head=(0, 1)), dict(staff=st(face, 0, ("flame", 0)), arms=rest_arms(face))]
     return walk, idle, hurt
 
 
@@ -246,17 +252,21 @@ def cast(face):
 
 
 def heap(face):
-    """The generated heap (heap_raw_b.png): its own pixels on our palette. North is the same body the other way round."""
+    """The generated heap (heap_raw_b.png): its own pixels on our palette, as sooty as he was. North is the same body the other way round."""
     im = Image.open(SRC / "heap_raw_b.png").convert("RGBA")
-    pal = [RGB[k] for k in "kDrRS123456"]
+    pal = [RGB[k] for k in "kDrRT12345"]
 
     def near(c):
+        c = [v * 0.8 for v in c]
         return KEY[min(pal, key=lambda q: (q[0] - c[0]) ** 2 * 3 + (q[1] - c[1]) ** 2 * 4 + (q[2] - c[2]) ** 2 * 2)]
     g = {(x, y): near(im.getpixel((x, y))[:3]) for y in range(im.height) for x in range(im.width) if im.getpixel((x, y))[3] >= 128}
     x0, x1, y1 = min(x for x, _ in g), max(x for x, _ in g), max(y for _, y in g)
     mid = 28 - OFF_X[face]  # the feet
     g = move(g, mid - (x0 + x1 + 1) // 2 + 2, GROUND - y1 - 1)
     return flip(g, 2 * mid - 1, relight=False) if face == "north" else g
+
+
+FALL_RIGHT = ("east", "north")  # the staff stood on that side: it falls there
 
 
 def death(pc, face):
@@ -272,7 +282,7 @@ def death(pc, face):
     mid = 28 - OFF_X[face]
     left = min(x for x, _ in h)
     right = max(x for x, _ in h)
-    if face == "north":
+    if face in FALL_RIGHT:
         b, e, t = (right - 5, GROUND - 2), (right - 30, GROUND - 2), 1
     else:
         b, e, t = (left + 5, GROUND - 2), (left + 30, GROUND - 2), -1
@@ -371,14 +381,67 @@ def measure(pieces):
     print("\n".join(bad) or "measure: nothing out of line", f"| tallest {tallest}")
 
 
+# the broken pillar: its lowest drum cut through on a slant (the flat grey of the break, no peaks: upright splinters over round stones looked like a
+# campfire in his light), its capital lying before it, and square-edged pieces. Letters: fable-saint/src/pillar.py HEX
+BREAK = (9, 36, [".kkkk.........",
+                 "kLMMMkkk......",
+                 "kMLMMMMLkkk...",
+                 "kPMMLMMMMMMkk.",
+                 "KPPLMMLMMMLMMk",
+                 "KPLPPLMMMMMMLk",
+                 "KPLLLPPPLMMPNK",
+                 "KPLLLLPRPPPNNk"])
+PIECES = [(16, 50, ["......kkkkk.....",
+                    "...kkkMMMMLkk...",
+                    ".kkQMMMMMMMMLkk.",
+                    "kQMMMMLMMMMMMMLk",
+                    "kPLMMMMMMMMLLNNk",
+                    "kPPPLMMMMLLNNNOk",
+                    "kRPPPPLLNNNNOOkk",
+                    ".kkRPPPNNNOkkk..",
+                    "...kkRPNkkk.....",
+                    ".....kkk........"]),
+          (0, 44, ["...kkkk..",
+                   ".kkQMMMkk",
+                   "kMMMMMMLk",
+                   "kPPMMMLNk",
+                   "kPPPPNNNk",
+                   "kRPPPNNOk",
+                   ".kkRPNkk.",
+                   "...kkk..."]),
+          (1, 57, ["..kkk.", ".kMMLk", "kLMLNk", "kPRNOk", ".kkkk."]), (8, 59, ["kkkk", "kMLk", "kkkk"]), (26, 43, ["kkkk.", "kMMLk", "kPRNk", ".kkk."])]
+
+
+def broken(whole):
+    g = {q: c for q, c in whole.items() if q[1] >= BREAK[1] + 4}
+    x0, y0, rows = BREAK
+    for j, r in enumerate(rows):
+        for i, c in enumerate(r):
+            g.pop((x0 + i, y0 + j), None)
+            if c != ".":
+                g[(x0 + i, y0 + j)] = c
+    lit = {(10, 37), (11, 37), (12, 37), (10, 38), (12, 38), (13, 38)}
+    for x, y, rows in PIECES:
+        for j, r in enumerate(rows):
+            for i, c in enumerate(r):
+                if c != ".":
+                    g[(x + i, y + j)] = c
+                    if c == "Q":
+                        lit.add((x + i, y + j))
+    return g, lit
+
+
 def pillars():
-    """Boss 2's pillar (fable-saint/src/pillar.py, drawn to boss 1's cell and foot point) without its roots and the last of their violet and moss."""
+    """Boss 2's pillar (fable-saint/src/pillar.py, drawn to boss 1's cell and foot point) without its roots and the last of their violet and moss; the
+    broken one is our own."""
     sp = importlib.util.spec_from_file_location("saint_pillar", SAINT / "src" / "pillar.py")
     m = importlib.util.module_from_spec(sp)
     sp.loader.exec_module(m)
     m.ROOTS = []
     whole = m.intact
     m.intact = lambda: {p: {"u": "K", "v": "O", "w": "N", "g": "N", "h": "R"}.get(c, c) for p, c in whole().items()}
+    three = m.states()[:3]
+    m.states = lambda: [*three, broken(m.intact())]
     return m.sheets()
 
 

@@ -39,10 +39,9 @@ const SWEEP_STEPS: int = 32
 const SWEEP_ROWS: int = 9
 ## IMPL: ticks a frame of the strips that run at their own pace.
 const FRAME_TICKS: int = 3
-## IMPL: the warnings' dot spacing; the volley's lanes: how far out they are marked (px; the bolts fly on), where they start, half their width (the
-## ball's); the falling stones' height (px) and the fall circle's fill (stone dust, not fire: it hurts both sides).
+## IMPL: the warnings' dot spacing; the volley's lanes: where they start and half their width (the ball's; they end where the bolts do); the falling
+## stones' height (px) and the fall circle's fill (stone dust, not fire: it hurts both sides).
 const EDGE_STEP_PX: float = 2.0
-const LANE_PX: float = 96.0
 const LANE_FROM_PX: float = 10.0
 const LANE_HALF_PX: float = 3.5
 const ROCK_HEIGHT_PX: float = 84.0
@@ -65,12 +64,20 @@ const MITRE_MAP: Array = [
 	"..kkkk..",
 ]
 const MITRE_COLOURS: Dictionary[String, Color] = {
-	"k": Color8(0x19, 0x10, 0x0f), "r": Color8(0x5c, 0x10, 0x10), "R": Color8(0x8f, 0x1a, 0x1a), "S": Color8(0xc8, 0x32, 0x1f),
-	"5": Color8(0xd8, 0xd2, 0xc0), "6": Color8(0xef, 0xe8, 0xd6), "F": Color8(0xff, 0x7a, 0x1a), "G": Color8(0xff, 0xb3, 0x47),
+	"k": Color8(0x19, 0x10, 0x0f), "r": Color8(0x54, 0x10, 0x10), "R": Color8(0x7d, 0x17, 0x17), "S": Color8(0xa8, 0x2a, 0x1c),
+	"5": Color8(0xa3, 0x9c, 0x8c), "6": Color8(0xd8, 0xd2, 0xc0), "F": Color8(0xff, 0x7a, 0x1a), "G": Color8(0xff, 0xb3, 0x47),
 }
-## IMPL: his figure as a bolt flying away from us (north) sees it: half its width and its height (px). One that is still behind it is not drawn.
+## IMPL: his figure, for what bursts behind it: half its width and its height (px).
 const COVER_HALF_PX: float = 11.0
 const COVER_UP_PX: float = 42.0
+## The frames of TAIL a bolt that nothing stopped goes out with.
+const OUT_FRAMES: int = 4
+## The hurt sheet's column a stun holds, bent over the staff. A hit plays columns 0 to 2, a small flinch, and BossSim.frame's column for a stun
+## (Config.SKILL_STUN_FRAME) is one of those.
+const STUN_FRAME: int = 3
+## IMPL: the highest over his feet his fire's light sits (px). On a brazier raised over his head it lit the floor behind him and left whoever stood in
+## the fan before him dark.
+const LIGHT_UP_PX: float = 20.0
 ## PROVISIONAL: the light the fallen brazier's embers keep when he is dead (no document gives one): half the saint's fallen halo's, so the body shows.
 const DEAD_LIGHT_ENERGY: float = Config.SAINT_DEAD_LIGHT_ENERGY * 0.5
 
@@ -218,13 +225,15 @@ static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
 	ci.draw_set_transform_matrix(Transform2D.IDENTITY)
 
 
-## The volley's lanes filling up outwards, one along each bolt's way up to what stops it (a wall, a standing pillar); full, the bolts fly.
+## The volley's lanes filling up outwards, one along each bolt's whole way: to what stops it (a wall, a standing pillar), else its range. Full, the
+## bolts fly.
 static func warn_volley(ci: CanvasItem, fight: BossFight) -> void:
 	var b: BossSim = fight.sim
 	var from: Vector2 = Combat.body_point(b.pos)
+	var most: float = BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px")
 	var share: float = clampf(float(b.state_ticks) / maxi(BossSim.strike_tick(BossSim.Attack.VOLLEY), 1), 0.0, 1.0)
 	for dir: Vector2 in b.volley_dirs:
-		var reach: float = minf(fight.beam_reach(from, dir), LANE_PX) if fight.data != null else LANE_PX
+		var reach: float = fight.beam_reach(from, dir, most) if fight.data != null else most
 		if reach <= LANE_FROM_PX + LANE_HALF_PX:
 			continue
 		var tip: float = LANE_FROM_PX + (reach - LANE_HALF_PX - LANE_FROM_PX) * share
@@ -280,9 +289,19 @@ static func draw_debris(ci: CanvasItem, d: BossFight.Debris) -> void:
 	draw_fx(ci, DEBRIS, d.age * frames(DEBRIS) / BossFight.DEBRIS_SHOW_TICKS, d.pos, grow_for(DEBRIS, d.radius))
 
 
-## Whether a bolt at `at` is behind his figure standing at `feet`: let go northwards it comes out from behind him.
-static func covered(at: Vector2, dir: Vector2, feet: Vector2) -> bool:
-	return dir.y < 0.0 and absf(at.x - feet.x) < COVER_HALF_PX and at.y < feet.y and at.y - Config.SHOT_DRAW_LIFT_PX > feet.y - COVER_UP_PX
+## Whether what bursts at `at` is behind his figure standing at `feet`: it is drawn under him, or it would look like a blow he took. (A bolt in the air
+## is always drawn over him: it hurts.)
+static func behind(at: Vector2, feet: Vector2) -> bool:
+	return absf(at.x - feet.x) < COVER_HALF_PX and at.y < feet.y and at.y - Config.SHOT_DRAW_LIFT_PX > feet.y - COVER_UP_PX
+
+
+## Where a bolt ended, `age` ticks ago: its burst, or (`out`: nothing stopped it, its range was over or he died) only a puff going out.
+static func draw_burst(ci: CanvasItem, at: Vector2, age: int, out: bool) -> void:
+	draw_fx(ci, TAIL if out else IMPACT, age / FRAME_TICKS, at - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX))
+
+
+static func burst_ticks(out: bool) -> int:
+	return (OUT_FRAMES if out else frames(IMPACT)) * FRAME_TICKS
 
 
 ## A fire bolt: its ball, and behind it, as far as it has flown (`flown` px), puffs going out.

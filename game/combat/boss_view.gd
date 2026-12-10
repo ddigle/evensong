@@ -93,6 +93,8 @@ var marks: EffectMarks
 var anim: int = BossSim.Anim.IDLE
 var frame: int = 0
 var exposed: bool = false
+## The flame of the frame shown, from the feet (mirrored west).
+var fire_at: Vector2 = Vector2.ZERO
 
 
 func _init() -> void:
@@ -281,6 +283,8 @@ func _show_light(b: BossSim) -> void:
 func _show_picture(b: BossSim, row: int, mirror: float) -> void:
 	anim = _sheet_of(b.anim())
 	frame = b.frame()
+	if LeaderArt.on() and anim == BossSim.Anim.HURT and b.stunned():
+		frame = LeaderArt.STUN_FRAME
 	var tex: Texture2D = sheet(anim)
 	if body.texture != tex:
 		body.texture = tex
@@ -292,7 +296,8 @@ func _show_picture(b: BossSim, row: int, mirror: float) -> void:
 	glow.position = body.position
 	var at: Vector2 = fire_point(anim, row, frame)
 	if at != NO_FIRE:
-		light.position = Vector2(at.x * mirror, at.y)
+		fire_at = Vector2(at.x * mirror, at.y)
+		light.position = Vector2(fire_at.x, maxf(at.y, -LeaderArt.LIGHT_UP_PX)) if LeaderArt.on() else fire_at
 
 
 ## The sheet (SHEETS) of BossSim.Anim `a`.

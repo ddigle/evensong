@@ -46,6 +46,16 @@ class BoltTrack:
 	var dir: Vector2 = Vector2.RIGHT
 	var end_tick: int = -1
 	var end_pos: Vector2 = Vector2.ZERO
+	## How it stopped (Bolt.stopped_by) and the bolt last drawn for it, which is told too: a view shows how it went (LeaderArt.draw_burst).
+	var why: String = ""
+	var drawn: BossFight.Bolt
+
+	func ended(t: int, at: Vector2, p_why: String) -> void:
+		end_tick = t
+		end_pos = at
+		why = p_why
+		if drawn != null:
+			drawn.stopped_by = why
 
 	## Where it is at host time `t`, or Vector2.INF (not let go yet, stopped, past its range).
 	func pos_at(t: float) -> Vector2:
@@ -213,8 +223,7 @@ func on_event(e: NetProtocol.ShotEvent) -> void:
 			if e.flags & NetProtocol.BOSS_STOP_FIRE:
 				for id: int in bolts:
 					if bolts[id].end_tick < 0 and bolts[id].tick <= e.tick:
-						bolts[id].end_tick = e.tick
-						bolts[id].end_pos = bolts[id].raw(e.tick - bolts[id].tick)
+						bolts[id].ended(e.tick, bolts[id].raw(e.tick - bolts[id].tick), "quiet")
 				for id: int in circles:
 					if circles[id].stop < 0 and circles[id].tick <= e.tick:
 						circles[id].stop = e.tick
@@ -233,8 +242,7 @@ func on_event(e: NetProtocol.ShotEvent) -> void:
 			var n: int = bolt_stops.get(why, 0)
 			bolt_stops[why] = n + 1
 			if bolts.has(e.id):
-				bolts[e.id].end_tick = e.tick
-				bolts[e.id].end_pos = e.pos
+				bolts[e.id].ended(e.tick, e.pos, why)
 		NetProtocol.ShotEvent.Kind.CIRCLE:
 			if not circles.has(e.id):
 				circles_seen += 1
@@ -359,16 +367,20 @@ func _sample_fire(t_fresh: float) -> void:
 	fight.bolts.clear()
 	for id: int in bolts.keys():
 		var tr: BoltTrack = bolts[id]
+		var at: Vector2 = tr.pos_at(t_fresh)
+		if at == Vector2.INF and tr.drawn != null and tr.why.is_empty():
+			tr.drawn.stopped_by = "spent"  # its range was over before its stop came
 		if tr.over(t_fresh):
 			bolts.erase(id)
 			continue
-		var at: Vector2 = tr.pos_at(t_fresh)
 		if at == Vector2.INF:
 			continue
 		var bolt: BossFight.Bolt = BossFight.Bolt.new()
 		bolt.id = tr.id
 		bolt.pos = at
 		bolt.dir = tr.dir
+		bolt.stopped_by = tr.why
+		tr.drawn = bolt
 		fight.bolts.append(bolt)
 	fight.circles.clear()
 	var show: int = BossSim.attack_int(BossSim.Attack.BURN, "show_ticks")
