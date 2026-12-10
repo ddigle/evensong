@@ -1490,7 +1490,10 @@ func _check_main() -> void:
 	p.teleport(on(Vector2i(65, 51)))
 	p.aim_sector = Aim.sector(Vector2(66 * 16 + 8, 51 * 16 + 8) - p.sim_position, p.aim_sector)
 	p.aim_cell = Aim.target_cell(p.sim_position, p.aim_sector)
-	main.demolish()
+	var right: InputEventMouseButton = InputEventMouseButton.new()
+	right.button_index = MOUSE_BUTTON_RIGHT
+	right.pressed = true
+	main._unhandled_input(right)
 	check_eq(Walls.kind_at(data, Vector2i(66, 51)), Walls.KIND_NONE, "right-click took the wall down")
 	check_eq(p.inventory.count_of(&"stone_wall"), 6, "and gave the piece back")
 	# M7-rf: a floor piece, then a wall on it (two clicks); right-click takes the wall down, the floor piece stays; again: the

@@ -691,6 +691,36 @@ func _check_main_keys() -> void:
 	_press(&"toggle_inventory")
 	await await_frames(1)
 	check(not main.hud.open, "Tab closes it")
+	# X (● §1, R58): the tool held -> the weapon -> that tool again, with the real keys from here on.
+	var inv: Inventory = player.inventory
+	var weapon: int = Main.weapon_slot(inv, player.class_id())
+	var tool: int = -1
+	for i: int in inv.hotbar_size:
+		if i != weapon and inv.stack_at(i) != null and Gear.base(inv.stack_at(i).id) == &"hoe":
+			tool = i
+	if check(weapon >= 0 and tool > 0, "setup: the weapon and the hoe in the hotbar (%d, %d)" % [weapon, tool]):
+		inv.select(tool)
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, weapon, "X: the hoe -> the weapon")
+		_key(KEY_X)
+		await await_frames(1)
+		check_eq(inv.selected, tool, "X again: back to the hoe")
+	# C: the hand panel. While it is open a skill key is refused, marked on its own slot.
+	inv.add(&"log", 9)
+	_key(KEY_C)
+	await await_frames(1)
+	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.HAND, "C opens the hand panel")
+	var slots: Dictionary[int, int] = {KEY_1: Skills.Slot.IDENTITY, KEY_2: Skills.Slot.WEAPON, KEY_3: Skills.Slot.CHOICE, KEY_R: Skills.Slot.SIGNATURE}
+	for code: int in slots:
+		player.skills.refused_slot = -1
+		_key(code as Key)
+		for t: int in 3:
+			await tree.physics_frame
+		check_eq(player.skills.refused_slot, slots[code], "%s is its own skill slot" % OS.get_keycode_string(code as Key))
+	_key(KEY_C)
+	await await_frames(2)  # from a physics frame: the key is read in the next frame
+	check(not main.crafting_open(), "C closes the panel")
 	main.spawn("archer")
 	check(main.hud.inventory == main.player.inventory, "respawn rebinds the HUD")
 
@@ -703,6 +733,16 @@ func _given_slots() -> int:
 		var grade: int = entry[2]
 		inv.add(id, count, grade)
 	return Config.INVENTORY_SLOTS - inv.free_slots()
+
+
+## The key itself, down and up (the project's input map decides what it is).
+static func _key(code: Key) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventKey = InputEventKey.new()
+		e.physical_keycode = code
+		e.keycode = code
+		e.pressed = down
+		Input.parse_input_event(e)
 
 
 static func _press(action: StringName) -> void:
