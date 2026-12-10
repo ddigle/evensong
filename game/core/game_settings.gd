@@ -11,12 +11,15 @@ extends RefCounted
 ## 2-2b (● R67): the picture set (ArtStyle), read before a world is drawn. 2-3 (● R70: the new set is the default): [art] set = "fable"
 ## (the front-village set) or "old"; a file without it (or from before R70, whose [art] fable = false was only the old default) gets
 ## FABLE_DEFAULT. Only the menus read this file, so a game started by flags (tests, bots) keeps ArtStyle's own default (the old set).
+## 2-4: [together] addresses = the last rooms joined from the menu, the newest first (RoomAddress texts, at most ADDRESSES_MAX).
 
 const FILE_NAME: String = "settings.cfg"
 const SFX_BUS: StringName = &"Sfx"
 const VOLUME_DEFAULT: int = 100
 ## ● R70 (2026-12-08, the person): the start menu draws the new set unless the player picked the old one.
 const FABLE_DEFAULT: bool = true
+## 2-4 (PROVISIONAL): how many joined addresses are remembered.
+const ADDRESSES_MAX: int = 4
 
 ## [action, Korean label] in the order the settings panel lists them. PROVISIONAL labels (NamesKo style).
 const ACTIONS: Array[Array] = [
@@ -30,6 +33,7 @@ const ACTIONS: Array[Array] = [
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
 var fable_art: bool = FABLE_DEFAULT
+var addresses: PackedStringArray = []
 ## action -> its picked event (only the ones changed from the project's).
 var keys: Dictionary[StringName, InputEvent] = {}
 var path: String = ""
@@ -59,12 +63,31 @@ static func load_from(p: String) -> GameSettings:
 			s.fable_art = true
 		"old":
 			s.fable_art = false
+	var kept: Variant = cfg.get_value("together", "addresses", PackedStringArray())
+	if kept is PackedStringArray:
+		var old_first: PackedStringArray = kept
+		old_first.reverse()
+		for a: String in old_first:
+			s.remember_address(a)
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
 		if ev != null:
 			s.keys[action] = ev
 	return s
+
+
+## 2-4: `text` is the newest joined address (one that does not read is not kept).
+func remember_address(text: String) -> void:
+	var p: RoomAddress.Parsed = RoomAddress.parse(text)
+	if not p.ok():
+		return
+	var at: int = addresses.find(p.text)
+	if at >= 0:
+		addresses.remove_at(at)
+	addresses.insert(0, p.text)
+	if addresses.size() > ADDRESSES_MAX:
+		addresses.resize(ADDRESSES_MAX)
 
 
 static func _pct(v: Variant) -> int:
@@ -82,6 +105,8 @@ func save() -> bool:
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
 	cfg.set_value("art", "set", "fable" if fable_art else "old")
+	if not addresses.is_empty():
+		cfg.set_value("together", "addresses", addresses)
 	for action: StringName in keys:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	return cfg.save(path) == OK
