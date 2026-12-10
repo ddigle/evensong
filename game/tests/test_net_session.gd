@@ -990,7 +990,7 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check(maps.has(str(roundi(_num(r, "map")))), "%s/%s: has the map it is on (%s)" % [label, inst.name, maps.keys()])
 		for key: Variant in maps:
 			var mr: Dictionary = maps[key]
-			var dungeon: bool = str(key) == str(Config.MAP_DUNGEON)
+			var dungeon: bool = str(key) != str(Config.MAP_SURFACE)  # 2-4b: either dungeon
 			var view: Dictionary = mr.get("view", {})
 			check(_num(view, "mismatches") == 0.0 and _num(view, "missing") == 0.0 and (dungeon or _num(view, "fallbacks") == 0.0)
 				and _num(view, "overlay_mismatches", 0.0) == 0.0, "%s/%s: map %s drawn = data %s" % [label, inst.name, key, view])

@@ -382,5 +382,106 @@ func _check_no_flinch(h: KindsTest) -> void:
 
 # --- the real session ---------------------------------------------------------------------------------------------------
 
+## Seed 1 (Config.DEFAULT_SEED), checked against the generators before the session: entrance 2 on the surface (WorldRules.place_spread puts it
+## there at the start; the host logs it), the tile below it, and in the second dungeon the arrival, the root's corrupted tile (40,40, a
+## miner's dig from 39,40), the silver at 33,38 (its face tile 33,39 aimed at from 33,40: Walls.owner_of) and the bloated one's tile up the corridor in the north room (27,28: far
+## from c1's way, 6 tiles from where c2 stops at 21,28, on one row).
+const DEEP_ENTRANCE: Vector2i = Vector2i(12, 47)
+const DEEP_BELOW: Vector2i = Vector2i(13, 48)
+const DEEP_ARRIVAL: Vector2i = Vector2i(18, 39)
+const DEEP_ROOT: Vector2i = Vector2i(40, 40)
+const DEEP_SILVER: Vector2i = Vector2i(33, 38)
+const DEEP_BLOATED: Vector2i = Vector2i(27, 28)
+const DEEP_CLERIC_STOP: Vector2i = Vector2i(21, 28)
+const DEEP_DOWN: String = "walkpath:13,48;aimat:13,47;pick;waitmap:1,dungeon2,300;mark:down;"
+## The host's bot: it stays on the surface beside entrance 2 (--dungeon2 put it there).
+const DEEP_HOST: String = "wait:60"
+## c1 (miner, its pickaxe in the class slot): down, digs the root out, mines the silver, waits for c2 below.
+const DEEP_C1: String = ("select:8;" + DEEP_DOWN + "walkpath:39,40;aimat:40,40;use:40;wait:20;mark:dug;walkpath:33,40;aimat:33,39;use:300;" +
+	"wait:20;mark:mined;waitmap:2,dungeon2,2400;wait:60")
+## c2 (cleric, two holy waters in slot 1, joins late): up at entrance 2 (c1 below), follows it down, walks up to the bloated one's room, waits
+## for its pool, pours holy water on it.
+const DEEP_C2: String = ("select:1;walkpath:13,48;mark:up;aimat:13,47;pick;waitmap:2,dungeon2,300;mark:down;walkpath:21,28;waitpool:1,900;" +
+	"wait:40;aimpool;use:1;waitpool:0,300;mark:clean;wait:60")
+
+
+## The layout DEEP_* names, on this build's generators (a changed generator fails here, not somewhere in the session).
+func _deep_layout() -> bool:
+	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	var surface: WorldData = D2.surface(Config.DEFAULT_SEED)
+	var ok: bool = check(SurfaceGen.entrance2_rect(surface).position == DEEP_ENTRANCE, "deep: entrance 2 at %s (%s)" % [DEEP_ENTRANCE,
+		SurfaceGen.entrance2_rect(surface)])
+	ok = check(Aim.feet_cell(DungeonGen.arrival_point(below)) == DEEP_ARRIVAL and Walls.ore_at(below, DEEP_SILVER) == Walls.ORE_SILVER
+		and Purify.is_corrupted(below, DEEP_ROOT) and not Walls.is_wall(below, DEEP_ROOT + Vector2i.LEFT)
+		and Walls.is_face(below, DEEP_SILVER + Vector2i.DOWN) and Movement.can_stand(below, centre_of(DEEP_SILVER + Vector2i(0, 2)))
+		and not Walls.is_wall(below, DEEP_BLOATED)
+		and not Walls.is_wall(below, DEEP_CLERIC_STOP), "deep: the second dungeon's tiles are as the scripts think") and ok
+	var row: bool = true
+	for x: int in range(DEEP_CLERIC_STOP.x, DEEP_BLOATED.x + 1):
+		row = row and not Walls.is_wall(below, Vector2i(x, DEEP_BLOATED.y))
+	return check(row, "deep: an open row from the cleric's stop to the bloated one") and ok
+
+
+## See the file comment: the host (paladin, --dungeon2) on the surface, c1 (miner) and the late c2 (cleric) in the second dungeon. The host
+## runs the spread (not --test-no-spread: entrance 2 comes with it); spawns and creatures are off; the test heretics are a root and a bloated one.
 func _session_deep() -> void:
-	pass
+	if not _deep_layout():
+		return
+	var dir: String = _session_dir("deep")
+	var port: int = _port()
+	if not check(port > 0, "deep: free port"):
+		return
+	var quiet: Array = ["--net-out=" + dir, "--net-timeout=150", "--test-no-spawns", "--test-no-creatures"]
+	var host: Instance = _launch_plain(dir, "host", [], quiet + ["--net-name=host", "--host=%d" % port, "--net-start=1", "--net-expect=2",
+		"--class=paladin", "--dungeon2", "--test-dungeon2-heretic=%d,%d/%d,%d" % [DEEP_ROOT.x, DEEP_ROOT.y, DEEP_BLOATED.x, DEEP_BLOATED.y],
+		"--test-heretic-kind=root,bloated", "--bot=" + DEEP_HOST])
+	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "deep: host listens"):
+		await _reap()
+		return
+	var c1: Instance = _launch_plain(dir, "c1", [], quiet + ["--net-name=c1", "--join=127.0.0.1:%d" % port, "--class=miner", "--bot=" + DEEP_C1])
+	if not check(await _wait_files([dir.path_join("c1.mined.marker")], 60.0), "deep: c1 went down entrance 2, dug and mined"):
+		await _reap()
+		return
+	var c2: Instance = _launch_plain(dir, "c2", [], quiet + ["--net-name=c2", "--join=127.0.0.1:%d" % port, "--class=cleric",
+		"--give=holy_water:2", "--bot=" + DEEP_C2])
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json"), dir.path_join("c2.json")], 120.0),
+		"deep: every instance wrote its result")
+	await _reap()
+	if not _load_results(dir, [host, c1, c2]):
+		return
+	_expect_codes("deep", {host: 0, c1: 0, c2: 0})
+	_check_agreement("deep", host, [c1, c2], 3)
+	var s1: int = roundi(_num(c1.result, "slot"))
+	var s2: int = roundi(_num(c2.result, "slot"))
+	var host_log: PackedStringArray = _log_lines(host)
+	check(_count_lines(host_log, "entrance2 placed at=%d,%d" % [DEEP_ENTRANCE.x, DEEP_ENTRANCE.y]) == 1, "deep: the host put entrance 2 where the scripts go")
+	check(roundi(_num(host.result, "map")) == Config.MAP_SURFACE and roundi(_num(c1.result, "map")) == Config.MAP_DUNGEON2
+		and roundi(_num(c2.result, "map")) == Config.MAP_DUNGEON2, "deep: the host ends on the surface, both clients in the second dungeon")
+	for slot: int in [s1, s2]:
+		check_eq(_count_lines(host_log, "travel slot=%d from=surface to=dungeon2" % slot), 1, "deep: slot %d went down entrance 2 once" % slot)
+	# The second dungeon the same on all three at the end (_check_agreement: each client's map = the host's; here the two clients' too).
+	var d2: String = str(Config.MAP_DUNGEON2)
+	var hd: Dictionary = _map_of(host.result, d2)
+	var hash2: String = str(hd.get("hash", "?"))
+	check(not hd.is_empty() and str(_map_of(c1.result, d2).get("hash", "")) == hash2 and str(_map_of(c2.result, d2).get("hash", "")) == hash2,
+		"deep: the second dungeon's world hash is the host's on both clients (%s)" % hash2.left(12))
+	# What happened below: the root dug out, the silver mined (seen live by c1), the pool cleansed, nothing left lying.
+	var hc: Dictionary = host.result.get("combat", {})
+	var a2: Dictionary = _map_of(hc, d2)
+	check(_num(a2, "roots_dug") == 1.0 and _num(a2, "pools_cleansed") == 1.0 and _num(a2, "pools") == 0.0 and _num(a2, "alive") == 0.0,
+		"deep: the root dug out, the pool cleansed, nothing left (%s)" % a2)
+	check(_count_lines(host_log, "roots_dug slot=%d map=2 n=1" % s1) == 1, "deep: the host logged c1's dig")
+	var cleansed: String = _line_with(host_log, "purify slot=%d map=2 what=holy_water" % s2)
+	check(cleansed.contains("pools=1"), "deep: c2's holy water took the pool (%s)" % cleansed)
+	var silver: String = "edit wall %d,%d=0 " % [DEEP_SILVER.x, DEEP_SILVER.y]
+	check(_count_lines(host_log, silver) == 1 and _count_lines(_log_lines(c1), silver) == 1, "deep: c1 mined the silver out, live on its machine")
+	for inst: Instance in [host, c1, c2]:
+		check_eq(_num(_map_of(inst.result, d2), "pools", -1.0), 0.0, "deep/%s: no pool in its second dungeon at the end" % inst.name)
+	# c2 on the surface while c1 was below: no batch of the second dungeon came to it; below it draws c1.
+	var up: Dictionary = _marker(dir, "c2", "up")
+	check(roundi(_num(up, "map")) == Config.MAP_SURFACE and _seen_map(up, s1) == Config.MAP_DUNGEON2 and not _seen_drawn(up, s1)
+		and _num(up, "other_map", -1.0) == 0.0, "deep/c2: up at entrance 2 with c1 below: not drawn, and no batch of its map came (%s)" % up)
+	var down: Dictionary = _marker(dir, "c2", "down")
+	check(roundi(_num(down, "map")) == Config.MAP_DUNGEON2 and _seen_drawn(down, s1), "deep/c2: below it draws c1 %s" % down)
+	var entry: Dictionary = _stream_for(host, c2, "map", Config.MAP_DUNGEON2)
+	check(_num(entry, "edit_position") >= 2.0, "deep/c2: its map entry held c1's edits so far (%s)" % entry.get("edit_position"))

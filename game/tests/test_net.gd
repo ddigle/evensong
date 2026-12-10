@@ -282,7 +282,8 @@ func _check_states_codec() -> void:
 	var bad_map: PackedByteArray = bytes.duplicate()
 	bad_map[NetProtocol.STATE_HEADER + 16] = Config.MAP_COUNT
 	check(not NetProtocol.decode_states(bad_map).ok, "M3b: a map id that does not exist is rejected")
-	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_SURFACE, "M3b: the map round trips")
+	check(b.ok and b.states[1].map == Config.MAP_DUNGEON and b.states[2].map == Config.MAP_DUNGEON2 and b.states[3].map == Config.MAP_SURFACE,
+		"M3b: the map round trips (2-4b: the second dungeon too)")
 	check(NetProtocol.decode_states(NetProtocol.encode_states(9, [] as Array[NetProtocol.PlayerState])).ok,
 		"an empty batch is valid")
 	_check_vitals_codec(states)

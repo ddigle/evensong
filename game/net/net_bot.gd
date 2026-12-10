@@ -120,6 +120,10 @@ extends RefCounted
 ##                                tile centre to tile centre; gives up after <ticks> (default 1800) or when there is no path
 ## 2-4a (the surface's hour as this machine has it, `day_phase`):
 ##   waittime:<day|dusk|night|dawn>[,<ticks>]   stand until the surface's clock is in that phase (default 1800 ticks)
+## 2-4b (the corruption pools of this machine's map, `world.pools`: the host's arena puts them there, a client's mirror NetCombat._note_pools):
+##   aimpool                      from now on aim at the middle of the nearest pool (none: not aiming); a click aims at the tile next to the
+##                                feet toward it, and holy water there reaches a pool that close
+##   waitpool:<n>[,<ticks>]       stand until at least n pools lie there (n = 0: until none does; default 1800 ticks)
 ## A finished bot stands still. Its script starts when the host says go (session flags).
 
 ## M11b: `snare` clicks this far inside the snare's reach (measured to the figure's middle; its feet are a little farther); `huntrare`
@@ -131,7 +135,7 @@ const OPS: PackedStringArray = ["wait", "move", "edit", "mark", "leave", "stall"
 	"walkdown", "tab", "craft", "throw", "waitfield", "store", "take", "unequip", "wreck", "waitwall", "heretic", "waitat",
 	"waitplaced", "waitchest", "waitfloor", "buy", "sell", "waitstock", "skill", "pray", "answer", "waitturn", "waitprayer", "hurt",
 	"aimprey", "hunt", "waitprey", "creature", "huntrare", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
-	"close"]
+	"close", "aimpool", "waitpool"]
 ## M12a: waitboss's states (BossFight's as Main names them: boss_state).
 const BOSS_STATES: PackedStringArray = ["sleep", "awake", "phase2", "dead"]
 ## M7c: waitwall's kinds by name (Walls.KIND_*; M7-rf: "floor" left, a floor piece is waitfloor's).
@@ -147,7 +151,7 @@ const WAITMAP_LIMIT_TICKS: int = 1800
 ## walkto stops on an axis within this many px of the target (half a step: 1.2 px per tick).
 const ARRIVE_PX: float = 0.6
 
-enum Aiming { NONE, OFFSET, CELL, FOE, PREY, BOSS }
+enum Aiming { NONE, OFFSET, CELL, FOE, PREY, BOSS, POOL }
 
 class Command:
 	extends RefCounted
@@ -392,6 +396,14 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 		"aimboss":
 			if args.size() != 0:
 				return "aimboss takes no arguments"
+		"aimpool":
+			if args.size() != 0:
+				return "aimpool takes no arguments"
+		"waitpool":
+			if args.size() < 1 or args.size() > 2 or not _whole(args[0], 0) or (args.size() == 2 and not _whole(args[1], 1)):
+				return "expected waitpool:<n>[,<ticks>]"
+			c.count = args[0].to_int()
+			c.ticks = args[1].to_int() if args.size() == 2 else WAITMAP_LIMIT_TICKS
 		"bossfight":
 			if args.size() < 1 or args.size() > 2 or not _whole(args[0], 1) or (args.size() > 1 and not _whole(args[1], 1)):
 				return "expected bossfight:<ticks>[,<px>]"
@@ -892,6 +904,18 @@ func _advance(a: Action, feet: Vector2) -> void:
 				_aiming = Aiming.BOSS
 				_next()
 				_fill_aim(a, feet)
+			"aimpool":
+				_aiming = Aiming.POOL
+				_next()
+				_fill_aim(a, feet)
+			"waitpool":
+				if _left < 0:
+					_left = c.ticks
+				_left -= 1
+				var pools: int = world.pools.size() if world != null else 0
+				if (pools >= c.count if c.count > 0 else pools == 0) or _left <= 0:
+					_next()
+				return
 			"bossfight":
 				if _left < 0:
 					_left = c.ticks
@@ -1083,6 +1107,17 @@ func _fill_aim(a: Action, feet: Vector2) -> void:
 				a.mouse = at
 			else:
 				a.mouse = feet
+		Aiming.POOL:
+			var middles: Array[Vector2] = []
+			if world != null:
+				for pool: Vector3 in world.pools:
+					middles.append(Vector2(pool.x, pool.y))
+			var near: Variant = _nearest(middles, feet)
+			a.aiming = near != null
+			a.mouse = feet
+			if near != null:
+				var middle: Vector2 = near
+				a.mouse = middle
 		Aiming.FOE:
 			var foe: Variant = nearest_foe(feet)
 			a.aiming = foe != null

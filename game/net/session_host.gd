@@ -361,7 +361,12 @@ func on_opened() -> void:
 	s.local.player.capture_on = true  # M11c: its click runs through Capture.refusal here too, then the CAPTURE request (run_frame)
 	s.local.player.herd_provider = _local_herd
 	if s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
-		s.local.player.teleport(s.world.arrival_point(Config.MAP_DUNGEON2))  # 2-4b: --dungeon2, in front of the second entrance
+		# 2-4b: --dungeon2 as offline Main._apply_test_options: once the spread has put entrance 2 down, it opens (tier 1, unless
+		# --test-altar-tier) and the host stands in front of it. Before the arenas: their light reads the tier.
+		if s.options.test_altar_tier < 0:
+			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+			s.world.altar_tier_changed()
+		s.local.player.teleport(s.world.arrival_point(Config.MAP_DUNGEON2))
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
@@ -1953,7 +1958,8 @@ func combat_result() -> Dictionary:
 		maps[str(map)] = {"hash": combat_hash(map), "heretics": a.heretics.size(), "alive": a.alive_heretics(),
 			"shrine_hp": a.shrine_hp_now(), "stats": a.stats, "shots": a.shots.size(),
 			"enemy_batches": enemy_casts[map].batches, "enemy_keyframes": enemy_casts[map].keyframes,
-			"boss": a.boss.stats if a.boss != null else {}}
+			"boss": a.boss.stats if a.boss != null else {},
+			"pools": a.pools.size(), "roots_dug": a.stat("roots_dug"), "pools_cleansed": a.stat("pools_cleansed")}  # 2-4b
 	return {"maps": maps, "deaths": deaths, "enemy_batches_sent": enemy_batches_sent,
 		"enemy_keyframes_sent": enemy_keyframes_sent, "enemy_urgent_sends": enemy_urgent_sends,
 		"shot_messages_sent": shot_messages_sent}
@@ -3230,8 +3236,6 @@ func _setup_progress() -> void:
 	var progress: WorldProgress = s.world.data.progress
 	if s.options.test_altar_tier >= 0:
 		progress.altar_tier = clampi(s.options.test_altar_tier, 0, Config.ALTAR_TIER_MAX)
-	elif s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
-		progress.altar_tier = maxi(progress.altar_tier, Config.ENTRANCE2_TIER)  # 2-4b: --dungeon2 opens it (offline Main._apply_test_options)
 	for map: int in s.worlds:
 		var w: GameWorld = s.worlds[map]
 		if w != null and w.data != null:
