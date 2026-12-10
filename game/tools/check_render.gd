@@ -4999,7 +4999,8 @@ func _check_prayer_lamps() -> void:
 ## and, on the HUD bound to it, the turn prompt (the arrow 3x at the top centre, the window bar's frame and its lit part: 20 of 40
 ## for 45 ticks left), the zeal icon with its time bar and (M10-fix) the lamps' grid above the prompt (nine squares 7 px, 1 px
 ## apart: a frame, base brown or the answered lamp's gold, round an ash inside holding the lamp's picture: lit, not yet, the ember,
-## out, guttering); nothing else changed (the HUD's bars as they were); evening on, the same.
+## out, guttering; playtest 12-11: on an ash plate in a dim ivory frame, 4 px down) and the turn's words under the bar (their ink in
+## their box); nothing else changed (the HUD's bars as they were); evening on, the same.
 func _check_prayer_marks() -> void:
 	world.lighting.set_evening(false)
 	var origin: Vector2i = _look_at(Vector2i(400, 400))
@@ -5092,7 +5093,7 @@ func _check_prayer_marks() -> void:
 		for x6: int in n:
 			if ItemIcons.PALETTE.has(drow[x6]):
 				down.set_pixel(x6, y6, ItemIcons.PALETTE[drow[x6]])
-	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n * 3) / 2, 26)
+	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n * 3) / 2, 32)  # playtest 12-11: under the grid moved down (was 26)
 	for y3: int in n:
 		for x3: int in n:
 			var dc: Color = down.get_pixel(x3, y3)
@@ -5100,7 +5101,7 @@ func _check_prayer_marks() -> void:
 				for sy: int in 3:
 					for sx: int in 3:
 						want[top + Vector2i(x3 * 3 + sx, y3 * 3 + sy)] = dc
-	var bar: Vector2i = Vector2i((Config.VIEW_SIZE.x - 40) / 2, 26 + n * 3 + 4)
+	var bar: Vector2i = Vector2i((Config.VIEW_SIZE.x - 40) / 2, 32 + n * 3 + 4)
 	var hud_back: Dictionary[Vector2i, bool] = {}  # the bar's translucent back: not compared
 	for y4: int in range(-1, 3):
 		for x4: int in range(-1, 41):
@@ -5111,9 +5112,10 @@ func _check_prayer_marks() -> void:
 				want[q] = gold
 			else:
 				hud_back[q] = true
-	# M10-fix: the lamps' grid (written out here): 3 x 3 squares of 7 px, 1 px apart, centred, its top 1 px down; a frame (base brown
-	# 4a423a; the ember's faith gold) round 5 x 5 ash with the lamp's picture (g gold, s ivory, c copper, o copper dark, C copper
-	# light, u rust, m iron).
+	# M10-fix: the lamps' grid (written out here): 3 x 3 squares of 7 px, 1 px apart, centred, its top 4 px down (playtest 12-11; was
+	# 1); a frame (base brown 4a423a; the ember's faith gold) round 5 x 5 ash with the lamp's picture (g gold, s ivory, c copper, o
+	# copper dark, C copper light, u rust, m iron). Playtest 12-11: the grid on an ash plate 1 px past its squares (the gaps ash too)
+	# inside a 1 px frame of dim ivory b8a88f.
 	var lamp_pics: Dictionary[int, PackedStringArray] = {
 		Altar.Look.LIT: PackedStringArray(["..g..", ".ggg.", ".gsg.", ".ggg.", ".ccc."]),
 		Altar.Look.UNLIT: PackedStringArray([".....", ".....", ".....", ".....", ".ooo."]),
@@ -5124,8 +5126,12 @@ func _check_prayer_marks() -> void:
 	var lamp_colours: Dictionary[String, Color] = {"g": gold, "s": ivory, "c": Color8(0xc0, 0x6a, 0x2e), "o": Color8(0x8c, 0x4a, 0x22),
 		"C": Color8(0xdf, 0x90, 0x3f), "u": Color8(0xc4, 0x42, 0x1c), "m": Color8(0xa3, 0x9d, 0x92)}
 	var grid_x: int = (Config.VIEW_SIZE.x - 23) / 2
+	for py: int in 27:
+		for px: int in 27:
+			var rim: bool = px == 0 or py == 0 or px == 26 or py == 26
+			want[Vector2i(grid_x - 2 + px, 2 + py)] = Color8(0xb8, 0xa8, 0x8f) if rim else ash
 	for li: int in 9:
-		var cell: Vector2i = Vector2i(grid_x + (li % 3) * 8, 1 + (li / 3) * 8)
+		var cell: Vector2i = Vector2i(grid_x + (li % 3) * 8, 4 + (li / 3) * 8)
 		var pic: PackedStringArray = lamp_pics[lamp_looks[li]]
 		for cy: int in 7:
 			for cx: int in 7:
@@ -5143,13 +5149,17 @@ func _check_prayer_marks() -> void:
 	# 2-3: the zeal's words right of its icon (their own box, not compared pixel by pixel).
 	var words: Rect2i = Rect2i(icon + Vector2i(7 + 2, -3), Vector2i(UiText.width(hud.effect_words(hud.player, EffectMarks.Kind.ZEAL)) + 3, UiText.LINE + 3))
 	var words_ink: int = _ink(got, words, UiText.INK)
+	# Playtest 12-11: the turn's words under the window bar (their own box, centred, 3 px under the bar's frame; not compared pixel by pixel).
+	var answer: int = UiText.width(NamesKo.prayer_answer())
+	var answer_box: Rect2i = Rect2i(Vector2i(Config.VIEW_SIZE.x / 2 - answer / 2 - 2, bar.y + 2 + 1 + 3 - 2), Vector2i(answer + 4, UiText.LINE + 3))
+	var answer_ink: int = _ink(got, answer_box, UiText.INK)
 	var bad: int = _count_wrong(got, want)
 	var bad_eve: int = _count_wrong(eve, want)
 	var others: int = 0
 	for y5: int in got.get_height():
 		for x5: int in got.get_width():
 			var pq: Vector2i = Vector2i(x5, y5)
-			if not want.has(pq) and not hud_back.has(pq) and not words.has_point(pq) \
+			if not want.has(pq) and not hud_back.has(pq) and not words.has_point(pq) and not answer_box.has_point(pq) \
 					and got.get_pixelv(pq).to_rgba32() != bg.get_pixelv(pq).to_rgba32():
 				others += 1
 	if bad > 0 or bad_eve > 0 or others > 0 or save_all:
@@ -5161,9 +5171,9 @@ func _check_prayer_marks() -> void:
 	for p3: Player in players:
 		world.entities.remove_child(p3)
 		p3.free()
-	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d words_ink=%d" % [want.size(), dots, bad, bad_eve,
-		others, words_ink]
-	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600 and words_ink > 40:
+	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d words_ink=%d answer_ink=%d" % [want.size(), dots,
+		bad, bad_eve, others, words_ink, answer_ink]
+	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600 and words_ink > 40 and answer_ink > 20:
 		print("EVENSONG_RENDER prayer_marks ok %s" % line)
 	else:
 		_fail("prayer_marks", line)
@@ -5287,7 +5297,7 @@ func _check_prayer_net() -> void:
 	hud.canvas.queue_redraw()
 	var sent_img: Image = await _capture()
 	var n2: int = PrayerMark.ARROW_MAP.size()
-	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n2 * 3) / 2, 26)
+	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n2 * 3) / 2, 32)  # playtest 12-11 (was 26)
 	var sent_bad: int = 0
 	var sent_px: int = 0
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)

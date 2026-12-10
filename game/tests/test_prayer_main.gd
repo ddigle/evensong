@@ -133,6 +133,7 @@ func _check_main() -> void:
 	_check_lift_blocked(main, south)
 	_check_conflicts(main, south)
 	_check_prayer_of_four(main, south)
+	_check_prayer_words(main, south)
 	_check_session_refusal(main, south)
 	_check_session_f(main, south)
 	_check_zeal_in_main(main)
@@ -311,7 +312,11 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 		starts.append(a2.sim_position)
 	check_eq(set_bot(main, "wait:2;pray;answer:auto"), "", "the cleric's bot")
 	var pr: Prayer = main.prayer
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	check(step_until(main, func() -> bool: return pr.running(), 10), "the cleric's tap starts it (others in the circle)")
+	main._physics_process(TICK)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.prayer_opens(true)]), "playtest 12-11: the cleric is told it opened (once)")
 	check(main.prayer_view.visible and main.prayer_view.centre == main.world.data.altar_center_px(), "the circle shows")
 	check_eq(main.world.altar.looks, PackedInt32Array([1, 1, 1, 1, 1, 1, 1, 1, 1]), "the lamps go dark (unlit) as it starts")
 	check(not main.world.altar.flames.visible, "the altar's own flames hidden")
@@ -340,6 +345,7 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check(allies[0].prayer_mark.kind == PrayerMark.Kind.TURN and allies[0].prayer_mark.dir == pr.directions[1],
 		"the arrow over the paladin (seen by everyone)")
 	check_eq(main.hud.prayer_dir, -1, "not the cleric's turn: no HUD prompt")
+	check_eq(main.hud.prayer_turn, "paladin", "playtest 12-11: the HUD says whose turn it is")
 	# Turn 3: the miner quits as it opens (q): it leaves, its turn fails, its left mark shows.
 	check(step_until(main, func() -> bool: return pr.turn == 3 and pr.answered, 600), "turn 3 decided")
 	check(not pr.is_member(allies[2].get_instance_id()), "the miner left")
@@ -359,6 +365,9 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check(not main.shop_open(), "nor the shop")
 	check(step_until(main, func() -> bool: return not pr.running(), Config.PRAYER_TURNS * 120), "it ends")
 	check_eq(pr.last.lamps, PackedInt32Array([1, 1, 2, 2, 1, 1, 2, 1, 1]), "c c w q c c l c c: six lit")
+	check_eq(main.hud._note_texts[0], NamesKo.prayer_done(pr.last, true), "playtest 12-11: its end said (lamps, zeal) to one who was in it")
+	check(main.hud._note_texts[0].contains("6/9") and main.hud._note_texts[0].contains("21%"), "'%s'" % main.hud._note_texts[0])
+	check_eq(main.hud.prayer_turn, "", "no turn's words after it")
 	check_eq(pr.last.participants, 3, "three still in")
 	var pct: int = Prayer.zeal_pct(6, 3)
 	check_eq(pct, 21, "15 + 2 + 4")
@@ -392,6 +401,45 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check_eq(p.vitals.life, Vitals.Life.DEAD, "the cleric gave up")
 	check(not p.skills.zealous(), "dead: the zeal is gone (● R45)")
 	check(allies[0].skills.zealous(), "the others keep theirs")
+
+
+## Playtest 12-11 (together-3, together-9): a gather nobody joins says the cleric meditates instead (not that it stopped); another's
+## gather tells the others how to join; a stop is said; a prayer that was there before this machine looked (a new Prayer: a session, a
+## client's mirror) is not.
+func _check_prayer_words(main: Main, south: Vector2i) -> void:
+	var p: Player = place(main, "cleric", south, 100)
+	var a: Player = main.add_ally("paladin", false)  # in the circle, no script: it never joins
+	check(Prayer.in_circle(main.world.data, a.sim_position), "the paladin stands in the circle")
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	set_bot(main, "wait:2;pray")
+	var pr: Prayer = main.prayer
+	check(step_until(main, func() -> bool: return pr.running(), 10), "the cleric opens it")
+	check(step_until(main, func() -> bool: return not pr.running(), Config.PRAYER_GATHER_TICKS + 5), "the gather ends")
+	main._physics_process(TICK)
+	check(pr.last.why == Prayer.WHY_NOBODY and pr.is_meditating(p.get_instance_id()), "nobody joined: the cleric meditates")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.PRAYER_NOBODY, NamesKo.prayer_opens(true)]), "said so, after the opening")
+	# Another's prayer on this world (driven by hand): its gather, its stop.
+	var other: Prayer = Prayer.new()
+	other.setup(main.world.data, 7)
+	other.prayers = 3
+	other.phase = Prayer.Phase.GATHER
+	main._say_prayer(other, true)
+	check_eq(main.hud._note_texts.size(), 2, "a prayer met already gathering is not said")
+	other.phase = Prayer.Phase.IDLE
+	main._say_prayer(other, true)
+	other.prayers = 4
+	other.phase = Prayer.Phase.GATHER
+	other.cleric_id = a.get_instance_id()
+	other.members = [a.get_instance_id()]
+	main._say_prayer(other, true)
+	check_eq(main.hud._note_texts[0], NamesKo.prayer_opens(false), "another's gather tells how to join: '%s'" % main.hud._note_texts[0])
+	other.stop("the cleric: quit")
+	main._say_prayer(other, true)
+	check_eq(main.hud._note_texts[0], NamesKo.PRAYER_STOPPED, "its stop is said")
+	main.prayer_tap(p)  # out of the meditation
+	clear_allies(main)
+	fresh_prayer(main)
 
 
 func _check_session_refusal(main: Main, south: Vector2i) -> void:
