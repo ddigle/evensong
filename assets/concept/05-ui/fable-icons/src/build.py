@@ -21,11 +21,13 @@ FABLE = REPO / "game" / "art" / "fable"
 REF = REPO / "assets" / "concept" / "04-env" / "fable-draft" / "village_front_v01.png"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 NAMES = REPO / "game" / "ui" / "names_ko.gd"
+PIECES = REPO / "assets" / "concept" / "04-env" / "fable-stations"
 S = 16
 
 # Item ids in ItemDB table order (game/items/item_db.gd), each with where its icon comes from:
 #   "a12" / "b3"  = a PixelLab candidate (src/raw/<cell>.png), snapped to PAL (THREAT kept as drawn), NEEDS_OUTLINE outlined
 #   "world"       = the fable world picture game/art/fable/item_<id>_f01.png byte for byte (the gatherables drawn in 2-2b)
+#   "piece"       = drawn with the build piece itself: assets/concept/04-env/fable-stations/icon_<id>_f01.png (its src/icons.py)
 #   "t1:<base>"   = the base weapon's icon made a tier better (tier1() below)
 ICONS = {
     "pickaxe": "b0", "hoe": "c6", "sickle": "c33", "watering_can": "b12", "sword": "b6", "bow": "b10",
@@ -46,7 +48,7 @@ ICONS = {
     "sickle_t1": "t1:sickle",
     "armor_t1": "b39",
     "axe": "b9",
-    "stone_wall": "b55", "door": "a38", "stone_floor": "b41", "lantern": "c26",
+    "stone_wall": "piece", "door": "piece", "stone_floor": "piece", "lantern": "piece",
     "money": "a41",
     "hide_fine": "b48", "hide_worn": "b49", "meat": "b46",
     "snare": "c16", "rare_essence": "a19", "armor_rare": "a53",
@@ -173,6 +175,8 @@ def build_one(item, done):
     src = ICONS[item]
     if src == "world":
         return Image.open(FABLE / f"item_{item}_f01.png").convert("RGBA"), FABLE / f"item_{item}_f01.png"
+    if src == "piece":
+        return Image.open(PIECES / f"icon_{item}_f01.png").convert("RGBA"), None
     if src.startswith("t1:"):
         base = src[3:]
         return tier1(base, done[base]), None

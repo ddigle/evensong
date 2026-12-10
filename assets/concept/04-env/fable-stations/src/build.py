@@ -1,5 +1,5 @@
 # 새 화풍(● R67·R70) 제작 설비·창고 상자·랜턴·자루·건설 조각 만들기. 입력은 raw/의 PixelLab 결과(id는 ../prompts.md), 출력은 ../ 의 PNG.
-# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-stations/src/build.py [stations|small|pieces|all] [--copy]
+# 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-stations/src/build.py [stations|small|pieces|icons|all] [--copy]
 # --copy: ../*_f01*.png을 바이트 그대로 game/art/fable/stations/로 복사한다(test_actors가 md5를 비교).
 # /// script
 # requires-python = ">=3.12"
@@ -8,7 +8,7 @@
 """Build the fable stations, the storage chest (closed / open), the ground lantern, the lantern post, the sack and the build sheet."""
 import shutil, sys
 from PIL import Image
-import pieces
+import icons, pieces
 from kit import OUT, OUTL, REPO, THINGS, luma, raw, rgb, save, snap, solid
 
 GAME = REPO / "game" / "art" / "fable" / "stations"
@@ -141,7 +141,7 @@ def stations():
 
 # ---- small things
 # The lamps' glass: what the snap made grey or cream goes back to light.
-GLASS = {rgb("c4bbae"): rgb("fbe179"), rgb("e8d3ab"): rgb("fbe179"), rgb("d8bf96"): rgb("f6c567"), rgb("b9c6bd"): rgb("fbe179"),
+GLASS = {rgb("c4bbae"): rgb("f5d972"), rgb("e8d3ab"): rgb("f5d972"), rgb("d8bf96"): rgb("f6c567"), rgb("b9c6bd"): rgb("f5d972"),
          rgb("c7a482"): rgb("f6c567")}
 
 
@@ -185,7 +185,7 @@ def small():
 
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--")] or ["all"]
-    for name, make in (("stations", stations), ("small", small), ("pieces", pieces.build)):
+    for name, make in (("stations", stations), ("small", small), ("pieces", pieces.build), ("icons", icons.icons)):
         if name in args or "all" in args:
             make()
     if "--copy" in sys.argv:
