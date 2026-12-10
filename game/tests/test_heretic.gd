@@ -373,11 +373,6 @@ func _check_edge_sniping(data: WorldData) -> void:
 		check_eq(p.vitals.hp, Config.PLAYER_HP_MAX, "the player inside was never hurt")
 
 
-## M4-fix (README "M4-fix 빈 지도"): an arena its last player left (idle_tick after a step) empties once: an
-## attack under way stops without its knife and the attack cooldown follows, a stagger ends, targets and
-## the edge watch are forgotten, the shots in the air are gone, the spawn timer starts over, nothing counts
-## as a fresh attack; a second idle tick changes nothing. Then a returning player at the heretic's side is
-## not hit before a whole new telegraph.
 ## The marker's promise: from right below the shrine, a real click (or key 2) with the mouse anywhere on it hits it whenever the marked
 ## tile is one of its own, also with the mouse on its lower rows, level with or below where the aim starts (Combat.aim_origin).
 func _check_marked_shrine() -> void:
@@ -419,6 +414,11 @@ func _check_marked_shrine() -> void:
 			missed.size(), marked, "; ".join(missed)])
 
 
+## M4-fix (README "M4-fix 빈 지도"): an arena its last player left (idle_tick after a step) empties once: an
+## attack under way stops without its knife and the attack cooldown follows, a stagger ends, targets and
+## the edge watch are forgotten, the shots in the air are gone, the spawn timer starts over, nothing counts
+## as a fresh attack; a second idle tick changes nothing. Then a returning player at the heretic's side is
+## not hit before a whole new telegraph.
 func _check_emptied() -> void:
 	var d: WorldData = C.open_world(Vector2i(30, 20))
 	var a: Arena = _arena(d)
