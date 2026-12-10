@@ -239,6 +239,20 @@ func _check_pause() -> void:
 	main.pause_menu.open()
 	(main.pause_menu.find_child("Resume", true, false) as Button).pressed.emit()
 	check(not main.get_tree().paused, "계속하기: it goes on")
+	# A client (--join: not from the start menu) with the menu open when its host goes: the game is its own now, so the menu stops it.
+	var p: Player = main.player
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	main.net.role = NetSession.Role.CLIENT
+	main.pause_menu.open()
+	check(not main.get_tree().paused and p.ui_locked, "in a session: only a cover")
+	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	check(main.pause_menu.is_open() and main.get_tree().paused and not p.ui_locked and main.pause_menu._title.text == "일시정지",
+		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
+	main.pause_menu.close()
+	check(not main.get_tree().paused, "and lets it go on")
 	main.get_parent().remove_child(main)
 	main.free()
 

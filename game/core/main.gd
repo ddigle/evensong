@@ -3568,6 +3568,9 @@ func _on_net_ended(reason: String, code: int) -> void:
 		_go_offline_combat()
 		if from_title and pause_menu != null:
 			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
+		elif pause_menu != null and pause_menu.is_open():
+			pause_menu.close()  # it was open over the session, which nothing stops: again as the pause of a game played alone
+			pause_menu.open()
 		return
 	_quit_saved = _quit_saved or not writes
 	_leave_ended(why, reason, code)
