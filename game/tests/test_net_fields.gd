@@ -931,6 +931,7 @@ func _check_altar_flow() -> void:
 	# The heretic comes for the archer now; it goes down, gives up, respawns at the new slot.
 	var hit_tick: int = tick_until(r, func() -> bool: return m.player.vitals.life != Vitals.Life.ALIVE, 900)
 	check(hit_tick < 900 and m.combat_count("hurt") >= 1, "outside the new light the heretic cut it down (%d ticks)" % hit_tick)
+	_tick(r, 3)  # its machine shows it down: F pressed before that is no give-up (Player.make_frame)
 	c.action = holding_f()
 	tick_until(r, func() -> bool: return m.player.vitals.life == Vitals.Life.DEAD, Config.GIVE_UP_HOLD_TICKS + 30)
 	c.action = null
@@ -954,6 +955,7 @@ func _check_respawn_waits() -> void:
 	var c: Client = _join(r, 101, "miner", feet_in(Vector2i(home.position.x + 1, home.end.y + 2)), false)
 	var m: NetMember = hm(r, c)
 	m.player.take_hit(Config.PLAYER_HP_MAX)
+	_tick(r, 3)  # its machine shows it down, then F
 	c.action = holding_f()
 	tick_until(r, func() -> bool: return m.player.vitals.life == Vitals.Life.DEAD, Config.GIVE_UP_HOLD_TICKS + 30)
 	c.action = null
