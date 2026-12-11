@@ -285,9 +285,11 @@ func _check_rules() -> void:
 	# A wall north of the placer: its face would cover the placer's feet.
 	# playtest2 base-1: said as the placer's own feet under the wall's face (alone there: "someone stands there" misled; a step back moves
 	# the aim with it, so the line says where to build from).
-	check_eq(NamesKo.refusal(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9)), "벽 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",
+	check_eq(NamesKo.refusal(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9)), "벽·문 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",
 		"a wall right north: its face on my feet")
 	check_eq(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9), Building.WHY_SELF_FACE, "the placer's own, not someone's")
+	check_eq(Building.refusal(d, feet, Building.DOOR, Vector2i(10, 9), 9), Building.WHY_SELF_FACE,
+		"a door right north too (review 12-12: the line says 벽·문)")
 	check_eq(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9, [on(Vector2i(10, 10))] as Array[Vector2]), WorldItems.WHY_BODY,
 		"someone else there too: someone stands there")
 	check_eq(Building.refusal(d, feet, &"stone_floor", Vector2i(10, 9), 9), "", "a floor there is fine")

@@ -3026,14 +3026,16 @@ func close_crafting() -> void:
 
 
 ## Closes the panel when the player is no longer at its station (down, another map, the table gone). M7a: the chest
-## panel likewise (Storage.still_at). playtest2 base-2: a blow (the flinch, Vitals.staggered) closes the crafting, chest and shop panels, which
-## hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
+## panel likewise (Storage.still_at). playtest2 base-2: a blow (the flinch, Vitals.staggered) closes the crafting, chest and shop panels (review
+## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
-	if player.vitals.staggered() and (crafting_open() or chest_open() or shop_open()):
+	if player.vitals.staggered() and (crafting_open() or chest_open() or shop_open() or collection_open()):
 		print("EVENSONG_CRAFT panels closed: hit")
+		if collection_open():
+			close_collection()
 		if crafting_open():
 			close_crafting()
 		if chest_open():

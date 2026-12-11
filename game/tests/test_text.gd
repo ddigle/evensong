@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 ## where it is drawn on the 480x270 canvas.
 
 const C := preload("res://tests/test_combat.gd")
+const M := preload("res://tests/test_mining.gd")
 const VIEW: Vector2i = Vector2i(480, 270)
 ## The top of the player standing in the middle of VIEW (a card beside a panel ends over it), and the room between the bars and the notes.
 const HEAD_Y: int = 107
@@ -33,6 +34,8 @@ func run() -> Array[String]:
 	await _check_main()
 	_check_request_hints()
 	_check_skill_keys()
+	_check_key_tags()
+	_check_card_fold()
 	return failures
 
 
@@ -52,6 +55,48 @@ func _check_skill_keys() -> void:
 		var plate: Rect2i = Hud.skill_key_plate(o, shown)
 		check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
 			and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
+	# Review (12-12): what a slot draws for a key the player changed is that whole name (not its first three letters); a default key draws its
+	# digit or R, no name.
+	var kp1: InputEventKey = InputEventKey.new()
+	kp1.physical_keycode = KEY_KP_1
+	var bracket: InputEventKey = InputEventKey.new()
+	bracket.physical_keycode = KEY_BRACKETLEFT
+	var wheel: InputEventMouseButton = InputEventMouseButton.new()
+	wheel.button_index = MOUSE_BUTTON_MIDDLE
+	var tab: InputEventKey = InputEventKey.new()
+	tab.physical_keycode = KEY_TAB
+	var rebound: GameSettings = GameSettings.new()
+	rebound.bind(&"skill_1", kp1)
+	rebound.bind(&"skill_2", bracket)
+	rebound.bind(&"skill_3", wheel)
+	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["", "", "", ""],
+		"setup: the default keys draw no name (their digits and R)")
+	rebound.apply()
+	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["숫1", "[", "휠", ""],
+		"the slots draw the changed keys' whole names, the default R none")
+	rebound.bind(&"skill_signature", tab)  # Tab is wider than the slot's inside: cut (the three letters were wider)
+	rebound.apply()
+	var r_key: String = Hud.skill_key_shown(3)
+	check(r_key == Hud.skill_key_text("Tab") and UiText.width(r_key) <= Hud.SKILL_KEY_MAX_W, "R on Tab draws '%s'" % r_key)
+	GameSettings.new().apply()  # the project's keys again
+	check_eq(Hud.skill_key_shown(0), "", "the default key again: its digit, no name")
+	# Review (12-12): the plate goes under the cooldown veil (the veil darkens it and its sweep line crosses it: the plate had covered most of
+	# the veil's lower rows), the default digits over it as before.
+	var layers: Array[Hud.SkillLayer] = Hud.SKILL_LAYERS
+	check(layers.find(Hud.SkillLayer.ICON) == 0 and layers.find(Hud.SkillLayer.KEY_PLATE) < layers.find(Hud.SkillLayer.VEIL)
+		and layers.find(Hud.SkillLayer.VEIL) < layers.find(Hud.SkillLayer.KEY_DIGITS) and layers.size() == Hud.SkillLayer.size(),
+		"a slot draws its icon, the key's plate, the veil, the digits, in that order: %s" % [layers])
+
+
+## Review (12-12): a key is shown in [ ] in the prompt and the next step's line, a bracket key ('[', ']', '] 길게') in < > ('[]] 묵상' read as
+## nothing); the prompt's box is as wide as what is drawn.
+func _check_key_tags() -> void:
+	check_eq([Hud.key_tag("F"), Hud.key_tag("Tab"), Hud.key_tag("숫1"), Hud.key_tag("F 길게")], ["[F]", "[Tab]", "[숫1]", "[F 길게]"],
+		"other keys in brackets")
+	check_eq([Hud.key_tag("]"), Hud.key_tag("["), Hud.key_tag("] 길게")], ["<]>", "<[>", "<] 길게>"], "a bracket key in < >")
+	for key: String in ["F", "]"]:
+		check_eq(Hud.prompt_rect(key, "묵상", Config.HOTBAR_SLOTS, VIEW).size.x,
+			UiText.width(Hud.key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width("묵상"), "the prompt's box with the key '%s'" % key)
 
 
 ## `text` is finished Korean: some Hangul, no {name} left over, no id or English log word.
@@ -354,7 +399,7 @@ func _check_fits() -> void:
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
-		var line: int = UiText.width("[" + GameSettings.action_label(&"use_item") + "]") + Config.PROMPT_KEY_GAP + UiText.width(words)
+		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
 		widest = _wider(widest, NamesKo.refusal(why))
@@ -437,6 +482,24 @@ func _check_prompt_row() -> void:
 
 static func _wider(a: String, b: String) -> String:
 	return b if UiText.width(b) > UiText.width(a) else a
+
+
+## Review (12-12), playtest2 dungeon1-4: a segment of a flowed row wider than a whole row on its own (a long ingredient) folds onto rows of its
+## own, its last piece flowing on with the next segment; every row fits with its rim.
+func _check_card_fold() -> void:
+	var long: String = "아주 길고 긴 재료 이름이 붙은 시험용 광석과 나무와 돌의 묶음 ×12"
+	check(UiText.width(long) > InfoCard.row_width(), "setup: '%s' (%d px) is wider than a row (%d px)" % [long, UiText.width(long),
+		InfoCard.row_width()])
+	var c: InfoCard.Content = InfoCard.Content.new("시험")
+	c.blocks.append([["재료", UiText.DIM], [long, UiText.INK], ["돌 1", UiText.INK]])
+	var rows: Array[Array] = InfoCard.rows_of(c)
+	var said: PackedStringArray = []
+	for row: Array in rows:
+		for seg: Array in row:
+			said.append(str(seg[1]))
+	check(rows.size() >= 3 and "".join(said).replace(" ", "") == ("재료" + long + "돌 1").replace(" ", ""),
+		"the long segment folded onto rows of its own, nothing lost: %s" % [said])
+	_card_fits(c, "a card with a segment wider than a row")
 
 
 ## Every row of card `c` inside its frame; returns its height.
@@ -1066,6 +1129,21 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.PICKUP, 0, here)[0], WorldItems.WHY_FULL, "a full bag")
 	check(p.inventory.count_of(&"torch") == 3 and p.inventory.count_of(&"stone_wall") == 1 and d.drops.size() == 1
 		and d.get_value(WorldData.Layer.PLACEABLE, here) == WorldData.PLACEABLE_NONE, "asking took and changed nothing")
+	# Review (12-12), playtest2 dungeon1-3: a session guest who is no miner swinging at iron ore hears the iron line (the merchant sells some),
+	# as offline; rock breaks (no line), bedrock is only too hard.
+	var cave: WorldData = M._cave(Vector2i(10, 10), [Rect2i(3, 3, 4, 4)])
+	cave.set_value(WorldData.Layer.ORE, Vector2i(2, 4), Walls.ORE_IRON)
+	var digger: Player = Player.new()
+	digger.setup(cave, "archer", M._feet(Vector2i(3, 4)))
+	add_node(digger)
+	digger.inventory.clear()
+	digger.inventory.add(Mining.PICKAXE, 1)
+	var down_here: RequestHint.Around = RequestHint.Around.new()
+	down_here.party = [digger]
+	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(2, 4), RigData.Anim.PICKAXE)[0], Mining.WHY_IRON,
+		"a guest's pickaxe on iron: the iron line")
+	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(3, 2), RigData.Anim.PICKAXE)[0], "", "on rock: it breaks")
+	check_eq(_hint(digger, down_here, NetProtocol.Op.USE, 0, Vector2i(0, 4), RigData.Anim.PICKAXE)[0], Mining.WHY_TOO_HARD, "on bedrock: too hard")
 
 
 func _hint(p: Player, around: RequestHint.Around, op: int, slot: int, cell: Vector2i, anim: int = -1) -> Array:

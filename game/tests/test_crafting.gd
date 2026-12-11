@@ -593,6 +593,14 @@ func _check_main_tab() -> void:
 	check(not main.crafting_open() and not p.ui_locked, "a blow: the hand panel closed too")
 	for t3: int in Config.HURT_INVULN_TICKS + 2:
 		main._physics_process(TICK)
+	# Review (12-12): the collection panel holds the move keys too: a blow closes it.
+	main.toggle_collection()
+	check(main.collection_open() and p.ui_locked, "setup: the collection open")
+	p.take_hit(5)
+	main._physics_process(TICK)
+	check(not main.collection_open() and not p.ui_locked, "a blow: the collection closed too")
+	for t4: int in Config.HURT_INVULN_TICKS + 2:
+		main._physics_process(TICK)
 	# Going down closes it.
 	main.toggle_tab()
 	p.take_hit(Config.PLAYER_HP_MAX)

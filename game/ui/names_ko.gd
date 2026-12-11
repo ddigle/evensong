@@ -678,7 +678,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "철거할 것이 없습니다",
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
-	Building.WHY_SELF_FACE: "벽 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1
+	Building.WHY_SELF_FACE: "벽·문 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
 	# Hunting and the snare.
 	Capture.WHY_NO_SNARE: "올가미가 없습니다", Capture.WHY_PREY: "흔한 짐승에게는 쓰지 않습니다 · 그냥 사냥하세요",
 	Capture.WHY_HEALTHY: "아직 기운이 넘칩니다 · 체력을 {cap}% 아래로", Capture.WHY_GONE: "생물이 달아났습니다",

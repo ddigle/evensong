@@ -144,6 +144,10 @@ const RESOURCE_COLOURS: Dictionary[String, Color] = {
 }
 ## The inner area a cooldown veil covers (inside the slot's two frames: 14 x 14 at (2, 2)).
 const SKILL_INNER: Rect2i = Rect2i(2, 2, 14, 14)
+## Review (12-12): what a skill slot draws over its frames, bottom first. A rebound key's plate and name go under the cooldown veil (the veil
+## darkens them and its sweep line crosses them: the plate covers most of the veil's lower rows), the default 1 2 3 R digits over it.
+enum SkillLayer { ICON, KEY_PLATE, VEIL, KEY_DIGITS }
+const SKILL_LAYERS: Array[SkillLayer] = [SkillLayer.ICON, SkillLayer.KEY_PLATE, SkillLayer.VEIL, SkillLayer.KEY_DIGITS]
 ## M10a (IMPL): the turn prompt at the top centre (the arrow PrayerMark.ARROW_MAP drawn PROMPT_SCALE times, its top PROMPT_TOP px
 ## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the arrow; faith gold over the HUD fill).
 const PROMPT_SCALE: int = 3
@@ -423,7 +427,7 @@ func below_notes(x: int, w: int, y: int, h: int) -> int:
 func _draw_next_step() -> void:
 	if not next_step_shown():
 		return
-	var key: String = "" if next_step[0].is_empty() else "[" + next_step[0] + "]"
+	var key: String = "" if next_step[0].is_empty() else key_tag(next_step[0])
 	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
 	var w: int = UiText.width(key) + gap + UiText.width(next_step[1])
 	var at: Vector2i = next_step_at(w)
@@ -638,7 +642,7 @@ func _draw_text() -> void:
 	if inventory != null and not open:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
-			var key: String = "[" + prompt[0] + "]"
+			var key: String = key_tag(prompt[0])
 			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
@@ -679,8 +683,16 @@ func _draw_hold_bar() -> void:
 ## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
 ## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
 static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
-	var w: int = UiText.width("[" + key + "]") + Config.PROMPT_KEY_GAP + UiText.width(words)
+	var w: int = UiText.width(key_tag(key)) + Config.PROMPT_KEY_GAP + UiText.width(words)
 	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
+
+
+## Review (12-12): key `key` as the prompt and the next step's line show it: in [ ], or in < > when its name has a bracket (GameSettings.
+## SHORT_KEYS' '[' and ']': '[]] 묵상' read as nothing).
+static func key_tag(key: String) -> String:
+	if key.contains("[") or key.contains("]"):
+		return "<" + key + ">"
+	return "[" + key + "]"
 
 
 ## 2-3: the top middle of the refused key's line.
@@ -1260,16 +1272,26 @@ func _draw_skill_row() -> void:
 		canvas.draw_rect(Rect2(r), SKILL_LOCKED_FILL if locked else FILL)
 		_frame(r, FRAME_DARK)  # 2-3: a refusal is the line over the row now (_draw_skill_text), not a red frame
 		_frame(r.grow(-1), FRAME)
-		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
-		# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
-		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
-			Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
-		var rows: int = skill_veil_rows(player, slot)
-		if rows > 0:
-			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
-			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
-			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
-		_draw_key(slot, o + Vector2i(SLOT - 3, SLOT - 3))
+		var key: String = skill_key_shown(slot)
+		for layer: SkillLayer in SKILL_LAYERS:
+			match layer:
+				SkillLayer.ICON:
+					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
+					# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
+					canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
+						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
+				SkillLayer.KEY_PLATE:
+					if not key.is_empty():
+						_draw_key_plate(o, key)
+				SkillLayer.VEIL:
+					var rows: int = skill_veil_rows(player, slot)
+					if rows > 0:
+						var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
+						canvas.draw_rect(Rect2(veil), SKILL_VEIL)
+						canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
+				SkillLayer.KEY_DIGITS:
+					if key.is_empty():
+						_draw_key_digits(slot, o + Vector2i(SLOT - 3, SLOT - 3))
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
@@ -1288,19 +1310,17 @@ func _draw_skill_row() -> void:
 		canvas.draw_rect(Rect2(at, Vector2(SKILL_PIP)), colour if i < have else FILL)
 
 
-## M9a: a skill slot's key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
-## 2-2: a key the player changed shows its name in the font instead (its first letters, right-aligned).
-## playtest2 menus-5b: the whole name (it was cut to three letters, over the icon), right-aligned in the slot's bottom-right corner on a 1 px
-## dark plate (skill_key_plate), cut only when wider than the slot's inside (skill_key_text).
-func _draw_key(slot: int, bottom_right: Vector2i) -> void:
-	var shown: String = GameSettings.action_label(SKILL_ACTIONS[slot])
-	if shown != Skills.SLOT_KEYS[slot]:
-		var o: Vector2i = bottom_right - Vector2i(SLOT - 3, SLOT - 3)
-		var text: String = skill_key_text(shown)
-		var plate: Rect2i = skill_key_plate(o, text)
-		canvas.draw_rect(Rect2(plate), FRAME_DARK)
-		UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
-		return
+## 2-2: a key the player changed shows its name in the font instead of its digit. playtest2 menus-5b: the whole name (it was cut to three
+## letters, over the icon), right-aligned in the bottom-right corner of the slot at `o` on a 1 px dark plate (skill_key_plate), cut only when
+## wider than the slot's inside (`text`: skill_key_shown).
+func _draw_key_plate(o: Vector2i, text: String) -> void:
+	var plate: Rect2i = skill_key_plate(o, text)
+	canvas.draw_rect(Rect2(plate), FRAME_DARK)
+	UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
+
+
+## M9a: a skill slot's default key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
+func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
 	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
 	var x: int = bottom_right.x - 2
 	var y: int = bottom_right.y - 4
@@ -1317,6 +1337,13 @@ func _draw_key(slot: int, bottom_right: Vector2i) -> void:
 const SKILL_KEY_MAX_W: int = SLOT - 2
 ## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and a 1 px margin).
 const SKILL_KEY_PLATE_UP: int = 10
+
+
+## The name skill slot `slot` draws on its plate: its key's (GameSettings.action_label) through skill_key_text, or "" while the key is the
+## default one (its digit or R is drawn instead).
+static func skill_key_shown(slot: int) -> String:
+	var label: String = GameSettings.action_label(SKILL_ACTIONS[slot])
+	return "" if label == Skills.SLOT_KEYS[slot] else skill_key_text(label)
 
 
 ## The rebound key's name as the slot shows it: whole, or its longest start that fits SKILL_KEY_MAX_W.
