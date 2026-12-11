@@ -19,6 +19,7 @@ upper(풀): "flat olive-green grass, mostly plain olive with sparse darker clump
 
 build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 단계 밝힌다(fable-draft compose.py의 REMAP). 재는 회색·보라·뼈색 5단(ASH_RAMP)으로 다시 칠한다(그대로 맞추면 청회색이 물처럼 보였다). 변형 타일은 세트 안의 온전한 타일에서 뽑고, 젖은 흙은 흙 색만 어둡게 한 복사본이다.
 - 그림 점검 2026-12-11 1번(art/q2-ground): 북극성에 순흑 #000000이 있어 흙 가장자리 37px이 순흑으로 맞춰졌다. 땅에서는 #3f221f(§0 부드러운 갈색 외곽선)로 바꾼다(`outline_ground`)
+- 다듬기 3(1211, 그림 점검 1번의 남은 것, 생성 0회): 밭의 긴 곧은 경계가 16px 한 칸의 되풀이였다. `tiles_grass-soil_f01.png`(와 물 준 판) 아래에 4×4 묶음 둘을 더해 곧은 경계 네 타일만 다른 톱니로 넣는다(`soil_edges`, `tools/art/wang_edges.py`: 그 타일의 띠를 경계를 따라 거꾸로 깐 판, 대각선 짝 타일의 띠를 전치해 깐 판. 이음매 줄은 그 타일 그대로). 고랑이 가로라 흙 쪽은 경계에서 2px(`SOIL_REACH`)까지만 띠를 가져오고 나머지는 온전한 흙 타일로 채운다(고랑이 세로로 돌거나 뒤집히지 않게). JSON은 16타일 그대로, 게임의 TilesetBuilder가 아래 묶음의 타일을 같은 모서리의 후보로 더한다(`_add_wang_variants`, 보기만). 전후 화면(창, 1배와 3배): 저장소 밖 `polish3-1211/art/soil_edges_{before,after}{,_x3}.png`, 확대 비교 `soil_edges_before_after.png`
 - 그림 점검 8번(art/q2-ground): 재가 차가운 회보라 3색이라 아스팔트처럼 읽혔다. ASH_RAMP를 §4 기반색 #2e2a26·#4a423a·#6b5e4f로 바꾸고, 안쪽 변형 셋에만 금 위의 가는 #5e2d7a 맥과 뼈 #d8d2c0·불씨 #8f1a1a 점을 칸마다 다르게 얹는다(`ASH_MARKS`, 모양은 그대로 색만, 6색). Wang 세트와 그 온전한 재 타일은 맥 없이 둔다(같은 자리에 찍히지 않게). 생성 0회
 
 ## 2. 플레이어 몸 (create_character pro 32px low top-down + animate_character skeleton-v3)

@@ -129,10 +129,36 @@ def outline_ground(im):
     return im
 
 
+# Polish 3 (art review 2026-12-11 (1)'s rest): a field's long straight edge repeated one 16 px edge tile. Under the Wang set's 4x4 tiles
+# go SOIL_EDGE_BLOCKS more 4x4 blocks holding only its four straight edges with other teeth (tools/art/wang_edges.py: the tile's own band
+# laid the other way round along the edge, then its sibling's across the diagonal), the rest of each block empty; TilesetBuilder adds
+# each as another candidate of its tile's corners (game/world/tileset_builder.gd _add_wang_variants), the JSON stays the 16 tiles. The
+# soil's furrows run across, so on the soil's side only SOIL_REACH px of a laid band are taken, the rest is the all-soil tile at that pixel.
+sys.path.insert(0, str(REPO / "tools" / "art"))
+from wang_edges import STRAIGHT, EDGE_VARIANTS, edge_variant  # noqa: E402
+SOIL_REACH = 2  # by eye: the edge's dark rim and the clods against the grass
+
+
+def soil_edges(sheet, meta):
+    at = {}
+    for t in meta["tileset_data"]["tiles"]:
+        c, bb = t["corners"], t["bounding_box"]
+        at["".join("L" if c[k] == "lower" else "U" for k in ("NW", "NE", "SW", "SE"))] = (bb["x"], bb["y"])
+    def cut(name):
+        x, y = at[name]
+        return sheet.crop((x, y, x + 16, y + 16))
+    out = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_VARIANTS))))
+    out.paste(sheet, (0, 0))
+    for n, how in enumerate(EDGE_VARIANTS, 1):
+        for kind in STRAIGHT:
+            out.paste(edge_variant(cut, kind, how, SOIL_REACH), (at[kind][0], at[kind][1] + sheet.height * n))
+    return out
+
+
 def tiles():
     meta_s = json.loads((SRC / "ts_soil.json").read_text(encoding="utf-8"))
     meta_a = json.loads((SRC / "ts_ash.json").read_text(encoding="utf-8"))
-    soil = outline_ground(snap(Image.open(SRC / "ts_soil.png")))
+    soil = soil_edges(outline_ground(snap(Image.open(SRC / "ts_soil.png"))), meta_s)
     ash = ash_ramp(snap(Image.open(SRC / "ts_ash.png")), meta_a)
     save(soil, "tiles_grass-soil_f01.png")
     save(ash, "tiles_grass-ash_f01.png")
@@ -233,11 +259,14 @@ def objects():
     save(stump, "stump_f01.png")
 
 
+PREVIEWS = {"ingame_f01.png"}  # a game screen kept for the record (prompts.md §6), not an art file of the game
+
+
 def copy():
-    """Byte copies of the outputs into game/art/fable/ (test_actors compares md5)."""
+    """Byte copies of the outputs into game/art/fable/ (test_actors compares md5), the previews left out."""
     GAME.mkdir(parents=True, exist_ok=True)
     for p in sorted(OUT.iterdir()):
-        if p.is_file() and p.suffix in (".png", ".json"):
+        if p.is_file() and p.suffix in (".png", ".json") and p.name not in PREVIEWS:
             shutil.copyfile(p, GAME / p.name)
             print("copied", p.name)
 

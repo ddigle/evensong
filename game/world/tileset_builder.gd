@@ -72,6 +72,9 @@ const PIXELLAB_CODES: Dictionary[String, int] = {"lower": 0, "upper": 1, "transi
 
 const PART_GRASS_SOIL: int = 0
 const PART_GRASS_ASH: int = 1
+## Polish 3: the weight of each edge variant of a Wang tile (_add_wang_variants; the tile's own is 1.0). PROVISIONAL (by eye: the field's
+## straight edge shows its three shapes about as often).
+const EDGE_VARIANT_WEIGHT: float = 1.0
 const PART_GRASS_VARIANTS: int = 10
 const PART_SOIL_VARIANTS: int = 20
 const PART_ASH_VARIANTS: int = 30
@@ -185,7 +188,8 @@ static func surface_path(fable: bool) -> String:
 	return SURFACE_FABLE_PATH if fable else SURFACE_PATH
 
 
-static func build_surface(fable: bool = false) -> TileSet:
+## Polish 3: `edge_variants` false leaves out the Wang sets' edge variants (_add_wang_variants; the tests compare the two builds).
+static func build_surface(fable: bool = false, edge_variants: bool = true) -> TileSet:
 	var f: Dictionary = FABLE_FILES if fable else OLD_FILES
 	var dir: String = f["dir"]
 	var soil_json: String = f["soil_json"]
@@ -207,6 +211,11 @@ static func build_surface(fable: bool = false) -> TileSet:
 	var used_keys: Dictionary[int, bool] = {}
 	var ok: bool = _add_wang_tiles(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", soil_json, soil_map, used_keys, dir)
 	ok = ok and _add_wang_tiles(source, _column_of(source, PART_GRASS_ASH), "grass_ash", ash_json, ash_map, used_keys, dir)
+	if edge_variants:
+		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", dir + soil_json, soil_map,
+			dir + str(f["soil_png"]))
+		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_ASH), "grass_ash", dir + ash_json, ash_map,
+			dir + str(f["ash_png"]))
 	var groups: Array[Array] = [[PART_GRASS_VARIANTS, "grass", Terrain.GRASS], [PART_SOIL_VARIANTS, "soil", Terrain.SOIL],
 		[PART_ASH_VARIANTS, "ash", Terrain.ASH]]
 	for g: Array in groups:
@@ -425,6 +434,37 @@ static func _add_wang_tiles(source: TileSetAtlasSource, column: int, name: Strin
 		var td: TileData = source.get_tile_data(coords, 0)
 		td.set_custom_data(DATA_CORNERS, info.corners)
 		td.set_custom_data(DATA_NAME, "%s/%s" % [name, info.name])
+	return true
+
+
+## Polish 3 (art review 1211 (1)'s rest): a Wang set's PNG taller than its 4x4 tiles holds edge variants under them (fable-surface
+## build.py soil_edges: the field soil's straight edges with other teeth, the seams the tile's own): every opaque tile in rows 4.. is
+## another candidate of the Wang tile at its column and row % 4 (its corners), named after it with its block, at EDGE_VARIANT_WEIGHT. The
+## set's own tiles stay as they were (the tests compare a build without these). A 4-row PNG (the old set, the ash) adds none.
+static func _add_wang_variants(source: TileSetAtlasSource, column: int, name: String, json: String,
+		terrain_map: Dictionary[String, int], png: String) -> bool:
+	var img: Image = source_image(png)
+	var tiles: Array[WangTileInfo] = read_pixellab(json, terrain_map)
+	if img == null or tiles.is_empty() or column < 0:
+		return false
+	var t: int = Config.TILE
+	var by_cell: Dictionary[Vector2i, WangTileInfo] = {}
+	for info: WangTileInfo in tiles:
+		by_cell[info.rect.position / t] = info
+	for y: int in range(4, img.get_height() / t):
+		for x: int in img.get_width() / t:
+			if img.get_region(Rect2i(Vector2i(x, y) * t, Vector2i(t, t))).is_invisible():
+				continue
+			var info2: WangTileInfo = by_cell.get(Vector2i(x, y % 4), null)
+			if info2 == null:
+				push_error("TilesetBuilder: %s tile %s has no Wang tile above it" % [png, Vector2i(x, y)])
+				return false
+			var coords: Vector2i = Vector2i(column + x, y)
+			source.create_tile(coords)
+			var td: TileData = source.get_tile_data(coords, 0)
+			td.set_custom_data(DATA_CORNERS, info2.corners)
+			td.set_custom_data(DATA_NAME, "%s/%s/edge_%d" % [name, info2.name, y / 4])
+			td.probability = EDGE_VARIANT_WEIGHT
 	return true
 
 
