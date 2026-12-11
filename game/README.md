@@ -217,11 +217,47 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - [x] 표식 장비만으로 클래스가 구분되는가 (2026-11-29 통과)
 - [x] 빛 안의 밭이 지킬 이유가 되는가 (2026-11-29 통과)
 
+### 벤치마크 (서피스에서 재기)
+
+서피스(Windows on ARM64, 내장 GPU)는 여기서 잴 수 없어서 게임이 스스로 잰다(`core/bench.gd`, perf-1211). 장면 하나를 봇이 정해진 시간 동안 싸우며 돌리고, 프레임·틱 시간을 보고서로 남긴 뒤 꺼진다. 저장은 하지 않는다.
+
+```powershell
+# 서피스: game\build\arm64\의 evensong.exe와 evensong.console.exe를 한 폴더에 두고, 그 폴더의 PowerShell에서
+.\evensong.console.exe -- --bench=surface_night    # 지상 밤 전투: 마을, 제단 2티어, 이단 여덟(정예 둘) + 밤 스폰, 동물, 밭
+.\evensong.console.exe -- --bench=dungeon1_boss    # 던전 1 지도자 2페이즈: 광부, 동료 넷, 이단 여섯
+.\evensong.console.exe -- --bench=dungeon2_saint   # 던전 2 타락한 성자 2페이즈: 팔라딘, 웅덩이, 부른 무리
+```
+
+- 한 장면에 준비 5~15초 + 재는 60초(`--bench-seconds=<초>`, 준비는 `--bench-warm=<초>`). 도는 동안 창을 건드리지 않는다(Esc로 멈춘 동안은 재지 않는다)
+- 보고서: 콘솔에 찍히고 `%APPDATA%\Evensong\saves\bench\<장면>_<날짜_시각>.txt`에 남는다(`--save-dir`을 주면 그 폴더의 `bench\`). 마지막 줄은 `EVENSONG_BENCH done ... ok=true`. 종료 코드 0, 장면이 시작되지 않았거나 시간 제한(게임 시간의 4배 + 3분)에 걸리면 1
+- 보는 법: `fps`가 60이고 `frames over 18 ms`가 1% 안쪽이면 60 fps를 지킨다. 여유는 `main thread busy ms`(물리 틱 시작부터 그리기 끝까지) p95가 16.7 ms에서 얼마나 먼지, GPU 몫은 `render gpu ms`. `draw calls`는 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 돌린다
+- 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 120 Hz 화면이면 게임은 평소 120 fps로 그리려 하므로 `--bench-max-fps=0`으로 한 번 더 재면 그 차이가 보인다
+- 장면 붙잡기(벤치마크에서만): 내 HP가 60% 아래면 가득, 깨어난 보스는 2페이즈(45%)로 내리고 30% 아래로 가지 않게, 성자의 무리는 모두 죽고 4초 뒤 다시 부른다. 몇 번 했는지는 보고서 `kept` 줄
+- 장면 플래그 뒤에 다른 플래그를 붙이면 그것이 이긴다(`--class=archer`, `--scale=2` 등). `--world`·`--character`·`--host`·`--join`과는 같이 못 쓴다. 도는 동안 게임의 `EVENSONG_` 줄은 꺼진다(콘솔 출력이 재는 값을 부풀리지 않게)
+
+렌더러 바꿔 보기(Godot 인자라 `--` 앞에 쓴다):
+
+```powershell
+.\evensong.console.exe --rendering-driver d3d12 -- --bench=surface_night
+.\evensong.console.exe --rendering-method mobile -- --bench=surface_night
+.\evensong.console.exe --rendering-method gl_compatibility -- --bench=surface_night   # 맨 마지막에
+```
+
+| `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
+|---|---|---|
+| forward_plus (기본) | vulkan (기본), d3d12 | 된다. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
+| mobile | vulkan, d3d12 | 된다 |
+| gl_compatibility | ARM에는 OpenGL 드라이버가 없어 엔진이 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
+
+- 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility가 이 길이므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
+
 ## 폴더
 
 | 폴더 | 내용 |
 |---|---|
-| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
+| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |
