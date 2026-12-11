@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## byte as before it, the saint's room and pillars from the seed (a dug-into room too), each attack's telegraph, what it hits and misses, + and x
 ## in turn, beams stopped by a pillar, the pools, their cap and the half damage on every damage path until a pool is cleared or left, phase 2's call
 ## and its roots' pools, the clean-up (reset, going home, the map emptied, its death: nothing bursts), the relic and its flag, the second
-## entrance's spread stopping, the file (formats 1 to 4 read, 5 written, a session's host writes it back, a session has none), the offline game
+## entrance's spread stopping, the file (formats 1 to 4 read, 5 written; 2-4c: a session's host runs it and writes its live fight), the offline game
 ## (--boss2) and the pictures' contract (saint_f01).
 
 const B := preload("res://tests/test_boss.gd")
@@ -853,13 +853,13 @@ func _check_file() -> void:
 		check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS)).ok(), "a broken section is refused: %s" % str(bad))
 
 
-## A session has no saint (2-4b: the second dungeon, but its saint comes in 2-4c); its host writes the saved one back as it was.
+## 2-4c: a session's host runs the saint too (BossFight.setup_for on its second dungeon's arena, which logs for the wire) and writes the saint's
+## section from that live fight: byte for byte the file's for a world saved with it asleep and hurt, and with it dead.
 func _check_session() -> void:
 	var r: SaveWorldTest.Rig = _rig()
 	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss
 	f.rng.randi()
 	f.blow(0, 0, true)
-	r.maps[Config.MAP_SURFACE].progress.defeat_boss2()
 	var file: PackedByteArray = r.capture()
 	var saved: WorldSave.Saved = WorldSave.read(file)
 	if not check(saved.ok(), "the solo world reads: %s" % saved.error):
@@ -870,17 +870,37 @@ func _check_session() -> void:
 	var bosses: int = 0
 	for m: int in h.host.arenas:
 		bosses += 1 if h.host.arenas[m].boss != null else 0
-	check(bosses == 1 and not h.host.boss_fight().saint(), "a host runs the leader's fight alone")
+	var hosted: BossFight = h.host.boss_fight(Config.MAP_DUNGEON2)
+	check(bosses == 2 and not h.host.boss_fight().saint() and hosted != null and hosted.saint() and hosted.arena().logging
+		and hosted.data.boss_fight == hosted, "a host runs the leader's fight and the saint's (on its map's data)")
+	if hosted != null and hosted.sim != null:
+		check(hosted.sim.state == BossSim.State.SLEEP and hosted.pillars[0].hits == 1 and hosted.rng.state == f.rng.state,
+			"the hosted saint as the file had it: asleep, its cracked pillar, its stream")
 	var out: PackedByteArray = WorldSave.capture(h.host.live_world("rig", saved.ticks))
-	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes the saint's section back byte for byte")
+	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes it from its live fight, byte for byte")
 	helper._free_rig(h)
+	# dead (killed in play, a pillar still cracked): it lies dead on the host and goes back the same
+	var p: Player = player(f.data, "paladin", f.sim.home + Vector2(0, 20))
+	var party: Array[Player] = [p]
+	B.run_world(r.arenas[Config.MAP_DUNGEON2], party, 1)
+	f.hit(99999, p.get_instance_id())
+	var dead_file: PackedByteArray = r.capture()
+	var dead: WorldSave.Saved = WorldSave.read(dead_file)
+	if check(dead.ok() and f.defeated() and WorldProgress.boss2_dead(dead.maps[Config.MAP_SURFACE]), "the solo world with the saint dead reads: %s" % dead.error):
+		h = helper._rig_with("paladin", dead, null)
+		var lies: BossFight = h.host.boss_fight(Config.MAP_DUNGEON2)
+		check(lies != null and lies.defeated() and lies.pillars[0].hits == 1 and not lies.pillars[0].fallen, "a host opens it lying dead, its pillars as left")
+		var out2: PackedByteArray = WorldSave.capture(h.host.live_world("rig", dead.ticks))
+		check_eq(SaveWorldTest.sections_of(out2)["BOS2"], SaveWorldTest.sections_of(dead_file)["BOS2"], "and writes the dead saint back byte for byte")
+		helper._free_rig(h)
 	# a world from before the saint opened by a host and saved, then alone again: the saint sleeps there, whole, its pillars up
 	var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_V4))
 	h = helper._rig_with("paladin", old, null)
-	var hosted: WorldSave.Saved = WorldSave.read(WorldSave.capture(h.host.live_world("rig", old.ticks)))
+	var hosted_old: WorldSave.Saved = WorldSave.read(WorldSave.capture(h.host.live_world("rig", old.ticks)))
 	helper._free_rig(h)
-	if check(hosted.ok() and hosted.fitted.is_empty() and hosted.maps.has(Config.MAP_DUNGEON2), "a host's file without a saint reads: %s" % hosted.error):
-		var f2: BossFight = _reopened(hosted)
+	if check(hosted_old.ok() and hosted_old.fitted.is_empty() and hosted_old.maps.has(Config.MAP_DUNGEON2) and hosted_old.boss2 != null,
+			"a host's file of a world without a saint reads, with the saint it ran: %s" % hosted_old.error):
+		var f2: BossFight = _reopened(hosted_old)
 		var up: int = 0
 		for q: BossFight.Pillar in f2.pillars:
 			up += 1 if q.whole() and q.hits == 0 else 0
@@ -890,9 +910,11 @@ func _check_session() -> void:
 	var a: Arena = Arena.new()
 	a.setup(DungeonGen.generate2(1), 1)
 	a.logging = true
-	var none: BossFight = BossFight.new()
-	none.setup_saint(a, 1)
-	check(none.sim == null and none.pillars.is_empty() and a.data.blockers.is_empty(), "an arena that logs for the wire gets no saint")
+	var wired: BossFight = BossFight.new()
+	wired.setup_saint(a, 1)
+	check(wired.sim != null and wired.pillars.size() == BossRoom.for_saint(1).pillars.size() and a.data.blockers.size() == wired.pillars.size()
+		and WorldSnapshot.raw_bytes(a.data, true).size() > WorldSnapshot.raw_bytes(a.data).size(),
+		"2-4c: an arena that logs for the wire gets the saint, its pillars blocking, its site in the wire's snapshot alone")
 	var w: PackedByteArray = WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE])
 	r.maps[Config.MAP_SURFACE].progress.boss2_defeated = false
 	check(WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE]) == w, "its flag is in no snapshot")

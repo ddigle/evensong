@@ -1364,12 +1364,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
-	if id == Config.MAP_DUNGEON or id == Config.MAP_DUNGEON2:
+	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
-		if id == Config.MAP_DUNGEON:
-			a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
-		else:
-			a.boss.setup_saint(a, w.data.world_seed)  # 2-3 (● R77): the corrupted saint, offline only until 2-4
+		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
 		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
@@ -4619,7 +4616,7 @@ func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
 			return
-		var relics: int = player.inventory.count_of(Config.BOSS_RELIC)
+		var relics: int = player.inventory.count_of(Config.BOSS_RELIC) + player.inventory.count_of(Config.SAINT_RELIC)  # 2-4c: either boss's
 		if _relics_seen >= 0 and relics > _relics_seen:
 			save_now("relic")
 		_relics_seen = relics

@@ -324,7 +324,7 @@ func _check_snapshot() -> void:
 	d.progress = WorldProgress.new()
 	var file_before: PackedByteArray = WorldSnapshot.raw_bytes(d)
 	var f: BossFight = saint_of(d, 1)
-	check(WorldSnapshot.raw_bytes(d, true) == file_before, "the saint not on its map's data: no site on the wire either (the host's choice)")
+	check(d.boss_fight == f and WorldSnapshot.raw_bytes(d) == file_before, "2-4c: the saint sets itself on its map's data like the leader; the file's bytes stay")
 	d.boss_fight = f  # what a session host's saint does (2-4c's host step)
 	var n: int = f.pillars.size()
 	var file: PackedByteArray = WorldSnapshot.raw_bytes(d)

@@ -174,6 +174,10 @@ extends RefCounted
 ## the tier below the slice's maximum, all or nothing); its success redraws the host's light and altar and syncs the surface's arena
 ## (_altar_raised). The tier and the flag go to every client in the world message (_send_world, with the collection) when they change and
 ## after a welcome or a map entry; the surface's snapshot carries them too.
+## 2-4c: the second dungeon's arena owns the corrupted saint the same way (BossFight.setup_for by map: its block in that map's batch, its
+## events, its site in that map's snapshot, its own relic, its flag boss2_defeated, which stops entrance 2's spread); --boss2 opens entrance 2
+## and readies every member for it, and the test flags reach it (--test-pillar-hits: the saint's with --boss2). The file's BOS2 is its live
+## fight (WorldSave.capture).
 ##
 ## M13b (saving in sessions: the world is the host's, every character its player's device's, ● R54): a host that opened a saved world
 ## (NetSession.loaded, Main reads the file) sets its sims up on the loaded maps as for a new world and then puts the saved state into them
@@ -314,9 +318,10 @@ var captures: int = 0
 var capture_refusals: Dictionary[String, int] = {}
 var collection_msgs_sent: int = 0
 var _collection_sent: int = -1
-## M12c: the progress revision last sent in the world message, the boss kills whose relics went out, upgrades done, boss log lines.
+## M12c: the progress revision last sent in the world message, the boss kills whose relics went out (2-4c: by map), upgrades done, boss
+## log lines.
 var _progress_sent: int = -1
-var _boss_kills_seen: int = 0
+var _boss_kills_seen: Dictionary[int, int] = {}
 var upgrades: int = 0
 var boss_lines: int = 0
 ## M13b: joiners' characters waiting for their hello (raw sheet bytes by peer, cut one byte past Config.NET_SHEET_MAX_BYTES), the
@@ -362,9 +367,10 @@ func on_opened() -> void:
 	s.local.player.purify_on = true
 	s.local.player.capture_on = true  # M11c: its click runs through Capture.refusal here too, then the CAPTURE request (run_frame)
 	s.local.player.herd_provider = _local_herd
-	if s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
+	if (s.options.dungeon2 or s.options.boss2) and SurfaceGen.entrance2_rect(s.world.data).has_area():
 		# 2-4b: --dungeon2 as offline Main._apply_test_options: once the spread has put entrance 2 down, it opens (tier 1, unless
-		# --test-altar-tier) and the host stands in front of it. Before the arenas: their light reads the tier.
+		# --test-altar-tier) and the host stands in front of it. Before the arenas: their light reads the tier. 2-4c: --boss2 too (then
+		# down beside the saint's room: _put_at_saint).
 		if s.options.test_altar_tier < 0:
 			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
 			s.world.altar_tier_changed()
@@ -373,6 +379,7 @@ func on_opened() -> void:
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
 		characters_in += 1
+	_ready_kit(s.local)
 	_setup_combat()
 	_setup_test_creatures()  # M11c
 	_setup_farms()
@@ -388,6 +395,7 @@ func on_opened() -> void:
 	_last_take_usec = Time.get_ticks_usec()
 	s.log_event("hosting", "port=%d slot=%d class=%s" % [s.options.port, slot, s.local.class_id])
 	s.local_player_ready.emit(s.local.player)
+	_put_at_saint()  # 2-4c: after Main has the player (it shows the map the move puts it on)
 	s.bots.mark("ready")
 	if s.options.net_start <= 0:
 		s.bots.start_bots()
@@ -490,6 +498,7 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 		character_names[slot] = sheet.name if not sheet.name.is_empty() else "unnamed"
 	else:
 		character_names[slot] = "new"
+	_ready_kit(m)  # 2-4c: --boss2 readies every member, on top of what it brought
 	broadcast.note_activity(s.tick)
 	var stream: Stream = _stream(peer_id, slot, Config.MAP_SURFACE, false)
 	streams[peer_id] = stream
@@ -1698,9 +1707,9 @@ func _on_member_revived(m: NetMember) -> void:
 
 ## One Arena (and its view, and its enemy broadcast) per map this host has, like offline (Main.setup_combat);
 ## spawns from the world seed unless --test-no-spawns; the test heretics (--test-heretic on the surface,
-## --test-dungeon-heretic, 2-4b: --test-dungeon2-heretic) and the shrine's test HP (--test-shrine-hp). 2-4b: the second dungeon's arena has no
-## boss (the saint comes in 2-4c): WorldSave.capture writes the file's saint back as it was (live_world). M11c: the world's collection first, and the surface's arena
-## holds the herd (natural creatures unless --test-no-creatures), which places the rare zone.
+## --test-dungeon-heretic, 2-4b: --test-dungeon2-heretic) and the shrine's test HP (--test-shrine-hp). 2-4c: both dungeons' arenas own their
+## boss (_setup_boss). M11c: the world's collection first, and the surface's arena holds the herd (natural creatures unless
+## --test-no-creatures), which places the rare zone.
 func _setup_combat() -> void:
 	_setup_collection()
 	for map: int in s.worlds:
@@ -1711,8 +1720,8 @@ func _setup_combat() -> void:
 		a.setup(w.data, w.data.world_seed)
 		a.logging = true
 		WorldRules.setup_arena(a, day, spread, s.options)  # M9c: threat; 2-4a: the kinds and elites, the night, the small shrines
-		if map == Config.MAP_DUNGEON:
-			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds)
+		if BossSim.who_on(map) != &"":
+			_setup_boss(a, w)  # M12c: before its view (CombatView draws the fight it finds); 2-4c: the saint's too
 		if map == Config.MAP_SURFACE:
 			a.herd = Creatures.new()
 			a.herd.setup(w.data, w.data.world_seed, not s.options.test_no_creatures)
@@ -1725,12 +1734,16 @@ func _setup_combat() -> void:
 		v.setup(a, w.entities)
 		views[map] = v
 	_apply_loaded_combat()  # M13b: a saved world's heretics, herd and boss, before the test flags (they go on top, like play)
-	var fight: BossFight = boss_fight()
-	if fight != null:
-		for i: int in s.options.test_pillar_hits:
-			fight.set_pillar_hits(i, s.options.test_pillar_hits[i])
-		arenas[Config.MAP_DUNGEON].shot_events.clear()  # nobody is on the map yet: the pillars' states go with the snapshot
-		s.log_event("boss", "room %s" % fight.describe())
+	var pillars_on: int = Config.MAP_DUNGEON2 if s.options.boss2 else Config.MAP_DUNGEON  # 2-4c: --test-pillar-hits is the saint's with --boss2
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var fight: BossFight = boss_fight(map)
+		if fight == null:
+			continue
+		if map == pillars_on:
+			for i: int in s.options.test_pillar_hits:
+				fight.set_pillar_hits(i, s.options.test_pillar_hits[i])
+		arenas[map].shot_events.clear()  # nobody is on the map yet: the pillars' states go with the snapshot
+		s.log_event(_boss_tag(fight), "room %s" % fight.describe())
 	if arenas.has(Config.MAP_SURFACE):
 		WorldRules.put_test_heretics(arenas[Config.MAP_SURFACE], s.options.test_heretics, s.options)
 	if arenas.has(Config.MAP_DUNGEON):
@@ -3262,14 +3275,41 @@ func _setup_progress() -> void:
 		s.world.altar_tier_changed()
 
 
-## The dungeon arena `a`'s boss fight (its room from the world seed, like offline Main.ensure_combat) and the test flags offline Main reads.
+## The dungeon arena `a`'s boss fight (its room from the world seed, like offline Main.ensure_combat; 2-4c: the leader or the saint by map,
+## BossFight.setup_for) and the test flags offline Main reads (each fight takes only an attack of its own).
 func _setup_boss(a: Arena, w: GameWorld) -> void:
 	a.boss = BossFight.new()
-	a.boss.setup(a, w.data.world_seed)
+	a.boss.setup_for(a, w.data.map_id, w.data.world_seed)
 	a.boss.players_now = players_on.bind(w.data.map_id)  # M12c-fix: the members on its map at a blow (a leaver's Player is freed at once)
 	a.boss.test_hp = s.options.test_boss_hp
 	a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(s.options.test_boss_attack), BossSim.Attack.NONE)
 	# M13b: the test pillar hits go on after a saved world's, then the room is logged (_setup_combat)
+
+
+## 2-4c, --boss2: member `m` ready to fight the saint as offline (Main.ready_kit: the class's tier-1 weapon in hand, or --boss2-gear's, the
+## armour on, healing potions and holy water). Without the flag nothing.
+func _ready_kit(m: NetMember) -> void:
+	if s.options.boss2:
+		Main.ready_kit(m.player, s.options.boss2_gear)
+		m.inventory_dirty = true
+
+
+## 2-4c, --boss2: the host's own player down in the second dungeon beside the saint's room (offline Main.put_test_boss: outside its first
+## doorway, or --boss2=<dx>,<dy> from its home tile). Its clients come down entrance 2 (open: on_opened).
+func _put_at_saint() -> void:
+	var f: BossFight = boss_fight(Config.MAP_DUNGEON2)
+	if not s.options.boss2 or f == null or f.room == null or not f.room.has_room():
+		return
+	var below: GameWorld = s.world_of(Config.MAP_DUNGEON2)
+	var tile: Vector2i = f.room.home_tile
+	if s.options.test_boss_at != null:
+		var off: Vector2i = s.options.test_boss_at
+		tile = f.room.home_tile + off
+	elif not f.room.doors.is_empty():
+		tile = Main.outside_door(f.room, below.data)
+	move_to_map(s.local, Config.MAP_DUNGEON2)
+	s.local.player.teleport(Arena.spawn_feet(tile))
+	s.log_event("boss2", "test at=%d,%d" % [tile.x, tile.y])
 
 
 ## M13b: a saved world's sims (NetSession.loaded, WorldSave.apply_*: the moment everyone left) into the arenas set up on its maps, in
@@ -3286,6 +3326,7 @@ func _apply_loaded_combat() -> void:
 		WorldSave.apply_arena(arenas[map], rec)
 	WorldSave.apply_herd(herd_on(Config.MAP_SURFACE), s.loaded.herd)
 	WorldSave.apply_boss(boss_fight(), s.loaded.boss)
+	WorldSave.apply_boss(boss_fight(Config.MAP_DUNGEON2), s.loaded.boss2)  # 2-4c (a file from before it: asleep, its pillars whole)
 	for map: int in maps:
 		arenas[map].shot_events.clear()  # the emptying's events: nobody has joined yet
 
@@ -3323,21 +3364,25 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	live.ticks = ticks
 	live.clock = day.ticks  # 2-4a: the hour and the spread went on here
 	live.spread = WorldSave.spread_record(spread)
-	if s.loaded != null:
-		if spread == null:
-			live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
-		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session until 2-4c: its fight is written back as it was (whether it was beaten: the progress)
-	return live
+	if s.loaded != null and spread == null:
+		live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
+	return live  # 2-4c: the saint's BOS2 is its live fight (WorldSave.capture reads the second dungeon's arena)
 
 
-## The dungeon's boss fight (null: none).
-func boss_fight() -> BossFight:
-	var a: Arena = arenas.get(Config.MAP_DUNGEON, null)
+## The boss fight of map `map` (the first dungeon's leader by default; 2-4c: the second's saint; null: none).
+func boss_fight(map: int = Config.MAP_DUNGEON) -> BossFight:
+	var a: Arena = arenas.get(map, null)
 	return a.boss if a != null else null
 
 
+## 2-4c: the log tag of fight `f`'s lines ("boss" the leader's, "boss2" the saint's: offline Main's EVENSONG_BOSS / EVENSONG_BOSS2).
+static func _boss_tag(f: BossFight) -> String:
+	return "boss2" if f.saint() else "boss"
+
+
 ## After this tick's frames and arenas: every boss's log lines; a kill's relics (BossFight._give_relics put them into the host's
-## inventories): their owners get their inventories.
+## inventories): their owners get their inventories. 2-4c: each map's fight counts its own kills (the saint's tagged "boss2"); the saint's kill
+## logs the spread as it is then (entrance 2 stopped from the next spread tick on: CorruptionSpread.active).
 func _step_boss() -> void:
 	for map: int in arenas:
 		var f: BossFight = arenas[map].boss
@@ -3345,11 +3390,13 @@ func _step_boss() -> void:
 			continue
 		for line: String in f.take_events():
 			boss_lines += 1
-			s.log_event("boss", "%s tick=%d" % [line, s.tick])
+			s.log_event(_boss_tag(f), "%s tick=%d" % [line, s.tick])
 		var killed: int = f.stat("killed")
-		if killed <= _boss_kills_seen:
+		if killed <= _boss_kills_seen.get(map, 0):
 			continue
-		_boss_kills_seen = killed
+		_boss_kills_seen[map] = killed
+		if f.saint() and spread != null:
+			s.log_event("spread", "boss2 killed tick=%d %s" % [s.tick, spread.describe()])
 		for slot: int in s.slots():
 			var m: NetMember = s.members[slot]
 			var pid: int = m.player.get_instance_id()
@@ -3357,8 +3404,8 @@ func _step_boss() -> void:
 				continue
 			m.inventory_dirty = true
 			m.count_combat("relics")
-			s.log_event("relic", "slot=%d class=%s given=%d dropped=%d held=%d" % [m.slot, m.class_id, f.relics_given[pid],
-				f.relics_dropped.get(pid, 0), m.player.inventory.count_of(Config.BOSS_RELIC)])
+			s.log_event("relic", "slot=%d class=%s given=%d dropped=%d held=%d item=%s" % [m.slot, m.class_id, f.relics_given[pid],
+				f.relics_dropped.get(pid, 0), m.player.inventory.count_of(f.relic()), f.relic()])
 
 
 ## The altar went up a tier (member `m`'s upgrade, recipe `r`): the host's light and altar picture (GameWorld.altar_tier_changed), the
@@ -3405,8 +3452,14 @@ func boss_result() -> Dictionary:
 		out["looks"] = _looks(f)
 		out["stats"] = f.stats
 		out["site"] = f.site().describe()
+	var f2: BossFight = boss_fight(Config.MAP_DUNGEON2)
+	if f2 != null and f2.sim != null:
+		# 2-4c: the saint's fields, the same as the leader's
+		out["boss2"] = {"boss": f2.sim.describe(), "state": BossSim.STATE_NAMES[f2.sim.state], "hp": f2.sim.hp, "hp_max": f2.sim.hp_max,
+			"looks": _looks(f2), "stats": f2.stats, "site": f2.site().describe()}
 	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)
 	out["spawn_tiles"] = sa.spawn_cells.size() if sa != null else -1
+	out["spread"] = spread.describe() if spread != null else "none"  # 2-4c
 	return out
 
 
