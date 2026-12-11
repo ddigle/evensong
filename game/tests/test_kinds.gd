@@ -793,28 +793,86 @@ func _check_view() -> void:
 	ticks(a, players, 120)
 	view.sync(players)
 	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
-	# Playtest night-5: hurt in fire, a small flicker at the feet in place of the hurt mark over the body.
+	# Playtest night-5: hurt by the fire, a small flicker at the feet in place of the hurt mark over the body. Quality 12-11: told by what hurt
+	# him (the arena's own pulse), not where he stands: a blow taken standing in the fire is the hurt mark, and a pool's pulse on the silver
+	# armour (no flinch: no hurt ticks) is the flicker with a hurt number, not a poison tick's.
 	var feel: Feel = Feel.new()
 	root.add_child(feel)
 	entities.add_child(p)
+	a.heretics.clear()
+	a.bolts.clear()
 	var fire: Arena.Fire = Arena.Fire.new()
 	fire.pos = p.sim_position + Vector2(4, 0)
 	fire.radius = HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")
 	fire.ticks = 600
+	fire.interval = 30
+	fire.damage = 4
 	a.fires.append(fire)
 	view.sync(players)
 	var burning: bool = HereticKindsView.burning_at(p.sim_position)
 	check(burning and not HereticKindsView.burning_at(p.sim_position + Vector2(60, 0)), "the view knows the player stands in the fire")
-	p.vitals.hp -= 1
-	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	var hp: int = p.vitals.hp
+	ticks(a, players, 1)
 	var burns: int = feel.played.get(&"player_burn", 0)
 	var hurts: int = feel.played.get(&"player_hurt", 0)
-	check(burns == 1 and hurts == 0, "hurt there: the burn flicker (%s)" % feel.played)
+	check(p.vitals.hp < hp and burns == 1 and hurts == 0, "its pulse: the burn flicker (%s)" % feel.played)
+	p.teleport(p.sim_position)  # a view sync: it sees the hurt ticks the helper cleared
+	p.take_hit(5, true)
+	burns = feel.played.get(&"player_burn", 0)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(burns == 1 and hurts == 1, "a blow standing in it: the hurt mark (%s)" % feel.played)
+	a.fires.clear()
+	var pool: Arena.Fire = Arena.Fire.new()
+	pool.pos = fire.pos
+	pool.radius = fire.radius
+	pool.ticks = 600
+	pool.interval = 30
+	pool.damage = 4
+	a.pools.append(pool)
+	p.gear_on = true
+	p.inventory.wear(ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE))
+	p.vitals.hurt_ticks = 0
+	p.vitals.invuln_ticks = 0
+	hp = p.vitals.hp
+	ticks(a, players, 1)
+	var said: Feel.Number = null
+	for n: Node in feel.get_children():
+		if n is Feel.Number:
+			said = n as Feel.Number
+	burns = feel.played.get(&"player_burn", 0)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(p.vitals.hp < hp and burns == 2 and hurts == 1, "a pool's pulse on the "
+		+ "silver armour: the flicker (%s)" % feel.played)
+	check(said != null and said.colour == Feel.TONE_COLOURS[Feel.Tone.HURT], "and a hurt number, not the poison's")
+	# A client's arenas are mirrors that never pulse: there the feet still tell it, as before.
+	Arena.ground_frame = Engine.get_physics_frames() - 100
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	burns = feel.played.get(&"player_burn", 0)
+	check(burns == 3, "a client: hurt standing in a pool, the flicker")
 	p.teleport(p.sim_position + Vector2(60, 0))
 	p.vitals.hp -= 1
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
 	hurts = feel.played.get(&"player_hurt", 0)
-	check(hurts == 1, "hurt elsewhere: the hurt mark as before")
+	check(hurts == 2, "hurt elsewhere: the hurt mark as before")
+	# Quality 12-11 (art review 9): the old set's spark over the body; the new set's half size beside it.
+	var was_fable: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
+		p.vitals.hp -= 1
+		Feel.player_hp(p, p.vitals.hp + 1, false, false)
+		var spark: Feel.Spark = null
+		for n: Node in feel.get_children():
+			if n is Feel.Spark:
+				spark = n as Feel.Spark
+		var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
+		if fable:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
+				and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "new set: half size, beside the body (%.0f)" % dx)
+		else:
+			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "old set: over the body as before (%.0f)" % dx)
+	ArtStyle.fable = was_fable
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
@@ -826,6 +884,10 @@ static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
 	h.state = st
 	h.state_ticks = t
 	return h
+
+
+## The knife heretic's eye colour in its f01 sheets (RGB): two px from the south, one from the east, none from the north.
+const KNIFE_EYE: int = 0x8a5fb0
 
 
 ## 2-3 (ArtStyle.fable): the new set draws each kind from its f01 sheets (HereticArt, heretics_f01.json) with the sim's phases on the
@@ -934,6 +996,23 @@ func _check_fable_view() -> void:
 			sim.state_ticks = 0
 			hv.show_sim(sim)
 			check(not hv.glow.visible, "night-3: and nothing of it glows at rest (%s)" % k)
+	# Art pass 12-11: the knife's wind-up (columns 1-2 = the held column with its arm and blade lowered) moves only the arm and blade:
+	# every column keeps the eyes of its walk frame (column 0), plain and elite (moving the hood too covered the south eyes).
+	var knife: Dictionary = HereticArt.anim_row(HereticSim.KNIFE, "attack")
+	var kc: int = HereticArt.num(knife, "cell")
+	for is_elite: bool in [false, true]:
+		var sheet: Image = HereticArt.texture(HereticArt.file_of(knife, is_elite)).get_image()
+		for row: int in 3:
+			var eyes: Array[int] = []
+			for col: int in HereticArt.num(knife, "columns"):
+				var n: int = 0
+				for y: int in range(row * kc, row * kc + kc):
+					for x: int in range(col * kc, col * kc + kc):
+						var c: Color = sheet.get_pixel(x, y)
+						if c.a > 0.5 and c.to_rgba32() >> 8 == KNIFE_EYE:
+							n += 1
+				eyes.append(n)
+			check(eyes.count(eyes[0]) == eyes.size(), "knife attack%s row %d: every column has the walk frame's eyes %s" % [" elite" if is_elite else "", row, eyes])
 	ArtStyle.fable = false
 	priest.shield = 5
 	pr.show_sim(priest)

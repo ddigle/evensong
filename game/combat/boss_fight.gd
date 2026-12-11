@@ -30,8 +30,9 @@ extends RefCounted
 ## dungeon): its numbers (BossSim.own), its attacks (the scatter's circles that leave corruption pools, the cross's beams, the slam), its room
 ## (BossRoom.for_saint), its random stream (SAINT_SALT), its relic (SAINT_RELIC), its flag (WorldProgress.boss2_defeated) and its phase-2 call.
 ## Every other rule above is shared. Its pools are the arena's (Arena.pools, marked `saint`: the cap, the clean-up), so whatever clears a pool
-## clears them; standing on any pool it takes Config.BOSS2 pool_damage_pct of a blow (hit(), the one place every blow comes through). It puts
-## nothing on the wire and its map's snapshot carries no site: a session has none.
+## clears them; standing on any pool it takes Config.BOSS2 pool_damage_pct of a blow (hit(), the one place every blow comes through). 2-4c: a
+## session host runs it like the leader (setup_for): its events go on the wire (the scatter's circles, the call's RISE), its body in the
+## second dungeon's batch, and that map's snapshot carries its site (WorldSnapshot.raw_bytes `wire`; a world file keeps it in BOS2 alone).
 
 ## M12c: the boss site a dungeon snapshot carries (net/world_snapshot.gd): the room (its rect as DungeonGen made it, the face row
 ## included), the boss's home tile, the pillars' tiles in order and each one's hits and whether it lies as rubble.
@@ -176,6 +177,9 @@ class Flash:
 	var pos: Vector2 = Vector2.ZERO
 	var radius: float = 0.0
 	var age: int = 0
+	## 2-4c: the scatter circle whose landing this is (_leave_pool). The map entry sends it again while this shows (snapshot_events), so
+	## an entering client derives this flash as from a circle it saw land.
+	var circle: Circle = null
 
 
 ## Where a pillar's debris landed (display only: the dust settling, combat/boss_fight_view.gd).
@@ -249,15 +253,23 @@ func setup(p_arena: Arena, world_seed: int) -> void:
 	setup_with(p_arena, BossRoom.for_seed(world_seed), world_seed)
 
 
-## 2-3 (● R77): the corrupted saint for the second dungeon of world seed `world_seed` on `p_arena`. Offline only: a session's arena (`logging`)
-## gets no boss (no room, no sim), so the wire never sees one.
+## 2-4c: the fight of map `map` (BossSim.who_on: the leader in the first dungeon, the saint in the second) for world seed `world_seed` on
+## `p_arena`: offline Main.ensure_combat and a session host's SessionHost._setup_boss make theirs here.
+func setup_for(p_arena: Arena, map: int, world_seed: int) -> void:
+	if BossSim.who_on(map) == BossSim.SAINT:
+		setup_saint(p_arena, world_seed)
+	else:
+		setup(p_arena, world_seed)
+
+
+## 2-3 (● R77): the corrupted saint for the second dungeon of world seed `world_seed` on `p_arena`. 2-4c: a session host's arena too.
 func setup_saint(p_arena: Arena, world_seed: int) -> void:
 	setup_saint_with(p_arena, BossRoom.for_saint(world_seed), world_seed)
 
 
 func setup_saint_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> void:
 	id = BossSim.SAINT
-	setup_with(p_arena, BossRoom.Layout.new() if p_arena.logging else p_room, world_seed)
+	setup_with(p_arena, p_room, world_seed)
 
 
 func saint() -> bool:
@@ -269,10 +281,10 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	_unblock_all()  # M12c-fix (review): a fight set up again frees its old pillars' tiles first (they were cleared before this ran)
 	_arena = weakref(p_arena)
 	data = p_arena.data
+	data.boss_fight = self  # M12c: the dungeon's snapshot carries its site (2-4c: the saint's on the wire only, WorldSnapshot.raw_bytes)
 	if saint():
-		rng.seed = hash([world_seed, Config.MAP_DUNGEON2, Config.SAINT_SALT])  # 2-3: no site in its map's snapshot (the file keeps it apart)
+		rng.seed = hash([world_seed, Config.MAP_DUNGEON2, Config.SAINT_SALT])
 	else:
-		data.boss_fight = self  # M12c: the dungeon's snapshot carries its site
 		rng.seed = hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT])
 	room = p_room
 	stats.clear()
@@ -329,9 +341,11 @@ func _free_home() -> Vector2:
 
 ## M12c: a client's mirror of the host's fight on `p_arena` (Arena.mirror) from a snapshot's `site`: the room, the boss asleep at home (dead and
 ## lying there when `defeated`), the pillars with their hits and rubble, blocking where they stand (this client's prediction walks round
-## them like the host's players). Never stepped: net/net_boss.gd sets what the views draw from the host's messages.
-static func mirror(p_arena: Arena, site: Site, defeated: bool) -> BossFight:
+## them like the host's players). Never stepped: net/net_boss.gd sets what the views draw from the host's messages. 2-4c: `who` the boss of its
+## map (BossSim.who_on: the saint on the second dungeon), its own HP and death; its home is the site's (the host's, wherever _free_home put it).
+static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName = BossSim.LEADER) -> BossFight:
 	var f: BossFight = BossFight.new()
+	f.id = who
 	f._arena = weakref(p_arena)
 	f.data = p_arena.data
 	f.data.boss_fight = f
@@ -343,13 +357,14 @@ static func mirror(p_arena: Arena, site: Site, defeated: bool) -> BossFight:
 		p.fallen = site.fallen[i]
 		f.pillars.append(p)
 	f.sim = BossSim.new()
+	f.sim.id = who
 	f.sim.home = f.room.home_feet()
 	f.sim.pos = f.sim.home
-	f.sim.hp_max = BossSim.hp_for(1)
+	f.sim.hp_max = f.sim.own_hp_for(1)
 	f.sim.hp = f.sim.hp_max
 	if defeated:
 		f.sim.state = BossSim.State.DEAD
-		f.sim.state_ticks = BossSim.num_i("reset_ticks")
+		f.sim.state_ticks = f.sim.own_i("reset_ticks")
 		f.sim.hp = 0
 	f._block_standing()
 	return f
@@ -362,6 +377,8 @@ func site() -> Site:
 		return out
 	out.room = room.room
 	out.home = room.home_tile
+	if saint() and sim != null:
+		out.home = Aim.cell_of(sim.home)  # 2-4c: _free_home may have moved it off a piece built on the room's home tile
 	for p: Pillar in pillars:
 		out.pillars.append(p.tile)
 		out.hits.append(mini(p.hits, Pillar.hits_per_state() * 3))
@@ -422,10 +439,10 @@ func note(text: String) -> void:
 
 
 ## M12c: an event a client draws goes out with the arena's shot events (a session host's arena: `logging` on; offline and a mirror: none;
-## 2-3: never the saint's).
+## 2-4c: the saint's too).
 func _wire(e: NetProtocol.ShotEvent) -> void:
 	var a: Arena = arena()
-	if a != null and a.logging and not saint():
+	if a != null and a.logging:
 		a.shot_events.append(e)
 
 
@@ -446,6 +463,8 @@ func attack_event() -> NetProtocol.ShotEvent:
 	e.angle = b.attack_dir.angle()
 	e.base = b.volley_base
 	e.count = b.volley_dirs.size()
+	if b.attack == BossSim.Attack.CROSS:
+		e.count = NetProtocol.BOSS_CROSS_PLUS if posmod(b.crosses - 1, 2) == 0 else NetProtocol.BOSS_CROSS_X  # 2-4c: _aim_cross counted it
 	return e
 
 
@@ -497,7 +516,7 @@ func pillar_event(i: int, flags: int = 0) -> NetProtocol.ShotEvent:
 
 
 ## M12c: what a player arriving on this map needs to draw the fight as it is (a late joiner, a map entry): the attack under way, the
-## bolts in the air, the circles waiting or burning, every pillar's state.
+## bolts in the air, the circles waiting or burning (2-4c: and the scatter's landed ones whose flash still shows), every pillar's state.
 func snapshot_events() -> Array[NetProtocol.ShotEvent]:
 	var out: Array[NetProtocol.ShotEvent] = []
 	if sim == null:
@@ -509,6 +528,9 @@ func snapshot_events() -> Array[NetProtocol.ShotEvent]:
 			out.append(bolt_event(bolt))
 	for c: Circle in circles:
 		out.append(circle_event(c))
+	for fl: Flash in flashes:
+		if fl.circle != null:
+			out.append(circle_event(fl.circle))  # 2-4c: landed, its flash still showing
 	for i: int in pillars.size():
 		out.append(pillar_event(i))
 	return out
@@ -535,9 +557,8 @@ func feet() -> Array[Vector2]:
 	return out
 
 
-## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: the leader's on a session host, offline and a client's mirror; the saint
-## keeps off its map's data, so offline Main passes its feet with the other bodies). WorldItems.place, Building.refusal and the doorway's rule
-## read it, so every caller's bodies count it.
+## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: a session host's, offline and a client's mirror; 2-4c: the saint's on its
+## map too). WorldItems.place, Building.refusal and the doorway's rule read it, so every caller's bodies count it.
 static func feet_on(data: WorldData) -> Array[Vector2]:
 	var f: BossFight = data.boss_fight if data != null else null
 	return f.feet() if f != null else [] as Array[Vector2]
@@ -685,7 +706,11 @@ func _step_awake(players: Array[Player]) -> void:
 		_start_attack(t, players)
 		return
 	b.facing = RigData.facing_toward(b.pos, t.sim_position)
-	if d.length() > BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75:
+	var stop: float = BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75
+	var own: Combat.Attack = Combat.attack_for(Combat.class_weapon(t.class_id())) if saint() else null
+	if own != null and own.kind == Combat.Kind.MELEE:
+		stop = Config.SAINT_STOP_PX  # quality 12-11: into a melee class's reach (its class weapon, not the slot in hand)
+	if d.length() > stop:
 		_move_toward(t.sim_position, b.speed())
 
 
@@ -812,7 +837,7 @@ func begin_attack(a: int, t: Player, players: Array[Player]) -> void:
 			circles.append(c)
 			placed.append(c)
 	if a == BossSim.Attack.SCATTER:
-		_place_scatter(t, players)  # 2-3
+		placed = _place_scatter(t, players)  # 2-3; 2-4c: its circles go on the wire like the burn's
 	elif a == BossSim.Attack.CROSS:
 		_aim_cross()
 	_wire(attack_event())  # M12c: its telegraph's numbers, then the circles it put down
@@ -844,8 +869,8 @@ func targets_by_threat(players: Array[Player], most: int) -> Array[Player]:
 
 
 ## 2-3: the scatter's circles (Config.BOSS2_ATTACKS scatter): one under each target, the others drawn round `t` on open floor of the room apart
-## from each other, the last draws anywhere in the room (a target in a corner or outside it).
-func _place_scatter(t: Player, players: Array[Player]) -> void:
+## from each other, the last draws anywhere in the room (a target in a corner or outside it). Returns them.
+func _place_scatter(t: Player, players: Array[Player]) -> Array[Circle]:
 	var a: int = BossSim.Attack.SCATTER
 	var n: int = sim.own_i("phase2_circles") if sim.phase >= 2 else BossSim.attack_int(a, "circles")
 	var for_call: bool = call_waits()
@@ -866,6 +891,7 @@ func _place_scatter(t: Player, players: Array[Player]) -> void:
 			apart = apart and s.distance_to(at) >= gap
 		if apart and room.holds(at) and Movement.can_stand(data, at):
 			spots.append(at)
+	var out: Array[Circle] = []
 	for at: Vector2 in spots:
 		var c: Circle = Circle.new()
 		c.id = _new_id()
@@ -877,24 +903,34 @@ func _place_scatter(t: Player, players: Array[Player]) -> void:
 		c.pool = true
 		c.call = for_call
 		circles.append(c)
+		out.append(c)
 	count("scatter_circles", spots.size())
+	return out
 
 
 ## 2-3: the cross's four beams from its body point, + the first time of a fight and x the next, in turn.
 func _aim_cross() -> void:
-	var a: int = BossSim.Attack.CROSS
-	beams.clear()
-	for dir: Vector2 in (CROSS_PLUS if sim.crosses % 2 == 0 else CROSS_X):
-		var m: Beam = Beam.new()
+	beams = cross_beams(Combat.body_point(sim.pos), sim.crosses % 2 == 0)
+	for m: Beam in beams:
 		m.id = _new_id()
-		m.from = Combat.body_point(sim.pos)
+	sim.crosses += 1
+
+
+## 2-4c: the cross's four beams from `from` (the saint's body point), + when `plus` else x, each cut where this map stops it (beam_reach), not
+## yet aged, without ids (the host's fight gives them its own; a client's mirror draws the host's from a BOSS_ATTACK event, net/net_boss.gd).
+func cross_beams(from: Vector2, plus: bool) -> Array[Beam]:
+	var a: int = BossSim.Attack.CROSS
+	var out: Array[Beam] = []
+	for dir: Vector2 in (CROSS_PLUS if plus else CROSS_X):
+		var m: Beam = Beam.new()
+		m.from = from
 		m.dir = dir
-		m.length = beam_reach(m.from, dir)
+		m.length = beam_reach(from, dir)
 		m.half_width = BossSim.attack_num(a, "half_width_px")
 		m.telegraph = BossSim.attack_int(a, "telegraph")
 		m.show = BossSim.attack_int(a, "show_ticks")
-		beams.append(m)
-	sim.crosses += 1
+		out.append(m)
+	return out
 
 
 ## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px), less where its line meets a tile that
@@ -1300,6 +1336,7 @@ func _call_corrupted() -> void:
 			sim.adds.append(root.id)
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
+			_wire(NetProtocol.rise_event(_now(), pool.pos))  # 2-4c: a client flashes it too (the root comes in the batch)
 	var called: int = 0
 	for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
 		sim.adds.append(a.spawn_heretic(at, &"bloated").id)
@@ -1651,6 +1688,8 @@ func _step_circles(players: Array[Player]) -> void:
 func _leave_pool(c: Circle) -> void:
 	var a: int = BossSim.Attack.SCATTER
 	_flash(&"land", c.pos, c.radius)
+	var landed: Flash = flashes[flashes.size() - 1]
+	landed.circle = c  # 2-4c: for a player entering the map while it shows
 	if arena().add_pool(c.pos, c.radius, BossSim.attack_int(a, "pool_ticks"), BossSim.attack_int(a, "pool_interval"),
 			BossSim.attack_int(a, "pool_damage"), true):
 		count("pools")

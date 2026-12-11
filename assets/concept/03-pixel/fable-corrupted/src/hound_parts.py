@@ -114,13 +114,11 @@ REST_SPIKES_E = (13, 10, ["....d..",
                           ".d.....",
                           ".b....."])
 
-# south: the legs under the body cut from the first gallop frame (rows from 27, x from 10), and the tail behind it
-LEGS_S = [[".kvk....kvk.", ".kvk....kvk.", "kwwk....kwwk", ".kk......kk."],
-          [".kvkk..kkvk.", "kwvk....kvwk", ".kk......kk."],
-          [".kvwk..kwvk.", "..kk....kk.."],
-          ["..kwk..kwk..", "...k....k..."],
-          ["..kvk..kvk..", "..kwwkkwwk..", "...kk..kk..."],
-          ["..kvk..kvk..", "..kvk..kvk..", ".kwwk..kwwk.", "..kk....kk.."]]
-GALLOP_DY_S = [0, 1, 2, 2, 1, 0]
-TAIL_S = (19, 14, ["....kk", "...kvwk", "..kvvk", ".kuvk.", "kuuk..", "kuk..."])
-JAW_S = (13, 23, ["bckccc", "kdrrdk", "krrrrk", ".kcck.", "..kk.."])  # the bite, over the muzzle of the gallop's body
+# south and north (quality pass 1211, build.py hound_turned): the walk's columns as (left leg lift, right leg lift, body lower) in px
+# (review of the pass: frames 2 and 5 were the standing picture, so the walk was mostly a bob; now every column moves a leg)
+TURN_WALK = [(2, 0, 0), (1, 0, 1), (0, 1, 1), (0, 2, 0), (0, 1, 1), (1, 0, 1)]
+# the south's (the south-east turn's) bite: the jaw opened under the nose, in the raw picture's coordinates (build.py put_raw), fangs in bone
+JAW_TURN_S = (19, 22, ["kdrrdk",
+                       ".krrrk",
+                       "..kcck",
+                       "...kk."])

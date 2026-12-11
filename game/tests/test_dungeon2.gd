@@ -607,14 +607,32 @@ func _check_fable_map() -> void:
 	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON1_FABLE_PATH, "the first dungeon has its own")
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] == 0 and view.patches.size() == Purify.corrupted_count(d), "drawn as the data says: %s" % v)
+	# Every silver tile, mirrored (quality pass 1211: ore_flipped) or not, until both kinds were seen: its own picture, and its glint unshaded
+	# on an ore pixel, mirrored with it.
+	var silver_seen: Dictionary[bool, bool] = {}
+	var silver_ok: bool = true
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
-			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
-			var glint: Sprite2D = view.ores[c].get_node_or_null(^"Glint") as Sprite2D
-			check(glint != null and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED
-				and view.ores[c].texture.get_image().get_pixelv(Vector2i(glint.position)).a > 0.5,
-				"silver twinkles unshaded on its ore (playtest dungeon2-11: told from iron under a torch)")
-			break
+			var ore_sp: Sprite2D = view.ores[c]
+			var glint: Sprite2D = ore_sp.get_node_or_null(^"Glint") as Sprite2D
+			var bright: Vector2i = Vector2i(glint.position) if glint != null else Vector2i.ZERO
+			if glint != null and ore_sp.flip_h:  # the glint's bright end, back in the unmirrored picture
+				bright.x = Config.TILE - 2 - bright.x
+			silver_ok = silver_ok and CaveView.FABLE_SILVER.has(ore_sp.texture.resource_path) and glint != null \
+				and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED \
+				and glint.flip_h == ore_sp.flip_h and ore_sp.texture.get_image().get_pixelv(bright).a > 0.5
+			silver_seen[ore_sp.flip_h] = true
+			if silver_seen.size() == 2:
+				break
+	check(silver_ok and silver_seen.size() == 2,
+		"silver twinkles unshaded on its ore, mirrored or not (playtest dungeon2-11: told from iron under a torch; seen %s)" % silver_seen)
+	# Polish 3 (1211): no silver picture reaches the tile's top row (with the floor north of its wall that row is the floor's, the lump sat on
+	# the lip; fable-dungeon2 build.py ORE_TOP, as variant d), and none goes below row 11 (a faced wall shows rows 0-10)
+	var rows: Array[Vector2i] = []
+	for path: String in CaveView.FABLE_SILVER:
+		var used: Rect2i = (load(path) as Texture2D).get_image().get_used_rect()
+		rows.append(Vector2i(used.position.y, used.end.y - 1))
+	check(rows.all(func(r: Vector2i) -> bool: return r.x >= 1 and r.y <= 11), "the silver variants' rows (top, bottom) inside 1..11: %s" % [rows])
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) != Walls.ORE_SILVER:
 			check(view.ores[c].get_node_or_null(^"Glint") == null, "other ore does not")
@@ -703,8 +721,9 @@ func _check_session() -> void:
 	helper.rig_dungeon2 = true
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
 	var a2: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
-	check(a2 != null and a2.kinds_on and a2.boss == null and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
-		"the host plays the file's second dungeon (its kinds; no saint until 2-4c)")
+	check(a2 != null and a2.kinds_on and a2.boss != null and a2.boss.saint()
+		and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"the host plays the file's second dungeon (its kinds; 2-4c: its saint)")
 	var out: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", saved.ticks)))
 	check(out.ok() and out.maps.has(Config.MAP_DUNGEON2) and out.maps[Config.MAP_DUNGEON2].content_hash() == below.content_hash(),
 		"and writes it back as it was: %s" % out.error)

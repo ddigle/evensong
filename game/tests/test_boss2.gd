@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## byte as before it, the saint's room and pillars from the seed (a dug-into room too), each attack's telegraph, what it hits and misses, + and x
 ## in turn, beams stopped by a pillar, the pools, their cap and the half damage on every damage path until a pool is cleared or left, phase 2's call
 ## and its roots' pools, the clean-up (reset, going home, the map emptied, its death: nothing bursts), the relic and its flag, the second
-## entrance's spread stopping, the file (formats 1 to 4 read, 5 written, a session's host writes it back, a session has none), the offline game
+## entrance's spread stopping, the file (formats 1 to 4 read, 5 written; 2-4c: a session's host runs it and writes its live fight), the offline game
 ## (--boss2) and the pictures' contract (saint_f01).
 
 const B := preload("res://tests/test_boss.gd")
@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
+	_check_stop()
 	_check_choice()
 	_check_ward()
 	_check_cap()
@@ -362,6 +363,54 @@ func _check_slam() -> void:
 	p.sim_position = B.near_home(a, Vector2(0, 60))
 	B.run_world(a, party, 40)
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## Quality 12-11: walking up to a melee player who stands still it stops inside every melee weapon's reach (the shortest: the pickaxe's and the
+## sickle's, with its melee_bonus_px), so his swing lands; the slam still starts within its own trigger (44 px), farther out.
+func _check_stop() -> void:
+	var shortest: float = INF
+	for weapon: StringName in Config.WEAPON_ATTACKS:
+		var row: Array = Config.WEAPON_ATTACKS[weapon]
+		var kind: int = row[0]
+		var reach: float = row[2]
+		if kind == Combat.Kind.MELEE:
+			shortest = minf(shortest, reach)
+	for side: Vector2 in [Vector2(0, 70), Vector2(0, -70), Vector2(70, 0)]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, "herbalist", B.near_home(a, side))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999  # it only walks
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var dir: Vector2 = (a.boss.sim.pos - p.sim_position).normalized()
+		var sickle: Array = Config.WEAPON_ATTACKS[&"sickle"]
+		var sickle_reach: float = sickle[2]
+		var sickle_arc: float = sickle[3]
+		if Config.SAINT_STOP_PX > shortest + a.boss.sim.own("melee_bonus_px"):  # held at the old stop until the human decides (config.gd)
+			check(not a.boss.sim.walking and gap <= Config.SAINT_STOP_PX and gap > Config.SAINT_STOP_PX - 4.0,
+				"from %s it stops at the held stop: %.1f px" % [side, gap])
+			continue
+		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
+			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
+		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
+	# A ranged class (its class weapon shoots) keeps the old stop, the slam's trigger x 0.75, whatever it holds: the nearer stop only gave it
+	# less room from the slam (review of quality 12-11). A melee class holding something else still gets the near stop.
+	var old_stop: float = BossSim.attack_num(SLAM, "trigger_px") * 0.75
+	for who: Array in [["archer", false], ["cleric", false], ["miner", true], ["paladin", true]]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, str(who[0]), B.near_home(a, Vector2(70, 0)))
+		p.inventory.clear()
+		p.inventory.add(&"ore_iron", 1)
+		p.inventory.select(0)  # no weapon in hand
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var want: float = Config.SAINT_STOP_PX if who[1] else old_stop
+		check(not a.boss.sim.walking and gap <= want and gap > want - 4.0,
+			"a %s (ore in hand): it stops at %.1f px (%.0f)" % [who[0], gap, want])
 
 
 ## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.
@@ -853,13 +902,13 @@ func _check_file() -> void:
 		check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS)).ok(), "a broken section is refused: %s" % str(bad))
 
 
-## A session has no saint (2-4b: the second dungeon, but its saint comes in 2-4c); its host writes the saved one back as it was.
+## 2-4c: a session's host runs the saint too (BossFight.setup_for on its second dungeon's arena, which logs for the wire) and writes the saint's
+## section from that live fight: byte for byte the file's for a world saved with it asleep and hurt, and with it dead.
 func _check_session() -> void:
 	var r: SaveWorldTest.Rig = _rig()
 	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss
 	f.rng.randi()
 	f.blow(0, 0, true)
-	r.maps[Config.MAP_SURFACE].progress.defeat_boss2()
 	var file: PackedByteArray = r.capture()
 	var saved: WorldSave.Saved = WorldSave.read(file)
 	if not check(saved.ok(), "the solo world reads: %s" % saved.error):
@@ -870,17 +919,37 @@ func _check_session() -> void:
 	var bosses: int = 0
 	for m: int in h.host.arenas:
 		bosses += 1 if h.host.arenas[m].boss != null else 0
-	check(bosses == 1 and not h.host.boss_fight().saint(), "a host runs the leader's fight alone")
+	var hosted: BossFight = h.host.boss_fight(Config.MAP_DUNGEON2)
+	check(bosses == 2 and not h.host.boss_fight().saint() and hosted != null and hosted.saint() and hosted.arena().logging
+		and hosted.data.boss_fight == hosted, "a host runs the leader's fight and the saint's (on its map's data)")
+	if hosted != null and hosted.sim != null:
+		check(hosted.sim.state == BossSim.State.SLEEP and hosted.pillars[0].hits == 1 and hosted.rng.state == f.rng.state,
+			"the hosted saint as the file had it: asleep, its cracked pillar, its stream")
 	var out: PackedByteArray = WorldSave.capture(h.host.live_world("rig", saved.ticks))
-	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes the saint's section back byte for byte")
+	check_eq(SaveWorldTest.sections_of(out)["BOS2"], SaveWorldTest.sections_of(file)["BOS2"], "and writes it from its live fight, byte for byte")
 	helper._free_rig(h)
+	# dead (killed in play, a pillar still cracked): it lies dead on the host and goes back the same
+	var p: Player = player(f.data, "paladin", f.sim.home + Vector2(0, 20))
+	var party: Array[Player] = [p]
+	B.run_world(r.arenas[Config.MAP_DUNGEON2], party, 1)
+	f.hit(99999, p.get_instance_id())
+	var dead_file: PackedByteArray = r.capture()
+	var dead: WorldSave.Saved = WorldSave.read(dead_file)
+	if check(dead.ok() and f.defeated() and WorldProgress.boss2_dead(dead.maps[Config.MAP_SURFACE]), "the solo world with the saint dead reads: %s" % dead.error):
+		h = helper._rig_with("paladin", dead, null)
+		var lies: BossFight = h.host.boss_fight(Config.MAP_DUNGEON2)
+		check(lies != null and lies.defeated() and lies.pillars[0].hits == 1 and not lies.pillars[0].fallen, "a host opens it lying dead, its pillars as left")
+		var out2: PackedByteArray = WorldSave.capture(h.host.live_world("rig", dead.ticks))
+		check_eq(SaveWorldTest.sections_of(out2)["BOS2"], SaveWorldTest.sections_of(dead_file)["BOS2"], "and writes the dead saint back byte for byte")
+		helper._free_rig(h)
 	# a world from before the saint opened by a host and saved, then alone again: the saint sleeps there, whole, its pillars up
 	var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_V4))
 	h = helper._rig_with("paladin", old, null)
-	var hosted: WorldSave.Saved = WorldSave.read(WorldSave.capture(h.host.live_world("rig", old.ticks)))
+	var hosted_old: WorldSave.Saved = WorldSave.read(WorldSave.capture(h.host.live_world("rig", old.ticks)))
 	helper._free_rig(h)
-	if check(hosted.ok() and hosted.fitted.is_empty() and hosted.maps.has(Config.MAP_DUNGEON2), "a host's file without a saint reads: %s" % hosted.error):
-		var f2: BossFight = _reopened(hosted)
+	if check(hosted_old.ok() and hosted_old.fitted.is_empty() and hosted_old.maps.has(Config.MAP_DUNGEON2) and hosted_old.boss2 != null,
+			"a host's file of a world without a saint reads, with the saint it ran: %s" % hosted_old.error):
+		var f2: BossFight = _reopened(hosted_old)
 		var up: int = 0
 		for q: BossFight.Pillar in f2.pillars:
 			up += 1 if q.whole() and q.hits == 0 else 0
@@ -890,9 +959,11 @@ func _check_session() -> void:
 	var a: Arena = Arena.new()
 	a.setup(DungeonGen.generate2(1), 1)
 	a.logging = true
-	var none: BossFight = BossFight.new()
-	none.setup_saint(a, 1)
-	check(none.sim == null and none.pillars.is_empty() and a.data.blockers.is_empty(), "an arena that logs for the wire gets no saint")
+	var wired: BossFight = BossFight.new()
+	wired.setup_saint(a, 1)
+	check(wired.sim != null and wired.pillars.size() == BossRoom.for_saint(1).pillars.size() and a.data.blockers.size() == wired.pillars.size()
+		and WorldSnapshot.raw_bytes(a.data, true).size() > WorldSnapshot.raw_bytes(a.data).size(),
+		"2-4c: an arena that logs for the wire gets the saint, its pillars blocking, its site in the wire's snapshot alone")
 	var w: PackedByteArray = WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE])
 	r.maps[Config.MAP_SURFACE].progress.boss2_defeated = false
 	check(WorldSnapshot.raw_bytes(r.maps[Config.MAP_SURFACE]) == w, "its flag is in no snapshot")
@@ -1069,6 +1140,7 @@ func _check_view() -> void:
 		B.run_world(a, party, BossFight.FLASH_TICKS)
 		v.sync()
 		check(v.rises.is_empty(), "and is gone")
+		_check_behind(v, a, p)
 		a.boss.hit(99999, p.get_instance_id())
 		B.run_world(a, party, 60)
 		v.sync()
@@ -1076,6 +1148,41 @@ func _check_view() -> void:
 		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
 		v.clear()
 	ArtStyle.fable = was
+	# The leader's figure does the same.
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lhost: Node2D = Node2D.new()
+	var lentities: Node2D = Node2D.new()
+	lhost.add_child(lentities)
+	add_node(lhost)
+	var lv: BossFightView = BossFightView.new()
+	lhost.add_child(lv)
+	lv.setup(l.boss, lentities)
+	_check_behind(lv, l, player(l.data, "paladin", B.near_home(l, Vector2(60, 0))))
+	lv.clear()
+
+
+## Quality 12-11: a player behind the boss's figure (north of its feet, his middle in its box), this machine's or a friend, sees through it
+## (VillageView's fade); in front of it or beside it the figure is whole again.
+func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
+	var friend: Player = player(a.data, "miner", a.boss.sim.pos + Vector2(80, 0))
+	v.entities.add_child(p)
+	v.entities.add_child(friend)
+	p.teleport(a.boss.sim.pos + Vector2(60, 0))
+	for who: Player in [p, friend]:
+		who.teleport(a.boss.sim.pos + Vector2(2, -24.0))
+		for t: int in 10:
+			v.sync()
+		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
+			v.boss.name, v.boss.rig.modulate.a])
+		who.teleport(a.boss.sim.pos + Vector2(0, 24.0))
+		for t: int in 10:
+			v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
+		who.teleport(a.boss.sim.pos + Vector2(40, -10))
+		v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s beside it: whole" % who.class_id())
+	v.entities.remove_child(p)
+	v.entities.remove_child(friend)
 
 
 ## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,

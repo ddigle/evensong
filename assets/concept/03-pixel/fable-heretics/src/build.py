@@ -100,10 +100,15 @@ def quantise(img, pal):
 KINDS = {
     # knife: the blade only in the attack (its telegraph). 2nd take (attack2_*): the 1st drew a body-long sabre. ORDER skips
     # the south take's scythe-on-a-pole frames (2-4) and the east take's pick-like frames (4-5); key = the slash.
+    # The wind-up (columns 1-2, 2026-12-11 animation pass): before, the blade popped up in column 1 and columns 1-3 were the
+    # same picture. South and east: the held frame with its raised arm and blade 5 then 2 px lower (lowered(); the generated
+    # rise takes drew a pole blade / a pick there, another weapon than the held one). North: a third take ("rise", rest -> held).
     "knife": {"cid": "483f81a0-a868-47a4-b7f4-ace420c5bb54", "extra": ("#d8d2c0", "#a39c8c", "#efe8d6"),
               "actions": {"attack": {"src": {"south": "attack2_s", "east": "attack2_e", "north": "attack2_n"},
-                                     "order": {"south": [1, 1, 1, 5, 6, 6, 7, 8], "east": [3, 3, 3, 6, 7, 7, 2, 8],
-                                               "north": [1, 2, 3, 5, 6, 6, 7, 8]},
+                                     "more": {"rise": {"north": "rise"}},
+                                     "order": {"south": [("lower", 1, 5), ("lower", 1, 2), 1, 5, 6, 6, 7, 8],
+                                               "east": [("lower", 3, 5), ("lower", 3, 2), 3, 6, 7, 7, 2, 8],
+                                               "north": [("rise", 1), ("rise", 2), 3, 5, 6, 6, 7, 8]},
                                      "key": 4, "key_name": "hit"}}},
     # crossbow: raise, aim (hold = the game loops these columns while it aims), release (key), recoil, lower.
     # South frames 2 and 5 drew a bolt flying up out of the head: skipped. North 1st take drew a crossbow twice the body's
@@ -134,8 +139,8 @@ KINDS = {
                    "script_meta": {"stun": {"loop": True, "cell": 32}}},
     # priest: raises the censer staff, the censer flares at the top (key = cast: the game puts heal / shield on an ally)
     "priest": {"cid": "94e2207e-9b2d-4039-ba10-337164b33eea", "extra": (),
-               "actions": {"cast": {"src": {"south": "cast_s", "east": "cast_e", "north": "cast_n"},
-                                    "order": {"south": [1, 1, 2, 3, 5, 6]}, "key": 4, "key_name": "cast"}}},
+               "actions": {"cast": {"src": {"south": "cast2", "east": "cast_e", "north": "cast2"},
+                                    "order": {"south": [1, 1, 2, 3, 5, 6], "north": [1, 1, 2, 3, 5, 6]}, "lock": {"south": False, "north": False}, "specks": {"north": (2, 2)}, "key": 4, "key_name": "cast"}}},
 }
 # Elites (R70 정예, the game scales them ~1.2x): one recolour per kind on its biggest mass, a colour family the base lacks.
 ELITE = {
@@ -304,6 +309,56 @@ def find_start(st, f0):
     return best
 
 
+def v3_cells(kind, cfg, src, face, walk_first):
+    """One v3 take in 64 cells: aligned on the start picture, head lock against it, loose specks dropped; [0] = the walk's frame 0."""
+    fr = frames(kind, src, face)
+    st = Image.open(SRC / kind / f"start64_{face}.png").convert("RGBA")
+    d, ox, oy = find_start(st, fr[0])
+    cells = []
+    for f in fr:
+        c = Image.new("RGBA", (64, 64))
+        c.paste(f, (-ox, -oy), f)
+        cells.append(c)
+    lock = cfg.get("lock", True)
+    if lock.get(face, True) if isinstance(lock, dict) else lock:  # per direction when a dict
+        locked, log = style_b.head_lock(st, cells[1:], max_miss=cfg.get("miss", 0.5))
+    else:  # the head band holds the item (it would be pasted back after the throw); v3 kept the head close
+        locked, log = cells[1:], None
+    seq = [in64(walk_first)] + [drop_islands(f) for f in locked]
+    if face in cfg.get("specks", {}):  # also single sparks close to the body (the censer's glints): (at most px, from px away)
+        seq = [seq[0]] + [drop_islands(f, *cfg["specks"][face]) for f in seq[1:]]
+    clip = cfg.get("clip_above", {}).get(face)
+    if clip is not None:  # clear what the model drew above the head (sparks, a bolt flying off)
+        top = st.getbbox()[1] - clip
+        for f in seq[1:]:
+            f.paste((0, 0, 0, 0), (0, 0, 64, max(0, top)))
+    return seq, (d, ox, oy, log)
+
+
+def lowered(rest, held, dy):
+    """The held frame with what it raised out of the body moved down dy px: an in-between on the way up that keeps the same
+    blade on the same side. Raised = its pixels outside the rest picture's figure, in the pieces that reach past the rest
+    figure's sides (arm and blade). The held hood sits 2 px over the rest one, so its edge is outside the rest figure too, but
+    it stays: moved with the blade it covered the south eyes (review of #181)."""
+    out, rp, hp = held.copy(), rest.load(), held.load()
+    op = out.load()
+    w, h = held.size
+    left, top, right, bottom = rest.getbbox()
+    waist = (top + bottom) // 2  # the feet and hem below it stay where they are
+    raised = Image.new("RGBA", held.size)
+    for y in range(waist):
+        for x in range(w):
+            if hp[x, y][3] >= 128 and rp[x, y][3] < 128:
+                raised.putpixel((x, y), hp[x, y])
+    moved = [(x, y, hp[x, y]) for isl in islands(raised) if any(not left <= x < right for x, _ in isl) for x, y in isl]
+    for x, y, _ in moved:
+        op[x, y] = (0, 0, 0, 0)
+    for x, y, c in moved:
+        if y + dy < h:
+            op[x, y + dy] = c
+    return out
+
+
 def action_rows(kind, anim, walk0):
     """Actions in 64 cells (● R26; heretic_v02 layout): column 0 = the walk's frame 0 at (16, 16), then the played frames.
     v3: the generated frames aligned on the start picture, head lock against it (a frame whose head turned away keeps the
@@ -316,27 +371,12 @@ def action_rows(kind, anim, walk0):
             seq = [in64(walk0[i])] + [in64(f) for f in prow[i]]
             log, d, ox, oy = plog[i], None, None, None
         else:
-            fr = frames(kind, cfg["src"][face], face)
-            st = Image.open(SRC / kind / f"start64_{face}.png").convert("RGBA")
-            d, ox, oy = find_start(st, fr[0])
-            cells = []
-            for f in fr:
-                c = Image.new("RGBA", (64, 64))
-                c.paste(f, (-ox, -oy), f)
-                cells.append(c)
-            if cfg.get("lock", True):
-                locked, log = style_b.head_lock(st, cells[1:], max_miss=cfg.get("miss", 0.5))
-            else:  # the head band holds the item (it would be pasted back after the throw); v3 kept the head close
-                locked, log = cells[1:], None
-            seq = [in64(walk0[i])] + [drop_islands(f) for f in locked]
-            clip = cfg.get("clip_above", {}).get(face)
-            if clip is not None:  # clear what the model drew above the head (sparks, a bolt flying off)
-                top = st.getbbox()[1] - clip
-                for f in seq[1:]:
-                    f.paste((0, 0, 0, 0), (0, 0, 64, max(0, top)))
+            seq, (d, ox, oy, log) = v3_cells(kind, cfg, cfg["src"][face], face, walk0[i])
+            more = {name: v3_cells(kind, cfg, src[face], face, walk0[i])[0] for name, src in cfg.get("more", {}).items() if face in src}
         order = cfg.get("order", {}).get(face)
-        if order:
-            seq = [seq[0]] + [seq[k] for k in order]
+        if order:  # an entry is a frame of src, ("lower", frame, px) or (name, frame) of a take in "more"
+            seq = [seq[0]] + [lowered(seq[0], seq[k[1]], k[2]) if isinstance(k, tuple) and k[0] == "lower"
+                              else more[k[0]][k[1]] if isinstance(k, tuple) else seq[k] for k in order]
         rows.append(seq)
         logs.append((d, ox, oy, log))
     return rows, logs

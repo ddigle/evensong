@@ -16,7 +16,7 @@ dual grid), so village px = canvas px + (10, 8), measured from the top-left corn
   uv run -q --python 3.14.6 assets/concept/04-env/start-village/src/build.py [--copy] [--debug=<png>]
 """
 import colorsys
-import json, shutil, sys
+import json, math, shutil, sys
 from collections import deque
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
@@ -88,6 +88,42 @@ for key, (lo, up) in LOWER_UPPER.items():
         c, bb = t["corners"], t["bounding_box"]
         corners = tuple(lo if c[k] == "lower" else up for k in ("NW", "NE", "SW", "SE"))
         TABLE.setdefault(corners, (key, bb["x"] // 16, bb["y"] // 16))
+
+# ---- art review 2026-12-11 (1): a long straight border repeated one 16 px edge tile, a regular zigzag. Each set's atlas gets two more
+# 4x4 blocks below the PixelLab one (VillageView picks a block per cell by a hash of the cell, view only). Polish 3: in them the four
+# straight edge tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) get other edge shapes, made by tools/art/wang_edges.py (polish 2 moved
+# the band by 2 px across, which kept every tooth where it was): block 1 lays the tile's own band along the edge the other way round, block
+# 2 the band of its sibling across the diagonal; the seams stay the tile's own. The other tiles are the same in every block. Pure black
+# (2 px of the stream edge) becomes the ground outline.
+sys.path.insert(0, str(OUT.parents[3] / "tools" / "art"))
+from wang_edges import STRAIGHT, EDGE_VARIANTS, edge_split, edge_variant  # noqa: E402
+GROUND_OUTLINE = (0x3F, 0x22, 0x1F)  # brief §0 soft brown outline; the review's choice for the ground (#19100f is the figures')
+
+
+def ground_sheet(key):
+    """A set's PixelLab sheet (pure black made the ground outline) and each tile's top-left by its corners ('LLUU' ...)."""
+    sheet = Image.open(DRAFT / "tiles" / f"{key}.png").convert("RGBA")
+    sheet.putdata([GROUND_OUTLINE + (255,) if c == (0, 0, 0, 255) else c for c in sheet.get_flattened_data()])
+    meta = json.loads((DRAFT / "src" / "rb" / f"ts_{key}.json").read_text(encoding="utf-8"))
+    at = {}
+    for t in meta["tileset_data"]["tiles"]:
+        c, bb = t["corners"], t["bounding_box"]
+        at["".join("L" if c[k] == "lower" else "U" for k in ("NW", "NE", "SW", "SE"))] = (bb["x"], bb["y"])
+    return sheet, at
+
+
+def ground_atlas(key):
+    sheet, at = ground_sheet(key)
+    def cut(name):
+        x, y = at[name]
+        return sheet.crop((x, y, x + 16, y + 16))
+    atlas = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_VARIANTS))))
+    for n in range(1 + len(EDGE_VARIANTS)):
+        atlas.paste(sheet, (0, sheet.height * n))
+    for n, how in enumerate(EDGE_VARIANTS, 1):
+        for kind in STRAIGHT:
+            atlas.paste(edge_variant(cut, kind, how), (at[kind][0], at[kind][1] + sheet.height * n))
+    return atlas
 
 cells, drawn = [], set()
 for j in range(ROWS - 1):
@@ -368,10 +404,111 @@ def on_garden(x0, y0, x1, y1):
     return any(16 * i < x1 and x0 < 16 * i + 16 and 16 * j < y1 and y0 < 16 * j + 16 for i, j in GARDEN)
 decor = [d for d in decor if not on_garden(d[0], d[1], d[0] + d[4], d[1] + d[5])]
 # playtest start-5: the paint left in the scene where the villager stood whose place is the altar's now (half a figure and pink paving
-# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png
-STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31)}
+# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png. Art review 2026-12-11 (12): the
+# orange letter-like scribble on the west cobble (village px 43, 301)
+STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31), (71, 266, 32, 18)}
 assert STALE_DECOR <= {tuple(d[2:6]) for d in decor}, "stale decor not found"
 decor = [d for d in decor if tuple(d[2:6]) not in STALE_DECOR]
+
+# ---- polish 3 (art review 2026-12-11 (1)'s rest): a few meadow tufts on straight grass edges, so a long border is broken here and there.
+# A cell gets one when edge_hash(cell) // BLOCKS is a multiple of TUFT_EVERY (the hash VillageView.edge_block takes the cell's block
+# from, by % BLOCKS), at a spot along the edge from the same hash, and it stands on the edge of the block the game draws there: its two
+# bottom rows on the grass, its blades over the border line (a top or side border), or its foot on the line (a bottom border). The tufts
+# are drawn here in the surface grass's colours (TUFT_COLOURS, fable-surface tiles_grass) with a 1 px rim on their tops and sides: the
+# set's edge colour where the rim lies over the other ground (TUFT_RIM), the grass's darkest over grass, so each placed tuft is its own
+# stamp in decor.png (strips under the dev scene's atlas). None on the garden, under the tier-2 altar's picture, or under a piece.
+BLOCKS = 1 + len(EDGE_VARIANTS)
+TUFT_EVERY = 4  # by eye: about one straight grass edge in four
+TUFT_COLOURS = {"D": (0x6D, 0x59, 0x24), "G": (0x94, 0x81, 0x34), "L": (0xB6, 0x98, 0x3E), "Y": (0xD8, 0xA9, 0x43)}
+GRASS_DARK = (0x58, 0x4D, 0x23)
+TUFT_RIM = {"dg": (0x58, 0x2E, 0x26), "cg": (0x73, 0x44, 0x30), "wg": GROUND_OUTLINE}
+TUFTS = [["..Y..",
+          ".YL.Y",
+          ".LGLL",
+          "LGDGL",
+          "DGDGD"],
+         [".Y...Y.",
+          ".L.Y.L.",
+          ".GLL.G.",
+          "LGGLGGL",
+          "DGDGDGD"],
+         ["Y..Y",
+          "L.YL",
+          "GLLG",
+          "DGGD"]]
+GRASS_SET = ("dg", "cg", "wg")  # the sets whose upper ground is the grass
+ALTAR_ART = (16 * ALTAR[0] - 4, 16 * ALTAR[1] - 30, 16 * ALTAR[0] + 52, 16 * ALTAR[1] + 57)  # the tier-2 picture (fable-structures), village px
+
+
+def edge_hash(i, j):
+    """VillageView.edge_block's hash of village cell (i, j), before % blocks."""
+    h = ((i * 73856093) ^ (j * 19349663)) & 0x7FFFFFFF
+    h = ((h ^ (h >> 13)) * 1274126177) & 0x7FFFFFFF
+    return h ^ (h >> 16)
+
+
+ATLAS = {key: ground_atlas(key) for key in LOWER_UPPER}
+GRASS_PX = set(TUFT_COLOURS.values()) | {GRASS_DARK}  # the grass tile's colours
+pieces_alpha = [(im.getchannel("A").load(), im.size, x + SHIFT[0], y + SHIFT[1]) for n, (im, x, y) in sprites.items()]
+tufts = []  # [village x, y, stamp]
+for i, j, key, ax, ay, flip in cells:
+    sheet, at = ground_sheet(key)
+    kind = next(k for k, (x, y) in at.items() if (x // 16, y // 16) == (ax, ay))
+    h = edge_hash(i, j)
+    if key not in GRASS_SET or kind not in STRAIGHT or (h // BLOCKS) % TUFT_EVERY:
+        continue
+    block = h % BLOCKS
+    tile = ATLAS[key].crop((ax * 16, (ay + 4 * block) * 16, ax * 16 + 16, (ay + 4 * block) * 16 + 16))
+    lower = sheet.crop((at["LLLL"][0], at["LLLL"][1], at["LLLL"][0] + 16, at["LLLL"][1] + 16)).load()
+    upper = sheet.crop((at["UUUU"][0], at["UUUU"][1], at["UUUU"][0] + 16, at["UUUU"][1] + 16)).load()
+    split = edge_split(tile, kind, lower, upper)[0]
+    rows = TUFTS[(h // BLOCKS // TUFT_EVERY) % len(TUFTS)]
+    w, ht = len(rows[0]), len(rows)
+    a0 = 3 + (h // BLOCKS // TUFT_EVERY // len(TUFTS)) % (16 - w - 5)  # along: off the kept seam lines
+    if kind == "LLUU":    # grass below the border: its blades over the line
+        tx, ty = a0, max(split[a0:a0 + w]) + 2 - ht
+    elif kind == "UULL":  # grass above: its foot on the line
+        tx, ty = a0, min(split[a0:a0 + w]) - ht + 1
+    else:                 # a side border: astride the line at its foot
+        tx, ty = split[min(15, a0 + ht - 1)] - w // 2 - (1 if kind == "ULUL" else 0), a0
+    stamp = Image.new("RGBA", (w + 2, ht + 1))  # a rim column each side and a rim row above
+    sp, tp = stamp.load(), tile.load()
+    for y, r in enumerate(rows):
+        for x, ch in enumerate(r):
+            if ch != ".":
+                sp[x + 1, y + 1] = TUFT_COLOURS[ch] + (255,)
+    for y in range(ht + 1):
+        for x in range(w + 2):
+            if sp[x, y][3] or not any(0 <= x + dx < w + 2 and 0 <= y + dy < ht + 1 and sp[x + dx, y + dy][:3] in TUFT_COLOURS.values()
+                                      and sp[x + dx, y + dy][3] for dx, dy in ((-1, 0), (1, 0), (0, 1))):
+                continue
+            gx, gy = tx + x - 1, ty + y - 1
+            on_grass = not (0 <= gx < 16 and 0 <= gy < 16) or tp[gx, gy][:3] in GRASS_PX
+            sp[x, y] = (GRASS_DARK if on_grass else TUFT_RIM[key]) + (255,)
+    box = stamp.getbbox()
+    stamp = stamp.crop(box)
+    vx, vy = 16 * i + 8 + tx - 1 + box[0], 16 * j + 8 + ty - 1 + box[1]
+    vx1, vy1 = vx + stamp.width, vy + stamp.height
+    under = any(0 <= px - x < pw and 0 <= py - y < ph and a[px - x, py - y] >= 128 for a, (pw, ph), x, y in pieces_alpha
+                for px in range(vx, vx1) for py in range(vy, vy1))
+    by_altar = vx < ALTAR_ART[2] and ALTAR_ART[0] < vx1 and vy < ALTAR_ART[3] and ALTAR_ART[1] < vy1
+    if not under and not by_altar and not on_garden(vx, vy, vx1, vy1):
+        tufts.append([vx, vy, stamp])
+draft_decor = Image.open(DRAFT / "decor.png").convert("RGBA")
+TUFT_ROW = draft_decor.height  # the tufts' strips in decor.png: under the dev scene's atlas, one stamp after another
+TUFT_STRIP = max(t[2].height for t in tufts) + 1
+place, sx, sy = [], 0, TUFT_ROW
+for vx, vy, stamp in tufts:
+    if sx + stamp.width > draft_decor.width:
+        sx, sy = 0, sy + TUFT_STRIP
+    place.append((sx, sy))
+    sx += stamp.width + 1
+decor_img = Image.new("RGBA", (draft_decor.width, sy + TUFT_STRIP))
+decor_img.paste(draft_decor, (0, 0))
+for (vx, vy, stamp), (sx, sy) in zip(tufts, place):
+    decor_img.paste(stamp, (sx, sy))
+    decor.append([vx, vy, sx, sy, stamp.width, stamp.height])
+print(f"tufts {len(tufts)}")
 villagers = [dict(v, x=v["x"] + DX + SHIFT[0], y=v["y"] + DY + SHIFT[1], foot=v["foot"] + DY + SHIFT[1]) for v in old["villagers"]]
 villagers = [v for v in villagers if not (ALTAR[0] * 16 - 8 <= v["x"] + 8 <= ALTAR[0] * 16 + 56)]  # not inside the altar
 villagers = [v for v in villagers if not on_garden(v["x"] + 4, v["foot"] - 4, v["x"] + 28, v["foot"])]
@@ -380,6 +517,20 @@ shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enum
 WALL_GAP_SHADE = [255, 320, 289, 320, 289, 344, 255, 344]
 assert any(poly == WALL_GAP_SHADE for poly, a in shade), "wall gap shade not found"
 shade = [[poly, a] for poly, a in shade if poly != WALL_GAP_SHADE]
+# art review 2026-12-11 (2): the oak's shade was a rectangle with hard sides across the grass; it becomes a canopy-shaped blob in the same
+# box (an ellipse with a lumpy rim, fixed numbers), and every shade is warm at SHADE_ALPHA with a dithered edge (VillageView.shade_image:
+# the colour #3f221f is the view's)
+OAK_SHADE = [140, 192, 226, 192, 226, 238, 192, 252, 140, 248]
+OAK_LUMPS = [1.0, 0.9, 1.04, 0.94, 1.0, 0.88, 1.03, 0.96, 1.0, 0.92, 1.05, 0.95, 0.98, 0.9, 1.04, 0.94]
+SHADE_ALPHA = 0.3  # PROVISIONAL: by eye, warm shade a little stronger than the black 0.25 it replaces
+assert any(poly == OAK_SHADE for poly, a in shade), "oak shade not found"
+def canopy(cx, cy, rx, ry, lumps):
+    pts = []
+    for k, m in enumerate(lumps):
+        t = 2 * math.pi * k / len(lumps)
+        pts += [round(cx + rx * m * math.cos(t)), round(cy + ry * m * math.sin(t))]
+    return pts
+shade = [[canopy(183, 222, 43, 29, OAK_LUMPS) if poly == OAK_SHADE else poly, SHADE_ALPHA] for poly, a in shade]
 
 layout = {
     "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
@@ -412,8 +563,8 @@ for n, (im, x, y) in sprites.items():
     im.save(OUT / "props" / f"{n}.png")
 (OUT / "tiles").mkdir(exist_ok=True)
 for key in LOWER_UPPER:
-    shutil.copyfile(DRAFT / "tiles" / f"{key}.png", OUT / "tiles" / f"{key}.png")
-shutil.copyfile(DRAFT / "decor.png", OUT / "decor.png")
+    ATLAS[key].save(OUT / "tiles" / f"{key}.png")
+decor_img.save(OUT / "decor.png")
 (OUT / "layout.json").write_text(json.dumps(layout, separators=(",", ":")), encoding="utf-8", newline="\n")
 print(f"cells {len(cells)}, sprites {len(sprites)}, solid {len(solid)}, water {len(water)}, floor {len(floor)}, villagers {len(villagers)}")
 print("\n".join(f"{j:2d} " + "".join("A" if (i, j) in altar else "#" if (i, j) in solid else "~" if (i, j) in water else "s" if (i, j) in soil else "+" if (i, j) in floor else V[j][i].replace("g", ".") for i in range(COLS)) for j in range(ROWS)))
@@ -441,8 +592,10 @@ for a in sys.argv:
         Image.alpha_composite(dbg, ov).save(a[8:])
 
 if "--copy" in sys.argv:
+    made = {p.name for p in (OUT / "props").glob("*.png")}
     for stale in (GAME / "props").glob("*.png*"):
-        stale.unlink()
+        if stale.name.removesuffix(".import") not in made:  # a piece no longer made goes, with its .import; the others keep theirs
+            stale.unlink()
     for p in [OUT / "layout.json", OUT / "decor.png"] + sorted((OUT / "props").glob("*.png")) + sorted((OUT / "tiles").glob("*.png")):
         dst = GAME / p.relative_to(OUT)
         dst.parent.mkdir(parents=True, exist_ok=True)

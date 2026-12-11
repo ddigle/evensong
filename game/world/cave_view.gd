@@ -33,12 +33,16 @@ const ORE_TILES: Dictionary[int, Array] = {
 	Walls.ORE_IRON: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],
 	Walls.ORE_SILVER: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],  # 2-3 PLACEHOLDER
 }
-## 2-3: the new set's ores (the ore pixels alone, nothing behind them).
+## 2-3: the new set's ores (the ore pixels alone, nothing behind them). Quality pass 1211 (art review #11: a seam read as one stamp
+## repeated): four variants each, and the picture mirrored by tile (ore_flipped).
 const FABLE_SILVER: Array[String] = [TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_a_f01.png",
-	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png"]
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png", TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_c_f01.png",
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_d_f01.png"]
 const FABLE_ORES: Dictionary[int, Array] = {
-	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png"],
-	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png"],
+	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_d_f01.png"],
+	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_d_f01.png"],
 	Walls.ORE_SILVER: FABLE_SILVER,
 }
 ## 2-3: the new set's corrupted floor: the overlay and its corners ("lower" = corrupted).
@@ -83,6 +87,9 @@ const SILVER_GLINT_PERIOD_MS: int = 2600
 const SILVER_GLINT_ON_MS: int = 350
 const SILVER_GLINT: Color = Color8(0xec, 0xf6, 0xff)
 const SILVER_GLINT_EDGE: Color = Color8(0x9e, 0xc6, 0xf0)
+## Perf [6]: what redraw_wall / redraw_placeable redraw, one step each (_run): a display cell's tile, a wall tile's ore and cracks, a face's
+## decor, the corrupted floor of a tile (_update_patch) or, in the new set, of one display cell (_update_patch_cell).
+enum Op { CELL, OVERLAYS, FACE, PATCH, PATCH_CELL }
 
 var data: WorldData
 var table: CaveTable
@@ -102,6 +109,12 @@ var patch_layer: Node2D
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 ## Playtest dungeon2-11: the silver glints (children of their ore sprites, blinked in _process).
 var glints: Array[Sprite2D] = []
+## Perf [6]: while a batch is open (begin_batch .. end_batch, GameWorld.apply_edits) the redraw steps are noted, not run: Vector3i(Op, x, y),
+## each once, in the order of its last note.
+var _batch: bool = false
+var _noted: Dictionary[Vector3i, bool] = {}
+## Perf [6]: batches run (end_batch), like cells_written a count for tests (test_mining: Main's strikes are batched).
+var batches_run: int = 0
 
 static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
@@ -354,6 +367,9 @@ func context_at(d: Vector2i) -> PackedByteArray:
 ## Redraws what wall tile `c` changing can touch: the display cells whose corners or context include
 ## c or the tile below it, and the overlays of c and the tiles above and below it.
 func redraw_wall(c: Vector2i) -> void:
+	if _batch:
+		_note_wall(c)
+		return
 	var r: Rect2i = display_rect()
 	for dy: int in range(c.y - 2, c.y + 3):
 		for dx: int in range(c.x - 1, c.x + 1):
@@ -371,7 +387,68 @@ func redraw_wall(c: Vector2i) -> void:
 ## A thing put on tile `c` or gone from it (a wall torch falls after its wall, Mining.strike): the faces whose decor looks at it (face_decor).
 func redraw_placeable(c: Vector2i) -> void:
 	for at: Vector2i in [c + Vector2i(-1, 0), c, c + Vector2i(1, 0), c + Vector2i(0, 1)]:
-		_update_face(at)
+		if _batch:
+			_note(Op.FACE, at)
+		else:
+			_update_face(at)
+
+
+## Perf [6] (perf-1211 ranked [6]): one strike's edits (up to nine walls of a miner's 3x3, their ores and torches) redraw overlapping
+## windows; between begin_batch and end_batch redraw_wall and redraw_placeable only note their steps, and end_batch runs each step once,
+## from the data as the last edit left it. A step reads only the data, so its last run gives what it gives one edit at a time; the steps
+## run in the order of their last note, so the sprites are made again in the order the edits one by one leave them (a faced wall's top
+## crack reaches into the tile above, over that tile's ore: the same one stays on top).
+func begin_batch() -> void:
+	_batch = true
+
+
+func end_batch() -> void:
+	_batch = false
+	batches_run += 1
+	var steps: Dictionary[Vector3i, bool] = _noted.duplicate()
+	_noted.clear()
+	for s: Vector3i in steps:
+		_run(s.x, Vector2i(s.y, s.z))
+
+
+## redraw_wall's steps, in its order, noted.
+func _note_wall(c: Vector2i) -> void:
+	var r: Rect2i = display_rect()
+	for dy: int in range(c.y - 2, c.y + 3):
+		for dx: int in range(c.x - 1, c.x + 1):
+			if r.has_point(Vector2i(dx, dy)):
+				_note(Op.CELL, Vector2i(dx, dy))
+	for oy: int in range(-1, 2):
+		_note(Op.OVERLAYS, c + Vector2i(0, oy))
+	for oy: int in 2:
+		_note(Op.FACE, c + Vector2i(0, oy))
+	if patch_layer.get_child_count() > 0:
+		for oy: int in 3:
+			if ArtStyle.fable:
+				for o: Vector2i in CORNERS:  # _update_patch's display cells, in its order
+					_note(Op.PATCH_CELL, c + Vector2i(0, oy) - o)
+			else:
+				_note(Op.PATCH, c + Vector2i(0, oy))
+
+
+func _note(op: Op, at: Vector2i) -> void:
+	var key: Vector3i = Vector3i(op, at.x, at.y)
+	_noted.erase(key)
+	_noted[key] = true
+
+
+func _run(op: int, at: Vector2i) -> void:
+	match op:
+		Op.CELL:
+			_draw_cell(at)
+		Op.OVERLAYS:
+			_update_overlays(at)
+		Op.FACE:
+			_update_face(at)
+		Op.PATCH:
+			_update_patch(at)
+		Op.PATCH_CELL:
+			_update_patch_cell(at)
 
 
 func chunk_layer(chunk: Vector2i) -> TileMapLayer:
@@ -518,12 +595,12 @@ static func crack_texture(face: bool, stage: int, map: int = Config.MAP_DUNGEON)
 	return _crack_textures[key]
 
 
-## The ore pixels for ore `ore` on tile `c` (variant a or b by a stable tile hash).
+## The ore pixels for ore `ore` on tile `c` (one of its variants by a stable tile hash; with the old set's two the same pick as before).
 static func ore_texture(ore: int, c: Vector2i) -> Texture2D:
 	if not ORE_TILES.has(ore):
 		return null
 	var files: Array = FABLE_ORES[ore] if ArtStyle.fable else ORE_TILES[ore]
-	var path: String = files[0] if WangTable.hash01(c.x, c.y) < 0.5 else files[1]
+	var path: String = files[mini(floori(WangTable.hash01(c.x, c.y) * files.size()), files.size() - 1)]
 	if ArtStyle.fable:
 		return load(path) as Texture2D
 	var key: String = path + "|%d" % ore
@@ -598,6 +675,7 @@ func _update_overlays(c: Vector2i) -> void:
 	var ore: int = Walls.ore_at(data, c)
 	if ore != Walls.ORE_NONE:
 		var s: Sprite2D = _sprite(ore_texture(ore, c), Vector2(c * Config.TILE), "Ore_%d_%d" % [c.x, c.y])
+		s.flip_h = ArtStyle.fable and ore_flipped(c)
 		if faced:
 			s.region_enabled = true
 			s.region_rect = Rect2(0, 0, Config.TILE, Config.TILE / 2 + Config.FACE_TOP_PX)
@@ -615,6 +693,11 @@ func _update_overlays(c: Vector2i) -> void:
 				cs.flip_h = crack_flipped(c)
 				cs.offset.x = crack_shift(c)
 		cracks[c] = list
+
+
+## Quality pass 1211: whether the ore on wall tile `c` is drawn mirrored, in the new set (a view choice: the ore and the mining are as before).
+static func ore_flipped(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 2203, c.y + 4481) < 0.5
 
 
 ## Playtest dungeon1-14: whether the cracks of wall tile `c` are drawn mirrored, and how far sideways (px), in the new set.
@@ -700,7 +783,11 @@ func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
 	g.texture = _glint_texture
 	g.centered = false
 	g.material = _glint_material
-	g.position = Vector2(glint_spot(ore_sprite.texture, rows))
+	var spot: Vector2i = glint_spot(ore_sprite.texture, rows)
+	if ore_sprite.flip_h:  # a child is not mirrored with its parent: put it (and its bright end) on the mirrored spot
+		spot.x = Config.TILE - 2 - spot.x
+		g.flip_h = true
+	g.position = Vector2(spot)
 	var phase: int = int(WangTable.hash01(c.x + 811, c.y + 307) * SILVER_GLINT_PERIOD_MS)
 	g.set_meta(&"phase", phase)
 	g.visible = glint_on(Time.get_ticks_msec() + phase)

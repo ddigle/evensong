@@ -8,7 +8,7 @@
   tiles_dungeon2_f01.png/.json   벽·바닥 25칸. 칸 자리·모서리·문맥이 tiles_dungeon_v02.png/v01.json과 같다(build_dungeon에 파일 이름만 바꿔 넣는다)
   tiles_dungeon2_f01_var.png     안쪽 변형 바닥 3 + 벽 윗면 2 (tiles_dungeon_v02_var.png와 같은 순서)
   tiles_corrupt_f01.png/.json    오염 바닥 Wang 16칸(lower = 오염, upper = 던전 2 바닥), _overlay = 바닥을 투명하게 뺀 덧그림
-  tiles_ore_silver_a/b_f01.png   은광맥(투명 바탕: CaveView.ore_image의 차이 계산을 그대로 통과한다)
+  tiles_ore_silver_a~d_f01.png   은광맥 변형 넷(투명 바탕: CaveView.ore_image의 차이 계산을 그대로 통과한다)
   entrance2_open/sealed_f01.png  지상 입구 2 (48x48, 맨 아래 줄 42 = entrance_f01.png), _sealed_emissive = 봉인 빛, entrance2_debris_f01.png = 바닥 흔적
 """
 import json, random, shutil, sys
@@ -231,18 +231,29 @@ def silver(img):
     return out
 
 
+ORE_TOP, ORE_BOTTOM = 1, 11  # the rows an ore's lump may take (polish 3: as variant d's top; the bottom as before)
+
+
 def ores():
     """Nuggets bedded in a lighter lump of rock (on the almost black wall top bare nuggets read as bones)."""
     old_top = Image.open(REPO / "game" / "art" / "tiles" / "tiles_dungeon_v02.png").convert("RGBA").crop((0, 96, 16, 112))
-    for letter, name in (("a", "o1.png"), ("b", "o3.png")):
+    # Quality pass 1211 (art review #11 for the first dungeon's ores; the silver had the same stamp: two variants, both a lump in the
+    # middle): four variants, the nuggets moved off centre by (dx, dy) and some of them left out (`keep`); the game mirrors them by tile too.
+    # Polish 3 (1211): a-c sat one row higher than d and their lump reached the tile's top row, so where the floor is north of the wall
+    # (its rim and lip cover the wall tile's rows 0-4) they stood on the lip. They move down a row like d, and no lump reaches above
+    # ORE_TOP; their lowest row stays 11 (a faced wall shows rows 0-10, as before).
+    variants = (("a", "o1.png", -3, -1, None), ("b", "o3.png", 2, -1, lambda q: not (q[0] < 10 and q[1] >= 7)),
+                ("c", "o2.png", -2, -1, None), ("d", "o3.png", 2, -1, lambda q: q[0] >= 10 and q[1] < 8))
+    for letter, name, dx, dy, keep in variants:
         src = silver(load("ore_raw/" + name))
         # on a faced wall only the rows above the face (0-10) show: the nuggets sit high
-        nug = {(x, y - 2): src.getpixel((x, y))[:3] for y in range(T) for x in range(T) if src.getpixel((x, y))[3]}
-        if letter == "b":  # the cross of five read as a flower: the lower left nugget goes
-            nug = {q: c for q, c in nug.items() if not (q[0] < 8 and q[1] >= 6)}
+        nug = {(x + dx, y + dy): src.getpixel((x, y))[:3] for y in range(T) for x in range(T) if src.getpixel((x, y))[3]}
+        if keep:  # b: the cross of five read as a flower, the lower left nugget goes; d: only its upper right nugget
+            nug = {q: c for q, c in nug.items() if keep(q)}
+        nug = {q: c for q, c in nug.items() if 0 <= q[0] < T and 0 <= q[1] < T}
         metal = {q for q, c in nug.items() if sum(c) > 300}
         bed = {(x + dx, y + dy) for x, y in metal for dx in (-2, -1, 0, 1, 2) for dy in (-2, -1, 0, 1, 2) if abs(dx) + abs(dy) <= 3}
-        bed = {q for q in bed if 0 <= q[0] < T and 0 <= q[1] < T}
+        bed = {q for q in bed if 0 <= q[0] < T and ORE_TOP <= q[1] <= ORE_BOTTOM}
         t = Image.new("RGBA", (T, T))
         for x, y in bed:
             edge = any((x + dx, y + dy) not in bed for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
@@ -259,6 +270,7 @@ def ores():
                 p = t.getpixel((x, y))
                 if p[3] and p == old_top.getpixel((x, y)):
                     t.putpixel((x, y), (p[0], p[1], p[2] + 1, 255))
+        assert ORE_TOP <= t.getbbox()[1] and t.getbbox()[3] <= ORE_BOTTOM + 1, (letter, t.getbbox())
         save(t, f"tiles_ore_silver_{letter}_f01.png")
 
 
@@ -370,7 +382,7 @@ def contact():
     c.paste(Image.open(OUT / "tiles_dungeon2_f01_var.png"), (144, 0))
     fill(c, top, (144, 16, 224, 64))
     for i, (x, y) in enumerate(((160, 16), (176, 32), (192, 16), (208, 32))):
-        c.alpha_composite(Image.open(OUT / f"tiles_ore_silver_{'ab'[i % 2]}_f01.png").convert("RGBA"), (x, y))
+        c.alpha_composite(Image.open(OUT / f"tiles_ore_silver_{'abcd'[i]}_f01.png").convert("RGBA"), (x, y))
     fill(c, floor, (144, 64, 224, 96))
     for i, n in enumerate(("ore_copper", "ore_iron", "ore_silver")):
         p = g / "fable" / "icons" / f"{n}_f01.png"
@@ -389,7 +401,8 @@ def contact():
 
 
 NAMES = ["tiles_dungeon2_f01.png", "tiles_dungeon2_f01.json", "tiles_dungeon2_f01_var.png", "tiles_corrupt_f01.png", "tiles_corrupt_f01.json",
-         "tiles_corrupt_f01_overlay.png", "tiles_ore_silver_a_f01.png", "tiles_ore_silver_b_f01.png", "entrance2_open_f01.png",
+         "tiles_corrupt_f01_overlay.png", "tiles_ore_silver_a_f01.png", "tiles_ore_silver_b_f01.png", "tiles_ore_silver_c_f01.png",
+         "tiles_ore_silver_d_f01.png", "entrance2_open_f01.png",
          "entrance2_sealed_f01.png", "entrance2_sealed_f01_emissive.png", "entrance2_debris_f01.png"]
 
 if __name__ == "__main__":

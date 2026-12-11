@@ -281,6 +281,12 @@ var shrine_flash: int = 0
 var spawn_cells: Array[Vector2i] = []
 ## Counters for logs and tests.
 var stats: Dictionary[String, int] = {}
+## Quality 12-11, for the views only (no rule reads them): true while burning ground's or a corruption pool's own pulse hurts the players in
+## it (_step_kind_fx; Player.take_hit calls Feel.player_hp before it returns, which shows a pulse at the feet and a blow over the body), and
+## the physics frame an arena last stepped burning ground or a pool (a session client's arenas are mirrors that never do: Feel goes by the feet
+## there). Static: the views have no arena at hand.
+static var pulsing: bool = false
+static var ground_frame: int = -1000000
 ## R79: ticks stepped, and player id -> the one from which a pool may pulse on its silver armour again (_burn).
 var _pool_clock: int = 0
 var _pool_next: Dictionary[int, int] = {}
@@ -3311,10 +3317,14 @@ func _step_kind_fx(players: Array[Player]) -> void:
 		if not f.done:
 			in_air.append(f)
 	bombs = in_air
+	if not (fires.is_empty() and pools.is_empty()):
+		ground_frame = Engine.get_physics_frames()  # quality 12-11 (views)
 	var burning: Array[Fire] = []
 	for fire: Fire in fires:
 		if fire.age % maxi(fire.interval, 1) == 0:
+			pulsing = true
 			_burn(fire, players)
+			pulsing = false
 		fire.age += 1
 		if fire.age < fire.ticks:
 			burning.append(fire)
@@ -3322,7 +3332,9 @@ func _step_kind_fx(players: Array[Player]) -> void:
 	var lying: Array[Fire] = []  # R75: the corruption pools, the same way
 	for pool: Fire in pools:
 		if pool.age % maxi(pool.interval, 1) == 0:
+			pulsing = true
 			_burn(pool, players, "pool_hits", true)
+			pulsing = false
 		pool.age += 1
 		if pool.age < pool.ticks:
 			lying.append(pool)

@@ -200,7 +200,7 @@ func _place_altar() -> void:
 		return
 	altar = Altar.new()
 	altar.name = &"Altar"
-	altar.setup(data.altar_rect)
+	altar.setup(data.altar_rect, Village.origin_for(data.size) if Village.present(data) else Altar.NO_VILLAGE)  # polish 3: its halo there
 	altar.set_tier(WorldProgress.tier_of(data))  # M12a: candA at tier 1
 	entities.add_child(altar)
 	entities.move_child(altar, 0)
@@ -352,6 +352,17 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				builds.update_cell(edit.cell)  # M7-rf: a floor piece laid or taken up (under a wall or not)
 				decor.update_cell(edit.cell)
 	return true
+
+
+## Perf [6]: a list of edits (one strike's, Mining.strike) through apply_edit in their order, the cave redrawn once for all of them
+## (CaveView.begin_batch): the data, the chips, the sounds and the other views as one by one.
+func apply_edits(edits: Array[EditLog.WorldEdit]) -> void:
+	if cave != null:
+		cave.begin_batch()
+	for e: EditLog.WorldEdit in edits:
+		apply_edit(e)
+	if cave != null:
+		cave.end_batch()
 
 
 ## M3b: md5 of what this map draws (the surface's ground, the dungeon's cave walls and overlays).

@@ -170,7 +170,7 @@ func _check_boss_codec() -> void:
 	bad.append([w, "the flags' reserved bit"])
 	w = bytes.duplicate()
 	w[at + 1] = w[at + 1] | 0x80
-	bad.append([w, "the info's reserved bit"])
+	bad.append([w, "the info's bit 7 (2-4c: the saint's ring) on the leader's map"])
 	w = bytes.duplicate()
 	w[at] = (w[at] & 0xC7) | (5 << 3)
 	bad.append([w, "a state past DEAD"])

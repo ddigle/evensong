@@ -239,6 +239,8 @@ const PRAYER_SAID_TICKS: int = 60
 var _boss_hits_reset: Dictionary[int, int] = {}
 var _pillar_said: bool = false
 var _ward_said: bool = false
+## 2-4c: in a session, whether the world's saint lay dead at the last look (-1 = not looked yet: _say_saint_fell).
+var _saint_fell_seen: int = -1
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
@@ -549,6 +551,7 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
+		_say_saint_fell()  # 2-4c
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
@@ -1004,6 +1007,8 @@ func pick_up() -> bool:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell)
+	if revive_wins(player, does):
+		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
 		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
 		return true
@@ -1134,6 +1139,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
 	var does: FKey.Does = FKey.press(p, cell)
+	if revive_wins(p, does):
+		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(d, cell)
@@ -1306,8 +1313,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target)
 	if r.why == Mining.WHY_NO_WALL:
 		return  # a swing at open ground (the surface): nothing to report, as in M2
-	for e: EditLog.WorldEdit in r.edits:
-		w.apply_edit(e)
+	w.apply_edits(r.edits)  # perf [6]: the cave redrawn once for the strike
 	if player.skills_on and not r.broken.is_empty():
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
 	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
@@ -1364,12 +1370,9 @@ func ensure_combat(id: int) -> bool:
 	var a: Arena = Arena.new()
 	a.setup(w.data, world_seed())
 	WorldRules.setup_arena(a, day_clock, spread, CliOptions.current())
-	if id == Config.MAP_DUNGEON or id == Config.MAP_DUNGEON2:
+	if BossSim.who_on(id) != &"":
 		a.boss = BossFight.new()  # M12a: offline (a session's arenas have none until M12c)
-		if id == Config.MAP_DUNGEON:
-			a.boss.setup(a, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's)
-		else:
-			a.boss.setup_saint(a, w.data.world_seed)  # 2-3 (● R77): the corrupted saint, offline only until 2-4
+		a.boss.setup_for(a, id, w.data.world_seed)  # the dungeon's own seed (a client playing on alone has the host's); 2-3: the saint below
 		a.boss.test_hp = CliOptions.current().test_boss_hp
 		a.boss.test_attack = maxi(BossSim.ATTACK_NAMES.find(CliOptions.current().test_boss_attack), BossSim.Attack.NONE)
 		print("%s room %s" % [_boss_tag(a.boss), a.boss.describe()])
@@ -1628,10 +1631,10 @@ func world_progress() -> WorldProgress:
 
 
 ## The dungeon's boss fight (null: none, or no combat yet). M12c: in a session the host's (a client: its mirror, while it is on the dungeon).
-## 2-3: in the second dungeon (offline) the corrupted saint's.
+## 2-3: in the second dungeon (offline) the corrupted saint's. 2-4c: a session's too (a client: its mirror there).
 func boss_fight() -> BossFight:
 	if _in_session():
-		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON else null
+		return net.bots.boss_here() if current_map == Config.MAP_DUNGEON or current_map == Config.MAP_DUNGEON2 else null
 	var map: int = Config.MAP_DUNGEON2 if current_map == Config.MAP_DUNGEON2 else Config.MAP_DUNGEON
 	return arenas[map].boss if arenas.has(map) else null
 
@@ -1668,6 +1671,19 @@ func _log_boss(a: Arena) -> void:
 		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
 			_pillar_said = true
 			hud.note(NamesKo.PILLAR_DEBRIS)
+
+
+## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
+## dies, a client as the world message's bit arrives live. The first look only takes the flag (a world opened, or joined, with it dead says
+## nothing; a client looks from its first world message on, which brings the flag).
+func _say_saint_fell() -> void:
+	var progress: WorldProgress = world_progress()
+	if hud == null or progress == null or net.client != null and net.client.tally_msgs == 0:
+		return
+	var dead: int = 1 if progress.boss2_defeated else 0
+	if _saint_fell_seen == 0 and dead == 1:
+		hud.note(NamesKo.SAINT_FELL)
+	_saint_fell_seen = dead
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -3237,6 +3253,13 @@ func _f_press() -> void:
 	_f_ticks = 0
 
 
+## Quality 12-11: F aimed at the merchant or a chest with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
+## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
+## running; a way to another map is as it was.
+func revive_wins(p: Player, does: FKey.Does) -> bool:
+	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST) and p.vitals.alive() and _downed_beside(p)
+
+
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
 func _downed_beside(p: Player) -> bool:
 	for o: Player in players_on(p.data.map_id):
@@ -4146,12 +4169,17 @@ func _on_net_ended(reason: String, code: int) -> void:
 	var writes: bool = _started and (net.is_host() or _character_live) and (why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST)
 	if playing_on:
 		var saved: bool = writes and save_now(why)
-		var dungeon: GameWorld = _live_world(Config.MAP_DUNGEON)
-		var kept: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
+		var kept: Dictionary[int, BossFight.Site] = {}
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:  # 2-4c: the saint's too
+			var dungeon: GameWorld = _live_world(map)
+			var site: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
+			if site != null:
+				kept[map] = site
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
-		if kept != null and arenas.has(Config.MAP_DUNGEON) and arenas[Config.MAP_DUNGEON].boss != null:
-			arenas[Config.MAP_DUNGEON].boss.keep_dead_pillars(kept.hits, kept.fallen)  # audit 2: as the host's fight left them
+		for map2: int in kept:
+			if arenas.has(map2) and arenas[map2].boss != null:
+				arenas[map2].boss.keep_dead_pillars(kept[map2].hits, kept[map2].fallen)  # audit 2: as the host's fight left them
 		if from_title and pause_menu != null:
 			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
 		elif pause_menu != null and pause_menu.is_open():
@@ -4619,7 +4647,7 @@ func _tick_progress_saves() -> void:
 	if net.role == NetSession.Role.CLIENT:
 		if not Config.SAVE_CLIENT_ON_RELIC or not _character_live or character_name.is_empty() or player == null:
 			return
-		var relics: int = player.inventory.count_of(Config.BOSS_RELIC)
+		var relics: int = player.inventory.count_of(Config.BOSS_RELIC) + player.inventory.count_of(Config.SAINT_RELIC)  # 2-4c: either boss's
 		if _relics_seen >= 0 and relics > _relics_seen:
 			save_now("relic")
 		_relics_seen = relics

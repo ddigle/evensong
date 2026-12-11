@@ -133,24 +133,69 @@ def altar_body():
     return canvas
 
 
+# Quality pass 1211 (art review #7: the altar read as a tray): the slabs are laid in three courses with their joints staggered (not the lamp
+# grid), each slab one of three stones (SLABS); the 1 px gold trim (a0's gold, #f6c567, near white under the altar's light) is ochre and worn
+# through in places (TRIM_HI on the lit north and west runs and the front's top, TRIM_LO on the shaded ones); the nine lamps differ a little
+# (LAMP_LOOKS). All of it in the unlit picture, so lit = unlit + flames as before.
+SLAB_B = (151, 129, 108)     # a slab a half step darker (luma 133)
+SLAB_C = (171, 147, 122)     # and one a half step lighter (luma 151)
+SLABS = [STONE, SLAB_B, SLAB_C]
+TRIM_HI, TRIM_LO = (201, 147, 43), (156, 106, 31)   # #c9932b, #9c6a1f (brief §4 faith ochres)
+TRIM_DK = (111, 74, 24)
+A0_GOLD = (246, 197, 103)
+# The courses (rows y0..y1 of the top face) and where their slabs end (a joint column); the courses' joints run on rows 17 and 27.
+COURSES = [(8, 16, [13, 27, 38]), (18, 26, [8, 19, 31, 41]), (28, 36, [15, 24, 35])]
+
+
 def stone_at(im, x, y):
     c = im.getpixel((x, y))
-    return c[3] and c[:3] in (STONE, STONE_DARK, STONE_LIGHT)
+    return c[3] and c[:3] in (STONE, STONE_DARK, STONE_LIGHT, SLAB_B, SLAB_C)
 
 
 def seams(im):
-    """The top as a 3 x 3 of slabs: a dark seam between the lamp cells (the rows' with a lit lip under it), broken here and there."""
+    """The top as three courses of slabs of uneven width, each slab its own stone, a dark joint between (a lit lip under the course
+    joints), broken here and there."""
     rnd = random.Random(7)
-    for sx in (17, 30):
-        for y in range(8, 37):
-            if stone_at(im, sx, y) and rnd.random() > 0.12:
-                put(im, sx, y, STONE_DARK)
+    k = 0
+    for y0, y1, joints in COURSES:
+        edges = [4] + joints + [44]
+        for i in range(len(edges) - 1):
+            tone = SLABS[(k * 2 + i) % 3]
+            k += 1
+            for y in range(y0, y1 + 1):
+                for x in range(edges[i], edges[i + 1]):
+                    if im.getpixel((x, y))[3] and im.getpixel((x, y))[:3] == STONE:
+                        put(im, x, y, tone)
+        for sx in joints:
+            for y in range(y0, y1 + 1):
+                if stone_at(im, sx, y) and rnd.random() > 0.12:
+                    put(im, sx, y, STONE_DARK)
     for sy in (17, 27):
         for x in range(4, 44):
             if stone_at(im, x, sy) and rnd.random() > 0.12:
                 put(im, x, sy, STONE_DARK)
-                if stone_at(im, x, sy + 1) and x not in (17, 30):
+                if stone_at(im, x, sy + 1) and rnd.random() > 0.3:
                     put(im, x, sy + 1, STONE_LIGHT)
+
+
+def trim(im):
+    """a0's gold trim in ochre: the light one on the top's north and west runs and on the front, the dark one on its east and south runs;
+    about one pixel in seven worn through to the stone under it."""
+    rnd = random.Random(13)
+    cells = [(x, y) for y in range(im.height) for x in range(im.width) if im.getpixel((x, y))[3] and im.getpixel((x, y))[:3] == A0_GOLD]
+    top = [q for q in cells if q[1] < 38]
+    x0, x1 = min(x for x, _ in top), max(x for x, _ in top)
+    y0, y1 = min(y for _, y in top), max(y for _, y in top)
+    for x, y in cells:
+        if y >= 38:
+            c = TRIM_HI if (x * 5 + y) % 11 else TRIM_LO
+        elif x >= x1 - 1 or y >= y1 - 1:
+            c = TRIM_LO
+        else:
+            c = TRIM_HI if x <= x0 + 1 or y <= y0 + 1 else TRIM_LO
+        if rnd.random() < 0.14 and y < 38:
+            c = STONE_DARK if x >= x1 - 1 or y >= y1 - 1 else STONE
+        put(im, x, y, c)
 
 
 def clusters(im, boxes):
@@ -158,13 +203,13 @@ def clusters(im, boxes):
     rnd = random.Random(11)
     shapes = [[(0, 0), (1, 0)], [(0, 0), (1, 0), (0, 1)], [(0, 0), (0, 1)], [(0, 0)]]
     n = 0
-    while n < 10:
+    while n < 14:
         x, y = rnd.randint(4, 43), rnd.randint(8, 36)
         if any(bx - 1 <= x <= bx + bw and by - 1 <= y <= by + bh for bx, by, bw, bh in boxes):
             continue
         col = STONE_DARK if n % 3 else STONE_LIGHT
         cells = [(x + dx, y + dy) for dx, dy in rnd.choice(shapes)]
-        if all(im.getpixel(p)[:3] == STONE and im.getpixel(p)[3] for p in cells):
+        if all(im.getpixel(p)[:3] in SLABS and im.getpixel(p)[3] for p in cells):
             for p in cells:
                 put(im, p[0], p[1], col)
             n += 1
@@ -174,7 +219,15 @@ def lamp_boxes(shift=(0, 0)):
     return [(fx + shift[0] + BOX[0], fy + shift[1] + BOX[1], BOX[2], BOX[3]) for fx, fy in LAMPS]
 
 
-def draw_lamp(im, fx, fy):
+# Quality pass 1211: the nine lamps differ a little: their clay (one of three), which side of the lip catches the light, a chipped rim.
+LAMP_CLAYS = [(191, 94, 61), (176, 84, 56), (199, 110, 66)]
+LAMP_LOOKS = [(0, "lr", False), (1, "l", False), (2, "r", True), (1, "lr", False), (0, "l", False), (2, "", False), (0, "r", False),
+              (2, "lr", True), (1, "l", False)]   # (clay, lit lip sides, chipped), lamp by lamp in LAMPS order
+
+
+def draw_lamp(im, fx, fy, look=(0, "lr", False)):
+    clay, lips, chipped = look
+    cols = dict(LAMP_COL, c=LAMP_CLAYS[clay])
     for r, line in enumerate(LAMP):
         for c, ch in enumerate(line):
             if ch == ".":
@@ -184,7 +237,11 @@ def draw_lamp(im, fx, fy):
                 if stone_at(im, x, y):
                     put(im, x, y, STONE_DARK)  # its shadow on the slab
                 continue
-            put(im, x, y, LAMP_COL[ch])
+            if ch == "h" and "lr"[c > 3] not in lips:
+                ch = "c"
+            if chipped and (r, c) == (1, 6):
+                ch = "c"  # a chip out of the rim's right shoulder
+            put(im, x, y, cols[ch])
     for dx in (0, 1):
         put(im, fx + dx, fy + 3, OIL)
         put(im, fx + dx, fy + 4, OIL)
@@ -222,9 +279,10 @@ def check_pair(lit, unlit, boxes, flames, extra_flame_cols=()):
 def altar_tier0():
     unlit = altar_body()
     seams(unlit)
+    trim(unlit)
     clusters(unlit, lamp_boxes())
-    for fx, fy in LAMPS:
-        draw_lamp(unlit, fx, fy)
+    for (fx, fy), look in zip(LAMPS, LAMP_LOOKS):
+        draw_lamp(unlit, fx, fy, look)
     lit = unlit.copy()
     for fx, fy in LAMPS:
         light_lamp(lit, fx, fy)
@@ -240,7 +298,9 @@ PLINTH = (1, 9, 54, 54)        # x0, y0 (its back edge above the body), x1, y_to
 WAX = (220, 204, 176)          # ivory wax (luma 206)
 WAX_SHADE = (199, 164, 130)
 GOLD = [(132, 107, 42), (182, 152, 62), (216, 169, 67), (246, 197, 103)]  # dark .. light
-IVORY = [(160, 137, 115), (199, 164, 130), (220, 204, 176)]               # cloth shade .. light
+# Quality pass 1211: the cloth one step darker (its light was #dcccb0, near white #fff0cd under the altar's light by day); its light now
+# luma 178, about 209 lit (under LIFE_MAX). Its bands and fringe in the trim's ochre (TRIM_*), not bright gold.
+IVORY = [(150, 128, 107), (178, 152, 124), (196, 175, 147)]               # cloth shade .. light
 CANDLE_FLAME = {(1, 0): (251, 225, 121), (0, 1): (249, 237, 213), (1, 1): (249, 237, 213), (0, 2): (251, 225, 121)}  # 4 px, no colour of the body
 # A candlestick, 4 wide, standing on a corner of the altar's top (as in candA): the flame (rows 0..2 over columns 1..2), the ivory
 # candle, the gold cup, the stem, the foot. Lit / unlit differ only in the flame (and the wick it hides).
@@ -268,7 +328,7 @@ def plinth(im):
             elif y <= top1:
                 c = (199, 164, 130) if y == top0 + 1 else (160, 137, 115)
             elif y == top1 + 1:
-                c = (182, 152, 62)  # a gold band along the plinth's top edge
+                c = TRIM_LO if (x - x0) % 7 else TRIM_DK  # an ochre band along the plinth's top edge (quality pass 1211: was gold)
             elif y == f1 - 1:
                 c = (83, 68, 69)
             else:
@@ -299,11 +359,11 @@ def cloth(im):
             if x in (x0, x1) or y == y0:
                 c = OUTLINE
             elif y in (y0 + 1, y0 + 2):
-                c = GOLD[3] if y == y0 + 1 else GOLD[2]
+                c = TRIM_HI if y == y0 + 1 else TRIM_LO
             elif y == y1:
-                c = GOLD[1] if x % 2 else OUTLINE  # the fringe
+                c = TRIM_LO if x % 2 else OUTLINE  # the fringe
             elif y == y1 - 1:
-                c = GOLD[2]
+                c = TRIM_DK
             else:
                 c = IVORY[2] if x - x0 > 2 and x1 - x > 3 else IVORY[1]
                 if (x - x0) % 7 == 0:
@@ -332,20 +392,31 @@ def altar_tier1(lit0, unlit0):
     return lit, unlit
 
 
-# Tier 2 (R79: the saint's relic raises tier 1): tier 1's plinth in pale stone with a silver edge and gold corner plates, a wider cloth with the
-# mended halo on it, four taller candles in silver sticks, and behind the lamps the saint's halo: the thick gold ring of the boss and of
-# its relic (fable-saint, saint_relic_f01), whole again, its breaks closed with silver clamps, standing on the plinth as an arch. The
+# Tier 2 (R79: the saint's relic raises tier 1): tier 1's plinth in pale stone with a metal edge and gold corner plates, a wider cloth with the
+# mended halo on it, four taller candles in metal sticks, and behind the lamps the saint's halo: the thick gold ring of the boss and of
+# its relic (fable-saint, saint_relic_f01), whole again, its breaks closed with metal clamps, standing on the plinth as an arch. The
 # canvas grows upward only (UP2_GROW rows): the same columns and the same bottom row as tier 1. The ring is open and wide enough (26 px inside)
-# that a body standing right behind the altar's middle is seen whole through it.
+# that a body standing right behind the altar's middle is seen whole through it. Polish 3: where the ring crosses a building drawn behind the
+# altar (the chapel's door in the start village) the game draws its rows above the plinth (HALO_ROWS) see-through (world/altar.gd).
 UP2_GROW = 23
 UP2_BODY = (UP_BODY[0], UP_BODY[1] + UP2_GROW)
-SILVER = [(50, 47, 57), (83, 92, 108), (127, 142, 156), (172, 184, 192), (208, 216, 218)]  # dark .. light, the light one at LIFE_MAX
 PALE = [(108, 93, 88), (130, 113, 100), (174, 154, 132), (199, 178, 150)]
+# Polish 3 (1211, art review #7's rest): the plinth's 1 px near-white silver rim (#d0d8da on its north and west edges, #acb8c0 along the front)
+# read as a UI selection frame round the base. The rim is now the altar's stone and metal in the north star's values: coping stones on the
+# lip (lit #c7a482 / mid #a08973 by turns, a #827164 joint between, the east run in shade), an iron strap with rivets along the front's top,
+# and the candlesticks', the clamps' and the cloth halo's silver the north star's slate iron (its lamp post and roof metal), lightest #7f969c.
+IRON = [(50, 47, 57), (65, 78, 94), (93, 123, 130), (127, 150, 156)]  # #322f39 #414e5e #5d7b82 #7f969c, dark .. light
+LIP = [(199, 164, 130), (160, 137, 115)]   # #c7a482 / #a08973: the coping stones on the lit north and west runs, by turns
+LIP_SHADE = [(130, 113, 100), (108, 93, 88)]  # #827164 / #6c5d58: the east run, by turns
+JOINT = (130, 113, 100)       # #827164 between two coping stones (#534445 in the shade)
+JOINT_SHADE = (83, 68, 69)
+LIP_STONE = 9                 # px a coping stone runs
 ARCH_C = (27, 22)             # the ring's centre
 ARCH_R = 19.4                 # its outer radius
 ARCH_BAND = 4                 # px: an outline, two of gold, a dark gold inner edge
 ARCH_CLAMPS = (14, 68, 122, 166)  # degrees round it (0 = right, 90 = up): where the ring was broken
 ARCH_EDGE = (88, 62, 30)
+HALO_ROWS = PLINTH[1] + UP2_GROW  # rows 0..31: above the plinth's back edge only the ring and the back candles' tops (Altar.HALO_ROWS)
 STICK2 = [
     "OwwWO",
     "OwwWO",
@@ -386,7 +457,7 @@ def arch(im):
                 c = OUTLINE
             elif clamp < 2.6:
                 t = (r - inner) / (out - 1.05 - inner)
-                c = SILVER[0] if not grip else SILVER[4] if t > 0.6 else SILVER[3] if t > 0.3 else SILVER[1]
+                c = IRON[0] if not grip else IRON[3] if t > 0.6 else IRON[2] if t > 0.3 else IRON[1]
             elif r <= inner + 1:
                 c = ARCH_EDGE if side > -0.2 else GOLD[1]
             else:
@@ -398,19 +469,32 @@ def arch(im):
 def plinth2(im):
     x0, x1 = PLINTH[0], PLINTH[2]
     top0, top1, f1 = PLINTH[1] + UP2_GROW, 56 + UP2_GROW, 62 + UP2_GROW
+    def coping(k, shade=False):
+        """The lip's pixel `k` px along its run: a coping stone (the two tones by turns) or the joint between two."""
+        if k % LIP_STONE == LIP_STONE - 1:
+            return JOINT_SHADE if shade else JOINT
+        return (LIP_SHADE if shade else LIP)[k // LIP_STONE % 2]
+
     for y in range(top0, f1 + 1):
         for x in range(x0, x1 + 1):
             edge = x in (x0 + 1, x1 - 1)
             if y in (top0, f1) or x in (x0, x1):
                 c = OUTLINE
             elif y <= top1:
-                c = SILVER[4] if y == top0 + 1 or x == x0 + 1 else SILVER[2] if x == x1 - 1 else PALE[2]
+                if x == x1 - 1:
+                    c = coping(y - top0 + 3, True)
+                elif y == top0 + 1:
+                    c = coping(x - x0 + 2)
+                elif x == x0 + 1:
+                    c = coping(y - top0 + 5)
+                else:
+                    c = PALE[2]
             elif y == top1 + 1:
-                c = GOLD[3] if (x - x0) % 9 else GOLD[1]
+                c = TRIM_HI if (x - x0) % 9 else TRIM_DK
             elif y == f1 - 1:
                 c = PALE[0]
-            elif y == top1 + 2:
-                c = SILVER[3] if not edge else SILVER[1]
+            elif y == top1 + 2:  # the iron strap: dark at its ends, a rivet every 9 px
+                c = IRON[0] if edge else IRON[2] if (x - x0) % 9 == 4 else IRON[1]
             else:
                 c = PALE[2] if (x - x0) % 9 else PALE[0]
             put(im, x, y, c)
@@ -422,12 +506,12 @@ def plinth2(im):
                 if y <= top1 and k > 2:
                     continue
                 x = x0 + k if side == 0 else x1 - k
-                put(im, x, y, GOLD[3] if k == 1 and side == 0 or y == top1 + 1 else GOLD[2] if k < 4 else GOLD[0])
+                put(im, x, y, TRIM_HI if k == 1 and side == 0 or y == top1 + 1 else TRIM_LO if k < 4 else TRIM_DK)
 
 
 def candlestick2(im, x, y_flame, cut, lit):
     cols = {"O": OUTLINE, "w": WAX, "W": WAX_SHADE, "L": GOLD[3], "g": GOLD[2], "d": GOLD[1], "D": GOLD[0],
-            "S": SILVER[4], "s": SILVER[3], "m": SILVER[2], "M": SILVER[1]}
+            "S": IRON[3], "s": IRON[2], "m": IRON[1], "M": IRON[0]}
     for r, line in enumerate(STICK2[cut:]):
         for c, ch in enumerate(line):
             if ch != ".":
@@ -455,13 +539,13 @@ def cloth2(im):
             if x in (x0, x1) or y == y0:
                 c = OUTLINE
             elif y == y0 + 1:
-                c = GOLD[3]
+                c = TRIM_HI
             elif y == y1:
-                c = GOLD[2] if x % 2 else OUTLINE
+                c = TRIM_LO if x % 2 else OUTLINE
             elif y == y1 - 1:
-                c = GOLD[2]
+                c = TRIM_DK
             elif x in (x0 + 1, x1 - 1):
-                c = GOLD[1]
+                c = TRIM_LO
             else:
                 c = IVORY[2] if 3 < x - x0 and x1 - x > 4 else IVORY[1]
                 if (x - x0) in (8, 24):
@@ -469,7 +553,7 @@ def cloth2(im):
             put(im, x, y, c)
     for x in (x0, x1):
         put(im, x, y1, (0, 0, 0, 0))
-    cols = {"L": GOLD[2], "g": GOLD[1], "d": GOLD[0], "S": SILVER[2]}
+    cols = {"L": TRIM_HI, "g": TRIM_LO, "d": TRIM_DK, "S": IRON[3]}
     for r, line in enumerate(HALO):
         for c, ch in enumerate(line):
             if ch != ".":
@@ -496,6 +580,11 @@ def altar_tier2(lit0, unlit0):
     # nothing that is not a flame is brighter than LIFE_MAX (the flames stay the brightest)
     top = max(luma(c) for c in unlit.get_flattened_data() if c[3])
     assert top <= LIFE_MAX + 0.5, top
+    # polish 3: nothing that is not the ring or a back candle above HALO_ROWS (the game ghosts those rows over a building), and no near-white
+    # cool rim (the silver frame that read as a UI selection frame): every bluish pixel at most the north star's lightest slate
+    assert all(lit.getpixel((x, HALO_ROWS))[3] for x in range(PLINTH[0] + 1, PLINTH[2])), "the plinth's back edge on row HALO_ROWS"
+    cool = [c for c in unlit.get_flattened_data() if c[3] and c[2] > c[0] and luma(c) > luma(IRON[3]) + 0.5]
+    assert not cool, cool[:4]
     print("tier 2:", lit.size, "body at", UP2_BODY, "flame px", n, "candle flame columns", cols, "bottom row", lit.getbbox()[3] - 1,
           "brightest but flames", round(top))
     return lit, unlit
