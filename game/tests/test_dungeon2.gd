@@ -611,8 +611,11 @@ func _check_fable_map() -> void:
 		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
 			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
 			var glint: Sprite2D = view.ores[c].get_node_or_null(^"Glint") as Sprite2D
+			var bright: Vector2i = Vector2i(glint.position) if glint != null else Vector2i.ZERO
+			if glint != null and view.ores[c].flip_h:  # the glint's bright end, back in the unmirrored picture
+				bright.x = Config.TILE - 2 - bright.x
 			check(glint != null and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED
-				and view.ores[c].texture.get_image().get_pixelv(Vector2i(glint.position)).a > 0.5,
+				and glint.flip_h == view.ores[c].flip_h and view.ores[c].texture.get_image().get_pixelv(bright).a > 0.5,
 				"silver twinkles unshaded on its ore (playtest dungeon2-11: told from iron under a torch)")
 			break
 	for c: Vector2i in Walls.ore_cells(d):

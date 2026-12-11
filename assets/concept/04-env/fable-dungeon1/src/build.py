@@ -7,7 +7,7 @@
 실행: uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py [--copy]
   tiles_dungeon1_f01.png/.json   벽·바닥 25칸(자리·모서리·문맥이 tiles_dungeon_v01.json과 같다) + 나머지 모서리 짝 15칸(아래 줄)
   tiles_dungeon1_f01_var.png     안쪽 변형 바닥 3 + 벽 윗면 2 (tiles_dungeon_v02_var.png와 같은 순서)
-  tiles_ore_*, wall_crack_*      구리·철(광맥 픽셀만), 벽 금 3단계(top2·face2 = 던전 2)
+  tiles_ore_*, wall_crack_*      구리·철 변형 a~d(광맥 픽셀만), 벽 금 3단계(top2·face2 = 던전 2)
   heretic_shrine*, flame_*       이단 제단(선 것, 부서진 것), 불꽃 띠 5칸과 빛 마스크
   wall_torch, exit, exit2        벽 횃불, 던전마다 올라가는 출구
   decor_floor, _grave, _face     바닥 조각 12, 무덤 판석 2, 벽 앞면 조각 5(아래 줄: 벽에 금이 간 뒤)
@@ -223,7 +223,7 @@ def tiles():
 
 
 # ---- copper and iron in the rock. The game draws the ore over the wall's top; on a faced wall only rows 0-10 show (CaveView._update_overlays),
-# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10. They differ in shape and saturation,
+# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 2-10. They differ in shape and saturation,
 # not in hue alone (a lantern turns everything orange): copper = round, deep orange nuggets; iron = slanted, pale grey plates with sharp corners.
 # Silver (dungeon 2) = small round white ones.
 COPPER = {"k": "#2a1209", "d": "#7c3614", "m": "#b9531c", "l": "#e07a2c", "h": "#ffc476"}
@@ -236,11 +236,17 @@ LUMPS = {
     "p5": ["..kkk", ".khlk", ".klmk", "khmdk", "klmk.", "kkk.."],
     "p4": [".kkk", "khmk", "kmk.", "kk.."],
 }
+# Quality pass 1211 (art review #11: both variants had four lumps in the tile's middle, so a seam read as a stamped grid): four variants
+# a..d with one to four lumps in different places, mostly off centre; the game also mirrors them by tile (CaveView.ore_flipped).
 ORES = {
-    "copper_a": (COPPER, [("n6", 2, 4), ("n5", 9, 5), ("n4", 5, 11), ("n4", 11, 11)], [(8, 4), (14, 4), (9, 12), (2, 11)]),
-    "copper_b": (COPPER, [("n5", 2, 5), ("n6", 8, 4), ("n4", 3, 11), ("n5", 9, 11)], [(6, 4), (14, 9), (1, 4), (7, 14)]),
-    "iron_a": (IRON, [("p7", 1, 4), ("p5", 9, 5), ("p4", 4, 11), ("p4", 10, 12)], [(9, 4), (14, 5), (1, 11), (8, 12)]),
-    "iron_b": (IRON, [("p5", 2, 5), ("p7", 8, 4), ("p4", 3, 12), ("p4", 9, 11)], [(7, 5), (13, 9), (1, 10), (14, 12)]),
+    "copper_a": (COPPER, [("n6", 1, 3), ("n4", 9, 6)], [(12, 3), (7, 10), (14, 9)]),
+    "copper_b": (COPPER, [("n5", 9, 2), ("n4", 3, 6), ("n4", 11, 8)], [(2, 3), (7, 4), (6, 12)]),
+    "copper_c": (COPPER, [("n6", 6, 4)], [(2, 5), (3, 9), (13, 4), (13, 10)]),
+    "copper_d": (COPPER, [("n5", 1, 5), ("n4", 7, 3), ("n5", 11, 6), ("n4", 6, 9)], [(14, 2), (1, 2)]),
+    "iron_a": (IRON, [("p7", 1, 3), ("p4", 10, 7)], [(11, 3), (6, 11), (14, 10)]),
+    "iron_b": (IRON, [("p5", 10, 2), ("p5", 3, 5)], [(8, 9), (1, 3), (14, 9)]),
+    "iron_c": (IRON, [("p7", 7, 4)], [(2, 4), (4, 9), (14, 3)]),
+    "iron_d": (IRON, [("p4", 1, 5), ("p5", 6, 2), ("p4", 11, 6), ("p4", 6, 9)], [(14, 2), (2, 11)]),
 }
 
 
@@ -587,8 +593,8 @@ def contact():
     g.paste(Image.new("RGBA", (72, 214), TOP[2] + (255,)), (0, 0))
     g.alpha_composite(tiles_, (4, 4))
     x = 4
-    for n in ("tiles_ore_copper_a", "tiles_ore_copper_b", "tiles_ore_iron_a", "tiles_ore_iron_b"):
-        g.alpha_composite(Image.open(OUT / f"{n}_f01.png"), (x, 198))
+    for n in ORES:
+        g.alpha_composite(Image.open(OUT / f"tiles_ore_{n}_f01.png"), (x, 198))
         x += 16
     for row, y, n in ((0, 3, "face"), (1, 165, "face2")):
         g.alpha_composite(face.crop((0, row * 24, face.width, row * 24 + 24)), (78, y))
