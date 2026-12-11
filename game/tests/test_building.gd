@@ -1513,6 +1513,42 @@ func _check_view_chunks() -> void:
 				again.append(ch3.get("key"))
 		check(not again.is_empty() and again.all(func(k: Vector2i) -> bool: return k == Vector2i(1, 1)),
 			"fable=%s: one edit redraws only its square's chunks (%s)" % [fable, again])
+		# Audit 1211 review: edits on a square's edge change the picture of tiles in the squares around it: a new wall under row 7 takes the
+		# face off the wall above and changes its west and east neighbours' face kinds (both sets), and a floor piece two rows below a new wall
+		# with nothing between reads its face (the new set's floor_mask). Every chunk whose picture changed draws again.
+		var reached: Array[String] = []
+		var stale: Array[String] = []
+		var edge_edits: Array[Array] = [[Vector2i(16, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+			[Vector2i(23, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+			[Vector2i(30, 16), WorldData.Layer.FLOOR_PIECE, WorldData.FLOOR_PIECE_STONE],
+			[Vector2i(30, 14), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)]]
+		for edit: Array in edge_edits:
+			var at: Vector2i = edit[0]
+			var layer: int = edit[1]
+			var value: int = edit[2]
+			var pictures: Dictionary[Node, String] = {}
+			var drew: Dictionary[Node, int] = {}
+			for ch4: Node in view.find_children("*", "Node2D", true, false):
+				if ch4.has_method("parts"):
+					pictures[ch4] = str(ch4.call("parts"))
+					drew[ch4] = ch4.get("draws")
+			d.set_value(layer, at, value)
+			view.update_cell(at)
+			await await_frames(1)
+			for ch5: Node in pictures:
+				if str(ch5.call("parts")) == pictures[ch5]:
+					continue
+				var key5: Vector2i = ch5.get("key")
+				if key5 != BuildView.square_of(at):
+					reached.append("%s>%s" % [at, key5])
+				if ch5.get("draws") == drew[ch5]:
+					stale.append("%s>%s" % [at, key5])
+		var want: Array[String] = ["(16, 8)>(2, 0)", "(16, 8)>(1, 0)", "(23, 8)>(3, 0)"]
+		if fable:
+			want.append("(30, 14)>(3, 2)")
+		check(stale.is_empty() and want.all(func(s: String) -> bool: return reached.has(s)),
+			"fable=%s: edits on squares' edges: every chunk whose picture changed drew again (%s stale; changed around: %s)" % [fable, stale,
+			reached])
 		view.get_parent().remove_child(view)
 		view.free()
 	ArtStyle.fable = was
