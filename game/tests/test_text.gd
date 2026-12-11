@@ -91,6 +91,11 @@ func _check_words() -> void:
 		_korean(NamesKo.benefit(id), "what the benefit %s gives" % id)
 	for r: Crafting.Recipe in Crafting.recipes():
 		check(NamesKo.STATIONS.has(r.station), "the station %s has a name" % r.station)
+		if r.is_repair():  # quality 12-11: the anvil's rows say what they repair (its kind; the card names it whole)
+			var label: String = NamesKo.recipe_label(r)
+			var what: String = label.trim_suffix(" " + NamesKo.REPAIR)
+			check(label.ends_with(" " + NamesKo.REPAIR) and not what.is_empty() and NamesKo.item(r.repair).ends_with(what)
+				and NamesKo.recipe(r).begins_with(NamesKo.item(r.repair)), "the repair row %s names what it repairs: '%s'" % [r.id, label])
 	for id: String in Config.CLASS_WEAPONS:
 		check(NamesKo.CLASSES.has(id), "the class %s has a name" % id)
 		# Playtest 12-11: what it does, two lines beside its figure in the 300 px new-character panel (its left column: 208 px).

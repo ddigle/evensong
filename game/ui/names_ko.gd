@@ -294,11 +294,16 @@ static func recipe(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade) + (" ×%d" % r.out_count if r.out_count > 1 else "")
 
 
-## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a repair's worn item, a count).
+## 2-3: the same short enough for the crafting panel's rows (the icons say the rest: a count). Quality 12-11: a repair's row names the kind of
+## thing it repairs, its item's last word ("곡괭이 수리"; the anvil's rows all read "수리" before): the tier shows in the row's worn icon and
+## the card names it whole ("은 곡괭이 수리"), which on the row (up to 68 px) would push the anvil's panel over the bag grid (tests/test_text.gd).
 static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_upgrade():
 		return ALTAR_RAISE % (r.from_tier() + 1)
-	return REPAIR if r.is_repair() else item(r.output, r.out_grade)
+	if r.is_repair():
+		var words: PackedStringArray = item(r.repair).split(" ", false)
+		return words[words.size() - 1] + " " + REPAIR
+	return item(r.output, r.out_grade)
 
 
 ## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together.
