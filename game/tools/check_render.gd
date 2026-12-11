@@ -2161,7 +2161,7 @@ func _check_items() -> void:
 		_fail("items", line)
 
 
-## M5a: the ground's PNG per TilesetBuilder source id, and the watered copies of the soil ones (written out here).
+## M5a: the ground's PNG per TilesetBuilder part id (perf [1]: GroundView.part_at), and the watered copies of the soil ones (written out here).
 const GROUND_FILES: Dictionary[int, String] = {
 	0: "tiles_grass-soil_v03.png", 1: "tiles_grass-corruption_v05.png",
 	10: "tiles_grass_var_1_v02.png", 11: "tiles_grass_var_2_v02.png", 12: "tiles_grass_var_3_v02.png",
@@ -2238,7 +2238,7 @@ func _check_fields() -> void:
 	var unknown: int = 0
 	for dy: int in range(origin.y / 16 - 2, (origin.y + Config.VIEW_SIZE.y) / 16 + 2):
 		for dx: int in range(origin.x / 16 - 2, (origin.x + Config.VIEW_SIZE.x) / 16 + 2):
-			var drawn: Vector3i = world.ground.drawn_at(Vector2i(dx, dy))
+			var drawn: Vector3i = world.ground.part_at(Vector2i(dx, dy))
 			if not GROUND_FILES.has(drawn.x):
 				unknown += 1
 				continue
@@ -2270,7 +2270,7 @@ func _check_fields() -> void:
 	for c: Vector2i in wet_cells:
 		for k: int in 4:
 			var q: Vector2i = Vector2i(k % 2, k / 2)
-			var drawn2: Vector3i = world.ground.drawn_at(c + q - Vector2i.ONE)
+			var drawn2: Vector3i = world.ground.part_at(c + q - Vector2i.ONE)
 			if not WET_FILES.has(drawn2.x):
 				unknown += 1
 				continue
@@ -2745,7 +2745,7 @@ func _ground_png(origin: Vector2i) -> Array:
 	var unknown: int = 0
 	for dy: int in range(origin.y / 16 - 2, (origin.y + Config.VIEW_SIZE.y) / 16 + 2):
 		for dx: int in range(origin.x / 16 - 2, (origin.x + Config.VIEW_SIZE.x) / 16 + 2):
-			var drawn: Vector3i = world.ground.drawn_at(Vector2i(dx, dy))
+			var drawn: Vector3i = world.ground.part_at(Vector2i(dx, dy))
 			if not GROUND_FILES.has(drawn.x):
 				unknown += 1
 				continue

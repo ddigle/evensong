@@ -68,7 +68,11 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 ### 다시 만드는 파일
 
-- 타일셋: `art/tiles/`, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 타일셋: `art/tiles/`, `art/fable/`의 땅 타일, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 아래 한 줄 → `art/tiles/packed/*.png`(+ `.import`)와 `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패). 성능 [1]: 타일셋마다 PNG 하나로 묶은 아틀라스(`packed/`)를 그리고, 고칠 그림은 원래 PNG다. 도구가 묶은 PNG를 쓰고, 임포트한 뒤 도구가 다시 `.tres`를 만든다
+
+```bash
+timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null; timeout 300 "$GODOT" --headless --path game --import < /dev/null && timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null
+```
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
 - 새 화풍 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
