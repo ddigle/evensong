@@ -353,6 +353,60 @@ func _check_tier2_altar() -> void:
 	check(LightGen.count_opaque(mask) > 81, "lamps and candles (%d px)" % LightGen.count_opaque(mask))
 	var strip: Vector2i = Vector2i(AltarRaise.FLARE.get_size())
 	check(strip.y == AltarRaise.FLARE_CELL.y and strip.x % AltarRaise.FLARE_CELL.x == 0 and strip.x > AltarRaise.FLARE_CELL.x, "the flare's cells: %s" % strip)
+	_check_tier2_halo()
+
+
+## Polish 3 (art review 1211 #7's rest): the tier-2 plinth's rim is the altar's stone and iron (no near-white cool pixel: the silver rim read as a
+## UI selection frame), and on its start-village spot the halo lets the chapel's door show through (Altar.HALO_OVER_ALPHA over the pieces behind
+## it) while it stays whole over open ground and on a map without the village.
+func _check_tier2_halo() -> void:
+	var slate: Color = Color8(0x7f, 0x96, 0x9c)  # the north star's lightest slate (fable-structures build.py IRON)
+	var lit: Image = LightGen.to_rgba8(Altar.FABLE_LIT_UP2.get_image())
+	var cool: int = 0
+	for y: int in lit.get_height():
+		for x: int in lit.get_width():
+			var c: Color = lit.get_pixel(x, y)
+			cool += 1 if c.a > 0.0 and c.b > c.r and c.get_luminance() > slate.get_luminance() + 0.005 else 0
+	check_eq(cool, 0, "tier 2: no near-white cool rim (stone and slate iron)")
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
+	var origin: Vector2i = Village.origin_for(d.size)
+	var view: Altar = Altar.new()
+	view.setup(d.altar_rect, origin)
+	view.set_tier(2)
+	var away: Altar = Altar.new()
+	away.setup(d.altar_rect)
+	away.set_tier(2)
+	ArtStyle.fable = was
+	check(away.sprite.texture == Altar.FABLE_LIT_UP2, "no village: the tier-2 picture as it is")
+	var pic: Image = LightGen.to_rgba8(view.sprite.texture.get_image())
+	var at: Vector2i = view.art_origin()
+	var chapel: Vector2i = Vector2i(-1, -1)
+	for e: Variant in Village.layout().sprites:
+		var p: Dictionary = e
+		if str(p["name"]) == "chapel":
+			chapel = Vector2i(Village.num(p["x"]), Village.num(p["y"]))
+	# the door's wood and its step in res://art/village/props/chapel.png (x 37..54, y 116..145)
+	var door: Rect2i = Rect2i(origin * Config.TILE + chapel + Vector2i(37, 116), Vector2i(18, 30))
+	var over: int = 0
+	var whole: int = 0
+	for y2: int in range(door.position.y, door.end.y):
+		for x2: int in range(door.position.x, door.end.x):
+			var q: Vector2i = Vector2i(x2, y2) - at
+			if Rect2i(Vector2i.ZERO, pic.get_size()).has_point(q) and pic.get_pixelv(q).a > 0.0:
+				over += 1
+				whole += 1 if pic.get_pixelv(q).a > Altar.HALO_OVER_ALPHA + 0.01 else 0
+	check(chapel.x >= 0 and over > 40 and whole == 0, "on the village spot the halo crosses the chapel door (%d px) and shows it through (%d px whole)" % [
+		over, whole])
+	var open: int = 0
+	for y3: int in Altar.HALO_ROWS:
+		for x3: int in pic.get_width():
+			var kept: bool = Altar.HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x3, y3)))
+			open += 1 if not kept and pic.get_pixel(x3, y3).a == 1.0 and lit.get_pixel(x3, y3).a == 1.0 else 0
+	check(open > 20, "the halo is whole where nothing stands behind it (%d px)" % open)
+	view.free()
+	away.free()
 
 
 func _check_world_view() -> void:
