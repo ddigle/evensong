@@ -350,7 +350,9 @@ static func _measure(p_fable: bool = ArtStyle.fable) -> void:
 		_corpses["%s/%s" % [tag, k2]] = ImageTexture.create_from_image(corpse_image(k2, p_fable))
 
 
-func show_sim(c: CreatureSim) -> void:
+## `once` (perf [2]): the only show of this tick (CombatView.creatures_by_owner). The hit pause then also counts down the show that was
+## made before the herd's step, so it lasts and shakes as when every tick showed it twice.
+func show_sim(c: CreatureSim, once: bool = false) -> void:
 	var walked: bool = sim_id == c.id and kind == c.kind and frame != CreatureSim.STAND
 	sim_id = c.id
 	if _snd_id == c.id and is_visible_in_tree():
@@ -368,6 +370,8 @@ func show_sim(c: CreatureSim) -> void:
 	_snd_hp = c.hp
 	_snd_alive = c.alive()
 	_snd_poisoned = c.poisoned()
+	if once:
+		_hitstop = maxi(_hitstop - 1, 0)
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - 1, 0)
 	kind = c.kind

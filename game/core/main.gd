@@ -472,6 +472,9 @@ func _show_map(to: int) -> void:
 	for id: int in worlds:
 		if id != to:
 			worlds[id].visible = false
+	var shown: CombatView = _combat_view_of(to)
+	if shown != null and not worlds[to].visible:
+		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
 	var w: GameWorld = worlds[to]
@@ -492,6 +495,19 @@ func _show_map(to: int) -> void:
 			w.add_child(ally_mark)
 		w.move_child(ally_mark, w.entities.get_index())  # M9a: the ally ring goes with the local player's map
 		ally_mark.show_for(null)
+
+
+## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
+func _combat_view_of(id: int) -> CombatView:
+	var raw: Variant = null
+	if net != null and net.role == NetSession.Role.HOST and net.host != null:
+		raw = net.host.views.get(id, null)
+	elif not _in_session():
+		raw = combat_views.get(id, null)
+	if raw == null or not is_instance_valid(raw):
+		return null
+	var v: CombatView = raw
+	return v
 
 
 ## Audit 1211 #51: whether map `to` is here to walk into (a client that lost its host holds an empty world for a map it never received).
@@ -1380,6 +1396,7 @@ func ensure_combat(id: int) -> bool:
 	arenas[id] = a
 	v = CombatView.new()
 	v.name = &"Combat"
+	v.creatures_by_owner = true  # perf [2]: step_creatures shows the herd after its step
 	w.add_child(v)
 	v.setup(a, w.entities)
 	combat_views[id] = v

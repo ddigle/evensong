@@ -1721,6 +1721,7 @@ func _setup_combat() -> void:
 		enemy_casts[map] = StateBroadcast.new()
 		var v: CombatView = CombatView.new()
 		v.name = &"Combat"
+		v.creatures_by_owner = true  # perf [2]: _step_creatures shows the herd after its step
 		w.add_child(v)
 		v.setup(a, w.entities)
 		views[map] = v
