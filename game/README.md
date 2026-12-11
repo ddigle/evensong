@@ -230,8 +230,8 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 - 한 장면에 준비 5~15초 + 재는 60초(`--bench-seconds=<초>`, 준비는 `--bench-warm=<초>`). 도는 동안 창을 건드리지 않는다(Esc로 멈춘 동안은 재지 않는다)
 - 보고서: 콘솔에 찍히고 `%APPDATA%\Evensong\saves\bench\<장면>_<날짜_시각>.txt`에 남는다(`--save-dir`을 주면 그 폴더의 `bench\`). 마지막 줄은 `EVENSONG_BENCH done ... ok=true`. 종료 코드 0, 장면이 시작되지 않았거나 시간 제한(게임 시간의 4배 + 3분)에 걸리면 1
-- 보는 법: `fps`가 60이고 `frames over 18 ms`가 1% 안쪽이면 60 fps를 지킨다. 여유는 `main thread busy ms`(물리 틱 시작부터 그리기 끝까지) p95가 16.7 ms에서 얼마나 먼지, GPU 몫은 `render gpu ms`. `draw calls`는 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 돌린다
-- 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 120 Hz 화면이면 게임은 평소 120 fps로 그리려 하므로 `--bench-max-fps=0`으로 한 번 더 재면 그 차이가 보인다
+- 보는 법: 먼저 `fps`(60이면 지킨다)와 `frames over 18 ms`(이 데스크탑도 0.2~0.9%라 몇 % 넘을 때 문제). 여유는 기다림이 들지 않는 줄로 본다: `physics tick ms` + `process step ms` + `render cpu ms`가 CPU 몫, `render gpu ms`가 GPU 몫이고, 그 합의 p95가 16.7 ms에서 얼마나 먼지. `main thread busy ms`(물리 틱 시작부터 그리기 끝까지)에는 vsync·GPU 기다림이 섞일 수 있다(이 데스크탑의 원격 화면은 vsync가 먹지 않아 확인 못 함). `draw calls`는 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 돌린다
+- 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 장면마다 기본(60)과 `--bench-max-fps=0`을 한 번씩 돌린다. 게임은 평소 상한이 없어 120 Hz 화면이면 120 fps로 그리려 하고, 상한 없는 쪽의 fps가 기계가 낼 수 있는 만큼이다
 - 장면 붙잡기(벤치마크에서만): 내 HP가 60% 아래면 가득, 깨어난 보스는 2페이즈(45%)로 내리고 30% 아래로 가지 않게, 성자의 무리는 모두 죽고 4초 뒤 다시 부른다. 몇 번 했는지는 보고서 `kept` 줄
 - 장면 플래그 뒤에 다른 플래그를 붙이면 그것이 이긴다(`--class=archer`, `--scale=2` 등). `--world`·`--character`·`--host`·`--join`과는 같이 못 쓴다. 도는 동안 게임의 `EVENSONG_` 줄은 꺼진다(콘솔 출력이 재는 값을 부풀리지 않게)
 
@@ -245,12 +245,12 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 | `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
 |---|---|---|
-| forward_plus (기본) | vulkan (기본), d3d12 | 된다. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
-| mobile | vulkan, d3d12 | 된다 |
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다, 기기에서 확인 못 함. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
+| mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
 | gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
 
 - 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
-- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 렌더 CPU·GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
 - ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
 
 ## 폴더
