@@ -243,6 +243,7 @@ func run() -> Array[String]:
 	_check_facing()
 	_check_spawn_slots()
 	_check_chip_spark()
+	_check_root_sort()
 	await _check_main_scene()
 	return failures
 
@@ -1029,6 +1030,31 @@ func _check_chip_spark() -> void:
 	for n: Node in [feel, p, wall]:
 		n.get_parent().remove_child(n)
 		n.free()
+
+
+## Playtest p2-dungeon2-3: a root the saint calls rises on a player's feet (a scatter pool is centred on him) and tied with him in the y-sort,
+## drawn over him whole. A root's node sorts a few px above its feet, so a player standing on them draws in front, its picture (and the old
+## set's roots sign) where it was; other kinds sort at their feet. Either set.
+func _check_root_sort() -> void:
+	var was: bool = ArtStyle.fable
+	var feet: Vector2 = Vector2(200.0, 300.0)
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		for k: StringName in [HereticSim.ROOT, HereticSim.KNIFE]:
+			var h: HereticSim = HereticSim.new()
+			h.make(k, false)
+			h.pos = feet
+			var node: Heretic = add_node(Heretic.new()) as Heretic
+			node.show_sim(h)
+			var drawn: bool = node.position + node.rig.position == feet and node.position + node.kind_sign.position == feet
+			if k == HereticSim.ROOT:
+				check(node.position.x == feet.x and node.position.y < feet.y and drawn,
+					"a root sorts above its feet (%s), drawn on them (fable %s)" % [node.position, fable])
+			else:
+				check(node.position == feet and drawn, "a %s sorts at its feet (fable %s)" % [k, fable])
+			node.get_parent().remove_child(node)
+			node.free()
+	ArtStyle.fable = was
 
 
 func _check_spawn_slots() -> void:
