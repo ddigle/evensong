@@ -306,10 +306,23 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade)
 
 
-## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together.
+## The plain stones every stone recipe takes (Config.STONES), short: "돌·조약돌·납작돌" (playtest2 dungeon1-4: the anvil card's stone line ran
+## into the frame; start-2: the first goal's line says the same words).
+static func stones() -> String:
+	var names: PackedStringArray = []
+	for id: StringName in Config.STONES:
+		names.append(item(id))
+	return "·".join(names)
+
+
+## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together. The plain
+## stones: stones().
 static func ingredient(i: Crafting.Ingredient) -> String:
 	var text: String = ""
-	for id: StringName in i.items():
+	var ids: Array[StringName] = i.items()
+	if ids.size() == Config.STONES.size() and ids.all(func(id: StringName) -> bool: return Config.STONES.has(id)):
+		return stones()
+	for id: StringName in ids:
 		if not text.is_empty():
 			text += ("이나 " if _ends_closed(text) else "나 ")
 		text += item(id, maxi(i.grade, 0))
@@ -793,7 +806,7 @@ const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세�
 ## before it, the saint's relic's upgrade says where the relic comes from (the corrupted dungeon's boss, BossFight.setup_saint), under the
 ## relic's own line (one card row: tests/test_text.gd).
 const UPGRADE_DONE: String = "다 올렸습니다"
-const SAINT_RELIC_FROM: String = "타락한 던전의 보스가 남깁니다"
+const SAINT_RELIC_FROM: String = "타락한 던전 보스가 남깁니다"
 ## A made upgrade's card while the altar may go higher: the relic of the next (the tier-2 row shows only once that relic was seen).
 const UPGRADE_NEXT: String = "다음은 %s"
 

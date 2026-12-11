@@ -116,6 +116,11 @@ func _check_words() -> void:
 	check_eq(NamesKo.ingredient(wood), NamesKo.item(&"planks"), "an ingredient")
 	wood.others = [&"log", &"hide_worn", &"stone_a"]
 	check_eq(NamesKo.ingredient(wood), "널빤지나 통나무나 낡은 가죽이나 돌", "every item that does")
+	# playtest2 dungeon1-4, start-2: the plain stones, short, and the first goal's line says the same words.
+	var stones: Crafting.Ingredient = Crafting.Ingredient.new(&"stone_a", 2)
+	stones.others = [&"stone_b", &"stone_c"]
+	check_eq(NamesKo.ingredient(stones), "돌·조약돌·납작돌", "the plain stones")
+	check(NamesKo.NEXT_STONES.contains(NamesKo.ingredient(stones)), "the first goal names them alike")
 	# Review: words that name a rule follow it (a rule changed without its words fails here): the axe's stones, the dead bag's half.
 	var axe_stones: int = -1
 	for row: Array in Config.BUILD_RECIPES:
@@ -253,7 +258,7 @@ func _check_fits() -> void:
 		var ahead: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, before)
 		check_eq(ahead.says(NamesKo.SAINT_RELIC_FROM), r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC),
 			"%s before: where the saint's relic comes from" % r.id)
-		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.WIDTH - 2 * InfoCard.PAD).size() == 1, "on one card row")
+		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.row_width()).size() == 1, "on one card row")
 		var ah: int = _card_fits(ahead, "recipe %s before" % r.id)
 		check(InfoCard.MARGIN + ah <= HEAD_Y and not ahead.says(NamesKo.UPGRADE_DONE), "and it ends over the player's head: %d px" % ah)
 	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
@@ -399,7 +404,8 @@ func _card_fits(c: InfoCard.Content, what: String) -> int:
 		for seg: Array in row:
 			var x: int = seg[0]
 			var text: String = seg[1]
-			check(x + UiText.width(text) <= inside, "%s: '%s' fits" % [what, text])
+			# playtest2 dungeon1-4: UiText.draw's rim reaches 1 px past width(): it stays inside too (the frame's padding on the right).
+			check(x + UiText.width(text) + InfoCard.RIM <= inside, "%s: '%s' fits with its rim" % [what, text])
 	return InfoCard.height_of(c, rows.size())
 
 
