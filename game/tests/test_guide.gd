@@ -63,6 +63,12 @@ func _check_next_step() -> void:
 	var logs_only: Inventory = Inventory.new()
 	logs_only.add(&"log", bench_need)
 	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
+	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
+	var names: PackedStringArray = []
+	for id: StringName in Config.STONES:
+		names.append(NamesKo.item(id))
+	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:
+		check(line.contains("·".join(names)), "'%s' names the stones that count (%s)" % [line, "·".join(names)])
 
 
 ## night-6: the bag's way and distance from the respawn's feet, or the map it lies on.
