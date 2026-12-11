@@ -156,6 +156,13 @@ extends RefCounted
 ## 2-4a:
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
 ##                                as it was generated or saved; a saved world keeps its spread as it was)
+## perf-1211 (offline; README "벤치마크"):
+##   --bench=<surface_night|dungeon1_boss|dungeon2_saint>   play that scene for a fixed time, print and write a timing report, quit
+##                                (core/bench.gd): its test flags go in front of the others (flags given with it win); never saves, so not
+##                                with --world / --character / --host / --join
+##   --bench-seconds=<1..600>     the measured game time (default Bench.DEFAULT_SECONDS)
+##   --bench-warm=<0..600>        the warm-up game time before it (default the scene's Bench.WARM_TICKS)
+##   --bench-max-fps=<0..1000>    the frame cap while it runs (default Bench.MAX_FPS; 0 = none, vsync only)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
 ## --only= through the same command line). A bad value for a known flag is an error.
@@ -290,6 +297,11 @@ var boss2: bool = false
 ## R79: --boss2-gear (Config.READY_GEAR) and --altar2 (Main._start_altar2).
 var boss2_gear: String = "iron"
 var altar2: bool = false
+## perf-1211: --bench's scene ("" = off), its measured seconds, warm-up seconds (-1 = the scene's own) and frame cap.
+var bench: String = ""
+var bench_seconds: int = Bench.DEFAULT_SECONDS
+var bench_warm: int = -1
+var bench_max_fps: int = Bench.MAX_FPS
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -344,6 +356,7 @@ func test_heretic_kind(i: int) -> Array:
 
 
 static func parse(argv: PackedStringArray) -> CliOptions:
+	argv = Bench.expand(argv)  # perf-1211: --bench=<scene>'s test flags first
 	var o: CliOptions = CliOptions.new()
 	o.given = argv.size()
 	for raw: String in argv:
@@ -697,6 +710,17 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.errors.append("%s: expected --test-wear=<1..%d>" % [raw, Config.HOTBAR_SLOTS])
 				else:
 					o.test_wear = value.to_int()
+			"bench":
+				if not Bench.SCENES.has(value):
+					o.errors.append("%s: expected --bench=<%s>" % [raw, "|".join(Bench.SCENES)])
+				else:
+					o.bench = value
+			"bench-seconds":
+				o.bench_seconds = _parse_range(value, raw, o.errors, 1, Bench.MAX_SECONDS)
+			"bench-warm":
+				o.bench_warm = _parse_range(value, raw, o.errors, 0, Bench.MAX_SECONDS)
+			"bench-max-fps":
+				o.bench_max_fps = _parse_range(value, raw, o.errors, 0, Bench.MAX_FPS_LIMIT)
 			_:
 				o.unknown.append(raw)
 	if o.host and o.join:
@@ -704,6 +728,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 	if o.join and not o.world_name.is_empty():
 		# M13b: ● R54 the world is the host's (a client plays the host's world and never writes it); a client brings its character.
 		o.errors.append("--world: the world is the host's (--host --world=<name>); a client joins with --character=<name>")
+	if not o.bench.is_empty():
+		o.no_save = true  # perf-1211: a bench never writes (its scene's test flags would go into a world)
+		if o.host or o.join or not o.world_name.is_empty() or not o.character_name.is_empty():
+			o.errors.append("--bench: offline on a world of its own; not with --world / --character / --host / --join")
 	if (o.list_worlds or o.list_characters) and (o.host or o.join):
 		# M13 review: the list flags only list (a host would otherwise open its port and make the names it was given first).
 		o.errors.append("--list-worlds / --list-characters: they only list the saves; start without --host / --join")
