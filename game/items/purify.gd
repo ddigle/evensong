@@ -33,6 +33,8 @@ const WHY_GONE: String = "the holy water is gone"
 ## flinch coming) or not. View only: the rule is PlayerSim's.
 const WHY_FLINCH: String = "flinching"
 const WHY_FLINCH_POOL: String = "flinching in a pool"
+## playtest2 dungeon2-q2: a channel ended with nothing left in its area (it started with some: another player or holy water took it meanwhile).
+const WHY_CLEARED: String = "cleared meanwhile"
 
 
 ## What a pour or a finished channel did: ok or why not, the tiles purified (row order of the area) and their edits.
@@ -179,12 +181,12 @@ static func channel_refusal(data: WorldData, class_id: String, feet: Vector2) ->
 
 
 ## A channel completed around tile `centre`: the corrupted tiles of its area and their edits (none left: refused,
-## WHY_NOTHING; another player or holy water may have purified them meanwhile).
+## WHY_CLEARED: another player or holy water may have purified them meanwhile).
 static func channel_done(data: WorldData, centre: Vector2i) -> Result:
 	var area: Array[Vector2i] = channel_area(centre)
 	var cells: Array[Vector2i] = corrupted_in(data, area)
 	if cells.is_empty() and not pools_on(data, area):
-		return Result.refused(WHY_NOTHING)
+		return Result.refused(WHY_CLEARED)
 	var r: Result = Result.new()
 	r.area = area
 	r.cells = cells

@@ -210,7 +210,8 @@ func _check_channel_rules() -> void:
 	apply(data, r.edits)
 	check(disc_corrupted(data, centre, Config.PURIFY_RADIUS_TILES).is_empty(), "none left in the disc")
 	var again: Purify.Result = Purify.channel_done(data, centre)
-	check(not again.ok() and again.why == Purify.WHY_NOTHING, "a second channel there: nothing to purify")
+	# playtest2 dungeon2-q2: a channel that ends with nothing left there says it went meanwhile (it started with something to purify).
+	check(not again.ok() and NamesKo.refusal(again.why) == "그새 오염이 사라졌습니다", "a second channel there: it went meanwhile (%s)" % again.why)
 	check_eq(data.soil_ash_contacts(), 0, "the ground keeps its art rules")
 	# The dungeon has no corruption: nothing to purify there.
 	var dun: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
