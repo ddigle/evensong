@@ -192,7 +192,10 @@ func _check_recipe_note(main: Main) -> void:
 ## night-7: the down screen's prompt and line say whether anyone could come.
 func _check_down_words(main: Main) -> void:
 	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	main.hud.down_alone = false
 	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	# playtest2 dungeon2-2: from the blow itself (the frame drawn before the next tick's look), not a tick later.
+	check(main.hud.down_alone, "alone: the first frame down says nobody is near")
 	PM.step_main(main, 1)
 	check_eq(p.vitals.life, Vitals.Life.DOWN, "setup: down")
 	check_eq(main.prompt_for(p)[1], NamesKo.DOWN_WAKE, "alone: F held wakes at the altar")

@@ -1946,6 +1946,8 @@ func _note_broken(placeable: int) -> void:
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
 	print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
+	if downed and p == player and hud != null:
+		hud.down_alone = nobody_to_raise(p)  # playtest2 dungeon2-2: the first frame down already (_guide_tick's look comes a tick later)
 	# M5b: a carrier that went down sets the altar down nearby. M5-fix: not here in the middle of the arena's step (its
 	# heretics half moved) but once the tick's combat is over (check_carriers), in the host's order.
 	if prayer_on and prayer != null:
