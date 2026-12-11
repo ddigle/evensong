@@ -74,6 +74,16 @@ var ticks: int = 0
 var bolts_from: Dictionary[int, Vector2] = {}
 var bolts_at: Dictionary[int, BossFight.Bolt] = {}
 var bursts: Array[Burst] = []
+## perf [4]: the layers are redrawn only while something on them moves, once after, and when a pillar's look changes (the rubble); what the
+## last sync asked for (tests read the counts).
+var _ground_moving: bool = false
+var _above_moving: bool = false
+var ground_redraws: int = 0
+var above_redraws: int = 0
+## perf [4]: the volley's lanes: the bolts' start and ways they were walked for, and per way the cells it crosses (Combat.cells_on_line).
+var _lane_from: Vector2 = Vector2.INF
+var _lane_dirs: Array[Vector2] = []
+var _lane_cells: Array[Array] = []
 
 
 func setup(p_fight: BossFight, p_entities: Node2D) -> void:
@@ -172,6 +182,7 @@ func sync() -> void:
 	boss.show_sim(fight.sim)
 	if LeaderArt.on():
 		_sync_bursts()
+	var looked: bool = false
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]
 		var n: Node2D = pillar_nodes[i]
@@ -179,6 +190,7 @@ func sync() -> void:
 		var look: int = p.look()
 		if looks[i] != look:
 			looks[i] = look
+			looked = true
 			var own: Texture2D = own_pillar(look)
 			s.texture = own if own != null else PillarArt.texture(look)
 			var g: Sprite2D = n.get_node(^"Glints") as Sprite2D
@@ -191,8 +203,68 @@ func sync() -> void:
 		if p.refused_ticks > 0:
 			kinds.append(EffectMarks.Kind.REFUSED)
 		m.show_kinds(kinds)
-	ground.queue_redraw()
-	above.queue_redraw()
+	var moving: bool = ground_moving()
+	if moving or _ground_moving or looked:
+		ground.queue_redraw()
+		ground_redraws += 1
+	_ground_moving = moving
+	var moving_above: bool = above_moving()
+	if moving_above or _above_moving or looked:
+		above.queue_redraw()
+		above_redraws += 1
+	_above_moving = moving_above
+
+
+## perf [4]: whether the ground layer shows anything that changes from one sync to the next (its warnings, dust, circles, bursts, the saint's
+## beams and flashes); the rubble of a fallen pillar alone holds still.
+func ground_moving() -> bool:
+	if fight.sim.state == BossSim.State.ATTACK or not fight.debris.is_empty() or not fight.circles.is_empty() or not bursts.is_empty():
+		return true
+	if not fight.beams.is_empty() or not fight.flashes.is_empty():
+		return true
+	for p: BossFight.Pillar in fight.pillars:
+		if p.falling >= 0 and not p.fallen:
+			return true
+	return false
+
+
+## perf [4]: the same over the figures (the bolts, their bursts, the gathering sparks, the stones coming down, the saint's falling blobs).
+func above_moving() -> bool:
+	if not fight.bolts.is_empty() or not bursts.is_empty() or not fight.circles.is_empty() or fight.sim.state == BossSim.State.ATTACK:
+		return true
+	for p: BossFight.Pillar in fight.pillars:
+		if p.falling >= 0:
+			return true
+	return false
+
+
+## perf [4]: how far each of the volley's ways (`dirs` from `from`, at most `most`) goes: BossFight.beam_reach's answer, the cells of each way
+## walked once per volley and asked again at each draw (a wall or pillar that changes mid-warning stops the lane where it stops the bolt).
+func lane_reaches(from: Vector2, dirs: Array[Vector2], most: float) -> PackedFloat64Array:
+	if from != _lane_from or dirs != _lane_dirs:
+		_lane_from = from
+		_lane_dirs = dirs.duplicate()
+		_lane_cells.clear()
+		for dir: Vector2 in dirs:
+			_lane_cells.append(Combat.cells_on_line(from, from + dir * most))
+	var out: PackedFloat64Array = []
+	for i: int in dirs.size():
+		out.append(reach_on(fight.data, _lane_cells[i], from, dirs[i], most))
+	return out
+
+
+## perf [4]: BossFight.beam_reach on the cells of its line (`cells` = Combat.cells_on_line(from, from + dir * reach)), step for step.
+static func reach_on(data: WorldData, cells: Array, from: Vector2, dir: Vector2, reach: float) -> float:
+	for c: Vector2i in cells:
+		if not Combat.blocks_line(data, c):
+			continue
+		var into: float = 0.0
+		for axis: int in 2:
+			if not is_zero_approx(dir[axis]):
+				var edge: float = float((c[axis] + (0 if dir[axis] > 0.0 else 1)) * Config.TILE)
+				into = maxf(into, (edge - from[axis]) / dir[axis])
+		return minf(into, reach)
+	return reach
 
 
 ## The new set's pillar in state `look`: the saint's (2-3) or the leader's; null with the old set (PillarArt).
@@ -276,7 +348,7 @@ func _draw_ground() -> void:
 			BossSim.Attack.VOLLEY:
 				if t < BossSim.strike_tick(b.attack):
 					if LeaderArt.on():
-						LeaderArt.warn_volley(ground, fight)
+						LeaderArt.warn_volley(ground, fight, self)
 					else:
 						_aim_lines(b, t)
 	for c: BossFight.Circle in fight.circles:

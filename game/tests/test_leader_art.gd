@@ -296,6 +296,7 @@ func _check_view(fable: bool) -> void:
 	var burst: bool = false
 	var flown: Dictionary[int, BossFight.Bolt] = {}
 	var lanes: Dictionary[int, float] = {}
+	var lane_checks: int = 0
 	for what: int in [BossSim.Attack.CLEAVE, BossSim.Attack.VOLLEY, BossSim.Attack.BURN]:
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		a.boss.sim.recover = 9999
@@ -304,6 +305,15 @@ func _check_view(fable: bool) -> void:
 			B.run_world(a, party, 1)
 			a.boss.sim.recover = 9999
 			v.sync()
+			var bs: BossSim = a.boss.sim
+			if bs.state == BossSim.State.ATTACK and bs.attack == BossSim.Attack.VOLLEY and not bs.volley_dirs.is_empty():
+				var from: Vector2 = Combat.body_point(bs.pos)
+				var most: float = BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px")
+				var kept: PackedFloat64Array = v.lane_reaches(from, bs.volley_dirs, most)
+				for i: int in bs.volley_dirs.size():
+					lane_checks += 1
+					if kept[i] != a.boss.beam_reach(from, bs.volley_dirs[i], most):
+						fail("%s: perf [4] the kept lane %d is beam_reach's" % [nm, i])
 			burst = burst or not v.bursts.is_empty()
 			for bolt: BossFight.Bolt in a.boss.bolts:
 				if not flown.has(bolt.id):
@@ -316,6 +326,7 @@ func _check_view(fable: bool) -> void:
 				break
 		await await_frames(2)  # the layers draw (a script error in a draw fails the run)
 	check_eq(burst, fable, "%s: a bolt that is gone bursts" % nm)
+	check(lane_checks > 0, "%s: perf [4] the volley's kept lanes were asked" % nm)
 	var past: int = 0
 	for id: int in flown:
 		var far: float = flown[id].origin.distance_to(flown[id].pos)
@@ -342,6 +353,12 @@ func _check_view(fable: bool) -> void:
 	v.sync()
 	await await_frames(1)
 	check_eq(v.boss.frame, BossSim.FRAME_COUNTS[BossSim.Anim.DEATH] - 1, "%s: he lies" % nm)
+	v.sync()
+	var drawn: Vector2i = Vector2i(v.ground_redraws, v.above_redraws)
+	for t: int in 10:
+		B.run_world(a, party, 1)
+		v.sync()
+	check_eq(Vector2i(v.ground_redraws, v.above_redraws), drawn, "%s: perf [4] nothing moves: the layers are not drawn again" % nm)
 	check_eq(v.boss.light.enabled, fable, "%s: the fallen brazier's embers give a little light (the old set: none)" % nm)
 	if fable:
 		check(v.boss.light.energy < Config.BOSS_FIRE_LIGHT_ENERGY * 0.6 and v.boss.light.position.y > -12.0, "%s: faint, on the ground" % nm)
