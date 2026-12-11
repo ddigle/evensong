@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_no_tile_edits()
 	_check_glints()  # M12c-fix
 	_check_nothing_on_a_pillar()  # M12c-fix
+	_check_back_over_a_bag()  # audit 2
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -669,6 +670,49 @@ func _check_glints() -> void:
 	view.sync()
 	check(glints.texture == PillarArt.glint_texture(1), "glints: cracked, its glints unshaded over the picture")
 	view.clear()
+
+
+## Audit 2: a reset stands a pillar whole again over what lay on its rubble (a death bag here). Its node sorts 1 px above its tile's bottom edge,
+## where a bag, a torch, a drop and a station's bottom row sort, so those draw in front of it in any tree order (a save and load builds the
+## fixtures before the fight's view: a tie drew the pillar over the bag), and F from beside it still takes the bag.
+func _check_back_over_a_bag() -> void:
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room([SPOT]))
+	var p: Player = player(d, "miner", Arena.spawn_feet(SPOT + Vector2i(0, 1)))
+	break_pillar(a.boss, 0, p)
+	run_world(a, [] as Array[Player], roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
+	check(a.boss.pillars[0].fallen, "back over a bag: rubble")
+	d.set_value(WorldData.Layer.PLACEABLE, SPOT, WorldData.PLACEABLE_BAG)
+	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"ore_iron", 5,
+		ItemDB.normalize_grade(&"ore_iron"), SPOT * Config.TILE + Vector2i(8, 8))))
+	a.boss.reset("test")
+	check(d.blockers.has(SPOT), "back over a bag: the reset stands the pillar again")
+	var holder: Node2D = Node2D.new()
+	holder.y_sort_enabled = true
+	_nodes.append(holder)
+	var layers: Array[Node2D] = []
+	for i: int in 3:
+		var layer: Node2D = Node2D.new()
+		layer.y_sort_enabled = i == 0
+		holder.add_child(layer)
+		layers.append(layer)
+	var fx: FixtureView = FixtureView.new()
+	holder.add_child(fx)
+	fx.setup(d, layers[0], layers[1], layers[2])  # a load: the fixtures first
+	var view: BossFightView = BossFightView.new()
+	holder.add_child(view)
+	view.setup(a.boss, layers[0])  # then the fight's view
+	var bag: Node2D = fx.nodes.get(SPOT, null)
+	if check(bag != null and view.pillar_nodes.size() == 1, "back over a bag: both drawn"):
+		var pillar: Node2D = view.pillar_nodes[0]
+		check(pillar.position.y < bag.position.y, "back over a bag: the pillar sorts behind it (pillar y %s, bag y %s)" % [pillar.position.y,
+			bag.position.y])
+		var s: Sprite2D = pillar.get_node(^"Sprite") as Sprite2D
+		check_eq(Vector2i(s.position + pillar.position), PillarArt.origin(SPOT), "back over a bag: its picture where it was")
+		var m: Node2D = pillar.get_node(^"Marks") as Node2D
+		check_eq(m.position.y + pillar.position.y, float((SPOT.y + 1) * Config.TILE + BossFightView.PILLAR_MARK_Y),
+			"back over a bag: its refused mark where it was")
+	check_eq(WorldItems.pickup_check(d, p.sim_position, SPOT), "", "back over a bag: F from below still reaches it")
 
 
 func _check_nothing_on_a_pillar() -> void:

@@ -761,7 +761,19 @@ func _check_after_host_lost() -> void:
 	p.respawn_due.disconnect(main._on_respawn_due.bind(p))
 	p.hurt.disconnect(main._on_hurt.bind(p))
 	check_eq(p.herd_here(), mirror, "the session's mirror herd")
+	# Audit 1211 #50: the session's near-cursor party (SessionHost.players_with: the members on the player's map by NetMember.map_id, which
+	# nothing moves once offline) left on the player: offline it finds nobody on another map, so a heal on herself is refused there.
+	var lost_map: int = p.data.map_id
+	p.party_provider = func() -> Array[Player]:
+		var on_map: Array[Player] = []
+		if p.data.map_id == lost_map:
+			on_map.append(p)
+		return on_map
 	main._go_offline_combat()
+	check(p.party().size() == 1 and p.party()[0] == p, "offline: the near-cursor party is this machine's (%d)" % p.party().size())
+	if check(main.travel(Config.MAP_DUNGEON), "offline: down the stairs"):
+		check(p.party().size() == 1 and p.party()[0] == p, "offline: on another map than the host was lost on, still herself (%d)" % p.party().size())
+		main.travel(Config.MAP_SURFACE)
 	var herd: Creatures = main.arenas[Config.MAP_SURFACE].herd
 	check_eq(p.herd_here(), herd, "offline: the snare is on the world's herd")
 	check(p.capture_refused.is_connected(main._on_capture_refused), "offline: a refusal shows")

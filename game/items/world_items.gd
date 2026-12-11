@@ -514,6 +514,7 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 		var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
 		var all: Array[Vector2] = [feet]
 		all.append_array(bodies)
+		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
 				return Outcome.refused(WHY_BODY)

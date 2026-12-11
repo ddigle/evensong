@@ -167,10 +167,14 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	return take_edits()
 
 
-## The kills' edits so far (emptied).
+## The kills' edits so far (emptied). Audit 1211 #19: they were counted against the map at the kill, and other writers may have put drops down
+## since (an elite's in the arena's step, a pickaxe's): what would take the map past Config.MAX_DROPS (the snapshot's cap) is lost, counted.
 func take_edits() -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = edits
 	edits = []
+	while not out.is_empty() and data != null and data.drops.size() + out.size() > Config.MAX_DROPS:
+		out.pop_back()
+		count("drops_lost")
 	return out
 
 

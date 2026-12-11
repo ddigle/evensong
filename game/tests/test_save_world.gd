@@ -163,6 +163,7 @@ func run() -> Array[String]:
 	_check_pillar_cap()
 	_check_dead_pillars()
 	_check_mined_spawns()
+	_check_spawn_tiles_follow_terrain()
 	_check_fitting(bytes)
 	_check_character_file()
 	_check_fixture(bytes)
@@ -1044,6 +1045,33 @@ func _check_mined_spawns() -> void:
 	var arena: Arena = a.arenas[Config.MAP_DUNGEON]
 	var before: Array[Vector2i] = arena.spawn_cells.duplicate()
 	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(dg)
+	# Audit 1211 #36/#60: a swing that only cracks a rock (its hits in the WALL byte), a built door opened and closed and a wall torch put up
+	# open and close no tile on the terrain: the spawn tiles are not worked out again (they were on every landed pickaxe swing), nor the deep
+	# tiles (the elites' roll reads them: Arena.deep_cells, worked out when asked).
+	var walked: int = arena.stat("terrain_synced")
+	arena.deep_cells()
+	var deep_walked: int = arena.stat("deep_built")
+	var rock: Vector2i = Walls.NO_CELL
+	var floor_at: Vector2i = Walls.NO_CELL
+	for c0: Vector2i in dist:
+		for d0: Vector2i in DungeonGen.STEPS:
+			if rock == Walls.NO_CELL and Walls.kind_at(dg, c0 + d0) == Walls.KIND_ROCK:
+				rock = c0 + d0
+		if floor_at == Walls.NO_CELL and dist[c0] > 4 and dg.get_value(WorldData.Layer.PLACEABLE, c0) == WorldData.PLACEABLE_NONE \
+				and not Walls.is_wall(dg, c0 + Vector2i(0, 1)):
+			floor_at = c0
+	var quiet: Array[EditLog.WorldEdit] = [EditLog.WorldEdit.new(WorldData.Layer.WALL, rock, Walls.pack(Walls.KIND_ROCK, 1)),
+		EditLog.WorldEdit.new(WorldData.Layer.WALL, floor_at, Walls.pack(Walls.KIND_DOOR, 0)),
+		EditLog.WorldEdit.new(WorldData.Layer.WALL, floor_at, Walls.pack(Walls.KIND_DOOR_OPEN, 0)),
+		EditLog.WorldEdit.new(WorldData.Layer.WALL, floor_at, 0)]
+	for e0: EditLog.WorldEdit in quiet:
+		Rig.put(dg, [e0] as Array[EditLog.WorldEdit])
+		a.step(1)
+		arena.deep_cells()
+	check(arena.stat("terrain_synced") == walked and arena.spawn_cells == before,
+		"a crack, a door put up, opened and taken down: the spawn tiles not worked out again (%d walks)" % (arena.stat("terrain_synced") - walked))
+	check_eq(arena.stat("deep_built"), deep_walked, "nor the deep tiles")
+	Rig.put(dg, [EditLog.WorldEdit.new(WorldData.Layer.WALL, rock, Walls.pack(Walls.KIND_ROCK, 0))] as Array[EditLog.WorldEdit])
 	var mined: Array[EditLog.WorldEdit] = []
 	for c: Vector2i in dist:
 		if dist[c] < Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES + 6:
@@ -1056,6 +1084,10 @@ func _check_mined_spawns() -> void:
 	Rig.put(dg, mined)
 	a.step(1)
 	check(mined.size() >= 10, "%d rock walls mined next to the far floor" % mined.size())
+	check_eq(arena.stat("terrain_synced"), walked + 1, "the rocks broken: worked out again, once")
+	arena.deep_cells()
+	arena.deep_cells()
+	check_eq(arena.stat("deep_built"), deep_walked + 1, "and the deep tiles, once")
 	var fresh: Array[Vector2i] = Arena.dungeon_spawn_cells(dg)
 	check(arena.spawn_cells == fresh, "the live arena's spawn tiles are worked out on the mined map (%d, fresh %d)" % [arena.spawn_cells.size(),
 		fresh.size()])
@@ -1080,6 +1112,97 @@ func _check_mined_spawns() -> void:
 	check_eq(differing(b.capture(), a.capture()), PackedStringArray(), "every section the same after the spawns (ARN1 too)")
 	pa.free()
 	pb.free()
+
+
+## Audit 1211 #36/#60: the dungeon's spawn tiles and its deep tiles are worked out again only when the terrain they read changed (a rock or
+## bedrock wall's coming or going, a placeable), no longer on every change of the WALL byte (a crack's hits, a built wall, a door). Over many
+## random edits of every kind on both dungeons, after each sync, they are what the rule works out from scratch on the map as it is.
+func _check_spawn_tiles_follow_terrain() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 1211
+	for d: WorldData in [DungeonGen.generate(SEED), DungeonGen.generate2(SEED)] as Array[WorldData]:
+		var arena: Arena = Arena.new()
+		arena.setup(d, SEED)
+		var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+		var near: Array[Vector2i] = []
+		for c: Vector2i in dist:
+			for dd: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+				if d.in_bounds(c + dd) and c.x + dd.x > 1 and c.y + dd.y > 1 and c.x + dd.x < d.size.x - 2 and c.y + dd.y < d.size.y - 2:
+					near.append(c + dd)
+		var kinds: Dictionary[String, int] = {}
+		var wrong: int = 0
+		var deep_wrong: int = 0
+		var walked: int = arena.stat("terrain_synced")
+		for i: int in 160:
+			var op: int = [0, 0, 0, 1, 2, 3, 4, 5][rng.randi_range(0, 7)]
+			var what: String = ["crack", "break", "rock back", "built", "placeable", "nothing"][op]
+			var e: EditLog.WorldEdit = null
+			for t: int in 40:
+				if op == 5:
+					break
+				var c2: Vector2i = near[rng.randi_range(0, near.size() - 1)]
+				var was: int = d.get_value(WorldData.Layer.WALL, c2)
+				var place: int = d.get_value(WorldData.Layer.PLACEABLE, c2)
+				if op == 0 and Walls.is_natural(d, c2):
+					e = EditLog.WorldEdit.new(WorldData.Layer.WALL, c2, Walls.pack(was & Walls.KIND_MASK, rng.randi_range(1, 5)))
+				elif op == 1 and Walls.kind_at(d, c2) == Walls.KIND_ROCK:
+					e = EditLog.WorldEdit.new(WorldData.Layer.WALL, c2, 0)
+				elif op == 2 and was == 0 and place == WorldData.PLACEABLE_NONE:
+					e = EditLog.WorldEdit.new(WorldData.Layer.WALL, c2, Walls.pack(Walls.KIND_ROCK, 0))
+				elif op == 3 and not Walls.is_natural(d, c2):
+					var built: Array[int] = [Walls.KIND_STONE, Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN, Walls.KIND_NONE]
+					e = EditLog.WorldEdit.new(WorldData.Layer.WALL, c2, Walls.pack(built[rng.randi_range(0, 3)], 0))
+				elif op == 4 and not Walls.is_wall(d, c2) and (place == WorldData.PLACEABLE_NONE or Arena.PLAYER_PLACED.has(place)
+						or place == WorldData.PLACEABLE_WALL_TORCH):
+					var placed: Array[int] = [WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_NONE]
+					e = EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c2, placed[rng.randi_range(0, 2)])
+				if e != null:
+					break
+			if e != null:
+				EditLog.apply_to_data(d, e)
+				var had: int = kinds.get(what, 0)
+				kinds[what] = had + 1
+			arena.sync_world()
+			if i % 4 == 3:
+				wrong += 0 if arena.spawn_cells == Arena.dungeon_spawn_cells(d) else 1
+				var deep: Dictionary[Vector2i, bool] = {}
+				var now: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+				for c3: Vector2i in now:
+					if now[c3] >= Config.HERETIC_ELITE_DEEP_TILES:
+						deep[c3] = true
+				deep_wrong += 0 if arena.deep_cells() == deep else 1
+		note("map %d: %s, %d walks of the spawn tiles" % [d.map_id, kinds, arena.stat("terrain_synced") - walked])
+		var cracks: int = kinds.get("crack", 0)
+		var breaks: int = kinds.get("break", 0)
+		var builds: int = kinds.get("built", 0)
+		check(wrong == 0 and deep_wrong == 0 and cracks > 10 and breaks > 3 and builds > 3,
+			"map %d: over %s, the spawn and deep tiles = the rule from scratch (%d / %d differ; %d walks)" % [d.map_id, kinds, wrong, deep_wrong,
+			arena.stat("terrain_synced") - walked])
+		# Audit 1211 review: the placeables half of the terrain (terrain_key): a blocking placeable no player put down (a broken shrine) on a
+		# spawn tile and taken away again. The random edits above put only a torch or a station down (not terrain).
+		var spot: Vector2i = Walls.NO_CELL
+		for c4: Vector2i in arena.spawn_cells:
+			if d.get_value(WorldData.Layer.PLACEABLE, c4) == WorldData.PLACEABLE_NONE:
+				spot = c4
+				break
+		var follows: Array[bool] = []
+		for v: int in [WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_NONE]:
+			EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot, v))
+			arena.sync_world()
+			follows.append(arena.spawn_cells == Arena.dungeon_spawn_cells(d) and arena.deep_cells() == _deep_from_scratch(d)
+				and arena.spawn_cells.has(spot) == (v == WorldData.PLACEABLE_NONE))
+		check(spot != Walls.NO_CELL and follows.size() == 2 and not follows.has(false),
+			"map %d: a broken shrine put on spawn tile %s and taken away: the spawn and deep tiles follow (%s)" % [d.map_id, spot, follows])
+
+
+## The dungeon's deep tiles worked out from scratch (Arena.deep_cells' rule).
+static func _deep_from_scratch(d: WorldData) -> Dictionary[Vector2i, bool]:
+	var deep: Dictionary[Vector2i, bool] = {}
+	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	for c: Vector2i in dist:
+		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
+			deep[c] = true
+	return deep
 
 
 ## M13 review: tuning a PROVISIONAL value (README 임시값) must not lock a world out. A file as a build with other values would write it: a
