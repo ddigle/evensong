@@ -110,6 +110,10 @@ func _check_words() -> void:
 	for row: Array in GameSettings.ACTIONS:
 		labels[row[0]] = row[1]
 	check_eq(labels[&"collection"], CollectionPanel.TITLE, "the collection's key")
+	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
+	for piece: StringName in Building.PIECES:
+		check(NamesKo.item_note(piece).contains("제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
+			"%s's card says the cost outside the light: %s" % [piece, NamesKo.item_note(piece)])
 	check(NamesKo.item_note(&"stone_wall").ends_with("%s: %s" % [GameSettings.action_label(&"demolish"), labels[&"demolish"]])
 		and NamesKo.refusal(Building.WHY_NOT_BUILT).begins_with(labels[&"demolish"]), "the key that takes a piece down")
 	var wood: Crafting.Ingredient = Crafting.Ingredient.new(&"planks", 1)
