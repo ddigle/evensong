@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_lifted(main, p)
 	_check_entrance2(main)
 	_check_boss(main)
+	_check_daylight(main)
 	main.net.client = null
 	main.net.role = role
 	return failures
@@ -97,3 +98,25 @@ func _check_boss(main: Main) -> void:
 	main.world.data.progress.defeat_boss()
 	main._say_saint_fell()
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.BOSS_FELL]), "the leader's death (the world message's flag): said")
+
+
+## start-7, night-8: a session's evening and morning say what they mean (since 2-4a a client runs the host's hour from its world message, and
+## the session branch shows it: _show_daylight). Already so; pinned here.
+func _check_daylight(main: Main) -> void:
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	main.net.client.hour = NetProtocol.WorldState.new()
+	main.day_clock.set_ticks(dusk - 1)
+	_session_tick(main)
+	_clear_notes(main)
+	main.day_clock.set_ticks(dusk)
+	_session_tick(main)
+	check(main.hud._note_texts.has(NamesKo.DUSK_FIRST) or main.hud._note_texts.has(NamesKo.DUSK), "the evening is said (%s)" %
+		[main.hud._note_texts])
+	main.day_clock.set_ticks(DayClock.cycle() - 1)
+	_session_tick(main)
+	_clear_notes(main)
+	main.day_clock.set_ticks(0)
+	_session_tick(main)
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
+	main.net.client.hour = null
+
