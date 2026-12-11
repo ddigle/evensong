@@ -315,13 +315,13 @@ RUN_E = {
 # front and back: body dy, head nod, tail dy, the four hooves' px off the ground (near left, near right, far left, far right) and how far the
 # near ones spread. From the front the fore legs fold, reach and land; from behind the hind ones push, trail and fold under.
 # South's last frame sinks halfway and keeps the legs in (2026-12-11): it was frame 0 again from the front (only the hidden far legs
-# differed), so the loop stood still for two frames.
+# differed), so the loop stood still for two frames. The fox (body dy only 1 px there) also crouches 1 px deeper in frame 0.
 RUN_F = {
     "big": {"south": [(2, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [4, 4, 0, 0], 0), (-2, 0, 0, [5, 5, 1, 1], 0), (-2, 1, 0, [3, 2, 5, 5], 0),
                       (0, 1, 0, [0, 0, 5, 5], 0), (1, 0, 0, [0, 0, 3, 3], 0)],
             "north": [(2, 0, 0, [0, 0, 2, 2], 1), (0, 0, 0, [0, 0, 4, 4], 0), (-2, 0, 0, [1, 2, 5, 5], 0), (-2, 1, 0, [5, 5, 2, 2], 0),
                       (0, 1, 0, [4, 4, 0, 0], 0), (2, 0, 0, [1, 1, 0, 0], 1)]},
-    "fox": {"south": [(1, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
+    "fox": {"south": [(2, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
                       (0, 0, 0, [0, 0, 2, 2], 0), (1, 0, 0, [0, 0, 1, 1], 0)],
             "north": [(1, 0, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 2, 2], 0), (-2, 0, 1, [1, 2, 2, 2], 0), (-2, 1, 1, [3, 3, 1, 1], 0),
                       (0, 0, 0, [3, 3, 0, 0], 0), (1, 0, 0, [1, 1, 0, 0], 1)]},
