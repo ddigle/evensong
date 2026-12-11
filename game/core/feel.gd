@@ -154,14 +154,18 @@ static func by_pulse(p: Player, poison: bool) -> bool:
 
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
-## miner's swing hits a whole patch of walls at once: the first one shows it).
+## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the new set's is the hurt spark's half size
+## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side.
 static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	if not shown(host) or _live._chip_frame == Engine.get_process_frames():
 		return
 	_live._chip_frame = Engine.get_process_frames()
 	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
 	_live._count(&"chip")
-	_live._spark(at, CHIP_WOOD if wood else CHIP_STONE)
+	if ArtStyle.fable:
+		_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
+	else:
+		_live._spark(at, CHIP_WOOD if wood else CHIP_STONE)
 	var me: Player = local_player()
 	if me != null and me.landed_within(Config.OWN_HIT_TICKS) \
 			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:
@@ -200,6 +204,14 @@ func _room() -> bool:
 		_spawned = 0
 	_spawned += 1
 	return _spawned <= Config.FEEL_SPAWNS_PER_FRAME
+
+
+## HURT_SIDE_PX to the side of x `x` away from player `p` (null, or standing square on that x: either side).
+func _side_away(p: Player, x: float) -> float:
+	var off: float = p.sim_position.x - x if p != null else 0.0
+	if absf(off) < 1.0:
+		return HURT_SIDE_PX if _rng.randi() % 2 == 0 else -HURT_SIDE_PX
+	return -signf(off) * HURT_SIDE_PX
 
 
 func _scatter() -> Vector2:

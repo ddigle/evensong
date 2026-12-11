@@ -52,6 +52,10 @@ const SIGN_GOLD: Color = Color8(0xf4, 0xc9, 0x5d)
 const SIGN_BONE: Color = Color8(0xef, 0xe3, 0xc6)
 ## 2-3 IMPL: the shield's and the heal's pictures sit centred this far over the feet (the body's middle; an elite's ×ELITE_SCALE).
 const FX_LIFT_PX: float = 12.0
+## Playtest p2-dungeon2-3: a root the saint calls rises on a player's feet (a scatter pool is centred on him) and tied with him in the y-sort,
+## drawn over him whole. A root's node sorts this far above its feet (its picture and the old set's roots sign moved back down onto them), so a
+## player standing on them draws in front. PROVISIONAL (by eye, the verifier's "about 4"): one a few px farther north is behind it as before.
+const ROOT_SORT_UP_PX: float = 4.0
 ## IMPL: HP bar size and place (above the head, the frame top is 32 px above the feet).
 const BAR_SIZE: Vector2i = Vector2i(14, 2)
 const BAR_Y: int = -34
@@ -185,9 +189,11 @@ func show_sim(h: HereticSim) -> void:
 	_snd_hp = h.hp
 	_snd_alive = h.alive()
 	_snd_poisoned = h.poisoned()
-	rig.position = Feel.jitter(_hitstop)
+	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
+	rig.position = Feel.jitter(_hitstop) + sort_up
+	kind_sign.position = sort_up
 	_hitstop = maxi(_hitstop - 1, 0)
-	position = h.pos.round()
+	position = h.pos.round() - sort_up
 	var shown: Array = old_pose(h)
 	anim = shown[0]
 	frame = shown[1]
