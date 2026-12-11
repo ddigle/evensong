@@ -174,7 +174,10 @@ class Probe:
 		var bufs: int = 0
 		for id: int in arenas:
 			var a: Arena = arenas[id]
-			heretics.append("%d" % a.heretics.size())
+			var elites: int = 0
+			for h: HereticSim in a.heretics:
+				elites += 1 if h.elite else 0
+			heretics.append("%d" % a.heretics.size() + ("e%d" % elites if elites > 0 else ""))
 			fx += a.shots.size() + a.flasks.size() + a.splashes.size() + a.bursts.size() + a.strikes.size() + a.zones.size() \
 				+ a.fires.size() + a.pools.size() + a.bolts.size() + a.spits.size() + a.bombs.size()
 			bufs += a.shot_events.size() + a.hits.size() + a.drops_due.size()
