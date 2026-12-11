@@ -5,6 +5,7 @@ extends "res://tests/test_net_combat.gd"
 ##     joiner after its welcome, to the others before its joined), so every machine says who came in and who left (NetSession.room_changed)
 ##     with its name, and the pause menu lists the room (together-7)
 ##   - where a client's death bag fell goes to it as it dies (the stash: night-6's dead screen line and respawn note)
+##   - every member starts with its class weapon in hand (start-1), on the host and on its owner's machine
 ##   - a friend's HP and its going down reach a client in the state batches (together-1, together-2: already so; pinned here)
 ## The codecs' edges are here too (their garbage: tests/test_net.gd).
 
@@ -100,6 +101,12 @@ func _check_names() -> void:
 	var bob_heard: PackedStringArray = _listen(bob.s)
 	_tick(r, 2)
 	check(bob.s.active, "bob is in")
+	# start-1: every member starts with its class weapon in hand, the host's own too; the owner has the selection (its inventory message).
+	for row: Array in [["the host's own", r.s.local.player], ["the host's bob", hm(r, bob).player], ["bob's own", bob.s.local.player]]:
+		var who: Player = row[1]
+		var held: ItemStack = who.inventory.stack_at(who.inventory.selected)
+		check(who.inventory.selected == Config.START_WEAPON_SLOT and held != null and held.id == Combat.class_weapon(who.class_id()),
+			"start-1: %s holds its class weapon (slot %d: %s)" % [row[0], who.inventory.selected, held.id if held != null else &"-"])
 	check_eq(bob.s.names, {0: "hostc", 1: "bob"} as Dictionary[int, String], "bob has everyone's names, his own too")
 	var cara: Client = _join_named(r, 102, "cleric", "")
 	var cara_heard: PackedStringArray = _listen(cara.s)
