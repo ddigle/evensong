@@ -2446,6 +2446,7 @@ func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
 	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
 	var bad: Array[Vector2i] = []
 	bodies.append(feet)
+	bodies.append_array(BossFight.feet_on(d))  # a living leader's tiles are red too (place_refusal reads it off the map, audit 2)
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			var t: Vector2i = Vector2i(x, y)
