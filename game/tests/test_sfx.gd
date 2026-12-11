@@ -50,7 +50,7 @@ func run() -> Array[String]:
 
 ## soak-1211: a game that quits while sounds play leaves nothing behind (tests/fixtures/sfx_exit.gd in a child process, EXIT_RUNS times:
 ## before Sfx stopped its voices and let the audio thread take them on the way out, about half of such runs printed "resources still in use at
-## exit").
+## exit"). That line comes after the engine closed its --log-file, so the child's console output (both pipes) is read, not a log file.
 const EXIT_RUNS: int = 6
 const EXIT_DEADLINE_MSEC: int = 30000
 
@@ -58,25 +58,41 @@ const EXIT_DEADLINE_MSEC: int = 30000
 func _check_exit() -> void:
 	var clean: int = 0
 	for i: int in EXIT_RUNS:
-		var log_path: String = ProjectSettings.globalize_path("user://sfx_exit_%d_%d.log" % [OS.get_process_id(), i])
-		var pid: int = OS.create_process(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"),
-			"--log-file", log_path, "--script", "res://tests/fixtures/sfx_exit.gd"], false)
-		if not check(pid > 0, "sfx exit child %d started" % i):
+		var child: Dictionary = OS.execute_with_pipe(OS.get_executable_path(), ["--headless", "--path",
+			ProjectSettings.globalize_path("res://"), "--script", "res://tests/fixtures/sfx_exit.gd"], false)
+		if not check(not child.is_empty(), "sfx exit child %d started" % i):
 			return
+		var pid: int = child["pid"]
+		var out: FileAccess = child["stdio"]
+		var err: FileAccess = child["stderr"]
+		var text: String = ""
 		var deadline: int = Time.get_ticks_msec() + EXIT_DEADLINE_MSEC
 		while OS.is_process_running(pid) and Time.get_ticks_msec() < deadline:
+			text += _drain(out) + _drain(err)
 			await tree.create_timer(0.05).timeout
 		if OS.is_process_running(pid):
 			OS.kill(pid)
 			fail("sfx exit child %d still running after %d ms" % [i, EXIT_DEADLINE_MSEC])
 			continue
-		var text: String = FileAccess.get_file_as_string(log_path)
-		DirAccess.remove_absolute(log_path)
+		text += _drain(out) + _drain(err)
+		out.close()
+		err.close()
 		check(text.contains("EVENSONG_SFX_EXIT quit"), "sfx exit child %d quit while its sounds played" % i)
 		if check(not text.contains("still in use") and not text.contains("leaked at exit"),
 				"sfx exit child %d: no playback left at exit (%s)" % [i, text.get_slice("WARNING:", 1).strip_edges().left(120)]):
 			clean += 1
 	note("sound exit: %d of %d children quit clean" % [clean, EXIT_RUNS])
+
+
+## What a child's pipe holds now (it does not wait for more).
+static func _drain(pipe: FileAccess) -> String:
+	var bytes: PackedByteArray = PackedByteArray()
+	while true:
+		var part: PackedByteArray = pipe.get_buffer(4096)
+		if part.is_empty():
+			break
+		bytes.append_array(part)
+	return bytes.get_string_from_utf8()
 
 
 ## The tour applies the saved settings (this person's volume, keys, picture set): back to what every game started by flags has, for the rest
