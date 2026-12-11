@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
+	_check_stop()
 	_check_choice()
 	_check_ward()
 	_check_cap()
@@ -362,6 +363,33 @@ func _check_slam() -> void:
 	p.sim_position = B.near_home(a, Vector2(0, 60))
 	B.run_world(a, party, 40)
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## Quality 12-11: walking up to a melee player who stands still it stops inside every melee weapon's reach (the shortest: the pickaxe's and the
+## sickle's, with its melee_bonus_px), so his swing lands; the slam still starts within its own trigger (44 px), farther out.
+func _check_stop() -> void:
+	var shortest: float = INF
+	for weapon: StringName in Config.WEAPON_ATTACKS:
+		var row: Array = Config.WEAPON_ATTACKS[weapon]
+		var kind: int = row[0]
+		var reach: float = row[2]
+		if kind == Combat.Kind.MELEE:
+			shortest = minf(shortest, reach)
+	for side: Vector2 in [Vector2(0, 70), Vector2(0, -70), Vector2(70, 0)]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, "herbalist", B.near_home(a, side))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999  # it only walks
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var dir: Vector2 = (a.boss.sim.pos - p.sim_position).normalized()
+		var sickle: Array = Config.WEAPON_ATTACKS[&"sickle"]
+		var sickle_reach: float = sickle[2]
+		var sickle_arc: float = sickle[3]
+		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
+			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
+		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
 
 
 ## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.
@@ -1069,6 +1097,7 @@ func _check_view() -> void:
 		B.run_world(a, party, BossFight.FLASH_TICKS)
 		v.sync()
 		check(v.rises.is_empty(), "and is gone")
+		_check_behind(v, a, p)
 		a.boss.hit(99999, p.get_instance_id())
 		B.run_world(a, party, 60)
 		v.sync()
@@ -1076,6 +1105,41 @@ func _check_view() -> void:
 		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
 		v.clear()
 	ArtStyle.fable = was
+	# The leader's figure does the same.
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lhost: Node2D = Node2D.new()
+	var lentities: Node2D = Node2D.new()
+	lhost.add_child(lentities)
+	add_node(lhost)
+	var lv: BossFightView = BossFightView.new()
+	lhost.add_child(lv)
+	lv.setup(l.boss, lentities)
+	_check_behind(lv, l, player(l.data, "paladin", B.near_home(l, Vector2(60, 0))))
+	lv.clear()
+
+
+## Quality 12-11: a player behind the boss's figure (north of its feet, his middle in its box), this machine's or a friend, sees through it
+## (VillageView's fade); in front of it or beside it the figure is whole again.
+func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
+	var friend: Player = player(a.data, "miner", a.boss.sim.pos + Vector2(80, 0))
+	v.entities.add_child(p)
+	v.entities.add_child(friend)
+	p.teleport(a.boss.sim.pos + Vector2(60, 0))
+	for who: Player in [p, friend]:
+		who.teleport(a.boss.sim.pos + Vector2(2, -Config.SAINT_STOP_PX))
+		for t: int in 10:
+			v.sync()
+		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
+			v.boss.name, v.boss.rig.modulate.a])
+		who.teleport(a.boss.sim.pos + Vector2(0, Config.SAINT_STOP_PX))
+		for t: int in 10:
+			v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
+		who.teleport(a.boss.sim.pos + Vector2(40, -10))
+		v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s beside it: whole" % who.class_id())
+	v.entities.remove_child(p)
+	v.entities.remove_child(friend)
 
 
 ## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,
