@@ -831,7 +831,7 @@ func _check_foe_events_codec() -> void:
 	check(not NetProtocol.decode_shots(bytes).ok, "a trailing byte is refused")
 	bytes = NetProtocol.encode_shots(Config.MAP_SURFACE, [_foe(EV.GROUND_END)] as Array[NetProtocol.ShotEvent])
 	bytes[2] = EV.size()
-	check(not NetProtocol.decode_shots(bytes).ok, "an unknown kind (23) is refused")
+	check(not NetProtocol.decode_shots(bytes).ok, "an unknown kind (%d) is refused" % EV.size())
 	# Out of range.
 	check(not _foe_ok(_foe(EV.FOE_BOLT, NetProtocol.FoeShot.size())), "a shot that is neither a bolt nor a spit is refused")
 	check(not _foe_ok(_foe(EV.FOE_BOLT_END, 0, NetProtocol.FOE_BOLT_STOPS.size())), "an unknown end of a bolt is refused")

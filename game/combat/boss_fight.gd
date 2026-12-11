@@ -362,6 +362,8 @@ func site() -> Site:
 		return out
 	out.room = room.room
 	out.home = room.home_tile
+	if saint() and sim != null:
+		out.home = Aim.cell_of(sim.home)  # 2-4c: _free_home may have moved it off a piece built on the room's home tile
 	for p: Pillar in pillars:
 		out.pillars.append(p.tile)
 		out.hits.append(mini(p.hits, Pillar.hits_per_state() * 3))
@@ -446,6 +448,8 @@ func attack_event() -> NetProtocol.ShotEvent:
 	e.angle = b.attack_dir.angle()
 	e.base = b.volley_base
 	e.count = b.volley_dirs.size()
+	if b.attack == BossSim.Attack.CROSS:
+		e.count = NetProtocol.BOSS_CROSS_PLUS if posmod(b.crosses - 1, 2) == 0 else NetProtocol.BOSS_CROSS_X  # 2-4c: _aim_cross counted it
 	return e
 
 

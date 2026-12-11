@@ -231,6 +231,15 @@ extends RefCounted
 ## World message, 2-4a (v18): the "boss defeated" byte is a bit set (bit 0 the leader, bit 1 the saint), then u32 host tick, u32 the surface's
 ##               clock at that tick (DayClock.ticks; bit 31 = it stands still, --time): WORLD_SIZE 16 B. Also sent at each phase change; the client
 ##               runs the clock on from there with the host's ticks.
+## Boss, 2-4c (v20): the boss block and the boss events are read on both dungeons (BossSim.who_on: the leader's map 1, the saint's map 2; still
+##               refused on the surface). The block's 2-bit attack and BOSS_ATTACK's are the attack's place in its map's boss's list + 1
+##               (BossSim.attacks_of: cleave, volley, burn on map 1, scatter, cross, slam on map 2; the leader's bytes are v19's: there the place is
+##               the BossSim.Attack value); decoded they are BossSim.Attack values again. The block's info bit 7 (refused before) = the saint's last
+##               blow was halved by a pool (BossSim.ward_ticks > 0, alive only; refused on map 1 and on a dead boss). Its max HP's bound is its own
+##               boss's (BossSim.hp_cap_of). BOSS_ATTACK's bits 4-7: map 1 a volley's bolts (> 0 for the volley only), map 2 the cross's set
+##               (BOSS_CROSS_PLUS 1 = +, BOSS_CROSS_X 2 = x; 0 for the scatter and the slam). CIRCLE carries the scatter's circles too (each leaves a
+##               corruption pool on map 2: that follows from the map). 23 = RISE: a root comes out of a pool at the saint's call (u32 tick, f32 x,
+##               f32 y: 13 B; map 2 only). The second dungeon's snapshot carries the saint's site (net/world_snapshot.gd, `wire`); a world file never.
 
 ## 2: facing left the input frames (the host derives it); late join gets the world as a snapshot.
 ## 3 (M2b): frames carry the look and requests, states the body action and held item, inventories,
@@ -289,7 +298,10 @@ extends RefCounted
 ## byte in the player info and the style message (new RPC `_rpc_style` client -> host; it sorts after `_rpc_refused`, so `_rpc_hello` (6) and
 ## `_rpc_refused` (13) keep their numbers). All eight kinds are read on every map; the maps stay two until v19, the boss the leader until v20.
 ## 19 (2-4b): the second dungeon in sessions: map id 2 is valid wherever a map byte stands (Config.MAP_COUNT 3). No message changed.
-const VERSION: int = 19
+## 20 (2-4c): the corrupted saint in sessions: the boss block and BOSS_ATTACK on both dungeons with the attack as its place in that map's boss's
+## list (BossSim.attacks_of: a v19 peer would read the saint's as the leader's), the block's warded bit, BOSS_ATTACK's cross count, the event RISE
+## (23) and the saint's site in the second dungeon's snapshot (the file comment below "Boss, 2-4c"). No new RPC.
+const VERSION: int = 20
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -441,6 +453,12 @@ const BOSS_MARK_TAUNTED: int = 0x10
 const BOSS_MARK_POISONED: int = 0x20
 const BOSS_MARK_EXPOSED: int = 0x40
 const BOSS_MARKS: int = BOSS_MARK_STUNNED | BOSS_MARK_SLOWED | BOSS_MARK_TAUNTED | BOSS_MARK_POISONED | BOSS_MARK_EXPOSED
+## 2-4c (v20): the block's info bit 7: the saint's last blow was halved (not one of BOSS_MARKS: a dead boss's marks are refused apart).
+const BOSS_MARK_WARDED: int = 0x80
+## 2-4c: BOSS_ATTACK's count for the saint's cross: its + and its x.
+const BOSS_CROSS_PLUS: int = 1
+const BOSS_CROSS_X: int = 2
+const RISE_SIZE: int = 13
 ## IMPL (named in M6-fix): a thrown event whose landing point is farther than Config.THROW_RANGE_PX + this (px) from
 ## where it left the hand is refused (the host clamps it to the range; the slack takes float rounding).
 const FLASK_RANGE_SLACK_PX: float = 1.0
@@ -868,6 +886,8 @@ class BossState:
 	var taunted: bool = false
 	var poisoned: bool = false
 	var exposed: bool = false
+	## 2-4c: the saint's last blow was halved by a pool (BOSS_MARK_WARDED; the ward ring shows).
+	var warded: bool = false
 
 	func marks() -> int:
 		return (NetProtocol.BOSS_MARK_STUNNED if stunned else 0) | (NetProtocol.BOSS_MARK_SLOWED if slowed else 0) \
@@ -876,7 +896,8 @@ class BossState:
 
 	func same_as(o: BossState) -> bool:
 		return o != null and pos == o.pos and facing == o.facing and walking == o.walking and state == o.state and attack == o.attack \
-			and phase == o.phase and since == o.since and hp == o.hp and hp_max == o.hp_max and flash == o.flash and marks() == o.marks()
+			and phase == o.phase and since == o.since and hp == o.hp and hp_max == o.hp_max and flash == o.flash and marks() == o.marks() \
+			and warded == o.warded
 
 	func describe() -> String:
 		return "%s%s hp=%d/%d phase=%d at %.1f,%.1f" % [BossSim.STATE_NAMES[state], "/" + BossSim.ATTACK_NAMES[attack] if attack != 0 else "",
@@ -904,7 +925,7 @@ class WorldState:
 class ShotEvent:
 	extends RefCounted
 	enum Kind { SPAWN, END, THROW, SPLASH, SKILL_SHOT, BURST, STRIKE, ZONE, ZONE_END, WARD, BOSS_ATTACK, BOSS_STOP, BOLT, BOLT_END, CIRCLE,
-		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE }
+		PILLAR, FOE_BOLT, FOE_BOLT_END, FOE_BOMB, FOE_BOMB_END, GROUND, GROUND_END, ASH_SHRINE, RISE }
 	var kind: int = Kind.SPAWN
 	var id: int = 0
 	## SPAWN: the weapon item, the shooter's slot (255 = none), the aim code. THROW / SPLASH: the potion item;
@@ -931,7 +952,8 @@ class ShotEvent:
 	## M12c (the boss events): BOSS_ATTACK: `sub` the attack, `face` its facing, `pos` where it stands, `angle` its direction, `base` a
 	## volley's middle angle, `count` its bolts; BOSS_STOP: `flags` (BOSS_STOP_*); BOLT: `angle`; BOLT_END: `why` (BOLT_STOPS); CIRCLE:
 	## `radius`, `ticks` its telegraph; PILLAR: `id` the pillar's index, `hits`, `falling` (dust ticks left, -1 = none), `flags` (PILLAR_*).
-	## The angles are the wire's (NetProtocol.wire_angle) once decoded.
+	## The angles are the wire's (NetProtocol.wire_angle) once decoded. 2-4c: `sub` a BossSim.Attack of either boss (the wire sends its place in
+	## its map's list); a cross's `count` its set (BOSS_CROSS_PLUS, BOSS_CROSS_X). RISE: `pos` where the root comes out.
 	var face: int = 0
 	var angle: float = 0.0
 	var base: float = 0.0
@@ -2199,12 +2221,12 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 				out.encode_u16(at + ENEMY_SIZE + 2, spot.y)
 		at += ENEMY_SIZE + e.tail()
 	if boss != null:
-		_put_boss(out, at, boss)  # M12c
+		_put_boss(out, at, boss, map)  # M12c; 2-4c: its attack by its map's list
 	return out
 
 
 ## The batch, or ok = false (size, map, count, a state or field out of range, a NaN, ids twice; M12c: a boss block off the boss's map or
-## out of range; 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a dead one that will burst and is not bloated).
+## out of range (2-4c: on a map without a boss, BossSim.who_on); 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a dead one that will burst and is not bloated).
 static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	var b: EnemyBatch = EnemyBatch.new()
 	if bytes.size() < ENEMY_HEADER:
@@ -2264,10 +2286,9 @@ static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	if bytes.size() != at and bytes.size() != at + BOSS_SIZE:
 		return b
 	if bytes.size() == at + BOSS_SIZE:
-		# M12c: the boss block, only on the boss's map.
-		b.boss = _get_boss(bytes, at)
-		if b.boss == null or b.map != Config.MAP_DUNGEON:
-			b.boss = null
+		# M12c: the boss block, only on the boss's map. 2-4c: on either boss's.
+		b.boss = _get_boss(bytes, at, b.map)
+		if b.boss == null:
 			return b
 	b.ok = true
 	return b
@@ -2308,7 +2329,20 @@ static func boss_of(f: BossFight, tick: int) -> BossState:
 	o.taunted = b.taunted()
 	o.poisoned = b.poisoned()
 	o.exposed = b.exposed()
+	o.warded = b.ward_ticks > 0 and b.alive()  # 2-4c: a dead boss shows no ring (_die clears it too; its marks would be refused)
 	return o
+
+
+## 2-4c: attack `attack` (BossSim.Attack) as the wire sends it on map `map`: its place in the list of the boss there + 1 (BossSim.attacks_of;
+## the leader's are their Attack values). 0 for NONE and for an attack that is not that boss's.
+static func attack_index(map: int, attack: int) -> int:
+	return BossSim.attacks_of(BossSim.who_on(map)).find(attack) + 1
+
+
+## 2-4c: the BossSim.Attack the wire's `index` names on map `map` (NONE for 0, past the list, or a map without a boss).
+static func attack_at(map: int, index: int) -> int:
+	var list: Array[int] = BossSim.attacks_of(BossSim.who_on(map))
+	return list[index - 1] if index >= 1 and index <= list.size() else BossSim.Attack.NONE
 
 
 ## Whether boss `b` rests (no block in its map's batches): asleep, or dead with its death frames played.
@@ -2316,9 +2350,9 @@ static func boss_at_rest(b: BossSim) -> bool:
 	return b.state == BossSim.State.SLEEP or (b.state == BossSim.State.DEAD and b.state_ticks >= boss_death_ticks())
 
 
-static func _put_boss(out: PackedByteArray, at: int, o: BossState) -> void:
+static func _put_boss(out: PackedByteArray, at: int, o: BossState, map: int) -> void:
 	out.encode_u8(at, (o.facing & 3) | (4 if o.walking else 0) | ((o.state & 7) << 3) | (BOSS_FLAG_PHASE2 if o.phase >= 2 else 0))
-	out.encode_u8(at + 1, (o.attack & 3) | (o.marks() & BOSS_MARKS))
+	out.encode_u8(at + 1, (attack_index(map, o.attack) & 3) | (o.marks() & BOSS_MARKS) | (BOSS_MARK_WARDED if o.warded else 0))
 	out.encode_float(at + 2, o.pos.x)
 	out.encode_float(at + 6, o.pos.y)
 	out.encode_u16(at + 10, o.since & 0xFFFF)
@@ -2327,10 +2361,14 @@ static func _put_boss(out: PackedByteArray, at: int, o: BossState) -> void:
 	out.encode_u8(at + 16, clampi(o.flash, 0, 255))
 
 
-## The boss block at `at`, or null (a reserved bit, a state or attack out of range, an attack outside ATTACK, HP above its max or above the
-## most it wakes with (BossSim.hp_for at Config.BOSS players_cap), a living boss at 0 HP, a dead one with HP, marks, a flash or a walk, a
-## start for an untimed state, a flash past Config.BOSS_FLASH_TICKS, a NaN).
-static func _get_boss(bytes: PackedByteArray, at: int) -> BossState:
+## The boss block at `at` on map `map`, or null (a map without a boss, a reserved bit, a state or attack out of range, an attack outside
+## ATTACK, HP above its max or above the most its map's boss wakes with (2-4c: BossSim.hp_cap_of), a living boss at 0 HP, a dead one with HP,
+## marks, a flash or a walk, a start for an untimed state, a flash past Config.BOSS_FLASH_TICKS, a NaN; 2-4c: the warded bit on the leader's
+## map or on a dead boss).
+static func _get_boss(bytes: PackedByteArray, at: int, map: int) -> BossState:
+	var who: StringName = BossSim.who_on(map)
+	if who.is_empty():
+		return null
 	var flags: int = bytes.decode_u8(at)
 	var info: int = bytes.decode_u8(at + 1)
 	var o: BossState = BossState.new()
@@ -2338,7 +2376,8 @@ static func _get_boss(bytes: PackedByteArray, at: int) -> BossState:
 	o.walking = (flags & 4) != 0
 	o.state = (flags >> 3) & 7
 	o.phase = 2 if (flags & BOSS_FLAG_PHASE2) != 0 else 1
-	o.attack = info & 3
+	o.attack = attack_at(map, info & 3)
+	o.warded = (info & BOSS_MARK_WARDED) != 0
 	o.stunned = (info & BOSS_MARK_STUNNED) != 0
 	o.slowed = (info & BOSS_MARK_SLOWED) != 0
 	o.taunted = (info & BOSS_MARK_TAUNTED) != 0
@@ -2350,9 +2389,9 @@ static func _get_boss(bytes: PackedByteArray, at: int) -> BossState:
 	o.hp_max = bytes.decode_u16(at + 14)
 	o.flash = bytes.decode_u8(at + 16)
 	var dead: bool = o.state == BossSim.State.DEAD
-	if (flags & 0x80) != 0 or (info & 0x80) != 0 or o.state >= BossSim.STATE_NAMES.size() \
+	if (flags & 0x80) != 0 or (o.warded and (who != BossSim.SAINT or dead)) or o.state >= BossSim.STATE_NAMES.size() \
 			or (o.attack != BossSim.Attack.NONE) != (o.state == BossSim.State.ATTACK) or o.hp_max < 1 \
-			or o.hp_max > BossSim.hp_for(BossSim.num_i("players_cap")) or o.hp > o.hp_max or (o.hp == 0) != dead \
+			or o.hp_max > BossSim.hp_cap_of(who) or o.hp > o.hp_max or (o.hp == 0) != dead \
 			or (dead and (o.marks() != 0 or o.flash != 0 or o.walking)) or o.flash > Config.BOSS_FLASH_TICKS \
 			or (o.since != 0 and o.state != BossSim.State.ATTACK and not dead) or not (is_finite(o.pos.x) and is_finite(o.pos.y)):
 		return null
@@ -2456,8 +2495,8 @@ static func encode_shots(map: int, events: Array[ShotEvent]) -> PackedByteArray:
 			out.encode_u32(at + 3, e.tick)
 			out.encode_u16(at + 7, clampi(e.ticks, 0, 65535))
 			out.encode_u8(at + 9, clampi(e.pct, 0, 255))
-		elif e.kind >= ShotEvent.Kind.BOSS_ATTACK and e.kind <= ShotEvent.Kind.PILLAR:
-			_put_boss_event(out, e)  # M12c
+		elif is_boss_event(e.kind):
+			_put_boss_event(out, e, map)  # M12c; 2-4c: the attack by its map's list, RISE
 		elif is_foe_event(e.kind):
 			_put_foe_event(out, e)  # 2-4a
 		else:
@@ -2608,9 +2647,9 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 					or e.pct <= 0 or e.pct > 100:
 				return s
 			at += WARD_SIZE
-		elif e.kind >= ShotEvent.Kind.BOSS_ATTACK and e.kind <= ShotEvent.Kind.PILLAR:
+		elif is_boss_event(e.kind):
 			var size: int = boss_event_size(e.kind)
-			if at + size > bytes.size() or not _get_boss_event(bytes, at, e):
+			if at + size > bytes.size() or not _get_boss_event(bytes, at, e, s.map):
 				return s
 			at += size  # M12c
 		elif is_foe_event(e.kind):
@@ -2623,6 +2662,20 @@ static func decode_shots(bytes: PackedByteArray) -> ShotEvents:
 		s.events.append(e)
 	s.ok = at == bytes.size()
 	return s
+
+
+## M12c: whether event kind `kind` is the boss fight's (BOSS_ATTACK to PILLAR; 2-4c: and RISE).
+static func is_boss_event(kind: int) -> bool:
+	return (kind >= ShotEvent.Kind.BOSS_ATTACK and kind <= ShotEvent.Kind.PILLAR) or kind == ShotEvent.Kind.RISE
+
+
+## 2-4c: a root rising out of a pool at the saint's call at host tick `tick` at `pos` (its feet), as the wire sends it.
+static func rise_event(tick: int, pos: Vector2) -> ShotEvent:
+	var e: ShotEvent = ShotEvent.new()
+	e.kind = ShotEvent.Kind.RISE
+	e.tick = tick
+	e.pos = pos
+	return e
 
 
 ## M12c: the bytes of a boss event of kind `kind` (its kind byte included).
@@ -2640,17 +2693,20 @@ static func boss_event_size(kind: int) -> int:
 			return CIRCLE_SIZE
 		ShotEvent.Kind.PILLAR:
 			return PILLAR_SIZE
+		ShotEvent.Kind.RISE:
+			return RISE_SIZE
 	return 0
 
 
-static func _put_boss_event(out: PackedByteArray, e: ShotEvent) -> void:
+## `map`: the map the message is for (2-4c: BOSS_ATTACK's attack goes as its place in that map's boss's list, attack_index).
+static func _put_boss_event(out: PackedByteArray, e: ShotEvent, map: int) -> void:
 	var at: int = out.size()
 	out.resize(at + boss_event_size(e.kind))
 	out.encode_u8(at, e.kind)
 	match e.kind:
 		ShotEvent.Kind.BOSS_ATTACK:
 			out.encode_u32(at + 1, e.tick)
-			out.encode_u8(at + 5, (e.sub & 3) | ((e.face & 3) << 2) | (clampi(e.count, 0, 15) << 4))
+			out.encode_u8(at + 5, (attack_index(map, e.sub) & 3) | ((e.face & 3) << 2) | (clampi(e.count, 0, 15) << 4))
 			out.encode_float(at + 6, e.pos.x)
 			out.encode_float(at + 10, e.pos.y)
 			out.encode_u16(at + 14, angle_code(e.angle))
@@ -2683,24 +2739,31 @@ static func _put_boss_event(out: PackedByteArray, e: ShotEvent) -> void:
 			out.encode_u8(at + 6, clampi(e.hits, 0, 255))
 			out.encode_u8(at + 7, PILLAR_NOT_FALLING if e.falling < 0 else clampi(e.falling, 0, 254))
 			out.encode_u8(at + 8, e.flags & 0xFF)
+		ShotEvent.Kind.RISE:
+			out.encode_u32(at + 1, e.tick)
+			out.encode_float(at + 5, e.pos.x)
+			out.encode_float(at + 9, e.pos.y)
 
 
-## M12c: the boss event at `at` into `e` (its kind set): false when it is out of range (an attack 0 or a volley without bolts or another
-## attack with some, a stop naming nothing, a bolt's why, a circle of radius or telegraph 0, a pillar past PILLARS_MAX, hits past the broken
-## state's, dust past the telegraph, rubble that is not broken, players hit without a landing, a NaN).
-static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent) -> bool:
+## M12c: the boss event at `at` on map `map` into `e` (its kind set): false when it is out of range (an attack 0 or a volley without bolts or
+## another attack with some, a stop naming nothing, a bolt's why, a circle of radius or telegraph 0, a pillar past PILLARS_MAX, hits past the
+## broken state's, dust past the telegraph, rubble that is not broken, players hit without a landing, a NaN; 2-4c: an attack on a map without a
+## boss, a cross's count that is neither BOSS_CROSS_PLUS nor BOSS_CROSS_X or a count on the scatter or the slam, a RISE off the second dungeon).
+static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: int) -> bool:
 	match e.kind:
 		ShotEvent.Kind.BOSS_ATTACK:
 			e.tick = bytes.decode_u32(at + 1)
 			var bits: int = bytes.decode_u8(at + 5)
-			e.sub = bits & 3
+			e.sub = attack_at(map, bits & 3)
 			e.face = (bits >> 2) & 3
 			e.count = bits >> 4
 			e.pos = Vector2(bytes.decode_float(at + 6), bytes.decode_float(at + 10))
 			e.angle = wire_angle(bytes.decode_u16(at + 14))
 			e.base = wire_angle(bytes.decode_u16(at + 16))
-			return e.sub != BossSim.Attack.NONE and (e.count > 0) == (e.sub == BossSim.Attack.VOLLEY) \
-				and is_finite(e.pos.x) and is_finite(e.pos.y)
+			var count_ok: bool = (e.count > 0) == (e.sub == BossSim.Attack.VOLLEY)
+			if BossSim.who_on(map) == BossSim.SAINT:
+				count_ok = e.count == 0 if e.sub != BossSim.Attack.CROSS else (e.count == BOSS_CROSS_PLUS or e.count == BOSS_CROSS_X)
+			return e.sub != BossSim.Attack.NONE and count_ok and is_finite(e.pos.x) and is_finite(e.pos.y)
 		ShotEvent.Kind.BOSS_STOP:
 			e.tick = bytes.decode_u32(at + 1)
 			e.flags = bytes.decode_u8(at + 5)
@@ -2737,6 +2800,10 @@ static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent) -> bo
 				and (not fallen or (e.hits == broken and e.falling < 0)) and (e.falling < 0 or e.hits == broken) \
 				and ((e.flags & PILLAR_LANDED) != 0 or (e.flags & (PILLAR_BOSS | (PILLAR_PLAYERS_MAX << PILLAR_PLAYERS_SHIFT))) == 0) \
 				and ((e.flags & PILLAR_LANDED) == 0 or fallen)
+		ShotEvent.Kind.RISE:
+			e.tick = bytes.decode_u32(at + 1)
+			e.pos = Vector2(bytes.decode_float(at + 5), bytes.decode_float(at + 9))
+			return map == Config.MAP_DUNGEON2 and is_finite(e.pos.x) and is_finite(e.pos.y)
 	return false
 
 
