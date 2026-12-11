@@ -365,6 +365,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	lines.append_array(prayer)
 	for text: String in lines:
@@ -444,6 +445,19 @@ func _check_hud() -> void:
 	p.inventory.add(&"log", 5)
 	p.inventory.select(0)
 	check(hud.card_now() == null, "no card while nothing is open")
+	# playtest2 dungeon2-q6: the leader's relic says where its bench is made (the anvil), under the goal (the goal the newest line).
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._watch_relics({}, {Config.BOSS_RELIC: 1})
+	check(hud._note_texts.size() == 2 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and hud._note_texts[1].contains(NamesKo.item(Crafting.ANVIL)), "the leader's relic: the goal, then where its bench is made (%s)" % [
+		hud._note_texts])
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone (the bench stands by then)")
+	hud._note_texts.clear()
+	hud._note_until.clear()
 	hud.set_open(true)
 	hud.hover_at(Vector2(-99, -99))
 	check_eq(hud.card_now().title, NamesKo.item(&"potion_healing", ItemDB.Grade.FINE), "the card tells of the stack in hand")
@@ -594,10 +608,11 @@ func _check_notes(hud: Hud) -> void:
 	check(hud._note_texts.is_empty(), "a relic in a bag seen first is not news: %s" % ", ".join(hud._note_texts))
 	bag.add(Config.BOSS_RELIC, 1)
 	hud._text_key()
-	check(hud._note_texts.size() == 1 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+	check(hud._note_texts.size() == 2 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and hud._note_texts[1] == NamesKo.RELIC_BENCH_HOW[Config.BOSS_RELIC]
 		and hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the leader's relic got: what it is for (%s)" % ", ".join(hud._note_texts))
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "said once")
+	check_eq(hud._note_texts.size(), 2, "said once")
 	# Review: put in a chest and taken back (or picked up from the death bag), it is not news again.
 	var slot: int = -1
 	for i: int in bag.size():
@@ -607,7 +622,7 @@ func _check_notes(hud: Hud) -> void:
 	hud._text_key()
 	bag.add(Config.BOSS_RELIC, 1)
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "a relic taken out and back is said once")
+	check_eq(hud._note_texts.size(), 2, "a relic taken out and back is said once")
 	var fresh: Inventory = Inventory.new()
 	hud.bind(fresh)
 	hud._text_key()
@@ -615,7 +630,7 @@ func _check_notes(hud: Hud) -> void:
 	fresh.add(&"log", 3)
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "an empty bag's first things (a client's character) are not news")
+	check_eq(hud._note_texts.size(), 2, "an empty bag's first things (a client's character) are not news")
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
 	check_eq(hud._note_texts[0], NamesKo.RELIC_GOT[Config.SAINT_RELIC], "then the saint's relic got is")

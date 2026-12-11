@@ -518,6 +518,8 @@ func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringNa
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
 			_relic_told[id] = true
+			if NamesKo.RELIC_BENCH_HOW.has(id):
+				note(NamesKo.RELIC_BENCH_HOW[id], Config.NOTE_GOAL_MS)  # playtest2 dungeon2-q6: under the goal (the newest first)
 			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
 
 
