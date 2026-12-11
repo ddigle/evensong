@@ -86,6 +86,7 @@ func _session_bazaar() -> void:
 	var bag_at: String = died.get_slice(" bag=", 1).get_slice(" ", 0)
 	check(_log_has(c2, " stash map=0 at=" + bag_at) and _log_has(c2, "EVENSONG_DEATH bag told map=0 at=" + bag_at),
 		"bazaar/c2: told where its bag fell (%s)" % bag_at)
+	check(_log_has(c2, "EVENSONG_DEATH bag said map=0 at=" + bag_at), "bazaar/c2: up again, it said where the bag lies")
 	var bag_line: String = _line_with(lines, "host edit drop+")
 	check(bag_line.contains(" money x51 "), "bazaar: the bag holds 51 of c2's 101 money (%s)" % bag_line)
 	check(_line_with(lines, "host pickup slot=%d item=money count=51" % s1).length() > 0,

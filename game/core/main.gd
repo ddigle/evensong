@@ -3930,6 +3930,7 @@ func _watch_respawn() -> void:
 		hud.dead_bag = false
 		if _bag_map >= 0:
 			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
 		_bag_map = -1
 	_life_seen = life
 
