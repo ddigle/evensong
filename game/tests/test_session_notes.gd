@@ -143,6 +143,26 @@ func _check_room(main: Main, p: Player) -> void:
 	check(main.pause_menu._room.visible and main.pause_menu._room.text.contains(NamesKo.room_line("fern", p.class_id(), true)),
 		"the pause menu lists the room ('%s')" % main.pause_menu._room.text)
 	main.pause_menu.close()
+	# A full room of the longest names still fits the screen, the host's addresses under it too.
+	var classes: PackedStringArray = ["paladin", "miner", "archer", "cleric", "herbalist", "paladin", "miner", "archer", "cleric"]
+	for slot: int in Config.MAX_PLAYERS:
+		var o: NetMember = me if slot == 0 else NetMember.new()
+		o.slot = slot
+		o.class_id = classes[slot]
+		main.net.members[slot] = o
+		main.net.names[slot] = char(0x61 + slot).repeat(Config.SAVE_NAME_MAX)
+	var view: Vector2 = Vector2(Config.VIEW_SIZE)
+	var options: CliOptions = main.net.options
+	main.net.options = CliOptions.new()
+	for role: NetSession.Role in [NetSession.Role.CLIENT, NetSession.Role.HOST]:
+		main.net.role = role  # the host's menu has its addresses under the list
+		main.pause_menu.open()
+		var need: Vector2 = main.pause_menu._menu.get_combined_minimum_size()
+		note("a full room (%s): the pause menu needs %s of %s" % [role, need, view])
+		check(need.x <= view.x and need.y <= view.y, "a full room's list fits the screen (%s of %s)" % [need, view])
+		main.pause_menu.close()
+	main.net.role = NetSession.Role.CLIENT
+	main.net.options = options
 	main.net.members = {}
 	main.net.local = null
 	main.net.names = {}

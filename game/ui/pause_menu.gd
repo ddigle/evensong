@@ -13,6 +13,8 @@ signal resumed
 
 const LAYER: int = 20
 const NOTE_WIDTH: int = 190
+## Playtest together-7: px between the buttons and the room's list beside them (PROVISIONAL: a word's gap at Galmuri9).
+const ROOM_GAP: int = 12
 
 var main: Main
 var _menu: PanelContainer
@@ -59,8 +61,11 @@ func _init(p_main: Main) -> void:
 	_menu = PanelContainer.new()
 	_menu.custom_minimum_size = Vector2(150, 0)
 	holder.add_child(_menu)
+	var row: HBoxContainer = HBoxContainer.new()  # playtest together-7: the buttons, then (in a session) the room's list beside them
+	row.add_theme_constant_override(&"separation", ROOM_GAP)
+	_menu.add_child(row)
 	var box: VBoxContainer = VBoxContainer.new()
-	_menu.add_child(box)
+	row.add_child(box)
 	_title = MenuTheme.label("일시정지", UiText.GOLD)
 	box.add_child(_title)
 	_note = MenuTheme.label("", UiText.INK)
@@ -69,7 +74,8 @@ func _init(p_main: Main) -> void:
 	_room = MenuTheme.label("", UiText.INK)
 	_room.name = &"Room"
 	_room.visible = false
-	box.add_child(_room)
+	_room.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(_room)
 	_resume = MenuTheme.button("계속하기", close)
 	_resume.name = &"Resume"
 	box.add_child(_resume)
@@ -177,7 +183,7 @@ static func room_rows(s: NetSession) -> PackedStringArray:
 	return out
 
 
-## Playtest together-7: the room's list under the title while in a session (Main calls it again when someone comes or goes while it is open).
+## Playtest together-7: the room's list beside the buttons while in a session (Main calls it again when someone comes or goes while it is open).
 func refresh_room() -> void:
 	var on: bool = main._in_session() and not main.net.members.is_empty()
 	_room.visible = on
