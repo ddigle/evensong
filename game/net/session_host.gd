@@ -331,6 +331,8 @@ var characters_in: int = 0
 var character_names: Dictionary[int, String] = {}
 ## 2-4a: joiners' looks waiting for their hello (by peer; none: the drawn colours).
 var pending_styles: Dictionary[int, int] = {}
+## Playtest together-7 (v21): joiners' character names waiting for their hello (by peer; none: "").
+var pending_names: Dictionary[int, String] = {}
 ## M13 review: LEAVE requests run (_leave).
 var leaves: int = 0
 ## 2-4a: the surface's clock (NetSession.day, or one of its own in a rig without), the phase last sent in the world message; the corruption's
@@ -361,6 +363,7 @@ func on_opened() -> void:
 	_setup_spread()  # 2-4a: before anyone stands on the surface, as offline
 	var slot: int = roster.admit(1, s.local_class())
 	s.local = s.add_member(slot, 1, s.local_class(), spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, s.local_look())
+	s.names[slot] = s.options.character_name if NetProtocol.valid_name(s.options.character_name) else ""  # v21: the room's names
 	s.local.player.potions_on = true  # M6b: the host's own player drinks and throws (its frames go through run_frame)
 	s.local.player.party_provider = _local_party  # M9c: the near-cursor pick of its own frames (Main may set the same)
 	s.local.player.farming_on = true  # M5c: and farms, purifies, carries the altar
@@ -412,6 +415,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
+	pending_names.erase(peer_id)
 	if not roster.has(peer_id):
 		return
 	var leaving: NetMember = s.members.get(roster.slot_of(peer_id), null)
@@ -427,9 +431,14 @@ func on_peer_disconnected(peer_id: int) -> void:
 		var payload: PackedByteArray = PackedByteArray([slot])
 		for peer: int in remote_peers():
 			s.send_left(peer, payload)
-	s.log_event("left", "peer=%d slot=%d players=%d classes=%s" % [peer_id, slot, roster.count(), ",".join(roster.taken_classes())])
+	var name: String = s.names.get(slot, "")
+	s.log_event("left", "peer=%d slot=%d players=%d classes=%s name=%s" % [peer_id, slot, roster.count(), ",".join(roster.taken_classes()),
+		name])
 	character_names.erase(slot)
+	s.names.erase(slot)
 	s.client_left.emit(slot)  # M13b: Main writes the open world (Config.SAVE_WHEN_CLIENT_LEAVES)
+	if leaving != null:
+		s.room_changed.emit(false, name, leaving.class_id)  # playtest together-7
 
 
 ## M13b: a joiner's saved character, before its hello (NetProtocol sheet). Kept for the hello, which reads it after the version (a peer
@@ -452,6 +461,17 @@ func on_style(peer_id: int, payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 		return
 	pending_styles[peer_id] = NetProtocol.decode_style(payload)
+
+
+## Playtest together-7 (v21): a joiner's character name, before its hello (NetProtocol sign: one that does not read is no name). From a peer
+## already in or refused it is counted and ignored: a name does not change during a session.
+func on_sign(peer_id: int, payload: PackedByteArray) -> void:
+	if not s.active or s.over:
+		return
+	if roster.has(peer_id) or refused_ms.has(peer_id):
+		s.bad_messages += 1
+		return
+	pending_names[peer_id] = NetProtocol.decode_sign(payload)
 
 
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
@@ -485,6 +505,8 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	pending_sheets.erase(peer_id)
 	var look: int = pending_styles.get(peer_id, 0)
 	pending_styles.erase(peer_id)
+	var name: String = pending_names.get(peer_id, "")
+	pending_names.erase(peer_id)
 	if reason != NetProtocol.Refusal.NONE:
 		_refuse(peer_id, reason, why, class_id)
 		return
@@ -502,13 +524,17 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	broadcast.note_activity(s.tick)
 	var stream: Stream = _stream(peer_id, slot, Config.MAP_SURFACE, false)
 	streams[peer_id] = stream
+	s.names[slot] = name
 	var joined: PackedByteArray = NetProtocol.encode_info(m.info())
+	var names: PackedByteArray = NetProtocol.encode_roster(s.names)
 	for peer: int in remote_peers():
+		s.send_roster(peer, names)  # v21: the name first, so it is there when the joined comes
 		s.send_joined(peer, joined)
 	s.log_event("joined", ("peer=%d slot=%d class=%s players=%d world_bytes=%d raw=%d chunks=%d encode_us=%d character=%s " +
 		"items=%d money=%d") % [peer_id, slot, class_id, roster.count(), stream.snapshot.bytes.size(), stream.snapshot.raw_size,
 		stream.snapshot.chunk_count(), stream.snapshot.encode_usec, character_names[slot], _item_count(m.player.inventory),
 		m.player.inventory.count_of(ItemDB.MONEY)])
+	s.room_changed.emit(true, name, class_id)  # playtest together-7
 
 
 ## The stacks in `inv`'s slots (the log's measure of what a joiner brought).
@@ -599,6 +625,7 @@ func _record_stream(st: Stream, catch_up: int) -> void:
 
 func _welcome(st: Stream) -> void:
 	s.send_welcome(st.peer, NetProtocol.encode_welcome(_welcome_for(st)))
+	s.send_roster(st.peer, NetProtocol.encode_roster(s.names))  # v21: the names of everyone there
 	var catch_up: int = _catch_up(st)
 	send_combat_snapshot(st.peer, st.map)
 	send_prayer_snapshot(st.peer, st.map)  # M10b
@@ -882,6 +909,14 @@ func _died(m: NetMember) -> void:
 		_changed = true
 	s.log_event("died", "slot=%d map=%s bag=%s items=%d" % [m.slot, Config.MAP_NAMES[m.map_id],
 		"%d,%d" % [o.edits[0].cell.x, o.edits[0].cell.y] if o.ok() else "none (%s)" % o.why, o.count])
+	# Playtest night-6 (v21): its owner learns where the bag lies (the dead screen's line, the respawn's note): the host's own here, a client's
+	# by the stash message.
+	var bag_map: int = m.map_id if o.ok() else -1
+	var bag_cell: Vector2i = o.edits[0].cell if o.ok() else Vector2i.ZERO
+	if m == s.local:
+		s.death_bag.emit(bag_map, bag_cell)
+	elif m.peer_id > 1 and s.transport.can_send_to(m.peer_id):  # one already gone (its disconnect not yet handled) is not sent to
+		s.send_stash(m.peer_id, NetProtocol.encode_stash(bag_map, bag_cell))
 	if p.gear_on:
 		# M7c: ● gameplay-design §2.6 R12 the gear stays and wears (Gear.wear_on_death, offline Main._on_died's rule).
 		var worn: int = Gear.wear_on_death(p.inventory)
@@ -1672,7 +1707,7 @@ func settled() -> bool:
 ## A new member's start: its class weapon in Config.START_WEAPON_SLOT (as offline), the test start HP
 ## (--test-start-hp=<class>:<hp>), its hits logged and counted.
 func _equip(m: NetMember) -> void:
-	Main.give_start_weapon(m.player)
+	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true

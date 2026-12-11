@@ -183,6 +183,9 @@ var progress: WorldProgress
 var tier_changes: int = 0
 ## 2-4a: the surface's hour as the last world message had it (null: none came yet).
 var hour: NetProtocol.WorldState = null
+## The hour message the clock last ran from and the clock it showed then (unwrapped: _run_clock's hold).
+var _clock_hour: NetProtocol.WorldState = null
+var _clock_shown: int = 0
 ## 2-4a: the tiles the corruption took since the last tick, and how many in all; the process frame the world was hashed in last for an edit's
 ## log line, and the edits in that frame (altar2's raise sends hundreds at once).
 var crept: Array[Vector2i] = []
@@ -215,6 +218,7 @@ func on_opened() -> void:
 		s.send_sheet(sheet)
 		s.log_event("character", "name=%s %s sheet_bytes=%d" % [s.character.name, s.character.describe(), sheet.size()])
 	s.send_style(NetProtocol.encode_style(s.local_look()))  # 2-4a: before the hello too
+	s.send_sign(NetProtocol.encode_sign(s.options.character_name))  # v21: the character's name ("" none), before the hello too
 	s.send_hello(NetProtocol.encode_hello(NetProtocol.class_index(s.local_class())))
 
 
@@ -521,7 +525,38 @@ func on_joined(payload: PackedByteArray) -> void:
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
 	if combat != null:
 		combat.forget_player(m.slot)  # M9 review: nothing a former holder of the slot left (a ward, a ring following it)
-	s.log_event("joined", "slot=%d class=%s players=%d" % [m.slot, m.class_id, s.members.size()])
+	var name: String = s.names.get(m.slot, "")
+	s.log_event("joined", "slot=%d class=%s players=%d name=%s" % [m.slot, m.class_id, s.members.size(), name])
+	s.room_changed.emit(true, name, m.class_id)  # playtest together-7 (the roster came just before)
+
+
+## Playtest together-7 (v21): everyone's names (to a joiner after its welcome, to the others before a joined). One that does not read is
+## counted and dropped.
+func on_roster(payload: PackedByteArray) -> void:
+	if s.over:
+		return
+	var r: NetProtocol.RosterMsg = NetProtocol.decode_roster(payload)
+	if not r.ok:
+		s.bad_messages += 1
+		return
+	s.names = r.names
+	var parts: PackedStringArray = []
+	for slot: int in s.names:
+		parts.append("%d:%s" % [slot, s.names[slot]])
+	s.log_event("roster", "names=%s" % ",".join(parts))
+
+
+## Playtest night-6 (v21): where this player's death bag fell (as it died; Main's dead screen and respawn note). One that does not read is
+## counted and dropped.
+func on_stash(payload: PackedByteArray) -> void:
+	if not s.active or s.over:
+		return
+	var m: NetProtocol.StashMsg = NetProtocol.decode_stash(payload)
+	if not m.ok:
+		s.bad_messages += 1
+		return
+	s.log_event("stash", "map=%d at=%d,%d" % [m.map, m.cell.x, m.cell.y])
+	s.death_bag.emit(m.map, m.cell)
 
 
 ## Another player: drawn from received states (Interpolation), holding what they say.
@@ -538,11 +573,15 @@ func on_left(payload: PackedByteArray) -> void:
 	if payload.size() != 1 or not s.members.has(payload[0]) or s.members[payload[0]] == s.local:
 		s.bad_messages += 1
 		return
+	var class_id: String = s.members[payload[0]].class_id
+	var name: String = s.names.get(payload[0], "")
 	s.remove_member(payload[0])
+	s.names.erase(payload[0])
 	if combat != null:
 		combat.forget_player(payload[0])  # M9 review: its ward and what followed it go with it
 	prayer_net.forget(payload[0])  # M10b: its zeal and its meditation
-	s.log_event("left", "slot=%d players=%d" % [payload[0], s.members.size()])
+	s.log_event("left", "slot=%d players=%d name=%s" % [payload[0], s.members.size(), name])
+	s.room_changed.emit(false, name, class_id)  # playtest together-7
 
 
 ## A numbered edit of the map this client is on (M3b: an edit of another map is malformed: the host
@@ -608,12 +647,20 @@ func _show_crept() -> void:
 	s.spread_crept.emit(cells)
 
 
-## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour.
+## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour. Review (12-11):
+## host_now() steps back a tick or two when a state batch comes late (heard after this client ran past its tick), which near a phase's edge
+## showed the phase twice (Main says the evening twice): a step back of at most Config.NET_CLOCK_HOLD_TICKS holds the clock where it was until the
+## host's time passes it. A new hour message (on_tally, a rejoin's first) is taken as it is.
 func _run_clock() -> void:
 	if s.day == null or hour == null:
 		return
 	s.day.pinned = hour.pinned
-	s.day.set_ticks(hour.clock + (0 if hour.pinned else host_now() - hour.tick))
+	var at: int = hour.clock + (0 if hour.pinned else host_now() - hour.tick)
+	if hour == _clock_hour and at < _clock_shown and _clock_shown - at <= Config.NET_CLOCK_HOLD_TICKS:
+		at = _clock_shown
+	_clock_hour = hour
+	_clock_shown = at
+	s.day.set_ticks(at)
 
 
 ## The own inventory as the host has it after frame `ack`; hotbar selections the host has not handled

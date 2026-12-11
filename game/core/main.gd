@@ -367,6 +367,8 @@ func _ready() -> void:
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
+		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
 			# M13b: the host's saved world (a client's --world is a flag error: the world is the host's).
@@ -551,10 +553,13 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
-		_say_saint_fell()  # 2-4c
+		_watch_boss(boss_fight())  # playtest 12-11: back home whole, the first pillar (offline: _log_boss)
+		_say_saint_fell()  # 2-4c (playtest 12-11: and the leader's)
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
+		_note_lifted()  # playtest start-3: the host lifts the altar
+		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -870,8 +875,13 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.progress = world_progress()
 	a.surface = world.data if world != null else null
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
-	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
-		return
+	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
+		if _f_elsewhere(player, f.cell):
+			return
+		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
+		if not here.is_empty():
+			hud.refuse(here)
+			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
 
 
@@ -1204,7 +1214,7 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 		var st: ItemStack = p.inventory.selected_stack()
 		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
 			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
-	if spread != null:
+	if _spread_runs():
 		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
 		if on == WorldData.PLACEABLE_SHRINE:
 			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
@@ -1213,6 +1223,14 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	if _crop_takes_f(p, c):
 		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()
+
+
+## playtest (night-11): whether the corruption spreads in this game: offline Main's spread, a host's (SessionHost.spread); a client has none of
+## its own and its host's runs (only --test-no-spread stops it, which a client cannot know).
+func _spread_runs() -> bool:
+	if net.role == NetSession.Role.HOST:
+		return net.host != null and net.host.spread != null
+	return net.role == NetSession.Role.CLIENT or spread != null
 
 
 ## M5a (offline): a wild herb picked where it grew gives Config.SEEDS_PER_WILD_HERB seeds of its crop (PROVISIONAL: the
@@ -1324,9 +1342,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 # --- M4a: combat (offline) ----------------------------------------------------------------------
 
 ## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
-## playtest start-1: `in_hand` (offline, Main.spawn): and selected, so the first click swings it. A saved character's own selection comes
-## after (CharacterSave.to_inventory); a weapon slot already filled changes nothing. Not yet for a session's members: the host's selection
-## goes to the client, and the session tests' bot scripts drop and swing the selected slot from slot 1 on (left for after the v18 net work).
+## playtest start-1: `in_hand` (offline, Main.spawn; a session's members too, SessionHost._equip: the owner gets the selection with its
+## inventory): and selected, so the first click swings it. A saved character's own selection comes after (CharacterSave.to_inventory); a
+## weapon slot already filled changes nothing. The session tests' bot scripts that act on slot 1 say `select:1` first.
 static func give_start_weapon(p: Player, in_hand: bool = false) -> void:
 	var weapon: StringName = Combat.class_weapon(p.class_id())
 	if weapon.is_empty() or not p.inventory.is_empty_slot(Config.START_WEAPON_SLOT):
@@ -1675,7 +1693,8 @@ func _log_boss(a: Arena) -> void:
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
 ## dies, a client as the world message's bit arrives live. The first look only takes the flag (a world opened, or joined, with it dead says
-## nothing; a client looks from its first world message on, which brings the flag).
+## nothing; a client looks from its first world message on, which brings the flag). Playtest 12-11 (dungeon1-2): the leader's the same way
+## (its flag, bit 0 of the same byte).
 func _say_saint_fell() -> void:
 	var progress: WorldProgress = world_progress()
 	if hud == null or progress == null or net.client != null and net.client.tally_msgs == 0:
@@ -1684,6 +1703,57 @@ func _say_saint_fell() -> void:
 	if _saint_fell_seen == 0 and dead == 1:
 		hud.note(NamesKo.SAINT_FELL)
 	_saint_fell_seen = dead
+	var leader: int = 1 if progress.boss_defeated else 0
+	if _leader_fell_seen == 0 and leader == 1:
+		hud.note(NamesKo.BOSS_FELL)
+	_leader_fell_seen = leader
+
+
+var _leader_fell_seen: int = -1
+## The fight _watch_boss last looked at, whether blows landed on its boss since it was last home whole, whether it was asleep, and each
+## pillar's [hits, fallen] then.
+var _watched_fight: BossFight = null
+var _watched_hurt: bool = false
+var _watched_asleep: bool = true
+var _watched_pillars: Array[Vector2i] = []
+
+
+## Playtest 12-11 in a session (dungeon1-4, dungeon1-12): the host drains its boss's events in net/ (_log_boss reads them offline only), so the
+## fight this machine draws (`f`: the host's own, a client's mirror) says what _log_boss says from how it changes: back home whole after
+## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight. A fight seen for the first
+## time (entering its map: the mirror is new) only takes its state.
+func _watch_boss(f: BossFight) -> void:
+	if f == null or f.sim == null or hud == null:
+		_watched_fight = null
+		return
+	var b: BossSim = f.sim
+	var pillars: Array[Vector2i] = []
+	for pl: BossFight.Pillar in f.pillars:
+		pillars.append(Vector2i(pl.hits, 1 if pl.fallen or pl.falling >= 0 else 0))
+	var asleep: bool = not b.awake()
+	if f != _watched_fight:
+		_watched_fight = f
+		_watched_hurt = b.awake() and b.hp < b.hp_max
+		_watched_asleep = asleep
+		_watched_pillars = pillars
+		_pillar_said = false
+		return
+	if asleep != _watched_asleep:
+		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
+	if b.awake() and b.hp < b.hp_max:
+		_watched_hurt = true
+	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
+		hud.note(NamesKo.boss_reset(f.saint()))
+	if asleep:
+		_watched_hurt = false
+	if not _pillar_said and pillars.size() == _watched_pillars.size():
+		for i: int in pillars.size():
+			if pillars[i].x > _watched_pillars[i].x or pillars[i].y > _watched_pillars[i].y:
+				_pillar_said = true
+				hud.note(NamesKo.PILLAR_DEBRIS)
+				break
+	_watched_asleep = asleep
+	_watched_pillars = pillars
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -2028,8 +2098,8 @@ func _world_of(p: Player) -> GameWorld:
 
 # --- playtest: guide (2026-12-11 first-hour playtest; view only: words on the HUD, no rule) --------------------------------------
 
-## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: a session's deaths are the
-## host's).
+## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: _on_died; a session's deaths
+## are the host's, which tells it: _on_death_bag).
 var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
 ## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
@@ -2891,10 +2961,10 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 
 
 ## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
-## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. Offline only (a session's second
-## entrance stays shut).
+## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. In a session too (2-4b opens it there;
+## a client's world keeps where the altar last stood as the edits come).
 func _note_entrance2(tier: int) -> void:
-	if _in_session() or tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
+	if tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
 		return
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area():
@@ -3836,6 +3906,52 @@ func pick_up_altar(p: Player) -> void:
 	print("EVENSONG_ALTAR picked up who=%s class=%s from=%d,%d" % [p.name, p.class_id(), from.position.x, from.position.y])
 	if p == player and hud != null:
 		hud.note(NamesKo.ALTAR_LIFTED)  # playtest (start-3): what lifting it stops, said once as it happens
+
+
+var _carry_seen: bool = false
+var _life_seen: int = Vitals.Life.ALIVE
+
+
+## Playtest together-7 (v21, NetSession.room_changed): a player came into the room or left it: said to everyone there (its name, else its
+## class), and the pause menu's list follows if it is open.
+func _on_room_changed(joined: bool, name: String, class_id: String) -> void:
+	print("EVENSONG_ROOM %s name=%s class=%s" % ["joined" if joined else "left", name, class_id])
+	if hud != null:
+		hud.note(NamesKo.room_joined(name, class_id) if joined else NamesKo.room_left(name, class_id))
+	if pause_menu != null and pause_menu.is_open():
+		pause_menu.refresh_room()
+
+
+## Playtest night-6 in a session (v21, NetSession.death_bag): the local player died and its bag fell on map `map` at `cell` (map -1: none fell),
+## the host's word (offline: _on_died). The dead screen's line until the respawn, which says where it lies (_watch_respawn).
+func _on_death_bag(map: int, cell: Vector2i) -> void:
+	_bag_map = map
+	_bag_cell = cell
+	if hud != null:
+		hud.dead_bag = map >= 0
+	print("EVENSONG_DEATH bag told map=%d at=%d,%d" % [map, cell.x, cell.y])
+
+
+## Playtest night-6 in a session: the local player up again after its death (the host respawned it; offline: _on_respawn_due) says where the
+## bag lies, once.
+func _watch_respawn() -> void:
+	var life: int = player.vitals.life
+	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
+		hud.dead_bag = false
+		if _bag_map >= 0:
+			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
+		_bag_map = -1
+	_life_seen = life
+
+
+## playtest (start-3) in a session: the host lifts the altar (net/), so the local player's carrying flag turning on (the host's own player's, a
+## client's from its state) says what pick_up_altar says offline, once as it happens.
+func _note_lifted() -> void:
+	var on: bool = player.carrying_altar
+	if on and not _carry_seen and hud != null:
+		hud.note(NamesKo.ALTAR_LIFTED)
+	_carry_seen = on
 
 
 ## The feet of the players on map `map_id` (bodies a footprint may not cover) and of its live heretics.

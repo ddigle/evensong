@@ -28,7 +28,7 @@ const KEEP_WORLD: String = "keepw"
 ## Where the host drops the stones c1 picks up (c1 stands east of it), and the 3 that stay (west).
 const KEEP_DROP: Vector2i = Vector2i(63, 53)
 const KEEP_STAY: Vector2i = Vector2i(60, 53)
-const KEEP_HOST: String = ("wait:20;walkto:63,52;aimat:63,53;wait:30;drop:5;mark:dropped;wait:60;walkto:60,52;aimat:60,53;drop:3;" +
+const KEEP_HOST: String = ("select:1;wait:20;walkto:63,52;aimat:63,53;wait:30;drop:5;mark:dropped;wait:60;walkto:60,52;aimat:60,53;drop:3;" +
 	"mark:stays;wait:10;" + EDIT + ";mark:edited;wait:120")
 const KEEP_C1: String = "walkto:66,50;walkto:64,53;aimat:63,53;pick:420;wait:30;mark:picked;wait:10;leave"
 const KEEP_C1B: String = "walkto:48,50;aimat:47,51;pick;wait:30;mark:herb;wait:30"
@@ -36,8 +36,8 @@ const KEEP_C2: String = "move:-1,0,30;wait:30;move:1,0,30;wait:60"
 ## M13 review (inflight): the clients' slow link (--net-lag round trip: their input frames and, --test-lag-inventory, the host's inventory
 ## messages each half of it late), their scripts, and the host's (it puts c3, slot 3, down).
 const FLIGHT_LAG_MS: int = 300
-const FLIGHT_C1: String = "wait:30;aim:16,0;drop:20;leave"
-const FLIGHT_C2: String = "wait:30;aim:16,0;drop:3;wait:3;drop:3;wait:3;drop:3;close;wait:3;drop:3;wait:3;drop:3"
+const FLIGHT_C1: String = "select:1;wait:30;aim:16,0;drop:20;leave"
+const FLIGHT_C2: String = "select:1;wait:30;aim:16,0;drop:3;wait:3;drop:3;wait:3;drop:3;close;wait:3;drop:3;wait:3;drop:3"
 const FLIGHT_C3: String = "waitlife:down,900;leave"
 const FLIGHT_HOST: String = "wait:60;hurt:3,100;wait:40;hurt:3,100;wait:40;hurt:3,100;wait:240"
 
@@ -181,6 +181,15 @@ func _session_keep() -> void:
 	check(_count_lines(hl, " class=archer ") >= 2 and _count_lines(hl, " character=bob ") == 2,
 		"keep: the host took bob twice (%d)" % _count_lines(hl, " character=bob "))
 	check(_line_with(hl, "class=cleric").contains("character=new"), "keep: cara came as a new character")
+	# Playtest together-7 (v21): the room's names: the host's own, bob's as he leaves; cara (in before bob left) has everyone's and heard
+	# bob go and come back by name.
+	check(_line_with(hl, "left peer=").contains(" name=bob"), "keep: the host's log names bob as he leaves (%s)" % _line_with(hl, "left peer="))
+	var names_seen: bool = false
+	for line: String in _log_lines(c2):
+		names_seen = names_seen or (line.contains(" roster names=") and line.contains(":hostc") and line.contains(":bob") and line.contains(":cara"))
+	check(names_seen, "keep/c2: cara had the room's names, hers too (%s)" % _line_with(_log_lines(c2), " roster names="))
+	check(_log_has(c2, "EVENSONG_ROOM left name=bob class=archer") and _log_has(c2, "EVENSONG_ROOM joined name=bob class=archer"),
+		"keep/c2: cara heard bob leave and come back by name")
 	check(_line_with(hl, "EVENSONG_SAVE world new name=keepw").length() > 0 and _line_with(hl, "world saved name=keepw why=new").length() > 0,
 		"keep: the host made the world and wrote it at once")
 	check(_line_with(hl, "world saved name=keepw why=left").length() > 0, "keep: the host wrote the world when bob left")
