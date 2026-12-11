@@ -357,6 +357,7 @@ func _check_pause() -> void:
 	main.pause_menu._unhandled_input(esc)
 	check(not main.pause_menu.is_open() and not main.get_tree().paused, "Esc again: it goes on")
 	main.pause_menu.open()
+	check(not main.pause_menu._note.visible, "standing: no word about leaving")
 	var to_title: Button = main.pause_menu.find_child("ToTitle", true, false) as Button
 	to_title.mouse_entered.emit()
 	check(to_title.has_focus(), "the button under the mouse takes the focus: one button lit")
@@ -426,6 +427,9 @@ func _check_to_title() -> void:
 	check_eq(main.player.vitals.life, Vitals.Life.DOWN, "setup: the player is down")
 	main.pause_menu.open()
 	check(main.pause_menu._to_title.visible and tree.paused, "a game from the menu: the button is there, the game stopped")
+	# Playtest 12-11 (p2-menus-1a): down in a world a file keeps, the menu says that leaving now is a death.
+	check(main.pause_menu._note.visible and main.pause_menu._note.text.replace("\n", " ").begins_with("지금 나가면 죽은 것으로"),
+		"down: the menu says leaving now is a death (%s)" % main.pause_menu._note.text.replace("\n", " "))
 	main.pause_menu._to_title.pressed.emit()
 	await await_frames(3)
 	var title: TitleMenu = tree.current_scene as TitleMenu
