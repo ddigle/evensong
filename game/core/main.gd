@@ -2095,8 +2095,8 @@ func _world_of(p: Player) -> GameWorld:
 
 # --- playtest: guide (2026-12-11 first-hour playtest; view only: words on the HUD, no rule) --------------------------------------
 
-## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: a session's deaths are the
-## host's).
+## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: _on_died; a session's deaths
+## are the host's, which tells it: _on_death_bag).
 var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
 ## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
