@@ -1236,7 +1236,19 @@ func _check_chest_flow() -> void:
 	_tick(r, Config.HURT_INVULN_TICKS + 5)
 	hp.teleport(feet_in(CHEST_FEET) + Vector2(10, 0))
 	hp.take_hit(Config.PLAYER_HP_MAX)
-	_tick(r, 3)
+	_tick(r, 3 + ceili(SessionClient.interp_delay_ticks()))
+	# What Main.players_on / _downed_beside read on the client: the session's other members as this machine draws them every frame
+	# (SessionClient.draw_others, at the rig's host time as test_net_potions does, Interpolation's delay behind): shown, down, near.
+	a.s.client.clock.known = true
+	a.s.client.clock.offset = float(r.s.tick) - Interpolation.RemoteClock.now_ticks()
+	a.s.client.draw_others()
+	var mirror: NetMember = a.s.members.get(r.s.local.slot)
+	check(mirror != null and mirror != a.s.local and mirror.player.visible and mirror.player.vitals.life == Vitals.Life.DOWN
+		and mirror.map_id == a.s.local.map_id
+		and mirror.player.sim_position.distance_to(a.s.local.player.sim_position) <= Config.REVIVE_REACH_PX,
+		"the client draws the host down beside it (what Main._downed_beside reads there): %s" % (
+		"none" if mirror == null else "local=%s visible=%s life=%d map=%d/%d gap=%.1f" % [mirror == a.s.local, mirror.player.visible,
+		mirror.player.vitals.life, mirror.map_id, a.s.local.map_id, mirror.player.sim_position.distance_to(a.s.local.player.sim_position)]))
 	var hold: NetBot.Action = holding_f()
 	hold.mouse = centre_of(CHEST_AT)
 	hold.aiming = true
