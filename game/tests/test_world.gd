@@ -63,37 +63,104 @@ func _check_tileset_is_reproducible() -> void:
 				break
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 
-	# Every Wang tile of both JSON files is in the committed set at its bounding box, with its corners
-	# (except the all-grass tile of the second set, which the first set already has).
+	# Every Wang tile of both JSON files is in the committed set at its bounding box (perf [1]: moved right by its part's first column in
+	# the one packed source), with its corners (except the all-grass tile of the second set, which the first set already has).
 	var ts: TileSet = load(TilesetBuilder.SURFACE_PATH) as TileSet
+	check_eq(ts.get_source_count(), 1, "perf [1]: one source")
+	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	if not check(source != null and source.texture != null and source.texture.resource_path ==
+			TilesetBuilder.packed_path(TilesetBuilder.SURFACE_PATH), "its source is the packed PNG"):
+		return
 	var sets: Array[Array] = [
-		[TilesetBuilder.SRC_GRASS_SOIL, TilesetBuilder.GRASS_SOIL_JSON, Terrain.SOIL],
-		[TilesetBuilder.SRC_GRASS_ASH, TilesetBuilder.GRASS_ASH_JSON, Terrain.ASH],
+		[TilesetBuilder.PART_GRASS_SOIL, TilesetBuilder.GRASS_SOIL_JSON, Terrain.SOIL],
+		[TilesetBuilder.PART_GRASS_ASH, TilesetBuilder.GRASS_ASH_JSON, Terrain.ASH],
 	]
 	var all_grass: int = Terrain.key_of(Terrain.GRASS, Terrain.GRASS, Terrain.GRASS, Terrain.GRASS)
 	for item: Array in sets:
-		var source_id: int = item[0]
+		var part_id: int = item[0]
 		var json: String = item[1]
 		var lower: int = item[2]
 		var map: Dictionary[String, int] = {"lower": lower, "upper": Terrain.GRASS}
 		var tiles: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + json, map)
 		check_eq(tiles.size(), 16, "%s has 16 Wang tiles" % json)
-		var source: TileSetAtlasSource = ts.get_source(source_id) as TileSetAtlasSource
-		if not check(source != null, "source %d exists" % source_id):
+		var column: int = -1
+		for p: TilesetBuilder.Part in TilesetBuilder.parts(TilesetBuilder.SURFACE_PATH):
+			if p.id == part_id:
+				column = p.column
+		if not check(column >= 0, "part %d is packed" % part_id):
 			continue
 		var keys: Dictionary[int, bool] = {}
 		for info: TilesetBuilder.WangTileInfo in tiles:
 			var key: int = Terrain.key_of_corners(info.corners)
 			keys[key] = true
-			var coords: Vector2i = info.rect.position / Config.TILE
-			if source_id == TilesetBuilder.SRC_GRASS_ASH and key == all_grass:
+			var coords: Vector2i = Vector2i(column, 0) + info.rect.position / Config.TILE
+			if part_id == TilesetBuilder.PART_GRASS_ASH and key == all_grass:
 				check(not source.has_tile(coords), "second all-grass tile is skipped")
 				continue
 			if not check(source.has_tile(coords), "%s %s at %s" % [json, info.name, coords]):
 				continue
 			check_eq(source.get_tile_data(coords, 0).get_custom_data(TilesetBuilder.DATA_CORNERS), info.corners,
 				"%s %s corners" % [json, info.name])
+			check_eq(TilesetBuilder.part_of(ts, Vector3i(TilesetBuilder.SRC_ATLAS, coords.x, coords.y)),
+				Vector3i(part_id, coords.x - column, coords.y), "%s %s: its part and its place in its own PNG" % [json, info.name])
 		check_eq(keys.size(), 16, "%s covers all 16 two-terrain corner keys" % json)
+	for path: String in [TilesetBuilder.SURFACE_PATH, TilesetBuilder.SURFACE_FABLE_PATH]:
+		var problems: PackedStringArray = packed_problems(path)
+		for p: String in problems:
+			fail(p)
+		check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % path)
+
+
+## Perf [1]: what is wrong with TileSet `path`'s packed PNG (the committed file and its import) against a fresh pack of its parts'
+## PNGs (empty: nothing), so a picture changed without tools/build_tileset.gd (README "다시 만드는 파일") fails the tests.
+static func packed_problems(path: String) -> PackedStringArray:
+	var out: PackedStringArray = []
+	var png: String = TilesetBuilder.packed_path(path)
+	var fresh: Image = TilesetBuilder.pack_atlas(path)
+	var saved: Image = TilesetBuilder.source_image(png)
+	if fresh == null or saved == null:
+		return ["%s: cannot pack or read it" % png]
+	if saved.get_size() != fresh.get_size() or saved.get_data() != fresh.get_data():
+		out.append("%s is not a fresh pack of its %d PNGs (run tools/build_tileset.gd, --import, the tool again; commit)" % [png,
+			TilesetBuilder.part_files(path).size()])
+	# What the game draws: the import (its fix_alpha_border recolours only fully transparent pixels).
+	var imported: Image = (load(png) as Texture2D).get_image()
+	imported.convert(Image.FORMAT_RGBA8)
+	var off: int = 0
+	if imported.get_size() != fresh.get_size():
+		off = -1
+	else:
+		for y: int in fresh.get_height():
+			for x: int in fresh.get_width():
+				var a: Color = fresh.get_pixel(x, y)
+				var b: Color = imported.get_pixel(x, y)
+				if a != b and not (a.a8 == 0 and b.a8 == 0):
+					off += 1
+	if off != 0:
+		out.append("%s: its import differs from a fresh pack (%d px; run --import)" % [png, off])
+	# Every tile of the set shows the pixels of its part's PNG at its own place there.
+	var ts: TileSet = load(path) as TileSet
+	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	if source == null or ts.get_source_count() != 1 or source.texture == null or source.texture.resource_path != png:
+		out.append("%s: not one source over %s" % [path, png])
+		return out
+	var files: Dictionary[int, Image] = {}
+	for pf: Array in TilesetBuilder.part_files(path):
+		var part_id: int = pf[0]
+		var file: String = pf[1]
+		files[part_id] = TilesetBuilder.source_image(file)
+	var bad: int = 0
+	for i: int in source.get_tiles_count():
+		var at: Vector2i = source.get_tile_id(i)
+		var part: Vector3i = TilesetBuilder.part_of(ts, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))
+		var tile: Rect2i = Rect2i(at * Config.TILE, Vector2i(Config.TILE, Config.TILE))
+		var own: Image = files.get(part.x, null)
+		if own == null or source.get_tile_texture_region(at) != tile \
+				or own.get_region(Rect2i(Vector2i(part.y, part.z) * Config.TILE, tile.size)).get_data() != fresh.get_region(tile).get_data():
+			bad += 1
+	if bad != 0:
+		out.append("%s: %d tiles do not show their part's pixels at their place" % [path, bad])
+	return out
 
 
 func _check_wang_table() -> WangTable:
