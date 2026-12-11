@@ -253,7 +253,7 @@ func _build_mode() -> Control:
 	box.add_child(MenuTheme.button("혼자 하기", pick_mode.bind(false)))
 	box.add_child(MenuTheme.button("방 열기 (친구가 들어옴)", pick_mode.bind(true)))
 	box.add_child(MenuTheme.button("들어가기 (친구의 방)", show_screen.bind(Screen.JOIN)))
-	box.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	box.add_child(MenuTheme.button("뒤로", _mode_back))
 	return box.get_parent().get_parent() as Control
 
 
@@ -638,6 +638,17 @@ func pick_world(world: String, world_seed: int = 0) -> void:
 	show_screen(Screen.ROOM)
 
 
+## 뒤로 (or Esc) from 어떻게 할까요?: the list. Playtest 12-11 (p2-menus-3): a character made just now has no file until its first world starts
+## (create_character), so it goes back to 새 캐릭터 as it was made (name, class, colours), not to a list without it.
+func _mode_back() -> void:
+	if SaveStore.exists(store.character_path(picked_character)):
+		show_screen(Screen.CHARACTERS)
+		return
+	show_screen(Screen.NEW_CHARACTER)
+	_char_name.text = picked_character
+	_char_name.caret_column = _char_name.text.length()
+
+
 func _other_character() -> void:
 	_pick_for_join = true
 	show_screen(Screen.CHARACTERS)
@@ -769,8 +780,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	match screen:
 		Screen.CHARACTERS:
 			show_screen(Screen.MAIN)
-		Screen.NEW_CHARACTER, Screen.MODE:
+		Screen.NEW_CHARACTER:
 			show_screen(Screen.CHARACTERS)
+		Screen.MODE:
+			_mode_back()
 		Screen.WORLDS, Screen.JOIN:
 			show_screen(Screen.MODE)
 		Screen.NEW_WORLD, Screen.ROOM:

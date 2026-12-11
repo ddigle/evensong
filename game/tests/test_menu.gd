@@ -231,6 +231,20 @@ func _check_title_and_start() -> void:
 	check(t._preview.body.material != null, "the preview shows the colours")
 	check(t.create_character(), "a new character")
 	check_eq(t.screen, TitleMenu.Screen.MODE, "on to alone, a room or a friend's room (2-4)")
+	# Playtest 12-11 (p2-menus-3): 뒤로 (the button, or Esc) while the new character has no file yet: 새 캐릭터 as it was made, not a list
+	# without it.
+	var esc_back: InputEventAction = InputEventAction.new()
+	esc_back.action = &"ui_cancel"
+	esc_back.pressed = true
+	for how: String in ["뒤로", "Esc"]:
+		if how == "Esc":
+			t._unhandled_input(esc_back)
+		else:
+			_button_in(t._screens[TitleMenu.Screen.MODE], "뒤로").pressed.emit()
+		check(t.screen == TitleMenu.Screen.NEW_CHARACTER and t._char_name.text == "anna" and t.new_class == "archer"
+			and t._class_buttons["archer"].button_pressed and t._hair_label.text == BodyColors.hair_name(2),
+			"%s before its first world: 새 캐릭터 with anna, the archer and her colours (%s)" % [how, t._char_name.text])
+		check(t.create_character() and t.screen == TitleMenu.Screen.MODE, "and 만들기 again")
 	t.pick_mode(false)
 	check_eq(t.screen, TitleMenu.Screen.WORLDS, "혼자 하기: on to the worlds")
 	t.show_screen(TitleMenu.Screen.NEW_WORLD)
@@ -268,6 +282,9 @@ func _check_title_and_start() -> void:
 	t.picked_character = "anna"
 	var again: CliOptions = t.start_flags("w1", 99)
 	check(again.class_id.is_empty() and again.hair == 0 and not again.seed_given, "a saved one's flags give only the names")
+	t.show_screen(TitleMenu.Screen.MODE)
+	_button_in(t._screens[TitleMenu.Screen.MODE], "뒤로").pressed.emit()
+	check_eq(t.screen, TitleMenu.Screen.CHARACTERS, "a saved one's 뒤로: the list")
 	# 지우기 of a world whose last save is not in place yet (something stands where its backup goes, as when another program holds it): nothing
 	# goes and the list says why; the way free, the character of that save is the new one before the world goes.
 	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
@@ -308,6 +325,14 @@ func _check_title_and_start() -> void:
 	check(SaveStore.exists(t.store.character_path("anna")), "the first 지우기 only asks")
 	del.pressed.emit()
 	check(not SaveStore.exists(t.store.character_path("anna")), "the second removes the file and its backup")
+
+
+## The first button under `root` that says `text`.
+static func _button_in(root: Node, text: String) -> Button:
+	for n: Node in root.find_children("*", "Button", true, false):
+		if (n as Button).text == text:
+			return n as Button
+	return null
 
 
 ## 지우기 pressed twice in the first row of `list`.
