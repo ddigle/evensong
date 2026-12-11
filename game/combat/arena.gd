@@ -2623,6 +2623,7 @@ func deep_cells() -> Dictionary[Vector2i, bool]:
 	_deep_done = true
 	_deep_terrain = key
 	_deep_cells.clear()
+	count("deep_built")  # audit 1211 #36/#60 review: tests count the walks
 	var dist: Dictionary[Vector2i, int] = arrival_distances(data)
 	for c: Vector2i in dist:
 		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:

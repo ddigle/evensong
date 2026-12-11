@@ -1046,8 +1046,11 @@ func _check_mined_spawns() -> void:
 	var before: Array[Vector2i] = arena.spawn_cells.duplicate()
 	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(dg)
 	# Audit 1211 #36/#60: a swing that only cracks a rock (its hits in the WALL byte), a built door opened and closed and a wall torch put up
-	# open and close no tile on the terrain: the spawn tiles are not worked out again (they were on every landed pickaxe swing).
+	# open and close no tile on the terrain: the spawn tiles are not worked out again (they were on every landed pickaxe swing), nor the deep
+	# tiles (the elites' roll reads them: Arena.deep_cells, worked out when asked).
 	var walked: int = arena.stat("terrain_synced")
+	arena.deep_cells()
+	var deep_walked: int = arena.stat("deep_built")
 	var rock: Vector2i = Walls.NO_CELL
 	var floor_at: Vector2i = Walls.NO_CELL
 	for c0: Vector2i in dist:
@@ -1064,8 +1067,10 @@ func _check_mined_spawns() -> void:
 	for e0: EditLog.WorldEdit in quiet:
 		Rig.put(dg, [e0] as Array[EditLog.WorldEdit])
 		a.step(1)
+		arena.deep_cells()
 	check(arena.stat("terrain_synced") == walked and arena.spawn_cells == before,
 		"a crack, a door put up, opened and taken down: the spawn tiles not worked out again (%d walks)" % (arena.stat("terrain_synced") - walked))
+	check_eq(arena.stat("deep_built"), deep_walked, "nor the deep tiles")
 	Rig.put(dg, [EditLog.WorldEdit.new(WorldData.Layer.WALL, rock, Walls.pack(Walls.KIND_ROCK, 0))] as Array[EditLog.WorldEdit])
 	var mined: Array[EditLog.WorldEdit] = []
 	for c: Vector2i in dist:
@@ -1080,6 +1085,9 @@ func _check_mined_spawns() -> void:
 	a.step(1)
 	check(mined.size() >= 10, "%d rock walls mined next to the far floor" % mined.size())
 	check_eq(arena.stat("terrain_synced"), walked + 1, "the rocks broken: worked out again, once")
+	arena.deep_cells()
+	arena.deep_cells()
+	check_eq(arena.stat("deep_built"), deep_walked + 1, "and the deep tiles, once")
 	var fresh: Array[Vector2i] = Arena.dungeon_spawn_cells(dg)
 	check(arena.spawn_cells == fresh, "the live arena's spawn tiles are worked out on the mined map (%d, fresh %d)" % [arena.spawn_cells.size(),
 		fresh.size()])
@@ -1170,6 +1178,31 @@ func _check_spawn_tiles_follow_terrain() -> void:
 		check(wrong == 0 and deep_wrong == 0 and cracks > 10 and breaks > 3 and builds > 3,
 			"map %d: over %s, the spawn and deep tiles = the rule from scratch (%d / %d differ; %d walks)" % [d.map_id, kinds, wrong, deep_wrong,
 			arena.stat("terrain_synced") - walked])
+		# Audit 1211 review: the placeables half of the terrain (terrain_key): a blocking placeable no player put down (a broken shrine) on a
+		# spawn tile and taken away again. The random edits above put only a torch or a station down (not terrain).
+		var spot: Vector2i = Walls.NO_CELL
+		for c4: Vector2i in arena.spawn_cells:
+			if d.get_value(WorldData.Layer.PLACEABLE, c4) == WorldData.PLACEABLE_NONE:
+				spot = c4
+				break
+		var follows: Array[bool] = []
+		for v: int in [WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_NONE]:
+			EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, spot, v))
+			arena.sync_world()
+			follows.append(arena.spawn_cells == Arena.dungeon_spawn_cells(d) and arena.deep_cells() == _deep_from_scratch(d)
+				and arena.spawn_cells.has(spot) == (v == WorldData.PLACEABLE_NONE))
+		check(spot != Walls.NO_CELL and follows.size() == 2 and not follows.has(false),
+			"map %d: a broken shrine put on spawn tile %s and taken away: the spawn and deep tiles follow (%s)" % [d.map_id, spot, follows])
+
+
+## The dungeon's deep tiles worked out from scratch (Arena.deep_cells' rule).
+static func _deep_from_scratch(d: WorldData) -> Dictionary[Vector2i, bool]:
+	var deep: Dictionary[Vector2i, bool] = {}
+	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+	for c: Vector2i in dist:
+		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
+			deep[c] = true
+	return deep
 
 
 ## M13 review: tuning a PROVISIONAL value (README 임시값) must not lock a world out. A file as a build with other values would write it: a
