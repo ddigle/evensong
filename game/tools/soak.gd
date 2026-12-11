@@ -241,6 +241,8 @@ class Director:
 		if script.is_empty():
 			act = "wait"
 			script = "wait:120"
+		if main.shop_open() or main.chest_open() or main.crafting_open():
+			script = "tab;wait:5;" + script  # a panel left open holds the player still: Tab closes it, as a person would
 		var err: String = b.parse(script)
 		if not err.is_empty():
 			push_error("soak: bad script for %s: %s (%s)" % [act, err, script])
@@ -408,7 +410,8 @@ class Director:
 		return "select:%d;" % any if any > 0 else ""
 
 	func _reach_px() -> int:
-		var melee: bool = ["paladin", "miner"].has(main.player.class_id())
+		var own: StringName = Config.CLASS_WEAPONS.get(main.player.class_id(), &"")
+		var melee: bool = Config.WEAPON_ATTACKS.has(own) and Combat.attack_for(own).kind == Combat.Kind.MELEE
 		return 20 if melee else 90
 
 	## The 1-based hotbar slot of item `id` (0 = not in the hotbar). Offline, the director puts it there first (scene keeping).
@@ -629,7 +632,7 @@ class Director:
 				out.append("sell:%d,all;wait:10" % (i + 1))
 				break
 		out.append("buy:%d;wait:10;buy:%d;wait:10" % [1 + rng.randi() % Shop.offers().size(), 1 + rng.randi() % Shop.offers().size()])
-		out.append("move:0,1,40")
+		out.append("tab;wait:5;move:0,1,40")
 		return ";".join(out)
 
 	func _chop() -> String:
