@@ -71,6 +71,8 @@ func run() -> Array[String]:
 	_spread(main)
 	_die(main, p)
 	_character(p)
+	if main.prayer != null:
+		main.prayer.prayers = 3  # prayers made (the next one's directions), as the build's own restart test
 	_step(main, 120)
 	var want: Dictionary = State.describe(main, _cells)
 	want["made"] = {"tag": tag, "did": _did}
@@ -150,7 +152,9 @@ func _dungeon(main: Main, p: Player, m: int) -> void:
 						a.call("spawn_heretic", Arena.spawn_feet(c2), names[(put + 1) % names.size()], put == 1)
 					put += 1
 		_did.append("map %d heretics %d" % [m, put])
-	# Its boss.
+	# Its boss (its relic comes to whoever the fight has on the map: back at the stairs, a few ticks there).
+	_stand(p, start)
+	_step(main, 2)
 	var f: BossFight = main.arenas[m].boss if main.arenas.has(m) else null
 	if f != null and f.sim != null:
 		var saint: bool = false
@@ -350,7 +354,7 @@ func _spread(main: Main) -> void:
 ## A death near the altar: its bag (half of each stack) on the ground.
 func _die(main: Main, p: Player) -> void:
 	var d: WorldData = main.world.data
-	_put(p, 0, &"stone_a", 6)
+	_put(p, _free_slot(p), &"stone_a", 6)
 	var at: Vector2i = d.altar_rect.get_center() + Vector2i(0, 5)
 	for r: int in range(0, 10):
 		var found: bool = false
@@ -370,16 +374,26 @@ func _die(main: Main, p: Player) -> void:
 	_stand(p, Aim.feet_cell(main.world.spawn_point(0)))
 
 
-## What the character carries out: money, fine herbs, a worn sword, worn armour, hotbar slot 3 selected.
+## What the character carries out besides what it got (the relics, ore, logs): money, fine herbs, a worn sword (in free slots), worn
+## armour, hotbar slot 3 selected.
 func _character(p: Player) -> void:
-	_put(p, 1, ItemDB.MONEY, 137)
-	_put(p, 2, &"wild_healing", 3, ItemDB.Grade.FINE)
-	_put(p, 3, &"sword_t1", 1)
-	p.inventory.slots[3].durability = 41
+	_put(p, _free_slot(p), ItemDB.MONEY, 137)
+	_put(p, _free_slot(p), &"wild_healing", 3, ItemDB.Grade.FINE)
+	var sword: int = _free_slot(p)
+	_put(p, sword, &"sword_t1", 1)
+	p.inventory.slots[sword].durability = 41
 	if p.inventory.armor == null:
 		p.inventory.wear(ItemStack.new(&"armor_t1", 1, ItemDB.Grade.NONE, 23))
 	p.inventory.select(2)
 	p.inventory.changed.emit()
+
+
+## The first empty inventory slot past the hotbar slot the placing uses (6), else the last slot.
+static func _free_slot(p: Player) -> int:
+	for i: int in p.inventory.slots.size():
+		if i != 6 and p.inventory.slots[i] == null:
+			return i
+	return p.inventory.slots.size() - 1
 
 
 # --- helpers ----------------------------------------------------------------------------------------------------------------------
