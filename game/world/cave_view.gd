@@ -365,24 +365,30 @@ func context_at(d: Vector2i) -> PackedByteArray:
 ## Redraws what wall tile `c` changing can touch: the display cells whose corners or context include
 ## c or the tile below it, and the overlays of c and the tiles above and below it.
 func redraw_wall(c: Vector2i) -> void:
+	if _batch:
+		_note_wall(c)
+		return
 	var r: Rect2i = display_rect()
 	for dy: int in range(c.y - 2, c.y + 3):
 		for dx: int in range(c.x - 1, c.x + 1):
 			if r.has_point(Vector2i(dx, dy)):
-				_step(Op.CELL, Vector2i(dx, dy))
+				_draw_cell(Vector2i(dx, dy))
 	for oy: int in range(-1, 2):
-		_step(Op.OVERLAYS, c + Vector2i(0, oy))
+		_update_overlays(c + Vector2i(0, oy))
 	for oy: int in 2:
-		_step(Op.FACE, c + Vector2i(0, oy))
+		_update_face(c + Vector2i(0, oy))
 	if patch_layer.get_child_count() > 0:  # 2-3: a wall on the corrupted floor, its face and the rows below it
 		for oy: int in 3:
-			_step(Op.PATCH, c + Vector2i(0, oy))
+			_update_patch(c + Vector2i(0, oy))
 
 
 ## A thing put on tile `c` or gone from it (a wall torch falls after its wall, Mining.strike): the faces whose decor looks at it (face_decor).
 func redraw_placeable(c: Vector2i) -> void:
 	for at: Vector2i in [c + Vector2i(-1, 0), c, c + Vector2i(1, 0), c + Vector2i(0, 1)]:
-		_step(Op.FACE, at)
+		if _batch:
+			_note(Op.FACE, at)
+		else:
+			_update_face(at)
 
 
 ## Perf [6] (perf-1211 ranked [6]): one strike's edits (up to nine walls of a miner's 3x3, their ores and torches) redraw overlapping
@@ -402,14 +408,24 @@ func end_batch() -> void:
 		_run(s.x, Vector2i(s.y, s.z))
 
 
-func _step(op: Op, at: Vector2i) -> void:
-	if not _batch:
-		_run(op, at)
-	elif op == Op.PATCH and ArtStyle.fable:
-		for o: Vector2i in CORNERS:  # _update_patch's display cells, in its order
-			_note(Op.PATCH_CELL, at - o)
-	else:
-		_note(op, at)
+## redraw_wall's steps, in its order, noted.
+func _note_wall(c: Vector2i) -> void:
+	var r: Rect2i = display_rect()
+	for dy: int in range(c.y - 2, c.y + 3):
+		for dx: int in range(c.x - 1, c.x + 1):
+			if r.has_point(Vector2i(dx, dy)):
+				_note(Op.CELL, Vector2i(dx, dy))
+	for oy: int in range(-1, 2):
+		_note(Op.OVERLAYS, c + Vector2i(0, oy))
+	for oy: int in 2:
+		_note(Op.FACE, c + Vector2i(0, oy))
+	if patch_layer.get_child_count() > 0:
+		for oy: int in 3:
+			if ArtStyle.fable:
+				for o: Vector2i in CORNERS:  # _update_patch's display cells, in its order
+					_note(Op.PATCH_CELL, c + Vector2i(0, oy) - o)
+			else:
+				_note(Op.PATCH, c + Vector2i(0, oy))
 
 
 func _note(op: Op, at: Vector2i) -> void:
