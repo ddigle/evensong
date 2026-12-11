@@ -110,9 +110,16 @@ def rest(kind, face):
 # ---- the hound's south and north (quality pass 1211, art review #6: they were a small cat standing up, its walk hardly moving): one
 # four-legged picture each from PixelLab (src/hound_turn/, ids in ../prompts.md §6), quantised to the hound's own palette (palette() still
 # reads the character's rotations, so the colours stay the east's). Every row is that picture moved by whole pixels, like the east.
-TURN = {"south": "south_07e88aa4.png", "north": "north_36b7cffb.png"}
-TURN_LEGS = {"south": (27, 16), "north": (28, 13)}  # in the raw picture: the legs' first row, the column between the two legs
-TURN_HEAD = {"south": 26, "north": 20}  # the raw's last row of the head (north: with the mane's spikes)
+# Review of the quality pass: the front-on south read as a small hooded figure (its tail curled over the head) and the north as a rearing
+# one, so both rows are the same character's three-quarter turns (south-east, north-east), as the review proposed. The front-on pictures
+# stay in src/hound_turn/ (south_07e88aa4.png, north_36b7cffb.png): putting their names back here (with their old TURN_* values in git)
+# brings them back.
+TURN = {"south": "south-east_07e88aa4.png", "north": "north-east_07e88aa4.png"}
+# in the raw picture: the first row of the legs left of the split column, of those right of it, and the split column (south: the hind leg |
+# both front legs; north: the hind legs under the rump | the far front leg)
+TURN_LEGS = {"south": (22, 24, 14), "north": (25, 20, 19)}
+TURN_HEAD = {"south": 22, "north": 12}  # the raw's last row of the head
+TURN_MUZZLE = {"south": (18, 19, 27, 23), "north": (22, 8, 28, 12)}  # the muzzle's box (x0, y0, x1, y1) in the raw: its light stays muzzle
 
 
 def turn_rest(face):
@@ -127,13 +134,14 @@ def turn_rest(face):
     c.alpha_composite(raw, (M, M))
     q = quantise(c, palette("hound"))
     po = q.load()
+    mx0, my0, mx1, my1 = TURN_MUZZLE[face]
     for y in range(64):
         for x in range(64):
             p = po[x, y]
             if not p[3]:
                 continue
-            # the light patches on the south's back and all of the north's: the spikes' bone (the elite turns the muzzle's colour to blood)
-            if p[:3] == hexc("#d8d2c0") and (face == "north" or y < M + 17):
+            # the light patches off the muzzle (the mane's spikes): the spikes' bone (the elite turns the muzzle's colour to blood)
+            if p[:3] == hexc("#d8d2c0") and not (M + mx0 <= x < M + mx1 and M + my0 <= y < M + my1):
                 po[x, y] = hexc("#efe8d6") + (255,)
             elif p[:3] == hexc("#a9c04e"):
                 po[x, y] = hexc("#dce87a") + (255,)  # the eyes as bright as the east's (glow 255)
@@ -276,16 +284,17 @@ def hound_rest(face):
 
 
 def turn_pose(base, face, lift_l=0, lift_r=0, dy=0, dx=0):
-    """South / north: the standing picture with its left and right leg lifted (the foot off the ground, the leg shorter under the body)
-    and the body above the legs dy lower (over the legs' tops) and dx aside."""
-    first, split = TURN_LEGS[face]
-    y0, sx = M + first, M + split
+    """South / north: the standing picture with its left and right legs lifted (the foot off the ground, the leg shorter under the body)
+    and the body above the legs dy lower (over the legs' tops) and dx aside. Each side of the split column has its own first leg row (a
+    three-quarter view: the far legs start higher)."""
+    first_l, first_r, split = TURN_LEGS[face]
+    sx = M + split
     out = Image.new("RGBA", (64, 64))
-    for x0, x1, lift in ((0, sx, lift_l), (sx, 64, lift_r)):
+    body = Image.new("RGBA", (64, 64))
+    for x0, x1, y0, lift in ((0, sx, M + first_l, lift_l), (sx, 64, M + first_r, lift_r)):
         leg = base.crop((x0, y0 + lift, x1, 64))
         out.alpha_composite(leg, (x0, y0))
-    body = Image.new("RGBA", (64, 64))
-    body.paste(base.crop((0, 0, 64, y0)), (0, 0))
+        body.paste(base.crop((x0, 0, x1, y0)), (x0, 0))
     out.alpha_composite(moved(body, dx, dy))
     return out
 
@@ -303,9 +312,9 @@ def hound_turned(anim, face):
     thrown aside over planted feet; attack = crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7, stand; death = the legs fold
     under the sinking body, it slumps aside and the eyes go out."""
     base, top = hound_rest(face), row0("hound", face)
-    first = TURN_LEGS[face][0]
+    first = min(TURN_LEGS[face][:2])
     neck = M + first - 1 - top  # the body's last row in the 32 cell
-    side = -1 if face == "south" else 1
+    side = -1  # both turns face right: thrown back, slumping, to the left
     if anim == "walk":
         return [turn_pose(base, face, *p) for p in hp.TURN_WALK]
     if anim == "idle":
@@ -593,9 +602,9 @@ def report(kind, anim, rows):
 
 
 # ---- measure: the pieces that must not change, as boxes (x0, y0, x1, y1) of the 32 cell in the sheet's own column 0 of idle or walk
-PIECES = {("hound", "south"): {"head": ("idle", (9, 17, 22, 28))},
+PIECES = {("hound", "south"): {"head": ("idle", (18, 13, 27, 24))},  # the south-east turn's head (review of the quality pass)
           ("hound", "east"): {"head": ("idle", (20, 9, 28, 19)), "spikes+mane": ("walk", (14, 11, 23, 24)), "trunk": ("walk", (8, 21, 22, 25))},
-          ("hound", "north"): {"head+spikes": ("idle", (12, 6, 24, 21))},
+          ("hound", "north"): {"head+spikes": ("idle", (14, 5, 28, 15))},  # the north-east turn's
           ("bloated", "south"): {"head": ("idle", (11, 10, 20, 17)), "belly": ("idle", (11, 18, 20, 25))},
           ("bloated", "east"): {"head": ("idle", (9, 9, 22, 17)), "belly": ("idle", (19, 18, 24, 24))},
           ("bloated", "north"): {"head": ("idle", (10, 8, 22, 14)), "back": ("idle", (11, 15, 20, 22))},

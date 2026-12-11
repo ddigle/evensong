@@ -26,7 +26,7 @@ job `36c75284-68fb-4084-af2b-45a456d5a64e`, 스타일 이미지 well.png.
   - 테두리: a0의 금(#f6c567)을 황토로. 위·왼쪽과 앞면은 #c9932b, 오른쪽·아래는 #9c6a1f, 윗면 테두리의 약 1/7은 닳아 돌이 보인다. 1·2단계 받침 띠·천 띠·술·모서리판·천의 후광 무늬도 같은 황토 셋(`TRIM_*`). 은 테두리, 촛대, 성자의 고리는 그대로
   - 등잔: 흙 색 셋, 빛 받는 입술 쪽(양쪽·왼쪽·오른쪽·없음), 이 빠진 테 둘(`LAMP_LOOKS`). 모두 끈 그림에 있으니 불꽃 픽셀 81/97/113과 등잔 상자 계약은 그대로
   - 앞판(천): 상아 셋을 한 단계씩 어둡게(밝은 쪽 #dcccb0 → #c4af93, 밝기 178). 게임 화면(낮, 2단계)에서 #fff0cd(240) → #e7ceab(209)
-  - 크기·기준점·불꽃 자리 그대로. 전후 화면(창, 3배): `C:/dev/share/inbox/quality2-1211/objects/altar_{t0_day,t1_day,t2_day,t2_night}_{before,after}.png`
+  - 크기·기준점·불꽃 자리 그대로. 전후 화면(창, 3배): 저장소 밖 `quality2-1211/objects/altar_{t0_day,t1_day,t2_day,t2_night}_{before,after}.png`
 
 ### 제단을 올리는 섬광 `altar_raise_f01.png` (R79, vfx_workbench, 무료)
 

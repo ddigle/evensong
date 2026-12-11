@@ -115,10 +115,10 @@ REST_SPIKES_E = (13, 10, ["....d..",
                           ".b....."])
 
 # south and north (quality pass 1211, build.py hound_turned): the walk's columns as (left leg lift, right leg lift, body lower) in px
-TURN_WALK = [(2, 0, 0), (1, 0, 1), (0, 0, 0), (0, 2, 0), (0, 1, 1), (0, 0, 0)]
-# the south's bite: the jaw opened under the nose, in the raw picture's coordinates (build.py put_raw), fangs in bone
-JAW_TURN_S = (13, 25, ["kdrrdk",
-                       "krrrrk",
-                       "kdrrdk",
-                       ".kcck.",
-                       "..kk.."])
+# (review of the pass: frames 2 and 5 were the standing picture, so the walk was mostly a bob; now every column moves a leg)
+TURN_WALK = [(2, 0, 0), (1, 0, 1), (0, 1, 1), (0, 2, 0), (0, 1, 1), (1, 0, 1)]
+# the south's (the south-east turn's) bite: the jaw opened under the nose, in the raw picture's coordinates (build.py put_raw), fangs in bone
+JAW_TURN_S = (19, 22, ["kdrrdk",
+                       ".krrrk",
+                       "..kcck",
+                       "...kk."])
