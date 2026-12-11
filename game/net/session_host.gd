@@ -2029,7 +2029,7 @@ func _step_spread() -> void:
 	for c: Vector2i in spread.newest:
 		at.append("%d,%d" % [c.x, c.y])
 	s.log_event("spread", "crept n=%d at=%s index=%d corrupted=%d world=%s" % [spread.newest.size(), "/".join(at),
-		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(w.data), w.data.content_hash().left(12)])
+		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(w.data), s.edit_hash_text(w.data)])  # perf [14]: the hash with --net-out only
 	s.spread_crept.emit(spread.newest)
 
 
