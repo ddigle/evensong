@@ -3,9 +3,24 @@
 	"version": 1,
 	"name": "corpus",
 	"class": "cleric",
-	"saved": "2026-12-11T09:12:01",
+	"saved": "2026-12-11T09:20:39",
 	"selected": 2,
 	"slots": [
+		{
+			"item": "stone_a",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "boss_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "log",
+			"count": 2,
+			"grade": "none"
+		},
 		{
 			"item": "stone_a",
 			"count": 3,
@@ -21,21 +36,18 @@
 			"count": 3,
 			"grade": "fine"
 		},
-		{
-			"item": "sword_t1",
-			"count": 1,
-			"grade": "none",
-			"durability": 41
-		},
-		null,
-		null,
 		null,
 		{
 			"item": "holy_light",
 			"count": 1,
 			"grade": "none"
 		},
-		null,
+		{
+			"item": "sword_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 41
+		},
 		null,
 		null,
 		null,
@@ -60,6 +72,7 @@
 	},
 	"seen": [
 		"armor_t1",
+		"boss_relic",
 		"door",
 		"holy_light",
 		"holy_water",

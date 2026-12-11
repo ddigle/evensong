@@ -3,9 +3,29 @@
 	"version": 1,
 	"name": "corpus",
 	"class": "miner",
-	"saved": "2026-12-11T09:12:27",
+	"saved": "2026-12-11T09:21:08",
 	"selected": 2,
 	"slots": [
+		{
+			"item": "stone_a",
+			"count": 14,
+			"grade": "none"
+		},
+		{
+			"item": "boss_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "saint_relic",
+			"count": 1,
+			"grade": "none"
+		},
+		{
+			"item": "log",
+			"count": 2,
+			"grade": "none"
+		},
 		{
 			"item": "stone_a",
 			"count": 3,
@@ -14,6 +34,12 @@
 		{
 			"item": "money",
 			"count": 137,
+			"grade": "none"
+		},
+		null,
+		{
+			"item": "pickaxe",
+			"count": 1,
 			"grade": "none"
 		},
 		{
@@ -27,16 +53,6 @@
 			"grade": "none",
 			"durability": 41
 		},
-		null,
-		null,
-		null,
-		{
-			"item": "pickaxe",
-			"count": 1,
-			"grade": "none"
-		},
-		null,
-		null,
 		null,
 		null,
 		null,
@@ -60,6 +76,7 @@
 	},
 	"seen": [
 		"armor_t1",
+		"boss_relic",
 		"door",
 		"holy_water",
 		"ingot_copper",
@@ -68,6 +85,7 @@
 		"money",
 		"pickaxe",
 		"pickaxe_t1",
+		"saint_relic",
 		"seed_buff",
 		"seed_healing",
 		"stone_a",
