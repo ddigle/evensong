@@ -685,7 +685,10 @@ func _step_awake(players: Array[Player]) -> void:
 		_start_attack(t, players)
 		return
 	b.facing = RigData.facing_toward(b.pos, t.sim_position)
-	var stop: float = Config.SAINT_STOP_PX if saint() else BossSim.attack_num(BossSim.Attack.CLEAVE, "trigger_px") * 0.75  # quality 12-11
+	var stop: float = BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75
+	var own: Combat.Attack = Combat.attack_for(Combat.class_weapon(t.class_id())) if saint() else null
+	if own != null and own.kind == Combat.Kind.MELEE:
+		stop = Config.SAINT_STOP_PX  # quality 12-11: into a melee class's reach (its class weapon, not the slot in hand)
 	if d.length() > stop:
 		_move_toward(t.sim_position, b.speed())
 

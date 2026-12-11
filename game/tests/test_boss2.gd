@@ -390,6 +390,23 @@ func _check_stop() -> void:
 		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
 			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
 		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
+	# A ranged class (its class weapon shoots) keeps the old stop, the slam's trigger x 0.75, whatever it holds: the nearer stop only gave it
+	# less room from the slam (review of quality 12-11). A melee class holding something else still gets the near stop.
+	var old_stop: float = BossSim.attack_num(SLAM, "trigger_px") * 0.75
+	for who: Array in [["archer", false], ["cleric", false], ["miner", true], ["paladin", true]]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, str(who[0]), B.near_home(a, Vector2(70, 0)))
+		p.inventory.clear()
+		p.inventory.add(&"ore_iron", 1)
+		p.inventory.select(0)  # no weapon in hand
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var want: float = Config.SAINT_STOP_PX if who[1] else old_stop
+		check(not a.boss.sim.walking and gap <= want and gap > want - 4.0,
+			"a %s (ore in hand): it stops at %.1f px (%.0f)" % [who[0], gap, want])
 
 
 ## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.

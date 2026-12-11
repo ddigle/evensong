@@ -1696,9 +1696,11 @@ const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
 		"weight_near": 2, "weight_far": 3},
 	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 24, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
-## PROVISIONAL (quality 12-11, not in the docs): how near the saint walks to its target before it stops (feet to feet; it stopped at the slam's
-## trigger_px x 0.75 = 33 px, past every melee reach): inside the shortest melee weapon's reach with its melee_bonus_px (the pickaxe's and the
-## sickle's 22 + 4), so a melee player who lets it come lands his swing. Its slam still starts within trigger_px; the leader stops as before.
+## PROVISIONAL (quality 12-11, not in the docs): how near the saint walks to a melee class's player (its class weapon melee: Config.CLASS_WEAPONS)
+## before it stops (feet to feet; it stopped at the slam's trigger_px x 0.75 = 33 px, past every melee reach): inside the shortest melee weapon's
+## reach with its melee_bonus_px (the pickaxe's and the sickle's 22 + 4), so a melee player who lets it come lands his swing. A ranged class's
+## (archer, cleric) still 33 px (review: the nearer stop only gave them less room from the slam). Its slam still starts within trigger_px; the
+## leader stops as before.
 const SAINT_STOP_PX: float = 24.0
 ## PROVISIONAL (● R77 "성자의 성유물"; ● R79: it raises the altar to tier 2, ALTAR_UPGRADE2): the saint's relic, one per player on its map at the
 ## kill, kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
