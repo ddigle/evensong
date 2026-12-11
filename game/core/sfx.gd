@@ -43,9 +43,9 @@ const BUS_CEILING_DB: float = -0.5
 ## A place in the world gets that back, so an event is as loud as its table row in the middle and quieter only with distance.
 const MIDDLE_DB: float = 6.0
 ## IMPL (soak-1211): when the game leaves (quit, back to the start menu) with sounds still playing, they are stopped and the audio thread gets
-## this long to let their playbacks go; without it the engine reports "N resources still in use at exit" and leaks them (a session test
-## fails on that line in a child's log; tests/fixtures/sfx_exit.gd: about one quit in two). Measured: 30 ms was enough in every try on this
-## desktop; twice that for a slower machine.
+## this long to let their playbacks go; without it the engine prints "N resources still in use at exit" and leaks them on the console (after
+## it closed --log-file, so no test log sees it; tests/fixtures/sfx_exit.gd: about one quit in two, test_sfx reads the child's console).
+## Measured: 30 ms was enough in every try on this desktop; twice that for a slower machine.
 const EXIT_SETTLE_MS: int = 60
 
 ## One player and what it plays.
