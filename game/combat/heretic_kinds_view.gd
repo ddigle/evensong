@@ -66,6 +66,8 @@ var spits: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
+## perf [4]: what the burning ground, the pools and the bombs' rings showed at the last redraw (_ground_key).
+var _drawn_key: Array = []
 ## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
 var pool_dim: Dictionary[int, float] = {}
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
@@ -160,13 +162,15 @@ func sync() -> void:
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
 	_step_pool_dim()  # playtest dungeon2-9
-	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
+	var any: bool = false
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
-	if any or _drawn_any:
+	var key: Array = _ground_key()  # perf [4]: the fires, pools and bombs redraw only when what they show changes
+	if any or _drawn_any or key != _drawn_key:
 		ground.queue_redraw()
 		ground_lit.queue_redraw()
 	_drawn_any = any
+	_drawn_key = key
 	var stale: Array[String] = []
 	for k: String in _heard:
 		if not _heard[k]:
@@ -175,6 +179,23 @@ func sync() -> void:
 		_heard.erase(k)
 	for k: String in _heard:
 		_heard[k] = false
+
+
+## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
+## sync while they last): a fire's place, size and burn frame (its ring's frames are a frame apart, HereticArt.FX_FRAME_TICKS), a pool's place,
+## size, picture frame, the PLACEHOLDER's bubbles, its fading (POOL_FADE_TICKS) and darkening, a bomb's landing ring.
+func _ground_key() -> Array:
+	var key: Array = [ArtStyle.fable]
+	for f: Arena.Fire in arena.fires:
+		key.append_array([f.id, f.pos, f.radius, f.age / HereticArt.FX_FRAME_TICKS])
+	key.append(-1)
+	for pool: Arena.Fire in arena.pools:
+		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS, pool.age / POOL_BUBBLE_TICKS,
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0)])
+	key.append(-1)
+	for b: Arena.Flask in arena.bombs:
+		key.append_array([b.id, b.target])
+	return key
 
 
 ## R75: the manifest's row of the corrupted's effect `fx` with the new set ({}: draw the PLACEHOLDER).

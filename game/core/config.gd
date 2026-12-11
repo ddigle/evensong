@@ -1779,6 +1779,9 @@ const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "si
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open
 ## character every this many ticks of play (5 minutes at NET_TICK_RATE 60). 0 = only on quit and the key.
 const SAVE_AUTOSAVE_TICKS: int = 5 * 60 * 60
+## IMPL (perf [13]): the autosave's files are written beside the game (a WorkerThreadPool task; the bytes are made at the tick as before).
+## Its "ms" in the EVENSONG_SAVE line is then the game's own wait. Every other save and quitting wait for it first.
+const SAVE_AUTOSAVE_BACKGROUND: bool = true
 ## PROVISIONAL (not in the docs): a save's rename that another program blocks is tried this often, this far apart (80 ms in all: the game
 ## stands still meanwhile). A file still held then is put in place at the next save or start (SaveStore.finish).
 const SAVE_TRIES: int = 5

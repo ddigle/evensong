@@ -270,6 +270,30 @@ var _rotate_world: bool = true
 var _rotate_character: bool = true
 var _started: bool = false
 var _quit_saved: bool = false
+## perf [13]: the autosave's files are written by a WorkerThreadPool task (-1: none under way). The bytes are made here at the tick, as before;
+## only SaveStore.write_together (its .tmp files, the note, the renames) runs beside the game. Every other save, the start's finish and
+## quitting wait for it first (_join_save), so one save runs at a time and none is lost. What it reports is said when it is done (_end_save).
+var _save_task: int = -1
+## perf [11]: the hidden surface's village pieces are whole again (VillageView.rest); the merchant was set as seen from away (_show_merchant).
+var _village_rested: bool = false
+var _merchant_away: bool = false
+var _save_err: String = ""
+var _save_job: SaveJob = null
+
+
+## perf [13]: what a save that runs beside the game says when it is done (_save_files' lines and the HUD's note).
+class SaveJob:
+	extends RefCounted
+	var why: String = ""
+	var what: PackedStringArray = []
+	var parts: Array[SaveStore.Part] = []
+	var world_too: bool = false
+	var character_too: bool = false
+	var t0: int = 0
+	var main_ms: float = 0.0
+	var ticks: int = 0
+	var describe: String = ""
+	var background: bool = false
 ## M13b: the local player's inventory holds the character as it counts (offline and a host: from the start; a session client: from the
 ## host's first inventory message on). Before that nothing of the character is written (a refused join leaves its file as it was).
 var _character_live: bool = false
@@ -476,6 +500,9 @@ func _show_map(to: int) -> void:
 	for id: int in worlds:
 		if id != to:
 			worlds[id].visible = false
+	var shown: CombatView = _combat_view_of(to)
+	if shown != null and not worlds[to].visible:
+		shown.catch_up(players_on(to))  # perf [2]: what its view skipped while hidden, drawn before it shows (its sounds only remember)
 	worlds[to].visible = true
 	current_map = to
 	var w: GameWorld = worlds[to]
@@ -496,6 +523,19 @@ func _show_map(to: int) -> void:
 			w.add_child(ally_mark)
 		w.move_child(ally_mark, w.entities.get_index())  # M9a: the ally ring goes with the local player's map
 		ally_mark.show_for(null)
+
+
+## perf [2]: the CombatView that draws map `id` on this machine (offline Main's, a host's SessionHost's; a client's mirror is never hidden), or null.
+func _combat_view_of(id: int) -> CombatView:
+	var raw: Variant = null
+	if net != null and net.role == NetSession.Role.HOST and net.host != null:
+		raw = net.host.views.get(id, null)
+	elif not _in_session():
+		raw = combat_views.get(id, null)
+	if raw == null or not is_instance_valid(raw):
+		return null
+	var v: CombatView = raw
+	return v
 
 
 ## Audit 1211 #51: whether map `to` is here to walk into (a client that lost its host holds an empty world for a map it never received).
@@ -541,7 +581,11 @@ func _physics_process(delta: float) -> void:
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
 	if world != null and world.village != null:
-		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
+		if world.visible:
+			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
+			_village_rested = false
+		elif not _village_rested:
+			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -1320,7 +1364,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Gear.base(item) == Mining.PICKAXE and ensure_combat(current_map):
 		var dug: int = arenas[current_map].dig_roots(player, item, target)  # R75: the miner digs a root out, attacking or mining
-		if dug > 0:
+		if dug > 0 and CliOptions.lines():  # perf [17]
 			print("EVENSONG_COMBAT roots dug n=%d at=%d,%d" % [dug, target.x, target.y])
 	if Combat.attack_for(item) != null and (not Combat.is_mining_swing(w.data, item, target) \
 			or (ensure_combat(current_map) and arenas[current_map].pick_points_at(player, item, player.action_aim))):
@@ -1334,8 +1378,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	w.apply_edits(r.edits)  # perf [6]: the cave redrawn once for the strike
 	if player.skills_on and not r.broken.is_empty():
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
-	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
-		r.describe() if r.ok() else "refused: " + r.why])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
+			r.describe() if r.ok() else "refused: " + r.why])
 	say_refused(r.why, "", false)
 
 
@@ -1401,6 +1446,7 @@ func ensure_combat(id: int) -> bool:
 	arenas[id] = a
 	v = CombatView.new()
 	v.name = &"Combat"
+	v.creatures_by_owner = true  # perf [2]: step_creatures shows the herd after its step
 	w.add_child(v)
 	v.setup(a, w.entities)
 	combat_views[id] = v
@@ -1503,10 +1549,11 @@ func step_spread() -> void:
 		sa.spread_added(spread.newest)  # the heretics' spawn tiles take the new land in place (no full rebuild per spread tick)
 	if w.purify_view != null:
 		w.purify_view.creep(spread.newest)
-	var at: PackedStringArray = []
-	for c: Vector2i in spread.newest:
-		at.append("%d,%d" % [c.x, c.y])
-	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
+	if CliOptions.lines():  # perf [17]
+		var at: PackedStringArray = []
+		for c: Vector2i in spread.newest:
+			at.append("%d,%d" % [c.x, c.y])
+		print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
 	_note_spread(spread.newest)
 
 
@@ -1588,7 +1635,7 @@ func _attack(p: Player, item: StringName) -> void:
 		_log_edit(e)
 	_log_boss(a)  # M12a
 	var after: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a) + a.stat("ash_shrine_hits")
-	if after > before:
+	if after > before and CliOptions.lines():  # perf [17]
 		print("EVENSONG_COMBAT hit item=%s class=%s hits=%d shrine_hp=%d" % [item, p.class_id(), after - before, a.shrine_hp])
 
 
@@ -1603,7 +1650,7 @@ func step_creatures() -> void:
 	var w: GameWorld = worlds[Config.MAP_SURFACE]
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE)):
 		w.apply_edit(e)
-	for k: Creatures.Kill in herd.kills:
+	for k: Creatures.Kill in herd.kills if CliOptions.lines() else []:  # perf [17]
 		print("EVENSONG_HUNT killed kind=%s by=%s at=%d,%d drops=%s" % [k.kind, k.who if not k.who.is_empty() else "?", k.at.x, k.at.y,
 			Creatures.describe_drops(k.drops)])
 	herd.kills.clear()
@@ -1671,8 +1718,10 @@ static func _boss_tag(f: BossFight) -> String:
 func _log_boss(a: Arena) -> void:
 	if a == null or a.boss == null:
 		return
+	var lines: bool = CliOptions.lines()  # perf [17]
 	for e: String in a.boss.take_events():
-		print("%s %s" % [_boss_tag(a.boss), e])
+		if lines:
+			print("%s %s" % [_boss_tag(a.boss), e])
 		if hud == null:
 			continue
 		if e.begins_with("killed"):
@@ -2027,7 +2076,8 @@ func _note_broken(placeable: int) -> void:
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
-	print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
 	# M5b: a carrier that went down sets the altar down nearby. M5-fix: not here in the middle of the arena's step (its
 	# heretics half moved) but once the tick's combat is over (check_carriers), in the host's order.
 	if prayer_on and prayer != null:
@@ -2627,6 +2677,8 @@ func step_shop() -> void:
 ## "M8 상인이 보는 쪽", MerchantView.facing_for: this machine's own player only, a picture that is not sent). M8b: in a session
 ## too (the merchant the host put in this machine's world, the player this machine plays).
 func _show_merchant() -> void:
+	if current_map != Merchant.MAP and _merchant_away:
+		return  # perf [11]: away from his map he looks south with no prompt, set once
 	if world_shop() == null or world == null or world.data == null or player == null:
 		return
 	var t: Vector2i = Merchant.tile_of(world.data)
@@ -2634,6 +2686,7 @@ func _show_merchant() -> void:
 	if v == null:
 		return
 	var here: bool = current_map == Merchant.MAP
+	_merchant_away = not here
 	v.facing = MerchantView.facing_for(t, player.sim_position) if here else RigData.Dir.SOUTH
 	v.show_prompt(here and player.vitals.alive() and not player.ui_locked and not player.carrying_altar
 		and WorldItems.in_reach(player.sim_position, t))
@@ -4119,8 +4172,9 @@ func _on_action_started(item: StringName, anim: int, target: Vector2i) -> void:
 	if Capture.is_snare(item):
 		var herd: Creatures = _local_herd()  # M11b: the snare holds it from the click to the impact frame
 		Capture.begin(player, herd, herd.by_id(player.action_capture) if herd != null else null)
-	print("EVENSONG_ACTION start item=%s action=%s facing=%s target=%d,%d" % [item, RigData.ANIM_NAMES[anim],
-		RigData.DIR_NAMES[player.facing], target.x, target.y])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_ACTION start item=%s action=%s facing=%s target=%d,%d" % [item, RigData.ANIM_NAMES[anim],
+			RigData.DIR_NAMES[player.facing], target.x, target.y])
 
 
 ## M11b: --test-near-creature: a creature of `kind` out of breath beside the local player (Config.CAPTURE_TEST_NEAR_PX east), at `pct` percent HP.
@@ -4518,6 +4572,7 @@ func _finish_saves() -> bool:
 		paths.append(saves.world_path(world_name))
 	if not character_name.is_empty():
 		paths.append(saves.character_path(character_name))
+	_join_save()  # perf [13]
 	var err: String = saves.finish(paths)
 	return err.is_empty() or _refuse_start("the last save is not in place: %s" % err, Config.EXIT_SAVE_REFUSED,
 		"다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요.")
@@ -4628,13 +4683,16 @@ func _has_saves() -> bool:
 ## (_save_files). Returns whether it counts (false: nothing open, --no-save, or it failed: logged, the save before it stands). M13b: in a
 ## session the host writes its world (from its session's sims) and its own character; a client writes only its character, and only once
 ## the host's first inventory message came (_character_live); a client never writes a world (the flags refuse --world with --join).
+## perf [13]: the autosave writes its files beside the game (_save_files `background`): it counts as written once its bytes are made, and its
+## note and lines come when the files are in place (_end_save).
 func save_now(why: String) -> bool:
 	if not _has_saves():
 		return false
+	var background: bool = why == "autosave" and Config.SAVE_AUTOSAVE_BACKGROUND
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
-		not character_name.is_empty() and _character_live)
+		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
-	if hud != null and why != "quit":
+	if hud != null and why != "quit" and _save_task < 0:
 		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
 	return ok
 
@@ -4665,36 +4723,76 @@ func capture_world() -> PackedByteArray:
 
 ## Writes the open world and the open character as one save (SaveStore.write_together): what moved between the pockets and a chest is in both
 ## files or in neither, so when one of the two cannot be written the other is not either.
-func _save_files(why: String, world_too: bool, character_too: bool) -> bool:
-	var t0: int = Time.get_ticks_usec()
-	var parts: Array[SaveStore.Part] = []
-	var what: PackedStringArray = []
+## perf [13]: `background` (the autosave): the parts are made here as always (the world's bytes at this tick, checked by its reader), then
+## written by a WorkerThreadPool task; _end_save finishes it. A save already under way is waited for first, whatever this one is.
+func _save_files(why: String, world_too: bool, character_too: bool, background: bool = false) -> bool:
+	_join_save()
+	var job: SaveJob = SaveJob.new()
+	job.t0 = Time.get_ticks_usec()
+	job.why = why
+	job.world_too = world_too
+	job.character_too = character_too
 	if world_too:
-		parts.append(_world_part(why))
-		what.append("world " + world_name)
+		job.parts.append(_world_part(why))
+		job.what.append("world " + world_name)
 	if character_too:
-		parts.append(_character_part(why))
-		what.append("character " + character_name)
-	if parts.has(null):
+		job.parts.append(_character_part(why))
+		job.what.append("character " + character_name)
+	if job.parts.has(null):
 		return false
-	if parts.is_empty():
+	if job.parts.is_empty():
 		return true
-	var err: String = saves.write_together(parts)
-	if world_too:
-		_rotate_world = err.is_empty() or parts[0].rotate
-	if character_too:
-		_rotate_character = err.is_empty() or parts[-1].rotate
+	job.ticks = world_ticks
+	job.describe = character.describe() if character_too else ""
+	job.main_ms = (Time.get_ticks_usec() - job.t0) / 1000.0
+	if background:
+		job.background = true
+		_save_job = job
+		_save_task = WorkerThreadPool.add_task(_write_save.bind(job.parts), false, "autosave")
+		return true
+	_save_err = saves.write_together(job.parts)
+	return _said_save(job, _save_err)
+
+
+## perf [13]: the save task's body (a worker thread): the files only (SaveStore keeps no state the game reads meanwhile).
+func _write_save(parts: Array[SaveStore.Part]) -> void:
+	_save_err = saves.write_together(parts)
+
+
+## perf [13]: the save under way, if its files are in place (`wait`: waits for them): its lines and the HUD's note (`note`).
+func _end_save(wait: bool, note: bool = true) -> void:
+	if _save_task < 0 or not wait and not WorkerThreadPool.is_task_completed(_save_task):
+		return
+	WorkerThreadPool.wait_for_task_completion(_save_task)
+	_save_task = -1
+	var job: SaveJob = _save_job
+	_save_job = null
+	var ok: bool = _said_save(job, _save_err)
+	if note and hud != null:
+		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
+
+
+## perf [13]: waits for a save under way (before another save, the start's finish, quitting: `note` false, nothing more is shown).
+func _join_save(note: bool = true) -> void:
+	_end_save(true, note)
+
+
+## What a save that wrote (`err` "": in place) says, and the backups' rotation it leaves. Returns whether it counts.
+func _said_save(job: SaveJob, err: String) -> bool:
+	if job.world_too:
+		_rotate_world = err.is_empty() or job.parts[0].rotate
+	if job.character_too:
+		_rotate_character = err.is_empty() or job.parts[-1].rotate
 	if not err.is_empty():
-		printerr("EVENSONG_SAVE error: %s not saved (%s): %s" % [" and ".join(what), why, err])
+		printerr("EVENSONG_SAVE error: %s not saved (%s): %s" % [" and ".join(job.what), job.why, err])
 		return false
 	if not saves.unplaced.is_empty():
-		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(what), saves.unplaced])
-	if world_too:
-		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, why, parts[0].bytes.size(), world_ticks,
-			(Time.get_ticks_usec() - t0) / 1000.0])
-	if character_too:
-		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, why, character.describe(),
-			parts[-1].bytes.size()])
+		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(job.what), saves.unplaced])
+	if job.world_too:
+		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, job.why, job.parts[0].bytes.size(), job.ticks,
+			job.main_ms if job.background else (Time.get_ticks_usec() - job.t0) / 1000.0])  # perf [13]: the game's own wait
+	if job.character_too:
+		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, job.why, job.describe, job.parts[-1].bytes.size()])
 	return true
 
 
@@ -4749,6 +4847,7 @@ func _tick_saves() -> void:
 	if not save_writes:
 		return
 	_tick_progress_saves()
+	_end_save(false)  # perf [13]: an autosave written beside the game says so once it is done
 	if autosave_ticks <= 0:
 		return
 	_since_save += 1
@@ -4781,6 +4880,7 @@ func _tick_progress_saves() -> void:
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
 	ArtStyle.locked = false
+	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:
 		_quit_saved = true
 		save_now("quit")
