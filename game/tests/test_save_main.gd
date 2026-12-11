@@ -328,7 +328,18 @@ func _check_autosave_and_key() -> void:
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("clock"))
 	check(c.ok() and c.character.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"stone_a" and st.count == 3),
 		"and the character")
+	# perf [13]: quitting while an autosave is written: it is finished first, then the quit's save goes over it (the autosave's file is the
+	# backup), whether its files were already in place or not.
+	var at: int = m.world_ticks
+	check(m.save_now("autosave"), "an autosave starts")
+	_step(m, 3)
+	var quit_at: int = m.world_ticks
 	_quit(m)
+	var last: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
+	var bak: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(_world_file("tick") + ".bak"))
+	check(last.ok() and last.ticks == quit_at and bak.ok() and bak.ticks == at,
+		"perf [13]: quit during an autosave: the file has the quit's ticks (%d of %d), the backup the autosave's (%d of %d)" % [
+			last.ticks, quit_at, bak.ticks, at])
 
 
 ## The claim through two Mains in step: a world saved after everyone left and loaded plays on exactly as the world that never stopped,
