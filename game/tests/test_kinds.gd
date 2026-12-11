@@ -27,6 +27,8 @@ func run() -> Array[String]:
 	_check_logging()
 	_check_view()
 	_check_fable_view()
+	_check_kept_views(false)
+	_check_kept_views(true)
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -977,3 +979,62 @@ func _check_fable_view() -> void:
 		runs.append("\n".join(log))
 	check(runs[0] == runs[1] and runs[0].length() > 0, "the same fight with either picture set")
 	ArtStyle.fable = was
+
+
+## perf [5]: a heretic's view that skips a show when nothing it draws changed looks, tick for tick of a fight of every kind (elites, shields,
+## heals, stuns, poison, bursting bodies), like one that sets everything every tick (its kept state forgotten before each show).
+func _check_kept_views(fable: bool) -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = fable
+	var d: WorldData = C.open_world(Vector2i(60, 40))
+	var a: Arena = kind_arena(d)
+	var p: Player = player(d, "paladin", C.feet(Vector2i(30, 20)))
+	var players: Array[Player] = [p]
+	var kinds: Array[StringName] = HereticSim.KINDS
+	for i: int in kinds.size() * 2:
+		a.spawn_heretic(p.sim_position + Vector2(84.0, 0.0).rotated(TAU * i / (kinds.size() * 2.0)), kinds[i % kinds.size()], i >= kinds.size())
+	var kept: Dictionary[int, Heretic] = {}
+	var full: Dictionary[int, Heretic] = {}
+	var skipped: int = 0
+	var shows: int = 0
+	var wrong: int = 0
+	for t: int in range(1000, 1500):
+		a.now = t
+		p.vitals.hp = Config.PLAYER_HP_MAX
+		if t % 40 == 0:
+			for h: HereticSim in a.heretics:
+				if h.alive():
+					h.poison_ticks = 30 if t % 80 == 0 else 0
+					h.stun_ticks = 20 if t % 120 == 0 else h.stun_ticks
+					h.flash_ticks = 3
+					a.hit_heretic(h, 2)
+					break
+		ticks(a, players, 1)
+		for h: HereticSim in a.heretics:
+			if not kept.has(h.id):
+				kept[h.id] = Heretic.new()
+				full[h.id] = Heretic.new()
+			var k: Heretic = kept[h.id]
+			var f: Heretic = full[h.id]
+			var before: Vector2 = k.position
+			var key_was: int = k._shown_key
+			k.show_sim(h)
+			f._shown_key = -1
+			f.show_sim(h)
+			shows += 1
+			if k._shown_key == key_was and k.position == before:
+				skipped += 1
+			if _picture(k) != _picture(f) and wrong < 3:
+				wrong += 1
+				fail("%s: perf [5] tick %d heretic %d (%s): kept %s, full %s" % ["new set" if fable else "old set", t, h.id, h.kind, _picture(k),
+					_picture(f)])
+	check(skipped > 0 and skipped < shows, "%s: perf [5] some shows skipped (%d of %d), not all" % ["new set" if fable else "old set", skipped, shows])
+	for n: Heretic in kept.values() + full.values():
+		n.free()
+	ArtStyle.fable = was
+
+
+static func _picture(n: Heretic) -> Array:
+	return [n.position, n.body.texture, n.body.region_rect, n.body.position, n.body.modulate, n.rig.scale, n.glow.visible, n.glow.texture,
+		n.glow.region_rect, n.bar.visible, n.hp_ratio, n.marks.shown, n.marks.position, n.kind_sign.visible, n.shield_fx.visible,
+		n.heal_fx.visible, n.stun_stars.visible, n.stun_stars.region_rect, n.anim, n.frame, n.fable_anim, n.fable_column, n.kind, n.elite]

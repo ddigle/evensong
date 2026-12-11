@@ -1638,6 +1638,49 @@ func _check_view() -> void:
 		shook_once.append(once.rig.position)
 	check_eq(shook_once, shook, "perf [2]: one show a tick shakes as two did")
 	check(shook[0] != Vector2.ZERO, "and it does shake")
+	twice.free()
+	once.free()
+	# perf [5]: a view that skips a show when nothing it draws changed looks, tick for tick of a herd that walks, flees, is hit, poisoned,
+	# stunned and dies, like one that sets everything every show (its kept state forgotten first).
+	var d5: WorldData = open_world()
+	var herd5: Creatures = herd_on(d5)
+	var sims: Array[CreatureSim] = []
+	for k5: StringName in [&"hare", &"deer", &"lamp_fox", &"silver_stag", &"ash_owl"]:
+		sims.append(herd5.spawn(k5, Vector2(200 + sims.size() * 60, 300)))
+	var kept5: Dictionary[int, CreatureView] = {}
+	var full5: Dictionary[int, CreatureView] = {}
+	var skipped5: int = 0
+	var shows5: int = 0
+	var wrong5: int = 0
+	for t: int in 900:
+		if t % 50 == 0:
+			var c5: CreatureSim = sims[(t / 50) % sims.size()]
+			if c5.alive():
+				herd5.hit(c5, 1, 0)
+				c5.poison_ticks = 40 if t % 100 == 0 else 0
+				c5.stun_ticks = 25 if t % 150 == 0 else c5.stun_ticks
+		if t == 600:
+			herd5.hit(sims[0], 1000, 0)
+		herd5.step([] as Array[Player])
+		for c6: CreatureSim in herd5.list:
+			if not kept5.has(c6.id):
+				kept5[c6.id] = CreatureView.new()
+				full5[c6.id] = CreatureView.new()
+			var kv: CreatureView = kept5[c6.id]
+			var fv: CreatureView = full5[c6.id]
+			var key_was: int = kv._shown_key
+			kv.show_sim(c6, true)
+			fv._shown_key = -1
+			fv.show_sim(c6, true)
+			shows5 += 1
+			if kv._shown_key == key_was:
+				skipped5 += 1
+			if _picture(kv) != _picture(fv) and wrong5 < 3:
+				wrong5 += 1
+				fail("perf [5] tick %d %s: kept %s, full %s" % [t, c6.kind, _picture(kv), _picture(fv)])
+	check(skipped5 > 0 and skipped5 < shows5, "perf [5]: some shows skipped (%d of %d), not all" % [skipped5, shows5])
+	for n5: CreatureView in kept5.values() + full5.values():
+		n5.free()
 	# A mirror and a session's arena have no herd: sync does nothing.
 	var bare: Arena = Arena.new()
 	bare.setup(d, 1)
@@ -1645,3 +1688,10 @@ func _check_view() -> void:
 	check(bare.hunted().is_empty(), "so no attack path meets a creature")
 	var mirror: Arena = Arena.mirror(d)
 	check_eq(mirror.herd, null, "nor has a mirror")
+
+
+## perf [5]: what a creature's view draws.
+static func _picture(n: CreatureView) -> Array:
+	return [n.position, n.body.texture, n.body.region_enabled, n.body.region_rect, n.body.position, n.body.modulate, n.rig.scale, n.glow.visible,
+		n.glow.texture, n.glow.region_rect, n.glow.position, n.glow.modulate, n.bar.visible, n.hp_ratio, n._bar_top, n.marks.shown,
+		n.marks.position, n.halo.visible, n.glow_phase, n.rope_to, n.row, n.frame, n.running, n.idle_frame, n.kind]

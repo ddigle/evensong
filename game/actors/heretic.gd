@@ -94,6 +94,13 @@ var _hitstop: int = 0
 var anim: int = HereticSim.Anim.IDLE
 var frame: int = 0
 var hp_ratio: float = 1.0
+## perf [5]: what the last show set (its pose and marks packed, the feet, the HP, the kind, the new set's pose, the swelling); -1 = nothing yet.
+var _shown_key: int = -1
+var _shown_feet: Vector2 = Vector2.INF
+var _shown_hp: int = -1
+var _shown_kind: StringName = &""
+var _shown_pose: Array = []
+var _shown_swell: float = -1.0
 
 
 func _init() -> void:
@@ -187,11 +194,29 @@ func show_sim(h: HereticSim) -> void:
 	_snd_poisoned = h.poisoned()
 	rig.position = Feel.jitter(_hitstop)
 	_hitstop = maxi(_hitstop - 1, 0)
-	position = h.pos.round()
+	var feet: Vector2 = h.pos.round()
 	var shown: Array = old_pose(h)
 	anim = shown[0]
 	frame = shown[1]
 	var row: int = RigData.sheet_row(h.facing)
+	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound and the hit pause ran above). A shield,
+	# a heal or the stun's stars loop on the heretic's clock: shown every time while one is on.
+	var fx_on: bool = h.shielded() or h.alive() and (h.heal_ticks > 0 or h.stunned())
+	var mask: int = (1 if h.alive() and h.poisoned() else 0) | (2 if h.taunted() else 0) | (4 if h.stunned() else 0) | (8 if h.slowed() else 0)
+	var pose: Array = HereticArt.pose(h) if ArtStyle.fable else []
+	var key: int = row | (1 if RigData.is_mirrored(h.facing) else 0) << 2 | (1 if h.flash_ticks > 0 else 0) << 3 \
+		| (1 if h.alive() else 0) << 4 | mask << 5 | (1 if fx_on else 0) << 9 | (1 if ArtStyle.fable else 0) << 10 \
+		| (1 if h.elite else 0) << 11 | anim << 12 | frame << 16
+	if not fx_on and key == _shown_key and feet == _shown_feet and h.hp == _shown_hp and h.kind == _shown_kind and pose == _shown_pose \
+			and h.swell() == _shown_swell:
+		return
+	_shown_key = key
+	_shown_feet = feet
+	_shown_hp = h.hp
+	_shown_kind = h.kind
+	_shown_pose = pose
+	_shown_swell = h.swell()
+	position = feet
 	var size: float = ELITE_SCALE if h.elite else 1.0  # 2-3
 	var shape: Vector2 = Vector2.ONE * size
 	if not ArtStyle.fable or not HereticArt.has_kind(h.kind):  # R75
@@ -199,23 +224,23 @@ func show_sim(h: HereticSim) -> void:
 		shape *= placeholder * (1.0 + SWELL_SCALE * h.swell())
 	rig.scale = Vector2(-shape.x if RigData.is_mirrored(h.facing) else shape.x, shape.y)
 	if ArtStyle.fable:
-		_show_fable(h, row)
+		_show_fable(h, row, pose)
 	else:
 		_show_old(h, row)
 	var full: int = maxi(h.max_hp(), 1)  # 2-3: the kind's (an elite's) full HP; the knife's = Config.HERETIC_HP
 	var ratio: float = float(h.hp) / full
 	bar.visible = h.alive() and h.hp < full
 	var kinds: Array[int] = []
-	if h.alive() and h.poisoned():
+	if mask & 1:
 		kinds.append(EffectMarks.Kind.POISON)
-	if h.taunted():
+	if mask & 2:
 		kinds.append(EffectMarks.Kind.TAUNT)  # M9a: the paladin's taunt forces it
-	if h.stunned():
+	if mask & 4:
 		kinds.append(EffectMarks.Kind.STUN)  # M9b
 	stun_stars.visible = ArtStyle.fable and h.alive() and h.stunned() and SkillVfx.texture(&"stun_stars") != null
 	if stun_stars.visible:
 		SkillVfx.show(stun_stars, &"stun_stars", SkillVfx.loop_frame(&"stun_stars", h.clock), size * SkillVfx.STUN_STARS_LIFT_PX)
-	if h.slowed():
+	if mask & 8:
 		kinds.append(EffectMarks.Kind.SLOW)  # M9b
 	marks.show_kinds(kinds)
 	if ArtStyle.fable:
@@ -245,8 +270,9 @@ func _show_old(h: HereticSim, row: int) -> void:
 		kind_sign.scale = Vector2(-1.0 if RigData.is_mirrored(h.facing) else 1.0, 1.0)
 
 
-## 2-3: the new set (HereticArt): the kind's f01 sheet (an elite's _elite one) at the sim's pose, its glow, the shield and heal pictures.
-func _show_fable(h: HereticSim, row: int) -> void:
+## 2-3: the new set (HereticArt): the kind's f01 sheet (an elite's _elite one) at the sim's pose (`p`, HereticArt.pose), its glow, the shield and
+## heal pictures.
+func _show_fable(h: HereticSim, row: int, p: Array) -> void:
 	var own: bool = HereticArt.has_kind(h.kind)  # R75: a kind without sheets: the knife's, coloured, with a sign
 	if h.kind != kind or h.elite != elite:
 		kind_sign.queue_redraw()
@@ -254,7 +280,6 @@ func _show_fable(h: HereticSim, row: int) -> void:
 	kind_sign.visible = not own
 	kind = h.kind
 	elite = h.elite
-	var p: Array = HereticArt.pose(h)
 	fable_anim = p[0]
 	fable_column = p[1]
 	var r: Dictionary = HereticArt.anim_row(h.kind, fable_anim)

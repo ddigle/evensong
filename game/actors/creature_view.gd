@@ -161,6 +161,8 @@ static var _sheets: Dictionary[String, Image] = {}
 static var _tops: Dictionary[String, int] = {}
 static var _corpses: Dictionary[String, ImageTexture] = {}
 static var _measured: Dictionary[bool, bool] = {}
+static var _heights_fable: Dictionary[StringName, int] = {}
+static var _heights_old: Dictionary[StringName, int] = {}
 
 var rig: Node2D
 var body: Sprite2D
@@ -191,6 +193,12 @@ var hp_ratio: float = 1.0
 var glow_phase: int = -1
 var rope_to: Vector2i = Vector2i.ZERO
 var _bar_top: int = 0
+## perf [5]: what the last show set (its pose and marks packed, the feet, the HP, the kind); -1 = nothing yet.
+var _shown_key: int = -1
+var _shown_feet: Vector2 = Vector2.INF
+var _shown_hp: int = -1
+var _shown_hp_max: int = -1
+var _shown_kind: StringName = &""
 
 
 func _init() -> void:
@@ -266,10 +274,17 @@ static func picture_offset(k: StringName, p_fable: bool = ArtStyle.fable) -> Vec
 	return Vector2i(-s.x / 2, -s.y)
 
 
-## How tall kind `k` stands: from its feet row to the first opaque row of the tallest of all its cells (the HP bar's place).
+## How tall kind `k` stands: from its feet row to the first opaque row of the tallest of all its cells (the HP bar's place). perf [5]: kept
+## per set and kind once measured (the sheets do not change while the game runs).
 static func height_of(k: StringName, p_fable: bool = ArtStyle.fable) -> int:
+	var kept: Dictionary[StringName, int] = _heights_fable if p_fable else _heights_old
+	var h: int = kept.get(k, -1)
+	if h >= 0:
+		return h
 	_measure(p_fable)
-	return cell_size(k, p_fable).y - _tops["%s/%s" % [_tag(p_fable), k]]
+	h = cell_size(k, p_fable).y - _tops["%s/%s" % [_tag(p_fable), k]]
+	kept[k] = h
+	return h
 
 
 ## The corpse of `k`: its south standing picture turned a quarter clockwise (on its side, the head east), cropped to what is drawn. The new
@@ -376,7 +391,6 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_hitstop = maxi(_hitstop - 1, 0)
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
-	position = feet
 	row = RigData.sheet_row(c.facing)
 	frame = c.frame()
 	running = ArtStyle.fable and c.state == CreatureSim.State.FLEE and frame != CreatureSim.STAND
@@ -387,8 +401,25 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		_idle_lead_to = c.clock + IDLE_LEAD_TICKS
 	if c.clock < _idle_lead_to:
 		idle_frame = 2
-	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var dead: bool = not c.alive()
+	var mask: int = (1 if c.poisoned() else 0) | (2 if c.stunned() else 0) | (4 if c.slowed() else 0) \
+		| (8 if c.refused_ticks > 0 and c.alive() else 0)
+	var phase: int = (c.clock / GLOW_STEP_TICKS) % 2 if c.can_be_taken() else -1
+	var rope: Vector2i = Vector2i((c.held_from - c.pos).round()) if c.held() else Vector2i.ZERO
+	# perf [5]: what the rest of this shows; the same as at the last show: nothing to set (the sound, the hit pause and the idle lead ran above)
+	var key: int = row | (frame + 1) << 2 | (idle_frame + 1) << 6 | (1 if running else 0) << 10 \
+		| (1 if RigData.is_mirrored(c.facing) else 0) << 11 | (1 if dead else 0) << 12 | (1 if c.flash_ticks > 0 else 0) << 13 \
+		| ((c.clock / GLOW_BREATH_TICKS) % GLOW_BREATH.size()) << 14 | mask << 17 | (phase + 1) << 21 | (1 if ArtStyle.fable else 0) << 23
+	if key == _shown_key and feet == _shown_feet and c.hp == _shown_hp and c.hp_max() == _shown_hp_max and rope == rope_to \
+			and kind == _shown_kind:
+		return
+	_shown_key = key
+	_shown_feet = feet
+	_shown_hp = c.hp
+	_shown_hp_max = c.hp_max()
+	_shown_kind = kind
+	position = feet
+	rig.scale = Vector2(-1.0 if RigData.is_mirrored(c.facing) else 1.0, 1.0)
 	var tex: Texture2D = corpse_texture(kind) if dead else (FABLE_IDLES[kind] if idle_frame > 0 else sheet(kind, frame, ArtStyle.fable, running))
 	if body.texture != tex:
 		body.texture = tex
@@ -418,18 +449,16 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 		_bar_top = top
 		bar.queue_redraw()
 	var kinds: Array[int] = []
-	if c.poisoned():
+	if mask & 1:
 		kinds.append(EffectMarks.Kind.POISON)
-	if c.stunned():
+	if mask & 2:
 		kinds.append(EffectMarks.Kind.STUN)
-	if c.slowed():
+	if mask & 4:
 		kinds.append(EffectMarks.Kind.SLOW)
-	if c.refused_ticks > 0 and c.alive():
+	if mask & 8:
 		kinds.append(EffectMarks.Kind.REFUSED)  # M11b
 	marks.show_kinds(kinds)
 	marks.position = Vector2(0.0, top - MARK_GAP - EffectMarks.SIZE - EffectMarks.MARK_Y)
-	var phase: int = (c.clock / GLOW_STEP_TICKS) % 2 if c.can_be_taken() else -1
-	var rope: Vector2i = Vector2i((c.held_from - c.pos).round()) if c.held() else Vector2i.ZERO
 	if phase != glow_phase or rope != rope_to:
 		glow_phase = phase
 		rope_to = rope
