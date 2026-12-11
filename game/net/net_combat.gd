@@ -306,6 +306,8 @@ class FoeTrack:
 	var attacks: Array[FoeAttack] = []
 	var drawn: Vector2 = Vector2.INF
 	var slip: FoeSlip = null
+	## perf [10]: the heretic NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
+	var sim: HereticSim = null
 
 	## Batch state `s` is its newest.
 	func add(s: FoeSnap) -> void:
@@ -414,6 +416,8 @@ class CreatureTrack:
 	var snaps: Array[CreatureSnap] = []
 	## The host tick of the first batch it was missing from (-1 = still there).
 	var gone_at: int = -1
+	## perf [10]: the creature NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
+	var sim: CreatureSim = null
 
 
 class ShotTrack:
@@ -995,13 +999,14 @@ func sample(t_fresh: float, delay: float, positions: Dictionary[int, Vector2] = 
 		var snaps: Array[FoeSnap] = foes[id].snaps
 		while snaps.size() >= 2 and snaps[1].tick <= t_draw:
 			snaps.pop_front()
-		var h: HereticSim = sample_foe(foes[id], t_draw, t_fresh, arena)
+		var h: HereticSim = sample_foe(foes[id], t_draw, t_fresh, arena, true)
 		if h == null and foes[id].gone_at >= 0 and t_draw >= foes[id].gone_at:
 			foes.erase(id)
 		elif h != null:
 			foes[id].drawn = h.pos
 			arena.heretics.append(h)
-	arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
+	if not _by_id(arena.heretics):
+		arena.heretics.sort_custom(func(a: HereticSim, b: HereticSim) -> bool: return a.id < b.id)
 	arena.shots.clear()
 	for id: int in shots.keys():
 		var tr: ShotTrack = shots[id]
@@ -1108,6 +1113,14 @@ func _sample_foe_things(t_fresh: float) -> void:
 			src.flash = clampi(Config.HIT_FLASH_TICKS - (tick - ash_hit[c]), 0, Config.HIT_FLASH_TICKS) if ash_hit.has(c) else 0
 
 
+## perf [10]: whether `list` is in id order already (the tracks come in the order their ids came: no sort needed most frames).
+static func _by_id(list: Array[HereticSim]) -> bool:
+	for i: int in range(1, list.size()):
+		if list[i - 1].id >= list[i].id:
+			return false
+	return true
+
+
 ## M11c: the creatures as the mirror herd's at `t_draw`; gone ones forgotten.
 func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> void:
 	if arena.herd == null:
@@ -1115,7 +1128,7 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 	arena.herd.list.clear()
 	for id: int in creatures.keys():
 		var tr: CreatureTrack = creatures[id]
-		var c: CreatureSim = sample_creature(tr, t_draw, positions)
+		var c: CreatureSim = sample_creature(tr, t_draw, positions, true)
 		if c == null and tr.gone_at >= 0 and t_draw >= tr.gone_at:
 			creatures.erase(id)
 			_refused_until.erase(id)
@@ -1123,19 +1136,32 @@ func _sample_creatures(t_draw: float, positions: Dictionary[int, Vector2]) -> vo
 			if _refused_until.get(id, -1.0) > _t_fresh:
 				c.refused_ticks = 1
 			arena.herd.list.append(c)
-	arena.herd.list.sort_custom(func(a: CreatureSim, b: CreatureSim) -> bool: return a.id < b.id)
+	var sorted: bool = true
+	for i: int in range(1, arena.herd.list.size()):
+		sorted = sorted and arena.herd.list[i - 1].id < arena.herd.list[i].id
+	if not sorted:
+		arena.herd.list.sort_custom(func(a: CreatureSim, b: CreatureSim) -> bool: return a.id < b.id)
 
 
 ## M11c: one creature as drawn at `t_draw`, or null (not there yet, or gone). `positions`: the players as drawn here, by slot (a snare's rope
-## goes to its thrower). Nothing but the drawing reads these: the hold's and the marks' times are the host's.
-static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Dictionary[int, Vector2]) -> CreatureSim:
+## goes to its thrower). Nothing but the drawing reads these: the hold's and the marks' times are the host's. perf [10]: `reuse` (sample): the
+## track's own CreatureSim filled again in place (the hold back at its default first), not a new one every frame.
+static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Dictionary[int, Vector2], reuse: bool = false) -> CreatureSim:
 	if tr.snaps.is_empty() or (tr.gone_at >= 0 and t_draw >= tr.gone_at):
 		return null
 	while tr.snaps.size() >= 2 and tr.snaps[1].tick <= t_draw:
 		tr.snaps.pop_front()
 	var a: CreatureSnap = tr.snaps[0]
 	var b: CreatureSnap = tr.snaps[1] if tr.snaps.size() > 1 else null
-	var c: CreatureSim = CreatureSim.new()
+	var c: CreatureSim = null
+	if reuse and tr.sim != null:
+		c = tr.sim
+		c.hold_ticks = 0
+		c.held_from = Vector2.ZERO
+	else:
+		c = CreatureSim.new()
+		if reuse:
+			tr.sim = c
 	c.id = tr.id
 	c.kind = a.e.kind
 	c.pos = a.e.pos
@@ -1231,8 +1257,9 @@ func shrine_hp_at(t: float) -> int:
 
 ## One heretic as drawn at `t_draw` (its wind-up at `t_fresh`), or null (not there yet, or gone). 2-4a: another kind than the knife: its body
 ## from FoeTrack.body_time on, its attack by _fresh_attack (`world`: the mirror arena, whose walls and light stop a charge; null: none do); a
-## priest's shield and heal at `t_fresh` like his cast.
-static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena = null) -> HereticSim:
+## priest's shield and heal at `t_fresh` like his cast. perf [10]: `reuse` (sample): the track's own HereticSim filled again in place (every
+## field this sets, the ones it sets only sometimes back at their defaults first), not a new one every frame.
+static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena = null, reuse: bool = false) -> HereticSim:
 	if tr.snaps.is_empty() or (tr.gone_at >= 0 and t_draw >= tr.gone_at):
 		return null
 	var t: float = maxf(t_draw, tr.body_time(t_fresh))
@@ -1242,7 +1269,19 @@ static func sample_foe(tr: FoeTrack, t_draw: float, t_fresh: float, world: Arena
 	var a: FoeSnap = tr.snaps[i]
 	var b: FoeSnap = tr.snaps[i + 1] if i + 1 < tr.snaps.size() else null
 	var n: FoeSnap = tr.snaps.back()
-	var h: HereticSim = HereticSim.new()
+	var h: HereticSim = null
+	if reuse and tr.sim != null:
+		h = tr.sim
+		h.burst_in = 0
+		h.attack_dir = Vector2.DOWN
+		h.attack_at = Vector2.ZERO
+		h.extra_left = 0
+		h.lunged = false
+		h.cooldown = 0
+	else:
+		h = HereticSim.new()
+		if reuse:
+			tr.sim = h
 	h.id = tr.id
 	h.kind = a.e.kind  # 2-4a
 	h.elite = a.e.elite

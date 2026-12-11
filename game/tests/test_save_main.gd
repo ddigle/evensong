@@ -106,6 +106,8 @@ func _check_cli() -> void:
 	check(plain.world_name.is_empty() and plain.character_name.is_empty() and not plain.seed_given and not plain.no_save,
 		"no flags: nothing open (today's unsaved start)")
 	check_eq(plain.save_root(), Config.SAVE_DIR_DEFAULT, "the default folder")
+	check(not plain.quiet_lines and CliOptions.parse(PackedStringArray(["--quiet-lines"])).quiet_lines,
+		"perf [17]: the play lines print unless --quiet-lines")
 	for bad: String in ["--world=", "--world=con", "--world=a/b", "--world=a.b", "--character=..", "--character=_x", "--save-dir=",
 			"--test-autosave-ticks=0", "--world=" + "w".repeat(Config.SAVE_NAME_MAX + 1)]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)
@@ -302,9 +304,23 @@ func _check_autosave_and_key() -> void:
 	var m: Main = await _open(["--world=tick", "--character=clock", "--class=miner", "--test-autosave-ticks=20"])
 	check_eq(WorldSave.load_from(_world_file("tick")).ticks, 0, "a new world is written at tick 0")
 	_step(m, 25)
+	m._join_save()  # perf [13]: the autosave writes its files beside the game
 	var auto: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
 	check(auto.ok() and auto.ticks == 20, "the autosave wrote at 20 ticks (%d)" % auto.ticks)
 	check(FileAccess.file_exists(_world_file("tick") + ".bak"), "keeping the save before it as the backup")
+	# perf [13]: what the autosave writes beside the game is, byte for byte, the world as a save made on that tick has it.
+	var same: bool = false
+	for attempt: int in 3:  # the file's time is the second it was made: once more if the clock turned between the two
+		check(m.save_now("autosave"), "the autosave starts")
+		var made: PackedByteArray = m.capture_world()
+		var under_way: bool = m._save_task >= 0
+		m._join_save()
+		check(under_way and m._save_task < 0, "perf [13]: it ran beside the game and is done")
+		same = FileAccess.get_file_as_bytes(_world_file("tick")) == made
+		if same:
+			break
+	check(same, "perf [13]: the file is the bytes a save on that tick makes")
+	check(WorldSave.load_from(_world_file("tick")).ok(), "and it loads")
 	m.player.inventory.add(&"stone_a", 3)
 	var press: InputEventAction = InputEventAction.new()
 	press.action = &"save_now"
@@ -314,7 +330,32 @@ func _check_autosave_and_key() -> void:
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("clock"))
 	check(c.ok() and c.character.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"stone_a" and st.count == 3),
 		"and the character")
+	# perf [13] review (12-12): a save on the tick an autosave started (F9, a progress save) waits for it, then goes over it (the autosave's
+	# file is the backup); the HUD says "saved" once.
+	var auto_at: int = m.world_ticks
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
+	check(m.save_now("autosave") and m._save_task >= 0, "an autosave starts beside the game")
+	m.world_ticks += 1  # the second save's world is told from the autosave's by its age
+	check(m.save_now("key"), "F9 on the same tick")
+	check(m._save_task < 0, "it waited for the autosave first")
+	var keyed: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
+	var auto_bak: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(_world_file("tick") + ".bak"))
+	check(keyed.ok() and keyed.ticks == auto_at + 1 and auto_bak.ok() and auto_bak.ticks == auto_at,
+		"the file has F9's ticks (%d of %d), the backup the autosave's (%d of %d)" % [keyed.ticks, auto_at + 1, auto_bak.ticks, auto_at])
+	check_eq(m.hud._note_texts.count("저장했습니다"), 1, "said once (%s)" % [m.hud._note_texts])
+	# perf [13]: quitting while an autosave is written: it is finished first, then the quit's save goes over it (the autosave's file is the
+	# backup), whether its files were already in place or not.
+	var at: int = m.world_ticks
+	check(m.save_now("autosave"), "an autosave starts")
+	_step(m, 3)
+	var quit_at: int = m.world_ticks
 	_quit(m)
+	var last: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
+	var bak: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(_world_file("tick") + ".bak"))
+	check(last.ok() and last.ticks == quit_at and bak.ok() and bak.ticks == at,
+		"perf [13]: quit during an autosave: the file has the quit's ticks (%d of %d), the backup the autosave's (%d of %d)" % [
+			last.ticks, quit_at, bak.ticks, at])
 
 
 ## The claim through two Mains in step: a world saved after everyone left and loaded plays on exactly as the world that never stopped,

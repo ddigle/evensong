@@ -139,6 +139,12 @@ signal shrine_broken(placeable: int)
 signal client_left(slot: int)
 ## M13 review, test only (bot "close"): the window's close button, pressed by a bot (Main.request_close).
 signal bot_close
+## Playtest together-7 (v21): a player came into the room or left it (`joined`), its character's name ("" = none) and class: the host as it
+## admits one and as one disconnects, a client from the joined and left messages after its welcome (never for the players already there).
+signal room_changed(joined: bool, name: String, class_id: String)
+## Playtest night-6 (v21): where the local player's death bag fell as it died (map -1 = none fell): the host's own from its death, a client's
+## from the stash message.
+signal death_bag(map: int, cell: Vector2i)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]
@@ -201,6 +207,9 @@ var loaded: WorldSave.Saved = null
 ## 2-4a (Main sets it before start: its own, the one clock this machine's light, HUD and arenas read): the surface's clock. A host steps it and
 ## sends it (the world message), a client sets it from there. null: a test's session without one.
 var day: DayClock = null
+## Playtest together-7 (v21): every player's character name by slot ("" = none; the host's own included). The host fills it from each joiner's
+## sign message, a client from the roster messages.
+var names: Dictionary[int, String] = {}
 
 ## The flows (net/session_host.gd, net/session_client.gd, net/session_bots.gd). host or client is
 ## null for the other role.
@@ -475,6 +484,27 @@ func _rpc_style(payload: PackedByteArray) -> void:
 		host.on_style(multiplayer.get_remote_sender_id(), payload)
 
 
+## Host (v21): a joiner's character name, just before its hello (NetProtocol sign). Named so it sorts after `_rpc_refused` (see `_rpc_vespers`).
+@rpc("any_peer", "call_remote", "reliable", 0)
+func _rpc_sign(payload: PackedByteArray) -> void:
+	if role == Role.HOST:
+		host.on_sign(multiplayer.get_remote_sender_id(), payload)
+
+
+## Client (v21): everyone's names (NetProtocol roster). Sorts after `_rpc_refused`.
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_roster(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_roster(payload)
+
+
+## Client (v21): where its death bag fell (NetProtocol stash). Sorts after `_rpc_refused`.
+@rpc("authority", "call_remote", "reliable", 0)
+func _rpc_stash(payload: PackedByteArray) -> void:
+	if role == Role.CLIENT:
+		client.on_stash(payload)
+
+
 ## Client: one chunk of the world snapshot (before the welcome).
 @rpc("authority", "call_remote", "reliable", 0)
 func _rpc_world(payload: PackedByteArray) -> void:
@@ -639,6 +669,18 @@ func send_sheet(payload: PackedByteArray) -> void:
 
 func send_style(payload: PackedByteArray) -> void:
 	_rpc_style.rpc_id(1, payload)
+
+
+func send_sign(payload: PackedByteArray) -> void:
+	_rpc_sign.rpc_id(1, payload)
+
+
+func send_roster(peer: int, payload: PackedByteArray) -> void:
+	_rpc_roster.rpc_id(peer, payload)
+
+
+func send_stash(peer: int, payload: PackedByteArray) -> void:
+	_rpc_stash.rpc_id(peer, payload)
 
 
 func send_world(peer: int, payload: PackedByteArray) -> void:
@@ -842,7 +884,8 @@ func result(reason: String) -> Dictionary:
 
 
 func log_event(event: String, text: String) -> void:
-	print("EVENSONG_NET %s %s %s" % [instance_name(), event, text])
+	if CliOptions.lines():  # perf [17]: --quiet-lines
+		print("EVENSONG_NET %s %s %s" % [instance_name(), event, text])
 
 
 ## Audit 12-11 #62: the world hash an edit's log line carries: the map's content hash in a session test (--net-out: the real sessions read

@@ -60,6 +60,7 @@ test_net_maps.gd 2432
 test_net_market.gd 21880
 test_net_menu.gd 27103
 test_net_mined.gd 36285
+test_net_notes.gd 779
 test_net_potions.gd 4514
 test_net_prayer.gd 13400
 test_net_purify.gd 55110
@@ -85,6 +86,7 @@ test_rare_zone.gd 2555
 test_save_corpus.gd 6150
 test_save_main.gd 46261
 test_save_world.gd 5657
+test_session_notes.gd 431
 test_sfx.gd 4735
 test_shop.gd 239
 test_skill_art.gd 285

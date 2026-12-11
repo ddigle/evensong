@@ -1779,6 +1779,9 @@ const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "si
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open
 ## character every this many ticks of play (5 minutes at NET_TICK_RATE 60). 0 = only on quit and the key.
 const SAVE_AUTOSAVE_TICKS: int = 5 * 60 * 60
+## IMPL (perf [13]): the autosave's files are written beside the game (a WorkerThreadPool task; the bytes are made at the tick as before).
+## Its "ms" in the EVENSONG_SAVE line is then the game's own wait. Every other save and quitting wait for it first.
+const SAVE_AUTOSAVE_BACKGROUND: bool = true
 ## PROVISIONAL (not in the docs): a save's rename that another program blocks is tried this often, this far apart (80 ms in all: the game
 ## stands still meanwhile). A file still held then is put in place at the next save or start (SaveStore.finish).
 const SAVE_TRIES: int = 5
@@ -1803,6 +1806,10 @@ const NET_LEAVE_WAIT_TICKS: int = 2 * 60
 ## PROVISIONAL (audit 12-11 #49; not in the docs): the host cuts off a member still connected this long after its LEAVE (a modified client;
 ## an honest one closes within NET_LEAVE_WAIT_TICKS). Nothing runs for a leaving member, so before it stood there for good, holding its class.
 const NET_LEAVE_GRACE_SEC: float = 3.0
+## PROVISIONAL (review 12-11, not in the docs): a client's surface clock does not step back when a state batch comes late (SessionClient._run_clock):
+## a step back of at most this many host ticks (100 ms; a late batch measured 1-2) holds it until the host's time passes it, a new hour message's
+## too (review 12-12). A longer one (a stall, a correction) is taken, and so is a pinned clock.
+const NET_CLOCK_HOLD_TICKS: int = 6
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
 ## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in

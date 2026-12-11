@@ -99,6 +99,12 @@ class CaptureSession:
 	func send_input(payload: PackedByteArray) -> void:
 		wire.append([1, "input", payload])
 
+	func send_roster(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "roster", payload])  # v21
+
+	func send_stash(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "stash", payload])  # v21
+
 	## Captured messages to `peer` (and forgets them).
 	func take_for(peer: int) -> Array[Array]:
 		var out: Array[Array] = []
@@ -446,6 +452,10 @@ func _deliver(r: HostRig, c: ClientRig) -> void:
 				c.s.client.on_skills(payload)  # M9c
 			"prayer":
 				c.s.client.on_prayer(payload)  # M10b
+			"roster":
+				c.s.client.on_roster(payload)  # v21
+			"stash":
+				c.s.client.on_stash(payload)  # v21
 
 
 ## One host tick with the host's own player idle: frames, streams, a state batch every 3rd tick.

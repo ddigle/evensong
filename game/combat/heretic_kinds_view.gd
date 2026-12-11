@@ -66,6 +66,8 @@ var spits: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
+## perf [4]: what the burning ground, the pools and the bombs' rings showed at the last redraw (_ground_key).
+var _drawn_key: Array = []
 ## Playtest dungeon2-9: how far each pool is darkened (by its id; 1 = a corrupted body stands in it).
 var pool_dim: Dictionary[int, float] = {}
 ## Sounds: what was seen last sync (a bolt / flask / charge / cast new since then plays once).
@@ -160,13 +162,15 @@ func sync() -> void:
 		elif h.kind == HereticSim.PRIEST and h.state_ticks >= h.telegraph():
 			_sound(&"priest_cast", key, h.pos)
 	_step_pool_dim()  # playtest dungeon2-9
-	var any: bool = not arena.fires.is_empty() or not arena.bombs.is_empty() or not arena.pools.is_empty()
+	var any: bool = false
 	for h: HereticSim in arena.heretics:
 		any = any or h.telegraphing() and h.kind != HereticSim.KNIFE or h.burst_in > 0
-	if any or _drawn_any:
+	var key: Array = _ground_key()  # perf [4]: the fires, pools and bombs redraw only when what they show changes
+	if any or _drawn_any or key != _drawn_key:
 		ground.queue_redraw()
 		ground_lit.queue_redraw()
 	_drawn_any = any
+	_drawn_key = key
 	var stale: Array[String] = []
 	for k: String in _heard:
 		if not _heard[k]:
@@ -175,6 +179,23 @@ func sync() -> void:
 		_heard.erase(k)
 	for k: String in _heard:
 		_heard[k] = false
+
+
+## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
+## sync while they last): a fire's place, size and burn frame (its ring's frames are a frame apart, HereticArt.FX_FRAME_TICKS), a pool's place,
+## size, picture frame, the PLACEHOLDER's bubbles, its fading (POOL_FADE_TICKS) and darkening, a bomb's landing ring.
+func _ground_key() -> Array:
+	var key: Array = [ArtStyle.fable]
+	for f: Arena.Fire in arena.fires:
+		key.append_array([f.id, f.pos, f.radius, f.age / HereticArt.FX_FRAME_TICKS])
+	key.append(-1)
+	for pool: Arena.Fire in arena.pools:
+		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS, pool.age / POOL_BUBBLE_TICKS,
+			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0)])
+	key.append(-1)
+	for b: Arena.Flask in arena.bombs:
+		key.append_array([b.id, b.target])
+	return key
 
 
 ## R75: the manifest's row of the corrupted's effect `fx` with the new set ({}: draw the PLACEHOLDER).
@@ -189,7 +210,9 @@ static func pool_fx(radius: float) -> String:
 
 
 ## R75: the roots' spits (fx "spit", or the old set's PLACEHOLDER blob), and the splash where one ended (not one gone with its emptied map).
+## Review (12-12): none while the figures are hidden (CombatView's catch-up of a map coming back: what ended out of sight is not played late).
 func _sync_spits() -> void:
+	var unseen: bool = entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree()
 	var seen: Dictionary[int, bool] = {}
 	for b: BossFight.Bolt in arena.spits:
 		seen[b.id] = true
@@ -219,7 +242,7 @@ func _sync_spits() -> void:
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
-		if not seen.has(id) and ended.done and not corrupted_fx("spit_hit").is_empty():
+		if not seen.has(id) and ended.done and not unseen and not corrupted_fx("spit_hit").is_empty():
 			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
 			s.position = ended.pos.round()
 			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
@@ -228,7 +251,7 @@ func _sync_spits() -> void:
 	_drop_missing(spits, seen)
 	for s: Node2D in splashes.keys():
 		var frame: Rect2i = HereticArt.fx_once_rect("spit_hit", _clock - splashes[s])
-		if frame.has_area():
+		if frame.has_area() and not unseen:
 			(s.get_node(^"Sprite") as Sprite2D).region_rect = Rect2(frame)
 		else:
 			splashes.erase(s)

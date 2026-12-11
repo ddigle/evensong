@@ -343,6 +343,9 @@ func _check_milestone_fits() -> void:
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	lines.append_array(prayer)
+	var longest: String = "m".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
+	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
+		NamesKo.room_left("", "herbalist")])
 	for text: String in lines:
 		_korean(text, "a milestone note")
 		check(UiText.width(text) <= room, "'%s' (%d px) stays right of the effects' words (%d px of room)" % [text, UiText.width(text), room])
@@ -725,6 +728,18 @@ func _mouse(main: Main, button: MouseButton, at: Vector2) -> void:
 
 
 ## playtest (interact): what F says where "주울 것이 없습니다" misled, and a pick up done clearing an older refusal; a ripe crop's F and prompt.
+## The words of a session's F (a PICKUP request: Main._on_request_made, on a host's own player and a client's) by player `who` on tile `at`.
+static func _request_words(main: Main, who: Player, at: Vector2i) -> String:
+	var keep: Player = main.player
+	main.player = who
+	main.hud._refused_until = 0
+	var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.PICKUP)
+	f.cell = at
+	main._on_request_made(f)
+	main.player = keep
+	return main.hud.refused_now()
+
+
 func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	# start-13: the refusal of the F before goes when a stone is picked up.
 	var c: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
@@ -743,6 +758,7 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		villager.setup(vd, "miner", Arena.spawn_feet(piece + Vector2i(0, 1)))
 		add_node(villager)
 		check_eq(Main.nothing_here(villager, piece), NamesKo.F_VILLAGE, "F on a village piece")
+		check_eq(_request_words(main, villager, piece), NamesKo.F_VILLAGE, "in a session too (craft-1)")
 		check_eq(Main.nothing_here(villager, piece + Vector2i(1, 1)), "", "F on the open ground beside it: the plain words")
 	# start-4: beside the entrance, looking elsewhere: where to look (F still acts on the tile looked at).
 	p.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(d)))
@@ -757,6 +773,25 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		main.pick_up()
 		check(main.current_map == Config.MAP_SURFACE and main.hud.refused_now() == NamesKo.F_FACE_ENTRANCE,
 			"F beside the entrance looking away: no travel, says to look at it ('%s')" % main.hud.refused_now())
+		# In a session the same F is a PICKUP request: its hint (Main._on_request_made, the host's player and a client's) says the same.
+		main.hud._refused_until = 0
+		var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.PICKUP)
+		f.cell = Aim.target_cell(p.sim_position, p.aim_sector)
+		main._on_request_made(f)
+		check_eq(main.hud.refused_now(), NamesKo.F_FACE_ENTRANCE, "in a session the request's hint says the same (start-4)")
+	# dungeon2-12: beside the second dungeon's way up, looking elsewhere: the stairs' words, offline and in a session.
+	var d2: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	var climber: Player = Player.new()
+	climber.setup(d2, "miner", DungeonGen.arrival_point(d2))
+	add_node(climber)
+	var away: Vector2i = Walls.NO_CELL
+	for s2: int in [Aim.Sector.EAST, Aim.Sector.WEST, Aim.Sector.SOUTH]:
+		var t2: Vector2i = Aim.target_cell(climber.sim_position, s2)
+		if away == Walls.NO_CELL and not WorldItems.is_portal(d2, t2) and WorldItems.pickup_check(d2, climber.sim_position, t2) == WorldItems.WHY_NOTHING:
+			away = t2
+	if check(away != Walls.NO_CELL, "a tile beside the second dungeon's arrival with nothing on it"):
+		check_eq(Main.nothing_here(climber, away), NamesKo.F_FACE_STAIRS, "F beside the stairs looking away (dungeon2-12)")
+		check_eq(_request_words(main, climber, away), NamesKo.F_FACE_STAIRS, "in a session too (dungeon2-12)")
 	# night-11: ash says who washes it (a class that cannot channel); the paladin's F there is his channel, no words.
 	var ash: Vector2i = Walls.NO_CELL
 	for i: int in d.layers[WorldData.Layer.CORRUPTION].size():
@@ -770,8 +805,27 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		miner.purify_on = true
 		add_node(miner)
 		check_eq(Main.nothing_here(miner, ash), NamesKo.F_ASH.format(NamesKo.facts()), "F on ash by a miner: the paladin's or holy water")
+		check_eq(_request_words(main, miner, ash), NamesKo.F_ASH.format(NamesKo.facts()), "in a session too (night-11)")
 		p.teleport(Arena.spawn_feet(ash + Vector2i(0, 1)))
 		check_eq(Main.nothing_here(p, ash), "", "the paladin's F there is his channel: no words")
+	# night-11: a standing ash shrine says what a click does there wherever the spread runs: offline (Main.spread), and on a session's
+	# client, which has no spread of its own (its host's runs).
+	var shrines: Array[Rect2i] = d.footprints(WorldData.PLACEABLE_ASH_SHRINE)
+	if check(not shrines.is_empty() and main.spread != null, "a small shrine standing, the spread running"):
+		var below: Vector2i = shrines[0].position + Vector2i(0, shrines[0].size.y)
+		p.teleport(Arena.spawn_feet(below))
+		p.aim_sector = Aim.Sector.NORTH
+		p.purify_on = false  # the prompt, not the paladin's channel on the ash around it
+		var click: String = GameSettings.action_label(&"use_item")
+		var want: PackedStringArray = PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+		check_eq(main.prompt_for(p), want, "aimed at a small shrine: what a click does")
+		var own: CorruptionSpread = main.spread
+		main.spread = null
+		main.net.role = NetSession.Role.CLIENT
+		check_eq(main.prompt_for(p), want, "and on a session's client (its host's spread)")
+		main.net.role = NetSession.Role.OFFLINE
+		main.spread = own
+		p.purify_on = true
 	# craft-5: a ripe crop in the prayer's circle: the prompt says the sickle; F on it is taken (no prayer tap) and says so.
 	p.teleport(d.altar_center_px() + Vector2(0, 2.5 * Config.TILE))
 	p.aim_sector = Aim.Sector.SOUTH

@@ -520,6 +520,26 @@ func _check_views() -> void:
 		a.on_emptied()
 		view.sync()
 		check(view.spits.is_empty() and view.splashes.is_empty(), "the map left with spits in the air: gone, no splash (fable %s)" % fable)
+		# Review (12-12): its figures hidden (the local player left the map; CombatView's catch-up syncs it so before it shows again): a spit that
+		# ended out of sight leaves no splash to play on the return, and one playing as the map was left is dropped.
+		a._spit(a.heretics[-1])
+		view.sync()
+		entities.visible = false
+		a.spits[0].done = true
+		a.spits.clear()
+		view.sync()
+		check(view.spits.is_empty() and view.splashes.is_empty(), "a spit that ended out of sight: no splash (fable %s)" % fable)
+		entities.visible = true
+		a._spit(a.heretics[-1])
+		view.sync()
+		a.spits[0].done = true
+		a.spits.clear()
+		view.sync()
+		check_eq(view.splashes.size(), 1 if fable else 0, "in sight: its splash")
+		entities.visible = false
+		view.sync()
+		check(view.splashes.is_empty(), "the map left while it plays: dropped (fable %s)" % fable)
+		entities.visible = true
 		a._spit(a.heretics[-1])
 		view.sync()
 		a.spits[0].done = true
