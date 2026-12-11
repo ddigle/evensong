@@ -2226,7 +2226,8 @@ static func encode_enemies(tick: int, map: int, shrine_hp: int, enemies: Array[E
 
 
 ## The batch, or ok = false (size, map, count, a state or field out of range, a NaN, ids twice; M12c: a boss block off the boss's map or
-## out of range (2-4c: on a map without a boss, BossSim.who_on); 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a dead one that will burst and is not bloated).
+## out of range (2-4c: on a map without a boss, BossSim.who_on); 2-4a: HP past its kind's, a skill mark, a shield or a poison on a dead one, a
+## dead one that will burst and is not bloated).
 static func decode_enemies(bytes: PackedByteArray) -> EnemyBatch:
 	var b: EnemyBatch = EnemyBatch.new()
 	if bytes.size() < ENEMY_HEADER:

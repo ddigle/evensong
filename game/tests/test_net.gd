@@ -806,7 +806,7 @@ func _foe_ok(e: NetProtocol.ShotEvent, map: int = Config.MAP_SURFACE) -> bool:
 
 
 func _check_foe_events_codec() -> void:
-	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.size() == 23, "the heretics' events are 16 to 22")
+	check(EV.FOE_BOLT == 16 and EV.ASH_SHRINE == 22 and EV.RISE == 23 and EV.size() == 24, "the heretics' events are 16 to 22 (2-4c: the saint's RISE 23 after them)")
 	check(NetProtocol.FOE_EVENT_NAMES.size() == 7 and NetProtocol.FOE_EVENT_SIZES.size() == 7, "a name and a size for each")
 	var all: Array[NetProtocol.ShotEvent] = _foe_samples()
 	var want: int = 2
