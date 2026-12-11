@@ -32,6 +32,12 @@ const SEARCH_MAX: int = 40000
 const SLOW_FRAME_USEC: int = 50000
 const SLOW_FRAMES_LOGGED: int = 200
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"sickle", &"axe", &"pickaxe", &"stone_wall", &"lantern"]
+## The stations the craft activity looks for (a placeable value and the item that puts one down).
+const STATIONS: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH: &"workbench", WorldData.PLACEABLE_ANVIL: &"anvil",
+	WorldData.PLACEABLE_ALCHEMY: &"alchemy_table", WorldData.PLACEABLE_RELIC: &"relic_bench"}
+## What the craft activity carries offline (scene keeping), so that some rows can be made.
+const CRAFT_STUFF: Dictionary[StringName, int] = {&"stone_a": 10, &"planks": 6, &"ingot_iron": 3, &"ingot_copper": 3, &"ore_copper": 4,
+	&"ore_iron": 4, &"wild_healing": 6, &"herb_clump": 4, &"mushroom_a": 3}
 
 var mode: String = "surface"
 var minutes: int = 30
@@ -284,7 +290,8 @@ class Director:
 					return below[rng.randi() % below.size()]
 				if night and rng.randf() < 0.5:
 					return "fight"
-				var pool: PackedStringArray = ["farm", "build", "shop", "hunt", "chop", "pray", "wander", "fight", "travel", "farm"]
+				var pool: PackedStringArray = ["farm", "build", "shop", "hunt", "chop", "pray", "wander", "fight", "travel", "farm", "craft",
+					"chest", "drink"]
 				return pool[rng.randi() % pool.size()]
 			"dungeon":
 				if on_surface:
@@ -326,6 +333,12 @@ class Director:
 				return _mine()
 			"boss":
 				return _boss()
+			"craft":
+				return _craft()
+			"chest":
+				return _chest()
+			"drink":
+				return _drink()
 		return ""
 
 	# --- what the game has now
@@ -705,3 +718,81 @@ class Director:
 			return ""
 		return "walkpath:%d,%d,4000;%saimboss;skill:2;bossfight:2500,%d;skill:1;skill:3;bossfight:2500,%d;wait:30;pick:5" % [best.x, best.y,
 			_weapon(), _reach_px() - 6, _reach_px() - 6]
+
+
+	## A station near the player (or one put down from the bag first), its crafting panel (Tab), three rows, Tab again.
+	func _craft() -> String:
+		var d: WorldData = data()
+		if d.map_id != Config.MAP_SURFACE or not offline():
+			return ""
+		var inv: Inventory = main.player.inventory
+		for id: StringName in CRAFT_STUFF:
+			if inv.count_of(id) < CRAFT_STUFF[id] and inv.free_slots() > KEEP_FREE_SLOTS:
+				inv.add(id, CRAFT_STUFF[id] - inv.count_of(id))
+		var near: Dictionary[Vector2i, int] = reachable()
+		var stations: Array[Vector2i] = cells_with(WorldData.Layer.PLACEABLE, func(v: int) -> bool: return STATIONS.has(v), near)
+		var plan: Array[Array] = approaches(stations, 1, near)
+		if plan.is_empty() or (stations.size() < 8 and rng.randf() < 0.2):
+			# put one down (the use of a placeable item on a free tile next to a walkable one)
+			var kinds: Array[int] = STATIONS.keys()
+			var value: int = kinds[rng.randi() % kinds.size()]
+			var slot: int = slot_of(STATIONS[value])
+			if slot == 0:
+				return ""
+			for c: Vector2i in near:
+				if near[c] < 2 or near[c] > 10:
+					continue
+				var t: Vector2i = c + Vector2i(0, -1)
+				if WorldItems.place_refusal(d, feet_at(c), value, t).is_empty():
+					return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;tab;wait:10;craft:1;wait:10;craft:2;wait:10;craft:3;wait:10;tab" % [
+						slot, c.x, c.y, t.x, t.y]
+			return ""
+		var n: Vector2i = plan[0][0]
+		var s: Vector2i = plan[0][1]
+		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;tab;wait:10;craft:1;wait:10;craft:2;wait:10;craft:%d;wait:10;tab" % [n.x, n.y, s.x, s.y,
+			1 + rng.randi() % 6]
+
+	## A storage chest (put down first when none is near): open it (F), store a stack, take the first slot back, close it (Tab).
+	func _chest() -> String:
+		var d: WorldData = data()
+		if d.map_id != Config.MAP_SURFACE or not offline():
+			return ""
+		var near: Dictionary[Vector2i, int] = reachable()
+		var chests: Array[Vector2i] = cells_with(WorldData.Layer.PLACEABLE, func(v: int) -> bool: return v == WorldData.PLACEABLE_CHEST, near)
+		var plan: Array[Array] = approaches(chests, 1, near)
+		var inv: Inventory = main.player.inventory
+		var store: int = 0
+		for i: int in range(Config.HOTBAR_SLOTS, inv.size()):
+			if junk(inv.stack_at(i)):
+				store = i + 1
+				break
+		var moves: String = ("store:%d;wait:10;" % store if store > 0 else "") + "take:1;wait:10;tab"
+		if plan.is_empty():
+			var slot: int = slot_of(&"storage_chest")
+			if slot == 0:
+				return ""
+			for c: Vector2i in near:
+				if near[c] < 2 or near[c] > 10:
+					continue
+				var t: Vector2i = c + Vector2i(0, -1)
+				if WorldItems.place_refusal(d, feet_at(c), WorldData.PLACEABLE_CHEST, t).is_empty():
+					return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;pick;wait:20;%s" % [slot, c.x, c.y, t.x, t.y, moves]
+			return ""
+		var n: Vector2i = plan[0][0]
+		var t2: Vector2i = plan[0][1]
+		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:20;%s" % [n.x, n.y, t2.x, t2.y, moves]
+
+	## A potion: drunk (use), or thrown by the herbalist (key 1 toward a heretic or the ground ahead).
+	func _drink() -> String:
+		if not offline():
+			return ""
+		var ids: Array[StringName] = [&"potion_healing", &"potion_buff"]
+		if main.player.class_id() == Potions.HERB_CLASS:
+			ids.append(&"potion_poison")
+		var id: StringName = ids[rng.randi() % ids.size()]
+		var slot: int = slot_of(id, 2)
+		if slot == 0:
+			return ""
+		if main.player.class_id() == Potions.HERB_CLASS and rng.randf() < 0.5:
+			return "select:%d;aimfoe;throw;wait:40;aim:24,0;throw;wait:40;aim:off" % slot
+		return "select:%d;aim:off;use:2;wait:60" % slot
