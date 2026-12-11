@@ -275,6 +275,22 @@ func _check_title_and_start() -> void:
 	_press_delete(t._world_list)
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
 	check_eq(CharacterSave.load_from(t.store.character_path("anna")).character.hair, 3, "and its character is the last save's")
+	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
+	SaveWorldTest._write(t.store.character_path("zed"), CharacterSave.encode(saved.character))
+	t.show_screen(TitleMenu.Screen.CHARACTERS)
+	await await_frames(2)
+	var del_a: Button = t._char_list.get_child(0).get_child(1) as Button
+	var del_z: Button = t._char_list.get_child(1).get_child(1) as Button
+	var wide: float = del_z.size.x
+	del_z.pressed.emit()
+	del_a.pressed.emit()
+	await await_frames(2)
+	check(del_a.text == "정말?" and del_z.text == "지우기", "arming anna's 지우기 puts zed's back: one 정말?")
+	check_eq(del_a.size.x, wide, "the armed 지우기 keeps its width")
+	del_z.pressed.emit()
+	check(SaveStore.exists(t.store.character_path("zed")) and del_a.text == "지우기", "zed's 지우기 after that only asks")
+	del_z.pressed.emit()
+	check(not SaveStore.exists(t.store.character_path("zed")), "and the next press removes zed")
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer

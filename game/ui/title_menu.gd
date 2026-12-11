@@ -89,6 +89,8 @@ var _outfit_label: Label
 var _preview: Character
 var _settings_panel: SettingsPanel
 var _armed_delete: String = ""
+## Playtest 12-11 (p2-menus-4): the 지우기 that asks now (one at a time).
+var _armed_button: Button = null
 var _mode_title: Label
 var _new_world_go: Button
 var _room_title: Label
@@ -417,6 +419,7 @@ func _build_new_world() -> Control:
 func show_screen(s: Screen) -> void:
 	screen = s
 	_armed_delete = ""
+	_armed_button = null
 	for k: Screen in _screens:
 		_screens[k].visible = k == s
 	match s:
@@ -575,13 +578,19 @@ func _save_row(row: Array, on_pick: Callable, on_delete: Callable) -> HBoxContai
 	return h
 
 
-## 지우기 twice: the first press asks, the second removes.
+## 지우기 twice: the first press asks, the second removes. Playtest 12-11 (p2-menus-4): asking in one row puts the row that asked before back
+## to 지우기, and the button keeps its width while it asks (the row does not jump).
 func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 	if _armed_delete == save_name:
 		_armed_delete = ""
+		_armed_button = null
 		on_delete.call()
 		return
+	if _armed_button != null and is_instance_valid(_armed_button):
+		_armed_button.text = "지우기"
 	_armed_delete = save_name
+	_armed_button = b
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, b.size.x)
 	b.text = "정말?"
 
 
