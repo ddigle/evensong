@@ -388,6 +388,34 @@ func _check_main() -> void:
 	var f: String = GameSettings.action_label(&"interact")
 	check_eq(main.prompt_for(p), PackedStringArray([f + " 길게", "소생"]), "a downed friend beside: the prompt is the revive's")
 	check(main.pick_up() and not main.chest_open() and not p.ui_locked, "and F there opens no window (the press is the revive's)")
+	# Its session side (review of quality 12-11; the role switched, nothing is sent: no peer): Main.pick_up reads the downed friend from the
+	# session's members (players_on); beside him the press queues no PICKUP (so attach_local_op never opens the chest panel here), without
+	# him it queues the one PICKUP that opens it. The hold itself is the host's revive (test_net_build).
+	var role: int = main.net.role
+	var me: NetMember = NetMember.new()
+	me.slot = 0
+	me.player = p
+	me.map_id = p.data.map_id
+	var friend: NetMember = NetMember.new()
+	friend.slot = 1
+	friend.player = downed
+	friend.map_id = p.data.map_id
+	main.net.role = NetSession.Role.CLIENT
+	main.net.members = {0: me, 1: friend}
+	main.net.local = me
+	main.net.local_ops.clear()
+	var taken: bool = main.pick_up()
+	var beside: Array[NetProtocol.InputFrame] = main.net.local_ops.duplicate()
+	main.net.local_ops.clear()
+	main.net.members.erase(1)
+	main.pick_up()
+	var alone: Array[NetProtocol.InputFrame] = main.net.local_ops.duplicate()
+	main.net.local_ops.clear()
+	main.net.members.clear()
+	main.net.local = null
+	main.net.role = role
+	check(taken and beside.is_empty() and not main.chest_open(), "session: beside the downed friend F at the chest queues nothing (%d)" % beside.size())
+	check(alone.size() == 1 and alone[0].op == NetProtocol.Op.PICKUP, "session: without him it queues the PICKUP that opens the chest")
 	main.allies.erase(downed)
 	downed.free()
 	main.pick_up()
