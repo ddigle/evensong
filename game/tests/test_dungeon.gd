@@ -46,7 +46,7 @@ func _check_fable_first() -> void:
 			files += 1
 			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
-	check(files == 24 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
+	check(files == 28 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0
@@ -82,12 +82,17 @@ func _check_fable_first() -> void:
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] + v["fallbacks"] == 0, "drawn as the data says, no fallback: %s" % v)
 	var kinds: Dictionary[int, bool] = {}
+	var looks: Dictionary[String, bool] = {}
+	var mirrored: bool = true
 	for c: Vector2i in view.ores:
 		var ore: int = Walls.ore_at(d, c)
 		kinds[ore] = CaveView.FABLE_ORES[ore].has(view.ores[c].texture.resource_path) and kinds.get(ore, true)
+		looks["%s|%s" % [view.ores[c].texture.resource_path, view.ores[c].flip_h]] = true
+		mirrored = mirrored and view.ores[c].flip_h == CaveView.ore_flipped(c)
 	var copper: bool = kinds.get(Walls.ORE_COPPER, false)
 	var iron: bool = kinds.get(Walls.ORE_IRON, false)
 	check(kinds.size() == 2 and copper and iron, "copper and iron from their own pictures: %s" % kinds)
+	check(mirrored and looks.size() >= 12, "in four variants each, mirrored by tile (quality pass 1211: one stamp repeated): %d looks" % looks.size())
 	var crack: AtlasTexture = CaveView.crack_texture(true, 2)
 	check(crack.atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON] and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
 		"its cracks on the old ones' frames, the old set's kept")

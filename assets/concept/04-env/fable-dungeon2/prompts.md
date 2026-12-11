@@ -35,6 +35,7 @@ o1 18fa6b02-90fb-450f-93d0-dc24f8f49cfb(광맥 a), o2 e365297e-22db-4953-acc1-6b
 공통 프롬프트: "tiny inventory item icon for a cozy medieval village game, a single object centred on a transparent background, front three-quarter top-down view, pixel art, chunky thick shapes, every part outlined with a 1px dark brown line, chunky clustered shading, warm hue-shifted palette, no ground, no shadow".
 o0의 항목은 "a chunk of silver ore: dark warm brown rock, three large gleaming silver nuggets, outlined", o1은 "three small bright silver nuggets close together, no rock, outlined".
 광맥은 은 알갱이만 남겨 밝은 돌덩이 위에 얹었다(거의 검은 벽 윗면에 알갱이만 두면 뼈로 보였다). 앞면이 있는 벽은 위 0~10줄만 보여서 알갱이를 위쪽에 둔다.
+품질 점검 1211(생성 0회): 던전 1의 광맥과 같은 흠(변형 둘 모두 가운데 한 덩이). 변형을 넷으로: a(o1을 왼쪽 위로), b(o3을 오른쪽으로, 왼쪽 아래 알갱이 뺌), c(안 쓰던 o2를 왼쪽으로), d(o3의 오른쪽 위 알갱이 하나만). 타일마다 좌우를 뒤집고 반짝임도 거울 자리로 옮긴다. 전후 화면: `C:/dev/share/inbox/quality2-1211/objects/ore_dungeon2_{before,after}.png`
 
 ## 3. 지상 입구 2 (48x48, seed 1)
 

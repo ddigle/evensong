@@ -1,8 +1,8 @@
-hound   south walk   head         97%(+0,+4)  97%(+0,+5)  97%(+0,+6)  97%(+0,+6)  97%(+0,+5)  97%(+0,+4)
+hound   south walk   head        100%(+0,+0) 100%(+0,+1) 100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+0)
 hound   south idle   head        100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+1)
 hound   south hurt   head        100%(-1,+0) 100%(-2,+1) 100%(-2,+1) 100%(-1,+1) 100%(+0,+1) 100%(+0,+0)
-hound   south attack head        100%(+0,+0) 100%(+0,+3) 100%(+0,+4) 100%(+0,+5) 100%(+0,+5) 100%(+0,-3)  98%(+0,+5)  98%(+0,+5) 100%(+0,+0)
-hound   south warning column 4: 80 px of the silhouette, 4 glowing px differ from standing
+hound   south attack head        100%(+0,+0) 100%(+0,+1) 100%(+0,+2) 100%(+1,+2) 100%(-1,+2) 100%(+0,-3)  90%(+0,+1) 100%(+0,+1) 100%(+0,+0)
+hound   south warning column 4: 60 px of the silhouette, 2 glowing px differ from standing
 hound   east  walk   head        100%(+3,+3) 100%(+3,+4) 100%(+3,+5) 100%(+3,+5) 100%(+3,+4) 100%(+3,+4)
 hound   east  idle   head        100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+1)
 hound   east  hurt   head        100%(-1,+0) 100%(-3,+1) 100%(-3,+1) 100%(-2,+1) 100%(+0,+1) 100%(+0,+0)
@@ -12,11 +12,11 @@ hound   east  attack spikes+mane  69%(-3,+0) 100%(-1,+2)  96%(-2,+4)  95%(-3,+5)
 hound   east  walk   trunk       100%(+0,+0) 100%(+0,+1) 100%(+0,+2) 100%(+0,+2) 100%(+0,+1) 100%(+0,+1)
 hound   east  attack trunk        80%(-2,+0)  89%(-1,+2)  80%(-2,+4)  78%(-3,+5)  78%(-2,+5) 100%(+1,-4) 100%(+3,+1) 100%(+1,+2)  80%(-2,+0) meant
 hound   east  warning column 4: 220 px of the silhouette, 1 glowing px differ from standing
-hound   north walk   head+spikes  97%(+0,+1)  97%(+0,+1)  97%(+0,+2)  97%(+0,+3)  97%(+0,+1)  97%(+0,+2)
+hound   north walk   head+spikes 100%(+0,+0) 100%(+0,+1) 100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+0)
 hound   north idle   head+spikes 100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+1)
 hound   north hurt   head+spikes 100%(+1,+0) 100%(+2,+1) 100%(+2,+1) 100%(+1,+1) 100%(+0,+1) 100%(+0,+0)
-hound   north attack head+spikes 100%(+0,+0) 100%(+0,+1) 100%(+0,+3) 100%(+0,+5) 100%(+0,+5) 100%(+0,-3) 100%(+0,+2) 100%(+0,+1) 100%(+0,+0)
-hound   north warning column 4: 86 px of the silhouette, 0 glowing px differ from standing
+hound   north attack head+spikes 100%(+0,+0) 100%(+0,+1) 100%(+0,+2) 100%(+1,+2) 100%(-1,+2) 100%(+0,-3) 100%(+0,+2) 100%(+0,+1) 100%(+0,+0)
+hound   north warning column 4: 90 px of the silhouette, 0 glowing px differ from standing
 bloated south walk   head        100%(+0,+0) 100%(+0,+0) 100%(+0,+0) 100%(+0,+0) 100%(+0,+0) 100%(+0,+0)
 bloated south idle   head        100%(+0,+0) 100%(+0,+0) 100%(+0,+1) 100%(+0,+1)
 bloated south hurt   head        100%(-2,+0) 100%(-4,+1) 100%(-3,+1) 100%(-1,+1) 100%(+1,+0) 100%(+0,+0)

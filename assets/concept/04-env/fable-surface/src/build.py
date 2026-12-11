@@ -193,11 +193,33 @@ def violet_veins(im):
     return im
 
 
+# Quality pass 1211 (art review #10: the ash mushroom was grey on the HUD slot's grey; its icon is this picture, R70): the caps' upper
+# edge (a light cap pixel under the outline or the air) in a pale cool white, so the three caps read at 1x.
+CAP_EDGE = (230, 229, 244)   # #e6e5f4, the pale of item_stone_mould (in the icons' palette already)
+
+
+def ash_caps_lit(im):
+    src = im.copy().load()
+    px = im.load()
+
+    def luma(c):
+        return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+    for y in range(1, im.height):
+        for x in range(im.width):
+            c, up = src[x, y], src[x, y - 1]
+            if c[3] and luma(c) >= 140 and (up[3] < 128 or luma(up) < 60):
+                px[x, y] = CAP_EDGE + (c[3],)
+    return im
+
+
 def objects():
     for i, name in ITEMS.items():
         im = Image.open(SRC / "obj16" / f"f{i}.png").convert("RGBA")
         if name == "stone_veined":
             im = violet_veins(im)
+        if name == "mushroom_ash":
+            im = ash_caps_lit(im)
         save(im, f"item_{name}_f01.png")
     # snapped without REMAP: the ground's grass is lifted one step, so the tufts stay a step darker than it, as in the reference
     decor = [snap(trim(Image.open(SRC / "obj16" / f"f{i}.png").convert("RGBA")), remap=False) for i in DECOR]
