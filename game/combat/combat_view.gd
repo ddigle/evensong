@@ -252,19 +252,32 @@ func stale() -> bool:
 ## and hit pause only remembers while its map is hidden, so nothing that happened out of sight is heard or replayed.
 func catch_up(players: Array[Player] = []) -> void:
 	if _stale:
-		sync(players, true)
+		_unheard(sync.bind(players, true))
 	elif _creatures_stale:
-		sync_creatures(true)
+		_unheard(sync_creatures.bind(true))
+
+
+## perf [2]: calls `f` with this map's figures hidden (their sounds and hit pauses only remember), the entities shown again after.
+func _unheard(f: Callable) -> void:
+	var shown: bool = entities != null and entities.visible and not hidden()
+	if shown:
+		entities.visible = false
+	f.call()
+	if shown:
+		entities.visible = true
 
 
 ## Shows the arena as it is now; `players` = the players on this map (their down bars). perf [2]: nothing while the map is hidden (a host's
-## map that only a guest is on, the map just left) unless `force` (catch_up): it is drawn as it is when it is shown again.
+## map that only a guest is on, the map just left) unless `force` (catch_up): it is drawn as it is when it is shown again, unheard.
 func sync(players: Array[Player] = [], force: bool = false) -> void:
 	if arena == null:
 		return
 	if not force and hidden():
 		_stale = true
 		_creatures_stale = true
+		return
+	if not force and _stale:
+		catch_up(players)  # shown again without Main._show_map's catch-up (tests)
 		return
 	_stale = false
 	var seen: Dictionary[int, bool] = {}
@@ -323,6 +336,9 @@ func sync_creatures(force: bool = false) -> void:
 		return
 	if not force and hidden():
 		_creatures_stale = true
+		return
+	if not force and _creatures_stale:
+		_unheard(sync_creatures.bind(true))
 		return
 	_creatures_stale = false
 	var seen: Dictionary[int, bool] = {}

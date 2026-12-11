@@ -1608,8 +1608,36 @@ func _check_view() -> void:
 		a.herd.step([] as Array[Player])
 	view.sync_creatures()
 	check_eq(view.creatures.size(), 1, "then its node goes")
+	# perf [2]: a hidden map's herd is not shown; the catch-up before it shows draws it as it is then.
+	ent.visible = false
+	var hidden_one: CreatureSim = a.herd.spawn(&"hare", Vector2(260, 200))
+	view.sync_creatures()
+	check(not view.creatures.has(hidden_one.id) and view.stale(), "perf [2]: hidden: nothing drawn, the view knows it is behind")
+	view.catch_up()
+	ent.visible = true
+	check(view.creatures.has(hidden_one.id) and not view.stale(), "perf [2]: caught up before it shows")
 	view.clear()
 	check(view.creatures.is_empty(), "clear frees them")
+	# perf [2]: shown once a tick (the herd's owner), the hit pause shakes as it did when every tick showed it twice.
+	var twice: CreatureView = CreatureView.new()
+	var once: CreatureView = CreatureView.new()
+	add_node(twice)
+	add_node(once)
+	var deer: CreatureSim = a.herd.spawn(&"deer", Vector2(300, 200))
+	twice.show_sim(deer)
+	once.show_sim(deer, true)
+	twice._hitstop = Config.HITSTOP_TICKS + 1
+	once._hitstop = Config.HITSTOP_TICKS + 1
+	var shook: Array[Vector2] = []
+	var shook_once: Array[Vector2] = []
+	for t: int in Config.HITSTOP_TICKS + 3:
+		twice.show_sim(deer)
+		twice.show_sim(deer)
+		once.show_sim(deer, true)
+		shook.append(twice.rig.position)
+		shook_once.append(once.rig.position)
+	check_eq(shook_once, shook, "perf [2]: one show a tick shakes as two did")
+	check(shook[0] != Vector2.ZERO, "and it does shake")
 	# A mirror and a session's arena have no herd: sync does nothing.
 	var bare: Arena = Arena.new()
 	bare.setup(d, 1)
