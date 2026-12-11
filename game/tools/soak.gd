@@ -28,6 +28,9 @@ const KEEP_FREE_SLOTS: int = 3
 ## How far the searches for targets look from the player (tiles walked), and the most tiles one search looks at.
 const SEARCH_STEPS: int = 60
 const SEARCH_MAX: int = 40000
+## A frame longer than this (the director's time left out) is logged with what was going on, at most SLOW_FRAMES_LOGGED times a run.
+const SLOW_FRAME_USEC: int = 50000
+const SLOW_FRAMES_LOGGED: int = 200
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"sickle", &"axe", &"pickaxe", &"stone_wall", &"lantern"]
 
 var mode: String = "surface"
@@ -85,6 +88,10 @@ class Probe:
 	var _frames: int = 0
 	var _sum_usec: int = 0
 	var _max_usec: int = 0
+	## The director's own time since the last frame was timed (left out of the frame times: its searches are the soak's, not the game's).
+	var _director_usec: int = 0
+	var _director_max_usec: int = 0
+	var _slow_frames: int = 0
 	var _samples: int = 0
 	var _first_objects: int = -1
 	var _first_nodes: int = -1
@@ -109,7 +116,11 @@ class Probe:
 		if closing or not is_instance_valid(main) or main.player == null or not is_instance_valid(main.player):
 			return
 		ticks += 1
+		var t0: int = Time.get_ticks_usec()
 		director.step(_bot(main))
+		var spent: int = Time.get_ticks_usec() - t0
+		_director_usec += spent
+		_director_max_usec = maxi(_director_max_usec, spent)
 		if ticks % sample_ticks == 0:
 			_sample()
 		if ticks >= end_ticks:
@@ -120,11 +131,17 @@ class Probe:
 	func _process(_delta: float) -> void:
 		var now: int = Time.get_ticks_usec()
 		if _last_usec > 0:
-			var d: int = now - _last_usec
+			var d: int = now - _last_usec - _director_usec
 			_frames += 1
 			_sum_usec += d
 			_max_usec = maxi(_max_usec, d)
+			if d > SLOW_FRAME_USEC and ticks > TPS * 10 and main != null and is_instance_valid(main):
+				_slow_frames += 1
+				if _slow_frames <= SLOW_FRAMES_LOGGED:
+					print("EVENSONG_SOAK slow frame ms=%.1f t_min=%.2f map=%s act=%s" % [d / 1000.0, ticks / float(TPS * 60),
+						Config.MAP_NAMES[main.current_map], director.act if director != null else "-"])
 		_last_usec = now
+		_director_usec = 0
 
 	static func _bot(m: Main) -> NetBot:
 		if m.net != null and m.net.role != NetSession.Role.OFFLINE:
@@ -170,16 +187,17 @@ class Probe:
 				if elog != null:
 					edits.append("%d" % elog.size())
 		print(("EVENSONG_SOAK sample n=%d t_min=%.1f map=%s hour=%s objects=%d (%+d) nodes=%d (%+d) orphans=%d resources=%d mem_mb=%.1f " +
-			"frame_ms=%.2f/%.1f frames=%d heretics=%s fx=%d bufs=%d herd=%d drops=%d edits=%s hp=%d life=%d slots_free=%d world_ticks=%d act=%s") % [
+			"frame_ms=%.2f/%.1f frames=%d director_max_ms=%.1f slow=%d heretics=%s fx=%d bufs=%d herd=%d drops=%d edits=%s hp=%d life=%d slots_free=%d world_ticks=%d act=%s") % [
 			_samples, ticks / float(TPS * 60), Config.MAP_NAMES[main.current_map], DayClock.PHASE_NAMES[main.day_clock.phase()],
 			objects, objects - _first_objects, nodes, nodes - _first_nodes,
 			int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
 			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
-			_sum_usec / 1000.0 / maxf(_frames, 1), _max_usec / 1000.0, _frames, "/".join(heretics), fx, bufs, herd, drops, "/".join(edits),
+			_sum_usec / 1000.0 / maxf(_frames, 1), _max_usec / 1000.0, _frames, _director_max_usec / 1000.0, _slow_frames, "/".join(heretics), fx, bufs, herd, drops, "/".join(edits),
 			p.vitals.hp, p.vitals.life, p.inventory.free_slots(), main.world_ticks, director.act])
 		_frames = 0
 		_sum_usec = 0
 		_max_usec = 0
+		_director_max_usec = 0
 
 
 ## Chooses the bot's next short script from what the game has now.
