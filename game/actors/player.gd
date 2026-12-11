@@ -867,6 +867,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	if skills_on:
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
 	var hp_before: int = vitals.hp
+	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
+	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
+	var cut_slot: int = action_skill_slot
 	var events: int = st.hurt(amount, steady)
 	if events == 0:
 		return 0
@@ -878,6 +881,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	_sync_view()
 	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
+	if skills_on and not cut_skill.is_empty() and action_anim < 0 and events & PlayerSim.DOWNED == 0:
+		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
 
