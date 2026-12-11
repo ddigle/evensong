@@ -242,6 +242,7 @@ func run() -> Array[String]:
 	_check_draw_smoothing()
 	_check_facing()
 	_check_spawn_slots()
+	_check_chip_spark()
 	await _check_main_scene()
 	return failures
 
@@ -976,6 +977,45 @@ func _check_facing() -> void:
 		check_eq(Movement.facing_for(input, current), want, "facing for %s from %s" % [input, RigData.DIR_NAMES[current]])
 	check_eq(RigData.facing_toward(Vector2(0, 0), Vector2(10, 3)), E, "facing toward east")
 	check_eq(RigData.facing_toward(Vector2(0, 0), Vector2(-3, -10)), N, "facing toward north")
+
+
+## Playtest p2-start-1: a chip (a tree or a wall taking a swing) in the new set is the hurt spark's half size beside the tile's middle, where a
+## swinger standing south of it has his head: on the side away from the swinger, either side when he stands square below it or the host is
+## not a player (a wall's, GameWorld). The old set's stays full size on the middle.
+func _check_chip_spark() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var data: WorldData = _open_world()
+	var tree: Vector2i = Vector2i(40, 40)
+	var mid: Vector2 = Vector2(tree * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(data, "miner", mid + Vector2(0.0, Config.TILE), RigData.Dir.NORTH)
+	add_node(p)
+	var wall: Node2D = add_node(Node2D.new()) as Node2D
+	var was: bool = ArtStyle.fable
+	var side_far: float = Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0
+	for case: Array in [[false, 0.0, true], [true, 0.0, true], [true, -6.0, true], [true, 6.0, true], [true, 0.0, false]]:
+		ArtStyle.fable = case[0]
+		var stand: float = case[1]
+		p.teleport(mid + Vector2(stand, Config.TILE))
+		feel._chip_frame = -1  # as on a new frame (one chip a frame, a few effects a frame)
+		feel._frame = -1
+		Feel.chip(p if case[2] else wall, tree, true)
+		var spark: Feel.Spark = feel.get_child(feel.get_child_count() - 1) as Feel.Spark
+		var dx: float = spark.position.x - mid.x if spark != null else INF
+		var what: String = "%s, %s" % ["new set" if case[0] else "old set", ("swinger %+.0f px" % stand) if case[2] else "a wall"]
+		if not case[0]:
+			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "%s: full size on the middle (%.0f)" % [what, dx])
+		elif stand == 0.0:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and absf(dx) >= side_far,
+				"%s: half size beside the middle (%.0f)" % [what, dx])
+		else:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and dx * -signf(stand) >= side_far,
+				"%s: half size on the side away from him (%.0f)" % [what, dx])
+	ArtStyle.fable = was
+	for n: Node in [feel, p, wall]:
+		n.get_parent().remove_child(n)
+		n.free()
 
 
 func _check_spawn_slots() -> void:
