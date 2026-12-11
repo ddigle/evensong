@@ -208,6 +208,7 @@ func run() -> Array[String]:
 	await _check_trickle_client()
 	await _check_burst_client()
 	await _check_host_stall_swinging()
+	await _check_host_stall_then_silent()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
 	await _check_respawn_waits_for_stream()
@@ -1427,6 +1428,32 @@ func _check_host_stall_swinging() -> void:
 	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
 	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
 	_free_rig(r)
+
+
+## Audit 12-11 #14 review: a host stall does not switch off the M4-fix fallback. A downed client keeps sending through a 700 ms and a 1 s host
+## stall, then goes silent: the host still steps it itself, so it dies on host time (the stall's allowance may add at most its own ticks to
+## the wait). Before: the stall's allowance capped the debt below the threshold, the host never stepped it and it stayed down for good.
+func _check_host_stall_then_silent() -> void:
+	for n: int in [42, 60]:
+		var r: Rig = _rig("cleric")
+		await await_frames(1)
+		var c: Client = _join(r, 101, "miner", spot(r))
+		var m: NetMember = hm(r, c)
+		_tick(r, 20)
+		m.player.take_hit(Config.PLAYER_HP_MAX)
+		_tick(r, 4)
+		_stall(r, n)
+		_tick(r, 20)
+		c.ticking = false
+		var t: int = 0
+		while m.player.vitals.life == Vitals.Life.DOWN and t < Config.DOWN_TICKS + 600:
+			_tick(r)
+			t += 1
+		check(m.player.vitals.life == Vitals.Life.DEAD and m.host_steps > 0
+			and t <= Config.DOWN_TICKS + Config.NET_HOST_STEPS_AFTER_TICKS + InputGate.MAX_REFILL_TICKS,
+			"a %d ms host stall, then a silent downed client: it died on host time after %d ticks (life %s, stepped by the host %d times)" % [
+				n * 1000 / Config.NET_TICK_RATE, t, m.player.vitals.life, m.host_steps])
+		_free_rig(r)
 
 
 ## A modified client sends saved-up frames at once: after a hit, 30 frames walking east in one packet do not

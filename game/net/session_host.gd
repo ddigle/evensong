@@ -1547,8 +1547,9 @@ func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame], elap
 	else:
 		m.clock_debt = 0
 		m.clock_lost = 0.0
-	var ahead: int = maxi(0, floori(m.clock_lost))
-	m.clock_debt = mini(m.clock_debt, InputGate.MAX_REFILL_TICKS - ahead)  # the sum is bounded, not the time lost
+	# The sum is bounded by capping the stall's allowance, never the debt: the host-step threshold reads the debt, and a debt held under it
+	# after a long stall left a silent timed client unstepped for good (audit #14 review: a downed client that never died).
+	var ahead: int = mini(maxi(0, floori(m.clock_lost)), InputGate.MAX_REFILL_TICKS - maxi(m.clock_debt, 0))
 	var ran: int = 0
 	for frame: NetProtocol.InputFrame in frames:
 		if m.leaving:
