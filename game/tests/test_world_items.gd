@@ -878,7 +878,9 @@ func _check_offline_main() -> void:
 	check_eq(player.inventory.count_of(id), before + 1, "F picks it up (%s)" % id)
 	check_eq(WorldItems.gatherable_at(data, herb), &"", "gone from the world")
 	check(not main.world.items.plants.has(herb), "and from the picture")
+	player.inventory.select(0)  # the herb's slot (playtest start-1: the start holds the class weapon)
 	var held: StringName = player.held_id()
+	check_eq(held, id, "setup: the herb in hand")
 	_press(&"debug_drop")
 	await _physics(2)
 	check(data.drops.size() == 1 and data.drops_at(herb).size() == 1 and data.drops_at(herb)[0].item == held,

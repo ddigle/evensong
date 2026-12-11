@@ -2105,6 +2105,8 @@ static func safe_radius_px_at(tier: int) -> float:
 const NOTE_MS: int = 4000
 const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
+## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
+const NOTE_GOAL_MS: int = 10000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

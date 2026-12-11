@@ -42,6 +42,9 @@ extends CanvasLayer
 ## 2-3 text: the boss's name over its bar (and what the changed frame or fill means), the effects as rows (icon, bar, name, and for a moment or
 ## while the inventory is open what they do; the ward too), why a key was refused as one line over the hotbar (refuse), and the card
 ## (`card`, ui/info_card.gd) that says what the hovered or selected item, recipe, offer or entry is while a panel is open.
+## Playtest 12-11 (milestones): the notes on dark plates (under the boss bar while it shows; a goal's stays longer), a relic got says what
+## it is for (_watch_relics), the lamps grid on a framed plate a little lower, and the turn's words (yours under the prompt, another's
+## under the grid).
 
 signal armor_clicked
 ## A click on slot `i` of the open inventory (not while the chest's, the merchant's or the collection panel is open: their clicks are their own).
@@ -73,6 +76,8 @@ const STAMINA_LOW: Color = Color8(0x9c, 0x6a, 0x1f)      # §4 faith (below the 
 const BLEED_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 const REVIVE_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
 const GIVE_UP_FILL: Color = Color8(0xef, 0xe3, 0xc6)
+## PROVISIONAL (playtest start-3, not in the docs): the altar's hold bar's width when no prompt shows (px; with one it is the prompt's).
+const HOLD_BAR_W: int = 60
 ## IMPL (named in M6-fix): px between the HUD's effect icons, and from the stamina bar down to them.
 const EFFECT_ICON_GAP: int = 3
 ## 2-3 (IMPL): an effect's row (its icon over the 1 px bar, then its words), and how long a new effect also says what it does.
@@ -85,6 +90,12 @@ const REFUSED_RAISE: int = 17
 ## IMPL: a dark plate behind it (the rust alone is hard to read over bright ground by day).
 const REFUSED_PAD: int = 5
 const REFUSED_PLATE: float = 0.72
+## PROVISIONAL (playtest 12-11 dungeon1-8: notes over the busy village were unreadable): the notes' plates (REFUSED_PLATE dark) reach this
+## far past their words (3: the top-right corner's 4 px margin keeps the plate on the screen).
+const NOTE_PAD: int = 3
+## PROVISIONAL (playtest 12-11): px between the first note and what stands at the top middle over it (notes_at): the boss bar's frame,
+## or the down bars' words and the respawn count.
+const NOTES_UNDER: int = 3
 const NOWHERE: Vector2 = Vector2(-1000.0, -1000.0)
 ## M6a: an effect's time-left bar (§4 faith ivory).
 const EFFECT_LEFT: Color = Color8(0xef, 0xe3, 0xc6)
@@ -121,6 +132,12 @@ const SKILL_NAME_MS: int = 1200
 const SKILL_REFUSED_MS: int = 1000
 const SKILL_TEXT_FADE_MS: int = 300
 const SKILL_TEXT_REFUSED: Color = Color(0.9, 0.5, 0.38)
+## PROVISIONAL (playtest 12-11, IMPL): px between a skill's card and the line over the skill row.
+const SKILL_CARD_GAP: int = 2
+## PROVISIONAL (playtest 12-11, night-12): a skill kept from use by its meter (R) or by the weapon in hand (2) shows its icon at SKILL_DIM_ALPHA
+## (skill_dim); when R comes ready (the meter at its cost, no cooldown left) it has a gold frame for SKILL_READY_FLASH_MS.
+const SKILL_DIM_ALPHA: float = 0.4
+const SKILL_READY_FLASH_MS: int = 600
 const RESOURCE_COLOURS: Dictionary[String, Color] = {
 	"paladin": Color8(0xf4, 0xc9, 0x5d), "archer": Color8(0xe0, 0x86, 0x1a), "cleric": Color8(0xef, 0xe3, 0xc6),
 	"miner": Color8(0xc0, 0x6a, 0x2e), "herbalist": Color8(0xb8, 0x2e, 0x24),
@@ -130,7 +147,10 @@ const SKILL_INNER: Rect2i = Rect2i(2, 2, 14, 14)
 ## M10a (IMPL): the turn prompt at the top centre (the arrow PrayerMark.ARROW_MAP drawn PROMPT_SCALE times, its top PROMPT_TOP px
 ## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the arrow; faith gold over the HUD fill).
 const PROMPT_SCALE: int = 3
-const PROMPT_TOP: int = 26
+const PROMPT_TOP: int = 32  # playtest 12-11: under the lamps grid moved down (was 26)
+## PROVISIONAL (playtest 12-11 together-3): px from the window bar down to the turn's words (prayer_answer), and from the grid's frame
+## down to another's turn words.
+const PROMPT_WORDS_GAP: int = 3
 const PROMPT_BAR: Vector2i = Vector2i(40, 2)
 const PROMPT_BAR_GAP: int = 4
 const PROMPT_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
@@ -141,9 +161,12 @@ const SENT_ALPHA: float = 0.6
 ## its Altar.Look (LAMP_*_MAP, ItemIcons colours: lit = a gold flame with an ivory heart over a copper bowl; not yet = the dark
 ## bowl; the ember of the lamp being answered, whose frame is faith gold; a guttering rust flame; out = a grey wisp over the dark
 ## bowl); the frame base brown, the answered one's gold.
-const LAMPS_TOP: int = 1
+const LAMPS_TOP: int = 4  # playtest 12-11 together-3: off the top edge (was 1)
 const LAMP_CELL: int = 7
 const LAMP_GAP: int = 1
+## PROVISIONAL (playtest 12-11 together-3: the grid was lost against the roofs): an ash plate round the grid, LAMP_GAP px past its squares,
+## inside a 1 px frame of dim ivory (UiText.DIM).
+const LAMPS_RIM: Color = Color8(0xb8, 0xa8, 0x8f)
 const LAMP_LIT_MAP: PackedStringArray = ["..g..", ".ggg.", ".gsg.", ".ggg.", ".ccc."]
 const LAMP_UNLIT_MAP: PackedStringArray = [".....", ".....", ".....", ".....", ".ooo."]
 const LAMP_EMBER_MAP: PackedStringArray = [".....", ".....", ".....", "..C..", ".ooo."]
@@ -203,6 +226,8 @@ var _refused_until: int = 0
 ## What the card told of when it was said (_subject): over another thing the line would be wrong, so it goes.
 var _refused_on: String = ""
 var _effect_since: Dictionary[int, int] = {}
+## Playtest 12-11: each effect's percent at the last look (a stronger one starts its words over).
+var _effect_pct: Dictionary[int, int] = {}
 ## M10a: the prayer's prompt for the local player (Main sets it every tick): the direction its open turn wants (Prayer.Dir, -1 =
 ## none) and the window's ticks left.
 var prayer_dir: int = -1
@@ -211,6 +236,8 @@ var prayer_left: int = 0
 var prayer_sent: int = -1
 ## M10-fix: the nine lamps as the altar shows them (Altar.Look each; empty = no grid).
 var prayer_lamps: PackedInt32Array = PackedInt32Array()
+## Playtest 12-11: the class whose turn it is when it is not the local player's ("" = none; Main every tick with the grid).
+var prayer_turn: String = ""
 ## M12a: the boss bar (show_boss): its HP ratio (< 0 = not shown), phase and exposed.
 var boss_ratio: float = -1.0
 var boss_phase: int = 0
@@ -218,6 +245,11 @@ var boss_exposed: bool = false
 var boss_saint: bool = false
 var boss_warded: bool = false
 var _shown: String = ""
+## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
+var _r_ready_was: int = -1
+var _r_flash_until: int = 0
+## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
+var _skill_dims: Array[bool] = []
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
 ## above the hotbar; the held item's name for a moment after the selection or the held item changes; notes at the top right.
 var prompt: PackedStringArray = PackedStringArray()
@@ -230,6 +262,8 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
+## Playtest 12-11 (_watch_relics): the relics already said for the bag shown (by id; a new bag starts it again).
+var _relic_told: Dictionary[StringName, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
@@ -325,6 +359,76 @@ func _on_skill_refused(_slot: int, _id: StringName, why: String) -> void:
 ## 2-3 (Main; 2-4a: in a session too): the hour's mark (DayClock.Phase; -1 = none: a client before the host's first word).
 var time_phase: int = -1
 
+# --- playtest: guide ---------------------------------------------------------------------------------------------------------------
+## PROVISIONAL (playtest 2026-12-11, not in the docs): the next step's line at the top middle (under any note that would run into it), its
+## plate as see-through as a refusal's, this far past the text each side.
+const NEXT_STEP_TOP: int = 4
+const NEXT_STEP_PAD: int = 4
+## PROVISIONAL (playtest night-7): the down block's top (its line, then the bars), and under a boss bar this much lower, apart from it.
+const DOWN_BOSS_DROP: int = 6
+## PROVISIONAL (playtest night-7): the revive bar this much further under the bleed bar, so its name beside it stands clear of the bleed bar.
+const REVIVE_GAP: int = 3
+## PROVISIONAL (playtest night-6): the bag's line this far under the respawn countdown's digits.
+const DEAD_BAG_GAP: int = 6
+## The next step (Main, every tick): [key, words] ([] = none).
+var next_step: PackedStringArray = PackedStringArray()
+var _next_step_key: String = ""
+## Main, while the local player is down: nobody else on its map (no one could come).
+var down_alone: bool = false
+## Main (offline), from the local player's death to its respawn: a bag fell.
+var dead_bag: bool = false
+
+
+## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it). Redraws when it, or whether it
+## shows, changes.
+func show_next_step(words: String, key: String = "") -> void:
+	next_step = PackedStringArray() if words.is_empty() else PackedStringArray([key, words])
+	var k: String = "%s|%s" % [" ".join(next_step), next_step_shown()]
+	if k != _next_step_key:
+		_next_step_key = k
+		canvas.queue_redraw()
+
+
+## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
+## while the local player is down or dead.
+func next_step_shown() -> bool:
+	if next_step.is_empty() or open or crafting.is_open() or chest.is_open() or shop.is_open() or collection.is_open():
+		return false
+	if boss_ratio >= 0.0 or prayer_dir >= 0 or prayer_sent >= 0 or not prayer_lamps.is_empty():
+		return false
+	return player == null or not is_instance_valid(player) or player.vitals.alive()
+
+
+## The top-left of the next step's line `w` px wide: the top middle, or under a note that would run into it.
+func next_step_at(w: int) -> Vector2i:
+	var x: int = (view_size().x - w) / 2
+	return Vector2i(x, below_notes(x - NEXT_STEP_PAD, w + 2 * NEXT_STEP_PAD, NEXT_STEP_TOP, UiText.LINE + 1))
+
+
+## The top (`y` or lower) where a box `w` x `h` px from `x` across clears the notes in the top right (right-aligned, the newest first, one row
+## each: the box goes under any row it would run into). Beside a panel the notes stand at the left, where nothing of the top middle shows.
+func below_notes(x: int, w: int, y: int, h: int) -> int:
+	if _panel_top_right():
+		return y
+	var at: Vector2i = notes_at()
+	for text: String in _note_texts:
+		if at.y < y + h and at.y + UiText.LINE + 1 > y and at.x - UiText.width(text) - 2 <= x + w:
+			y = at.y + UiText.LINE + 2
+		at.y += UiText.LINE + 1
+	return y
+
+
+func _draw_next_step() -> void:
+	if not next_step_shown():
+		return
+	var key: String = "" if next_step[0].is_empty() else "[" + next_step[0] + "]"
+	var gap: int = 0 if key.is_empty() else Config.PROMPT_KEY_GAP
+	var w: int = UiText.width(key) + gap + UiText.width(next_step[1])
+	var at: Vector2i = next_step_at(w)
+	canvas.draw_rect(Rect2(at.x - NEXT_STEP_PAD, at.y - 1, w + 2 * NEXT_STEP_PAD, UiText.LINE + 1), Color(FILL, REFUSED_PLATE))
+	UiText.draw(canvas, at, key, UiText.GOLD)
+	UiText.draw(canvas, at + Vector2i(UiText.width(key) + gap, 0), next_step[1])
+
 
 func show_time(phase: int) -> void:
 	time_phase = phase
@@ -344,11 +448,12 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
 
 
-## 2-1a: a note at the top right for Config.NOTE_MS (the newest at the top, at most Config.NOTES_SHOWN).
-func note(text: String) -> void:
+## 2-1a: a note at the top right for `ms` (the newest at the top, at most Config.NOTES_SHOWN). Playtest 12-11: a note that says where
+## to go next stays Config.NOTE_GOAL_MS; each stands on a dark plate (_draw_text).
+func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	Sfx.ui(&"note")
 	_note_texts.insert(0, text)
-	_note_until.insert(0, Time.get_ticks_msec() + Config.NOTE_MS)
+	_note_until.insert(0, Time.get_ticks_msec() + ms)
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
@@ -370,6 +475,24 @@ func refused_now() -> String:
 	return _refused if Time.get_ticks_msec() < _refused_until else ""
 
 
+## playtest (start-13): the refusal showing goes at once (a pick up just done: an older red line beside it read as its failure).
+func clear_refusal() -> void:
+	if _refused_until != 0:
+		_refused_until = 0
+		canvas.queue_redraw()
+
+
+## playtest (start-3): how far F held on the altar has come (0..1; 0 = no bar), Main._show_altar_ghost. The bar is drawn under the prompt.
+var hold_fill: float = 0.0
+
+
+func set_hold(fill: float) -> void:
+	var f: float = clampf(fill, 0.0, 1.0)
+	if f != hold_fill:
+		hold_fill = f
+		canvas.queue_redraw()  # _text_key does not know it
+
+
 ## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
 ## for one already worn at the first look).
 func _watch_armor() -> void:
@@ -381,12 +504,25 @@ func _watch_armor() -> void:
 	_armor_worn = worn
 
 
+## Playtest 12-11 (dungeon1-2, dungeon2-3): a relic came into the bag (a boss's kill gives it straight there): says what it is for, the
+## goal's time (offline and in a session: it watches the inventory). `before` and `now` = the bag's counts by id at the last look and now
+## (_sounds reads the bag once a look for both, and calls this neither on the first look at a bag nor while it has held nothing yet: a
+## client's is empty until the host's first message, and a relic kept in the character is not new). Review: once per relic for the bag
+## shown, so one put in a chest and taken back, or picked up from the death bag, is not news again.
+func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
+	for id: StringName in NamesKo.RELIC_GOT:
+		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
+			_relic_told[id] = true
+			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
+
+
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
 func _text_key() -> String:
 	var now: int = Time.get_ticks_msec()
-	while not _note_until.is_empty() and _note_until[-1] <= now:
-		_note_texts.resize(_note_texts.size() - 1)
-		_note_until.resize(_note_until.size() - 1)
+	for i: int in range(_note_until.size() - 1, -1, -1):  # notes of several lengths: a newer one may go first
+		if _note_until[i] <= now:
+			_note_texts.remove_at(i)
+			_note_until.remove_at(i)
 	var held: String = ""
 	if inventory != null:
 		_watch_armor()
@@ -421,16 +557,41 @@ func _panel_top_right() -> bool:
 ## when one of the notes would run into that (not under a hovered stack's: that stands low at the left, the notes over it).
 func notes_at() -> Vector2i:
 	if not _panel_top_right():
-		return Vector2i(view_size().x - 4, 4)
+		# Playtest 12-11: in a boss fight they stand under its name and bar (a pillar's or the saint's pool's note would cover them), and
+		# while the local player is down or dead under the bars and the count at the top middle.
+		var y: int = BOSS_BAR_TOP + BOSS_BAR.y + 1 + NOTES_UNDER if boss_fill(boss_ratio) >= 0 else 4
+		if player != null and is_instance_valid(player) and player.vitals.life != Vitals.Life.ALIVE:
+			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
+		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
 	for text: String in _note_texts:
-		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) >= card.rect.position.x:
+		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
 	return at
 
 
+## Playtest 12-11: the bottom of what the top middle shows for a downed player (the down block: its line, bars and help line; `boss`: lower,
+## under a boss bar) or a dead one (its count; `bag`: and the bag's line under it). The notes stand under it, so the block keeps the top.
+static func centre_stack_end(boss: bool = false, bag: bool = false) -> int:
+	var down: int = DOWN_TOP + (DOWN_BOSS_DROP if boss else 0) + down_block_tall()
+	return maxi(down, COUNT_TOP + 5 * COUNT_SCALE + (DEAD_BAG_GAP + UiText.LINE if bag else 0))
+
+
+## Playtest night-7: the down block's height at most (its line, the bleed, revive and give-up bars, the help line).
+static func down_block_tall() -> int:
+	return 2 * UiText.LINE + 2 + 3 * (DOWN_BAR.y + 3) + REVIVE_GAP + 4
+
+
+## Playtest 12-11: the dark plate behind a note whose line starts at `at` (its top; the right end, or with `left` the left end).
+static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
+	var w: int = UiText.width(text)
+	var x: int = at.x - NOTE_PAD if left else at.x - w - NOTE_PAD
+	return Rect2i(x, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1)
+
+
 ## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
-## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off.
+## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off. Playtest 12-11: the
+## same counts tell _watch_relics a relic came (one walk over the bag a look).
 func _sounds() -> void:
 	var panel: int = 2 if chest.is_open() else int(open or crafting.is_open() or shop.is_open() or collection.is_open())
 	if panel != _snd_panel:
@@ -449,7 +610,9 @@ func _sounds() -> void:
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
 	if _snd_bag != inventory:
 		_snd_had = false
+		_relic_told.clear()
 	elif _snd_had:
+		_watch_relics(_snd_items, items)
 		if worn != _snd_worn:
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
@@ -474,7 +637,7 @@ func _draw_text() -> void:
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
 			y -= UiText.LINE + 1
-		if not refused_now().is_empty():
+		if not refused_now().is_empty() and skill_slot_at(hover_point) < 0:  # playtest 12-11: under a skill's card the card has it
 			var fade: float = clampf(float(_refused_until - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
 			var at: Vector2i = refused_at(inventory.hotbar_size, view)
 			var wide: int = UiText.width(_refused) + 2 * REFUSED_PAD
@@ -485,11 +648,26 @@ func _draw_text() -> void:
 			UiText.draw(canvas, Vector2i(view.x / 2, y), _held_name, Color(UiText.DIM, a), 1)
 	# 2-3: beside a panel in the top right corner the notes stand at the left.
 	var note_at: Vector2i = notes_at()
+	var left: bool = _panel_top_right()
 	for i: int in _note_texts.size():
 		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if _panel_top_right() else 2)
+		canvas.draw_rect(Rect2(note_plate(note_at, _note_texts[i], left)), Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
+		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
+
+
+## playtest (start-3): F held on the altar (hold_fill > 0): a 1 px fill bar right under the prompt, as wide as it (HOLD_BAR_W without one),
+## styled like the give-up bar (GIVE_UP_FILL on FILL in a dark frame), in the 3 px between the prompt and the hotbar.
+func _draw_hold_bar() -> void:
+	if hold_fill <= 0.0 or inventory == null or open:
+		return
+	var view: Vector2i = view_size()
+	var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
+	var w: int = HOLD_BAR_W
+	if prompt.size() == 2:
+		w = UiText.width("[" + prompt[0] + "]") + Config.PROMPT_KEY_GAP + UiText.width(prompt[1])
+	_bar(Vector2i((view.x - w) / 2, y + UiText.LINE + 1), Vector2i(w, 1), hold_fill, GIVE_UP_FILL, FILL)
 
 
 ## 2-3: the top middle of the refused key's line.
@@ -524,6 +702,9 @@ func slot_at(point: Vector2) -> int:
 func card_now() -> InfoCard.Content:
 	if collection.is_open():
 		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
+	var skill: int = skill_slot_at(hover_point)
+	if skill >= 0:
+		return InfoCard.of_skill(player.class_id(), skill)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
 		return null
 	var slot: int = hovered_slot()
@@ -552,13 +733,24 @@ func card_now() -> InfoCard.Content:
 	return InfoCard.of_stack(held) if held != null else null
 
 
+## Playtest 12-11 (start-9): the skill slot (Skills.Slot) under view px `point`, or -1 (none while the skill row is not shown).
+func skill_slot_at(point: Vector2) -> int:
+	if player == null or not is_instance_valid(player) or not player.skills_on:
+		return -1
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	for slot: int in SkillState.SLOT_COUNT:
+		if Rect2(Rect2i(skill_slot_origin(slot, hotbar, view_size()), Vector2i(SLOT, SLOT))).has_point(point):
+			return slot
+	return -1
+
+
 ## What card `c` tells of ("" = no card).
 static func _subject(c: InfoCard.Content) -> String:
 	return "%s|%s" % [c.icon, c.title] if c != null else ""
 
 
 ## The card follows what it tells of: beside the panel whose row or entry it is, else left of the inventory grid, its bottom level with the
-## grid's. A refusal while a panel is open is the card's last line.
+## grid's. A refusal while a panel is open is the card's last line (playtest 12-11: also under a skill's card, which would cover its line).
 func _refresh_card() -> void:
 	var picked: Vector2i = Vector2i(crafting.selected, shop.selected)
 	if picked != _selected_seen:
@@ -568,7 +760,7 @@ func _refresh_card() -> void:
 	var c: InfoCard.Content = card_now()
 	if _subject(c) != _refused_on:
 		_refused_until = 0
-	var why: String = refused_now() if open or collection.is_open() else ""
+	var why: String = refused_now() if open or collection.is_open() or skill_slot_at(hover_point) >= 0 else ""
 	if not why.is_empty():
 		if c == null:
 			c = InfoCard.Content.new()
@@ -578,6 +770,12 @@ func _refresh_card() -> void:
 		card.hide_card()
 		return
 	var view: Vector2i = view_size()
+	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
+	if skill_slot_at(hover_point) >= 0:
+		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
+		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
+		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - SKILL_CARD_GAP), false)
+		return
 	var beside: Rect2i = Rect2i()
 	if collection.is_open():
 		beside = CollectionPanel.panel_rect_for(view)
@@ -610,8 +808,8 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 func prayer_key() -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
-	return "%d/%d/%d/%d/%s" % [zeal_fill(player.skills.zeal_ticks), prayer_dir, prompt_fill(prayer_left), prayer_sent,
-		str(prayer_lamps)]
+	return "%d/%d/%d/%d/%s/%s" % [zeal_fill(player.skills.zeal_ticks), prayer_dir, prompt_fill(prayer_left), prayer_sent,
+		str(prayer_lamps), prayer_turn]
 
 
 ## M12a: what the boss bar shows (redrawn when it changes).
@@ -686,6 +884,12 @@ func show_prayer_lamps(looks: PackedInt32Array) -> void:
 		prayer_lamps = looks.duplicate()
 
 
+## Playtest 12-11 (together-3): whose turn it is when it is another's (`class_id`; "" = none: no turn open, or it is the local player's,
+## whose prompt says what to do). Main every tick.
+func show_prayer_turn(class_id: String) -> void:
+	prayer_turn = class_id
+
+
 ## M10-fix: the picture of a lamp of Altar.Look `look` in the grid (5 x 5 ItemIcons letters).
 static func lamp_map(look: int) -> PackedStringArray:
 	match look:
@@ -706,11 +910,24 @@ static func lamp_cell_at(view: Vector2i, i: int) -> Vector2i:
 	return Vector2i((view.x - size) / 2 + (i % 3) * (LAMP_CELL + LAMP_GAP), LAMPS_TOP + (i / 3) * (LAMP_CELL + LAMP_GAP))
 
 
-## M10-fix: the lamps' grid (see prayer_lamps).
+## Playtest 12-11: the lamps grid's plate with its frame (LAMPS_RIM) for a view of `view` px.
+static func lamps_rect(view: Vector2i) -> Rect2i:
+	var first: Vector2i = lamp_cell_at(view, 0)
+	var size: int = 3 * LAMP_CELL + 2 * LAMP_GAP
+	return Rect2i(first - Vector2i.ONE * (LAMP_GAP + 1), Vector2i.ONE * (size + 2 * (LAMP_GAP + 1)))
+
+
+## M10-fix: the lamps' grid (see prayer_lamps). Playtest 12-11: on an ash plate in a dim ivory frame; under it, while another's turn is
+## open, whose it is.
 func _draw_prayer_lamps() -> void:
 	if prayer_lamps.is_empty():
 		return
 	var view: Vector2i = view_size()
+	var plate: Rect2i = lamps_rect(view)
+	canvas.draw_rect(Rect2(plate), FRAME_DARK)
+	_frame(plate, LAMPS_RIM)
+	if not prayer_turn.is_empty() and prayer_dir < 0 and prayer_sent < 0:
+		UiText.draw(canvas, Vector2i(view.x / 2, plate.end.y + PROMPT_WORDS_GAP), NamesKo.prayer_turn_of(prayer_turn), UiText.INK, 1)
 	for i: int in mini(prayer_lamps.size(), Config.PRAYER_TURNS):
 		var at: Vector2i = lamp_cell_at(view, i)
 		var look: int = prayer_lamps[i]
@@ -793,10 +1010,13 @@ func effects_key() -> String:
 	for kind: int in _effect_since.keys():
 		if not kinds.has(kind):
 			_effect_since.erase(kind)
+			_effect_pct.erase(kind)
 	var parts: PackedStringArray = []
 	for kind: int in kinds:
-		if not _effect_since.has(kind):
-			_effect_since[kind] = Time.get_ticks_msec()
+		var pct: int = effect_pct(player, kind)
+		if not _effect_since.has(kind) or pct > _effect_pct.get(kind, pct):
+			_effect_since[kind] = Time.get_ticks_msec()  # playtest 12-11 (together-11): a stronger one (a prayer's zeal over a meditation's) is new
+		_effect_pct[kind] = pct
 		parts.append("%d:%d:%s" % [kind, effect_bar(player, kind), effect_words(player, kind)])
 	return "/".join(parts)
 
@@ -829,6 +1049,12 @@ func _draw_prayer_prompt() -> void:
 		return
 	var bar: Vector2i = prompt_bar_at(view)
 	_bar(bar, PROMPT_BAR, float(prompt_fill(prayer_left)) / PROMPT_BAR.x, PROMPT_FILL, FILL)
+	UiText.draw(canvas, prompt_words_at(view), NamesKo.prayer_answer(), UiText.INK, 1)  # playtest 12-11 together-3
+
+
+## Playtest 12-11: the top middle of the words under the turn prompt's window bar (its frame's bottom + PROMPT_WORDS_GAP).
+static func prompt_words_at(view: Vector2i) -> Vector2i:
+	return Vector2i(view.x / 2, prompt_bar_at(view).y + PROMPT_BAR.y + 1 + PROMPT_WORDS_GAP)
 
 
 ## The old set's prompt at `o`: the arrow's map PROMPT_SCALE times.
@@ -849,14 +1075,33 @@ static func sent_colour(c: Color) -> Color:
 	return Color(base.r, base.g, base.b, SENT_ALPHA)
 
 
-## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource.
+## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource. Playtest 12-11
+## (night-12): and whether each is dim, and R's flash, which starts here when R is ready and was not the last time.
 func skills_key() -> String:
 	if player == null or not is_instance_valid(player) or not player.skills_on:
 		return ""
-	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player))]
+	var now: int = Time.get_ticks_msec()
+	var ready: int = 1 if Skills.can_spend_signature(player) and player.skills.cooldown(Skills.Slot.SIGNATURE) <= 0 else 0
+	if ready == 1 and _r_ready_was == 0:
+		_r_flash_until = now + SKILL_READY_FLASH_MS
+	_r_ready_was = ready
+	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
-		parts.append("%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0])
+		_skill_dims[slot] = skill_dim(player, slot)
+		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
 	return "/".join(parts)
+
+
+## Playtest 12-11 (night-12): whether skill slot `slot` of `p` is dim: R without the meter for its cost, 2 without the class weapon in hand or
+## with it broken (Skills.refusal's own answers). A cooldown is its veil, not this.
+static func skill_dim(p: Player, slot: int) -> bool:
+	if slot == Skills.Slot.SIGNATURE:
+		return not Skills.can_spend_signature(p)
+	if slot == Skills.Slot.WEAPON:
+		var why: String = Skills.refusal(p, slot)
+		return why == Skills.WHY_NO_WEAPON or why == Skills.WHY_BROKEN
+	return false
 
 
 ## M9a: the rows of a slot's inner area its cooldown veil covers (0 = ready): the share of the cooldown left, rounded up.
@@ -892,6 +1137,11 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 ## (EFFECT_ROW apart), its words to the right.
 static func effect_icon_at(i: int) -> Vector2i:
 	return BAR_AT + Vector2i(0, HP_BAR.y + 3 + STAMINA_BAR.y + EFFECT_ICON_GAP + i * EFFECT_ROW)
+
+
+## playtest night-7: a downed player's seconds left before it dies (rounded up).
+static func down_seconds(v: Vitals) -> int:
+	return ceili(float(maxi(Config.DOWN_TICKS - v.life_ticks, 0)) / Config.NET_TICK_RATE)
 
 
 ## The respawn countdown in whole seconds (rounded up) for a dead player's vitals.
@@ -935,7 +1185,9 @@ func _draw_hud() -> void:
 	_draw_prayer_prompt()  # M10a
 	_draw_prayer_lamps()  # M10-fix
 	_draw_boss_bar()  # M12a
+	_draw_next_step()  # playtest: guide
 	_draw_text()  # 2-1a
+	_draw_hold_bar()  # playtest (start-3)
 	if inventory == null:
 		return
 	var view: Vector2i = view_size()
@@ -991,13 +1243,16 @@ func _draw_skill_row() -> void:
 		_frame(r.grow(-1), FRAME)
 		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
 		# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
-		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))))
+		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 		var rows: int = skill_veil_rows(player, slot)
 		if rows > 0:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))
 			canvas.draw_rect(Rect2(veil), SKILL_VEIL)
 			canvas.draw_rect(Rect2(Vector2(veil.position.x, veil.end.y - 1), Vector2(veil.size.x, 1)), SKILL_SWEEP)
 		_draw_key(slot, o + Vector2i(SLOT - 3, SLOT - 3))
+		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
+			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
 	var colour: Color = RESOURCE_COLOURS.get(class_id, SKILL_COST_MARK)
 	var cap: int = Skills.resource_cap(class_id)
@@ -1067,28 +1322,53 @@ static func draw_durability(ci: CanvasItem, o: Vector2i, left: int, full: int) -
 	ci.draw_rect(Rect2(at, Vector2(w, DUR_SIZE.y)), c)
 
 
+## Playtest 12-11 (together-8): whether view px `point` is on the open bag: its grid (the slots and the gaps between them) or the armour slot.
+func over_bag(point: Vector2) -> bool:
+	if not open or inventory == null:
+		return false
+	var view: Vector2i = view_size()
+	var hb: int = inventory.hotbar_size
+	var top_left: Vector2i = Vector2i(slot_origin(0, hb, view).x, slot_origin(inventory.size() - 1, hb, view).y)
+	var bottom_right: Vector2i = slot_origin(hb - 1, hb, view) + Vector2i(SLOT, SLOT)
+	if Rect2(Rect2i(top_left, bottom_right - top_left)).has_point(point):
+		return true
+	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
+
+
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
+## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
+## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
 func _input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
 		hover_at(canvas.get_local_mouse_position())  # 2-3
 	if not open or inventory == null or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
+	if not mb.pressed or mb.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
 		return
-	var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
-	if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(canvas.get_local_mouse_position()):
-		if player != null and is_instance_valid(player):
-			player.take_use()  # this click is the HUD's: it uses nothing the player holds
-		armor_clicked.emit()
-		get_viewport().set_input_as_handled()
+	var at: Vector2 = (canvas.make_input_local(mb) as InputEventMouseButton).position
+	if not over_bag(at):
 		return
-	var i: int = slot_at(canvas.get_local_mouse_position())
-	if i < 0 or chest.is_open() or shop.is_open() or collection.is_open():
-		return
-	if player != null and is_instance_valid(player):
+	var mine: bool = player != null and is_instance_valid(player)
+	if mb.button_index == MOUSE_BUTTON_LEFT:
+		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
+		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):
+			if mine:
+				player.take_use()  # this click is the HUD's: it uses nothing the player holds
+			armor_clicked.emit()
+			get_viewport().set_input_as_handled()
+			return
+		var i: int = slot_at(at)
+		if i >= 0 and (chest.is_open() or shop.is_open() or collection.is_open()):
+			return  # the open panel's (a sale, a store), as before
+		if i >= 0:
+			if mine:
+				player.take_use()
+			slot_clicked.emit(i)
+			get_viewport().set_input_as_handled()
+			return
+	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
 		player.take_use()
-	slot_clicked.emit(i)
 	get_viewport().set_input_as_handled()
 
 
@@ -1129,19 +1409,29 @@ func _draw_vitals() -> void:
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
 		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
-		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, DOWN_TOP)
+		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
+		# while someone fills it, named; under them who could come.
+		var help: String = NamesKo.down_line(down_alone)
+		var wide: int = maxi(UiText.width(help), DOWN_BAR.x + 2 * (UiText.width(NamesKo.DOWN_REVIVE) + 3))
+		var top: int = below_notes((view.x - wide) / 2, wide, DOWN_TOP + (DOWN_BOSS_DROP if boss_ratio >= 0.0 else 0), down_block_tall())
+		UiText.draw(canvas, Vector2i(view.x / 2, top), NamesKo.DOWN % down_seconds(v), UiText.INK, 1)
+		var at: Vector2i = Vector2i((view.x - DOWN_BAR.x) / 2, top + UiText.LINE + 2)
 		_bar(at, DOWN_BAR, 1.0 - float(v.life_ticks) / Config.DOWN_TICKS, BLEED_FILL, FILL)
-		_bar(at + Vector2i(0, DOWN_BAR.y + 3), DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0),
-			REVIVE_FILL, FILL)
+		if v.revive_ticks > 0:
+			at.y += DOWN_BAR.y + 3 + REVIVE_GAP
+			_bar(at, DOWN_BAR, clampf(float(v.revive_ticks) / Config.REVIVE_TICKS, 0.0, 1.0), REVIVE_FILL, FILL)
+			UiText.draw(canvas, Vector2i(at.x - 3, at.y + DOWN_BAR.y / 2 - 5), NamesKo.DOWN_REVIVE, UiText.GOLD, 2)  # its glyphs' middle
 		if v.give_up_ticks > 0:
-			_bar(at + Vector2i(0, 2 * (DOWN_BAR.y + 3)), Vector2i(DOWN_BAR.x, 1),
-				float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
-		UiText.draw(canvas, Vector2i(view.x / 2, at.y + 3 * (DOWN_BAR.y + 3)), NamesKo.DOWN, UiText.INK, 1)  # 2-3
+			at.y += DOWN_BAR.y + 3
+			_bar(at, Vector2i(DOWN_BAR.x, 1), float(v.give_up_ticks) / Config.GIVE_UP_HOLD_TICKS, GIVE_UP_FILL, FILL)
+		UiText.draw(canvas, Vector2i(view.x / 2, at.y + DOWN_BAR.y + 4), help, UiText.DIM, 1)
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
 		_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
 		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD, UiText.INK, 1)  # 2-3
+		if dead_bag:
+			UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG, UiText.DIM, 1)  # playtest night-6
 
 
 ## 2-3: the hour's mark right of the HP bar (nothing for -1).

@@ -70,9 +70,20 @@ func setup(p_data: WorldData, entities: Node2D) -> void:
 
 ## Whether piece `piece` hides a player with his feet at `feet`: tall, drawn in front of him, its picture over his middle.
 static func hides(piece: Sprite2D, feet: Vector2) -> bool:
-	if -piece.offset.y < BEHIND_MIN_PX or piece.position.y <= feet.y:
+	if -piece.offset.y < BEHIND_MIN_PX:
 		return false
-	return Rect2(piece.position + piece.offset, piece.texture.get_size()).grow(BEHIND_GROW_PX).has_point(feet - Vector2(0.0, 8.0))
+	return covers(Rect2(piece.position + piece.offset, piece.texture.get_size()), piece.position.y, feet, BEHIND_GROW_PX)
+
+
+## Whether a picture drawn in box `box` (world px) with its feet line at `foot_y` hides a figure with its feet at `feet`: drawn in front of
+## it (its feet line lower), the figure's middle inside the box grown by `grow`. Shared with FixtureView's trees (playtest start-12).
+static func covers(box: Rect2, foot_y: float, feet: Vector2, grow: float) -> bool:
+	return foot_y > feet.y and box.grow(grow).has_point(feet - Vector2(0.0, 8.0))
+
+
+## One tick of a covering picture's fade: toward BEHIND_ALPHA while it hides someone (`behind`), back to whole after.
+static func fade(piece: CanvasItem, behind: bool) -> void:
+	piece.modulate.a = move_toward(piece.modulate.a, BEHIND_ALPHA if behind else 1.0, BEHIND_STEP)
 
 
 ## One tick (Main, the local player's feet): the pieces that hide him fade to BEHIND_ALPHA, the others come back.
@@ -80,7 +91,7 @@ func show_behind(feet: Vector2) -> void:
 	for s: Node2D in standing:
 		var piece: Sprite2D = s as Sprite2D
 		if piece != null:
-			piece.modulate.a = move_toward(piece.modulate.a, BEHIND_ALPHA if hides(piece, feet) else 1.0, BEHIND_STEP)
+			fade(piece, hides(piece, feet))
 
 
 func _exit_tree() -> void:

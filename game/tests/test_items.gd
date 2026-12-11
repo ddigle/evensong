@@ -672,9 +672,11 @@ func _check_main_keys() -> void:
 		"starts with the --give items and (M4a) the class weapon only")
 	check_eq(player.inventory.stack_at(Config.START_WEAPON_SLOT).id, Combat.class_weapon(player.class_id()),
 		"M4a: the class weapon in its hotbar slot")
+	check_eq(player.inventory.selected, Config.START_WEAPON_SLOT, "playtest start-1: and in hand")
 	_press(&"debug_give")
 	await await_frames(1)
 	check_eq(player.inventory.stack_at(0).id, &"pickaxe", "F5 gives the debug kit (pickaxe first)")
+	player.inventory.select(0)
 	_press(&"hotbar_next")
 	await await_frames(1)
 	check_eq(player.inventory.selected, 1, "E selects the next slot")

@@ -31,6 +31,11 @@ const SPARK_FOE: Color = Color.WHITE
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
+## Playtest night-5: a player hurt standing in fire or a pool gets a small orange flicker at the feet, not the hurt mark over the body (the
+## fire hits every few ticks and the big mark hid him). PROVISIONAL: half the spark, just above the feet.
+const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
+const BURN_SCALE: float = 0.5
+const BURN_UP: int = 3
 ## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
 const BODY_UP: int = 12
 const HEAD_UP: int = 30
@@ -114,8 +119,12 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poison and not downed else Tone.HURT)
 	if poison and not downed:
 		return
-	_live._count(&"player_hurt")
-	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
+	if not downed and HereticKindsView.burning_at(p.sim_position):
+		_live._count(&"player_burn")
+		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE)
+	else:
+		_live._count(&"player_hurt")
+		_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
 
@@ -174,12 +183,13 @@ func _scatter() -> Vector2:
 		_rng.randi_range(-Config.FEEL_SCATTER_PX, Config.FEEL_SCATTER_PX))
 
 
-func _spark(at: Vector2, tint: Color) -> void:
+func _spark(at: Vector2, tint: Color, size: float = 1.0) -> void:
 	if not _room():
 		return
 	var s: Spark = Spark.new()
-	s.position = (at + _scatter()).round()
+	s.position = (at + (_scatter() * size).round()).round()
 	s.modulate = tint
+	s.scale = Vector2(size, size)
 	add_child(s)
 
 

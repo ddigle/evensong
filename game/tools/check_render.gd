@@ -3736,7 +3736,7 @@ func _check_m7_panels() -> void:
 	var cp: CraftingPanel = hud.crafting
 	var want2: Dictionary[Vector2i, Color] = {}
 	var n_in: int = 3
-	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3 + 3 + UiText.width("성물 제작대")  # 2-3: and its widest name
+	var width: int = 3 + n_in * 18 + (n_in - 1) + 3 + 5 + 3 + 18 + 2 + 3 + 3 + 3 + UiText.width("성물 제작대") + 3  # 2-3: and its widest name (playtest 12-11: and 3 px)
 	var pr: Rect2i = cp.panel_rect()
 	var layout_ok: bool = pr.size.x == width and pr.end.x == view.x - 4 and pr.position.y == 4
 	_frame_pixels(want2, pr, Hud.FRAME_DARK)
@@ -4275,7 +4275,7 @@ func _check_shop_panel() -> void:
 	var view: Vector2i = Config.VIEW_SIZE
 	var grid_left: int = (view.x - (8 * 18 + 7 * 2)) / 2
 	var top_inv_row: int = view.y - 4 - 18 - 4 - 18 - 20
-	var h: int = 3 + 18 + 4 * 18 + 3 * 2 + 3  # M11a: 13 offers, a fourth row (M12c-fix: 14, still four rows)
+	var h: int = 3 + 18 + 13 + 4 * 18 + 3 * 2 + 3  # M11a: 13 offers, a fourth row (M12c-fix: 14, still four rows); playtest 12-11: the line that he buys
 	var p: Rect2i = Rect2i(grid_left - 3, top_inv_row - 6 - h, 8 * 18 + 7 * 2 + 6, h)
 	var place_ok: bool = hud.shop.panel_rect() == p
 	var want: Dictionary[Vector2i, Color] = {}
@@ -4288,6 +4288,7 @@ func _check_shop_panel() -> void:
 	_icon_pixels(want, ItemDB.MONEY, Vector2i(p.end.x - 3 - 17, p.position.y + 3), Rect2i())  # 2-3: at the right end, the words left of it
 	var title_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 4, 60, 13), UiText.GOLD)
 	var money_ink: int = _ink(got, Rect2i(p.end.x - 3 - 17 - 80, p.position.y + 4, 78, 13), UiText.INK)
+	var buys_ink: int = _ink(got, Rect2i(p.position.x + 4, p.position.y + 3 + 18, p.size.x - 8, 12), UiText.DIM)  # playtest 12-11
 	for ux: int in range(p.position.x + 3, p.end.x - 3):
 		want[Vector2i(ux, p.position.y + 3 + 18 - 1)] = Hud.SELECT_INNER
 	var coin_colors: Dictionary[String, Color] = {"k": dark, "h": Color8(0xd2, 0xcb, 0xb8), "g": gold}
@@ -4295,7 +4296,7 @@ func _check_shop_panel() -> void:
 	var offers: Array[Shop.Offer] = Shop.offers()
 	for i: int in offers.size():
 		var o: Shop.Offer = offers[i]
-		var at: Vector2i = p.position + Vector2i(3 + (i % 4) * 40, 3 + 18 + (i / 4) * 20)
+		var at: Vector2i = p.position + Vector2i(3 + (i % 4) * 40, 3 + 18 + 13 + (i / 4) * 20)
 		var sq: Rect2i = Rect2i(at, Vector2i(18, 18))
 		_frame_pixels(want, sq, dark)
 		_frame_pixels(want, sq.grow(-1), Hud.FRAME)
@@ -4357,7 +4358,7 @@ func _check_shop_panel() -> void:
 	# A refusal: the holy water's entry clicked with 30 money: its frame in red and the coin struck.
 	hud.shop.flash(Shop.WHY_MONEY, 2, -1)
 	var got2: Image = await _capture()
-	var at2: Vector2i = p.position + Vector2i(3 + 2 * 40, 3 + 18)
+	var at2: Vector2i = p.position + Vector2i(3 + 2 * 40, 3 + 18 + 13)
 	var want2: Dictionary[Vector2i, Color] = {}
 	_frame_pixels(want2, Rect2i(at2, Vector2i(18, 18)), ShopPanel.REFUSE)
 	var coin2: Vector2i = at2 + Vector2i(18 + 2, (18 - 5) / 2) - Vector2i(1, 1)
@@ -4366,10 +4367,10 @@ func _check_shop_panel() -> void:
 	var bad2: int = _count_wrong(got2, want2)
 	root.remove_child(hud)
 	hud.free()
-	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d header_ink=%d/%d" % [
-		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2, title_ink, money_ink]
+	var line: String = "place=%s pixels=%d mismatches=%d entries=%d veil_darker=%d/%d sold_out_darker=%d/%d refusal_pixels=%d refusal_mismatches=%d header_ink=%d/%d buys_ink=%d" % [
+		str(place_ok), want.size(), bad, offers.size(), veil_darker, veil_px, holy_darker, holy_px, want2.size(), bad2, title_ink, money_ink, buys_ink]
 	if place_ok and bad == 0 and want.size() > 2000 and offers.size() == 14 and veil_darker == veil_px and veil_px > 30 \
-			and holy_darker == holy_px and holy_px > 15 and bad2 == 0 and title_ink > 60 and money_ink > 60:
+			and holy_darker == holy_px and holy_px > 15 and bad2 == 0 and title_ink > 60 and money_ink > 60 and buys_ink > 60:
 		print("EVENSONG_RENDER shop_panel ok %s" % line)
 	else:
 		_fail("shop_panel", line)
@@ -4526,7 +4527,8 @@ func _check_shop_net() -> void:
 ## the translucent veil darker than the icon; the resource bar's frame ring 6..3 px above the slots, its fill (buff amber) for 50
 ## of 100 and the ivory tick at the archer's signature minimum (30)); 2-3 (R73, in place of M9a's rust frame): a refused key draws its
 ## reason in pale rust (e57f61) inside the 14 rows over the bar's frame (the 12 px line and its rim) and changes no other pixel; then the herbalist's herb pips (healing red, one per herb)
-## and, with skills off (a session until M9c), nothing drawn there at all.
+## and, with skills off (a session until M9c), nothing drawn there at all. Playtest 12-11 (night-12): the archer holds no bow, so slot 2's
+## icon is dim (its bright pixels darker than the icon's); with the bow in hand they are the icon's.
 func _check_skills_hud() -> void:
 	world.lighting.set_evening(false)
 	_look_at(Vector2i(400, 400))
@@ -4563,6 +4565,7 @@ func _check_skills_hud() -> void:
 		SkillIcons.MAPS[&"arrow_rain"]]
 	var want: Dictionary[Vector2i, Color] = {}
 	var veiled: Array[Vector2i] = []
+	var fan_px: Dictionary[Vector2i, Color] = {}  # playtest 12-11: slot 2's icon, dim without the bow
 	var veil_rows: int = 7
 	for slot: int in 4:
 		var o: Vector2i = Vector2i(x0 + slot * 20, top)
@@ -4580,6 +4583,8 @@ func _check_skills_hud() -> void:
 					var q: Vector2i = o + Vector2i(3 + mx, 3 + my)
 					if slot == 0 and my + 3 < 2 + veil_rows:
 						veiled.append(q)
+					elif slot == 1:
+						fan_px[q] = ItemIcons.PALETTE[line[mx]]
 					else:
 						want[q] = ItemIcons.PALETTE[line[mx]]
 		if slot == 0:
@@ -4596,6 +4601,7 @@ func _check_skills_hud() -> void:
 						var gp: Vector2i = o + Vector2i(13 + gx, 11 + gy) + (Vector2i.ONE if pass_i == 0 else Vector2i.ZERO)
 						want[gp] = dark if pass_i == 0 else ivory
 						veiled.erase(gp)
+						fan_px.erase(gp)
 	# The resource bar: the ring of its frame, the fill for 50 of 100 (38 of 76 px) and the ivory tick at 30 (x 22).
 	var bar_at: Vector2i = Vector2i(x0 + 1, top - 5)
 	var bar_px: int = 0
@@ -4640,6 +4646,22 @@ func _check_skills_hud() -> void:
 	if bad > 0 or veil_not_darker > 0 or line_px < 40 or line_stray > 0 or save_all:
 		_save(got, "skills_hud_got.png")
 		_save(got_line, "skills_hud_refused_got.png")
+	# Playtest 12-11: slot 2 dim without the bow (every bright icon pixel darker), as drawn with the bow in hand.
+	var dim_bright: int = 0
+	var dim_not_darker: int = 0
+	for q3: Vector2i in fan_px:
+		if _brightness(fan_px[q3]) <= _brightness(dark) + 0.01:
+			continue
+		dim_bright += 1
+		if _brightness(got.get_pixelv(q3)) >= _brightness(fan_px[q3]):
+			dim_not_darker += 1
+	Main.give_start_weapon(p)
+	p.inventory.select(Config.START_WEAPON_SLOT)
+	hud.canvas.queue_redraw()
+	var got_bow: Image = await _capture()
+	var bad_bow: int = _count_wrong(got_bow, fan_px)
+	if dim_not_darker > 0 or bad_bow > 0 or save_all:
+		_save(got_bow, "skills_hud_bow_got.png")
 	# The herbalist: five healing herbs = five lit pips of twelve (5 x 2, 1 px apart).
 	var herb: Player = Player.new()
 	herb.setup(world.data, "herbalist", Vector2(400, 400))
@@ -4677,9 +4699,11 @@ func _check_skills_hud() -> void:
 	hud.free()
 	p.free()
 	herb.free()
-	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d refusal_line=%d (stray %d) herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d" % [
-		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, line_px, line_stray, pips.size(), bad2, lit_beyond, off_diff]
-	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and line_px >= 40 and line_stray == 0 and bad2 == 0 and lit_beyond == 0 and off_diff == 0:
+	var line2: String = "pixels=%d bar_fill=%d veiled=%d (bright %d) veil_not_darker=%d mismatches=%d refusal_line=%d (stray %d) herb_pixels=%d herb_mismatches=%d lit_beyond=%d off_diff=%d dim=%d (not darker %d) bow_pixels=%d bow_mismatches=%d" % [
+		want.size(), bar_px, veiled.size(), veil_bright, veil_not_darker, bad, line_px, line_stray, pips.size(), bad2, lit_beyond, off_diff,
+		dim_bright, dim_not_darker, fan_px.size(), bad_bow]
+	if bad == 0 and veil_not_darker == 0 and veil_bright >= 5 and bar_px == 76 and line_px >= 40 and line_stray == 0 and bad2 == 0 and lit_beyond == 0 and off_diff == 0 \
+			and dim_bright >= 5 and dim_not_darker == 0 and fan_px.size() > 20 and bad_bow == 0:
 		print("EVENSONG_RENDER skills_hud ok %s" % line2)
 	else:
 		_fail("skills_hud", line2)
@@ -4975,7 +4999,8 @@ func _check_prayer_lamps() -> void:
 ## and, on the HUD bound to it, the turn prompt (the arrow 3x at the top centre, the window bar's frame and its lit part: 20 of 40
 ## for 45 ticks left), the zeal icon with its time bar and (M10-fix) the lamps' grid above the prompt (nine squares 7 px, 1 px
 ## apart: a frame, base brown or the answered lamp's gold, round an ash inside holding the lamp's picture: lit, not yet, the ember,
-## out, guttering); nothing else changed (the HUD's bars as they were); evening on, the same.
+## out, guttering; playtest 12-11: on an ash plate in a dim ivory frame, 4 px down) and the turn's words under the bar (their ink in
+## their box); nothing else changed (the HUD's bars as they were); evening on, the same.
 func _check_prayer_marks() -> void:
 	world.lighting.set_evening(false)
 	var origin: Vector2i = _look_at(Vector2i(400, 400))
@@ -5068,7 +5093,7 @@ func _check_prayer_marks() -> void:
 		for x6: int in n:
 			if ItemIcons.PALETTE.has(drow[x6]):
 				down.set_pixel(x6, y6, ItemIcons.PALETTE[drow[x6]])
-	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n * 3) / 2, 26)
+	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n * 3) / 2, 32)  # playtest 12-11: under the grid moved down (was 26)
 	for y3: int in n:
 		for x3: int in n:
 			var dc: Color = down.get_pixel(x3, y3)
@@ -5076,7 +5101,7 @@ func _check_prayer_marks() -> void:
 				for sy: int in 3:
 					for sx: int in 3:
 						want[top + Vector2i(x3 * 3 + sx, y3 * 3 + sy)] = dc
-	var bar: Vector2i = Vector2i((Config.VIEW_SIZE.x - 40) / 2, 26 + n * 3 + 4)
+	var bar: Vector2i = Vector2i((Config.VIEW_SIZE.x - 40) / 2, 32 + n * 3 + 4)
 	var hud_back: Dictionary[Vector2i, bool] = {}  # the bar's translucent back: not compared
 	for y4: int in range(-1, 3):
 		for x4: int in range(-1, 41):
@@ -5087,9 +5112,10 @@ func _check_prayer_marks() -> void:
 				want[q] = gold
 			else:
 				hud_back[q] = true
-	# M10-fix: the lamps' grid (written out here): 3 x 3 squares of 7 px, 1 px apart, centred, its top 1 px down; a frame (base brown
-	# 4a423a; the ember's faith gold) round 5 x 5 ash with the lamp's picture (g gold, s ivory, c copper, o copper dark, C copper
-	# light, u rust, m iron).
+	# M10-fix: the lamps' grid (written out here): 3 x 3 squares of 7 px, 1 px apart, centred, its top 4 px down (playtest 12-11; was
+	# 1); a frame (base brown 4a423a; the ember's faith gold) round 5 x 5 ash with the lamp's picture (g gold, s ivory, c copper, o
+	# copper dark, C copper light, u rust, m iron). Playtest 12-11: the grid on an ash plate 1 px past its squares (the gaps ash too)
+	# inside a 1 px frame of dim ivory b8a88f.
 	var lamp_pics: Dictionary[int, PackedStringArray] = {
 		Altar.Look.LIT: PackedStringArray(["..g..", ".ggg.", ".gsg.", ".ggg.", ".ccc."]),
 		Altar.Look.UNLIT: PackedStringArray([".....", ".....", ".....", ".....", ".ooo."]),
@@ -5100,8 +5126,12 @@ func _check_prayer_marks() -> void:
 	var lamp_colours: Dictionary[String, Color] = {"g": gold, "s": ivory, "c": Color8(0xc0, 0x6a, 0x2e), "o": Color8(0x8c, 0x4a, 0x22),
 		"C": Color8(0xdf, 0x90, 0x3f), "u": Color8(0xc4, 0x42, 0x1c), "m": Color8(0xa3, 0x9d, 0x92)}
 	var grid_x: int = (Config.VIEW_SIZE.x - 23) / 2
+	for py: int in 27:
+		for px: int in 27:
+			var rim: bool = px == 0 or py == 0 or px == 26 or py == 26
+			want[Vector2i(grid_x - 2 + px, 2 + py)] = Color8(0xb8, 0xa8, 0x8f) if rim else ash
 	for li: int in 9:
-		var cell: Vector2i = Vector2i(grid_x + (li % 3) * 8, 1 + (li / 3) * 8)
+		var cell: Vector2i = Vector2i(grid_x + (li % 3) * 8, 4 + (li / 3) * 8)
 		var pic: PackedStringArray = lamp_pics[lamp_looks[li]]
 		for cy: int in 7:
 			for cx: int in 7:
@@ -5119,13 +5149,17 @@ func _check_prayer_marks() -> void:
 	# 2-3: the zeal's words right of its icon (their own box, not compared pixel by pixel).
 	var words: Rect2i = Rect2i(icon + Vector2i(7 + 2, -3), Vector2i(UiText.width(hud.effect_words(hud.player, EffectMarks.Kind.ZEAL)) + 3, UiText.LINE + 3))
 	var words_ink: int = _ink(got, words, UiText.INK)
+	# Playtest 12-11: the turn's words under the window bar (their own box, centred, 3 px under the bar's frame; not compared pixel by pixel).
+	var answer: int = UiText.width(NamesKo.prayer_answer())
+	var answer_box: Rect2i = Rect2i(Vector2i(Config.VIEW_SIZE.x / 2 - answer / 2 - 2, bar.y + 2 + 1 + 3 - 2), Vector2i(answer + 4, UiText.LINE + 3))
+	var answer_ink: int = _ink(got, answer_box, UiText.INK)
 	var bad: int = _count_wrong(got, want)
 	var bad_eve: int = _count_wrong(eve, want)
 	var others: int = 0
 	for y5: int in got.get_height():
 		for x5: int in got.get_width():
 			var pq: Vector2i = Vector2i(x5, y5)
-			if not want.has(pq) and not hud_back.has(pq) and not words.has_point(pq) \
+			if not want.has(pq) and not hud_back.has(pq) and not words.has_point(pq) and not answer_box.has_point(pq) \
 					and got.get_pixelv(pq).to_rgba32() != bg.get_pixelv(pq).to_rgba32():
 				others += 1
 	if bad > 0 or bad_eve > 0 or others > 0 or save_all:
@@ -5137,9 +5171,9 @@ func _check_prayer_marks() -> void:
 	for p3: Player in players:
 		world.entities.remove_child(p3)
 		p3.free()
-	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d words_ink=%d" % [want.size(), dots, bad, bad_eve,
-		others, words_ink]
-	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600 and words_ink > 40:
+	var line: String = "pixels=%d dots=%d mismatches=%d evening_mismatches=%d other_changed=%d words_ink=%d answer_ink=%d" % [want.size(), dots,
+		bad, bad_eve, others, words_ink, answer_ink]
+	if bad == 0 and bad_eve == 0 and others == 0 and want.size() > 600 and words_ink > 40 and answer_ink > 20:
 		print("EVENSONG_RENDER prayer_marks ok %s" % line)
 	else:
 		_fail("prayer_marks", line)
@@ -5263,7 +5297,7 @@ func _check_prayer_net() -> void:
 	hud.canvas.queue_redraw()
 	var sent_img: Image = await _capture()
 	var n2: int = PrayerMark.ARROW_MAP.size()
-	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n2 * 3) / 2, 26)
+	var top: Vector2i = Vector2i((Config.VIEW_SIZE.x - n2 * 3) / 2, 32)  # playtest 12-11 (was 26)
 	var sent_bad: int = 0
 	var sent_px: int = 0
 	var gold: Color = Color8(0xf4, 0xc9, 0x5d)

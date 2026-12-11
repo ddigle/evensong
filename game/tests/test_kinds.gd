@@ -304,8 +304,14 @@ func _check_crossbow() -> void:
 	var p2: Player = player(d2, "paladin", h2.pos + Vector2(96, 0))
 	var two: Array[Player] = [p2]
 	ticks(a2, two, 5)
+	var start: Vector2 = Combat.body_point(h2.pos)
+	check_eq(HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false), h2.num("bolt_range_px"),
+		"playtest night-9: its aim line runs the bolt's whole range")
 	for y: int in range(7, 14):
 		C.wall(d2, Vector2i(13, y))
+	var to_wall: float = HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false)
+	check(to_wall < 13 * Config.TILE - start.x and to_wall >= 13 * Config.TILE - start.x - HereticKindsView.REACH_STEP_PX,
+		"and stops at the wall the bolt will stop at (%.0f px)" % to_wall)
 	ticks(a2, two, 60)
 	check(stat(a2, "bolt_wall") == 1 and p2.vitals.hp == Config.PLAYER_HP_MAX, "a wall stops the bolt (%s)" % a2.stats)
 	# Walked up to, it backs off.
@@ -787,6 +793,28 @@ func _check_view() -> void:
 	ticks(a, players, 120)
 	view.sync(players)
 	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
+	# Playtest night-5: hurt in fire, a small flicker at the feet in place of the hurt mark over the body.
+	var feel: Feel = Feel.new()
+	root.add_child(feel)
+	entities.add_child(p)
+	var fire: Arena.Fire = Arena.Fire.new()
+	fire.pos = p.sim_position + Vector2(4, 0)
+	fire.radius = HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")
+	fire.ticks = 600
+	a.fires.append(fire)
+	view.sync(players)
+	var burning: bool = HereticKindsView.burning_at(p.sim_position)
+	check(burning and not HereticKindsView.burning_at(p.sim_position + Vector2(60, 0)), "the view knows the player stands in the fire")
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	var burns: int = feel.played.get(&"player_burn", 0)
+	var hurts: int = feel.played.get(&"player_hurt", 0)
+	check(burns == 1 and hurts == 0, "hurt there: the burn flicker (%s)" % feel.played)
+	p.teleport(p.sim_position + Vector2(60, 0))
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(hurts == 1, "hurt elsewhere: the hurt mark as before")
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
@@ -883,6 +911,29 @@ func _check_fable_view() -> void:
 	priest.heal_ticks = 0
 	pr.show_sim(priest)
 	check(not pr.shield_fx.visible and not pr.heal_fx.visible, "gone when they end")
+	# Playtest night-3: through the telegraph (R70 night) the knife's raised blade and the priest's raised staff glow unshaded like the flask,
+	# an elite's too (one mask for both sheets); at rest nothing of them glows.
+	for k: StringName in [HereticSim.KNIFE, HereticSim.PRIEST]:
+		for is_elite: bool in [false, true]:
+			var hv: Heretic = Heretic.new()
+			_nodes.append(hv)
+			var sim: HereticSim = posed(k, is_elite, HereticSim.State.ATTACK, 0)
+			sim.state_ticks = sim.telegraph() - 1
+			hv.show_sim(sim)
+			var lit: int = 0
+			if hv.glow.visible and hv.glow.texture != null:
+				var img: Image = hv.glow.texture.get_image()
+				var r: Rect2i = Rect2i(hv.glow.region_rect)
+				for y: int in range(r.position.y, r.end.y):
+					for x: int in range(r.position.x, r.end.x):
+						if img.get_pixel(x, y).a > 0.5:
+							lit += 1
+			check(hv.glow.visible and hv.glow.region_rect == hv.body.region_rect and lit >= 4,
+				"night-3: a %s%s's wind-up glows (%d px)" % [k, " elite" if is_elite else "", lit])
+			sim.state = HereticSim.State.IDLE
+			sim.state_ticks = 0
+			hv.show_sim(sim)
+			check(not hv.glow.visible, "night-3: and nothing of it glows at rest (%s)" % k)
 	ArtStyle.fable = false
 	priest.shield = 5
 	pr.show_sim(priest)

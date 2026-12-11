@@ -150,10 +150,29 @@ func _check_altar_and_slots() -> void:
 		var inv: Inventory = Inventory.new()
 		inv.add(id, 1)
 		var why: String = WorldItems.WHY_REACH
-		for step: Vector2i in DungeonGen.STEPS:
+		# playtest (craft-2): from north or south, where the footprint is the one centred on `at` (aimed east or west it runs away from the
+		# placer's feet: WorldItems.place_rect_from, another footprint).
+		for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1)]:
 			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
 				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
 		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
+		# From east or west (its footprint away from the feet): still never over a reserved slot nor sealing one (refused, or put where
+		# neither holds).
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0)]:
+			var side_feet: Vector2 = Arena.spawn_feet(at + step)
+			if not Movement.can_stand(d, side_feet):
+				continue
+			var side: Inventory = Inventory.new()
+			side.add(id, 1)
+			var rect: Rect2i = WorldItems.place_rect_from(WorldItems.placeable_in(side, 0), at, side_feet)
+			var o: WorldItems.Outcome = WorldItems.place(d, side_feet, side, 0, at)
+			var side_px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
+			var on_slot: bool = false
+			for f: Vector2 in WorldItems.reserved_feet(d):
+				on_slot = on_slot or side_px.intersects(Movement.feet_box(f))
+			check(rect.size.x > 1 and (not o.ok() or not on_slot), "the altar away: %s from the side not on a plaza slot (%s)" % [id, o.why])
+			check(o.ok() or o.why in [WorldItems.WHY_RESERVED, Building.WHY_SEALS, WorldItems.WHY_VILLAGE, WorldItems.WHY_BODY,
+				WorldItems.WHY_SELF], "from the side: refused for the plaza or a body ('%s')" % o.why)
 
 
 ## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the
@@ -320,9 +339,72 @@ func _check_view() -> void:
 		w.apply_edit(e2)
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
 	_check_behind(w)
+	_check_tree_fade(w)
+	var lamp: PointLight2D = w.fixtures.lamp_light
+	var glass: Color = (load(VillageView.ART + "props/lamp.png") as Texture2D).get_image().get_pixelv(FixtureView.VILLAGE_LAMP_GLASS)
+	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
+		and glass.a > 0.5 and glass.r > 0.9 and glass.g > 0.7 and glass.b < 0.6,
+		"the lamp post's glass has a light (playtest craft-13: lit at night, scaled by day like the torches)")
 	w.load_data(SurfaceGen.generate(SEED))
+	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
+
+
+## Playtest start-12: a tree's crown turns see-through while this machine's player, or an awake heretic, stands behind it (the village's
+## fade), and comes back once nobody is; another player or a sleeping heretic there changes nothing.
+func _check_tree_fade(w: GameWorld) -> void:
+	var tree: Vector2i = Walls.NO_CELL
+	for i: int in w.data.size.x * w.data.size.y:
+		var c: Vector2i = Vector2i(i % w.data.size.x, i / w.data.size.x)
+		if c.y > 2 and w.data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE:
+			tree = c
+			break
+	if not check(tree != Walls.NO_CELL, "the world has a tree"):
+		return
+	var sprite: Sprite2D = w.fixtures.nodes[tree].get_node(^"Sprite") as Sprite2D
+	var behind: Vector2 = Arena.spawn_feet(tree + Vector2i(0, -1))
+	var away: Vector2 = Arena.spawn_feet(tree + Vector2i(0, 2))
+	check(FixtureView.trees_hiding(w.data, behind).has(tree) and not FixtureView.trees_hiding(w.data, away).has(tree),
+		"its crown hides the tile behind it, not one in front")
+	var me: Player = Player.new()
+	me.local_input = false
+	w.entities.add_child(me)
+	me.setup(w.data, "paladin", behind)
+	var other: Player = Player.new()  # a friend (no controls) behind it: his own screen fades it, not this one
+	other.local_input = false
+	w.entities.add_child(other)
+	other.setup(w.data, "archer", behind)
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "a friend behind it: whole on this screen")
+	me.controls = true
+	w.fixtures._scan_in = 0
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "this machine's player behind it: see-through (%.2f)" % sprite.modulate.a)
+	me.teleport(away)
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "whole again once he steps out")
+	var h: Heretic = Heretic.new()
+	w.entities.add_child(h)
+	h.position = behind
+	h.anim = HereticSim.Anim.IDLE
+	w.fixtures._scan_in = 0
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "a sleeping heretic behind it: whole")
+	h.anim = HereticSim.Anim.WALK
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "an awake one there (a crossbow aiming from behind it): see-through")
+	for n: Node in [me, other, h]:
+		w.entities.remove_child(n)
+		n.free()
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "and whole when they are gone")
 
 
 ## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village

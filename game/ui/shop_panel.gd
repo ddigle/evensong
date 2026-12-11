@@ -29,6 +29,10 @@ const ENTRY_GAP: int = 2
 const COIN_SIZE: int = 5
 const FLASH_FRAMES: int = 40
 const TITLE: String = "순례 상인"
+## PROVISIONAL (playtest 12-11, together-12): a dim line under the header, always: that he buys too and where his price shows (Shop.buys_from;
+## the gold digits over a bag slot, _sell_marks). BUYS_H px tall (one UiText line 1 px under the gold underline, which its shadow would cover), the entries under it.
+const BUYS_TOO: String = "물건도 삽니다 · 값은 가방 칸에"
+const BUYS_H: int = 13
 const REFUSE: Color = Color8(0xb8, 0x2e, 0x24)
 const SHORT: Color = Color8(0xb8, 0x43, 0x2f)
 const VEIL: Color = Color(0.102, 0.090, 0.078, 0.62)
@@ -98,7 +102,7 @@ func panel_rect_for(view: Vector2i) -> Rect2i:
 	var inv_size: int = inventory.size() if inventory != null else Config.INVENTORY_SLOTS
 	var top_inv: Vector2i = Hud.slot_origin(inv_size - 1, cols, view)
 	var w: int = cols * Hud.SLOT + (cols - 1) * Hud.GAP + 2 * PAD
-	var h: int = PAD + HEADER + rows() * Hud.SLOT + (rows() - 1) * Hud.GAP + PAD
+	var h: int = PAD + HEADER + BUYS_H + rows() * Hud.SLOT + (rows() - 1) * Hud.GAP + PAD
 	var left: int = Hud.slot_origin(0, cols, view).x - PAD
 	return Rect2i(left, top_inv.y - GAP_ABOVE - h, w, h)
 
@@ -110,7 +114,7 @@ func panel_rect() -> Rect2i:
 ## Entry `i`'s rect (its slot at the left, the price to its right), COLUMNS a row, top row first.
 func entry_rect(i: int) -> Rect2i:
 	var p: Rect2i = panel_rect()
-	return Rect2i(p.position + Vector2i(PAD + (i % COLUMNS) * (ENTRY_W + ENTRY_GAP), PAD + HEADER + (i / COLUMNS) * (Hud.SLOT + Hud.GAP)),
+	return Rect2i(p.position + Vector2i(PAD + (i % COLUMNS) * (ENTRY_W + ENTRY_GAP), PAD + HEADER + BUYS_H + (i / COLUMNS) * (Hud.SLOT + Hud.GAP)),
 		Vector2i(ENTRY_W, Hud.SLOT))
 
 
@@ -221,6 +225,7 @@ func _draw() -> void:
 	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + 2), TITLE, UiText.GOLD)
 	UiText.draw(self, Vector2i(header_icon_at().x - 3, p.position.y + PAD + 2), "가진 은화 %d" % money, UiText.INK, 2)
 	draw_rect(Rect2(p.position.x + PAD, p.position.y + PAD + HEADER - 1, p.size.x - 2 * PAD, 1), Hud.SELECT_INNER)
+	UiText.draw(self, p.position + Vector2i(PAD + 3, PAD + HEADER + 1), BUYS_TOO, UiText.DIM)
 	var all: Array[Shop.Offer] = Shop.offers()
 	for i: int in all.size():
 		_entry(i, all[i], money)

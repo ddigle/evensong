@@ -733,7 +733,12 @@ func _check_world_scene() -> void:
 	check(fx["mismatches"] == 0 and fx["lights"] == fx["torches"] and fx["torches"] >= 2, "exit, shrine and wall torches drawn %s" % fx)
 	check(w.fixtures.nodes.has(DungeonGen.exit_rect(w.data).position) and w.fixtures.nodes.has(DungeonGen.shrine_rect(w.data).position),
 		"the exit stairs and the shrine are in the entities")
-	check_eq(w.lighting.torches.get_child_count(), fx["torches"], "a light per wall torch under Lighting/Torches")
+	# Playtest dungeon1-1: and one small light at the arrival (view only: never the safe zone, checked above), so the first screen is not black.
+	check_eq(w.fixtures.arrival_lights.size(), 1, "one arrival light under the exit stairs")
+	check_eq(w.lighting.torches.get_child_count(), fx["torches"] + 1, "a light per wall torch and the arrival's under Lighting/Torches")
+	if not w.fixtures.arrival_lights.is_empty():
+		check(w.fixtures.arrival_lights[0].position.distance_to(w.arrival_point()) <= FixtureView.ARRIVAL_LIGHT_UP_PX,
+			"the arrival light over the arrival point")
 	w.lighting.set_evening(false)
 	check(not w.lighting.torches.visible, "F4 turns the torch lights off with the darkness")
 	w.lighting.set_evening(true)

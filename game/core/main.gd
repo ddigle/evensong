@@ -225,6 +225,20 @@ var skills_landed: int = 0
 var prayer: Prayer
 var prayer_on: bool = false
 var prayer_view: PrayerView
+## Playtest 12-11 (_say_prayer): the prayer as its words were last said here: which Prayer, the number whose gather was said, the result
+## said, and whether the local player was in it and was its cleric at the last look while it ran.
+var _said_prayer: Prayer = null
+var _said_number: int = 0
+var _said_last: Prayer.Result = null
+var _said_member: bool = false
+var _said_cleric: bool = false
+## PROVISIONAL (playtest 12-11): a prayer's start or end is said only this many ticks after it (an older one came with a snapshot).
+const PRAYER_SAID_TICKS: int = 60
+## Playtest 12-11: the boss's blows counted at its last reset or death (by its BossFight's instance id: _log_boss says a reset only when
+## blows landed since), whether this fight's first pillar was said (_log_boss), whether the saint's pool was (_show_boss_bar).
+var _boss_hits_reset: Dictionary[int, int] = {}
+var _pillar_said: bool = false
+var _ward_said: bool = false
 var _f_down: bool = false
 var _f_ticks: int = 0
 var _f_consumed: bool = false
@@ -500,6 +514,7 @@ func travel(to: int) -> bool:
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[to], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
+	_note_dark(to)  # playtest: guide
 	return true
 
 
@@ -511,6 +526,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
+	_guide_tick()  # playtest: guide (view only), in a session too
 	if world != null and world.village != null:
 		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
 	if _in_session():
@@ -651,7 +667,7 @@ func spawn(local_class: String) -> void:
 	player.purify_on = true  # M5b (M5c: likewise)
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
-	give_start_weapon(player)
+	give_start_weapon(player, true)  # playtest start-1: in hand
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
 	_apply_colors(player)  # 2-2
@@ -767,6 +783,7 @@ func _on_local_map_changed(map_id: int) -> void:
 	marker.refresh()
 	print("EVENSONG_MAP travel to=%s feet=%d,%d" % [Config.MAP_NAMES[map_id], roundi(player.sim_position.x),
 		roundi(player.sim_position.y)])
+	_note_dark(map_id)  # playtest: guide
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -806,8 +823,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		give_debug_kit()
 	elif event.is_action_pressed(&"debug_action"):
 		debug_next_action()
-	elif event.is_action_pressed(&"demolish"):
-		demolish()  # M7b: right-click takes a built piece down
+	elif event.is_action_pressed(&"demolish") and not (event is InputEventMouseButton and hud != null
+			and hud.over_bag((hud.canvas.make_input_local(event) as InputEventMouseButton).position)):
+		demolish()  # M7b: right-click takes a built piece down (playtest 12-11: not a click on the open bag, which is the bag's)
 	elif event.is_action_pressed(&"save_now"):
 		save_now("key")  # M13a: F9 (PROVISIONAL README "M13a 키")
 	elif event.is_action_pressed(&"ui_cancel") and hud != null and hud.open:
@@ -977,8 +995,13 @@ func pick_up() -> bool:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell)
+	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
+		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
+		return true
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
+		if does == FKey.Does.PICK_UP and hud != null:
+			hud.clear_refusal()  # playtest (start-13): as this machine sees it, taken (the host's refusal comes as RequestHint's)
 		return does != FKey.Does.NOTHING  # M10b: as this machine sees it (the host decides again)
 	var data: WorldData = current_world().data
 	match does:
@@ -1011,7 +1034,59 @@ func pick_up() -> bool:
 	_apply_offline(o, "pickup", cell)
 	if o.ok() and o.gathered and farming_on:
 		seed_from_wild(player.inventory, o.item)
+	if hud != null and o.ok():
+		hud.clear_refusal()  # playtest (start-13): an older refusal does not stay over a pick up done
+	elif hud != null and o.why == WorldItems.WHY_NOTHING and not _f_elsewhere(player, cell):
+		var here: String = nothing_here(player, cell)
+		if not here.is_empty():
+			hud.refuse(here, false)  # playtest: what this tile is, in place of "주울 것이 없습니다" (_apply_offline knocked already)
 	return does != FKey.Does.NOTHING  # M10a: something lay there (taken, or refused: a full inventory): no prayer tap
+
+
+## playtest (start-4, craft-1, night-11): why F found nothing to pick up on tile `c` for player `p`, where "주울 것이 없습니다" misleads ("" = it
+## does not): a way to another map in reach but not looked at (F acts on the tile looked at), a standing piece of the start village (scenery:
+## the trees and stones are outside), ash for a class that cannot channel. Words only: what F does is FKey.press's.
+static func nothing_here(p: Player, c: Vector2i) -> String:
+	var d: WorldData = p.data
+	if d == null:
+		return ""
+	var feet: Vector2i = Aim.feet_cell(p.sim_position)
+	for y: int in range(feet.y - Config.REACH_TILES, feet.y + Config.REACH_TILES + 1):
+		for x: int in range(feet.x - Config.REACH_TILES, feet.x + Config.REACH_TILES + 1):
+			var t: Vector2i = Vector2i(x, y)
+			if t != c and d.in_bounds(t) and WorldItems.is_portal(d, t) and WorldItems.in_reach(p.sim_position, t):
+				return NamesKo.F_FACE_STAIRS if d.get_value(WorldData.Layer.PLACEABLE, t) == WorldData.PLACEABLE_EXIT else NamesKo.F_FACE_ENTRANCE
+	if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		return NamesKo.F_VILLAGE
+	if p.purify_on and p.class_id() != Purify.PALADIN and Purify.is_corrupted(d, c):
+		return NamesKo.F_ASH.format(NamesKo.facts())
+	return ""
+
+
+## playtest (craft-5): a ripe crop (not withered) on tile `c` of `d`: the sickle harvests it (Farming.harvest_refusal).
+static func _ripe_crop(d: WorldData, c: Vector2i) -> bool:
+	var f: Farming.Field = Farming.field_at(d, c) if d != null and d.in_bounds(c) else null
+	return f != null and f.ripe() and not f.withered
+
+
+## playtest (craft-5): F by player `p` aimed at a ripe crop on tile `c` is the crop's (refused: the sickle harvests it) only where F would
+## otherwise be a meditation or nothing: never while carrying the altar, praying or meditating, beside a downed player (a revive), on the
+## altar, nor where its tap starts or joins a prayer (Prayer.tap_does).
+func _crop_takes_f(p: Player, c: Vector2i) -> bool:
+	var d: WorldData = p.data
+	if not _ripe_crop(d, c) or p.carrying_altar or p.prayer_role != Prayer.Role.NONE or _downed_beside(p) or AltarMove.is_altar_cell(d, c):
+		return false
+	if not Prayer.in_circle(d, p.sim_position):
+		return true
+	var pr: Prayer = shown_prayer()
+	var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
+	return tap != "start" and tap != "join"
+
+
+## playtest: says `text` as a refused key's line (Hud.refuse, with its knock).
+func say_refused_text(text: String) -> void:
+	if hud != null:
+		hud.refuse(text)
 
 
 ## 2-1a (game-concept §14): the HUD's prompt, what a key does here now: F's press (FKey.press, the one pick_up acts on: a way to
@@ -1038,7 +1113,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if d == null:
 		return PackedStringArray()
 	if p.vitals.life == Vitals.Life.DOWN:
-		return PackedStringArray([f + " 길게", "포기"])
+		# playtest night-7: with nobody up on the map nobody can come, so F held (giving up, the same rule) is waking at the altar.
+		return PackedStringArray([f + " 길게", NamesKo.DOWN_WAKE if nobody_to_raise(p) else NamesKo.DOWN_GIVE_UP])
 	if not p.vitals.alive():
 		return PackedStringArray()
 	if p.prayer_role == Prayer.Role.PRAYING:
@@ -1081,6 +1157,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
 		return PackedStringArray([f, "정화"])
+	var aimed: PackedStringArray = _aimed_prompt(p, cell)  # playtest: a click's meaning where F has none
+	if not aimed.is_empty():
+		return aimed
 	if Prayer.in_circle(d, p.sim_position):
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
@@ -1090,8 +1169,35 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "묵상"])
 		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
+	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
+	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
+		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	if Crafting.station_near(d, p.sim_position) != null:
 		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
+	return PackedStringArray()
+
+
+## playtest (dungeon1-12, night-11, craft-5): [key, words] for what a click does on tile `c` that player `p` looks at, where F does nothing
+## (empty: nothing to say): a whole boss pillar for a miner holding a pickaxe (nobody else may break one: no words for them), a standing
+## heretic shrine while the corruption spreads (breaking it stops the spread it feeds), a ripe crop where F is the crop's (_crop_takes_f:
+## the sickle; F there is refused). A sown dry field's words stand below the prayer's (prompt_for).
+func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
+	var d: WorldData = p.data
+	var click: String = GameSettings.action_label(&"use_item")
+	var fight: BossFight = boss_fight()
+	if fight != null and fight.data == d:
+		var i: int = fight.pillar_at(c)
+		var st: ItemStack = p.inventory.selected_stack()
+		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
+			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
+	if spread != null:
+		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+		if on == WorldData.PLACEABLE_SHRINE:
+			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
+		if on == WorldData.PLACEABLE_ASH_SHRINE:
+			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+	if _crop_takes_f(p, c):
+		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()
 
 
@@ -1204,8 +1310,11 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
 
-## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline only).
-static func give_start_weapon(p: Player) -> void:
+## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
+## playtest start-1: `in_hand` (offline, Main.spawn): and selected, so the first click swings it. A saved character's own selection comes
+## after (CharacterSave.to_inventory); a weapon slot already filled changes nothing. Not yet for a session's members: the host's selection
+## goes to the client, and the session tests' bot scripts drop and swing the selected slot from slot 1 on (left for after the v18 net work).
+static func give_start_weapon(p: Player, in_hand: bool = false) -> void:
 	var weapon: StringName = Combat.class_weapon(p.class_id())
 	if weapon.is_empty() or not p.inventory.is_empty_slot(Config.START_WEAPON_SLOT):
 		return
@@ -1215,6 +1324,9 @@ static func give_start_weapon(p: Player) -> void:
 			if s != null and s.id == weapon and slot != Config.START_WEAPON_SLOT:
 				p.inventory.move(slot, Config.START_WEAPON_SLOT)
 				break
+	var placed: ItemStack = p.inventory.stack_at(Config.START_WEAPON_SLOT)
+	if in_hand and placed != null and placed.id == weapon:
+		p.inventory.select(Config.START_WEAPON_SLOT)
 
 
 ## An arena and a view for every map (offline only: a session, and a client that lost its host and
@@ -1311,8 +1423,27 @@ func _show_daylight() -> void:
 	if hud != null:
 		hud.show_time(day_clock.phase())
 	if day_clock.phase() != _day_phase_logged:
+		var was: int = _day_phase_logged
 		_day_phase_logged = day_clock.phase()
 		print("EVENSONG_DAY %s" % day_clock.describe())
+		_note_daylight(was, _day_phase_logged)  # playtest: guide
+
+
+## playtest start-7, night-8: what a phase reached in play means (not the first look, not a pinned clock): the evening (the world's first one,
+## from its age: also what the night does and where it is safe, ● R70), and the morning once the dawn is over (the gameplay night ends there).
+func _note_daylight(was: int, now: int) -> void:
+	if was < 0 or day_clock.pinned or hud == null:
+		return
+	if now == DayClock.Phase.DUSK:
+		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening
+		if world_ticks < DayClock.cycle() and not _first_dusk_said:
+			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_FIRST)  # the newest stands on top
+		else:
+			hud.note(NamesKo.DUSK)
+		_first_dusk_said = true
+	elif now == DayClock.Phase.DAY and was == DayClock.Phase.DAWN:
+		hud.note(NamesKo.DAWN)
 
 
 ## 2-3 (offline): the corruption spread on the surface: what it still lacks (the rare zone, the small shrines, the second entrance:
@@ -1507,14 +1638,29 @@ static func _boss_tag(f: BossFight) -> String:
 	return "EVENSONG_BOSS2" if f.saint() else "EVENSONG_BOSS"
 
 
-## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD).
+## Prints arena `a`'s boss events (EVENSONG_BOSS; 2-3: the saint's EVENSONG_BOSS2, its death noted on the HUD). Playtest 12-11
+## (dungeon1-2): the leader's death too (the relic it gives says itself: Hud._watch_relics).
 func _log_boss(a: Arena) -> void:
 	if a == null or a.boss == null:
 		return
 	for e: String in a.boss.take_events():
 		print("%s %s" % [_boss_tag(a.boss), e])
-		if a.boss.saint() and e.begins_with("killed") and hud != null:
-			hud.note("타락한 성자가 쓰러졌습니다: 먼 입구의 오염이 멈춥니다")
+		if hud == null:
+			continue
+		if e.begins_with("killed"):
+			hud.note(NamesKo.SAINT_FELL if a.boss.saint() else NamesKo.BOSS_FELL)
+		# Playtest 12-11 (dungeon1-4): back home it is whole again: said when blows had landed since its last reset (one note a retreat:
+		# "returns home" comes first, the reset at home).
+		if e.begins_with("reset") and a.boss.stat("boss_hits") > _boss_hits_reset.get(a.boss.get_instance_id(), 0):
+			hud.note(NamesKo.boss_reset(a.boss.saint()))
+		if e.begins_with("reset") or e.begins_with("killed"):
+			_boss_hits_reset[a.boss.get_instance_id()] = a.boss.stat("boss_hits")
+		if e.begins_with("reset") or e.begins_with("killed") or e.begins_with("woke"):
+			_pillar_said = false
+		# (dungeon1-12): the first pillar a miner cracks or breaks in a fight says what its fall does.
+		if (e.begins_with("pillar") and not e.contains("refused") or e.begins_with("debris")) and not _pillar_said:
+			_pillar_said = true
+			hud.note(NamesKo.PILLAR_DEBRIS)
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
@@ -1530,13 +1676,23 @@ static func boss_state_of(f: BossFight) -> String:
 
 ## M12a: the HUD's boss bar: while the local player is on the dungeon map standing in the boss's room and it is awake (its HP ratio, its
 ## phase, whether it is exposed), else none. 2-3: the saint's in the second dungeon, dulled while its feet are on a pool (half damage).
+## Playtest 12-11 (dungeon1-4): or within its sight (it chases out into the corridor, and walks home in view). (dungeon2-7): the first
+## time in a fight the saint stands on a pool, two notes say what that does and what to do.
 func _show_boss_bar() -> void:
 	var f: BossFight = boss_fight()
 	if f == null or f.sim == null or current_map != (Config.MAP_DUNGEON2 if f.saint() else Config.MAP_DUNGEON) or player == null \
-			or not f.sim.awake() or not f.room.holds(player.sim_position):
+			or not f.sim.awake() or not (f.room.holds(player.sim_position)
+				or player.sim_position.distance_to(f.sim.pos) <= f.sim.own("sight_px")):
 		hud.show_boss(-1.0, 0, false)
+		if f == null or f.sim == null or not f.sim.awake():
+			_ward_said = false  # the next fight says it again
 		return
-	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), f.saint() and f.warded())
+	var warded: bool = f.saint() and f.warded()
+	if warded and not _ward_said:
+		_ward_said = true
+		hud.note(NamesKo.SAINT_WARDED_HOW)
+		hud.note(NamesKo.saint_warded_note())
+	hud.show_boss(float(f.sim.hp) / maxi(f.sim.hp_max, 1), f.sim.phase, f.sim.exposed(), f.saint(), warded)
 
 
 ## M12a: --test-boss: the local player in the dungeon next to the boss's room (outside its first doorway) or on the room's tile `at` from
@@ -1799,6 +1955,12 @@ func _on_died(p: Player) -> void:
 		w.apply_edit(e)
 	print("EVENSONG_DEATH died who=%s map=%s bag=%s items=%d" % [p.name, Config.MAP_NAMES[w.map_id],
 		"none (%s)" % o.why if not o.ok() else "%d,%d" % [o.edits[0].cell.x, o.edits[0].cell.y], o.count])
+	if p == player:
+		# playtest night-6: the dead screen and the respawn say where the bag is (nothing when none fell).
+		_bag_map = w.map_id if o.ok() else -1
+		_bag_cell = o.edits[0].cell if o.ok() else Vector2i.ZERO
+		if hud != null:
+			hud.dead_bag = o.ok()
 	if p.gear_on:
 		var worn: int = Gear.wear_on_death(p.inventory)  # M7a: ● §2.6 the gear stays and wears
 		if worn > 0:
@@ -1826,6 +1988,11 @@ func _on_respawn_due(p: Player) -> void:
 	if p == player:
 		_follow(p)
 		marker.refresh()
+		if hud != null:
+			hud.dead_bag = false
+			if _bag_map >= 0:
+				hud.note(bag_words(p.sim_position, _bag_map, _bag_cell))  # playtest night-6
+		_bag_map = -1
 	print("EVENSONG_DEATH respawn who=%s feet=%d,%d" % [p.name, roundi(p.sim_position.x), roundi(p.sim_position.y)])
 
 
@@ -1834,6 +2001,164 @@ func _world_of(p: Player) -> GameWorld:
 		if worlds[id].data == p.data:
 			return worlds[id]
 	return null
+
+
+# --- playtest: guide (2026-12-11 first-hour playtest; view only: words on the HUD, no rule) --------------------------------------
+
+## The map (-1 = none) and the tile of the local player's last bag until its respawn says where it is (offline: a session's deaths are the
+## host's).
+var _bag_map: int = -1
+var _bag_cell: Vector2i = Vector2i.ZERO
+## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
+var _next_done: bool = false
+## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
+var _hand_known: Dictionary[StringName, bool] = {}
+var _hand_inv: Inventory = null
+var _hand_seen: int = -1
+var _zone_noted: bool = false
+var _dark_noted: Dictionary[int, bool] = {}
+## The first evening's two lines were said in this run (_note_daylight).
+var _first_dusk_said: bool = false
+## The other players on the local player's map at the last look: instance id -> Vitals.Life.
+var _lives_seen: Dictionary[int, int] = {}
+
+
+## Once a tick, offline and in a session (as this machine has the players): the next step and a new hand recipe, whether anyone could come
+## to the downed local player, the rare zone's first entry, another player going down on this map.
+func _guide_tick() -> void:
+	if hud == null or player.data == null:
+		return
+	_update_next_step()
+	if player.vitals.life == Vitals.Life.DOWN:
+		hud.down_alone = nobody_to_raise(player)
+	_check_rare_zone()
+	_note_friends_down()
+
+
+## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
+func nobody_to_raise(p: Player) -> bool:
+	for o: Player in players_on(p.data.map_id):
+		if o != p and o.vitals.alive():
+			return false
+	return true
+
+
+## playtest start-1: the next step's line at the top middle (on the surface only: its steps are the surface's), until it is over for good.
+func _update_next_step() -> void:
+	var inv: Inventory = player.inventory
+	_note_new_hand_recipes(inv)
+	var step: PackedStringArray = PackedStringArray()
+	if not _next_done and player.data.map_id == Config.MAP_SURFACE:
+		step = next_step(inv, Village.present(player.data))
+		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
+		_next_done = step.is_empty() or (at != null and at.kind == Crafting.WORKBENCH)
+	if _next_done or step.size() != 2:
+		hud.show_next_step("")
+	else:
+		hud.show_next_step(step[1], step[0])
+
+
+## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
+## longer in the bag (put down). Stones -> the axe by hand -> logs with it -> the workbench by hand -> put down; the counts are the recipes'.
+## `village`: the world has its start village (the stones lie outside it).
+static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray:
+	if inv.count_of(Crafting.WORKBENCH) > 0:
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
+	if inv.has_seen(Crafting.WORKBENCH):
+		return PackedStringArray()
+	var craft: String = GameSettings.action_label(&"craft_hand")
+	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
+	var logs: int = count_any(inv, bench)
+	if logs >= bench.count:
+		return PackedStringArray([craft, NamesKo.NEXT_BENCH])
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.base(s.id) == Forest.AXE:
+			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS, logs, bench.count)])
+	var axe: Crafting.Ingredient = hand_input(Forest.AXE)
+	var stones: int = count_any(inv, axe)
+	if stones >= axe.count:
+		return PackedStringArray([craft, NamesKo.NEXT_AXE])
+	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
+
+
+## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).
+static func hand_input(output: StringName) -> Crafting.Ingredient:
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
+		if r.output == output and not r.inputs.is_empty():
+			return r.inputs[0]
+	return Crafting.Ingredient.new(output, 1)
+
+
+## How many of input `ing`'s items bag `inv` holds, together (any grade).
+static func count_any(inv: Inventory, ing: Crafting.Ingredient) -> int:
+	var n: int = 0
+	for id: StringName in ing.items():
+		n += inv.count_of(id)
+	return n
+
+
+## playtest start-1: a hand recipe the bag's things just unlocked says so once. The first look (the first one with anything seen: a session
+## client's bag fills from the host's first inventory) only takes what is known: a loaded character knows its own.
+func _note_new_hand_recipes(inv: Inventory) -> void:
+	if inv.seen.is_empty() or (inv == _hand_inv and inv.seen.size() == _hand_seen):
+		return
+	var first: bool = inv != _hand_inv
+	_hand_inv = inv
+	_hand_seen = inv.seen.size()
+	if first:
+		_hand_known.clear()
+	var fresh: PackedStringArray = []
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.HAND):
+		if r.allows(player.class_id()) and not _hand_known.has(r.id) and Crafting.unlocked(r, inv):
+			_hand_known[r.id] = true
+			fresh.append(NamesKo.recipe_label(r))
+	if not first and not fresh.is_empty():
+		hud.note(NamesKo.NEW_RECIPE % " · ".join(fresh))
+
+
+## playtest night-6: where the bag that fell on map `map` at `cell` lies from feet `feet` on the surface (the respawn's): a way and tiles, or
+## the map it is on.
+static func bag_words(feet: Vector2, map: int, cell: Vector2i) -> String:
+	if map != Config.MAP_SURFACE:
+		return NamesKo.bag_dropped(-1, 0, map)
+	var d: Vector2 = Vector2(cell) * Config.TILE + Vector2.ONE * (Config.TILE / 2.0) - feet
+	var way: int = posmod(roundi(d.angle() / (PI / 4.0)), NamesKo.COMPASS.size())
+	return NamesKo.bag_dropped(way, roundi(d.length() / Config.TILE))
+
+
+## playtest dungeon1-1: a dungeon reached the first time with no torch in the bag says it is dark and who sells them (once a map).
+func _note_dark(map: int) -> void:
+	if map == Config.MAP_SURFACE or _dark_noted.has(map) or hud == null or player == null:
+		return
+	if player.inventory.count_of(&"torch") > 0:
+		return
+	_dark_noted[map] = true
+	hud.note(NamesKo.DARK_FIRST)
+
+
+## playtest night-13: the rare zone entered the first time this game says what it is.
+func _check_rare_zone() -> void:
+	if _zone_noted or player.data.map_id != Config.MAP_SURFACE or not player.vitals.alive():
+		return
+	var z: RareZone = player.data.rare_zone
+	if z != null and z.radius > 0 and z.holds(player.sim_position):
+		_zone_noted = true
+		hud.note(NamesKo.rare_zone())
+
+
+## playtest together-2: another player on this map going down (or found down) is said to everyone here, wherever on the map he lies (offline
+## the --test-ally players; in a session the members this machine has on its map, their vitals from the host's states).
+func _note_friends_down() -> void:
+	var now: Dictionary[int, int] = {}
+	for o: Player in players_on(player.data.map_id):
+		if o == player:
+			continue
+		var id: int = o.get_instance_id()
+		now[id] = o.vitals.life
+		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
+			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
+	_lives_seen = now
 
 
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
@@ -2086,20 +2411,51 @@ func _show_build_ghost() -> void:
 	_ghost_ticks += 1
 	var st: ItemStack = player.inventory.selected_stack()
 	var piece: StringName = st.id if st != null and Building.is_piece(st.id) else &""
-	if piece.is_empty() or not player.aim_active or not player.vitals.alive() or player.carrying_altar \
-			or player.ui_locked or player.action_anim >= 0:
+	# playtest (craft-2): a station or the chest shows where its footprint would go too (WorldItems.place_rect_from).
+	var station: int = WorldItems.placeable_in(player.inventory, player.inventory.selected) if piece.is_empty() else WorldData.PLACEABLE_NONE
+	if not WorldItems.FOOTPRINT_OF.has(station):
+		station = WorldData.PLACEABLE_NONE
+	if (piece.is_empty() and station == WorldData.PLACEABLE_NONE) or not player.aim_active or not player.vitals.alive() \
+			or player.carrying_altar or player.ui_locked or player.action_anim >= 0:
 		build_ghost.hide_ghost()
 		return
 	var w: GameWorld = current_world()
 	var cell: Vector2i = player.aim_cell
-	var key: Array = [cell, piece, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
+	if not piece.is_empty() and Building.built_at(w.data, cell)[0] == piece:
+		build_ghost.hide_ghost()  # playtest (craft-12): the piece just built there is not hidden under a red ghost
+		return
+	var key: Array = [cell, piece, station, w.revision, st.count, player.inventory.count_of(piece), _ghost_ticks / GHOST_RECHECK_TICKS,
 		Aim.feet_cell(player.sim_position)]
 	if build_ghost.visible and build_ghost.key == key:
 		return
 	build_ghost.key = key
+	if station != WorldData.PLACEABLE_NONE:
+		_show_station_ghost(w.data, station, cell)
+		return
 	var why: String = Building.refusal(w.data, player.sim_position, piece, cell, player.inventory.count_of(piece),
 		_other_bodies(), [] as Array[Vector2], _other_players())
 	build_ghost.show_at(piece, cell, why.is_empty())
+
+
+## playtest (craft-2): the build ghost of station (or chest) `station` aimed at tile `cell`: where a click puts it (WorldItems.place_rect_from),
+## gold when WorldItems.place_refusal allows it (offline's bodies; a session's host decides), and the tiles that are themselves refused.
+func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
+	var feet: Vector2 = player.sim_position
+	var rect: Rect2i = WorldItems.place_rect_from(station, cell, feet)
+	var bodies: Array[Vector2] = _other_bodies()
+	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
+	var bad: Array[Vector2i] = []
+	bodies.append(feet)
+	bodies.append_array(BossFight.feet_on(d))  # a living leader's tiles are red too (place_refusal reads it off the map, audit 2)
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			var t: Vector2i = Vector2i(x, y)
+			var stood_on: bool = false
+			for b: Vector2 in bodies:
+				stood_on = stood_on or Rect2(Vector2(t * Config.TILE), Vector2.ONE * Config.TILE).intersects(Movement.feet_box(b))
+			if stood_on or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
+				bad.append(t)
+	build_ghost.show_station(station, rect, why.is_empty(), bad)
 
 
 # --- M8a: money, the merchant and his shop (offline; M8b: the panel in sessions too) -----------------------------------
@@ -2403,7 +2759,7 @@ func toggle_hand() -> void:
 	if Crafting.shown_recipes(Crafting.HAND, player.inventory).is_empty():
 		print("EVENSONG_CRAFT hand: nothing unlocked")
 		if hud != null:
-			hud.refuse(NamesKo.HAND_EMPTY)
+			hud.refuse(NamesKo.HAND_EMPTY if Village.present(player.data) else NamesKo.HAND_EMPTY_OPEN)
 		return
 	open_crafting(Crafting.hand_station(current_map))
 
@@ -2488,25 +2844,35 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	var tier: int = WorldProgress.tier_of(world.data)
 	print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d cleansed=%d (recipe=%s)" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier],
 		lit_out, o.cleansed.size(), r.id])
-	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
-	if way2.has_area() and tier == Config.ENTRANCE2_TIER and hud != null:
-		hud.note("%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if way2.position.x < world.last_altar_rect.position.x else "동쪽"))  # 2-3 (● R75); carried: from where it stood
 	world.show_altar_raise()
 
 
 ## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
-## closes so the moment is seen.
+## closes so the moment is seen. Playtest 12-11: then where the second entrance opened, newest (_note_entrance2).
 func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if hud == null:
 		return
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	_note_entrance2(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
 			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
 		close_crafting()
+
+
+## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
+## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. Offline only (a session's second
+## entrance stays shut).
+func _note_entrance2(tier: int) -> void:
+	if _in_session() or tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
+		return
+	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
+	if way2.has_area():
+		hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.entrance2_open(way2.position.x < world.last_altar_rect.position.x), Config.NOTE_GOAL_MS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
@@ -2621,7 +2987,12 @@ func _on_gear_refused(what: String, why: String) -> void:
 	say_refused(why)
 
 
+## Playtest 12-11 (dungeon1-2): a click with a relic in hand says where it is used (not that it is no tool).
 func _on_use_refused(why: String) -> void:
+	var held: ItemStack = player.inventory.selected_stack() if player != null and is_instance_valid(player) else null
+	if why == WorldItems.WHY_NOT_TOOL and held != null and NamesKo.RELIC_GOT.has(held.id) and hud != null:
+		hud.refuse(NamesKo.RELIC_USE)
+		return
 	say_refused(why, "use")
 
 
@@ -3015,6 +3386,40 @@ func _show_prayer() -> void:
 	else:
 		everyone.append_array(allies)
 	show_prayer_from(pr, on, world, prayer_view, everyone, player, hud, prompt, left, sent)
+	_say_prayer(pr, on)
+
+
+## Playtest 12-11 (together-3, together-9): what the shown prayer `pr` did, said on the HUD from its state, so offline, on a host and on a
+## client (its mirror) alike: its gather to everyone on the surface (the cleric's own words: its F would stop it), how it ended (the
+## lamps and the zeal to who was in it, that it ended to the others), a stop, and a gather nobody joined (the cleric meditates instead:
+## Prayer._gathered_alone). Only what began or ended within PRAYER_SAID_TICKS is said (a client's snapshot replays an older one); a new
+## Prayer (a session, a test's world, a client's mirror cleared) is taken as it stands, unsaid. `on`: it is this world's.
+func _say_prayer(pr: Prayer, on: bool) -> void:
+	if pr != _said_prayer:
+		_said_prayer = pr
+		_said_number = pr.prayers
+		_said_last = pr.last
+		_said_member = false
+		_said_cleric = false
+	var id: int = player.get_instance_id() if player != null and is_instance_valid(player) else 0
+	var here: bool = on and hud != null and current_map == Config.MAP_SURFACE
+	if pr.running() and pr.prayers != _said_number:
+		_said_number = pr.prayers
+		if here and pr.phase == Prayer.Phase.GATHER and pr.phase_ticks <= PRAYER_SAID_TICKS:
+			hud.note(NamesKo.prayer_opens(pr.cleric_id == id))
+	if pr.last != _said_last and pr.last != null:
+		_said_last = pr.last
+		var r: Prayer.Result = pr.last
+		if here and pr.shown_until - pr.clock >= Config.PRAYER_RESULT_SHOW_TICKS - PRAYER_SAID_TICKS:
+			if r.stopped and r.why == Prayer.WHY_NOBODY:
+				hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
+			elif r.stopped:
+				hud.note(NamesKo.PRAYER_STOPPED)
+			else:
+				hud.note(NamesKo.prayer_done(r, _said_member))
+	if pr.running():
+		_said_member = pr.is_member(id)
+		_said_cleric = pr.cleric_id == id
 
 
 ## Draws prayer `pr` (`on`: it is world `w`'s): the lamps on its altar while it is shown, the circle (`view`) while it runs, the marks
@@ -3038,7 +3443,17 @@ static func show_prayer_from(pr: Prayer, on: bool, w: GameWorld, view: PrayerVie
 	if h != null:
 		h.show_prayer_prompt(prompt if on else -1, left)
 		h.show_prayer_sent(sent if on else -1)
-		h.show_prayer_lamps(looks if at_altar(pr, w.data, local) else PackedInt32Array())
+		var near: bool = at_altar(pr, w.data, local)
+		h.show_prayer_lamps(looks if near else PackedInt32Array())
+		h.show_prayer_turn(turn_class(pr, local) if on and near else "")  # playtest 12-11 (together-3)
+
+
+## Playtest 12-11 (together-3): the class whose turn is open in prayer `pr` when it is not `local`'s (its own prompt says what to do), else "".
+static func turn_class(pr: Prayer, local: Player) -> String:
+	if pr.current_lamp() < 0 or local == null or not is_instance_valid(local) or pr.turn_owner == local.get_instance_id():
+		return ""
+	var owner: Player = pr.person(pr.turn_owner)
+	return owner.class_id() if owner != null and owner.character != null else ""
 
 
 ## M10-fix: whether this machine's own player `local` is at prayer `pr`'s altar on map data `d` (the HUD's lamps grid): it prays or
@@ -3330,10 +3745,15 @@ func step_altar_hold(p: Player) -> void:
 func _show_altar_ghost(p: Player) -> void:
 	if ghost == null or p == null or not is_instance_valid(p):
 		return
+	if p == player and hud != null:  # playtest (start-3): how far F held on the altar has come (offline and in a session)
+		hud.set_hold(0.0 if p.carrying_altar else float(p.altar_hold_ticks) / Config.ALTAR_PICKUP_HOLD_TICKS)
 	var w: GameWorld = _world_of(p)
 	if w == null or not p.carrying_altar:
+		ghost.home = Rect2i()
 		ghost.show_at(Rect2i(), false)
 		return
+	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back).
+	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else Rect2i()
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, p.aim_cell)
 	# M7c: worked out again only when the footprint, the world, a body's or a heretic's tile change, and every
 	# GHOST_RECHECK_TICKS (like the build ghost): M7b's seal check (Building.reaches from the nine new spawn slots) takes
@@ -3380,6 +3800,8 @@ func pick_up_altar(p: Player) -> void:
 	p.altar_hold_ticks = 0
 	p.set_carrying_altar(true)
 	print("EVENSONG_ALTAR picked up who=%s class=%s from=%d,%d" % [p.name, p.class_id(), from.position.x, from.position.y])
+	if p == player and hud != null:
+		hud.note(NamesKo.ALTAR_LIFTED)  # playtest (start-3): what lifting it stops, said once as it happens
 
 
 ## The feet of the players on map `map_id` (bodies a footprint may not cover) and of its live heretics.
