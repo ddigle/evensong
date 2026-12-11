@@ -576,8 +576,24 @@ func _check_main_tab() -> void:
 	main.toggle_tab()
 	check(main.hud.open and not main.crafting_open(), "Tab there: the inventory")
 	main.toggle_tab()
-	# Going down closes it.
+	# playtest2 base-2: a blow (the flinch) closes it, the hand panel too, so the move keys walk out of a fire again.
 	p.teleport(feet)
+	main.toggle_tab()
+	check(main.crafting_open() and p.ui_locked, "setup: open at the table")
+	p.take_hit(5)
+	main._physics_process(TICK)
+	check(not main.crafting_open() and not p.ui_locked, "a blow: closed, the player walks again")
+	for t2: int in Config.HURT_INVULN_TICKS + 2:
+		main._physics_process(TICK)
+	p.inventory.add(&"stone_a", 1)  # the axe's recipe: something for the hand panel
+	main.toggle_hand()
+	check(main.crafting_open() and p.ui_locked, "setup: the hand panel open")
+	p.take_hit(5)
+	main._physics_process(TICK)
+	check(not main.crafting_open() and not p.ui_locked, "a blow: the hand panel closed too")
+	for t3: int in Config.HURT_INVULN_TICKS + 2:
+		main._physics_process(TICK)
+	# Going down closes it.
 	main.toggle_tab()
 	p.take_hit(Config.PLAYER_HP_MAX)
 	main._physics_process(TICK)
