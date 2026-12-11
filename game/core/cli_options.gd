@@ -113,6 +113,8 @@ extends RefCounted
 ##                                three are the corrupted saint's; a boss without that attack draws its own)
 ##   --test-pillar-hits=<i>:<hits>[,...]   pillar i (1 = the first) starts with that many miner hits (its crack state)
 ##   --test-altar-tier=<0..Config.ALTAR_TIER_MAX>   the world's altar starts at that tier (its light, its picture)
+##   (M12c: --test-boss-hp, --test-boss-attack and --test-pillar-hits work for a session's host too; 2-4c: on both bosses, the pillar hits
+##   on the saint's with --boss2)
 ## M13a (saving, offline: README "M13a"; M13b: in sessions too, README "M13b"):
 ##   --world=<name>               open the saved world <name> (core/world_save.gd), or make it from --seed when there is none; it is
 ##                                written on quit, every Config.SAVE_AUTOSAVE_TICKS and on F9. Without it: today's unsaved world.
@@ -149,7 +151,8 @@ extends RefCounted
 ##                                2-4b: a host too;
 ##                                --test-altar-tier=0 with it: sealed)
 ##   --boss2[=<dx>,<dy>]          start beside the corrupted saint's room in the second dungeon, ready to fight (the altar at tier 1, the class's
-##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's
+##                                tier-1 weapon in hand, the iron armour on, healing potions and holy water); dx,dy: --test-boss's;
+##                                2-4c, a session's host: entrance 2 open, the host there, every member ready (clients walk down)
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)

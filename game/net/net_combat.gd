@@ -561,9 +561,12 @@ func reset(p_map: int, p_data: WorldData) -> void:
 		if not p_data.footprints(WorldData.PLACEABLE_ASH_SHRINE).is_empty():
 			arena.spread = WorldRules.make_spread(p_data, null, false)  # 2-4a: for its shrines (the spread itself comes as edits)
 	boss = null
-	if p_data.boss_site != null:
-		# M12c: the fight as the snapshot left it (asleep at home, or dead), the pillars as it said; the keyframe and events follow.
-		arena.boss = BossFight.mirror(arena, p_data.boss_site, WorldProgress.boss_dead(p_data))
+	if p_data.boss_site != null and not BossSim.who_on(p_map).is_empty():
+		# M12c: the fight as the snapshot left it (asleep at home, or dead), the pillars as it said; the keyframe and events follow. 2-4c: the
+		# boss of this map (the saint on the second dungeon), dead by its own flag (bit 1 of the world message, which came before the entry).
+		var who: StringName = BossSim.who_on(p_map)
+		var dead: bool = WorldProgress.boss2_dead(p_data) if who == BossSim.SAINT else WorldProgress.boss_dead(p_data)
+		arena.boss = BossFight.mirror(arena, p_data.boss_site, dead, who)
 		boss = NetBoss.new(arena.boss)
 	creatures.clear()
 	creature_tick = -1
@@ -694,9 +697,9 @@ func on_shots(s: NetProtocol.ShotEvents) -> bool:
 		if NetProtocol.is_foe_event(e.kind):
 			_on_foe_event(e)  # 2-4a
 			continue
-		if e.kind >= NetProtocol.ShotEvent.Kind.BOSS_ATTACK:
+		if NetProtocol.is_boss_event(e.kind):
 			if boss != null:
-				boss.on_event(e)  # M12c: the boss fight's
+				boss.on_event(e)  # M12c: the boss fight's (2-4c: RISE too)
 			else:
 				boss_missing += 1
 			continue
