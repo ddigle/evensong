@@ -368,8 +368,9 @@ def on_garden(x0, y0, x1, y1):
     return any(16 * i < x1 and x0 < 16 * i + 16 and 16 * j < y1 and y0 < 16 * j + 16 for i, j in GARDEN)
 decor = [d for d in decor if not on_garden(d[0], d[1], d[0] + d[4], d[1] + d[5])]
 # playtest start-5: the paint left in the scene where the villager stood whose place is the altar's now (half a figure and pink paving
-# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png
-STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31)}
+# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png. Art review 2026-12-11 (12): the
+# orange letter-like scribble on the west cobble (village px 43, 301)
+STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31), (71, 266, 32, 18)}
 assert STALE_DECOR <= {tuple(d[2:6]) for d in decor}, "stale decor not found"
 decor = [d for d in decor if tuple(d[2:6]) not in STALE_DECOR]
 villagers = [dict(v, x=v["x"] + DX + SHIFT[0], y=v["y"] + DY + SHIFT[1], foot=v["foot"] + DY + SHIFT[1]) for v in old["villagers"]]
