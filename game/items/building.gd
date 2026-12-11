@@ -232,6 +232,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		return ""
 	var all: Array[Vector2] = [feet]
 	all.append_array(bodies)
+	all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
 	spots.append_array(reserved_extra)
 	for cell: Vector2i in cells:
@@ -393,6 +394,7 @@ static func _doorway_refusal(data: WorldData, cells: Array[Vector2i], feet: Vect
 		others: Array[Vector2]) -> String:
 	var all: Array[Vector2] = [feet]
 	all.append_array(bodies)
+	all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 	for cell: Vector2i in cells:
 		if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, cell)):  # 2-2c: the village floor is open ground
 			return WHY_DOORWAY

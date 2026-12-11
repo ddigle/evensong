@@ -561,7 +561,9 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 				return tile_why
 	if WorldData.placeable_blocks(value):
 		var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
-		for b: Vector2 in bodies:
+		var all: Array[Vector2] = bodies.duplicate()
+		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
+		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
 				return WHY_BODY
 		if px.intersects(Movement.feet_box(feet)):

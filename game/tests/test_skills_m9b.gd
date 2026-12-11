@@ -11,6 +11,7 @@ extends "res://tests/base_test.gd"
 ## delay, circle, stun and no world edit; the healing mist's herbs (exact counts, partial stacks, grades), its cloud, a fizzle),
 ## the light rules and threat with them, no friendly fire, determinism, what is drawn, the HUD, and main.tscn offline.
 
+const C := preload("res://tests/test_combat.gd")
 const TICK: float = 1.0 / 60.0
 const WEAPON_SKILLS: Dictionary[String, StringName] = {"paladin": &"crushing_blow", "archer": &"fan_shot",
 	"cleric": &"holy_burst", "miner": &"heavy_strike", "herbalist": &"sweep"}
@@ -32,6 +33,7 @@ func run() -> Array[String]:
 	_check_stun_rules()
 	_check_fan_shot()
 	_check_reach_point()
+	_check_reach_flush()
 	_check_holy_burst()
 	_check_heavy_strike()
 	_check_sweep()
@@ -602,6 +604,51 @@ func _check_reach_point() -> void:
 	check(Combat.line_clear(d, feet, q) and q.x < float(wall.x * Config.TILE) and q.x >= float(wall.x * Config.TILE) - 2.0
 		and q.y == 100.0, "behind a wall: the last point before it (%s)" % q)
 	check(not Combat.line_clear(d, feet, q + Vector2(1, 0)), "one px further is blocked")
+
+
+## Audit 1211 #2: a cleric walked flush against a wall to his south (his feet on its tile line, so Aim.cell_of(feet) is the wall's tile):
+## the point skills still reach from where he stands, as from a step off the wall; a heretic past the wall stays safe. And from a wall's
+## other side, aimed past it, the point before it still catches the heretic against its face.
+func _check_reach_flush() -> void:
+	var d: WorldData = open_world()
+	for x: int in range(16, 27):
+		d.set_value(WorldData.Layer.WALL, Vector2i(x, 20), Walls.pack(Walls.KIND_ROCK, 0))
+	C.block_row(d, 20, 27, 36)  # then single blockers on the same line: no wall face below, so a heretic just past them is in a circle's reach
+	var feet: Vector2 = C.walk_south(d, Vector2(400, 300))
+	check(feet == Vector2(400, 320), "setup: walked flush on the wall's line (%s)" % feet)
+	check_eq(Skills.reach_point(d, feet, Vector2(400, 270), 112.0), Vector2(400, 270), "flush on a wall: aimed north into the open, the cursor")
+	check_eq(Skills.reach_point(d, feet, Vector2(450, 320), 112.0), Vector2(450, 320), "aimed along the wall at feet flush on it: the cursor")
+	var a: Arena = arena_for(d)
+	var cle: Player = player(d, "cleric", feet)
+	var party: Array[Player] = [cle]
+	wire(cle, a, party)
+	hold(cle, &"holy_light")
+	var dmg: int = Skills.num_i(Skills.HOLY_BURST, "damage")
+	var north: HereticSim = a.spawn_heretic(feet + Vector2(0, -44))
+	var beside: HereticSim = a.spawn_heretic(feet + Vector2(60, 0))  # flush on the wall too
+	var behind: HereticSim = a.spawn_heretic(feet + Vector2(60, 20))  # in the circle's reach, past the wall
+	for h: HereticSim in [north, beside, behind]:
+		a.stun_heretic(h, 100000)
+	var f: NetProtocol.InputFrame = press(cle, Skills.Slot.WEAPON, north.pos)
+	ticks(cle, Skills.impact_tick(Skills.HOLY_BURST))
+	check(f.throw_to == north.pos and north.hp == Config.HERETIC_HP - dmg,
+		"flush on a wall: the holy burst lands on the heretic north of him (at %s, hp %d)" % [f.throw_to, north.hp])
+	ticks(cle, 40)
+	cle.skills.start_cooldown(Skills.Slot.WEAPON, 0)
+	press(cle, Skills.Slot.WEAPON, beside.pos)
+	ticks(cle, Skills.impact_tick(Skills.HOLY_BURST))
+	check_eq(beside.hp, Config.HERETIC_HP - dmg, "and on one flush on the same wall beside him")
+	check_eq(behind.hp, Config.HERETIC_HP, "never past the wall")
+	# The wall north of the caster, aimed past it: the farthest point before it; the heretic against its face is in the circle.
+	var d2: WorldData = open_world()
+	for x: int in range(16, 36):
+		d2.set_value(WorldData.Layer.WALL, Vector2i(x, 10), Walls.pack(Walls.KIND_ROCK, 0))
+	var a2: Arena = arena_for(d2)
+	var cle2: Player = player(d2, "cleric", Vector2(400, 230))
+	var face: HereticSim = a2.spawn_heretic(Vector2(400, 12 * Config.TILE + Config.FEET_HEIGHT))  # row 11 is the wall's face
+	var q: Vector2 = Skills.reach_point(d2, cle2.sim_position, Vector2(400, 100), 112.0)
+	check(q.x == 400.0 and q.y >= 12.0 * Config.TILE and q.y <= face.pos.y, "aimed past a wall to the north: the point before it (%s)" % q)
+	check(a2.area_hit(cle2, q, 24.0, dmg, Arena.BurstKind.HOLY) == 1 and face.hp == Config.HERETIC_HP - dmg, "the heretic against its face is hit")
 
 
 # --- the holy burst ----------------------------------------------------------------------------------------------

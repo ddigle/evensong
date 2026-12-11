@@ -11,7 +11,51 @@ const TICK: float = 1.0 / 60.0
 func run() -> Array[String]:
 	_check_cli_and_bot()
 	await _check_main()
+	await _check_host_lost_dead()
 	return failures
+
+
+## Audit 2: a client that loses its host after the leader died plays on with the pillars as the host's fight left them (its mirror: standing,
+## cracked, rubble), not every one laid down as for a boss dead by the flag (BossFight.setup). The mirror's state is set after the snapshot, as
+## pillar events would (the snapshot's site is stale by then).
+func _check_host_lost_dead() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var data: WorldData = main.worlds[Config.MAP_DUNGEON].data
+	data.progress.defeat_boss()
+	var site: BossFight.Site = main.arenas[Config.MAP_DUNGEON].boss.site()
+	# A client's state: no offline arena on the dungeon, the host's fight mirrored on its data (dead), the three signals not connected.
+	main.arenas.erase(Config.MAP_DUNGEON)
+	var ma: Arena = Arena.mirror(data)
+	ma.boss = BossFight.mirror(ma, site, true)
+	var mirror: BossFight = ma.boss
+	var hits: Array[int] = [9, 4, 0, 3]
+	for i: int in mini(hits.size(), mirror.pillars.size()):
+		mirror.set_pillar_state(i, hits[i], -1, hits[i] >= BossFight.Pillar.hits_per_state() * 3)
+	var before: Array = []
+	for pl: BossFight.Pillar in mirror.pillars:
+		before.append([pl.hits, pl.fallen, data.blockers.has(pl.tile)])
+	check(mirror.pillars.size() >= 3 and str(before[2]) == str([0, false, true]), "host lost: the mirror has standing pillars (%s)" % str(before))
+	var p: Player = main.player
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))
+	main.net.role = NetSession.Role.CLIENT
+	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss if main.arenas.has(Config.MAP_DUNGEON) else null
+	if not check(f != null and f != mirror and f.sim != null and not f.sim.alive(), "host lost: an offline fight, the boss dead"):
+		main.get_parent().remove_child(main)
+		main.free()
+		return
+	var after: Array = []
+	for pl2: BossFight.Pillar in f.pillars:
+		after.append([pl2.hits, pl2.fallen, data.blockers.has(pl2.tile)])
+	check_eq(after, before, "host lost: the pillars as the host's fight left them")
+	main.get_parent().remove_child(main)
+	main.free()
 
 
 func _check_cli_and_bot() -> void:

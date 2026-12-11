@@ -29,7 +29,9 @@ func run() -> Array[String]:
 	_check_spawns()
 	_check_hound()
 	_check_bloated()
+	_check_bloated_south_wall()
 	_check_pool_clearing()
+	_check_pool_clearing_south_wall()
 	_check_root()
 	_check_elites()
 	_check_views()
@@ -308,6 +310,58 @@ func _check_bloated() -> void:
 	a._start_attack(h3, Vector2.RIGHT)
 	a.stun_heretic(h3, 30)
 	check(h3.state != HereticSim.State.ATTACK and h3.swell() == 0.0, "a stun breaks its swell")
+
+
+## Audit 1211 #3, #23: against blocking tiles to the south (walked flush: the feet on their tile line). A bloated one's burst hurts the player
+## flush on them; one killed flush on them bursts and leaves its pool there, and both hurt who stands north of it on open floor, never one just
+## past the row.
+func _check_bloated_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.block_row(d, 12, 4, 36)
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "paladin", C.walk_south(d, C.feet(Vector2i(16, 11))))
+	check(p.sim_position.y == 12.0 * Config.TILE, "setup: flush on the row (%s)" % p.sim_position)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(13, 11)), HereticSim.BLOATED)
+	var ps: Array[Player] = [p]
+	var waited: int = 0
+	while h.alive() and waited < 400:
+		K.ticks(a, ps, 1)
+		waited += 1
+	check(not h.alive() and a.stat("bodies_burst") == 1, "setup: it walked up and burst (%d ticks)" % waited)
+	check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - h.num_i("damage"), "its burst hurts the player flush on the wall")
+	var h2: HereticSim = a.spawn_heretic(C.walk_south(d, C.feet(Vector2i(30, 11))), HereticSim.BLOATED)
+	var north: Player = player(d, "paladin", h2.pos + Vector2(0, -10))
+	var past: Player = player(d, "paladin", h2.pos + Vector2(0, 20))
+	var two: Array[Player] = [north, past]
+	a.hit_heretic(h2, 999, north.get_instance_id())
+	K.ticks(a, two, h2.num_i("death_swell") + 1)
+	check(h2.pos.y == 12.0 * Config.TILE and a.pools.size() == 2 and a.pools[1].pos == h2.pos, "setup: killed flush on the row, it burst there")
+	check_eq(north.vitals.hp, Config.PLAYER_HP_MAX - h2.num_i("damage"), "its burst hurts the player north of it")
+	var hp: int = north.vitals.hp
+	K.ticks(a, two, h2.num_i("pool_interval") * 2)
+	check_eq(hp - north.vitals.hp, 2 * h2.num_i("pool_damage"), "and so does its pool, every interval")
+	check_eq(past.vitals.hp, Config.PLAYER_HP_MAX, "never the one past the row, though in both circles")
+
+
+## Audit 1211 #94: a pool whose middle lies on a wall's tile line (a body burst flush on it) is cleared by a holy burst from the open floor on its
+## side, never from past the wall.
+func _check_pool_clearing_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(4, 36):
+		C.wall(d, Vector2i(x, 12))
+	var a: Arena = K.kind_arena(d)
+	var at: Vector2 = C.walk_south(d, C.feet(Vector2i(12, 11)))
+	put_pool(a, at)
+	put_pool(a, at + Vector2(200, 0))
+	check(at.y == 12.0 * Config.TILE and a.pools.size() == 2, "setup: two pools, their middles on the wall's line")
+	var cleric: Player = player(d, "cleric", C.feet(Vector2i(8, 8)))
+	var ps: Array[Player] = [cleric]
+	cleric.action_target = at + Vector2(200, 36)  # below the wall's face row, in reach
+	check_eq(Skills.land(cleric, Skills.HOLY_BURST, a, ps).cleansed, 0, "a holy burst past the wall does not clear it")
+	cleric.action_target = at + Vector2(0, -8)
+	var r: Skills.Landed = Skills.land(cleric, Skills.HOLY_BURST, a, ps)
+	check(r.ok() and r.cleansed == 1 and a.pools.size() == 1 and a.pools[0].pos == at + Vector2(200, 0),
+		"one from the open floor north of it does (%d cleared)" % r.cleansed)
 
 
 ## A pool at `at` on the arena's map (a bloated one killed and burst there).

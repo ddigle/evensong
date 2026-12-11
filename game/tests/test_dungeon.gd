@@ -823,12 +823,18 @@ func _check_offline_after_host_loss() -> void:
 		"host loss: the session-made player's swings and torch clicks reach Main")
 	await _physics(2)
 	check(WorldItems.is_portal(surface.data, p.aim_cell), "host loss: aiming at the entrance")
+	# Audit 1211 #51: the empty world of a map never received is closed to the prompt and to F's note, like a map with no world.
+	check(", ".join(main.prompt_for(p)).contains("닫혀 있음"), "host loss: the prompt says the never-received dungeon is closed (%s)"
+		% ", ".join(main.prompt_for(p)))
 	main.pick_up()
 	await _physics(2)
 	check(main.current_map == Config.MAP_SURFACE and surface.visible and not dungeon.visible and p.get_parent() == surface.entities,
 		"host loss: F on the entrance of a never-received dungeon stays on the surface")
+	check(", ".join(main.hud._note_texts).contains("닫혀"), "host loss: and F says so (%s)" % ", ".join(main.hud._note_texts))
 	# Had the client received the dungeon, it goes down and mines and places torches there alone.
 	dungeon.load_data(DungeonGen.generate(Config.DEFAULT_SEED))
+	check(", ".join(main.prompt_for(p)).contains("던전으로"), "host loss: with the map received, the prompt offers the way down (%s)"
+		% ", ".join(main.prompt_for(p)))
 	main.pick_up()
 	await _physics(2)
 	check(main.current_map == Config.MAP_DUNGEON and p.data == dungeon.data, "host loss: with the map received, F goes down")
