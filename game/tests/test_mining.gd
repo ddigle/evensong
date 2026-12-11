@@ -131,7 +131,9 @@ func _check_common() -> void:
 	# Iron is above a common player's cap: the swing does nothing.
 	d.set_value(WorldData.Layer.ORE, Vector2i(2, 6), Walls.ORE_IRON)
 	var r2: Mining.Result = Mining.strike(d, _feet(Vector2i(3, 6)), "archer", inv, Vector2i(2, 6))
-	check(r2.why == Mining.WHY_TOO_HARD and r2.edits.is_empty(), "iron is too hard for a common player")
+	check(not r2.ok() and r2.edits.is_empty(), "iron is too hard for a common player")
+	# playtest2 dungeon1-3: and the refusal says the other way to iron (the merchant sells some); a rock or the border stays too hard.
+	check(NamesKo.refusal(r2.why).contains("상인"), "the iron refusal names the merchant: %s" % NamesKo.refusal(r2.why))
 	# Out of reach (two tiles away) does nothing.
 	var r3: Mining.Result = Mining.strike(d, _feet(Vector2i(4, 6)), "archer", inv, Vector2i(2, 6))
 	check(not r3.ok() and r3.edits.is_empty(), "a wall two tiles away cannot be hit")
