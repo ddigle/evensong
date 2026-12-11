@@ -39,6 +39,9 @@ const LAND_TICKS: int = 12
 const FX_FRAME_TICKS: int = 6
 ## A mask pixel at least this opaque glows (the boss's rule, BossView.GLOW_MIN_ALPHA).
 const GLOW_MIN_ALPHA: int = 128
+## The glow sheets baked by that rule (tools/bake_glows.gd; tests/test_glow_bake.gd fails when one no longer matches its sheet and mask):
+## built here they cost 3-4 ms a big sheet on the frame a kind, an elite or an animation first shows, mid-fight. One per sheet (baked_glow).
+const GLOW_DIR: String = "res://art/glow/"
 
 static var _manifest: Dictionary = {}
 static var _textures: Dictionary[String, Texture2D] = {}
@@ -123,25 +126,74 @@ static func texture(file: String) -> Texture2D:
 	if file.is_empty():
 		return null
 	if not _textures.has(file):
-		_textures[file] = load(file if file.begins_with("res://") else DIR + file) as Texture2D
+		_textures[file] = load(whole_path(file)) as Texture2D
 	return _textures[file]
 
 
-## The glowing part of sheet `file`: its pixels where mask `mask` burns (the boss's way), the same layout; null without a mask.
+## File `file`'s res:// path (a name in DIR, or a whole path as it is).
+static func whole_path(file: String) -> String:
+	return file if file.begins_with("res://") else DIR + file
+
+
+## The glowing part of sheet `file`: its pixels where mask `mask` burns (glow_image, the boss's way), the same layout; null without a mask.
+## Its baked sheet (baked_glow) when there is one, else built here.
 static func glow(file: String, mask: String) -> Texture2D:
 	if file.is_empty() or mask.is_empty():
 		return null
 	var key: String = file + "|" + mask
 	if not _glows.has(key):
-		var lit: Image = LightGen.to_rgba8(texture(file).get_image())
-		var em: Image = LightGen.to_rgba8(texture(mask).get_image())
-		var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
-		for y: int in mini(lit.get_height(), em.get_height()):
-			for x: int in mini(lit.get_width(), em.get_width()):
-				if em.get_pixel(x, y).a8 >= GLOW_MIN_ALPHA:
-					out.set_pixel(x, y, lit.get_pixel(x, y))
-		_glows[key] = ImageTexture.create_from_image(out)
+		var baked: String = baked_glow(file)
+		_glows[key] = load(baked) as Texture2D if ResourceLoader.exists(baked) else ImageTexture.create_from_image(make_glow(file, mask))
 	return _glows[key]
+
+
+## Where sheet `file`'s baked glow is: <its name>_glow.png in GLOW_DIR (an elite's sheet shares the plain one's mask but has its own).
+static func baked_glow(file: String) -> String:
+	return GLOW_DIR + whole_path(file).get_file().get_basename() + "_glow.png"
+
+
+## Sheet `file`'s glow by the rule, from the imported sheet and mask (what the bake writes, and what glow() builds without one).
+static func make_glow(file: String, mask: String) -> Image:
+	return glow_image(texture(file).get_image(), texture(mask).get_image())
+
+
+## The rule: `sheet`'s pixels where `mask` is at least GLOW_MIN_ALPHA opaque, as they are; clear elsewhere (RGBA8, the sheet's size).
+static func glow_image(sheet: Image, mask: Image) -> Image:
+	var lit: Image = LightGen.to_rgba8(sheet)
+	var em: Image = LightGen.to_rgba8(mask)
+	var out: Image = Image.create_empty(lit.get_width(), lit.get_height(), false, Image.FORMAT_RGBA8)
+	for y: int in mini(lit.get_height(), em.get_height()):
+		for x: int in mini(lit.get_width(), em.get_width()):
+			if em.get_pixel(x, y).a8 >= GLOW_MIN_ALPHA:
+				out.set_pixel(x, y, lit.get_pixel(x, y))
+	return out
+
+
+## Every (sheet, mask) the game glows, as glow() gets them: each heretic and corrupted animation with a mask (its elite sheet too, the same
+## mask), their effects with one, the saint's (SaintArt) and the sealed second entrance (FixtureView). The bake and its test go by this list.
+static func glow_pairs() -> Array[PackedStringArray]:
+	var pairs: Array[PackedStringArray] = []
+	var kinds: Dictionary = manifest().get("kinds", {})
+	for k: String in kinds:
+		var kind_row: Dictionary = kinds[k]
+		var anims: Dictionary = kind_row.get("anims", {})
+		for a: String in anims:
+			var row: Dictionary = anims[a]
+			if not text(row, "emissive").is_empty():
+				pairs.append(PackedStringArray([text(row, "file"), text(row, "emissive")]))
+				if not text(row, "elite").is_empty():
+					pairs.append(PackedStringArray([text(row, "elite"), text(row, "emissive")]))
+	var fx: Dictionary = manifest().get("fx", {})
+	for n: String in fx:
+		var effect: Dictionary = fx[n]
+		if not text(effect, "emissive").is_empty():
+			pairs.append(PackedStringArray([text(effect, "file"), text(effect, "emissive")]))
+	for anim: String in SaintArt.ANIMS:
+		var saint: Dictionary = SaintArt.anim_row(anim)
+		if not text(saint, "file").is_empty() and not text(saint, "emissive").is_empty():
+			pairs.append(PackedStringArray([SaintArt.DIR + text(saint, "file"), SaintArt.DIR + text(saint, "emissive")]))
+	pairs.append(PackedStringArray([FixtureView.FABLE_ENTRANCE2_SEALED.resource_path, FixtureView.FABLE_ENTRANCE2_SEAL]))
+	return pairs
 
 
 ## The sheet file of `row` for an elite or not.

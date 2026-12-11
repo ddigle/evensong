@@ -38,7 +38,7 @@ extends RefCounted
 ## Output: "EVENSONG_SMOKE ok key=value ..." or "EVENSONG_SMOKE FAIL <n> failure(s): a; b; ...".
 
 const EXPECTED_VERSION: Vector3i = Vector3i(4, 7, 2)
-const EXPECTED_SOURCES: int = 11       # 2 Wang sets + 4 grass + 2 soil + 3 ash variants
+const EXPECTED_SOURCES: int = 1        # perf [1]: one packed atlas (2 Wang sets + 4 grass + 2 soil + 3 ash variants)
 const EXPECTED_TILES: int = 40         # 16 + 15 (shared all-grass skipped) + 9 variants
 const EXPECTED_EXACT_KEYS: int = 31    # 16 grass/soil + 16 grass/ash - 1 shared all-grass
 const MOVE_KEYS: Dictionary[String, Array] = {
@@ -221,14 +221,14 @@ static func _check_dungeon2(r: Report) -> void:
 	view.free()
 
 
-## M3a: the dungeon TileSet (2 sources, 30 tiles, 21 corner keys), the seed-1 dungeon (hash, exit
+## M3a: the dungeon TileSet (1 packed source, 30 tiles, 21 corner keys), the seed-1 dungeon (hash, exit
 ## stairs, arrival point open, shrine) drawn with the cave view (every display cell by the rule), and
 ## the surface's entrance.
 static func _check_dungeon(r: Report) -> void:
 	var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	if not r.expect(ts != null, "dungeon tileset missing"):
 		return
-	r.expect_eq(ts.get_source_count(), 2, "dungeon tileset sources")
+	r.expect_eq(ts.get_source_count(), 1, "dungeon tileset sources")
 	r.expect_eq(TilesetBuilder.count_tiles(ts), 30, "dungeon tileset tiles")
 	var table: CaveTable = CaveTable.from_tile_set(ts)
 	r.expect_eq(table.exact_keys, 21, "dungeon corner keys with art")
@@ -444,8 +444,8 @@ static func _check_farm(r: Report) -> void:
 		r.expect(def != null and def.kind == ItemDB.Kind.SEED, "seed item %s" % id)
 	var sheet: Texture2D = FieldView.crop_sheet(false)
 	r.expect(sheet != null and Vector2i(sheet.get_size()) == Vector2i(112, 48), "crops sheet 112x48")
-	for source: int in FieldView.WET_PATHS:
-		r.expect(FieldView.wet_texture(source) != null, "watered soil art for ground source %d" % source)
+	for part: int in FieldView.WET_PATHS:
+		r.expect(FieldView.wet_texture(part) != null, "watered soil art for ground part %d" % part)
 	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var farm: Farm = Farm.new(data)
 	var c: Vector2i = Vector2i(-1, -1)
@@ -680,6 +680,7 @@ static func _check_build(r: Report) -> void:
 			for e5: EditLog.WorldEdit in forest.step():
 				EditLog.apply_to_data(data, e5)
 		r.expect_eq(data.get_value(WorldData.Layer.PLACEABLE, t), WorldData.PLACEABLE_TREE, "the stump grows back")
+	r.expect(data.blocked_grid_fresh(), "perf [7]: after the floor, wall, door and tree edits the kept blocked bytes match a fresh build")
 	r.fields.append("build=%d/%d/%d trees=%d/%d" % [placed, cost_in, cost_out, trees.size(), logs])
 
 

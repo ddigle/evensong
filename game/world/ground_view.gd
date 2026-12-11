@@ -115,6 +115,11 @@ func drawn_at(d: Vector2i) -> Vector3i:
 	return Vector3i(layer.get_cell_source_id(local), atlas.x, atlas.y)
 
 
+## Perf [1]: the PNG (TilesetBuilder part id) and the tile's coords in it drawn at display cell d: Vector3i(part, x, y); part -1 = empty.
+func part_at(d: Vector2i) -> Vector3i:
+	return TilesetBuilder.part_of(table.tile_set, drawn_at(d))
+
+
 ## Corners [NW, NE, SW, SE] of the tile drawn at display cell d (empty if nothing is drawn).
 func drawn_corners(d: Vector2i) -> PackedByteArray:
 	var layer: TileMapLayer = _chunks.get(chunk_of(d), null)

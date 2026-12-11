@@ -68,7 +68,11 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 ### 다시 만드는 파일
 
-- 타일셋: `art/tiles/`, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 타일셋: `art/tiles/`, `art/fable/`의 땅 타일, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 아래 한 줄 → `art/tiles/packed/*.png`(+ `.import`)와 `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패). 성능 [1]: 타일셋마다 PNG 하나로 묶은 아틀라스(`packed/`)를 그리고, 고칠 그림은 원래 PNG다. 도구가 묶은 PNG를 쓰고, 임포트한 뒤 도구가 다시 `.tres`를 만든다
+
+```bash
+timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null; timeout 300 "$GODOT" --headless --path game --import < /dev/null && timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null
+```
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
 - 새 화풍 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
@@ -82,6 +86,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 - 새 화풍 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
 - 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨).
 - 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
+- 빛 그림(이단자·타락 3종·정예·효과·성자·봉인된 둘째 입구): 그 시트나 `_emissive` 마스크를 바꿨을 때 임포트 → `timeout 120 "$GODOT" --headless --path game --script res://tools/bake_glows.gd < /dev/null` → 임포트 → `art/glow/`(PNG와 .import)를 커밋(다르면 `test_glow_bake.gd` 실패). 게임은 처음 보이는 틱에 픽셀로 만들지 않고 이것을 불러 쓴다
 
 ### 스크린샷
 
@@ -217,11 +222,47 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - [x] 표식 장비만으로 클래스가 구분되는가 (2026-11-29 통과)
 - [x] 빛 안의 밭이 지킬 이유가 되는가 (2026-11-29 통과)
 
+### 벤치마크 (서피스에서 재기)
+
+서피스(Windows on ARM64, 내장 GPU)는 여기서 잴 수 없어서 게임이 스스로 잰다(`core/bench.gd`, perf-1211). 장면 하나를 봇이 정해진 시간 동안 싸우며 돌리고, 프레임·틱 시간을 보고서로 남긴 뒤 꺼진다. 저장은 하지 않는다.
+
+```powershell
+# 서피스: game\build\arm64\의 evensong.exe와 evensong.console.exe를 한 폴더에 두고, 그 폴더의 PowerShell에서
+.\evensong.console.exe -- --bench=surface_night    # 지상 밤 전투: 마을, 제단 2티어, 이단 여덟(정예 둘) + 밤 스폰, 동물, 밭
+.\evensong.console.exe -- --bench=dungeon1_boss    # 던전 1 지도자 2페이즈: 광부, 동료 넷, 이단 여섯
+.\evensong.console.exe -- --bench=dungeon2_saint   # 던전 2 타락한 성자 2페이즈: 팔라딘, 웅덩이, 부른 무리
+```
+
+- 한 장면에 준비 5~15초 + 재는 60초(`--bench-seconds=<초>`, 준비는 `--bench-warm=<초>`). 도는 동안 창을 건드리지 않는다(Esc로 멈춘 동안은 재지 않는다)
+- 보고서: 콘솔에 찍히고 `%APPDATA%\Evensong\saves\bench\<장면>_<날짜_시각>.txt`에 남는다(`--save-dir`을 주면 그 폴더의 `bench\`). 마지막 줄은 `EVENSONG_BENCH done ... ok=true`. 종료 코드 0, 장면이 시작되지 않았거나 시간 제한(게임 시간의 4배 + 3분)에 걸리면 1
+- 보는 법: 먼저 `fps`(60이면 지킨다)와 `frames over 18 ms`(이 데스크탑도 0.2~0.9%라 몇 % 넘을 때 문제). 여유는 기다림이 들지 않는 줄로 본다: `physics tick ms` + `process step ms` + `render cpu ms`가 CPU 몫, `render gpu ms`가 GPU 몫이고, 그 합의 p95가 16.7 ms에서 얼마나 먼지. `main thread busy ms`(물리 틱 시작부터 그리기 끝까지)에는 vsync·GPU 기다림이 섞일 수 있다(이 데스크탑의 원격 화면은 vsync가 먹지 않아 확인 못 함). `draw calls`는 화면에 보이는 크기(보고서 `display` 줄의 view)가 같으면 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 같은 창 크기로 돌린다(Godot 인자 `--resolution 960x540`을 `--` 앞에 양쪽 모두. 이 데스크탑의 원격 화면은 1024x768이라 기본 창이 1028x744, view 480x347로 커져서 surface_night가 164회, 960x540(view 480x270)이면 149회)
+- 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 장면마다 기본(60)과 `--bench-max-fps=0`을 한 번씩 돌린다. 게임은 평소 상한이 없어 120 Hz 화면이면 120 fps로 그리려 하고, 상한 없는 쪽의 fps가 기계가 낼 수 있는 만큼이다
+- 장면 붙잡기(벤치마크에서만): 내 HP가 60% 아래면 가득, 깨어난 보스는 2페이즈(45%)로 내리고 30% 아래로 가지 않게, 성자의 무리는 모두 죽고 4초 뒤 다시 부른다. 몇 번 했는지는 보고서 `kept` 줄
+- 장면 플래그 뒤에 다른 플래그를 붙이면 그것이 이긴다(`--class=archer`, `--scale=2` 등). `--world`·`--character`·`--host`·`--join`과는 같이 못 쓴다. 도는 동안 게임의 `EVENSONG_` 줄은 꺼진다(콘솔 출력이 재는 값을 부풀리지 않게)
+
+렌더러 바꿔 보기(Godot 인자라 `--` 앞에 쓴다):
+
+```powershell
+.\evensong.console.exe --rendering-driver d3d12 -- --bench=surface_night
+.\evensong.console.exe --rendering-method mobile -- --bench=surface_night
+.\evensong.console.exe --rendering-method gl_compatibility -- --bench=surface_night   # 맨 마지막에
+```
+
+| `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
+|---|---|---|
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다, 기기에서 확인 못 함. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
+| mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
+| gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
+
+- 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 렌더 CPU·GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
+
 ## 폴더
 
 | 폴더 | 내용 |
 |---|---|
-| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
+| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |
@@ -230,9 +271,9 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
-| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
+| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표를 만드는 도구 |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
@@ -250,6 +291,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - 그림은 `assets/concept`의 우리 PNG·JSON만 `art/`로 복사한다. 남의 에셋은 넣지 않는다
 - 4.7.2 함정: `const`의 타입 있는 컨테이너 원소가 packed 배열이면 엉뚱한 값이 읽힌다 → 원소를 `Array`로. `get_stack()`은 내장 함수라 같은 이름의 메서드를 만들지 않는다
 - 생성기나 그 상수를 일부러 바꾸면 `world/surface_gen.gd`의 `GOLDEN_HASH`를 새 값으로 바꾼다
+- 막힘 바이트(성능 [7]): 이동과 시야(`Movement`, `Combat.blocks_line`·`line_clear`)는 `WorldData.blocked_grid()`의 칸마다 한 바이트를 읽는다. WALL·PLACEABLE 층은 `set_value`로 쓰면 바이트가 따라 바뀌고, 층 배열에 바로 썼으면 그 뒤 `layers_changed()`를 부른다(층을 지역 변수 `var g: PackedByteArray = data.layers[...]`로 받아 쓰는 것도 바로 쓰는 것이다. Godot 4.7.2는 같은 배열을 쓴다). 스모크와 `test_blocked`가 고친 뒤 `blocked_grid_fresh()`로 새로 짠 바이트와 맞춰 본다. 이동·시야 규칙을 일부러 바꾸면 `tests/test_blocked.gd`의 `Old`와 기록한 해시 넷도 같이 바꾼다
 
 ### 테스트 쓰는 법
 
