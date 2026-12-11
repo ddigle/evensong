@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_fable_fixtures()
 	_check_cave_decor()
 	_check_torch_wall_faces()
+	_check_strike_batched()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -384,6 +385,84 @@ func _check_torch_wall_faces() -> void:
 			off.append(str(c))
 	check(fell > 5 and bared > 0 and off.is_empty(), "%d torches' walls mined (%d bare a decorated face): drawn as a fresh view: %s" % [fell, bared, ", ".join(off)])
 	ArtStyle.fable = was
+
+
+## Perf [6]: a miner's strikes (Mining.strike's edits: walls hit and broken, their ores, torches and drops) through GameWorld.apply_edits (the
+## cave redrawn once a strike) draw what they draw edit by edit through apply_edit: the same tiles, and the same ore, crack, face and corrupted
+## floor sprites in the same child order (a faced wall's top crack overlaps the tile above), in both dungeons and both picture sets.
+func _check_strike_batched() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			var one: GameWorld = _world_node(map)
+			var all: GameWorld = _world_node(map)
+			var d: WorldData = one.data
+			var targets: Array[Vector2i] = _strike_targets(d, 24)
+			var inv: Array[Inventory] = [Inventory.new(), Inventory.new()]
+			var written: Array[int] = [one.cave.cells_written, all.cave.cells_written]
+			var edits: int = 0
+			var broken: int = 0
+			var off: PackedStringArray = []
+			for round: int in 3:  # the miner's 2 hits on a 6-hit rock: cracked, cracked more, broken
+				for c: Vector2i in targets:
+					var feet: Vector2 = Vector2(c * Config.TILE) + Vector2(8, 40)
+					var r: Mining.Result = Mining.strike(d, feet, Mining.MINER_CLASS, inv[0], c + Vector2i(0, 1))  # on its face
+					for e: EditLog.WorldEdit in r.edits:
+						one.apply_edit(e)
+					all.apply_edits(Mining.strike(all.data, feet, Mining.MINER_CLASS, inv[1], c + Vector2i(0, 1)).edits)
+					edits += r.edits.size()
+					broken += r.broken.size()
+					var pairs: Array[Array] = [[one.cave.overlays, all.cave.overlays], [one.cave.face_layer, all.cave.face_layer],
+						[one.cave.patch_layer, all.cave.patch_layer]]
+					for pair: Array in pairs:
+						var a: Node = pair[0]
+						var b: Node = pair[1]
+						if _sprites_of(a) != _sprites_of(b) and off.size() < 5:
+							off.append("%s after %s round %d" % [a.name, c, round])
+				if one.cave.view_hash() != all.cave.view_hash():
+					off.append("tiles round %d" % round)
+			var label: String = "%s %s" % ["new set" if fable else "old set", "dungeon2" if map == Config.MAP_DUNGEON2 else "dungeon1"]
+			check(targets.size() == 24 and broken > 40 and off.is_empty() and d.layers == all.data.layers,
+				"%s: %d strikes (%d edits, %d walls broken) batched = edit by edit: %s" % [label, targets.size() * 3, edits, broken, ", ".join(off)])
+			var v: Dictionary[String, int] = all.cave.verify()
+			check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0, "%s: batched = the data %s" % [label, v])
+			var each: int = one.cave.cells_written - written[0]
+			var once: int = all.cave.cells_written - written[1]
+			check(once * 2 < each, "%s: display cells drawn edit by edit %d, batched %d" % [label, each, once])
+			note("%s: %d strikes, %d edits, %d walls broken; display cells drawn edit by edit %d, batched %d" % [label, targets.size() * 3, edits,
+				broken, each, once])
+			if map == Config.MAP_DUNGEON2:
+				check(one.cave.patch_layer.get_child_count() > 0, "%s: corrupted floor drawn (the patches compared)" % label)
+	ArtStyle.fable = was
+
+
+## Up to `n` walls the miner breaks with open floor two tiles below (its feet there): ores, torches and walls by the corrupted floor first.
+static func _strike_targets(d: WorldData, n: int) -> Array[Vector2i]:
+	var first: Array[Vector2i] = []
+	var rest: Array[Vector2i] = []
+	for c: Vector2i in Walls.wall_cells(d):
+		var below: Vector2i = c + Vector2i(0, 2)
+		if Walls.hardness(d, c) > Config.HARDNESS_CAP_MINER or not Walls.is_face(d, c + Vector2i(0, 1)) or not d.in_bounds(below) \
+				or Walls.is_wall(d, below) or Walls.is_face(d, below):
+			continue
+		var near: bool = Walls.ore_at(d, c) != Walls.ORE_NONE or d.get_value(WorldData.Layer.PLACEABLE, c) != 0 or Purify.is_corrupted(d, below)
+		(first if near else rest).append(c)
+	var out: Array[Vector2i] = []
+	for c: Vector2i in first + rest:
+		if out.size() < n and out.all(func(o: Vector2i) -> bool: return absi(o.x - c.x) > 2 or absi(o.y - c.y) > 2):
+			out.append(c)
+	return out
+
+
+## A sprite layer's children in order: name, place, picture, cell, mirroring, shift and glints.
+static func _sprites_of(layer: Node) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for n: Node in layer.get_children():
+		var s: Sprite2D = n as Sprite2D
+		out.append("%s %s %d %s %s %s %s %d" % [s.name, s.position, s.texture.get_instance_id() if s.texture != null else 0, s.region_enabled, s.region_rect, s.flip_h,
+			s.offset, s.get_child_count()])
+	return out
 
 
 # --- generator -------------------------------------------------------------------------------

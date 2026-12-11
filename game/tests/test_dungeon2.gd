@@ -626,6 +626,13 @@ func _check_fable_map() -> void:
 				break
 	check(silver_ok and silver_seen.size() == 2,
 		"silver twinkles unshaded on its ore, mirrored or not (playtest dungeon2-11: told from iron under a torch; seen %s)" % silver_seen)
+	# Polish 3 (1211): no silver picture reaches the tile's top row (with the floor north of its wall that row is the floor's, the lump sat on
+	# the lip; fable-dungeon2 build.py ORE_TOP, as variant d), and none goes below row 11 (a faced wall shows rows 0-10)
+	var rows: Array[Vector2i] = []
+	for path: String in CaveView.FABLE_SILVER:
+		var used: Rect2i = (load(path) as Texture2D).get_image().get_used_rect()
+		rows.append(Vector2i(used.position.y, used.end.y - 1))
+	check(rows.all(func(r: Vector2i) -> bool: return r.x >= 1 and r.y <= 11), "the silver variants' rows (top, bottom) inside 1..11: %s" % [rows])
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) != Walls.ORE_SILVER:
 			check(view.ores[c].get_node_or_null(^"Glint") == null, "other ore does not")
