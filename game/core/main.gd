@@ -555,6 +555,7 @@ func _physics_process(delta: float) -> void:
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
+		_note_lifted()  # playtest start-3: the host lifts the altar
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -3839,6 +3840,18 @@ func pick_up_altar(p: Player) -> void:
 	print("EVENSONG_ALTAR picked up who=%s class=%s from=%d,%d" % [p.name, p.class_id(), from.position.x, from.position.y])
 	if p == player and hud != null:
 		hud.note(NamesKo.ALTAR_LIFTED)  # playtest (start-3): what lifting it stops, said once as it happens
+
+
+var _carry_seen: bool = false
+
+
+## playtest (start-3) in a session: the host lifts the altar (net/), so the local player's carrying flag turning on (the host's own player's, a
+## client's from its state) says what pick_up_altar says offline, once as it happens.
+func _note_lifted() -> void:
+	var on: bool = player.carrying_altar
+	if on and not _carry_seen and hud != null:
+		hud.note(NamesKo.ALTAR_LIFTED)
+	_carry_seen = on
 
 
 ## The feet of the players on map `map_id` (bodies a footprint may not cover) and of its live heretics.
