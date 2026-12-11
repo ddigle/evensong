@@ -1,7 +1,8 @@
 class_name SettingsPanel
 extends PanelContainer
 ## 2-2 (game-concept §14 "설정(볼륨, 키 바꾸기)"): the settings, opened from the start menu and from the pause menu. Two volume sliders and
-## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one). Every change
+## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one, and so does a
+## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
 
 signal closed
@@ -9,6 +10,8 @@ signal closed
 ## Keys a player cannot pick: Esc (the pause menu) and the development keys F3-F9.
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9]
 const SIZE: Vector2 = Vector2(300, 236)
+## A key's button (its name fits: GameSettings.label).
+const KEY_WIDTH: int = 56
 
 var settings: GameSettings
 var _rows: Dictionary[StringName, Button] = {}
@@ -53,7 +56,7 @@ func _init(p_settings: GameSettings) -> void:
 		var l: Label = MenuTheme.label(str(row[1]))
 		l.custom_minimum_size = Vector2(70, 0)
 		grid.add_child(l)
-		var b: Button = MenuTheme.button("", _pick.bind(action), 56)
+		var b: Button = MenuTheme.button("", _pick.bind(action), KEY_WIDTH)
 		grid.add_child(b)
 		_rows[action] = b
 	_note = MenuTheme.label("", UiText.DIM)
@@ -155,8 +158,41 @@ func _input(event: InputEvent) -> void:
 	var ev: InputEvent = picked_event(event)
 	if ev == null:
 		return
+	if ev is InputEventMouseButton and _on_own_control((event as InputEventMouseButton).position):
+		_cancel_pick()  # playtest 12-11 (p2-menus-2): not handled, so that button (닫기, 기본 키로, another key) gets the click
+		return
 	get_viewport().set_input_as_handled()
 	take(ev)
+
+
+## Whether `at` (the viewport's coordinates) is on one of this panel's buttons, sliders or scroll bar other than the key button being picked
+## (that one and the panel's empty space take a mouse button as the key). A control the list has scrolled out of view is not there.
+func _on_own_control(at: Vector2) -> bool:
+	var picked: Button = _rows.get(_waiting)
+	var all: Array[Control] = []
+	_clickable(self, all)
+	for c: Control in all:
+		if c != picked and c.is_visible_in_tree() and _shows(c, at):
+			return true
+	return false
+
+
+static func _clickable(n: Node, out: Array[Control]) -> void:
+	for c: Node in n.get_children(true):  # with the scroll container's own scroll bar
+		if c is BaseButton or c is Range:
+			out.append(c as Control)
+		_clickable(c, out)
+
+
+## Whether `c` and every clipping control above it hold `at`.
+static func _shows(c: Control, at: Vector2) -> bool:
+	var n: Node = c
+	while n is Control:
+		var k: Control = n as Control
+		if (k == c or k.clip_contents) and not Rect2(Vector2.ZERO, k.size).has_point(k.get_global_transform_with_canvas().affine_inverse() * at):
+			return false
+		n = n.get_parent()
+	return true
 
 
 ## Gives the action being picked `ev` (Esc cancels; a fixed key is refused). Returns whether the binding changed.
@@ -164,12 +200,11 @@ func take(ev: InputEvent) -> bool:
 	var action: StringName = _waiting
 	if action.is_empty():
 		return false
-	_waiting = &""
 	var key: InputEventKey = ev as InputEventKey
 	if key != null and key.physical_keycode == KEY_ESCAPE:
-		_note.text = ""
-		_refresh()
+		_cancel_pick()
 		return false
+	_waiting = &""
 	if key != null and FIXED_KEYS.has(key.physical_keycode):
 		_note.text = "그 키는 바꿀 수 없습니다"
 		_refresh()
@@ -179,6 +214,13 @@ func take(ev: InputEvent) -> bool:
 	_changed()
 	_refresh()
 	return true
+
+
+## No key is picked: the action keeps its key.
+func _cancel_pick() -> void:
+	_waiting = &""
+	_note.text = ""
+	_refresh()
 
 
 static func _action_name(action: StringName) -> String:
