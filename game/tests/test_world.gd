@@ -40,6 +40,44 @@ func _check_surface_rebuild(fable: bool) -> void:
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
 	var old_keys: int = WangTable.from_tile_set(load(TilesetBuilder.SURFACE_PATH) as TileSet).exact_keys
 	check_eq(WangTable.from_tile_set(built).exact_keys, old_keys, "%s covers the old set's corner keys" % path)
+	if fable:
+		_check_soil_edge_variants(built)
+
+
+## Polish 3 (art review 1211 (1)'s rest): the new set's field soil has two more shapes of each of its four straight edges (fable-surface
+## build.py soil_edges, TilesetBuilder._add_wang_variants): those keys keep their own tile first and get two more candidates whose
+## outer rows and columns are their tile's (the seams join as before); every other key draws as without them (view only).
+func _check_soil_edge_variants(built: TileSet) -> void:
+	var with: WangTable = WangTable.from_tile_set(built)
+	var without: WangTable = WangTable.from_tile_set(TilesetBuilder.build_surface(true, false))
+	var s: int = Terrain.SOIL
+	var g: int = Terrain.GRASS
+	var straight: Array[int] = [Terrain.key_of(s, s, g, g), Terrain.key_of(g, g, s, s), Terrain.key_of(g, s, g, s), Terrain.key_of(s, g, s, g)]
+	var atlas: Image = TilesetBuilder.pack_atlas(TilesetBuilder.SURFACE_FABLE_PATH)
+	var same_elsewhere: bool = true
+	var grown: int = 0
+	var seams_kept: bool = true
+	for k: int in Terrain.KEY_COUNT:
+		var a: WangTable.KeyEntry = with.entries[k]
+		var b: WangTable.KeyEntry = without.entries[k]
+		if not straight.has(b.resolved_key):  # (a key without art of its own draws its nearest key's: a straight edge's too)
+			same_elsewhere = same_elsewhere and a.coords == b.coords and a.cumulative == b.cumulative and a.resolved_key == b.resolved_key
+			continue
+		if a.coords.size() != b.coords.size() + 2 or a.coords.slice(0, b.coords.size()) != b.coords or not b.exact:
+			continue
+		grown += 1
+		var own: Image = atlas.get_region(Rect2i(b.coords[0] * Config.TILE, Vector2i(Config.TILE, Config.TILE)))
+		for c: Vector2i in a.coords.slice(b.coords.size()):
+			var v: Image = atlas.get_region(Rect2i(c * Config.TILE, Vector2i(Config.TILE, Config.TILE)))
+			var differs: bool = false
+			for i: int in Config.TILE:
+				for e: Vector2i in [Vector2i(i, 0), Vector2i(i, Config.TILE - 1), Vector2i(0, i), Vector2i(Config.TILE - 1, i)]:
+					seams_kept = seams_kept and v.get_pixelv(e) == own.get_pixelv(e)
+				for j: int in Config.TILE:
+					differs = differs or v.get_pixel(i, j) != own.get_pixel(i, j)
+			seams_kept = seams_kept and differs
+	check(same_elsewhere, "the soil's edge variants leave every other key's candidates as they were")
+	check(grown == 4 and seams_kept, "%d of the soil's 4 straight edges have their own tile first and 2 more shapes, seams kept" % grown)
 
 
 func _check_tileset_is_reproducible() -> void:

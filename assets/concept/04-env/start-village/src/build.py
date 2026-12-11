@@ -91,66 +91,13 @@ for key, (lo, up) in LOWER_UPPER.items():
 
 # ---- art review 2026-12-11 (1): a long straight border repeated one 16 px edge tile, a regular zigzag. Each set's atlas gets two more
 # 4x4 blocks below the PixelLab one (VillageView picks a block per cell by a hash of the cell, view only). Polish 3: in them the four
-# straight edge tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) get other edge shapes (polish 2 moved the band by 2 px across, which
-# kept every tooth where it was): EDGE_VARIANTS[0] lays the tile's own band along the edge the other way round (its teeth stand where the
-# gaps were), EDGE_VARIANTS[1] lays the band of its sibling across the diagonal (EDGE_SIBLING: the same two grounds drawn by PixelLab with
-# other teeth, transposed, so its light still falls from the upper left). Lines 0, 1, 14 and 15 along the edge (EDGE_KEEP) and the two lines
-# next to the pure tiles stay the tile's own, so a variant joins any neighbour as before, and the laid band is moved across by a ramp
-# (whole px) that meets the kept lines' split at both ends. The pure parts are refilled from the set's pure tiles at the same pixel (the
-# PixelLab sets cut the edge tiles from them, so the texture stays put); the band is every pixel that is not its side's pure tile. The
-# other tiles are the same in every block. Pure black (2 px of the stream edge) becomes the ground outline.
+# straight edge tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) get other edge shapes, made by tools/art/wang_edges.py (polish 2 moved
+# the band by 2 px across, which kept every tooth where it was): block 1 lays the tile's own band along the edge the other way round, block
+# 2 the band of its sibling across the diagonal; the seams stay the tile's own. The other tiles are the same in every block. Pure black
+# (2 px of the stream edge) becomes the ground outline.
+sys.path.insert(0, str(OUT.parents[3] / "tools" / "art"))
+from wang_edges import STRAIGHT, EDGE_VARIANTS, edge_split, edge_variant  # noqa: E402
 GROUND_OUTLINE = (0x3F, 0x22, 0x1F)  # brief §0 soft brown outline; the review's choice for the ground (#19100f is the figures')
-STRAIGHT = ("LLUU", "UULL", "ULUL", "LULU")
-EDGE_SIBLING = {"LLUU": "LULU", "LULU": "LLUU", "UULL": "ULUL", "ULUL": "UULL"}
-EDGE_VARIANTS = ["mirror", "sibling"]
-EDGE_KEEP = (0, 1, 14, 15)
-
-
-def edge_px(kind):
-    """(along, across) -> pixel of a straight edge tile of `kind` (corners NW NE SW SE): across is y for a top/bottom border."""
-    return (lambda a, b: (a, b)) if kind in ("LLUU", "UULL") else (lambda a, b: (b, a))
-
-
-def edge_split(tile, kind, lower, upper):
-    """The split per line across the edge (most pixels equal to the near pure tile before it, the far one after) and each pixel's side
-    ('n' near, 'f' far, None the band) by (along, across); near is the top / left side's pure tile."""
-    t, px = tile.load(), edge_px(kind)
-    near, far = (lower, upper) if kind[0] == "L" else (upper, lower)
-    split, side = [], {}
-    for a in range(16):
-        s = max(range(17), key=lambda s: sum(t[px(a, b)] == near[px(a, b)] for b in range(s))
-                + sum(t[px(a, b)] == far[px(a, b)] for b in range(s, 16)))
-        split.append(s)
-        for b in range(16):
-            p = px(a, b)
-            side[(a, b)] = "n" if b < s and t[p] == near[p] else "f" if b >= s and t[p] == far[p] else None
-    return split, side
-
-
-def edge_variant(cut, kind, how):
-    """Straight edge tile `kind` of a set (`cut(name)` its tiles) with the band of `how` (EDGE_VARIANTS) laid in."""
-    lower, upper = cut("LLLL").load(), cut("UUUU").load()
-    near, far = (lower, upper) if kind[0] == "L" else (upper, lower)
-    tile, skind = cut(kind), EDGE_SIBLING[kind] if how == "sibling" else kind
-    src = cut(skind)
-    split = edge_split(tile, kind, lower, upper)[0]
-    ssplit, sside = edge_split(src, skind, lower, upper)
-    line = (lambda a: 15 - a) if how == "mirror" else (lambda a: a)
-    d0, d1 = split[1] - ssplit[line(2)], split[14] - ssplit[line(13)]  # the ramp across: meets line 1's split and line 14's
-    t, s, px, spx = tile.load(), src.load(), edge_px(kind), edge_px(skind)
-    out = Image.new("RGBA", (16, 16))
-    o = out.load()
-    for a in range(16):
-        shift = round(d0 + (d1 - d0) * (a - 2) / 11)
-        for b in range(16):
-            p = px(a, b)
-            if a in EDGE_KEEP or b in (0, 15):
-                o[p] = t[p]
-                continue
-            sa, sb = line(a), min(15, max(0, b - shift))
-            k = sside[(sa, sb)]
-            o[p] = near[p] if k == "n" else far[p] if k == "f" else s[spx(sa, sb)]
-    return out
 
 
 def ground_sheet(key):
