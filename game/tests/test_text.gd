@@ -110,6 +110,19 @@ func _check_words() -> void:
 	for row: Array in GameSettings.ACTIONS:
 		labels[row[0]] = row[1]
 	check_eq(labels[&"collection"], CollectionPanel.TITLE, "the collection's key")
+	# playtest2 start-q3: the workbench's card names what its first Tab shows (the bag that just made one: stones, logs) and says the rest
+	# come with their inputs (○ gameplay-design §3.5: a row shows once its inputs were seen).
+	var first_bag: Inventory = Inventory.new()
+	for id: StringName in [&"stone_a", &"log", Forest.AXE, Crafting.WORKBENCH]:
+		first_bag.seen[id] = true
+	var first_rows: Array[StringName] = []
+	for r: Crafting.Recipe in Crafting.shown_recipes(Crafting.WORKBENCH, first_bag):
+		first_rows.append(r.output)
+	check(first_rows.has(&"planks") and first_rows.has(Building.STONE_WALL) and first_rows.has(Building.STONE_FLOOR)
+		and not first_rows.has(Building.DOOR) and not first_rows.has(Crafting.ANVIL), "the first Tab: planks, walls, floors (%s)" % [first_rows])
+	var bench_says: String = NamesKo.item_does(Crafting.WORKBENCH)
+	check(bench_says.contains("널빤지, 벽, 바닥을 만듭니다") and bench_says.contains("재료를 얻으면 문, 모루"),
+		"the workbench's card says so: %s" % bench_says)
 	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
 	for piece: StringName in Building.PIECES:
 		check(NamesKo.item_note(piece).contains("제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
