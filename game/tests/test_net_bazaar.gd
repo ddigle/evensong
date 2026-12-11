@@ -82,6 +82,10 @@ func _session_bazaar() -> void:
 	# The death: half of c2's money in its bag, c1 picked it up.
 	var died: String = _line_with(lines, "host died slot=%d" % s2)
 	check(died.contains(" bag=") and not died.contains("bag=none"), "bazaar: c2 died, its bag on the surface (%s)" % died)
+	# Playtest night-6 (v21): the host told c2 where (its dead screen's line, its respawn's note).
+	var bag_at: String = died.get_slice(" bag=", 1).get_slice(" ", 0)
+	check(_log_has(c2, " stash map=0 at=" + bag_at) and _log_has(c2, "EVENSONG_DEATH bag told map=0 at=" + bag_at),
+		"bazaar/c2: told where its bag fell (%s)" % bag_at)
 	var bag_line: String = _line_with(lines, "host edit drop+")
 	check(bag_line.contains(" money x51 "), "bazaar: the bag holds 51 of c2's 101 money (%s)" % bag_line)
 	check(_line_with(lines, "host pickup slot=%d item=money count=51" % s1).length() > 0,

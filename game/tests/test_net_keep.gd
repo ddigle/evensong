@@ -181,6 +181,15 @@ func _session_keep() -> void:
 	check(_count_lines(hl, " class=archer ") >= 2 and _count_lines(hl, " character=bob ") == 2,
 		"keep: the host took bob twice (%d)" % _count_lines(hl, " character=bob "))
 	check(_line_with(hl, "class=cleric").contains("character=new"), "keep: cara came as a new character")
+	# Playtest together-7 (v21): the room's names: the host's own, bob's as he leaves; cara (in before bob left) has everyone's and heard
+	# bob go and come back by name.
+	check(_line_with(hl, "left peer=").contains(" name=bob"), "keep: the host's log names bob as he leaves (%s)" % _line_with(hl, "left peer="))
+	var names_seen: bool = false
+	for line: String in _log_lines(c2):
+		names_seen = names_seen or (line.contains(" roster names=") and line.contains(":hostc") and line.contains(":bob") and line.contains(":cara"))
+	check(names_seen, "keep/c2: cara had the room's names, hers too (%s)" % _line_with(_log_lines(c2), " roster names="))
+	check(_log_has(c2, "EVENSONG_ROOM left name=bob class=archer") and _log_has(c2, "EVENSONG_ROOM joined name=bob class=archer"),
+		"keep/c2: cara heard bob leave and come back by name")
 	check(_line_with(hl, "EVENSONG_SAVE world new name=keepw").length() > 0 and _line_with(hl, "world saved name=keepw why=new").length() > 0,
 		"keep: the host made the world and wrote it at once")
 	check(_line_with(hl, "world saved name=keepw why=left").length() > 0, "keep: the host wrote the world when bob left")
