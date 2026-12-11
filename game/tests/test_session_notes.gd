@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	main.net.client = SessionClient.new(main.net)
 	_check_lifted(main, p)
 	_check_entrance2(main)
+	_check_boss(main)
 	main.net.client = null
 	main.net.role = role
 	return failures
@@ -51,3 +52,48 @@ func _check_entrance2(main: Main) -> void:
 	_clear_notes(main)
 	main._on_altar_raised(Config.ENTRANCE2_TIER, 0)
 	check(main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "the raise that opens it says what waits there (%s)" % [main.hud._note_texts])
+
+
+## Playtest 12-11 (dungeon1-2, dungeon1-4, dungeon1-12) in a session: the host drains its boss's events in net/, so the fight this machine
+## draws (the host's own, a client's mirror: here a mirror) says it as it changes: back home whole after blows landed, the first pillar a miner
+## cracks in a fight; the leader's death from the world's flag (the saint's way, _say_saint_fell).
+func _check_boss(main: Main) -> void:
+	var data: WorldData = main.worlds[Config.MAP_DUNGEON].data
+	var ma: Arena = Arena.mirror(data)
+	ma.boss = BossFight.mirror(ma, main.arenas[Config.MAP_DUNGEON].boss.site(), false)
+	var f: BossFight = ma.boss
+	var b: BossSim = f.sim
+	_clear_notes(main)
+	main._watch_boss(f)
+	b.state = BossSim.State.CHASE
+	main._watch_boss(f)
+	b.state = BossSim.State.RETURN
+	b.state = BossSim.State.SLEEP
+	main._watch_boss(f)
+	check(main.hud._note_texts.is_empty(), "woke and went home whole: nothing said (%s)" % [main.hud._note_texts])
+	b.state = BossSim.State.CHASE
+	main._watch_boss(f)
+	b.hp = b.hp_max - 40
+	main._watch_boss(f)
+	f.set_pillar_state(0, 1, -1, false)
+	main._watch_boss(f)
+	f.set_pillar_state(1, 1, -1, false)
+	main._watch_boss(f)
+	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 1, "the first pillar cracked in the fight: said once")
+	b.state = BossSim.State.RETURN
+	main._watch_boss(f)
+	b.state = BossSim.State.SLEEP
+	b.hp = b.hp_max
+	main._watch_boss(f)
+	check_eq(main.hud._note_texts.count(NamesKo.boss_reset(false)), 1, "back home whole after blows landed: said (%s)" % [main.hud._note_texts])
+	b.state = BossSim.State.CHASE
+	main._watch_boss(f)
+	f.set_pillar_state(2, 1, -1, false)
+	main._watch_boss(f)
+	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 2, "a new fight: its first pillar said again")
+	_clear_notes(main)
+	main.net.client.tally_msgs = 1
+	main._say_saint_fell()
+	main.world.data.progress.defeat_boss()
+	main._say_saint_fell()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.BOSS_FELL]), "the leader's death (the world message's flag): said")

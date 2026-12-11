@@ -551,7 +551,8 @@ func _physics_process(delta: float) -> void:
 		_track_f_tap()  # M10a. M10b: a tap at the altar is a PRAY request (the host decides)
 		_show_prayer()  # M10b: the host's prayer (a client: its mirror)
 		_show_boss_bar()  # M12c: the host's fight (a client: its mirror)
-		_say_saint_fell()  # 2-4c
+		_watch_boss(boss_fight())  # playtest 12-11: back home whole, the first pillar (offline: _log_boss)
+		_say_saint_fell()  # 2-4c (playtest 12-11: and the leader's)
 		if net.role == NetSession.Role.HOST or net.client != null and net.client.hour != null:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
@@ -1686,7 +1687,8 @@ func _log_boss(a: Arena) -> void:
 
 ## 2-4c: in a session the saint's death says itself as offline (_log_boss's note) on every machine, whatever map it is on: the host as its fight
 ## dies, a client as the world message's bit arrives live. The first look only takes the flag (a world opened, or joined, with it dead says
-## nothing; a client looks from its first world message on, which brings the flag).
+## nothing; a client looks from its first world message on, which brings the flag). Playtest 12-11 (dungeon1-2): the leader's the same way
+## (its flag, bit 0 of the same byte).
 func _say_saint_fell() -> void:
 	var progress: WorldProgress = world_progress()
 	if hud == null or progress == null or net.client != null and net.client.tally_msgs == 0:
@@ -1695,6 +1697,57 @@ func _say_saint_fell() -> void:
 	if _saint_fell_seen == 0 and dead == 1:
 		hud.note(NamesKo.SAINT_FELL)
 	_saint_fell_seen = dead
+	var leader: int = 1 if progress.boss_defeated else 0
+	if _leader_fell_seen == 0 and leader == 1:
+		hud.note(NamesKo.BOSS_FELL)
+	_leader_fell_seen = leader
+
+
+var _leader_fell_seen: int = -1
+## The fight _watch_boss last looked at, whether blows landed on its boss since it was last home whole, whether it was asleep, and each
+## pillar's [hits, fallen] then.
+var _watched_fight: BossFight = null
+var _watched_hurt: bool = false
+var _watched_asleep: bool = true
+var _watched_pillars: Array[Vector2i] = []
+
+
+## Playtest 12-11 in a session (dungeon1-4, dungeon1-12): the host drains its boss's events in net/ (_log_boss reads them offline only), so the
+## fight this machine draws (`f`: the host's own, a client's mirror) says what _log_boss says from how it changes: back home whole after
+## blows landed since it was last home (one note a retreat), the first pillar a miner cracks or breaks in a fight. A fight seen for the first
+## time (entering its map: the mirror is new) only takes its state.
+func _watch_boss(f: BossFight) -> void:
+	if f == null or f.sim == null or hud == null:
+		_watched_fight = null
+		return
+	var b: BossSim = f.sim
+	var pillars: Array[Vector2i] = []
+	for pl: BossFight.Pillar in f.pillars:
+		pillars.append(Vector2i(pl.hits, 1 if pl.fallen or pl.falling >= 0 else 0))
+	var asleep: bool = not b.awake()
+	if f != _watched_fight:
+		_watched_fight = f
+		_watched_hurt = b.awake() and b.hp < b.hp_max
+		_watched_asleep = asleep
+		_watched_pillars = pillars
+		_pillar_said = false
+		return
+	if asleep != _watched_asleep:
+		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
+	if b.awake() and b.hp < b.hp_max:
+		_watched_hurt = true
+	if b.state == BossSim.State.SLEEP and not _watched_asleep and _watched_hurt:
+		hud.note(NamesKo.boss_reset(f.saint()))
+	if asleep:
+		_watched_hurt = false
+	if not _pillar_said and pillars.size() == _watched_pillars.size():
+		for i: int in pillars.size():
+			if pillars[i].x > _watched_pillars[i].x or pillars[i].y > _watched_pillars[i].y:
+				_pillar_said = true
+				hud.note(NamesKo.PILLAR_DEBRIS)
+				break
+	_watched_asleep = asleep
+	_watched_pillars = pillars
 
 
 ## M12a: the boss's state as the bot reads it (NetBot.BOSS_STATES; "" = none).
