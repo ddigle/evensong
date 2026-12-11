@@ -679,6 +679,10 @@ func spawn(local_class: String) -> void:
 	give_start_weapon(player, true)  # playtest start-1: in hand
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
+		if not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
+			_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
+			_bag_cell = character.bag_cell
+			_bag_note_due = true
 	_apply_colors(player)  # 2-2
 	_connect_gear(player)
 	_connect_skills(player)  # M9a (offline; M9c: sessions)
@@ -2023,6 +2027,8 @@ func _world_of(p: Player) -> GameWorld:
 ## host's).
 var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
+## playtest2 menus-1b: the loaded character's bag (_bag_map / _bag_cell) is still to be named (_note_loaded_bag).
+var _bag_note_due: bool = false
 ## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands (playtest2
 ## dungeon1-2: past it, the world's altar at tier 1).
 var _next_done: bool = false
@@ -2045,11 +2051,26 @@ var _lives_seen: Dictionary[int, int] = {}
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_loaded_bag()
 	_update_next_step()
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
 	_note_friends_down()
+
+
+## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
+## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+func _note_loaded_bag() -> void:
+	if not _bag_note_due:
+		return
+	_bag_note_due = false
+	var w: GameWorld = worlds.get(_bag_map, null)
+	var lies: bool = w == null or (w.data != null and w.data.in_bounds(_bag_cell)
+		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
+	if lies and player.vitals.alive():
+		hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+	_bag_map = -1
 
 
 ## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
@@ -4660,9 +4681,19 @@ func _world_part(why: String) -> SaveStore.Part:
 func _character_part(why: String) -> SaveStore.Part:
 	if player == null or not is_instance_valid(player):
 		return null
+	var before: CharacterSave.Sheet = character
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
+	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
+	if _bag_map >= 0 and not world_name.is_empty() and not _in_session():
+		character.bag_world = world_name
+		character.bag_map = _bag_map
+		character.bag_cell = _bag_cell
+	elif before != null and not before.bag_world.is_empty() and before.bag_world != world_name:
+		character.bag_world = before.bag_world
+		character.bag_map = before.bag_map
+		character.bag_cell = before.bag_cell
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

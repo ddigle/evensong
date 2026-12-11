@@ -20,6 +20,8 @@ extends RefCounted
 ##   {"format": "evensong-character", "version": 1, "name": "<name>", "class": "<class>", "saved": "<date time>",
 ##    "selected": <0..7>, "slots": [<stack or null> x <= 24], "armor": <stack or null>, "seen": ["<item id>", ...],
 ##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
+##   optional "bag": {"world": "<world name>", "map": <map id>, "x": <tile>, "y": <tile>}  (playtest2 menus-1b: a dropped bag no respawn
+##   named yet; written only then, a bad one is dropped; version stays 1)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty;
@@ -44,6 +46,11 @@ class Sheet:
 	## 2-2: the body's colours (BodyColors presets; 0 = the drawn colour).
 	var hair: int = 0
 	var outfit: int = 0
+	## playtest2 menus-1b: the bag a death on leaving (or a quit while dead) dropped that no respawn has named yet: the world's name (a save
+	## name: SaveStore.NAME_CHARS), the map and the tile ("" / -1 = none). Main names it once after the next load into that world.
+	var bag_world: String = ""
+	var bag_map: int = -1
+	var bag_cell: Vector2i = Vector2i.ZERO
 
 	func _init() -> void:
 		stacks.resize(Config.INVENTORY_SLOTS)
@@ -150,6 +157,8 @@ static func encode(c: Sheet) -> PackedByteArray:
 		"saved": Time.get_datetime_string_from_system(true), "selected": c.selected,
 		"slots": slots, "armor": _stack_json(c.armor), "seen": seen, "colors": {"hair": c.hair, "outfit": c.outfit},
 	}
+	if not c.bag_world.is_empty() and c.bag_map >= 0:
+		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
 	return (JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
 
 
@@ -306,6 +315,16 @@ static func read(bytes: PackedByteArray) -> Result:
 		var colors: Dictionary = colors_v
 		c.hair = _color_index(colors.get("hair", 0), BodyColors.HAIR_PRESETS.size(), "hair", fitted)
 		c.outfit = _color_index(colors.get("outfit", 0), BodyColors.OUTFIT_PRESETS.size(), "outfit", fitted)
+	var bag_v: Variant = root.get("bag", null)  # playtest2 menus-1b: only a note, so a bad one is dropped, never a refusal
+	if typeof(bag_v) == TYPE_DICTIONARY:
+		var bag: Dictionary = bag_v
+		var world_v: Variant = bag.get("world", "")
+		if typeof(world_v) == TYPE_STRING and SaveStore.name_refusal(str(world_v)).is_empty() \
+				and _whole(bag.get("map", null), 0, Config.MAP_NAMES.size() - 1) and _whole(bag.get("x", null), 0, 1 << 16) \
+				and _whole(bag.get("y", null), 0, 1 << 16):
+			c.bag_world = str(world_v)
+			c.bag_map = _int(bag["map"])
+			c.bag_cell = Vector2i(_int(bag["x"]), _int(bag["y"]))
 	var r: Result = Result.new()
 	r.character = c
 	r.fitted = fitted
