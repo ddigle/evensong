@@ -882,19 +882,27 @@ func _place_scatter(t: Player, players: Array[Player]) -> void:
 
 ## 2-3: the cross's four beams from its body point, + the first time of a fight and x the next, in turn.
 func _aim_cross() -> void:
-	var a: int = BossSim.Attack.CROSS
-	beams.clear()
-	for dir: Vector2 in (CROSS_PLUS if sim.crosses % 2 == 0 else CROSS_X):
-		var m: Beam = Beam.new()
+	beams = cross_beams(Combat.body_point(sim.pos), sim.crosses % 2 == 0)
+	for m: Beam in beams:
 		m.id = _new_id()
-		m.from = Combat.body_point(sim.pos)
+	sim.crosses += 1
+
+
+## 2-4c: the cross's four beams from `from` (the saint's body point), + when `plus` else x, each cut where this map stops it (beam_reach), not
+## yet aged, without ids (the host's fight gives them its own; a client's mirror draws the host's from a BOSS_ATTACK event, net/net_boss.gd).
+func cross_beams(from: Vector2, plus: bool) -> Array[Beam]:
+	var a: int = BossSim.Attack.CROSS
+	var out: Array[Beam] = []
+	for dir: Vector2 in (CROSS_PLUS if plus else CROSS_X):
+		var m: Beam = Beam.new()
+		m.from = from
 		m.dir = dir
-		m.length = beam_reach(m.from, dir)
+		m.length = beam_reach(from, dir)
 		m.half_width = BossSim.attack_num(a, "half_width_px")
 		m.telegraph = BossSim.attack_int(a, "telegraph")
 		m.show = BossSim.attack_int(a, "show_ticks")
-		beams.append(m)
-	sim.crosses += 1
+		out.append(m)
+	return out
 
 
 ## 2-3: how far a beam from `from` along unit `dir` goes: `reach` (Config.BOSS2_ATTACKS cross length_px), less where its line meets a tile that
