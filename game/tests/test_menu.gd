@@ -452,7 +452,7 @@ func _check_together_screens() -> void:
 		check(UiText.width(line) <= TitleMenu.TEXT_WIDTH, "its line fits: %s" % line)
 	var w1: WorldSave.Saved = WorldSave.load_from(t.store.world_path("w1"))
 	check(w1.spread != null and w1.maps.erase(Config.MAP_DUNGEON2) and RoomText.missing_in(w1).is_empty(),
-		"2-4a: a spread but no second dungeon (a world a room made): nothing is missing")
+		"2-4a: a spread but no second dungeon (a world a room made before 2-4b): nothing is missing")
 	t.show_screen(TitleMenu.Screen.JOIN)
 	check_eq(t._join_address.text, "127.0.0.1:25003", "the last address is in the field")
 	check_eq(t._join_recent.get_child_count(), GameSettings.ADDRESSES_MAX, "and the last ones below")

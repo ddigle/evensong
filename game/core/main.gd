@@ -378,6 +378,10 @@ func _ready() -> void:
 			worlds[Config.MAP_DUNGEON].generate(session_flags.world_seed)
 		else:
 			add_dungeon(session_flags.host)  # the host makes the dungeon; a client gets it from the host
+		if session_flags.host:
+			_add_dungeon2()  # 2-4b: the host has the second dungeon too, as offline
+		else:
+			add_dungeon(false, Config.MAP_DUNGEON2)  # 2-4b: an empty world, filled by its map entry (as the first dungeon's)
 		for id: int in worlds:
 			net.worlds[id] = worlds[id]
 		net.character = character  # M13b: the host's own (its player), a client's (the sheet before its hello); null = a new one
@@ -403,11 +407,7 @@ func _ready() -> void:
 		worlds[Config.MAP_DUNGEON].generate(flags.world_seed)
 	else:
 		add_dungeon()
-	add_dungeon(false, Config.MAP_DUNGEON2)  # 2-3 (● R75; offline only): the file's, or (a new world, a file without one) the seed's
-	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON2):
-		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
-	else:
-		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
+	_add_dungeon2()
 	setup_spread(flags.spread_fast)  # 2-3: before anyone stands on the surface (a shrine put down now) and before the arenas (they hit its shrines)
 	var start_class: String = character.class_id if character != null else flags.class_id
 	spawn(start_class if not start_class.is_empty() else Config.DEFAULT_CLASS)
@@ -430,9 +430,18 @@ func _ready() -> void:
 	_write_new()  # M13a: a world or character made now is written at once
 
 
+## 2-3 (● R75): the second dungeon's world: the file's map, or (a new world, a file without one) the seed's. 2-4b: offline and on a host.
+func _add_dungeon2() -> void:
+	add_dungeon(false, Config.MAP_DUNGEON2)
+	if loaded != null and loaded.maps.has(Config.MAP_DUNGEON2):
+		worlds[Config.MAP_DUNGEON2].load_data(loaded.maps[Config.MAP_DUNGEON2])
+	else:
+		worlds[Config.MAP_DUNGEON2].generate(world.data.world_seed)
+
+
 ## M3a: the dungeon's world (a second world.tscn, hidden until the local player goes down).
 ## `generate` false (M3b, a session client): no map yet; the session loads the host's dungeon into it.
-## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's (offline only).
+## 2-3: `map` Config.MAP_DUNGEON2: the second dungeon's.
 func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	if worlds.has(map):
 		return
@@ -1008,7 +1017,7 @@ func pick_up() -> bool:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
 			if not travel(to) and not _map_here(to) and hud != null:
-				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
+				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
 			if hud != null:
@@ -1128,10 +1137,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(d, cell)
-			if to == Config.MAP_DUNGEON2 and _in_session():
-				return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
 			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
-				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
+				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on (2-4b: a map it never got)
 			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
 		FKey.Does.SEALED:
 			return PackedStringArray([f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER])  # 2-3 (● R75)
@@ -2164,6 +2171,10 @@ func _note_friends_down() -> void:
 ## M4b: after continue_offline the local player fights offline: its death, bag and respawn are Main's
 ## again and every map gets an offline arena (the host's heretics went with the host).
 func _go_offline_combat() -> void:
+	# Audit 12-11 #82: the action under way ends here. A client kept only its action, tick and cell (SessionClient.tick), not its aim, target
+	# or skill: landing it offline would put a skill at the map's corner and spend its cost.
+	player.action_anim = -1
+	player.action_tick = 0
 	for pair: Array in [[player.died, _on_died.bind(player)], [player.respawn_due, _on_respawn_due.bind(player)],
 			[player.hurt, _on_hurt.bind(player)]]:
 		var sig: Signal = pair[0]
@@ -3689,9 +3700,9 @@ func apply_purify(w: GameWorld, r: Purify.Result, what: String, cell: Vector2i, 
 	var spawn_tiles: int = -1
 	var pools: int = 0
 	if ensure_combat(w.map_id):
-		pools = arenas[w.map_id].cleanse_pools_on(r.area, p.get_instance_id())  # R75
-		arenas[w.map_id].sync_world()
-		spawn_tiles = arenas[w.map_id].spawn_cells.size()
+		var after: Vector2i = arenas[w.map_id].after_purify(r.area, p.get_instance_id())  # R75: the pools on it; the spawn tiles
+		pools = after.x
+		spawn_tiles = after.y
 	print("EVENSONG_PURIFY %s at=%d,%d class=%s tiles=%d corrupted_left=%d spawn_tiles=%d%s" % [what, cell.x, cell.y,
 		p.class_id(), r.cells.size(), Purify.corrupted_count(w.data), spawn_tiles, " pools=%d" % pools if pools > 0 else ""])
 
@@ -4078,6 +4089,9 @@ func _apply_test_options(options: CliOptions) -> void:
 	if arenas.has(below):
 		WorldRules.put_test_heretics(arenas[below], options.test_dungeon_heretics, options)
 		combat_views[below].sync(players_on(below))
+	if arenas.has(Config.MAP_DUNGEON2) and not options.test_dungeon2_heretics.is_empty():
+		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], options.test_dungeon2_heretics, options)  # 2-4b (a host: SessionHost)
+		combat_views[Config.MAP_DUNGEON2].sync(players_on(Config.MAP_DUNGEON2))
 	marker.refresh()
 
 

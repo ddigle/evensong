@@ -41,7 +41,7 @@ timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
 - 통과하는 실행에도 테스트가 `allow_error()`로 미리 알리고 일부러 낸 오류 묶음 8개가 찍힌다(모르는 클래스, 걷기를 몸 동작으로, 경고를 오류로 5종, 같은 포트의 ENet 호스트). 그 밖의 `ERROR`는 문제이고 러너가 실패로 센다
 - 파일당 제한 시간은 기본 120초(`-- --timeout=300`)
-- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet` 등(`tests/test_net_*.gd`). `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
+- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
 
@@ -137,7 +137,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --fable-art --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
-"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
+"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`. 호스트(`--host`)도 같다(2-4b)
 "$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --fable-art --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
@@ -167,7 +167,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·이단은 이어지고 둘째 던전 지도·보스 2는 그대로 남지만, 둘째 던전에 살아 있던 이단은 사라진다(`--host`도 같다)
+- 세션에 아직 없는 것(타락한 성자)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 2-4b부터 둘째 던전도 세션에 있다(입구 2, 뿌리 파내기, 웅덩이와 성수, 은 갑옷). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전과 그 이단은 이어지고, 성자는 혼자 하는 판에서 그대로 기다린다(`--host`도 같다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -183,7 +183,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v18, 2-4a)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v19, 2-4b)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)

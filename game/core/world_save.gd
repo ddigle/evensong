@@ -880,7 +880,7 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	var notes: PackedStringArray = []
 	var fitted: PackedByteArray = fit_raw(raw, chest_slots, offer_ids, notes)
-	var data: WorldData = WorldSnapshot.decode_raw(fitted, Config.WORLD_MAP_COUNT)
+	var data: WorldData = WorldSnapshot.decode_raw(fitted)
 	if data == null or data.map_id != m:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	if fitted == raw and data.content_hash() != hash:

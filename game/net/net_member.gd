@@ -43,6 +43,9 @@ const OP_BUDGET_MAX: int = Config.NET_OP_BURST * Config.NET_OP_INTERVAL_TICKS
 ## a respawn waiting for a map stream to end, and combat counts (hurt, downed, died, revived, hits and
 ## kills on heretics).
 var clock_debt: int = 0
+## Audit 12-11 #14: real time minus host ticks while this member is timed (a host stall: Godot runs at most 8 of the lost physics ticks), signed
+## (the catch-up ticks that measure no time take it back). Its whole ticks let that many more frames run (SessionHost.run_client_frames).
+var clock_lost: float = 0.0
 var frames_held: int = 0
 var host_steps: int = 0
 var host_stepping: bool = false

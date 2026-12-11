@@ -562,6 +562,22 @@ func _check_build_requests() -> void:
 	run_one(r, md, dw)
 	check_eq(md.refused(Building.WHY_NATURAL), 1, "right-click on a dungeon wall %s: a dungeon wall is mined" % rock)
 	check(Walls.is_natural(dd, rock), "the dungeon wall stands")
+	# Audit 12-11 #13: a piece built in the dungeon (Config.BUILD_IN_DUNGEON; SessionHost._build's reserved feet are the surface's only).
+	give(md, &"stone_floor", 4)
+	var spot: Vector2i = Vector2i(-1, -1)
+	var stand: Vector2i = Vector2i(-1, -1)
+	for dx: int in range(2, 9):
+		var f: Vector2i = stand_for(dd, Building.STONE_FLOOR, arrive + Vector2i(dx, 0))
+		if f.x >= 0 and spot.x < 0:
+			spot = arrive + Vector2i(dx, 0)
+			stand = f
+	md.player.teleport(feet_in(stand))
+	refill(md)
+	var built: int = r.host.builds_done
+	var dedits: int = r.s.log_for(Config.MAP_DUNGEON).size()
+	run_one(r, md, _op(NetProtocol.Op.USE, Config.MAP_DUNGEON, spot, slot_of(md.player.inventory, &"stone_floor")))
+	check(spot.x >= 0 and r.host.builds_done == built + 1 and r.s.log_for(Config.MAP_DUNGEON).size() == dedits + 1
+		and md.player.inventory.count_of(&"stone_floor") < 4, "a floor piece built in the dungeon at %s (refusals %s)" % [spot, md.ops_refused])
 	refill(m)
 	run_one(r, m, req(NetProtocol.Op.DEMOLISH, Aim.feet_cell(m.player.sim_position) + Vector2i(-1, 0)))
 	check_eq(m.refused(Building.WHY_NOT_BUILT), 1, "right-click on bare grass: nothing built there")

@@ -1792,6 +1792,9 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 ## is the host's by then: nothing it dropped, placed, stored or sold is both in the world file and in the character file). It waits at most
 ## this many of its ticks (2 s); then it writes what it has and logs that what was in flight may differ.
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
+## PROVISIONAL (audit 12-11 #49; not in the docs): the host cuts off a member still connected this long after its LEAVE (a modified client;
+## an honest one closes within NET_LEAVE_WAIT_TICKS). Nothing runs for a leaving member, so before it stood there for good, holding its class.
+const NET_LEAVE_GRACE_SEC: float = 3.0
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
 ## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
@@ -1926,12 +1929,11 @@ const LIGHT_LAYER_ACTORS: int = 2
 ## IMPL (M3a): map ids. Each player is on exactly one map; the surface is 0, the first dungeon 1.
 const MAP_SURFACE: int = 0
 const MAP_DUNGEON: int = 1
-## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. Offline only until 2-4: a session never makes it.
+## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. 2-4b: in sessions too.
 const MAP_DUNGEON2: int = 2
-## IMPL (M3b): how many maps a session has (map ids 0..MAP_COUNT - 1); the wire's decoders refuse any other map id. 2-3: the second dungeon is
-## not one of them; WORLD_MAP_COUNT counts it (the offline game's maps, a world file's).
-const MAP_COUNT: int = 2
-const WORLD_MAP_COUNT: int = 3
+## IMPL (M3b): how many maps a game has (map ids 0..MAP_COUNT - 1); the wire's decoders and a world file refuse any other map id. 2-4b: the
+## second dungeon is one of them in sessions too (2-3 counted it apart for the offline game and the file).
+const MAP_COUNT: int = 3
 const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
 ## IMPL (M3a): the dungeon's wall faces (measured from 04-env tiles_dungeon_v02): a wall tile's front
 ## face starts this many px below the wall tile's centre row and is FACE_HEIGHT_PX tall, so it covers

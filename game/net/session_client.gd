@@ -571,7 +571,7 @@ func on_edit(payload: PackedByteArray) -> void:
 	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
 		and edit.value != 0 and not corrupted
 	if w.apply_edit(edit):
-		log.append(edit)
+		log.skip()  # audit 12-11 #64: counted, not kept
 		s.note_edit(edit, map)
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
@@ -583,7 +583,7 @@ func on_edit(payload: PackedByteArray) -> void:
 		s.bad_messages += 1
 	_edits_since_tick += 1
 	if _edits_since_tick <= EDIT_LINES_PER_TICK:
-		s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, w.data.content_hash().left(12)])
+		s.log_event("edit", "%s index=%d map=%d world=%s" % [edit.describe(), index, map, s.edit_hash_text(w.data)])
 
 
 ## Every tick: the edits past EDIT_LINES_PER_TICK since the last one as one line, with the map this client is on as they left it.
@@ -707,6 +707,28 @@ func _apply_states(payload: PackedByteArray) -> void:
 			s.members[st.slot].map_id = st.map
 
 
+## Audit 12-11 #52: a hotbar selection whose frame just fell out of the frames a packet carries (Config.NET_MAX_FRAMES_PER_PACKET: a long
+## upstream dropout) unacknowledged would be lost for good (an accepted SELECT is not answered, and the host's next inventory message would
+## put the hotbar back): the current selection is asked again, unless a newer one is pending or waiting. A frame passes that place once.
+func _select_again(frame: NetProtocol.InputFrame) -> void:
+	if frame == null or leaving:
+		return
+	var i: int = prediction.pending.size() - Config.NET_MAX_FRAMES_PER_PACKET - 1
+	if i < 0:
+		return
+	var old: NetProtocol.InputFrame = prediction.pending[i].frame
+	if old.op != NetProtocol.Op.SELECT or not prediction.pending_ops(NetProtocol.Op.SELECT, old.seq).is_empty():
+		return
+	for q: NetProtocol.InputFrame in s.local_ops:
+		if q.op == NetProtocol.Op.SELECT:
+			return
+	var again: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	again.op = NetProtocol.Op.SELECT
+	again.slot = s.local.player.inventory.selected
+	s.queue_op(again)
+	s.log_event("select_again", "slot=%d seq=%d" % [again.slot, old.seq])
+
+
 ## The own player as predicted (`tick`: this tick's step, drawn from the tick's start).
 func _show_predicted(tick: bool) -> void:
 	var me: Player = s.local.player
@@ -743,6 +765,7 @@ func tick(action: NetBot.Action) -> void:
 	if f.op != NetProtocol.Op.NONE:
 		s.request_made.emit(f)  # 2-3
 	var frame: NetProtocol.InputFrame = prediction.step_frame(f)
+	_select_again(frame)
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
 	_show_predicted(true)

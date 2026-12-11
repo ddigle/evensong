@@ -15,10 +15,14 @@ extends "res://tests/test_net_session.gd"
 ##   hours (2-4a)  a world played alone (its hour, its spread with a hurt shrine, a priest and an elite crossbow) hosted for some seconds with a
 ##         client, written by the host, opened alone again: the hour and the spread went on both times, the shrine and the heretics are as they
 ##         were.
+##   mined (2-4b, run by tests/test_net_mined.gd: each file stays inside the runner's time limit per file)  a world played alone with its
+##         second dungeon mined (a silver tile out), a root there and a hurt saint, hosted: a client goes down entrance 2 and mines the next
+##         silver tile out; the host writes the world (both tiles out, the root and the saint as they were), which is opened alone again.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=keep).
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const SpreadTest := preload("res://tests/test_spread.gd")
+const D2 := preload("res://tests/test_dungeon2.gd")
 const KEEP_WORLD: String = "keepw"
 ## Where the host drops the stones c1 picks up (c1 stands east of it), and the 3 that stay (west).
 const KEEP_DROP: Vector2i = Vector2i(63, 53)
@@ -61,6 +65,8 @@ func run() -> Array[String]:
 		await _session_inflight()
 	if only.is_empty() or only.has("hours"):
 		await _session_hours()
+	if only.has("mined"):
+		await _session_mined()  # by default tests/test_net_mined.gd runs it
 	_check_logs()
 	note("keep sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
@@ -519,3 +525,111 @@ func _session_hours() -> void:
 	_expect_codes("hours", {alone: 0})
 	if hosted.ok():
 		_check_hours("hours: alone again", hosted, WorldSave.load_from(path))
+
+
+## 2-4b: the world "minedw" played alone: the altar at tier 1, entrance 2 on the surface, in the second dungeon the silver at 33,38 mined out,
+## a root on the corrupted floor of the north room (21,28: out of sight of the way to the silver) and the saint hurt. Seed 1 (test_net_deep.gd's tiles).
+const MINED_WORLD: String = "minedw"
+const MINED_ROOT: Vector2i = Vector2i(21, 28)
+const MINED_SILVER: Vector2i = Vector2i(33, 38)
+const MINED_NEXT: Vector2i = Vector2i(33, 37)
+## c1 (miner): down entrance 2, below the mined tile, and the vein's next tile out (its face, the mined tile, aimed at: Walls.owner_of).
+const MINED_C1: String = ("select:8;walkpath:13,48;aimat:13,47;pick;waitmap:1,dungeon2,300;mark:down;walkpath:33,39;aimat:33,38;use:300;" +
+	"wait:20;mark:mined;wait:30")
+
+
+func _write_mined_world(root: String) -> WorldSave.Saved:
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: D2.surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED)
+	maps[Config.MAP_SURFACE].progress.altar_tier = Config.ENTRANCE2_TIER
+	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
+	below.progress = maps[Config.MAP_SURFACE].progress
+	if not check(Walls.ore_at(below, MINED_SILVER) == Walls.ORE_SILVER and Walls.ore_at(below, MINED_NEXT) == Walls.ORE_SILVER
+			and Purify.is_corrupted(below, MINED_ROOT), "mined: the second dungeon's tiles are as the script thinks"):
+		return null
+	below.set_value(WorldData.Layer.WALL, MINED_SILVER, 0)
+	maps[Config.MAP_DUNGEON2] = below
+	var a: Arena = Arena.new()
+	a.setup(below, Config.DEFAULT_SEED)
+	a.kinds_on = true
+	a.boss = BossFight.new()
+	a.boss.setup_saint(a, Config.DEFAULT_SEED)
+	a.boss.rng.randi()
+	a.boss.blow(0, 0, true)
+	a.spawn_heretic(Arena.spawn_feet(MINED_ROOT), HereticSim.ROOT)
+	rig.arenas[Config.MAP_DUNGEON2] = a
+	var live: WorldSave.Live = rig.live()
+	live.name = MINED_WORLD
+	var path: String = SaveStore.new(root).world_path(MINED_WORLD)
+	var err: String = SaveStore.write_atomic(path, WorldSave.capture(live), false)
+	var saved: WorldSave.Saved = WorldSave.load_from(path)
+	if not check(err.is_empty() and saved.ok() and saved.fitted.is_empty() and saved.boss2 != null, "mined: the test wrote the world played alone (%s %s)" % [
+			err, saved.error]):
+		return null
+	return saved
+
+
+## The second dungeon's heretics in file `w` ("kind hp x,y").
+static func _heretics2(w: WorldSave.Saved) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if w.arenas.has(Config.MAP_DUNGEON2):
+		for h: WorldSave.HereticRecord in w.arenas[Config.MAP_DUNGEON2].heretics:
+			out.append("%s %d %.1f,%.1f" % [h.kind, h.hp, h.pos.x, h.pos.y])
+	return out
+
+
+## `now` (a later file of "minedw") against the one played alone: both silver tiles out (the solo player's and c1's), the root and the saint as
+## they were.
+func _check_mined(label: String, solo: WorldSave.Saved, now: WorldSave.Saved) -> void:
+	if not check(now.ok() and now.fitted.is_empty() and now.maps.has(Config.MAP_DUNGEON2), "%s: the world file reads exactly, with the second dungeon (%s %s)" % [
+			label, now.error, " ".join(now.fitted)]):
+		return
+	var d: WorldData = now.maps[Config.MAP_DUNGEON2]
+	check(not Walls.is_wall(d, MINED_SILVER) and not Walls.is_wall(d, MINED_NEXT), "%s: the silver mined alone and c1's are both out" % label)
+	check(_heretics2(now) == _heretics2(solo) and _heretics2(now).size() == 1, "%s: the root stays where and what it was (%s)" % [label,
+		", ".join(_heretics2(now))])
+	check(now.boss2 != null and now.boss2.state == solo.boss2.state and now.boss2.hits == solo.boss2.hits and now.boss2.fallen == solo.boss2.fallen
+		and now.boss2.rng_state == solo.boss2.rng_state, "%s: the saint as it was" % label)
+
+
+func _session_mined() -> void:
+	var dir: String = _session_dir("mined")
+	var port: int = _port()
+	if not check(port > 0, "mined: free port"):
+		return
+	var dev: String = dir.path_join("dev_host")
+	var solo: WorldSave.Saved = _write_mined_world(dev)
+	if solo == null:
+		return
+	var path: String = SaveStore.new(dev).world_path(MINED_WORLD)
+	var solo_bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-no-spread"]  # the file has entrance 2 already
+	var out: Array = ["--net-out=" + dir, "--net-timeout=90"]
+	var host: Instance = _launch_plain(dir, "host", [], ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--world=" + MINED_WORLD,
+		"--character=hm", "--class=paladin", "--save-dir=" + dev, "--net-name=host", "--bot=wait:60"] + out + quiet)
+	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "mined: host listens"):
+		await _reap()
+		return
+	var c1: Instance = _launch_plain(dir, "c1", [], ["--join=127.0.0.1:%d" % port, "--class=miner", "--net-name=c1", "--bot=" + MINED_C1] + out + quiet)
+	check(await _wait_files([dir.path_join("host.json"), dir.path_join("c1.json")], 80.0), "mined: both wrote their results")
+	await _reap_after(15.0)
+	if not _load_results(dir, [host, c1]):
+		return
+	_expect_codes("mined", {host: 0, c1: 0})
+	var d2: String = str(Config.MAP_DUNGEON2)
+	check(roundi(_num(c1.result, "map")) == Config.MAP_DUNGEON2 and str(_map_of(c1.result, d2).get("hash", "")) == str(_map_of(host.result, d2).get("hash", "?")),
+		"mined: c1 ends below with the host's second dungeon")
+	var hc: Dictionary = host.result.get("combat", {})
+	var a2: Dictionary = _map_of(hc, d2)
+	check(_num(a2, "heretics") == 1.0, "mined: the host plays the file's root (%s)" % a2)
+	var hosted: WorldSave.Saved = WorldSave.load_from(path)
+	_check_mined("mined: hosted", solo, hosted)
+	if hosted.ok():
+		check(hosted.maps[Config.MAP_DUNGEON2].content_hash() == str(_map_of(host.result, d2).get("hash", "?")), "mined: the host wrote its second dungeon")
+		check_eq(SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(path))["BOS2"], SaveWorldTest.sections_of(solo_bytes)["BOS2"],
+			"mined: and the saint's section byte for byte")
+	var alone: Instance = _launch_plain(dir, "alone", ["--quit-after", "240"], ["--world=" + MINED_WORLD, "--character=hm", "--save-dir=" + dev] + quiet)
+	await _reap_after(30.0)
+	_expect_codes("mined", {alone: 0})
+	if hosted.ok():
+		_check_mined("mined: alone again", solo, WorldSave.load_from(path))

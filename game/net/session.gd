@@ -843,3 +843,9 @@ func result(reason: String) -> Dictionary:
 
 func log_event(event: String, text: String) -> void:
 	print("EVENSONG_NET %s %s %s" % [instance_name(), event, text])
+
+
+## Audit 12-11 #62: the world hash an edit's log line carries: the map's content hash in a session test (--net-out: the real sessions read
+## it), else "-" (an md5 of the whole map for each edit cost a purification of 50 edits a frame on the host and every client there).
+func edit_hash_text(data: WorldData) -> String:
+	return data.content_hash().left(12) if options != null and not options.net_out.is_empty() else "-"

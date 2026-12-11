@@ -3026,6 +3026,15 @@ func cleanse_pools_on(cells: Array[Vector2i], owner: int = 0) -> int:
 	return _clear_pools(func(pool: Fire) -> bool: return Purify.pool_on(Vector3(pool.pos.x, pool.pos.y, pool.radius), cells), owner)
 
 
+## 2-4b: what a purification of tiles `area` by the player with node id `owner` does to the arena, offline (Main.apply_purify) and on a host
+## (SessionHost._purified) alike: the pools on them are cleansed (cleanse_pools_on), then the arena follows the corruption (sync_world: its
+## spawn tiles). Returns (pools cleansed, spawn tiles now).
+func after_purify(area: Array[Vector2i], owner: int = 0) -> Vector2i:
+	var cleansed: int = cleanse_pools_on(area, owner)
+	sync_world()
+	return Vector2i(cleansed, spawn_cells.size())
+
+
 func _clear_pools(gone: Callable, owner: int) -> int:
 	var left: Array[Fire] = []
 	for pool: Fire in pools:
