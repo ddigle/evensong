@@ -37,6 +37,10 @@ const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
 const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
 const BURN_SCALE: float = 0.5
 const BURN_UP: int = 3
+## Quality 12-11 (art review 9): with the new set (ArtStyle.fable) a player's hurt spark (the old set's picture, its first frames a filled 14 px
+## disc) is drawn at this scale this far to one side of the body's middle (either side), so it no longer covers the torso. PROVISIONAL (by eye).
+const HURT_SCALE: float = 0.5
+const HURT_SIDE_PX: float = 9.0
 ## IMPL (quality 12-11, by_pulse): an arena that stepped burning ground within this many physics frames runs the pulses on this machine (a
 ## blow lands in the tick before its ground's step, at most a frame or two of catching up later).
 const GROUND_FRAMES: int = 2
@@ -130,7 +134,11 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE)
 	else:
 		_live._count(&"player_hurt")
-		_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
+		if ArtStyle.fable:  # quality 12-11: the old set's spark, half size beside the body, not a disc over it
+			var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
+			_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE)
+		else:
+			_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
 

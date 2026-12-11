@@ -855,6 +855,24 @@ func _check_view() -> void:
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
 	hurts = feel.played.get(&"player_hurt", 0)
 	check(hurts == 2, "hurt elsewhere: the hurt mark as before")
+	# Quality 12-11 (art review 9): the old set's spark over the body; the new set's half size beside it.
+	var was_fable: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
+		p.vitals.hp -= 1
+		Feel.player_hp(p, p.vitals.hp + 1, false, false)
+		var spark: Feel.Spark = null
+		for n: Node in feel.get_children():
+			if n is Feel.Spark:
+				spark = n as Feel.Spark
+		var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
+		if fable:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
+				and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "new set: half size, beside the body (%.0f)" % dx)
+		else:
+			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "old set: over the body as before (%.0f)" % dx)
+	ArtStyle.fable = was_fable
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
