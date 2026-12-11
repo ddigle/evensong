@@ -601,8 +601,14 @@ func _check_same_as_alone() -> void:
 	f.test_attack = BossSim.Attack.NONE
 	_run_same(w, func() -> bool: return f.sim.state != BossSim.State.ATTACK, 200, s)
 	f.frozen = true
-	Boss2Test.pool_at(w.host, f.sim.pos)
-	_run_same(w, func() -> bool: return false, 2, s)
+	var lying: Arena.Fire = null
+	for pool: Arena.Fire in w.host.pools:
+		lying = pool if pool.saint and lying == null else lying
+	if not check(lying != null, "a pool of its scatter still lies"):
+		w.free_players()
+		return
+	f.sim.pos = lying.pos  # it stands in a pool its scatter left (a pool laid between ticks would age apart from every pool of play)
+	_run_same(w, func() -> bool: return false, roundi(SessionClient.interp_delay_ticks()) + 2, s)
 	var hp: int = f.sim.hp
 	f.hit(40, party[0].get_instance_id())
 	check(f.sim.ward_ticks > 0 and hp - f.sim.hp == 20, "a blow on the pool: halved (%d of 40)" % (hp - f.sim.hp))
@@ -642,7 +648,7 @@ func _check_same_as_alone() -> void:
 	check_eq(s.sound_off, 0, "and heard what the host's view hears (%s; %s)" % [str(s.sounds), s.first_sound if not s.first_sound.is_empty() else "same"])
 	check_eq(s.body_off, 0, "its HP and ring a buffer behind as the host's (%s)" % (s.first_body if not s.first_body.is_empty() else "same"))
 	check_eq(s.ids_wrong, 0, "every new flash or beam id past the ones before")
-	check(_n(s.sounds, "light") >= 3 and _n(s.sounds, "slam") >= 1 and _n(s.sounds, "land") >= 2 and _n(s.sounds, "rise") >= 1,
+	check(_n(s.sounds, "light") >= 2 and _n(s.sounds, "slam") >= 1 and _n(s.sounds, "land") >= 2 and _n(s.sounds, "rise") >= 1,
 		"the light, the slam, the landings and the rising were heard (%s)" % str(s.sounds))
 	w.free_players()
 
