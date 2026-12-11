@@ -14,6 +14,14 @@ extends RefCounted
 ## the buffer's delay, like a heretic's wind-up (Config.NET_ENEMY_WINDUP_FRESH): the attack's telegraph (the boss stands where the event says,
 ## facing its way, its cleave's wedge and its volley's aim lines), the bolts, the burning circles, a pillar's dust and its debris. A player
 ## sees them as early as the wire allows and dodges on the host's clock; the body walks a buffer behind as the heretics do.
+##
+## 2-4c (protocol v20): the corrupted saint on the second dungeon through the same tracks (the mirror is BossFight.mirror's saint, its views
+## SaintView's). Its scatter's circles are CIRCLE events that land as pools (the pools themselves come as GROUND events, NetCombat's); its cross's
+## four beams come from the BOSS_ATTACK (its + or x) through BossFight.cross_beams on the mirror, measured again at every sample while they wait
+## (a pillar may fall; the host measures every tick) and kept from the first sample after the strike (the host's light keeps its length). What
+## only shows is derived, never sent (FlashTrack): a circle landing at its tick + telegraph, the slam at its strike tick, a root rising from RISE.
+## Their ids (and the beams') are the host tick they were made on x ID_SLOTS + a slot, so they only go up in the host's order (SaintView plays a
+## sound for an id past the last one heard). The block's warded bit is the ring a halved blow shuts round it (its time from the block's flash).
 
 ## One received body at a host tick (its timed state's start as a whole host tick).
 class BodySnap:
@@ -21,6 +29,8 @@ class BodySnap:
 	var tick: int = 0
 	var e: NetProtocol.BossState
 	var since: int = 0
+	## 2-4c: while its block says warded, the host tick the ring is gone on (a halved blow sets both the ring and the hit flash: the flash dates it).
+	var ward_end: int = -1
 
 
 ## An attack the host started (BOSS_ATTACK) and the tick it stopped early (-1 = it ran its length).
@@ -34,6 +44,23 @@ class AttackTrack:
 	var base: float = 0.0
 	var count: int = 0
 	var stop: int = -1
+	## 2-4c, a cross: its beams' lengths as first drawn after the strike (the host keeps them from its strike on; empty before).
+	var struck_lengths: PackedFloat32Array = PackedFloat32Array()
+
+
+## 2-4c: what only shows (BossFight.Flash), derived on this client: made on host tick `tick`, its age `age0` at the end of that tick (the host ages
+## a circle's landing and a rising root in the same tick's beam step, not the slam that comes after it).
+class FlashTrack:
+	extends RefCounted
+	var id: int = 0
+	var what: StringName = &""
+	var pos: Vector2 = Vector2.ZERO
+	var radius: float = 0.0
+	var tick: int = 0
+	var age0: int = 0
+
+	func age_at(now: int) -> int:
+		return now - tick + age0
 
 
 ## A fire bolt: let go at `tick` from `origin` along `dir` (it is there after that tick's step), stopped at `end_tick` on `end_pos` (-1 = not
@@ -109,6 +136,17 @@ var attacks: Array[AttackTrack] = []
 var bolts: Dictionary[int, BoltTrack] = {}
 var circles: Dictionary[int, CircleTrack] = {}
 var pillars: Array[PillarTrack] = []
+## 2-4c: the derived flashes by id, the roots' rising (RISE: [tick, pos]) heard so far (the newest; a late join's event and the live one are one).
+var flashes: Dictionary[int, FlashTrack] = {}
+var rises: Array[Array] = []
+## 2-4c (IMPL): a flash's or a beam's id is its host tick x ID_SLOTS + its slot: the landings first (by circle id), the rising roots, then the
+## cross's four beams or the slam (in the host's order within a tick: circles, beams' step, attacks). RISES_KEPT: the rises remembered.
+const ID_SLOTS: int = 16
+const LAND_SLOTS: int = 8
+const RISE_SLOT: int = 8
+const RISE_SLOTS: int = 4
+const STRIKE_SLOT: int = 12
+const RISES_KEPT: int = 16
 ## The newest body taken and its host tick.
 var last: NetProtocol.BossState = null
 var last_tick: int = -1
@@ -131,6 +169,11 @@ var blows_seen: int = 0
 var debris_ticks: Array[int] = []
 var debris_on_boss: int = 0
 var bad: int = 0
+## 2-4c: the flashes derived by kind, the bodies whose block had the ring, the crosses by set, the last block's ring end.
+var flashes_seen: Dictionary[String, int] = {}
+var warded_bodies: int = 0
+var crosses_seen: Dictionary[String, int] = {}
+var _ward_end: int = -1
 
 
 ## For mirror fight `p_fight` (NetCombat.reset made it from the dungeon's boss site).
@@ -156,6 +199,17 @@ func on_body(tick: int, e: NetProtocol.BossState) -> void:
 	s.tick = tick
 	s.e = e
 	s.since = tick - ((tick - e.since) & 0xFFFF) if e.since != 0 or e.state == BossSim.State.ATTACK else tick
+	if e.warded:
+		# 2-4c: the host's ring left: Config.SAINT_WARD_SHOW_TICKS from the halved blow, which set the flash's BOSS_FLASH_TICKS on the same tick
+		# (both count down in one step). Past the flash: the ring the last block dated, or (never seen) one tick more.
+		warded_bodies += 1
+		if e.flash > 0:
+			s.ward_end = tick + Config.SAINT_WARD_SHOW_TICKS - (Config.BOSS_FLASH_TICKS - e.flash)
+		elif last != null and last.warded and _ward_end > tick:
+			s.ward_end = _ward_end
+		else:
+			s.ward_end = tick + 1
+		_ward_end = s.ward_end
 	snaps.append(s)
 	while snaps.size() > 64:
 		snaps.pop_front()
@@ -206,6 +260,9 @@ func on_event(e: NetProtocol.ShotEvent) -> void:
 			attacks.append(t)
 			while attacks.size() > 8:
 				attacks.pop_front()
+			if e.sub == BossSim.Attack.CROSS:
+				var set_name: String = "plus" if e.count == NetProtocol.BOSS_CROSS_PLUS else "x"
+				crosses_seen[set_name] = crosses_seen.get(set_name, 0) + 1
 			var name: String = BossSim.ATTACK_NAMES[e.sub]
 			var ticks: Array = attack_ticks.get(name, [])
 			if ticks.size() >= ATTACK_TICKS_KEPT:
@@ -278,6 +335,18 @@ func on_event(e: NetProtocol.ShotEvent) -> void:
 			if not p.fallen:
 				p.landed_at = -1000000  # standing again (a reset): no debris to show
 			fight.set_pillar_state(e.id, p.hits, p.falling, p.fallen)  # blocks where it stands, as on the host
+		NetProtocol.ShotEvent.Kind.RISE:
+			var index: int = 0
+			for r: Array in rises:
+				if r[0] == e.tick and r[1] == e.pos:
+					return
+				if r[0] == e.tick:
+					index += 1
+			rises.append([e.tick, e.pos])
+			while rises.size() > RISES_KEPT:
+				rises.pop_front()
+			if index < RISE_SLOTS:
+				_add_flash(e.tick, RISE_SLOT + index, &"rise", e.pos, float(Config.TILE), 1)
 
 
 ## Fills the mirror for drawing: the body at `t_draw`, the warnings at `t_fresh` (see the class comment).
@@ -289,6 +358,9 @@ func sample(t_fresh: float, t_draw: float) -> void:
 	_sample_attack(b, t_fresh)
 	_sample_fire(t_fresh)
 	_sample_pillars(t_fresh)
+	if fight.saint():
+		_sample_beams(t_fresh)  # 2-4c: after the pillars (a standing one cuts a waiting beam)
+		_sample_flashes(t_fresh)
 
 
 func _sample_body(b: BossSim, t_draw: float) -> void:
@@ -325,6 +397,8 @@ func _sample_body(b: BossSim, t_draw: float) -> void:
 	b.taunt_ticks = 1 if e.taunted else 0
 	b.poison_ticks = 1 if e.poisoned else 0
 	b.exposed_ticks = 1 if e.exposed else 0
+	# 2-4c: the ring a halved blow shuts round the saint, with the HP it took (BossView picks the ward's sound and grey number on that frame).
+	b.ward_ticks = clampi(a.ward_end - floori(t_draw), 0, Config.SAINT_WARD_SHOW_TICKS) if e.warded else 0
 
 
 ## The attack under way at `t_fresh` (its event): it stands where the host had it, facing its way, the telegraph's age the host's. A body
@@ -383,11 +457,19 @@ func _sample_fire(t_fresh: float) -> void:
 		tr.drawn = bolt
 		fight.bolts.append(bolt)
 	fight.circles.clear()
-	var show: int = BossSim.attack_int(BossSim.Attack.BURN, "show_ticks")
-	for id: int in circles.keys():
+	# 2-4c: the saint's scatter circles leave pools and are gone as they land (the host's keep no show ticks: BOSS2_ATTACKS' scatter has none).
+	var pool: bool = fight.saint()
+	var show: int = 0 if pool else BossSim.attack_int(BossSim.Attack.BURN, "show_ticks")
+	var landing: Array[CircleTrack] = []
+	var ids: Array = circles.keys()
+	ids.sort()
+	for id: int in ids:
 		var c: CircleTrack = circles[id]
 		var age: int = floori(t_fresh) - c.tick
 		if age >= c.telegraph + show or (c.stop >= 0 and t_fresh >= c.stop):
+			var lands: int = c.tick + c.telegraph
+			if pool and floori(t_fresh) >= lands and (c.stop < 0 or c.stop > lands):
+				landing.append(c)  # 2-4c: it landed (a stop after that does not take it back)
 			circles.erase(id)
 			continue
 		if age < 0:
@@ -401,7 +483,16 @@ func _sample_fire(t_fresh: float) -> void:
 		fc.age = age
 		fc.erupted = age >= c.telegraph
 		fc.born = c.tick
+		fc.pool = pool
 		fight.circles.append(fc)
+	# 2-4c: a landing's flash (BossFight._leave_pool), the same tick's in circle id order.
+	var slot_of: Dictionary[int, int] = {}
+	for c2: CircleTrack in landing:
+		var lands2: int = c2.tick + c2.telegraph
+		var slot: int = slot_of.get(lands2, 0)
+		slot_of[lands2] = slot + 1
+		if slot < LAND_SLOTS:
+			_add_flash(lands2, slot, &"land", c2.pos, c2.radius, 1)
 
 
 ## The pillars' dust left, marks and debris at `t_fresh` (their hits and rubble as the last event set them).
@@ -422,6 +513,83 @@ func _sample_pillars(t_fresh: float) -> void:
 			d.radius = Config.BOSS_PILLARS["fall_radius_px"]
 			d.age = age
 			fight.debris.append(d)
+
+
+## 2-4c: the cross's four beams at `t_fresh` while its attack runs (BossFight.cross_beams on the mirror from where it stands, its + or x): waiting,
+## each measured again now; from the strike on, the light as long as the first sample after it measured it. None once its attack stopped (a
+## stun before the strike, its death, the walk home: the host clears them then).
+func _sample_beams(t_fresh: float) -> void:
+	fight.beams.clear()
+	var now: int = floori(t_fresh)
+	var live: AttackTrack = null
+	for i: int in range(attacks.size() - 1, -1, -1):
+		if attacks[i].tick <= t_fresh:
+			live = attacks[i]
+			break
+	if live == null or live.attack != BossSim.Attack.CROSS or (live.stop >= 0 and t_fresh >= live.stop):
+		return
+	var a: int = BossSim.Attack.CROSS
+	var k: int = now - live.tick
+	var strike: int = BossSim.strike_tick(a)
+	if k < 0 or k >= strike + BossSim.attack_int(a, "show_ticks"):
+		return
+	var made: Array[BossFight.Beam] = fight.cross_beams(Combat.body_point(live.pos), live.count == NetProtocol.BOSS_CROSS_PLUS)
+	if k >= strike and live.struck_lengths.size() != made.size():
+		for m0: BossFight.Beam in made:
+			live.struck_lengths.append(m0.length)
+	for i2: int in made.size():
+		var m: BossFight.Beam = made[i2]
+		m.id = live.tick * ID_SLOTS + STRIKE_SLOT + i2
+		m.age = k
+		m.struck = k >= strike
+		if m.struck:
+			m.shown = k - strike
+			m.length = live.struck_lengths[i2]
+		fight.beams.append(m)
+
+
+## 2-4c: the slam's flash once its strike tick is here (none when its attack stopped at or before it), then every derived flash at its age at
+## `t_fresh` into the mirror (the host's order); the ones over forgotten.
+func _sample_flashes(t_fresh: float) -> void:
+	var now: int = floori(t_fresh)
+	var slam: int = BossSim.Attack.SLAM
+	for t: AttackTrack in attacks:
+		var strike: int = t.tick + BossSim.strike_tick(slam)
+		if t.attack == slam and now >= strike and now - strike < BossFight.FLASH_TICKS and (t.stop < 0 or t.stop > strike):
+			_add_flash(strike, STRIKE_SLOT, &"slam", t.pos, BossSim.attack_num(slam, "radius_px"), 0)
+	fight.flashes.clear()
+	var ids: Array = flashes.keys()
+	ids.sort()
+	for id: int in ids:
+		var tr: FlashTrack = flashes[id]
+		var age: int = tr.age_at(now)
+		if age >= BossFight.FLASH_TICKS:
+			flashes.erase(id)
+			continue
+		if now < tr.tick:
+			continue
+		var f: BossFight.Flash = BossFight.Flash.new()
+		f.id = tr.id
+		f.what = tr.what
+		f.pos = tr.pos
+		f.radius = tr.radius
+		f.age = age
+		fight.flashes.append(f)
+
+
+## 2-4c: a derived flash made on host tick `tick` in slot `slot` (its id), aged `age0` at that tick's end; counted the first time.
+func _add_flash(tick: int, slot: int, what: StringName, pos: Vector2, radius: float, age0: int) -> void:
+	var id: int = tick * ID_SLOTS + slot
+	if not flashes.has(id):
+		flashes_seen[String(what)] = flashes_seen.get(String(what), 0) + 1
+	var tr: FlashTrack = flashes.get(id, FlashTrack.new())
+	tr.id = id
+	tr.what = what
+	tr.pos = pos
+	tr.radius = radius
+	tr.tick = tick
+	tr.age0 = age0
+	flashes[id] = tr
 
 
 ## Anything fighting in what came last (an awake boss, a bolt or a circle).
@@ -447,6 +615,7 @@ func to_dict() -> Dictionary:
 	return {"bodies": bodies, "hp_seen": hp_seen, "states": states, "attack_ticks": ticks, "bolts": bolts_seen, "bolt_stops": bolt_stops,
 		"circles": circles_seen, "stops": stops, "pillar_events": pillar_events, "refused": refused_seen, "blows": blows_seen,
 		"debris_ticks": debris_ticks, "debris_on_boss": debris_on_boss, "looks": looks(), "bad": bad,
+		"who": String(fight.id), "flashes": flashes_seen, "warded": warded_bodies, "crosses": crosses_seen,
 		"drawn": BossSim.STATE_NAMES[fight.sim.state] if fight.sim != null else "none",
 		"boss": last.describe() if last != null else "none", "hp": last.hp if last != null else -1,
 		"hp_max": last.hp_max if last != null else -1, "state": BossSim.STATE_NAMES[last.state] if last != null else "none"}

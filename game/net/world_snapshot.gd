@@ -21,7 +21,9 @@ extends RefCounted
 ##          u8 h (the room as DungeonGen made it, its face row included) + u16 x, u16 y (the boss's home tile) + u8 n + n x (u16 x, u16 y of a
 ##          pillar's tile, u8 its miner hits, u8 1 = rubble), or u8 0 (no boss fight on that map: only the dungeon's may have one). Neither is in
 ##          the dungeon's content hash (the boss site is the fight's, not the tiles': the generated dungeon hashes golden with the fight on it);
-##          the surface's covers the tier once above 0 (WorldData.content_hash)
+##          the surface's covers the tier once above 0 (WorldData.content_hash). 2-4c (protocol v20): the second dungeon's snapshot carries the
+##          saint's site in the same form (36 B with its 4 pillars; its home the tile the saint's home feet stand on) when it is for the wire
+##          (raw_bytes / decode_raw `wire`: encode / unpack); a world file is made of the same bytes and never holds it (written as 0, refused)
 ##   header u16 w, u16 h, i64 seed, u16 altar x, u16 altar y, u16 altar w, u16 altar h, u8 layers (WorldData.LAYER_COUNT: 7),
 ##          u8 map id (M3b: which map this is; not in the content hash)
 ## M3b: the same path sends a map to a player who enters it (net/session_host.gd: a stream per entry,
@@ -175,8 +177,9 @@ static func md5(bytes: PackedByteArray) -> PackedByteArray:
 	return ctx.finish()
 
 
-## Header + layers + drops, uncompressed.
-static func raw_bytes(data: WorldData) -> PackedByteArray:
+## Header + layers + drops, uncompressed. 2-4c: `wire` = for a session's snapshot (encode): the second dungeon's boss site goes too; a world
+## file (false) writes it as none (the saint is saved in its own section, core/world_save.gd BOS2). The first dungeon's site goes in both.
+static func raw_bytes(data: WorldData, wire: bool = false) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(HEADER_SIZE)
 	out.encode_u16(0, data.size.x)
@@ -218,7 +221,8 @@ static func raw_bytes(data: WorldData) -> PackedByteArray:
 		out.append_array(PackedByteArray([1, data.progress.altar_tier, 1 if data.progress.boss_defeated else 0]))
 	else:
 		out.append(0)
-	out.append_array(site_bytes(data.boss_fight.site() if data.boss_fight != null and data.boss_fight.sim != null else null))
+	var fight: BossFight = data.boss_fight if wire or data.map_id != Config.MAP_DUNGEON2 else null
+	out.append_array(site_bytes(fight.site() if fight != null and fight.sim != null else null))
 	return out
 
 
@@ -283,14 +287,15 @@ static func read_site(raw: PackedByteArray, at: int, size: Vector2i, end: Array[
 ## with a count within its cap, M11c: the rare zone on the surface with its whole disc on the map, the collection on the surface with
 ## entries its table has; M12c: the progress with a tier up to Config.ALTAR_TIER_MAX and a 0 / 1 flag, a boss site only on the dungeon and
 ## in range (read_site), nothing after them).
-## 2-3: `maps`: how many map ids are allowed (2-4b: Config.MAP_COUNT for a session and a world file alike).
-static func decode_raw(raw: PackedByteArray, maps: int = Config.MAP_COUNT) -> WorldData:
+## 2-4c: `wire` = a session's snapshot (unpack): a boss site on the second dungeon too; a world file's (false) refuses one there (raw_bytes).
+## (The argument `maps` went: since 2-4b a file and the wire both allow Config.MAP_COUNT map ids.)
+static func decode_raw(raw: PackedByteArray, wire: bool = false) -> WorldData:
 	if raw.size() < HEADER_SIZE:
 		return null
 	var size: Vector2i = Vector2i(raw.decode_u16(0), raw.decode_u16(2))
 	if size.x < 1 or size.y < 1 or size.x > MAX_SIDE or size.y > MAX_SIDE:
 		return null
-	if raw.decode_u8(20) != WorldData.LAYER_COUNT or raw.decode_u8(21) >= maps:
+	if raw.decode_u8(20) != WorldData.LAYER_COUNT or raw.decode_u8(21) >= Config.MAP_COUNT:
 		return null
 	var cells: int = size.x * size.y
 	var drops_at: int = HEADER_SIZE + WorldData.LAYER_COUNT * cells
@@ -336,7 +341,8 @@ static func decode_raw(raw: PackedByteArray, maps: int = Config.MAP_COUNT) -> Wo
 	var site_end: Array[int] = [site_at + 1]
 	if has_site == 1:
 		site = read_site(raw, site_at + 1, size, site_end)
-		if site == null or raw.decode_u8(21) != Config.MAP_DUNGEON:
+		var map: int = raw.decode_u8(21)
+		if site == null or (map != Config.MAP_DUNGEON and not (wire and map == Config.MAP_DUNGEON2)):
 			return null
 	if has_site > 1 or raw.size() != site_end[0]:
 		return null
@@ -409,7 +415,7 @@ static func decode_raw(raw: PackedByteArray, maps: int = Config.MAP_COUNT) -> Wo
 static func encode(data: WorldData) -> Packed:
 	var t0: int = Time.get_ticks_usec()
 	var p: Packed = Packed.new()
-	var raw: PackedByteArray = raw_bytes(data)
+	var raw: PackedByteArray = raw_bytes(data, true)
 	p.raw_size = raw.size()
 	p.chunk_size = clampi(chunk_bytes, 1, Config.NET_SNAPSHOT_CHUNK_BYTES)
 	p.bytes = raw.compress(COMPRESSION)
@@ -426,4 +432,4 @@ static func unpack(packed: PackedByteArray, raw_size: int) -> WorldData:
 	var raw: PackedByteArray = packed.decompress(raw_size, COMPRESSION)
 	if raw.size() != raw_size:
 		return null
-	return decode_raw(raw)
+	return decode_raw(raw, true)
