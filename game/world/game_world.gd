@@ -200,7 +200,7 @@ func _place_altar() -> void:
 		return
 	altar = Altar.new()
 	altar.name = &"Altar"
-	altar.setup(data.altar_rect)
+	altar.setup(data.altar_rect, Village.origin_for(data.size) if Village.present(data) else Altar.NO_VILLAGE)  # polish 3: its halo there
 	altar.set_tier(WorldProgress.tier_of(data))  # M12a: candA at tier 1
 	entities.add_child(altar)
 	entities.move_child(altar, 0)
