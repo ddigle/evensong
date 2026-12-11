@@ -307,21 +307,24 @@ def fox(face, f, anim):
 # the running gaits (a bound: gathered, off the hind legs, stretched in the air, down on the fore legs). east: body dy, head nod, tail dy and
 # the four hooves (dx from the hip, px off the ground): near hind, near fore, far hind, far fore
 RUN_E = {
-    "big": [(1, 0, 0, [(2, 0), (-1, 0), (4, 0), (-3, 1)]), (0, 0, 0, [(-2, 0), (2, 3), (0, 0), (3, 4)]), (-2, 0, 0, [(-5, 2), (5, 4), (-4, 1), (6, 4)]),
+    "big": [(1, 1, 0, [(2, 0), (-1, 0), (4, 0), (-3, 1)]), (0, 0, 0, [(-2, 0), (2, 3), (0, 0), (3, 4)]), (-2, 0, 0, [(-5, 2), (5, 4), (-4, 1), (6, 4)]),
             (-2, 1, 0, [(-5, 5), (6, 2), (-4, 4), (5, 3)]), (0, 1, 0, [(-3, 5), (4, 0), (-2, 5), (2, 0)]), (1, 0, 0, [(2, 2), (0, 0), (4, 3), (-2, 0)])],
-    "fox": [(1, 0, 0, [(1, 0), (-1, 0), (2, 0), (-2, 0)]), (0, 0, 0, [(-2, 0), (2, 1), (-1, 0), (3, 2)]), (-1, 0, 1, [(-4, 1), (4, 2), (-3, 1), (5, 2)]),
+    "fox": [(1, 1, 0, [(1, 0), (-1, 0), (2, 0), (-2, 0)]), (0, 0, 0, [(-2, 0), (2, 1), (-1, 0), (3, 2)]), (-1, 0, 1, [(-4, 1), (4, 2), (-3, 1), (5, 2)]),
             (-1, 0, 1, [(-4, 2), (4, 1), (-3, 2), (5, 1)]), (0, 0, 0, [(-2, 2), (2, 0), (-1, 2), (3, 0)]), (1, 0, 0, [(1, 1), (0, 0), (2, 1), (-1, 0)])],
 }
 # front and back: body dy, head nod, tail dy, the four hooves' px off the ground (near left, near right, far left, far right) and how far the
-# near ones spread. From the front the fore legs fold, reach and land; from behind the hind ones push, trail and fold under
+# near ones spread. From the front the fore legs fold, reach and land; from behind the hind ones push, trail and fold under.
+# The loop wrap (2026-12-11): the last frame was frame 0 again (only hidden legs differed), so the run stood still for two frames.
+# The big ones' last frame sinks halfway (south and north) and keeps the legs in. Where the body has no px between (the fox, 0 and 1;
+# the big ones from the side) the head dips 1 px more in frame 0 (sunk 2 px the fox's chest sat on the ground row without an outline).
 RUN_F = {
     "big": {"south": [(2, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [4, 4, 0, 0], 0), (-2, 0, 0, [5, 5, 1, 1], 0), (-2, 1, 0, [3, 2, 5, 5], 0),
-                      (0, 1, 0, [0, 0, 5, 5], 0), (2, 0, 0, [0, 0, 3, 3], 1)],
+                      (0, 1, 0, [0, 0, 5, 5], 0), (1, 0, 0, [0, 0, 3, 3], 0)],
             "north": [(2, 0, 0, [0, 0, 2, 2], 1), (0, 0, 0, [0, 0, 4, 4], 0), (-2, 0, 0, [1, 2, 5, 5], 0), (-2, 1, 0, [5, 5, 2, 2], 0),
-                      (0, 1, 0, [4, 4, 0, 0], 0), (2, 0, 0, [1, 1, 0, 0], 1)]},
-    "fox": {"south": [(1, 0, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
-                      (0, 0, 0, [0, 0, 2, 2], 0), (1, 0, 0, [0, 0, 1, 1], 1)],
-            "north": [(1, 0, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 2, 2], 0), (-2, 0, 1, [1, 2, 2, 2], 0), (-2, 1, 1, [3, 3, 1, 1], 0),
+                      (0, 1, 0, [4, 4, 0, 0], 0), (1, 0, 0, [1, 1, 0, 0], 0)]},
+    "fox": {"south": [(1, 1, 0, [0, 0, 0, 0], 1), (0, 0, 0, [3, 3, 0, 0], 0), (-2, 0, 1, [3, 3, 1, 1], 0), (-2, 1, 1, [2, 1, 2, 2], 0),
+                      (0, 0, 0, [0, 0, 2, 2], 0), (1, 0, 0, [0, 0, 1, 1], 0)],
+            "north": [(1, 1, 0, [0, 0, 1, 1], 1), (0, 0, 0, [0, 0, 2, 2], 0), (-2, 0, 1, [1, 2, 2, 2], 0), (-2, 1, 1, [3, 3, 1, 1], 0),
                       (0, 0, 0, [3, 3, 0, 0], 0), (1, 0, 0, [1, 1, 0, 0], 1)]},
 }
 
