@@ -329,9 +329,11 @@ func _free_home() -> Vector2:
 
 ## M12c: a client's mirror of the host's fight on `p_arena` (Arena.mirror) from a snapshot's `site`: the room, the boss asleep at home (dead and
 ## lying there when `defeated`), the pillars with their hits and rubble, blocking where they stand (this client's prediction walks round
-## them like the host's players). Never stepped: net/net_boss.gd sets what the views draw from the host's messages.
-static func mirror(p_arena: Arena, site: Site, defeated: bool) -> BossFight:
+## them like the host's players). Never stepped: net/net_boss.gd sets what the views draw from the host's messages. 2-4c: `who` the boss of its
+## map (BossSim.who_on: the saint on the second dungeon), its own HP and death; its home is the site's (the host's, wherever _free_home put it).
+static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName = BossSim.LEADER) -> BossFight:
 	var f: BossFight = BossFight.new()
+	f.id = who
 	f._arena = weakref(p_arena)
 	f.data = p_arena.data
 	f.data.boss_fight = f
@@ -343,13 +345,14 @@ static func mirror(p_arena: Arena, site: Site, defeated: bool) -> BossFight:
 		p.fallen = site.fallen[i]
 		f.pillars.append(p)
 	f.sim = BossSim.new()
+	f.sim.id = who
 	f.sim.home = f.room.home_feet()
 	f.sim.pos = f.sim.home
-	f.sim.hp_max = BossSim.hp_for(1)
+	f.sim.hp_max = f.sim.own_hp_for(1)
 	f.sim.hp = f.sim.hp_max
 	if defeated:
 		f.sim.state = BossSim.State.DEAD
-		f.sim.state_ticks = BossSim.num_i("reset_ticks")
+		f.sim.state_ticks = f.sim.own_i("reset_ticks")
 		f.sim.hp = 0
 	f._block_standing()
 	return f
