@@ -139,9 +139,37 @@ static func hp_for(players: int) -> int:
 	return _hp_in(Config.BOSS, players)
 
 
-## 2-3: this boss's (hp_for is the leader's: the wire checks it).
+## 2-3: this boss's (hp_for is the leader's).
 func own_hp_for(players: int) -> int:
-	return _hp_in(Config.BOSS2 if id == SAINT else Config.BOSS, players)
+	return hp_of(id, players)
+
+
+## 2-4c: boss `who`'s max HP when it wakes with `players` players on its map (the wire's bound: hp_of(who, players_cap)).
+static func hp_of(who: StringName, players: int) -> int:
+	return _hp_in(Config.BOSS2 if who == SAINT else Config.BOSS, players)
+
+
+## 2-4c: the most HP boss `who` wakes with (its table's players_cap).
+static func hp_cap_of(who: StringName) -> int:
+	return hp_of(who, roundi((Config.BOSS2 if who == SAINT else Config.BOSS)["players_cap"]))
+
+
+## 2-4c: the boss whose room is on map `map` (the leader's on the first dungeon, the saint's on the second; &"" on a map with none).
+static func who_on(map: int) -> StringName:
+	if map == Config.MAP_DUNGEON:
+		return LEADER
+	if map == Config.MAP_DUNGEON2:
+		return SAINT
+	return &""
+
+
+## 2-4c: boss `who`'s attacks (LEADER_ATTACKS, SAINT_ATTACKS; none for &""). The wire sends an attack as its place in this list + 1.
+static func attacks_of(who: StringName) -> Array[int]:
+	if who == LEADER:
+		return LEADER_ATTACKS
+	if who == SAINT:
+		return SAINT_ATTACKS
+	return []
 
 
 static func _hp_in(table: Dictionary[String, float], players: int) -> int:

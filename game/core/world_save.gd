@@ -56,7 +56,7 @@ extends RefCounted
 ## writes back the second dungeon of the file it opened (Saved.maps): its tiles and what lies there; its heretics start anew.
 ## 2-3 (version 5, ● gameplay-design §9 R77): BOS2  the corrupted saint: u8 defeated (WorldProgress.boss2_defeated: not in a snapshot, so the maps'
 ## bytes and the wire stay as they were), then BOSS's form for its fight (u8 0: none). A file of version 1 to 4 (TAGS_V1 .. TAGS_V4) reads without
-## it: not defeated, asleep, its pillars whole. A session's host writes back the one of the file it opened as it was.
+## it: not defeated, asleep, its pillars whole. 2-4c: a session's host writes its live fight (the second dungeon's arena), as offline.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -114,7 +114,7 @@ class Live:
 	var clock: int = Config.DAY_START_TICKS
 	## 2-3: the corruption spread (spread_record; null = none).
 	var spread: SpreadRecord = null
-	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (a session's host: it runs none until 2-4).
+	## 2-3: the saint's fight as the file that was opened had it, written when no arena here has one (2-4c: a session's host runs it too).
 	var boss2: BossRecord = null
 
 

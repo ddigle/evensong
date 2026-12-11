@@ -267,10 +267,51 @@ def heap(face):
 
 
 FALL_RIGHT = ("east", "north")  # the staff stood on that side: it falls there
+FALL_PAL = "kDrRTS12345FGH"
+
+
+def fall(face):
+    """The pitch-over between the knees (column 2) and the heap: two generated frames (fall_raw_<face>.png, animate_image from column 2 to
+    column 3, its frames 2 and 3; job ids in ../prompts.md), each pixel the nearest palette colour, in view coordinates. Before them the
+    kneeling body jumped to the heap in one frame (2026-12-11 animation pass)."""
+    im = Image.open(SRC / f"fall_raw_{face}.png").convert("RGBA")
+    pal = [RGB[k] for k in FALL_PAL]
+
+    def near(c):
+        return KEY[min(pal, key=lambda q: (q[0] - c[0]) ** 2 * 3 + (q[1] - c[1]) ** 2 * 4 + (q[2] - c[2]) ** 2 * 2)]
+    ox, oy = origin("death", face)
+    out = []
+    for i in range(im.width // BODY[0]):
+        g = {}
+        for y in range(BODY[1]):
+            for x in range(BODY[0]):
+                p = im.getpixel((i * BODY[0] + x, y))
+                if p[3] >= 128:
+                    g[(x - ox, y - oy)] = near(p[:3])
+        # the light stays on the brazier: its flame (the biggest patch of fire) glows strong, the embers the model drew on the
+        # mitre and robe weak, as in the hand-built frames
+        fire = {q for q, c in g.items() if c in FIRE}
+        patches = []
+        while fire:
+            todo, patch = [fire.pop()], set()
+            while todo:
+                q = todo.pop()
+                patch.add(q)
+                for n in ((q[0] + 1, q[1]), (q[0] - 1, q[1]), (q[0], q[1] + 1), (q[0], q[1] - 1)):
+                    if n in fire:
+                        fire.remove(n)
+                        todo.append(n)
+            patches.append(patch)
+        for patch in sorted(patches, key=len)[:-1]:
+            for q in patch:
+                g[q] = g[q].lower()
+        out.append(grounded(move(g, 0, GROUND - max(y for _, y in g))))  # on the feet row (the model left some 1-2 px up)
+    return out
 
 
 def death(pc, face):
-    """Staggers, sinks to its knees on its own pixels, pitches over; then the heap with the mitre beside it and the staff fallen across the front."""
+    """Staggers, sinks to its knees on its own pixels, pitches over (fall()); then the heap with the mitre beside it and the staff fallen across
+    the front, its embers going out."""
     s = -1 if face != "south" else 1  # the side the staff falls to: away from the body
     bx, by = REST[face]["bowl"]
     w = {"south": -1, "east": 1, "north": 1}[face]
@@ -286,7 +327,8 @@ def death(pc, face):
         b, e, t = (right - 5, GROUND - 2), (right - 30, GROUND - 2), 1
     else:
         b, e, t = (left + 5, GROUND - 2), (left + 30, GROUND - 2), -1
-    for k in range(4):
+    seq += fall(face)
+    for k in range(2, 4):
         staff = over(shaft(b, e), head_of_staff(b, t, None))
         if k < 3:
             embers = part(P.GUTTERS[k % 2])

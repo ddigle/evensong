@@ -2,7 +2,7 @@
 
 타락한 주교: 높고 탄 붉은 관(때 탄 뼈색 세로띠, 한쪽이 타서 뜯기고 불씨가 남음), 잿빛 해골 얼굴과 검은 눈구멍의 타는 눈, 어두운 수염, 그을린 핏빛 망토, 숯이 된 밑단, 끝이 타는 영대, 화로 지팡이. 외곽선 #19100f. 주황(#ff7a1a #ffb347 #ffe08a)은 타는 것에만 쓴다(빛 마스크가 이 색으로 정해진다). 십자가·글자·문장은 없다.
 
-- 도구: PixelLab MCP, 37회(남쪽 후보 25, 회전 2, 쓰러진 몸 10). 효과와 기둥은 스크립트라 0회. 다운로드 URL은 적지 않는다(id로 다시 받는다)
+- 도구: PixelLab MCP, 40회(남쪽 후보 25, 회전 2, 쓰러진 몸 10, 넘어지는 장 3). 효과와 기둥은 스크립트라 0회. 다운로드 URL은 적지 않는다(id로 다시 받는다)
 - 레퍼런스(style_image)는 우리 그림만: 성자의 남쪽 그림(`../fable-saint`), 이단 정예의 남쪽 그림(s2), 우리가 고친 `src/south_retouched.png`
 - 다시 받기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-leader/src/fetch.py rot_a c6c6ed79-a411-44c2-81f1-a7f0636665cc`
 - 다시 만들기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-leader/src/build.py --copy` → Godot `--import`
@@ -37,12 +37,13 @@ style_options는 outline·detail·shading(s2는 color_palette도). 팔레트는 
 ## 3. 쓰러진 몸 (create_image_pro_flash 48x48, 5회씩, 레퍼런스 = 손질한 남쪽 그림, max_colors 12)
 
 - **채택** 35e81709-983e-45d8-addc-a7099bc8ced2 (seed 12) `src/heap_raw_b.png`, 버림 40d93fed-8358-47d8-a13c-0f338cee45c8 (seed 11) `src/heap_raw_a.png`
+- 넘어지는 두 장 (2026-12-11 애니메이션 손질, animate_image 56x48 4장, 1회씩 = 3회, seed 1211): 무릎 꿇은 2열에서 쓰러진 몸(3열)으로 한 장에 넘어가 튀어 보여서, 처음 = 그 방향 죽음 2열, 끝 = 3열로 사이를 그리게 했다. 생성 2·3장을 `src/fall_raw_<방향>.png`에 두고 build.py `fall()`이 팔레트 색으로 옮겨 3·4열에 넣는다(쓰러진 몸은 5·6열, 열 수는 7 그대로). job: S 6d22b768-6117-4e1c-968a-98343a254a31, E 833d6568-a110-411f-9d7b-461b4da7dd46, N ba88ce58-5b40-4fe8-9727-96059b69e605. action: "the dying bishop topples forward from his knees and collapses flat onto the ground in a heap, his torch staff tipping over and falling flat beside him; same colours and size throughout, no effects"(동 "seen from the side: ", 북 "seen from behind: "를 앞에)
 - "the dead body of this same evil bishop collapsed flat on the ground, seen from a low top-down front view: a low wide heap of empty blood red robe and shoulder mantle lying in folds, the bone-white stole bands trailing across it, the pale skull face with black empty eye sockets and the ash-grey pointed beard resting on its side at the right end of the heap, the tall blood red mitre with the bone-white stripe fallen off and lying on its side next to the skull, one bony grey hand stretched out, scorched dark hem at the left end. Low and wide, about twice as wide as tall, lying in the middle of the canvas. Warm dark brown 1px outline all around, chunky flat shading, light from the upper left, big flat clean colour areas, few colours, no noise. No staff, no fire, no blood pool, no cross, no letters, no ground, no shadow"
 
 ## 4. build.py가 만든 것 (장마다 모양이 바뀌지 않게, PR #141의 지적)
 
 - 몸은 관·얼굴·예복·팔·화로로 나눠 정수 px로만 옮긴다. 장마다 다른 것은 팔, 불꽃, 밑단뿐이다
-- 잰 값: 걷기·서기·맞기(0~2열)는 관과 얼굴이 100% 같은 픽셀이다. 공격·시전도 관은 96% 이상이다. 얼굴이 가장 낮은 장은 동쪽 휘두르기의 붙드는 칸(57%)으로 팔이 가린 것이고, 다시 그린 얼굴은 없다. 죽음의 뒤 네 장만 생성 그림이다
+- 잰 값: 걷기·서기·맞기(0~2열)는 관과 얼굴이 100% 같은 픽셀이다. 공격·시전도 관은 96% 이상이다. 얼굴이 가장 낮은 장은 동쪽 휘두르기의 붙드는 칸(57%)으로 팔이 가린 것이고, 다시 그린 얼굴은 없다. 죽음의 뒤 네 장(넘어지는 둘, 쓰러진 몸 둘)만 생성 그림이다
 - 키는 가장 큰 장이 45px, 선 폭은 26px(맞는 상자 26px)다. 예고로 붙드는 칸은 상자 밖으로 1px까지만 나가고, 때리는 칸만 9~17px 나간다
 - 기존 그림의 흠 셋: 동쪽에서 화로가 얼굴을 가리지 않는다, 남쪽 휘두르기는 때리는 열(5) 전까지 화로를 머리 위에 들고 있다, 지팡이와 불이 상자 안에 있다
 - 맞기: 게임이 보여 주는 0~2열은 1~2px만 움츠린다(키 43~44px, 처음 판은 38px까지 줄어 맞을 때마다 바닥으로 꺼져 보였다). 기절은 3열(`LeaderArt.STUN_FRAME`): 몸은 서 있고 고개와 관만 6~7px 내려온다
