@@ -288,6 +288,23 @@ def fall(face):
                 p = im.getpixel((i * BODY[0] + x, y))
                 if p[3] >= 128:
                     g[(x - ox, y - oy)] = near(p[:3])
+        # the light stays on the brazier: its flame (the biggest patch of fire) glows strong, the embers the model drew on the
+        # mitre and robe weak, as in the hand-built frames
+        fire = {q for q, c in g.items() if c in FIRE}
+        patches = []
+        while fire:
+            todo, patch = [fire.pop()], set()
+            while todo:
+                q = todo.pop()
+                patch.add(q)
+                for n in ((q[0] + 1, q[1]), (q[0] - 1, q[1]), (q[0], q[1] + 1), (q[0], q[1] - 1)):
+                    if n in fire:
+                        fire.remove(n)
+                        todo.append(n)
+            patches.append(patch)
+        for patch in sorted(patches, key=len)[:-1]:
+            for q in patch:
+                g[q] = g[q].lower()
         out.append(grounded(move(g, 0, GROUND - max(y for _, y in g))))  # on the feet row (the model left some 1-2 px up)
     return out
 
