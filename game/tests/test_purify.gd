@@ -300,6 +300,42 @@ func _check_channel_sim() -> void:
 	check(cp.channel_tick == 1 and cp.channel_cell == c.channel_cell and cp.same_all(c), "copy() keeps the channel")
 	step(cp, data)
 	check(not cp.same_all(c) and not cp.same_as(c), "same_all and (M5c) same_as, the wire's, see the channel")
+	# playtest2 dungeon2-1: F (Main: request_channel) while flinching is refused with words, not lost without a sound (the channel never
+	# started and nothing said so); once the flinch is over the same F starts it.
+	var p: Player = Player.new()
+	p.purify_on = true
+	p.setup(data, "paladin", feet)
+	add_node(p)
+	var said: Array[String] = []
+	p.purify_refused.connect(func(_what: String, why: String) -> void: said.append(why))
+	p.take_hit(5)
+	p.request_channel()
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	check(p.channel_tick == 0 and said.size() == 1 and NamesKo.refusal(said[0]).contains("움찔"),
+		"F while flinching: refused with words (%s)" % [said])
+	for i: int in Config.HURT_TICKS + 1:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	p.request_channel()
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	check(p.channel_tick > 0 and said.size() == 1, "after the flinch: the channel starts")
+	check_eq(said[0] if not said.is_empty() else "", Purify.WHY_FLINCH, "a blow off the pools: wait a moment")
+	# In a pool (its pulses keep the flinch coming): get out of it.
+	data.pools.append(Vector3(feet.x, feet.y - 4, Config.TILE))
+	var q: Player = Player.new()
+	q.purify_on = true
+	q.setup(data, "paladin", feet)
+	add_node(q)
+	var said_q: Array[String] = []
+	q.purify_refused.connect(func(_what: String, why: String) -> void: said_q.append(why))
+	q.take_hit(5)
+	q.request_channel()
+	q.begin_tick()
+	q.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	check_eq(said_q, [Purify.WHY_FLINCH_POOL] as Array[String], "flinching in a pool: get out of it")
+	data.pools.clear()
 
 
 # --- the heretics' spawn tiles -------------------------------------------------------------------------------

@@ -29,6 +29,10 @@ const WHY_NOTHING: String = "nothing to purify"
 const WHY_PALADIN: String = "paladin only"
 const WHY_NOT_HOLY: String = "not holy water"
 const WHY_GONE: String = "the holy water is gone"
+## playtest2 dungeon2-1: F for the channel while flinching (PlayerSim starts no channel then): said, standing in a pool (whose pulses keep the
+## flinch coming) or not. View only: the rule is PlayerSim's.
+const WHY_FLINCH: String = "flinching"
+const WHY_FLINCH_POOL: String = "flinching in a pool"
 
 
 ## What a pour or a finished channel did: ok or why not, the tiles purified (row order of the area) and their edits.

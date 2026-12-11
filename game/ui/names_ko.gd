@@ -661,6 +661,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
 	Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
 	Purify.WHY_NOTHING: "정화할 오염이 없습니다", Purify.WHY_NOT_HOLY: "성수가 아닙니다", Purify.WHY_GONE: "성수가 없습니다",
+	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
+	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",
 	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
 	Potions.WHY_GONE: "물약이 없습니다",
 	# The merchant and the storage chest.

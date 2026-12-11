@@ -612,7 +612,12 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_channel_pending = false
 		if purify_on and free and not carrying_altar and data != null \
 				and Purify.channel_refusal(data, class_id(), sim_position).is_empty():
-			f.channel = true
+			if vitals.staggered():
+				# playtest2 dungeon2-1: PlayerSim starts no channel while flinching: say so (the press is spent, as before).
+				var in_pool: bool = Purify.pools_on(data, [Aim.feet_cell(sim_position)] as Array[Vector2i])
+				purify_refused.emit("channel", Purify.WHY_FLINCH_POOL if in_pool else Purify.WHY_FLINCH)
+			else:
+				f.channel = true
 	if carrying_altar:
 		# M5b: the click is the altar's (Main puts it down); nothing is used or thrown meanwhile. M5c: in a session the
 		# click is the ALTAR_PLACE request (the host puts it down where it allows).
