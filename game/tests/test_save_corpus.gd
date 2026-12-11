@@ -5,23 +5,40 @@ extends "res://tests/base_test.gd"
 ## it saw (<commit>_expect.json, save_corpus_state.gd: the inventory, armour and selected slot, what it has held, the class and colours,
 ## every touched tile (built walls, door, floor pieces, lantern, chest and workbench, fields, chopped trees, purified ground, mined and
 ## cracked dungeon walls, the altar's old and new place), the chest's items, the drops and the death bag, the fields' growth and water,
-## the trees' axe hits and regrowth, the altar's tier and place, the bosses and their pillars, the heretics, the spread's sources, the
-## clock, the deaths), reading with nothing fitted; then saved again by this build and opened again it is the same (every map's content
-## hash and the whole description).
+## the trees' axe hits and regrowth, the altar's tier and place, the bosses and their pillars, the heretics, the spread's sources and
+## their random states (as the file has them), the clock, the deaths). It reads with only the fit notes its expect lists ("fitted":
+## {"world": [...], "character": [...]}, none when absent): a tuned 임시값 that cuts an old file's value is written there with the cut
+## value (README). Then saved again by this build (that reads with nothing fitted) and opened again it is the same (every map's content
+## hash, the whole description, the random states). The corpus has a world of every format this build reads and a character of its
+## version.
 
 const State := preload("res://tests/save_corpus_state.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const ROOT: String = "res://tests/fixtures/saves"
 const NAME: String = "corpus"
+## The world format that brought the second dungeon (world_save.gd, R75): a file before it gets the second entrance, one more spread
+## source, when it opens.
+const DUNGEON2_FORMAT: int = 4
 
 var _dir: String = ""
 
 
+## A fixture's files: its expect (as JSON gives it back), the world's bytes and the character's.
+class Fixture:
+	extends RefCounted
+	var want: Dictionary = {}
+	var world: PackedByteArray = PackedByteArray()
+	var character: PackedByteArray = PackedByteArray()
+
+
 func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_save_corpus_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	_check_comparisons()
 	var versions: Array[int] = []
-	var dirs: PackedStringArray = DirAccess.get_directories_at(ROOT)
-	for v: String in dirs:
+	var characters: Array[int] = []
+	var last: String = ""
+	var last_version: int = 0
+	for v: String in DirAccess.get_directories_at(ROOT):
 		if not v.is_valid_int():
 			continue
 		var tags: PackedStringArray = []
@@ -30,30 +47,48 @@ func run() -> Array[String]:
 				tags.append(f.trim_suffix("_expect.json"))
 		tags.sort()
 		for tag: String in tags:
-			await _check_fixture(v.to_int(), tag)
+			var base: String = ROOT.path_join(v).path_join(tag)
+			var fixture: Fixture = _fixture(base)
+			var problems: PackedStringArray = await _problems("%s/%s" % [v, tag], v.to_int(), fixture.want, fixture.world,
+				fixture.character)
+			check(problems.is_empty(), "%s/%s opens as the build that wrote it saw it, and again after this build saved it:\n\t%s"
+				% [v, tag, "\n\t".join(problems)])
+			var sheet: Dictionary = JSON.parse_string(fixture.character.get_string_from_utf8())
+			var character_version: float = sheet.get("version", 0.0)
+			characters.append(roundi(character_version))
+			last = base
+			last_version = v.to_int()
 		if not tags.is_empty():
 			versions.append(v.to_int())
 	for want: int in range(WorldSave.FORMAT_VERSION_MIN, WorldSave.FORMAT_VERSION + 1):
 		check(versions.has(want), "the corpus has a world of format %d (a new format adds its folder: tools/save-corpus)" % want)
+	check(characters.has(CharacterSave.VERSION),
+		"the corpus has a character of version %d (a new version adds a fixture: tools/save-corpus)" % CharacterSave.VERSION)
+	if not last.is_empty():
+		await _check_fit_listed(last_version, last)
 	SaveWorldTest._remove_dir(_dir)
 	return failures
 
 
-## One fixture: its files read as they are, open through Main as the build that wrote them saw them, and survive this build's own save.
-func _check_fixture(version: int, tag: String) -> void:
-	var base: String = ROOT.path_join(str(version)).path_join(tag)
-	var what: String = "%d/%s" % [version, tag]
-	var want: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(base + "_expect.json"))
-	var world_bytes: PackedByteArray = FileAccess.get_file_as_bytes(base + "_world.evw")
-	var character_bytes: PackedByteArray = FileAccess.get_file_as_bytes(base + "_character.json")
-	check_eq(world_bytes.decode_u16(4), version, "%s: the world file is of format %d" % [what, version])
+## What fixture `what` (world format `version`; `want` its expect, the files as bytes) does not give back, a line each: its files read as
+## they are (only the fit notes `want` lists), open through Main as the build that wrote them saw them (the spread's random states as the
+## file has them), and survive this build's own save (which reads with nothing fitted).
+func _problems(what: String, version: int, want: Dictionary, world_bytes: PackedByteArray, character_bytes: PackedByteArray) \
+		-> PackedStringArray:
+	var out: PackedStringArray = []
+	if world_bytes.decode_u16(4) != version:
+		out.append("the world file is of format %d, not %d" % [world_bytes.decode_u16(4), version])
 	var s: WorldSave.Saved = WorldSave.read(world_bytes)
-	if not check(s.ok() and s.fitted.is_empty(), "%s: the world reads, nothing fitted: %s %s" % [what, s.error, " ".join(s.fitted)]):
-		return
 	var c: CharacterSave.Result = CharacterSave.read(character_bytes)
-	if not check(c.ok() and c.fitted.is_empty(), "%s: the character reads, nothing fitted: %s %s" % [what, c.error, " ".join(c.fitted)]):
-		return
-	var dir: String = _dir.path_join(tag)
+	if not s.ok() or not c.ok():
+		out.append("the world and the character read: %s %s" % [s.error, c.error])
+		return out
+	var fitted: Dictionary = want.get("fitted", {})
+	var world_listed: Array = fitted.get("world", [])
+	var character_listed: Array = fitted.get("character", [])
+	out.append_array(fit_problems("the world", world_listed, s.fitted))
+	out.append_array(fit_problems("the character", character_listed, c.fitted))
+	var dir: String = _dir.path_join(what.replace("/", "_"))
 	SaveWorldTest._remove_dir(dir)
 	var store: SaveStore = SaveStore.new(dir)
 	SaveWorldTest._write(store.world_path(NAME), world_bytes)
@@ -69,26 +104,139 @@ func _check_fixture(version: int, tag: String) -> void:
 			cells.append([m.to_int(), roundi(x), roundi(y)])
 	# Opened by this build: what the build that wrote it saw.
 	var a: Main = await _open(dir)
-	if not check(a.loaded != null and a.player != null, "%s: this build opens the world and the character" % what):
+	if a.loaded == null or a.player == null:
 		_quit(a)
-		return
+		out.append("this build does not open the world and the character")
+		return out
 	var first: Dictionary = State.describe(a, cells)
-	for line: String in State.differences(want, first, "", PackedStringArray(["/made"])):
-		check(false, "%s keeps %s" % [what, line])
+	var grow: Dictionary = {"/spread/sources": 1} if version < DUNGEON2_FORMAT else {}
+	for line: String in State.differences(want, first, "", PackedStringArray(["/made", "/fitted"]), grow):
+		out.append("keeps " + line)
+	var states: Dictionary = _spread_states(a)
+	if s.spread != null:
+		for r: WorldSave.SpreadSourceRecord in s.spread.sources:
+			var key: String = _source_key(r.kind, r.cell)
+			if not states.has(key) or states[key] != r.rng_state:
+				out.append("spread source %s's random state: want %d, got %s" % [key, r.rng_state, str(states.get(key))])
 	var hashes: Dictionary = _hashes(a)
 	_quit(a)
 	var again: PackedByteArray = FileAccess.get_file_as_bytes(store.world_path(NAME))
-	check_eq(again.decode_u16(4), WorldSave.FORMAT_VERSION, "%s: saved again in this build's format" % what)
+	var s2: WorldSave.Saved = WorldSave.read(again)
+	if again.decode_u16(4) != WorldSave.FORMAT_VERSION or not s2.ok() or not s2.fitted.is_empty():
+		out.append("saved again it is this build's format %d, read with nothing fitted: format %d %s %s"
+			% [WorldSave.FORMAT_VERSION, again.decode_u16(4), s2.error, " ".join(s2.fitted)])
+	var c2: CharacterSave.Result = CharacterSave.read(FileAccess.get_file_as_bytes(store.character_path(NAME)))
+	if not c2.ok() or not c2.fitted.is_empty():
+		out.append("the character saved again reads with nothing fitted: %s %s" % [c2.error, " ".join(c2.fitted)])
 	# Saved by this build and opened again: the same.
 	var b: Main = await _open(dir)
-	if not check(b.loaded != null and b.player != null, "%s: opens again after this build saved it" % what):
+	if b.loaded == null or b.player == null:
 		_quit(b)
-		return
-	var second: Dictionary = State.describe(b, cells)
-	for line2: String in State.differences(first, second):
-		check(false, "%s after saving again: %s" % [what, line2])
-	check_eq(_hashes(b), hashes, "%s: every map's content hash after saving again" % what)
+		out.append("it does not open again after this build saved it")
+		return out
+	for line2: String in State.differences(first, State.describe(b, cells)):
+		out.append("after saving again: " + line2)
+	var hashes2: Dictionary = _hashes(b)
+	if hashes2 != hashes:
+		out.append("every map's content hash after saving again: %s, was %s" % [hashes2, hashes])
+	var states2: Dictionary = _spread_states(b)
+	if states2 != states:
+		out.append("the spread's random states after saving again: %s, was %s" % [states2, states])
 	_quit(b)
+	return out
+
+
+## The fit notes a read gave (`got`) against those its expect lists (`listed`, JSON text), a line for each one not listed and each listed
+## one not given (stale: the 임시값 went back, so the expect's cut value is stale too).
+static func fit_problems(what: String, listed: Array, got: PackedStringArray) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for note: String in got:
+		if not listed.has(note):
+			out.append("%s reads with \"%s\", which its expect's fitted does not list" % [what, note])
+	for v: Variant in listed:
+		if not got.has(str(v)):
+			out.append("%s: its expect's fitted lists \"%s\", which the read did not give" % [what, str(v)])
+	return out
+
+
+## The two comparisons the fixtures lean on, on made-up values: fit notes against the listed ones, and a list a later build grows.
+func _check_comparisons() -> void:
+	check_eq(fit_problems("w", [], PackedStringArray(["a"])).size(), 1, "a fit note the expect does not list is a problem")
+	check(fit_problems("w", ["a"], PackedStringArray(["a"])).is_empty(), "a listed fit note is not")
+	check_eq(fit_problems("w", ["a", "b"], PackedStringArray(["a"])).size(), 1, "a listed note the read does not give is (stale)")
+	var want: Dictionary = {"l": [1, 2]}
+	var none: PackedStringArray = PackedStringArray()
+	var one: Dictionary = {"/l": 1}
+	check(State.differences(want, {"l": [1, 2]}).is_empty(), "the same list: no difference")
+	check_eq(State.differences(want, {"l": [1, 2, 3]}).size(), 1, "one more where nothing may grow: a difference")
+	check(State.differences(want, {"l": [1, 2, 3]}, "", none, one).is_empty(), "one more where the test lets it grow by one: none")
+	check_eq(State.differences(want, {"l": [1, 2, 3, 4]}, "", none, one).size(), 1, "two more where it grows by one: a difference")
+	check_eq(State.differences(want, {"l": [1, 2]}, "", none, one).size(), 1, "none more where it grows by one: a difference")
+	check_eq(State.differences(want, {"l": [1, 9, 3]}, "", none, one).size(), 1, "what the file's build saw stays the start")
+
+
+## #179 review: a tuned 임시값 that cuts an old file's value (here the character's money, past its stack, in fixture `base` of world format
+## `version`) is written into the fixture's expect (README): the note under "fitted" and the cut value. Not written: the note and the
+## value are each a problem (the values are still compared); written: none.
+func _check_fit_listed(version: int, base: String) -> void:
+	var fixture: Fixture = _fixture(base)
+	var sheet: Dictionary = JSON.parse_string(fixture.character.get_string_from_utf8())
+	var full: int = ItemDB.get_def(&"money").stack_max
+	var found: bool = false
+	var slots: Array = sheet["slots"]
+	for st: Variant in slots:
+		if typeof(st) == TYPE_DICTIONARY:
+			var d: Dictionary = st
+			if d.get("item") == "money":
+				d["count"] = full + 1
+				found = true
+	if not check(found, "the last fixture's character has money"):
+		return
+	var bytes: PackedByteArray = JSON.stringify(sheet, "\t").to_utf8_buffer()
+	var before: PackedStringArray = CharacterSave.read(fixture.character).fitted  # what the expect may list already (a tuning before)
+	var notes: PackedStringArray = []
+	for n: String in CharacterSave.read(bytes).fitted:
+		if not before.has(n):
+			notes.append(n)
+	if not check(notes.size() == 1, "money past its stack is one more fit note: %s" % " | ".join(notes)):
+		return
+	var want: Dictionary = fixture.want
+	var plain: PackedStringArray = await _problems("fit_plain", version, want, fixture.world, bytes)
+	var text: String = "\n".join(plain)
+	check(plain.size() == 2 and text.contains(notes[0]) and text.contains("/slots/") and text.contains("got %d" % full),
+		"its expect does not list it: the note and the cut money are the problems:\n\t%s" % "\n\t".join(plain))
+	var fitted: Dictionary = want.get("fitted", {})
+	var listed_before: Array = fitted.get("character", [])
+	fitted["character"] = listed_before + [notes[0]]
+	want["fitted"] = fitted
+	var rows: Array = want["slots"]
+	for row: Array in rows:
+		if row[1] == "money":
+			row[2] = full
+	var listed: PackedStringArray = await _problems("fit_listed", version, want, fixture.world, bytes)
+	check(listed.is_empty(), "the note and the cut money in its expect: it opens as written:\n\t%s" % "\n\t".join(listed))
+
+
+## The fixture's files at `base` (<folder>/<commit>).
+static func _fixture(base: String) -> Fixture:
+	var f: Fixture = Fixture.new()
+	f.want = JSON.parse_string(FileAccess.get_file_as_string(base + "_expect.json"))
+	f.world = FileAccess.get_file_as_bytes(base + "_world.evw")
+	f.character = FileAccess.get_file_as_bytes(base + "_character.json")
+	return f
+
+
+## Each spread source's random state in `main` by _source_key (none without a spread).
+static func _spread_states(main: Main) -> Dictionary:
+	var out: Dictionary = {}
+	if main.spread != null:
+		for src: CorruptionSpread.Source in main.spread.sources:
+			out[_source_key(src.kind, src.rect.position)] = src.rng.state
+	return out
+
+
+static func _source_key(kind: int, cell: Vector2i) -> String:
+	return "%d@%d,%d" % [kind, cell.x, cell.y]
 
 
 ## The content hash of every map of `main` (by map id).

@@ -9,9 +9,6 @@ extends RefCounted
 ## piece); the placeable by its name (WorldData.PLACEABLE_NAMES), the rest by value.
 const LAYERS: int = 7
 const PLACEABLE_LAYER: int = 5
-## Lists a later build may make longer than the file's build saw them (what it saw stays their start): the spread's sources (R75: a
-## world from before the second dungeon gets its entrance, a source, when it opens).
-const MAY_GROW: PackedStringArray = ["/spread/sources"]
 
 
 ## `cells`: [map, x, y] the session touched (built, placed, mined, tilled, planted, purified, chopped).
@@ -113,6 +110,7 @@ static func describe_map(main: Main, m: int, cells: Array) -> Dictionary:
 	return out
 
 
+## (Each source's random state is not here: a 64-bit number does not come back whole from JSON. test_save_corpus matches it to the file's.)
 static func describe_spread(spread: Object) -> Dictionary:
 	var sources: Array = []
 	var list: Array = spread.get("sources")
@@ -142,8 +140,10 @@ static func rect(r: Rect2i) -> Array:
 
 ## The differences between `want` (a fixture's expect.json, as JSON gives it back: numbers are floats) and `got` (describe now) as lines,
 ## each key of `want` compared: a key `want` does not have, or null there, is something the build that wrote it did not have (a later
-## build adds it: not compared). Paths in `skip` are not compared.
-static func differences(want: Variant, got: Variant, path: String = "", skip: PackedStringArray = []) -> PackedStringArray:
+## build adds it: not compared). Paths in `skip` are not compared. `grow`: a list's path to how many entries a later build adds to it (what
+## the file's build saw stays their start; the test gives it: a world from before the second dungeon gets its entrance, a source).
+static func differences(want: Variant, got: Variant, path: String = "", skip: PackedStringArray = [], grow: Dictionary = {}) \
+		-> PackedStringArray:
 	var out: PackedStringArray = []
 	if skip.has(path) or want == null:
 		return out
@@ -159,14 +159,18 @@ static func differences(want: Variant, got: Variant, path: String = "", skip: Pa
 				if wd[k] != null and not skip.has(path + "/" + key):
 					out.append("%s/%s: missing (want %s)" % [path, key, JSON.stringify(wd[k])])
 				continue
-			out.append_array(differences(wd[k], gd[key], path + "/" + key, skip))
+			out.append_array(differences(wd[k], gd[key], path + "/" + key, skip, grow))
 		return out
 	if want is Array and got is Array:
 		var wa: Array = want
 		var ga: Array = got
-		if wa.size() == ga.size() or (MAY_GROW.has(path) and ga.size() > wa.size()):
+		var extra: int = grow.get(path, 0)
+		if ga.size() == wa.size() + extra:
 			for i: int in wa.size():
-				out.append_array(differences(wa[i], ga[i], "%s/%d" % [path, i], skip))  # a null in a row: not had then
+				out.append_array(differences(wa[i], ga[i], "%s/%d" % [path, i], skip, grow))  # a null in a row: not had then
+			return out
+		if extra != 0:
+			out.append("%s: want %d entries and %d this build adds, got %d" % [path, wa.size(), extra, ga.size()])
 			return out
 	if JSON.stringify(normal(want)) != JSON.stringify(normal(got)):
 		out.append("%s: want %s, got %s" % [path, JSON.stringify(normal(want)), JSON.stringify(normal(got))])
