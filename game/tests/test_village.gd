@@ -417,10 +417,89 @@ func _check_ground_art(w: GameWorld) -> void:
 	check(land_n > 1000 and water_n > 100 and not kinds.has("wrong"),
 		"the shades' pixels: warm on land, cool on the stream, none else (%s)" % kinds)
 	var scribble: bool = false
+	var scene_decor: int = 0
+	var tufts: int = 0
+	var tufts_on_edges: int = 0
 	for e2: Variant in l.decor:
 		var d: Array = e2
 		scribble = scribble or (Village.num(d[2]) == 71 and Village.num(d[3]) == 266 and Village.num(d[4]) == 32 and Village.num(d[5]) == 18)
-	check(l.decor.size() == 50 and not scribble, "the decor has %d stamps, the cobble scribble not among them" % l.decor.size())
+		if Village.num(d[3]) < TUFT_ROW:
+			scene_decor += 1
+			continue
+		# polish 3: a tuft stands on a straight edge (a tile whose blocks differ) of the block drawn there: its foot's middle on that tile
+		tufts += 1
+		var foot: Vector2i = Vector2i(Village.num(d[0]) + Village.num(d[4]) / 2, Village.num(d[1]) + Village.num(d[5]) - 1)
+		var cell: Vector2i = Vector2i(floori((foot.x - t / 2) / float(t)), floori((foot.y - t / 2) / float(t)))
+		if layer.get_cell_source_id(cell) >= 0:
+			var src: TileSetAtlasSource = layer.tile_set.get_source(layer.get_cell_source_id(cell)) as TileSetAtlasSource
+			var at: Vector2i = layer.get_cell_atlas_coords(cell)
+			var sheet: Image = src.texture.get_image()
+			var tile0: Image = sheet.get_region(Rect2i(Vector2i(at.x, at.y % 4) * t, Vector2i(t, t)))
+			var straight: bool = false
+			var blocks: int = sheet.get_height() / (4 * t)
+			for b3: int in range(1, blocks):
+				straight = straight or sheet.get_region(Rect2i(Vector2i(at.x, at.y % 4 + 4 * b3) * t, Vector2i(t, t))).get_data() != tile0.get_data()
+			# build.py's copy of edge_block's hash (edge_hash) chose the cell (hash // blocks a multiple of TUFT_EVERY) and its block (hash %
+			# blocks): both are edge_block(cell, blocks * TUFT_EVERY) = the block drawn there, which fails if edge_block changes without a rebuild
+			var chosen: bool = VillageView.edge_block(cell, blocks * TUFT_EVERY) == at.y / 4
+			tufts_on_edges += 1 if straight and chosen else 0
+	check(scene_decor == 50 and not scribble, "the scene's decor has %d stamps, the cobble scribble not among them" % scene_decor)
+	check(tufts >= 8 and tufts_on_edges == tufts, "%d meadow tufts, %d of them on a straight edge of the block build.py chose there" % [tufts,
+		tufts_on_edges])
+	# Polish 3: the variant blocks' straight edges have other teeth, not block 0's moved across by up to 2 px (polish 2): in every set some
+	# line along such an edge holds 4 or more px of the far ground more or fewer than block 0's line (_edge_change)
+	for s2: String in VillageView.SETS:
+		var img3: Image = (load(VillageView.ART + "tiles/%s.png" % s2) as Texture2D).get_image()
+		check(_edge_change(img3) >= 4, "ground set %s: its variant edges change by %d px across (polish 2: 2)" % [s2, _edge_change(img3)])
+
+
+## The decor.png row where the meadow tufts' strips start (start-village build.py TUFT_ROW: the dev scene's atlas height).
+const TUFT_ROW: int = 312
+## One straight grass edge in this many gets a tuft (start-village build.py TUFT_EVERY).
+const TUFT_EVERY: int = 4
+
+
+## Polish 3: the most a straight edge line of a village ground set's variant blocks differs from block 0's, in px of the far ground across it:
+## per tile that differs between blocks (the straight edges), per line along the edge (its outer lines are pure ground: the far one's colours
+## not in the near one's count), lines 2..13.
+static func _edge_change(img: Image) -> int:
+	var t: int = Config.TILE
+	var blocks: int = img.get_height() / (4 * t)
+	var most: int = 0
+	for ty: int in 4:
+		for tx: int in 4:
+			var o: Vector2i = Vector2i(tx, ty) * t
+			var same: bool = true
+			for b: int in range(1, blocks):
+				same = same and img.get_region(Rect2i(o, Vector2i(t, t))).get_data() == img.get_region(Rect2i(o + Vector2i(0, 4 * t * b), Vector2i(t, t))).get_data()
+			if same:
+				continue
+			var rows_differ: int = 0
+			var cols_differ: int = 0
+			for k: int in t:
+				rows_differ += 1 if img.get_pixelv(o + Vector2i(k, 0)) != img.get_pixelv(o + Vector2i(k, t - 1)) else 0
+				cols_differ += 1 if img.get_pixelv(o + Vector2i(0, k)) != img.get_pixelv(o + Vector2i(t - 1, k)) else 0
+			var across: Vector2i = Vector2i(0, 1) if rows_differ >= cols_differ else Vector2i(1, 0)
+			var along: Vector2i = Vector2i(1, 1) - across
+			var near: Dictionary[Color, bool] = {}
+			var far: Dictionary[Color, bool] = {}
+			for a: int in t:
+				near[img.get_pixelv(o + along * a)] = true
+				far[img.get_pixelv(o + along * a + across * (t - 1))] = true
+			var counts: Array[PackedInt32Array] = []
+			for b2: int in blocks:
+				var line: PackedInt32Array = []
+				for a2: int in t:
+					var n: int = 0
+					for c: int in range(1, t - 1):
+						var px: Color = img.get_pixelv(o + Vector2i(0, 4 * t * b2) + along * a2 + across * c)
+						n += 1 if far.has(px) and not near.has(px) else 0
+					line.append(n)
+				counts.append(line)
+			for b4: int in range(1, blocks):
+				for a3: int in range(2, t - 2):
+					most = maxi(most, absi(counts[b4][a3] - counts[0][a3]))
+	return most
 
 
 ## Playtest start-12: a tree's crown turns see-through while this machine's player, or an awake heretic, stands behind it (the village's

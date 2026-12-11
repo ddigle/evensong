@@ -71,11 +71,22 @@ const GUTTER_BASE_PIXELS: Array[Vector2i] = [Vector2i(0, 4), Vector2i(1, 4)]
 const GUTTER_BASE: Color = Color8(0xc0, 0x6a, 0x2e)
 ## M10a: a flame's size in the mask (2 x 5 px at each Config.PRAYER_LAMP_FLAMES spot).
 const FLAME_SIZE: Vector2i = Vector2i(2, 5)
+## Polish 3 (art review 1211 #7, view only): the new set's tier-2 halo stands up to 30 px over the plinth, and on its start-village spot (the
+## plaza) it crossed the chapel's door. Its picture's rows above the plinth's back edge (HALO_ROWS: the ring and the back candles' tops;
+## fable-structures build.py HALO_ROWS) are drawn at HALO_OVER_ALPHA where a village piece drawn behind the altar (its feet north of the
+## altar's) is opaque, so the door shows through the ring; over open ground, and away from the village, the ring is whole. The back
+## candles (HALO_KEEP, their flames drawn unshaded over them) stay whole. PROVISIONAL alpha (by eye: the door reads through, the ring still shows).
+const HALO_ROWS: int = 32
+const HALO_KEEP: Array[Rect2i] = [Rect2i(4, 23, 5, 9), Rect2i(46, 23, 5, 9)]
+const HALO_OVER_ALPHA: float = 0.45
+const NO_VILLAGE: Vector2i = Vector2i(-1048576, -1048576)
 
 static var _unshaded: CanvasItemMaterial
 ## M12a: the flame masks by tier. 2-3: and picture set (key tier * 2 + 1 for the new set).
 static var _flame_images: Dictionary[int, Image] = {}
 static var _tier_flames: Dictionary[int, ImageTexture] = {}
+## Polish 3: the halo pictures made for a place (halo_over_village), by picture, top-left and feet line.
+static var _halo_pictures: Dictionary[String, Texture2D] = {}
 
 ## 2-3: the picture set this altar draws (ArtStyle.fable when it was made).
 var fable: bool = false
@@ -88,6 +99,8 @@ var lamp_flames: Node2D
 var looks: PackedInt32Array = PackedInt32Array()
 ## M12a: the tier its picture shows (set_tier).
 var tier: int = 0
+## Polish 3: the start village's cell (0, 0) on this map (setup; NO_VILLAGE: none), for the tier-2 halo over its pieces.
+var village_origin: Vector2i = NO_VILLAGE
 
 
 func _init() -> void:
@@ -116,18 +129,19 @@ func _init() -> void:
 	sprite.add_child(lamp_flames)
 
 
-## Places the altar on a footprint given in cells.
-func setup(footprint_cells: Rect2i) -> void:
+## Places the altar on a footprint given in cells. Polish 3: `p_village_origin`, the start village's cell (0, 0) on the map if it holds one.
+func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE) -> void:
 	footprint_px = Rect2i(footprint_cells.position * Config.TILE, footprint_cells.size * Config.TILE)
+	village_origin = p_village_origin
 	position = Vector2(footprint_px.position.x + footprint_px.size.x / 2.0, footprint_px.end.y)
 	sprite.position = Vector2(footprint_px.position + tier_shift(tier, fable)) - position
+	sprite.texture = picture()
 
 
 ## M12a: shows altar tier `t`'s picture (TIER_ART; beyond the last, the last).
 func set_tier(t: int) -> void:
 	tier = clampi(t, 0, TIER_ART.size() - 1)
-	var lit: Texture2D = tier_row(tier, fable)[0]
-	sprite.texture = lit
+	sprite.texture = picture()
 	flames.texture = tier_flame_texture(tier, fable)
 	if footprint_px.has_area():
 		sprite.position = Vector2(footprint_px.position + tier_shift(tier, fable)) - position
@@ -180,6 +194,52 @@ static func tier_flame_texture(t: int, p_fable: bool = ArtStyle.fable) -> ImageT
 ## Top-left of the art in world pixels (M12a: its tier's picture, TIER_ART's shift).
 func art_origin() -> Vector2i:
 	return footprint_px.position + tier_shift(tier, fable)
+
+
+## The lit picture the sprite shows: its tier's, and polish 3: the new set's tier 2 on a village map with its halo see-through over the village
+## pieces drawn behind it (halo_over_village).
+func picture() -> Texture2D:
+	var lit: Texture2D = tier_row(tier, fable)[0]
+	if lit != FABLE_LIT_UP2 or village_origin == NO_VILLAGE or not footprint_px.has_area():
+		return lit
+	var shift: Vector2i = village_origin * Config.TILE
+	return halo_over_village(lit, art_origin() - shift, footprint_px.end.y - shift.y)
+
+
+## Polish 3: picture `lit` (the tier-2 one) with the pixels of its rows above HALO_ROWS (but HALO_KEEP) at HALO_OVER_ALPHA where an opaque pixel of
+## a standing start-village piece (Village.Layout.sprites, not the flat bridge) whose feet are north of `feet` lies under them: `at` is the
+## picture's top-left and `feet` the altar's feet line, both in village px. `lit` itself when nothing is under the halo. Cached.
+static func halo_over_village(lit: Texture2D, at: Vector2i, feet: int) -> Texture2D:
+	var key: String = "%s|%s|%d" % [lit.resource_path, at, feet]
+	if _halo_pictures.has(key):
+		return _halo_pictures[key]
+	var img: Image = LightGen.to_rgba8(lit.get_image())
+	var halo: Rect2i = Rect2i(at, Vector2i(img.get_width(), HALO_ROWS))
+	var behind: Array[Array] = []  # [picture, its box in village px]
+	for e: Variant in Village.layout().sprites:
+		var p: Dictionary = e
+		if p.get("flat", false) == true or Village.num(p["y"]) + Village.num(p["foot"]) >= feet:
+			continue
+		var tex: Texture2D = load(VillageView.ART + "props/%s.png" % str(p["name"])) as Texture2D
+		var box: Rect2i = Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), Vector2i(tex.get_size()))
+		if box.intersects(halo):
+			behind.append([LightGen.to_rgba8(tex.get_image()), box])
+	var changed: bool = false
+	for y: int in HALO_ROWS:
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a == 0.0 or HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x, y))):
+				continue
+			var v: Vector2i = at + Vector2i(x, y)
+			for b: Array in behind:
+				var box2: Rect2i = b[1]
+				var piece: Image = b[0]
+				if box2.has_point(v) and piece.get_pixelv(v - box2.position).a >= 0.5:
+					img.set_pixel(x, y, Color(c, c.a * HALO_OVER_ALPHA))
+					changed = true
+					break
+	_halo_pictures[key] = ImageTexture.create_from_image(img) if changed else lit
+	return _halo_pictures[key]
 
 
 ## Tier 0's flame mask (2-3: of the current picture set).
