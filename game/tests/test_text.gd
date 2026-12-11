@@ -32,7 +32,26 @@ func run() -> Array[String]:
 	_check_hud()
 	await _check_main()
 	_check_request_hints()
+	_check_skill_keys()
 	return failures
+
+
+## playtest2 menus-5b: a rebound skill key shows its whole name (it was cut to three letters over the icon), right-aligned in the slot's
+## bottom-right corner on a 1 px dark plate inside the slot; cut only when it is wider than the slot's inside.
+func _check_skill_keys() -> void:
+	var o: Vector2i = Vector2i(100, 200)
+	var slot: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
+	for label: String in ["[", "Kp 1", "휠 클릭", "숫1", "Bracketleft", "Mouse Wheel Down"]:
+		var shown: String = Hud.skill_key_text(label)
+		var w: int = UiText.width(label)
+		if w <= Hud.SKILL_KEY_MAX_W:
+			check_eq(shown, label, "the key '%s' shown whole" % label)
+		else:
+			check(label.begins_with(shown) and UiText.width(shown) <= Hud.SKILL_KEY_MAX_W and shown.length() >= 1,
+				"the key '%s' (%d px) cut to the slot: '%s'" % [label, w, shown])
+		var plate: Rect2i = Hud.skill_key_plate(o, shown)
+		check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
+			and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
 
 
 ## `text` is finished Korean: some Hangul, no {name} left over, no id or English log word.
