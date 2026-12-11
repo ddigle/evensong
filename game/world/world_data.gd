@@ -159,6 +159,20 @@ var ash_centres: Array[Vector3i] = []
 ## 2-3 (offline; Arena keeps it): the corruption pools on this map now (x, y = the middle in px at feet level, z = the radius), so the purify
 ## rules see one under or beside the feet (Purify.pool_near). Gone after a few seconds: not in a layer, the content hash, a snapshot or a file.
 var pools: Array[Vector3] = []
+## Perf [7] (2026-12-11): what blocks each cell, one byte per cell (BLOCK_* bits), so Movement.is_blocked and Combat.blocks_line read
+## one byte instead of five or six calls. It is the rules' own answer (blocked_bits_at: placeable_blocks and Walls.blocks), worked out
+## for every cell the first time it is read (blocked_grid) and kept by set_value: a WALL write redoes its cell and the one below (the
+## face rule), a PLACEABLE write its cell. The boss's pillars (blockers) are not in it: the readers ask them live. Not in a layer, the
+## content hash, a snapshot or a file; a snapshot decodes into a new WorldData, which works it out when first read. Code that writes a
+## layer array without set_value calls layers_changed() after.
+var _blocked: PackedByteArray = PackedByteArray()
+var _blocked_ok: bool = false
+
+## BLOCK_WALK: Movement.is_blocked without the blockers (a blocking placeable, a wall or its face). BLOCK_LINE: Combat.blocks_line
+## without them (BLOCK_WALK, but not the village's stream). BLOCK_WATER: the stream (a line passes it whatever stands there).
+const BLOCK_WALK: int = 1
+const BLOCK_LINE: int = 2
+const BLOCK_WATER: int = 4
 
 
 ## 2-3 (● R75): whether the second entrance's seal is broken: the altar's tier is at least Config.ENTRANCE2_TIER.
@@ -259,7 +273,69 @@ func set_value(layer: int, c: Vector2i, value: int) -> bool:
 	if layers[layer][i] == value:
 		return false
 	layers[layer][i] = value
+	if _blocked_ok and (layer == Layer.WALL or layer == Layer.PLACEABLE):
+		_blocked[i] = blocked_bits_at(c)
+		if layer == Layer.WALL and c.y + 1 < size.y:
+			_blocked[i + size.x] = blocked_bits_at(Vector2i(c.x, c.y + 1))  # its face, or no longer one
 	return true
+
+
+## Perf [7]: the blocked byte of every cell, row by row (BLOCK_* bits; worked out now if a write left it stale). Read it, never write it.
+func blocked_grid() -> PackedByteArray:
+	if not _blocked_ok:
+		_build_blocked()
+	return _blocked
+
+
+## Perf [7]: a layer array was written without set_value (a whole layer swapped, a fill): the blocked bytes are worked out again when next read.
+func layers_changed() -> void:
+	_blocked_ok = false
+
+
+## Perf [7]: the BLOCK_* bits of cell `c` (inside the map) by the rules themselves.
+func blocked_bits_at(c: Vector2i) -> int:
+	var p: int = get_value(Layer.PLACEABLE, c)
+	var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
+	if placeable_blocks(p) or Walls.blocks(self, c):
+		bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
+	return bits
+
+
+## Perf [7]: the BLOCK_* bits a PLACEABLE value gives by itself, by value (0..255; placeable_blocks, the stream).
+static var _place_bits: PackedByteArray = PackedByteArray()
+
+
+## blocked_bits_at for every cell, straight from the two layers' bytes (the same rules: a placeable by _place_bits, else Walls.blocks:
+## a wall that is not an open door, or a face, the tile below one; a whole map at once costs a few ms, not a call per rule per cell).
+func _build_blocked() -> void:
+	if _place_bits.is_empty():
+		_place_bits.resize(256)
+		for p: int in 256:
+			var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
+			if placeable_blocks(p):
+				bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
+			_place_bits[p] = bits
+	var n: int = size.x * size.y
+	var walls: PackedByteArray = layers[Layer.WALL]
+	var places: PackedByteArray = layers[Layer.PLACEABLE]
+	var table: PackedByteArray = _place_bits
+	_blocked.resize(n)
+	for i: int in n:
+		var bits: int = table[places[i]]
+		if (bits & BLOCK_WALK) == 0:
+			var k: int = walls[i] & Walls.KIND_MASK
+			var walled: bool
+			if k >= Walls.KIND_ROCK and k <= Walls.KIND_DOOR_OPEN:
+				walled = k != Walls.KIND_DOOR_OPEN
+			elif i >= size.x:
+				var above: int = walls[i - size.x] & Walls.KIND_MASK
+				walled = above >= Walls.KIND_ROCK and above < Walls.KIND_DOOR_OPEN
+			else:
+				walled = false
+			if walled:
+				bits |= BLOCK_WALK | BLOCK_LINE  # not the stream: the stream blocks by itself (its bits have BLOCK_WALK)
+		_blocked[i] = bits
+	_blocked_ok = true
 
 
 ## Floor terrain at vertex v (= world cell v).
