@@ -828,6 +828,10 @@ static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
 	return h
 
 
+## The knife heretic's eye colour in its f01 sheets (RGB): two px from the south, one from the east, none from the north.
+const KNIFE_EYE: int = 0x8a5fb0
+
+
 ## 2-3 (ArtStyle.fable): the new set draws each kind from its f01 sheets (HereticArt, heretics_f01.json) with the sim's phases on the
 ## sheet's columns; the old set keeps its pictures; the rules are the same with either.
 func _check_fable_view() -> void:
@@ -934,6 +938,23 @@ func _check_fable_view() -> void:
 			sim.state_ticks = 0
 			hv.show_sim(sim)
 			check(not hv.glow.visible, "night-3: and nothing of it glows at rest (%s)" % k)
+	# Art pass 12-11: the knife's wind-up (columns 1-2 = the held column with its arm and blade lowered) moves only the arm and blade:
+	# every column keeps the eyes of its walk frame (column 0), plain and elite (moving the hood too covered the south eyes).
+	var knife: Dictionary = HereticArt.anim_row(HereticSim.KNIFE, "attack")
+	var kc: int = HereticArt.num(knife, "cell")
+	for is_elite: bool in [false, true]:
+		var sheet: Image = HereticArt.texture(HereticArt.file_of(knife, is_elite)).get_image()
+		for row: int in 3:
+			var eyes: Array[int] = []
+			for col: int in HereticArt.num(knife, "columns"):
+				var n: int = 0
+				for y: int in range(row * kc, row * kc + kc):
+					for x: int in range(col * kc, col * kc + kc):
+						var c: Color = sheet.get_pixel(x, y)
+						if c.a > 0.5 and c.to_rgba32() >> 8 == KNIFE_EYE:
+							n += 1
+				eyes.append(n)
+			check(eyes.count(eyes[0]) == eyes.size(), "knife attack%s row %d: every column has the walk frame's eyes %s" % [" elite" if is_elite else "", row, eyes])
 	ArtStyle.fable = false
 	priest.shield = 5
 	pr.show_sim(priest)

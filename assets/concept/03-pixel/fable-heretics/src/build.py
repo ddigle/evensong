@@ -336,14 +336,21 @@ def v3_cells(kind, cfg, src, face, walk_first):
 
 
 def lowered(rest, held, dy):
-    """The held frame with what it raised out of the body (its pixels outside the rest picture's figure: arm and blade) moved
-    down dy px: an in-between on the way up that keeps the same blade on the same side."""
+    """The held frame with what it raised out of the body moved down dy px: an in-between on the way up that keeps the same
+    blade on the same side. Raised = its pixels outside the rest picture's figure, in the pieces that reach past the rest
+    figure's sides (arm and blade). The held hood sits 2 px over the rest one, so its edge is outside the rest figure too, but
+    it stays: moved with the blade it covered the south eyes (review of #181)."""
     out, rp, hp = held.copy(), rest.load(), held.load()
     op = out.load()
     w, h = held.size
-    top, bottom = rest.getbbox()[1], rest.getbbox()[3]
+    left, top, right, bottom = rest.getbbox()
     waist = (top + bottom) // 2  # the feet and hem below it stay where they are
-    moved = [(x, y, hp[x, y]) for y in range(waist) for x in range(w) if hp[x, y][3] >= 128 and rp[x, y][3] < 128]
+    raised = Image.new("RGBA", held.size)
+    for y in range(waist):
+        for x in range(w):
+            if hp[x, y][3] >= 128 and rp[x, y][3] < 128:
+                raised.putpixel((x, y), hp[x, y])
+    moved = [(x, y, hp[x, y]) for isl in islands(raised) if any(not left <= x < right for x, _ in isl) for x, y in isl]
     for x, y, _ in moved:
         op[x, y] = (0, 0, 0, 0)
     for x, y, c in moved:
