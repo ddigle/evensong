@@ -4,6 +4,8 @@ extends "res://tests/base_test.gd"
 ## the character file's "colors" kept and an unknown one fitted), the start menu (its rows, a bad name refused, a new character and world
 ## into the save flags, which a Main opens: class, colours, seed; written on quit and listed back; 지우기 twice), and the pause menu
 ## (offline it stops the tree, Esc and 계속하기 go on, 저장하고 첫 화면으로 while down).
+## Playtest 12-11 (p2-menus): a click on the panel's own buttons while a key is picked, the short key names, one 정말? at a time, the class
+## line's key, 뒤로 keeping a character not saved yet, the pause menu's word while down.
 ## 2-4: 같이 하기: the addresses (what is typed, this machine's ranked, the last ones kept), every reason a session ends with in Korean (real
 ## refusal payloads), the timeout, the room and address screens and their flags, coming back to them after a failed start, the host's
 ## question. tests/test_net_menu.gd plays it in real processes.
@@ -18,7 +20,7 @@ func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_menu_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_flags()
-	_check_settings()
+	await _check_settings()
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
@@ -86,6 +88,49 @@ func _check_settings() -> void:
 	m4.pressed = true
 	check(panel.take(SettingsPanel.picked_event(m4)), "a mouse button taken")
 	check_eq(GameSettings.action_label(&"dash"), "마우스 8", "dash on the side button")
+	# Playtest 12-11 (p2-menus-2): while a key is picked, a click on one of the panel's own buttons is that button's (닫기 closes) and the
+	# pick is off, as with Esc; a click on the waiting key button itself is the new key.
+	await await_frames(2)  # the rows placed
+	var closes: Array[int] = [0]
+	panel.closed.connect(func() -> void: closes[0] += 1)
+	panel._pick(&"move_up")
+	_click(panel.find_child("Close", true, false) as Control)
+	check(panel._waiting.is_empty() and closes[0] == 1, "a click on 닫기 while picking: no pick, the panel closes")
+	check(GameSettings.label(back.event_for(&"move_up")) == "W" and GameSettings.label(back.event_for(&"use_item")) == "좌클릭",
+		"and 위로 keeps W, 쓰기·공격 its left click")
+	panel._pick(&"move_up")
+	_click(panel._rows[&"move_up"])
+	check(panel._waiting.is_empty() and GameSettings.label(back.event_for(&"move_up")) == "좌클릭",
+		"a click on the waiting key button itself: the new key")
+	# Playtest 12-11 (p2-menus-5a): short names where the engine's are long English words; the keys the playtest picked keep the panel at
+	# its width, and every such key fits its button.
+	var picks: Array[Array] = [[&"skill_1", KEY_KP_1, "숫1"], [&"skill_2", KEY_BRACKETLEFT, "["], [&"toggle_inventory", KEY_CAPSLOCK, "Caps"]]
+	for row: Array in picks:
+		var action: StringName = row[0]
+		var code: Key = row[1]
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = code
+		back.bind(action, k)
+		check_eq(GameSettings.label(back.event_for(action)), str(row[2]), "%s reads %s" % [OS.get_keycode_string(code), row[2]])
+	var mid: InputEventMouseButton = InputEventMouseButton.new()
+	mid.button_index = MOUSE_BUTTON_MIDDLE
+	back.bind(&"hotbar_swap", mid)
+	check_eq(GameSettings.label(back.event_for(&"hotbar_swap")), "휠", "the wheel click reads 휠")
+	panel._refresh()
+	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "with them the panel keeps its width (%s)" % panel.get_combined_minimum_size())
+	var misfits: PackedStringArray = []
+	for code: Key in [KEY_APOSTROPHE, KEY_SEMICOLON, KEY_BRACKETLEFT, KEY_BACKSLASH, KEY_BRACKETRIGHT, KEY_QUOTELEFT, KEY_KP_0, KEY_KP_MULTIPLY,
+			KEY_KP_DIVIDE, KEY_KP_SUBTRACT, KEY_KP_PERIOD, KEY_KP_ADD, KEY_KP_ENTER, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_BACKSPACE,
+			KEY_PAGEUP, KEY_PAGEDOWN, KEY_INSERT, KEY_DELETE, KEY_ENTER, KEY_SHIFT, KEY_META]:
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = code
+		back.bind(&"skill_1", k)
+		panel._refresh()
+		if panel._rows[&"skill_1"].get_combined_minimum_size().x > SettingsPanel.KEY_WIDTH:
+			misfits.append(GameSettings.label(k))
+	check(misfits.is_empty(), "every long-named key fits its button: %s" % ", ".join(misfits))
+	back.reset_keys()
+	back.apply()
 	# One key, one action: the Left arrow picked for interact leaves move_left; the defaults give it back.
 	var left: InputEventKey = InputEventKey.new()
 	left.physical_keycode = KEY_LEFT
@@ -120,6 +165,18 @@ func _check_settings() -> void:
 	back.apply()
 	check(not ArtStyle.fable, "and back")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
+
+
+## A left click (pressed and let go) pushed into the window at the middle of `c`, as tests/fixtures/menu_driver.gd clicks.
+func _click(c: Control) -> void:
+	var at: Vector2 = c.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at
+		e.global_position = at
+		tree.root.push_input(e, true)
 
 
 func _check_colors() -> void:
@@ -176,6 +233,15 @@ func _check_title_and_start() -> void:
 		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
 		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Playtest 12-11 (p2-menus-6): the paladin's line says the key picked in 설정 after the screen was built.
+	var g_key: InputEventKey = InputEventKey.new()
+	g_key.physical_keycode = KEY_G
+	var rebound: GameSettings = GameSettings.new()
+	rebound.bind(&"interact", g_key)
+	rebound.apply()
+	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	check(t._class_only.text.begins_with("G 키로"), "새 캐릭터 after interact went to G: %s" % t._class_only.text)
+	GameSettings.new().apply()  # the project's keys again
 	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
@@ -194,6 +260,20 @@ func _check_title_and_start() -> void:
 	check(t._preview.body.material != null, "the preview shows the colours")
 	check(t.create_character(), "a new character")
 	check_eq(t.screen, TitleMenu.Screen.MODE, "on to alone, a room or a friend's room (2-4)")
+	# Playtest 12-11 (p2-menus-3): 뒤로 (the button, or Esc) while the new character has no file yet: 새 캐릭터 as it was made, not a list
+	# without it.
+	var esc_back: InputEventAction = InputEventAction.new()
+	esc_back.action = &"ui_cancel"
+	esc_back.pressed = true
+	for how: String in ["뒤로", "Esc"]:
+		if how == "Esc":
+			t._unhandled_input(esc_back)
+		else:
+			_button_in(t._screens[TitleMenu.Screen.MODE], "뒤로").pressed.emit()
+		check(t.screen == TitleMenu.Screen.NEW_CHARACTER and t._char_name.text == "anna" and t.new_class == "archer"
+			and t._class_buttons["archer"].button_pressed and t._hair_label.text == BodyColors.hair_name(2),
+			"%s before its first world: 새 캐릭터 with anna, the archer and her colours (%s)" % [how, t._char_name.text])
+		check(t.create_character() and t.screen == TitleMenu.Screen.MODE, "and 만들기 again")
 	t.pick_mode(false)
 	check_eq(t.screen, TitleMenu.Screen.WORLDS, "혼자 하기: on to the worlds")
 	t.show_screen(TitleMenu.Screen.NEW_WORLD)
@@ -231,6 +311,9 @@ func _check_title_and_start() -> void:
 	t.picked_character = "anna"
 	var again: CliOptions = t.start_flags("w1", 99)
 	check(again.class_id.is_empty() and again.hair == 0 and not again.seed_given, "a saved one's flags give only the names")
+	t.show_screen(TitleMenu.Screen.MODE)
+	_button_in(t._screens[TitleMenu.Screen.MODE], "뒤로").pressed.emit()
+	check_eq(t.screen, TitleMenu.Screen.CHARACTERS, "a saved one's 뒤로: the list")
 	# 지우기 of a world whose last save is not in place yet (something stands where its backup goes, as when another program holds it): nothing
 	# goes and the list says why; the way free, the character of that save is the new one before the world goes.
 	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
@@ -247,6 +330,22 @@ func _check_title_and_start() -> void:
 	_press_delete(t._world_list)
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
 	check_eq(CharacterSave.load_from(t.store.character_path("anna")).character.hair, 3, "and its character is the last save's")
+	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
+	SaveWorldTest._write(t.store.character_path("zed"), CharacterSave.encode(saved.character))
+	t.show_screen(TitleMenu.Screen.CHARACTERS)
+	await await_frames(2)
+	var del_a: Button = t._char_list.get_child(0).get_child(1) as Button
+	var del_z: Button = t._char_list.get_child(1).get_child(1) as Button
+	var wide: float = del_z.size.x
+	del_z.pressed.emit()
+	del_a.pressed.emit()
+	await await_frames(2)
+	check(del_a.text == "정말?" and del_z.text == "지우기", "arming anna's 지우기 puts zed's back: one 정말?")
+	check_eq(del_a.size.x, wide, "the armed 지우기 keeps its width")
+	del_z.pressed.emit()
+	check(SaveStore.exists(t.store.character_path("zed")) and del_a.text == "지우기", "zed's 지우기 after that only asks")
+	del_z.pressed.emit()
+	check(not SaveStore.exists(t.store.character_path("zed")), "and the next press removes zed")
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer
@@ -255,6 +354,14 @@ func _check_title_and_start() -> void:
 	check(SaveStore.exists(t.store.character_path("anna")), "the first 지우기 only asks")
 	del.pressed.emit()
 	check(not SaveStore.exists(t.store.character_path("anna")), "the second removes the file and its backup")
+
+
+## The first button under `root` that says `text`.
+static func _button_in(root: Node, text: String) -> Button:
+	for n: Node in root.find_children("*", "Button", true, false):
+		if (n as Button).text == text:
+			return n as Button
+	return null
 
 
 ## 지우기 pressed twice in the first row of `list`.
@@ -279,6 +386,7 @@ func _check_pause() -> void:
 	main.pause_menu._unhandled_input(esc)
 	check(not main.pause_menu.is_open() and not main.get_tree().paused, "Esc again: it goes on")
 	main.pause_menu.open()
+	check(not main.pause_menu._note.visible, "standing: no word about leaving")
 	var to_title: Button = main.pause_menu.find_child("ToTitle", true, false) as Button
 	to_title.mouse_entered.emit()
 	check(to_title.has_focus(), "the button under the mouse takes the focus: one button lit")
@@ -348,6 +456,9 @@ func _check_to_title() -> void:
 	check_eq(main.player.vitals.life, Vitals.Life.DOWN, "setup: the player is down")
 	main.pause_menu.open()
 	check(main.pause_menu._to_title.visible and tree.paused, "a game from the menu: the button is there, the game stopped")
+	# Playtest 12-11 (p2-menus-1a): down in a world a file keeps, the menu says that leaving now is a death.
+	check(main.pause_menu._note.visible and main.pause_menu._note.text.replace("\n", " ").begins_with("지금 나가면 죽은 것으로"),
+		"down: the menu says leaving now is a death (%s)" % main.pause_menu._note.text.replace("\n", " "))
 	main.pause_menu._to_title.pressed.emit()
 	await await_frames(3)
 	var title: TitleMenu = tree.current_scene as TitleMenu

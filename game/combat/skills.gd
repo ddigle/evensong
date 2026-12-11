@@ -74,6 +74,8 @@ const WHY_NO_ARENA: String = "no arena"
 const WHY_BROKEN: String = "broken"
 ## M10a: the player prays at the altar (Player.prayer_role: its move keys are answers, nothing else starts; README "M10a F").
 const WHY_PRAYING: String = "praying"
+## playtest2 dungeon2-q5: a blow cut the skill's action before its impact (Player.take_hit; nothing was spent): said on the skill line.
+const WHY_CUT: String = "cut by a blow"
 
 
 ## The skill in slot `slot` of class `class_id` (Config.SKILL_KITS; the weapon slot: the held class weapon's,

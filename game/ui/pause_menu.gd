@@ -164,6 +164,9 @@ func open() -> void:
 	_addresses.visible = main.net.is_host()
 	if main.net.is_host():
 		_addresses.fill(RoomAddress.local_rows(), main.net.options.port)
+	if _leaving_dies():
+		_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
+		_note.visible = true
 	refresh_room()
 	if not main._in_session():
 		get_tree().paused = true
@@ -171,6 +174,16 @@ func open() -> void:
 		main.player.ui_locked = true
 		_locked_here = true
 	_resume.grab_focus()
+
+
+## Playtest 12-11 (p2-menus-1a): whether leaving now (저장하고 끝내기, 첫 화면으로, 방 나가기) is a death: the player is down and
+## Config.LEAVE_WHILE_DOWN_DIES holds where it leaves from (Main.die_if_down offline in a world a file keeps; SessionHost.die_on_leave for
+## the host's own player and for a client's LEAVE). Said when the menu opens.
+func _leaving_dies() -> bool:
+	var p: Player = main.player
+	if not Config.LEAVE_WHILE_DOWN_DIES or p == null or not is_instance_valid(p) or p.vitals.life != Vitals.Life.DOWN:
+		return false
+	return main._in_session() or not main.world_name.is_empty()
 
 
 ## Playtest together-7: who is in the room, one line each in slot order (NamesKo.room_line), as session `s` has them.

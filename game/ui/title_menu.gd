@@ -89,6 +89,8 @@ var _outfit_label: Label
 var _preview: Character
 var _settings_panel: SettingsPanel
 var _armed_delete: String = ""
+## Playtest 12-11 (p2-menus-4): the 지우기 that asks now (one at a time).
+var _armed_button: Button = null
 var _mode_title: Label
 var _new_world_go: Button
 var _room_title: Label
@@ -250,7 +252,7 @@ func _build_mode() -> Control:
 	box.add_child(MenuTheme.button("혼자 하기", pick_mode.bind(false)))
 	box.add_child(MenuTheme.button("방 열기 (친구가 들어옴)", pick_mode.bind(true)))
 	box.add_child(MenuTheme.button("들어가기 (친구의 방)", show_screen.bind(Screen.JOIN)))
-	box.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.CHARACTERS)))
+	box.add_child(MenuTheme.button("뒤로", _mode_back))
 	return box.get_parent().get_parent() as Control
 
 
@@ -415,6 +417,7 @@ func _build_new_world() -> Control:
 func show_screen(s: Screen) -> void:
 	screen = s
 	_armed_delete = ""
+	_armed_button = null
 	for k: Screen in _screens:
 		_screens[k].visible = k == s
 	match s:
@@ -436,7 +439,9 @@ func show_screen(s: Screen) -> void:
 			_char_name.text = ""
 			_char_error.text = ""
 			_char_name.grab_focus.call_deferred()
-			_show_colors()  # 2-3: the picture set may have changed in the settings since the screen was built
+			# 2-3: the picture set (the colours' names), playtest 12-11 (p2-menus-6): the keys (the class's line) may have changed in the
+			# settings since the screen was built.
+			set_new_class(new_class)
 		Screen.NEW_WORLD:
 			_world_name.text = ""
 			_world_seed.text = ""
@@ -571,13 +576,19 @@ func _save_row(row: Array, on_pick: Callable, on_delete: Callable) -> HBoxContai
 	return h
 
 
-## 지우기 twice: the first press asks, the second removes.
+## 지우기 twice: the first press asks, the second removes. Playtest 12-11 (p2-menus-4): asking in one row puts the row that asked before back
+## to 지우기, and the button keeps its width while it asks (the row does not jump).
 func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 	if _armed_delete == save_name:
 		_armed_delete = ""
+		_armed_button = null
 		on_delete.call()
 		return
+	if _armed_button != null and is_instance_valid(_armed_button):
+		_armed_button.text = "지우기"
 	_armed_delete = save_name
+	_armed_button = b
+	b.custom_minimum_size.x = maxf(b.custom_minimum_size.x, b.size.x)
 	b.text = "정말?"
 
 
@@ -621,6 +632,17 @@ func pick_world(world: String, world_seed: int = 0) -> void:
 	room_world = world
 	room_seed = world_seed
 	show_screen(Screen.ROOM)
+
+
+## 뒤로 (or Esc) from 어떻게 할까요?: the list. Playtest 12-11 (p2-menus-3): a character made just now has no file until its first world starts
+## (create_character), so it goes back to 새 캐릭터 as it was made (name, class, colours), not to a list without it.
+func _mode_back() -> void:
+	if SaveStore.exists(store.character_path(picked_character)):
+		show_screen(Screen.CHARACTERS)
+		return
+	show_screen(Screen.NEW_CHARACTER)
+	_char_name.text = picked_character
+	_char_name.caret_column = _char_name.text.length()
 
 
 func _other_character() -> void:
@@ -754,8 +776,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	match screen:
 		Screen.CHARACTERS:
 			show_screen(Screen.MAIN)
-		Screen.NEW_CHARACTER, Screen.MODE:
+		Screen.NEW_CHARACTER:
 			show_screen(Screen.CHARACTERS)
+		Screen.MODE:
+			_mode_back()
 		Screen.WORLDS, Screen.JOIN:
 			show_screen(Screen.MODE)
 		Screen.NEW_WORLD, Screen.ROOM:

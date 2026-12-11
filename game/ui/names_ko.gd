@@ -54,9 +54,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
-	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다."],
-	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요."],
-	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
+	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
+	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에서는 {cost}개가 듭니다."],
+	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
@@ -81,7 +81,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
 	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
 	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "바닥에 놓습니다. 누구나 씁니다. 상급은 {herbalist}만 만듭니다."],
-	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 문, 모루를 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
+	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
 	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "바닥에 놓습니다. 누구나 씁니다."],
 	&"relic_bench": ["곁에서 {tab}: 성유물로 제단을 올립니다. 횃불도 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
 	&"storage_chest": ["모두가 함께 쓰는 {chest}칸 창고입니다.", "제단 빛 안에만 놓습니다. {f} 키로 엽니다."],
@@ -92,7 +92,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"seed_buff": ["갈아 둔 밭에 심고 물을 주면 기운 약초가 됩니다.", "누구나 심습니다."],
 	&"seed_poison": ["갈아 둔 밭에 심고 물을 주면 독초가 됩니다.", "{herbalist}만 심습니다."],
 	&"holy_water": ["뿌린 곳 둘레 {holy}칸의 오염을 씻습니다.", "누구나 씁니다. 상인이 팝니다."],
-	&"money": ["상인과 주고받는 돈입니다.", "모은 것을 상인에게 팔아 법니다."],
+	&"money": ["상인과 주고받는 돈입니다.", "모은 것을 상인에게 팔아 법니다. 은 장비 재료가 아닙니다."],
 	&"hide_fine": ["상하지 않은 가죽입니다.", "{archer}의 사냥에서만 나옵니다."],
 	&"hide_worn": ["흠집이 난 가죽입니다.", "{archer} 말고 다른 직업이 사냥하면 나옵니다. 상인도 조금 팝니다."],
 	&"meat": ["먹으면 체력이 {meat} 찹니다.", "사냥에서 나옵니다. 상인도 조금 팝니다."],
@@ -306,10 +306,23 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade)
 
 
-## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together.
+## The plain stones every stone recipe takes (Config.STONES), short: "돌·조약돌·납작돌" (playtest2 dungeon1-4: the anvil card's stone line ran
+## into the frame; start-2: the first goal's line says the same words).
+static func stones() -> String:
+	var names: PackedStringArray = []
+	for id: StringName in Config.STONES:
+		names.append(item(id))
+	return "·".join(names)
+
+
+## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together. The plain
+## stones: stones().
 static func ingredient(i: Crafting.Ingredient) -> String:
 	var text: String = ""
-	for id: StringName in i.items():
+	var ids: Array[StringName] = i.items()
+	if ids.size() == Config.STONES.size() and ids.all(func(id: StringName) -> bool: return Config.STONES.has(id)):
+		return stones()
+	for id: StringName in ids:
 		if not text.is_empty():
 			text += ("이나 " if _ends_closed(text) else "나 ")
 		text += item(id, maxi(i.grade, 0))
@@ -367,12 +380,19 @@ const DEAD: String = "제단에서 깨어나기까지"
 
 # --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
-const NEXT_STONES: String = "마을 밖 들에서 돌 줍기 · {have}/{need}"
-const NEXT_STONES_OPEN: String = "들에서 돌 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
+## playtest2 start-2: the stones that count named (Config.STONES: the mossy and the mouldy ones do not).
+const NEXT_STONES: String = "마을 밖 들에서 돌·조약돌·납작돌 줍기 · {have}/{need}"
+const NEXT_STONES_OPEN: String = "들에서 돌·조약돌·납작돌 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
 const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 땅을 클릭해 놓기"
+## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
+## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
+const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광부나 상인에게서"
+const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
+const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
+const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
@@ -443,9 +463,21 @@ static func rare_zone() -> String:
 	return RARE_ZONE.format(CLASSES)
 
 
+## playtest2 base-6: the prompt beside a station: what Tab opens, by the station's name (its icon item's: Crafting.station_icon).
+const STATION_PROMPT: String = "제작 · %s"
+
+
+static func station_prompt(kind: StringName) -> String:
+	return STATION_PROMPT % item(Crafting.station_icon(kind))
+
+
 ## The next step's words with the facts they name.
 static func next_step(text: String, have: int = 0, need: int = 0) -> String:
 	return text.format({"have": have, "need": need})
+
+
+static func next_anvil(have: int, need: int) -> String:
+	return next_step(NEXT_ANVIL, have, need)
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
@@ -490,6 +522,9 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
 }
 const RELIC_USE: String = "성물 제작대에서 씁니다"
+## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
+## line would run over the effects' words).
+const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
@@ -571,6 +606,7 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
+	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음",
 	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
@@ -642,6 +678,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "철거할 것이 없습니다",
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
+	Building.WHY_SELF_FACE: "벽·문 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
 	# Hunting and the snare.
 	Capture.WHY_NO_SNARE: "올가미가 없습니다", Capture.WHY_PREY: "흔한 짐승에게는 쓰지 않습니다 · 그냥 사냥하세요",
 	Capture.WHY_HEALTHY: "아직 기운이 넘칩니다 · 체력을 {cap}% 아래로", Capture.WHY_GONE: "생물이 달아났습니다",
@@ -660,8 +697,12 @@ const REFUSALS: Dictionary[String, String] = {
 	Farming.WHY_NOT_RIPE: "아직 덜 자랐습니다", Farming.WHY_WITHERED: "시들었습니다 · 제단 빛과 오염을 살피세요",
 	# Digging, chopping, purifying, drinking.
 	Mining.WHY_NO_WALL: "캘 벽이 없습니다", Mining.WHY_TOO_HARD: "너무 단단합니다 · {miner}만 캡니다",
+	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
 	Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
 	Purify.WHY_NOTHING: "정화할 오염이 없습니다", Purify.WHY_NOT_HOLY: "성수가 아닙니다", Purify.WHY_GONE: "성수가 없습니다",
+	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
+	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",
+	Purify.WHY_CLEARED: "그새 오염이 사라졌습니다",  # playtest2 dungeon2-q2
 	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
 	Potions.WHY_GONE: "물약이 없습니다",
 	# The merchant and the storage chest.
@@ -812,7 +853,7 @@ const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세�
 ## before it, the saint's relic's upgrade says where the relic comes from (the corrupted dungeon's boss, BossFight.setup_saint), under the
 ## relic's own line (one card row: tests/test_text.gd).
 const UPGRADE_DONE: String = "다 올렸습니다"
-const SAINT_RELIC_FROM: String = "타락한 던전의 보스가 남깁니다"
+const SAINT_RELIC_FROM: String = "타락한 던전 보스가 남깁니다"
 ## A made upgrade's card while the altar may go higher: the relic of the next (the tier-2 row shows only once that relic was seen).
 const UPGRADE_NEXT: String = "다음은 %s"
 

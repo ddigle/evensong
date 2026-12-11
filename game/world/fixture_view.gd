@@ -244,6 +244,8 @@ var _me: Player = null
 var _awake: Array[Heretic] = []
 var _scan_in: int = 0
 static var _tree_boxes: Dictionary[Texture2D, Rect2i] = {}
+## Playtest p2-menus-7: the dungeon entrances' nodes (the arch with its steps and seal, both entrances), faded the trees' way.
+var _arches: Array[Node2D] = []
 
 
 func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D) -> void:
@@ -286,6 +288,7 @@ func clear() -> void:
 	_glints.clear()
 	_shakes.clear()
 	_faded.clear()
+	_arches.clear()
 	_me = null
 	_awake.clear()
 	chest_open = Rect2i()
@@ -483,6 +486,7 @@ func fade_trees() -> void:
 		if is_instance_valid(h) and h.visible and (h.anim == HereticSim.Anim.WALK or h.anim == HereticSim.Anim.ATTACK
 				or h.anim == HereticSim.Anim.HURT):
 			feet.append(h.position)
+	_fade_arches(feet)
 	var behind: Dictionary[Vector2i, bool] = {}
 	for f: Vector2 in feet:
 		for c: Vector2i in trees_hiding(data, f):
@@ -497,6 +501,23 @@ func fade_trees() -> void:
 		VillageView.fade(sprite, behind.has(c))
 		if sprite.modulate.a >= 1.0:
 			_faded.erase(c)
+
+
+## Playtest p2-menus-7: one tick of the entrances' fade, the trees' rule (VillageView.covers) on the arch picture's opaque box, its foot the
+## footprint's bottom edge (the row above is walkable and the 48 px arch hid whoever stood there).
+func _fade_arches(feet: Array[Vector2]) -> void:
+	for i: int in range(_arches.size() - 1, -1, -1):
+		var n: Node2D = _arches[i]
+		if not is_instance_valid(n) or n.is_queued_for_deletion():
+			_arches.remove_at(i)  # the second entrance redrawn (refresh_entrance2)
+			continue
+		var arch: Sprite2D = n.get_node(^"Arch") as Sprite2D
+		var box: Rect2i = tree_box(arch.texture)
+		var drawn: Rect2 = Rect2(n.position + arch.position + Vector2(box.position), Vector2(box.size))
+		var behind: bool = false
+		for f: Vector2 in feet:
+			behind = behind or VillageView.covers(drawn, n.position.y, f, 0.0)
+		VillageView.fade(n, behind)
 
 
 ## This machine's player (`controls`) and the heretics among the entities.
@@ -688,6 +709,7 @@ const FABLE_DEBRIS_AT: Vector2i = Vector2i(24, -12)
 func _add_entrance(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Entrance", foot)
+	_arches.append(n)  # playtest p2-menus-7
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	if ArtStyle.fable:
 		_sprite(n, FABLE_ENTRANCE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
@@ -746,6 +768,7 @@ func _add_entrance2(rect: Rect2i, open: bool) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Entrance2Open" if open else "Entrance2Sealed", foot)
 	n.set_meta(&"entrance2_rect", rect)
+	_arches.append(n)  # playtest p2-menus-7
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	var arch: Sprite2D = _sprite(n, entrance2_texture(open), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 	arch.name = &"Arch"

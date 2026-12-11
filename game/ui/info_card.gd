@@ -78,9 +78,18 @@ static func height_of(c: Content, n: int) -> int:
 	return 2 * PAD + (HEADER if not c.title.is_empty() else 0) + n * UiText.LINE
 
 
+## The width a row's text may take: the card's inside less the 1 px rim UiText.draw puts past width() (playtest2 dungeon1-4: a line as wide
+## as the inside touched the frame).
+const RIM: int = 1
+
+
+static func row_width() -> int:
+	return WIDTH - 2 * PAD - RIM
+
+
 ## The rows of `c` as drawn: each an Array of [x, text, colour].
 static func rows_of(c: Content) -> Array[Array]:
-	var inside: int = WIDTH - 2 * PAD
+	var inside: int = row_width()
 	var out: Array[Array] = []
 	for block: Array in c.blocks:
 		if block.size() == 1:
@@ -98,6 +107,12 @@ static func rows_of(c: Content) -> Array[Array]:
 				out.append(flowed)
 				flowed = []
 				x = 0
+			if x == 0 and UiText.width(text) > inside:
+				# A segment wider than a whole row on its own (a long ingredient): its rows but the last stand alone, the last flows on.
+				var parts: PackedStringArray = UiText.wrap(text, inside)
+				for i: int in parts.size() - 1:
+					out.append([[0, parts[i], color]])
+				text = parts[parts.size() - 1]
 			flowed.append([x, text, color])
 			x += UiText.width(text) + SEGMENT_GAP
 		if not flowed.is_empty():

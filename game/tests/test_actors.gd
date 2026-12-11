@@ -242,6 +242,8 @@ func run() -> Array[String]:
 	_check_draw_smoothing()
 	_check_facing()
 	_check_spawn_slots()
+	_check_chip_spark()
+	_check_root_sort()
 	await _check_main_scene()
 	return failures
 
@@ -285,6 +287,19 @@ func _check_fable() -> void:
 	c.set_colors(1, 1)
 	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material != null, "fable: idle sheet, colour preset on")
 	check(c.signature.path == ArtStyle.DIR + "sig_paladin_shield_f01.png", "fable: the new shield")
+	# Playtest p2-start-3: facing south the miner's pickaxe (on his back, under the body) peeks beside the head and rests on the shoulder: no
+	# pixel over the head's top (it read as a second halo there) and touching the body (walk frame 0, the cell the layer is drawn on).
+	var pick: Image = (load(ArtStyle.DIR + "sig_miner_pickaxe_f01.png") as Texture2D).get_image().get_region(Rect2i(0, 0, 32, 32))
+	var south: Image = RigData.FABLE_WALK_SHEET.get_image().get_region(Rect2i(0, 0, 32, 32))
+	var touches: bool = false
+	for i: int in 32 * 32:
+		var at: Vector2i = Vector2i(i % 32, i / 32)
+		if pick.get_pixelv(at).a > 0.5:
+			for n: Vector2i in [at + Vector2i.LEFT, at + Vector2i.RIGHT, at + Vector2i.UP, at + Vector2i.DOWN]:
+				touches = touches or Rect2i(0, 0, 32, 32).has_point(n) and south.get_pixelv(n).a > 0.5
+	check(pick.get_used_rect().position.y >= south.get_used_rect().position.y and touches,
+		"fable: the pickaxe facing south rests beside the head (top row %d, the head's %d), touching the body" % [pick.get_used_rect().position.y,
+		south.get_used_rect().position.y])
 	c.walking = true
 	c.direction = RigData.Dir.NORTH
 	c.frame = 3
@@ -976,6 +991,70 @@ func _check_facing() -> void:
 		check_eq(Movement.facing_for(input, current), want, "facing for %s from %s" % [input, RigData.DIR_NAMES[current]])
 	check_eq(RigData.facing_toward(Vector2(0, 0), Vector2(10, 3)), E, "facing toward east")
 	check_eq(RigData.facing_toward(Vector2(0, 0), Vector2(-3, -10)), N, "facing toward north")
+
+
+## Playtest p2-start-1: a chip (a tree or a wall taking a swing) in the new set is the hurt spark's half size beside the tile's middle, where a
+## swinger standing south of it has his head: on the side away from the swinger, either side when he stands square below it or the host is
+## not a player (a wall's, GameWorld). The old set's stays full size on the middle.
+func _check_chip_spark() -> void:
+	var feel: Feel = add_node(Feel.new()) as Feel
+	var data: WorldData = _open_world()
+	var tree: Vector2i = Vector2i(40, 40)
+	var mid: Vector2 = Vector2(tree * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	var p: Player = Player.new()
+	p.local_input = false
+	p.setup(data, "miner", mid + Vector2(0.0, Config.TILE), RigData.Dir.NORTH)
+	add_node(p)
+	var wall: Node2D = add_node(Node2D.new()) as Node2D
+	var was: bool = ArtStyle.fable
+	var side_far: float = Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0
+	for case: Array in [[false, 0.0, true], [true, 0.0, true], [true, -6.0, true], [true, 6.0, true], [true, 0.0, false]]:
+		ArtStyle.fable = case[0]
+		var stand: float = case[1]
+		p.teleport(mid + Vector2(stand, Config.TILE))
+		feel._chip_frame = -1  # as on a new frame (one chip a frame, a few effects a frame)
+		feel._frame = -1
+		Feel.chip(p if case[2] else wall, tree, true)
+		var spark: Feel.Spark = feel.get_child(feel.get_child_count() - 1) as Feel.Spark
+		var dx: float = spark.position.x - mid.x if spark != null else INF
+		var what: String = "%s, %s" % ["new set" if case[0] else "old set", ("swinger %+.0f px" % stand) if case[2] else "a wall"]
+		if not case[0]:
+			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "%s: full size on the middle (%.0f)" % [what, dx])
+		elif stand == 0.0:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and absf(dx) >= side_far,
+				"%s: half size beside the middle (%.0f)" % [what, dx])
+		else:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and dx * -signf(stand) >= side_far,
+				"%s: half size on the side away from him (%.0f)" % [what, dx])
+	ArtStyle.fable = was
+	for n: Node in [feel, p, wall]:
+		n.get_parent().remove_child(n)
+		n.free()
+
+
+## Playtest p2-dungeon2-3: a root the saint calls rises on a player's feet (a scatter pool is centred on him) and tied with him in the y-sort,
+## drawn over him whole. A root's node sorts a few px above its feet, so a player standing on them draws in front, its picture (and the old
+## set's roots sign) where it was; other kinds sort at their feet. Either set.
+func _check_root_sort() -> void:
+	var was: bool = ArtStyle.fable
+	var feet: Vector2 = Vector2(200.0, 300.0)
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		for k: StringName in [HereticSim.ROOT, HereticSim.KNIFE]:
+			var h: HereticSim = HereticSim.new()
+			h.make(k, false)
+			h.pos = feet
+			var node: Heretic = add_node(Heretic.new()) as Heretic
+			node.show_sim(h)
+			var drawn: bool = node.position + node.rig.position == feet and node.position + node.kind_sign.position == feet
+			if k == HereticSim.ROOT:
+				check(node.position.x == feet.x and node.position.y < feet.y and drawn,
+					"a root sorts above its feet (%s), drawn on them (fable %s)" % [node.position, fable])
+			else:
+				check(node.position == feet and drawn, "a %s sorts at its feet (fable %s)" % [k, fable])
+			node.get_parent().remove_child(node)
+			node.free()
+	ArtStyle.fable = was
 
 
 func _check_spawn_slots() -> void:

@@ -731,6 +731,10 @@ func spawn(local_class: String) -> void:
 	give_start_weapon(player, true)  # playtest start-1: in hand
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
+		if not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
+			_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
+			_bag_cell = character.bag_cell
+			_bag_note_due = true
 	_apply_colors(player)  # 2-2
 	_connect_gear(player)
 	_connect_skills(player)  # M9a (offline; M9c: sessions)
@@ -1240,8 +1244,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
-	if Crafting.station_near(d, p.sim_position) != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
+	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
+	if station != null:
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind)])
 	return PackedStringArray()
 
 
@@ -2078,6 +2083,8 @@ func _note_broken(placeable: int) -> void:
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
 	if CliOptions.lines():  # perf [17]
 		print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
+	if downed and p == player and hud != null:
+		hud.down_alone = nobody_to_raise(p)  # playtest2 dungeon2-2: the first frame down already (_guide_tick's look comes a tick later)
 	# M5b: a carrier that went down sets the altar down nearby. M5-fix: not here in the middle of the arena's step (its
 	# heretics half moved) but once the tick's combat is over (check_carriers), in the host's order.
 	if prayer_on and prayer != null:
@@ -2152,8 +2159,13 @@ func _world_of(p: Player) -> GameWorld:
 ## are the host's, which tells it: _on_death_bag).
 var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
-## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
+## playtest2 menus-1b: the loaded character's bag (_bag_map / _bag_cell) is still to be named (_note_loaded_bag).
+var _bag_note_due: bool = false
+## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands (playtest2
+## dungeon1-2: past it, the world's altar at tier 1).
 var _next_done: bool = false
+## playtest2 dungeon1-2: the station kinds the local player has stood at (Main.next_step's `met`).
+var _next_met: Array[StringName] = []
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -2171,11 +2183,26 @@ var _lives_seen: Dictionary[int, int] = {}
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
+	_note_loaded_bag()
 	_update_next_step()
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
 	_note_friends_down()
+
+
+## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
+## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+func _note_loaded_bag() -> void:
+	if not _bag_note_due:
+		return
+	_bag_note_due = false
+	var w: GameWorld = worlds.get(_bag_map, null)
+	var lies: bool = w == null or (w.data != null and w.data.in_bounds(_bag_cell)
+		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
+	if lies and player.vitals.alive():
+		hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+	_bag_map = -1
 
 
 ## playtest night-7: whether no other player on `p`'s map is up (none there, or all of them down or dead): nobody could come to raise it.
@@ -2187,14 +2214,22 @@ func nobody_to_raise(p: Player) -> bool:
 
 
 ## playtest start-1: the next step's line at the top middle (on the surface only: its steps are the surface's), until it is over for good.
+## playtest2 dungeon1-2: it goes on past the workbench to the tier-1 raise (over there for good), and shows in the first dungeon too from the
+## leader's step on.
 func _update_next_step() -> void:
 	var inv: Inventory = player.inventory
 	_note_new_hand_recipes(inv)
 	var step: PackedStringArray = PackedStringArray()
-	if not _next_done and player.data.map_id == Config.MAP_SURFACE:
-		step = next_step(inv, Village.present(player.data))
+	var map: int = player.data.map_id
+	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
-		_next_done = step.is_empty() or (at != null and at.kind == Crafting.WORKBENCH)
+		if at != null and not _next_met.has(at.kind):
+			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
+		var progress: WorldProgress = WorldProgress.of(player.data)
+		step = next_step(inv, Village.present(player.data), progress, _next_met)
+		_next_done = step.is_empty() and (progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER)
+		if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) < Tier1.LEADER):
+			step = PackedStringArray()
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
@@ -2204,11 +2239,13 @@ func _update_next_step() -> void:
 ## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
 ## longer in the bag (put down). Stones -> the axe by hand -> logs with it -> the workbench by hand -> put down; the counts are the recipes'.
 ## `village`: the world has its start village (the stones lie outside it).
-static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray:
+## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
+## the station kinds the local player has stood at (one there counts as made).
+static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = []) -> PackedStringArray:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
-	if inv.has_seen(Crafting.WORKBENCH):
-		return PackedStringArray()
+	if _bench_passed(inv, met):
+		return tier1_step(inv, progress, met)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -2223,6 +2260,56 @@ static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray
 	if stones >= axe.count:
 		return PackedStringArray([craft, NamesKo.NEXT_AXE])
 	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
+
+
+static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
+	return inv.count_of(Crafting.WORKBENCH) == 0 and (inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH))
+
+
+## playtest2 dungeon1-2: the steps past the workbench, the documented way to the tier-1 raise (● §9.3: the leader's relic at the relic bench).
+enum Tier1 {NONE, ANVIL, LEADER, RELIC_BENCH, RAISE}
+## The tier whose raise ends the next step's line for good (the second entrance's note leads on: Config.ENTRANCE2_TIER).
+const NEXT_STEP_LAST_TIER: int = 1
+
+
+## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
+## anvil; the relic in the bag -> the relic bench, then the raise; the leader alive -> the leader; else (the leader down, his relic in
+## another's bag) nothing.
+static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = []) -> Tier1:
+	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
+		return Tier1.NONE
+	if not inv.has_seen(Crafting.ANVIL) and not met.has(Crafting.ANVIL):
+		return Tier1.ANVIL
+	if inv.count_of(Config.BOSS_RELIC) > 0:
+		return Tier1.RAISE if inv.has_seen(Crafting.station_icon(Crafting.RELIC)) or met.has(Crafting.RELIC) else Tier1.RELIC_BENCH
+	return Tier1.NONE if progress.boss_defeated else Tier1.LEADER
+
+
+## The line for tier1_stage as next_step's [key, words] (empty: none).
+static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = []) -> PackedStringArray:
+	match tier1_stage(inv, progress, met):
+		Tier1.ANVIL:
+			var iron: Crafting.Ingredient = station_input(Crafting.ANVIL, &"ore_iron")
+			return PackedStringArray(["", NamesKo.next_anvil(count_any(inv, iron), iron.count)])
+		Tier1.LEADER:
+			return PackedStringArray(["", NamesKo.NEXT_LEADER])
+		Tier1.RELIC_BENCH:
+			return PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH])
+		Tier1.RAISE:
+			return PackedStringArray(["", NamesKo.NEXT_RAISE])
+	return PackedStringArray()
+
+
+## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES).
+static func station_input(output: StringName, item: StringName) -> Crafting.Ingredient:
+	for kind: StringName in Crafting.STATION_ICON:
+		for r: Crafting.Recipe in Crafting.recipes_for(kind):
+			if r.output != output:
+				continue
+			for ing: Crafting.Ingredient in r.inputs:
+				if ing.items().has(item):
+					return ing
+	return Crafting.Ingredient.new(item, 1)
 
 
 ## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).
@@ -2880,7 +2967,9 @@ func toggle_tab() -> void:
 		close_shop()  # M8a
 		return
 	if player.vitals.alive():
-		var at: Crafting.StationAt = Crafting.station_near(current_world().data, player.sim_position)
+		# playtest2 base-6: the aimed station in reach (prompt_for's tile and rule), else the nearest.
+		var at: Crafting.StationAt = Crafting.station_for(current_world().data, player.sim_position,
+			Aim.target_cell(player.sim_position, player.aim_sector))
 		if at != null:
 			open_crafting(at)
 			return
@@ -2937,11 +3026,22 @@ func close_crafting() -> void:
 
 
 ## Closes the panel when the player is no longer at its station (down, another map, the table gone). M7a: the chest
-## panel likewise (Storage.still_at).
+## panel likewise (Storage.still_at). playtest2 base-2: a blow (the flinch, Vitals.staggered) closes the crafting, chest and shop panels (review
+## 12-12: and the collection), which hold the move keys: the player gets out of a fire (their rule, standing while one is open, stays).
 func _check_crafting() -> void:
 	if collection_open() and not player.vitals.alive():
 		close_collection()  # M11b
 		print("EVENSONG_COLLECTION closed: down")
+	if player.vitals.staggered() and (crafting_open() or chest_open() or shop_open() or collection_open()):
+		print("EVENSONG_CRAFT panels closed: hit")
+		if collection_open():
+			close_collection()
+		if crafting_open():
+			close_crafting()
+		if chest_open():
+			close_chest()
+		if shop_open():
+			close_shop()
 	if chest_open() and (not player.vitals.alive() or hud.chest.map != current_map
 			or not Storage.still_at(current_world().data, player.sim_position, hud.chest.rect)):
 		close_chest()
@@ -4692,8 +4792,10 @@ func save_now(why: String) -> bool:
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live, background)
 	_since_save = 0
-	if hud != null and why != "quit" and _save_task < 0:
-		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
+	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
+	# perf [13]: a save under way says it when its files are in place (_end_save).
+	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic"]):
+		hud.note("저장했습니다" if ok else "저장하지 못했습니다")
 	return ok
 
 
@@ -4814,9 +4916,19 @@ func _world_part(why: String) -> SaveStore.Part:
 func _character_part(why: String) -> SaveStore.Part:
 	if player == null or not is_instance_valid(player):
 		return null
+	var before: CharacterSave.Sheet = character
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
+	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
+	if _bag_map >= 0 and not world_name.is_empty() and not _in_session():
+		character.bag_world = world_name
+		character.bag_map = _bag_map
+		character.bag_cell = _bag_cell
+	elif before != null and not before.bag_world.is_empty() and before.bag_world != world_name:
+		character.bag_world = before.bag_world
+		character.bag_map = before.bag_map
+		character.bag_cell = before.bag_cell
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

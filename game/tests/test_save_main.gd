@@ -330,6 +330,19 @@ func _check_autosave_and_key() -> void:
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("clock"))
 	check(c.ok() and c.character.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"stone_a" and st.count == 3),
 		"and the character")
+	# playtest2 dungeon1-6: the progress and relic saves (a tick after a milestone's notes) say nothing, so the goal stays the newest line;
+	# F9 and the autosave still say it.
+	for why: String in ["progress", "relic"]:
+		m.hud._note_texts.clear()
+		m.hud._note_until.clear()
+		m.hud.note(NamesKo.BOSS_FELL)
+		check(m.save_now(why) and m.hud._note_texts == PackedStringArray([NamesKo.BOSS_FELL]), "a %s save: no note over the milestone's (%s)" % [
+			why, m.hud._note_texts])
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
+	check(m.save_now("key") and m.hud._note_texts == PackedStringArray(["저장했습니다"]), "F9's save says so")
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
 	# perf [13] review (12-12): a save on the tick an autosave started (F9, a progress save) waits for it, then goes over it (the autosave's
 	# file is the backup); the HUD says "saved" once.
 	var auto_at: int = m.world_ticks
@@ -711,6 +724,7 @@ func _check_down_quit() -> void:
 	check(m._saved_out(Callable()) and p.vitals.life == Vitals.Life.DEAD, "closing the window while down: it dies")
 	m.get_tree().paused = false
 	check_eq(m.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG), 1, "its bag lies in the world")
+	var bag_at: Vector2i = m._bag_cell
 	check(p.inventory.count_of(&"stone_a") < 10 and m.deaths == 1, "the bag took part of what it held")
 	var worn: ItemStack = p.inventory.stack_at(weapon_slot)
 	check(worn == null or worn.max_durability() == 0 or worn.durability < full, "its gear wore")
@@ -725,6 +739,31 @@ func _check_down_quit() -> void:
 	check(c.ok() and kept == held, "the character file holds what the death left (%d)" % kept)
 	check(w.ok() and w.maps[Config.MAP_SURFACE].count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_BAG) == 1 and w.deaths == 1,
 		"the world file holds the bag and the death")
+	# playtest2 menus-1b: where that bag fell goes with the character (no respawn named it), is named once after the next load into that world,
+	# then leaves the file.
+	check(c.ok() and c.character.bag_world == "downw" and c.character.bag_map == Config.MAP_SURFACE and c.character.bag_cell == bag_at,
+		"the character file keeps where its bag fell (%s %d %s)" % [c.character.bag_world, c.character.bag_map, c.character.bag_cell] if c.ok() else "")
+	var back: Main = await _open(["--world=downw", "--character=downc", "--class=paladin"])
+	_step(back, 1)
+	var said: String = Main.bag_words(back.player.sim_position, Config.MAP_SURFACE, bag_at)
+	check(back.hud._note_texts.has(said), "loaded again: the bag's note (%s)" % [back.hud._note_texts])
+	_step(back, 5)
+	check_eq(back.hud._note_texts.count(said), 1, "once")
+	back.save_now("key")
+	var after: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
+	check(after.ok() and after.character.bag_map == -1 and after.character.bag_world.is_empty(), "named: gone from the file")
+	_quit(back)
+	# The field is optional and checked: none in an old file, a bad one dropped (never a refusal: it is only a note).
+	var sheet: CharacterSave.Sheet = CharacterSave.from_inventory("x", "paladin", Inventory.new())
+	check_eq(CharacterSave.read(CharacterSave.encode(sheet)).character.bag_map, -1, "no bag: none written, none read")
+	sheet.bag_world = "downw"
+	sheet.bag_map = Config.MAP_DUNGEON
+	sheet.bag_cell = Vector2i(7, 9)
+	var round: CharacterSave.Sheet = CharacterSave.read(CharacterSave.encode(sheet)).character
+	check(round.bag_world == "downw" and round.bag_map == Config.MAP_DUNGEON and round.bag_cell == Vector2i(7, 9), "a bag: written and read")
+	var bad: String = CharacterSave.encode(sheet).get_string_from_ascii().replace("\"downw\"", "\"../up\"")
+	var bad_r: CharacterSave.Result = CharacterSave.read(bad.to_ascii_buffer())
+	check(bad_r.ok() and bad_r.character.bag_map == -1, "a bad world name: read, the bag dropped")
 	# A world no file keeps (a client that lost its host and went on alone; here a character opened without a world): no death on leaving, or
 	# half of what it carried would lie in a bag that is in no file.
 	var alone: Main = await _open(["--character=lostc", "--class=paladin"])

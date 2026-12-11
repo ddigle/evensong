@@ -186,9 +186,10 @@ def sigs():
         c.alpha_composite(cell, (i * 32, 0))
     out["sig_paladin_shield_f01.png"] = c
     # miner: the pickaxe on the back (behind the body facing south / east, so only the head over the shoulder shows; across the
-    # back facing north)
+    # back facing north). Playtest p2-start-3: facing south its head sits beside the hair and the handle runs down to the shoulder (at (18, 11)
+    # it floated over the head like a second halo)
     c = Image.new("RGBA", (96, 32))
-    for i, (art, x, y) in enumerate([(PICK, 18, 11), (mirror(PICK), 6, 12), (None, 0, 0)]):
+    for i, (art, x, y) in enumerate([(PICK, 20, 16), (mirror(PICK), 6, 12), (None, 0, 0)]):
         cell = Image.new("RGBA", (32, 32))
         if art is None:
             head = [".LLLLM.", "L..w.MD"]  # over the right shoulder, the handle down across the back
