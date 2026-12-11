@@ -10,6 +10,7 @@ extends Node
 ##   --bench=<surface_night|dungeon1_boss|dungeon2_saint>   the scene (SCENES)
 ##   --bench-seconds=<1..MAX_SECONDS>                       measured game time (default DEFAULT_SECONDS)
 ##   --bench-warm=<0..MAX_SECONDS>                          warm-up game time before it (default the scene's WARM_TICKS)
+##   --bench-max-fps=<0..MAX_FPS_LIMIT>                     the frame cap while it runs (default MAX_FPS; 0 = none, vsync only)
 ##
 ## Scene keeping, bench only (never in play), as the perf-1211 measurers' probes did so the numbers compare with theirs: the local player's
 ## HP back to full below REFILL_PCT, an awake boss pushed into phase 2 (BOSS_PHASE2_PCT) and held there (below BOSS_HOLD_LOW_PCT back up
@@ -28,8 +29,10 @@ const MAX_SECONDS: int = 600
 ## PROVISIONAL (perf-1211): warm-up ticks per scene, the fight under way and first-use pictures built: the surface measurer's 600; the
 ## first dungeon's bot waits 300 ticks and walks to the boss (it woke near tick 500-860 in the measurer's runs); the saint wakes at once.
 const WARM_TICKS: Dictionary[String, int] = {"surface_night": 600, "dungeon1_boss": 900, "dungeon2_saint": 300}
-## PROVISIONAL (perf-1211 target: the Surface at 60 fps): the frame cap while it runs, unless Godot's own --max-fps (before "--") is given.
+## PROVISIONAL (perf-1211 target: the Surface at 60 fps): the frame cap while it runs (--bench-max-fps; Godot's own --max-fps is not seen
+## by the game's scripts, OS.get_cmdline_args leaves the engine's flags out). A 120 Hz screen would otherwise draw twice per tick.
 const MAX_FPS: int = 60
+const MAX_FPS_LIMIT: int = 1000
 ## PROVISIONAL: a frame longer than this missed 60 fps (16.7 ms and some jitter); one longer than HITCH_MS is a hitch a player sees.
 const SLOW_FRAME_MS: float = 18.0
 const HITCH_MS: float = 33.4
@@ -220,8 +223,7 @@ func _ready() -> void:
 	_headless = DisplayServer.get_name() == "headless"
 	_vp = get_tree().root.get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(_vp, true)
-	if _requested("--max-fps").is_empty():
-		Engine.max_fps = MAX_FPS
+	Engine.max_fps = options.bench_max_fps
 	_started_msec = Time.get_ticks_msec()
 	_limit_msec = START_LIMIT_MSEC
 	for first: bool in [true, false]:
@@ -431,13 +433,14 @@ func _report(measured: bool) -> String:
 	lines.append("machine   %s, %d threads, %.1f GB, %s %s" % [cpu, OS.get_processor_count(), ram / 1073741824.0,
 		OS.get_name(), OS.get_version()])
 	var driver: PackedStringArray = OS.get_video_adapter_driver_info()
-	lines.append("gpu       %s (%s), API %s, driver %s" % [RenderingServer.get_video_adapter_name(), RenderingServer.get_video_adapter_vendor(),
-		RenderingServer.get_video_adapter_api_version(), " ".join(driver) if not driver.is_empty() else "?"])
-	var asked_method: String = _requested("--rendering-method")
-	var asked_driver: String = _requested("--rendering-driver")
-	lines.append("renderer  %s / %s (asked: method %s, driver %s; project %s)" % [RenderingServer.get_current_rendering_method(),
-		RenderingServer.get_current_rendering_driver_name(), asked_method if not asked_method.is_empty() else "default",
-		asked_driver if not asked_driver.is_empty() else "default", ProjectSettings.get_setting("rendering/renderer/rendering_method", "?")])
+	var adapter: String = RenderingServer.get_video_adapter_name()
+	lines.append("gpu       %s (%s), API %s, driver %s" % [adapter if not adapter.is_empty() else "none",
+		RenderingServer.get_video_adapter_vendor(), RenderingServer.get_video_adapter_api_version(),
+		" ".join(driver) if not driver.is_empty() else "?"])
+	# What runs (after any fallback); the flags asked for are not visible here (OS.get_cmdline_args leaves the engine's own out).
+	lines.append("renderer  %s / %s (the project's default: %s / %s)" % [RenderingServer.get_current_rendering_method(),
+		RenderingServer.get_current_rendering_driver_name(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?"),
+		ProjectSettings.get_setting("rendering/rendering_device/driver.windows", "?")])
 	var root: Window = get_tree().root
 	if _headless:
 		lines.append("display   headless (no picture: render numbers not reported)")
@@ -514,13 +517,3 @@ static func _pct(values: PackedFloat64Array, p: int) -> float:
 	var i: int = clampi(ceili(p / 100.0 * sorted.size()) - 1, 0, sorted.size() - 1)
 	return sorted[i]
 
-
-## The value of Godot's own flag `flag` on this command line ("--flag value" or "--flag=value"; "" when not given).
-static func _requested(flag: String) -> String:
-	var args: PackedStringArray = OS.get_cmdline_args()
-	for i: int in args.size():
-		if args[i] == flag and i + 1 < args.size():
-			return args[i + 1]
-		if args[i].begins_with(flag + "="):
-			return args[i].substr(flag.length() + 1)
-	return ""

@@ -33,15 +33,17 @@ func _check_flags() -> void:
 	var boss: CliOptions = CliOptions.parse(PackedStringArray(["--bench=dungeon1_boss"]))
 	check(boss.test_boss and boss.test_allies.size() == 4 and boss.test_dungeon_heretics.size() == 6, "dungeon1_boss: the leader's room")
 	var saint: CliOptions = CliOptions.parse(PackedStringArray(["--bench=dungeon2_saint", "--class=archer", "--bench-seconds=5",
-		"--bench-warm=0"]))
+		"--bench-warm=0", "--bench-max-fps=0"]))
 	check(saint.boss2 and saint.test_boss, "dungeon2_saint: the saint's room")
-	check_eq([saint.class_id, saint.bench_seconds, saint.bench_warm], ["archer", 5, 0], "flags given with --bench win")
+	check_eq([saint.class_id, saint.bench_seconds, saint.bench_warm, saint.bench_max_fps], ["archer", 5, 0, 0],
+		"flags given with --bench win")
 	var plain: CliOptions = CliOptions.parse(PackedStringArray(["--class=miner"]))
 	check(plain.bench.is_empty() and not plain.no_save and plain.bot.is_empty(), "no --bench: nothing added")
 	for argv: PackedStringArray in [PackedStringArray(["--bench=nowhere"]), PackedStringArray(["--bench=surface_night", "--world=home"]),
 			PackedStringArray(["--bench=surface_night", "--character=me"]), PackedStringArray(["--bench=surface_night", "--host"]),
 			PackedStringArray(["--bench=surface_night", "--bench-seconds=0"]),
-			PackedStringArray(["--bench=surface_night", "--bench-warm=%d" % (Bench.MAX_SECONDS + 1)])]:
+			PackedStringArray(["--bench=surface_night", "--bench-warm=%d" % (Bench.MAX_SECONDS + 1)]),
+			PackedStringArray(["--bench=surface_night", "--bench-max-fps=-1"])]:
 		check_eq(CliOptions.parse(argv).errors.size(), 1, "%s is one error" % " ".join(argv))
 
 
