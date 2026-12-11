@@ -262,11 +262,19 @@ const F_CROP: String = "낫으로 거두세요"
 const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼지고 상인이 쉽니다"
 ## What a click does on the tile looked at (Main._aimed_prompt): a whole boss pillar (a miner with a pickaxe), the dungeon's heretic shrine and
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
-const PROMPT_PILLAR: String = "기둥 무너뜨리기 · 무너지면 둘레에 잔해"
-const PROMPT_SHRINE: String = "이단의 제단 · 부수면 입구의 오염이 멈춥니다"
-const PROMPT_ASH_SHRINE: String = "이단 사당 · 부수면 이 구역의 오염이 멈춥니다"
+## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
+## first time it shows (PROMPT_NOTES, Hud.show_prompt).
+const PROMPT_PILLAR: String = "기둥 무너뜨리기"
+const PROMPT_SHRINE: String = "이단의 제단 부수기"
+const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
 const PROMPT_HARVEST: String = "낫으로 거두기"
-const PROMPT_DRY: String = "물이 필요합니다 · 물뿌리개로"
+const PROMPT_DRY: String = "물뿌리개로 물 주기"
+const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
+const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오염이 멈춥니다"
+## Quality 12-11: the note a prompt brings the first time it shows (by its words).
+const PROMPT_NOTES: Dictionary[String, String] = {
+	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
+}
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",

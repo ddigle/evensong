@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_refusals()
 	_check_fits()
+	_check_prompt_row()
 	_check_hud()
 	await _check_main()
 	_check_request_hints()
@@ -335,6 +336,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	lines.append_array(prayer)
 	for text: String in lines:
 		_korean(text, "a milestone note")
@@ -345,6 +347,38 @@ func _check_milestone_fits() -> void:
 	for text: String in [NamesKo.prayer_answer(), NamesKo.prayer_turn_of("herbalist")]:
 		_korean(text, "the prompt's words")
 		check(UiText.width(text) <= VIEW.x / 2, "'%s' fits under the prompt" % text)
+
+
+## Quality 12-11 (code 1): the prompt over the hotbar and the skill row's line stand on nearly the same rows, so the prompt ends before the
+## skill row (every fixed one, and picking up the longest item name) and the skill line never starts left of it (and stays in the view).
+func _check_prompt_row() -> void:
+	var row_x: int = Hud.skill_slot_origin(0, Config.HOTBAR_SLOTS, VIEW).x
+	var f: String = GameSettings.action_label(&"interact")
+	var click: String = GameSettings.action_label(&"use_item")
+	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
+		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+		rows.append(PackedStringArray([click, words]))
+	var longest: String = ""
+	for id: StringName in ItemDB.ids():
+		for g: int in ItemDB.Grade.size():
+			if ItemDB.normalize_grade(id, g) == g:
+				longest = _wider(longest, "줍기 · " + NamesKo.item(id, g))
+	rows.append(PackedStringArray([f, longest]))
+	for row: PackedStringArray in rows:
+		var r: Rect2i = Hud.prompt_rect(row[0], row[1], Config.HOTBAR_SLOTS, VIEW)
+		check(r.end.x + 2 <= row_x, "the prompt '[%s] %s' ends before the skill row: %d < %d" % [row[0], row[1], r.end.x + 2, row_x])
+	var lines: PackedStringArray = []
+	for id: StringName in Skills.ALL:
+		lines.append(NamesKo.skill(id))
+	for why: String in NamesKo.SKILL_REFUSALS:
+		lines.append(NamesKo.skill_refusal(why, ""))
+	for class_id: String in Config.CLASSES:
+		lines.append(NamesKo.skill_refusal(Skills.WHY_RESOURCE, class_id))
+	for line: String in lines:
+		var at: Vector2i = Hud.skill_text_left(line, Config.HOTBAR_SLOTS, VIEW)
+		check(at.x >= row_x and at.x + UiText.width(line) <= VIEW.x, "the skill line '%s' starts over the row and ends in the view: %d..%d" % [line,
+			at.x, at.x + UiText.width(line)])
 
 
 static func _wider(a: String, b: String) -> String:
@@ -483,6 +517,15 @@ func _check_hud() -> void:
 ## Playtest 12-11 (dungeon1-8): notes of two lengths (a goal's stays Config.NOTE_GOAL_MS): a newer, shorter one goes first and leaves
 ## no empty row; each note's plate is on the screen; in a boss fight they stand under its bar.
 func _check_notes(hud: Hud) -> void:
+	# Quality 12-11: a short prompt says what it leaves out once, as a note.
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	for i: int in 3:
+		hud.show_prompt(GameSettings.action_label(&"use_item"), NamesKo.PROMPT_SHRINE)
+	hud.show_prompt("")
+	hud.show_prompt(GameSettings.action_label(&"use_item"), NamesKo.PROMPT_SHRINE)
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.SHRINE_STOPS]), "the shrine's prompt: what breaking it does, once")
+	hud.show_prompt("")
 	hud._note_texts.clear()
 	hud._note_until.clear()
 	hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
