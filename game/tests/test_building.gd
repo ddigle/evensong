@@ -1826,6 +1826,19 @@ func _check_station_ghost(main: Main, p: Player, data: WorldData) -> void:
 	_click(main, p, spot)
 	check(data.footprints(WorldData.PLACEABLE_WORKBENCH).has(want) and p.inventory.count_of(&"workbench") == 0,
 		"the click puts it where the ghost showed (%s)" % [data.footprints(WorldData.PLACEABLE_WORKBENCH)])
+	# playtest2 base-7: a piece's ghost on the tile just above the station: its outline is drawn above the entities (the station's picture hid
+	# the whole ghost), the filled ghost stays under them.
+	var g: BuildGhost = main.build_ghost
+	var line: Node2D = g.get_node_or_null(^"Outline") as Node2D
+	check(line != null and line.z_index >= 1 and line.z_as_relative and line.use_parent_material,
+		"the ghost's outline: a child above the entities, unshaded like the ghost")
+	if line != null:
+		g.show_at(Building.STONE_FLOOR, want.position + Vector2i(0, -1), false)
+		check(line.visible and line.is_visible_in_tree() and g.outline_points().size() == BuildGhost.outline_pixels(Building.STONE_FLOOR).size(),
+			"a floor piece's ghost: its outline drawn there")
+		g.show_station(WorldData.PLACEABLE_ANVIL, Rect2i(want.position + Vector2i(0, -2), Vector2i(2, 1)), true, [] as Array[Vector2i])
+		check_eq(g.outline_points().size(), AltarGhost.outline_pixels(Rect2i(0, 0, 2, 1)).size(), "a station's ghost: its footprint's outline")
+		g.hide_ghost()
 
 
 # --- a session --------------------------------------------------------------------------------------------
