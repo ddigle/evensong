@@ -94,6 +94,18 @@ func show_behind(feet: Vector2) -> void:
 			fade(piece, hides(piece, feet))
 
 
+## perf [11]: one tick of the pieces coming back while the surface is hidden (no one of this machine is behind them there). Returns whether
+## all are whole again: then Main stops calling until the surface shows.
+func rest() -> bool:
+	var whole: bool = true
+	for s: Node2D in standing:
+		var piece: Sprite2D = s as Sprite2D
+		if piece != null:
+			fade(piece, false)
+			whole = whole and piece.modulate.a >= 1.0
+	return whole
+
+
 func _exit_tree() -> void:
 	for s: Node2D in standing:
 		if is_instance_valid(s):

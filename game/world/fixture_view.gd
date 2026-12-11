@@ -435,6 +435,8 @@ static func furniture_texture(p: int) -> Texture2D:
 
 
 func _process(_delta: float) -> void:
+	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
+		return  # perf [11]: a hidden map's flames, glints and shakes wait (all by the wall clock: right again on the frame it shows)
 	var now: int = Time.get_ticks_msec()
 	var t: int = now / FLAME_FRAME_MS
 	for f: Sprite2D in _flames:

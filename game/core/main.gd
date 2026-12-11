@@ -272,6 +272,9 @@ var _quit_saved: bool = false
 ## only SaveStore.write_together (its .tmp files, the note, the renames) runs beside the game. Every other save, the start's finish and
 ## quitting wait for it first (_join_save), so one save runs at a time and none is lost. What it reports is said when it is done (_end_save).
 var _save_task: int = -1
+## perf [11]: the hidden surface's village pieces are whole again (VillageView.rest); the merchant was set as seen from away (_show_merchant).
+var _village_rested: bool = false
+var _merchant_away: bool = false
 var _save_err: String = ""
 var _save_job: SaveJob = null
 
@@ -574,7 +577,11 @@ func _physics_process(delta: float) -> void:
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
 	if world != null and world.village != null:
-		world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
+		if world.visible:
+			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
+			_village_rested = false
+		elif not _village_rested:
+			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -2579,6 +2586,8 @@ func step_shop() -> void:
 ## "M8 상인이 보는 쪽", MerchantView.facing_for: this machine's own player only, a picture that is not sent). M8b: in a session
 ## too (the merchant the host put in this machine's world, the player this machine plays).
 func _show_merchant() -> void:
+	if current_map != Merchant.MAP and _merchant_away:
+		return  # perf [11]: away from his map he looks south with no prompt, set once
 	if world_shop() == null or world == null or world.data == null or player == null:
 		return
 	var t: Vector2i = Merchant.tile_of(world.data)
@@ -2586,6 +2595,7 @@ func _show_merchant() -> void:
 	if v == null:
 		return
 	var here: bool = current_map == Merchant.MAP
+	_merchant_away = not here
 	v.facing = MerchantView.facing_for(t, player.sim_position) if here else RigData.Dir.SOUTH
 	v.show_prompt(here and player.vitals.alive() and not player.ui_locked and not player.carrying_altar
 		and WorldItems.in_reach(player.sim_position, t))
