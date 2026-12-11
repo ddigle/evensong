@@ -18,7 +18,7 @@ func run() -> Array[String]:
 	_dir = OS.get_temp_dir().path_join("evensong_test_menu_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_flags()
-	_check_settings()
+	await _check_settings()
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
@@ -86,6 +86,22 @@ func _check_settings() -> void:
 	m4.pressed = true
 	check(panel.take(SettingsPanel.picked_event(m4)), "a mouse button taken")
 	check_eq(GameSettings.action_label(&"dash"), "마우스 8", "dash on the side button")
+	# Playtest 12-11 (p2-menus-2): while a key is picked, a click on one of the panel's own buttons is that button's (닫기 closes) and the
+	# pick is off, as with Esc; a click on the waiting key button itself is the new key.
+	await await_frames(2)  # the rows placed
+	var closes: Array[int] = [0]
+	panel.closed.connect(func() -> void: closes[0] += 1)
+	panel._pick(&"move_up")
+	_click(panel.find_child("Close", true, false) as Control)
+	check(panel._waiting.is_empty() and closes[0] == 1, "a click on 닫기 while picking: no pick, the panel closes")
+	check(GameSettings.label(back.event_for(&"move_up")) == "W" and GameSettings.label(back.event_for(&"use_item")) == "좌클릭",
+		"and 위로 keeps W, 쓰기·공격 its left click")
+	panel._pick(&"move_up")
+	_click(panel._rows[&"move_up"])
+	check(panel._waiting.is_empty() and GameSettings.label(back.event_for(&"move_up")) == "좌클릭",
+		"a click on the waiting key button itself: the new key")
+	back.reset_keys()
+	back.apply()
 	# One key, one action: the Left arrow picked for interact leaves move_left; the defaults give it back.
 	var left: InputEventKey = InputEventKey.new()
 	left.physical_keycode = KEY_LEFT
@@ -120,6 +136,18 @@ func _check_settings() -> void:
 	back.apply()
 	check(not ArtStyle.fable, "and back")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
+
+
+## A left click (pressed and let go) pushed into the window at the middle of `c`, as tests/fixtures/menu_driver.gd clicks.
+func _click(c: Control) -> void:
+	var at: Vector2 = c.get_global_rect().get_center()
+	for pressed: bool in [true, false]:
+		var e: InputEventMouseButton = InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = pressed
+		e.position = at
+		e.global_position = at
+		tree.root.push_input(e, true)
 
 
 func _check_colors() -> void:
