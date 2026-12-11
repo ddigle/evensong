@@ -1183,8 +1183,9 @@ func prompt_for(p: Player) -> PackedStringArray:
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
-	if Crafting.station_near(d, p.sim_position) != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), "제작"])
+	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
+	if station != null:
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind)])
 	return PackedStringArray()
 
 
@@ -2747,7 +2748,9 @@ func toggle_tab() -> void:
 		close_shop()  # M8a
 		return
 	if player.vitals.alive():
-		var at: Crafting.StationAt = Crafting.station_near(current_world().data, player.sim_position)
+		# playtest2 base-6: the aimed station in reach (prompt_for's tile and rule), else the nearest.
+		var at: Crafting.StationAt = Crafting.station_for(current_world().data, player.sim_position,
+			Aim.target_cell(player.sim_position, player.aim_sector))
 		if at != null:
 			open_crafting(at)
 			return

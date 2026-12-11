@@ -437,6 +437,14 @@ static func rare_zone() -> String:
 	return RARE_ZONE.format(CLASSES)
 
 
+## playtest2 base-6: the prompt beside a station: what Tab opens, by the station's name (its icon item's: Crafting.station_icon).
+const STATION_PROMPT: String = "제작 · %s"
+
+
+static func station_prompt(kind: StringName) -> String:
+	return STATION_PROMPT % item(Crafting.station_icon(kind))
+
+
 ## The next step's words with the facts they name.
 static func next_step(text: String, have: int = 0, need: int = 0) -> String:
 	return text.format({"have": have, "need": need})
