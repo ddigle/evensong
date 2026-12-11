@@ -161,8 +161,8 @@ def violet_veins(im):
 
 
 # Quality pass 1211 (art review #10: the ash mushroom was grey on the HUD slot's grey; its icon is this picture, R70): the caps' upper
-# edge (a light cap pixel under the outline or the air) in the reference's pale cool white, so the three caps read at 1x.
-CAP_EDGE = (230, 229, 244)   # #e6e5f4, in the north star
+# edge (a light cap pixel under the outline or the air) in a pale cool white, so the three caps read at 1x.
+CAP_EDGE = (230, 229, 244)   # #e6e5f4, the pale of item_stone_mould (in the icons' palette already)
 
 
 def ash_caps_lit(im):

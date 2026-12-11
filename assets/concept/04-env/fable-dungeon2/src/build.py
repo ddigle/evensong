@@ -237,7 +237,7 @@ def ores():
     # Quality pass 1211 (art review #11 for the first dungeon's ores; the silver had the same stamp: two variants, both a lump in the
     # middle): four variants, the nuggets moved off centre by (dx, dy) and some of them left out (`keep`); the game mirrors them by tile too.
     variants = (("a", "o1.png", -3, -2, None), ("b", "o3.png", 2, -2, lambda q: not (q[0] < 10 and q[1] >= 6)),
-                ("c", "o2.png", -2, -1, None), ("d", "o3.png", 2, -1, lambda q: q[0] >= 10 and q[1] < 8))
+                ("c", "o2.png", -2, -2, None), ("d", "o3.png", 2, -1, lambda q: q[0] >= 10 and q[1] < 8))
     for letter, name, dx, dy, keep in variants:
         src = silver(load("ore_raw/" + name))
         # on a faced wall only the rows above the face (0-10) show: the nuggets sit high

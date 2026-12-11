@@ -223,7 +223,8 @@ def tiles():
 
 
 # ---- copper and iron in the rock. The game draws the ore over the wall's top; on a faced wall only rows 0-10 show (CaveView._update_overlays),
-# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 2-10. They differ in shape and saturation,
+# and above a floor the wall's top starts at row 3 (cliff.NORTH), so the big lumps sit in rows 4-10 (their bed from row 3), or wholly from
+# row 11 (a faced wall hides them whole). They differ in shape and saturation,
 # not in hue alone (a lantern turns everything orange): copper = round, deep orange nuggets; iron = slanted, pale grey plates with sharp corners.
 # Silver (dungeon 2) = small round white ones.
 COPPER = {"k": "#2a1209", "d": "#7c3614", "m": "#b9531c", "l": "#e07a2c", "h": "#ffc476"}
@@ -239,14 +240,14 @@ LUMPS = {
 # Quality pass 1211 (art review #11: both variants had four lumps in the tile's middle, so a seam read as a stamped grid): four variants
 # a..d with one to four lumps in different places, mostly off centre; the game also mirrors them by tile (CaveView.ore_flipped).
 ORES = {
-    "copper_a": (COPPER, [("n6", 1, 3), ("n4", 9, 6)], [(12, 3), (7, 10), (14, 9)]),
-    "copper_b": (COPPER, [("n5", 9, 2), ("n4", 3, 6), ("n4", 11, 8)], [(2, 3), (7, 4), (6, 12)]),
+    "copper_a": (COPPER, [("n6", 1, 4), ("n4", 9, 6)], [(12, 3), (7, 10), (14, 9)]),
+    "copper_b": (COPPER, [("n5", 9, 4), ("n4", 3, 6), ("n4", 11, 11)], [(2, 3), (7, 4), (6, 12)]),
     "copper_c": (COPPER, [("n6", 6, 4)], [(2, 5), (3, 9), (13, 4), (13, 10)]),
-    "copper_d": (COPPER, [("n5", 1, 5), ("n4", 7, 3), ("n5", 11, 6), ("n4", 6, 9)], [(14, 2), (1, 2)]),
-    "iron_a": (IRON, [("p7", 1, 3), ("p4", 10, 7)], [(11, 3), (6, 11), (14, 10)]),
-    "iron_b": (IRON, [("p5", 10, 2), ("p5", 3, 5)], [(8, 9), (1, 3), (14, 9)]),
+    "copper_d": (COPPER, [("n5", 1, 5), ("n4", 7, 4), ("n5", 11, 6), ("n4", 5, 11)], [(14, 3), (1, 3)]),
+    "iron_a": (IRON, [("p7", 1, 4), ("p4", 10, 7)], [(11, 3), (6, 11), (14, 10)]),
+    "iron_b": (IRON, [("p5", 10, 4), ("p5", 3, 5)], [(8, 9), (1, 3), (14, 11)]),
     "iron_c": (IRON, [("p7", 7, 4)], [(2, 4), (4, 9), (14, 3)]),
-    "iron_d": (IRON, [("p4", 1, 5), ("p5", 6, 2), ("p4", 11, 6), ("p4", 6, 9)], [(14, 2), (2, 11)]),
+    "iron_d": (IRON, [("p4", 1, 5), ("p5", 6, 4), ("p4", 11, 6), ("p4", 5, 11)], [(14, 3), (2, 11)]),
 }
 
 
