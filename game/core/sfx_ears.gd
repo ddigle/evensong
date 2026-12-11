@@ -57,11 +57,15 @@ class Foe:
 	var flash: int = 0
 
 
+## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
+enum Thing { BURST = 1, STRIKE, ZONE, SPLASH, FIRE, BOLT, CIRCLE, DEBRIS }
+
 var _looked: bool = false
 var _foes: Dictionary[int, Foe] = {}
-## What was there at the last look ("burst 12" ...).
-var _seen: Dictionary[String, bool] = {}
-var _now: Dictionary[String, bool] = {}
+## What was there at the last look (_key) and what is there now: two dictionaries used in turn (perf [9]: cleared, not made anew).
+var _seen: Dictionary[int, bool] = {}
+var _now: Dictionary[int, bool] = {}
+var _foes_now: Dictionary[int, Foe] = {}
 ## The zones at the last look (one's last heal comes on the tick it ends).
 var _zones: Array[Arena.Zone] = []
 ## The shots and bolts in flight at the last look (an arrow that ended in a wall is heard).
@@ -79,32 +83,39 @@ var _pillars: Dictionary[int, Vector3i] = {}  # pillar index -> (hits, falling o
 func hear(a: Arena, aloud: bool) -> void:
 	var play: bool = aloud and _looked
 	_looked = true
-	_now = {}
+	_now.clear()
 	_hear_foes(a, play)
 	for b: Arena.Burst in a.bursts:
 		var pulse: bool = b.kind == Arena.BurstKind.HEAL and (_in_beat(a.zones, b) or _in_beat(_zones, b))
-		_new("burst %d" % b.id, &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
+		_new(_key(Thing.BURST, b.id), &"heal_pulse" if pulse else _of(BURSTS, b.kind), b.pos, play)
 	_zones.assign(a.zones)
 	for s: Arena.Strike in a.strikes:
-		_new("strike %d" % s.id, _of(STRIKES, s.kind), s.pos, play)
+		_new(_key(Thing.STRIKE, s.id), _of(STRIKES, s.kind), s.pos, play)
 	for z: Arena.Zone in a.zones:
-		_new("zone %d" % z.id, _of(ZONES, z.kind), z.pos, play)
+		_new(_key(Thing.ZONE, z.id), _of(ZONES, z.kind), z.pos, play)
 	for sp: Arena.Splash in a.splashes:
-		_new("splash %d" % sp.id, &"flask_break", sp.pos, play)
+		_new(_key(Thing.SPLASH, sp.id), &"flask_break", sp.pos, play)
 	for f: Arena.Fire in a.fires:
-		_new("fire %d" % f.id, &"fire_burst", f.pos, play)
+		_new(_key(Thing.FIRE, f.id), &"fire_burst", f.pos, play)
 	_hear_shots(a, play)
 	_hear_shrines(a, play)
 	if a.boss != null and a.boss.sim != null:
 		_hear_boss(a.boss, play)
+	var was: Dictionary[int, bool] = _seen
 	_seen = _now
+	_now = was
+
+
+## perf [9]: thing `kind` (Thing) with id `id` as one key (ids stay under 2^48).
+static func _key(kind: int, id: int) -> int:
+	return kind << 48 | (id & 0xFFFFFFFFFFFF)
 
 
 static func _of(table: Dictionary[int, StringName], key: int) -> StringName:
 	return table.get(key, &"")
 
 
-func _new(key: String, ev: StringName, at: Vector2, play: bool) -> void:
+func _new(key: int, ev: StringName, at: Vector2, play: bool) -> void:
 	_now[key] = true
 	if play and not ev.is_empty() and not _seen.has(key):
 		Sfx.play(ev, at)
@@ -120,7 +131,8 @@ static func _in_beat(zones: Array[Arena.Zone], b: Arena.Burst) -> bool:
 
 
 func _hear_foes(a: Arena, play: bool) -> void:
-	var now: Dictionary[int, Foe] = {}
+	var now: Dictionary[int, Foe] = _foes_now
+	now.clear()
 	for h: HereticSim in a.heretics:
 		var was: Foe = _foes.get(h.id, null)
 		if play and was != null:
@@ -138,7 +150,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
 			if h.shield < was.shield:
 				_hear_shield(h, was)
-		var f: Foe = Foe.new()
+		var f: Foe = was if was != null else Foe.new()  # perf [9]: the last look's, filled again (read above first)
 		f.state = h.state
 		f.ticks = h.state_ticks
 		f.burst_in = h.burst_in
@@ -146,6 +158,7 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.shield_ticks = h.shield_ticks
 		f.flash = h.flash_ticks
 		now[h.id] = f
+	_foes_now = _foes
 	_foes = now
 
 
@@ -221,12 +234,12 @@ func _hear_boss(f: BossFight, play: bool) -> void:
 	_boss_ticks = b.state_ticks
 	_boss_phase = b.phase
 	for bolt: BossFight.Bolt in f.bolts:
-		_new("bolt %d" % bolt.id, &"boss_volley", bolt.origin, play)
+		_new(_key(Thing.BOLT, bolt.id), &"boss_volley", bolt.origin, play)
 	for c: BossFight.Circle in f.circles:
 		if c.erupted and not c.pool:
-			_new("circle %d" % c.id, &"boss_erupt", c.pos, play)
+			_new(_key(Thing.CIRCLE, c.id), &"boss_erupt", c.pos, play)
 	for d: BossFight.Debris in f.debris:
-		_new("debris %d" % d.id, &"pillar_land", d.pos, play)
+		_new(_key(Thing.DEBRIS, d.id), &"pillar_land", d.pos, play)
 	for i: int in f.pillars.size():
 		var p: BossFight.Pillar = f.pillars[i]
 		var now: Vector3i = Vector3i(p.hits, 0 if p.whole() else 1, p.refused_ticks)
