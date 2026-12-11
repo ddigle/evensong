@@ -1701,7 +1701,9 @@ const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
 ## reach with its melee_bonus_px (the pickaxe's and the sickle's 22 + 4), so a melee player who lets it come lands his swing. A ranged class's
 ## (archer, cleric) still 33 px (review: the nearer stop only gave them less room from the slam). Its slam still starts within trigger_px; the
 ## leader stops as before.
-const SAINT_STOP_PX: float = 24.0
+## HELD (12-11): 33 = the old stop for everyone until the human decides, because the nearer stop is a difficulty change (boss2_bot, 30 fights:
+## melee wins 8/18 before, 3/18 at 24 px; ranged unchanged). 24 puts it inside every melee reach; set it to 24 to try that.
+const SAINT_STOP_PX: float = 33.0
 ## PROVISIONAL (● R77 "성자의 성유물"; ● R79: it raises the altar to tier 2, ALTAR_UPGRADE2): the saint's relic, one per player on its map at the
 ## kill, kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
 const SAINT_RELIC: StringName = &"saint_relic"

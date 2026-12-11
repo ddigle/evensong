@@ -387,6 +387,10 @@ func _check_stop() -> void:
 		var sickle: Array = Config.WEAPON_ATTACKS[&"sickle"]
 		var sickle_reach: float = sickle[2]
 		var sickle_arc: float = sickle[3]
+		if Config.SAINT_STOP_PX > shortest + a.boss.sim.own("melee_bonus_px"):  # held at the old stop until the human decides (config.gd)
+			check(not a.boss.sim.walking and gap <= Config.SAINT_STOP_PX and gap > Config.SAINT_STOP_PX - 4.0,
+				"from %s it stops at the held stop: %.1f px" % [side, gap])
+			continue
 		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
 			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
 		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
@@ -1143,12 +1147,12 @@ func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
 	v.entities.add_child(friend)
 	p.teleport(a.boss.sim.pos + Vector2(60, 0))
 	for who: Player in [p, friend]:
-		who.teleport(a.boss.sim.pos + Vector2(2, -Config.SAINT_STOP_PX))
+		who.teleport(a.boss.sim.pos + Vector2(2, -24.0))
 		for t: int in 10:
 			v.sync()
 		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
 			v.boss.name, v.boss.rig.modulate.a])
-		who.teleport(a.boss.sim.pos + Vector2(0, Config.SAINT_STOP_PX))
+		who.teleport(a.boss.sim.pos + Vector2(0, 24.0))
 		for t: int in 10:
 			v.sync()
 		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
