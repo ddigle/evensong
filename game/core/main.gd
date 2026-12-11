@@ -988,8 +988,8 @@ func pick_up() -> bool:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
-			if not travel(to) and not worlds.has(to) and hud != null:
-				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
+			if not travel(to) and (not worlds.has(to) or worlds[to].data == null) and hud != null:
+				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon (2-4b: or with it empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
 			if hud != null:

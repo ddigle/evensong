@@ -700,6 +700,17 @@ func _check_main() -> void:
 	said = main.prompt_for(main.player)
 	check(said.size() == 2 and said[1].contains("닫혀 있음"), "no second dungeon here: the prompt says closed: %s" % str(said))
 	check(main.pick_up() and main.current_map == Config.MAP_SURFACE and ", ".join(main.hud._note_texts).contains("닫혀"), "and F says so too")
+	# 2-4b: a client has an empty world for it (filled by its map entry); one that lost its host before going down plays on with it empty
+	main.add_dungeon(false, Config.MAP_DUNGEON2)
+	var empty: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	said = main.prompt_for(main.player)
+	check(empty.data == null and said.size() == 2 and said[1].contains("닫혀 있음"), "an empty second dungeon: the prompt says closed: %s" % str(said))
+	check(main.pick_up() and main.current_map == Config.MAP_SURFACE and main.hud._note_texts.size() == 1 and main.hud._note_texts[0].contains("닫혀"),
+		"and F says so too: %s" % str(main.hud._note_texts))
+	main.remove_child(empty)
+	empty.free()
 	main.worlds[Config.MAP_DUNGEON2] = below
 	var rare: Vector2i = main.world.data.rare_zone.center
 	main.save_now("test")
