@@ -271,7 +271,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
-| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`만 그 시트로 구운 것(`tools/bake_glows.gd`) |
+| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
 | `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
@@ -291,6 +291,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - 그림은 `assets/concept`의 우리 PNG·JSON만 `art/`로 복사한다. 남의 에셋은 넣지 않는다
 - 4.7.2 함정: `const`의 타입 있는 컨테이너 원소가 packed 배열이면 엉뚱한 값이 읽힌다 → 원소를 `Array`로. `get_stack()`은 내장 함수라 같은 이름의 메서드를 만들지 않는다
 - 생성기나 그 상수를 일부러 바꾸면 `world/surface_gen.gd`의 `GOLDEN_HASH`를 새 값으로 바꾼다
+- 막힘 바이트(성능 [7]): 이동과 시야(`Movement`, `Combat.blocks_line`·`line_clear`)는 `WorldData.blocked_grid()`의 칸마다 한 바이트를 읽는다. WALL·PLACEABLE 층은 `set_value`로 쓰면 바이트가 따라 바뀌고, 층 배열에 바로 썼으면 그 뒤 `layers_changed()`를 부른다. 이동·시야 규칙을 일부러 바꾸면 `tests/test_blocked.gd`의 `Old`와 기록한 해시 넷도 같이 바꾼다
 
 ### 테스트 쓰는 법
 
