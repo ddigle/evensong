@@ -3,7 +3,7 @@
 gameplay-design §9, concept-art-brief §5.6 "○ 이단 5종". 위협 쪽 색은 재·뼈·핏빛 빨강, 이단의 불은 악마 주황, 외곽선은 따뜻한 갈흑(#19100f).
 몸 크기는 몸(fable-surface body, PixelLab fe8931d5-72c3-4e57-b018-056e8cc1c8b9)에 맞춘다. 레퍼런스는 그 몸의 south 회전과 북극성 팔레트만.
 
-- 도구: PixelLab MCP. 생성 157회(버린 것 29회 포함, 2026-12-11 애니메이션 손질 6회 포함). 잔액 약 1390 → 1183(2026-12-08, 다른 에이전트와 같은 잔액). 다운로드 URL은 적지 않는다(id로 다시 받는다)
+- 도구: PixelLab MCP. 생성 158회(버린 것 30회 포함, 2026-12-11 애니메이션 손질 7회 포함). 잔액 약 1390 → 1183(2026-12-08, 다른 에이전트와 같은 잔액). 다운로드 URL은 적지 않는다(id로 다시 받는다)
 - 다시 받기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-heretics/src/fetch.py <종류> <character id>` (캐릭터 ZIP을 `src/<종류>/`에)
 - 다시 만들기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-heretics/src/build.py all --copy` → Godot `--import`. v3 동작의 시작 그림은 `build.py start <종류>`
 - 결과: 시트 `heretic_<종류>_f01_<동작>.png`(+ `_elite`, 화염병은 `_emissive`), 효과 `fx_<이름>_f01.png`, 목록 `heretics_f01.json`,
@@ -59,7 +59,7 @@ v3 프롬프트(방향마다 "facing the viewer / seen from the side facing righ
 - priest cast2(S·N): "… lifts the one censer staff it holds in its right hand straight up high above the hood (the long staff stays whole and in that same hand, its shaft always joining the hand to the small hanging censer at its top), the censer glows gold for a moment at the top as if blessing an ally, then lowers the staff back to its side; exactly one staff, no motion trails, no loose sparks …"
 
 버림: knife attack 첫 판(3회, 72f935ec-81d2-4d22-a84f-d1c2834358d9 / bee22c76-f8eb-466d-b600-596865eae85e / fa669342-4643-42ea-b595-fa6e95eb7770, 몸만 한 군도와 휘두름 호),
-crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭의 석궁을 머리 위에), knife rise S 첫 판(1회, 537c2956 묶음의 job 487b2f01-eb04-4cbe-944d-9d1b2dfda7f3, 낫 모양 칼과 휘두름 호, 머리 위에 뜬 칼), firebomb throw-object 템플릿(3회, 2e434588-a4b2-4bf1-8289-fd3460840111, S는 바닥에 엎드리고 N은 던지지 않음).
+crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭의 석궁을 머리 위에), knife rise S 첫 판(1회, 537c2956 묶음의 job 487b2f01-eb04-4cbe-944d-9d1b2dfda7f3, 낫 모양 칼과 휘두름 호, 머리 위에 뜬 칼), crossbow attack S 다시(1회, attack3_s, group 9893bf3d-9b60-4c95-9986-aebfb52a6943 / job 302d9d81-215b-40a1-87c2-fc7cff2bf7f0, "… lifts the small dark brown wooden crossbow … pointing straight at the viewer …, then shoots: the crossbow and both arms kick up 2 pixels with the recoil …": 갈색 석궁이 어두운 몸에 묻혀 1배에서 안 보이고 쏘는 두 장에서 석궁이 머리 위로 사라짐. 지금의 뼈색 대각선 + 시위 호가 더 잘 읽혀 그대로 둠), firebomb throw-object 템플릿(3회, 2e434588-a4b2-4bf1-8289-fd3460840111, S는 바닥에 엎드리고 N은 던지지 않음).
 
 ## 3. 스크립트 손질 (build.py, 생성 없음)
 
