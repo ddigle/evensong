@@ -302,9 +302,23 @@ func _check_autosave_and_key() -> void:
 	var m: Main = await _open(["--world=tick", "--character=clock", "--class=miner", "--test-autosave-ticks=20"])
 	check_eq(WorldSave.load_from(_world_file("tick")).ticks, 0, "a new world is written at tick 0")
 	_step(m, 25)
+	m._join_save()  # perf [13]: the autosave writes its files beside the game
 	var auto: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
 	check(auto.ok() and auto.ticks == 20, "the autosave wrote at 20 ticks (%d)" % auto.ticks)
 	check(FileAccess.file_exists(_world_file("tick") + ".bak"), "keeping the save before it as the backup")
+	# perf [13]: what the autosave writes beside the game is, byte for byte, the world as a save made on that tick has it.
+	var same: bool = false
+	for attempt: int in 3:  # the file's time is the second it was made: once more if the clock turned between the two
+		check(m.save_now("autosave"), "the autosave starts")
+		var made: PackedByteArray = m.capture_world()
+		var under_way: bool = m._save_task >= 0
+		m._join_save()
+		check(under_way and m._save_task < 0, "perf [13]: it ran beside the game and is done")
+		same = FileAccess.get_file_as_bytes(_world_file("tick")) == made
+		if same:
+			break
+	check(same, "perf [13]: the file is the bytes a save on that tick makes")
+	check(WorldSave.load_from(_world_file("tick")).ok(), "and it loads")
 	m.player.inventory.add(&"stone_a", 3)
 	var press: InputEventAction = InputEventAction.new()
 	press.action = &"save_now"
