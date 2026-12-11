@@ -16,11 +16,13 @@ func run() -> Array[String]:
 	_check_dungeon_elites()
 	_check_crossbow()
 	_check_firebomb()
+	_check_firebomb_south_wall()
 	_check_flagellant()
 	_check_light_and_walls()
 	_check_priest()
 	_check_effects_on_kinds()
 	_check_elites()
+	_check_elite_drops_at_cap()
 	await _check_drop_left_behind()
 	_check_logging()
 	_check_view()
@@ -354,6 +356,33 @@ func _check_firebomb() -> void:
 	check(none_old, "the fire goes out after its time")
 
 
+## Audit 1211 #3, #23: the firebomb's target walked flush against blocking tiles to his south (his feet on their tile line): the flask lands at his
+## feet, so the fire's middle lies on that line too. It burns him and a friend standing in it on open floor, never one just past the row.
+func _check_firebomb_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.block_row(d, 12, 4, 36)
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.FIREBOMB)
+	var p: Player = player(d, "paladin", C.walk_south(d, h.pos + Vector2(72, 0)))
+	check(p.sim_position.y == 12.0 * Config.TILE, "setup: the target flush on the row (%s)" % p.sim_position)
+	var players: Array[Player] = [p]
+	for t: int in 150:
+		ticks(a, players, 1)
+		if not a.fires.is_empty():
+			break
+	check(a.fires.size() == 1 and a.fires[0].pos.distance_to(p.sim_position) < 1.0, "setup: the fire's middle at his feet (%s)" % a.stats)
+	a.stun_heretic(h, 100000)  # no second flask
+	var fire: Arena.Fire = a.fires[0]
+	var friend: Player = player(d, "paladin", fire.pos + Vector2(0, -14))
+	var past: Player = player(d, "paladin", Vector2(fire.pos.x, 13 * Config.TILE + Config.FEET_HEIGHT))  # the first spot past the row
+	check(past.sim_position.distance_to(fire.pos) <= fire.radius, "setup: the one past the row in the fire's circle (%s)" % past.sim_position)
+	players.append_array([friend, past] as Array[Player])
+	ticks(a, players, 120)
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and friend.vitals.hp < Config.PLAYER_HP_MAX,
+		"it burns the target and the friend in it on open floor (%d, %d; %s)" % [p.vitals.hp, friend.vitals.hp, a.stats])
+	check_eq(past.vitals.hp, Config.PLAYER_HP_MAX, "never one past the row, though in its circle")
+
+
 func _check_flagellant() -> void:
 	var k: StringName = HereticSim.FLAGELLANT
 	var d: WorldData = C.open_world(Vector2i(40, 20))
@@ -544,6 +573,42 @@ func _check_elites() -> void:
 	var dropped: bool = edits.size() == 1 and edits[0].kind == EditLog.Kind.DROP_PUT
 	check(dropped and edits[0].drop.item == item and edits[0].drop.count == how_many
 		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
+
+
+## Audit 1211 #19: an elite's drops wait for the next step (drops_due) while other writers put theirs down at once (a pickaxe's rocks in
+## the same blow, a tree's logs): handed over, they never take the map past Config.MAX_DROPS (the snapshot's cap: a world past it is
+## refused by every save and by a joiner). What does not fit is lost and counted, by step() and by take_drops_due (the idle hand-over).
+func _check_elite_drops_at_cap() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var none: Array[Player] = []
+	while d.drops.size() < Config.MAX_DROPS - 1:
+		_put_drop(d)
+	var rich: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(rich, 999)
+	check_eq(a.drops_due.size(), 1, "cap: an elite killed with one place left: its drop waits")
+	_put_drop(d)  # another writer's drop, put down at once (Mining.strike in the same blow)
+	for e: EditLog.WorldEdit in a.step(none):
+		EditLog.apply_to_data(d, e)
+	check_eq(d.drops.size(), Config.MAX_DROPS, "cap: handed over by step(), the map holds its most and no more")
+	check_eq(stat(a, "drops_lost"), 1, "cap: the elite's drop that no longer fit is lost, counted")
+	check(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d)) != null, "cap: the map's snapshot still decodes")
+	d.drops.erase(d.drops.keys()[0])
+	var second: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(second, 999)
+	_put_drop(d)
+	for e2: EditLog.WorldEdit in a.take_drops_due():
+		EditLog.apply_to_data(d, e2)
+	check(d.drops.size() == Config.MAX_DROPS and stat(a, "drops_lost") == 2,
+		"cap: the idle hand-over (take_drops_due) keeps it too (%d drops, %d lost)" % [d.drops.size(), stat(a, "drops_lost")])
+
+
+## One stone lying on the map (another writer's drop), at the next free tile.
+static func _put_drop(d: WorldData) -> void:
+	var n: int = d.drops.size()
+	var c: Vector2i = Vector2i(1 + n % (d.size.x - 2), 1 + (n / (d.size.x - 2)) % (d.size.y - 2))
+	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, ItemDB.normalize_grade(&"stone_a"),
+		c * Config.TILE + Vector2i(8, 8))))
 
 
 ## 2-4a: an elite killed on the tick the player leaves its map (the blow, then the stairs, before the arena steps again) still drops there.

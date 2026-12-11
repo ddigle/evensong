@@ -471,6 +471,11 @@ func _show_map(to: int) -> void:
 		ally_mark.show_for(null)
 
 
+## Audit 1211 #51: whether map `to` is here to walk into (a client that lost its host holds an empty world for a map it never received).
+func _map_here(to: int) -> bool:
+	return worlds.has(to) and worlds[to].data != null
+
+
 ## M3a: takes the local player to map `to` (offline): its arrival point there (the dungeon: south of
 ## the exit stairs; the surface: south of the entrance), facing south, its action stopped. Returns
 ## whether it went. M3-fix: a map with no data is refused (a session client that lost its host before
@@ -478,7 +483,7 @@ func _show_map(to: int) -> void:
 func travel(to: int) -> bool:
 	if player == null or to == current_map or _in_session():
 		return false
-	if not worlds.has(to) or worlds[to].data == null:
+	if not _map_here(to):
 		print("EVENSONG_MAP travel refused to=%s: that map was never received" % Config.MAP_NAMES[to])
 		return false
 	if player.carrying_altar:
@@ -979,7 +984,7 @@ func pick_up() -> bool:
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(data, cell)
-			if not travel(to) and not worlds.has(to) and hud != null:
+			if not travel(to) and not _map_here(to) and hud != null:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the second dungeon
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
@@ -1049,7 +1054,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 			var to: int = WorldItems.portal_destination(d, cell)
 			if to == Config.MAP_DUNGEON2 and _in_session():
 				return PackedStringArray([f, "닫혀 있음 — 혼자 하는 판에서만"])  # 2-3: no second dungeon in a session until 2-4
-			if not worlds.has(to):
+			if not worlds.has(to) or (not _in_session() and worlds[to].data == null):  # audit #51: in a session the host sends it on the way
 				return PackedStringArray([f, "닫혀 있음"])  # 2-3: nor for a client that lost its host and plays on
 			return PackedStringArray([f, "지상으로" if to == Config.MAP_SURFACE else ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로")])
 		FKey.Does.SEALED:
@@ -1866,6 +1871,7 @@ func _go_offline_combat() -> void:
 	setup_shop()
 	# M9a: and the skill kit. M9c: the meter and the cooldowns go on from the host's last skills message (offline from now on).
 	player.skills_clock_external = false
+	player.party_provider = _local_party  # audit 1211 #50: the session's reads NetMember.map_id, which nothing moves offline
 	_connect_skills(player)
 	# M11b: and the snare (the world's collection came with setup_combat).
 	_connect_capture(player)
@@ -1951,6 +1957,8 @@ func _other_bodies() -> Array[Vector2]:
 		for c: CreatureSim in arenas[current_map].hunted():
 			if c.alive():
 				bodies.append(c.pos)
+		if arenas[current_map].boss != null:
+			bodies.append_array(arenas[current_map].boss.feet())  # audit 2: the saint's (the leader's the rules read off the map too)
 	return bodies
 
 
@@ -3702,8 +3710,12 @@ func _on_net_ended(reason: String, code: int) -> void:
 	var writes: bool = _started and (net.is_host() or _character_live) and (why != "host_lost" or Config.SAVE_CLIENT_ON_HOST_LOST)
 	if playing_on:
 		var saved: bool = writes and save_now(why)
+		var dungeon: GameWorld = _live_world(Config.MAP_DUNGEON)
+		var kept: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_go_offline_combat()
+		if kept != null and arenas.has(Config.MAP_DUNGEON) and arenas[Config.MAP_DUNGEON].boss != null:
+			arenas[Config.MAP_DUNGEON].boss.keep_dead_pillars(kept.hits, kept.fallen)  # audit 2: as the host's fight left them
 		if from_title and pause_menu != null:
 			pause_menu.open_lost(saved)  # 2-4: says so and offers the start menu; 혼자 계속하기 is the rule above
 		elif pause_menu != null and pause_menu.is_open():

@@ -57,6 +57,25 @@ static func feet(c: Vector2i) -> Vector2:
 	return Arena.spawn_feet(c)
 
 
+## Single blocking tiles on row `y`, columns `from_x` .. `to_x` - 1 (WorldData.blockers, the boss pillars' kind: no face row below as a wall
+## has, so a figure just past them stands within a fire's or a burst's reach of one flush on their other side).
+static func block_row(d: WorldData, y: int, from_x: int, to_x: int) -> void:
+	for x: int in range(from_x, to_x):
+		d.blockers[Vector2i(x, y)] = true
+
+
+## Feet `from` walked south (Movement.step, the key held) until something stops them: flush against it, the feet on its tile line
+## (the audit's "south wall" spot: Aim.cell_of(feet) is the blocking tile, Aim.feet_cell the open one above).
+static func walk_south(d: WorldData, from: Vector2) -> Vector2:
+	var at: Vector2 = from
+	for i: int in 600:
+		var next: Vector2 = Movement.step(d, at, Vector2i(0, 1), TICK)
+		if next == at:
+			break
+		at = next
+	return at
+
+
 func player(d: WorldData, class_id: String, at: Vector2) -> Player:
 	var p: Player = Player.new()
 	p.setup(d, class_id, at)

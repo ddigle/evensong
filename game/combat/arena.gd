@@ -306,8 +306,22 @@ var _synced_corruption: int = 0
 ## M12a: the altar tier they were last worked out for (WorldProgress).
 var _synced_tier: int = 0
 ## M13 review: the dungeon's walls and placeables the dungeon's spawn tiles were last worked out for (dungeon_terrain_key: mining opens new
-## floor and new ways from the arrival).
+## floor and new ways from the arrival). Audit 1211 #36/#60: as terrain_key (the walls as rock or not: a crack's hits change no tile).
 var _synced_terrain: int = 0
+## Audit 1211 #36/#60: terrain_now()'s memo: the raw key (dungeon_terrain_key, hits and built pieces in it: a few us, read every tick) and the
+## terrain key worked out for it (terrain_key: a pass over the map, only when the raw one changed).
+var _raw_terrain: int = 0
+var _terrain: int = 0
+## Audit 1211 #59 (the surface): the corruption layer the spawn tiles are in step with, the terrain (terrain_key) they were built on, and
+## whether they are still the full rebuild's (false once spread_added grew them on another terrain: the next change builds them again).
+## `resync_in_place` off: every change builds them again, as before (tests compare the two).
+var resync_in_place: bool = true
+var _synced_layer: PackedByteArray = PackedByteArray()
+var _surface_terrain: int = 0
+var _surface_exact: bool = false
+## Audit 1211: terrain_key's tables, by byte value (built once).
+static var _wall_terrain: PackedByteArray = PackedByteArray()
+static var _place_terrain: PackedByteArray = PackedByteArray()
 ## M9a: threat on (the offline game's arenas; off: the M4 nearest rule, a session's host until M9c), and the skills' bursts
 ## being shown.
 var threat_on: bool = false
@@ -397,7 +411,13 @@ func setup(p_data: WorldData, world_seed: int) -> void:
 	_synced_altar = data.altar_rect
 	_synced_corruption = Purify.corrupted_count(data)
 	_synced_tier = WorldProgress.tier_of(data)
-	_synced_terrain = dungeon_terrain_key(data) if map_id != Config.MAP_SURFACE else 0
+	_raw_terrain = dungeon_terrain_key(data)
+	_terrain = terrain_key(data)
+	_synced_terrain = _terrain if map_id != Config.MAP_SURFACE else 0
+	_deep_done = false
+	_synced_layer = data.layers[WorldData.Layer.CORRUPTION].duplicate()
+	_surface_terrain = _terrain
+	_surface_exact = map_id == Config.MAP_SURFACE
 
 
 ## M5b: the world the arena reads changed where it caches: the altar moved (picked up: no light; put down: a new light)
@@ -419,13 +439,26 @@ func sync_world() -> bool:
 	var tier: int = WorldProgress.tier_of(data)
 	if data.altar_rect == _synced_altar and corrupted == _synced_corruption and tier == _synced_tier:
 		return false
+	# Audit 1211 #59: only the corruption changed (a purification, holy water, a spread tick spread_added missed) on the terrain the surface's
+	# spawn tiles were built on: they follow it in place (_resync_corruption) instead of the full rebuild over every corrupted tile.
+	var in_place: bool = resync_in_place and map_id == Config.MAP_SURFACE and data.altar_rect == _synced_altar and tier == _synced_tier \
+		and _surface_exact and _synced_layer.size() == data.layers[WorldData.Layer.CORRUPTION].size() and terrain_now() == _surface_terrain
 	_synced_altar = data.altar_rect
 	_synced_corruption = corrupted
+	if in_place:
+		_resync_corruption()
+		count("spawn_cells_resynced")
+		count("world_synced")
+		return true
 	var raised: bool = tier > _synced_tier
 	_synced_tier = tier  # M12a: the altar went up a tier: a wider light, fewer spawn tiles
 	safe = SafeZone.for_world(data)
 	if map_id == Config.MAP_SURFACE:
 		spawn_cells = surface_spawn_cells(data, safe)
+		_synced_layer = data.layers[WorldData.Layer.CORRUPTION].duplicate()  # audit #59
+		_surface_terrain = terrain_now()
+		_surface_exact = true
+		count("spawn_cells_built")
 	if raised and Config.HERETIC_WALKS_OUT_OF_RAISED_LIGHT and not Config.HERETIC_ENTERS_LIGHT:
 		# M12b: the wider light may reach heretics where they stand (no rule kept them that far out): they walk out of it.
 		for h: HereticSim in heretics:
@@ -449,6 +482,81 @@ func spread_added(cells: Array[Vector2i]) -> void:
 	_synced_corruption = corrupted
 	add_spawn_cells_near(data, safe, cells, spawn_cells)
 	count("spawn_cells_added")
+	# Audit 1211 #59: the corruption these tiles are in step with; grown on another terrain than they were built on, they are no longer the
+	# full rebuild's (as before, the next change builds them again).
+	var layer: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	if _synced_layer.size() != layer.size():
+		_surface_exact = false
+		return
+	for c: Vector2i in cells:
+		var i: int = data.index_of(c)
+		_synced_layer[i] = layer[i]
+	if terrain_now() != _surface_terrain:
+		_surface_exact = false
+
+
+## Audit 1211 #59: the surface's spawn tiles follow the corruption as it is now from the layer they were in step with: the tiles near those
+## purified that no corrupted tile is near any more go (drop_spawn_cells_near), those near new ones come (add_spawn_cells_near). The terrain
+## and the light are as they were built on (the caller checked), so the list is the one surface_spawn_cells would build.
+func _resync_corruption() -> void:
+	var now: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	var gone: Array[Vector2i] = []
+	var came: Array[Vector2i] = []
+	for i: int in changed_indexes(_synced_layer, now):
+		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if now[i] == 0:
+			gone.append(c)
+		elif _synced_layer[i] == 0:
+			came.append(c)
+	_synced_layer = now.duplicate()
+	drop_spawn_cells_near(data, gone, spawn_cells)
+	add_spawn_cells_near(data, safe, came, spawn_cells)
+
+
+## Audit 1211 #59: the indexes where `a` and `b` (the same size) differ: blocks compared whole (natively), bytes only in a block that differs.
+static func changed_indexes(a: PackedByteArray, b: PackedByteArray) -> PackedInt32Array:
+	var out: PackedInt32Array = PackedInt32Array()
+	var n: int = b.size()
+	var i: int = 0
+	while i < n:
+		var j: int = mini(i + 256, n)
+		if a.slice(i, j) != b.slice(i, j):
+			var k: int = i
+			while k < j:
+				var m: int = mini(k + 16, j)
+				if a.slice(k, m) != b.slice(k, m):
+					for x: int in range(k, m):
+						if a[x] != b[x]:
+							out.append(x)
+				k = m
+		i = j
+	return out
+
+
+## Audit 1211 #59: the mirror of add_spawn_cells_near: corrupted tiles `cells` were purified, so the tiles of the sorted list `from` within
+## Config.HERETIC_SPAWN_ASH_REACH_TILES of them that no corrupted tile is near any more (surface_spawn_cells would not take them) go.
+static func drop_spawn_cells_near(p_data: WorldData, cells: Array[Vector2i], from: Array[Vector2i]) -> void:
+	var reach: int = Config.HERETIC_SPAWN_ASH_REACH_TILES
+	var seen: Dictionary[Vector2i, bool] = {}
+	for c: Vector2i in cells:
+		for y: int in range(c.y - reach, c.y + reach + 1):
+			for x: int in range(c.x - reach, c.x + reach + 1):
+				var t: Vector2i = Vector2i(x, y)
+				if seen.has(t):
+					continue
+				seen[t] = true
+				var at: int = from.bsearch(t)
+				if at < from.size() and from[at] == t and not corrupted_within(p_data, t, reach):
+					from.remove_at(at)
+
+
+## Audit 1211 #59: whether a corrupted tile lies within `reach` tiles of tile `t` (the square surface_spawn_cells marks around each).
+static func corrupted_within(p_data: WorldData, t: Vector2i, reach: int) -> bool:
+	for y: int in range(t.y - reach, t.y + reach + 1):
+		for x: int in range(t.x - reach, t.x + reach + 1):
+			if p_data.get_value(WorldData.Layer.CORRUPTION, Vector2i(x, y)) != 0:
+				return true
+	return false
 
 
 ## The tiles surface_spawn_cells takes because of corrupted tiles `cells` (within Config.HERETIC_SPAWN_ASH_REACH_TILES), put into the
@@ -470,14 +578,14 @@ static func add_spawn_cells_near(p_data: WorldData, p_safe: SafeZone, cells: Arr
 
 
 ## M13 review: the dungeon's spawn tiles follow its terrain as mining leaves it (dungeon_spawn_cells reads the generator's walls and the walk
-## from the arrival): worked out again whenever its walls or placeables changed (dungeon_terrain_key; building changes the key too and gives
-## the same tiles, terrain_blocked leaving what players build out). Before, they stayed as at setup: a mined dungeon spawned from stale tiles
-## (new floor never, and tiles a new tunnel brought near the arrival still), and a world opened from its file (which works them out on the
-## mined map) spawned elsewhere than the one that never stopped.
+## from the arrival): worked out again whenever its terrain changed (terrain_now). Before, they stayed as at setup: a mined dungeon spawned from
+## stale tiles (new floor never, and tiles a new tunnel brought near the arrival still), and a world opened from its file (which works them out
+## on the mined map) spawned elsewhere than the one that never stopped. Audit 1211 #36/#60: no longer on every change of the WALL byte (every
+## landed pickaxe swing writes its hits there, a built wall or a door is there too: a walk of the whole dungeon each time, 5-8 ms).
 func _sync_dungeon_terrain() -> void:
 	if map_id == Config.MAP_SURFACE:
 		return
-	var key: int = dungeon_terrain_key(data)
+	var key: int = terrain_now()
 	if key == _synced_terrain:
 		return
 	_synced_terrain = key
@@ -485,9 +593,38 @@ func _sync_dungeon_terrain() -> void:
 	count("terrain_synced")
 
 
-## M13 review: what the dungeon's spawn tiles depend on (its walls and its placeables), as one number.
+## M13 review: the walls and the placeables as they are, as one number (raw: a crack's hits, a built wall and a door change it too).
 static func dungeon_terrain_key(d: WorldData) -> int:
 	return hash([d.layers[WorldData.Layer.WALL], d.layers[WorldData.Layer.PLACEABLE]])
+
+
+## Audit 1211 #36/#60/#59: what the spawn tiles and the deep tiles read of the map (terrain_blocked, DungeonGen.exit_rect), as one number:
+## each wall as rock or bedrock or not (Walls.is_natural; the hits taken, built walls and doors left out) and each placeable where it is
+## terrain (it blocks and no player put it down: a station or a chest left out; a torch too unless Config.TORCH_LIGHT_IS_SAFE).
+static func terrain_key(d: WorldData) -> int:
+	if _wall_terrain.is_empty():
+		for v: int in 256:
+			var k: int = v & Walls.KIND_MASK
+			_wall_terrain.append(1 if k == Walls.KIND_ROCK or k == Walls.KIND_BEDROCK else 0)
+			var terrain: bool = WorldData.placeable_blocks(v) and not PLAYER_PLACED.has(v)
+			_place_terrain.append(v if terrain or (v == WorldData.PLACEABLE_TORCH and Config.TORCH_LIGHT_IS_SAFE) else 0)  # in_safe_light
+	var wall_of: PackedByteArray = _wall_terrain
+	var place_of: PackedByteArray = _place_terrain
+	var walls: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	var places: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
+	for i: int in walls.size():
+		walls[i] = wall_of[walls[i]]
+		places[i] = place_of[places[i]]
+	return hash([walls, places])
+
+
+## Audit 1211 #36/#60: terrain_key of the map as it is now, worked out only when the raw key (read every tick) changed.
+func terrain_now() -> int:
+	var raw: int = dungeon_terrain_key(data)
+	if raw != _raw_terrain:
+		_raw_terrain = raw
+		_terrain = terrain_key(data)
+	return _terrain
 
 
 ## Counter `key` (0 when it never counted).
@@ -544,7 +681,9 @@ func in_light(pos: Vector2) -> bool:
 ## One tick after `players` (the players on this map, in a fixed order) have stepped. Returns the world
 ## edits it made (the caller applies them before anything else reads the world).
 func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
-	var edits: Array[EditLog.WorldEdit] = take_drops_due()  # 2-3: the elites killed since the last step
+	var edits: Array[EditLog.WorldEdit] = drops_due  # 2-3: the elites killed since the last step (audit #19: fitted to the cap at the end)
+	drops_due = []
+	var due: int = edits.size()
 	sync_world()  # M5b: the altar moved or corruption was purified since the last step
 	attacks_started = 0
 	occupied = not players.is_empty()
@@ -594,15 +733,39 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			try_spawn(players)
+	_fit_drops_due(edits, due)
 	return edits
 
 
 ## 2-4a: the drops of the elites killed since the last step (drops_due), handed over once for the caller to apply: step() starts with them; a
 ## caller about to leave the arena idle (nobody on its map) takes them itself, or a kill on the tick its last player left would drop nothing.
+## Audit 1211 #19: fitted to the cap as they are handed over (_fit_drops_due).
 func take_drops_due() -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = drops_due
 	drops_due = []
+	_fit_drops_due(out, out.size())
 	return out
+
+
+## Audit 1211 #19: the first `due` of `edits` are the elites' drops handed over (drops_due, counted against the map at the kill); other writers
+## put theirs down at once meanwhile (a pickaxe's rocks in the same blow, a tree's logs, a creature's), so the map once `edits` are applied must
+## still hold no more than Config.MAX_DROPS (the snapshot's cap: a world past it is refused by every save and by a joiner). The other edits go
+## first (a boss's relic and the drop it displaced: the boss never comes back); the elites' drops that no longer fit are lost, counted.
+func _fit_drops_due(edits: Array[EditLog.WorldEdit], due: int) -> void:
+	if due == 0 or data == null:
+		return
+	var n: int = data.drops.size()
+	for i: int in range(due, edits.size()):
+		if edits[i].kind == EditLog.Kind.DROP_PUT:
+			n += 1
+		elif edits[i].kind == EditLog.Kind.DROP_REMOVE:
+			n -= 1
+	var room: int = clampi(Config.MAX_DROPS - n, 0, due)
+	if room == due:
+		return
+	count("drops_lost", due - room)
+	for i: int in due - room:
+		edits.remove_at(room)
 
 
 ## M4-fix: a tick this arena is not stepped (nobody on its map). The first one after it was stepped
@@ -1421,7 +1584,7 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 
 ## M11a: in_circle's rule for creature `c`.
 func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
-	return c.alive() and c.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(c.pos))
+	return c.alive() and c.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, c.pos)
 
 
 # --- players' attacks ------------------------------------------------------------------------------
@@ -1778,9 +1941,9 @@ func fan_shot(p: Player, item: StringName, aim: int, damage: int, arrows: int, s
 
 
 ## M9b: whether live heretic `h` is in a circle of `radius` px around ground point `at`: its feet within the radius and nothing
-## blocking between `at` and its body point (the holy burst, the strikes).
+## blocking between `at` and its body point (the holy burst, the strikes). Audit 1211: from `at`'s body point (Combat.ground_clear).
 func in_circle(at: Vector2, radius: float, h: HereticSim) -> bool:
-	return h.alive() and h.pos.distance_to(at) <= radius and Combat.line_clear(data, at, Combat.body_point(h.pos))
+	return h.alive() and h.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, h.pos)
 
 
 ## M9b: the cleric's holy burst (at once): every live heretic in the circle of `radius` around `at` (in_circle) takes `damage`
@@ -2450,16 +2613,17 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 
 
 ## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
-## changes, like its spawn tiles).
+## changes, like its spawn tiles: terrain_now).
 func deep_cells() -> Dictionary[Vector2i, bool]:
 	if map_id == Config.MAP_SURFACE or data == null:
 		return _deep_cells
-	var key: int = dungeon_terrain_key(data)
+	var key: int = terrain_now()
 	if _deep_done and key == _deep_terrain:
 		return _deep_cells
 	_deep_done = true
 	_deep_terrain = key
 	_deep_cells.clear()
+	count("deep_built")  # audit 1211 #36/#60 review: tests count the walks
 	var dist: Dictionary[Vector2i, int] = arrival_distances(data)
 	for c: Vector2i in dist:
 		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
@@ -2851,10 +3015,10 @@ func _sync_pools() -> void:
 
 
 ## R75 (● §9 "사제의 정화와 성직자의 축성이 지운다"): clears every pool whose circle meets the circle of `radius` round `at` with nothing blocking a
-## shot between (the cleric's holy burst). Returns how many.
+## shot between (the cleric's holy burst; audit 1211: Combat.ground_clear, a middle on a wall's line counts). Returns how many.
 func cleanse_pools(at: Vector2, radius: float, owner: int = 0) -> int:
 	return _clear_pools(func(pool: Fire) -> bool:
-		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.line_clear(data, at, pool.pos), owner)
+		return pool.pos.distance_to(at) <= radius + pool.radius and Combat.ground_clear(data, at, pool.pos), owner)
 
 
 ## R75: the same for a purification of tiles `cells` (the paladin's channel, holy water): every pool lying on one of them.
@@ -3105,14 +3269,15 @@ func rocks_daze(h: HereticSim) -> bool:
 
 
 ## 2-3 R73 (● gameplay-design §8, the cleric's answer to the firebomb): puts out every burning ground whose circle meets the circle of
-## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE). Returns how many.
+## `radius` round `at` with nothing blocking a shot between the two middles (Config.HOLY_DOUSES_FIRE; audit 1211: Combat.ground_clear).
+## Returns how many.
 func douse_fires(at: Vector2, radius: float, owner: int = 0) -> int:
 	if not Config.HOLY_DOUSES_FIRE or fires.is_empty():
 		return 0
 	var left: Array[Fire] = []
 	var n: int = 0
 	for fire: Fire in fires:
-		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.line_clear(data, at, fire.pos):
+		if fire.pos.distance_to(at) <= radius + fire.radius and Combat.ground_clear(data, at, fire.pos):
 			add_burst(BurstKind.FIRE_OUT, fire.pos, fire.radius, 0, owner)
 			if logging:
 				shot_events.append(NetProtocol.ground_end_of(fire, now))  # 2-4a
@@ -3169,13 +3334,14 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 ## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
 ## That pulse gives no invulnerability, so a second pool lying over the first waits here as long as it would have for anyone else.
+## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
 		if not p.vitals.alive() or p.sim_position.distance_to(fire.pos) > fire.radius:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
-		if not Combat.line_clear(data, fire.pos, p.sim_position):
+		if not Combat.ground_clear(data, fire.pos, p.sim_position):
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
@@ -3289,7 +3455,8 @@ func _burst_bomb(f: Flask, at: Vector2) -> void:
 
 
 ## 2-3 (● §9 R70 "정예는 … 보상이 더 크다"): an elite killed leaves Config.HERETIC_ELITE_DROPS on its tile (the bag's tile rule, a creature's
-## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits. An ordinary heretic drops nothing.
+## spread; at Config.MAX_DROPS on the map the rest is lost), put down with the next step's edits (audit #19: fitted to the cap again then,
+## _fit_drops_due). An ordinary heretic drops nothing.
 func _drop_elite_reward(h: HereticSim) -> void:
 	if not kinds_on or not h.elite:
 		return

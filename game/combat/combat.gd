@@ -151,6 +151,14 @@ static func line_clear(data: WorldData, a: Vector2, b: Vector2, ignore: Rect2i =
 	return true
 
 
+## Audit 1211: line_clear between two ground points (feet; a circle's middle on the ground: a point skill's landing, a slam, a fire, a pool),
+## traced between their body points. A feet point is the feet box's bottom edge, so flush against a blocking tile to the south it lies on that
+## tile's line and Aim.cell_of counts it in the blocking tile; its body point is in the row it stands in (Aim.feet_cell). The callers keep
+## measuring their distances from the feet.
+static func ground_clear(data: WorldData, a: Vector2, b: Vector2) -> bool:
+	return line_clear(data, body_point(a), body_point(b))
+
+
 ## The tiles segment `a`-`b` passes through, in order (Amanatides & Woo grid traversal).
 static func cells_on_line(a: Vector2, b: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []

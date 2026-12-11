@@ -40,6 +40,11 @@ const RUBBLE: Array[Array] = [
 ]
 const RUBBLE_COLOURS: Array[Color] = [Color8(0xb6, 0xaa, 0x9d), Color8(0x94, 0x82, 0x6f), Color8(0x6a, 0x5d, 0x4e)]
 const PILLAR_MARK_Y: int = -22
+## IMPL (audit 2): how far above its tile's bottom edge a pillar's node sorts (its picture stays put): a bag, a torch, a drop or a station's bottom
+## row lying on that tile sorts on the edge and draws in front of it in any tree order (a reset stands a pillar again over what lay on its
+## rubble; a load builds the fixtures first). Nobody stands on its tile, so the order with the figures is as before. creature_view's
+## CORPSE_SORT_PX is the same kind of tie.
+const PILLAR_SORT_PX: int = 1
 
 
 ## The new set: where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
@@ -106,7 +111,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		var p: BossFight.Pillar = fight.pillars[i]
 		var n: Node2D = Node2D.new()
 		n.name = StringName("Pillar_%d" % i)
-		n.position = Vector2(p.tile.x * Config.TILE + Config.TILE / 2, (p.tile.y + 1) * Config.TILE)
+		n.position = Vector2(p.tile.x * Config.TILE + Config.TILE / 2, (p.tile.y + 1) * Config.TILE - PILLAR_SORT_PX)
 		var s: Sprite2D = Sprite2D.new()
 		s.name = &"Sprite"
 		s.centered = false
@@ -121,7 +126,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		n.add_child(g)
 		var m: EffectMarks = EffectMarks.new()
 		m.name = &"Marks"
-		m.position = Vector2(0, PILLAR_MARK_Y)
+		m.position = Vector2(0, PILLAR_MARK_Y + PILLAR_SORT_PX)
 		n.add_child(m)
 		entities.add_child(n)
 		pillar_nodes.append(n)
