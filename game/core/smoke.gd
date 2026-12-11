@@ -680,6 +680,7 @@ static func _check_build(r: Report) -> void:
 			for e5: EditLog.WorldEdit in forest.step():
 				EditLog.apply_to_data(data, e5)
 		r.expect_eq(data.get_value(WorldData.Layer.PLACEABLE, t), WorldData.PLACEABLE_TREE, "the stump grows back")
+	r.expect(data.blocked_grid_fresh(), "perf [7]: after the floor, wall, door and tree edits the kept blocked bytes match a fresh build")
 	r.fields.append("build=%d/%d/%d trees=%d/%d" % [placed, cost_in, cost_out, trees.size(), logs])
 
 

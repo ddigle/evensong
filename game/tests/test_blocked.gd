@@ -9,6 +9,8 @@ extends "res://tests/base_test.gd"
 ## session's EditLog.apply_to_data on host and client, WorldData.set_value, put_placeable, the building pieces, mining's hits and breaks,
 ## doors opening and closing, stations and lanterns put down and lifted, the boss's pillars), after a snapshot round trip (saves, loads
 ## and a late joiner's map) and after a direct layer write announced with layers_changed().
+## Catch-all: the kept bytes are checked against a fresh build (WorldData.blocked_grid_fresh) after the direct write and every few
+## seconds of the recorded runs, so a write that goes around set_value on a path not listed here fails too.
 ## Recorded: the old code's digests of whole runs (the herd, a night fight on the surface, the first dungeon with its boss room, the
 ## second dungeon; players walking, heretics chasing, aiming and casting, walls built, mined and doors opened during the run): every
 ## position, state and HP each tick must hash the same.
@@ -165,6 +167,7 @@ class Old:
 func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	_check_side_by_side()
+	_check_catch_all()
 	note("side by side: %d ms" % (Time.get_ticks_msec() - t0))
 	t0 = Time.get_ticks_msec()
 	_check_recorded()
@@ -438,6 +441,32 @@ func _direct_write(d: WorldData, rng: RandomNumberGenerator, label: String) -> v
 	d.layers[WorldData.Layer.WALL] = walls
 	d.layers_changed()
 	_compare(d, rng, label + " after a direct write")
+	check(d.blocked_grid_fresh(), label + ": the kept bytes match a fresh build after a direct write")
+
+
+## The catch-all itself (review of #177): a write through a local copy of a layer reaches the layer (Godot 4.7.2 shares it), so left
+## unannounced it leaves the kept bytes stale, and blocked_grid_fresh() says so; so does a write into blocked_grid().
+func _check_catch_all() -> void:
+	var d: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
+	var c: Vector2i = Vector2i(-1, -1)
+	for y: int in range(2, d.size.y - 2):
+		for x: int in range(2, d.size.x - 2):
+			var at: Vector2i = Vector2i(x, y)
+			if c.x < 0 and not Movement.is_blocked(d, at) and not Movement.is_blocked(d, at + Vector2i(0, 1)):
+				c = at
+	if not check(c.x >= 0, "the catch-all: an open cell"):
+		return
+	check(d.blocked_grid_fresh(), "the catch-all: fresh before any write")
+	var rock: int = Walls.pack(Walls.KIND_ROCK, 0)
+	var g: PackedByteArray = d.layers[WorldData.Layer.WALL]
+	g[d.index_of(c)] = rock
+	check_eq(d.get_value(WorldData.Layer.WALL, c), rock, "the catch-all: a local copy of a layer shares it, writing through it is a direct write")
+	check(not Movement.is_blocked(d, c), "the catch-all: unannounced, the kept byte is stale")
+	check(not d.blocked_grid_fresh(), "the catch-all: blocked_grid_fresh() finds the stale byte")
+	check(Movement.is_blocked(d, c) and Movement.is_blocked(d, c + Vector2i(0, 1)), "the catch-all: and works the bytes out again")
+	var kept: PackedByteArray = d.blocked_grid()
+	kept[d.index_of(c)] = 0
+	check(not d.blocked_grid_fresh(), "the catch-all: a write into blocked_grid() is found too")
 
 
 # --- recorded runs ---------------------------------------------------------------------------------------------------------------
@@ -533,6 +562,8 @@ func _herd_digest(s: int) -> String:
 			d.progress.altar_tier = 2
 		for e: EditLog.WorldEdit in herd.step(players):
 			EditLog.apply_to_data(d, e)
+		if tick % 300 == 299:
+			check(d.blocked_grid_fresh(), "herd run tick %d: the kept bytes match a fresh build" % tick)
 		for c: CreatureSim in herd.list:
 			if c.alive() and not herd.can_walk(c.pos):
 				cleared += 1
@@ -616,6 +647,8 @@ func _fight_digest(map: int, s: int) -> String:
 		if a.herd != null:
 			for e: EditLog.WorldEdit in a.herd.step(players):
 				EditLog.apply_to_data(d, e)
+		if tick % 250 == 249:
+			check(d.blocked_grid_fresh(), "map %d run tick %d: the kept bytes match a fresh build" % [map, tick])
 		for p: Player in players:
 			_put_ints(ctx, [p.vitals.hp, p.vitals.life])
 			_put_vec(ctx, p.sim_position)

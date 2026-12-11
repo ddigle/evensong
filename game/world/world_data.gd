@@ -288,8 +288,20 @@ func blocked_grid() -> PackedByteArray:
 
 
 ## Perf [7]: a layer array was written without set_value (a whole layer swapped, a fill): the blocked bytes are worked out again when next read.
+## Writing through a local `var g: PackedByteArray = layers[...]` is such a write too: in Godot 4.7.2 it shares the layer.
 func layers_changed() -> void:
 	_blocked_ok = false
+
+
+## Perf [7]: true when the kept blocked bytes are what the layers give now (smoke and test_blocked ask after edits, a catch-all for a
+## path the side-by-side does not know). False: a layer was written around set_value without layers_changed(), or blocked_grid() was
+## written into. Works the bytes out again either way.
+func blocked_grid_fresh() -> bool:
+	if not _blocked_ok:
+		return true
+	var kept: PackedByteArray = _blocked.duplicate()
+	_build_blocked()
+	return _blocked == kept
 
 
 ## Perf [7]: the BLOCK_* bits of cell `c` (inside the map) by the rules themselves.

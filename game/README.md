@@ -235,7 +235,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 - 한 장면에 준비 5~15초 + 재는 60초(`--bench-seconds=<초>`, 준비는 `--bench-warm=<초>`). 도는 동안 창을 건드리지 않는다(Esc로 멈춘 동안은 재지 않는다)
 - 보고서: 콘솔에 찍히고 `%APPDATA%\Evensong\saves\bench\<장면>_<날짜_시각>.txt`에 남는다(`--save-dir`을 주면 그 폴더의 `bench\`). 마지막 줄은 `EVENSONG_BENCH done ... ok=true`. 종료 코드 0, 장면이 시작되지 않았거나 시간 제한(게임 시간의 4배 + 3분)에 걸리면 1
-- 보는 법: 먼저 `fps`(60이면 지킨다)와 `frames over 18 ms`(이 데스크탑도 0.2~0.9%라 몇 % 넘을 때 문제). 여유는 기다림이 들지 않는 줄로 본다: `physics tick ms` + `process step ms` + `render cpu ms`가 CPU 몫, `render gpu ms`가 GPU 몫이고, 그 합의 p95가 16.7 ms에서 얼마나 먼지. `main thread busy ms`(물리 틱 시작부터 그리기 끝까지)에는 vsync·GPU 기다림이 섞일 수 있다(이 데스크탑의 원격 화면은 vsync가 먹지 않아 확인 못 함). `draw calls`는 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 돌린다
+- 보는 법: 먼저 `fps`(60이면 지킨다)와 `frames over 18 ms`(이 데스크탑도 0.2~0.9%라 몇 % 넘을 때 문제). 여유는 기다림이 들지 않는 줄로 본다: `physics tick ms` + `process step ms` + `render cpu ms`가 CPU 몫, `render gpu ms`가 GPU 몫이고, 그 합의 p95가 16.7 ms에서 얼마나 먼지. `main thread busy ms`(물리 틱 시작부터 그리기 끝까지)에는 vsync·GPU 기다림이 섞일 수 있다(이 데스크탑의 원격 화면은 vsync가 먹지 않아 확인 못 함). `draw calls`는 화면에 보이는 크기(보고서 `display` 줄의 view)가 같으면 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 같은 창 크기로 돌린다(Godot 인자 `--resolution 960x540`을 `--` 앞에 양쪽 모두. 이 데스크탑의 원격 화면은 1024x768이라 기본 창이 1028x744, view 480x347로 커져서 surface_night가 164회, 960x540(view 480x270)이면 149회)
 - 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 장면마다 기본(60)과 `--bench-max-fps=0`을 한 번씩 돌린다. 게임은 평소 상한이 없어 120 Hz 화면이면 120 fps로 그리려 하고, 상한 없는 쪽의 fps가 기계가 낼 수 있는 만큼이다
 - 장면 붙잡기(벤치마크에서만): 내 HP가 60% 아래면 가득, 깨어난 보스는 2페이즈(45%)로 내리고 30% 아래로 가지 않게, 성자의 무리는 모두 죽고 4초 뒤 다시 부른다. 몇 번 했는지는 보고서 `kept` 줄
 - 장면 플래그 뒤에 다른 플래그를 붙이면 그것이 이긴다(`--class=archer`, `--scale=2` 등). `--world`·`--character`·`--host`·`--join`과는 같이 못 쓴다. 도는 동안 게임의 `EVENSONG_` 줄은 꺼진다(콘솔 출력이 재는 값을 부풀리지 않게)
@@ -291,7 +291,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - 그림은 `assets/concept`의 우리 PNG·JSON만 `art/`로 복사한다. 남의 에셋은 넣지 않는다
 - 4.7.2 함정: `const`의 타입 있는 컨테이너 원소가 packed 배열이면 엉뚱한 값이 읽힌다 → 원소를 `Array`로. `get_stack()`은 내장 함수라 같은 이름의 메서드를 만들지 않는다
 - 생성기나 그 상수를 일부러 바꾸면 `world/surface_gen.gd`의 `GOLDEN_HASH`를 새 값으로 바꾼다
-- 막힘 바이트(성능 [7]): 이동과 시야(`Movement`, `Combat.blocks_line`·`line_clear`)는 `WorldData.blocked_grid()`의 칸마다 한 바이트를 읽는다. WALL·PLACEABLE 층은 `set_value`로 쓰면 바이트가 따라 바뀌고, 층 배열에 바로 썼으면 그 뒤 `layers_changed()`를 부른다. 이동·시야 규칙을 일부러 바꾸면 `tests/test_blocked.gd`의 `Old`와 기록한 해시 넷도 같이 바꾼다
+- 막힘 바이트(성능 [7]): 이동과 시야(`Movement`, `Combat.blocks_line`·`line_clear`)는 `WorldData.blocked_grid()`의 칸마다 한 바이트를 읽는다. WALL·PLACEABLE 층은 `set_value`로 쓰면 바이트가 따라 바뀌고, 층 배열에 바로 썼으면 그 뒤 `layers_changed()`를 부른다(층을 지역 변수 `var g: PackedByteArray = data.layers[...]`로 받아 쓰는 것도 바로 쓰는 것이다. Godot 4.7.2는 같은 배열을 쓴다). 스모크와 `test_blocked`가 고친 뒤 `blocked_grid_fresh()`로 새로 짠 바이트와 맞춰 본다. 이동·시야 규칙을 일부러 바꾸면 `tests/test_blocked.gd`의 `Old`와 기록한 해시 넷도 같이 바꾼다
 
 ### 테스트 쓰는 법
 

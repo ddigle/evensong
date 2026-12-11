@@ -39,6 +39,8 @@ func _check_flags() -> void:
 		"flags given with --bench win")
 	var plain: CliOptions = CliOptions.parse(PackedStringArray(["--class=miner"]))
 	check(plain.bench.is_empty() and not plain.no_save and plain.bot.is_empty(), "no --bench: nothing added")
+	check_eq(Bench.static_memory_text(true, 229 * 1048576), "static 229 MB", "debug build: the static memory")
+	check_eq(Bench.static_memory_text(false, 0), "static not reported (release)", "release build: static memory is not counted, not 0 MB")
 	for argv: PackedStringArray in [PackedStringArray(["--bench=nowhere"]), PackedStringArray(["--bench=surface_night", "--world=home"]),
 			PackedStringArray(["--bench=surface_night", "--character=me"]), PackedStringArray(["--bench=surface_night", "--host"]),
 			PackedStringArray(["--bench=surface_night", "--bench-seconds=0"]),
@@ -73,5 +75,22 @@ func _check_run() -> void:
 		var report: String = FileAccess.get_file_as_string(saves.path_join("bench").path_join(reports[0]))
 		check_has(report, "window 120 ticks", "the report file: two seconds measured")
 		check(not report.contains("NOT A FULL RUN"), "a full run")
-	check_eq(DirAccess.get_files_at(saves), PackedStringArray(), "no save written")
+	check_has(text, "memory    static ", "the report's memory line")
+	# Worlds and characters are saved in sub-folders (save_store.gd): every file under the saves folder, not only its top.
+	var want: PackedStringArray = []
+	for f: String in reports:
+		want.append("bench/" + f)
+	check_eq(_files_under(saves), want, "no save written: only the report, in bench/")
 	note("short bench run %d ms" % (Time.get_ticks_msec() - t0))
+
+
+## Every file under `dir`, as paths relative to it ("bench/x.txt"), sorted.
+static func _files_under(dir: String, rel: String = "") -> PackedStringArray:
+	var out: PackedStringArray = []
+	var here: String = dir.path_join(rel) if not rel.is_empty() else dir
+	for f: String in DirAccess.get_files_at(here):
+		out.append(rel.path_join(f) if not rel.is_empty() else f)
+	for sub: String in DirAccess.get_directories_at(here):
+		out.append_array(_files_under(dir, rel.path_join(sub) if not rel.is_empty() else sub))
+	out.sort()
+	return out

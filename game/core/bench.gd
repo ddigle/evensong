@@ -497,10 +497,15 @@ func _report(measured: bool) -> String:
 	lines.append(_row("ticks per frame", ticks_per_frame, true, true))
 	lines.append(_row("objects made per tick", tick_objects, true, true))
 	lines.append(_row("objects made per frame", frame_objects, true, true))
-	lines.append("memory    static %.0f MB, video %.0f MB, nodes %d, objects %d" % [OS.get_static_memory_usage() / 1048576.0,
+	lines.append("memory    %s, video %.0f MB, nodes %d, objects %d" % [static_memory_text(OS.is_debug_build(), OS.get_static_memory_usage()),
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED) / 1048576.0, roundi(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
 		roundi(Performance.get_monitor(Performance.OBJECT_COUNT))])
 	return "\n".join(lines)
+
+
+## The report's static memory: the engine counts it only in debug builds (a release export, the Surface's too, reads 0).
+static func static_memory_text(debug: bool, bytes: int) -> String:
+	return "static %.0f MB" % (bytes / 1048576.0) if debug else "static not reported (release)"
 
 
 func _row(label: String, values: PackedFloat64Array, reported: bool, whole: bool = false) -> String:
