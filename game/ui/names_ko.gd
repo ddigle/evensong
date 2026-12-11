@@ -387,6 +387,12 @@ const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 땅을 클릭해 놓기"
+## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
+## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
+const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광부나 상인에게서"
+const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
+const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
+const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
@@ -448,6 +454,10 @@ static func station_prompt(kind: StringName) -> String:
 ## The next step's words with the facts they name.
 static func next_step(text: String, have: int = 0, need: int = 0) -> String:
 	return text.format({"have": have, "need": need})
+
+
+static func next_anvil(have: int, need: int) -> String:
+	return next_step(NEXT_ANVIL, have, need)
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).

@@ -2023,8 +2023,11 @@ func _world_of(p: Player) -> GameWorld:
 ## host's).
 var _bag_map: int = -1
 var _bag_cell: Vector2i = Vector2i.ZERO
-## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands.
+## The next step is over for this game: a workbench was made and put down, or one stands where the local player stands (playtest2
+## dungeon1-2: past it, the world's altar at tier 1).
 var _next_done: bool = false
+## playtest2 dungeon1-2: the station kinds the local player has stood at (Main.next_step's `met`).
+var _next_met: Array[StringName] = []
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -2058,14 +2061,22 @@ func nobody_to_raise(p: Player) -> bool:
 
 
 ## playtest start-1: the next step's line at the top middle (on the surface only: its steps are the surface's), until it is over for good.
+## playtest2 dungeon1-2: it goes on past the workbench to the tier-1 raise (over there for good), and shows in the first dungeon too from the
+## leader's step on.
 func _update_next_step() -> void:
 	var inv: Inventory = player.inventory
 	_note_new_hand_recipes(inv)
 	var step: PackedStringArray = PackedStringArray()
-	if not _next_done and player.data.map_id == Config.MAP_SURFACE:
-		step = next_step(inv, Village.present(player.data))
+	var map: int = player.data.map_id
+	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
-		_next_done = step.is_empty() or (at != null and at.kind == Crafting.WORKBENCH)
+		if at != null and not _next_met.has(at.kind):
+			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
+		var progress: WorldProgress = WorldProgress.of(player.data)
+		step = next_step(inv, Village.present(player.data), progress, _next_met)
+		_next_done = step.is_empty() and (progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER)
+		if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) < Tier1.LEADER):
+			step = PackedStringArray()
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
@@ -2075,11 +2086,13 @@ func _update_next_step() -> void:
 ## playtest start-1: the first hour's next step for bag `inv` as [key, words] (key "" = none), or empty once a workbench was made and is no
 ## longer in the bag (put down). Stones -> the axe by hand -> logs with it -> the workbench by hand -> put down; the counts are the recipes'.
 ## `village`: the world has its start village (the stones lie outside it).
-static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray:
+## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
+## the station kinds the local player has stood at (one there counts as made).
+static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = []) -> PackedStringArray:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
-	if inv.has_seen(Crafting.WORKBENCH):
-		return PackedStringArray()
+	if _bench_passed(inv, met):
+		return tier1_step(inv, progress, met)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -2094,6 +2107,56 @@ static func next_step(inv: Inventory, village: bool = true) -> PackedStringArray
 	if stones >= axe.count:
 		return PackedStringArray([craft, NamesKo.NEXT_AXE])
 	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
+
+
+static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
+	return inv.count_of(Crafting.WORKBENCH) == 0 and (inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH))
+
+
+## playtest2 dungeon1-2: the steps past the workbench, the documented way to the tier-1 raise (● §9.3: the leader's relic at the relic bench).
+enum Tier1 {NONE, ANVIL, LEADER, RELIC_BENCH, RAISE}
+## The tier whose raise ends the next step's line for good (the second entrance's note leads on: Config.ENTRANCE2_TIER).
+const NEXT_STEP_LAST_TIER: int = 1
+
+
+## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
+## anvil; the relic in the bag -> the relic bench, then the raise; the leader alive -> the leader; else (the leader down, his relic in
+## another's bag) nothing.
+static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = []) -> Tier1:
+	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
+		return Tier1.NONE
+	if not inv.has_seen(Crafting.ANVIL) and not met.has(Crafting.ANVIL):
+		return Tier1.ANVIL
+	if inv.count_of(Config.BOSS_RELIC) > 0:
+		return Tier1.RAISE if inv.has_seen(Crafting.station_icon(Crafting.RELIC)) or met.has(Crafting.RELIC) else Tier1.RELIC_BENCH
+	return Tier1.NONE if progress.boss_defeated else Tier1.LEADER
+
+
+## The line for tier1_stage as next_step's [key, words] (empty: none).
+static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = []) -> PackedStringArray:
+	match tier1_stage(inv, progress, met):
+		Tier1.ANVIL:
+			var iron: Crafting.Ingredient = station_input(Crafting.ANVIL, &"ore_iron")
+			return PackedStringArray(["", NamesKo.next_anvil(count_any(inv, iron), iron.count)])
+		Tier1.LEADER:
+			return PackedStringArray(["", NamesKo.NEXT_LEADER])
+		Tier1.RELIC_BENCH:
+			return PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH])
+		Tier1.RAISE:
+			return PackedStringArray(["", NamesKo.NEXT_RAISE])
+	return PackedStringArray()
+
+
+## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES).
+static func station_input(output: StringName, item: StringName) -> Crafting.Ingredient:
+	for kind: StringName in Crafting.STATION_ICON:
+		for r: Crafting.Recipe in Crafting.recipes_for(kind):
+			if r.output != output:
+				continue
+			for ing: Crafting.Ingredient in r.inputs:
+				if ing.items().has(item):
+					return ing
+	return Crafting.Ingredient.new(item, 1)
 
 
 ## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).
