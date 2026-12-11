@@ -507,6 +507,12 @@ class Same:
 			seen[id] = true
 
 
+## Count `k` of `d` (0 when it has none).
+static func _n(d: Dictionary, k: String) -> int:
+	var v: int = d.get(k, 0)
+	return v
+
+
 ## A paladin and an archer standing by the saint's home (within its slam's trigger: it does not walk off home).
 func _wire_party(w: SaintWire) -> Array[Player]:
 	var p: Player = Player.new()
@@ -585,7 +591,7 @@ func _check_same_as_alone() -> void:
 	check(f.stat("crosses") >= 2 and lengths.size() == 2 and lengths[1] > lengths[0], "two crosses (+, then x); the + up beam %s px, %s px once its pillar fell" % [
 		str(lengths[0]) if not lengths.is_empty() else "?", str(lengths[1]) if lengths.size() > 1 else "?"])
 	var nb: NetBoss = w.nc.boss
-	check(nb.crosses_seen.get("plus", 0) >= 1 and nb.crosses_seen.get("x", 0) >= 1, "the client heard a + and an x (%s)" % str(nb.crosses_seen))
+	check(_n(nb.crosses_seen, "plus") >= 1 and _n(nb.crosses_seen, "x") >= 1, "the client heard a + and an x (%s)" % str(nb.crosses_seen))
 	f.test_attack = SLAM
 	_run_same(w, func() -> bool: return f.stat("slams") >= 1 and f.sim.state != BossSim.State.ATTACK, 400, s)
 	f.test_attack = SCATTER
@@ -610,7 +616,16 @@ func _check_same_as_alone() -> void:
 	check(f.sim.phase == 2, "phase 2")
 	_run_same(w, func() -> bool: return f.sim.adds_called and f.flashes.is_empty(), 600, s)
 	check(f.stat("adds_rooted") >= 1 and f.stat("adds") >= 1, "the call: %d roots, %d bloated" % [f.stat("adds_rooted"), f.stat("adds")])
-	check_eq(nb.flashes_seen.get("rise", 0), f.stat("adds_rooted"), "the client derived a rising for each root")
+	check_eq(_n(nb.flashes_seen, "rise"), f.stat("adds_rooted"), "the client derived a rising for each root")
+	var roots: int = 0
+	var on_rise: int = 0
+	for h: HereticSim in w.nc.arena.heretics:
+		if h.kind == &"root":
+			roots += 1
+			for r: Array in nb.rises:
+				on_rise += 1 if r[1] == h.pos else 0
+	check(roots == f.stat("adds_rooted") and on_rise == roots, "each root drawn exactly on its rising's spot (SaintView.below hides it there): %d of %d" % [
+		on_rise, roots])
 	# A wipe while a cross waits (nobody left in its room): everything of the fight goes on the client too.
 	f.test_attack = CROSS
 	_run_same(w, func() -> bool: return f.sim.state == BossSim.State.ATTACK and f.sim.attack == CROSS and f.sim.state_ticks == 10, 600, s)
@@ -627,7 +642,7 @@ func _check_same_as_alone() -> void:
 	check_eq(s.sound_off, 0, "and heard what the host's view hears (%s; %s)" % [str(s.sounds), s.first_sound if not s.first_sound.is_empty() else "same"])
 	check_eq(s.body_off, 0, "its HP and ring a buffer behind as the host's (%s)" % (s.first_body if not s.first_body.is_empty() else "same"))
 	check_eq(s.ids_wrong, 0, "every new flash or beam id past the ones before")
-	check(s.sounds.get("light", 0) >= 3 and s.sounds.get("slam", 0) >= 1 and s.sounds.get("land", 0) >= 2 and s.sounds.get("rise", 0) >= 1,
+	check(_n(s.sounds, "light") >= 3 and _n(s.sounds, "slam") >= 1 and _n(s.sounds, "land") >= 2 and _n(s.sounds, "rise") >= 1,
 		"the light, the slam, the landings and the rising were heard (%s)" % str(s.sounds))
 	w.free_players()
 
@@ -661,20 +676,20 @@ func _check_call_under_loss() -> void:
 				drawn[String(mf.what)] = drawn.get(String(mf.what), 0) + 1
 				if not w.drawn.has(at) or not w.drawn[at].has(line):
 					off += 1
-					first = first if not first.is_empty() else "tick %d: %s not in [%s]" % [at, line, " | ".join(w.drawn.get(at, PackedStringArray()))]
+					first = first if not first.is_empty() else "tick %d: %s not in [%s]" % [at, line, " | ".join(w.drawn[at] if w.drawn.has(at) else PackedStringArray())]
 		for k: int in w.behind + 12:
 			w.step()
 		var m: BossFight = w.mirror()
 		var nb: NetBoss = w.nc.boss
-		check(f.stat("adds_rooted") >= 1 and nb.flashes_seen.get("rise", 0) == f.stat("adds_rooted") and host_rises.size() == f.stat("adds_rooted"),
-			"seed %d: %d roots rose on the host, the client derived %d" % [seed, f.stat("adds_rooted"), nb.flashes_seen.get("rise", 0)])
+		check(f.stat("adds_rooted") >= 1 and _n(nb.flashes_seen, "rise") == f.stat("adds_rooted") and host_rises.size() == f.stat("adds_rooted"),
+			"seed %d: %d roots rose on the host, the client derived %d" % [seed, f.stat("adds_rooted"), _n(nb.flashes_seen, "rise")])
 		var places: bool = nb.rises.size() == host_rises.size()
 		for r: Array in nb.rises:
 			places = places and host_rises.has(r[1])
 		check(places, "seed %d: at the host's places" % seed)
 		check_eq(off, 0, "seed %d: every flash the client drew at the host's place and age for that tick (%s; %s)" % [seed, str(drawn),
 			first if not first.is_empty() else "same"])
-		check(nb.flashes_seen.get("land", 0) >= f.stat("pools") and drawn.get("land", 0) > 0, "seed %d: every landing (%d pools on the host)" % [seed,
+		check(_n(nb.flashes_seen, "land") >= f.stat("pools") and _n(drawn, "land") > 0, "seed %d: every landing (%d pools on the host)" % [seed,
 			f.stat("pools")])
 		check(w.nc.foe_kinds.has("root") and w.nc.foe_kinds.has("bloated"), "seed %d: the roots and the bloated ones came (%s)" % [seed,
 			str(w.nc.foe_kinds.keys())])
@@ -768,8 +783,8 @@ func _check_joiner_mid_cross() -> void:
 		t += 1
 	check(compared > 0 and off == 0, "the joiner drew the host's beams every tick (%d beams compared; %s)" % [compared, first if not first.is_empty() else "same"])
 	var nb: NetBoss = c.s.client.combat.boss
-	check(nb != null and nb.attack_ticks.get("cross", []).has(start), "its map entry brought the cross under way (started at %d)" % start)
-	check(nb != null and nb.crosses_seen.get("plus", 0) >= 1 and nb.crosses_seen.get("x", 0) >= 1, "a + and an x (%s)" % (str(nb.crosses_seen) if nb != null else "none"))
+	check(nb != null and nb.attack_ticks.has("cross") and nb.attack_ticks["cross"].has(start), "its map entry brought the cross under way (started at %d)" % start)
+	check(nb != null and _n(nb.crosses_seen, "plus") >= 1 and _n(nb.crosses_seen, "x") >= 1, "a + and an x (%s)" % (str(nb.crosses_seen) if nb != null else "none"))
 	_free_rig(r)
 
 
