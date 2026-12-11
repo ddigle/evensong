@@ -1707,7 +1707,7 @@ func settled() -> bool:
 ## A new member's start: its class weapon in Config.START_WEAPON_SLOT (as offline), the test start HP
 ## (--test-start-hp=<class>:<hp>), its hits logged and counted.
 func _equip(m: NetMember) -> void:
-	Main.give_start_weapon(m.player)
+	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true

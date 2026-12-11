@@ -28,7 +28,7 @@ const KEEP_WORLD: String = "keepw"
 ## Where the host drops the stones c1 picks up (c1 stands east of it), and the 3 that stay (west).
 const KEEP_DROP: Vector2i = Vector2i(63, 53)
 const KEEP_STAY: Vector2i = Vector2i(60, 53)
-const KEEP_HOST: String = ("wait:20;walkto:63,52;aimat:63,53;wait:30;drop:5;mark:dropped;wait:60;walkto:60,52;aimat:60,53;drop:3;" +
+const KEEP_HOST: String = ("select:1;wait:20;walkto:63,52;aimat:63,53;wait:30;drop:5;mark:dropped;wait:60;walkto:60,52;aimat:60,53;drop:3;" +
 	"mark:stays;wait:10;" + EDIT + ";mark:edited;wait:120")
 const KEEP_C1: String = "walkto:66,50;walkto:64,53;aimat:63,53;pick:420;wait:30;mark:picked;wait:10;leave"
 const KEEP_C1B: String = "walkto:48,50;aimat:47,51;pick;wait:30;mark:herb;wait:30"
@@ -36,8 +36,8 @@ const KEEP_C2: String = "move:-1,0,30;wait:30;move:1,0,30;wait:60"
 ## M13 review (inflight): the clients' slow link (--net-lag round trip: their input frames and, --test-lag-inventory, the host's inventory
 ## messages each half of it late), their scripts, and the host's (it puts c3, slot 3, down).
 const FLIGHT_LAG_MS: int = 300
-const FLIGHT_C1: String = "wait:30;aim:16,0;drop:20;leave"
-const FLIGHT_C2: String = "wait:30;aim:16,0;drop:3;wait:3;drop:3;wait:3;drop:3;close;wait:3;drop:3;wait:3;drop:3"
+const FLIGHT_C1: String = "select:1;wait:30;aim:16,0;drop:20;leave"
+const FLIGHT_C2: String = "select:1;wait:30;aim:16,0;drop:3;wait:3;drop:3;wait:3;drop:3;close;wait:3;drop:3;wait:3;drop:3"
 const FLIGHT_C3: String = "waitlife:down,900;leave"
 const FLIGHT_HOST: String = "wait:60;hurt:3,100;wait:40;hurt:3,100;wait:40;hurt:3,100;wait:240"
 

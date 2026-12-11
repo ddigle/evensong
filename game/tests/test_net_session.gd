@@ -90,7 +90,7 @@ const EDIT: String = "edit:62,50,soil"
 ## (the frame is recorded for the turn, Prediction.step_frame; the positions hash carries the facing).
 const PAIR_HERB: Vector2i = Vector2i(47, 51)
 const PAIR_HOST_GIVE: String = "--give=pickaxe,stone_a:20"
-const PAIR_HOST: String = ("move:1,0,90;move:0,1,60;move:-1,-1,60;wait:90;aim:20,0;use:80;aim:off;walkto:48,51;" +
+const PAIR_HOST: String = ("select:1;move:1,0,90;move:0,1,60;move:-1,-1,60;wait:90;aim:20,0;use:80;aim:off;walkto:48,51;" +
 	"aimat:47,51;pick;wait:6;select:2;wait:6;drop:5;wait:10;" + EDIT + ";mark:edited;wait:60")
 const PAIR_C1: String = ("move:-1,0,90;move:0,-1,60;move:1,1,60;wait:90;move:0,1,30;wait:30;select:3;select:2;select:1;" +
 	"wait:10;aim:-20,0;use:60;aim:off;wait:60;aim:0,20;wait:20;aim:off;wait:60")
@@ -106,7 +106,7 @@ const FOUR_CHUNK_BYTES: int = 32
 ## and press F on that tile every tick for 1.5 s from before the drop appears. Then the edit and c1
 ## leaving at about the same time.
 const FOUR_DROP: Vector2i = Vector2i(63, 53)
-const FOUR_HOST: String = ("move:1,0,90;move:0,1,60;wait:180;walkto:63,52;aimat:63,53;wait:150;drop:5;mark:dropped;" +
+const FOUR_HOST: String = ("select:1;move:1,0,90;move:0,1,60;wait:180;walkto:63,52;aimat:63,53;wait:150;drop:5;mark:dropped;" +
 	"wait:150;" + EDIT + ";mark:edited;wait:60")
 const FOUR_C1: String = "move:-1,0,90;move:0,-1,60;wait:180;walkto:66,50;walkto:64,53;aimat:63,53;wait:100;pick:90;wait:30;leave"
 ## M3b: after the race c2 and c3 (pickaxes from --give, hotbar slot 1) go down and swing at FOUR_ROCK, c2
@@ -131,7 +131,7 @@ const CAVE_DOWN: String = "walkto:70,49;walkto:73,48;aimat:73,47;pick;wait:20;"
 const CAVE_HOST: String = (CAVE_DOWN + "mark:down;select:2;aim:0,24;use:2;wait:10;select:1;walkto:34,15;aimat:33,15;use:30;" +
 	"wait:40;mark:cracked;waitmap:2,dungeon;wait:60;use:60;wait:40;select:3;aim:0,24;drop:3;wait:10;mark:mined;" +
 	"waitmap:1,surface;waitmap:2,surface;waitmap:2,dungeon;wait:60")
-const CAVE_C1: String = ("move:0,1,30;waitmap:1,dungeon;wait:300;mark:alone;" + CAVE_DOWN + "waitmap:2,dungeon;mark:down;" +
+const CAVE_C1: String = ("select:1;move:0,1,30;waitmap:1,dungeon;wait:300;mark:alone;" + CAVE_DOWN + "waitmap:2,dungeon;mark:down;" +
 	"walkto:41,15;aimat:42,15;use:140;wait:30;select:2;aim:0,24;use:2;wait:10;mark:mined;waitmap:1,surface;wait:90;" +
 	"walkto:38,15;aimat:38,14;pick;wait:30;mark:up;wait:120")
 const CAVE_C2: String = "wait:20;mark:alone;waitmap:2,surface;wait:30;mark:sees;" + CAVE_DOWN + "waitmap:2,dungeon;wait:30;mark:down;wait:60"
@@ -410,7 +410,7 @@ func _session_stall() -> void:
 	if not check(port > 0, "stall: free port"):
 		return
 	var edits: PackedStringArray = _edits_script(STALL_EDITS, STALL_EDIT_EVERY, STALL_DROP_EVERY)
-	var host_bot: String = "mark:editing;wait:5;stall:%d;%s;%s;%s;wait:30" % [STALL_MS, ";".join(edits.slice(0, STALL_EDITS_BEFORE)),
+	var host_bot: String = "select:1;mark:editing;wait:5;stall:%d;%s;%s;%s;wait:30" % [STALL_MS, ";".join(edits.slice(0, STALL_EDITS_BEFORE)),
 		STALL_JOINED, ";".join(edits.slice(STALL_EDITS_BEFORE))]
 	var host: Instance = _launch(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=2",
 		"--test-snapshot-chunk-bytes=%d" % STALL_CHUNK_BYTES, "--bot=" + host_bot, "--give=stone_a:99"])

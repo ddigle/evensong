@@ -1339,9 +1339,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 # --- M4a: combat (offline) ----------------------------------------------------------------------
 
 ## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
-## playtest start-1: `in_hand` (offline, Main.spawn): and selected, so the first click swings it. A saved character's own selection comes
-## after (CharacterSave.to_inventory); a weapon slot already filled changes nothing. Not yet for a session's members: the host's selection
-## goes to the client, and the session tests' bot scripts drop and swing the selected slot from slot 1 on (left for after the v18 net work).
+## playtest start-1: `in_hand` (offline, Main.spawn; a session's members too, SessionHost._equip: the owner gets the selection with its
+## inventory): and selected, so the first click swings it. A saved character's own selection comes after (CharacterSave.to_inventory); a
+## weapon slot already filled changes nothing. The session tests' bot scripts that act on slot 1 say `select:1` first.
 static func give_start_weapon(p: Player, in_hand: bool = false) -> void:
 	var weapon: StringName = Combat.class_weapon(p.class_id())
 	if weapon.is_empty() or not p.inventory.is_empty_slot(Config.START_WEAPON_SLOT):
