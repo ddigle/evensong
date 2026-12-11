@@ -111,12 +111,14 @@ var frame_ms: PackedFloat64Array = []
 var busy_ms: PackedFloat64Array = []
 var step_ms: PackedFloat64Array = []
 var render_cpu_ms: PackedFloat64Array = []
+var _vp_cpu_seen: bool = false
 var render_gpu_ms: PackedFloat64Array = []
 var draw_calls: PackedFloat64Array = []
 var canvas_items: PackedFloat64Array = []
 var frame_objects: PackedFloat64Array = []
 var ticks_per_frame: PackedFloat64Array = []
 var heretics_alive: PackedFloat64Array = []
+var heretics_active: PackedFloat64Array = []
 var pools: PackedFloat64Array = []
 var boss_phase2_ticks: int = 0
 # the warm-up's worst frames (first-use pictures, shader compiles)
@@ -280,7 +282,16 @@ func tick_end() -> void:
 		tick_ms.append(dt)
 		tick_objects.append(made)
 		var a: Arena = _main.arenas.get(_main.current_map, null)
-		heretics_alive.append(a.alive_heretics() if a != null else 0)
+		var alive: int = 0
+		var active: int = 0
+		if a != null:
+			for h: HereticSim in a.heretics:
+				if h.alive():
+					alive += 1
+					if h.state != HereticSim.State.IDLE:
+						active += 1
+		heretics_alive.append(alive)
+		heretics_active.append(active)
 		pools.append(a.pools.size() if a != null else 0)
 		var f: BossFight = _main.boss_fight()
 		if f != null and f.sim != null and f.sim.alive() and f.sim.phase >= 2:
@@ -346,7 +357,9 @@ func step_begin() -> void:
 		draw_calls.append(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 		canvas_items.append(RenderingServer.viewport_get_render_info(_vp, RenderingServer.VIEWPORT_RENDER_INFO_TYPE_CANVAS,
 			RenderingServer.VIEWPORT_RENDER_INFO_OBJECTS_IN_FRAME))
-		render_cpu_ms.append(RenderingServer.viewport_get_measured_render_time_cpu(_vp) + RenderingServer.get_frame_setup_time_cpu())
+		var vp_cpu: float = RenderingServer.viewport_get_measured_render_time_cpu(_vp)
+		_vp_cpu_seen = _vp_cpu_seen or vp_cpu > 0.0  # D3D12 does not measure it (0): not reported, not a frame setup alone
+		render_cpu_ms.append(vp_cpu + RenderingServer.get_frame_setup_time_cpu())
 		render_gpu_ms.append(RenderingServer.viewport_get_measured_render_time_gpu(_vp))
 		var v: int = _objects_made()
 		if _frame_v0 >= 0:
@@ -457,8 +470,9 @@ func _report(measured: bool) -> String:
 	if not measured:
 		lines.append("(nothing measured)")
 		return "\n".join(lines)
-	lines.append("load      heretics alive %d / %d / %d (min / median / max), pools %d, boss phase 2 %d%% of ticks" % [
-		roundi(_pct(heretics_alive, 0)), roundi(_pct(heretics_alive, 50)), roundi(_pct(heretics_alive, 100)), roundi(_pct(pools, 50)),
+	lines.append("load      heretics alive %d / %d / %d (min / median / max), not idle %d / %d / %d, pools %d, boss phase 2 %d%% of ticks" % [
+		roundi(_pct(heretics_alive, 0)), roundi(_pct(heretics_alive, 50)), roundi(_pct(heretics_alive, 100)),
+		roundi(_pct(heretics_active, 0)), roundi(_pct(heretics_active, 50)), roundi(_pct(heretics_active, 100)), roundi(_pct(pools, 50)),
 		boss_phase2_ticks * 100 / maxi(tick_ms.size(), 1)])
 	lines.append("kept      hp refills %d, downs %d, boss held %d, adds recalled %d (bench only)" % [refills, downs, boss_holds,
 		adds_recalls])
@@ -476,7 +490,7 @@ func _report(measured: bool) -> String:
 	lines.append(_row("main thread busy ms", busy_ms, not _headless))
 	lines.append(_row("physics tick ms", tick_ms, true))
 	lines.append(_row("process step ms", step_ms, true))
-	lines.append(_row("render cpu ms", render_cpu_ms, _reported(render_cpu_ms)))
+	lines.append(_row("render cpu ms", render_cpu_ms, _vp_cpu_seen))
 	lines.append(_row("render gpu ms", render_gpu_ms, _reported(render_gpu_ms)))
 	lines.append(_row("draw calls", draw_calls, _reported(draw_calls), true))
 	lines.append(_row("canvas items drawn", canvas_items, _reported(canvas_items), true))
