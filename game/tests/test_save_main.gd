@@ -106,6 +106,8 @@ func _check_cli() -> void:
 	check(plain.world_name.is_empty() and plain.character_name.is_empty() and not plain.seed_given and not plain.no_save,
 		"no flags: nothing open (today's unsaved start)")
 	check_eq(plain.save_root(), Config.SAVE_DIR_DEFAULT, "the default folder")
+	check(not plain.quiet_lines and CliOptions.parse(PackedStringArray(["--quiet-lines"])).quiet_lines,
+		"perf [17]: the play lines print unless --quiet-lines")
 	for bad: String in ["--world=", "--world=con", "--world=a/b", "--world=a.b", "--character=..", "--character=_x", "--save-dir=",
 			"--test-autosave-ticks=0", "--world=" + "w".repeat(Config.SAVE_NAME_MAX + 1)]:
 		check(not CliOptions.parse(PackedStringArray([bad])).errors.is_empty(), "%s is refused" % bad)

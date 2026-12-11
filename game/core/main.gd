@@ -1339,7 +1339,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if Gear.base(item) == Mining.PICKAXE and ensure_combat(current_map):
 		var dug: int = arenas[current_map].dig_roots(player, item, target)  # R75: the miner digs a root out, attacking or mining
-		if dug > 0:
+		if dug > 0 and CliOptions.lines():  # perf [17]
 			print("EVENSONG_COMBAT roots dug n=%d at=%d,%d" % [dug, target.x, target.y])
 	if Combat.attack_for(item) != null and (not Combat.is_mining_swing(w.data, item, target) \
 			or (ensure_combat(current_map) and arenas[current_map].pick_points_at(player, item, player.action_aim))):
@@ -1354,8 +1354,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		w.apply_edit(e)
 	if player.skills_on and not r.broken.is_empty():
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
-	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
-		r.describe() if r.ok() else "refused: " + r.why])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),
+			r.describe() if r.ok() else "refused: " + r.why])
 	say_refused(r.why, "", false)
 
 
@@ -1527,10 +1528,11 @@ func step_spread() -> void:
 		sa.spread_added(spread.newest)  # the heretics' spawn tiles take the new land in place (no full rebuild per spread tick)
 	if w.purify_view != null:
 		w.purify_view.creep(spread.newest)
-	var at: PackedStringArray = []
-	for c: Vector2i in spread.newest:
-		at.append("%d,%d" % [c.x, c.y])
-	print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
+	if CliOptions.lines():  # perf [17]
+		var at: PackedStringArray = []
+		for c: Vector2i in spread.newest:
+			at.append("%d,%d" % [c.x, c.y])
+		print("EVENSONG_SPREAD crept n=%d at=%s corrupted=%d" % [spread.newest.size(), "/".join(at), Purify.corrupted_count(w.data)])
 	_note_spread(spread.newest)
 
 
@@ -1612,7 +1614,7 @@ func _attack(p: Player, item: StringName) -> void:
 		_log_edit(e)
 	_log_boss(a)  # M12a
 	var after: int = a.stat("heretic_hits") + a.stat("shrine_hits") + a.stat("creature_hits") + _boss_hits(a) + a.stat("ash_shrine_hits")
-	if after > before:
+	if after > before and CliOptions.lines():  # perf [17]
 		print("EVENSONG_COMBAT hit item=%s class=%s hits=%d shrine_hp=%d" % [item, p.class_id(), after - before, a.shrine_hp])
 
 
@@ -1627,7 +1629,7 @@ func step_creatures() -> void:
 	var w: GameWorld = worlds[Config.MAP_SURFACE]
 	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE)):
 		w.apply_edit(e)
-	for k: Creatures.Kill in herd.kills:
+	for k: Creatures.Kill in herd.kills if CliOptions.lines() else []:  # perf [17]
 		print("EVENSONG_HUNT killed kind=%s by=%s at=%d,%d drops=%s" % [k.kind, k.who if not k.who.is_empty() else "?", k.at.x, k.at.y,
 			Creatures.describe_drops(k.drops)])
 	herd.kills.clear()
@@ -1695,8 +1697,10 @@ static func _boss_tag(f: BossFight) -> String:
 func _log_boss(a: Arena) -> void:
 	if a == null or a.boss == null:
 		return
+	var lines: bool = CliOptions.lines()  # perf [17]
 	for e: String in a.boss.take_events():
-		print("%s %s" % [_boss_tag(a.boss), e])
+		if lines:
+			print("%s %s" % [_boss_tag(a.boss), e])
 		if hud == null:
 			continue
 		if e.begins_with("killed"):
@@ -1986,7 +1990,8 @@ func _note_broken(placeable: int) -> void:
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
-	print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_COMBAT hurt who=%s amount=%d hp=%d%s" % [p.name, amount, p.vitals.hp, " DOWN" if downed else ""])
 	# M5b: a carrier that went down sets the altar down nearby. M5-fix: not here in the middle of the arena's step (its
 	# heretics half moved) but once the tick's combat is over (check_carriers), in the host's order.
 	if prayer_on and prayer != null:
@@ -4028,8 +4033,9 @@ func _on_action_started(item: StringName, anim: int, target: Vector2i) -> void:
 	if Capture.is_snare(item):
 		var herd: Creatures = _local_herd()  # M11b: the snare holds it from the click to the impact frame
 		Capture.begin(player, herd, herd.by_id(player.action_capture) if herd != null else null)
-	print("EVENSONG_ACTION start item=%s action=%s facing=%s target=%d,%d" % [item, RigData.ANIM_NAMES[anim],
-		RigData.DIR_NAMES[player.facing], target.x, target.y])
+	if CliOptions.lines():  # perf [17]
+		print("EVENSONG_ACTION start item=%s action=%s facing=%s target=%d,%d" % [item, RigData.ANIM_NAMES[anim],
+			RigData.DIR_NAMES[player.facing], target.x, target.y])
 
 
 ## M11b: --test-near-creature: a creature of `kind` out of breath beside the local player (Config.CAPTURE_TEST_NEAR_PX east), at `pct` percent HP.

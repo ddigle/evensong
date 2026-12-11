@@ -130,6 +130,9 @@ extends RefCounted
 ##   --list-worlds, --list-characters   print the saved worlds / characters of the folder (EVENSONG_SAVE lines) and quit (M13 review:
 ##                                not with --host / --join: they only list)
 ##   --test-autosave-ticks=<n>    test only: write every n ticks in place of Config.SAVE_AUTOSAVE_TICKS
+##   --quiet-lines                perf [17]: the play lines (EVENSONG_COMBAT hurt and hit, _ACTION start, _MINE, _HUNT, _SPREAD crept, the
+##                                boss's, a session's EVENSONG_NET events) are neither made nor printed; start, save, error and test lines
+##                                still are. Off by default: tests, tools and bots read those lines
 ## M13 review:
 ##   --test-close-after=<ticks>   test only: press the window's close button after that many physics ticks (Main.request_close, the
 ##                                path a person's window close takes; Godot's --quit-after quits without it)
@@ -268,6 +271,8 @@ var no_save: bool = false
 var list_worlds: bool = false
 var list_characters: bool = false
 var test_autosave_ticks: int = 0
+## perf [17]: --quiet-lines (lines()).
+var quiet_lines: bool = false
 var seed_given: bool = false
 ## M13b, test only (the host): allow two players of one class at once (● R54 refuses it: Roster.allow_duplicates).
 var test_duplicate_classes: bool = false
@@ -313,6 +318,11 @@ static func current() -> CliOptions:
 	if _current == null:
 		_current = parse(OS.get_cmdline_user_args())
 	return _current
+
+
+## perf [17]: whether this process prints its play lines (no --quiet-lines). A line that costs is made only when this is true.
+static func lines() -> bool:
+	return not current().quiet_lines
 
 
 ## M11a: --test-creature=<kind>:<n>[,...]: [kind, n] rows; a kind outside Config.CREATURES or a count outside 1..16 is an error.
@@ -432,6 +442,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.save_dir = value
 			"no-save":
 				o.no_save = true
+			"quiet-lines":
+				o.quiet_lines = true
 			"list-worlds":
 				o.list_worlds = true
 			"list-characters":

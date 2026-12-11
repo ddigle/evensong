@@ -842,7 +842,8 @@ func result(reason: String) -> Dictionary:
 
 
 func log_event(event: String, text: String) -> void:
-	print("EVENSONG_NET %s %s %s" % [instance_name(), event, text])
+	if CliOptions.lines():  # perf [17]: --quiet-lines
+		print("EVENSONG_NET %s %s %s" % [instance_name(), event, text])
 
 
 ## Audit 12-11 #62: the world hash an edit's log line carries: the map's content hash in a session test (--net-out: the real sessions read
