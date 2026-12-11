@@ -183,7 +183,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v19, 2-4b)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v20, 2-4c)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)
