@@ -123,6 +123,8 @@ func _check_words() -> void:
 	var bench_says: String = NamesKo.item_does(Crafting.WORKBENCH)
 	check(bench_says.contains("널빤지, 벽, 바닥을 만듭니다") and bench_says.contains("재료를 얻으면 문, 모루"),
 		"the workbench's card says so: %s" % bench_says)
+	# playtest2 dungeon2-q4: the money (은화, dropped beside 은광석) says it is no material of the silver gear.
+	check(NamesKo.item_note(ItemDB.MONEY).contains("은 장비 재료가 아닙니다"), "the money's card: no silver material (%s)" % NamesKo.item_note(ItemDB.MONEY))
 	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
 	for piece: StringName in Building.PIECES:
 		check(NamesKo.item_note(piece).contains("제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
