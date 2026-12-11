@@ -915,7 +915,7 @@ func _died(m: NetMember) -> void:
 	var bag_cell: Vector2i = o.edits[0].cell if o.ok() else Vector2i.ZERO
 	if m == s.local:
 		s.death_bag.emit(bag_map, bag_cell)
-	elif m.peer_id > 1:
+	elif m.peer_id > 1 and s.transport.can_send_to(m.peer_id):  # one already gone (its disconnect not yet handled) is not sent to
 		s.send_stash(m.peer_id, NetProtocol.encode_stash(bag_map, bag_cell))
 	if p.gear_on:
 		# M7c: ● gameplay-design §2.6 R12 the gear stays and wears (Gear.wear_on_death, offline Main._on_died's rule).
