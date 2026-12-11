@@ -28,6 +28,8 @@ const KEEP_FREE_SLOTS: int = 3
 ## How far the searches for targets look from the player (tiles walked), and the most tiles one search looks at.
 const SEARCH_STEPS: int = 60
 const SEARCH_MAX: int = 40000
+## PROVISIONAL (soak only): a mine walk gives up after this many ticks (50 s, about 225 tiles at Config.WALK_SPEED: across a dungeon).
+const MINE_WALK_TICKS: int = 3000
 ## A frame longer than this (the director's time left out) is logged with what was going on, at most SLOW_FRAMES_LOGGED times a run.
 const SLOW_FRAME_USEC: int = 50000
 const SLOW_FRAMES_LOGGED: int = 200
@@ -229,6 +231,8 @@ class Director:
 	var trip_to: int = Config.MAP_DUNGEON2
 	## --soak-acts: only these activities (debugging a director script); empty = all.
 	var only: PackedStringArray = []
+	## Mine acts that broke plain rock (no ore in the open on that map).
+	var rock_digs: int = 0
 
 	func _init(p_main: Main, p_mode: String, s: int) -> void:
 		main = p_main
@@ -236,7 +240,7 @@ class Director:
 		rng.seed = s
 
 	func summary() -> String:
-		return "acts=%s gave_up=%s keeps=%s" % [counts, gave_up, keeps]
+		return "acts=%s gave_up=%s keeps=%s rock_digs=%d" % [counts, gave_up, keeps, rock_digs]
 
 	func offline() -> bool:
 		return main.net.role == NetSession.Role.OFFLINE
@@ -535,28 +539,77 @@ class Director:
 					return "walkpath:%d,%d,3000;aimat:%d,%d;wait:5;pick;wait:90" % [n.x, n.y, t.x, t.y]
 		return ""
 
+	## Mine: the ore the class breaks, nearest walk first, anywhere the player can walk on this map, hit beside its wall or at its face (the
+	## blocked tile under a wall: a hit there lands on the wall, Walls.owner_of). Review (soak-1211): a 180-minute miner run mined out the ore
+	## in the open (its world kept 3 and 8 ores: buried, or open only at a face, which the director did not look at) and then hardly mined;
+	## with none in the open it breaks plain rock, toward the nearest buried ore if one is left, so the mining path keeps running for hours.
 	func _mine() -> String:
 		if main.current_map == Config.MAP_SURFACE:
 			return ""
 		var slot: int = slot_of(&"pickaxe")
 		if slot == 0:
 			return ""
-		var near: Dictionary[Vector2i, int] = reachable(SEARCH_STEPS * 2)
+		var near: Dictionary[Vector2i, int] = reachable(SEARCH_MAX)
 		var d: WorldData = data()
 		var cap: int = Mining.hardness_cap(main.player.class_id())
 		var ores: Array[Vector2i] = []
-		for c: Vector2i in cells_with(WorldData.Layer.ORE, func(v: int) -> bool: return v != 0, near):
-			if Walls.hardness(d, c) <= cap:
-				ores.append(c)
-		var plan: Array[Array] = approaches(ores, 3, near)
+		var rock: Array[Vector2i] = []
+		for x: int in d.size.x:
+			for y: int in d.size.y:
+				var c: Vector2i = Vector2i(x, y)
+				var h: int = Walls.hardness(d, c)
+				if h <= 0 or h > cap:
+					continue
+				if Walls.ore_at(d, c) != Walls.ORE_NONE:
+					ores.append(c)
+				else:
+					rock.append(c)
+		var plan: Array[Array] = hits(ores, 3, near)
 		if plan.is_empty():
-			return ""
+			var open: Array[Array] = hits(rock, rock.size(), near)
+			if open.is_empty():
+				return ""
+			var pick: Array = open[rng.randi() % mini(open.size(), 4)]  # no ore left at all: rock near the player
+			if not ores.is_empty():
+				var from: Vector2i = feet_cell()
+				ores.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.distance_squared_to(from) < b.distance_squared_to(from))
+				var best: int = 1 << 30
+				for a: Array in open:
+					var aim: Vector2i = a[1]
+					var w: Vector2i = Walls.owner_of(d, aim)
+					if w.distance_squared_to(ores[0]) < best:
+						best = w.distance_squared_to(ores[0])
+						pick = a
+			plan = [pick]
+			rock_digs += 1
 		var out: PackedStringArray = ["select:%d" % slot]
 		for a: Array in plan:
 			var n: Vector2i = a[0]
 			var t: Vector2i = a[1]
-			out.append("walkpath:%d,%d,1800;aimat:%d,%d;use:240;wait:10;pick" % [n.x, n.y, t.x, t.y])
+			out.append("walkpath:%d,%d,%d;aimat:%d,%d;use:240;wait:10;pick" % [n.x, n.y, MINE_WALK_TICKS, t.x, t.y])
 		return ";".join(out)
+
+	## [stand tile, aim tile] for each of `walls` the player can hit from a tile it walks to (beside the wall, or beside its face), nearest
+	## walk first, one per wall, at most `limit`.
+	func hits(walls: Array[Vector2i], limit: int, near: Dictionary[Vector2i, int]) -> Array[Array]:
+		var d: WorldData = data()
+		var aims: Array[Vector2i] = []
+		for w: Vector2i in walls:
+			aims.append(w)
+			if Walls.is_face(d, w + Vector2i(0, 1)):
+				aims.append(w + Vector2i(0, 1))
+		var out: Array[Array] = []
+		var seen: Dictionary[Vector2i, bool] = {}
+		for a: Array in approaches(aims, aims.size(), near):
+			var aim: Vector2i = a[1]
+			var w: Vector2i = Walls.owner_of(d, aim)
+			if seen.has(w):
+				continue
+			seen[w] = true
+			out.append(a)
+			if out.size() >= limit:
+				break
+		return out
 
 	func _farm() -> String:
 		var d: WorldData = data()

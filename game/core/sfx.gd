@@ -140,9 +140,10 @@ func _exit_tree() -> void:
 
 
 ## Stops every voice (not only the ones `playing` says: stopping those alone still left a playback at about one exit in four) and, when one
-## was sounding, waits EXIT_SETTLE_MS (the audio thread lets the stopped playbacks go).
-func _settle_voices() -> void:
-	var now: int = Time.get_ticks_msec()
+## was sounding, waits EXIT_SETTLE_MS (the audio thread lets the stopped playbacks go). Whether it waited. A voice is busy by the clock its
+## sound was timed with (`clock_ms` when it runs, as `play` times it).
+func _settle_voices() -> bool:
+	var now: int = clock_ms if clock_ms >= 0 else Time.get_ticks_msec()
 	var sounding: bool = false
 	for v: Voice in _voices + _ui:
 		if v.world != null:
@@ -153,6 +154,7 @@ func _settle_voices() -> void:
 			v.flat.stop()
 	if sounding:
 		OS.delay_msec(EXIT_SETTLE_MS)
+	return sounding
 
 
 func _process(delta: float) -> void:

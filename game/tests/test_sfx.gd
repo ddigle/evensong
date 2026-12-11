@@ -26,6 +26,7 @@ func run() -> Array[String]:
 	add_node(_sfx)
 	_check_closed()
 	_check_voices()
+	_check_settle()
 	_check_edits()
 	_check_actions()
 	_check_bag()
@@ -51,7 +52,9 @@ func run() -> Array[String]:
 ## soak-1211: a game that quits while sounds play leaves nothing behind (tests/fixtures/sfx_exit.gd in a child process, EXIT_RUNS times:
 ## before Sfx stopped its voices and let the audio thread take them on the way out, about half of such runs printed "resources still in use at
 ## exit"). That line comes after the engine closed its --log-file, so the child's console output (both pipes) is read, not a log file.
-const EXIT_RUNS: int = 6
+## Ten runs: without the fix 8 of 20 children leaked (review), so six let a regression through about one time in twenty (0.6^6), ten about
+## one in 170 (0.6^10); a child is about two seconds.
+const EXIT_RUNS: int = 10
 const EXIT_DEADLINE_MSEC: int = 30000
 
 
@@ -306,6 +309,20 @@ func _check_voices() -> void:
 	Sfx._limit_bus()
 	check(effects == 1 and AudioServer.get_bus_effect_count(bus) == 1 and AudioServer.get_bus_effect(bus, 0) is AudioEffectHardLimiter,
 		"one limiter on the effects' bus")
+
+
+## soak-1211 review: on the way out a voice counts as sounding by the clock its sound was timed with (`clock_ms` when it runs: a movie being
+## recorded, a test), as Sfx.play times it, not by the real one. A fresh Sfx outside the tree: nothing plays, only `until_ms` says busy.
+func _check_settle() -> void:
+	var s: Sfx = Sfx.new(false)
+	var real: int = Time.get_ticks_msec()
+	s._voices[0].until_ms = real  # over by the real clock
+	s.clock_ms = real / 2  # but the movie's clock is behind: still sounding there
+	check(s._settle_voices(), "leaving: a voice still sounding by its own clock (behind the real one) is waited for")
+	s._voices[0].until_ms = real + 100000  # not over by the real clock
+	s.clock_ms = real + 200000  # over by the movie's clock
+	check(not s._settle_voices(), "leaving: a voice over by its own clock (ahead of the real one) is not waited for")
+	s.free()
 
 
 # --- the world, the actions, the bag ----------------------------------------------------------------------------------------------
