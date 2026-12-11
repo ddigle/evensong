@@ -264,6 +264,8 @@ var _armor_seen: bool = false
 var _steady_told: bool = false
 ## Playtest 12-11 (_watch_relics): the relics already said for the bag shown (by id; a new bag starts it again).
 var _relic_told: Dictionary[StringName, bool] = {}
+## Quality 12-11: the prompts whose note (NamesKo.PROMPT_NOTES) was said in this game.
+var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
@@ -446,6 +448,9 @@ func _process(_delta: float) -> void:
 ## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
 func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(words):
+		_prompt_told[words] = true
+		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 
 
 ## 2-1a: a note at the top right for `ms` (the newest at the top, at most Config.NOTES_SHOWN). Playtest 12-11: a note that says where
@@ -632,8 +637,7 @@ func _draw_text() -> void:
 		var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 		if prompt.size() == 2:
 			var key: String = "[" + prompt[0] + "]"
-			var w: int = UiText.width(key) + Config.PROMPT_KEY_GAP + UiText.width(prompt[1])
-			var x: int = (view.x - w) / 2
+			var x: int = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).position.x
 			UiText.draw(canvas, Vector2i(x, y), key, UiText.GOLD)
 			UiText.draw(canvas, Vector2i(x + UiText.width(key) + Config.PROMPT_KEY_GAP, y), prompt[1])
 			y -= UiText.LINE + 1
@@ -666,8 +670,15 @@ func _draw_hold_bar() -> void:
 	var y: int = slot_origin(0, inventory.hotbar_size, view).y - UiText.LINE - 3
 	var w: int = HOLD_BAR_W
 	if prompt.size() == 2:
-		w = UiText.width("[" + prompt[0] + "]") + Config.PROMPT_KEY_GAP + UiText.width(prompt[1])
+		w = prompt_rect(prompt[0], prompt[1], inventory.hotbar_size, view).size.x
 	_bar(Vector2i((view.x - w) / 2, y + UiText.LINE + 1), Vector2i(w, 1), hold_fill, GIVE_UP_FILL, FILL)
+
+
+## The prompt's line ("[key] words", centred over the hotbar, right over it): its box in a view of `view` px (UiText.LINE high). Quality 12-11:
+## it ends before the skill row (tests/test_text.gd), whose line (skill_text_left) stands on nearly the same rows.
+static func prompt_rect(key: String, words: String, hotbar: int, view: Vector2i) -> Rect2i:
+	var w: int = UiText.width("[" + key + "]") + Config.PROMPT_KEY_GAP + UiText.width(words)
+	return Rect2i((view.x - w) / 2, slot_origin(0, hotbar, view).y - UiText.LINE - 3, w, UiText.LINE)
 
 
 ## 2-3: the top middle of the refused key's line.
@@ -792,16 +803,22 @@ func _draw_skill_text(view: Vector2i, now: int) -> void:
 	if _skill_text.is_empty() or now >= _skill_text_until or player == null or not is_instance_valid(player) or not player.skills_on:
 		return
 	var hotbar: int = inventory.hotbar_size if inventory != null else Config.HOTBAR_SLOTS
-	var at: Vector2i = skill_text_at(hotbar, view)
 	var a: float = clampf(float(_skill_text_until - now) / SKILL_TEXT_FADE_MS, 0.0, 1.0)
 	var c: Color = SKILL_TEXT_REFUSED if _skill_text_refused else UiText.GOLD
-	UiText.draw(canvas, at, _skill_text, Color(c, a), 1)
+	UiText.draw(canvas, skill_text_left(_skill_text, hotbar, view), _skill_text, Color(c, a))
 
 
 ## 2-3: the top middle of the skill row's line (its bottom SKILL_TEXT_GAP px over the resource bar's frame).
 static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
 	return Vector2i(bar.position.x + bar.size.x / 2, bar.position.y - 1 - SKILL_TEXT_GAP - UiText.LINE)
+
+
+## Quality 12-11: the top-left of the skill row's line `text`: centred over the row (skill_text_at), but never left of its first slot, where the
+## prompt over the hotbar (prompt_rect) ends on nearly the same rows.
+static func skill_text_left(text: String, hotbar: int, view: Vector2i) -> Vector2i:
+	var at: Vector2i = skill_text_at(hotbar, view)
+	return Vector2i(maxi(at.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), at.y)
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.

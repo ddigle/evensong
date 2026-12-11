@@ -55,8 +55,8 @@ d 0ca2a4f6-2aef-4fe0-bda1-0e5ae9a854b8, e ef68395a-a805-4e49-9297-3578caa58726, 
 ## 3. build.py가 만든 것 (장마다 모양이 바뀌지 않게)
 
 - 사냥개(손질): 보는 쪽마다 몸 그림 하나(머리·갈기·가시·몸통)를 픽셀 단위로만 옮기고, 장마다 다른 것은 다리와 꼬리뿐이다(보스 2와 같은 방법). 동쪽은 글자 격자(몸·다리 6장·웅크린 다리·꼬리)이고
-  가시는 서기·달리기·공격·피격 모두 셋이다. 웅크리기는 같은 몸을 엉덩이·허리·앞 셋으로 잘라 높이만 달리했다(엉덩이가 들린 채 숙인다). 남·북은 달리기 첫 장과 선 그림의 몸에 생성 장면의 뒷부분을 붙였다.
-  피격은 머리와 갈기가 2~3px 밀렸다 돌아온다. 무는 칸에만 벌린 턱을 그렸다. 생성 장면은 죽음, 남·북의 웅크린 다리, 북쪽 달리기의 뒷다리와 꼬리에만 남았다
+  가시는 서기·달리기·공격·피격 모두 셋이다. 웅크리기는 같은 몸을 엉덩이·허리·앞 셋으로 잘라 높이만 달리했다(엉덩이가 들린 채 숙인다).
+  피격은 머리와 갈기가 2~3px 밀렸다 돌아온다. 무는 칸에만 벌린 턱을 그렸다. 생성 장면은 동쪽 죽음에만 남았다(남·북은 품질 점검 1211에서 새 그림, 아래 §3 끝)
 - 뿌리 입: 죽음 말고는 모두 첫 그림의 픽셀을 옮긴다. 뿌리는 붙박이고 줄기가 기울고 머리만 움직인다. 동쪽 죽음은 가라앉힌 뒤 생성 장면 하나. 바닥색과 겹치던 갈색 머리는 자주로
 - 팽창체: 부풀기는 첫 그림의 열·줄을 되풀이해 넓힌다(종기와 머리는 픽셀 그대로). 멈춤 두 칸은 밝게 깜박인다. 남쪽 죽음 두 장의 머리는 선 그림의 머리로
 - 팽창체 피격(손질): 선 그림의 머리와 배를 픽셀 그대로 4px·3px 밀었다 되돌린다(생성 피격은 몸을 틀어 다시 그렸다)
@@ -64,6 +64,26 @@ d 0ca2a4f6-2aef-4fe0-bda1-0e5ae9a854b8, e ef68395a-a805-4e49-9297-3578caa58726, 
 - 털은 한 단계 밝게(사냥개)
 - 서기(idle)는 숨쉬기만. 정예는 색만: 사냥개 재색 털·검은 갈기·마른 피 묻은 주둥이(붉은 털은 등불여우로 보였다), 팽창체 보라 살·올리브 종기, 뿌리 입 핏빛 머리. 크기는 게임이 키운다
 - `_emissive`: 이단·보스와 같은 형식(A 255 = 빛남, RGB = 세기). 눈, 종기, 목구멍
+
+### 사냥개 남·북 다시 (품질 점검 1211, 그림 점검 6번: 남·북이 서 있는 작은 고양이였다)
+
+생성 10회(이 판 전체의 PixelLab 사용). 모두 우리 동쪽 그림만 넣었다. 원본은 `src/hound_turn/`, 색은 여전히 위 캐릭터의 회전 그림에서 고른 사냥개 팔레트(`palette()`)로 맞춘다.
+
+| 쓴 곳 | 도구 | id | 입력 | gen |
+|---|---|---|---|---|
+| 리뷰 전의 남(지금은 안 씀) `south_07e88aa4.png` | create_character_pro_flash, 32px, dog, low top-down, seed 11 | character 07e88aa4-4ee7-46a3-8901-2e4fe63c3d89 (job bfb4d275-da03-4464-8cf7-b376611cef9e) | style_image = 우리 동쪽 서기 그림 | 6 |
+| 리뷰 전의 북(지금은 안 씀) `north_36b7cffb.png` | rotate_image (동 → 북), seed 3 | job 36b7cffb-e566-4cee-9241-aff2c3b8cc66 | 우리 동쪽 달리기 3번째 장 | 1 |
+| 남 `south-east_07e88aa4.png`, 북 `north-east_07e88aa4.png`(리뷰 뒤) | get_character (위 Pro Flash 캐릭터의 남동·북동 회전 그림을 받기만) | character 07e88aa4-4ee7-46a3-8901-2e4fe63c3d89 | 위와 같음 | 0 |
+| 버림 | rotate_image seed 7 (달리기 3장), seed 7 (서기), seed 21 (달리기 3장) | d75236fa-b8b1-4e78-bb30-339e192d5fad, 1d392520-84ba-4489-9cbc-acc58ca2f016, ec9e1d75-c7b7-4f2d-9f5d-0b006e7d7f52 | 남은 고양이처럼 꼬리를 세웠고 북은 선 사람처럼 보였다 | 3 |
+
+Pro Flash 설명: "lean corrupted wolf-hound standing on all four legs, long low body, muted bruise-violet fur, darker violet mane with three small bone-white spikes along the neck, pale bone-white muzzle and chest, big pointed ears, two small glowing yellow-green eyes, thin ragged tail held low behind, dark legs; thick warm dark brown outline, chunky flat shading, big flat colour areas, few colours". 리뷰 전에는 같은 캐릭터의 북쪽이 선 사람처럼 좁고 길어서 버리고 회전 그림의 북쪽(엉덩이와 뒷다리가 넓다)을 썼다. 리뷰 뒤에는 남·북 모두 이 캐릭터의 3/4 회전이다(아래).
+rotate_image 설명(direction east → 8방향, 입력은 우리 동쪽 그림 32x32): 36b7cffb·ec9e1d75 = "a lean wolf-dog walking on all four legs, a long horizontal quadruped body seen from a low top-down game camera: from the front the head is low and the back and rump are seen behind it; from behind the back, the rump and the tail are seen. Muted violet fur, bone-white muzzle, bone spikes on the mane, dark brown outline", d75236fa·1d392520 = "a wicked corrupted wolf-dog standing on all four legs, a quadruped: muted bruise-violet fur, pale bone-white muzzle and chest, big pointed ears, glowing yellow-green eyes, bone spikes along the mane, thin ragged tail, dark warm brown outline".
+리뷰(품질 2차 검토): 정면 남쪽은 1배에서 등에 말린 꼬리가 두건처럼 읽혀 작은 두건 쓴 사람(이단)으로 보였고, 북쪽은 일어선 짐승으로 보였다. 그래서 남 줄은 같은 캐릭터 07e88aa4의 남동 회전 `south-east_07e88aa4.png`, 북 줄은 북동 회전 `north-east_07e88aa4.png`를 쓴다(get_character로 받은 회전 그림, 생성 0회). 둘 다 오른쪽을 보는 3/4 그림이라 남·북으로 갈 때 오른쪽으로 비스듬히 보인다. 정면 그림 둘(`south_07e88aa4.png`, `north_36b7cffb.png`)은 `src/hound_turn/`에 남겨 build.py `TURN`의 이름만 되돌리면 돌아온다.
+
+- build.py `turn_rest`·`turn_pose`·`hound_turned`: 그림 하나를 몸(다리 위)과 왼·오른 다리로 잘라 픽셀 단위로만 옮긴다. 걷기 = 다리를 번갈아 2px 들고 몸이 1px 내려앉는다(`hp.TURN_WALK`, 리뷰: 서 있는 장이 둘 끼어 거의 1px 출렁임이던 것을 모든 장에서 다리가 움직이게. 이웃 장의 차이 23~156 px). 3/4 그림이라 다리는 나눔 열의 왼쪽(뒷다리)과 오른쪽(앞다리)이 첫 줄을 따로 갖는다(`TURN_LEGS`), 서기 = 다리 위 몸의 숨, 피격 = 발은 두고 몸이 옆으로 밀렸다 돌아온다, 공격 = 웅크림 1~2·떨며 멈춤 3~4·도약 5(key)·물기 6(남쪽은 벌린 턱 `hp.JAW_TURN_S`, 북쪽은 머리를 숙인다)·착지 7·서기, 죽음 = 다리가 몸 밑으로 접히고 옆으로 기운 뒤 눈이 꺼진다(생성 장면 없음)
+- 주둥이 상자(`TURN_MUZZLE`) 밖의 흰 무늬는 가시의 뼈색(#efe8d6)으로: 주둥이 색(#d8d2c0)이면 정예에서 핏빛 얼룩이 된다. 남쪽 눈은 동쪽과 같은 밝은 연두(빛 255). 회전 그림의 회색 바닥 띠는 지운다
+- 칸·장 수·기준점(발 y 31, 64칸 47)·공격 박자(key 5, hold 3·4, bite 6)·팔레트 그대로(남·북의 색은 동쪽 색의 부분집합). corrupted_f01.json 그대로. 잰 조각: 남 머리 (18, 13, 27, 24), 북 머리+가시 (14, 5, 28, 15). 사냥개가 발 위 30 px까지 닿아 `Heretic.FABLE_TOPS`도 30
+- 전후 화면(창, 3배): 저장소 밖 `quality2-1211/objects/hound_dungeon2{,_dark}_{before,after}.png`, 리뷰 뒤 남·북 `quality2-1211/fix/hound_ns{,_late}_{before,after}.png`. 보라 팔레트 질문은 그대로 둔다(사람이 정한다)
 
 ## 4. 효과 (vfx_workbench, 무료)
 
@@ -97,5 +117,5 @@ d 0ca2a4f6-2aef-4fe0-bda1-0e5ae9a854b8, e ef68395a-a805-4e49-9297-3578caa58726, 
 (같은 픽셀을 세 조각으로 나눠 높이를 달리해서 통째로 재면 78~89%). 남쪽 머리는 눈·코까지(턱 밑은 자세마다 가려진다), 팽창체 동쪽 배는 팔이 지나지 않는 곳만 잰다.
 
 - 사냥개는 서기(목을 세운 몸)와 달리기(목을 뻗은 몸)가 다른 그림이라, 서다 달릴 때와 웅크리기 시작할 때 한 번 바뀐다
-- 사냥개 남쪽 달리기의 꼬리는 한 모양이 위아래로만 움직인다
-- 죽음은 생성 장면이라 장마다 다르다(동쪽 죽음의 가시 수도)
+- 동쪽 죽음은 생성 장면이라 장마다 다르다(가시 수도)
+- 사냥개 남·북(1211)은 동쪽과 따로 그린 그림이라 갈기·가시 모양이 동쪽과 같지 않다. 남쪽은 꼬리가 등 위로 말려 1배에서 두건처럼도 보인다. 북쪽은 달리던 장면이라 서기에도 왼 뒷다리를 뻗고 있다

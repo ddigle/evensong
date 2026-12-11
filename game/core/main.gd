@@ -1007,6 +1007,8 @@ func pick_up() -> bool:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell)
+	if revive_wins(player, does):
+		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
 		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
 		return true
@@ -1137,6 +1139,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
 	var does: FKey.Does = FKey.press(p, cell)
+	if revive_wins(p, does):
+		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
 		FKey.Does.TRAVEL:
 			var to: int = WorldItems.portal_destination(d, cell)
@@ -3248,6 +3252,13 @@ func _f_press() -> void:
 	_f_consumed = pick_up() or revives
 	_f_down = true
 	_f_ticks = 0
+
+
+## Quality 12-11: F aimed at the merchant or a chest with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
+## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
+## running; a way to another map is as it was.
+func revive_wins(p: Player, does: FKey.Does) -> bool:
+	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST) and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
