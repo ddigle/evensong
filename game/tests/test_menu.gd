@@ -4,6 +4,8 @@ extends "res://tests/base_test.gd"
 ## the character file's "colors" kept and an unknown one fitted), the start menu (its rows, a bad name refused, a new character and world
 ## into the save flags, which a Main opens: class, colours, seed; written on quit and listed back; 지우기 twice), and the pause menu
 ## (offline it stops the tree, Esc and 계속하기 go on, 저장하고 첫 화면으로 while down).
+## Playtest 12-11 (p2-menus): a click on the panel's own buttons while a key is picked, the short key names, one 정말? at a time, the class
+## line's key, 뒤로 keeping a character not saved yet, the pause menu's word while down.
 ## 2-4: 같이 하기: the addresses (what is typed, this machine's ranked, the last ones kept), every reason a session ends with in Korean (real
 ## refusal payloads), the timeout, the room and address screens and their flags, coming back to them after a failed start, the host's
 ## question. tests/test_net_menu.gd plays it in real processes.
