@@ -396,9 +396,14 @@ func _check_tier2_halo() -> void:
 			var q: Vector2i = Vector2i(x2, y2) - at
 			if Rect2i(Vector2i.ZERO, pic.get_size()).has_point(q) and pic.get_pixelv(q).a > 0.0:
 				over += 1
-				whole += 1 if pic.get_pixelv(q).a > Altar.HALO_OVER_ALPHA + 0.01 else 0
+				whole += 1 if pic.get_pixelv(q).a >= lit.get_pixelv(q).a else 0  # not fainter than the picture's own pixel
 	check(chapel.x >= 0 and over > 40 and whole == 0, "on the village spot the halo crosses the chapel door (%d px) and shows it through (%d px whole)" % [
 		over, whole])
+	check(Altar.HALO_OVER_ALPHA > 0.0 and Altar.HALO_OVER_ALPHA < 1.0, "the halo over the village is see-through (%s)" % Altar.HALO_OVER_ALPHA)
+	# a piece whose feet are on or south of the altar's feet line stands in front of it: with the feet line at the village's top every piece
+	# does, and the halo stays whole (the picture itself)
+	var in_front: Texture2D = Altar.halo_over_village(Altar.FABLE_LIT_UP2, at - origin * Config.TILE, 0)
+	check(in_front == Altar.FABLE_LIT_UP2, "the halo over pieces in front of the altar: whole")
 	var open: int = 0
 	for y3: int in Altar.HALO_ROWS:
 		for x3: int in pic.get_width():

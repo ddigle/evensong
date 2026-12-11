@@ -436,11 +436,16 @@ func _check_ground_art(w: GameWorld) -> void:
 			var sheet: Image = src.texture.get_image()
 			var tile0: Image = sheet.get_region(Rect2i(Vector2i(at.x, at.y % 4) * t, Vector2i(t, t)))
 			var straight: bool = false
-			for b3: int in range(1, sheet.get_height() / (4 * t)):
+			var blocks: int = sheet.get_height() / (4 * t)
+			for b3: int in range(1, blocks):
 				straight = straight or sheet.get_region(Rect2i(Vector2i(at.x, at.y % 4 + 4 * b3) * t, Vector2i(t, t))).get_data() != tile0.get_data()
-			tufts_on_edges += 1 if straight else 0
+			# build.py's copy of edge_block's hash (edge_hash) chose the cell (hash // blocks a multiple of TUFT_EVERY) and its block (hash %
+			# blocks): both are edge_block(cell, blocks * TUFT_EVERY) = the block drawn there, which fails if edge_block changes without a rebuild
+			var chosen: bool = VillageView.edge_block(cell, blocks * TUFT_EVERY) == at.y / 4
+			tufts_on_edges += 1 if straight and chosen else 0
 	check(scene_decor == 50 and not scribble, "the scene's decor has %d stamps, the cobble scribble not among them" % scene_decor)
-	check(tufts >= 8 and tufts_on_edges == tufts, "%d meadow tufts, %d of them on a straight edge" % [tufts, tufts_on_edges])
+	check(tufts >= 8 and tufts_on_edges == tufts, "%d meadow tufts, %d of them on a straight edge of the block build.py chose there" % [tufts,
+		tufts_on_edges])
 	# Polish 3: the variant blocks' straight edges have other teeth, not block 0's moved across by up to 2 px (polish 2): in every set some
 	# line along such an edge holds 4 or more px of the far ground more or fewer than block 0's line (_edge_change)
 	for s2: String in VillageView.SETS:
@@ -450,6 +455,8 @@ func _check_ground_art(w: GameWorld) -> void:
 
 ## The decor.png row where the meadow tufts' strips start (start-village build.py TUFT_ROW: the dev scene's atlas height).
 const TUFT_ROW: int = 312
+## One straight grass edge in this many gets a tuft (start-village build.py TUFT_EVERY).
+const TUFT_EVERY: int = 4
 
 
 ## Polish 3: the most a straight edge line of a village ground set's variant blocks differs from block 0's, in px of the far ground across it:

@@ -259,11 +259,14 @@ def objects():
     save(stump, "stump_f01.png")
 
 
+PREVIEWS = {"ingame_f01.png"}  # a game screen kept for the record (prompts.md §6), not an art file of the game
+
+
 def copy():
-    """Byte copies of the outputs into game/art/fable/ (test_actors compares md5)."""
+    """Byte copies of the outputs into game/art/fable/ (test_actors compares md5), the previews left out."""
     GAME.mkdir(parents=True, exist_ok=True)
     for p in sorted(OUT.iterdir()):
-        if p.is_file() and p.suffix in (".png", ".json"):
+        if p.is_file() and p.suffix in (".png", ".json") and p.name not in PREVIEWS:
             shutil.copyfile(p, GAME / p.name)
             print("copied", p.name)
 

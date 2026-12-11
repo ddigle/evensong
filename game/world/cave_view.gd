@@ -113,6 +113,8 @@ var glints: Array[Sprite2D] = []
 ## each once, in the order of its last note.
 var _batch: bool = false
 var _noted: Dictionary[Vector3i, bool] = {}
+## Perf [6]: batches run (end_batch), like cells_written a count for tests (test_mining: Main's strikes are batched).
+var batches_run: int = 0
 
 static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
@@ -402,6 +404,7 @@ func begin_batch() -> void:
 
 func end_batch() -> void:
 	_batch = false
+	batches_run += 1
 	var steps: Dictionary[Vector3i, bool] = _noted.duplicate()
 	_noted.clear()
 	for s: Vector3i in steps:
