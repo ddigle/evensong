@@ -1226,6 +1226,48 @@ func _check_chest_flow() -> void:
 	var late: Client = _join(r, 103, "cleric", feet_in(Vector2i(58, 50)), false)
 	check(late.s.active and late.surface.data.content_hash() == data.content_hash(), "the late joiner has the host's world")
 	check_eq(_chest_text(late.surface.data, key), held, "with the chest's contents")
+	# Quality 12-11 (review): at the chest beside a downed friend Main sends no PICKUP (test_storage), so the client's F held there is only the
+	# revive: the host gets up in Config.REVIVE_TICKS, the client's chest panel is never wanted and the chest is as it was. The same client's
+	# PICKUP at the chest (no one down) does want it.
+	var wanted: Array[int] = [0]
+	a.s.chest_wanted.connect(func(_rect: Rect2i) -> void: wanted[0] += 1)
+	ma.player.teleport(feet_in(CHEST_FEET))  # where F opens it (test_storage's spot), on both machines
+	a.s.local.player.teleport(feet_in(CHEST_FEET))
+	_tick(r, Config.HURT_INVULN_TICKS + 5)
+	hp.teleport(feet_in(CHEST_FEET) + Vector2(10, 0))
+	hp.take_hit(Config.PLAYER_HP_MAX)
+	_tick(r, 3 + ceili(SessionClient.interp_delay_ticks()))
+	# What Main.players_on / _downed_beside read on the client: the session's other members as this machine draws them every frame
+	# (SessionClient.draw_others, at the rig's host time as test_net_potions does, Interpolation's delay behind): shown, down, near.
+	a.s.client.clock.known = true
+	a.s.client.clock.offset = float(r.s.tick) - Interpolation.RemoteClock.now_ticks()
+	a.s.client.draw_others()
+	var mirror: NetMember = a.s.members.get(r.s.local.slot)
+	check(mirror != null and mirror != a.s.local and mirror.player.visible and mirror.player.vitals.life == Vitals.Life.DOWN
+		and mirror.map_id == a.s.local.map_id
+		and mirror.player.sim_position.distance_to(a.s.local.player.sim_position) <= Config.REVIVE_REACH_PX,
+		"the client draws the host down beside it (what Main._downed_beside reads there): %s" % (
+		"none" if mirror == null else "local=%s visible=%s life=%d map=%d/%d gap=%.1f" % [mirror == a.s.local, mirror.player.visible,
+		mirror.player.vitals.life, mirror.map_id, a.s.local.map_id, mirror.player.sim_position.distance_to(a.s.local.player.sim_position)]))
+	var hold: NetBot.Action = holding_f()
+	hold.mouse = centre_of(CHEST_AT)
+	hold.aiming = true
+	a.action = hold
+	var revive_ticks: int = 0
+	while hp.vitals.life == Vitals.Life.DOWN and revive_ticks < Config.REVIVE_TICKS + 10:
+		_tick(r)
+		revive_ticks += 1
+	a.action = null
+	_tick(r, 3)
+	check(hp.vitals.alive() and absi(revive_ticks - Config.REVIVE_TICKS) <= 2 and wanted[0] == 0,
+		"F held at the chest beside the downed host: revived in %d ticks (%d), no chest panel wanted (%d)" % [revive_ticks, Config.REVIVE_TICKS,
+		wanted[0]])
+	check_eq(data.chests[key].describe(), held, "the chest is as it was")
+	a.action = f_at(CHEST_AT)
+	_tick(r)
+	a.action = null
+	_tick(r, 2)
+	check_eq(wanted[0], 1, "a PICKUP at the chest with no one down wants its panel")
 	_free_rig(r)
 
 

@@ -49,6 +49,9 @@ const PILLAR_MARK_Y: int = -22
 ## rubble; a load builds the fixtures first). Nobody stands on its tile, so the order with the figures is as before. creature_view's
 ## CORPSE_SORT_PX is the same kind of tie.
 const PILLAR_SORT_PX: int = 1
+## PROVISIONAL (quality 12-11, by eye): how far round the boss's box a player's middle still counts as behind it (someone_behind; its arms and
+## robe reach a little past the hit box).
+const BEHIND_GROW_PX: float = 4.0
 
 
 ## The new set: where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
@@ -180,6 +183,7 @@ func sync() -> void:
 		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
 			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
+	VillageView.fade(boss.rig, someone_behind())  # quality 12-11
 	if LeaderArt.on():
 		_sync_bursts()
 	var looked: bool = false
@@ -265,6 +269,24 @@ static func reach_on(data: WorldData, cells: Array, from: Vector2, dir: Vector2,
 				into = maxf(into, (edge - from[axis]) / dir[axis])
 		return minf(into, reach)
 	return reach
+
+
+## Quality 12-11: a player (this machine's or a friend) stands behind the living boss's figure: north of its feet, his middle in its box
+## (VillageView.covers; the box is its hit box, Config.BOSS / BOSS2 hit_radius_px and hit_height_px: the picture's body width and tallest
+## frame, grown BEHIND_GROW_PX). Its body and fire then fade as a village building does (sync: VillageView.fade on the rig; its marks and
+## shadow stay), so he is not lost behind it fighting from its north side.
+func someone_behind() -> bool:
+	var b: BossSim = fight.sim
+	if not b.alive() or entities == null:
+		return false
+	var r: float = b.own("hit_radius_px")
+	var h: float = b.own("hit_height_px")
+	var box: Rect2 = Rect2(b.pos - Vector2(r, h), Vector2(2.0 * r, h))
+	for n: Node in entities.get_children():
+		var p: Player = n as Player
+		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y, p.sim_position, BEHIND_GROW_PX):
+			return true
+	return false
 
 
 ## The new set's pillar in state `look`: the saint's (2-3) or the leader's; null with the old set (PillarArt).

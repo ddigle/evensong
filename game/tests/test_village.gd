@@ -340,6 +340,7 @@ func _check_view() -> void:
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
 	_check_behind(w)
 	_check_tree_fade(w)
+	_check_ground_art(w)
 	var lamp: PointLight2D = w.fixtures.lamp_light
 	var glass: Color = (load(VillageView.ART + "props/lamp.png") as Texture2D).get_image().get_pixelv(FixtureView.VILLAGE_LAMP_GLASS)
 	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
@@ -349,6 +350,77 @@ func _check_view() -> void:
 	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
+
+
+## Quality 12-11 (art review 1-3, view only): every ground set is three 4x4 blocks whose tiles keep block 0's outer rows and columns (the
+## seams), the cells draw more than one block; the shades are warm pictures (VillageView.SHADE_COLOR at the layout's alpha); the scribble
+## stamp (atlas 71,266 32x18) is out of the decor.
+func _check_ground_art(w: GameWorld) -> void:
+	var t: int = Config.TILE
+	for s: String in VillageView.SETS:
+		var img: Image = (load(VillageView.ART + "tiles/%s.png" % s) as Texture2D).get_image()
+		var blocks: int = img.get_height() / (4 * t)
+		var seams_kept: bool = true
+		for b: int in range(1, blocks):
+			for ty: int in 4:
+				for tx: int in 4:
+					for k: int in t:
+						for e: Vector2i in [Vector2i(k, 0), Vector2i(k, t - 1), Vector2i(0, k), Vector2i(t - 1, k)]:
+							var p0: Vector2i = Vector2i(tx, ty) * t + e
+							seams_kept = seams_kept and img.get_pixelv(p0) == img.get_pixelv(p0 + Vector2i(0, 4 * t * b))
+		check(blocks == 3 and seams_kept, "ground set %s: %d blocks, every variant tile keeps block 0's outer rows and columns" % [s, blocks])
+	var layer: TileMapLayer = null
+	var shades: Array[Sprite2D] = []
+	for n: Node in w.village.get_children():
+		if n is TileMapLayer:
+			layer = n
+		elif n is Sprite2D and (n as Sprite2D).texture is ImageTexture:  # the shades (named Shade, Godot renames the second)
+			shades.append(n)
+	var drawn: Dictionary[int, int] = {}
+	for c: Vector2i in layer.get_used_cells():
+		var b2: int = layer.get_cell_atlas_coords(c).y / 4
+		drawn[b2] = drawn.get(b2, 0) + 1
+	check(drawn.size() == 3, "the village cells draw all three blocks (%s)" % drawn)
+	var l: Village.Layout = Village.layout()
+	var shade_c: Color = VillageView.SHADE_COLOR
+	var water_c: Color = VillageView.SHADE_WATER
+	check(shades.size() == l.shade.size() and shade_c.r > shade_c.b + 0.05 and shade_c.v > 0.1 and water_c.b > water_c.r,
+		"%d shades; the shade is warm (not black), over water cool" % shades.size())
+	# Review of quality 12-11: over the stream's water (VillageView.wet_at: a blue ground pixel) the chapel's shade is SHADE_WATER, elsewhere
+	# SHADE_COLOR, each at the layout's alpha (8 bits a channel).
+	var kinds: Dictionary[String, int] = {}
+	for i: int in shades.size():
+		var img2: Image = shades[i].texture.get_image()
+		var entry: Array = l.shade[i]
+		var alpha: float = entry[1]
+		var origin: Vector2i = Vector2i(shades[i].position - Vector2(Village.origin_for(w.data.size) * Config.TILE))
+		for y: int in img2.get_height():
+			for x: int in img2.get_width():
+				var px: Color = img2.get_pixel(x, y)
+				if px.a == 0.0:
+					continue
+				var wet: bool = w.village.wet_at(origin + Vector2i(x, y))
+				var want: Color = Color(water_c if wet else shade_c, alpha)
+				var off: Vector4 = (Vector4(px.r, px.g, px.b, px.a) - Vector4(want.r, want.g, want.b, want.a)).abs()
+				var kind: String = ("water" if wet else "land") if maxf(maxf(off.x, off.y), maxf(off.z, off.w)) < 1.5 / 255.0 else "wrong"
+				kinds[kind] = kinds.get(kind, 0) + 1
+	var wet_water: int = 0
+	for c: Vector2i in l.water:
+		wet_water += 1 if w.village.wet_at(c * Config.TILE + Vector2i(8, 8)) else 0
+	var wet_soil: int = 0
+	for c2: Vector2i in l.soil:
+		wet_soil += 1 if w.village.wet_at(c2 * Config.TILE + Vector2i(8, 8)) else 0
+	check(wet_water * 10 >= l.water.size() * 9 and wet_soil == 0, "wet_at: %d of %d water cells' middles are water, %d of %d soil cells'" % [
+		wet_water, l.water.size(), wet_soil, l.soil.size()])
+	var land_n: int = kinds.get("land", 0)
+	var water_n: int = kinds.get("water", 0)
+	check(land_n > 1000 and water_n > 100 and not kinds.has("wrong"),
+		"the shades' pixels: warm on land, cool on the stream, none else (%s)" % kinds)
+	var scribble: bool = false
+	for e2: Variant in l.decor:
+		var d: Array = e2
+		scribble = scribble or (Village.num(d[2]) == 71 and Village.num(d[3]) == 266 and Village.num(d[4]) == 32 and Village.num(d[5]) == 18)
+	check(l.decor.size() == 50 and not scribble, "the decor has %d stamps, the cobble scribble not among them" % l.decor.size())
 
 
 ## Playtest start-12: a tree's crown turns see-through while this machine's player, or an awake heretic, stands behind it (the village's
