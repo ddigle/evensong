@@ -709,6 +709,12 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		main.pick_up()
 		check(main.current_map == Config.MAP_SURFACE and main.hud.refused_now() == NamesKo.F_FACE_ENTRANCE,
 			"F beside the entrance looking away: no travel, says to look at it ('%s')" % main.hud.refused_now())
+		# In a session the same F is a PICKUP request: its hint (Main._on_request_made, the host's player and a client's) says the same.
+		main.hud._refused_until = 0
+		var f: NetProtocol.InputFrame = Main.request(NetProtocol.Op.PICKUP)
+		f.cell = Aim.target_cell(p.sim_position, p.aim_sector)
+		main._on_request_made(f)
+		check_eq(main.hud.refused_now(), NamesKo.F_FACE_ENTRANCE, "in a session the request's hint says the same (start-4)")
 	# night-11: ash says who washes it (a class that cannot channel); the paladin's F there is his channel, no words.
 	var ash: Vector2i = Walls.NO_CELL
 	for i: int in d.layers[WorldData.Layer.CORRUPTION].size():

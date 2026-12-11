@@ -870,8 +870,13 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.progress = world_progress()
 	a.surface = world.data if world != null else null
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
-	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING and _f_elsewhere(player, f.cell):
-		return
+	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
+		if _f_elsewhere(player, f.cell):
+			return
+		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
+		if not here.is_empty():
+			hud.refuse(here)
+			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
 
 
