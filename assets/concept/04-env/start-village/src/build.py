@@ -16,7 +16,7 @@ dual grid), so village px = canvas px + (10, 8), measured from the top-left corn
   uv run -q --python 3.14.6 assets/concept/04-env/start-village/src/build.py [--copy] [--debug=<png>]
 """
 import colorsys
-import json, shutil, sys
+import json, math, shutil, sys
 from collections import deque
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
@@ -88,6 +88,64 @@ for key, (lo, up) in LOWER_UPPER.items():
         c, bb = t["corners"], t["bounding_box"]
         corners = tuple(lo if c[k] == "lower" else up for k in ("NW", "NE", "SW", "SE"))
         TABLE.setdefault(corners, (key, bb["x"] // 16, bb["y"] // 16))
+
+# ---- art review 2026-12-11 (1): a long straight border repeated one 16 px edge tile, a regular zigzag. Each set's atlas gets two more
+# 4x4 blocks below the PixelLab one (VillageView picks a block per cell by a hash of the cell, view only): in them the four straight edge
+# tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) have their border band moved by EDGE_SHIFTS px across the edge (0 at both seams,
+# steps of 1, and the two lines next to the pure tiles kept, so they join any neighbour as before; a band mirrored along the edge moved
+# the seams up to 4 px and was left out). The pure parts are refilled from the set's pure tiles at the same pixel (the PixelLab sets cut
+# the edge tiles from them, so the texture stays put); the band is every pixel that is not its side's pure tile. The other tiles are the same in every block. Pure black (2 px of the stream edge) becomes the ground outline.
+GROUND_OUTLINE = (0x3F, 0x22, 0x1F)  # brief §0 soft brown outline; the review's choice for the ground (#19100f is the figures')
+EDGE_SHIFTS = [[0, 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0],  # px across per px along (+ = toward the bottom / right)
+               [0, 0, 0, -1, -1, -1, -2, -2, -2, -1, -1, 0, 0, 0, 0, 0]]
+
+
+def edge_variant(tile, lower, upper, kind, shift):
+    """Straight edge tile `tile` ('LLUU', 'UULL', 'ULUL', 'LULU': corners NW NE SW SE) with its band moved."""
+    t, lp, up = tile.load(), lower.load(), upper.load()
+    across_y = kind in ("LLUU", "UULL")  # a top/bottom border: the band moves up and down
+    def px(a, b):  # (along, across) -> pixel
+        return (a, b) if across_y else (b, a)
+    near, far = (lp, up) if kind[0] == "L" else (up, lp)  # the top / left side's pure tile, then the other
+    side = {}
+    for a in range(16):  # the split per line across the edge: most pixels equal to the near pure tile before it, the far one after
+        s = max(range(17), key=lambda s: sum(t[px(a, b)] == near[px(a, b)] for b in range(s))
+                + sum(t[px(a, b)] == far[px(a, b)] for b in range(s, 16)))
+        for b in range(16):
+            p = px(a, b)
+            side[p] = near if b < s and t[p] == near[p] else far if b >= s and t[p] == far[p] else None
+    out = Image.new("RGBA", (16, 16))
+    o = out.load()
+    for a in range(16):
+        for b in range(16):
+            p = px(a, b)
+            if b in (0, 15):  # the lines next to the pure tiles stay as they were
+                o[p] = t[p]
+                continue
+            src = px(a, min(15, max(0, b - shift[a])))
+            o[p] = t[src] if side[src] is None else side[src][p]
+    return out
+
+
+def ground_atlas(key):
+    sheet = Image.open(DRAFT / "tiles" / f"{key}.png").convert("RGBA")
+    sheet.putdata([GROUND_OUTLINE + (255,) if c == (0, 0, 0, 255) else c for c in sheet.get_flattened_data()])
+    meta = json.loads((DRAFT / "src" / "rb" / f"ts_{key}.json").read_text(encoding="utf-8"))
+    at = {}
+    for t in meta["tileset_data"]["tiles"]:
+        c, bb = t["corners"], t["bounding_box"]
+        at["".join("L" if c[k] == "lower" else "U" for k in ("NW", "NE", "SW", "SE"))] = (bb["x"], bb["y"])
+    def cut(name):
+        x, y = at[name]
+        return sheet.crop((x, y, x + 16, y + 16))
+    atlas = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_SHIFTS))))
+    for n in range(1 + len(EDGE_SHIFTS)):
+        atlas.paste(sheet, (0, sheet.height * n))
+    for n, shift in enumerate(EDGE_SHIFTS, 1):
+        for kind in ("LLUU", "UULL", "ULUL", "LULU"):
+            v = edge_variant(cut(kind), cut("LLLL"), cut("UUUU"), kind, shift)
+            atlas.paste(v, (at[kind][0], at[kind][1] + sheet.height * n))
+    return atlas
 
 cells, drawn = [], set()
 for j in range(ROWS - 1):
@@ -368,8 +426,9 @@ def on_garden(x0, y0, x1, y1):
     return any(16 * i < x1 and x0 < 16 * i + 16 and 16 * j < y1 and y0 < 16 * j + 16 for i, j in GARDEN)
 decor = [d for d in decor if not on_garden(d[0], d[1], d[0] + d[4], d[1] + d[5])]
 # playtest start-5: the paint left in the scene where the villager stood whose place is the altar's now (half a figure and pink paving
-# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png
-STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31)}
+# beside it, the villager is dropped below) and an orange smear beside it: atlas rects in decor.png. Art review 2026-12-11 (12): the
+# orange letter-like scribble on the west cobble (village px 43, 301)
+STALE_DECOR = {(0, 266, 29, 20), (67, 203, 36, 31), (71, 266, 32, 18)}
 assert STALE_DECOR <= {tuple(d[2:6]) for d in decor}, "stale decor not found"
 decor = [d for d in decor if tuple(d[2:6]) not in STALE_DECOR]
 villagers = [dict(v, x=v["x"] + DX + SHIFT[0], y=v["y"] + DY + SHIFT[1], foot=v["foot"] + DY + SHIFT[1]) for v in old["villagers"]]
@@ -380,6 +439,20 @@ shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enum
 WALL_GAP_SHADE = [255, 320, 289, 320, 289, 344, 255, 344]
 assert any(poly == WALL_GAP_SHADE for poly, a in shade), "wall gap shade not found"
 shade = [[poly, a] for poly, a in shade if poly != WALL_GAP_SHADE]
+# art review 2026-12-11 (2): the oak's shade was a rectangle with hard sides across the grass; it becomes a canopy-shaped blob in the same
+# box (an ellipse with a lumpy rim, fixed numbers), and every shade is warm at SHADE_ALPHA with a dithered edge (VillageView.shade_image:
+# the colour #3f221f is the view's)
+OAK_SHADE = [140, 192, 226, 192, 226, 238, 192, 252, 140, 248]
+OAK_LUMPS = [1.0, 0.9, 1.04, 0.94, 1.0, 0.88, 1.03, 0.96, 1.0, 0.92, 1.05, 0.95, 0.98, 0.9, 1.04, 0.94]
+SHADE_ALPHA = 0.3  # PROVISIONAL: by eye, warm shade a little stronger than the black 0.25 it replaces
+assert any(poly == OAK_SHADE for poly, a in shade), "oak shade not found"
+def canopy(cx, cy, rx, ry, lumps):
+    pts = []
+    for k, m in enumerate(lumps):
+        t = 2 * math.pi * k / len(lumps)
+        pts += [round(cx + rx * m * math.cos(t)), round(cy + ry * m * math.sin(t))]
+    return pts
+shade = [[canopy(183, 222, 43, 29, OAK_LUMPS) if poly == OAK_SHADE else poly, SHADE_ALPHA] for poly, a in shade]
 
 layout = {
     "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
@@ -412,7 +485,7 @@ for n, (im, x, y) in sprites.items():
     im.save(OUT / "props" / f"{n}.png")
 (OUT / "tiles").mkdir(exist_ok=True)
 for key in LOWER_UPPER:
-    shutil.copyfile(DRAFT / "tiles" / f"{key}.png", OUT / "tiles" / f"{key}.png")
+    ground_atlas(key).save(OUT / "tiles" / f"{key}.png")
 shutil.copyfile(DRAFT / "decor.png", OUT / "decor.png")
 (OUT / "layout.json").write_text(json.dumps(layout, separators=(",", ":")), encoding="utf-8", newline="\n")
 print(f"cells {len(cells)}, sprites {len(sprites)}, solid {len(solid)}, water {len(water)}, floor {len(floor)}, villagers {len(villagers)}")
