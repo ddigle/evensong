@@ -346,6 +346,7 @@ func _check_view() -> void:
 	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
 		and glass.a > 0.5 and glass.r > 0.9 and glass.g > 0.7 and glass.b < 0.6,
 		"the lamp post's glass has a light (playtest craft-13: lit at night, scaled by day like the torches)")
+	_check_arch_fade(w)
 	w.load_data(SurfaceGen.generate(SEED))
 	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
@@ -477,6 +478,39 @@ func _check_tree_fade(w: GameWorld) -> void:
 	for i: int in 30:
 		w.fixtures.fade_trees()
 	check_eq(sprite.modulate.a, 1.0, "and whole when they are gone")
+
+
+## Playtest p2-menus-7: a dungeon entrance's arch (the first and the second, either picture set) turns see-through the trees' way while this
+## machine's player stands behind it (the row over its one-row footprint is walkable and the 48 px arch hid him), whole again once he is in front.
+func _check_arch_fade(w: GameWorld) -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		w.load_data(_village_world())
+		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(w.data)):
+			w.apply_edit(e)
+		var me: Player = Player.new()
+		me.local_input = false
+		w.entities.add_child(me)
+		me.setup(w.data, "paladin", Vector2.ZERO)
+		me.controls = true
+		for rect: Rect2i in [SurfaceGen.entrance_rect(w.data), SurfaceGen.entrance2_rect(w.data)]:
+			var arch: Node2D = w.fixtures.nodes.get(rect.position, null)
+			var what: String = "%s entrance at %s (fable %s)" % ["first" if rect == SurfaceGen.entrance_rect(w.data) else "second", rect.position, fable]
+			if not check(rect.has_area() and arch != null, what + ": drawn"):
+				continue
+			me.teleport(Arena.spawn_feet(rect.position + Vector2i(1, -1)))
+			w.fixtures._scan_in = 0
+			for i: int in 30:
+				w.fixtures.fade_trees()
+			check(is_equal_approx(arch.modulate.a, VillageView.BEHIND_ALPHA), what + ": see-through with him behind it (%.2f)" % arch.modulate.a)
+			me.teleport(Arena.spawn_feet(rect.position + Vector2i(0, 1)))
+			for i: int in 30:
+				w.fixtures.fade_trees()
+			check_eq(arch.modulate.a, 1.0, what + ": whole with him in front")
+		w.entities.remove_child(me)
+		me.free()
+	ArtStyle.fable = was
 
 
 ## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village
