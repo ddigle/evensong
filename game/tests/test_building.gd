@@ -283,7 +283,13 @@ func _check_rules() -> void:
 	for id: StringName in Building.PIECES:
 		check_eq(Building.refusal(d, feet, id, Vector2i(11, 10), 9), "", "%s on open grass" % id)
 	# A wall north of the placer: its face would cover the placer's feet.
-	check_eq(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9), WorldItems.WHY_BODY, "a wall right north: its face on my feet")
+	# playtest2 base-1: said as the placer's own feet under the wall's face (alone there: "someone stands there" misled; a step back moves
+	# the aim with it, so the line says where to build from).
+	check_eq(NamesKo.refusal(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9)), "벽 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",
+		"a wall right north: its face on my feet")
+	check_eq(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9), Building.WHY_SELF_FACE, "the placer's own, not someone's")
+	check_eq(Building.refusal(d, feet, &"stone_wall", Vector2i(10, 9), 9, [on(Vector2i(10, 10))] as Array[Vector2]), WorldItems.WHY_BODY,
+		"someone else there too: someone stands there")
 	check_eq(Building.refusal(d, feet, &"stone_floor", Vector2i(10, 9), 9), "", "a floor there is fine")
 	check_eq(Building.refusal(d, feet, &"lantern", Vector2i(10, 9), 9), "", "a lantern too (no face)")
 	# Bodies: a player or a heretic on the tile or on the face tile.
