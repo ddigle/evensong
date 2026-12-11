@@ -86,6 +86,7 @@ timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.g
 - 새 화풍 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
 - 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨).
 - 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
+- 빛 그림(이단자·타락 3종·정예·효과·성자·봉인된 둘째 입구): 그 시트나 `_emissive` 마스크를 바꿨을 때 임포트 → `timeout 120 "$GODOT" --headless --path game --script res://tools/bake_glows.gd < /dev/null` → 임포트 → `art/glow/`(PNG와 .import)를 커밋(다르면 `test_glow_bake.gd` 실패). 게임은 처음 보이는 틱에 픽셀로 만들지 않고 이것을 불러 쓴다
 
 ### 스크린샷
 
@@ -234,9 +235,9 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
-| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
+| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`만 그 시트로 구운 것(`tools/bake_glows.gd`) |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표를 만드는 도구 |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
