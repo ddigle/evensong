@@ -1663,7 +1663,7 @@ const WALL_HITS_SILVER: int = 12
 # ● decided (R77, docs/gameplay-design.md §9): three attacks (the scattered corruption, the inverted cross, the kneeling slam), half damage while
 # its feet are on a corruption pool, phase 2 at half HP (five circles; once a fight two bloated ones and two roots out of the pools still there),
 # the first boss's pillars (BOSS_PILLARS), its death stops the second entrance's spread for good and gives every player on the map one relic
-# (● R79: it raises the altar to tier 2, ALTAR_UPGRADE2). The numbers below are not in the docs. Offline only until 2-4: a session never makes it (BossFight.setup_saint).
+# (● R79: it raises the altar to tier 2, ALTAR_UPGRADE2). The numbers below are not in the docs. Offline only until 2-4; 2-4c: a session's host runs it too (SessionHost._setup_boss, BossFight.setup_for).
 
 ## PROVISIONAL: BOSS's keys with the saint's numbers (the leader's where nothing is said; hit box: the same picture size, 45 px tall and 26 wide).
 ## phase2_circles: the scatter's circles in phase 2; phase2_adds: the bloated ones it calls once per fight, phase2_roots: the roots, each out of

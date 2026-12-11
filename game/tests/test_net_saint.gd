@@ -10,7 +10,9 @@ extends "res://tests/test_net_combat.gd"
 ##     by tick (the scatter's circles and their pools, the + and x beams measured again while a pillar falls, the slam, the landings, the
 ##     rising roots, the ring of a halved blow, the sounds, ids that only go up), the call over a lossy link, a wipe and a death that clear it all;
 ##     on the rig, a joiner arriving in mid-cross draws the host's four beams, and a client's prediction stops at a pillar from its first tick;
-##     a client in silver armour swings on through the pulses of the saint's pool, cut only by its slams (2-4b's no-flinch test once more)
+##     a client in silver armour swings on through the pulses of the saint's pool, cut only by its slams (2-4b's no-flinch test once more);
+##     the call and a wipe through the host's own sends (two wake it, its HP theirs; the risings, those it called and its pools on the client;
+##     both down: it walks home and resets, and the client has none of it left, its mirror asleep and whole, a broken pillar standing again)
 
 const BossTest := preload("res://tests/test_boss.gd")
 const Boss2Test := preload("res://tests/test_boss2.gd")
@@ -34,6 +36,7 @@ func run() -> Array[String]:
 	_check_joiner_mid_cross()
 	_check_pillar_from_first_tick()
 	_check_no_flinch_in_fight()
+	_check_call_and_wipe_on_rig()
 	return failures
 
 
@@ -909,4 +912,127 @@ func _check_no_flinch_in_fight() -> void:
 	check(cuts >= 1, "the slams do cut it (%d)" % cuts)
 	var swung: int = m.combat.get("attacks", 0)
 	check(swung - attacks >= 3, "and it swung on on the host (%d swings)" % (swung - attacks))
+	_free_rig(r)
+
+
+## Host-side players `ps` kept whole (the fight's blows land; nobody goes down before the test says so).
+static func _whole(ps: Array[Player]) -> void:
+	for p: Player in ps:
+		if p.vitals.alive():
+			p.vitals.hp = Config.PLAYER_HP_MAX
+
+
+## `n` rig ticks with client `c` drawing its picture after each (as a real client does every frame: NetCombat.sample), `ps` kept whole when given.
+func _ticks_drawn(r: Rig, c: Client, n: int, ps: Array[Player] = []) -> void:
+	for i: int in n:
+		_whole(ps)
+		_tick(r)
+		_mirror2(r, c)
+
+
+## The saint's call and a wipe through the real host's sends (SessionHost: its batches with the block, its shot events, the map entry; the
+## SaintWire cases above take the arena's events straight to a NetCombat). Two on its map wake it (its HP theirs, on the client too); phase 2's
+## call brings each rising at the host's place, each one it called by the host's id and kind, and every pool of its scatters. Then both go
+## down (a wipe: nobody alive in its room for reset_ticks): it walks home and resets, and the client has no circle, beam, pool or one it
+## called left, its mirror asleep and whole, the pillar that lay broken standing again and blocking.
+func _check_call_and_wipe_on_rig() -> void:
+	rig_dungeon2 = true
+	var r: Rig = _rig(PALADIN)
+	var f: BossFight = saint_here(r)
+	if not check(f != null and f.sim != null and f.saint() and not f.pillars.is_empty(), "the host's second dungeon has the saint"):
+		_free_rig(r)
+		return
+	var c: Client = _join(r, 304, CLERIC)
+	var m: NetMember = hm(r, c)
+	var ps: Array[Player] = [r.s.local.player, m.player]
+	r.host.move_to_map(r.s.local, Config.MAP_DUNGEON2)
+	r.s.local.player.teleport(Arena.spawn_feet(f.room.home_tile + Vector2i(0, 2)))
+	if not check(_down2(r, c, Arena.spawn_feet(f.room.home_tile + Vector2i(-2, 2))), "a cleric went down beside it with the host"):
+		_free_rig(r)
+		return
+	var t: int = 0
+	while t < 120 and not f.sim.awake():
+		_ticks_drawn(r, c, 1, ps)
+		t += 1
+	_ticks_drawn(r, c, r.delay * 2 + 4, ps)
+	var mirror: BossFight = _mirror2(r, c)
+	check(f.sim.awake() and f.sim.woke_with == 2 and f.sim.hp_max == f.sim.own_hp_for(2), "it woke for the two (%d HP)" % f.sim.hp_max)
+	check(mirror != null and mirror.saint() and mirror.sim.awake() and mirror.sim.hp_max == f.sim.hp_max, "the client's mirror: the saint, awake, %d HP" % (
+		mirror.sim.hp_max if mirror != null else -1))
+	# Phase 2: the call.
+	f.sim.hp = f.sim.hp_max / 2 + 3
+	f.hit(20, r.s.local.player.get_instance_id())
+	var host_rises: Dictionary[Vector2, bool] = {}
+	var host_pools: Dictionary[Vector2, bool] = {}
+	var called: Dictionary[int, String] = {}
+	var seen: Dictionary[int, String] = {}
+	var client_pools: Dictionary[Vector2, bool] = {}
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	var ca: Arena = c.s.client.combat.arena
+	t = 0
+	var tail: int = -1
+	while t < 900 and tail != 0:
+		_ticks_drawn(r, c, 1, ps)
+		t += 1
+		if tail < 0:
+			for fl: BossFight.Flash in f.flashes:
+				if fl.what == &"rise":
+					host_rises[fl.pos] = true
+			for p: Arena.Fire in a.pools:
+				host_pools[p.pos] = true
+			for h: HereticSim in a.heretics:
+				if f.sim.adds.has(h.id):
+					called[h.id] = String(h.kind)
+			if f.sim.adds_called and f.flashes.is_empty():
+				tail = r.delay * 2 + 4  # what the host had until now reaches the client in this many ticks
+		else:
+			tail -= 1
+		for h2: HereticSim in ca.heretics:
+			seen[h2.id] = String(h2.kind)
+		for p2: Arena.Fire in ca.pools:
+			client_pools[p2.pos] = true
+	var nb: NetBoss = c.s.client.combat.boss
+	check(f.sim.phase == 2 and f.stat("adds_rooted") >= 1 and f.stat("adds") >= 1, "the call on the host: %d roots, %d bloated" % [
+		f.stat("adds_rooted"), f.stat("adds")])
+	var places: bool = nb != null and nb.rises.size() == host_rises.size() and host_rises.size() == f.stat("adds_rooted")
+	if nb != null:
+		for rise: Array in nb.rises:
+			places = places and host_rises.has(rise[1])
+	check(places, "each rising on the client at the host's place (%d)" % host_rises.size())
+	var same: int = 0
+	for id: int in called:
+		same += 1 if seen.get(id, "") == called[id] else 0
+	check(not called.is_empty() and same == called.size(), "each one it called on the client, by the host's id and kind (%d of %d: %s)" % [same,
+		called.size(), str(called)])
+	var pools_in: bool = not host_pools.is_empty()
+	for at: Vector2 in host_pools:
+		pools_in = pools_in and client_pools.has(at)
+	check(pools_in, "every pool of its scatters on the client (%d)" % host_pools.size())
+	# A pillar lies broken (the miner's work), then the wipe: both down, nobody alive in its room.
+	f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)
+	_ticks_drawn(r, c, r.delay * 2 + 4, ps)
+	var tile: Vector2i = f.pillars[0].tile
+	check(not c.dungeon2.data.blockers.has(tile) and _mirror2(r, c).pillars[0].fallen, "the broken pillar lies on the client, walkable")
+	var adds: Array[int] = f.sim.adds.duplicate()
+	t = 0
+	while t < 60 and (ps[0].vitals.alive() or ps[1].vitals.alive()):
+		for p4: Player in ps:
+			if p4.vitals.alive():
+				p4.take_hit(Config.PLAYER_HP_MAX * 4)
+		_ticks_drawn(r, c, 1)
+		t += 1
+	check(not ps[0].vitals.alive() and not ps[1].vitals.alive(), "both went down (a wipe)")
+	t = 0
+	while t < 1500 and f.sim.state != BossSim.State.SLEEP:
+		_ticks_drawn(r, c, 1)
+		t += 1
+	check(f.sim.state == BossSim.State.SLEEP and f.stat("returns") >= 1 and f.stat("resets") >= 1, "it walked home and reset (%d ticks)" % t)
+	_ticks_drawn(r, c, r.delay * 2 + roundi(SessionClient.interp_delay_ticks()) + 4)  # its body and those it called are drawn a buffer behind
+	mirror = _mirror2(r, c)
+	check(mirror != null and mirror.sim.state == BossSim.State.SLEEP and mirror.sim.hp == mirror.sim.hp_max and mirror.circles.is_empty()
+		and mirror.beams.is_empty(), "the client's mirror: asleep and whole, no circle or beam (%s, %d/%d)" % [BossSim.STATE_NAMES[mirror.sim.state]
+		if mirror != null else "none", mirror.sim.hp if mirror != null else -1, mirror.sim.hp_max if mirror != null else -1])
+	check(ca.pools.is_empty() and _up_of(ca, adds) == 0, "no pool or one it called left on the client (%d pools, %d up)" % [ca.pools.size(),
+		_up_of(ca, adds)])
+	check(mirror != null and mirror.pillars[0].whole() and c.dungeon2.data.blockers.has(tile), "the pillar stands whole again there and blocks")
 	_free_rig(r)

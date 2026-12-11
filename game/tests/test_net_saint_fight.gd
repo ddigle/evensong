@@ -6,7 +6,8 @@ extends "res://tests/test_net_session.gd"
 ##          (miner) and c3 (archer) go down entrance 2. With all four below the host walks into the room: it wakes for four (its HP x4,
 ##          ● gameplay-design §9 "인원수 스케일"). c3 goes back up the stairs; the host kills it (--test-boss-hp) with c1 and c2 still below.
 ##          Then: one saint_relic for each of the three on its map, none for c3 on the surface (and their characters written with it); the
-##          world's flag on every machine; entrance 2's spread stopped while the other sources go on; the world file the host wrote holds it
+##          world's flag on every machine; c1's and c2's own mirror of it (the saint, woke for four, lying dead); entrance 2's spread stopped
+##          while the other sources go on; the world file the host wrote holds it
 ##          dead, and a game that opens that file has it lying dead.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep).
 
@@ -153,6 +154,12 @@ func _session_saint() -> void:
 	var hb: Dictionary = host.result.get("boss", {})
 	var b2: Dictionary = hb.get("boss2", {})
 	check_eq(str(b2.get("state", "")), "dead", "saint: dead on the host")
+	# c1 and c2 stayed on its map: their own mirror is the saint, it woke for the four there too, and it lies dead.
+	for c: Instance in [c1, c2]:
+		var cb: Dictionary = c.result.get("boss", {})
+		check(str(cb.get("who", "")) == String(BossSim.SAINT) and str(cb.get("drawn", "")) == "dead" and roundi(_num(cb, "hp_max")) == BossSim.hp_of(
+			BossSim.SAINT, 4), "saint/%s: its mirror is the saint, woke for four, lies dead (%s %s %s)" % [c.name, cb.get("who", ""), cb.get("drawn", ""),
+			cb.get("hp_max", "")])
 	# The spread: entrance 2 took land until the kill and none after it; the other sources went on.
 	var at_kill: String = _line_with(lines, "host spread boss2 killed tick=")
 	var at_end: String = str(hb.get("spread", ""))
