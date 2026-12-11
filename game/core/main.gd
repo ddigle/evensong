@@ -1310,8 +1310,7 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 	var r: Mining.Result = Mining.strike(w.data, player.sim_position, player.class_id(), player.inventory, target)
 	if r.why == Mining.WHY_NO_WALL:
 		return  # a swing at open ground (the surface): nothing to report, as in M2
-	for e: EditLog.WorldEdit in r.edits:
-		w.apply_edit(e)
+	w.apply_edits(r.edits)  # perf [6]: the cave redrawn once for the strike
 	if player.skills_on and not r.broken.is_empty():
 		player.skills.on_mined(player.class_id(), r.broken.size())  # M9a: the miner's endurance
 	print("EVENSONG_MINE at=%d,%d class=%s %s" % [target.x, target.y, player.class_id(),

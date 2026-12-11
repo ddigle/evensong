@@ -354,6 +354,17 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	return true
 
 
+## Perf [6]: a list of edits (one strike's, Mining.strike) through apply_edit in their order, the cave redrawn once for all of them
+## (CaveView.begin_batch): the data, the chips, the sounds and the other views as one by one.
+func apply_edits(edits: Array[EditLog.WorldEdit]) -> void:
+	if cave != null:
+		cave.begin_batch()
+	for e: EditLog.WorldEdit in edits:
+		apply_edit(e)
+	if cave != null:
+		cave.end_batch()
+
+
 ## M3b: md5 of what this map draws (the surface's ground, the dungeon's cave walls and overlays).
 func view_hash() -> String:
 	return cave.view_hash() if cave != null and map_id != Config.MAP_SURFACE else ground.view_hash()
