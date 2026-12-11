@@ -131,8 +131,8 @@ extends RefCounted
 ##                                not with --host / --join: they only list)
 ##   --test-autosave-ticks=<n>    test only: write every n ticks in place of Config.SAVE_AUTOSAVE_TICKS
 ##   --quiet-lines                perf [17]: the play lines (EVENSONG_COMBAT hurt and hit, _ACTION start, _MINE, _HUNT, _SPREAD crept, the
-##                                boss's, a session's EVENSONG_NET events) are neither made nor printed; start, save, error and test lines
-##                                still are. Off by default: tests, tools and bots read those lines
+##                                boss's: neither made nor printed; a session's EVENSONG_NET events: not printed) are left out; start, save,
+##                                error and test lines still print. Off by default: tests, tools and bots read those lines
 ## M13 review:
 ##   --test-close-after=<ticks>   test only: press the window's close button after that many physics ticks (Main.request_close, the
 ##                                path a person's window close takes; Godot's --quit-after quits without it)
