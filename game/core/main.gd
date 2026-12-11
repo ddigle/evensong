@@ -1205,7 +1205,7 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 		var st: ItemStack = p.inventory.selected_stack()
 		if i >= 0 and fight.pillars[i].whole() and st != null and BossFight.miner_blow(p, st.id):
 			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
-	if spread != null:
+	if _spread_runs():
 		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
 		if on == WorldData.PLACEABLE_SHRINE:
 			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
@@ -1214,6 +1214,14 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 	if _crop_takes_f(p, c):
 		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()
+
+
+## playtest (night-11): whether the corruption spreads in this game: offline Main's spread, a host's (SessionHost.spread); a client has none of
+## its own and its host's runs (only --test-no-spread stops it, which a client cannot know).
+func _spread_runs() -> bool:
+	if net.role == NetSession.Role.HOST:
+		return net.host != null and net.host.spread != null
+	return net.role == NetSession.Role.CLIENT or spread != null
 
 
 ## M5a (offline): a wild herb picked where it grew gives Config.SEEDS_PER_WILD_HERB seeds of its crop (PROVISIONAL: the

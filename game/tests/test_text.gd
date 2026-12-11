@@ -730,6 +730,24 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		check_eq(Main.nothing_here(miner, ash), NamesKo.F_ASH.format(NamesKo.facts()), "F on ash by a miner: the paladin's or holy water")
 		p.teleport(Arena.spawn_feet(ash + Vector2i(0, 1)))
 		check_eq(Main.nothing_here(p, ash), "", "the paladin's F there is his channel: no words")
+	# night-11: a standing ash shrine says what a click does there wherever the spread runs: offline (Main.spread), and on a session's
+	# client, which has no spread of its own (its host's runs).
+	var shrines: Array[Rect2i] = d.footprints(WorldData.PLACEABLE_ASH_SHRINE)
+	if check(not shrines.is_empty() and main.spread != null, "a small shrine standing, the spread running"):
+		var below: Vector2i = shrines[0].position + Vector2i(0, shrines[0].size.y)
+		p.teleport(Arena.spawn_feet(below))
+		p.aim_sector = Aim.Sector.NORTH
+		p.purify_on = false  # the prompt, not the paladin's channel on the ash around it
+		var click: String = GameSettings.action_label(&"use_item")
+		var want: PackedStringArray = PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+		check_eq(main.prompt_for(p), want, "aimed at a small shrine: what a click does")
+		var own: CorruptionSpread = main.spread
+		main.spread = null
+		main.net.role = NetSession.Role.CLIENT
+		check_eq(main.prompt_for(p), want, "and on a session's client (its host's spread)")
+		main.net.role = NetSession.Role.OFFLINE
+		main.spread = own
+		p.purify_on = true
 	# craft-5: a ripe crop in the prayer's circle: the prompt says the sickle; F on it is taken (no prayer tap) and says so.
 	p.teleport(d.altar_center_px() + Vector2(0, 2.5 * Config.TILE))
 	p.aim_sector = Aim.Sector.SOUTH
