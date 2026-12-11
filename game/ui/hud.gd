@@ -248,6 +248,8 @@ var _shown: String = ""
 ## Playtest 12-11 (night-12): whether R was ready when the skill row was last looked at (-1 = not yet), and until when it flashes (ms).
 var _r_ready_was: int = -1
 var _r_flash_until: int = 0
+## Review: whether each skill slot was dim when the row was last looked at (skills_key reads skill_dim once a look; _draw uses these).
+var _skill_dims: Array[bool] = []
 ## 2-1a (game-concept §14, text in UiText): what a key does here now (Main.show_prompt: [key, words]; empty = nothing), drawn
 ## above the hotbar; the held item's name for a moment after the selection or the held item changes; notes at the top right.
 var prompt: PackedStringArray = PackedStringArray()
@@ -260,10 +262,8 @@ var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 var _armor_worn: StringName = &""
 var _armor_seen: bool = false
 var _steady_told: bool = false
-## Playtest 12-11 (_watch_relics): the relics held at the last look (by id), of which inventory, and whether it had held anything then.
-var _relic_counts: Dictionary[StringName, int] = {}
-var _relic_bag: Inventory = null
-var _relic_had: bool = false
+## Playtest 12-11 (_watch_relics): the relics already said for the bag shown (by id; a new bag starts it again).
+var _relic_told: Dictionary[StringName, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
 ## 1 any, 2 the chest).
 var _snd_items: Dictionary[StringName, int] = {}
@@ -505,25 +505,15 @@ func _watch_armor() -> void:
 
 
 ## Playtest 12-11 (dungeon1-2, dungeon2-3): a relic came into the bag (a boss's kill gives it straight there): says what it is for, the
-## goal's time (offline and in a session: it watches the inventory). Not on the first look at a bag, nor while it has held nothing yet
-## (a client's is empty until the host's first message: a relic kept in the character is not new).
-func _watch_relics() -> void:
-	var counts: Dictionary[StringName, int] = {}
-	var any: bool = inventory.armor != null
-	for i: int in inventory.size():
-		var s: ItemStack = inventory.stack_at(i)
-		if s == null:
-			continue
-		any = true
-		if NamesKo.RELIC_GOT.has(s.id):
-			counts[s.id] = counts.get(s.id, 0) + s.count
-	if _relic_bag == inventory and _relic_had:
-		for id: StringName in counts:
-			if counts[id] > _relic_counts.get(id, 0):
-				note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
-	_relic_had = (_relic_had and _relic_bag == inventory) or any
-	_relic_bag = inventory
-	_relic_counts = counts
+## goal's time (offline and in a session: it watches the inventory). `before` and `now` = the bag's counts by id at the last look and now
+## (_sounds reads the bag once a look for both, and calls this neither on the first look at a bag nor while it has held nothing yet: a
+## client's is empty until the host's first message, and a relic kept in the character is not new). Review: once per relic for the bag
+## shown, so one put in a chest and taken back, or picked up from the death bag, is not news again.
+func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringName, int]) -> void:
+	for id: StringName in NamesKo.RELIC_GOT:
+		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
+			_relic_told[id] = true
+			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
 
 
 ## 2-1a: what the text shows now (redrawn when it changes). Also starts the held item's name when the held stack changes.
@@ -536,7 +526,6 @@ func _text_key() -> String:
 	var held: String = ""
 	if inventory != null:
 		_watch_armor()
-		_watch_relics()  # playtest 12-11
 		var s: ItemStack = inventory.stack_at(inventory.selected)
 		held = "%d:%s:%d" % [inventory.selected, s.id if s != null else &"", s.grade if s != null else 0]
 		if held != _held_key:
@@ -601,7 +590,8 @@ static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
 
 
 ## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
-## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off.
+## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off. Playtest 12-11: the
+## same counts tell _watch_relics a relic came (one walk over the bag a look).
 func _sounds() -> void:
 	var panel: int = 2 if chest.is_open() else int(open or crafting.is_open() or shop.is_open() or collection.is_open())
 	if panel != _snd_panel:
@@ -620,7 +610,9 @@ func _sounds() -> void:
 	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
 	if _snd_bag != inventory:
 		_snd_had = false
+		_relic_told.clear()
 	elif _snd_had:
+		_watch_relics(_snd_items, items)
 		if worn != _snd_worn:
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
@@ -1094,8 +1086,10 @@ func skills_key() -> String:
 		_r_flash_until = now + SKILL_READY_FLASH_MS
 	_r_ready_was = ready
 	var parts: PackedStringArray = [player.class_id(), str(Skills.resource_of(player)), "f" if now < _r_flash_until else ""]
+	_skill_dims.resize(SkillState.SLOT_COUNT)
 	for slot: int in SkillState.SLOT_COUNT:
-		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if skill_dim(player, slot) else 0])
+		_skill_dims[slot] = skill_dim(player, slot)
+		parts.append("%d/%d/%d" % [skill_veil_rows(player, slot), 1 if player.skills.shows_refusal(slot) else 0, 1 if _skill_dims[slot] else 0])
 	return "/".join(parts)
 
 
@@ -1250,7 +1244,7 @@ func _draw_skill_row() -> void:
 		var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
 		# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
 		canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
-			Color(1, 1, 1, SKILL_DIM_ALPHA) if skill_dim(player, slot) else Color.WHITE)  # playtest 12-11
+			Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 		var rows: int = skill_veil_rows(player, slot)
 		if rows > 0:
 			var veil: Rect2i = Rect2i(o + SKILL_INNER.position, Vector2i(SKILL_INNER.size.x, rows))

@@ -110,6 +110,16 @@ func _check_words() -> void:
 	check_eq(NamesKo.ingredient(wood), NamesKo.item(&"planks"), "an ingredient")
 	wood.others = [&"log", &"hide_worn", &"stone_a"]
 	check_eq(NamesKo.ingredient(wood), "널빤지나 통나무나 낡은 가죽이나 돌", "every item that does")
+	# Review: words that name a rule follow it (a rule changed without its words fails here): the axe's stones, the dead bag's half.
+	var axe_stones: int = -1
+	for row: Array in Config.BUILD_RECIPES:
+		var inputs: Array = row[3]
+		var first: Array = inputs[0]
+		if row[0] == "hand" and row[1] == &"axe" and inputs.size() == 1 and first[0] == Config.STONES:
+			axe_stones = first[1]
+	for line: String in [NamesKo.HAND_EMPTY, NamesKo.HAND_EMPTY_OPEN]:
+		check(line.contains("돌 %d개" % axe_stones), "'%s' says the hand axe's stones (%d)" % [line, axe_stones])
+	check_eq(NamesKo.DEAD_BAG.contains("절반"), Config.DEATH_DROP_RULE == Config.DEATH_DROP_HALF, "the dead bag's words follow the drop rule")
 	var spans: PackedStringArray = [NamesKo.span(600 * 60), NamesKo.span(20 * 60), NamesKo.span(90 * 60)]
 	check_eq("/".join(spans), "10분/20초/1분 30초", "spans of time")
 
@@ -514,6 +524,16 @@ func _check_notes(hud: Hud) -> void:
 		and hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the leader's relic got: what it is for (%s)" % ", ".join(hud._note_texts))
 	hud._text_key()
 	check_eq(hud._note_texts.size(), 1, "said once")
+	# Review: put in a chest and taken back (or picked up from the death bag), it is not news again.
+	var slot: int = -1
+	for i: int in bag.size():
+		if bag.stack_at(i) != null and bag.stack_at(i).id == Config.BOSS_RELIC:
+			slot = i
+	bag.remove(slot, 1)
+	hud._text_key()
+	bag.add(Config.BOSS_RELIC, 1)
+	hud._text_key()
+	check_eq(hud._note_texts.size(), 1, "a relic taken out and back is said once")
 	var fresh: Inventory = Inventory.new()
 	hud.bind(fresh)
 	hud._text_key()
