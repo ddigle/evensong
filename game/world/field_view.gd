@@ -75,6 +75,10 @@ var crops: Dictionary[Vector2i, Sprite2D] = {}
 var missing_quads: int = 0
 
 static var _wet_textures: Dictionary[String, Texture2D] = {}
+## Perf (polish 1211, as the ground's packed atlas, perf [1]): the watered copies of a picture set side by side in one texture (by
+## ArtStyle.fable), and where each part starts in it, so every wet tile's quadrants come from one texture and batch.
+static var _wet_atlas: Dictionary[bool, Texture2D] = {}
+static var _wet_at: Dictionary[bool, Dictionary] = {}
 static var _sheets: Dictionary[bool, Texture2D] = {}
 
 
@@ -155,15 +159,50 @@ func _update_wet(c: Vector2i, on: bool) -> void:
 
 ## The quadrant `q` (0/1, 0/1 = the tile's NW / NE / SW / SE quarter) of wet tile `c`: [watered texture, source rect], or
 ## empty when that display cell shows no soil tile. Quarter q of tile c is the quadrant of display cell c + q - (1, 1)
-## at its corner c (the corner opposite q).
+## at its corner c (the corner opposite q). The texture is the set's wet atlas, the rect the watered part's quadrant in it.
 static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 	var d: Vector2i = c + q - Vector2i.ONE
 	var drawn: Vector3i = p_ground.part_at(d)
-	var tex: Texture2D = wet_texture(drawn.x)
-	if tex == null:
+	var offsets: Dictionary = wet_offsets()
+	if not offsets.has(drawn.x):
 		return []
+	var at: Vector2i = offsets[drawn.x]
 	var local: Vector2i = (Vector2i.ONE - q) * QUAD
-	return [tex, Rect2(Vector2(drawn.y * CELL + local.x, drawn.z * CELL + local.y), Vector2(QUAD, QUAD))]
+	return [wet_atlas(), Rect2(Vector2(at.x + drawn.y * CELL + local.x, at.y + drawn.z * CELL + local.y), Vector2(QUAD, QUAD))]
+
+
+## The current picture set's watered copies in one texture (see _wet_atlas), and where each part (TilesetBuilder part id) starts in it.
+static func wet_atlas() -> Texture2D:
+	if not _wet_atlas.has(ArtStyle.fable):
+		_build_wet_atlas()
+	return _wet_atlas[ArtStyle.fable]
+
+
+static func wet_offsets() -> Dictionary:
+	if not _wet_at.has(ArtStyle.fable):
+		_build_wet_atlas()
+	return _wet_at[ArtStyle.fable]
+
+
+## The parts' watered PNGs (wet_texture), their pixels as they are, left to right in the order of the paths.
+static func _build_wet_atlas() -> void:
+	var paths: Dictionary[int, String] = FABLE_WET_PATHS if ArtStyle.fable else WET_PATHS
+	var images: Dictionary[int, Image] = {}
+	var size: Vector2i = Vector2i.ZERO
+	for part: int in paths:
+		var img: Image = LightGen.to_rgba8(wet_texture(part).get_image())
+		images[part] = img
+		size = Vector2i(size.x + img.get_width(), maxi(size.y, img.get_height()))
+	var atlas: Image = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
+	var offsets: Dictionary[int, Vector2i] = {}
+	var x: int = 0
+	for part: int in images:
+		var img: Image = images[part]
+		atlas.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(x, 0))
+		offsets[part] = Vector2i(x, 0)
+		x += img.get_width()
+	_wet_atlas[ArtStyle.fable] = ImageTexture.create_from_image(atlas)
+	_wet_at[ArtStyle.fable] = offsets
 
 
 ## The watered copy of ground part `source` (TilesetBuilder part id; null: that part has no soil).

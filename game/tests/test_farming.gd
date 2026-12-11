@@ -752,19 +752,36 @@ func _check_view() -> void:
 	var v: Dictionary[String, int] = w.fields.verify()
 	check_eq(v, {"wet": 3, "crops": 3, "missing_quads": 0, "mismatches": 0} as Dictionary[String, int], "the fields drawn = data")
 	check_eq(w.ground.verify()["mismatches"], 0, "the tilled ground drawn = data")
-	# Each wet quarter is the watered copy of the tile its display cell shows, at that quarter (written out here).
+	# Each wet quarter is the watered copy of the tile its display cell shows, at that quarter (written out here): perf (polish 1211) its
+	# pixels in the set's one wet atlas, the same as that quarter of the part's watered PNG.
 	var bad_quads: int = 0
+	var atlas: Image = LightGen.to_rgba8(FieldView.wet_atlas().get_image())
 	for c: Vector2i in [row[0], soil[0], soil[3]]:
 		var patch: FieldView.WetPatch = w.fields.wet[c]
 		for k: int in 4:
 			var q: Vector2i = Vector2i(k % 2, k / 2)
 			var drawn: Vector3i = w.ground.part_at(c + q - Vector2i.ONE)  # perf [1]: the part's PNG and its place there
-			var want_src: Rect2 = Rect2(drawn.y * 16 + (1 - q.x) * 8, drawn.z * 16 + (1 - q.y) * 8, 8, 8)
+			var want_src: Rect2i = Rect2i(drawn.y * 16 + (1 - q.x) * 8, drawn.z * 16 + (1 - q.y) * 8, 8, 8)
 			var path: String = FieldView.WET_PATHS.get(drawn.x, "")
-			if k >= patch.sources.size() or patch.sources[k] != want_src or patch.targets[k] != Vector2(q * 8) \
-					or patch.textures[k].resource_path != path:
+			var want: Image = LightGen.to_rgba8((load(path) as Texture2D).get_image()).get_region(want_src)
+			if k >= patch.sources.size() or patch.targets[k] != Vector2(q * 8) or patch.textures[k] != FieldView.wet_atlas() \
+					or atlas.get_region(Rect2i(patch.sources[k])).get_data() != want.get_data():
 				bad_quads += 1
-	check_eq(bad_quads, 0, "every wet quarter: the watered tile's quarter at its corner")
+	check_eq(bad_quads, 0, "every wet quarter: the watered tile's quarter at its corner, from the one wet atlas")
+	var parts: Array[int] = []
+	parts.assign(FieldView.WET_PATHS.keys())
+	var style: bool = ArtStyle.fable
+	for fable: bool in [false, true]:  # both picture sets: each part's whole watered PNG at its place in that set's atlas
+		ArtStyle.fable = fable
+		var paths: Dictionary[int, String] = FieldView.FABLE_WET_PATHS if fable else FieldView.WET_PATHS
+		var sheet: Image = LightGen.to_rgba8(FieldView.wet_atlas().get_image())
+		for part: int in parts:
+			var png: Image = LightGen.to_rgba8((load(paths[part]) as Texture2D).get_image())
+			var at: Vector2i = FieldView.wet_offsets()[part]
+			if sheet.get_region(Rect2i(at, png.get_size())).get_data() != png.get_data():
+				bad_quads += 1
+	ArtStyle.fable = style
+	check_eq(bad_quads, 0, "both sets' wet atlases hold their watered PNGs as they are")
 	# Tilling next to a wet tile redraws its quarters (its display cells show other tiles now).
 	var next: Vector2i = row[0] + Vector2i(0, 1)
 	if data.terrain_at(next) == Terrain.GRASS and Farming.till_refusal(data, feet_for(next), next).is_empty():
