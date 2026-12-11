@@ -301,9 +301,15 @@ static func in_safe_light(data: WorldData, safe: SafeZone, pos: Vector2) -> bool
 
 
 ## The feet box at `feet` lies wholly outside the enemies' light (its four corners and the feet).
+## Perf [12]: the five points one after the other in the same order (no list per call); without Config.TORCH_LIGHT_IS_SAFE in_safe_light is
+## the safe zone alone, so it is asked straight.
 static func box_outside_light(data: WorldData, safe: SafeZone, feet: Vector2) -> bool:
 	var box: Rect2 = Movement.feet_box(feet)
-	for p: Vector2 in [feet, box.position, Vector2(box.end.x, box.position.y), Vector2(box.position.x, box.end.y), box.end]:
-		if in_safe_light(data, safe, p):
-			return false
-	return true
+	if not Config.TORCH_LIGHT_IS_SAFE:
+		if safe == null:
+			return true
+		return not (safe.is_in_safe_zone(feet) or safe.is_in_safe_zone(box.position) or safe.is_in_safe_zone(Vector2(box.end.x, box.position.y))
+			or safe.is_in_safe_zone(Vector2(box.position.x, box.end.y)) or safe.is_in_safe_zone(box.end))
+	return not (in_safe_light(data, safe, feet) or in_safe_light(data, safe, box.position)
+		or in_safe_light(data, safe, Vector2(box.end.x, box.position.y)) or in_safe_light(data, safe, Vector2(box.position.x, box.end.y))
+		or in_safe_light(data, safe, box.end))
