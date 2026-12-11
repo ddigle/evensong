@@ -247,10 +247,10 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 |---|---|---|
 | forward_plus (기본) | vulkan (기본), d3d12 | 된다. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
 | mobile | vulkan, d3d12 | 된다 |
-| gl_compatibility | ARM에는 OpenGL 드라이버가 없어 엔진이 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
+| gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
 
 - 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
-- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility가 이 길이므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
 - ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
 
 ## 폴더
