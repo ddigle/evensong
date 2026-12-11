@@ -462,8 +462,12 @@ func _check_offline_main() -> void:
 	main.bot.parse("aimat:%d,%d;use:%d" % [face.x, face.y, PlayerSim.action_ticks(RigData.Anim.PICKAXE) * 4])
 	main.player.local_input = false
 	var owner: Vector2i = face + Vector2i(0, -1)
+	var batches: int = w.cave.batches_run
 	await _physics(PlayerSim.action_ticks(RigData.Anim.PICKAXE) * 4 + 4)
 	check(not Walls.is_wall(d, owner), "four swings of the miner break the rock over the face (%s)" % Walls.hits_at(d, owner))
+	# perf [6]: Main applies a strike's edits through GameWorld.apply_edits, the cave redrawn once a strike (test_dungeon: = edit by edit):
+	# a batch for each of the three strikes that break the 6-hit rock (the miner's 2 a strike)
+	check(w.cave.batches_run - batches >= 3, "the strikes redraw the cave in batches (%d)" % (w.cave.batches_run - batches))
 	check(main.player.inventory.count_of(Config.MINED_ROCK_ITEM) >= 1, "stones in the miner's inventory")
 	var v: Dictionary[String, int] = w.cave.verify()
 	check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0 and v["missing"] == 0, "the cave view follows %s" % v)
