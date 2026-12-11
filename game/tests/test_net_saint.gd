@@ -6,6 +6,10 @@ extends "res://tests/test_net_combat.gd"
 ##     cross_beams as the host's beams, the scatter's circles, the ring; a killing blow it halved shows none)
 ##   - the saint's site: site_bytes / read_site over SITE_SEEDS seeds and with its home moved off a built piece; in the second dungeon's snapshot
 ##     for the wire (encode / unpack), never in a world file's bytes; the first dungeon's site in both
+##   - the client (a host's saint over a SaintWire to a NetCombat): what a player alone sees and hears of it is what a client sees and hears, tick
+##     by tick (the scatter's circles and their pools, the + and x beams measured again while a pillar falls, the slam, the landings, the
+##     rising roots, the ring of a halved blow, the sounds, ids that only go up), the call over a lossy link, a wipe and a death that clear it all;
+##     on the rig, a joiner arriving in mid-cross draws the host's four beams, and a client's prediction stops at a pillar from its first tick
 
 const BossTest := preload("res://tests/test_boss.gd")
 const Boss2Test := preload("res://tests/test_boss2.gd")
@@ -24,6 +28,10 @@ func run() -> Array[String]:
 	_check_real_fight()
 	_check_sites()
 	_check_snapshot()
+	_check_same_as_alone()
+	_check_call_under_loss()
+	_check_joiner_mid_cross()
+	_check_pillar_from_first_tick()
 	return failures
 
 
@@ -356,3 +364,452 @@ func _check_snapshot() -> void:
 	var on_surface: PackedByteArray = WorldSnapshot.raw_bytes(s, true).slice(0, -1)
 	on_surface.append_array(WorldSnapshot.site_bytes(f.site()))
 	check(WorldSnapshot.decode_raw(on_surface, true) == null and WorldSnapshot.decode_raw(on_surface) == null, "a boss site on the surface is refused")
+
+
+# --- the saint on a client (2-4c, the client) ---------------------------------------------------------------------------------
+
+const PALADIN: String = "paladin"
+const ARCHER: String = "archer"
+const CLERIC: String = "cleric"
+const MINER: String = "miner"
+const TICK: float = 1.0 / 60.0
+
+
+## A host's saint (its arena logging: every event a client gets) and a client's NetCombat on its map as the second dungeon's snapshot brings it,
+## over a link (tests/test_net_kinds.gd's Wire with the boss): a batch with the boss block every tick, the events as they come. What the host's
+## view draws, its body and what its view hears are kept by tick, to compare a client drawing behind it.
+class SaintWire:
+	extends RefCounted
+	var host: Arena
+	var fight: BossFight
+	var nc: NetCombat = NetCombat.new()
+	var link: LinkSim
+	var players: Array[Player] = []
+	var tick: int = 999
+	var behind: int = 0
+	var ok: bool = false
+	## By host tick: its view's warnings, flashes and pools (warnings()), its body [hp, ward_ticks, awake], what its view hears (heard()).
+	var drawn: Dictionary[int, PackedStringArray] = {}
+	var bodies: Dictionary[int, Array] = {}
+	var sounds: Dictionary[int, PackedStringArray] = {}
+	var _host_heard: Array[int] = [0]
+
+	func _init(pillars: Array[Vector2i], lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1) -> void:
+		host = Boss2Test.saint_on(pillars)
+		host.logging = true
+		host.now = tick
+		fight = host.boss
+		link = LinkSim.new(lag_ms, loss, p_seed)
+		behind = roundi(lag_ms / 2.0 * Config.NET_TICK_RATE / 1000.0)
+		var cd: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host.data, true), true)
+		ok = cd != null and cd.boss_site != null
+		if cd != null:
+			cd.progress = WorldProgress.new()
+			nc.reset(Config.MAP_DUNGEON2, cd)
+
+	func mirror() -> BossFight:
+		return nc.arena.boss if nc.arena != null else null
+
+	func fresh() -> float:
+		return float(tick - behind)
+
+	## One host tick (its players stand, kept whole), its messages on their way, the due ones taken, the client's picture at its newest time.
+	func step() -> void:
+		tick += 1
+		host.now = tick
+		for p: Player in players:
+			p.vitals.hp = Config.PLAYER_HP_MAX
+			p.begin_tick()
+			p.step_frame(NetProtocol.InputFrame.new(), TICK)
+		host.step(players)
+		var events: Array[NetProtocol.ShotEvent] = host.shot_events.duplicate()
+		host.shot_events.clear()
+		drawn[tick] = warnings(fight, host)
+		bodies[tick] = [fight.sim.hp, fight.sim.ward_ticks, fight.sim.awake()]
+		sounds[tick] = heard(fight, _host_heard)
+		var now_ms: int = tick * 50 / 3
+		var batch: PackedByteArray = NetProtocol.encode_enemies(tick, host.map_id, host.shrine_hp_now(), host.enemy_states(tick),
+			NetProtocol.boss_of(fight, tick))
+		link.pass_through(func() -> void: nc.on_batch(NetProtocol.decode_enemies(batch), batch, false), now_ms)
+		if not events.is_empty():
+			var shots: PackedByteArray = NetProtocol.encode_shots(host.map_id, events)
+			link.delay(func() -> void: nc.on_shots(NetProtocol.decode_shots(shots)), now_ms)
+		link.poll(now_ms)
+		nc.sample(fresh(), SessionClient.interp_delay_ticks())
+
+	## Fight `f`'s warnings and what only shows, and arena `a`'s pools, one line each (c circle, b beam, f flash, p pool; a beam's id left out:
+	## each side numbers them its own way).
+	static func warnings(f: BossFight, a: Arena) -> PackedStringArray:
+		var out: PackedStringArray = []
+		for c: BossFight.Circle in f.circles:
+			out.append("c%d@%s r%.1f a%d/%d e%s p%s" % [c.id, c.pos, c.radius, c.age, c.telegraph, c.erupted, c.pool])
+		for m: BossFight.Beam in f.beams:
+			out.append("b%s@%s l%.2f a%d s%s %d/%d w%.1f" % [m.dir, m.from, m.length, m.age, m.struck, m.shown, m.show, m.half_width])
+		for fl: BossFight.Flash in f.flashes:
+			out.append("f%s@%s r%.1f a%d" % [fl.what, fl.pos, fl.radius, fl.age])
+		for pool: Arena.Fire in a.pools:
+			out.append("p%d@%s r%.1f a%d/%d" % [pool.id, pool.pos, pool.radius, pool.age, pool.ticks])
+		return out
+
+	## What SaintView.hear plays for fight `f` now, `last[0]` the last id it heard (moved on): the flashes' sounds by kind, the cross's light once.
+	static func heard(f: BossFight, last: Array[int]) -> PackedStringArray:
+		var out: PackedStringArray = []
+		var top: int = last[0]
+		for fl: BossFight.Flash in f.flashes:
+			if fl.id > last[0]:
+				out.append(String(fl.what))
+			top = maxi(top, fl.id)
+		for m: BossFight.Beam in f.beams:
+			if m.struck and m.id > last[0]:
+				if m.id == f.beams[0].id:
+					out.append("light")
+				top = maxi(top, m.id)
+		last[0] = top
+		return out
+
+	func free_players() -> void:
+		for p: Player in players:
+			if is_instance_valid(p):
+				p.free()
+		players.clear()
+
+
+## What a client run beside a host has differed in so far (_run_same).
+class Same:
+	extends RefCounted
+	var off: int = 0
+	var first: String = ""
+	var sound_off: int = 0
+	var first_sound: String = ""
+	var body_off: int = 0
+	var first_body: String = ""
+	var ids_wrong: int = 0
+	var rings: int = 0
+	var sounds: Dictionary[String, int] = {}
+	var heard: Array[int] = [0]
+	var seen: Dictionary[int, bool] = {}
+	var top: int = 0
+
+	## The ids client fight `m` shows (flashes and beams) not seen before must go past every one seen before (SaintView's sounds).
+	func note_ids(m: BossFight) -> void:
+		var fresh: Array[int] = []
+		for fl: BossFight.Flash in m.flashes:
+			if not seen.has(fl.id):
+				fresh.append(fl.id)
+		for b: BossFight.Beam in m.beams:
+			if not seen.has(b.id):
+				fresh.append(b.id)
+		fresh.sort()
+		for id: int in fresh:
+			if id <= top:
+				ids_wrong += 1
+			top = maxi(top, id)
+			seen[id] = true
+
+
+## A paladin and an archer standing by the saint's home (within its slam's trigger: it does not walk off home).
+func _wire_party(w: SaintWire) -> Array[Player]:
+	var p: Player = Player.new()
+	p.setup(w.host.data, PALADIN, BossTest.near_home(w.host, Vector2(0, 28)))
+	var q: Player = Player.new()
+	q.setup(w.host.data, ARCHER, BossTest.near_home(w.host, Vector2(-24, 16)))
+	w.players = [p, q]
+	return w.players
+
+
+## Steps `w` until `done` (at most `most` ticks), comparing its client (no lag) with the host every tick: the warnings, flashes and pools at its
+## newest time, the body (HP, the ring) a buffer behind, the sounds, the ids (into `s`).
+func _run_same(w: SaintWire, done: Callable, most: int, s: Same) -> void:
+	var delay: int = roundi(SessionClient.interp_delay_ticks())
+	var t: int = 0
+	while t < most and not done.call():
+		w.step()
+		t += 1
+		var m: BossFight = w.mirror()
+		var mine: PackedStringArray = SaintWire.warnings(m, w.nc.arena)
+		if mine != w.drawn[w.tick]:
+			s.off += 1
+			if s.first.is_empty():
+				s.first = "tick %d: host [%s] client [%s]" % [w.tick, " | ".join(w.drawn[w.tick]), " | ".join(mine)]
+		var heard_now: PackedStringArray = SaintWire.heard(m, s.heard)
+		if heard_now != w.sounds[w.tick]:
+			s.sound_off += 1
+			if s.first_sound.is_empty():
+				s.first_sound = "tick %d: host %s client %s" % [w.tick, w.sounds[w.tick], heard_now]
+		for what: String in heard_now:
+			s.sounds[what] = s.sounds.get(what, 0) + 1
+		s.note_ids(m)
+		var at: int = w.tick - delay
+		if w.bodies.has(at) and w.bodies[at][2]:
+			if m.sim.hp != w.bodies[at][0] or m.sim.ward_ticks != w.bodies[at][1]:
+				s.body_off += 1
+				if s.first_body.is_empty():
+					s.first_body = "tick %d: host hp %d ring %d, client hp %d ring %d" % [at, w.bodies[at][0], w.bodies[at][1], m.sim.hp,
+						m.sim.ward_ticks]
+			if w.bodies[at][1] > 0:
+				s.rings += 1
+
+
+## The heretics of `ids` drawn up on arena `a`.
+static func _up_of(a: Arena, ids: Array[int]) -> int:
+	var n: int = 0
+	for h: HereticSim in a.heretics:
+		if ids.has(h.id) and h.alive():
+			n += 1
+	return n
+
+
+## What a player alone sees and hears of the saint is what a client sees and hears: a + and an x cross (a pillar cutting a beam, broken while the
+## beams wait: measured again on both), the slam, a scatter and its pools, the ring of a blow a pool halved, phase 2's call (its scatter, its
+## pools, the roots rising, the bloated ones), then a wipe while a cross waits that clears the circles, the beams, the pools and those it called.
+func _check_same_as_alone() -> void:
+	var w: SaintWire = SaintWire.new([Vector2i(21, 13), Vector2i(24, 19)])
+	if not check(w.ok and w.mirror() != null and w.mirror().saint(), "the client's mirror is the saint's (its site from the second dungeon's snapshot)"):
+		return
+	var f: BossFight = w.fight
+	var m: BossFight = w.mirror()
+	check(m.sim.hp_max == roundi(Config.BOSS2["hp_base"]) and m.sim.home == f.sim.home and m.pillars.size() == 2,
+		"the mirror: asleep at home, the saint's HP, two pillars")
+	var party: Array[Player] = _wire_party(w)
+	var s: Same = Same.new()
+	f.test_attack = CROSS
+	var lengths: Array[float] = []
+	var crossed: Callable = func() -> bool:
+		if lengths.is_empty() and f.sim.state == BossSim.State.ATTACK and f.sim.attack == CROSS and f.sim.state_ticks == 20:
+			lengths.append(f.beams[3].length)  # the +'s up beam, cut by the first pillar
+			f.set_pillar_hits(0, BossFight.Pillar.hits_per_state() * 3)  # rubble now: the waiting beam goes its whole way from the next tick
+		elif lengths.size() == 1 and f.beams.size() == 4 and not f.beams[3].struck:
+			lengths.append(f.beams[3].length)
+		return f.stat("crosses") >= 2 and f.sim.state != BossSim.State.ATTACK
+	_run_same(w, crossed, 600, s)
+	check(f.stat("crosses") >= 2 and lengths.size() == 2 and lengths[1] > lengths[0], "two crosses (+, then x); the + up beam %s px, %s px once its pillar fell" % [
+		str(lengths[0]) if not lengths.is_empty() else "?", str(lengths[1]) if lengths.size() > 1 else "?"])
+	var nb: NetBoss = w.nc.boss
+	check(nb.crosses_seen.get("plus", 0) >= 1 and nb.crosses_seen.get("x", 0) >= 1, "the client heard a + and an x (%s)" % str(nb.crosses_seen))
+	f.test_attack = SLAM
+	_run_same(w, func() -> bool: return f.stat("slams") >= 1 and f.sim.state != BossSim.State.ATTACK, 400, s)
+	f.test_attack = SCATTER
+	_run_same(w, func() -> bool: return f.stat("pools") >= 1 and f.circles.is_empty(), 400, s)
+	check(f.stat("slams") >= 1 and f.stat("pools") >= 1, "a slam, and a scatter whose circles left %d pools" % f.stat("pools"))
+	# The ring: a blow a pool under it halved.
+	f.test_attack = BossSim.Attack.NONE
+	_run_same(w, func() -> bool: return f.sim.state != BossSim.State.ATTACK, 200, s)
+	f.frozen = true
+	Boss2Test.pool_at(w.host, f.sim.pos)
+	_run_same(w, func() -> bool: return false, 2, s)
+	var hp: int = f.sim.hp
+	f.hit(40, party[0].get_instance_id())
+	check(f.sim.ward_ticks > 0 and hp - f.sim.hp == 20, "a blow on the pool: halved (%d of 40)" % (hp - f.sim.hp))
+	_run_same(w, func() -> bool: return false, 30, s)
+	check(s.rings >= Config.SAINT_WARD_SHOW_TICKS - 1, "the client drew the ring tick by tick as the host (%d ticks)" % s.rings)
+	check(f.warded() and m.warded(), "its feet on the pool on both (the motes)")
+	f.frozen = false
+	# Phase 2: its call (the scatter first, the roots out of its pools as they land, the bloated ones).
+	f.sim.hp = f.sim.hp_max / 2 + 3
+	f.hit(20, party[0].get_instance_id())
+	check(f.sim.phase == 2, "phase 2")
+	_run_same(w, func() -> bool: return f.sim.adds_called and f.flashes.is_empty(), 600, s)
+	check(f.stat("adds_rooted") >= 1 and f.stat("adds") >= 1, "the call: %d roots, %d bloated" % [f.stat("adds_rooted"), f.stat("adds")])
+	check_eq(nb.flashes_seen.get("rise", 0), f.stat("adds_rooted"), "the client derived a rising for each root")
+	# A wipe while a cross waits (nobody left in its room): everything of the fight goes on the client too.
+	f.test_attack = CROSS
+	_run_same(w, func() -> bool: return f.sim.state == BossSim.State.ATTACK and f.sim.attack == CROSS and f.sim.state_ticks == 10, 600, s)
+	var adds: Array[int] = f.sim.adds.duplicate()
+	var had: String = "%d beams, %d pools, %d of its called up" % [m.beams.size(), w.nc.arena.pools.size(), _up_of(w.nc.arena, adds)]
+	check(m.beams.size() == 4 and not w.nc.arena.pools.is_empty() and _up_of(w.nc.arena, adds) > 0, "before the wipe the client has %s" % had)
+	for p: Player in party:
+		p.teleport(Vector2(3, 3) * Config.TILE)  # out of its room: it does not wake again
+	f.reset("wipe")
+	_run_same(w, func() -> bool: return false, roundi(SessionClient.interp_delay_ticks()) + 4, s)
+	check(m.beams.is_empty() and m.circles.is_empty() and w.nc.arena.pools.is_empty() and _up_of(w.nc.arena, adds) == 0
+		and m.sim.state == BossSim.State.SLEEP and m.sim.hp == m.sim.hp_max, "after the wipe no beam, circle, pool or one it called on the client; asleep and whole (had %s)" % had)
+	check_eq(s.off, 0, "every tick the client drew the host's circles, beams, flashes and pools (%s)" % (s.first if not s.first.is_empty() else "same"))
+	check_eq(s.sound_off, 0, "and heard what the host's view hears (%s; %s)" % [str(s.sounds), s.first_sound if not s.first_sound.is_empty() else "same"])
+	check_eq(s.body_off, 0, "its HP and ring a buffer behind as the host's (%s)" % (s.first_body if not s.first_body.is_empty() else "same"))
+	check_eq(s.ids_wrong, 0, "every new flash or beam id past the ones before")
+	check(s.sounds.get("light", 0) >= 3 and s.sounds.get("slam", 0) >= 1 and s.sounds.get("land", 0) >= 2 and s.sounds.get("rise", 0) >= 1,
+		"the light, the slam, the landings and the rising were heard (%s)" % str(s.sounds))
+	w.free_players()
+
+
+## The call over a lossy link (100 ms round trip, 5 % lost): every root's rising on the client at the host's places, every flash drawn at the
+## host's place and age for that tick whenever its event came, the roots and bloated ones there, its pools; then its death clears it all there.
+func _check_call_under_loss() -> void:
+	for seed: int in [3, 11]:
+		var w: SaintWire = SaintWire.new([Vector2i(21, 13)], 100, 5.0, seed)
+		if not check(w.ok, "seed %d: the wire's client has the saint" % seed):
+			return
+		var f: BossFight = w.fight
+		var party: Array[Player] = _wire_party(w)
+		w.step()
+		f.sim.hp = f.sim.hp_max / 2 + 3
+		f.hit(20, party[0].get_instance_id())
+		var off: int = 0
+		var first: String = ""
+		var drawn: Dictionary[String, int] = {}
+		var host_rises: Dictionary[Vector2, bool] = {}
+		var t: int = 0
+		while t < 900 and not (t > 200 and f.sim.adds_called and f.flashes.is_empty()):
+			w.step()
+			t += 1
+			for fl: BossFight.Flash in f.flashes:
+				if fl.what == &"rise":
+					host_rises[fl.pos] = true
+			var at: int = floori(w.fresh())
+			for mf: BossFight.Flash in w.mirror().flashes:
+				var line: String = "f%s@%s r%.1f a%d" % [mf.what, mf.pos, mf.radius, mf.age]
+				drawn[String(mf.what)] = drawn.get(String(mf.what), 0) + 1
+				if not w.drawn.has(at) or not w.drawn[at].has(line):
+					off += 1
+					first = first if not first.is_empty() else "tick %d: %s not in [%s]" % [at, line, " | ".join(w.drawn.get(at, PackedStringArray()))]
+		for k: int in w.behind + 12:
+			w.step()
+		var m: BossFight = w.mirror()
+		var nb: NetBoss = w.nc.boss
+		check(f.stat("adds_rooted") >= 1 and nb.flashes_seen.get("rise", 0) == f.stat("adds_rooted") and host_rises.size() == f.stat("adds_rooted"),
+			"seed %d: %d roots rose on the host, the client derived %d" % [seed, f.stat("adds_rooted"), nb.flashes_seen.get("rise", 0)])
+		var places: bool = nb.rises.size() == host_rises.size()
+		for r: Array in nb.rises:
+			places = places and host_rises.has(r[1])
+		check(places, "seed %d: at the host's places" % seed)
+		check_eq(off, 0, "seed %d: every flash the client drew at the host's place and age for that tick (%s; %s)" % [seed, str(drawn),
+			first if not first.is_empty() else "same"])
+		check(nb.flashes_seen.get("land", 0) >= f.stat("pools") and drawn.get("land", 0) > 0, "seed %d: every landing (%d pools on the host)" % [seed,
+			f.stat("pools")])
+		check(w.nc.foe_kinds.has("root") and w.nc.foe_kinds.has("bloated"), "seed %d: the roots and the bloated ones came (%s)" % [seed,
+			str(w.nc.foe_kinds.keys())])
+		var host_pools: int = 0
+		for line2: String in w.drawn[floori(w.fresh())]:
+			host_pools += 1 if line2.begins_with("p") else 0
+		check(host_pools > 0 and w.nc.arena.pools.size() == host_pools, "seed %d: its pools on the client (%d, the host %d)" % [seed,
+			w.nc.arena.pools.size(), host_pools])
+		f.hit(f.sim.hp * 4, party[0].get_instance_id())
+		for k2: int in w.behind + roundi(SessionClient.interp_delay_ticks()) + 40:
+			w.step()
+		check(not f.sim.alive() and m.sim.state == BossSim.State.DEAD and m.circles.is_empty() and m.beams.is_empty() and w.nc.arena.pools.is_empty()
+			and w.nc.arena.heretics.is_empty(), "seed %d: killed: dead on the client, its ground and those it called gone" % seed)
+		w.free_players()
+
+
+# --- the rig ------------------------------------------------------------------------------------------------------------------
+
+## The second dungeon's saint on the host (its room and pillars from the world seed).
+static func saint_here(r: Rig) -> BossFight:
+	var a: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
+	return a.boss if a != null else null
+
+
+## Client `c` sent down to the second dungeon by the host and put at `at` there; true once its map entry came.
+func _down2(r: Rig, c: Client, at: Vector2) -> bool:
+	var m: NetMember = hm(r, c)
+	r.host.move_to_map(m, Config.MAP_DUNGEON2)
+	m.player.teleport(at)
+	for i: int in 8 + r.delay:
+		_tick(r)
+		if c.s.local.map_id == Config.MAP_DUNGEON2 and not r.host.streams.has(c.peer):
+			return true
+	return c.s.local.map_id == Config.MAP_DUNGEON2
+
+
+## Client `c`'s mirror fight drawn at the host's tick now (the rig delivers within the tick).
+func _mirror2(r: Rig, c: Client) -> BossFight:
+	c.s.client.combat.sample(float(r.s.tick), SessionClient.interp_delay_ticks())
+	return c.s.client.combat.arena.boss if c.s.client.combat.arena != null else null
+
+
+## Fight `f`'s beams, one line each (no ids).
+static func beams_text(f: BossFight) -> String:
+	if f == null:
+		return "none"
+	var parts: PackedStringArray = []
+	for m: BossFight.Beam in f.beams:
+		parts.append("%s@%s l%.2f a%d s%s %d" % [m.dir, m.from, m.length, m.age, m.struck, m.shown])
+	return " | ".join(parts)
+
+
+## A player arriving in mid-cross (a joiner going down while the beams wait) draws the host's four beams, their angles and lengths, from its first
+## tick there until their light is out, and the next cross's other set too.
+func _check_joiner_mid_cross() -> void:
+	rig_dungeon2 = true
+	var r: Rig = _rig(PALADIN)
+	var f: BossFight = saint_here(r)
+	if not check(f != null and f.sim != null and f.saint(), "the host's second dungeon has the saint"):
+		_free_rig(r)
+		return
+	r.host.move_to_map(r.s.local, Config.MAP_DUNGEON2)
+	r.s.local.player.teleport(Arena.spawn_feet(f.room.home_tile + Vector2i(0, 2)))
+	f.test_attack = CROSS
+	var t: int = 0
+	while not (f.sim.state == BossSim.State.ATTACK and f.sim.attack == CROSS and f.sim.state_ticks == 4) and t < 600:
+		_tick(r)
+		t += 1
+	if not check(t < 600, "the saint woke for the host and began a cross (%d ticks)" % t):
+		_free_rig(r)
+		return
+	var start: int = r.s.tick - 4
+	var c: Client = _join(r, 301, ARCHER)
+	var down: bool = _down2(r, c, Arena.spawn_feet(f.room.home_tile + Vector2i(-2, 3)))
+	check(down and f.sim.state == BossSim.State.ATTACK and f.sim.attack == CROSS and f.sim.state_ticks < BossSim.strike_tick(CROSS),
+		"the archer arrived while the beams wait (tick %d of the cross)" % f.sim.state_ticks)
+	var off: int = 0
+	var compared: int = 0
+	var first: String = ""
+	var crosses: int = f.stat("crosses")
+	t = 0
+	while t < 400 and f.stat("crosses") < crosses + 2:
+		var host_beams: String = beams_text(f)
+		var mine: String = beams_text(_mirror2(r, c))
+		compared += f.beams.size()
+		if host_beams != mine:
+			off += 1
+			if first.is_empty():
+				first = "tick %d: host [%s] client [%s]" % [r.s.tick, host_beams, mine]
+		_tick(r)
+		t += 1
+	check(compared > 0 and off == 0, "the joiner drew the host's beams every tick (%d beams compared; %s)" % [compared, first if not first.is_empty() else "same"])
+	var nb: NetBoss = c.s.client.combat.boss
+	check(nb != null and nb.attack_ticks.get("cross", []).has(start), "its map entry brought the cross under way (started at %d)" % start)
+	check(nb != null and nb.crosses_seen.get("plus", 0) >= 1 and nb.crosses_seen.get("x", 0) >= 1, "a + and an x (%s)" % (str(nb.crosses_seen) if nb != null else "none"))
+	_free_rig(r)
+
+
+## A client's prediction stops at the saint's standing pillars from its first tick on the second dungeon (its mirror, made at the map entry from
+## the snapshot's site, blocks their tiles): walking at one from the tile below, it never stands where the host's map would not let it.
+func _check_pillar_from_first_tick() -> void:
+	rig_dungeon2 = true
+	var r: Rig = _rig(CLERIC)
+	var f: BossFight = saint_here(r)
+	if not check(f != null and f.sim != null and not f.pillars.is_empty(), "the saint's room has pillars"):
+		_free_rig(r)
+		return
+	f.frozen = true
+	var c: Client = _join(r, 302, MINER)
+	var p: BossFight.Pillar = f.pillars[0]
+	var walk: NetBot.Action = NetBot.Action.new()
+	walk.dir = Vector2i.UP
+	c.action = walk
+	var m: NetMember = hm(r, c)
+	r.host.move_to_map(m, Config.MAP_DUNGEON2)
+	m.player.teleport(Arena.spawn_feet(p.tile + Vector2i(0, 1)))
+	var first: int = -1
+	var blocked: bool = false
+	var inside: int = 0
+	for i: int in 40 + r.delay:
+		_tick(r)
+		if c.s.local.map_id != Config.MAP_DUNGEON2:
+			continue
+		if first < 0:
+			first = r.s.tick
+			blocked = c.dungeon2.data.blockers.size() >= f.pillars.size()
+			for q: BossFight.Pillar in f.pillars:
+				blocked = blocked and c.dungeon2.data.blockers.has(q.tile) == q.blocks()
+		if not Movement.can_stand(r.dungeon2.data, c.s.local.player.sim_position):
+			inside += 1
+	c.action = null
+	_tick(r, 4)
+	check(first > 0 and blocked, "at its first tick there the client's map blocks the pillars' tiles")
+	check_eq(inside, 0, "walking at a pillar the client's prediction never stood in it")
+	var at: Vector2 = c.s.local.player.sim_position
+	check(at == m.player.sim_position and Aim.feet_cell(at) == p.tile + Vector2i(0, 1), "it stands where the host has it, under the pillar (%s, %s)" % [
+		str(at), str(m.player.sim_position)])
+	_free_rig(r)
