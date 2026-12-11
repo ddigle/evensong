@@ -80,8 +80,30 @@ def watered(im, soil_colours):
 
 # Ash (threat side, brief §5.6 R19: grey, bone, thin violet veins): the reference has no such greys and the snapped ash came
 # out slate blue like the stream, so the ash-only colours (in the all-ash tile, not in the all-grass tile) go onto this ramp
-# by brightness, darkest first.
-ASH_RAMP = [(46, 40, 52), (74, 66, 80), (110, 102, 112), (149, 142, 140), (196, 188, 172)]
+# by brightness, darkest first. Art review 2026-12-11 (8): the cool violet-grey ramp read as asphalt; the three colours are now the
+# brief §4 base row (cracks, dust, flecks), and the three inner variants get ASH_MARKS.
+ASH_RAMP = [(0x2E, 0x2A, 0x26), (0x4A, 0x42, 0x3A), (0x6B, 0x5E, 0x4F)]
+# Veins and specks on the three inner variants (before each one's flip), recolouring pixels of the all-ash tile so no shape moves: a thin
+# violet vein (§4 corruption #5e2d7a) along part of a crack, bone (§4 #d8d2c0) or a dull ember (§4 demon #8f1a1a) on a fleck. Each variant
+# gets its own, so the 3/7 of the ash cells they cover (Config.VARIANT_WEIGHT) do not stamp one mark; the Wang set and its all-ash tile
+# stay plain (fixed numbers, by eye).
+VEIN, BONE, EMBER = (0x5E, 0x2D, 0x7A), (0xD8, 0xD2, 0xC0), (0x8F, 0x1A, 0x1A)
+ASH_MARKS = [
+    {VEIN: [(4, 3), (5, 4), (5, 5), (6, 6), (7, 7), (8, 7), (9, 8)], BONE: [(11, 3)]},
+    {VEIN: [(5, 11), (6, 11), (4, 12), (5, 12), (4, 13)], EMBER: [(9, 12)], BONE: [(3, 8)]},
+    {VEIN: [(13, 7), (14, 7), (14, 8)], BONE: [(8, 13), (10, 4)]},
+]
+
+
+def ash_marks(dust, marks):
+    """The all-ash tile with `marks` ({colour: [(x, y)]}): a vein only on a crack pixel, a speck only on a fleck."""
+    im = dust.copy()
+    px = im.load()
+    for colour, pts in marks.items():
+        for p in pts:
+            assert px[p][:3] == (ASH_RAMP[0] if colour == VEIN else ASH_RAMP[2]), (colour, p, px[p])
+            px[p] = colour + (255,)
+    return im
 
 
 def ash_ramp(im, meta):
@@ -126,8 +148,9 @@ def tiles():
     soil_vars = [dirt, dirt.transpose(fl)]
     for i, im in enumerate(soil_vars, 1):
         save(im, f"tiles_soil_var_{i}_f01.png")
-    for i, im in enumerate([dust, dust.transpose(fl), dust.transpose(ft)], 1):
-        save(im, f"tiles_ash_var_{i}_f01.png")
+    for i, (marks, flip) in enumerate(zip(ASH_MARKS, [None, fl, ft]), 1):
+        im = ash_marks(dust, marks)
+        save(im.transpose(flip) if flip is not None else im, f"tiles_ash_var_{i}_f01.png")
     soil_colours = {c[:3] for c in dirt.get_flattened_data()} - {c[:3] for c in grass.get_flattened_data()}
     save(watered(soil, soil_colours), "tiles_grass-soil_f01_watered.png")
     for i, im in enumerate(soil_vars, 1):
