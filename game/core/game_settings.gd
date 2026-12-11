@@ -30,6 +30,17 @@ const ACTIONS: Array[Array] = [
 	[&"skill_1", "스킬 1"], [&"skill_2", "스킬 2"], [&"skill_3", "스킬 3"], [&"skill_signature", "고유 스킬"],
 ]
 
+## Playtest 12-11 (p2-menus-5a): short names for the keys the engine names with long English words ('BracketLeft', 'Kp 1', 'CapsLock'), shown
+## by label (the settings' key buttons, the HUD's prompts and skill slots): punctuation as its glyph, the keypad as 숫 and its key. The other
+## keys (letters, digits, F-keys, Space, Tab, Shift ...) keep the engine's names. PROVISIONAL (not in the docs): each fits a key button.
+const SHORT_KEYS: Dictionary[Key, String] = {
+	KEY_APOSTROPHE: "'", KEY_COMMA: ",", KEY_MINUS: "-", KEY_PERIOD: ".", KEY_SLASH: "/", KEY_SEMICOLON: ";", KEY_EQUAL: "=",
+	KEY_BRACKETLEFT: "[", KEY_BACKSLASH: "\\", KEY_BRACKETRIGHT: "]", KEY_QUOTELEFT: "`",
+	KEY_KP_0: "숫0", KEY_KP_1: "숫1", KEY_KP_2: "숫2", KEY_KP_3: "숫3", KEY_KP_4: "숫4", KEY_KP_5: "숫5", KEY_KP_6: "숫6", KEY_KP_7: "숫7",
+	KEY_KP_8: "숫8", KEY_KP_9: "숫9", KEY_KP_MULTIPLY: "숫*", KEY_KP_DIVIDE: "숫/", KEY_KP_SUBTRACT: "숫-", KEY_KP_ADD: "숫+", KEY_KP_PERIOD: "숫.",
+	KEY_KP_ENTER: "숫Enter", KEY_CAPSLOCK: "Caps", KEY_SCROLLLOCK: "ScrLk", KEY_BACKSPACE: "BkSp", KEY_PAGEUP: "PgUp", KEY_PAGEDOWN: "PgDn",
+}
+
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
 var fable_art: bool = FABLE_DEFAULT
@@ -235,12 +246,12 @@ static func same_event(a: InputEvent, b: InputEvent) -> bool:
 	return a != null and b != null and event_text(a) == event_text(b) and not event_text(a).is_empty()
 
 
-## What the HUD and the menu show for `ev` (a key's name, 좌클릭 ...).
+## What the HUD and the menu show for `ev` (a key's name or SHORT_KEYS, 좌클릭 ...).
 static func label(ev: InputEvent) -> String:
 	if ev is InputEventKey:
 		var k: InputEventKey = ev as InputEventKey
 		var code: Key = k.physical_keycode if k.physical_keycode != KEY_NONE else k.keycode
-		return OS.get_keycode_string(code)
+		return SHORT_KEYS.get(code, OS.get_keycode_string(code))
 	if ev is InputEventMouseButton:
 		match (ev as InputEventMouseButton).button_index:
 			MOUSE_BUTTON_LEFT:
@@ -248,7 +259,7 @@ static func label(ev: InputEvent) -> String:
 			MOUSE_BUTTON_RIGHT:
 				return "우클릭"
 			MOUSE_BUTTON_MIDDLE:
-				return "휠 클릭"
+				return "휠"  # playtest 12-11 (p2-menus-5a): short, like the keys
 			MOUSE_BUTTON_WHEEL_UP:
 				return "휠 위"
 			MOUSE_BUTTON_WHEEL_DOWN:

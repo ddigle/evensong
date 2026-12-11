@@ -100,6 +100,33 @@ func _check_settings() -> void:
 	_click(panel._rows[&"move_up"])
 	check(panel._waiting.is_empty() and GameSettings.label(back.event_for(&"move_up")) == "좌클릭",
 		"a click on the waiting key button itself: the new key")
+	# Playtest 12-11 (p2-menus-5a): short names where the engine's are long English words; the keys the playtest picked keep the panel at
+	# its width, and every such key fits its button.
+	var picks: Array[Array] = [[&"skill_1", KEY_KP_1, "숫1"], [&"skill_2", KEY_BRACKETLEFT, "["], [&"toggle_inventory", KEY_CAPSLOCK, "Caps"]]
+	for row: Array in picks:
+		var action: StringName = row[0]
+		var code: Key = row[1]
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = code
+		back.bind(action, k)
+		check_eq(GameSettings.label(back.event_for(action)), str(row[2]), "%s reads %s" % [OS.get_keycode_string(code), row[2]])
+	var mid: InputEventMouseButton = InputEventMouseButton.new()
+	mid.button_index = MOUSE_BUTTON_MIDDLE
+	back.bind(&"hotbar_swap", mid)
+	check_eq(GameSettings.label(back.event_for(&"hotbar_swap")), "휠", "the wheel click reads 휠")
+	panel._refresh()
+	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "with them the panel keeps its width (%s)" % panel.get_combined_minimum_size())
+	var misfits: PackedStringArray = []
+	for code: Key in [KEY_APOSTROPHE, KEY_SEMICOLON, KEY_BRACKETLEFT, KEY_BACKSLASH, KEY_BRACKETRIGHT, KEY_QUOTELEFT, KEY_KP_0, KEY_KP_MULTIPLY,
+			KEY_KP_DIVIDE, KEY_KP_SUBTRACT, KEY_KP_PERIOD, KEY_KP_ADD, KEY_KP_ENTER, KEY_CAPSLOCK, KEY_NUMLOCK, KEY_SCROLLLOCK, KEY_BACKSPACE,
+			KEY_PAGEUP, KEY_PAGEDOWN, KEY_INSERT, KEY_DELETE, KEY_ENTER, KEY_SHIFT, KEY_META]:
+		var k: InputEventKey = InputEventKey.new()
+		k.physical_keycode = code
+		back.bind(&"skill_1", k)
+		panel._refresh()
+		if panel._rows[&"skill_1"].get_combined_minimum_size().x > SettingsPanel.KEY_WIDTH:
+			misfits.append(GameSettings.label(k))
+	check(misfits.is_empty(), "every long-named key fits its button: %s" % ", ".join(misfits))
 	back.reset_keys()
 	back.apply()
 	# One key, one action: the Left arrow picked for interact leaves move_left; the defaults give it back.

@@ -10,6 +10,8 @@ signal closed
 ## Keys a player cannot pick: Esc (the pause menu) and the development keys F3-F9.
 const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9]
 const SIZE: Vector2 = Vector2(300, 236)
+## A key's button (its name fits: GameSettings.label).
+const KEY_WIDTH: int = 56
 
 var settings: GameSettings
 var _rows: Dictionary[StringName, Button] = {}
@@ -54,7 +56,7 @@ func _init(p_settings: GameSettings) -> void:
 		var l: Label = MenuTheme.label(str(row[1]))
 		l.custom_minimum_size = Vector2(70, 0)
 		grid.add_child(l)
-		var b: Button = MenuTheme.button("", _pick.bind(action), 56)
+		var b: Button = MenuTheme.button("", _pick.bind(action), KEY_WIDTH)
 		grid.add_child(b)
 		_rows[action] = b
 	_note = MenuTheme.label("", UiText.DIM)
