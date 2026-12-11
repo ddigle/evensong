@@ -28,6 +28,8 @@ const PICKAXE: StringName = &"pickaxe"
 const MINER_CLASS: String = "miner"
 const WHY_NO_WALL: String = "no wall"
 const WHY_TOO_HARD: String = "too hard"
+## playtest2 dungeon1-3: the wall is iron ore above the class's cap (a non-miner's): the HUD names the other way to iron, the merchant.
+const WHY_IRON: String = "iron is too hard"
 
 
 ## What one swing did.
@@ -103,7 +105,7 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		return r
 	var cap: int = hardness_cap(class_id)
 	if Walls.hardness(data, owner) > cap:
-		r.why = WHY_TOO_HARD
+		r.why = too_hard(data, owner)
 		return r
 	var hits: int = power(class_id)
 	var drops_left: int = Config.MAX_DROPS - data.drops.size()
@@ -136,5 +138,10 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 		else:
 			r.lost += 1
 	if r.hit.is_empty():
-		r.why = WHY_TOO_HARD
+		r.why = too_hard(data, owner)
 	return r
+
+
+## Why wall `owner`, above the swinger's hardness cap, did not break: iron ore (WHY_IRON) or anything else (WHY_TOO_HARD).
+static func too_hard(data: WorldData, owner: Vector2i) -> String:
+	return WHY_IRON if Walls.ore_at(data, owner) == Walls.ORE_IRON else WHY_TOO_HARD

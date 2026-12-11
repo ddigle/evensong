@@ -383,6 +383,22 @@ static func station_near(data: WorldData, feet: Vector2) -> StationAt:
 	return _nearest(data, feet, &"")
 
 
+## playtest2 base-6: the station Tab opens for a player with feet at `feet` aiming at tile `aim`: the one whose footprint holds the aimed tile
+## when it is within reach (Config.STATION_REACH_TILES), else station_near (between two in reach, the aimed one, not the one a pixel nearer).
+## View only: the host's CRAFT check stays station_of_kind_near.
+static func station_for(data: WorldData, feet: Vector2, aim: Vector2i) -> StationAt:
+	if data != null and data.in_bounds(aim):
+		var k: StringName = station_kind(data.get_value(WorldData.Layer.PLACEABLE, aim))
+		var rect: Rect2i = data.footprint_at(aim) if not k.is_empty() else Rect2i()
+		if not k.is_empty() and tiles_to(Aim.feet_cell(feet), rect) <= Config.STATION_REACH_TILES:
+			var at: StationAt = StationAt.new()
+			at.kind = k
+			at.rect = rect
+			at.map = data.map_id
+			return at
+	return station_near(data, feet)
+
+
 ## M6-fix: the nearest station of kind `kind` a player with feet at `feet` stands at, or null: the host's check of a
 ## CRAFT (a recipe's station within reach counts, whatever other station is nearer). M7a: HAND is always "there".
 static func station_of_kind_near(data: WorldData, feet: Vector2, kind: StringName) -> StationAt:

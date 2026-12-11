@@ -391,6 +391,32 @@ func _check_refusals() -> void:
 	check_eq(Skills.refusal(q, Skills.Slot.IDENTITY), Skills.WHY_COOLDOWN, "cooling down")
 	# The signature's resource check (M9b builds the signatures; the spend rule is M9a's).
 	check(not Skills.can_spend_signature(q), "an empty meter cannot pay the signature")
+	_check_cut_by_blow(d, feet)
+
+
+## playtest2 dungeon2-q5: a skill whose action a blow cuts before its impact says so on the skill line (it was silent: R looked broken); the
+## rule stays (nothing is spent, PlayerSim.hurt stops the action). A blow after the impact, or one that takes the player down, says nothing.
+func _check_cut_by_blow(d: WorldData, feet: Vector2) -> void:
+	var h: Player = player(d, "herbalist", feet)
+	h.inventory.add(&"wild_healing", 20)
+	var got: Array[String] = []
+	h.skill_refused.connect(func(s: int, id: StringName, w: String) -> void: got.append("%d:%s:%s" % [s, id, w]))
+	var mist: StringName = Skills.kit_skill("herbalist", Skills.Slot.SIGNATURE)
+	press(h, Skills.Slot.SIGNATURE, feet + Vector2(30, 0))
+	if not check(h.action_anim >= 0 and h.action_skill == mist and got.is_empty(), "setup: the herbalist's R plays (%s)" % [got]):
+		return
+	h.take_hit(5)
+	check(got.size() == 1 and got[0].begins_with("%d:%s:" % [Skills.Slot.SIGNATURE, mist])
+		and NamesKo.skill_refusal(got[0].get_slice(":", 2), "herbalist").contains("끊김"), "a blow before the impact: the skill line says it was cut (%s)" % [got])
+	check_eq(h.inventory.count_of(&"wild_healing"), 20, "and nothing was spent")
+	# One that takes the player down: the down screen says it all.
+	var h2: Player = player(d, "herbalist", feet + Vector2(0, 40))
+	h2.inventory.add(&"wild_healing", 20)
+	var got2: Array[String] = []
+	h2.skill_refused.connect(func(_s: int, _id: StringName, w: String) -> void: got2.append(w))
+	press(h2, Skills.Slot.SIGNATURE, h2.sim_position + Vector2(30, 0))
+	h2.take_hit(Config.PLAYER_HP_MAX * 2)
+	check(h2.vitals.life == Vitals.Life.DOWN and got2.is_empty(), "a blow that downs: no cut line (%s)" % [got2])
 
 
 static func test_dash() -> NetProtocol.InputFrame:

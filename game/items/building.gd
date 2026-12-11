@@ -85,6 +85,10 @@ const WHY_DOORWAY: String = "someone stands in the doorway"
 const WHY_DOOR_ANYONE: String = "not your door"
 ## M7c: another player's feet are within Config.BLOCK_CLEARANCE_PX of the tiles a new piece or a closing door would block.
 const WHY_NEAR: String = "someone is too close"
+## playtest2 base-1: only the placer's own feet are on the tile below a wall or door it would put down (its face): a step back moves the aim
+## with it, so the HUD says to build from beside or above (any other body there is still WorldItems.WHY_BODY; the placer's feet on the
+## piece's own tile, WorldItems.WHY_SELF).
+const WHY_SELF_FACE: String = "the placer stands under its face"
 
 ## M7-fix: the clearance clear_of_others uses (Config.BLOCK_CLEARANCE_PX; tests set it to 0 to show the rule is what keeps
 ## the prediction from being pulled back, and put it back).
@@ -230,8 +234,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 	var cells: Array[Vector2i] = blocked_cells(data, id, c)
 	if cells.is_empty():
 		return ""
-	var all: Array[Vector2] = [feet]
-	all.append_array(bodies)
+	var all: Array[Vector2] = bodies.duplicate()
 	all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
 	spots.append_array(reserved_extra)
@@ -240,6 +243,12 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
 				return WorldItems.WHY_BODY
+	for cell: Vector2i in cells:
+		# playtest2 base-1: the placer's own feet, apart from the others' (the same rule: nothing blocking goes down on them).
+		if Rect2(Vector2(cell * Config.TILE), Vector2(Config.TILE, Config.TILE)).intersects(Movement.feet_box(feet)):
+			return WHY_SELF_FACE if cell != c else WorldItems.WHY_SELF
+	for cell: Vector2i in cells:
+		var px: Rect2 = Rect2(Vector2(cell * Config.TILE), Vector2(Config.TILE, Config.TILE))
 		for r: Vector2 in spots:
 			if px.intersects(Movement.feet_box(r)):
 				return WorldItems.WHY_RESERVED

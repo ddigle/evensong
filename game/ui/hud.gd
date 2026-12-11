@@ -518,6 +518,8 @@ func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringNa
 	for id: StringName in NamesKo.RELIC_GOT:
 		if now.get(id, 0) > before.get(id, 0) and not _relic_told.has(id):
 			_relic_told[id] = true
+			if NamesKo.RELIC_BENCH_HOW.has(id):
+				note(NamesKo.RELIC_BENCH_HOW[id], Config.NOTE_GOAL_MS)  # playtest2 dungeon2-q6: under the goal (the newest first)
 			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
 
 
@@ -1288,10 +1290,16 @@ func _draw_skill_row() -> void:
 
 ## M9a: a skill slot's key (1 2 3 in the HUD's digits, R in SkillIcons.R_GLYPH) with its shadow, bottom-right at `bottom_right`.
 ## 2-2: a key the player changed shows its name in the font instead (its first letters, right-aligned).
+## playtest2 menus-5b: the whole name (it was cut to three letters, over the icon), right-aligned in the slot's bottom-right corner on a 1 px
+## dark plate (skill_key_plate), cut only when wider than the slot's inside (skill_key_text).
 func _draw_key(slot: int, bottom_right: Vector2i) -> void:
 	var shown: String = GameSettings.action_label(SKILL_ACTIONS[slot])
 	if shown != Skills.SLOT_KEYS[slot]:
-		UiText.draw(canvas, Vector2i(bottom_right.x + 2, bottom_right.y - UiText.ASCENT), shown.left(3), UiText.INK, 2)
+		var o: Vector2i = bottom_right - Vector2i(SLOT - 3, SLOT - 3)
+		var text: String = skill_key_text(shown)
+		var plate: Rect2i = skill_key_plate(o, text)
+		canvas.draw_rect(Rect2(plate), FRAME_DARK)
+		UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
 		return
 	var rows: Array = DIGITS[slot + 1] if slot < Skills.Slot.SIGNATURE else SkillIcons.R_GLYPH
 	var x: int = bottom_right.x - 2
@@ -1303,6 +1311,28 @@ func _draw_key(slot: int, bottom_right: Vector2i) -> void:
 			for dx: int in 3:
 				if str(rows[dy])[dx] == "1":
 					canvas.draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), color)
+
+
+## playtest2 menus-5b: the widest a rebound key's name may be on its plate (the slot's width less the plate's 1 px margins).
+const SKILL_KEY_MAX_W: int = SLOT - 2
+## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and a 1 px margin).
+const SKILL_KEY_PLATE_UP: int = 10
+
+
+## The rebound key's name as the slot shows it: whole, or its longest start that fits SKILL_KEY_MAX_W.
+static func skill_key_text(label: String) -> String:
+	var n: int = label.length()
+	while n > 1 and UiText.width(label.left(n)) > SKILL_KEY_MAX_W:
+		n -= 1
+	return label.left(n)
+
+
+## The dark plate under the key's name `text` in the slot at `o`: 1 px round it, its right and bottom edges the slot's (the baseline one px up
+## from the slot's bottom edge, so the text sits on the slot's inside).
+static func skill_key_plate(o: Vector2i, text: String) -> Rect2i:
+	var w: int = UiText.width(text) + 2
+	var h: int = SKILL_KEY_PLATE_UP + 1
+	return Rect2i(o + Vector2i(SLOT - w, SLOT - h), Vector2i(w, h))
 
 
 ## M7a: the armour slot: the worn piece (and its bar), else a dim armour outline.

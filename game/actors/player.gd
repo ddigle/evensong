@@ -612,7 +612,12 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_channel_pending = false
 		if purify_on and free and not carrying_altar and data != null \
 				and Purify.channel_refusal(data, class_id(), sim_position).is_empty():
-			f.channel = true
+			if vitals.staggered():
+				# playtest2 dungeon2-1: PlayerSim starts no channel while flinching: say so (the press is spent, as before).
+				var in_pool: bool = Purify.pools_on(data, [Aim.feet_cell(sim_position)] as Array[Vector2i])
+				purify_refused.emit("channel", Purify.WHY_FLINCH_POOL if in_pool else Purify.WHY_FLINCH)
+			else:
+				f.channel = true
 	if carrying_altar:
 		# M5b: the click is the altar's (Main puts it down); nothing is used or thrown meanwhile. M5c: in a session the
 		# click is the ALTAR_PLACE request (the host puts it down where it allows).
@@ -862,6 +867,9 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	if skills_on:
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
 	var hp_before: int = vitals.hp
+	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
+	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
+	var cut_slot: int = action_skill_slot
 	var events: int = st.hurt(amount, steady)
 	if events == 0:
 		return 0
@@ -873,6 +881,8 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	_sync_view()
 	if was_channel and channel_tick == 0:
 		channel_broken.emit("down" if events & PlayerSim.DOWNED else "hit")  # M5b
+	if skills_on and not cut_skill.is_empty() and action_anim < 0 and events & PlayerSim.DOWNED == 0:
+		_refuse_skill(cut_slot, cut_skill, Skills.WHY_CUT)  # playtest2 dungeon2-q5: the skill line says it was cut
 	hurt.emit(amount, events & PlayerSim.DOWNED != 0)
 	return events
 

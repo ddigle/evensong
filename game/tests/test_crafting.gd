@@ -576,12 +576,62 @@ func _check_main_tab() -> void:
 	main.toggle_tab()
 	check(main.hud.open and not main.crafting_open(), "Tab there: the inventory")
 	main.toggle_tab()
-	# Going down closes it.
+	# playtest2 base-2: a blow (the flinch) closes it, the hand panel too, so the move keys walk out of a fire again.
 	p.teleport(feet)
+	main.toggle_tab()
+	check(main.crafting_open() and p.ui_locked, "setup: open at the table")
+	p.take_hit(5)
+	main._physics_process(TICK)
+	check(not main.crafting_open() and not p.ui_locked, "a blow: closed, the player walks again")
+	for t2: int in Config.HURT_INVULN_TICKS + 2:
+		main._physics_process(TICK)
+	p.inventory.add(&"stone_a", 1)  # the axe's recipe: something for the hand panel
+	main.toggle_hand()
+	check(main.crafting_open() and p.ui_locked, "setup: the hand panel open")
+	p.take_hit(5)
+	main._physics_process(TICK)
+	check(not main.crafting_open() and not p.ui_locked, "a blow: the hand panel closed too")
+	for t3: int in Config.HURT_INVULN_TICKS + 2:
+		main._physics_process(TICK)
+	# Going down closes it.
 	main.toggle_tab()
 	p.take_hit(Config.PLAYER_HP_MAX)
 	main._physics_process(TICK)
 	check(not main.crafting_open(), "down: closed")
+	_check_main_aimed_station(main)
+
+
+## playtest2 base-6: between a workbench and an anvil one free tile apart, Tab opens the aimed one (in reach), not the one a pixel nearer,
+## and the prompt names the station Tab opens.
+func _check_main_aimed_station(main: Main) -> void:
+	var p: Player = main.player
+	p.respawn_vitals()  # up again after the check before
+	var d: WorldData = main.world.data
+	var c: Vector2i = Aim.feet_cell(d.altar_center_px()) + Vector2i(0, 9)
+	for x: int in range(c.x - 2, c.x + 4):
+		d.put_placeable(Rect2i(x, c.y, 1, 1), WorldData.PLACEABLE_NONE)
+	d.put_placeable(Rect2i(c.x + 1, c.y, 3, 1), WorldData.PLACEABLE_WORKBENCH)
+	d.put_placeable(Rect2i(c.x - 2, c.y, 2, 1), WorldData.PLACEABLE_ANVIL)
+	var feet: Vector2 = Arena.spawn_feet(c) + Vector2(4, 0)  # a little nearer the workbench
+	p.teleport(feet)
+	var tab: String = GameSettings.action_label(&"toggle_inventory")
+	for row: Array in [[Vector2(-16, 0), Crafting.ANVIL], [Vector2(16, 0), Crafting.WORKBENCH]]:
+		var to: Vector2 = row[0]
+		var kind: StringName = row[1]
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, feet + to, true, false, false, TICK)
+		check_eq(main.prompt_for(p), PackedStringArray([tab, "제작 · " + NamesKo.item(Crafting.station_icon(kind))]),
+			"aimed at the %s: the prompt names it" % kind)
+		main.toggle_tab()
+		check(main.crafting_open() and main.hud.crafting.station.kind == kind, "aimed at the %s: Tab opens it (%s)" % [kind,
+			main.hud.crafting.station.kind if main.crafting_open() else &"none"])
+		main.close_crafting()
+	# Aimed at neither (south): the nearer one, as before.
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, feet + Vector2(0, 16), true, false, false, TICK)
+	main.toggle_tab()
+	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.WORKBENCH, "aimed at neither: the nearer one")
+	main.close_crafting()
 
 
 static func _action_event(action: StringName) -> InputEventAction:

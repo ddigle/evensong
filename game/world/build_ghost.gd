@@ -24,6 +24,10 @@ var bad: Array[Vector2i] = []
 ## Main's cache: what the last answer was worked out for (cell, piece, world revision, pieces held, tick bucket).
 var key: Array = []
 
+## playtest2 base-7: the 1 px outline is drawn from this child above the entities (z 1; unshaded like the ghost): a ghost on the tile just
+## above a station or a tree was hidden whole under its picture. The filled ghost stays below the entities (under the player).
+var outline: Node2D = null
+
 static var _images: Dictionary[String, ImageTexture] = {}
 
 
@@ -33,6 +37,17 @@ func _init() -> void:
 	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	material = mat
 	visible = false
+	outline = Node2D.new()
+	outline.name = &"Outline"
+	outline.z_index = 1
+	outline.use_parent_material = true
+	outline.draw.connect(_draw_outline)
+	add_child(outline)
+
+
+func _redraw() -> void:
+	queue_redraw()
+	outline.queue_redraw()
 
 
 ## Shows piece `p_piece` on tile `p_cell` (allowed or not); an empty piece hides it.
@@ -45,7 +60,7 @@ func show_at(p_piece: StringName, p_cell: Vector2i, p_allowed: bool) -> void:
 	piece = p_piece
 	cell = p_cell
 	allowed = p_allowed
-	queue_redraw()
+	_redraw()
 
 
 ## playtest (craft-2): shows placeable `p` (a station, the chest) on footprint `p_rect` (allowed or not), tiles `p_bad` refused themselves.
@@ -59,7 +74,7 @@ func show_station(p: int, p_rect: Rect2i, p_allowed: bool, p_bad: Array[Vector2i
 	rect = p_rect
 	allowed = p_allowed
 	bad = p_bad.duplicate()
-	queue_redraw()
+	_redraw()
 
 
 func hide_ghost() -> void:
@@ -74,13 +89,30 @@ func _draw() -> void:
 	if piece.is_empty():
 		return
 	draw_texture(texture_for(piece, allowed), Vector2(art_offset(piece)))
+
+
+## playtest2 base-7: the outline child's drawing (outline_points, gold or red).
+func _draw_outline() -> void:
 	var c: Color = GOLD if allowed else RED
-	for p: Vector2i in outline_pixels(piece):
-		draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
+	for p: Vector2i in outline_points():
+		outline.draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
+
+
+## The outline's pixels from the ghost's position: the piece's (outline_pixels) or the station's footprint border (none when hidden).
+func outline_points() -> Array[Vector2i]:
+	if placeable != WorldData.PLACEABLE_NONE:
+		var out: Array[Vector2i] = []
+		var at: Vector2i = rect.position * Config.TILE
+		for p: Vector2i in AltarGhost.outline_pixels(rect):
+			out.append(p - at)
+		return out
+	if piece.is_empty():
+		return [] as Array[Vector2i]
+	return outline_pixels(piece)
 
 
 ## playtest (craft-2): the station's picture (FixtureView.furniture_origin on the footprint, its opaque pixels on the world's even squares),
-## the refused tiles' deep red checkerboard, the footprint's outline.
+## the refused tiles' deep red checkerboard (the footprint's outline: the outline child's).
 func _draw_station() -> void:
 	var origin: Vector2i = FixtureView.furniture_origin(placeable, rect)
 	var at: Vector2i = rect.position * Config.TILE
@@ -91,9 +123,6 @@ func _draw_station() -> void:
 			for x: int in Config.TILE:
 				if posmod(x + y, 2) == 0:
 					draw_rect(Rect2(Vector2(lo + Vector2i(x, y)), Vector2.ONE), RED)
-	var c: Color = GOLD if allowed else RED
-	for p: Vector2i in AltarGhost.outline_pixels(rect):
-		draw_rect(Rect2(Vector2(p - at), Vector2.ONE), c)
 
 
 ## playtest (craft-2): placeable `p`'s ghost picture (FixtureView.furniture_texture's opaque pixels where (x + y + `parity`) is even), in its

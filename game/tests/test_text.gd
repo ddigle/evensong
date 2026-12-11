@@ -32,7 +32,26 @@ func run() -> Array[String]:
 	_check_hud()
 	await _check_main()
 	_check_request_hints()
+	_check_skill_keys()
 	return failures
+
+
+## playtest2 menus-5b: a rebound skill key shows its whole name (it was cut to three letters over the icon), right-aligned in the slot's
+## bottom-right corner on a 1 px dark plate inside the slot; cut only when it is wider than the slot's inside.
+func _check_skill_keys() -> void:
+	var o: Vector2i = Vector2i(100, 200)
+	var slot: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
+	for label: String in ["[", "Kp 1", "휠 클릭", "숫1", "Bracketleft", "Mouse Wheel Down"]:
+		var shown: String = Hud.skill_key_text(label)
+		var w: int = UiText.width(label)
+		if w <= Hud.SKILL_KEY_MAX_W:
+			check_eq(shown, label, "the key '%s' shown whole" % label)
+		else:
+			check(label.begins_with(shown) and UiText.width(shown) <= Hud.SKILL_KEY_MAX_W and shown.length() >= 1,
+				"the key '%s' (%d px) cut to the slot: '%s'" % [label, w, shown])
+		var plate: Rect2i = Hud.skill_key_plate(o, shown)
+		check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
+			and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
 
 
 ## `text` is finished Korean: some Hangul, no {name} left over, no id or English log word.
@@ -110,12 +129,36 @@ func _check_words() -> void:
 	for row: Array in GameSettings.ACTIONS:
 		labels[row[0]] = row[1]
 	check_eq(labels[&"collection"], CollectionPanel.TITLE, "the collection's key")
+	# playtest2 start-q3: the workbench's card names what its first Tab shows (the bag that just made one: stones, logs) and says the rest
+	# come with their inputs (○ gameplay-design §3.5: a row shows once its inputs were seen).
+	var first_bag: Inventory = Inventory.new()
+	for id: StringName in [&"stone_a", &"log", Forest.AXE, Crafting.WORKBENCH]:
+		first_bag.seen[id] = true
+	var first_rows: Array[StringName] = []
+	for r: Crafting.Recipe in Crafting.shown_recipes(Crafting.WORKBENCH, first_bag):
+		first_rows.append(r.output)
+	check(first_rows.has(&"planks") and first_rows.has(Building.STONE_WALL) and first_rows.has(Building.STONE_FLOOR)
+		and not first_rows.has(Building.DOOR) and not first_rows.has(Crafting.ANVIL), "the first Tab: planks, walls, floors (%s)" % [first_rows])
+	var bench_says: String = NamesKo.item_does(Crafting.WORKBENCH)
+	check(bench_says.contains("널빤지, 벽, 바닥을 만듭니다") and bench_says.contains("재료를 얻으면 문, 모루"),
+		"the workbench's card says so: %s" % bench_says)
+	# playtest2 dungeon2-q4: the money (은화, dropped beside 은광석) says it is no material of the silver gear.
+	check(NamesKo.item_note(ItemDB.MONEY).contains("은 장비 재료가 아닙니다"), "the money's card: no silver material (%s)" % NamesKo.item_note(ItemDB.MONEY))
+	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
+	for piece: StringName in Building.PIECES:
+		check(NamesKo.item_note(piece).contains("제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
+			"%s's card says the cost outside the light: %s" % [piece, NamesKo.item_note(piece)])
 	check(NamesKo.item_note(&"stone_wall").ends_with("%s: %s" % [GameSettings.action_label(&"demolish"), labels[&"demolish"]])
 		and NamesKo.refusal(Building.WHY_NOT_BUILT).begins_with(labels[&"demolish"]), "the key that takes a piece down")
 	var wood: Crafting.Ingredient = Crafting.Ingredient.new(&"planks", 1)
 	check_eq(NamesKo.ingredient(wood), NamesKo.item(&"planks"), "an ingredient")
 	wood.others = [&"log", &"hide_worn", &"stone_a"]
 	check_eq(NamesKo.ingredient(wood), "널빤지나 통나무나 낡은 가죽이나 돌", "every item that does")
+	# playtest2 dungeon1-4, start-2: the plain stones, short, and the first goal's line says the same words.
+	var stones: Crafting.Ingredient = Crafting.Ingredient.new(&"stone_a", 2)
+	stones.others = [&"stone_b", &"stone_c"]
+	check_eq(NamesKo.ingredient(stones), "돌·조약돌·납작돌", "the plain stones")
+	check(NamesKo.NEXT_STONES.contains(NamesKo.ingredient(stones)), "the first goal names them alike")
 	# Review: words that name a rule follow it (a rule changed without its words fails here): the axe's stones, the dead bag's half.
 	var axe_stones: int = -1
 	for row: Array in Config.BUILD_RECIPES:
@@ -253,7 +296,7 @@ func _check_fits() -> void:
 		var ahead: InfoCard.Content = InfoCard.of_recipe(r, "paladin", no_relic, before)
 		check_eq(ahead.says(NamesKo.SAINT_RELIC_FROM), r.inputs.any(func(i: Crafting.Ingredient) -> bool: return i.item == Config.SAINT_RELIC),
 			"%s before: where the saint's relic comes from" % r.id)
-		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.WIDTH - 2 * InfoCard.PAD).size() == 1, "on one card row")
+		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.row_width()).size() == 1, "on one card row")
 		var ah: int = _card_fits(ahead, "recipe %s before" % r.id)
 		check(InfoCard.MARGIN + ah <= HEAD_Y and not ahead.says(NamesKo.UPGRADE_DONE), "and it ends over the player's head: %d px" % ah)
 	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
@@ -341,6 +384,7 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())
+	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	lines.append_array(prayer)
 	for text: String in lines:
@@ -364,6 +408,8 @@ func _check_prompt_row() -> void:
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
 	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
+	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
+		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
 	var longest: String = ""
 	for id: StringName in ItemDB.ids():
 		for g: int in ItemDB.Grade.size():
@@ -399,7 +445,8 @@ func _card_fits(c: InfoCard.Content, what: String) -> int:
 		for seg: Array in row:
 			var x: int = seg[0]
 			var text: String = seg[1]
-			check(x + UiText.width(text) <= inside, "%s: '%s' fits" % [what, text])
+			# playtest2 dungeon1-4: UiText.draw's rim reaches 1 px past width(): it stays inside too (the frame's padding on the right).
+			check(x + UiText.width(text) + InfoCard.RIM <= inside, "%s: '%s' fits with its rim" % [what, text])
 	return InfoCard.height_of(c, rows.size())
 
 
@@ -419,6 +466,19 @@ func _check_hud() -> void:
 	p.inventory.add(&"log", 5)
 	p.inventory.select(0)
 	check(hud.card_now() == null, "no card while nothing is open")
+	# playtest2 dungeon2-q6: the leader's relic says where its bench is made (the anvil), under the goal (the goal the newest line).
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._watch_relics({}, {Config.BOSS_RELIC: 1})
+	check(hud._note_texts.size() == 2 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and hud._note_texts[1].contains(NamesKo.item(Crafting.ANVIL)), "the leader's relic: the goal, then where its bench is made (%s)" % [
+		hud._note_texts])
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone (the bench stands by then)")
+	hud._note_texts.clear()
+	hud._note_until.clear()
 	hud.set_open(true)
 	hud.hover_at(Vector2(-99, -99))
 	check_eq(hud.card_now().title, NamesKo.item(&"potion_healing", ItemDB.Grade.FINE), "the card tells of the stack in hand")
@@ -569,10 +629,11 @@ func _check_notes(hud: Hud) -> void:
 	check(hud._note_texts.is_empty(), "a relic in a bag seen first is not news: %s" % ", ".join(hud._note_texts))
 	bag.add(Config.BOSS_RELIC, 1)
 	hud._text_key()
-	check(hud._note_texts.size() == 1 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+	check(hud._note_texts.size() == 2 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and hud._note_texts[1] == NamesKo.RELIC_BENCH_HOW[Config.BOSS_RELIC]
 		and hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the leader's relic got: what it is for (%s)" % ", ".join(hud._note_texts))
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "said once")
+	check_eq(hud._note_texts.size(), 2, "said once")
 	# Review: put in a chest and taken back (or picked up from the death bag), it is not news again.
 	var slot: int = -1
 	for i: int in bag.size():
@@ -582,7 +643,7 @@ func _check_notes(hud: Hud) -> void:
 	hud._text_key()
 	bag.add(Config.BOSS_RELIC, 1)
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "a relic taken out and back is said once")
+	check_eq(hud._note_texts.size(), 2, "a relic taken out and back is said once")
 	var fresh: Inventory = Inventory.new()
 	hud.bind(fresh)
 	hud._text_key()
@@ -590,7 +651,7 @@ func _check_notes(hud: Hud) -> void:
 	fresh.add(&"log", 3)
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
-	check_eq(hud._note_texts.size(), 1, "an empty bag's first things (a client's character) are not news")
+	check_eq(hud._note_texts.size(), 2, "an empty bag's first things (a client's character) are not news")
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
 	check_eq(hud._note_texts[0], NamesKo.RELIC_GOT[Config.SAINT_RELIC], "then the saint's relic got is")

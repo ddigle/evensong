@@ -128,7 +128,7 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 		return Farming.harvest_refusal(p.data, p.sim_position, f.cell)
 	if Combat.is_mining_swing(p.data, st.id, f.cell) \
 			and Walls.hardness(p.data, Walls.owner_of(p.data, f.cell)) > Mining.hardness_cap(p.class_id()):
-		return Mining.WHY_TOO_HARD
+		return Mining.too_hard(p.data, Walls.owner_of(p.data, f.cell))  # playtest2 dungeon1-3: iron names the merchant
 	return ""
 
 

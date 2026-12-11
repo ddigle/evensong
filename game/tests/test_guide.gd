@@ -63,6 +63,42 @@ func _check_next_step() -> void:
 	var logs_only: Inventory = Inventory.new()
 	logs_only.add(&"log", bench_need)
 	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
+	_check_tier1_steps()
+	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
+	var names: PackedStringArray = []
+	for id: StringName in Config.STONES:
+		names.append(NamesKo.item(id))
+	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:
+		check(line.contains("·".join(names)), "'%s' names the stones that count (%s)" % [line, "·".join(names)])
+
+
+## playtest2 dungeon1-2: past the workbench the same line leads to the tier-1 raise (the documented path: the anvil from iron, the leader in
+## the dungeon, its relic at the relic bench made at the anvil), each step ending when its state is reached; over at tier 1.
+func _check_tier1_steps() -> void:
+	var progress: WorldProgress = WorldProgress.new()
+	var inv: Inventory = Inventory.new()
+	inv.seen[Crafting.WORKBENCH] = true
+	check(Main.next_step(inv).is_empty(), "no world progress given: over at the bench, as before")
+	var iron_need: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
+	check_eq(iron_need, 2, "the anvil's iron (the recipe's)")
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.next_anvil(0, iron_need)]), "the bench down: the anvil, iron 0")
+	inv.add(&"ore_iron", 1)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_anvil(1, iron_need), "iron counted")
+	check_eq(Main.tier1_stage(inv, progress), Main.Tier1.ANVIL, "the anvil's stage (the surface's)")
+	inv.seen[Crafting.ANVIL] = true
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil seen: the leader")
+	progress.boss_defeated = true
+	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
+	inv.add(Config.BOSS_RELIC, 1)
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH]), "the relic in the bag: the bench at the anvil")
+	inv.seen[&"relic_bench"] = true
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RAISE]), "a relic bench seen: raise the altar")
+	progress.raise_altar()
+	check(Main.next_step(inv, true, progress).is_empty(), "tier 1: over (the second entrance's note leads on)")
+	# A workbench in the bag still says to put it down first.
+	var fresh: WorldProgress = WorldProgress.new()
+	inv.add(Crafting.WORKBENCH, 1)
+	check_eq(Main.next_step(inv, true, fresh)[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
 
 
 ## night-6: the bag's way and distance from the respawn's feet, or the map it lies on.
@@ -87,8 +123,12 @@ func _check_words_fit() -> void:
 		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2])]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
-	# The next step's line at its widest leaves the corners' notes some room on a short note's row.
-	check(UiText.width(NamesKo.NEXT_PLACE_BENCH) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2, "the next step stays in the middle half")
+	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
+	for text: String in [NamesKo.next_step(NamesKo.NEXT_STONES, 10, 10), NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 10, 10),
+			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH,
+			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
+		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
+			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
 
 
 # --- main.tscn ---------------------------------------------------------------------------------------------------------------------
@@ -158,7 +198,21 @@ func _check_next_step_line(main: Main) -> void:
 		if s != null and s.id == Crafting.WORKBENCH:
 			main.player.inventory.remove(i, 1)
 	PM.step_main(main, 1)
-	check(hud.next_step.is_empty() and main._next_done, "put down: over")
+	# playtest2 dungeon1-2: put down, the line goes on to the tier-1 raise (it ended here before).
+	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+		"put down: the anvil next")
+	main.travel(Config.MAP_DUNGEON)
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty(), "in the dungeon: not the anvil's step (the surface's)")
+	main.player.inventory.add(Crafting.ANVIL, 1)
+	PM.step_main(main, 1)
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil made: the leader, in the dungeon too")
+	main.travel(Config.MAP_SURFACE)
+	main.world_progress().altar_tier = 1
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty() and main._next_done, "tier 1: over")
+	main.world_progress().altar_tier = 0
 	clear_notes(main)
 	await await_frames(1)
 
@@ -186,7 +240,10 @@ func _check_recipe_note(main: Main) -> void:
 ## night-7: the down screen's prompt and line say whether anyone could come.
 func _check_down_words(main: Main) -> void:
 	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	main.hud.down_alone = false
 	p.take_hit(Config.PLAYER_HP_MAX * 2)
+	# playtest2 dungeon2-2: from the blow itself (the frame drawn before the next tick's look), not a tick later.
+	check(main.hud.down_alone, "alone: the first frame down says nobody is near")
 	PM.step_main(main, 1)
 	check_eq(p.vitals.life, Vitals.Life.DOWN, "setup: down")
 	check_eq(main.prompt_for(p)[1], NamesKo.DOWN_WAKE, "alone: F held wakes at the altar")
