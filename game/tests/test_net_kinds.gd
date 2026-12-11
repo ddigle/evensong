@@ -599,7 +599,7 @@ func _check_colours() -> void:
 		var order: PackedStringArray = []
 		for msg: Array in sent:
 			order.append(str(msg[1]))
-		check_eq(order, PackedStringArray(["style", "hello"]), "its colours go before its hello")
+		check_eq(order, PackedStringArray(["style", "sign", "hello"]), "its colours (and v21 its name) go before its hello")
 		var style: PackedByteArray = sent[0][2]
 		r.host.on_style(peer, style)
 		sender.free()

@@ -336,6 +336,9 @@ func _check_milestone_fits() -> void:
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())
 	lines.append_array(prayer)
+	var longest: String = "m".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
+	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
+		NamesKo.room_left("", "herbalist")])
 	for text: String in lines:
 		_korean(text, "a milestone note")
 		check(UiText.width(text) <= room, "'%s' (%d px) stays right of the effects' words (%d px of room)" % [text, UiText.width(text), room])

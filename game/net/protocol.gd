@@ -110,6 +110,13 @@ extends RefCounted
 ## Style         client -> host (2-4a, v18, reliable, sent just before its hello by every client, a new character's too): u8 look (the player
 ##               info's). The host keeps it for the hello; missing, malformed or out of range = 0 (the drawn colours), never a refusal. A
 ##               look does not change during a session
+## Sign          client -> host (v21, reliable, sent just before its hello by every client, with its style): u8 length (0..Config.SAVE_NAME_MAX)
+##               + the character's name (SaveStore's rule: a-z 0-9 _ -; 0 = none, a game without --character). The host keeps it for the hello;
+##               one that does not read is no name, never a refusal. A name does not change during a session
+## Roster        host -> clients (v21, reliable): u8 count + per player u8 slot, then its name in the sign's form. Everyone's names each time: to
+##               a joiner just after its welcome, to the others just before its joined (the name is there when the joined comes)
+## Stash         host -> one client (v21, reliable, as it dies): where its death bag fell: u8 map (255 = no bag fell: then 0, 0), u16 x, u16 y
+##               its tile (inside that map). STASH_SIZE 5 B
 ## World chunk   u32 index + at most NET_SNAPSHOT_CHUNK_BYTES of the packed world (net/world_snapshot.gd),
 ##               reliable, before the welcome
 ## Welcome       u16 version, u8 your slot, u8 max players, u32 host tick, u8 bots started,
@@ -301,7 +308,10 @@ extends RefCounted
 ## 20 (2-4c): the corrupted saint in sessions: the boss block and BOSS_ATTACK on both dungeons with the attack as its place in that map's boss's
 ## list (BossSim.attacks_of: a v19 peer would read the saint's as the leader's), the block's warded bit, BOSS_ATTACK's cross count, the event RISE
 ## (23) and the saint's site in the second dungeon's snapshot (the file comment below "Boss, 2-4c"). No new RPC.
-const VERSION: int = 20
+## 21 (session notes): the room's names (the sign client -> host, new RPC `_rpc_sign`; the roster host -> clients, `_rpc_roster`) and where a
+## client's death bag fell, to it (`_rpc_stash`). The new RPCs sort after `_rpc_refused`, so `_rpc_hello` (6) and `_rpc_refused` (13) keep their
+## numbers and a version 20 peer on either side hears `refused: version`. No message changed.
+const VERSION: int = 21
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -352,6 +362,9 @@ const INFO_SIZE: int = 19
 ## 2-4a: where a player info's state starts (after the class and the look), and the style message.
 const INFO_STATE_AT: int = 2
 const STYLE_SIZE: int = 1
+## v21: the stash message's size, and its map byte when no bag fell.
+const STASH_SIZE: int = 5
+const STASH_NONE: int = 255
 const VITALS_SIZE: int = 16
 const VITALS_FLAG: int = 0x80
 ## M6b: the effects block after the vitals block (its flag: bit 7 of the vitals block's life byte).
@@ -1593,6 +1606,129 @@ static func encode_style(look: int) -> PackedByteArray:
 ## The look of a style message (0, the drawn colours, when it does not read: never a refusal).
 static func decode_style(bytes: PackedByteArray) -> int:
 	return bytes[0] if bytes.size() == STYLE_SIZE and valid_look(bytes[0]) else 0
+
+
+# --- the room's names, the death bag (v21) ----------------------------------------------------------------------------------------
+
+## A character's name as the wire carries it (SaveStore's rule: a-z 0-9 _ -, at most Config.SAVE_NAME_MAX; "" = none): u8 length + the bytes.
+static func _append_name(out: PackedByteArray, name: String) -> void:
+	var n: String = name if valid_name(name) else ""
+	out.append(n.length())
+	out.append_array(n.to_ascii_buffer())
+
+
+## A name the wire may carry: empty (none) or a save's name as SaveStore writes it (lowercase).
+static func valid_name(name: String) -> bool:
+	return name.is_empty() or (SaveStore.name_refusal(name).is_empty() and name == name.to_lower())
+
+
+## [name, bytes read] of a name at `at` (["", -1] when it does not read).
+static func _read_name(bytes: PackedByteArray, at: int) -> Array:
+	if at >= bytes.size():
+		return ["", -1]
+	var n: int = bytes[at]
+	if n > Config.SAVE_NAME_MAX or at + 1 + n > bytes.size():
+		return ["", -1]
+	for b: int in bytes.slice(at + 1, at + 1 + n):
+		if b < 0x20 or b > 0x7E:
+			return ["", -1]
+	var name: String = bytes.slice(at + 1, at + 1 + n).get_string_from_ascii()
+	if not valid_name(name):
+		return ["", -1]
+	return [name, 1 + n]
+
+
+## The sign message: a joiner's character name, just before its hello.
+static func encode_sign(name: String) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	_append_name(out, name)
+	return out
+
+
+## The name of a sign message ("" when it does not read, or none: never a refusal).
+static func decode_sign(bytes: PackedByteArray) -> String:
+	var r: Array = _read_name(bytes, 0)
+	var used: int = r[1]
+	return r[0] if used == bytes.size() else ""
+
+
+## The roster message: every player's name by slot ("" = none).
+static func encode_roster(names: Dictionary[int, String]) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	var slots: Array[int] = []
+	slots.assign(names.keys())
+	slots.sort()
+	out.append(slots.size())
+	for slot: int in slots:
+		out.append(slot)
+		_append_name(out, names[slot])
+	return out
+
+
+class RosterMsg:
+	extends RefCounted
+	var ok: bool = false
+	var names: Dictionary[int, String] = {}
+
+
+## Every slot in range (Config.MAX_PLAYERS), once, every name readable, no byte left over.
+static func decode_roster(bytes: PackedByteArray) -> RosterMsg:
+	var m: RosterMsg = RosterMsg.new()
+	if bytes.is_empty() or bytes[0] > Config.MAX_PLAYERS:
+		return m
+	var at: int = 1
+	for i: int in bytes[0]:
+		if at >= bytes.size():
+			return m
+		var slot: int = bytes[at]
+		if slot >= Config.MAX_PLAYERS or m.names.has(slot):
+			return m
+		var r: Array = _read_name(bytes, at + 1)
+		var used: int = r[1]
+		if used < 0:
+			return m
+		m.names[slot] = r[0]
+		at += 1 + used
+	m.ok = at == bytes.size()
+	return m
+
+
+## The stash message: where its owner's death bag fell (map -1 = none fell).
+static func encode_stash(map: int, cell: Vector2i) -> PackedByteArray:
+	var out: PackedByteArray = PackedByteArray()
+	out.resize(STASH_SIZE)
+	out[0] = STASH_NONE if map < 0 else map
+	out.encode_u16(1, maxi(cell.x, 0) if map >= 0 else 0)
+	out.encode_u16(3, maxi(cell.y, 0) if map >= 0 else 0)
+	return out
+
+
+class StashMsg:
+	extends RefCounted
+	var ok: bool = false
+	var map: int = -1
+	var cell: Vector2i = Vector2i.ZERO
+
+
+## The map a valid one (or none), the tile inside that map's size.
+static func decode_stash(bytes: PackedByteArray) -> StashMsg:
+	var m: StashMsg = StashMsg.new()
+	if bytes.size() != STASH_SIZE:
+		return m
+	var map: int = bytes[0]
+	var cell: Vector2i = Vector2i(bytes.decode_u16(1), bytes.decode_u16(3))
+	if map == STASH_NONE:
+		m.ok = cell == Vector2i.ZERO
+		return m
+	if map >= Config.MAP_COUNT:
+		return m
+	var size: Vector2i = Config.MAP_SIZE if map == Config.MAP_SURFACE else DungeonGen.size_of(map)
+	if cell.x >= size.x or cell.y >= size.y:
+		return m
+	m.map = map
+	m.cell = cell
+	m.ok = true
+	return m
 
 
 # --- hello / refused -------------------------------------------------------------------------

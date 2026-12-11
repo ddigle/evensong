@@ -18,6 +18,8 @@ func run() -> Array[String]:
 	_check_entrance2(main)
 	_check_boss(main)
 	_check_daylight(main)
+	_check_room(main, p)
+	_check_bag(main, p)
 	main.net.client = null
 	main.net.role = role
 	_check_clock_hold()
@@ -121,6 +123,58 @@ func _check_daylight(main: Main) -> void:
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
 	main.net.client.hour = null
 
+
+## together-7 (v21, NetSession.room_changed): who came in or left is said, by name or else by class; the pause menu lists the room.
+func _check_room(main: Main, p: Player) -> void:
+	_clear_notes(main)
+	main._on_room_changed(true, "bob", "archer")
+	main._on_room_changed(false, "", "cleric")
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.room_left("", "cleric"), NamesKo.room_joined("bob", "archer")]),
+		"in, then out (the newest on top)")
+	check_eq(NamesKo.room_left("", "cleric"), "성직자 님이 나갔습니다", "no name: the class says who")
+	var me: NetMember = NetMember.new()
+	me.slot = 0
+	me.player = p
+	me.class_id = p.class_id()
+	main.net.members = {0: me}
+	main.net.local = me
+	main.net.names = {0: "fern"}
+	main.pause_menu.open()
+	check(main.pause_menu._room.visible and main.pause_menu._room.text.contains(NamesKo.room_line("fern", p.class_id(), true)),
+		"the pause menu lists the room ('%s')" % main.pause_menu._room.text)
+	main.pause_menu.close()
+	main.net.members = {}
+	main.net.local = null
+	main.net.names = {}
+	main.pause_menu.open()
+	check(not main.pause_menu._room.visible, "nobody known: no list")
+	main.pause_menu.close()
+	_clear_notes(main)
+
+
+## night-6 (v21, NetSession.death_bag): the host says where the local player's bag fell: the dead screen's line, then the respawn's note.
+func _check_bag(main: Main, p: Player) -> void:
+	var cell: Vector2i = main.world.data.altar_rect.position + Vector2i(-20, 3)
+	_session_tick(main)
+	main._on_death_bag(Config.MAP_SURFACE, cell)
+	check(main.hud.dead_bag, "the dead screen says a bag fell")
+	p.vitals.life = Vitals.Life.DEAD
+	_session_tick(main)
+	_clear_notes(main)
+	p.vitals.life = Vitals.Life.ALIVE
+	_session_tick(main)
+	check(not main.hud.dead_bag and main.hud._note_texts.has(Main.bag_words(p.sim_position, Config.MAP_SURFACE, cell)),
+		"up again: where it lies (%s)" % [main.hud._note_texts])
+	_session_tick(main, 2)
+	check_eq(main.hud._note_texts.size(), 1, "once")
+	main._on_death_bag(-1, Vector2i.ZERO)
+	check(not main.hud.dead_bag, "no bag fell: no line")
+	p.vitals.life = Vitals.Life.DEAD
+	_session_tick(main)
+	_clear_notes(main)
+	p.vitals.life = Vitals.Life.ALIVE
+	_session_tick(main)
+	check(main.hud._note_texts.is_empty(), "and nothing at the respawn")
 
 ## Review finding (confirmed): a client's surface clock runs from host_now(), the newest host tick heard plus its own ticks since; a state batch
 ## that comes late (heard after the client ran past its tick) pulls it back a tick or two, so near the dusk the phase went day, dusk, day, dusk

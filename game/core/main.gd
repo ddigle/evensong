@@ -367,6 +367,8 @@ func _ready() -> void:
 		net.bot_collection.connect(toggle_collection)  # M11c: a bot's K
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
+		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
 			# M13b: the host's saved world (a client's --world is a flag error: the world is the host's).
@@ -557,6 +559,7 @@ func _physics_process(delta: float) -> void:
 			_show_daylight()  # 2-4a: the session's hour (a client's: from the host's first world message on)
 		_say_shut_out()  # 2-3
 		_note_lifted()  # playtest start-3: the host lifts the altar
+		_watch_respawn()  # playtest night-6: the respawn says where the bag lies
 		_tick_session_saves()  # M13b: the host's world age and autosave; a client's character from the host's first inventory on
 		return
 	if bot != null:
@@ -3896,6 +3899,39 @@ func pick_up_altar(p: Player) -> void:
 
 
 var _carry_seen: bool = false
+var _life_seen: int = Vitals.Life.ALIVE
+
+
+## Playtest together-7 (v21, NetSession.room_changed): a player came into the room or left it: said to everyone there (its name, else its
+## class), and the pause menu's list follows if it is open.
+func _on_room_changed(joined: bool, name: String, class_id: String) -> void:
+	print("EVENSONG_ROOM %s name=%s class=%s" % ["joined" if joined else "left", name, class_id])
+	if hud != null:
+		hud.note(NamesKo.room_joined(name, class_id) if joined else NamesKo.room_left(name, class_id))
+	if pause_menu != null and pause_menu.is_open():
+		pause_menu.refresh_room()
+
+
+## Playtest night-6 in a session (v21, NetSession.death_bag): the local player died and its bag fell on map `map` at `cell` (map -1: none fell),
+## the host's word (offline: _on_died). The dead screen's line until the respawn, which says where it lies (_watch_respawn).
+func _on_death_bag(map: int, cell: Vector2i) -> void:
+	_bag_map = map
+	_bag_cell = cell
+	if hud != null:
+		hud.dead_bag = map >= 0
+	print("EVENSONG_DEATH bag told map=%d at=%d,%d" % [map, cell.x, cell.y])
+
+
+## Playtest night-6 in a session: the local player up again after its death (the host respawned it; offline: _on_respawn_due) says where the
+## bag lies, once.
+func _watch_respawn() -> void:
+	var life: int = player.vitals.life
+	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
+		hud.dead_bag = false
+		if _bag_map >= 0:
+			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
+		_bag_map = -1
+	_life_seen = life
 
 
 ## playtest (start-3) in a session: the host lifts the altar (net/), so the local player's carrying flag turning on (the host's own player's, a

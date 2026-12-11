@@ -34,7 +34,7 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
 ## Only these may be called by clients; everything else only by the host (authority).
-const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style"]
+const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style", "_rpc_sign"]
 const UNRELIABLE: PackedStringArray = ["_rpc_input", "_rpc_state", "_rpc_enemies", "_rpc_wild"]
 
 
@@ -1016,6 +1016,9 @@ func _check_garbage() -> void:
 		NetProtocol.decode_hello(bytes)
 		NetProtocol.decode_refusal(bytes)
 		NetProtocol.decode_inventory(bytes)
+		NetProtocol.decode_sign(bytes)  # v21
+		NetProtocol.decode_roster(bytes)
+		NetProtocol.decode_stash(bytes)
 		EditLog.decode_one(bytes)
 		if WorldSnapshot.decode_raw(bytes) != null:
 			worlds += 1

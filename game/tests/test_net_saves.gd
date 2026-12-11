@@ -62,10 +62,12 @@ func _join_as_client(r: Rig, peer: int, class_id: String, character: CharacterSa
 			r.host.on_sheet(peer, payload)
 		elif kind == "style":
 			r.host.on_style(peer, payload)  # 2-4a
+		elif kind == "sign":
+			r.host.on_sign(peer, payload)  # v21
 		elif kind == "hello":
 			r.host.on_hello(peer, payload)
-	check_eq(order, PackedStringArray(["sheet", "style", "hello"] if character != null else ["style", "hello"]),
-		"peer %d: the character and (2-4a) the colours go before the hello (%s)" % [peer, ", ".join(order)])
+	check_eq(order, PackedStringArray(["sheet", "style", "sign", "hello"] if character != null else ["style", "sign", "hello"]),
+		"peer %d: the character, (2-4a) the colours and (v21) the name go before the hello (%s)" % [peer, ", ".join(order)])
 	for msg2: Array in r.s.take_for(peer):
 		if str(msg2[1]) == "refused":
 			var refusal: PackedByteArray = msg2[2]
