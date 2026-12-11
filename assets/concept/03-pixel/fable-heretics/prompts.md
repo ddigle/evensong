@@ -3,7 +3,7 @@
 gameplay-design §9, concept-art-brief §5.6 "○ 이단 5종". 위협 쪽 색은 재·뼈·핏빛 빨강, 이단의 불은 악마 주황, 외곽선은 따뜻한 갈흑(#19100f).
 몸 크기는 몸(fable-surface body, PixelLab fe8931d5-72c3-4e57-b018-056e8cc1c8b9)에 맞춘다. 레퍼런스는 그 몸의 south 회전과 북극성 팔레트만.
 
-- 도구: PixelLab MCP. 생성 151회(버린 것 28회 포함). 잔액 약 1390 → 1183(2026-12-08, 다른 에이전트와 같은 잔액). 다운로드 URL은 적지 않는다(id로 다시 받는다)
+- 도구: PixelLab MCP. 생성 158회(버린 것 32회 포함, 2026-12-11 애니메이션 손질 7회 포함). 잔액 약 1390 → 1183(2026-12-08, 다른 에이전트와 같은 잔액). 다운로드 URL은 적지 않는다(id로 다시 받는다)
 - 다시 받기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-heretics/src/fetch.py <종류> <character id>` (캐릭터 ZIP을 `src/<종류>/`에)
 - 다시 만들기: `uv run -q --python 3.13 assets/concept/03-pixel/fable-heretics/src/build.py all --copy` → Godot `--import`. v3 동작의 시작 그림은 `build.py start <종류>`
 - 결과: 시트 `heretic_<종류>_f01_<동작>.png`(+ `_elite`, 화염병은 `_emissive`), 효과 `fx_<이름>_f01.png`, 목록 `heretics_f01.json`,
@@ -46,6 +46,8 @@ with no weapon, dark grey foot wrappings, thick dark brown outline, chunky flat 
 | firebomb | throw | v3 64칸 8장 | S 1c4f863f-e15c-4694-9097-d49daf7b8d2e, E fae9d863-13c4-44b2-9ddc-0bded25579fd, N 6a3025c3-4701-4f94-bfb9-ba5d5a4d8d51 | 3 |
 | flagellant | windup / charge | template crouching / running-6-frames | 7f12e8d3-4034-4ea9-8bed-78795a753297 / f778db53-90b9-4792-8cd3-f13fd17dc9ab | 3+3 |
 | priest | cast | v3 64칸 6장 | S cfd70b1a-ebf2-43eb-a6e4-6a32003ad98a, E 9e011d95-6e89-4b3d-acbe-c3dbd9094061, N a6c839ba-a2c3-452c-92bf-af5e445ac2b9 | 3 |
+| knife | attack N 예고 1·2열 (rise, 2026-12-11) | v3 64칸 4장, 시작 = start64, 끝 = 겨누는 칸(3열) | 537c2956-187f-448b-a5bf-327316cdfb71 (`rise`, N만 씀) | 1 |
+| priest | cast S·N 다시 (cast2, 2026-12-11) | v3 64칸 6장, 시작·끝 = start64 | 15ff8c85-8c0f-4ef6-987d-c0bf7ec40528 (job S b9ed9913-9c5b-4015-af0f-bf29e93d7dc2, N 37dfcbd0-aae6-441c-92ad-0823bc6a9c5e) | 2 |
 
 v3 프롬프트(방향마다 "facing the viewer / seen from the side facing right the whole time / seen from behind the whole time"로 시작하고
 "exactly one …, no motion trails, no effects; same size, clothes and colours throughout"로 끝남):
@@ -53,9 +55,11 @@ v3 프롬프트(방향마다 "facing the viewer / seen from the side facing righ
 - crossbow: "raises the small wooden crossbow in both hands up to the face / shoulder and aims it …, holds the aim perfectly still for several frames, then shoots: the crossbow jerks up a little with the recoil, then lowers it …". N 다시 뽑기: "… the crossbow is small, no wider than the shoulders, mostly hidden in front of the body …"
 - firebomb: "draws the burning flask back over the shoulder, swings the arm over the head and lobs the flask forward so it leaves the hand, the hand stays empty for a moment, then pulls a new burning flask from the belt …"
 - priest: "raises the censer staff high in one hand so the small hanging censer swings out once, holds it up for a moment as if blessing an ally, then lowers the staff …"
+- knife rise(N): "seen from behind the whole time: draws exactly one small sickle-shaped dagger from its belt (the curved grey blade is short, about as long as the head is wide) and lifts it steadily up beside the hood, ready to strike …"
+- priest cast2(S·N): "… lifts the one censer staff it holds in its right hand straight up high above the hood (the long staff stays whole and in that same hand, its shaft always joining the hand to the small hanging censer at its top), the censer glows gold for a moment at the top as if blessing an ally, then lowers the staff back to its side; exactly one staff, no motion trails, no loose sparks …"
 
 버림: knife attack 첫 판(3회, 72f935ec-81d2-4d22-a84f-d1c2834358d9 / bee22c76-f8eb-466d-b600-596865eae85e / fa669342-4643-42ea-b595-fa6e95eb7770, 몸만 한 군도와 휘두름 호),
-crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭의 석궁을 머리 위에), firebomb throw-object 템플릿(3회, 2e434588-a4b2-4bf1-8289-fd3460840111, S는 바닥에 엎드리고 N은 던지지 않음).
+crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭의 석궁을 머리 위에), knife rise S·E(3회: 537c2956 묶음의 S job 487b2f01-eb04-4cbe-944d-9d1b2dfda7f3 · E job e401a1c8-ed78-4b3d-8a7f-27c41e57c163, S 다시 7147ff60-bd7c-4932-8518-c437a9996626 `rise2_s`: 장대 낫·곡괭이 같은 칼, 휘두름 호, 머리 위에 뜬 칼. 겨누는 칸과 다른 무기라 1·2열에서 무기가 바뀌어 보였다. 원본은 지움), crossbow attack S 다시(1회, attack3_s, group 9893bf3d-9b60-4c95-9986-aebfb52a6943 / job 302d9d81-215b-40a1-87c2-fc7cff2bf7f0, "… lifts the small dark brown wooden crossbow … pointing straight at the viewer …, then shoots: the crossbow and both arms kick up 2 pixels with the recoil …": 갈색 석궁이 어두운 몸에 묻혀 1배에서 안 보이고 쏘는 두 장에서 석궁이 머리 위로 사라짐. 지금의 뼈색 대각선 + 시위 호가 더 잘 읽혀 그대로 둠), firebomb throw-object 템플릿(3회, 2e434588-a4b2-4bf1-8289-fd3460840111, S는 바닥에 엎드리고 N은 던지지 않음).
 
 ## 3. 스크립트 손질 (build.py, 생성 없음)
 
@@ -65,6 +69,7 @@ crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭�
 - v3 동작: 시작 그림 = 손질한 걷기 첫 장(64칸 (16, 16)), 생성 장을 시작 그림에 맞춰 놓고 머리 고정, 몸에서 4px 넘게 떨어진 16px 이하 조각(휘두름 점·불꽃 튐) 지움
 - 장 순서(order)로 나쁜 장을 건너뜀: knife S의 장대 낫(2~4장)·E의 곡괭이 같은 장(4~5장), crossbow S의 머리 위로 날아가는 화살(2·5장, 머리 위는 잘라냄)
 - firebomb throw는 머리 고정을 끔: 시작 그림의 머리 띠에 화염병이 같이 있어, 던진 뒤에도 병이 다시 붙음
+- 애니메이션 손질(2026-12-11): knife attack 1~3열이 한 그림이라 칼이 1열에서 툭 튀어나오고 겨누는 동안 그대로였다. S·E의 1·2열은 겨누는 칸에서 몸 밖으로 올라온 팔과 칼(허리 위, 쉬는 그림의 몸 옆으로 뻗은 조각만)을 5px, 2px 내린 그림(`lowered()`, order의 `("lower", 장, px)`)이라 같은 칼이 같은 쪽에서 올라온다. 겨누는 칸의 두건은 쉬는 그림보다 2px 높아 그 가장자리도 몸 밖이지만 내리지 않는다(내리면 남쪽 1열에서 두건 외곽선이 눈을 덮었다, #181 리뷰). N은 rise 묶음(`more`, order의 `("rise", 장)`)으로 어깨에서 칼을 들어 올린다. priest cast S·N은 cast2로: 머리 고정이 지팡이 자루를 지워 꼭대기가 떠 있었으므로 S·N은 머리 고정을 끄고(`lock` 방향별), N은 향로 둘레의 1~2px 불티도 지움(`specks`). E는 그대로(바이트 같음). 칸·열·key는 그대로
 - 색: 북극성 37색 + 위협 색(재·뼈·핏빛·악마 주황·타락 보라)에 맞춤, 합이 110 아래는 외곽선 #19100f. 종류마다 회전에 쓰인 색만
 - 색 바꿈: crossbow 복면 녹빛 #8a4032 → 핏빛 #c8321f. flagellant 눈가리개·채찍 자국 → #c8321f / #8f1a1a(S·E만, N은 녹빛이 머리 살색이라 둠)
 - flagellant stun = hurt의 1·2·3·2칸(반복)
@@ -85,4 +90,4 @@ crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭�
 - flagellant charge에서 채찍이 장마다 나타났다 사라짐(E는 거의 없음). windup E도 채찍 없음
 - firebomb throw N은 반대 손에 병을 계속 든다
 - crossbow·firebomb은 어두워서 재 바닥에서 대비가 약하다. 1배에서 둘은 핏빛 복면 / 큰 머리와 불로 갈리지만, firebomb east는 병이 안 보여 어두운 덩어리에 주황 눈뿐
-- priest cast N 첫 장은 지팡이가 머리 뒤로 숨음
+- (고침 2026-12-11) priest cast N 첫 장은 지팡이가 머리 뒤로 숨음
