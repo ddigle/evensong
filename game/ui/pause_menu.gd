@@ -13,6 +13,8 @@ signal resumed
 
 const LAYER: int = 20
 const NOTE_WIDTH: int = 190
+## Playtest together-7: px between the buttons and the room's list beside them (PROVISIONAL: a word's gap at Galmuri9).
+const ROOM_GAP: int = 12
 
 var main: Main
 var _menu: PanelContainer
@@ -22,6 +24,8 @@ var _title: Label
 var _to_title: Button
 var _resume: Button
 var _note: Label
+## Playtest together-7: who is in the room (a session only).
+var _room: Label
 var _addresses: AddressBox
 ## 2-4: the host's question before it closes the room, and what 방 닫기 does then.
 var _ask: PanelContainer
@@ -57,13 +61,21 @@ func _init(p_main: Main) -> void:
 	_menu = PanelContainer.new()
 	_menu.custom_minimum_size = Vector2(150, 0)
 	holder.add_child(_menu)
+	var row: HBoxContainer = HBoxContainer.new()  # playtest together-7: the buttons, then (in a session) the room's list beside them
+	row.add_theme_constant_override(&"separation", ROOM_GAP)
+	_menu.add_child(row)
 	var box: VBoxContainer = VBoxContainer.new()
-	_menu.add_child(box)
+	row.add_child(box)
 	_title = MenuTheme.label("일시정지", UiText.GOLD)
 	box.add_child(_title)
 	_note = MenuTheme.label("", UiText.INK)
 	_note.visible = false
 	box.add_child(_note)
+	_room = MenuTheme.label("", UiText.INK)
+	_room.name = &"Room"
+	_room.visible = false
+	_room.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(_room)
 	_resume = MenuTheme.button("계속하기", close)
 	_resume.name = &"Resume"
 	box.add_child(_resume)
@@ -155,6 +167,7 @@ func open() -> void:
 	if _leaving_dies():
 		_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
 		_note.visible = true
+	refresh_room()
 	if not main._in_session():
 		get_tree().paused = true
 	elif main.player != null and is_instance_valid(main.player) and not main.player.ui_locked:
@@ -171,6 +184,25 @@ func _leaving_dies() -> bool:
 	if not Config.LEAVE_WHILE_DOWN_DIES or p == null or not is_instance_valid(p) or p.vitals.life != Vitals.Life.DOWN:
 		return false
 	return main._in_session() or not main.world_name.is_empty()
+
+
+## Playtest together-7: who is in the room, one line each in slot order (NamesKo.room_line), as session `s` has them.
+static func room_rows(s: NetSession) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for slot: int in s.slots():
+		var m: NetMember = s.members[slot]
+		var name: String = s.names.get(slot, "")
+		out.append(NamesKo.room_line(name, m.class_id, m == s.local))
+	return out
+
+
+## Playtest together-7: the room's list beside the buttons while in a session (Main calls it again when someone comes or goes while it is open).
+func refresh_room() -> void:
+	var on: bool = main._in_session() and not main.net.members.is_empty()
+	_room.visible = on
+	if on:
+		var rows: PackedStringArray = room_rows(main.net)
+		_room.text = "함께 있는 사람 %d명\n%s" % [rows.size(), "\n".join(rows)]
 
 
 ## 2-4: the host went and the game goes on alone (Main._on_net_ended has made it offline): say so, with the start menu one press away.

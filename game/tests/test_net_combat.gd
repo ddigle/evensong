@@ -115,6 +115,15 @@ class CaptureSession:
 	func send_style(payload: PackedByteArray) -> void:
 		wire.append([1, "style", payload])  # 2-4a: a joiner's colours, before its hello
 
+	func send_sign(payload: PackedByteArray) -> void:
+		wire.append([1, "sign", payload])  # v21: a joiner's name, before its hello
+
+	func send_roster(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "roster", payload])  # v21
+
+	func send_stash(peer: int, payload: PackedByteArray) -> void:
+		wire.append([peer, "stash", payload])  # v21
+
 	func send_done() -> void:
 		wire.append([1, "done", PackedByteArray()])
 
@@ -516,6 +525,10 @@ func _deliver(c: Client, kind: String, payload: PackedByteArray) -> void:
 			c.s.client._apply_wild(payload, kind == "wild_key")  # M11c
 		"tally":
 			c.s.client.on_tally(payload)
+		"roster":
+			c.s.client.on_roster(payload)  # v21
+		"stash":
+			c.s.client.on_stash(payload)  # v21
 
 
 ## The fight spot on the surface.

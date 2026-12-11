@@ -77,6 +77,13 @@ var ears: SfxEars = SfxEars.new()
 var _bars: Dictionary[int, Node2D] = {}
 ## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
 var friend_bars: Dictionary[int, Node2D] = {}
+## perf [2]: the herd's views are synced by the herd's owner after its step (Main.step_creatures, SessionHost._step_creatures), so sync()
+## leaves them alone and the creatures are shown once a tick. A session client leaves it off: its sync() is its mirror's only call.
+var creatures_by_owner: bool = false
+## perf [2]: a sync (or the creatures' sync) skipped while this map is hidden; the next one on the screen forgets what the figures' sounds
+## and hit pauses saw (nothing heard twice or replayed) and draws everything as it is then.
+var _stale: bool = false
+var _creatures_stale: bool = false
 var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
 var _shrine_node_ref: Node2D = null
@@ -230,10 +237,49 @@ func clear() -> void:
 		ground = null
 
 
-## Shows the arena as it is now; `players` = the players on this map (their down bars).
-func sync(players: Array[Player] = []) -> void:
+## perf [2]: this map's figures are not on the screen (a world hidden while the local player is on another map). False when the
+## entities are out of the tree (tests drive views that are not in a tree).
+func hidden() -> bool:
+	return entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree()
+
+
+## perf [2]: whether a sync was skipped while hidden (Main._show_map catches up when the map comes back on the screen).
+func stale() -> bool:
+	return _stale or _creatures_stale
+
+
+## perf [2]: the map is about to be shown (Main._show_map, while it is still hidden): what was skipped is drawn now. Every figure's sound
+## and hit pause only remembers while its map is hidden, so nothing that happened out of sight is heard or replayed.
+func catch_up(players: Array[Player] = []) -> void:
+	if _stale:
+		_unheard(sync.bind(players, true))
+	elif _creatures_stale:
+		_unheard(sync_creatures.bind(true))
+
+
+## perf [2]: calls `f` with this map's figures hidden (their sounds and hit pauses only remember), the entities shown again after.
+func _unheard(f: Callable) -> void:
+	var shown: bool = entities != null and entities.visible and not hidden()
+	if shown:
+		entities.visible = false
+	f.call()
+	if shown:
+		entities.visible = true
+
+
+## Shows the arena as it is now; `players` = the players on this map (their down bars). perf [2]: nothing while the map is hidden (a host's
+## map that only a guest is on, the map just left) unless `force` (catch_up): it is drawn as it is when it is shown again, unheard.
+func sync(players: Array[Player] = [], force: bool = false) -> void:
 	if arena == null:
 		return
+	if not force and hidden():
+		_stale = true
+		_creatures_stale = true
+		return
+	if not force and _stale:
+		catch_up(players)  # shown again without Main._show_map's catch-up (tests)
+		return
+	_stale = false
 	var seen: Dictionary[int, bool] = {}
 	for h: HereticSim in arena.heretics:
 		seen[h.id] = true
@@ -271,7 +317,8 @@ func sync(players: Array[Player] = []) -> void:
 	_sync_ash_shrines()  # 2-3
 	_sync_down_bars(players)
 	_sync_friend_bars(players)  # playtest together-1
-	sync_creatures()  # M11a
+	if not creatures_by_owner or _creatures_stale:
+		sync_creatures(force)  # M11a (perf [2]: the owner's call after the herd's step, or the catch-up)
 	if boss_view != null:
 		boss_view.sync()  # M12a
 	if arena.kinds_on:
@@ -282,10 +329,18 @@ func sync(players: Array[Player] = []) -> void:
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
 
 
-## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too).
-func sync_creatures() -> void:
+## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too). perf [2]: nothing while the map
+## is hidden unless `force` (catch_up).
+func sync_creatures(force: bool = false) -> void:
 	if arena == null or arena.herd == null:
 		return
+	if not force and hidden():
+		_creatures_stale = true
+		return
+	if not force and _creatures_stale:
+		_unheard(sync_creatures.bind(true))
+		return
+	_creatures_stale = false
 	var seen: Dictionary[int, bool] = {}
 	for c: CreatureSim in arena.herd.list:
 		seen[c.id] = true
@@ -295,7 +350,7 @@ func sync_creatures() -> void:
 			node.name = StringName("Creature_%d" % c.id)
 			entities.add_child(node)
 			creatures[c.id] = node
-		node.show_sim(c)
+		node.show_sim(c, creatures_by_owner)
 	for id: int in creatures.keys():
 		if not seen.has(id):
 			_free(creatures[id])

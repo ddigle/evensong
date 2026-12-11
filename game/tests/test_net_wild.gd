@@ -15,6 +15,9 @@ extends "res://tests/test_net_combat.gd"
 ##   - M11 review: the box at the map's edge, a creature back in view before its going was drawn, what a welcome's keyframe holds, the altar
 ##     and creatures on the host's rule, a snare's thrower gone and its slot taken
 
+## perf [10]: its field-by-field check of the client's reused sims.
+const NetKinds = preload("res://tests/test_net_kinds.gd")
+
 const ARCHER: String = "archer"
 const PALADIN: String = "paladin"
 const CLERIC: String = "cleric"
@@ -121,6 +124,8 @@ static func _logged(c: Client, event: String) -> int:
 ## The creatures client `c` draws now, by id.
 func _drawn(r: Rig, c: Client) -> Dictionary[int, CreatureSim]:
 	c.s.client.combat.sample(float(r.s.tick - r.delay), SessionClient.interp_delay_ticks())
+	var reused: String = NetKinds.reuse_wrong(c.s.client.combat)
+	check(reused.is_empty(), "perf [10]: the client's reused creatures are what a new sample gives (%s)" % reused)
 	var out: Dictionary[int, CreatureSim] = {}
 	for s: CreatureSim in c.s.client.combat.arena.herd.list:
 		out[s.id] = s

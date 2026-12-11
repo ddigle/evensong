@@ -28,13 +28,15 @@ const RPC_CHANNELS: Dictionary[String, int] = {
 	"_rpc_tally": NetProtocol.CH_CONTROL,  # M11c: the world's collection
 	"_rpc_sheet": NetProtocol.CH_CONTROL,  # M13b: a joiner's character, before its hello
 	"_rpc_style": NetProtocol.CH_CONTROL,  # 2-4a: a joiner's look, before its hello
+	"_rpc_sign": NetProtocol.CH_CONTROL, "_rpc_roster": NetProtocol.CH_CONTROL,  # v21: a joiner's name, the room's names
+	"_rpc_stash": NetProtocol.CH_CONTROL,  # v21: where a client's death bag fell
 }
 ## M10-fix: the RPCs a version refusal needs, at the numbers every build since v9 gives them (Godot numbers a node's RPCs by their
 ## sorted names): an older or newer client's hello must reach the host's `_rpc_hello` and the host's refusal its `_rpc_refused`, so a
 ## new RPC must sort after "_rpc_refused" (M10b's "_rpc_prayer" sorted before it: a v11 client got no `refused: version`).
 const RPC_STABLE: Dictionary[String, int] = {"_rpc_hello": 6, "_rpc_refused": 13}
 ## Only these may be called by clients; everything else only by the host (authority).
-const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style"]
+const CLIENT_CALLABLE: PackedStringArray = ["_rpc_hello", "_rpc_input", "_rpc_done", "_rpc_sheet", "_rpc_style", "_rpc_sign"]
 const UNRELIABLE: PackedStringArray = ["_rpc_input", "_rpc_state", "_rpc_enemies", "_rpc_wild"]
 
 
@@ -1016,6 +1018,9 @@ func _check_garbage() -> void:
 		NetProtocol.decode_hello(bytes)
 		NetProtocol.decode_refusal(bytes)
 		NetProtocol.decode_inventory(bytes)
+		NetProtocol.decode_sign(bytes)  # v21
+		NetProtocol.decode_roster(bytes)
+		NetProtocol.decode_stash(bytes)
 		EditLog.decode_one(bytes)
 		if WorldSnapshot.decode_raw(bytes) != null:
 			worlds += 1

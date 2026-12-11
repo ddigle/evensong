@@ -644,6 +644,27 @@ func _check_behind_main() -> void:
 			for i: int in 30:
 				main._physics_process(1.0 / 60.0)
 			check(is_equal_approx(oak.modulate.a, alpha), "the game's tick shows him behind the oak: its alpha %.2f at %s, not %.2f" % [oak.modulate.a, feet, alpha])
+		# perf [11]: behind the oak, then down the stairs: the hidden village's pieces come back whole and then wait; the merchant looks south
+		# with no prompt; back up, the fade follows him again.
+		main.player.teleport(Arena.spawn_feet(Vector2i(56, 38)))
+		for i: int in 30:
+			main._physics_process(1.0 / 60.0)
+		if check(main.travel(Config.MAP_DUNGEON), "perf [11]: down the stairs"):
+			for i: int in 30:
+				main._physics_process(1.0 / 60.0)
+			var whole: bool = true
+			for piece: Node2D in main.world.village.standing:
+				whole = whole and piece.modulate.a == 1.0
+			check(whole and main._village_rested, "perf [11]: the hidden village is whole again and rests")
+			var t: Vector2i = Merchant.tile_of(main.world.data)
+			var mv: MerchantView = main.world.fixtures.merchant_at(t) if t != Walls.NO_CELL else null
+			check(mv == null or mv.facing == RigData.Dir.SOUTH and not mv.prompt.visible, "perf [11]: the merchant looks south, no prompt")
+			check(main.travel(Config.MAP_SURFACE), "and up again")
+			main.player.teleport(Arena.spawn_feet(Vector2i(56, 38)))
+			for i: int in 30:
+				main._physics_process(1.0 / 60.0)
+			check(is_equal_approx(oak.modulate.a, VillageView.BEHIND_ALPHA) and not main._village_rested,
+				"perf [11]: back on the surface the oak fades again (%.2f)" % oak.modulate.a)
 	main.queue_free()
 	await await_frames(1)
 	ArtStyle.fable = was

@@ -226,14 +226,20 @@ static func draw_sweep(ci: CanvasItem, b: BossSim, age: int) -> void:
 
 
 ## The volley's lanes filling up outwards, one along each bolt's whole way: to what stops it (a wall, a standing pillar), else its range. Full, the
-## bolts fly.
-static func warn_volley(ci: CanvasItem, fight: BossFight) -> void:
+## bolts fly. perf [4]: `view` (BossFightView) keeps each way's cells for the volley instead of walking them again in every draw.
+static func warn_volley(ci: CanvasItem, fight: BossFight, view: BossFightView = null) -> void:
 	var b: BossSim = fight.sim
 	var from: Vector2 = Combat.body_point(b.pos)
 	var most: float = BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px")
 	var share: float = clampf(float(b.state_ticks) / maxi(BossSim.strike_tick(BossSim.Attack.VOLLEY), 1), 0.0, 1.0)
-	for dir: Vector2 in b.volley_dirs:
-		var reach: float = fight.beam_reach(from, dir, most) if fight.data != null else most
+	var reaches: PackedFloat64Array = view.lane_reaches(from, b.volley_dirs, most) if view != null and fight.data != null else []
+	for i: int in b.volley_dirs.size():
+		var dir: Vector2 = b.volley_dirs[i]
+		var reach: float = most
+		if not reaches.is_empty():
+			reach = reaches[i]
+		elif fight.data != null:
+			reach = fight.beam_reach(from, dir, most)
 		if reach <= LANE_FROM_PX + LANE_HALF_PX:
 			continue
 		var tip: float = LANE_FROM_PX + (reach - LANE_HALF_PX - LANE_FROM_PX) * share

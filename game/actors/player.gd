@@ -1078,8 +1078,12 @@ static func draw_position(from: Vector2, to: Vector2, fraction: float) -> Vector
 func _sync_view() -> void:
 	position = sim_position.round()
 	_sounds()
-	character.direction = facing as RigData.Dir
-	character.walking = walking
+	# perf [16]: Character's direction and walking setters redraw the rig every time (about 5 us each); only a change, or a walk/idle
+	# that is not the one shown, goes through (the same value redraws what is already drawn).
+	if character.direction != facing:
+		character.direction = facing as RigData.Dir
+	if character.walking != walking or character.action < 0 and character.anim != (RigData.Anim.WALK if walking else RigData.Anim.IDLE):
+		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
