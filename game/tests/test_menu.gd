@@ -180,6 +180,13 @@ func _check_title_and_start() -> void:
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
 	check(not t._char_error.text.is_empty(), "and why is shown")
+	# Playtest 12-11 (start-10): Enter on a refused name keeps the field taking keys, and Enter in a new world's name tries it like 만들기.
+	check(t._char_name.keep_editing_on_text_submit and t._world_name.keep_editing_on_text_submit and t._world_seed.keep_editing_on_text_submit,
+		"after Enter the name fields still take keys")
+	t._world_name.text = "Bad World!"
+	t._world_error.text = ""
+	t._world_name.text_submitted.emit(t._world_name.text)
+	check(not t._world_error.text.is_empty(), "Enter in the world's name tries it (refused here, and why is shown)")
 	t._char_name.text = "Anna"
 	t.set_new_class("archer")
 	t.step_color(-1, 2)
@@ -217,7 +224,7 @@ func _check_title_and_start() -> void:
 	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 아처" and str(rows[0][2]) == "true"
 	check(listed, "the menu lists anna · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
-	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 씨앗 7", "and w1 · 씨앗 7: %s" % str(wrows))
+	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 시드 7", "and w1 · 시드 7: %s" % str(wrows))
 	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("anna"))
 	check(saved.ok() and saved.character.hair == 2, "the colours are in anna's file")
 	# A saved character and world: no --class, no colours, no seed (theirs).
@@ -272,6 +279,9 @@ func _check_pause() -> void:
 	main.pause_menu._unhandled_input(esc)
 	check(not main.pause_menu.is_open() and not main.get_tree().paused, "Esc again: it goes on")
 	main.pause_menu.open()
+	var to_title: Button = main.pause_menu.find_child("ToTitle", true, false) as Button
+	to_title.mouse_entered.emit()
+	check(to_title.has_focus(), "the button under the mouse takes the focus: one button lit")
 	(main.pause_menu.find_child("Resume", true, false) as Button).pressed.emit()
 	check(not main.get_tree().paused, "계속하기: it goes on")
 	main.hud.set_open(true)

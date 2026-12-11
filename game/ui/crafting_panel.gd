@@ -10,7 +10,7 @@ extends Node2D
 ## M7a: a row shows every input of its recipe (up to three, 1 px apart; the panel is as wide as its widest row needs, so
 ## the alchemy table's stays 60 px), a repair row shows the worn item and its material -> the item with a full
 ## durability bar (Hud.draw_durability), the hand panel (Crafting.HAND) is headed by the log, and rows beyond what fits
-## the view scroll (the selection stays in view; a 1 px gold notch at the top / bottom edge says more rows are there).
+## the view scroll (the selection stays in view; playtest 12-11: a line under the rows counts those above and below, rows_past).
 ## M11b: an input of several items shows the one the player holds (Crafting.shown_input); a class's recipe shows that class's mark
 ## (the herbalist's pouch, the archer's arrow; both PLACEHOLDERS).
 ## 2-3 text: the station's name in the header and each recipe's after its output (NamesKo.recipe_label; the panel is as wide as the widest,
@@ -44,6 +44,16 @@ const MARK: Array = ["111", "1.1", "111", "111", "111"]   # the herbalist's pouc
 const ARCHER_MARK: Array = [".1.", "111", ".1.", ".1.", "1.1"]   # M11b: the archer's arrow, 3x5
 const MARK_OK: Color = Color8(0xf4, 0xc9, 0x5d)           # §4 faith gold
 const MARK_NO: Color = Color8(0xa3, 0x49, 0x2c)           # rust
+## PROVISIONAL (playtest 12-11, dungeon2-8): the panel is opaque (the world and the skill row no longer show through its rows), it ends
+## SKILL_ROW_GAP px over the skill row's resource bar (it stands over the skill row's columns at 480 px), and rows past its end are told by a
+## line under the last one (MORE_H px): "▲ n" at its left for the rows above, "▼ n" at its right for the rows below.
+const PANEL_FILL: Color = Color(0.180, 0.165, 0.149, 1.0)  # Hud.FILL without its see-through
+const SKILL_ROW_GAP: int = 2
+const MORE_H: int = 12
+const MORE_UP: String = "▲ %d"
+const MORE_DOWN: String = "▼ %d"
+## PROVISIONAL (playtest 12-11, craft-4): px kept right of the widest name, so the selected row's gold frame does not touch it.
+const NAME_PAD_RIGHT: int = 3
 
 var inventory: Inventory
 var class_id: String = ""
@@ -77,6 +87,9 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
 	refresh()
+	selected = first_pick()
+	_keep_in_view()
+	queue_redraw()
 
 
 func close() -> void:
@@ -100,6 +113,22 @@ func refresh() -> void:
 	selected = clampi(selected, 0, maxi(recipes.size() - 1, 0))
 	_keep_in_view()
 	queue_redraw()
+
+
+## Playtest 12-11 (craft-4): the row the panel opens on: the first altar upgrade whose relic is in the bag and that has not raised the altar yet
+## (its tier not passed), else the first row that may be made now, else the first.
+func first_pick() -> int:
+	for i: int in recipes.size():
+		var r: Crafting.Recipe = recipes[i]
+		if not r.is_upgrade() or r.inputs.any(func(ing: Crafting.Ingredient) -> bool: return Crafting.have_input(inventory, ing) < ing.count):
+			continue
+		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface)
+		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
+			return i
+	for i: int in recipes.size():
+		if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty():
+			return i
+	return 0
 
 
 func move_selection(step: int) -> void:
@@ -149,16 +178,30 @@ func card() -> InfoCard.Content:
 	return InfoCard.of_recipe(r, class_id, inventory, progress, surface) if r != null else InfoCard.of_empty_station(station.kind)
 
 
-## M7a: how many rows fit a view of `view` px.
-static func rows_fit(view: Vector2i) -> int:
-	return maxi((view.y - 2 * MARGIN - 2 * PAD - HEADER + ROW_GAP) / (ROW + ROW_GAP), 1)
+## M7a: how many rows fit a view of `view` px. Playtest 12-11 (dungeon2-8): the panel ends SKILL_ROW_GAP over the skill row's resource bar
+## (its frame), and a list of `total` rows that do not all fit keeps MORE_H px under its rows for the line that counts the rest.
+static func rows_fit(view: Vector2i, total: int = 0) -> int:
+	var bottom: int = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, view).position.y - 1 - SKILL_ROW_GAP
+	var room: int = bottom - MARGIN - 2 * PAD - HEADER + ROW_GAP
+	var fit: int = maxi(room / (ROW + ROW_GAP), 1)
+	return maxi((room - MORE_H) / (ROW + ROW_GAP), 1) if total > fit else fit
+
+
+## The rows this panel shows at once (rows_fit for its list).
+func fit() -> int:
+	return rows_fit(_view(), recipes.size())
+
+
+## Playtest 12-11 (dungeon2-8): how many rows are past the view's top (x) and bottom (y).
+func rows_past() -> Vector2i:
+	return Vector2i(first, maxi(recipes.size() - first - fit(), 0))
 
 
 ## The panel's rect in viewport px for a view of `view` px and `rows` rows (at least one row of room; M7a: at most
 ## rows_fit) of `n` inputs.
 static func panel_rect_for(view: Vector2i, rows: int, n: int = 1) -> Rect2i:
-	var shown: int = clampi(rows, 1, rows_fit(view))
-	var h: int = PAD + HEADER + shown * (ROW + ROW_GAP) - ROW_GAP + PAD
+	var shown: int = clampi(rows, 1, rows_fit(view, rows))
+	var h: int = PAD + HEADER + shown * (ROW + ROW_GAP) - ROW_GAP + PAD + (MORE_H if rows > shown else 0)
 	var w: int = width_for(n)
 	return Rect2i(view.x - MARGIN - w, MARGIN, w, h)
 
@@ -166,7 +209,7 @@ static func panel_rect_for(view: Vector2i, rows: int, n: int = 1) -> Rect2i:
 ## 2-3: wide enough for the rows' names and the station's.
 func panel_rect() -> Rect2i:
 	var r: Rect2i = panel_rect_for(_view(), recipes.size(), inputs_max())
-	var w: int = r.size.x + (NAME_GAP + names_width(recipes) if not recipes.is_empty() else 0)
+	var w: int = r.size.x + (NAME_GAP + names_width(recipes) + NAME_PAD_RIGHT if not recipes.is_empty() else 0)
 	if station != null:
 		w = maxi(w, 2 * PAD + Hud.SLOT + 4 + UiText.width(NamesKo.station(station.kind)))
 	return Rect2i(r.end.x - w, r.position.y, w, r.size.y)
@@ -174,7 +217,7 @@ func panel_rect() -> Rect2i:
 
 ## Whether row `i` is in view (M7a: the rows scroll).
 func in_view(i: int) -> bool:
-	return i >= first and i < first + rows_fit(_view()) and i < recipes.size()
+	return i >= first and i < first + fit() and i < recipes.size()
 
 
 ## Row `i`'s rect (its input slot to its mark), where it is drawn (M7a: counted from the first row in view).
@@ -219,12 +262,12 @@ func click_at(point: Vector2) -> int:
 
 
 func _keep_in_view() -> void:
-	var fit: int = rows_fit(_view())
-	first = clampi(first, 0, maxi(recipes.size() - fit, 0))
+	var shown: int = fit()
+	first = clampi(first, 0, maxi(recipes.size() - shown, 0))
 	if selected < first:
 		first = selected
-	elif selected >= first + fit:
-		first = selected - fit + 1
+	elif selected >= first + shown:
+		first = selected - shown + 1
 
 
 func _input(event: InputEvent) -> void:
@@ -253,7 +296,7 @@ func _draw() -> void:
 	if station == null:
 		return
 	var p: Rect2i = panel_rect()
-	draw_rect(Rect2(p), Hud.FILL)
+	draw_rect(Rect2(p), PANEL_FILL)
 	_frame(p, Hud.FRAME_DARK)
 	_frame(p.grow(-1), Hud.FRAME)
 	var icon: Texture2D = ItemIcons.texture_for(Crafting.station_icon(station.kind))  # M6-fix: the station's own
@@ -286,11 +329,14 @@ func _draw() -> void:
 			Color(UiText.DIM, 0.75) if refused else UiText.INK)  # 2-3
 		if i == selected:
 			_frame(row_rect(i).grow(1), Hud.SELECT)
-	# M7a: more rows above / below the view.
-	if first > 0:
-		draw_rect(Rect2(p.position.x + p.size.x / 2 - 2, p.position.y + PAD + HEADER, 4, 1), Hud.SELECT)
-	if first + rows_fit(_view()) < recipes.size():
-		draw_rect(Rect2(p.position.x + p.size.x / 2 - 2, p.end.y - 2, 4, 1), Hud.SELECT)
+	# M7a: more rows above / below the view (playtest 12-11: counted on a line under the rows, at its left / right).
+	var past: Vector2i = rows_past()
+	var line_y: int = p.end.y - PAD - MORE_H + 1
+	if past.x > 0:
+		UiText.draw(self, Vector2i(p.position.x + PAD + 1, line_y), MORE_UP % past.x, UiText.GOLD)
+	if past.y > 0:
+		var down: String = MORE_DOWN % past.y
+		UiText.draw(self, Vector2i(p.end.x - PAD - 1 - UiText.width(down), line_y), down, UiText.GOLD)
 
 
 ## A slot at `o` with `item`, its count and grade dot; M7a: `durability` >= 0 draws its bar (Hud.draw_durability) when less

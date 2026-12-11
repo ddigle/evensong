@@ -15,6 +15,10 @@ var rect: Rect2i = Rect2i()
 var allowed: bool = false
 ## M12a: the light's radius the dots show (the world's altar tier, WorldProgress.radius_px; Main sets it).
 var radius: float = Config.safe_radius_px()
+## playtest (start-3): while the altar is carried in a world with the start village, its home on the plaza (Village.altar_rect_for; Main
+## sets it, an empty rect otherwise): a 1 px gold outline, the way back (the plaza's own spawn slots take it there).
+var home: Rect2i = Rect2i():
+	set = set_home
 
 
 func _init() -> void:
@@ -25,9 +29,17 @@ func _init() -> void:
 	visible = false
 
 
-## Shows footprint `p_rect` (allowed or not); an empty rect hides it.
+func set_home(value: Rect2i) -> void:
+	if home == value:
+		return
+	home = value
+	visible = rect.has_area() or home.has_area()
+	queue_redraw()
+
+
+## Shows footprint `p_rect` (allowed or not); an empty rect hides it (the home's outline stays while there is one).
 func show_at(p_rect: Rect2i, p_allowed: bool) -> void:
-	visible = p_rect.has_area()
+	visible = p_rect.has_area() or home.has_area()
 	if rect == p_rect and allowed == p_allowed:
 		return
 	rect = p_rect
@@ -36,6 +48,9 @@ func show_at(p_rect: Rect2i, p_allowed: bool) -> void:
 
 
 func _draw() -> void:
+	if home.has_area() and home != rect:
+		for h: Vector2i in outline_pixels(home):
+			draw_rect(Rect2(Vector2(h), Vector2.ONE), GOLD)
 	if not rect.has_area():
 		return
 	var c: Color = GOLD if allowed else RED

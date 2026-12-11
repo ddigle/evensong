@@ -37,6 +37,13 @@ const SHRINE_BAR_WIDTH: int = 30
 ## 2-3: a small shrine's bar (IMPL: just over its 32 px picture).
 const ASH_BAR_Y: int = -32
 const ASH_BAR_WIDTH: int = 16
+## Playtest together-1: a hurt friend's HP over its head (another player standing below full; this machine's own player has the HUD's).
+## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the new body's head (its outline right under the effect marks'
+## row, EffectMarks.FABLE_BOTTOM; the cleric's halo top shows under it), in the old set a heretic's place (under the old marks' row).
+const FRIEND_BAR_SIZE: Vector2i = Vector2i(14, 2)
+const FRIEND_BAR_Y_FABLE: int = -23
+const FRIEND_BAR_Y_OLD: int = Heretic.BAR_Y
+const FRIEND_FILL: Color = Color8(0xef, 0xe3, 0xc6)
 
 var arena: Arena
 var entities: Node2D
@@ -68,6 +75,8 @@ var kinds_view: HereticKindsView = null
 ## 2-3: what is heard of this arena (core/sfx_ears.gd).
 var ears: SfxEars = SfxEars.new()
 var _bars: Dictionary[int, Node2D] = {}
+## Playtest together-1: a hurt friend's HP bar by its player's instance id (a child of that player, so it moves with its drawn place).
+var friend_bars: Dictionary[int, Node2D] = {}
 var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
 var _shrine_node_ref: Node2D = null
@@ -183,6 +192,7 @@ func clear() -> void:
 		_free(s)
 	for b: Node2D in _bars.values():
 		_free(b)
+	_drop_friend_bars()  # playtest together-1
 	for f: Node2D in flasks.values():
 		_free(f)
 	for sp: Node2D in splashes.values():
@@ -260,6 +270,7 @@ func sync(players: Array[Player] = []) -> void:
 	_sync_shrine()
 	_sync_ash_shrines()  # 2-3
 	_sync_down_bars(players)
+	_sync_friend_bars(players)  # playtest together-1
 	sync_creatures()  # M11a
 	if boss_view != null:
 		boss_view.sync()  # M12a
@@ -948,6 +959,76 @@ func _draw_down_bar(b: Node2D) -> void:
 	b.draw_rect(Rect2(left, Vector2(DOWN_BAR_WIDTH + 2, 6)), BAR_BACK)
 	b.draw_rect(Rect2(left + Vector2(1, 1), Vector2(ceili(bleed * DOWN_BAR_WIDTH), 2)), BLEED)
 	b.draw_rect(Rect2(left + Vector2(1, 3), Vector2(ceili(revive * DOWN_BAR_WIDTH), 2)), REVIVE)
+
+
+## Playtest together-1: over every other player on this map that stands below full HP, its HP (HpBar, unshaded so it reads at night): the
+## cleric sees whom to heal. From the vitals this machine has of it (a client gets every player's in the state batch). Not over this
+## machine's own player (`controls`: its HUD has its bars), a downed one (its bleed-out bar) or a dead or hidden one.
+func _sync_friend_bars(players: Array[Player]) -> void:
+	var seen: Dictionary[int, bool] = {}
+	for p: Player in players:
+		if not friend_bar_shown(p):
+			continue
+		var key: int = p.get_instance_id()
+		seen[key] = true
+		var raw: Variant = friend_bars.get(key, null)
+		var b: Node2D = null
+		if is_instance_valid(raw):
+			b = raw
+		if b == null:
+			b = Node2D.new()
+			b.name = &"FriendBar"
+			b.material = FixtureView.unshaded_material()
+			b.draw.connect(_draw_friend_bar.bind(b))
+			p.add_child(b)
+			friend_bars[key] = b
+		if b.get_meta(&"hp", -1) != p.vitals.hp:
+			b.set_meta(&"hp", p.vitals.hp)
+			b.queue_redraw()
+	for key: int in friend_bars.keys():
+		if not seen.has(key):
+			_drop_friend_bar(key)
+
+
+func _drop_friend_bars() -> void:
+	for key: int in friend_bars.keys():
+		_drop_friend_bar(key)
+
+
+## Frees friend bar `key` unless its player took it along when freed (a member who left).
+func _drop_friend_bar(key: int) -> void:
+	var raw: Variant = friend_bars[key]
+	if is_instance_valid(raw):
+		var n: Node = raw
+		_free(n)
+	friend_bars.erase(key)
+
+
+## Whether player `p` shows its HP over its head (_sync_friend_bars).
+static func friend_bar_shown(p: Player) -> bool:
+	return is_instance_valid(p) and not p.controls and p.visible and p.vitals.life == Vitals.Life.ALIVE \
+		and p.vitals.hp < Config.PLAYER_HP_MAX
+
+
+## The friend bar's inside top row (px from the feet) in the set drawn now.
+static func friend_bar_y() -> int:
+	return FRIEND_BAR_Y_FABLE if ArtStyle.fable else FRIEND_BAR_Y_OLD
+
+
+## The friend bar's filled width (px) at `hp` (at least 1 px while alive).
+static func friend_fill(hp: int) -> int:
+	return clampi(ceili(float(hp) / Config.PLAYER_HP_MAX * FRIEND_BAR_SIZE.x), 1 if hp > 0 else 0, FRIEND_BAR_SIZE.x)
+
+
+func _draw_friend_bar(b: Node2D) -> void:
+	var hp: int = b.get_meta(&"hp", 0)
+	var fill: int = friend_fill(hp)
+	var left: Vector2 = Vector2(-FRIEND_BAR_SIZE.x / 2 - 1, friend_bar_y() - 1)
+	if ArtStyle.fable:
+		HpBar.paint(b, left, FRIEND_BAR_SIZE, fill, HpBar.ALLY)
+		return
+	b.draw_rect(Rect2(left, Vector2(FRIEND_BAR_SIZE + Vector2i(2, 2))), BAR_BACK)
+	b.draw_rect(Rect2(left + Vector2.ONE, Vector2(fill, FRIEND_BAR_SIZE.y)), FRIEND_FILL)
 
 
 func _free(n: Node) -> void:

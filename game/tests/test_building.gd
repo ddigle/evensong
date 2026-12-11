@@ -1712,6 +1712,11 @@ func _check_main() -> void:
 	check_eq(Walls.kind_at(data, Vector2i(66, 51)), Walls.KIND_STONE, "a click put the wall down")
 	check_eq(p.inventory.count_of(&"stone_wall"), 5, "one piece used (in the light)")
 	check_eq(main.world.builds.verify()["built"], 1, "drawn")
+	# playtest (craft-12): the wall just built is not hidden under the red ghost while the aim stays on it; aimed away the ghost is back.
+	_aim(main, p, Vector2i(66, 51))
+	check(not main.build_ghost.visible, "aimed at the wall just built with a wall in hand: no ghost over it")
+	_aim(main, p, Vector2i(64, 51))
+	check(main.build_ghost.visible, "aimed at the next tile: the ghost again")
 	# The door east of it: F opens and closes it.
 	p.inventory.select(1)
 	p.teleport(on(Vector2i(68, 52)))
@@ -1769,10 +1774,52 @@ func _check_main() -> void:
 	p.inventory.select(4)
 	_aim(main, p, Vector2i(66, 53))
 	check(not main.build_ghost.visible, "a sword selected: no ghost")
+	_check_station_ghost(main, p, data)
 	# The dungeon: the ghost goes with the map.
 	main.travel(Config.MAP_DUNGEON)
 	check(main.build_ghost.get_parent() == main.worlds[Config.MAP_DUNGEON], "the ghost moved to the dungeon")
 	main.travel(Config.MAP_SURFACE)
+
+
+## playtest (craft-2): a station's ghost shows where a click puts it (aimed east of the feet: beside them, away from them, WorldItems.
+## place_rect_from), gold or red as the click is taken or refused, the refused tile marked; the click then puts it there.
+func _check_station_ghost(main: Main, p: Player, data: WorldData) -> void:
+	p.inventory.add(&"workbench", 1)
+	var slot: int = -1
+	for i: int in p.inventory.hotbar_size:
+		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"workbench":
+			slot = i
+	p.inventory.select(slot)
+	var spot: Vector2i = Walls.NO_CELL
+	for y: int in range(56, 72):
+		for x: int in range(70, 90):
+			var c: Vector2i = Vector2i(x, y)
+			if spot == Walls.NO_CELL and Movement.can_stand(data, on(c - Vector2i(1, 0))) \
+					and WorldItems.place_refusal(data, on(c - Vector2i(1, 0)), WorldData.PLACEABLE_WORKBENCH, c, main._other_bodies()).is_empty():
+				spot = c
+	if not check(spot != Walls.NO_CELL, "an open spot for the workbench east of the start village"):
+		return
+	p.teleport(on(spot - Vector2i(1, 0)))
+	var want: Rect2i = Rect2i(spot, Config.WORKBENCH_FOOTPRINT)
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and main.build_ghost.placeable == WorldData.PLACEABLE_WORKBENCH and main.build_ghost.rect == want
+		and main.build_ghost.allowed and main.build_ghost.bad.is_empty(), "the workbench's ghost: beside the feet, away from them, gold (%s)" % [
+		main.build_ghost.rect])
+	var far: Vector2i = want.end - Vector2i.ONE
+	data.set_value(WorldData.Layer.VEGETATION, far, WorldItems.value_of(&"stone_a"))
+	main.world.revision += 1
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and not main.build_ghost.allowed and main.build_ghost.bad == ([far] as Array[Vector2i]),
+		"a stone under its far end: red, that tile marked (%s)" % [main.build_ghost.bad])
+	_click(main, p, spot)
+	check(data.footprints(WorldData.PLACEABLE_WORKBENCH).is_empty() and p.inventory.count_of(&"workbench") == 1, "the click is refused too")
+	data.set_value(WorldData.Layer.VEGETATION, far, 0)
+	main.world.revision += 1
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and main.build_ghost.allowed, "the stone gone: gold again")
+	_click(main, p, spot)
+	check(data.footprints(WorldData.PLACEABLE_WORKBENCH).has(want) and p.inventory.count_of(&"workbench") == 0,
+		"the click puts it where the ghost showed (%s)" % [data.footprints(WorldData.PLACEABLE_WORKBENCH)])
 
 
 # --- a session --------------------------------------------------------------------------------------------

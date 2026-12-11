@@ -81,6 +81,9 @@ var _char_error: Label
 var _world_error: Label
 var _world_title: Label
 var _class_buttons: Dictionary[String, Button] = {}
+## Playtest 12-11: the picked class's two lines (NamesKo.class_info).
+var _class_role: Label
+var _class_only: Label
 var _hair_label: Label
 var _outfit_label: Label
 var _preview: Character
@@ -330,6 +333,7 @@ func _build_new_character() -> Control:
 	_char_name = LineEdit.new()
 	_char_name.placeholder_text = "이름 (영문 소문자·숫자)"
 	_char_name.max_length = Config.SAVE_NAME_MAX
+	_char_name.keep_editing_on_text_submit = true  # playtest 12-11: Enter on a refused name, the next key still goes into the field
 	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
 	left.add_child(_char_name)
 	left.add_child(MenuTheme.label("직업 (바꿀 수 없음)", UiText.DIM))
@@ -341,6 +345,11 @@ func _build_new_character() -> Control:
 		b.toggle_mode = true
 		classes.add_child(b)
 		_class_buttons[id] = b
+	# Playtest 12-11 (start-8): what the picked class does, beside its figure (NamesKo.CLASS_INFO).
+	_class_role = MenuTheme.label("")
+	left.add_child(_class_role)
+	_class_only = MenuTheme.label("", UiText.DIM)
+	left.add_child(_class_only)
 	_hair_label = _chooser(left, "머리색", -1)
 	_outfit_label = _chooser(left, "옷 색", 1)
 	var stage: Control = Control.new()
@@ -383,10 +392,13 @@ func _build_new_world() -> Control:
 	_world_name = LineEdit.new()
 	_world_name.placeholder_text = "이름 (영문 소문자·숫자)"
 	_world_name.max_length = Config.SAVE_NAME_MAX
+	_world_name.keep_editing_on_text_submit = true  # playtest 12-11: like the character's name; Enter tries it like 만들기
+	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
 	box.add_child(_world_name)
 	_world_seed = LineEdit.new()
-	_world_seed.placeholder_text = "씨앗 (비우면 무작위)"
+	_world_seed.placeholder_text = "시드 (비우면 무작위)"
 	_world_seed.max_length = 18
+	_world_seed.keep_editing_on_text_submit = true
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
 	box.add_child(_world_seed)
 	_world_error = MenuTheme.label("", MenuTheme.ERROR_INK)
@@ -484,7 +496,7 @@ func world_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
-		var what: String = "씨앗 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
+		var what: String = "시드 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
 		out.append([n, "%s · %s" % [n, what], s.ok()])
 	return out
 
@@ -624,6 +636,9 @@ func set_new_class(id: String) -> void:
 	new_class = id
 	for k: String in _class_buttons:
 		_class_buttons[k].button_pressed = k == id
+	var info: PackedStringArray = NamesKo.class_info(id)
+	_class_role.text = info[0]
+	_class_only.text = info[1]
 	_preview.class_id = id
 	_show_colors()
 
@@ -669,7 +684,7 @@ func create_world() -> bool:
 	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.world_path(n)))
 	var seed_text: String = _world_seed.text.strip_edges()
 	if why.is_empty() and not seed_text.is_empty() and not seed_text.is_valid_int():
-		why = "씨앗은 숫자로"
+		why = "시드는 숫자로"
 	_world_error.text = why
 	if not why.is_empty():
 		return false

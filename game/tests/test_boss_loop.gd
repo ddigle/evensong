@@ -110,6 +110,7 @@ func _check_loop() -> void:
 		check(hp > f.sim.hp, "pillar %d: it lost HP" % k)
 		check(main.hud.boss_exposed, "pillar %d: the bar shows it exposed" % k)
 	check_eq(f.stat("debris_boss"), 2, "two debris on the boss")
+	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 1, "playtest 12-11: the fight's first pillar says what its fall does, once")
 	check(p.vitals.alive() and p.vitals.hp == Config.PLAYER_HP_MAX, "the miner stepped clear of his debris")
 	# The pick finishes it.
 	p.teleport(f.sim.pos + Vector2(-16, 0))
