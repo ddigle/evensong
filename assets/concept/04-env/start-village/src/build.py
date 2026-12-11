@@ -92,16 +92,16 @@ for key, (lo, up) in LOWER_UPPER.items():
 # ---- art review 2026-12-11 (1): a long straight border repeated one 16 px edge tile, a regular zigzag. Each set's atlas gets two more
 # 4x4 blocks below the PixelLab one (VillageView picks a block per cell by a hash of the cell, view only): in them the four straight edge
 # tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) have their border band moved by EDGE_SHIFTS px across the edge (0 at both seams,
-# steps of 1, so they join any neighbour as before), the second also mirrored along the edge. The pure parts are refilled from the set's
-# pure tiles at the same pixel (the PixelLab sets cut the edge tiles from them, so the texture stays put); the band is every pixel that is
-# not its side's pure tile. The other tiles are the same in every block. Pure black (2 px of the stream edge) becomes the ground outline.
+# steps of 1, and the two lines next to the pure tiles kept, so they join any neighbour as before; a band mirrored along the edge moved
+# the seams up to 4 px and was left out). The pure parts are refilled from the set's pure tiles at the same pixel (the PixelLab sets cut
+# the edge tiles from them, so the texture stays put); the band is every pixel that is not its side's pure tile. The other tiles are the same in every block. Pure black (2 px of the stream edge) becomes the ground outline.
 GROUND_OUTLINE = (0x3F, 0x22, 0x1F)  # brief §0 soft brown outline; the review's choice for the ground (#19100f is the figures')
-EDGE_SHIFTS = [(False, [0, 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0]),  # (mirrored, px across per px along)
-               (True, [0, 0, 0, -1, -1, -1, -2, -2, -2, -1, -1, 0, 0, 0, 0, 0])]
+EDGE_SHIFTS = [[0, 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0],  # px across per px along (+ = toward the bottom / right)
+               [0, 0, 0, -1, -1, -1, -2, -2, -2, -1, -1, 0, 0, 0, 0, 0]]
 
 
-def edge_variant(tile, lower, upper, kind, mirror, shift):
-    """Straight edge tile `tile` ('LLUU', 'UULL', 'ULUL', 'LULU': corners NW NE SW SE) with its band moved and maybe mirrored."""
+def edge_variant(tile, lower, upper, kind, shift):
+    """Straight edge tile `tile` ('LLUU', 'UULL', 'ULUL', 'LULU': corners NW NE SW SE) with its band moved."""
     t, lp, up = tile.load(), lower.load(), upper.load()
     across_y = kind in ("LLUU", "UULL")  # a top/bottom border: the band moves up and down
     def px(a, b):  # (along, across) -> pixel
@@ -118,8 +118,11 @@ def edge_variant(tile, lower, upper, kind, mirror, shift):
     o = out.load()
     for a in range(16):
         for b in range(16):
-            src = px(15 - a if mirror else a, min(15, max(0, b - shift[a])))
             p = px(a, b)
+            if b in (0, 15):  # the lines next to the pure tiles stay as they were
+                o[p] = t[p]
+                continue
+            src = px(a, min(15, max(0, b - shift[a])))
             o[p] = t[src] if side[src] is None else side[src][p]
     return out
 
@@ -138,9 +141,9 @@ def ground_atlas(key):
     atlas = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_SHIFTS))))
     for n in range(1 + len(EDGE_SHIFTS)):
         atlas.paste(sheet, (0, sheet.height * n))
-    for n, (mirror, shift) in enumerate(EDGE_SHIFTS, 1):
+    for n, shift in enumerate(EDGE_SHIFTS, 1):
         for kind in ("LLUU", "UULL", "ULUL", "LULU"):
-            v = edge_variant(cut(kind), cut("LLLL"), cut("UUUU"), kind, mirror, shift)
+            v = edge_variant(cut(kind), cut("LLLL"), cut("UUUU"), kind, shift)
             atlas.paste(v, (at[kind][0], at[kind][1] + sheet.height * n))
     return atlas
 
