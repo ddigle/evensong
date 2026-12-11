@@ -183,7 +183,7 @@ var progress: WorldProgress
 var tier_changes: int = 0
 ## 2-4a: the surface's hour as the last world message had it (null: none came yet).
 var hour: NetProtocol.WorldState = null
-## The hour message the clock last ran from and the clock it showed then (unwrapped: _run_clock's hold).
+## The hour message the clock last ran from (null: none yet) and the clock it showed then (unwrapped: _run_clock's hold).
 var _clock_hour: NetProtocol.WorldState = null
 var _clock_shown: int = 0
 ## 2-4a: the tiles the corruption took since the last tick, and how many in all; the process frame the world was hashed in last for an edit's
@@ -650,13 +650,15 @@ func _show_crept() -> void:
 ## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour. Review (12-11):
 ## host_now() steps back a tick or two when a state batch comes late (heard after this client ran past its tick), which near a phase's edge
 ## showed the phase twice (Main says the evening twice): a step back of at most Config.NET_CLOCK_HOLD_TICKS holds the clock where it was until the
-## host's time passes it. A new hour message (on_tally, a rejoin's first) is taken as it is.
+## host's time passes it. Review (12-12): a new hour message too (the host sends one at each phase's edge, so the late batch's frame can bring
+## it), the step measured round the day (the dawn's end wraps the host's clock to 0); a longer step back is taken, and a pinned clock as it is.
 func _run_clock() -> void:
 	if s.day == null or hour == null:
 		return
 	s.day.pinned = hour.pinned
 	var at: int = hour.clock + (0 if hour.pinned else host_now() - hour.tick)
-	if hour == _clock_hour and at < _clock_shown and _clock_shown - at <= Config.NET_CLOCK_HOLD_TICKS:
+	var back: int = posmod(_clock_shown - at, DayClock.cycle())
+	if _clock_hour != null and not hour.pinned and back > 0 and back <= Config.NET_CLOCK_HOLD_TICKS:
 		at = _clock_shown
 	_clock_hour = hour
 	_clock_shown = at

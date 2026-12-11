@@ -330,6 +330,20 @@ func _check_autosave_and_key() -> void:
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("clock"))
 	check(c.ok() and c.character.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"stone_a" and st.count == 3),
 		"and the character")
+	# perf [13] review (12-12): a save on the tick an autosave started (F9, a progress save) waits for it, then goes over it (the autosave's
+	# file is the backup); the HUD says "saved" once.
+	var auto_at: int = m.world_ticks
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
+	check(m.save_now("autosave") and m._save_task >= 0, "an autosave starts beside the game")
+	m.world_ticks += 1  # the second save's world is told from the autosave's by its age
+	check(m.save_now("key"), "F9 on the same tick")
+	check(m._save_task < 0, "it waited for the autosave first")
+	var keyed: WorldSave.Saved = WorldSave.load_from(_world_file("tick"))
+	var auto_bak: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(_world_file("tick") + ".bak"))
+	check(keyed.ok() and keyed.ticks == auto_at + 1 and auto_bak.ok() and auto_bak.ticks == auto_at,
+		"the file has F9's ticks (%d of %d), the backup the autosave's (%d of %d)" % [keyed.ticks, auto_at + 1, auto_bak.ticks, auto_at])
+	check_eq(m.hud._note_texts.count("저장했습니다"), 1, "said once (%s)" % [m.hud._note_texts])
 	# perf [13]: quitting while an autosave is written: it is finished first, then the quit's save goes over it (the autosave's file is the
 	# backup), whether its files were already in place or not.
 	var at: int = m.world_ticks

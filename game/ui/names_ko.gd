@@ -405,8 +405,6 @@ static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> 
 	return "떨어뜨린 가방 · %s · %s로 되찾습니다" % [where, GameSettings.action_label(&"interact")]
 
 
-## Another player on this map went down (character names are not on the wire: the class).
-## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone).
 ## Playtest together-7 (v21): a player in the room: its character's name, else its class (a game without a named character).
 static func member_name(name: String, class_id: String) -> String:
 	return name if not name.is_empty() else class_name_of(class_id)
@@ -426,6 +424,9 @@ static func room_line(name: String, class_id: String, me: bool) -> String:
 	return line + (" (나)" if me else "")
 
 
+## Another player on this map went down, said by its class (Main reads it from the Player, which has no name; v21's room names are only in
+## the join and leave notes and the pause menu).
+## `can_help`: the local player is up (down or dead itself, only who fell: it cannot go to raise anyone).
 static func friend_down(class_id: String, can_help: bool = true) -> String:
 	if not can_help:
 		return "%s 쓰러짐" % class_name_of(class_id)

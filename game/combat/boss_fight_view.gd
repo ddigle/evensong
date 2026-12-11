@@ -186,6 +186,8 @@ func sync() -> void:
 	VillageView.fade(boss.rig, someone_behind())  # quality 12-11
 	if LeaderArt.on():
 		_sync_bursts()
+		if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
+			bursts.clear()  # review (12-12): CombatView's catch-up of a map coming back: what burst out of sight is not played late
 	var looked: bool = false
 	for i: int in pillar_nodes.size():
 		var p: BossFight.Pillar = fight.pillars[i]

@@ -60,41 +60,59 @@ func _check_entrance2(main: Main) -> void:
 
 ## Playtest 12-11 (dungeon1-2, dungeon1-4, dungeon1-12) in a session: the host drains its boss's events in net/, so the fight this machine
 ## draws (the host's own, a client's mirror: here a mirror) says it as it changes: back home whole after blows landed, the first pillar a miner
-## cracks in a fight; the leader's death from the world's flag (the saint's way, _say_saint_fell).
+## cracks in a fight; the leader's death from the world's flag (the saint's way, _say_saint_fell). Review (12-12): through the session branch
+## (the client's mirror where SessionBots.boss_here finds it: this machine on the dungeon), so the branch's call is what is tested.
 func _check_boss(main: Main) -> void:
 	var data: WorldData = main.worlds[Config.MAP_DUNGEON].data
-	var ma: Arena = Arena.mirror(data)
+	var combat: NetCombat = NetCombat.new()
+	combat.map = Config.MAP_DUNGEON
+	combat.arena = Arena.mirror(data)
+	var ma: Arena = combat.arena
 	ma.boss = BossFight.mirror(ma, main.arenas[Config.MAP_DUNGEON].boss.site(), false)
+	var me: NetMember = NetMember.new()
+	me.slot = 0
+	me.player = main.player
+	me.map_id = Config.MAP_DUNGEON
+	main.net.local = me
+	main.net.client.combat = combat
+	main.current_map = Config.MAP_DUNGEON
 	var f: BossFight = ma.boss
 	var b: BossSim = f.sim
+	check(main.boss_fight() == f, "the mirror is the fight this machine draws")
+	var said: Callable = func() -> int:
+		return main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS) + main.hud._note_texts.count(NamesKo.boss_reset(false))
 	_clear_notes(main)
-	main._watch_boss(f)
+	_session_tick(main)
 	b.state = BossSim.State.CHASE
-	main._watch_boss(f)
+	_session_tick(main)
 	b.state = BossSim.State.RETURN
 	b.state = BossSim.State.SLEEP
-	main._watch_boss(f)
-	check(main.hud._note_texts.is_empty(), "woke and went home whole: nothing said (%s)" % [main.hud._note_texts])
+	_session_tick(main)
+	check_eq(said.call(), 0, "woke and went home whole: nothing said (%s)" % [main.hud._note_texts])
 	b.state = BossSim.State.CHASE
-	main._watch_boss(f)
+	_session_tick(main)
 	b.hp = b.hp_max - 40
-	main._watch_boss(f)
+	_session_tick(main)
 	f.set_pillar_state(0, 1, -1, false)
-	main._watch_boss(f)
+	_session_tick(main)
 	f.set_pillar_state(1, 1, -1, false)
-	main._watch_boss(f)
+	_session_tick(main)
 	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 1, "the first pillar cracked in the fight: said once")
 	b.state = BossSim.State.RETURN
-	main._watch_boss(f)
+	_session_tick(main)
 	b.state = BossSim.State.SLEEP
 	b.hp = b.hp_max
-	main._watch_boss(f)
+	_session_tick(main)
 	check_eq(main.hud._note_texts.count(NamesKo.boss_reset(false)), 1, "back home whole after blows landed: said (%s)" % [main.hud._note_texts])
 	b.state = BossSim.State.CHASE
-	main._watch_boss(f)
+	_session_tick(main)
 	f.set_pillar_state(2, 1, -1, false)
-	main._watch_boss(f)
+	_session_tick(main)
 	check_eq(main.hud._note_texts.count(NamesKo.PILLAR_DEBRIS), 2, "a new fight: its first pillar said again")
+	main.current_map = Config.MAP_SURFACE
+	main.net.client.combat = null
+	main.net.local = null
+	_session_tick(main)
 	_clear_notes(main)
 	main.net.client.tally_msgs = 1
 	main._say_saint_fell()
@@ -198,36 +216,69 @@ func _check_bag(main: Main, p: Player) -> void:
 
 ## Review finding (confirmed): a client's surface clock runs from host_now(), the newest host tick heard plus its own ticks since; a state batch
 ## that comes late (heard after the client ran past its tick) pulls it back a tick or two, so near the dusk the phase went day, dusk, day, dusk
-## and the evening was said twice. SessionClient._run_clock holds it for a small step back (Config.NET_CLOCK_HOLD_TICKS); a new hour message
-## still sets it.
+## and the evening was said twice. SessionClient._run_clock holds it for a small step back (Config.NET_CLOCK_HOLD_TICKS). Review (12-12): the
+## host's hour message at the phase's edge itself, heard in the frame of the late batch, held too (and the morning's, whose clock wraps to 0);
+## a longer step back of a new hour message still sets it.
 func _check_clock_hold() -> void:
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	for edge: int in [dusk, DayClock.cycle()]:
+		var after: int = DayClock.phase_at(edge % DayClock.cycle())
+		for with_hour: bool in [false, true]:
+			var c: SessionClient = _clock_client()
+			var s: NetSession = c.s
+			var w: NetProtocol.WorldState = NetProtocol.WorldState.new()
+			w.tick = 1000
+			w.clock = edge - 1000 + 900  # the edge at host tick 1100 (the dawn's end: the host's clock wraps to 0 there)
+			c.hour = w
+			c._heard(1095)
+			var phases: Array[int] = []
+			var host_ticks: Array[int] = []
+			for i: int in 12:
+				s.tick += 1
+				if i == 6:
+					c._heard(1098)  # a batch the host sent at 1098 comes now, when this client is at 1101 by its own count
+					if with_hour:  # and the host's message of the edge's hour (sent at 1100) in the same frame (on_tally)
+						var at_edge: NetProtocol.WorldState = NetProtocol.WorldState.new()
+						at_edge.tick = 1100
+						at_edge.clock = edge % DayClock.cycle()
+						c.hour = at_edge
+				c._run_clock()
+				host_ticks.append(c.host_now())
+				if phases.is_empty() or phases.back() != s.day.phase():
+					phases.append(s.day.phase())
+			var what: String = "%s%s" % [DayClock.PHASE_NAMES[after], " with its hour message" if with_hour else ""]
+			check(host_ticks[6] < host_ticks[5], "%s: the late batch pulls host_now back (%s)" % [what, host_ticks])
+			check_eq(phases, [DayClock.phase_at(edge - 1), after] as Array[int], "%s: but the clock does not step back across the edge" % what)
+			s.queue_free()
+	var c2: SessionClient = _clock_client()
+	var w2: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	w2.tick = 1000
+	w2.clock = dusk
+	c2.hour = w2
+	c2._heard(1000)
+	c2.s.tick += 10
+	c2._run_clock()
+	var shown: int = c2.s.day.ticks
+	var again: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	again.tick = c2.host_now()
+	again.clock = shown - 30  # the host's own hour (a rejoin's, a correction): taken as it is
+	c2.hour = again
+	c2._run_clock()
+	check_eq(c2.s.day.ticks, shown - 30, "a new hour message still sets it")
+	var pinned: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	pinned.tick = c2.host_now()
+	pinned.clock = shown - 33
+	pinned.pinned = true  # --time on the host: its clock as it is
+	c2.hour = pinned
+	c2._run_clock()
+	check(c2.s.day.ticks == shown - 33 and c2.s.day.pinned, "a pinned one too, a small step back as well")
+	c2.s.queue_free()
+
+
+## A client with nothing on the wire and its session's clock (no ticks of its own: the test steps NetSession.tick).
+func _clock_client() -> SessionClient:
 	var s: NetSession = add_node(NetSession.new()) as NetSession
 	s.set_physics_process(false)
 	s.set_process(false)
 	s.day = DayClock.new()
-	var c: SessionClient = SessionClient.new(s)
-	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
-	var w: NetProtocol.WorldState = NetProtocol.WorldState.new()
-	w.tick = 1000
-	w.clock = dusk - 1000 + 900  # the dusk at host tick 1100
-	c.hour = w
-	c._heard(1095)
-	var phases: Array[int] = []
-	var host_ticks: Array[int] = []
-	for i: int in 12:
-		s.tick += 1
-		if i == 6:
-			c._heard(1098)  # a batch the host sent at 1098 comes now, when this client is at 1101 by its own count
-		c._run_clock()
-		host_ticks.append(c.host_now())
-		if phases.is_empty() or phases.back() != s.day.phase():
-			phases.append(s.day.phase())
-	check(host_ticks[6] < host_ticks[5], "the late batch pulls host_now back (%s)" % [host_ticks])
-	check_eq(phases, [DayClock.Phase.DAY, DayClock.Phase.DUSK] as Array[int], "but the clock does not step back across the dusk")
-	var shown: int = s.day.ticks
-	var again: NetProtocol.WorldState = NetProtocol.WorldState.new()
-	again.tick = c.host_now()
-	again.clock = shown - 30  # the host's own hour (a rejoin's, a correction): taken as it is
-	c.hour = again
-	c._run_clock()
-	check_eq(s.day.ticks, shown - 30, "a new hour message still sets it")
+	return SessionClient.new(s)

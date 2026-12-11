@@ -210,7 +210,9 @@ static func pool_fx(radius: float) -> String:
 
 
 ## R75: the roots' spits (fx "spit", or the old set's PLACEHOLDER blob), and the splash where one ended (not one gone with its emptied map).
+## Review (12-12): none while the figures are hidden (CombatView's catch-up of a map coming back: what ended out of sight is not played late).
 func _sync_spits() -> void:
+	var unseen: bool = entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree()
 	var seen: Dictionary[int, bool] = {}
 	for b: BossFight.Bolt in arena.spits:
 		seen[b.id] = true
@@ -240,7 +242,7 @@ func _sync_spits() -> void:
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
-		if not seen.has(id) and ended.done and not corrupted_fx("spit_hit").is_empty():
+		if not seen.has(id) and ended.done and not unseen and not corrupted_fx("spit_hit").is_empty():
 			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
 			s.position = ended.pos.round()
 			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
@@ -249,7 +251,7 @@ func _sync_spits() -> void:
 	_drop_missing(spits, seen)
 	for s: Node2D in splashes.keys():
 		var frame: Rect2i = HereticArt.fx_once_rect("spit_hit", _clock - splashes[s])
-		if frame.has_area():
+		if frame.has_area() and not unseen:
 			(s.get_node(^"Sprite") as Sprite2D).region_rect = Rect2(frame)
 		else:
 			splashes.erase(s)

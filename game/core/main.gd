@@ -4724,9 +4724,10 @@ func capture_world() -> PackedByteArray:
 ## Writes the open world and the open character as one save (SaveStore.write_together): what moved between the pockets and a chest is in both
 ## files or in neither, so when one of the two cannot be written the other is not either.
 ## perf [13]: `background` (the autosave): the parts are made here as always (the world's bytes at this tick, checked by its reader), then
-## written by a WorkerThreadPool task; _end_save finishes it. A save already under way is waited for first, whatever this one is.
+## written by a WorkerThreadPool task; _end_save finishes it. A save already under way is waited for first, whatever this one is (review 12-12:
+## its lines printed, its note not: this save says its own, so the HUD does not say "saved" twice).
 func _save_files(why: String, world_too: bool, character_too: bool, background: bool = false) -> bool:
-	_join_save()
+	_join_save(false)
 	var job: SaveJob = SaveJob.new()
 	job.t0 = Time.get_ticks_usec()
 	job.why = why

@@ -394,6 +394,12 @@ func _check_ends() -> void:
 	v.sync()
 	check_eq(v.bursts.size(), BossSim.attack_int(BossSim.Attack.VOLLEY, "bolts"), "he dies: his bolts are gone")
 	check(v.bursts.all(func(b: BossFightView.Burst) -> bool: return b.out), "and only go out")
+	# Review (12-12): his figures hidden (the local player left the map; CombatView's catch-up syncs it so before it shows again): what burst
+	# meanwhile does not play on the return.
+	entities.visible = false
+	v.sync()
+	check(v.bursts.is_empty(), "out of sight: the bursts are dropped")
+	entities.visible = true
 	# the mirror: two bolts, one stopped by a player, one by his death
 	var net: NetBoss = NetBoss.new(a.boss)
 	v.bursts.clear()
