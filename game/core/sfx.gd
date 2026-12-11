@@ -42,6 +42,11 @@ const BUS_CEILING_DB: float = -0.5
 ## IMPL: a 2D player splits its sound between the ears (measured: 6.0 dB less in the middle of the view than the same sound played flat).
 ## A place in the world gets that back, so an event is as loud as its table row in the middle and quieter only with distance.
 const MIDDLE_DB: float = 6.0
+## IMPL (soak-1211): when the game leaves (quit, back to the start menu) with sounds still playing, they are stopped and the audio thread gets
+## this long to let their playbacks go; without it the engine prints "N resources still in use at exit" and leaks them on the console (after
+## it closed --log-file, so no test log sees it; tests/fixtures/sfx_exit.gd: about one quit in two, test_sfx reads the child's console).
+## Measured: 30 ms was enough in every try on this desktop; twice that for a slower machine.
+const EXIT_SETTLE_MS: int = 60
 
 ## One player and what it plays.
 class Voice:
@@ -126,11 +131,30 @@ func _enter_tree() -> void:
 func _exit_tree() -> void:
 	if _live == self:
 		_live = null
+	_settle_voices()
 	if not played.is_empty():
 		var parts: PackedStringArray = []
 		for ev: StringName in played:
 			parts.append("%s=%d" % [ev, played[ev]])
 		print("EVENSONG_SFX played %s (left out %d)" % [" ".join(parts), left_out])
+
+
+## Stops every voice (not only the ones `playing` says: stopping those alone still left a playback at about one exit in four) and, when one
+## was sounding, waits EXIT_SETTLE_MS (the audio thread lets the stopped playbacks go). Whether it waited. A voice is busy by the clock its
+## sound was timed with (`clock_ms` when it runs, as `play` times it).
+func _settle_voices() -> bool:
+	var now: int = clock_ms if clock_ms >= 0 else Time.get_ticks_msec()
+	var sounding: bool = false
+	for v: Voice in _voices + _ui:
+		if v.world != null:
+			sounding = sounding or v.world.playing or v.busy(now)
+			v.world.stop()
+		if v.flat != null:
+			sounding = sounding or v.flat.playing or v.busy(now)
+			v.flat.stop()
+	if sounding:
+		OS.delay_msec(EXIT_SETTLE_MS)
+	return sounding
 
 
 func _process(delta: float) -> void:

@@ -151,6 +151,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --fable-art --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
+"$GODOT" --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=surface --soak-minutes=180 --bot=wait:1 --class=paladin --world=Soak --character=Soak --save-dir=<폴더>   # 소크: 실제 게임을 몇 시간(게임 시간, 약 13배 빠르게), 1분마다 객체·노드·메모리·프레임 시간 한 줄(`EVENSONG_SOAK sample`). `--soak=dungeon`은 채굴·보스·세 지도 오가기. `--soak=session`은 `--fixed-fps` 없이 실제 시간으로 `--host=<포트>`·`--join=127.0.0.1:<포트>`와 함께(네트워크 테스트처럼 다른 무거운 실행과 겹치지 않게)
 ```
 
 - 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
@@ -279,7 +280,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구, 봇(`boss2_bot.gd`), 몇 시간 돌리는 소크(`soak.gd`) |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
