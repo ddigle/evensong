@@ -935,7 +935,7 @@ static func _check_collection(r: Report) -> void:
 
 
 ## 2-3 (R77): the corrupted saint of seed 1 in the second dungeon: its room and pillars, asleep, a scatter that leaves pools, half damage on one
-## and whole off it, the kill: its relic, its flag (not the leader's), its pools gone; nothing for a session's arena.
+## and whole off it, the kill: its relic, its flag (not the leader's), its pools gone; 2-4c: a session's arena (logging) gets the same saint.
 static func _check_saint(r: Report) -> void:
 	var d: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	d.progress = WorldProgress.new()
@@ -944,9 +944,9 @@ static func _check_saint(r: Report) -> void:
 	a.spawning = false
 	a.kinds_on = true
 	a.logging = true
-	var none: BossFight = BossFight.new()
-	none.setup_saint(a, Config.DEFAULT_SEED)
-	r.expect(none.sim == null, "R77: a session's arena gets no saint")
+	var hosted: BossFight = BossFight.new()
+	hosted.setup_for(a, Config.MAP_DUNGEON2, Config.DEFAULT_SEED)
+	r.expect(hosted.saint() and hosted.sim != null and d.boss_fight == hosted, "2-4c: a session's arena gets the saint, on its map's data")
 	a.logging = false
 	a.boss = BossFight.new()
 	a.boss.setup_saint(a, Config.DEFAULT_SEED)
@@ -954,7 +954,8 @@ static func _check_saint(r: Report) -> void:
 	if not r.expect(f.sim != null and f.pillars.size() >= roundi(Config.BOSS_PILLARS["min_count"]), "R77: the saint and its pillars on seed 1"):
 		return
 	r.expect_eq(f.room.room, DungeonGen.boss2_room(Config.DEFAULT_SEED), "R77: in the kept room")
-	r.expect(d.boss_fight == null and d.content_hash() == DungeonGen.GOLDEN_HASH2, "R77: nothing of it in the map's data")
+	r.expect(hosted.site().describe() == f.site().describe(), "2-4c: the session's saint has the same room, home and pillars")
+	r.expect(d.content_hash() == DungeonGen.GOLDEN_HASH2, "R77: nothing of it in the map's tiles")
 	var p: Player = Player.new()
 	p.setup(d, "paladin", f.sim.home + Vector2(0, 20))
 	var players: Array[Player] = [p]

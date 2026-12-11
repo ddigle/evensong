@@ -17,7 +17,8 @@ extends "res://tests/test_net_session.gd"
 ##         were.
 ##   mined (2-4b, run by tests/test_net_mined.gd: each file stays inside the runner's time limit per file)  a world played alone with its
 ##         second dungeon mined (a silver tile out), a root there and a hurt saint, hosted: a client goes down entrance 2 and mines the next
-##         silver tile out; the host writes the world (both tiles out, the root and the saint as they were), which is opened alone again.
+##         silver tile out; the host writes the world (both tiles out, the root and the saint as they were; 2-4c: the saint's clock went on,
+##         the host runs it), which is opened alone again.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=keep).
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -602,7 +603,6 @@ func _session_mined() -> void:
 	if solo == null:
 		return
 	var path: String = SaveStore.new(dev).world_path(MINED_WORLD)
-	var solo_bytes: PackedByteArray = FileAccess.get_file_as_bytes(path)
 	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-no-spread"]  # the file has entrance 2 already
 	var out: Array = ["--net-out=" + dir, "--net-timeout=90"]
 	var host: Instance = _launch_plain(dir, "host", [], ["--host=%d" % port, "--net-start=1", "--net-expect=1", "--world=" + MINED_WORLD,
@@ -626,8 +626,10 @@ func _session_mined() -> void:
 	_check_mined("mined: hosted", solo, hosted)
 	if hosted.ok():
 		check(hosted.maps[Config.MAP_DUNGEON2].content_hash() == str(_map_of(host.result, d2).get("hash", "?")), "mined: the host wrote its second dungeon")
-		check_eq(SaveWorldTest.sections_of(FileAccess.get_file_as_bytes(path))["BOS2"], SaveWorldTest.sections_of(solo_bytes)["BOS2"],
-			"mined: and the saint's section byte for byte")
+		# 2-4c: the host ran the saint (it wrote its live fight, as alone): as it was, but its clock, which went on while it slept.
+		check(hosted.boss2 != null and hosted.boss2.next_id == solo.boss2.next_id and hosted.boss2.state_ticks == solo.boss2.state_ticks
+			and hosted.boss2.clock > solo.boss2.clock, "mined: and the saint's section is the host's live fight (clock %d after %d)" % [
+			hosted.boss2.clock if hosted.boss2 != null else -1, solo.boss2.clock])
 	var alone: Instance = _launch_plain(dir, "alone", ["--quit-after", "240"], ["--world=" + MINED_WORLD, "--character=hm", "--save-dir=" + dev] + quiet)
 	await _reap_after(30.0)
 	_expect_codes("mined", {alone: 0})

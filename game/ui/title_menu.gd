@@ -8,7 +8,7 @@ extends Control
 ##   새 캐릭터: name, class (● §2: fixed for good), hair and outfit colour (● brief §5.6 R64, BodyColors) with a walking preview
 ##   어떻게 할까요 (2-4): 혼자 하기 / 방 열기 / 들어가기
 ##   월드 고르기 (혼자 하기, 방 열기): the saved worlds (name · seed), 새 월드 (name, seed: empty = a random one), 지우기 (twice)
-##   방 열기 (2-4): what to tell friends (AddressBox), what a session does not have yet (RoomText.missing_in), then start as the host
+##   방 열기 (2-4): what to tell friends (AddressBox), then start as the host (2-4c: a room has everything a world played alone has)
 ##   들어가기 (2-4): the address (RoomAddress.parse), the last ones joined (GameSettings.addresses)
 ## Starting makes a Main with save flags as --world / --character / --class / --seed / --hair / --outfit and (2-4) --host / --join would give
 ## (Main.save_flags), in the saves' folder (--save-dir, else Config.SAVE_DIR_DEFAULT): the one way a game starts. 2-4: a session that does
@@ -93,7 +93,6 @@ var _mode_title: Label
 var _new_world_go: Button
 var _room_title: Label
 var _room_addresses: AddressBox
-var _room_note: Label
 var _room_error: Label
 var _join_title: Label
 var _join_address: LineEdit
@@ -263,7 +262,6 @@ func _build_room() -> Control:
 	box.add_child(_room_addresses)
 	box.add_child(MenuTheme.label("모두 같은 빌드, 서로 다른 직업이어야 합니다", UiText.DIM))
 	box.add_child(MenuTheme.label("처음 열 때 방화벽 창이 뜨면 허용하세요", UiText.DIM))
-	_room_note = _quiet_label(box, UiText.INK)
 	_room_error = _quiet_label(box, MenuTheme.ERROR_INK)
 	var row: HBoxContainer = HBoxContainer.new()
 	box.add_child(row)
@@ -515,8 +513,6 @@ func _fill_characters() -> void:
 func _fill_room() -> void:
 	_room_title.text = "방 열기 · %s · %s" % [room_world, picked_character]
 	_room_addresses.fill(RoomAddress.local_rows(), room_port)
-	var path: String = store.world_path(room_world)
-	_say(_room_note, RoomText.missing_in(WorldSave.load_from(path)) if SaveStore.exists(path) else "")
 	_say(_room_error, "")
 
 
