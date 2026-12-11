@@ -15,6 +15,7 @@ func run() -> Array[String]:
 	main.net.role = NetSession.Role.CLIENT
 	main.net.client = SessionClient.new(main.net)
 	_check_lifted(main, p)
+	_check_entrance2(main)
 	main.net.client = null
 	main.net.role = role
 	return failures
@@ -41,3 +42,12 @@ func _check_lifted(main: Main, p: Player) -> void:
 	p.set_carrying_altar(false)
 	_session_tick(main)
 	check_eq(main.hud._note_texts.count(NamesKo.ALTAR_LIFTED), 1, "put down: nothing more")
+
+
+## 2-4b opens the second entrance in sessions too: the raise to its tier (GameWorld.altar_raised, here or by anyone in the session) says where
+## it opened and what waits there, as offline.
+func _check_entrance2(main: Main) -> void:
+	check(SurfaceGen.entrance2_rect(main.world.data).has_area(), "the surface has the second entrance")
+	_clear_notes(main)
+	main._on_altar_raised(Config.ENTRANCE2_TIER, 0)
+	check(main.hud._note_texts.has(NamesKo.ENTRANCE2_HOLDS), "the raise that opens it says what waits there (%s)" % [main.hud._note_texts])

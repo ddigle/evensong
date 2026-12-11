@@ -2902,10 +2902,10 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 
 
 ## 2-3 (● R75): the tier that opens the second entrance says where it opened, from where the altar stands (carried: where it stood).
-## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. Offline only (a session's second
-## entrance stays shut).
+## Playtest 12-11 (dungeon1-8): and what waits there, as the newest note and for Config.NOTE_GOAL_MS. In a session too (2-4b opens it there;
+## a client's world keeps where the altar last stood as the edits come).
 func _note_entrance2(tier: int) -> void:
-	if _in_session() or tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
+	if tier != Config.ENTRANCE2_TIER or world == null or world.data == null:
 		return
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area():
