@@ -33,12 +33,16 @@ const ORE_TILES: Dictionary[int, Array] = {
 	Walls.ORE_IRON: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],
 	Walls.ORE_SILVER: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],  # 2-3 PLACEHOLDER
 }
-## 2-3: the new set's ores (the ore pixels alone, nothing behind them).
+## 2-3: the new set's ores (the ore pixels alone, nothing behind them). Quality pass 1211 (art review #11: a seam read as one stamp
+## repeated): four variants each, and the picture mirrored by tile (ore_flipped).
 const FABLE_SILVER: Array[String] = [TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_a_f01.png",
-	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png"]
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png", TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_c_f01.png",
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_d_f01.png"]
 const FABLE_ORES: Dictionary[int, Array] = {
-	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png"],
-	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png"],
+	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_d_f01.png"],
+	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_d_f01.png"],
 	Walls.ORE_SILVER: FABLE_SILVER,
 }
 ## 2-3: the new set's corrupted floor: the overlay and its corners ("lower" = corrupted).
@@ -518,12 +522,12 @@ static func crack_texture(face: bool, stage: int, map: int = Config.MAP_DUNGEON)
 	return _crack_textures[key]
 
 
-## The ore pixels for ore `ore` on tile `c` (variant a or b by a stable tile hash).
+## The ore pixels for ore `ore` on tile `c` (one of its variants by a stable tile hash; with the old set's two the same pick as before).
 static func ore_texture(ore: int, c: Vector2i) -> Texture2D:
 	if not ORE_TILES.has(ore):
 		return null
 	var files: Array = FABLE_ORES[ore] if ArtStyle.fable else ORE_TILES[ore]
-	var path: String = files[0] if WangTable.hash01(c.x, c.y) < 0.5 else files[1]
+	var path: String = files[mini(floori(WangTable.hash01(c.x, c.y) * files.size()), files.size() - 1)]
 	if ArtStyle.fable:
 		return load(path) as Texture2D
 	var key: String = path + "|%d" % ore
@@ -598,6 +602,7 @@ func _update_overlays(c: Vector2i) -> void:
 	var ore: int = Walls.ore_at(data, c)
 	if ore != Walls.ORE_NONE:
 		var s: Sprite2D = _sprite(ore_texture(ore, c), Vector2(c * Config.TILE), "Ore_%d_%d" % [c.x, c.y])
+		s.flip_h = ArtStyle.fable and ore_flipped(c)
 		if faced:
 			s.region_enabled = true
 			s.region_rect = Rect2(0, 0, Config.TILE, Config.TILE / 2 + Config.FACE_TOP_PX)
@@ -615,6 +620,11 @@ func _update_overlays(c: Vector2i) -> void:
 				cs.flip_h = crack_flipped(c)
 				cs.offset.x = crack_shift(c)
 		cracks[c] = list
+
+
+## Quality pass 1211: whether the ore on wall tile `c` is drawn mirrored, in the new set (a view choice: the ore and the mining are as before).
+static func ore_flipped(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 2203, c.y + 4481) < 0.5
 
 
 ## Playtest dungeon1-14: whether the cracks of wall tile `c` are drawn mirrored, and how far sideways (px), in the new set.
@@ -700,7 +710,11 @@ func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
 	g.texture = _glint_texture
 	g.centered = false
 	g.material = _glint_material
-	g.position = Vector2(glint_spot(ore_sprite.texture, rows))
+	var spot: Vector2i = glint_spot(ore_sprite.texture, rows)
+	if ore_sprite.flip_h:  # a child is not mirrored with its parent: put it (and its bright end) on the mirrored spot
+		spot.x = Config.TILE - 2 - spot.x
+		g.flip_h = true
+	g.position = Vector2(spot)
 	var phase: int = int(WangTable.hash01(c.x + 811, c.y + 307) * SILVER_GLINT_PERIOD_MS)
 	g.set_meta(&"phase", phase)
 	g.visible = glint_on(Time.get_ticks_msec() + phase)
