@@ -1,0 +1,85 @@
+{
+	"format": "evensong-character",
+	"version": 1,
+	"name": "corpus",
+	"class": "paladin",
+	"saved": "2026-12-11T09:11:53",
+	"selected": 2,
+	"slots": [
+		{
+			"item": "stone_a",
+			"count": 3,
+			"grade": "none"
+		},
+		{
+			"item": "money",
+			"count": 137,
+			"grade": "none"
+		},
+		{
+			"item": "wild_healing",
+			"count": 3,
+			"grade": "fine"
+		},
+		{
+			"item": "sword_t1",
+			"count": 1,
+			"grade": "none",
+			"durability": 41
+		},
+		null,
+		null,
+		null,
+		{
+			"item": "sword",
+			"count": 1,
+			"grade": "none"
+		},
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null,
+		null
+	],
+	"armor": {
+		"item": "armor_t1",
+		"count": 1,
+		"grade": "none",
+		"durability": 23
+	},
+	"seen": [
+		"armor_t1",
+		"door",
+		"holy_water",
+		"ingot_copper",
+		"lantern",
+		"log",
+		"money",
+		"pickaxe_t1",
+		"seed_buff",
+		"seed_healing",
+		"stone_a",
+		"stone_floor",
+		"stone_wall",
+		"storage_chest",
+		"sword",
+		"sword_t1",
+		"wild_healing",
+		"workbench"
+	],
+	"colors": {
+		"hair": 2,
+		"outfit": 3
+	}
+}
