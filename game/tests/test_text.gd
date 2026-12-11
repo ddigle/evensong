@@ -137,6 +137,7 @@ func _check_refusals() -> void:
 	check_eq(NamesKo.refusal("paladin/cleric only"), "팔라딘 · 성직자만 할 수 있습니다", "two classes")
 	check_eq(NamesKo.refusal("something new"), NamesKo.REFUSED_ANY, "an unknown reason still says something, never the log's words")
 	check(not NamesKo.knows_refusal("nobody only"), "an unknown class is no class")
+	check(not NamesKo.refusal(WorldItems.WHY_NOT_PORTAL, "travel").contains("혼자"), "2-4b: a session opens the second dungeon too: no way there is never 'solo only'")
 	for what: String in NamesKo.REFUSALS_FOR:
 		for why: String in NamesKo.REFUSALS_FOR[what]:
 			_korean(NamesKo.refusal(why, what), "%s: %s" % [what, why])
