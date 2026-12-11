@@ -17,6 +17,10 @@ const BEHIND_ALPHA: float = 0.4
 const BEHIND_STEP: float = 0.08
 const BEHIND_MIN_PX: float = 45.0
 const BEHIND_GROW_PX: float = 8.0
+## The shade's colour (its alpha is the layout's) and how wide its dithered edge is (px). PROVISIONAL (art review 2026-12-11 (2), by eye:
+## the north star's shadows are warm brown-black, brief §4 / §5.6, and black greyed the grass and the stream).
+const SHADE_COLOR: Color = Color8(0x3f, 0x22, 0x1f)
+const SHADE_EDGE_PX: float = 2.0
 
 var data: WorldData
 ## The standing pieces and villagers (children of the entities node, freed with this view's next setup).
@@ -127,7 +131,7 @@ func _build_ground(l: Village.Layout, at: Vector2) -> void:
 	add_child(layer)
 
 
-## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's, the wall gap).
+## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's): warm, with a dithered edge.
 func _build_flat(l: Village.Layout, at: Vector2) -> void:
 	var atlas: Texture2D = load(ART + "decor.png") as Texture2D
 	for e: Variant in l.decor:
@@ -145,10 +149,42 @@ func _build_flat(l: Village.Layout, at: Vector2) -> void:
 		var flat: Array = entry[0]
 		var pts: PackedVector2Array = []
 		for k: int in range(0, flat.size() - 1, 2):
-			pts.append(at + Vector2(Village.num(flat[k]), Village.num(flat[k + 1])))
-		var poly: Polygon2D = Polygon2D.new()
-		poly.name = "Shade"
-		poly.polygon = pts
+			pts.append(Vector2(Village.num(flat[k]), Village.num(flat[k + 1])))
+		var box: Rect2i = shade_box(pts)
 		var alpha: float = entry[1]
-		poly.color = Color(0.0, 0.0, 0.0, alpha)
-		add_child(poly)
+		var sp: Sprite2D = Sprite2D.new()
+		sp.name = "Shade"
+		sp.texture = ImageTexture.create_from_image(shade_image(pts, alpha, box))
+		sp.centered = false
+		sp.position = at + Vector2(box.position)
+		add_child(sp)
+
+
+## The village px whole-pixel box round shade polygon `pts`.
+static func shade_box(pts: PackedVector2Array) -> Rect2i:
+	var r: Rect2 = Rect2(pts[0], Vector2.ZERO)
+	for p: Vector2 in pts:
+		r = r.expand(p)
+	var lo: Vector2i = Vector2i(floori(r.position.x), floori(r.position.y))
+	return Rect2i(lo, Vector2i(ceili(r.end.x), ceili(r.end.y)) - lo)
+
+
+## Art review 2026-12-11 (2): a shade polygon (village px) as a picture over box `box`: SHADE_COLOR at `alpha` on every pixel whose
+## centre lies inside, a checkerboard (by village px, so two shades agree) on those within SHADE_EDGE_PX of its side, so the edge is
+## dithered and not a hard line across the grass and the stream.
+static func shade_image(pts: PackedVector2Array, alpha: float, box: Rect2i) -> Image:
+	var img: Image = Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+	var c: Color = Color(SHADE_COLOR, alpha)
+	for y: int in box.size.y:
+		for x: int in box.size.x:
+			var v: Vector2i = box.position + Vector2i(x, y)
+			var p: Vector2 = Vector2(v) + Vector2(0.5, 0.5)
+			if not Geometry2D.is_point_in_polygon(p, pts):
+				continue
+			var edge: float = INF
+			for k: int in pts.size():
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, pts[k], pts[(k + 1) % pts.size()])
+				edge = minf(edge, p.distance_to(q))
+			if edge >= SHADE_EDGE_PX or posmod(v.x + v.y, 2) == 0:
+				img.set_pixel(x, y, c)
+	return img

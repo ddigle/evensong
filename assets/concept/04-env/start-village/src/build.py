@@ -16,7 +16,7 @@ dual grid), so village px = canvas px + (10, 8), measured from the top-left corn
   uv run -q --python 3.14.6 assets/concept/04-env/start-village/src/build.py [--copy] [--debug=<png>]
 """
 import colorsys
-import json, shutil, sys
+import json, math, shutil, sys
 from collections import deque
 from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw
@@ -381,6 +381,20 @@ shade = [[[c + (DX + SHIFT[0] if k % 2 == 0 else DY + SHIFT[1]) for k, c in enum
 WALL_GAP_SHADE = [255, 320, 289, 320, 289, 344, 255, 344]
 assert any(poly == WALL_GAP_SHADE for poly, a in shade), "wall gap shade not found"
 shade = [[poly, a] for poly, a in shade if poly != WALL_GAP_SHADE]
+# art review 2026-12-11 (2): the oak's shade was a rectangle with hard sides across the grass; it becomes a canopy-shaped blob in the same
+# box (an ellipse with a lumpy rim, fixed numbers), and every shade is warm at SHADE_ALPHA with a dithered edge (VillageView.shade_image:
+# the colour #3f221f is the view's)
+OAK_SHADE = [140, 192, 226, 192, 226, 238, 192, 252, 140, 248]
+OAK_LUMPS = [1.0, 0.9, 1.04, 0.94, 1.0, 0.88, 1.03, 0.96, 1.0, 0.92, 1.05, 0.95, 0.98, 0.9, 1.04, 0.94]
+SHADE_ALPHA = 0.3  # PROVISIONAL: by eye, warm shade a little stronger than the black 0.25 it replaces
+assert any(poly == OAK_SHADE for poly, a in shade), "oak shade not found"
+def canopy(cx, cy, rx, ry, lumps):
+    pts = []
+    for k, m in enumerate(lumps):
+        t = 2 * math.pi * k / len(lumps)
+        pts += [round(cx + rx * m * math.cos(t)), round(cy + ry * m * math.sin(t))]
+    return pts
+shade = [[canopy(183, 222, 43, 29, OAK_LUMPS) if poly == OAK_SHADE else poly, SHADE_ALPHA] for poly, a in shade]
 
 layout = {
     "size": [COLS, ROWS], "altar": list(ALTAR), "anchor": list(anchor), "slots": [list(s) for s in slots],
