@@ -1097,6 +1097,7 @@ func _check_view() -> void:
 		B.run_world(a, party, BossFight.FLASH_TICKS)
 		v.sync()
 		check(v.rises.is_empty(), "and is gone")
+		_check_behind(v, a, p)
 		a.boss.hit(99999, p.get_instance_id())
 		B.run_world(a, party, 60)
 		v.sync()
@@ -1104,6 +1105,41 @@ func _check_view() -> void:
 		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
 		v.clear()
 	ArtStyle.fable = was
+	# The leader's figure does the same.
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lhost: Node2D = Node2D.new()
+	var lentities: Node2D = Node2D.new()
+	lhost.add_child(lentities)
+	add_node(lhost)
+	var lv: BossFightView = BossFightView.new()
+	lhost.add_child(lv)
+	lv.setup(l.boss, lentities)
+	_check_behind(lv, l, player(l.data, "paladin", B.near_home(l, Vector2(60, 0))))
+	lv.clear()
+
+
+## Quality 12-11: a player behind the boss's figure (north of its feet, his middle in its box), this machine's or a friend, sees through it
+## (VillageView's fade); in front of it or beside it the figure is whole again.
+func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
+	var friend: Player = player(a.data, "miner", a.boss.sim.pos + Vector2(80, 0))
+	v.entities.add_child(p)
+	v.entities.add_child(friend)
+	p.teleport(a.boss.sim.pos + Vector2(60, 0))
+	for who: Player in [p, friend]:
+		who.teleport(a.boss.sim.pos + Vector2(2, -Config.SAINT_STOP_PX))
+		for t: int in 10:
+			v.sync()
+		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
+			v.boss.name, v.boss.rig.modulate.a])
+		who.teleport(a.boss.sim.pos + Vector2(0, Config.SAINT_STOP_PX))
+		for t: int in 10:
+			v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
+		who.teleport(a.boss.sim.pos + Vector2(40, -10))
+		v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s beside it: whole" % who.class_id())
+	v.entities.remove_child(p)
+	v.entities.remove_child(friend)
 
 
 ## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,
