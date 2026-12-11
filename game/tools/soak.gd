@@ -22,7 +22,7 @@ const TPS: int = 60
 ## PROVISIONAL (soak only): the director gives a script up after this many ticks (a walk that cannot get there).
 const ACT_LIMIT_TICKS: int = 6000
 ## PROVISIONAL (soak only): in a boss fight the player's HP goes back to full below this percent of the max (Bench's scene keeping).
-const KEEP_HP_PCT: int = 50
+const KEEP_HP_PCT: int = 70
 ## PROVISIONAL (soak only): the bag is emptied of junk below this many free slots.
 const KEEP_FREE_SLOTS: int = 3
 ## How far the searches for targets look from the player (tiles walked), and the most tiles one search looks at.
