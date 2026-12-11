@@ -37,7 +37,8 @@ const MAX_JOBS: int = 8
 ## IMPL: network workers (a session test starts up to ten Godot processes of its own).
 const NET_JOBS: int = 3
 ## IMPL: files that fail under the parallel load. They run after the other workers have ended, in one
-## worker of their own, so the machine is as quiet as in one process.
+## worker of their own, so the machine is as quiet as in one process. None: three full parallel runs on
+## the desktop (2026-12-11, 11 workers) passed every file.
 const SERIAL: PackedStringArray = []
 ## IMPL: worker k's port block starts at base + k * PORT_STRIDE. A multiple of the block size, so a block
 ## test_core.gd claims above its own (its _spare_block) is either another worker's block, whose lock
@@ -52,7 +53,7 @@ const PORT_SPAN: int = 1000
 const MAX_WORKERS: int = (PORT_SPAN - CORE_PROBE_SPAN) / PORT_STRIDE + 1
 ## IMPL: above the ports other lanes give run_all.gd (24621.. and 25000-29999 by hand).
 const DEFAULT_PORT_BASE: int = 30000
-## IMPL: a full parallel run takes about a third of that; run it under `timeout` longer than this.
+## IMPL: a full parallel run took 450-460 s on the desktop (one process: 1558 s); run it under a `timeout` longer than this.
 const DEFAULT_DEADLINE_SEC: float = 1800.0
 const POLL_SEC: float = 0.25
 const NET_PREFIX: String = "test_net"

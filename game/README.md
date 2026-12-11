@@ -36,6 +36,7 @@ timeout 300 "$GODOT" --headless --path game --import < /dev/null
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=world < /dev/null        # test_world.gd 하나
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=core,world < /dev/null   # 여럿
 timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /dev/null                       # 전체 (약 25분)
+timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.gd < /dev/null                  # 전체를 병렬로 (약 8분)
 ```
 
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
@@ -44,6 +45,10 @@ timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /
 - 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
+- 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`·`--timeout=`·`--net-exe=` 등은 일꾼에 그대로 넘긴다
+- 병렬 러너의 포트: `--port-base=B`(없으면 `EVENSONG_TEST_PORT_BASE`, 그것도 없으면 30000)부터 1000개를 쓰고 일꾼 k는 B+40k의 20개 묶음이다. 동시에 도는 실행끼리는 1000 이상 떨어뜨린다
+- 나눔은 파일마다 마지막으로 잰 시간으로 한다(커밋한 씨앗 `tests/test_times.txt`, 실행마다 고쳐 쓰는 `user://test_times.txt`). 테스트 파일을 많이 늘렸으면 `--save-seed`로 씨앗을 다시 써서 커밋한다. 병렬에서 흔들리는 파일은 `run_parallel.gd`의 `SERIAL`에 두면 다른 일꾼이 끝난 뒤 혼자 돈다(지금은 비어 있다: 병렬 전체 3번에서 흔들린 파일 없음)
+- 병렬 실행도 통째로 무거운 실행 하나다. 네트워크·전체 테스트를 한 번에 하나만 돌리는 잠금(에이전트의 netlock)을 쓰고 있으면 이 명령 전체를 그 안에서 돌린다. `--deadline`(기본 1800초)이 지나면 일꾼을 자식 프로세스까지 끄므로 바깥 `timeout`은 그보다 길게 준다
 
 ### 스모크
 
@@ -272,7 +277,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
 | `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
-| `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
+| `tests/` | 테스트(`run_all.gd` 러너, `run_parallel.gd` 병렬 러너와 그 시간표 `test_times.txt`, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
 | `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
 
