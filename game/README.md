@@ -41,7 +41,7 @@ timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
 - 통과하는 실행에도 테스트가 `allow_error()`로 미리 알리고 일부러 낸 오류 묶음 8개가 찍힌다(모르는 클래스, 걷기를 몸 동작으로, 경고를 오류로 5종, 같은 포트의 ENet 호스트). 그 밖의 `ERROR`는 문제이고 러너가 실패로 센다
 - 파일당 제한 시간은 기본 120초(`-- --timeout=300`)
-- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
+- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
 
@@ -162,7 +162,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
 - 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife)
 - 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트도 이어서 번지게 하고 쓴다(2-4a)
-- 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
+- 월드 파일 형식 4(2-3 R75): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 5(2-3 R77)는 성자(`BOS2`). 형식 1~4 파일도 읽고, 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 세션 호스트도 던전 2와 성자를 돌리고 쓴다(2-4b·2-4c). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키, 메뉴로 최근에 들어간 주소 넷). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 들어올 때 한 번 보내고(`_rpc_style`, v18) 모두의 화면에 각자 색으로 보인다(2-4a)
 
@@ -172,7 +172,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 세션에 아직 없는 것(타락한 성자)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 2-4b부터 둘째 던전도 세션에 있다(입구 2, 뿌리 파내기, 웅덩이와 성수, 은 갑옷). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전과 그 이단은 이어지고, 성자는 혼자 하는 판에서 그대로 기다린다(`--host`도 같다)
+- 2-4c부터 세션에 혼자 판의 것이 다 있다(둘째 던전과 타락한 성자까지). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전·성자가 이어진다(`--host`도 같다). 성자의 HP는 깰 때 그 맵에 있는 사람 수로 정하고, 성유물은 죽을 때 그 맵에 있는 사람마다 하나다. 호스트의 `--boss2`는 입구 2를 열고 호스트를 성자 방 옆에 두며 들어오는 모두를 준비시킨다(참가자는 입구 2로 내려온다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -188,7 +188,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v19, 2-4b)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v20, 2-4c)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)

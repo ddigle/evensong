@@ -714,8 +714,9 @@ func _check_session() -> void:
 	helper.rig_dungeon2 = true
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
 	var a2: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
-	check(a2 != null and a2.kinds_on and a2.boss == null and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
-		"the host plays the file's second dungeon (its kinds; no saint until 2-4c)")
+	check(a2 != null and a2.kinds_on and a2.boss != null and a2.boss.saint()
+		and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"the host plays the file's second dungeon (its kinds; 2-4c: its saint)")
 	var out: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", saved.ticks)))
 	check(out.ok() and out.maps.has(Config.MAP_DUNGEON2) and out.maps[Config.MAP_DUNGEON2].content_hash() == below.content_hash(),
 		"and writes it back as it was: %s" % out.error)
