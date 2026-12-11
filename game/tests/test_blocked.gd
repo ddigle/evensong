@@ -8,7 +8,7 @@ extends "res://tests/base_test.gd"
 ## (their boss rooms' pillars as blockers), several seeds, then again after rounds of edits through every path a cell changes by (a
 ## session's EditLog.apply_to_data on host and client, WorldData.set_value, put_placeable, the building pieces, mining's hits and breaks,
 ## doors opening and closing, stations and lanterns put down and lifted, the boss's pillars), after a snapshot round trip (saves, loads
-## and a late joiner's map).
+## and a late joiner's map) and after a direct layer write announced with layers_changed().
 ## Recorded: the old code's digests of whole runs (the herd, a night fight on the surface, the first dungeon with its boss room, the
 ## second dungeon; players walking, heretics chasing, aiming and casting, walls built, mined and doors opened during the run): every
 ## position, state and HP each tick must hash the same.
@@ -205,6 +205,7 @@ func _check_side_by_side() -> void:
 				_compare(copy, rng, label + " decoded")
 				_edit_round(copy, rng, label + " decoded", 2)
 				_compare(copy, rng, label + " decoded, edited")
+			_direct_write(d, rng, label)
 	for key: String in _first_bad:
 		note("first mismatch %s: %s" % [key, _first_bad[key]])
 
@@ -426,6 +427,17 @@ func _blockers_round(d: WorldData, rng: RandomNumberGenerator, label: String) ->
 	for c: Vector2i in added:
 		d.blockers.erase(c)
 	_compare(d, rng, label + " pillars gone")
+
+
+## A direct write to a layer (not set_value), announced with layers_changed().
+func _direct_write(d: WorldData, rng: RandomNumberGenerator, label: String) -> void:
+	_cells(d, label + " before the direct write")
+	var walls: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	for k: int in 200:
+		walls[rng.randi() % walls.size()] = WALL_VALUES[rng.randi() % WALL_VALUES.size()]
+	d.layers[WorldData.Layer.WALL] = walls
+	d.layers_changed()
+	_compare(d, rng, label + " after a direct write")
 
 
 # --- recorded runs ---------------------------------------------------------------------------------------------------------------

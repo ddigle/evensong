@@ -134,20 +134,65 @@ static func points_at(from: Vector2, dir: Vector2, length: float, feet: Vector2,
 
 ## Whether tile `c` stops a shot and a melee line: outside the map, or what blocks walking (walls and
 ## faces, the blocking placeables). 2-2c: not the village's stream (it blocks walking only).
+## Perf [7]: one byte (WorldData.blocked_grid: BLOCK_LINE, BLOCK_WATER), the boss's pillars live.
 static func blocks_line(data: WorldData, c: Vector2i) -> bool:
-	if not data.in_bounds(c):
+	if c.x < 0 or c.y < 0 or c.x >= data.size.x or c.y >= data.size.y:
 		return true
-	return data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_VILLAGE_WATER and Movement.is_blocked(data, c)
+	var bits: int = data.blocked_grid()[c.y * data.size.x + c.x]
+	if (bits & WorldData.BLOCK_LINE) != 0:
+		return true
+	return (bits & WorldData.BLOCK_WATER) == 0 and not data.blockers.is_empty() and data.blockers.has(c)
 
 
 ## No blocking tile between `a` and `b` (every tile the segment passes through, both ends' included;
 ## a grid walk, exact), tiles inside `ignore` not counted (a target's own footprint).
+## Perf [7]: cells_on_line's walk, step for step (the same Vector2 sums), each tile asked as it is reached (blocks_line's rule on
+## WorldData.blocked_grid's byte) instead of a list of them first.
 static func line_clear(data: WorldData, a: Vector2, b: Vector2, ignore: Rect2i = Rect2i()) -> bool:
-	for c: Vector2i in cells_on_line(a, b):
-		if ignore.has_area() and ignore.has_point(c):
-			continue
-		if blocks_line(data, c):
-			return false
+	var grid: PackedByteArray = data.blocked_grid()
+	var w: int = data.size.x
+	var h: int = data.size.y
+	var pillars: bool = not data.blockers.is_empty()
+	var skip: bool = ignore.has_area()
+	var t: float = float(Config.TILE)
+	var c: Vector2i = Aim.cell_of(a)
+	var end: Vector2i = Aim.cell_of(b)
+	var d: Vector2 = b - a
+	var step: Vector2i = Vector2i(signi(roundi(signf(d.x))), signi(roundi(signf(d.y))))
+	var t_max: Vector2 = Vector2(INF, INF)
+	var t_delta: Vector2 = Vector2(INF, INF)
+	if d.x != 0.0:
+		var next_x: float = (c.x + (1 if step.x > 0 else 0)) * t
+		t_max.x = (next_x - a.x) / d.x
+		t_delta.x = t / absf(d.x)
+	if d.y != 0.0:
+		var next_y: float = (c.y + (1 if step.y > 0 else 0)) * t
+		t_max.y = (next_y - a.y) / d.y
+		t_delta.y = t / absf(d.y)
+	var guard: int = absi(end.x - c.x) + absi(end.y - c.y) + 2
+	var last: bool = false
+	while true:
+		if not (skip and ignore.has_point(c)):
+			if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
+				return false
+			var bits: int = grid[c.y * w + c.x]
+			if (bits & WorldData.BLOCK_LINE) != 0 or ((bits & WorldData.BLOCK_WATER) == 0 and pillars and data.blockers.has(c)):
+				return false
+		if last:
+			return true
+		if c != end and guard > 0 and minf(t_max.x, t_max.y) < 1.0:
+			guard -= 1
+			if t_max.x < t_max.y:
+				c.x += step.x
+				t_max.x += t_delta.x
+			else:
+				c.y += step.y
+				t_max.y += t_delta.y
+		elif c != end:
+			c = end  # a segment ending exactly on a tile edge: its end tile is the one under the end point (cells_on_line)
+			last = true
+		else:
+			return true
 	return true
 
 
