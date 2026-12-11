@@ -100,14 +100,14 @@ def quantise(img, pal):
 KINDS = {
     # knife: the blade only in the attack (its telegraph). 2nd take (attack2_*): the 1st drew a body-long sabre. ORDER skips
     # the south take's scythe-on-a-pole frames (2-4) and the east take's pick-like frames (4-5); key = the slash.
-    # The wind-up (columns 1-2) comes from a third take ("rise": from the rest picture to the held column 3): before it the
-    # blade popped up in column 1 and columns 1-3 were the same picture (2026-12-11 animation pass; the south rise was rerolled,
-    # rise2_s, the first drew a scythe and a floating blade).
+    # The wind-up (columns 1-2, 2026-12-11 animation pass): before, the blade popped up in column 1 and columns 1-3 were the
+    # same picture. South and east: the held frame with its raised arm and blade 5 then 2 px lower (lowered(); the generated
+    # rise takes drew a pole blade / a pick there, another weapon than the held one). North: a third take ("rise", rest -> held).
     "knife": {"cid": "483f81a0-a868-47a4-b7f4-ace420c5bb54", "extra": ("#d8d2c0", "#a39c8c", "#efe8d6"),
               "actions": {"attack": {"src": {"south": "attack2_s", "east": "attack2_e", "north": "attack2_n"},
-                                     "more": {"rise": {"south": "rise2_s", "east": "rise", "north": "rise"}},
-                                     "order": {"south": [("rise", 1), ("rise", 2), 1, 5, 6, 6, 7, 8],
-                                               "east": [("rise", 1), ("rise", 2), 3, 6, 7, 7, 2, 8],
+                                     "more": {"rise": {"north": "rise"}},
+                                     "order": {"south": [("lower", 1, 5), ("lower", 1, 2), 1, 5, 6, 6, 7, 8],
+                                               "east": [("lower", 3, 5), ("lower", 3, 2), 3, 6, 7, 7, 2, 8],
                                                "north": [("rise", 1), ("rise", 2), 3, 5, 6, 6, 7, 8]},
                                      "key": 4, "key_name": "hit"}}},
     # crossbow: raise, aim (hold = the game loops these columns while it aims), release (key), recoil, lower.
@@ -335,6 +335,23 @@ def v3_cells(kind, cfg, src, face, walk_first):
     return seq, (d, ox, oy, log)
 
 
+def lowered(rest, held, dy):
+    """The held frame with what it raised out of the body (its pixels outside the rest picture's figure: arm and blade) moved
+    down dy px: an in-between on the way up that keeps the same blade on the same side."""
+    out, rp, hp = held.copy(), rest.load(), held.load()
+    op = out.load()
+    w, h = held.size
+    top, bottom = rest.getbbox()[1], rest.getbbox()[3]
+    waist = (top + bottom) // 2  # the feet and hem below it stay where they are
+    moved = [(x, y, hp[x, y]) for y in range(waist) for x in range(w) if hp[x, y][3] >= 128 and rp[x, y][3] < 128]
+    for x, y, _ in moved:
+        op[x, y] = (0, 0, 0, 0)
+    for x, y, c in moved:
+        if y + dy < h:
+            op[x, y + dy] = c
+    return out
+
+
 def action_rows(kind, anim, walk0):
     """Actions in 64 cells (● R26; heretic_v02 layout): column 0 = the walk's frame 0 at (16, 16), then the played frames.
     v3: the generated frames aligned on the start picture, head lock against it (a frame whose head turned away keeps the
@@ -350,8 +367,9 @@ def action_rows(kind, anim, walk0):
             seq, (d, ox, oy, log) = v3_cells(kind, cfg, cfg["src"][face], face, walk0[i])
             more = {name: v3_cells(kind, cfg, src[face], face, walk0[i])[0] for name, src in cfg.get("more", {}).items() if face in src}
         order = cfg.get("order", {}).get(face)
-        if order:  # an entry is a frame of src, or (name, frame) of a take in "more"
-            seq = [seq[0]] + [more[k[0]][k[1]] if isinstance(k, tuple) else seq[k] for k in order]
+        if order:  # an entry is a frame of src, ("lower", frame, px) or (name, frame) of a take in "more"
+            seq = [seq[0]] + [lowered(seq[0], seq[k[1]], k[2]) if isinstance(k, tuple) and k[0] == "lower"
+                              else more[k[0]][k[1]] if isinstance(k, tuple) else seq[k] for k in order]
         rows.append(seq)
         logs.append((d, ox, oy, log))
     return rows, logs
