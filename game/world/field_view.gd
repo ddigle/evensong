@@ -7,7 +7,7 @@ extends Node2D
 ## the 04-env watered copies of the soil tiles (tiles_grass-soil_v03_watered.png, tiles_soil_var_{1,2}_v01_watered.png,
 ## the same layout as the dry ones; only the soil pixels differ). The ground is a dual grid (world/ground_view.gd): world
 ## tile v is the four quadrants around vertex v of the four display cells that have v as a corner, so a wet tile is those
-## four 8x8 quadrants taken from the watered copy of the tile each display cell shows (GroundView.drawn_at). One WetPatch
+## four 8x8 quadrants taken from the watered copy of the tile each display cell shows (GroundView.part_at). One WetPatch
 ## node per wet tile (a canvas item takes at most 15 lights; the ground's light layer, LIGHT_LAYER_WORLD). A floor edit
 ## redraws the wet tiles around it (their display cells may show other tiles now).
 ##
@@ -20,11 +20,11 @@ extends Node2D
 ## watered soil tile's colours, measured from those tiles; the harvest column is left as it is).
 
 const CROPS_PATH: String = "res://art/env/crops_v03_sheet.png"
-## Watered copies of the ground's soil sources (TilesetBuilder source ids).
+## Watered copies of the ground's soil PNGs (TilesetBuilder part ids; perf [1]: GroundView.part_at finds a drawn tile's part).
 const WET_PATHS: Dictionary[int, String] = {
-	TilesetBuilder.SRC_GRASS_SOIL: "res://art/tiles/tiles_grass-soil_v03_watered.png",
-	TilesetBuilder.SRC_SOIL_VARIANTS: "res://art/tiles/tiles_soil_var_1_v01_watered.png",
-	TilesetBuilder.SRC_SOIL_VARIANTS + 1: "res://art/tiles/tiles_soil_var_2_v01_watered.png",
+	TilesetBuilder.PART_GRASS_SOIL: "res://art/tiles/tiles_grass-soil_v03_watered.png",
+	TilesetBuilder.PART_SOIL_VARIANTS: "res://art/tiles/tiles_soil_var_1_v01_watered.png",
+	TilesetBuilder.PART_SOIL_VARIANTS + 1: "res://art/tiles/tiles_soil_var_2_v01_watered.png",
 }
 ## 2-2b (● R67, ArtStyle.fable): the front-village soil's watered copies (fable-surface src/build.py: the soil pixels darkened).
 ## 2-3 (● R70): and the front-village crops (assets/concept/04-env/fable-structures src/build.py), crops_v03's layout (112x48, rows
@@ -35,9 +35,9 @@ const FABLE_CROPS_PATHS: Dictionary[bool, String] = {
 	true: "res://art/fable/crops_f01_sheet_wet.png",
 }
 const FABLE_WET_PATHS: Dictionary[int, String] = {
-	TilesetBuilder.SRC_GRASS_SOIL: "res://art/fable/tiles_grass-soil_f01_watered.png",
-	TilesetBuilder.SRC_SOIL_VARIANTS: "res://art/fable/tiles_soil_var_1_f01_watered.png",
-	TilesetBuilder.SRC_SOIL_VARIANTS + 1: "res://art/fable/tiles_soil_var_2_f01_watered.png",
+	TilesetBuilder.PART_GRASS_SOIL: "res://art/fable/tiles_grass-soil_f01_watered.png",
+	TilesetBuilder.PART_SOIL_VARIANTS: "res://art/fable/tiles_soil_var_1_f01_watered.png",
+	TilesetBuilder.PART_SOIL_VARIANTS + 1: "res://art/fable/tiles_soil_var_2_f01_watered.png",
 }
 const CELL: int = 16
 const QUAD: int = 8
@@ -158,7 +158,7 @@ func _update_wet(c: Vector2i, on: bool) -> void:
 ## at its corner c (the corner opposite q).
 static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 	var d: Vector2i = c + q - Vector2i.ONE
-	var drawn: Vector3i = p_ground.drawn_at(d)
+	var drawn: Vector3i = p_ground.part_at(d)
 	var tex: Texture2D = wet_texture(drawn.x)
 	if tex == null:
 		return []
@@ -166,7 +166,7 @@ static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 	return [tex, Rect2(Vector2(drawn.y * CELL + local.x, drawn.z * CELL + local.y), Vector2(QUAD, QUAD))]
 
 
-## The watered copy of ground source `source` (null: that source has no soil).
+## The watered copy of ground part `source` (TilesetBuilder part id; null: that part has no soil).
 static func wet_texture(source: int) -> Texture2D:
 	var paths: Dictionary[int, String] = FABLE_WET_PATHS if ArtStyle.fable else WET_PATHS
 	if not paths.has(source):

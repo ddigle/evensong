@@ -48,6 +48,8 @@ const FABLE_ORES: Dictionary[int, Array] = {
 ## 2-3: the new set's corrupted floor: the overlay and its corners ("lower" = corrupted).
 const PATCH_PNG: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01_overlay.png"
 const PATCH_JSON: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01.json"
+## Perf [15]: places a row in the corrupted floor's picture atlas (_build_patch_atlas: 189 pictures, 16 x 12 places of a tile).
+const PATCH_ATLAS_COLUMNS: int = 16
 ## The corners of a display cell (NW, NE, SW, SE) from its cell.
 const CORNERS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 ## 2-3 PLACEHOLDER: silver = the iron pixels without their colour, this much brighter (1 = as they are; the old set).
@@ -109,7 +111,7 @@ static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
 static var _crack_textures: Dictionary[String, AtlasTexture] = {}
 static var _patch_textures: Dictionary[int, ImageTexture] = {}
-static var _fable_patches: Dictionary[int, ImageTexture] = {}
+static var _fable_patches: Dictionary[int, Texture2D] = {}
 static var _glint_spots: Dictionary[String, Vector2i] = {}
 static var _glint_texture: ImageTexture
 static var _glint_material: CanvasItemMaterial
@@ -198,7 +200,7 @@ func _update_patch_cell(d: Vector2i) -> void:
 		_free(patch_cells[d])
 		patch_cells.erase(d)
 		patches.erase(d)
-	var tex: ImageTexture = fable_patch(data, d)
+	var tex: Texture2D = fable_patch(data, d)
 	if tex == null:
 		return
 	var s: Sprite2D = Sprite2D.new()
@@ -219,8 +221,9 @@ func _stained(c: Vector2i) -> bool:
 
 ## 2-3: the new set's corrupted floor in display cell `d` of `p_data` (null: none): the overlay tile of its corrupted corners. A wall's or a
 ## face's corner goes with the floor beside it in the cell, so a patch runs up to the wall, and its quarter is cut out, as are the rows
-## of a floor tile its wall's face hangs over (Config.FACE_TOP_PX).
-static func fable_patch(p_data: WorldData, d: Vector2i) -> ImageTexture:
+## of a floor tile its wall's face hangs over (Config.FACE_TOP_PX). Perf [15]: an AtlasTexture of one shared atlas (_build_patch_atlas), so the
+## patch sprites batch into a few draw calls instead of one per texture change.
+static func fable_patch(p_data: WorldData, d: Vector2i) -> Texture2D:
 	var open: int = 0
 	var bad: int = 0
 	var under: int = 0
@@ -235,13 +238,37 @@ static func fable_patch(p_data: WorldData, d: Vector2i) -> ImageTexture:
 			under |= 1 << i
 	if bad == 0:
 		return null
-	var key: int = open | bad << 4 | under << 8
-	if not _fable_patches.has(key):
-		_fable_patches[key] = _cut_patch(open, bad, under)
-	return _fable_patches[key]
+	if _fable_patches.is_empty():
+		_build_patch_atlas()
+	return _fable_patches.get(open | bad << 4 | under << 8, null)
 
 
-static func _cut_patch(open: int, bad: int, under: int) -> ImageTexture:
+## Perf [15]: every picture fable_patch can give (open: any corners; bad: some of them, not none; under: some of the open south ones), cut
+## once into one atlas texture, PATCH_ATLAS_COLUMNS a row, each an AtlasTexture of its place (_fable_patches by key).
+static func _build_patch_atlas() -> void:
+	var keys: PackedInt32Array = []
+	for open: int in 16:
+		for bad: int in range(1, 16):
+			for under: int in [0, 4, 8, 12]:
+				if bad & ~open == 0 and under & ~open == 0:
+					keys.append(open | bad << 4 | under << 8)
+	var n: int = Config.TILE
+	var atlas: Image = Image.create_empty(PATCH_ATLAS_COLUMNS * n, ceili(keys.size() / float(PATCH_ATLAS_COLUMNS)) * n, false,
+		Image.FORMAT_RGBA8)
+	var overlay: Image = LightGen.to_rgba8((load(PATCH_PNG) as Texture2D).get_image())
+	for i: int in keys.size():
+		var k: int = keys[i]
+		atlas.blit_rect(_cut_patch(overlay, k & 15, (k >> 4) & 15, k >> 8), Rect2i(0, 0, n, n),
+			Vector2i(i % PATCH_ATLAS_COLUMNS, i / PATCH_ATLAS_COLUMNS) * n)
+	var texture: ImageTexture = ImageTexture.create_from_image(atlas)
+	for i: int in keys.size():
+		var at: AtlasTexture = AtlasTexture.new()
+		at.atlas = texture
+		at.region = Rect2(Vector2(i % PATCH_ATLAS_COLUMNS, i / PATCH_ATLAS_COLUMNS) * n, Vector2(n, n))
+		_fable_patches[keys[i]] = at
+
+
+static func _cut_patch(overlay: Image, open: int, bad: int, under: int) -> Image:
 	if _patch_at.is_empty():
 		var corners: Dictionary[String, int] = {"lower": 1, "upper": 0}
 		for info: TilesetBuilder.WangTileInfo in TilesetBuilder.read_pixellab(PATCH_JSON, corners):
@@ -251,13 +278,13 @@ static func _cut_patch(open: int, bad: int, under: int) -> ImageTexture:
 		if open & (1 << i) == 0 and bad & (1 << (i ^ 1) | 1 << (i ^ 2)) != 0:
 			tile |= 1 << i
 	var half: Vector2i = Vector2i(Config.TILE, Config.TILE) / 2
-	var img: Image = LightGen.to_rgba8((load(PATCH_PNG) as Texture2D).get_image()).get_region(Rect2i(_patch_at[tile], half * 2))
+	var img: Image = overlay.get_region(Rect2i(_patch_at[tile], half * 2))
 	for i: int in 4:
 		if open & (1 << i) == 0:
 			img.fill_rect(Rect2i(CORNERS[i] * half, half), Color.TRANSPARENT)
 		elif under & (1 << i) != 0:
 			img.fill_rect(Rect2i(CORNERS[i] * half, Vector2i(half.x, Config.FACE_TOP_PX)), Color.TRANSPARENT)
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 func _update_patch(c: Vector2i) -> void:

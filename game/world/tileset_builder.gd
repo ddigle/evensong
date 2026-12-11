@@ -9,18 +9,28 @@ extends RefCounted
 ##   "name"     String, e.g. "grass_soil/wang_13" or "grass_var/1"
 ## and TileData.probability = weight among tiles with the same corners (variants).
 ##
-## Sources:
+## Parts (each PNG; until perf [1] each was its own source with this id):
 ##   0       grass<->soil Wang set   tiles_grass-soil_v03.png + tiles_grass-soil_v01.json
 ##   1       grass<->ash Wang set    tiles_grass-corruption_v05.png + tiles_grass-corruption_v02.json
-##           (its all-grass tile is skipped: source 0 already has one, they differ by 2 pixels)
+##           (its all-grass tile is skipped: part 0 already has one, they differ by 2 pixels)
 ##   10..13  grass variants          tiles_grass_var_1..4_v02.png
 ##   20..21  soil variants           tiles_soil_var_1..2_v01.png
 ##   30..32  ash variants            tiles_ash_var_1..3_v02.png
+##
+## Perf [1] (2026-12-11, one draw call for many tiles): every TileSet here has ONE TileSetAtlasSource (SRC_ATLAS) over one packed PNG
+## (packed_path: res://art/tiles/packed/<tileset>.png). A source is one texture, and the canvas batches neighbouring cells only while
+## the texture stays the same: with a PNG per variant the ground took about 680 of the surface's about 820 draw calls.
+## tools/build_tileset.gd packs the PNGs above (still the ones to edit) with pack_atlas: the parts left to right at the top in
+## ascending part id (part_files), each part's tiles at their own coords moved right by its first column (Part.column). Godot keeps a
+## source's tile ids sorted by coords (x, then y), so WangTable / CaveTable read each key's candidates in the same order as from the
+## old sources (by id, then x, then y): every cell keeps its variant and its pixels. The source keeps the layout as metadata
+## (META_PARTS; part_of) for what goes by part: the watered soil (FieldView) and check_render's files. test_world.gd / test_dungeon.gd
+## fail when a packed PNG is not a fresh pack of its parts.
 ## 2-2b (● R67): build_surface(true) makes the same sources with the same terrain ids from the front-village set in
 ## res://art/fable/ (ArtStyle, FABLE_FILES) and is saved as SURFACE_FABLE_PATH; GroundView loads the one ArtStyle picks.
 ##
 ## The dungeon TileSet (M3a, build_dungeon, res://world/tilesets/dungeon.tres) comes from the 04-env
-## cliff tileset (corners lower / upper / transition = floor / wall / wall face, world/walls.gd):
+## cliff tileset (corners lower / upper / transition = floor / wall / wall face, world/walls.gd), packed the same way (parts):
 ##   0       floor<->wall cliff set  tiles_dungeon_v02.png + tiles_dungeon_v01.json (all 25 tiles; some
 ##           corner keys have two tiles told apart by the corners above / below them: custom data
 ##           "context" = [above NW, above NE, below SW, below SE], 255 = any, from the JSON pattern_4x4)
@@ -55,16 +65,21 @@ const DUNGEON_FILES: Dictionary[String, Array] = {
 }
 ## Corner values of the variant tiles in tiles_dungeon_v02_var.png, left to right.
 const DUNGEON_VARIANT_CORNERS: PackedInt32Array = [Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_WALL, Walls.V_WALL]
-const SRC_DUNGEON: int = 0
-const SRC_DUNGEON_VARIANTS: int = 10
+const PART_DUNGEON: int = 0
+const PART_DUNGEON_VARIANTS: int = 10
 const CONTEXT_ANY: int = 255
 const PIXELLAB_CODES: Dictionary[String, int] = {"lower": 0, "upper": 1, "transition": 2}
 
-const SRC_GRASS_SOIL: int = 0
-const SRC_GRASS_ASH: int = 1
-const SRC_GRASS_VARIANTS: int = 10
-const SRC_SOIL_VARIANTS: int = 20
-const SRC_ASH_VARIANTS: int = 30
+const PART_GRASS_SOIL: int = 0
+const PART_GRASS_ASH: int = 1
+const PART_GRASS_VARIANTS: int = 10
+const PART_SOIL_VARIANTS: int = 20
+const PART_ASH_VARIANTS: int = 30
+## Perf [1]: the one source of every TileSet here, its packed PNGs' folder and the layout it keeps (PackedInt32Array of
+## [part id, first column, columns] per part).
+const SRC_ATLAS: int = 0
+const PACKED_DIR: String = "res://art/tiles/packed/"
+const META_PARTS: StringName = &"parts"
 
 const GRASS_SOIL_PNG: String = "tiles_grass-soil_v03.png"
 const GRASS_SOIL_JSON: String = "tiles_grass-soil_v01.json"
@@ -93,6 +108,15 @@ const FABLE_FILES: Dictionary = {
 	"grass": FABLE_GRASS, "soil": FABLE_SOIL, "ash": FABLE_ASH,
 }
 const CORNER_NAMES: PackedStringArray = ["NW", "NE", "SW", "SE"]
+
+
+## Perf [1]: one PNG of a packed atlas: its part id, file, first column in the atlas and size in tiles.
+class Part:
+	extends RefCounted
+	var id: int = 0
+	var file: String = ""
+	var column: int = 0
+	var size: Vector2i = Vector2i.ZERO
 
 
 ## One tile of a PixelLab Wang set.
@@ -164,9 +188,7 @@ static func surface_path(fable: bool) -> String:
 static func build_surface(fable: bool = false) -> TileSet:
 	var f: Dictionary = FABLE_FILES if fable else OLD_FILES
 	var dir: String = f["dir"]
-	var soil_png: String = f["soil_png"]
 	var soil_json: String = f["soil_json"]
-	var ash_png: String = f["ash_png"]
 	var ash_json: String = f["ash_json"]
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
@@ -176,22 +198,25 @@ static func build_surface(fable: bool = false) -> TileSet:
 	ts.add_custom_data_layer()
 	ts.set_custom_data_layer_name(1, DATA_NAME)
 	ts.set_custom_data_layer_type(1, TYPE_STRING)
+	var source: TileSetAtlasSource = _packed_source(ts, surface_path(fable), "packed_ground")
+	if source == null:
+		return null
 
 	var soil_map: Dictionary[String, int] = {"lower": Terrain.SOIL, "upper": Terrain.GRASS}
 	var ash_map: Dictionary[String, int] = {"lower": Terrain.ASH, "upper": Terrain.GRASS}
 	var used_keys: Dictionary[int, bool] = {}
-	var ok: bool = _add_wang_source(ts, SRC_GRASS_SOIL, "grass_soil", soil_png, soil_json, soil_map,
-		used_keys, dir)
-	ok = ok and _add_wang_source(ts, SRC_GRASS_ASH, "grass_ash", ash_png, ash_json, ash_map, used_keys, dir)
-	var groups: Array[Array] = [[SRC_GRASS_VARIANTS, "grass", Terrain.GRASS], [SRC_SOIL_VARIANTS, "soil", Terrain.SOIL],
-		[SRC_ASH_VARIANTS, "ash", Terrain.ASH]]
+	var ok: bool = _add_wang_tiles(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", soil_json, soil_map, used_keys, dir)
+	ok = ok and _add_wang_tiles(source, _column_of(source, PART_GRASS_ASH), "grass_ash", ash_json, ash_map, used_keys, dir)
+	var groups: Array[Array] = [[PART_GRASS_VARIANTS, "grass", Terrain.GRASS], [PART_SOIL_VARIANTS, "soil", Terrain.SOIL],
+		[PART_ASH_VARIANTS, "ash", Terrain.ASH]]
 	for g: Array in groups:
 		var first: int = g[0]
 		var key: String = g[1]
 		var terrain: int = g[2]
 		var files: PackedStringArray = f[key]
 		for i: int in files.size():
-			ok = ok and _add_variant_source(ts, first + i, "%s_var/%d" % [key, i + 1], files[i], terrain, dir)
+			var at: Vector2i = Vector2i(_column_of(source, first + i), 0)
+			ok = ok and at.x >= 0 and _add_variant_tile(source, at, "%s_var/%d" % [key, i + 1], terrain)
 	return ts if ok else null
 
 
@@ -213,25 +238,24 @@ static func build_cave(path: String) -> TileSet:
 		ts.set_custom_data_layer_name(ts.get_custom_data_layers_count() - 1, layer_name)
 		ts.set_custom_data_layer_type(ts.get_custom_data_layers_count() - 1, layer_type)
 	var cliff_map: Dictionary[String, int] = {"lower": Walls.V_FLOOR, "upper": Walls.V_WALL, "transition": Walls.V_FACE}
-	var texture: Texture2D = _load_texture(files[1], dir)
-	var variants: Texture2D = _load_texture(files[3], dir)
 	var tiles: Array[WangTileInfo] = read_pixellab(dir + files[2], cliff_map)
-	if texture == null or variants == null or tiles.is_empty():
+	var source: TileSetAtlasSource = _packed_source(ts, path, "packed_cave")
+	if source == null or tiles.is_empty():
 		return null
-	var source: TileSetAtlasSource = _new_atlas(ts, SRC_DUNGEON, texture, "cliff_dungeon")
+	var cliff: Vector2i = Vector2i(_column_of(source, PART_DUNGEON), 0)
 	for info: WangTileInfo in tiles:
-		var coords: Vector2i = info.rect.position / Config.TILE
+		var coords: Vector2i = cliff + info.rect.position / Config.TILE
 		source.create_tile(coords)
 		var td: TileData = source.get_tile_data(coords, 0)
 		td.set_custom_data(DATA_CORNERS, info.corners)
 		td.set_custom_data(DATA_NAME, "dungeon/%s" % info.name)
 		td.set_custom_data(DATA_CONTEXT, info.context)
-	var var_source: TileSetAtlasSource = _new_atlas(ts, SRC_DUNGEON_VARIANTS, variants, "variant_dungeon")
+	var first: int = _column_of(source, PART_DUNGEON_VARIANTS)
 	for i: int in DUNGEON_VARIANT_CORNERS.size():
-		var coords: Vector2i = Vector2i(i, 0)
+		var coords: Vector2i = Vector2i(first + i, 0)
 		var v: int = DUNGEON_VARIANT_CORNERS[i]
-		var_source.create_tile(coords)
-		var td: TileData = var_source.get_tile_data(coords, 0)
+		source.create_tile(coords)
+		var td: TileData = source.get_tile_data(coords, 0)
 		td.set_custom_data(DATA_CORNERS, PackedByteArray([v, v, v, v]))
 		td.set_custom_data(DATA_NAME, "dungeon_var/%d" % (i + 1))
 		td.set_custom_data(DATA_CONTEXT, PackedByteArray([CONTEXT_ANY, CONTEXT_ANY, CONTEXT_ANY, CONTEXT_ANY]))
@@ -247,6 +271,124 @@ static func count_tiles(ts: TileSet) -> int:
 		if source != null:
 			n += source.get_tiles_count()
 	return n
+
+
+## Perf [1]: the packed PNG of TileSet `path` (res://art/tiles/packed/<its file name>.png).
+static func packed_path(path: String) -> String:
+	return PACKED_DIR + path.get_file().get_basename() + ".png"
+
+
+## Perf [1]: the PNGs packed into TileSet `path`'s atlas as [part id, res:// file], in ascending part id (the order the tables read
+## the candidates in before: by source id).
+static func part_files(path: String) -> Array[Array]:
+	var out: Array[Array] = []
+	if DUNGEON_FILES.has(path):
+		var files: PackedStringArray = PackedStringArray(DUNGEON_FILES[path])
+		out.append([PART_DUNGEON, files[0] + files[1]])
+		out.append([PART_DUNGEON_VARIANTS, files[0] + files[3]])
+		return out
+	var f: Dictionary = FABLE_FILES if path == SURFACE_FABLE_PATH else OLD_FILES
+	var dir: String = f["dir"]
+	out.append([PART_GRASS_SOIL, dir + str(f["soil_png"])])
+	out.append([PART_GRASS_ASH, dir + str(f["ash_png"])])
+	for g: Array in [[PART_GRASS_VARIANTS, "grass"], [PART_SOIL_VARIANTS, "soil"], [PART_ASH_VARIANTS, "ash"]]:
+		var first: int = g[0]
+		var files: PackedStringArray = f[g[1]]
+		for i: int in files.size():
+			out.append([first + i, dir + files[i]])
+	return out
+
+
+## Perf [1]: the parts of TileSet `path`'s atlas, left to right at the top, their sizes read from the PNG files (empty: a file is
+## missing or not whole tiles).
+static func parts(path: String) -> Array[Part]:
+	var out: Array[Part] = []
+	var column: int = 0
+	for pf: Array in part_files(path):
+		var p: Part = Part.new()
+		p.id = pf[0]
+		p.file = pf[1]
+		var img: Image = source_image(p.file)
+		if img == null or img.get_width() % Config.TILE != 0 or img.get_height() % Config.TILE != 0:
+			push_error("TilesetBuilder: %s is not whole %d px tiles" % [p.file, Config.TILE])
+			return []
+		p.column = column
+		p.size = img.get_size() / Config.TILE
+		column += p.size.x
+		out.append(p)
+	return out
+
+
+## Perf [1]: TileSet `path`'s packed atlas made from its parts' PNG files (tools/build_tileset.gd saves it as packed_path(path); the
+## tests compare the saved one with a fresh pack). Null when a part cannot be read.
+static func pack_atlas(path: String) -> Image:
+	var list: Array[Part] = parts(path)
+	if list.is_empty():
+		return null
+	var size: Vector2i = Vector2i.ZERO
+	for p: Part in list:
+		size = Vector2i(maxi(size.x, p.column + p.size.x), maxi(size.y, p.size.y))
+	var atlas: Image = Image.create_empty(size.x * Config.TILE, size.y * Config.TILE, false, Image.FORMAT_RGBA8)
+	for p: Part in list:
+		var img: Image = source_image(p.file)
+		atlas.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(p.column * Config.TILE, 0))
+	return atlas
+
+
+## A PNG of the project read from the file itself (not its import, which may be stale), as RGBA8. Null when it cannot be read.
+static func source_image(file: String) -> Image:
+	var img: Image = Image.load_from_file(ProjectSettings.globalize_path(file))
+	if img == null or img.is_empty():
+		push_error("TilesetBuilder: cannot read %s" % file)
+		return null
+	img.convert(Image.FORMAT_RGBA8)
+	return img
+
+
+## Perf [1]: Vector3i(part id, x, y in that part's own PNG) of `drawn` = Vector3i(source, atlas x, atlas y) of TileSet `ts`
+## (GroundView.drawn_at), or (-1, -1, -1) when nothing is drawn there or the source keeps no layout.
+static func part_of(ts: TileSet, drawn: Vector3i) -> Vector3i:
+	if drawn.x < 0 or not ts.has_source(drawn.x):
+		return Vector3i(-1, -1, -1)
+	var source: TileSetAtlasSource = ts.get_source(drawn.x) as TileSetAtlasSource
+	if source == null:
+		return Vector3i(-1, -1, -1)
+	var layout: PackedInt32Array = source.get_meta(META_PARTS, PackedInt32Array())
+	for i: int in range(0, layout.size(), 3):
+		if drawn.y >= layout[i + 1] and drawn.y < layout[i + 1] + layout[i + 2]:
+			return Vector3i(layout[i], drawn.y - layout[i + 1], drawn.z)
+	return Vector3i(-1, -1, -1)
+
+
+## Perf [1]: the one source of TileSet `path` over its packed PNG, with the parts' layout as metadata. Null when the PNG or a part is
+## missing, or the PNG's import is older than its parts' layout (run tools/build_tileset.gd, then --import).
+static func _packed_source(ts: TileSet, path: String, unique_id: String) -> TileSetAtlasSource:
+	var list: Array[Part] = parts(path)
+	var texture: Texture2D = _load_texture(packed_path(path).get_file(), PACKED_DIR)
+	if list.is_empty() or texture == null:
+		return null
+	var layout: PackedInt32Array = PackedInt32Array()
+	var size: Vector2i = Vector2i.ZERO
+	for p: Part in list:
+		layout.append_array([p.id, p.column, p.size.x])
+		size = Vector2i(maxi(size.x, p.column + p.size.x), maxi(size.y, p.size.y))
+	if texture.get_size() != Vector2(size * Config.TILE):
+		push_error("TilesetBuilder: %s is %s px, its parts %s (run tools/build_tileset.gd, then --import)" % [
+			packed_path(path), texture.get_size(), size * Config.TILE])
+		return null
+	var source: TileSetAtlasSource = _new_atlas(ts, SRC_ATLAS, texture, unique_id)
+	source.set_meta(META_PARTS, layout)
+	return source
+
+
+## The first column of part `id` in a packed source (-1: none).
+static func _column_of(source: TileSetAtlasSource, id: int) -> int:
+	var layout: PackedInt32Array = source.get_meta(META_PARTS, PackedInt32Array())
+	for i: int in range(0, layout.size(), 3):
+		if layout[i] == id:
+			return layout[i + 1]
+	push_error("TilesetBuilder: no part %d" % id)
+	return -1
 
 
 static func _new_atlas(ts: TileSet, source_id: int, texture: Texture2D, unique_id: String) -> TileSetAtlasSource:
@@ -267,21 +409,18 @@ static func _load_texture(file: String, dir: String = ART_DIR) -> Texture2D:
 	return texture
 
 
-static func _add_wang_source(ts: TileSet, source_id: int, name: String, png: String, json: String,
+## A Wang set's tiles at their places in its PNG, moved right by `column` (its part's first column in the packed atlas).
+static func _add_wang_tiles(source: TileSetAtlasSource, column: int, name: String, json: String,
 		terrain_map: Dictionary[String, int], used_keys: Dictionary[int, bool], dir: String = ART_DIR) -> bool:
-	var texture: Texture2D = _load_texture(png, dir)
-	if texture == null:
-		return false
 	var tiles: Array[WangTileInfo] = read_pixellab(dir + json, terrain_map)
-	if tiles.is_empty():
+	if tiles.is_empty() or column < 0:
 		return false
-	var source: TileSetAtlasSource = _new_atlas(ts, source_id, texture, "wang_" + name)
 	for info: WangTileInfo in tiles:
 		var key: int = Terrain.key_of_corners(info.corners)
 		if used_keys.has(key):
 			continue  # an earlier Wang set already draws these corners (the all-grass tile)
 		used_keys[key] = true
-		var coords: Vector2i = info.rect.position / Config.TILE
+		var coords: Vector2i = Vector2i(column, 0) + info.rect.position / Config.TILE
 		source.create_tile(coords)
 		var td: TileData = source.get_tile_data(coords, 0)
 		td.set_custom_data(DATA_CORNERS, info.corners)
@@ -289,14 +428,9 @@ static func _add_wang_source(ts: TileSet, source_id: int, name: String, png: Str
 	return true
 
 
-static func _add_variant_source(ts: TileSet, source_id: int, name: String, png: String, terrain: int,
-		dir: String = ART_DIR) -> bool:
-	var texture: Texture2D = _load_texture(png, dir)
-	if texture == null:
-		return false
-	var source: TileSetAtlasSource = _new_atlas(ts, source_id, texture, "variant_" + name.replace("/", "_"))
-	source.create_tile(Vector2i.ZERO)
-	var td: TileData = source.get_tile_data(Vector2i.ZERO, 0)
+static func _add_variant_tile(source: TileSetAtlasSource, at: Vector2i, name: String, terrain: int) -> bool:
+	source.create_tile(at)
+	var td: TileData = source.get_tile_data(at, 0)
 	td.set_custom_data(DATA_CORNERS, PackedByteArray([terrain, terrain, terrain, terrain]))
 	td.set_custom_data(DATA_NAME, name)
 	td.probability = Config.VARIANT_WEIGHT

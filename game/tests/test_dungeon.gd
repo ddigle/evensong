@@ -50,17 +50,22 @@ func _check_fable_first() -> void:
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0
-	for source_id: int in [TilesetBuilder.SRC_DUNGEON, TilesetBuilder.SRC_DUNGEON_VARIANTS]:
-		var a: TileSetAtlasSource = old_set.get_source(source_id) as TileSetAtlasSource
-		var b: TileSetAtlasSource = new_set.get_source(source_id) as TileSetAtlasSource
-		for i: int in a.get_tiles_count():
-			var at: Vector2i = a.get_tile_id(i)
-			if not b.has_tile(at):
+	# Perf [1]: one packed source each; a tile's place is its part (cliff sheet / variants) and its coords in that part's PNG.
+	var a: TileSetAtlasSource = old_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	var b: TileSetAtlasSource = new_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	var b_at: Dictionary[Vector3i, Vector2i] = {}
+	for i: int in b.get_tiles_count():
+		var at: Vector2i = b.get_tile_id(i)
+		b_at[TilesetBuilder.part_of(new_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))] = at
+	for i: int in a.get_tiles_count():
+		var at: Vector2i = a.get_tile_id(i)
+		var place: Vector3i = TilesetBuilder.part_of(old_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))
+		if place.x < 0 or not b_at.has(place):
+			differ += 1
+			continue
+		for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
+			if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(b_at[place], 0).get_custom_data(key):
 				differ += 1
-				continue
-			for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
-				if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(at, 0).get_custom_data(key):
-					differ += 1
 	check_eq(differ, 0, "the new set has the old set's tiles in the old places")
 	var columns: Array[Vector2i] = [Vector2i(Walls.V_FLOOR, Walls.V_FLOOR), Vector2i(Walls.V_WALL, Walls.V_WALL), Vector2i(Walls.V_WALL, Walls.V_FACE),
 		Vector2i(Walls.V_FACE, Walls.V_FLOOR), Vector2i(Walls.V_FACE, Walls.V_WALL), Vector2i(Walls.V_FLOOR, Walls.V_WALL)]
@@ -119,6 +124,11 @@ func _check_tileset() -> void:
 			TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(path)).md5_text(),
 			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	for path: String in TilesetBuilder.DUNGEON_FILES:
+		var problems: PackedStringArray = TestWorld.packed_problems(path)
+		for p: String in problems:
+			fail(p)
+		check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % path)
 	var table: CaveTable = CaveView.cave_table()
 	check_eq(table.exact_keys, 21, "the cliff set covers 21 corner keys")
 	check_eq(CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON2_FABLE_PATH) as TileSet).exact_keys, 21, "and so does the second dungeon's")
@@ -126,7 +136,7 @@ func _check_tileset() -> void:
 	var infos: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + TilesetBuilder.DUNGEON_JSON, map)
 	check_eq(infos.size(), 25, "25 cliff tiles in the JSON")
 	var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
-	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_DUNGEON) as TileSetAtlasSource
+	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource  # the cliff sheet: part 0, first column
 	var ok: int = 0
 	var with_context: int = 0
 	for info: TilesetBuilder.WangTileInfo in infos:

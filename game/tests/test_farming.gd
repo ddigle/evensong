@@ -758,7 +758,7 @@ func _check_view() -> void:
 		var patch: FieldView.WetPatch = w.fields.wet[c]
 		for k: int in 4:
 			var q: Vector2i = Vector2i(k % 2, k / 2)
-			var drawn: Vector3i = w.ground.drawn_at(c + q - Vector2i.ONE)
+			var drawn: Vector3i = w.ground.part_at(c + q - Vector2i.ONE)  # perf [1]: the part's PNG and its place there
 			var want_src: Rect2 = Rect2(drawn.y * 16 + (1 - q.x) * 8, drawn.z * 16 + (1 - q.y) * 8, 8, 8)
 			var path: String = FieldView.WET_PATHS.get(drawn.x, "")
 			if k >= patch.sources.size() or patch.sources[k] != want_src or patch.targets[k] != Vector2(q * 8) \
