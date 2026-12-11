@@ -18,6 +18,8 @@ upper(풀): "flat olive-green grass, mostly plain olive with sparse darker clump
 | `src/ts_ash.png/json` | 43bb639a-079d-4103-8818-bf84a23d50a2 | "dead ash-grey cracked earth, mostly flat cold grey dust with a few thin dark violet cracks and pale bone-white flecks, grim and lifeless" | amplitude 0.2 |
 
 build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 단계 밝힌다(fable-draft compose.py의 REMAP). 재는 회색·보라·뼈색 5단(ASH_RAMP)으로 다시 칠한다(그대로 맞추면 청회색이 물처럼 보였다). 변형 타일은 세트 안의 온전한 타일에서 뽑고, 젖은 흙은 흙 색만 어둡게 한 복사본이다.
+- 그림 점검 2026-12-11 1번(art/q2-ground): 북극성에 순흑 #000000이 있어 흙 가장자리 37px이 순흑으로 맞춰졌다. 땅에서는 #3f221f(§0 부드러운 갈색 외곽선)로 바꾼다(`outline_ground`)
+- 그림 점검 8번(art/q2-ground): 재가 차가운 회보라 3색이라 아스팔트처럼 읽혔다. ASH_RAMP를 §4 기반색 #2e2a26·#4a423a·#6b5e4f로 바꾸고, 안쪽 변형 셋에만 금 위의 가는 #5e2d7a 맥과 뼈 #d8d2c0·불씨 #8f1a1a 점을 칸마다 다르게 얹는다(`ASH_MARKS`, 모양은 그대로 색만, 6색). Wang 세트와 그 온전한 재 타일은 맥 없이 둔다(같은 자리에 찍히지 않게). 생성 0회
 
 ## 2. 플레이어 몸 (create_character pro 32px low top-down + animate_character skeleton-v3)
 
