@@ -38,6 +38,8 @@ func _ready() -> void:
 		print(report.line())
 		get_tree().quit(0 if report.ok() else 1)
 		return
+	if not options.bench.is_empty():
+		add_child(Bench.new())  # perf-1211: times the scene, writes its report and quits (core/bench.gd)
 	if options.scale > 0:
 		_apply_scale(options.scale)
 	elif not options.screenshot.is_empty():
