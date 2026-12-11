@@ -9,7 +9,8 @@ extends "res://tests/test_net_combat.gd"
 ##   - the client (a host's saint over a SaintWire to a NetCombat): what a player alone sees and hears of it is what a client sees and hears, tick
 ##     by tick (the scatter's circles and their pools, the + and x beams measured again while a pillar falls, the slam, the landings, the
 ##     rising roots, the ring of a halved blow, the sounds, ids that only go up), the call over a lossy link, a wipe and a death that clear it all;
-##     on the rig, a joiner arriving in mid-cross draws the host's four beams, and a client's prediction stops at a pillar from its first tick
+##     on the rig, a joiner arriving in mid-cross draws the host's four beams, and a client's prediction stops at a pillar from its first tick;
+##     a client in silver armour swings on through the pulses of the saint's pool, cut only by its slams (2-4b's no-flinch test once more)
 
 const BossTest := preload("res://tests/test_boss.gd")
 const Boss2Test := preload("res://tests/test_boss2.gd")
@@ -32,6 +33,7 @@ func run() -> Array[String]:
 	_check_call_under_loss()
 	_check_joiner_mid_cross()
 	_check_pillar_from_first_tick()
+	_check_no_flinch_in_fight()
 	return failures
 
 
@@ -833,4 +835,78 @@ func _check_pillar_from_first_tick() -> void:
 	var at: Vector2 = c.s.local.player.sim_position
 	check(at == m.player.sim_position and Aim.feet_cell(at) == p.tile + Vector2i(0, 1), "it stands where the host has it, under the pillar (%s, %s)" % [
 		str(at), str(m.player.sim_position)])
+	_free_rig(r)
+
+
+## ● gameplay-design §7 R79 in the saint's fight (plan 2-4c §3.3: 2-4b's test once more, with its own pools and its blows between): a client in
+## silver armour swinging in one of the saint's pools swings on through every pulse (no prediction code: the HP change is the reconcile's event
+## branch), and only the saint's slams stagger it and cut the swing.
+func _check_no_flinch_in_fight() -> void:
+	rig_dungeon2 = true
+	var r: Rig = _rig(CLERIC)
+	r.delay = 3
+	var f: BossFight = saint_here(r)
+	if not check(f != null and f.sim != null, "the host's second dungeon has the saint"):
+		_free_rig(r)
+		return
+	var feet: Vector2 = f.sim.home + Vector2(0, 28)
+	var c: Client = _join(r, 303, PALADIN)
+	if not check(Movement.can_stand(r.dungeon2.data, feet) and _down2(r, c, feet), "a paladin went down beside the saint"):
+		_free_rig(r)
+		return
+	var m: NetMember = hm(r, c)
+	m.player.inventory.wear(ItemStack.new(&"armor_t2", 1, 0))
+	m.inventory_dirty = true
+	f.test_attack = SLAM
+	_tick(r, r.delay * 2 + 2)
+	var a: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	if not check(a.add_pool(m.player.sim_position, 22.0, 100000, BossSim.attack_int(SCATTER, "pool_interval"), BossSim.attack_int(SCATTER, "pool_damage"),
+			true), "one of the saint's pools under it"):
+		_free_rig(r)
+		return
+	_tick(r, r.delay + 2)
+	var attacks: int = m.combat.get("attacks", 0)
+	c.action = swing_at(m.player.sim_position + Vector2(24, 0))
+	var anims: Array[int] = []
+	var ticks: Array[int] = []
+	var at: Array[int] = []
+	var staggers: Array[int] = []
+	var pulses: int = 0
+	var was_staggered: bool = m.player.vitals.staggered()
+	var hp: int = m.player.vitals.hp
+	var t: int = 0
+	while t < 600 and (staggers.size() < 2 or pulses < 3):
+		_tick(r)
+		t += 1
+		anims.append(c.s.local.player.action_anim)
+		ticks.append(c.s.local.player.action_tick)
+		at.append(r.s.tick)
+		var now_staggered: bool = m.player.vitals.staggered()
+		if now_staggered and not was_staggered:
+			staggers.append(r.s.tick)
+		elif m.player.vitals.hp < hp:
+			pulses += 1
+		was_staggered = now_staggered
+		hp = m.player.vitals.hp
+	c.action = null
+	_tick(r, r.delay * 2 + 2)
+	var cuts: int = 0
+	var stray: Array[int] = []
+	for i: int in range(1, anims.size()):
+		var was: int = anims[i - 1]
+		if was < 0 or anims[i] == was and ticks[i] == ticks[i - 1] + 1 or ticks[i - 1] >= PlayerSim.action_ticks(was) - 1:
+			continue
+		cuts += 1
+		var near: bool = false
+		for s: int in staggers:
+			near = near or at[i] >= s and at[i] <= s + r.delay * 2 + 4
+		if not near:
+			stray.append(at[i])
+	check(staggers.size() >= 2 and pulses >= 3, "in the saint's pool, its slams staggered it %d times and %d pulses hit it alone" % [staggers.size(),
+		pulses])
+	check(stray.is_empty(), "silver: the swing was cut only by a slam, never by a pulse (%d cuts; stray at %s, the slams at %s)" % [cuts, str(stray),
+		str(staggers)])
+	check(cuts >= 1, "the slams do cut it (%d)" % cuts)
+	var swung: int = m.combat.get("attacks", 0)
+	check(swung - attacks >= 3, "and it swung on on the host (%d swings)" % (swung - attacks))
 	_free_rig(r)
