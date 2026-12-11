@@ -36,6 +36,7 @@ func run() -> Array[String]:
 	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
+	_check_stop()
 	_check_choice()
 	_check_ward()
 	_check_cap()
@@ -362,6 +363,33 @@ func _check_slam() -> void:
 	p.sim_position = B.near_home(a, Vector2(0, 60))
 	B.run_world(a, party, 40)
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## Quality 12-11: walking up to a melee player who stands still it stops inside every melee weapon's reach (the shortest: the pickaxe's and the
+## sickle's, with its melee_bonus_px), so his swing lands; the slam still starts within its own trigger (44 px), farther out.
+func _check_stop() -> void:
+	var shortest: float = INF
+	for weapon: StringName in Config.WEAPON_ATTACKS:
+		var row: Array = Config.WEAPON_ATTACKS[weapon]
+		var kind: int = row[0]
+		var reach: float = row[2]
+		if kind == Combat.Kind.MELEE:
+			shortest = minf(shortest, reach)
+	for side: Vector2 in [Vector2(0, 70), Vector2(0, -70), Vector2(70, 0)]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, "herbalist", B.near_home(a, side))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999  # it only walks
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var dir: Vector2 = (a.boss.sim.pos - p.sim_position).normalized()
+		var sickle: Array = Config.WEAPON_ATTACKS[&"sickle"]
+		var sickle_reach: float = sickle[2]
+		var sickle_arc: float = sickle[3]
+		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
+			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
+		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
 
 
 ## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.

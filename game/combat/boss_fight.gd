@@ -685,7 +685,8 @@ func _step_awake(players: Array[Player]) -> void:
 		_start_attack(t, players)
 		return
 	b.facing = RigData.facing_toward(b.pos, t.sim_position)
-	if d.length() > BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75:
+	var stop: float = Config.SAINT_STOP_PX if saint() else BossSim.attack_num(BossSim.Attack.CLEAVE, "trigger_px") * 0.75  # quality 12-11
+	if d.length() > stop:
 		_move_toward(t.sim_position, b.speed())
 
 
