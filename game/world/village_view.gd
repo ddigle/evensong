@@ -106,15 +106,20 @@ func _exit_tree() -> void:
 
 
 ## The paths, the cobble and the stream: Wang tiles whose corners are village cells (the dual grid, as GroundView), so a tile sits
-## half a cell right and down of its cell. All-grass tiles are left to the surface's own ground.
+## half a cell right and down of its cell. All-grass tiles are left to the surface's own ground. Art review 2026-12-11 (1): each set's
+## picture is 4x4 blocks of tiles one under the other, the straight edges different in each (start-village build.py), and every cell
+## draws the block edge_block picks for it, so a long border does not repeat one edge.
 func _build_ground(l: Village.Layout, at: Vector2) -> void:
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
+	var blocks: int = 0
 	for i: int in SETS.size():
 		var src: TileSetAtlasSource = TileSetAtlasSource.new()
 		src.texture = load(ART + "tiles/%s.png" % SETS[i]) as Texture2D
 		src.texture_region_size = Vector2i(Config.TILE, Config.TILE)
-		for y: int in 4:
+		var rows: int = src.texture.get_height() / Config.TILE
+		blocks = rows / 4 if i == 0 else mini(blocks, rows / 4)
+		for y: int in rows:
 			for x: int in 4:
 				src.create_tile(Vector2i(x, y))
 		ts.add_source(src, i)
@@ -126,9 +131,16 @@ func _build_ground(l: Village.Layout, at: Vector2) -> void:
 	for e: Variant in l.cells:
 		var c: Array = e
 		var alt: int = TileSetAtlasSource.TRANSFORM_FLIP_H if Village.num(c[5]) == 1 else 0
-		layer.set_cell(Vector2i(Village.num(c[0]), Village.num(c[1])), SETS.find(str(c[2])),
-			Vector2i(Village.num(c[3]), Village.num(c[4])), alt)
+		var cell: Vector2i = Vector2i(Village.num(c[0]), Village.num(c[1]))
+		layer.set_cell(cell, SETS.find(str(c[2])), Vector2i(Village.num(c[3]), Village.num(c[4]) + 4 * edge_block(cell, blocks)), alt)
 	add_child(layer)
+
+
+## Which of `blocks` tile blocks village cell `c` draws: an integer hash of the cell (view only; every machine draws the same).
+static func edge_block(c: Vector2i, blocks: int) -> int:
+	var h: int = ((c.x * 73856093) ^ (c.y * 19349663)) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) % maxi(blocks, 1)
 
 
 ## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's): warm, with a dithered edge.

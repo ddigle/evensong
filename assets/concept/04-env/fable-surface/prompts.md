@@ -18,6 +18,7 @@ upper(풀): "flat olive-green grass, mostly plain olive with sparse darker clump
 | `src/ts_ash.png/json` | 43bb639a-079d-4103-8818-bf84a23d50a2 | "dead ash-grey cracked earth, mostly flat cold grey dust with a few thin dark violet cracks and pale bone-white flecks, grim and lifeless" | amplitude 0.2 |
 
 build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 단계 밝힌다(fable-draft compose.py의 REMAP). 재는 회색·보라·뼈색 5단(ASH_RAMP)으로 다시 칠한다(그대로 맞추면 청회색이 물처럼 보였다). 변형 타일은 세트 안의 온전한 타일에서 뽑고, 젖은 흙은 흙 색만 어둡게 한 복사본이다.
+- 그림 점검 2026-12-11 1번(art/q2-ground): 북극성에 순흑 #000000이 있어 흙 가장자리 37px이 순흑으로 맞춰졌다. 땅에서는 #3f221f(§0 부드러운 갈색 외곽선)로 바꾼다(`outline_ground`)
 
 ## 2. 플레이어 몸 (create_character pro 32px low top-down + animate_character skeleton-v3)
 

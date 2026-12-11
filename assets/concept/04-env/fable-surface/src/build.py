@@ -97,15 +97,25 @@ def ash_ramp(im, meta):
     return im
 
 
+# Art review 2026-12-11 (1): the reference holds pure black (#000000, 514 px), so 37 px of the soil's edge snapped to it beside the
+# #19100f outline; on the ground they become the soft brown outline (brief §0; the start village's tiles do the same)
+GROUND_OUTLINE = (0x3F, 0x22, 0x1F)
+
+
+def outline_ground(im):
+    im.putdata([GROUND_OUTLINE + (255,) if c == (0, 0, 0, 255) else c for c in im.get_flattened_data()])
+    return im
+
+
 def tiles():
     meta_s = json.loads((SRC / "ts_soil.json").read_text(encoding="utf-8"))
     meta_a = json.loads((SRC / "ts_ash.json").read_text(encoding="utf-8"))
-    soil = snap(Image.open(SRC / "ts_soil.png"))
+    soil = outline_ground(snap(Image.open(SRC / "ts_soil.png")))
     ash = ash_ramp(snap(Image.open(SRC / "ts_ash.png")), meta_a)
     save(soil, "tiles_grass-soil_f01.png")
     save(ash, "tiles_grass-ash_f01.png")
-    (OUT / "tiles_grass-soil_f01.json").write_text(json.dumps(meta_s, ensure_ascii=False, indent=1), encoding="utf-8")
-    (OUT / "tiles_grass-ash_f01.json").write_text(json.dumps(meta_a, ensure_ascii=False, indent=1), encoding="utf-8")
+    (OUT / "tiles_grass-soil_f01.json").write_text(json.dumps(meta_s, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    (OUT / "tiles_grass-ash_f01.json").write_text(json.dumps(meta_a, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     grass = tile_of(soil, meta_s, "upper")
     dirt = tile_of(soil, meta_s, "lower")
     dust = tile_of(ash, meta_a, "lower")

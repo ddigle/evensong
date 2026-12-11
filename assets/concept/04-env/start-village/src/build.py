@@ -89,6 +89,61 @@ for key, (lo, up) in LOWER_UPPER.items():
         corners = tuple(lo if c[k] == "lower" else up for k in ("NW", "NE", "SW", "SE"))
         TABLE.setdefault(corners, (key, bb["x"] // 16, bb["y"] // 16))
 
+# ---- art review 2026-12-11 (1): a long straight border repeated one 16 px edge tile, a regular zigzag. Each set's atlas gets two more
+# 4x4 blocks below the PixelLab one (VillageView picks a block per cell by a hash of the cell, view only): in them the four straight edge
+# tiles (LLUU, UULL top/bottom, ULUL, LULU left/right) have their border band moved by EDGE_SHIFTS px across the edge (0 at both seams,
+# steps of 1, so they join any neighbour as before), the second also mirrored along the edge. The pure parts are refilled from the set's
+# pure tiles at the same pixel (the PixelLab sets cut the edge tiles from them, so the texture stays put); the band is every pixel that is
+# not its side's pure tile. The other tiles are the same in every block. Pure black (2 px of the stream edge) becomes the ground outline.
+GROUND_OUTLINE = (0x3F, 0x22, 0x1F)  # brief §0 soft brown outline; the review's choice for the ground (#19100f is the figures')
+EDGE_SHIFTS = [(False, [0, 0, 1, 1, 2, 2, 2, 2, 2, 1, 1, 1, 0, 0, 0, 0]),  # (mirrored, px across per px along)
+               (True, [0, 0, 0, -1, -1, -1, -2, -2, -2, -1, -1, 0, 0, 0, 0, 0])]
+
+
+def edge_variant(tile, lower, upper, kind, mirror, shift):
+    """Straight edge tile `tile` ('LLUU', 'UULL', 'ULUL', 'LULU': corners NW NE SW SE) with its band moved and maybe mirrored."""
+    t, lp, up = tile.load(), lower.load(), upper.load()
+    across_y = kind in ("LLUU", "UULL")  # a top/bottom border: the band moves up and down
+    def px(a, b):  # (along, across) -> pixel
+        return (a, b) if across_y else (b, a)
+    near, far = (lp, up) if kind[0] == "L" else (up, lp)  # the top / left side's pure tile, then the other
+    side = {}
+    for a in range(16):  # the split per line across the edge: most pixels equal to the near pure tile before it, the far one after
+        s = max(range(17), key=lambda s: sum(t[px(a, b)] == near[px(a, b)] for b in range(s))
+                + sum(t[px(a, b)] == far[px(a, b)] for b in range(s, 16)))
+        for b in range(16):
+            p = px(a, b)
+            side[p] = near if b < s and t[p] == near[p] else far if b >= s and t[p] == far[p] else None
+    out = Image.new("RGBA", (16, 16))
+    o = out.load()
+    for a in range(16):
+        for b in range(16):
+            src = px(15 - a if mirror else a, min(15, max(0, b - shift[a])))
+            p = px(a, b)
+            o[p] = t[src] if side[src] is None else side[src][p]
+    return out
+
+
+def ground_atlas(key):
+    sheet = Image.open(DRAFT / "tiles" / f"{key}.png").convert("RGBA")
+    sheet.putdata([GROUND_OUTLINE + (255,) if c == (0, 0, 0, 255) else c for c in sheet.get_flattened_data()])
+    meta = json.loads((DRAFT / "src" / "rb" / f"ts_{key}.json").read_text(encoding="utf-8"))
+    at = {}
+    for t in meta["tileset_data"]["tiles"]:
+        c, bb = t["corners"], t["bounding_box"]
+        at["".join("L" if c[k] == "lower" else "U" for k in ("NW", "NE", "SW", "SE"))] = (bb["x"], bb["y"])
+    def cut(name):
+        x, y = at[name]
+        return sheet.crop((x, y, x + 16, y + 16))
+    atlas = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_SHIFTS))))
+    for n in range(1 + len(EDGE_SHIFTS)):
+        atlas.paste(sheet, (0, sheet.height * n))
+    for n, (mirror, shift) in enumerate(EDGE_SHIFTS, 1):
+        for kind in ("LLUU", "UULL", "ULUL", "LULU"):
+            v = edge_variant(cut(kind), cut("LLLL"), cut("UUUU"), kind, mirror, shift)
+            atlas.paste(v, (at[kind][0], at[kind][1] + sheet.height * n))
+    return atlas
+
 cells, drawn = [], set()
 for j in range(ROWS - 1):
     for i in range(COLS - 1):
@@ -427,7 +482,7 @@ for n, (im, x, y) in sprites.items():
     im.save(OUT / "props" / f"{n}.png")
 (OUT / "tiles").mkdir(exist_ok=True)
 for key in LOWER_UPPER:
-    shutil.copyfile(DRAFT / "tiles" / f"{key}.png", OUT / "tiles" / f"{key}.png")
+    ground_atlas(key).save(OUT / "tiles" / f"{key}.png")
 shutil.copyfile(DRAFT / "decor.png", OUT / "decor.png")
 (OUT / "layout.json").write_text(json.dumps(layout, separators=(",", ":")), encoding="utf-8", newline="\n")
 print(f"cells {len(cells)}, sprites {len(sprites)}, solid {len(solid)}, water {len(water)}, floor {len(floor)}, villagers {len(villagers)}")
