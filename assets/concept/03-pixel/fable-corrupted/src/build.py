@@ -100,9 +100,52 @@ def frames(kind, anim, face):
 
 
 def rest(kind, face):
+    if kind == "hound" and face in TURN:
+        return turn_rest(face)
     c = Image.new("RGBA", (64, 64))
     c.alpha_composite(rot(kind, face), (M, M))
     return quantise(c, palette(kind))
+
+
+# ---- the hound's south and north (quality pass 1211, art review #6: they were a small cat standing up, its walk hardly moving): one
+# four-legged picture each from PixelLab (src/hound_turn/, ids in ../prompts.md §6), quantised to the hound's own palette (palette() still
+# reads the character's rotations, so the colours stay the east's). Every row is that picture moved by whole pixels, like the east.
+# Review of the quality pass: the front-on south read as a small hooded figure (its tail curled over the head) and the north as a rearing
+# one, so both rows are the same character's three-quarter turns (south-east, north-east), as the review proposed. The front-on pictures
+# stay in src/hound_turn/ (south_07e88aa4.png, north_36b7cffb.png): putting their names back here (with their old TURN_* values in git)
+# brings them back.
+TURN = {"south": "south-east_07e88aa4.png", "north": "north-east_07e88aa4.png"}
+# in the raw picture: the first row of the legs left of the split column, of those right of it, and the split column (south: the hind leg |
+# both front legs; north: the hind legs under the rump | the far front leg)
+TURN_LEGS = {"south": (22, 24, 14), "north": (25, 20, 19)}
+TURN_HEAD = {"south": 22, "north": 12}  # the raw's last row of the head
+TURN_MUZZLE = {"south": (18, 19, 27, 23), "north": (22, 8, 28, 12)}  # the muzzle's box (x0, y0, x1, y1) in the raw: its light stays muzzle
+
+
+def turn_rest(face):
+    raw = Image.open(SRC / "hound_turn" / TURN[face]).convert("RGBA")
+    px = raw.load()
+    for y in range(raw.height - 2, raw.height):  # rotate_image's grey ground strip
+        for x in range(raw.width):
+            r, g, b, a = px[x, y]
+            if a and abs(r - g) < 14 and abs(g - b) < 14 and g > 60:
+                px[x, y] = CLEAR
+    c = Image.new("RGBA", (64, 64))
+    c.alpha_composite(raw, (M, M))
+    q = quantise(c, palette("hound"))
+    po = q.load()
+    mx0, my0, mx1, my1 = TURN_MUZZLE[face]
+    for y in range(64):
+        for x in range(64):
+            p = po[x, y]
+            if not p[3]:
+                continue
+            # the light patches off the muzzle (the mane's spikes): the spikes' bone (the elite turns the muzzle's colour to blood)
+            if p[:3] == hexc("#d8d2c0") and not (M + mx0 <= x < M + mx1 and M + my0 <= y < M + my1):
+                po[x, y] = hexc("#efe8d6") + (255,)
+            elif p[:3] == hexc("#a9c04e"):
+                po[x, y] = hexc("#dce87a") + (255,)  # the eyes as bright as the east's (glow 255)
+    return q
 
 
 def moved(im, dx, dy):
@@ -207,27 +250,21 @@ def breath(base, frac):
 
 
 # ---- hound: one body per view (head, mane with its spikes, trunk), moved by whole pixels; only the legs and the tail differ from column to
-# column. East = letter grids (hound_parts.py); south and north = the first gallop frame or the standing picture, with the clips' hind parts.
-def hound_spikes(im, face):
-    """Bone spikes out of the mane: on a generated frame (the death) and on the pictures the bodies are cut from."""
+# column. East = letter grids (hound_parts.py); south and north = the picture of turn_rest() cut into body and legs (hound_turned).
+def hound_spikes(im):
+    """Bone spikes out of the east's mane: on a generated frame (the death)."""
     mane, bone, dark = hexc("#4a3550"), hexc("#efe8d6") + (255,), hexc("#a39c8c") + (255,)
     out = im.copy()
     px, po = im.load(), out.load()
     cells = [(x, y) for y in range(64) for x in range(64) if px[x, y][3] and px[x, y][:3] == mane]
-    if face == "east":
-        x0 = min(x for x, _ in cells)
-        edge = []
-        for x in range(x0, 64):
-            ys = [y for y in range(64) if px[x, y][3]]
-            if ys and px[x, ys[0]][:3] == OUTLINE and px[x, ys[0] + 1][:3] == mane and px[x, ys[0] + 2][:3] == mane:
-                edge.append((x, ys[0]))
-        for x, y in edge[-2::-3][:3]:  # from the neck down to the back
-            po[x, y], po[x - 1, y - 1], po[x, y + 1] = bone, bone, dark
-    elif face == "north":
-        b = im.getbbox()
-        x = (b[0] + b[2]) // 2
-        for y in (b[1] + 6, b[1] + 9):
-            po[x, y], po[x, y + 1] = bone, dark
+    x0 = min(x for x, _ in cells)
+    edge = []
+    for x in range(x0, 64):
+        ys = [y for y in range(64) if px[x, y][3]]
+        if ys and px[x, ys[0]][:3] == OUTLINE and px[x, ys[0] + 1][:3] == mane and px[x, ys[0] + 2][:3] == mane:
+            edge.append((x, ys[0]))
+    for x, y in edge[-2::-3][:3]:  # from the neck down to the back
+        po[x, y], po[x - 1, y - 1], po[x, y + 1] = bone, bone, dark
     return out
 
 
@@ -241,10 +278,63 @@ def put(out, piece, face, dx=0, dy=0):
 
 def hound_rest(face):
     base = rest("hound", face)
-    if face != "east":
-        return hound_spikes(base, face)
-    put(base, hp.REST_SPIKES_E, face)
+    if face == "east":
+        put(base, hp.REST_SPIKES_E, face)
     return base
+
+
+def turn_pose(base, face, lift_l=0, lift_r=0, dy=0, dx=0):
+    """South / north: the standing picture with its left and right legs lifted (the foot off the ground, the leg shorter under the body)
+    and the body above the legs dy lower (over the legs' tops) and dx aside. Each side of the split column has its own first leg row (a
+    three-quarter view: the far legs start higher)."""
+    first_l, first_r, split = TURN_LEGS[face]
+    sx = M + split
+    out = Image.new("RGBA", (64, 64))
+    body = Image.new("RGBA", (64, 64))
+    for x0, x1, y0, lift in ((0, sx, M + first_l, lift_l), (sx, 64, M + first_r, lift_r)):
+        leg = base.crop((x0, y0 + lift, x1, 64))
+        out.alpha_composite(leg, (x0, y0))
+        body.paste(base.crop((x0, 0, x1, y0)), (x0, 0))
+    out.alpha_composite(moved(body, dx, dy))
+    return out
+
+
+def put_raw(out, piece, dy=0):
+    """A letter piece (x, y, rows) in the coordinates of a raw south / north picture onto the working canvas."""
+    for y, r in enumerate(piece[2], piece[1] + M + dy):
+        for x, c in enumerate(r, piece[0] + M):
+            if c != ".":
+                out.putpixel((x, y), hexc(hp.PAL[c]) + (255,))
+
+
+def hound_turned(anim, face):
+    """South and north: walk = the legs lifted by turns with the body bobbing; idle = the body breathing over the legs; hurt = the body
+    thrown aside over planted feet; attack = crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7, stand; death = the legs fold
+    under the sinking body, it slumps aside and the eyes go out."""
+    base, top = hound_rest(face), row0("hound", face)
+    first = min(TURN_LEGS[face][:2])
+    neck = M + first - 1 - top  # the body's last row in the 32 cell
+    side = -1  # both turns face right: thrown back, slumping, to the left
+    if anim == "walk":
+        return [turn_pose(base, face, *p) for p in hp.TURN_WALK]
+    if anim == "idle":
+        b = base.getbbox()
+        return breath(base, (M + first - b[1]) / (b[3] - b[1]))
+    if anim == "hurt":
+        return [bands(base, top, [(neck, side * d, dy), (neck + 1, side * max(0, d - 1), 0), (neck + 2, side * max(0, d - 2), 0)])
+                for d, dy in ((1, 0), (2, 1), (2, 1), (1, 1), (0, 1))] + [base]
+    if anim == "attack":
+        def crouch(d, dx=0):
+            return turn_pose(base, face, 0, 0, d, dx)
+        if face == "south":
+            bite = crouch(1)
+            put_raw(bite, hp.JAW_TURN_S, 1)
+        else:  # from behind: the head ducks into the bite
+            bite = bands(base, top, [(M + TURN_HEAD[face] - top, 0, 2)])
+        return [base, crouch(1), crouch(2), crouch(2, 1), crouch(2, -1), moved(base, 0, -3), bite, crouch(1), base]
+    # death: struck, the legs folding under the body (4 rows), lying with the body tipped aside; the eyes go out from the fourth column
+    seq = [bands(base, top, [(neck, side, 0)])] + [turn_pose(base, face, 0, 0, d) for d in (1, 2, 3, 4)] + [turn_pose(base, face, 0, 0, 4, side)] * 2
+    return seq[:3] + [remap(f, {"#dce87a": "#4a3550"}) for f in seq[3:]]
 
 
 def hound_east(legs, dx=0, dy=0, tail=0, jaw=False):
@@ -271,63 +361,23 @@ def hound_crouch(i, dx, tail):
     return out
 
 
-def on_body(body, frame, face, last, dy, tail=0):
-    """The body's rows down to `last` (32 cell) moved by dy; under them the generated frame (its columns left of `tail` from two rows higher)."""
-    top = row0("hound", face)
-    cut = top + last + 1
-    out = Image.new("RGBA", (64, 64))
-    out.alpha_composite(frame.crop((0, cut + dy, 64, 64)), (0, cut + dy))
-    if tail:
-        out.alpha_composite(frame.crop((0, cut + dy - 2, M + tail, cut + dy)), (0, cut + dy - 2))
-    out.alpha_composite(moved(body.crop((0, 0, 64, cut)).crop((0, 0, 64, 64)), 0, dy))  # padded to the canvas
-    return out
-
-
 def hound(anim, face):
+    if face != "east":
+        return hound_turned(anim, face)
     base, top = hound_rest(face), row0("hound", face)
     if anim == "idle":
         return breath(base, 0.6)
     if anim == "death":
-        return [hound_spikes(s, face) for s in frames("hound", anim, face)]
+        return [hound_spikes(s) for s in frames("hound", anim, face)]
     if anim == "hurt":  # the head and the mane thrown back and down, the feet stay
-        side, far, neck = {"south": (-1, 2, 21), "east": (-1, 3, 20), "north": (1, 2, 18)}[face]
+        side, far, neck = -1, 3, 20
         return [bands(base, top, [(neck, side * d, dy), (neck + 1, side * max(0, d - 1), 0), (neck + 2, side * max(0, d - 2), 0)])
                 for d, dy in ((1, 0), (far, 1), (far, 1), (far - 1, 1), (0, 1))] + [base]
-    f = frames("hound", anim, face)
-    if face == "east":
-        if anim == "walk":
-            return [hound_east(hp.LEGS_E[i], 0, hp.GALLOP_DY[i], hp.TAIL_DY[i]) for i in range(6)]
-        # crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7-8
-        return [base, hound_crouch(0, -1, 0), hound_crouch(1, -2, -1), hound_crouch(2, -3, -1), hound_crouch(2, -2, -2),
-                hound_east(hp.LEGS_E[0], 1, -5, -1), hound_east(hp.LEGS_E[1], 3, 0, 0, True), hound_east(hp.STAND_E, 1, 1), base]
-    if face == "south":
-        walk = frames("hound", "walk", face)[0].crop((0, 0, M + 21, top + 27))  # its own tail is cut off at x 21
-
-        def run(i, dy, tail, jaw=False):  # tail None: the standing picture's, as in the attack's other columns
-            g = Image.new("RGBA", (64, 64))
-            if tail is None:
-                g.alpha_composite(base.crop((M + 20, top + 20, M + 25, top + 25)), (M + 20, top + 20 + dy))
-            else:
-                put(g, hp.TAIL_S, face, 0, dy + tail)
-            put(g, (10, 27, hp.LEGS_S[i]), face, 0, dy)
-            g.alpha_composite(walk, (0, dy))
-            if jaw:
-                put(g, hp.JAW_S, face, 0, dy)
-            return g
-        if anim == "walk":
-            return [run(i, dy, hp.TAIL_DY[i]) for i, dy in enumerate(hp.GALLOP_DY_S)]
-        head = base.crop((M + 10, 0, M + 22, top + 22))
-        seq = []
-        for g, dy in zip(f, (3, 4, 5, 5)):  # the crouch: the standing head on the clip's body
-            g.paste(CLEAR, (0, 0, M + 22, top + 22 + dy))
-            g.alpha_composite(head, (M + 10, dy))
-            seq.append(g)
-        return [base] + seq + [moved(base, 0, -3), run(1, 1, None, True), run(1, 1, None), base]
     if anim == "walk":
-        body = hound_spikes(f[0], face)
-        return [on_body(body, g, face, 23, dy, 11) for g, dy in zip(f, (0, 0, 1, 2, 0, 1))]
-    seq = [on_body(base, g, face, 18, dy) for g, dy in zip(f, (1, 3, 5, 5))]
-    return [base] + seq + [moved(base, 0, -3), bands(base, top, [(18, 0, 2)]), bands(base, top, [(18, 0, 1)]), base]
+        return [hound_east(hp.LEGS_E[i], 0, hp.GALLOP_DY[i], hp.TAIL_DY[i]) for i in range(6)]
+    # crouch 1-2, held 3-4 (trembling), leap 5 (key), bite 6, land 7-8
+    return [base, hound_crouch(0, -1, 0), hound_crouch(1, -2, -1), hound_crouch(2, -3, -1), hound_crouch(2, -2, -2),
+            hound_east(hp.LEGS_E[0], 1, -5, -1), hound_east(hp.LEGS_E[1], 3, 0, 0, True), hound_east(hp.STAND_E, 1, 1), base]
 
 
 # ---- bloated: walk = skeleton-v3 template; swell, hurt = script; death = v3 "deflate" (the burst itself is fx burst)
@@ -502,7 +552,9 @@ KEYS = {"hound": ({"lunge": 5}, [3, 4]), "bloated": ({"burst": 6}, [4, 5]), "roo
 def ground(kind, face):
     """Lowest row + 1 the standing / walking figure reaches: every animation of a direction is cut on this one."""
     b = rest(kind, face).getbbox()[3]
-    return b if kind == "root" else max([b] + [f.getbbox()[3] for f in frames(kind, "walk", face)])
+    if kind == "root" or kind == "hound" and face in TURN:  # the hound's south and north: every column stands on the picture's feet
+        return b
+    return max([b] + [f.getbbox()[3] for f in frames(kind, "walk", face)])
 
 
 def to_cell(im, kind, face, cell):
@@ -550,9 +602,9 @@ def report(kind, anim, rows):
 
 
 # ---- measure: the pieces that must not change, as boxes (x0, y0, x1, y1) of the 32 cell in the sheet's own column 0 of idle or walk
-PIECES = {("hound", "south"): {"head": ("idle", (10, 9, 22, 20))},
+PIECES = {("hound", "south"): {"head": ("idle", (18, 13, 27, 24))},  # the south-east turn's head (review of the quality pass)
           ("hound", "east"): {"head": ("idle", (20, 9, 28, 19)), "spikes+mane": ("walk", (14, 11, 23, 24)), "trunk": ("walk", (8, 21, 22, 25))},
-          ("hound", "north"): {"head+spikes": ("idle", (10, 7, 23, 19))},
+          ("hound", "north"): {"head+spikes": ("idle", (14, 5, 28, 15))},  # the north-east turn's
           ("bloated", "south"): {"head": ("idle", (11, 10, 20, 17)), "belly": ("idle", (11, 18, 20, 25))},
           ("bloated", "east"): {"head": ("idle", (9, 9, 22, 17)), "belly": ("idle", (19, 18, 24, 24))},
           ("bloated", "north"): {"head": ("idle", (10, 8, 22, 14)), "back": ("idle", (11, 15, 20, 22))},

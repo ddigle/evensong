@@ -250,6 +250,38 @@ def tier2(base_id, base):
 DERIVED = {"t1:": tier1, "t2:": tier2}
 
 
+# Quality pass 1211 (art review #10: on the HUD slot's dark grey at 1x the hoe's thin dark handle and the iron ore's grey were lost; the ash
+# mushroom's caps are lit in its world picture, fable-surface ash_caps_lit). All colours from PAL.
+HANDLE_LIGHT = [(188, 132, 64), (174, 115, 68), (174, 115, 68), (174, 115, 68), (155, 102, 58), (155, 102, 58), (155, 102, 58),
+                (155, 102, 58)]                                    # #bc8440 #ae7344 #9b663a: the pickaxe handle's own lights
+RUST = [(120, 52, 27), (175, 89, 33), (215, 128, 78)]             # #78341b #af5921 #d7804e
+
+
+def hoe_handle(im):
+    """A 1px light line down the hoe's handle (its right column, rows 5-12), like the pickaxe's lit handle."""
+    im = im.copy()
+    for i, c in enumerate(HANDLE_LIGHT):
+        assert im.getpixel((6, 5 + i))[3], "the hoe's handle moved"
+        im.putpixel((6, 5 + i), c + (255,))
+    return im
+
+
+def iron_rust(im):
+    """The iron ore's brown specks (inside the lump, not its outline) in rust: dark, mid, light by their brightness."""
+    src = im.copy()
+    for y in range(1, S - 1):
+        for x in range(1, S - 1):
+            r, g, b, a = src.getpixel((x, y))
+            inside = all(src.getpixel((x + dx, y + dy))[3] for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if a and inside and r - b > 45 and r > g + 25:
+                lum = 0.299 * r + 0.587 * g + 0.114 * b
+                im.putpixel((x, y), RUST[0 if lum < 62 else 1 if lum < 100 else 2] + (255,))
+    return im
+
+
+FIXES = {"hoe": hoe_handle, "ore_iron": iron_rust}
+
+
 def build_one(item, done):
     src = ICONS[item]
     if src == "piece":
@@ -266,6 +298,8 @@ def build_one(item, done):
         im = snap(im)
     if item in NEEDS_OUTLINE:
         im = outline_out(im)
+    if item in FIXES:
+        im = FIXES[item](im)
     return im, None
 
 

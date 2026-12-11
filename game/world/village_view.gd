@@ -17,14 +17,26 @@ const BEHIND_ALPHA: float = 0.4
 const BEHIND_STEP: float = 0.08
 const BEHIND_MIN_PX: float = 45.0
 const BEHIND_GROW_PX: float = 8.0
+## The shade's colour (its alpha is the layout's) and how wide its dithered edge is (px). PROVISIONAL (art review 2026-12-11 (2), by eye:
+## the north star's shadows are warm brown-black, brief §4 / §5.6, and black greyed the grass and the stream).
+const SHADE_COLOR: Color = Color8(0x3f, 0x22, 0x1f)
+const SHADE_EDGE_PX: float = 2.0
+## Over the stream's water the shade is cool (review of quality 12-11: the warm brown made a mauve-grey band over the blue). PROVISIONAL (by eye:
+## the water's deep blue-black, the same alpha).
+const SHADE_WATER: Color = Color8(0x14, 0x1c, 0x2a)
 
 var data: WorldData
 ## The standing pieces and villagers (children of the entities node, freed with this view's next setup).
 var standing: Array[Node2D] = []
+## The ground drawn by _build_ground and its sets' pictures, read by wet_at (the shade over the stream).
+var _ground_layer: TileMapLayer
+var _ground_images: Dictionary[int, Image] = {}
 
 
 func setup(p_data: WorldData, entities: Node2D) -> void:
 	data = p_data
+	_ground_layer = null
+	_ground_images.clear()
 	for n: Node in get_children():
 		n.free()
 	for s: Node2D in standing:
@@ -102,15 +114,20 @@ func _exit_tree() -> void:
 
 
 ## The paths, the cobble and the stream: Wang tiles whose corners are village cells (the dual grid, as GroundView), so a tile sits
-## half a cell right and down of its cell. All-grass tiles are left to the surface's own ground.
+## half a cell right and down of its cell. All-grass tiles are left to the surface's own ground. Art review 2026-12-11 (1): each set's
+## picture is 4x4 blocks of tiles one under the other, the straight edges different in each (start-village build.py), and every cell
+## draws the block edge_block picks for it, so a long border does not repeat one edge.
 func _build_ground(l: Village.Layout, at: Vector2) -> void:
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
+	var blocks: int = 0
 	for i: int in SETS.size():
 		var src: TileSetAtlasSource = TileSetAtlasSource.new()
 		src.texture = load(ART + "tiles/%s.png" % SETS[i]) as Texture2D
 		src.texture_region_size = Vector2i(Config.TILE, Config.TILE)
-		for y: int in 4:
+		var rows: int = src.texture.get_height() / Config.TILE
+		blocks = rows / 4 if i == 0 else mini(blocks, rows / 4)
+		for y: int in rows:
 			for x: int in 4:
 				src.create_tile(Vector2i(x, y))
 		ts.add_source(src, i)
@@ -122,12 +139,20 @@ func _build_ground(l: Village.Layout, at: Vector2) -> void:
 	for e: Variant in l.cells:
 		var c: Array = e
 		var alt: int = TileSetAtlasSource.TRANSFORM_FLIP_H if Village.num(c[5]) == 1 else 0
-		layer.set_cell(Vector2i(Village.num(c[0]), Village.num(c[1])), SETS.find(str(c[2])),
-			Vector2i(Village.num(c[3]), Village.num(c[4])), alt)
+		var cell: Vector2i = Vector2i(Village.num(c[0]), Village.num(c[1]))
+		layer.set_cell(cell, SETS.find(str(c[2])), Vector2i(Village.num(c[3]), Village.num(c[4]) + 4 * edge_block(cell, blocks)), alt)
 	add_child(layer)
+	_ground_layer = layer
 
 
-## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's, the wall gap).
+## Which of `blocks` tile blocks village cell `c` draws: an integer hash of the cell (view only; every machine draws the same).
+static func edge_block(c: Vector2i, blocks: int) -> int:
+	var h: int = ((c.x * 73856093) ^ (c.y * 19349663)) & 0x7fffffff
+	h = ((h ^ (h >> 13)) * 1274126177) & 0x7fffffff
+	return (h ^ (h >> 16)) % maxi(blocks, 1)
+
+
+## Flowers, pebbles and leaves of the scene (one atlas), and its shade (the chapel's shadow, the oak's): warm, with a dithered edge.
 func _build_flat(l: Village.Layout, at: Vector2) -> void:
 	var atlas: Texture2D = load(ART + "decor.png") as Texture2D
 	for e: Variant in l.decor:
@@ -145,10 +170,65 @@ func _build_flat(l: Village.Layout, at: Vector2) -> void:
 		var flat: Array = entry[0]
 		var pts: PackedVector2Array = []
 		for k: int in range(0, flat.size() - 1, 2):
-			pts.append(at + Vector2(Village.num(flat[k]), Village.num(flat[k + 1])))
-		var poly: Polygon2D = Polygon2D.new()
-		poly.name = "Shade"
-		poly.polygon = pts
+			pts.append(Vector2(Village.num(flat[k]), Village.num(flat[k + 1])))
+		var box: Rect2i = shade_box(pts)
 		var alpha: float = entry[1]
-		poly.color = Color(0.0, 0.0, 0.0, alpha)
-		add_child(poly)
+		var sp: Sprite2D = Sprite2D.new()
+		sp.name = "Shade"
+		sp.texture = ImageTexture.create_from_image(shade_image(pts, alpha, box, wet_at))
+		sp.centered = false
+		sp.position = at + Vector2(box.position)
+		add_child(sp)
+
+
+## The village px whole-pixel box round shade polygon `pts`.
+static func shade_box(pts: PackedVector2Array) -> Rect2i:
+	var r: Rect2 = Rect2(pts[0], Vector2.ZERO)
+	for p: Vector2 in pts:
+		r = r.expand(p)
+	var lo: Vector2i = Vector2i(floori(r.position.x), floori(r.position.y))
+	return Rect2i(lo, Vector2i(ceili(r.end.x), ceili(r.end.y)) - lo)
+
+
+## Whether village px `v` of the ground drawn here is the stream's water (a blue pixel of the tile over it: the water-grass set's water is
+## the only ground with more blue than red). The tile of cell c covers village px c * TILE + TILE / 2 on (_build_ground).
+func wet_at(v: Vector2i) -> bool:
+	if _ground_layer == null:
+		return false
+	var t: int = Config.TILE
+	var half: int = t >> 1
+	var cell: Vector2i = Vector2i(floori((v.x - half) / float(t)), floori((v.y - half) / float(t)))
+	var src: int = _ground_layer.get_cell_source_id(cell)
+	if src < 0:
+		return false
+	var atlas: TileSetAtlasSource = _ground_layer.tile_set.get_source(src) as TileSetAtlasSource
+	if not _ground_images.has(src):
+		_ground_images[src] = atlas.texture.get_image()
+	var inside: Vector2i = v - (cell * t + Vector2i(half, half))
+	if _ground_layer.get_cell_alternative_tile(cell) & TileSetAtlasSource.TRANSFORM_FLIP_H:
+		inside.x = t - 1 - inside.x
+	var px: Color = _ground_images[src].get_pixelv(_ground_layer.get_cell_atlas_coords(cell) * t + inside)
+	return px.a > 0.5 and px.b > px.r
+
+
+## Art review 2026-12-11 (2): a shade polygon (village px) as a picture over box `box`: SHADE_COLOR at `alpha` on every pixel whose
+## centre lies inside, a checkerboard (by village px, so two shades agree) on those within SHADE_EDGE_PX of its side, so the edge is
+## dithered and not a hard line across the grass and the stream. Review of quality 12-11: over water (`wet`, village px -> bool) it is
+## SHADE_WATER, so the stream goes deeper blue under the chapel's shade and not mauve-grey.
+static func shade_image(pts: PackedVector2Array, alpha: float, box: Rect2i, wet: Callable = Callable()) -> Image:
+	var img: Image = Image.create_empty(box.size.x, box.size.y, false, Image.FORMAT_RGBA8)
+	var c: Color = Color(SHADE_COLOR, alpha)
+	var cw: Color = Color(SHADE_WATER, alpha)
+	for y: int in box.size.y:
+		for x: int in box.size.x:
+			var v: Vector2i = box.position + Vector2i(x, y)
+			var p: Vector2 = Vector2(v) + Vector2(0.5, 0.5)
+			if not Geometry2D.is_point_in_polygon(p, pts):
+				continue
+			var edge: float = INF
+			for k: int in pts.size():
+				var q: Vector2 = Geometry2D.get_closest_point_to_segment(p, pts[k], pts[(k + 1) % pts.size()])
+				edge = minf(edge, p.distance_to(q))
+			if edge >= SHADE_EDGE_PX or posmod(v.x + v.y, 2) == 0:
+				img.set_pixel(x, y, cw if wet.is_valid() and wet.call(v) else c)
+	return img

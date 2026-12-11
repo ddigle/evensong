@@ -2,7 +2,7 @@
 
 Every tile is cut out of stonework that runs on over 3 x 2 tiles (walls) or 4 x 4 (floors), the phase, so no stone ends at a tile's edge and a
 wide floor does not show its tiles. Drawn here in the village's stone and wood colours (its chapel and chimneys: a light top, the front a step
-darker, a darker plinth under a ledge); nothing generated.
+darker, a darker plinth under a ledge; since the quality pass 1211 the top a step darker with shaded caps); nothing generated.
   y 0..95     wall tops: 16 masks across (N 1, E 2, S 4, W 8 = a built neighbour), 6 phases down (x % 3 + 3 * (y % 2))
   y 96..111   inner corner dots NE, NW, SE, SW
   y 112..127  the open door's top by mask (see-through between the jambs; a shut door shows the wall's top)
@@ -70,29 +70,43 @@ class Stone:
             self.stone(x, y, w - 1, h - 1, base, rng, light, dark)
 
 
-TOP = rgb("b6987b")        # the cap stones' flat: between the north star's two lightest stones
-TOPS = [TOP, rgb("bd9e7f"), rgb("ad9077"), TOP, rgb("bd9e7f"), TOP, rgb("ad9077"), TOP]  # slab by slab
+# Quality pass 1211 (art review #3): the caps were a flat pale tan (luma ~155 on screen), brighter than the chapel and without texture at
+# 1x. Now about 125 on screen: each slab its own base of three (CAPS), lit on its north and west edge (CAP_LIGHT), in shade on its south and
+# east edge and in a few pits (CAP_DARK), the joints a step under that (CAP_JOINT).
+CAPS = [rgb("94806a"), rgb("9b866e"), rgb("8a7764")]   # luma 131, 138, 123
+CAP_LIGHT = rgb("a99278")                               # 150, between the north star's #a08973 and #c7a482
+CAP_DARK = rgb("7a6754")                                # 107
+CAP_JOINT = rgb("5f4f45")                               # 84
+TOP = CAPS[0]
+CAP_SHADE = WD[2]          # the warm line under the caps' south lip (the shadow of the overhang)
 TUFT = [rgb("846b2a"), rgb("6d5924"), rgb("948134")]
 
 
 def top_stones():
-    """Cap slabs, big and flat (joints a shade darker, no lit edges), so the top reads as a top and not as more of the front."""
+    """Cap slabs, big and flat, three steps each (lit north and west edge, base, shaded south and east edge and clusters), the joints darker."""
     rng = random.Random(11)
-    s = Stone(PW, PH, ST[4])
+    s = Stone(PW, PH, CAP_JOINT)
     for k, (x, y, w, h) in enumerate(((0, 0, 14, 15), (15, 0, 17, 10), (33, 0, 14, 15), (15, 11, 8, 20), (24, 11, 8, 10), (0, 16, 14, 15),
                                       (24, 22, 23, 9), (33, 16, 14, 5))):
+        base = CAPS[(k * 2 + k // 3) % 3]
         for yy in range(h):
             for xx in range(w):
-                s.put(x + xx, y + yy, TOPS[k])
+                s.put(x + xx, y + yy, base)
                 s.is_joint[(y + yy) % PH][(x + xx) % PW] = False
-        for xx in range(rng.randint(3, w - 2)):    # the slab's lit edge, worn away part of the way
-            s.put(x + xx, y, ST[5])
-        for yy in range(1, rng.randint(3, h)):
-            s.put(x, y + yy, ST[5] if yy % 5 else TOPS[k])
-        for _ in range(1 + w * h // 90):
-            xx, yy = rng.randint(2, w - 4), rng.randint(2, h - 2)
-            for i in range(rng.randint(2, 3)):
-                s.put(x + xx + i, y + yy, ST[4])
+        for xx in range(rng.randint(w - 5, w - 1)):    # the slab's lit edge, worn away at its east end
+            s.put(x + xx, y, CAP_LIGHT)
+        for yy in range(1, rng.randint(h - 4, h - 1)):
+            s.put(x, y + yy, CAP_LIGHT if yy % 6 else base)
+        for xx in range(rng.randint(2, 4), w):         # its shaded south edge and east side
+            s.put(x + xx, y + h - 1, CAP_DARK)
+        for yy in range(rng.randint(1, 3), h):
+            s.put(x + w - 1, y + yy, CAP_DARK)
+        for _ in range(1 + w * h // 60):              # pits: a short dark nick, lit on its lower lip
+            xx, yy = rng.randint(2, w - 4), rng.randint(2, h - 3)
+            n = rng.randint(1, 3)
+            for i in range(n):
+                s.put(x + xx + i, y + yy, CAP_DARK)
+            s.put(x + xx + rng.randrange(n), y + yy + 1, CAP_LIGHT)
     for x, y in ((14, 6), (14, 7), (13, 15), (14, 15), (15, 15), (32, 12), (32, 13), (31, 21), (32, 21), (40, 31), (41, 31), (23, 26)):
         s.put(x, y, rng.choice(TUFT))              # grass in the joints
     return s
@@ -188,17 +202,18 @@ def top_tile(stones, mask, px, py):
     # the rim: the open sides' edge stones catch the light (north, west, the south lip over the face), the east side is in shade
     for i in range(T):
         if not mask & W:
-            im.putpixel((1, i), solid(TOP if joint(1, i) else ST[5]))
+            im.putpixel((1, i), solid(TOP if joint(1, i) else CAP_LIGHT))
         if not mask & E:
-            im.putpixel((T - 2, i), solid(ST[3] if joint(T - 3, i) else ST[4]))
+            im.putpixel((T - 2, i), solid(CAP_JOINT if joint(T - 3, i) else CAP_DARK))
     for i in range(T):
         if not mask & N:
-            im.putpixel((i, 1), solid(TOP if joint(i, 3) else ST[5]))
+            im.putpixel((i, 1), solid(TOP if joint(i, 3) else CAP_LIGHT))
         if not mask & S:
+            # the south lip: its lit edge, its top, and under it 1 px of warm shade over the face (quality pass 1211)
             j = joint(i, 11)
-            im.putpixel((i, T - 3), solid(ST[4]))
-            for y in (T - 2, T - 1):
-                im.putpixel((i, y), solid(ST[4] if j else ST[5]))
+            im.putpixel((i, T - 3), solid(CAP_LIGHT if not j else TOP))
+            im.putpixel((i, T - 2), solid(CAPS[1] if not j else CAPS[0]))
+            im.putpixel((i, T - 1), solid(CAP_SHADE))
     for i in range(T):
         if not mask & N:
             im.putpixel((i, 0), solid(OUTL))
@@ -243,7 +258,12 @@ def face_tile(stones, left, right, phase):
 
 
 # The door: planks with two iron straps and a ring under a low stone arch, like the chapel's. L M N G D = stone from light to
-# dark, O the outline, a..f = wood from dark to light, r s = the iron straps, R the ring, . = see-through, : = the doorway's shadow.
+# dark, O the outline, a..f = wood from dark to light, r s = the iron straps, R the ring, . = see-through, : = the doorway's shadow,
+# # its deep shadow under the lintel, ; its pale shadow (all three see-through for the game: alpha under 128).
+# Quality pass 1211 (art review #3: the open door read as a thin slit): the open leaf is the shut door's leaf swung in on its left hinge,
+# 4 px wide with its straps and ring and its far edge higher (it stands back into the room), the jambs 1 px (the walls beside carry the
+# mass) so the doorway is 8 px, dark under the lintel.
+DEEP, PALE = OUTL + (120,), OUTL + (52,)
 DOOR_COL = {"O": OUTL, "L": ST[5], "M": ST[4], "N": ST[3], "G": ST[2], "D": FRONT_JOINT, "a": WD[0], "b": WD[1], "c": WD[2], "d": WD[3], "e": WD[4],
             "f": WD[5], "r": ST[2], "s": ST[1], "R": ST[5]}
 DOOR_CLOSED = """
@@ -273,30 +293,30 @@ NNLLMLLLLMLLLMNN
 OOOOOOOOOOOOOOOO
 """
 DOOR_OPEN = """
-MMO::::::::::OMM
-LLOa:::::::::OLN
-LLOdca:::::..OLL
-MNOdcb:::::..OMN
-GGOdcb::::...OGG
-LLOdcb::::...OLL
-LMOdcb::::...OLM
-MNOdcb::::...OMN
-GGOdsb::::...OGG
-LLOdcb::::...OLL
-LLOdcb::::...OLM
-LMOdcb::::...OLN
-MNOdcb::::...OMN
-GGOdcb::::...OGG
-LLOdcb::::...OLL
-LLOdcb::::...OLM
-MNOdsb::::...OMN
-GGOdcb::::...OGG
-LLOdcb::::...OLL
-LMOdcb::::...OLM
-MNOdcb:::....OMN
-GGOaab::.....OGG
-NNOOO::......ONN
-OOO..........OOO
+MO###O########OM
+LO#OOO########ON
+LOacdO########OL
+MOacdO########ON
+GOacdO########OG
+LOacdO########OL
+LOacrO########OM
+MOardO::::::::ON
+GOacdO::::::::OG
+LOacdO::::::::OL
+LOacdO::::::::OM
+LOacRO::::::::ON
+MOacdO::::::::ON
+GOacdO::::::::OG
+LOacdO::::::::OL
+LOacrO:;;;;;;:OM
+MOardO:;;;;;;:ON
+GOacdO:;;;;;;:OG
+LOacdO:;;;;;;:OL
+LOacdO:;;;;;;:OM
+MOaOO::;;;;;;:ON
+GOa:::.......:OG
+NO:::.........ON
+OO............OO
 """
 
 
@@ -306,28 +326,36 @@ def art(text):
     for y, row in enumerate(rows):
         assert len(row) == T, (y, row, len(row))
         for x, ch in enumerate(row):
-            if ch == ":":
-                im.putpixel((x, y), SHADE)
+            if ch in ":#;":
+                im.putpixel((x, y), {":": SHADE, "#": DEEP, ";": PALE}[ch])
             elif ch != ".":
                 im.putpixel((x, y), solid(DOOR_COL[ch]))
     return im
 
 
 def open_door_top(stones, mask):
-    """The open door's tile from above: the wall's end stones on both sides (2 px) and between them nothing but the doorway's shadow (the stone
-    over it is left out, so whoever walks through and the floor under them are seen). A shut door's top is the wall's own."""
+    """The open door's tile from above: the wall's end stones on both sides and between them nothing but the doorway's shadow (the stone over
+    it is left out, so whoever walks through and the floor under them are seen). A shut door's top is the wall's own.
+    Quality pass 1211 (the open door read as a slit): the jambs 1 px (the walls beside carry the mass), the leaf swung in on its left hinge
+    shows its top edge (2 px of wood from the front back to row 8), and the doorway's floor lies in shadow."""
     im = Image.new("RGBA", (T, T))
     base = top_tile(stones, mask | S, 1, 0)
     for y in range(T):
         for x in range(T):
-            if x < 2 or x > T - 3:
+            if x < 1 or x > T - 2:
                 im.putpixel((x, y), base.getpixel((x, y)))
-            elif x in (2, T - 3):
+            elif x in (1, T - 2):
                 im.putpixel((x, y), solid(OUTL))
-            elif x < 7:
+            elif x < 4 and y >= 8:
+                im.putpixel((x, y), solid(WD[4] if x == 2 else WD[2]))
+            elif x < 5 and y >= 7:
+                im.putpixel((x, y), solid(OUTL))
+            elif x < 7 or x == T - 3 or y > 11:
                 im.putpixel((x, y), SHADE)
+            else:
+                im.putpixel((x, y), PALE)
     if mask & N:
-        for x in range(3, T - 3):          # a wall right behind the doorway: its foot is dark
+        for x in range(2, T - 2):          # a wall right behind the doorway: its foot is dark
             im.putpixel((x, 0), solid(OUTL))
             im.putpixel((x, 1), SHADE)
     return im
