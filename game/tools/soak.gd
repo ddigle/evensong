@@ -27,13 +27,14 @@ const KEEP_HP_PCT: int = 70
 const KEEP_FREE_SLOTS: int = 3
 ## How far the searches for targets look from the player (tiles walked), and the most tiles one search looks at.
 const SEARCH_STEPS: int = 60
-const SEARCH_MAX: int = 20000
+const SEARCH_MAX: int = 40000
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"sickle", &"axe", &"pickaxe", &"stone_wall", &"lantern"]
 
 var mode: String = "surface"
 var minutes: int = 30
 var sample_ticks: int = TPS * 60
 var soak_seed: int = 1
+var acts: PackedStringArray = []
 var probe: Probe
 
 
@@ -49,6 +50,8 @@ func _initialize() -> void:
 				sample_ticks = maxi(60, value.to_int())
 			"--soak-seed":
 				soak_seed = value.to_int()
+			"--soak-acts":
+				acts = value.split(",", false)
 	if not ["surface", "dungeon", "session"].has(mode):
 		push_error("soak: unknown --soak=%s" % mode)
 		quit(2)
@@ -60,6 +63,7 @@ func _initialize() -> void:
 	probe.minutes = minutes
 	probe.sample_ticks = sample_ticks
 	probe.soak_seed = soak_seed
+	probe.acts = acts
 	root.add_child.call_deferred(probe)
 
 
@@ -71,6 +75,7 @@ class Probe:
 	var minutes: int = 0
 	var sample_ticks: int = 0
 	var soak_seed: int = 0
+	var acts: PackedStringArray = []
 	var main: Main = null
 	var director: Director = null
 	var ticks: int = 0
@@ -98,6 +103,7 @@ class Probe:
 			main = m
 			end_ticks = minutes * 60 * TPS
 			director = Director.new(main, mode, soak_seed)
+			director.only = acts
 			print("EVENSONG_SOAK start mode=%s minutes=%d class=%s map=%s role=%s" % [mode, minutes, main.player.class_id(),
 				Config.MAP_NAMES[main.current_map], NetSession.ROLE_NAMES[main.net.role]])
 		if closing or not is_instance_valid(main) or main.player == null or not is_instance_valid(main.player):
@@ -140,9 +146,20 @@ class Probe:
 		var arenas: Dictionary[int, Arena] = main.arenas
 		if main.net.role == NetSession.Role.HOST:
 			arenas = main.net.host.arenas
+		var fx: int = 0
+		var bufs: int = 0
 		for id: int in arenas:
 			var a: Arena = arenas[id]
 			heretics.append("%d" % a.heretics.size())
+			fx += a.shots.size() + a.flasks.size() + a.splashes.size() + a.bursts.size() + a.strikes.size() + a.zones.size() \
+				+ a.fires.size() + a.pools.size() + a.bolts.size() + a.spits.size() + a.bombs.size()
+			bufs += a.shot_events.size() + a.hits.size() + a.drops_due.size()
+			if a.herd != null:
+				bufs += a.herd.edits.size() + a.herd.kills.size()
+		# perf [7]'s blocked-cell bytes against the layers (a write around WorldData.set_value would leave them stale)
+		for id: int in main.worlds:
+			if not main.worlds[id].data.blocked_grid_fresh():
+				push_error("soak: stale blocked bytes on %s at t_min=%.1f" % [Config.MAP_NAMES[id], ticks / float(TPS * 60)])
 		var herd: int = -1
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].herd != null:
 			herd = arenas[Config.MAP_SURFACE].herd.list.size()
@@ -153,12 +170,12 @@ class Probe:
 				if elog != null:
 					edits.append("%d" % elog.size())
 		print(("EVENSONG_SOAK sample n=%d t_min=%.1f map=%s hour=%s objects=%d (%+d) nodes=%d (%+d) orphans=%d resources=%d mem_mb=%.1f " +
-			"frame_ms=%.2f/%.1f frames=%d heretics=%s herd=%d drops=%d edits=%s hp=%d life=%d slots_free=%d world_ticks=%d act=%s") % [
+			"frame_ms=%.2f/%.1f frames=%d heretics=%s fx=%d bufs=%d herd=%d drops=%d edits=%s hp=%d life=%d slots_free=%d world_ticks=%d act=%s") % [
 			_samples, ticks / float(TPS * 60), Config.MAP_NAMES[main.current_map], DayClock.PHASE_NAMES[main.day_clock.phase()],
 			objects, objects - _first_objects, nodes, nodes - _first_nodes,
 			int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)), int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
 			Performance.get_monitor(Performance.MEMORY_STATIC) / 1048576.0,
-			_sum_usec / 1000.0 / maxf(_frames, 1), _max_usec / 1000.0, _frames, "/".join(heretics), herd, drops, "/".join(edits),
+			_sum_usec / 1000.0 / maxf(_frames, 1), _max_usec / 1000.0, _frames, "/".join(heretics), fx, bufs, herd, drops, "/".join(edits),
 			p.vitals.hp, p.vitals.life, p.inventory.free_slots(), main.world_ticks, director.act])
 		_frames = 0
 		_sum_usec = 0
@@ -182,6 +199,8 @@ class Director:
 	var built: Array[Vector2i] = []
 	## Dungeon mode: the next map to go to after the current one (surface in between).
 	var trip_to: int = Config.MAP_DUNGEON2
+	## --soak-acts: only these activities (debugging a director script); empty = all.
+	var only: PackedStringArray = []
 
 	func _init(p_main: Main, p_mode: String, s: int) -> void:
 		main = p_main
@@ -227,11 +246,15 @@ class Director:
 			push_error("soak: bad script for %s: %s (%s)" % [act, err, script])
 			b.parse("wait:60")
 		counts[act] = counts.get(act, 0) + 1
+		print("EVENSONG_SOAK act %s map=%s at=%d,%d hp=%d script=%s" % [act, Config.MAP_NAMES[main.current_map], feet_cell().x, feet_cell().y,
+			main.player.vitals.hp, script.left(240)])
 		act_ticks = 0
 		act_map = main.current_map
 		turn += 1
 
 	func _choose() -> String:
+		if not only.is_empty():
+			return only[rng.randi() % only.size()]
 		var night: bool = main.day_clock.phase() == DayClock.Phase.NIGHT
 		var on_surface: bool = main.current_map == Config.MAP_SURFACE
 		match mode:
@@ -246,6 +269,9 @@ class Director:
 			"dungeon":
 				if on_surface:
 					return "travel"
+				var f: BossFight = main.boss_fight()
+				if f != null and f.sim != null and f.sim.alive() and rng.randf() < 0.35:
+					return "boss"
 				var dpool: PackedStringArray = ["mine", "mine", "mine", "fight", "boss", "travel"]
 				return dpool[rng.randi() % dpool.size()]
 		var spool: PackedStringArray = ["wander", "fight", "travel", "mine", "travel"]
@@ -262,9 +288,12 @@ class Director:
 			"shop":
 				return _shop()
 			"hunt":
-				return "aimprey;hunt:900,0,%d;wait:20;pick:3" % _reach_px()
+				return "%saimprey;hunt:900,0,%d;wait:20;pick:3" % [_weapon(), _reach_px()]
 			"fight":
-				return "aimfoe;fight:900,0,%d;wait:20;pick:3" % _reach_px()
+				# the class's skills too (keys 2, 1, 3, R toward the nearest heretic), between rounds of the basic attack
+				var px: int = _reach_px()
+				return "%saimfoe;skill:2;fight:300,0,%d;skill:1;fight:300,0,%d;skill:3;wait:5;skill:r;fight:300,0,%d;wait:20;pick:3" % [
+					_weapon(), px, px, px]
 			"chop":
 				return _chop()
 			"pray":
@@ -294,7 +323,7 @@ class Director:
 		return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
 
 	## Tiles the player can walk to (4-way, as walkpath) within SEARCH_STEPS, with their distance.
-	func reachable() -> Dictionary[Vector2i, int]:
+	func reachable(steps: int = SEARCH_STEPS) -> Dictionary[Vector2i, int]:
 		var d: WorldData = data()
 		var from: Vector2i = feet_cell()
 		var out: Dictionary[Vector2i, int] = {from: 0}
@@ -303,7 +332,7 @@ class Director:
 		while i < queue.size() and out.size() < SEARCH_MAX:
 			var c: Vector2i = queue[i]
 			i += 1
-			if out[c] >= SEARCH_STEPS:
+			if out[c] >= steps:
 				continue
 			for step: Vector2i in DungeonGen.STEPS:
 				var n: Vector2i = c + step
@@ -362,6 +391,21 @@ class Director:
 			return false
 		var k: int = ItemDB.get_def(st.id).kind
 		return k == ItemDB.Kind.MATERIAL or k == ItemDB.Kind.GATHERABLE or k == ItemDB.Kind.FOOD
+
+	## "select:<slot>;" for the hotbar slot of the class's weapon (or any weapon), "" when the hotbar has none.
+	func _weapon() -> String:
+		var inv: Inventory = main.player.inventory
+		var own: StringName = Config.CLASS_WEAPONS.get(main.player.class_id(), &"")
+		var any: int = 0
+		for i: int in Config.HOTBAR_SLOTS:
+			var st: ItemStack = inv.stack_at(i)
+			if st == null or not Config.WEAPON_ATTACKS.has(st.id):
+				continue
+			if st.id == own:
+				return "select:%d;" % (i + 1)
+			if any == 0:
+				any = i + 1
+		return "select:%d;" % any if any > 0 else ""
 
 	func _reach_px() -> int:
 		var melee: bool = ["paladin", "miner"].has(main.player.class_id())
@@ -459,7 +503,7 @@ class Director:
 		var slot: int = slot_of(&"pickaxe")
 		if slot == 0:
 			return ""
-		var near: Dictionary[Vector2i, int] = reachable()
+		var near: Dictionary[Vector2i, int] = reachable(SEARCH_STEPS * 2)
 		var d: WorldData = data()
 		var cap: int = Mining.hardness_cap(main.player.class_id())
 		var ores: Array[Vector2i] = []
@@ -575,6 +619,9 @@ class Director:
 			return ""
 		var n: Vector2i = plan[0][0]
 		var inv: Inventory = main.player.inventory
+		if offline() and Shop.money_in(inv) < 40 and rng.randf() < 0.5:
+			inv.add(ItemDB.MONEY, 40)
+			keeps["money"] = keeps.get("money", 0) + 1
 		var out: PackedStringArray = ["walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:20" % [n.x, n.y, m.x, m.y]]
 		for i: int in inv.size():
 			var st: ItemStack = inv.stack_at(i)
@@ -635,4 +682,5 @@ class Director:
 						best = home + step
 		if best.x < 0:
 			return ""
-		return "walkpath:%d,%d,4000;aimboss;bossfight:5000,%d;wait:30;pick:5" % [best.x, best.y, _reach_px() - 6]
+		return "walkpath:%d,%d,4000;%saimboss;skill:2;bossfight:2500,%d;skill:1;skill:3;bossfight:2500,%d;wait:30;pick:5" % [best.x, best.y,
+			_weapon(), _reach_px() - 6, _reach_px() - 6]
