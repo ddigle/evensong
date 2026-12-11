@@ -165,7 +165,8 @@ class Probe:
 		var drops: int = 0
 		var heretics: PackedStringArray = []
 		for id: int in main.worlds:
-			drops += main.worlds[id].data.drops.size()
+			if main.worlds[id].data != null:  # a client's dungeon before the host sent it
+				drops += main.worlds[id].data.drops.size()
 		var arenas: Dictionary[int, Arena] = main.arenas
 		if main.net.role == NetSession.Role.HOST:
 			arenas = main.net.host.arenas
@@ -181,7 +182,7 @@ class Probe:
 				bufs += a.herd.edits.size() + a.herd.kills.size()
 		# perf [7]'s blocked-cell bytes against the layers (a write around WorldData.set_value would leave them stale)
 		for id: int in main.worlds:
-			if not main.worlds[id].data.blocked_grid_fresh():
+			if main.worlds[id].data != null and not main.worlds[id].data.blocked_grid_fresh():
 				push_error("soak: stale blocked bytes on %s at t_min=%.1f" % [Config.MAP_NAMES[id], ticks / float(TPS * 60)])
 		var herd: int = -1
 		if arenas.has(Config.MAP_SURFACE) and arenas[Config.MAP_SURFACE].herd != null:
