@@ -607,17 +607,25 @@ func _check_fable_map() -> void:
 	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON1_FABLE_PATH, "the first dungeon has its own")
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] == 0 and view.patches.size() == Purify.corrupted_count(d), "drawn as the data says: %s" % v)
+	# Every silver tile, mirrored (quality pass 1211: ore_flipped) or not, until both kinds were seen: its own picture, and its glint unshaded
+	# on an ore pixel, mirrored with it.
+	var silver_seen: Dictionary[bool, bool] = {}
+	var silver_ok: bool = true
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
-			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
-			var glint: Sprite2D = view.ores[c].get_node_or_null(^"Glint") as Sprite2D
+			var ore_sp: Sprite2D = view.ores[c]
+			var glint: Sprite2D = ore_sp.get_node_or_null(^"Glint") as Sprite2D
 			var bright: Vector2i = Vector2i(glint.position) if glint != null else Vector2i.ZERO
-			if glint != null and view.ores[c].flip_h:  # the glint's bright end, back in the unmirrored picture
+			if glint != null and ore_sp.flip_h:  # the glint's bright end, back in the unmirrored picture
 				bright.x = Config.TILE - 2 - bright.x
-			check(glint != null and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED
-				and glint.flip_h == view.ores[c].flip_h and view.ores[c].texture.get_image().get_pixelv(bright).a > 0.5,
-				"silver twinkles unshaded on its ore (playtest dungeon2-11: told from iron under a torch)")
-			break
+			silver_ok = silver_ok and CaveView.FABLE_SILVER.has(ore_sp.texture.resource_path) and glint != null \
+				and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED \
+				and glint.flip_h == ore_sp.flip_h and ore_sp.texture.get_image().get_pixelv(bright).a > 0.5
+			silver_seen[ore_sp.flip_h] = true
+			if silver_seen.size() == 2:
+				break
+	check(silver_ok and silver_seen.size() == 2,
+		"silver twinkles unshaded on its ore, mirrored or not (playtest dungeon2-11: told from iron under a torch; seen %s)" % silver_seen)
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) != Walls.ORE_SILVER:
 			check(view.ores[c].get_node_or_null(^"Glint") == null, "other ore does not")
