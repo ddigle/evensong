@@ -85,6 +85,43 @@ class Wire:
 		return null
 
 
+## perf [10]: the client's sims are filled again in place each frame (NetCombat.sample's `reuse`): each must hold, field by field, what a new
+## sample of its track gives now ("" = all the same; else the first that differs). Creatures as drawn with no rope (no players' positions).
+static func reuse_wrong(nc: NetCombat) -> String:
+	for h: HereticSim in nc.arena.heretics:
+		var off: String = fields_differ(h, NetCombat.sample_foe(nc.foes[h.id], nc._t_draw, nc._t_fresh, nc.arena))
+		if not off.is_empty():
+			return "heretic %d %s: %s" % [h.id, h.kind, off]
+	if nc.arena.herd != null:
+		for c: CreatureSim in nc.arena.herd.list:
+			var fresh: CreatureSim = NetCombat.sample_creature(nc.creatures[c.id], nc._t_draw, {})
+			if fresh != null and nc._refused_until.get(c.id, -1.0) > nc._t_fresh:
+				fresh.refused_ticks = 1
+			if fresh != null and c.held():
+				fresh.hold_ticks = c.hold_ticks
+				fresh.held_from = c.held_from  # the rope's end is the players' as drawn, not passed here
+			var off_c: String = fields_differ(c, fresh)
+			if not off_c.is_empty():
+				return "creature %d %s: %s" % [c.id, c.kind, off_c]
+	return ""
+
+
+## perf [10]: the first script field whose value differs between `a` and `b` ("" = none).
+static func fields_differ(a: Object, b: Object) -> String:
+	if b == null:
+		return "no new sample"
+	for prop: Dictionary in a.get_property_list():
+		var usage: int = prop["usage"]
+		if not (usage & PROPERTY_USAGE_SCRIPT_VARIABLE):
+			continue
+		var name: StringName = prop["name"]
+		var va: Variant = a.get(name)
+		var vb: Variant = b.get(name)
+		if typeof(va) != typeof(vb) or (typeof(va) != TYPE_OBJECT and va != vb):
+			return "%s %s, new %s" % [name, str(va), str(vb)]
+	return ""
+
+
 ## A Wire on an open dungeon floor (`walls`: rock on both sides' copies).
 func wire(walls: Array[Vector2i] = [], lag_ms: int = 0, loss: float = 0.0, p_seed: int = 1) -> Wire:
 	var maps: Array[WorldData] = []
@@ -159,6 +196,9 @@ func _check_every_kind() -> void:
 					w.host.hit_heretic(h, 1000, w.players[0].get_instance_id())
 				w.players[0].vitals.hp = Config.PLAYER_HP_MAX
 				w.step()
+				var reused: String = reuse_wrong(w.nc)
+				if not reused.is_empty():
+					wrong["reuse"] = "t%d: %s" % [t, reused]
 				var s: HereticSim = w.shown(h.id)
 				if s == null:
 					if w.host.heretics.has(h) and t > 2:  # its first batch
