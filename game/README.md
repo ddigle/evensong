@@ -45,10 +45,10 @@ timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.g
 - 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전)·`net_saint`(성자의 전송, 한 프로세스)·`net_saint_fight`(성자 세션: 넷이 깨우고 셋이 성유물) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
-- 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`·`--timeout=`·`--net-exe=` 등은 일꾼에 그대로 넘긴다
+- 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로(폴링 한 번 뒤) 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`는 돌릴 파일을 고르고(이름은 `run_all.gd`와 같다) 일꾼마다 제 몫의 `--only=`를 준다. `--timeout=`·`--net-exe=`·`--net-keep`·`--net-sessions=`는 일꾼에 그대로 넘긴다
 - 병렬 러너의 포트: `--port-base=B`(없으면 `EVENSONG_TEST_PORT_BASE`, 그것도 없으면 30000)부터 1000개를 쓰고 일꾼 k는 B+40k의 20개 묶음이다. 동시에 도는 실행끼리는 1000 이상 떨어뜨린다
-- 나눔은 파일마다 마지막으로 잰 시간으로 한다(커밋한 씨앗 `tests/test_times.txt`, 실행마다 고쳐 쓰는 `user://test_times.txt`). 테스트 파일을 많이 늘렸으면 `--save-seed`로 씨앗을 다시 써서 커밋한다. 병렬에서 흔들리는 파일은 `run_parallel.gd`의 `SERIAL`에 두면 다른 일꾼이 끝난 뒤 혼자 돈다(지금은 비어 있다: 병렬 전체 3번에서 흔들린 파일 없음)
-- 병렬 실행도 통째로 무거운 실행 하나다. 네트워크·전체 테스트를 한 번에 하나만 돌리는 잠금(에이전트의 netlock)을 쓰고 있으면 이 명령 전체를 그 안에서 돌린다. `--deadline`(기본 1800초)이 지나면 일꾼을 자식 프로세스까지 끄므로 바깥 `timeout`은 그보다 길게 준다
+- 나눔은 파일마다 마지막으로 잰 시간으로 한다(커밋한 씨앗 `tests/test_times.txt`, 실행마다 고쳐 쓰는 `user://test_times.txt`). 테스트 파일을 많이 늘렸으면 `--save-seed`로 씨앗을 다시 써서 커밋한다. 병렬에서 흔들리는 파일은 `run_parallel.gd`의 `SERIAL`(한 번만이면 `--serial=이름,...`)에 두면 다른 일꾼이 끝난 뒤 혼자 돈다(지금은 비어 있다: 병렬 전체 3번에서 흔들린 파일 없음)
+- 병렬 실행도 통째로 무거운 실행 하나다. 네트워크·전체 테스트를 한 번에 하나만 돌리는 잠금(에이전트의 netlock)을 쓰고 있으면 이 명령 전체를 그 안에서 돌린다. `--deadline`(기본 1800초)이 지나면 일꾼을 끄므로(Windows에서만 자식 프로세스까지) 바깥 `timeout`은 그보다 길게 준다. 드라이버가 죽으면(Ctrl+C, 바깥 `timeout`, 도구의 시간 제한) 일꾼은 포트를 쥔 채 계속 돈다: 에이전트는 백그라운드로 띄우고(8분 넘게 걸린다), 죽였으면 처음에 찍힌 일꾼 pid를 `taskkill /F /T /PID <pid>`로 끈다
 
 ### 스모크
 

@@ -11,7 +11,9 @@ extends SceneTree
 ##   --net-jobs=<n>    workers for the network files, test_net*.gd (default NET_JOBS)
 ##   --port-base=<n>   the run uses ports n..n+PORT_SPAN-1, worker k the block n + k * PORT_STRIDE
 ##                     (default: EVENSONG_TEST_PORT_BASE, else DEFAULT_PORT_BASE)
-##   --deadline=<sec>  workers still running then are killed with their child processes (default DEFAULT_DEADLINE_SEC)
+##   --deadline=<sec>  workers still running then are killed (default DEFAULT_DEADLINE_SEC; with their child
+##                     processes on Windows only, kill_tree)
+##   --serial=<names>  files to run as SERIAL ones (names as --only=), besides SERIAL
 ##   --save-seed       also write the timing table to SEED_PATH (commit it, e.g. after adding test files)
 ##   any other flag (--timeout=, --net-exe=, --net-keep, --net-sessions=; --dir=, --prefix= as run_all.gd, which
 ##                     also choose the files here and leave the timings alone) is passed to every worker
@@ -21,12 +23,16 @@ extends SceneTree
 ## The files go longest first to the worker of their kind with the least time so far. SERIAL files
 ## run after the others, alone in one worker.
 ##
-## Output: each file's PASS / FAIL line with its "  - " / "  * " / "  ! " lines as its worker prints
-## them (engine log lines stay in the worker logs, LOG_ROOT/<run>/wNN.log, kept when anything failed),
+## Output: each worker's line with its pid once it starts, each file's PASS / FAIL line with its "  - " /
+## "  * " / "  ! " lines a poll after its worker printed them (engine log lines stay in the worker logs,
+## LOG_ROOT/<run>/wNN.log, kept when anything failed),
 ## then the run_all.gd summary line over all workers, its ms the wall time of this run. Exit code as
 ## run_all.gd: 0 = every file passed, 1 = anything else (a failed file, a file no worker reported,
 ## errors at a worker's startup or after its last file, a worker that exited non-zero, ended without
 ## its summary or ran past the deadline, a bad flag).
+##
+## Killing this driver (Ctrl+C, an outer timeout, a tool's time limit) leaves its workers running and
+## holding their port blocks: start it in the background, or end the printed worker pids yourself.
 
 const Runner := preload("res://tests/run_all.gd")
 const SEED_PATH: String = "res://tests/test_times.txt"
@@ -61,7 +67,7 @@ const CORE_FILE: String = "test_core.gd"
 ## Durations for a kind with no known file (ms).
 const GUESS_MS: int = 3000
 const NET_GUESS_MS: int = 60000
-const OWN_FLAGS: PackedStringArray = ["jobs", "net-jobs", "port-base", "deadline", "save-seed", "only"]
+const OWN_FLAGS: PackedStringArray = ["jobs", "net-jobs", "port-base", "deadline", "save-seed", "only", "serial"]
 
 
 ## One child run_all.gd and what it printed.
@@ -82,6 +88,8 @@ class Worker:
 	var offset: int = 0
 	var partial: PackedByteArray = []
 	var block: PackedStringArray = []
+	## A line went into `block` in this poll: the rest of that file's lines may still be on their way.
+	var fresh: bool = false
 	var started: bool = false
 	var summary: String = ""
 	var reported: Dictionary[String, bool] = {}
@@ -134,10 +142,20 @@ func _main() -> void:
 		print("FAIL no test files found")
 		_end(1)
 		return
+	var serial: PackedStringArray = SERIAL.duplicate()
+	var serial_text: String = args.get("serial", "")
+	var serial_names: PackedStringArray = serial_text.split(",", false)
+	missing = Runner.unmatched(serial_names, files, _prefix)
+	if not missing.is_empty():
+		print("FAIL --serial: no test file for %s among the files of this run (no file ran)" % ", ".join(missing))
+		_end(1)
+		return
+	for name: String in serial_names:
+		serial.append(_prefix + name + ".gd")
 
 	var times: Dictionary[String, int] = read_times(SEED_PATH)
 	times.merge(read_times(LOCAL_PATH), true)
-	var workers: Array[Worker] = plan(files, times, jobs, net_jobs, SERIAL)
+	var workers: Array[Worker] = plan(files, times, jobs, net_jobs, serial)
 	if workers.size() > MAX_WORKERS:
 		print("FAIL %d workers do not fit in %d ports (at most %d: lower --jobs or --net-jobs)" % [workers.size(), PORT_SPAN, MAX_WORKERS])
 		_end(1)
@@ -156,17 +174,18 @@ func _main() -> void:
 		files.size(), _dir, workers.size(), counts.get("offline", 0), counts.get("net", 0),
 		counts.get("serial", 0), base, base + PORT_SPAN - 1])
 	for w: Worker in workers:
-		print("%s %s ports %d-%d: %d file(s), about %d s" % [w.name, w.kind, w.base, w.base + Config.NET_TEST_PORT_COUNT - 1,
-			w.files.size(), roundi(w.est_ms / 1000.0)])
-
-	var deadline: int = t0 + int(deadline_sec * 1000.0)
-	for w: Worker in workers:
 		if w.kind != "serial":
 			_launch(w, passthrough)
+		print("%s %s ports %d-%d: %d file(s), about %d s, %s" % [w.name, w.kind, w.base,
+			w.base + Config.NET_TEST_PORT_COUNT - 1, w.files.size(), roundi(w.est_ms / 1000.0),
+			"after the others" if w.kind == "serial" else "pid %d" % w.pid])
+
+	var deadline: int = t0 + int(deadline_sec * 1000.0)
 	await _watch(workers, deadline)
 	for w: Worker in workers:
 		if w.kind == "serial":
 			_launch(w, passthrough)
+			print("%s serial started, pid %d" % [w.name, w.pid])
 	await _watch(workers, deadline)
 
 	var extras: Dictionary[String, bool] = {}
@@ -296,6 +315,10 @@ func _watch(workers: Array[Worker], deadline: int) -> void:
 			if not w.running:
 				continue
 			_read(w)
+			# run_all.gd prints a file's lines together: once a poll adds none, its block is whole.
+			if not w.fresh and w.partial.is_empty():
+				_flush(w)
+			w.fresh = false
 			if OS.is_process_running(w.pid) and Time.get_ticks_msec() >= deadline:
 				kill_tree(w.pid)
 				w.killed = true
@@ -360,6 +383,7 @@ func _take(w: Worker, line: String) -> void:
 		if m == null:
 			w.problems.append(line)
 			w.block.append("%s  [%s]" % [line, w.name])
+			w.fresh = true
 			return
 		var file: String = m.get_string(2)
 		w.reported[file] = true
@@ -370,9 +394,11 @@ func _take(w: Worker, line: String) -> void:
 		else:
 			_failed.append(file)
 		w.block.append(line)
+		w.fresh = true
 		return
 	if line.begins_with("  - ") or line.begins_with("  * ") or line.begins_with("  ! "):
 		w.block.append(line)
+		w.fresh = true
 
 
 func _flush(w: Worker) -> void:
@@ -430,7 +456,8 @@ static func write_times(path: String, times: Dictionary[String, int], keep: Pack
 	f.close()
 
 
-## Ends `pid` and every process it started (taskkill /T on Windows).
+## Ends `pid` and every process it started (taskkill /T) on Windows. Elsewhere only `pid` itself
+## (OS.kill): the processes it started (a session test's Godot processes) keep running.
 static func kill_tree(pid: int) -> void:
 	if OS.get_name() == "Windows":
 		OS.execute("taskkill", ["/F", "/T", "/PID", str(pid)])
