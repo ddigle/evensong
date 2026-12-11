@@ -316,7 +316,6 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src, tint)
 
 
-## Playtest dungeon2-9: a living bloated one or root has its feet in `pool` (a root rising at the saint's call is there before it is up).
 ## Playtest night-5: whether feet at `feet` stand in a fire or a pool on the map shown (the arena's own reach: within the radius).
 static func burning_at(feet: Vector2) -> bool:
 	var ref: Object = _shown.get_ref() if _shown != null else null
@@ -329,6 +328,7 @@ static func burning_at(feet: Vector2) -> bool:
 	return false
 
 
+## Playtest dungeon2-9: a living bloated one or root has its feet in `pool` (a root rising at the saint's call is there before it is up).
 static func occupied(a: Arena, pool: Arena.Fire) -> bool:
 	for h: HereticSim in a.heretics:
 		if (h.kind == HereticSim.ROOT or h.kind == HereticSim.BLOATED) and h.alive() \
