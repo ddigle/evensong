@@ -441,7 +441,9 @@ func show_screen(s: Screen) -> void:
 			_char_name.text = ""
 			_char_error.text = ""
 			_char_name.grab_focus.call_deferred()
-			_show_colors()  # 2-3: the picture set may have changed in the settings since the screen was built
+			# 2-3: the picture set (the colours' names), playtest 12-11 (p2-menus-6): the keys (the class's line) may have changed in the
+			# settings since the screen was built.
+			set_new_class(new_class)
 		Screen.NEW_WORLD:
 			_world_name.text = ""
 			_world_seed.text = ""

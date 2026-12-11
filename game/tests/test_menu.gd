@@ -204,6 +204,15 @@ func _check_title_and_start() -> void:
 		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
 		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	# Playtest 12-11 (p2-menus-6): the paladin's line says the key picked in 설정 after the screen was built.
+	var g_key: InputEventKey = InputEventKey.new()
+	g_key.physical_keycode = KEY_G
+	var rebound: GameSettings = GameSettings.new()
+	rebound.bind(&"interact", g_key)
+	rebound.apply()
+	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	check(t._class_only.text.begins_with("G 키로"), "새 캐릭터 after interact went to G: %s" % t._class_only.text)
+	GameSettings.new().apply()  # the project's keys again
 	t.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	t._char_name.text = "Bad Name!"
 	check(not t.create_character(), "a name with a space and ! refused")
