@@ -286,6 +286,19 @@ func _check_fable() -> void:
 	c.set_colors(1, 1)
 	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material != null, "fable: idle sheet, colour preset on")
 	check(c.signature.path == ArtStyle.DIR + "sig_paladin_shield_f01.png", "fable: the new shield")
+	# Playtest p2-start-3: facing south the miner's pickaxe (on his back, under the body) peeks beside the head and rests on the shoulder: no
+	# pixel over the head's top (it read as a second halo there) and touching the body (walk frame 0, the cell the layer is drawn on).
+	var pick: Image = (load(ArtStyle.DIR + "sig_miner_pickaxe_f01.png") as Texture2D).get_image().get_region(Rect2i(0, 0, 32, 32))
+	var south: Image = RigData.FABLE_WALK_SHEET.get_image().get_region(Rect2i(0, 0, 32, 32))
+	var touches: bool = false
+	for i: int in 32 * 32:
+		var at: Vector2i = Vector2i(i % 32, i / 32)
+		if pick.get_pixelv(at).a > 0.5:
+			for n: Vector2i in [at + Vector2i.LEFT, at + Vector2i.RIGHT, at + Vector2i.UP, at + Vector2i.DOWN]:
+				touches = touches or Rect2i(0, 0, 32, 32).has_point(n) and south.get_pixelv(n).a > 0.5
+	check(pick.get_used_rect().position.y >= south.get_used_rect().position.y and touches,
+		"fable: the pickaxe facing south rests beside the head (top row %d, the head's %d), touching the body" % [pick.get_used_rect().position.y,
+		south.get_used_rect().position.y])
 	c.walking = true
 	c.direction = RigData.Dir.NORTH
 	c.frame = 3
