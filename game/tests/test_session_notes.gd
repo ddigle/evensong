@@ -20,6 +20,7 @@ func run() -> Array[String]:
 	_check_daylight(main)
 	main.net.client = null
 	main.net.role = role
+	_check_clock_hold()
 	return failures
 
 
@@ -120,3 +121,39 @@ func _check_daylight(main: Main) -> void:
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
 	main.net.client.hour = null
 
+
+## Review finding (confirmed): a client's surface clock runs from host_now(), the newest host tick heard plus its own ticks since; a state batch
+## that comes late (heard after the client ran past its tick) pulls it back a tick or two, so near the dusk the phase went day, dusk, day, dusk
+## and the evening was said twice. SessionClient._run_clock holds it for a small step back (Config.NET_CLOCK_HOLD_TICKS); a new hour message
+## still sets it.
+func _check_clock_hold() -> void:
+	var s: NetSession = add_node(NetSession.new()) as NetSession
+	s.set_physics_process(false)
+	s.set_process(false)
+	s.day = DayClock.new()
+	var c: SessionClient = SessionClient.new(s)
+	var dusk: int = Config.DAY_TICKS - Config.DUSK_TICKS
+	var w: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	w.tick = 1000
+	w.clock = dusk - 1000 + 900  # the dusk at host tick 1100
+	c.hour = w
+	c._heard(1095)
+	var phases: Array[int] = []
+	var host_ticks: Array[int] = []
+	for i: int in 12:
+		s.tick += 1
+		if i == 6:
+			c._heard(1098)  # a batch the host sent at 1098 comes now, when this client is at 1101 by its own count
+		c._run_clock()
+		host_ticks.append(c.host_now())
+		if phases.is_empty() or phases.back() != s.day.phase():
+			phases.append(s.day.phase())
+	check(host_ticks[6] < host_ticks[5], "the late batch pulls host_now back (%s)" % [host_ticks])
+	check_eq(phases, [DayClock.Phase.DAY, DayClock.Phase.DUSK] as Array[int], "but the clock does not step back across the dusk")
+	var shown: int = s.day.ticks
+	var again: NetProtocol.WorldState = NetProtocol.WorldState.new()
+	again.tick = c.host_now()
+	again.clock = shown - 30  # the host's own hour (a rejoin's, a correction): taken as it is
+	c.hour = again
+	c._run_clock()
+	check_eq(s.day.ticks, shown - 30, "a new hour message still sets it")

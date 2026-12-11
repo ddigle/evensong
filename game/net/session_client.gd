@@ -183,6 +183,9 @@ var progress: WorldProgress
 var tier_changes: int = 0
 ## 2-4a: the surface's hour as the last world message had it (null: none came yet).
 var hour: NetProtocol.WorldState = null
+## The hour message the clock last ran from and the clock it showed then (unwrapped: _run_clock's hold).
+var _clock_hour: NetProtocol.WorldState = null
+var _clock_shown: int = 0
 ## 2-4a: the tiles the corruption took since the last tick, and how many in all; the process frame the world was hashed in last for an edit's
 ## log line, and the edits in that frame (altar2's raise sends hundreds at once).
 var crept: Array[Vector2i] = []
@@ -608,12 +611,20 @@ func _show_crept() -> void:
 	s.spread_crept.emit(cells)
 
 
-## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour.
+## 2-4a: the surface's clock by the host's time now (NetSession.day: Main's, drawn by it), from the last world message's hour. Review (12-11):
+## host_now() steps back a tick or two when a state batch comes late (heard after this client ran past its tick), which near a phase's edge
+## showed the phase twice (Main says the evening twice): a step back of at most Config.NET_CLOCK_HOLD_TICKS holds the clock where it was until the
+## host's time passes it. A new hour message (on_tally, a rejoin's first) is taken as it is.
 func _run_clock() -> void:
 	if s.day == null or hour == null:
 		return
 	s.day.pinned = hour.pinned
-	s.day.set_ticks(hour.clock + (0 if hour.pinned else host_now() - hour.tick))
+	var at: int = hour.clock + (0 if hour.pinned else host_now() - hour.tick)
+	if hour == _clock_hour and at < _clock_shown and _clock_shown - at <= Config.NET_CLOCK_HOLD_TICKS:
+		at = _clock_shown
+	_clock_hour = hour
+	_clock_shown = at
+	s.day.set_ticks(at)
 
 
 ## The own inventory as the host has it after frame `ack`; hotbar selections the host has not handled

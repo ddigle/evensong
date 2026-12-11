@@ -1795,6 +1795,10 @@ const NET_LEAVE_WAIT_TICKS: int = 2 * 60
 ## PROVISIONAL (audit 12-11 #49; not in the docs): the host cuts off a member still connected this long after its LEAVE (a modified client;
 ## an honest one closes within NET_LEAVE_WAIT_TICKS). Nothing runs for a leaving member, so before it stood there for good, holding its class.
 const NET_LEAVE_GRACE_SEC: float = 3.0
+## PROVISIONAL (review 12-11, not in the docs): a client's surface clock does not step back when a state batch comes late (SessionClient._run_clock):
+## a step back of at most this many host ticks (100 ms; a late batch measured 1-2) holds it until the host's time passes it. A longer one (a
+## stall) is taken, and so is every new hour message.
+const NET_CLOCK_HOLD_TICKS: int = 6
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
 ## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
