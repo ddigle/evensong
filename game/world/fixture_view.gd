@@ -132,6 +132,14 @@ const SHRINE_SLAB_TOP: int = 33
 const BONES_BOTTOM_ROW: int = 27
 const BONES_ON_ROW: int = 40
 const SACK_BOTTOM_ROW: int = 20
+## Playtest craft-13: the start village's lamp post (VillageView draws it) is lit at night like a lantern (light only, never safety: the rules
+## read the data), at its glass in the village picture (props/lamp.png). PROVISIONAL: a lantern's light (Config.LANTERN_LIGHT_*).
+const VILLAGE_LAMP_GLASS: Vector2i = Vector2i(10, 22)
+## Playtest dungeon1-3: a death bag's glint, two unshaded pixels on top of the sack (light-independent, so the bag shows on a black dungeon
+## floor) lit BAG_GLINT_ON_MS of every BAG_GLINT_PERIOD_MS. PROVISIONAL: a slow blink that reads as "something here" without calling.
+const BAG_GLINT_PERIOD_MS: int = 1800
+const BAG_GLINT_ON_MS: int = 500
+const BAG_GLINT: Color = Color8(0xff, 0xf1, 0xc8)
 const SACK_CENTER_X: int = 12
 
 ## Arch art (48x48): opaque rows end at 42, the arch is centred; the stairs overlay's opaque box.
@@ -185,6 +193,18 @@ const ASH_SHRINE_BROKEN: Texture2D = preload("res://art/env/ash_shrine_broken_f0
 const ASH_SHRINE_BOTTOM_ROW: int = 30
 const ASH_SHRINE_CENTRE_X: int = 16
 const ASH_SHRINE_FIRE_AT: Vector2i = Vector2i(23, 10)
+## Playtest dungeon1-1 / dungeon2-2: a small light at each dungeon's arrival (under the exit stairs), so the first screen is never black when
+## the wall torches stand far off. View only (light, never safety; no tile, so the generated dungeon stays), with the torches' lights (Lighting's
+## Torches: dimmed, hidden with the darkness), but not one of light_nodes (verify counts the torches'). PROVISIONAL (by eye): a little under a
+## wall torch's reach, pale like the day coming down the stairs, centred this far over the arrival feet.
+const ARRIVAL_LIGHT_RADIUS_PX: int = 44
+const ARRIVAL_LIGHT_ENERGY: float = 0.7
+const ARRIVAL_LIGHT_COLOR: Color = Color(0.92, 0.9, 1.0)
+const ARRIVAL_LIGHT_UP_PX: float = 8.0
+## Playtest start-12: a standing tree's crown hides whoever is behind it, so it turns see-through (VillageView's fade and covers(), the
+## village pieces' rule) while this machine's player or an awake heretic stands behind it (in its picture's opaque box, north of its trunk's
+## foot). PROVISIONAL: how often (ticks) the entities are looked through again for the player and the heretics.
+const TREE_SCAN_TICKS: int = 6
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
@@ -198,7 +218,14 @@ var lights: Node2D
 var nodes: Dictionary[Vector2i, Node2D] = {}
 var light_nodes: Dictionary[Vector2i, PointLight2D] = {}
 var debris: Dictionary[Vector2i, Sprite2D] = {}
+## Playtest dungeon1-1: the arrival lights (one per exit stairs).
+var arrival_lights: Array[PointLight2D] = []
+## Playtest craft-13: the village lamp post's light (null without the village).
+var lamp_light: PointLight2D = null
 var _flames: Array[Sprite2D] = []
+## Playtest dungeon1-3: the death bags' glints (blinked in _process).
+var _glints: Array[Sprite2D] = []
+static var _glint_texture: ImageTexture
 ## 2-3: the chest drawn open (its footprint; no area = none).
 var chest_open: Rect2i = Rect2i()
 
@@ -210,6 +237,13 @@ static var _heretic_glows: Dictionary[Texture2D, ImageTexture] = {}
 static var _ash_glows: Dictionary[bool, ImageTexture] = {}
 ## M7b: trees being shaken (tile -> the msec the shake started).
 var _shakes: Dictionary[Vector2i, int] = {}
+## Playtest start-12: the trees not whole now (fading or faded), what is looked for behind them (found every TREE_SCAN_TICKS) and the
+## standing tree's opaque box in its picture (by picture set).
+var _faded: Dictionary[Vector2i, bool] = {}
+var _me: Player = null
+var _awake: Array[Heretic] = []
+var _scan_in: int = 0
+static var _tree_boxes: Dictionary[Texture2D, Rect2i] = {}
 
 
 func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D) -> void:
@@ -225,6 +259,7 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 	refresh_entrance2()  # 2-3
 	_add_shrines()
 	_add_tables()
+	_add_village_lamp()
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	for i: int in grid.size():
 		if TILE_FIXTURES.has(grid[i]):
@@ -238,11 +273,21 @@ func clear() -> void:
 		_free(light_nodes[c])
 	for c: Vector2i in debris.keys():
 		_free(debris[c])
+	for l: PointLight2D in arrival_lights:
+		_free(l)
+	arrival_lights.clear()
+	if lamp_light != null:
+		_free(lamp_light)
+		lamp_light = null
 	nodes.clear()
 	light_nodes.clear()
 	debris.clear()
 	_flames.clear()
+	_glints.clear()
 	_shakes.clear()
+	_faded.clear()
+	_me = null
+	_awake.clear()
 	chest_open = Rect2i()
 
 
@@ -396,6 +441,14 @@ func _process(_delta: float) -> void:
 		if is_instance_valid(f):
 			var phase: int = f.get_meta(&"phase", 0)
 			f.frame = (t + phase) % FLAME_LOOP
+	for i: int in range(_glints.size() - 1, -1, -1):
+		var v: Variant = _glints[i]
+		if not is_instance_valid(v):
+			_glints.remove_at(i)  # its bag was taken
+			continue
+		var g: Sprite2D = v
+		var offset: int = g.get_meta(&"phase", 0)
+		g.visible = glint_on(now + offset)
 	for c: Vector2i in _shakes.keys():
 		var sprite: Sprite2D = _tree_sprite(c)
 		var step: int = (now - _shakes[c]) / SHAKE_STEP_MS
@@ -405,6 +458,85 @@ func _process(_delta: float) -> void:
 				sprite.position.x = tree_rest_x(c)
 			continue
 		sprite.position.x = tree_rest_x(c) + SHAKE_STEPS[step]
+
+
+func _physics_process(_delta: float) -> void:
+	fade_trees()
+
+
+## Playtest start-12: one tick of the trees' fade (the village's BEHIND_STEP a tick): every standing tree whose crown hides this machine's
+## player or an awake heretic fades to VillageView.BEHIND_ALPHA, the others come back. Only on the map shown.
+func fade_trees() -> void:
+	if data == null or entities == null or not entities.is_visible_in_tree():
+		return
+	if _faded.is_empty() and data.map_id != Config.MAP_SURFACE:
+		return
+	_scan_in -= 1
+	if _scan_in <= 0 or (_me != null and not is_instance_valid(_me)):
+		_scan_behind()
+	var feet: Array[Vector2] = []
+	if _me != null and is_instance_valid(_me) and _me.visible:
+		feet.append(_me.sim_position)
+	for h: Heretic in _awake:
+		if is_instance_valid(h) and h.visible and (h.anim == HereticSim.Anim.WALK or h.anim == HereticSim.Anim.ATTACK
+				or h.anim == HereticSim.Anim.HURT):
+			feet.append(h.position)
+	var behind: Dictionary[Vector2i, bool] = {}
+	for f: Vector2 in feet:
+		for c: Vector2i in trees_hiding(data, f):
+			behind[c] = true
+	for c: Vector2i in behind:
+		_faded[c] = true
+	for c: Vector2i in _faded.keys():
+		var sprite: Sprite2D = _tree_sprite(c) if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE else null
+		if sprite == null:
+			_faded.erase(c)
+			continue
+		VillageView.fade(sprite, behind.has(c))
+		if sprite.modulate.a >= 1.0:
+			_faded.erase(c)
+
+
+## This machine's player (`controls`) and the heretics among the entities.
+func _scan_behind() -> void:
+	_scan_in = TREE_SCAN_TICKS
+	_me = null
+	_awake.clear()
+	for n: Node in entities.get_children():
+		if n is Player and (n as Player).controls:
+			_me = n as Player
+		elif n is Heretic:
+			_awake.append(n as Heretic)
+
+
+## The standing trees whose picture hides a figure with its feet at `feet` (VillageView.covers on the picture's opaque box).
+static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
+	var out: Array[Vector2i] = []
+	var tex: Texture2D = tree_texture(false)
+	var box: Rect2i = tree_box(tex)
+	var w: int = tex.get_width()
+	var reach_x: int = ceili(float(w) / Config.TILE) + 1
+	var reach_y: int = ceili(float(tex.get_height()) / Config.TILE) + 1
+	var at: Vector2i = Aim.cell_of(feet)
+	for y: int in range(at.y, at.y + reach_y + 1):
+		for x: int in range(at.x - reach_x, at.x + reach_x + 1):
+			var c: Vector2i = Vector2i(x, y)
+			if not d.in_bounds(c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
+				continue
+			var b: Rect2i = box
+			if tree_mirrored(c):
+				b.position.x = w - b.end.x
+			var drawn: Rect2 = Rect2(Vector2(tree_origin(c) + b.position), Vector2(b.size))
+			if VillageView.covers(drawn, (c.y + 1) * Config.TILE, feet, 0.0):
+				out.append(c)
+	return out
+
+
+## The opaque part of tree picture `tex` (its used rect, measured once).
+static func tree_box(tex: Texture2D) -> Rect2i:
+	if not _tree_boxes.has(tex):
+		_tree_boxes[tex] = tex.get_image().get_used_rect()
+	return _tree_boxes[tex]
 
 
 ## M7b: a chop landed on the tree on tile `c`: its picture shakes (PLACEHOLDER, SHAKE_STEPS).
@@ -662,6 +794,12 @@ func _add_exit(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Exit", foot)
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE + 2)
+	var l: PointLight2D = TorchLight.make(ARRIVAL_LIGHT_RADIUS_PX, ARRIVAL_LIGHT_ENERGY,
+		DungeonGen.arrival_below(rect) - Vector2(0.0, ARRIVAL_LIGHT_UP_PX))  # playtest dungeon1-1
+	l.name = &"ArrivalLight"
+	l.color = ARRIVAL_LIGHT_COLOR
+	lights.add_child(l)
+	arrival_lights.append(l)
 	if ArtStyle.fable:
 		_sprite(n, FABLE_EXITS[data.map_id], Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 		return
@@ -807,6 +945,27 @@ static func ash_glow_texture(cracked: bool) -> ImageTexture:
 	return _ash_glows[cracked]
 
 
+## Playtest craft-13: where the village lamp post's glass is (world px), or Vector2.INF without the village.
+static func village_lamp_at(d: WorldData) -> Vector2:
+	if not Village.present(d):
+		return Vector2.INF
+	for e: Variant in Village.layout().sprites:
+		var p: Dictionary = e
+		if str(p["name"]) == "lamp":
+			return Vector2(Village.origin_for(d.size) * Config.TILE) + Vector2(Village.num(p["x"]), Village.num(p["y"])) \
+				+ Vector2(VILLAGE_LAMP_GLASS)
+	return Vector2.INF
+
+
+func _add_village_lamp() -> void:
+	var at: Vector2 = village_lamp_at(data)
+	if at == Vector2.INF or lights == null:
+		return
+	lamp_light = TorchLight.make(Config.LANTERN_LIGHT_RADIUS_PX, Config.LANTERN_LIGHT_ENERGY, at)
+	lamp_light.name = &"VillageLamp"
+	lights.add_child(lamp_light)
+
+
 ## M4a: where the sack sits on bag tile `c` (its opaque bottom row 2 px above the tile's bottom edge).
 static func bag_origin(c: Vector2i) -> Vector2i:
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - SACK_CENTER_X, (c.y + 1) * Config.TILE - 3 - SACK_BOTTOM_ROW)
@@ -815,7 +974,34 @@ static func bag_origin(c: Vector2i) -> Vector2i:
 func _add_bag(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Bag_%d_%d" % [c.x, c.y], foot)
-	_sprite(n, FABLE_SACK if ArtStyle.fable else SACK, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	var tex: Texture2D = FABLE_SACK if ArtStyle.fable else SACK
+	_sprite(n, tex, Vector2(bag_origin(c)), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	var g: Sprite2D = _sprite(n, glint_texture(), Vector2(bag_origin(c) + glint_at(tex)), foot, Config.LIGHT_LAYER_ACTORS)
+	g.name = &"Glint"
+	g.material = unshaded_material()
+	var phase: int = int(WangTable.hash01(c.x, c.y) * BAG_GLINT_PERIOD_MS)
+	g.set_meta(&"phase", phase)
+	g.visible = glint_on(Time.get_ticks_msec() + phase)
+	_glints.append(g)
+
+
+## Playtest dungeon1-3: where the glint sits in sack picture `tex`: the middle of its top row, one row down (on the knot).
+static func glint_at(tex: Texture2D) -> Vector2i:
+	var used: Rect2i = tex.get_image().get_used_rect()
+	return Vector2i(used.position.x + used.size.x / 2 - 1, used.position.y + 1)
+
+
+## Whether a glint is lit at `msec` (its own phase added).
+static func glint_on(msec: int) -> bool:
+	return posmod(msec, BAG_GLINT_PERIOD_MS) < BAG_GLINT_ON_MS
+
+
+static func glint_texture() -> ImageTexture:
+	if _glint_texture == null:
+		var im: Image = Image.create(2, 1, false, Image.FORMAT_RGBA8)
+		im.fill(BAG_GLINT)
+		_glint_texture = ImageTexture.create_from_image(im)
+	return _glint_texture
 
 
 ## A wall torch on wall tile `c` hangs on its face: sorted at the face tile's bottom edge.

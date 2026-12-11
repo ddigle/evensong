@@ -3,7 +3,7 @@ extends "res://tests/base_test.gd"
 ## room kept for boss 2; the first dungeon's bytes are test_dungeon's), its entrance on the surface's far side (placed by the offline game, sealed
 ## until the altar's tier 1, then a way down and a spread source), the world file (from format 4 on; a format 3 file and the format 1 fixture open and
 ## get a fresh one), the corrupted (the hounds' pack and lunge, the bloated's burst and pool, the root's spit, the miner's dig, the elites) and
-## what clears a pool. A session has not the map (MAP_COUNT).
+## what clears a pool. 2-4b: a session has the map too (MAP_COUNT; tests/test_net_deep.gd plays it).
 
 const C := preload("res://tests/test_combat.gd")
 const K := preload("res://tests/test_kinds.gd")
@@ -29,7 +29,9 @@ func run() -> Array[String]:
 	_check_spawns()
 	_check_hound()
 	_check_bloated()
+	_check_bloated_south_wall()
 	_check_pool_clearing()
+	_check_pool_clearing_south_wall()
 	_check_root()
 	_check_elites()
 	_check_views()
@@ -310,6 +312,58 @@ func _check_bloated() -> void:
 	check(h3.state != HereticSim.State.ATTACK and h3.swell() == 0.0, "a stun breaks its swell")
 
 
+## Audit 1211 #3, #23: against blocking tiles to the south (walked flush: the feet on their tile line). A bloated one's burst hurts the player
+## flush on them; one killed flush on them bursts and leaves its pool there, and both hurt who stands north of it on open floor, never one just
+## past the row.
+func _check_bloated_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.block_row(d, 12, 4, 36)
+	var a: Arena = K.kind_arena(d)
+	var p: Player = player(d, "paladin", C.walk_south(d, C.feet(Vector2i(16, 11))))
+	check(p.sim_position.y == 12.0 * Config.TILE, "setup: flush on the row (%s)" % p.sim_position)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(13, 11)), HereticSim.BLOATED)
+	var ps: Array[Player] = [p]
+	var waited: int = 0
+	while h.alive() and waited < 400:
+		K.ticks(a, ps, 1)
+		waited += 1
+	check(not h.alive() and a.stat("bodies_burst") == 1, "setup: it walked up and burst (%d ticks)" % waited)
+	check_eq(p.vitals.hp, Config.PLAYER_HP_MAX - h.num_i("damage"), "its burst hurts the player flush on the wall")
+	var h2: HereticSim = a.spawn_heretic(C.walk_south(d, C.feet(Vector2i(30, 11))), HereticSim.BLOATED)
+	var north: Player = player(d, "paladin", h2.pos + Vector2(0, -10))
+	var past: Player = player(d, "paladin", h2.pos + Vector2(0, 20))
+	var two: Array[Player] = [north, past]
+	a.hit_heretic(h2, 999, north.get_instance_id())
+	K.ticks(a, two, h2.num_i("death_swell") + 1)
+	check(h2.pos.y == 12.0 * Config.TILE and a.pools.size() == 2 and a.pools[1].pos == h2.pos, "setup: killed flush on the row, it burst there")
+	check_eq(north.vitals.hp, Config.PLAYER_HP_MAX - h2.num_i("damage"), "its burst hurts the player north of it")
+	var hp: int = north.vitals.hp
+	K.ticks(a, two, h2.num_i("pool_interval") * 2)
+	check_eq(hp - north.vitals.hp, 2 * h2.num_i("pool_damage"), "and so does its pool, every interval")
+	check_eq(past.vitals.hp, Config.PLAYER_HP_MAX, "never the one past the row, though in both circles")
+
+
+## Audit 1211 #94: a pool whose middle lies on a wall's tile line (a body burst flush on it) is cleared by a holy burst from the open floor on its
+## side, never from past the wall.
+func _check_pool_clearing_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	for x: int in range(4, 36):
+		C.wall(d, Vector2i(x, 12))
+	var a: Arena = K.kind_arena(d)
+	var at: Vector2 = C.walk_south(d, C.feet(Vector2i(12, 11)))
+	put_pool(a, at)
+	put_pool(a, at + Vector2(200, 0))
+	check(at.y == 12.0 * Config.TILE and a.pools.size() == 2, "setup: two pools, their middles on the wall's line")
+	var cleric: Player = player(d, "cleric", C.feet(Vector2i(8, 8)))
+	var ps: Array[Player] = [cleric]
+	cleric.action_target = at + Vector2(200, 36)  # below the wall's face row, in reach
+	check_eq(Skills.land(cleric, Skills.HOLY_BURST, a, ps).cleansed, 0, "a holy burst past the wall does not clear it")
+	cleric.action_target = at + Vector2(0, -8)
+	var r: Skills.Landed = Skills.land(cleric, Skills.HOLY_BURST, a, ps)
+	check(r.ok() and r.cleansed == 1 and a.pools.size() == 1 and a.pools[0].pos == at + Vector2(200, 0),
+		"one from the open floor north of it does (%d cleared)" % r.cleansed)
+
+
 ## A pool at `at` on the arena's map (a bloated one killed and burst there).
 static func put_pool(a: Arena, at: Vector2) -> void:
 	var h: HereticSim = a.spawn_heretic(at, HereticSim.BLOATED)
@@ -471,6 +525,23 @@ func _check_views() -> void:
 		a.spits[0].done = true
 		a.spits.clear()
 		view.sync()  # cleared below with a splash still showing
+		# Playtest dungeon2-9: a pool with a corrupted body in it darkens over a few syncs (the body reads on it) and comes back once it is empty.
+		put_pool(a, C.feet(Vector2i(24, 10)))
+		var pool: Arena.Fire = a.pools[-1]
+		for h: HereticSim in a.heretics:
+			h.state = HereticSim.State.DEAD  # the bodies above stood on (10, 10): nobody near the pool
+		check(not HereticKindsView.occupied(a, pool), "an empty pool (fable %s)" % fable)
+		var stander: HereticSim = a.spawn_heretic(pool.pos + Vector2(3, 2), HereticSim.BLOATED)
+		view.sync()
+		var dim: float = view.pool_dim.get(pool.id, 0.0)
+		check(dim > 0.0 and dim < 1.0, "a bloated one in it: the pool starts to darken (%.2f)" % dim)
+		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP):
+			view.sync()
+		check_eq(view.pool_dim.get(pool.id, 0.0), 1.0, "then is dark under it")
+		stander.state = HereticSim.State.DEAD
+		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP) + 1:
+			view.sync()
+		check_eq(view.pool_dim.get(pool.id, 0.0), 0.0, "and lit again once nobody stands in it")
 		view.clear()
 		for n: Node2D in [entities, ground]:
 			n.get_parent().remove_child(n)
@@ -536,10 +607,30 @@ func _check_fable_map() -> void:
 	check(CaveView.tileset_path(Config.MAP_DUNGEON) == TilesetBuilder.DUNGEON1_FABLE_PATH, "the first dungeon has its own")
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] == 0 and view.patches.size() == Purify.corrupted_count(d), "drawn as the data says: %s" % v)
+	# Every silver tile, mirrored (quality pass 1211: ore_flipped) or not, until both kinds were seen: its own picture, and its glint unshaded
+	# on an ore pixel, mirrored with it.
+	var silver_seen: Dictionary[bool, bool] = {}
+	var silver_ok: bool = true
 	for c: Vector2i in Walls.ore_cells(d):
 		if Walls.ore_at(d, c) == Walls.ORE_SILVER:
-			check(CaveView.FABLE_SILVER.has(view.ores[c].texture.resource_path), "silver's own picture")
+			var ore_sp: Sprite2D = view.ores[c]
+			var glint: Sprite2D = ore_sp.get_node_or_null(^"Glint") as Sprite2D
+			var bright: Vector2i = Vector2i(glint.position) if glint != null else Vector2i.ZERO
+			if glint != null and ore_sp.flip_h:  # the glint's bright end, back in the unmirrored picture
+				bright.x = Config.TILE - 2 - bright.x
+			silver_ok = silver_ok and CaveView.FABLE_SILVER.has(ore_sp.texture.resource_path) and glint != null \
+				and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED \
+				and glint.flip_h == ore_sp.flip_h and ore_sp.texture.get_image().get_pixelv(bright).a > 0.5
+			silver_seen[ore_sp.flip_h] = true
+			if silver_seen.size() == 2:
+				break
+	check(silver_ok and silver_seen.size() == 2,
+		"silver twinkles unshaded on its ore, mirrored or not (playtest dungeon2-11: told from iron under a torch; seen %s)" % silver_seen)
+	for c: Vector2i in Walls.ore_cells(d):
+		if Walls.ore_at(d, c) != Walls.ORE_SILVER:
+			check(view.ores[c].get_node_or_null(^"Glint") == null, "other ore does not")
 			break
+	check(CaveView.glint_on(0) and not CaveView.glint_on(CaveView.SILVER_GLINT_ON_MS), "the twinkle is short")
 	var over: int = 0
 	for at: Vector2i in view.patch_cells:
 		var img: Image = view.patch_cells[at].texture.get_image()
@@ -606,9 +697,10 @@ func _check_art_seam() -> void:
 	HereticArt._manifest = before
 
 
-## A session: two maps, no second dungeon, the protocol as it was; its host writes the solo world's second dungeon back.
+## 2-4b: a session has three maps, the second dungeon too (v19); its host plays the solo world's second dungeon and writes it back.
 func _check_session() -> void:
-	check(Config.MAP_COUNT == 2 and not NetProtocol.valid_map(Config.MAP_DUNGEON2) and NetProtocol.VERSION == WIRE_VERSION, "a session has two maps")
+	check(Config.MAP_COUNT == 3 and NetProtocol.valid_map(Config.MAP_DUNGEON2) and not NetProtocol.valid_map(Config.MAP_COUNT)
+		and NetProtocol.VERSION == WIRE_VERSION, "a session has three maps")
 	var below: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: surface(Config.DEFAULT_SEED), Config.MAP_DUNGEON: DungeonGen.generate(Config.DEFAULT_SEED)}
 	var live: WorldSave.Live = SaveWorldTest.Rig.on_maps(maps, Config.DEFAULT_SEED).live()
@@ -619,11 +711,19 @@ func _check_session() -> void:
 		return
 	var helper: NetSavesTest = NetSavesTest.new()
 	helper.tree = tree
+	helper.rig_dungeon2 = true
 	var r: NetCombatTest.Rig = helper._rig_with("paladin", saved, null)
-	check(not r.host.arenas.has(Config.MAP_DUNGEON2) and r.host.s.world_of(Config.MAP_DUNGEON2) == null, "the host has no second dungeon")
+	var a2: Arena = r.host.arenas.get(Config.MAP_DUNGEON2, null)
+	check(a2 != null and a2.kinds_on and a2.boss == null and r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"the host plays the file's second dungeon (its kinds; no saint until 2-4c)")
 	var out: WorldSave.Saved = WorldSave.read(WorldSave.capture(r.host.live_world("rig", saved.ticks)))
 	check(out.ok() and out.maps.has(Config.MAP_DUNGEON2) and out.maps[Config.MAP_DUNGEON2].content_hash() == below.content_hash(),
-		"but writes it back as it was: %s" % out.error)
+		"and writes it back as it was: %s" % out.error)
+	helper._free_rig(r)
+	saved.maps.erase(Config.MAP_DUNGEON2)
+	r = helper._rig_with("paladin", saved, null)
+	check(r.host.s.world_of(Config.MAP_DUNGEON2).data.content_hash() == below.content_hash(),
+		"a world a room made before v19 gets the seed's (as offline)")
 	helper._free_rig(r)
 	failures.append_array(helper.failures)
 
@@ -691,6 +791,17 @@ func _check_main() -> void:
 	said = main.prompt_for(main.player)
 	check(said.size() == 2 and said[1].contains("닫혀 있음"), "no second dungeon here: the prompt says closed: %s" % str(said))
 	check(main.pick_up() and main.current_map == Config.MAP_SURFACE and ", ".join(main.hud._note_texts).contains("닫혀"), "and F says so too")
+	# 2-4b: a client has an empty world for it (filled by its map entry); one that lost its host before going down plays on with it empty
+	main.add_dungeon(false, Config.MAP_DUNGEON2)
+	var empty: GameWorld = main.worlds[Config.MAP_DUNGEON2]
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	said = main.prompt_for(main.player)
+	check(empty.data == null and said.size() == 2 and said[1].contains("닫혀 있음"), "an empty second dungeon: the prompt says closed: %s" % str(said))
+	check(main.pick_up() and main.current_map == Config.MAP_SURFACE and main.hud._note_texts.size() == 1 and main.hud._note_texts[0].contains("닫혀"),
+		"and F says so too: %s" % str(main.hud._note_texts))
+	main.remove_child(empty)
+	empty.free()
 	main.worlds[Config.MAP_DUNGEON2] = below
 	var rare: Vector2i = main.world.data.rare_zone.center
 	main.save_now("test")

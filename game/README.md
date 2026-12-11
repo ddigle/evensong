@@ -41,7 +41,7 @@ timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /
 - 출력은 파일마다 `PASS test_x.gd (n checks, ms)` 또는 `FAIL ...`과 실패 줄(`  - `), 측정(`  * `), 경고(`  ! `), 끝에 `EVENSONG_TESTS done: ...`. 모두 통과면 종료 0, 하나라도 실패면 1
 - 통과하는 실행에도 테스트가 `allow_error()`로 미리 알리고 일부러 낸 오류 묶음 8개가 찍힌다(모르는 클래스, 걷기를 몸 동작으로, 경고를 오류로 5종, 같은 포트의 ENet 호스트). 그 밖의 `ERROR`는 문제이고 러너가 실패로 센다
 - 파일당 제한 시간은 기본 120초(`-- --timeout=300`)
-- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet` 등(`tests/test_net_*.gd`). `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
+- 네트워크 테스트: `--only=net`(한 프로세스), `--only=net_session`(헤드리스 프로세스 여럿으로 실제 세션), 기능별 `net_fight`·`net_farm`·`net_keep`·`net_quartet`·`net_deep`(둘째 던전) 등(`tests/test_net_*.gd`). 파일마다 제한 시간 안에 들도록 `net_session`의 cave는 `net_cave`, `net_keep`의 mined는 `net_mined`가 돌린다. `net_menu`는 시작 메뉴를 실제로 눌러서 방을 열고 들어간다(`tests/fixtures/menu_driver.gd`). `--net-exe=build/evensong.console.exe`면 자식을 내보낸 exe로 띄운다. `--net-sessions=<이름,...>`으로 세션 일부만
 - 테스트 포트: 실행마다 UDP 20개 묶음 하나를 잡는다(기본 24621-24640, 잡혀 있으면 20씩 위로). 직접 정하려면 `-- --port-base=25000` 또는 환경 변수 `EVENSONG_TEST_PORT_BASE`. 두 작업 트리에서 동시에 돌려도 서로 다른 묶음을 쓴다
 - 세션 테스트는 `%APPDATA%/Evensong/net_test/run_*`에 로그를 쓰고 통과하면 지운다(`--net-keep`이면 남김). 사람의 저장 폴더는 쓰지 않는다
 
@@ -68,7 +68,11 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 ### 다시 만드는 파일
 
-- 타일셋: `art/tiles/`, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null` → `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패)
+- 타일셋: `art/tiles/`, `art/fable/`의 땅 타일, `art/fable/dungeon1/`·`dungeon2/`의 타일이나 `world/tileset_builder.gd`를 바꿨을 때 아래 한 줄 → `art/tiles/packed/*.png`(+ `.import`)와 `world/tilesets/*.tres`를 커밋(다르면 `test_world.gd`·`test_dungeon.gd` 실패). 성능 [1]: 타일셋마다 PNG 하나로 묶은 아틀라스(`packed/`)를 그리고, 고칠 그림은 원래 PNG다. 도구가 묶은 PNG를 쓰고, 임포트한 뒤 도구가 다시 `.tres`를 만든다
+
+```bash
+timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null; timeout 300 "$GODOT" --headless --path game --import < /dev/null && timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null
+```
 - 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
 - 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
 - 새 화풍 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
@@ -82,6 +86,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 - 새 화풍 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
 - 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨).
 - 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
+- 빛 그림(이단자·타락 3종·정예·효과·성자·봉인된 둘째 입구): 그 시트나 `_emissive` 마스크를 바꿨을 때 임포트 → `timeout 120 "$GODOT" --headless --path game --script res://tools/bake_glows.gd < /dev/null` → 임포트 → `art/glow/`(PNG와 .import)를 커밋(다르면 `test_glow_bake.gd` 실패). 게임은 처음 보이는 틱에 픽셀로 만들지 않고 이것을 불러 쓴다
 
 ### 스크린샷
 
@@ -101,7 +106,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 이름(`--world`, `--character`)을 주지 않으면 저장하지 않는다. 혼자 할 때 제단 둘레에 나머지 네 클래스가 더미로 선다
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810
-- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림"에서 기존으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 새 그림은 `art/fable/`에 있고 보기만 바뀐다. 무엇이 새 그림인지는 `core/art_style.gd` 머리 주석
+- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림체"에서 예전으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 새 그림은 `art/fable/`에 있고 보기만 바뀐다. 무엇이 새 그림인지는 `core/art_style.gd` 머리 주석
 - 시작 마을(2-2c, ● R68): 새 화풍으로 **새로 만든** 월드는 지도 가운데에 정면 마을이 박힌다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 창고 상자는 빛 안이 아니어도 마을 안의 빈 땅이면 놓인다(`Storage.place_ok`, 마당의 빛 안에는 눈에 보이는 빈 땅이 없어서). 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
 
@@ -137,7 +142,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,58/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
 "$GODOT" --path game -- --fable-art --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
-"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`
+"$GODOT" --path game -- --fable-art --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`. 호스트(`--host`)도 같다(2-4b)
 "$GODOT" --path game -- --fable-art --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --fable-art --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
 "$GODOT" --headless --path game --script res://tools/boss2_bot.gd -- --gears=iron,silver --seeds=1,2,3   # 보스 2 혼자 싸우는 봇: 클래스마다 승패·시간 표(`--hp`로 체력 바꿔 보기, 들고 갈 것은 `--potions`·`--herbs`·`--poison`·`--water`)
@@ -167,7 +172,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 들어가기: 주소(`:포트`는 생략 가능)를 붙여 넣는다. 10초 안에 답이 없거나 거부되면 같은 화면으로 돌아와 이유를 말한다(`ui/room_text.gd`)
 - Esc 메뉴의 방 나가기·방 닫기는 저장하고 첫 화면으로 간다. 방이 닫히면 참가자는 혼자 계속하거나 첫 화면으로 간다
 - 메뉴는 아래 `--host` / `--join`과 같은 인자를 만들어 같은 길로 시작한다(`TitleMenu.start_flags` → `Main.save_flags`)
-- 세션에 아직 없는 것(둘째 던전 등)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·이단은 이어지고 둘째 던전 지도·보스 2는 그대로 남지만, 둘째 던전에 살아 있던 이단은 사라진다(`--host`도 같다)
+- 세션에 아직 없는 것(타락한 성자)을 알리는 줄은 `RoomText.MISSING` 하나다. 다 들어오면 비운다. 2-4b부터 둘째 던전도 세션에 있다(입구 2, 뿌리 파내기, 웅덩이와 성수, 은 갑옷). 혼자 하던 월드를 방으로 열어 저장하면 시각·확산·둘째 던전과 그 이단은 이어지고, 성자는 혼자 하는 판에서 그대로 기다린다(`--host`도 같다)
 
 ### 둘이 하기 (창 둘, 이 데스크탑)
 
@@ -183,7 +188,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v18, 2-4a)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v19, 2-4b)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)
@@ -217,11 +222,47 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - [x] 표식 장비만으로 클래스가 구분되는가 (2026-11-29 통과)
 - [x] 빛 안의 밭이 지킬 이유가 되는가 (2026-11-29 통과)
 
+### 벤치마크 (서피스에서 재기)
+
+서피스(Windows on ARM64, 내장 GPU)는 여기서 잴 수 없어서 게임이 스스로 잰다(`core/bench.gd`, perf-1211). 장면 하나를 봇이 정해진 시간 동안 싸우며 돌리고, 프레임·틱 시간을 보고서로 남긴 뒤 꺼진다. 저장은 하지 않는다.
+
+```powershell
+# 서피스: game\build\arm64\의 evensong.exe와 evensong.console.exe를 한 폴더에 두고, 그 폴더의 PowerShell에서
+.\evensong.console.exe -- --bench=surface_night    # 지상 밤 전투: 마을, 제단 2티어, 이단 여덟(정예 둘) + 밤 스폰, 동물, 밭
+.\evensong.console.exe -- --bench=dungeon1_boss    # 던전 1 지도자 2페이즈: 광부, 동료 넷, 이단 여섯
+.\evensong.console.exe -- --bench=dungeon2_saint   # 던전 2 타락한 성자 2페이즈: 팔라딘, 웅덩이, 부른 무리
+```
+
+- 한 장면에 준비 5~15초 + 재는 60초(`--bench-seconds=<초>`, 준비는 `--bench-warm=<초>`). 도는 동안 창을 건드리지 않는다(Esc로 멈춘 동안은 재지 않는다)
+- 보고서: 콘솔에 찍히고 `%APPDATA%\Evensong\saves\bench\<장면>_<날짜_시각>.txt`에 남는다(`--save-dir`을 주면 그 폴더의 `bench\`). 마지막 줄은 `EVENSONG_BENCH done ... ok=true`. 종료 코드 0, 장면이 시작되지 않았거나 시간 제한(게임 시간의 4배 + 3분)에 걸리면 1
+- 보는 법: 먼저 `fps`(60이면 지킨다)와 `frames over 18 ms`(이 데스크탑도 0.2~0.9%라 몇 % 넘을 때 문제). 여유는 기다림이 들지 않는 줄로 본다: `physics tick ms` + `process step ms` + `render cpu ms`가 CPU 몫, `render gpu ms`가 GPU 몫이고, 그 합의 p95가 16.7 ms에서 얼마나 먼지. `main thread busy ms`(물리 틱 시작부터 그리기 끝까지)에는 vsync·GPU 기다림이 섞일 수 있다(이 데스크탑의 원격 화면은 vsync가 먹지 않아 확인 못 함). `draw calls`는 화면에 보이는 크기(보고서 `display` 줄의 view)가 같으면 어느 기기에서나 같은 수다. 데스크탑 값과 비교하려면 데스크탑에서도 같은 명령을 같은 창 크기로 돌린다(Godot 인자 `--resolution 960x540`을 `--` 앞에 양쪽 모두. 이 데스크탑의 원격 화면은 1024x768이라 기본 창이 1028x744, view 480x347로 커져서 surface_night가 164회, 960x540(view 480x270)이면 149회)
+- 프레임 상한은 60(`--bench-max-fps=<n>`, 0이면 상한 없이 vsync만). 장면마다 기본(60)과 `--bench-max-fps=0`을 한 번씩 돌린다. 게임은 평소 상한이 없어 120 Hz 화면이면 120 fps로 그리려 하고, 상한 없는 쪽의 fps가 기계가 낼 수 있는 만큼이다
+- 장면 붙잡기(벤치마크에서만): 내 HP가 60% 아래면 가득, 깨어난 보스는 2페이즈(45%)로 내리고 30% 아래로 가지 않게, 성자의 무리는 모두 죽고 4초 뒤 다시 부른다. 몇 번 했는지는 보고서 `kept` 줄
+- 장면 플래그 뒤에 다른 플래그를 붙이면 그것이 이긴다(`--class=archer`, `--scale=2` 등). `--world`·`--character`·`--host`·`--join`과는 같이 못 쓴다. 도는 동안 게임의 `EVENSONG_` 줄은 꺼진다(콘솔 출력이 재는 값을 부풀리지 않게)
+
+렌더러 바꿔 보기(Godot 인자라 `--` 앞에 쓴다):
+
+```powershell
+.\evensong.console.exe --rendering-driver d3d12 -- --bench=surface_night
+.\evensong.console.exe --rendering-method mobile -- --bench=surface_night
+.\evensong.console.exe --rendering-method gl_compatibility -- --bench=surface_night   # 맨 마지막에
+```
+
+| `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
+|---|---|---|
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다, 기기에서 확인 못 함. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
+| mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
+| gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
+
+- 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 렌더 CPU·GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
+
 ## 폴더
 
 | 폴더 | 내용 |
 |---|---|
-| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
+| `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |
@@ -230,9 +271,9 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | `light/` | 제단 빛·횃불·어둠, 안전 반경(`SafeZone`) |
 | `ui/` | HUD, 제작·창고·상점·컬렉션 창, 설명 카드(`info_card.gd`), 한글 이름·설명·거부 이유(`names_ko.gd`) |
 | `scenes/` | `main.tscn`(게임), `world.tscn`(맵 보기), `dev/village_front.tscn`(화풍 시험: 정면 마을 재현, 게임 흐름과 무관) |
-| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처" |
+| `art/` | `assets/concept`의 우리 그림을 바이트까지 같게 복사한 것(`test_actors.gd` 등 그 그림의 테스트가 md5로 비교). 파일별 원본은 각 `assets/concept/*/prompts.md`와 예전 README "그림 출처". `art/glow/`(그 시트로 구운 빛, `tools/bake_glows.gd`)와 `art/tiles/packed/`(땅 타일을 타일셋마다 하나로 묶은 것, `tools/build_tileset.gd`)만 도구가 만든 것 |
 | `tests/` | 테스트(`run_all.gd` 러너, `test_*.gd`), 러너 자체 시험(`fixtures/`) |
-| `tools/` | 타일셋·기준점 표를 만드는 도구 |
+| `tools/` | 타일셋·기준점 표·빛 그림을 만드는 도구 |
 | `shots/` | 마일스톤 스크린샷 |
 
 ## 규칙
@@ -250,6 +291,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 - 그림은 `assets/concept`의 우리 PNG·JSON만 `art/`로 복사한다. 남의 에셋은 넣지 않는다
 - 4.7.2 함정: `const`의 타입 있는 컨테이너 원소가 packed 배열이면 엉뚱한 값이 읽힌다 → 원소를 `Array`로. `get_stack()`은 내장 함수라 같은 이름의 메서드를 만들지 않는다
 - 생성기나 그 상수를 일부러 바꾸면 `world/surface_gen.gd`의 `GOLDEN_HASH`를 새 값으로 바꾼다
+- 막힘 바이트(성능 [7]): 이동과 시야(`Movement`, `Combat.blocks_line`·`line_clear`)는 `WorldData.blocked_grid()`의 칸마다 한 바이트를 읽는다. WALL·PLACEABLE 층은 `set_value`로 쓰면 바이트가 따라 바뀌고, 층 배열에 바로 썼으면 그 뒤 `layers_changed()`를 부른다(층을 지역 변수 `var g: PackedByteArray = data.layers[...]`로 받아 쓰는 것도 바로 쓰는 것이다. Godot 4.7.2는 같은 배열을 쓴다). 스모크와 `test_blocked`가 고친 뒤 `blocked_grid_fresh()`로 새로 짠 바이트와 맞춰 본다. 이동·시야 규칙을 일부러 바꾸면 `tests/test_blocked.gd`의 `Old`와 기록한 해시 넷도 같이 바꾼다
 
 ### 테스트 쓰는 법
 
@@ -277,14 +319,14 @@ func run() -> Array[String]:
 
 화면·체감:
 
-- 글자는 Galmuri9(OFL, `art/fonts/`, `ui/ui_text.gd`)로 쓴다: 안내(F·Tab이 지금 하는 일), 든 물건 이름, 알림, 창의 이름과 설명 카드, 안 되는 키의 이유(`ui/names_ko.gd`). 세션에서 호스트만 아는 거부 이유(요청이 너무 많음, 남이 방금 바꾼 칸, 기도 중의 전투)는 참가자에게 글자로 가지 않는다.
+- 글자는 Galmuri9(OFL, `art/fonts/`, `ui/ui_text.gd`)로 쓴다: 안내(F·Tab이 지금 하는 일), 든 물건 이름, 알림, 창의 이름과 설명 카드, 안 되는 키의 이유(`ui/names_ko.gd`). 세션에서 호스트만 아는 거부 이유(요청이 너무 많음, 남이 방금 바꾼 칸, 기도 중의 전투)는 참가자에게 글자로 가지 않는다. 플레이테스트 12-11의 말 가운데 F를 눌렀는데 할 것이 없을 때의 말, 쓰러진 자리 가방 줄과 알림, 둘째 입구 안내, 시작 무기를 손에 쥐기, 사당 안내는 아직 혼자 하는 판에서만 나온다(세션 판은 나중에).
 - 효과음은 CC0 소리(`art/sfx/`, 출처는 `art/sfx/LICENSE.txt`, 화면 쪽에서만)다. 소리마다 크기는 `core/sfx_table.gd` 한 줄. `-- --sfx-tour`는 게임 대신 모든 소리를 이름과 함께 차례로 들려주고(Enter로 표시한 줄을 콘솔에), `uv run tools/sfx/measure.py --check`는 표와 파일의 크기를 맞춰 본다. 배경음은 아직 없다(§13 R59). 아무도 들어 보지 않았다. 끝날 때 콘솔에 `EVENSONG_SFX played ...` 한 줄
 - 타격감(`core/feel.gd`, 화면 쪽에서만): 맞음 파편(PixelLab VFX 프리셋), 피해·회복 숫자, 화면 흔들림, 맞은 쪽이 떨고 내 휘두르기가 잠깐 멈추는 히트스톱, 마우스 쪽으로 살짝 밀리는 카메라. 누가 때렸는지는 클라이언트에 오지 않아 "내 타격"은 가까이 있고 방금 휘두른 것으로 어림한다(지연이 크면 놓친다). 독 피해는 숫자만 나오는데, 독에 걸린 적이 작게(3 이하) 맞아도 독으로 본다. 나무 파편은 내 도끼만 보인다. 광부의 넓은 곡괭이질은 파편 하나. 끝날 때 콘솔에 `EVENSONG_FEEL ...` 한 줄
 - 2-1b 규칙 쪽 손맛(`config.gd` "2-1b"): 바쁠 때 누른 클릭·Space·스킬 키는 12틱 기억했다가 되는 첫 틱에 나간다(선입력. 그 사이 핫바를 바꾸거나 다른 지도로 가면 버린다). 대시는 하던 동작을 끊는다(끊긴 동작은 효과가 없고 스킬 비용·쿨다운도 들지 않는다. 맞아서 끊길 때와 같다). 무기 기본 공격(휘두르기·화살·볼트, 스킬 제외)에 맞은 이단·생물은 4px 밀린다(보스·플레이어는 안 밀림). 같은 규칙을 모두가 돌리므로 세션은 모두 새 빌드여야 한다(전송 형식은 v15 그대로)
 - 들고 있는 도구는 휘두를 때만 보인다(걷기·idle의 도구 레이어는 ○ concept-art-brief §5.6 2단계)
 - 기존 그림에서만: 열린 문 그림이 문간을 덮어 그 아래의 바닥 조각이 보이지 않는다
 - 기존 그림에서만: 1배 황혼에서 토끼와 등불 여우가 비슷해 보이고, 재 올빼미가 흰색으로 나왔고, 등불 여우 꼬리의 등불이 보이지 않는다
-- 보스: 북쪽 2칸에 선 사람이 보스 그림에 가려진다(두 화풍 모두). 기존 그림에서만: 동·서 모습에서 화로가 얼굴 앞에 온다. 휘두르기 남의 예고 동안 셋째 열이 큰 불꼬리를 끌며 지나가서 1배에서는 그때 친 것처럼 보일 수 있다(맞는 열은 5). 지팡이·불은 남·북에서 판정 상자(45×26) 밖이다. 보스 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
+- 보스: 기존 그림에서만: 동·서 모습에서 화로가 얼굴 앞에 온다. 휘두르기 남의 예고 동안 셋째 열이 큰 불꼬리를 끌며 지나가서 1배에서는 그때 친 것처럼 보일 수 있다(맞는 열은 5). 지팡이·불은 남·북에서 판정 상자(45×26) 밖이다. 보스 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
 
 규칙·세션:
 

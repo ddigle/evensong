@@ -70,6 +70,7 @@ crossbow N 첫 판(1회, 6e03e318-1a17-4ede-9fe4-d69419bd0d4c, 몸 두 배 폭�
 - flagellant stun = hurt의 1·2·3·2칸(반복)
 - 정예(`_elite`, 같은 배치): knife 두건 핏빛, crossbow 모자·웃옷 보라, firebomb 붕대·옷 뼈색, flagellant 살 잿빛, priest 관·영대 금색. 모두 팔레트 안의 색(검사함)
 - firebomb `_emissive`: 불 색(눈 포함) 자리 A=255, RGB = 빛 세기(boss 형식)
+- 밤에도 보이는 예고(플레이테스트 night-3, 생성 0회): `heretic_knife_f01_attack_emissive`(겨누는 칸과 내려치는 칸의 칼날: 공격에만 있는 #efe8d6 가장자리와 거기 붙은 칼날 색), `heretic_priest_f01_cast_emissive`(같은 칸에서 쉬는 자세의 꼭대기보다 위로 올라온 지팡이·향로, 외곽선 제외). `build.py masks`가 다 만든 시트에서 만든다. 정예도 같은 마스크
 
 ## 4. 효과 (코드로 그림, 16×16)
 

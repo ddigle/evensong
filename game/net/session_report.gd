@@ -45,7 +45,9 @@ static func seen(s: NetSession) -> Dictionary:
 		players[str(slot)] = {"map": m.map_id, "drawn": drawn(m)}
 	# M7c: and where this machine has its own player's feet (a session test reads where a door stopped it).
 	var feet: String = "%.2f,%.2f" % [s.local.player.sim_position.x, s.local.player.sim_position.y] if s.local != null else ""
-	return {"tick": s.tick, "map": s.local_map(), "players": players, "feet": feet}
+	# 2-4b: a client's enemy batches for a map it was not on, so far (NetCombat.other_map: a test reads that a surface client got none).
+	var other_map: int = s.client.combat.other_map if s.client != null and s.client.combat != null else 0
+	return {"tick": s.tick, "map": s.local_map(), "players": players, "feet": feet, "other_map": other_map}
 
 
 ## Whether member `m` is drawn on this machine (its node visible and in a shown world).
@@ -75,7 +77,9 @@ static func map_result(s: NetSession, map: int) -> Dictionary:
 		# M7c: the built pieces, doors, trees, stumps, stations and chests, and the build view against the data.
 		"builds": builds_of(w.data), "builds_view": w.builds.verify() if w.builds != null else {},
 		# M8b: where the merchant stands and the shop's stock (the surface's; "none" on a map without them).
-		"merchant": merchant_of(w.data), "shop": w.data.shop.describe() if w.data.shop != null else "none"}
+		"merchant": merchant_of(w.data), "shop": w.data.shop.describe() if w.data.shop != null else "none",
+		# 2-4b: the corruption pools lying there (the host's arena, a client's mirror).
+		"pools": w.data.pools.size()}
 
 
 ## M8b: the merchant's tile on `data` ("x,y", "none").

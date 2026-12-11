@@ -242,6 +242,8 @@ var entering_ticks: int = 0
 
 var connected_ms: Dictionary[int, int] = {}
 var refused_ms: Dictionary[int, int] = {}
+## Audit 12-11 #49: when each member that sent LEAVE did (ms; _drop_silent_peers cuts one still connected past Config.NET_LEAVE_GRACE_SEC).
+var leaving_ms: Dictionary[int, int] = {}
 ## Gatherables picked and drops picked up (whole or in part) in this session, for the results.
 var pickups: int = 0
 var _last_take_usec: int = 0
@@ -360,6 +362,13 @@ func on_opened() -> void:
 	s.local.player.purify_on = true
 	s.local.player.capture_on = true  # M11c: its click runs through Capture.refusal here too, then the CAPTURE request (run_frame)
 	s.local.player.herd_provider = _local_herd
+	if s.options.dungeon2 and SurfaceGen.entrance2_rect(s.world.data).has_area():
+		# 2-4b: --dungeon2 as offline Main._apply_test_options: once the spread has put entrance 2 down, it opens (tier 1, unless
+		# --test-altar-tier) and the host stands in front of it. Before the arenas: their light reads the tier.
+		if s.options.test_altar_tier < 0:
+			world_progress().altar_tier = maxi(world_progress().altar_tier, Config.ENTRANCE2_TIER)
+			s.world.altar_tier_changed()
+		s.local.player.teleport(s.world.arrival_point(Config.MAP_DUNGEON2))
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
@@ -391,6 +400,7 @@ func on_peer_connected(peer_id: int) -> void:
 func on_peer_disconnected(peer_id: int) -> void:
 	connected_ms.erase(peer_id)
 	refused_ms.erase(peer_id)
+	leaving_ms.erase(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
@@ -664,8 +674,7 @@ func apply_world_edit(world_edit: EditLog.WorldEdit, map: int = Config.MAP_SURFA
 	s.note_edit(world_edit, map)
 	if quiet:
 		return
-	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map,
-		w.data.content_hash().left(12)])
+	s.log_event("edit", "%s index=%d map=%d world=%s" % [world_edit.describe(), log.size() - 1, map, s.edit_hash_text(w.data)])
 
 
 # --- requests (M2b) --------------------------------------------------------------------------
@@ -801,6 +810,12 @@ func _impact(m: NetMember) -> void:
 	if Gear.base(item) == Forest.AXE:
 		_chop(m)  # M7c: the axe chops the tree it is aimed at (M7b's rule)
 		return
+	if Gear.base(item) == Mining.PICKAXE and arenas.has(m.map_id):
+		var dug: int = arenas[m.map_id].dig_roots(p, item, p.action_cell)  # 2-4b (R75): the miner digs a root out, attacking or mining (offline's)
+		if dug > 0:
+			m.count_done("dig")
+			_changed = true
+			s.log_event("roots_dug", "slot=%d map=%d n=%d at=%d,%d" % [m.slot, m.map_id, dug, p.action_cell.x, p.action_cell.y])
 	# M7a: a tier-1 pickaxe mines as the pickaxe (Gear.base); aimed elsewhere it attacks (M7c: with its tier-1 damage and
 	# wear, _attack).
 	if Gear.base(item) == Mining.PICKAXE and p.action_anim == RigData.Anim.PICKAXE:
@@ -875,6 +890,7 @@ func _leave(m: NetMember) -> void:
 	if m.leaving or m.gate == null:
 		return
 	m.leaving = true
+	leaving_ms[m.peer_id] = Time.get_ticks_msec()
 	var died: bool = die_on_leave(m)
 	m.inventory_dirty = true
 	_changed = true
@@ -969,12 +985,14 @@ func _travel(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 
 ## M3b: member `m` goes to map `to`: its arrival point there (facing south, any action stopped), its
 ## Player node into that map's world; a client is sent the map (a stream, then the map entry), the
-## host's own player shows the map at once (local_map_changed).
+## host's own player shows the map at once (local_map_changed). 2-4b: the arrival point is the one of the way in from the map it leaves
+## (up from the second dungeon: south of entrance 2).
 func move_to_map(m: NetMember, to: int) -> void:
 	var w: GameWorld = s.world_of(to)
+	var from: int = m.map_id
 	m.map_id = to
 	NetSession.move_player_node(m, w)
-	m.player.set_world(w.data, w.arrival_point())
+	m.player.set_world(w.data, w.arrival_point(from))
 	broadcast.note_activity(s.tick)
 	if m == s.local:
 		s.local_map_changed.emit(to)
@@ -1448,7 +1466,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 		var m: NetMember = s.members[slot]
 		if m.gate == null:
 			continue
-		run_client_frames(m, m.gate.take(elapsed_ticks))
+		run_client_frames(m, m.gate.take(elapsed_ticks), elapsed_ticks)
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
 		if m.respawn_pending and not streams.has(m.peer_id):
@@ -1517,20 +1535,28 @@ func tick(action: NetBot.Action, now: int) -> void:
 ## cooldown, invulnerability, down and respawn time, the action) never run faster than the host's clock.
 ## When its vitals run and the debt passes the threshold (a client that went quiet, or sends a frame now and
 ## then), the host steps it itself with an empty frame each tick. Idle, the debt is 0.
-func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame]) -> void:
+## Audit 12-11 #14: `elapsed` is the real time (ticks) this host tick measured. Time a host stall lost (beyond the ticks Godot ran) counts too
+## (NetMember.clock_lost): that many more frames may run, so the timers still never run faster than real time, and a client that keeps a timer
+## running is no longer left behind by every stall. The host-step threshold reads the debt alone.
+func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame], elapsed: float = 1.0) -> void:
 	if m.leaving:
 		return  # M13 review: after its LEAVE nothing of it runs (the gate took the frames: acknowledged, never run)
 	if timed(m):
 		m.clock_debt += 1
+		m.clock_lost += clampf(elapsed, 0.0, float(InputGate.MAX_REFILL_TICKS)) - 1.0
 	else:
 		m.clock_debt = 0
+		m.clock_lost = 0.0
+	# The sum is bounded by capping the stall's allowance, never the debt: the host-step threshold reads the debt, and a debt held under it
+	# after a long stall left a silent timed client unstepped for good (audit #14 review: a downed client that never died).
+	var ahead: int = mini(maxi(0, floori(m.clock_lost)), InputGate.MAX_REFILL_TICKS - maxi(m.clock_debt, 0))
 	var ran: int = 0
 	for frame: NetProtocol.InputFrame in frames:
 		if m.leaving:
 			ran += 1
 			continue  # M13 review: the frames after its LEAVE in this tick's take: acknowledged, never run
 		var was_timed: bool = timed(m)
-		if was_timed and m.clock_debt <= 0:
+		if was_timed and m.clock_debt + ahead <= 0:
 			break
 		run_frame(m, frame)
 		ran += 1
@@ -1543,6 +1569,7 @@ func run_client_frames(m: NetMember, frames: Array[NetProtocol.InputFrame]) -> v
 		m.frames_held += held.size()
 	if not timed(m) or m.leaving:
 		m.clock_debt = 0
+		m.clock_lost = 0.0
 		m.host_stepping = false
 		return
 	if m.clock_debt <= Config.NET_HOST_STEPS_AFTER_TICKS:
@@ -1593,6 +1620,11 @@ func _drop_silent_peers(now: int) -> void:
 		if now - refused_ms[id] > int(Config.NET_REFUSE_GRACE_SEC * 1000.0):
 			refused_ms.erase(id)
 			s.log_event("dropped", "peer=%d reason=refused_still_connected" % id)
+			peer.disconnect_peer(id)
+	for id: int in leaving_ms.keys():
+		if now - leaving_ms[id] > int(Config.NET_LEAVE_GRACE_SEC * 1000.0):
+			leaving_ms.erase(id)
+			s.log_event("dropped", "peer=%d reason=left_still_connected" % id)
 			peer.disconnect_peer(id)
 
 
@@ -1666,7 +1698,8 @@ func _on_member_revived(m: NetMember) -> void:
 
 ## One Arena (and its view, and its enemy broadcast) per map this host has, like offline (Main.setup_combat);
 ## spawns from the world seed unless --test-no-spawns; the test heretics (--test-heretic on the surface,
-## --test-dungeon-heretic) and the shrine's test HP (--test-shrine-hp). M11c: the world's collection first, and the surface's arena
+## --test-dungeon-heretic, 2-4b: --test-dungeon2-heretic) and the shrine's test HP (--test-shrine-hp). 2-4b: the second dungeon's arena has no
+## boss (the saint comes in 2-4c): WorldSave.capture writes the file's saint back as it was (live_world). M11c: the world's collection first, and the surface's arena
 ## holds the herd (natural creatures unless --test-no-creatures), which places the rare zone.
 func _setup_combat() -> void:
 	_setup_collection()
@@ -1704,6 +1737,8 @@ func _setup_combat() -> void:
 		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON], s.options.test_dungeon_heretics, s.options)
 		if s.options.test_shrine_hp > 0 and arenas[Config.MAP_DUNGEON].shrine_rect().has_area():
 			arenas[Config.MAP_DUNGEON].shrine_hp = s.options.test_shrine_hp
+	if arenas.has(Config.MAP_DUNGEON2):
+		WorldRules.put_test_heretics(arenas[Config.MAP_DUNGEON2], s.options.test_dungeon2_heretics, s.options)
 
 
 ## The players on map `map` in slot order (the arena's fixed order).
@@ -1941,7 +1976,8 @@ func combat_result() -> Dictionary:
 		maps[str(map)] = {"hash": combat_hash(map), "heretics": a.heretics.size(), "alive": a.alive_heretics(),
 			"shrine_hp": a.shrine_hp_now(), "stats": a.stats, "shots": a.shots.size(),
 			"enemy_batches": enemy_casts[map].batches, "enemy_keyframes": enemy_casts[map].keyframes,
-			"boss": a.boss.stats if a.boss != null else {}}
+			"boss": a.boss.stats if a.boss != null else {},
+			"pools": a.pools.size(), "roots_dug": a.stat("roots_dug"), "pools_cleansed": a.stat("pools_cleansed")}  # 2-4b
 	return {"maps": maps, "deaths": deaths, "enemy_batches_sent": enemy_batches_sent,
 		"enemy_keyframes_sent": enemy_keyframes_sent, "enemy_urgent_sends": enemy_urgent_sends,
 		"shot_messages_sent": shot_messages_sent}
@@ -2171,7 +2207,7 @@ func _on_member_channel_broken(why: String, m: NetMember) -> void:
 
 
 ## A pour or a finished channel of member `m` on its map: the edits out, the purified tiles flash on the host's screen,
-## the map's arena follows (Arena.sync_world: its spawn tiles). Refused: counted, logged.
+## the map's arena follows (Arena.after_purify, as offline: 2-4b the pools on the tiles cleansed, its spawn tiles). Refused: counted, logged.
 func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> void:
 	if not r.ok():
 		var n: int = m.swings_missed.get(r.why, 0)
@@ -2185,14 +2221,16 @@ func _purified(m: NetMember, r: Purify.Result, what: String, cell: Vector2i) -> 
 		w.purify_view.flash(r.cells)
 	purified += r.cells.size()
 	var spawn_tiles: int = -1
+	var pools: int = 0
 	var a: Arena = arenas.get(m.map_id, null)
 	if a != null:
-		a.sync_world()
-		spawn_tiles = a.spawn_cells.size()
+		var after: Vector2i = a.after_purify(r.area, m.player.get_instance_id())
+		pools = after.x
+		spawn_tiles = after.y
 	m.count_done("purify_" + what)
 	_changed = true
-	s.log_event("purify", "slot=%d map=%d what=%s at=%d,%d tiles=%d corrupted_left=%d spawn_tiles=%d" % [m.slot, m.map_id,
-		what, cell.x, cell.y, r.cells.size(), Purify.corrupted_count(m.player.data), spawn_tiles])
+	s.log_event("purify", "slot=%d map=%d what=%s at=%d,%d tiles=%d corrupted_left=%d spawn_tiles=%d%s" % [m.slot, m.map_id,
+		what, cell.x, cell.y, r.cells.size(), Purify.corrupted_count(m.player.data), spawn_tiles, " pools=%d" % pools if pools > 0 else ""])
 
 
 ## What a carrier may not do (its click is the altar's, M5b): use, throw, channel, travel, lift. M7c: take a piece down
@@ -2442,7 +2480,9 @@ func _build(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
 		return
-	var extra: Array[Vector2] = carried_reserved_feet() if m.map_id == Config.MAP_SURFACE else [] as Array[Vector2]
+	var extra: Array[Vector2] = []  # audit 12-11 #13: as _place (the old `x if c else [] as T` cast the whole expression: off the surface it failed)
+	if m.map_id == Config.MAP_SURFACE:
+		extra = carried_reserved_feet()
 	var o: WorldItems.Outcome = Building.build(p.data, p.sim_position, p.inventory, frame.slot, frame.cell,
 		bodies_but(m.map_id, p), extra, others_on(m.map_id, p))
 	if not o.ok():
@@ -3286,10 +3326,7 @@ func live_world(name: String, ticks: int) -> WorldSave.Live:
 	if s.loaded != null:
 		if spread == null:
 			live.spread = s.loaded.spread  # --test-no-spread: the file's as it was
-		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session: its fight is written back as it was (whether it was beaten: the progress)
-		for map: int in s.loaded.maps:
-			if not live.maps.has(map):
-				live.maps[map] = s.loaded.maps[map]  # 2-3 (R75): nor a second dungeon: the solo world's is written back as it was mined
+		live.boss2 = s.loaded.boss2  # 2-3 (R77): no saint in a session until 2-4c: its fight is written back as it was (whether it was beaten: the progress)
 	return live
 
 

@@ -80,8 +80,30 @@ def watered(im, soil_colours):
 
 # Ash (threat side, brief §5.6 R19: grey, bone, thin violet veins): the reference has no such greys and the snapped ash came
 # out slate blue like the stream, so the ash-only colours (in the all-ash tile, not in the all-grass tile) go onto this ramp
-# by brightness, darkest first.
-ASH_RAMP = [(46, 40, 52), (74, 66, 80), (110, 102, 112), (149, 142, 140), (196, 188, 172)]
+# by brightness, darkest first. Art review 2026-12-11 (8): the cool violet-grey ramp read as asphalt; the three colours are now the
+# brief §4 base row (cracks, dust, flecks), and the three inner variants get ASH_MARKS.
+ASH_RAMP = [(0x2E, 0x2A, 0x26), (0x4A, 0x42, 0x3A), (0x6B, 0x5E, 0x4F)]
+# Veins and specks on the three inner variants (before each one's flip), recolouring pixels of the all-ash tile so no shape moves: a thin
+# violet vein (§4 corruption #5e2d7a) along part of a crack, bone (§4 #d8d2c0) or a dull ember (§4 demon #8f1a1a) on a fleck. Each variant
+# gets its own, so the 3/7 of the ash cells they cover (Config.VARIANT_WEIGHT) do not stamp one mark; the Wang set and its all-ash tile
+# stay plain (fixed numbers, by eye).
+VEIN, BONE, EMBER = (0x5E, 0x2D, 0x7A), (0xD8, 0xD2, 0xC0), (0x8F, 0x1A, 0x1A)
+ASH_MARKS = [
+    {VEIN: [(4, 3), (5, 4), (5, 5), (6, 6), (7, 7), (8, 7), (9, 8)], BONE: [(11, 3)]},
+    {VEIN: [(5, 11), (6, 11), (4, 12), (5, 12), (4, 13)], EMBER: [(9, 12)], BONE: [(3, 8)]},
+    {VEIN: [(13, 7), (14, 7), (14, 8)], BONE: [(8, 13), (10, 4)]},
+]
+
+
+def ash_marks(dust, marks):
+    """The all-ash tile with `marks` ({colour: [(x, y)]}): a vein only on a crack pixel, a speck only on a fleck."""
+    im = dust.copy()
+    px = im.load()
+    for colour, pts in marks.items():
+        for p in pts:
+            assert px[p][:3] == (ASH_RAMP[0] if colour == VEIN else ASH_RAMP[2]), (colour, p, px[p])
+            px[p] = colour + (255,)
+    return im
 
 
 def ash_ramp(im, meta):
@@ -97,15 +119,25 @@ def ash_ramp(im, meta):
     return im
 
 
+# Art review 2026-12-11 (1): the reference holds pure black (#000000, 514 px), so 37 px of the soil's edge snapped to it beside the
+# #19100f outline; on the ground they become the soft brown outline (brief §0; the start village's tiles do the same)
+GROUND_OUTLINE = (0x3F, 0x22, 0x1F)
+
+
+def outline_ground(im):
+    im.putdata([GROUND_OUTLINE + (255,) if c == (0, 0, 0, 255) else c for c in im.get_flattened_data()])
+    return im
+
+
 def tiles():
     meta_s = json.loads((SRC / "ts_soil.json").read_text(encoding="utf-8"))
     meta_a = json.loads((SRC / "ts_ash.json").read_text(encoding="utf-8"))
-    soil = snap(Image.open(SRC / "ts_soil.png"))
+    soil = outline_ground(snap(Image.open(SRC / "ts_soil.png")))
     ash = ash_ramp(snap(Image.open(SRC / "ts_ash.png")), meta_a)
     save(soil, "tiles_grass-soil_f01.png")
     save(ash, "tiles_grass-ash_f01.png")
-    (OUT / "tiles_grass-soil_f01.json").write_text(json.dumps(meta_s, ensure_ascii=False, indent=1), encoding="utf-8")
-    (OUT / "tiles_grass-ash_f01.json").write_text(json.dumps(meta_a, ensure_ascii=False, indent=1), encoding="utf-8")
+    (OUT / "tiles_grass-soil_f01.json").write_text(json.dumps(meta_s, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
+    (OUT / "tiles_grass-ash_f01.json").write_text(json.dumps(meta_a, ensure_ascii=False, indent=1), encoding="utf-8", newline="\n")
     grass = tile_of(soil, meta_s, "upper")
     dirt = tile_of(soil, meta_s, "lower")
     dust = tile_of(ash, meta_a, "lower")
@@ -116,8 +148,9 @@ def tiles():
     soil_vars = [dirt, dirt.transpose(fl)]
     for i, im in enumerate(soil_vars, 1):
         save(im, f"tiles_soil_var_{i}_f01.png")
-    for i, im in enumerate([dust, dust.transpose(fl), dust.transpose(ft)], 1):
-        save(im, f"tiles_ash_var_{i}_f01.png")
+    for i, (marks, flip) in enumerate(zip(ASH_MARKS, [None, fl, ft]), 1):
+        im = ash_marks(dust, marks)
+        save(im.transpose(flip) if flip is not None else im, f"tiles_ash_var_{i}_f01.png")
     soil_colours = {c[:3] for c in dirt.get_flattened_data()} - {c[:3] for c in grass.get_flattened_data()}
     save(watered(soil, soil_colours), "tiles_grass-soil_f01_watered.png")
     for i, im in enumerate(soil_vars, 1):
@@ -160,11 +193,33 @@ def violet_veins(im):
     return im
 
 
+# Quality pass 1211 (art review #10: the ash mushroom was grey on the HUD slot's grey; its icon is this picture, R70): the caps' upper
+# edge (a light cap pixel under the outline or the air) in a pale cool white, so the three caps read at 1x.
+CAP_EDGE = (230, 229, 244)   # #e6e5f4, the pale of item_stone_mould (in the icons' palette already)
+
+
+def ash_caps_lit(im):
+    src = im.copy().load()
+    px = im.load()
+
+    def luma(c):
+        return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+    for y in range(1, im.height):
+        for x in range(im.width):
+            c, up = src[x, y], src[x, y - 1]
+            if c[3] and luma(c) >= 140 and (up[3] < 128 or luma(up) < 60):
+                px[x, y] = CAP_EDGE + (c[3],)
+    return im
+
+
 def objects():
     for i, name in ITEMS.items():
         im = Image.open(SRC / "obj16" / f"f{i}.png").convert("RGBA")
         if name == "stone_veined":
             im = violet_veins(im)
+        if name == "mushroom_ash":
+            im = ash_caps_lit(im)
         save(im, f"item_{name}_f01.png")
     # snapped without REMAP: the ground's grass is lifted one step, so the tufts stay a step darker than it, as in the reference
     decor = [snap(trim(Image.open(SRC / "obj16" / f"f{i}.png").convert("RGBA")), remap=False) for i in DECOR]

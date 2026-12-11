@@ -46,21 +46,26 @@ func _check_fable_first() -> void:
 			files += 1
 			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
-	check(files == 24 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
+	check(files == 28 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0
-	for source_id: int in [TilesetBuilder.SRC_DUNGEON, TilesetBuilder.SRC_DUNGEON_VARIANTS]:
-		var a: TileSetAtlasSource = old_set.get_source(source_id) as TileSetAtlasSource
-		var b: TileSetAtlasSource = new_set.get_source(source_id) as TileSetAtlasSource
-		for i: int in a.get_tiles_count():
-			var at: Vector2i = a.get_tile_id(i)
-			if not b.has_tile(at):
+	# Perf [1]: one packed source each; a tile's place is its part (cliff sheet / variants) and its coords in that part's PNG.
+	var a: TileSetAtlasSource = old_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	var b: TileSetAtlasSource = new_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	var b_at: Dictionary[Vector3i, Vector2i] = {}
+	for i: int in b.get_tiles_count():
+		var at: Vector2i = b.get_tile_id(i)
+		b_at[TilesetBuilder.part_of(new_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))] = at
+	for i: int in a.get_tiles_count():
+		var at: Vector2i = a.get_tile_id(i)
+		var place: Vector3i = TilesetBuilder.part_of(old_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))
+		if place.x < 0 or not b_at.has(place):
+			differ += 1
+			continue
+		for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
+			if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(b_at[place], 0).get_custom_data(key):
 				differ += 1
-				continue
-			for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
-				if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(at, 0).get_custom_data(key):
-					differ += 1
 	check_eq(differ, 0, "the new set has the old set's tiles in the old places")
 	var columns: Array[Vector2i] = [Vector2i(Walls.V_FLOOR, Walls.V_FLOOR), Vector2i(Walls.V_WALL, Walls.V_WALL), Vector2i(Walls.V_WALL, Walls.V_FACE),
 		Vector2i(Walls.V_FACE, Walls.V_FLOOR), Vector2i(Walls.V_FACE, Walls.V_WALL), Vector2i(Walls.V_FLOOR, Walls.V_WALL)]
@@ -82,12 +87,17 @@ func _check_fable_first() -> void:
 	var v: Dictionary[String, int] = view.verify()
 	check(v["missing"] + v["mismatches"] + v["overlay_mismatches"] + v["fallbacks"] == 0, "drawn as the data says, no fallback: %s" % v)
 	var kinds: Dictionary[int, bool] = {}
+	var looks: Dictionary[String, bool] = {}
+	var mirrored: bool = true
 	for c: Vector2i in view.ores:
 		var ore: int = Walls.ore_at(d, c)
 		kinds[ore] = CaveView.FABLE_ORES[ore].has(view.ores[c].texture.resource_path) and kinds.get(ore, true)
+		looks["%s|%s" % [view.ores[c].texture.resource_path, view.ores[c].flip_h]] = true
+		mirrored = mirrored and view.ores[c].flip_h == CaveView.ore_flipped(c)
 	var copper: bool = kinds.get(Walls.ORE_COPPER, false)
 	var iron: bool = kinds.get(Walls.ORE_IRON, false)
 	check(kinds.size() == 2 and copper and iron, "copper and iron from their own pictures: %s" % kinds)
+	check(mirrored and looks.size() >= 12, "in four variants each, mirrored by tile (quality pass 1211: one stamp repeated): %d looks" % looks.size())
 	var crack: AtlasTexture = CaveView.crack_texture(true, 2)
 	check(crack.atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON] and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
 		"its cracks on the old ones' frames, the old set's kept")
@@ -114,6 +124,11 @@ func _check_tileset() -> void:
 			TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(path)).md5_text(),
 			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	for path: String in TilesetBuilder.DUNGEON_FILES:
+		var problems: PackedStringArray = TestWorld.packed_problems(path)
+		for p: String in problems:
+			fail(p)
+		check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % path)
 	var table: CaveTable = CaveView.cave_table()
 	check_eq(table.exact_keys, 21, "the cliff set covers 21 corner keys")
 	check_eq(CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON2_FABLE_PATH) as TileSet).exact_keys, 21, "and so does the second dungeon's")
@@ -121,7 +136,7 @@ func _check_tileset() -> void:
 	var infos: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + TilesetBuilder.DUNGEON_JSON, map)
 	check_eq(infos.size(), 25, "25 cliff tiles in the JSON")
 	var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
-	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_DUNGEON) as TileSetAtlasSource
+	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource  # the cliff sheet: part 0, first column
 	var ok: int = 0
 	var with_context: int = 0
 	for info: TilesetBuilder.WangTileInfo in infos:
@@ -733,7 +748,12 @@ func _check_world_scene() -> void:
 	check(fx["mismatches"] == 0 and fx["lights"] == fx["torches"] and fx["torches"] >= 2, "exit, shrine and wall torches drawn %s" % fx)
 	check(w.fixtures.nodes.has(DungeonGen.exit_rect(w.data).position) and w.fixtures.nodes.has(DungeonGen.shrine_rect(w.data).position),
 		"the exit stairs and the shrine are in the entities")
-	check_eq(w.lighting.torches.get_child_count(), fx["torches"], "a light per wall torch under Lighting/Torches")
+	# Playtest dungeon1-1: and one small light at the arrival (view only: never the safe zone, checked above), so the first screen is not black.
+	check_eq(w.fixtures.arrival_lights.size(), 1, "one arrival light under the exit stairs")
+	check_eq(w.lighting.torches.get_child_count(), fx["torches"] + 1, "a light per wall torch and the arrival's under Lighting/Torches")
+	if not w.fixtures.arrival_lights.is_empty():
+		check(w.fixtures.arrival_lights[0].position.distance_to(w.arrival_point()) <= FixtureView.ARRIVAL_LIGHT_UP_PX,
+			"the arrival light over the arrival point")
 	w.lighting.set_evening(false)
 	check(not w.lighting.torches.visible, "F4 turns the torch lights off with the darkness")
 	w.lighting.set_evening(true)
@@ -752,7 +772,7 @@ func _check_travel_in_main() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
-	check(main.worlds.size() == Config.WORLD_MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
+	check(main.worlds.size() == Config.MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
 		and not main.worlds[Config.MAP_DUNGEON2].visible, "offline: three maps (R75: the second dungeon), the dungeons hidden")
 	var player: Player = main.player
 	var surface: GameWorld = main.world
@@ -818,12 +838,18 @@ func _check_offline_after_host_loss() -> void:
 		"host loss: the session-made player's swings and torch clicks reach Main")
 	await _physics(2)
 	check(WorldItems.is_portal(surface.data, p.aim_cell), "host loss: aiming at the entrance")
+	# Audit 1211 #51: the empty world of a map never received is closed to the prompt and to F's note, like a map with no world.
+	check(", ".join(main.prompt_for(p)).contains("닫혀 있음"), "host loss: the prompt says the never-received dungeon is closed (%s)"
+		% ", ".join(main.prompt_for(p)))
 	main.pick_up()
 	await _physics(2)
 	check(main.current_map == Config.MAP_SURFACE and surface.visible and not dungeon.visible and p.get_parent() == surface.entities,
 		"host loss: F on the entrance of a never-received dungeon stays on the surface")
+	check(", ".join(main.hud._note_texts).contains("닫혀"), "host loss: and F says so (%s)" % ", ".join(main.hud._note_texts))
 	# Had the client received the dungeon, it goes down and mines and places torches there alone.
 	dungeon.load_data(DungeonGen.generate(Config.DEFAULT_SEED))
+	check(", ".join(main.prompt_for(p)).contains("던전으로"), "host loss: with the map received, the prompt offers the way down (%s)"
+		% ", ".join(main.prompt_for(p)))
 	main.pick_up()
 	await _physics(2)
 	check(main.current_map == Config.MAP_DUNGEON and p.data == dungeon.data, "host loss: with the map received, F goes down")

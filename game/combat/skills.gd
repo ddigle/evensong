@@ -271,18 +271,19 @@ static func busy(p: Player) -> bool:
 ## M9b (PROVISIONAL README "M9b 점 스킬"): the point a skill aimed at `cursor` lands on, cast from feet `feet` on `data`: the cursor
 ## pulled in to `range_px` of the feet, then (whole px) back along that line to the farthest point the line from the feet reaches
 ## with no tile that stops a shot on it (Combat.line_clear: walls, wall faces, blocking placeables, the map's edge). So a burst,
-## a strike or a cloud never lands behind a wall the caster cannot see past.
+## a strike or a cloud never lands behind a wall the caster cannot see past. Audit 1211: the line runs between the two body points
+## (Combat.ground_clear, as the circle tests that use the point), so feet flush on a wall to the south reach as from a step off it.
 static func reach_point(data: WorldData, feet: Vector2, cursor: Vector2, range_px: float) -> Vector2:
 	var d: Vector2 = cursor - feet
 	if d.length() > range_px:
 		d = d.normalized() * range_px
 	var target: Vector2 = (feet + d).round()
-	if data == null or Combat.line_clear(data, feet, target):
+	if data == null or Combat.ground_clear(data, feet, target):
 		return target
 	var dir: Vector2 = d.normalized() if d.length_squared() > 0.0 else Vector2.ZERO
 	for k: int in range(floori(d.length()), -1, -1):
 		var q: Vector2 = (feet + dir * float(k)).round()
-		if Combat.line_clear(data, feet, q):
+		if Combat.ground_clear(data, feet, q):
 			return q
 	return feet.round()
 

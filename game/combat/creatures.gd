@@ -57,6 +57,8 @@ const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), 
 const FLEE_TURNS: Array[int] = [0, 1, -1, 2, -2]
 ## Every way of STEPS around the one straight out, in order (_way_clear: between two as near, the straighter).
 const CLEAR_TURNS: Array[int] = [0, 1, -1, 2, -2, 3, -3, 4]
+## Perf [12]: a wander's one try (straight on), not a new list per step.
+const WANDER_TURNS: Array[int] = [0]
 
 var data: WorldData
 var safe: SafeZone
@@ -155,8 +157,13 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		_synced_altar = data.altar_rect
 		_synced_tier = WorldProgress.tier_of(data)  # M12a: the altar went up a tier: a wider light
 		safe = SafeZone.for_world(data)  # the altar was picked up or put down: another light
+	# Perf [12]: the players up, once per step (nothing in the herd's step hurts a player), not once per creature and player.
+	var awake: Array[Player] = []
+	for p: Player in players:
+		if p.vitals.alive():
+			awake.append(p)
 	for c: CreatureSim in list:
-		_step_one(c, players)
+		_step_one(c, awake)
 	var staying: Array[CreatureSim] = []
 	for c: CreatureSim in list:
 		if not c.finished():
@@ -167,14 +174,19 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	return take_edits()
 
 
-## The kills' edits so far (emptied).
+## The kills' edits so far (emptied). Audit 1211 #19: they were counted against the map at the kill, and other writers may have put drops down
+## since (an elite's in the arena's step, a pickaxe's): what would take the map past Config.MAX_DROPS (the snapshot's cap) is lost, counted.
 func take_edits() -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = edits
 	edits = []
+	while not out.is_empty() and data != null and data.drops.size() + out.size() > Config.MAX_DROPS:
+		out.pop_back()
+		count("drops_lost")
 	return out
 
 
-func _step_one(c: CreatureSim, players: Array[Player]) -> void:
+## `awake` = the players up on the surface (step).
+func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 	c.clock += 1
 	c.walking = false
 	if c.flash_ticks > 0:
@@ -202,7 +214,7 @@ func _step_one(c: CreatureSim, players: Array[Player]) -> void:
 	if not can_walk(c.pos):
 		_walk_clear(c)
 		return
-	var near: Player = _nearest_alarm(c, players)
+	var near: Player = _nearest_alarm(c, awake)
 	match c.state:
 		CreatureSim.State.FLEE:
 			if near != null:
@@ -230,13 +242,11 @@ func _set_state(c: CreatureSim, s: int) -> void:
 	c.state_ticks = 0
 
 
-## The nearest player up on this map inside `c`'s alert radius, or null.
-func _nearest_alarm(c: CreatureSim, players: Array[Player]) -> Player:
+## The nearest player of `awake` (the players up on this map, step) inside `c`'s alert radius, or null.
+func _nearest_alarm(c: CreatureSim, awake: Array[Player]) -> Player:
 	var best: Player = null
 	var best_d: float = c.num_f("alert_px")
-	for p: Player in players:
-		if not p.vitals.alive():
-			continue
+	for p: Player in awake:
 		var d: float = p.sim_position.distance_to(c.pos)
 		if d <= best_d:
 			best = p
@@ -263,7 +273,7 @@ func _begin_wander(c: CreatureSim) -> void:
 
 func _step_wander(c: CreatureSim) -> void:
 	var d: Vector2 = c.target - c.pos
-	if d.length() <= Config.CREATURE_ARRIVE_PX or not _walk(c, d, c.num_f("walk_speed"), [0] as Array[int]):
+	if d.length() <= Config.CREATURE_ARRIVE_PX or not _walk(c, d, c.num_f("walk_speed"), WANDER_TURNS):
 		_begin_idle(c)
 
 
@@ -287,9 +297,10 @@ func _step_flee(c: CreatureSim) -> void:
 ## (Movement.step: it slides along what it meets), where can_walk allows. Returns whether it moved.
 func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> bool:
 	var i: int = dir_of(dir)
+	var v: float = c.speed_now(speed)  # perf [12]: once (its slow does not change while it tries the ways)
 	for t: int in turns:
 		var way: Vector2i = STEPS[posmod(i + t, STEPS.size())]
-		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, c.speed_now(speed))
+		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
 		if next == c.pos or not can_walk(next, c):
 			continue
 		c.pos = next
@@ -305,9 +316,10 @@ func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> boo
 ## cover it: it stands where the zone ends).
 func _walk_clear(c: CreatureSim) -> void:
 	var i: int = _way_clear(c)
+	var v: float = c.num_f("flee_speed")  # perf [12]: once
 	for t: int in FLEE_TURNS:
 		var way: Vector2i = STEPS[posmod(i + t, STEPS.size())]
-		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, c.num_f("flee_speed"))
+		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
 		if next != c.pos and _stays_in_zone(next, c):
 			c.pos = next
 			c.walking = true
@@ -352,12 +364,19 @@ func _stays_in_zone(feet: Vector2, c: CreatureSim) -> bool:
 
 ## A creature's feet may be at `feet` as far as the world's zones go: its box wholly outside the light and on no corrupted tile. M11b:
 ## creature `c`, bound to the rare zone, keeps its box inside it. (What blocks walking is Movement's.)
+## Perf [12]: the tiles under the box (Arena.cells_under's) read straight from the corruption layer, no list per call (off the map: clean).
 func can_walk(feet: Vector2, c: CreatureSim = null) -> bool:
 	if not _stays_in_zone(feet, c) or not Combat.box_outside_light(data, safe, feet):
 		return false
-	for cell: Vector2i in Arena.cells_under(Movement.feet_box(feet)):
-		if data.get_value(WorldData.Layer.CORRUPTION, cell) != 0:
-			return false
+	var box: Rect2 = Movement.feet_box(feet)
+	var t: float = float(Config.TILE)
+	var corruption: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	var w: int = data.size.x
+	var h: int = data.size.y
+	for cy: int in range(floori(box.position.y / t), ceili(box.end.y / t)):
+		for cx: int in range(floori(box.position.x / t), ceili(box.end.x / t)):
+			if cx >= 0 and cy >= 0 and cx < w and cy < h and corruption[cy * w + cx] != 0:
+				return false
 	return true
 
 

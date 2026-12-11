@@ -4,11 +4,11 @@ extends RefCounted
 ## knows (the refusal's name and what it carries, the exit code, how far the join got), never the English log line. Also what a session
 ## does not have yet (MISSING).
 
-## What a solo world has and a session does not until the rest of stage 2-4 is in (2-4a brought the heretic kinds, the spread and the hour). The
-## host writes the second dungeon's map and the saint back as they were (SessionHost.live_world), but not the heretics living there: they are
-## gone (a session has no arena there), for good. So the line says that too.
+## What a solo world has and a session does not until the rest of stage 2-4 is in (2-4a brought the heretic kinds, the spread and the hour; 2-4b
+## the second dungeon with its heretics). Only the saint is left (2-4c): the host writes its record back as it was (SessionHost.live_world), so
+## it waits there whole for the next game alone.
 ## The 방 열기 screen shows it for a world that has a second dungeon. Empty it ("") when sessions have it.
-const MISSING: String = "같이 할 때는 아직 둘째 던전이 없습니다. 둘째 던전에 남아 있던 이단은 사라집니다."
+const MISSING: String = "같이 할 때는 아직 타락한 성자가 없습니다. 성자는 혼자 하는 판에서 그대로 기다립니다."
 
 const SAME_BUILD: String = "모두 같은 빌드여야 합니다. 같은 게임 파일을 받아 다시 켜세요."
 
@@ -49,7 +49,7 @@ static func refused(name: String, taken: PackedStringArray, class_id: String) ->
 	return "방과 말이 통하지 않습니다. " + SAME_BUILD  # class, bad_hello, bad_refusal: only another build sends or hears them
 
 
-## MISSING when `w` was played alone (it holds the second dungeon; 2-4a: a session's own world has a spread too), else "".
+## MISSING when `w` holds the second dungeon (every world played alone; 2-4b: every world a room saved too), else "".
 static func missing_in(w: WorldSave.Saved) -> String:
 	if w == null or not w.ok() or not w.maps.has(Config.MAP_DUNGEON2):
 		return ""

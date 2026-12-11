@@ -380,6 +380,25 @@ func set_pillar_state(i: int, hits: int, falling: int, fallen: bool) -> void:
 	_block_standing()
 
 
+## M13 review (WorldSave.apply_boss), audit 2: a dead fight's pillars as `hits` / `fallen` have them (standing, cracked or rubble; a broken one
+## lies as rubble: the quiet arena lays a falling one down at once). setup lays every pillar of a dead boss down, right for one dead by the flag,
+## not for one killed in play with pillars still standing: a loaded world and a client that lost its host (its mirror's site) keep them. Nothing
+## while it lives (its reset stands them whole).
+func keep_dead_pillars(hits: PackedInt32Array, fallen: Array[bool]) -> void:
+	if sim == null or sim.state != BossSim.State.DEAD:
+		return
+	var broken: int = Pillar.hits_per_state() * 3
+	for i: int in mini(mini(hits.size(), fallen.size()), pillars.size()):
+		var down: bool = fallen[i] or hits[i] >= broken
+		set_pillar_state(i, broken if down else hits[i], -1, down)
+
+
+## Audit 2: the site of the fight on map `data` while it lies dead (a session client's mirror, before the session drops it), else null.
+static func dead_site_on(data: WorldData) -> Site:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f.site() if f != null and f.defeated() else null
+
+
 ## The arena that owns it.
 func arena() -> Arena:
 	if _arena == null:
@@ -504,6 +523,24 @@ func take_events() -> PackedStringArray:
 
 func defeated() -> bool:
 	return sim != null and not sim.alive()
+
+
+## Audit 2: the feet a blocking piece, a station or a closing door may not cover while it lives (asleep too): where it stands and its home (a
+## reset puts it back there). Inside a piece its attacks, which start at its body point, would land on nobody. Dead or no room: none.
+func feet() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if sim != null and sim.alive():
+		out.append(sim.pos)
+		out.append(sim.home)
+	return out
+
+
+## Audit 2: feet() of the fight on map `data` (WorldData.boss_fight: the leader's on a session host, offline and a client's mirror; the saint
+## keeps off its map's data, so offline Main passes its feet with the other bodies). WorldItems.place, Building.refusal and the doorway's rule
+## read it, so every caller's bodies count it.
+static func feet_on(data: WorldData) -> Array[Vector2]:
+	var f: BossFight = data.boss_fight if data != null else null
+	return f.feet() if f != null else [] as Array[Vector2]
 
 
 func _block_standing() -> void:
@@ -648,7 +685,11 @@ func _step_awake(players: Array[Player]) -> void:
 		_start_attack(t, players)
 		return
 	b.facing = RigData.facing_toward(b.pos, t.sim_position)
-	if d.length() > BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75:
+	var stop: float = BossSim.attack_num(BossSim.Attack.SLAM if saint() else BossSim.Attack.CLEAVE, "trigger_px") * 0.75
+	var own: Combat.Attack = Combat.attack_for(Combat.class_weapon(t.class_id())) if saint() else null
+	if own != null and own.kind == Combat.Kind.MELEE:
+		stop = Config.SAINT_STOP_PX  # quality 12-11: into a melee class's reach (its class weapon, not the slot in hand)
+	if d.length() > stop:
 		_move_toward(t.sim_position, b.speed())
 
 
@@ -1122,10 +1163,11 @@ func in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float) -> bool:
 		arc_deg)
 
 
-## Its feet in the circle of `radius` around `at` with nothing between (the holy burst, the strikes, the slam, a splash).
+## Its feet in the circle of `radius` around ground point `at` with nothing between (the holy burst, the strikes, the slam, a splash).
+## Audit 1211: the line between the body points (Combat.ground_clear), so a slam from feet flush on a pillar or a wall to the south reaches.
 func in_circle(at: Vector2, radius: float) -> bool:
 	return sim != null and sim.open_to_hits() and sim.pos.distance_to(at) <= radius \
-		and Combat.line_clear(data, at, Combat.body_point(sim.pos))
+		and Combat.ground_clear(data, at, sim.pos)
 
 
 ## The aim point of its figure (bots, tests): the middle of its box.
@@ -1209,7 +1251,8 @@ func _tick_poison() -> void:
 
 
 ## Phase 2 (Config.BOSS phase2_hp_pct): the faster cadence and the bigger volley from now, and phase2_adds heretics called once this fight
-## at the first spots around it they can stand on in its room. ● R79: the saint makes one scatter first (call_waits) and calls when it lands.
+## at the first spots around it they can stand on in its room, else around its home (_call_spots). ● R79: the saint makes one scatter first
+## (call_waits) and calls when it lands.
 func _enter_phase2() -> void:
 	sim.phase = 2
 	count("phase2")
@@ -1219,16 +1262,25 @@ func _enter_phase2() -> void:
 	var called: int = 0
 	if not sim.adds_called:
 		sim.adds_called = true
-		for off: Vector2 in ADD_SPOTS:
-			if called >= sim.own_i("phase2_adds"):
-				break
-			var at: Vector2 = sim.pos + off
-			if room.holds(at) and Movement.can_stand(data, at) and Combat.box_outside_light(data, arena().safe, at):
-				var h: HereticSim = arena().spawn_heretic(at)
-				sim.adds.append(h.id)
-				called += 1
+		for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
+			var h: HereticSim = arena().spawn_heretic(at)
+			sim.adds.append(h.id)
+			called += 1
 		count("adds", called)
 	note("phase 2 adds=%d" % called)
+
+
+## Up to `n` spots for those it calls: ADD_SPOTS around it first, then the same around its home (audit 2: out of its room, past a doorway,
+## none around it would be in its room and the call, once a fight, would bring nobody), each in its room, standable, out of the light.
+func _call_spots(n: int) -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for from: Vector2 in [sim.pos, sim.home]:
+		for off: Vector2 in ADD_SPOTS:
+			var at: Vector2 = from + off
+			if out.size() < n and not out.has(at) and room.holds(at) and Movement.can_stand(data, at) \
+					and Combat.box_outside_light(data, arena().safe, at):
+				out.append(at)
+	return out
 
 
 ## 2-3 (● R77, R79: the tick the scatter before it lands): the saint's call, once a fight: phase2_roots roots, each out of its own pool still on
@@ -1253,13 +1305,9 @@ func _call_corrupted() -> void:
 			rooted.append(pool.pos)
 			_flash(&"rise", pool.pos, float(Config.TILE))
 	var called: int = 0
-	for off: Vector2 in ADD_SPOTS:
-		if called >= sim.own_i("phase2_adds"):
-			break
-		var at: Vector2 = sim.pos + off
-		if room.holds(at) and Movement.can_stand(data, at) and Combat.box_outside_light(data, a.safe, at):
-			sim.adds.append(a.spawn_heretic(at, &"bloated").id)
-			called += 1
+	for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
+		sim.adds.append(a.spawn_heretic(at, &"bloated").id)
+		called += 1
 	count("adds", called)
 	count("adds_rooted", rooted.size())
 	note("called bloated=%d roots=%d pools=%d" % [called, rooted.size(), a.pools.size()])
@@ -1342,7 +1390,8 @@ func relic() -> StringName:
 
 
 ## ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배": Config.BOSS_RELICS_PER_PLAYER relics to every player on the map at the kill, straight into
-## the inventory; what does not fit lies on that player's feet tile as one drop (the ground-item path: a drop edit). M12c-fix (review): when
+## the inventory; what does not fit lies on that player's feet tile as one drop (the ground-item path: a drop edit; audit 2: or the nearest free
+## one by the death bag's rule, WorldItems.bag_cell: F on an open door or its doorway works the door, a bag hides it). M12c-fix (review): when
 ## the map already holds Config.MAX_DROPS (the snapshot's cap: never more), the oldest drop that is no relic goes (a drop-remove edit first,
 ## PROVISIONAL Config.RELIC_DISPLACES_DROP) so the relic still lies down: the boss never comes back, so a lost relic could never be had again.
 func _give_relics(players: Array[Player]) -> void:
@@ -1359,7 +1408,9 @@ func _give_relics(players: Array[Player]) -> void:
 				count("drops_displaced")
 				note("relic displaced drop=%d (the map holds %d)" % [gone, Config.MAX_DROPS])
 		if left > 0 and _drops_after_pending() < Config.MAX_DROPS:
-			var tile: Vector2i = Aim.feet_cell(p.sim_position)
+			var tile: Vector2i = WorldItems.bag_cell(data, p.sim_position)  # audit 2: never an open door, its doorway or a bag
+			if tile == Walls.NO_CELL:
+				tile = Aim.feet_cell(p.sim_position)
 			var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 			pending_edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(),
 				relic(), left, ItemDB.normalize_grade(relic()), centre)))
@@ -1643,13 +1694,15 @@ func pillars_in_arc(from: Vector2, dir: Vector2, reach: float, arc_deg: float, m
 	return out
 
 
-## The whole pillars whose tile's middle is within `radius` + half a tile of `at` with nothing else between (the slam, the rocks).
+## The whole pillars whose tile's middle is within `radius` + half a tile of ground point `at` with nothing else between (the slam, the
+## rocks). Audit 1211: the line starts at `at`'s body point (Combat.ground_clear's rule), so feet flush on a pillar or a wall reach.
 func pillars_in_circle(at: Vector2, radius: float) -> Array[int]:
 	var out: Array[int] = []
+	var from: Vector2 = Combat.body_point(at)
 	for i: int in pillars.size():
 		var p: Pillar = pillars[i]
 		if p.whole() and p.centre().distance_to(at) <= radius + Config.TILE / 2.0 \
-				and Combat.line_clear(data, at, p.centre(), Rect2i(p.tile, Vector2i.ONE)):
+				and Combat.line_clear(data, from, p.centre(), Rect2i(p.tile, Vector2i.ONE)):
 			out.append(i)
 	return out
 

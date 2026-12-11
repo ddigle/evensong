@@ -33,17 +33,23 @@ const ORE_TILES: Dictionary[int, Array] = {
 	Walls.ORE_IRON: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],
 	Walls.ORE_SILVER: ["res://art/tiles/tiles_ore_iron_a_v02.png", "res://art/tiles/tiles_ore_iron_b_v02.png"],  # 2-3 PLACEHOLDER
 }
-## 2-3: the new set's ores (the ore pixels alone, nothing behind them).
+## 2-3: the new set's ores (the ore pixels alone, nothing behind them). Quality pass 1211 (art review #11: a seam read as one stamp
+## repeated): four variants each, and the picture mirrored by tile (ore_flipped).
 const FABLE_SILVER: Array[String] = [TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_a_f01.png",
-	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png"]
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_b_f01.png", TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_c_f01.png",
+	TilesetBuilder.DUNGEON2_DIR + "tiles_ore_silver_d_f01.png"]
 const FABLE_ORES: Dictionary[int, Array] = {
-	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png"],
-	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png"],
+	Walls.ORE_COPPER: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_copper_d_f01.png"],
+	Walls.ORE_IRON: [TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_a_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_b_f01.png",
+		TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_c_f01.png", TilesetBuilder.DUNGEON1_DIR + "tiles_ore_iron_d_f01.png"],
 	Walls.ORE_SILVER: FABLE_SILVER,
 }
 ## 2-3: the new set's corrupted floor: the overlay and its corners ("lower" = corrupted).
 const PATCH_PNG: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01_overlay.png"
 const PATCH_JSON: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01.json"
+## Perf [15]: places a row in the corrupted floor's picture atlas (_build_patch_atlas: 189 pictures, 16 x 12 places of a tile).
+const PATCH_ATLAS_COLUMNS: int = 16
 ## The corners of a display cell (NW, NE, SW, SE) from its cell.
 const CORNERS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
 ## 2-3 PLACEHOLDER: silver = the iron pixels without their colour, this much brighter (1 = as they are; the old set).
@@ -70,6 +76,17 @@ const FACE_DECOR_WEIGHTS: PackedFloat32Array = [0.26, 0.22, 0.16, 0.27, 0.09]
 const FACE_DECOR_DENSITY: float = 0.2
 ## The plain wall top the ore tiles were painted on (tiles_dungeon_v02.png, t1_5 at (0, 96)).
 const PLAIN_TOP_AT: Vector2i = Vector2i(0, 96)
+## Playtest dungeon1-14: the new set's cracks differ by tile, so a 3x3 blow no longer stamps one picture in a grid: mirrored on about half
+## the tiles and moved up to CRACK_JITTER_PX sideways, the top and the face crack alike (by Sprite2D.offset and flip_h: their place,
+## crack_position, stays). PROVISIONAL: one pixel.
+const CRACK_JITTER_PX: int = 1
+## Playtest dungeon2-11: the new set's silver twinkles so it is told from iron under a warm torch: a white-blue pixel and a paler one beside it
+## on the ore's brightest pixel, unshaded (no light needed), lit SILVER_GLINT_ON_MS of every SILVER_GLINT_PERIOD_MS, each tile out of step.
+## PROVISIONAL: a slow, rare twinkle.
+const SILVER_GLINT_PERIOD_MS: int = 2600
+const SILVER_GLINT_ON_MS: int = 350
+const SILVER_GLINT: Color = Color8(0xec, 0xf6, 0xff)
+const SILVER_GLINT_EDGE: Color = Color8(0x9e, 0xc6, 0xf0)
 
 var data: WorldData
 var table: CaveTable
@@ -87,12 +104,17 @@ var patches: Dictionary[Vector2i, Sprite2D] = {}
 var patch_cells: Dictionary[Vector2i, Sprite2D] = {}
 var patch_layer: Node2D
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
+## Playtest dungeon2-11: the silver glints (children of their ore sprites, blinked in _process).
+var glints: Array[Sprite2D] = []
 
 static var _tables: Dictionary[String, CaveTable] = {}
 static var _ore_textures: Dictionary[String, Texture2D] = {}
 static var _crack_textures: Dictionary[String, AtlasTexture] = {}
 static var _patch_textures: Dictionary[int, ImageTexture] = {}
-static var _fable_patches: Dictionary[int, ImageTexture] = {}
+static var _fable_patches: Dictionary[int, Texture2D] = {}
+static var _glint_spots: Dictionary[String, Vector2i] = {}
+static var _glint_texture: ImageTexture
+static var _glint_material: CanvasItemMaterial
 static var _patch_at: Dictionary[int, Vector2i] = {}
 
 
@@ -178,7 +200,7 @@ func _update_patch_cell(d: Vector2i) -> void:
 		_free(patch_cells[d])
 		patch_cells.erase(d)
 		patches.erase(d)
-	var tex: ImageTexture = fable_patch(data, d)
+	var tex: Texture2D = fable_patch(data, d)
 	if tex == null:
 		return
 	var s: Sprite2D = Sprite2D.new()
@@ -199,8 +221,9 @@ func _stained(c: Vector2i) -> bool:
 
 ## 2-3: the new set's corrupted floor in display cell `d` of `p_data` (null: none): the overlay tile of its corrupted corners. A wall's or a
 ## face's corner goes with the floor beside it in the cell, so a patch runs up to the wall, and its quarter is cut out, as are the rows
-## of a floor tile its wall's face hangs over (Config.FACE_TOP_PX).
-static func fable_patch(p_data: WorldData, d: Vector2i) -> ImageTexture:
+## of a floor tile its wall's face hangs over (Config.FACE_TOP_PX). Perf [15]: an AtlasTexture of one shared atlas (_build_patch_atlas), so the
+## patch sprites batch into a few draw calls instead of one per texture change.
+static func fable_patch(p_data: WorldData, d: Vector2i) -> Texture2D:
 	var open: int = 0
 	var bad: int = 0
 	var under: int = 0
@@ -215,13 +238,37 @@ static func fable_patch(p_data: WorldData, d: Vector2i) -> ImageTexture:
 			under |= 1 << i
 	if bad == 0:
 		return null
-	var key: int = open | bad << 4 | under << 8
-	if not _fable_patches.has(key):
-		_fable_patches[key] = _cut_patch(open, bad, under)
-	return _fable_patches[key]
+	if _fable_patches.is_empty():
+		_build_patch_atlas()
+	return _fable_patches.get(open | bad << 4 | under << 8, null)
 
 
-static func _cut_patch(open: int, bad: int, under: int) -> ImageTexture:
+## Perf [15]: every picture fable_patch can give (open: any corners; bad: some of them, not none; under: some of the open south ones), cut
+## once into one atlas texture, PATCH_ATLAS_COLUMNS a row, each an AtlasTexture of its place (_fable_patches by key).
+static func _build_patch_atlas() -> void:
+	var keys: PackedInt32Array = []
+	for open: int in 16:
+		for bad: int in range(1, 16):
+			for under: int in [0, 4, 8, 12]:
+				if bad & ~open == 0 and under & ~open == 0:
+					keys.append(open | bad << 4 | under << 8)
+	var n: int = Config.TILE
+	var atlas: Image = Image.create_empty(PATCH_ATLAS_COLUMNS * n, ceili(keys.size() / float(PATCH_ATLAS_COLUMNS)) * n, false,
+		Image.FORMAT_RGBA8)
+	var overlay: Image = LightGen.to_rgba8((load(PATCH_PNG) as Texture2D).get_image())
+	for i: int in keys.size():
+		var k: int = keys[i]
+		atlas.blit_rect(_cut_patch(overlay, k & 15, (k >> 4) & 15, k >> 8), Rect2i(0, 0, n, n),
+			Vector2i(i % PATCH_ATLAS_COLUMNS, i / PATCH_ATLAS_COLUMNS) * n)
+	var texture: ImageTexture = ImageTexture.create_from_image(atlas)
+	for i: int in keys.size():
+		var at: AtlasTexture = AtlasTexture.new()
+		at.atlas = texture
+		at.region = Rect2(Vector2(i % PATCH_ATLAS_COLUMNS, i / PATCH_ATLAS_COLUMNS) * n, Vector2(n, n))
+		_fable_patches[keys[i]] = at
+
+
+static func _cut_patch(overlay: Image, open: int, bad: int, under: int) -> Image:
 	if _patch_at.is_empty():
 		var corners: Dictionary[String, int] = {"lower": 1, "upper": 0}
 		for info: TilesetBuilder.WangTileInfo in TilesetBuilder.read_pixellab(PATCH_JSON, corners):
@@ -231,13 +278,13 @@ static func _cut_patch(open: int, bad: int, under: int) -> ImageTexture:
 		if open & (1 << i) == 0 and bad & (1 << (i ^ 1) | 1 << (i ^ 2)) != 0:
 			tile |= 1 << i
 	var half: Vector2i = Vector2i(Config.TILE, Config.TILE) / 2
-	var img: Image = LightGen.to_rgba8((load(PATCH_PNG) as Texture2D).get_image()).get_region(Rect2i(_patch_at[tile], half * 2))
+	var img: Image = overlay.get_region(Rect2i(_patch_at[tile], half * 2))
 	for i: int in 4:
 		if open & (1 << i) == 0:
 			img.fill_rect(Rect2i(CORNERS[i] * half, half), Color.TRANSPARENT)
 		elif under & (1 << i) != 0:
 			img.fill_rect(Rect2i(CORNERS[i] * half, Vector2i(half.x, Config.FACE_TOP_PX)), Color.TRANSPARENT)
-	return ImageTexture.create_from_image(img)
+	return img
 
 
 func _update_patch(c: Vector2i) -> void:
@@ -475,12 +522,12 @@ static func crack_texture(face: bool, stage: int, map: int = Config.MAP_DUNGEON)
 	return _crack_textures[key]
 
 
-## The ore pixels for ore `ore` on tile `c` (variant a or b by a stable tile hash).
+## The ore pixels for ore `ore` on tile `c` (one of its variants by a stable tile hash; with the old set's two the same pick as before).
 static func ore_texture(ore: int, c: Vector2i) -> Texture2D:
 	if not ORE_TILES.has(ore):
 		return null
 	var files: Array = FABLE_ORES[ore] if ArtStyle.fable else ORE_TILES[ore]
-	var path: String = files[0] if WangTable.hash01(c.x, c.y) < 0.5 else files[1]
+	var path: String = files[mini(floori(WangTable.hash01(c.x, c.y) * files.size()), files.size() - 1)]
 	if ArtStyle.fable:
 		return load(path) as Texture2D
 	var key: String = path + "|%d" % ore
@@ -555,17 +602,38 @@ func _update_overlays(c: Vector2i) -> void:
 	var ore: int = Walls.ore_at(data, c)
 	if ore != Walls.ORE_NONE:
 		var s: Sprite2D = _sprite(ore_texture(ore, c), Vector2(c * Config.TILE), "Ore_%d_%d" % [c.x, c.y])
+		s.flip_h = ArtStyle.fable and ore_flipped(c)
 		if faced:
 			s.region_enabled = true
 			s.region_rect = Rect2(0, 0, Config.TILE, Config.TILE / 2 + Config.FACE_TOP_PX)
 		ores[c] = s
+		if ArtStyle.fable and ore == Walls.ORE_SILVER:
+			_add_glint(s, c, Config.TILE / 2 + Config.FACE_TOP_PX if faced else Config.TILE)
 	var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
 	if stage > 0:
 		var list: Array[Sprite2D] = [_sprite(crack_texture(false, stage, data.map_id), crack_position(c, false, faced),
 			"CrackTop_%d_%d" % [c.x, c.y])]
 		if faced:
 			list.append(_sprite(crack_texture(true, stage, data.map_id), crack_position(c, true, true), "CrackFace_%d_%d" % [c.x, c.y]))
+		if ArtStyle.fable:
+			for cs: Sprite2D in list:
+				cs.flip_h = crack_flipped(c)
+				cs.offset.x = crack_shift(c)
 		cracks[c] = list
+
+
+## Quality pass 1211: whether the ore on wall tile `c` is drawn mirrored, in the new set (a view choice: the ore and the mining are as before).
+static func ore_flipped(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 2203, c.y + 4481) < 0.5
+
+
+## Playtest dungeon1-14: whether the cracks of wall tile `c` are drawn mirrored, and how far sideways (px), in the new set.
+static func crack_flipped(c: Vector2i) -> bool:
+	return WangTable.hash01(c.x + 1531, c.y + 2713) < 0.5
+
+
+static func crack_shift(c: Vector2i) -> int:
+	return mini(floori(WangTable.hash01(c.x + 3301, c.y + 977) * (2 * CRACK_JITTER_PX + 1)), 2 * CRACK_JITTER_PX) - CRACK_JITTER_PX
 
 
 ## The picture (FACE_DECOR) in the face on tile `c` of the first dungeon, or -1: by tile, with no torch on its wall and not beside the way out
@@ -591,6 +659,67 @@ static func face_region(p_data: WorldData, c: Vector2i, pick: int) -> Rect2:
 	var wall: Vector2i = c + Vector2i(0, -1)
 	var cracked: bool = Walls.crack_stage(Walls.hits_at(p_data, wall), Walls.max_hits(p_data, wall)) > 0
 	return Rect2(pick * Config.TILE, Config.FACE_HEIGHT_PX if cracked else 0, Config.TILE, Config.FACE_HEIGHT_PX)
+
+
+func _process(_delta: float) -> void:
+	if glints.is_empty():
+		return
+	var now: int = Time.get_ticks_msec()
+	for i: int in range(glints.size() - 1, -1, -1):
+		var v: Variant = glints[i]
+		if not is_instance_valid(v):
+			glints.remove_at(i)  # its wall was mined
+			continue
+		var g: Sprite2D = v
+		var phase: int = g.get_meta(&"phase", 0)
+		g.visible = glint_on(now + phase)
+
+
+## Whether a silver glint is lit at `msec` (its own phase added).
+static func glint_on(msec: int) -> bool:
+	return posmod(msec, SILVER_GLINT_PERIOD_MS) < SILVER_GLINT_ON_MS
+
+
+## Where the glint goes in ore picture `tex` showing its top `rows` rows: its brightest opaque pixel (with room for the second pixel).
+static func glint_spot(tex: Texture2D, rows: int) -> Vector2i:
+	var key: String = "%s|%d" % [tex.resource_path, rows]
+	if not _glint_spots.has(key):
+		var img: Image = tex.get_image()
+		var best: Vector2i = Vector2i(Config.TILE / 2, rows / 2)
+		var lum: float = -1.0
+		for y: int in mini(rows, img.get_height()):
+			for x: int in img.get_width() - 1:
+				var p: Color = img.get_pixel(x, y)
+				if p.a >= 0.5 and p.get_luminance() > lum:
+					lum = p.get_luminance()
+					best = Vector2i(x, y)
+		_glint_spots[key] = best
+	return _glint_spots[key]
+
+
+func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
+	if _glint_texture == null:
+		var im: Image = Image.create(2, 1, false, Image.FORMAT_RGBA8)
+		im.set_pixel(0, 0, SILVER_GLINT)
+		im.set_pixel(1, 0, SILVER_GLINT_EDGE)
+		_glint_texture = ImageTexture.create_from_image(im)
+		_glint_material = CanvasItemMaterial.new()
+		_glint_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+	var g: Sprite2D = Sprite2D.new()
+	g.name = &"Glint"
+	g.texture = _glint_texture
+	g.centered = false
+	g.material = _glint_material
+	var spot: Vector2i = glint_spot(ore_sprite.texture, rows)
+	if ore_sprite.flip_h:  # a child is not mirrored with its parent: put it (and its bright end) on the mirrored spot
+		spot.x = Config.TILE - 2 - spot.x
+		g.flip_h = true
+	g.position = Vector2(spot)
+	var phase: int = int(WangTable.hash01(c.x + 811, c.y + 307) * SILVER_GLINT_PERIOD_MS)
+	g.set_meta(&"phase", phase)
+	g.visible = glint_on(Time.get_ticks_msec() + phase)
+	ore_sprite.add_child(g)
+	glints.append(g)
 
 
 func _update_face(c: Vector2i) -> void:

@@ -1,7 +1,7 @@
 class_name EditLog
 extends RefCounted
 ## The world's edit log: every change the host made to the world, in order, numbered from 0. The
-## host keeps all of them. A late joiner gets the world itself (net/world_snapshot.gd) plus the log
+## host keeps all of them (a joiner's catch-up reads them); a client only counts them (skip, audit 12-11 #64). A late joiner gets the world itself (net/world_snapshot.gd) plus the log
 ## position the snapshot was taken at (`base`); edits from that index on reach it as single edit
 ## messages, in order (the index tells it whether one is missing).
 ##
@@ -121,6 +121,12 @@ func size() -> int:
 
 func append(edit: WorldEdit) -> void:
 	edits.append(edit)
+
+
+## Audit 12-11 #64: one more edit counted, none kept (a client: nothing there reads its map's edits, only their count).
+func skip() -> void:
+	base = size() + 1
+	edits.clear()
 
 
 ## Edit number `index` (base <= index < size()), or null.

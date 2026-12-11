@@ -40,12 +40,12 @@ static func move_bounds(data: WorldData) -> Rect2:
 ## the exit stairs and the shrine, not a torch, WorldData.placeable_blocks) and a wall or the face
 ## tile below it (M3a, world/walls.gd: collision = what is drawn).
 ## M12a: and a tile WorldData.blockers holds (the boss room's standing pillars).
+## Perf [7]: the first three read as one byte (WorldData.blocked_grid, BLOCK_WALK); the pillars live. Outside the map nothing but a pillar.
 static func is_blocked(data: WorldData, cell: Vector2i) -> bool:
-	if WorldData.placeable_blocks(data.get_value(WorldData.Layer.PLACEABLE, cell)):
+	if cell.x >= 0 and cell.y >= 0 and cell.x < data.size.x and cell.y < data.size.y \
+			and (data.blocked_grid()[cell.y * data.size.x + cell.x] & WorldData.BLOCK_WALK) != 0:
 		return true
-	if not data.blockers.is_empty() and data.blockers.has(cell):
-		return true
-	return Walls.blocks(data, cell)
+	return not data.blockers.is_empty() and data.blockers.has(cell)
 
 
 ## Blocked cells the box overlaps (half-open: touching an edge is not overlapping).
@@ -61,6 +61,22 @@ static func blocked_cells(data: WorldData, box: Rect2) -> Array[Vector2i]:
 			if is_blocked(data, Vector2i(cx, cy)):
 				out.append(Vector2i(cx, cy))
 	return out
+
+
+## Perf [7]: whether any cell x0..x1, y0..y1 is blocked (is_blocked; blocked_cells is not empty). Builds nothing: one byte per cell from
+## WorldData.blocked_grid, the pillars live.
+static func _blocked_in(data: WorldData, x0: int, x1: int, y0: int, y1: int) -> bool:
+	var grid: PackedByteArray = data.blocked_grid()
+	var w: int = data.size.x
+	var h: int = data.size.y
+	var pillars: bool = not data.blockers.is_empty()
+	for cy: int in range(y0, y1 + 1):
+		for cx: int in range(x0, x1 + 1):
+			if cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_WALK) != 0:
+				return true
+			if pillars and data.blockers.has(Vector2i(cx, cy)):
+				return true
+	return false
 
 
 ## The altar's side bands in px (empty without an altar): beside the footprint's west and east
@@ -96,9 +112,24 @@ static func obstacles(data: WorldData, box: Rect2) -> Array[Rect2]:
 
 
 ## True if a character may stand at `pos` (feet box inside the bounds, on no obstacle).
+## Perf [7]: obstacles' answer without building it (_blocked_in, the side bands one by one).
 static func can_stand(data: WorldData, pos: Vector2) -> bool:
 	var box: Rect2 = feet_box(pos)
-	return move_bounds(data).encloses(box) and obstacles(data, box).is_empty()
+	if not move_bounds(data).encloses(box):
+		return false
+	var t: float = float(Config.TILE)
+	if _blocked_in(data, floori(box.position.x / t), ceili(box.end.x / t) - 1, floori(box.position.y / t), ceili(box.end.y / t) - 1):
+		return false
+	if data.altar_rect.has_area():
+		var fp: Rect2 = Rect2(Vector2(data.altar_rect.position * Config.TILE), Vector2(data.altar_rect.size * Config.TILE))
+		var h: float = fp.size.y - Config.FEET_HEIGHT
+		var west: float = float(Config.ALTAR_SIDE_CLEARANCE.x)
+		var east: float = float(Config.ALTAR_SIDE_CLEARANCE.y)
+		if west > 0.0 and Rect2(fp.position.x - west, fp.position.y, west, h).intersects(box):
+			return false
+		if east > 0.0 and Rect2(fp.end.x, fp.position.y, east, h).intersects(box):
+			return false
+	return true
 
 
 ## One movement step: new feet position after `delta` seconds of `input` at `speed` px/s (walking;
@@ -114,7 +145,7 @@ static func step(data: WorldData, pos: Vector2, input: Vector2i, delta: float, s
 
 
 static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) -> float:
-	var before: Array[Rect2] = obstacles(data, feet_box(pos))
+	var before: Rect2 = feet_box(pos)
 	var target: Vector2 = pos
 	target[axis] += amount
 	# Map bounds.
@@ -122,17 +153,50 @@ static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) 
 	var lo: float = bounds.position[axis] + (Config.FEET_HALF_WIDTH if axis == 0 else Config.FEET_HEIGHT)
 	var hi: float = bounds.end[axis] - (Config.FEET_HALF_WIDTH if axis == 0 else 0.0)
 	target[axis] = clampf(target[axis], minf(lo, pos[axis]), maxf(hi, pos[axis]))
-	# Obstacles: stop flush against the nearest one in the direction of travel.
-	for r: Rect2 in obstacles(data, feet_box(target)):
-		if before.has(r):
-			continue
-		if amount > 0.0:
-			var reach: float = Config.FEET_HALF_WIDTH if axis == 0 else 0.0
-			target[axis] = minf(target[axis], r.position[axis] - reach)
-		else:
-			var reach: float = Config.FEET_HALF_WIDTH if axis == 0 else Config.FEET_HEIGHT
-			target[axis] = maxf(target[axis], r.end[axis] + reach)
+	# Obstacles (what the box at the target overlaps, obstacles()) that the box did not overlap before: stop flush against the nearest
+	# one in the direction of travel. Perf [7]: the same obstacles without building the two lists: a blocked cell under the box before
+	# is the same obstacle (the same Rect2) under it after, a side band the same band (a band is never a whole tile: Config.
+	# ALTAR_SIDE_CLEARANCE), and the stops are a min or a max, so their order does not matter.
+	var box: Rect2 = feet_box(target)
+	var t: float = float(Config.TILE)
+	var bx0: int = floori(before.position.x / t)
+	var bx1: int = ceili(before.end.x / t) - 1
+	var by0: int = floori(before.position.y / t)
+	var by1: int = ceili(before.end.y / t) - 1
+	var grid: PackedByteArray = data.blocked_grid()
+	var w: int = data.size.x
+	var h: int = data.size.y
+	var pillars: bool = not data.blockers.is_empty()
+	for cy: int in range(floori(box.position.y / t), ceili(box.end.y / t)):
+		for cx: int in range(floori(box.position.x / t), ceili(box.end.x / t)):
+			if cx >= bx0 and cx <= bx1 and cy >= by0 and cy <= by1:
+				continue
+			if (cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_WALK) != 0) \
+					or (pillars and data.blockers.has(Vector2i(cx, cy))):
+				target[axis] = _stop_at(target[axis], Rect2(Vector2(Vector2i(cx, cy)) * t, Vector2(t, t)), amount, axis)
+	if data.altar_rect.has_area():
+		var fp: Rect2 = Rect2(Vector2(data.altar_rect.position * Config.TILE), Vector2(data.altar_rect.size * Config.TILE))
+		var band_h: float = fp.size.y - Config.FEET_HEIGHT
+		var west: float = float(Config.ALTAR_SIDE_CLEARANCE.x)
+		var east: float = float(Config.ALTAR_SIDE_CLEARANCE.y)
+		if west > 0.0:
+			var band: Rect2 = Rect2(fp.position.x - west, fp.position.y, west, band_h)
+			if band.intersects(box) and not band.intersects(before):
+				target[axis] = _stop_at(target[axis], band, amount, axis)
+		if east > 0.0:
+			var band: Rect2 = Rect2(fp.end.x, fp.position.y, east, band_h)
+			if band.intersects(box) and not band.intersects(before):
+				target[axis] = _stop_at(target[axis], band, amount, axis)
 	return target[axis]
+
+
+## Where a move of `amount` along `axis` stops against obstacle `r` (flush with its near side), from `v`.
+static func _stop_at(v: float, r: Rect2, amount: float, axis: int) -> float:
+	if amount > 0.0:
+		var reach: float = Config.FEET_HALF_WIDTH if axis == 0 else 0.0
+		return minf(v, r.position[axis] - reach)
+	var reach: float = Config.FEET_HALF_WIDTH if axis == 0 else Config.FEET_HEIGHT
+	return maxf(v, r.end[axis] + reach)
 
 
 ## 4-way facing for an 8-way input: a single axis faces that way; on a diagonal the current facing

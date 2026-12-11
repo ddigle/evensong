@@ -629,8 +629,14 @@ func _check_main() -> void:
 	check_eq(p.altar_hold_ticks, 0, "let go: the count starts over")
 	_tick(main, p, at, Config.ALTAR_PICKUP_HOLD_TICKS - 1, false, true)
 	check(data.altar_rect.has_area(), "still there")
+	# playtest (start-3): the hold shows how far it has come under the prompt; lifting it says what stops meanwhile.
+	check(is_equal_approx(main.hud.hold_fill, float(Config.ALTAR_PICKUP_HOLD_TICKS - 1) / Config.ALTAR_PICKUP_HOLD_TICKS),
+		"held: the bar fills (%.3f)" % main.hud.hold_fill)
 	_tick(main, p, at, 1, false, true)
 	check(not data.altar_rect.has_area() and p.carrying_altar, "held long enough: picked up, carried")
+	check(main.hud.hold_fill == 0.0 and main.hud._note_texts.has(NamesKo.ALTAR_LIFTED), "lifted: the bar gone, the note says what stops")
+	check_eq(main.ghost.home, Village.altar_rect_for(data.size) if Village.present(data) else Rect2i(),
+		"carried: its home on the plaza outlined (with the village)")
 	check(main.world.altar == null and not main.world.lighting.altar_light.ground_light.enabled, "no altar node, no light")
 	check(p.altar_mark.visible, "the carried altar shows over the head")
 	var ghost: AltarGhost = main.ghost
@@ -680,7 +686,7 @@ func _check_main() -> void:
 	check_eq(p.action_anim, -1, "and the button still down swings nothing")
 	_tick(main, p, centre_of(stand + Vector2i(0, -1)), 1, false)
 	check(p.make_frame(Vector2i.ZERO, centre_of(stand + Vector2i(0, -1)), true, true, true).anim >= 0, "let go, the next click does")
-	check(not ghost.visible, "the ghost is gone")
+	check(not ghost.visible and ghost.home == Rect2i(), "the ghost is gone (its home's outline too)")
 	check(main.world.altar != null and main.world.lighting.altar_light.position == AltarMove.centre_px(r), "its node and light there")
 	check_eq(main.altar_moves, 1, "one move")
 	var dummies_ok: int = 0

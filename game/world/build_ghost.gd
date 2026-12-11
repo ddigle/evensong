@@ -14,6 +14,13 @@ const RED: Color = Color8(0x5c, 0x10, 0x10)    # brief §4 deep red
 var cell: Vector2i = Vector2i.ZERO
 var piece: StringName = &""
 var allowed: bool = false
+## playtest (craft-2): a station or the chest instead of a piece (WorldItems.FOOTPRINT_OF; PLACEABLE_NONE = a piece): its picture on footprint
+## `rect` (WorldItems.place_rect_from, where a click puts it), the footprint's 1 px outline, and its tiles that are themselves refused
+## (`bad`: WorldItems.tile_refusal or someone's feet on them) under a deep red checkerboard. Gold / red as for a piece
+## (WorldItems.place_refusal).
+var placeable: int = WorldData.PLACEABLE_NONE
+var rect: Rect2i = Rect2i()
+var bad: Array[Vector2i] = []
 ## Main's cache: what the last answer was worked out for (cell, piece, world revision, pieces held, tick bucket).
 var key: Array = []
 
@@ -32,11 +39,26 @@ func _init() -> void:
 func show_at(p_piece: StringName, p_cell: Vector2i, p_allowed: bool) -> void:
 	visible = not p_piece.is_empty()
 	position = Vector2(p_cell * Config.TILE)
-	if piece == p_piece and cell == p_cell and allowed == p_allowed:
+	if placeable == WorldData.PLACEABLE_NONE and piece == p_piece and cell == p_cell and allowed == p_allowed:
 		return
+	placeable = WorldData.PLACEABLE_NONE
 	piece = p_piece
 	cell = p_cell
 	allowed = p_allowed
+	queue_redraw()
+
+
+## playtest (craft-2): shows placeable `p` (a station, the chest) on footprint `p_rect` (allowed or not), tiles `p_bad` refused themselves.
+func show_station(p: int, p_rect: Rect2i, p_allowed: bool, p_bad: Array[Vector2i]) -> void:
+	visible = p_rect.has_area()
+	position = Vector2(p_rect.position * Config.TILE)
+	if placeable == p and rect == p_rect and allowed == p_allowed and bad == p_bad:
+		return
+	placeable = p
+	piece = &""
+	rect = p_rect
+	allowed = p_allowed
+	bad = p_bad.duplicate()
 	queue_redraw()
 
 
@@ -46,12 +68,49 @@ func hide_ghost() -> void:
 
 
 func _draw() -> void:
+	if placeable != WorldData.PLACEABLE_NONE:
+		_draw_station()
+		return
 	if piece.is_empty():
 		return
 	draw_texture(texture_for(piece, allowed), Vector2(art_offset(piece)))
 	var c: Color = GOLD if allowed else RED
 	for p: Vector2i in outline_pixels(piece):
 		draw_rect(Rect2(Vector2(p), Vector2.ONE), c)
+
+
+## playtest (craft-2): the station's picture (FixtureView.furniture_origin on the footprint, its opaque pixels on the world's even squares),
+## the refused tiles' deep red checkerboard, the footprint's outline.
+func _draw_station() -> void:
+	var origin: Vector2i = FixtureView.furniture_origin(placeable, rect)
+	var at: Vector2i = rect.position * Config.TILE
+	draw_texture(station_texture(placeable, allowed, posmod(origin.x + origin.y, 2)), Vector2(origin - at))
+	for t: Vector2i in bad:
+		var lo: Vector2i = (t - rect.position) * Config.TILE
+		for y: int in Config.TILE:
+			for x: int in Config.TILE:
+				if posmod(x + y, 2) == 0:
+					draw_rect(Rect2(Vector2(lo + Vector2i(x, y)), Vector2.ONE), RED)
+	var c: Color = GOLD if allowed else RED
+	for p: Vector2i in AltarGhost.outline_pixels(rect):
+		draw_rect(Rect2(Vector2(p - at), Vector2.ONE), c)
+
+
+## playtest (craft-2): placeable `p`'s ghost picture (FixtureView.furniture_texture's opaque pixels where (x + y + `parity`) is even), in its
+## own colours when `p_allowed`, else all RED.
+static func station_texture(p: int, p_allowed: bool, parity: int) -> ImageTexture:
+	var k: String = "station/%d/%s/%s/%d" % [p, p_allowed, ArtStyle.fable, parity]
+	if not _images.has(k):
+		var src: Image = LightGen.to_rgba8(FixtureView.furniture_texture(p).get_image())
+		var out: Image = Image.create_empty(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
+		for y: int in src.get_height():
+			for x: int in src.get_width():
+				var px: Color = src.get_pixel(x, y)
+				if px.a8 < 128 or posmod(x + y + parity, 2) != 0:
+					continue
+				out.set_pixel(x, y, Color(px.r, px.g, px.b, 1.0) if p_allowed else RED)
+		_images[k] = ImageTexture.create_from_image(out)
+	return _images[k]
 
 
 ## Where the piece's picture's top-left sits from the tile's top-left (px).

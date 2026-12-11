@@ -60,7 +60,7 @@ const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 ## 2-3: how far over its feet (px) a kind's new sheets reach under the bar, its wind-up included: a raised knife, a lit staff, a lifted crossbow
 ## warn of the blow, so the bar (HpBar) sits over all of it and stays there; the marks a row over the bar. test_mark_art measures the sheets.
 const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 32, HereticSim.CROSSBOW: 31, HereticSim.FIREBOMB: 26,
-	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 32, HereticSim.HOUND: 28, HereticSim.BLOATED: 27, HereticSim.ROOT: 31}
+	HereticSim.FLAGELLANT: 20, HereticSim.PRIEST: 32, HereticSim.HOUND: 30, HereticSim.BLOATED: 27, HereticSim.ROOT: 31}
 
 var rig: Node2D
 var body: Sprite2D

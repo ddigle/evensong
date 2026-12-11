@@ -26,6 +26,9 @@ const WEAPON_SLOT: int = Config.START_WEAPON_SLOT
 var rig_duplicates: bool = true
 ## 2-4a: the rig's surface keeps its tiles (--test-no-spread); tests/test_net_kinds.gd turns the corruption and its small shrines on.
 var rig_spread: bool = false
+## 2-4b: the rig's host and clients have the second dungeon too, as every real one (Main._add_dungeon2); off, the two maps these files were
+## written with (the seed's second dungeon takes about 0.1 s to make).
+var rig_dungeon2: bool = false
 
 
 ## A NetSession whose messages are captured instead of sent: [peer, kind, payload].
@@ -142,6 +145,7 @@ class Client:
 	var peer: int = 0
 	var surface: GameWorld
 	var dungeon: GameWorld
+	var dungeon2: GameWorld = null  ## 2-4b: with rig_dungeon2
 	## This tick's input (the test sets it; idle when null).
 	var action: NetBot.Action
 	## Off: the client sends nothing (a silent or gone client).
@@ -162,6 +166,7 @@ class Rig:
 	var host: SessionHost
 	var surface: GameWorld
 	var dungeon: GameWorld
+	var dungeon2: GameWorld = null  ## 2-4b: with rig_dungeon2
 	var clients: Array[Client] = []
 	## One-way delay in ticks (both ways).
 	var delay: int = 0
@@ -176,10 +181,17 @@ class Rig:
 	var hp_at: Dictionary[int, Dictionary] = {}
 	## Most messages (kind -> bytes) to clients, for the traffic estimate.
 	var bytes_by_kind: Dictionary[String, int] = {}
+	## Audit 12-11 #14 (_stall): 1 = the host stands still (the clients tick, nothing is delivered either way); 2 = it catches up (it ticks,
+	## the clients do not, their packets wait: Godot runs the physics ticks before the network is polled). 0 = as always.
+	var stall: int = 0
+	## The real time (ticks) the host's next tick measures since its last (InputGate.ticks_between); then one again.
+	var host_elapsed: float = 1.0
 
 
 func run() -> Array[String]:
 	await _check_malicious()
+	await _check_leave_still_connected()
+	await _check_select_through_dropout()
 	await _check_two_fight_one()
 	await _check_arrow_kill()
 	await _check_revives()
@@ -195,6 +207,8 @@ func run() -> Array[String]:
 	await _check_idle_then_hit()
 	await _check_trickle_client()
 	await _check_burst_client()
+	await _check_host_stall_swinging()
+	await _check_host_stall_then_silent()
 	await _check_leave_mid_windup()
 	await _check_dungeon_death()
 	await _check_respawn_waits_for_stream()
@@ -278,6 +292,10 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.set_process(false)
 	r.s.world = r.surface
 	r.s.worlds = {Config.MAP_SURFACE: r.surface, Config.MAP_DUNGEON: r.dungeon}
+	if rig_dungeon2:
+		r.dungeon2 = _world(Config.MAP_DUNGEON2, true)
+		r.dungeon2.visible = false
+		r.s.worlds[Config.MAP_DUNGEON2] = r.dungeon2
 	r.s.options = CliOptions.new()
 	r.s.options.test_duplicate_classes = rig_duplicates  # M13b: these rigs join classes twice (● R54 is tested in tests/test_net_saves.gd)
 	r.s.options.class_id = host_class
@@ -293,7 +311,9 @@ func _rig(host_class: String = "paladin", spawns: bool = false, start_hp: Dictio
 	r.s.active = true
 	r.s.local_map_changed.connect(func(map: int) -> void:
 		r.surface.visible = map == Config.MAP_SURFACE
-		r.dungeon.visible = map == Config.MAP_DUNGEON)
+		r.dungeon.visible = map == Config.MAP_DUNGEON
+		if r.dungeon2 != null:
+			r.dungeon2.visible = map == Config.MAP_DUNGEON2)
 	r.host.on_opened()
 	r.s.local.player.inventory.select(WEAPON_SLOT)
 	return r
@@ -314,13 +334,19 @@ func _join(r: Rig, peer: int, class_id: String, at: Variant = null, select_weapo
 	c.s.set_process(false)
 	c.s.world = c.surface
 	c.s.worlds = {Config.MAP_SURFACE: c.surface, Config.MAP_DUNGEON: c.dungeon}
+	if r.dungeon2 != null:
+		c.dungeon2 = _world(Config.MAP_DUNGEON2, false)
+		c.dungeon2.visible = false
+		c.s.worlds[Config.MAP_DUNGEON2] = c.dungeon2
 	c.s.options = CliOptions.new()
 	c.s.options.class_id = class_id
 	c.s.role = NetSession.Role.CLIENT
 	c.s.client = SessionClient.new(c.s)
 	c.s.local_map_changed.connect(func(map: int) -> void:
 		c.surface.visible = map == Config.MAP_SURFACE
-		c.dungeon.visible = map == Config.MAP_DUNGEON)
+		c.dungeon.visible = map == Config.MAP_DUNGEON
+		if c.dungeon2 != null:
+			c.dungeon2.visible = map == Config.MAP_DUNGEON2)
 	r.clients.append(c)
 	r.host.on_hello(peer, NetProtocol.encode_hello(NetProtocol.class_index(class_id)))
 	var m: NetMember = member_of_peer(r, peer)
@@ -386,7 +412,7 @@ func _tick(r: Rig, n: int = 1) -> void:
 	for i: int in n:
 		var next: int = r.s.tick + 1
 		for c: Client in r.clients:
-			if not c.s.active or not c.ticking or c.s.over:
+			if not c.s.active or not c.ticking or c.s.over or r.stall == 2:
 				continue
 			c.s.tick += 1
 			var a: NetBot.Action = c.action if c.action != null else idle_for(c.s.local.player)
@@ -398,10 +424,12 @@ func _tick(r: Rig, n: int = 1) -> void:
 				c.action.dash = false
 			for msg: Array in c.s.take_for(1):
 				r.up.append([next + r.delay, c.peer, msg[1], msg[2]])
+		if r.stall == 1:
+			continue
 		var rest: Array[Array] = []
 		for u: Array in r.up:
 			var due: int = u[0]
-			if due > next:
+			if due > next or r.stall == 2:
 				rest.append(u)
 				continue
 			var kind: String = u[2]
@@ -411,7 +439,8 @@ func _tick(r: Rig, n: int = 1) -> void:
 				r.host.on_input(peer, payload)
 		r.up = rest
 		r.s.tick = next
-		r.host._last_take_usec = Time.get_ticks_usec() - 16667  # one tick of real time per host tick
+		r.host._last_take_usec = Time.get_ticks_usec() - int(16667.0 * r.host_elapsed)  # one tick of real time per host tick (_stall: other)
+		r.host_elapsed = 1.0
 		var ha: NetBot.Action = r.action if r.action != null else idle_for(r.s.local.player)
 		if r.action != null and not r.action.aiming:
 			r.action.mouse = r.s.local.player.sim_position
@@ -526,11 +555,11 @@ static func _follows(seen: Array, all: Array) -> bool:
 
 ## Frees a rig's worlds and sessions (each holds four or more worlds; the next check makes its own).
 func _free_rig(r: Rig) -> void:
-	var nodes: Array[Node] = [r.surface, r.dungeon, r.s]
+	var nodes: Array[Node] = [r.surface, r.dungeon, r.dungeon2, r.s]
 	for c: Client in r.clients:
-		nodes.append_array([c.surface, c.dungeon, c.s])
+		nodes.append_array([c.surface, c.dungeon, c.dungeon2, c.s])
 	for n: Node in nodes:
-		if is_instance_valid(n):
+		if n != null and is_instance_valid(n):
 			_owned_nodes.erase(n)
 			n.get_parent().remove_child(n)
 			n.free()
@@ -682,6 +711,63 @@ static func _use(map: int, cell: Vector2i, slot: int, aim: int) -> NetProtocol.I
 
 ## The host (paladin, sword) and a client (archer, bow) fight one heretic; at every enemy batch the client
 ## gets, the heretic's HP is the host's at that batch's tick; both land hits; it dies on both.
+## Audit 12-11 #49: a (modified) client that sends LEAVE and stays connected is cut off a few seconds later, like a refused peer that stays.
+## Nothing runs for a leaving member (what it holds is what its client writes), so before this it stood there for good: hit once, its
+## protection never counting down, its class taken. An honest client closes within Config.NET_LEAVE_WAIT_TICKS.
+func _check_leave_still_connected() -> void:
+	var r: Rig = _rig("paladin")
+	await await_frames(1)
+	var c: Client = _join(r, 150, "cleric")
+	var m: NetMember = hm(r, c)
+	_tick(r, 4)
+	check(c.s.client.begin_leave("test"), "leave: the client asks to leave")
+	_tick(r, r.delay * 2 + 4)
+	check(m.leaving and r.host.roster.has(150), "leave: the host has its LEAVE, the client is still connected")
+	var now: int = Time.get_ticks_msec()
+	var cut: Callable = func() -> int:
+		var n: int = 0
+		for line: String in r.s.logged:
+			n += 1 if line.contains("dropped peer=150 reason=left_still_connected") else 0
+		return n
+	r.host._drop_silent_peers(now + 1000)
+	check_eq(cut.call(), 0, "leave: a second later the host still waits")
+	r.host._drop_silent_peers(now + 60000)
+	check_eq(cut.call(), 1, "leave: a minute later it cuts the client off")
+	r.host._drop_silent_peers(now + 120000)
+	check_eq(cut.call(), 1, "leave: once")
+	r.host.on_peer_disconnected(150)  # what the cut brings over a real link (the rig has none)
+	check(not r.host.roster.has(150) and not r.host.roster.taken_classes().has("cleric"), "leave: its slot and class are free")
+	_free_rig(r)
+
+
+## Audit 12-11 #52: a hotbar selection made as the client walks into a 45-tick upstream dropout (past Config.NET_MAX_FRAMES_PER_PACKET frames: the
+## frame with the SELECT is never sent again, and an accepted SELECT is not answered) is asked again: host and client agree, and the next
+## inventory message leaves the client's hotbar where its player put it.
+func _check_select_through_dropout() -> void:
+	var r: Rig = _rig("paladin")
+	r.delay = 3
+	await await_frames(1)
+	var c: Client = _join(r, 151, "archer", spot(r))
+	var m: NetMember = hm(r, c)
+	_tick(r, 10)
+	var was: int = m.player.inventory.selected
+	var want: int = (was + 3) % Config.HOTBAR_SLOTS
+	var a: NetBot.Action = _select(want)
+	a.dir = Vector2i(1, 0)
+	c.action = a
+	for i: int in 45:
+		_tick(r)
+		r.up = r.up.filter(func(u: Array) -> bool: return not (u[1] == c.peer and u[2] == "input"))
+	c.action = null
+	_tick(r, 40)
+	check(c.s.local.player.inventory.selected == want and m.player.inventory.selected == want,
+		"select in a dropout: the client on %d, the host on %d (want %d)" % [c.s.local.player.inventory.selected, m.player.inventory.selected, want])
+	m.inventory_dirty = true
+	_tick(r, r.delay * 2 + 4)
+	check_eq(c.s.local.player.inventory.selected, want, "select in a dropout: the next inventory message keeps it")
+	_free_rig(r)
+
+
 func _check_two_fight_one() -> void:
 	var r: Rig = _rig("paladin")
 	await await_frames(1)
@@ -1293,6 +1379,81 @@ func _check_trickle_client() -> void:
 		"a client trickling a frame every 20 ticks died %d host ticks after going down (down time %d + the host's wait %d; host steps %d)" % [
 		t, Config.DOWN_TICKS, Config.NET_HOST_STEPS_AFTER_TICKS, m.host_steps])
 	_free_rig(r)
+
+
+## Audit 12-11 #14: the host stands still for `n` ticks of real time (a long frame) while the clients tick on; Godot then runs at most 8 of the
+## lost physics ticks back to back (the first measures the whole stall, the others none), and only after them the clients' packets come.
+func _stall(r: Rig, n: int) -> void:
+	r.stall = 1
+	_tick(r, n)
+	r.stall = 2
+	for k: int in mini(n, 8):
+		r.host_elapsed = float(n) if k == 0 else 0.0
+		_tick(r)
+	r.stall = 0
+
+
+## Audit 12-11 #14: after a host stall a client that keeps swinging is back at its usual input delay within a second (its unacknowledged
+## frames): the time the stall lost counts for its timed frames too (NetMember.clock_lost), where before every stall added its lost ticks to
+## the delay for as long as the player kept a timer running. The rule that saved-up frames never run a timer faster than real time holds: a
+## dashing client is not stepped by the host through a stall.
+func _check_host_stall_swinging() -> void:
+	var r: Rig = _rig("cleric")
+	r.delay = 2
+	await await_frames(1)
+	var c: Client = _join(r, 101, "paladin", spot(r))
+	var m: NetMember = hm(r, c)
+	_tick(r, 20)
+	c.action = swing_at(m.player.sim_position + Vector2(24, 0))
+	_tick(r, 60)
+	var usual: int = c.s.client.prediction.pending.size()
+	for n: int in [18, 42]:
+		_stall(r, n)
+		_tick(r, 60)
+		var after: int = c.s.client.prediction.pending.size()
+		check(after <= usual + 3, "a %d ms host stall while swinging: %d unacknowledged frames a second later (%d before)" % [
+			n * 1000 / Config.NET_TICK_RATE, after, usual])
+	c.action = null
+	_tick(r, 120)
+	var steps: int = m.host_steps
+	var dash: NetBot.Action = NetBot.Action.new()
+	dash.dir = Vector2i(0, 1)
+	dash.dash = true
+	c.action = dash
+	_tick(r)
+	c.action = null
+	_tick(r, 2)
+	_stall(r, 42)
+	_tick(r, 60)
+	check_eq(m.host_steps, steps, "a 700 ms host stall in a dash: the host never steps the client itself")
+	check_eq(c.s.client.prediction.vitals_corrections, 0, "and nothing of its vitals is corrected")
+	_free_rig(r)
+
+
+## Audit 12-11 #14 review: a host stall does not switch off the M4-fix fallback. A downed client keeps sending through a 700 ms and a 1 s host
+## stall, then goes silent: the host still steps it itself, so it dies on host time (the stall's allowance may add at most its own ticks to
+## the wait). Before: the stall's allowance capped the debt below the threshold, the host never stepped it and it stayed down for good.
+func _check_host_stall_then_silent() -> void:
+	for n: int in [42, 60]:
+		var r: Rig = _rig("cleric")
+		await await_frames(1)
+		var c: Client = _join(r, 101, "miner", spot(r))
+		var m: NetMember = hm(r, c)
+		_tick(r, 20)
+		m.player.take_hit(Config.PLAYER_HP_MAX)
+		_tick(r, 4)
+		_stall(r, n)
+		_tick(r, 20)
+		c.ticking = false
+		var t: int = 0
+		while m.player.vitals.life == Vitals.Life.DOWN and t < Config.DOWN_TICKS + 600:
+			_tick(r)
+			t += 1
+		check(m.player.vitals.life == Vitals.Life.DEAD and m.host_steps > 0
+			and t <= Config.DOWN_TICKS + Config.NET_HOST_STEPS_AFTER_TICKS + InputGate.MAX_REFILL_TICKS,
+			"a %d ms host stall, then a silent downed client: it died on host time after %d ticks (life %s, stepped by the host %d times)" % [
+				n * 1000 / Config.NET_TICK_RATE, t, m.player.vitals.life, m.host_steps])
+		_free_rig(r)
 
 
 ## A modified client sends saved-up frames at once: after a hit, 30 frames walking east in one packet do not

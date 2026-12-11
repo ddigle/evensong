@@ -11,7 +11,51 @@ const TICK: float = 1.0 / 60.0
 func run() -> Array[String]:
 	_check_cli_and_bot()
 	await _check_main()
+	await _check_host_lost_dead()
 	return failures
+
+
+## Audit 2: a client that loses its host after the leader died plays on with the pillars as the host's fight left them (its mirror: standing,
+## cracked, rubble), not every one laid down as for a boss dead by the flag (BossFight.setup). The mirror's state is set after the snapshot, as
+## pillar events would (the snapshot's site is stale by then).
+func _check_host_lost_dead() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	main.set_physics_process(false)
+	await await_frames(2)
+	var data: WorldData = main.worlds[Config.MAP_DUNGEON].data
+	data.progress.defeat_boss()
+	var site: BossFight.Site = main.arenas[Config.MAP_DUNGEON].boss.site()
+	# A client's state: no offline arena on the dungeon, the host's fight mirrored on its data (dead), the three signals not connected.
+	main.arenas.erase(Config.MAP_DUNGEON)
+	var ma: Arena = Arena.mirror(data)
+	ma.boss = BossFight.mirror(ma, site, true)
+	var mirror: BossFight = ma.boss
+	var hits: Array[int] = [9, 4, 0, 3]
+	for i: int in mini(hits.size(), mirror.pillars.size()):
+		mirror.set_pillar_state(i, hits[i], -1, hits[i] >= BossFight.Pillar.hits_per_state() * 3)
+	var before: Array = []
+	for pl: BossFight.Pillar in mirror.pillars:
+		before.append([pl.hits, pl.fallen, data.blockers.has(pl.tile)])
+	check(mirror.pillars.size() >= 3 and str(before[2]) == str([0, false, true]), "host lost: the mirror has standing pillars (%s)" % str(before))
+	var p: Player = main.player
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))
+	main.net.role = NetSession.Role.CLIENT
+	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	var f: BossFight = main.arenas[Config.MAP_DUNGEON].boss if main.arenas.has(Config.MAP_DUNGEON) else null
+	if not check(f != null and f != mirror and f.sim != null and not f.sim.alive(), "host lost: an offline fight, the boss dead"):
+		main.get_parent().remove_child(main)
+		main.free()
+		return
+	var after: Array = []
+	for pl2: BossFight.Pillar in f.pillars:
+		after.append([pl2.hits, pl2.fallen, data.blockers.has(pl2.tile)])
+	check_eq(after, before, "host lost: the pillars as the host's fight left them")
+	main.get_parent().remove_child(main)
+	main.free()
 
 
 func _check_cli_and_bot() -> void:
@@ -98,6 +142,24 @@ func _check_main() -> void:
 	check(f.sim.awake(), "awake")
 	check_eq(main.hud.boss_ratio, 1.0, "the bar: full")
 	check_eq(main.hud.boss_phase, 1, "phase 1")
+	# Playtest 12-11 (dungeon1-4): out in the corridor within its sight the bar stays; out of its sight it goes. A blow, then home: whole
+	# again, said; home again without a blow since: nothing.
+	p.teleport(Arena.spawn_feet(Main.outside_door(f.room, main.worlds[Config.MAP_DUNGEON].data)))
+	main._show_boss_bar()
+	check(not f.room.holds(p.sim_position) and main.hud.boss_ratio > 0.0, "out in the corridor within its sight: the bar stays")
+	p.teleport(f.sim.pos + Vector2(0, f.sim.own("sight_px") + 40))
+	main._show_boss_bar()
+	check(main.hud.boss_ratio < 0.0, "out of its sight and its room: no bar")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	f.hit(10, p.get_instance_id())
+	f.reset("home")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.boss_reset(false)]), "home after a blow: said")
+	f.reset("home")
+	main._log_boss(main.arenas[Config.MAP_DUNGEON])
+	check_eq(main.hud._note_texts.size(), 1, "home again with no blow since: nothing more")
 	# A tier-1 sword through Main: its damage on the boss and its wear (the M7a swing rule, as on a heretic).
 	f.frozen = true
 	p.teleport(f.sim.pos + Vector2(0, 18))
@@ -119,6 +181,7 @@ func _check_main() -> void:
 	check_eq(t1.durability, dur - Config.GEAR_WEAR_PER_ATTACK, "main: it wears one swing's wear")
 	# A kill through the local player's sword: the relic, the flag.
 	f.sim.hp = 1
+	main.hud._text_key()  # the HUD's look at the bag before (a frame's)
 	var sword: int = -1
 	for s: int in p.inventory.size():
 		var st: ItemStack = p.inventory.stack_at(s)
@@ -136,6 +199,25 @@ func _check_main() -> void:
 	check_eq(p.inventory.count_of(Config.BOSS_RELIC), 1, "main: the relic in the inventory")
 	check(main.world_progress().boss_defeated, "main: the world's flag")
 	check(main.hud.boss_ratio < 0.0, "main: dead, no bar")
+	# Playtest 12-11 (dungeon1-2): the fall and the relic are said (the relic newest, what it is for); a click with it in hand says where
+	# it is used.
+	main.hud._text_key()
+	check(main.hud._note_texts.has(NamesKo.BOSS_FELL) and main.hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC]
+		and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the fall and the relic said (%s)" % ", ".join(main.hud._note_texts))
+	main.hud._text_key()
+	check_eq(main.hud._note_texts.count(NamesKo.RELIC_GOT[Config.BOSS_RELIC]), 1, "once")
+	var relic_slot: int = -1
+	for s3: int in p.inventory.size():
+		var st3: ItemStack = p.inventory.stack_at(s3)
+		if st3 != null and st3.id == Config.BOSS_RELIC:
+			relic_slot = s3
+	p.inventory.select(relic_slot)
+	for t3: int in 63:  # the killing swing ends first
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(0, 16), t3 >= 60, t3 == 60, t3 == 60, TICK)
+		main.step_combat(TICK)
+	check_eq(main.hud.refused_now(), NamesKo.RELIC_USE, "a click with the relic says where it is used")
+	p.inventory.select(sword)
 	# The relic bench's upgrade through the panel.
 	main.travel(Config.MAP_SURFACE)
 	var at: Vector2i = main.world.data.altar_rect.position + Vector2i(-1, 5)
@@ -167,8 +249,11 @@ func _check_main() -> void:
 	check(f.pillars[1].fallen and not main.worlds[Config.MAP_DUNGEON].data.blockers.has(f.pillars[1].tile), "--test-pillar-hits: 9 = rubble")
 	# The seal's note points from where the altar stands, or stood: raised again with it in hand.
 	var west: bool = SurfaceGen.entrance2_rect(main.world.data).position.x < main.world.data.altar_rect.position.x
-	var says: String = "%s 먼 곳에서 봉인이 풀렸습니다" % ("서쪽" if west else "동쪽")
+	var says: String = NamesKo.entrance2_open(west)
 	check(west and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
+	# Playtest 12-11 (dungeon1-8): the lead is the newest line, over the raise's own, and it stays the goal's time.
+	check(main.hud._note_texts[0] == says and main.hud._note_texts.has(NamesKo.altar_raised(1))
+		and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the lead is the newest note and stays longer (%s)" % ", ".join(main.hud._note_texts))
 	main.hud._note_texts.clear()
 	main.hud._note_until.clear()
 	main.world_progress().altar_tier = 0

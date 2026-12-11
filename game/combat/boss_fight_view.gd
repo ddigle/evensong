@@ -30,6 +30,10 @@ const TAIL: Array[Color] = [SCARLET, BLOOD, CLOTTED]
 const DOT_PX: float = 4.0
 ## M12b (IMPL): the dots of a breaking pillar's fall ring, one per this many px.
 const DUST_RING_STEP_PX: float = 2.0
+## Playtest dungeon2-5: in the new set the whole fall circle is filled from the warning's first tick (the filling share on top grows toward
+## the fall), so the miner sees where the stones come down as he sees the bosses' filled telegraphs. PROVISIONAL: a veil of the light dust
+## (unshaded like the ring, so it shows on the dark floor too; a dark veil showed only where a torch lights the floor).
+const FALL_VEIL: Color = Color(DUST, 0.3)
 const PEBBLE_HEIGHT_PX: float = 44.0
 const PEBBLES: Array[Vector2i] = [Vector2i(-14, -6), Vector2i(9, -12), Vector2i(-4, 10), Vector2i(17, 4), Vector2i(-19, 8), Vector2i(2, -20),
 	Vector2i(12, 15), Vector2i(-10, -16)]
@@ -40,6 +44,14 @@ const RUBBLE: Array[Array] = [
 ]
 const RUBBLE_COLOURS: Array[Color] = [Color8(0xb6, 0xaa, 0x9d), Color8(0x94, 0x82, 0x6f), Color8(0x6a, 0x5d, 0x4e)]
 const PILLAR_MARK_Y: int = -22
+## IMPL (audit 2): how far above its tile's bottom edge a pillar's node sorts (its picture stays put): a bag, a torch, a drop or a station's bottom
+## row lying on that tile sorts on the edge and draws in front of it in any tree order (a reset stands a pillar again over what lay on its
+## rubble; a load builds the fixtures first). Nobody stands on its tile, so the order with the figures is as before. creature_view's
+## CORPSE_SORT_PX is the same kind of tie.
+const PILLAR_SORT_PX: int = 1
+## PROVISIONAL (quality 12-11, by eye): how far round the boss's box a player's middle still counts as behind it (someone_behind; its arms and
+## robe reach a little past the hit box).
+const BEHIND_GROW_PX: float = 4.0
 
 
 ## The new set: where a bolt that is gone was, the syncs since, and whether it only goes out (nothing stopped it: its range was over, or he died).
@@ -106,7 +118,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		var p: BossFight.Pillar = fight.pillars[i]
 		var n: Node2D = Node2D.new()
 		n.name = StringName("Pillar_%d" % i)
-		n.position = Vector2(p.tile.x * Config.TILE + Config.TILE / 2, (p.tile.y + 1) * Config.TILE)
+		n.position = Vector2(p.tile.x * Config.TILE + Config.TILE / 2, (p.tile.y + 1) * Config.TILE - PILLAR_SORT_PX)
 		var s: Sprite2D = Sprite2D.new()
 		s.name = &"Sprite"
 		s.centered = false
@@ -121,7 +133,7 @@ func setup(p_fight: BossFight, p_entities: Node2D) -> void:
 		n.add_child(g)
 		var m: EffectMarks = EffectMarks.new()
 		m.name = &"Marks"
-		m.position = Vector2(0, PILLAR_MARK_Y)
+		m.position = Vector2(0, PILLAR_MARK_Y + PILLAR_SORT_PX)
 		n.add_child(m)
 		entities.add_child(n)
 		pillar_nodes.append(n)
@@ -161,6 +173,7 @@ func sync() -> void:
 		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
 			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
+	VillageView.fade(boss.rig, someone_behind())  # quality 12-11
 	if LeaderArt.on():
 		_sync_bursts()
 	for i: int in pillar_nodes.size():
@@ -184,6 +197,24 @@ func sync() -> void:
 		m.show_kinds(kinds)
 	ground.queue_redraw()
 	above.queue_redraw()
+
+
+## Quality 12-11: a player (this machine's or a friend) stands behind the living boss's figure: north of its feet, his middle in its box
+## (VillageView.covers; the box is its hit box, Config.BOSS / BOSS2 hit_radius_px and hit_height_px: the picture's body width and tallest
+## frame, grown BEHIND_GROW_PX). Its body and fire then fade as a village building does (sync: VillageView.fade on the rig; its marks and
+## shadow stay), so he is not lost behind it fighting from its north side.
+func someone_behind() -> bool:
+	var b: BossSim = fight.sim
+	if not b.alive() or entities == null:
+		return false
+	var r: float = b.own("hit_radius_px")
+	var h: float = b.own("hit_height_px")
+	var box: Rect2 = Rect2(b.pos - Vector2(r, h), Vector2(2.0 * r, h))
+	for n: Node in entities.get_children():
+		var p: Player = n as Player
+		if p != null and p.visible and p.character.visible and VillageView.covers(box, b.pos.y, p.sim_position, BEHIND_GROW_PX):
+			return true
+	return false
 
 
 ## The new set's pillar in state `look`: the saint's (2-3) or the leader's; null with the old set (PillarArt).
@@ -237,6 +268,7 @@ func _draw_ground() -> void:
 			if own_pillar(3) == null:
 				_rubble(p)
 		elif p.falling >= 0 and LeaderArt.on():
+			ground.draw_circle(p.centre(), Config.BOSS_PILLARS["fall_radius_px"], FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 		elif p.falling >= 0:
 			var c: Vector2 = p.centre()

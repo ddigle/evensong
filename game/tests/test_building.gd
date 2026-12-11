@@ -56,6 +56,7 @@ func run() -> Array[String]:
 	_check_floor_layer()
 	_check_floor_under_wall_on()
 	await _check_view()
+	await _check_view_chunks()
 	_check_fable_view()
 	await _check_main()
 	_check_session()
@@ -1429,6 +1430,152 @@ func _check_view() -> void:
 	check(not w.fixtures.light_nodes.has(Vector2i(66, 52)) and w.fixtures.verify()["mismatches"] == 0, "taken down: no light")
 
 
+## Audit 1211 #54: the built pieces are drawn in chunks of Config.GROUND_QUADRANT tiles, each its own canvas item lit by the world light (a
+## canvas item takes at most 15 lights: one item for every piece of the map left built floors and walls dark beside the torches past the
+## 15th, spike RESULTS §4, like the ground's quadrants). Every floor chunk is drawn below every wall chunk and the wall chunks go in rows from
+## the north, so whatever overlaps (a face hanging into the chunk below, onto its floor pieces) is drawn in the order the single item drew it;
+## an edit redraws only the chunks around it. Both picture sets.
+func _check_view_chunks() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		var d: WorldData = _plain(Vector2i(40, 30))
+		for y: int in range(3, 21):
+			for x: int in range(3, 27):
+				lay(d, Vector2i(x, y))
+		for x: int in range(2, 28):
+			put(d, Vector2i(x, 2), Walls.KIND_STONE)
+			put(d, Vector2i(x, 7), Walls.KIND_STONE if x != 12 else Walls.KIND_DOOR)  # its faces hang over rows 8-9: the next chunk row
+			put(d, Vector2i(x, 15), Walls.KIND_STONE if x != 20 else Walls.KIND_DOOR_OPEN)
+		for y: int in range(3, 22):
+			put(d, Vector2i(2, y), Walls.KIND_STONE)
+			put(d, Vector2i(27, y), Walls.KIND_STONE)
+		put(d, Vector2i(16, 6), Walls.KIND_STONE)  # a face over the border row's wall
+		var view: BuildView = BuildView.new()
+		add_node(view)
+		view.setup(d)
+		await await_frames(1)
+		var q: int = Config.GROUND_QUADRANT
+		var squares: Dictionary[Vector2i, bool] = {}
+		for c: Vector2i in view.cells:
+			squares[Vector2i(c.x / q, c.y / q)] = true
+		var items: Array[Node] = view.find_children("*", "Node2D", true, false)
+		var lit: int = 0
+		for n: Node in items:
+			lit += 1 if (n as Node2D).light_mask == Config.LIGHT_LAYER_WORLD else 0
+		if not check(items.size() >= squares.size() and lit == items.size(),
+				"fable=%s: the pieces of %d squares drawn by %d canvas items under the view (%d with the world light)" % [fable, squares.size(),
+				items.size(), lit]):
+			continue
+		# In draw order (tree order), what each chunk draws: its tiles only, and every overlapping pair as the single item drew it.
+		var drawn: Array[Array] = []
+		var stray: int = 0
+		var chunks: Array[Node] = []
+		for n2: Node in items:
+			if n2.has_method("parts"):
+				chunks.append(n2)
+		for ch: Node in chunks:
+			var key: Vector2i = ch.get("key")
+			var its: Array = ch.call("parts")
+			for part: Array in its:
+				var cell: Vector2i = part[2]
+				stray += 0 if Vector2i(cell.x / q, cell.y / q) == key else 1
+				drawn.append(part)
+		var before: Array[Array] = _single_item_parts(d)
+		var order: Dictionary[String, int] = {}
+		for i: int in drawn.size():
+			order["%s|%s" % [drawn[i][0], drawn[i][1]]] = i
+		var missing: int = 0
+		var swapped: int = 0
+		for i2: int in before.size():
+			if not order.has("%s|%s" % [before[i2][0], before[i2][1]]):
+				missing += 1
+				continue
+			for j: int in range(i2 + 1, before.size()):
+				var a2: Rect2 = before[i2][1]
+				var b2: Rect2 = before[j][1]
+				if a2.intersects(b2) and order.get("%s|%s" % [before[j][0], before[j][1]], -1) < order["%s|%s" % [before[i2][0], before[i2][1]]]:
+					swapped += 1
+		check(stray == 0 and missing == 0 and drawn.size() == before.size() and swapped == 0,
+			"fable=%s: %d parts in %d chunks, each its own square's (%d stray), all of the single item's (%d missing, %d vs %d), overlaps in its order (%d swapped)"
+			% [fable, drawn.size(), chunks.size(), stray, missing, drawn.size(), before.size(), swapped])
+		# One edit (a wall inside square (1, 1), away from its borders): only that square's chunks draw again.
+		var counts: Dictionary[Node, int] = {}
+		for ch2: Node in chunks:
+			counts[ch2] = ch2.get("draws")
+		put(d, Vector2i(12, 11), Walls.KIND_STONE)
+		view.update_cell(Vector2i(12, 11))
+		await await_frames(1)
+		var again: Array[Vector2i] = []
+		for ch3: Node in chunks:
+			var now: int = ch3.get("draws")
+			if now > counts[ch3]:
+				again.append(ch3.get("key"))
+		check(not again.is_empty() and again.all(func(k: Vector2i) -> bool: return k == Vector2i(1, 1)),
+			"fable=%s: one edit redraws only its square's chunks (%s)" % [fable, again])
+		# Audit 1211 review: edits on a square's edge change the picture of tiles in the squares around it: a new wall under row 7 takes the
+		# face off the wall above and changes its west and east neighbours' face kinds (both sets), and a floor piece two rows below a new wall
+		# with nothing between reads its face (the new set's floor_mask). Every chunk whose picture changed draws again.
+		var reached: Array[String] = []
+		var stale: Array[String] = []
+		var edge_edits: Array[Array] = [[Vector2i(16, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+			[Vector2i(23, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+			[Vector2i(30, 16), WorldData.Layer.FLOOR_PIECE, WorldData.FLOOR_PIECE_STONE],
+			[Vector2i(30, 14), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)]]
+		for edit: Array in edge_edits:
+			var at: Vector2i = edit[0]
+			var layer: int = edit[1]
+			var value: int = edit[2]
+			var pictures: Dictionary[Node, String] = {}
+			var drew: Dictionary[Node, int] = {}
+			for ch4: Node in view.find_children("*", "Node2D", true, false):
+				if ch4.has_method("parts"):
+					pictures[ch4] = str(ch4.call("parts"))
+					drew[ch4] = ch4.get("draws")
+			d.set_value(layer, at, value)
+			view.update_cell(at)
+			await await_frames(1)
+			for ch5: Node in pictures:
+				if str(ch5.call("parts")) == pictures[ch5]:
+					continue
+				var key5: Vector2i = ch5.get("key")
+				if key5 != BuildView.square_of(at):
+					reached.append("%s>%s" % [at, key5])
+				if ch5.get("draws") == drew[ch5]:
+					stale.append("%s>%s" % [at, key5])
+		var want: Array[String] = ["(16, 8)>(2, 0)", "(16, 8)>(1, 0)", "(23, 8)>(3, 0)"]
+		if fable:
+			want.append("(30, 14)>(3, 2)")
+		check(stale.is_empty() and want.all(func(s: String) -> bool: return reached.has(s)),
+			"fable=%s: edits on squares' edges: every chunk whose picture changed drew again (%s stale; changed around: %s)" % [fable, stale,
+			reached])
+		view.get_parent().remove_child(view)
+		view.free()
+	ArtStyle.fable = was
+
+
+## What the single build item drew before the chunks, in its order ([sheet rect, world rect, tile]): every floor piece from the north, then
+## every built wall's parts from the north.
+static func _single_item_parts(d: WorldData) -> Array[Array]:
+	var list: Array[Vector2i] = []
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			if BuildView.is_built_tile(d, Vector2i(x, y)):
+				list.append(Vector2i(x, y))
+	var out: Array[Array] = []
+	var t: int = Config.TILE
+	for c: Vector2i in list:
+		if d.has_floor_piece(c):
+			out.append([BuildView.fable_floor_rect(d, c) if ArtStyle.fable else BuildView.floor_rect(c), Rect2(Vector2(c * t), Vector2(t, t)), c])
+	for c2: Vector2i in list:
+		if Walls.is_built(d, c2):
+			for part: Array in BuildView.wall_parts(d, c2):
+				var src: Rect2i = part[0]
+				var at: Vector2i = part[1]
+				out.append([src, Rect2(Vector2(at), Vector2(src.size)), c2])
+	return out
+
+
 ## 2-3 (● R70, ArtStyle.fable): the new set's sheet: every part a wall, door or floor piece asks for lies on it and is drawn there; between
 ## an open door's jambs the picture is see-through on its tile and on its face (the floor piece under it and whoever walks through are
 ## seen; a shut door is solid); a floor piece's edges follow its neighbours; the ghost shows the new pieces.
@@ -1565,6 +1712,11 @@ func _check_main() -> void:
 	check_eq(Walls.kind_at(data, Vector2i(66, 51)), Walls.KIND_STONE, "a click put the wall down")
 	check_eq(p.inventory.count_of(&"stone_wall"), 5, "one piece used (in the light)")
 	check_eq(main.world.builds.verify()["built"], 1, "drawn")
+	# playtest (craft-12): the wall just built is not hidden under the red ghost while the aim stays on it; aimed away the ghost is back.
+	_aim(main, p, Vector2i(66, 51))
+	check(not main.build_ghost.visible, "aimed at the wall just built with a wall in hand: no ghost over it")
+	_aim(main, p, Vector2i(64, 51))
+	check(main.build_ghost.visible, "aimed at the next tile: the ghost again")
 	# The door east of it: F opens and closes it.
 	p.inventory.select(1)
 	p.teleport(on(Vector2i(68, 52)))
@@ -1622,10 +1774,52 @@ func _check_main() -> void:
 	p.inventory.select(4)
 	_aim(main, p, Vector2i(66, 53))
 	check(not main.build_ghost.visible, "a sword selected: no ghost")
+	_check_station_ghost(main, p, data)
 	# The dungeon: the ghost goes with the map.
 	main.travel(Config.MAP_DUNGEON)
 	check(main.build_ghost.get_parent() == main.worlds[Config.MAP_DUNGEON], "the ghost moved to the dungeon")
 	main.travel(Config.MAP_SURFACE)
+
+
+## playtest (craft-2): a station's ghost shows where a click puts it (aimed east of the feet: beside them, away from them, WorldItems.
+## place_rect_from), gold or red as the click is taken or refused, the refused tile marked; the click then puts it there.
+func _check_station_ghost(main: Main, p: Player, data: WorldData) -> void:
+	p.inventory.add(&"workbench", 1)
+	var slot: int = -1
+	for i: int in p.inventory.hotbar_size:
+		if p.inventory.stack_at(i) != null and p.inventory.stack_at(i).id == &"workbench":
+			slot = i
+	p.inventory.select(slot)
+	var spot: Vector2i = Walls.NO_CELL
+	for y: int in range(56, 72):
+		for x: int in range(70, 90):
+			var c: Vector2i = Vector2i(x, y)
+			if spot == Walls.NO_CELL and Movement.can_stand(data, on(c - Vector2i(1, 0))) \
+					and WorldItems.place_refusal(data, on(c - Vector2i(1, 0)), WorldData.PLACEABLE_WORKBENCH, c, main._other_bodies()).is_empty():
+				spot = c
+	if not check(spot != Walls.NO_CELL, "an open spot for the workbench east of the start village"):
+		return
+	p.teleport(on(spot - Vector2i(1, 0)))
+	var want: Rect2i = Rect2i(spot, Config.WORKBENCH_FOOTPRINT)
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and main.build_ghost.placeable == WorldData.PLACEABLE_WORKBENCH and main.build_ghost.rect == want
+		and main.build_ghost.allowed and main.build_ghost.bad.is_empty(), "the workbench's ghost: beside the feet, away from them, gold (%s)" % [
+		main.build_ghost.rect])
+	var far: Vector2i = want.end - Vector2i.ONE
+	data.set_value(WorldData.Layer.VEGETATION, far, WorldItems.value_of(&"stone_a"))
+	main.world.revision += 1
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and not main.build_ghost.allowed and main.build_ghost.bad == ([far] as Array[Vector2i]),
+		"a stone under its far end: red, that tile marked (%s)" % [main.build_ghost.bad])
+	_click(main, p, spot)
+	check(data.footprints(WorldData.PLACEABLE_WORKBENCH).is_empty() and p.inventory.count_of(&"workbench") == 1, "the click is refused too")
+	data.set_value(WorldData.Layer.VEGETATION, far, 0)
+	main.world.revision += 1
+	_aim(main, p, spot)
+	check(main.build_ghost.visible and main.build_ghost.allowed, "the stone gone: gold again")
+	_click(main, p, spot)
+	check(data.footprints(WorldData.PLACEABLE_WORKBENCH).has(want) and p.inventory.count_of(&"workbench") == 0,
+		"the click puts it where the ghost showed (%s)" % [data.footprints(WorldData.PLACEABLE_WORKBENCH)])
 
 
 # --- a session --------------------------------------------------------------------------------------------

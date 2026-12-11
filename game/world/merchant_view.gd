@@ -9,7 +9,7 @@ extends Node2D
 ## Which way he looks (PROVISIONAL, README "M8 상인이 보는 쪽"): Main sets `facing` every physics tick from this machine's own
 ## player (facing_for: toward it by the larger axis while its feet tile is within the open shop's reach of his tile, else south).
 ## Only a picture: nothing in the simulation, the world data or on the wire, so each machine shows him looking at its own player.
-## Over his head a small prompt (an ivory bubble with an "F" and a coin, unshaded; a PLACEHOLDER drawn in code) shows while the
+## Over his head a small prompt (an ivory bubble with a coin, unshaded; a PLACEHOLDER drawn in code) shows while the
 ## local player stands next to him (show_prompt, Main): centred, its bottom row PROMPT_GAP px above the first opaque row of the
 ## cell shown (head_top: measured once from the sheet for every facing and frame and kept, so set_frame and set_facing never
 ## read a texture). tools/check_render.gd compares the screen with the sheet; tests/test_merchant.gd checks the rules.
@@ -21,16 +21,17 @@ extends Node2D
 const SHEET: Texture2D = preload("res://art/npcs/merchant_v02_idle.png")
 const FABLE_SHEET: Texture2D = preload("res://art/fable/merchant_f01_idle.png")
 const FRAMES: int = 4
-## IMPL: the prompt (13 x 11: an ivory bubble with an ash-black "F" and a small coin; its tail points down at him), drawn with its
-## bottom row PROMPT_GAP px above his head's top row, centred on him.
+## IMPL: the prompt (13 x 11: an ivory bubble with a gold coin in the middle; its tail points down at him), drawn with its bottom row
+## PROMPT_GAP px above his head's top row, centred on him. playtest (start-4): the coin alone: the baked "F" beside it promised a key that
+## acts only on his tile looked at (FKey.press), and stayed F after a rebind (the HUD prompt says "[F] 상인" with the bound key).
 const PROMPT: Array = [
 	".kkkkkkkkkkk.",
 	"kbbbbbbbbbbbk",
-	"kbkkkbbbkkbbk",
-	"kbkbbbbkhhkbk",
-	"kbkkbbbkhgkbk",
-	"kbkbbbbkhhkbk",
-	"kbkbbbbbkkbbk",
+	"kbbbbkkkbbbbk",
+	"kbbbkhggkbbbk",
+	"kbbbkgggkbbbk",
+	"kbbbkgggkbbbk",
+	"kbbbbkkkbbbbk",
 	"kbbbbbbbbbbbk",
 	".kkkkkbkkkkk.",
 	".....kbk.....",

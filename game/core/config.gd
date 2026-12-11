@@ -1412,7 +1412,8 @@ const BOSS_PILLARS: Dictionary[String, float] = {
 const PILLAR_RUBBLE_BLOCKS: bool = false
 ## PROVISIONAL (● R49 the altar's next tier needs the boss drop; ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배"; the item, its name and
 ## number are not in the docs): the boss's relic (its shown name: NamesKo.ITEMS), one per player on the dungeon map at the kill
-## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop); the merchant neither
+## (BOSS_RELICS_PER_PLAYER) straight into each inventory (what does not fit lies at that player's feet as a drop, or on the nearest free tile
+## by the death bag's rule: never an open door, its doorway or a bag); the merchant neither
 ## sells nor buys it (not in SHOP_SELLS / SHOP_BUYS); it stays in the inventory on death (○ gameplay-design §2.6 "장착·퀘스트 아이템 제외":
 ## WorldItems.death_drop_counts leaves ItemDB.Kind.RELIC); the chest takes it like any item. STACK_RELIC: its stack.
 const BOSS_RELIC: StringName = &"boss_relic"
@@ -1695,6 +1696,14 @@ const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
 		"weight_near": 2, "weight_far": 3},
 	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 24, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
+## PROVISIONAL (quality 12-11, not in the docs): how near the saint walks to a melee class's player (its class weapon melee: Config.CLASS_WEAPONS)
+## before it stops (feet to feet; it stopped at the slam's trigger_px x 0.75 = 33 px, past every melee reach): inside the shortest melee weapon's
+## reach with its melee_bonus_px (the pickaxe's and the sickle's 22 + 4), so a melee player who lets it come lands his swing. A ranged class's
+## (archer, cleric) still 33 px (review: the nearer stop only gave them less room from the slam). Its slam still starts within trigger_px; the
+## leader stops as before.
+## HELD (12-11): 33 = the old stop for everyone until the human decides, because the nearer stop is a difficulty change (boss2_bot, 30 fights:
+## melee wins 8/18 before, 3/18 at 24 px; ranged unchanged). 24 puts it inside every melee reach; set it to 24 to try that.
+const SAINT_STOP_PX: float = 33.0
 ## PROVISIONAL (● R77 "성자의 성유물"; ● R79: it raises the altar to tier 2, ALTAR_UPGRADE2): the saint's relic, one per player on its map at the
 ## kill, kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
 const SAINT_RELIC: StringName = &"saint_relic"
@@ -1791,6 +1800,9 @@ const SAVE_CLIENT_ON_HOST_LOST: bool = true
 ## is the host's by then: nothing it dropped, placed, stored or sold is both in the world file and in the character file). It waits at most
 ## this many of its ticks (2 s); then it writes what it has and logs that what was in flight may differ.
 const NET_LEAVE_WAIT_TICKS: int = 2 * 60
+## PROVISIONAL (audit 12-11 #49; not in the docs): the host cuts off a member still connected this long after its LEAVE (a modified client;
+## an honest one closes within NET_LEAVE_WAIT_TICKS). Nothing runs for a leaving member, so before it stood there for good, holding its class.
+const NET_LEAVE_GRACE_SEC: float = 3.0
 ## PROVISIONAL (● gameplay-design §2.6 사망: the bag and the wear; closing the window while down is not in the docs): a downed player who
 ## leaves (a client's LEAVE, the window's close button offline or on the host) dies first, as if its down time ran out: its death bag lies in
 ## the world and its gear wears before its character is written. false: it keeps everything (closing the window escapes the death). Not in
@@ -1925,12 +1937,11 @@ const LIGHT_LAYER_ACTORS: int = 2
 ## IMPL (M3a): map ids. Each player is on exactly one map; the surface is 0, the first dungeon 1.
 const MAP_SURFACE: int = 0
 const MAP_DUNGEON: int = 1
-## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. Offline only until 2-4: a session never makes it.
+## 2-3 (● gameplay-design §7 R75): the second dungeon, the corrupted region. 2-4b: in sessions too.
 const MAP_DUNGEON2: int = 2
-## IMPL (M3b): how many maps a session has (map ids 0..MAP_COUNT - 1); the wire's decoders refuse any other map id. 2-3: the second dungeon is
-## not one of them; WORLD_MAP_COUNT counts it (the offline game's maps, a world file's).
-const MAP_COUNT: int = 2
-const WORLD_MAP_COUNT: int = 3
+## IMPL (M3b): how many maps a game has (map ids 0..MAP_COUNT - 1); the wire's decoders and a world file refuse any other map id. 2-4b: the
+## second dungeon is one of them in sessions too (2-3 counted it apart for the offline game and the file).
+const MAP_COUNT: int = 3
 const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
 ## IMPL (M3a): the dungeon's wall faces (measured from 04-env tiles_dungeon_v02): a wall tile's front
 ## face starts this many px below the wall tile's centre row and is FACE_HEIGHT_PX tall, so it covers
@@ -2104,6 +2115,8 @@ static func safe_radius_px_at(tier: int) -> float:
 const NOTE_MS: int = 4000
 const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
+## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).
+const NOTE_GOAL_MS: int = 10000
 ## PROVISIONAL (2-1a): the held item's name shows above the hotbar this long after the selection changes.
 const HELD_NAME_MS: int = 1500
 ## PROVISIONAL (2-1a): px between a prompt's [key] and its words.

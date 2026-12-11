@@ -150,10 +150,29 @@ func _check_altar_and_slots() -> void:
 		var inv: Inventory = Inventory.new()
 		inv.add(id, 1)
 		var why: String = WorldItems.WHY_REACH
-		for step: Vector2i in DungeonGen.STEPS:
+		# playtest (craft-2): from north or south, where the footprint is the one centred on `at` (aimed east or west it runs away from the
+		# placer's feet: WorldItems.place_rect_from, another footprint).
+		for step: Vector2i in [Vector2i(0, 1), Vector2i(0, -1)]:
 			if why in [WorldItems.WHY_REACH, WorldItems.WHY_BODY] and Movement.can_stand(d, Arena.spawn_feet(at + step)):
 				why = WorldItems.place(d, Arena.spawn_feet(at + step), inv, 0, at).why
 		check_eq(why, row[2], "the altar away: no %s on the plaza's slots" % id)
+		# From east or west (its footprint away from the feet): still never over a reserved slot nor sealing one (refused, or put where
+		# neither holds).
+		for step: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0)]:
+			var side_feet: Vector2 = Arena.spawn_feet(at + step)
+			if not Movement.can_stand(d, side_feet):
+				continue
+			var side: Inventory = Inventory.new()
+			side.add(id, 1)
+			var rect: Rect2i = WorldItems.place_rect_from(WorldItems.placeable_in(side, 0), at, side_feet)
+			var o: WorldItems.Outcome = WorldItems.place(d, side_feet, side, 0, at)
+			var side_px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
+			var on_slot: bool = false
+			for f: Vector2 in WorldItems.reserved_feet(d):
+				on_slot = on_slot or side_px.intersects(Movement.feet_box(f))
+			check(rect.size.x > 1 and (not o.ok() or not on_slot), "the altar away: %s from the side not on a plaza slot (%s)" % [id, o.why])
+			check(o.ok() or o.why in [WorldItems.WHY_RESERVED, Building.WHY_SEALS, WorldItems.WHY_VILLAGE, WorldItems.WHY_BODY,
+				WorldItems.WHY_SELF], "from the side: refused for the plaza or a body ('%s')" % o.why)
 
 
 ## From every spawn slot a player walks out of the village: one walk of 1 px steps between places where Movement.can_stand holds (the
@@ -320,9 +339,144 @@ func _check_view() -> void:
 		w.apply_edit(e2)
 	check(w.data.altar_rect == home and w.altar != null, "put back on its spot, the altar stands again")
 	_check_behind(w)
+	_check_tree_fade(w)
+	_check_ground_art(w)
+	var lamp: PointLight2D = w.fixtures.lamp_light
+	var glass: Color = (load(VillageView.ART + "props/lamp.png") as Texture2D).get_image().get_pixelv(FixtureView.VILLAGE_LAMP_GLASS)
+	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
+		and glass.a > 0.5 and glass.r > 0.9 and glass.g > 0.7 and glass.b < 0.6,
+		"the lamp post's glass has a light (playtest craft-13: lit at night, scaled by day like the torches)")
 	w.load_data(SurfaceGen.generate(SEED))
+	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
 	check(w.entities.get_node_or_null(^"Village_chapel") == null, "and its pieces are gone")
+
+
+## Quality 12-11 (art review 1-3, view only): every ground set is three 4x4 blocks whose tiles keep block 0's outer rows and columns (the
+## seams), the cells draw more than one block; the shades are warm pictures (VillageView.SHADE_COLOR at the layout's alpha); the scribble
+## stamp (atlas 71,266 32x18) is out of the decor.
+func _check_ground_art(w: GameWorld) -> void:
+	var t: int = Config.TILE
+	for s: String in VillageView.SETS:
+		var img: Image = (load(VillageView.ART + "tiles/%s.png" % s) as Texture2D).get_image()
+		var blocks: int = img.get_height() / (4 * t)
+		var seams_kept: bool = true
+		for b: int in range(1, blocks):
+			for ty: int in 4:
+				for tx: int in 4:
+					for k: int in t:
+						for e: Vector2i in [Vector2i(k, 0), Vector2i(k, t - 1), Vector2i(0, k), Vector2i(t - 1, k)]:
+							var p0: Vector2i = Vector2i(tx, ty) * t + e
+							seams_kept = seams_kept and img.get_pixelv(p0) == img.get_pixelv(p0 + Vector2i(0, 4 * t * b))
+		check(blocks == 3 and seams_kept, "ground set %s: %d blocks, every variant tile keeps block 0's outer rows and columns" % [s, blocks])
+	var layer: TileMapLayer = null
+	var shades: Array[Sprite2D] = []
+	for n: Node in w.village.get_children():
+		if n is TileMapLayer:
+			layer = n
+		elif n is Sprite2D and (n as Sprite2D).texture is ImageTexture:  # the shades (named Shade, Godot renames the second)
+			shades.append(n)
+	var drawn: Dictionary[int, int] = {}
+	for c: Vector2i in layer.get_used_cells():
+		var b2: int = layer.get_cell_atlas_coords(c).y / 4
+		drawn[b2] = drawn.get(b2, 0) + 1
+	check(drawn.size() == 3, "the village cells draw all three blocks (%s)" % drawn)
+	var l: Village.Layout = Village.layout()
+	var shade_c: Color = VillageView.SHADE_COLOR
+	var water_c: Color = VillageView.SHADE_WATER
+	check(shades.size() == l.shade.size() and shade_c.r > shade_c.b + 0.05 and shade_c.v > 0.1 and water_c.b > water_c.r,
+		"%d shades; the shade is warm (not black), over water cool" % shades.size())
+	# Review of quality 12-11: over the stream's water (VillageView.wet_at: a blue ground pixel) the chapel's shade is SHADE_WATER, elsewhere
+	# SHADE_COLOR, each at the layout's alpha (8 bits a channel).
+	var kinds: Dictionary[String, int] = {}
+	for i: int in shades.size():
+		var img2: Image = shades[i].texture.get_image()
+		var entry: Array = l.shade[i]
+		var alpha: float = entry[1]
+		var origin: Vector2i = Vector2i(shades[i].position - Vector2(Village.origin_for(w.data.size) * Config.TILE))
+		for y: int in img2.get_height():
+			for x: int in img2.get_width():
+				var px: Color = img2.get_pixel(x, y)
+				if px.a == 0.0:
+					continue
+				var wet: bool = w.village.wet_at(origin + Vector2i(x, y))
+				var want: Color = Color(water_c if wet else shade_c, alpha)
+				var off: Vector4 = (Vector4(px.r, px.g, px.b, px.a) - Vector4(want.r, want.g, want.b, want.a)).abs()
+				var kind: String = ("water" if wet else "land") if maxf(maxf(off.x, off.y), maxf(off.z, off.w)) < 1.5 / 255.0 else "wrong"
+				kinds[kind] = kinds.get(kind, 0) + 1
+	var wet_water: int = 0
+	for c: Vector2i in l.water:
+		wet_water += 1 if w.village.wet_at(c * Config.TILE + Vector2i(8, 8)) else 0
+	var wet_soil: int = 0
+	for c2: Vector2i in l.soil:
+		wet_soil += 1 if w.village.wet_at(c2 * Config.TILE + Vector2i(8, 8)) else 0
+	check(wet_water * 10 >= l.water.size() * 9 and wet_soil == 0, "wet_at: %d of %d water cells' middles are water, %d of %d soil cells'" % [
+		wet_water, l.water.size(), wet_soil, l.soil.size()])
+	var land_n: int = kinds.get("land", 0)
+	var water_n: int = kinds.get("water", 0)
+	check(land_n > 1000 and water_n > 100 and not kinds.has("wrong"),
+		"the shades' pixels: warm on land, cool on the stream, none else (%s)" % kinds)
+	var scribble: bool = false
+	for e2: Variant in l.decor:
+		var d: Array = e2
+		scribble = scribble or (Village.num(d[2]) == 71 and Village.num(d[3]) == 266 and Village.num(d[4]) == 32 and Village.num(d[5]) == 18)
+	check(l.decor.size() == 50 and not scribble, "the decor has %d stamps, the cobble scribble not among them" % l.decor.size())
+
+
+## Playtest start-12: a tree's crown turns see-through while this machine's player, or an awake heretic, stands behind it (the village's
+## fade), and comes back once nobody is; another player or a sleeping heretic there changes nothing.
+func _check_tree_fade(w: GameWorld) -> void:
+	var tree: Vector2i = Walls.NO_CELL
+	for i: int in w.data.size.x * w.data.size.y:
+		var c: Vector2i = Vector2i(i % w.data.size.x, i / w.data.size.x)
+		if c.y > 2 and w.data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE:
+			tree = c
+			break
+	if not check(tree != Walls.NO_CELL, "the world has a tree"):
+		return
+	var sprite: Sprite2D = w.fixtures.nodes[tree].get_node(^"Sprite") as Sprite2D
+	var behind: Vector2 = Arena.spawn_feet(tree + Vector2i(0, -1))
+	var away: Vector2 = Arena.spawn_feet(tree + Vector2i(0, 2))
+	check(FixtureView.trees_hiding(w.data, behind).has(tree) and not FixtureView.trees_hiding(w.data, away).has(tree),
+		"its crown hides the tile behind it, not one in front")
+	var me: Player = Player.new()
+	me.local_input = false
+	w.entities.add_child(me)
+	me.setup(w.data, "paladin", behind)
+	var other: Player = Player.new()  # a friend (no controls) behind it: his own screen fades it, not this one
+	other.local_input = false
+	w.entities.add_child(other)
+	other.setup(w.data, "archer", behind)
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "a friend behind it: whole on this screen")
+	me.controls = true
+	w.fixtures._scan_in = 0
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "this machine's player behind it: see-through (%.2f)" % sprite.modulate.a)
+	me.teleport(away)
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "whole again once he steps out")
+	var h: Heretic = Heretic.new()
+	w.entities.add_child(h)
+	h.position = behind
+	h.anim = HereticSim.Anim.IDLE
+	w.fixtures._scan_in = 0
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "a sleeping heretic behind it: whole")
+	h.anim = HereticSim.Anim.WALK
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "an awake one there (a crossbow aiming from behind it): see-through")
+	for n: Node in [me, other, h]:
+		w.entities.remove_child(n)
+		n.free()
+	for i: int in 30:
+		w.fixtures.fade_trees()
+	check_eq(sprite.modulate.a, 1.0, "and whole when they are gone")
 
 
 ## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village

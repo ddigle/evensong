@@ -50,9 +50,10 @@ class Layout:
 	func floor_px() -> Rect2:
 		return Rect2(Vector2(walk.position * Config.TILE), Vector2(walk.size * Config.TILE))
 
-	## Whether feet `feet` stand in the room (its walkable tiles).
+	## Whether feet `feet` stand in the room (its walkable tiles). Audit 2: the middle of the feet box (Combat.body_point, Aim.feet_cell's
+	## point), not the feet point: feet flush to the south wall stop on the tile line, which the floor's rect leaves out.
 	func holds(feet: Vector2) -> bool:
-		return has_room() and floor_px().has_point(feet)
+		return has_room() and floor_px().has_point(Combat.body_point(feet))
 
 	func describe() -> String:
 		if not has_room():

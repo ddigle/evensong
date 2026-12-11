@@ -7,6 +7,7 @@ extends "res://tests/base_test.gd"
 ## (--boss2) and the pictures' contract (saint_f01).
 
 const B := preload("res://tests/test_boss.gd")
+const C := preload("res://tests/test_combat.gd")
 const D2 := preload("res://tests/test_dungeon2.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const SpreadTest := preload("res://tests/test_spread.gd")
@@ -32,12 +33,15 @@ func run() -> Array[String]:
 	_check_tables()
 	_check_room()
 	_check_scatter()
+	_check_scatter_south_wall()
 	_check_cross()
 	_check_slam()
+	_check_stop()
 	_check_choice()
 	_check_ward()
 	_check_cap()
 	_check_phase2()
+	_check_call_outside()
 	_check_clean_up()
 	_check_kill()
 	_check_spread()
@@ -249,6 +253,41 @@ func _check_scatter() -> void:
 	check(f.circles.size() == 5 and under == 2, "phase 2: five circles, one under each player")
 
 
+## Audit 1211 #23, #94: a scatter at a player walked flush against a wall to his south: its first circle, so its pool's middle, lies on the
+## wall's tile line. The pool still pulses on him a step north inside it, and a holy burst from the open floor clears it (the saint on it
+## whole again).
+func _check_scatter_south_wall() -> void:
+	var a: Arena = saint_on()
+	var f: BossFight = a.boss
+	var start: Vector2 = B.near_home(a, Vector2(70, 0))
+	var row: int = Aim.cell_of(start).y + 2
+	for x: int in range(B.ROOM.position.x, B.ROOM.end.x):
+		C.wall(a.data, Vector2i(x, row))
+	var p: Player = player(a.data, "paladin", C.walk_south(a.data, start))
+	check(p.sim_position.y == row * Config.TILE, "setup: flush on the wall (%s)" % p.sim_position)
+	var party: Array[Player] = [p]
+	attack(a, SCATTER, p, party, BossSim.attack_int(SCATTER, "telegraph") - 1)
+	check(f.circles.size() == 3 and f.circles[0].pos == p.sim_position, "setup: the first circle under him")
+	B.run_world(a, party, 1)
+	var pool: Arena.Fire = null
+	for each: Arena.Fire in a.pools:
+		pool = each if each.pos == p.sim_position else pool
+	check(pool != null, "setup: its pool on the wall's line")
+	if pool == null:
+		return
+	whole(p)
+	p.sim_position += Vector2(0, -11)
+	var alone: bool = true
+	for each: Arena.Fire in a.pools:
+		alone = alone and (each == pool or each.pos.distance_to(p.sim_position) > each.radius)
+	B.run_world(a, party, BossSim.attack_int(SCATTER, "pool_interval"))
+	check(alone and lost(p) > 0, "a step north inside it: its pulse (lost %d)" % lost(p))
+	f.sim.pos = pool.pos + Vector2(0, -6)
+	check(f.warded(), "setup: the saint on it is warded")
+	check(a.cleanse_pools(pool.pos + Vector2(0, -8), Skills.num_f(Skills.HOLY_BURST, "radius_px")) >= 1 and not a.pools.has(pool) and not f.warded(),
+		"a holy burst from the open floor clears it: whole again")
+
+
 func _check_cross() -> void:
 	var pillar: Vector2i = Vector2i(25, 15)
 	var a: Arena = saint_on([pillar])
@@ -324,6 +363,54 @@ func _check_slam() -> void:
 	p.sim_position = B.near_home(a, Vector2(0, 60))
 	B.run_world(a, party, 40)
 	check(lost(p) == 0 and a.boss.sim.state == BossSim.State.CHASE, "one blow")
+
+
+## Quality 12-11: walking up to a melee player who stands still it stops inside every melee weapon's reach (the shortest: the pickaxe's and the
+## sickle's, with its melee_bonus_px), so his swing lands; the slam still starts within its own trigger (44 px), farther out.
+func _check_stop() -> void:
+	var shortest: float = INF
+	for weapon: StringName in Config.WEAPON_ATTACKS:
+		var row: Array = Config.WEAPON_ATTACKS[weapon]
+		var kind: int = row[0]
+		var reach: float = row[2]
+		if kind == Combat.Kind.MELEE:
+			shortest = minf(shortest, reach)
+	for side: Vector2 in [Vector2(0, 70), Vector2(0, -70), Vector2(70, 0)]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, "herbalist", B.near_home(a, side))
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999  # it only walks
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var dir: Vector2 = (a.boss.sim.pos - p.sim_position).normalized()
+		var sickle: Array = Config.WEAPON_ATTACKS[&"sickle"]
+		var sickle_reach: float = sickle[2]
+		var sickle_arc: float = sickle[3]
+		if Config.SAINT_STOP_PX > shortest + a.boss.sim.own("melee_bonus_px"):  # held at the old stop until the human decides (config.gd)
+			check(not a.boss.sim.walking and gap <= Config.SAINT_STOP_PX and gap > Config.SAINT_STOP_PX - 4.0,
+				"from %s it stops at the held stop: %.1f px" % [side, gap])
+			continue
+		check(not a.boss.sim.walking and gap <= shortest + a.boss.sim.own("melee_bonus_px")
+			and a.boss.in_arc(p.sim_position, dir, sickle_reach, sickle_arc), "from %s it stops in the sickle's reach: %.1f px" % [side, gap])
+		check(gap <= BossSim.attack_num(SLAM, "trigger_px"), "and within its slam's trigger")
+	# A ranged class (its class weapon shoots) keeps the old stop, the slam's trigger x 0.75, whatever it holds: the nearer stop only gave it
+	# less room from the slam (review of quality 12-11). A melee class holding something else still gets the near stop.
+	var old_stop: float = BossSim.attack_num(SLAM, "trigger_px") * 0.75
+	for who: Array in [["archer", false], ["cleric", false], ["miner", true], ["paladin", true]]:
+		var a: Arena = saint_on()
+		var p: Player = player(a.data, str(who[0]), B.near_home(a, Vector2(70, 0)))
+		p.inventory.clear()
+		p.inventory.add(&"ore_iron", 1)
+		p.inventory.select(0)  # no weapon in hand
+		var party: Array[Player] = [p]
+		a.boss.wake(party)
+		a.boss.sim.recover = 9999
+		B.run_world(a, party, 300)
+		var gap: float = a.boss.sim.pos.distance_to(p.sim_position)
+		var want: float = Config.SAINT_STOP_PX if who[1] else old_stop
+		check(not a.boss.sim.walking and gap <= want and gap > want - 4.0,
+			"a %s (ore in hand): it stops at %.1f px (%.0f)" % [who[0], gap, want])
 
 
 ## Its choice on its own stream: a slam only near, no cross out of its reach, repeatable; a test attack of the other boss is ignored by both.
@@ -601,6 +688,24 @@ func _check_phase2() -> void:
 	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
 
 
+## Audit 2: its call lands while it stands out of its room (it followed its target through a doorway): its bloated ones still come, in its room
+## where they can stand (around its home when nothing fits around it).
+func _check_call_outside() -> void:
+	for off: Vector2 in [Vector2(46, 0), Vector2(0, 26)]:
+		var a: Arena = saint_on()
+		var f: BossFight = a.boss
+		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(90, 60)))
+		B.wake_frozen(a, [p] as Array[Player])
+		var edge: Vector2 = f.room.floor_px().end
+		f.sim.pos = Vector2(edge.x + off.x, f.sim.home.y) if off.x > 0.0 else Vector2(f.sim.home.x, edge.y + off.y)
+		check(not f.room.holds(f.sim.pos), "call outside %s: it stands out of its room" % off)
+		f.hit(f.sim.hp_max / 2, p.get_instance_id())
+		f._call_corrupted()  # the tick its scatter lands (_check_call)
+		check_eq(kinds_of(a).get(&"bloated", 0), roundi(Config.BOSS2["phase2_adds"]), "call outside %s: its bloated ones come" % off)
+		for h: HereticSim in a.heretics:
+			check(f.room.holds(h.pos) and Movement.can_stand(a.data, h.pos), "call outside %s: in its room where they can stand" % off)
+
+
 ## A saint in phase 2 with its pools, circles, a cross, a called bloated one swelling dead, a root's spit in the air, and what is not its own.
 func _mess() -> Arena:
 	var a: Arena = saint_on()
@@ -797,7 +902,7 @@ func _check_file() -> void:
 		check(not WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS)).ok(), "a broken section is refused: %s" % str(bad))
 
 
-## A session never has the saint (no second dungeon, the wire as it was); its host writes the saved one back as it was.
+## A session has no saint (2-4b: the second dungeon, but its saint comes in 2-4c); its host writes the saved one back as it was.
 func _check_session() -> void:
 	var r: SaveWorldTest.Rig = _rig()
 	var f: BossFight = r.arenas[Config.MAP_DUNGEON2].boss
@@ -883,9 +988,32 @@ func _check_main() -> void:
 	main._show_boss_bar()
 	check(f.sim.awake() and main.hud.boss_ratio == 1.0 and main.hud.boss_saint and not main.hud.boss_warded, "inside: it wakes, its bar")
 	pool_at(main.arenas[Config.MAP_DUNGEON2], f.sim.pos)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
 	main._show_boss_bar()
 	check(main.hud.boss_warded, "on a pool the bar is dulled")
+	main._show_boss_bar()
+	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.saint_warded_note(), NamesKo.SAINT_WARDED_HOW]),
+		"playtest 12-11: the first time on a pool, what it does and what to do (once)")
 	check_eq(Main.boss_state_of(main.arenas[main.current_map].boss), "awake", "the bot's steps read the saint")
+	# Audit 2: no workbench on the saint's feet nor on its home (offline Main passes them with the other bodies; it keeps off its map's data).
+	f.frozen = true
+	var stood: Vector2 = p.sim_position
+	var dd: WorldData = main.current_world().data
+	var cases: Array = [[f.sim.home + Vector2(0, 40), f.sim.home + Vector2(0, 40), "its feet"], [f.sim.home + Vector2(-64, 0), f.sim.home, "its home"]]
+	for cs: Array in cases:
+		var stand: Vector2 = cs[0]
+		var aim: Vector2 = cs[1]
+		f.sim.pos = stand
+		var on: Vector2i = Aim.feet_cell(aim)
+		p.teleport(Arena.spawn_feet(on + Vector2i(1, 1)))
+		var bench: int = B.hold(p, &"workbench")
+		main._on_place_requested(bench, on)
+		check(bench < p.inventory.hotbar_size and dd.get_value(WorldData.Layer.PLACEABLE, on) == WorldData.PLACEABLE_NONE
+			and p.inventory.count_of(&"workbench") == 1, "--boss2: no workbench on %s %s" % [cs[2], on])
+	f.sim.pos = f.sim.home
+	p.teleport(stood)
+	f.frozen = false
 	var entrance: CorruptionSpread.Source = main.spread.sources[-1]
 	check(main.spread.active(entrance), "the second entrance spreads")
 	f.hit(99999, p.get_instance_id())
@@ -990,6 +1118,7 @@ func _check_view() -> void:
 		B.run_world(a, party, BossFight.FLASH_TICKS)
 		v.sync()
 		check(v.rises.is_empty(), "and is gone")
+		_check_behind(v, a, p)
 		a.boss.hit(99999, p.get_instance_id())
 		B.run_world(a, party, 60)
 		v.sync()
@@ -997,6 +1126,41 @@ func _check_view() -> void:
 		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
 		v.clear()
 	ArtStyle.fable = was
+	# The leader's figure does the same.
+	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
+	var lhost: Node2D = Node2D.new()
+	var lentities: Node2D = Node2D.new()
+	lhost.add_child(lentities)
+	add_node(lhost)
+	var lv: BossFightView = BossFightView.new()
+	lhost.add_child(lv)
+	lv.setup(l.boss, lentities)
+	_check_behind(lv, l, player(l.data, "paladin", B.near_home(l, Vector2(60, 0))))
+	lv.clear()
+
+
+## Quality 12-11: a player behind the boss's figure (north of its feet, his middle in its box), this machine's or a friend, sees through it
+## (VillageView's fade); in front of it or beside it the figure is whole again.
+func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
+	var friend: Player = player(a.data, "miner", a.boss.sim.pos + Vector2(80, 0))
+	v.entities.add_child(p)
+	v.entities.add_child(friend)
+	p.teleport(a.boss.sim.pos + Vector2(60, 0))
+	for who: Player in [p, friend]:
+		who.teleport(a.boss.sim.pos + Vector2(2, -24.0))
+		for t: int in 10:
+			v.sync()
+		check(is_equal_approx(v.boss.rig.modulate.a, VillageView.BEHIND_ALPHA), "%s behind %s: see-through (%.2f)" % [who.class_id(),
+			v.boss.name, v.boss.rig.modulate.a])
+		who.teleport(a.boss.sim.pos + Vector2(0, 24.0))
+		for t: int in 10:
+			v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s in front of it: whole again" % who.class_id())
+		who.teleport(a.boss.sim.pos + Vector2(40, -10))
+		v.sync()
+		check_eq(v.boss.rig.modulate.a, 1.0, "%s beside it: whole" % who.class_id())
+	v.entities.remove_child(p)
+	v.entities.remove_child(friend)
 
 
 ## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,

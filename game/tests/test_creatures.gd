@@ -798,6 +798,7 @@ func _check_caps_and_respawn() -> void:
 	hb.hit(c1, c1.hp, 0)
 	var misses: int = hb.stat("spawn_misses")
 	box.layers[WorldData.Layer.WALL].fill(Walls.pack(Walls.KIND_STONE, 0))
+	box.layers_changed()  # perf [7]: a direct layer write (the blocked bytes are worked out again)
 	var left_before: int = hb.alive_count(k1)
 	steps(hb, [everywhere] as Array[Player], r1 + 2)
 	check_eq(hb.alive_count(k1), left_before, "no tile to stand on: no respawn")
@@ -809,6 +810,7 @@ func _check_caps_and_respawn() -> void:
 	for c0: CreatureSim in hb.list:
 		old_ids.append(c0.id)
 	box.layers[WorldData.Layer.WALL].fill(0)
+	box.layers_changed()
 	steps(hb, [everywhere] as Array[Player], Config.CREATURE_SPAWN_RETRY_TICKS + 1)
 	check_eq(hb.alive_count(k1), left_before + 1, "a tile free again: it comes")
 	var came: int = 0

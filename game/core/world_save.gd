@@ -880,7 +880,7 @@ static func _read_map(bytes: PackedByteArray, m: int, s: Saved) -> String:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	var notes: PackedStringArray = []
 	var fitted: PackedByteArray = fit_raw(raw, chest_slots, offer_ids, notes)
-	var data: WorldData = WorldSnapshot.decode_raw(fitted, Config.WORLD_MAP_COUNT)
+	var data: WorldData = WorldSnapshot.decode_raw(fitted)
 	if data == null or data.map_id != m:
 		return "map %s does not decode" % Config.MAP_NAMES[m]
 	if fitted == raw and data.content_hash() != hash:
@@ -1469,10 +1469,7 @@ static func apply_boss(f: BossFight, rec: BossRecord) -> void:
 	f.sim.clock = rec.clock
 	if rec.state == BOSS_DEAD and f.sim.state == BossSim.State.DEAD:
 		f.sim.state_ticks = rec.state_ticks
-		var broken: int = BossFight.Pillar.hits_per_state() * 3
-		for i: int in mini(rec.hits.size(), f.pillars.size()):
-			var fallen: bool = rec.fallen[i] or rec.hits[i] >= broken
-			f.set_pillar_state(i, broken if fallen else rec.hits[i], -1, fallen)
+		f.keep_dead_pillars(rec.hits, rec.fallen)
 	if rec.state == BOSS_ASLEEP and f.sim.state == BossSim.State.SLEEP:
 		for i: int in mini(rec.hits.size(), f.pillars.size()):
 			if rec.hits[i] != f.pillars[i].hits or rec.fallen[i] != f.pillars[i].fallen:

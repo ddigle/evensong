@@ -31,6 +31,19 @@ const SPARK_FOE: Color = Color.WHITE
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
+## Playtest night-5: a player hurt by a fire's or a pool's pulse (by_pulse; quality 12-11: not a blow taken standing there) gets a small
+## orange flicker at the feet, not the hurt mark over the body (the fire hits every few ticks and the big mark hid him). PROVISIONAL: half
+## the spark, just above the feet.
+const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
+const BURN_SCALE: float = 0.5
+const BURN_UP: int = 3
+## Quality 12-11 (art review 9): with the new set (ArtStyle.fable) a player's hurt spark (the old set's picture, its first frames a filled 14 px
+## disc) is drawn at this scale this far to one side of the body's middle (either side), so it no longer covers the torso. PROVISIONAL (by eye).
+const HURT_SCALE: float = 0.5
+const HURT_SIDE_PX: float = 9.0
+## IMPL (quality 12-11, by_pulse): an arena that stepped burning ground within this many physics frames runs the pulses on this machine (a
+## blow lands in the tick before its ground's step, at most a frame or two of catching up later).
+const GROUND_FRAMES: int = 2
 ## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
 const BODY_UP: int = 12
 const HEAD_UP: int = 30
@@ -110,14 +123,34 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		return
 	if hp == before and not downed:
 		return
+	var pulse: bool = not downed and by_pulse(p, poison)
+	var poisoned: bool = poison and not downed and not pulse
 	if before > hp:
-		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poison and not downed else Tone.HURT)
-	if poison and not downed:
+		_live._number(p.sim_position, HEAD_UP, "%d" % (before - hp), Tone.POISON if poisoned else Tone.HURT)
+	if poisoned:
 		return
-	_live._count(&"player_hurt")
-	_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
+	if pulse:
+		_live._count(&"player_burn")
+		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE)
+	else:
+		_live._count(&"player_hurt")
+		if ArtStyle.fable:  # quality 12-11: the old set's spark, half size beside the body, not a disc over it
+			var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
+			_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE)
+		else:
+			_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
+
+
+## Quality 12-11: whether player `p` lost HP to burning ground's or a corruption pool's own pulse (shown at the feet), not to a blow taken
+## standing there: the arena says so while its pulse hurts (Arena.pulsing: offline and a host, whose arenas step their ground). A pool's
+## pulse on the silver armour comes with `poison` (no flinch) and is still one. A session client's arenas are mirrors that never pulse
+## (Arena.ground_frame stays old): there it goes by the feet in a fire or a pool, as before (no pulse times on the wire), never for a poison tick.
+static func by_pulse(p: Player, poison: bool) -> bool:
+	if Engine.get_physics_frames() - Arena.ground_frame <= GROUND_FRAMES:
+		return Arena.pulsing
+	return not poison and HereticKindsView.burning_at(p.sim_position)
 
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
@@ -174,12 +207,13 @@ func _scatter() -> Vector2:
 		_rng.randi_range(-Config.FEEL_SCATTER_PX, Config.FEEL_SCATTER_PX))
 
 
-func _spark(at: Vector2, tint: Color) -> void:
+func _spark(at: Vector2, tint: Color, size: float = 1.0) -> void:
 	if not _room():
 		return
 	var s: Spark = Spark.new()
-	s.position = (at + _scatter()).round()
+	s.position = (at + (_scatter() * size).round()).round()
 	s.modulate = tint
+	s.scale = Vector2(size, size)
 	add_child(s)
 
 

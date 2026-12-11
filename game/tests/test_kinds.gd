@@ -16,11 +16,13 @@ func run() -> Array[String]:
 	_check_dungeon_elites()
 	_check_crossbow()
 	_check_firebomb()
+	_check_firebomb_south_wall()
 	_check_flagellant()
 	_check_light_and_walls()
 	_check_priest()
 	_check_effects_on_kinds()
 	_check_elites()
+	_check_elite_drops_at_cap()
 	await _check_drop_left_behind()
 	_check_logging()
 	_check_view()
@@ -302,8 +304,14 @@ func _check_crossbow() -> void:
 	var p2: Player = player(d2, "paladin", h2.pos + Vector2(96, 0))
 	var two: Array[Player] = [p2]
 	ticks(a2, two, 5)
+	var start: Vector2 = Combat.body_point(h2.pos)
+	check_eq(HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false), h2.num("bolt_range_px"),
+		"playtest night-9: its aim line runs the bolt's whole range")
 	for y: int in range(7, 14):
 		C.wall(d2, Vector2i(13, y))
+	var to_wall: float = HereticKindsView.reach(a2, start, h2.attack_dir, h2.num("bolt_range_px"), false)
+	check(to_wall < 13 * Config.TILE - start.x and to_wall >= 13 * Config.TILE - start.x - HereticKindsView.REACH_STEP_PX,
+		"and stops at the wall the bolt will stop at (%.0f px)" % to_wall)
 	ticks(a2, two, 60)
 	check(stat(a2, "bolt_wall") == 1 and p2.vitals.hp == Config.PLAYER_HP_MAX, "a wall stops the bolt (%s)" % a2.stats)
 	# Walked up to, it backs off.
@@ -352,6 +360,33 @@ func _check_firebomb() -> void:
 	for f: Arena.Fire in a.fires:
 		none_old = none_old and f.age < f.ticks
 	check(none_old, "the fire goes out after its time")
+
+
+## Audit 1211 #3, #23: the firebomb's target walked flush against blocking tiles to his south (his feet on their tile line): the flask lands at his
+## feet, so the fire's middle lies on that line too. It burns him and a friend standing in it on open floor, never one just past the row.
+func _check_firebomb_south_wall() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	C.block_row(d, 12, 4, 36)
+	var a: Arena = kind_arena(d)
+	var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), HereticSim.FIREBOMB)
+	var p: Player = player(d, "paladin", C.walk_south(d, h.pos + Vector2(72, 0)))
+	check(p.sim_position.y == 12.0 * Config.TILE, "setup: the target flush on the row (%s)" % p.sim_position)
+	var players: Array[Player] = [p]
+	for t: int in 150:
+		ticks(a, players, 1)
+		if not a.fires.is_empty():
+			break
+	check(a.fires.size() == 1 and a.fires[0].pos.distance_to(p.sim_position) < 1.0, "setup: the fire's middle at his feet (%s)" % a.stats)
+	a.stun_heretic(h, 100000)  # no second flask
+	var fire: Arena.Fire = a.fires[0]
+	var friend: Player = player(d, "paladin", fire.pos + Vector2(0, -14))
+	var past: Player = player(d, "paladin", Vector2(fire.pos.x, 13 * Config.TILE + Config.FEET_HEIGHT))  # the first spot past the row
+	check(past.sim_position.distance_to(fire.pos) <= fire.radius, "setup: the one past the row in the fire's circle (%s)" % past.sim_position)
+	players.append_array([friend, past] as Array[Player])
+	ticks(a, players, 120)
+	check(p.vitals.hp < Config.PLAYER_HP_MAX and friend.vitals.hp < Config.PLAYER_HP_MAX,
+		"it burns the target and the friend in it on open floor (%d, %d; %s)" % [p.vitals.hp, friend.vitals.hp, a.stats])
+	check_eq(past.vitals.hp, Config.PLAYER_HP_MAX, "never one past the row, though in its circle")
 
 
 func _check_flagellant() -> void:
@@ -546,6 +581,42 @@ func _check_elites() -> void:
 		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
 
 
+## Audit 1211 #19: an elite's drops wait for the next step (drops_due) while other writers put theirs down at once (a pickaxe's rocks in
+## the same blow, a tree's logs): handed over, they never take the map past Config.MAX_DROPS (the snapshot's cap: a world past it is
+## refused by every save and by a joiner). What does not fit is lost and counted, by step() and by take_drops_due (the idle hand-over).
+func _check_elite_drops_at_cap() -> void:
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var none: Array[Player] = []
+	while d.drops.size() < Config.MAX_DROPS - 1:
+		_put_drop(d)
+	var rich: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(rich, 999)
+	check_eq(a.drops_due.size(), 1, "cap: an elite killed with one place left: its drop waits")
+	_put_drop(d)  # another writer's drop, put down at once (Mining.strike in the same blow)
+	for e: EditLog.WorldEdit in a.step(none):
+		EditLog.apply_to_data(d, e)
+	check_eq(d.drops.size(), Config.MAX_DROPS, "cap: handed over by step(), the map holds its most and no more")
+	check_eq(stat(a, "drops_lost"), 1, "cap: the elite's drop that no longer fit is lost, counted")
+	check(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d)) != null, "cap: the map's snapshot still decodes")
+	d.drops.erase(d.drops.keys()[0])
+	var second: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 5)), HereticSim.PRIEST, true)
+	a.hit_heretic(second, 999)
+	_put_drop(d)
+	for e2: EditLog.WorldEdit in a.take_drops_due():
+		EditLog.apply_to_data(d, e2)
+	check(d.drops.size() == Config.MAX_DROPS and stat(a, "drops_lost") == 2,
+		"cap: the idle hand-over (take_drops_due) keeps it too (%d drops, %d lost)" % [d.drops.size(), stat(a, "drops_lost")])
+
+
+## One stone lying on the map (another writer's drop), at the next free tile.
+static func _put_drop(d: WorldData) -> void:
+	var n: int = d.drops.size()
+	var c: Vector2i = Vector2i(1 + n % (d.size.x - 2), 1 + (n / (d.size.x - 2)) % (d.size.y - 2))
+	EditLog.apply_to_data(d, EditLog.WorldEdit.drop_put(WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, ItemDB.normalize_grade(&"stone_a"),
+		c * Config.TILE + Vector2i(8, 8))))
+
+
 ## 2-4a: an elite killed on the tick the player leaves its map (the blow, then the stairs, before the arena steps again) still drops there.
 func _check_drop_left_behind() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
@@ -722,6 +793,86 @@ func _check_view() -> void:
 	ticks(a, players, 120)
 	view.sync(players)
 	check(view.kinds_view.bolts.size() == a.bolts.size(), "and gone with it")
+	# Playtest night-5: hurt by the fire, a small flicker at the feet in place of the hurt mark over the body. Quality 12-11: told by what hurt
+	# him (the arena's own pulse), not where he stands: a blow taken standing in the fire is the hurt mark, and a pool's pulse on the silver
+	# armour (no flinch: no hurt ticks) is the flicker with a hurt number, not a poison tick's.
+	var feel: Feel = Feel.new()
+	root.add_child(feel)
+	entities.add_child(p)
+	a.heretics.clear()
+	a.bolts.clear()
+	var fire: Arena.Fire = Arena.Fire.new()
+	fire.pos = p.sim_position + Vector2(4, 0)
+	fire.radius = HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px")
+	fire.ticks = 600
+	fire.interval = 30
+	fire.damage = 4
+	a.fires.append(fire)
+	view.sync(players)
+	var burning: bool = HereticKindsView.burning_at(p.sim_position)
+	check(burning and not HereticKindsView.burning_at(p.sim_position + Vector2(60, 0)), "the view knows the player stands in the fire")
+	var hp: int = p.vitals.hp
+	ticks(a, players, 1)
+	var burns: int = feel.played.get(&"player_burn", 0)
+	var hurts: int = feel.played.get(&"player_hurt", 0)
+	check(p.vitals.hp < hp and burns == 1 and hurts == 0, "its pulse: the burn flicker (%s)" % feel.played)
+	p.teleport(p.sim_position)  # a view sync: it sees the hurt ticks the helper cleared
+	p.take_hit(5, true)
+	burns = feel.played.get(&"player_burn", 0)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(burns == 1 and hurts == 1, "a blow standing in it: the hurt mark (%s)" % feel.played)
+	a.fires.clear()
+	var pool: Arena.Fire = Arena.Fire.new()
+	pool.pos = fire.pos
+	pool.radius = fire.radius
+	pool.ticks = 600
+	pool.interval = 30
+	pool.damage = 4
+	a.pools.append(pool)
+	p.gear_on = true
+	p.inventory.wear(ItemStack.new(&"armor_t2", 1, ItemDB.Grade.NONE))
+	p.vitals.hurt_ticks = 0
+	p.vitals.invuln_ticks = 0
+	hp = p.vitals.hp
+	ticks(a, players, 1)
+	var said: Feel.Number = null
+	for n: Node in feel.get_children():
+		if n is Feel.Number:
+			said = n as Feel.Number
+	burns = feel.played.get(&"player_burn", 0)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(p.vitals.hp < hp and burns == 2 and hurts == 1, "a pool's pulse on the "
+		+ "silver armour: the flicker (%s)" % feel.played)
+	check(said != null and said.colour == Feel.TONE_COLOURS[Feel.Tone.HURT], "and a hurt number, not the poison's")
+	# A client's arenas are mirrors that never pulse: there the feet still tell it, as before.
+	Arena.ground_frame = Engine.get_physics_frames() - 100
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	burns = feel.played.get(&"player_burn", 0)
+	check(burns == 3, "a client: hurt standing in a pool, the flicker")
+	p.teleport(p.sim_position + Vector2(60, 0))
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	hurts = feel.played.get(&"player_hurt", 0)
+	check(hurts == 2, "hurt elsewhere: the hurt mark as before")
+	# Quality 12-11 (art review 9): the old set's spark over the body; the new set's half size beside it.
+	var was_fable: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
+		p.vitals.hp -= 1
+		Feel.player_hp(p, p.vitals.hp + 1, false, false)
+		var spark: Feel.Spark = null
+		for n: Node in feel.get_children():
+			if n is Feel.Spark:
+				spark = n as Feel.Spark
+		var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
+		if fable:
+			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
+				and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "new set: half size, beside the body (%.0f)" % dx)
+		else:
+			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "old set: over the body as before (%.0f)" % dx)
+	ArtStyle.fable = was_fable
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
@@ -818,6 +969,29 @@ func _check_fable_view() -> void:
 	priest.heal_ticks = 0
 	pr.show_sim(priest)
 	check(not pr.shield_fx.visible and not pr.heal_fx.visible, "gone when they end")
+	# Playtest night-3: through the telegraph (R70 night) the knife's raised blade and the priest's raised staff glow unshaded like the flask,
+	# an elite's too (one mask for both sheets); at rest nothing of them glows.
+	for k: StringName in [HereticSim.KNIFE, HereticSim.PRIEST]:
+		for is_elite: bool in [false, true]:
+			var hv: Heretic = Heretic.new()
+			_nodes.append(hv)
+			var sim: HereticSim = posed(k, is_elite, HereticSim.State.ATTACK, 0)
+			sim.state_ticks = sim.telegraph() - 1
+			hv.show_sim(sim)
+			var lit: int = 0
+			if hv.glow.visible and hv.glow.texture != null:
+				var img: Image = hv.glow.texture.get_image()
+				var r: Rect2i = Rect2i(hv.glow.region_rect)
+				for y: int in range(r.position.y, r.end.y):
+					for x: int in range(r.position.x, r.end.x):
+						if img.get_pixel(x, y).a > 0.5:
+							lit += 1
+			check(hv.glow.visible and hv.glow.region_rect == hv.body.region_rect and lit >= 4,
+				"night-3: a %s%s's wind-up glows (%d px)" % [k, " elite" if is_elite else "", lit])
+			sim.state = HereticSim.State.IDLE
+			sim.state_ticks = 0
+			hv.show_sim(sim)
+			check(not hv.glow.visible, "night-3: and nothing of it glows at rest (%s)" % k)
 	ArtStyle.fable = false
 	priest.shield = 5
 	pr.show_sim(priest)

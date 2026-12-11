@@ -58,6 +58,7 @@
      "frames": 8,
      "feet_y": 47,
      "loop": false,
+     "emissive": "heretic_knife_f01_attack_emissive.png",
      "key": {
       "hit": 4
      }
@@ -318,6 +319,7 @@
      "frames": 6,
      "feet_y": 47,
      "loop": false,
+     "emissive": "heretic_priest_f01_cast_emissive.png",
      "key": {
       "cast": 4
      }

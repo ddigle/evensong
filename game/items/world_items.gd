@@ -70,6 +70,11 @@ const WHY_NO_ROOM: String = "no room for a bag"
 ## (M6b: in a session too; M6a's session refused the table, "alchemy table offline only").
 const WHY_BODY: String = "someone stands there"
 const WHY_TOO_CLOSE: String = "too close to another"
+## playtest (craft-2): a blocking placeable would cover only the placer's own feet box (no one else's): he has to step back first.
+const WHY_SELF: String = "the placer's own feet"
+## playtest (craft-2): a footprint tile is the start village's (PLACEABLE_VILLAGE, _FLOOR, _WATER; ● R68: nothing is put there). The same
+## refusal as WHY_NOT_OPEN was, with its own words.
+const WHY_VILLAGE: String = "village ground"
 ## M6-fix: a blocking placeable would cover a feet point where players appear without walking there
 ## (reserved_feet: the arrival below the way in, the altar's spawn slots).
 const WHY_RESERVED: String = "where players appear"
@@ -401,7 +406,7 @@ static func portal_destination(data: WorldData, c: Vector2i) -> int:
 		WorldData.PLACEABLE_ENTRANCE:
 			return Config.MAP_DUNGEON
 		WorldData.PLACEABLE_ENTRANCE2:
-			return Config.MAP_DUNGEON2  # 2-3 (a session has no such map: its host refuses)
+			return Config.MAP_DUNGEON2  # 2-3 (2-4b: in sessions too)
 		WorldData.PLACEABLE_EXIT:
 			return Config.MAP_SURFACE
 	return -1
@@ -446,6 +451,34 @@ static func place_rect(value: int, c: Vector2i) -> Rect2i:
 	return Rect2i(Vector2i(c.x - fp.x / 2, c.y - fp.y + 1), fp)
 
 
+## playtest (craft-2): the footprint placeable `value` covers when a player with feet `feet` puts it down on target tile `c` (place uses
+## it): place_rect, except that a footprint wider than one tile aimed level with the feet row (east or west of the feet tile) starts at
+## `c` and runs away from the feet (east: from c.x on; west: ending at c.x). Centred there it always covered the placer's own feet tile.
+static func place_rect_from(value: int, c: Vector2i, feet: Vector2) -> Rect2i:
+	var rect: Rect2i = place_rect(value, c)
+	var f: Vector2i = Aim.feet_cell(feet)
+	if rect.size.x <= 1 or c.y != f.y or c.x == f.x:
+		return rect
+	rect.position.x = c.x if c.x > f.x else c.x - rect.size.x + 1
+	return rect
+
+
+## playtest (craft-2): why footprint tile `t` itself takes nothing ("" = open floor): off the map, the start village's ground, a wall, a
+## wall face or a door, a placeable, something growing, a drop (only under a footprint wider than one tile: `multi`), a standing pillar.
+static func tile_refusal(data: WorldData, t: Vector2i, multi: bool) -> String:
+	if not data.in_bounds(t):
+		return WHY_OUTSIDE
+	var p: int = data.get_value(WorldData.Layer.PLACEABLE, t)
+	if p == WorldData.PLACEABLE_VILLAGE or p == WorldData.PLACEABLE_VILLAGE_FLOOR or p == WorldData.PLACEABLE_VILLAGE_WATER:
+		return WHY_VILLAGE
+	# M7b: an open door is still a wall (and its face tile its doorway): nothing goes on them.
+	if Walls.blocks(data, t) or Walls.is_wall(data, t) or Walls.is_face(data, t) or p != WorldData.PLACEABLE_NONE \
+			or data.get_value(WorldData.Layer.VEGETATION, t) != 0 or (multi and not data.drops_at(t).is_empty()) \
+			or data.blockers.has(t):  # M12c-fix (review): nor on a standing pillar's tile
+		return WHY_NOT_OPEN
+	return ""
+
+
 ## M6-fix (PROVISIONAL README "M6-fix 조제대가 비워 두는 자리"): the feet points on map `data` where players appear
 ## without walking there, which a blocking placeable may not cover (nothing can take one away again, and a player
 ## put inside one could only walk out on some sides): the arrival point below the way in (the surface entrance, the
@@ -479,6 +512,9 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 ## altar was picked up, where joiners appear meanwhile: SessionHost.carried_reserved_feet). M7b: a blocking one may not wall
 ## those points in either (Building.seals); M7-fix: nor the feet of `others` (the other players), nor the placer (nothing takes a station
 ## away again: in a notch between two houses he would stay for good).
+## playtest (craft-2): the footprint is place_rect_from (aimed east or west of the feet a wide one runs away from them); a blocking one over
+## no one's feet but the placer's own is WHY_SELF; the start village's ground is WHY_VILLAGE. place_refusal says the same without a stack
+## (the build ghost's dry run).
 static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: Vector2i,
 		bodies: Array[Vector2] = [], reserved_extra: Array[Vector2] = [], others: Array[Vector2] = []) -> Outcome:
 	if slot < 0 or slot >= inv.hotbar_size:
@@ -489,39 +525,54 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 	var value: int = placeable_in(inv, slot)
 	if value == WorldData.PLACEABLE_NONE:
 		return Outcome.refused(WHY_NOT_PLACEABLE)
+	var why: String = place_refusal(data, feet, value, c, bodies, reserved_extra, others)
+	if not why.is_empty():
+		return Outcome.refused(why)
+	var rect: Rect2i = place_rect_from(value, c, feet)
+	var o: Outcome = Outcome.new()
+	o.item = stack.id
+	o.count = 1
+	inv.remove(slot, 1)
+	for y3: int in range(rect.position.y, rect.end.y):
+		for x3: int in range(rect.position.x, rect.end.x):
+			o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x3, y3), value))
+	return o
+
+
+## playtest (craft-2): why placeable `value` may not go down on target tile `c` for a player with feet `feet` ("" = it may): place's rules
+## (see place) without taking anything from an inventory, for place itself and the build ghost (Main._show_build_ghost).
+static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2i, bodies: Array[Vector2] = [],
+		reserved_extra: Array[Vector2] = [], others: Array[Vector2] = []) -> String:
 	if not data.in_bounds(c):
-		return Outcome.refused(WHY_OUTSIDE)
+		return WHY_OUTSIDE
 	if not in_reach(feet, c):
-		return Outcome.refused(WHY_REACH)
-	var rect: Rect2i = place_rect(value, c)
+		return WHY_REACH
+	var rect: Rect2i = place_rect_from(value, c, feet)
 	for y: int in range(rect.position.y, rect.end.y):
 		for x: int in range(rect.position.x, rect.end.x):
 			if not data.in_bounds(Vector2i(x, y)):
-				return Outcome.refused(WHY_OUTSIDE)
+				return WHY_OUTSIDE
 	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.place_ok(data, rect):
-		return Outcome.refused(Storage.WHY_LIGHT)  # M7a: the shared storage stands in the altar's light or the start village
-	for y: int in range(rect.position.y, rect.end.y):
-		for x: int in range(rect.position.x, rect.end.x):
-			var t: Vector2i = Vector2i(x, y)
-			# M7b: an open door is still a wall (and its face tile its doorway): nothing goes on them.
-			if Walls.blocks(data, t) or Walls.is_wall(data, t) or Walls.is_face(data, t) \
-					or data.get_value(WorldData.Layer.PLACEABLE, t) != WorldData.PLACEABLE_NONE \
-					or data.get_value(WorldData.Layer.VEGETATION, t) != 0 \
-					or (rect.size != Vector2i.ONE and not data.drops_at(t).is_empty()) \
-					or data.blockers.has(t):  # M12c-fix (review): nor on a standing pillar's tile
-				return Outcome.refused(WHY_NOT_OPEN)
+		return Storage.WHY_LIGHT  # M7a: the shared storage stands in the altar's light or the start village
+	for y1: int in range(rect.position.y, rect.end.y):
+		for x1: int in range(rect.position.x, rect.end.x):
+			var tile_why: String = tile_refusal(data, Vector2i(x1, y1), rect.size != Vector2i.ONE)
+			if not tile_why.is_empty():
+				return tile_why
 	if WorldData.placeable_blocks(value):
 		var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
-		var all: Array[Vector2] = [feet]
-		all.append_array(bodies)
+		var all: Array[Vector2] = bodies.duplicate()
+		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)
 		for b: Vector2 in all:
 			if px.intersects(Movement.feet_box(b)):
-				return Outcome.refused(WHY_BODY)
+				return WHY_BODY
+		if px.intersects(Movement.feet_box(feet)):
+			return WHY_SELF  # playtest (craft-2): only the placer's own feet: a step back does it
 		var spots: Array[Vector2] = reserved_feet(data)
 		spots.append_array(reserved_extra)
 		for r: Vector2 in spots:
 			if px.intersects(Movement.feet_box(r)):
-				return Outcome.refused(WHY_RESERVED)
+				return WHY_RESERVED
 		# M7b: nor wall a spot where players appear in (Building.seals, PROVISIONAL Config.BUILD_SEAL_REACH_TILES). M7-fix:
 		# nor another player (`others`: their feet, as Building.refusal; PROVISIONAL README "M7-fix 다른 사람 가두기").
 		var cells: Array[Vector2i] = []
@@ -532,19 +583,12 @@ static func place(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 		walkers.append_array(others)
 		walkers.append(feet)
 		if Building.seals(data, cells, walkers):
-			return Outcome.refused(Building.WHY_SEALS)
+			return Building.WHY_SEALS
 		for y2: int in range(rect.position.y - 1, rect.end.y + 1):
 			for x2: int in range(rect.position.x - 1, rect.end.x + 1):
 				if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x2, y2)) == value:
-					return Outcome.refused(WHY_TOO_CLOSE)
-	var o: Outcome = Outcome.new()
-	o.item = stack.id
-	o.count = 1
-	inv.remove(slot, 1)
-	for y3: int in range(rect.position.y, rect.end.y):
-		for x3: int in range(rect.position.x, rect.end.x):
-			o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x3, y3), value))
-	return o
+					return WHY_TOO_CLOSE
+	return ""
 
 
 ## Debug give: `count` of item `index` (GIVE_KIT = the debug kit) at `grade` (-1 = default).

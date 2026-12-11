@@ -35,6 +35,7 @@ func run() -> Array[String]:
 	_check_marks()
 	await _check_main()
 	await _check_after_host_lost()
+	await _check_action_at_host_lost()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -760,7 +761,19 @@ func _check_after_host_lost() -> void:
 	p.respawn_due.disconnect(main._on_respawn_due.bind(p))
 	p.hurt.disconnect(main._on_hurt.bind(p))
 	check_eq(p.herd_here(), mirror, "the session's mirror herd")
+	# Audit 1211 #50: the session's near-cursor party (SessionHost.players_with: the members on the player's map by NetMember.map_id, which
+	# nothing moves once offline) left on the player: offline it finds nobody on another map, so a heal on herself is refused there.
+	var lost_map: int = p.data.map_id
+	p.party_provider = func() -> Array[Player]:
+		var on_map: Array[Player] = []
+		if p.data.map_id == lost_map:
+			on_map.append(p)
+		return on_map
 	main._go_offline_combat()
+	check(p.party().size() == 1 and p.party()[0] == p, "offline: the near-cursor party is this machine's (%d)" % p.party().size())
+	if check(main.travel(Config.MAP_DUNGEON), "offline: down the stairs"):
+		check(p.party().size() == 1 and p.party()[0] == p, "offline: on another map than the host was lost on, still herself (%d)" % p.party().size())
+		main.travel(Config.MAP_SURFACE)
 	var herd: Creatures = main.arenas[Config.MAP_SURFACE].herd
 	check_eq(p.herd_here(), herd, "offline: the snare is on the world's herd")
 	check(p.capture_refused.is_connected(main._on_capture_refused), "offline: a refusal shows")
@@ -793,6 +806,33 @@ func _check_after_host_lost() -> void:
 		main.step_creatures()
 	check_eq(herd.by_id(fox.id), null, "offline: it took the fox")
 	check(main.world_collection().has(&"take_lamp_fox"), "offline: the entry")
+
+
+## Audit 12-11 #82: the action a client's player is in when the host goes ends there (a client keeps only its action, tick and cell:
+## SessionClient.tick; its aim, target and skill data were never filled), so nothing of it lands offline at the map's corner, nothing is spent.
+func _check_action_at_host_lost() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	main.spawn("archer")
+	var p: Player = main.player
+	p.local_input = false
+	p.died.disconnect(main._on_died.bind(p))
+	p.respawn_due.disconnect(main._on_respawn_due.bind(p))
+	p.hurt.disconnect(main._on_hurt.bind(p))
+	# A predicted bow shot under way, as a session left it: the action and its tick, no aim.
+	p.action_anim = RigData.Anim.BOW
+	p.action_tick = 2
+	var a: Arena = main.arenas[Config.MAP_SURFACE]
+	var shots: int = a.shots.size()
+	main._go_offline_combat()
+	check(p.action_anim < 0 and p.action_tick == 0, "the host gone: the action under way ends (%d at %d)" % [p.action_anim, p.action_tick])
+	for t: int in PlayerSim.action_ticks(RigData.Anim.BOW) + 4:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, p.sim_position, false, false, false, TICK)
+		main.step_combat(TICK)
+	check_eq(a.shots.size(), shots, "and no arrow flies from it")
 
 
 func _check_main() -> void:
