@@ -162,7 +162,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
 - 월드 파일 형식 2(2-3): 지상 시계(`TIME`)와 이단의 종류·정예가 붙었다. 형식 1(그 전) 파일도 읽는다(아침, 모두 knife)
 - 월드 파일 형식 3(2-3): 오염 확산(`SPRD`: 확산 시계, 원천마다 구역·사당 체력·난수 상태)이 붙었다. 형식 1·2 파일도 읽는다(원천은 새로, 아직 번진 것 없음, 사당은 열 때 놓음). 세션 호스트도 이어서 번지게 하고 쓴다(2-4a)
-- 월드 파일 형식 4(2-3 R75, 혼자 판만): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 1~3 파일도 읽고, 혼자 판이 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
+- 월드 파일 형식 4(2-3 R75): 던전 2(`MAP2`·`ARN2`·`FRM2`·`FOR2`)가 붙었다. 형식 5(2-3 R77)는 성자(`BOS2`). 형식 1~4 파일도 읽고, 던전 2를 시드에서 만들고 둘째 입구를 놓는다(`SurfaceGen.entrance2_spot`). 세션 호스트도 던전 2와 성자를 돌리고 쓴다(2-4b·2-4c). 타락 3종의 숫자는 `HERETIC_KINDS`, 맵 숫자는 `DUNGEON2_*`
 - 설정(2-2): 같은 폴더의 `settings.cfg`(볼륨, 바꾼 키, 메뉴로 최근에 들어간 주소 넷). 메뉴로 시작할 때만 읽는다. 인자로 켠 게임(테스트, 봇, 세션)은 프로젝트 기본 키와 최대 볼륨
 - 몸 색(2-2): 캐릭터 파일의 `"colors"`(`actors/body_colors.gd` 프리셋). 세션에서는 들어올 때 한 번 보내고(`_rpc_style`, v18) 모두의 화면에 각자 색으로 보인다(2-4a)
 

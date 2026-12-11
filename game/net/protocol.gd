@@ -238,8 +238,8 @@ extends RefCounted
 ## World message, 2-4a (v18): the "boss defeated" byte is a bit set (bit 0 the leader, bit 1 the saint), then u32 host tick, u32 the surface's
 ##               clock at that tick (DayClock.ticks; bit 31 = it stands still, --time): WORLD_SIZE 16 B. Also sent at each phase change; the client
 ##               runs the clock on from there with the host's ticks.
-## Boss, 2-4c (v20): the boss block and the boss events are read on both dungeons (BossSim.who_on: the leader's map 1, the saint's map 2; still
-##               refused on the surface). The block's 2-bit attack and BOSS_ATTACK's are the attack's place in its map's boss's list + 1
+## Boss, 2-4c (v20): the boss block and the boss events are read on both dungeons (BossSim.who_on: the leader's map 1, the saint's map 2; all
+##               refused on the surface, BOLT and BOLT_END on map 2 too: the saint has no volley). The block's 2-bit attack and BOSS_ATTACK's are the attack's place in its map's boss's list + 1
 ##               (BossSim.attacks_of: cleave, volley, burn on map 1, scatter, cross, slam on map 2; the leader's bytes are v19's: there the place is
 ##               the BossSim.Attack value); decoded they are BossSim.Attack values again. The block's info bit 7 (refused before) = the saint's last
 ##               blow was halved by a pool (BossSim.ward_ticks > 0, alive only; refused on map 1 and on a dead boss). Its max HP's bound is its own
@@ -2884,9 +2884,14 @@ static func _put_boss_event(out: PackedByteArray, e: ShotEvent, map: int) -> voi
 
 ## M12c: the boss event at `at` on map `map` into `e` (its kind set): false when it is out of range (an attack 0 or a volley without bolts or
 ## another attack with some, a stop naming nothing, a bolt's why, a circle of radius or telegraph 0, a pillar past PILLARS_MAX, hits past the
-## broken state's, dust past the telegraph, rubble that is not broken, players hit without a landing, a NaN; 2-4c: an attack on a map without a
-## boss, a cross's count that is neither BOSS_CROSS_PLUS nor BOSS_CROSS_X or a count on the scatter or the slam, a RISE off the second dungeon).
+## broken state's, dust past the telegraph, rubble that is not broken, players hit without a landing, a NaN; 2-4c: any on a map without a boss,
+## a bolt or its end where that map's boss has no volley (the saint), a cross's count that is neither BOSS_CROSS_PLUS nor BOSS_CROSS_X or a count
+## on the scatter or the slam, a RISE off the second dungeon).
 static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: int) -> bool:
+	var who: StringName = BossSim.who_on(map)
+	if who.is_empty():
+		return false  # 2-4c: the surface has no boss
+	var volleys: bool = BossSim.attacks_of(who).has(BossSim.Attack.VOLLEY)
 	match e.kind:
 		ShotEvent.Kind.BOSS_ATTACK:
 			e.tick = bytes.decode_u32(at + 1)
@@ -2898,7 +2903,7 @@ static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: 
 			e.angle = wire_angle(bytes.decode_u16(at + 14))
 			e.base = wire_angle(bytes.decode_u16(at + 16))
 			var count_ok: bool = (e.count > 0) == (e.sub == BossSim.Attack.VOLLEY)
-			if BossSim.who_on(map) == BossSim.SAINT:
+			if who == BossSim.SAINT:
 				count_ok = e.count == 0 if e.sub != BossSim.Attack.CROSS else (e.count == BOSS_CROSS_PLUS or e.count == BOSS_CROSS_X)
 			return e.sub != BossSim.Attack.NONE and count_ok and is_finite(e.pos.x) and is_finite(e.pos.y)
 		ShotEvent.Kind.BOSS_STOP:
@@ -2910,13 +2915,13 @@ static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: 
 			e.tick = bytes.decode_u32(at + 5)
 			e.pos = Vector2(bytes.decode_float(at + 9), bytes.decode_float(at + 13))
 			e.angle = wire_angle(bytes.decode_u16(at + 17))
-			return is_finite(e.pos.x) and is_finite(e.pos.y)
+			return volleys and is_finite(e.pos.x) and is_finite(e.pos.y)
 		ShotEvent.Kind.BOLT_END:
 			e.id = bytes.decode_u32(at + 1)
 			e.tick = bytes.decode_u32(at + 5)
 			e.pos = Vector2(bytes.decode_float(at + 9), bytes.decode_float(at + 13))
 			e.why = bytes.decode_u8(at + 17)
-			return e.why < BOLT_STOPS.size() and is_finite(e.pos.x) and is_finite(e.pos.y)
+			return volleys and e.why < BOLT_STOPS.size() and is_finite(e.pos.x) and is_finite(e.pos.y)
 		ShotEvent.Kind.CIRCLE:
 			e.id = bytes.decode_u32(at + 1)
 			e.tick = bytes.decode_u32(at + 5)
@@ -2940,7 +2945,7 @@ static func _get_boss_event(bytes: PackedByteArray, at: int, e: ShotEvent, map: 
 		ShotEvent.Kind.RISE:
 			e.tick = bytes.decode_u32(at + 1)
 			e.pos = Vector2(bytes.decode_float(at + 5), bytes.decode_float(at + 9))
-			return map == Config.MAP_DUNGEON2 and is_finite(e.pos.x) and is_finite(e.pos.y)
+			return who == BossSim.SAINT and is_finite(e.pos.x) and is_finite(e.pos.y)
 	return false
 
 

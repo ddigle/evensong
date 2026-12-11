@@ -9,7 +9,8 @@ extends "res://tests/test_net_combat.gd"
 ##   - the client (a host's saint over a SaintWire to a NetCombat): what a player alone sees and hears of it is what a client sees and hears, tick
 ##     by tick (the scatter's circles and their pools, the + and x beams measured again while a pillar falls, the slam, the landings, the
 ##     rising roots, the ring of a halved blow, the sounds, ids that only go up), the call over a lossy link, a wipe and a death that clear it all;
-##     on the rig, a joiner arriving in mid-cross draws the host's four beams, and a client's prediction stops at a pillar from its first tick;
+##     on the rig, a joiner arriving in mid-cross draws the host's four beams, one arriving just after a scatter landed its landings' flashes,
+##     and a client's prediction stops at a pillar from its first tick;
 ##     a client in silver armour swings on through the pulses of the saint's pool, cut only by its slams (2-4b's no-flinch test once more);
 ##     the call and a wipe through the host's own sends (two wake it, its HP theirs; the risings, those it called and its pools on the client;
 ##     both down: it walks home and resets, and the client has none of it left, its mirror asleep and whole, a broken pillar standing again)
@@ -34,6 +35,7 @@ func run() -> Array[String]:
 	_check_same_as_alone()
 	_check_call_under_loss()
 	_check_joiner_mid_cross()
+	_check_joiner_after_landing()
 	_check_pillar_from_first_tick()
 	_check_no_flinch_in_fight()
 	_check_call_and_wipe_on_rig()
@@ -162,6 +164,31 @@ static func _shots(map: int, e: NetProtocol.ShotEvent) -> PackedByteArray:
 	return NetProtocol.encode_shots(map, [e] as Array[NetProtocol.ShotEvent])
 
 
+## A boss event of kind `kind` (BOSS_STOP, BOLT, BOLT_END, CIRCLE or PILLAR) with every field in range.
+static func _boss_event(kind: int) -> NetProtocol.ShotEvent:
+	var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+	e.kind = kind
+	e.tick = 123456
+	e.id = 77
+	e.pos = Vector2(400.5, 300.75)
+	match kind:
+		EV.BOSS_STOP:
+			e.pos = Vector2.ZERO
+			e.flags = NetProtocol.BOSS_STOP_ATTACK
+		EV.BOLT:
+			e.angle = NetProtocol.wire_angle(NetProtocol.angle_code(3.0))
+		EV.BOLT_END:
+			e.why = 1
+		EV.CIRCLE:
+			e.radius = 18.0
+			e.ticks = 54
+		EV.PILLAR:
+			e.pos = Vector2.ZERO
+			e.id = 1
+			e.falling = -1
+	return e
+
+
 func _check_event_codec() -> void:
 	var map2: int = Config.MAP_DUNGEON2
 	var forms: Array[NetProtocol.ShotEvent] = [_attack_event(SCATTER, 0), _attack_event(CROSS, NetProtocol.BOSS_CROSS_PLUS),
@@ -202,6 +229,14 @@ func _check_event_codec() -> void:
 		check(not NetProtocol.decode_shots(rb.slice(0, n)).ok, "RISE cut at %d is refused" % n)
 	check(not NetProtocol.decode_shots(_shots(Config.MAP_DUNGEON, rise)).ok, "RISE on the leader's map is refused")
 	check(not NetProtocol.decode_shots(_shots(Config.MAP_SURFACE, rise)).ok, "RISE on the surface is refused")
+	# The fight's other events only on a map whose boss has them: none on the surface, no bolts on map 2 (the saint has no volley).
+	for kind: int in [EV.BOSS_STOP, EV.BOLT, EV.BOLT_END, EV.CIRCLE, EV.PILLAR]:
+		var be: NetProtocol.ShotEvent = _boss_event(kind)
+		var kind_name: String = EV.keys()[kind]
+		var bolt: bool = kind == EV.BOLT or kind == EV.BOLT_END
+		check(NetProtocol.decode_shots(_shots(Config.MAP_DUNGEON, be)).ok, "%s on the leader's map decodes" % kind_name)
+		check(not NetProtocol.decode_shots(_shots(Config.MAP_SURFACE, be)).ok, "%s on the surface is refused" % kind_name)
+		check(NetProtocol.decode_shots(_shots(map2, be)).ok != bolt, "%s on map 2 %s" % [kind_name, "is refused" if bolt else "decodes"])
 	for v: float in [NAN, INF]:
 		var r2: PackedByteArray = rb.duplicate()
 		r2.encode_float(2 + 9, v)
@@ -797,6 +832,61 @@ func _check_joiner_mid_cross() -> void:
 	check(nb != null and nb.attack_ticks.has("cross") and nb.attack_ticks["cross"].has(start), "its map entry brought the cross under way (started at %d)" % start)
 	check(nb != null and _n(nb.crosses_seen, "plus") >= 1 and _n(nb.crosses_seen, "x") >= 1, "a + and an x (%s)" % (str(nb.crosses_seen) if nb != null else "none"))
 	_free_rig(r)
+
+
+## A player arriving just after the scatter landed (its pools new, the landings' flashes still showing) draws what the host shows, the flashes
+## too, every tick until they are out: the map entry sends each landed circle again while its flash lasts (BossFight.snapshot_events) and the
+## client derives the flash from it as from a circle it saw land.
+func _check_joiner_after_landing() -> void:
+	rig_dungeon2 = true
+	var r: Rig = _rig(PALADIN)
+	var f: BossFight = saint_here(r)
+	if not check(f != null and f.sim != null and f.saint(), "the host's second dungeon has the saint (a joiner after a landing)"):
+		_free_rig(r)
+		return
+	r.host.move_to_map(r.s.local, Config.MAP_DUNGEON2)
+	r.s.local.player.teleport(Arena.spawn_feet(f.room.home_tile + Vector2i(0, 2)))
+	f.test_attack = SCATTER
+	var ps: Array[Player] = [r.s.local.player]
+	var t: int = 0
+	while t < 900 and not (_lands(f) > 0 and f.circles.is_empty()):
+		_whole(ps)
+		_tick(r)
+		t += 1
+	if not check(t < 900, "the saint's scatter landed for the host (%d ticks)" % t):
+		_free_rig(r)
+		return
+	var c: Client = _join(r, 305, ARCHER)
+	ps.append(hm(r, c).player)
+	var down: bool = _down2(r, c, Arena.spawn_feet(f.room.home_tile + Vector2i(-2, 3)))
+	var ha: Arena = r.host.arenas[Config.MAP_DUNGEON2]
+	check(down and _lands(f) > 0 and f.circles.is_empty(), "the archer arrived after the landing, its flashes still showing (%d)" % _lands(f))
+	var off: int = 0
+	var lands: int = 0
+	var first: String = ""
+	for i: int in BossFight.FLASH_TICKS + 12:
+		_whole(ps)
+		_tick(r)
+		var m: BossFight = _mirror2(r, c)
+		var host_sees: String = " | ".join(SaintWire.warnings(f, ha))
+		var mine: String = " | ".join(SaintWire.warnings(m, c.s.client.combat.arena)) if m != null else "none"
+		lands += _lands(f)
+		if host_sees != mine:
+			off += 1
+			if first.is_empty():
+				first = "tick %d: host [%s] client [%s]" % [r.s.tick, host_sees, mine]
+	check(lands > 0 and off == 0, "the joiner drew the host's landings, pools and all every tick (%d flashes compared; %s)" % [lands,
+		first if not first.is_empty() else "same"])
+	_free_rig(r)
+
+
+## The landing flashes fight `f` shows now.
+static func _lands(f: BossFight) -> int:
+	var n: int = 0
+	for fl: BossFight.Flash in f.flashes:
+		if fl.what == &"land":
+			n += 1
+	return n
 
 
 ## A client's prediction stops at the saint's standing pillars from its first tick on the second dungeon (its mirror, made at the map entry from

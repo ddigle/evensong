@@ -177,6 +177,9 @@ class Flash:
 	var pos: Vector2 = Vector2.ZERO
 	var radius: float = 0.0
 	var age: int = 0
+	## 2-4c: the scatter circle whose landing this is (_leave_pool). The map entry sends it again while this shows (snapshot_events), so
+	## an entering client derives this flash as from a circle it saw land.
+	var circle: Circle = null
 
 
 ## Where a pillar's debris landed (display only: the dust settling, combat/boss_fight_view.gd).
@@ -513,7 +516,7 @@ func pillar_event(i: int, flags: int = 0) -> NetProtocol.ShotEvent:
 
 
 ## M12c: what a player arriving on this map needs to draw the fight as it is (a late joiner, a map entry): the attack under way, the
-## bolts in the air, the circles waiting or burning, every pillar's state.
+## bolts in the air, the circles waiting or burning (2-4c: and the scatter's landed ones whose flash still shows), every pillar's state.
 func snapshot_events() -> Array[NetProtocol.ShotEvent]:
 	var out: Array[NetProtocol.ShotEvent] = []
 	if sim == null:
@@ -525,6 +528,9 @@ func snapshot_events() -> Array[NetProtocol.ShotEvent]:
 			out.append(bolt_event(bolt))
 	for c: Circle in circles:
 		out.append(circle_event(c))
+	for fl: Flash in flashes:
+		if fl.circle != null:
+			out.append(circle_event(fl.circle))  # 2-4c: landed, its flash still showing
 	for i: int in pillars.size():
 		out.append(pillar_event(i))
 	return out
@@ -1678,6 +1684,8 @@ func _step_circles(players: Array[Player]) -> void:
 func _leave_pool(c: Circle) -> void:
 	var a: int = BossSim.Attack.SCATTER
 	_flash(&"land", c.pos, c.radius)
+	var landed: Flash = flashes[flashes.size() - 1]
+	landed.circle = c  # 2-4c: for a player entering the map while it shows
 	if arena().add_pool(c.pos, c.radius, BossSim.attack_int(a, "pool_ticks"), BossSim.attack_int(a, "pool_interval"),
 			BossSim.attack_int(a, "pool_damage"), true):
 		count("pools")
