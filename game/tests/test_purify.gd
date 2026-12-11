@@ -382,6 +382,48 @@ func _check_spawn_tiles_in_place() -> void:
 	data.altar_rect = altar
 	a.sync_world()
 	check_eq(a.spawn_cells, Arena.surface_spawn_cells(data, SafeZone.for_world(data)), "and at the end, the rule worked out from scratch")
+	_check_spread_on_other_terrain()
+
+
+## Audit 1211 review: spawn tiles a spread grew on another terrain than they were built on (Arena.spread_added) are no longer the full
+## rebuild's. A tree grown on tile `t`, a spread landing beside it (the tree keeps `t` out), the tree gone again before the next sync (a
+## purification): the list is built again (`t` in it, as the full rebuild has it), not followed in place from the one that missed `t`.
+func _check_spread_on_other_terrain() -> void:
+	var data: WorldData = world()
+	var a: Arena = Arena.new()
+	a.setup(data, Config.DEFAULT_SEED)
+	var full: Arena = Arena.new()
+	full.setup(data, Config.DEFAULT_SEED)
+	full.set("resync_in_place", false)
+	var reach: int = Config.HERETIC_SPAWN_ASH_REACH_TILES
+	var t: Vector2i = Walls.NO_CELL
+	for y: int in range(4, data.size.y - 4):
+		for x: int in range(4, data.size.x - 4):
+			var c: Vector2i = Vector2i(x, y)
+			var feet: Vector2 = Arena.spawn_feet(c)
+			if t == Walls.NO_CELL and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE \
+					and not Arena.corrupted_within(data, c, reach + 1) and Arena.terrain_can_stand(data, feet) \
+					and Combat.box_outside_light(data, a.safe, feet):
+				t = c
+	var far: Array[Vector2i] = []
+	var layer: PackedByteArray = data.layers[WorldData.Layer.CORRUPTION]
+	for i: int in layer.size():
+		var c2: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
+		if layer[i] != 0 and far.size() < 2 and Vector2(c2 - t).length() > 4 * reach + 4:
+			far.append(c2)
+	var spread: Vector2i = t + Vector2i(1, 0)
+	apply(data, [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_TREE)] as Array[EditLog.WorldEdit])
+	apply(data, [EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, spread, 1)] as Array[EditLog.WorldEdit])
+	a.spread_added([spread] as Array[Vector2i])
+	full.spread_added([spread] as Array[Vector2i])
+	var kept_out: bool = not a.spawn_cells.has(t) and not full.spawn_cells.has(t) and a.spawn_cells.has(spread)
+	apply(data, [EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_NONE)] as Array[EditLog.WorldEdit])
+	apply(data, Purify.edits_for(data, far))
+	a.sync_world()
+	full.sync_world()
+	check(t != Walls.NO_CELL and far.size() == 2 and kept_out and full.spawn_cells.has(t) and a.spawn_cells == full.spawn_cells,
+		"a spread beside a tree on %s, the tree gone before the next sync: %s in the spawn tiles again (%s), as the full rebuild's (%s)" % [t, t,
+		a.spawn_cells.has(t), a.spawn_cells == full.spawn_cells])
 
 
 func _check_spawn_tiles() -> void:
