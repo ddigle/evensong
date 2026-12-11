@@ -30,7 +30,8 @@ extends "res://tests/base_test.gd"
 ##         chunks: the edits made meanwhile follow its welcome and its world equals the host's. M2b:
 ##         some of those edits are drops the host puts down while the joiner streams. Both clients then walk: the
 ##         joiner's prediction is compared, and the first client draws it smoothly although the host lost ticks.
-##   cave  (M3b) host (miner) + c1 (cleric) + a late c2 (herbalist), seed 1. The host goes down the
+##   cave  (M3b, run by tests/test_net_cave.gd since 2-4b: this file stays inside the runner's time limit per file) host (miner) + c1
+##         (cleric) + a late c2 (herbalist), seed 1. The host goes down the
 ##         entrance, places a torch and cracks the rock west of the arrival room (one 3x3 swing) while
 ##         c1 stays on the surface: c1 gets none of those edits and does not draw the host. c1 goes
 ##         down and gets the dungeon as it is (map snapshot: the cracks, the torch). Both mine: the host
@@ -64,7 +65,7 @@ extends "res://tests/base_test.gd"
 ## this editor build (e.g. build/evensong.console.exe, relative to game/), --net-full adds the
 ## 10-process cap test, --net-keep keeps the run folder (user://net_test/...) even when passing,
 ## --net-sessions=<a,b> runs only those sessions (pair, four, lag, stall, cave, full; fight, fight4 from
-## tests/test_net_fight.gd).
+## tests/test_net_fight.gd; cave from tests/test_net_cave.gd).
 
 const Runner := preload("res://tests/run_all.gd")
 
@@ -225,7 +226,7 @@ func run() -> Array[String]:
 		Time.get_ticks_msec()])
 	DirAccess.make_dir_recursive_absolute(_run_dir)
 	var t0: int = Time.get_ticks_msec()
-	# --net-sessions=cave,four runs only those (development); default: all but "full".
+	# --net-sessions=cave,four runs only those (development); default: all but "full" (and those of test_net_fight and test_net_cave).
 	var only_arg: String = args.get("net-sessions", "")
 	var only: PackedStringArray = only_arg.split(",", false)
 	if only.is_empty() or only.has("pair"):
@@ -236,8 +237,8 @@ func run() -> Array[String]:
 		await _session_lag()
 	if only.is_empty() or only.has("stall"):
 		await _session_stall()
-	if only.is_empty() or only.has("cave"):
-		await _session_cave()
+	if only.has("cave"):
+		await _session_cave()  # 2-4b: by default tests/test_net_cave.gd runs it (each file inside the time limit)
 	if args.has("net-full") or only.has("full"):
 		await _session_full()
 	if only.has("fight"):

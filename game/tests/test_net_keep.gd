@@ -15,9 +15,9 @@ extends "res://tests/test_net_session.gd"
 ##   hours (2-4a)  a world played alone (its hour, its spread with a hurt shrine, a priest and an elite crossbow) hosted for some seconds with a
 ##         client, written by the host, opened alone again: the hour and the spread went on both times, the shrine and the heretics are as they
 ##         were.
-##   mined (2-4b)  a world played alone with its second dungeon mined (a silver tile out), a root there and a hurt saint, hosted: a client goes
-##         down entrance 2 and mines the next silver tile out; the host writes the world (both tiles out, the root and the saint as they were),
-##         which is opened alone again.
+##   mined (2-4b, run by tests/test_net_mined.gd: each file stays inside the runner's time limit per file)  a world played alone with its
+##         second dungeon mined (a silver tile out), a root there and a hurt saint, hosted: a client goes down entrance 2 and mines the next
+##         silver tile out; the host writes the world (both tiles out, the root and the saint as they were), which is opened alone again.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=keep).
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -65,8 +65,8 @@ func run() -> Array[String]:
 		await _session_inflight()
 	if only.is_empty() or only.has("hours"):
 		await _session_hours()
-	if only.is_empty() or only.has("mined"):
-		await _session_mined()
+	if only.has("mined"):
+		await _session_mined()  # by default tests/test_net_mined.gd runs it
 	_check_logs()
 	note("keep sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
