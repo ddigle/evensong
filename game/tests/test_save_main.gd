@@ -314,6 +314,19 @@ func _check_autosave_and_key() -> void:
 	var c: CharacterSave.Result = CharacterSave.load_from(_character_file("clock"))
 	check(c.ok() and c.character.stacks.any(func(st: ItemStack) -> bool: return st != null and st.id == &"stone_a" and st.count == 3),
 		"and the character")
+	# playtest2 dungeon1-6: the progress and relic saves (a tick after a milestone's notes) say nothing, so the goal stays the newest line;
+	# F9 and the autosave still say it.
+	for why: String in ["progress", "relic"]:
+		m.hud._note_texts.clear()
+		m.hud._note_until.clear()
+		m.hud.note(NamesKo.BOSS_FELL)
+		check(m.save_now(why) and m.hud._note_texts == PackedStringArray([NamesKo.BOSS_FELL]), "a %s save: no note over the milestone's (%s)" % [
+			why, m.hud._note_texts])
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
+	check(m.save_now("key") and m.hud._note_texts == PackedStringArray(["저장했습니다"]), "F9's save says so")
+	m.hud._note_texts.clear()
+	m.hud._note_until.clear()
 	_quit(m)
 
 

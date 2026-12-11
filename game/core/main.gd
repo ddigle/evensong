@@ -4512,8 +4512,9 @@ func save_now(why: String) -> bool:
 	var ok: bool = _save_files(why, not world_name.is_empty() and net.role != NetSession.Role.CLIENT,
 		not character_name.is_empty() and _character_live)
 	_since_save = 0
-	if hud != null and why != "quit":
-		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
+	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest).
+	if hud != null and why != "quit" and not (ok and why in ["progress", "relic"]):
+		hud.note("저장했습니다" if ok else "저장하지 못했습니다")
 	return ok
 
 
