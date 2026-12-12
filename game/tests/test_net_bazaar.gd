@@ -89,7 +89,7 @@ func _session_bazaar() -> void:
 	check(_log_has(c2, "EVENSONG_DEATH bag said map=0 at=" + bag_at), "bazaar/c2: up again, it said where the bag lies")
 	var bag_line: String = _line_with(lines, "host edit drop+")
 	check(bag_line.contains(" money x50 "), "bazaar: the bag holds 50 of c2's 101 money (%s)" % bag_line)
-	check(_line_with(lines, "host pickup slot=%d item=money count=50" % s1).length() > 0,
+	check(_line_with(lines, "host pickup slot=%d item=money count=%d" % [s1, 50 + Config.START_TORCHES / 2]).length() > 0,  # R82: a start torch too
 		"bazaar: c1 picked the bag up: 50 money (%s)" % _line_with(lines, "host pickup slot="))
 	for inst: Instance in [host, c1, c2]:
 		var drops: Array = _map_of(inst.result, "0").get("drops", [])

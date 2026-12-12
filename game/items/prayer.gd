@@ -747,6 +747,16 @@ static func _find(players: Array[Player], id: int) -> Player:
 	return null
 
 
+## R82 (together-9): every player of `players` up in the circle (not down or dead, not carrying the altar, not meditating) has joined: nobody
+## left to wait for, so the gather ends early (Config.PRAYER_GATHER_EARLY).
+func all_joined(players: Array[Player]) -> bool:
+	for p: Player in players:
+		if p.vitals.alive() and p.data == data and not p.carrying_altar and p.prayer_role != Role.MEDITATING \
+				and not is_member(p.get_instance_id()) and in_circle(data, p.sim_position):
+			return false
+	return true
+
+
 ## One game tick after `players` (the players on the altar's map, the surface) have stepped. Returns this tick's events.
 func step(players: Array[Player]) -> Array[Event]:
 	events.clear()
@@ -769,7 +779,8 @@ func step(players: Array[Player]) -> Array[Event]:
 	_step_meditations(players)
 	if phase == Phase.GATHER:
 		phase_ticks += 1
-		if phase_ticks >= Config.PRAYER_GATHER_TICKS:
+		var early: bool = Config.PRAYER_GATHER_EARLY and members.size() >= Config.PRAYER_MIN_PARTICIPANTS and all_joined(players)
+		if phase_ticks >= Config.PRAYER_GATHER_TICKS or early:
 			if members.size() < Config.PRAYER_MIN_PARTICIPANTS:
 				_gathered_alone(players)
 			else:

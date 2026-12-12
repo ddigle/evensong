@@ -279,6 +279,7 @@ func _check_death_words(main: Main) -> void:
 		and said[0] == Main.bag_words(p.sim_position, Config.MAP_SURFACE, spot), "the respawn says where the bag is (%s)" % [said])
 	clear_notes(main)
 	p = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 6))
+	_no_torches(p)  # R82: the start torches would drop
 	p.take_hit(Config.PLAYER_HP_MAX * 2)
 	tick_player(main, p, Config.GIVE_UP_HOLD_TICKS, true)
 	check(p.vitals.life == Vitals.Life.DEAD and not main.hud.dead_bag, "nothing to drop: no bag line")
@@ -335,6 +336,14 @@ func _check_evening(main: Main) -> void:
 	clear_notes(main)
 
 
+## R82: takes the start torches (Main.give_start_torches) out of `p`'s inventory.
+static func _no_torches(p: Player) -> void:
+	for i: int in p.inventory.size():
+		var st: ItemStack = p.inventory.stack_at(i)
+		if st != null and st.id == &"torch":
+			p.inventory.remove(i, st.count)
+
+
 ## dungeon1-1: the first trip down without a torch says it is dark; once a map; not with a torch.
 func _check_dark(main: Main) -> void:
 	PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
@@ -345,6 +354,7 @@ func _check_dark(main: Main) -> void:
 	check(not shown(main).has(NamesKo.DARK_FIRST), "with torches: nothing")
 	main.travel(Config.MAP_SURFACE)
 	main.spawn("paladin")
+	_no_torches(main.player)  # R82: a new character's start torches
 	main.travel(Config.MAP_DUNGEON)
 	check(shown(main).has(NamesKo.DARK_FIRST), "without: it is dark, the merchant sells them")
 	clear_notes(main)

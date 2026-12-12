@@ -56,7 +56,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에서는 {cost}개가 듭니다."],
-	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
+	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. 제단 빛 밖에서도 1개로 세웁니다."],
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
@@ -79,11 +79,11 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"ingot_iron": ["장비와 창고 상자에 드는 철입니다.", "모루에서 철광석을 녹입니다."],
 	&"log": ["작업대와 널빤지를 만드는 나무입니다.", "도끼로 나무를 베어 얻습니다."],
 	&"planks": ["문, 창고, 장비에 두루 드는 나무판입니다.", "작업대에서 통나무를 켭니다."],
-	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다."],
-	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "바닥에 놓습니다. 누구나 씁니다. 상급은 {herbalist}만 만듭니다."],
-	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
-	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "바닥에 놓습니다. 누구나 씁니다."],
-	&"relic_bench": ["곁에서 {tab}: 성유물로 제단을 올립니다. 횃불도 만듭니다.", "바닥에 놓습니다. 누구나 씁니다."],
+	&"torch": ["바닥에 놓으면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. {demolish}: 다시 줍기"],
+	&"alchemy_table": ["곁에서 {tab}: 약초로 물약을 만듭니다.", "누구나 씁니다. 상급은 {herbalist}만 만듭니다. {demolish}: 다시 줍기"],
+	&"workbench": ["곁에서 {tab}: 널빤지, 벽, 바닥을 만듭니다. 재료를 얻으면 문, 모루도 만듭니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
+	&"anvil": ["곁에서 {tab}: 광석을 녹이고 장비를 만들고 고칩니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
+	&"relic_bench": ["곁에서 {tab}: 성유물로 제단을 올립니다. 횃불도 만듭니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 	&"storage_chest": ["모두가 함께 쓰는 {chest}칸 창고입니다.", "제단 빛 안에만 놓습니다. {f} 키로 엽니다."],
 	&"potion_healing": ["마시면 체력이 {heal} 찹니다.", "{herbalist}는 {skill_1} 키로 동료에게 던집니다."],
 	&"potion_buff": ["마시면 {buff_time} 동안 {speed}% 빨리 걷습니다.", "{herbalist}는 {skill_1} 키로 동료에게 던집니다."],
@@ -679,6 +679,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
 	Building.WHY_SELF_FACE: "벽·문 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
+	WorldItems.WHY_CHEST_HOLDS: "창고를 비워야 다시 주울 수 있습니다",  # R82 (start-11)
 	# Hunting and the snare.
 	Capture.WHY_NO_SNARE: "올가미가 없습니다", Capture.WHY_PREY: "흔한 짐승에게는 쓰지 않습니다 · 그냥 사냥하세요",
 	Capture.WHY_HEALTHY: "아직 기운이 넘칩니다 · 체력을 {cap}% 아래로", Capture.WHY_GONE: "생물이 달아났습니다",

@@ -143,6 +143,12 @@ static func in_light(data: WorldData, c: Vector2i, zone: SafeZone = null) -> boo
 		and z.is_in_safe_zone(p + Vector2(t, t))
 
 
+## The light rule of the fields (tilling, planting, withering): in_light, or (R82 p2-base-3, 사람이 정함: like the chest, Storage.place_ok)
+## the start village's garden soil wherever the altar went (Village.start_soil, Config.START_FIELD_ALWAYS_LIT).
+static func crop_light(data: WorldData, c: Vector2i, zone: SafeZone = null) -> bool:
+	return in_light(data, c, zone) or Config.START_FIELD_ALWAYS_LIT and Village.start_soil(data, c)
+
+
 ## Whether a corrupted tile (CORRUPTION layer) lies within Config.CROP_CORRUPTION_REACH_TILES of `c` (Chebyshev, `c`
 ## itself included).
 static func near_corruption(data: WorldData, c: Vector2i) -> bool:
@@ -159,7 +165,7 @@ static func near_corruption(data: WorldData, c: Vector2i) -> bool:
 ## Why a crop on tile `c` withers (○ §9.7 "빛 밖에 남은 밭이나 오염에 닿은 작물은 시든다"): "" = it grows, WHY_DARK = outside
 ## the light, WHY_ASH_NEAR = corruption within reach. The light comes first.
 static func withers_at(data: WorldData, c: Vector2i, zone: SafeZone = null) -> String:
-	if not in_light(data, c, zone):
+	if not crop_light(data, c, zone):
 		return WHY_DARK
 	if near_corruption(data, c):
 		return WHY_ASH_NEAR
@@ -254,7 +260,7 @@ static func till_refusal(data: WorldData, feet: Vector2, c: Vector2i) -> String:
 		return WorldItems.WHY_BLOCKED
 	if data.get_value(WorldData.Layer.VEGETATION, c) != 0:
 		return WHY_GROWING
-	if Config.TILL_ONLY_IN_LIGHT and not in_light(data, c):
+	if Config.TILL_ONLY_IN_LIGHT and not crop_light(data, c):
 		return WHY_DARK
 	if not data.can_set_terrain(c, Terrain.SOIL):
 		return WHY_ASH_NEAR

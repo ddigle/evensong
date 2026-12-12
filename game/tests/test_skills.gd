@@ -918,7 +918,8 @@ func _check_heal() -> void:
 	check(_last(why) == Skills.WHY_FULL_HP and cle.action_anim == -1, "the ally nearest the cursor is at full HP: refused")
 	ally.vitals.hp = 50
 	press(cle, Skills.Slot.IDENTITY, ally.sim_position + Vector2(0, 60))
-	check(_last(why) == Skills.WHY_NO_ALLY and cle.action_anim == -1, "nobody near the cursor: refused, nothing spent")
+	check(_last(why) == Skills.WHY_FULL_HP and cle.action_anim == -1,
+		"R82 (dungeon1-7): nobody near the cursor: the cleric itself, at full HP: refused, nothing spent")
 	var f: NetProtocol.InputFrame = press(cle, Skills.Slot.IDENTITY, ally.sim_position + Vector2(3, -10))
 	check(f.skill == Skills.HEAL and f.skill_target == ally.get_instance_id(), "key 1 near the ally: the heal goes to it")
 	check_eq(cle.action_anim, RigData.Anim.MAGIC, "the magic action")
@@ -960,8 +961,13 @@ func _check_heal() -> void:
 	cle.skills.start_cooldown(Skills.Slot.IDENTITY, 0)
 	ally.vitals.hp = 50
 	ally.teleport(cle.sim_position + Vector2(Skills.num_f(Skills.HEAL, "range_px") + 10.0, 0))
-	press(cle, Skills.Slot.IDENTITY, ally.sim_position)
-	check(_last(why) == Skills.WHY_NO_ALLY and cle.action_anim == -1, "the ally out of range: refused")
+	cle.vitals.hp = 60
+	var self_f: NetProtocol.InputFrame = press(cle, Skills.Slot.IDENTITY, ally.sim_position)
+	check(self_f.skill == Skills.HEAL and self_f.skill_target == cle.get_instance_id(),
+		"R82 (dungeon1-7): the ally out of range: the cleric heals itself")
+	for t5b: int in Skills.impact_tick(Skills.HEAL) + 60:
+		tick(cle)
+	cle.skills.start_cooldown(Skills.Slot.IDENTITY, 0)
 	# The ally goes down before the impact frame: it fizzles (nothing spent, no cooldown).
 	ally.teleport(cle.sim_position + Vector2(40, 0))
 	press(cle, Skills.Slot.IDENTITY, ally.sim_position)

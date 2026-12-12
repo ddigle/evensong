@@ -434,6 +434,8 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 	match r.id:
 		HEAL:
 			r.target = pick_with_hint(party, p, cursor, num_f(HEAL, "range_px"), hint)
+			if r.target == null and Config.HEAL_SELF_WHEN_NONE:
+				r.target = p  # R82 (dungeon1-7): nobody near the cursor, the cleric heals itself
 			if r.target == null:
 				r.why = WHY_NO_ALLY
 			elif r.target.vitals.hp >= Config.PLAYER_HP_MAX:

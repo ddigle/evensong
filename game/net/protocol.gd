@@ -313,7 +313,9 @@ extends RefCounted
 ## numbers and a version 20 peer on either side hears `refused: version`. No message changed.
 ## 22 (R81 decisions): the recipe table grew at its end (the alchemy table at the workbench: a version 21 peer would refuse that CRAFT
 ## index) and the host's rules changed (a death drops half rounded down, the altar's light heals, old drops are swept). No message changed.
-const VERSION: int = 22
+## 23 (R82 decisions): a joiner's sheet ends with its saved HP (one byte, 1..Config.PLAYER_HP_MAX), and the host's rules changed (F takes what lies
+## under the feet, a lone downed player's shorter wait, the prayer's longer gather that ends early, a self heal, the start torches).
+const VERSION: int = 23
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -781,6 +783,8 @@ class SheetMsg:
 	var armor: ItemStack = null
 	var seen: Array[StringName] = []
 	var name: String = ""
+	## R82 (p2-base-q2): the HP it was saved with.
+	var hp: int = Config.PLAYER_HP_MAX
 
 	## The class id ("" for an index out of range).
 	func class_id() -> String:
@@ -796,6 +800,7 @@ class SheetMsg:
 		c.selected = selected
 		c.armor = armor.copy() if armor != null else null
 		c.seen = seen.duplicate()
+		c.hp = hp
 		return c
 
 
@@ -1856,7 +1861,7 @@ static func read_seen(bytes: PackedByteArray, at: int) -> Array:
 static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> PackedByteArray:
 	var out: PackedByteArray = PackedByteArray()
 	out.resize(5)
-	out.encode_u16(0, version)
+	out.encode_u16(0, version)  # R82 (v23): the saved HP comes last, after the name
 	out.encode_u8(2, maxi(class_index(c.class_id), 0))
 	out.encode_u8(3, clampi(c.selected, 0, Config.HOTBAR_SLOTS - 1))
 	out.encode_u8(4, Config.INVENTORY_SLOTS)
@@ -1867,6 +1872,7 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 	var name: PackedByteArray = _ascii_bytes(c.name, Config.SAVE_NAME_MAX)
 	out.append(name.size())
 	out.append_array(name)
+	out.append(clampi(c.hp, 1, Config.PLAYER_HP_MAX))  # R82 (p2-base-q2)
 	return out
 
 
@@ -1939,6 +1945,14 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	m.name = raw.get_string_from_ascii()
 	if name_n > 0 and not SaveStore.name_refusal(m.name).is_empty():
 		m.why = "name '%s': %s" % [m.name, SaveStore.name_refusal(m.name)]
+		return m
+	if bytes.size() < at + 1:
+		m.why = "the HP is cut short"
+		return m
+	m.hp = bytes[at]  # R82 (p2-base-q2)
+	at += 1
+	if m.hp < 1 or m.hp > Config.PLAYER_HP_MAX:
+		m.why = "HP %d, not 1..%d" % [m.hp, Config.PLAYER_HP_MAX]
 		return m
 	if at != bytes.size():
 		m.why = "%d bytes left over" % (bytes.size() - at)

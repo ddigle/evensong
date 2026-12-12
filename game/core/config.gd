@@ -277,6 +277,14 @@ const FRIENDLY_FIRE: bool = false
 ## DOWN_TICKS down it dies. The down timer keeps running during a revive; letting go resets the revive.
 const DEATH_FRAME_TICKS: int = 6
 const DOWN_TICKS: int = 30 * 60
+## R82 (night-7, 사람이 정함 "혼자면 줄인다"; the 10 s is PROVISIONAL): with nobody up on its map to raise it, a downed player waits at most
+## this long (Vitals.hurry_alone: its down count jumps ahead, and runs on from there if someone comes).
+const DOWN_TICKS_ALONE: int = 10 * 60
+## R82 (dungeon1-9, 사람이 정함): torches in a new character's start kit (Main.give_start_torches), for the first dungeon's dark.
+const START_TORCHES: int = 3
+## R82 (dungeon1-7, 사람이 정함; ● R42 is the ally nearest the cursor): the cleric's heal with nobody near the cursor heals the cleric itself
+## (Skills.prepare), in place of "no ally near the cursor".
+const HEAL_SELF_WHEN_NONE: bool = true
 const REVIVE_TICKS: int = 5 * 60
 const REVIVE_TICKS_CLERIC: int = 0
 ## PROVISIONAL (not in docs): how near (feet to feet, px) a reviver stands, and the HP a revived player
@@ -504,6 +512,9 @@ const THROW_HEAL_REVIVES: bool = false
 ## used for the M1 soil patches (Farming.in_light); false = any grass tile of the surface (soil still never next to
 ## ash: no soil + ash tile art, WorldData.can_set_terrain).
 const TILL_ONLY_IN_LIGHT: bool = true
+## R82 (p2-base-3, 사람이 정함 "시작 밭은 마을 예외, 창고와 같은 결"): the start village's garden soil counts as lit for the fields (tilling,
+## planting, withering: Farming.crop_light) wherever the altar is.
+const START_FIELD_ALWAYS_LIT: bool = true
 ## PROVISIONAL (not in docs): a seed stack's size.
 const STACK_SEED: int = 99
 ## PROVISIONAL (not in docs; no merchant until M8: M8a's does not sell seeds, ● R11 lists none): picking a wild herb (a
@@ -720,6 +731,11 @@ const CHEST_ONLY_IN_LIGHT: bool = true
 ## the tile inside the safe zone, the field rule Farming.in_light) and outside it (and in the dungeon, which has no altar).
 const BUILD_COST_IN_LIGHT: int = 1
 const BUILD_COST_OUTSIDE_LIGHT: int = 2
+## R82 (p2-base-q3, 사람이 정함): a lantern post costs BUILD_COST_IN_LIGHT everywhere (it is made to light what lies outside the light).
+const LANTERN_COST_FLAT: bool = true
+## R82 (start-11, 사람이 정함; ○ gameplay-design §3.3 "우클릭 철거"): the right-click also puts a placed station, an empty storage chest or a floor
+## torch back into the inventory (WorldItems.take_back).
+const TAKE_BACK_PLACED: bool = true
 ## PROVISIONAL (○ §3.3 "우클릭 철거"; what it gives back is not in the docs): right-click takes any built piece down (anyone's:
 ## the docs track no owner) and gives this many of its piece back (M7b: a full inventory refused it; M7-fix: what does not
 ## fit lies at the feet as a drop, README "M7-fix 철거").
@@ -786,6 +802,11 @@ const TREE_CLEAR_ABOVE_TILES: int = 4
 const TREE_CLEAR_BELOW_TILES: int = 1
 const TREE_ENTRANCE_CLEARANCE_TILES: int = 3
 const TREE_SALT: int = 0x7EE5
+## R82 (start-2, 사람이 정함 "남쪽 문 밖 6칸 안 풀밭에 돌 2~3개"): a village world's start stones outside the south gate (SurfaceGen
+## _place_gate_stones: the kinds, how far from the gate, their own random stream). The axe takes any of the three.
+const GATE_STONES: Array[StringName] = [&"stone_a", &"stone_a", &"stone_b"]
+const GATE_STONE_REACH_TILES: int = 6
+const GATE_STONE_SALT: int = 0x5701E
 ## PROVISIONAL (○ game-concept §12 "○ 벌목 도구는 도끼"; numbers not in the docs): only the axe chops (any class: ● R37
 ## anyone; another tool aimed at a trunk does what it always did); a tree falls after TREE_CHOP_HITS swings that land
 ## (Config.AXE_IMPACT_FRAME of the axe action) and gives TREE_LOGS logs (what does not fit lies on the trunk tile as a
@@ -1120,9 +1141,11 @@ const PRAYER_CIRCLE_RADIUS_PX: float = 64.0
 ## it starts the prayer (a cleric with someone else in the circle), joins it (the gather), leaves it (a participant) or meditates.
 ## Held longer it is no tap (holding F still lifts the altar after ALTAR_PICKUP_HOLD_TICKS, M5b).
 const PRAYER_TAP_MAX_TICKS: int = 20
-## PROVISIONAL (○ R45; when joining is open is not in the docs, README "M10a 모이기"): after the cleric starts, the gather lasts this
-## long; joining is open only then (the turns begin after it; no one joins mid-way).
-const PRAYER_GATHER_TICKS: int = 3 * 60
+## PROVISIONAL (○ R45; when joining is open is not in the docs, README "M10a 모이기"; R82 together-9, 사람이 정함: 3 s -> 6 s): after the
+## cleric starts, the gather lasts this long; joining is open only then (the turns begin after it; no one joins mid-way).
+const PRAYER_GATHER_TICKS: int = 6 * 60
+## R82 (together-9, 사람이 정함): the gather ends at once when everyone up in the circle has joined (Prayer.all_joined), with enough of them.
+const PRAYER_GATHER_EARLY: bool = true
 ## PROVISIONAL (● R45 "차례 수는 인원과 상관없이 고정이다 (○ 9 = 등잔 9개)"): the turns of a prayer, one per lamp.
 const PRAYER_TURNS: int = 9
 ## PROVISIONAL (○ R45 "입력 시간 … 1.5초 안팎", the window an answer counts in) and the pause after it (not in the docs) before the next

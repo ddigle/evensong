@@ -668,8 +668,8 @@ func _check_main_keys() -> void:
 		return
 	check(main.hud.inventory == player.inventory, "HUD shows the local player's inventory")
 	check(player.controls, "the offline local player has controls")
-	check_eq(player.inventory.free_slots(), Config.INVENTORY_SLOTS - _given_slots() - 1,
-		"starts with the --give items and (M4a) the class weapon only")
+	check_eq(player.inventory.free_slots(), Config.INVENTORY_SLOTS - _given_slots() - 2,
+		"starts with the --give items, (M4a) the class weapon and (R82) the torches only")
 	check_eq(player.inventory.stack_at(Config.START_WEAPON_SLOT).id, Combat.class_weapon(player.class_id()),
 		"M4a: the class weapon in its hotbar slot")
 	check_eq(player.inventory.selected, Config.START_WEAPON_SLOT, "playtest start-1: and in hand")

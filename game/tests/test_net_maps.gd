@@ -537,6 +537,7 @@ func _check_wrong_map_requests() -> void:
 	var r: HostRig = _host_rig()
 	await await_frames(1)
 	var m: NetMember = _member(r, 100, "miner", Config.MAP_DUNGEON, EAST_STAND)
+	_no_start_torches(m.player)  # R82: these slots as before
 	m.player.inventory.add(&"pickaxe", 1)
 	m.player.inventory.add(&"torch", 2)
 	m.player.inventory.add(&"stone_a", 5)
@@ -557,6 +558,7 @@ func _check_wrong_map_requests() -> void:
 	# M3-fix: torch USEs take the request budget like a pick up: ten in one tick on one open tile, the
 	# first places it, the next three find it taken (not open floor), the rest are refused as rate.
 	var t: NetMember = _member(r, 101, "cleric", Config.MAP_DUNGEON, EAST_STAND + Vector2i(-2, 0))
+	_no_start_torches(t.player)  # R82: these slots as before
 	t.player.inventory.add(&"torch", 10)
 	var spot: Vector2i = EAST_STAND + Vector2i(-2, 1)
 	for i: int in 10:
@@ -752,6 +754,7 @@ func _check_map_flow() -> void:
 	var travel: NetProtocol.InputFrame = _op(NetProtocol.Op.TRAVEL, Config.MAP_SURFACE, entrance.position)
 	r.host.run_frame(r.s.local, travel)
 	check(r.s.local.map_id == Config.MAP_DUNGEON and not r.host.streams.has(1), "the host's own player went down (nothing to stream)")
+	_no_start_torches(hp)  # R82: these slots as before
 	hp.inventory.add(&"pickaxe", 1)
 	hp.inventory.add(&"torch", 3)
 	hp.inventory.add(&"stone_a", 4)
@@ -1021,3 +1024,11 @@ static func _num(d: Dictionary, key: String, fallback: float = -1.0) -> float:
 static func _due(queue: Array[Array]) -> int:
 	var t: int = queue[0][0]
 	return t
+
+
+## R82: takes the start torches (Main.give_start_torches) out of `p`'s inventory, so the slots below are as before.
+static func _no_start_torches(p: Player) -> void:
+	for i: int in p.inventory.size():
+		var st: ItemStack = p.inventory.stack_at(i)
+		if st != null and st.id == &"torch":
+			p.inventory.remove(i, st.count)

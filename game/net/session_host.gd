@@ -381,6 +381,7 @@ func on_opened() -> void:
 	_equip(s.local)
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
+		s.local.player.vitals.hp = s.character.hp  # R82 (p2-base-q2): the HP it left with
 		characters_in += 1
 	_ready_kit(s.local)
 	_setup_combat()
@@ -516,6 +517,7 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
+		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
 		characters_in += 1
 		character_names[slot] = sheet.name if not sheet.name.is_empty() else "unnamed"
 	else:
@@ -1426,6 +1428,8 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 		return
 	elif q.op == NetProtocol.Op.PICKUP and p.data != null and Building.door_cell(p.data, f.cell) != Walls.NO_CELL:
 		f.op = NetProtocol.Op.DOOR  # M7c: F on a door or its face opens or closes it (offline Main.pick_up's order)
+	if q.op == NetProtocol.Op.PICKUP and f.op == NetProtocol.Op.PICKUP and p.data != null:
+		f.cell = FKey.take_cell(p, f.cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (the host's pickup takes that tile)
 	if q.op == NetProtocol.Op.DROP and q.slot < 0:
 		f.slot = p.inventory.selected
 	if q.op == NetProtocol.Op.PRAY and p.data != null and p.data.altar_rect.has_area():
@@ -1519,6 +1523,8 @@ func tick(action: NetBot.Action, now: int) -> void:
 	for slot: int in s.slots():
 		s.members[slot].refill_ops()
 	_tick_skills()  # M9c: the skill clocks, before this tick's frames
+	for map: int in Config.MAP_NAMES.size():
+		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map, a shorter wait down
 	# Every player runs the same frame rule (run_frame): the facing follows the look or the direction
 	# (Movement.facing_for), requests are checked at the frame's position.
 	run_frame(s.local, _local_frame(action))
@@ -1729,6 +1735,7 @@ func settled() -> bool:
 ## (--test-start-hp=<class>:<hp>), its hits logged and counted.
 func _equip(m: NetMember) -> void:
 	Main.give_start_weapon(m.player, true)  # playtest start-1: in hand, as offline (the owner gets the selection with its inventory)
+	Main.give_start_torches(m.player)  # R82 (dungeon1-9), as offline
 	m.player.gear_on = true  # M7c: armour, its defence and its wear on knife hits, tier-1 damage and wear (the host's rules)
 	m.player.skills_on = true  # M9c: the skill kit, its clock on host time (_tick_skills)
 	m.player.skills_clock_external = true

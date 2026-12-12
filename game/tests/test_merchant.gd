@@ -842,7 +842,7 @@ func _check_main() -> void:
 	enter.pressed = true
 	enter.physical_keycode = KEY_ENTER
 	main._shop_input(enter)
-	check_eq(p.inventory.count_of(&"torch"), 1, "Enter buys it")
+	check_eq(p.inventory.count_of(&"torch"), 1 + Config.START_TORCHES, "Enter buys it (beside R82's start torches)")
 	# While open the player stands.
 	var before: Vector2 = p.sim_position
 	for t: int in 10:

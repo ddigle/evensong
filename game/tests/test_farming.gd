@@ -859,6 +859,10 @@ func _check_main() -> void:
 	var feet: Vector2 = feet_for(g)
 	p.teleport(feet)
 	var aim: Vector2 = Vector2(g * 16) + Vector2(8, 8)
+	for i: int in p.inventory.size():  # R82: the start torches out of the hotbar (the four below need its slots)
+		var tst: ItemStack = p.inventory.stack_at(i)
+		if tst != null and tst.id == &"torch":
+			p.inventory.remove(i, tst.count)
 	for id: StringName in [&"hoe", &"watering_can", &"seed_poison", &"seed_buff"]:
 		p.inventory.add(id, 3)
 	var slot_of: Dictionary[StringName, int] = {}
@@ -977,7 +981,8 @@ func _check_from_nothing() -> void:
 		var data: WorldData = main.world.data
 		p.local_input = false
 		main.arenas[Config.MAP_SURFACE].spawning = false
-		check(p.inventory.free_slots() == p.inventory.size() - 1 and p.inventory.stack_at(Config.START_WEAPON_SLOT) != null, "%s: starts with its weapon alone" % who)
+		check(p.inventory.free_slots() == p.inventory.size() - 2 and p.inventory.stack_at(Config.START_WEAPON_SLOT) != null
+			and p.inventory.count_of(&"torch") == Config.START_TORCHES, "%s: starts with its weapon and (R82) the torches alone" % who)
 		for i: int in 4:
 			_gather(main, Config.STONES)
 		_make(main, &"axe")
