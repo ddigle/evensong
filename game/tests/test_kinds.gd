@@ -598,10 +598,11 @@ func _check_elite_drops_at_cap() -> void:
 	_put_drop(d)  # another writer's drop, put down at once (Mining.strike in the same blow)
 	for e: EditLog.WorldEdit in a.step(none):
 		EditLog.apply_to_data(d, e)
-	check_eq(d.drops.size(), Config.MAX_DROPS, "cap: handed over by step(), the map holds its most and no more")
+	check_eq(d.drops.size(), Config.DROPS_SWEEP_AT, "cap: handed over by step() never past the most, then swept back (R81)")
 	check_eq(stat(a, "drops_lost"), 1, "cap: the elite's drop that no longer fit is lost, counted")
 	check(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d)) != null, "cap: the map's snapshot still decodes")
-	d.drops.erase(d.drops.keys()[0])
+	while d.drops.size() < Config.MAX_DROPS - 1:  # R81: full again after the sweep, one place left
+		_put_drop(d)
 	var second: HereticSim = a.spawn_heretic(C.feet(Vector2i(20, 5)), HereticSim.PRIEST, true)
 	a.hit_heretic(second, 999)
 	_put_drop(d)

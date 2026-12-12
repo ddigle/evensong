@@ -1470,13 +1470,8 @@ func _oldest_plain_drop() -> int:
 	for e: EditLog.WorldEdit in pending_edits:
 		if e.kind == EditLog.Kind.DROP_REMOVE:
 			taken[e.drop_id] = true
-	var best: int = -1
-	for drop: int in data.drops:
-		if taken.has(drop) or ItemDB.get_def(data.drops[drop].item).kind == ItemDB.Kind.RELIC:
-			continue
-		if best < 0 or drop < best:
-			best = drop
-	return best
+	var ids: Array[int] = WorldItems.oldest_plain_drops(data, 1, taken)  # R81: no drop in a death bag either
+	return ids[0] if not ids.is_empty() else -1
 
 
 ## The fire in the air and on the ground is gone (death, a reset, the map emptied).

@@ -311,7 +311,9 @@ extends RefCounted
 ## 21 (session notes): the room's names (the sign client -> host, new RPC `_rpc_sign`; the roster host -> clients, `_rpc_roster`) and where a
 ## client's death bag fell, to it (`_rpc_stash`). The new RPCs sort after `_rpc_refused`, so `_rpc_hello` (6) and `_rpc_refused` (13) keep their
 ## numbers and a version 20 peer on either side hears `refused: version`. No message changed.
-const VERSION: int = 21
+## 22 (R81 decisions): the recipe table grew at its end (the alchemy table at the workbench: a version 21 peer would refuse that CRAFT
+## index) and the host's rules changed (a death drops half rounded down, the altar's light heals, old drops are swept). No message changed.
+const VERSION: int = 22
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

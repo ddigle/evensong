@@ -76,7 +76,7 @@ func _session_brew() -> void:
 		return
 	var host: Instance = _launch(dir, "host", ["--host=%d" % port, "--net-start=1", "--net-expect=2", "--class=herbalist",
 		"--test-duplicate-classes",  # M13b: two herbalists on purpose (● R54 refuses them; the rule: tests/test_net_keep.gd)
-		"--test-allow-give", BREW_HOST_GIVE, "--bot=" + BREW_HOST, BREW_HERETIC, "--test-start-hp=herbalist:40"], 100)
+		"--test-allow-give", BREW_HOST_GIVE, "--bot=" + BREW_HOST, BREW_HERETIC, "--test-start-hp=herbalist:40", "--test-no-regen"], 100)
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "brew: host listens"):
 		await _reap()
 		return

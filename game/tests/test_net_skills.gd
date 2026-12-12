@@ -431,6 +431,7 @@ func _check_skill_requests() -> void:
 	am.player.inventory.select(WEAPON_SLOT)
 	cm.player.inventory.select(WEAPON_SLOT)
 	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	arena.regen_on = false  # R81: the heals here are counted in the altar's light
 	am.player.vitals.hp = 50  # wounded (the cleric's heal target)
 	check(am.player.skills_on and am.player.skills_clock_external and cm.player.skills_on and arena.threat_on,
 		"every member has the skill kit on the host's clock, every arena keeps threat")

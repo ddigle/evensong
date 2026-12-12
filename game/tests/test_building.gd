@@ -188,7 +188,7 @@ func _check_recipes() -> void:
 	check_eq(Crafting.index_of(&"torch"), 19, "the chain keeps 6-19")
 	check_eq(Crafting.index_of(&"repair_sickle_t1"), 25, "the repairs keep 20-25")
 	check_eq(Crafting.index_of(&"stone_wall"), 26, "the build pieces come after (26-30)")
-	check_eq(Crafting.recipe_count(), 51, "51 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2; the hoe and the can)")
+	check_eq(Crafting.recipe_count(), 52, "52 recipes (M11b: the snare, the rare armour and its repair after the 31; M12a: the altar upgrade; R79: 14 of silver and tier 2; the hoe and the can; R81: the alchemy table)")
 	# At a workbench with stones: the pieces; by hand: the workbench (logs), the axe (stones), the hoe and the watering can (both).
 	var inv: Inventory = inv_with([[&"stone_a", 20], [&"planks", 10], [&"log", 4]])
 	var shown: Array[StringName] = []

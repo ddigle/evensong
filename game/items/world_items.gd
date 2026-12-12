@@ -274,25 +274,30 @@ static func bag_cell(data: WorldData, feet: Vector2) -> Vector2i:
 
 ## M4a, the death penalty (● gameplay-design §2.6: "인벤토리의 재료·소모품 중 일부가 죽은 자리에 가방으로
 ## 떨어지고 되찾을 수 있다"; tools, i.e. every weapon and tool, stay): takes part of `inv`'s non-tool stacks
-## by `rule` (Config.DEATH_DROP_RULE: half of every stack rounded up, or every stack of
+## by `rule` (Config.DEATH_DROP_RULE: half of every stack rounded down (R81), or every stack of
 ## Config.DEATH_DROP_RANDOM_KINDS item kinds picked with `seed`) and returns the edits that put them in
 ## a bag on the death tile (bag_cell): the bag tile first, then one drop per stack at the tile's centre.
-## At most Config.MAX_DROPS drops lie on a map; what does not fit stays in the inventory, and when not one
-## fits there is no bag at all (M4-fix: refused, nothing lost).
+## At most Config.MAX_DROPS drops lie on a map: R81 (사람이 정함, "오래된 것부터 지움, 죽음 가방은 늘 만들어짐") the oldest
+## plain drops (oldest_plain_drops: no relic, none in a bag) go first to make room (drop-remove edits before the bag); what
+## still does not fit stays in the inventory, and when not one fits there is no bag at all (M4-fix: refused, nothing lost).
 static func death_drop(data: WorldData, feet: Vector2, inv: Inventory, rule: int = Config.DEATH_DROP_RULE,
 		seed_value: int = 0) -> Outcome:
 	var want: Dictionary[int, int] = death_drop_counts(inv, rule, seed_value)
 	if want.is_empty():
 		return Outcome.refused(WHY_NOTHING_TO_DROP)
-	if data.drops.size() >= Config.MAX_DROPS:
+	var short: int = data.drops.size() + want.size() - Config.MAX_DROPS
+	var displaced: Array[int] = oldest_plain_drops(data, short) if short > 0 else ([] as Array[int])
+	if data.drops.size() - displaced.size() >= Config.MAX_DROPS:
 		return Outcome.refused(WHY_TOO_MANY)  # M4-fix: not even one drop fits: no empty bag, nothing lost
 	var c: Vector2i = bag_cell(data, feet)
 	if c == Walls.NO_CELL:
 		return Outcome.refused(WHY_NO_ROOM)
 	var o: Outcome = Outcome.new()
+	for gone: int in displaced:
+		o.edits.append(EditLog.WorldEdit.drop_remove(gone))
 	o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_BAG))
 	var center: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-	var room: int = Config.MAX_DROPS - data.drops.size()
+	var room: int = Config.MAX_DROPS - data.drops.size() + displaced.size()
 	var slots: Array[int] = []
 	slots.assign(want.keys())
 	slots.sort()
@@ -311,6 +316,23 @@ static func death_drop(data: WorldData, feet: Vector2, inv: Inventory, rule: int
 	return o
 
 
+## R81 (사람이 정함, "오래된 것부터 지움"): the ids of up to `n` drops on the map, oldest (least id) first, that may go to make
+## room: no relic (the boss never comes back) and none lying in a death bag (on a PLACEABLE_BAG tile); none in `taken`.
+static func oldest_plain_drops(data: WorldData, n: int, taken: Dictionary[int, bool] = {}) -> Array[int]:
+	var ids: Array[int] = []
+	if n <= 0:
+		return ids
+	for id: int in data.drops:
+		var d: WorldData.Drop = data.drops[id]
+		if taken.has(id) or ItemDB.get_def(d.item) == null or ItemDB.get_def(d.item).kind == ItemDB.Kind.RELIC:
+			continue
+		if data.get_value(WorldData.Layer.PLACEABLE, d.pos / Config.TILE) == WorldData.PLACEABLE_BAG:
+			continue
+		ids.append(id)
+	ids.sort()
+	return ids.slice(0, n)
+
+
 ## M4a: how many of each inventory slot a death drops (slot -> count, only non-tool stacks), by `rule`.
 static func death_drop_counts(inv: Inventory, rule: int, seed_value: int) -> Dictionary[int, int]:
 	var out: Dictionary[int, int] = {}
@@ -322,7 +344,8 @@ static func death_drop_counts(inv: Inventory, rule: int, seed_value: int) -> Dic
 		if stack == null or stack.def() == null or stack.def().is_tool() or stack.def().is_armor() or stack.def().is_relic():
 			continue
 		if rule == Config.DEATH_DROP_HALF:
-			out[slot] = (stack.count + 1) / 2
+			if stack.count / 2 > 0:
+				out[slot] = stack.count / 2  # R81 (사람이 정함): half rounded down, so a stack of one stays
 		elif not kinds.has(stack.id):
 			kinds.append(stack.id)
 	if rule == Config.DEATH_DROP_HALF:

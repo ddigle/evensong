@@ -157,6 +157,7 @@ extends RefCounted
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
 ## 2-4a:
+##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface
 ##                                as it was generated or saved; a saved world keeps its spread as it was)
 ## perf-1211 (offline; README "벤치마크"):
@@ -295,6 +296,8 @@ var test_heretic_kinds: Array[Array] = []
 var spread_fast: bool = false
 ## 2-4a: --test-no-spread (a session's host).
 var test_no_spread: bool = false
+## R81: --test-no-regen (WorldRules.setup_arena).
+var test_no_regen: bool = false
 ## 2-3: --dungeon2 (Main._apply_test_options; 2-4b: a host's SessionHost.on_opened).
 var dungeon2: bool = false
 ## 2-3: --boss2 (with test_boss and test_boss_at: Main.put_test_boss).
@@ -561,6 +564,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.spread_fast = true
 			"test-no-spread":
 				o.test_no_spread = true
+			"test-no-regen":
+				o.test_no_regen = true
 			"dungeon2":
 				o.dungeon2 = true
 			"altar2":

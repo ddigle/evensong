@@ -1189,7 +1189,7 @@ func _check_relic_at_cap() -> void:
 			oldest = id
 	a.boss.hit(a.boss.sim.hp, full.get_instance_id())
 	run_world(a, one, 1)
-	check_eq(d.drops.size(), Config.MAX_DROPS, "cap: still the most")
+	check_eq(d.drops.size(), Config.DROPS_SWEEP_AT, "cap: never past the most, then swept (R81, Arena._sweep_drops)")
 	check(not d.drops.has(oldest), "cap: the oldest drop made room (Config.RELIC_DISPLACES_DROP)")
 	var at: Array[WorldData.Drop] = d.drops_at(Aim.feet_cell(full.sim_position))
 	var relic: bool = false
@@ -1221,7 +1221,7 @@ func _check_relic_before_elite_drop() -> void:
 	check_eq(a.drops_due.size(), 1, "relic first: the elite's drop waits")
 	a.boss.hit(a.boss.sim.hp, full.get_instance_id())
 	run_world(a, one, 1)
-	check_eq(d.drops.size(), Config.MAX_DROPS, "relic first: the map holds its most and no more")
+	check_eq(d.drops.size(), Config.DROPS_SWEEP_AT, "relic first: never past the most, then swept (R81)")
 	var relic: bool = false
 	for dr: WorldData.Drop in d.drops_at(Aim.feet_cell(full.sim_position)):
 		relic = relic or dr.item == Config.BOSS_RELIC

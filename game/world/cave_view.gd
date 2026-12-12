@@ -87,6 +87,9 @@ const SILVER_GLINT_PERIOD_MS: int = 2600
 const SILVER_GLINT_ON_MS: int = 350
 const SILVER_GLINT: Color = Color8(0xec, 0xf6, 0xff)
 const SILVER_GLINT_EDGE: Color = Color8(0x9e, 0xc6, 0xf0)
+## 12-11 report (the new set): how many top rows of a wall tile the floor's rim covers when the tile north of it is floor; an ore there is
+## drawn without them (ore_top_cut).
+const ORE_FLOOR_RIM_PX: int = 3
 ## Perf [6]: what redraw_wall / redraw_placeable redraw, one step each (_run): a display cell's tile, a wall tile's ore and cracks, a face's
 ## decor, the corrupted floor of a tile (_update_patch) or, in the new set, of one display cell (_update_patch_cell).
 enum Op { CELL, OVERLAYS, FACE, PATCH, PATCH_CELL }
@@ -676,12 +679,15 @@ func _update_overlays(c: Vector2i) -> void:
 	if ore != Walls.ORE_NONE:
 		var s: Sprite2D = _sprite(ore_texture(ore, c), Vector2(c * Config.TILE), "Ore_%d_%d" % [c.x, c.y])
 		s.flip_h = ArtStyle.fable and ore_flipped(c)
-		if faced:
+		var rows: int = Config.TILE / 2 + Config.FACE_TOP_PX if faced else Config.TILE
+		var top: int = ore_top_cut(data, c)
+		if faced or top > 0:
 			s.region_enabled = true
-			s.region_rect = Rect2(0, 0, Config.TILE, Config.TILE / 2 + Config.FACE_TOP_PX)
+			s.region_rect = Rect2(0, top, Config.TILE, rows - top)
+			s.offset.y = top  # every texture row stays where it was (the glint's spot too); only the cut rows are gone
 		ores[c] = s
 		if ArtStyle.fable and ore == Walls.ORE_SILVER:
-			_add_glint(s, c, Config.TILE / 2 + Config.FACE_TOP_PX if faced else Config.TILE)
+			_add_glint(s, c, rows, top)
 	var stage: int = Walls.crack_stage(Walls.hits_at(data, c), Walls.max_hits(data, c))
 	if stage > 0:
 		var list: Array[Sprite2D] = [_sprite(crack_texture(false, stage, data.map_id), crack_position(c, false, faced),
@@ -693,6 +699,15 @@ func _update_overlays(c: Vector2i) -> void:
 				cs.flip_h = crack_flipped(c)
 				cs.offset.x = crack_shift(c)
 		cracks[c] = list
+
+
+## 12-11 report: the rows cut off the top of the ore on wall tile `c` in the new set: ORE_FLOOR_RIM_PX when the tile north of it is no
+## wall (the floor's rim lies over the wall's top rows there, and an ore drawn on it read as lying on the floor), else none.
+static func ore_top_cut(p_data: WorldData, c: Vector2i) -> int:
+	var north: Vector2i = c + Vector2i(0, -1)
+	if not ArtStyle.fable or not p_data.in_bounds(north) or Walls.is_wall(p_data, north):
+		return 0
+	return ORE_FLOOR_RIM_PX
 
 
 ## Quality pass 1211: whether the ore on wall tile `c` is drawn mirrored, in the new set (a view choice: the ore and the mining are as before).
@@ -754,13 +769,13 @@ static func glint_on(msec: int) -> bool:
 
 
 ## Where the glint goes in ore picture `tex` showing its top `rows` rows: its brightest opaque pixel (with room for the second pixel).
-static func glint_spot(tex: Texture2D, rows: int) -> Vector2i:
-	var key: String = "%s|%d" % [tex.resource_path, rows]
+static func glint_spot(tex: Texture2D, rows: int, top: int = 0) -> Vector2i:
+	var key: String = "%s|%d|%d" % [tex.resource_path, rows, top]
 	if not _glint_spots.has(key):
 		var img: Image = tex.get_image()
-		var best: Vector2i = Vector2i(Config.TILE / 2, rows / 2)
+		var best: Vector2i = Vector2i(Config.TILE / 2, (top + rows) / 2)
 		var lum: float = -1.0
-		for y: int in mini(rows, img.get_height()):
+		for y: int in range(top, mini(rows, img.get_height())):
 			for x: int in img.get_width() - 1:
 				var p: Color = img.get_pixel(x, y)
 				if p.a >= 0.5 and p.get_luminance() > lum:
@@ -770,7 +785,7 @@ static func glint_spot(tex: Texture2D, rows: int) -> Vector2i:
 	return _glint_spots[key]
 
 
-func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
+func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int, top: int = 0) -> void:
 	if _glint_texture == null:
 		var im: Image = Image.create(2, 1, false, Image.FORMAT_RGBA8)
 		im.set_pixel(0, 0, SILVER_GLINT)
@@ -783,7 +798,7 @@ func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int) -> void:
 	g.texture = _glint_texture
 	g.centered = false
 	g.material = _glint_material
-	var spot: Vector2i = glint_spot(ore_sprite.texture, rows)
+	var spot: Vector2i = glint_spot(ore_sprite.texture, rows, top)
 	if ore_sprite.flip_h:  # a child is not mirrored with its parent: put it (and its bright end) on the mirrored spot
 		spot.x = Config.TILE - 2 - spot.x
 		g.flip_h = true

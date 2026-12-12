@@ -891,6 +891,7 @@ func _check_altar_flow() -> void:
 	var home: Rect2i = data.altar_rect
 	var spot: Vector2i = Vector2i(home.position.x + 1, home.end.y + 4)
 	var arena: Arena = r.host.arenas[Config.MAP_SURFACE]
+	arena.regen_on = false  # R81: its HP is counted in the light
 	var h: HereticSim = arena.spawn_heretic(feet_in(spot + Vector2i(0, 6)))
 	var c: Client = _join(r, 101, "archer", feet_in(spot), false)
 	var m: NetMember = hm(r, c)
