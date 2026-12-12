@@ -387,16 +387,26 @@ static func station_near(data: WorldData, feet: Vector2) -> StationAt:
 ## when it is within reach (Config.STATION_REACH_TILES), else station_near (between two in reach, the aimed one, not the one a pixel nearer).
 ## View only: the host's CRAFT check stays station_of_kind_near.
 static func station_for(data: WorldData, feet: Vector2, aim: Vector2i) -> StationAt:
-	if data != null and data.in_bounds(aim):
-		var k: StringName = station_kind(data.get_value(WorldData.Layer.PLACEABLE, aim))
-		var rect: Rect2i = data.footprint_at(aim) if not k.is_empty() else Rect2i()
-		if not k.is_empty() and tiles_to(Aim.feet_cell(feet), rect) <= Config.STATION_REACH_TILES:
-			var at: StationAt = StationAt.new()
-			at.kind = k
-			at.rect = rect
-			at.map = data.map_id
-			return at
-	return station_near(data, feet)
+	var at: StationAt = station_aimed(data, feet, aim)
+	return at if at != null else station_near(data, feet)
+
+
+## The station whose footprint holds the aimed tile `aim`, within reach (Config.STATION_REACH_TILES) of feet `feet`, else null: station_for's
+## first choice, and what F opens (R82 craft-5, FKey.Does.STATION).
+static func station_aimed(data: WorldData, feet: Vector2, aim: Vector2i) -> StationAt:
+	if data == null or not data.in_bounds(aim):
+		return null
+	var k: StringName = station_kind(data.get_value(WorldData.Layer.PLACEABLE, aim))
+	if k.is_empty():
+		return null
+	var rect: Rect2i = data.footprint_at(aim)
+	if tiles_to(Aim.feet_cell(feet), rect) > Config.STATION_REACH_TILES:
+		return null
+	var at: StationAt = StationAt.new()
+	at.kind = k
+	at.rect = rect
+	at.map = data.map_id
+	return at
 
 
 ## M6-fix: the nearest station of kind `kind` a player with feet at `feet` stands at, or null: the host's check of a

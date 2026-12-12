@@ -609,6 +609,8 @@ func _physics_process(delta: float) -> void:
 	if bot != null:
 		_bot_tick(delta)
 	_track_f_tap()  # M10a: an F press let go soon enough that nothing took is the prayer's tap
+	for map: int in worlds:
+		Vitals.hurry_alone(players_on(map))  # R82 (night-7): nobody up on the map (offline: the dummies never count), a shorter wait down
 	step_altar_hold(player)
 	step_day()  # 2-3: before the combat (the surface's arena reads the night)
 	step_combat(delta)
@@ -729,8 +731,10 @@ func spawn(local_class: String) -> void:
 	player.gear_on = true  # M7a (M7c: a session's local player too)
 	player.setup(world.data, local_class, world.spawn_point(0), Config.SPAWN_FACING)
 	give_start_weapon(player, true)  # playtest start-1: in hand
+	give_start_torches(player)  # R82 (dungeon1-9)
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
+		player.vitals.hp = character.hp  # R82 (p2-base-q2): the HP it left with (it still comes back at the altar)
 		if not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
 			_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
 			_bag_cell = character.bag_cell
@@ -748,9 +752,11 @@ func spawn(local_class: String) -> void:
 	_connect_purify(player)
 	_connect_capture(player)  # M11b
 	world.entities.add_child(player)
+	# R82 (start-6, 사람이 정함): a saved character's game (the menu's) has no dummies; tests and screenshots keep them.
+	var with_dummies: bool = CliOptions.current().character_name.is_empty()
 	var slot: int = 1
 	for class_id: String in Config.CLASSES:
-		if class_id == local_class:
+		if class_id == local_class or not with_dummies:
 			continue
 		var dummy: Character = Character.new()
 		dummy.name = StringName("Dummy_%s" % class_id)
@@ -1070,6 +1076,11 @@ func pick_up() -> bool:
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
 		say_refused_text(NamesKo.F_CROP)  # playtest (craft-5): F on a ripe crop is taken (no meditation): the sickle harvests
 		return true
+	if does == FKey.Does.STATION:
+		open_crafting(Crafting.station_aimed(current_world().data, player.sim_position, cell))  # R82 (craft-5): offline and in a session
+		return true
+	if does == FKey.Does.PICK_UP:
+		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
 	if _in_session():
 		net.queue_op(request(NetProtocol.Op.PICKUP))
 		if does == FKey.Does.PICK_UP and hud != null:
@@ -1213,7 +1224,10 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, "창고"])
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
+		FKey.Does.STATION:
+			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind)])  # R82 (craft-5)
 		FKey.Does.PICK_UP:
+			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
 			if d.get_value(WorldData.Layer.PLACEABLE, cell) != WorldData.PLACEABLE_BAG:
 				var plant: StringName = WorldItems.gatherable_at(d, cell)
@@ -1390,6 +1404,26 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 
 
 # --- M4a: combat (offline) ----------------------------------------------------------------------
+
+## R82 (dungeon1-9, 사람이 정함 "시작 짐에 3개"): a new character's Config.START_TORCHES torches (● R11's merchant still sells them). Like the
+## weapon, a saved character's own things replace them (CharacterSave.to_inventory).
+## They go to the last free hotbar slot (beside the weapon's, Config.START_WEAPON_SLOT; out of the way of the first pickups, which fill the
+## first free slots).
+static func give_start_torches(p: Player) -> void:
+	var inv: Inventory = p.inventory
+	if Config.START_TORCHES <= 0 or inv.count_of(&"torch") > 0 or inv.add(&"torch", Config.START_TORCHES) > 0:
+		return
+	var at: int = -1
+	for slot: int in inv.size():
+		var s: ItemStack = inv.stack_at(slot)
+		if s != null and s.id == &"torch":
+			at = slot
+			break
+	for to: int in range(inv.hotbar_size - 1, at, -1):
+		if inv.is_empty_slot(to):
+			inv.move(at, to)
+			return
+
 
 ## The class weapon (Config.CLASS_WEAPONS) into hotbar slot Config.START_WEAPON_SLOT (offline; SessionHost._equip for a new member).
 ## playtest start-1: `in_hand` (offline, Main.spawn; a session's members too, SessionHost._equip: the owner gets the selection with its
@@ -3480,7 +3514,7 @@ func _f_press() -> void:
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST) and p.vitals.alive() and _downed_beside(p)
+	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST or does == FKey.Does.STATION) and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -3734,7 +3768,8 @@ static func show_prayer_mark(pr: Prayer, q: Player, on: bool, local: Player) -> 
 	var joined: int = pr.joined_at.get(id, -Config.PRAYER_JOINED_MARK_TICKS)
 	if d >= 0:
 		q.prayer_mark.show_mark(PrayerMark.Kind.TURN, d, 0, up)
-	elif on and pr.is_member(id) and pr.clock - joined < Config.PRAYER_JOINED_MARK_TICKS:
+	elif on and pr.phase == Prayer.Phase.GATHER and pr.is_member(id) and pr.clock - joined < Config.PRAYER_JOINED_MARK_TICKS:
+		# R82 (together-9): the gather's own (it can end at the last join now, PRAYER_GATHER_EARLY): the turns' marks take over
 		q.prayer_mark.show_mark(PrayerMark.Kind.JOINED, -1, 0, up)
 	elif on and pr.is_meditating(id):
 		q.prayer_mark.show_mark(PrayerMark.Kind.MEDITATE, -1, PrayerMark.bar_fill(pr.meditation_ticks(id)), up)
@@ -4764,6 +4799,7 @@ func _write_new() -> void:
 		character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 		character.hair = player.character.hair_color  # 2-2
 		character.outfit = player.character.outfit_color
+		character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
 	if save_writes:
 		_save_files("new", not world_name.is_empty() and loaded == null, new_character)
 
@@ -4920,6 +4956,7 @@ func _character_part(why: String) -> SaveStore.Part:
 	character = CharacterSave.from_inventory(character_name, player.class_id(), player.inventory)
 	character.hair = player.character.hair_color  # 2-2: the look is the body's
 	character.outfit = player.character.outfit_color
+	character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
 	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
 	if _bag_map >= 0 and not world_name.is_empty() and not _in_session():
 		character.bag_world = world_name

@@ -487,9 +487,11 @@ func _check_skill_requests() -> void:
 	am.player.vitals.hp = 40
 	idle_ticks(r, cm, Skills.cooldown_ticks(Skills.HEAL))
 	var faith: int = cm.player.skills.resource
+	cm.player.vitals.hp = Config.PLAYER_HP_MAX
+	var full_before: int = cm.refused(Skills.WHY_FULL_HP)
 	skill_frame(r, cm, _skill(Config.MAP_SURFACE, beside(cm), Skills.Slot.IDENTITY, Vector2(5000, 5000)))
-	check(cm.refused(Skills.WHY_NO_ALLY) == 1 and cm.player.action_anim < 0 and cm.player.skills.resource == faith,
-		"a heal with the cursor 5000 px off: no ally near it, refused, nothing spent")
+	check(cm.refused(Skills.WHY_FULL_HP) == full_before + 1 and cm.player.action_anim < 0 and cm.player.skills.resource == faith,
+		"R82: a heal with the cursor 5000 px off: the cleric itself, at full HP: refused, nothing spent")
 	var bursts_before: int = arena.bursts.size()
 	skill_frame(r, cm, _skill(Config.MAP_SURFACE, beside(cm), Skills.Slot.WEAPON, cm.player.sim_position + Vector2(2000, 0)))
 	idle_ticks(r, cm, Skills.impact_tick(Skills.HOLY_BURST))

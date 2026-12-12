@@ -623,20 +623,26 @@ func _check_main_aimed_station(main: Main) -> void:
 	var feet: Vector2 = Arena.spawn_feet(c) + Vector2(4, 0)  # a little nearer the workbench
 	p.teleport(feet)
 	var tab: String = GameSettings.action_label(&"toggle_inventory")
+	var f: String = GameSettings.action_label(&"interact")
 	for row: Array in [[Vector2(-16, 0), Crafting.ANVIL], [Vector2(16, 0), Crafting.WORKBENCH]]:
 		var to: Vector2 = row[0]
 		var kind: StringName = row[1]
 		p.begin_tick()
 		p.tick_controls(Vector2i.ZERO, feet + to, true, false, false, TICK)
-		check_eq(main.prompt_for(p), PackedStringArray([tab, "제작 · " + NamesKo.item(Crafting.station_icon(kind))]),
-			"aimed at the %s: the prompt names it" % kind)
+		check_eq(main.prompt_for(p), PackedStringArray([f, "제작 · " + NamesKo.item(Crafting.station_icon(kind))]),
+			"aimed at the %s: the prompt names it (R82: F opens it too)" % kind)
 		main.toggle_tab()
 		check(main.crafting_open() and main.hud.crafting.station.kind == kind, "aimed at the %s: Tab opens it (%s)" % [kind,
 			main.hud.crafting.station.kind if main.crafting_open() else &"none"])
 		main.close_crafting()
-	# Aimed at neither (south): the nearer one, as before.
+		check(main.pick_up() and main.crafting_open() and main.hud.crafting.station.kind == kind,
+			"R82 (craft-5): aimed at the %s, F opens it" % kind)
+		main.close_crafting()
+	# Aimed at neither (south): the nearer one, as before (its prompt is Tab's: F there has nothing to open).
 	p.begin_tick()
 	p.tick_controls(Vector2i.ZERO, feet + Vector2(0, 16), true, false, false, TICK)
+	check_eq(main.prompt_for(p), PackedStringArray([tab, "제작 · " + NamesKo.item(Crafting.station_icon(Crafting.WORKBENCH))]),
+		"aimed at neither: the prompt is Tab's")
 	main.toggle_tab()
 	check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.WORKBENCH, "aimed at neither: the nearer one")
 	main.close_crafting()

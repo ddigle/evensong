@@ -12,7 +12,7 @@ extends RefCounted
 ## stack's grade and durability, the selected hotbar slot, the armour worn and its durability, its money (an item, ItemDB.MONEY), and
 ## what it has ever held (Inventory.seen: recipes unlock on it, ○ gameplay-design §3.5; M13 review: the world's collection does not read it,
 ## only what came into the inventory in that world, Inventory.gained, ● game-concept §4 "월드마다 독립"). Not saved, each with
-## its reason in the README: HP, stamina, down / dead (a character comes into a world up and full, at the altar: ● gameplay-design §5
+## its reason in the README (R82: but its HP, "hp" below): stamina, down / dead (a character comes into a world up, at the altar: ● gameplay-design §5
 ## "부활 지점: 제단"), a buff or poison running, the class meter, zeal, the ward and the cooldowns (a fresh spawn's), where it stood and
 ## on which map (the world's altar), a carried altar (the world's: put back in the world file).
 ##
@@ -22,6 +22,7 @@ extends RefCounted
 ##    "colors": {"hair": <preset>, "outfit": <preset>}}   (2-2, actors/body_colors.gd; missing = 0, the drawn colours; version stays 1)
 ##   optional "bag": {"world": "<world name>", "map": <map id>, "x": <tile>, "y": <tile>}  (playtest2 menus-1b: a dropped bag no respawn
 ##   named yet; written only then, a bad one is dropped; version stays 1)
+##   optional "hp": <1..PLAYER_HP_MAX>  (R82 p2-base-q2: written only below full; missing or bad = full; version stays 1)
 ##   stack = {"item": "<id>", "count": <n>, "grade": "<none|common|fine>", "durability": <points: only for items that wear>}
 ## A UTF-8 byte order mark in front is skipped (an editor may write one).
 ## A missing "grade" is the item's default, a missing "durability" full, a missing "selected" 0, fewer than 24 slots the rest empty;
@@ -51,6 +52,8 @@ class Sheet:
 	var bag_world: String = ""
 	var bag_map: int = -1
 	var bag_cell: Vector2i = Vector2i.ZERO
+	## R82 (p2-base-q2, 사람이 정함 "체력만 저장값"): the HP it comes back with (hp_to_save; where it comes back stays the altar).
+	var hp: int = Config.PLAYER_HP_MAX
 
 	func _init() -> void:
 		stacks.resize(Config.INVENTORY_SLOTS)
@@ -118,6 +121,12 @@ static func _refused(why: String) -> Result:
 
 
 ## Character `name` of class `class_id` holding what `inv` holds now (a copy).
+## R82 (p2-base-q2): the HP a save keeps of vitals `v`: up, its HP; down or dead, what a respawn gives (Config.RESPAWN_HP: leaving down is
+## a death, Config.LEAVE_WHILE_DOWN_DIES).
+static func hp_to_save(v: Vitals) -> int:
+	return clampi(v.hp, 1, Config.PLAYER_HP_MAX) if v.alive() else Config.RESPAWN_HP
+
+
 static func from_inventory(name: String, class_id: String, inv: Inventory) -> Sheet:
 	var c: Sheet = Sheet.new()
 	c.name = name
@@ -159,6 +168,8 @@ static func encode(c: Sheet) -> PackedByteArray:
 	}
 	if not c.bag_world.is_empty() and c.bag_map >= 0:
 		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
+	if c.hp < Config.PLAYER_HP_MAX:
+		root["hp"] = clampi(c.hp, 1, Config.PLAYER_HP_MAX)  # R82 (p2-base-q2)
 	return (JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
 
 
@@ -315,6 +326,8 @@ static func read(bytes: PackedByteArray) -> Result:
 		var colors: Dictionary = colors_v
 		c.hair = _color_index(colors.get("hair", 0), BodyColors.HAIR_PRESETS.size(), "hair", fitted)
 		c.outfit = _color_index(colors.get("outfit", 0), BodyColors.OUTFIT_PRESETS.size(), "outfit", fitted)
+	if _whole(root.get("hp", null), 1, Config.PLAYER_HP_MAX):
+		c.hp = _int(root["hp"])  # R82 (p2-base-q2): a bad one is full HP, never a refusal
 	var bag_v: Variant = root.get("bag", null)  # playtest2 menus-1b: only a note, so a bad one is dropped, never a refusal
 	if typeof(bag_v) == TYPE_DICTIONARY:
 		var bag: Dictionary = bag_v

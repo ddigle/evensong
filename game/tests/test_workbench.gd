@@ -591,7 +591,7 @@ func _check_main() -> void:
 	main.toggle_tab()
 	if check(main.crafting_open() and main.hud.crafting.station.kind == Crafting.RELIC, "Tab at the relic bench: its panel"):
 		main.craft_row(0)
-		check_eq(p.inventory.count_of(&"torch"), 4, "four torches at the relic bench")
+		check_eq(p.inventory.count_of(&"torch"), 4 + Config.START_TORCHES, "four torches at the relic bench (and R82's start torches)")
 	main.toggle_tab()
 	check_eq(main.world.fixtures.verify()["mismatches"], 0, "the stations drawn = data")
 

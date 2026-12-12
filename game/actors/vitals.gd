@@ -107,6 +107,20 @@ func alive() -> bool:
 	return life == Life.ALIVE
 
 
+## R82 (night-7): every downed player of `players` (those on one map) with nobody else up there to raise it has at most
+## Config.DOWN_TICKS_ALONE of its wait left. The host (SessionHost.tick) and offline Main call it once a tick, before the frames.
+static func hurry_alone(players: Array[Player]) -> void:
+	var up: int = 0
+	for p: Player in players:
+		if p.vitals.alive():
+			up += 1
+	if up > 0:
+		return
+	for p: Player in players:
+		if p.vitals.life == Life.DOWN:
+			p.vitals.life_ticks = maxi(p.vitals.life_ticks, Config.DOWN_TICKS - Config.DOWN_TICKS_ALONE)
+
+
 ## M13 review: a downed player dies now, as when its down time runs out (PlayerSim.step's DIED; the caller drops the bag and wears the gear:
 ## Config.LEAVE_WHILE_DOWN_DIES). Returns whether it was down.
 func die_now() -> bool:

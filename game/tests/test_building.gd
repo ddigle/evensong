@@ -1215,30 +1215,39 @@ func _check_floor_layer() -> void:
 	for x2: int in range(62, 65):
 		kept += 1 if d.has_floor_piece(Vector2i(x2, 51)) and d.has_floor_piece(Vector2i(x2, 44)) else 0
 	check_eq(kept, 3, "the floor pieces stay under the workbench and the chest")
-	# M7-rf review (top piece first, PROVISIONAL README "M7-rf 위에 선 것"; M7b took the floor piece out from under it): a
-	# station is never taken down, so a right-click on its tile takes nothing: the floor piece stays under it.
-	var rug: WorldItems.Outcome = Building.demolish(d, on(Vector2i(63, 52)), Inventory.new(), Vector2i(63, 51))
-	check(not rug.ok() and rug.why == Building.WHY_ON_TOP and d.has_floor_piece(Vector2i(63, 51))
-		and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(63, 51)) == WorldData.PLACEABLE_WORKBENCH,
-		"a right-click on the workbench: something stands on it, the floor piece stays (%s %s)" % [rug.item, rug.why])
-	check_eq(Building.built_at(d, Vector2i(63, 51))[0], &"", "nothing to take down there (built_at)")
-	# Every placeable no right-click takes down, on a floor piece: the same (a torch, a death bag, the stations, the chest's
-	# tile, the altar's); the lantern alone is a build piece (_check_demolish_top_first).
+	# R82 (start-11): a right-click puts the workbench back into the inventory; the floor piece stays under where it stood.
+	var back_inv: Inventory = Inventory.new()
+	var rug: WorldItems.Outcome = Building.demolish(d, on(Vector2i(63, 52)), back_inv, Vector2i(63, 51))
+	if check(rug.ok() and rug.item == &"workbench", "a right-click on the workbench takes it back (%s %s)" % [rug.item, rug.why]):
+		apply(d, rug.edits)
+	check(back_inv.count_of(&"workbench") == 1 and d.has_floor_piece(Vector2i(63, 51))
+		and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(63, 51)) == WorldData.PLACEABLE_NONE,
+		"into the inventory, the floor piece stays")
+	# The chest: only empty (R82).
+	d.chest_at(Vector2i(63, 44)).slots[0] = ItemStack.new(&"stone_a", 1, ItemDB.normalize_grade(&"stone_a"))
+	check_eq(Building.demolish(d, on(Vector2i(63, 43)), Inventory.new(), Vector2i(63, 44)).why, WorldItems.WHY_CHEST_HOLDS,
+		"a chest that holds something stays")
+	d.chest_at(Vector2i(63, 44)).slots[0] = null
+	var box: WorldItems.Outcome = Building.demolish(d, on(Vector2i(63, 43)), Inventory.new(), Vector2i(63, 44))
+	check(box.ok() and box.item == &"storage_chest" and box.edits.size() >= 2, "an empty chest comes back whole (%s)" % box.why)
+	# On a floor piece: a death bag and the altar stay (WHY_ON_TOP); a torch, the stations and an empty chest come back (R82).
 	var stands: WorldData = _plain()
 	var sf: Vector2 = on(Vector2i(10, 10))
 	for p: int in [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_BAG, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
 			WorldData.PLACEABLE_RELIC, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_ALTAR]:
 		lay(stands, Vector2i(11, 10))
 		stands.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 10), p)
-		var why_p: String = Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 10)).why
-		check(why_p == Building.WHY_ON_TOP and stands.has_floor_piece(Vector2i(11, 10)),
-			"a %s on a floor piece: a right-click takes nothing (%s)" % [WorldData.PLACEABLE_NAMES[p], why_p])
+		var o_p: WorldItems.Outcome = Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 10))
+		var stays: bool = p == WorldData.PLACEABLE_BAG or p == WorldData.PLACEABLE_ALTAR
+		check((o_p.why == Building.WHY_ON_TOP if stays else o_p.ok() and o_p.item == WorldItems.item_placing(p))
+			and stands.has_floor_piece(Vector2i(11, 10)),
+			"a %s on a floor piece: %s (%s)" % [WorldData.PLACEABLE_NAMES[p], "stays" if stays else "comes back", o_p.why])
 		stands.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 10), WorldData.PLACEABLE_NONE)
 	var bare: WorldItems.Outcome = Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 10))
 	check(bare.ok() and bare.item == &"stone_floor", "once it is gone (a bag picked up): the floor piece comes up (%s)" % bare.why)
 	stands.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 11), WorldData.PLACEABLE_TORCH)
-	check_eq(Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 11)).why, Building.WHY_NOT_BUILT,
-		"a torch with no floor piece under it: nothing built there (as before)")
+	check_eq(Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 11)).item, &"torch",
+		"R82: a torch with no floor piece under it comes back too")
 	# Purification under a floor piece keeps the piece (the FLOOR byte's ash becomes grass, the floor piece's byte stays).
 	var ash: Vector2i = Walls.NO_CELL
 	for i: int in d.size.x * d.size.y:

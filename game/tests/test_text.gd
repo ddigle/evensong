@@ -191,7 +191,8 @@ func _check_words() -> void:
 	check(NamesKo.item_note(ItemDB.MONEY).contains("은 장비 재료가 아닙니다"), "the money's card: no silver material (%s)" % NamesKo.item_note(ItemDB.MONEY))
 	# playtest2 base-4: every build piece's card says what it costs outside the light (Building.cost_at takes it for each of them).
 	for piece: StringName in Building.PIECES:
-		check(NamesKo.item_note(piece).contains("제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
+		var flat: bool = piece == Building.LANTERN and Config.LANTERN_COST_FLAT  # R82 (p2-base-q3): the lantern's is 1 everywhere
+		check(NamesKo.item_note(piece).contains("제단 빛 밖에서도 1개" if flat else "제단 빛 밖에서는 %d개가 듭니다" % Config.BUILD_COST_OUTSIDE_LIGHT),
 			"%s's card says the cost outside the light: %s" % [piece, NamesKo.item_note(piece)])
 	check(NamesKo.item_note(&"stone_wall").ends_with("%s: %s" % [GameSettings.action_label(&"demolish"), labels[&"demolish"]])
 		and NamesKo.refusal(Building.WHY_NOT_BUILT).begins_with(labels[&"demolish"]), "the key that takes a piece down")

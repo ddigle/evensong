@@ -128,11 +128,11 @@ const FOUR_C3: String = ("move:1,1,60;move:-1,0,90;wait:180;walkto:63,54;aimat:6
 const CAVE_WEST: Vector2i = Vector2i(33, 15)
 const CAVE_EAST: Vector2i = Vector2i(42, 15)
 const CAVE_DOWN: String = "walkto:70,49;walkto:73,48;aimat:73,47;pick;wait:20;"
-const CAVE_HOST: String = (CAVE_DOWN + "mark:down;select:2;aim:0,24;use:2;wait:10;select:1;walkto:34,15;aimat:33,15;use:30;" +
-	"wait:40;mark:cracked;waitmap:2,dungeon;wait:60;use:60;wait:40;select:3;aim:0,24;drop:3;wait:10;mark:mined;" +
+const CAVE_HOST: String = (CAVE_DOWN + "mark:down;select:7;aim:0,24;use:2;wait:10;select:1;walkto:34,15;aimat:33,15;use:30;" +
+	"wait:40;mark:cracked;waitmap:2,dungeon;wait:60;use:60;wait:40;select:2;aim:0,24;drop:3;wait:10;mark:mined;" +
 	"waitmap:1,surface;waitmap:2,surface;waitmap:2,dungeon;wait:60")
 const CAVE_C1: String = ("select:1;move:0,1,30;waitmap:1,dungeon;wait:300;mark:alone;" + CAVE_DOWN + "waitmap:2,dungeon;mark:down;" +
-	"walkto:41,15;aimat:42,15;use:140;wait:30;select:2;aim:0,24;use:2;wait:10;mark:mined;waitmap:1,surface;wait:90;" +
+	"walkto:41,15;aimat:42,15;use:140;wait:30;select:7;aim:0,24;use:2;wait:10;mark:mined;waitmap:1,surface;wait:90;" +
 	"walkto:38,15;aimat:38,14;pick;wait:30;mark:up;wait:120")
 const CAVE_C2: String = "wait:20;mark:alone;waitmap:2,surface;wait:30;mark:sees;" + CAVE_DOWN + "waitmap:2,dungeon;wait:30;mark:down;wait:60"
 const LAG_HOST: String = "move:1,0,60;move:0,1,30;wait:60"
@@ -1157,8 +1157,9 @@ func _check_pair_items(host: Instance, c1: Instance, c2: Instance) -> void:
 		check(_num(c.result, "inventories") >= 1.0, "pair/%s: got its inventory from the host" % c.name)
 	# M4b: and its class weapon in the last hotbar slot, which the host gave it when it joined.
 	# M5c: and the wild herb's seed (the host gives it, Farming.seeds_from_wild).
-	check_eq(_player(c2, s2).get("inventory", ""), "0:stone_a x5, 1:wild_buff x1 (fine), 2:seed_buff x%d, %d:sickle x1" % [
-		Config.SEEDS_PER_WILD_HERB, Config.START_WEAPON_SLOT], "pair/c2: what it picked up (and its start weapon, M5c: the herb's seed)")
+	check_eq(_player(c2, s2).get("inventory", ""), "0:stone_a x5, 1:wild_buff x1 (fine), 2:seed_buff x%d, %d:torch x%d, %d:sickle x1" % [
+		Config.SEEDS_PER_WILD_HERB, Config.START_WEAPON_SLOT - 1, Config.START_TORCHES, Config.START_WEAPON_SLOT],
+		"pair/c2: what it picked up (and its start weapon, R82 its start torches beside it, M5c: the herb's seed)")
 	var ops: Dictionary = host.result.get("ops", {})
 	for slot: String in ops:
 		var o: Dictionary = ops[slot]

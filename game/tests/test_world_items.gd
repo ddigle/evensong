@@ -101,7 +101,8 @@ func _check_rules() -> void:
 		and not WorldItems.in_reach(on_line, Vector2i(5, 5)) and not WorldItems.in_reach(on_line, Vector2i(5, 7)),
 		"feet on a tile line: the feet tile is the row above the line")
 	var inv: Inventory = Inventory.new()
-	check_eq(WorldItems.pickup(data, feet, "cleric", inv, Vector2i(5, 5)).why, WorldItems.WHY_REACH, "the feet tile is no target")
+	check_eq(WorldItems.pickup(data, feet, "cleric", inv, Vector2i(5, 5)).why, WorldItems.WHY_NOTHING,
+		"R82 (night-1): the feet tile may be picked from (nothing lies there)")
 	check_eq(WorldItems.pickup(data, feet, "cleric", inv, Vector2i(3, 3)).why, WorldItems.WHY_REACH, "two tiles away: out of reach")
 	check_eq(WorldItems.pickup(data, _feet(Vector2i(0, 0)), "cleric", inv, Vector2i(-1, -1)).why, WorldItems.WHY_OUTSIDE,
 		"outside the map")
@@ -262,8 +263,8 @@ func _check_host_requests() -> void:
 	r.host.run_frame(c1, _frame(NetProtocol.Op.PICKUP, herb + Vector2i(1, 0)))
 	r.host.run_frame(c1, _frame(NetProtocol.Op.PICKUP, herb + Vector2i(-1, 0)))
 	r.host.run_frame(c1, _frame(NetProtocol.Op.PICKUP, herb + Vector2i(-1, -1)))
-	check_eq(c1.ops_refused, {WorldItems.WHY_REACH: 2, WorldItems.WHY_NOTHING: 1} as Dictionary[String, int],
-		"two tiles away and the feet tile: out of reach; an empty neighbour: nothing there")
+	check_eq(c1.ops_refused, {WorldItems.WHY_REACH: 1, WorldItems.WHY_NOTHING: 2} as Dictionary[String, int],
+		"two tiles away: out of reach; the feet tile (R82) and an empty neighbour: nothing there")
 	check_eq(WorldItems.gatherable_cells(data).size(), before, "nothing picked")
 	# Empty slot / not a tool / wrong tile for use, busy.
 	c1.op_budget = NetMember.OP_BUDGET_MAX
@@ -275,7 +276,7 @@ func _check_host_requests() -> void:
 	r.host.run_frame(c1, _frame(NetProtocol.Op.USE, herb, 0))
 	check_eq(c1.ops_refused.get(WorldItems.WHY_NOT_TOOL, 0), 1, "use with stones: not a tool")
 	r.host.run_frame(c1, _frame(NetProtocol.Op.USE, herb + Vector2i(2, 0), 1))
-	check_eq(c1.ops_refused.get(WorldItems.WHY_REACH, 0), 3, "use toward a tile beyond the next: refused")
+	check_eq(c1.ops_refused.get(WorldItems.WHY_REACH, 0), 2, "use toward a tile beyond the next: refused")
 	check_eq(c1.player.action_anim, -1, "no action from a refused use")
 	r.host.run_frame(c1, _frame(NetProtocol.Op.USE, herb, 1))
 	check_eq(c1.player.action_anim, RigData.Anim.PICKAXE, "a valid use starts the pickaxe action")
@@ -878,7 +879,7 @@ func _check_offline_main() -> void:
 	check_eq(player.inventory.count_of(id), before + 1, "F picks it up (%s)" % id)
 	check_eq(WorldItems.gatherable_at(data, herb), &"", "gone from the world")
 	check(not main.world.items.plants.has(herb), "and from the picture")
-	player.inventory.select(0)  # the herb's slot (playtest start-1: the start holds the class weapon)
+	player.inventory.select(0)  # the herb's slot (playtest start-1: the start holds the class weapon; R82: the torches the last hotbar slot)
 	var held: StringName = player.held_id()
 	check_eq(held, id, "setup: the herb in hand")
 	_press(&"debug_drop")

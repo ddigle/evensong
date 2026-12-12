@@ -395,7 +395,7 @@ func _check_sheet_codec() -> void:
 	var sword_in_armour: CharacterSave.Sheet = rich_sheet()
 	sword_in_armour.armor = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE, 9)
 	_check_sheet_refused(NetProtocol.encode_sheet(sword_in_armour), "no armour", "a sword in the armour slot")
-	var seen_at: int = good.size() - 1 - rich_sheet().name.length() - 1 - NetProtocol.seen_bytes()
+	var seen_at: int = good.size() - 1 - 1 - rich_sheet().name.length() - 1 - NetProtocol.seen_bytes()  # R82: the HP byte last
 	check_eq(good[seen_at], NetProtocol.seen_bytes(), "the seen bits' byte count is where the test expects it")
 	_check_sheet_refused(_patched(good, seen_at, NetProtocol.seen_bytes() + 1), "seen", "another seen byte count")
 	var past: int = ItemDB.count()
@@ -407,6 +407,14 @@ func _check_sheet_codec() -> void:
 	_check_sheet_refused(NetProtocol.encode_sheet(bad_name), "name", "a name that is no save name")
 	var name_len_at: int = seen_at + 1 + NetProtocol.seen_bytes()
 	_check_sheet_refused(_patched(good, name_len_at, 200), "name is cut short", "a name longer than what came")
+	# R82 (p2-base-q2, v23): the saved HP, the last byte: 1..max, and it must be there.
+	check_eq(NetProtocol.decode_sheet(good).hp, good[good.size() - 1], "the HP comes last")
+	_check_sheet_refused(_patched(good, good.size() - 1, 0), "HP", "HP 0")
+	_check_sheet_refused(_patched(good, good.size() - 1, Config.PLAYER_HP_MAX + 1), "HP", "HP past the maximum")
+	_check_sheet_refused(good.slice(0, good.size() - 1), "HP is cut short", "no HP byte")
+	var hurt: CharacterSave.Sheet = rich_sheet()
+	hurt.hp = 37
+	check_eq(NetProtocol.decode_sheet(NetProtocol.encode_sheet(hurt)).to_sheet().hp, 37, "a hurt character's HP goes across")
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 1513
 	var read: int = 0

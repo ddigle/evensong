@@ -63,6 +63,10 @@ static func place(main: Main, class_id: String, c: Vector2i, faith: int = 0) -> 
 	p.local_input = false
 	p.teleport(Arena.spawn_feet(c))
 	p.skills.resource = faith
+	for i: int in p.inventory.size():  # R82: no start torches (a death would leave a bag under the next one's feet: F takes it, no tap)
+		var st: ItemStack = p.inventory.stack_at(i)
+		if st != null and st.id == &"torch":
+			p.inventory.remove(i, st.count)
 	fresh_prayer(main)
 	return p
 
@@ -320,10 +324,14 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check(main.prayer_view.visible and main.prayer_view.centre == main.world.data.altar_center_px(), "the circle shows")
 	check_eq(main.world.altar.looks, PackedInt32Array([1, 1, 1, 1, 1, 1, 1, 1, 1]), "the lamps go dark (unlit) as it starts")
 	check(not main.world.altar.flames.visible, "the altar's own flames hidden")
+	var opened: int = pr.clock
 	check(step_until(main, func() -> bool: return pr.is_member(allies[2].get_instance_id()), Config.PRAYER_GATHER_TICKS), "the miner joins")
 	main._physics_process(TICK)
-	check_eq(allies[2].prayer_mark.kind, PrayerMark.Kind.JOINED, "the joined flame over who just joined")
+	check_eq(allies[2].prayer_mark.kind, PrayerMark.Kind.JOINED if pr.phase == Prayer.Phase.GATHER else PrayerMark.Kind.NONE,
+		"the joined flame over who just joined (R82: none once the turns began)")
 	check(step_until(main, func() -> bool: return pr.phase == Prayer.Phase.TURNS, Config.PRAYER_GATHER_TICKS + 5), "the turns")
+	check(pr.clock - opened < Config.PRAYER_GATHER_TICKS, "R82 (together-9): everyone in the circle joined: the turns began early (%d ticks)"
+		% (pr.clock - opened))
 	check_eq(pr.members.size(), 4, "the three allies joined in the gather")
 	# Turn 0 is the cleric's: his HUD prompt, the arrow over him, the ember on lamp 0.
 	step_main(main, 4)

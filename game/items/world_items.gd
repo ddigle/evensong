@@ -41,6 +41,8 @@ const GIVE_KIT: int = 255
 const WHY_OUTSIDE: String = "outside the map"
 const WHY_REACH: String = "out of reach"
 const WHY_NOTHING: String = "nothing there"
+## R82 (start-11): a right-click on a chest that still holds something (take_back).
+const WHY_CHEST_HOLDS: String = "the chest holds something"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
 const WHY_NOT_TOOL: String = "not a tool"
@@ -154,12 +156,54 @@ static func in_reach(feet: Vector2, c: Vector2i) -> bool:
 	return n >= 1 and n <= Config.REACH_TILES
 
 
+## R82 (start-11, 사람이 정함): a right-click (Building.demolish, offline and the host's DEMOLISH) on a placed station (Crafting.STATION_OF), an
+## empty storage chest or a floor torch on tile `c` puts it back into `inv` (one item; what does not fit lies at the feet, like a piece's
+## refund). null = nothing of those there (demolish goes on with its own refusals); WHY_CHEST_HOLDS = a chest with something in it.
+static func take_back(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i) -> Outcome:
+	if not Config.TAKE_BACK_PLACED or not data.in_bounds(c):
+		return null
+	var value: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+	if Crafting.station_kind(value).is_empty() and value != WorldData.PLACEABLE_CHEST and value != WorldData.PLACEABLE_TORCH:
+		return null
+	var item: StringName = item_placing(value)
+	if item.is_empty():
+		return null
+	var rect: Rect2i = data.footprint_at(c)
+	if value == WorldData.PLACEABLE_CHEST and data.chests.has(rect.position) and not data.chests[rect.position].is_empty():
+		return Outcome.refused(WHY_CHEST_HOLDS)
+	var o: Outcome = Outcome.new()
+	o.item = item
+	o.count = 1
+	for y: int in range(rect.position.y, rect.end.y):
+		for x: int in range(rect.position.x, rect.end.x):
+			o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), Village.under(data, Vector2i(x, y))))
+	if inv.add(item, 1) > 0 and data.drops.size() < Config.MAX_DROPS:
+		var tile: Vector2i = Aim.feet_cell(feet)
+		var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+		o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, 1, ItemDB.normalize_grade(item), centre)))
+	return o
+
+
+## The item that puts placeable `value` down (ItemDef.place), &"" for none.
+static func item_placing(value: int) -> StringName:
+	for i: int in ItemDB.count():
+		var def: ItemDB.ItemDef = ItemDB.get_def(ItemDB.id_at(i))
+		if def != null and def.place == value:
+			return def.id
+	return &""
+
+
+## R82 (night-1): what F may pick up from: in_reach's ring, and the feet tile itself (FKey.take_cell: standing on the loot).
+static func in_pick_reach(feet: Vector2, c: Vector2i) -> bool:
+	return in_reach(feet, c) or c == Aim.feet_cell(feet)
+
+
 ## F on tile `c`: the gatherable there, else the lowest-id drop there that fits (drop_to_take), into `inv`. M4a: on a death bag
 ## tile, every drop there (as much as fits; the bag goes when it is empty).
 static func pickup(data: WorldData, feet: Vector2, class_id: String, inv: Inventory, c: Vector2i) -> Outcome:
 	if not data.in_bounds(c):
 		return Outcome.refused(WHY_OUTSIDE)
-	if not in_reach(feet, c):
+	if not in_pick_reach(feet, c):
 		return Outcome.refused(WHY_REACH)
 	if is_portal(data, c):
 		return Outcome.refused(WHY_PORTAL)
@@ -212,7 +256,7 @@ static func drop_to_take(data: WorldData, inv: Inventory, c: Vector2i) -> WorldD
 static func pickup_check(data: WorldData, feet: Vector2, c: Vector2i) -> String:
 	if not data.in_bounds(c):
 		return WHY_OUTSIDE
-	if not in_reach(feet, c):
+	if not in_pick_reach(feet, c):
 		return WHY_REACH
 	if is_portal(data, c):
 		return WHY_PORTAL

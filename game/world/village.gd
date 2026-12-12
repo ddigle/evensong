@@ -93,6 +93,28 @@ static func present(data: WorldData) -> bool:
 	return data.get_value(WorldData.Layer.PLACEABLE, origin_for(data.size) + layout().anchor) == WorldData.PLACEABLE_VILLAGE_WATER
 
 
+## R82 (start-2): the village's south gate, the middle of the floor cells on its bottom row (where the path leaves it), in map cells;
+## (-1, -1) without the village.
+static func south_gate(data: WorldData) -> Vector2i:
+	if not present(data):
+		return Vector2i(-1, -1)
+	var l: Layout = layout()
+	var lo: int = l.size.x
+	var hi: int = -1
+	for c: Vector2i in l.floor_cells:
+		if c.y == l.size.y - 1:
+			lo = mini(lo, c.x)
+			hi = maxi(hi, c.x)
+	if hi < 0:
+		return Vector2i(-1, -1)
+	return origin_for(data.size) + Vector2i((lo + hi) / 2, l.size.y - 1)
+
+
+## R82 (p2-base-3): cell `c` is one of the garden's start soil cells in front of the well (Layout.soil; false without the village).
+static func start_soil(data: WorldData, c: Vector2i) -> bool:
+	return present(data) and layout().soil.has(c - origin_for(data.size))
+
+
 ## The village's cells (empty without it).
 static func rect(data: WorldData) -> Rect2i:
 	return Rect2i(origin_for(data.size), layout().size) if present(data) else Rect2i()

@@ -151,8 +151,11 @@ static func piece_of_kind(kind: int) -> StringName:
 	return &""
 
 
-## How many of a piece one goes down for on tile `c` (PROVISIONAL Config.BUILD_COST_*: cheaper inside the altar's light).
-static func cost_at(data: WorldData, c: Vector2i) -> int:
+## How many of piece `id` one goes down for on tile `c` (PROVISIONAL Config.BUILD_COST_*: cheaper inside the altar's light; R82 p2-base-q3:
+## a lantern, made to light what is outside it, is the light's price everywhere, Config.LANTERN_COST_FLAT).
+static func cost_at(data: WorldData, c: Vector2i, id: StringName = &"") -> int:
+	if id == LANTERN and Config.LANTERN_COST_FLAT:
+		return Config.BUILD_COST_IN_LIGHT
 	if data.map_id == Config.MAP_SURFACE and data.altar_rect.has_area() and Farming.in_light(data, c):
 		return Config.BUILD_COST_IN_LIGHT
 	return Config.BUILD_COST_OUTSIDE_LIGHT
@@ -199,7 +202,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		return WorldItems.WHY_REACH
 	if data.map_id != Config.MAP_SURFACE and not Config.BUILD_IN_DUNGEON:
 		return WHY_DUNGEON
-	if have < cost_at(data, c):
+	if have < cost_at(data, c, id):
 		return WHY_COST
 	var kind: int = wall_kind_of(id)
 	var lays_floor: bool = floor_piece_of(id) != WorldData.FLOOR_PIECE_NONE
@@ -293,7 +296,7 @@ static func build(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: 
 	var why: String = refusal(data, feet, id, c, inv.count_of(id), bodies, reserved_extra, others)
 	if not why.is_empty():
 		return WorldItems.Outcome.refused(why)
-	var cost: int = cost_at(data, c)
+	var cost: int = cost_at(data, c, id)
 	_take(inv, slot, id, cost)
 	var o: WorldItems.Outcome = WorldItems.Outcome.new()
 	o.item = id
@@ -365,6 +368,9 @@ static func demolish(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i
 	var piece: StringName = what[0]
 	var at: Vector2i = what[1]
 	if piece.is_empty():
+		var back: WorldItems.Outcome = WorldItems.take_back(data, feet, inv, c)
+		if back != null:
+			return back  # R82 (start-11): a placed station, an empty chest, a torch back into the inventory
 		if Walls.owner_of(data, c) != Walls.NO_CELL:
 			return WorldItems.Outcome.refused(WHY_NATURAL)
 		if data.has_floor_piece(c):

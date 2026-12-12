@@ -75,6 +75,7 @@ static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village:
 		_place_altar(data)
 		_place_soil(data, rng)
 	_place_ash(data, rng, zones_anywhere)
+	_place_gate_stones(data)  # R82 (start-2): a village world only; its own stream, so the other steps draw as before
 	_place_gatherables(data, rng, Config.GATHER_ON_GRASS, Terrain.GRASS)
 	_place_gatherables(data, rng, Config.GATHER_ON_ASH, Terrain.ASH)
 	_place_entrance(data)
@@ -224,6 +225,48 @@ static func _place_gatherables(data: WorldData, rng: RandomNumberGenerator, coun
 				if gatherable_spot_ok(data, c, terrain):
 					data.set_value(WorldData.Layer.VEGETATION, c, value)
 					break
+
+
+## R82 (start-2, 사람이 정함 "남쪽 문 밖 6칸 안에 돌 2~3개"): in a village world, Config.GATE_STONES on the grass just outside the village's
+## south gate (Village.south_gate; within Config.GATE_STONE_REACH_TILES of it), so the first axe is a minute or two away. The spots come from
+## their own stream (Config.GATE_STONE_SALT): the other steps draw as before. Before the other gatherables and the trees (they keep clear).
+static func _place_gate_stones(data: WorldData) -> void:
+	var gate: Vector2i = Village.south_gate(data)
+	if gate.x < 0:
+		return
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = data.world_seed ^ Config.GATE_STONE_SALT
+	var r: int = Config.GATE_STONE_REACH_TILES
+	var spots: Array[Vector2i] = []
+	for y: int in range(gate.y + 2, gate.y + r + 1):
+		for x: int in range(gate.x - r, gate.x + r + 1):
+			spots.append(Vector2i(x, y))
+	for i: int in range(spots.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i)
+		var t: Vector2i = spots[i]
+		spots[i] = spots[j]
+		spots[j] = t
+	var n: int = 0
+	for c: Vector2i in spots:
+		if n >= Config.GATE_STONES.size():
+			return
+		if _gate_stone_ok(data, c):
+			data.set_value(WorldData.Layer.VEGETATION, c, WorldItems.value_of(Config.GATE_STONES[n]))
+			n += 1
+
+
+## A start stone may lie on tile `c` (gatherable_spot_ok without the light's clearance: these lie by the village on purpose).
+static func _gate_stone_ok(data: WorldData, c: Vector2i) -> bool:
+	if c.x < GATHER_EDGE or c.y < GATHER_EDGE or c.x >= data.size.x - GATHER_EDGE or c.y >= data.size.y - GATHER_EDGE:
+		return false
+	if data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE \
+			or Village.near(data, c, 1):
+		return false
+	for oy: int in range(-1, 2):
+		for ox: int in range(-1, 2):
+			if data.get_value(WorldData.Layer.VEGETATION, c + Vector2i(ox, oy)) != 0:
+				return false
+	return true
 
 
 ## Whether the dungeon entrance may take footprint `rect` (step 5).

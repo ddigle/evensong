@@ -15,7 +15,7 @@ extends RefCounted
 
 ## 2-4a: the protocol version this build speaks: the one line a new wire version changes in the tests (what each version added:
 ## net/protocol.gd, at VERSION).
-const WIRE_VERSION: int = 22
+const WIRE_VERSION: int = 23
 
 
 ## One announced error: logged errors whose text contains `pattern` are expected, `count` times
