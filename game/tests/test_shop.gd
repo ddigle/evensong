@@ -388,7 +388,7 @@ func _check_sell() -> void:
 	check_eq(s.describe(), Shop.new().describe(), "what he buys never joins his stock")
 
 
-## Money is an item: half of every money stack (rounded up) falls in the death bag; the chest keeps it; a drop and the inventory's
+## Money is an item: half of every money stack (R81: rounded down) falls in the death bag; the chest keeps it; a drop and the inventory's
 ## wire carry a full stack (one byte each).
 func _check_money_item() -> void:
 	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
@@ -399,26 +399,26 @@ func _check_money_item() -> void:
 	var feet: Vector2 = Arena.spawn_feet(Vector2i(70, 60))
 	var o: WorldItems.Outcome = WorldItems.death_drop(d, feet, inv, Config.DEATH_DROP_HALF, 1)
 	check(o.ok(), "a death bag (%s)" % o.why)
-	check(inv.stack_at(0).count == 50 and inv.stack_at(1).count == 125 and inv.stack_at(2).count == 5,
-		"half of every stack, rounded up, falls: money 101 -> 50, 250 -> 125 (%s)" % inv.describe())
+	check(inv.stack_at(0).count == 51 and inv.stack_at(1).count == 125 and inv.stack_at(2).count == 5,
+		"half of every stack, rounded down, falls: money 101 -> 51, 250 -> 125 (%s)" % inv.describe())
 	for e: EditLog.WorldEdit in o.edits:
 		EditLog.apply_to_data(d, e)
 	var in_bag: int = 0
 	for id: int in d.drops:
 		if d.drops[id].item == ItemDB.MONEY:
 			in_bag += d.drops[id].count
-	check_eq(in_bag, 51 + 125, "176 money in the bag")
+	check_eq(in_bag, 50 + 125, "175 money in the bag")
 	var bytes: PackedByteArray = d.drops_bytes()
 	var round_trip: int = 0
 	for k: int in bytes.decode_u16(0):
 		var dr: WorldData.Drop = WorldData.read_drop(bytes, 2 + WorldData.DROP_BYTES * k, d.size)
 		if dr != null and dr.item == ItemDB.MONEY:
 			round_trip += dr.count
-	check_eq(round_trip, 176, "the bag's money through the drop bytes")
+	check_eq(round_trip, 175, "the bag's money through the drop bytes")
 	var bag: Vector2i = o.edits[0].cell
 	var taker: Inventory = Inventory.new()
 	var got: WorldItems.Outcome = WorldItems.pickup(d, Arena.spawn_feet(bag + Vector2i(0, 1)), "miner", taker, bag)
-	check(got.ok() and Shop.money_in(taker) == 176, "F on the bag takes the money back (anyone's: %s)" % taker.describe())
+	check(got.ok() and Shop.money_in(taker) == 175, "F on the bag takes the money back (anyone's: %s)" % taker.describe())
 	# The chest.
 	var chest: WorldData.Chest = WorldData.Chest.new()
 	var purse: Inventory = money(Config.STACK_MONEY)

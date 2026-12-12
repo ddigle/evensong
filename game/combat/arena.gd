@@ -292,6 +292,11 @@ var _pool_clock: int = 0
 var _pool_next: Dictionary[int, int] = {}
 ## Spawning on / off (tests; the offline game keeps it on).
 var spawning: bool = true
+## R81 (_altar_regen): per player (node instance id) its HP at the last step and the ticks left before the light heals it.
+var _regen_hp: Dictionary[int, int] = {}
+## R81: the light heals at all (--test-no-regen: off, for tests that count HP in the light).
+var regen_on: bool = true
+var _regen_wait: Dictionary[int, int] = {}
 ## M4b: the host tick (the session sets it), recording on, the records since the session last took them,
 ## and how many heretics started an attack in the last step (the host sends that map's batch at once; 2-4a: or ended a charge).
 var now: int = 0
@@ -740,7 +745,50 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			spawn_timer = 0
 			try_spawn(players)
 	_fit_drops_due(edits, due)
+	_altar_regen(players)
+	_sweep_drops(edits)
 	return edits
+
+
+## R81 (사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"): every player up with its feet in the altar's light (safe) gets
+## Config.ALTAR_REGEN_HP every Config.ALTAR_REGEN_TICKS (Player.heal_hp: never past the maximum), once Config.ALTAR_REGEN_DELAY_TICKS
+## passed since it last lost HP (any loss: a hit, poison, a fall). A player down, dead or outside the light starts the wait over.
+func _altar_regen(players: Array[Player]) -> void:
+	if not regen_on:
+		return
+	for p: Player in players:
+		var pid: int = p.get_instance_id()
+		var hp: int = p.vitals.hp
+		var wait: int = _regen_wait.get(pid, Config.ALTAR_REGEN_DELAY_TICKS)
+		if not p.vitals.alive() or safe == null or not safe.is_in_safe_zone(p.sim_position) or hp < _regen_hp.get(pid, hp):
+			wait = Config.ALTAR_REGEN_DELAY_TICKS
+		elif wait > 0:
+			wait -= 1
+		elif hp < Config.PLAYER_HP_MAX:
+			wait = Config.ALTAR_REGEN_TICKS - 1
+			count("altar_regen", p.heal_hp(Config.ALTAR_REGEN_HP))
+		_regen_wait[pid] = wait
+		_regen_hp[pid] = p.vitals.hp
+
+
+## R81 (사람이 정함 "오래된 것부터 지움"): once `edits` are applied, the map holds no more than Config.DROPS_SWEEP_AT drops: the oldest
+## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each.
+func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
+	if data == null:
+		return
+	var n: int = data.drops.size()
+	var taken: Dictionary[int, bool] = {}
+	for e: EditLog.WorldEdit in edits:
+		if e.kind == EditLog.Kind.DROP_PUT and not data.drops.has(e.drop.id):
+			n += 1
+		elif e.kind == EditLog.Kind.DROP_REMOVE and data.drops.has(e.drop_id) and not taken.has(e.drop_id):
+			n -= 1
+			taken[e.drop_id] = true
+	if n <= Config.DROPS_SWEEP_AT:
+		return
+	for gone: int in WorldItems.oldest_plain_drops(data, n - Config.DROPS_SWEEP_AT, taken):
+		edits.append(EditLog.WorldEdit.drop_remove(gone))
+		count("drops_swept")
 
 
 ## 2-4a: the drops of the elites killed since the last step (drops_due), handed over once for the caller to apply: step() starts with them; a

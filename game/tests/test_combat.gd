@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	_check_bag_rules()
 	_check_bag_cell_and_recovery()
 	_check_bag_through_edits()
+	_check_r81()
 	_check_shared_sim()
 	await _check_main_offline()
 	for n: Node in _nodes:
@@ -733,8 +734,8 @@ func _check_bag_rules() -> void:
 	var by_id: Dictionary[StringName, int] = {}
 	for slot: int in half:
 		by_id[inv.stack_at(slot).id] = half[slot]
-	check_eq(by_id, {&"stone_a": 15, &"wild_healing": 2, &"torch": 3, &"ore_copper": 1, &"mushroom_a": 4} as Dictionary[StringName, int],
-		"half rule: half of every material / consumable stack, rounded up; tools stay")
+	check_eq(by_id, {&"stone_a": 15, &"wild_healing": 1, &"torch": 2, &"mushroom_a": 3} as Dictionary[StringName, int],
+		"half rule (R81): half of every material / consumable stack, rounded down (a stack of one stays); tools stay")
 	var kinds_seen: Dictionary[String, bool] = {}
 	for seed_value: int in 40:
 		var three: Dictionary[int, int] = WorldItems.death_drop_counts(inv, Config.DEATH_DROP_KINDS, seed_value)
@@ -772,7 +773,7 @@ func _check_bag_cell_and_recovery() -> void:
 		EditLog.apply_to_data(d, e)
 	var cell: Vector2i = Aim.feet_cell(at)
 	check_eq(d.get_value(WorldData.Layer.PLACEABLE, cell), WorldData.PLACEABLE_BAG, "the bag lies on the death tile")
-	check_eq(d.drops_at(cell).size(), 5, "one drop per dropped stack in it")
+	check_eq(d.drops_at(cell).size(), 4, "one drop per dropped stack in it (the lone copper ore stays)")
 	check_eq([inv.count_of(&"stone_a"), inv.count_of(&"sword"), inv.count_of(&"pickaxe")], [15, 1, 1], "the rest and the tools stay")
 	check(Movement.can_stand(d, Arena.spawn_feet(cell)), "the bag does not block")
 	# A second death on the same tile: the bag goes to the nearest free tile.
@@ -804,8 +805,15 @@ func _check_bag_cell_and_recovery() -> void:
 	check(rest.ok() and d.drops_at(cell).is_empty() and d.get_value(WorldData.Layer.PLACEABLE, cell) == WorldData.PLACEABLE_NONE,
 		"F takes the rest and the bag is gone")
 	check(WorldItems.pickup(d, feet(c2 + Vector2i(0, 1)), "cleric", Inventory.new(), c2).ok(), "the other bag too (anyone may)")
-	# Full map of drops (MAX_DROPS): the bag holds what still fits, the rest stays in the inventory.
+	# R81 ("오래된 것부터 지움, 죽음 가방은 늘 만들어짐"): a full map of drops (a bag's, a relic, MAX_DROPS - 2 plain ones): the
+	# oldest plain drops make room (drop-remove edits before the bag), so every stack falls; a bag's drops and a relic never go.
 	var crowded: WorldData = open_world(Vector2i(40, 40))
+	var old_bag: Vector2i = Vector2i(30, 30)
+	crowded.set_value(WorldData.Layer.PLACEABLE, old_bag, WorldData.PLACEABLE_BAG)
+	var in_bag: WorldData.Drop = WorldData.Drop.new(crowded.new_drop_id(), &"stone_b", 3, 0, old_bag * Config.TILE + Vector2i(8, 8))
+	crowded.drops[in_bag.id] = in_bag
+	var relic: WorldData.Drop = WorldData.Drop.new(crowded.new_drop_id(), Config.BOSS_RELIC, 1, 0, Vector2i(600, 8))
+	crowded.drops[relic.id] = relic
 	for i: int in Config.MAX_DROPS - 2:
 		var dr: WorldData.Drop = WorldData.Drop.new(crowded.new_drop_id(), &"stone_a", 1, 0, Vector2i(8 + (i % 30) * 16, 400 + (i / 30) * 16))
 		crowded.drops[dr.id] = dr
@@ -813,22 +821,28 @@ func _check_bag_cell_and_recovery() -> void:
 	kit(many)
 	var o3: WorldItems.Outcome = WorldItems.death_drop(crowded, feet(Vector2i(5, 5)), many, Config.DEATH_DROP_HALF)
 	var puts: int = 0
+	var removed: Array[int] = []
 	for e: EditLog.WorldEdit in o3.edits:
 		if e.kind == EditLog.Kind.DROP_PUT:
 			puts += 1
-	check_eq(puts, 2, "only MAX_DROPS fit: two stacks fall")
-	check_eq(many.count_of(&"stone_a"), 15, "the first stack fell")
-	check_eq(many.count_of(&"mushroom_a"), 7, "the last one stayed")
-	# M4-fix: MAX_DROPS already on the ground: not even one fits, so no (empty) bag and nothing lost.
-	for i: int in 2:
-		var dr2: WorldData.Drop = WorldData.Drop.new(crowded.new_drop_id(), &"stone_a", 1, 0, Vector2i(8 + i * 16, 600))
-		crowded.drops[dr2.id] = dr2
-	check_eq(crowded.drops.size(), Config.MAX_DROPS, "the map holds MAX_DROPS drops")
+		elif e.kind == EditLog.Kind.DROP_REMOVE:
+			removed.append(e.drop_id)
+	check_eq(puts, 4, "a full map: every stack still falls")
+	check_eq(removed, [relic.id + 1, relic.id + 2, relic.id + 3, relic.id + 4] as Array[int], "the four oldest plain drops make room (not the bag's, not the relic)")
+	check(o3.edits[0].kind == EditLog.Kind.DROP_REMOVE and many.count_of(&"mushroom_a") == 4, "removes first; the last stack fell too")
+	for e: EditLog.WorldEdit in o3.edits:
+		EditLog.apply_to_data(crowded, e)
+	check_eq(crowded.drops.size(), Config.MAX_DROPS, "the map holds MAX_DROPS drops, never more")
+	# M4-fix: MAX_DROPS on the ground and none may go (every one a relic or in a bag): no (empty) bag and nothing lost.
+	var kept: WorldData = open_world(Vector2i(40, 40))
+	for i: int in Config.MAX_DROPS:
+		var dr2: WorldData.Drop = WorldData.Drop.new(kept.new_drop_id(), Config.BOSS_RELIC, 1, 0, Vector2i(8 + (i % 30) * 16, 400 + (i / 30) * 16))
+		kept.drops[dr2.id] = dr2
 	var none_fit: Inventory = Inventory.new()
 	kit(none_fit)
-	var o5: WorldItems.Outcome = WorldItems.death_drop(crowded, feet(Vector2i(20, 5)), none_fit, Config.DEATH_DROP_HALF)
+	var o5: WorldItems.Outcome = WorldItems.death_drop(kept, feet(Vector2i(20, 5)), none_fit, Config.DEATH_DROP_HALF)
 	check(not o5.ok() and o5.why == WorldItems.WHY_TOO_MANY and o5.edits.is_empty() and o5.count == 0,
-		"MAX_DROPS on the map: refused (%s), no bag edit" % o5.why)
+		"MAX_DROPS on the map and none may go: refused (%s), no bag edit" % o5.why)
 	check(none_fit.count_of(&"stone_a") == 30 and none_fit.count_of(&"mushroom_a") == 7, "and nothing left the inventory")
 	# No free tile near: no bag, nothing lost.
 	var walled: WorldData = open_world(Vector2i(12, 12))
@@ -841,6 +855,71 @@ func _check_bag_cell_and_recovery() -> void:
 	kit(keep)
 	var o4: WorldItems.Outcome = WorldItems.death_drop(walled, feet(Vector2i(6, 6)), keep, Config.DEATH_DROP_HALF)
 	check(not o4.ok() and keep.count_of(&"stone_a") == 30, "no free tile: no bag, nothing lost (%s)" % o4.why)
+
+
+## R81 (사람이 정함): the arena sweeps a map past Config.DROPS_SWEEP_AT drops back to it, oldest plain drops first (never a bag's or a
+## relic); the altar's light heals a player up in it once Config.ALTAR_REGEN_DELAY_TICKS passed since it last lost HP; the workbench
+## makes the alchemy table; the host's edit log forgets old edits and keeps counting.
+func _check_r81() -> void:
+	var d: WorldData = open_world(Vector2i(40, 40))
+	var arena: Arena = Arena.new()
+	arena.setup(d, 1)
+	arena.spawning = false
+	var bag_at: Vector2i = Vector2i(35, 35)
+	d.set_value(WorldData.Layer.PLACEABLE, bag_at, WorldData.PLACEABLE_BAG)
+	var in_bag: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), &"stone_b", 3, 0, bag_at * Config.TILE + Vector2i(8, 8))
+	d.drops[in_bag.id] = in_bag
+	var relic: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), Config.BOSS_RELIC, 1, 0, Vector2i(600, 8))
+	d.drops[relic.id] = relic
+	for i: int in Config.DROPS_SWEEP_AT + 5:
+		var dr: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), &"stone_a", 1, 0, Vector2i(8 + (i % 30) * 16, 8 + (i / 30) * 16))
+		d.drops[dr.id] = dr
+	var gone: Array[int] = []
+	for e: EditLog.WorldEdit in arena.step([] as Array[Player]):
+		if e.kind == EditLog.Kind.DROP_REMOVE:
+			gone.append(e.drop_id)
+		EditLog.apply_to_data(d, e)
+	var oldest: Array[int] = []
+	oldest.assign(range(relic.id + 1, relic.id + 8))
+	check_eq(gone, oldest, "sweep: the seven oldest plain drops go (not the bag's, not the relic)")
+	check(d.drops.size() == Config.DROPS_SWEEP_AT and d.drops.has(in_bag.id) and d.drops.has(relic.id), "sweep: back to DROPS_SWEEP_AT")
+	check(arena.step([] as Array[Player]).is_empty(), "sweep: nothing more at DROPS_SWEEP_AT")
+	# The altar's light heals, slowly, once the wait since the last HP lost is over; outside the light nothing.
+	var lit: WorldData = open_world(Vector2i(40, 40))
+	for e: EditLog.WorldEdit in AltarMove.place_edits(Rect2i(10, 10, 3, 3)):
+		EditLog.apply_to_data(lit, e)
+	var la: Arena = Arena.new()
+	la.setup(lit, 1)
+	la.spawning = false
+	var near: Player = player(lit, "archer", feet(Vector2i(11, 15)))
+	var far: Player = player(lit, "miner", feet(Vector2i(36, 36)))
+	check(la.safe.is_in_safe_zone(near.sim_position) and not la.safe.is_in_safe_zone(far.sim_position), "regen: one in the light, one out")
+	near.vitals.hp = 50
+	far.vitals.hp = 50
+	var both: Array[Player] = [near, far]
+	for t: int in Config.ALTAR_REGEN_DELAY_TICKS:
+		la.step(both)
+	check_eq(near.vitals.hp, 50, "regen: nothing during the wait")
+	la.step(both)
+	check_eq(near.vitals.hp, 50 + Config.ALTAR_REGEN_HP, "regen: the first point once the wait is over")
+	for t: int in Config.ALTAR_REGEN_TICKS:
+		la.step(both)
+	check_eq([near.vitals.hp, far.vitals.hp], [50 + 2 * Config.ALTAR_REGEN_HP, 50], "regen: one point per ALTAR_REGEN_TICKS; none outside the light")
+	near.vitals.hp -= 5
+	var hurt: int = near.vitals.hp
+	for t: int in Config.ALTAR_REGEN_DELAY_TICKS:
+		la.step(both)
+	check_eq(near.vitals.hp, hurt, "regen: losing HP starts the wait over")
+	# The alchemy table at the workbench, last in the recipe table (older CRAFT indices keep their meaning).
+	var all: Array[Crafting.Recipe] = Crafting.recipes()
+	var last: Crafting.Recipe = all.back()
+	check(last.output == &"alchemy_table" and last.station == Crafting.WORKBENCH, "the workbench makes the alchemy table")
+	# The host's log forgets the edits before an index; its size (the next edit's index) stays.
+	var log: EditLog = EditLog.new()
+	for i: int in 5:
+		log.append(EditLog.WorldEdit.drop_remove(i))
+	log.trim_before(3)
+	check(log.size() == 5 and log.edit_at(2) == null and log.edit_at(3) != null and log.edit_at(3).drop_id == 3, "log trim keeps the count")
 
 
 ## The bag is ordinary world data: the edits (a placeable tile + drop puts) through GameWorld.apply_edit

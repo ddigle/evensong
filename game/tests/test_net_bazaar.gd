@@ -3,8 +3,8 @@ extends "res://tests/test_net_market.gd"
 ## tests/test_net_session.gd, whose helpers and checks this file uses; tests/test_net_market.gd runs `market`). Seed 1, spawns
 ## off, the host's shop restocks every BAZAAR_RESTOCK ticks (--test-shop-restock), the cleric starts at 10 HP.
 ##   bazaar  host (paladin) + c1 (miner) + c2 (cleric). c1 opens the shop and buys both holy waters (sold out). c2 walks out of
-##           the light holding 101 money; the host brings a heretic, c2 goes down, gives up and dies: half its money (51) falls
-##           in its bag on every machine; the host kills the heretic and c1 picks the bag up on its machine (51 money more,
+##           the light holding 101 money; the host brings a heretic, c2 goes down, gives up and dies: half its money (50, R81: rounded down) falls
+##           in its bag on every machine; the host kills the heretic and c1 picks the bag up on its machine (50 money more,
 ##           the bag gone everywhere). The restock comes on the host's clock and every machine sees holy water back at 2.
 ##           c1 then lifts the altar, carries it 13 tiles west and puts it down: the merchant waits while it is carried and
 ##           then goes beside the new place on every machine; c2 walks to him there, opens his shop and buys a torch.
@@ -88,9 +88,9 @@ func _session_bazaar() -> void:
 		"bazaar/c2: told where its bag fell (%s)" % bag_at)
 	check(_log_has(c2, "EVENSONG_DEATH bag said map=0 at=" + bag_at), "bazaar/c2: up again, it said where the bag lies")
 	var bag_line: String = _line_with(lines, "host edit drop+")
-	check(bag_line.contains(" money x51 "), "bazaar: the bag holds 51 of c2's 101 money (%s)" % bag_line)
-	check(_line_with(lines, "host pickup slot=%d item=money count=51" % s1).length() > 0,
-		"bazaar: c1 picked the bag up: 51 money (%s)" % _line_with(lines, "host pickup slot="))
+	check(bag_line.contains(" money x50 "), "bazaar: the bag holds 50 of c2's 101 money (%s)" % bag_line)
+	check(_line_with(lines, "host pickup slot=%d item=money count=50" % s1).length() > 0,
+		"bazaar: c1 picked the bag up: 50 money (%s)" % _line_with(lines, "host pickup slot="))
 	for inst: Instance in [host, c1, c2]:
 		var drops: Array = _map_of(inst.result, "0").get("drops", [])
 		check(drops.is_empty(), "bazaar/%s: the bag gone on its machine (%s)" % [inst.name, drops])
@@ -110,7 +110,7 @@ func _session_bazaar() -> void:
 	check(_line_with(lines, "host shop slot=%d buy item=torch" % s2).length() > 0, "bazaar: c2 bought a torch at the new place")
 	check(_log_count(c2, "EVENSONG_SHOP open at=54,49") == 1, "bazaar/c2: opened the shop at the new place on its machine")
 	# Money, on the host and in each client's own inventory.
-	var want: Dictionary[int, int] = {s1: 100 - 2 * Shop.price_of(&"holy_water") + 51, s2: 50 - Shop.price_of(&"torch")}
+	var want: Dictionary[int, int] = {s1: 100 - 2 * Shop.price_of(&"holy_water") + 50, s2: 51 - Shop.price_of(&"torch")}
 	for inst4: Instance in [c1, c2]:
 		var slot: int = roundi(_num(inst4.result, "slot"))
 		var on_host: int = _money(str(_player(host, slot).get("inventory", "")))

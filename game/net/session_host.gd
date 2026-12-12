@@ -603,6 +603,21 @@ func _pump_streams() -> void:
 				_welcome(st)
 
 
+## R81 (the 12-11 report: the host's log grew 50 -> 986 in 16 min and never shrank): a map's log keeps Config.NET_EDIT_LOG_KEEP edits once
+## it holds twice that, and never one a stream of that map still has to send (_catch_up reads from its edit_position on). Nothing else
+## reads old edits: a joiner, or a member entering the map, gets the world itself.
+func _trim_logs() -> void:
+	for map: int in Config.MAP_COUNT:
+		var log: EditLog = s.log_for(map)
+		if log == null or log.edits.size() <= 2 * Config.NET_EDIT_LOG_KEEP:
+			continue
+		var cut: int = log.size() - Config.NET_EDIT_LOG_KEEP
+		for st: Stream in streams.values():
+			if st.map == map:
+				cut = mini(cut, st.edit_position)
+		log.trim_before(cut)
+
+
 ## The edits of the stream's map made since its snapshot, to its peer (after the welcome / map entry).
 func _catch_up(st: Stream) -> int:
 	var log: EditLog = s.log_for(st.map)
@@ -991,8 +1006,13 @@ func _mine(m: NetMember) -> void:
 		var n: int = m.swings_missed.get(r.why, 0)
 		m.swings_missed[r.why] = n + 1
 		return
+	var cave: CaveView = s.world_of(m.map_id).cave
+	if cave != null:
+		cave.begin_batch()  # perf [6], like GameWorld.apply_edits: the host's cave redrawn once per strike
 	for e: EditLog.WorldEdit in r.edits:
 		apply_world_edit(e, m.map_id)
+	if cave != null:
+		cave.end_batch()
 	if not r.gained.is_empty():
 		m.inventory_dirty = true
 	if p.skills_on and not r.broken.is_empty():
@@ -1525,6 +1545,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
+	_trim_logs()
 	# A request's change, or any client frame handled (its acknowledgement goes out): not quiet.
 	if _changed or _frames > 0:
 		broadcast.note_activity(s.tick)

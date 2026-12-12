@@ -1,7 +1,7 @@
 class_name EditLog
 extends RefCounted
 ## The world's edit log: every change the host made to the world, in order, numbered from 0. The
-## host keeps all of them (a joiner's catch-up reads them); a client only counts them (skip, audit 12-11 #64). A late joiner gets the world itself (net/world_snapshot.gd) plus the log
+## host keeps the recent ones (a joiner's catch-up reads them; R81: trim_before drops the rest); a client only counts them (skip, audit 12-11 #64). A late joiner gets the world itself (net/world_snapshot.gd) plus the log
 ## position the snapshot was taken at (`base`); edits from that index on reach it as single edit
 ## messages, in order (the index tells it whether one is missing).
 ##
@@ -127,6 +127,15 @@ func append(edit: WorldEdit) -> void:
 func skip() -> void:
 	base = size() + 1
 	edits.clear()
+
+
+## R81: forgets the kept edits before index `index` (the host's, SessionHost._trim_logs: nobody needs them any more); size() stays.
+func trim_before(index: int) -> void:
+	var cut: int = clampi(index, base, size()) - base
+	if cut <= 0:
+		return
+	edits = edits.slice(cut)
+	base += cut
 
 
 ## Edit number `index` (base <= index < size()), or null.

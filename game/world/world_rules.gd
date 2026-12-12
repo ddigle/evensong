@@ -63,6 +63,7 @@ static func saved_surface_bodies(saved: WorldSave.Saved) -> Array[Vector2]:
 static func setup_arena(a: Arena, day: DayClock, spread: CorruptionSpread, o: CliOptions) -> void:
 	a.threat_on = true
 	a.spawning = not o.test_no_spawns
+	a.regen_on = not o.test_no_regen  # R81
 	a.kinds_on = true
 	a.day = day
 	if spread != null and spread.data == a.data:

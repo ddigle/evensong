@@ -769,9 +769,9 @@ func _check_death_bag_money() -> void:
 	for d: WorldData.Drop in r.surface.data.drops_at(bag):
 		if d.item == ItemDB.MONEY:
 			in_bag += d.count
-	check(ma.player.vitals.life == Vitals.Life.DEAD and in_bag == 51 and money_of(ma) == 50,
-		"dead: 51 of its 101 money in the bag at %s (half, rounded up), 50 kept" % bag)
-	check(a.s.local.player.inventory.count_of(ItemDB.MONEY) == 50, "the dead client's own inventory says 50")
+	check(ma.player.vitals.life == Vitals.Life.DEAD and in_bag == 50 and money_of(ma) == 51,
+		"dead: 50 of its 101 money in the bag at %s (half, rounded down: R81), 51 kept" % bag)
+	check(a.s.local.player.inventory.count_of(ItemDB.MONEY) == 51, "the dead client's own inventory says 51")
 	check_eq(money_total(r), total, "the bag holds what left the inventory")
 	b.action = NetBot.Action.new()
 	b.action.mouse = _feet(bag) - Vector2(0, 2)
@@ -782,9 +782,9 @@ func _check_death_bag_money() -> void:
 	_tick(r, 4)
 	b.action = null
 	_tick(r, 3)
-	check(money_of(mb) == 51 and b.s.local.player.inventory.count_of(ItemDB.MONEY) == 51
+	check(money_of(mb) == 50 and b.s.local.player.inventory.count_of(ItemDB.MONEY) == 50
 		and r.surface.data.get_value(WorldData.Layer.PLACEABLE, bag) == WorldData.PLACEABLE_NONE,
-		"the miner picked the bag up: 51 money on the host and in its own inventory")
+		"the miner picked the bag up: 50 money on the host and in its own inventory")
 	check(money_total(r) == total and worlds_agree(r), "no money made or lost; both clients see the bag gone")
 	_free_rig(r)
 

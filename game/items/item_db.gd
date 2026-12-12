@@ -296,8 +296,8 @@ static func _build() -> void:
 		def.effect = effects[i]
 		_add(def)
 	# M6a: the alchemy table (○ game-concept §9.7: the herbalist brews at it), a crafting station put down like
-	# the torch (PROVISIONAL README "M6a 조제대 얻기": a debug item, --give=alchemy_table; nothing else makes
-	# one yet). No item art: the icon is drawn in code; the placed table is 04-env alchemy_table_v05.
+	# the torch (R81: made at the workbench, Config.FARM_RECIPES; also --give=alchemy_table). No item art: the icon is
+	# drawn in code; the placed table is 04-env alchemy_table_v05.
 	var table: ItemDef = ItemDef.new(&"alchemy_table", Kind.PLACEABLE, Config.STACK_MATERIAL)
 	table.icon_code = &"alchemy_table"
 	table.place = WorldData.PLACEABLE_ALCHEMY

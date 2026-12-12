@@ -232,6 +232,12 @@ const STAMINA_MAX: int = 100
 ## starting STAMINA_REGEN_DELAY_TICKS after it was spent.
 const STAMINA_REGEN_TICKS: int = 2
 const STAMINA_REGEN_DELAY_TICKS: int = 30
+## PROVISIONAL (R81, 사람이 정함 "제단 빛 안에서 천천히, 싸우는 중에는 멈춤"; the numbers are not in the docs): a player up with
+## its feet in the altar's light (SafeZone) gets ALTAR_REGEN_HP every ALTAR_REGEN_TICKS (1 HP/s: 0 -> 100 in under two minutes,
+## slower than a potion's 30), starting ALTAR_REGEN_DELAY_TICKS after it last lost HP (Arena._altar_regen, the host's rule).
+const ALTAR_REGEN_HP: int = 1
+const ALTAR_REGEN_TICKS: int = 60
+const ALTAR_REGEN_DELAY_TICKS: int = 5 * 60
 ## PROVISIONAL (○ gameplay-design §2.5 "모두 대시 1회 (스태미나)"; cost, cooldown, distance, speed and
 ## invulnerability are not in the docs): Space dashes once: costs DASH_STAMINA, lasts DASH_TICKS at
 ## DASH_SPEED px/s (= 40 px) in the held direction (the facing without one) with the same wall /
@@ -284,9 +290,9 @@ const GIVE_UP_HOLD_TICKS: int = 60
 ## a dead player comes back after RESPAWN_TICKS at its altar spawn slot on the surface with RESPAWN_HP.
 const RESPAWN_TICKS: int = 5 * 60
 const RESPAWN_HP: int = PLAYER_HP_MAX
-## PROVISIONAL (gameplay-design §2.6 ○ "스택마다 절반 또는 무작위 3종. 슬라이스에서 정한다"): what part of
+## ● gameplay-design §2.6 (R81, 사람이 정함: 스택마다 절반, 내림): what part of
 ## the inventory's materials and consumables (every kind but tools; tools and equipment stay) falls in
-## the death bag. DEATH_DROP_HALF: half of every such stack (rounded up). DEATH_DROP_KINDS: every stack
+## the death bag. DEATH_DROP_HALF: half of every such stack (rounded down: a stack of one stays). DEATH_DROP_KINDS: every stack
 ## of DEATH_DROP_RANDOM_KINDS item kinds picked at random.
 const DEATH_DROP_HALF: int = 0
 const DEATH_DROP_KINDS: int = 1
@@ -751,6 +757,9 @@ const BUILD_RECIPES: Array = [
 const FARM_RECIPES: Array = [
 	["hand", &"hoe", 1, [[STONES, 1], [&"log", 1]]],
 	["hand", &"watering_can", 1, [[STONES, 1], [&"log", 2]]],
+	# PROVISIONAL (R81, 사람이 정함 "작업대에서 만듦"; the inputs are not in the docs): the alchemy table, so the field's herbs
+	# brew potions (gameplay-design §3.8). Last in the list: every older recipe index keeps its meaning.
+	["workbench", &"alchemy_table", 1, [[&"planks", 4], [STONES, 4]]],
 ]
 ## PROVISIONAL (○ brief §5.7 "랜턴(건설 조명)"; its reach is not in the docs: the 04-env mockup draws a small pool): the lantern
 ## post's light (light/torch_light.gd, the placed torch's hard steps). Light only: the safe zone is still the altar's alone.
@@ -1900,9 +1909,17 @@ const NET_REFUSAL_LOG_EVERY: int = 60
 ## the test results; older ones are dropped, so a client travelling up and down all session long does
 ## not grow them without bound.
 const NET_STREAM_RECORDS_MAX: int = 64
+## IMPL (R81): the edits a map's log on the host keeps (SessionHost._trim_logs, once it holds twice this): only a stream's catch-up reads
+## old edits, and a stream starts at the log's end.
+const NET_EDIT_LOG_KEEP: int = 1024
 ## IMPL (M2b): most items lying on the ground at once (a debug drop beyond it is refused), so a
 ## spamming client cannot grow the world or the late-join snapshot without bound.
 const MAX_DROPS: int = 256
+## PROVISIONAL (R81, 사람이 정함 "오래된 것부터 지움"; the number is not in the docs): past this many drops on a map, each step
+## (Arena._sweep_drops) removes the oldest plain drops (WorldItems.oldest_plain_drops: no relic, none in a death bag) back down
+## to it, so MAX_DROPS - this is room kept for a death bag, a felled tree's logs and an elite's reward (the 12-11 soak filled
+## 256 after ~165 min and a death made no bag).
+const DROPS_SWEEP_AT: int = MAX_DROPS - 64
 ## IMPL: a join that has not been welcomed after this long fails (ENet itself gives up after ~31 s).
 const NET_CONNECT_TIMEOUT_SEC: float = 10.0
 ## IMPL: the host drops a connection that has not said hello after this long, and a refused one
