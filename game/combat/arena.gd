@@ -674,6 +674,40 @@ static func edge_wait_ticks() -> int:
 	return roundi(Config.HERETIC_LIGHT_EDGE_WAIT_SEC * Config.NET_TICK_RATE)
 
 
+## R83 (the human picked the 12-11 report's "새벽에 이단 물러남": the night's extra heretics and elites stayed all day): by day on the surface,
+## while more than the day's cap are up, those with no target farther than HERETIC_DAY_LEAVE_PX from every player leave (removed: out of
+## sight), the elites first, then the farthest, down to the cap. Arena.step runs it once a spawn interval. Returns how many left.
+func leave_by_day(players: Array[Player]) -> int:
+	if map_id != Config.MAP_SURFACE or day == null or night_now() or players.is_empty():
+		return 0
+	var over: int = alive_heretics() - cap()
+	if over <= 0:
+		return 0
+	var away: Array[Array] = []  # [rank, id]: the elites first, then the farthest
+	for h: HereticSim in heretics:
+		if not h.alive() or h.has_target or h.state not in [HereticSim.State.IDLE, HereticSim.State.RETURN]:
+			continue
+		var near: float = INF
+		for p: Player in players:
+			near = minf(near, p.sim_position.distance_to(h.pos))
+		if near > Config.HERETIC_DAY_LEAVE_PX:
+			away.append([near + (100000.0 if h.elite else 0.0), h.id])
+	away.sort_custom(_ranked_first)
+	var ids: Array[int] = []
+	for row: Array in away.slice(0, over):
+		var id: int = row[1]
+		ids.append(id)
+	var gone: int = remove_heretics(ids)
+	count("left_by_day", gone)
+	return gone
+
+
+static func _ranked_first(a: Array, b: Array) -> bool:
+	var x: float = a[0]
+	var y: float = b[0]
+	return x > y
+
+
 func alive_heretics() -> int:
 	var n: int = 0
 	for h: HereticSim in heretics:
@@ -743,6 +777,7 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 		spawn_timer += 1
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
+			leave_by_day(players)  # R83: the night's extra ones go first
 			try_spawn(players)
 	_fit_drops_due(edits, due)
 	_altar_regen(players)
@@ -1054,7 +1089,10 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.has_target = false
 		h.watch_ticks = 0
 		_forget_threat(h)  # M9a: no valid target left
-		if h.pos.distance_to(h.home) > Config.HERETIC_HOME_IDLE_PX:
+		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
+			_set_state(h, HereticSim.State.IDLE)
+			_wander(h)  # R83: round its home at night
+		elif h.pos.distance_to(h.home) > Config.HERETIC_HOME_IDLE_PX:
 			_set_state(h, HereticSim.State.RETURN)
 			_go_home(h)
 		else:
@@ -1220,7 +1258,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 
 ## One step toward `to` (8 ways, Config.HERETIC_SPEED, walking's collision). Never into the light
 ## (unless Config.HERETIC_ENTERS_LIGHT): the step is cut to one axis, or not taken. Returns whether it moved.
-func _move_toward(h: HereticSim, to: Vector2) -> bool:
+func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 	var d: Vector2 = to - h.pos
 	var dz: float = Config.HERETIC_AXIS_DEAD_ZONE_PX
 	var dir: Vector2i = Vector2i(0 if absf(d.x) < dz else (1 if d.x > 0.0 else -1), 0 if absf(d.y) < dz else (1 if d.y > 0.0 else -1))
@@ -1231,7 +1269,7 @@ func _move_toward(h: HereticSim, to: Vector2) -> bool:
 		tries.append(Vector2i(dir.x, 0))
 		tries.append(Vector2i(0, dir.y))
 	for t: Vector2i in tries:
-		var next: Vector2 = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h))  # M9b: slowed or not
+		var next: Vector2 = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)  # M9b: slowed or not; R83: a wander's pace
 		if next == h.pos:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
@@ -1241,6 +1279,27 @@ func _move_toward(h: HereticSim, to: Vector2) -> bool:
 		h.facing = Movement.facing_for(t, h.facing)
 		return true
 	return false
+
+
+## R83 (the human picked the 12-11 report's night-10: a night heretic out of sight stood for good and nobody came): heretic `h` with no
+## target wanders round its home on the surface at night.
+func night_wanders(h: HereticSim) -> bool:
+	return night_now() and not h.rooted()
+
+
+## R83: one tick of `h`'s night wander: legs of HERETIC_NIGHT_WANDER_LEG_TICKS, the first HERETIC_NIGHT_WANDER_WALK_TICKS of each walked at
+## HERETIC_NIGHT_WANDER_SPEED_PCT of its speed toward a spot HERETIC_NIGHT_WANDER_PX from its home (from its id and the leg: no draw from the
+## arena's random stream, so spawns stay as they were), the rest stood. It walks round the light, never into it (_move_toward).
+func _wander(h: HereticSim) -> void:
+	var t: int = h.clock + h.id * 97
+	var leg: int = t / Config.HERETIC_NIGHT_WANDER_LEG_TICKS
+	if t % Config.HERETIC_NIGHT_WANDER_LEG_TICKS >= Config.HERETIC_NIGHT_WANDER_WALK_TICKS:
+		return
+	var roll: int = absi(hash([h.id, leg]))
+	var r: float = lerpf(Config.HERETIC_NIGHT_WANDER_PX[0], Config.HERETIC_NIGHT_WANDER_PX[1], float(roll % 101) / 100.0)
+	var to: Vector2 = h.home + Vector2.RIGHT.rotated(float((roll / 101) % 360) * TAU / 360.0) * r
+	if h.pos.distance_to(to) > Config.HERETIC_HOME_ARRIVE_PX:
+		_move_toward(h, to, Config.HERETIC_NIGHT_WANDER_SPEED_PCT / 100.0)
 
 
 ## Back toward home; there (or stuck a second) it idles and that spot is home.

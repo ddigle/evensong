@@ -105,7 +105,8 @@ static func put_in(slots: Array[ItemStack], stack: ItemStack, count: int) -> int
 
 
 ## Stores inventory slot `slot` of `inv` in `chest` (as much as fits; the rest stays in the slot).
-static func store(chest: WorldData.Chest, inv: Inventory, slot: int) -> Moved:
+## R83 (together-8): `half` moves half the stack (rounded up) at most.
+static func store(chest: WorldData.Chest, inv: Inventory, slot: int, half: bool = false) -> Moved:
 	var m: Moved = Moved.new()
 	if chest == null:
 		m.why = WHY_NO_CHEST
@@ -114,7 +115,7 @@ static func store(chest: WorldData.Chest, inv: Inventory, slot: int) -> Moved:
 	if s == null:
 		m.why = WHY_EMPTY
 		return m
-	var n: int = mini(s.count, room_in(chest.slots, s))
+	var n: int = mini(half_of(s.count) if half else s.count, room_in(chest.slots, s))
 	if n < 1:
 		m.why = WHY_CHEST_FULL
 		return m
@@ -131,7 +132,7 @@ static func store(chest: WorldData.Chest, inv: Inventory, slot: int) -> Moved:
 ## keeps its panel open; else WHY_REACH), then store inventory slot `slot` of `inv` (`take` false) or take chest slot `slot`
 ## (`take` true). The chest changes in place and the outcome carries one chest slot edit per slot that changed (absolute:
 ## applying them again changes nothing), for the map's log and its players.
-static func transfer(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i, take_it: bool, slot: int) -> Moved:
+static func transfer(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i, take_it: bool, slot: int, half: bool = false) -> Moved:
 	var m: Moved = Moved.new()
 	if data == null or not data.in_bounds(c) or data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_CHEST:
 		m.why = WHY_NO_CHEST
@@ -142,10 +143,15 @@ static func transfer(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i
 		return m
 	var chest: WorldData.Chest = data.chest_at(rect.position)
 	var before: Array[ItemStack] = copy_slots(chest)
-	m = take(chest, inv, slot) if take_it else store(chest, inv, slot)
+	m = take(chest, inv, slot, half) if take_it else store(chest, inv, slot, half)
 	if m.ok():
 		m.edits = slot_edits(rect.position, before, chest)
 	return m
+
+
+## R83: half of a stack of `count`, rounded up (a stack of one moves whole).
+static func half_of(count: int) -> int:
+	return (count + 1) / 2
 
 
 ## M7c: a copy of `chest`'s slots.
@@ -174,7 +180,8 @@ static func same_stack(a: ItemStack, b: ItemStack) -> bool:
 
 
 ## Takes chest slot `chest_slot` of `chest` into `inv` (as much as fits; the rest stays in the chest).
-static func take(chest: WorldData.Chest, inv: Inventory, chest_slot: int) -> Moved:
+## R83: `half` as store's.
+static func take(chest: WorldData.Chest, inv: Inventory, chest_slot: int, half: bool = false) -> Moved:
 	var m: Moved = Moved.new()
 	if chest == null:
 		m.why = WHY_NO_CHEST
@@ -183,7 +190,7 @@ static func take(chest: WorldData.Chest, inv: Inventory, chest_slot: int) -> Mov
 	if s == null:
 		m.why = WHY_EMPTY
 		return m
-	var n: int = mini(s.count, inv.room_for_stack(s))
+	var n: int = mini(half_of(s.count) if half else s.count, inv.room_for_stack(s))
 	if n < 1:
 		m.why = WHY_FULL
 		return m

@@ -686,6 +686,22 @@ func _check_phase2() -> void:
 	b.boss.hit(b.boss.sim.hp_max / 2, q.get_instance_id())
 	b.boss._call_corrupted()
 	check_eq(kinds_of(b).get(&"root", 0), 1, "not two roots in one spot")
+	# R83 (p2-dungeon2-q3): a pool under someone's feet raises its root beside them, not under them
+	var c: Arena = saint_on()
+	var foot: Vector2 = B.near_home(c, Vector2(-60, -60))
+	var r: Player = player(c.data, "paladin", foot)
+	B.wake_frozen(c, [r] as Array[Player])
+	pool_at(c, r.sim_position)
+	B.run_world(c, [r] as Array[Player], 1)  # the fight knows who is on its map (a game steps it every tick)
+	c.boss.hit(c.boss.sim.hp_max / 2, r.get_instance_id())
+	c.boss._call_corrupted()
+	var roots: int = 0
+	for h: HereticSim in c.heretics:
+		if h.kind == &"root":
+			roots += 1
+			check(h.pos.distance_to(r.sim_position) > BossFight.ROOT_FEET_PX and Movement.can_stand(c.data, h.pos) and c.boss.room.holds(h.pos),
+				"the root rises beside the feet (%.0f px off)" % h.pos.distance_to(r.sim_position))
+	check_eq(roots, 1, "the pool under the feet still gives its root")
 
 
 ## Audit 2: its call lands while it stands out of its room (it followed its target through a doorway): its bloated ones still come, in its room

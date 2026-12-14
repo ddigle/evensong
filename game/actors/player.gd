@@ -229,6 +229,9 @@ var skill_aim_refused: bool = false
 var prayer_role: int = 0
 var prayer_face: int = RigData.Dir.NORTH
 var prayer_mark: PrayerMark
+## R83 (the human picked the 12-11 report's dungeon1-1): a faint light on the bodies round this player (not the ground) in the dungeons, so a
+## heretic's warning reads outside the torches (TorchLight.body_light; _sync_view turns it on).
+var body_light: PointLight2D
 ## M11b (Main turns it on offline; M11c: the session for its local player): the snare's click. `herd_provider` returns the herd of this
 ## player's map (Creatures, or null: no creatures here; a client's: its mirror), and `action_capture` is the id of the creature the
 ## playing throw goes to (0 = none).
@@ -280,6 +283,8 @@ func _init() -> void:
 	add_child(altar_mark)
 	prayer_mark = PrayerMark.new()
 	add_child(prayer_mark)
+	body_light = TorchLight.body_light()
+	add_child(body_light)
 
 
 func setup(p_data: WorldData, class_id: String, feet: Vector2, p_facing: int = RigData.Dir.SOUTH) -> void:
@@ -298,6 +303,8 @@ func setup(p_data: WorldData, class_id: String, feet: Vector2, p_facing: int = R
 	altar_hold_ticks = 0
 	altar_set_down_failed = false
 	skills = SkillState.new()
+	if class_id == "cleric":
+		skills.gain(class_id, Config.CLERIC_START_FAITH)  # R83: enough for the first prayer (Config.PRAYER_FAITH_COST)
 	action_skill = &""
 	action_skill_slot = -1
 	action_skill_target = 0
@@ -1086,6 +1093,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
+	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:
 		kinds.append(EffectMarks.Kind.WARD)  # M9b: the paladin's oath wards this player

@@ -216,6 +216,18 @@ const DUNGEON_DARK_COLOR: Color = Color(0.13, 0.11, 0.10)
 const TORCH_LIGHT_RADIUS_PX: int = 80
 const TORCH_LIGHT_COLOR: Color = Color(1.0, 0.86, 0.62)
 const TORCH_LIGHT_ENERGY: float = 0.95
+## PROVISIONAL (R83, the human picked the 12-11 report's dungeon1-1 "반경 24~32px"): every player's faint body light in the dungeons (actors
+## only: TorchLight.body_light), BODY_LIGHT_UP_PX over the feet; small lights (ground and actors: TorchLight.small) on a burning patch of
+## ground (FIRE_FLOOR_LIGHT), a firebomb's flask in flight (FLASK_LIGHT) and the holy light's bolt (HOLY_BOLT_LIGHT).
+const BODY_LIGHT_RADIUS_PX: int = 30
+const BODY_LIGHT_ENERGY: float = 0.55
+const BODY_LIGHT_UP_PX: float = 10.0
+const FIRE_FLOOR_LIGHT_RADIUS_PX: int = 26
+const FIRE_FLOOR_LIGHT_ENERGY: float = 0.6
+const FLASK_LIGHT_RADIUS_PX: int = 16
+const FLASK_LIGHT_ENERGY: float = 0.6
+const HOLY_BOLT_LIGHT_RADIUS_PX: int = 20
+const HOLY_BOLT_LIGHT_ENERGY: float = 0.6
 const WALL_TORCH_LIGHT_RADIUS_PX: int = 48
 const WALL_TORCH_LIGHT_ENERGY: float = 0.8
 
@@ -635,8 +647,10 @@ const CHEST_FOOTPRINT: Vector2i = Vector2i(3, 1)
 ## collection M11 are what a relic bench would make; the torch's placed picture is the 04-env brass lantern, the relic
 ## bench's picture shows a brass lamp being made, and lights are anyone's to build, ○ §3.3). Logs come from --give until
 ## the tree (M7b); stone_a is the mined rock (Config.MINED_ROCK_ITEM) and lies on the surface.
-## STONES (PROVISIONAL, the docs know one 돌: gameplay-design §7): every recipe that takes stone takes any of the three plain ones, the mined rock first.
-const STONES: Array = [&"stone_a", &"stone_b", &"stone_c"]
+## STONES (PROVISIONAL, the docs know one 돌: gameplay-design §7): every recipe that takes stone takes any of them, the mined rock first.
+## R83 (the human picked the 12-11 report's craft-8: a lone non-miner found too few plain stones): the mossy and the two ash-side stones
+## count too, last (they sell).
+const STONES: Array = [&"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould"]
 const STATION_RECIPES: Array = [
 	["hand", &"workbench", 1, [[&"log", 4]]],
 	["workbench", &"planks", 2, [[&"log", 1]]],
@@ -1101,6 +1115,9 @@ const ARCHER_FOCUS_DRAIN_TICKS: int = 2
 ## (Config.PRAYER_FAITH_COST, ● R45 "성직자의 신앙을 쓴다", game-concept §9.4 "기도에 소모") and adds none (○ gameplay-design §2.2 lists
 ## prayer among what grows it: the two read differently, README "M10a 신앙" asks the human).
 const CLERIC_FAITH_PER_HP: int = 1
+## PROVISIONAL (R83, the human picked the 12-11 report's together-4): a cleric starts (Player.setup: a game, a join) with this much faith, one
+## prayer's worth, so the first party can pray at once. Death still empties it (SKILL_RESOURCE_LOST_ON_DEATH).
+const CLERIC_START_FAITH: int = 30
 ## PROVISIONAL (○ §2.2 "광부: 지구력 (채굴로 쌓임 → 전투에서 지형 스킬로 씀)"): endurance per block the miner breaks mining (a 3x3 swing that
 ## breaks nine gives nine times this). No fading.
 const MINER_ENDURANCE_PER_BLOCK: int = 4
@@ -1440,6 +1457,9 @@ const BOSS_PILLARS: Dictionary[String, float] = {
 	"count": 4.0, "min_count": 3.0, "margin_tiles": 1.0, "home_gap_tiles": 3.0, "door_gap_tiles": 2.0, "spacing_tiles": 3.0,
 	"hits_per_state": 3.0, "telegraph_ticks": 48.0, "fall_radius_px": 32.0, "player_damage": 20.0,
 }
+## PROVISIONAL (R83, the human picked the 12-11 report's dungeon2-6: the saint stops 33-35 px before its target, past the leader's 32): the fall
+## circle of the saint's pillars (BossFight.fall_radius_for; the leader's keeps BOSS_PILLARS fall_radius_px).
+const SAINT_FALL_RADIUS_PX: float = 40.0
 ## PROVISIONAL (not in the docs): a broken pillar's rubble blocks nothing (false).
 const PILLAR_RUBBLE_BLOCKS: bool = false
 ## PROVISIONAL (● R49 the altar's next tier needs the boss drop; ○ gameplay-design §5 "보스 드롭은 인원수만큼 분배"; the item, its name and
@@ -1611,6 +1631,18 @@ const HERETIC_ELITE_DROPS: Array = [[&"money", 12]]
 const HERETIC_NIGHT_FACTOR: int = 2
 const HERETIC_NIGHT_FREE_PCT: int = 50
 const HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX: float = 320.0
+## PROVISIONAL (R83, the human picked the 12-11 report's night-10 "밤에만 둘레 2~4칸을 천천히"): a surface heretic with no target wanders at
+## night (Arena._wander): to spots HERETIC_NIGHT_WANDER_PX [min, max] from its home, a leg every HERETIC_NIGHT_WANDER_LEG_TICKS, walking the first
+## HERETIC_NIGHT_WANDER_WALK_TICKS of it at HERETIC_NIGHT_WANDER_SPEED_PCT of its speed.
+const HERETIC_NIGHT_WANDER_PX: Array[float] = [32.0, 64.0]
+## PROVISIONAL (R83, the human picked the 12-11 report's dawn retreat): by day the surface's heretics past its cap with no target leave once
+## this far from every player (past the half screen's 240 px wide; Arena.leave_by_day).
+const HERETIC_DAY_LEAVE_PX: float = 288.0
+## IMPL (R83, night-4 "화면 쪽 페이드인만"): a surface heretic's picture fades in this long when it comes (CombatView._fade_in).
+const HERETIC_FADE_IN_SEC: float = 0.8
+const HERETIC_NIGHT_WANDER_LEG_TICKS: int = 5 * 60
+const HERETIC_NIGHT_WANDER_WALK_TICKS: int = 3 * 60
+const HERETIC_NIGHT_WANDER_SPEED_PCT: float = 40.0
 ## IMPL (2-3): mixed into the hash a spawn's kind and elite roll are drawn from (with the world seed, the map and the heretic's id: no random
 ## stream, so the arenas' spawn stream stays byte-identical and a loaded world draws what the one that never stopped would).
 const HERETIC_KIND_SALT: int = 0x4B1D5
@@ -1720,22 +1752,23 @@ const BOSS2: Dictionary[String, float] = {
 ## cross: four beams from its body, length_px long and half_width_px to each side of their line, + the first time of a fight and x the next,
 ## in turn; walls and standing pillars stop a beam; show_ticks: the light stays drawn after the hit. Not picked when its target is out of reach.
 ## slam: every player up within radius_px of its feet, nothing between.
+## R83 (the human picked the 12-11 report's "-20%"): scatter, cross and slam damage 12 / 20 / 24 -> 10 / 16 / 19 (its pools as before).
 const BOSS2_ATTACKS: Dictionary[StringName, Dictionary] = {
-	&"scatter": {"telegraph": 54, "after": 0, "cast_ticks": 36, "throw_tick": 24, "circles": 3, "radius_px": 22.0, "damage": 12,
+	&"scatter": {"telegraph": 54, "after": 0, "cast_ticks": 36, "throw_tick": 24, "circles": 3, "radius_px": 22.0, "damage": 10,
 		"spread_min_px": 30.0, "spread_max_px": 84.0, "gap_px": 34.0,
 		"pool_ticks": 6 * 60, "pool_interval": 30, "pool_damage": 4, "weight_near": 2, "weight_far": 3},
-	&"cross": {"telegraph": 48, "after": 18, "length_px": 128.0, "half_width_px": 8.0, "damage": 20, "show_ticks": 18,
+	&"cross": {"telegraph": 48, "after": 18, "length_px": 128.0, "half_width_px": 8.0, "damage": 16, "show_ticks": 18,
 		"weight_near": 2, "weight_far": 3},
-	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 24, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
+	&"slam": {"telegraph": 48, "after": 24, "radius_px": 48.0, "damage": 19, "trigger_px": 44.0, "weight_near": 3, "weight_far": 0},
 }
 ## PROVISIONAL (quality 12-11, not in the docs): how near the saint walks to a melee class's player (its class weapon melee: Config.CLASS_WEAPONS)
 ## before it stops (feet to feet; it stopped at the slam's trigger_px x 0.75 = 33 px, past every melee reach): inside the shortest melee weapon's
 ## reach with its melee_bonus_px (the pickaxe's and the sickle's 22 + 4), so a melee player who lets it come lands his swing. A ranged class's
 ## (archer, cleric) still 33 px (review: the nearer stop only gave them less room from the slam). Its slam still starts within trigger_px; the
 ## leader stops as before.
-## HELD (12-11): 33 = the old stop for everyone until the human decides, because the nearer stop is a difficulty change (boss2_bot, 30 fights:
-## melee wins 8/18 before, 3/18 at 24 px; ranged unchanged). 24 puts it inside every melee reach; set it to 24 to try that.
-const SAINT_STOP_PX: float = 33.0
+## R83 (the human picked 24, the 12-11 report): 24 puts it inside every melee reach (boss2_bot at 33 -> 24 with the old damage, 30 fights:
+## melee wins 8/18 -> 3/18; ranged unchanged; the same round took its attacks' damage down 20%, BOSS2_ATTACKS).
+const SAINT_STOP_PX: float = 24.0
 ## PROVISIONAL (● R77 "성자의 성유물"; ● R79: it raises the altar to tier 2, ALTAR_UPGRADE2): the saint's relic, one per player on its map at the
 ## kill, kept, dropped and displaced like the leader's (BOSS_RELIC's rules: ItemDB.Kind.RELIC).
 const SAINT_RELIC: StringName = &"saint_relic"
@@ -2143,8 +2176,9 @@ const CHARACTER_FILE_MAX_BYTES: int = 64 * 1024
 ## Bad flags stay 2 (core/cli.gd), and so does a --class or --seed that conflicts with the file.
 const EXIT_SAVE_REFUSED: int = 3
 ## IMPL (M13b): the most bytes a client's character on the wire (NetProtocol sheet, before its hello) may have; a real one is at most about
-## 175 B (24 slots of 5 B, the armour, the seen bits, the name). The host refuses a bigger one as "character" without reading it.
-const NET_SHEET_MAX_BYTES: int = 256
+## 175 B (24 slots of 5 B, the armour, the seen bits, the name; R83: a Hangul name up to 64 B more). The host refuses a bigger one as
+## "character" without reading it.
+const NET_SHEET_MAX_BYTES: int = 320
 ## IMPL (M13b): the longest reason text a "character" refusal carries to the client (ASCII; cut there).
 const NET_REFUSAL_WHY_MAX: int = 120
 
@@ -2160,6 +2194,8 @@ static func safe_radius_px_at(tier: int) -> float:
 # --- 2-1a text (game-concept §14) -------------------------------------------------------------------
 ## PROVISIONAL (2-1a, not in docs): a top-right note stays this long, fades over its last NOTE_FADE_MS, at most NOTES_SHOWN at once.
 const NOTE_MS: int = 4000
+## IMPL (R83): the top tier's closing line (NamesKo.ALTAR_TOP) stays longer.
+const ALTAR_TOP_NOTE_MS: int = 8000
 const NOTE_FADE_MS: int = 600
 const NOTES_SHOWN: int = 4
 ## PROVISIONAL (playtest 12-11 dungeon1-8: a 4 s lead was missed): a note that says where to go next (a relic got, the second dungeon open).

@@ -782,16 +782,21 @@ func _check_reset() -> void:
 	run_world(a, party, roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + 1)
 	check(a.boss.pillars[0].fallen, "a pillar broke")
 	check(not d.blockers.has(pillars[0]), "its rubble does not block")
-	# The miner leaves the room: Config.BOSS reset_ticks later it walks home and resets.
+	# The miner leaves the room: R83 (dungeon1-4) while it goes after him out there its clock stands.
 	p.teleport(Arena.spawn_feet(Vector2i(21, 31)))
 	a.boss.frozen = false
-	for t: int in roundi(Config.BOSS["reset_ticks"]) - 1:
+	for t: int in roundi(Config.BOSS["reset_ticks"]) + 30:
 		tick(p)
 		p.vitals.hp = Config.PLAYER_HP_MAX
 		a.step(party)
+	check(a.boss.sim.state != BossSim.State.RETURN and a.boss.sim.state != BossSim.State.SLEEP and a.boss.sim.empty_ticks == 0,
+		"R83: after its target outside the room, no reset")
+	# He is gone from the map: Config.BOSS reset_ticks later it walks home and resets.
+	var nobody: Array[Player] = []
+	for t: int in roundi(Config.BOSS["reset_ticks"]) - 1:
+		a.step(nobody)
 	check(a.boss.sim.state != BossSim.State.RETURN and a.boss.sim.state != BossSim.State.SLEEP, "not yet")
-	tick(p)
-	a.step(party)
+	a.step(nobody)
 	check(a.boss.sim.state == BossSim.State.RETURN or a.boss.sim.state == BossSim.State.SLEEP, "nobody in its room that long: home")
 	var hit_back: int = a.boss.hit(10, p.get_instance_id())
 	check(hit_back == 0 or a.boss.sim.state == BossSim.State.SLEEP, "walking home, no blow lands")

@@ -10,8 +10,9 @@ extends Node2D
 ## Hud.slot_origin) asks to store it (store_requested); Main moves it (Storage.take / store: as much as fits). Keys (Main):
 ## Tab, Esc or F close it.
 
-signal store_requested(slot: int)
-signal take_requested(slot: int)
+## R83 (together-8): `half` = a Shift-click, half the stack.
+signal store_requested(slot: int, half: bool)
+signal take_requested(slot: int, half: bool)
 
 ## IMPL layout (px): inner padding, the header, the gap above the inventory grid's top row.
 const PAD: int = 3
@@ -115,14 +116,14 @@ func inventory_slot_at(point: Vector2) -> int:
 
 ## A click at viewport point `point`: a chest slot asks to take it, an inventory slot to store it. Returns whether it
 ## was one of them.
-func click_at(point: Vector2) -> bool:
+func click_at(point: Vector2, half: bool = false) -> bool:
 	var c: int = chest_slot_at(point)
 	if c >= 0:
-		take_requested.emit(c)
+		take_requested.emit(c, half)
 		return true
 	var i: int = inventory_slot_at(point)
 	if i >= 0:
-		store_requested.emit(i)
+		store_requested.emit(i, half)
 		return true
 	return false
 
@@ -131,7 +132,7 @@ func _input(event: InputEvent) -> void:
 	if not visible or not (event is InputEventMouseButton):
 		return
 	var mb: InputEventMouseButton = event as InputEventMouseButton
-	if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position()):
+	if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT and click_at(get_local_mouse_position(), mb.shift_pressed):
 		get_viewport().set_input_as_handled()
 
 

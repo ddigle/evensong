@@ -374,7 +374,7 @@ class Brain:
 				t4.left = f.pillars[i].falling
 				t4.cost = 20.0
 				t4.at = f.pillars[i].centre()
-				t4.radius = Config.BOSS_PILLARS["fall_radius_px"]
+				t4.radius = f.pillars[i].fall_radius
 				out.append(t4)
 		if f.sim.state == BossSim.State.ATTACK and f.sim.attack == BossSim.Attack.SLAM and f.sim.state_ticks >= react \
 				and f.sim.state_ticks <= BossSim.strike_tick(BossSim.Attack.SLAM):
@@ -408,7 +408,7 @@ class Brain:
 				continue
 			var d: float = q.centre().distance_to(p.sim_position)
 			if q.hits >= BossFight.Pillar.hits_per_state() * 3 - 1:
-				if d > 60.0 or q.centre().distance_to(f.sim.pos) > Config.BOSS_PILLARS["fall_radius_px"] - 6.0:
+				if d > 60.0 or q.centre().distance_to(f.sim.pos) > q.fall_radius - 6.0:
 					continue
 				d -= 1000.0
 			elif not f.warded() and d > 24.0:

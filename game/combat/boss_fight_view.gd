@@ -342,11 +342,11 @@ func _draw_ground() -> void:
 			if own_pillar(3) == null:
 				_rubble(p)
 		elif p.falling >= 0 and LeaderArt.on():
-			ground.draw_circle(p.centre(), Config.BOSS_PILLARS["fall_radius_px"], FALL_VEIL)
+			ground.draw_circle(p.centre(), p.fall_radius, FALL_VEIL)
 			LeaderArt.warn_fall(ground, p)
 		elif p.falling >= 0:
 			var c: Vector2 = p.centre()
-			var r: float = Config.BOSS_PILLARS["fall_radius_px"]
+			var r: float = p.fall_radius
 			# M12b: the fall circle's ring twice as dense and the ring closing in pale dust too (M12a's grey dots every 4 px read weaker
 			# than the orange telegraphs, and this one hurts friends as well)
 			_ring(ground, c, r, DUST, DUST_RING_STEP_PX)
@@ -487,7 +487,7 @@ func _draw_above() -> void:
 		if p.falling < 0:
 			continue
 		var left: float = float(p.falling) / maxf(Config.BOSS_PILLARS["telegraph_ticks"], 1.0)
-		var r: float = Config.BOSS_PILLARS["fall_radius_px"]
+		var r: float = p.fall_radius
 		for i: int in PEBBLES.size():
 			var off: Vector2 = Vector2(PEBBLES[i]) * (r / 22.0)
 			var h: float = PEBBLE_HEIGHT_PX * clampf(left - 0.08 * (i % 3), 0.0, 1.0)

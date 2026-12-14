@@ -76,6 +76,8 @@ class Pillar:
 	## Display: the refused mark's ticks left, a hit's flash.
 	var refused_ticks: int = 0
 	var flash_ticks: int = 0
+	## R83: its fall circle's radius (BossFight.fall_radius_for: the leader's Config.BOSS_PILLARS, the saint's SAINT_FALL_RADIUS_PX).
+	var fall_radius: float = 32.0
 
 	## 0 intact, 1 cracked, 2 badly cracked, 3 broken (a stub and rubble; falling or fallen).
 	func look() -> int:
@@ -206,6 +208,10 @@ const CROSS_X: Array[Vector2] = [Vector2(0.70710678, 0.70710678), Vector2(-0.707
 const SCATTER_TRIES: int = 90
 const FLASH_TICKS: int = 48
 const ROOT_GAP_PX: float = 24.0
+## PROVISIONAL (R83, the report's "발 1칸 안"): a pool this near a player's feet raises no root; ROOT_RING_TILES: how far round it the root may
+## rise instead.
+const ROOT_FEET_PX: float = 16.0
+const ROOT_RING_TILES: int = 2
 
 ## 2-3: which boss this is (BossSim.LEADER, BossSim.SAINT).
 var id: StringName = BossSim.LEADER
@@ -302,6 +308,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	for t: Vector2i in room.pillars:
 		var p: Pillar = Pillar.new()
 		p.tile = t
+		p.fall_radius = fall_radius_for(id)
 		pillars.append(p)
 	sim = BossSim.new()
 	sim.id = id
@@ -343,6 +350,11 @@ func _free_home() -> Vector2:
 ## lying there when `defeated`), the pillars with their hits and rubble, blocking where they stand (this client's prediction walks round
 ## them like the host's players). Never stepped: net/net_boss.gd sets what the views draw from the host's messages. 2-4c: `who` the boss of its
 ## map (BossSim.who_on: the saint on the second dungeon), its own HP and death; its home is the site's (the host's, wherever _free_home put it).
+## R83: the fall circle's radius of boss `who`'s pillars (px).
+static func fall_radius_for(who: StringName) -> float:
+	return Config.SAINT_FALL_RADIUS_PX if who == BossSim.SAINT else Config.BOSS_PILLARS["fall_radius_px"]
+
+
 static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName = BossSim.LEADER) -> BossFight:
 	var f: BossFight = BossFight.new()
 	f.id = who
@@ -355,6 +367,7 @@ static func mirror(p_arena: Arena, site: Site, defeated: bool, who: StringName =
 		p.tile = site.pillars[i]
 		p.hits = site.hits[i]
 		p.fallen = site.fallen[i]
+		p.fall_radius = fall_radius_for(who)
 		f.pillars.append(p)
 	f.sim = BossSim.new()
 	f.sim.id = who
@@ -672,8 +685,8 @@ func _step_awake(players: Array[Player]) -> void:
 		return
 	var anyone: bool = false
 	for p: Player in players:
-		if p.vitals.alive() and room.holds(p.sim_position):
-			anyone = true
+		if p.vitals.alive() and (room.holds(p.sim_position) or p.get_instance_id() == b.target_id):
+			anyone = true  # R83 (the 12-11 report's dungeon1-4): its clock stands while it goes after a live target outside the room too
 			break
 	b.empty_ticks = 0 if anyone else b.empty_ticks + 1
 	if b.empty_ticks >= sim.own_i("reset_ticks") or b.pos.distance_to(b.home) > sim.own("leash_px"):
@@ -1149,6 +1162,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
+	sim.empty_ticks = 0  # R83 (dungeon1-4): nor does it count while it is being hit (the leash still sends it home)
 	var dealt: int = amount
 	if sim.exposed():
 		dealt = ceili(amount * sim.own("exposed_damage_pct") / 100.0)
@@ -1318,32 +1332,78 @@ func _call_spots(n: int) -> Array[Vector2]:
 ## 2-3 (● R77, R79: the tick the scatter before it lands): the saint's call, once a fight: phase2_roots roots, each out of its own pool still on
 ## its room's floor (the first laid first; not
 ## two in one spot), and phase2_adds bloated ones round it like the leader's heretics.
+## R83 (the human picked the 12-11 report's p2-dungeon2-q3): a pool with a player up within ROOT_FEET_PX of its middle is passed over (the
+## scatter aims at people, so a root rose under someone's feet); when those are all that is left, the root rises on standable floor round such
+## a pool instead (_root_spot_near), still clear of everyone's feet.
 func _call_corrupted() -> void:
 	if sim.adds_called:
 		return
 	sim.adds_called = true
 	var a: Arena = arena()
+	var feet: Array[Vector2] = []
+	for q: Player in _players_here():
+		if q.vitals.alive():
+			feet.append(q.sim_position)
 	var rooted: Array[Vector2] = []
+	var underfoot: Array[Vector2] = []
 	for pool: Arena.Fire in a.pools:
 		if rooted.size() >= sim.own_i("phase2_roots"):
 			break
-		var apart: bool = true
-		for r: Vector2 in rooted:
-			apart = apart and r.distance_to(pool.pos) >= ROOT_GAP_PX
-		if apart and room.holds(pool.pos) and Movement.can_stand(data, pool.pos):
-			var root: HereticSim = a.spawn_heretic(pool.pos, &"root")
-			root.cooldown = Config.SAINT_ROOT_RISE_TICKS
-			sim.adds.append(root.id)
+		if not (room.holds(pool.pos) and Movement.can_stand(data, pool.pos)):
+			continue
+		if _near_any(pool.pos, feet, ROOT_FEET_PX):
+			underfoot.append(pool.pos)
+		elif _apart_from(pool.pos, rooted):
+			_raise_root(pool.pos)
 			rooted.append(pool.pos)
-			_flash(&"rise", pool.pos, float(Config.TILE))
-			_wire(NetProtocol.rise_event(_now(), pool.pos))  # 2-4c: a client flashes it too (the root comes in the batch)
+	for at: Vector2 in underfoot:
+		if rooted.size() >= sim.own_i("phase2_roots"):
+			break
+		var spot: Vector2 = _root_spot_near(at, feet, rooted)
+		if spot.x >= 0.0:
+			_raise_root(spot)
+			rooted.append(spot)
 	var called: int = 0
 	for at: Vector2 in _call_spots(sim.own_i("phase2_adds")):
 		sim.adds.append(a.spawn_heretic(at, &"bloated").id)
 		called += 1
 	count("adds", called)
 	count("adds_rooted", rooted.size())
-	note("called bloated=%d roots=%d pools=%d" % [called, rooted.size(), a.pools.size()])
+	note("called bloated=%d roots=%d pools=%d underfoot=%d" % [called, rooted.size(), a.pools.size(), underfoot.size()])
+
+
+func _raise_root(at: Vector2) -> void:
+	var root: HereticSim = arena().spawn_heretic(at, &"root")
+	root.cooldown = Config.SAINT_ROOT_RISE_TICKS
+	sim.adds.append(root.id)
+	_flash(&"rise", at, float(Config.TILE))
+	_wire(NetProtocol.rise_event(_now(), at))  # 2-4c: a client flashes it too (the root comes in the batch)
+
+
+static func _near_any(at: Vector2, spots: Array[Vector2], px: float) -> bool:
+	for s: Vector2 in spots:
+		if s.distance_to(at) <= px:
+			return true
+	return false
+
+
+static func _apart_from(at: Vector2, rooted: Array[Vector2]) -> bool:
+	return not _near_any(at, rooted, ROOT_GAP_PX - 0.001)
+
+
+## R83: a standable tile middle in the ring of tiles round `pool` (nearest first, ROOT_RING_TILES out) inside the room, past ROOT_FEET_PX from
+## every foot and ROOT_GAP_PX from the roots already up; (-1, -1) when none.
+func _root_spot_near(pool: Vector2, feet: Array[Vector2], rooted: Array[Vector2]) -> Vector2:
+	var t: Vector2i = Vector2i((pool / float(Config.TILE)).floor())
+	for ring: int in range(1, ROOT_RING_TILES + 1):
+		for dy: int in range(-ring, ring + 1):
+			for dx: int in range(-ring, ring + 1):
+				if maxi(absi(dx), absi(dy)) != ring:
+					continue
+				var at: Vector2 = (Vector2(t + Vector2i(dx, dy)) + Vector2(0.5, 0.5)) * float(Config.TILE)
+				if room.holds(at) and Movement.can_stand(data, at) and not _near_any(at, feet, ROOT_FEET_PX) and _apart_from(at, rooted):
+					return at
+	return Vector2(-1.0, -1.0)
 
 
 ## 2-3: the saint's ground goes (it died, went home, reset): its circles, beams and pools, the bloated ones and roots it called, up, lying dead or
@@ -1802,7 +1862,7 @@ func _step_pillars(players: Array[Player]) -> void:
 			_land_debris(i, players)
 
 
-## Pillar `i`'s debris lands on its fall circle (Config.BOSS_PILLARS fall_radius_px around its middle): the boss under it takes Config.BOSS
+## Pillar `i`'s debris lands on its fall circle (Pillar.fall_radius around its middle): the boss under it takes Config.BOSS
 ## debris_damage_pct of its max HP (threat for whoever broke it), the long stun and the exposure; every player up under it player_damage.
 func _land_debris(i: int, players: Array[Player]) -> void:
 	var p: Pillar = pillars[i]
@@ -1811,7 +1871,7 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 	var d: Debris = Debris.new()
 	d.id = _new_id()
 	d.pos = p.centre()
-	d.radius = Config.BOSS_PILLARS["fall_radius_px"]
+	d.radius = p.fall_radius
 	debris.append(d)
 	count("debris")
 	if sim != null and sim.open_to_hits() and sim.pos.distance_to(d.pos) <= d.radius:

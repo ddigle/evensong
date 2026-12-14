@@ -93,6 +93,10 @@ const FABLE_SHRINE_FLAMES: Array[Array] = [[true, Vector2i(5, 16), "FlameLeft"],
 	[false, Vector2i(22, 8), "FlameTop"]]
 const FABLE_WALL_TORCH: Texture2D = preload("res://art/fable/dungeon1/wall_torch_f01.png")
 const FABLE_FLAME: Texture2D = preload("res://art/fable/dungeon1/flame_torch_f01.png")
+## R83 (dungeon1-11): the torch put down on the floor (the lantern was the hand lantern's look): a pole in a stone with the wall torch's
+## flame over its wrapped head. Same 24x24 canvas and bottom row as the lantern (torch_origin). assets/concept/04-env/fable-dungeon1.
+const FABLE_FLOOR_TORCH: Texture2D = preload("res://art/fable/dungeon1/floor_torch_f01.png")
+const FABLE_FLOOR_FLAME_AT: Vector2i = Vector2i(8, -4)
 const FABLE_FLAME_AT: Vector2i = Vector2i(12, 1)
 const FABLE_EXITS: Dictionary[int, Texture2D] = {
 	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/exit_f01.png"),
@@ -1063,11 +1067,30 @@ func _add_torch(c: Vector2i) -> void:
 	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 	var n: Node2D = _node(c, "Torch_%d_%d" % [c.x, c.y], foot)
 	var origin: Vector2i = torch_origin(c)
-	_sprite(n, FABLE_LANTERN if ArtStyle.fable else LANTERN, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	if ArtStyle.fable:
+		_add_floor_torch(n, c, origin, foot)
+		return
+	_sprite(n, LANTERN, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
 	var g: Sprite2D = _sprite(n, glow_texture(), Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS)
 	g.name = &"Glow"
 	g.material = unshaded_material()
 	var l: PointLight2D = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY, Vector2(origin + LANTERN_GLOW_AT))
+	l.name = StringName("TorchLight_%d_%d" % [c.x, c.y])
+	lights.add_child(l)
+	light_nodes[c] = l
+
+
+func _add_floor_torch(n: Node2D, c: Vector2i, origin: Vector2i, foot: Vector2) -> void:
+	_sprite(n, FABLE_FLOOR_TORCH, Vector2(origin), foot, Config.LIGHT_LAYER_ACTORS).name = &"Sprite"
+	var at: Vector2i = origin + FABLE_FLOOR_FLAME_AT
+	var f: Sprite2D = _sprite(n, FABLE_FLAME, Vector2(at), foot, Config.LIGHT_LAYER_ACTORS)
+	f.name = &"Flame"
+	f.hframes = FLAME_FRAMES
+	f.material = unshaded_material()
+	f.set_meta(&"phase", posmod(c.x * 5 + c.y * 3, FLAME_LOOP))
+	_flames.append(f)
+	var l: PointLight2D = TorchLight.make(Config.TORCH_LIGHT_RADIUS_PX, Config.TORCH_LIGHT_ENERGY,
+		Vector2(at + Vector2i(FABLE_FLAME.get_width() / FLAME_FRAMES / 2, 6)))
 	l.name = StringName("TorchLight_%d_%d" % [c.x, c.y])
 	lights.add_child(l)
 	light_nodes[c] = l

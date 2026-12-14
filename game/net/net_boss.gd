@@ -510,7 +510,7 @@ func _sample_pillars(t_fresh: float) -> void:
 			var d: BossFight.Debris = BossFight.Debris.new()
 			d.id = i
 			d.pos = p.centre()
-			d.radius = Config.BOSS_PILLARS["fall_radius_px"]
+			d.radius = p.fall_radius
 			d.age = age
 			fight.debris.append(d)
 

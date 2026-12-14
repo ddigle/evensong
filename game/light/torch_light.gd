@@ -47,6 +47,22 @@ static func texture_for(radius: int) -> ImageTexture:
 	return _textures[radius]
 
 
+## R83 (dungeon1-1): a player's body light (Config.BODY_LIGHT_*): on the actor layer only, so the bodies near it show and the ground stays dark.
+static func body_light() -> PointLight2D:
+	var l: PointLight2D = make(Config.BODY_LIGHT_RADIUS_PX, Config.BODY_LIGHT_ENERGY, Vector2(0.0, -Config.BODY_LIGHT_UP_PX))
+	l.name = &"BodyLight"
+	l.range_item_cull_mask = Config.LIGHT_LAYER_ACTORS
+	l.enabled = false
+	return l
+
+
+## R83 (dungeon1-1): a small light on something burning or shining in flight (a fire on the ground, a flask, the holy light's bolt).
+static func small(radius: int, energy: float, pos: Vector2 = Vector2.ZERO) -> PointLight2D:
+	var l: PointLight2D = make(radius, energy, pos)
+	l.name = &"SmallLight"
+	return l
+
+
 ## A torch light of `radius` px and `energy` at `pos` (world px), on the ground and actor light layers.
 static func make(radius: int, energy: float, pos: Vector2) -> PointLight2D:
 	var l: PointLight2D = PointLight2D.new()

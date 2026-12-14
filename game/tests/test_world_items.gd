@@ -325,11 +325,13 @@ func _check_host_requests() -> void:
 		c1.refill_ops()
 	r.host.run_frame(c1, sel)
 	check_eq(c1.state().held, &"pickaxe", "select slot 2: the state's held item")
-	# Debug drop: a client's only where the host allows it (like give); the host's own always.
+	# R83 (together-8): the drop key is anyone's, a client's too (no longer debug only).
 	r.s.give_allowed = false
 	c1.op_budget = NetMember.OP_BUDGET_MAX
+	var client_drops: int = data.drops.size()
 	r.host.run_frame(c1, _frame(NetProtocol.Op.DROP, herb + Vector2i(-1, 1), 0))
-	check_eq(c1.ops_refused.get("drop off", 0), 1, "a client's debug drop is refused without a debug build / --test-allow-give")
+	var off: int = c1.ops_refused.get("drop off", 0)
+	check(off == 0 and data.drops.size() == client_drops + 1, "a client's drop goes down without --test-allow-give")
 	var drops_before: int = data.drops.size()
 	r.host.run_frame(me, _frame(NetProtocol.Op.DROP, herb + Vector2i(-2, 1), 0))
 	var host_drops: int = me.ops_done.get("drop", 0)
@@ -882,7 +884,7 @@ func _check_offline_main() -> void:
 	player.inventory.select(0)  # the herb's slot (playtest start-1: the start holds the class weapon; R82: the torches the last hotbar slot)
 	var held: StringName = player.held_id()
 	check_eq(held, id, "setup: the herb in hand")
-	_press(&"debug_drop")
+	_press(&"drop")
 	await _physics(2)
 	check(data.drops.size() == 1 and data.drops_at(herb).size() == 1 and data.drops_at(herb)[0].item == held,
 		"F7 drops the selected stack on the target tile (%s)" % held)

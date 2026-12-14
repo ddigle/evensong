@@ -99,6 +99,9 @@ class Ingredient:
 	var count: int
 	var grade: int
 	var others: Array[StringName] = []
+	## R83 (the human picked the 12-11 report's craft-4: the herbalist only ever gathers FINE herbs): a finer grade does too, taken after the
+	## exact one (the COMMON potions' herbs).
+	var or_finer: bool = false
 
 	func _init(p_item: StringName, p_count: int, p_grade: int = -1) -> void:
 		item = p_item
@@ -206,7 +209,9 @@ static func _build_potions() -> void:
 			var r: Recipe = Recipe.new()
 			r.id = StringName("%s_%s" % [potions[i], ItemDB.GRADE_NAMES[grade]])
 			r.station = ALCHEMY
-			r.inputs.append(Ingredient.new(herbs[i], Config.POTION_HERBS, grade))
+			var herb: Ingredient = Ingredient.new(herbs[i], Config.POTION_HERBS, grade)
+			herb.or_finer = grade == ItemDB.Grade.COMMON  # R83
+			r.inputs.append(herb)
 			r.output = potions[i]
 			r.out_grade = grade
 			r.classes = herbalist_only(potions[i], grade)
@@ -485,14 +490,42 @@ static func have(inv: Inventory, item: StringName, grade: int) -> int:
 static func have_input(inv: Inventory, i: Ingredient) -> int:
 	var n: int = 0
 	for id: StringName in i.items():
-		n += have(inv, id, i.grade)
+		n += _have_for(inv, id, i)
 	return n
+
+
+## R83: whether `inv` holds every input of `r` at its own grade (no finer one standing in: Ingredient.or_finer).
+static func exact_inputs(inv: Inventory, r: Recipe) -> bool:
+	for i: Ingredient in r.inputs:
+		var n: int = 0
+		for id: StringName in i.items():
+			n += have(inv, id, i.grade)
+		if n < i.count:
+			return false
+	return true
+
+
+## How many of `id` at input `i`'s grade `inv` holds (R83: and finer, Ingredient.or_finer).
+static func _have_for(inv: Inventory, id: StringName, i: Ingredient) -> int:
+	if not i.or_finer or i.grade < 0:
+		return have(inv, id, i.grade)
+	var n: int = 0
+	for g: int in range(i.grade, ItemDB.Grade.FINE + 1):
+		n += have(inv, id, g)
+	return n
+
+
+## Whether a stack of grade `g` does for input `i` on the exact pass (`finer` false) or the finer one (R83, Ingredient.or_finer).
+static func _grade_fits(i: Ingredient, g: int, finer: bool) -> bool:
+	if i.grade < 0:
+		return not finer
+	return g > i.grade if finer else g == i.grade
 
 
 ## M11b: the item a panel shows for input `i`: the first one `inv` holds, else the first one.
 static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
 	for id: StringName in i.items():
-		if have(inv, id, i.grade) > 0:
+		if _have_for(inv, id, i) > 0:
 			return id
 	return i.item
 
@@ -588,12 +621,15 @@ static func _take_inputs(r: Recipe, inv: Inventory) -> void:
 	for i: Ingredient in r.inputs:
 		var need: int = i.count
 		for id: StringName in i.items():
-			for slot: int in range(inv.size() - 1, -1, -1):
-				if need == 0:
-					break
-				var s: ItemStack = inv.stack_at(slot)
-				if s != null and s.id == id and (i.grade < 0 or s.grade == i.grade):
-					need -= inv.remove(slot, mini(need, s.count))
+			for finer: bool in [false, true]:  # R83: the exact grade first, then a finer one (Ingredient.or_finer)
+				if finer and not i.or_finer:
+					continue
+				for slot: int in range(inv.size() - 1, -1, -1):
+					if need == 0:
+						break
+					var s: ItemStack = inv.stack_at(slot)
+					if s != null and s.id == id and _grade_fits(i, s.grade, finer):
+						need -= inv.remove(slot, mini(need, s.count))
 
 
 ## A detached copy of `inv` (stacks, selection, what it has seen; M7a: the worn armour) to try a craft on.

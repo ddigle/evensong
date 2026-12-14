@@ -14,7 +14,7 @@ extends Control
 ## (Main.save_flags), in the saves' folder (--save-dir, else Config.SAVE_DIR_DEFAULT): the one way a game starts. 2-4: a session that does
 ## not start comes back here (Main.to_title) to the room or the address it was started from (`attempt`), with the reason (RoomText). The
 ## menu loads the settings file (GameSettings) and applies it before anything starts.
-## Names: the save names' rules (SaveStore: a-z 0-9 _ -, IMPL), so the menu says 영문 소문자·숫자.
+## Names: the save names' rules (SaveStore: a-z 0-9 _ - and, R83, Hangul syllables), so the menu says 한글·영문 소문자·숫자.
 
 const MAIN_SCENE: String = "res://scenes/main.tscn"
 const LIST_ROWS: int = 7
@@ -331,7 +331,7 @@ func _build_new_character() -> Control:
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cols.add_child(left)
 	_char_name = LineEdit.new()
-	_char_name.placeholder_text = "이름 (영문 소문자·숫자)"
+	_char_name.placeholder_text = "이름 (한글·영문 소문자·숫자)"
 	_char_name.max_length = Config.SAVE_NAME_MAX
 	_char_name.keep_editing_on_text_submit = true  # playtest 12-11: Enter on a refused name, the next key still goes into the field
 	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
@@ -390,7 +390,7 @@ func _build_new_world() -> Control:
 	var box: VBoxContainer = _panel(220)
 	box.add_child(MenuTheme.label("새 월드", UiText.GOLD))
 	_world_name = LineEdit.new()
-	_world_name.placeholder_text = "이름 (영문 소문자·숫자)"
+	_world_name.placeholder_text = "이름 (한글·영문 소문자·숫자)"
 	_world_name.max_length = Config.SAVE_NAME_MAX
 	_world_name.keep_editing_on_text_submit = true  # playtest 12-11: like the character's name; Enter tries it like 만들기
 	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
@@ -680,7 +680,7 @@ func _name_refusal(raw: String, taken: bool) -> String:
 	if raw.strip_edges().is_empty():
 		return "이름을 넣으세요"
 	if not SaveStore.name_refusal(raw.strip_edges()).is_empty():
-		return "이름은 영문 소문자·숫자·_·- 로, %d자까지" % Config.SAVE_NAME_MAX
+		return "이름은 한글·영문 소문자·숫자·_·- 로, %d자까지" % Config.SAVE_NAME_MAX
 	if taken:
 		return "이미 있는 이름입니다"
 	return ""

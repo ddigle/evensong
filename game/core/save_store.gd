@@ -9,9 +9,11 @@ extends RefCounted
 ## The root has no default here (a test cannot fall through to the human's folder): Main gives `--save-dir=<dir>` or
 ## Config.SAVE_DIR_DEFAULT ("user://saves": with the project's custom user dir, %APPDATA%\Evensong\saves on Windows, README "M13a").
 ##
-## Names (IMPL): what the human types after --world= / --character=, lowercased; 1..Config.SAVE_NAME_MAX of a-z 0-9 _ -, starting with a
-## letter or digit, never a Windows device name (con, nul, com1 ...): a name is the file's name, so it can hold no folder, no dot and no
-## character a file system treats differently. Case-insensitive because Windows' file names are.
+## Names (IMPL): what the human types after --world= / --character=, lowercased; 1..Config.SAVE_NAME_MAX of a-z 0-9 _ - and (R83, the human
+## picked the 12-11 report's start-10) the Hangul syllables 가..힣, starting with a letter, a syllable or a digit, never a Windows device name
+## (con, nul, com1 ...). A name holds no folder, no dot and no character a file system treats differently; its file is named by file_stem: the
+## name itself when it is plain ASCII, else "~" and its UTF-8 bytes in hex (a Mac's file system would store Hangul decomposed, and an
+## ASCII name never starts with "~"). Case-insensitive because Windows' file names are.
 ##
 ## Writing one file: the whole file goes to <file>.tmp first (stage: written, closed, read back and compared byte for byte); then the
 ## file there becomes <file>.bak (the old backup removed first) and <file>.tmp becomes <file> (place). Every moment between leaves a file
@@ -40,6 +42,10 @@ const BROKEN_EXT: String = ".broken"
 const RESERVED: PackedStringArray = ["con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
 	"com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9"]
 const NAME_CHARS: String = "abcdefghijklmnopqrstuvwxyz0123456789_-"
+## R83: the Hangul syllables a name may hold too (U+AC00..U+D7A3), and what starts the file stem of a name that holds one.
+const HANGUL_FIRST: int = 0xAC00
+const HANGUL_LAST: int = 0xD7A3
+const UNICODE_STEM: String = "~"
 ## The note of a save whose files are not all in place (the class comment): its name's end, what joins the names in it, its first line, and
 ## the most bytes it may have.
 const NOTE_EXT: String = ".saving"
@@ -87,8 +93,8 @@ static func name_refusal(raw: String) -> String:
 	if n.length() > Config.SAVE_NAME_MAX:
 		return "longer than %d characters" % Config.SAVE_NAME_MAX
 	for ch: String in n:
-		if not NAME_CHARS.contains(ch):
-			return "only a-z, 0-9, _ and - (got '%s')" % ch
+		if not NAME_CHARS.contains(ch) and not is_hangul(ch.unicode_at(0)):
+			return "only a-z, 0-9, _, - and Hangul syllables (got '%s')" % ch
 	if n.begins_with("_") or n.begins_with("-"):
 		return "must start with a letter or a digit"
 	if RESERVED.has(n):
@@ -101,6 +107,54 @@ static func normalize_name(raw: String) -> String:
 	return raw.to_lower() if name_refusal(raw).is_empty() else ""
 
 
+static func is_hangul(code: int) -> bool:
+	return code >= HANGUL_FIRST and code <= HANGUL_LAST
+
+
+## R83: the file name (without its extension) of save name `name` (a normalized one): itself when plain ASCII, else UNICODE_STEM and its UTF-8
+## bytes in hex.
+static func file_stem(name: String) -> String:
+	for i: int in name.length():
+		if name.unicode_at(i) > 0x7F:
+			return UNICODE_STEM + name.to_utf8_buffer().hex_encode()
+	return name
+
+
+## R83: the save name a file stem names ("" = none: not a name, or not the stem file_stem gives it).
+static func name_of_stem(stem: String) -> String:
+	var name: String = stem
+	if stem.begins_with(UNICODE_STEM):
+		var hex: String = stem.substr(UNICODE_STEM.length())
+		if hex.is_empty() or hex.length() % 2 != 0:
+			return ""
+		for ch: String in hex:
+			if not "0123456789abcdef".contains(ch):
+				return ""
+		name = name_from_utf8(hex.hex_decode())
+	return name if not name.is_empty() and normalize_name(name) == name and file_stem(name) == stem else ""
+
+
+## R83: the name UTF-8 bytes `raw` spell when every character is one a name may hold (name_refusal's: ASCII or a Hangul syllable), else "".
+## Checked byte by byte, so a malformed sequence (a peer's) never reaches the engine's decoder.
+static func name_from_utf8(raw: PackedByteArray) -> String:
+	var out: String = ""
+	var i: int = 0
+	while i < raw.size():
+		var b: int = raw[i]
+		if b < 0x80:
+			out += char(b)
+			i += 1
+		elif b & 0xF0 == 0xE0 and i + 2 < raw.size() and raw[i + 1] & 0xC0 == 0x80 and raw[i + 2] & 0xC0 == 0x80:
+			var code: int = (b & 0x0F) << 12 | (raw[i + 1] & 0x3F) << 6 | raw[i + 2] & 0x3F
+			if not is_hangul(code):
+				return ""
+			out += char(code)
+			i += 3
+		else:
+			return ""
+	return out if name_refusal(out).is_empty() else ""
+
+
 func worlds_dir() -> String:
 	return root.path_join(WORLDS_DIR)
 
@@ -110,11 +164,11 @@ func characters_dir() -> String:
 
 
 func world_path(name: String) -> String:
-	return worlds_dir().path_join(normalize_name(name) + WORLD_EXT)
+	return worlds_dir().path_join(file_stem(normalize_name(name)) + WORLD_EXT)
 
 
 func character_path(name: String) -> String:
-	return characters_dir().path_join(normalize_name(name) + CHARACTER_EXT)
+	return characters_dir().path_join(file_stem(normalize_name(name)) + CHARACTER_EXT)
 
 
 ## The files a load tries for `path`, in order, those that exist: the file, the backup, the .tmp. A .tmp beside its file belongs to a save that
@@ -168,8 +222,8 @@ static func names_in(dir: String, ext: String) -> PackedStringArray:
 				base = base.trim_suffix(suffix)
 		if not base.ends_with(ext):
 			continue
-		var name: String = base.trim_suffix(ext)
-		if normalize_name(name) == name and not out.has(name):
+		var name: String = name_of_stem(base.trim_suffix(ext))  # R83: a Hangul name's stem is its UTF-8 in hex
+		if not name.is_empty() and not out.has(name):
 			out.append(name)
 	out.sort()
 	return out
@@ -354,8 +408,8 @@ func _read_note(bytes: PackedByteArray) -> Array[Part]:
 	for i: int in range(1, lines.size()):
 		var words: PackedStringArray = lines[i].split(" ")
 		var path: String = root.path_join(words[0])
-		var save_name: String = path.get_file().get_basename()
-		if words.size() != 3 or not name_refusal(save_name).is_empty() or (path != world_path(save_name) and path != character_path(save_name)):
+		var save_name: String = name_of_stem(path.get_file().get_basename())  # R83: a Hangul name's file is named by its stem
+		if words.size() != 3 or save_name.is_empty() or (path != world_path(save_name) and path != character_path(save_name)):
 			return none
 		out.append(Part.new(path, words[1], words[2] == "1"))
 	return out

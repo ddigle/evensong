@@ -63,6 +63,8 @@ var ground_lit: Node2D
 var bolts: Dictionary[int, Node2D] = {}
 var bombs: Dictionary[int, Node2D] = {}
 var spits: Dictionary[int, Node2D] = {}
+## R83 (dungeon1-1): a small light on each burning patch of ground (by the fire's id: TorchLight.small).
+var fire_lights: Dictionary[int, Node2D] = {}
 ## R75: the splashes showing where spits ended -> the `_clock` they started at.
 var splashes: Dictionary[Node2D, int] = {}
 var _drawn_any: bool = false
@@ -103,10 +105,13 @@ func clear() -> void:
 		_free(n)
 	for n: Node2D in splashes.keys():
 		_free(n)
+	for n: Node2D in fire_lights.values():
+		_free(n)
 	splashes.clear()
 	bolts.clear()
 	bombs.clear()
 	spits.clear()
+	fire_lights.clear()
 	if ground != null and is_instance_valid(ground):
 		_free(ground)
 	ground = null
@@ -141,6 +146,7 @@ func sync() -> void:
 		var m: Node2D = bombs.get(f.id, null)
 		if m == null:
 			m = _sprite("HereticFlask_%d" % f.id, "flask")
+			m.add_child(TorchLight.small(Config.FLASK_LIGHT_RADIUS_PX, Config.FLASK_LIGHT_ENERGY))  # R83
 			bombs[f.id] = m
 			_sound(&"bomb_throw", "bomb%d" % f.id, f.origin, f.born)
 		m.position = f.pos.round()
@@ -153,6 +159,7 @@ func sync() -> void:
 			lit.position = arc
 			lit.region_rect = bottle.region_rect
 	_drop_missing(bombs, flying)
+	_sync_fire_lights()
 	for h: HereticSim in arena.heretics:
 		if h.state != HereticSim.State.ATTACK or not h.alive():
 			continue
@@ -478,6 +485,19 @@ func _dot_ring(at: Vector2, radius: float, c: Color) -> void:
 	for i: int in n:
 		var p: Vector2 = at + Vector2(radius, 0.0).rotated(TAU * i / n) * Vector2(1.0, 0.6)
 		ground.draw_rect(Rect2(p.round(), Vector2.ONE), c)
+
+
+## R83 (dungeon1-1): one small light on each burning patch while it burns.
+func _sync_fire_lights() -> void:
+	var burning: Dictionary[int, bool] = {}
+	for f: Arena.Fire in arena.fires:
+		burning[f.id] = true
+		if not fire_lights.has(f.id):
+			var l: PointLight2D = TorchLight.small(Config.FIRE_FLOOR_LIGHT_RADIUS_PX, Config.FIRE_FLOOR_LIGHT_ENERGY, f.pos.round())
+			l.color = Config.HERETIC_FIRE_LIGHT_COLOR
+			entities.add_child(l)
+			fire_lights[f.id] = l
+	_drop_missing(fire_lights, burning)
 
 
 func _drop_missing(nodes: Dictionary[int, Node2D], seen: Dictionary[int, bool]) -> void:

@@ -65,11 +65,8 @@ func _check_next_step() -> void:
 	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
 	_check_tier1_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
-	var names: PackedStringArray = []
-	for id: StringName in Config.STONES:
-		names.append(NamesKo.item(id))
-	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:
-		check(line.contains("·".join(names)), "'%s' names the stones that count (%s)" % [line, "·".join(names)])
+	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
+		check(line.contains(NamesKo.ANY_STONE), "'%s' says any stone counts" % line)
 
 
 ## playtest2 dungeon1-2: past the workbench the same line leads to the tier-1 raise (the documented path: the anvil from iron, the leader in

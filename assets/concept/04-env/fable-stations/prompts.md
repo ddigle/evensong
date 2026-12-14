@@ -61,7 +61,7 @@ review object `55e50499-8748-45ad-8e2d-2b72ebb33fe0`, 스타일 이미지 `barre
 
 ## 4. 건설 조각·랜턴 아이콘 (`src/icons.py`, 생성 없음)
 
-`icon_{stone_wall,door,stone_floor,lantern,torch}_f01.png` 16x16(`torch`는 놓는 랜턴). 기존 새 화풍 아이콘은 차가운 회색 돌, 팔 달린 기둥, 흰 유리 랜턴이라 놓이는 그림과 달랐다. `../../05-ui/fable-icons/src/build.py`가 이 파일을 쓴다("piece").
+`icon_{stone_wall,door,stone_floor,lantern,torch}_f01.png` 16x16(`torch`는 R83부터 바닥 횃불, fable-dungeon1 §7. 그 전에는 놓는 랜턴). 기존 새 화풍 아이콘은 차가운 회색 돌, 팔 달린 기둥, 흰 유리 랜턴이라 놓이는 그림과 달랐다. `../../05-ui/fable-icons/src/build.py`가 이 파일을 쓴다("piece").
 
 ## 남은 흠
 

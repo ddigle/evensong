@@ -888,8 +888,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		toggle_collection()  # M11b
 	elif event.is_action_pressed(&"interact"):
 		_f_press()  # M10a: pick_up now; let go soon and untaken it is the prayer's tap (_track_f_tap)
-	elif event.is_action_pressed(&"debug_drop"):
-		drop_selected()
+	elif event.is_action_pressed(&"drop"):
+		drop_selected(event is InputEventWithModifiers and (event as InputEventWithModifiers).shift_pressed)  # R83: G, Shift+G half
 	elif event.is_action_pressed(&"debug_give"):
 		give_debug_kit()
 	elif event.is_action_pressed(&"debug_action"):
@@ -1310,15 +1310,19 @@ static func seed_from_wild(inv: Inventory, herb: StringName) -> int:
 
 
 ## F7 (debug): drop the selected stack on the target tile (M4a: not while down or dead).
-func drop_selected() -> void:
+## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
+## handed part of one.
+func drop_selected(half: bool = false) -> void:
 	if not player.vitals.alive():
 		return
+	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
+	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.DROP, -1, 0))
+		net.queue_op(request(NetProtocol.Op.DROP, -1, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	_apply_offline(WorldItems.drop(current_world().data, player.sim_position, player.inventory,
-		player.inventory.selected, 0, cell), "drop", cell)
+		player.inventory.selected, count, cell), "drop", cell)
 
 
 ## Offline: a request's world edits go straight into the world.
@@ -3139,6 +3143,8 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 	if cleansed > 0:
 		hud.note(NamesKo.altar_cleansed(cleansed))
 	hud.note(NamesKo.altar_raised(tier))
+	if tier >= Config.ALTAR_TIER_MAX:
+		hud.note(NamesKo.ALTAR_TOP, Config.ALTAR_TOP_NOTE_MS)  # R83 (dungeon2-10): the slice's last goal, said once (the top tier is reached once)
 	_note_entrance2(tier)
 	if camera != null and camera.is_inside_tree() and current_map == Config.MAP_SURFACE and world.data.altar_rect.has_area():
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
@@ -3311,33 +3317,34 @@ func close_chest() -> void:
 
 ## A click on inventory slot `slot` while the chest is open: store that stack (as much as fits). M7c: in a session a CHEST
 ## request (the host moves it; its chest slot edits and the inventory come back).
-func chest_store(slot: int) -> void:
+func chest_store(slot: int, half: bool = false) -> void:
 	if not chest_open():
 		return
 	if _in_session():
-		_chest_request(false, slot)
+		_chest_request(false, slot, half)
 		return
-	var m: Storage.Moved = Storage.store(hud.chest.chest, player.inventory, slot)
+	var m: Storage.Moved = Storage.store(hud.chest.chest, player.inventory, slot, half)
 	_log_chest("store", m)
 
 
 ## A click on chest slot `slot` while it is open: take that stack (as much as fits). M7c: a CHEST request in a session.
-func chest_take(slot: int) -> void:
+func chest_take(slot: int, half: bool = false) -> void:
 	if not chest_open():
 		return
 	if _in_session():
-		_chest_request(true, slot)
+		_chest_request(true, slot, half)
 		return
-	var m: Storage.Moved = Storage.take(hud.chest.chest, player.inventory, slot)
+	var m: Storage.Moved = Storage.take(hud.chest.chest, player.inventory, slot, half)
 	_log_chest("take", m)
 
 
 ## M7c: a CHEST request for the open chest (its footprint's top-left tile): take chest slot `slot` or store inventory slot
 ## `slot`.
-func _chest_request(take_it: bool, slot: int) -> void:
+func _chest_request(take_it: bool, slot: int, half: bool = false) -> void:
 	var f: NetProtocol.InputFrame = request(NetProtocol.Op.CHEST, slot)
 	f.cell = hud.chest.rect.position
 	f.chest_take = take_it
+	f.chest_half = half
 	net.queue_op(f)
 	print("EVENSONG_CHEST %s request slot=%d at=%d,%d" % ["take" if take_it else "store", slot, f.cell.x, f.cell.y])
 

@@ -10,6 +10,7 @@
   tiles_ore_*, wall_crack_*      구리·철 변형 a~d(광맥 픽셀만), 벽 금 3단계(top2·face2 = 던전 2)
   heretic_shrine*, flame_*       이단 제단(선 것, 부서진 것), 불꽃 띠 5칸과 빛 마스크
   wall_torch, exit, exit2        벽 횃불, 던전마다 올라가는 출구
+  floor_torch                    바닥에 놓는 횃불(R83, PixelLab 후보에서 줄만 뺌)
   decor_floor, _grave, _face     바닥 조각 12, 무덤 판석 2, 벽 앞면 조각 5(아래 줄: 벽에 금이 간 뒤)
   contact_f01.png                대조 그림 (게임에 복사하지 않는다)
 """
@@ -363,6 +364,23 @@ def wall_torch():
     save(out, "wall_torch_f01.png")
 
 
+# R83 (dungeon1-11): the torch put down on the floor, beside the wall torch. PixelLab candidate 0 of object eaffce8d (src/floor_torch_raw.png,
+# ../prompts.md): a wrapped tan head, an iron collar, a wooden pole in a round grey stone. It came 23 rows tall (with its flame 33, two
+# characters): rows dropped, not scaled, so every pixel left is as drawn (a head row and five pole rows), 17 rows standing on row 21 of
+# 24x24 like the lantern it replaces (FixtureView.torch_origin). The game draws flame_torch over its head (FABLE_FLOOR_FLAME_AT).
+FLOOR_TORCH_ROWS = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 17, 18, 19, 20, 21, 23]
+
+
+def floor_torch():
+    src = hard(Image.open(SRC / "floor_torch_raw.png").convert("RGBA"))
+    out = Image.new("RGBA", (24, 24))
+    top = 21 - len(FLOOR_TORCH_ROWS) + 1
+    for j, r in enumerate(FLOOR_TORCH_ROWS):
+        out.paste(src.crop((0, r, 24, r + 1)), (0, top + j))
+    assert box(out) == (8, top, 16, 22), box(out)
+    save(out, "floor_torch_f01.png")
+
+
 ARCH_WARM = {"#0e0b0d": "#150d0a", "#19100f": "#1f140f", "#2e2834": "#34271e", "#3c3542": "#47362a", "#4a4250": "#57432f", "#544c5a": "#66503d",
              "#605864": "#755d46", "#706872": "#8a7056", "#847c80": "#a3876a", "#958e8c": "#b99d7b", "#c4bcac": "#cdb894", "#d6cebc": "#e3d2ab"}
 STAIR = ["#1f140f", "#2e2018", "#402e22", "#57412f", "#70563f", "#8c6e50", "#a98863", "#c7a67b", "#e2c795"]
@@ -615,6 +633,7 @@ if __name__ == "__main__":
     cracks()
     shrine()
     wall_torch()
+    floor_torch()
     exits()
     flames()
     decor()

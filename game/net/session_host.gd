@@ -1295,11 +1295,7 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		NetProtocol.Op.PICKUP:
 			o = WorldItems.pickup(p.data, p.sim_position, m.class_id, p.inventory, frame.cell)
 		NetProtocol.Op.DROP:
-			# Debug F7: a client's only where its give would be honoured (an exported release refuses
-			# it, so a client cannot grow the edit log by dropping and picking up in a loop).
-			if m.peer_id != 1 and not s.give_allowed:
-				_refuse_op(m, frame, "drop off")
-				return
+			# R83 (together-8): the G key, anyone's (R81 keeps the drops and the edit log bounded, so a client's loop of drops no longer grows them)
 			var slot: int = frame.slot if frame.slot >= 0 else p.inventory.selected
 			o = WorldItems.drop(p.data, p.sim_position, p.inventory, slot, frame.count, frame.cell)
 		NetProtocol.Op.GIVE:
@@ -1404,6 +1400,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 	f.cell = q.cell
 	f.recipe = q.recipe
 	f.chest_take = q.chest_take
+	f.chest_half = q.chest_half
 	f.sell_all = q.sell_all  # M8b
 	if q.op == NetProtocol.Op.PICKUP or q.op == NetProtocol.Op.DROP or q.op == NetProtocol.Op.DEMOLISH:
 		f.cell = p.aim_cell
@@ -2658,7 +2655,7 @@ func _chest(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	if not m.take_op():
 		_refuse_op(m, frame, "rate")
 		return
-	var moved: Storage.Moved = Storage.transfer(p.data, p.sim_position, p.inventory, frame.cell, frame.chest_take, frame.slot)
+	var moved: Storage.Moved = Storage.transfer(p.data, p.sim_position, p.inventory, frame.cell, frame.chest_take, frame.slot, frame.chest_half)
 	if not moved.ok():
 		_refuse_op(m, frame, moved.why)
 		return
