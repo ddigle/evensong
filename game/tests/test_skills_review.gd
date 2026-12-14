@@ -297,7 +297,8 @@ func _check_heal_fizzles() -> void:
 	check(c.action_skill == Skills.HEAL and c.action_skill_target == a.get_instance_id(), "the heal starts on the paladin")
 	a.vitals.hp = Config.PLAYER_HP_MAX  # another heal got there first
 	var r: Skills.Landed = Skills.land(c, Skills.HEAL, arena, party)
-	check(r.why == Skills.WHY_FULL_HP and r.healed == 0 and c.skills.cooldown(Skills.Slot.IDENTITY) == 0 and c.skills.resource == 0,
+	check(r.why == Skills.WHY_FULL_HP and r.healed == 0 and c.skills.cooldown(Skills.Slot.IDENTITY) == 0
+		and c.skills.resource == Config.CLERIC_START_FAITH,
 		"the ally is full by the impact frame: it fizzles (full hp), no cooldown, no faith (%s)" % r.why)
 	a.vitals.hp = 50
 	var away: WorldData = _open_world()

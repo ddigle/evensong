@@ -277,8 +277,8 @@ func _check_m7_codec() -> void:
 	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2] = Config.HOTBAR_SLOTS
 	bad["ARMOR slot %d (outside the hotbar, not 255)" % Config.HOTBAR_SLOTS] = b
 	b = NetProtocol.encode_inputs([store] as Array[NetProtocol.InputFrame])
-	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 5] = 2
-	bad["CHEST move 2"] = b
+	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 5] = 4  # R83: 2 and 3 are the half moves
+	bad["CHEST move 4"] = b
 	b = NetProtocol.encode_inputs([store] as Array[NetProtocol.InputFrame])
 	b[NetProtocol.INPUT_HEADER + 1 + 1 + 2 + 6] = Config.INVENTORY_SLOTS
 	bad["CHEST store from inventory slot %d" % Config.INVENTORY_SLOTS] = b
