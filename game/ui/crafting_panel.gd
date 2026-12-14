@@ -125,9 +125,11 @@ func first_pick() -> int:
 		var why: String = Crafting.refusal(r, class_id, inventory, progress, surface)
 		if why != Crafting.WHY_TIER_PAST and why != Crafting.WHY_TIER_MAX:
 			return i
-	for i: int in recipes.size():
-		if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty():
-			return i
+	for exact: bool in [true, false]:  # R83: a row its inputs meet at their own grade first (fine herbs open on the fine potion)
+		for i: int in recipes.size():
+			if Crafting.refusal(recipes[i], class_id, inventory, progress, surface).is_empty() \
+					and (not exact or Crafting.exact_inputs(inventory, recipes[i])):
+				return i
 	return 0
 
 

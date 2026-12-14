@@ -137,9 +137,12 @@ func _check_craft_rules() -> void:
 	var before: String = inv_text(few)
 	check_eq(Crafting.craft(r_heal, "paladin", few).why, Crafting.WHY_MISSING, "one herb is not enough")
 	check_eq(inv_text(few), before, "a refused craft changes nothing")
-	# Grades are exact: FINE herbs are not COMMON herbs and the other way round.
+	# R83 (craft-4): FINE herbs do for a COMMON potion (the common ones taken first); COMMON herbs never make a FINE one.
 	var fine: Inventory = inv_with([[&"wild_healing", 2, ItemDB.Grade.FINE]])
-	check_eq(Crafting.refusal(r_heal, "herbalist", fine), Crafting.WHY_MISSING, "FINE herbs do not make a COMMON potion")
+	check_eq(Crafting.refusal(r_heal, "paladin", fine), "", "FINE herbs make a COMMON potion")
+	var mixed: Inventory = inv_with([[&"wild_healing", Config.POTION_HERBS, ItemDB.Grade.FINE], [&"wild_healing", 1]])
+	check(Crafting.craft(r_heal, "paladin", mixed).ok() and mixed.count_of(&"wild_healing", ItemDB.Grade.COMMON) == 0
+		and mixed.count_of(&"wild_healing", ItemDB.Grade.FINE) == 1, "the common herb goes first, then fine ones")
 	check_eq(Crafting.refusal(r_fine, "herbalist", inv_with([[&"wild_healing", 4]])), Crafting.WHY_MISSING,
 		"COMMON herbs do not make a FINE potion")
 	# ● §3.0: FINE potions are the herbalist's even with FINE herbs in hand (given, dropped by a herbalist).

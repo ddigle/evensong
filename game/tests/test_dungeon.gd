@@ -47,7 +47,7 @@ func _check_fable_first() -> void:
 			files += 1
 			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
-	check(files == 28 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
+	check(files == 29 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
 	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
 	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	var differ: int = 0

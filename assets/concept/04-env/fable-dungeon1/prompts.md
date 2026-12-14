@@ -1,6 +1,6 @@
 # fable-dungeon1 — 던전 1(이단의 마른 무덤 굴) 타일, 광맥, 제단, 불꽃, 장식, 새 화풍
 
-- 도구: PixelLab MCP, 생성 35회(제단 10, 부서진 제단 5, 16px 장식 10, 32px 소품 10). 나머지는 `src/`의 스크립트가 그린다. 다운로드 URL은 적지 않는다(id로 다시 받는다)
+- 도구: PixelLab MCP, 생성 45회(제단 10, 부서진 제단 5, 16px 장식 10, 32px 소품 10, 바닥 횃불 10). 나머지는 `src/`의 스크립트가 그린다. 다운로드 URL은 적지 않는다(id로 다시 받는다)
 - 다시 만들기: `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py --copy` → Godot `--import` → `--script res://tools/build_tileset.gd`
 - 대조: `contact_f01.png`(3배), 게임 화면 `stage_f01_1x.png`(1배: 등불 하나 사이의 구리와 철, 금과 판 굴, 부서진 제단, 빛 없이 본 같은 방). 잰 값은 `measure_f01.txt`
 - 화면 찍기(창 필요): `"$GODOT" --path game --script <src/stage.gd 절대 경로> -- --out=<폴더> [--old]`, 재기: `src/measure.py <새 폴더> <옛 폴더>`
@@ -51,4 +51,12 @@
 - 바닥 변형 자리가 셋뿐이라 같은 납작돌이 가까이 놓이는 곳이 있다(자리를 늘리려면 `DUNGEON_VARIANT_CORNERS`)
 - 던전 1의 벽 윗면 금은 어두운 곳에서 잔가지처럼 보인다
 - 새로 판 칸에도 장식이 생긴다(타일 해시만 보므로). 판 자리에서 뼈가 나오는 것으로 읽힌다
-- 바닥에 놓는 등불은 여기서 그리지 않았다(fable-stations가 한다)
+- 바닥에 놓는 횃불은 R83부터 여기서 그린다(아래 7). 등불 기둥과 옛 손등불 그림은 fable-stations
+
+## 7. 바닥 횃불 (R83 dungeon1-11, 2026-12-15, 생성 10회)
+
+놓는 '횃불' 아이템이 손등불 그림이라 벽 횃불과 맞는 바닥 횃불을 새로 했다. `create_1_direction_object` 24px 64장 10회, object `eaffce8d-57cd-44d0-910f-7e2827a3ef03`(고르지 않은 것은 PixelLab에 남아 있다). 스타일 이미지는 우리 것만: fable-stations `src/style/lantern_24`·`wood_24`와 `wall_torch_f01`의 가운데 24x24.
+- 프롬프트: "a standing floor torch of a cozy medieval village for a top-down pixel art game, seen straight from the front in a three-quarter top-down view, square-on, not rotated: a straight wooden torch pole stuck upright into a small round grey stone base, a dark iron collar near the top, and a charred tan cloth-wrapped tip at the very top, unlit, no flame, no fire, about 18 pixels tall and 6 pixels wide; 1px near-black brown outline, chunky clustered shading, warm orange-brown wood and warm grey iron as in the reference; a single object on a transparent background, no ground, no shadow"
+- 칸 설명 넷(나머지 60장은 위 프롬프트): 둥근 돌 받침 / 세 발 쇠 받침 / 돌무더기 / 네모 나무 발. 쓴 것은 0번(둥근 돌 받침, `src/floor_torch_raw.png`). 돌무더기(2, 40)는 후보로 남김
+- 손질(`build.py` `floor_torch`): 23줄이라 불꽃까지 33px(캐릭터 18px의 두 배)였다. 줄이기 대신 머리 1줄과 장대 5줄을 빼서 17줄, 남은 픽셀은 그대로. 손등불과 같은 24x24 캔버스의 21줄에 선다. 불꽃은 게임이 벽 횃불의 `flame_torch`를 머리 위 3줄에 겹쳐 그린다(`FixtureView.FABLE_FLOOR_FLAME_AT`), 불꽃까지 약 25px
+- 아이콘: `fable-stations/src/icons.py`의 `torch`를 이 횃불(불 붙은 모양)로 다시 그렸다

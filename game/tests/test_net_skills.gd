@@ -466,7 +466,7 @@ func _check_skill_requests() -> void:
 	idle_ticks(r, cm, Skills.impact_tick(Skills.HEAL))
 	var cd: int = Skills.cooldown_ticks(Skills.HEAL)
 	check(am.player.vitals.hp == 50 + Skills.num_i(Skills.HEAL, "heal_hp") and cm.player.skills.cooldown(Skills.Slot.IDENTITY) > 0
-		and cm.player.skills.resource == Skills.num_i(Skills.HEAL, "heal_hp"),
+		and cm.player.skills.resource == Config.CLERIC_START_FAITH + Skills.num_i(Skills.HEAL, "heal_hp"),
 		"the heal landed on the archer on its impact frame (hp %d, faith %d, cooldown %d)" % [am.player.vitals.hp,
 		cm.player.skills.resource, cm.player.skills.cooldown(Skills.Slot.IDENTITY)])
 	idle_ticks(r, cm, PlayerSim.action_ticks(RigData.Anim.MAGIC))

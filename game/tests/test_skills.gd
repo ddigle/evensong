@@ -503,6 +503,8 @@ func _check_resources() -> void:
 	check_eq(SkillState.new().on_hurt("archer", 30), 0, "an archer's damage gives nothing")
 	# Cleric: faith from HP healed (Skills.land, below); the rule itself.
 	var cle: Player = player(d, "cleric", feet)
+	check_eq(cle.skills.resource, Config.CLERIC_START_FAITH, "R83 (together-4): a cleric starts with its first prayer's faith")
+	cle.skills.resource = 0
 	check_eq(cle.skills.on_heal_done("cleric", 25), 25 * Config.CLERIC_FAITH_PER_HP, "cleric: +1 per HP healed")
 	check_eq(cle.skills.on_heal_done("cleric", 500), 75, "up to the cap")
 	check_eq(SkillState.new().on_heal_done("paladin", 10), 0, "nobody else's heal counts")
@@ -931,7 +933,7 @@ func _check_heal() -> void:
 	check_eq(ally.vitals.hp, 50, "not before the impact frame")
 	tick(cle)
 	check_eq(ally.vitals.hp, 50 + amount, "healed %d on frame %d" % [amount, Skills.num_i(Skills.HEAL, "impact")])
-	check_eq(cle.skills.resource, amount * Config.CLERIC_FAITH_PER_HP, "the cleric's faith grew by the HP healed")
+	check_eq(cle.skills.resource, Config.CLERIC_START_FAITH + amount * Config.CLERIC_FAITH_PER_HP, "the cleric's faith grew by the HP healed")
 	check_eq(cle.skills.cooldown(Skills.Slot.IDENTITY), Skills.cooldown_ticks(Skills.HEAL), "the cooldown")
 	check_eq(foe.threat_of(cle.get_instance_id()), amount * Config.THREAT_HEAL_PCT / 100, "a little threat on the heretic engaged with it")
 	check(a.bursts.size() == 1 and a.bursts[0].kind == Arena.BurstKind.HEAL and a.bursts[0].follow_id == ally.get_instance_id(),

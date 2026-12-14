@@ -83,6 +83,8 @@ var creatures_by_owner: bool = false
 ## perf [2]: a sync (or the creatures' sync) skipped while this map is hidden; the next one on the screen forgets what the figures' sounds
 ## and hit pauses saw (nothing heard twice or replayed) and draws everything as it is then.
 var _stale: bool = false
+## R83: a sync has run on this map (not a catch-up): from then on a heretic that comes fades in (the surface's: _fade_in).
+var _fade_new: bool = false
 var _creatures_stale: bool = false
 var _shrine_ratio: float = 1.0
 ## M4-fix: the shrine's fixture node found once for its footprint (not a walk over every entity per sync).
@@ -289,12 +291,15 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			node.name = StringName("Heretic_%d" % h.id)
 			entities.add_child(node)
 			heretics[h.id] = node
+			if _fade_new and not force and arena.map_id == Config.MAP_SURFACE:
+				_fade_in(node)  # R83 (night-4): one spawned on screen no longer pops up
 		node.show_sim(h)
 		node.visible = h.kind != &"root" or not SaintView.below(arena.boss, h.pos)  # 2-3: one the saint called comes up inside its roots
 	for id: int in heretics.keys():
 		if not seen.has(id):
 			_free(heretics[id])
 			heretics.erase(id)
+	_fade_new = true
 	var flying: Dictionary[int, bool] = {}
 	for s: Arena.Shot in arena.shots:
 		flying[s.id] = true
@@ -327,6 +332,15 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			kinds_view.setup(arena, entities, _ground_layer())
 		kinds_view.sync()
 	ears.hear(arena, entities.is_visible_in_tree())  # 2-3
+
+
+## R83 (the human picked the 12-11 report's night-4): a new heretic's node goes from clear to whole over Config.HERETIC_FADE_IN_SEC (only the
+## picture: where and when it spawns is as before).
+static func _fade_in(node: Node2D) -> void:
+	if not node.is_inside_tree():
+		return
+	node.modulate.a = 0.0
+	node.create_tween().tween_property(node, ^"modulate:a", 1.0, Config.HERETIC_FADE_IN_SEC)
 
 
 ## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too). perf [2]: nothing while the map
@@ -371,6 +385,8 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 	if s.kind == Combat.Kind.BOLT or ArtStyle.fable:
 		sp.material = FixtureView.unshaded_material()
 	n.add_child(sp)
+	if s.kind == Combat.Kind.BOLT:
+		n.add_child(TorchLight.small(Config.HOLY_BOLT_LIGHT_RADIUS_PX, Config.HOLY_BOLT_LIGHT_ENERGY, sp.position))  # R83: the holy light shines
 	entities.add_child(n)
 	return n
 

@@ -20,7 +20,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"wild_healing": "회복 약초", &"wild_buff": "기운 약초", &"wild_poison": "독초", &"herb_clump": "풀 덤불",
 	&"mushroom_a": "들버섯", &"mushroom_b": "갓버섯", &"mushroom_c": "점박이버섯", &"mushroom_d": "덩이버섯",
 	&"mushroom_ash": "잿빛버섯",
-	# 2-3: the three plain stones (Config.STONES: every recipe takes any of them) told apart by their pictures.
+	# 2-3: the stones (R83: Config.STONES, every recipe takes any of them) told apart by their pictures.
 	&"stone_a": "돌", &"stone_b": "조약돌", &"stone_c": "납작돌", &"stone_mossy": "이끼 낀 돌", &"stone_veined": "줄무늬 돌",
 	&"stone_mould": "곰팡이 돌",
 	&"ore_copper": "구리 광석", &"ore_iron": "철광석", &"ore_silver": "은광석", &"ingot_copper": "구리 주괴", &"ingot_iron": "철 주괴",
@@ -69,9 +69,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_a": ["벽, 바닥, 도끼를 만드는 돌입니다.", "땅에서 줍거나 곡괭이로 던전 벽을 캡니다. 철 곡괭이는 상인도 팝니다."],
 	&"stone_b": ["자잘한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
 	&"stone_c": ["납작한 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "땅에서 줍습니다."],
-	&"stone_mossy": ["이끼가 앉은 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
-	&"stone_veined": ["오염된 땅의 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
-	&"stone_mould": ["오염된 땅의 돌입니다. 짓는 데는 못 씁니다.", "상인에게 팔 수 있습니다."],
+	&"stone_mossy": ["이끼가 앉은 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
+	&"stone_veined": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
+	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "던전 벽에서 캡니다. 상인도 조금 팝니다."],
 	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "{miner}만 캡니다. 상인도 조금 팝니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
@@ -186,6 +186,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
+		"drop": GameSettings.action_label(&"drop"),  # R83
 		"skill_1": GameSettings.action_label(&"skill_1"),  # playtest 12-11: the herbalist's throw on the potions' cards
 	}
 	for class_id: String in CLASSES:
@@ -279,7 +280,8 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 const HINTS: Dictionary[String, String] = {
 	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
-	"store": "클릭: 창고에 넣기", "take": "클릭: 가방으로 꺼내기", "swap": "클릭: 손에 든 칸과 바꾸기",
+	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
+	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
 }
 ## A click on a bag slot in a session (Main.click_slot).
 const BAG_SESSION: String = "같이 할 때는 아직 칸을 바꿀 수 없습니다"
@@ -306,13 +308,13 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	return item(r.output, r.out_grade)
 
 
-## The plain stones every stone recipe takes (Config.STONES), short: "돌·조약돌·납작돌" (playtest2 dungeon1-4: the anvil card's stone line ran
-## into the frame; start-2: the first goal's line says the same words).
+## The stones every stone recipe takes (Config.STONES), short (playtest2 dungeon1-4: the anvil card's stone line ran into the frame). R83:
+## every kind counts now, so the line says so instead of naming six.
+const ANY_STONE: String = "아무 돌"
+
+
 static func stones() -> String:
-	var names: PackedStringArray = []
-	for id: StringName in Config.STONES:
-		names.append(item(id))
-	return "·".join(names)
+	return ANY_STONE
 
 
 ## 2-3: the item recipe input `i` takes; every one that does ("널빤지나 통나무"), since the count beside it counts them together. The plain
@@ -380,9 +382,9 @@ const DEAD: String = "제단에서 깨어나기까지"
 
 # --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
-## playtest2 start-2: the stones that count named (Config.STONES: the mossy and the mouldy ones do not).
-const NEXT_STONES: String = "마을 밖 들에서 돌·조약돌·납작돌 줍기 · {have}/{need}"
-const NEXT_STONES_OPEN: String = "들에서 돌·조약돌·납작돌 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
+## playtest2 start-2: the stones that count (R83: every kind, Config.STONES).
+const NEXT_STONES: String = "마을 밖 들에서 아무 돌이나 줍기 · {have}/{need}"
+const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
 const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
@@ -501,6 +503,10 @@ static func effect_does(kind: int, n: int) -> String:
 ## 2-3 (● R79): the altar went up to tier `tier`.
 static func altar_raised(tier: int) -> String:
 	return "제단이 %d단계가 되었습니다 · 빛이 %d칸까지 닿습니다" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier]]
+
+
+## R83 (the human picked the 12-11 report's dungeon2-10): the altar reached its top tier, the slice's last goal.
+const ALTAR_TOP: String = "제단이 가장 높은 단계에 올랐습니다 · 이 판의 목표를 모두 이뤘습니다"
 
 
 ## 2-3 (● R79): `cells` corrupted tiles of the new light and its edge went clean.
@@ -844,10 +850,6 @@ static func resource_how(class_id: String) -> String:
 	var text: String = RESOURCE_HOW.get(class_id, "")
 	return text.format({"per": Config.MINER_ENDURANCE_PER_BLOCK})
 
-
-## Playtest 12-11 (craft-4): on a recipe's card, an input of the common grade that is short while the bag holds it of the fine grade (a
-## herbalist's herbs are always fine): the fine row is the one to make.
-const ONLY_FINE: String = "상급만 있습니다 · 상급 줄에서 만드세요"
 
 
 ## Playtest 12-11 (dungeon2-10): an altar upgrade already made (the altar past its tier): its card says so, with no material short nor refusal;

@@ -52,7 +52,8 @@ test_net_fight.gd 78891
 test_net_herd.gd 81821
 test_net_house.gd 40969
 test_net_hunt.gd 56665
-test_net_keep.gd 111502
+test_net_keep.gd 72000
+test_net_keep2.gd 45000
 test_net_kinds.gd 8550
 test_net_leader.gd 65082
 test_net_litany.gd 89771

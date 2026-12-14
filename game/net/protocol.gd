@@ -315,7 +315,10 @@ extends RefCounted
 ## index) and the host's rules changed (a death drops half rounded down, the altar's light heals, old drops are swept). No message changed.
 ## 23 (R82 decisions): a joiner's sheet ends with its saved HP (one byte, 1..Config.PLAYER_HP_MAX), and the host's rules changed (F takes what lies
 ## under the feet, a lone downed player's shorter wait, the prayer's longer gather that ends early, a self heal, the start torches).
-const VERSION: int = 23
+## 24 (R83 decisions): a CHEST request may move half a stack (two more move codes), a client may drop (the G key, no longer debug only), and
+## the host's rules changed (every stone counts, fine herbs make the plain potions, the night's heretics wander and leave by day, the saint's
+## numbers and roots, the cleric's start faith).
+const VERSION: int = 24
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
@@ -353,6 +356,9 @@ const ARMOR_OFF: int = 255
 ## M7c: a CHEST request's move byte.
 const CHEST_STORE: int = 0
 const CHEST_TAKE: int = 1
+## R83: the same moves, half the stack (InputFrame.chest_half).
+const CHEST_STORE_HALF: int = 2
+const CHEST_TAKE_HALF: int = 3
 ## M5c: a state's action bits while the purification channel runs (no RigData action is 15), and the held-item byte's
 ## flag of the altar carrier (item indices stay far below 128).
 const CHANNEL_ACTION: int = 15
@@ -551,6 +557,8 @@ class InputFrame:
 	var altar_place: bool = false
 	## M7c: a CHEST request takes chest slot `slot` (else it stores inventory slot `slot`); its `cell` is a tile of the chest.
 	var chest_take: bool = false
+	## R83 (together-8): a CHEST request moves half the stack (rounded up; Shift-click) instead of all that fits.
+	var chest_half: bool = false
 	## M7-rf review: a DEMOLISH's piece its sender saw on top of `cell` (Building.piece_code, 0 = none; set where the frame is
 	## aimed, SessionHost.attach_local_op).
 	var piece: int = 0
@@ -597,7 +605,7 @@ class InputFrame:
 			and item_index == o.item_index and grade == o.grade and (map == o.map or not NetProtocol.op_has_map(op)) \
 			and (op != Op.THROW or (NetProtocol.wire_point(cursor) == NetProtocol.wire_point(o.cursor) and pick == o.pick)) \
 			and (op != Op.CRAFT or recipe == o.recipe) \
-			and (op != Op.CHEST or chest_take == o.chest_take) and (op != Op.DEMOLISH or piece == o.piece) \
+			and (op != Op.CHEST or chest_take == o.chest_take and chest_half == o.chest_half) and (op != Op.DEMOLISH or piece == o.piece) \
 			and (op != Op.SELL or sell_all == o.sell_all)
 
 	func describe_op() -> String:
@@ -646,7 +654,8 @@ class InputFrame:
 			Op.ARMOR:
 				return "armor off" if slot == ARMOR_OFF else "armor slot=%d" % slot
 			Op.CHEST:
-				return "chest map=%d at=%d,%d %s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", slot]
+				return "chest map=%d at=%d,%d %s%s slot=%d" % [map, cell.x, cell.y, "take" if chest_take else "store", " half" if chest_half else "",
+					slot]
 			Op.BUY:
 				var o: Shop.Offer = Shop.offer_at(slot)
 				return "buy map=%d at=%d,%d offer=%d item=%s" % [map, cell.x, cell.y, slot, o.item if o != null else &"?"]
@@ -1229,7 +1238,7 @@ static func _put_op(out: PackedByteArray, at: int, f: InputFrame) -> void:
 		Op.CHEST:
 			out.encode_s16(at, f.cell.x)
 			out.encode_s16(at + 2, f.cell.y)
-			out.encode_u8(at + 4, CHEST_TAKE if f.chest_take else CHEST_STORE)
+			out.encode_u8(at + 4, (CHEST_TAKE_HALF if f.chest_half else CHEST_TAKE) if f.chest_take else (CHEST_STORE_HALF if f.chest_half else CHEST_STORE))
 			out.encode_u8(at + 5, clampi(f.slot, 0, 255))
 		Op.BUY:
 			out.encode_s16(at, f.cell.x)
@@ -1312,9 +1321,10 @@ static func _get_op(bytes: PackedByteArray, at: int, op: int, f: InputFrame) -> 
 		Op.CHEST:
 			f.cell = Vector2i(bytes.decode_s16(at), bytes.decode_s16(at + 2))
 			var move: int = bytes.decode_u8(at + 4)
-			f.chest_take = move == CHEST_TAKE
+			f.chest_take = move == CHEST_TAKE or move == CHEST_TAKE_HALF
+			f.chest_half = move == CHEST_STORE_HALF or move == CHEST_TAKE_HALF
 			f.slot = bytes.decode_u8(at + 5)
-			if move != CHEST_STORE and move != CHEST_TAKE:
+			if move < CHEST_STORE or move > CHEST_TAKE_HALF:
 				return false
 			return f.slot < (Config.CHEST_SLOTS if f.chest_take else Config.INVENTORY_SLOTS)
 		Op.BUY:
@@ -1617,11 +1627,17 @@ static func decode_style(bytes: PackedByteArray) -> int:
 
 # --- the room's names, the death bag (v21) ----------------------------------------------------------------------------------------
 
-## A character's name as the wire carries it (SaveStore's rule: a-z 0-9 _ -, at most Config.SAVE_NAME_MAX; "" = none): u8 length + the bytes.
+## A character's name as the wire carries it (SaveStore's rule: a-z 0-9 _ - and, R83 (v24), Hangul syllables, at most Config.SAVE_NAME_MAX
+## characters; "" = none): u8 length + its UTF-8 bytes (a syllable is three).
 static func _append_name(out: PackedByteArray, name: String) -> void:
-	var n: String = name if valid_name(name) else ""
-	out.append(n.length())
-	out.append_array(n.to_ascii_buffer())
+	var raw: PackedByteArray = name_bytes(name)
+	out.append(raw.size())
+	out.append_array(raw)
+
+
+## R83: the UTF-8 bytes of a name the wire may carry (none when it may not).
+static func name_bytes(name: String) -> PackedByteArray:
+	return name.to_utf8_buffer() if valid_name(name) else PackedByteArray()
 
 
 ## A name the wire may carry: empty (none) or a save's name as SaveStore writes it (lowercase).
@@ -1634,15 +1650,16 @@ static func _read_name(bytes: PackedByteArray, at: int) -> Array:
 	if at >= bytes.size():
 		return ["", -1]
 	var n: int = bytes[at]
-	if n > Config.SAVE_NAME_MAX or at + 1 + n > bytes.size():
+	if n > NAME_MAX_BYTES or at + 1 + n > bytes.size():
 		return ["", -1]
-	for b: int in bytes.slice(at + 1, at + 1 + n):
-		if b < 0x20 or b > 0x7E:
-			return ["", -1]
-	var name: String = bytes.slice(at + 1, at + 1 + n).get_string_from_ascii()
-	if not valid_name(name):
+	var name: String = SaveStore.name_from_utf8(bytes.slice(at + 1, at + 1 + n))
+	if n > 0 and name.is_empty() or not valid_name(name):
 		return ["", -1]
 	return [name, 1 + n]
+
+
+## R83: the most bytes a name takes on the wire (every character a Hangul syllable).
+const NAME_MAX_BYTES: int = 3 * Config.SAVE_NAME_MAX
 
 
 ## The sign message: a joiner's character name, just before its hello.
@@ -1869,7 +1886,7 @@ static func encode_sheet(c: CharacterSave.Sheet, version: int = VERSION) -> Pack
 		write_slot(out, c.stacks[i] if i < c.stacks.size() else null)
 	write_slot(out, c.armor)
 	write_seen(out, c.seen)
-	var name: PackedByteArray = _ascii_bytes(c.name, Config.SAVE_NAME_MAX)
+	var name: PackedByteArray = name_bytes(c.name)  # R83 (v24): UTF-8, a Hangul syllable three bytes
 	out.append(name.size())
 	out.append_array(name)
 	out.append(clampi(c.hp, 1, Config.PLAYER_HP_MAX))  # R82 (p2-base-q2)
@@ -1938,13 +1955,9 @@ static func decode_sheet(bytes: PackedByteArray) -> SheetMsg:
 	var name_n: int = bytes[at]
 	var raw: PackedByteArray = bytes.slice(at + 1, at + 1 + name_n)
 	at += 1 + name_n
-	for b: int in raw:
-		if b < 0x20 or b > 0x7e:
-			m.why = "the name is not plain text"
-			return m
-	m.name = raw.get_string_from_ascii()
-	if name_n > 0 and not SaveStore.name_refusal(m.name).is_empty():
-		m.why = "name '%s': %s" % [m.name, SaveStore.name_refusal(m.name)]
+	m.name = SaveStore.name_from_utf8(raw)  # R83 (v24): UTF-8, checked byte by byte
+	if name_n > NAME_MAX_BYTES or name_n > 0 and m.name.is_empty():
+		m.why = "the name is not a save's name"
 		return m
 	if bytes.size() < at + 1:
 		m.why = "the HP is cut short"

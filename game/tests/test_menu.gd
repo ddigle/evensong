@@ -55,8 +55,8 @@ func _check_settings() -> void:
 	check_eq(s.master, 100, "no file: full volume")
 	check_eq(GameSettings.label(s.event_for(&"interact")), "F", "no file: the project's F")
 	var g: InputEventKey = InputEventKey.new()
-	g.physical_keycode = KEY_G
-	check_eq(s.bind(&"interact", g), &"", "G was free")
+	g.physical_keycode = KEY_H  # R83: G is the drop key now
+	check_eq(s.bind(&"interact", g), &"", "H was free")
 	var e_key: InputEventKey = InputEventKey.new()
 	e_key.physical_keycode = KEY_E
 	check_eq(s.bind(&"dash", e_key), &"hotbar_next", "E held by hotbar_next: swapped")
@@ -65,9 +65,9 @@ func _check_settings() -> void:
 	check(s.save(), "settings written")
 	var back: GameSettings = GameSettings.load_from(path)
 	check_eq(back.sfx, 40, "volume read back")
-	check_eq(GameSettings.label(back.event_for(&"interact")), "G", "picked key read back")
+	check_eq(GameSettings.label(back.event_for(&"interact")), "H", "picked key read back")
 	back.apply()
-	check_eq(GameSettings.action_label(&"interact"), "G", "applied: the input map's first event")
+	check_eq(GameSettings.action_label(&"interact"), "H", "applied: the input map's first event")
 	var arrows: Array[InputEvent] = InputMap.action_get_events(&"move_left")
 	check_eq(arrows.size(), 2, "move_left keeps its arrow key")
 	var bus: int = AudioServer.get_bus_index(GameSettings.SFX_BUS)
@@ -253,7 +253,7 @@ func _check_title_and_start() -> void:
 	t._world_error.text = ""
 	t._world_name.text_submitted.emit(t._world_name.text)
 	check(not t._world_error.text.is_empty(), "Enter in the world's name tries it (refused here, and why is shown)")
-	t._char_name.text = "Anna"
+	t._char_name.text = "안나"  # R83 (start-10): a Hangul name
 	t.set_new_class("archer")
 	t.step_color(-1, 2)
 	t.step_color(1, -1)
@@ -270,9 +270,9 @@ func _check_title_and_start() -> void:
 			t._unhandled_input(esc_back)
 		else:
 			_button_in(t._screens[TitleMenu.Screen.MODE], "뒤로").pressed.emit()
-		check(t.screen == TitleMenu.Screen.NEW_CHARACTER and t._char_name.text == "anna" and t.new_class == "archer"
+		check(t.screen == TitleMenu.Screen.NEW_CHARACTER and t._char_name.text == "안나" and t.new_class == "archer"
 			and t._class_buttons["archer"].button_pressed and t._hair_label.text == BodyColors.hair_name(2),
-			"%s before its first world: 새 캐릭터 with anna, the archer and her colours (%s)" % [how, t._char_name.text])
+			"%s before its first world: 새 캐릭터 with 안나, the archer and her colours (%s)" % [how, t._char_name.text])
 		check(t.create_character() and t.screen == TitleMenu.Screen.MODE, "and 만들기 again")
 	t.pick_mode(false)
 	check_eq(t.screen, TitleMenu.Screen.WORLDS, "혼자 하기: on to the worlds")
@@ -282,7 +282,7 @@ func _check_title_and_start() -> void:
 	check(not t.create_world(), "a seed that is no number refused")
 	var flags: CliOptions = t.start_flags("w1", 7)
 	check(flags.errors.is_empty(), "the menu's flags parse: %s" % ", ".join(flags.errors))
-	check(flags.world_name == "w1" and flags.character_name == "anna" and flags.class_id == "archer" and flags.world_seed == 7,
+	check(flags.world_name == "w1" and flags.character_name == "안나" and flags.class_id == "archer" and flags.world_seed == 7,
 		"world, character, class and seed")
 	check_eq(flags.hair, 2, "hair preset 2")
 	check_eq(flags.outfit, BodyColors.OUTFIT_PRESETS.size() - 1, "outfit stepped back past 0")
@@ -301,14 +301,14 @@ func _check_title_and_start() -> void:
 	main.get_parent().remove_child(main)
 	main.free()  # quit: written on _exit_tree
 	var rows: Array[Array] = t.character_rows()
-	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "anna · 아처" and str(rows[0][2]) == "true"
-	check(listed, "the menu lists anna · 아처: %s" % str(rows))
+	var listed: bool = rows.size() == 1 and str(rows[0][1]) == "안나 · 아처" and str(rows[0][2]) == "true"
+	check(listed, "the menu lists 안나 · 아처: %s" % str(rows))
 	var wrows: Array[Array] = t.world_rows()
 	check(wrows.size() == 1 and str(wrows[0][1]) == "w1 · 시드 7", "and w1 · 시드 7: %s" % str(wrows))
-	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("anna"))
-	check(saved.ok() and saved.character.hair == 2, "the colours are in anna's file")
+	var saved: CharacterSave.Result = CharacterSave.load_from(t.store.character_path("안나"))
+	check(saved.ok() and saved.character.hair == 2, "the colours are in 안나's file")
 	# A saved character and world: no --class, no colours, no seed (theirs).
-	t.picked_character = "anna"
+	t.picked_character = "안나"
 	var again: CliOptions = t.start_flags("w1", 99)
 	check(again.class_id.is_empty() and again.hair == 0 and not again.seed_given, "a saved one's flags give only the names")
 	t.show_screen(TitleMenu.Screen.MODE)
@@ -322,16 +322,16 @@ func _check_title_and_start() -> void:
 	SaveWorldTest._write(w0, bytes)
 	SaveWorldTest._write((w0 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
 	check_eq(t.store.write_together([SaveStore.part(w0, bytes),
-		SaveStore.part(t.store.character_path("anna"), CharacterSave.encode(saved.character))]), "", "a save that waits")
+		SaveStore.part(t.store.character_path("안나"), CharacterSave.encode(saved.character))]), "", "a save that waits")
 	t.show_screen(TitleMenu.Screen.WORLDS)
 	_press_delete(t._world_list)
 	check(FileAccess.file_exists(w0) and t._world_list_error.visible, "held: the world stays, with the reason (%s)" % t._world_list_error.text)
 	SaveWorldTest._remove_dir(w0 + SaveStore.BAK_EXT)
 	_press_delete(t._world_list)
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
-	check_eq(CharacterSave.load_from(t.store.character_path("anna")).character.hair, 3, "and its character is the last save's")
+	check_eq(CharacterSave.load_from(t.store.character_path("안나")).character.hair, 3, "and its character is the last save's")
 	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
-	SaveWorldTest._write(t.store.character_path("zed"), CharacterSave.encode(saved.character))
+	SaveWorldTest._write(t.store.character_path("하나"), CharacterSave.encode(saved.character))
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	await await_frames(2)
 	var del_a: Button = t._char_list.get_child(0).get_child(1) as Button
@@ -340,20 +340,20 @@ func _check_title_and_start() -> void:
 	del_z.pressed.emit()
 	del_a.pressed.emit()
 	await await_frames(2)
-	check(del_a.text == "정말?" and del_z.text == "지우기", "arming anna's 지우기 puts zed's back: one 정말?")
+	check(del_a.text == "정말?" and del_z.text == "지우기", "arming 안나's 지우기 puts 하나's back: one 정말?")
 	check_eq(del_a.size.x, wide, "the armed 지우기 keeps its width")
 	del_z.pressed.emit()
-	check(SaveStore.exists(t.store.character_path("zed")) and del_a.text == "지우기", "zed's 지우기 after that only asks")
+	check(SaveStore.exists(t.store.character_path("하나")) and del_a.text == "지우기", "하나's 지우기 after that only asks")
 	del_z.pressed.emit()
-	check(not SaveStore.exists(t.store.character_path("zed")), "and the next press removes zed")
+	check(not SaveStore.exists(t.store.character_path("하나")), "and the next press removes 하나")
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer
 	var del: Button = row.get_child(1) as Button
 	del.pressed.emit()
-	check(SaveStore.exists(t.store.character_path("anna")), "the first 지우기 only asks")
+	check(SaveStore.exists(t.store.character_path("안나")), "the first 지우기 only asks")
 	del.pressed.emit()
-	check(not SaveStore.exists(t.store.character_path("anna")), "the second removes the file and its backup")
+	check(not SaveStore.exists(t.store.character_path("안나")), "the second removes the file and its backup")
 
 
 ## The first button under `root` that says `text`.

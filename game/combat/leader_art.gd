@@ -269,7 +269,7 @@ static func draw_circle(ci: CanvasItem, c: BossFight.Circle) -> void:
 ## A breaking pillar's fall circle filling up with dust, and the stones' shadows coming together on it.
 static func warn_fall(ci: CanvasItem, p: BossFight.Pillar) -> void:
 	var left: float = fall_left(p)
-	warn_circle(ci, p.centre(), Config.BOSS_PILLARS["fall_radius_px"], 1.0 - left, DUST_FILL, BossFightView.DUST, BossFightView.DUST_DARK)
+	warn_circle(ci, p.centre(), p.fall_radius, 1.0 - left, DUST_FILL, BossFightView.DUST, BossFightView.DUST_DARK)
 	for i: int in BossFightView.PEBBLES.size():
 		var w: float = roundf((7.0 - 2.0 * (i % 3)) * (1.0 - 0.6 * left))
 		ci.draw_rect(Rect2((rock_place(p, i) - Vector2(w / 2.0, 1.0)).floor(), Vector2(w, 2.0)), ROCK_SHADOW)
@@ -287,7 +287,7 @@ static func fall_left(p: BossFight.Pillar) -> float:
 
 
 static func rock_place(p: BossFight.Pillar, i: int) -> Vector2:
-	return p.centre() + Vector2(BossFightView.PEBBLES[i]) * (Config.BOSS_PILLARS["fall_radius_px"] / 22.0)
+	return p.centre() + Vector2(BossFightView.PEBBLES[i]) * (p.fall_radius / 22.0)
 
 
 ## The stones landed: the dust rolling out to the circle's edge.

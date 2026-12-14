@@ -12,7 +12,7 @@ extends "res://tests/test_net_session.gd"
 ##         phase 2: the host restarts with --world=keepw --character=hostc (no --class: hostc's) and opens the world as phase 1 left it (the
 ##         same content hash); bob (c1c) and cara (c2b) rejoin a loaded world with what they had; bob leaves, the host quits by its own
 ##         timeout while cara is in: cara loses the host and writes herself (host_lost), the host writes the world (ended).
-##   hours (2-4a)  a world played alone (its hour, its spread with a hurt shrine, a priest and an elite crossbow) hosted for some seconds with a
+##   hours (2-4a, run by tests/test_net_keep2.gd with close since R83)  a world played alone (its hour, its spread with a hurt shrine, a priest and an elite crossbow) hosted for some seconds with a
 ##         client, written by the host, opened alone again: the hour and the spread went on both times, the shrine and the heretics are as they
 ##         were.
 ##   mined (2-4b, run by tests/test_net_mined.gd: each file stays inside the runner's time limit per file)  a world played alone with its
@@ -60,12 +60,12 @@ func run() -> Array[String]:
 	var only: PackedStringArray = only_arg.split(",", false)
 	if only.is_empty() or only.has("keep"):
 		await _session_keep()
-	if only.is_empty() or only.has("close"):
-		await _session_close()
+	if only.has("close"):
+		await _session_close()  # by default tests/test_net_keep2.gd runs it (R83: the file ran 120 s, the runner's limit)
 	if only.is_empty() or only.has("inflight"):
 		await _session_inflight()
-	if only.is_empty() or only.has("hours"):
-		await _session_hours()
+	if only.has("hours"):
+		await _session_hours()  # by default tests/test_net_keep2.gd
 	if only.has("mined"):
 		await _session_mined()  # by default tests/test_net_mined.gd runs it
 	_check_logs()

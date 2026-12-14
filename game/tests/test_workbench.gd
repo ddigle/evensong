@@ -483,6 +483,20 @@ func _check_fable_drawn() -> void:
 			open = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
 			check(open.texture == FixtureView.FABLE_FURNITURE[p], "fable: shut again")
 		_put(world, rect, WorldData.PLACEABLE_NONE)
+	# R83 (dungeon1-11): the torch put down is a floor torch with the wall torch's flame on its head, no more the hand lantern
+	var tc: Vector2i = Vector2i(60, 51)
+	_put(world, Rect2i(tc, Vector2i.ONE), WorldData.PLACEABLE_TORCH)
+	var torch: Node2D = world.fixtures.nodes.get(tc, null)
+	if check(torch != null, "fable: the torch drawn"):
+		var ts: Sprite2D = torch.get_node(^"Sprite") as Sprite2D
+		var tf: Sprite2D = torch.get_node_or_null(^"Flame") as Sprite2D
+		check(ts.texture == FixtureView.FABLE_FLOOR_TORCH and tf != null and tf.texture == FixtureView.FABLE_FLAME, "fable: the floor torch and its flame")
+		var pic: Image = LightGen.to_rgba8(ts.texture.get_image())
+		var head: Vector2i = Vector2i(tf.position - ts.position) + Vector2i(4, FixtureView.FABLE_FLAME.get_height() - 1)
+		check(pic.get_pixelv(head).a8 == 255 and pic.get_pixelv(head - Vector2i(0, 3)).a8 == 0, "fable: the flame stands on its head (%s)" % head)
+		check(pic.get_used_rect().size.y <= FABLE_TALLEST and world.fixtures.light_nodes.has(tc), "fable: low enough, and lit")
+		_put(world, Rect2i(tc, Vector2i.ONE), WorldData.PLACEABLE_NONE)
+		check(not world.fixtures.nodes.has(tc), "fable: taken back, gone")
 	check_eq(world.fixtures.verify()["mismatches"], 0, "fable: fixture view = data")
 	for pair: Array in [[FixtureView.FABLE_LANTERN, FixtureView.LANTERN], [FixtureView.FABLE_POST, FixtureView.POST], [FixtureView.FABLE_SACK, FixtureView.SACK]]:
 		var new_tex: Texture2D = pair[0]

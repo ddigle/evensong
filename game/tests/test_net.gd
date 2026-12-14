@@ -402,9 +402,13 @@ func _check_sheet_codec() -> void:
 	if past < NetProtocol.seen_bytes() * 8:
 		_check_sheet_refused(_patched(good, seen_at + 1 + (past >> 3), good[seen_at + 1 + (past >> 3)] | (1 << (past & 7))), "seen",
 			"a seen bit past the items")
-	var bad_name: CharacterSave.Sheet = rich_sheet()
-	bad_name.name = "Bad Name!"
-	_check_sheet_refused(NetProtocol.encode_sheet(bad_name), "name", "a name that is no save name")
+	var name_at: int = good.size() - 1 - rich_sheet().name.length()  # the name's first byte (R82: the HP byte last)
+	_check_sheet_refused(_patched(good, name_at, 0x21), "name", "a name that is no save name ('!')")
+	_check_sheet_refused(_patched(good, name_at, 0xE0), "name", "a broken UTF-8 sequence")
+	var ko: CharacterSave.Sheet = rich_sheet()
+	ko.name = "안나"  # R83 (v24): a Hangul name, three bytes a syllable
+	var ko_back: NetProtocol.SheetMsg = NetProtocol.decode_sheet(NetProtocol.encode_sheet(ko))
+	check(ko_back.why.is_empty() and ko_back.name == "안나", "a Hangul name on the wire: %s %s" % [ko_back.name, ko_back.why])
 	var name_len_at: int = seen_at + 1 + NetProtocol.seen_bytes()
 	_check_sheet_refused(_patched(good, name_len_at, 200), "name is cut short", "a name longer than what came")
 	# R82 (p2-base-q2, v23): the saved HP, the last byte: 1..max, and it must be there.

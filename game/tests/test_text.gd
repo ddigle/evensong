@@ -202,8 +202,9 @@ func _check_words() -> void:
 	check_eq(NamesKo.ingredient(wood), "널빤지나 통나무나 낡은 가죽이나 돌", "every item that does")
 	# playtest2 dungeon1-4, start-2: the plain stones, short, and the first goal's line says the same words.
 	var stones: Crafting.Ingredient = Crafting.Ingredient.new(&"stone_a", 2)
-	stones.others = [&"stone_b", &"stone_c"]
-	check_eq(NamesKo.ingredient(stones), "돌·조약돌·납작돌", "the plain stones")
+	for id: StringName in Config.STONES.slice(1):
+		stones.others.append(id)
+	check_eq(NamesKo.ingredient(stones), "아무 돌", "every stone (R83)")
 	check(NamesKo.NEXT_STONES.contains(NamesKo.ingredient(stones)), "the first goal names them alike")
 	# Review: words that name a rule follow it (a rule changed without its words fails here): the axe's stones, the dead bag's half.
 	var axe_stones: int = -1
@@ -345,14 +346,14 @@ func _check_fits() -> void:
 		check(UiText.wrap(NamesKo.SAINT_RELIC_FROM, InfoCard.row_width()).size() == 1, "on one card row")
 		var ah: int = _card_fits(ahead, "recipe %s before" % r.id)
 		check(InfoCard.MARGIN + ah <= HEAD_Y and not ahead.says(NamesKo.UPGRADE_DONE), "and it ends over the player's head: %d px" % ah)
-	# Playtest 12-11 (craft-4): the plain potion's card, the herbs held being fine, says to make the fine one.
+	# R83 (craft-4): fine herbs do for the plain potion too, so its card counts them.
 	var fine: Inventory = Inventory.new()
 	fine.add(&"wild_healing", 13, ItemDB.Grade.FINE)
 	for r: Crafting.Recipe in Crafting.recipes():
 		if r.output != &"potion_healing":
 			continue
 		var pc: InfoCard.Content = InfoCard.of_recipe(r, "herbalist", fine, known)
-		check_eq(pc.says(NamesKo.ONLY_FINE), r.out_grade == ItemDB.Grade.COMMON, "the %s card says the fine row is the one to make" % r.id)
+		check_eq(Crafting.have_input(fine, r.inputs[0]), 13, "the %s card counts the fine herbs" % r.id)
 		var ph: int = _card_fits(pc, "recipe %s with fine herbs" % r.id)
 		check(InfoCard.MARGIN + ph <= HEAD_Y, "and it ends over the player's head: %d px" % ph)
 	for row: Dictionary in Config.COLLECTION_ENTRIES:
