@@ -20,16 +20,17 @@ const CLASS_GEAR: Dictionary[String, Array] = {
 	"archer": [&"bow", &"bow_t1", 12, 18],
 	"cleric": [&"holy_light", &"holy_light_t1", 10, 15],
 	"miner": [&"pickaxe", &"pickaxe_t1", 10, 15],
-	"herbalist": [&"sickle", &"sickle_t1", 8, 12],
+	"herbalist": [&"sickle", &"sickle_t1", 10, 15],  # R84: the sickle 8 -> 10
 }
 
 ## 2-3 (● R79), written out: class -> [silver weapon, its damage]; item -> its repair material.
 const CLASS_SILVER: Dictionary[String, Array] = {
-	"paladin": [&"sword_t2", 28], "archer": [&"bow_t2", 24], "cleric": [&"holy_light_t2", 20], "miner": [&"pickaxe_t2", 20], "herbalist": [&"sickle_t2", 16],
+	"paladin": [&"sword_t2", 28], "archer": [&"bow_t2", 24], "cleric": [&"holy_light_t2", 20], "miner": [&"pickaxe_t2", 20], "herbalist": [&"sickle_t2", 20],
 }
+## R84: one silver ingot (was iron or copper, two).
 const SILVER_REPAIRS: Dictionary[StringName, StringName] = {
-	&"sword_t2": &"ingot_iron", &"pickaxe_t2": &"ingot_iron", &"armor_t2": &"ingot_iron",
-	&"bow_t2": &"ingot_copper", &"holy_light_t2": &"ingot_copper", &"sickle_t2": &"ingot_copper",
+	&"sword_t2": &"ingot_silver", &"pickaxe_t2": &"ingot_silver", &"armor_t2": &"ingot_silver",
+	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
 
 var _nodes: Array[Node] = []
@@ -536,11 +537,12 @@ func _check_repair_every_item() -> void:
 	all.merge(SILVER_REPAIRS)
 	for item: StringName in all:
 		var mat: StringName = all[item]
+		var need: int = 1 if SILVER_REPAIRS.has(item) else 2
 		var rr: Crafting.Recipe = Crafting.recipe(StringName("repair_%s" % item))
 		if not check(rr != null and rr.is_repair() and rr.repair == item, "%s has a repair" % item):
 			continue
 		check(rr.station == Crafting.ANVIL and rr.classes.is_empty() and rr.inputs.size() == 1 and rr.inputs[0].item == mat
-			and rr.inputs[0].count == 2, "%s: at the anvil, anyone's, two %s" % [item, mat])
+			and rr.inputs[0].count == need, "%s: at the anvil, anyone's, %d %s" % [item, need, mat])
 		for kind: StringName in [Crafting.ALCHEMY, Crafting.WORKBENCH, Crafting.RELIC, Crafting.HAND]:
 			check(not Crafting.recipes_for(kind).has(rr), "%s's repair is not at the %s" % [item, kind])
 		for class_id: String in CLASS_GEAR:
@@ -555,14 +557,15 @@ func _check_repair_every_item() -> void:
 				inv.add(item, 1)
 				inv.stack_at(0).durability = full / 2
 				inv.stack_at(1).durability = full / 4
-			inv.add(mat, 1)
-			check_eq(Crafting.craft(rr, class_id, inv).why, Crafting.WHY_MISSING, "%s by a %s with one %s: refused" % [item, class_id, mat])
+			if need > 1:
+				inv.add(mat, need - 1)
+				check_eq(Crafting.craft(rr, class_id, inv).why, Crafting.WHY_MISSING, "%s by a %s with one %s: refused" % [item, class_id, mat])
 			inv.add(mat, 1)
 			check(Crafting.shown_recipes(Crafting.ANVIL, inv).has(rr), "%s: the anvil's panel shows the repair" % item)
 			var o: Crafting.Outcome = Crafting.craft(rr, class_id, inv)
 			var worst: int = inv.armor.durability if Gear.is_armor(item) else inv.stack_at(1).durability
 			check(o.ok() and worst == full and inv.stack_at(0).durability == full / 2 and inv.count_of(mat) == 0,
-				"%s by a %s with two %s: the most worn one full (%d), the other as it was (%s)" % [item, class_id, mat, worst, o.why])
+				"%s by a %s with %d %s: the most worn one full (%d), the other as it was (%s)" % [item, class_id, need, mat, worst, o.why])
 
 
 ## Broken = base stats (Config.GEAR_BROKEN_UNUSABLE off): a broken tier-1 sword hits like the basic sword and still

@@ -1335,8 +1335,12 @@ func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
 					canvas.draw_rect(Rect2(Vector2(x + dx + shift, y + dy + shift), Vector2.ONE), color)
 
 
-## playtest2 menus-5b: the widest a rebound key's name may be on its plate (the slot's width less the plate's 1 px margins).
+## playtest2 menus-5b: the widest a rebound key's name may be on its plate inside the slot (the slot's width less the plate's 1 px margins).
 const SKILL_KEY_MAX_W: int = SLOT - 2
+## R84 (사람이 정함: names were cut, 숫4 -> 숫, Caps -> Ca, PgUp and PgDn both Pg): a wider name sits whole on a plate above the slot, centred
+## on it, up to this wide (the slot and the gaps either side, less the plate's margins: two such plates side by side just meet); only a name
+## wider than that is cut.
+const SKILL_KEY_OUT_MAX_W: int = SLOT + 2 * SKILL_GAP - 2
 ## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and a 1 px margin).
 const SKILL_KEY_PLATE_UP: int = 10
 
@@ -1348,19 +1352,22 @@ static func skill_key_shown(slot: int) -> String:
 	return "" if label == Skills.SLOT_KEYS[slot] else skill_key_text(label)
 
 
-## The rebound key's name as the slot shows it: whole, or its longest start that fits SKILL_KEY_MAX_W.
+## The rebound key's name as the slot shows it: whole, or (R84) its longest start that fits SKILL_KEY_OUT_MAX_W.
 static func skill_key_text(label: String) -> String:
 	var n: int = label.length()
-	while n > 1 and UiText.width(label.left(n)) > SKILL_KEY_MAX_W:
+	while n > 1 and UiText.width(label.left(n)) > SKILL_KEY_OUT_MAX_W:
 		n -= 1
 	return label.left(n)
 
 
 ## The dark plate under the key's name `text` in the slot at `o`: 1 px round it, its right and bottom edges the slot's (the baseline one px up
 ## from the slot's bottom edge, so the text sits on the slot's inside).
+## R84: a name wider than the slot's inside sits on a plate above the slot, centred on it.
 static func skill_key_plate(o: Vector2i, text: String) -> Rect2i:
 	var w: int = UiText.width(text) + 2
 	var h: int = SKILL_KEY_PLATE_UP + 1
+	if w - 2 > SKILL_KEY_MAX_W:
+		return Rect2i(o + Vector2i((SLOT - w) / 2, -h), Vector2i(w, h))
 	return Rect2i(o + Vector2i(SLOT - w, SLOT - h), Vector2i(w, h))
 
 

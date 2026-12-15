@@ -206,8 +206,8 @@ func picture() -> Texture2D:
 	return halo_over_village(lit, art_origin() - shift, footprint_px.end.y - shift.y)
 
 
-## Polish 3: picture `lit` (the tier-2 one) with the pixels of its rows above HALO_ROWS (but HALO_KEEP) at HALO_OVER_ALPHA where an opaque pixel of
-## a standing start-village piece (Village.Layout.sprites, not the flat bridge) whose feet are north of `feet` lies under them: `at` is the
+## Polish 3: picture `lit` (the tier-2 one) with the pixels of its rows above HALO_ROWS (but HALO_KEEP) at HALO_OVER_ALPHA (R84: all of them) when
+## an opaque pixel of a standing start-village piece (Village.Layout.sprites, not the flat bridge) whose feet are north of `feet` lies under them: `at` is the
 ## picture's top-left and `feet` the altar's feet line, both in village px. `lit` itself when nothing is under the halo. Cached.
 static func halo_over_village(lit: Texture2D, at: Vector2i, feet: int) -> Texture2D:
 	var key: String = "%s|%s|%d" % [lit.resource_path, at, feet]
@@ -224,21 +224,27 @@ static func halo_over_village(lit: Texture2D, at: Vector2i, feet: int) -> Textur
 		var box: Rect2i = Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), Vector2i(tex.get_size()))
 		if box.intersects(halo):
 			behind.append([LightGen.to_rgba8(tex.get_image()), box])
-	var changed: bool = false
+	# R84 (사람이 정함: the ring split into a faint arc and two gold legs): once any of the ring lies over a piece behind, the whole ring (but
+	# HALO_KEEP) is drawn at HALO_OVER_ALPHA, one strength all round.
+	var over: bool = false
 	for y: int in HALO_ROWS:
 		for x: int in img.get_width():
-			var c: Color = img.get_pixel(x, y)
-			if c.a == 0.0 or HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x, y))):
+			if over or img.get_pixel(x, y).a == 0.0 or HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x, y))):
 				continue
 			var v: Vector2i = at + Vector2i(x, y)
 			for b: Array in behind:
 				var box2: Rect2i = b[1]
 				var piece: Image = b[0]
 				if box2.has_point(v) and piece.get_pixelv(v - box2.position).a >= 0.5:
-					img.set_pixel(x, y, Color(c, c.a * HALO_OVER_ALPHA))
-					changed = true
+					over = true
 					break
-	_halo_pictures[key] = ImageTexture.create_from_image(img) if changed else lit
+	if over:
+		for y2: int in HALO_ROWS:
+			for x2: int in img.get_width():
+				var c: Color = img.get_pixel(x2, y2)
+				if c.a > 0.0 and not HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x2, y2))):
+					img.set_pixel(x2, y2, Color(c, c.a * HALO_OVER_ALPHA))
+	_halo_pictures[key] = ImageTexture.create_from_image(img) if over else lit
 	return _halo_pictures[key]
 
 

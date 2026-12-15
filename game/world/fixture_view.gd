@@ -227,6 +227,8 @@ var arrival_lights: Array[PointLight2D] = []
 ## Playtest craft-13: the village lamp post's light (null without the village).
 var lamp_light: PointLight2D = null
 var _flames: Array[Sprite2D] = []
+## R84: whether the second entrance was last drawn cleansed (_process redraws it when the saint's death changes it).
+var _entrance2_clean: bool = false
 ## Playtest dungeon1-3: the death bags' glints (blinked in _process).
 var _glints: Array[Sprite2D] = []
 static var _glint_texture: ImageTexture
@@ -442,6 +444,8 @@ static func furniture_texture(p: int) -> Texture2D:
 
 
 func _process(_delta: float) -> void:
+	if data != null and entrance2_cleansed(data) != _entrance2_clean:
+		refresh_entrance2()  # R84: the saint died (or a loaded world says it did); a hidden map too (verify reads it)
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
 		return  # perf [11]: a hidden map's flames, glints and shakes wait (all by the wall clock: right again on the frame it shows)
 	var now: int = Time.get_ticks_msec()
@@ -753,6 +757,46 @@ static func entrance2_debris() -> Texture2D:
 	return FABLE_ENTRANCE2_DEBRIS if ArtStyle.fable else DEBRIS
 
 
+## R84 (사람이 정함: the spread stopped but the entrance looked the same): once the corrupted saint is dead (WorldProgress.boss2_dead) the open
+## second entrance is drawn cleansed: its violet growths and the green and violet specks round it go to grey-brown stone and ash (cleansed:
+## hue CLEANSE_HUE, saturation CLEANSE_S, value times CLEANSE_V), made in code from the same pictures. The old set: no tint.
+const CLEANSE_HUE: float = 30.0 / 360.0
+const CLEANSE_S: float = 0.12
+const CLEANSE_V: float = 0.85
+## Violet or green pixels at least this saturated are the corruption's (the arch's stone is a low-saturation warm grey).
+const CLEANSE_MIN_S: float = 0.2
+static var _cleansed: Dictionary[String, Texture2D] = {}
+
+
+## Whether the second entrance in `d` is drawn cleansed (open, its saint dead).
+static func entrance2_cleansed(d: WorldData) -> bool:
+	return d != null and d.entrance2_open() and WorldProgress.boss2_dead(d)
+
+
+## `tex` with its corruption's colours (violet and green, saturated) turned to grey-brown. Cached by picture.
+static func cleansed(tex: Texture2D) -> Texture2D:
+	var key: String = tex.resource_path
+	if _cleansed.has(key):
+		return _cleansed[key]
+	var img: Image = LightGen.to_rgba8(tex.get_image())
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			var c: Color = img.get_pixel(x, y)
+			if c.a == 0.0 or c.s < CLEANSE_MIN_S:
+				continue
+			var hue: float = c.h * 360.0
+			if (hue >= 250.0 and hue <= 345.0) or (hue >= 55.0 and hue <= 150.0):
+				img.set_pixel(x, y, Color.from_hsv(CLEANSE_HUE, CLEANSE_S, c.v * CLEANSE_V, c.a))
+	_cleansed[key] = ImageTexture.create_from_image(img)
+	return _cleansed[key]
+
+
+static func entrance2_name(d: WorldData) -> StringName:
+	if not d.entrance2_open():
+		return &"Entrance2Sealed"
+	return &"Entrance2Cleansed" if entrance2_cleansed(d) else &"Entrance2Open"
+
+
 ## 2-3: the second entrance as the data has it now (none, sealed, open). GameWorld calls it when the altar's tier rises.
 func refresh_entrance2() -> void:
 	if data == null:
@@ -764,17 +808,20 @@ func refresh_entrance2() -> void:
 			if debris.has(anchor):
 				_free(debris[anchor])
 				debris.erase(anchor)
+	_entrance2_clean = entrance2_cleansed(data)
 	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):
 		_add_entrance2(rect, data.entrance2_open())
 
 
 func _add_entrance2(rect: Rect2i, open: bool) -> void:
 	var foot: Vector2 = foot_of(rect)
-	var n: Node2D = _node(rect.position, "Entrance2Open" if open else "Entrance2Sealed", foot)
+	var clean: bool = open and entrance2_cleansed(data)  # R84
+	var n: Node2D = _node(rect.position, String(entrance2_name(data)), foot)
 	n.set_meta(&"entrance2_rect", rect)
 	_arches.append(n)  # playtest p2-menus-7
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
-	var arch: Sprite2D = _sprite(n, entrance2_texture(open), Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
+	var arch_tex: Texture2D = cleansed(entrance2_texture(open)) if clean and ArtStyle.fable else entrance2_texture(open)
+	var arch: Sprite2D = _sprite(n, arch_tex, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 	arch.name = &"Arch"
 	if ArtStyle.fable:
 		if not open:
@@ -783,16 +830,17 @@ func _add_entrance2(rect: Rect2i, open: bool) -> void:
 			seal.name = &"Seal"
 			seal.material = unshaded_material()
 	else:
-		arch.modulate = ENTRANCE2_TINT
+		arch.modulate = Color.WHITE if clean else ENTRANCE2_TINT
 		var steps: Sprite2D = _sprite(n, STAIRS, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD)
 		steps.name = &"Stairs"
-		steps.modulate = ENTRANCE2_TINT
+		steps.modulate = Color.WHITE if clean else ENTRANCE2_TINT
 		if not open:
 			_sprite(n, seal_texture(), Vector2(origin + STAIRS_BOX.position), foot, Config.LIGHT_LAYER_WORLD).name = &"Seal"
-	var d: Sprite2D = _sprite(decals, entrance2_debris(), Vector2(origin - (FABLE_DEBRIS_AT if ArtStyle.fable else DEBRIS_ARCH_AT)),
+	var debris_tex: Texture2D = cleansed(entrance2_debris()) if clean and ArtStyle.fable else entrance2_debris()
+	var d: Sprite2D = _sprite(decals, debris_tex, Vector2(origin - (FABLE_DEBRIS_AT if ArtStyle.fable else DEBRIS_ARCH_AT)),
 		Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
 	d.name = StringName("Entrance2Debris_%d_%d" % [rect.position.x, rect.position.y])
-	if not ArtStyle.fable:
+	if not ArtStyle.fable and not clean:
 		d.modulate = ENTRANCE2_TINT
 	debris[rect.position] = d
 
@@ -1123,7 +1171,7 @@ func verify() -> Dictionary[String, int]:
 	for rect: Rect2i in data.footprints(WorldData.PLACEABLE_ENTRANCE2):  # 2-3
 		want += 1
 		if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \
-				or nodes[rect.position].name != (&"Entrance2Open" if data.entrance2_open() else &"Entrance2Sealed"):
+				or nodes[rect.position].name != entrance2_name(data):
 			bad += 1
 	var torches: int = 0
 	var bags: int = 0

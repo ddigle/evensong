@@ -134,7 +134,9 @@ extends RefCounted
 ##   --test-autosave-ticks=<n>    test only: write every n ticks in place of Config.SAVE_AUTOSAVE_TICKS
 ##   --quiet-lines                perf [17]: the play lines (EVENSONG_COMBAT hurt and hit, _ACTION start, _MINE, _HUNT, _SPREAD crept, the
 ##                                boss's: neither made nor printed; a session's EVENSONG_NET events: not printed) are left out; start, save,
-##                                error and test lines still print. Off by default: tests, tools and bots read those lines
+##                                error and test lines still print. Off by default: tests, tools and bots read those lines.
+##                                R84 (사람이 정함): on by default in an exported build (OS template feature), where nobody reads them
+##   --lines                      R84: the play lines printed in an exported build too (a soak or a bot on the shipped build)
 ## M13 review:
 ##   --test-close-after=<ticks>   test only: press the window's close button after that many physics ticks (Main.request_close, the
 ##                                path a person's window close takes; Godot's --quit-after quits without it)
@@ -372,6 +374,7 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 	argv = Bench.expand(argv)  # perf-1211: --bench=<scene>'s test flags first
 	var o: CliOptions = CliOptions.new()
 	o.given = argv.size()
+	o.quiet_lines = OS.has_feature("template")  # R84: an exported build is quiet unless --lines
 	for raw: String in argv:
 		if not raw.begins_with("--"):
 			o.unknown.append(raw)
@@ -450,6 +453,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.no_save = true
 			"quiet-lines":
 				o.quiet_lines = true
+			"lines":
+				o.quiet_lines = false  # R84
 			"list-worlds":
 				o.list_worlds = true
 			"list-characters":

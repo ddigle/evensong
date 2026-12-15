@@ -998,6 +998,8 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		h.heal_ticks -= 1  # 2-3: a priest's heal shows
 	if h.alive() and h.poison_ticks > 0:
 		_tick_poison(h)  # M6a
+	if h.alert_ticks > 0:
+		h.alert_ticks -= 1  # R84: the shooter it noticed fades
 	if h.taunt_ticks > 0:
 		h.taunt_ticks -= 1  # M9a: the taunt runs out
 		if h.taunt_ticks == 0 or not _up_here(h.taunt_by, players):
@@ -1223,7 +1225,10 @@ func heal_threat(healer_id: int, healed: Player, amount: int, players: Array[Pla
 
 
 func _in_sight(h: HereticSim, p: Player) -> bool:
-	return h.pos.distance_to(p.sim_position) <= h.sight() \
+	var reach: float = h.sight()
+	if h.alert_ticks > 0 and h.alert_by == p.get_instance_id():
+		reach = maxf(reach, Config.HERETIC_ALERT_SIGHT_PX)  # R84: the one who hit it, noticed
+	return h.pos.distance_to(p.sim_position) <= reach \
 		and Combat.line_clear(data, Combat.body_point(h.pos), Combat.body_point(p.sim_position))
 
 
@@ -1368,6 +1373,9 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if not h.alive():
 		return
 	add_threat(h, by, amount * Config.THREAT_PER_DAMAGE)  # M9a (threat_on)
+	if by != 0:
+		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
+		h.alert_ticks = Config.HERETIC_ALERT_TICKS
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	if amount <= 0:
 		h.flash_ticks = Config.HIT_FLASH_TICKS

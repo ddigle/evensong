@@ -286,11 +286,12 @@ const FLASH_SOUNDS: Dictionary[StringName, StringName] = {&"slam": &"saint_slam"
 
 
 ## The sounds of what its blows did since the last sync (view only; its warnings, waking and phase: SfxEars) and the slam's shake near the
-## local player. Several circles landing on one tick are one sound (Sfx).
+## local player. Several circles landing on one tick are one sound (Sfx). R84 (사람이 정함): a flash or a beam already older than
+## HereticKindsView.LATE_TICKS when first seen (a player who came in during the fight: the map entry's landed circles) makes no sound.
 func hear(fight: BossFight) -> void:
 	var last: int = _heard
 	for f: BossFight.Flash in fight.flashes:
-		if f.id > _heard and is_visible_in_tree():
+		if f.id > _heard and is_visible_in_tree() and f.age <= HereticKindsView.LATE_TICKS:
 			var ev: StringName = FLASH_SOUNDS.get(f.what, &"")
 			Sfx.play(ev, f.pos)
 			var me: Player = Feel.local_player()
@@ -299,7 +300,7 @@ func hear(fight: BossFight) -> void:
 		last = maxi(last, f.id)
 	for m: BossFight.Beam in fight.beams:
 		if m.struck and m.id > _heard:
-			if is_visible_in_tree() and m.id == fight.beams[0].id:
+			if is_visible_in_tree() and m.id == fight.beams[0].id and m.shown <= HereticKindsView.LATE_TICKS:
 				Sfx.play(&"saint_light", m.from)
 			last = maxi(last, m.id)
 	_heard = last

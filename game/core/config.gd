@@ -339,7 +339,7 @@ const START_WEAPON_SLOT: int = 7
 const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
 	&"sword": [0, 14, 26.0, 120.0, 4, 0.0],
 	&"pickaxe": [0, 10, 22.0, 90.0, 3, 0.0],
-	&"sickle": [0, 8, 22.0, 120.0, 3, 0.0],
+	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
 	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
 	&"holy_light": [2, 10, 128.0, 0.0, 3, 150.0],
 }
@@ -356,6 +356,13 @@ const HERETIC_SPEED: float = 46.0
 ## valid target has any.
 const HERETIC_SIGHT_PX: float = 112.0
 const HERETIC_LEASH_PX: float = 256.0
+## ● R84 (사람이 정함: a heretic hit from out of sight turns on the shooter). PROVISIONAL numbers: for HERETIC_ALERT_TICKS after a player's hit
+## (each hit starts it again) it sees that player out to HERETIC_ALERT_SIGHT_PX (a bow's reach and more; walls still hide, the light still
+## keeps out, the leash still holds).
+const HERETIC_ALERT_TICKS: int = 6 * 60
+const HERETIC_ALERT_SIGHT_PX: float = 320.0
+## ● R84 (사람이 정함: names over the heads only when near, about 5 tiles): how near another player must stand for its name to show.
+const HEAD_NAME_RANGE_PX: float = 5.0 * TILE
 ## PROVISIONAL (not in docs): starts its attack when the target is this near (feet to feet), the knife
 ## lands on everyone up within HERETIC_HIT_REACH_PX in a HERETIC_HIT_ARC_DEG arc, and it waits
 ## HERETIC_ATTACK_COOLDOWN_TICKS after an attack.
@@ -1813,11 +1820,13 @@ const SILVER_RECIPES: Array = [
 	["anvil", &"sickle_t2", 1, [[&"ingot_silver", 4], [&"planks", 1]]],
 	["anvil", &"armor_t2", 1, [[&"ingot_silver", 6]]],
 ]
-## PROVISIONAL (○ R79): repaired like the tier-1 piece it follows, with iron or copper, never silver (a world out of silver is not stuck).
+## ● R84 (사람이 정함; was ○ R79 iron or copper): silver gear is repaired with one silver ingot (GEAR_REPAIR_SILVER_COST, under the common
+## GEAR_REPAIR_COST_ANYONE: silver is the dearer metal). A world out of silver ore still mends nothing silver: the second dungeon keeps its ore.
 const GEAR_REPAIR_SILVER: Dictionary[StringName, StringName] = {
-	&"sword_t2": &"ingot_iron", &"pickaxe_t2": &"ingot_iron", &"armor_t2": &"ingot_iron",
-	&"bow_t2": &"ingot_copper", &"holy_light_t2": &"ingot_copper", &"sickle_t2": &"ingot_copper",
+	&"sword_t2": &"ingot_silver", &"pickaxe_t2": &"ingot_silver", &"armor_t2": &"ingot_silver",
+	&"bow_t2": &"ingot_silver", &"holy_light_t2": &"ingot_silver", &"sickle_t2": &"ingot_silver",
 }
+const GEAR_REPAIR_SILVER_COST: int = 1
 ## ● R79: the saint's relic raises tier 1 to tier 2 (ALTAR_UPGRADE_FROM).
 const ALTAR_UPGRADE2_RECIPES: Array = [["relic", ALTAR_UPGRADE2, 1, [[SAINT_RELIC, 1]]]]
 ## IMPL (view only, world/altar_raise.gd): how long the ring of light runs from the altar to the new light's edge (ticks), and how long the

@@ -201,7 +201,8 @@ func _check_next_step_line(main: Main) -> void:
 		"put down: the anvil next")
 	main.travel(Config.MAP_DUNGEON)
 	PM.step_main(main, 1)
-	check(hud.next_step.is_empty(), "in the dungeon: not the anvil's step (the surface's)")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_anvil(main.player.inventory.count_of(&"ore_iron"), iron)]),
+		"R84: in the dungeon the anvil's step too (its iron is mined there)")
 	main.player.inventory.add(Crafting.ANVIL, 1)
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil made: the leader, in the dungeon too")

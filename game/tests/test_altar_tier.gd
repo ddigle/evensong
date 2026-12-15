@@ -405,11 +405,15 @@ func _check_tier2_halo() -> void:
 	var in_front: Texture2D = Altar.halo_over_village(Altar.FABLE_LIT_UP2, at - origin * Config.TILE, 0)
 	check(in_front == Altar.FABLE_LIT_UP2, "the halo over pieces in front of the altar: whole")
 	var open: int = 0
+	var even: bool = true
 	for y3: int in Altar.HALO_ROWS:
 		for x3: int in pic.get_width():
 			var kept: bool = Altar.HALO_KEEP.any(func(r: Rect2i) -> bool: return r.has_point(Vector2i(x3, y3)))
-			open += 1 if not kept and pic.get_pixel(x3, y3).a == 1.0 and lit.get_pixel(x3, y3).a == 1.0 else 0
-	check(open > 20, "the halo is whole where nothing stands behind it (%d px)" % open)
+			if kept or lit.get_pixel(x3, y3).a == 0.0:
+				continue
+			open += 1
+			even = even and absf(pic.get_pixel(x3, y3).a - lit.get_pixel(x3, y3).a * Altar.HALO_OVER_ALPHA) <= 1.5 / 255.0  # 8-bit alpha
+	check(open > 20 and even, "R84: the whole ring one strength, where nothing stands behind it too (%d px)" % open)
 	view.free()
 	away.free()
 

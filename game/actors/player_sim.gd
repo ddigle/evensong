@@ -275,7 +275,9 @@ func _dash_move(data: WorldData, delta: float) -> void:
 ## or DOWNED, 0 when it did not land. 2-3 (● gameplay-design §7 R79): `steady` (a corruption pool's pulse on the silver armour): the HP drop, the
 ## flash and going down are the same, but what it does (its action, its channel, its dash, its walk) goes on and it gets no moment of
 ## invulnerability (standing in a pool would shield it from everything else).
-func hurt(amount: int, steady: bool = false) -> int:
+## R84 (사람이 정함): a corruption pool's pulse (`pool`) leaves no invulnerability after it, whatever armour is worn (the silver armour's
+## `steady` already left none): standing in pools before the saint no longer shields from its blows.
+func hurt(amount: int, steady: bool = false, pool: bool = false) -> int:
 	if vit.life != Vitals.Life.ALIVE or vit.invulnerable():
 		return 0
 	vit.hp = maxi(vit.hp - maxi(amount - Config.PLAYER_DEFENCE, 0), 0)
@@ -292,7 +294,7 @@ func hurt(amount: int, steady: bool = false) -> int:
 		_go_down()
 		return HURT | DOWNED
 	vit.hurt_ticks = Config.HURT_TICKS
-	vit.invuln_ticks = Config.HURT_INVULN_TICKS
+	vit.invuln_ticks = 0 if pool else Config.HURT_INVULN_TICKS
 	return HURT
 
 

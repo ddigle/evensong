@@ -52,6 +52,9 @@ const OCCUPIED_STEP: float = 0.125
 const OCCUPIED_SHARE: float = 0.8
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
+## R84 (night-5, 사람이 정함: the fire's rule stays, step out of it): a fire the local player's feet stand in gets its reach drawn as a bright
+## ring (the saint's slam warning's orange on scarlet), so the stagger reads as "move". Main sets watch_feet every tick (INF: nobody to watch).
+static var watch_feet: Vector2 = Vector2.INF
 ## IMPL (2-4a): a thing first seen this many ticks after it was made is an old one (a map entry's snapshot), silent: more than a late event's delay.
 const LATE_TICKS: int = 30
 
@@ -194,7 +197,7 @@ func sync() -> void:
 func _ground_key() -> Array:
 	var key: Array = [ArtStyle.fable]
 	for f: Arena.Fire in arena.fires:
-		key.append_array([f.id, f.pos, f.radius, f.age / HereticArt.FX_FRAME_TICKS])
+		key.append_array([f.id, f.pos, f.radius, f.age / HereticArt.FX_FRAME_TICKS, _under_feet(f)])
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
 		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS, pool.age / POOL_BUBBLE_TICKS,
@@ -346,6 +349,11 @@ func _draw_pool_art(node: Node2D, pool: Arena.Fire, glowing: bool) -> void:
 	node.draw_texture_rect_region(tex, Rect2((pool.pos - Vector2(HereticArt.fx_anchor(fx)) * by).round(), src.size * by), src, tint)
 
 
+## R84: whether the watched feet (watch_feet) stand in `fire`.
+static func _under_feet(fire: Arena.Fire) -> bool:
+	return watch_feet != Vector2.INF and watch_feet.distance_to(fire.pos) <= fire.radius
+
+
 ## Playtest night-5: whether feet at `feet` stand in a fire or a pool on the map shown (the arena's own reach: within the radius).
 static func burning_at(feet: Vector2) -> bool:
 	var ref: Object = _shown.get_ref() if _shown != null else null
@@ -403,6 +411,9 @@ func _draw_ground() -> void:
 	var burn_glow: Texture2D = HereticArt.glow(HereticArt.text(burn, "file"), HereticArt.text(burn, "emissive"))
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground, fire, burn_glow)
+		if _under_feet(fire):
+			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out
+			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
 		if not corrupted_fx("pool").is_empty():
 			_draw_pool_art(ground, pool, true)
