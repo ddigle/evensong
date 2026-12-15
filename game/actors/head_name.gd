@@ -7,8 +7,12 @@ extends Node2D
 
 ## IMPL: the text's top row over the feet (the effect marks' raised top, then a line of text).
 const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + EffectMarks.GAP) - UiText.LINE
+## PROVISIONAL (QA 12-15, as R85's room list): a long name is cut to this width (px, UiText; 8 Hangul syllables) with NamesKo.CUT_MARK.
+## A 32-syllable name was drawn about 280 px wide over the head.
+const MAX_W: int = 80
 
 var text: String = ""
+var _full: String = ""  # the name as given (`text` is it cut)
 
 
 func _init() -> void:
@@ -19,11 +23,12 @@ func _init() -> void:
 	visible = false
 
 
-## Shows `name_text` (hidden when empty or not `near`).
+## Shows `name_text` (hidden when empty or not `near`), cut to MAX_W.
 func show_name(name_text: String, near: bool) -> void:
 	var on: bool = near and not name_text.is_empty()
-	if name_text != text:
-		text = name_text
+	if name_text != _full:
+		_full = name_text
+		text = NamesKo.cut_to(name_text, MAX_W)
 		queue_redraw()
 	visible = on
 
