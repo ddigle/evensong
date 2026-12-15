@@ -291,14 +291,15 @@ func _check_sheets() -> void:
 		check(CreatureView.corpse_texture(k) == CreatureView.corpse_texture(k), "%s: the corpse texture is kept" % k)
 		var icon: Image = CreatureView.icon(k)
 		check_eq(icon.get_size(), cells[7].get_used_rect().size, "%s: the panel's picture = the east standing one, cropped" % k)
-		# The PROVISIONAL hit boxes (Config.CREATURES) follow M11a's rule on these pictures (README "M11 생물 그림"): the box's height is the
-		# tallest picture's (+-2), its width no more than the widest standing picture's + 2, and the snare's click (Capture.target_at: the
-		# box's middle, max(radius, height / 2) + CAPTURE_GRAB_PX) reaches the top of the drawn figure, antlers and ears included.
+		# The PROVISIONAL hit boxes (Config.CREATURES) follow M11a's rule (README "M11 생물 그림"), R85 (사람이 정함) on the new set's pictures
+		# (the start menu's default; the old set draws bigger than its box): the box's height is the tallest picture's (+-2), its width no
+		# more than the widest standing picture's + 2, and the snare's click (Capture.target_at: the box's middle, max(radius, height / 2) +
+		# CAPTURE_GRAB_PX) reaches the top of the drawn figure, antlers and ears included.
 		var c: CreatureSim = CreatureSim.new()
 		c.kind = k
-		var tall: int = CreatureView.height_of(k)
-		var east_w: int = cells[7].get_used_rect().size.x
-		var south_w: int = cells[0].get_used_rect().size.x
+		var tall: int = CreatureView.height_of(k, true)
+		var east_w: int = CreatureView.image(k, RigData.sheet_row(RigData.Dir.EAST), CreatureSim.STAND, true).get_used_rect().size.x
+		var south_w: int = CreatureView.image(k, RigData.sheet_row(RigData.Dir.SOUTH), CreatureSim.STAND, true).get_used_rect().size.x
 		var box_h: float = c.num_f("hit_height_px")
 		var box_r: float = c.num_f("hit_radius_px")
 		check_between(box_h, tall - 2.0, tall + 2.0, "%s: the hit box's height is the picture's (%d)" % [k, tall])

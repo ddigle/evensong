@@ -54,6 +54,10 @@ class Sheet:
 	var bag_cell: Vector2i = Vector2i.ZERO
 	## R82 (p2-base-q2, 사람이 정함 "체력만 저장값"): the HP it comes back with (hp_to_save; where it comes back stays the altar).
 	var hp: int = Config.PLAYER_HP_MAX
+	## R85 (사람이 정함): the dungeon it was left in (a world's name and Config.MAP_DUNGEON / MAP_DUNGEON2; "" and -1: the surface or none):
+	## loaded into that world again it starts at that dungeon's arrival point (Main._resume_place), not at the altar.
+	var place_world: String = ""
+	var place_map: int = -1
 
 	func _init() -> void:
 		stacks.resize(Config.INVENTORY_SLOTS)
@@ -170,6 +174,8 @@ static func encode(c: Sheet) -> PackedByteArray:
 		root["bag"] = {"world": c.bag_world, "map": c.bag_map, "x": c.bag_cell.x, "y": c.bag_cell.y}  # playtest2 menus-1b
 	if c.hp < Config.PLAYER_HP_MAX:
 		root["hp"] = clampi(c.hp, 1, Config.PLAYER_HP_MAX)  # R82 (p2-base-q2)
+	if not c.place_world.is_empty() and c.place_map > Config.MAP_SURFACE:
+		root["place"] = {"world": c.place_world, "map": c.place_map}  # R85
 	return (JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
 
 
@@ -338,6 +344,14 @@ static func read(bytes: PackedByteArray) -> Result:
 			c.bag_world = str(world_v)
 			c.bag_map = _int(bag["map"])
 			c.bag_cell = Vector2i(_int(bag["x"]), _int(bag["y"]))
+	var place_v: Variant = root.get("place", null)  # R85: a bad one is the altar, never a refusal
+	if typeof(place_v) == TYPE_DICTIONARY:
+		var place: Dictionary = place_v
+		var pworld_v: Variant = place.get("world", "")
+		if typeof(pworld_v) == TYPE_STRING and SaveStore.name_refusal(str(pworld_v)).is_empty() \
+				and _whole(place.get("map", null), Config.MAP_SURFACE + 1, Config.MAP_NAMES.size() - 1):
+			c.place_world = str(pworld_v)
+			c.place_map = _int(place["map"])
 	var r: Result = Result.new()
 	r.character = c
 	r.fitted = fitted

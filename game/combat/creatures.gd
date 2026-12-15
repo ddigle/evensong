@@ -151,7 +151,9 @@ func alive_count(kind: StringName = &"") -> int:
 
 ## One game tick; `players` = the players on the surface. Returns the world edits of the kills since the last step (the caller
 ## applies them).
-func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
+## `empty_stride` (R85): with no player on the surface the creatures step once in this many ticks (Main and the host pass
+## Config.HERD_EMPTY_STRIDE; 1 = every tick).
+func step(players: Array[Player], empty_stride: int = 1) -> Array[EditLog.WorldEdit]:
 	clock += 1
 	if data.altar_rect != _synced_altar or WorldProgress.tier_of(data) != _synced_tier:
 		_synced_altar = data.altar_rect
@@ -162,13 +164,20 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	for p: Player in players:
 		if p.vitals.alive():
 			awake.append(p)
-	for c: CreatureSim in list:
-		_step_one(c, awake)
-	var staying: Array[CreatureSim] = []
-	for c: CreatureSim in list:
-		if not c.finished():
-			staying.append(c)
-	list = staying
+	# R85 (사람이 정함: 빈 맵의 동물 무리 덜 돌림): with nobody on the surface the creatures take one step in `empty_stride`
+	# (nobody sees them; their respawns below still run on the game clock every tick, and each one's clock stays the host tick: a client
+	# draws its frames by it).
+	if players.is_empty() and clock % maxi(empty_stride, 1) != 0:
+		for c: CreatureSim in list:
+			c.clock += 1
+	else:
+		for c: CreatureSim in list:
+			_step_one(c, awake)
+		var staying: Array[CreatureSim] = []
+		for c: CreatureSim in list:
+			if not c.finished():
+				staying.append(c)
+		list = staying
 	if spawning:
 		_step_respawns(players)
 	return take_edits()

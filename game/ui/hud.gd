@@ -300,20 +300,20 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(canvas.queue_redraw)
+	get_viewport().size_changed.connect(_redraw_soon)
 
 
 ## Shows `inv` (the local player's inventory).
 func bind(inv: Inventory) -> void:
-	if inventory != null and inventory.changed.is_connected(canvas.queue_redraw):
-		inventory.changed.disconnect(canvas.queue_redraw)
+	if inventory != null and inventory.changed.is_connected(_redraw_soon):
+		inventory.changed.disconnect(_redraw_soon)
 		inventory.changed.disconnect(_refresh_crafting)
 	inventory = inv
 	if inventory != null:
-		inventory.changed.connect(canvas.queue_redraw)
+		inventory.changed.connect(_redraw_soon)
 		inventory.changed.connect(_refresh_crafting)
 	chest.inventory = inv
-	canvas.queue_redraw()
+	_redraw_soon()
 
 
 ## M6a: the open crafting panel follows the inventory (unlocks, dimmed rows).
@@ -339,7 +339,7 @@ func bind_player(p: Player) -> void:
 		p.skill_started.connect(_on_skill_started)
 		p.skill_refused.connect(_on_skill_refused)
 	_shown = ""
-	canvas.queue_redraw()
+	_redraw_soon()
 
 
 ## 2-3: the line over the skill row (SKILL_NAME_MS): the skill's name when it starts.
@@ -392,7 +392,7 @@ func show_next_step(words: String, key: String = "") -> void:
 	var k: String = "%s|%s" % [" ".join(next_step), next_step_shown()]
 	if k != _next_step_key:
 		_next_step_key = k
-		canvas.queue_redraw()
+		_redraw_soon()
 
 
 ## Whether the next step shows now: not over the open bag or a panel, the boss bar, the prayer's prompt or lamps (the top middle is theirs), nor
@@ -437,21 +437,48 @@ func _draw_next_step() -> void:
 
 
 func show_time(phase: int) -> void:
+	if phase != time_phase:
+		rev += 1  # R85 (perf [8])
 	time_phase = phase
 
 
 func _process(_delta: float) -> void:
-	var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
-		+ "|%d|%s" % [time_phase, effects_key()]
-	if key != _shown:
-		_shown = key
+	# R85 (perf [8], 사람이 정함: HUD by revision): the keys are built only when the sim may have moved (a new physics frame: every tick runs
+	# in one, NET_TICK_RATE) or the HUD itself changed (rev), not on every drawn frame; and one redraw a frame, here, for all who asked.
+	var frame: int = Engine.get_physics_frames()
+	if frame != _keys_frame or rev != _keys_rev:
+		_keys_frame = frame
+		_keys_rev = rev
+		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
+			+ "|%d|%s" % [time_phase, effects_key()]
+		if key != _shown:
+			_shown = key
+			_dirty = true
+	if _dirty:
+		_dirty = false
 		canvas.queue_redraw()
 	_refresh_card()
 
 
+## R85 (perf [8]): the HUD's own revision (each change made through it: a note, a prompt, the bag, a player bound), read by _process.
+var rev: int = 0
+var _keys_frame: int = -1
+var _keys_rev: int = -1
+var _dirty: bool = false
+
+
+## R85 (perf [8]): asks for one redraw at this frame's _process (requests from the physics tick and the frame drew twice in a frame).
+func _redraw_soon() -> void:
+	rev += 1
+	_dirty = true
+
+
 ## 2-1a: shows what key `key` does here (`words`); an empty key hides the prompt.
 func show_prompt(key: String, words: String = "") -> void:
+	var was: PackedStringArray = prompt
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
+	if prompt != was:
+		rev += 1  # R85 (perf [8])
 	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(words):
 		_prompt_told[words] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
@@ -466,7 +493,7 @@ func note(text: String, ms: int = Config.NOTE_MS) -> void:
 	if _note_texts.size() > Config.NOTES_SHOWN:
 		_note_texts.resize(Config.NOTES_SHOWN)
 		_note_until.resize(Config.NOTES_SHOWN)
-	canvas.queue_redraw()  # _text_key has only how many there are
+	_redraw_soon()  # _text_key has only how many there are
 
 
 ## 2-3: a key or a click did nothing: says why (NamesKo.refusal) for REFUSED_MS, one line over the hotbar, or in the card while a panel is
@@ -488,7 +515,7 @@ func refused_now() -> String:
 func clear_refusal() -> void:
 	if _refused_until != 0:
 		_refused_until = 0
-		canvas.queue_redraw()
+		_redraw_soon()
 
 
 ## playtest (start-3): how far F held on the altar has come (0..1; 0 = no bar), Main._show_altar_ghost. The bar is drawn under the prompt.
@@ -499,7 +526,7 @@ func set_hold(fill: float) -> void:
 	var f: float = clampf(fill, 0.0, 1.0)
 	if f != hold_fill:
 		hold_fill = f
-		canvas.queue_redraw()  # _text_key does not know it
+		_redraw_soon()  # _text_key does not know it
 
 
 ## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
@@ -1186,7 +1213,7 @@ func set_open(value: bool) -> void:
 	if value and not open and is_inside_tree():
 		hover_point = canvas.get_local_mouse_position()  # 2-3: a slot that opens under the mouse
 	open = value
-	canvas.queue_redraw()
+	_redraw_soon()
 
 
 func toggle_open() -> void:

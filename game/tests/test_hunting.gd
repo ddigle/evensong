@@ -281,7 +281,8 @@ func _check_corpses() -> void:
 	var aim: int = aim_of(r, live)
 	a.herd.hit(dead, dead.hp, 0)
 	check(not dead.alive(), "it lies there")
-	check(Creatures.shot_hits(Creatures.aim_point(dead), dead), "its box is still where it lay")
+	# aim_point is where the mouse goes (the drawn shot's point): its ground point lies SHOT_DRAW_LIFT_PX below
+	check(Creatures.shot_hits(Creatures.aim_point(dead) + Vector2(0.0, Config.SHOT_DRAW_LIFT_PX), dead), "its box is still where it lay")
 	check_eq(a.creature_at(Creatures.aim_point(dead)), null, "but a shot there hits nobody")
 	a.player_attack(r, &"bow", aim, party)
 	for t: int in 60:
@@ -310,7 +311,8 @@ func _check_skills() -> void:
 		["miner", Skills.Slot.IDENTITY, Skills.GROUND_SLAM, &"", Vector2(24, 0), Skills.num_i(Skills.GROUND_SLAM, "damage")],
 		["paladin", Skills.Slot.WEAPON, Skills.CRUSHING_BLOW, &"sword", Vector2(18, 0), Skills.num_i(Skills.CRUSHING_BLOW, "damage")],
 		# A deer 60 px away is inside all three arrows of the fan since its box is its picture's size (34 px tall, M11 creature art).
-		["archer", Skills.Slot.WEAPON, Skills.FAN_SHOT, &"bow", Vector2(60, 0), Skills.num_i(Skills.FAN_SHOT, "damage") * Skills.num_i(Skills.FAN_SHOT, "arrows")],
+		# R85: the fan's three arrows all on one deer only up close (its box fits the new picture, as narrow as a heretic's)
+		["archer", Skills.Slot.WEAPON, Skills.FAN_SHOT, &"bow", Vector2(32, 0), Skills.num_i(Skills.FAN_SHOT, "damage") * Skills.num_i(Skills.FAN_SHOT, "arrows")],
 		["cleric", Skills.Slot.WEAPON, Skills.HOLY_BURST, &"holy_light", Vector2(60, 0), Skills.num_i(Skills.HOLY_BURST, "damage")],
 		["miner", Skills.Slot.WEAPON, Skills.HEAVY_STRIKE, &"pickaxe", Vector2(18, 0), Skills.num_i(Skills.HEAVY_STRIKE, "damage")],
 		["herbalist", Skills.Slot.WEAPON, Skills.SWEEP, &"sickle", Vector2(18, 0), Skills.num_i(Skills.SWEEP, "damage")],

@@ -41,6 +41,10 @@ const KIND_SHAPE: Dictionary[StringName, Vector2] = {
 ## R75 PLACEHOLDER: a bloated one about to burst is drawn this much bigger (a share of its size, reached at the burst; the new set's sheet swells).
 const SWELL_SCALE: float = 0.35
 const ELITE_TINT: Color = Color(1.0, 0.86, 0.5)
+## R85 (사람이 정함, #181: the crossbow's shot looked weak): view only, a crossbow's body kicks back against its aim as it shoots,
+## RECOIL_PX px on the shot's first RECOIL_STEP_TICKS ticks, then less, back to its place (recoil).
+const RECOIL_PX: Array[int] = [3, 2, 1]
+const RECOIL_STEP_TICKS: int = 3
 ## R84 (사람이 정함, art review 12-11: 1.2x mixed the pixel sizes): an elite is told by its colours alone (its _elite sheets, ELITE_TINT on
 ## the old set), drawn at the size of the rest. Kept as a factor so the places it scales (bar, signs, stars) stay one rule.
 const ELITE_SCALE: float = 1.0
@@ -199,7 +203,7 @@ func show_sim(h: HereticSim) -> void:
 	_snd_alive = h.alive()
 	_snd_poisoned = h.poisoned()
 	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
-	rig.position = Feel.jitter(_hitstop) + sort_up
+	rig.position = Feel.jitter(_hitstop) + sort_up + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = sort_up
 	_hitstop = maxi(_hitstop - 1, 0)
 	var feet: Vector2 = h.pos.round() - sort_up
@@ -396,6 +400,16 @@ func _draw_sign() -> void:
 ## The bar's filled width (px) for an HP ratio (at least 1 px while alive).
 static func bar_fill(ratio: float) -> int:
 	return clampi(ceili(ratio * BAR_SIZE.x), 1 if ratio > 0.0 else 0, BAR_SIZE.x)
+
+
+## R85: how far (whole px) `h`'s body is drawn back from its feet now: a crossbow just after its shot (its blow's key tick), against its aim.
+static func recoil(h: HereticSim) -> Vector2:
+	if h.kind != HereticSim.CROSSBOW or not h.alive() or h.state != HereticSim.State.ATTACK or h.stunned() or h.attack_dir == Vector2.ZERO:
+		return Vector2.ZERO
+	var since: int = HereticArt.blow_ticks(h, h.state_ticks) - h.telegraph()
+	if since < 0 or since >= RECOIL_PX.size() * RECOIL_STEP_TICKS:
+		return Vector2.ZERO
+	return (-h.attack_dir.normalized() * RECOIL_PX[since / RECOIL_STEP_TICKS]).round()
 
 
 ## The bar's place (its inside's top row) in the set drawn now: the new set's outline ends right over FABLE_TOPS (an elite's ×ELITE_SCALE).

@@ -14,7 +14,8 @@ extends "res://tests/base_test.gd"
 const TICK: float = 1.0 / 60.0
 ## Taken on main cde5717 (2026-11-20) with this file's scenarios (see the class comment).
 const GOLDEN: Dictionary[String, String] = {
-	"surface": "a53ceb2244eb6cbd",
+	# R85: a heretic looks for its target every Config.HERETIC_RETARGET_TICKS; was a53ceb2244eb6cbd (the same with it at 1, checked)
+	"surface": "fcd36253f1c995a9",
 	"dungeon": "c41b7f6a38dccce2",
 	"prayer": "77d50cb3d06eb9fd",
 	"herd": "5a0bfe4d7699d5ad",

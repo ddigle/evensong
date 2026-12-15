@@ -137,6 +137,8 @@ def outline_ground(im):
 sys.path.insert(0, str(REPO / "tools" / "art"))
 from wang_edges import STRAIGHT, EDGE_VARIANTS, edge_variant  # noqa: E402
 SOIL_REACH = 2  # by eye: the edge's dark rim and the clods against the grass
+# R85 (사람이 정함: the field's long top edge still beat every 16 px): two more blocks, the tile's own band turned 5 and 11 px along it
+SOIL_EDGE_VARIANTS = EDGE_VARIANTS + ["shift5", "shift11"]
 
 
 def soil_edges(sheet, meta):
@@ -147,9 +149,9 @@ def soil_edges(sheet, meta):
     def cut(name):
         x, y = at[name]
         return sheet.crop((x, y, x + 16, y + 16))
-    out = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(EDGE_VARIANTS))))
+    out = Image.new("RGBA", (sheet.width, sheet.height * (1 + len(SOIL_EDGE_VARIANTS))))
     out.paste(sheet, (0, 0))
-    for n, how in enumerate(EDGE_VARIANTS, 1):
+    for n, how in enumerate(SOIL_EDGE_VARIANTS, 1):
         for kind in STRAIGHT:
             out.paste(edge_variant(cut, kind, how, SOIL_REACH), (at[kind][0], at[kind][1] + sheet.height * n))
     return out

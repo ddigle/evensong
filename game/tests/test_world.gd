@@ -44,9 +44,13 @@ func _check_surface_rebuild(fable: bool) -> void:
 		_check_soil_edge_variants(built)
 
 
-## Polish 3 (art review 1211 (1)'s rest): the new set's field soil has two more shapes of each of its four straight edges (fable-surface
-## build.py soil_edges, TilesetBuilder._add_wang_variants): those keys keep their own tile first and get two more candidates whose
+## Polish 3 (art review 1211 (1)'s rest): the new set's field soil has more shapes of each of its four straight edges (fable-surface
+## build.py soil_edges, TilesetBuilder._add_wang_variants; R85: four, two of them the band turned along): those keys keep their own tile
+## first and get SOIL_EDGE_SHAPES more candidates whose
 ## outer rows and columns are their tile's (the seams join as before); every other key draws as without them (view only).
+const SOIL_EDGE_SHAPES: int = 4
+
+
 func _check_soil_edge_variants(built: TileSet) -> void:
 	var with: WangTable = WangTable.from_tile_set(built)
 	var without: WangTable = WangTable.from_tile_set(TilesetBuilder.build_surface(true, false))
@@ -63,7 +67,7 @@ func _check_soil_edge_variants(built: TileSet) -> void:
 		if not straight.has(b.resolved_key):  # (a key without art of its own draws its nearest key's: a straight edge's too)
 			same_elsewhere = same_elsewhere and a.coords == b.coords and a.cumulative == b.cumulative and a.resolved_key == b.resolved_key
 			continue
-		if a.coords.size() != b.coords.size() + 2 or a.coords.slice(0, b.coords.size()) != b.coords or not b.exact:
+		if a.coords.size() != b.coords.size() + SOIL_EDGE_SHAPES or a.coords.slice(0, b.coords.size()) != b.coords or not b.exact:
 			continue
 		grown += 1
 		var own: Image = atlas.get_region(Rect2i(b.coords[0] * Config.TILE, Vector2i(Config.TILE, Config.TILE)))
@@ -77,7 +81,7 @@ func _check_soil_edge_variants(built: TileSet) -> void:
 					differs = differs or v.get_pixel(i, j) != own.get_pixel(i, j)
 			seams_kept = seams_kept and differs
 	check(same_elsewhere, "the soil's edge variants leave every other key's candidates as they were")
-	check(grown == 4 and seams_kept, "%d of the soil's 4 straight edges have their own tile first and 2 more shapes, seams kept" % grown)
+	check(grown == 4 and seams_kept, "%d of the soil's 4 straight edges have their own tile first and %d more shapes, seams kept" % [grown, SOIL_EDGE_SHAPES])
 
 
 func _check_tileset_is_reproducible() -> void:

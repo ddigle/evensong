@@ -39,7 +39,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"revive": [-21.0, 2, 2, "cure7", "다시 일어남"],
 	&"shot_wall": [-28.0, 3, 0, "wm_wood_hit_03,wm_wood_hit_04", "화살이 벽에 박힘"],
 	# class skills
-	&"taunt": [-20.0, 2, 1, "crea2_human_01,crea2_human_06", "성기사: 도발"],
+	# R85 (사람이 정함): taunt, the flagellant's charge and the priest's chant had human voices; now other sounds of art/sfx (no voice)
+	&"taunt": [-20.0, 2, 1, "sfx1_metal_09", "성기사: 도발", 2.0],
 	&"crush": [-19.0, 2, 1, "bfh1_hit_02,bfh1_hit_07", "성기사: 내려치기"],
 	&"oath": [-20.0, 2, 1, "sfx1_gong_01", "성기사: 수호의 맹세"],
 	&"slam": [-18.5, 2, 1, "explosionCrunch_000", "광부: 땅 울리기"],
@@ -68,8 +69,8 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"fire_burst": [-19.5, 3, 1, "fire_staff_6,fire_staff_8", "화염병 이단: 불이 번짐"],
 	&"fire_out": [-25.0, 3, 1, "sfx100v2_air_02", "불을 끔"],
 	&"whip_ready": [-22.0, 2, 2, "rpg_chain_01,rpg_chain_02", "고행자: 예고 (사슬)"],
-	&"whip_charge": [-20.0, 2, 1, "crea2_human_02", "고행자: 돌진"],
-	&"priest_chant": [-21.0, 2, 2, "chant11", "이단 사제: 읊조림 (예고)"],
+	&"whip_charge": [-20.0, 2, 1, "rsp_chainmail1", "고행자: 돌진", -3.0],
+	&"priest_chant": [-21.0, 2, 2, "sfx100v2_air_01", "이단 사제: 읊조림 (예고)", -5.0],
 	&"priest_cast": [-20.0, 2, 1, "dark_magic_02", "이단 사제: 술법"],
 	&"shield_hit": [-22.0, 3, 1, "sfx1_metal_08,sfx1_metal_10", "보호막이 막음", -4.0],
 	&"shield_break": [-20.0, 2, 1, "wm_wood_breaking_01,wm_wood_breaking_02", "보호막 깨짐"],

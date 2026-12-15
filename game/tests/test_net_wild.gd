@@ -1180,7 +1180,8 @@ func _check_benefits() -> void:
 	c.action = _click(Creatures.aim_point(deer))
 	_tick(r)
 	c.action = null
-	_tick(r, 60)
+	# R85: the deer's box fits its new picture (narrower): the arrow meets it at the host's tick 64, and the client sees that a tick later
+	_tick(r, 66)
 	check_eq(deer.hp_max() - deer.hp, 13, "the arrow landed with the host's number (hp %d)" % deer.hp)
 	var stopped: bool = false
 	for e: NetProtocol.ShotEvent in c.shot_events:

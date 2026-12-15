@@ -3110,7 +3110,7 @@ func _step_creatures() -> void:
 	var herd: Creatures = herd_on(Config.MAP_SURFACE)
 	if herd == null:
 		return
-	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE)):
+	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		apply_world_edit(e, Config.MAP_SURFACE)
 		_changed = true
 	for k: Creatures.Kill in herd.kills:
