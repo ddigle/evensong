@@ -397,6 +397,10 @@ const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광�
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
+## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
+const NEXT_ENTER2: String = "둘째 입구로 던전 2에 들어가기"
+const NEXT_SAINT: String = "던전 2 깊은 곳의 타락한 성자 쓰러뜨리기"
+const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.

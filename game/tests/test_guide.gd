@@ -64,6 +64,7 @@ func _check_next_step() -> void:
 	logs_only.add(&"log", bench_need)
 	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
 	_check_tier1_steps()
+	_check_tier2_steps()
 	# playtest2 start-2: the line names the stones that count (Config.STONES; the mossy and mouldy ones do not).
 	for line: String in [NamesKo.NEXT_STONES, NamesKo.NEXT_STONES_OPEN]:  # R83: every stone counts (Config.STONES)
 		check(line.contains(NamesKo.ANY_STONE), "'%s' says any stone counts" % line)
@@ -98,6 +99,25 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(inv, true, fresh)[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
 
 
+## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
+## bench); over at tier 2.
+func _check_tier2_steps() -> void:
+	var progress: WorldProgress = WorldProgress.new()
+	var inv: Inventory = Inventory.new()
+	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 0: the first hour's steps, not these")
+	progress.raise_altar()
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE), PackedStringArray(["", NamesKo.NEXT_ENTER2]), "tier 1 on the surface: in")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_DUNGEON2), PackedStringArray(["", NamesKo.NEXT_SAINT]), "in the second dungeon: the saint")
+	check(Main.tier2_step(inv, progress, Config.MAP_DUNGEON).is_empty(), "the first dungeon: nothing (the saint is not there)")
+	progress.boss2_defeated = true
+	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "the saint down, his relic not in this bag (another's): nothing")
+	inv.add(Config.SAINT_RELIC, 1)
+	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		check_eq(Main.tier2_step(inv, progress, map), PackedStringArray(["", NamesKo.NEXT_RAISE2]), "his relic in the bag: raise (map %d)" % map)
+	progress.altar_tier = Config.ALTAR_TIER_MAX
+	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 2: over")
+
+
 ## night-6: the bag's way and distance from the respawn's feet, or the map it lies on.
 func _check_bag_words() -> void:
 	var feet: Vector2 = Arena.spawn_feet(Vector2i(40, 40))
@@ -117,7 +137,7 @@ func _check_words_fit() -> void:
 		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false),
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
-		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2])]
+		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.NEXT_ENTER2, NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
@@ -209,7 +229,11 @@ func _check_next_step_line(main: Main) -> void:
 	main.travel(Config.MAP_SURFACE)
 	main.world_progress().altar_tier = 1
 	PM.step_main(main, 1)
-	check(hud.next_step.is_empty() and main._next_done, "tier 1: over")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_ENTER2]), "QA 12-15: tier 1, on to the second entrance")
+	check(not main._next_done, "tier 1: not over")
+	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
 	main.world_progress().altar_tier = 0
 	clear_notes(main)
 	await await_frames(1)

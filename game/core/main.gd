@@ -2320,15 +2320,19 @@ func _update_next_step() -> void:
 	_note_new_hand_recipes(inv)
 	var step: PackedStringArray = PackedStringArray()
 	var map: int = player.data.map_id
-	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON):
+	if not _next_done and (map == Config.MAP_SURFACE or map == Config.MAP_DUNGEON or map == Config.MAP_DUNGEON2):
 		var at: Crafting.StationAt = Crafting.station_near(player.data, player.sim_position)
 		if at != null and not _next_met.has(at.kind):
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
 		var progress: WorldProgress = WorldProgress.of(player.data)
-		step = next_step(inv, Village.present(player.data), progress, _next_met)
-		_next_done = step.is_empty() and (progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER)
-		if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) == Tier1.NONE):
-			step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
+		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
+			step = tier2_step(inv, progress, map)  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
+		else:
+			step = next_step(inv, Village.present(player.data), progress, _next_met)
+			_next_done = step.is_empty() and progress == null
+			if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) == Tier1.NONE):
+				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
@@ -2383,8 +2387,41 @@ static func has_tier_gear(inv: Inventory) -> bool:
 
 ## playtest2 dungeon1-2: the steps past the workbench, the documented way to the tier-1 raise (● §9.3: the leader's relic at the relic bench).
 enum Tier1 {NONE, ANVIL, LEADER, RELIC_BENCH, RAISE}
-## The tier whose raise ends the next step's line for good (the second entrance's note leads on: Config.ENTRANCE2_TIER).
+## The tier whose raise ends the first hour's steps (next_step; tier2_step leads on from it).
 const NEXT_STEP_LAST_TIER: int = 1
+## QA 12-15 (사람이 정함): the tier whose raise ends the next step's line for good.
+const NEXT_STEP_END_TIER: int = Config.ALTAR_TIER_MAX
+## QA 12-15 (사람이 정함): the steps past the tier-1 raise, the documented way to the tier-2 raise (● R75: the second dungeon, the saint, the
+## altar's second tier with the saint's relic).
+enum Tier2 {NONE, ENTER, SAINT, RAISE}
+
+
+## The tier-2 step bag `inv` is at in world `progress` on map `map`: the saint's relic in the bag -> the raise (on any map); the saint alive ->
+## through the second entrance (the surface), the saint (the second dungeon); else (the saint down, his relic in another's bag; the first
+## dungeon) nothing. NONE below tier 1, with the second entrance shut and from tier 2 on.
+static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int) -> Tier2:
+	if progress == null or progress.altar_tier < maxi(NEXT_STEP_LAST_TIER, Config.ENTRANCE2_TIER) \
+			or progress.altar_tier >= NEXT_STEP_END_TIER:
+		return Tier2.NONE
+	if inv.count_of(Config.SAINT_RELIC) > 0:
+		return Tier2.RAISE
+	if progress.boss2_defeated:
+		return Tier2.NONE
+	if map == Config.MAP_DUNGEON2:
+		return Tier2.SAINT
+	return Tier2.ENTER if map == Config.MAP_SURFACE else Tier2.NONE
+
+
+## The line for tier2_stage as next_step's [key, words] (empty: none).
+static func tier2_step(inv: Inventory, progress: WorldProgress, map: int) -> PackedStringArray:
+	match tier2_stage(inv, progress, map):
+		Tier2.ENTER:
+			return PackedStringArray(["", NamesKo.NEXT_ENTER2])
+		Tier2.SAINT:
+			return PackedStringArray(["", NamesKo.NEXT_SAINT])
+		Tier2.RAISE:
+			return PackedStringArray(["", NamesKo.NEXT_RAISE2])
+	return PackedStringArray()
 
 
 ## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
