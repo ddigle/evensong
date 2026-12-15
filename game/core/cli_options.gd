@@ -45,6 +45,7 @@ extends RefCounted
 ## Screenshot / test flags (M2a, offline):
 ##   --test-select=<1..hotbar>    select this hotbar slot at the start
 ##   --test-inventory             open the inventory grid (Tab) at the start
+##   --test-pause                 open the pause menu (Esc) at the start: in a session, its room list (screenshots)
 ##   --test-aim=<dx>,<dy>         the local player aims at this offset from its feet (px) instead of
 ##                                the mouse, and always aims
 ##   --test-action=<action>[:<frame>]   the local player shows this body action frozen at a frame
@@ -210,6 +211,7 @@ var test_allow_give: bool = false
 var give: Array[Array] = []
 var test_select: int = 0
 var test_inventory: bool = false
+var test_pause: bool = false
 var test_aim: Variant = null
 ## --test-action: [RigData action anim, frame (0-based, -1 = middle)], empty when not given.
 var test_action: Array[int] = []
@@ -532,6 +534,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.test_select = 0
 			"test-inventory":
 				o.test_inventory = true
+			"test-pause":
+				o.test_pause = true
 			"test-aim":
 				var parts: PackedStringArray = value.split(",")
 				if parts.size() != 2 or not parts[0].is_valid_float() or not parts[1].is_valid_float():

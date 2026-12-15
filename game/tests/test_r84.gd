@@ -141,6 +141,8 @@ func _check_head_name() -> void:
 	check(not other.head_name.visible, "walked away: hidden again")
 	other.show_head_name("", true)
 	check(not other.head_name.visible, "no name: nothing")
+	other.show_head_name("순례길을오래걸어온아주아주긴이름의팔라딘입니다", true)  # QA 12-15: cut like the room list
+	check(UiText.width(other.head_name.text) <= HeadName.MAX_W and other.head_name.text.ends_with(NamesKo.CUT_MARK), "a long name is cut")
 	check(HeadName.TOP_Y + UiText.LINE <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "over the effect marks")
 	check(Config.HEAD_NAME_RANGE_PX >= 4.0 * Config.TILE and Config.HEAD_NAME_RANGE_PX <= 6.0 * Config.TILE, "about five tiles")
 
