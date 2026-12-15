@@ -4,7 +4,8 @@ edge tile repeats its teeth every 16 px.
 A tile is named by its corners NW NE SW SE, 'L' lower and 'U' upper ground ('LLUU': lower on top). edge_variant lays another band into a
 straight edge tile (STRAIGHT): 'mirror' the tile's own band the other way round along the edge (its teeth stand where the gaps were),
 'sibling' the band of the tile across the diagonal (EDGE_SIBLING: the same two grounds drawn by PixelLab with other teeth, transposed, so
-the light still falls from the upper left). Lines 0, 1, 14 and 15 along the edge (EDGE_KEEP) and the two lines next to the pure tiles
+the light still falls from the upper left), R85 'shift<N>' the tile's own band turned N px along its inner lines 2..13 (its teeth moved
+along; the field soil's, whose long top edge still beat every 16 px). Lines 0, 1, 14 and 15 along the edge (EDGE_KEEP) and the two lines next to the pure tiles
 stay the tile's own, so a variant joins any neighbour as the tile does, and the laid band is moved across by a ramp (whole px) that meets
 the kept lines' split at both ends. The pure parts are refilled from the set's pure tiles at the same pixel (PixelLab cuts the edge tiles
 from them, so the texture stays put); the band is every pixel that is not its side's pure tile.
@@ -55,7 +56,13 @@ def edge_variant(cut, kind, how, reach=None):
         for (a, b), k in list(sside.items()):
             if k is None and (ssplit[a] - 1 - b if kind[0] == "L" else b - ssplit[a]) >= reach:
                 sside[(a, b)] = "n" if kind[0] == "L" else "f"
-    line = (lambda a: 15 - a) if how == "mirror" else (lambda a: a)
+    if how == "mirror":
+        line = lambda a: 15 - a  # noqa: E731
+    elif how.startswith("shift"):
+        n = int(how[5:])
+        line = lambda a: 2 + (a - 2 + n) % 12 if 2 <= a <= 13 else a  # noqa: E731
+    else:
+        line = lambda a: a  # noqa: E731
     d0, d1 = split[1] - ssplit[line(2)], split[14] - ssplit[line(13)]  # the ramp across: meets line 1's split and line 14's
     t, s, px, spx = tile.load(), src.load(), edge_px(kind), edge_px(skind)
     out = Image.new("RGBA", (16, 16))

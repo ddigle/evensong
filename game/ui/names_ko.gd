@@ -37,19 +37,19 @@ const ITEMS: Dictionary[StringName, String] = {
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
 ## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
 const ITEM_INFO: Dictionary[StringName, Array] = {
-	&"pickaxe": ["벽과 광석을 캡니다. 적도 때립니다.", "{miner}의 무기. 철광석은 {miner}만 캡니다."],
+	&"pickaxe": ["벽과 광석을 캡니다. 적도 때립니다.", "{miner_first}. 철광석은 {miner}만 캡니다."],
 	&"hoe": ["풀밭을 갈아 밭을 만듭니다.", "제단 빛 안에서만 됩니다."],
-	&"sickle": ["다 자란 작물을 거둡니다. 적도 벱니다.", "{herbalist}의 무기. 상급은 {herbalist}만 거둡니다."],
+	&"sickle": ["다 자란 작물을 거둡니다. 적도 벱니다.", "{herbalist_first}. 상급은 {herbalist}만 거둡니다."],
 	&"watering_can": ["밭에 물을 줍니다. 작물은 젖은 밭에서만 자랍니다.", "물은 {water} 동안 갑니다."],
-	&"sword": ["앞을 넓게 벱니다.", "{paladin}의 무기"],
-	&"bow": ["화살을 멀리 쏩니다. 화살은 줄지 않습니다.", "{archer}의 무기"],
-	&"holy_light": ["성스러운 빛을 쏩니다.", "{cleric}의 무기"],
+	&"sword": ["앞을 넓게 벱니다.", "{paladin_first}"],
+	&"bow": ["화살을 멀리 쏩니다. 화살은 줄지 않습니다.", "{archer_first}"],
+	&"holy_light": ["성스러운 빛을 쏩니다.", "{cleric_first}"],
 	&"axe": ["나무를 베어 통나무를 얻습니다.", "무기로는 쓰지 못합니다."],
-	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin}의 무기. 모루에서 고칩니다."],
-	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer}의 무기. 모루에서 고칩니다."],
-	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric}의 무기. 모루에서 고칩니다."],
-	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner}의 무기. 모루에서 고칩니다."],
-	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist}의 무기. 모루에서 고칩니다."],
+	&"sword_t1": ["피해가 {base}의 {t1}%입니다.", "{paladin_first}. 모루에서 고칩니다."],
+	&"bow_t1": ["피해가 {base}의 {t1}%입니다.", "{archer_first}. 모루에서 고칩니다."],
+	&"holy_light_t1": ["피해가 {base}의 {t1}%입니다.", "{cleric_first}. 모루에서 고칩니다."],
+	&"pickaxe_t1": ["피해가 {base}의 {t1}%입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
+	&"sickle_t1": ["피해가 {base}의 {t1}%입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
 	&"armor_t1": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"armor_rare": ["입으면 맞을 때마다 피해가 {defence} 줄어듭니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 	&"stone_block": ["네모나게 다듬은 돌입니다.", "아직 쓰는 곳이 없습니다."],
@@ -102,11 +102,11 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"saint_relic": ["제단을 2단계로 올리는 성유물입니다.", "타락한 성자가 남깁니다. 죽어도 잃지 않습니다."],
 	# ● R79: the silver gear.
 	&"ingot_silver": ["은 장비를 만드는 은입니다.", "모루에서 은광석을 녹입니다."],
-	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin}의 무기. 모루에서 고칩니다."],
-	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer}의 무기. 모루에서 고칩니다."],
-	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric}의 무기. 모루에서 고칩니다."],
-	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner}의 무기. 모루에서 고칩니다."],
-	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist}의 무기. 모루에서 고칩니다."],
+	&"sword_t2": ["피해가 {base}의 두 배입니다.", "{paladin_first}. 모루에서 고칩니다."],
+	&"bow_t2": ["피해가 {base}의 두 배입니다.", "{archer_first}. 모루에서 고칩니다."],
+	&"holy_light_t2": ["피해가 {base}의 두 배입니다.", "{cleric_first}. 모루에서 고칩니다."],
+	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
+	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고, 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
 }
 ## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
@@ -191,6 +191,8 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 	}
 	for class_id: String in CLASSES:
 		out[class_id] = CLASSES[class_id]
+		# R85 (사람이 정함): anyone uses any weapon; the card says whose it is at the start ("팔라딘이 처음 드는 무기")
+		out[class_id + "_first"] = josa(CLASSES[class_id], "이", "가") + " 처음 드는 무기"
 	return out
 
 
@@ -442,8 +444,25 @@ static func room_left(name: String, class_id: String) -> String:
 
 ## The pause menu's line for a player in the room: its name and class ("fern · 아처"; the class alone without a name), "(나)" for this machine's.
 static func room_line(name: String, class_id: String, me: bool) -> String:
-	var line: String = class_name_of(class_id) if name.is_empty() else "%s · %s" % [name, class_name_of(class_id)]
+	var shown: String = cut_to(name, ROOM_NAME_MAX_W)  # R85
+	var line: String = class_name_of(class_id) if name.is_empty() else "%s · %s" % [shown, class_name_of(class_id)]
 	return line + (" (나)" if me else "")
+
+
+## R85 (사람이 정함: the room's list checked with three and more): a name in the pause menu's room list is cut to this width (px, UiText;
+## 12 Hangul syllables) so nine long names stay beside the buttons on the 480 px screen (a 32-syllable one made a 384 px line).
+const ROOM_NAME_MAX_W: int = 120
+const CUT_MARK: String = "…"
+
+
+## `text` cut to at most `w` px (UiText), its end CUT_MARK when cut.
+static func cut_to(text: String, w: int) -> String:
+	if UiText.width(text) <= w:
+		return text
+	var n: int = text.length()
+	while n > 1 and UiText.width(text.left(n) + CUT_MARK) > w:
+		n -= 1
+	return text.left(n) + CUT_MARK
 
 
 ## Another player on this map went down, said by its class (Main reads it from the Player, which has no name; v21's room names are only in

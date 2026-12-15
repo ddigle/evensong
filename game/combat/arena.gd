@@ -1069,7 +1069,7 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		_forget_threat(h)  # M9a
 		_go_home(h)
 		return
-	var t: Player = pick_target(h, players)
+	var t: Player = _target_now(h, players)
 	if t == null:
 		var watched: Player = _watched_in_light(h, players)
 		if watched != null and edge_wait_ticks() > 0:
@@ -1140,6 +1140,32 @@ func _set_state(h: HereticSim, s: int) -> void:
 ## M9a, with threat_on (○ §2.3, PROVISIONAL "M9a 위협"): among those valid targets, the taunting paladin while a taunt forces
 ## it, else the one with the highest threat (ties: the nearer, then the first in `players`), else (no valid target has any
 ## threat) the nearest as before.
+## R85 (사람이 정함: 이단 목표 고르기 간격): a heretic looks over the players (pick_target: each one's sight line) every
+## Config.HERETIC_RETARGET_TICKS of its own clock, the heretics spread over them by id; between, it keeps the one it chases while that one
+## is up, on this map, within its sight's reach and out of the light (only a wall come between waits for its next look), and finds none
+## when it had none. New threat (a hit, a poison tick, a heal) or a taunt (look_now) makes it look at its next step.
+func _target_now(h: HereticSim, players: Array[Player]) -> Player:
+	if h.look_now or (h.clock + h.id) % Config.HERETIC_RETARGET_TICKS == 0:
+		h.look_now = false
+		return pick_target(h, players)
+	if not h.has_target:
+		return null
+	for p: Player in players:
+		if p.get_instance_id() == h.target_id:
+			return p if _kept(h, p) else pick_target(h, players)
+	return pick_target(h, players)
+
+
+## R85: can_target without the sight line (_target_now between looks).
+func _kept(h: HereticSim, p: Player) -> bool:
+	if not p.vitals.alive() or (not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position)):
+		return false
+	var reach: float = h.sight()
+	if h.alert_ticks > 0 and h.alert_by == p.get_instance_id():
+		reach = maxf(reach, Config.HERETIC_ALERT_SIGHT_PX)
+	return h.pos.distance_to(p.sim_position) <= reach
+
+
 func pick_target(h: HereticSim, players: Array[Player]) -> Player:
 	if threat_on:
 		var by_threat: Player = _threat_target(h, players)
@@ -1190,6 +1216,7 @@ func add_threat(h: HereticSim, by: int, amount: int) -> void:
 	if not threat_on or by == 0 or amount <= 0 or not h.alive():
 		return
 	h.threat[by] = h.threat_of(by) + amount
+	h.look_now = true  # R85: new threat may change its target
 
 
 ## M9a: heretic `h` lost its target, walks home or its map emptied: it forgets its threat and any taunt
@@ -1376,6 +1403,7 @@ func hit_heretic(h: HereticSim, amount: int, by: int = 0) -> void:
 	if by != 0:
 		h.alert_by = by  # R84: it notices who hit it, from farther than it sees
 		h.alert_ticks = Config.HERETIC_ALERT_TICKS
+		h.look_now = true  # R85
 	amount = _shielded(h, amount)  # 2-3: a priest's shield takes it first
 	if amount <= 0:
 		h.flash_ticks = Config.HIT_FLASH_TICKS
@@ -1838,6 +1866,7 @@ func taunt(p: Player, radius: float, ticks: int) -> int:
 			continue
 		h.taunt_by = pid
 		h.taunt_ticks = ticks
+		h.look_now = true  # R85
 		if threat_on:
 			h.threat[pid] = h.top_threat() + Config.TAUNT_THREAT_MARGIN
 		n += 1

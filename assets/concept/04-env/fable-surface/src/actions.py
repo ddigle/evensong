@@ -83,15 +83,16 @@ SIG_COLOURS = {
 }
 NO_OUTLINE = {"s"}
 
-SHIELD_FRONT = ["LLGMM",
-                "LGGGM",
-                "LLGMM",
-                "LLGMD",
-                ".LGM.",
+# R85 (사람이 정함; brief ○: no coat of arms until the faith's symbol is decided): plain steel, the brass cross taken off
+SHIELD_FRONT = ["LLLMM",
+                "LLLMM",
+                "LLLMM",
+                "LLMMD",
+                ".LMM.",
                 ".MMD.",
                 "..D.."]
 SHIELD_SIDE = ["LM",
-               "GD",
+               "LD",
                "LM",
                "LM",
                "LD",

@@ -268,6 +268,11 @@ def heap(face):
 
 FALL_RIGHT = ("east", "north")  # the staff stood on that side: it falls there
 FALL_PAL = "kDrRTS12345FGH"
+# R85 (사람이 정함, art review 12-11): the east and north pitch-over frames' bone colours (the stole and trim, seen edge-on or from behind)
+# read as a bone-rimmed oval and as ribs; above the staff lying on the ground (its rows: FALL_STAFF_ROWS) they go to the robe's reds.
+FALL_DULL_FACES = ("east", "north")
+FALL_DULL = {"5": "R", "4": "r", "3": "D"}
+FALL_STAFF_ROWS = 3
 
 
 def fall(face):
@@ -305,7 +310,10 @@ def fall(face):
         for patch in sorted(patches, key=len)[:-1]:
             for q in patch:
                 g[q] = g[q].lower()
-        out.append(grounded(move(g, 0, GROUND - max(y for _, y in g))))  # on the feet row (the model left some 1-2 px up)
+        g = move(g, 0, GROUND - max(y for _, y in g))  # on the feet row (the model left some 1-2 px up)
+        if face in FALL_DULL_FACES:  # R85: the robe's bone bands read as a bone-rimmed oval (east) and ribs (north)
+            g = {q: FALL_DULL.get(c, c) if q[1] < GROUND - FALL_STAFF_ROWS else c for q, c in g.items()}
+        out.append(grounded(g))
     return out
 
 

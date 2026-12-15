@@ -294,6 +294,8 @@ class SaveJob:
 	var ticks: int = 0
 	var describe: String = ""
 	var background: bool = false
+	## R85 (사람이 정함): how long the background task took writing the files (ms; 0 written on the main thread).
+	var write_ms: float = 0.0
 ## M13b: the local player's inventory holds the character as it counts (offline and a host: from the start; a session client: from the
 ## host's first inventory message on). Before that nothing of the character is written (a refused join leaves its file as it was).
 var _character_live: bool = false
@@ -447,6 +449,7 @@ func _ready() -> void:
 	_apply_loaded()  # M13a: the saved sims, before the test options (they go on top, like play)
 	_apply_test_options(options)
 	setup_shop()  # M8a. M8 review: after the test options, as a host does (the merchant's tile keeps off their pieces and bodies)
+	_resume_place()  # R85
 	if not options.bot.is_empty():
 		bot = NetBot.new()
 		bot.parse(options.bot)
@@ -769,6 +772,19 @@ func spawn(local_class: String) -> void:
 		slot += 1
 	_follow(player)
 	_bind(player)
+
+
+## R85 (사람이 정함): a saved character left up in a dungeon of this world starts at that dungeon's arrival point (travel: as if it had
+## just walked in), when the dungeon is open to it (the second: its seal broken). Else at the altar as before.
+func _resume_place() -> void:
+	if character == null or world_name.is_empty() or character.place_world != world_name or player == null:
+		return
+	var to: int = character.place_map
+	if to != Config.MAP_DUNGEON and to != Config.MAP_DUNGEON2:
+		return
+	if to == Config.MAP_DUNGEON2 and not world.data.entrance2_open():
+		return
+	travel(to)
 
 
 ## 2-2: the local player's body colours: the saved character's, else (a new one) the flags' (--hair / --outfit, the menu's choice). 2-4a: the
@@ -1692,7 +1708,7 @@ func step_creatures() -> void:
 	if herd == null:
 		return
 	var w: GameWorld = worlds[Config.MAP_SURFACE]
-	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE)):
+	for e: EditLog.WorldEdit in herd.step(players_on(Config.MAP_SURFACE), Config.HERD_EMPTY_STRIDE):  # R85
 		w.apply_edit(e)
 	for k: Creatures.Kill in herd.kills if CliOptions.lines() else []:  # perf [17]
 		print("EVENSONG_HUNT killed kind=%s by=%s at=%d,%d drops=%s" % [k.kind, k.who if not k.who.is_empty() else "?", k.at.x, k.at.y,
@@ -1794,12 +1810,33 @@ func _say_saint_fell() -> void:
 		return
 	var dead: int = 1 if progress.boss2_defeated else 0
 	if _saint_fell_seen == 0 and dead == 1:
-		hud.note(NamesKo.SAINT_FELL)
+		_say_fall(true)
 	_saint_fell_seen = dead
 	var leader: int = 1 if progress.boss_defeated else 0
 	if _leader_fell_seen == 0 and leader == 1:
-		hud.note(NamesKo.BOSS_FELL)
+		_say_fall(false)
 	_leader_fell_seen = leader
+
+
+## R85 (사람이 정함): a client watching a boss fall on its own map says it every time (the flags above only say the first; a boss that comes
+## back, Config.BOSS_RESPAWNS, falls again). Offline and the host say each kill from the fight's events (_log_boss). The flag's own note
+## and the watched fall each stay quiet when the fall was said within FELL_SAID_MS (the same fall, seen both ways, in either order).
+const FELL_SAID_MS: int = 5000
+## When the leader's [0] and the saint's [1] fall was last said (ms; far past: never).
+var _fell_said_ms: Array[int] = [-FELL_SAID_MS - 1, -FELL_SAID_MS - 1]
+
+
+func _say_fall(saint: bool) -> void:
+	var k: int = 1 if saint else 0
+	if Time.get_ticks_msec() - _fell_said_ms[k] <= FELL_SAID_MS:
+		return
+	_fell_said_ms[k] = Time.get_ticks_msec()
+	hud.note(NamesKo.SAINT_FELL if saint else NamesKo.BOSS_FELL)
+
+
+func _say_watched_fall(f: BossFight, was_dead: bool) -> void:
+	if net.client != null and not was_dead and f.sim.state == BossSim.State.DEAD:
+		_say_fall(f.saint())
 
 
 var _leader_fell_seen: int = -1
@@ -1808,6 +1845,8 @@ var _leader_fell_seen: int = -1
 var _watched_fight: BossFight = null
 var _watched_hurt: bool = false
 var _watched_asleep: bool = true
+## R85: whether the watched fight's boss was dead at the last look.
+var _watched_dead: bool = false
 var _watched_pillars: Array[Vector2i] = []
 
 
@@ -1824,13 +1863,18 @@ func _watch_boss(f: BossFight) -> void:
 	for pl: BossFight.Pillar in f.pillars:
 		pillars.append(Vector2i(pl.hits, 1 if pl.fallen or pl.falling >= 0 else 0))
 	var asleep: bool = not b.awake()
+	var dead: bool = b.state == BossSim.State.DEAD
 	if f != _watched_fight:
 		_watched_fight = f
 		_watched_hurt = b.awake() and b.hp < b.hp_max
 		_watched_asleep = asleep
 		_watched_pillars = pillars
 		_pillar_said = false
+		_watched_dead = dead
 		return
+	if _in_session():
+		_say_watched_fall(f, _watched_dead)  # R85
+	_watched_dead = dead
 	if asleep != _watched_asleep:
 		_pillar_said = false  # it woke, went home or died (_log_boss: woke, reset, killed): the next fight's first pillar is said again
 	if b.awake() and b.hp < b.hp_max:
@@ -4934,7 +4978,13 @@ func _save_files(why: String, world_too: bool, character_too: bool, background: 
 
 ## perf [13]: the save task's body (a worker thread): the files only (SaveStore keeps no state the game reads meanwhile).
 func _write_save(parts: Array[SaveStore.Part]) -> void:
+	var t0: int = Time.get_ticks_usec()
 	_save_err = saves.write_together(parts)
+	_save_write_ms = (Time.get_ticks_usec() - t0) / 1000.0  # R85: read by _end_save after the task is waited for
+
+
+## R85: the last background write's time (written by the task, read after it is done).
+var _save_write_ms: float = 0.0
 
 
 ## perf [13]: the save under way, if its files are in place (`wait`: waits for them): its lines and the HUD's note (`note`).
@@ -4945,6 +4995,7 @@ func _end_save(wait: bool, note: bool = true) -> void:
 	_save_task = -1
 	var job: SaveJob = _save_job
 	_save_job = null
+	job.write_ms = _save_write_ms
 	var ok: bool = _said_save(job, _save_err)
 	if note and hud != null:
 		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
@@ -4967,8 +5018,9 @@ func _said_save(job: SaveJob, err: String) -> bool:
 	if not saves.unplaced.is_empty():
 		print("EVENSONG_SAVE %s put in place at the next save or start (%s)" % [" and ".join(job.what), saves.unplaced])
 	if job.world_too:
-		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f" % [world_name, job.why, job.parts[0].bytes.size(), job.ticks,
-			job.main_ms if job.background else (Time.get_ticks_usec() - job.t0) / 1000.0])  # perf [13]: the game's own wait
+		# perf [13]: ms = the game's own wait; R85 (사람이 정함): write_ms = the background task's time writing the files (0: none)
+		print("EVENSONG_SAVE world saved name=%s why=%s bytes=%d ticks=%d ms=%.1f write_ms=%.1f" % [world_name, job.why,
+			job.parts[0].bytes.size(), job.ticks, job.main_ms if job.background else (Time.get_ticks_usec() - job.t0) / 1000.0, job.write_ms])
 	if job.character_too:
 		print("EVENSONG_SAVE character saved name=%s why=%s %s bytes=%d" % [character_name, job.why, job.describe, job.parts[-1].bytes.size()])
 	return true
@@ -5005,6 +5057,13 @@ func _character_part(why: String) -> SaveStore.Part:
 		character.bag_world = before.bag_world
 		character.bag_map = before.bag_map
 		character.bag_cell = before.bag_cell
+	# R85 (사람이 정함): up in a dungeon of a world a file keeps (offline), it comes back there; one in another world stays.
+	if not world_name.is_empty() and not _in_session() and current_map != Config.MAP_SURFACE and player.vitals.life == Vitals.Life.ALIVE:
+		character.place_world = world_name
+		character.place_map = current_map
+	elif before != null and not before.place_world.is_empty() and before.place_world != world_name:
+		character.place_world = before.place_world
+		character.place_map = before.place_map
 	var bytes: PackedByteArray = CharacterSave.encode(character)
 	var back: CharacterSave.Result = CharacterSave.read(bytes)
 	if not back.ok() or not back.fitted.is_empty():

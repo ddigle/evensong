@@ -85,6 +85,9 @@ var taunt_ticks: int = 0
 ## turns on the archer instead of standing.
 var alert_by: int = 0
 var alert_ticks: int = 0
+## R85: new, or a hit or a taunt since its last look: it looks for its target at its next step (Arena._target_now), not at its next
+## look tick.
+var look_now: bool = true
 var stun_ticks: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0
