@@ -24,7 +24,9 @@ const WALL_VALUES: PackedInt32Array = [0, 0x01, 0x11, 0x31, 0x02, 0x03, 0x04, 0x
 const GOLDEN_HERD: String = "ccb43550b4b3034bd01ab5fa4d08927b/13"
 const GOLDEN_SURFACE_FIGHT: String = "5385eba66a9383d7ac88f17ba497bd18/9/9"
 const GOLDEN_DUNGEON1_FIGHT: String = "26519ff4608701aaa4ff4d016ae8235a/6/6"
-const GOLDEN_DUNGEON2_FIGHT: String = "1a758cadea323f08f14f4fe9efec26b0/8/9"
+## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
+## (the old code's, matched with that one change turned back).
+const GOLDEN_DUNGEON2_FIGHT: String = "99dbe07891f45a0846f54271af819499/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

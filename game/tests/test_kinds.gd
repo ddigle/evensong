@@ -781,7 +781,7 @@ func _check_view() -> void:
 	he.show_sim(elite)
 	check(hk.body.modulate == Color.WHITE and hk.rig.scale.y == 1.0 and not hk.kind_sign.visible, "the knife drawn as before")
 	check(he.body.modulate == Heretic.tint_of(HereticSim.CROSSBOW, true) and he.body.modulate != Color.WHITE
-		and is_equal_approx(he.rig.scale.y, Heretic.ELITE_SCALE) and he.kind_sign.visible, "an elite crossbow: bigger, its colours, its sign")
+		and is_equal_approx(he.rig.scale.y, Heretic.ELITE_SCALE) and he.kind_sign.visible, "an elite crossbow: its colours, its sign (R84: its size the others')")
 	var root: Node2D = add_node(Node2D.new()) as Node2D
 	var entities: Node2D = Node2D.new()
 	root.add_child(entities)

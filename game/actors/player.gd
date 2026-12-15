@@ -184,6 +184,8 @@ var altar_hold_ticks: int = 0
 ## searches again until it is up (Main.check_carriers, SessionHost._check_carriers).
 var altar_set_down_failed: bool = false
 var altar_mark: AltarMark
+## R84: another player's name over its head (made on first use: Main._update_head_names, a session only).
+var head_name: HeadName = null
 var _channel_pending: bool = false
 ## 2-1b: the input buffer: ticks left for a click, Space and a skill key (0 = none held) and which skill key (BUFFER_KEY_1 = key 1, else
 ## the Skills.Slot of key 2 3 R). A click and the herbalist's throw are for the hotbar slot selected at the press (_buffer_*_slot).
@@ -877,7 +879,7 @@ func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
 	# playtest2 dungeon2-q5: a skill's action before its impact (a blow stops the action: nothing is spent, and nothing said so).
 	var cut_skill: StringName = action_skill if action_anim >= 0 and action_tick < impact_tick_of(action_item, action_anim) else &""
 	var cut_slot: int = action_skill_slot
-	var events: int = st.hurt(amount, steady)
+	var events: int = st.hurt(amount, steady, pool)
 	if events == 0:
 		return 0
 	if armored and gear_on:
@@ -1004,6 +1006,16 @@ static func _buffer_fires(left: int, ready: bool) -> bool:
 
 func _process(_delta: float) -> void:
 	update_draw(Engine.get_physics_interpolation_fraction())
+
+
+## R84: this (another) player's name over its head, shown when `near` (HeadName).
+func show_head_name(name_text: String, near: bool) -> void:
+	if head_name == null:
+		if name_text.is_empty() or not near:
+			return
+		head_name = HeadName.new()
+		add_child(head_name)
+	head_name.show_name(name_text, near)
 
 
 ## Start of a simulation tick (every physics tick, before anything steps this player; code that

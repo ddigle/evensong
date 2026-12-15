@@ -1113,7 +1113,7 @@ func _check_zeal_damage() -> void:
 	var east: int = Combat.aim_code(Vector2.RIGHT)
 	# Basic attacks at 20%: melee arcs, the arrow and the bolt (on the shot as it leaves the hand), a tier-1 weapon's damage.
 	var table: Dictionary[StringName, Array] = {
-		&"sword": ["paladin", 14, 17], &"pickaxe": ["miner", 10, 12], &"sickle": ["herbalist", 8, 10],
+		&"sword": ["paladin", 14, 17], &"pickaxe": ["miner", 10, 12], &"sickle": ["herbalist", 10, 12],  # R84: the sickle 8 -> 10
 		&"bow": ["archer", 12, 14], &"holy_light": ["cleric", 10, 12],
 	}
 	for item: StringName in table:

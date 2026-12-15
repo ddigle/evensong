@@ -16,7 +16,7 @@ var allowed: bool = false
 ## M12a: the light's radius the dots show (the world's altar tier, WorldProgress.radius_px; Main sets it).
 var radius: float = Config.safe_radius_px()
 ## playtest (start-3): while the altar is carried in a world with the start village, its home on the plaza (Village.altar_rect_for; Main
-## sets it, an empty rect otherwise): a 1 px gold outline, the way back (the plaza's own spawn slots take it there).
+## sets it; R84: elsewhere where it was lifted from): a 1 px gold outline, the way back (the plaza's own spawn slots take it there).
 var home: Rect2i = Rect2i():
 	set = set_home
 

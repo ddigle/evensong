@@ -589,6 +589,31 @@ def emissive(img, glow):
     return out
 
 
+# R84 (사람이 정함, art review 12-11: the violets and pastels read as cute; brief §4: no bright violet): every violet or mauve pixel that does
+# not glow (hue MURK_HUE, saturation at least MURK_MIN_S) goes darker and muddier, on the plain and the elite sheets alike. The glowing ones
+# (the _emissive mask, made before this) and the bone, olive and blood colours stay.
+MURK_HUE = (250.0, 345.0)
+MURK_MIN_S = 0.12
+MURK_S = 0.7
+MURK_V = 0.8
+
+
+def murk(img, mask):
+    import colorsys
+    out = img.copy()
+    px, pm = out.load(), mask.load()
+    for y in range(out.height):
+        for x in range(out.width):
+            p = px[x, y]
+            if not p[3] or pm[x, y][3]:
+                continue
+            h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in p[:3]))
+            if MURK_HUE[0] <= h * 360 <= MURK_HUE[1] and s >= MURK_MIN_S:
+                r, g, b = colorsys.hsv_to_rgb(h, s * MURK_S, v * MURK_V)
+                px[x, y] = (round(r * 255), round(g * 255), round(b * 255), 255)
+    return out
+
+
 def save(img, name):
     (OUT / name).parent.mkdir(exist_ok=True)
     img.save(OUT / name)
@@ -714,9 +739,10 @@ def build():
             n = s.width // cell
             assert count in (None, n), (kind, anim, n)
             name = f"{kind}_f01_{anim}"
-            save(s, name + ".png")
-            save(remap(s, cfg["elite"]), name + "_elite.png")
-            save(emissive(s, GLOW[kind]), name + "_emissive.png")
+            glow = emissive(s, GLOW[kind])
+            save(murk(s, glow), name + ".png")  # R84
+            save(murk(remap(s, cfg["elite"]), glow), name + "_elite.png")
+            save(glow, name + "_emissive.png")
             first = 1 if cell == 64 else 0
             anims[anim] = {"file": name + ".png", "elite": name + "_elite.png", "emissive": name + "_emissive.png", "cell": cell,
                            "columns": n, "first_column": first, "frames": n - first, "feet_y": 47 if cell == 64 else 31,
@@ -725,7 +751,7 @@ def build():
                 anims[anim]["key"], anims[anim]["hold"] = KEYS[kind]
                 if kind == "hound":
                     anims[anim]["bite"] = 6
-            cols |= {p[:3] for p in s.get_flattened_data() if p[3]}
+            cols |= {p[:3] for p in murk(s, glow).get_flattened_data() if p[3]}
         man["kinds"][kind] = {"anims": anims}
         print(kind, len(cols), "colours", " ".join(sorted(map(hexs, cols))))
     man["fx"] = fx_strips()

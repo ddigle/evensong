@@ -580,6 +580,7 @@ func _physics_process(delta: float) -> void:
 	_check_crafting()  # M6b: in a session too
 	_show_prompt()  # 2-1a: in a session too (as this machine's world has it; the host decides)
 	_guide_tick()  # playtest: guide (view only), in a session too
+	_update_head_names()  # R84
 	if world != null and world.village != null:
 		if world.visible:
 			world.village.show_behind(player.sim_position)  # view only: the building or oak he walks behind turns see-through
@@ -2218,11 +2219,25 @@ var _lives_seen: Dictionary[int, int] = {}
 
 ## Once a tick, offline and in a session (as this machine has the players): the next step and a new hand recipe, whether anyone could come
 ## to the downed local player, the rare zone's first entry, another player going down on this map.
+## R84 (사람이 정함): the other players' names over their heads, those on this player's map within Config.HEAD_NAME_RANGE_PX only.
+func _update_head_names() -> void:
+	if not _in_session() or net == null:
+		return
+	for slot: int in net.slots():
+		var m: NetMember = net.members[slot]
+		if m == net.local or m.player == null or not is_instance_valid(m.player):
+			continue
+		var near: bool = m.map_id == net.local.map_id and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
+		var name_text: String = net.names.get(slot, "")
+		m.player.show_head_name(name_text, near)
+
+
 func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_loaded_bag()
 	_update_next_step()
+	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
@@ -2266,8 +2281,8 @@ func _update_next_step() -> void:
 		var progress: WorldProgress = WorldProgress.of(player.data)
 		step = next_step(inv, Village.present(player.data), progress, _next_met)
 		_next_done = step.is_empty() and (progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER)
-		if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) < Tier1.LEADER):
-			step = PackedStringArray()
+		if map != Config.MAP_SURFACE and (not _bench_passed(inv, _next_met) or tier1_stage(inv, progress, _next_met) == Tier1.NONE):
+			step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
 	else:
@@ -2280,6 +2295,8 @@ func _update_next_step() -> void:
 ## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
 ## the station kinds the local player has stood at (one there counts as made).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = []) -> PackedStringArray:
+	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
+		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
 	if _bench_passed(inv, met):
@@ -2300,8 +2317,22 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
 
 
+## R84: a character with gear past the basic (a tier-1 or silver piece in the bag or worn) is past the bench too (no stones to pick up).
 static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
-	return inv.count_of(Crafting.WORKBENCH) == 0 and (inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH))
+	if inv.count_of(Crafting.WORKBENCH) > 0:
+		return false
+	return inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH) or has_tier_gear(inv)
+
+
+## R84: whether bag `inv` holds (or wears) any gear above the basic (Gear.tier > 0).
+static func has_tier_gear(inv: Inventory) -> bool:
+	if inv.armor != null and Gear.tier(inv.armor.id) > 0:
+		return true
+	for i: int in inv.size():
+		var s: ItemStack = inv.stack_at(i)
+		if s != null and Gear.tier(s.id) > 0:
+			return true
+	return false
 
 
 ## playtest2 dungeon1-2: the steps past the workbench, the documented way to the tier-1 raise (● §9.3: the leader's relic at the relic bench).
@@ -4051,8 +4082,9 @@ func _show_altar_ghost(p: Player) -> void:
 		ghost.home = Rect2i()
 		ghost.show_at(Rect2i(), false)
 		return
-	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back).
-	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else Rect2i()
+	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back). R84 (사람이 정함):
+	# in a world without the village, where it was lifted from (GameWorld.last_altar_rect; the host's edits keep it on a client too).
+	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else w.last_altar_rect
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, p.aim_cell)
 	# M7c: worked out again only when the footprint, the world, a body's or a heretic's tile change, and every
 	# GHOST_RECHECK_TICKS (like the build ghost): M7b's seal check (Building.reaches from the nine new spawn slots) takes

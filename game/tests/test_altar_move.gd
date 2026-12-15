@@ -635,8 +635,9 @@ func _check_main() -> void:
 	_tick(main, p, at, 1, false, true)
 	check(not data.altar_rect.has_area() and p.carrying_altar, "held long enough: picked up, carried")
 	check(main.hud.hold_fill == 0.0 and main.hud._note_texts.has(NamesKo.ALTAR_LIFTED), "lifted: the bar gone, the note says what stops")
-	check_eq(main.ghost.home, Village.altar_rect_for(data.size) if Village.present(data) else Rect2i(),
-		"carried: its home on the plaza outlined (with the village)")
+	check_eq(main.ghost.home, Village.altar_rect_for(data.size) if Village.present(data) else main.world.last_altar_rect,
+		"carried: its home on the plaza outlined (with the village; R84: else where it was lifted from)")
+	check(main.ghost.home.has_area(), "R84: a home outlined either way")
 	check(main.world.altar == null and not main.world.lighting.altar_light.ground_light.enabled, "no altar node, no light")
 	check(p.altar_mark.visible, "the carried altar shows over the head")
 	var ghost: AltarGhost = main.ghost

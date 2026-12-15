@@ -80,6 +80,11 @@ var taunt_by: int = 0
 var taunt_ticks: int = 0
 ## M9b (host-side state like the threat; M9c: only whether each runs is sent, the enemy batch's marks byte): a stun (the paladin's crushing blow, the miner's rockfall: ticks left, it does nothing
 ## meanwhile, Config.SKILL_STUN_CANCELS_ATTACK) and a slow (the herbalist's sweep: percent off its walking speed, ticks left).
+## R84 (사람이 정함; the host's AI only, not sent, not saved): a player's hit makes it notice that player (alert_by, node instance id)
+## from farther than it sees (Config.HERETIC_ALERT_SIGHT_PX) for alert_ticks more ticks (Arena.can_target): shot from out of sight, it
+## turns on the archer instead of standing.
+var alert_by: int = 0
+var alert_ticks: int = 0
 var stun_ticks: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0

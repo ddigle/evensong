@@ -8,7 +8,7 @@ extends Node2D
 ## poison mark above the head while it is poisoned (EffectMarks, a code-drawn PLACEHOLDER). M9a: a taunt mark while the
 ## paladin's taunt forces it. M9b: a stun mark while stunned (the hurt pose held: HereticSim.anim) and a slow mark while slowed.
 ## 2-3 (● gameplay-design §9 R70; offline). With the new picture set (ArtStyle.fable) each kind draws from its own f01 sheets (HereticArt:
-## the manifest heretics_f01.json, the sim's phases on the sheet's columns), an elite from its _elite sheets ~1.2x (ELITE_SCALE), the
+## the manifest heretics_f01.json, the sim's phases on the sheet's columns), an elite from its _elite sheets (R84: same size, ELITE_SCALE), the
 ## firebomb's flasks' glow (its _emissive masks) once more unshaded over the body like the boss's fire. With the old set (PLACEHOLDER,
 ## the render checks' set): every kind on the knife's heretic_v02 sheets (KIND_SHEETS) in its own colour (KIND_TINT) with a small
 ## code-drawn sign of its weapon, an elite ~1.2x in the elite colour on top (ELITE_TINT); the knife that is not an elite exactly as before
@@ -41,7 +41,9 @@ const KIND_SHAPE: Dictionary[StringName, Vector2] = {
 ## R75 PLACEHOLDER: a bloated one about to burst is drawn this much bigger (a share of its size, reached at the burst; the new set's sheet swells).
 const SWELL_SCALE: float = 0.35
 const ELITE_TINT: Color = Color(1.0, 0.86, 0.5)
-const ELITE_SCALE: float = 1.2
+## R84 (사람이 정함, art review 12-11: 1.2x mixed the pixel sizes): an elite is told by its colours alone (its _elite sheets, ELITE_TINT on
+## the old set), drawn at the size of the rest. Kept as a factor so the places it scales (bar, signs, stars) stay one rule.
+const ELITE_SCALE: float = 1.0
 ## 2-3 PLACEHOLDER: the weapon sign's place (from the feet) and colours, the shield ring.
 const SIGN_AT: Vector2 = Vector2(6, -14)
 const SIGN_DARK: Color = Color8(0x1a, 0x17, 0x14)

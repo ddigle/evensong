@@ -167,7 +167,8 @@ func _check_others() -> void:
 		s.p.gear_on = how != "gear off"
 		s.to_pulse(1)
 		s.tick(Vector2(40, 0))
-		check(s.p.vitals.staggered() and s.p.vitals.invulnerable() and s.a.stat("steady_hits") == 0, "%s: a pulse staggers as before" % how)
+		check(s.p.vitals.staggered() and not s.p.vitals.invulnerable() and s.a.stat("steady_hits") == 0,
+			"%s: a pulse staggers as before (R84: no invulnerability after it)" % how)
 	# burning ground is no pool
 	var f: InPool = in_pool("paladin", &"armor_t2")
 	f.a._burn(f.a.pools[0], [f.p] as Array[Player])  # as Arena steps `fires`

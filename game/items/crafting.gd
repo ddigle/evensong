@@ -232,7 +232,7 @@ static func _build_chain() -> void:
 	_add_upgrades(Config.ALTAR_UPGRADE_RECIPES)  # M12a: the altar's tier
 	_add_rows(Config.SILVER_RECIPES)  # 2-3
 	for silver_item: StringName in Config.GEAR_REPAIR_SILVER:
-		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item])
+		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item], Config.GEAR_REPAIR_SILVER_COST)  # R84
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
 	_add_rows(Config.FARM_RECIPES)
 
@@ -246,12 +246,12 @@ static func _add_upgrades(rows: Array) -> void:
 
 
 ## One repair recipe for `item`, at the anvil, from `material`.
-static func _add_repair(item: StringName, material: StringName) -> void:
+static func _add_repair(item: StringName, material: StringName, count: int = Config.GEAR_REPAIR_COST_ANYONE) -> void:
 	var rr: Recipe = Recipe.new()
 	rr.id = StringName("repair_%s" % item)
 	rr.station = ANVIL
 	rr.repair = item
-	rr.inputs.append(Ingredient.new(material, Config.GEAR_REPAIR_COST_ANYONE))
+	rr.inputs.append(Ingredient.new(material, count))
 	rr.output = item
 	_recipes.append(rr)
 

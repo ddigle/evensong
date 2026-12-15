@@ -47,14 +47,20 @@ func _check_skill_keys() -> void:
 	for label: String in ["[", "Kp 1", "휠 클릭", "숫1", "Bracketleft", "Mouse Wheel Down"]:
 		var shown: String = Hud.skill_key_text(label)
 		var w: int = UiText.width(label)
-		if w <= Hud.SKILL_KEY_MAX_W:
+		if w <= Hud.SKILL_KEY_OUT_MAX_W:
 			check_eq(shown, label, "the key '%s' shown whole" % label)
 		else:
-			check(label.begins_with(shown) and UiText.width(shown) <= Hud.SKILL_KEY_MAX_W and shown.length() >= 1,
-				"the key '%s' (%d px) cut to the slot: '%s'" % [label, w, shown])
+			check(label.begins_with(shown) and UiText.width(shown) <= Hud.SKILL_KEY_OUT_MAX_W and shown.length() >= 1,
+				"the key '%s' (%d px) cut to the widest plate: '%s'" % [label, w, shown])
 		var plate: Rect2i = Hud.skill_key_plate(o, shown)
-		check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
-			and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
+		if UiText.width(shown) <= Hud.SKILL_KEY_MAX_W:
+			check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
+				and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
+		else:
+			check(plate.end.y == slot.position.y and absi(plate.get_center().x - slot.get_center().x) <= 1 and plate.size.x == UiText.width(shown) + 2,
+				"R84: the key '%s': its plate above the slot, centred (%s)" % [label, plate])
+	for wide: String in ["Caps", "PgUp", "PgDn", "Tab", "숫4"]:
+		check_eq(Hud.skill_key_text(wide), wide, "R84: '%s' whole (%d px)" % [wide, UiText.width(wide)])
 	# Review (12-12): what a slot draws for a key the player changed is that whole name (not its first three letters); a default key draws its
 	# digit or R, no name.
 	var kp1: InputEventKey = InputEventKey.new()
@@ -74,10 +80,10 @@ func _check_skill_keys() -> void:
 	rebound.apply()
 	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1), Hud.skill_key_shown(2), Hud.skill_key_shown(3)], ["숫1", "[", "휠", ""],
 		"the slots draw the changed keys' whole names, the default R none")
-	rebound.bind(&"skill_signature", tab)  # Tab is wider than the slot's inside: cut (the three letters were wider)
+	rebound.bind(&"skill_signature", tab)  # R84: Tab is wider than the slot's inside: whole, above the slot
 	rebound.apply()
 	var r_key: String = Hud.skill_key_shown(3)
-	check(r_key == Hud.skill_key_text("Tab") and UiText.width(r_key) <= Hud.SKILL_KEY_MAX_W, "R on Tab draws '%s'" % r_key)
+	check_eq(r_key, "Tab", "R on Tab draws its whole name")
 	GameSettings.new().apply()  # the project's keys again
 	check_eq(Hud.skill_key_shown(0), "", "the default key again: its digit, no name")
 	# Review (12-12): the plate goes under the cooldown veil (the veil darkens it and its sweep line crosses it: the plate had covered most of
