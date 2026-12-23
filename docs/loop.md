@@ -63,7 +63,7 @@
 
 - [ ] 흔들리는 네트워크 테스트의 원인: `net_farm`·`net_menu`(12-23 WSL에서 한 번씩 실패, 다시 돌리면 통과), `net_rites`(#181·#192), `net_purify`(#192), 제한 시간 120초에 가까운 `net_session`(#192)
 - [x] `tests/run_parallel.gd`: 리눅스에서 시간이 넘은 일꾼을 끌 때 자식 프로세스까지 끄기, 끈 뒤의 `is_process_running` 엔진 오류
-- [ ] `tools/save-corpus/make.sh`를 WSL에서도 (Godot 경로, `cygpath`)
+- [x] `tools/save-corpus/make.sh`를 WSL에서도 (Godot 경로, `cygpath`)
 - [ ] 코드 감사 95건 가운데 고치지 않은 24건을 지금 코드에서 다시 확인. 감사 원본은 저장소 밖(Windows)에 있으므로 PR #161~#174의 설명에서 고친 번호를 읽고, 나머지는 점검으로 새로 찾는다
 - [x] (이미 고쳐짐, R81) 던전 2 은광맥 그림 자르기 (`cave_view.gd`, #182, 보기만)
 - [ ] 벽 깨기 비용: 벽 편집마다 `decor.update_cell` 약 54 us를 캐시로 (#182)
@@ -105,3 +105,4 @@
 - `net_menu`: 흔들린 것이 아니라 주소가 하나도 없는 컴퓨터(샌드박스에는 루프백뿐)에서 방 열기 화면이 포트를 말하지 않았다. 주소가 없어도 포트를 보여 줌(`ui/address_box.gd`). 검사는 그대로
 - `run_parallel.gd`: 끄기를 `ps`로 본 자식까지(`kill_tree`), 끈 pid는 `/proc`로 확인(`is_gone`). 시험: 자식을 띄운 채 멈춘 파일(`fixtures/hang_child.gd`). 옛 코드에서 2건 실패
 - 은광맥 자르기: 이미 R81(#186)에서 `CaveView.ore_top_cut`으로 고쳐져 있었다(건수에 넣지 않음)
+- `tools/save-corpus/make.sh`: `cygpath`가 있으면 Windows, 없으면 WSL의 Godot와 경로. WSL에서 지금 빌드로 한 벌을 만들어 23 checks 통과를 보고 지움(코퍼스에 더하지 않음)
