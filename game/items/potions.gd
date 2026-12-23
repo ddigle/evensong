@@ -137,6 +137,12 @@ static func throw_target(origin: Vector2, mouse: Vector2) -> Vector2:
 	return origin + d
 
 
+## The point a potion that picks no ally is thrown at, the mouse at `mouse`: throw_target in whole px, a figure under a wall's face at its
+## feet (Combat.under_face).
+static func throw_point(data: WorldData, origin: Vector2, mouse: Vector2) -> Vector2:
+	return Combat.under_face(data, origin, throw_target(origin, mouse).round(), Config.THROW_RANGE_PX)
+
+
 ## M6b: what a potion's effect / release frame did (release()).
 class Released:
 	extends RefCounted
