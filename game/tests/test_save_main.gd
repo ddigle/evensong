@@ -449,8 +449,16 @@ func _check_two_windows() -> void:
 	var new: Main = await _open(["--world=twice", "--character=two"])
 	new.player.inventory.add(&"stone_a", 5)
 	check(new.save_now("key") and new.save_now("key"), "the second window saves, and again")
+	# A save that counted but was not put in place (its .tmp gone): the file is this game's save before it, and the next save goes on.
+	var before: PackedByteArray = FileAccess.get_file_as_bytes(_character_file("two"))
+	new.player.inventory.add(&"stone_a", 1)
+	check(new.save_now("key"), "a third save")
+	var f: FileAccess = FileAccess.open(_character_file("two"), FileAccess.WRITE)
+	f.store_buffer(before)
+	f.close()
+	check(new.save_now("key"), "its own older save there: not another window's")
 	_quit(new)
-	check_eq(_held(_character_file("two"), &"stone_a"), 5, "what was found in it is in the file")
+	check_eq(_held(_character_file("two"), &"stone_a"), 6, "what was found in it is in the file")
 	var world: String = FileAccess.get_md5(_world_file("twice"))
 	check(not old.save_now("key"), "the first window does not save over it")
 	check(str(old.hud._note_texts).contains("다른 창"), "and says why: %s" % [old.hud._note_texts])
@@ -459,7 +467,7 @@ func _check_two_windows() -> void:
 	old.pause_menu.visible = false
 	old.get_tree().paused = false
 	_quit(old)
-	check(_held(_character_file("two"), &"stone_a") == 5 and FileAccess.get_md5(_world_file("twice")) == world, "gone: the newer save stands")
+	check(_held(_character_file("two"), &"stone_a") == 6 and FileAccess.get_md5(_world_file("twice")) == world, "gone: the newer save stands")
 
 
 # --- the real game -------------------------------------------------------------------------------------------------

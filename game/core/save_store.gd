@@ -64,7 +64,8 @@ const HELD: String = "held"
 var root: String = ""
 ## The md5 of each file this game plays on, as it opened it (remember; "": there was none) or last wrote it. A file that is another one now is
 ## left as it is (WRITTEN_SINCE).
-var seen: Dictionary[String, String] = {}
+## The one before it counts as this game's too: a save that counted may not have been put in place (its .tmp taken in between).
+var seen: Dictionary[String, PackedStringArray] = {}
 ## Why the last write_together could not put every file in place yet ("" = it did). The save counts all the same (finish()).
 var unplaced: String = ""
 
@@ -340,7 +341,8 @@ func write_together(parts: Array[Part]) -> String:
 	if not err.is_empty():
 		return "the save before this one is not in place yet: " + err  # never staged over: its .tmp may be the only whole copy
 	for path: String in paths:
-		if seen.has(path) and not _md5_of(path) in ["", HELD, seen[path]]:
+		var there: String = _md5_of(path)
+		if seen.has(path) and there != "" and there != HELD and not seen[path].has(there):
 			return WRITTEN_SINCE
 	var lines: PackedStringArray = [NOTE_HEAD]
 	for p: Part in parts:
@@ -367,15 +369,15 @@ func write_together(parts: Array[Part]) -> String:
 	unplaced = _finish_note(note)
 	for p: Part in parts:
 		if seen.has(p.path):
-			seen[p.path] = p.md5
+			seen[p.path] = PackedStringArray([seen[p.path][-1], p.md5])
 	return ""
 
 
 ## This game plays on the save at `path`: what is there now (or nothing) is what its next save may write over.
 func remember(path: String) -> void:
 	var md5: String = _md5_of(path)
-	if md5 != HELD:
-		seen[path] = md5
+	if md5 != HELD and (md5 != "" or not FileAccess.file_exists(path)):
+		seen[path] = PackedStringArray([md5])
 
 
 ## How the note's name names `file`: as it is, or its md5 when it is long.
