@@ -616,6 +616,8 @@ func on_edit(payload: PackedByteArray) -> void:
 	var purifies: bool = corrupted and edit.value == 0
 	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
 		and edit.value != 0 and not corrupted
+	if w.cave != null:
+		w.cave.batch_frame()  # loop 12-23: a miner's strike is up to nine walls, one message each
 	if w.apply_edit(edit):
 		log.skip()  # audit 12-11 #64: counted, not kept
 		s.note_edit(edit, map)

@@ -368,10 +368,16 @@ func context_at(d: Vector2i) -> PackedByteArray:
 
 
 ## Redraws what wall tile `c` changing can touch: the display cells whose corners or context include
-## c or the tile below it, and the overlays of c and the tiles above and below it.
-func redraw_wall(c: Vector2i) -> void:
+## c or the tile below it, and the overlays of c and the tiles above and below it. `same_kind`: only its hits or its ore changed (every
+## swing but the last): the overlays and the face under it alone (loop 12-23).
+func redraw_wall(c: Vector2i, same_kind: bool = false) -> void:
 	if _batch:
-		_note_wall(c)
+		_note_wall(c, same_kind)
+		return
+	if same_kind:
+		for oy: int in range(-1, 2):
+			_update_overlays(c + Vector2i(0, oy))  # all three, in this order: which sprite lies on top stays as a full redraw leaves it
+		_update_face(c + Vector2i(0, 1))
 		return
 	var r: Rect2i = display_rect()
 	for dy: int in range(c.y - 2, c.y + 3):
@@ -406,6 +412,8 @@ func begin_batch() -> void:
 
 
 func end_batch() -> void:
+	if not _batch:
+		return  # batch_frame's, ended already
 	_batch = false
 	batches_run += 1
 	var steps: Dictionary[Vector3i, bool] = _noted.duplicate()
@@ -414,8 +422,25 @@ func end_batch() -> void:
 		_run(s.x, Vector2i(s.y, s.z))
 
 
+## loop 12-23 (a session's guest, SessionClient.on_edit): the edits of one strike come one message each, all in one network poll: a batch from
+## the first one to the end of this frame's processing (the poll comes before it, the drawing after). What reads the view ends it (_flush).
+func batch_frame() -> void:
+	if not _batch:
+		begin_batch()
+		end_batch.call_deferred()
+
+
+func _flush() -> void:
+	end_batch()
+
+
 ## redraw_wall's steps, in its order, noted.
-func _note_wall(c: Vector2i) -> void:
+func _note_wall(c: Vector2i, same_kind: bool) -> void:
+	if same_kind:
+		for oy: int in range(-1, 2):
+			_note(Op.OVERLAYS, c + Vector2i(0, oy))
+		_note(Op.FACE, c + Vector2i(0, 1))
+		return
 	var r: Rect2i = display_rect()
 	for dy: int in range(c.y - 2, c.y + 3):
 		for dx: int in range(c.x - 1, c.x + 1):
@@ -485,6 +510,7 @@ func drawn_corners(d: Vector2i) -> PackedByteArray:
 ## Every display cell against the data: the drawn tile's corners must be the cell's key (keys the set
 ## lacks are counted as fallbacks), every cell drawn; ore and crack sprites must match the data.
 func verify() -> Dictionary[String, int]:
+	_flush()
 	var result: Dictionary[String, int] = {"cells": 0, "mismatches": 0, "fallbacks": 0, "missing": 0, "overlay_mismatches": 0}
 	var r: Rect2i = display_rect()
 	for dy: int in range(r.position.y, r.end.y):
@@ -504,7 +530,8 @@ func verify() -> Dictionary[String, int]:
 	var ore_cells: Array[Vector2i] = Walls.ore_cells(data)
 	for c: Vector2i in ore_cells:
 		var s: Sprite2D = ores.get(c, null)
-		if s == null or s.texture != ore_texture(Walls.ore_at(data, c), c) or s.position != Vector2(c * Config.TILE):
+		if s == null or s.texture != ore_texture(Walls.ore_at(data, c), c) or s.position != Vector2(c * Config.TILE) \
+				or s.offset.y != ore_top_cut(data, c):
 			bad += 1
 	bad += maxi(ores.size() - ore_cells.size(), 0)
 	var cracked: int = 0
@@ -519,7 +546,8 @@ func verify() -> Dictionary[String, int]:
 			bad += 1
 			continue
 		var top: Sprite2D = have[0]
-		if top.texture != crack_texture(false, stage, data.map_id) or top.position != crack_position(c, false, want == 2):
+		if top.texture != crack_texture(false, stage, data.map_id) or top.position != crack_position(c, false, want == 2) \
+				or top.offset.y != crack_top_cut(data, c, want == 2):
 			bad += 1
 		if want == 2:
 			var face: Sprite2D = have[1]
@@ -556,6 +584,7 @@ func verify() -> Dictionary[String, int]:
 
 ## md5 over every drawn display cell and overlay. Equal = same picture.
 func view_hash() -> String:
+	_flush()
 	var cells: PackedInt32Array = PackedInt32Array()
 	var r: Rect2i = display_rect()
 	for dy: int in range(r.position.y, r.end.y):
@@ -698,6 +727,11 @@ func _update_overlays(c: Vector2i) -> void:
 			for cs: Sprite2D in list:
 				cs.flip_h = crack_flipped(c)
 				cs.offset.x = crack_shift(c)
+			var cut: int = crack_top_cut(data, c, faced)
+			if cut > 0:  # as the ore: every texture row stays where it was
+				list[0].region_enabled = true
+				list[0].region_rect = Rect2(0, cut, Config.TILE, Config.TILE - cut)
+				list[0].offset.y = cut
 		cracks[c] = list
 
 
@@ -705,9 +739,16 @@ func _update_overlays(c: Vector2i) -> void:
 ## wall (the floor's rim lies over the wall's top rows there, and an ore drawn on it read as lying on the floor), else none.
 static func ore_top_cut(p_data: WorldData, c: Vector2i) -> int:
 	var north: Vector2i = c + Vector2i(0, -1)
-	if not ArtStyle.fable or not p_data.in_bounds(north) or Walls.is_wall(p_data, north):
-		return 0
+	if not ArtStyle.fable or Walls.vertex(p_data, north) == Walls.V_WALL:
+		return 0  # as the tiles are drawn: a built wall is floor to them (loop 12-23), past the map's edge is wall
 	return ORE_FLOOR_RIM_PX
+
+
+## loop 12-23: the rows cut off the top crack of wall tile `c` (`faced`: crack_position), so it does not run over the floor north of a wall one
+## tile thick: down to where the ore is cut (ore_top_cut), else none.
+static func crack_top_cut(p_data: WorldData, c: Vector2i, faced: bool) -> int:
+	var top: int = ore_top_cut(p_data, c)
+	return c.y * Config.TILE + top - int(crack_position(c, false, faced).y) if top > 0 else 0
 
 
 ## Quality pass 1211: whether the ore on wall tile `c` is drawn mirrored, in the new set (a view choice: the ore and the mining are as before).

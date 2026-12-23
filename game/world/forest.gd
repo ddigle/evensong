@@ -146,10 +146,8 @@ func step() -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if data == null or regrow.is_empty() or not regrow_on():
 		return out
-	var keys: Array[Vector2i] = []
-	keys.assign(regrow.keys())
-	keys.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
-	for c: Vector2i in keys:
+	var due: Array[Vector2i] = []
+	for c: Vector2i in regrow.keys():
 		if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_STUMP:
 			regrow.erase(c)
 			continue
@@ -158,6 +156,10 @@ func step() -> Array[EditLog.WorldEdit]:
 			regrow[c] = t
 			continue
 		regrow.erase(c)
+		due.append(c)
+	if due.size() > 1:  # loop 12-23: the order is the edits' alone, so only they are sorted (it was every stump, every tick)
+		due.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	for c: Vector2i in due:
 		_count("regrown")
 		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
 	return out
