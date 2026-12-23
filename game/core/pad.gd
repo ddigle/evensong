@@ -42,7 +42,7 @@ const RELEASE: float = 0.3
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
 const AIM_NEAR_PX: float = 32.0
-## PROVISIONAL: the least with his weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
+## PROVISIONAL: the least with a weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
 ## close by; with a potion or a snare in hand that would be his own figure.
 const AIM_ARMED_PX: float = 20.0
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
@@ -145,7 +145,7 @@ static func dir8(v: Vector2) -> Vector2i:
 	return Aim.SECTOR_OFFSETS[Aim.sector(v)]
 
 
-## Where player `p` points with the controller, in world px: from his feet, or with his weapon in hand from where its blow or shot is measured
+## Where player `p` points with the controller, in world px: from his feet, or with a weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way.
 static func aim_point(p: Player) -> Vector2:
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
@@ -154,7 +154,7 @@ static func aim_point(p: Player) -> Vector2:
 
 static func _armed(p: Player) -> bool:
 	var held: ItemStack = p.inventory.selected_stack()
-	return held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
+	return held != null and Combat.attack_for(held.id) != null  # any class may hold a bow or a sword
 
 
 static func _aim_from(p: Player) -> Vector2:
