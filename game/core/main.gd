@@ -347,6 +347,7 @@ func _ready() -> void:
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
+	add_child(Pad.new(self))  # R89: the controller
 	pause_menu.resumed.connect(hud.canvas.queue_redraw)  # the skill row shows the keys picked in 설정
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
