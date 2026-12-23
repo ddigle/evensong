@@ -50,7 +50,7 @@ timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.g
 - 병렬 러너 `tests/run_parallel.gd`는 `run_all.gd`를 `--only=`로 나눠 일꾼 프로세스 여럿에 띄운다. 오프라인 파일은 `--jobs`(기본 코어/2, 최대 8), `test_net*`은 `--net-jobs`(기본 3)개. 파일 줄은 끝나는 대로(폴링 한 번 뒤) 찍고 끝에 같은 꼴의 `EVENSONG_TESTS done:` 한 줄, 종료 코드도 같다. 실패하면 `rerun: --only=...`과 일꾼 로그 폴더를 찍는다. `--only=`는 돌릴 파일을 고르고(이름은 `run_all.gd`와 같다) 일꾼마다 제 몫의 `--only=`를 준다. `--timeout=`·`--net-exe=`·`--net-keep`·`--net-sessions=`는 일꾼에 그대로 넘긴다
 - 병렬 러너의 포트: `--port-base=B`(없으면 `EVENSONG_TEST_PORT_BASE`, 그것도 없으면 30000)부터 1000개를 쓰고 일꾼 k는 B+40k의 20개 묶음이다. 동시에 도는 실행끼리는 1000 이상 떨어뜨린다
 - 나눔은 파일마다 마지막으로 잰 시간으로 한다(커밋한 씨앗 `tests/test_times.txt`, 실행마다 고쳐 쓰는 `user://test_times.txt`). 테스트 파일을 많이 늘렸으면 `--save-seed`로 씨앗을 다시 써서 커밋한다. 병렬에서 흔들리는 파일은 `run_parallel.gd`의 `SERIAL`(한 번만이면 `--serial=이름,...`)에 두면 다른 일꾼이 끝난 뒤 혼자 돈다(지금은 비어 있다: 병렬 전체 3번에서 흔들린 파일 없음)
-- 병렬 실행도 통째로 무거운 실행 하나다. 네트워크·전체 테스트를 한 번에 하나만 돌리는 잠금(에이전트의 netlock)을 쓰고 있으면 이 명령 전체를 그 안에서 돌린다. `--deadline`(기본 1800초)이 지나면 일꾼을 끄므로(Windows에서만 자식 프로세스까지) 바깥 `timeout`은 그보다 길게 준다. 드라이버가 죽으면(Ctrl+C, 바깥 `timeout`, 도구의 시간 제한) 일꾼은 포트를 쥔 채 계속 돈다: 에이전트는 백그라운드로 띄우고(8분 넘게 걸린다), 죽였으면 처음에 찍힌 일꾼 pid를 `taskkill /F /T /PID <pid>`로 끈다
+- 병렬 실행도 통째로 무거운 실행 하나다. 네트워크·전체 테스트를 한 번에 하나만 돌리는 잠금(에이전트의 netlock)을 쓰고 있으면 이 명령 전체를 그 안에서 돌린다. `--deadline`(기본 1800초)이 지나면 일꾼을 자식 프로세스까지 끄므로 바깥 `timeout`은 그보다 길게 준다. 드라이버가 죽으면(Ctrl+C, 바깥 `timeout`, 도구의 시간 제한) 일꾼은 포트를 쥔 채 계속 돈다: 에이전트는 백그라운드로 띄우고(8분 넘게 걸린다), 죽였으면 처음에 찍힌 일꾼 pid를 `taskkill /F /T /PID <pid>`(리눅스에서는 `pkill -P <pid>` 뒤 `kill <pid>`)로 끈다
 
 ### 스모크
 

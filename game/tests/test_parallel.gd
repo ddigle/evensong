@@ -1,10 +1,11 @@
 extends "res://tests/base_test.gd"
 ## tests/run_parallel.gd: its plan (longest first into the least loaded worker of the file's kind, unknown
-## files at the median, the worker with test_core.gd on the top port block, SERIAL files alone) and four
+## files at the median, the worker with test_core.gd on the top port block, SERIAL files alone) and five
 ## real runs on tests/fixtures in child processes at once: all fixtures in three workers (the merged file
 ## lines, summary and exit code are run_all.gd's for the same files, which test_core.gd checks), a green
 ## run (exit 0), a run whose file lines must show as each file ends and whose --serial= file runs after
-## the others, and a worker given a held --port-base (it fails at startup, its file is reported not run).
+## the others, and a worker given a held --port-base (it fails at startup, its file is reported not run),
+## and one past its --deadline whose file started a process of its own (both ended, no engine error).
 
 const Parallel := preload("res://tests/run_parallel.gd")
 const Runner := preload("res://tests/run_all.gd")
@@ -15,6 +16,8 @@ const LAG_TIMEOUT_SEC: int = 3
 ## case_pass.gd's line must show at least this long before case_timeout.gd's (the old runner held a
 ## worker's line until its next file ended: both came together).
 const LAG_GAP_MS: int = 1000
+## The hang run's --deadline: its worker has started its own child long before.
+const HANG_DEADLINE_SEC: int = 12
 
 
 ## A child run_parallel.gd on the fixtures and what it printed.
@@ -41,12 +44,15 @@ func run() -> Array[String]:
 	var lag: Child = _start(["--only=pass,timeout,allowed", "--jobs=1", "--serial=allowed",
 		"--timeout=%d" % LAG_TIMEOUT_SEC, parent_ports], "PASS case_pass.gd ", "FAIL case_timeout.gd ")
 	var held: Child = _start(["--only=pass", "--jobs=1", "--port-base=%d" % Runner.port_first])
-	await _wait([all, green, lag, held])
+	var pid_path: String = ProjectSettings.globalize_path("user://parallel_hang_%d.pid" % OS.get_process_id())
+	var hang: Child = _start(["--prefix=hang_", "--jobs=1", "--deadline=%d" % HANG_DEADLINE_SEC, "--hang-pid=" + pid_path, parent_ports])
+	await _wait([all, green, lag, held, hang])
 	_check_fixture_run(all)
 	_check_green_run(green)
 	_check_lines_and_serial(lag)
 	_check_held_port_base(held)
-	note("four fixture runs at once: %d ms" % (Time.get_ticks_msec() - t0))
+	_check_deadline(hang, pid_path)
+	note("five fixture runs at once: %d ms" % (Time.get_ticks_msec() - t0))
 	return failures
 
 
@@ -121,6 +127,19 @@ func _check_held_port_base(c: Child) -> void:
 	check_has(c.text, "w00 offline ports %d-%d" % [Runner.port_first, Runner.port_last], "worker 0 on the run's base")
 	check_has(c.text, "FAIL (startup)", "the worker's startup failure is printed")
 	check_has(c.text, "FAIL not run: case_pass.gd", "its file is reported not run")
+
+
+## A worker past the deadline: it and the process its file started are ended, and the runner itself logs no engine error
+## (on Linux it asked OS.is_process_running() about a pid OS.kill() had already waited for).
+func _check_deadline(c: Child, pid_path: String) -> void:
+	check_eq(c.code, 1, "exit 1 when a worker runs past the deadline")
+	check_has(c.text, "FAIL w00 past the deadline: killed with its child processes", "the killed worker is named")
+	check_has(c.text, "FAIL not run: hang_child.gd", "its file is reported not run")
+	check(not c.text.contains("ERROR:"), "no engine error from ending it: %s" % c.text.right(600))
+	var pid: int = FileAccess.get_file_as_string(pid_path).to_int()
+	DirAccess.remove_absolute(pid_path)
+	if check(pid > 0, "the hanging file started its own process"):
+		check(OS.get_name() == "Windows" or Parallel.is_gone(pid), "the process its file started was ended too (pid %d)" % pid)
 
 
 ## Starts run_parallel.gd on the fixtures with `user_args` (after --dir and --prefix) in a child process.

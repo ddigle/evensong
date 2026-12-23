@@ -53,6 +53,7 @@ var sprites: Dictionary[Vector2i, Sprite2D] = {}
 static var _textures: Array[Texture2D] = []
 static var _cave_textures: Array[AtlasTexture] = []
 static var _cave_looks: Dictionary[Vector2i, PackedInt32Array] = {}
+static var _cave_spots: Dictionary[Vector2i, PackedByteArray] = {}
 
 
 static func textures() -> Array[Texture2D]:
@@ -105,9 +106,11 @@ func update_cell(c: Vector2i) -> void:
 	if data == null or not ArtStyle.fable:
 		return
 	if data.map_id == Config.MAP_DUNGEON:  # a wall's face is the tile below it, and a tile's decor looks at the rock two rows up and down
-		for dy: int in range(-2, 4):
-			for dx: int in range(-1, 2):
-				_update_cave(c + Vector2i(dx, dy))
+		var spots: PackedByteArray = cave_spots(data.size)
+		for y: int in range(maxi(c.y - 2, 0), mini(c.y + 4, data.size.y)):
+			for x: int in range(maxi(c.x - 1, 0), mini(c.x + 2, data.size.x)):
+				if spots[y * data.size.x + x] != 0:
+					_update_cave(Vector2i(x, y))
 		return
 	if data.map_id != Config.MAP_SURFACE:
 		return
@@ -221,6 +224,21 @@ static func cave_looks(size: Vector2i) -> PackedInt32Array:
 	return looks
 
 
+## The tiles of a cave of `size` that show decor on some floor (1), by tile alone: the ones a picture may lie on (cave_looks) and the grave
+## slabs' (_grave_tile). pick_cave is -1 on every other tile whatever the rock around it is (loop 12-23: a wall edit asked it of all 18
+## tiles around, about 54 us).
+static func cave_spots(size: Vector2i) -> PackedByteArray:
+	if _cave_spots.has(size):
+		return _cave_spots[size]
+	var spots: PackedByteArray = []
+	spots.resize(size.x * size.y)
+	var looks: PackedInt32Array = cave_looks(size)
+	for n: int in spots.size():
+		spots[n] = 1 if looks[n] >= 0 or _grave_tile(Vector2i(n % size.x, n / size.x)) else 0
+	_cave_spots[size] = spots
+	return spots
+
+
 ## The rock leaves open floor on tile `c` and around it, from row `top` (-1 or less) to the row below it.
 static func _all_ground(p_data: WorldData, c: Vector2i, top: int) -> bool:
 	for dy: int in range(top, 2):
@@ -232,10 +250,15 @@ static func _all_ground(p_data: WorldData, c: Vector2i, top: int) -> bool:
 
 ## A grave slab belongs on cave tile `c` and the one above it.
 static func _grave_spot(p_data: WorldData, c: Vector2i) -> bool:
+	return _grave_tile(c) and _all_ground(p_data, c, -2)
+
+
+## The part of _grave_spot that is by tile alone.
+static func _grave_tile(c: Vector2i) -> bool:
 	if posmod(c.x, 2) != 0 or posmod(c.y, 3) != 0 or WangTable.hash01(c.x + 7919, c.y + 104729) >= CAVE_GRAVE_KEPT:
 		return false
 	var plot: Vector2i = Vector2i((Vector2(c) / Vector2(CAVE_GRAVE_PLOT)).floor())
-	return WangTable.hash01(plot.x + 619, plot.y + 283) < CAVE_GRAVE_SHARE and _all_ground(p_data, c, -2)
+	return WangTable.hash01(plot.x + 619, plot.y + 283) < CAVE_GRAVE_SHARE
 
 
 ## Top-left (world px) of picture `i` on cave tile `c`: inside the tile (a grave: from the tile up), below the wall's face that hangs over a

@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_generator()
 	_check_rate()
 	_check_scan()
+	_check_look_ahead()
 	_check_limits(false)
 	_check_limits(true)
 	_check_shrine_break()
@@ -202,6 +203,62 @@ func _check_scan() -> void:
 					2: d.set_value(WorldData.Layer.FLOOR_PIECE, e, 1)
 					3: d.set_value(WorldData.Layer.PLACEABLE, e, WorldData.PLACEABLE_TORCH)
 	check(differ == 0 and compared > 1000, "candidates() = the plain rule's list (%d tiles, %d lists differ)" % [compared, differ])
+
+
+## Loop 12-23 (perf): step(), which looks for the sources' tiles in the ticks before the spread tick, takes the tiles spread_now() takes in one
+## go: 300 spread ticks side by side, the ground changed on random ticks of the last ones (also under a tile already looked for).
+func _check_look_ahead() -> void:
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 11
+	var ahead: CorruptionSpread = spread_on(SEED, true)
+	var plain: CorruptionSpread = spread_on(SEED, true)
+	for sp: CorruptionSpread in [ahead, plain] as Array[CorruptionSpread]:
+		sp.data.rare_zone = RareZone.place(sp.data, SEED)
+		sp.interval = 12
+	var differ: int = 0
+	var changed: int = 0
+	var most: PackedInt32Array = []  # us, the longest step of each interval / the whole scan at once
+	var at_once: PackedInt32Array = []
+	for k: int in 300:
+		most.append(0)
+		for t: int in 12:
+			if t >= 12 - ahead.sources.size() and rng.randi_range(0, 11) == 0:
+				# A torch, soil or a wall on one of the tiles next to some source's land, as a player puts it there.
+				var s: CorruptionSpread.Source = plain.sources[rng.randi_range(0, plain.sources.size() - 1)]
+				var cands: Array[Vector2i] = plain.candidates(s, CorruptionSpread.guard_zone(plain.data))
+				if not cands.is_empty():
+					var c: Vector2i = cands[rng.randi_range(0, cands.size() - 1)]
+					var layer: int = [WorldData.Layer.PLACEABLE, WorldData.Layer.FLOOR, WorldData.Layer.WALL][changed % 3]
+					var value: int = [WorldData.PLACEABLE_TORCH, Terrain.SOIL, 1][changed % 3]
+					ahead.data.set_value(layer, c, value)
+					plain.data.set_value(layer, c, value)
+					changed += 1
+			var t0: int = Time.get_ticks_usec()
+			var got: Array[EditLog.WorldEdit] = ahead.step()
+			most[k] = maxi(most[k], Time.get_ticks_usec() - t0)
+			var want: Array[EditLog.WorldEdit] = []
+			if t == 11:
+				t0 = Time.get_ticks_usec()
+				want = plain.spread_now()
+				at_once.append(Time.get_ticks_usec() - t0)
+			differ += 0 if _told(got) == _told(want) else 1
+			put(ahead.data, got)
+			put(plain.data, want)
+	check(differ == 0 and ahead.data.content_hash() == plain.data.content_hash(), "looked for ahead: the same tiles in the same order (%d ticks differ)" % differ)
+	check(changed > 30 and ahead.stat("looked_ahead") > 300 and ahead.stat("looked_ahead") < ahead.stat("crept"),
+		"most lists were ready, those on changed ground were looked for again (%d ready of %d taken, %d changes)" % [
+		ahead.stat("looked_ahead"), ahead.stat("crept"), changed])
+	most.sort()
+	at_once.sort()
+	note("the longest step of an interval: median %d us, p95 %d us; every source at once: median %d us, p95 %d us" % [most[150], most[285],
+		at_once[150], at_once[285]])
+
+
+static func _told(edits: Array[EditLog.WorldEdit]) -> PackedStringArray:
+	var out: PackedStringArray = []
+	for e: EditLog.WorldEdit in edits:
+		out.append("%d %s %d" % [e.layer, e.cell, e.value])
+	return out
 
 
 ## Where it never goes, with the land filled to its reach (`village`: a world with the start village).

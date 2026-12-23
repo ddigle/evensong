@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 ## killed and fails the check instead of hanging the run), and its test port block.
 
 const Runner := preload("res://tests/run_all.gd")
+const Parallel := preload("res://tests/run_parallel.gd")
 const TestCase := preload("res://tests/base_test.gd")
 const CliScript := preload("res://core/cli.gd")
 
@@ -399,7 +400,7 @@ func _check_child_deadline() -> void:
 	var pid: int = result[3]
 	check(timed_out, "a child past its deadline is reported as timed out (exit %d after %d ms)" % [result[0], ms])
 	check(ms < int(HANG_DEADLINE_SEC * 1000.0) + 5000, "and the wait ends at the deadline (%d ms)" % ms)
-	check(pid > 0 and _child_gone(pid), "the hung child was killed")
+	check(pid > 0 and Parallel.is_gone(pid), "the hung child was killed")
 	note("hung child killed after %d ms (deadline %.0f s)" % [ms, HANG_DEADLINE_SEC])
 
 
@@ -426,22 +427,13 @@ func _run_runner(user_args: PackedStringArray, deadline_sec: float, pass_ports: 
 	if timed_out:
 		OS.kill(pid)
 		var gone: int = Time.get_ticks_msec() + 5000
-		while not _child_gone(pid) and Time.get_ticks_msec() < gone:
+		while not Parallel.is_gone(pid) and Time.get_ticks_msec() < gone:
 			await tree.create_timer(0.05).timeout
 	else:
 		code = OS.get_process_exit_code(pid)
 	var text: String = FileAccess.get_file_as_string(log_path)
 	DirAccess.remove_absolute(log_path)
 	return [code, text, timed_out, pid]
-
-
-## True once a child given to OS.kill() is gone. On Linux and macOS OS.kill() waits for the child itself, and
-## asking OS.is_process_running() about it afterwards is an engine error, so /proc is asked
-## instead (macOS has none: there the child counts as gone).
-static func _child_gone(pid: int) -> bool:
-	if OS.get_name() == "Windows":
-		return not OS.is_process_running(pid)
-	return not DirAccess.dir_exists_absolute("/proc/%d" % pid)
 
 
 static func _scripts_under(dir: String) -> PackedStringArray:

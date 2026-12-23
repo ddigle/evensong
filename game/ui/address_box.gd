@@ -36,7 +36,9 @@ func fill(rows: Array[Array], port: int) -> void:
 		b.pressed.connect(_copy.bind(b, text))
 		_rows.add_child(b)
 	_rows.visible = not rows.is_empty()
-	_port.text = "포트 %d (UDP)" % port if not rows.is_empty() else "쓸 수 있는 주소가 없습니다. Tailscale을 켜세요."
+	# The port also without an address: a friend on this machine (127.0.0.1) or one who knows the address still needs it.
+	var port_text: String = "포트 %d (UDP)" % port
+	_port.text = port_text if not rows.is_empty() else "쓸 수 있는 주소가 없습니다. Tailscale을 켜세요.\n" + port_text
 
 
 func _copy(b: Button, text: String) -> void:

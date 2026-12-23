@@ -11,8 +11,8 @@ extends SceneTree
 ##   --net-jobs=<n>    workers for the network files, test_net*.gd (default NET_JOBS)
 ##   --port-base=<n>   the run uses ports n..n+PORT_SPAN-1, worker k the block n + k * PORT_STRIDE
 ##                     (default: EVENSONG_TEST_PORT_BASE, else DEFAULT_PORT_BASE)
-##   --deadline=<sec>  workers still running then are killed (default DEFAULT_DEADLINE_SEC; with their child
-##                     processes on Windows only, kill_tree)
+##   --deadline=<sec>  workers still running then are killed with their child processes (kill_tree; default
+##                     DEFAULT_DEADLINE_SEC)
 ##   --serial=<names>  files to run as SERIAL ones (names as --only=), besides SERIAL
 ##   --save-seed       also write the timing table to SEED_PATH (commit it, e.g. after adding test files)
 ##   any other flag (--timeout=, --net-exe=, --net-keep, --net-sessions=; --dir=, --prefix= as run_all.gd, which
@@ -323,9 +323,9 @@ func _watch(workers: Array[Worker], deadline: int) -> void:
 				kill_tree(w.pid)
 				w.killed = true
 				var gone: int = Time.get_ticks_msec() + 5000
-				while OS.is_process_running(w.pid) and Time.get_ticks_msec() < gone:
+				while not is_gone(w.pid) and Time.get_ticks_msec() < gone:
 					await create_timer(0.05).timeout
-			if OS.is_process_running(w.pid):
+			if not w.killed and OS.is_process_running(w.pid):
 				any = true
 				continue
 			w.running = false
@@ -456,13 +456,49 @@ static func write_times(path: String, times: Dictionary[String, int], keep: Pack
 	f.close()
 
 
-## Ends `pid` and every process it started (taskkill /T) on Windows. Elsewhere only `pid` itself
-## (OS.kill): the processes it started (a session test's Godot processes) keep running.
+## Ends `pid` and every process it started, and theirs (taskkill /T on Windows; elsewhere the tree `ps` shows,
+## the parent first so that it starts no more).
 static func kill_tree(pid: int) -> void:
 	if OS.get_name() == "Windows":
 		OS.execute("taskkill", ["/F", "/T", "/PID", str(pid)])
-	else:
-		OS.kill(pid)
+		return
+	var tree_pids: PackedInt64Array = descendants(pid)
+	OS.kill(pid)
+	for child: int in tree_pids:
+		OS.kill(child)
+
+
+## The processes under `pid` (not on Windows), a parent before its children.
+static func descendants(pid: int) -> PackedInt64Array:
+	var output: Array = []
+	var out: PackedInt64Array = []
+	if OS.execute("ps", ["-A", "-o", "pid=,ppid="], output) != 0 or output.is_empty():
+		return out
+	var children: Dictionary[int, PackedInt64Array] = {}
+	for line: String in str(output[0]).split("\n", false):
+		var parts: PackedStringArray = line.split(" ", false)
+		if parts.size() == 2:
+			var parent: int = parts[1].to_int()
+			var under: PackedInt64Array = children.get(parent, PackedInt64Array())
+			under.append(parts[0].to_int())
+			children[parent] = under
+	var todo: Array[int] = [pid]
+	while not todo.is_empty():
+		var parent: int = todo.pop_front()
+		var under: PackedInt64Array = children.get(parent, PackedInt64Array())
+		for child: int in under:
+			out.append(child)
+			todo.append(child)
+	return out
+
+
+## True once a child given to OS.kill() is gone. On Linux and macOS OS.kill() waits for the child itself, and asking
+## OS.is_process_running() about it afterwards is an engine error, so /proc is asked instead (macOS has none: there it
+## counts as gone).
+static func is_gone(pid: int) -> bool:
+	if OS.get_name() == "Windows":
+		return not OS.is_process_running(pid)
+	return not DirAccess.dir_exists_absolute("/proc/%d" % pid)
 
 
 static func _int_flag(args: Dictionary[String, String], key: String, fallback: int) -> int:
