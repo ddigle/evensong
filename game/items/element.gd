@@ -21,8 +21,8 @@ const ALL: Array[StringName] = [FIRE, ICE, EARTH]
 ## The crystals (ItemDB), in ALL's order.
 const CRYSTALS: Array[StringName] = [&"crystal_fire", &"crystal_ice", &"crystal_earth"]
 
-## What a weapon's blow lands on.
-enum Foe { HERETIC, BEAST, BOSS, SHRINE }
+## What a weapon's blow lands on (RARE: a rare creature, which no element makes harder to take alive).
+enum Foe { HERETIC, BEAST, BOSS, SHRINE, RARE }
 ## How a hit comes to a player (Player.take_hit's `how`; NONE: fire, a pool, falling stone).
 enum Hit { NONE, BLOW, SHOT }
 
@@ -61,6 +61,11 @@ static func gear() -> Array[StringName]:
 		if ItemDB.get_def(id).durability > 0 and of(id).is_empty():
 			out.append(id)
 	return out
+
+
+## Creature `c` as a Foe. loop 12-24: ice on a tier-1 bow killed the fox and the owl before the snare's share of HP (Config.CAPTURE_HP_PCT).
+static func foe_of(c: CreatureSim) -> Foe:
+	return Foe.RARE if c.rare() else Foe.BEAST
 
 
 ## The damage `amount` of a basic attack with `element` on a `foe`, rounded to nearest.

@@ -195,6 +195,12 @@ func _check_main() -> void:
 	check_eq(p.mouse_world() - p.sim_position, Vector2(0, -Pad.AIM_FAR_PX), "a full tilt: as far as it goes")
 	stick(true, Vector2.ZERO)
 	check_eq((p.mouse_world() - p.sim_position).normalized(), Vector2(0, -1), "let go: the aim stays")
+	# At rest with a potion in hand: whoever stands beside him is nearer than he is himself (the heal's pick), each way.
+	Pad._aim = Vector2.ZERO
+	for dir: int in [RigData.Dir.EAST, RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.SOUTH]:
+		p.facing = dir
+		var friend: Vector2 = Combat.body_point(p.sim_position + Vector2(PlayerSim.facing_vector(dir)) * 22.0)
+		check(p.mouse_world().distance_to(friend) < p.mouse_world().distance_to(Combat.body_point(p.sim_position)), "at rest a potion goes to the one beside him (%d)" % dir)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
 	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.
@@ -434,6 +440,11 @@ func _check_settings_panel() -> void:
 	check_eq(Pad.words("입고 있습니다 · 클릭하면 벗습니다"), "입고 있습니다 · 클릭하면 벗습니다", "a panel's click is the mouse's still")
 	for line2: String in [NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN]:
 		check(Pad.words(line2).contains("J 키로"), "%s names the key" % line2)
+	var right_click: InputEventMouseButton = InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	s.bind(&"use_item", right_click)
+	s.apply()
+	check_eq(Pad.words(Pad.words("클릭으로 쓰는 물건이 아닙니다")), "우클릭으로 쓰는 물건이 아닙니다", "changed once, however often it is read")
 	GameSettings.new().apply()
 	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅을 클릭해 놓기", "back on the left button")
 	s.apply()

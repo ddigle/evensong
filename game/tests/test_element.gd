@@ -209,6 +209,18 @@ func _check_blows() -> void:
 	check_eq(Element.blow(21, Element.FIRE, Element.Foe.HERETIC), 24, "fire on a heretic")
 	check_eq(Element.blow(21, Element.ICE, Element.Foe.BEAST), 26, "ice on a beast")
 	check_eq(Element.blow(20, Element.EARTH, Element.Foe.BOSS), 23, "earth on a boss")
+	# Every rare kind can still be taken alive with an ice bow of tier 1, with and without the collection's benefit (Config.CAPTURE_HP_PCT).
+	for kind: StringName in Config.CREATURES:
+		var beast: CreatureSim = CreatureSim.new()
+		beast.kind = kind
+		check_eq(Element.foe_of(beast), Element.Foe.RARE if beast.rare() else Element.Foe.BEAST, "%s as a foe" % kind)
+		if not beast.rare():
+			continue
+		for arrow: int in [18, Collection.arrow_hit(18)] as Array[int]:
+			beast.hp = beast.hp_max()
+			while beast.hp > 0 and not beast.can_be_taken():
+				beast.hp -= Element.blow(arrow, Element.ICE, Element.foe_of(beast))
+			check(beast.can_be_taken(), "%s with %d a shot comes into the snare's share (%d HP)" % [kind, arrow, beast.hp])
 	check_eq(Element.blow(20, Element.EARTH, Element.Foe.SHRINE), 23, "and a shrine")
 	for element: StringName in [&"", Element.FIRE, Element.ICE, Element.EARTH]:
 		var more: int = 0
