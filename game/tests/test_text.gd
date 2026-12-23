@@ -375,6 +375,10 @@ func _check_fits() -> void:
 			for block: Array in sc.blocks:
 				_korean(str(block[0][0]), "%s's skill card %d" % [class_id, slot])
 			_card_fits(sc, "%s's skill card %d" % [class_id, slot])
+	# A weapon skill's number is the one of the weapon in hand (Skills.weapon_damage).
+	for row: Array in [["sword", 20], ["sword_t1", 30], ["sword_t2", 40], ["bow_t2", 20]]:
+		var said: String = InfoCard.of_skill("paladin", Skills.Slot.WEAPON, ItemStack.new(StringName(str(row[0])), 1, 0, 50)).blocks[0][0][0]
+		check(said.contains("피해 %d," % row[1]), "the paladin's weapon skill with %s: %s" % [row[0], said])
 	check(InfoCard.MARGIN + beside <= HEAD_Y, "the tallest card beside a panel (%d px) ends over the player's head" % beside)
 	note("cards: %d px at the grid, %d px beside a panel" % [tallest, beside])
 	# The panels' own words.
