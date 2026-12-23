@@ -1636,6 +1636,10 @@ func pad_click(shift: bool) -> void:
 		return
 	if crafting.is_open() and crafting.click_at(pad_at) >= 0:
 		return
+	if open and inventory != null \
+			and Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):
+		armor_clicked.emit()  # whatever window is open beside the bag, as the mouse's click
+		return
 	if chest.is_open():
 		chest.click_at(pad_at, shift)
 		return
@@ -1644,9 +1648,7 @@ func pad_click(shift: bool) -> void:
 		return
 	if not open or inventory == null:
 		return
-	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):
-		armor_clicked.emit()
-	elif slot_at(pad_at) >= 0:
+	if slot_at(pad_at) >= 0:
 		slot_clicked.emit(slot_at(pad_at))
 
 
