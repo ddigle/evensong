@@ -420,6 +420,8 @@ func _ready() -> void:
 		net.day = day_clock  # 2-4a: the one clock this machine's light, HUD and arenas read
 		if loaded != null:
 			world_ticks = loaded.ticks  # M13 review: the world's age goes on (offline: _apply_loaded)
+		while not session_flags.test_join_when.is_empty() and not FileAccess.file_exists(session_flags.test_join_when):
+			await get_tree().process_frame
 		net.start(world, session_flags)
 		return
 	if options.list_worlds or options.list_characters:

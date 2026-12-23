@@ -89,7 +89,7 @@ extends RefCounted
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
 ## M9c (a host: its members):
-##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins (0..100, cut to the cap): a session
+##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
 ## M10a (offline screenshot / test flag):
 ##   --test-pray=<letters>[,...]  one script per --test-ally in order: the ally joins every prayer's gather and answers its own
@@ -212,6 +212,9 @@ var give: Array[Array] = []
 var test_select: int = 0
 var test_inventory: bool = false
 var test_pause: bool = false
+## loop 12-23, test only (--test-join-when=<file>): this client joins once that file is there: its process is up by then, so a late joiner
+## comes within a few ticks of a moment (a 5 s mist) however long a busy machine takes to start it. "" = at once.
+var test_join_when: String = ""
 var test_aim: Variant = null
 ## --test-action: [RigData action anim, frame (0-based, -1 = middle)], empty when not given.
 var test_action: Array[int] = []
@@ -536,6 +539,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.test_inventory = true
 			"test-pause":
 				o.test_pause = true
+			"test-join-when":
+				o.test_join_when = value
 			"test-aim":
 				var parts: PackedStringArray = value.split(",")
 				if parts.size() != 2 or not parts[0].is_valid_float() or not parts[1].is_valid_float():

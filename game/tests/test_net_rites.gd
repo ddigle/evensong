@@ -119,10 +119,12 @@ func _session_rites() -> void:
 	check(await _wait_files([dir.path_join("c2.welcome.marker")], READY_WAIT_SEC), "rites: c2 joined (slot 2)")
 	var c3: Instance = _launch(dir, "c3", ["--join=127.0.0.1:%d" % port, "--class=herbalist", RITES_C3_GIVE, "--bot=" + RITES_C3],
 		110)
+	# The late one's process starts now and joins as the mist goes up (it stands 5 s: a busy machine takes longer to start a process).
+	var c4: Instance = _launch(dir, "c4", ["--join=127.0.0.1:%d" % port, "--class=miner", "--bot=" + RITES_C4,
+		"--test-join-when=" + dir.path_join("c3.mist.marker")], 110)
 	if not check(await _wait_files([dir.path_join("c3.mist.marker")], 70.0), "rites: the herbalist's mist is out"):
 		await _reap()
 		return
-	var c4: Instance = _launch(dir, "c4", ["--join=127.0.0.1:%d" % port, "--class=miner", "--bot=" + RITES_C4], 80)
 	var everyone: Array[Instance] = [host, c1, c2, c3, c4]
 	var files: Array[String] = []
 	for inst: Instance in everyone:

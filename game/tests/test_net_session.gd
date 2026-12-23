@@ -20,7 +20,7 @@ extends "res://tests/base_test.gd"
 ##         (--test-snapshot-chunk-bytes), so every joiner gets its world in about 18 chunks over
 ##         three ticks (M2b world, about 570 B; 11 chunks over two ticks in M1), with the welcome
 ##         after the last one (the world is one 1 KB chunk otherwise).
-##   lag   1 host + 1 client whose traffic is held back 120 ms round trip with 15% loss
+##   lag   (run by tests/test_net_link.gd, as "stall") 1 host + 1 client whose traffic is held back 120 ms round trip with 15% loss
 ##         (net/link_sim.gd): prediction must still match the host. Alongside it, "drop": a host
 ##         that goes away (its --net-timeout) under a client started like a human would (no
 ##         --net-out): the client must play on alone, without errors.
@@ -65,7 +65,7 @@ extends "res://tests/base_test.gd"
 ## this editor build (e.g. build/evensong.console.exe, relative to game/), --net-full adds the
 ## 10-process cap test, --net-keep keeps the run folder (user://net_test/...) even when passing,
 ## --net-sessions=<a,b> runs only those sessions (pair, four, lag, stall, cave, full; fight, fight4 from
-## tests/test_net_fight.gd; cave from tests/test_net_cave.gd).
+## tests/test_net_fight.gd; cave from tests/test_net_cave.gd; lag, stall from tests/test_net_link.gd).
 
 const Runner := preload("res://tests/run_all.gd")
 
@@ -226,16 +226,17 @@ func run() -> Array[String]:
 		Time.get_ticks_msec()])
 	DirAccess.make_dir_recursive_absolute(_run_dir)
 	var t0: int = Time.get_ticks_msec()
-	# --net-sessions=cave,four runs only those (development); default: all but "full" (and those of test_net_fight and test_net_cave).
+	# --net-sessions=cave,four runs only those (development); default: pair and four (the others: "full", and those of
+	# test_net_link, test_net_cave and test_net_fight).
 	var only_arg: String = args.get("net-sessions", "")
 	var only: PackedStringArray = only_arg.split(",", false)
 	if only.is_empty() or only.has("pair"):
 		await _session_pair()
 	if only.is_empty() or only.has("four"):
 		await _session_four()
-	if only.is_empty() or only.has("lag"):
-		await _session_lag()
-	if only.is_empty() or only.has("stall"):
+	if only.has("lag"):
+		await _session_lag()  # loop 12-23: by default tests/test_net_link.gd runs it and "stall"
+	if only.has("stall"):
 		await _session_stall()
 	if only.has("cave"):
 		await _session_cave()  # 2-4b: by default tests/test_net_cave.gd runs it (each file inside the time limit)
