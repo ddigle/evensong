@@ -466,12 +466,19 @@ func _check_elites() -> void:
 	check(c.spits.size() == 3 and absf(c.spits[0].dir.angle_to(c.spits[2].dir)) > deg_to_rad(root.num("elite_spread_deg")), "the elite root spits three")
 	c.hit_heretic(root, 999)
 	var dropped: Dictionary[StringName, int] = {}
+	var cells: Dictionary[Vector2i, bool] = {}
 	for e: EditLog.WorldEdit in c.step(qs):
 		if e.drop != null:
 			dropped[e.drop.item] = e.drop.count
+			cells[e.drop.cell()] = true
 	for row: Array in Config.CORRUPTED_ELITE_DROPS:
 		var item: StringName = row[0]
-		check_eq(dropped.get(item, 0), row[1], "a corrupted elite drops %s" % item)
+		var got: int = dropped.get(item, 0)
+		if item == Config.ANY_CRYSTAL:  # R89: one of the three
+			for id: StringName in dropped:
+				got += dropped[id] if Element.CRYSTALS.has(id) else 0
+		check_eq(got, row[1], "a corrupted elite drops %s" % item)
+	check_eq(cells.size(), 1, "all of it on one tile (one F)")
 
 
 ## Both picture sets draw the three kinds, the spits and the pools, and the surface's second entrance sealed and open.
