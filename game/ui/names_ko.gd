@@ -899,7 +899,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
 	"paladin": "신념 · 받은 피해만큼 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 HP만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
+	"cleric": "신앙 · 치유 스킬로 채운 HP만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
