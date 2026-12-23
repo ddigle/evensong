@@ -600,10 +600,53 @@ func _check_shot_aim() -> void:
 						over_head_hits.append(label)
 	check(missed.is_empty(), "%d shots at the heretic's figure (2..26 px above its feet): every one hits (missed %s)" % [tries, missed])
 	check(over_head_hits.is_empty(), "level shots 6 px above its head miss (%s)" % [over_head_hits])
+	_check_shot_by_wall()
 	# The drawn shot goes through the cursor: the aim from aim_origin, the shot drawn SHOT_DRAW_LIFT_PX above
 	# its ground point that starts at the body point.
 	var o: Vector2 = Combat.aim_origin(Vector2(100, 100))
 	check_eq(o, Combat.body_point(Vector2(100, 100)) - Vector2(0, Config.SHOT_DRAW_LIFT_PX), "aim origin = where the shot is drawn leaving")
+
+
+## Loop 12-24: shooter and heretic flush on the same wall, to the south or under a face to the north: a click anywhere on the figure hits
+## there too (the ground path, 2 px from the wall, ended in it). One behind the wall stays safe, and so does a foe a swing's reach away on
+## the far side; a foe standing on the player is hit whichever way the swing goes.
+func _check_shot_by_wall() -> void:
+	var missed: Array[String] = []
+	var tries: int = 0
+	var none: Array[Player] = []
+	for north: bool in [false, true] as Array[bool]:
+		var d: WorldData = open_world(Vector2i(40, 40))
+		for x: int in range(8, 34):
+			wall(d, Vector2i(x, 18 if north else 20))
+		var y: float = 20.0 * Config.TILE + (Config.FEET_HEIGHT if north else 0.0)  # (row 19 is the north wall's face)
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.spawning = false
+		var p: Player = player(d, "archer", Vector2(20 * Config.TILE, y))
+		check(Movement.can_stand(d, p.sim_position), "setup: he stands flush on the wall")
+		for dist: float in [-120.0, -60.0, 60.0, 90.0, 120.0]:
+			for lift: float in [2.0, 6.0, 10.0, 14.0, 20.0, 26.0]:
+				a.heretics.clear()
+				var h: HereticSim = a.spawn_heretic(p.sim_position + Vector2(dist, 0))
+				a.player_attack(p, &"bow", p.make_frame(Vector2i.ZERO, h.pos - Vector2(0.0, lift), true, false, false).aim)
+				for t: int in 120:
+					if a.shots.is_empty():
+						break
+					a.step(none)
+				a.shots.clear()
+				tries += 1
+				if h.hp == Config.HERETIC_HP:
+					missed.append("%s wall, %.0f px, %.0f up" % ["north" if north else "south", dist, lift])
+		a.heretics.clear()
+		var past: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, -60 if north else 40))
+		var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, past.pos - Vector2(0, 14), true, false, false)
+		a.player_attack(p, &"bow", f.aim)
+		var gone: Arena.Shot = a.shots.back()
+		check_eq(gone.aim, f.aim, "one behind the wall: the shot goes where he aimed")
+		a.shots.clear()
+	check(missed.is_empty(), "%d shots at a heretic along a wall: every one hits (missed %s)" % [tries, missed])
+	check(Combat.in_arc(Vector2(100, 100), Vector2.RIGHT, Vector2(99.6, 100.4), 24.0, 90.0), "a foe on the very spot is in every swing's arc")
+	check(not Combat.in_arc(Vector2(100, 100), Vector2.RIGHT, Vector2(98, 100), 24.0, 90.0), "one 2 px behind is not")
 
 
 ## M4-fix: a line of walls that touch only at their corners (x + y == 20) stops every shot crossing it:
