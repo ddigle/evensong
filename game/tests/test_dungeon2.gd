@@ -249,6 +249,22 @@ func _check_hound() -> void:
 	K.ticks(a, ps, 20)
 	check_eq(hp - p.vitals.hp, h.num_i("damage"), "the lunge bites once")
 	check(h.state != HereticSim.State.ATTACK and h.cooldown > 0, "then it waits")
+	# At its side of a player who stands still it stands too, looking at them (from many starts: some stopped a part of a step off).
+	var turns: int = 0
+	for i: int in 24:
+		var a4: Arena = K.kind_arena(d)
+		var h4: HereticSim = a4.spawn_heretic(C.feet(Vector2i(12, 10)) + Vector2(i * 0.17, i * 0.11), HereticSim.HOUND)
+		var still: Array[Player] = [player(d, "paladin", h4.pos + Vector2(20, 14))]
+		h4.cooldown = 1000
+		K.ticks(a4, still, 120)
+		for t: int in 20:
+			var was: Vector2 = h4.pos
+			K.ticks(a4, still, 1)
+			turns += 1 if h4.pos != was else 0
+	check_eq(turns, 0, "beside a still player no hound steps to and fro")
+	# The firebomb's ring is where its fire hurts: a true circle.
+	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
+		check(absf(dot.distance_to(Vector2(50, 60)) - 20.0) < 0.01, "the ring's dot %s is on the fire's edge" % dot)
 	# stepped aside, it misses; a wall only stops it
 	var a2: Arena = K.kind_arena(d)
 	var h2: HereticSim = a2.spawn_heretic(C.feet(Vector2i(12, 10)), HereticSim.HOUND)
