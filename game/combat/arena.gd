@@ -79,6 +79,8 @@ class Shot:
 	var speed: float = 0.0
 	var left: int = 0
 	var damage: int = 0
+	## A bow's own shot: its damage without the zeal, what a rare creature takes (0 = `damage`: a skill's).
+	var plain: int = 0
 	## The shooter (node instance id; friendly fire off: it never hits a player).
 	var owner_id: int = 0
 	var done: bool = false
@@ -1754,6 +1756,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	var dmg: int = a.damage if damage < 0 else damage  # M7a: offline Main passes a tier-1 weapon's (Gear.attack_damage)
 	if a.kind == Combat.Kind.ARROW:
 		dmg = Collection.arrow_damage(dmg, p)  # M11b: the archer's collection benefit
+	var plain: int = dmg
 	dmg = Prayer.zeal_damage(dmg, p)  # M10a: the prayer's zeal on every hit it lands (README "M10a 열정이 세는 피해")
 	var dir: Vector2 = Combat.aim_vector(aim)
 	count("player_attacks")
@@ -1779,7 +1782,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.SHRINE),
 			p.action_cell))  # 2-3
 		return edits
-	_let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot).element = element
+	# loop 12-24: the rare kinds' HP is fitted to the bows' own damage (Config.CAPTURE_HP_PCT): a point of zeal more and no arrow would land
+	# in the part the snare takes.
+	var s: Shot = _let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot)
+	s.element = element
+	s.plain = plain
 	return edits
 
 
@@ -2451,7 +2458,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			return edits
 		var cr: CreatureSim = creature_at(s.pos)  # M11a
 		if cr != null:
-			hit_creature(cr, Element.blow(s.damage, s.element, Element.foe_of(cr)), s.owner_id)
+			hit_creature(cr, Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr)), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 			_stop(s, "creature")
