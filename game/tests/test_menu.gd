@@ -363,8 +363,12 @@ func _check_title_and_start() -> void:
 	_press_delete(t._world_list)
 	check(FileAccess.file_exists(w0) and t._world_list_error.visible, "held: the world stays, with the reason (%s)" % t._world_list_error.text)
 	SaveWorldTest._remove_dir(w0 + SaveStore.BAK_EXT)
+	await await_frames(1)
+	(t._world_list.get_child(0).get_child(1) as Button).grab_focus()  # the keyboard's way there
 	_press_delete(t._world_list)
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
+	await await_frames(1)
+	check(t.get_viewport().gui_get_focus_owner() != null, "and the keyboard is on a button of the list still")
 	check_eq(CharacterSave.load_from(t.store.character_path("안나")).character.hair, 3, "and its character is the last save's")
 	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
 	SaveWorldTest._write(t.store.character_path("하나"), CharacterSave.encode(saved.character))
