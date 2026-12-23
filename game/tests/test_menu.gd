@@ -490,6 +490,12 @@ func _check_addresses() -> void:
 		{"friendly": "Tailscale", "addresses": ["fd7a::1", "100.64.0.1"]}, {"friendly": "Other", "addresses": ["100.128.0.1"]}]
 	check_eq(RoomAddress.rank(rows), [["100.64.0.1", RoomAddress.TAILSCALE], ["192.168.0.1", RoomAddress.LAN]] as Array[Array], "useful addresses, best first")
 	check(RoomAddress.rank([] as Array[Dictionary]).is_empty(), "no network: none")
+	# A machine with no such address (loop 12-23: net_menu failed in a network namespace with only loopback): the port is still said.
+	var box: AddressBox = add_node(AddressBox.new()) as AddressBox
+	for some: Array[Array] in [[] as Array[Array], RoomAddress.rank(rows)] as Array[Array]:
+		box.fill(some, 25003)
+		check(box._port.text.contains("포트 25003 (UDP)") and box._port.text.contains("Tailscale을 켜세요") == some.is_empty(),
+			"the port is told with %d address(es): %s" % [some.size(), box._port.text])
 	var path: String = GameSettings.file_for(_dir)
 	var s: GameSettings = GameSettings.load_from(path)
 	check(s.addresses.is_empty(), "no address yet")
