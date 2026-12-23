@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## R89 (docs/loop.md B): the basic enchant (items/element.gd). The item and recipe tables and what they leave room for; the crystals (by the seed
 ## and the tile, enough of them in a generated dungeon, one from every elite); an enchant changes the piece where it is (in the bag, in hand, on
 ## the body), keeps its wear, takes the crystals only, and another element takes its place; damage, defence, wear, repair and price stay the plain
-## item's; each element's own part of a blow and of a hit, never a skill's, gone with the break; the magic circle put down, used and saved; the
+## item's; each element's own part of a blow and of a hit, never a skill's, gone with the break; the magic circle put down and used; both through the save files; the
 ## same through a host's CRAFT request.
 
 const PM := preload("res://tests/test_prayer_main.gd")
@@ -18,6 +18,8 @@ func run() -> Array[String]:
 	_check_blows()
 	_check_guard()
 	_check_texts()
+	_check_broken()
+	_check_saved()
 	_check_session()
 	await _check_main()
 	return failures
@@ -81,7 +83,13 @@ func _check_crystals() -> void:
 		n += from_ore[k]
 	note("dungeon seed 1: %d ore tiles, %d crystals in them (%s), %d in the rock" % [ore, n, from_ore, from_rock])
 	check(from_ore.size() == 3 and n >= Config.ELEMENT_CRYSTALS * 2, "its ore has all three elements")
-	check_eq(Element.crystal_in(d, Vector2i(7, 9), true), Element.crystal_in(d, Vector2i(7, 9), true), "the same tile, the same crystal")
+	var again: WorldData = DungeonGen.generate(1)
+	again.map_id = d.map_id
+	var same: bool = true
+	for i: int in d.size.x * d.size.y:
+		var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+		same = same and Element.crystal_in(d, c, true) == Element.crystal_in(again, c, true)
+	check(same, "the same world again: the same crystals in the same tiles")
 	# A strike gives it with the ore; a full bag drops it on the tile.
 	var at: Vector2i = Walls.NO_CELL
 	for y2: int in range(1, 200):
@@ -107,10 +115,16 @@ func _check_crystals() -> void:
 			if not r.broken.is_empty():
 				break
 		check(inv.count_of(&"ore_copper") == 1 and inv.count_of(want) == 1, "the ore and its crystal: %s" % want)
-	var three: Dictionary[StringName, bool] = {}
-	for serial: int in 3:
-		three[Element.elite_crystal(serial)] = true
-	check_eq(three.size(), 3, "elites leave each in turn")
+	# An elite's kill takes a serial a row: however many rows, the elements come mixed.
+	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS]:
+		var of_them: Dictionary[StringName, int] = {}
+		for kill: int in 30:
+			var left: StringName = Element.elite_crystal(100 + kill * rows.size())
+			of_them[left] = of_them.get(left, 0) + 1
+		var even: bool = of_them.size() == 3
+		for left: StringName in of_them:
+			even = even and of_them[left] >= 4
+		check(even, "elites of %d rows leave all three: %s" % [rows.size(), of_them])
 	for rows: Array in [Config.HERETIC_ELITE_DROPS, Config.CORRUPTED_ELITE_DROPS]:
 		check(rows.any(func(row: Array) -> bool: return row[0] == Config.ANY_CRYSTAL), "every elite leaves one: a world with no ore left has them too")
 
@@ -284,8 +298,43 @@ func _ask(host: SessionHost, m: NetMember, op: NetProtocol.Op, n: int, cell: Vec
 	host.run_frame(m, f)
 
 
+## A broken piece takes no element (nothing would work on it); a whole one beside it does. What the bag's change sounds like.
+func _check_broken() -> void:
+	var inv: Inventory = bag({SwordT1: 1, &"crystal_fire": 4})
+	var r: Crafting.Recipe = recipe(SwordT1, Element.FIRE)
+	inv.stack_at(0).durability = 0
+	inv.select(0)
+	check_eq(Crafting.refusal(r, "miner", inv), Crafting.WHY_BROKEN_PIECE, "a broken sword in hand: refused")
+	check(not Crafting.craft(r, "miner", inv).ok() and inv.count_of(&"crystal_fire") == 4, "the crystals stay")
+	inv.add(Element.variant(SwordT1, Element.ICE), 1)
+	check(Crafting.craft(r, "miner", inv).ok() and inv.stack_at(0).id == SwordT1 and inv.count_of(&"sword_t1_fire") == 1, "the whole one is taken instead")
+	var fire: Dictionary[StringName, int] = {&"sword_t1_fire": 1, &"crystal_ice": 2}
+	check_eq(Sfx.bag_event(fire, {SwordT1: 1, &"crystal_ice": 2}, &""), &"", "an element gone with the break: nothing was picked up")
+	check_eq(Sfx.bag_event(fire, {&"sword_t1_ice": 1}, Crafting.CIRCLE), Sfx.CRAFT_EVENTS[Crafting.CIRCLE], "an enchant is heard as one")
+
+
+## Both files keep it: a character's elements with their wear, a world's circle.
+func _check_saved() -> void:
+	var inv: Inventory = bag({&"sword_t1_fire": 1})
+	inv.stack_at(0).durability = 11
+	inv.armor = ItemStack.new(&"armor_t2_ice", 1, 0, 7)
+	var read: CharacterSave.Result = CharacterSave.read(CharacterSave.encode(CharacterSave.from_inventory("e", "miner", inv)))
+	if check(read.ok(), "the character file opens"):
+		var back: Inventory = Inventory.new()
+		read.character.to_inventory(back)
+		check(back.stack_at(0).id == &"sword_t1_fire" and back.stack_at(0).durability == 11, "the sword's fire and wear")
+		check(back.armor.id == &"armor_t2_ice" and back.armor.durability == 7, "the armour's ice and wear")
+	var d: WorldData = _room()
+	d.map_id = Config.MAP_DUNGEON
+	EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(4, 5), WorldData.PLACEABLE_CIRCLE))
+	var saved: WorldSave.Saved = WorldSave.Saved.new()
+	saved.world_seed = d.world_seed
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_DUNGEON, saved), "", "the world file's map opens")
+	check_eq(saved.maps[Config.MAP_DUNGEON].get_value(WorldData.Layer.PLACEABLE, Vector2i(4, 5)), WorldData.PLACEABLE_CIRCLE, "with its circle")
+
+
 ## main.tscn alone: the circle is made and put down, its panel opens on it, a click enchants; a blow of the sword then lands harder on a heretic,
-## a skill's does not; the crossbow's bolt on an ice armour; a save and back.
+## a skill's does not; the crossbow's bolt on an ice armour.
 func _check_main() -> void:
 	var main: Main = add_node((load("res://scenes/main.tscn") as PackedScene).instantiate()) as Main
 	await await_frames(2)

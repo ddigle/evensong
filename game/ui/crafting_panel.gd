@@ -310,10 +310,12 @@ func _draw() -> void:
 		if not in_view(i):
 			continue
 		var r: Crafting.Recipe = recipes[i]
+		var made: StringName = r.output
 		if r.is_repair():
 			# M7a: the worn item (its bar as it is) and the material -> the item at full durability.
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
-			_slot(input_slot(i, 0), r.repair, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
+			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
+			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
 			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
@@ -321,7 +323,7 @@ func _draw() -> void:
 				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
 				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade, piece.durability if piece != null else -1)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
-		_slot(output_slot(i), r.output, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
+		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)

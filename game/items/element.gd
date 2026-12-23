@@ -99,6 +99,7 @@ static func crystal_in(data: WorldData, c: Vector2i, ore: bool) -> StringName:
 	return CRYSTALS[(roll / 1000) % CRYSTALS.size()]
 
 
-## The crystal an elite's kill leaves, by the serial of the drop it is.
+## The crystal an elite's kill leaves, by the serial of the drop it is (mixed: a kill takes as many serials as its rows, so counting them off
+## would give the elites of three rows one element for ever).
 static func elite_crystal(serial: int) -> StringName:
-	return CRYSTALS[posmod(serial, CRYSTALS.size())]
+	return CRYSTALS[absi(hash(Vector2i(serial, CRYSTALS.size()))) % CRYSTALS.size()]

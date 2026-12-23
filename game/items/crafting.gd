@@ -83,6 +83,7 @@ const WHY_NO_ROOM: String = "no room"
 const WHY_BAD_RECIPE: String = "no such recipe"
 ## M7a: a repair recipe with no worn item of its kind.
 const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
+const WHY_BROKEN_PIECE: String = "broken: repair it first"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
@@ -593,6 +594,8 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 			return WHY_MISSING
 	if r.is_repair():
 		return "" if Gear.most_worn(inv, r.repair) != null else WHY_NOTHING_TO_REPAIR
+	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()).broken():
+		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():
 		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)

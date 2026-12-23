@@ -66,6 +66,7 @@ static func stick(right: bool, v: Vector2) -> void:
 static func mouse() -> void:
 	var e: InputEventMouseMotion = InputEventMouseMotion.new()
 	e.relative = Vector2(9, 0)
+	e.screen_relative = Vector2(9, 0)
 	Input.parse_input_event(e)
 	Input.flush_buffered_events()
 
@@ -196,6 +197,17 @@ func _check_main() -> void:
 	check_eq((p.mouse_world() - p.sim_position).normalized(), Vector2(0, -1), "let go: the aim stays")
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
+	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.
+	Pad._aim = Vector2.ZERO
+	for way: Array in [[RigData.Dir.EAST, Vector2i(1, 0)], [RigData.Dir.WEST, Vector2i(-1, 0)], [RigData.Dir.NORTH, Vector2i(0, -1)], [RigData.Dir.SOUTH, Vector2i(0, 1)]]:
+		p.facing = way[0]
+		var ahead: Vector2i = way[1]
+		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + ahead, "armed, at rest: the tile ahead (%s)" % ahead)
+	for i: int in 8:
+		var to: Vector2i = Aim.SECTOR_OFFSETS[i]
+		stick(true, Vector2(to).normalized() * (Pad.STICK_DEAD + 0.02))
+		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + to, "armed, barely out: the tile that way (%s)" % to)
+		check_eq(Aim.sector(p.mouse_world() - Combat.aim_origin(p.sim_position)), i, "and the blow (%s)" % to)
 	stick(true, Vector2(1.0, 0.0))
 	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")
 	stick(true, Vector2.ZERO)
@@ -390,6 +402,26 @@ func _check_settings_panel() -> void:
 	panel._pick(&"dash")
 	tap(JOY_BUTTON_START)
 	check_eq(panel._rows[&"dash"].text, "RT", "Start: as it was")
+	# In a running game Pad turns Start into ui_cancel first.
+	panel._pick(&"dash")
+	var cancel: InputEventAction = InputEventAction.new()
+	cancel.action = &"ui_cancel"
+	cancel.pressed = true
+	Input.parse_input_event(cancel)
+	Input.flush_buffered_events()
+	check(panel._waiting.is_empty() and panel.is_visible_in_tree(), "there too: as it was, and the settings stay open")
+	# The texts follow a new button at once; a key in the middle of a diagonal walk does not lose an axis.
+	var line: String = Pad.words("빈 땅을 클릭해 놓기")
+	s.bind_pad(&"use_item", "b:9")
+	s.apply()
+	check(line != Pad.words("빈 땅을 클릭해 놓기") and Pad.words("빈 땅을 클릭해 놓기").contains("LB"), "the new button in the texts")
+	s.bind_pad(&"use_item", "b:1")
+	s.apply()
+	stick(false, Vector2(0.7, 0.7))
+	mouse()
+	axis(JOY_AXIS_LEFT_X, 0.72)
+	check_eq(Pad.move_dir(), Vector2i(1, 1), "back on the stick: still diagonal")
+	stick(false, Vector2.ZERO)
 	panel._toggle_list()
 	check(panel._rows[&"dash"].text == "Space" and not panel._rows[&"move_up"].disabled, "the other list: the keys as before")
 	check(not panel._list.text.is_empty() and FileAccess.get_file_as_string(path).contains("[pad]"), "kept in the settings file")

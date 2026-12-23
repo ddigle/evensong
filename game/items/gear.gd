@@ -203,14 +203,20 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	return best
 
 
-## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first.
+## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
+## a broken one only when there is no other (Crafting.refusal then says why not).
 static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
 	var all: Array[ItemStack] = [inv.stack_at(inv.selected), inv.armor]
 	all.append_array(inv.slots)
+	var broken_one: ItemStack = null
 	for s: ItemStack in all:
-		if s != null and ids.has(s.id):
+		if s == null or not ids.has(s.id):
+			continue
+		if not s.broken():
 			return s
-	return null
+		if broken_one == null:
+			broken_one = s
+	return broken_one
 
 
 ## One line for logs: "<item> <left>/<full>".

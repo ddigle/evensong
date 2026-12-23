@@ -164,7 +164,7 @@ func _changed() -> void:
 
 func _pick(action: StringName) -> void:
 	_waiting = action
-	_note.text = "게임패드의 새 버튼을 누르세요 (Start: 그대로)" if pad_list else "새 키나 마우스 버튼을 누르세요 (Esc: 그대로)"
+	_note.text = "게임패드의 새 버튼을 누르세요 (Start: 그대로)" if pad_list else ("새 키나 마우스 버튼을 누르세요 (%s: 그대로)" % ("Esc·Start" if Pad.on else "Esc"))
 	_refresh()
 
 
@@ -194,6 +194,10 @@ func _input(event: InputEvent) -> void:
 		if event.is_action_pressed(&"ui_cancel"):
 			get_viewport().set_input_as_handled()
 			_close()
+		return
+	if event is InputEventAction and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()  # Start in a running game: Pad has turned it into this
+		_cancel_pick()
 		return
 	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
 		_take_joy(event)
