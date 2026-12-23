@@ -273,6 +273,8 @@ func _check_cave_decor() -> void:
 				var i: int = DecorView.pick_cave(m, c)
 				if i < 0:
 					continue
+				if DecorView.cave_spots(m.size)[y * m.size.x + x] == 0:
+					off.append("floor %d: %s shows a picture update_cell would leave out" % [seed, c])
 				seen[i] = true
 				var grave: bool = i >= DecorView.CAVE_GRAVE
 				var room: Rect2 = Rect2(c.x * 16, (c.y - (1 if grave else 0)) * 16, 16, 32 if grave else 16)
