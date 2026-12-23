@@ -32,7 +32,9 @@ const GOLDEN_DUNGEON1_FIGHT: String = "e1c49e0270e70455e7b3bb1f31f0522c/6/6"
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
 ## same with that one change turned back, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "a76b416db796722c37fda0bb7b264ccd/8/9"
+## loop 12-24: a hound whose side is in a wall comes straight in; was a76b416db796722c37fda0bb7b264ccd (the same with that one change turned
+## back, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "5e16ea0525830240c0431cca0685ad2b/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

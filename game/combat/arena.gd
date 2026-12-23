@@ -2968,7 +2968,9 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			var side: Vector2 = t.sim_position + Vector2(h.num("flank_px"), 0.0).rotated(TAU * posmod(h.id, 3) / 3.0)
 			# Within a step of its place it is there: a step (1.33 px) is wider than the axis dead zone, it would go past and back every tick.
 			var there: bool = h.pos.distance_to(side) <= heretic_speed(h) * Config.NET_TICK
-			if (there or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
+			# In a corridor its side is often in the wall: straight in then, or it would line up beside the opening and stay out.
+			var open: bool = Movement.can_stand(data, side) and Combat.line_clear(data, Combat.body_point(t.sim_position), Combat.body_point(side))
+			if (there or not open or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
 				_move_toward(h, t.sim_position)
 			if not h.walking:
 				h.facing = RigData.facing_toward(h.pos, t.sim_position)
