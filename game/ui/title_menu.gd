@@ -614,12 +614,14 @@ func _delete_character(save_name: String) -> void:
 	var gone: bool = _remove(store.character_path(save_name))
 	_fill_characters()
 	_say(_char_list_error, "" if gone else NOT_DELETED)
+	_focus_first.call_deferred(_screens[screen])  # the button that had it is gone with its row
 
 
 func _delete_world(save_name: String) -> void:
 	var gone: bool = _remove(store.world_path(save_name))
 	_fill_worlds()
 	_say(_world_list_error, "" if gone else NOT_DELETED)
+	_focus_first.call_deferred(_screens[screen])
 
 
 ## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays
