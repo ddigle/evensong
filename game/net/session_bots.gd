@@ -72,7 +72,7 @@ func local_action() -> NetBot.Action:
 		if a.demolish and a.op == null and (p == null or not p.ui_locked):
 			a.op = Main.request(NetProtocol.Op.DEMOLISH)  # M7c: right-click (the frame aims it at the target tile)
 	else:
-		a.dir = Player.read_input()
+		a.dir = Player.read_input(p != null and p.prayer_role == Prayer.Role.PRAYING)
 		a.mouse = feet
 		if p != null and p.controls:
 			a.mouse = p.mouse_world()

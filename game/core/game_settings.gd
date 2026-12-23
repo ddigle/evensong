@@ -47,6 +47,8 @@ var fable_art: bool = FABLE_DEFAULT
 var addresses: PackedStringArray = []
 ## action -> its picked event (only the ones changed from the project's).
 var keys: Dictionary[StringName, InputEvent] = {}
+## action -> its picked controller button (Pad.BUTTONS), only the ones changed from Pad.DEFAULTS (R89).
+var pad: Dictionary[StringName, String] = {}
 var path: String = ""
 
 ## The project's first event of each action, taken before any change (default_event).
@@ -85,6 +87,9 @@ static func load_from(p: String) -> GameSettings:
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
 		if ev != null:
 			s.keys[action] = ev
+		var code: String = Pad.known(str(cfg.get_value("pad", String(action), "")))
+		if not code.is_empty() and code != Pad.START and Pad.DEFAULTS.has(action):
+			s.bind_pad(action, code)
 	s._part_clashes()
 	return s
 
@@ -148,6 +153,8 @@ func save() -> bool:
 		cfg.set_value("together", "addresses", addresses)
 	for action: StringName in keys:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
+	for action: StringName in pad:
+		cfg.set_value("pad", String(action), pad[action])
 	return cfg.save(path) == OK
 
 
@@ -161,6 +168,7 @@ func apply() -> void:
 		ArtStyle.fable = fable_art or ArtStyle.forced
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
+	Pad.binds = pad_binds()
 	var picked: Array[InputEvent] = []
 	for row: Array in ACTIONS:
 		var a: StringName = row[0]
@@ -193,6 +201,35 @@ func bind(action: StringName, ev: InputEvent) -> StringName:
 
 func reset_keys() -> void:
 	keys.clear()
+	pad.clear()
+
+
+## Every action's controller button as it is now.
+func pad_binds() -> Dictionary[StringName, String]:
+	var out: Dictionary[StringName, String] = Pad.DEFAULTS.duplicate()
+	for action: StringName in pad:
+		out[action] = pad[action]
+	return out
+
+
+## bind() for the controller: gives `action` button `code`; the action that had it gets `action`'s old one. Returns that one ("" = none).
+func bind_pad(action: StringName, code: String) -> StringName:
+	var now: Dictionary[StringName, String] = pad_binds()
+	var old: String = now[action]
+	var swapped: StringName = &""
+	for other: StringName in now:
+		if other != action and now[other] == code:
+			_put_pad(other, old)
+			swapped = other
+	_put_pad(action, code)
+	return swapped
+
+
+func _put_pad(action: StringName, code: String) -> void:
+	if Pad.DEFAULTS[action] == code:
+		pad.erase(action)
+	else:
+		pad[action] = code
 
 
 func _put(action: StringName, ev: InputEvent) -> void:
@@ -298,6 +335,8 @@ static func label(ev: InputEvent) -> String:
 
 ## The label of the event `action` has in the running game (its first one): the prompts follow a changed key.
 static func action_label(action: StringName) -> String:
+	if Pad.on:
+		return Pad.label_of(action)
 	if not InputMap.has_action(action):
 		return "?"
 	var evs: Array[InputEvent] = InputMap.action_get_events(action)
