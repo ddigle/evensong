@@ -176,6 +176,9 @@ func _check_bag_words() -> void:
 	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(40, 30)), NamesKo.bag_dropped(6, 10), "10 tiles north")
 	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(48, 48)), NamesKo.bag_dropped(1, 11), "south-east")
 	check_eq(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(40, 40)), NamesKo.bag_dropped(0, 0), "under the feet: right there")
+	# The interact key may be a mouse button: its name takes the right particle.
+	for row: Array in [["F", "F로"], ["E", "E로"], ["우클릭", "우클릭으로"], ["휠", "휠로"], ["십자왼", "십자왼으로"]]:
+		check_eq(NamesKo.with_key(str(row[0])), str(row[1]), "the particle after %s" % row[0])
 	check(Main.bag_words(feet, Config.MAP_SURFACE, Vector2i(6, 40)).contains("서쪽 34칸"), "the words: %s" % Main.bag_words(feet, 0, Vector2i(6, 40)))
 	check(Main.bag_words(feet, Config.MAP_DUNGEON, Vector2i(6, 40)).contains(NamesKo.BAG_MAPS[Config.MAP_DUNGEON]),
 		"on the dungeon: the map, not a way across maps")

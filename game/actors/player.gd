@@ -152,6 +152,9 @@ var test_aim: Variant = null
 ## every other player holds its inventory's selected stack (held_id()).
 var held_from_state: bool = false
 var state_held: StringName = &""
+## What another machine's player had in hand when its action began (view only: a cleric's drink is no spell; the last potion leaves the hand
+## before the drink ends).
+var _shown_item: StringName = &""
 ## The body action playing (RigData action anim) or -1, ticks since it started, its item and target.
 var action_anim: int = -1
 var action_tick: int = 0
@@ -1045,6 +1048,8 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	sim_position = pos
 	facing = p_facing
 	walking = p_walking
+	if p_action != action_anim or p_action_tick < action_tick:
+		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
 	vitals = p_vitals.copy() if p_vitals != null else Vitals.new()
@@ -1121,7 +1126,7 @@ func _sync_view() -> void:
 	elif action_anim >= 0:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
 		_held_frame = f
-		character.hands_lit = not Potions.is_drink(action_item)
+		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		character.show_action(action_anim, f)
 	elif channel_tick > 0:
 		character.hands_lit = true
