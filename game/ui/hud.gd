@@ -801,7 +801,7 @@ func card_now() -> InfoCard.Content:
 		var c2: InfoCard.Content = InfoCard.of_stack(stack)
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.GOLD)
-		elif slot == inventory.selected and not stack.worn():  # worn gear never goes down (WorldItems.WHY_WORN)
+		elif slot == inventory.selected and not stack.worn() and not Pad.on:  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
@@ -1507,6 +1507,180 @@ func _input(event: InputEvent) -> void:
 	if mine and (mb.button_index == MOUSE_BUTTON_LEFT or mb.is_action(&"use_item")):
 		player.take_use()
 	get_viewport().set_input_as_handled()
+
+
+# --- R89: the controller in an open window (core/pad.gd) ---------------------------------------------------
+
+## The place the controller stands on (view px, NOWHERE: none), framed by _pad_frame; hover_point follows it, so the cards show as under a mouse.
+var pad_at: Vector2 = NOWHERE
+var _pad_frame: PadFrame = null
+
+
+## The gold frame round the place the controller stands on, over every window.
+class PadFrame:
+	extends Control
+	var at: Rect2i = Rect2i()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		visible = false
+
+	func put(r: Rect2i) -> void:
+		visible = r.has_area()
+		if at != r:
+			at = r
+			queue_redraw()
+
+	func _draw() -> void:
+		draw_rect(Rect2(at.grow(1)).grow(-0.5), SELECT, false, 1.0)
+		draw_rect(Rect2(at.grow(2)).grow(-0.5), FRAME_DARK, false, 1.0)
+
+
+## What a click can land on in the windows open now, each as its rect (view px).
+func pad_targets() -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	var view: Vector2i = view_size()
+	if collection.is_open():
+		for i: int in Collection.total():
+			out.append(CollectionPanel.cell_rect(i, view))
+		return out
+	if crafting.is_open():
+		for i: int in crafting.recipes.size():
+			if crafting.in_view(i):
+				out.append(crafting.row_rect(i))
+	elif chest.is_open() and chest.chest != null:
+		for i: int in chest.chest.slots.size():
+			out.append(Rect2i(chest.slot_origin(i), Vector2i(SLOT, SLOT)))
+	elif shop.is_open():
+		for i: int in shop.entries():
+			out.append(shop.entry_rect(i))
+	if open and inventory != null:
+		for i: int in inventory.size():
+			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+	return out
+
+
+## The controller holds an open window: it stands on what it stood on, or (a window just opened, a list that changed) on the window's own first
+## place: the selected recipe, offer or entry, else the slot in hand.
+func pad_enter() -> void:
+	var all: Array[Rect2i] = pad_targets()
+	var here: Rect2i = _target_at(all, pad_at)
+	if not here.has_area() and not all.is_empty():
+		here = all[0]
+		if collection.is_open():
+			here = all[clampi(collection.selected, 0, all.size() - 1)]
+		elif crafting.is_open():
+			here = all[clampi(crafting.selected - crafting.first, 0, all.size() - 1)]
+		elif not chest.is_open() and not shop.is_open() and inventory != null:
+			here = all[clampi(inventory.selected, 0, all.size() - 1)]
+		_pad_stand(here)
+	if _pad_frame == null:
+		_pad_frame = PadFrame.new()
+		add_child(_pad_frame)
+	_pad_frame.put(here)
+
+
+func pad_leave() -> void:
+	if pad_at == NOWHERE:
+		return
+	pad_at = NOWHERE
+	hover_at(NOWHERE)
+	if _pad_frame != null:
+		_pad_frame.put(Rect2i())
+
+
+## To the nearest place in direction `d` (4 ways); past the list's end a crafting list turns on.
+func pad_step(d: Vector2i) -> void:
+	var all: Array[Rect2i] = pad_targets()
+	var from: Rect2i = _target_at(all, pad_at)
+	if not from.has_area():
+		return
+	if crafting.is_open() and d.x == 0 and crafting.row_at(pad_at) >= 0:
+		var to: int = crafting.selected + d.y
+		if to >= 0 and to < crafting.recipes.size():
+			crafting.move_selection(d.y)
+			_pad_stand(crafting.row_rect(crafting.selected))
+			return
+	var next: Rect2i = nearest(all, from, d)
+	if next.has_area():
+		_pad_stand(next)
+
+
+## The rect of `all` nearest to `from` going `d`: the one ahead with the least way, a way aside counting double (none: an empty rect).
+static func nearest(all: Array[Rect2i], from: Rect2i, d: Vector2i) -> Rect2i:
+	var best: Rect2i = Rect2i()
+	var least: float = INF
+	var c: Vector2 = Rect2(from).get_center()
+	for r: Rect2i in all:
+		var v: Vector2 = Rect2(r).get_center() - c
+		var ahead: float = v.dot(Vector2(d))
+		var aside: float = absf(v.dot(Vector2(d.y, d.x)))
+		# A wide entry holds the slots over and under it: what overlaps `from` across the way is straight ahead.
+		var gap: float = maxf(aside - (r.size.x if d.x == 0 else r.size.y) / 2.0, 0.0)
+		if ahead <= 1.0 or r == from or (d.y == 0 and aside > ahead + 1.0):
+			continue
+		var cost: float = ahead + 2.0 * gap + aside * 0.01
+		if cost < least:
+			least = cost
+			best = r
+	return best
+
+
+static func _target_at(all: Array[Rect2i], point: Vector2) -> Rect2i:
+	for r: Rect2i in all:
+		if Rect2(r).has_point(point):
+			return r
+	return Rect2i()
+
+
+func _pad_stand(r: Rect2i) -> void:
+	pad_at = Rect2(r).get_center()
+	hover_at(pad_at)
+	if crafting.is_open() and crafting.row_at(pad_at) >= 0:
+		crafting.selected = crafting.row_at(pad_at)
+		crafting.queue_redraw()
+	elif shop.is_open() and shop.entry_at(pad_at) >= 0:
+		shop.selected = shop.entry_at(pad_at)
+		shop.queue_redraw()
+	elif collection.is_open() and collection.entry_at(pad_at) >= 0:
+		collection.selected = collection.entry_at(pad_at)
+		collection.queue_redraw()
+	# _refresh_card takes the pointer off a slot when a selection moved by the keys: this one moved with it
+	_selected_seen = Vector2i(crafting.selected, shop.selected)
+
+
+## A click there (`shift`: Shift+click), as the windows take the mouse's.
+func pad_click(shift: bool) -> void:
+	if pad_at == NOWHERE or collection.is_open():
+		return
+	if crafting.is_open() and crafting.click_at(pad_at) >= 0:
+		return
+	if open and inventory != null \
+			and Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(pad_at):
+		armor_clicked.emit()  # whatever window is open beside the bag, as the mouse's click
+		return
+	if chest.is_open():
+		chest.click_at(pad_at, shift)
+		return
+	if shop.is_open():
+		shop.click_at(pad_at, shift)
+		return
+	if not open or inventory == null:
+		return
+	if slot_at(pad_at) >= 0:
+		slot_clicked.emit(slot_at(pad_at))
+
+
+## The controller came to hand or was put down: every text is laid out again (Pad.words, GameSettings.action_label).
+func relabel() -> void:
+	if Pad.on and pad_at == NOWHERE:
+		hover_at(NOWHERE)  # what lay under the mouse
+	_shown = ""
+	_redraw_soon()
+	card.queue_redraw()
+	for c: CanvasItem in [crafting, chest, shop, collection] as Array[CanvasItem]:
+		c.queue_redraw()
 
 
 func _draw_slot(o: Vector2i, stack: ItemStack, selected: bool) -> void:

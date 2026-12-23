@@ -123,7 +123,9 @@ func _step(delta: float) -> void:
 			_glance_age = -1.0
 	var want: Vector2 = Vector2.ZERO
 	var p: Player = target as Player if target != null and is_instance_valid(target) else null
-	if lead_on and not panel_open and p != null and p.mouse_used():
+	if lead_on and not panel_open and p != null and Pad.on:
+		want = lead_of(Pad.lean())
+	elif lead_on and not panel_open and p != null and p.mouse_used():
 		want = lead_of(get_global_mouse_position() - get_screen_center_position())
 	_lead = _lead.lerp(want, 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
 	trauma = maxf(trauma - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)

@@ -1,0 +1,474 @@
+class_name Pad
+extends Node
+## 게임패드 (R89, docs/loop.md B): a game controller plays the game through the same input actions as the keyboard and the mouse. Input and
+## screen only: nothing here is saved with a world, sent to a host or changes a rule.
+##
+## One node (Main and the start menu add one each) reads the raw controller events first (_input) and turns them into the actions of
+## GameSettings.ACTIONS (an InputEventAction per press and release: polled and event code both see it), by `binds` (the settings' own table,
+## GameSettings.pad). It takes the raw event away then, or Godot's own ui_* buttons (B = ui_cancel) would open the pause menu on a dash. A
+## trigger is a button here: pressed past PRESS, let go under RELEASE.
+##
+##   the world        left stick = walk (8 ways), right stick = aim (its tilt is how far a thrown or placed skill goes); with the right stick
+##                    at rest the aim is the last one, or straight ahead once the player walked on
+##   an open window   (the bag, a station, the chest, the shop, the collection) left stick or cross = the next place that takes a click
+##                    (Hud.pad_targets, a gold frame), A = click, X = Shift+click, B = close; the player stands still meanwhile, and a button
+##                    held as the window closes does nothing until it is let go
+##   menus of buttons (the start menu, the pause menu, the settings) Godot's own focus: cross or left stick, A, B
+##
+## `on`: the last input was the controller's: the prompts and cards name its buttons (GameSettings.action_label, words) and the mouse
+## pointer hides. A key or a mouse move turns it off.
+
+## [code, label]: the buttons a player may pick, "b:<JoyButton>" or a trigger "t:<JoyAxis>". Xbox names (PROVISIONAL: text only, no new art;
+## a PlayStation or Switch pad sends the same codes by place).
+const BUTTONS: Array[Array] = [
+	["b:0", "A"], ["b:1", "B"], ["b:2", "X"], ["b:3", "Y"], ["b:9", "LB"], ["b:10", "RB"], ["t:4", "LT"], ["t:5", "RT"],
+	["b:7", "L3"], ["b:8", "R3"], ["b:4", "View"], ["b:11", "십자위"], ["b:12", "십자밑"], ["b:13", "십자왼"], ["b:14", "십자오"],
+]
+## The walk's label.
+const STICK: String = "스틱"
+## Start, like Esc: the pause menu (never picked).
+const START: String = "b:6"
+## PROVISIONAL (not in the docs): the first layout. Moving and aiming are the sticks'.
+const DEFAULTS: Dictionary[StringName, String] = {
+	&"use_item": "t:5", &"demolish": "t:4", &"interact": "b:0", &"dash": "b:1", &"skill_1": "b:2", &"skill_2": "b:3", &"skill_3": "b:9",
+	&"skill_signature": "b:10", &"toggle_inventory": "b:4", &"craft_hand": "b:8", &"collection": "b:7", &"hotbar_prev": "b:13",
+	&"hotbar_next": "b:14", &"hotbar_swap": "b:11", &"drop": "b:12",
+}
+## PROVISIONAL: a stick counts past this share of its way; a trigger is pressed past PRESS and let go under RELEASE.
+const STICK_DEAD: float = 0.35
+const PRESS: float = 0.5
+const RELEASE: float = 0.3
+## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
+## at rest aims this far straight ahead).
+const AIM_FAR_PX: float = 112.0
+const AIM_NEAR_PX: float = 32.0
+## PROVISIONAL: the least with a weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
+## close by; with a potion or a snare in hand that would be his own figure.
+const AIM_ARMED_PX: float = 20.0
+## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
+const MOUSE_PX: float = 3.0
+## IMPL: the most texts `words` keeps.
+const SAID_MAX: int = 400
+## PROVISIONAL: in a window, a held direction goes on after REPEAT_FIRST_MS, then every REPEAT_MS.
+const REPEAT_FIRST_MS: int = 350
+const REPEAT_MS: int = 110
+
+## The last input came from a controller.
+static var on: bool = false
+## The controller of the last event, its sticks as they stand.
+static var device: int = 0
+static var left: Vector2 = Vector2.ZERO
+static var right: Vector2 = Vector2.ZERO
+## The sticks as last heard, also while the keyboard is in hand (an event tells of one axis alone).
+var _heard: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
+## action -> code (GameSettings.apply; the defaults without a settings file).
+static var binds: Dictionary[StringName, String] = DEFAULTS.duplicate()
+## The aim's offset from the player's feet with the stick out, kept until he walks (ZERO = straight ahead).
+static var _aim: Vector2 = Vector2.ZERO  # the way (length 1), zero = straight ahead
+static var _tilt: float = 0.0  # 0..1, from the least distance to AIM_FAR_PX
+## A window takes the controller now (every frame, _process), or a button pressed while it did is still down.
+static var _held_back: bool = false
+
+## The node that says what is open (Main; null in the start menu, whose windows are all Godot's).
+var main: Main = null
+var _down: Dictionary[String, bool] = {}
+## Codes pressed while a window was open: they do nothing in the world until let go.
+var _hushed: Dictionary[String, bool] = {}
+## Actions this node holds down.
+var _pressed: Dictionary[StringName, bool] = {}
+var _step_dir: Vector2i = Vector2i.ZERO
+var _step_at: int = 0
+var _was_window: bool = false
+var _was_on: bool = false
+## The left stick was held as a window opened (he walked up to it): no step in it until the stick is let go.
+var _stick_from_before: bool = false
+
+
+func _init(p_main: Main = null) -> void:
+	main = p_main
+	name = &"Pad"
+	process_mode = Node.PROCESS_MODE_ALWAYS
+
+
+func _ready() -> void:
+	Input.joy_connection_changed.connect(_on_connection)
+	# Godot 4.7 gives ui_accept and ui_cancel no controller button.
+	for row: Array in [[&"ui_accept", JOY_BUTTON_A], [&"ui_cancel", JOY_BUTTON_B]]:
+		var action: StringName = row[0]
+		var e: InputEventJoypadButton = InputEventJoypadButton.new()
+		e.button_index = row[1]
+		e.device = -1
+		if not InputMap.action_has_event(action, e):
+			InputMap.action_add_event(action, e)
+	_show_pointer()  # from the start menu into a game with the controller in hand
+
+
+func _exit_tree() -> void:
+	_let_go()
+	_held_back = false
+	left = Vector2.ZERO
+	right = Vector2.ZERO
+	_aim = Vector2.ZERO
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		# What is let go in another window is never heard here (project.godot: an unfocused game hears no controller).
+		_let_go()
+		_heard = [Vector2.ZERO, Vector2.ZERO]
+		left = Vector2.ZERO
+		right = Vector2.ZERO
+
+
+func _on_connection(id: int, connected: bool) -> void:
+	if id == device and not connected:
+		_let_go()
+		_heard = [Vector2.ZERO, Vector2.ZERO]
+		_use(false)
+
+
+# --- what the game asks ------------------------------------------------------------------------------------
+
+## The walk the left stick asks for, 8 ways (ZERO: at rest, or a window has the controller). `four`: the larger way alone (a prayer's answer
+## is one of four, and two keys at once are a wrong one).
+static func move_dir(four: bool = false) -> Vector2i:
+	if _held_back or not on:
+		return Vector2i.ZERO
+	return dir4(left) if four else dir8(left)
+
+
+## A stick as one of 8 directions (ZERO within STICK_DEAD).
+static func dir8(v: Vector2) -> Vector2i:
+	if v.length() < STICK_DEAD:
+		return Vector2i.ZERO
+	return Aim.SECTOR_OFFSETS[Aim.sector(v)]
+
+
+## Where player `p` points with the controller, in world px: from his feet, or with a weapon in hand from where its blow or shot is measured
+## (Combat.aim_origin), so it goes exactly the stick's way.
+static func aim_point(p: Player) -> Vector2:
+	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
+	return _aim_from(p) + (_aim * lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * near)
+
+
+static func _armed(p: Player) -> bool:
+	var held: ItemStack = p.inventory.selected_stack()
+	return held != null and Combat.attack_for(held.id) != null  # any class may hold a bow or a sword
+
+
+static func _aim_from(p: Player) -> Vector2:
+	return Combat.aim_origin(p.sim_position) if _armed(p) else p.sim_position
+
+
+## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
+## it is measured, so the tile is the stick's way too (14 px over the feet, a near point straight ahead would read as a diagonal).
+static func way_to(p: Player, mouse: Vector2) -> Vector2:
+	return mouse - (_aim_from(p) if points(p, mouse) else p.sim_position)
+
+
+## Whether `mouse` is the controller's own point for player `p`, not the mouse's: a way, not a tile somebody put the cursor on (Aim.mouse_sector).
+static func points(p: Player, mouse: Vector2) -> bool:
+	return on and p.test_aim == null and mouse == aim_point(p)
+
+
+## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
+static func lean() -> Vector2:
+	return _aim * lerpf(AIM_NEAR_PX, AIM_FAR_PX, _tilt) if aiming() else Vector2.ZERO
+
+
+static func dir4(v: Vector2) -> Vector2i:
+	if v.length() < STICK_DEAD:
+		return Vector2i.ZERO
+	return Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+
+
+## Whether the right stick aims now (the player then faces the aim, as with a moving mouse).
+static func aiming() -> bool:
+	return on and not _held_back and right.length() >= STICK_DEAD
+
+
+## Whether the world's controls are not the controller's now: a window is open, or a button pressed in one is still down.
+static func held_back() -> bool:
+	return on and _held_back
+
+
+## The label of the button of `action` ("" = none: the walk, which is the stick's).
+static func label_of(action: StringName) -> String:
+	var code: String = binds.get(action, "")
+	return label(code)
+
+
+static func label(code: String) -> String:
+	for row: Array in BUTTONS:
+		if row[0] == code:
+			return row[1]
+	return "?" if not code.is_empty() else STICK
+
+
+## The code of the button or trigger `event` is about ("" = another kind, a button no one may pick).
+static func code_of(event: InputEvent) -> String:
+	var b: InputEventJoypadButton = event as InputEventJoypadButton
+	if b != null:
+		return known("b:%d" % b.button_index)
+	var m: InputEventJoypadMotion = event as InputEventJoypadMotion
+	return known("t:%d" % m.axis) if m != null else ""
+
+
+## `code` when it is one of BUTTONS or START, else "" (a settings file edited by hand).
+static func known(code: String) -> String:
+	return code if code == START or BUTTONS.any(func(row: Array) -> bool: return row[0] == code) else ""
+
+
+# --- the words ---------------------------------------------------------------------------------------------
+
+## The texts that name the mouse or the keyboard, as they read with a controller in hand, tried in this order ({use} = the button of
+## use_item, {drop} = drop's). PROVISIONAL words (NamesKo style).
+const WORDS: Array[Array] = [
+	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
+	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use}를 누르면"], ["땅을 클릭해", "땅에 {use}로"], ["클릭해", "{use}로"], ["클릭으로", "{use}로"], ["클릭:", "A:"],
+	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
+	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1}로"], ["{f} 키로", "{f}로"],
+]
+static var _said: Dictionary[String, String] = {}
+## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
+## stay the mouse's). {by}: "J 키로", "우클릭으로".
+const USE_WORDS: Array[Array] = [
+	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭해 씁니다", "{by} 씁니다"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
+]
+static var _use_by: String = ""
+
+
+## `text` as it reads now: WORDS while the controller is in hand, else USE_WORDS when use_item has another key, else itself.
+static func words(text: String) -> String:
+	if text.is_empty() or not on and _use_by.is_empty():
+		return text
+	if not on:
+		if not text.contains("클릭") or text.contains(_use_by):
+			return text  # its words changed already (UiText.wrap, then each row in draw): "우클릭으로" holds "클릭으로"
+		for row: Array in USE_WORDS:
+			var was: String = row[0]
+			var now: String = row[1]
+			text = text.replace(was, now.format({"by": _use_by}))
+		return text
+	if _said.has(text):
+		return _said[text]
+	var keys: Dictionary = {"use": label_of(&"use_item"), "f": label_of(&"interact"), "drop": label_of(&"drop"), "skill_1": label_of(&"skill_1")}
+	var out: String = text
+	for row: Array in WORDS:
+		var from: String = row[0]
+		var to: String = row[1]
+		out = out.replace(from.format(keys), to.format(keys))
+	if _said.size() > SAID_MAX:
+		_said.clear()  # counted lines (돌 1/2 ...) would add up
+	_said[text] = out
+	return out
+
+
+# --- the controller ----------------------------------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_joy(event)
+	elif event is InputEventKey or event is InputEventMouseButton:
+		_use(false)
+	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).screen_relative.length() >= MOUSE_PX:
+		_use(false)  # a hand on the mouse (hiding the pointer sends a move of nothing)
+
+
+func _use(value: bool) -> void:
+	if on == value:
+		return
+	on = value
+	_said.clear()
+	_show_pointer()
+	if not on:
+		left = Vector2.ZERO
+		right = Vector2.ZERO
+		_aim = Vector2.ZERO
+		_let_go()
+	if main != null and main.hud != null:
+		main.hud.relabel()
+
+
+static func _show_pointer() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+
+
+## New buttons (GameSettings.apply): the texts name them from now on.
+## `use`: use_item's key or mouse button (null: the left button).
+static func bind(p_binds: Dictionary[StringName, String], use: InputEvent = null) -> void:
+	binds = p_binds
+	var m: InputEventMouseButton = use as InputEventMouseButton
+	if use == null or m != null and m.button_index == MOUSE_BUTTON_LEFT:
+		_use_by = ""
+	else:
+		var name: String = GameSettings.label(use) + ("" if m != null else " 키")
+		_use_by = name + ("으로" if name.ends_with("클릭") else "로")
+	_said.clear()
+
+
+func _joy(event: InputEvent) -> void:
+	var m: InputEventJoypadMotion = event as InputEventJoypadMotion
+	if m != null and m.axis <= JOY_AXIS_RIGHT_Y:
+		var which: int = 0 if m.axis <= JOY_AXIS_LEFT_Y else 1
+		var stick: Vector2 = _heard[which]
+		stick[m.axis % 2] = m.axis_value
+		_heard[which] = stick
+		if not on and stick.length() < STICK_DEAD:
+			return  # a stick at rest trembles: the mouse stays in hand
+		device = event.device
+		_use(true)
+		if which == 0:
+			left = stick
+		else:
+			right = stick
+			if stick.length() >= STICK_DEAD:
+				_tilt = clampf((stick.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
+				_aim = stick.normalized()
+		if in_world() or window_open():
+			get_viewport().set_input_as_handled()
+		return
+	var code: String = code_of(event)
+	if code.is_empty():
+		return
+	var down: bool = m.axis_value >= (RELEASE if _down.has(code) else PRESS) if m != null else (event as InputEventJoypadButton).pressed
+	if down == _down.has(code):
+		if in_world() or window_open():
+			get_viewport().set_input_as_handled()
+		return
+	device = event.device
+	if down:
+		_down[code] = true
+		_use(true)
+	else:
+		_down.erase(code)
+	_button(code, down)
+
+
+## Whether the world has the controls: a game with a player, no window, no pause menu, no cover over it.
+func in_world() -> bool:
+	return main != null and main.player != null and is_instance_valid(main.player) and not menu_open() and not window_open()
+
+
+## The pause menu (and its settings), whose buttons are Godot's.
+func menu_open() -> bool:
+	return main != null and main.pause_menu != null and main.pause_menu.is_open()
+
+
+func window_open() -> bool:
+	return main != null and main.hud != null and not menu_open() and main.player != null and is_instance_valid(main.player) \
+			and (main.hud.open or main.crafting_open() or main.chest_open() or main.shop_open() or main.collection_open())
+
+
+func _button(code: String, down: bool) -> void:
+	if not down:
+		_hushed.erase(code)
+		for action: StringName in _pressed.keys():
+			if binds.get(action, "") == code or not binds.has(action):
+				_send(action, false)
+	if main == null or main.player == null or not is_instance_valid(main.player):
+		return  # the start menu, a room being joined: Godot's ui_* buttons
+	if code == START:
+		get_viewport().set_input_as_handled()
+		if down:
+			_send(&"ui_cancel", true)
+			_send(&"ui_cancel", false)
+		return
+	if menu_open():
+		return
+	get_viewport().set_input_as_handled()
+	if not down:
+		return
+	if window_open() and main.player.vitals.life == Vitals.Life.DOWN and binds[&"interact"] == code:
+		_send(&"interact", true)  # down with the bag open: no slot takes his click, and the prompt says to hold this one
+		return
+	if window_open():
+		_hushed[code] = true
+		_window_button(code)
+		return
+	for action: StringName in binds:
+		if binds[action] == code:
+			_send(action, true)
+
+
+## An action pressed or let go as an event of its own: Input's state and every _unhandled_input see it like a key.
+func _send(action: StringName, down: bool) -> void:
+	if down:
+		_pressed[action] = true
+	else:
+		_pressed.erase(action)
+	var e: InputEventAction = InputEventAction.new()
+	e.action = action
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func _let_go() -> void:
+	for action: StringName in _pressed.keys():
+		_send(action, false)
+	_down.clear()
+	_hushed.clear()
+
+
+# --- an open window ----------------------------------------------------------------------------------------
+
+func _process(_delta: float) -> void:
+	var window: bool = on and window_open()
+	_held_back = window or not _hushed.is_empty() or (on and menu_open())
+	if main == null or main.hud == null:
+		return
+	if window and not _was_window:
+		for action: StringName in _pressed.keys():
+			_send(action, false)  # a button held as it opened lets go of the world
+		_stick_from_before = _was_on  # taken up with the window already open, the first push is a step
+	_was_window = window
+	_was_on = on
+	if not window:
+		_step_dir = Vector2i.ZERO
+		main.hud.pad_leave()
+		if on and main.player != null and is_instance_valid(main.player) and right.length() < STICK_DEAD and main.player.walking:
+			_aim = Vector2.ZERO  # he walked on: the aim is ahead again
+		return
+	main.hud.pad_enter()
+	var d: Vector2i = _window_dir()
+	var now: int = Time.get_ticks_msec()
+	if d == Vector2i.ZERO:
+		_step_dir = d
+	elif d != _step_dir:
+		_step_dir = d
+		_step_at = now + REPEAT_FIRST_MS
+		main.hud.pad_step(d)
+	elif now >= _step_at:
+		_step_at = now + REPEAT_MS
+		main.hud.pad_step(d)
+
+
+## The direction held in a window, 4 ways: the cross, else the left stick.
+func _window_dir() -> Vector2i:
+	for row: Array in [["b:11", Vector2i(0, -1)], ["b:12", Vector2i(0, 1)], ["b:13", Vector2i(-1, 0)], ["b:14", Vector2i(1, 0)]]:
+		if _down.has(row[0]):
+			return row[1]
+	if left.length() < PRESS:
+		_stick_from_before = false
+	return dir4(left) if left.length() >= PRESS and not _stick_from_before else Vector2i.ZERO
+
+
+func _window_button(code: String) -> void:
+	match code:
+		"b:0":
+			main.hud.pad_click(false)
+		"b:2":
+			main.hud.pad_click(true)
+		"b:1":
+			_send(&"ui_cancel", true)
+			_send(&"ui_cancel", false)
+		"b:9", "b:10":  # the shoulders turn the hotbar in a window too (what is in hand swaps with a clicked slot)
+			var turn: StringName = &"hotbar_prev" if code == "b:9" else &"hotbar_next"
+			_send(turn, true)
+			_send(turn, false)
+		_:
+			for action: StringName in [&"toggle_inventory", &"craft_hand", &"collection"] as Array[StringName]:
+				if binds.get(action, "") == code:
+					_send(action, true)  # the button that opened it closes it
+					_send(action, false)

@@ -329,7 +329,7 @@ func _physics_process(delta: float) -> void:
 	begin_tick()
 	if local_input and data != null:
 		if controls:
-			tick_controls(read_input(), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
+			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
 				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), pressed_skill_slot())
 		else:
@@ -346,6 +346,8 @@ func mouse_world() -> Vector2:
 	if test_aim != null:
 		var offset: Vector2 = test_aim
 		return sim_position + offset
+	if Pad.on:
+		return Pad.aim_point(self)
 	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
 
 
@@ -378,6 +380,8 @@ func _landing_tick() -> int:
 func mouse_aiming() -> bool:
 	if test_aim != null:
 		return true
+	if Pad.on:
+		return Pad.aiming()
 	return Time.get_ticks_msec() - _mouse_moved_msec < int(Config.AIM_HOLD_SEC * 1000.0)
 
 
@@ -609,8 +613,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	if data != null:
 		f.map = data.map_id  # M3b: a request aims at a tile of the map this player stands on
 	aim_point = mouse
-	var to_mouse: Vector2 = mouse - sim_position
-	aim_sector = Aim.mouse_sector(sim_position, mouse, aim_sector)
+	var to_mouse: Vector2 = Pad.way_to(self, mouse)
+	aim_sector = Aim.sector(to_mouse, aim_sector) if Pad.points(self, mouse) else Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
 	var selected: ItemStack = inventory.selected_stack()
@@ -677,7 +681,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			potion_refused.emit("drink", why_drink)
 	elif free and capture_on and use_pressed and selected != null and Capture.is_snare(selected.id):
 		# M11b: the snare, a click (not repeated), at the creature under the mouse.
-		var quarry: CreatureSim = Capture.target_at(herd_here(), mouse)
+		var quarry: CreatureSim = Capture.target_along(herd_here(), sim_position, mouse) if Pad.on and test_aim == null \
+				else Capture.target_at(herd_here(), mouse)
 		var why_snare: String = Capture.refusal(self, quarry)
 		if why_snare.is_empty():
 			f.op = NetProtocol.Op.CAPTURE  # M11c: its own request (the creature rides on the wire); offline the same frame
@@ -1221,8 +1226,8 @@ static func channel_frame(ticks: int) -> int:
 	return ((maxi(ticks, 1) - 1) / Config.ACTION_FRAME_TICKS) % RigData.frame_count(Config.PURIFY_ANIM)
 
 
-## The move_* actions (WASD / arrows) as an 8-way input.
-static func read_input() -> Vector2i:
+## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick (`four`: one of four ways, Pad.move_dir).
+static func read_input(four: bool = false) -> Vector2i:
 	var x: int = int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
 	var y: int = int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
-	return Vector2i(x, y)
+	return Vector2i(x, y) if x != 0 or y != 0 else Pad.move_dir(four)

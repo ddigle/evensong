@@ -4,6 +4,7 @@ extends PanelContainer
 ## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one, and so does a
 ## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
+## R89: the row over the keys turns the list to the controller's buttons (Pad.BUTTONS), picked the same way (Start or Esc keeps the old one).
 
 signal closed
 
@@ -16,6 +17,9 @@ const KEY_WIDTH: int = 56
 var settings: GameSettings
 var _rows: Dictionary[StringName, Button] = {}
 var _waiting: StringName = &""
+## The list shows (and picks) the controller's buttons.
+var pad_list: bool = false
+var _list: Button
 var _note: Label
 var _master: HSlider
 var _art: Button
@@ -42,7 +46,14 @@ func _init(p_settings: GameSettings) -> void:
 	_art = MenuTheme.button("", _toggle_art, 120)
 	_art.name = &"Art"
 	art_row.add_child(_art)
-	box.add_child(MenuTheme.label("키 (누르고 새 키를 누르세요)", UiText.DIM))
+	var list_row: HBoxContainer = HBoxContainer.new()
+	box.add_child(list_row)
+	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)
+	list_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list_row.add_child(list_label)
+	_list = MenuTheme.button("", _toggle_list, 120)
+	_list.name = &"List"
+	list_row.add_child(_list)
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -68,6 +79,22 @@ func _init(p_settings: GameSettings) -> void:
 	var close: Button = MenuTheme.button("닫기", _close)
 	close.name = &"Close"
 	buttons.add_child(close)
+	pad_list = Pad.on
+	visibility_changed.connect(_on_shown)
+	_refresh()
+
+
+## R89: opened with the controller: its buttons are listed, and the focus is in the panel (nothing else gives it one).
+func _on_shown() -> void:
+	if is_inside_tree() and is_visible_in_tree() and Pad.on:
+		pad_list = true
+		_refresh()
+		take_focus.call_deferred()  # its controls come into the tree after it
+
+
+func _toggle_list() -> void:
+	_cancel_pick()
+	pad_list = not pad_list
 	_refresh()
 
 
@@ -91,7 +118,7 @@ func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	return s
 
 
-## The keyboard starts at its first slider.
+## The keyboard and the controller start at its first slider.
 func take_focus() -> void:
 	if _master.is_inside_tree() and _master.is_visible_in_tree():
 		_master.grab_focus()
@@ -120,8 +147,15 @@ func _refresh() -> void:
 	_art.text = "새" if settings.fable_art else "예전"
 	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
 		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
+	_list.text = "게임패드" if pad_list else "키보드·마우스"
+	var binds: Dictionary[StringName, String] = settings.pad_binds()
 	for action: StringName in _rows:
-		_rows[action].text = "..." if action == _waiting else GameSettings.label(settings.event_for(action))
+		_rows[action].disabled = pad_list and not binds.has(action)  # the walk is the stick's
+		if action == _waiting:
+			_rows[action].text = "..."
+		else:
+			var code: String = binds.get(action, "")
+			_rows[action].text = Pad.label(code) if pad_list else GameSettings.label(settings.event_for(action))
 
 
 func _changed() -> void:
@@ -131,7 +165,7 @@ func _changed() -> void:
 
 func _pick(action: StringName) -> void:
 	_waiting = action
-	_note.text = "새 키나 마우스 버튼을 누르세요 (Esc: 그대로)"
+	_note.text = "게임패드의 새 버튼을 누르세요 (Start: 그대로)" if pad_list else ("새 키나 마우스 버튼을 누르세요 (%s: 그대로)" % ("Esc·Start" if Pad.on else "Esc"))
 	_refresh()
 
 
@@ -162,6 +196,15 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			_close()
 		return
+	if event is InputEventAction and event.is_action_pressed(&"ui_cancel"):
+		get_viewport().set_input_as_handled()  # Start in a running game: Pad has turned it into this
+		_cancel_pick()
+		return
+	if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+		_take_joy(event)
+		return
+	if pad_list and event is InputEventKey and (event as InputEventKey).physical_keycode != KEY_ESCAPE:
+		return
 	var ev: InputEvent = picked_event(event)
 	if ev == null:
 		return
@@ -170,6 +213,33 @@ func _input(event: InputEvent) -> void:
 		return
 	get_viewport().set_input_as_handled()
 	take(ev)
+
+
+## R89: a controller's event while something is picked: its button is the new one (the list of buttons), Start keeps the old one.
+func _take_joy(event: InputEvent) -> void:
+	get_viewport().set_input_as_handled()
+	var b: InputEventJoypadButton = event as InputEventJoypadButton
+	var m: InputEventJoypadMotion = event as InputEventJoypadMotion
+	if (b != null and not b.pressed) or (m != null and m.axis_value < Pad.PRESS):
+		return
+	var code: String = Pad.code_of(event)
+	if code == Pad.START:
+		_cancel_pick()
+	elif not code.is_empty() and pad_list:
+		take_pad(code)
+
+
+## Gives the action being picked the controller's button `code`. Returns whether there was one to give.
+func take_pad(code: String) -> bool:
+	var action: StringName = _waiting
+	if action.is_empty() or not Pad.DEFAULTS.has(action):
+		return false
+	_waiting = &""
+	var swapped: StringName = settings.bind_pad(action, code)
+	_note.text = "" if swapped.is_empty() else NamesKo.josa(_action_name(swapped), "과", "와") + " 바꿨습니다"
+	_changed()
+	_refresh()
+	return true
 
 
 ## Whether `at` (the viewport's coordinates) is on one of this panel's buttons, sliders or scroll bar other than the key button being picked
@@ -211,6 +281,8 @@ func take(ev: InputEvent) -> bool:
 	if key != null and key.physical_keycode == KEY_ESCAPE:
 		_cancel_pick()
 		return false
+	if pad_list:
+		return false  # the list of the controller's buttons takes no key
 	_waiting = &""
 	if key != null and FIXED_KEYS.has(key.physical_keycode):
 		_note.text = "그 키는 바꿀 수 없습니다"

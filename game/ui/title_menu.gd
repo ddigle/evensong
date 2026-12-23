@@ -122,6 +122,7 @@ func _ready() -> void:
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
 	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
+	add_child(Pad.new())  # R89: whether a controller is in hand (its buttons are Godot's ui_* here)
 	theme = MenuTheme.get_theme()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	get_tree().set_auto_accept_quit(true)  # back from a game (Main._owns_close): the window's close button quits here
