@@ -209,6 +209,8 @@ func start_bots() -> void:
 	if s.role == NetSession.Role.HOST:
 		for peer: int in s.host.remote_peers():
 			s.send_go(peer)
+		for m: NetMember in s.members.values():
+			s.host.set_test_resource(m)
 	s.log_event("go", "players=%d" % s.members.size())
 
 
