@@ -115,6 +115,9 @@ func _check_tier1_steps() -> void:
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
 	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], false, true)[1], NamesKo.NEXT_RELIC_LIES, "on the ground (a full bag): pick it up")
+	var spare: Inventory = Crafting.copy_of(inv)
+	spare.add(Crafting.ANVIL, 1)
+	check_eq(Main.next_step(spare, true, progress, [] as Array[StringName], false, true)[1], NamesKo.NEXT_RELIC_LIES, "before a spare anvil in the bag")
 	inv.add(Config.BOSS_RELIC, 1)
 	# loop 12-23: the bench takes ingots its anvil lists no row for before the ore was once held, so the line names them.
 	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
