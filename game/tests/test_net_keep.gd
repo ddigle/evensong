@@ -298,16 +298,17 @@ func _session_close() -> void:
 	var dev_c1: String = dir.path_join("dev_c1")
 	var dev_c2: String = dir.path_join("dev_c2")
 	var quiet: Array = ["--test-no-spawns", "--test-no-creatures", "--test-no-spread", "--test-autosave-ticks=60"]
+	# 18 s for the host: c1 (5 s of its own) must start, join and be gone before it closes, on a loaded machine too.
 	# The host writes its marker files (--net-out: "ready"; it changes nothing of how it quits): an exported (release) child flushes its log
 	# only at exit, so its log cannot say when it listens.
-	var host: Instance = _launch_plain(dir, "host", ["--quit-after", "720"], ["--host=%d" % port, "--world=closew", "--character=hc",
+	var host: Instance = _launch_plain(dir, "host", ["--quit-after", "1080"], ["--host=%d" % port, "--world=closew", "--character=hc",
 		"--class=paladin", "--save-dir=" + dev_host, "--net-out=" + dir, "--net-name=host"] + quiet)
 	if not check(await _wait_files([dir.path_join("host.ready.marker")], READY_WAIT_SEC), "close: host listens"):
 		await _reap()
 		return
 	var c1: Instance = _launch_plain(dir, "c1", ["--quit-after", "300"], ["--join=127.0.0.1:%d" % port, "--character=cc", "--class=archer",
 		"--save-dir=" + dev_c1] + quiet)
-	var c2: Instance = _launch_plain(dir, "c2", ["--quit-after", "1260"], ["--join=127.0.0.1:%d" % port, "--character=cd", "--class=cleric",
+	var c2: Instance = _launch_plain(dir, "c2", ["--quit-after", "1620"], ["--join=127.0.0.1:%d" % port, "--character=cd", "--class=cleric",
 		"--save-dir=" + dev_c2] + quiet)
 	await _reap_after(60.0)
 	_expect_codes("close", {host: 0, c1: 0, c2: 0})

@@ -635,7 +635,7 @@ func _check_capture_landing() -> void:
 	m.player.inventory.add(Capture.SNARE, 2)
 	var fox: CreatureSim = herd.put_resting(FOX, f + Vector2(24, 0), 30)
 	_tick(r, 3)
-	var said: Array[String] = []  # loop 12-24: every machine says a new entry (NetSession.collection_grew), none what the world had already
+	var said: Array[String] = []  # loop 12-24: every machine says a new entry (NetSession.collection_grew)
 	for s: NetSession in [r.host.s, p2.s] as Array[NetSession]:
 		s.collection_grew.connect(func(id: StringName, at: int) -> void: said.append("%s %s %d" % ["host" if s == r.host.s else "guest", id, at]))
 	var request: NetProtocol.InputFrame = cap_for(m, fox.id)
@@ -665,6 +665,10 @@ func _check_capture_landing() -> void:
 	var host_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("host"))
 	var guest_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("guest"))
 	check(host_said.size() == 2 and guest_said.size() == 2 and guest_said[0].ends_with("1") and guest_said[1].ends_with("2"), "each says the two once: %s" % [said])
+	# A map entry's snapshot from before them, then the next message: they are back, and not said again.
+	p2.s.client.collection.take_state(0, 0)
+	p2.s.client.on_tally(NetProtocol.encode_world(r.host.collection(), r.host.world_progress(), r.host.s.tick, r.host.day))
+	check(p2.s.client.collection.count() == 2 and said.size() == 4, "an older snapshot in between: not said twice (%s)" % [said])
 	var seen: Dictionary = p2.s.client.combat.bursts_seen
 	check_eq(seen.get("CAPTURE", 0), 1, "the catch shows on the others' machines")
 	_free_rig(r)

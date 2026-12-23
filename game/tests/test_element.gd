@@ -209,6 +209,12 @@ func _check_blows() -> void:
 	check_eq(Element.blow(21, Element.FIRE, Element.Foe.HERETIC), 24, "fire on a heretic")
 	check_eq(Element.blow(21, Element.ICE, Element.Foe.BEAST), 26, "ice on a beast")
 	check_eq(Element.blow(20, Element.EARTH, Element.Foe.BOSS), 23, "earth on a boss")
+	# The crystals' and the circle's cards say "what the anvil makes": every piece an element goes on is made there.
+	var made: Array[StringName] = []
+	for rec: Crafting.Recipe in Crafting.recipes_for(Crafting.ANVIL):
+		made.append(rec.output)
+	for id: StringName in Element.gear():
+		check(made.has(id), "%s is made at the anvil" % id)
 	# Every rare kind can still be taken alive with an ice bow of tier 1, with and without the collection's benefit (Config.CAPTURE_HP_PCT).
 	for kind: StringName in Config.CREATURES:
 		var beast: CreatureSim = CreatureSim.new()

@@ -2375,10 +2375,10 @@ func _update_next_step() -> void:
 			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS,
-				_relic_lies(inv, progress, Config.BOSS_RELIC))
+			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
+			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met):
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -2397,13 +2397,11 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		miner: bool = false, relic_lies: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
+	if relic_lies:
+		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		if relic_lies:
-			return relic_step(inv)  # loop 12-24: before a spare bench too
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
-		if relic_lies:
-			return relic_step(inv)  # before a spare station in the bag: what lies on the ground may be swept (R81)
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village)])
@@ -4434,7 +4432,9 @@ func _watch_respawn() -> void:
 	var life: int = player.vitals.life
 	_respawn_due = _respawn_due + 1 if life == Vitals.Life.DEAD and player.vitals.life_ticks >= Config.RESPAWN_TICKS else 0
 	if hud != null:
-		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS
+		var stands: bool = current_map == Config.MAP_SURFACE and world != null and world.data != null and world.data.altar_rect.has_area()
+		var coming: bool = net.client != null and net.client.receiver.chunks > 0  # the host's answer: the surface is on its way
+		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands and not coming  # late for another reason than the altar: not said
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
 		if _bag_map >= 0:
@@ -4792,6 +4792,9 @@ func _on_net_ended(reason: String, code: int) -> void:
 			if site != null:
 				kept[map] = site
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
+		_respawn_due = 0
+		if hud != null:
+			hud.dead_waits = false  # loop 12-24: only a session's tick watches it
 		_go_offline_combat()
 		for map2: int in kept:
 			if arenas.has(map2) and arenas[map2].boss != null:
