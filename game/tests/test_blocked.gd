@@ -33,7 +33,9 @@ const GOLDEN_HERD: String = "1fd7a63ff116a867175b26d1bb85bb71/13"
 const GOLDEN_SURFACE_FIGHT: String = "38b2e4bb42a8acdc3a75ba4521b7f4f8/9/9"
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was e1c49e0270e70455e7b3bb1f31f0522c
 ## (the same without that one change, checked).
-const GOLDEN_DUNGEON1_FIGHT: String = "79bc5fb25f751149332aeda2b1cce0a0/6/6"
+## Then, loop 12-24: a swing hits a foe within 1 px of its feet whichever way it goes (Combat.ON_ORIGIN_PX); was
+## 79bc5fb25f751149332aeda2b1cce0a0 (the same without that one change, checked).
+const GOLDEN_DUNGEON1_FIGHT: String = "009c083ba23f959f39d66e5b424a5483/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
