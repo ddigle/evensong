@@ -22,6 +22,7 @@ const WINDOWS: Array[Vector2i] = [Vector2i(1920, 1080), Vector2i(960, 540), Vect
 func run() -> Array[String]:
 	_check_sectors()
 	_check_target_cells()
+	_check_mouse_tile()
 	_check_facing()
 	_check_marker_pixels()
 	await _check_stretch()
@@ -51,6 +52,28 @@ func _check_sectors() -> void:
 	check_eq(Aim.sector(Vector2.ZERO, Aim.Sector.NORTH_WEST), Aim.Sector.NORTH_WEST, "mouse on the feet keeps the sector")
 	check_eq(Aim.sector(Vector2(0.001, 0.0)), Aim.Sector.EAST, "a tiny offset still aims")
 	check_eq(Aim.sector(Vector2(-300, 1)), Aim.Sector.WEST, "far west, a pixel low")
+
+
+## Loop 12-24: wherever in his tile he stands, the mouse in the middle of a tile beside him marks that tile, and so it does through the
+## player's own frame at spawn slots 0 and 1 (on a tile line: the direction alone gave the diagonal one).
+func _check_mouse_tile() -> void:
+	var off: PackedStringArray = []
+	for x: int in 16:
+		for y: int in range(2, 18):  # feet_cell's tile: (10, 10)
+			var feet: Vector2 = Vector2(160 + x, 160 + y)
+			for i: int in 8:
+				var mouse: Vector2 = Vector2((Vector2i(10, 10) + Aim.SECTOR_OFFSETS[i]) * 16) + Vector2(8, 8)
+				if Aim.target_cell(feet, Aim.mouse_sector(feet, mouse)) != Vector2i(10, 10) + Aim.SECTOR_OFFSETS[i]:
+					off.append("%s %s" % [Vector2i(x, y), Aim.SECTOR_NAMES[i]])
+	check(off.is_empty(), "the mouse on a neighbouring tile marks it (%d do not: %s)" % [off.size(), off.slice(0, 6)])
+	check_eq(Aim.mouse_sector(Vector2(168, 176), Vector2(260, 140)), Aim.sector(Vector2(92, -36)), "farther away: the direction")
+	check_eq(Aim.mouse_sector(Vector2(168, 172), Vector2(166, 165)), Aim.sector(Vector2(-2, -7)), "on his own tile: the direction")
+	check_eq(Aim.mouse_sector(Vector2(168, 176), Vector2(192, 176)), Aim.Sector.EAST, "level with feet on a tile line: his row")
+	check_eq(Aim.mouse_sector(Vector2(168, 172), Vector2(168, 172), Aim.Sector.WEST), Aim.Sector.WEST, "on the feet: as before")
+	var p: Player = add_node(Player.new()) as Player
+	p.teleport(Vector2(168, 176))
+	p.make_frame(Vector2i.ZERO, Vector2(184, 168), true, false, false)
+	check_eq(p.aim_cell, Vector2i(11, 10), "and in his own frame")
 
 
 func _check_target_cells() -> void:
@@ -207,7 +230,7 @@ func _check_main_aim() -> void:
 				check(want_world.distance_to(naive) <= 0.5, "%s: camera view = centre - view / 2 (%s vs %s)" % [label, want_world, naive])
 				check_eq(player.aim_point, want_world, "%s: aim point" % label)
 				var to_mouse: Vector2 = player.aim_point - player.sim_position
-				var sector: int = Aim.sector(to_mouse)
+				var sector: int = Aim.mouse_sector(player.sim_position, player.aim_point)
 				check_eq(player.aim_sector, sector, "%s: sector" % label)
 				check_eq(player.aim_cell, Aim.feet_cell(player.sim_position) + Aim.SECTOR_OFFSETS[sector], "%s: target tile" % label)
 				check_eq(player.facing, Aim.facing(to_mouse, player.facing), "%s: faces the mouse" % label)
