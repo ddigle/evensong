@@ -390,7 +390,8 @@ const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{n
 const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
-const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 땅을 클릭해 놓기"
+const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
+const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광부나 상인에게서"

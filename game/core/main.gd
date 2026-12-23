@@ -2348,7 +2348,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH])
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
 		return tier1_step(inv, progress, met)
 	var craft: String = GameSettings.action_label(&"craft_hand")

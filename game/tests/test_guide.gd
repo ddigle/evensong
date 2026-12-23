@@ -58,6 +58,16 @@ func _check_next_step() -> void:
 	inv.clear()
 	inv.add(Crafting.WORKBENCH, 1)
 	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH]), "a workbench in the bag: put it down")
+	check_eq(Main.next_step(inv, false)[1], NamesKo.NEXT_PLACE_BENCH_OPEN, "no village: no village named here either")
+	var at: Vector2i = Vector2i(-1, -1)  # why the line says where: a village tile nothing else keeps a bench from
+	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
+	var ground: Rect2i = Village.rect(home)
+	for n: int in ground.get_area():
+		var c: Vector2i = ground.position + Vector2i(n % ground.size.x, n / ground.size.x)
+		if WorldItems.tile_refusal(home, c, true) == WorldItems.WHY_VILLAGE:
+			at = c
+			break
+	check(at.x >= 0 and NamesKo.NEXT_PLACE_BENCH.contains("마을 밖"), "the village's ground takes no bench, so the line says outside it")
 	inv.clear()
 	check(Main.next_step(inv).is_empty(), "made and put down: nothing more")
 	var logs_only: Inventory = Inventory.new()
@@ -142,7 +152,7 @@ func _check_words_fit() -> void:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
 	for text: String in [NamesKo.next_step(NamesKo.NEXT_STONES, 10, 10), NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 10, 10),
-			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH,
+			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN,
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
@@ -209,7 +219,7 @@ func _check_next_step_line(main: Main) -> void:
 	check(not hud.next_step.is_empty(), "back up: again")
 	main.player.inventory.add(Crafting.WORKBENCH, 1)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
+	check_eq(hud.next_step[1], NamesKo.NEXT_PLACE_BENCH if Village.present(main.world.data) else NamesKo.NEXT_PLACE_BENCH_OPEN, "a workbench in the bag: put it down")
 	for i: int in main.player.inventory.size():
 		var s: ItemStack = main.player.inventory.stack_at(i)
 		if s != null and s.id == Crafting.WORKBENCH:
