@@ -126,6 +126,9 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 		var own: Inventory = Inventory.new()  # place() takes the stack out of the inventory it is given
 		own.slots[f.slot] = st.copy()
 		return WorldItems.place(p.data, p.sim_position, own, f.slot, f.cell, around.bodies, [] as Array[Vector2], around.players).why
+	if Gear.base(st.id) == Forest.AXE:
+		var no_chop: String = Forest.chop_refusal(p.data, p.sim_position, st.id, f.cell)
+		return no_chop if no_chop == Forest.WHY_VILLAGE else ""  # a swing at open ground is only a swing (as offline: Main.chop_impact)
 	if st.id == Farming.HOE:
 		return Farming.till_refusal(p.data, p.sim_position, f.cell)
 	if st.id == Farming.WATERING_CAN:

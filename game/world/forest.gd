@@ -15,6 +15,7 @@ extends RefCounted
 
 const AXE: StringName = &"axe"
 const WHY_NO_TREE: String = "no tree there"
+const WHY_VILLAGE: String = "the village's own"  # loop 12-23: its trees are its pieces, like its houses
 const WHY_NOT_AXE: String = "the axe chops"
 
 
@@ -92,6 +93,8 @@ static func chop_refusal(data: WorldData, feet: Vector2, item: StringName, c: Ve
 		return WorldItems.WHY_OUTSIDE
 	if not WorldItems.in_reach(feet, c):
 		return WorldItems.WHY_REACH
+	if data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		return WHY_VILLAGE
 	if not is_tree(data, c):
 		return WHY_NO_TREE
 	return ""
