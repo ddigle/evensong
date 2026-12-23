@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	_check_cave_decor()
 	_check_torch_wall_faces()
 	_check_strike_batched()
+	await _check_same_kind()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -436,6 +437,82 @@ func _check_strike_batched() -> void:
 				broken, each, once])
 			if map == Config.MAP_DUNGEON2:
 				check(one.cave.patch_layer.get_child_count() > 0, "%s: corrupted floor drawn (the patches compared)" % label)
+	ArtStyle.fable = was
+
+
+## loop 12-23: an edit that only counts a hit up, or takes an ore, draws no tile again and leaves the picture a full redraw gives; the edits of
+## one frame on a guest (CaveView.batch_frame) are drawn once at its end, or when the view is read.
+func _check_same_kind() -> void:
+	var was: bool = ArtStyle.fable
+	for fable: bool in [false, true]:
+		ArtStyle.fable = fable
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			var label: String = "%s dungeon %d" % ["new set" if fable else "old set", map]
+			var w: GameWorld = _world_node(map)
+			var full: GameWorld = _world_node(map)
+			var drawn: int = w.cave.cells_written
+			var off: PackedStringArray = []
+			for c: Vector2i in _strike_targets(w.data, 12):
+				for hits: int in range(1, Walls.max_hits(w.data, c)):
+					var e: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.kind_at(w.data, c), hits))
+					w.apply_edit(e)
+					full.apply_edit(e)
+					full.cave.redraw_wall(c)
+					full.decor.update_cell(c)
+				if Walls.ore_at(w.data, c) != Walls.ORE_NONE:
+					var o: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.ORE, c, Walls.ORE_NONE)
+					w.apply_edit(o)
+					full.apply_edit(o)
+					full.cave.redraw_wall(c)
+				for pair: Array in [[w.cave.overlays, full.cave.overlays], [w.cave.face_layer, full.cave.face_layer], [w.cave.patch_layer, full.cave.patch_layer]]:
+					var a: Node = pair[0]
+					var b: Node = pair[1]
+					var have: PackedStringArray = _sprites_of(a)
+					var want: PackedStringArray = _sprites_of(b)
+					if a == w.cave.patch_layer:  # a full redraw makes them again, at the end; they never overlap, so their order shows nothing
+						have.sort()
+						want.sort()
+					if have != want and off.size() < 5:
+						off.append("%s after %s" % [a.name, c])
+			check_eq(w.cave.cells_written, drawn, "%s: hits draw no tile again" % label)
+			check(off.is_empty() and w.cave.view_hash() == full.cave.view_hash() and w.decor.sprites.keys() == full.decor.sprites.keys(),
+				"%s: and leave the picture of a full redraw: %s" % [label, ", ".join(off)])
+			check_eq(w.cave.verify()["overlay_mismatches"], 0, "%s: the overlays are the data's" % label)
+			# One frame of a guest: nothing drawn until it ends; reading the view ends it too.
+			var walls: Array[Vector2i] = _strike_targets(w.data, 3)
+			for c: Vector2i in walls:
+				var gone: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0)
+				w.cave.batch_frame()
+				w.apply_edit(gone)
+				full.apply_edit(gone)
+			check_eq(w.cave.cells_written, drawn, "%s: a frame's edits wait for its end" % label)
+			check_eq(w.cave.view_hash(), full.cave.view_hash(), "%s: read: drawn" % label)
+			check(w.cave.cells_written > drawn, "%s: (tiles, this time)" % label)
+			# Nobody reads the view: the frame's own end draws it.
+			var runs: int = w.cave.batches_run
+			for c: Vector2i in _strike_targets(w.data, 3):
+				w.cave.batch_frame()
+				w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
+			check_eq(w.cave.batches_run, runs, "%s: nothing drawn within the frame" % label)
+			await await_frames(1)
+			check(w.cave.batches_run == runs + 1 and not w.cave._batch, "%s: once at its end, unasked" % label)
+	# The top crack of a wall one tile thick stays off the floor north of it, and an ore under a built wall is cut like the tiles are drawn.
+	ArtStyle.fable = true
+	var one: GameWorld = _world_node(Config.MAP_DUNGEON)
+	var at: Vector2i = one.data.size / 2
+	for y: int in range(-3, 4):
+		for x: int in range(-2, 3):
+			one.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at + Vector2i(x, y), 0))
+	one.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, Walls.pack(Walls.KIND_ROCK, 5)))
+	var top: Sprite2D = one.cave.cracks[at][0]
+	check_eq(top.position.y + top.offset.y, float(at.y * Config.TILE + CaveView.ORE_FLOOR_RIM_PX), "the top crack starts under the floor's rim")
+	check_eq(CaveView.ore_top_cut(one.data, at), CaveView.ORE_FLOOR_RIM_PX, "an ore there is cut")
+	one.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at + Vector2i(0, -1), Walls.pack(Walls.KIND_STONE, 0)))
+	check_eq(CaveView.ore_top_cut(one.data, at), CaveView.ORE_FLOOR_RIM_PX, "under a built wall too (the tiles draw floor there)")
+	one.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, at + Vector2i(0, -1), Walls.pack(Walls.KIND_ROCK, 0)))
+	top = one.cave.cracks[at][0]
+	check(not top.region_enabled and top.offset.y == 0.0, "rock north of it: whole again")
+	check_eq(one.cave.verify()["overlay_mismatches"], 0, "the overlays are the data's")
 	ArtStyle.fable = was
 
 

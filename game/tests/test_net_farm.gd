@@ -4,7 +4,7 @@ extends "res://tests/test_net_session.gd"
 ##   farm   host (herbalist) + c1 (paladin) + a late c2 (archer), seed 1, spawns off. c1 tills a lit grass tile (62,49),
 ##          tries the poison herb there (refused: the herbalist's, ● R37), plants the healing herb (anyone) and waters
 ##          it; the host plants poison on the M1 soil (60,49) and waters it. Both crops grow on the host and every stage
-##          reaches c1 as an edit; c2 joins while both grow and gets them in its snapshot. c1 cuts the host's ripe poison
+##          reaches c1 as an edit; c2 joins with both still standing and gets them in its snapshot. c1 cuts the host's ripe poison
 ##          crop (COMMON: the harvester decides), the host cuts c1's healing crop (FINE: the herbalist).
 ##   farm4  host (herbalist) + c1 (archer) + c2 (miner) + c3 (paladin), joining one after the other (slots 1, 2, 3: their
 ##          walks go around the altar from there): the host plants and waters poison, c1 tills and plants healing, c2
@@ -14,12 +14,14 @@ extends "res://tests/test_net_session.gd"
 
 const CROP_TICKS: String = "--test-crop-ticks=60"
 const FARM_HOST_GIVE: String = "--give=seed_poison:2,watering_can"
+## Nobody cuts a crop before the late c2 is in (its process may take many seconds to start on a busy machine: both crops were gone by then).
+const UNTIL_LATE: String = "waitmap:3,surface,3600;"
 const FARM_HOST: String = ("wait:20;walkto:59,48;select:1;aimat:60,49;use:1;wait:10;select:2;use:2;wait:40;mark:planted;" +
-	"waitfield:62,49,4,2400;walkto:63,50;select:8;aimat:62,49;use:2;wait:40;mark:harvested;wait:120")
+	UNTIL_LATE + "waitfield:62,49,4,2400;walkto:63,50;select:8;aimat:62,49;use:2;wait:40;mark:harvested;wait:120")
 ## Four items at the start (the request budget's burst, Config.NET_OP_BURST); the sickle comes later (bot give).
 const FARM_C1_GIVE: String = "--give=hoe,seed_healing:2,seed_poison:1,watering_can"
 const FARM_C1: String = ("wait:60;walkto:61,49;select:1;aimat:62,49;use:2;wait:40;select:3;use:1;wait:8;select:2;use:1;wait:8;" +
-	"select:4;use:2;wait:40;mark:planted;give:sickle;wait:300;waitfield:60,49,4,1800;select:5;aimat:60,49;use:2;wait:40;" +
+	"select:4;use:2;wait:40;mark:planted;give:sickle;wait:300;" + UNTIL_LATE + "waitfield:60,49,4,1800;select:5;aimat:60,49;use:2;wait:40;" +
 	"mark:harvested;" +
 	"wait:240")
 const FARM_C2: String = "wait:30;mark:seen;wait:30"

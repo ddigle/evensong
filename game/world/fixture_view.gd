@@ -549,11 +549,13 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	var reach_x: int = ceili(float(w) / Config.TILE) + 1
 	var reach_y: int = ceili(float(tex.get_height()) / Config.TILE) + 1
 	var at: Vector2i = Aim.cell_of(feet)
-	for y: int in range(at.y, at.y + reach_y + 1):
-		for x: int in range(at.x - reach_x, at.x + reach_x + 1):
-			var c: Vector2i = Vector2i(x, y)
-			if not d.in_bounds(c) or d.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
+	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]  # loop 12-23: read once (every tick, 120 tiles a foot)
+	for y: int in range(maxi(at.y, 0), mini(at.y + reach_y + 1, d.size.y)):
+		var row: int = y * d.size.x
+		for x: int in range(maxi(at.x - reach_x, 0), mini(at.x + reach_x + 1, d.size.x)):
+			if grid[row + x] != WorldData.PLACEABLE_TREE:
 				continue
+			var c: Vector2i = Vector2i(x, y)
 			var b: Rect2i = box
 			if tree_mirrored(c):
 				b.position.x = w - b.end.x

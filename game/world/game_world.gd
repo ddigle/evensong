@@ -337,11 +337,15 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				fields.update_cell(edit.cell)  # M5a: crops and wet soil
 				decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.WALL or edit.layer == WorldData.Layer.ORE:
+				# loop 12-23: most mining edits only count a hit up (or empty an ore): the tiles, the floor patches and the decor look at the
+				# kind of a wall alone, so they stay.
+				var same_kind: bool = edit.layer == WorldData.Layer.ORE or (was & Walls.KIND_MASK) == (edit.value & Walls.KIND_MASK)
 				if cave != null:
-					cave.redraw_wall(edit.cell)
+					cave.redraw_wall(edit.cell, same_kind)
 				if edit.layer == WorldData.Layer.WALL:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
-					decor.update_cell(edit.cell)
+					if not same_kind:
+						decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
 				if cave != null:
 					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches

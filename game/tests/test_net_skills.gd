@@ -593,7 +593,6 @@ func _check_heal_on_the_right_ally() -> void:
 	_free_rig(r)
 
 
-## A heretic chasing a client archer: the host's paladin taunts it; it turns to him on the host, every client sees it taunted.
 ## loop 12-23: a client's skill cut by a blow before its impact says so on its machine (a hit after it, or with no skill playing, does not).
 func _check_cut_is_said() -> void:
 	for delay: int in [0, 4]:
@@ -622,6 +621,7 @@ func _check_cut_is_said() -> void:
 			_free_rig(r)
 
 
+## A heretic chasing a client archer: the host's paladin taunts it; it turns to him on the host, every client sees it taunted.
 func _check_taunt_pulls() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)

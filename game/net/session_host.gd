@@ -1739,12 +1739,17 @@ func _equip(m: NetMember) -> void:
 	m.inventory_dirty = true
 	if s.options.test_start_hp.has(m.class_id):
 		m.player.vitals.hp = clampi(s.options.test_start_hp[m.class_id], 1, Config.PLAYER_HP_MAX)
-	if s.options.test_start_resource.has(m.class_id):
-		# M9c, test only: the class meter starts there (cut to its cap; the herbalist's material is items: --give).
-		m.player.skills.resource = clampi(s.options.test_start_resource[m.class_id], 0, Skills.resource_cap(m.class_id))
+	set_test_resource(m)
 	m.player.hurt.connect(_on_member_hurt.bind(m))
 	m.player.revived.connect(_on_member_revived.bind(m))
 	m.player.channel_broken.connect(_on_member_channel_broken.bind(m))  # M5-fix: every break, a hit's too
+
+
+## M9c, test only (--test-start-resource): the class meter starts there (cut to its cap; the herbalist's material is items: --give). Once as the
+## member joins and once more as the bots start (SessionBots): the paladin's fades while the other processes are still starting.
+func set_test_resource(m: NetMember) -> void:
+	if s.options.test_start_resource.has(m.class_id):
+		m.player.skills.resource = clampi(s.options.test_start_resource[m.class_id], 0, Skills.resource_cap(m.class_id))
 
 
 func _on_member_hurt(amount: int, downed: bool, m: NetMember) -> void:

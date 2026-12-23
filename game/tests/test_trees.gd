@@ -219,6 +219,22 @@ func _check_regrowth() -> void:
 	check_eq(grown_at, 40, "the stump grew back after 40 ticks")
 	check_eq(d.get_value(WorldData.Layer.PLACEABLE, t), WorldData.PLACEABLE_TREE, "a tree again")
 	check_eq(forest.stat("regrown"), 1, "counted")
+	# loop 12-23: stumps growing back on one tick come row by row, whatever order they were cut in.
+	var row_d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
+	var cut: Array[Vector2i] = Forest.tree_cells(row_d).slice(0, 12)
+	var by_row: Array[Vector2i] = cut.duplicate()
+	by_row.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	cut.reverse()
+	var row_f: Forest = Forest.new(row_d)
+	row_f.regrow_ticks = 3
+	for c: Vector2i in cut:
+		row_d.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP)
+		row_f.regrow[c] = 3
+	var back: Array[Vector2i] = []
+	for i4: int in 3:
+		for e: EditLog.WorldEdit in row_f.step():
+			back.append(e.cell)
+	check(back == by_row and row_f.regrow.is_empty(), "stumps due on one tick grow back row by row (%s)" % [back])
 	# A stump in a world loaded later (setup) waits the whole time; a stump taken away by another edit is forgotten.
 	var d2: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	d2.set_value(WorldData.Layer.PLACEABLE, t, WorldData.PLACEABLE_STUMP)

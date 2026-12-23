@@ -519,6 +519,29 @@ func _check_tree_fade(w: GameWorld) -> void:
 	var away: Vector2 = Arena.spawn_feet(tree + Vector2i(0, 2))
 	check(FixtureView.trees_hiding(w.data, behind).has(tree) and not FixtureView.trees_hiding(w.data, away).has(tree),
 		"its crown hides the tile behind it, not one in front")
+	# loop 12-23: the same trees in the same order as every tile asked by itself, at the map's edges too.
+	var box: Rect2i = FixtureView.tree_box(FixtureView.tree_texture(false))
+	var wide: int = FixtureView.tree_texture(false).get_width()
+	var differ: int = 0
+	var found: int = 0
+	for y: int in range(-2, w.data.size.y + 2, 3):
+		for x: int in range(-2, w.data.size.x + 2, 3):
+			var feet: Vector2 = Vector2(x * Config.TILE + (y % 5) * 3, y * Config.TILE + (x % 7) * 2)
+			var want: Array[Vector2i] = []
+			var at: Vector2i = Aim.cell_of(feet)
+			for ty: int in range(at.y, at.y + 9):
+				for tx: int in range(at.x - 9, at.x + 10):
+					var c: Vector2i = Vector2i(tx, ty)
+					if w.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
+						continue
+					var b: Rect2i = box
+					if FixtureView.tree_mirrored(c):
+						b.position.x = wide - b.end.x
+					if VillageView.covers(Rect2(Vector2(FixtureView.tree_origin(c) + b.position), Vector2(b.size)), (c.y + 1) * Config.TILE, feet, 0.0):
+						want.append(c)
+			found += want.size()
+			differ += 1 if FixtureView.trees_hiding(w.data, feet) != want else 0
+	check(found > 20 and differ == 0, "every foot of the map: the trees over it (%d trees, %d feet differ)" % [found, differ])
 	var me: Player = Player.new()
 	me.local_input = false
 	w.entities.add_child(me)
