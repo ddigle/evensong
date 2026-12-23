@@ -372,6 +372,9 @@ func _button(code: String, down: bool) -> void:
 	get_viewport().set_input_as_handled()
 	if not down:
 		return
+	if window_open() and main.player.vitals.life == Vitals.Life.DOWN and binds[&"interact"] == code:
+		_send(&"interact", true)  # down with the bag open: no slot takes his click, and the prompt says to hold this one
+		return
 	if window_open():
 		_hushed[code] = true
 		_window_button(code)

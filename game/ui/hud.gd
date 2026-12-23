@@ -782,7 +782,7 @@ func card_now() -> InfoCard.Content:
 		var c2: InfoCard.Content = InfoCard.of_stack(stack)
 		if bag_swaps and slot >= inventory.hotbar_size:
 			c2.line(NamesKo.hint("swap"), UiText.GOLD)
-		elif slot == inventory.selected and not stack.worn():  # worn gear never goes down (WorldItems.WHY_WORN)
+		elif slot == inventory.selected and not stack.worn() and not Pad.on:  # worn gear never goes down (WorldItems.WHY_WORN); a pad's cross walks the slots
 			c2.line(NamesKo.hint("drop"), UiText.DIM)  # R83 (together-8): the held stack goes down on the aimed tile
 		return c2
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
