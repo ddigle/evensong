@@ -335,8 +335,21 @@ static func ingredient(i: Crafting.Ingredient) -> String:
 
 ## Whether `text` ends in a syllable with a final consonant (the particle after it).
 static func _ends_closed(text: String) -> bool:
+	return _final_of(text) != 0
+
+
+## The final consonant `text` is read with at its end (0 = none, FINAL_R = ㄹ): a syllable's own; a digit's ("마우스 8") and a lone letter's (a
+## key) as they are read in Korean. Any other end counts as open.
+const FINAL_R: int = 8
+const READ_FINALS: Dictionary[String, int] = {"0": 21, "1": FINAL_R, "3": 16, "6": 1, "7": FINAL_R, "8": FINAL_R}
+const LETTER_FINALS: Dictionary[String, int] = {"L": FINAL_R, "M": 16, "N": 4, "R": FINAL_R}
+static func _final_of(text: String) -> int:
+	if text.is_empty():
+		return 0
 	var last: int = text.unicode_at(text.length() - 1)
-	return last >= 0xAC00 and last <= 0xD7A3 and (last - 0xAC00) % 28 != 0
+	if last >= 0xAC00 and last <= 0xD7A3:
+		return (last - 0xAC00) % 28
+	return LETTER_FINALS.get(text, 0) if text.length() == 1 and LETTER_FINALS.has(text) else READ_FINALS.get(text[-1], 0)
 
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
@@ -852,13 +865,12 @@ static func class_info(class_id: String) -> PackedStringArray:
 ## `word` with the particle that follows it: `closed` after a final consonant, else `open` ("검을", "활과", "낫과", "곡괭이를"). A word not
 ## ending in Hangul takes `open`.
 static func josa(word: String, closed: String, open: String) -> String:
-	return word + (closed if not word.is_empty() and _ends_closed(word) else open)
+	return word + (closed if _ends_closed(word) else open)
 
 
 ## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
 static func with_key(label: String) -> String:
-	var ends_r: bool = not label.is_empty() and _ends_closed(label) and (label.unicode_at(label.length() - 1) - 0xAC00) % 28 == 8
-	return label + "로" if ends_r else josa(label, "으로", "로")
+	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},

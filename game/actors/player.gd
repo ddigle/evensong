@@ -1048,7 +1048,7 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	sim_position = pos
 	facing = p_facing
 	walking = p_walking
-	if p_action != action_anim or p_action_tick < action_tick:
+	if p_action != action_anim or (p_action_tick < action_tick and not state_held.is_empty()):  # (a late state may step the tick back)
 		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
