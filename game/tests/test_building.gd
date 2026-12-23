@@ -1248,6 +1248,25 @@ func _check_floor_layer() -> void:
 	stands.set_value(WorldData.Layer.PLACEABLE, Vector2i(11, 11), WorldData.PLACEABLE_TORCH)
 	check_eq(Building.demolish(stands, sf, Inventory.new(), Vector2i(11, 11)).item, &"torch",
 		"R82: a torch with no floor piece under it comes back too")
+	# Torches that touch are one each: a row over a full chest and down its right side. One taken back leaves the others and the chest.
+	var lit: WorldData = _plain()
+	for x3: int in Config.CHEST_FOOTPRINT.x:
+		lit.set_value(WorldData.Layer.PLACEABLE, Vector2i(9 + x3, 10), WorldData.PLACEABLE_CHEST)
+	lit.chest_at(Vector2i(9, 10)).slots[0] = ItemStack.new(&"stone_a", 5, ItemDB.normalize_grade(&"stone_a"))
+	var ring: Array[Vector2i] = [Vector2i(9 + Config.CHEST_FOOTPRINT.x, 10)]
+	for x3: int in Config.CHEST_FOOTPRINT.x + 1:
+		ring.append(Vector2i(9 + x3, 9))
+	for t3: Vector2i in ring:
+		lit.set_value(WorldData.Layer.PLACEABLE, t3, WorldData.PLACEABLE_TORCH)
+	var one: WorldItems.Outcome = Building.demolish(lit, on(Vector2i(10, 8)), Inventory.new(), Vector2i(10, 9))
+	if check(one.ok() and one.item == &"torch" and one.edits.size() == 1, "one torch of a row comes back alone (%s, %d edits)" % [one.why, one.edits.size()]):
+		apply(lit, one.edits)
+	var still: int = 0
+	for t3: Vector2i in ring:
+		still += 1 if lit.get_value(WorldData.Layer.PLACEABLE, t3) == WorldData.PLACEABLE_TORCH else 0
+	check_eq(still, ring.size() - 1, "the other torches stay")
+	check(lit.footprint_at(Vector2i(9, 10)).size == Config.CHEST_FOOTPRINT and WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(lit)) != null,
+		"the full chest beside them stays, and the world still reads")
 	# Purification under a floor piece keeps the piece (the FLOOR byte's ash becomes grass, the floor piece's byte stays).
 	var ash: Vector2i = Walls.NO_CELL
 	for i: int in d.size.x * d.size.y:

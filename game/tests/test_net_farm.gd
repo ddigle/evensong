@@ -24,7 +24,7 @@ const FARM_C1: String = ("wait:60;walkto:61,49;select:1;aimat:62,49;use:2;wait:4
 	"select:4;use:2;wait:40;mark:planted;give:sickle;wait:300;" + UNTIL_LATE + "waitfield:60,49,4,1800;select:5;aimat:60,49;use:2;wait:40;" +
 	"mark:harvested;" +
 	"wait:240")
-const FARM_C2: String = "wait:30;mark:seen;wait:30"
+const FARM_C2: String = "wait:30;mark:seen;move:1,0,20;move:-1,0,20;wait:30"  # it walks a little (see test_net_purify.gd ALTAR_C2)
 const FARM4_HOST_GIVE: String = "--give=seed_poison:1,watering_can"
 const FARM4_HOST: String = ("wait:20;walkto:59,48;select:1;aimat:60,49;use:1;wait:10;select:2;use:2;wait:40;" +
 	"waitfield:60,49,4,1800;wait:60")

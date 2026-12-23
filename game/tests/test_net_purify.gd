@@ -23,7 +23,9 @@ const ALTAR_HERETIC: String = "--test-heretic=63,58"
 const ALTAR_HOST: String = ("wait:120;walkto:63,49;aimat:63,48;hold:125;walkto:50,48;aimat:50,47;wait:6;use:1;wait:20;" +
 	"mark:moved;wait:900")
 const ALTAR_C1: String = "walkto:63,52;waitlife:down,1500;hold:70;waitlife:alive,1500;mark:respawned;wait:60"
-const ALTAR_C2: String = "wait:30;mark:seen;wait:30"
+## The late one walks a little: once c1 has respawned nobody else moves, and a joiner whose process started late then got too few states to
+## show its prediction was reconciled (it failed so once on a loaded machine).
+const ALTAR_C2: String = "wait:30;mark:seen;move:1,0,20;move:-1,0,20;wait:30"
 ## Where the host puts the altar (README "M5c"): footprint at (49, 45), its centre (808, 744) px.
 const ALTAR_NEW: Vector2i = Vector2i(49, 45)
 

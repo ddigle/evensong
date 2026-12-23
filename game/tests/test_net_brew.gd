@@ -24,7 +24,7 @@ const BREW_HOST: String = ("select:1;walkto:63,49;aim:0,16;use:1;wait:10;aim:off
 	"walkto:61,52;wait:180;aimat:63,53;wait:4;throw;wait:60;select:3;wait:4;throw;wait:60;aim:off;mark:healed;wait:1000")
 const BREW_C1_GIVE: String = "--give=wild_poison:4:fine"
 const BREW_C1: String = ("wait:120;walkto:66,49;tab;wait:10;craft:2;wait:10;craft:2;wait:10;tab;select:2;walkto:66,52;" +
-	"walkto:63,53;mark:edge;wait:240;aimfoe;wait:4;throw;wait:60;mark:poisoned;wait:330;aimfoe;wait:4;throw;" +
+	"walkto:63,53;mark:edge;wait:240;aimfoe;wait:4;throw;wait:60;mark:poisoned;wait:330;waitmap:3,surface,3600;wait:60;aimfoe;wait:4;throw;" +
 	"waitfoe:0,900;wait:60")
 const BREW_C2: String = "wait:60;mark:seen;wait:60"
 ## brew4: two heretics south of the light (fight4's), the herbalists at its edge. The clients walk around the altar from whatever
