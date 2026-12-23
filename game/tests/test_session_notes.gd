@@ -191,6 +191,18 @@ func _check_room(main: Main, p: Player) -> void:
 		main.pause_menu.close()
 	main.net.role = NetSession.Role.CLIENT
 	main.net.options = options
+	# Another's name hangs over its head, not over the empty ground once it is dead.
+	var friend: NetMember = NetMember.new()
+	friend.player = add_node(Player.new()) as Player
+	friend.map_id = me.map_id
+	friend.player.sim_position = p.sim_position
+	main.net.members = {0: me, 1: friend}
+	main.net.names[1] = "안나"
+	main._update_head_names()
+	check(friend.player.head_name != null and friend.player.head_name.visible, "a friend beside: the name")
+	friend.player.vitals.life = Vitals.Life.DEAD
+	main._update_head_names()
+	check(friend.player.head_name != null and not friend.player.head_name.visible, "dead: no name over the empty ground")
 	main.net.members = {}
 	main.net.local = null
 	main.net.names = {}
@@ -204,6 +216,7 @@ func _check_room(main: Main, p: Player) -> void:
 func _check_bag(main: Main, p: Player) -> void:
 	var cell: Vector2i = main.world.data.altar_rect.position + Vector2i(-20, 3)
 	_session_tick(main)
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, cell, WorldData.PLACEABLE_BAG))
 	main._on_death_bag(Config.MAP_SURFACE, cell)
 	check(main.hud.dead_bag, "the dead screen says a bag fell")
 	p.vitals.life = Vitals.Life.DEAD
@@ -215,6 +228,15 @@ func _check_bag(main: Main, p: Player) -> void:
 		"up again: where it lies (%s)" % [main.hud._note_texts])
 	_session_tick(main, 2)
 	check_eq(main.hud._note_texts.size(), 1, "once")
+	# A friend took it up while he was dead: nothing sends him back to an empty tile.
+	main._on_death_bag(Config.MAP_SURFACE, cell)
+	p.vitals.life = Vitals.Life.DEAD
+	_session_tick(main)
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, cell, WorldData.PLACEABLE_NONE))
+	_clear_notes(main)
+	p.vitals.life = Vitals.Life.ALIVE
+	_session_tick(main)
+	check(main.hud._note_texts.is_empty(), "taken up by a friend: not said (%s)" % [main.hud._note_texts])
 	main._on_death_bag(-1, Vector2i.ZERO)
 	check(not main.hud.dead_bag, "no bag fell: no line")
 	# loop 12-24: due and not up again: the altar is being carried, said once the host's answer is overdue.

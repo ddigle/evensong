@@ -11,6 +11,8 @@ extends CanvasLayer
 
 signal resumed
 
+const UNSAVED_WHY: String = "디스크가 가득 찼거나 다른 프로그램이 저장 파일을 쓰고 있을 수 있습니다. 그냥 나가면 마지막 저장 뒤의 진행이 사라집니다."
+const UNSAVED_SINCE: String = "이 월드나 캐릭터를 다른 창에서 이어서 하고 저장했습니다. 그 저장을 지키려고 이 창의 것은 저장하지 않습니다."
 const LAYER: int = 20
 const NOTE_WIDTH: int = 190
 ## Playtest together-7: px between the buttons and the room's list beside them (PROVISIONAL: a word's gap at Galmuri9).
@@ -34,7 +36,9 @@ var _ask_no: Button
 var _ask_then: Callable
 ## The save on the way out failed: the question, and how the player was leaving.
 var _unsaved: PanelContainer
+var _unsaved_why: Label
 var _unsaved_retry: Button
+var _unsaved_leave: Button
 var _unsaved_stay: Button
 var _unsaved_then: Callable
 var _locked_here: bool = false
@@ -131,14 +135,14 @@ func _build_unsaved(holder: CenterContainer) -> void:
 	var box: VBoxContainer = VBoxContainer.new()
 	_unsaved.add_child(box)
 	box.add_child(MenuTheme.label("저장하지 못했습니다", MenuTheme.ERROR_INK))
-	box.add_child(MenuTheme.label(MenuTheme.wrap("디스크가 가득 찼거나 다른 프로그램이 저장 파일을 쓰고 있을 수 있습니다. 그냥 나가면 마지막 저장 뒤의 진행이 사라집니다.",
-		NOTE_WIDTH)))
+	_unsaved_why = MenuTheme.label("")
+	box.add_child(_unsaved_why)
 	_unsaved_retry = MenuTheme.button("다시 저장하고 나가기", func() -> void: _unsaved_then.call())
 	_unsaved_retry.name = &"Retry"
 	box.add_child(_unsaved_retry)
-	var leave: Button = MenuTheme.button("저장하지 않고 나가기", func() -> void: main.leave_unsaved(_unsaved_then))
-	leave.name = &"LeaveUnsaved"
-	box.add_child(leave)
+	_unsaved_leave = MenuTheme.button("저장하지 않고 나가기", func() -> void: main.leave_unsaved(_unsaved_then))
+	_unsaved_leave.name = &"LeaveUnsaved"
+	box.add_child(_unsaved_leave)
 	_unsaved_stay = MenuTheme.button("돌아가기", _close_unsaved)
 	_unsaved_stay.name = &"Stay"
 	box.add_child(_unsaved_stay)
@@ -218,8 +222,9 @@ func open_lost(saved: bool) -> void:
 
 
 ## The save on the way out failed (Main._saved_to_leave): `then` leaves again. A session that is over leaves no game to go back to: the tree
-## stops, and the ways out are the only ones.
-func open_unsaved(then: Callable) -> void:
+## stops, and the ways out are the only ones. `since`: the same save was gone on with in another window (SaveStore.WRITTEN_SINCE): trying again
+## cannot help.
+func open_unsaved(then: Callable, since: bool = false) -> void:
 	open()
 	_unsaved_then = then
 	_menu.visible = false
@@ -227,7 +232,9 @@ func open_unsaved(then: Callable) -> void:
 	_unsaved_stay.visible = not _over()
 	if _over():
 		get_tree().paused = true
-	_unsaved_retry.grab_focus()
+	_unsaved_why.text = MenuTheme.wrap(UNSAVED_SINCE if since else UNSAVED_WHY, NOTE_WIDTH)
+	_unsaved_retry.visible = not since
+	(_unsaved_leave if since else _unsaved_retry).grab_focus()
 
 
 func _close_unsaved() -> void:

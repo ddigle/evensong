@@ -291,6 +291,7 @@ func bolt(c: CreatureSim, from: Vector2) -> void:
 	if not c.alive():
 		return
 	c.flee_from = from
+	c.fled = Vector2i.ZERO
 	_set_state(c, CreatureSim.State.FLEE)
 	count("bolts")
 
@@ -309,10 +310,13 @@ func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> boo
 	var v: float = c.speed_now(speed)  # perf [12]: once (its slow does not change while it tries the ways)
 	for t: int in turns:
 		var way: Vector2i = STEPS[posmod(i + t, STEPS.size())]
+		if absi(t) == 2 and way == -c.fled:
+			continue  # aside and straight back again every tick, along an edge it cannot cross: it stops there instead
 		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
 		if next == c.pos or not can_walk(next, c):
 			continue
 		c.pos = next
+		c.fled = way
 		c.walking = true
 		c.facing = Movement.facing_for(way, c.facing)
 		return true
@@ -470,7 +474,7 @@ func spawn_ok(feet: Vector2, players: Array[Player], in_zone: bool = false) -> b
 		if p.sim_position.distance_to(feet) < Config.CREATURE_SPAWN_MIN_PLAYER_PX:
 			return false
 	var none: Dictionary[Vector2i, bool] = {}
-	return Building.reaches(data, cell, none)  # not shut in (the closed strip by the start village's stream)
+	return Building.reaches(data, cell, none, {}, -1, {}, true)  # not shut in (the closed strip by the start village's stream, a house)
 
 
 ## A corrupted tile lies within Config.CREATURE_SPAWN_ASH_CLEARANCE_TILES (Chebyshev) of tile `cell`.

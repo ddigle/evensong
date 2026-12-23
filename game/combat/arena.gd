@@ -1314,7 +1314,12 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 		h.walking = true
 		h.facing = Movement.facing_for(t, h.facing)
 		return true
-	return false
+	var clear: Vector2 = Movement.off_corner(data, h.pos, to, dz)
+	if clear == h.pos or not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, clear):
+		return false
+	h.pos = clear
+	h.walking = true
+	return true
 
 
 ## R83 (the human picked the 12-11 report's night-10: a night heretic out of sight stood for good and nobody came): heretic `h` with no
@@ -2712,7 +2717,7 @@ func _root_cell(players: Array[Player]) -> Vector2i:
 
 ## 2-3 (night only): a spawn on any tile standable on the map's own terrain, outside the light, between HERETIC_SPAWN_MIN_PLAYER_PX and
 ## HERETIC_NIGHT_SPAWN_MAX_PLAYER_PX from a random player (and at least the first from every player: spawn_ok), that a walk leads away from
-## (Building.reaches: in a closed strip it would stand for good and keep a place of the cap).
+## (Building.reaches, a closed door shut: in a closed strip, or a house, it would stand for good and keep a place of the cap).
 func _try_spawn_free(players: Array[Player]) -> HereticSim:
 	var none: Dictionary[Vector2i, bool] = {}
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
@@ -2723,7 +2728,7 @@ func _try_spawn_free(players: Array[Player]) -> HereticSim:
 		if not data.in_bounds(c):
 			continue
 		var feet: Vector2 = spawn_feet(c)
-		if terrain_can_stand(data, feet) and spawn_ok(feet, players) and Building.reaches(data, c, none):
+		if terrain_can_stand(data, feet) and spawn_ok(feet, players) and Building.reaches(data, c, none, {}, -1, {}, true):
 			count("night_free_spawns")
 			return _spawn_rolled(feet, c)
 	count("spawn_misses")
@@ -2975,7 +2980,9 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 			var side: Vector2 = t.sim_position + Vector2(h.num("flank_px"), 0.0).rotated(TAU * posmod(h.id, 3) / 3.0)
 			# Within a step of its place it is there: a step (1.33 px) is wider than the axis dead zone, it would go past and back every tick.
 			var there: bool = h.pos.distance_to(side) <= heretic_speed(h) * Config.NET_TICK
-			if (there or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
+			# In a corridor its side is often in the wall: straight in then, or it would line up beside the opening and stay out.
+			var open: bool = Movement.can_stand(data, side) and Combat.line_clear(data, Combat.body_point(t.sim_position), Combat.body_point(side))
+			if (there or not open or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
 				_move_toward(h, t.sim_position)
 			if not h.walking:
 				h.facing = RigData.facing_toward(h.pos, t.sim_position)

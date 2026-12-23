@@ -28,6 +28,7 @@ const PICKAXE: StringName = &"pickaxe"
 const MINER_CLASS: String = "miner"
 const WHY_NO_WALL: String = "no wall"
 const WHY_TOO_HARD: String = "too hard"
+const WHY_BUILT: String = "built, not mined"
 ## playtest2 dungeon1-3: the wall is iron ore above the class's cap (a non-miner's): the HUD names the other way to iron, the merchant.
 const WHY_IRON: String = "iron is too hard"
 
@@ -148,6 +149,9 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 	return r
 
 
-## Why wall `owner`, above the swinger's hardness cap, did not break: iron ore (WHY_IRON) or anything else (WHY_TOO_HARD).
+## Why wall `owner`, above the swinger's hardness cap, did not break: iron ore (WHY_IRON), a built wall or door (WHY_BUILT:
+## taken down, not mined) or what nobody mines (WHY_TOO_HARD: the border, the wall over the stairs).
 static func too_hard(data: WorldData, owner: Vector2i) -> String:
+	if Walls.is_built(data, owner):
+		return WHY_BUILT
 	return WHY_IRON if Walls.ore_at(data, owner) == Walls.ORE_IRON else WHY_TOO_HARD

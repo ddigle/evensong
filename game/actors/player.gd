@@ -681,7 +681,8 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			potion_refused.emit("drink", why_drink)
 	elif free and capture_on and use_pressed and selected != null and Capture.is_snare(selected.id):
 		# M11b: the snare, a click (not repeated), at the creature under the mouse.
-		var quarry: CreatureSim = Capture.target_at(herd_here(), mouse)
+		var quarry: CreatureSim = Capture.target_along(herd_here(), sim_position, mouse) if Pad.on and test_aim == null \
+				else Capture.target_at(herd_here(), mouse)
 		var why_snare: String = Capture.refusal(self, quarry)
 		if why_snare.is_empty():
 			f.op = NetProtocol.Op.CAPTURE  # M11c: its own request (the creature rides on the wire); offline the same frame
