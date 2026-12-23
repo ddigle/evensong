@@ -610,7 +610,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		f.map = data.map_id  # M3b: a request aims at a tile of the map this player stands on
 	aim_point = mouse
 	var to_mouse: Vector2 = mouse - sim_position
-	aim_sector = Aim.sector(to_mouse, aim_sector)
+	aim_sector = Aim.mouse_sector(sim_position, mouse, aim_sector)
 	aim_cell = Aim.target_cell(sim_position, aim_sector)
 	var free: bool = vitals.alive() and not (action_anim >= 0 and action_tick + 1 < action_ticks(action_anim))
 	var selected: ItemStack = inventory.selected_stack()
@@ -977,7 +977,7 @@ func freeze_action(anim: int, frame: int) -> void:
 	if test_aim != null:
 		var offset: Vector2 = test_aim
 		aim_point = sim_position + offset
-		aim_sector = Aim.sector(offset, aim_sector)
+		aim_sector = Aim.mouse_sector(sim_position, aim_point, aim_sector)
 		aim_cell = Aim.target_cell(sim_position, aim_sector)
 		aim_active = true
 		facing = Aim.facing(offset, facing)

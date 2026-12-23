@@ -4,7 +4,8 @@ extends RefCounted
 ## shots. Everything below that is PROVISIONAL (README "임시값"):
 ## - the aim origin is the player's feet (the ground point the tiles are measured from);
 ## - the direction from the feet to the mouse falls into one of 8 sectors of 45°, centred on the
-##   axes and diagonals (0 = east, clockwise on screen, y down);
+##   axes and diagonals (0 = east, clockwise on screen, y down); a mouse on one of the 8 tiles round
+##   the feet tile takes that tile's sector (mouse_sector);
 ## - the target tile is the tile next to the feet tile (feet_cell: the tile under the middle of the
 ##   feet box) in that sector's direction (○ gameplay-design §3.2 "마우스 방향의 인접 타일을 타격",
 ##   said for mining);
@@ -33,6 +34,15 @@ static func sector(v: Vector2, current: int = Sector.SOUTH) -> int:
 	if v == Vector2.ZERO:
 		return current
 	return posmod(roundi(atan2(v.y, v.x) / (PI / 4.0)), 8)
+
+
+## The sector of a mouse at `mouse`, the feet at `feet`: on one of the 8 tiles round the feet tile, that tile's; else the direction's (sector).
+## Loop 12-24: the direction alone marked the diagonal tile for a mouse on the one beside him in a quarter of all places, and in most of them
+## with the feet flush on a wall to the south (it is measured from the low edge of his row). Level with the feet the direction holds: on a
+## tile line that is his own drawn row, not the one below (feet_cell).
+static func mouse_sector(feet: Vector2, mouse: Vector2, current: int = Sector.SOUTH) -> int:
+	var i: int = SECTOR_OFFSETS.find(cell_of(mouse) - feet_cell(feet)) if mouse.y != feet.y else -1
+	return i if i >= 0 else sector(mouse - feet, current)
 
 
 ## The tile under a point.
