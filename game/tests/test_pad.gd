@@ -1,0 +1,323 @@
+extends "res://tests/base_test.gd"
+## R89 (docs/loop.md B): the controller (core/pad.gd), its events put in as the engine would (Input.parse_input_event), into the real main.tscn
+## and the start menu's panels. What is checked: the walk's 8 ways and the prayer's 4, the aim, one action per press of a button and of a
+## trigger (which sends an event per move), no pause menu on B, an open window (the frame's steps, clicks, closing; nothing of it reaches the
+## world, nor the button that closed it), the settings (picked, swapped, kept in settings.cfg, the keys as before), the words.
+
+const PM := preload("res://tests/test_prayer_main.gd")
+const TICK: float = 1.0 / 60.0
+const A: int = JOY_BUTTON_A
+const B: int = JOY_BUTTON_B
+const X: int = JOY_BUTTON_X
+
+
+## Hears every action event the pad makes.
+class Ear:
+	extends Node
+	var heard: Array[String] = []
+
+	func _input(event: InputEvent) -> void:
+		var e: InputEventAction = event as InputEventAction
+		if e != null:
+			heard.append("%s%s" % ["+" if e.pressed else "-", e.action])
+
+
+func run() -> Array[String]:
+	var art: bool = ArtStyle.fable  # the settings panel applies its file's
+	_check_rules()
+	_check_words()
+	_check_settings_file()
+	await _check_main()
+	await _check_settings_panel()
+	ArtStyle.fable = art
+	Pad.on = false  # no node hears the mouse here any more
+	Pad.binds = Pad.DEFAULTS.duplicate()
+	return failures
+
+
+static func button(b: int, down: bool) -> void:
+	var e: InputEventJoypadButton = InputEventJoypadButton.new()
+	e.button_index = b as JoyButton
+	e.pressed = down
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+static func tap(b: int) -> void:
+	button(b, true)
+	button(b, false)
+
+
+static func axis(a: int, v: float) -> void:
+	var e: InputEventJoypadMotion = InputEventJoypadMotion.new()
+	e.axis = a as JoyAxis
+	e.axis_value = v
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+static func stick(right: bool, v: Vector2) -> void:
+	axis(JOY_AXIS_RIGHT_X if right else JOY_AXIS_LEFT_X, v.x)
+	axis(JOY_AXIS_RIGHT_Y if right else JOY_AXIS_LEFT_Y, v.y)
+
+
+## A hand on the mouse: the controller is put down.
+static func mouse() -> void:
+	var e: InputEventMouseMotion = InputEventMouseMotion.new()
+	e.relative = Vector2(9, 0)
+	Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
+func _check_rules() -> void:
+	check_eq(Pad.dir8(Vector2(0.2, 0.1)), Vector2i.ZERO, "a stick at rest")
+	for s: int in 8:
+		var v: Vector2 = Vector2.from_angle(s * PI / 4.0 + 0.3) * 0.8
+		check_eq(Pad.dir8(v), Aim.SECTOR_OFFSETS[s], "8 ways: %s" % Aim.SECTOR_NAMES[s])
+	check_eq(Pad.dir4(Vector2(0.6, 0.5)), Vector2i(1, 0), "4 ways: the larger one alone")
+	check_eq(Pad.dir4(Vector2(-0.3, -0.7)), Vector2i(0, -1), "4 ways: up")
+	# Every action has a button of its own, all of them names a player may pick; the walk has none.
+	var seen: Dictionary[String, StringName] = {}
+	for row: Array in GameSettings.ACTIONS:
+		var action: StringName = row[0]
+		var walk: bool = String(action).begins_with("move_")
+		check_eq(Pad.DEFAULTS.has(action), not walk, "%s: %s" % [action, "the stick" if walk else "a button"])
+		if walk:
+			continue
+		var code: String = Pad.DEFAULTS[action]
+		check(not seen.has(code) and Pad.known(code) == code and code != Pad.START, "%s: %s is its own (%s)" % [action, code, seen.get(code, &"")])
+		seen[code] = action
+	check_eq(Pad.known("b:99") + Pad.known("rubbish") + Pad.known("t:0"), "", "a settings file edited by hand: no such button")
+	# The window's steps: a grid with a wider row over it.
+	var grid: Array[Rect2i] = [Rect2i(0, 0, 40, 18), Rect2i(44, 0, 40, 18)]
+	for y: int in 2:
+		for x: int in 4:
+			grid.append(Rect2i(x * 21, 30 + y * 21, 18, 18))
+	check_eq(Hud.nearest(grid, grid[2], Vector2i(0, -1)), grid[0], "up from the first slot: the entry over it")
+	check_eq(Hud.nearest(grid, grid[5], Vector2i(0, -1)), grid[1], "up from the last: the other")
+	check_eq(Hud.nearest(grid, grid[2], Vector2i(1, 0)), grid[3], "right: the next slot")
+	check_eq(Hud.nearest(grid, grid[2], Vector2i(0, 1)), grid[6], "down: the one under it")
+	check_eq(Hud.nearest(grid, grid[2], Vector2i(-1, 0)), Rect2i(), "left at the edge: stays")
+
+
+## Every text that names the mouse or the keyboard reads without them once the controller is in hand, and still fits where it is one line.
+func _check_words() -> void:
+	var texts: Array[String] = []
+	var consts: Dictionary = (load("res://ui/names_ko.gd") as Script).get_script_constant_map()
+	for key: Variant in consts:
+		_strings(consts[key], texts)
+	Pad.on = true
+	Pad._said.clear()
+	var left: PackedStringArray = []
+	var n: int = 0
+	for t: String in texts:
+		var said: String = Pad.words(t.format(NamesKo.facts()))
+		n += 1 if said != t.format(NamesKo.facts()) else 0
+		for word: String in ["클릭", "마우스", "Enter", "Shift"]:
+			if said.contains(word) and left.size() < 8:
+				left.append(said)
+	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse (%d changed): %s" % [n, "\n".join(left)])
+	check_eq(GameSettings.action_label(&"interact"), "A", "the prompts name its buttons")
+	check(NamesKo.prayer_answer().contains(Pad.STICK), "the prayer's answer is the stick's (%s)" % NamesKo.prayer_answer())
+	for line: String in [NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE.format({"what": "성물 제작대를"})]:
+		check(UiText.width(line) <= 240, "%s: %d px" % [Pad.words(line), UiText.width(line)])
+	Pad.on = false
+	check_eq(Pad.words(NamesKo.NEXT_PLACE_BENCH), NamesKo.NEXT_PLACE_BENCH, "the mouse in hand: as it was")
+	check_eq(GameSettings.action_label(&"interact"), "F", "and the keys")
+
+
+static func _strings(v: Variant, out: Array[String]) -> void:
+	if v is String:
+		out.append(v)
+	elif v is Dictionary:
+		var d: Dictionary = v
+		for k: Variant in d:
+			_strings(d[k], out)
+	elif v is Array:
+		var a: Array = v
+		for e: Variant in a:
+			_strings(e, out)
+	elif v is PackedStringArray:
+		var p: PackedStringArray = v
+		for e: String in p:
+			out.append(e)
+
+
+func _check_settings_file() -> void:
+	var path: String = ProjectSettings.globalize_path("user://test_pad_%d.cfg" % OS.get_process_id())
+	var s: GameSettings = GameSettings.load_from(path)
+	check_eq(s.bind_pad(&"dash", "b:0"), &"interact", "dash on A: the two swap")
+	check_eq(s.pad_binds()[&"interact"], "b:1", "interact took B")
+	s.save()
+	var back: GameSettings = GameSettings.load_from(path)
+	check_eq(back.pad_binds(), s.pad_binds(), "read back")
+	check(back.keys.is_empty(), "the keys are the project's still")
+	back.bind_pad(&"dash", "b:1")
+	check(back.pad.is_empty(), "swapped back: nothing to keep")
+	var cfg: ConfigFile = ConfigFile.new()
+	cfg.set_value("pad", "dash", "b:0")
+	cfg.set_value("pad", "interact", "b:0")
+	cfg.set_value("pad", "use_item", "nonsense")
+	cfg.set_value("pad", "move_up", "b:3")
+	cfg.save(path)
+	var binds: Dictionary[StringName, String] = GameSettings.load_from(path).pad_binds()
+	var seen: Dictionary[String, bool] = {}
+	for action: StringName in binds:
+		seen[binds[action]] = true
+	check(seen.size() == binds.size() and not binds.has(&"move_up") and binds[&"use_item"] == "t:5", "a file edited by hand: one button, one action")
+	DirAccess.remove_absolute(path)
+
+
+func _check_main() -> void:
+	var main: Main = add_node((load("res://scenes/main.tscn") as PackedScene).instantiate()) as Main
+	await await_frames(2)
+	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
+	var ear: Ear = add_node(Ear.new()) as Ear
+	mouse()
+	check(not Pad.on and Player.read_input() == Vector2i.ZERO, "at first: the keyboard")
+	# The walk and the aim.
+	axis(JOY_AXIS_LEFT_X, 0.1)
+	check(not Pad.on, "a trembling stick leaves the mouse in hand")
+	stick(false, Vector2(0.7, 0.7))
+	check(Pad.on and Player.read_input() == Vector2i(1, 1), "the left stick walks, 8 ways (%s)" % Player.read_input())
+	check_eq(Player.read_input(true), Vector2i(1, 0) if Pad.left.x > Pad.left.y else Vector2i(0, 1), "a prayer's answer: one way")
+	stick(false, Vector2.ZERO)
+	check_eq(Player.read_input(), Vector2i.ZERO, "let go: he stands")
+	p.inventory.select(5)
+	p.facing = RigData.Dir.EAST
+	check(not p.mouse_aiming(), "the right stick at rest: no aim held")
+	check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + Vector2i(1, 0),
+		"and the tile ahead is the target")
+	stick(true, Vector2(0.0, -1.0))
+	check(p.mouse_aiming(), "the right stick aims")
+	check_eq(p.mouse_world() - p.sim_position, Vector2(0, -Pad.AIM_FAR_PX), "a full tilt: as far as it goes")
+	stick(true, Vector2.ZERO)
+	check_eq((p.mouse_world() - p.sim_position).normalized(), Vector2(0, -1), "let go: the aim stays")
+	p.inventory.select(Config.START_WEAPON_SLOT)
+	Main.give_start_weapon(p, true)
+	stick(true, Vector2(1.0, 0.0))
+	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")
+	stick(true, Vector2.ZERO)
+	# Buttons: one action each, the trigger once however many events it sends, no pause menu on B.
+	ear.heard.clear()
+	tap(B)
+	check_eq(ear.heard, ["+dash", "-dash"] as Array[String], "B: the dash")
+	check(not main.pause_menu.is_open(), "and no pause menu (Godot's ui_cancel is B too)")
+	ear.heard.clear()
+	for v: float in [0.2, 0.6, 0.8, 1.0, 0.4, 0.45, 0.9, 0.1]:
+		axis(JOY_AXIS_TRIGGER_LEFT, v)
+	check_eq(ear.heard, ["+demolish", "-demolish"] as Array[String], "the left trigger: once a pull")
+	check(Input.is_action_pressed(&"use_item") == false, "nothing held")
+	axis(JOY_AXIS_TRIGGER_RIGHT, 1.0)
+	check(Input.is_action_pressed(&"use_item"), "the right trigger held: the use is held")
+	# An open window: the hold ends, the frame stands on the slot in hand, the world hears nothing.
+	p.inventory.select(3)
+	tap(JOY_BUTTON_BACK)
+	await await_frames(2)
+	check(main.hud.open and not Input.is_action_pressed(&"use_item"), "View opens the bag; the held trigger lets go of the world")
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	check_eq(main.hud.slot_at(main.hud.pad_at), p.inventory.selected, "the frame on the slot in hand")
+	stick(false, Vector2(1.0, 0.0))
+	check_eq(Player.read_input(), Vector2i.ZERO, "the stick walks in the window, not in the world")
+	await await_frames(2)
+	stick(false, Vector2.ZERO)
+	check_eq(main.hud.slot_at(main.hud.pad_at), p.inventory.selected + 1, "one step to the right")
+	await await_frames(2)
+	ear.heard.clear()
+	var target: int = main.hud.slot_at(main.hud.pad_at)
+	tap(A)
+	check_eq(p.inventory.selected, target, "A clicks it: in hand")
+	check(ear.heard.is_empty(), "and the world hears no F")
+	button(JOY_BUTTON_DPAD_UP, true)
+	await await_frames(2)
+	button(JOY_BUTTON_DPAD_UP, false)
+	await await_frames(2)
+	check_eq(main.hud.slot_at(main.hud.pad_at), p.inventory.hotbar_size + target, "the cross: the bag's row over the hotbar")
+	check_eq(main.hud.hovered_slot(), main.hud.slot_at(main.hud.pad_at), "the card tells of it")
+	button(B, true)
+	await await_frames(2)
+	check(not main.hud.open and not main.pause_menu.is_open(), "B closes the bag and no more")
+	check(not Input.is_action_pressed(&"dash") and Pad.held_back(), "and does not dash while it is held")
+	button(B, false)
+	await await_frames(2)
+	check(not Pad.held_back() and main.hud.pad_at == Hud.NOWHERE, "let go: the world again")
+	# The shop's selling and the crafting list go by the same steps and clicks.
+	p.inventory.clear()
+	p.inventory.add(&"stone_a", 6)
+	main.toggle_hand()
+	await await_frames(2)
+	if check(main.crafting_open(), "the hand's recipes open"):
+		var rows: int = main.hud.crafting.recipes.size()
+		main.hud.crafting.selected = 0
+		main.hud.pad_leave()
+		await await_frames(2)
+		for i: int in rows - 1:
+			main.hud.pad_step(Vector2i(0, 1))
+		check_eq(main.hud.crafting.selected, rows - 1, "down the whole list (%d rows), scrolled or not" % rows)
+		for i: int in rows - 1:
+			main.hud.pad_step(Vector2i(0, -1))
+		check_eq(main.hud.crafting.selected, 0, "and up again")
+		var axe_row: int = -1
+		for i: int in rows:
+			if main.hud.crafting.recipes[i].output == Forest.AXE:
+				axe_row = i
+		for i: int in axe_row:
+			main.hud.pad_step(Vector2i(0, 1))
+		tap(A)
+		await await_frames(2)
+		check_eq(p.inventory.count_of(Forest.AXE), 1, "A makes the selected one")
+		tap(B)
+		await await_frames(2)
+		check(not main.crafting_open(), "B closes it")
+	# Start is Esc; the pause menu is Godot's: cross, A, B.
+	tap(JOY_BUTTON_START)
+	await await_frames(2)
+	check(main.pause_menu.is_open(), "Start: the pause menu")
+	ear.heard.clear()
+	tap(B)
+	await await_frames(2)
+	check(not main.pause_menu.is_open() and ear.heard.is_empty(), "B: back to the game, with no dash")
+	# The mouse again.
+	button(X, true)
+	mouse()
+	check(not Pad.on and not Input.is_action_pressed(&"skill_1"), "a hand on the mouse: the controller lets go of everything")
+	button(X, false)
+	mouse()
+	main.get_parent().remove_child(main)
+	main.free()
+	ear.get_parent().remove_child(ear)
+	ear.free()
+
+
+func _check_settings_panel() -> void:
+	var path: String = ProjectSettings.globalize_path("user://test_pad_%d.cfg" % OS.get_process_id())
+	var s: GameSettings = GameSettings.load_from(path)
+	var pad: Pad = add_node(Pad.new()) as Pad
+	axis(JOY_AXIS_LEFT_X, 0.9)
+	axis(JOY_AXIS_LEFT_X, 0.0)
+	var panel: SettingsPanel = add_node(SettingsPanel.new(s)) as SettingsPanel
+	await await_frames(2)
+	check(panel.pad_list and panel._rows[&"dash"].text == "B" and panel._rows[&"move_up"].disabled, "opened with the controller: its buttons")
+	panel._pick(&"dash")
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.9)
+	axis(JOY_AXIS_TRIGGER_RIGHT, 0.0)
+	check(panel._rows[&"dash"].text == "RT" and panel._rows[&"use_item"].text == "B", "a trigger picked: swapped with 쓰기·공격")
+	check_eq(Pad.binds[&"dash"], "t:5", "at once")
+	panel._pick(&"dash")
+	tap(JOY_BUTTON_START)
+	check_eq(panel._rows[&"dash"].text, "RT", "Start: as it was")
+	panel._toggle_list()
+	check(panel._rows[&"dash"].text == "Space" and not panel._rows[&"move_up"].disabled, "the other list: the keys as before")
+	check(not panel._list.text.is_empty() and FileAccess.get_file_as_string(path).contains("[pad]"), "kept in the settings file")
+	panel._reset_keys()
+	check_eq(Pad.binds, Pad.DEFAULTS, "기본 키로: both lists")
+	var wide: float = 0.0
+	for row: Array in Pad.BUTTONS:
+		var name: String = row[1]
+		wide = maxf(wide, UiText.width(name))
+	check(wide <= SettingsPanel.KEY_WIDTH - 6, "the longest button's name fits its key (%d px)" % wide)
+	panel.get_parent().remove_child(panel)
+	panel.free()
+	pad.get_parent().remove_child(pad)
+	pad.free()
+	DirAccess.remove_absolute(path)

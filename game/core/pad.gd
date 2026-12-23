@@ -24,6 +24,8 @@ const BUTTONS: Array[Array] = [
 	["b:0", "A"], ["b:1", "B"], ["b:2", "X"], ["b:3", "Y"], ["b:9", "LB"], ["b:10", "RB"], ["t:4", "LT"], ["t:5", "RT"],
 	["b:7", "L3"], ["b:8", "R3"], ["b:4", "View"], ["b:11", "십자위"], ["b:12", "십자밑"], ["b:13", "십자왼"], ["b:14", "십자오"],
 ]
+## The walk's label.
+const STICK: String = "스틱"
 ## Start, like Esc: the pause menu (never picked).
 const START: String = "b:6"
 ## PROVISIONAL (not in the docs): the first layout. Moving and aiming are the sticks'.
@@ -77,6 +79,14 @@ func _init(p_main: Main = null) -> void:
 
 func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_connection)
+	# Godot 4.7 gives ui_accept and ui_cancel no controller button.
+	for row: Array in [[&"ui_accept", JOY_BUTTON_A], [&"ui_cancel", JOY_BUTTON_B]]:
+		var action: StringName = row[0]
+		var e: InputEventJoypadButton = InputEventJoypadButton.new()
+		e.button_index = row[1]
+		e.device = -1
+		if not InputMap.action_has_event(action, e):
+			InputMap.action_add_event(action, e)
 
 
 func _exit_tree() -> void:
@@ -148,14 +158,15 @@ static func held_back() -> bool:
 
 ## The label of the button of `action` ("" = none: the walk, which is the stick's).
 static func label_of(action: StringName) -> String:
-	return label(binds.get(action, ""))
+	var code: String = binds.get(action, "")
+	return label(code)
 
 
 static func label(code: String) -> String:
 	for row: Array in BUTTONS:
 		if row[0] == code:
 			return row[1]
-	return "?" if not code.is_empty() else "왼쪽 스틱"
+	return "?" if not code.is_empty() else STICK
 
 
 ## The code of the button or trigger `event` is about ("" = another kind, a button no one may pick).
