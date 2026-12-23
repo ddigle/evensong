@@ -115,6 +115,13 @@ var prediction: Prediction
 var clock: Interpolation.RemoteClock = Interpolation.RemoteClock.new()
 var receiver: WorldSnapshot.Receiver = WorldSnapshot.Receiver.new()
 var stale_batches: int = 0
+## loop 12-23: the skill whose action the prediction started last (&"" = none, or it is past its impact), its slot, its body action and the seq
+## of the frame that started it: a host state that ends it before its impact with a fresh hit says "cut" (_hear_cut), as Player.take_hit does
+## for a player simulated here.
+var _cut_skill: StringName = &""
+var _cut_slot: int = -1
+var _cut_anim: int = -1
+var _cut_seq: int = 0
 ## Frames that drew a walking player, and how many of them had no newer state to move to.
 var interp_samples: int = 0
 var interp_starved: int = 0
@@ -747,6 +754,7 @@ func _apply_states(payload: PackedByteArray) -> void:
 			var off: int = prediction.vitals_corrections
 			if prediction.reconcile(st) >= 0.0:
 				_show_predicted(false)
+				_hear_cut(st)
 			if prediction.vitals_corrections > off:
 				s.log_event("vitals_correction", prediction.last_vitals_mismatch)
 			if st.map == s.local.map_id and s.local.player.carrying_altar != st.carrying:
@@ -754,6 +762,23 @@ func _apply_states(payload: PackedByteArray) -> void:
 		elif s.members.has(st.slot) and s.members[st.slot].interp != null:
 			s.members[st.slot].interp.push(batch.tick, st)
 			s.members[st.slot].map_id = st.map
+
+
+## Host state `st` of the local player: the skill it started (_cut_skill) is over there. With a fresh hit that landed before the skill's impact
+## frame it was cut (nothing spent), and the skill line says so.
+func _hear_cut(st: NetProtocol.PlayerState) -> void:
+	if _cut_skill.is_empty() or st.ack < _cut_seq:
+		return
+	var impact: int = Player.impact_tick_of(_cut_skill, _cut_anim)
+	if st.action == _cut_anim:
+		if st.action_tick >= impact:
+			_cut_skill = &""  # it landed
+		return
+	var hurt: int = st.vitals.hurt_ticks if st.vitals != null else 0
+	var ran: int = st.ack - _cut_seq - (Config.HURT_TICKS - hurt)  # its ticks when the hit landed
+	if hurt > 0 and st.vitals.life == Vitals.Life.ALIVE and ran >= 0 and ran < impact:
+		s.local.player._refuse_skill(_cut_slot, _cut_skill, Skills.WHY_CUT)
+	_cut_skill = &""
 
 
 ## Audit 12-11 #52: a hotbar selection whose frame just fell out of the frames a packet carries (Config.NET_MAX_FRAMES_PER_PACKET: a long
@@ -822,6 +847,10 @@ func tick(action: NetBot.Action) -> void:
 		s.request_ticks = 3
 	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:
 		me.action_item = f.item
+		_cut_skill = f.skill if frame != null else &""
+		_cut_slot = f.skill_slot
+		_cut_anim = f.anim
+		_cut_seq = frame.seq if frame != null else 0
 		s.local.count_action(f.anim)
 		s.log_event("action", "slot=%d item=%s action=%s target=%d,%d predicted" % [s.local.slot, f.item,
 			RigData.ANIM_NAMES[f.anim], f.cell.x, f.cell.y])

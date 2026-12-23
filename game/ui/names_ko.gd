@@ -431,6 +431,7 @@ const DOWN_WAKE: String = "제단에서 깨어나기"
 const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨렸습니다"
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
+const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
 const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"

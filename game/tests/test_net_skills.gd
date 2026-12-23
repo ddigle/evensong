@@ -31,6 +31,7 @@ func run() -> Array[String]:
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
 	await _check_taunt_pulls()
+	await _check_cut_is_said()
 	await _check_throw_retarget()
 	await _check_meters_match()
 	await _check_late_join_skills()
@@ -593,6 +594,34 @@ func _check_heal_on_the_right_ally() -> void:
 
 
 ## A heretic chasing a client archer: the host's paladin taunts it; it turns to him on the host, every client sees it taunted.
+## loop 12-23: a client's skill cut by a blow before its impact says so on its machine (a hit after it, or with no skill playing, does not).
+func _check_cut_is_said() -> void:
+	for delay: int in [0, 4]:
+		for when: String in ["before", "after", "none"]:
+			var r: Rig = _rig("paladin")
+			var c: Client = _join(r, 101, MINER)
+			_tick(r, 5)
+			r.delay = delay
+			var said: Array[String] = []
+			c.s.local.player.skill_refused.connect(func(_slot: int, _id: StringName, why: String) -> void: said.append(why))
+			var m: NetMember = hm(r, c)
+			m.player.vitals.hp = Config.PLAYER_HP_MAX
+			if when != "none":
+				c.action = key_at(Skills.Slot.IDENTITY, m.player.sim_position + Vector2(30, 0))
+			_tick(r)
+			c.action = NetBot.Action.new()
+			var impact: int = Player.impact_tick_of(Skills.kit_skill(MINER, Skills.Slot.IDENTITY), Skills.anim(Skills.kit_skill(MINER, Skills.Slot.IDENTITY)))
+			var left: int = 200
+			while when != "none" and left > 0 and (m.player.action_anim < 0 or m.player.action_tick < (2 if when == "before" else impact + 1)):
+				_tick(r)
+				left -= 1
+			check(left > 0, "%s: the host plays the skill" % when)
+			check(m.player.take_hit(3) & PlayerSim.HURT != 0, "%s: a blow lands on the host" % when)
+			_tick(r, 2 * delay + 6)
+			check_eq(said, [Skills.WHY_CUT] as Array[String] if when == "before" else [] as Array[String], "%s its impact (delay %d): what the client's skill line says" % [when, delay])
+			_free_rig(r)
+
+
 func _check_taunt_pulls() -> void:
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
