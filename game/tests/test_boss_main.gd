@@ -241,6 +241,8 @@ func _check_main() -> void:
 	check(main.world.altar.tier == 1 and main.world.altar.sprite.texture == Altar.LIT_UP1, "main: candA")
 	check_eq(main.world.lighting.altar_light.zone.radius, float(9 * Config.TILE), "main: the light is the zone")
 	check(not main.crafting_open() and main.world.raise_view != null, "main: the panel closed, the ring of light runs (2-3)")
+	# The click on that row closed the panel within its own press: the tick after it still reads the button, and uses nothing with it.
+	check(p.make_frame(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, true, true).op == NetProtocol.Op.NONE, "main: the raise's click is no use of the item in hand")
 	check_eq(Crafting.refusal(Crafting.recipe(Config.ALTAR_UPGRADE), "paladin", p.inventory, main.world_progress(), main.world.data),
 		Crafting.WHY_TIER_PAST, "main: its recipe is refused now")
 	# --test-pillar-hits and --test-altar-tier on the world as Main has it.

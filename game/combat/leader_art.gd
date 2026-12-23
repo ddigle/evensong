@@ -242,18 +242,25 @@ static func warn_volley(ci: CanvasItem, fight: BossFight, view: BossFightView = 
 			reach = fight.beam_reach(from, dir, most)
 		if reach <= LANE_FROM_PX + LANE_HALF_PX:
 			continue
+		var at: Vector2 = lane_start(b)
 		var tip: float = LANE_FROM_PX + (reach - LANE_HALF_PX - LANE_FROM_PX) * share
 		var side: Vector2 = dir.orthogonal() * LANE_HALF_PX
-		ci.draw_colored_polygon([from + dir * LANE_FROM_PX + side, from + dir * tip + side, from + dir * (tip + LANE_HALF_PX), from + dir * tip - side,
-			from + dir * LANE_FROM_PX - side], SaintView.FILL)
+		ci.draw_colored_polygon([at + dir * LANE_FROM_PX + side, at + dir * tip + side, at + dir * (tip + LANE_HALF_PX), at + dir * tip - side,
+			at + dir * LANE_FROM_PX - side], SaintView.FILL)
 		var d: float = LANE_FROM_PX
 		while d < reach:
-			BossFightView._dot(ci, from + dir * d + side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
-			BossFightView._dot(ci, from + dir * d - side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
+			BossFightView._dot(ci, at + dir * d + side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
+			BossFightView._dot(ci, at + dir * d - side, BossFightView.ORANGE if d <= tip else BossFightView.SCARLET)
 			d += EDGE_STEP_PX * 1.5
 		for k: int in 4:  # the arrow's head
-			BossFightView._dot(ci, from + dir * (tip + LANE_HALF_PX - k) + dir.orthogonal() * k, BossFightView.ORANGE)
-			BossFightView._dot(ci, from + dir * (tip + LANE_HALF_PX - k) - dir.orthogonal() * k, BossFightView.ORANGE)
+			BossFightView._dot(ci, at + dir * (tip + LANE_HALF_PX - k) + dir.orthogonal() * k, BossFightView.ORANGE)
+			BossFightView._dot(ci, at + dir * (tip + LANE_HALF_PX - k) - dir.orthogonal() * k, BossFightView.ORANGE)
+
+
+## Where the volley's lanes are drawn from: the bolts' own height (draw_bolt), which is also where they hit a figure (Combat.shot_hits_box); the
+## walls stop them on the ground's line (`reach`).
+static func lane_start(b: BossSim) -> Vector2:
+	return Combat.body_point(b.pos) - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX)
 
 
 ## A burning circle: filling up with the ground cracking open under it, then the fire standing on it.
