@@ -44,7 +44,9 @@ const GOLDEN_DUNGEON1_FIGHT: String = "009c083ba23f959f39d66e5b424a5483/6/6"
 ## back, checked).
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 5e16ea0525830240c0431cca0685ad2b
 ## (the same without that one change, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "c423015519c7b5228b83db051a4751e1/8/9"
+## Then, loop 12-24: a walker hung on a jamb or a corner by less than half its width goes round it (Movement.past_corner); was
+## c423015519c7b5228b83db051a4751e1 (the same without that one change, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "69d881a2376d5a5e557eb51eb8eb85d9/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}
