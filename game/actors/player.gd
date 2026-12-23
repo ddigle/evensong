@@ -424,11 +424,14 @@ func request_channel() -> void:
 	_channel_pending = true
 
 
-## Why PlayerSim starts no channel right now where the land would take one ("" = it starts): flinching, or walking (`dir`: the move keys).
+## Why PlayerSim starts no channel right now where the land would take one ("" = it starts): flinching, an action or a dash under way, or
+## walking (`dir`: the move keys).
 ## A session's request says it too (RequestHint).
 func channel_wait(dir: Vector2i) -> String:
 	if vitals.staggered():
 		return Purify.WHY_FLINCH_POOL if Purify.pools_on(data, [Aim.feet_cell(sim_position)] as Array[Vector2i]) else Purify.WHY_FLINCH
+	if Skills.busy(self):
+		return Skills.WHY_BUSY
 	return Prayer.WHY_MOVING if dir != Vector2i.ZERO else ""
 
 
@@ -635,7 +638,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill_aim_refused = Skills.aim_refused(self, skill_aim_target)
 	if _channel_pending:
 		_channel_pending = false
-		if purify_on and free and not carrying_altar and data != null \
+		if purify_on and vitals.alive() and not carrying_altar and data != null \
 				and Purify.channel_refusal(data, class_id(), sim_position).is_empty():
 			var why_not: String = channel_wait(f.dir)
 			if why_not.is_empty():
@@ -1153,6 +1156,13 @@ func _sync_view() -> void:
 	altar_mark.raise(not kinds.is_empty())  # 2-3: the new set's sits on the head
 
 
+## The state this player came in with (a saved HP, a teammate already hurt or down) is no blow: the next look compares with it.
+func entered() -> void:
+	_snd_hp = vitals.hp
+	_snd_life = vitals.life
+	_snd_hurt = vitals.hurt_ticks
+
+
 ## 2-1a (Sfx, view only): hurt (HP down), down or dead, a dash's start, an action's landing frame, a step every Config.STEP_PX
 ## walked (grass on the surface, stone below). Nothing on the first look.
 func _sounds() -> void:
@@ -1173,7 +1183,7 @@ func _sounds() -> void:
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
-			var ev: StringName = Sfx.action_event(action_anim, action_item, _tool_bites())
+			var ev: StringName = Sfx.action_event(action_anim, _shown_item if held_from_state else action_item, _tool_bites())
 			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:

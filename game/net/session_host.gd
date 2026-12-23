@@ -382,6 +382,7 @@ func on_opened() -> void:
 	if s.character != null and s.character.class_id == s.local.class_id:
 		s.character.to_inventory(s.local.player.inventory)  # M13b: the host's own saved character (its start kit only when it was made)
 		s.local.player.vitals.hp = s.character.hp  # R82 (p2-base-q2): the HP it left with
+		s.local.player.entered()
 		characters_in += 1
 	_ready_kit(s.local)
 	_setup_combat()
@@ -518,6 +519,7 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
 		m.player.vitals.hp = sheet.hp  # R82 (p2-base-q2): the HP it left with (decode_sheet checked 1..max)
+		m.player.entered()
 		characters_in += 1
 		character_names[slot] = sheet.name if not sheet.name.is_empty() else "unnamed"
 	else:
