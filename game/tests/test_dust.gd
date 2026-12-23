@@ -379,6 +379,24 @@ func _check_main() -> void:
 	for i: int in img.get_width() * img.get_height():
 		drawn += 1 if img.get_pixel(i % img.get_width(), i / img.get_width()).a > 0.0 else 0
 	check(drawn > 100 and drawn < img.get_width() * img.get_height(), "the plate lies on the water, not the bank: %d px" % drawn)
+	# The bridge over the stream (its row is no water): no plate beside it paints over its planks.
+	var over: int = 0
+	for e: Variant in Village.layout().sprites:
+		var piece: Dictionary = e
+		if piece.get("flat", false) != true:
+			continue
+		var deck: Image = (load(VillageView.ART + "props/%s.png" % str(piece["name"])) as Texture2D).get_image()
+		var home: Vector2i = Village.origin_for(main.world.data.size)
+		for wc: Vector2i in Village.layout().water:
+			var at: Vector2i = wc * Config.TILE - Vector2i(DustView.BANK_PX, DustView.BANK_PX) - Vector2i(Village.num(piece["x"]), Village.num(piece["y"]))
+			if not Rect2i(Vector2i.ZERO, deck.get_size()).intersects(Rect2i(at, Vector2i(Config.TILE, Config.TILE) * 2)):
+				continue
+			var plate: Image = main.world.dust_view._ice_texture(home + wc).get_image()
+			for k: int in plate.get_width() * plate.get_height():
+				var q: Vector2i = Vector2i(k % plate.get_width(), k / plate.get_width())
+				if plate.get_pixelv(q).a > 0.0 and Rect2i(Vector2i.ZERO, deck.get_size()).has_point(at + q) and deck.get_pixelv(at + q).a > 0.5:
+					over += 1
+	check_eq(over, 0, "the ice lies under the bridge")
 	# A heretic on the ice when its time is up, the player away.
 	var h: HereticSim = main.arenas[Config.MAP_SURFACE].spawn_heretic(Arena.spawn_feet(b + Vector2i(2, 0)))
 	for c: Vector2i in main.dust_of(main.world).left:

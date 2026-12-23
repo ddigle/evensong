@@ -1,7 +1,7 @@
 class_name DustView
 extends Node2D
 ## R89: the ground the dusts changed (items/dust.gd) and what the earth dust shows, on every machine from the world's data. Ice: a pale plate over
-## the stream's own wet pixels (VillageView.wet_at, so the banks stay), a light rim, cracks by the pixel; burnt ground: the ash smears
+## the stream's own wet pixels (VillageView.open_water_at, so the banks and the bridge stay), a light rim, cracks by the pixel; burnt ground: the ash smears
 ## purification leaves (PurifyView.ash_texture), its fire the spread's embers (PurifyView.creep) as it burns. Ore sensed: a small star on each
 ## tile, over everything and in the dark, its ore's colour. No new picture files.
 
@@ -84,7 +84,7 @@ func _take(c: Vector2i) -> void:
 
 func _ice_texture(c: Vector2i) -> Texture2D:
 	if not _ice.has(c):
-		_ice[c] = ImageTexture.create_from_image(ice_image(data, c, village.wet_at if village != null else Callable(), Village.origin_for(data.size)))
+		_ice[c] = ImageTexture.create_from_image(ice_image(data, c, village.open_water_at if village != null else Callable(), Village.origin_for(data.size)))
 	return _ice[c]
 
 
