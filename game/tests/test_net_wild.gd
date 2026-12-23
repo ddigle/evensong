@@ -951,7 +951,7 @@ func _check_view_and_quiet() -> void:
 
 
 ## M11 review: the camera stops at the map's edge, so the player walks on past the middle of the screen. Every corner of the screen is
-## in the box there, at every edge and corner of the map, at 16:9 and 21:9.
+## in the box there, at every edge and corner of the map, at 16:9, at 21:9 and in half a screen.
 func _check_view_at_the_edge() -> void:
 	var area: Rect2 = Rect2(Vector2.ZERO, Vector2(128 * Config.TILE, 96 * Config.TILE))
 	var e: NetProtocol.CreatureState = _state(1, HARE)
@@ -960,7 +960,7 @@ func _check_view_at_the_edge() -> void:
 	var points: int = 0
 	var w: float = area.size.x
 	var h: float = area.size.y
-	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0)]:
+	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(480.0, 520.0)]:
 		for feet: Vector2 in [Vector2(w - 2.0, h / 2.0), Vector2(2.0, h / 2.0), Vector2(w / 2.0, 2.0), Vector2(w / 2.0, h - 2.0),
 				Vector2(2.0, 2.0), Vector2(w - 2.0, 2.0), Vector2(2.0, h - 2.0), Vector2(w - 2.0, h - 2.0), Vector2(w - 96.0, 1008.0)]:
 			var centre: Vector2 = PlayerCamera.clamp_center(feet, area, view)

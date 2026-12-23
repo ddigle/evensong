@@ -397,6 +397,21 @@ func _check_main() -> void:
 		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "made")
 		check(main.hud.crafting.recipes.size() >= 1, "the row stays, dimmed")
 		main.close_crafting()
+		# Fire to ice, and the mouse pressed again where it is: the same row, not fire's (which can be put on again now).
+		p.inventory.add(&"crystal_ice", 2)
+		p.inventory.add(&"crystal_fire", 2)
+		main.open_crafting(station)
+		var press: Vector2 = Rect2(main.hud.crafting.row_rect(0)).get_center()
+		main.hud.crafting.click_at(press)
+		check_eq(p.inventory.count_of(&"sword_t1_ice"), 1, "the sword is ice now")
+		main.hud.crafting.click_at(press)
+		main.hud.crafting.refresh()
+		main.hud.crafting.click_at(press)
+		check(p.inventory.count_of(&"sword_t1_ice") == 1 and p.inventory.count_of(&"crystal_fire") == 2, "pressed twice more: still ice, no fire spent")
+		var fire: int = main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1_fire"))
+		main.hud.crafting.click_at(Rect2(main.hud.crafting.row_rect(fire)).get_center())
+		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "fire's row is below: fire again")
+		main.close_crafting()
 	var slot: int = 0
 	while slot < p.inventory.size() and (p.inventory.stack_at(slot) == null or p.inventory.stack_at(slot).id != &"sword_t1_fire"):
 		slot += 1

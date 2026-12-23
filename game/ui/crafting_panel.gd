@@ -107,6 +107,11 @@ func refresh() -> void:
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
 			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)
+	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
+		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
+		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
+		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
+		now = kept
 	recipes = now
 	if recipes.has(was):
 		selected = recipes.find(was)
