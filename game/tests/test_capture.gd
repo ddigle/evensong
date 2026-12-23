@@ -448,12 +448,14 @@ func _check_states() -> void:
 	with_snares(q, 2)
 	var c2: CreatureSim = held_still(a2, &"lamp_fox", Vector2(230, 200))
 	c2.hp = 1
-	q.ui_locked = true
-	check_eq(Capture.land(q, a2.herd, c2.id).why, Capture.WHY_PANEL, "land: a panel open")
-	q.ui_locked = false
 	check_eq(Capture.land(q, null, c2.id).why, Capture.WHY_GONE, "land: no herd")
 	check_eq(Capture.land(q, a2.herd, 999).why, Capture.WHY_GONE, "land: no such creature")
 	check_eq(q.inventory.count_of(Capture.SNARE), 2, "land refused: nothing spent")
+	# loop 12-23: a window opened while the snare is in the air does not stop it, on every machine alike (a guest's host never knew of it).
+	q.ui_locked = true
+	check_eq(Capture.refusal(q, c2), Capture.WHY_PANEL, "a panel open: no throw")
+	check(Capture.land(q, a2.herd, c2.id).ok(), "land: a panel opened since the throw does not stop it")
+	check_eq(q.inventory.count_of(Capture.SNARE), 1, "and it is spent")
 
 
 func _check_threshold() -> void:
