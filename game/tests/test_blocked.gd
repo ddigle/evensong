@@ -26,15 +26,21 @@ const WALL_VALUES: PackedInt32Array = [0, 0x01, 0x11, 0x31, 0x02, 0x03, 0x04, 0x
 const GOLDEN_HERD: String = "18bc9a78fe34e4ce54db38f6db793685/13"
 ## R85: a heretic looks for its target every Config.HERETIC_RETARGET_TICKS (the three fights; at 1 the old hashes, checked):
 ## surface was 5385eba66a9383d7ac88f17ba497bd18, dungeon 1 26519ff4608701aaa4ff4d016ae8235a, dungeon 2 99dbe07891f45a0846f54271af819499
-const GOLDEN_SURFACE_FIGHT: String = "86c0645499f06858682b5c5727deb5cb/9/9"
-const GOLDEN_DUNGEON1_FIGHT: String = "e1c49e0270e70455e7b3bb1f31f0522c/6/6"
+## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 86c0645499f06858682b5c5727deb5cb
+## (the same without that one change, checked).
+const GOLDEN_SURFACE_FIGHT: String = "38b2e4bb42a8acdc3a75ba4521b7f4f8/9/9"
+## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was e1c49e0270e70455e7b3bb1f31f0522c
+## (the same without that one change, checked).
+const GOLDEN_DUNGEON1_FIGHT: String = "79bc5fb25f751149332aeda2b1cce0a0/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
 ## same with that one change turned back, checked).
 ## loop 12-24: a hound whose side is in a wall comes straight in; was a76b416db796722c37fda0bb7b264ccd (the same with that one change turned
 ## back, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "5e16ea0525830240c0431cca0685ad2b/8/9"
+## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 5e16ea0525830240c0431cca0685ad2b
+## (the same without that one change, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "c423015519c7b5228b83db051a4751e1/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

@@ -278,6 +278,18 @@ func _check_hound() -> void:
 		for hc: HereticSim in ac.heretics:
 			came += 1 if hc.pos.distance_to(inside[0].sim_position) <= hc.num("charge_range_px") + 2.0 else 0
 	check_eq(came, 12, "into a corridor: the whole pack comes up to the player")
+	# He stands flush with the corridor's south wall: who comes from the room is on his line within half a pixel, not caught on the corner.
+	var stuck: PackedStringArray = []
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.FLAGELLANT, HereticSim.BLOATED] as Array[StringName]:
+		for i: int in 16:
+			var af: Arena = K.kind_arena(dc)
+			var flush: Array[Player] = [player(dc, "paladin", Vector2(17 * 16 + 8, 11 * 16))]
+			var hf: HereticSim = af.spawn_heretic(Vector2(160.0 + i * 1.37, 177.0 + i * 0.41), kind)
+			hf.cooldown = 100000
+			K.ticks(af, flush, 420)
+			if absf(hf.pos.x - (14 * 16 - Config.FEET_HALF_WIDTH)) < 0.1:  # its box against the corner
+				stuck.append("%s %d %s" % [kind, i, hf.pos])
+	check_eq(stuck, PackedStringArray(), "a player along the wall: nobody is caught on the corner of the corridor")
 	# The firebomb's ring is where its fire hurts: a true circle.
 	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
 		check(absf(dot.distance_to(Vector2(50, 60)) - 20.0) < 0.01, "the ring's dot %s is on the fire's edge" % dot)

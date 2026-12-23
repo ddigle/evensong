@@ -1312,7 +1312,12 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 		h.walking = true
 		h.facing = Movement.facing_for(t, h.facing)
 		return true
-	return false
+	var clear: Vector2 = Movement.off_corner(data, h.pos, to, dz)
+	if clear == h.pos or not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, clear):
+		return false
+	h.pos = clear
+	h.walking = true
+	return true
 
 
 ## R83 (the human picked the 12-11 report's night-10: a night heretic out of sight stood for good and nobody came): heretic `h` with no
