@@ -204,6 +204,10 @@ var ghost: AltarGhost
 var purified: int = 0
 var altar_moves: int = 0
 var _respawn_waiting: Dictionary[int, bool] = {}
+## loop 12-24 (a session): ticks the local player's respawn has been due. Past RESPAWN_LATE_TICKS (PROVISIONAL: longer than the host's answer
+## takes) the altar is being carried (SessionHost._respawn waits for it), and the dead screen says so.
+const RESPAWN_LATE_TICKS: int = 60
+var _respawn_due: int = 0
 var _gave: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
@@ -395,6 +399,7 @@ func _ready() -> void:
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -1576,9 +1581,15 @@ func _note_daylight(was: int, now: int) -> void:
 	if day_clock.pinned or hud == null:
 		return
 	if was < 0:
-		if net != null and net.role == NetSession.Role.CLIENT and (now == DayClock.Phase.DUSK or now == DayClock.Phase.NIGHT):
+		if net != null and net.role == NetSession.Role.CLIENT and now != DayClock.Phase.DAY:
 			hud.note(NamesKo.DUSK_SAFE)
-			hud.note(NamesKo.DUSK_FIRST if now == DayClock.Phase.DUSK else NamesKo.NIGHT_JOINED)
+			match now:
+				DayClock.Phase.DUSK:
+					hud.note(NamesKo.DUSK_FIRST)
+				DayClock.Phase.NIGHT:
+					hud.note(NamesKo.NIGHT_JOINED)
+				_:
+					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
 		return
 	if now == DayClock.Phase.DUSK:
@@ -2069,11 +2080,16 @@ func note_collection() -> void:
 		before += 1
 		var unit: String = Collection.row_of(id)["unit"]
 		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
-		if hud != null:
-			hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), before, Collection.total()])  # 2-1a
+		_note_entry(id, before)
 		for which: StringName in Config.COLLECTION_BENEFITS:
 			if Config.COLLECTION_BENEFITS[which] == before:
 				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
+
+
+## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
+func _note_entry(id: StringName, at: int) -> void:
+	if hud != null:
+		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -2351,10 +2367,10 @@ func _update_next_step() -> void:
 			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS,
-				_relic_lies(inv, progress, Config.BOSS_RELIC))
+			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
+			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met):
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -2373,11 +2389,11 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		miner: bool = false, relic_lies: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
+	if relic_lies:
+		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
-		if relic_lies:
-			return relic_step(inv)  # before a spare station in the bag: what lies on the ground may be swept (R81)
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village)])
@@ -4354,6 +4370,11 @@ func _on_death_bag(map: int, cell: Vector2i) -> void:
 ## bag lies, once.
 func _watch_respawn() -> void:
 	var life: int = player.vitals.life
+	_respawn_due = _respawn_due + 1 if life == Vitals.Life.DEAD and player.vitals.life_ticks >= Config.RESPAWN_TICKS else 0
+	if hud != null:
+		var stands: bool = current_map == Config.MAP_SURFACE and world != null and world.data != null and world.data.altar_rect.has_area()
+		var coming: bool = net.client != null and net.client.receiver.chunks > 0  # the host's answer: the surface is on its way
+		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands and not coming  # late for another reason than the altar: not said
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
 		if _bag_map >= 0:
@@ -4711,6 +4732,9 @@ func _on_net_ended(reason: String, code: int) -> void:
 			if site != null:
 				kept[map] = site
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
+		_respawn_due = 0
+		if hud != null:
+			hud.dead_waits = false  # loop 12-24: only a session's tick watches it
 		_go_offline_combat()
 		for map2: int in kept:
 			if arenas.has(map2) and arenas[map2].boss != null:

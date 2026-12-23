@@ -56,6 +56,7 @@ test_net_keep.gd 72000
 test_net_keep2.gd 45000
 test_net_kinds.gd 8550
 test_net_leader.gd 65082
+test_net_link.gd 42000
 test_net_litany.gd 89771
 test_net_maps.gd 2432
 test_net_market.gd 21880

@@ -386,6 +386,8 @@ var down_alone: bool = false
 var ask_alone: Callable = Callable()
 ## Main (offline), from the local player's death to its respawn: a bag fell.
 var dead_bag: bool = false
+## loop 12-24: Main (a session): the local player's respawn is due and does not come: someone carries the altar.
+var dead_waits: bool = false
 
 
 ## playtest start-1: the first hour's next step `words` (key `key` before it, "" = none; empty words hide it). Redraws when it, or whether it
@@ -1183,7 +1185,7 @@ func vitals_key() -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
 	var v: Vitals = player.vitals
-	return "%d/%d/%d/%d/%d/%d/%d/%d" % [v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
+	return "%s%d/%d/%d/%d/%d/%d/%d/%d" % ["waits " if dead_waits else "", v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
 		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
@@ -1543,8 +1545,9 @@ func _draw_vitals() -> void:
 	elif v.life == Vitals.Life.DEAD:
 		var n: int = respawn_seconds(v)
 		var w: int = (str(n).length() * 4 - 1) * COUNT_SCALE
-		_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
-		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD, UiText.INK, 1)  # 2-3
+		if not dead_waits:
+			_draw_number_scaled(n, Vector2i((view.x - w) / 2, COUNT_TOP), COUNT_SCALE)
+		UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP - UiText.LINE - 3), NamesKo.DEAD_WAITS if dead_waits else NamesKo.DEAD, UiText.INK, 1)  # 2-3
 		if dead_bag:
 			UiText.draw(canvas, Vector2i(view.x / 2, COUNT_TOP + 5 * COUNT_SCALE + DEAD_BAG_GAP), NamesKo.DEAD_BAG, UiText.DIM, 1)  # playtest night-6
 

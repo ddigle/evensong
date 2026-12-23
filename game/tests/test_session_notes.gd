@@ -141,7 +141,7 @@ func _check_daylight(main: Main) -> void:
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
 	# loop 12-23: a guest that comes in during the evening or the night is told so once; by day nothing.
 	for row: Array in [[dusk + 10, [NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE]], [Config.DAY_TICKS + 10, [NamesKo.NIGHT_JOINED, NamesKo.DUSK_SAFE]],
-			[10, []]]:
+			[DayClock.cycle() - 10, [NamesKo.DAWN_JOINED, NamesKo.DUSK_SAFE]], [10, []]]:
 		_clear_notes(main)
 		main._day_phase_logged = -1
 		var hour: int = row[0]
@@ -217,6 +217,29 @@ func _check_bag(main: Main, p: Player) -> void:
 	check_eq(main.hud._note_texts.size(), 1, "once")
 	main._on_death_bag(-1, Vector2i.ZERO)
 	check(not main.hud.dead_bag, "no bag fell: no line")
+	# loop 12-24: due and not up again: the altar is being carried, said once the host's answer is overdue.
+	p.vitals.life = Vitals.Life.DEAD
+	p.vitals.life_ticks = Config.RESPAWN_TICKS
+	_session_tick(main, Main.RESPAWN_LATE_TICKS + 2)
+	check(not main.hud.dead_waits, "the altar stands here: nothing said of it")
+	var altar: Rect2i = main.world.data.altar_rect
+	main.world.data.altar_rect = Rect2i()
+	main._respawn_due = 0
+	_session_tick(main)
+	check(not main.hud.dead_waits, "just due: the count as always")
+	_session_tick(main, Main.RESPAWN_LATE_TICKS + 1)
+	check(main.hud.dead_waits, "a second later: it waits for the altar")
+	main.world.data.altar_rect = altar
+	check(UiText.width(NamesKo.DEAD_WAITS) <= Config.VIEW_SIZE.x - 16, "its line fits the view (%d px)" % UiText.width(NamesKo.DEAD_WAITS))
+	p.vitals.life = Vitals.Life.ALIVE
+	p.vitals.life_ticks = 0
+	_session_tick(main)
+	check(not main.hud.dead_waits, "up again: gone")
+	# loop 12-24: a new entry of the world's collection is said in a session as it is alone.
+	_clear_notes(main)
+	main._note_entry(&"take_lamp_fox", 3)
+	check_eq(main.hud._note_texts, PackedStringArray(["컬렉션 · %s (3/%d)" % [NamesKo.entry(&"take_lamp_fox"), Collection.total()]]), "a new entry is said")
+	_clear_notes(main)
 	p.vitals.life = Vitals.Life.DEAD
 	_session_tick(main)
 	_clear_notes(main)

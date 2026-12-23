@@ -182,6 +182,7 @@ var bad_prayer: int = 0
 ## M11c: the world's collection as this client has it (the host's; one object for the session), collection messages taken and malformed
 ## ones, creature messages taken.
 var collection: Collection
+var _told: Dictionary[StringName, bool] = {}  # _tell_collection
 var tally_msgs: int = 0
 var bad_tally: int = 0
 var wild_msgs: int = 0
@@ -1095,6 +1096,20 @@ func _keep_progress(data: WorldData) -> void:
 		s.world.data.progress = progress  # the surface's world kept while this client is below (its light reads the tier)
 
 
+## loop 12-24: says each entry this machine has not told of yet, once (a map entry's snapshot may be older or newer than the last message). What the
+## first message after the welcome brings, the world had already.
+func _tell_collection() -> void:
+	var news: Array[StringName] = []
+	for row: Dictionary in Config.COLLECTION_ENTRIES:
+		var id: StringName = row["id"]
+		if collection.has(id) and not _told.has(id):
+			_told[id] = true
+			news.append(id)
+	if tally_msgs > 1:
+		for i: int in news.size():
+			s.collection_grew.emit(news[i], collection.count() - news.size() + 1 + i)
+
+
 ## M11c: the world's collection as the host has it now (absolute). A malformed message is counted and dropped. M12c: the world message, with the
 ## world's progress: a new tier redraws the surface's light and altar from the host's number.
 func on_tally(payload: PackedByteArray) -> void:
@@ -1114,6 +1129,7 @@ func on_tally(payload: PackedByteArray) -> void:
 	var fresh: Array[StringName] = collection.take_fresh()
 	if not fresh.is_empty():
 		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
+	_tell_collection()
 	if progress == null:
 		return
 	if c.defeated != progress.boss_defeated:

@@ -251,6 +251,23 @@ func _check_title_and_start() -> void:
 		await await_frames(2)
 		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
 		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
+	# loop 12-24: and with the longest names there may be (32 Hangul syllables): the buttons beside them stay on it.
+	var long: String = "가".repeat(Config.SAVE_NAME_MAX)
+	check(TitleMenu.cut_name(long.left(31) + "나") != TitleMenu.cut_name(long.left(31) + "다"), "names that differ at the end stay apart")
+	check_eq(TitleMenu.cut_name("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrstuvwxyz", "a Latin one of 26 is whole")
+	for path: String in [t.store.character_path(long), t.store.world_path(long)]:
+		SaveWorldTest._write(path, PackedByteArray([1, 2, 3]))
+	t.picked_character = long
+	t.room_world = long
+	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.WORLDS, TitleMenu.Screen.MODE, TitleMenu.Screen.ROOM, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
+		t.show_screen(s)
+		await await_frames(2)
+		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()
+		check(Rect2(Vector2.ZERO, t.size).encloses(r), "long names: screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
+	for path: String in [t.store.character_path(long), t.store.world_path(long)]:
+		SaveStore.remove(path)
+	t.picked_character = ""
+	t.room_world = ""
 	t.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	# Playtest 12-11 (p2-menus-6): the paladin's line says the key picked in 설정 after the screen was built.
 	var g_key: InputEventKey = InputEventKey.new()
@@ -427,7 +444,9 @@ func _check_pause() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.pause_menu.open()
 	check(not main.get_tree().paused and p.ui_locked, "in a session: only a cover")
+	main.hud.dead_waits = true
 	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	check(not main.hud.dead_waits, "alone now: no line about an altar someone carries")
 	check(main.pause_menu.is_open() and main.get_tree().paused and not p.ui_locked and main.pause_menu._title.text == "일시정지",
 		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
 	main.pause_menu.close()

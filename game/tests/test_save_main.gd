@@ -799,6 +799,7 @@ func _check_down_quit() -> void:
 		var again: Main = await _open(flags)
 		if not check(again.player != null and again.net.role == NetSession.Role.HOST, "the room opens again"):
 			return
+		check(again.net.collection_grew.is_connected(again._note_entry), "a session's new collection entries reach the notes")
 		_step(again, 2)
 		check_eq(again.hud._note_texts.count(Main.bag_words(again.player.sim_position, Config.MAP_SURFACE, fell)), 1, "hosted again: told once")
 		again.save_now("key")
