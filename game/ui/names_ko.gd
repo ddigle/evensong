@@ -73,7 +73,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_veined": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"stone_mould": ["오염된 땅의 돌입니다. 벽, 바닥, 도끼에 돌 대신 씁니다.", "상인에게 팔 수도 있습니다."],
 	&"ore_copper": ["모루에서 구리 주괴가 됩니다.", "던전 벽에서 캡니다. 상인도 조금 팝니다."],
-	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "{miner}만 캡니다. 상인도 조금 팝니다."],
+	&"ore_iron": ["모루에서 철 주괴가 됩니다.", "던전 벽에서 {miner}만 캡니다. 상인도 조금 팝니다."],
 	&"ore_silver": ["은 장비를 만들 은이 들어 있습니다.", "타락한 던전의 벽에서 캡니다."],
 	&"ingot_copper": ["장비와 성물 제작대에 드는 구리입니다.", "모루에서 구리 광석을 녹입니다."],
 	&"ingot_iron": ["장비와 창고 상자에 드는 철입니다.", "모루에서 철광석을 녹입니다."],
@@ -388,19 +388,36 @@ const DEAD: String = "제단에서 깨어나기까지"
 const NEXT_STONES: String = "마을 밖 들에서 아무 돌이나 줍기 · {have}/{need}"
 const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
 const NEXT_AXE: String = "손 제작 · 도끼"
-const NEXT_LOGS: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
+const NEXT_LOGS: String = "마을 밖에서 도끼로 나무 베기 · 통나무 {have}/{need}"  # the village's own trees are its pieces (Forest.WHY_VILLAGE)
+const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
 const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
+## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
+## then where they are made, then put down like the workbench (NEXT_PLACE).
 const NEXT_ANVIL: String = "모루 만들기 · 철광석 {have}/{need} · 광부나 상인에게서"
+const NEXT_ANVIL_MINER: String = "모루 만들기 · 던전 벽에서 철광석 {have}/{need}"
+const NEXT_INPUT: String = "{what} 재료 · {of} {have}/{need}"
+const NEXT_INPUT_ORE: String = "{what} 재료 · {of} {have}/{need} · {from}"
+const ORE_ANYONE: String = "던전이나 상인"  # {from}: copper is anyone's, iron the miner's
+const ORE_IRON: String = "광부나 상인"
+const ORE_IRON_MINER: String = "던전 벽"
+const NEXT_INPUT_PLANKS: String = "작업대에서 널빤지 만들기 · {have}/{need}"
+const NEXT_INPUT_SMELT: String = "모루에서 {of} 만들기 · {have}/{need}"
+const NEXT_MAKE_ANVIL: String = "작업대에서 모루 만들기"
+const NEXT_PLACE: String = "{what} 들고 마을 밖 빈 땅을 클릭해 놓기"
+const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓기"
+const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
+const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
-const NEXT_ENTER2: String = "둘째 입구로 던전 2에 들어가기"
-const NEXT_SAINT: String = "던전 2 깊은 곳의 타락한 성자 쓰러뜨리기"
+## loop 12-23: by the names the prompts and notes use (타락한 던전), and on which side the way in lies ({side}: ENTRANCE2_OPEN's).
+const NEXT_ENTER2: String = "{side} 먼 곳의 타락한 던전에 들어가기"
+const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기"
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
 const NEW_RECIPE: String = "새 제작법 · %s"
@@ -502,8 +519,22 @@ static func next_step(text: String, have: int = 0, need: int = 0) -> String:
 	return text.format({"have": have, "need": need})
 
 
-static func next_anvil(have: int, need: int) -> String:
-	return next_step(NEXT_ANVIL, have, need)
+static func next_anvil(have: int, need: int, miner: bool = false) -> String:
+	return next_step(NEXT_ANVIL_MINER if miner else NEXT_ANVIL, have, need)
+
+
+## `text` (a NEXT_INPUT line) for input `of` of station `what`.
+static func next_input(text: String, what: StringName, of: String, have: int, need: int, from: String = "") -> String:
+	return text.format({"what": item(what), "of": of, "have": have, "need": need, "from": from})
+
+
+## A station made and still in the bag: put it down (`village`: outside the start village).
+static func next_place(what: StringName, village: bool) -> String:
+	return (NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
+
+
+static func next_enter2(west: bool) -> String:
+	return NEXT_ENTER2.format({"side": entrance2_side(west)})
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
@@ -551,10 +582,11 @@ const RELIC_GOT: Dictionary[StringName, String] = {
 	Config.BOSS_RELIC: "성유물을 얻었습니다 · 성물 제작대에서 제단을 1단계로 올리세요",
 	Config.SAINT_RELIC: "성자의 성유물을 얻었습니다 · 성물 제작대에서 제단을 2단계로 올리세요",
 }
+const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어졌습니다"
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
-const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 만듭니다"}
+const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리 주괴와 철 주괴로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
@@ -580,7 +612,11 @@ const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 성직자가
 
 ## Where the second entrance is from the altar (`west`), as a note.
 static func entrance2_open(west: bool) -> String:
-	return ENTRANCE2_OPEN.format({"side": "서쪽" if west else "동쪽"})
+	return ENTRANCE2_OPEN.format({"side": entrance2_side(west)})
+
+
+static func entrance2_side(west: bool) -> String:
+	return "서쪽" if west else "동쪽"
 
 
 ## The boss (`saint`) went home and is whole again.
@@ -729,7 +765,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# Digging, chopping, purifying, drinking.
 	Mining.WHY_NO_WALL: "캘 벽이 없습니다", Mining.WHY_TOO_HARD: "너무 단단합니다 · {miner}만 캡니다",
 	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
-	Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
+	Forest.WHY_VILLAGE: F_VILLAGE, Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
 	Purify.WHY_NOTHING: "정화할 오염이 없습니다", Purify.WHY_NOT_HOLY: "성수가 아닙니다", Purify.WHY_GONE: "성수가 없습니다",
 	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
 	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",

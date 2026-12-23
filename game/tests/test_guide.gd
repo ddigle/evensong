@@ -93,13 +93,47 @@ func _check_tier1_steps() -> void:
 	inv.add(&"ore_iron", 1)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_anvil(1, iron_need), "iron counted")
 	check_eq(Main.tier1_stage(inv, progress), Main.Tier1.ANVIL, "the anvil's stage (the surface's)")
-	inv.seen[Crafting.ANVIL] = true
+	# loop 12-23: the anvil's other inputs one by one, then its bench, then put down; the miner digs its own iron.
+	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], true)[1], NamesKo.next_anvil(1, iron_need, true), "the miner: from the wall")
+	check(NamesKo.next_anvil(1, iron_need, true).contains("던전") and not NamesKo.next_anvil(1, iron_need, true).contains("광부"), "and nobody else named")
+	inv.add(&"ore_iron", 1)
+	var stones: Crafting.Ingredient = Main.station_input(Crafting.ANVIL, Config.MINED_ROCK_ITEM)
+	inv.add(&"stone_b", 3)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 3, stones.count),
+		"iron enough: the stones, any of them")
+	inv.add(&"stone_a", stones.count)
+	var planks: int = Main.station_input(Crafting.ANVIL, &"planks").count
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks), "then planks")
+	inv.add(&"planks", planks)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: at the workbench")
+	inv.add(Crafting.ANVIL, 1)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_place(Crafting.ANVIL, true), "made: put it down")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id != &"stone_a":
+			inv.slots[i] = null
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil seen: the leader")
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
+	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], false, true)[1], NamesKo.NEXT_RELIC_LIES, "on the ground (a full bag): pick it up")
 	inv.add(Config.BOSS_RELIC, 1)
-	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH]), "the relic in the bag: the bench at the anvil")
-	inv.seen[&"relic_bench"] = true
+	# loop 12-23: the bench takes ingots its anvil lists no row for before the ore was once held, so the line names them.
+	var copper: int = Main.station_input(&"relic_bench", &"ingot_copper").count
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 0, copper,
+		NamesKo.ORE_ANYONE), "the relic in the bag: the bench's copper")
+	inv.add(&"ore_copper", copper)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 0, copper),
+		"the ore there: smelt it")
+	inv.add(&"ingot_copper", copper)
+	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"ore_iron")), "then the iron (the ore: %s)" % Main.next_step(inv, true, progress)[1])
+	inv.add(&"ingot_iron", 1)
+	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"planks")), "then the planks")
+	inv.add(&"planks", Main.station_input(&"relic_bench", &"planks").count)
+	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH]), "all there: the bench at the anvil")
+	inv.add(&"relic_bench", 1)
+	check_eq(Main.next_step(inv, false, progress)[1], NamesKo.next_place(&"relic_bench", false), "made: put it down")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == &"relic_bench":
+			inv.slots[i] = null
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RAISE]), "a relic bench seen: raise the altar")
 	progress.raise_altar()
 	check(Main.next_step(inv, true, progress).is_empty(), "tier 1: over (the second entrance's note leads on)")
@@ -116,7 +150,9 @@ func _check_tier2_steps() -> void:
 	var inv: Inventory = Inventory.new()
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 0: the first hour's steps, not these")
 	progress.raise_altar()
-	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE), PackedStringArray(["", NamesKo.NEXT_ENTER2]), "tier 1 on the surface: in")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE), PackedStringArray(["", NamesKo.next_enter2(false)]), "tier 1 on the surface: in")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, true)[1], NamesKo.next_enter2(true), "on the side it lies")
+	check(NamesKo.next_enter2(true).contains("타락한 던전") and NamesKo.NEXT_SAINT.contains("타락한 던전"), "by the name its way in shows")
 	check_eq(Main.tier2_step(inv, progress, Config.MAP_DUNGEON2), PackedStringArray(["", NamesKo.NEXT_SAINT]), "in the second dungeon: the saint")
 	check(Main.tier2_step(inv, progress, Config.MAP_DUNGEON).is_empty(), "the first dungeon: nothing (the saint is not there)")
 	progress.boss2_defeated = true
@@ -147,12 +183,19 @@ func _check_words_fit() -> void:
 		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false),
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
-		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.NEXT_ENTER2, NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2]
+		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(true), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
 	for text: String in [NamesKo.next_step(NamesKo.NEXT_STONES, 10, 10), NamesKo.next_step(NamesKo.NEXT_STONES_OPEN, 10, 10),
 			NamesKo.NEXT_AXE, NamesKo.next_step(NamesKo.NEXT_LOGS, 10, 10), NamesKo.NEXT_BENCH, NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN,
+			NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, 10, 10), NamesKo.next_anvil(10, 10, true), NamesKo.NEXT_MAKE_ANVIL,
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_copper"), 2, 2, NamesKo.ORE_ANYONE),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, &"relic_bench", NamesKo.item(&"ore_iron"), 2, 2, NamesKo.ORE_IRON),
+			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
+			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
+			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.next_enter2(true), NamesKo.NEXT_SAINT,
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
@@ -235,11 +278,34 @@ func _check_next_step_line(main: Main) -> void:
 		"R84: in the dungeon the anvil's step too (its iron is mined there)")
 	main.player.inventory.add(Crafting.ANVIL, 1)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil made: the leader, in the dungeon too")
+	check_eq(hud.next_step[1], NamesKo.next_place(Crafting.ANVIL, false), "an anvil made: put it down")
+	for i: int in main.player.inventory.size():
+		var made: ItemStack = main.player.inventory.stack_at(i)
+		if made != null and made.id == Crafting.ANVIL:
+			main.player.inventory.remove(i, 1)
+	PM.step_main(main, 1)
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil put down: the leader, in the dungeon too")
+	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
+	clear_notes(main)
+	var full: Inventory = main.player.inventory
+	var before: Array[ItemStack] = full.slots.duplicate()
+	for i: int in full.size():
+		if full.stack_at(i) == null:
+			full.slots[i] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	main.world_progress().boss_defeated = true
+	var down: WorldData = main.current_world().data
+	var lying: WorldData.Drop = WorldData.Drop.new(down.new_drop_id(), Config.BOSS_RELIC, 1, 0, Vector2i(main.player.sim_position))
+	down.drops[lying.id] = lying
+	PM.step_main(main, 2)
+	check_eq(hud.next_step[1], NamesKo.NEXT_RELIC_LIES_FULL, "a full bag: make room and pick the relic up")
+	check(shown(main).count(NamesKo.RELIC_FELL) == 1, "told once that it fell: %s" % [shown(main)])
+	down.drops.erase(lying.id)
+	full.slots.assign(before)
+	main.world_progress().boss_defeated = false
 	main.travel(Config.MAP_SURFACE)
 	main.world_progress().altar_tier = 1
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_ENTER2]), "QA 12-15: tier 1, on to the second entrance")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_enter2(main._entrance2_west())]), "QA 12-15: tier 1, on to the second entrance")
 	check(not main._next_done, "tier 1: not over")
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)

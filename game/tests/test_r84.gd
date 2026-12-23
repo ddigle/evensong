@@ -77,6 +77,9 @@ func _check_next_step() -> void:
 	var met: Array[StringName] = []
 	check(Main._bench_passed(silver, met), "tier gear in the bag: past the workbench (no 'pick up stones')")
 	check(not Main._bench_passed(bare, met), "an empty bag: not")
+	var bought: Inventory = Inventory.new()
+	bought.add(&"bow_t1", 1)
+	check(not Main._bench_passed(bought, met), "a tier-1 bow (the merchant sells them): not either, the axe and the workbench come first")
 
 
 func _check_silver_repair() -> void:

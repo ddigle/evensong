@@ -900,6 +900,13 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		check_eq(Main.nothing_here(villager, piece), NamesKo.F_VILLAGE, "F on a village piece")
 		check_eq(_request_words(main, villager, piece), NamesKo.F_VILLAGE, "in a session too (craft-1)")
 		check_eq(Main.nothing_here(villager, piece + Vector2i(1, 1)), "", "F on the open ground beside it: the plain words")
+		# loop 12-23: the axe on the village's own tree (or house) says so, in a session too; a swing at open ground says nothing.
+		villager.inventory.clear()
+		villager.inventory.add(&"axe", 1)
+		var here: RequestHint.Around = RequestHint.Around.new()
+		check_eq(_hint(villager, here, NetProtocol.Op.USE, 0, piece, RigData.Anim.AXE)[0], Forest.WHY_VILLAGE, "the axe on a village piece")
+		check_eq(NamesKo.refusal(Forest.chop_refusal(vd, villager.sim_position, &"axe", piece)), NamesKo.F_VILLAGE, "in F's words")
+		check_eq(_hint(villager, here, NetProtocol.Op.USE, 0, piece + Vector2i(1, 1), RigData.Anim.AXE)[0], "", "at open ground: nothing said")
 	# start-4: beside the entrance, looking elsewhere: where to look (F still acts on the tile looked at).
 	p.teleport(DungeonGen.arrival_below(SurfaceGen.entrance_rect(d)))
 	var side: int = -1
