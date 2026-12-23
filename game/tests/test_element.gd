@@ -403,7 +403,8 @@ func _check_main() -> void:
 		main.hud.crafting.refresh()
 		main.hud.crafting.click_at(press)
 		check(p.inventory.count_of(&"sword_t1_ice") == 1 and p.inventory.count_of(&"crystal_fire") == 2, "pressed twice more: still ice, no fire spent")
-		main.hud.crafting.click_at(Rect2(main.hud.crafting.row_rect(1)).get_center())
+		var fire: int = main.hud.crafting.recipes.find(Crafting.recipe(&"sword_t1_fire"))
+		main.hud.crafting.click_at(Rect2(main.hud.crafting.row_rect(fire)).get_center())
 		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "fire's row is below: fire again")
 		main.close_crafting()
 	var slot: int = 0
