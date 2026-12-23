@@ -164,7 +164,12 @@ static func _aim_from(p: Player) -> Vector2:
 ## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
 ## it is measured, so the tile is the stick's way too (14 px over the feet, a near point straight ahead would read as a diagonal).
 static func way_to(p: Player, mouse: Vector2) -> Vector2:
-	return mouse - (_aim_from(p) if on and p.test_aim == null and mouse == aim_point(p) else p.sim_position)
+	return mouse - (_aim_from(p) if points(p, mouse) else p.sim_position)
+
+
+## Whether `mouse` is the controller's own point for player `p`, not the mouse's: a way, not a tile somebody put the cursor on (Aim.mouse_sector).
+static func points(p: Player, mouse: Vector2) -> bool:
+	return on and p.test_aim == null and mouse == aim_point(p)
 
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
