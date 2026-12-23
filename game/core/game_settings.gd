@@ -85,7 +85,35 @@ static func load_from(p: String) -> GameSettings:
 		var ev: InputEvent = event_from(str(cfg.get_value("keys", String(action), "")))
 		if ev != null:
 			s.keys[action] = ev
+	s._part_clashes()
 	return s
+
+
+## loop 12-23: one key, one action, for a file written before an action got its key too (R83 gave G to 'drop': a dash moved to G before that
+## also dropped the stack in hand). The player's own choice stays; the action that has no choice goes where the chooser came from, as bind()
+## swaps (a chain when that one is taken as well). Two choices of one key (a file edited by hand): the first keeps it.
+func _part_clashes() -> void:
+	var owner_of: Dictionary[String, StringName] = {}
+	for row: Array in ACTIONS:
+		var action: StringName = row[0]
+		if not keys.has(action):
+			continue
+		var text: String = event_text(keys[action])
+		if owner_of.has(text):
+			keys.erase(action)
+		else:
+			owner_of[text] = action
+	for row: Array in ACTIONS:
+		var action: StringName = row[0]
+		if keys.has(action) or not _defaults.has(action):
+			continue
+		var ev: InputEvent = _defaults[action]
+		for i: int in ACTIONS.size():
+			var chooser: StringName = owner_of.get(event_text(ev), &"")
+			if chooser.is_empty() or not _defaults.has(chooser):
+				break
+			ev = _defaults[chooser]
+		_put(action, ev)
 
 
 ## 2-4: `text` is the newest joined address (one that does not read is not kept).

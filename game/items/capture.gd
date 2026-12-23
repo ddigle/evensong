@@ -78,15 +78,16 @@ static func in_reach(p: Player, c: CreatureSim) -> bool:
 			and Combat.line_clear(p.data, Combat.body_point(p.sim_position), Combat.body_point(c.pos))
 
 
-## Why player `p` may not snare creature `c` now ("" = it may).
-static func refusal(p: Player, c: CreatureSim) -> String:
+## Why player `p` may not snare creature `c` now ("" = it may). `thrown`: the snare is in the air already (land): a window opened since does
+## not stop it (loop 12-23: it did for the host and offline, never for a guest, whose windows the host does not know).
+static func refusal(p: Player, c: CreatureSim, thrown: bool = false) -> String:
 	if not p.vitals.alive():
 		return WHY_NOT_UP
 	if p.carrying_altar:
 		return WHY_CARRYING
 	if p.prayer_role == Prayer.Role.PRAYING:
 		return WHY_PRAYING
-	if p.ui_locked:
+	if p.ui_locked and not thrown:
 		return WHY_PANEL
 	if p.class_id() != Config.HUNTER_CLASS:
 		return WHY_NOT_ARCHER
@@ -114,7 +115,7 @@ static func begin(p: Player, herd: Creatures, c: CreatureSim, slack: int = 0) ->
 static func land(p: Player, herd: Creatures, creature_id: int) -> Landed:
 	var r: Landed = Landed.new()
 	var c: CreatureSim = herd.by_id(creature_id) if herd != null else null
-	r.why = WHY_GONE if c == null or not c.alive() else refusal(p, c)
+	r.why = WHY_GONE if c == null or not c.alive() else refusal(p, c, true)
 	if not r.ok():
 		return r
 	if not Potions.take_one(p.inventory, p.action_slot, SNARE, ItemDB.Grade.NONE):

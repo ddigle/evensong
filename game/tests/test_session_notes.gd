@@ -139,6 +139,16 @@ func _check_daylight(main: Main) -> void:
 	main.day_clock.set_ticks(0)
 	_session_tick(main)
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.DAWN]), "the morning is said")
+	# loop 12-23: a guest that comes in during the evening or the night is told so once; by day nothing.
+	for row: Array in [[dusk + 10, [NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE]], [Config.DAY_TICKS + 10, [NamesKo.NIGHT_JOINED, NamesKo.DUSK_SAFE]],
+			[10, []]]:
+		_clear_notes(main)
+		main._day_phase_logged = -1
+		var hour: int = row[0]
+		var want: Array = row[1]
+		main.day_clock.set_ticks(hour)
+		_session_tick(main, 2)
+		check_eq(Array(main.hud._note_texts), want, "a guest's first look at hour %d" % hour)
 	main.net.client.hour = null
 
 

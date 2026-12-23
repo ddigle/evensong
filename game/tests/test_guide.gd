@@ -534,6 +534,15 @@ func _check_session_friend(main: Main) -> void:
 	main._guide_tick()
 	check(main.hud.down_alone and main.prompt_for(p)[1] == NamesKo.DOWN_WAKE, "session: every member down: nobody can")
 	check_eq(shown(main)[0], NamesKo.friend_down("cleric", false), "down yourself: the friend's note says only who fell, not to come")
+	# loop 12-23: the blow comes with a host state after Main's tick: the frame drawn next asks again (it had the last down's answer).
+	other.vitals = Vitals.new()
+	main.hud.rev += 1
+	main.hud._process(0.0)
+	check(not main.hud.down_alone, "session: the first frame drawn says a friend can come")
+	other.take_hit(Config.PLAYER_HP_MAX * 2)
+	main.hud.rev += 1
+	main.hud._process(0.0)
+	check(main.hud.down_alone, "and that nobody can, once nobody is up")
 	main.net.role = role
 	main.net.members = {}
 	main.net.local = null

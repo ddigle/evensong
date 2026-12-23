@@ -343,6 +343,7 @@ func _ready() -> void:
 		_owns_close = true
 		get_tree().set_auto_accept_quit(false)
 	hud = Hud.new()
+	hud.ask_alone = nobody_to_raise
 	add_child(hud)
 	pause_menu = PauseMenu.new(self)  # 2-2: Esc
 	add_child(pause_menu)
@@ -1568,8 +1569,15 @@ func _show_daylight() -> void:
 
 ## playtest start-7, night-8: what a phase reached in play means (not the first look, not a pinned clock): the evening (the world's first one,
 ## from its age: also what the night does and where it is safe, ● R70), and the morning once the dawn is over (the gameplay night ends there).
+## loop 12-23: a session's guest that comes in during the evening or the night is told once what it walked into.
 func _note_daylight(was: int, now: int) -> void:
-	if was < 0 or day_clock.pinned or hud == null:
+	if day_clock.pinned or hud == null:
+		return
+	if was < 0:
+		if net != null and net.role == NetSession.Role.CLIENT and (now == DayClock.Phase.DUSK or now == DayClock.Phase.NIGHT):
+			hud.note(NamesKo.DUSK_SAFE)
+			hud.note(NamesKo.DUSK_FIRST if now == DayClock.Phase.DUSK else NamesKo.NIGHT_JOINED)
+			_first_dusk_said = true
 		return
 	if now == DayClock.Phase.DUSK:
 		# once a run too: a session's client keeps no world age (world_ticks stays 0 there), so it would say it every evening

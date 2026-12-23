@@ -381,6 +381,9 @@ var next_step: PackedStringArray = PackedStringArray()
 var _next_step_key: String = ""
 ## Main, while the local player is down: nobody else on its map (no one could come).
 var down_alone: bool = false
+## loop 12-23: how it is asked again before the keys are built (Main.nobody_to_raise): in a session the blow comes after Main's tick (the host's
+## own player inside NetSession's, a client's with a state), so the first frame drawn down had the last down's answer.
+var ask_alone: Callable = Callable()
 ## Main (offline), from the local player's death to its respawn: a bag fell.
 var dead_bag: bool = false
 
@@ -449,6 +452,8 @@ func _process(_delta: float) -> void:
 	if frame != _keys_frame or rev != _keys_rev:
 		_keys_frame = frame
 		_keys_rev = rev
+		if player != null and is_instance_valid(player) and player.vitals.life == Vitals.Life.DOWN and ask_alone.is_valid():
+			down_alone = ask_alone.call(player)
 		var key: String = vitals_key() + "|" + skills_key() + "|" + prayer_key() + "|" + boss_key() + "|" + _text_key() \
 			+ "|%d|%s" % [time_phase, effects_key()]
 		if key != _shown:
