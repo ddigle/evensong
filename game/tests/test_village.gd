@@ -89,9 +89,9 @@ func _check_cells() -> void:
 			break
 	if check(floor_lit != Walls.NO_CELL, "lit village floor exists"):
 		var feet: Vector2 = _feet_beside(floor_lit)
-		check_eq(Farming.till_refusal(d, feet, floor_lit), WorldItems.WHY_BLOCKED, "no field on the village floor")
-		check_eq(Building.refusal(d, feet, Building.STONE_WALL, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no wall on the village floor")
-		check_eq(Building.refusal(d, feet, Building.STONE_FLOOR, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no floor piece on it")
+		check_eq(Farming.till_refusal(d, feet, floor_lit), Building.WHY_PAVED, "no field on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_WALL, floor_lit, 99), Building.WHY_PAVED, "no wall on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_FLOOR, floor_lit, 99), Building.WHY_PAVED, "no floor piece on it")
 		var inv: Inventory = Inventory.new()
 		inv.add(&"torch", 1)
 		check_ne(WorldItems.place(d, feet, inv, 0, floor_lit).why, "", "no torch put down on it")

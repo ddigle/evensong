@@ -65,6 +65,7 @@ const WHY_NOT_PIECE: String = "not a build piece"
 const WHY_DUNGEON: String = "no building in the dungeon"
 const WHY_COST: String = "not enough pieces"
 const WHY_PIECE_THERE: String = "a piece is there"
+const WHY_PAVED: String = "the village's paving"  # its paths and houses, bare as they look (● R68); its open grass takes pieces and fields
 ## M7-rf (PROVISIONAL Config.BUILD_FLOOR_UNDER_WALL off): a floor piece aimed at a built wall or door, or (review) at the
 ## tile below one (its face, a door's doorway).
 const WHY_FLOOR_FIRST: String = "lay the floor first"
@@ -187,6 +188,12 @@ static func _growing(data: WorldData, c: Vector2i) -> bool:
 		and data.terrain_at(c) == Terrain.SOIL)
 
 
+## Whether the start village itself stands on tile `c`: a house or a tree of it, its paving, its water.
+static func is_village(data: WorldData, c: Vector2i) -> bool:
+	return data.get_value(WorldData.Layer.PLACEABLE, c) in [WorldData.PLACEABLE_VILLAGE, WorldData.PLACEABLE_VILLAGE_FLOOR,
+		WorldData.PLACEABLE_VILLAGE_WATER]
+
+
 ## Why piece `id` may not go down on tile `c` for feet at `feet` with `have` of it ("" = it may). `bodies` = other feet
 ## (players, heretics), `reserved_extra` = more spots where players appear (the host's carried-altar slots, M5-fix).
 ## M7c: `others` = the other players' feet (not the heretics'): none of them within Config.BLOCK_CLEARANCE_PX of a tile a
@@ -216,6 +223,8 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 			return WHY_FLOOR_FIRST  # PROVISIONAL README "M7-rf 벽 아래 바닥"
 	elif Walls.is_wall(data, c):
 		return WHY_PIECE_THERE  # M7-rf: a wall, a door or a lantern may stand on a floor piece (the floor stays under it)
+	if is_village(data, c):
+		return WHY_PAVED
 	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE:
 		return WorldItems.WHY_NOT_OPEN
 	if Walls.is_face(data, c) and (Walls.is_natural(data, c + UP) or placeable_of(id) != WorldData.PLACEABLE_NONE):
