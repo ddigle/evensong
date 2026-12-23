@@ -11,7 +11,7 @@
 
 ## 시작하기 (새 기기·협업자, Windows)
 
-WSL이 아니라 Windows에서 직접 작업한다. 게임 엔진 에디터, Aseprite, GPU를 그대로 쓰고 LFS·줄바꿈 문제를 한 파일시스템 안에서 끝내기 위해서다.
+코드·테스트·내보내기는 WSL에서, 플레이·에디터·Aseprite·화면과 성능 확인은 Windows에서 한다(R87). WSL 쪽 준비는 아래 "WSL에서 개발하기"에 있다. 이 절은 Windows 쪽 준비이고, Windows만으로 개발할 때도 그대로 따른다. 두 쪽은 클론을 따로 두고 GitHub으로만 맞춘다(한 폴더를 같이 쓰지 않는다).
 
 1. 설치 (PowerShell)
    ```powershell
@@ -48,6 +48,29 @@ WSL이 아니라 Windows에서 직접 작업한다. 게임 엔진 에디터, Ase
 6. 점검: `powershell -ExecutionPolicy Bypass -File tools\check-setup.ps1`. FAIL이 0이면 된다
 7. 에이전트 실행: Claude Code는 이 폴더에서 `claude` (CLAUDE.md가 AGENTS.md를 불러온다). Codex는 이 폴더나 별도 worktree에서 `codex` (AGENTS.md를 바로 읽는다)
 8. 힉스필드 MCP(이미지 생성): claude.ai의 힉스필드 커넥터가 연결돼 있으면 생략. 아니면 `claude mcp add --transport http higgsfield https://mcp.higgsfield.ai/mcp` → Claude Code 안에서 `/mcp`로 로그인. 둘 중 하나만 쓴다 (둘 다 등록하면 같은 도구가 두 벌 생긴다)
+
+## WSL에서 개발하기
+
+클론은 WSL의 홈(ext4)에 둔다. `/mnt/c` 아래는 느리고 줄바꿈·권한이 섞인다.
+
+1. git-lfs (없으면 소리와 컨셉아트가 포인터 파일로 받아져 임포트와 테스트가 실패한다), uv 0.13.0 이상
+   ```bash
+   sudo apt install git-lfs && git lfs install
+   git clone https://github.com/ddigle/evensong.git ~/projects/evensong
+   ```
+2. Godot 4.7.2 리눅스판과 내보내기 템플릿. 해시가 맞지 않으면 멈춘다
+   ```bash
+   (set -e
+   v=4.7.2-stable; url=https://github.com/godotengine/godot/releases/download/$v
+   t=~/.local/share/godot/export_templates/4.7.2.stable
+   mkdir -p ~/tools/godot/4.7.2 "$t"; cd ~/tools/godot/4.7.2
+   for f in Godot_v${v}_linux.x86_64.zip Godot_v${v}_export_templates.tpz SHA512-SUMS.txt; do curl -fL -o "$f" "$url/$f"; done
+   sha512sum -c --ignore-missing SHA512-SUMS.txt
+   python3 -m zipfile -e Godot_v${v}_linux.x86_64.zip . && chmod +x Godot_v${v}_linux.x86_64
+   python3 -m zipfile -e Godot_v${v}_export_templates.tpz . && mv templates/* "$t"/)
+   ```
+3. 확인: `game/README.md`의 임포트 → 스모크 → `--only=core`가 통과하면 된다. `tools/check-setup.ps1`은 Windows 클론용이다
+4. 플레이: 내보낸 `game/build/`의 exe 둘을 Windows로 보내서 실행한다(`scp` 등, "기기 간 파일 옮기기"). WSLg 창으로도 뜨지만 Forward+가 CPU(llvmpipe)로 돌아서 손맛·성능·그림을 판단하는 데 쓰지 않는다
 
 저장소 초기 설정(스타터 킷 반입, 북극성 두 장 보관, 초기 커밋)은 2026-10-01에 끝났다.
 

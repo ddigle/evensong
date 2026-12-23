@@ -6,12 +6,14 @@
 
 ## 준비
 
-- Godot 4.7.2 stable 콘솔 빌드: `C:/dev/tools/godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe` (AGENTS.md "엔진")
-- 내보내기 템플릿: `%APPDATA%\Godot\export_templates\4.7.2.stable\`
-- 아래 명령은 저장소 루트에서 Git Bash 기준이다. `< /dev/null`은 stdin을 기다리지 않게, `timeout`은 멈췄을 때 끊으려고 붙인다
+- Godot 4.7.2 stable: WSL `~/tools/godot/4.7.2/Godot_v4.7.2-stable_linux.x86_64`, Windows 콘솔 빌드 `C:/dev/tools/godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe` (AGENTS.md "엔진")
+- 내보내기 템플릿: WSL `~/.local/share/godot/export_templates/4.7.2.stable/`, Windows `%APPDATA%\Godot\export_templates\4.7.2.stable\`
+- 아래에서 `%APPDATA%\Evensong\`은 WSL에서 `~/.local/share/Evensong/`, `taskkill /F /T /PID`는 `kill`이다(자식 프로세스는 따로 끈다). `*.console.exe`는 Windows에서만 돈다
+- 아래 명령은 저장소 루트에서 bash(WSL 또는 Git Bash) 기준이다. `< /dev/null`은 stdin을 기다리지 않게, `timeout`은 멈췄을 때 끊으려고 붙인다
 
 ```bash
-GODOT="C:/dev/tools/godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe"
+GODOT=~/tools/godot/4.7.2/Godot_v4.7.2-stable_linux.x86_64   # WSL
+# Windows Git Bash에서는: GODOT="C:/dev/tools/godot/4.7.2/Godot_v4.7.2-stable_win64_console.exe"
 ```
 
 PowerShell에서는 `& "C:\dev\tools\godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe" --headless --path game --script res://tests/run_all.gd`처럼 쓴다. 게임 인자 앞의 `--`는 PowerShell에서도 그대로 넘어간다.
