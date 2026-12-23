@@ -236,6 +236,7 @@ var _said_number: int = 0
 var _said_last: Prayer.Result = null
 var _said_member: bool = false
 var _said_cleric: bool = false
+var _said_cleric_id: int = 0
 ## PROVISIONAL (playtest 12-11): a prayer's start or end is said only this many ticks after it (an older one came with a snapshot).
 const PRAYER_SAID_TICKS: int = 60
 ## Playtest 12-11: the boss's blows counted at its last reset or death (by its BossFight's instance id: _log_boss says a reset only when
@@ -3953,7 +3954,10 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 		var r: Prayer.Result = pr.last
 		if here and pr.shown_until - pr.clock >= Config.PRAYER_RESULT_SHOW_TICKS - PRAYER_SAID_TICKS:
 			if r.stopped and r.why == Prayer.WHY_NOBODY:
-				hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
+				if not pr.is_meditating(_said_cleric_id):
+					hud.note(NamesKo.PRAYER_NOBODY_ENDED)
+				else:
+					hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
 			elif r.stopped:
 				hud.note(NamesKo.PRAYER_STOPPED)
 			else:
@@ -3961,6 +3965,7 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 	if pr.running():
 		_said_member = pr.is_member(id)
 		_said_cleric = pr.cleric_id == id
+		_said_cleric_id = pr.cleric_id
 
 
 ## Draws prayer `pr` (`on`: it is world `w`'s): the lamps on its altar while it is shown, the circle (`view`) while it runs, the marks
