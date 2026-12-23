@@ -155,6 +155,12 @@ func wear(stack: ItemStack) -> ItemStack:
 	return old
 
 
+## R89: a stack here became item `id` (an enchant): had, like an added one. Emits changed.
+func note_seen(id: StringName) -> void:
+	seen[id] = true
+	changed.emit()
+
+
 ## M6a: whether item `id` was ever added (seen).
 func has_seen(id: StringName) -> bool:
 	return seen.has(id)

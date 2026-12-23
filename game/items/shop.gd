@@ -117,9 +117,9 @@ static func price_of(item: StringName) -> int:
 	return o.price if o != null else -1
 
 
-## What the merchant pays for one `item` when new / full (0: he does not buy it).
+## What the merchant pays for one `item` when new / full (0: he does not buy it). R89: the element on a piece is worth nothing to him.
 static func pays_for(item: StringName) -> int:
-	return Config.SHOP_BUYS.get(item, 0)
+	return Config.SHOP_BUYS.get(Element.plain(item), 0)
 
 
 ## What the merchant pays for one of `stack` as it is: pays_for(), scaled by the durability left for an item with durability

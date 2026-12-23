@@ -578,9 +578,10 @@ func _check_elites() -> void:
 	var row: Array = Config.HERETIC_ELITE_DROPS[0]
 	var item: StringName = row[0]
 	var how_many: int = row[1]
-	var dropped: bool = edits.size() == 1 and edits[0].kind == EditLog.Kind.DROP_PUT
+	var dropped: bool = edits.size() == Config.HERETIC_ELITE_DROPS.size() and edits[0].kind == EditLog.Kind.DROP_PUT
 	check(dropped and edits[0].drop.item == item and edits[0].drop.count == how_many
 		and Aim.feet_cell(Vector2(edits[0].drop.pos)) == Aim.feet_cell(rich.pos), "an elite drops its money where it fell")
+	check(edits.size() == 2 and Element.CRYSTALS.has(edits[1].drop.item) and edits[1].drop.count == 1, "R89: and an element crystal")
 
 
 ## Audit 1211 #19: an elite's drops wait for the next step (drops_due) while other writers put theirs down at once (a pickaxe's rocks in
@@ -594,12 +595,13 @@ func _check_elite_drops_at_cap() -> void:
 		_put_drop(d)
 	var rich: HereticSim = a.spawn_heretic(C.feet(Vector2i(12, 5)), HereticSim.PRIEST, true)
 	a.hit_heretic(rich, 999)
-	check_eq(a.drops_due.size(), 1, "cap: an elite killed with one place left: its drop waits")
+	var left: int = Config.HERETIC_ELITE_DROPS.size()  # R89: the money and a crystal
+	check_eq(a.drops_due.size(), 1, "cap: an elite killed with one place left: its drops wait")
 	_put_drop(d)  # another writer's drop, put down at once (Mining.strike in the same blow)
 	for e: EditLog.WorldEdit in a.step(none):
 		EditLog.apply_to_data(d, e)
 	check_eq(d.drops.size(), Config.DROPS_SWEEP_AT, "cap: handed over by step() never past the most, then swept back (R81)")
-	check_eq(stat(a, "drops_lost"), 1, "cap: the elite's drop that no longer fit is lost, counted")
+	check_eq(stat(a, "drops_lost"), left, "cap: the elite's drops that no longer fit are lost, counted")
 	check(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d)) != null, "cap: the map's snapshot still decodes")
 	while d.drops.size() < Config.MAX_DROPS - 1:  # R81: full again after the sweep, one place left
 		_put_drop(d)
@@ -608,7 +610,7 @@ func _check_elite_drops_at_cap() -> void:
 	_put_drop(d)
 	for e2: EditLog.WorldEdit in a.take_drops_due():
 		EditLog.apply_to_data(d, e2)
-	check(d.drops.size() == Config.MAX_DROPS and stat(a, "drops_lost") == 2,
+	check(d.drops.size() == Config.MAX_DROPS and stat(a, "drops_lost") == left * 2,
 		"cap: the idle hand-over (take_drops_due) keeps it too (%d drops, %d lost)" % [d.drops.size(), stat(a, "drops_lost")])
 
 
@@ -635,14 +637,15 @@ func _check_drop_left_behind() -> void:
 	var rich: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.PRIEST, true)
 	var before: int = a.data.drops.size()
 	a.hit_heretic(rich, 999)
-	check(a.take_drops_due().size() == 1 and a.take_drops_due().is_empty(), "take_drops_due hands a kill's drops over once")
+	var left: int = Config.HERETIC_ELITE_DROPS.size()
+	check(a.take_drops_due().size() == left and a.take_drops_due().is_empty(), "take_drops_due hands a kill's drops over once")
 	var second: HereticSim = a.spawn_heretic(main.player.sim_position, HereticSim.PRIEST, true)
 	a.hit_heretic(second, 999)
 	main.travel(Config.MAP_SURFACE)
 	main._physics_process(1.0 / 60.0)
-	check(not a.occupied and a.data.drops.size() == before + 1, "an elite killed as the player left still drops (%d)" % (a.data.drops.size() - before))
+	check(not a.occupied and a.data.drops.size() == before + left, "an elite killed as the player left still drops (%d)" % (a.data.drops.size() - before))
 	main._physics_process(1.0 / 60.0)
-	check_eq(a.data.drops.size(), before + 1, "once")
+	check_eq(a.data.drops.size(), before + left, "once")
 	main.get_parent().remove_child(main)
 	main.free()
 

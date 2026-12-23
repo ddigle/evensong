@@ -105,8 +105,13 @@ func refresh() -> void:
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or (r.is_repair() and recipes.has(r)):
+			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)
+	if station != null and station.kind == Crafting.CIRCLE and not recipes.is_empty():
+		# The element that was on the piece can be put on again now: its row goes to the end, not above the one just pressed.
+		var kept: Array[Crafting.Recipe] = recipes.filter(func(r: Crafting.Recipe) -> bool: return now.has(r))
+		kept.append_array(now.filter(func(r: Crafting.Recipe) -> bool: return not recipes.has(r)))
+		now = kept
 	recipes = now
 	if recipes.has(was):
 		selected = recipes.find(was)
@@ -310,17 +315,20 @@ func _draw() -> void:
 		if not in_view(i):
 			continue
 		var r: Crafting.Recipe = recipes[i]
+		var made: StringName = r.output
 		if r.is_repair():
 			# M7a: the worn item (its bar as it is) and the material -> the item at full durability.
 			var worn: ItemStack = Gear.most_worn(inventory, r.repair)
-			_slot(input_slot(i, 0), r.repair, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
+			made = worn.id if worn != null else r.repair  # R89: with its element, which the repair leaves on it
+			_slot(input_slot(i, 0), made, 1, ItemDB.Grade.NONE, worn.durability if worn != null else Gear.max_durability(r.repair))
 			_slot(input_slot(i, 1), r.inputs[0].item, r.inputs[0].count, r.inputs[0].grade)
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
-				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade)
+				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
+				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade, piece.durability if piece != null else -1)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
-		_slot(output_slot(i), r.output, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
+		_slot(output_slot(i), made, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
 		if not r.classes.is_empty():
 			_pixels(ARCHER_MARK if r.classes.has(Config.HUNTER_CLASS) else MARK, output_slot(i) + Vector2i(Hud.SLOT + 2, (ROW - 5) / 2),
 				MARK_OK if r.allows(class_id) else MARK_NO)

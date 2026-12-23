@@ -61,13 +61,16 @@ const ALCHEMY: StringName = &"alchemy"
 const WORKBENCH: StringName = &"workbench"
 const ANVIL: StringName = &"anvil"
 const RELIC: StringName = &"relic"
+## R89: the magic circle (items/element.gd).
+const CIRCLE: StringName = &"circle"
 const HAND: StringName = &"hand"
 ## The station each placeable fixture is (its footprint: WorldItems.FOOTPRINT_OF).
 const STATION_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_ALCHEMY: ALCHEMY,
-	WorldData.PLACEABLE_WORKBENCH: WORKBENCH, WorldData.PLACEABLE_ANVIL: ANVIL, WorldData.PLACEABLE_RELIC: RELIC}
+	WorldData.PLACEABLE_WORKBENCH: WORKBENCH, WorldData.PLACEABLE_ANVIL: ANVIL, WorldData.PLACEABLE_RELIC: RELIC,
+	WorldData.PLACEABLE_CIRCLE: CIRCLE}
 ## M6-fix: the item whose icon heads each station's crafting panel (ui/crafting_panel.gd). M7a: the hand panel's is the log.
 const STATION_ICON: Dictionary[StringName, StringName] = {ALCHEMY: &"alchemy_table", WORKBENCH: &"workbench",
-	ANVIL: &"anvil", RELIC: &"relic_bench", HAND: &"log"}
+	ANVIL: &"anvil", RELIC: &"relic_bench", HAND: &"log", CIRCLE: &"magic_circle"}
 ## The class the ● §3.0 herbalist-only potions need.
 const HERB_CLASS: String = "herbalist"
 
@@ -80,6 +83,7 @@ const WHY_NO_ROOM: String = "no room"
 const WHY_BAD_RECIPE: String = "no such recipe"
 ## M7a: a repair recipe with no worn item of its kind.
 const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
+const WHY_BROKEN_PIECE: String = "broken: repair it first"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
@@ -102,6 +106,8 @@ class Ingredient:
 	## R83 (the human picked the 12-11 report's craft-4: the herbalist only ever gathers FINE herbs): a finer grade does too, taken after the
 	## exact one (the COMMON potions' herbs).
 	var or_finer: bool = false
+	## R89: an enchant's gear: the worn piece does too, and it is not taken: it stays where it is, changed (Recipe.enchants).
+	var stays: bool = false
 
 	func _init(p_item: StringName, p_count: int, p_grade: int = -1) -> void:
 		item = p_item
@@ -129,6 +135,10 @@ class Recipe:
 	var repair: StringName = &""
 	## M12a: what an upgrade recipe raises (&"" = none; Config.ALTAR_UPGRADE: the world's altar tier). It outputs no item.
 	var upgrade: StringName = &""
+
+	## R89: an enchant (its first input the piece of gear, its output the same with the element on it).
+	func enchants() -> bool:
+		return not inputs.is_empty() and inputs[0].stays
 
 	func allows(class_id: String) -> bool:
 		return classes.is_empty() or classes.has(class_id)
@@ -235,6 +245,27 @@ static func _build_chain() -> void:
 		_add_repair(silver_item, Config.GEAR_REPAIR_SILVER[silver_item], Config.GEAR_REPAIR_SILVER_COST)  # R84
 	_add_upgrades(Config.ALTAR_UPGRADE2_RECIPES)
 	_add_rows(Config.FARM_RECIPES)
+	_add_rows(Config.CIRCLE_RECIPES)  # R89
+	_add_enchants()
+
+
+## R89: one enchant per piece of gear and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and
+## Config.ELEMENT_CRYSTALS crystals. The panel shows the rows of the gear its player has with him (shown_recipes).
+static func _add_enchants() -> void:
+	for plain: StringName in Element.gear():
+		for element: StringName in Element.ALL:
+			var r: Recipe = Recipe.new()
+			r.station = CIRCLE
+			r.output = Element.variant(plain, element)
+			r.id = r.output
+			var piece: Ingredient = Ingredient.new(plain, 1)
+			piece.stays = true
+			for other: StringName in Element.ALL:
+				if other != element:
+					piece.others.append(Element.variant(plain, other))
+			r.inputs.append(piece)
+			r.inputs.append(Ingredient.new(Element.crystal(element), Config.ELEMENT_CRYSTALS))
+			_recipes.append(r)
 
 
 ## Upgrade recipes from `rows` (_add_rows' form): the output names what each raises.
@@ -343,7 +374,9 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 			seen_one = seen_one or inv.has_seen(id)
 		if not seen_one:
 			return false
-	return not r.is_repair() or inv.has_seen(r.repair)
+	if not r.is_repair() or inv.has_seen(r.repair):
+		return true
+	return Element.ALL.any(func(e: StringName) -> bool: return inv.has_seen(Element.variant(r.repair, e)))  # R89: only ever had with an element on
 
 
 ## The recipes of station `kind` the panel shows for `inv` (the unlocked ones, in order). M7a: a repair recipe only while
@@ -351,8 +384,11 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 static func shown_recipes(kind: StringName, inv: Inventory) -> Array[Recipe]:
 	var out: Array[Recipe] = []
 	for r: Recipe in recipes_for(kind):
-		if unlocked(r, inv) and (not r.is_repair() or (Gear.repair_on and Gear.most_worn(inv, r.repair) != null)):
-			out.append(r)
+		if not unlocked(r, inv) or (r.is_repair() and (not Gear.repair_on or Gear.most_worn(inv, r.repair) == null)):
+			continue
+		if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null:
+			continue
+		out.append(r)
 	return out
 
 
@@ -491,6 +527,8 @@ static func have_input(inv: Inventory, i: Ingredient) -> int:
 	var n: int = 0
 	for id: StringName in i.items():
 		n += _have_for(inv, id, i)
+	if i.stays and inv.armor != null and i.items().has(inv.armor.id):
+		n += 1
 	return n
 
 
@@ -524,6 +562,9 @@ static func _grade_fits(i: Ingredient, g: int, finer: bool) -> bool:
 
 ## M11b: the item a panel shows for input `i`: the first one `inv` holds, else the first one.
 static func shown_input(inv: Inventory, i: Ingredient) -> StringName:
+	if i.stays:
+		var piece: ItemStack = Gear.to_enchant(inv, i.items())
+		return piece.id if piece != null else i.item
 	for id: StringName in i.items():
 		if _have_for(inv, id, i) > 0:
 			return id
@@ -552,8 +593,10 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 			return WHY_MISSING
 	if r.is_repair():
 		return "" if Gear.most_worn(inv, r.repair) != null else WHY_NOTHING_TO_REPAIR
-	if r.is_upgrade():
-		return ""  # no item out: no room needed
+	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()).broken():
+		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
+	if r.is_upgrade() or r.enchants():
+		return ""  # no item out (R89: or none new): no room needed
 	var trial: Inventory = copy_of(inv)
 	_take_inputs(r, trial)
 	if trial.room_for(r.output, r.out_grade) < r.out_count:
@@ -602,9 +645,17 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 		_take_inputs(r, inv)
 		target.durability = target.max_durability()
 		inv.changed.emit()
-		o.item = r.repair
+		o.item = target.id
 		o.count = 1
 		o.grade = target.grade
+		return o
+	if r.enchants():
+		var piece: ItemStack = Gear.to_enchant(inv, r.inputs[0].items())
+		_take_inputs(r, inv)
+		piece.id = r.output  # where it is and as worn as it is
+		inv.note_seen(r.output)
+		o.item = r.output
+		o.count = 1
 		return o
 	_take_inputs(r, inv)
 	var left: int = inv.add(r.output, r.out_count, r.out_grade)
@@ -619,6 +670,8 @@ static func craft(r: Recipe, class_id: String, inv: Inventory, progress: WorldPr
 ## first of them while there is any.
 static func _take_inputs(r: Recipe, inv: Inventory) -> void:
 	for i: Ingredient in r.inputs:
+		if i.stays:
+			continue
 		var need: int = i.count
 		for id: StringName in i.items():
 			for finer: bool in [false, true]:  # R83: the exact grade first, then a finer one (Ingredient.or_finer)

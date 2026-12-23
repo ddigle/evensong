@@ -32,7 +32,20 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"holy_water": "성수", &"money": "은화",
 	&"hide_fine": "고운 가죽", &"hide_worn": "낡은 가죽", &"meat": "고기", &"snare": "올가미", &"rare_essence": "희귀 정수",
 	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물",
+	# R89 (docs/loop.md B): the docs' 원소 결정 and 마법진; the three elements' names are game-concept §9.5's 태우기, 얼리기 and 감응 (광맥) as things.
+	&"crystal_fire": "불 결정", &"crystal_ice": "얼음 결정", &"crystal_earth": "땅 결정", &"magic_circle": "마법진",
 }
+const ELEMENTS: Dictionary[StringName, String] = {Element.FIRE: "불", Element.ICE: "얼음", Element.EARTH: "땅"}
+## What each element does on a weapon and on an armour.
+const ELEMENT_WEAPON: Dictionary[StringName, String] = {
+	Element.FIRE: "기본 공격이 이단에게 {fire}% 더 아픕니다.", Element.ICE: "기본 공격이 짐승에게 {ice}% 더 아픕니다(희귀 생물은 그대로).",
+	Element.EARTH: "기본 공격이 우두머리와 이단 제단에 {earth}% 더 아픕니다.",
+}
+const ELEMENT_ARMOR: Dictionary[StringName, String] = {
+	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격의 피해가 {ice_guard} 더 줄어듭니다.",
+	Element.EARTH: "몸으로 하는 공격의 피해가 {earth_guard} 더 줄어듭니다.",
+}
+const ELEMENT_GOES: String = "부서지면 원소가 사라집니다."
 
 ## 2-3: [what it does, who uses it / where it comes from] of every item. The stations it is a material for are added from the recipes
 ## (used_at), a worn item's durability from its stack (ui/info_card.gd). A third text warns (a click that hurts its own player).
@@ -108,6 +121,10 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고, 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
+	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
 ## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
 const ARMOR_T2_DEFENCE: int = 5
@@ -131,24 +148,35 @@ const BENEFITS: Dictionary[StringName, String] = {
 }
 
 const GRADE_FINE: String = "상급"
+const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다."
 
 
 ## The name of item `id` (with 상급 for a FINE one); an id without one shows as itself.
 static func item(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
-	var n: String = ITEMS.get(id, String(id))
+	var n: String = ITEMS.get(Element.plain(id), String(id))
+	if not Element.of(id).is_empty():
+		return n + " · " + ELEMENTS[Element.of(id)]  # R89: "철 검 · 불"
 	return n + " · " + GRADE_FINE if grade == ItemDB.Grade.FINE else n
 
 
 ## 2-3: what item `id` (at `grade`: a potion's numbers) does ("" for an unknown id).
 static func item_does(id: StringName, grade: int = ItemDB.Grade.NONE) -> String:
-	var row: Array = ITEM_INFO.get(id, ["", ""])
+	var row: Array = ITEM_INFO.get(Element.plain(id), ["", ""])
 	var text: String = row[0]
+	if not Element.of(id).is_empty():
+		text += " " + element_does(id)
 	return text.format(facts(id, grade))
+
+
+## R89: what the element on `id` does.
+static func element_does(id: StringName) -> String:
+	var text: String = (ELEMENT_ARMOR if Gear.is_armor(id) else ELEMENT_WEAPON).get(Element.of(id), "")
+	return text.format(facts(id))
 
 
 ## 2-3: who uses item `id`, or where it comes from ("" for an unknown id).
 static func item_note(id: StringName) -> String:
-	var row: Array = ITEM_INFO.get(id, ["", ""])
+	var row: Array = ITEM_INFO.get(Element.plain(id), ["", ""])
 	var text: String = row[1]
 	return text.format(facts(id))
 
@@ -176,7 +204,7 @@ static func used_at(id: StringName) -> String:
 ## defence, its potion's row of Config).
 static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dictionary:
 	var g: int = maxi(grade, ItemDB.Grade.COMMON)
-	var defence: int = Config.ARMOR_DEFENCE.get(id, ARMOR_T2_DEFENCE)
+	var defence: int = Config.ARMOR_DEFENCE.get(Element.plain(id), ARMOR_T2_DEFENCE)
 	var holy: int = 2 * Config.HOLY_WATER_RADIUS_TILES + 1
 	var out: Dictionary = {
 		"heal": Config.POTION_HEAL_HP[g], "speed": Config.BUFF_SPEED_PCT[g] - 100, "buff_time": span(Config.BUFF_TICKS[g]),
@@ -184,6 +212,8 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"base": item(StringName(String(id).get_slice("_t", 0))), "cost": Config.BUILD_COST_OUTSIDE_LIGHT, "chest": Config.CHEST_SLOTS,
 		"water": span(Config.WATER_TICKS), "holy": "%d×%d" % [holy, holy], "cap": Config.CAPTURE_HP_PCT, "faith": Config.PRAYER_FAITH_COST,
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
+		"fire": Config.ELEMENT_FIRE_HERETIC_PCT, "ice": Config.ELEMENT_ICE_BEAST_PCT, "earth": Config.ELEMENT_EARTH_BOSS_PCT,
+		"ice_guard": Config.ELEMENT_ICE_SHOT_DEFENCE, "earth_guard": Config.ELEMENT_EARTH_BLOW_DEFENCE, "crystal_from": CRYSTAL_FROM,
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
@@ -235,6 +265,7 @@ static func class_name_of(id: String) -> String:
 ## 2-3: the crafting stations (Crafting's kinds: the item's name; the hand panel's).
 const STATIONS: Dictionary[StringName, String] = {
 	Crafting.HAND: "손 제작", Crafting.ALCHEMY: "조제대", Crafting.WORKBENCH: "작업대", Crafting.ANVIL: "모루", Crafting.RELIC: "성물 제작대",
+	Crafting.CIRCLE: "마법진",
 }
 
 
@@ -280,7 +311,7 @@ const PROMPT_NOTES: Dictionary[String, String] = {
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
-	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "raise": "클릭 · {f} · Enter: 올리기",
+	"craft": "클릭 · {f} · Enter: 만들기", "repair": "클릭 · {f} · Enter: 고치기", "enchant": "클릭 · {f} · Enter: 입히기", "raise": "클릭 · {f} · Enter: 올리기",
 	"buy": "클릭 · Enter: 하나 사기", "sell": "클릭: 하나 · Shift+클릭: 모두", "sell_one": "클릭: 팔기",
 	"store": "클릭: 창고에 넣기 · Shift+클릭: 반", "take": "클릭: 가방으로 꺼내기 · Shift+클릭: 반", "swap": "클릭: 손에 든 칸과 바꾸기",
 	"drop": "{drop}: 내려놓기 · Shift+{drop}: 반",  # R83 (together-8): the held stack's card
@@ -307,12 +338,16 @@ static func recipe_label(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		var words: PackedStringArray = item(r.repair).split(" ", false)
 		return words[words.size() - 1] + " " + REPAIR
+	if r.enchants():  # R89: the same, "검 · 불"
+		var piece: PackedStringArray = item(r.inputs[0].item).split(" ", false)
+		return piece[piece.size() - 1] + " · " + ELEMENTS[Element.of(r.output)]
 	return item(r.output, r.out_grade)
 
 
 ## The stones every stone recipe takes (Config.STONES), short (playtest2 dungeon1-4: the anvil card's stone line ran into the frame). R83:
 ## every kind counts now, so the line says so instead of naming six.
 const ANY_STONE: String = "아무 돌"
+const ANY_CRYSTAL: String = "아무 결정"
 
 
 static func stones() -> String:
@@ -324,6 +359,10 @@ static func stones() -> String:
 static func ingredient(i: Crafting.Ingredient) -> String:
 	var text: String = ""
 	var ids: Array[StringName] = i.items()
+	if i.stays:
+		return item(i.item)
+	if ids.size() == Element.CRYSTALS.size() and ids.has(Element.CRYSTALS[0]):
+		return ANY_CRYSTAL
 	if ids.size() == Config.STONES.size() and ids.all(func(id: StringName) -> bool: return Config.STONES.has(id)):
 		return stones()
 	for id: StringName in ids:
@@ -356,6 +395,8 @@ static func _final_of(text: String) -> int:
 static func recipe_does(r: Crafting.Recipe) -> String:
 	if r.is_repair():
 		return "닳은 장비의 내구를 모두 채웁니다."
+	if r.enchants():
+		return element_does(r.output) + " " + ELEMENT_GOES
 	if not r.is_upgrade():
 		return item_does(r.output, r.out_grade)
 	var tier: int = r.from_tier()
@@ -772,7 +813,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# Crafting.
 	Crafting.WHY_NO_STATION: "제작대 곁이 아닙니다", Crafting.WHY_LOCKED: "아직 모르는 제작법입니다 · 재료를 먼저 얻으세요",
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
-	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
+	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
 	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",

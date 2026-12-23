@@ -96,7 +96,8 @@ func _check_recipes() -> void:
 	var chain: Array[Crafting.Recipe] = []
 	for r: Crafting.Recipe in Crafting.recipes():
 		# M7b's rows: test_building.gd. M12a: the altar upgrade (no item out): test_altar_tier.gd.
-		if r.station != Crafting.ALCHEMY and not r.is_repair() and not _is_m7b(r) and not _is_m11b(r) and not r.is_upgrade():
+		if r.station != Crafting.ALCHEMY and not r.is_repair() and not _is_m7b(r) and not _is_m11b(r) and not r.is_upgrade() \
+				and not r.enchants() and r.output != &"magic_circle":  # R89: test_element
 			chain.append(r)
 	check_eq(chain.size(), WANT.size(), "M7a: %d chain recipes" % WANT.size())
 	for r: Crafting.Recipe in chain:
@@ -221,7 +222,7 @@ func _check_atomic() -> void:
 		var out_room: int = full.room_for(r.output)
 		var before_full: String = inv_text(full)
 		var o3: Crafting.Outcome = Crafting.craft(r, crafter(r, "cleric"), full)
-		if out_room >= r.out_count:
+		if out_room >= r.out_count or r.enchants():  # R89: the piece changes where it is
 			check(o3.ok(), "%s: room in an output stack (%s)" % [r.id, o3.why])
 		else:
 			check_eq(o3.why, Crafting.WHY_NO_ROOM, "%s in a full inventory: no room" % r.id)

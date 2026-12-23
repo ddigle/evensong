@@ -965,7 +965,7 @@ func _check_r81() -> void:
 	check_eq(near.vitals.hp, hurt, "regen: losing HP starts the wait over")
 	# The alchemy table at the workbench, last in the recipe table (older CRAFT indices keep their meaning).
 	var all: Array[Crafting.Recipe] = Crafting.recipes()
-	var last: Crafting.Recipe = all.back()
+	var last: Crafting.Recipe = all[Crafting.index_of(&"magic_circle") - 1]  # R89: the enchant's come after it
 	check(last.output == &"alchemy_table" and last.station == Crafting.WORKBENCH, "the workbench makes the alchemy table")
 	# The host's log forgets the edits before an index; its size (the next edit's index) stays.
 	var log: EditLog = EditLog.new()

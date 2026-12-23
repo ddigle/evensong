@@ -65,7 +65,7 @@ static func is_armor(item: StringName) -> bool:
 static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 	if stack == null or stack.broken():
 		return base_damage
-	var pct: int = Config.GEAR_DAMAGE_PCT.get(stack.id, 100)
+	var pct: int = Config.GEAR_DAMAGE_PCT.get(Element.plain(stack.id), 100)
 	return base_damage * pct / 100
 
 
@@ -73,13 +73,13 @@ static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 static func defence(inv: Inventory) -> int:
 	if inv == null or inv.armor == null or inv.armor.broken():
 		return 0
-	var d: int = Config.ARMOR_DEFENCE.get(inv.armor.id, 0)
+	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(inv.armor.id), 0)
 	return d
 
 
 ## 2-3 (● R79): whether who wears `inv`'s armour does not flinch from a corruption pool's pulse (Config.STEADY_ARMOR, not broken).
 static func steady(inv: Inventory) -> bool:
-	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(inv.armor.id)
+	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, never below Config.ARMOR_MIN_DAMAGE
@@ -92,12 +92,15 @@ static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:
 
 
 ## Takes `points` of durability off `stack` (none below 0; items without durability are untouched). Returns whether it
-## broke now.
+## broke now (R89: an element on it goes: it is its plain item from here).
 static func wear(stack: ItemStack, points: int) -> bool:
 	if stack == null or stack.max_durability() <= 0 or points <= 0 or stack.durability <= 0:
 		return false
 	stack.durability = maxi(stack.durability - points, 0)
-	return stack.durability == 0
+	if stack.durability > 0:
+		return false
+	stack.id = Element.plain(stack.id)  # R89 (● gameplay-design §3.0 "지속 짧고"): the element is gone with the break; repaired in time it stays
+	return true
 
 
 ## M7c: the stack an action played with `item` from hotbar slot `slot` of `inv` plays (null when the slot no longer holds
@@ -188,16 +191,32 @@ static func unequip(inv: Inventory) -> String:
 
 
 ## The most worn stack of `item` in `inv` (the worn armour included; the lowest durability, then the first slot), or
-## null when none of it is worn. Repair restores it.
+## null when none of it is worn. Repair restores it. R89: with an element on it or not.
 static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	var best: ItemStack = null
 	var all: Array[ItemStack] = []
 	all.append_array(inv.slots)
 	all.append(inv.armor)
 	for s: ItemStack in all:
-		if s != null and s.id == item and s.worn() and (best == null or s.durability < best.durability):
+		if s != null and Element.plain(s.id) == item and s.worn() and (best == null or s.durability < best.durability):
 			best = s
 	return best
+
+
+## R89: the piece of `ids` (a plain item and its elements but one) an enchant changes: the one in hand, else the worn one, else the first;
+## a broken one only when there is no other (Crafting.refusal then says why not).
+static func to_enchant(inv: Inventory, ids: Array[StringName]) -> ItemStack:
+	var all: Array[ItemStack] = [inv.stack_at(inv.selected), inv.armor]
+	all.append_array(inv.slots)
+	var broken_one: ItemStack = null
+	for s: ItemStack in all:
+		if s == null or not ids.has(s.id):
+			continue
+		if not s.broken():
+			return s
+		if broken_one == null:
+			broken_one = s
+	return broken_one
 
 
 ## One line for logs: "<item> <left>/<full>".

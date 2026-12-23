@@ -93,9 +93,12 @@ const PLACEABLE_ASH_SHRINE_BROKEN: int = 22
 ## 2-3 (● gameplay-design §7 R75): the second dungeon's entrance on the surface's far side (Config.ENTRANCE_FOOTPRINT, it blocks; SurfaceGen.
 ## entrance2_edits puts it down; a session has no way through it until 2-4b). Sealed or open is the world's altar tier (entrance2_open), not a tile value.
 const PLACEABLE_ENTRANCE2: int = 23
+## R89: the magic circle (Config.MAGIC_CIRCLE_FOOTPRINT, a crafting station: items/element.gd). It blocks.
+const PLACEABLE_CIRCLE: int = 24
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
-	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2"]
+	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
+	"magic_circle"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0

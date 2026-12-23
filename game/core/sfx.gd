@@ -26,7 +26,7 @@ const HEARD_WHERE_THEY_LAND: Array[StringName] = [
 const AT_SHOP: StringName = &"shop"
 const AT_CHEST: StringName = &"chest"
 const CRAFT_EVENTS: Dictionary[StringName, StringName] = {
-	Crafting.ALCHEMY: &"craft_alchemy", Crafting.WORKBENCH: &"craft_wood", Crafting.ANVIL: &"craft_anvil", Crafting.RELIC: &"craft_relic",
+	Crafting.ALCHEMY: &"craft_alchemy", Crafting.WORKBENCH: &"craft_wood", Crafting.ANVIL: &"craft_anvil", Crafting.RELIC: &"craft_relic", Crafting.CIRCLE: &"craft_relic",
 	Crafting.HAND: &"craft_hand",
 }
 ## PROVISIONAL: players in the world and flat ones, the pitch wobble, how far a sound carries (px; the view is 480 x 270, ● R31).
@@ -219,19 +219,34 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 
 
 ## What the bag's change from `before` to `after` (item -> count) sounds like, changed at `place` (AT_SHOP, AT_CHEST, a station's kind, or
-## &"": out in the world). Only less of something: at the anvil a repair (its recipes that give no item), else nothing (it was used, put down
+## &"": out in the world). Only less of something: at the anvil a repair and at the circle an enchant (their recipes that give no item), else nothing (it was used, put down
 ## or given to the altar, and that is heard).
 static func bag_event(before: Dictionary[StringName, int], after: Dictionary[StringName, int], place: StringName) -> StringName:
 	if place == AT_SHOP:
 		return &"coins"
-	var more: bool = false
-	for id: StringName in after:
-		more = more or after[id] > before.get(id, 0)
+	var more: bool = gained(_plain_counts(before), _plain_counts(after))
 	if place == AT_CHEST:
 		return &"chest_move"
 	if not more:
-		return CRAFT_EVENTS[place] if place == Crafting.ANVIL else &""
+		return CRAFT_EVENTS[place] if place == Crafting.ANVIL or place == Crafting.CIRCLE else &""
 	return CRAFT_EVENTS.get(place, &"pickup")
+
+
+## Whether some item is more in `after` than in `before`.
+static func gained(before: Dictionary[StringName, int], after: Dictionary[StringName, int]) -> bool:
+	for id: StringName in after:
+		if after[id] > before.get(id, 0):
+			return true
+	return false
+
+
+## R89: `counts` with every element left out: a sword whose element went with its break is no new sword.
+static func _plain_counts(counts: Dictionary[StringName, int]) -> Dictionary[StringName, int]:
+	var out: Dictionary[StringName, int] = {}
+	for id: StringName in counts:
+		var plain: StringName = Element.plain(id)
+		out[plain] = out.get(plain, 0) + counts[id]
+	return out
 
 
 func _play(ev: StringName, at: Vector2, flat: bool, semitones: float) -> void:

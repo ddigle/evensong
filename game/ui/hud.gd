@@ -557,7 +557,7 @@ func set_hold(fill: float) -> void:
 ## R79: the armour that keeps its wearer steady was put on: says once what it does (offline and in a session: it watches the inventory; not
 ## for one already worn at the first look).
 func _watch_armor() -> void:
-	var worn: StringName = inventory.armor.id if inventory.armor != null else &""
+	var worn: StringName = Element.plain(inventory.armor.id) if inventory.armor != null else &""  # R89: with an element or not
 	if _armor_seen and worn != _armor_worn and Config.STEADY_ARMOR.has(worn) and not _steady_told:
 		_steady_told = true
 		note(NamesKo.STEADY_ARMOR_NOTE)
@@ -678,7 +678,8 @@ func _sounds() -> void:
 		_relic_told.clear()
 	elif _snd_had:
 		_watch_relics(_snd_items, items)
-		if worn != _snd_worn:
+		# R89: only its element came or went (the circle, the break): nothing was put on.
+		if worn != _snd_worn and (Element.plain(worn) != Element.plain(_snd_worn) or Sfx.gained(_snd_items, items)):
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
 			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")

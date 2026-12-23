@@ -1,0 +1,135 @@
+# R89 인챈트: 원소 결정 셋과 마법진. 생성 도구 없이 손으로 찍은 글자 그림(아래)이고, 색은 북극성 팔레트(04-env/fable-stations/src/kit.py).
+# 출력: ../crystal_<원소>_f01.png, ../magic_circle_f01.png (16x16 아이콘), 04-env/fable-stations/magic_circle_f01.png (48x48, 바닥 줄 45).
+# 실행: uv run -q assets/concept/05-ui/fable-icons/src/elements.py [--copy]   (--copy: 게임 폴더로 바이트 그대로)
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow"]
+# ///
+import math, shutil, sys
+from pathlib import Path
+from PIL import Image
+
+OUT = Path(__file__).parent.parent
+REPO = OUT.parents[3]
+STATIONS = REPO / "assets/concept/04-env/fable-stations"
+
+
+def rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)) + (255,)
+
+
+K = rgb("19100f")
+ST = [rgb(h) for h in ("322f39", "534445", "6c5d58", "827164", "a08973", "c7a482")]
+# 어두움 → 밝음 (4단). 불은 등불의 주황, 얼음은 유리와 지붕의 푸른 회색, 땅은 약초의 풀빛.
+RAMP = {
+    "fire": [rgb(h) for h in ("7a2a1c", "c43a2c", "e0861a", "f5d972")],
+    "ice": [rgb(h) for h in ("414e5e", "5d7b82", "8fb0b4", "d6e4e0")],
+    "earth": [rgb(h) for h in ("2f4a22", "46692e", "6a8f3c", "b9c66a")],
+}
+CRYSTAL = """
+................
+.......kk.......
+......k43k......
+.....k4332k.....
+.....k4332k.kk..
+..kk.k4332kk43k.
+.k43kk4332kk432k
+.k432k4332kk432k
+.k432k4332k4322k
+..k432k332k4321k
+..k432k332k321k.
+...k43k332k321k.
+...k432k3k3211k.
+....k32k2k211k..
+.....kkkkkkkk...
+................
+"""
+
+
+def crystal(name):
+    im = Image.new("RGBA", (16, 16))
+    for y, row in enumerate(CRYSTAL.split()):
+        for x, ch in enumerate(row):
+            if ch != ".":
+                im.putpixel((x, y), K if ch == "k" else RAMP[name][int(ch) - 1])
+    return im
+
+
+def disc(im, cx, cy, rx, ry, colour):
+    for y in range(im.height):
+        for x in range(im.width):
+            if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1.0:
+                im.putpixel((x, y), colour(x, y) if callable(colour) else colour)
+
+
+def circle():
+    """A low round stone with a ring cut in its top, the three elements' stones on the ring and light in the cuts."""
+    im = Image.new("RGBA", (48, 48))
+    cx, top, rx, ry, deep = 24, 32, 21.5, 8.5, 5
+    for d in range(deep + 1):
+        disc(im, cx, top + d, rx + 0.5, ry, K)
+    for d in range(deep, 0, -1):
+        disc(im, cx, top + d - 0.5, rx, ry - 0.5, lambda x, y: ST[1] if x < 12 or x > 36 else ST[2])
+    for x in range(4, 45, 7):  # joints in the side
+        for y in range(top + 5, top + 14):
+            if im.getpixel((x, y))[:3] in (ST[1][:3], ST[2][:3]) and ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - top) / ry) ** 2 > 1.0:
+                im.putpixel((x, y), ST[0])
+    disc(im, cx, top, rx, ry - 0.5, K)
+    disc(im, cx, top, rx - 1, ry - 1.3, lambda x, y: ST[4] if y < top - 3 else ST[3])
+    glow = rgb("e8d3ab")
+    for step in range(720):
+        a = step * math.pi / 360
+        for r, c in ((0.80, ST[1]), (0.46, ST[1])):
+            im.putpixel((int(cx + math.cos(a) * (rx - 1) * r), int(top + math.sin(a) * (ry - 1.3) * r)), c)
+    pts = [(cx + math.cos(a) * (rx - 1) * 0.63, top + math.sin(a) * (ry - 1.3) * 0.63) for a in (math.pi * 1.5, math.pi / 6, math.pi * 5 / 6)]
+    for i in range(3):  # the triangle between them
+        (x0, y0), (x1, y1) = pts[i], pts[(i + 1) % 3]
+        for t in range(60):
+            im.putpixel((int(x0 + (x1 - x0) * t / 59), int(y0 + (y1 - y0) * t / 59)), glow)
+    for (x, y), name in zip(pts, ("fire", "ice", "earth")):
+        x, y = int(x), int(y)
+        for dx, dy, c in ((-1, 0, K), (2, 0, K), (0, 1, K), (1, 1, K), (0, -4, K), (1, -4, K), (-1, -1, K), (2, -1, K), (-1, -2, K), (2, -2, K),
+                          (-1, -3, K), (2, -3, K), (0, 0, 1), (1, 0, 0), (0, -1, 2), (1, -1, 1), (0, -2, 3), (1, -2, 2), (0, -3, 3), (1, -3, 2)):
+            im.putpixel((x + dx, y + dy), c if isinstance(c, tuple) else RAMP[name][c])
+    box = im.getbbox()
+    out = Image.new("RGBA", (48, 48))
+    part = im.crop(box)
+    out.paste(part, (24 - part.width // 2, 46 - part.height))
+    return out
+
+
+def circle_icon():
+    im = Image.new("RGBA", (16, 16))
+    disc(im, 8, 10.5, 7.9, 4.6, K)
+    disc(im, 8, 10.5, 7, 3.8, ST[2])
+    disc(im, 8, 8.5, 7.9, 4.6, K)
+    disc(im, 8, 8.5, 7, 3.8, ST[4])
+    disc(im, 8, 8.5, 5.4, 2.7, ST[1])
+    disc(im, 8, 8.5, 4.4, 1.9, ST[3])
+    for x, y, name in ((7, 6, "fire"), (3, 9, "earth"), (11, 9, "ice")):
+        for dx, dy, c in ((0, 0, 1), (1, 0, 0), (0, -1, 3), (1, -1, 2), (0, -2, 3), (1, -2, 2)):
+            im.putpixel((x + dx, y + dy), RAMP[name][c])
+        for dx, dy in ((-1, 0), (-1, -1), (-1, -2), (2, 0), (2, -1), (2, -2), (0, 1), (1, 1), (0, -3), (1, -3)):
+            im.putpixel((x + dx, y + dy), K)
+    return im
+
+
+for n in RAMP:
+    crystal(n).save(OUT / f"crystal_{n}_f01.png")
+circle_icon().save(OUT / "magic_circle_f01.png")
+circle().save(STATIONS / "magic_circle_f01.png")
+if "--copy" in sys.argv:
+    art = REPO / "game/art"
+    for n in list(RAMP):
+        shutil.copyfile(OUT / f"crystal_{n}_f01.png", art / f"fable/icons/crystal_{n}_f01.png")
+        shutil.copyfile(OUT / f"crystal_{n}_f01.png", art / f"items/item_crystal_{n}_f01.png")
+    shutil.copyfile(OUT / "magic_circle_f01.png", art / "fable/icons/magic_circle_f01.png")
+    shutil.copyfile(STATIONS / "magic_circle_f01.png", art / "fable/stations/magic_circle_f01.png")
+    shutil.copyfile(STATIONS / "magic_circle_f01.png", art / "env/magic_circle_f01.png")
+sheet = Image.new("RGBA", (16 * 4 * 8 + 48 * 8, 48 * 8), (90, 110, 60, 255))
+for i, p in enumerate([OUT / f"crystal_{n}_f01.png" for n in RAMP] + [OUT / "magic_circle_f01.png"]):
+    b = Image.open(p).resize((128, 128), Image.NEAREST)
+    sheet.alpha_composite(b, (i * 128, 100))
+sheet.alpha_composite(Image.open(STATIONS / "magic_circle_f01.png").resize((384, 384), Image.NEAREST), (512, 0))
+if "--sheet" in sys.argv:
+    sheet.save(sys.argv[sys.argv.index("--sheet") + 1])

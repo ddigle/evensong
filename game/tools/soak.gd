@@ -36,10 +36,12 @@ const SLOW_FRAMES_LOGGED: int = 200
 const TOOLS: Array[StringName] = [&"hoe", &"watering_can", &"sickle", &"axe", &"pickaxe", &"stone_wall", &"lantern"]
 ## The stations the craft activity looks for (a placeable value and the item that puts one down).
 const STATIONS: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH: &"workbench", WorldData.PLACEABLE_ANVIL: &"anvil",
-	WorldData.PLACEABLE_ALCHEMY: &"alchemy_table", WorldData.PLACEABLE_RELIC: &"relic_bench"}
+	WorldData.PLACEABLE_ALCHEMY: &"alchemy_table", WorldData.PLACEABLE_RELIC: &"relic_bench",
+	WorldData.PLACEABLE_CIRCLE: &"magic_circle"}
 ## What the craft activity carries offline (scene keeping), so that some rows can be made.
 const CRAFT_STUFF: Dictionary[StringName, int] = {&"stone_a": 10, &"planks": 6, &"ingot_iron": 3, &"ingot_copper": 3, &"ore_copper": 4,
-	&"ore_iron": 4, &"wild_healing": 6, &"herb_clump": 4, &"mushroom_a": 3}
+	&"ore_iron": 4, &"wild_healing": 6, &"herb_clump": 4, &"mushroom_a": 3,
+	&"crystal_fire": 2, &"crystal_ice": 2}
 
 var mode: String = "surface"
 var minutes: int = 30

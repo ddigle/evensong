@@ -318,7 +318,10 @@ extends RefCounted
 ## 24 (R83 decisions): a CHEST request may move half a stack (two more move codes), a client may drop (the G key, no longer debug only), and
 ## the host's rules changed (every stone counts, fine herbs make the plain potions, the night's heretics wander and leave by day, the saint's
 ## numbers and roots, the cleric's start faith).
-const VERSION: int = 24
+## 25 (R89, the basic enchant): the item table grew at its end (the crystals, the magic circle, the gear with an element on it: a version 24 peer
+## would read none of their indices), so did the recipes, the PLACEABLE layer has the value 24 (the circle), and the host's rules changed (ore,
+## rock and elites give crystals, an element's part of a blow and of a hit). No message changed.
+const VERSION: int = 25
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

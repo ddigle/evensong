@@ -56,6 +56,16 @@ static func body_light() -> PointLight2D:
 	return l
 
 
+## R89: `l` (body_light's) as it is, or a fire armour's: wider, and on the ground too.
+static func set_body_light(l: PointLight2D, fire: bool) -> void:
+	var tex: Texture2D = texture_for(Config.ELEMENT_FIRE_LIGHT_RADIUS_PX if fire else Config.BODY_LIGHT_RADIUS_PX)
+	if l.texture == tex:
+		return
+	l.texture = tex
+	l.energy = Config.ELEMENT_FIRE_LIGHT_ENERGY if fire else Config.BODY_LIGHT_ENERGY
+	l.range_item_cull_mask = Config.LIGHT_LAYER_ACTORS | (Config.LIGHT_LAYER_WORLD if fire else 0)
+
+
 ## R83 (dungeon1-1): a small light on something burning or shining in flight (a fire on the ground, a flask, the holy light's bolt).
 static func small(radius: int, energy: float, pos: Vector2 = Vector2.ZERO) -> PointLight2D:
 	var l: PointLight2D = make(radius, energy, pos)

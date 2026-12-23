@@ -582,12 +582,43 @@ static func fable_path(id: StringName) -> String:
 
 ## Icon of an item (null for unknown items or a missing file). With ArtStyle.fable the new set's (the old one where it has none).
 static func texture_for(id: StringName) -> Texture2D:
+	if not Element.of(id).is_empty():
+		return _element_texture(id)
 	if ArtStyle.fable:
 		if not _fable_cache.has(id):
 			var path: String = fable_path(id)
 			_fable_cache[id] = load(path) as Texture2D if ItemDB.has(id) and ResourceLoader.exists(path) else _old_texture(id)
 		return _fable_cache[id]
 	return _old_texture(id)
+
+
+## R89: a piece of gear with an element on it: its plain item's icon (of the set drawn now) with the element's small stone at the bottom right.
+const ELEMENT_MARK: Array = [".kk.", "k21k", "k11k", "k10k", ".kk."]
+const ELEMENT_COLORS: Dictionary[StringName, Array] = {
+	Element.FIRE: [Color8(0xc4, 0x3a, 0x2c), Color8(0xe0, 0x86, 0x1a), Color8(0xf5, 0xd9, 0x72)],
+	Element.ICE: [Color8(0x5d, 0x7b, 0x82), Color8(0x8f, 0xb0, 0xb4), Color8(0xd6, 0xe4, 0xe0)],
+	Element.EARTH: [Color8(0x46, 0x69, 0x2e), Color8(0x6a, 0x8f, 0x3c), Color8(0xb9, 0xc6, 0x6a)],
+}
+static var _element_cache: Dictionary[String, Texture2D] = {}
+
+
+static func _element_texture(id: StringName) -> Texture2D:
+	var key: String = "%s %s" % [id, ArtStyle.fable]
+	if not _element_cache.has(key):
+		var under: Texture2D = texture_for(Element.plain(id))
+		var img: Image = LightGen.to_rgba8(under.get_image())
+		var ramp: Array = ELEMENT_COLORS[Element.of(id)]
+		var at: Vector2i = Vector2i(SIZE - 4, SIZE - ELEMENT_MARK.size())
+		for y: int in ELEMENT_MARK.size():
+			var row: String = ELEMENT_MARK[y]
+			for x: int in row.length():
+				if row[x] == "k":
+					img.set_pixel(at.x + x, at.y + y, PALETTE["k"])
+				elif row[x] != ".":
+					var c: Color = ramp[int(row[x])]
+					img.set_pixel(at.x + x, at.y + y, c)
+		_element_cache[key] = ImageTexture.create_from_image(img)
+	return _element_cache[key]
 
 
 ## The old set's icon of `id` (cached).
