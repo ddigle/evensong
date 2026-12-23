@@ -1302,8 +1302,11 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 	if dir.x != 0 and dir.y != 0:
 		tries.append(Vector2i(dir.x, 0))
 		tries.append(Vector2i(0, dir.y))
+	var shut: Vector2i = Vector2i.ZERO  # the side step the light refused: not the other way then
 	for i: int in tries.size():
 		var t: Vector2i = tries[i]
+		if t == -shut and shut != Vector2i.ZERO:
+			continue
 		var next: Vector2 = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)  # M9b: slowed or not; R83: a wander's pace
 		var by: Vector2i = Movement.past_corner(data, h.pos, to, t, next) if i == 0 else Vector2i.ZERO
 		if by != Vector2i.ZERO:
@@ -1312,6 +1315,7 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 		if next == h.pos:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
+			shut = by
 			continue
 		h.pos = next
 		h.walking = true

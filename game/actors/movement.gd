@@ -143,7 +143,8 @@ static func off_corner(data: WorldData, pos: Vector2, to: Vector2, dead: float) 
 ## The way a walker at `pos` takes instead of `dir` (its way to `to`, 8 ways) when that step (to `next`) brings it no nearer along the longer
 ## axis: that axis alone if it is free; hung on the jamb of a door, a corner or a tree by less than half its width, the side way to the nearest
 ## place it is free from. ZERO: `dir` it is (it got on, or it stands before a real wall). Loop 12-24: sight is a line, the body 10 px wide: a
-## foe that saw someone through a door, not in the middle of it, stood at the jamb for good.
+## foe that saw someone through a door, not in the middle of it, stood at the jamb for good. Only while the longer axis stays the longer one
+## where it comes free: else it would slide back the next tick, for good (someone behind a block at 45 degrees).
 static func past_corner(data: WorldData, pos: Vector2, to: Vector2, dir: Vector2i, next: Vector2) -> Vector2i:
 	var d: Vector2 = to - pos
 	var main: int = 0 if absf(d.x) > absf(d.y) else 1
@@ -160,11 +161,19 @@ static func past_corner(data: WorldData, pos: Vector2, to: Vector2, dir: Vector2
 	for px: int in range(1, ceili(Config.FEET_HALF_WIDTH) + 1):
 		near = near and can_stand(data, pos + Vector2(side * px))
 		if near and can_stand(data, pos + Vector2(side * px + ahead)):
-			return side
+			return _side_way(pos, to, main, side, px)
 		far = far and can_stand(data, pos - Vector2(side * px))
 		if far and can_stand(data, pos + Vector2(ahead - side * px)):
-			return -side
+			return _side_way(pos, to, main, -side, px)
 	return Vector2i.ZERO
+
+
+## `side` if the way to `to` is still longer along axis `main` at the place, `px` px or a part less that way, where the box is free (edges lie on
+## whole px).
+static func _side_way(pos: Vector2, to: Vector2, main: int, side: Vector2i, px: int) -> Vector2i:
+	var s: int = 1 - main
+	var free: float = floorf(pos[s] + px) if side[s] > 0 else ceilf(pos[s] - px)
+	return side if absf(to[main] - pos[main]) > absf(to[s] - free) else Vector2i.ZERO
 
 
 ## One movement step: new feet position after `delta` seconds of `input` at `speed` px/s (walking;

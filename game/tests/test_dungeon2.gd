@@ -315,6 +315,22 @@ func _check_hound() -> void:
 				walks += 1
 				if foe.pos.distance_to(him) > Config.HERETIC_ATTACK_RANGE_PX + 1.0:
 					outside.append("%s %s from %s stands at %s" % [kind, him, it_at, foe.pos])
+	# Walking home past a lone block, its home about 45 degrees behind it: it slides past, it does not swing under it for good.
+	var lone: WorldData = C.open_world(Vector2i(30, 30))
+	C.block_row(lone, 9, 11, 12)
+	var swings: PackedStringArray = []
+	for i: int in 40:
+		for k: int in 5:
+			var start: Vector2 = Vector2(110.0 + i * 0.77, 217.0 - k * 3.1)
+			var home: Vector2 = Vector2(196.0 + k, 137.0 - k * 0.3)
+			var al: Arena = K.kind_arena(lone)
+			var back: HereticSim = al.spawn_heretic(start, HereticSim.KNIFE)
+			back.home = home
+			back.state = HereticSim.State.RETURN
+			K.ticks(al, [] as Array[Player], 300)
+			if back.state == HereticSim.State.RETURN:
+				swings.append("from %s: at %s" % [start, back.pos])
+	check_eq(swings, PackedStringArray(), "home past a lone block: everyone gets there")
 	check(walks >= 24 and outside.is_empty(), "through a door and round a block all %d get to him (not: %s)" % [walks, outside])
 	# The firebomb's ring is where its fire hurts: a true circle.
 	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
