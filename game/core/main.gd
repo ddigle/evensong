@@ -4374,7 +4374,8 @@ func _watch_respawn() -> void:
 	var life: int = player.vitals.life
 	_respawn_due = _respawn_due + 1 if life == Vitals.Life.DEAD and player.vitals.life_ticks >= Config.RESPAWN_TICKS else 0
 	if hud != null:
-		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS
+		var stands: bool = current_map == Config.MAP_SURFACE and world != null and world.data != null and world.data.altar_rect.has_area()
+		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands  # an altar seen standing: late for another reason, not said
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
 		if _bag_map >= 0:
@@ -4732,6 +4733,9 @@ func _on_net_ended(reason: String, code: int) -> void:
 			if site != null:
 				kept[map] = site
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
+		_respawn_due = 0
+		if hud != null:
+			hud.dead_waits = false  # loop 12-24: only a session's tick watches it
 		_go_offline_combat()
 		for map2: int in kept:
 			if arenas.has(map2) and arenas[map2].boss != null:

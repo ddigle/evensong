@@ -442,7 +442,9 @@ func _check_pause() -> void:
 	main.net.role = NetSession.Role.CLIENT
 	main.pause_menu.open()
 	check(not main.get_tree().paused and p.ui_locked, "in a session: only a cover")
+	main.hud.dead_waits = true
 	main._on_net_ended("lost the host", NetSession.EXIT_FAILED)
+	check(not main.hud.dead_waits, "alone now: no line about an altar someone carries")
 	check(main.pause_menu.is_open() and main.get_tree().paused and not p.ui_locked and main.pause_menu._title.text == "일시정지",
 		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
 	main.pause_menu.close()
