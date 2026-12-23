@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	_check_words()
 	_check_settings_file()
 	await _check_main()
+	await _check_title()
 	await _check_settings_panel()
 	ArtStyle.fable = art
 	Pad.on = false  # no node hears the mouse here any more
@@ -273,10 +274,37 @@ func _check_main() -> void:
 	tap(JOY_BUTTON_START)
 	await await_frames(2)
 	check(main.pause_menu.is_open(), "Start: the pause menu")
+	var at: Control = main.get_viewport().gui_get_focus_owner()
+	check(at != null and at == main.pause_menu._resume, "the first button has the focus")
+	tap(JOY_BUTTON_DPAD_DOWN)
+	await await_frames(2)
+	at = main.get_viewport().gui_get_focus_owner()
+	check(at is Button and at != main.pause_menu._resume and main.pause_menu.is_ancestor_of(at), "the cross goes on to the next (%s)" % at)
+	for i: int in 6:
+		if at is Button and (at as Button).text == "설정":
+			break
+		tap(JOY_BUTTON_DPAD_DOWN)
+		await await_frames(2)
+		at = main.get_viewport().gui_get_focus_owner()
+	tap(A)
+	await await_frames(3)
+	check(main.pause_menu._settings.is_visible_in_tree(), "A presses it: the settings")
+	at = main.get_viewport().gui_get_focus_owner()
+	check(at != null and main.pause_menu._settings.is_ancestor_of(at), "and the focus is in them (%s)" % at)
+	await _walk_settings(main.pause_menu._settings)
+	tap(B)
+	await await_frames(2)
+	check(main.pause_menu.is_open() and not main.pause_menu._settings.visible, "B: back to the menu's buttons")
 	ear.heard.clear()
 	tap(B)
 	await await_frames(2)
 	check(not main.pause_menu.is_open() and ear.heard.is_empty(), "B: back to the game, with no dash")
+	# The way into a session: what a client sends is read from the same walk and aim (SessionBots.keyboard's calls).
+	stick(false, Vector2(-1.0, 0.0))
+	stick(true, Vector2(0.0, 1.0))
+	check(Player.read_input(false) == Vector2i(-1, 0) and p.mouse_aiming() and p.mouse_world().y > p.sim_position.y, "a session's keys: the sticks")
+	stick(false, Vector2.ZERO)
+	stick(true, Vector2.ZERO)
 	# The mouse again.
 	button(X, true)
 	mouse()
@@ -287,6 +315,62 @@ func _check_main() -> void:
 	main.free()
 	ear.get_parent().remove_child(ear)
 	ear.free()
+
+
+## In the open settings: a row of the list reached with the cross, A begins to pick (and is not taken as the pick), X is the pick.
+func _walk_settings(panel: SettingsPanel) -> void:
+	check(panel.pad_list, "its list is the controller's")
+	var row: Button = panel._rows[&"dash"]
+	for i: int in 40:
+		if panel.get_viewport().gui_get_focus_owner() == row:
+			break
+		tap(JOY_BUTTON_DPAD_DOWN)
+		await await_frames(1)
+		var here: Control = panel.get_viewport().gui_get_focus_owner()
+		if here is Button and row.get_parent().is_ancestor_of(here) and here.global_position.x > row.global_position.x:
+			tap(JOY_BUTTON_DPAD_LEFT)  # the list's other column
+			await await_frames(1)
+	if not check(panel.get_viewport().gui_get_focus_owner() == row, "the cross reaches 대시's button (at %s)" % panel.get_viewport().gui_get_focus_owner()):
+		return
+	tap(A)
+	await await_frames(2)
+	check(panel._waiting == &"dash" and row.text == "...", "A: a new button is asked for (%s)" % row.text)
+	tap(X)
+	await await_frames(2)
+	check(panel._waiting.is_empty() and row.text == "X" and panel._rows[&"skill_1"].text == "B", "X is the pick: swapped with the first skill")
+	panel._reset_keys()
+	check(InputMap.event_is_action(_a_event(), &"ui_accept") and row.text == "B", "기본 키로: A still presses the menus' buttons")
+
+
+static func _a_event() -> InputEventJoypadButton:
+	var e: InputEventJoypadButton = InputEventJoypadButton.new()
+	e.button_index = JOY_BUTTON_A
+	e.pressed = true
+	return e
+
+
+## The start menu: the first button has the focus, the cross and A go on, B back.
+func _check_title() -> void:
+	TitleMenu._booted = true
+	var menu: TitleMenu = TitleMenu.new()
+	menu.options_override = CliOptions.parse(PackedStringArray(["--title", "--save-dir=" + ProjectSettings.globalize_path("user://test_pad_%d" % OS.get_process_id())]))
+	add_node(menu)
+	await await_frames(3)
+	var first: Control = menu.get_viewport().gui_get_focus_owner()
+	check(first is Button and menu.is_ancestor_of(first), "the start menu: a button has the focus (%s)" % first)
+	tap(JOY_BUTTON_DPAD_DOWN)
+	await await_frames(2)
+	check(menu.get_viewport().gui_get_focus_owner() != first, "the cross moves on")
+	tap(JOY_BUTTON_DPAD_UP)
+	await await_frames(2)
+	tap(A)
+	await await_frames(3)
+	check(menu.screen != TitleMenu.Screen.MAIN, "A: 시작하기")
+	tap(B)
+	await await_frames(3)
+	check(menu.screen == TitleMenu.Screen.MAIN, "B: back")
+	menu.get_parent().remove_child(menu)
+	menu.free()
 
 
 func _check_settings_panel() -> void:
