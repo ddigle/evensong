@@ -8,6 +8,7 @@ extends "res://tests/base_test.gd"
 ## --quit-after, opened again, a broken file refused with code 3 (its backup loads), the class conflict code 2, the lists.
 
 const TICK: float = 1.0 / 60.0
+const Runner := preload("res://tests/run_all.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 ## Real processes: each one's deadline (s) and the frames it runs.
 const PROCESS_DEADLINE_SEC: float = 60.0
@@ -781,8 +782,8 @@ func _check_down_quit() -> void:
 	var after: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
 	check(after.ok() and after.character.bag_map == -1 and after.character.bag_world.is_empty(), "named: gone from the file")
 	_quit(back)
-	# loop 12-24: the same for a host that closes its room while down, and for a bag left alone that the world is then hosted with.
-	var room: String = "--host=%d" % (24000 + OS.get_process_id() % 700)
+	# loop 12-24: the same for a host that closes its room while down.
+	var room: String = "--host=%d" % Runner.free_port(Runner.port_first, Runner.port_last)
 	var flags: Array = [room, "--world=downh", "--character=downhc", "--class=paladin", "--test-no-spawns"]
 	var h: Main = await _open(flags)
 	if check(h.player != null and h.net != null and h.net.role == NetSession.Role.HOST, "a room is open"):
@@ -796,6 +797,8 @@ func _check_down_quit() -> void:
 		var hc: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
 		check(hc.ok() and hc.character.bag_world == "downh" and hc.character.bag_cell == fell, "its file keeps where the bag fell")
 		var again: Main = await _open(flags)
+		if not check(again.player != null and again.net.role == NetSession.Role.HOST, "the room opens again"):
+			return
 		_step(again, 2)
 		check_eq(again.hud._note_texts.count(Main.bag_words(again.player.sim_position, Config.MAP_SURFACE, fell)), 1, "hosted again: told once")
 		again.save_now("key")

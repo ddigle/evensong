@@ -2306,8 +2306,7 @@ func _guide_tick() -> void:
 	_note_friends_down()
 
 
-## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
-## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+## The loaded character's bag, if it fell in this world: to be named (_note_loaded_bag). Alone and as a host.
 func _take_loaded_bag() -> void:
 	if character != null and loaded != null and not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
 		_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
@@ -2315,6 +2314,8 @@ func _take_loaded_bag() -> void:
 		_bag_note_due = true
 
 
+## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
+## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
 func _note_loaded_bag() -> void:
 	if not _bag_note_due:
 		return
