@@ -168,7 +168,7 @@ func apply() -> void:
 		ArtStyle.fable = fable_art or ArtStyle.forced
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
-	Pad.binds = pad_binds()
+	Pad.bind(pad_binds())
 	var picked: Array[InputEvent] = []
 	for row: Array in ACTIONS:
 		var a: StringName = row[0]
