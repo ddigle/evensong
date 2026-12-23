@@ -1134,9 +1134,9 @@ func _check_mining() -> void:
 	put(d, c, Walls.KIND_STONE)
 	var before: String = d.content_hash()
 	var r: Mining.Result = Mining.strike(d, on(f), "paladin", Inventory.new(), c)
-	check_eq(r.why, Mining.WHY_TOO_HARD, "a pickaxe at a built wall: too hard")
+	check_eq(r.why, Mining.WHY_BUILT, "a pickaxe at a built wall: it is taken down, not mined")
 	var r2: Mining.Result = Mining.strike(d, on(f + Vector2i(1, 2) + Vector2i(1, 0)), "miner", Inventory.new(), c + DOWN)
-	check_eq(r2.why, Mining.WHY_TOO_HARD, "the miner at its face: too hard")
+	check_eq(r2.why, Mining.WHY_BUILT, "the miner at its face: the same")
 	check_eq(d.content_hash(), before, "nothing changed")
 	# The miner's 3x3 on rock next to a built wall skips the built one.
 	var rock: Vector2i = Walls.NO_CELL

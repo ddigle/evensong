@@ -262,6 +262,34 @@ func _check_hound() -> void:
 			K.ticks(a4, still, 1)
 			turns += 1 if h4.pos != was else 0
 	check_eq(turns, 0, "beside a still player no hound steps to and fro")
+	# A room (x 4..13, y 4..15) and a corridor three tiles wide east of it (y 8..10): every one of a pack comes in after the player.
+	var dc: WorldData = C.open_world(Vector2i(40, 20))
+	for y: int in range(2, 18):
+		for x: int in range(2, 38):
+			if not (Rect2i(4, 4, 10, 12).has_point(Vector2i(x, y)) or Rect2i(14, 8, 20, 3).has_point(Vector2i(x, y))):
+				C.wall(dc, Vector2i(x, y))
+	var came: int = 0
+	for from5: Vector2i in [Vector2i(9, 9), Vector2i(10, 8), Vector2i(11, 10), Vector2i(12, 9)] as Array[Vector2i]:
+		var ac: Arena = K.kind_arena(dc)
+		var inside: Array[Player] = [player(dc, "paladin", C.feet(Vector2i(17, 10)))]
+		for k: int in 3:
+			ac.spawn_heretic(C.feet(from5) + Vector2(k * 3.0, 0.0), HereticSim.HOUND).cooldown = 100000
+		K.ticks(ac, inside, 420)
+		for hc: HereticSim in ac.heretics:
+			came += 1 if hc.pos.distance_to(inside[0].sim_position) <= hc.num("charge_range_px") + 2.0 else 0
+	check_eq(came, 12, "into a corridor: the whole pack comes up to the player")
+	# He stands flush with the corridor's south wall: who comes from the room is on his line within half a pixel, not caught on the corner.
+	var stuck: PackedStringArray = []
+	for kind: StringName in [HereticSim.KNIFE, HereticSim.HOUND, HereticSim.FLAGELLANT, HereticSim.BLOATED] as Array[StringName]:
+		for i: int in 16:
+			var af: Arena = K.kind_arena(dc)
+			var flush: Array[Player] = [player(dc, "paladin", Vector2(17 * 16 + 8, 11 * 16))]
+			var hf: HereticSim = af.spawn_heretic(Vector2(160.0 + i * 1.37, 177.0 + i * 0.41), kind)
+			hf.cooldown = 100000
+			K.ticks(af, flush, 420)
+			if absf(hf.pos.x - (14 * 16 - Config.FEET_HALF_WIDTH)) < 0.1:  # its box against the corner
+				stuck.append("%s %d %s" % [kind, i, hf.pos])
+	check_eq(stuck, PackedStringArray(), "a player along the wall: nobody is caught on the corner of the corridor")
 	# The firebomb's ring is where its fire hurts: a true circle.
 	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
 		check(absf(dot.distance_to(Vector2(50, 60)) - 20.0) < 0.01, "the ring's dot %s is on the fire's edge" % dot)

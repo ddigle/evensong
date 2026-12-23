@@ -267,6 +267,8 @@ static func till_refusal(data: WorldData, feet: Vector2, c: Vector2i) -> String:
 		return WHY_TILLED
 	if t != Terrain.GRASS:
 		return WHY_ASH
+	if Building.is_village(data, c):
+		return Building.WHY_PAVED
 	if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE:
 		return WorldItems.WHY_BLOCKED
 	if data.get_value(WorldData.Layer.VEGETATION, c) != 0:

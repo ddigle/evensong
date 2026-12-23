@@ -9,6 +9,9 @@ extends "res://tests/base_test.gd"
 
 const SEED: int = 4242
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
+const C := preload("res://tests/test_combat.gd")
+const K := preload("res://tests/test_kinds.gd")
+const B := preload("res://tests/test_building.gd")
 
 
 func run() -> Array[String]:
@@ -89,9 +92,9 @@ func _check_cells() -> void:
 			break
 	if check(floor_lit != Walls.NO_CELL, "lit village floor exists"):
 		var feet: Vector2 = _feet_beside(floor_lit)
-		check_eq(Farming.till_refusal(d, feet, floor_lit), WorldItems.WHY_BLOCKED, "no field on the village floor")
-		check_eq(Building.refusal(d, feet, Building.STONE_WALL, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no wall on the village floor")
-		check_eq(Building.refusal(d, feet, Building.STONE_FLOOR, floor_lit, 99), WorldItems.WHY_NOT_OPEN, "no floor piece on it")
+		check_eq(Farming.till_refusal(d, feet, floor_lit), Building.WHY_PAVED, "no field on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_WALL, floor_lit, 99), Building.WHY_PAVED, "no wall on the village floor")
+		check_eq(Building.refusal(d, feet, Building.STONE_FLOOR, floor_lit, 99), Building.WHY_PAVED, "no floor piece on it")
 		var inv: Inventory = Inventory.new()
 		inv.add(&"torch", 1)
 		check_ne(WorldItems.place(d, feet, inv, 0, floor_lit).why, "", "no torch put down on it")
@@ -281,6 +284,24 @@ func _check_closed_strip() -> void:
 		a.heretics.clear()
 	check(came > 1000 and shut_in == 0, "no heretic of the night is put in it (%d of %d)" % [shut_in, came])
 	p.free()
+	# A house of the player's own outside the light: a closed door is a wall to them, so nobody comes up inside; with the door open one may.
+	var field: WorldData = C.open_world(Vector2i(60, 60))
+	for y: int in range(20, 30):
+		for x: int in range(38, 48):
+			if x == 38 or x == 47 or y == 20 or y == 29:
+				B.put(field, Vector2i(x, y), Walls.KIND_DOOR if Vector2i(x, y) == Vector2i(42, 29) else Walls.KIND_STONE)
+	var outside: Player = add_node(Player.new()) as Player
+	outside.teleport(Vector2(30 * 16, 25 * 16))
+	for open: bool in [false, true] as Array[bool]:
+		if open:
+			B.put(field, Vector2i(42, 29), Walls.KIND_DOOR_OPEN)
+		var night: Arena = K.kind_arena(field)
+		var inside: int = 0
+		for i: int in 600:
+			var one: HereticSim = night._try_spawn_free([outside] as Array[Player])
+			inside += 1 if one != null and Rect2i(39, 21, 8, 8).has_point(Aim.feet_cell(one.pos)) else 0
+			night.heretics.clear()
+		check(inside > 0 if open else inside == 0, "a house with its door %s: %d of the night inside" % ["open" if open else "closed", inside])
 
 
 ## Wherever the altar may go on the village's meadow and just round it, the merchant goes to a tile where he is seen: not under the oak, not

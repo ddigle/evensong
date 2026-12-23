@@ -30,6 +30,8 @@ var hp: int = 0
 ## The spot a WANDER walks to, the point a FLEE runs from.
 var target: Vector2 = Vector2.ZERO
 var flee_from: Vector2 = Vector2.ZERO
+## Its last step's way in this bolt (Creatures._walk).
+var fled: Vector2i = Vector2i.ZERO
 ## Ticks the IDLE lasts (drawn from the herd's stream).
 var idle_ticks: int = 0
 var walking: bool = false

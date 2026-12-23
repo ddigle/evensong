@@ -313,10 +313,16 @@ func _check_stays_inside() -> void:
 	c2.bound = true
 	var pusher: Player = player(d2, "archer", mid)
 	h2.bolt(c2, pusher.sim_position)
+	var back: int = 0
+	var last: Vector2 = Vector2.ZERO
 	for t2: int in c2.num_i("flee_ticks"):
+		var was: Vector2 = c2.pos
 		h2.step([] as Array[Player])
+		back += 1 if last != Vector2.ZERO and (c2.pos - was).dot(last) < -0.1 else 0
+		last = c2.pos - was
 		check(d2.rare_zone.holds(c2.pos), "fleeing tick %d inside" % t2)
 	check(c2.pos.distance_to(mid) > 125.0, "it did reach the rim (%.0f px)" % c2.pos.distance_to(mid))
+	check_eq(back, 0, "at the rim it does not hop to and fro")
 	# The wander keeps inside: a spot outside is no spot.
 	var c3: CreatureSim = h2.spawn(&"ash_owl", mid + Vector2(-120, 0))
 	c3.bound = true
