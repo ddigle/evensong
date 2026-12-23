@@ -690,6 +690,22 @@ func _check_arrows_land() -> void:
 				hp -= dmg
 				hits += 1
 			check(landed > 0, "%s (%d HP): %d-damage arrows land inside 30%% (%d hits)" % [kind, full, dmg, hits])
+	# loop 12-24: the zeal of a prayer or a meditation raises no bow's shot at a rare one (a deer takes it: test_hunting), or it would jump over
+	# that part. Real shots, until the snare may take it.
+	for kind: StringName in RARE:
+		for dmg: int in [bow, t1, t2]:
+			for zeal: int in [5, 15, 31]:
+				var a: Arena = arena_for(open_world())
+				var p: Player = player(a.data, "archer", Vector2(200, 200))
+				p.skills.add_zeal(zeal, 6000, true)
+				var c: CreatureSim = held_still(a, kind, Vector2(240, 200))
+				for shot: int in 6:
+					if not c.alive() or c.can_be_taken():
+						break
+					a.player_attack(p, &"bow", Combat.aim_code(Creatures.aim_point(c) - Combat.aim_origin(p.sim_position)), [p] as Array[Player], 255, dmg)
+					for t: int in 30:
+						a.step([p] as Array[Player])
+				check(c.alive() and c.can_be_taken(), "%s: %d-damage arrows with %d%% zeal leave it for the snare (%d HP)" % [kind, dmg, zeal, c.hp])
 
 
 func _check_marks() -> void:

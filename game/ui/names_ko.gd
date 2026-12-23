@@ -912,8 +912,8 @@ const SKILL_CHOICE: String = "선택 스킬 칸"
 const SKILL_CHOICE_NONE: String = "이번 판에는 없습니다"
 
 
-## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one).
-static func skill_does(id: StringName) -> String:
+## What skill `id` does (its SKILL_INFO line with its numbers; "" for an unknown one). `damage` (>= 0): what it does with the weapon carried.
+static func skill_does(id: StringName, damage: int = -1) -> String:
 	var text: String = SKILL_INFO.get(id, "")
 	var row: Dictionary = Config.SKILLS.get(id, {})
 	var f: Dictionary = {}
@@ -926,6 +926,8 @@ static func skill_does(id: StringName) -> String:
 			f[key] = "%d칸" % roundi(px / Config.TILE)
 		else:
 			f[key] = row[key]
+	if damage >= 0:
+		f["damage"] = damage
 	return text.format(f)
 
 

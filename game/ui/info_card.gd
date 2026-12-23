@@ -233,8 +233,8 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 
 ## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
 ## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
-## (● R42: none in the slice) says so.
-static func of_skill(class_id: String, slot: int) -> Content:
+## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule).
+static func of_skill(class_id: String, slot: int, held: ItemStack = null) -> Content:
 	if slot == Skills.Slot.CHOICE:
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
@@ -243,7 +243,8 @@ static func of_skill(class_id: String, slot: int) -> Content:
 	var id: StringName = Skills.kit_skill(class_id, slot)
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
-	c.line(NamesKo.skill_does(id))
+	var with_it: bool = slot == Skills.Slot.WEAPON and held != null and Gear.base(held.id) == Combat.class_weapon(class_id)
+	c.line(NamesKo.skill_does(id, Gear.attack_damage(held, Skills.num_i(id, "damage")) if with_it else -1))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:
