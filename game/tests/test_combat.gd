@@ -637,6 +637,16 @@ func _check_shot_by_wall() -> void:
 				tries += 1
 				if h.hp == Config.HERETIC_HP:
 					missed.append("%s wall, %.0f px, %.0f up" % ["north" if north else "south", dist, lift])
+		# The fan turns as one: its middle arrow hits too, the others a spread to each side of it.
+		a.heretics.clear()
+		var far: HereticSim = a.spawn_heretic(p.sim_position + Vector2(120, 0))
+		var low: int = p.make_frame(Vector2i.ZERO, far.pos - Vector2(0.0, 26.0 if north else 2.0), true, false, false).aim
+		var fan: Array[Arena.Shot] = a.fan_shot(p, &"fan_shot", low, 5, 3, 12, 160.0, 300.0)
+		check_eq([posmod(fan[0].aim + 12, 256), posmod(fan[2].aim - 12, 256)], [fan[1].aim, fan[1].aim], "the fan keeps its spread")
+		for t: int in 120:
+			a.step(none)
+		check(far.hp < Config.HERETIC_HP, "and hits the one along the wall")
+		a.shots.clear()
 		a.heretics.clear()
 		var past: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, -60 if north else 40))
 		var f: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, past.pos - Vector2(0, 14), true, false, false)
