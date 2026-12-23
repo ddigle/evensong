@@ -419,6 +419,8 @@ static func _build() -> void:
 	for gear_id: StringName in _order.filter(func(id: StringName) -> bool: return _table[id].durability > 0):
 		for element: StringName in Element.ALL:
 			_add(_table[gear_id].with_element(element))
+	for dust: StringName in Dust.ALL:  # R89, the last: 116 of 127
+		_art(dust, Kind.CONSUMABLE, Config.STACK_DUST, false, "item_%s_f01.png" % dust)
 
 
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).

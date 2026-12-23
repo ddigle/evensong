@@ -799,6 +799,9 @@ func run_frame(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	elif frame.op == NetProtocol.Op.USE and frame.slot >= 0 and frame.slot < p.inventory.size() \
 			and p.inventory.stack_at(frame.slot) != null and Purify.is_holy_water(p.inventory.stack_at(frame.slot).id):
 		_pour_start(m, frame)  # M5c
+	elif frame.op == NetProtocol.Op.USE and frame.slot >= 0 and frame.slot < p.inventory.size() \
+			and p.inventory.stack_at(frame.slot) != null and Dust.is_dust(p.inventory.stack_at(frame.slot).id):
+		_dust_start(m, frame)  # R89
 	elif frame.op == NetProtocol.Op.USE and p.gear_on and frame.slot >= 0 and frame.slot < p.inventory.size() \
 			and Gear.unusable(p.inventory.stack_at(frame.slot)):
 		_refuse_op(m, frame, Gear.WHY_BROKEN)  # M7-fix: Config.GEAR_BROKEN_UNUSABLE is the host's rule too (Player.make_frame)
@@ -858,6 +861,9 @@ func _impact(m: NetMember) -> void:
 	var item: StringName = p.action_item
 	if Purify.is_holy_water(item):
 		_pour(m)  # M5c: holy water's effect frame
+		return
+	if Dust.is_dust(item):
+		_dust(m)  # R89
 		return
 	if item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(p.data, item, p.action_cell):
 		_farm_impact(m, item)  # M5c: the sickle aimed at a crop harvests instead of attacking (M5a's rule)
@@ -1553,6 +1559,7 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_spread()  # 2-4a: then the spread (the farms read the corruption this tick left), like offline Main
 	_step_farms()  # M5c: after the players and the arenas, like offline (Main: players, combat, farms)
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
+	_step_dusts()  # R89
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
 	_trim_logs()
 	# A request's change, or any client frame handled (its acknowledgement goes out): not quiet.
@@ -2257,6 +2264,56 @@ func _pour(m: NetMember) -> void:
 	if r.ok():
 		m.inventory_dirty = true
 	_purified(m, r, "holy_water", p.action_cell)
+
+
+## R89: a dust's USE (Dust.refusal, not busy), like holy water's; and its effect frame: the ground it changes goes out as edits.
+func _dust_start(m: NetMember, frame: NetProtocol.InputFrame) -> void:
+	var p: Player = m.player
+	var item: StringName = p.inventory.stack_at(frame.slot).id
+	var why: String = Dust.refusal(p.data, p.sim_position, item, frame.cell)
+	if why.is_empty() and busy(p):
+		why = WHY_BUSY
+	if not why.is_empty():
+		_refuse_op(m, frame, why)
+		return
+	frame.anim = Config.HOLY_WATER_ANIM
+	frame.item = item
+
+
+func _dust(m: NetMember) -> void:
+	var p: Player = m.player
+	var r: Dust.Result = dust_of(m.map_id, p.data).use(p.sim_position, p.inventory, p.action_slot, p.action_item, p.action_cell)
+	if not r.ok():
+		var n: int = m.swings_missed.get(r.why, 0)
+		m.swings_missed[r.why] = n + 1
+		return
+	m.inventory_dirty = true
+	for e: EditLog.WorldEdit in r.edits:
+		apply_world_edit(e, m.map_id)
+	m.count_done("dust")
+	_changed = true
+	s.log_event("dust", "slot=%d map=%d item=%s at=%d,%d tiles=%d" % [m.slot, m.map_id, p.action_item, p.action_cell.x, p.action_cell.y, r.cells.size()])
+
+
+## R89: the changed ground by map, as offline Main's.
+var dusts: Dictionary[int, Dust] = {}
+
+
+func dust_of(map: int, data: WorldData) -> Dust:
+	if not dusts.has(map) or dusts[map].data != data:
+		dusts[map] = Dust.new(data)
+	return dusts[map]
+
+
+## One tick of the changed ground of every map (after the forests, as offline Main).
+func _step_dusts() -> void:
+	for map: int in forests:
+		var w: GameWorld = s.world_of(map)
+		if w == null or w.data == null:
+			continue
+		for e: EditLog.WorldEdit in dust_of(map, w.data).step(bodies_but.bind(map, null), others_on.bind(map, null),
+				clients_feet_on.bind(map)):
+			apply_world_edit(e, map)
 
 
 ## CHANNEL (F with nothing to pick up): Purify.channel_refusal on the host's state (● the paladin; corruption on or next

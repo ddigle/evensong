@@ -704,6 +704,17 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			f.item = selected.id
 		else:
 			purify_refused.emit("holy water", why_pour)
+	elif free and purify_on and use_pressed and selected != null and Dust.is_dust(selected.id):
+		# R89: a dust is thrown like holy water; it works on the same frame.
+		var why_dust: String = Dust.refusal(data, sim_position, selected.id, aim_cell) if data != null else Dust.WHY_GONE
+		if why_dust.is_empty():
+			f.op = NetProtocol.Op.USE
+			f.slot = inventory.selected
+			f.cell = aim_cell
+			f.anim = Config.HOLY_WATER_ANIM
+			f.item = selected.id
+		else:
+			purify_refused.emit("dust", why_dust)
 	elif free and gear_on and use_pressed and selected != null and Gear.is_armor(selected.id):
 		equip_requested.emit(inventory.selected)  # M7a: Main puts it on (no frame, nothing to predict)
 	elif free and gear_on and (use_pressed or use_held) and Gear.unusable(selected):
@@ -830,7 +841,7 @@ static func impact_tick_of(item: StringName, anim: int) -> int:
 		return Potions.impact_tick(anim)
 	if Capture.is_snare(item):
 		return Capture.impact_tick()  # M11b
-	if Purify.is_holy_water(item):
+	if Purify.is_holy_water(item) or Dust.is_dust(item):
 		return Purify.impact_tick()
 	var farm_tick: int = Farming.impact_tick(item)  # M5a: the hoe tills, the watering can waters on their own frame
 	if farm_tick >= 0:
@@ -1126,7 +1137,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
-	TorchLight.set_body_light(body_light, gear_on and Element.glows(inventory))  # R89
+	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory))  # R89: seen by himself, on the host too
 	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:

@@ -247,6 +247,7 @@ static func _build_chain() -> void:
 	_add_rows(Config.FARM_RECIPES)
 	_add_rows(Config.CIRCLE_RECIPES)  # R89
 	_add_enchants()
+	_add_rows(Config.DUST_RECIPES)
 
 
 ## R89: one enchant per piece of gear and element, at the magic circle, anyone's: the piece as it is (plain, or with another element) and

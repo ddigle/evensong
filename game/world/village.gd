@@ -90,7 +90,8 @@ static func fits(size: Vector2i) -> bool:
 static func present(data: WorldData) -> bool:
 	if data == null or data.map_id != Config.MAP_SURFACE or not fits(data.size):
 		return false
-	return data.get_value(WorldData.Layer.PLACEABLE, origin_for(data.size) + layout().anchor) == WorldData.PLACEABLE_VILLAGE_WATER
+	return data.get_value(WorldData.Layer.PLACEABLE, origin_for(data.size) + layout().anchor) in [WorldData.PLACEABLE_VILLAGE_WATER,
+		WorldData.PLACEABLE_ICE]  # R89: frozen a while
 
 
 ## R82 (start-2): the village's south gate, the middle of the floor cells on its bottom row (where the path leaves it), in map cells;

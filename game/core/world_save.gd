@@ -474,6 +474,7 @@ static func _map_bytes(data: WorldData, last: Rect2i) -> PackedByteArray:
 	if data == null:
 		w.u8(NO_MAP)
 		return w.bytes
+	data = Dust.thawed(data)  # R89: frozen and burnt ground is not saved
 	var raw: PackedByteArray = WorldSnapshot.raw_bytes(data)
 	var hash: String = data.content_hash()
 	if data.map_id == Config.MAP_SURFACE and not data.altar_rect.has_area() and last.has_area():
@@ -1365,7 +1366,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	for r: HereticRecord in rec.heretics:
 		var h: HereticSim = HereticSim.new()
 		h.id = r.id
-		h.pos = r.pos
+		h.pos = Dust.beside(a.data, r.pos)  # R89
 		h.home = r.home
 		h.facing = r.facing
 		h.state = r.state
@@ -1422,7 +1423,7 @@ static func apply_herd(h: Creatures, rec: HerdRecord) -> void:
 		var c: CreatureSim = CreatureSim.new()
 		c.id = r.id
 		c.kind = r.kind
-		c.pos = r.pos
+		c.pos = Dust.beside(h.data, r.pos)  # R89
 		c.home = r.home
 		c.facing = r.facing
 		c.state = r.state

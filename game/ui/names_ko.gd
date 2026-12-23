@@ -34,6 +34,7 @@ const ITEMS: Dictionary[StringName, String] = {
 	&"boss_relic": "성유물", &"saint_relic": "성자의 성유물",
 	# R89 (docs/loop.md B): the docs' 원소 결정 and 마법진; the three elements' names are game-concept §9.5's 태우기, 얼리기 and 감응 (광맥) as things.
 	&"crystal_fire": "불 결정", &"crystal_ice": "얼음 결정", &"crystal_earth": "땅 결정", &"magic_circle": "마법진",
+	&"dust_fire": "불 가루", &"dust_ice": "얼음 가루", &"dust_earth": "땅 가루",
 }
 const ELEMENTS: Dictionary[StringName, String] = {Element.FIRE: "불", Element.ICE: "얼음", Element.EARTH: "땅"}
 ## What each element does on a weapon and on an armour.
@@ -124,6 +125,9 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"crystal_fire": ["마법진에서 모루로 만든 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
 	&"crystal_ice": ["마법진에서 모루로 만든 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
 	&"crystal_earth": ["마법진에서 모루로 만든 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"dust_fire": ["둘레의 나무를 태워 {burnt} 동안 길을 냅니다.", "곁의 나무를 겨누고 클릭해 씁니다. 통나무는 나오지 않습니다."],
+	&"dust_ice": ["냇물을 {ice_time} 동안 얼려 건널 수 있게 합니다.", "곁의 냇물을 겨누고 클릭해 씁니다."],
+	&"dust_earth": ["둘레 벽 속의 광석을 {sense} 동안 보여 줍니다.", "던전에서 클릭해 씁니다. 나에게만 보입니다."],
 	&"magic_circle": ["곁에서 {tab}: 결정으로 모루에서 만든 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
 ## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
@@ -148,6 +152,13 @@ const BENEFITS: Dictionary[StringName, String] = {
 }
 
 const GRADE_FINE: String = "상급"
+
+
+## R89: the earth dust: how many ore tiles show.
+static func sensed(n: int) -> String:
+	return "벽 속의 광석 %d곳이 반짝입니다" % n if n > 0 else "둘레 벽에는 광석이 없습니다"
+
+
 const CRYSTAL_FROM: String = "광석과 바위를 캐면 가끔, 정예 이단에게서는 늘 나옵니다."
 
 
@@ -214,6 +225,7 @@ static func facts(id: StringName = &"", grade: int = ItemDB.Grade.NONE) -> Dicti
 		"tier": Config.ENTRANCE2_TIER, "arrow": Config.COLLECTION_ARROW_PCT, "all_defence": Config.COLLECTION_DEFENCE,
 		"fire": Config.ELEMENT_FIRE_HERETIC_PCT, "ice": Config.ELEMENT_ICE_BEAST_PCT, "earth": Config.ELEMENT_EARTH_BOSS_PCT,
 		"ice_guard": Config.ELEMENT_ICE_SHOT_DEFENCE, "earth_guard": Config.ELEMENT_EARTH_BLOW_DEFENCE, "crystal_from": CRYSTAL_FROM,
+		"burnt": span(Config.BURNT_TICKS), "ice_time": span(Config.ICE_TICKS), "sense": span(Config.SENSE_TICKS),
 		"restock_fast": span(Config.COLLECTION_RESTOCK_TICKS), "f": GameSettings.action_label(&"interact"),
 		"tab": GameSettings.action_label(&"toggle_inventory"), "demolish": GameSettings.action_label(&"demolish"),
 		"drop": GameSettings.action_label(&"drop"),  # R83
@@ -828,6 +840,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Mining.WHY_BUILT: "지은 것은 캐지 않습니다 · {demolish}: 철거",
 	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
 	Forest.WHY_VILLAGE: F_VILLAGE, Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
+	Dust.WHY_NO_WATER: "얼릴 냇물이 없습니다", Dust.WHY_NO_TREE: "태울 나무가 없습니다", Dust.WHY_NO_ORE_HERE: "던전에서 쓰는 가루입니다",
+	Dust.WHY_GONE: "가루가 없습니다",
 	Purify.WHY_NOTHING: "정화할 오염이 없습니다", Purify.WHY_NOT_HOLY: "성수가 아닙니다", Purify.WHY_GONE: "성수가 없습니다",
 	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
 	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",

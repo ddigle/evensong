@@ -634,6 +634,7 @@ func _physics_process(delta: float) -> void:
 	step_spread()  # 2-3: on the game clock, either map (before the farms: they read the corruption this tick left)
 	step_farms()
 	step_forests()  # M7b
+	step_dusts()  # R89
 	step_shop()  # M8a
 	_show_purify()
 	_show_build_ghost()  # M7b
@@ -1397,6 +1398,8 @@ func debug_next_action() -> void:
 ## M4a: a weapon's hit frame attacks (Arena.player_attack); the pickaxe mines only when it is aimed at a
 ## wall or a wall's face (Combat.is_mining_swing) and not at someone before it (Arena.pick_points_at), and attacks otherwise.
 func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
+	if item == Dust.EARTH and player != null and Dust.refusal(player.data, player.sim_position, item, target).is_empty():
+		sense_ore()  # R89: on the machine of the one who uses it, in a session too
 	if _in_session() or player == null:
 		return
 	if Skills.is_skill(item):
@@ -1410,6 +1413,9 @@ func _on_action_impact(item: StringName, anim: int, target: Vector2i) -> void:
 		return
 	if purify_on and Purify.is_holy_water(item):
 		holy_water_impact(player, target)  # M5b
+		return
+	if purify_on and Dust.is_dust(item):
+		dust_impact(player, item, target)  # R89
 		return
 	var w: GameWorld = current_world()
 	if farming_on and (item == Farming.HOE or item == Farming.WATERING_CAN or Farming.is_harvest_swing(w.data, item, target)):
@@ -4226,6 +4232,58 @@ func holy_water_impact(p: Player, target: Vector2i) -> void:
 	if w == null:
 		return
 	apply_purify(w, Purify.pour(w.data, p.sim_position, p.inventory, p.action_slot, target), "holy water", target, p)
+
+
+## R89: a dust's effect frame for player `p` on tile `target` (Dust.use).
+func dust_impact(p: Player, item: StringName, target: Vector2i) -> void:
+	var w: GameWorld = _world_of(p)
+	if w == null:
+		return
+	var r: Dust.Result = dust_of(w).use(p.sim_position, p.inventory, p.action_slot, item, target)
+	if not r.ok():
+		if p == player:
+			say_refused(r.why)
+		return
+	for e: EditLog.WorldEdit in r.edits:
+		w.apply_edit(e)
+	print("EVENSONG_DUST %s at=%d,%d tiles=%d" % [item, target.x, target.y, r.cells.size()])
+
+
+## R89 (offline): the changed ground by map.
+var dusts: Dictionary[int, Dust] = {}
+
+
+func dust_of(w: GameWorld) -> Dust:
+	if not dusts.has(w.map_id) or dusts[w.map_id].data != w.data:
+		dusts[w.map_id] = Dust.new(w.data)
+	return dusts[w.map_id]
+
+
+## One tick of the changed ground (what goes back), in map order.
+func step_dusts() -> void:
+	for id: int in worlds:
+		var w: GameWorld = worlds[id]
+		if w == null or w.data == null:
+			continue
+		for e: EditLog.WorldEdit in dust_of(w).step(_dust_bodies.bind(id), bodies_on.bind(id)):
+			w.apply_edit(e)
+
+
+## Everyone changed ground may not go back under (the host's: SessionHost.bodies_but).
+func _dust_bodies(map_id: int) -> Array[Vector2]:
+	var out: Array[Vector2] = altar_bodies(map_id)
+	out.append_array(heretics_on(map_id))
+	return out
+
+
+## R89: the ore near the local player shows on this machine's screen.
+func sense_ore() -> void:
+	var w: GameWorld = current_world()
+	if w == null or w.dust_view == null:
+		return
+	var ores: Array[Vector2i] = Dust.ores_near(w.data, player.sim_position)
+	w.dust_view.sense(ores)
+	hud.note(NamesKo.sensed(ores.size()))
 
 
 ## A purification's edits go into world `w` (data and views), the purified tiles flash, the arena follows the corruption

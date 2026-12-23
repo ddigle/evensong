@@ -321,7 +321,9 @@ extends RefCounted
 ## 25 (R89, the basic enchant): the item table grew at its end (the crystals, the magic circle, the gear with an element on it: a version 24 peer
 ## would read none of their indices), so did the recipes, the PLACEABLE layer has the value 24 (the circle), and the host's rules changed (ore,
 ## rock and elites give crystals, an element's part of a blow and of a hit). No message changed.
-const VERSION: int = 25
+## 26 (R89, the element dusts): three more items and recipes at the ends of their tables, and the PLACEABLE values 25 and 26 (frozen water, burnt
+## ground), which a version 25 peer would take for walls. No message changed.
+const VERSION: int = 26
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1

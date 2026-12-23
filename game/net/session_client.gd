@@ -828,6 +828,24 @@ func _show_predicted(tick: bool) -> void:
 	me.refresh_aim()
 
 
+## R89: the earth dust shows its ore on the machine of the one who uses it (Main._on_action_impact): the predicted action's effect frame, once.
+## A use the host refused has ended by then (reconciled).
+var _dust_anim: int = -1
+
+
+func _feel_dust(me: Player, f: NetProtocol.InputFrame) -> void:
+	var st: PlayerSim = prediction.sim
+	if f.anim >= 0 and f.item == Dust.EARTH and st.action == f.anim and st.action_tick == 0:
+		_dust_anim = f.anim
+	if _dust_anim < 0:
+		return
+	if st.action != _dust_anim:
+		_dust_anim = -1
+	elif st.action_tick >= Purify.impact_tick():
+		_dust_anim = -1
+		me.action_impact.emit(Dust.EARTH, st.action, st.action_cell)
+
+
 func tick(action: NetBot.Action) -> void:
 	_log_unlisted()
 	var me: Player = s.local.player
@@ -858,6 +876,7 @@ func tick(action: NetBot.Action) -> void:
 	if frame != null and frame.op == NetProtocol.Op.LEAVE:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
 	_show_predicted(true)
+	_feel_dust(me, f)
 	if f.op != NetProtocol.Op.NONE:
 		s.request_ticks = 3
 	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:

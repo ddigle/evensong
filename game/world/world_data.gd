@@ -95,10 +95,13 @@ const PLACEABLE_ASH_SHRINE_BROKEN: int = 22
 const PLACEABLE_ENTRANCE2: int = 23
 ## R89: the magic circle (Config.MAGIC_CIRCLE_FOOTPRINT, a crafting station: items/element.gd). It blocks.
 const PLACEABLE_CIRCLE: int = 24
+## R89 (items/dust.gd): the stream frozen and a tree burnt down, for a while; both are walked on, neither is ever saved.
+const PLACEABLE_ICE: int = 25
+const PLACEABLE_BURNT: int = 26
 const PLACEABLE_NAMES: PackedStringArray = ["none", "altar", "entrance", "torch", "exit", "shrine", "wall_torch", "bag",
 	"shrine_broken", "alchemy", "workbench", "anvil", "relic_bench", "chest", "tree", "stump", "lantern", "merchant", "village",
 	"village_floor", "village_water", "ash_shrine", "ash_shrine_broken", "entrance2",
-	"magic_circle"]
+	"magic_circle", "ice", "burnt"]
 
 var size: Vector2i = Vector2i.ZERO
 var world_seed: int = 0
@@ -420,7 +423,7 @@ func soil_ash_contacts() -> int:
 ## lantern post block; the stump while Config.TREE_STUMP_BLOCKS (PROVISIONAL). M8a: the merchant while Config.MERCHANT_BLOCKS
 ## (PROVISIONAL). 2-2c: the village floor does not block; its buildings and water do.
 static func placeable_blocks(p: int) -> bool:
-	if p == PLACEABLE_VILLAGE_FLOOR:
+	if p == PLACEABLE_VILLAGE_FLOOR or p == PLACEABLE_ICE or p == PLACEABLE_BURNT:
 		return false
 	if p == PLACEABLE_STUMP:
 		return Config.TREE_STUMP_BLOCKS

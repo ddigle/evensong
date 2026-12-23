@@ -68,6 +68,8 @@ var decor: DecorView
 var village: VillageView
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
+## R89: ice, burnt ground and sensed ore (world/dust_view.gd), beside it.
+var dust_view: DustView
 ## M7b: the built pieces (world/build_view.gd), above the decals, below the purification view and the entities.
 var builds: BuildView
 ## M11b: the rare zone's picture (show_rare_zone, once the herd has placed it).
@@ -165,6 +167,11 @@ func load_data(p_data: WorldData) -> void:
 		add_child(purify_view)
 		move_child(purify_view, entities.get_index())  # above the decals, below the entities
 	purify_view.clear()
+	if dust_view == null:
+		dust_view = DustView.new()
+		add_child(dust_view)
+		move_child(dust_view, purify_view.get_index())  # above the decals, below its embers
+	dust_view.setup(data, village, purify_view)
 	if fixtures == null:
 		fixtures = FixtureView.new()
 		fixtures.name = &"Fixtures"
@@ -350,6 +357,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				if cave != null:
 					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
 				fixtures.update_cell(edit.cell)
+				dust_view.update_cell(edit.cell, was)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.FLOOR_PIECE:

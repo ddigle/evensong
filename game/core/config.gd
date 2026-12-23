@@ -1881,6 +1881,22 @@ const CIRCLE_RECIPES: Array = [
 	["workbench", &"magic_circle", 1, [[STONES, 6], [[&"crystal_fire", &"crystal_ice", &"crystal_earth"], 1]]],
 ]
 
+## The dusts (items/dust.gd; ● game-concept §9.5): one crystal ground at the circle gives two; the tiles round the target each changes; how long
+## the ice bears (40 s) and burnt ground lies open (90 s); how far the ore is sensed and how long it shows (15 s).
+const DUST_RECIPES: Array = [
+	["circle", &"dust_fire", 2, [[&"crystal_fire", 1]]],
+	["circle", &"dust_ice", 2, [[&"crystal_ice", 1]]],
+	["circle", &"dust_earth", 2, [[&"crystal_earth", 1]]],
+]
+const STACK_DUST: int = 10
+const DUST_RADIUS_TILES: int = 1
+const ICE_TICKS: int = 40 * 60
+const BURNT_TICKS: int = 90 * 60
+## A patch that would shut a player in asks again after this long.
+const DUST_WAIT_TICKS: int = 30
+const SENSE_RADIUS_TILES: int = 12
+const SENSE_TICKS: int = 15 * 60
+
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and
 ## on the save key (F9, project.godot "save_now", README 임시값 "M13a 키"), the offline game (hosting alone) writes the open world and the open

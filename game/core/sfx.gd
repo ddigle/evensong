@@ -211,7 +211,7 @@ static func action_event(anim: int, item: StringName = &"", bites: bool = true) 
 			return &"eat"
 		if Potions.is_drink(item):
 			return &"drink"
-		if Purify.is_holy_water(item):
+		if Purify.is_holy_water(item) or Dust.is_dust(item):
 			return &"pour"
 	if (anim == RigData.Anim.PICKAXE or anim == RigData.Anim.AXE) and not bites:
 		return &"swing"
