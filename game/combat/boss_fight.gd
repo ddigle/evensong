@@ -1874,6 +1874,7 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 	d.radius = p.fall_radius
 	debris.append(d)
 	count("debris")
+	var killed: bool = false
 	if sim != null and sim.open_to_hits() and sim.pos.distance_to(d.pos) <= d.radius:
 		var amount: int = maxi(ceili(sim.hp_max * sim.own("debris_damage_pct") / 100.0), 1)
 		var was_exposed: int = sim.exposed_ticks
@@ -1883,10 +1884,12 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 		if sim.alive():
 			force_stun(sim.own_i("debris_stun_ticks"))
 			sim.exposed_ticks = sim.own_i("exposed_ticks")
+		else:
+			killed = true  # loop 12-24: it won the fight, and _die's rule holds for it too: from then on nothing coming down harms anyone
 		d.boss_hit = true
 		count("debris_boss")
 	for q: Player in players:
-		if q.vitals.alive() and q.sim_position.distance_to(d.pos) <= d.radius:
+		if not killed and q.vitals.alive() and q.sim_position.distance_to(d.pos) <= d.radius:
 			if _hurt_player(q, roundi(Config.BOSS_PILLARS["player_damage"]), "debris"):
 				d.players_hit += 1
 	note("debris pillar=%d boss=%s players=%d" % [i, d.boss_hit, d.players_hit])

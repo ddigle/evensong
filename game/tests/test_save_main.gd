@@ -781,6 +781,27 @@ func _check_down_quit() -> void:
 	var after: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
 	check(after.ok() and after.character.bag_map == -1 and after.character.bag_world.is_empty(), "named: gone from the file")
 	_quit(back)
+	# loop 12-24: the same for a host that closes its room while down, and for a bag left alone that the world is then hosted with.
+	var room: String = "--host=%d" % (24000 + OS.get_process_id() % 700)
+	var flags: Array = [room, "--world=downh", "--character=downhc", "--class=paladin", "--test-no-spawns"]
+	var h: Main = await _open(flags)
+	if check(h.player != null and h.net != null and h.net.role == NetSession.Role.HOST, "a room is open"):
+		h.player.inventory.add(&"stone_a", 10)
+		h.player.sim_position = h.world.spawn_point(0) + Vector2(0, 90)
+		h.player.take_hit(Config.PLAYER_HP_MAX * 4)
+		check(h._saved_out(Callable()) and h.player.vitals.life == Vitals.Life.DEAD, "the host leaves while down: it dies")
+		h.get_tree().paused = false
+		var fell: Vector2i = h._bag_cell
+		_quit(h)
+		var hc: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
+		check(hc.ok() and hc.character.bag_world == "downh" and hc.character.bag_cell == fell, "its file keeps where the bag fell")
+		var again: Main = await _open(flags)
+		_step(again, 2)
+		check_eq(again.hud._note_texts.count(Main.bag_words(again.player.sim_position, Config.MAP_SURFACE, fell)), 1, "hosted again: told once")
+		again.save_now("key")
+		var told: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
+		check(told.ok() and told.character.bag_map == -1, "and gone from the file")
+		_quit(again)
 	# The field is optional and checked: none in an old file, a bad one dropped (never a refusal: it is only a note).
 	var sheet: CharacterSave.Sheet = CharacterSave.from_inventory("x", "paladin", Inventory.new())
 	check_eq(CharacterSave.read(CharacterSave.encode(sheet)).character.bag_map, -1, "no bag: none written, none read")
