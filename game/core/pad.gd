@@ -79,6 +79,9 @@ var _pressed: Dictionary[StringName, bool] = {}
 var _step_dir: Vector2i = Vector2i.ZERO
 var _step_at: int = 0
 var _was_window: bool = false
+var _was_on: bool = false
+## The left stick was held as a window opened (he walked up to it): no step in it until the stick is let go.
+var _stick_from_before: bool = false
 
 
 func _init(p_main: Main = null) -> void:
@@ -413,7 +416,9 @@ func _process(_delta: float) -> void:
 	if window and not _was_window:
 		for action: StringName in _pressed.keys():
 			_send(action, false)  # a button held as it opened lets go of the world
+		_stick_from_before = _was_on  # taken up with the window already open, the first push is a step
 	_was_window = window
+	_was_on = on
 	if not window:
 		_step_dir = Vector2i.ZERO
 		main.hud.pad_leave()
@@ -439,7 +444,9 @@ func _window_dir() -> Vector2i:
 	for row: Array in [["b:11", Vector2i(0, -1)], ["b:12", Vector2i(0, 1)], ["b:13", Vector2i(-1, 0)], ["b:14", Vector2i(1, 0)]]:
 		if _down.has(row[0]):
 			return row[1]
-	return dir4(left) if left.length() >= PRESS else Vector2i.ZERO
+	if left.length() < PRESS:
+		_stick_from_before = false
+	return dir4(left) if left.length() >= PRESS and not _stick_from_before else Vector2i.ZERO
 
 
 func _window_button(code: String) -> void:

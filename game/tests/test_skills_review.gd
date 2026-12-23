@@ -154,6 +154,18 @@ func _check_input_buffer() -> void:
 			break
 	check(again >= 0 and again <= 3 and p.action_anim == RigData.Anim.SWORD and p.action_tick == 0,
 		"the click late in the swing starts the next one as it ends (tick %d)" % again)
+	# The same with a skill key that is refused (the locked third) pressed right after: the click is not lost with it.
+	p.clear_input_buffer()
+	for i: int in swing - 5:
+		_stand_buffered(p)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, true, false), 1.0 / 60.0)
+	p.begin_tick()
+	p.step_frame(p.make_frame(Vector2i.ZERO, aim, true, false, false, false, false, false, Skills.Slot.CHOICE), 1.0 / 60.0)
+	var third: bool = false
+	for i: int in 8:
+		third = third or _stand_buffered(p) & PlayerSim.STARTED != 0
+	check(third and p.action_anim == RigData.Anim.SWORD, "a click and then a refused key late in the swing: the next swing still starts")
 	p.clear_input_buffer()
 	for i: int in swing + 2:
 		_stand(p)

@@ -317,6 +317,8 @@ func _check_view(fable: bool) -> void:
 			burst = burst or not v.bursts.is_empty()
 			for bolt: BossFight.Bolt in a.boss.bolts:
 				if not flown.has(bolt.id):
+					check((bolt.origin - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) - LeaderArt.lane_start(bs)).cross(bolt.dir) == 0.0,
+						"%s: a bolt is drawn along its lane" % nm)
 					flown[bolt.id] = bolt
 					lanes[bolt.id] = a.boss.beam_reach(bolt.origin, bolt.dir, BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"))
 			if fable and what == BossSim.Attack.CLEAVE:
