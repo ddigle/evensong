@@ -253,11 +253,13 @@ func _check_title_and_start() -> void:
 		check(Rect2(Vector2.ZERO, t.size).encloses(r), "screen %s lies on the screen (%s of %s)" % [TitleMenu.Screen.keys()[s], r, t.size])
 	# loop 12-24: and with the longest names there may be (32 Hangul syllables): the buttons beside them stay on it.
 	var long: String = "가".repeat(Config.SAVE_NAME_MAX)
+	check(TitleMenu.cut_name(long.left(31) + "나") != TitleMenu.cut_name(long.left(31) + "다"), "names that differ at the end stay apart")
+	check_eq(TitleMenu.cut_name("abcdefghijklmnopqrstuvwxyz"), "abcdefghijklmnopqrstuvwxyz", "a Latin one of 26 is whole")
 	for path: String in [t.store.character_path(long), t.store.world_path(long)]:
 		SaveWorldTest._write(path, PackedByteArray([1, 2, 3]))
 	t.picked_character = long
 	t.room_world = long
-	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.WORLDS, TitleMenu.Screen.ROOM, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
+	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.WORLDS, TitleMenu.Screen.MODE, TitleMenu.Screen.ROOM, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
 		t.show_screen(s)
 		await await_frames(2)
 		var r: Rect2 = (t._screens[s].get_child(0) as Control).get_global_rect()

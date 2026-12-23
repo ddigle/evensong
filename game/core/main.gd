@@ -2367,10 +2367,10 @@ func _update_next_step() -> void:
 			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS,
-				_relic_lies(inv, progress, Config.BOSS_RELIC))
+			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
+			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met):
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -4375,7 +4375,8 @@ func _watch_respawn() -> void:
 	_respawn_due = _respawn_due + 1 if life == Vitals.Life.DEAD and player.vitals.life_ticks >= Config.RESPAWN_TICKS else 0
 	if hud != null:
 		var stands: bool = current_map == Config.MAP_SURFACE and world != null and world.data != null and world.data.altar_rect.has_area()
-		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands  # an altar seen standing: late for another reason, not said
+		var coming: bool = net.client != null and net.client.receiver.chunks > 0  # the host's answer: the surface is on its way
+		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands and not coming  # late for another reason than the altar: not said
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
 		if _bag_map >= 0:

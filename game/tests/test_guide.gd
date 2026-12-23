@@ -303,6 +303,9 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 2)
 	check_eq(hud.next_step[1], NamesKo.NEXT_RELIC_LIES_FULL, "a full bag: make room and pick the relic up")
 	check(shown(main).count(NamesKo.RELIC_FELL) == 1, "told once that it fell: %s" % [shown(main)])
+	full.slots[full.size() - 1] = ItemStack.new(Crafting.WORKBENCH, 1, ItemDB.Grade.NONE)
+	PM.step_main(main, 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1] == NamesKo.NEXT_RELIC_LIES_FULL, "a spare workbench in the bag, down here: still the relic (%s)" % hud.next_step)
 	down.drops.erase(lying.id)
 	full.slots.assign(before)
 	main.world_progress().boss_defeated = false

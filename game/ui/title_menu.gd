@@ -26,6 +26,10 @@ const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
 const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
 
+## cut_name
+const NAME_W: int = 170
+const NAME_TAIL: int = 5
+
 enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
 
 
@@ -428,7 +432,7 @@ func show_screen(s: Screen) -> void:
 			_fill_characters()
 		Screen.MODE:
 			_pick_for_join = false
-			_mode_title.text = "%s · 어떻게 할까요?" % picked_character
+			_mode_title.text = "%s · 어떻게 할까요?" % cut_name(picked_character)
 		Screen.WORLDS:
 			_world_title.text = ("방을 열 월드 · %s" if hosting else "월드 고르기 · %s") % cut_name(picked_character)
 			_fill_worlds()
@@ -479,13 +483,19 @@ func _clear(list: VBoxContainer) -> void:
 		c.queue_free()
 
 
-## [name, line, loads] of every saved character (TitleMenu rows; also the tests').
-## loop 12-24: a save's name as the menu writes it, cut like the room list's (R85): a long one in Hangul pushed the buttons beside it off the
-## 480 px view.
+## loop 12-24: a save's name as the menu writes it: a long one in Hangul pushed the buttons beside it off the 480 px view. Cut in its middle to
+## NAME_W px (PROVISIONAL: two of them and a title's words fit), so names that differ at their ends stay apart beside 지우기.
 static func cut_name(save_name: String) -> String:
-	return NamesKo.cut_to(save_name, NamesKo.ROOM_NAME_MAX_W)
+	if UiText.width(save_name) <= NAME_W:
+		return save_name
+	var tail: String = NamesKo.CUT_MARK + save_name.right(NAME_TAIL)
+	var n: int = save_name.length() - NAME_TAIL
+	while n > 1 and UiText.width(save_name.left(n) + tail) > NAME_W:
+		n -= 1
+	return save_name.left(n) + tail
 
 
+## [name, line, loads] of every saved character (TitleMenu rows; also the tests').
 func character_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.character_names():
