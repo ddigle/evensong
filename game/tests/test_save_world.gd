@@ -590,6 +590,31 @@ func _check_pair() -> void:
 		check_eq(store.finish([w]), "", "and leaves nothing to finish")
 		check_eq(counts.call(), Vector2i(60, 0), "neither file changed")
 		_remove_dir(blocked + ".tmp")
+	# The longest names there are, in Hangul (6 characters a syllable in the file's name): saved as a pair, and what waits is found by either name.
+	var long_w: String = store.world_path("가".repeat(Config.SAVE_NAME_MAX))
+	var long_c: String = store.character_path("힣".repeat(Config.SAVE_NAME_MAX))
+	check_eq(store.write_together([SaveStore.part(long_w, old_w), SaveStore.part(long_c, old_c)]), "", "two long Hangul names: saved")
+	check(_read(long_w) == old_w and _read(long_c) == old_c, "both are there")
+	for by: String in [long_w, long_c] as Array[String]:
+		_drop(long_w + ".bak")
+		_write((long_w + ".bak").path_join("x"), old_c)
+		check_eq(store.write_together([SaveStore.part(long_w, new_w), SaveStore.part(long_c, new_c)]), "", "the save counts")
+		check(not store.unplaced.is_empty() and _read(long_w) != new_w, "one of them held: its note waits")
+		_remove_dir(long_w + ".bak")
+		check_eq(store.finish([by]), "", "found by %s's name" % by.get_extension())
+		check(_read(long_w) == new_w and _read(long_c) == new_c, "and put in place")
+		check_eq(store.write_together([SaveStore.part(long_w, old_w), SaveStore.part(long_c, old_c)]), "", "and saved over again")
+	# The build before wrote every note under the full names (one long name still fits): such a note is found too.
+	var mid_w: String = store.world_path("가".repeat(17))
+	check_eq(store.write_together([SaveStore.part(mid_w, old_w), SaveStore.part(c, old_c)]), "", "a world with 17 syllables")
+	_drop(mid_w + ".bak")
+	_write((mid_w + ".bak").path_join("x"), old_c)
+	check_eq(store.write_together([SaveStore.part(mid_w, new_w), SaveStore.part(c, new_c)]), "", "one of its files held")
+	for file: String in DirAccess.get_files_at(store.root):
+		if file.ends_with(".saving"):
+			DirAccess.rename_absolute(store.root.path_join(file), store.root.path_join("%s+%s.saving" % [mid_w.get_file(), c.get_file()]))
+	_remove_dir(mid_w + ".bak")
+	check(store.finish([mid_w]) == "" and _read(mid_w) == new_w and _read(c) == new_c, "found by the full name")
 
 
 static func _drop(path: String) -> void:

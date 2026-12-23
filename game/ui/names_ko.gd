@@ -335,8 +335,21 @@ static func ingredient(i: Crafting.Ingredient) -> String:
 
 ## Whether `text` ends in a syllable with a final consonant (the particle after it).
 static func _ends_closed(text: String) -> bool:
+	return _final_of(text) != 0
+
+
+## The final consonant `text` is read with at its end (0 = none, FINAL_R = ㄹ): a syllable's own; a digit's ("마우스 8") and a lone letter's (a
+## key) as they are read in Korean. Any other end counts as open.
+const FINAL_R: int = 8
+const READ_FINALS: Dictionary[String, int] = {"0": 21, "1": FINAL_R, "3": 16, "6": 1, "7": FINAL_R, "8": FINAL_R}
+const LETTER_FINALS: Dictionary[String, int] = {"L": FINAL_R, "M": 16, "N": 4, "R": FINAL_R}
+static func _final_of(text: String) -> int:
+	if text.is_empty():
+		return 0
 	var last: int = text.unicode_at(text.length() - 1)
-	return last >= 0xAC00 and last <= 0xD7A3 and (last - 0xAC00) % 28 != 0
+	if last >= 0xAC00 and last <= 0xD7A3:
+		return (last - 0xAC00) % 28
+	return LETTER_FINALS.get(text, 0) if text.length() == 1 and LETTER_FINALS.has(text) else READ_FINALS.get(text[-1], 0)
 
 
 ## 2-3: what making `r` gives (an upgrade: how far the light will reach; ● R79: the second cleans the land the new light takes in).
@@ -424,7 +437,7 @@ const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리�
 const NEW_RECIPE: String = "새 제작법 · %s"
 ## Under the down bars: nobody else on the map, or someone who could come; the revive bar's label; F held while down.
 const DOWN_ALONE: String = "곁에 아무도 없습니다 · 막대가 비면 제단에서 깨어납니다"
-const DOWN_HELP: String = "동료가 곁에서 {f}를 길게 누르면 일어납니다"
+const DOWN_HELP: String = "동료가 곁에서 {f} 길게 누르면 일어납니다"
 const DOWN_REVIVE: String = "소생"
 const DOWN_GIVE_UP: String = "포기"
 const DOWN_WAKE: String = "제단에서 깨어나기"
@@ -451,7 +464,7 @@ const BAG_NEAR: String = "바로 곁"
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
 static func bag_dropped(way: int, tiles: int, map: int = Config.MAP_SURFACE) -> String:
 	var where: String = BAG_MAPS.get(map, "") if way < 0 else (BAG_NEAR if tiles <= 1 else "%s %d칸" % [COMPASS[way % COMPASS.size()], tiles])
-	return "떨어뜨린 가방 · %s · %s로 되찾습니다" % [where, GameSettings.action_label(&"interact")]
+	return "떨어뜨린 가방 · %s · %s 되찾습니다" % [where, with_key(GameSettings.action_label(&"interact"))]
 
 
 ## Playtest together-7 (v21): a player in the room: its character's name, else its class (a game without a named character).
@@ -496,12 +509,12 @@ static func cut_to(text: String, w: int) -> String:
 static func friend_down(class_id: String, can_help: bool = true) -> String:
 	if not can_help:
 		return "%s 쓰러짐" % class_name_of(class_id)
-	return "%s 쓰러짐 · 곁에서 %s를 길게 눌러 일으키세요" % [class_name_of(class_id), GameSettings.action_label(&"interact")]
+	return "%s 쓰러짐 · 곁에서 %s 길게 눌러 일으키세요" % [class_name_of(class_id), josa(GameSettings.action_label(&"interact"), "을", "를")]
 
 
 ## The down screen's second line: alone on the map, or with someone who could come.
 static func down_line(alone: bool) -> String:
-	return DOWN_ALONE if alone else DOWN_HELP.format({"f": GameSettings.action_label(&"interact")})
+	return DOWN_ALONE if alone else DOWN_HELP.format({"f": josa(GameSettings.action_label(&"interact"), "을", "를")})
 
 
 ## The rare zone's note.
@@ -603,7 +616,7 @@ const SAINT_WARDED_HOW: String = "끌어내거나 성수로 웅덩이를 지우�
 ## notes stay right of the HUD's lamps grid (tests/test_text.gd).
 const PRAYER_OPENS: String = "성직자가 기도를 엽니다 · 원 안에서 {f} ({gather})"
 const PRAYER_OPENED: String = "기도를 열었습니다 · 동료를 기다립니다 ({gather})"
-const PRAYER_ANSWER: String = "{keys}로 답하세요"
+const PRAYER_ANSWER: String = "{keys} 답하세요"
 const PRAYER_TURN_OF: String = "{who} 차례"
 const PRAYER_DONE: String = "등잔 {lit}/{n} · 열정 +{pct}%"
 const PRAYER_DONE_NO_FAITH: String = "등잔 {lit}/{n} · 신앙이 모자라 열정은 없습니다"
@@ -646,7 +659,7 @@ static func prayer_answer() -> String:
 	for action: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
 		keys.append(GameSettings.action_label(action))
 		short = short and keys[-1].length() == 1
-	return PRAYER_ANSWER.format({"keys": ("" if short else " ").join(keys)})
+	return PRAYER_ANSWER.format({"keys": with_key(("" if short else " ").join(keys))})
 
 
 ## Another's turn: its class.
@@ -854,7 +867,12 @@ static func class_info(class_id: String) -> PackedStringArray:
 ## `word` with the particle that follows it: `closed` after a final consonant, else `open` ("검을", "활과", "낫과", "곡괭이를"). A word not
 ## ending in Hangul takes `open`.
 static func josa(word: String, closed: String, open: String) -> String:
-	return word + (closed if not word.is_empty() and _ends_closed(word) else open)
+	return word + (closed if _ends_closed(word) else open)
+
+
+## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
+static func with_key(label: String) -> String:
+	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},

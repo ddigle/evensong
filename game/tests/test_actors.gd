@@ -351,6 +351,19 @@ func _check_hand_light(c: Character) -> void:
 	c.show_action(RigData.Anim.MAGIC, 3)
 	check(not c.hand_light.visible, "hand light: off while drinking")
 	c.hands_lit = true
+	# Another machine's cleric, as the states show it: a drink (a potion in the hand as it began, gone by its end) is no spell.
+	var far: Player = Player.new()
+	far.local_input = false
+	far.setup(_open_world(), "cleric", Vector2(200, 200))
+	far.held_from_state = true
+	add_node(far)
+	for held: StringName in [&"potion_healing", &"holy_light"]:
+		far.state_held = held
+		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 1)
+		far.state_held = &"" if held == &"potion_healing" else held
+		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 20)
+		check_eq(far.character.hand_light.visible, held == &"holy_light", "hand light on another machine: %s in hand" % held)
+		far.show_state(far.sim_position, RigData.Dir.SOUTH, false)
 	c.show_action(RigData.Anim.THROW, 3)
 	check(not c.hand_light.visible, "hand light: the magic action only")
 	ArtStyle.fable = false
