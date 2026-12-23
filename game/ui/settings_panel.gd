@@ -90,6 +90,12 @@ func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	return s
 
 
+## The keyboard starts at its first slider.
+func take_focus() -> void:
+	if _master.is_inside_tree() and _master.is_visible_in_tree():
+		_master.grab_focus()
+
+
 func _on_master(v: float) -> void:
 	settings.master = int(v)
 	Sfx.ui(&"note")  # 2-3: heard as loud as it now is

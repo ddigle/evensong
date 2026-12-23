@@ -280,6 +280,7 @@ func close() -> void:
 func _open_settings() -> void:
 	_menu.visible = false
 	_settings.visible = true
+	_settings.take_focus()  # loop 12-24: the button that had it is hidden now, and the arrows had nothing to start from
 
 
 func _close_settings() -> void:
