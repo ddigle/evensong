@@ -66,6 +66,25 @@ func _check_settings() -> void:
 	var back: GameSettings = GameSettings.load_from(path)
 	check_eq(back.sfx, 40, "volume read back")
 	check_eq(GameSettings.label(back.event_for(&"interact")), "H", "picked key read back")
+	# loop 12-23: a file from before an action had its key (R83: drop took G): the player's choice stays and no key does two things.
+	for row: Array in [[{"dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:71", "interact": "key:32"}, "dash", "drop", "F"],
+			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"]]:
+		var kept: Dictionary = row[0]
+		var cfg: ConfigFile = ConfigFile.new()
+		for action: String in kept:
+			cfg.set_value("keys", action, kept[action])
+		cfg.save(path + ".r82")
+		var old: GameSettings = GameSettings.load_from(path + ".r82")
+		var chose: String = row[1]
+		var moved: String = row[2]
+		check_eq(GameSettings.label(old.event_for(StringName(moved))), row[3], "%s: %s goes where the chooser came from" % [kept, moved])
+		var seen: Dictionary[String, StringName] = {}
+		for a: Array in GameSettings.ACTIONS:
+			var action: StringName = a[0]
+			var text: String = GameSettings.event_text(old.event_for(action))
+			check(not seen.has(text), "%s: %s is on %s and %s" % [kept, text, seen.get(text, &""), action])
+			seen[text] = action
+		check_eq(GameSettings.event_text(old.event_for(StringName(chose))), kept[chose], "the player's own choice stays")
 	back.apply()
 	check_eq(GameSettings.action_label(&"interact"), "H", "applied: the input map's first event")
 	var arrows: Array[InputEvent] = InputMap.action_get_events(&"move_left")
