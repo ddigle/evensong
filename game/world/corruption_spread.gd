@@ -77,6 +77,11 @@ var interval: int = Config.SPREAD_INTERVAL_TICKS
 var newest: Array[Vector2i] = []
 ## Counters for logs and tests.
 var stats: Dictionary[String, int] = {}
+## Loop 12-23 (perf): the tiles each source may take (candidates, by its index in `sources`), looked for in the ticks before the spread tick, one
+## source a tick (_look_ahead), so the spread tick does not scan every source's reach at once. Only good while the ground is as `_ahead_ground`
+## keeps it (_ground); otherwise the spread tick looks again. Not saved: a world opened between just looks at its spread tick.
+var _ahead: Dictionary[int, Array] = {}
+var _ahead_ground: Array = []
 
 
 ## The sources of surface `p_data`: the entrance (when it has one), then every shrine standing or broken, row by row, each feeding the zone
@@ -88,6 +93,7 @@ func setup(p_data: WorldData, p_dungeon: WorldData, world_seed: int, zones: Arra
 	clock = 0
 	newest.clear()
 	stats.clear()
+	_ahead.clear()
 	var way: Rect2i = SurfaceGen.entrance_rect(data)
 	if way.has_area():
 		_add(Kind.ENTRANCE, ENTRANCE_ZONE, way, world_seed)
@@ -172,6 +178,8 @@ func step() -> Array[EditLog.WorldEdit]:
 			s.flash -= 1
 	clock += 1
 	if clock < maxi(interval, 1):
+		if interval - clock <= sources.size():
+			_look_ahead(interval - clock - 1)
 		return [] as Array[EditLog.WorldEdit]
 	clock = 0
 	return spread_now()
@@ -187,13 +195,24 @@ func spread_now() -> Array[EditLog.WorldEdit]:
 		return out
 	var zone: SafeZone = guard_zone(data)
 	var taken: Dictionary[Vector2i, bool] = {}
-	for s: Source in sources:
+	if not _ahead.is_empty() and _ahead_ground != _ground():
+		_ahead.clear()
+	for i: int in sources.size():
+		var s: Source = sources[i]
 		if not active(s):
 			continue
-		var cands: Array[Vector2i] = candidates(s, zone, taken)
+		var cands: Array[Vector2i] = []
+		if _ahead.has(i):
+			for c: Vector2i in _ahead[i]:
+				if not taken.has(c):
+					cands.append(c)
+		else:
+			cands = candidates(s, zone, taken)
 		if cands.is_empty():
 			count("full")
 			continue
+		if _ahead.has(i):
+			count("looked_ahead")
 		var c: Vector2i = cands[s.rng.randi_range(0, cands.size() - 1)]
 		taken[c] = true
 		s.taken += 1
@@ -201,7 +220,28 @@ func spread_now() -> Array[EditLog.WorldEdit]:
 		out.append(EditLog.WorldEdit.new(WorldData.Layer.CORRUPTION, c, s.zone))
 		out.append(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.ASH))
 	count("crept", newest.size())
+	_ahead.clear()
 	return out
+
+
+## Looks for source `i`'s tiles before the spread tick (_ahead); what was found on other ground is dropped first.
+func _look_ahead(i: int) -> void:
+	if data == null or not data.altar_rect.has_area() or not active(sources[i]):
+		return
+	var ground: Array = _ground()
+	if _ahead_ground != ground:
+		_ahead.clear()
+		_ahead_ground = ground
+	_ahead[i] = candidates(sources[i], guard_zone(data))
+
+
+## Everything candidates() reads that can change: the layers (copies: a kept reference would follow the writes), the light the margin keeps
+## from, the rare zone and the village.
+func _ground() -> Array:
+	var zone: SafeZone = guard_zone(data)
+	return [data.layers[WorldData.Layer.CORRUPTION].duplicate(), data.layers[WorldData.Layer.FLOOR].duplicate(),
+		data.layers[WorldData.Layer.PLACEABLE].duplicate(), data.layers[WorldData.Layer.WALL].duplicate(),
+		data.layers[WorldData.Layer.FLOOR_PIECE].duplicate(), zone.center, zone.radius, data.rare_zone, village_ash_rect(data)]
 
 
 ## The tiles source `s` may take now, row by row: clean, within its reach, touching its land or its footprint, open_tile, not in `taken`.
