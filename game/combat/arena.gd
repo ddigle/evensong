@@ -2973,7 +2973,9 @@ func _chase_kind(h: HereticSim, t: Player) -> void:
 				_start_attack(h, d)
 				return
 			var side: Vector2 = t.sim_position + Vector2(h.num("flank_px"), 0.0).rotated(TAU * posmod(h.id, 3) / 3.0)
-			if not _move_toward(h, side) and dist > h.num("charge_range_px"):
+			# Within a step of its place it is there: a step (1.33 px) is wider than the axis dead zone, it would go past and back every tick.
+			var there: bool = h.pos.distance_to(side) <= heretic_speed(h) * Config.NET_TICK
+			if (there or not _move_toward(h, side)) and dist > h.num("charge_range_px"):
 				_move_toward(h, t.sim_position)
 			if not h.walking:
 				h.facing = RigData.facing_toward(h.pos, t.sim_position)
