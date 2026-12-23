@@ -1,5 +1,5 @@
 # R89 인챈트: 원소 결정 셋과 마법진. 생성 도구 없이 손으로 찍은 글자 그림(아래)이고, 색은 북극성 팔레트(04-env/fable-stations/src/kit.py).
-# 출력: ../crystal_<원소>_f01.png, ../magic_circle_f01.png (16x16 아이콘), 04-env/fable-stations/magic_circle_f01.png (48x48, 바닥 줄 45).
+# 출력: ../crystal_<원소>_f01.png, ../dust_<원소>_f01.png(가루), ../magic_circle_f01.png (16x16 아이콘), 04-env/fable-stations/magic_circle_f01.png (48x48, 바닥 줄 45).
 # 실행: uv run -q assets/concept/05-ui/fable-icons/src/elements.py [--copy]   (--copy: 게임 폴더로 바이트 그대로)
 # /// script
 # requires-python = ">=3.12"
@@ -45,13 +45,38 @@ CRYSTAL = """
 ................
 """
 
+# 가루 주머니: 갈색 천에 묶은 끈, 벌어진 입에 원소 색 가루(a~d는 천)
+CLOTH = {"a": rgb("3f221f"), "b": rgb("734430"), "c": rgb("ae7344"), "d": rgb("d8bf96")}
+DUST = """
+................
+................
+.....kkkkkk.....
+....k234432k....
+...k23344332k...
+...kk123321kk...
+....kckkkkck....
+....kdddddbk....
+.....kkkkkk.....
+....kccbbbak....
+...kcdcbbbbak...
+..kcdccbbbbaak..
+..kcdccbbbbaak..
+..kccccbbbaaak..
+...kbbbbaaaak...
+....kkkkkkkk....
+"""
 
-def crystal(name):
+
+def dust(name):
+    return crystal(name, DUST)
+
+
+def crystal(name, art=CRYSTAL):
     im = Image.new("RGBA", (16, 16))
-    for y, row in enumerate(CRYSTAL.split()):
+    for y, row in enumerate(art.split()):
         for x, ch in enumerate(row):
             if ch != ".":
-                im.putpixel((x, y), K if ch == "k" else RAMP[name][int(ch) - 1])
+                im.putpixel((x, y), K if ch == "k" else CLOTH[ch] if ch in CLOTH else RAMP[name][int(ch) - 1])
     return im
 
 
@@ -116,18 +141,20 @@ def circle_icon():
 
 for n in RAMP:
     crystal(n).save(OUT / f"crystal_{n}_f01.png")
+    dust(n).save(OUT / f"dust_{n}_f01.png")
 circle_icon().save(OUT / "magic_circle_f01.png")
 circle().save(STATIONS / "magic_circle_f01.png")
 if "--copy" in sys.argv:
     art = REPO / "game/art"
     for n in list(RAMP):
-        shutil.copyfile(OUT / f"crystal_{n}_f01.png", art / f"fable/icons/crystal_{n}_f01.png")
-        shutil.copyfile(OUT / f"crystal_{n}_f01.png", art / f"items/item_crystal_{n}_f01.png")
+        for kind in ("crystal", "dust"):
+            shutil.copyfile(OUT / f"{kind}_{n}_f01.png", art / f"fable/icons/{kind}_{n}_f01.png")
+            shutil.copyfile(OUT / f"{kind}_{n}_f01.png", art / f"items/item_{kind}_{n}_f01.png")
     shutil.copyfile(OUT / "magic_circle_f01.png", art / "fable/icons/magic_circle_f01.png")
     shutil.copyfile(STATIONS / "magic_circle_f01.png", art / "fable/stations/magic_circle_f01.png")
     shutil.copyfile(STATIONS / "magic_circle_f01.png", art / "env/magic_circle_f01.png")
 sheet = Image.new("RGBA", (16 * 4 * 8 + 48 * 8, 48 * 8), (90, 110, 60, 255))
-for i, p in enumerate([OUT / f"crystal_{n}_f01.png" for n in RAMP] + [OUT / "magic_circle_f01.png"]):
+for i, p in enumerate([OUT / f"dust_{n}_f01.png" for n in RAMP] + [OUT / "magic_circle_f01.png"]):
     b = Image.open(p).resize((128, 128), Image.NEAREST)
     sheet.alpha_composite(b, (i * 128, 100))
 sheet.alpha_composite(Image.open(STATIONS / "magic_circle_f01.png").resize((384, 384), Image.NEAREST), (512, 0))

@@ -131,7 +131,7 @@ func _check_enchant() -> void:
 	while inv.stack_at(slot).id != SwordT1:
 		slot += 1
 	inv.stack_at(slot).durability = 33
-	check_eq(Crafting.shown_recipes(Crafting.CIRCLE, inv).size(), 2, "the rows of what he holds crystals of (seen) and gear for")
+	check_eq(_enchants(inv), 2, "the rows of what he holds crystals of (seen) and gear for")
 	var o: Crafting.Outcome = Crafting.craft(fire, "cleric", inv)
 	check(o.ok() and o.item == &"sword_t1_fire", "fire on the sword (%s)" % o.why)
 	check(inv.stack_at(slot).id == &"sword_t1_fire" and inv.stack_at(slot).durability == 33, "in its own slot, as worn as it was")
@@ -157,7 +157,12 @@ func _check_enchant() -> void:
 	Crafting.craft(fire, "paladin", two)
 	check(two.stack_at(5).id == &"sword_t1_fire" and two.stack_at(2).id == SwordT1, "of two swords the one in hand")
 	check_eq(Crafting.craft(fire, "paladin", bag({&"crystal_fire": 5})).why, Crafting.WHY_LOCKED, "no gear: nothing")
-	check(Crafting.shown_recipes(Crafting.CIRCLE, bag({&"crystal_fire": 5})).is_empty(), "and no rows")
+	check_eq(_enchants(bag({&"crystal_fire": 5})), 0, "and no rows")
+
+
+## The enchant rows the circle shows for bag `inv` (its other rows: the dusts, test_dust).
+static func _enchants(inv: Inventory) -> int:
+	return Crafting.shown_recipes(Crafting.CIRCLE, inv).filter(func(r: Crafting.Recipe) -> bool: return r.enchants()).size()
 
 
 ## In everything else the piece is its plain item.
@@ -302,7 +307,7 @@ func _check_main() -> void:
 	var station: Crafting.StationAt = Crafting.station_near(main.world.data, p.sim_position)
 	if check(station != null and station.kind == Crafting.CIRCLE, "in reach"):
 		main.open_crafting(station)
-		check_eq(main.hud.crafting.recipes.size(), 1, "its one row: the sword and fire")
+		check(main.hud.crafting.recipes.size() == 2 and main.hud.crafting.recipes[0].enchants(), "its rows: the sword and fire, then the dust")
 		main.hud.crafting.craft_requested.emit(0)
 		check_eq(p.inventory.count_of(&"sword_t1_fire"), 1, "made")
 		check(main.hud.crafting.recipes.size() >= 1, "the row stays, dimmed")

@@ -97,7 +97,7 @@ func _check_recipes() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		# M7b's rows: test_building.gd. M12a: the altar upgrade (no item out): test_altar_tier.gd.
 		if r.station != Crafting.ALCHEMY and not r.is_repair() and not _is_m7b(r) and not _is_m11b(r) and not r.is_upgrade() \
-				and not r.enchants() and r.output != &"magic_circle":  # R89: test_element
+				and not r.enchants() and r.output != &"magic_circle" and not Dust.is_dust(r.output):  # R89: test_element
 			chain.append(r)
 	check_eq(chain.size(), WANT.size(), "M7a: %d chain recipes" % WANT.size())
 	for r: Crafting.Recipe in chain:

@@ -544,7 +544,8 @@ static func tile_refusal(data: WorldData, t: Vector2i, multi: bool) -> String:
 	if not data.in_bounds(t):
 		return WHY_OUTSIDE
 	var p: int = data.get_value(WorldData.Layer.PLACEABLE, t)
-	if p == WorldData.PLACEABLE_VILLAGE or p == WorldData.PLACEABLE_VILLAGE_FLOOR or p == WorldData.PLACEABLE_VILLAGE_WATER:
+	if p == WorldData.PLACEABLE_VILLAGE or p == WorldData.PLACEABLE_VILLAGE_FLOOR or p == WorldData.PLACEABLE_VILLAGE_WATER \
+			or p == WorldData.PLACEABLE_ICE:
 		return WHY_VILLAGE
 	# M7b: an open door is still a wall (and its face tile its doorway): nothing goes on them.
 	if Walls.blocks(data, t) or Walls.is_wall(data, t) or Walls.is_face(data, t) or p != WorldData.PLACEABLE_NONE \

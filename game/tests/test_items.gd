@@ -108,7 +108,7 @@ func _check_table() -> void:
 	var m8: int = M8_MONEY.size()
 	var m11: int = M11_HIDES.size() + M11_FOOD.size() + M11B.size()
 	var m12: int = M12_RELIC.size() + R75_ORES.size() + R77_RELIC.size() + R79_SILVER.size()
-	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2)  # armor_rare and armor_t2 too
+	var r89: int = R89.size() + 3 * (M7_WEAPONS.size() + M7_ARMOR.size() + R79_WEAPONS.size() + 2) + Dust.ALL.size()  # armor_rare and armor_t2 too
 	check_eq(ids.size(), TOOLS.size() + M4_TOOLS.size() + ART.size() + PLACEABLES.size() + POTIONS.size() + SEEDS.size()
 		+ CONSUMABLES.size() + m7 + m7b + m8 + m11 + m12 + r89,
 		"item count = 6 tools (M4a: + holy_light) + 3 materials (M3a: 2 ores) + 15 gatherables + 1 placeable (M3a: the torch; M6a: + the alchemy table) + 3 potions (M6a) + 3 seeds (M5a) + holy water (M5b) + 14 (M7a) + 5 (M7b) + money (M8a) + 3 (M11a) + 3 (M11b) + the relic (M12a)")
@@ -138,8 +138,8 @@ func _check_table() -> void:
 		check(NamesKo.ITEMS.has(Element.plain(id)), "2-1a: %s has a Korean name" % id)
 		var seen: int = kinds.get(def.kind, 0)
 		kinds[def.kind] = seen + 1
-		if R89.has(id) or not Element.of(id).is_empty():
-			continue  # test_element
+		if R89.has(id) or not Element.of(id).is_empty() or Dust.is_dust(id):
+			continue  # test_element, test_dust
 		if M7_MATERIALS.has(id):
 			check_eq(def.kind, ItemDB.Kind.MATERIAL, "M7a: %s is a material" % id)
 			check_eq(def.icon_path, ItemDB.ART_DIR + M7_MATERIALS[id], "M7a: %s icon file" % id)
@@ -292,7 +292,7 @@ func _check_table() -> void:
 		kinds.get(ItemDB.Kind.PLACEABLE, 0), kinds.get(ItemDB.Kind.POTION, 0), kinds.get(ItemDB.Kind.SEED, 0),
 		kinds.get(ItemDB.Kind.CONSUMABLE, 0), kinds.get(ItemDB.Kind.ARMOR, 0), kinds.get(ItemDB.Kind.BUILD, 0),
 		kinds.get(ItemDB.Kind.MONEY, 0), kinds.get(ItemDB.Kind.FOOD, 0)],
-		[48, 15, 15, 7, 3, 3, 2, 12, 4, 1, 1],  # R89: + 30 tools and 9 armours with an element, 3 crystals, the magic circle
+		[48, 15, 15, 7, 3, 3, 5, 12, 4, 1, 1],  # R89: + 3 dusts, 30 tools and 9 armours with an element, 3 crystals, the magic circle
 		"items per kind (tool (M4a: 7, M7a: + 5 tier-1, M7b: + axe; R79: + 5 silver), material (M7a: + wood, ingots; R79: + silver), gatherable, placeable (M6a: + table, M7a: + 3 stations, chest), potion (M6a), seed (M5a), consumable (M5b, M11b: + the snare), armour (M7a, M11b: + the rare one, R79: + silver), build (M7b), money (M8a), food (M11a))")
 	# Every action with a hand tool has exactly one tool; throw has none (README). M4a: magic has the
 	# cleric's holy light.

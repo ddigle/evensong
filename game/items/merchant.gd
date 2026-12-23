@@ -137,7 +137,7 @@ static func out_of_sight(data: WorldData, c: Vector2i) -> bool:
 		return true
 	for y: int in range(c.y, c.y + CROWN_ROWS):
 		for x: int in range(c.x - CROWN_SIDE, c.x + CROWN_SIDE + 1):
-			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP]:
+			if data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) in [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_BURNT]:
 				return true
 	return false
 

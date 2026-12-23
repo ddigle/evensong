@@ -1,0 +1,286 @@
+extends "res://tests/base_test.gd"
+## R89 (docs/loop.md B): the element dusts (items/dust.gd). Ice: the stream alone, walked on, the village still there, back when its time is up but
+## never under anyone on the same ice; fire: trees alone (not a village piece, a building, a crop, a stump or the altar), nothing can be put on
+## the burnt ground, back likewise; the ore the earth dust shows; none of it saved; the same through a guest's USE at a host; what is drawn.
+
+const PM := preload("res://tests/test_prayer_main.gd")
+const SessionHostScript := preload("res://net/session_host.gd")
+
+
+func run() -> Array[String]:
+	var set_was: bool = ArtStyle.fable
+	ArtStyle.fable = true  # a world with the start village: the stream
+	_check_tables()
+	var w: GameWorld = _surface()
+	_check_ice(w)
+	_check_fire(w)
+	_check_not_saved(w)
+	_check_sense()
+	_check_session()
+	await _check_main()
+	ArtStyle.fable = set_was
+	return failures
+
+
+func _surface() -> GameWorld:
+	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
+	world.auto_generate = false
+	world.free_camera = false
+	add_node(world)
+	world.generate(Config.DEFAULT_SEED)
+	return world
+
+
+static func at(d: WorldData, c: Vector2i) -> int:
+	return d.get_value(WorldData.Layer.PLACEABLE, c)
+
+
+static func put(d: WorldData, c: Vector2i, value: int, layer: WorldData.Layer = WorldData.Layer.PLACEABLE) -> void:
+	EditLog.apply_to_data(d, EditLog.WorldEdit.new(layer, c, value))
+
+
+static func apply(w: GameWorld, edits: Array[EditLog.WorldEdit]) -> void:
+	for e: EditLog.WorldEdit in edits:
+		w.apply_edit(e)
+
+
+static func nobody() -> Array[Vector2]:
+	return []
+
+
+## A stretch of the stream two tiles wide with ground to stand on west of it: the bank tile.
+static func bank(d: WorldData) -> Vector2i:
+	for y: int in range(2, d.size.y - 2):
+		for x: int in range(2, d.size.x - 4):
+			var c: Vector2i = Vector2i(x, y)
+			if at(d, c + Vector2i(1, 0)) == WorldData.PLACEABLE_VILLAGE_WATER and at(d, c + Vector2i(2, 0)) == WorldData.PLACEABLE_VILLAGE_WATER \
+					and Movement.can_stand(d, Arena.spawn_feet(c)) and Movement.can_stand(d, Arena.spawn_feet(c + Vector2i(3, 0))):
+				return c
+	return Vector2i(-1, -1)
+
+
+## A tree with grass south of it, its neighbours otherwise free of placeables.
+static func lone_tree(d: WorldData) -> Vector2i:
+	for c: Vector2i in Forest.tree_cells(d):
+		var free: bool = Rect2i(3, 3, d.size.x - 6, d.size.y - 6).has_point(c)
+		for y: int in range(c.y - 1, c.y + 3):
+			for x: int in range(c.x - 1, c.x + 2):
+				free = free and (Vector2i(x, y) == c or (at(d, Vector2i(x, y)) == 0 and d.terrain_at(Vector2i(x, y)) == Terrain.GRASS
+					and d.get_value(WorldData.Layer.VEGETATION, Vector2i(x, y)) == 0))
+		if free:
+			return c
+	return Vector2i(-1, -1)
+
+
+func _check_tables() -> void:
+	check_eq(ItemDB.ids().slice(ItemDB.count() - 3), Dust.ALL, "the last items")
+	check(ItemDB.count() + 1 < NetProtocol.CARRYING_FLAG, "and room left in the 7 bits (%d)" % ItemDB.count())
+	for id: StringName in Dust.ALL:
+		var r: Crafting.Recipe = Crafting.recipe(id)
+		check(r != null and r.station == Crafting.CIRCLE and r.allows("cleric") and r.out_count == 2, "%s: anyone's at the circle" % id)
+		var d: ItemDB.ItemDef = ItemDB.get_def(id)
+		check(d.kind == ItemDB.Kind.CONSUMABLE and d.stack_max == Config.STACK_DUST and d.action == -1 and ItemIcons.texture_for(id) != null, "%s: a consumable" % id)
+		check(NamesKo.ITEMS.has(id) and not NamesKo.item_does(id).contains("{"), "%s: %s" % [id, NamesKo.item_does(id)])
+
+
+func _check_ice(w: GameWorld) -> void:
+	var d: WorldData = w.data
+	var before: String = d.content_hash()
+	var b: Vector2i = bank(d)
+	if not check(b.x > 0, "a bank of the stream"):
+		return
+	var feet: Vector2 = Arena.spawn_feet(b)
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.ICE, 3)
+	var dust: Dust = Dust.new(d)
+	check_eq(Dust.refusal(d, feet, Dust.ICE, b + Vector2i(2, 0)), WorldItems.WHY_REACH, "two tiles off: too far")
+	check_eq(Dust.refusal(d, feet, Dust.FIRE, b + Vector2i(1, 0)), Dust.WHY_NO_TREE, "water does not burn")
+	var r: Dust.Result = dust.use(feet, inv, 0, Dust.ICE, b + Vector2i(1, 0))
+	check(r.ok() and inv.count_of(Dust.ICE) == 2 and r.cells.size() >= 6, "frozen across for one dust: %d tiles" % r.cells.size())
+	apply(w, r.edits)
+	var row: bool = true
+	for x: int in range(0, 4):
+		row = row and Movement.can_stand(d, Arena.spawn_feet(b + Vector2i(x, 0)))
+	check(row, "a person walks from bank to bank")
+	check(Village.present(d), "the village is still the village")
+	var anchor: Vector2i = Village.origin_for(d.size) + Village.layout().anchor
+	var anchor_was: int = at(d, anchor)
+	put(d, anchor, WorldData.PLACEABLE_ICE)
+	check(Village.present(d), "with its own mark frozen too")
+	put(d, anchor, anchor_was)
+	check_eq(WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_TORCH, b + Vector2i(1, 0)).is_empty(), false, "nothing is put down on it")
+	check(w.fixtures.verify()["mismatches"] == 0 and w.dust_view.plates.size() == r.cells.size(), "drawn, a plate a tile")
+	# Someone on the far tile of the ice when the time is up: none of the patch goes.
+	var on_ice: Array[Vector2] = [Arena.spawn_feet(b + Vector2i(2, 0))]
+	var gone: int = 0
+	for i: int in Config.ICE_TICKS + 5:
+		gone += dust.step(func() -> Array[Vector2]: return on_ice).size()
+	check_eq(gone, 0, "nobody is left in the water")
+	on_ice[0] = feet + Vector2(9, 0)  # a foot still over the edge
+	check_eq(dust.step(func() -> Array[Vector2]: return on_ice).size(), 0, "nor half on it")
+	var back: Array[EditLog.WorldEdit] = dust.step(nobody)
+	apply(w, back)
+	check(back.size() == r.cells.size() and dust.left.is_empty() and d.content_hash() == before, "off it: the stream as it was")
+	check(w.dust_view.plates.is_empty(), "and nothing drawn")
+	# Again before it is up: its time starts over.
+	apply(w, dust.use(feet, inv, 0, Dust.ICE, b + Vector2i(1, 0)).edits)
+	for i: int in Config.ICE_TICKS - 1:
+		dust.step(nobody)
+	check(dust.use(feet, inv, 0, Dust.ICE, b + Vector2i(1, 0)).ok(), "a second dust on the ice")
+	check(dust.step(nobody).is_empty() and dust.left[b + Vector2i(1, 0)] == Config.ICE_TICKS - 1, "starts it over")
+	check_eq(dust.use(feet, inv, 0, Dust.ICE, b + Vector2i(1, 0)).why, Dust.WHY_GONE, "none left in the bag")
+	var taken_over: Dust = Dust.new(d)
+	check_eq(taken_over.left.size(), r.cells.size(), "a world taken over with ice on it: it is timed again")
+	for i: int in Config.ICE_TICKS:
+		apply(w, taken_over.step(nobody))
+	check_eq(d.content_hash(), before, "and goes")
+
+
+func _check_fire(w: GameWorld) -> void:
+	var d: WorldData = w.data
+	var t: Vector2i = lone_tree(d)
+	if not check(t.x > 0, "a tree in the open"):
+		return
+	# Round it: a wall, a door, a stump, a crop on soil, a village piece, a piece of the altar's kind, a lantern.
+	put(d, t + Vector2i(-1, -1), Walls.pack(Walls.KIND_STONE, 0), WorldData.Layer.WALL)
+	put(d, t + Vector2i(1, -1), Walls.pack(Walls.KIND_DOOR, 0), WorldData.Layer.WALL)
+	put(d, t + Vector2i(0, -1), WorldData.PLACEABLE_STUMP)
+	put(d, t + Vector2i(-1, 0), WorldData.PLACEABLE_VILLAGE)
+	put(d, t + Vector2i(1, 0), WorldData.PLACEABLE_LANTERN)
+	put(d, t + Vector2i(1, 1), WorldData.PLACEABLE_WORKBENCH)
+	d.set_value(WorldData.Layer.VEGETATION, t + Vector2i(-1, 1), Farming.Field.new(Farming.KIND_HEALING, 1, false, false).value())
+	var kept: String = d.content_hash()
+	var feet: Vector2 = Arena.spawn_feet(t + Vector2i(0, 1))
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.FIRE, 1)
+	var dust: Dust = Dust.new(d)
+	var r: Dust.Result = dust.use(feet, inv, 0, Dust.FIRE, t)
+	check(r.ok() and r.cells == ([t] as Array[Vector2i]) and r.edits.size() == 1, "the tree alone burns: %s" % [r.cells])
+	apply(w, r.edits)
+	check(at(d, t) == WorldData.PLACEABLE_BURNT and Movement.can_stand(d, Arena.spawn_feet(t)), "and one walks through")
+	check_eq(inv.count_of(&"log"), 0, "no logs: they are the axe's")
+	check(not WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_TORCH, t).is_empty(), "nothing is put down where a tree comes back")
+	inv.add(&"stone_wall", 1)
+	check(not Building.build(d, feet, inv, 0, t, [] as Array[Vector2]).ok() and not Farm.new(d).till(feet, t).ok(), "nor built, nor tilled")
+	check_eq(Forest.chop_refusal(d, feet, Forest.AXE, t), Forest.WHY_NO_TREE, "nor chopped")
+	var there: Array[Vector2] = [Arena.spawn_feet(t)]
+	for i: int in Config.BURNT_TICKS + 2:
+		apply(w, dust.step(func() -> Array[Vector2]: return there))
+	check_eq(at(d, t), WorldData.PLACEABLE_BURNT, "someone stands there: the tree waits")
+	apply(w, dust.step(nobody))
+	check_eq(d.content_hash(), kept, "then all is as it was")
+	inv.add(Dust.FIRE, 1)
+	check_eq(Dust.refusal(d, Arena.spawn_feet(Vector2i(62, 52)), Dust.FIRE, Vector2i(62, 51)), Dust.WHY_NO_TREE, "the village has nothing to burn")
+
+
+func _check_not_saved(w: GameWorld) -> void:
+	var d: WorldData = w.data
+	var clean: String = d.content_hash()
+	var b: Vector2i = bank(d)
+	var t: Vector2i = Forest.tree_cells(d)[0]
+	put(d, b + Vector2i(1, 0), WorldData.PLACEABLE_ICE)
+	put(d, t, WorldData.PLACEABLE_BURNT)
+	var saved: WorldSave.Saved = WorldSave.Saved.new()
+	saved.world_seed = d.world_seed
+	check_eq(WorldSave._read_map(WorldSave._map_bytes(d, Rect2i()), Config.MAP_SURFACE, saved), "", "the file's map reads")
+	check(saved.maps[Config.MAP_SURFACE].content_hash() == clean and saved.hashes[Config.MAP_SURFACE] == clean, "and holds the stream and the tree")
+	check(at(d, t) == WorldData.PLACEABLE_BURNT, "the game's own world goes on as it is")
+	var opened: WorldData = saved.maps[Config.MAP_SURFACE]
+	for c: Vector2i in [b + Vector2i(1, 0), t] as Array[Vector2i]:
+		var to: Vector2 = Dust.beside(opened, Arena.spawn_feet(c))
+		check(Movement.can_stand(opened, to) and to.distance_to(Arena.spawn_feet(c)) < 4 * Config.TILE, "who stood on %s starts beside it" % c)
+	check_eq(Dust.beside(opened, Arena.spawn_feet(b)), Arena.spawn_feet(b), "others where they were")
+	check_eq(Dust.thawed(opened), opened, "nothing changed: no copy")
+	var sent: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
+	check(sent != null and at(sent, t) == WorldData.PLACEABLE_BURNT, "a guest who joins is sent it as it is")
+	put(d, b + Vector2i(1, 0), WorldData.PLACEABLE_VILLAGE_WATER)
+	put(d, t, WorldData.PLACEABLE_TREE)
+
+
+func _check_sense() -> void:
+	var d: WorldData = DungeonGen.generate(1)
+	d.map_id = Config.MAP_DUNGEON
+	var ore: Vector2i = Vector2i(-1, -1)
+	for i: int in d.size.x * d.size.y:
+		var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+		if ore.x < 0 and Walls.ore_at(d, c) != Walls.ORE_NONE and Walls.is_wall(d, c):
+			ore = c
+	var feet: Vector2 = Arena.spawn_feet(ore + Vector2i(3, 0))
+	var near: Array[Vector2i] = Dust.ores_near(d, feet)
+	check(near.has(ore) and near.all(func(c: Vector2i) -> bool: return (c - ore - Vector2i(3, 0)).length() <= Config.SENSE_RADIUS_TILES), "the ore round him: %d" % near.size())
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.EARTH, 1)
+	var hash: String = d.content_hash()
+	check(Dust.new(d).use(feet, inv, 0, Dust.EARTH, ore).ok() and inv.count_of(Dust.EARTH) == 0 and d.content_hash() == hash, "one used, the world untouched")
+	d.map_id = Config.MAP_SURFACE
+	check_eq(Dust.refusal(d, feet, Dust.EARTH, ore), Dust.WHY_NO_ORE_HERE, "on the surface: kept")
+
+
+func _check_session() -> void:
+	var world: GameWorld = _surface()
+	var s: NetSession = NetSession.new()
+	add_node(s)
+	s.world = world
+	s.options = CliOptions.new()
+	s.role = NetSession.Role.HOST
+	var host: SessionHost = SessionHostScript.new(s)
+	s.host = host
+	host.forest_of(Config.MAP_SURFACE)
+	var b: Vector2i = bank(world.data)
+	var m: NetMember = s.add_member(2, 7, "archer", Arena.spawn_feet(b), RigData.Dir.EAST)
+	m.gate = InputGate.new()
+	m.player.inventory.clear()
+	m.player.inventory.add(Dust.ICE, 1)
+	m.player.inventory.select(0)
+	var log_before: int = s.log_for(Config.MAP_SURFACE).size()
+	for i: int in Purify.impact_tick() + 3:
+		m.refill_ops()
+		var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(i + 1, Vector2i.ZERO)
+		f.map = Config.MAP_SURFACE
+		if i == 0:
+			f.op = NetProtocol.Op.USE
+			f.slot = 0
+			f.cell = b + Vector2i(1, 0)
+		m.player.begin_tick()
+		host.run_frame(m, f)
+	var ice: int = world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE)
+	check(ice >= 6 and m.player.inventory.count_of(Dust.ICE) == 0, "a guest's dust freezes the host's stream (%d, %s)" % [ice, m.ops_refused])
+	check_eq(s.log_for(Config.MAP_SURFACE).size() - log_before, ice, "each tile an edit everyone gets")
+	m.player.teleport(Arena.spawn_feet(b + Vector2i(2, 0)))
+	for i: int in Config.ICE_TICKS + 2:
+		host._step_dusts()
+	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), ice, "the guest on it: it holds")
+	m.player.teleport(Arena.spawn_feet(b))
+	host._step_dusts()
+	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), 0, "off it: gone, for everyone")
+
+
+func _check_main() -> void:
+	var main: Main = add_node((load("res://scenes/main.tscn") as PackedScene).instantiate()) as Main
+	await await_frames(2)
+	main.arenas[Config.MAP_SURFACE].spawning = false
+	var b: Vector2i = bank(main.world.data)
+	var p: Player = PM.place(main, "cleric", b)
+	p.inventory.clear()
+	p.inventory.add(Dust.ICE, 1)
+	p.inventory.add(Dust.EARTH, 1)
+	p.inventory.select(0)
+	p.purify_on = true
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, Vector2((b + Vector2i(1, 0)) * Config.TILE) + Vector2(8, 8), true, true, true, 1.0 / 60.0)
+	for i: int in Purify.impact_tick() + 3:
+		p.begin_tick()
+		p.tick_controls(Vector2i.ZERO, Vector2((b + Vector2i(1, 0)) * Config.TILE) + Vector2(8, 8), true, false, false, 1.0 / 60.0)
+		PM.step_main(main, 1)
+	check(main.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE) >= 6 and p.inventory.count_of(Dust.ICE) == 0, "a click freezes the stream")
+	var img: Image = DustView.ice_image(main.world.data, b + Vector2i(1, 0), main.world.village.wet_at, Village.origin_for(main.world.data.size))
+	var drawn: int = 0
+	for i: int in img.get_width() * img.get_height():
+		drawn += 1 if img.get_pixel(i % img.get_width(), i / img.get_width()).a > 0.0 else 0
+	check(drawn > 100 and drawn < img.get_width() * img.get_height(), "the plate lies on the water, not the bank: %d px" % drawn)
+	if check(main.travel(Config.MAP_DUNGEON), "down"):
+		main.sense_ore()
+		check(main.current_world().dust_view.sense_left > 0, "the ore shows")
+		check_eq(main.current_world().dust_view.sensed, Dust.ores_near(main.player.data, main.player.sim_position), "what is near")
+	main.get_parent().remove_child(main)
+	main.free()
