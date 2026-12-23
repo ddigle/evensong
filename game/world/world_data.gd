@@ -427,7 +427,7 @@ static func placeable_blocks(p: int) -> bool:
 
 
 ## The footprint (cells) of the placeable covering tile `c`: the rectangle of equal values that
-## contains it (an empty rect when `c` has none). Placeables of one kind never touch each other.
+## contains it (an empty rect when `c` has none). Placeables of one kind never touch each other, but for torches (one tile each).
 func footprint_at(c: Vector2i) -> Rect2i:
 	var p: int = get_value(Layer.PLACEABLE, c)
 	if p == PLACEABLE_NONE:

@@ -4,7 +4,7 @@ extends RefCounted
 ##   <root>/worlds/<name>.evw         a world (core/world_save.gd), the host's (offline = hosting alone)
 ##   <root>/characters/<name>.json    a character (core/character_save.gd), each player's own, several per device
 ## next to each: <file>.bak (the save before the last one) and, only while a save is being written or after a crash in the middle
-## of one, <file>.tmp; and then also <root>/<files>.saving (the note, below).
+## of one, <file>.tmp; and then also <root>/<files>.saving (the note, below; a long file's name is its md5 there, _note_part).
 ##
 ## The root has no default here (a test cannot fall through to the human's folder): Main gives `--save-dir=<dir>` or
 ## Config.SAVE_DIR_DEFAULT ("user://saves": with the project's custom user dir, %APPDATA%\Evensong\saves on Windows, README "M13a").

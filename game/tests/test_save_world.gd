@@ -604,6 +604,24 @@ func _check_pair() -> void:
 		check_eq(store.finish([by]), "", "found by %s's name" % by.get_extension())
 		check(_read(long_w) == new_w and _read(long_c) == new_c, "and put in place")
 		check_eq(store.write_together([SaveStore.part(long_w, old_w), SaveStore.part(long_c, old_c)]), "", "and saved over again")
+	# The build before wrote every note under the full names (one long name still fits): such a note is found too.
+	var mid_w: String = store.world_path("가".repeat(17))
+	check_eq(store.write_together([SaveStore.part(mid_w, old_w), SaveStore.part(c, old_c)]), "", "a world with 17 syllables")
+	_drop(mid_w + ".bak")
+	_write((mid_w + ".bak").path_join("x"), old_c)
+	check_eq(store.write_together([SaveStore.part(mid_w, new_w), SaveStore.part(c, new_c)]), "", "one of its files held")
+	for file: String in DirAccess.get_files_at(store.root):
+		if file.ends_with(".saving"):
+			DirAccess.rename_absolute(store.root.path_join(file), store.root.path_join("%s+%s.saving" % [mid_w.get_file(), c.get_file()]))
+	_remove_dir(mid_w + ".bak")
+	check(store.finish([mid_w]) == "" and _read(mid_w) == new_w and _read(c) == new_c, "found by the full name")
+	# A chest that went without its contents (a torch beside it taken back, before 12-24): the world opens, only those contents are gone.
+	for x: int in Config.CHEST_FOOTPRINT.x:
+		surface.set_value(WorldData.Layer.PLACEABLE, at + Vector2i(x, 0), WorldData.PLACEABLE_NONE)
+	_write(w, rig.capture())
+	var bare: WorldSave.Saved = WorldSave.load_from(w)
+	if check(bare.ok(), "a world whose chest went without its contents opens (%s)" % bare.error):
+		check(bare.maps[Config.MAP_SURFACE].held_chests().is_empty() and " ".join(bare.fitted).contains("chests no longer stand"), "and says so (%s)" % " ".join(bare.fitted))
 
 
 static func _drop(path: String) -> void:
