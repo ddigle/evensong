@@ -457,11 +457,12 @@ static func write_times(path: String, times: Dictionary[String, int], keep: Pack
 
 
 ## Ends `pid` and every process it started, and theirs (taskkill /T on Windows; elsewhere the tree `ps` shows,
-## the parent first so that it starts no more).
+## `pid` stopped before `ps` looks, so that it starts nothing in between, and ended first).
 static func kill_tree(pid: int) -> void:
 	if OS.get_name() == "Windows":
 		OS.execute("taskkill", ["/F", "/T", "/PID", str(pid)])
 		return
+	OS.execute("kill", ["-STOP", str(pid)])
 	var tree_pids: PackedInt64Array = descendants(pid)
 	OS.kill(pid)
 	for child: int in tree_pids:

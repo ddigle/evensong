@@ -68,10 +68,15 @@ func _hear_travel() -> void:
 	_alive = alive
 
 
-## The surface's clock (alone; a session has none yet).
+## The surface's clock, this machine's (2-4a: a session has one too). A guest that has not heard the host's hour yet knows none, and the first
+## one it hears is only noted (R84: a late joiner is told no past sounds).
 func _hear_day() -> void:
+	var net: NetSession = main.net
+	if net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		_day_phase = -1
+		return
 	var now: int = main.day_clock.phase()
-	if _day_phase >= 0 and now != _day_phase and not main.day_clock.pinned and main.net.role == NetSession.Role.OFFLINE:
+	if _day_phase >= 0 and now != _day_phase and not main.day_clock.pinned:
 		if now == DayClock.Phase.NIGHT:
 			Sfx.ui(&"nightfall")
 		elif now == DayClock.Phase.DAWN:

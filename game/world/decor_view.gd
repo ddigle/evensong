@@ -70,12 +70,13 @@ func setup(p_data: WorldData) -> void:
 	sprites.clear()
 	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
 		return
+	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
 	for y: int in data.size.y:
 		for x: int in data.size.x:
-			if data.map_id == Config.MAP_DUNGEON:
-				_update_cave(Vector2i(x, y))
-			else:
+			if data.map_id != Config.MAP_DUNGEON:
 				update_cell(Vector2i(x, y))
+			elif spots[y * data.size.x + x] != 0:
+				_update_cave(Vector2i(x, y))
 
 
 ## The decor picture tile `c` shows (an index into PATHS), or -1.

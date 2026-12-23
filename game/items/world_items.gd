@@ -627,12 +627,13 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 			if not data.in_bounds(Vector2i(x, y)):
 				return WHY_OUTSIDE
 	if value == WorldData.PLACEABLE_CHEST and Config.CHEST_ONLY_IN_LIGHT and not Storage.place_ok(data, rect):
-		return Storage.WHY_LIGHT  # M7a: the shared storage stands in the altar's light or the start village
+		return Storage.place_refusal(data, rect)  # M7a: the shared storage stands in the altar's light or the start village
 	for y1: int in range(rect.position.y, rect.end.y):
 		for x1: int in range(rect.position.x, rect.end.x):
 			var tile_why: String = tile_refusal(data, Vector2i(x1, y1), rect.size != Vector2i.ONE)
 			if not tile_why.is_empty():
-				return tile_why
+				# A chest told to go outside the village would only be refused there: its place is the grass in between.
+				return Storage.WHY_PAVED if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
 	if WorldData.placeable_blocks(value):
 		var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
 		var all: Array[Vector2] = bodies.duplicate()
