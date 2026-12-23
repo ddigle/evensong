@@ -1653,7 +1653,12 @@ func _move_toward(to: Vector2, speed: float) -> bool:
 		b.walking = true
 		b.facing = Movement.facing_for(t, b.facing)
 		return true
-	return false
+	var clear: Vector2 = Movement.off_corner(data, b.pos, to, dz)
+	if clear == b.pos or not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, arena().safe, clear):
+		return false
+	b.pos = clear
+	b.walking = true
+	return true
 
 
 # --- the fire --------------------------------------------------------------------------------------------------------------

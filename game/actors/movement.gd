@@ -132,6 +132,14 @@ static func can_stand(data: WorldData, pos: Vector2) -> bool:
 	return true
 
 
+## Where a walker at `pos` whose way to `to` is blocked stands once the axis it is within `dead` of is made good (that axis is not walked along):
+## within half a pixel of the line of someone hugging a wall it hung on the corner before him. `pos` itself: nothing to make good, or no room.
+static func off_corner(data: WorldData, pos: Vector2, to: Vector2, dead: float) -> Vector2:
+	var d: Vector2 = to - pos
+	var next: Vector2 = pos + Vector2(d.x if absf(d.x) < dead else 0.0, d.y if absf(d.y) < dead else 0.0)
+	return next if next != pos and can_stand(data, next) else pos
+
+
 ## One movement step: new feet position after `delta` seconds of `input` at `speed` px/s (walking;
 ## M4a: a dash and a heretic use the same collision at their own speed).
 static func step(data: WorldData, pos: Vector2, input: Vector2i, delta: float, speed: float = Config.WALK_SPEED) -> Vector2:

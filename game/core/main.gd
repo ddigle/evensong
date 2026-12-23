@@ -2316,6 +2316,7 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_loaded_bag()
+	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:

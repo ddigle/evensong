@@ -630,12 +630,13 @@ static func _detour_ring(data: WorldData, cells: Array[Vector2i], open_tiles: Ar
 ## M7-fix: deepest first, the step that goes farthest from `start` first (on open ground about the reach in steps; M7b's
 ## breadth-first walk stepped on every tile within the reach first). `seen` gets the tiles walked (all of the region when
 ## the answer is false). For seals(): `radius` instead of the reach (-1 = the reach), and true as soon as the walk steps
-## onto a tile of `meet` (tiles known to lead that far).
+## onto a tile of `meet` (tiles known to lead that far). `doors_shut`: for whom a closed door is a wall (heretics, animals: Config.DOOR_ANYONE).
 static func reaches(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool],
-		seen: Dictionary[Vector2i, bool] = {}, radius: int = -1, meet: Dictionary[Vector2i, bool] = {}) -> bool:
+		seen: Dictionary[Vector2i, bool] = {}, radius: int = -1, meet: Dictionary[Vector2i, bool] = {},
+		doors_shut: bool = false) -> bool:
 	var r: int = radius if radius >= 0 else Config.BUILD_SEAL_REACH_TILES
 	seen.clear()
-	if not _passable(data, start, extra):
+	if not _passable(data, start, extra, doors_shut):
 		return false
 	if meet.has(start):
 		return true
@@ -648,7 +649,7 @@ static func reaches(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i
 		_steps_outward(c - start, order)
 		for d: Vector2i in order:
 			var n: Vector2i = c + d
-			if seen.has(n) or not _passable(data, n, extra):
+			if seen.has(n) or not _passable(data, n, extra, doors_shut):
 				continue
 			if _cheb(n, start) >= r or meet.has(n):
 				return true
@@ -675,9 +676,9 @@ static func _steps_outward(off: Vector2i, out: Array[Vector2i]) -> void:
 	out[0] = -out[3]
 
 
-static func _passable(data: WorldData, c: Vector2i, extra: Dictionary[Vector2i, bool]) -> bool:
+static func _passable(data: WorldData, c: Vector2i, extra: Dictionary[Vector2i, bool], doors_shut: bool = false) -> bool:
 	if not data.in_bounds(c) or extra.has(c):
 		return false
-	if Walls.is_door(data, c) or (not Walls.is_wall(data, c) and Walls.is_door(data, c + UP)):
+	if not doors_shut and (Walls.is_door(data, c) or not Walls.is_wall(data, c) and Walls.is_door(data, c + UP)):
 		return true
 	return not Movement.is_blocked(data, c)
