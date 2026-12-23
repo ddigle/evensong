@@ -443,6 +443,7 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	for slot: int in s.members:
 		if s.members[slot] != s.local:
 			NetSession.move_player_node(s.members[slot], w)
+			s.members[slot].player.data = data  # theirs too: who is on this map with me is an ally to pick, his light and his steps are the map's
 	prediction.switch_map(data, e.map, e.state)
 	_show_predicted(false)
 	_show_others()
@@ -625,11 +626,14 @@ func on_edit(payload: PackedByteArray) -> void:
 	var purifies: bool = corrupted and edit.value == 0
 	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
 		and edit.value != 0 and not corrupted
+	var altar: Rect2i = w.data.altar_rect
 	if w.cave != null:
 		w.cave.batch_frame()  # loop 12-23: a miner's strike is up to nine walls, one message each
 	if w.apply_edit(edit):
 		log.skip()  # audit 12-11 #64: counted, not kept
 		s.note_edit(edit, map)
+		if w.data.altar_rect != altar and combat != null and combat.arena != null and combat.arena.data == w.data:
+			combat.arena.safe = SafeZone.for_world(w.data)  # lifted or put down: the bolts and charges drawn here stop at its light now
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
 			crept_tiles += 1

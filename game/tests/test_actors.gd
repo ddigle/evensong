@@ -357,12 +357,17 @@ func _check_hand_light(c: Character) -> void:
 	far.setup(_open_world(), "cleric", Vector2(200, 200))
 	far.held_from_state = true
 	add_node(far)
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
 	for held: StringName in [&"potion_healing", &"holy_light"]:
+		sfx.played.clear()
 		far.state_held = held
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 1)
 		far.state_held = &"" if held == &"potion_healing" else held
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, 20)
 		check_eq(far.character.hand_light.visible, held == &"holy_light", "hand light on another machine: %s in hand" % held)
+		far.show_state(far.sim_position, RigData.Dir.SOUTH, false, false, RigData.Anim.MAGIC, PlayerSim.action_ticks(RigData.Anim.MAGIC) - 1)
+		check_eq(sfx.played.keys(), [&"drink" if held == &"potion_healing" else &"magic"] as Array[StringName], "and its sound")
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false)
 	c.show_action(RigData.Anim.THROW, 3)
 	check(not c.hand_light.visible, "hand light: the magic action only")

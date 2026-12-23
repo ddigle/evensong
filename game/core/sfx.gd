@@ -201,8 +201,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		play(ev, Vector2(e.drop.pos) if e.drop != null else SfxEars.centre(e.cell))
 
 
-## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; the item of another
-## machine's player is not known: &""). `bites`: the pickaxe or the axe meets a wall or a tree.
+## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; of another
+## machine's player only what the hand holds is known: a drink, no skill). `bites`: the pickaxe or the axe meets a wall or a tree.
 static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
 	if item in HEARD_WHERE_THEY_LAND:
 		return &""
