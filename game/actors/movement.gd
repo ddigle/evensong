@@ -140,6 +140,33 @@ static func off_corner(data: WorldData, pos: Vector2, to: Vector2, dead: float) 
 	return next if next != pos and can_stand(data, next) else pos
 
 
+## The way a walker at `pos` takes instead of `dir` (its way to `to`, 8 ways) when that step (to `next`) brings it no nearer along the longer
+## axis: that axis alone if it is free; hung on the jamb of a door, a corner or a tree by less than half its width, the side way to the nearest
+## place it is free from. ZERO: `dir` it is (it got on, or it stands before a real wall). Loop 12-24: sight is a line, the body 10 px wide: a
+## foe that saw someone through a door, not in the middle of it, stood at the jamb for good.
+static func past_corner(data: WorldData, pos: Vector2, to: Vector2, dir: Vector2i, next: Vector2) -> Vector2i:
+	var d: Vector2 = to - pos
+	var main: int = 0 if absf(d.x) > absf(d.y) else 1
+	if dir[main] == 0 or next[main] != pos[main]:
+		return Vector2i.ZERO
+	var ahead: Vector2i = Vector2i.ZERO
+	ahead[main] = dir[main]
+	if can_stand(data, pos + Vector2(ahead)):
+		return ahead
+	var side: Vector2i = Vector2i.ZERO
+	side[1 - main] = dir[1 - main] if dir[1 - main] != 0 else 1
+	var near: bool = true
+	var far: bool = true
+	for px: int in range(1, ceili(Config.FEET_HALF_WIDTH) + 1):
+		near = near and can_stand(data, pos + Vector2(side * px))
+		if near and can_stand(data, pos + Vector2(side * px + ahead)):
+			return side
+		far = far and can_stand(data, pos - Vector2(side * px))
+		if far and can_stand(data, pos + Vector2(ahead - side * px)):
+			return -side
+	return Vector2i.ZERO
+
+
 ## One movement step: new feet position after `delta` seconds of `input` at `speed` px/s (walking;
 ## M4a: a dash and a heretic use the same collision at their own speed).
 static func step(data: WorldData, pos: Vector2, input: Vector2i, delta: float, speed: float = Config.WALK_SPEED) -> Vector2:
