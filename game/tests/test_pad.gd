@@ -202,11 +202,16 @@ func _check_main() -> void:
 	for way: Array in [[RigData.Dir.EAST, Vector2i(1, 0)], [RigData.Dir.WEST, Vector2i(-1, 0)], [RigData.Dir.NORTH, Vector2i(0, -1)], [RigData.Dir.SOUTH, Vector2i(0, 1)]]:
 		p.facing = way[0]
 		var ahead: Vector2i = way[1]
-		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + ahead, "armed, at rest: the tile ahead (%s)" % ahead)
+		p.make_frame(Vector2i.ZERO, p.mouse_world(), false, false, false)
+		check_eq(p.aim_cell, Aim.feet_cell(p.sim_position) + ahead, "armed, at rest: the tile ahead (%s)" % ahead)
+		# A skill placed on the point (the smallest circle: the cleric's burst, 24 px) takes in whoever stands beside him that way.
+		for off: float in [16.0, 22.0]:
+			check(p.mouse_world().distance_to(p.sim_position + Vector2(ahead) * off) <= 24.0, "and one %d px off is in a placed skill's circle (%s)" % [off, ahead])
 	for i: int in 8:
 		var to: Vector2i = Aim.SECTOR_OFFSETS[i]
 		stick(true, Vector2(to).normalized() * (Pad.STICK_DEAD + 0.02))
-		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + to, "armed, barely out: the tile that way (%s)" % to)
+		p.make_frame(Vector2i.ZERO, p.mouse_world(), true, false, false)
+		check_eq(p.aim_cell, Aim.feet_cell(p.sim_position) + to, "armed, barely out: the tile that way (%s)" % to)
 		check_eq(Aim.sector(p.mouse_world() - Combat.aim_origin(p.sim_position)), i, "and the blow (%s)" % to)
 	stick(true, Vector2(1.0, 0.0))
 	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")
@@ -419,6 +424,19 @@ func _check_settings_panel() -> void:
 	s.apply()
 	stick(false, Vector2(0.7, 0.7))
 	mouse()
+	# loop 12-24: with the keyboard and mouse the texts name use_item's own key; a panel's click stays a click.
+	var j: InputEventKey = InputEventKey.new()
+	j.physical_keycode = KEY_J
+	s.bind(&"use_item", j)
+	s.apply()
+	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅에 J 키로 놓기", "use on J: the texts say so")
+	check_eq(Pad.words("갑옷을 손에 들고 클릭하면 입습니다."), "갑옷을 손에 들고 J 키로 입습니다.", "the armour's too")
+	check_eq(Pad.words("입고 있습니다 · 클릭하면 벗습니다"), "입고 있습니다 · 클릭하면 벗습니다", "a panel's click is the mouse's still")
+	for line2: String in [NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE_BENCH_OPEN, NamesKo.NEXT_PLACE, NamesKo.NEXT_PLACE_OPEN]:
+		check(Pad.words(line2).contains("J 키로"), "%s names the key" % line2)
+	GameSettings.new().apply()
+	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅을 클릭해 놓기", "back on the left button")
+	s.apply()
 	axis(JOY_AXIS_LEFT_X, 0.72)
 	check_eq(Pad.move_dir(), Vector2i(1, 1), "back on the stick: still diagonal")
 	stick(false, Vector2.ZERO)

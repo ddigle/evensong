@@ -41,10 +41,7 @@ const RELEASE: float = 0.3
 ## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
-const AIM_NEAR_PX: float = 32.0
-## PROVISIONAL: the least with the weapon in hand. The blow is measured from Combat.aim_origin (14 px over the feet) and the tile he works on from
-## the feet: this far out both read the same of the 8 ways.
-const AIM_ARMED_PX: float = 56.0
+const AIM_NEAR_PX: float = 20.0  # with his weapon in hand it counts from 14 px over the feet: a skill placed up there still takes in one close by
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
 const MOUSE_PX: float = 3.0
 ## IMPL: the most texts `words` keeps.
@@ -120,6 +117,7 @@ func _notification(what: int) -> void:
 func _on_connection(id: int, connected: bool) -> void:
 	if id == device and not connected:
 		_let_go()
+		_heard = [Vector2.ZERO, Vector2.ZERO]
 		_use(false)
 
 
@@ -143,11 +141,19 @@ static func dir8(v: Vector2) -> Vector2i:
 ## Where player `p` points with the controller, in world px: from his feet, or with his weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way.
 static func aim_point(p: Player) -> Vector2:
+	return _aim_from(p) + (_aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX)
+
+
+static func _aim_from(p: Player) -> Vector2:
 	var held: ItemStack = p.inventory.selected_stack()
 	var armed: bool = held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
-	var from: Vector2 = Combat.aim_origin(p.sim_position) if armed else p.sim_position
-	var out: Vector2 = _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX
-	return from + (out.normalized() * maxf(out.length(), AIM_ARMED_PX) if armed else out)
+	return Combat.aim_origin(p.sim_position) if armed else p.sim_position
+
+
+## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
+## it is measured, so the tile is the stick's way too (14 px over the feet, a near point straight ahead would read as a diagonal).
+static func way_to(p: Player, mouse: Vector2) -> Vector2:
+	return mouse - (_aim_from(p) if on and p.test_aim == null and mouse == aim_point(p) else p.sim_position)
 
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
@@ -209,11 +215,23 @@ const WORDS: Array[Array] = [
 	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1}로"], ["{f} 키로", "{f}로"],
 ]
 static var _said: Dictionary[String, String] = {}
+## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
+## stay the mouse's). {by}: "J 키로", "우클릭으로".
+const USE_WORDS: Array[Array] = [
+	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
+]
+static var _use_by: String = ""
 
 
-## `text` as it reads now: WORDS while the controller is in hand, else itself.
+## `text` as it reads now: WORDS while the controller is in hand, else USE_WORDS when use_item has another key, else itself.
 static func words(text: String) -> String:
-	if not on or text.is_empty():
+	if text.is_empty() or not on and _use_by.is_empty():
+		return text
+	if not on:
+		for row: Array in USE_WORDS if text.contains("클릭") else []:
+			var was: String = row[0]
+			var now: String = row[1]
+			text = text.replace(was, now.format({"by": _use_by}))
 		return text
 	if _said.has(text):
 		return _said[text]
@@ -260,8 +278,15 @@ static func _show_pointer() -> void:
 
 
 ## New buttons (GameSettings.apply): the texts name them from now on.
-static func bind(p_binds: Dictionary[StringName, String]) -> void:
+## `use`: use_item's key or mouse button (null: the left button).
+static func bind(p_binds: Dictionary[StringName, String], use: InputEvent = null) -> void:
 	binds = p_binds
+	var m: InputEventMouseButton = use as InputEventMouseButton
+	if use == null or m != null and m.button_index == MOUSE_BUTTON_LEFT:
+		_use_by = ""
+	else:
+		var name: String = GameSettings.label(use) + ("" if m != null else " 키")
+		_use_by = name + ("으로" if name.ends_with("클릭") else "로")
 	_said.clear()
 
 

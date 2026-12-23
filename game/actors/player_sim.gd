@@ -204,6 +204,8 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		vit.hurt_ticks -= 1
 		walking = false
 		return events
+	# loop 12-24: a dash that cannot start now (its cooldown, no stamina) is no dash: it breaks no channel either.
+	dash = dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA
 	# M5b: the purification channel runs standing; moving, a dash or a use breaks it (and then happens as usual).
 	if channel_tick > 0:
 		if dir != Vector2i.ZERO or dash or RigData.is_action(anim):
@@ -222,7 +224,7 @@ func step(data: WorldData, dir: Vector2i, look: int, anim: int, cell: Vector2i, 
 		walking = false
 		events |= CHANNEL_STARTED
 		return events
-	if dash and dash_can_cut() and vit.dash_cooldown == 0 and vit.stamina >= Config.DASH_STAMINA:
+	if dash:
 		if action >= 0:
 			action = -1  # 2-1b: the dash cancels the playing action (its impact frame never comes, like a hit's cut)
 			action_tick = 0
