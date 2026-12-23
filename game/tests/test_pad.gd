@@ -311,6 +311,25 @@ func _check_main() -> void:
 			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
 		tap(B)
 		await await_frames(2)
+	# The bag's card of the stack in hand tells of no button that does nothing there (the cross walks the slots).
+	p.inventory.clear()
+	p.inventory.add(&"stone_a", 6)
+	p.inventory.select(0)
+	tap(JOY_BUTTON_BACK)
+	await await_frames(2)
+	var card: String = str(main.hud.card_now().blocks) if main.hud.card_now() != null else ""
+	check(main.hud.slot_at(main.hud.pad_at) == 0 and not card.is_empty() and not card.contains("내려놓기"), "the bag's card: no word of putting down (%s)" % card)
+	# Down with the bag open: A held gives up, as the prompt says.
+	p.vitals.life = Vitals.Life.DOWN
+	p.vitals.life_ticks = 0
+	button(A, true)
+	check(Input.is_action_pressed(&"interact"), "down with the bag open: A is held for the world")
+	button(A, false)
+	check(not Input.is_action_pressed(&"interact"), "and let go")
+	p.vitals.life = Vitals.Life.ALIVE
+	tap(B)
+	await await_frames(2)
+	check(not main.hud.open, "up again: B closes the bag")
 	# Start is Esc; the pause menu is Godot's: cross, A, B.
 	tap(JOY_BUTTON_START)
 	await await_frames(2)
