@@ -1178,7 +1178,7 @@ func _sounds() -> void:
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
-			var ev: StringName = Sfx.action_event(action_anim, action_item, _tool_bites())
+			var ev: StringName = Sfx.action_event(action_anim, _shown_item if held_from_state else action_item, _tool_bites())
 			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if not ev.is_empty() and from < land and land <= action_tick:
