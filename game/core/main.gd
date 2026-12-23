@@ -739,7 +739,7 @@ func spawn(local_class: String) -> void:
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
 		player.vitals.hp = character.hp  # R82 (p2-base-q2): the HP it left with (it still comes back at the altar)
-		if not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
+		if loaded != null and not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
 			_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
 			_bag_cell = character.bag_cell
 			_bag_note_due = true
@@ -776,8 +776,9 @@ func spawn(local_class: String) -> void:
 
 ## R85 (사람이 정함): a saved character left up in a dungeon of this world starts at that dungeon's arrival point (travel: as if it had
 ## just walked in), when the dungeon is open to it (the second: its seal broken). Else at the altar as before.
+## A world made now has no place to come back to, whatever world of its name the character left before (one deleted in the menu).
 func _resume_place() -> void:
-	if character == null or world_name.is_empty() or character.place_world != world_name or player == null:
+	if loaded == null or character == null or world_name.is_empty() or character.place_world != world_name or player == null:
 		return
 	var to: int = character.place_map
 	if to != Config.MAP_DUNGEON and to != Config.MAP_DUNGEON2:

@@ -410,23 +410,10 @@ static func death_drop_counts(inv: Inventory, rule: int, seed_value: int) -> Dic
 ## Debug drop: `count` (0 = all) of the stack in `slot` onto tile `c`, at its centre. Not onto a
 ## placeable, nor (M3-fix) into a wall or onto a wall's face tile (Walls.blocks, like place()).
 static func drop(data: WorldData, feet: Vector2, inv: Inventory, slot: int, count: int, c: Vector2i) -> Outcome:
-	if slot < 0 or slot >= inv.size():
-		return Outcome.refused(WHY_BAD_SLOT)
+	var why: String = drop_refusal(data, feet, inv, slot, c)
+	if not why.is_empty():
+		return Outcome.refused(why)
 	var stack: ItemStack = inv.stack_at(slot)
-	if stack == null:
-		return Outcome.refused(WHY_EMPTY)
-	if not data.in_bounds(c):
-		return Outcome.refused(WHY_OUTSIDE)
-	if not in_reach(feet, c):
-		return Outcome.refused(WHY_REACH)
-	# 2-2c: an item may lie on the village floor (it is not put up there)
-	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
-			or Walls.is_wall(data, c) or Walls.is_face(data, c) or data.blockers.has(c):
-		return Outcome.refused(WHY_BLOCKED)  # M7b: nor an open door or its doorway; M12c-fix: nor a standing pillar (WorldData.blockers)
-	if data.drops.size() >= Config.MAX_DROPS:
-		return Outcome.refused(WHY_TOO_MANY)
-	if stack.worn():
-		return Outcome.refused(WHY_WORN)  # M7a
 	var n: int = stack.count if count <= 0 else mini(count, stack.count)
 	var o: Outcome = Outcome.new()
 	o.item = stack.id
@@ -436,6 +423,26 @@ static func drop(data: WorldData, feet: Vector2, inv: Inventory, slot: int, coun
 	var center: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 	o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), o.item, n, o.grade, center)))
 	return o
+
+
+## Why drop would refuse the stack in `slot` onto tile `c` ("" = it goes down); changes nothing (RequestHint asks it too).
+static func drop_refusal(data: WorldData, feet: Vector2, inv: Inventory, slot: int, c: Vector2i) -> String:
+	if slot < 0 or slot >= inv.size():
+		return WHY_BAD_SLOT
+	var stack: ItemStack = inv.stack_at(slot)
+	if stack == null:
+		return WHY_EMPTY
+	if not data.in_bounds(c):
+		return WHY_OUTSIDE
+	if not in_reach(feet, c):
+		return WHY_REACH
+	# 2-2c: an item may lie on the village floor (it is not put up there)
+	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
+			or Walls.is_wall(data, c) or Walls.is_face(data, c) or data.blockers.has(c):
+		return WHY_BLOCKED  # M7b: nor an open door or its doorway; M12c-fix: nor a standing pillar (WorldData.blockers)
+	if data.drops.size() >= Config.MAX_DROPS:
+		return WHY_TOO_MANY
+	return WHY_WORN if stack.worn() else ""  # M7a
 
 
 ## "Use" with hotbar slot `slot` toward tile `c`: the body action it plays (RigData anim), or -1 and

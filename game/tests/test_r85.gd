@@ -52,6 +52,20 @@ func _check_place() -> void:
 	back = CharacterSave.read(CharacterSave.encode(c))
 	check(back.ok() and back.character.place_world == "home" and back.character.place_map == Config.MAP_DUNGEON2,
 		"the dungeon it was in comes back (%s)" % back.error)
+	# loop 12-23: a world with a Hangul name (R83) is remembered as well: the file is ASCII, so the name goes in as JSON escapes
+	c.name = "광부님"
+	c.place_world = "우리집"
+	c.bag_world = "우리집2"
+	c.bag_map = Config.MAP_SURFACE
+	c.bag_cell = Vector2i(3, 4)
+	var raw: PackedByteArray = CharacterSave.encode(c)
+	back = CharacterSave.read(raw)
+	check(back.ok() and back.character.place_world == "우리집" and back.character.bag_world == "우리집2" and back.character.bag_cell == Vector2i(3, 4),
+		"a Hangul world: its dungeon and its bag come back (%s, %s)" % [back.character.place_world, back.character.bag_world])
+	var wide: int = 0
+	for b: int in raw:
+		wide += 1 if b == 0 or b > 0x7F else 0
+	check(wide == 0 and str(JSON.parse_string(raw.get_string_from_ascii())["name"]) == "광부님", "the file stays plain ASCII, its own name whole")
 	c.place_map = Config.MAP_SURFACE
 	back = CharacterSave.read(CharacterSave.encode(c))
 	check(back.ok() and back.character.place_world.is_empty(), "the surface is no place to keep (the altar is where it starts)")

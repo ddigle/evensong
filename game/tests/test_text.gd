@@ -558,6 +558,14 @@ func _check_hud() -> void:
 	check_eq(hud.card_now().title, NamesKo.item(&"potion_healing", ItemDB.Grade.FINE), "the card tells of the stack in hand")
 	hud.hover_at(Vector2(Hud.slot_origin(1, p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	check_eq(hud.card_now().title, NamesKo.item(&"log"), "and of the slot under the mouse")
+	hud.hover_at(Vector2(Hud.slot_origin(0, p.inventory.hotbar_size, view)) + Vector2(5, 5))
+	check(hud.card_now().says(NamesKo.hint("drop")), "the held stack's card says how it goes down")
+	var potions: ItemStack = p.inventory.slots[0]
+	p.inventory.slots[0] = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	check(hud.card_now().says(NamesKo.hint("drop")), "a whole sword's too")
+	p.inventory.slots[0].durability = 3
+	check(not hud.card_now().says(NamesKo.hint("drop")), "a worn one never goes down, so its card does not say so")
+	p.inventory.slots[0] = potions
 	hud.hover_at(Vector2(Hud.armor_slot_origin(p.inventory.hotbar_size, view)) + Vector2(5, 5))
 	check_eq(hud.card_now().title, InfoCard.of_armor(null).title, "and of the empty armour slot")
 	# A refusal: one line, the card's last while a panel is open.
@@ -1126,6 +1134,22 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0], Gear.WHY_NO_ARMOR, "none worn")
 	check_eq(_hint(p, around, NetProtocol.Op.CHEST, 0, here)[0], Storage.WHY_NO_CHEST, "no chest")
 	check_eq(_hint(p, around, NetProtocol.Op.PRAY, 0, here)[0], Prayer.WHY_NO_ALTAR, "no altar to pray at")
+	# loop 12-23: G (solo always said why; a session's player, the host's own too, heard nothing)
+	check_eq(_hint(p, around, NetProtocol.Op.DROP, -1, here), ["", "drop"], "the held torches go down")
+	check_eq(_hint(p, around, NetProtocol.Op.DROP, 9, here)[0], WorldItems.WHY_EMPTY, "an empty slot")
+	check_eq(_hint(p, around, NetProtocol.Op.DROP, 0, Vector2i(20, 11))[0], WorldItems.WHY_REACH, "not that far")
+	d.set_value(WorldData.Layer.PLACEABLE, here, WorldData.PLACEABLE_TREE)
+	check_eq(_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], WorldItems.WHY_BLOCKED, "not into a tree")
+	d.set_value(WorldData.Layer.PLACEABLE, here, WorldData.PLACEABLE_NONE)
+	var worn: ItemStack = ItemStack.new(&"sword_t1", 1, ItemDB.Grade.NONE)
+	worn.durability = 3
+	p.inventory.slots[9] = worn
+	check_eq(_hint(p, around, NetProtocol.Op.DROP, 9, here)[0], WorldItems.WHY_WORN, "worn gear stays in the bag")
+	p.inventory.slots[9] = null
+	p.prayer_role = Prayer.Role.PRAYING
+	check_eq([_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], _hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0]],
+		[Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: neither")
+	p.prayer_role = Prayer.Role.NONE
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
 		check_eq(RequestHint.refused(p, Main.craft_request(i), around)[0], Crafting.refusal(recipes[i], "archer", p.inventory), "recipe %s" % recipes[i].id)

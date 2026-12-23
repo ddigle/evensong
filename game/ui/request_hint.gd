@@ -34,12 +34,18 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 		return PackedStringArray(["", ""])
 	var why: String = ""
 	var what: String = ""
+	if p.prayer_role == Prayer.Role.PRAYING and Config.PRAYER_REFUSES_REQUESTS \
+			and (f.op == NetProtocol.Op.DROP or f.op == NetProtocol.Op.DEMOLISH):
+		return PackedStringArray([Skills.WHY_PRAYING, ""])  # the host refuses every request but the prayer's own; F and the click are its keys
 	match f.op:
 		NetProtocol.Op.USE:
 			why = _use(p, f, around)
 		NetProtocol.Op.PICKUP:
 			what = "pickup"
 			why = _pickup(p, f.cell)
+		NetProtocol.Op.DROP:
+			what = "drop"
+			why = WorldItems.drop_refusal(p.data, p.sim_position, p.inventory, f.slot if f.slot >= 0 else p.inventory.selected, f.cell)
 		NetProtocol.Op.TRAVEL:
 			what = "travel"
 			why = _travel(p, f.cell)

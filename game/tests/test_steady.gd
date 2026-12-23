@@ -169,6 +169,26 @@ func _check_others() -> void:
 		s.tick(Vector2(40, 0))
 		check(s.p.vitals.staggered() and not s.p.vitals.invulnerable() and s.a.stat("steady_hits") == 0,
 			"%s: a pulse staggers as before (R84: no invulnerability after it)" % how)
+	# loop 12-23: since R84's pulses shield nobody, pools over each other hurt (and held) everyone but the silver armour once each
+	for armor2: StringName in [&"", &"armor_t1"] as Array[StringName]:
+		var lost: Array[int] = []
+		for pools: int in [1, 2, 3]:
+			var o: InPool = in_pool("paladin", armor2)
+			for k: int in pools - 1:
+				for i: int in 15:  # half a pulse apart: what the saint's second phase leaves (two scatters 75 ticks apart)
+					o.tick(Vector2(40, 0))
+				D2.put_pool(o.a, o.p.sim_position)
+			o.to_pulse(1)
+			var hp: int = o.p.vitals.hp
+			for i2: int in 150:
+				o.tick(Vector2(40, 0))
+			lost.append(hp - o.p.vitals.hp)
+			var from: Vector2 = o.p.sim_position
+			for i3: int in 60:
+				o.tick(Vector2(40, 0), Vector2i.RIGHT)
+			check(o.p.sim_position.distance_to(from) > o.a.pools[0].radius if not o.a.pools.is_empty() else true,
+				"%s: out of %d pools on foot (%.0f px in a second)" % [armor2, pools, o.p.sim_position.distance_to(from)])
+		check(lost[0] > 0 and lost[1] <= lost[0] + 1 and lost[2] <= lost[0] + 1, "'%s': pools over each other hurt no faster than one: %s" % [armor2, lost])
 	# burning ground is no pool
 	var f: InPool = in_pool("paladin", &"armor_t2")
 	f.a._burn(f.a.pools[0], [f.p] as Array[Player])  # as Arena steps `fires`
