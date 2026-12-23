@@ -946,6 +946,8 @@ func say_refused(why: String, what: String = "", knock: bool = true) -> void:
 func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if player == null or not is_instance_valid(player) or hud == null:
 		return
+	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
+		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
 	if RequestHint.needs_bodies(f):
 		a.players = _other_players()
@@ -4253,7 +4255,8 @@ func _on_channel_broken(why: String) -> void:
 
 func _on_purify_refused(what: String, why: String) -> void:
 	print("EVENSONG_PURIFY %s refused: %s" % [what, why])
-	say_refused(why)
+	if what != "channel" or not _downed_beside(player):  # beside a downed friend F held raises them: no word of a purification
+		say_refused(why)
 
 
 ## F held aimed at an altar tile (Config.ALTAR_PICKUP_HOLD_TICKS, AltarMove.pickup_refusal) picks the altar up; letting go
