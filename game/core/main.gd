@@ -2389,13 +2389,11 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		miner: bool = false, relic_lies: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
+	if relic_lies:
+		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		if relic_lies:
-			return relic_step(inv)  # loop 12-24: before a spare bench too
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
-		if relic_lies:
-			return relic_step(inv)  # before a spare station in the bag: what lies on the ground may be swept (R81)
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village)])
