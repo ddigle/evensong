@@ -234,6 +234,14 @@ func _check_main() -> void:
 	stick(true, Vector2(1.0, 0.0))
 	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")
 	stick(true, Vector2.ZERO)
+	# So with another class's weapon (the merchant sells the bow to anybody).
+	Pad._aim = Vector2.ZERO
+	p.facing = RigData.Dir.EAST
+	var other: StringName = &"holy_light" if p.class_id() != "cleric" else &"bow"
+	var was: ItemStack = p.inventory.slots[p.inventory.selected]
+	p.inventory.slots[p.inventory.selected] = ItemStack.new(other, 1, 0)
+	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "another class's weapon in hand: straight ahead too")
+	p.inventory.slots[p.inventory.selected] = was
 	# Buttons: one action each, the trigger once however many events it sends, no pause menu on B.
 	ear.heard.clear()
 	tap(B)
