@@ -55,7 +55,6 @@ func _init(p_settings: GameSettings) -> void:
 	_list.name = &"List"
 	list_row.add_child(_list)
 	var scroll: ScrollContainer = ScrollContainer.new()
-	scroll.follow_focus = true  # R89: the controller walks the list
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	scroll.follow_focus = true  # loop 12-24: the arrows never go to a row out of sight
@@ -90,12 +89,7 @@ func _on_shown() -> void:
 	if is_inside_tree() and is_visible_in_tree() and Pad.on:
 		pad_list = true
 		_refresh()
-		_take_focus.call_deferred()  # its controls come into the tree after it
-
-
-func _take_focus() -> void:
-	if _master.is_inside_tree() and _master.is_visible_in_tree():
-		_master.grab_focus()
+		take_focus.call_deferred()  # its controls come into the tree after it
 
 
 func _toggle_list() -> void:
@@ -124,7 +118,7 @@ func _slider(box: VBoxContainer, text: String, value: int) -> HSlider:
 	return s
 
 
-## The keyboard starts at its first slider.
+## The keyboard and the controller start at its first slider.
 func take_focus() -> void:
 	if _master.is_inside_tree() and _master.is_visible_in_tree():
 		_master.grab_focus()
