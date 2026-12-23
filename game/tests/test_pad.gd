@@ -202,11 +202,15 @@ func _check_main() -> void:
 	for way: Array in [[RigData.Dir.EAST, Vector2i(1, 0)], [RigData.Dir.WEST, Vector2i(-1, 0)], [RigData.Dir.NORTH, Vector2i(0, -1)], [RigData.Dir.SOUTH, Vector2i(0, 1)]]:
 		p.facing = way[0]
 		var ahead: Vector2i = way[1]
-		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + ahead, "armed, at rest: the tile ahead (%s)" % ahead)
+		p.make_frame(Vector2i.ZERO, p.mouse_world(), false, false, false)
+		check_eq(p.aim_cell, Aim.feet_cell(p.sim_position) + ahead, "armed, at rest: the tile ahead (%s)" % ahead)
+		# A skill placed on the point (the smallest circle: the cleric's burst, 24 px) takes in whoever stands beside him that way.
+		check(p.mouse_world().distance_to(p.sim_position + Vector2(ahead) * 22.0) <= 24.5, "and one beside him is in a placed skill's circle (%s)" % ahead)
 	for i: int in 8:
 		var to: Vector2i = Aim.SECTOR_OFFSETS[i]
 		stick(true, Vector2(to).normalized() * (Pad.STICK_DEAD + 0.02))
-		check_eq(Aim.target_cell(p.sim_position, Aim.sector(p.mouse_world() - p.sim_position)), Aim.feet_cell(p.sim_position) + to, "armed, barely out: the tile that way (%s)" % to)
+		p.make_frame(Vector2i.ZERO, p.mouse_world(), true, false, false)
+		check_eq(p.aim_cell, Aim.feet_cell(p.sim_position) + to, "armed, barely out: the tile that way (%s)" % to)
 		check_eq(Aim.sector(p.mouse_world() - Combat.aim_origin(p.sim_position)), i, "and the blow (%s)" % to)
 	stick(true, Vector2(1.0, 0.0))
 	check_eq(Combat.aim_code(p.mouse_world() - Combat.aim_origin(p.sim_position)), 0, "with the weapon in hand the blow goes exactly the stick's way")

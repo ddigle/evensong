@@ -42,9 +42,6 @@ const RELEASE: float = 0.3
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
 const AIM_NEAR_PX: float = 32.0
-## PROVISIONAL: the least with the weapon in hand. The blow is measured from Combat.aim_origin (14 px over the feet) and the tile he works on from
-## the feet: this far out both read the same of the 8 ways.
-const AIM_ARMED_PX: float = 56.0
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
 const MOUSE_PX: float = 3.0
 ## IMPL: the most texts `words` keeps.
@@ -120,6 +117,7 @@ func _notification(what: int) -> void:
 func _on_connection(id: int, connected: bool) -> void:
 	if id == device and not connected:
 		_let_go()
+		_heard = [Vector2.ZERO, Vector2.ZERO]
 		_use(false)
 
 
@@ -143,11 +141,19 @@ static func dir8(v: Vector2) -> Vector2i:
 ## Where player `p` points with the controller, in world px: from his feet, or with his weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way.
 static func aim_point(p: Player) -> Vector2:
+	return _aim_from(p) + (_aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX)
+
+
+static func _aim_from(p: Player) -> Vector2:
 	var held: ItemStack = p.inventory.selected_stack()
 	var armed: bool = held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
-	var from: Vector2 = Combat.aim_origin(p.sim_position) if armed else p.sim_position
-	var out: Vector2 = _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX
-	return from + (out.normalized() * maxf(out.length(), AIM_ARMED_PX) if armed else out)
+	return Combat.aim_origin(p.sim_position) if armed else p.sim_position
+
+
+## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
+## it is measured, so the tile is the stick's way too (14 px over the feet, a near point straight ahead would read as a diagonal).
+static func way_to(p: Player, mouse: Vector2) -> Vector2:
+	return mouse - (_aim_from(p) if on and p.test_aim == null and mouse == aim_point(p) else p.sim_position)
 
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
