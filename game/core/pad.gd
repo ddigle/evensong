@@ -42,6 +42,13 @@ const RELEASE: float = 0.3
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
 const AIM_NEAR_PX: float = 32.0
+## PROVISIONAL: the least with the weapon in hand. The blow is measured from Combat.aim_origin (14 px over the feet) and the tile he works on from
+## the feet: this far out both read the same of the 8 ways.
+const AIM_ARMED_PX: float = 56.0
+## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
+const MOUSE_PX: float = 3.0
+## IMPL: the most texts `words` keeps.
+const SAID_MAX: int = 400
 ## PROVISIONAL: in a window, a held direction goes on after REPEAT_FIRST_MS, then every REPEAT_MS.
 const REPEAT_FIRST_MS: int = 350
 const REPEAT_MS: int = 110
@@ -52,6 +59,8 @@ static var on: bool = false
 static var device: int = 0
 static var left: Vector2 = Vector2.ZERO
 static var right: Vector2 = Vector2.ZERO
+## The sticks as last heard, also while the keyboard is in hand (an event tells of one axis alone).
+var _heard: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## action -> code (GameSettings.apply; the defaults without a settings file).
 static var binds: Dictionary[StringName, String] = DEFAULTS.duplicate()
 ## The aim's offset from the player's feet with the stick out, kept until he walks (ZERO = straight ahead).
@@ -87,6 +96,7 @@ func _ready() -> void:
 		e.device = -1
 		if not InputMap.action_has_event(action, e):
 			InputMap.action_add_event(action, e)
+	_show_pointer()  # from the start menu into a game with the controller in hand
 
 
 func _exit_tree() -> void:
@@ -100,7 +110,11 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		_let_go()  # the buttons let go in another window are never heard here
+		# What is let go in another window is never heard here (project.godot: an unfocused game hears no controller).
+		_let_go()
+		_heard = [Vector2.ZERO, Vector2.ZERO]
+		left = Vector2.ZERO
+		right = Vector2.ZERO
 
 
 func _on_connection(id: int, connected: bool) -> void:
@@ -132,7 +146,8 @@ static func aim_point(p: Player) -> Vector2:
 	var held: ItemStack = p.inventory.selected_stack()
 	var armed: bool = held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
 	var from: Vector2 = Combat.aim_origin(p.sim_position) if armed else p.sim_position
-	return from + (_aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX)
+	var out: Vector2 = _aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX
+	return from + (out.normalized() * maxf(out.length(), AIM_ARMED_PX) if armed else out)
 
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
@@ -208,7 +223,7 @@ static func words(text: String) -> String:
 		var from: String = row[0]
 		var to: String = row[1]
 		out = out.replace(from.format(keys), to.format(keys))
-	if _said.size() > 400:
+	if _said.size() > SAID_MAX:
 		_said.clear()  # counted lines (돌 1/2 ...) would add up
 	_said[text] = out
 	return out
@@ -221,7 +236,7 @@ func _input(event: InputEvent) -> void:
 		_joy(event)
 	elif event is InputEventKey or event is InputEventMouseButton:
 		_use(false)
-	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).relative.length() >= 2.0:
+	elif event is InputEventMouseMotion and (event as InputEventMouseMotion).screen_relative.length() >= MOUSE_PX:
 		_use(false)  # a hand on the mouse (hiding the pointer sends a move of nothing)
 
 
@@ -230,7 +245,7 @@ func _use(value: bool) -> void:
 		return
 	on = value
 	_said.clear()
-	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+	_show_pointer()
 	if not on:
 		left = Vector2.ZERO
 		right = Vector2.ZERO
@@ -240,16 +255,28 @@ func _use(value: bool) -> void:
 		main.hud.relabel()
 
 
+static func _show_pointer() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN if on else Input.MOUSE_MODE_VISIBLE
+
+
+## New buttons (GameSettings.apply): the texts name them from now on.
+static func bind(p_binds: Dictionary[StringName, String]) -> void:
+	binds = p_binds
+	_said.clear()
+
+
 func _joy(event: InputEvent) -> void:
 	var m: InputEventJoypadMotion = event as InputEventJoypadMotion
 	if m != null and m.axis <= JOY_AXIS_RIGHT_Y:
-		var stick: Vector2 = left if m.axis <= JOY_AXIS_LEFT_Y else right
+		var which: int = 0 if m.axis <= JOY_AXIS_LEFT_Y else 1
+		var stick: Vector2 = _heard[which]
 		stick[m.axis % 2] = m.axis_value
+		_heard[which] = stick
 		if not on and stick.length() < STICK_DEAD:
 			return  # a stick at rest trembles: the mouse stays in hand
 		device = event.device
 		_use(true)
-		if m.axis <= JOY_AXIS_LEFT_Y:
+		if which == 0:
 			left = stick
 		else:
 			right = stick
