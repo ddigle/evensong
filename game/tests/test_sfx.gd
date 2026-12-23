@@ -267,6 +267,12 @@ func _check_voices() -> void:
 	check(count(&"hit") == 1 and at == 30.0, "far, then near at one moment: the one sound is the near one (%s)" % at)
 	Sfx.play(&"death", Vector2(Sfx.REACH_PX + 10.0, 0))
 	check_eq(count(&"death"), 0, "past its reach: not at all")
+	# a boss's warning again while the first still sounds, from farther off: heard (its one voice goes there)
+	forget()
+	Sfx.play(&"boss_warn_fire", Vector2(20, 0))
+	_sfx.clock_ms += 1050
+	Sfx.play(&"boss_warn_fire", Vector2(90, 0))
+	check_eq(count(&"boss_warn_fire"), 2, "the boss's next fire warning is heard from farther off too")
 	# an event with one file, at a place and flat: the place's player gets back what the two ears split
 	_sfx.clock_ms += 5000
 	Sfx.play(&"water", Vector2.ZERO)

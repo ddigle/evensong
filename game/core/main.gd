@@ -747,6 +747,7 @@ func spawn(local_class: String) -> void:
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
 		player.vitals.hp = character.hp  # R82 (p2-base-q2): the HP it left with (it still comes back at the altar)
+		player.entered()
 		_take_loaded_bag()
 	_apply_colors(player)  # 2-2
 	_connect_gear(player)

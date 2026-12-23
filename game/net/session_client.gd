@@ -335,6 +335,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	for info: NetProtocol.PlayerInfo in w.players:
 		var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
 			info.state.facing, info.state.map, info.look)
+		_came_in(m, info.state)
 		if info.state.slot == w.slot:
 			s.local = m
 		else:
@@ -529,6 +530,7 @@ func on_joined(payload: PackedByteArray) -> void:
 		return
 	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
 		info.state.facing, info.state.map, info.look)
+	_came_in(m, info.state)
 	_as_remote(m, info.state)
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
 	if combat != null:
@@ -565,6 +567,12 @@ func on_stash(payload: PackedByteArray) -> void:
 		return
 	s.log_event("stash", "map=%d at=%d,%d" % [m.map, m.cell.x, m.cell.y])
 	s.death_bag.emit(m.map, m.cell)
+
+
+## A player seen for the first time has the HP it has: nothing struck it just now (Player.entered).
+static func _came_in(m: NetMember, state: NetProtocol.PlayerState) -> void:
+	m.player.vitals = state.vitals_or_full()
+	m.player.entered()
 
 
 ## Another player: drawn from received states (Interpolation), holding what they say.

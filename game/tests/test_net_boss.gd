@@ -686,7 +686,8 @@ func _check_telegraphs_and_debris() -> void:
 				else:
 					for j2: int in f.bolts.size():
 						bolts_checked += 1
-						if mf.bolts[j2].pos.distance_to(f.bolts[j2].pos) > BOLT_BOUND_PX:
+						if mf.bolts[j2].pos.distance_to(f.bolts[j2].pos) > BOLT_BOUND_PX \
+								or mf.bolts[j2].origin.distance_to(f.bolts[j2].origin) > BOLT_BOUND_PX:  # heard there (SfxEars)
 							mismatched += 1
 				if mf.circles.size() != f.circles.size():
 					mismatched += 1

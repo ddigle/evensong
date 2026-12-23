@@ -260,6 +260,7 @@ var prompt: PackedStringArray = PackedStringArray()
 var _held_key: String = ""
 var _held_name: String = ""
 var _held_until: int = 0
+var _paused_at: int = -1  # msec; -1 = not paused
 var _note_texts: PackedStringArray = PackedStringArray()  # newest first
 var _note_until: PackedInt64Array = PackedInt64Array()  # msec, same order
 ## R79 (_watch_armor): the armour worn at the last look, whether there was one look, whether the note was given.
@@ -445,6 +446,21 @@ func show_time(phase: int) -> void:
 	if phase != time_phase:
 		rev += 1  # R85 (perf [8])
 	time_phase = phase
+
+
+## The pause (alone: the world stands still) stops the texts' time too: a note is there for the rest of its time afterwards.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED:
+		_paused_at = Time.get_ticks_msec()
+	elif what == NOTIFICATION_UNPAUSED and _paused_at >= 0:
+		var by: int = Time.get_ticks_msec() - _paused_at
+		_paused_at = -1
+		for i: int in _note_until.size():
+			_note_until[i] += by
+		_held_until += by
+		_skill_text_until += by
+		if _refused_until != 0:
+			_refused_until += by
 
 
 func _process(_delta: float) -> void:

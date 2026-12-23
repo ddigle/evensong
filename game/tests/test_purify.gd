@@ -335,6 +335,15 @@ func _check_channel_sim() -> void:
 		p.begin_tick()
 		p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
 	check_eq(RequestHint.refused(p, asks, RequestHint.Around.new())[0], "", "in a session, after the flinch: nothing to say")
+	# In a swing: say that too.
+	p.action_anim = RigData.Anim.SWORD
+	p.action_tick = 5
+	p.request_channel()
+	p.begin_tick()
+	p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	check_eq(said.pop_back(), Skills.WHY_BUSY, "F in a swing: once it is over")
+	check_eq(RequestHint.refused(p, asks, RequestHint.Around.new())[0], Skills.WHY_BUSY, "in a session too, in a swing")
+	p.action_anim = -1
 	p.request_channel()
 	p.begin_tick()
 	p.tick_controls(Vector2i(0, 1), feet + Vector2(16, 0), false, false, false, TICK)
