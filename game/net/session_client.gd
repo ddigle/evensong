@@ -854,6 +854,8 @@ func tick(action: NetBot.Action) -> void:
 		_cut_slot = f.skill_slot
 		_cut_anim = f.anim
 		_cut_seq = frame.seq if frame != null else 0
+		if not f.skill.is_empty():
+			me.skill_started.emit(f.skill_slot, f.skill)  # loop 12-24: its name over the skill row, as alone and at the host
 		s.local.count_action(f.anim)
 		s.log_event("action", "slot=%d item=%s action=%s target=%d,%d predicted" % [s.local.slot, f.item,
 			RigData.ANIM_NAMES[f.anim], f.cell.x, f.cell.y])
