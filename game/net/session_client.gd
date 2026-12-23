@@ -1114,6 +1114,9 @@ func on_tally(payload: PackedByteArray) -> void:
 	var fresh: Array[StringName] = collection.take_fresh()
 	if not fresh.is_empty():
 		s.log_event("collection", "entries=%s count=%d/%d kills=%d" % [",".join(fresh), at, Collection.total(), c.kills])
+		if tally_msgs > 1:  # the first one after the welcome: what the world already had
+			for i: int in fresh.size():
+				s.collection_grew.emit(fresh[i], at - fresh.size() + 1 + i)
 	if progress == null:
 		return
 	if c.defeated != progress.boss_defeated:
