@@ -41,7 +41,7 @@ const RELEASE: float = 0.3
 ## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
-const AIM_NEAR_PX: float = 32.0
+const AIM_NEAR_PX: float = 20.0  # with his weapon in hand it counts from 14 px over the feet: a skill placed up there still takes in one close by
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
 const MOUSE_PX: float = 3.0
 ## IMPL: the most texts `words` keeps.
@@ -215,11 +215,23 @@ const WORDS: Array[Array] = [
 	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1}로"], ["{f} 키로", "{f}로"],
 ]
 static var _said: Dictionary[String, String] = {}
+## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
+## stay the mouse's). {by}: "J 키로", "우클릭으로".
+const USE_WORDS: Array[Array] = [
+	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
+]
+static var _use_by: String = ""
 
 
-## `text` as it reads now: WORDS while the controller is in hand, else itself.
+## `text` as it reads now: WORDS while the controller is in hand, else USE_WORDS when use_item has another key, else itself.
 static func words(text: String) -> String:
-	if not on or text.is_empty():
+	if text.is_empty() or not on and _use_by.is_empty():
+		return text
+	if not on:
+		for row: Array in USE_WORDS if text.contains("클릭") else []:
+			var was: String = row[0]
+			var now: String = row[1]
+			text = text.replace(was, now.format({"by": _use_by}))
 		return text
 	if _said.has(text):
 		return _said[text]
@@ -266,8 +278,15 @@ static func _show_pointer() -> void:
 
 
 ## New buttons (GameSettings.apply): the texts name them from now on.
-static func bind(p_binds: Dictionary[StringName, String]) -> void:
+## `use`: use_item's key or mouse button (null: the left button).
+static func bind(p_binds: Dictionary[StringName, String], use: InputEvent = null) -> void:
 	binds = p_binds
+	var m: InputEventMouseButton = use as InputEventMouseButton
+	if use == null or m != null and m.button_index == MOUSE_BUTTON_LEFT:
+		_use_by = ""
+	else:
+		var name: String = GameSettings.label(use) + ("" if m != null else " 키")
+		_use_by = name + ("으로" if name.ends_with("클릭") else "로")
 	_said.clear()
 
 
