@@ -795,7 +795,7 @@ func step_frame(frame: NetProtocol.InputFrame, delta: float) -> int:
 	elif was_channel and channel_tick == 0:
 		var why: String = "down"
 		if events & PlayerSim.CHANNEL_BROKEN:
-			why = "dash" if frame.dash else ("use" if RigData.is_action(frame.anim) else "moved")
+			why = "dash" if events & PlayerSim.DASHED else ("use" if RigData.is_action(frame.anim) else "moved")
 		channel_broken.emit(why)
 	if events & PlayerSim.POISON_TICK:
 		hurt.emit(poison_amount, events & PlayerSim.DOWNED != 0)

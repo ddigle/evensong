@@ -204,6 +204,10 @@ var ghost: AltarGhost
 var purified: int = 0
 var altar_moves: int = 0
 var _respawn_waiting: Dictionary[int, bool] = {}
+## loop 12-24 (a session): ticks the local player's respawn has been due. Past RESPAWN_LATE_TICKS (PROVISIONAL: longer than the host's answer
+## takes) the altar is being carried (SessionHost._respawn waits for it), and the dead screen says so.
+const RESPAWN_LATE_TICKS: int = 60
+var _respawn_due: int = 0
 var _gave: bool = false
 var _debug_action: int = 0
 ## 2-1b: the hotbar slot X goes back to from the weapon (-1 = none yet).
@@ -396,6 +400,7 @@ func _ready() -> void:
 		net.spread_crept.connect(_note_spread)  # 2-4a: the corruption near the light
 		net.shrine_broken.connect(_note_broken)  # 2-4a: and where it stops
 		net.room_changed.connect(_on_room_changed)  # playtest together-7 (v21): who came in, who left
+		net.collection_grew.connect(_note_entry)  # loop 12-24
 		net.death_bag.connect(_on_death_bag)  # playtest night-6 (v21): where the local player's bag fell
 		_connect_shop_panel()
 		if loaded != null:
@@ -1577,9 +1582,15 @@ func _note_daylight(was: int, now: int) -> void:
 	if day_clock.pinned or hud == null:
 		return
 	if was < 0:
-		if net != null and net.role == NetSession.Role.CLIENT and (now == DayClock.Phase.DUSK or now == DayClock.Phase.NIGHT):
+		if net != null and net.role == NetSession.Role.CLIENT and now != DayClock.Phase.DAY:
 			hud.note(NamesKo.DUSK_SAFE)
-			hud.note(NamesKo.DUSK_FIRST if now == DayClock.Phase.DUSK else NamesKo.NIGHT_JOINED)
+			match now:
+				DayClock.Phase.DUSK:
+					hud.note(NamesKo.DUSK_FIRST)
+				DayClock.Phase.NIGHT:
+					hud.note(NamesKo.NIGHT_JOINED)
+				_:
+					hud.note(NamesKo.DAWN_JOINED)  # loop 12-24: the gameplay night lasts to the morning
 			_first_dusk_said = true
 		return
 	if now == DayClock.Phase.DUSK:
@@ -2071,11 +2082,16 @@ func note_collection() -> void:
 		before += 1
 		var unit: String = Collection.row_of(id)["unit"]
 		print("EVENSONG_COLLECTION entry=%s unit=%s count=%d/%d" % [id, unit, before, Collection.total()])
-		if hud != null:
-			hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), before, Collection.total()])  # 2-1a
+		_note_entry(id, before)
 		for which: StringName in Config.COLLECTION_BENEFITS:
 			if Config.COLLECTION_BENEFITS[which] == before:
 				print("EVENSONG_COLLECTION benefit=%s at=%d" % [which, before])
+
+
+## 2-1a: entry `id` is new in the world's collection, its `at`th. loop 12-24: a session's too, on every machine (NetSession.collection_grew).
+func _note_entry(id: StringName, at: int) -> void:
+	if hud != null:
+		hud.note("컬렉션 · %s (%d/%d)" % [NamesKo.entry(id), at, Collection.total()])
 
 
 ## Player `p` gets the snare's click on this machine's herd.
@@ -2376,6 +2392,8 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
+		if relic_lies:
+			return relic_step(inv)  # loop 12-24: before a spare bench too
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
 		if relic_lies:
@@ -4356,6 +4374,9 @@ func _on_death_bag(map: int, cell: Vector2i) -> void:
 ## bag lies, once.
 func _watch_respawn() -> void:
 	var life: int = player.vitals.life
+	_respawn_due = _respawn_due + 1 if life == Vitals.Life.DEAD and player.vitals.life_ticks >= Config.RESPAWN_TICKS else 0
+	if hud != null:
+		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
 		if _bag_map >= 0:

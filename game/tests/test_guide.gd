@@ -144,6 +144,7 @@ func _check_tier1_steps() -> void:
 	var fresh: WorldProgress = WorldProgress.new()
 	inv.add(Crafting.WORKBENCH, 1)
 	check_eq(Main.next_step(inv, true, fresh)[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
+	check_eq(Main.next_step(inv, true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "but the leader's relic on the ground comes first")
 
 
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
