@@ -1643,11 +1643,20 @@ func _move_toward(to: Vector2, speed: float) -> bool:
 	if dir.x != 0 and dir.y != 0:
 		tries.append(Vector2i(dir.x, 0))
 		tries.append(Vector2i(0, dir.y))
-	for t: Vector2i in tries:
+	var shut: Vector2i = Vector2i.ZERO  # the side step the light refused: not the other way then
+	for i: int in tries.size():
+		var t: Vector2i = tries[i]
+		if t == -shut and shut != Vector2i.ZERO:
+			continue
 		var next: Vector2 = Movement.step(data, b.pos, t, Config.NET_TICK, speed)
+		var by: Vector2i = Movement.past_corner(data, b.pos, to, t, next) if i == 0 else Vector2i.ZERO
+		if by != Vector2i.ZERO:
+			t = by
+			next = Movement.step(data, b.pos, t, Config.NET_TICK, speed)
 		if next == b.pos:
 			continue
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, arena().safe, next):
+			shut = by
 			continue
 		b.pos = next
 		b.walking = true
