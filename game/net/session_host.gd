@@ -1162,7 +1162,7 @@ func _throw(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 				else:
 					frame.throw_to = Potions.throw_target(origin, Combat.body_point(target.sim_position)).round()
 			else:
-				frame.throw_to = Potions.throw_target(origin, frame.cursor).round()
+				frame.throw_to = Potions.throw_point(p.data, origin, frame.cursor)
 	if not why.is_empty():
 		_refuse_op(m, frame, why)
 		return

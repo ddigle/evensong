@@ -1789,7 +1789,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 		return edits
 	# loop 12-24: the rare kinds' HP is fitted to the bows' own damage (Config.CAPTURE_HP_PCT): a point of zeal more and no arrow would land
 	# in the part the snare takes.
-	var s: Shot = _let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot)
+	var s: Shot = _let_go(p, a.kind, item, _off_wall(p, aim, a.reach), dmg, a.speed, a.life_ticks(), owner_slot)
 	s.element = element
 	s.plain = plain
 	return edits
@@ -1814,6 +1814,39 @@ func pick_points_at(p: Player, item: StringName, aim: int) -> bool:
 			return true
 	return boss != null and boss.in_arc(from, dir, a.reach, a.arc_deg) and Combat.points_at(from, dir,
 		a.reach + boss.sim.own("melee_bonus_px"), boss.sim.pos, boss.sim.own("hit_radius_px"), boss.sim.own("hit_height_px"))
+
+
+## Loop 12-24: the aim code a shot of player `p` aimed along `aim` flies along: `aim`, but where the line runs through a live figure's drawn box
+## (Combat.points_at's rule) and the ground path under it ends in a wall first, with nothing between the two bodies: straight at that body. A
+## shot is drawn 12 px over its ground path, 2 px from the wall for feet flush on it, so a click on the legs (a wall to the south) or the head
+## (to the north) of a foe in plain view went into the wall. A shot at a shrine or a pillar stays as it is.
+func _off_wall(p: Player, aim: int, reach: float) -> int:
+	var from: Vector2 = Combat.body_point(p.sim_position)
+	var dir: Vector2 = Combat.aim_vector(aim)
+	var wall: int = 0
+	while wall <= ceili(reach) and not Combat.blocks_line(data, Aim.cell_of(from + dir * wall)):
+		wall += 1
+	var c: Vector2i = Aim.cell_of(from + dir * wall)
+	if wall > ceili(reach) or shrine_rect().has_point(c) or _spreading() and spread.shrine_at(c) >= 0 or boss != null and boss.pillar_at(c) >= 0:
+		return aim
+	for px: int in ceili(reach) + 1:
+		var feet: Vector2 = _figure_at(from + dir * px)
+		if feet != Vector2.INF and px < wall:
+			return aim  # it hits this one
+		if feet != Vector2.INF and Combat.ground_clear(data, p.sim_position, feet):
+			return Combat.aim_code(feet - p.sim_position)
+	return aim
+
+
+## The feet of a live heretic, creature or the boss whose drawn box a shot over ground point `at` is inside (INF = none).
+func _figure_at(at: Vector2) -> Vector2:
+	var h: HereticSim = heretic_at(at)
+	if h != null:
+		return h.pos
+	var c: CreatureSim = creature_at(at)
+	if c != null:
+		return c.pos
+	return boss.sim.pos if boss != null and boss.shot_hits(at) else Vector2.INF
 
 
 ## A shot of player `p` leaves its body point along aim code `aim` (M4a; M9a: also a skill's). Returns it.
@@ -1863,7 +1896,7 @@ static func shot_event(s: Shot) -> NetProtocol.ShotEvent:
 func skill_shot(p: Player, item: StringName, aim: int, damage: int, reach: float, speed: float, pierce: bool,
 		owner_slot: int = 255) -> Shot:
 	var life: int = ceili(reach / speed * Config.NET_TICK_RATE) if speed > 0.0 else 0
-	var s: Shot = _let_go(p, Combat.Kind.ARROW, item, aim, damage, speed, life, owner_slot)
+	var s: Shot = _let_go(p, Combat.Kind.ARROW, item, _off_wall(p, aim, reach), damage, speed, life, owner_slot)
 	s.pierce = pierce
 	count("skill_shots")
 	return s
