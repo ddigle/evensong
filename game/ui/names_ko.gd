@@ -694,7 +694,7 @@ static func prayer_opens(cleric: bool) -> String:
 ## The words under the prompt on your own turn: the four move keys as the settings have them.
 static func prayer_answer() -> String:
 	if Pad.on:
-		return PRAYER_ANSWER.format({"keys": Pad.STICK})
+		return PRAYER_ANSWER.format({"keys": with_key(Pad.STICK)})
 	var keys: PackedStringArray = []
 	var short: bool = true
 	for action: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
