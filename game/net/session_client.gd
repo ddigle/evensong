@@ -335,6 +335,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	for info: NetProtocol.PlayerInfo in w.players:
 		var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
 			info.state.facing, info.state.map, info.look)
+		_came_in(m, info.state)
 		if info.state.slot == w.slot:
 			s.local = m
 		else:
@@ -442,6 +443,7 @@ func on_map_entry(payload: PackedByteArray) -> void:
 	for slot: int in s.members:
 		if s.members[slot] != s.local:
 			NetSession.move_player_node(s.members[slot], w)
+			s.members[slot].player.data = data  # theirs too: who is on this map with me is an ally to pick, his light and his steps are the map's
 	prediction.switch_map(data, e.map, e.state)
 	_show_predicted(false)
 	_show_others()
@@ -529,6 +531,7 @@ func on_joined(payload: PackedByteArray) -> void:
 		return
 	var m: NetMember = s.add_member(info.state.slot, 0, NetProtocol.class_name_of(info.class_index), info.state.pos,
 		info.state.facing, info.state.map, info.look)
+	_came_in(m, info.state)
 	_as_remote(m, info.state)
 	m.interp.push(maxi(_last_state_tick, 0), info.state)
 	if combat != null:
@@ -565,6 +568,12 @@ func on_stash(payload: PackedByteArray) -> void:
 		return
 	s.log_event("stash", "map=%d at=%d,%d" % [m.map, m.cell.x, m.cell.y])
 	s.death_bag.emit(m.map, m.cell)
+
+
+## A player seen for the first time has the HP it has: nothing struck it just now (Player.entered).
+static func _came_in(m: NetMember, state: NetProtocol.PlayerState) -> void:
+	m.player.vitals = state.vitals_or_full()
+	m.player.entered()
 
 
 ## Another player: drawn from received states (Interpolation), holding what they say.
@@ -617,11 +626,14 @@ func on_edit(payload: PackedByteArray) -> void:
 	var purifies: bool = corrupted and edit.value == 0
 	var creeps: bool = map == Config.MAP_SURFACE and edit.kind == EditLog.Kind.CELL and edit.layer == WorldData.Layer.CORRUPTION \
 		and edit.value != 0 and not corrupted
+	var altar: Rect2i = w.data.altar_rect
 	if w.cave != null:
 		w.cave.batch_frame()  # loop 12-23: a miner's strike is up to nine walls, one message each
 	if w.apply_edit(edit):
 		log.skip()  # audit 12-11 #64: counted, not kept
 		s.note_edit(edit, map)
+		if w.data.altar_rect != altar and combat != null and combat.arena != null and combat.arena.data == w.data:
+			combat.arena.safe = SafeZone.for_world(w.data)  # lifted or put down: the bolts and charges drawn here stop at its light now
 		if creeps:
 			crept.append(edit.cell)  # 2-4a: the spread's: shown with the tick's others (_show_crept)
 			crept_tiles += 1

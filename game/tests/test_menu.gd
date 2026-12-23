@@ -417,10 +417,14 @@ func _check_pause() -> void:
 	var esc: InputEventAction = InputEventAction.new()
 	esc.action = &"ui_cancel"
 	esc.pressed = true
+	main.hud.note("a note", 10000)
 	main._unhandled_input(esc)
 	check(main.pause_menu.is_open() and main.get_tree().paused, "Esc: offline the game stops")
+	main.hud._note_until[0] = Time.get_ticks_msec() + 40  # a note with a little left: the pause is longer
+	OS.delay_msec(80)
 	main.pause_menu._unhandled_input(esc)
 	check(not main.pause_menu.is_open() and not main.get_tree().paused, "Esc again: it goes on")
+	check(main.hud._note_until[0] > Time.get_ticks_msec(), "the note's time stood still in the pause")
 	main.pause_menu.open()
 	check(not main.pause_menu._note.visible, "standing: no word about leaving")
 	var to_title: Button = main.pause_menu.find_child("ToTitle", true, false) as Button

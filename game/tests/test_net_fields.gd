@@ -926,6 +926,8 @@ func _check_altar_flow() -> void:
 	check(hp.carrying_altar and not data.altar_rect.has_area(), "the host carries the altar (F held %d ticks)" % Config.ALTAR_PICKUP_HOLD_TICKS)
 	check(not c.surface.data.altar_rect.has_area() and c.surface.altar == null and not c.surface.is_in_safe_zone(m.player.sim_position),
 		"the client: no altar, no light, no safe zone")
+	var drawn: Arena = c.s.client.combat.arena
+	check(not drawn.in_light(home.get_center() * Config.TILE), "nor does a bolt drawn there stop at the old light")
 	draw_at_rig_time(r, c)
 	var host_on_c: NetMember = c.s.members.get(r.s.local.slot, null)
 	check(host_on_c != null and host_on_c.player.carrying_altar and host_on_c.player.altar_mark.visible,
@@ -938,6 +940,7 @@ func _check_altar_flow() -> void:
 	var moved: Rect2i = Rect2i(ALTAR_NEW, Config.ALTAR_FOOTPRINT)
 	check(data.altar_rect == moved and not hp.carrying_altar, "the host put it down at %s" % data.altar_rect)
 	check(c.surface.data.altar_rect == moved and c.surface.altar != null, "the client's world: the altar there")
+	check(drawn.in_light(AltarMove.centre_px(moved)), "a bolt drawn there stops at its light")
 	check(c.surface.is_in_safe_zone(AltarMove.centre_px(moved)) and not c.surface.is_in_safe_zone(m.player.sim_position),
 		"its safe zone follows (the archer is outside it now)")
 	check_eq(c.s.client.prediction.respawn_feet(), r.surface.spawn_point(m.slot), "its respawn slot follows (prediction)")

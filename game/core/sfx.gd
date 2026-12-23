@@ -201,8 +201,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 		play(ev, Vector2(e.drop.pos) if e.drop != null else SfxEars.centre(e.cell))
 
 
-## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; the item of another
-## machine's player is not known: &""). `bites`: the pickaxe or the axe meets a wall or a tree.
+## The event of body action `anim` done with `item` (&"" = none: walking, hurt, a skill heard where it lands; of another
+## machine's player only what the hand holds is known: a drink, no skill). `bites`: the pickaxe or the axe meets a wall or a tree.
 static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
 	if item in HEARD_WHERE_THEY_LAND:
 		return &""
@@ -309,7 +309,8 @@ func _move_nearer(ev: StringName, at: Vector2, distance: float, flat: bool) -> v
 
 
 ## The voice event `ev` may take at `distance`, or null: with the event's own share of voices used up, its farthest one when that is
-## farther; else a free one; else the oldest of the least weighty that weighs no more.
+## farther (a warning with one voice always gets it: each has to be heard, a boss's next one from farther off too); else a free one; else
+## the oldest of the least weighty that weighs no more.
 func _voice_for(ev: StringName, distance: float, now: int, pool: Array[Voice]) -> Voice:
 	var free: Voice = null
 	var same: int = 0
@@ -326,7 +327,8 @@ func _voice_for(ev: StringName, distance: float, now: int, pool: Array[Voice]) -
 		if least == null or v.weight < least.weight or (v.weight == least.weight and v.from_ms < least.from_ms):
 			least = v
 	if same >= SfxTable.voices(ev):
-		return farthest if distance <= farthest.distance else null
+		var must: bool = SfxTable.voices(ev) == 1 and SfxTable.weight(ev) == 2
+		return farthest if must or distance <= farthest.distance else null
 	if free != null:
 		return free
 	return least if least.weight <= SfxTable.weight(ev) else null
