@@ -635,6 +635,9 @@ func _check_capture_landing() -> void:
 	m.player.inventory.add(Capture.SNARE, 2)
 	var fox: CreatureSim = herd.put_resting(FOX, f + Vector2(24, 0), 30)
 	_tick(r, 3)
+	var said: Array[String] = []  # loop 12-24: every machine says a new entry (NetSession.collection_grew), none what the world had already
+	for s: NetSession in [r.host.s, p2.s] as Array[NetSession]:
+		s.collection_grew.connect(func(id: StringName, at: int) -> void: said.append("%s %s %d" % ["host" if s == r.host.s else "guest", id, at]))
 	var request: NetProtocol.InputFrame = cap_for(m, fox.id)
 	r.host.run_frame(m, request)
 	check_eq(m.player.action_anim, Config.CAPTURE_ANIM, "the throw plays on the host")
@@ -659,6 +662,9 @@ func _check_capture_landing() -> void:
 		check_eq(peer.s.client.collection.bits(), r.host.collection().bits(), "client %d has the entries" % peer.peer)
 		check_eq(peer.s.client.collection.describe(), r.host.collection().describe(), "client %d: the same words" % peer.peer)
 	check_eq(p2.s.client.tally_msgs, 2, "the late one's welcome message and one change of two entries in a tick")
+	var host_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("host"))
+	var guest_said: Array[String] = said.filter(func(t: String) -> bool: return t.begins_with("guest"))
+	check(host_said.size() == 2 and guest_said.size() == 2 and guest_said[0].ends_with("1") and guest_said[1].ends_with("2"), "each says the two once: %s" % [said])
 	var seen: Dictionary = p2.s.client.combat.bursts_seen
 	check_eq(seen.get("CAPTURE", 0), 1, "the catch shows on the others' machines")
 	_free_rig(r)

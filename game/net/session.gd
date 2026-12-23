@@ -145,6 +145,8 @@ signal room_changed(joined: bool, name: String, class_id: String)
 ## Playtest night-6 (v21): where the local player's death bag fell as it died (map -1 = none fell): the host's own from its death, a client's
 ## from the stash message.
 signal death_bag(map: int, cell: Vector2i)
+## loop 12-24: entry `id` is new in the world's collection, its `at`th: the host's own as it registers, a client's from the world message.
+signal collection_grew(id: StringName, at: int)
 
 enum Role { OFFLINE, HOST, CLIENT }
 const ROLE_NAMES: PackedStringArray = ["offline", "host", "client"]

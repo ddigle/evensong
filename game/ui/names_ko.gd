@@ -434,6 +434,7 @@ static func boss_state(saint: bool, exposed: bool, warded: bool) -> String:
 ## 2-3: over the down bars (playtest: guide: with the seconds left), over the respawn countdown.
 const DOWN: String = "쓰러졌습니다 · %d초"
 const DEAD: String = "제단에서 깨어나기까지"
+const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이 놓이면 깨어납니다"  # loop 12-24: the time is up, no altar to wake at
 
 # --- playtest: guide (2026-12-11 first-hour playtest) ----------------------------------------------------------------------------
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
@@ -485,6 +486,7 @@ const DEAD_BAG: String = "재료·소모품의 절반을 쓰러진 자리 가방
 ## The surface's evening (the world's first one says what the night does, in two notes), and the morning.
 const DUSK_FIRST: String = "해가 집니다 · 밤에는 이단이 늘어납니다"
 const NIGHT_JOINED: String = "밤입니다 · 이단이 늘어나 있습니다"
+const DAWN_JOINED: String = "새벽입니다 · 아직 이단이 늘어나 있습니다"
 const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
