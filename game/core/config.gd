@@ -1595,7 +1595,9 @@ const HERETIC_KINDS: Dictionary[StringName, Dictionary] = {
 }
 ## PROVISIONAL (● §9 R75 "정예 … 보상이 더 크다"; the rows are not in the docs): what a corrupted elite's kill drops (HERETIC_ELITE_DROPS' form); an
 ## ordinary one drops nothing, like a heretic, and a bloated one that bursts by itself leaves nothing.
-const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1]]
+const CORRUPTED_ELITE_DROPS: Array = [[&"money", 20], [&"ore_silver", 1], [ANY_CRYSTAL, 1]]
+## R89: a drop row's item that is one of the element crystals (Element.elite_crystal).
+const ANY_CRYSTAL: StringName = &"any_crystal"
 ## PROVISIONAL (● gameplay-design §8 R73: each class's answer to one heretic kind, the 15 skills otherwise as they are; the numbers and the
 ## edges are not in the docs). Offline only (the kinds are: a session has no crossbow, firebomb, flagellant or priest).
 ## - TAUNT_PULLS_KEEPERS (paladin → crossbow): a crossbow, firebomb or priest taunted onto its target (Config.SKILLS taunt) stops keeping its
@@ -1637,7 +1639,7 @@ const HERETIC_ELITE_HP_PCT: int = 200
 const HERETIC_ELITE_PCT_NIGHT: int = 20
 const HERETIC_ELITE_PCT_DEEP: int = 30
 const HERETIC_ELITE_DEEP_TILES: int = 30
-const HERETIC_ELITE_DROPS: Array = [[&"money", 12]]
+const HERETIC_ELITE_DROPS: Array = [[&"money", 12], [ANY_CRYSTAL, 1]]
 ## PROVISIONAL (● §9 R70 "밤의 지상은 수와 빈도가 두 배이고 재 구역에서 먼 곳에도 나온다"; how far is ○): at night the surface's cap is
 ## HERETIC_NIGHT_FACTOR times HERETIC_CAP_SURFACE and its spawn tries come HERETIC_NIGHT_FACTOR times as often; HERETIC_NIGHT_FREE_PCT percent of
 ## them are put down away from the ash zones: on any standable tile outside the light between HERETIC_SPAWN_MIN_PLAYER_PX and
@@ -1854,6 +1856,30 @@ const ALTAR2_TEST_KIT: Dictionary[StringName, int] = {SAINT_RELIC: 1, &"ore_silv
 const ALTAR2_TEST_ASH_TILES: Vector2i = Vector2i(13, 4)
 ## IMPL (--boss2-gear): the gear sets Main.ready_kit gives (the weapon's suffix after the class's, and the armour).
 const READY_GEAR: Dictionary[String, Array] = {"iron": ["_t1", &"armor_t1"], "silver": ["_t2", &"armor_t2"]}
+
+# --- PROVISIONAL, R89 (the basic enchant, items/element.gd) --------------------------------------------------------------
+## PROVISIONAL (docs/loop.md B "무기나 갑옷의 능력이 조금 달라지는 것으로"; no number is in the docs). Weapons, a basic attack's damage in percent
+## more: fire on heretics (the corrupted ones too), ice on beasts, earth on the bosses and the heretic shrines. Under a step of gear (iron 150%,
+## silver 200%) each, and one sort of enemy only, so which one to wear depends on where one goes.
+const ELEMENT_FIRE_HERETIC_PCT: int = 15
+const ELEMENT_ICE_BEAST_PCT: int = 25
+const ELEMENT_EARTH_BOSS_PCT: int = 15
+## Armours: defence more against what flies (a bolt, a spit, a boss's shots) and against blows (a knife, a charge, a boss's sweep); fire: how far
+## its wearer's own light reaches underground (px; BODY_LIGHT_RADIUS_PX without) and that it lights the ground too.
+const ELEMENT_ICE_SHOT_DEFENCE: int = 3
+const ELEMENT_EARTH_BLOW_DEFENCE: int = 2
+const ELEMENT_FIRE_LIGHT_RADIUS_PX: int = 56
+const ELEMENT_FIRE_LIGHT_ENERGY: float = 0.6
+## One enchant takes this many crystals of its element.
+const ELEMENT_CRYSTALS: int = 2
+## A broken ore tile (a dungeon has a few dozen) and a broken rock tile give a crystal this often, in a thousand; an elite heretic always one.
+const CRYSTAL_ORE_PERMILLE: int = 250
+const CRYSTAL_ROCK_PERMILLE: int = 15
+const MAGIC_CIRCLE_FOOTPRINT: Vector2i = Vector2i(3, 1)
+## STATION_RECIPES' form, the last of the recipes: the magic circle; the enchants themselves are Crafting._add_enchants.
+const CIRCLE_RECIPES: Array = [
+	["workbench", &"magic_circle", 1, [[STONES, 6], [[&"crystal_fire", &"crystal_ice", &"crystal_earth"], 1]]],
+]
 
 # --- PROVISIONAL, M13a (saving: the world file and the character files; offline first) ------------------------------------
 ## PROVISIONAL (● game-concept §12 R54: the host saves the world and opens it again; when it writes is not in the docs): besides on quit and

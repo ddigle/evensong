@@ -183,7 +183,15 @@ func _check_items_and_full() -> void:
 	check(r.broken.size() == 1 and dropped_copper == 1 and r.gained.is_empty(),
 		"a full inventory: the copper ore is dropped (%s)" % r.describe())
 	var here: Array[WorldData.Drop] = d.drops_at(Vector2i(2, 5))
-	check(here.size() == 1 and here[0].item == &"ore_copper" and here[0].count == 1, "on the broken tile")
+	var crystal: StringName = Element.crystal_in(d, Vector2i(2, 5), true)  # R89: the ore's own, dropped with it
+	var want: Array[StringName] = [&"ore_copper"]
+	if not crystal.is_empty():
+		want.append(crystal)
+	var items: Array[StringName] = []
+	for dr: WorldData.Drop in here:
+		items.append(dr.item)
+		check_eq(dr.count, 1, "one %s" % dr.item)
+	check_eq(items, want, "on the broken tile")
 	# At MAX_DROPS the ground takes no more: the item is lost.
 	var d2: WorldData = _cave(Vector2i(12, 12), [Rect2i(3, 3, 6, 6)])
 	for i: int in Config.MAX_DROPS:

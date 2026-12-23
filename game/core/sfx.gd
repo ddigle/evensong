@@ -26,7 +26,7 @@ const HEARD_WHERE_THEY_LAND: Array[StringName] = [
 const AT_SHOP: StringName = &"shop"
 const AT_CHEST: StringName = &"chest"
 const CRAFT_EVENTS: Dictionary[StringName, StringName] = {
-	Crafting.ALCHEMY: &"craft_alchemy", Crafting.WORKBENCH: &"craft_wood", Crafting.ANVIL: &"craft_anvil", Crafting.RELIC: &"craft_relic",
+	Crafting.ALCHEMY: &"craft_alchemy", Crafting.WORKBENCH: &"craft_wood", Crafting.ANVIL: &"craft_anvil", Crafting.RELIC: &"craft_relic", Crafting.CIRCLE: &"craft_relic",
 	Crafting.HAND: &"craft_hand",
 }
 ## PROVISIONAL: players in the world and flat ones, the pitch wobble, how far a sound carries (px; the view is 480 x 270, ● R31).

@@ -1223,14 +1223,15 @@ func _check_relic_before_elite_drop() -> void:
 			ItemDB.normalize_grade(&"stone_b"), c * Config.TILE + Vector2i(8, 8))))
 	var elite: HereticSim = a.spawn_heretic(near_home(a, Vector2(40, 26)), HereticSim.PRIEST, true)
 	a.hit_heretic(elite, 999)
-	check_eq(a.drops_due.size(), 1, "relic first: the elite's drop waits")
+	var left: int = Config.HERETIC_ELITE_DROPS.size()  # R89: the money and a crystal
+	check_eq(a.drops_due.size(), 1, "relic first: the elite's drops wait")
 	a.boss.hit(a.boss.sim.hp, full.get_instance_id())
 	run_world(a, one, 1)
 	check_eq(d.drops.size(), Config.DROPS_SWEEP_AT, "relic first: never past the most, then swept (R81)")
 	var relic: bool = false
 	for dr: WorldData.Drop in d.drops_at(Aim.feet_cell(full.sim_position)):
 		relic = relic or dr.item == Config.BOSS_RELIC
-	check(relic and a.stat("drops_lost") == 1, "relic first: the relic lies at his feet, the elite's drop lost (%d)" % a.stat("drops_lost"))
+	check(relic and a.stat("drops_lost") == left, "relic first: the relic lies at his feet, the elite's drops lost (%d)" % a.stat("drops_lost"))
 
 
 func _check_refused_beside_boss() -> void:

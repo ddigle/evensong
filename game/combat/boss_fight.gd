@@ -1049,9 +1049,14 @@ func _strike(players: Array[Player]) -> void:
 					_hurt_player(p, BossSim.attack_int(BossSim.Attack.SLAM, "damage"), "slam")
 
 
+## R89: how each of its attacks comes to a player (the armour's element, Element.guard; one not named: neither, the ground's fire and the debris).
+const HITS: Dictionary[String, Element.Hit] = {"cleave": Element.Hit.BLOW, "slam": Element.Hit.BLOW, "cross": Element.Hit.SHOT, "bolt": Element.Hit.SHOT}
+
+
 ## A boss blow on player `p` (Player.take_hit: armour counts, a dash or the hit's invulnerability avoids it). Returns whether it hurt.
 func _hurt_player(p: Player, amount: int, what: String) -> bool:
-	var ev: int = p.take_hit(amount, true)
+	var how: Element.Hit = HITS.get(what, Element.Hit.NONE)
+	var ev: int = p.take_hit(amount, true, false, how)
 	if ev & PlayerSim.HURT:
 		count("player_hits")
 		count("player_hits_" + what)

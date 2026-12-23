@@ -84,7 +84,8 @@ const WHY_RESERVED: String = "where players appear"
 ## one tile). M7a: the three stations and the storage chest.
 const FOOTPRINT_OF: Dictionary[int, Vector2i] = {WorldData.PLACEABLE_ALCHEMY: Config.ALCHEMY_FOOTPRINT,
 	WorldData.PLACEABLE_WORKBENCH: Config.WORKBENCH_FOOTPRINT, WorldData.PLACEABLE_ANVIL: Config.ANVIL_FOOTPRINT,
-	WorldData.PLACEABLE_RELIC: Config.RELIC_BENCH_FOOTPRINT, WorldData.PLACEABLE_CHEST: Config.CHEST_FOOTPRINT}
+	WorldData.PLACEABLE_RELIC: Config.RELIC_BENCH_FOOTPRINT, WorldData.PLACEABLE_CHEST: Config.CHEST_FOOTPRINT,
+	WorldData.PLACEABLE_CIRCLE: Config.MAGIC_CIRCLE_FOOTPRINT}
 ## M7a: a worn item (less than full durability) is not dropped with the debug drop (a drop keeps no durability: picking it
 ## up would repair it).
 const WHY_WORN: String = "worn gear stays"

@@ -866,13 +866,13 @@ func load_sim(st: PlayerSim) -> void:
 ## PlayerSim event bits (HURT, DOWNED; 0 = it did not land). M7a: `armored` (a heretic's knife) with `gear_on`: the worn
 ## armour takes its defence off (Gear.after_armor) and wears when the hit lands (Gear.wear_armor). M11b: the world's collection adds its
 ## defence, with or without armour on. 2-3 (● R79): `pool` = a corruption pool's pulse: who wears the silver armour takes it without flinching
-## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`).
-func take_hit(amount: int, armored: bool = false, pool: bool = false) -> int:
+## (Gear.steady before this hit's wear, PlayerSim.hurt's `steady`). R89: `how` it comes, for the armour's element (Element.guard).
+func take_hit(amount: int, armored: bool = false, pool: bool = false, how: Element.Hit = Element.Hit.NONE) -> int:
 	var st: PlayerSim = to_sim()
 	var was_channel: bool = channel_tick > 0
 	var steady: bool = pool and gear_on and Gear.steady(inventory)
 	if armored and gear_on:
-		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data))
+		amount = Gear.after_armor(amount, inventory, Collection.defence_bonus(data) + Element.guard(inventory, how))
 	if skills_on:
 		amount = Skills.after_ward(amount, skills)  # M9b: the oath's ward, after the armour
 	var hp_before: int = vitals.hp
@@ -1105,6 +1105,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
+	TorchLight.set_body_light(body_light, gear_on and Element.glows(inventory))  # R89
 	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:

@@ -102,6 +102,8 @@ const FABLE_EXITS: Dictionary[int, Texture2D] = {
 	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/exit_f01.png"),
 	Config.MAP_DUNGEON2: preload("res://art/fable/dungeon1/exit2_f01.png"),
 }
+## R89: the magic circle, one picture in both sets (assets/concept/05-ui/fable-icons/src/elements.py).
+const MAGIC_CIRCLE: Texture2D = preload("res://art/env/magic_circle_f01.png")
 ## Placeable -> [picture, opaque bottom row, node name prefix] (the alchemy table's row is M6a's).
 const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_ALCHEMY: [TABLE, TABLE_BOTTOM_ROW, "AlchemyTable"],
@@ -109,6 +111,7 @@ const FURNITURE: Dictionary[int, Array] = {
 	WorldData.PLACEABLE_ANVIL: [ANVIL, 27, "Anvil"],
 	WorldData.PLACEABLE_RELIC: [RELIC_BENCH, 30, "RelicBench"],
 	WorldData.PLACEABLE_CHEST: [CHEST, 25, "StorageChest"],
+	WorldData.PLACEABLE_CIRCLE: [MAGIC_CIRCLE, FABLE_BOTTOM_ROW, "MagicCircle"],
 }
 ## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lanterns and sack (assets/concept/04-env/fable-stations, its src/build.py).
 ## The footprints and the bottom row's place are the old ones; the canvas is 48x48 for all (the old one 48x32, the anvil's 32x32). Every picture,
@@ -120,6 +123,7 @@ const FABLE_FURNITURE: Dictionary[int, Texture2D] = {
 	WorldData.PLACEABLE_ANVIL: preload("res://art/fable/stations/anvil_f01.png"),
 	WorldData.PLACEABLE_RELIC: preload("res://art/fable/stations/relic_bench_f01.png"),
 	WorldData.PLACEABLE_CHEST: preload("res://art/fable/stations/storage_chest_f01.png"),
+	WorldData.PLACEABLE_CIRCLE: preload("res://art/fable/stations/magic_circle_f01.png"),
 }
 ## The chest with its lid thrown back (the same box, pixel for pixel): while this machine's player has its window open (show_chest_open).
 const FABLE_CHEST_OPEN: Texture2D = preload("res://art/fable/stations/storage_chest_open_f01.png")
@@ -1164,7 +1168,7 @@ func verify() -> Dictionary[String, int]:
 	var want: int = 0
 	for p: int in [WorldData.PLACEABLE_ENTRANCE, WorldData.PLACEABLE_EXIT, WorldData.PLACEABLE_SHRINE,
 			WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH,
-			WorldData.PLACEABLE_ANVIL, WorldData.PLACEABLE_RELIC, WorldData.PLACEABLE_CHEST]:
+			WorldData.PLACEABLE_ANVIL, WorldData.PLACEABLE_RELIC, WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_CIRCLE]:
 		for rect: Rect2i in data.footprints(p):
 			want += 1
 			if not nodes.has(rect.position) or nodes[rect.position].position != foot_of(rect) \

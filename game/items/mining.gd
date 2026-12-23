@@ -33,6 +33,10 @@ const WHY_IRON: String = "iron is too hard"
 
 
 ## What one swing did.
+## R89: broken tiles give element crystals (Element.crystal_in). A test that counts what a wall gives turns it off, and puts it back.
+static var crystals_on: bool = true
+
+
 class Result:
 	extends RefCounted
 	var why: String = ""
@@ -125,18 +129,20 @@ static func strike(data: WorldData, feet: Vector2, class_id: String, inv: Invent
 			r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.ORE, c, 0))
 		if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_NONE:
 			r.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, 0))  # a wall torch falls with its wall
-		if inv.add(item, 1) == 0:
-			var got: int = r.gained.get(item, 0)
-			r.gained[item] = got + 1
-		elif drops_left > 0:
-			drops_left -= 1
-			var fell: int = r.dropped.get(item, 0)
-			r.dropped[item] = fell + 1
-			var center: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
-			r.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, 1,
-				ItemDB.normalize_grade(item), center)))
-		else:
-			r.lost += 1
+		var crystal: StringName = Element.crystal_in(data, c, ore != Walls.ORE_NONE) if crystals_on else &""  # R89
+		for got_item: StringName in ([item] if crystal.is_empty() else [item, crystal]) as Array[StringName]:
+			if inv.add(got_item, 1) == 0:
+				var got: int = r.gained.get(got_item, 0)
+				r.gained[got_item] = got + 1
+			elif drops_left > 0:
+				drops_left -= 1
+				var fell: int = r.dropped.get(got_item, 0)
+				r.dropped[got_item] = fell + 1
+				var center: Vector2i = c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
+				r.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), got_item, 1,
+					ItemDB.normalize_grade(got_item), center)))
+			else:
+				r.lost += 1
 	if r.hit.is_empty():
 		r.why = too_hard(data, owner)
 	return r

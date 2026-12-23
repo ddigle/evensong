@@ -105,7 +105,7 @@ func refresh() -> void:
 	if station != null and inventory != null:
 		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(station.kind, inventory)
 		for r: Crafting.Recipe in Crafting.recipes_for(station.kind):
-			if shown.has(r) or (r.is_repair() and recipes.has(r)):
+			if shown.has(r) or ((r.is_repair() or r.enchants()) and recipes.has(r)):
 				now.append(r)
 	recipes = now
 	if recipes.has(was):
@@ -318,7 +318,8 @@ func _draw() -> void:
 		else:
 			for j: int in r.inputs.size():
 				var ing: Crafting.Ingredient = r.inputs[j]
-				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade)
+				var piece: ItemStack = Gear.to_enchant(inventory, ing.items()) if ing.stays else null  # R89: as worn as it is
+				_slot(input_slot(i, j), Crafting.shown_input(inventory, ing), ing.count, ing.grade, piece.durability if piece != null else -1)
 		_pixels(ARROW, arrow_at(i), Hud.DIGIT)
 		_slot(output_slot(i), r.output, r.out_count, r.out_grade, Gear.max_durability(r.output) if r.is_repair() else -1)
 		if not r.classes.is_empty():

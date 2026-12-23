@@ -125,6 +125,9 @@ class ItemDef:
 	var icon_fit: bool = false
 	## M7b: the icon is composed from parts of icon_path ([Rect2i source, Vector2i place] pairs; empty = none).
 	var icon_parts: Array = []
+	## R89: the element on it and the item it is without (&"" = none; items/element.gd).
+	var element: StringName = &""
+	var plain: StringName = &""
 
 	func _init(p_id: StringName, p_kind: int, p_stack: int, p_graded: bool = false, p_action: int = -1) -> void:
 		id = p_id
@@ -132,6 +135,18 @@ class ItemDef:
 		stack_max = p_stack
 		graded = p_graded
 		action = p_action
+
+	## R89: this piece of gear with `p_element` on it: an item of its own, otherwise the same.
+	func with_element(p_element: StringName) -> ItemDef:
+		var d: ItemDef = ItemDef.new(StringName("%s_%s" % [id, p_element]), kind, stack_max, graded, action)
+		d.icon_path = icon_path
+		d.icon_code = icon_code
+		d.durability = durability
+		d.base = base
+		d.tier = tier
+		d.element = p_element
+		d.plain = id
+		return d
 
 	func is_tool() -> bool:
 		return kind == Kind.TOOL
@@ -392,6 +407,18 @@ static func _build() -> void:
 	_add(ingot)
 	_weapons(Config.GEAR_T2_BASE, 2)
 	_armor(&"armor_t2", 2)
+	# R89 (appended; docs/loop.md B): the element crystals, the magic circle and every better weapon and armour with each element on it (Element).
+	# NetProtocol.CARRYING_FLAG leaves 7 bits for an item's index + 1: at most 127 items.
+	for crystal: StringName in Element.CRYSTALS:
+		_art(crystal, Kind.MATERIAL, Config.STACK_MATERIAL, false, "item_%s_f01.png" % crystal)
+	var circle: ItemDef = ItemDef.new(&"magic_circle", Kind.PLACEABLE, Config.STACK_MATERIAL)
+	circle.place = WorldData.PLACEABLE_CIRCLE
+	circle.icon_path = "res://art/env/magic_circle_f01.png"
+	circle.icon_fit = true
+	_add(circle)
+	for gear_id: StringName in _order.filter(func(id: StringName) -> bool: return _table[id].durability > 0):
+		for element: StringName in Element.ALL:
+			_add(_table[gear_id].with_element(element))
 
 
 ## The better weapons of `bases` (item -> its basic weapon) at tier `tier`: each plays its base's body action and attacks like it (Gear).

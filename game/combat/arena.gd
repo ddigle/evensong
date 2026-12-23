@@ -95,6 +95,8 @@ class Shot:
 	## creature's id negated, the two count from 1 apart).
 	var pierce: bool = false
 	var pierced: Dictionary[int, bool] = {}
+	## R89: the element of the weapon that let it go (&"" = none, a skill's; Element.blow).
+	var element: StringName = &""
 
 
 ## M6a: a thrown potion in flight (the herbalist's skill, items/potions.gd): lobbed over bodies along the
@@ -1279,7 +1281,7 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 		if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 			continue
 		if Combat.melee_hits(data, h.pos, h.attack_dir, p.sim_position, Config.HERETIC_HIT_REACH_PX, Config.HERETIC_HIT_ARC_DEG):
-			var ev: int = p.take_hit(h.num_i("damage"), true)  # M7a: armour (offline, Player.gear_on) takes its part off. 2-3: the kind's
+			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)  # M7a: armour (offline, Player.gear_on) takes its part off. 2-3: the kind's
 			if ev & PlayerSim.HURT:
 				count("player_hits")
 			else:
@@ -1742,8 +1744,9 @@ func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
 ## (and the standing shrine) in it, a bow or holy light lets a shot go. Returns world edits (the shrine
 ## breaking). `owner_slot` (M4b): the attacker's session slot, for the shot events.
 ## M10a: a zealous player's damage is raised (Prayer.zeal_damage), its shot keeps the raised damage.
+## R89: `element` = the one that works on the weapon (Element.working): each thing it lands on takes Element.blow of the damage.
 func player_attack(p: Player, item: StringName, aim: int, players: Array[Player] = [], owner_slot: int = 255,
-		damage: int = -1) -> Array[EditLog.WorldEdit]:
+		damage: int = -1, element: StringName = &"") -> Array[EditLog.WorldEdit]:
 	var edits: Array[EditLog.WorldEdit] = []
 	var a: Combat.Attack = Combat.attack_for(item)
 	if a == null:
@@ -1757,14 +1760,14 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 	if a.kind == Combat.Kind.MELEE:
 		for h: HereticSim in heretics:
 			if h.alive() and Combat.melee_hits(data, p.sim_position, dir, h.pos, a.reach, a.arc_deg):
-				hit_heretic(h, dmg, p.get_instance_id())
+				hit_heretic(h, Element.blow(dmg, element, Element.Foe.HERETIC), p.get_instance_id())
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
-				hit_creature(c, dmg, p.get_instance_id())
+				hit_creature(c, Element.blow(dmg, element, Element.Foe.BEAST), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 		if boss != null:
-			boss.melee(p, dir, a.reach, a.arc_deg, dmg, BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
+			boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
 			edits.append_array(boss.take_edits())
 		if Config.FRIENDLY_FIRE:
 			for o: Player in players:
@@ -1772,10 +1775,11 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 					o.take_hit(dmg)
 		var rect: Rect2i = shrine_rect()
 		if rect.has_area() and Combat.melee_hits_rect(data, p.sim_position, dir, rect, a.reach, a.arc_deg, p.action_cell):
-			edits.append_array(damage_shrine(dmg))
-		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, dmg, p.action_cell))  # 2-3
+			edits.append_array(damage_shrine(Element.blow(dmg, element, Element.Foe.SHRINE)))
+		edits.append_array(_melee_ash_shrines(p.sim_position, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.SHRINE),
+			p.action_cell))  # 2-3
 		return edits
-	_let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot)
+	_let_go(p, a.kind, item, aim, dmg, a.speed, a.life_ticks(), owner_slot).element = element
 	return edits
 
 
@@ -2409,7 +2413,8 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 					s.pos = from  # a tile the step crossed between its two points: it stops before it
 				break
 		if why == "shrine":
-			edits.append_array(damage_ash_shrine(ash, s.damage) if ash >= 0 else damage_shrine(s.damage))
+			var on_shrine: int = Element.blow(s.damage, s.element, Element.Foe.SHRINE)
+			edits.append_array(damage_ash_shrine(ash, on_shrine) if ash >= 0 else damage_shrine(on_shrine))
 			_stop(s, "shrine")
 			return edits
 		if why == "pillar":
@@ -2439,20 +2444,20 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			continue
 		var h: HereticSim = heretic_at(s.pos)
 		if h != null:
-			hit_heretic(h, s.damage, s.owner_id)
+			hit_heretic(h, Element.blow(s.damage, s.element, Element.Foe.HERETIC), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_heretic(h, s.dir, s.dir)  # 2-1b: a weapon's arrow or bolt, not a skill's
 			_stop(s, "heretic")
 			return edits
 		var cr: CreatureSim = creature_at(s.pos)  # M11a
 		if cr != null:
-			hit_creature(cr, s.damage, s.owner_id)
+			hit_creature(cr, Element.blow(s.damage, s.element, Element.Foe.BEAST), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 			_stop(s, "creature")
 			return edits
 		if boss != null and boss.shot_hits(s.pos):
-			boss.hit(s.damage, s.owner_id)  # M12a
+			boss.hit(Element.blow(s.damage, s.element, Element.Foe.BOSS), s.owner_id)  # M12a
 			_stop(s, "boss")
 			return edits
 		if Config.FRIENDLY_FIRE:
@@ -2862,7 +2867,7 @@ static func arrival_distances(p_data: WorldData) -> Dictionary[Vector2i, int]:
 ## M7-fix: the placeables players put down (stations, the chest, the lantern post). terrain_blocked leaves them out. M8a: and
 ## the merchant (no generator puts him down and he moves with the altar; spawn_ok sees him in the live world).
 const PLAYER_PLACED: Dictionary[int, bool] = {WorldData.PLACEABLE_ALCHEMY: true, WorldData.PLACEABLE_WORKBENCH: true,
-	WorldData.PLACEABLE_ANVIL: true, WorldData.PLACEABLE_RELIC: true, WorldData.PLACEABLE_CHEST: true,
+	WorldData.PLACEABLE_ANVIL: true, WorldData.PLACEABLE_RELIC: true, WorldData.PLACEABLE_CHEST: true, WorldData.PLACEABLE_CIRCLE: true,
 	WorldData.PLACEABLE_LANTERN: true, WorldData.PLACEABLE_MERCHANT: true}
 
 
@@ -3278,7 +3283,7 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue
-			var ev: int = p.take_hit(h.num_i("damage"), true)
+			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -3556,7 +3561,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue  # 2-3 review: a player inside the light is safe from a bolt still outside it (like the knife, the charge, the fire)
-			var ev: int = p.take_hit(b.damage, true)
+			var ev: int = p.take_hit(b.damage, true, false, Element.Hit.SHOT)
 			if ev & PlayerSim.DOWNED:
 				count("downed")
 			if ev & PlayerSim.HURT:
@@ -3641,6 +3646,9 @@ func _drop_elite_reward(h: HereticSim) -> void:
 		var row: Array = rows[i]
 		var item: StringName = row[0]
 		var how_many: int = row[1]
+		var serial: int = data.new_drop_id()
+		if item == Config.ANY_CRYSTAL:
+			item = Element.elite_crystal(serial)  # R89
 		var at: Vector2i = centre + Vector2i((2 * i - (n - 1)) * Config.CREATURE_DROP_SPREAD_PX / 2, 0)
-		drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, how_many,
+		drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(serial, item, how_many,
 			ItemDB.normalize_grade(item), at)))

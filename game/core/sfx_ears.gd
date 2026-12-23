@@ -36,7 +36,7 @@ const BOSS_WARN: Dictionary[int, StringName] = {
 const PUT: Dictionary[int, StringName] = {
 	WorldData.PLACEABLE_TORCH: &"torch", WorldData.PLACEABLE_WALL_TORCH: &"torch", WorldData.PLACEABLE_LANTERN: &"torch",
 	WorldData.PLACEABLE_ALCHEMY: &"build_wood", WorldData.PLACEABLE_WORKBENCH: &"build_wood", WorldData.PLACEABLE_ANVIL: &"build_stone",
-	WorldData.PLACEABLE_RELIC: &"build_stone", WorldData.PLACEABLE_CHEST: &"build_wood",
+	WorldData.PLACEABLE_RELIC: &"build_stone", WorldData.PLACEABLE_CIRCLE: &"build_stone", WorldData.PLACEABLE_CHEST: &"build_wood",
 }
 
 ## IMPL: an attack without a strike tick of its own (its circles wait) is warned of while it is no older than this.
