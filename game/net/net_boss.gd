@@ -453,6 +453,7 @@ func _sample_fire(t_fresh: float) -> void:
 		bolt.id = tr.id
 		bolt.pos = at
 		bolt.dir = tr.dir
+		bolt.origin = tr.origin  # its release is heard there (SfxEars)
 		bolt.stopped_by = tr.why
 		tr.drawn = bolt
 		fight.bolts.append(bolt)

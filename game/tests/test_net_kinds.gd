@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_pictures_and_sounds()
 	await _check_fire_put_out()
 	await _check_newcomer()
+	await _check_wounded_comes_in()
 	await _check_hour_and_creeping()
 	await _check_colours()
 	await _check_host_lost()
@@ -370,6 +371,48 @@ func _check_pictures_and_sounds() -> void:
 			check(not alone.sounds.is_empty() and alone.sounds == client.sounds, "%s: and hears it (%s, a client %s)" % [label, alone.sounds,
 				client.sounds])
 	ArtStyle.fable = was
+	# A priest's shield: blows it holds, then the one that breaks it. A client's copy knows only whether it is up.
+	for as_client: bool in [false, true]:
+		var got: Dictionary[StringName, int] = _watch_shield(as_client)
+		check(got == ({&"shield_hit": 2, &"shield_break": 1} as Dictionary[StringName, int]), "%s: held twice, then broken (%s)" % [
+			"a client" if as_client else "alone", got])
+
+
+## What is heard (event -> times) while a shielded heretic takes two blows the shield holds and one that breaks it with nothing left over.
+func _watch_shield(as_client: bool) -> Dictionary[StringName, int]:
+	var w: Wire = wire()
+	var h: HereticSim = w.host.spawn_heretic(CombatTest.feet(Vector2i(12, 10)), HereticSim.CROSSBOW)
+	h.shield = 30
+	h.shield_ticks = 1000
+	h.cooldown = 1000
+	w.players = []
+	for i: int in 3:
+		w.step()
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	sfx.clock_ms = 1000
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var entities: Node2D = Node2D.new()
+	root.add_child(entities)
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(w.nc.arena if as_client else w.host, entities)
+	for t: int in 200:
+		sfx.clock_ms += 17
+		if t in [20, 60, 100]:
+			w.host.hit_heretic(h, 10)
+		if as_client:
+			w.nc.sample(w.fresh() + 0.5, SessionClient.interp_delay_ticks())
+		w.step()
+		view.sync(w.players)
+	var out: Dictionary[StringName, int] = sfx.played.duplicate()
+	w.link.clear()
+	view.clear()
+	for n: Node in [sfx, root]:
+		_owned_nodes.erase(n)
+		n.get_parent().remove_child(n)
+		n.free()
+	return out
 
 
 ## The first tick where the client's view shows something else than the solo one ("" = none). The things and an attack's pictures are the same
@@ -578,6 +621,25 @@ func _check_newcomer() -> void:
 	sfx.played.clear()
 	sfx.get_parent().remove_child(sfx)
 	sfx.free()
+	_free_rig(r)
+
+
+## A wounded player already there: a newcomer sees his HP and hears no blow.
+func _check_wounded_comes_in() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	r.s.local.player.teleport(spot(r))
+	r.s.local.player.vitals.hp = 40
+	r.s.local.player.entered()
+	var sfx: Sfx = add_node(Sfx.new()) as Sfx
+	sfx.open = true
+	var c: Client = _join(r, 105, CLERIC, spot(r) + Vector2(20, 0), false)
+	for i: int in 40:
+		_tick(r)
+		draw_all(r)
+	var host_there: Player = c.s.members[r.s.local.slot].player
+	check_eq(host_there.vitals.hp, 40, "the newcomer sees the host's HP")
+	check_eq(sfx.played.get(&"hurt", 0), 0, "a wounded one seen for the first time was not hit just now (%s)" % [sfx.played])
 	_free_rig(r)
 
 

@@ -165,7 +165,7 @@ class Hit:
 ## ground slam's ring around the miner, the heal's sparks over the healed ally. M9b: the oath's ring, the holy burst's ring, the
 ## arrow rain's and the rockfall's rings where they landed, and the melee weapon skills' arcs (CRUSH, HEAVY, SWEEP: `aim`,
 ## `arc_deg`). M11b: a snare's catch (CAPTURE), appended (the wire sends the kind's index). 2-3 (● R73, only with
-## kinds_on): a priest's shield broken by the piercing arrow (SHIELD_BREAK, on the heretic), burning ground put out by the
+## kinds_on): a priest's shield broken by any blow (SHIELD_BREAK, on the heretic), burning ground put out by the
 ## holy burst (FIRE_OUT, `radius` the fire's), a flagellant's long stun from the rockfall (DAZE, on the heretic). R75:
 ## a corruption pool cleared (POOL_CLEAN, `radius` the pool's), a bloated one bursting (BODY_BURST, `radius` its burst's), a root dug out by
 ## the miner's pickaxe (ROOT_DUG, on the root).
@@ -3403,6 +3403,7 @@ func _shielded(h: HereticSim, amount: int) -> int:
 	count("shield_absorbed", taken)
 	if h.shield <= 0:
 		h.shield_ticks = 0
+		add_burst(BurstKind.SHIELD_BREAK, h.pos, Config.SKILL_HEAL_SHOW_RADIUS_PX)  # a client sees and hears it break by this
 		count("shields_broken")
 	return amount - taken
 

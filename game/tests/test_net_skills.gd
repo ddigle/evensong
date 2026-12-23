@@ -30,6 +30,7 @@ func run() -> Array[String]:
 	_check_skills_message_codec()
 	await _check_skill_requests()
 	await _check_heal_on_the_right_ally()
+	await _check_ally_after_travel()
 	await _check_taunt_pulls()
 	await _check_cut_is_said()
 	await _check_throw_retarget()
@@ -548,6 +549,31 @@ func _check_skill_requests() -> void:
 
 
 # --- flows -------------------------------------------------------------------------------------------------
+
+## Down in the dungeon and up again a client cleric still finds the ally at its cursor (the others' players go over to the new map's data).
+func _check_ally_after_travel() -> void:
+	var r: Rig = _rig(PALADIN)
+	await await_frames(1)
+	var base: Vector2 = Arena.spawn_feet(south_of_altar(r, 2))
+	var cl: Client = _join(r, 101, CLERIC, base)
+	var ar: Client = _join(r, 102, ARCHER, base + Vector2(-48, 0))
+	var at: Vector2 = base
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_SURFACE]:
+		at = r.dungeon.arrival_point() if map == Config.MAP_DUNGEON else base
+		for c: Client in [cl, ar] as Array[Client]:
+			r.host.move_to_map(hm(r, c), map)
+			hm(r, c).player.teleport(at + Vector2(0 if c == cl else 20, 0))
+		_tick(r, 20)
+		draw_all(r)
+		var me: Player = cl.s.local.player
+		var friend: Player = cl.s.members[hm(r, ar).slot].player
+		friend.vitals.hp = 40
+		check(cl.s.local.map_id == map and friend.visible and friend.data == me.data, "map %d: both there, one map" % map)
+		check(Skills.aim_target(me, SessionHost.players_with(cl.s, me), friend.sim_position) == friend, "map %d: the ring is under the friend" % map)
+		if ArtStyle.fable:
+			check_eq(friend.body_light.enabled, me.body_light.enabled, "map %d: his body light as mine" % map)
+	_free_rig(r)
+
 
 ## A client cleric heals the ally its cursor is near (as it draws the players); every machine sees that ally healed.
 func _check_heal_on_the_right_ally() -> void:

@@ -55,6 +55,7 @@ class Foe:
 	var shield: int = 0
 	var shield_ticks: int = 0
 	var flash: int = 0
+	var hp: int = 0
 
 
 ## perf [9]: what _new keeps, by kind and id packed into one int (_key): one to one, no text made per thing per tick.
@@ -150,6 +151,8 @@ func _hear_foes(a: Arena, play: bool) -> void:
 				Sfx.play(&"swell", h.pos)  # R75: a killed bloated one's body swells before it bursts
 			if h.shield < was.shield:
 				_hear_shield(h, was)
+			elif h.shield > 0 and h.shield == was.shield and h.hp == was.hp and h.flash_ticks > was.flash:
+				Sfx.play(&"shield_hit", h.pos)  # a client's copy knows only that a shield is up: the blow it held shows in the flash
 		var f: Foe = was if was != null else Foe.new()  # perf [9]: the last look's, filled again (read above first)
 		f.state = h.state
 		f.ticks = h.state_ticks
@@ -157,12 +160,13 @@ func _hear_foes(a: Arena, play: bool) -> void:
 		f.shield = h.shield
 		f.shield_ticks = h.shield_ticks
 		f.flash = h.flash_ticks
+		f.hp = h.hp
 		now[h.id] = f
 	_foes_now = _foes
 	_foes = now
 
 
-## A priest's shield on `h` took something since the last look: it broke (by whatever; with the piercing arrow's own burst it is one sound),
+## A priest's shield on `h` took something since the last look: it broke (by whatever; with the break's own burst it is one sound),
 ## or it held a blow, which the body's flash shows (no HP went down, so the figure's own hit is silent; a poison's tick on it shows nothing).
 ## One that ran out is silent.
 static func _hear_shield(h: HereticSim, was: Foe) -> void:
