@@ -459,7 +459,7 @@ func _check_states() -> void:
 
 
 func _check_threshold() -> void:
-	var want: Dictionary[StringName, int] = {&"lamp_fox": 13, &"silver_stag": 16, &"ash_owl": 13}
+	var want: Dictionary[StringName, int] = {&"lamp_fox": 16, &"silver_stag": 16, &"ash_owl": 16}
 	var d: WorldData = open_world()
 	var a: Arena = arena_for(d)
 	var p: Player = player(d, "archer", Vector2(200, 200))
@@ -669,13 +669,14 @@ func _check_kill() -> void:
 
 ## The rare kinds' HP (M11b raised two of M11a's): each single arrow's damage can land each of them inside the threshold, not over it.
 func _check_arrows_land() -> void:
-	check_eq(Config.CREATURES[&"lamp_fox"]["hp"], 46, "the fox's HP")
+	check_eq(Config.CREATURES[&"lamp_fox"]["hp"], 55, "the fox's HP")
 	check_eq(Config.CREATURES[&"silver_stag"]["hp"], 56, "the stag's HP")
-	check_eq(Config.CREATURES[&"ash_owl"]["hp"], 44, "the owl's HP")
+	check_eq(Config.CREATURES[&"ash_owl"]["hp"], 55, "the owl's HP")
 	var bow: int = Combat.attack_for(&"bow").damage
 	var t1: int = bow * Config.GEAR_T1_DAMAGE_PCT / 100
-	var arrows: Array[int] = [bow, Collection.arrow_hit(bow), t1, Collection.arrow_hit(t1)]
-	check_eq(arrows, [12, 13, 18, 20] as Array[int], "a bow, with the benefit, a tier-1 bow, with the benefit")
+	var t2: int = bow * Config.GEAR_T2_DAMAGE_PCT / 100
+	var arrows: Array[int] = [bow, Collection.arrow_hit(bow), t1, Collection.arrow_hit(t1), t2, Collection.arrow_hit(t2)]
+	check_eq(arrows, [12, 13, 18, 20, 24, 26] as Array[int], "a bow, with the benefit, a tier-1 bow, with the benefit, a silver bow, with the benefit")
 	for kind: StringName in RARE:
 		var full: int = Config.CREATURES[kind]["hp"]
 		for dmg: int in arrows:
@@ -700,13 +701,13 @@ func _check_marks() -> void:
 	v.show_sim(c)
 	check(not v.halo.visible, "healthy: no ring")
 	check_eq(v.glow_phase, -1, "no phase")
-	c.hp = 13
+	c.hp = 16
 	v.show_sim(c)
 	check(v.halo.visible and v.glow_phase == 0, "low enough: the ring")
 	c.clock = CreatureView.GLOW_STEP_TICKS
 	v.show_sim(c)
 	check_eq(v.glow_phase, 1, "it blinks")
-	c.hp = 14
+	c.hp = 17
 	v.show_sim(c)
 	check(not v.halo.visible, "a HP above: none")
 	var hare: CreatureSim = CreatureSim.new()

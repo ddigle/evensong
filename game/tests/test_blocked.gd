@@ -21,10 +21,12 @@ const SEEDS: PackedInt32Array = [Config.DEFAULT_SEED, 2, 7]
 ## WALL bytes an edit writes: none, rock (fresh and cracked), bedrock, a built stone wall, a door closed and open, the retired 6.
 const WALL_VALUES: PackedInt32Array = [0, 0x01, 0x11, 0x31, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0F]
 ## The old code's digests (recorded on f76ff0b before the switch).
-const GOLDEN_HERD: String = "ccb43550b4b3034bd01ab5fa4d08927b/13"
+## loop 12-24: the lamp fox and the ash owl start with 55 HP (with their old 46 and 44 the old hashes, checked): the herd was
+## ccb43550b4b3034bd01ab5fa4d08927b, the surface fight 296a24fc368f3ce555d8ad696a1d3fd2.
+const GOLDEN_HERD: String = "18bc9a78fe34e4ce54db38f6db793685/13"
 ## R85: a heretic looks for its target every Config.HERETIC_RETARGET_TICKS (the three fights; at 1 the old hashes, checked):
 ## surface was 5385eba66a9383d7ac88f17ba497bd18, dungeon 1 26519ff4608701aaa4ff4d016ae8235a, dungeon 2 99dbe07891f45a0846f54271af819499
-const GOLDEN_SURFACE_FIGHT: String = "296a24fc368f3ce555d8ad696a1d3fd2/9/9"
+const GOLDEN_SURFACE_FIGHT: String = "86c0645499f06858682b5c5727deb5cb/9/9"
 const GOLDEN_DUNGEON1_FIGHT: String = "e1c49e0270e70455e7b3bb1f31f0522c/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).

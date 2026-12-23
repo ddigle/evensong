@@ -293,6 +293,24 @@ func _check_main() -> void:
 		tap(B)
 		await await_frames(2)
 		check(not main.crafting_open(), "B closes it")
+	# The armour slot beside the hotbar, with the bag alone and with the merchant's window open.
+	for shopping: bool in [false, true]:
+		p.inventory.clear()
+		p.inventory.armor = ItemStack.new(&"armor_t1", 1, 0, 100)
+		if shopping:
+			main.shop_on = true
+			p.teleport(Arena.spawn_feet(Merchant.tile_of(main.world.data) + Vector2i(0, 1)))
+			main.open_shop(Merchant.tile_of(main.world.data))
+		else:
+			tap(JOY_BUTTON_BACK)
+		await await_frames(2)
+		if check(main.hud.open and main.shop_open() == shopping, "the bag is open (the merchant's too: %s)" % shopping):
+			main.hud.pad_at = Vector2(Hud.armor_slot_origin(p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 8.0
+			check(p.inventory.armor != null, "worn")
+			tap(A)
+			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
+		tap(B)
+		await await_frames(2)
 	# Start is Esc; the pause menu is Godot's: cross, A, B.
 	tap(JOY_BUTTON_START)
 	await await_frames(2)
