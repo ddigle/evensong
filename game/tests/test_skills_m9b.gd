@@ -649,6 +649,16 @@ func _check_reach_flush() -> void:
 	var q: Vector2 = Skills.reach_point(d2, cle2.sim_position, Vector2(400, 100), 112.0)
 	check(q.x == 400.0 and q.y >= 12.0 * Config.TILE and q.y <= face.pos.y, "aimed past a wall to the north: the point before it (%s)" % q)
 	check(a2.area_hit(cle2, q, 24.0, dmg, Arena.BurstKind.HOLY) == 1 and face.hp == Config.HERETIC_HP - dmg, "the heretic against its face is hit")
+	# Loop 12-24: both under that face, the mouse on the middle of his figure (it is over the face): the point is at his feet, not beside the
+	# caster; a bottle thrown there too. Aimed at the wall with nobody there it is the foot of the wall.
+	cle2.teleport(Vector2(400, face.pos.y))
+	for dist: int in [-90, -50, 50, 90]:
+		var him: Vector2 = face.pos + Vector2(dist, 0)
+		var at: Vector2 = Skills.reach_point(d2, cle2.sim_position, him - Vector2(0, 14), 112.0)
+		check(at.distance_to(him) <= 6.0, "along a wall to the north, %d px: the point lands on him (%s, he at %s)" % [dist, at, him])
+		var hand: Vector2 = Combat.body_point(cle2.sim_position)
+		var bottle: Vector2 = Potions.throw_point(d2, hand, him - Vector2(0, 14))
+		check(bottle.distance_to(him) <= 6.0 and Combat.line_clear(d2, hand, bottle), "and the bottle (%s)" % bottle)
 
 
 # --- the holy burst ----------------------------------------------------------------------------------------------

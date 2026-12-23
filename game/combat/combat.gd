@@ -26,6 +26,8 @@ enum Kind { MELEE, ARROW, BOLT }
 const KIND_NAMES: PackedStringArray = ["melee", "arrow", "bolt"]
 ## Aim codes per full turn (one byte on a future wire, M4b).
 const AIM_STEPS: int = 256
+## in_arc: two feet this near are on one spot (over the 0.71 px of Config.HERETIC_AXIS_DEAD_ZONE_PX on both axes).
+const ON_ORIGIN_PX: float = 1.0
 
 
 ## One weapon's basic attack (Config.WEAPON_ATTACKS).
@@ -204,6 +206,19 @@ static func ground_clear(data: WorldData, a: Vector2, b: Vector2) -> bool:
 	return line_clear(data, body_point(a), body_point(b))
 
 
+## Loop 12-24: ground point `at` meant from ground point `from`: `at`, or where its tile stops a shot, the first point straight under it (whole
+## px, at most a figure's height, within `reach` px of `from`) with a clear line from `from`. A figure is drawn Config.BODY_HIT_HEIGHT_PX over
+## its feet, so along a wall to the north the mouse on its body marks the wall's face (Arena.pick_points_at's reason too).
+static func under_face(data: WorldData, from: Vector2, at: Vector2, reach: float) -> Vector2:
+	if data == null or not blocks_line(data, Aim.cell_of(at)):
+		return at
+	for k: int in range(1, ceili(Config.BODY_HIT_HEIGHT_PX) + 1):
+		var q: Vector2 = at + Vector2(0.0, k)
+		if from.distance_to(q) <= reach and line_clear(data, from, q):
+			return q
+	return at
+
+
 ## The tiles segment `a`-`b` passes through, in order (Amanatides & Woo grid traversal).
 static func cells_on_line(a: Vector2, b: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
@@ -239,12 +254,12 @@ static func cells_on_line(a: Vector2, b: Vector2) -> Array[Vector2i]:
 
 
 ## `point` within `reach` of `origin` and inside the `arc_deg` arc around `dir` (a point on the origin
-## is inside).
+## is inside: within ON_ORIGIN_PX, what a walker that stops at Config.HERETIC_AXIS_DEAD_ZONE_PX leaves between two feet on one spot).
 static func in_arc(origin: Vector2, dir: Vector2, point: Vector2, reach: float, arc_deg: float) -> bool:
 	var d: Vector2 = point - origin
 	if d.length_squared() > reach * reach:
 		return false
-	if d.length_squared() < 0.0001:
+	if d.length_squared() < ON_ORIGIN_PX * ON_ORIGIN_PX:
 		return true
 	return absf(dir.angle_to(d)) <= deg_to_rad(arc_deg) / 2.0 + 0.0001
 
