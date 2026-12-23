@@ -4,7 +4,7 @@
 #   sh tools/save-corpus/make.sh <worktree of the commit> <format version> <tag> <class> <seed> [<hair> <outfit>]
 # The worktree is a throwaway one (git worktree add --detach <dir> <commit>); the files land in game/tests/fixtures/saves/<version>/.
 set -e
-WT=$1; V=$2; TAG=$3; CLASS=$4; SEED=$5; HAIR=$6; OUTFIT=$7
+WT=${1:?worktree of the commit}; V=$2; TAG=$3; CLASS=$4; SEED=$5; HAIR=$6; OUTFIT=$7
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 # Windows Git Bash (cygpath) or WSL / Linux; GODOT= overrides either path.
 if command -v cygpath > /dev/null; then
