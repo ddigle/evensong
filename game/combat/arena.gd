@@ -287,7 +287,7 @@ var stats: Dictionary[String, int] = {}
 ## there). Static: the views have no arena at hand.
 static var pulsing: bool = false
 static var ground_frame: int = -1000000
-## R79: ticks stepped, and player id -> the one from which a pool may pulse on its silver armour again (_burn).
+## R79: ticks stepped, and player id -> the one from which a pool may pulse on it again (_burn: pools over each other go as one).
 var _pool_clock: int = 0
 var _pool_next: Dictionary[int, int] = {}
 ## Spawning on / off (tests; the offline game keeps it on).
@@ -3498,7 +3498,8 @@ func _step_bolts(list: Array[BossFight.Bolt], players: Array[Player]) -> Array[B
 
 ## 2-3: a pulse of burning ground `fire` on the players up in it (outside the light, nothing between). R75: a pool's or a bursting body's
 ## too (`key`: what its hits count as). R79: `pool` = a corruption pool's pulse (Player.take_hit: the silver armour's wearer does not flinch).
-## That pulse gives no invulnerability, so a second pool lying over the first waits here as long as it would have for anyone else.
+## A pool's pulse gives nobody invulnerability (● R84), so a second pool lying over the first waits here (for everyone, silver or not) as long
+## as invulnerability would have lasted: pools over each other hurt and hold no faster than one, and any other blow still lands in between.
 ## Audit 1211: nothing between = Combat.ground_clear (a middle left at feet flush on a wall's line, or a player standing there, still counts).
 func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: bool = false) -> void:
 	for p: Player in players:
@@ -3510,12 +3511,13 @@ func _burn(fire: Fire, players: Array[Player], key: String = "fire_hits", pool: 
 			continue
 		var pid: int = p.get_instance_id()
 		var steady: bool = pool and p.gear_on and Gear.steady(p.inventory)
-		if steady and _pool_next.get(pid, 0) > _pool_clock:
+		if pool and _pool_next.get(pid, 0) > _pool_clock:
 			continue
 		var ev: int = p.take_hit(fire.damage, true, pool)
-		if steady and ev & PlayerSim.HURT:
+		if pool and ev & PlayerSim.HURT:
 			_pool_next[pid] = _pool_clock + Config.HURT_INVULN_TICKS
-			count("steady_hits")
+			if steady:
+				count("steady_hits")
 		if ev & PlayerSim.HURT:
 			fire.hits += 1
 			count("player_hits")
