@@ -615,13 +615,6 @@ func _check_pair() -> void:
 			DirAccess.rename_absolute(store.root.path_join(file), store.root.path_join("%s+%s.saving" % [mid_w.get_file(), c.get_file()]))
 	_remove_dir(mid_w + ".bak")
 	check(store.finish([mid_w]) == "" and _read(mid_w) == new_w and _read(c) == new_c, "found by the full name")
-	# A chest that went without its contents (a torch beside it taken back, before 12-24): the world opens, only those contents are gone.
-	for x: int in Config.CHEST_FOOTPRINT.x:
-		surface.set_value(WorldData.Layer.PLACEABLE, at + Vector2i(x, 0), WorldData.PLACEABLE_NONE)
-	_write(w, rig.capture())
-	var bare: WorldSave.Saved = WorldSave.load_from(w)
-	if check(bare.ok(), "a world whose chest went without its contents opens (%s)" % bare.error):
-		check(bare.maps[Config.MAP_SURFACE].held_chests().is_empty() and " ".join(bare.fitted).contains("chests no longer stand"), "and says so (%s)" % " ".join(bare.fitted))
 
 
 static func _drop(path: String) -> void:

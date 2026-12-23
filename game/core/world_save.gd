@@ -950,21 +950,12 @@ static func fit_raw(raw: PackedByteArray, chest_slots: int, offer_ids: Array[Str
 	var chest_bytes: int = 4 + EditLog.STACK_BYTES * chest_slots
 	if raw.size() < at + chest_bytes * chests + 1:
 		return raw
-	# A chest's contents without the chest (builds from R82 to 12-24 could take a chest away with a torch beside it) would refuse the world.
-	var stand: Array[int] = []
-	for i: int in chests:
-		var c: int = at + chest_bytes * i
-		var cell: Vector2i = Vector2i(raw.decode_u16(c), raw.decode_u16(c + 2))
-		var tile: int = hs + (WorldData.Layer.PLACEABLE * size.y + cell.y) * size.x + cell.x
-		if cell.x >= size.x or cell.y >= size.y or raw[tile] == WorldData.PLACEABLE_CHEST:
-			stand.append(c)
-	if stand.size() < chests:
-		notes.append("%d chests no longer stand: what they held is gone" % (chests - stand.size()))
 	head = PackedByteArray([0, 0])
-	head.encode_u16(0, stand.size())
+	head.encode_u16(0, chests)
 	out.append_array(head)
 	var lost: int = 0
-	for c: int in stand:
+	for i: int in chests:
+		var c: int = at + chest_bytes * i
 		out.append_array(raw.slice(c, c + 4))
 		var slots: Array[PackedByteArray] = []
 		for k: int in Config.CHEST_SLOTS:
