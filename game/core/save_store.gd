@@ -52,6 +52,9 @@ const NOTE_EXT: String = ".saving"
 const NOTE_JOIN: String = "+"
 const NOTE_HEAD: String = "evensong saving 1"
 const NOTE_MAX_BYTES: int = 1024
+## The longest file name the note's own name spells out (_note_part): a Hangul name is 6 characters a syllable in its file's name, and two long
+## ones joined are over the 255 a file name may have (that pair could never be saved).
+const NOTE_PART_MAX: int = 100
 ## _md5_of: the file is there and cannot be opened now.
 const HELD: String = "held"
 
@@ -327,7 +330,7 @@ func write_together(parts: Array[Part]) -> String:
 	var names: PackedStringArray = []
 	for p: Part in parts:
 		paths.append(p.path)
-		names.append(p.path.get_file())
+		names.append(_note_part(p.path.get_file()))
 	var err: String = finish(paths)
 	if not err.is_empty():
 		return "the save before this one is not in place yet: " + err  # never staged over: its .tmp may be the only whole copy
@@ -355,6 +358,11 @@ func write_together(parts: Array[Part]) -> String:
 	return ""
 
 
+## How the note's name names `file`: as it is, or its md5 when it is long.
+static func _note_part(file: String) -> String:
+	return file if file.length() <= NOTE_PART_MAX else file.md5_text()
+
+
 ## Puts in place what a save of any of `paths` left when it was cut off or a file was held (the class comment). Returns "" (nothing is left
 ## to do) or why it cannot be done now.
 func finish(paths: PackedStringArray) -> String:
@@ -365,7 +373,7 @@ func finish(paths: PackedStringArray) -> String:
 			continue
 		var names: PackedStringArray = file.trim_suffix(NOTE_EXT).split(NOTE_JOIN)
 		for path: String in paths:
-			if names.has(path.get_file()):
+			if names.has(_note_part(path.get_file())) or names.has(path.get_file()):  # the second: an older build's
 				var err: String = _finish_note(root.path_join(file))
 				if not err.is_empty():
 					return err
