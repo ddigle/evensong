@@ -326,13 +326,25 @@ func _check_channel_sim() -> void:
 	p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
 	check(p.channel_tick == 0 and said.size() == 1 and NamesKo.refusal(said[0]).contains("움찔"),
 		"F while flinching: refused with words (%s)" % [said])
+	# The same words for the request of a session (the press is the host's to start there: Op.CHANNEL).
+	var asks: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	asks.op = NetProtocol.Op.CHANNEL
+	asks.channel = true
+	check_eq(RequestHint.refused(p, asks, RequestHint.Around.new())[0], Purify.WHY_FLINCH, "in a session too")
 	for i: int in Config.HURT_TICKS + 1:
 		p.begin_tick()
 		p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
+	check_eq(RequestHint.refused(p, asks, RequestHint.Around.new())[0], "", "in a session, after the flinch: nothing to say")
+	p.request_channel()
+	p.begin_tick()
+	p.tick_controls(Vector2i(0, 1), feet + Vector2(16, 0), false, false, false, TICK)
+	check(p.channel_tick == 0 and said.size() == 2 and said[-1] == Prayer.WHY_MOVING, "F while walking: stand still first (%s)" % [said])
+	asks.dir = Vector2i(0, 1)
+	check_eq(RequestHint.refused(p, asks, RequestHint.Around.new())[0], Prayer.WHY_MOVING, "in a session too")
 	p.request_channel()
 	p.begin_tick()
 	p.tick_controls(Vector2i.ZERO, feet + Vector2(16, 0), false, false, false, TICK)
-	check(p.channel_tick > 0 and said.size() == 1, "after the flinch: the channel starts")
+	check(p.channel_tick > 0 and said.size() == 2, "after the flinch: the channel starts")
 	check_eq(said[0] if not said.is_empty() else "", Purify.WHY_FLINCH, "a blow off the pools: wait a moment")
 	# In a pool (its pulses keep the flinch coming): get out of it.
 	data.pools.append(Vector3(feet.x, feet.y - 4, Config.TILE))
