@@ -290,6 +290,48 @@ func _check_hound() -> void:
 			if absf(hf.pos.x - (14 * 16 - Config.FEET_HALF_WIDTH)) < 0.1:  # its box against the corner
 				stuck.append("%s %d %s" % [kind, i, hf.pos])
 	check_eq(stuck, PackedStringArray(), "a player along the wall: nobody is caught on the corner of the corridor")
+	# An open one-tile door (x 20) in a long wall, he stands inside off its middle, in plain view: whoever sees him comes in to him (sight is a
+	# line, the body 10 px wide: it hung on the jamb). So round a lone block, he close behind its edge.
+	var dd: WorldData = C.open_world(Vector2i(40, 40))
+	for x: int in range(6, 35):
+		if x != 20:
+			C.wall(dd, Vector2i(x, 20))
+	C.wall(dd, Vector2i(20, 9))
+	var outside: PackedStringArray = []
+	var walks: int = 0
+	for px: float in [-7.0, -5.0, -3.5, 0.0, 3.5, 5.0, 7.0]:
+		for case: Array in [[Vector2(328 + px, 300), Vector2(328 - px * 0.4, 390)], [Vector2(328 + px, 290), Vector2(328 + px * 0.2, 380)],
+				[Vector2(328 + signf(px) * 5.0 + px, 140), Vector2(328 + signf(px) * 5.0 + px * 1.3, 215)]] as Array[Array]:
+			var him: Vector2 = case[0]
+			var it_at: Vector2 = case[1]
+			if not Combat.ground_clear(dd, it_at, him):
+				continue
+			for kind: StringName in [HereticSim.KNIFE, HereticSim.FLAGELLANT] as Array[StringName]:
+				var ad: Arena = K.kind_arena(dd)
+				var host: Array[Player] = [player(dd, "paladin", him)]
+				var foe: HereticSim = ad.spawn_heretic(it_at, kind)
+				foe.cooldown = 100000
+				K.ticks(ad, host, 300)
+				walks += 1
+				if foe.pos.distance_to(him) > Config.HERETIC_ATTACK_RANGE_PX + 1.0:
+					outside.append("%s %s from %s stands at %s" % [kind, him, it_at, foe.pos])
+	# Walking home past a lone block, its home about 45 degrees behind it: it slides past, it does not swing under it for good.
+	var lone: WorldData = C.open_world(Vector2i(30, 30))
+	C.block_row(lone, 9, 11, 12)
+	var swings: PackedStringArray = []
+	for i: int in 40:
+		for k: int in 5:
+			var start: Vector2 = Vector2(110.0 + i * 0.77, 217.0 - k * 3.1)
+			var home: Vector2 = Vector2(196.0 + k, 137.0 - k * 0.3)
+			var al: Arena = K.kind_arena(lone)
+			var back: HereticSim = al.spawn_heretic(start, HereticSim.KNIFE)
+			back.home = home
+			back.state = HereticSim.State.RETURN
+			K.ticks(al, [] as Array[Player], 300)
+			if back.state == HereticSim.State.RETURN:
+				swings.append("from %s: at %s" % [start, back.pos])
+	check_eq(swings, PackedStringArray(), "home past a lone block: everyone gets there")
+	check(walks >= 24 and outside.is_empty(), "through a door and round a block all %d get to him (not: %s)" % [walks, outside])
 	# The firebomb's ring is where its fire hurts: a true circle.
 	for dot: Vector2 in HereticKindsView.ring_dots(Vector2(50, 60), 20.0):
 		check(absf(dot.distance_to(Vector2(50, 60)) - 20.0) < 0.01, "the ring's dot %s is on the fire's edge" % dot)
