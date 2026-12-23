@@ -67,6 +67,8 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 			why = AltarMove.place_refusal(p.data, AltarMove.place_rect(p.sim_position, f.cell), around.bodies, around.heretics)
 		NetProtocol.Op.PRAY:
 			why = _pray(p, around)
+		NetProtocol.Op.CHANNEL:
+			why = p.channel_wait(f.dir)
 	return PackedStringArray([why, what])
 
 

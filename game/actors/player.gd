@@ -420,6 +420,14 @@ func request_channel() -> void:
 	_channel_pending = true
 
 
+## Why PlayerSim starts no channel right now where the land would take one ("" = it starts): flinching, or walking (`dir`: the move keys).
+## A session's request says it too (RequestHint).
+func channel_wait(dir: Vector2i) -> String:
+	if vitals.staggered():
+		return Purify.WHY_FLINCH_POOL if Purify.pools_on(data, [Aim.feet_cell(sim_position)] as Array[Vector2i]) else Purify.WHY_FLINCH
+	return Prayer.WHY_MOVING if dir != Vector2i.ZERO else ""
+
+
 ## M9a: the skill key pressed this tick other than key 1 (Skills.Slot: 2 = WEAPON, 3 = CHOICE, R = SIGNATURE; -1 = none).
 static func pressed_skill_slot() -> int:
 	if Input.is_action_just_pressed(&"skill_2"):
@@ -624,12 +632,11 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		_channel_pending = false
 		if purify_on and free and not carrying_altar and data != null \
 				and Purify.channel_refusal(data, class_id(), sim_position).is_empty():
-			if vitals.staggered():
-				# playtest2 dungeon2-1: PlayerSim starts no channel while flinching: say so (the press is spent, as before).
-				var in_pool: bool = Purify.pools_on(data, [Aim.feet_cell(sim_position)] as Array[Vector2i])
-				purify_refused.emit("channel", Purify.WHY_FLINCH_POOL if in_pool else Purify.WHY_FLINCH)
-			else:
+			var why_not: String = channel_wait(f.dir)
+			if why_not.is_empty():
 				f.channel = true
+			else:
+				purify_refused.emit("channel", why_not)  # playtest2 dungeon2-1: say so (the press is spent, as before)
 	if carrying_altar:
 		# M5b: the click is the altar's (Main puts it down); nothing is used or thrown meanwhile. M5c: in a session the
 		# click is the ALTAR_PLACE request (the host puts it down where it allows).
