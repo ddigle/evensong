@@ -269,7 +269,20 @@ func _check_main() -> void:
 	# The shop's selling and the crafting list go by the same steps and clicks.
 	p.inventory.clear()
 	p.inventory.add(&"stone_a", 6)
+	# Opened with the stick still held from walking up: the frame stays on the row the panel picked, till the stick is let go and pushed again
+	# (one row here: a step down is the hotbar).
+	stick(false, Vector2(0, 1))
+	await await_frames(2)
 	main.toggle_hand()
+	var picked: int = main.hud.crafting.selected
+	await await_frames(3)
+	check(main.crafting_open() and main.hud.crafting.row_at(main.hud.pad_at) == picked, "the stick held from before is no step")
+	stick(false, Vector2.ZERO)
+	await await_frames(2)
+	stick(false, Vector2(0, 1))
+	await await_frames(2)
+	check(main.hud.crafting.row_at(main.hud.pad_at) != picked, "pushed again it is")
+	stick(false, Vector2.ZERO)
 	await await_frames(2)
 	if check(main.crafting_open(), "the hand's recipes open"):
 		var rows: int = main.hud.crafting.recipes.size()
