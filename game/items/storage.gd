@@ -16,6 +16,9 @@ extends RefCounted
 
 const WHY_NO_CHEST: String = "no chest there"
 const WHY_LIGHT: String = "outside the light"
+## loop 12-23: the same with a start village on the map (its free grass takes a chest too), and a chest on the village's own ground.
+const WHY_HOME: String = "outside the light and the village"
+const WHY_PAVED: String = "a village path or house"
 const WHY_CHEST_FULL: String = "chest full"
 const WHY_FULL: String = "inventory full"
 const WHY_EMPTY: String = "empty slot"
@@ -50,6 +53,13 @@ static func in_light(data: WorldData, rect: Rect2i) -> bool:
 ## and plaza take nothing all the same: WorldItems.place needs empty tiles).
 static func place_ok(data: WorldData, rect: Rect2i) -> bool:
 	return in_light(data, rect) or (Village.present(data) and Village.rect(data).encloses(rect))
+
+
+## Why a chest may not go down on `rect` by that rule ("" = it may).
+static func place_refusal(data: WorldData, rect: Rect2i) -> String:
+	if place_ok(data, rect):
+		return ""
+	return WHY_HOME if Village.present(data) else WHY_LIGHT
 
 
 ## The chest footprint F on tile `c` opens for feet at `feet` (an empty rect when `c` is no chest tile or not in reach).

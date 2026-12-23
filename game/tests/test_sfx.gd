@@ -815,6 +815,38 @@ func _check_main() -> void:
 		s.clock_ms += 1000
 		scene._physics_process(TICK)
 	check_eq(count(&"dawn"), 1, "dawn, once")
+	# loop 12-23: a session's too (the host's own clock; a guest's from the first hour it hears, which itself makes no sound)
+	var role: NetSession.Role = main.net.role
+	var client: SessionClient = main.net.client
+	for as_role: NetSession.Role in [NetSession.Role.HOST, NetSession.Role.CLIENT] as Array[NetSession.Role]:
+		main.net.role = as_role
+		var what: String = "a guest" if as_role == NetSession.Role.CLIENT else "the host"
+		main.day_clock.set_ticks(Config.DAY_TICKS)  # night already
+		forget()
+		if as_role == NetSession.Role.CLIENT:
+			main.net.client = SessionClient.new(main.net)
+			s.clock_ms += 1000
+			scene._physics_process(TICK)
+			main.net.client.hour = NetProtocol.WorldState.new()
+			for i: int in 3:
+				s.clock_ms += 1000
+				scene._physics_process(TICK)
+			check_eq(count(&"nightfall"), 0, "a guest that joins at night: no gong for a dusk it missed")
+		main.day_clock.set_ticks(DayClock.cycle() - 1)
+		s.clock_ms += 1000
+		scene._physics_process(TICK)
+		main.day_clock.set_ticks(Config.DAY_TICKS - 1)
+		s.clock_ms += 1000
+		scene._physics_process(TICK)
+		forget()
+		main.day_clock.set_ticks(Config.DAY_TICKS)
+		for i: int in 3:
+			s.clock_ms += 1000
+			scene._physics_process(TICK)
+		check_eq(count(&"nightfall"), 1, "%s hears nightfall, once" % what)
+	main.net.role = role
+	main.net.client = client
+	scene._physics_process(TICK)
 	# a prayer's lamps
 	var pr: Prayer = main.shown_prayer()
 	if check(pr != null, "the surface has its prayer"):

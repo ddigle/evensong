@@ -111,6 +111,22 @@ func _check_placement() -> void:
 	var dun: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
 	var arrival: Vector2i = Aim.feet_cell(DungeonGen.arrival_below(DungeonGen.exit_rect(dun)))
 	check_eq(place(dun, arrival + Vector2i(0, 2)).why, Storage.WHY_LIGHT, "the dungeon: outside the light")
+	# loop 12-23: with a start village its free grass takes one too, and no refusal sends the chest away from where it may go: on a path or a
+	# house it says the grass in the village, outside both it says where the chest goes (they used to say "out of the village" and "only in
+	# the light" in turn).
+	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
+	var ground: Rect2i = Village.rect(home)
+	var taken: int = 0
+	var said: Dictionary[String, int] = {}
+	for y3: int in range(ground.position.y - 3, ground.end.y + 3):
+		for x3: int in range(ground.position.x - 4, ground.end.x + 4):
+			var oo3: WorldItems.Outcome = place(home, Vector2i(x3, y3))
+			taken += 1 if oo3.ok() and not lit(home, WorldItems.place_rect(WorldData.PLACEABLE_CHEST, Vector2i(x3, y3))) else 0
+			said[oo3.why] = said.get(oo3.why, 0) + 1
+	check(taken > 0 and said.has(Storage.WHY_HOME) and said.has(Storage.WHY_PAVED), "the village's grass takes a chest (%d), and says so: %s" % [taken, said])
+	check(not said.has(WorldItems.WHY_VILLAGE) and not said.has(Storage.WHY_LIGHT), "nobody is sent out of the village, nor only to the light")
+	for why3: String in [Storage.WHY_HOME, Storage.WHY_PAVED]:
+		check(NamesKo.refusal(why3).contains("마을 안") and not NamesKo.refusal(why3).contains("마을 밖"), NamesKo.refusal(why3))
 	# Spawn slots, crops, gatherables, the altar, someone, another chest.
 	var refused: int = 0
 	var placed: int = 0
