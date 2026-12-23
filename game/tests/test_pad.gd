@@ -199,8 +199,8 @@ func _check_main() -> void:
 	Pad._aim = Vector2.ZERO
 	for dir: int in [RigData.Dir.EAST, RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.SOUTH]:
 		p.facing = dir
-		var friend: Vector2 = Combat.body_point(p.sim_position + Vector2(PlayerSim.facing_vector(dir)) * 22.0)
-		check(p.mouse_world().distance_to(friend) < p.mouse_world().distance_to(Combat.body_point(p.sim_position)), "at rest a potion goes to the one beside him (%d)" % dir)
+		var friend: Vector2 = Combat.body_centre(p.sim_position + Vector2(PlayerSim.facing_vector(dir)) * 22.0)  # as Skills.cursor_distance measures
+		check(p.mouse_world().distance_to(friend) < Skills.cursor_distance(p, p.mouse_world()), "at rest a potion goes to the one beside him (%d)" % dir)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
 	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.

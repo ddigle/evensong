@@ -3649,6 +3649,7 @@ func _drop_elite_reward(h: HereticSim) -> void:
 		var serial: int = data.new_drop_id()
 		if item == Config.ANY_CRYSTAL:
 			item = Element.elite_crystal(serial)  # R89
-		var at: Vector2i = centre + Vector2i((2 * i - (n - 1)) * Config.CREATURE_DROP_SPREAD_PX / 2, 0)
+		# Three rows reach the next tile by a pixel: F at this one would leave the last.
+		var at: Vector2i = centre + Vector2i(mini((2 * i - (n - 1)) * Config.CREATURE_DROP_SPREAD_PX / 2, Config.TILE / 2 - 1), 0)
 		drops_due.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(serial, item, how_many,
 			ItemDB.normalize_grade(item), at)))
