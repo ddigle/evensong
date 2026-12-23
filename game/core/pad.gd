@@ -41,7 +41,10 @@ const RELEASE: float = 0.3
 ## PROVISIONAL: how far (world px) a full tilt of the right stick aims (a thrown bottle flies Config.THROW_RANGE_PX), and the least (the stick
 ## at rest aims this far straight ahead).
 const AIM_FAR_PX: float = 112.0
-const AIM_NEAR_PX: float = 20.0  # with his weapon in hand it counts from 14 px over the feet: a skill placed up there still takes in one close by
+const AIM_NEAR_PX: float = 32.0
+## PROVISIONAL: the least with his weapon in hand. It counts from 14 px over the feet (_aim_from), so a skill placed up there still takes in one
+## close by; with a potion or a snare in hand that would be his own figure.
+const AIM_ARMED_PX: float = 20.0
 ## PROVISIONAL: a mouse moved this far (screen px, one event) takes over from the controller. Its own trembling does not.
 const MOUSE_PX: float = 3.0
 ## IMPL: the most texts `words` keeps.
@@ -61,7 +64,8 @@ var _heard: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## action -> code (GameSettings.apply; the defaults without a settings file).
 static var binds: Dictionary[StringName, String] = DEFAULTS.duplicate()
 ## The aim's offset from the player's feet with the stick out, kept until he walks (ZERO = straight ahead).
-static var _aim: Vector2 = Vector2.ZERO
+static var _aim: Vector2 = Vector2.ZERO  # the way (length 1), zero = straight ahead
+static var _tilt: float = 0.0  # 0..1, from the least distance to AIM_FAR_PX
 ## A window takes the controller now (every frame, _process), or a button pressed while it did is still down.
 static var _held_back: bool = false
 
@@ -141,13 +145,17 @@ static func dir8(v: Vector2) -> Vector2i:
 ## Where player `p` points with the controller, in world px: from his feet, or with his weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way.
 static func aim_point(p: Player) -> Vector2:
-	return _aim_from(p) + (_aim if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * AIM_NEAR_PX)
+	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
+	return _aim_from(p) + (_aim * lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * near)
+
+
+static func _armed(p: Player) -> bool:
+	var held: ItemStack = p.inventory.selected_stack()
+	return held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
 
 
 static func _aim_from(p: Player) -> Vector2:
-	var held: ItemStack = p.inventory.selected_stack()
-	var armed: bool = held != null and Gear.base(held.id) == Combat.class_weapon(p.class_id())
-	return Combat.aim_origin(p.sim_position) if armed else p.sim_position
+	return Combat.aim_origin(p.sim_position) if _armed(p) else p.sim_position
 
 
 ## The way from player `p` to the point `mouse` his frame aims at, for the tile he works on: from his feet; the controller's own point from where
@@ -158,7 +166,7 @@ static func way_to(p: Player, mouse: Vector2) -> Vector2:
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
 static func lean() -> Vector2:
-	return _aim if aiming() else Vector2.ZERO
+	return _aim * lerpf(AIM_NEAR_PX, AIM_FAR_PX, _tilt) if aiming() else Vector2.ZERO
 
 
 static func dir4(v: Vector2) -> Vector2i:
@@ -218,7 +226,7 @@ static var _said: Dictionary[String, String] = {}
 ## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
 ## stay the mouse's). {by}: "J 키로", "우클릭으로".
 const USE_WORDS: Array[Array] = [
-	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
+	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭해 씁니다", "{by} 씁니다"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
 ]
 static var _use_by: String = ""
 
@@ -228,7 +236,9 @@ static func words(text: String) -> String:
 	if text.is_empty() or not on and _use_by.is_empty():
 		return text
 	if not on:
-		for row: Array in USE_WORDS if text.contains("클릭") else []:
+		if not text.contains("클릭") or text.contains(_use_by):
+			return text  # its words changed already (UiText.wrap, then each row in draw): "우클릭으로" holds "클릭으로"
+		for row: Array in USE_WORDS:
 			var was: String = row[0]
 			var now: String = row[1]
 			text = text.replace(was, now.format({"by": _use_by}))
@@ -306,8 +316,8 @@ func _joy(event: InputEvent) -> void:
 		else:
 			right = stick
 			if stick.length() >= STICK_DEAD:
-				var tilt: float = clampf((stick.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
-				_aim = stick.normalized() * lerpf(AIM_NEAR_PX, AIM_FAR_PX, tilt)
+				_tilt = clampf((stick.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
+				_aim = stick.normalized()
 		if in_world() or window_open():
 			get_viewport().set_input_as_handled()
 		return
