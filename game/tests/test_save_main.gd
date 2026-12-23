@@ -21,6 +21,7 @@ func run() -> Array[String]:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	_check_cli()
 	await _check_restart()
+	await _check_resume_place()
 	await _check_carry()
 	await _check_several()
 	await _check_no_save()
@@ -238,6 +239,33 @@ func _check_restart() -> void:
 
 
 ## A character carried from world A into world B: its inventory comes along, A's chest does not.
+## loop 12-23: a character left in the dungeon of a world with a Hangul name starts there again (R85); a new world made under the name of a
+## deleted one starts it by the altar, without the old world's bag note.
+func _check_resume_place() -> void:
+	var args: Array = ["--world=우리집", "--character=digger", "--class=miner"]
+	var a: Main = await _open(args)
+	a.travel(Config.MAP_DUNGEON)
+	_step(a, 2)
+	_quit(a)
+	var b: Main = await _open(args)
+	check(b.loaded != null and b.current_map == Config.MAP_DUNGEON, "a Hangul world: back in its dungeon (map %d)" % b.current_map)
+	_quit(b)
+	var r: CharacterSave.Result = CharacterSave.load_from(_character_file("digger"))
+	check(r.ok() and r.character.place_world == "우리집", "the file names it")
+	if r.ok():
+		r.character.bag_world = "우리집"
+		r.character.bag_map = Config.MAP_SURFACE
+		r.character.bag_cell = Vector2i(5, 5)
+		var f: FileAccess = FileAccess.open(_character_file("digger"), FileAccess.WRITE)
+		f.store_buffer(CharacterSave.encode(r.character))
+		f.close()
+	check(SaveStore.remove(_world_file("우리집")), "the world is deleted")
+	var c: Main = await _open(args + ["--seed=7"])
+	check(c.loaded == null and c.current_map == Config.MAP_SURFACE, "a new world of that name: by the altar (map %d)" % c.current_map)
+	check(not c._bag_note_due, "and no word of a bag it never held")
+	_quit(c)
+
+
 func _check_carry() -> void:
 	var a: Main = await _open(["--world=alpha", "--character=wanderer", "--class=archer"])
 	var chest_at: Vector2i = a.world.data.altar_rect.position + Vector2i(-6, 8)

@@ -176,7 +176,16 @@ static func encode(c: Sheet) -> PackedByteArray:
 		root["hp"] = clampi(c.hp, 1, Config.PLAYER_HP_MAX)  # R82 (p2-base-q2)
 	if not c.place_world.is_empty() and c.place_map > Config.MAP_SURFACE:
 		root["place"] = {"world": c.place_world, "map": c.place_map}  # R85
-	return (JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
+	return _ascii(JSON.stringify(root, "\t", false) + "\n").to_ascii_buffer()
+
+
+## JSON text `text` with every character past ASCII as its \uXXXX escape (a Hangul name's: R83), which JSON reads back as itself.
+static func _ascii(text: String) -> String:
+	var out: String = ""
+	for ch: String in text:
+		var code: int = ch.unicode_at(0)
+		out += ch if code < 0x80 else "\\u%04x" % code  # a name's characters are all below 0x10000 (SaveStore.name_refusal)
+	return out
 
 
 ## Whether `v` is a whole number (JSON numbers come as floats) within lo..hi.
