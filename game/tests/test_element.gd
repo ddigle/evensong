@@ -7,6 +7,7 @@ extends "res://tests/base_test.gd"
 
 const PM := preload("res://tests/test_prayer_main.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
+const TC := preload("res://tests/test_capture.gd")
 const SwordT1: StringName = &"sword_t1"
 
 
@@ -16,6 +17,7 @@ func run() -> Array[String]:
 	_check_enchant()
 	_check_same_gear()
 	_check_blows()
+	_check_arrows()
 	_check_guard()
 	_check_texts()
 	_check_broken()
@@ -234,6 +236,22 @@ func _check_blows() -> void:
 			more += 1 if Element.blow(20, element, foe) > 20 else 0
 			check(Element.blow(20, element, foe) >= 20, "never less")
 		check_eq(more, 0 if element.is_empty() else 1, "%s: one sort of enemy" % element)
+
+
+## Real arrows of an ice bow (18, 15% zeal: 21): the element and the zeal land on a deer, neither on a rare one.
+func _check_arrows() -> void:
+	for row: Array in [[&"deer", 26], [&"lamp_fox", 18]]:
+		var kind: StringName = row[0]
+		var a: Arena = TC.arena_for(TC.open_world())
+		var p: Player = Player.new()
+		p.setup(a.data, "archer", Vector2(200, 200))
+		p.skills.add_zeal(15, 600, true)
+		var c: CreatureSim = TC.held_still(a, kind, Vector2(240, 200))
+		a.player_attack(p, &"bow", Combat.aim_code(Creatures.aim_point(c) - Combat.aim_origin(p.sim_position)), [p] as Array[Player], 255, 18, Element.ICE)
+		for t: int in 30:
+			a.step([p] as Array[Player])
+		check_eq(c.hp_max() - c.hp, row[1], "an ice arrow on %s" % kind)
+		p.free()
 
 
 func _check_guard() -> void:

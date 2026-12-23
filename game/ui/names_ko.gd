@@ -305,7 +305,7 @@ const F_ASH: String = "{paladin}의 정화나 성수로 씻습니다"
 ## F on a ripe crop (Main.pick_up): the sickle harvests it.
 const F_CROP: String = "낫으로 거두세요"
 ## The local player lifted the altar (Main.pick_up_altar).
-const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼지고 상인이 쉽니다"
+const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까지 빛이 꺼집니다"
 ## What a click does on the tile looked at (Main._aimed_prompt): a whole boss pillar (a miner with a pickaxe), the dungeon's heretic shrine and
 ## an ash zone's (while the corruption spreads), a ripe crop, a sown dry field.
 ## Quality 12-11: each ends before the skill row (its line stands on nearly the same rows, tests/test_text.gd); what it leaves out is a note the
@@ -706,7 +706,7 @@ static func prayer_opens(cleric: bool) -> String:
 ## The words under the prompt on your own turn: the four move keys as the settings have them.
 static func prayer_answer() -> String:
 	if Pad.on:
-		return PRAYER_ANSWER.format({"keys": Pad.STICK})
+		return PRAYER_ANSWER.format({"keys": with_key(Pad.STICK)})
 	var keys: PackedStringArray = []
 	var short: bool = true
 	for action: StringName in [&"move_up", &"move_left", &"move_down", &"move_right"]:
@@ -945,7 +945,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"sweep": "둘레를 넓게 베어 피해 {damage}, 적이 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 	&"guardian_oath": "둘레의 동료와 내가 {ward_ticks} 동안 받는 피해가 {ward_pct}% 줄어듭니다.",
 	&"arrow_rain": "마우스 자리에 화살비를 내립니다. 쓴 집중이 많을수록 셉니다.",
-	&"blessing": "{duration_ticks} 동안 나를 따르는 빛 안의 동료를 조금씩 치유합니다.",
+	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 빛 안의 동료를 조금씩 치유합니다.",
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
 	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 치유 안개를 남깁니다.",
 }

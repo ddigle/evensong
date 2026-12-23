@@ -120,7 +120,8 @@ func _check_words() -> void:
 				left.append(said)
 	check(n > 15 and left.is_empty(), "with the controller in hand no text names the mouse (%d changed): %s" % [n, "\n".join(left)])
 	check_eq(GameSettings.action_label(&"interact"), "A", "the prompts name its buttons")
-	check(NamesKo.prayer_answer().contains(Pad.STICK), "the prayer's answer is the stick's (%s)" % NamesKo.prayer_answer())
+	check_eq(NamesKo.prayer_answer(), "스틱으로 답하세요", "the prayer's answer is the stick's")
+	check(Pad.words(NamesKo.NEXT_PLACE_BENCH).contains("땅에 RT로"), "the bench goes down ON the ground: %s" % Pad.words(NamesKo.NEXT_PLACE_BENCH))
 	for line: String in [NamesKo.NEXT_PLACE_BENCH, NamesKo.NEXT_PLACE.format({"what": "성물 제작대를"})]:
 		check(UiText.width(line) <= 240, "%s: %d px" % [Pad.words(line), UiText.width(line)])
 	Pad.on = false
