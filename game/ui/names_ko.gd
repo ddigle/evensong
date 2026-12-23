@@ -677,6 +677,7 @@ const PRAYER_DONE_OTHERS: String = "기도가 끝났습니다 · 등잔 {lit}/{n
 const PRAYER_STOPPED: String = "기도가 멈췄습니다"
 const PRAYER_NOBODY: String = "아무도 참여하지 않아 묵상합니다"
 const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 성직자가 묵상합니다"
+const PRAYER_NOBODY_ENDED: String = "아무도 참여하지 않아 기도가 끝났습니다"  # he may not meditate now (its zeal is on him still, he walks)
 
 
 ## Where the second entrance is from the altar (`west`), as a note.
@@ -809,6 +810,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# Building and doors.
 	Building.WHY_NOT_PIECE: "지을 수 있는 물건이 아닙니다", Building.WHY_DUNGEON: "던전에는 지을 수 없습니다",
 	Building.WHY_COST: "모자랍니다 · 제단 빛 밖에서는 {cost}개가 듭니다", Building.WHY_PIECE_THERE: "이미 지은 것이 있습니다",
+	Building.WHY_PAVED: "마을의 길과 집에는 할 수 없습니다 · 빈 풀밭을 고르세요",
 	Building.WHY_FLOOR_FIRST: "바닥은 벽보다 먼저 깔아야 합니다", Building.WHY_ON_TOP: "위에 놓인 것이 있습니다",
 	Building.WHY_TOP_CHANGED: "방금 바뀌었습니다 · 다시 누르세요", Building.WHY_GROWING: "밭이나 풀이 있습니다",
 	Building.WHY_DOOR_BELOW: "문 아래 칸이 비어 있어야 합니다", Building.WHY_HIDES: "벽이 아래 칸의 물건을 가립니다",
@@ -834,7 +836,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Farming.WHY_PLANTED: "이미 심은 밭입니다", Farming.WHY_NOT_SEED: "씨앗이 아닙니다", Farming.WHY_NO_CROP: "거둘 작물이 없습니다",
 	Farming.WHY_NOT_RIPE: "아직 덜 자랐습니다", Farming.WHY_WITHERED: "시들었습니다 · 제단 빛과 오염을 살피세요",
 	# Digging, chopping, purifying, drinking.
-	Mining.WHY_NO_WALL: "캘 벽이 없습니다", Mining.WHY_TOO_HARD: "너무 단단합니다 · {miner}만 캡니다",
+	Mining.WHY_NO_WALL: "캘 벽이 없습니다", Mining.WHY_TOO_HARD: "너무 단단합니다 · 캘 수 없는 벽입니다",
+	Mining.WHY_BUILT: "지은 것은 캐지 않습니다 · {demolish}: 철거",
 	Mining.WHY_IRON: "철광석은 {miner}만 캡니다 · 상인도 조금 팝니다",  # playtest2 dungeon1-3
 	Forest.WHY_VILLAGE: F_VILLAGE, Forest.WHY_NO_TREE: "벨 나무가 없습니다", Forest.WHY_NOT_AXE: "나무는 도끼로 벱니다",
 	Dust.WHY_NO_WATER: "얼릴 냇물이 없습니다", Dust.WHY_NO_TREE: "태울 나무가 없습니다", Dust.WHY_NO_ORE_HERE: "던전에서 쓰는 가루입니다",
@@ -953,7 +956,7 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
 	"paladin": "신념 · 받은 피해만큼 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유한 HP만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
+	"cleric": "신앙 · 치유 스킬로 채운 HP만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,

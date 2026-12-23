@@ -276,7 +276,7 @@ static func edit_event(d: WorldData, e: EditLog.WorldEdit, was: int) -> StringNa
 		WorldData.Layer.WALL:
 			return _wall_event(d, e, was)
 		WorldData.Layer.FLOOR_PIECE:
-			return &"demolish" if e.value == WorldData.FLOOR_PIECE_NONE else &"build_wood"
+			return &"demolish" if e.value == WorldData.FLOOR_PIECE_NONE else &"build_stone"  # stone is the only floor (R37)
 		WorldData.Layer.PLACEABLE:
 			return _placeable_event(e.value, was)
 		WorldData.Layer.CORRUPTION:

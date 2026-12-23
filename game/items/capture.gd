@@ -71,6 +71,17 @@ static func target_at(herd: Creatures, mouse: Vector2) -> CreatureSim:
 	return best
 
 
+## The same for the controller's stick, whose way counts and not how far it is pushed (its point lies past the reach at more than half a tilt,
+## and nothing shows where): the first creature on the way from `feet` toward `to`, as far as the snare goes; none there: the one at `to`.
+static func target_along(herd: Creatures, feet: Vector2, to: Vector2) -> CreatureSim:
+	var way: Vector2 = (to - feet).normalized()
+	for px: int in range(4, Config.CAPTURE_REACH_PX + 1, 4):
+		var c: CreatureSim = target_at(herd, feet + way * px)
+		if c != null:
+			return c
+	return target_at(herd, to)
+
+
 ## Whether creature `c` is within the snare's reach of player `p`: Config.CAPTURE_REACH_PX, feet to feet, and nothing that stops a shot
 ## between their body points.
 static func in_reach(p: Player, c: CreatureSim) -> bool:

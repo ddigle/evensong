@@ -202,6 +202,17 @@ func _check_main() -> void:
 		p.facing = dir
 		var friend: Vector2 = Combat.body_centre(p.sim_position + Vector2(PlayerSim.facing_vector(dir)) * 22.0)  # as Skills.cursor_distance measures
 		check(p.mouse_world().distance_to(friend) < Skills.cursor_distance(p, p.mouse_world()), "at rest a potion goes to the one beside him (%d)" % dir)
+	# The snare takes the creature the stick points at, however far it is pushed (its point lies past the reach at a full tilt).
+	var herd: Creatures = main.arenas[Config.MAP_SURFACE].herd
+	var fox: CreatureSim = herd.spawn(&"lamp_fox", p.sim_position)
+	for way2: Vector2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1), Vector2(1, 1), Vector2(-1, -1)] as Array[Vector2]:
+		for px: float in [20.0, 38.0]:
+			fox.pos = p.sim_position + way2.normalized() * px
+			for tilt: float in [0.5, 1.0]:
+				stick(true, way2.normalized() * tilt)
+				check_eq(Capture.target_along(herd, p.sim_position, p.mouse_world()), fox, "the snare: %s, %d px off, tilt %.1f" % [way2, px, tilt])
+	herd.list.erase(fox)
+	stick(true, Vector2.ZERO)
 	p.inventory.select(Config.START_WEAPON_SLOT)
 	Main.give_start_weapon(p, true)
 	# Playing's most common press: weapon in hand, the right stick at rest or barely out. The blow and the tile he works on are both the stick's way.

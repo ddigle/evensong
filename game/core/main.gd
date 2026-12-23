@@ -236,6 +236,7 @@ var _said_number: int = 0
 var _said_last: Prayer.Result = null
 var _said_member: bool = false
 var _said_cleric: bool = false
+var _said_cleric_id: int = 0
 ## PROVISIONAL (playtest 12-11): a prayer's start or end is said only this many ticks after it (an older one came with a snapshot).
 const PRAYER_SAID_TICKS: int = 60
 ## Playtest 12-11: the boss's blows counted at its last reset or death (by its BossFight's instance id: _log_boss says a reset only when
@@ -2314,7 +2315,7 @@ func _update_head_names() -> void:
 		var m: NetMember = net.members[slot]
 		if m == net.local or m.player == null or not is_instance_valid(m.player):
 			continue
-		var near: bool = m.map_id == net.local.map_id and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
+		var near: bool = m.map_id == net.local.map_id and m.player.vitals.life != Vitals.Life.DEAD and m.player.sim_position.distance_to(player.sim_position) <= Config.HEAD_NAME_RANGE_PX
 		var name_text: String = net.names.get(slot, "")
 		m.player.show_head_name(name_text, near)
 
@@ -2323,12 +2324,20 @@ func _guide_tick() -> void:
 	if hud == null or player.data == null:
 		return
 	_note_loaded_bag()
+	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
 	_check_rare_zone()
 	_note_friends_down()
+
+
+## Whether the local player's bag still lies where it fell, as far as this machine knows (another may have taken it up).
+func _bag_lies() -> bool:
+	var w: GameWorld = worlds.get(_bag_map, null)
+	return w == null or (w.data != null and w.data.in_bounds(_bag_cell)
+		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
 
 
 ## The loaded character's bag, if it fell in this world: to be named (_note_loaded_bag). Alone and as a host.
@@ -2345,10 +2354,7 @@ func _note_loaded_bag() -> void:
 	if not _bag_note_due:
 		return
 	_bag_note_due = false
-	var w: GameWorld = worlds.get(_bag_map, null)
-	var lies: bool = w == null or (w.data != null and w.data.in_bounds(_bag_cell)
-		and w.data.get_value(WorldData.Layer.PLACEABLE, _bag_cell) == WorldData.PLACEABLE_BAG)
-	if lies and player.vitals.alive():
+	if _bag_lies() and player.vitals.alive():
 		hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 	_bag_map = -1
 
@@ -3961,7 +3967,10 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 		var r: Prayer.Result = pr.last
 		if here and pr.shown_until - pr.clock >= Config.PRAYER_RESULT_SHOW_TICKS - PRAYER_SAID_TICKS:
 			if r.stopped and r.why == Prayer.WHY_NOBODY:
-				hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
+				if not pr.is_meditating(_said_cleric_id):
+					hud.note(NamesKo.PRAYER_NOBODY_ENDED)
+				else:
+					hud.note(NamesKo.PRAYER_NOBODY if _said_cleric else NamesKo.PRAYER_NOBODY_OTHERS)
 			elif r.stopped:
 				hud.note(NamesKo.PRAYER_STOPPED)
 			else:
@@ -3969,6 +3978,7 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 	if pr.running():
 		_said_member = pr.is_member(id)
 		_said_cleric = pr.cleric_id == id
+		_said_cleric_id = pr.cleric_id
 
 
 ## Draws prayer `pr` (`on`: it is world `w`'s): the lamps on its altar while it is shown, the circle (`view`) while it runs, the marks
@@ -4443,7 +4453,7 @@ func _watch_respawn() -> void:
 		hud.dead_waits = _respawn_due > RESPAWN_LATE_TICKS and not stands and not coming  # late for another reason than the altar: not said
 	if _life_seen == Vitals.Life.DEAD and life == Vitals.Life.ALIVE and hud != null:
 		hud.dead_bag = false
-		if _bag_map >= 0:
+		if _bag_map >= 0 and (net.client != null and _bag_map != current_map or _bag_lies()):  # a client knows only its own map as it is now
 			hud.note(bag_words(player.sim_position, _bag_map, _bag_cell))
 			print("EVENSONG_DEATH bag said map=%d at=%d,%d" % [_bag_map, _bag_cell.x, _bag_cell.y])
 		_bag_map = -1
@@ -4878,7 +4888,7 @@ func _saved_to_leave(why: String, again: Callable) -> bool:
 	var o: CliOptions = CliOptions.current()
 	if _quit_saved or pause_menu == null or not o.bot.is_empty() or not o.net_out.is_empty() or o.test_close_after > 0:
 		return true
-	pause_menu.open_unsaved(again)
+	pause_menu.open_unsaved(again, saves != null and _save_err == SaveStore.WRITTEN_SINCE)
 	return false
 
 
@@ -4986,6 +4996,7 @@ func open_saves(flags: CliOptions) -> bool:
 				print("EVENSONG_SAVE world fitted name=%s to this game's values: %s" % [world_name, "; ".join(s.fitted)])
 		else:
 			print("EVENSONG_SAVE world new name=%s seed=%d" % [world_name, flags.world_seed])
+		saves.remember(path)
 	if not character_name.is_empty():
 		var cpath: String = saves.character_path(character_name)
 		var cut_off_c: bool = false
@@ -5015,6 +5026,7 @@ func open_saves(flags: CliOptions) -> bool:
 				2)
 		else:
 			print("EVENSONG_SAVE character new name=%s class=%s" % [character_name, flags.class_id])
+		saves.remember(cpath)
 	return true
 
 
@@ -5151,7 +5163,7 @@ func save_now(why: String) -> bool:
 	# 2-1a; playtest2 dungeon1-6: not over a milestone's notes (the progress and relic saves come a tick after them: the goal stays the newest);
 	# perf [13]: a save under way says it when its files are in place (_end_save).
 	if hud != null and why != "quit" and _save_task < 0 and not (ok and why in ["progress", "relic"]):
-		hud.note("저장했습니다" if ok else "저장하지 못했습니다")
+		hud.note("저장했습니다" if ok else _unsaved_words())
 	return ok
 
 
@@ -5235,7 +5247,11 @@ func _end_save(wait: bool, note: bool = true) -> void:
 	job.write_ms = _save_write_ms
 	var ok: bool = _said_save(job, _save_err)
 	if note and hud != null:
-		hud.note("저장했습니다" if ok else "저장하지 못했습니다")  # 2-1a
+		hud.note("저장했습니다" if ok else _unsaved_words())  # 2-1a
+
+
+func _unsaved_words() -> String:
+	return "저장하지 못했습니다 · 다른 창에서 이어 한 저장입니다" if _save_err == SaveStore.WRITTEN_SINCE else "저장하지 못했습니다"
 
 
 ## perf [13]: waits for a save under way (before another save, the start's finish, quitting: `note` false, nothing more is shown).

@@ -427,6 +427,19 @@ func _check_prayer_words(main: Main, south: Vector2i) -> void:
 	main._physics_process(TICK)
 	check(pr.last.why == Prayer.WHY_NOBODY and pr.is_meditating(p.get_instance_id()), "nobody joined: the cleric meditates")
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.PRAYER_NOBODY, NamesKo.prayer_opens(true)]), "said so, after the opening")
+	# Meditation's zeal is on him still: he may open a prayer again, but nobody joining, he does not meditate and nothing says he does.
+	pr.break_meditation(p.get_instance_id(), "moved")
+	p.skills.add_zeal(10, Config.MEDITATE_ZEAL_TICKS, false)
+	main.hud._note_texts.clear()
+	main.hud._note_until.clear()
+	set_bot(main, "wait:2;pray")
+	check(step_until(main, func() -> bool: return pr.running(), 10), "he opens another")
+	check(step_until(main, func() -> bool: return not pr.running(), Config.PRAYER_GATHER_TICKS + 5), "its gather ends")
+	main._physics_process(TICK)
+	check(pr.last.why == Prayer.WHY_NOBODY and not pr.is_meditating(p.get_instance_id()), "nobody joined, and he stands")
+	check_eq(main.hud._note_texts[0], NamesKo.PRAYER_NOBODY_ENDED, "it only ended")
+	p.skills.zeal_ticks = 0
+	p.skills.zeal_pct = 0
 	# Another's prayer on this world (driven by hand): its gather, its stop.
 	var other: Prayer = Prayer.new()
 	other.setup(main.world.data, 7)

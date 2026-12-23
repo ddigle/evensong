@@ -168,7 +168,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 폴더 `%APPDATA%\Evensong\saves\`(`--save-dir`로 바꿈). 월드는 `worlds\<이름>.evw`(+ `.bak`), 캐릭터는 `characters\<이름>.json`. 목록은 `-- --list-worlds --list-characters`
 - 쓰는 때: 창을 닫을 때, 첫 화면으로 갈 때, 5분마다, F9, 보스 처치와 제단 티어 변화(호스트), 성유물을 받을 때(참가자). 나갈 때 쓰지 못하면 나가지 않고 다시 저장할지, 그냥 나갈지, 돌아갈지 묻는다
-- 월드는 호스트(혼자면 자기)가 쓰고, 캐릭터(클래스·인벤토리·갑옷·돈·얻어 본 것)는 각자 기기에 쓴다. HP·자원은 담지 않아 들어올 때 가득이다. 열면 모두가 막 떠난 순간이고 꺼진 동안 월드 시간은 멈춘다
+- 월드는 호스트(혼자면 자기)가 쓰고, 캐릭터(클래스·인벤토리·갑옷·돈·얻어 본 것)는 각자 기기에 쓴다. HP도 담아 나갈 때 값으로 들어온다(R82). 자원은 담지 않아 새로 시작한다. 열면 모두가 막 떠난 순간이고 꺼진 동안 월드 시간은 멈춘다
 - 다른 이름(`.tmp`)에 쓰고 읽어 본 뒤 바꾼다. 깨진 파일은 건너뛰고 `.bak`을 열며(화면에 알린다) 다음 저장 때 `.broken`으로 남긴다. 둘 다 깨졌으면 거부한다. 멀쩡하지만 이 빌드가 모르는 파일(새 빌드가 쓴 형식이나 아이템)은 `.bak`으로 대신 열지 않고 거부한다. 범위 밖의 값은 잘라 맞춘다
 - 월드와 캐릭터는 한 번의 저장이다(상자와 주머니 사이를 오간 물건이 사라지거나 두 벌이 되지 않게). 하나라도 쓸 수 없으면 둘 다 그대로 둔다. 둘 다 `.tmp`에 쓴 뒤 저장 폴더에 쪽지(`<월드>.evw+<캐릭터>.json.saving`, 긴 이름은 그 파일 이름의 md5로)를 남기고 이름을 바꾼 다음 쪽지를 지운다. 쪽지가 남아 있으면(바꾸는 중에 꺼졌거나 다른 프로그램이 파일을 잡고 있었음) 다음 저장이나 시작이 마저 바꾼다. 손으로 옮기거나 지우지 않는다
 - 코드: `core/world_save.gd`, `core/character_save.gd`, `core/save_store.gd`
@@ -202,7 +202,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 ### 넷이 하기 (사람이 할 것)
 
-구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식 v21, 세션 알림)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
+구성: 데스크탑 호스트 + 서피스(ARM64) + 친구 둘(Windows x64), 모두 Tailscale, 직접 연결(ENet, UDP 24600). 넷 모두 같은 판(전송 형식은 `net/protocol.gd`의 `VERSION`, 스모크 줄의 `net=v`)으로 내보낸 exe여야 한다. 예전 exe는 `refused: version`으로 거부된다.
 
 - 친구 둘에게 `game/build/`의 `evensong.exe`와 `evensong.console.exe`, 서피스에 `game/build/arm64/`의 둘(저장소 README "기기 간 파일 옮기기")
 - 데스크탑이 처음 호스트를 열 때 Windows 방화벽 창이 뜨면 허용. 친구 쪽의 "Windows의 PC 보호" 창은 서명 없는 exe라서 뜬다(추가 정보 → 실행)
