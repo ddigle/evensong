@@ -317,6 +317,7 @@ func _list_scroll(list: VBoxContainer) -> ScrollContainer:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, LIST_ROWS * 19)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true  # loop 12-24: the arrows never go to a row out of sight
 	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(list)
 	return scroll
@@ -429,7 +430,7 @@ func show_screen(s: Screen) -> void:
 			_pick_for_join = false
 			_mode_title.text = "%s · 어떻게 할까요?" % picked_character
 		Screen.WORLDS:
-			_world_title.text = ("방을 열 월드 · %s" if hosting else "월드 고르기 · %s") % picked_character
+			_world_title.text = ("방을 열 월드 · %s" if hosting else "월드 고르기 · %s") % cut_name(picked_character)
 			_fill_worlds()
 		Screen.ROOM:
 			_fill_room()
@@ -479,14 +480,20 @@ func _clear(list: VBoxContainer) -> void:
 
 
 ## [name, line, loads] of every saved character (TitleMenu rows; also the tests').
+## loop 12-24: a save's name as the menu writes it, cut like the room list's (R85): a long one in Hangul pushed the buttons beside it off the
+## 480 px view.
+static func cut_name(save_name: String) -> String:
+	return NamesKo.cut_to(save_name, NamesKo.ROOM_NAME_MAX_W)
+
+
 func character_rows() -> Array[Array]:
 	var out: Array[Array] = []
 	for n: String in store.character_names():
 		var r: CharacterSave.Result = CharacterSave.load_from(store.character_path(n))
 		if r.ok():
-			out.append([n, "%s · %s" % [n, NamesKo.class_name_of(r.character.class_id)], true])
+			out.append([n, "%s · %s" % [cut_name(n), NamesKo.class_name_of(r.character.class_id)], true])
 		else:
-			out.append([n, "%s · %s" % [n, _why_not(store.character_path(n), r.stands)], false])
+			out.append([n, "%s · %s" % [cut_name(n), _why_not(store.character_path(n), r.stands)], false])
 	return out
 
 
@@ -500,7 +507,7 @@ func world_rows() -> Array[Array]:
 	for n: String in store.world_names():
 		var s: WorldSave.Saved = WorldSave.load_from(store.world_path(n))
 		var what: String = "시드 %d" % s.world_seed if s.ok() else _why_not(store.world_path(n), s.stands)
-		out.append([n, "%s · %s" % [n, what], s.ok()])
+		out.append([n, "%s · %s" % [cut_name(n), what], s.ok()])
 	return out
 
 
@@ -516,14 +523,14 @@ func _fill_characters() -> void:
 
 ## 2-4
 func _fill_room() -> void:
-	_room_title.text = "방 열기 · %s · %s" % [room_world, picked_character]
+	_room_title.text = "방 열기 · %s · %s" % [cut_name(room_world), cut_name(picked_character)]
 	_room_addresses.fill(RoomAddress.local_rows(), room_port)
 	_say(_room_error, "")
 
 
 ## 2-4: the newest address is in the field already (press Enter to go back to the same room).
 func _fill_join() -> void:
-	_join_title.text = "들어가기 · %s" % picked_character
+	_join_title.text = "들어가기 · %s" % cut_name(picked_character)
 	if _join_address.text.is_empty() and not settings.addresses.is_empty():
 		_join_address.text = settings.addresses[0]
 	for c: Node in _join_recent.get_children():

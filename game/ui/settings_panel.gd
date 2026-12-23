@@ -46,6 +46,7 @@ func _init(p_settings: GameSettings) -> void:
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.follow_focus = true  # loop 12-24: the arrows never go to a row out of sight
 	box.add_child(scroll)
 	var grid: GridContainer = GridContainer.new()
 	grid.columns = 4

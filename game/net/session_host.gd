@@ -3155,6 +3155,7 @@ func _note_collection() -> void:
 		at += 1
 		var unit: String = Collection.row_of(id)["unit"]
 		s.log_event("collection", "entry=%s unit=%s count=%d/%d" % [id, unit, at, Collection.total()])
+		s.collection_grew.emit(id, at)
 		for which: StringName in Config.COLLECTION_BENEFITS:
 			if Config.COLLECTION_BENEFITS[which] == at:
 				s.log_event("collection", "benefit=%s at=%d" % [which, at])
