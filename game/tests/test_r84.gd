@@ -79,7 +79,7 @@ func _check_next_step() -> void:
 	check(not Main._bench_passed(bare, met), "an empty bag: not")
 	var bought: Inventory = Inventory.new()
 	bought.add(&"bow_t1", 1)
-	check(not Main._bench_passed(bought, met), "a tier-1 bow (the merchant sells them): not either, the axe and the workbench come first")
+	check(Main._bench_passed(bought, met), "a tier-1 bow: past it too (R84)")
 
 
 func _check_silver_repair() -> void:

@@ -2368,6 +2368,8 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
+		if relic_lies:
+			return relic_step(inv)  # before a spare station in the bag: what lies on the ground may be swept (R81)
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village)])
@@ -2388,21 +2390,20 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
 
 
-## R84: a character with silver gear (in the bag or worn) is past the bench too (no stones to pick up). loop 12-23: a tier-1 piece says
-## nothing: the merchant sells them from the first minute, and one who bought a bow first was never told of the axe and the workbench.
+## R84: a character with gear past the basic (a tier-1 or silver piece in the bag or worn) is past the bench too (no stones to pick up).
 static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
 	return inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH) or has_tier_gear(inv)
 
 
-## R84: whether bag `inv` holds (or wears) any gear the merchant does not sell (Gear.tier > 1: silver).
+## R84: whether bag `inv` holds (or wears) any gear above the basic (Gear.tier > 0).
 static func has_tier_gear(inv: Inventory) -> bool:
-	if inv.armor != null and Gear.tier(inv.armor.id) > 1:
+	if inv.armor != null and Gear.tier(inv.armor.id) > 0:
 		return true
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s != null and Gear.tier(s.id) > 1:
+		if s != null and Gear.tier(s.id) > 0:
 			return true
 	return false
 
@@ -2520,10 +2521,9 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 	for d: WorldData in maps:
 		for drop: WorldData.Drop in d.drops.values():
 			if drop.item == relic:
-				if not _relic_told.has(relic):
+				if not _relic_told.has(relic) and inv.free_slots() == 0 and d == player.data:
 					_relic_told[relic] = true
-					if inv.free_slots() == 0 and d == player.data:
-						hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
+					hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
 				return true
 	return false
 
@@ -2534,13 +2534,26 @@ func _entrance2_west() -> bool:
 		return false
 	if _west_altar != world.last_altar_rect:
 		_west_altar = world.last_altar_rect
-		_west = SurfaceGen.entrance2_rect(world.data).position.x < _west_altar.position.x
+		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
+		_west = way_in.has_area() and way_in.position.x < _west_altar.position.x
 	return _west
 
 
 ## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES); none: one of
 ## `item` (`or_one`) or null.
+## The guide's line asks every tick: what the table says is looked up once.
 static func station_input(output: StringName, item: StringName, or_one: bool = true) -> Crafting.Ingredient:
+	var key: Array[StringName] = [output, item]
+	if not _station_inputs.has(key):
+		_station_inputs[key] = _find_station_input(output, item)
+	var found: Crafting.Ingredient = _station_inputs[key]
+	return found if found != null or not or_one else Crafting.Ingredient.new(item, 1)
+
+
+static var _station_inputs: Dictionary[Array, Crafting.Ingredient] = {}
+
+
+static func _find_station_input(output: StringName, item: StringName) -> Crafting.Ingredient:
 	for kind: StringName in Crafting.STATION_ICON:
 		for r: Crafting.Recipe in Crafting.recipes_for(kind):
 			if r.output != output:
@@ -2548,7 +2561,7 @@ static func station_input(output: StringName, item: StringName, or_one: bool = t
 			for ing: Crafting.Ingredient in r.inputs:
 				if ing.items().has(item):
 					return ing
-	return Crafting.Ingredient.new(item, 1) if or_one else null
+	return null
 
 
 ## The first input of the hand recipe that makes `output` (Config.STATION_RECIPES / BUILD_RECIPES).
