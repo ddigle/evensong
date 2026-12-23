@@ -359,7 +359,7 @@ func _check_edits() -> void:
 	d.set_value(WorldData.Layer.ORE, c, 1)
 	check_eq(edit_of(d, wall, c, 0), &"ore_break", "rock with ore in it")
 	check_eq(edit_of(d, WorldData.Layer.ORE, c, 0), &"", "its ore's own edit: the same moment")
-	check_eq(edit_of(d, WorldData.Layer.FLOOR_PIECE, c, 1), &"build_wood", "a floor laid")
+	check_eq(edit_of(d, WorldData.Layer.FLOOR_PIECE, c, 1), &"build_stone", "a floor laid (of stone)")
 	check_eq(edit_of(d, WorldData.Layer.FLOOR_PIECE, c, 0), &"demolish", "and lifted")
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_TREE), &"", "a tree grows back: silent")
 	check_eq(edit_of(d, piece, c, WorldData.PLACEABLE_STUMP), &"tree_fall", "a tree falls")

@@ -23,7 +23,9 @@ const WALL_VALUES: PackedInt32Array = [0, 0x01, 0x11, 0x31, 0x02, 0x03, 0x04, 0x
 ## The old code's digests (recorded on f76ff0b before the switch).
 ## loop 12-24: the lamp fox and the ash owl start with 55 HP (with their old 46 and 44 the old hashes, checked): the herd was
 ## ccb43550b4b3034bd01ab5fa4d08927b, the surface fight 296a24fc368f3ce555d8ad696a1d3fd2.
-const GOLDEN_HERD: String = "18bc9a78fe34e4ce54db38f6db793685/13"
+## loop 12-24: fleeing prey does not hop to and fro along an edge (CreatureSim.fled); was 18bc9a78fe34e4ce54db38f6db793685
+## (the same without that one change, checked).
+const GOLDEN_HERD: String = "1fd7a63ff116a867175b26d1bb85bb71/13"
 ## R85: a heretic looks for its target every Config.HERETIC_RETARGET_TICKS (the three fights; at 1 the old hashes, checked):
 ## surface was 5385eba66a9383d7ac88f17ba497bd18, dungeon 1 26519ff4608701aaa4ff4d016ae8235a, dungeon 2 99dbe07891f45a0846f54271af819499
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 86c0645499f06858682b5c5727deb5cb
