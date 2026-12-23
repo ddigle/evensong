@@ -30,7 +30,9 @@ const GOLDEN_SURFACE_FIGHT: String = "86c0645499f06858682b5c5727deb5cb/9/9"
 const GOLDEN_DUNGEON1_FIGHT: String = "e1c49e0270e70455e7b3bb1f31f0522c/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
-const GOLDEN_DUNGEON2_FIGHT: String = "f529884326f921cdb51493194adf082f/8/9"
+## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
+## same with that one change turned back, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "a76b416db796722c37fda0bb7b264ccd/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}
