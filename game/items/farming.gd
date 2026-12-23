@@ -183,12 +183,23 @@ static func stage_ticks(fast: bool, base: int = 0) -> int:
 
 ## M5c (the rule of M5a's Main.seed_from_wild, now shared with the host): a wild herb picked where it grew gives
 ## Config.SEEDS_PER_WILD_HERB seeds of its crop into `inv` (PROVISIONAL README "M5a 씨앗 얻기"). Returns how many went in
-## (what does not fit is not given).
+## (what does not fit lies on the herb's tile: seeds_left_edit).
 static func seeds_from_wild(inv: Inventory, herb: StringName) -> int:
 	var kind: int = herb_kind(herb)
 	if kind == KIND_NONE or Config.SEEDS_PER_WILD_HERB <= 0:
 		return 0
 	return Config.SEEDS_PER_WILD_HERB - inv.add(SEEDS[kind], Config.SEEDS_PER_WILD_HERB)
+
+
+## loop 12-24: the seeds of `herb`, picked on tile `c`, that did not fit (`given` of them went in): a drop on its tile, as a harvest leaves what
+## does not fit (a world has few wild herbs and nobody sells seeds). null: all fitted, no herb, or the map holds no more drops.
+static func seeds_left_edit(data: WorldData, herb: StringName, given: int, c: Vector2i) -> EditLog.WorldEdit:
+	var kind: int = herb_kind(herb)
+	var n: int = Config.SEEDS_PER_WILD_HERB - given
+	if kind == KIND_NONE or n <= 0 or data.drops.size() >= Config.MAX_DROPS:
+		return null
+	return EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), SEEDS[kind], n, ItemDB.Grade.NONE,
+		c * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)))
 
 
 ## The crop kind of seed item `id` (KIND_NONE: not a seed).

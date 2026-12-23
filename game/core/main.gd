@@ -744,10 +744,7 @@ func spawn(local_class: String) -> void:
 	if character != null and character.class_id == local_class:
 		character.to_inventory(player.inventory)  # M13a: the saved character's things (its start weapon only when it was made)
 		player.vitals.hp = character.hp  # R82 (p2-base-q2): the HP it left with (it still comes back at the altar)
-		if loaded != null and not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
-			_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
-			_bag_cell = character.bag_cell
-			_bag_note_due = true
+		_take_loaded_bag()
 	_apply_colors(player)  # 2-2
 	_connect_gear(player)
 	_connect_skills(player)  # M9a (offline; M9c: sessions)
@@ -867,6 +864,7 @@ func _on_local_player_ready(p: Player) -> void:
 		_note_backup()
 		if net.is_host():
 			_character_live = true
+			_take_loaded_bag()  # loop 12-24: before the first write, which would drop it
 			_write_new()
 
 
@@ -1141,7 +1139,9 @@ func pick_up() -> bool:
 	var o: WorldItems.Outcome = WorldItems.pickup(data, player.sim_position, player.class_id(), player.inventory, cell)
 	_apply_offline(o, "pickup", cell)
 	if o.ok() and o.gathered and farming_on:
-		seed_from_wild(player.inventory, o.item)
+		var left: EditLog.WorldEdit = Farming.seeds_left_edit(data, o.item, seed_from_wild(player.inventory, o.item), cell)
+		if left != null:
+			current_world().apply_edit(left)
 	if hud != null and o.ok():
 		hud.clear_refusal()  # playtest (start-13): an older refusal does not stay over a pick up done
 	elif hud != null and o.why == WorldItems.WHY_NOTHING and not _f_elsewhere(player, cell):
@@ -1322,7 +1322,7 @@ func _spread_runs() -> bool:
 
 
 ## M5a (offline): a wild herb picked where it grew gives Config.SEEDS_PER_WILD_HERB seeds of its crop (PROVISIONAL: the
-## one way to seeds before the merchant, M8; M8a's merchant sells none; the harvest gives seeds back). What does not fit is not given. Returns how
+## one way to seeds before the merchant, M8; M8a's merchant sells none; the harvest gives seeds back). What does not fit lies there (Farming.seeds_left_edit). Returns how
 ## many went in.
 static func seed_from_wild(inv: Inventory, herb: StringName) -> int:
 	var kind: int = Farming.herb_kind(herb)
@@ -2314,6 +2314,13 @@ func _guide_tick() -> void:
 
 ## playtest2 menus-1b: the bag the loaded character dropped on leaving (or quitting while dead) said once, as a respawn says it, when it
 ## still lies there (another may have taken it up); then it is gone from the character (the next save writes none).
+func _take_loaded_bag() -> void:
+	if character != null and loaded != null and not world_name.is_empty() and character.bag_world == world_name and character.bag_map >= 0:
+		_bag_map = character.bag_map  # playtest2 menus-1b: named once at the first guide tick (_note_loaded_bag)
+		_bag_cell = character.bag_cell
+		_bag_note_due = true
+
+
 func _note_loaded_bag() -> void:
 	if not _bag_note_due:
 		return
@@ -5248,7 +5255,8 @@ func _character_part(why: String) -> SaveStore.Part:
 	character.outfit = player.character.outfit_color
 	character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
 	# playtest2 menus-1b: a bag no respawn named yet (a death on leaving, a quit while dead) goes with the character; one in another world stays.
-	if _bag_map >= 0 and not world_name.is_empty() and not _in_session():
+	# loop 12-24: a host's too (a client's world has no name here).
+	if _bag_map >= 0 and not world_name.is_empty():
 		character.bag_world = world_name
 		character.bag_map = _bag_map
 		character.bag_cell = _bag_cell
