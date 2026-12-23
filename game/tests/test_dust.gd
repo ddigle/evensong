@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 
 const PM := preload("res://tests/test_prayer_main.gd")
 const SessionHostScript := preload("res://net/session_host.gd")
+const NetCombatTest := preload("res://tests/test_net_combat.gd")
 
 
 func run() -> Array[String]:
@@ -16,7 +17,10 @@ func run() -> Array[String]:
 	_check_fire(w)
 	_check_not_saved(w)
 	_check_sense()
+	_check_behind(w)
+	_check_altar(w)
 	_check_session()
+	_check_guest_senses()
 	await _check_main()
 	ArtStyle.fable = set_was
 	return failures
@@ -191,6 +195,8 @@ func _check_not_saved(w: GameWorld) -> void:
 		check(Movement.can_stand(opened, to) and to.distance_to(Arena.spawn_feet(c)) < 4 * Config.TILE, "who stood on %s starts beside it" % c)
 	check_eq(Dust.beside(opened, Arena.spawn_feet(b)), Arena.spawn_feet(b), "others where they were")
 	check_eq(Dust.thawed(opened), opened, "nothing changed: no copy")
+	d.new_drop_id()
+	check_eq(Dust.thawed(d).drop_serial, d.drop_serial, "the copy counts its drops on")
 	var sent: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
 	check(sent != null and at(sent, t) == WorldData.PLACEABLE_BURNT, "a guest who joins is sent it as it is")
 	put(d, b + Vector2i(1, 0), WorldData.PLACEABLE_VILLAGE_WATER)
@@ -214,6 +220,90 @@ func _check_sense() -> void:
 	check(Dust.new(d).use(feet, inv, 0, Dust.EARTH, ore).ok() and inv.count_of(Dust.EARTH) == 0 and d.content_hash() == hash, "one used, the world untouched")
 	d.map_id = Config.MAP_SURFACE
 	check_eq(Dust.refusal(d, feet, Dust.EARTH, ore), Dust.WHY_NO_ORE_HERE, "on the surface: kept")
+
+
+## The village's bank behind the stream, which no way leads to: who crossed the ice is not shut in there.
+func _check_behind(w: GameWorld) -> void:
+	var d: WorldData = w.data
+	var none: Dictionary[Vector2i, bool] = {}
+	var from: Vector2i = Walls.NO_CELL
+	for y: int in range(2, d.size.y - 2):
+		for x: int in range(2, d.size.x - 5):
+			var c: Vector2i = Vector2i(x, y)
+			if from == Walls.NO_CELL and at(d, c + Vector2i(1, 0)) == WorldData.PLACEABLE_VILLAGE_WATER and at(d, c + Vector2i(2, 0)) == WorldData.PLACEABLE_VILLAGE_WATER \
+					and Movement.can_stand(d, Arena.spawn_feet(c)) and Building.reaches(d, c, none) \
+					and Movement.can_stand(d, Arena.spawn_feet(c + Vector2i(3, 0))) and not Building.reaches(d, c + Vector2i(3, 0), none):
+				from = c
+	if not check(from != Walls.NO_CELL, "the closed bank"):
+		return
+	var before: String = d.content_hash()
+	var inv: Inventory = Inventory.new()
+	inv.add(Dust.ICE, 1)
+	var dust: Dust = Dust.new(d)
+	apply(w, dust.use(Arena.spawn_feet(from), inv, 0, Dust.ICE, from + Vector2i(1, 0)).edits)
+	var who: Array[Vector2] = [Arena.spawn_feet(from + Vector2i(3, 0))]
+	var feet: Callable = func() -> Array[Vector2]: return who
+	for i: int in Config.ICE_TICKS + 3 * Config.DUST_WAIT_TICKS:
+		apply(w, dust.step(feet, feet))
+	check(at(d, from + Vector2i(1, 0)) == WorldData.PLACEABLE_ICE, "over there: the ice waits for him")
+	who[0] = Arena.spawn_feet(from)
+	for i: int in Config.DUST_WAIT_TICKS + 1:
+		apply(w, dust.step(feet, feet))
+	check_eq(d.content_hash(), before, "back again: it melts")
+
+
+## An altar put down beside a burnt tree: no spawn slot where the tree comes back.
+func _check_altar(w: GameWorld) -> void:
+	var d: WorldData = w.data
+	var altar: Rect2i = d.altar_rect
+	var tried: int = 0
+	for t: Vector2i in Forest.tree_cells(d):
+		for y: int in range(t.y - 5, t.y + 3):
+			for x: int in range(t.x - 5, t.x + 3):
+				var rect: Rect2i = Rect2i(Vector2i(x, y), altar.size)
+				if tried >= 3 or not Rect2i(Vector2i.ZERO, d.size).grow(-3).encloses(rect) or rect.has_point(t):
+					continue
+				var on_slot: bool = AltarMove.slot_feet(rect, d).any(func(s: Vector2) -> bool: return Movement.feet_box(s).intersects(Rect2(t * Config.TILE, Vector2(16, 16))))
+				if not on_slot or AltarMove.place_refusal(d, rect) != AltarMove.WHY_SLOTS:
+					continue
+				tried += 1
+				put(d, t, WorldData.PLACEABLE_BURNT)
+				check_eq(AltarMove.place_refusal(d, rect), AltarMove.WHY_SLOTS, "the altar at %s with a slot on burnt %s" % [rect.position, t])
+				put(d, t, WorldData.PLACEABLE_TREE)
+	check(tried > 0, "places with a slot on a tree tried: %d" % tried)
+
+
+## A host and a guest (no sockets): the guest's click in the dungeon takes one dust and shows the ore on his own machine, once.
+func _check_guest_senses() -> void:
+	var helper: NetCombatTest = NetCombatTest.new()
+	helper.tree = tree
+	var r: NetCombatTest.Rig = helper._rig("paladin")
+	var c: NetCombatTest.Client = helper._join(r, 101, "herbalist")
+	var m: NetMember = NetCombatTest.hm(r, c)
+	r.host.move_to_map(m, Config.MAP_DUNGEON)
+	helper._tick(r, 8)
+	m.player.inventory.clear()
+	m.player.inventory.add(Dust.EARTH, 2)
+	m.player.inventory.select(0)
+	m.inventory_dirty = true
+	helper._tick(r, 5)
+	var shown: Array[Vector2i] = []
+	c.s.local.player.action_impact.connect(func(item: StringName, _anim: int, cell: Vector2i) -> void:
+		if item == Dust.EARTH:
+			shown.append(cell))
+	c.s.local.player.purify_on = true
+	c.action = NetBot.Action.new()
+	c.action.mouse = c.s.local.player.sim_position + Vector2(20, 0)
+	c.action.aiming = true
+	c.action.use_pressed = true
+	helper._tick(r)
+	c.action = null
+	helper._tick(r, Purify.impact_tick() + 20)
+	check_eq(m.player.inventory.count_of(Dust.EARTH), 1, "a guest's earth dust: one taken by the host")
+	check_eq(shown.size(), 1, "and his own machine is told to show the ore, once")
+	helper._free_rig(r)
+	failures.append_array(helper.failures)
+	helper.cleanup()
 
 
 func _check_session() -> void:
@@ -278,8 +368,23 @@ func _check_main() -> void:
 	for i: int in img.get_width() * img.get_height():
 		drawn += 1 if img.get_pixel(i % img.get_width(), i / img.get_width()).a > 0.0 else 0
 	check(drawn > 100 and drawn < img.get_width() * img.get_height(), "the plate lies on the water, not the bank: %d px" % drawn)
+	# A heretic on the ice when its time is up, the player away.
+	var h: HereticSim = main.arenas[Config.MAP_SURFACE].spawn_heretic(Arena.spawn_feet(b + Vector2i(2, 0)))
+	for c: Vector2i in main.dust_of(main.world).left:
+		main.dust_of(main.world).left[c] = 1
+	for i: int in 3:
+		main.step_dusts()
+	check(Movement.can_stand(main.world.data, h.pos), "a heretic on it: it holds")
+	h.pos = Arena.spawn_feet(b + Vector2i(-1, 0))
+	main.step_dusts()
+	check_eq(main.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), 0, "off it: water")
+	main.arenas[Config.MAP_SURFACE].heretics.clear()
 	if check(main.travel(Config.MAP_DUNGEON), "down"):
-		main.sense_ore()
+		p.inventory.select(1)
+		for i: int in Purify.impact_tick() + 3:
+			p.begin_tick()
+			p.tick_controls(Vector2i.ZERO, p.sim_position + Vector2(20, 0), true, i == 0, i == 0, 1.0 / 60.0)
+		check_eq(p.inventory.count_of(Dust.EARTH), 0, "a click takes the earth dust")
 		check(main.current_world().dust_view.sense_left > 0, "the ore shows")
 		check_eq(main.current_world().dust_view.sensed, Dust.ores_near(main.player.data, main.player.sim_position), "what is near")
 	main.get_parent().remove_child(main)

@@ -826,7 +826,7 @@ static func impact_tick_of(item: StringName, anim: int) -> int:
 		return Potions.impact_tick(anim)
 	if Capture.is_snare(item):
 		return Capture.impact_tick()  # M11b
-	if Purify.is_holy_water(item):
+	if Purify.is_holy_water(item) or Dust.is_dust(item):
 		return Purify.impact_tick()
 	var farm_tick: int = Farming.impact_tick(item)  # M5a: the hoe tills, the watering can waters on their own frame
 	if farm_tick >= 0:

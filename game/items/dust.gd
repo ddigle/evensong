@@ -10,7 +10,8 @@ extends RefCounted
 ##          machine that uses it knows the map). Underground only; used up also where there is none (else it would tell for nothing).
 ## The changed ground is ordinary PLACEABLE edits (the host's in a session), so everyone sees and walks it. It comes back by itself: one Dust
 ## per map keeps the time (offline Main, the host), like Forest. Nobody is caught by it: while a body stands on frozen or burnt ground, none of
-## the patch it belongs to (the tiles of its kind that touch) goes back. It is not saved: a world file holds the stream and the trees
+## the patch it belongs to (the tiles of its kind that touch) goes back, nor while a player is where its going would shut him in (the bank behind
+## the stream: Building.reaches). It is not saved: a world file holds the stream and the trees
 ## (thawed, WorldSave._map_bytes), and what stood there when it was saved starts beside them (beside).
 
 const ICE: StringName = &"dust_ice"
@@ -90,6 +91,7 @@ static func thawed(d: WorldData) -> WorldData:
 	for i: int in grid.size():
 		if UNDER.has(grid[i]):
 			copy.set_value(WorldData.Layer.PLACEABLE, Vector2i(i % d.size.x, i / d.size.x), UNDER[grid[i]])
+	copy.drop_serial = d.drop_serial  # not in the raw bytes
 	return copy
 
 
@@ -148,8 +150,9 @@ func use(feet: Vector2, inv: Inventory, slot: int, item: StringName, c: Vector2i
 	return r
 
 
-## One tick, with the feet of everyone on the map (`bodies`: asked only when some ground's time is up): what goes back, row by row.
-func step(bodies: Callable) -> Array[EditLog.WorldEdit]:
+## One tick, with the feet of everyone on the map (`bodies`) and of its players (`players`), asked only when some ground's time is up: what goes
+## back, row by row.
+func step(bodies: Callable, players: Callable = Callable()) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if left.is_empty():
 		return out
@@ -173,12 +176,46 @@ func step(bodies: Callable) -> Array[EditLog.WorldEdit]:
 			for x: int in range(lo.x, hi.x):
 				_hold(Vector2i(x, y), held)
 	due.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var walkers: Array[Vector2] = []
+	if players.is_valid():
+		walkers = players.call()
+	var gone: Dictionary[Vector2i, bool] = {}
 	for c: Vector2i in due:
 		if held.has(c):
 			continue
+		if not gone.has(c):
+			var patch: Dictionary[Vector2i, bool] = {}
+			_hold(c, patch)
+			var shut: Dictionary[Vector2i, bool] = gone.duplicate()
+			for at: Vector2i in patch:
+				if left.get(at, 1) == 0:
+					shut[at] = true
+			if walkers.any(_shut_in.bind(shut)):
+				for at: Vector2i in patch:
+					held[at] = true
+					if left.has(at) and left[at] == 0:
+						left[at] = Config.DUST_WAIT_TICKS
+				continue
+			gone = shut
 		left.erase(c)
 		out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, UNDER[data.get_value(WorldData.Layer.PLACEABLE, c)]))
 	return out
+
+
+## Whether a player at feet `f` gets away from there now but not with the tiles `shut` closed.
+func _shut_in(f: Vector2, shut: Dictionary[Vector2i, bool]) -> bool:
+	var at: Vector2i = Aim.feet_cell(f)
+	return not Building.reaches(data, at, shut) and Building.reaches(data, at, {} as Dictionary[Vector2i, bool])
+
+
+## Whether a body at feet `f` stands on ground that goes back (an altar's spawn slot may not: AltarMove).
+static func under(d: WorldData, f: Vector2) -> bool:
+	var box: Rect2 = Movement.feet_box(f)
+	for y: int in range(floori(box.position.y / Config.TILE), ceili(box.end.y / Config.TILE)):
+		for x: int in range(floori(box.position.x / Config.TILE), ceili(box.end.x / Config.TILE)):
+			if d.in_bounds(Vector2i(x, y)) and UNDER.has(d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y))):
+				return true
+	return false
 
 
 ## Marks the whole patch of changed ground tile `c` is part of.

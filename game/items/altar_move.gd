@@ -185,7 +185,7 @@ static func _slots_refusal(data: WorldData, rect: Rect2i, px: Rect2, lift: Vecto
 		data.set_value(WorldData.Layer.PLACEABLE, lift, WorldData.PLACEABLE_NONE)
 	var why: String = ""
 	for s: Vector2 in slot_feet(rect, data):
-		if not Movement.can_stand(data, s) or px.intersects(Movement.feet_box(s)):
+		if not Movement.can_stand(data, s) or Dust.under(data, s) or px.intersects(Movement.feet_box(s)):
 			why = WHY_SLOTS
 			break
 	if why.is_empty():

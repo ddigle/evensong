@@ -1892,6 +1892,8 @@ const STACK_DUST: int = 10
 const DUST_RADIUS_TILES: int = 1
 const ICE_TICKS: int = 40 * 60
 const BURNT_TICKS: int = 90 * 60
+## A patch that would shut a player in asks again after this long.
+const DUST_WAIT_TICKS: int = 30
 const SENSE_RADIUS_TILES: int = 12
 const SENSE_TICKS: int = 15 * 60
 

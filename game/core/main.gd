@@ -4226,8 +4226,15 @@ func step_dusts() -> void:
 		var w: GameWorld = worlds[id]
 		if w == null or w.data == null:
 			continue
-		for e: EditLog.WorldEdit in dust_of(w).step(altar_bodies.bind(id)):
+		for e: EditLog.WorldEdit in dust_of(w).step(_dust_bodies.bind(id), bodies_on.bind(id)):
 			w.apply_edit(e)
+
+
+## Everyone changed ground may not go back under (the host's: SessionHost.bodies_but).
+func _dust_bodies(map_id: int) -> Array[Vector2]:
+	var out: Array[Vector2] = altar_bodies(map_id)
+	out.append_array(heretics_on(map_id))
+	return out
 
 
 ## R89: the ore near the local player shows on this machine's screen.
