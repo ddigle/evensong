@@ -710,8 +710,8 @@ func _take_inventory_message(payload: PackedByteArray) -> void:
 	inventories += 1
 	var mine: Inventory = s.local.player.inventory
 	var selected: int = inv.selected
-	for f: NetProtocol.InputFrame in prediction.pending_ops(NetProtocol.Op.SELECT, inv.ack):
-		selected = f.slot
+	if prediction.last_select != null and prediction.last_select.seq > inv.ack:
+		selected = prediction.last_select.slot  # loop 12-24: also one a state acknowledged first (this message was lost and sent again)
 	for q: NetProtocol.InputFrame in s.local_ops:
 		if q.op == NetProtocol.Op.SELECT:
 			selected = q.slot

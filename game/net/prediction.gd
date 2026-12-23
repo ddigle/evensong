@@ -64,6 +64,8 @@ var map: int = Config.MAP_SURFACE
 var sim: PlayerSim = PlayerSim.new()
 var next_seq: int = 1
 var pending: Array[Pending] = []
+## The newest hotbar selection sent (null = none): an inventory from before it can still arrive after the state that acknowledged it.
+var last_select: NetProtocol.InputFrame = null
 
 ## Last host state for this player and its ack.
 var base_seq: int = 0
@@ -124,6 +126,7 @@ func setup(p_data: WorldData, p_pos: Vector2, p_facing: int, ack: int) -> void:
 	base_seq = ack
 	next_seq = ack + 1
 	pending.clear()
+	last_select = null
 
 
 ## One local tick with a direction only (M1). Returns the recorded frame, or null (idle).
@@ -153,6 +156,8 @@ func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
 	p.after = sim.copy()
 	next_seq += 1
 	pending.append(p)
+	if frame.op == NetProtocol.Op.SELECT:
+		last_select = frame
 	frames += 1
 	# A host that stops acknowledging (gone, or far behind) must not grow this without end.
 	while pending.size() > 4 * Config.NET_MAX_FRAMES_PER_PACKET:

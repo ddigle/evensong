@@ -834,6 +834,22 @@ func _check_inventory_rebase() -> void:
 	c.on_inventory(NetProtocol.encode_inventory(host_copy, 1))
 	check_eq(mine.selected, 0, "an inventory whose ack covers the select: the host's selection")
 	check_eq(c.inventories, 3, "three inventories taken")
+	# Loop 12-24: an inventory from before a select, lost and sent again, comes after the state that acknowledged the select (two channels).
+	var f3: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	f3.op = NetProtocol.Op.SELECT
+	f3.slot = 3
+	mine.select(3)
+	c.prediction.step_frame(f3)
+	var st: NetProtocol.PlayerState = NetProtocol.PlayerState.new()
+	st.map = c.prediction.map
+	st.ack = f3.seq
+	st.pos = c.prediction.sim.pos
+	c.prediction.reconcile(st)
+	check(c.prediction.pending.is_empty(), "setup: the state acknowledged the select")
+	c.on_inventory(NetProtocol.encode_inventory(host_copy, f3.seq - 1))
+	check_eq(mine.selected, 3, "an older inventory after it does not turn the hotbar back")
+	c.on_inventory(NetProtocol.encode_inventory(host_copy, f3.seq))
+	check_eq(mine.selected, 0, "one that covers the select does")
 
 
 static func _due(queue: Array[Array]) -> int:
