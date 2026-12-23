@@ -31,7 +31,7 @@ var standing: Array[Node2D] = []
 ## The ground drawn by _build_ground and its sets' pictures, read by wet_at (the shade over the stream).
 var _ground_layer: TileMapLayer
 var _ground_images: Dictionary[int, Image] = {}
-var _flat_images: Dictionary[String, Image] = {}  # the bridge's picture (open_water_at)
+var _flat_images: Dictionary[Rect2i, Image] = {}  # the bridge's picture (open_water_at)
 
 
 func setup(p_data: WorldData, entities: Node2D) -> void:
@@ -224,20 +224,23 @@ func wet_at(v: Vector2i) -> bool:
 	return px.a > 0.5 and px.b > px.r
 
 
+## The flat pieces (the bridge), by their boxes in village px: _flat_images, filled once.
+func _flat_boxes() -> Array[Rect2i]:
+	if _flat_images.is_empty():
+		for e: Variant in Village.layout().sprites:
+			var p: Dictionary = e
+			if p.get("flat", false) == true:
+				var img: Image = (load(ART + "props/%s.png" % str(p["name"])) as Texture2D).get_image()
+				_flat_images[Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), img.get_size())] = img
+	return _flat_images.keys()
+
+
 ## Whether village px `v` is water with nothing lying over it: not under the bridge (the ice of DustView is drawn above the flat pieces).
 func open_water_at(v: Vector2i) -> bool:
 	if not wet_at(v):
 		return false
-	for e: Variant in Village.layout().sprites:
-		var p: Dictionary = e
-		if p.get("flat", false) != true:
-			continue
-		var piece: String = str(p["name"])
-		if not _flat_images.has(piece):
-			_flat_images[piece] = (load(ART + "props/%s.png" % piece) as Texture2D).get_image()
-		var inside: Vector2i = v - Vector2i(Village.num(p["x"]), Village.num(p["y"]))
-		var img: Image = _flat_images[piece]
-		if Rect2i(Vector2i.ZERO, img.get_size()).has_point(inside) and img.get_pixelv(inside).a > 0.5:
+	for box: Rect2i in _flat_boxes():
+		if box.has_point(v) and _flat_images[box].get_pixelv(v - box.position).a > 0.5:
 			return false
 	return true
 
