@@ -777,6 +777,19 @@ func _check_main() -> void:
 	check_eq(p.channel_tick, 10, "a second channel runs")
 	_tick(main, p, centre_of(a2), 1, false, Vector2i(1, 0))
 	check_eq(p.channel_tick, 0, "a step breaks it")
+	# F while walking says to stand still, alone and as a session's request; not beside a downed friend, whom that F raises.
+	var ask: NetProtocol.InputFrame = NetProtocol.InputFrame.new()
+	ask.op = NetProtocol.Op.CHANNEL
+	ask.dir = Vector2i(1, 0)
+	var ally: Player = main.add_ally("archer", true)
+	for near: bool in [true, false]:
+		ally.teleport(p.sim_position + Vector2(14 if near else 200, 0))
+		for how: Callable in [main._on_purify_refused.bind("channel", Prayer.WHY_MOVING), main._on_request_made.bind(ask)] as Array[Callable]:
+			main.hud.clear_refusal()
+			how.call()
+			check_eq(main.hud.refused_now(), "" if near else NamesKo.refusal(Prayer.WHY_MOVING), "a friend down beside: %s" % near)
+	main.allies.erase(ally)
+	ally.queue_free()
 	_tick(main, p, centre_of(a2), Config.PURIFY_CHANNEL_TICKS, false)
 	check_eq(Purify.corrupted_count(data), b2, "nothing purified")
 	# F on a gatherable picks it up (no channel).
