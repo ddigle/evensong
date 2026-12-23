@@ -337,6 +337,19 @@ func _check_farm_requests() -> void:
 		run_one(r, m, _op(NetProtocol.Op.PICKUP, Config.MAP_SURFACE, herb_cell))
 		check(inv.count_of(&"wild_buff") == 1 and inv.count_of(&"seed_buff") == seeds + Config.SEEDS_PER_WILD_HERB,
 			"a wild herb picked in a session gives its seed (%s)" % inv.describe())
+	# loop 12-24: a full bag that only the herb fits: its seed lies on the tile.
+	var next_herb: Vector2i = Vector2i(-1, -1)
+	for g2: Vector2i in WorldItems.gatherable_cells(data):
+		if next_herb.x < 0 and WorldItems.gatherable_at(data, g2) == &"wild_healing":
+			next_herb = g2
+	if check(next_herb.x >= 0, "a wild healing herb"):
+		m.player.teleport(feet_in(next_herb + Vector2i(0, 1)))
+		refill(m)
+		var kept: Array[ItemStack] = inv.slots.duplicate()
+		_fill_but(inv, &"wild_healing", WorldItems.pick_grade(&"wild_healing", m.player.class_id()))
+		run_one(r, m, _op(NetProtocol.Op.PICKUP, Config.MAP_SURFACE, next_herb))
+		check_eq(_seeds_on(data, next_herb), Config.SEEDS_PER_WILD_HERB, "the seed that did not fit lies on the herb's tile (%s)" % m.ops_refused)
+		inv.slots.assign(kept)
 	m.player.take_hit(Config.PLAYER_HP_MAX)
 	run_one(r, m, _use(Config.MAP_SURFACE, CLIENT_FIELD, healing, 0))
 	check_eq(m.refused(SessionHost.WHY_DOWN), 1, "while down: refused")
@@ -1167,3 +1180,18 @@ func _rate_since(r: Rig, before: Dictionary[String, int], ticks: int, lines: Pac
 	var rate: float = sent * float(Config.NET_TICK_RATE) / ticks
 	lines.append("%s: %.1f B/s (%s)" % [label, rate, ", ".join(parts)])
 	return rate
+
+
+## Every slot of `inv` a full stack of stones, the first one of `herb` with room.
+static func _fill_but(inv: Inventory, herb: StringName, grade: int) -> void:
+	for i: int in inv.size():
+		inv.slots[i] = ItemStack.new(&"stone_a", ItemDB.get_def(&"stone_a").stack_max, ItemDB.Grade.NONE)
+	inv.slots[0] = ItemStack.new(herb, 1, grade)
+
+
+static func _seeds_on(data: WorldData, c: Vector2i) -> int:
+	var n: int = 0
+	for id: int in data.drops:
+		var d: WorldData.Drop = data.drops[id]
+		n += d.count if d.item == &"seed_healing" and d.pos / Config.TILE == c else 0
+	return n
