@@ -28,6 +28,7 @@ func run() -> Array[String]:
 	await _check_no_save()
 	await _check_autosave_and_key()
 	await _check_play_on()
+	await _check_two_windows()
 	await _check_altar_restore()
 	await _check_guard()
 	await _check_pair()
@@ -437,6 +438,28 @@ func _check_play_on() -> void:
 		a.arenas[Config.MAP_SURFACE].herd.list.size()])
 	_quit(b)
 	_quit(a)
+
+
+## The game started twice on one world and character: the window that saved last knows the other has gone on, writes nothing over it (not at
+## its autosave, not on its way out) and says so. A window whose own save is the last one saves as ever.
+func _check_two_windows() -> void:
+	var args: Array = ["--world=twice", "--character=two", "--class=paladin"]
+	_quit(await _open(args))
+	var old: Main = await _open(["--world=twice", "--character=two"])
+	var new: Main = await _open(["--world=twice", "--character=two"])
+	new.player.inventory.add(&"stone_a", 5)
+	check(new.save_now("key") and new.save_now("key"), "the second window saves, and again")
+	_quit(new)
+	check_eq(_held(_character_file("two"), &"stone_a"), 5, "what was found in it is in the file")
+	var world: String = FileAccess.get_md5(_world_file("twice"))
+	check(not old.save_now("key"), "the first window does not save over it")
+	check(str(old.hud._note_texts).contains("다른 창"), "and says why: %s" % [old.hud._note_texts])
+	check(not old._saved_to_leave("quit", Callable()) and old.pause_menu.is_open() and not old.pause_menu._unsaved_retry.visible,
+		"on its way out it asks, and does not offer to try again")
+	old.pause_menu.visible = false
+	old.get_tree().paused = false
+	_quit(old)
+	check(_held(_character_file("two"), &"stone_a") == 5 and FileAccess.get_md5(_world_file("twice")) == world, "gone: the newer save stands")
 
 
 # --- the real game -------------------------------------------------------------------------------------------------
