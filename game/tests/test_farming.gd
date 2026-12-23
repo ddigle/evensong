@@ -943,6 +943,26 @@ func _check_main() -> void:
 		main._apply_offline(WorldItems.drop(data, p.sim_position, p.inventory, bslot, 0, drop_cell), "drop", drop_cell)
 		main.pick_up()
 		check_eq(p.inventory.count_of(&"seed_buff"), seeds + Config.SEEDS_PER_WILD_HERB, "a dropped herb picked up again: no seed")
+		# loop 12-24: every slot taken but for the herb's: the seed lies where the herb grew.
+		var other: Vector2i = Vector2i(-1, -1)
+		for c: Vector2i in WorldItems.gatherable_cells(data):
+			if other.x < 0 and WorldItems.gatherable_at(data, c) == &"wild_healing" and data.in_bounds(c + Vector2i(0, 1)):
+				other = c
+		if check(other.x >= 0, "another herb"):
+			var held: Array[ItemStack] = p.inventory.slots.duplicate()
+			for i: int in p.inventory.size():
+				p.inventory.slots[i] = ItemStack.new(&"stone_a", ItemDB.get_def(&"stone_a").stack_max, ItemDB.Grade.NONE)
+			p.inventory.slots[1] = ItemStack.new(&"wild_healing", 1, WorldItems.pick_grade(&"wild_healing", p.class_id()))
+			p.teleport(feet_for(other))
+			p.aim_sector = Aim.Sector.NORTH
+			var lying: int = data.drops.size()
+			main.pick_up()
+			check_eq(p.inventory.slots[1].count, 2, "the herb goes in")
+			var seed_drop: bool = false
+			for id: int in data.drops:
+				seed_drop = seed_drop or (data.drops[id].item == &"seed_healing" and data.drops[id].pos / Config.TILE == other)
+			check(seed_drop and data.drops.size() == lying + 1, "its seed lies there")
+			p.inventory.slots.assign(held)
 	# --test-field puts a withered crop by the ash (outside the light) and a ripe one in it.
 	var near_ash: Vector2i = Vector2i(-1, -1)
 	for i: int in data.layers[WorldData.Layer.FLOOR].size():

@@ -440,6 +440,37 @@ func _check_debris_area() -> void:
 			check_eq(under.vitals.hp, Config.PLAYER_HP_MAX, "a player just outside: unhurt")
 			check(not under.vitals.staggered(), "not staggered")
 		check_eq(miner.vitals.hp, Config.PLAYER_HP_MAX, "the miner %s px off: unhurt (%s run)" % [roundi(r + 6.0), what])
+	# loop 12-24: the debris that kills the boss harms nobody: the fight is won.
+	var d0: WorldData = open_dungeon()
+	var a0: Arena = fight_on(d0, test_room([SPOT] as Array[Vector2i]))
+	var c0: Vector2 = a0.boss.pillars[0].centre()
+	var close: Player = player(d0, "paladin", c0 + Vector2(0, 10))
+	var breaker: Player = player(d0, "miner", c0 + Vector2(-(r + 6.0), 0))
+	var both: Array[Player] = [close, breaker]
+	a0.boss.wake(both)
+	a0.boss.frozen = true
+	a0.boss.sim.pos = c0 + Vector2(10, 0)
+	a0.boss.sim.hp = 1
+	break_pillar(a0.boss, 0, breaker)
+	run_world(a0, both, roundi(Config.BOSS_PILLARS["telegraph_ticks"]))
+	check(not a0.boss.sim.alive(), "the debris kills the boss at 1 HP")
+	check_eq(close.vitals.hp, Config.PLAYER_HP_MAX, "and leaves the one beside it unhurt")
+	# One broken by the very swing that kills the boss comes down after it.
+	var dw: WorldData = open_dungeon()
+	var aw: Arena = fight_on(dw, test_room([SPOT] as Array[Vector2i]))
+	var cw: Vector2 = aw.boss.pillars[0].centre()
+	var last: Player = player(dw, "paladin", cw + Vector2(0, 10))
+	var swinger: Player = player(dw, "miner", cw + Vector2(-(r + 6.0), 0))
+	var two: Array[Player] = [last, swinger]
+	aw.boss.wake(two)
+	aw.boss.frozen = true
+	aw.boss.sim.pos = cw + Vector2(60, 0)
+	aw.boss.sim.hp = 1
+	aw.boss.hit(5, 0, true)
+	check(not aw.boss.sim.alive(), "the boss is dead")
+	break_pillar(aw.boss, 0, swinger)
+	run_world(aw, two, roundi(Config.BOSS_PILLARS["telegraph_ticks"]))
+	check_eq(last.vitals.hp, Config.PLAYER_HP_MAX, "a pillar down after the win: unhurt")
 	# A dashing player and a downed one under it take nothing.
 	var d2: WorldData = open_dungeon()
 	var a2: Arena = fight_on(d2, test_room([SPOT] as Array[Vector2i]))

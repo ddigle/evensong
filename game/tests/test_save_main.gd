@@ -8,6 +8,7 @@ extends "res://tests/base_test.gd"
 ## --quit-after, opened again, a broken file refused with code 3 (its backup loads), the class conflict code 2, the lists.
 
 const TICK: float = 1.0 / 60.0
+const Runner := preload("res://tests/run_all.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 ## Real processes: each one's deadline (s) and the frames it runs.
 const PROCESS_DEADLINE_SEC: float = 60.0
@@ -781,6 +782,29 @@ func _check_down_quit() -> void:
 	var after: CharacterSave.Result = CharacterSave.load_from(_character_file("downc"))
 	check(after.ok() and after.character.bag_map == -1 and after.character.bag_world.is_empty(), "named: gone from the file")
 	_quit(back)
+	# loop 12-24: the same for a host that closes its room while down.
+	var room: String = "--host=%d" % Runner.free_port(Runner.port_first, Runner.port_last)
+	var flags: Array = [room, "--world=downh", "--character=downhc", "--class=paladin", "--test-no-spawns"]
+	var h: Main = await _open(flags)
+	if check(h.player != null and h.net != null and h.net.role == NetSession.Role.HOST, "a room is open"):
+		h.player.inventory.add(&"stone_a", 10)
+		h.player.sim_position = h.world.spawn_point(0) + Vector2(0, 90)
+		h.player.take_hit(Config.PLAYER_HP_MAX * 4)
+		check(h._saved_out(Callable()) and h.player.vitals.life == Vitals.Life.DEAD, "the host leaves while down: it dies")
+		h.get_tree().paused = false
+		var fell: Vector2i = h._bag_cell
+		_quit(h)
+		var hc: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
+		check(hc.ok() and hc.character.bag_world == "downh" and hc.character.bag_cell == fell, "its file keeps where the bag fell")
+		var again: Main = await _open(flags)
+		if not check(again.player != null and again.net.role == NetSession.Role.HOST, "the room opens again"):
+			return
+		_step(again, 2)
+		check_eq(again.hud._note_texts.count(Main.bag_words(again.player.sim_position, Config.MAP_SURFACE, fell)), 1, "hosted again: told once")
+		again.save_now("key")
+		var told: CharacterSave.Result = CharacterSave.load_from(_character_file("downhc"))
+		check(told.ok() and told.character.bag_map == -1, "and gone from the file")
+		_quit(again)
 	# The field is optional and checked: none in an old file, a bad one dropped (never a refusal: it is only a note).
 	var sheet: CharacterSave.Sheet = CharacterSave.from_inventory("x", "paladin", Inventory.new())
 	check_eq(CharacterSave.read(CharacterSave.encode(sheet)).character.bag_map, -1, "no bag: none written, none read")

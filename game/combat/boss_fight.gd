@@ -1885,8 +1885,10 @@ func _land_debris(i: int, players: Array[Player]) -> void:
 			sim.exposed_ticks = sim.own_i("exposed_ticks")
 		d.boss_hit = true
 		count("debris_boss")
+	# loop 12-24: the fight is won (by this debris, by the blow that broke this pillar too, or before): it harms nobody, like the ones _die lays down.
+	var won: bool = sim != null and not sim.alive()
 	for q: Player in players:
-		if q.vitals.alive() and q.sim_position.distance_to(d.pos) <= d.radius:
+		if not won and q.vitals.alive() and q.sim_position.distance_to(d.pos) <= d.radius:
 			if _hurt_player(q, roundi(Config.BOSS_PILLARS["player_damage"]), "debris"):
 				d.players_hit += 1
 	note("debris pillar=%d boss=%s players=%d" % [i, d.boss_hit, d.players_hit])

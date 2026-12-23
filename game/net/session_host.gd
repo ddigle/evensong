@@ -1324,6 +1324,9 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		var seeds: int = Farming.seeds_from_wild(p.inventory, o.item)
 		s.log_event("seed", "slot=%d from=%s item=%s count=%d" % [m.slot, o.item, Farming.SEEDS[Farming.herb_kind(o.item)],
 			seeds])
+		var left: EditLog.WorldEdit = Farming.seeds_left_edit(p.data, o.item, seeds, frame.cell)
+		if left != null:
+			apply_world_edit(left, m.map_id)
 
 
 ## Counts a refused request. A client predicted its hotbar selection, so a refused select sends the

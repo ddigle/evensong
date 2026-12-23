@@ -438,6 +438,8 @@ func _check_pause() -> void:
 	main.pause_menu.open()
 	main.pause_menu._open_settings()
 	await await_frames(3)
+	var focus: Control = main.get_viewport().gui_get_focus_owner()
+	check(focus != null and main.pause_menu._settings.is_ancestor_of(focus), "the keyboard is in the settings (%s)" % focus)
 	check(main.pause_menu._settings.size.y <= Config.VIEW_SIZE.y, "설정 in the pause menu (the whole height) fits the view")
 	var z: InputEventKey = InputEventKey.new()
 	z.physical_keycode = KEY_Z
