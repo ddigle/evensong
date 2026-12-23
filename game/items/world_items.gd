@@ -169,7 +169,8 @@ static func take_back(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2
 	var item: StringName = item_placing(value)
 	if item.is_empty():
 		return null
-	var rect: Rect2i = data.footprint_at(c)
+	# A torch is one tile and may touch other torches (footprint_at would take the whole row, and whatever stands in its rectangle).
+	var rect: Rect2i = Rect2i(c, Vector2i.ONE) if value == WorldData.PLACEABLE_TORCH else data.footprint_at(c)
 	if value == WorldData.PLACEABLE_CHEST and data.chests.has(rect.position) and not data.chests[rect.position].is_empty():
 		return Outcome.refused(WHY_CHEST_HOLDS)
 	var o: Outcome = Outcome.new()
