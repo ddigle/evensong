@@ -18,7 +18,8 @@ const GOLDEN: Dictionary[String, String] = {
 	"surface": "fcd36253f1c995a9",
 	"dungeon": "c41b7f6a38dccce2",
 	"prayer": "77d50cb3d06eb9fd",
-	"herd": "5a0bfe4d7699d5ad",
+	# loop 12-24: the lamp fox and the ash owl start with 55 HP; was 5a0bfe4d7699d5ad (the same with their old 46 and 44, checked)
+	"herd": "1f39678482aecbcd",
 }
 
 var _nodes: Array[Node] = []

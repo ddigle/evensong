@@ -1283,13 +1283,13 @@ const CREATURES: Dictionary[StringName, Dictionary] = {
 	&"deer": {"rare": false, "hp": 30, "walk_speed": 24.0, "flee_speed": 96.0, "flee_ticks": 90, "rest_ticks": 120,
 		"alert_px": 64.0, "wander_px": 96.0, "cap": 4, "respawn_ticks": 5 * 60 * 60, "hit_radius_px": 8.0, "hit_height_px": 23.0,
 		"drops_hunter": [[&"hide_fine", 2], [&"meat", 2]], "drops_other": [[&"hide_worn", 1], [&"meat", 1]]},
-	&"lamp_fox": {"rare": true, "hp": 46, "walk_speed": 30.0, "flee_speed": 124.0, "flee_ticks": 90, "rest_ticks": 100,
+	&"lamp_fox": {"rare": true, "hp": 55, "walk_speed": 30.0, "flee_speed": 124.0, "flee_ticks": 90, "rest_ticks": 100,
 		"alert_px": 96.0, "wander_px": 48.0, "cap": 1, "respawn_ticks": 8 * 60 * 60, "hit_radius_px": 9.0, "hit_height_px": 20.0,
 		"drops_hunter": [[&"hide_fine", 2], [&"meat", 1]], "drops_other": []},
 	&"silver_stag": {"rare": true, "hp": 56, "walk_speed": 26.0, "flee_speed": 112.0, "flee_ticks": 100, "rest_ticks": 100,
 		"alert_px": 88.0, "wander_px": 64.0, "cap": 1, "respawn_ticks": 10 * 60 * 60, "hit_radius_px": 10.0, "hit_height_px": 31.0,
 		"drops_hunter": [[&"hide_fine", 3], [&"meat", 2]], "drops_other": []},
-	&"ash_owl": {"rare": true, "hp": 44, "walk_speed": 28.0, "flee_speed": 128.0, "flee_ticks": 80, "rest_ticks": 110,
+	&"ash_owl": {"rare": true, "hp": 55, "walk_speed": 28.0, "flee_speed": 128.0, "flee_ticks": 80, "rest_ticks": 110,
 		"alert_px": 104.0, "wander_px": 48.0, "cap": 1, "respawn_ticks": 8 * 60 * 60, "hit_radius_px": 7.0, "hit_height_px": 16.0,
 		"drops_hunter": [[&"hide_fine", 1], [&"meat", 1]], "drops_other": []},
 }
@@ -1335,7 +1335,7 @@ const RARE_ZONE_EDGE_TILES: int = 2
 const RARE_ZONE_ASH_CLEARANCE_TILES: int = 3
 const RARE_ZONE_MIN_OPEN_PCT: int = 85
 ## PROVISIONAL (○ gameplay-design §3.4 "희귀 생물의 HP를 일정 이하로 낮춘 뒤"; the number is not in the docs): capture is refused while the
-## creature's HP is above this percent of its full HP. The rare kinds' HP in CREATURES are such that a bow, a tier-1 bow, and both with
+## creature's HP is above this percent of its full HP. The rare kinds' HP in CREATURES are such that a bow, a tier-1 bow, a silver bow, and each with
 ## the archer's collection benefit can each land a creature inside it (tests/test_capture.gd; README "M11b 잡히는 HP").
 const CAPTURE_HP_PCT: int = 30
 ## PROVISIONAL (○ §3.4 "포획 시도"; not in the docs): the snare reaches this far, feet to feet, with no tile that stops a shot between. A
