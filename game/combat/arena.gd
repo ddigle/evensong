@@ -1764,7 +1764,7 @@ func player_attack(p: Player, item: StringName, aim: int, players: Array[Player]
 				knock_heretic(h, h.pos - p.sim_position, dir)  # 2-1b
 		for c: CreatureSim in hunted():  # M11a
 			if c.alive() and Combat.melee_hits(data, p.sim_position, dir, c.pos, a.reach, a.arc_deg):
-				hit_creature(c, Element.blow(dmg, element, Element.Foe.BEAST), p.get_instance_id())
+				hit_creature(c, Element.blow(dmg, element, Element.foe_of(c)), p.get_instance_id())
 				knock_creature(c, c.pos - p.sim_position, dir, p.get_instance_id())  # 2-1b
 		if boss != null:
 			boss.melee(p, dir, a.reach, a.arc_deg, Element.blow(dmg, element, Element.Foe.BOSS), BossFight.miner_blow(p, item))  # M12a: the boss, the pillars (the miner's pick)
@@ -2451,7 +2451,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			return edits
 		var cr: CreatureSim = creature_at(s.pos)  # M11a
 		if cr != null:
-			hit_creature(cr, Element.blow(s.damage, s.element, Element.Foe.BEAST), s.owner_id)
+			hit_creature(cr, Element.blow(s.damage, s.element, Element.foe_of(cr)), s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 			_stop(s, "creature")

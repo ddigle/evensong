@@ -38,7 +38,7 @@ const ITEMS: Dictionary[StringName, String] = {
 const ELEMENTS: Dictionary[StringName, String] = {Element.FIRE: "불", Element.ICE: "얼음", Element.EARTH: "땅"}
 ## What each element does on a weapon and on an armour.
 const ELEMENT_WEAPON: Dictionary[StringName, String] = {
-	Element.FIRE: "기본 공격이 이단에게 {fire}% 더 아픕니다.", Element.ICE: "기본 공격이 짐승에게 {ice}% 더 아픕니다.",
+	Element.FIRE: "기본 공격이 이단에게 {fire}% 더 아픕니다.", Element.ICE: "기본 공격이 짐승에게 {ice}% 더 아픕니다(희귀 생물은 그대로).",
 	Element.EARTH: "기본 공격이 우두머리와 이단 제단에 {earth}% 더 아픕니다.",
 }
 const ELEMENT_ARMOR: Dictionary[StringName, String] = {
@@ -121,10 +121,10 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"pickaxe_t2": ["피해가 {base}의 두 배입니다. 캐는 힘은 같습니다.", "{miner_first}. 모루에서 고칩니다."],
 	&"sickle_t2": ["피해가 {base}의 두 배입니다. 작물도 거둡니다.", "{herbalist_first}. 모루에서 고칩니다."],
 	&"armor_t2": ["맞을 때마다 피해가 {defence} 줄고, 오염 웅덩이에 움찔하지 않습니다.", "들고 클릭하면 입습니다. 모루에서 고칩니다."],
-	&"crystal_fire": ["마법진에서 무기나 갑옷에 불을 입힙니다.", "{crystal_from}"],
-	&"crystal_ice": ["마법진에서 무기나 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
-	&"crystal_earth": ["마법진에서 무기나 갑옷에 땅을 입힙니다.", "{crystal_from}"],
-	&"magic_circle": ["곁에서 {tab}: 결정으로 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
+	&"crystal_fire": ["마법진에서 철이나 은 무기, 갑옷에 불을 입힙니다.", "{crystal_from}"],
+	&"crystal_ice": ["마법진에서 철이나 은 무기, 갑옷에 얼음을 입힙니다.", "{crystal_from}"],
+	&"crystal_earth": ["마법진에서 철이나 은 무기, 갑옷에 땅을 입힙니다.", "{crystal_from}"],
+	&"magic_circle": ["곁에서 {tab}: 결정으로 철이나 은 장비에 원소를 입힙니다.", "누구나 씁니다. {demolish}: 다시 줍기"],
 }
 ## ● R79 the silver armour's defence, while Config.ARMOR_DEFENCE has no row for it.
 const ARMOR_T2_DEFENCE: int = 5
