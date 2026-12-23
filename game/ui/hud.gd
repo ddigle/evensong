@@ -1186,8 +1186,8 @@ func vitals_key() -> String:
 	if player == null or not is_instance_valid(player):
 		return ""
 	var v: Vitals = player.vitals
-	return "%d/%d/%d/%d/%d/%d/%d/%d/%s" % [v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
-		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS), dead_waits]
+	return "%s%d/%d/%d/%d/%d/%d/%d/%d" % ["waits " if dead_waits else "", v.life, v.hp, v.stamina, v.life_ticks, v.revive_ticks, v.give_up_ticks,
+		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
 ## M6a: the time-left bar's width (px, 0..EffectMarks.size(): the icon's) for `ticks` left of an effect whose longest

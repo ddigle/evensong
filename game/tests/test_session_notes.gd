@@ -220,10 +220,16 @@ func _check_bag(main: Main, p: Player) -> void:
 	# loop 12-24: due and not up again: the altar is being carried, said once the host's answer is overdue.
 	p.vitals.life = Vitals.Life.DEAD
 	p.vitals.life_ticks = Config.RESPAWN_TICKS
+	_session_tick(main, Main.RESPAWN_LATE_TICKS + 2)
+	check(not main.hud.dead_waits, "the altar stands here: nothing said of it")
+	var altar: Rect2i = main.world.data.altar_rect
+	main.world.data.altar_rect = Rect2i()
+	main._respawn_due = 0
 	_session_tick(main)
 	check(not main.hud.dead_waits, "just due: the count as always")
 	_session_tick(main, Main.RESPAWN_LATE_TICKS + 1)
 	check(main.hud.dead_waits, "a second later: it waits for the altar")
+	main.world.data.altar_rect = altar
 	check(UiText.width(NamesKo.DEAD_WAITS) <= Config.VIEW_SIZE.x - 16, "its line fits the view (%d px)" % UiText.width(NamesKo.DEAD_WAITS))
 	p.vitals.life = Vitals.Life.ALIVE
 	p.vitals.life_ticks = 0

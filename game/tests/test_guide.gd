@@ -145,6 +145,7 @@ func _check_tier1_steps() -> void:
 	inv.add(Crafting.WORKBENCH, 1)
 	check_eq(Main.next_step(inv, true, fresh)[1], NamesKo.NEXT_PLACE_BENCH, "a workbench in the bag: put it down")
 	check_eq(Main.next_step(inv, true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "but the leader's relic on the ground comes first")
+	check_eq(Main.next_step(Inventory.new(), true, fresh, [], false, true)[1], NamesKo.NEXT_RELIC_LIES, "for a newcomer without a bench too")
 
 
 ## QA 12-15 (사람이 정함): past the tier-1 raise the line leads on to the tier-2 raise (the second entrance, the saint, his relic at the relic
@@ -303,6 +304,9 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 2)
 	check_eq(hud.next_step[1], NamesKo.NEXT_RELIC_LIES_FULL, "a full bag: make room and pick the relic up")
 	check(shown(main).count(NamesKo.RELIC_FELL) == 1, "told once that it fell: %s" % [shown(main)])
+	full.slots[full.size() - 1] = ItemStack.new(Crafting.WORKBENCH, 1, ItemDB.Grade.NONE)
+	PM.step_main(main, 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1] == NamesKo.NEXT_RELIC_LIES_FULL, "a spare workbench in the bag, down here: still the relic (%s)" % hud.next_step)
 	down.drops.erase(lying.id)
 	full.slots.assign(before)
 	main.world_progress().boss_defeated = false
