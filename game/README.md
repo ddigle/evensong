@@ -159,6 +159,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: `--fable-art`면 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 예전 세트는 knife 시트에 색과 표시만 다르다(`actors/heretic.gd` `KIND_SHEETS`). 화살·화염병·불바닥·치유·방패는 두 세트 모두 fx_* 그림. 규칙 시간은 그림 세트와 상관없다. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
+- 인챈트(R89): 규칙은 `items/element.gd`, 숫자는 config.gd의 `ELEMENT_*`·`CRYSTAL_*`·`CIRCLE_RECIPES`. 원소 입힌 장비는 `<장비>_<fire|ice|earth>`라는 아이템이고(표의 끝, 아이콘은 `item_icons.gd`가 얹음) 장비의 규칙을 물을 때는 `Element.plain(id)`로 원래 장비를 본다. 아이템은 127종을 넘을 수 없다(손에 든 것이 7비트, `test_element`). 해 보기: `--give=magic_circle:1,sword_t1:1,crystal_fire:4`
 - 오염 확산(2-3, 세션은 2-4a: 호스트가 지상 편집으로 보냄): 던전 입구 둘레(던전 이단 제단이 서 있는 동안)와 재 구역마다 작은 이단 사당(`PLACEABLE_ASH_SHRINE`, 공격으로 부숨)에서 `SPREAD_INTERVAL_TICKS`마다 한 칸씩 번진다. 제단 빛 + 2칸(빛은 가장 높은 티어의 반경: 제단을 올려도 새로 밝아진 밭이 시들지 않게), 시작 마을, 희귀 구역에는 번지지 않는다. 숫자는 config.gd의 "2-3 (the corruption's slow spread)" 블록, 규칙은 `world/corruption_spread.gd`. 사당은 `generate()`에 없고(황금 해시 그대로) 혼자 판과 호스트가 새 월드와 사당 없는 옛 월드에 편집으로 놓는다(`WorldRules.place_spread`). `--spread-fast`는 `SPREAD_FAST_INTERVAL_TICKS`마다. 세션 테스트는 편집 수를 세므로 `--test-no-spread`로 끈다
 
 ### 저장
