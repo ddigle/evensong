@@ -100,9 +100,6 @@
   - [ ] 세션에서 새 컬렉션 항목을 아무에게도 알리지 않음(혼자는 `Main.note_collection`, 세션은 로그뿐)
   - [x] 대시할 수 없을 때 누른 Space가 팔라딘의 정화를 끊음(`player_sim.gd`의 채널 줄이 스태미나와 쿨다운을 보기 전)
   - [x] 일시정지에서 연 설정에 키보드 초점이 없어 화살표와 Enter가 안 됨(`pause_menu.gd` `_open_settings`)
-  - [ ] 쓰기·공격을 다른 키로 옮겨도 안내 줄과 카드가 "클릭"이라고 함(`names_ko.gd`의 NEXT_PLACE*, 갑옷, 독약)
-  - [ ] 대시할 수 없을 때 누른 Space가 팔라딘의 정화를 끊음(`player_sim.gd`의 채널 줄이 스태미나와 쿨다운을 보기 전)
-  - [ ] 일시정지에서 연 설정에 키보드 초점이 없어 화살표와 Enter가 안 됨(`pause_menu.gd` `_open_settings`)
   - [x] 쓰기·공격을 다른 키로 옮겨도 안내 줄과 카드가 "클릭"이라고 함(`names_ko.gd`의 NEXT_PLACE*, 갑옷, 독약)
   - [ ] 긴 한글 이름이 시작 메뉴의 복사·지우기 단추를 화면 밖으로 밀어냄(`title_menu.gd` `_fill_room`, `_save_row`)
   - [ ] 작은 것: 가방에 남은 작업대가 성유물 안내 줄을 가림, 새벽에 들어온 손님에게는 말이 없음, `test_times.txt`에 `net_link` 줄이 없음
