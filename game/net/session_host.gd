@@ -2309,7 +2309,8 @@ func _step_dusts() -> void:
 		var w: GameWorld = s.world_of(map)
 		if w == null or w.data == null:
 			continue
-		for e: EditLog.WorldEdit in dust_of(map, w.data).step(bodies_but.bind(map, null), others_on.bind(map, null)):
+		for e: EditLog.WorldEdit in dust_of(map, w.data).step(bodies_but.bind(map, null), others_on.bind(map, null),
+				clients_feet_on.bind(map)):
 			apply_world_edit(e, map)
 
 

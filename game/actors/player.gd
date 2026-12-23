@@ -1120,7 +1120,7 @@ func _sync_view() -> void:
 		character.walking = walking
 	character.visible = vitals.life != Vitals.Life.DEAD
 	character.modulate = HIT_FLASH if vitals.flash_ticks > 0 else Color.WHITE
-	TorchLight.set_body_light(body_light, gear_on and Element.glows(inventory))  # R89
+	TorchLight.set_body_light(body_light, controls and gear_on and Element.glows(inventory))  # R89: seen by himself, on the host too
 	body_light.enabled = data != null and data.map_id != Config.MAP_SURFACE and vitals.life != Vitals.Life.DEAD
 	var kinds: Array[int] = EffectMarks.kinds_of(vitals)  # M6a
 	if skills_on and skills.warded() and vitals.life != Vitals.Life.DEAD:

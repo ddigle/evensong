@@ -151,8 +151,9 @@ func use(feet: Vector2, inv: Inventory, slot: int, item: StringName, c: Vector2i
 
 
 ## One tick, with the feet of everyone on the map (`bodies`) and of its players (`players`), asked only when some ground's time is up: what goes
-## back, row by row.
-func step(bodies: Callable, players: Callable = Callable()) -> Array[EditLog.WorldEdit]:
+## back, row by row. loop 12-24: `guests` = the feet of the players on other machines (a session's host): they walk a round trip ahead, so a patch
+## also waits while one is within Config.BLOCK_CLEARANCE_PX of it (a door's rule, Building.clear_of_others), or he would be pulled back.
+func step(bodies: Callable, players: Callable = Callable(), guests: Callable = Callable()) -> Array[EditLog.WorldEdit]:
 	var out: Array[EditLog.WorldEdit] = []
 	if left.is_empty():
 		return out
@@ -179,6 +180,9 @@ func step(bodies: Callable, players: Callable = Callable()) -> Array[EditLog.Wor
 	var walkers: Array[Vector2] = []
 	if players.is_valid():
 		walkers = players.call()
+	var ahead: Array[Vector2] = []
+	if guests.is_valid():
+		ahead = guests.call()
 	var gone: Dictionary[Vector2i, bool] = {}
 	for c: Vector2i in due:
 		if held.has(c):
@@ -186,6 +190,11 @@ func step(bodies: Callable, players: Callable = Callable()) -> Array[EditLog.Wor
 		if not gone.has(c):
 			var patch: Dictionary[Vector2i, bool] = {}
 			_hold(c, patch)
+			var whole: Array[Vector2i] = []
+			whole.assign(patch.keys())
+			if not Building.clear_of_others(whole, ahead):
+				held.merge(patch)
+				continue
 			var shut: Dictionary[Vector2i, bool] = gone.duplicate()
 			for at: Vector2i in patch:
 				if left.get(at, 1) == 0:

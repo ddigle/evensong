@@ -342,7 +342,18 @@ func _check_session() -> void:
 	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), ice, "the guest on it: it holds")
 	m.player.teleport(Arena.spawn_feet(b))
 	host._step_dusts()
-	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), 0, "off it: gone, for everyone")
+	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), ice, "on the bank beside it: his machine may have him on it already")
+	m.player.teleport(Arena.spawn_feet(b + Vector2i(-6, 0)))
+	host._step_dusts()
+	check_eq(world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE), 0, "away from it: gone, for everyone")
+	m.player.inventory.wear(ItemStack.new(&"armor_t1_fire", 1, 0))
+	m.player.gear_on = true
+	m.player._sync_view()
+	var plain: Texture2D = m.player.body_light.texture
+	m.player.controls = true
+	m.player._sync_view()
+	check(m.player.body_light.texture != plain, "the fire armour's wider light is its wearer's own, not the host's sight of a guest")
+	m.player.controls = false
 
 
 func _check_main() -> void:
