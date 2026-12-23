@@ -5779,7 +5779,7 @@ func _check_capture_marks() -> void:
 		for p: Vector2i in CreatureView.glow_pixels(c.kind, phase):
 			want[at + p] = gold
 		_body_pixels(want, c.kind, at)
-		_bar_pixels(want, c.kind, 13, 46, at, true)
+		_bar_pixels(want, c.kind, 13, c.hp_max(), at, true)
 		var got: Image = await _capture()
 		bad.append(_count_wrong(got, want))
 		drawn += want.size()
@@ -5814,7 +5814,7 @@ func _check_capture_marks() -> void:
 	var dusk_wrong: int = _count_wrong(dusk, marks)
 	# The refused cross over its head (a healthy one: no ring, no bar).
 	c.hold_ticks = 0
-	c.hp = 46
+	c.hp = c.hp_max()
 	c.refused_ticks = 5
 	v.show_sim(c)
 	var with_cross: Dictionary[Vector2i, Color] = {}
