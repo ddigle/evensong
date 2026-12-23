@@ -21,7 +21,7 @@ func run() -> Array[String]:
 	_check_cave_decor()
 	_check_torch_wall_faces()
 	_check_strike_batched()
-	_check_same_kind()
+	await _check_same_kind()
 	_check_generator_rules()
 	_check_determinism()
 	_check_surface_entrance()
@@ -487,7 +487,15 @@ func _check_same_kind() -> void:
 				full.apply_edit(gone)
 			check_eq(w.cave.cells_written, drawn, "%s: a frame's edits wait for its end" % label)
 			check_eq(w.cave.view_hash(), full.cave.view_hash(), "%s: read: drawn" % label)
-			check(w.cave.cells_written > drawn, "%s: (once)" % label)
+			check(w.cave.cells_written > drawn, "%s: (tiles, this time)" % label)
+			# Nobody reads the view: the frame's own end draws it.
+			var runs: int = w.cave.batches_run
+			for c: Vector2i in _strike_targets(w.data, 3):
+				w.cave.batch_frame()
+				w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
+			check_eq(w.cave.batches_run, runs, "%s: nothing drawn within the frame" % label)
+			await await_frames(1)
+			check(w.cave.batches_run == runs + 1 and not w.cave._batch, "%s: once at its end, unasked" % label)
 	# The top crack of a wall one tile thick stays off the floor north of it, and an ore under a built wall is cut like the tiles are drawn.
 	ArtStyle.fable = true
 	var one: GameWorld = _world_node(Config.MAP_DUNGEON)
