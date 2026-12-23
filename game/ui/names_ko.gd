@@ -628,7 +628,7 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
-const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리 주괴와 철 주괴로 만듭니다"}
+const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"

@@ -68,6 +68,7 @@ extends RefCounted
 ##   --test-dungeon2-heretic=<x>,<y>[/...]   2-4b: and on those tiles of the second dungeon (offline, host; their kinds from --test-heretic-kind,
 ##                                counted from its first again)
 ##   --test-shrine-hp=<n>         a host's dungeon shrine starts with n hit points
+##   --test-join-when=<file>      a client joins once that file is there (test_net_rites)
 ##   --test-no-spawns             no heretic spawns (offline and host; the test heretics still come)
 ##   --test-start-hp=<class>:<hp>[,...]   host: members of that class start with that HP (tests: one hit
 ##                                downs them). M9 review: offline too (the local player and the --test-ally of that class)
