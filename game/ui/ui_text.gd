@@ -19,6 +19,7 @@ const _RIM_OFFSETS: Array[Vector2] = [Vector2(-1, 0), Vector2(1, 0), Vector2(0, 
 
 
 static func width(text: String) -> int:
+	text = Pad.words(text)
 	return ceili(FONT.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, SIZE).x)
 
 
@@ -27,6 +28,7 @@ static func width(text: String) -> int:
 static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color = INK, align: int = 0) -> void:
 	if text.is_empty():
 		return
+	text = Pad.words(text)
 	var x: int = top_left.x
 	if align == 1:
 		x -= width(text) / 2
@@ -41,6 +43,7 @@ static func draw(ci: CanvasItem, top_left: Vector2i, text: String, color: Color 
 
 ## 2-3: `text` broken at its spaces into lines at most `w` px wide (a word wider than that is broken where it must be).
 static func wrap(text: String, w: int) -> PackedStringArray:
+	text = Pad.words(text)  # before it is cut into lines: a word to change may stand over a break
 	var out: PackedStringArray = []
 	var line: String = ""
 	for word: String in text.split(" ", false):

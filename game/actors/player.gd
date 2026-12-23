@@ -326,7 +326,7 @@ func _physics_process(delta: float) -> void:
 	begin_tick()
 	if local_input and data != null:
 		if controls:
-			tick_controls(read_input(), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
+			tick_controls(read_input(prayer_role == Prayer.Role.PRAYING), mouse_world(), mouse_aiming(), Input.is_action_just_pressed(&"use_item"),
 				Input.is_action_pressed(&"use_item"), delta, Input.is_action_just_pressed(&"dash"),
 				Input.is_action_pressed(&"interact"), Input.is_action_just_pressed(&"skill_1"), pressed_skill_slot())
 		else:
@@ -343,6 +343,8 @@ func mouse_world() -> Vector2:
 	if test_aim != null:
 		var offset: Vector2 = test_aim
 		return sim_position + offset
+	if Pad.on:
+		return Pad.aim_point(self)
 	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
 
 
@@ -375,6 +377,8 @@ func _landing_tick() -> int:
 func mouse_aiming() -> bool:
 	if test_aim != null:
 		return true
+	if Pad.on:
+		return Pad.aiming()
 	return Time.get_ticks_msec() - _mouse_moved_msec < int(Config.AIM_HOLD_SEC * 1000.0)
 
 
@@ -1210,8 +1214,8 @@ static func channel_frame(ticks: int) -> int:
 	return ((maxi(ticks, 1) - 1) / Config.ACTION_FRAME_TICKS) % RigData.frame_count(Config.PURIFY_ANIM)
 
 
-## The move_* actions (WASD / arrows) as an 8-way input.
-static func read_input() -> Vector2i:
+## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick (`four`: one of four ways, Pad.move_dir).
+static func read_input(four: bool = false) -> Vector2i:
 	var x: int = int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
 	var y: int = int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
-	return Vector2i(x, y)
+	return Vector2i(x, y) if x != 0 or y != 0 else Pad.move_dir(four)
