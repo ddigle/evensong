@@ -603,6 +603,8 @@ func _check_cut_is_said() -> void:
 			r.delay = delay
 			var said: Array[String] = []
 			c.s.local.player.skill_refused.connect(func(_slot: int, _id: StringName, why: String) -> void: said.append(why))
+			var began: Array[StringName] = []
+			c.s.local.player.skill_started.connect(func(_slot: int, id: StringName) -> void: began.append(id))
 			var m: NetMember = hm(r, c)
 			m.player.vitals.hp = Config.PLAYER_HP_MAX
 			if when != "none":
@@ -618,6 +620,8 @@ func _check_cut_is_said() -> void:
 			check(m.player.take_hit(3) & PlayerSim.HURT != 0, "%s: a blow lands on the host" % when)
 			_tick(r, 2 * delay + 6)
 			check_eq(said, [Skills.WHY_CUT] as Array[String] if when == "before" else [] as Array[String], "%s its impact (delay %d): what the client's skill line says" % [when, delay])
+			check_eq(began, [] as Array[StringName] if when == "none" else [Skills.kit_skill(MINER, Skills.Slot.IDENTITY)] as Array[StringName],
+				"%s (delay %d): the skill's name, once as it starts on the client" % [when, delay])
 			_free_rig(r)
 
 
