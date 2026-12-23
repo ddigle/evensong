@@ -268,6 +268,17 @@ func _check_channel_sim() -> void:
 			e2 = step(b, data, Vector2i.ZERO, RigData.Anim.SWORD)
 			check(e2 & PlayerSim.CHANNEL_BROKEN != 0 and e2 & PlayerSim.STARTED != 0 and b.action == RigData.Anim.SWORD,
 				"a use breaks it and its action starts")
+	# loop 12-24: Space without the stamina for it, or in a dash's cooldown: no dash, and the channel goes on.
+	for lack: String in ["stamina", "cooldown"]:
+		var n: PlayerSim = sim_at(feet)
+		step(n, data, Vector2i.ZERO, -1, false, true)
+		step(n, data)
+		if lack == "stamina":
+			n.vit.stamina = 0
+		else:
+			n.vit.dash_cooldown = 20
+		var e3: int = step(n, data, Vector2i.ZERO, -1, true)
+		check(e3 & (PlayerSim.CHANNEL_BROKEN | PlayerSim.DASHED) == 0 and n.channel_tick == 3, "no dash for want of %s: the channel goes on" % lack)
 	# A hit breaks it; going down (a poison tick too) breaks it.
 	var h: PlayerSim = sim_at(feet)
 	step(h, data, Vector2i.ZERO, -1, false, true)
