@@ -191,8 +191,8 @@ const STALL_C2: String = "walkto:63,43;walkto:66,43;wait:10"
 const STALL_DROP_EVERY: int = 10
 const STALL_DROPS: int = STALL_EDITS / STALL_DROP_EVERY
 ## drop: the host quits by its --net-timeout; the client (no --net-out) runs this many frames.
-const DROP_HOST_SEC: int = 6
-const DROP_CLIENT_FRAMES: int = 480
+const DROP_HOST_SEC: int = 11  # loop 12-24: 6 was too short once for a client slow to start (it was never admitted)
+const DROP_CLIENT_FRAMES: int = 960
 
 
 class Instance:
