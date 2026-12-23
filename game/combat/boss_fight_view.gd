@@ -423,7 +423,7 @@ func _wedge(b: BossSim, progress: float) -> void:
 
 ## The volley's aim lines: from the boss's body point along each bolt's way, the dots marching out with the telegraph.
 func _aim_lines(b: BossSim, t: int) -> void:
-	var from: Vector2 = Combat.body_point(b.pos)
+	var from: Vector2 = LeaderArt.lane_start(b)
 	var shift: float = fmod(float(t) * 0.5, DOT_PX * 2.0)
 	for dir: Vector2 in b.volley_dirs:
 		var d: float = 8.0 + shift

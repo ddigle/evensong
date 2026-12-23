@@ -492,10 +492,17 @@ static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bo
 
 
 func _dot_ring(at: Vector2, radius: float, c: Color) -> void:
+	for p: Vector2 in ring_dots(at, radius):
+		ground.draw_rect(Rect2(p.round(), Vector2.ONE), c)
+
+
+## A true circle: it tells how far feet are hurt (Arena's fires and pools measure so).
+static func ring_dots(at: Vector2, radius: float) -> PackedVector2Array:
+	var out: PackedVector2Array = []
 	var n: int = maxi(ceili(TAU * radius / RING_DOT_PX), 8)
 	for i: int in n:
-		var p: Vector2 = at + Vector2(radius, 0.0).rotated(TAU * i / n) * Vector2(1.0, 0.6)
-		ground.draw_rect(Rect2(p.round(), Vector2.ONE), c)
+		out.append(at + Vector2(radius, 0.0).rotated(TAU * i / n))
+	return out
 
 
 ## R83 (dungeon1-1): one small light on each burning patch while it burns.
