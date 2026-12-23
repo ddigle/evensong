@@ -578,8 +578,6 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 			_buffer_use_slot = inventory.selected
 		elif _buffer_use_slot != inventory.selected:
 			_buffer_use = 0  # the hotbar was switched since: that click was not for this item
-		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash)  # the dash wins a tick (PlayerSim), the click waits it out
-		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
 		if skill or skill_slot >= 0:
 			_buffer_skill = hold
 			_buffer_skill_key = skill_slot if skill_slot >= 0 else BUFFER_KEY_1
@@ -591,6 +589,9 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		skill = skill_fires and _buffer_skill_key == BUFFER_KEY_1
 		skill_slot = _buffer_skill_key if skill_fires and _buffer_skill_key != BUFFER_KEY_1 else -1
 		_buffer_skill = 0 if skill_fires else maxi(_buffer_skill - 1, 0)
+		# The dash wins a tick (PlayerSim), a skill key too: the click waits it out (a key refused starts nothing, so the click goes next).
+		use_pressed = _buffer_fires(_buffer_use, act_ready and not dash and not skill_fires)
+		_buffer_use = 0 if use_pressed else maxi(_buffer_use - 1, 0)
 	f.dash = dash
 	# F still held from before going down (a revive, the altar's lift) is no give-up: that takes a new press.
 	if vitals.life != Vitals.Life.DOWN:

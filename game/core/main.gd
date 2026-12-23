@@ -3390,6 +3390,8 @@ func _on_altar_raised(tier: int, cleansed: int) -> void:
 		world.hold_altar_raise(ceili(camera.glance(world.data.altar_center_px(), Config.ALTAR_RAISE_GLANCE_SEC) * Config.NET_TICK_RATE))
 	if crafting_open() and hud.crafting.selected >= 0 and hud.crafting.selected < hud.crafting.recipes.size() \
 			and hud.crafting.recipes[hud.crafting.selected].is_upgrade():
+		if player != null and is_instance_valid(player):
+			player.take_use()  # the click that raised it closes the panel at once: it is no use of what is in hand
 		close_crafting()
 
 
