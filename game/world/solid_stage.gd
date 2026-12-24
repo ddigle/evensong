@@ -33,6 +33,8 @@ class Seen:
 	var phase: int = 0
 	var phase_at: float = 0.0
 	var hung: Array[Hung] = []
+	## Called each time `lean` changed (nobody: an invalid one).
+	var turned: Callable = Callable()
 
 	## `node` keeps to the point `at` (x, y on the ground from the foot, z up; px). A Sprite2D and a chimney's smoke stand at (x, y) by their own
 	## position already (their place in the y-sort): they are drawn `rest` px off it (a sprite: its offset) and moved by the height alone.
@@ -66,6 +68,8 @@ class Seen:
 				sprite.frame = SolidArt.frame_of(spec, v, phase)
 		for h: Hung in hung:
 			_place(h)
+		if turned.is_valid():
+			turned.call()
 
 
 class Hung:
@@ -100,8 +104,13 @@ func _init() -> void:
 ## A sprite of solid `key` with its foot on world px `foot`, `sort` px later in the y-sort, turned by this stage once added. The caller puts it into
 ## the tree; `parent_at`: where its parent lies.
 func make(key: StringName, foot: Vector2, sort: float = 0.0, parent_at: Vector2 = Vector2.ZERO) -> Seen:
+	return dress(Sprite2D.new(), key, foot, sort, parent_at)
+
+
+## The same with sprite `sp`, which may have shown something else.
+func dress(sp: Sprite2D, key: StringName, foot: Vector2, sort: float = 0.0, parent_at: Vector2 = Vector2.ZERO) -> Seen:
 	var s: SolidArt.Spec = SolidArt.spec(key)
-	var sp: Sprite2D = Sprite2D.new()
+	sp.frame = 0
 	sp.texture = SolidArt.texture(key)
 	sp.material = SolidArt.material(key)
 	sp.hframes = s.nk

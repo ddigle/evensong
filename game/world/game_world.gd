@@ -135,7 +135,6 @@ func load_data(p_data: WorldData) -> void:
 	view_ms = (Time.get_ticks_usec() - t1) / 1000.0
 	safe_zone = SafeZone.for_world(data)
 	last_altar_rect = data.altar_rect  # M5-fix (empty when it is carried in the world received)
-	_place_altar()
 	if items == null:
 		items = ItemView.new(entities)
 	if decals == null:
@@ -182,6 +181,7 @@ func load_data(p_data: WorldData) -> void:
 	village_floor.setup(data)
 	leaves.setup(data)
 	village.setup(data, entities, lighting.torches, solids, village_floor)
+	_place_altar()
 	decor.setup(data)
 	if purify_view == null:
 		purify_view = PurifyView.new()
@@ -228,7 +228,8 @@ func _place_altar() -> void:
 		return
 	altar = Altar.new()
 	altar.name = &"Altar"
-	altar.setup(data.altar_rect, Village.origin_of(data) if Village.present(data) else Altar.NO_VILLAGE, Village.kind_of(data))  # polish 3: its halo there
+	altar.setup(data.altar_rect, Village.origin_of(data) if Village.present(data) else Altar.NO_VILLAGE, Village.kind_of(data),  # polish 3: its halo there
+		solids)
 	altar.set_tier(WorldProgress.tier_of(data))  # M12a: candA at tier 1
 	entities.add_child(altar)
 	entities.move_child(altar, 0)

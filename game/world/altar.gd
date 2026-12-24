@@ -25,6 +25,8 @@ extends Node2D
 ## top-left goes TIER_ART's shift from altar_v04's (the art notes' "(-4, -7)": the body lands where altar_v04's stood) and the 9 prayer
 ## lamps (Config.PRAYER_LAMP_FLAMES, altar_v04's spots) are TIER_ART's lamp shift further into the picture: (4, 7), on the candA lamps
 ## (tests/test_altar_tier.gd checks every lamp's 9 flame px there).
+## R93: in the new set it is a solid model (SolidArt altar_0..2, layout.json `altars`) that turns with the camera, its nine lamps' and its candles'
+## flames each a little moving fire at its own point on it; a lamp not lit has none. Only a world with the front village keeps the flat picture.
 
 const LIT: Texture2D = preload("res://art/env/altar_v04.png")
 const UNLIT: Texture2D = preload("res://art/env/altar_v04_unlit.png")
@@ -102,6 +104,12 @@ var tier: int = 0
 ## Polish 3: the start village's cell (0, 0) on this map (setup; NO_VILLAGE: none), for the tier-2 halo over its pieces.
 var village_origin: Vector2i = NO_VILLAGE
 var village_kind: int = Village.Kind.NONE
+## R93: the solid's stage (setup), the altar on it (null: the flat picture) and its fires, the lamps' first.
+var stage: SolidStage
+var seen: SolidStage.Seen
+var fires: Array[SolidStage.Seen] = []
+var _shadow: Sprite2D
+var _lamps_at: Array[Vector3] = []
 
 
 func _init() -> void:
@@ -131,11 +139,16 @@ func _init() -> void:
 
 
 ## Places the altar on a footprint given in cells. Polish 3: `p_village_origin`, the start village's cell (0, 0) on the map if it holds one.
-func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE, p_village_kind: int = Village.Kind.NONE) -> void:
+## R93: `p_stage`, what turns the solids of its map (null: the flat picture).
+func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE, p_village_kind: int = Village.Kind.NONE, p_stage: SolidStage = null) -> void:
+	_undress()
+	stage = p_stage
 	footprint_px = Rect2i(footprint_cells.position * Config.TILE, footprint_cells.size * Config.TILE)
 	village_origin = p_village_origin
 	village_kind = p_village_kind
 	position = Vector2(footprint_px.position.x + footprint_px.size.x / 2.0, footprint_px.end.y)
+	if _dress():
+		return
 	sprite.position = Vector2(footprint_px.position + tier_shift(tier, fable)) - position
 	sprite.texture = picture()
 
@@ -143,11 +156,76 @@ func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE, p_v
 ## M12a: shows altar tier `t`'s picture (TIER_ART; beyond the last, the last).
 func set_tier(t: int) -> void:
 	tier = clampi(t, 0, TIER_ART.size() - 1)
+	_undress()
+	if _dress():
+		return
 	sprite.texture = picture()
 	flames.texture = tier_flame_texture(tier, fable)
 	if footprint_px.has_area():
 		sprite.position = Vector2(footprint_px.position + tier_shift(tier, fable)) - position
 	lamp_cover.queue_redraw()
+	lamp_flames.queue_redraw()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_EXIT_TREE:
+		_undress()
+
+
+## R93: the solid of its tier in place of the picture; false: this altar is a flat one.
+func _dress() -> bool:
+	var rows: Dictionary = Village.layout(Village.Kind.OAK).altars
+	if not fable or stage == null or village_kind == Village.Kind.FRONT or not footprint_px.has_area() or not rows.has(str(tier)):
+		return false
+	var row: Dictionary = rows[str(tier)]
+	var key: StringName = StringName(str(row["base"]))
+	var fire: StringName = StringName(str(row["flame"]))
+	if not SolidArt.has(key) or not SolidArt.has(fire):
+		return false
+	seen = stage.dress(sprite, key, position, 0.0, position)
+	seen.turned = lamp_flames.queue_redraw
+	_shadow = stage.shadow(key, position)
+	flames.visible = false
+	_lamps_at.clear()
+	var lamps: Array = row["flames"]
+	var candles: Array = row["candles"]
+	for at: Array in lamps + candles:
+		var p: Vector3 = Vector3(Village.real(at[0]), Village.real(at[1]), Village.real(at[2]))
+		var f: SolidStage.Seen = stage.make(fire, position + Vector2(p.x, p.y), 0.0, position)
+		sprite.add_child(f.sprite)
+		seen.hang(f.sprite, p)
+		fires.append(f)
+		if _lamps_at.size() < lamps.size():
+			_lamps_at.append(p)
+	_show_fires()
+	return true
+
+
+func _undress() -> void:
+	if seen == null:
+		return
+	if is_instance_valid(stage):
+		stage.drop(seen)
+		for f: SolidStage.Seen in fires:
+			stage.drop(f)
+	for f: SolidStage.Seen in fires:
+		f.sprite.free()
+	fires.clear()
+	if is_instance_valid(_shadow):
+		_shadow.free()
+	seen = null
+	sprite.frame = 0
+	sprite.hframes = 1
+	sprite.vframes = 1
+	sprite.offset = Vector2.ZERO
+	sprite.material = null
+	flames.visible = looks.is_empty()
+
+
+## R93: the lamps' fires as the prayer has them (the candles always burn).
+func _show_fires() -> void:
+	for i: int in _lamps_at.size():
+		fires[i].sprite.visible = i >= looks.size() or looks[i] == Look.LIT
 	lamp_flames.queue_redraw()
 
 
@@ -297,12 +375,23 @@ func show_lamps(p_looks: PackedInt32Array) -> void:
 	if p_looks == looks:
 		return
 	looks = p_looks.duplicate()
+	if seen != null:
+		_show_fires()
+		return
 	flames.visible = looks.is_empty()
 	lamp_cover.queue_redraw()
 	lamp_flames.queue_redraw()
 
 
+## R93: where lamp `i`'s flame begins (lamp_flame) on the solid as it is turned now, from the altar's foot.
+func _lamp_spot(i: int) -> Vector2i:
+	var p: Vector3 = _lamps_at[i]
+	return Vector2i(Vector2(p.x, p.y).round() + Vector2(seen.lean.x * p.z, -seen.lean.y * p.z).round()) - Vector2i(1, FLAME_SIZE.y - 1)
+
+
 func _draw_cover() -> void:
+	if seen != null:
+		return
 	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size()):
 		if looks[i] != Look.LIT:
 			var b: Rect2 = Rect2(lamp_box(i, tier, fable))
@@ -310,10 +399,10 @@ func _draw_cover() -> void:
 
 
 func _draw_flames() -> void:
-	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size()):
-		var f: Vector2i = lamp_flame(i, tier, fable)
+	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size() if seen == null else _lamps_at.size()):
+		var f: Vector2i = lamp_flame(i, tier, fable) if seen == null else _lamp_spot(i)
 		match looks[i]:
-			Look.LIT:
+			Look.LIT when seen == null:
 				var r: Rect2 = Rect2(Vector2(f), Vector2(FLAME_SIZE))
 				lamp_flames.draw_texture_rect_region(tier_flame_texture(tier, fable), r, r)
 			Look.EMBER:
