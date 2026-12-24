@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
 ## R93: walking along what does not fill its cells (WorldData.BLOCK_FINE, Movement._slide): a wall at any angle, walked at from all sides in the 8
 ## directions: never inside it, on along it where the way leads along it, still (not trembling) where it does not; a client that predicts
-## goes where the host does; and what asks for the cell (lines, building, reach) still finds it blocked.
+## goes where the host does; a line or a shot meets what stands in the cell; and what asks for the cell (building, reach) still finds it blocked.
 
 const TICK: float = 1.0 / 60.0
 const SIZE: Vector2i = Vector2i(40, 30)
@@ -15,6 +15,8 @@ const DIRS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), V
 func run() -> Array[String]:
 	_check_along()
 	_check_cells_and_dash()
+	_check_lines()
+	_check_village()
 	return failures
 
 
@@ -93,3 +95,67 @@ func _check_cells_and_dash() -> void:
 				if not Movement.can_stand(d, p):
 					fail("dash %s from %.0f: inside at %s" % [dir, off, p])
 					return
+
+
+## A line and a shot meet what stands in a half-filled cell, not the cell: the same as the px of the line say.
+func _check_lines() -> void:
+	var d: WorldData = turned(Vector2(120.0, 40.0), 24.0)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 7
+	var wrong: PackedStringArray = []
+	var part: int = 0
+	for k: int in 1500:
+		var a: Vector2 = MID + Vector2(rng.randf_range(-90.0, 90.0), rng.randf_range(-60.0, 60.0))
+		var b: Vector2 = a + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(0.0, 60.0)
+		var hits: int = 0  # px of it in a solid sub-cell
+		var cells: bool = false
+		for q: int in 241:
+			var at: Vector2i = Vector2i((a.lerp(b, q / 240.0) / Movement.FINE_PX).floor())
+			var i: int = (at.y / WorldData.FINE) * SIZE.x + at.x / WorldData.FINE
+			cells = cells or d.fine.has(i)
+			if d.fine.has(i) and (d.fine[i] & (1 << ((at.y % WorldData.FINE) * WorldData.FINE + at.x % WorldData.FINE))) != 0:
+				hits += 1
+		if cells and hits == 0:
+			part += 1
+		if hits != 0 and Combat.line_clear(d, a, b) or hits == 0 and not Combat.line_clear(d, a, b) and Combat.line_clear(d, a + Vector2(0.3, 0.3), b + Vector2(0.3, 0.3)):
+			wrong.append("%s -> %s (%d)" % [a, b, hits])
+	check(part > 40 and wrong.is_empty(), "lines past the turned wall's corners: %d through half-filled cells, wrong %s" % [part, wrong])
+
+
+## The oak village itself with everything up: whoever walks at random never gets into anything and never sticks; a client, who has the world from the
+## host's snapshot, walks the very same steps ahead of it.
+func _check_village() -> void:
+	var host: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+	for e: EditLog.WorldEdit in Village.raise_edits(host, 2):
+		host.set_value(e.layer, e.cell, e.value)
+	var client: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host))
+	host.blocked_grid()
+	client.blocked_grid()
+	check(host.fine.size() > 100 and host.fine == client.fine, "the village's %d half-filled cells, the same at the client" % host.fine.size())
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 11
+	var o: Vector2i = Village.origin_of(host)
+	var near: Dictionary[int, bool] = {}
+	for run: int in 60:
+		var p: Vector2 = Vector2.INF
+		while p == Vector2.INF or not Movement.can_stand(host, p):
+			p = Arena.spawn_feet(o + Vector2i(rng.randi_range(1, 50), rng.randi_range(1, 34)))
+		var q: Vector2 = p
+		for leg: int in 25:
+			var dir: Vector2i = DIRS[rng.randi() % DIRS.size()]
+			for k: int in 30:
+				p = Movement.step(host, p, dir, TICK)
+				q = Movement.step(client, q, dir, TICK)
+				if not Movement.can_stand(host, p) or p != q:
+					fail("in the village: at %s (client %s), way %s" % [p, q, dir])
+					return
+			var i: int = host.index_of(Aim.feet_cell(p))
+			if host.fine.has(i):
+				near[i] = true
+			var out: bool = false
+			for way: Vector2i in DIRS:
+				out = out or Movement.step(host, p, way, TICK) != p
+			if not out:
+				fail("in the village: stuck at %s" % p)
+				return
+	check(near.size() > 10, "they stood in %d of the half-filled cells" % near.size())

@@ -180,7 +180,7 @@ const BLOCK_WALK: int = 1
 const BLOCK_LINE: int = 2
 const BLOCK_WATER: int = 4
 ## R93: with BLOCK_WALK on a cell of the oak village a wall or a prop does not fill: walking asks its 4x4 px sub-cells (`fine`, by cell index:
-## Village.Layout.fine's bits). Whoever asks for the cell itself (lines, building, reach, ways) reads it as blocked, as ever.
+## Village.Layout.fine's bits). A line or a shot does too (Combat.stops). Whoever asks for the cell itself (building, reach, ways) reads it as blocked, as ever.
 const BLOCK_FINE: int = 8
 const FINE: int = 4
 var fine: Dictionary[int, int] = {}
