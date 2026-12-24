@@ -6,10 +6,12 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
+varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
 
 void vertex() {
 	NORMAL = normalize(vec3(0.0, 0.75, 0.66));
 	vec3 at = MODEL_MATRIX[3].xyz;
+	stands = flat_px(at);
 	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -31,7 +33,7 @@ void fragment() {
 	}
 	ALBEDO = c.rgb;
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's
-	EMISSION = c.rgb * (zone_light(flat_px(NODE_POSITION_WORLD)) + glows * shine);
+	EMISSION = c.rgb * (zone_light(stands) + glows * shine);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

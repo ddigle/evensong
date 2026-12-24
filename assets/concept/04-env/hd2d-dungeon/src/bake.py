@@ -40,14 +40,18 @@ def pack():
     _, im, AT.at, AT.size = best; return im
 
 
-def main():
-    meshes = {k: solid(f) for k, f in models().items()}; im = pack(); W, H = AT.size; blob, info = bytearray(), {}
+def write(name, models, extra=None):
+    """bakes the models {key: function(s)} to game/art/hd2d/<name>.{png,bin,json}; extra: further fields of the json (hd2d-props uses this too)"""
+    meshes = {k: solid(f) for k, f in models.items()}; im = pack(); W, H = AT.size; blob, info = bytearray(), {}
     for k, M in meshes.items():
         uv = (np.array(M.uv, float) + np.array([AT.at[q] for q in M.patch], float)) / (W, H); info[k] = dict(at=len(blob), verts=len(M.pos), tris=len(M.idx) // 3)
         for a, d in ((M.pos, np.float32), (M.nrm, np.float32), (uv, np.float32), (M.ex, np.float32), (M.tint, np.float32), (M.idx, np.int32)): blob += np.asarray(a, d).tobytes()
-    OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / "dungeon.png", optimize=True); (OUT / "dungeon.bin").write_bytes(gzip.compress(bytes(blob), 9, mtime=0))
-    (OUT / "dungeon.json").write_text(json.dumps(dict(a=ray.A, bytes=len(blob), meshes=info), separators=(",", ":")), encoding="utf-8", newline="\n")
-    print("atlas", (W, H), "patches", len(AT.p), "meshes", len(meshes), "raw", len(blob), "gz", (OUT / "dungeon.bin").stat().st_size)
+    OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / f"{name}.png", optimize=True); (OUT / f"{name}.bin").write_bytes(gzip.compress(bytes(blob), 9, mtime=0))
+    (OUT / f"{name}.json").write_text(json.dumps(dict(a=ray.A, bytes=len(blob), meshes=info, **(extra or {})), separators=(",", ":")), encoding="utf-8", newline="\n")
+    print("atlas", (W, H), "patches", len(AT.p), "meshes", len(meshes), "raw", len(blob), "gz", (OUT / f"{name}.bin").stat().st_size)
+
+
+def main(): write("dungeon", models())
 
 
 if __name__ == "__main__": main()

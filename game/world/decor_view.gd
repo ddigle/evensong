@@ -49,6 +49,8 @@ const CAVE_GRAVE_KEPT: float = 0.8
 
 var data: WorldData
 var sprites: Dictionary[Vector2i, Sprite2D] = {}
+## Goes up when the surface's decor changes (Decor3D).
+var revision: int = 0
 
 static var _textures: Array[Texture2D] = []
 static var _cave_textures: Array[AtlasTexture] = []
@@ -68,6 +70,7 @@ func setup(p_data: WorldData) -> void:
 	for s: Sprite2D in sprites.values():
 		s.free()
 	sprites.clear()
+	revision += 1
 	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
 		return
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
@@ -121,6 +124,7 @@ func update_cell(c: Vector2i) -> void:
 		if s != null:
 			s.free()
 			sprites.erase(c)
+			revision += 1
 		return
 	var tex: Texture2D = textures()[want]
 	if s == null:
@@ -129,6 +133,8 @@ func update_cell(c: Vector2i) -> void:
 		s.light_mask = Config.LIGHT_LAYER_WORLD
 		add_child(s)
 		sprites[c] = s
+	if s.texture != tex:
+		revision += 1
 	s.texture = tex
 	var ox: int = int(WangTable.hash01(c.x + 31, c.y + 57) * (2 * OFFSET.x + 1)) - OFFSET.x
 	var oy: int = int(WangTable.hash01(c.x + 71, c.y + 13) * (2 * OFFSET.y + 1)) - OFFSET.y

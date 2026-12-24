@@ -1,0 +1,10 @@
+# 놓는 물건과 지상 소품 입체 모델 (HD-2D)
+
+플레이어가 놓는 물건, 던전 입구, 재 제단, 줍는 돌과 버섯을 코드로 만든 입체다. 게임의 원래 그림(`game/art/fable/`, `game/art/env/`)과 모양, 크기, 색을 맞췄다. 이미지 생성은 쓰지 않았다.
+
+- 실행: `uv run -q --python 3.14.6 --with pillow --with numpy assets/concept/04-env/hd2d-props/src/bake.py`
+- 결과: `game/art/hd2d/props.png`, `props.bin`, `props.json`. 형식은 `dungeon.*`와 같고, json에 `origin`(모델의 원점이 놓이는 그림의 px: 열, 행의 아래 끝)이 더 있다. 다시 돌려도 같은 파일이 나온다.
+- 제작대와 보관: `workbench`, `anvil`, `alchemy_table`, `relic_bench`(`src/stations.py`), `storage_chest`, `storage_chest_open`, `magic_circle`, `sack`(`src/stores.py`), `lantern_post`, `floor_torch`, `wall_torch`(`src/lamps.py`).
+- 입구와 재 제단: `entrance`, `entrance2_sealed`, `entrance2_open`, `entrance2_clean`, `ash_shrine`, `ash_shrine_cracked`, `ash_shrine_broken`(`src/ways.py`).
+- 줍는 것: `stone_a`, `stone_b`, `stone_c`, `stone_mossy`, `stone_veined`, `stone_mould`, `mushroom_a`~`d`, `mushroom_ash`(`src/gather.py`). 돌려 놓을 때의 중심은 이 파일의 `TURN`이다.
+- 굽기는 `../hd2d-dungeon/src/bake.py`의 `write`를 쓴다. 높이도 거기서 1.17배로 늘린다(`TALL`). 불꽃 자리(`FLAME`, `FLAMES`)는 늘리기 전의 높이라 게임에 놓을 때 같은 값을 곱한다.

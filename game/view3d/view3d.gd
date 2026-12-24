@@ -47,6 +47,7 @@ var solids: Solids3D
 var cards: Cards3D
 var walls: Walls3D
 var cave: Cave3D  # null on the surface
+var decor: Decor3D  # null in a dungeon
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -140,6 +141,10 @@ func _start() -> void:
 		_build_wood()
 	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
+	if not below:
+		decor = Decor3D.new()
+		add_child(decor)
+		decor.setup(world.decor, ground, cards)
 	_build_lights()
 	_build_air()
 	cam = Camera3D.new()
@@ -174,6 +179,8 @@ func _stop() -> void:
 	live = null
 	cards.leave()
 	walls.leave()
+	if decor != null:
+		decor.leave()
 	if cave != null:
 		cave.leave()
 	for id: int in _glints:
@@ -214,6 +221,7 @@ func _stop() -> void:
 	cards = null
 	walls = null
 	cave = null
+	decor = null
 
 
 ## Which picture each part of the world is in: what lies under the entities, what lies over them, or neither (it is 3D, or light).
@@ -534,6 +542,8 @@ func _follow(delta: float) -> void:
 	walls.follow()
 	if cave != null:
 		cave.follow()
+	if decor != null:
+		decor.follow()
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)

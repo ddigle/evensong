@@ -6,6 +6,7 @@ uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 global uniform vec3 hero;
 global uniform float shine;    // how bright windows and flames are
 instance uniform vec3 tint = vec3(1.0);    // over 1: a hit's flash
+instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float risen = 1.0;    // a house going up: how much of it is there
 
 vec4 crisp(sampler2D tex, vec2 uv) {
@@ -37,7 +38,7 @@ void fragment() {
 	if (grain > risen) {
 		discard;
 	}
-	if (!IN_SHADOW_PASS) {
+	if (!IN_SHADOW_PASS && veils > 0.5) {
 		vec3 ray = hero - CAMERA_POSITION_WORLD;
 		float far = length(ray);
 		ray /= far;
