@@ -2431,20 +2431,21 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_STONES if village else NamesKo.NEXT_STONES_OPEN, stones, axe.count)])
 
 
-## R84: a character with gear past the basic (a tier-1 or silver piece in the bag or worn) is past the bench too (no stones to pick up).
+## R84: a character with better gear than anyone can buy is past the bench too (no stones to pick up). R91 (사람이 정함): tier 1 no longer
+## counts: the merchant sells it from the first minute, and its buyer never saw the axe's and the workbench's steps.
 static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
-	return inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH) or has_tier_gear(inv)
+	return inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH) or has_silver_gear(inv)
 
 
-## R84: whether bag `inv` holds (or wears) any gear above the basic (Gear.tier > 0).
-static func has_tier_gear(inv: Inventory) -> bool:
-	if inv.armor != null and Gear.tier(inv.armor.id) > 0:
+## Whether bag `inv` holds (or wears) any gear of tier 2 (Gear.tier: the silver gear and the rare armour, both made at a station).
+static func has_silver_gear(inv: Inventory) -> bool:
+	if inv.armor != null and Gear.tier(inv.armor.id) > 1:
 		return true
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
-		if s != null and Gear.tier(s.id) > 0:
+		if s != null and Gear.tier(s.id) > 1:
 			return true
 	return false
 

@@ -11,6 +11,8 @@ extends RefCounted
 ## 2-2b (● R67): the picture set (ArtStyle), read before a world is drawn. 2-3 (● R70: the new set is the default): [art] set = "fable"
 ## (the front-village set) or "old"; a file without it (or from before R70, whose [art] fable = false was only the old default) gets
 ## FABLE_DEFAULT. Only the menus read this file, so a game started by flags (tests, bots) keeps ArtStyle's own default (the old set).
+## R91 (사람이 정함): [screen] mode = "full" or "window", what the player picked; a file without it: the full screen where the default window
+## with its title bar does not fit the monitor (1080p: the picture would be 3x, not the 4x of ● R31), else the window (apply_window).
 ## 2-4: [together] addresses = the last rooms joined from the menu, the newest first (RoomAddress texts, at most ADDRESSES_MAX).
 
 const FILE_NAME: String = "settings.cfg"
@@ -18,6 +20,9 @@ const SFX_BUS: StringName = &"Sfx"
 const VOLUME_DEFAULT: int = 100
 ## ● R70 (2026-12-08, the person): the start menu draws the new set unless the player picked the old one.
 const FABLE_DEFAULT: bool = true
+## `screen`: what the player picked ("" = nothing yet).
+const SCREEN_FULL: String = "full"
+const SCREEN_WINDOW: String = "window"
 ## 2-4 (PROVISIONAL): how many joined addresses are remembered.
 const ADDRESSES_MAX: int = 4
 
@@ -45,6 +50,7 @@ var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
 var fable_art: bool = FABLE_DEFAULT
 var addresses: PackedStringArray = []
+var screen: String = ""
 ## action -> its picked event (only the ones changed from the project's).
 var keys: Dictionary[StringName, InputEvent] = {}
 ## action -> its picked controller button (Pad.BUTTONS), only the ones changed from Pad.DEFAULTS (R89).
@@ -76,6 +82,9 @@ static func load_from(p: String) -> GameSettings:
 			s.fable_art = true
 		"old":
 			s.fable_art = false
+	var mode: String = str(cfg.get_value("screen", "mode", ""))
+	if mode == SCREEN_FULL or mode == SCREEN_WINDOW:
+		s.screen = mode
 	var kept: Variant = cfg.get_value("together", "addresses", PackedStringArray())
 	if kept is PackedStringArray:
 		var old_first: PackedStringArray = kept
@@ -149,6 +158,8 @@ func save() -> bool:
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
 	cfg.set_value("art", "set", "fable" if fable_art else "old")
+	if not screen.is_empty():
+		cfg.set_value("screen", "mode", screen)
 	if not addresses.is_empty():
 		cfg.set_value("together", "addresses", addresses)
 	for action: StringName in keys:
@@ -176,6 +187,59 @@ func apply() -> void:
 	for row: Array in ACTIONS:
 		var action: StringName = row[0]
 		_rebuild(action, event_for(action), picked)
+
+
+## Puts the window as `screen` says. Apart from apply(): only the start menu and the settings' own button do this, so a game started by flags
+## keeps its window. `at_start` (the start menu): --scale and --screenshot keep the window they picked. A window too big for the monitor
+## (left for the full screen on 1080p) comes down to the scale that fits, so its title bar stays in reach.
+func apply_window(at_start: bool = false) -> void:
+	var flags: CliOptions = CliOptions.current()
+	if DisplayServer.get_name() == "headless" or at_start and (flags.scale > 0 or not flags.screenshot.is_empty()):
+		return
+	var win: Window = _root()
+	if win.mode == Window.MODE_MINIMIZED:
+		return
+	var usable: Vector2i = DisplayServer.screen_get_usable_rect().size
+	var now: bool = is_full()
+	var want: bool = wants_full(now, window_fits(usable, _title_bar()))
+	if want != now:
+		win.mode = Window.MODE_FULLSCREEN if want else Window.MODE_WINDOWED
+	if win.mode == Window.MODE_WINDOWED and (win.size.x > usable.x or win.size.y + _title_bar() > usable.y):
+		win.size = window_size_for(usable, _title_bar())
+		win.move_to_center()
+
+
+static func _title_bar() -> int:
+	return DisplayServer.window_get_size_with_decorations().y - DisplayServer.window_get_size().y
+
+
+## The largest whole scale of the picture, up to the default window's, that fits `usable` with `bar` px of title bar.
+static func window_size_for(usable: Vector2i, bar: int) -> Vector2i:
+	var most: int = Config.WINDOW_SIZE.x / Config.VIEW_SIZE.x
+	return Config.VIEW_SIZE * clampi(mini(usable.x / Config.VIEW_SIZE.x, (usable.y - bar) / Config.VIEW_SIZE.y), 1, most)
+
+
+## Whether the game is to fill the screen: the player's pick, else where the window does not fit (`fits`). A full screen it has already (`now`)
+## stays: its own size says nothing of the window's.
+func wants_full(now: bool, fits: bool) -> bool:
+	if screen.is_empty():
+		return now or not fits
+	return screen == SCREEN_FULL
+
+
+## Whether the default window (Config.WINDOW_SIZE), `bar` px of title bar and frame over and under it, fits `usable` (the screen without its
+## taskbar). Its sides are not counted: Windows' side frames are invisible, and a 1920x1200 screen shows all of the picture.
+static func window_fits(usable: Vector2i, bar: int) -> bool:
+	return usable.x >= Config.WINDOW_SIZE.x and usable.y >= Config.WINDOW_SIZE.y + bar
+
+
+## Whether the game fills the screen now.
+static func is_full() -> bool:
+	return _root().mode == Window.MODE_FULLSCREEN or _root().mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+
+
+static func _root() -> Window:
+	return (Engine.get_main_loop() as SceneTree).root
 
 
 ## The event `action` has now (its picked one, else the project's).

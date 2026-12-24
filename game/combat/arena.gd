@@ -1749,6 +1749,12 @@ func hit_creature(c: CreatureSim, amount: int, by: int = 0) -> bool:
 	return died
 
 
+## R91 (사람이 정함): what an arrow that deals `amount` takes from creature `c`: one weak enough for the snare (CreatureSim.can_be_taken) keeps
+## its last HP, so an arrow already in the air or one more click does not kill what is to be caught. Any other: `amount`.
+static func arrow_on(c: CreatureSim, amount: int) -> int:
+	return mini(amount, c.hp - 1) if c.can_be_taken() else amount
+
+
 ## M11a: in_circle's rule for creature `c`.
 func creature_in_circle(at: Vector2, radius: float, c: CreatureSim) -> bool:
 	return c.alive() and c.pos.distance_to(at) <= radius and Combat.ground_clear(data, at, c.pos)
@@ -2228,7 +2234,7 @@ func _land_strike(s: Strike) -> void:
 					stun_heretic(h, s.stun_ticks)
 	for c: CreatureSim in hunted():  # M11a
 		if creature_in_circle(s.pos, s.radius, c) and creature_open(c, s.owner_id):
-			hit_creature(c, s.damage, s.owner_id)
+			hit_creature(c, arrow_on(c, s.damage) if s.kind == StrikeKind.ARROWS else s.damage, s.owner_id)
 			s.hits += 1
 			herd.stun(c, s.stun_ticks)
 	if boss != null:
@@ -2490,7 +2496,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			for pc: CreatureSim in hunted():  # M11a: a creature too, each once
 				if pc.alive() and not s.pierced.has(-pc.id) and Creatures.shot_hits(s.pos, pc):
 					s.pierced[-pc.id] = true
-					hit_creature(pc, s.damage, s.owner_id)
+					hit_creature(pc, arrow_on(pc, s.damage), s.owner_id)
 					count("pierce_hits")
 			if boss != null and not s.pierced.has(BossFight.PIERCE_KEY) and boss.shot_hits(s.pos):
 				s.pierced[BossFight.PIERCE_KEY] = true  # M12a: the boss too, once
@@ -2506,7 +2512,8 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			return edits
 		var cr: CreatureSim = creature_at(s.pos)  # M11a
 		if cr != null:
-			hit_creature(cr, Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr)), s.owner_id)
+			var deals: int = Element.blow(s.plain if cr.rare() and s.plain > 0 else s.damage, s.element, Element.foe_of(cr))
+			hit_creature(cr, arrow_on(cr, deals) if s.kind == Combat.Kind.ARROW else deals, s.owner_id)
 			if not Skills.ALL.has(s.item):
 				knock_creature(cr, s.dir, s.dir, s.owner_id)  # 2-1b
 			_stop(s, "creature")

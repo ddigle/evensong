@@ -32,6 +32,7 @@ func run() -> Array[String]:
 	_check_cut_off()
 	_check_kill()
 	_check_arrows_land()
+	_check_arrows_spare()
 	_check_marks()
 	await _check_main()
 	await _check_after_host_lost()
@@ -706,6 +707,45 @@ func _check_arrows_land() -> void:
 					for t: int in 30:
 						a.step([p] as Array[Player])
 				check(c.alive() and c.can_be_taken(), "%s: %d-damage arrows with %d%% zeal leave it for the snare (%d HP)" % [kind, dmg, zeal, c.hp])
+
+
+## R91: an arrow of any kind (a bow's, one in the air already, the fan's, the piercing one, the rain) leaves a rare creature the snare may take
+## its last HP; one over that part is killed as before, and so is prey, and a swing kills.
+func _check_arrows_spare() -> void:
+	var feet: Vector2 = Vector2(200, 200)
+	for path: String in ["bow", "two", "fan", "pierce", "rain"]:
+		for kind: StringName in RARE:
+			var a: Arena = arena_for(open_world())
+			var p: Player = player(a.data, "archer", feet)
+			var c: CreatureSim = held_still(a, kind, Vector2(240, 200))
+			var line: int = c.hp_max() * Config.CAPTURE_HP_PCT / 100
+			c.hp = line + 1 if path == "two" else line
+			var aim: int = Combat.aim_code(Creatures.aim_point(c) - Combat.aim_origin(feet))
+			match path:
+				"bow", "two":
+					a.player_attack(p, &"bow", aim, [p] as Array[Player], 255, 100 if path == "bow" else -1)
+					if path == "two":  # both in the air: the first brings it to the snare's part, the second does not kill it
+						a.step([p] as Array[Player])
+						a.step([p] as Array[Player])
+						a.player_attack(p, &"bow", aim)
+				"fan":
+					a.fan_shot(p, &"fan_shot", aim, 100, 1, 0, 160.0, 220.0)
+				"pierce":
+					a.skill_shot(p, &"piercing_arrow", aim, 100, 160.0, 220.0, true)
+				"rain":
+					a.add_strike(Arena.StrikeKind.ARROWS, c.pos, 40.0, 0, 100, 0, p.get_instance_id())
+			for t: int in 60:
+				a.step([p] as Array[Player])
+			check(c.alive() and c.hp == 1, "%s, %s: at the snare's part it keeps its last HP (%d)" % [path, kind, c.hp])
+			check(c.can_be_taken(), "%s, %s: and the snare takes it" % [path, kind])
+			c.hp = line + 1
+			check(Arena.arrow_on(c, 100) == 100, "%s: over that part an arrow does all it does" % kind)
+			a.hit_creature(c, 1000, p.get_instance_id())
+			check(not c.alive(), "%s: another blow of the archer kills it still" % kind)
+	var prey: CreatureSim = CreatureSim.new()
+	prey.kind = &"deer"
+	prey.hp = 1
+	check_eq(Arena.arrow_on(prey, 12), 12, "prey: an arrow kills")
 
 
 func _check_marks() -> void:
