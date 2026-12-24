@@ -105,6 +105,9 @@ def _sh(a, dy, dx, f):
     return b
 
 
+def _near(m, how=np.logical_or): return how(how(_sh(m, 0, 1, False), _sh(m, 0, -1, False)), how(_sh(m, 1, 0, False), _sh(m, -1, 0, False)))
+
+
 def view(s, k, b, box, part=None):
     """the solid seen with lean k and rise b -> palette slots, box's size; part: only the px of the parts so named (what hides them cuts them)"""
     x0, y0, x1, y1 = box; w, h = x1 - x0, y1 - y0; D = np.array([k * A, -b, -A]); D /= np.linalg.norm(D)
@@ -135,7 +138,8 @@ def view(s, k, b, box, part=None):
     off = ~on; own = on
     if part is not None: own = np.array([o["part"] == part for o in s.o] + [False])[idx]; im[~own] = 0
     if s.bare: return im
-    im[off & (_sh(own, 0, 1, False) | _sh(own, 0, -1, False) | _sh(own, 1, 0, False) | _sh(own, -1, 0, False))] = OUT
+    im[off & _near(own)] = OUT; full = on | _near(on)
+    im[~full & _near(full, np.logical_and) & _near(im > 0)] = OUT       # a gap of one px between outlines would blink from view to view
     return im
 
 
