@@ -15,7 +15,7 @@
 - docs/game-concept.md — 무엇을 만드는가 (컨셉, 클래스, 세계관, 아트, 범위)
 - docs/gameplay-design.md — 어떻게 플레이되는가 (층 1~5)
 - docs/concept-art-brief.md — 컨셉아트 제작 절차, 프롬프트, 북극성
-- docs/loop.md — 사람 없이 이어서 일할 때(`/goal`)의 규칙과 할 일 (R88). 루프에서는 아래의 PR·머지와 ○ 확인 규칙보다 먼저다
+- docs/loop.md — 사람 없이 이어서 일할 때(`/goal`)의 규칙 (R88). 갈래별 할 일은 docs/loop-*.md (R95). 루프에서는 아래의 PR·머지와 ○ 확인 규칙보다 먼저다
 
 규칙:
 - 저장소의 docs/가 유일한 원본이다 (2026-10-02부터. R13까지 Claude 채팅에서 쓰던 사본은 더 쓰지 않는다)
@@ -50,7 +50,7 @@
 - 힉스필드 MCP가 연결된 에이전트만 생성한다. 연결되지 않은 에이전트는 필요한 이미지를 PR 설명이나 Issue로 요청한다
 - 생성 전에 `generate_*` 호출에 `get_cost: true`를 넣어 크레딧을 먼저 확인하고 사람에게 알린다 (잔액은 `balance`). 여러 장은 사람이 승인한 수만큼만
 - 기본 모델은 Seedream 5.0 Lite, `model: "seedream_v5_lite"`. 도구의 기본 모델은 다르므로 매번 명시한다. 옵션은 `quality`(basic/high, 기본 basic)와 `aspect_ratio`뿐이고 시드·네거티브는 없다. 레퍼런스는 `medias`로 넣는다
-- 북극성을 레퍼런스로 넣는다(성화 UI 제외): `assets/concept/04-env/fable-draft/village_front_v01.png`를 `media_upload`로 올리고 그 id를 `medias: [{ value: "<id>", role: "image_references" }]`로 (북극성 R67, PixelLab 그림. docs/concept-art-brief.md §0)
+- 북극성을 레퍼런스로 넣는다(성화 UI 제외): `assets/concept/04-env/solid-look/village_solid_v01.png`를 `media_upload`로 올리고 그 id를 `medias: [{ value: "<id>", role: "image_references" }]`로 (북극성 R94, 코드로 만든 그림. docs/concept-art-brief.md §0)
 - 장면을 복사하면 안 되는 생성(캐릭터 시트, 오브젝트, 타일)에는 프롬프트에 "use the reference only for its palette and warm colour temperature; do not copy its scene"을 넣는다. 화풍은 단계마다 브리프가 정하고, 성화 UI에는 북극성을 넣지 않는다
 
 ### 픽셀 에셋 생성 (PixelLab MCP)

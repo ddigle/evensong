@@ -99,7 +99,7 @@ static func wear(stack: ItemStack, points: int) -> bool:
 	stack.durability = maxi(stack.durability - points, 0)
 	if stack.durability > 0:
 		return false
-	stack.id = Element.plain(stack.id)  # R89 (● gameplay-design §3.0 "지속 짧고"): the element is gone with the break; repaired in time it stays
+	stack.id = Element.plain(stack.id)  # R89 (● gameplay-design §3.0, R91: an enchant lasts until the gear breaks): the element is gone with the break; repaired in time it stays
 	return true
 
 
