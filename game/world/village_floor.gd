@@ -1,19 +1,24 @@
 class_name VillageFloor
 extends Node2D
 ## R93: the oak village's painted floor (art/oak_village/ground.png), right over the ground and under the fields. A display cell of the ground's dual
-## grid shows through as soon as one of its corners is not grass (the garden, soil tilled since, ash): the mask has a texel per display cell.
+## grid with a corner that is not grass (the garden, soil tilled since, ash) shows its own tile, but for the tile's grass, which stays painted: the
+## mask has a texel per display cell, with the tile drawn there.
 ## It is cut into pieces of CHUNK cells, for a canvas item takes at most 15 lights.
 ## The glints on its water (GLINTS) lie on it, stepped by the wall clock.
 
 const CHUNK: int = 8
 const SHADER: String = """
 shader_type canvas_item;
-uniform sampler2D mask : filter_nearest;  // a texel per display cell, cell (-1, -1) first; 0 = the ground's own tile
+uniform sampler2D mask : filter_nearest;  // a texel per display cell, cell (-1, -1) first; r 0 = the ground's own tile, at (g, b) of `tiles`
+uniform sampler2D tiles : filter_nearest;
 
 void fragment() {
-	vec2 px = floor(UV / TEXTURE_PIXEL_SIZE);
-	ivec2 cell = ivec2(floor((px + 8.0) / 16.0));
-	COLOR.a *= step(0.5, texelFetch(mask, cell, 0).r);
+	ivec2 px = ivec2(floor(UV / TEXTURE_PIXEL_SIZE)) + 8;
+	vec4 m = texelFetch(mask, px / 16, 0);
+	if (m.r < 0.5) {
+		vec3 c = texelFetch(tiles, ivec2(m.gb * 255.0 + 0.5) * 16 + px % 16, 0).rgb;
+		COLOR.a *= step(0.75 * c.r, c.g) * step(1.35 * c.b, c.g);  // grass is the green of the two sets' tiles
+	}
 }
 """
 ## PROVISIONAL (the approved picture's): one glint a so many water cells, how long its round is and how much of it it shows (steps of STEP_MS).
@@ -24,6 +29,7 @@ const STEP_MS: int = 110
 const GLINT: Color = Color8(0x8f, 0xa9, 0xab)
 
 var data: WorldData
+var _ground: GroundView
 var _layout: Village.Layout
 var _origin: Vector2i = Vector2i.ZERO
 var _mask: Image
@@ -38,8 +44,9 @@ func _init() -> void:
 	name = &"VillageFloor"
 
 
-## The floor of the oak village `p_data` holds (nothing for another map).
-func setup(p_data: WorldData) -> void:
+## The floor of the oak village `p_data` holds (nothing for another map), over `p_ground` as it is drawn now.
+func setup(p_data: WorldData, p_ground: GroundView) -> void:
+	_ground = p_ground
 	for n: Node in get_children():
 		n.free()
 	_mask = null
@@ -57,7 +64,7 @@ func setup(p_data: WorldData) -> void:
 func _build(tex: Texture2D) -> void:
 	_origin = Village.origin_of(data)
 	position = Vector2(_origin * Config.TILE)
-	_mask = Image.create_empty(_layout.size.x + 1, _layout.size.y + 1, false, Image.FORMAT_L8)
+	_mask = Image.create_empty(_layout.size.x + 1, _layout.size.y + 1, false, Image.FORMAT_RGB8)
 	for y: int in _mask.get_height():
 		for x: int in _mask.get_width():
 			_mask.set_pixel(x, y, _shade_of(Vector2i(x, y)))
@@ -66,6 +73,8 @@ func _build(tex: Texture2D) -> void:
 	m.shader = Shader.new()
 	m.shader.code = SHADER
 	m.set_shader_parameter(&"mask", _mask_tex)
+	var tiles: TileSetAtlasSource = _ground.table.tile_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
+	m.set_shader_parameter(&"tiles", tiles.texture)
 	var side: int = CHUNK * Config.TILE
 	var whole: Rect2i = Rect2i(Vector2i.ZERO, Vector2i(tex.get_size()))
 	for y: int in range(0, whole.size.y, side):
@@ -89,11 +98,13 @@ func _build(tex: Texture2D) -> void:
 		_spots.append(c * Config.TILE + Vector2i(int(WangTable.hash01(i, 5) * Config.TILE), int(WangTable.hash01(i, 9) * Config.TILE)))
 
 
-## Mask texel `t` (display cell t - (1, 1), its corners the village cells t - (1, 1) .. t): whether the painting shows there.
+## Mask texel `t` (display cell t - (1, 1), its corners the village cells t - (1, 1) .. t): white where all of the painting shows, else
+## which tile the ground has there.
 func _shade_of(t: Vector2i) -> Color:
 	for i: int in 4:
 		if data.terrain_at(_origin + t - Vector2i(i % 2, i / 2)) != Terrain.GRASS:
-			return Color.BLACK
+			var drawn: Vector3i = _ground.drawn_at(_origin + t - Vector2i.ONE)
+			return Color8(0, maxi(drawn.y, 0), maxi(drawn.z, 0))
 	return Color.WHITE
 
 
@@ -112,7 +123,7 @@ func update_vertex(v: Vector2i) -> void:
 		_mask_tex.update(_mask)
 
 
-## Whether the painting shows over display cell `d` of the map.
+## Whether the painting shows over all of display cell `d` of the map.
 func covers(d: Vector2i) -> bool:
 	var t: Vector2i = d - _origin + Vector2i.ONE
 	return _mask != null and Rect2i(Vector2i.ZERO, _mask.get_size()).has_point(t) and _mask.get_pixelv(t).r > 0.5

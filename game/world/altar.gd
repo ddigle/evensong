@@ -81,6 +81,9 @@ const FLAME_SIZE: Vector2i = Vector2i(2, 5)
 const HALO_ROWS: int = 32
 const HALO_KEEP: Array[Rect2i] = [Rect2i(4, 23, 5, 9), Rect2i(46, 23, 5, 9)]
 const HALO_OVER_ALPHA: float = 0.45
+## R93: the solid halo's middle: px of height, and how much higher on the screen than the flat picture's it lies in the middle view (off the art).
+const HALO_Z: float = 41.0
+const HALO_HIGHER: float = 7.0
 const NO_VILLAGE: Vector2i = Vector2i(-1048576, -1048576)
 
 static var _unshaded: CanvasItemMaterial
@@ -220,6 +223,13 @@ func _undress() -> void:
 	sprite.offset = Vector2.ZERO
 	sprite.material = null
 	flames.visible = looks.is_empty()
+
+
+## R93: how far from the flat picture's halo the shown one is (AltarRaise's flare is cut to that picture).
+func halo_shift() -> Vector2:
+	if seen == null:
+		return Vector2.ZERO
+	return Vector2(seen.lean.x * HALO_Z, (SolidArt.B_MID - seen.lean.y) * HALO_Z - HALO_HIGHER).round()
 
 
 ## R93: the lamps' fires as the prayer has them (the candles always burn).

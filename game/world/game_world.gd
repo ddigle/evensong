@@ -178,7 +178,7 @@ func load_data(p_data: WorldData) -> void:
 		leaves = LeafFall.new()
 		add_child(leaves)
 		move_child(leaves, entities.get_index() + 1)
-	village_floor.setup(data)
+	village_floor.setup(data, ground)
 	leaves.setup(data)
 	village.setup(data, entities, lighting.torches, solids, village_floor)
 	_place_altar()
@@ -270,6 +270,7 @@ func show_altar_raise() -> void:
 			raise_view.free()
 		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
 		raise_view.light = lighting.altar_light
+		raise_view.halo_shift = func() -> Vector2: return altar.halo_shift() if altar != null else Vector2.ZERO
 		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE
 		add_child(raise_view)
 		move_child(raise_view, entities.get_index())  # on the ground, below the characters

@@ -329,12 +329,15 @@ static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) 
 	var pillars: bool = not data.blockers.is_empty()
 	for cy: int in range(floori(box.position.y / t), ceili(box.end.y / t)):
 		for cx: int in range(floori(box.position.x / t), ceili(box.end.x / t)):
-			if cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_FINE) != 0:
+			var bits: int = grid[cy * w + cx] if cx >= 0 and cy >= 0 and cx < w and cy < h else 0
+			if bits == 0 and not pillars:
+				continue
+			if (bits & WorldData.BLOCK_FINE) != 0:
 				target[axis] = _stop_fine(data.fine[cy * w + cx], cx, cy, before, box, target[axis], amount, axis)
 				continue
 			if cx >= bx0 and cx <= bx1 and cy >= by0 and cy <= by1:
 				continue
-			if (cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_WALK) != 0) \
+			if (bits & WorldData.BLOCK_WALK) != 0 \
 					or (pillars and data.blockers.has(Vector2i(cx, cy))):
 				target[axis] = _stop_at(target[axis], Rect2(Vector2(Vector2i(cx, cy)) * t, Vector2(t, t)), amount, axis)
 	if data.altar_rect.has_area():
