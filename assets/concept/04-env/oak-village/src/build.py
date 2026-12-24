@@ -234,10 +234,11 @@ def way(a, b):
     while out[-1] != a: out.append(prev[out[-1]])
     return [list(c) for c in out[::-1]]
 FOLK = [("farmer", "", (10, 31), [(16, 26), (12, 32), (18, 26)], (23, 23)), ("innkeeper", "inn", (11, 13), [(11, 15), (15, 14), (8, 13)], (24, 24)),
-        ("smith", "smithy", (39, 31), [(42, 32), (40, 33), (44, 32)], (29, 23)), ("miller", "mill", (26, 9), [(28, 10), (24, 10), (26, 12)], (30, 22))]
+        ("smith", "smithy", (39, 31), [(42, 32), (40, 33), (44, 32)], (28, 24)), ("miller", "mill", (26, 9), [(31, 10), (21, 10), (31, 11)], (31, 21))]  # not the merchant's place (30, 23)
 folk = []
 for n, g, door, spots, eve in FOLK:
     for c in [door] + spots + [eve]: assert c not in bad and c not in water, (n, c, "blocked")
+    for c in spots + [eve]: assert list(c) not in covered, (n, c, "behind a picture")
     folk.append({"id": n, "group": g, "door": list(door), "day": [way(a, b) for a, b in zip([door] + spots, spots + [spots[0]])], "evening": way(spots[0], eve), "home": way(eve, door)})
 
 # ---- small ground stamps (the surface's own decor pictures) on open grass

@@ -100,6 +100,13 @@ func _check_day() -> void:
 			n += 1 if p.at(t).walking else 0
 		together += 1 if n == plans.size() else 0
 	check(together < 60, "they do not walk in step (%d of 270 looks)" % together)
+	# where they stand nothing is drawn over them (the oak's crown hid the miller all day)
+	for e: Variant in _layout["villagers"]:
+		var v: Dictionary = e
+		var ways: Array = v["day"]
+		for w: Variant in ways + [v["evening"]]:
+			var cells: Array = w
+			check(not Village.layout(Village.Kind.OAK).covered.has(Villagers._cell(cells[-1])), "%s: %s is in sight" % [v["id"], cells[-1]])
 	var one: Dictionary = _layout["villagers"][0]
 	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
 	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")
