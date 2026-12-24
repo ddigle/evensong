@@ -1,0 +1,179 @@
+class_name Solids3D
+extends Node3D
+## R96 (view only): the solid models as meshes. It mirrors SolidStage's list (the houses, trees, the altar and its fires: whatever is `make`d or
+## `dress`ed there), so a plot going up, a tree coming down or the altar carried off show here by themselves. The meshes are baked by
+## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has.
+
+const DIR: String = "res://art/hd2d/"
+## Lying on the water or over it: they keep to height 0, not to the ground under them.
+const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
+## No shadow of their own: small, or flames.
+const SHADELESS: Array[StringName] = [&"flame", &"cat", &"hen_a", &"hen_b", &"hen_c", &"hen_d"]
+const SAIL_SPEED: float = 0.5
+## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
+const SAILS_TURN: float = 12.0
+
+static var _meshes: Dictionary[StringName, ArrayMesh] = {}
+static var _info: Dictionary = {}
+static var _bin: PackedByteArray = PackedByteArray()
+static var _mat: ShaderMaterial
+
+var ground: Ground3D
+var stage: SolidStage
+var shown: Dictionary[SolidStage.Seen, MeshInstance3D] = {}
+## Where what hangs on a solid is in 3D, by its node (SolidStage.Seen.hung): fires, sails, lamps, smoke.
+var lifts: Dictionary[Node2D, Vector3] = {}
+var _rev: int = -1
+var _turn: int = 0
+var _list: Array[SolidStage.Seen] = []
+var _sprites: Dictionary[int, bool] = {}
+var _spinning: Array[MeshInstance3D] = []
+var _fires: Array[MeshInstance3D] = []
+
+
+static func info() -> Dictionary:
+	if _info.is_empty():
+		var j: JSON = load(DIR + "solids.json") as JSON
+		_info = j.data
+		_bin = FileAccess.get_file_as_bytes(DIR + "solids.bin").decompress(Village.num(_info["bytes"]), FileAccess.COMPRESSION_GZIP)
+	return _info
+
+
+static func material() -> ShaderMaterial:
+	if _mat == null:
+		_mat = ShaderMaterial.new()
+		_mat.shader = load("res://view3d/solid.gdshader") as Shader
+		_mat.set_shader_parameter(&"atlas", load(DIR + "solids.png") as Texture2D)
+	return _mat
+
+
+## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
+static func mesh(key: StringName) -> ArrayMesh:
+	if not _meshes.has(key):
+		var all: Dictionary = info()["meshes"]
+		var e: Dictionary = all.get(String(key), {})
+		_meshes[key] = _read(e) if not e.is_empty() else null
+	return _meshes[key]
+
+
+static func _read(e: Dictionary) -> ArrayMesh:
+	var at: int = Village.num(e["at"])
+	var n: int = Village.num(e["verts"])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _bin.slice(at, at + n * 12).to_vector3_array()
+	at += n * 12
+	arr[Mesh.ARRAY_NORMAL] = _bin.slice(at, at + n * 12).to_vector3_array()
+	at += n * 12
+	arr[Mesh.ARRAY_TEX_UV] = _bin.slice(at, at + n * 8).to_vector2_array()
+	at += n * 8
+	arr[Mesh.ARRAY_TEX_UV2] = _bin.slice(at, at + n * 8).to_vector2_array()
+	at += n * 8
+	var col: PackedColorArray = PackedColorArray()
+	for v: float in _bin.slice(at, at + n * 4).to_float32_array():
+		col.append(Color(v, v, v))
+	at += n * 4
+	arr[Mesh.ARRAY_COLOR] = col
+	arr[Mesh.ARRAY_INDEX] = _bin.slice(at, at + Village.num(e["tris"]) * 12).to_int32_array()
+	var m: ArrayMesh = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, material())
+	return m
+
+
+## The village's heights into `g`, its corner on world px `at`.
+static func heights_into(g: Ground3D, at: Vector2) -> void:
+	var h: Dictionary = info()["heights"]
+	var from: int = Village.num(h["at"])
+	var n: int = Village.num(h["w"]) * Village.num(h["h"])
+	var px: Array = h["size"]
+	g.set_heights(_bin.slice(from, from + n * 4).to_float32_array(), Village.num(h["w"]), Village.num(h["h"]), Village.real(h["step"]), Vector2(Village.real(px[0]), Village.real(px[1])), at)
+
+
+func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
+	stage = p_stage
+	ground = p_ground
+	_rev = -1
+
+
+## Follows the list (at once when it changed) and, a part of it a frame, whether each still shows.
+func follow(delta: float) -> void:
+	if stage.revision != _rev:
+		_rev = stage.revision
+		_sync()
+	var n: int = mini(_list.size(), 48)
+	for k: int in n:
+		_turn = (_turn + 1) % _list.size()
+		_look(_list[_turn])
+	for s: MeshInstance3D in _spinning:
+		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
+	var t: float = Time.get_ticks_msec() / 1000.0
+	for i: int in _fires.size():
+		_fires[i].scale = Vector3(1.0, 1.0 + 0.16 * sin(t * 9.0 + i * 2.3) + 0.08 * sin(t * 23.0 + i), 1.0)
+
+
+func _sync() -> void:
+	var now: Array[SolidStage.Seen] = stage.all()
+	var still: Dictionary[SolidStage.Seen, bool] = {}
+	lifts.clear()
+	for e: SolidStage.Seen in now:
+		still[e] = true
+		for h: SolidStage.Hung in e.hung:
+			if is_instance_valid(h.node):
+				lifts[h.node] = ground.at(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
+	for e: SolidStage.Seen in shown.keys():
+		if not still.has(e):
+			shown[e].queue_free()
+			shown.erase(e)
+	_list.clear()
+	_sprites.clear()
+	_fires.clear()
+	_spinning.clear()
+	for e: SolidStage.Seen in now:
+		if e.spec == null or e.sprite == null or not is_instance_valid(e.sprite):
+			continue
+		_sprites[e.sprite.get_instance_id()] = true
+		var m: ArrayMesh = mesh(e.spec.key)
+		if m == null:
+			continue
+		if not shown.has(e):
+			var n: MeshInstance3D = MeshInstance3D.new()
+			n.mesh = m
+			if SHADELESS.has(e.spec.key):
+				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			elif String(e.spec.key).begins_with("altar"):
+				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
+			add_child(n)
+			shown[e] = n
+		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
+		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.key) else at
+		_list.append(e)
+		if e.spec.key == &"flame":
+			_fires.append(shown[e])
+		elif e.spec.key == &"sails":
+			_spinning.append(shown[e])
+		_look(e)
+
+
+func _look(e: SolidStage.Seen) -> void:
+	var n: MeshInstance3D = shown.get(e, null)
+	if n == null or not is_instance_valid(e.sprite):
+		return
+	var on: bool = e.sprite.is_visible_in_tree()
+	if n.visible != on:
+		n.visible = on
+	var a: float = e.sprite.self_modulate.a
+	if a < 1.0 or n.has_meta(&"rising"):
+		n.set_instance_shader_parameter(&"risen", a)
+		if a < 1.0:
+			n.set_meta(&"rising", true)
+		else:
+			n.remove_meta(&"rising")
+
+
+## Whether `n` (a child of the entities) is one of the solids, or only holds one.
+func draws(n: Node) -> bool:
+	for s: Node in [n, n.get_child(0) if n.get_child_count() > 0 else null] as Array[Node]:
+		if s is Sprite2D and _sprites.has(s.get_instance_id()):
+			return true
+	return false

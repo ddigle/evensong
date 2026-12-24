@@ -364,6 +364,8 @@ func _ready() -> void:
 	add_child(Sfx.new())  # 2-1a: sound effects (view only)
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
+	if DisplayServer.get_name() != "headless":
+		add_child(View3D.new(self))  # R96: the 3D view (--hd2d, F10)
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)

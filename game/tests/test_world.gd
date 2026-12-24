@@ -181,7 +181,8 @@ static func packed_problems(path: String) -> PackedStringArray:
 	if off != 0:
 		out.append("%s: its import differs from a fresh pack (%d px; run --import)" % [png, off])
 	# Every tile of the set shows the pixels of its part's PNG at its own place there.
-	var ts: TileSet = load(path) as TileSet
+	# from the file: the one the game shares gets the grass painting as a second source when an oak village loads (add_grass_macro)
+	var ts: TileSet = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
 	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
 	if source == null or ts.get_source_count() != 1 or source.texture == null or source.texture.resource_path != png:
 		out.append("%s: not one source over %s" % [path, png])

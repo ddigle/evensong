@@ -10,7 +10,7 @@ extends PanelContainer
 signal closed
 
 ## Keys a player cannot pick: Esc (the pause menu) and the development keys F3-F9.
-const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9]
+const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
 const SIZE: Vector2 = Vector2(300, 236)
 ## A key's button (its name fits: GameSettings.label).
 const KEY_WIDTH: int = 56

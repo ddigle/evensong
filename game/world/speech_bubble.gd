@@ -92,6 +92,9 @@ static func box(size: Vector2i, at: Vector2i, screen: Rect2i) -> Rect2i:
 
 ## What the screen shows, in this node's space.
 func _screen() -> Rect2i:
+	if View3D.live != null:  # R96: the 3D view sees farther up
+		var r: Rect2 = View3D.live.seen_px()
+		return Rect2i(Vector2i((r.position - global_position).ceil()), Vector2i(r.size.floor()))
 	var seen: Rect2 = get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
 	return Rect2i(Vector2i((seen.position - global_position).ceil()), Vector2i(seen.size.floor()))
 

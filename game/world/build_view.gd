@@ -28,6 +28,9 @@ extends Node2D
 ## in rows from the north, so a face hanging into the chunk below is covered there by its walls and covers its floor pieces as before (parts
 ## never reach into the next column). An edit draws again only the chunks of the tiles whose picture it can change (update_cell).
 
+## R96: tile `c` may look different now (view3d/walls3d.gd).
+signal edited(c: Vector2i)
+
 const SHEET: Texture2D = preload("res://art/env/build_stone_candA_v02.png")
 const TOP_ROW_LEN: int = 8
 const DOTS_Y: int = 32
@@ -192,6 +195,7 @@ func update_cell(c: Vector2i) -> void:
 		_chunks_for(c)
 	else:
 		cells.erase(c)
+	edited.emit(c)
 	var done: Dictionary[Vector2i, bool] = {}
 	for y: int in range(c.y - 1, c.y + 3):
 		for x: int in range(c.x - 1, c.x + 2):
@@ -201,6 +205,11 @@ func update_cell(c: Vector2i) -> void:
 			done[k] = true
 			_floor_chunks[k].queue_redraw()
 			_wall_chunks[k].queue_redraw()
+
+
+## R96: what draws the walls and doors (the floor pieces lie on the ground).
+func walls_part() -> Node2D:
+	return _walls
 
 
 ## The current picture set's build sheet.

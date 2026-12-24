@@ -399,6 +399,11 @@ func _lamp_spot(i: int) -> Vector2i:
 	return Vector2i(Vector2(p.x, p.y).round() + Vector2(seen.lean.x * p.z, -seen.lean.y * p.z).round()) - Vector2i(1, FLAME_SIZE.y - 1)
 
 
+## R96: where lamp `i`'s flame is on the solid, from the altar's foot (px; z up).
+func lamp_at(i: int) -> Vector3:
+	return _lamps_at[i]
+
+
 func _draw_cover() -> void:
 	if seen != null:
 		return

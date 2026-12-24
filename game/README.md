@@ -139,6 +139,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
 | F9 | 지금 저장 |
+| F10 | HD-2D(지상만)와 지금 그림 바꾸기. 새 그림 세트일 때만 |
 | Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F6 | (디버그) 도구 묶음 받기 / 몸 동작 차례로 |
 | F4 / F3 | 어둠(낮밤의 빛) 끄고 켜기 / 디버그 선 |
@@ -247,6 +248,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 # 서피스: game\build\arm64\의 evensong.exe와 evensong.console.exe를 한 폴더에 두고, 그 폴더의 PowerShell에서
 .\evensong.console.exe -- --bench=surface_night    # 지상 밤 전투: 마을, 제단 2티어, 이단 여덟(정예 둘) + 밤 스폰, 동물, 밭
 .\evensong.console.exe -- --bench=dungeon1_boss    # 던전 1 지도자 2페이즈: 광부, 동료 넷, 이단 여섯
+.\evensong.console.exe -- --bench=surface_night --hd2d   # 같은 장면을 HD-2D로
 .\evensong.console.exe -- --bench=dungeon2_saint   # 던전 2 타락한 성자 2페이즈: 팔라딘, 웅덩이, 부른 무리
 ```
 
@@ -267,7 +269,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 | `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
 |---|---|---|
-| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스에서 지금의 2D 게임은 돌지만 3D 셰이더는 Vulkan 드라이버가 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그때는 d3d12로 |
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스에서 지금의 2D 게임은 돌지만 3D 셰이더는 Vulkan 드라이버가 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그래서 ARM64 빌드는 d3d12가 기본이다(`project.godot`의 `driver.arm64`) |
 | mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
 | gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
 
@@ -280,6 +282,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | 폴더 | 내용 |
 |---|---|
 | `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
+| `view3d/` | HD-2D(● R96): 지상을 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)으로 나뉜다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`가 굽는다(`art/hd2d/`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |

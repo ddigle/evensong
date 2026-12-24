@@ -1,0 +1,152 @@
+class_name Walls3D
+extends Node3D
+## R96 (view only): the built walls and doors (BuildView's sheet, its stonework and its rules) standing in the 3D view, a mesh a square of
+## Config.GROUND_QUADRANT tiles. The flat game draws a wall's top on its own tile and its face over the tile below, and both tiles block; so
+## the wall stands over both, a little in from the north, where nobody sees the gap.
+
+const HEIGHT: float = 24.0  # px: the face's
+## PROVISIONAL (by eye): how far in from its tile's north edge a wall begins where no wall goes on (px).
+const NORTH: float = 12.0
+
+var builds: BuildView
+var ground: Ground3D
+var _parts: Dictionary[Vector2i, MeshInstance3D] = {}
+var _stale: Dictionary[Vector2i, bool] = {}
+var _mat: ShaderMaterial
+var _pos: PackedVector3Array
+var _nrm: PackedVector3Array
+var _uv: PackedVector2Array
+var _uv2: PackedVector2Array
+var _col: PackedColorArray
+
+
+func _init() -> void:
+	name = &"Walls3D"
+
+
+func setup(p_builds: BuildView, p_ground: Ground3D) -> void:
+	builds = p_builds
+	ground = p_ground
+	_mat = ShaderMaterial.new()
+	_mat.shader = load("res://view3d/solid.gdshader") as Shader
+	_mat.set_shader_parameter(&"atlas", BuildView.sheet())
+	for c: Vector2i in builds.cells:
+		_stale[BuildView.square_of(c)] = true
+	builds.edited.connect(_edited)
+
+
+func leave() -> void:
+	if is_instance_valid(builds) and builds.edited.is_connected(_edited):
+		builds.edited.disconnect(_edited)
+
+
+func _edited(c: Vector2i) -> void:
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			_stale[BuildView.square_of(c + Vector2i(x, y))] = true
+
+
+func follow() -> void:
+	for k: Vector2i in _stale:
+		_make(k)
+	_stale.clear()
+
+
+func _make(k: Vector2i) -> void:
+	_pos.clear()
+	_nrm.clear()
+	_uv.clear()
+	_uv2.clear()
+	_col.clear()
+	var q: int = Config.GROUND_QUADRANT
+	for y: int in range(k.y * q, k.y * q + q):
+		for x: int in range(k.x * q, k.x * q + q):
+			if Walls.is_built(builds.data, Vector2i(x, y)):
+				_wall(Vector2i(x, y))
+	if _pos.is_empty():
+		if _parts.has(k):
+			_parts[k].queue_free()
+			_parts.erase(k)
+		return
+	if not _parts.has(k):
+		_parts[k] = MeshInstance3D.new()
+		add_child(_parts[k])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = _pos
+	arr[Mesh.ARRAY_NORMAL] = _nrm
+	arr[Mesh.ARRAY_TEX_UV] = _uv
+	arr[Mesh.ARRAY_TEX_UV2] = _uv2
+	arr[Mesh.ARRAY_COLOR] = _col
+	var m: ArrayMesh = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, _mat)
+	_parts[k].mesh = m
+
+
+## Where wall `c` stands (world px): from its own tile, over the one below if that shows its face.
+static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
+	var t: float = Config.TILE
+	var from: float = c.y * t + (0.0 if Walls.is_built(data, c + Vector2i(0, -1)) else NORTH)
+	var to: float = (c.y + (2 if BuildView.shows_face(data, c) else 1)) * t
+	return Rect2(c.x * t, from, t, to - from)
+
+
+func _wall(c: Vector2i) -> void:
+	var d: WorldData = builds.data
+	var r: Rect2 = foot_of(d, c)
+	var open: bool = Walls.is_open_door(d, c)
+	var face: bool = BuildView.shows_face(d, c)
+	var floor_at: float = ground.height(r.get_center())
+	var a: Vector3 = Vector3(r.position.x * Ground3D.PX, floor_at, r.position.y / Ground3D.A * Ground3D.PX)
+	var b: Vector3 = Vector3(r.end.x * Ground3D.PX, floor_at + HEIGHT * Ground3D.PX, r.end.y / Ground3D.A * Ground3D.PX)
+	var stone: Rect2 = Rect2((posmod(c.x, BuildView.FABLE_PHASES.x) + BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x) * Config.TILE,
+		BuildView.FABLE_FACES_Y, Config.TILE, HEIGHT)
+	# the top, a tile's picture for each 16 px: over the face too, the stonework runs on
+	var top: Rect2i = BuildView.fable_top_rect(d, c)
+	var m: int = BuildView.mask_of(d, c)
+	var split: float = minf(r.end.y, (c.y + 1) * Config.TILE)
+	var z: float = split / Ground3D.A * Ground3D.PX
+	if face:
+		_flat(a.x, a.z, b.x, z, b.y, Rect2((m | 4) * Config.TILE, top.position.y, Config.TILE, split - r.position.y))
+		_flat(a.x, z, b.x, b.z, b.y, Rect2(((m & ~4) | 1) * Config.TILE, top.position.y, Config.TILE, Config.TILE))
+	else:
+		_flat(a.x, a.z, b.x, b.z, b.y, Rect2(top.position.x, top.position.y, Config.TILE, r.size.y))
+	if face:
+		_quad(Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK,
+			Rect2(BuildView.fable_face_rect(d, c)), 1.0)
+	if open:
+		return
+	if m & 1 == 0:
+		_quad(Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3.FORWARD, stone, 1.0)
+	for east: bool in [false, true]:
+		var n: Vector2i = c + Vector2i(1 if east else -1, 0)
+		if Walls.is_built(d, n) and not Walls.is_open_door(d, n) and foot_of(d, n).encloses(Rect2(foot_of(d, n).position.x, r.position.y, r.size.x, r.size.y)):
+			continue
+		var x: float = b.x if east else a.x
+		var near: Vector3 = Vector3(x, 0, b.z)
+		var far: Vector3 = Vector3(x, 0, a.z)
+		var one: Vector3 = near if east else far
+		var two: Vector3 = far if east else near
+		var hi: Vector3 = Vector3(0, b.y, 0)
+		var lo: Vector3 = Vector3(0, a.y, 0)
+		_quad(one + hi, two + hi, two + lo, one + lo, Vector3.RIGHT if east else Vector3.LEFT, stone, 1.0)
+
+
+func _flat(x0: float, z0: float, x1: float, z1: float, y: float, src: Rect2) -> void:
+	if z1 - z0 > 0.001:
+		_quad(Vector3(x0, y, z0), Vector3(x1, y, z0), Vector3(x1, y, z1), Vector3(x0, y, z1), Vector3.UP, src, 1.0)
+
+
+## Corners as seen from outside: top left, top right, bottom right, bottom left.
+func _quad(tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, n: Vector3, src: Rect2, shade: float) -> void:
+	var size: Vector2 = BuildView.sheet().get_size()
+	var s: Rect2 = src.grow(-0.02)
+	var at: PackedVector3Array = [tl, tr, br, tl, br, bl]
+	var uv: PackedVector2Array = [s.position, Vector2(s.end.x, s.position.y), s.end, s.position, s.end, Vector2(s.position.x, s.end.y)]
+	for i: int in 6:
+		_pos.append(at[i])
+		_nrm.append(n)
+		_uv.append(uv[i] / size)
+		_uv2.append(Vector2.ZERO)
+		_col.append(Color(shade, shade, shade))
