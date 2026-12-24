@@ -1,19 +1,45 @@
 class_name Village
 extends RefCounted
 ## 2-2c (game-concept §14, ● R68; gameplay-design §3.1): the start village. A world made with the new picture set (ArtStyle.fable at
-## generation, SurfaceGen.generate) gets the front-village scene stamped at its start: the altar on the plaza in front of the chapel, at
-## the place the altar of a world without the village takes (the map's middle), and the village's cells around it in the PLACEABLE
-## layer (WorldData.PLACEABLE_VILLAGE, _WATER, _FLOOR). Saves and the world a joiner receives carry those cells as they are, so the
-## village needs no other flag: `present` reads its anchor cell (a pond cell) back.
+## generation, SurfaceGen.generate) gets a village stamped at its start: the altar on the plaza, at the place the altar of a world without
+## the village takes (the map's middle), and the village's cells around it in the PLACEABLE layer (WorldData.PLACEABLE_VILLAGE, _WATER,
+## _FLOOR). Saves and the world a joiner receives carry those cells as they are, so the village needs no other flag.
 ##
-## The layout (res://art/village/layout.json, assets/concept/04-env/start-village/src/build.py) is in village cells, cell (0, 0) at
-## `origin`: size, the altar's top-left cell, the anchor, the solid / water / floor cells, the spawn slots while the altar stands on
-## its spot, and what VillageView draws (ground tiles, pieces with their feet, decor stamps, shade, villagers) in village px.
+## R92 (●): there are two (Kind): FRONT, the front-village scene of the worlds made before, and OAK, the oak village of every new one. Which one
+## a world holds is read back from its cells (`kind_of`): each layout's anchor is a water cell the other never has at that map place.
+##
+## A layout (DIRS, layout.json; assets/concept/04-env/start-village and oak-village, src/build.py) is in village cells, cell (0, 0) at
+## `origin_for`: size, the altar's top-left cell, the anchor, the solid / water / floor cells, the spawn slots while the altar stands on
+## its spot, and what VillageView draws (ground tiles, pieces with their feet, decor stamps, shade, lamps) in village px.
+##
+## R92, the oak village grows with the altar: a Plot is village floor until its tier is reached and nothing is on it, then raise_edits turns its
+## cells into PLACEABLE_VILLAGE (world edits like any other: saved, and sent to a session's players). Whether it stands is read from the
+## cells (`raised`), never from the tier, so the picture and what blocks cannot differ.
 
-const LAYOUT_PATH: String = "res://art/village/layout.json"
+enum Kind { NONE, FRONT, OAK }
+
+const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/"}
+## A plot that still waits (someone is on it) is tried again this often (Main and SessionHost). PROVISIONAL (not in docs).
+const RAISE_RETRY_TICKS: int = 60
+## A plot found waiting more than this many of those times running is told to the player (somebody passing over it is not). PROVISIONAL (not in docs).
+const WAIT_NOTE_TRIES: int = 5
+
+## Test only: the village a new world of the new set gets (Kind.OAK in the game), so tests about the front village's scenery can make a
+## running game in it.
+static var test_new_kind: int = Kind.OAK
+
+
+## R92: one thing the oak village gains (a house with its yard, a round of lamps): its cells block once it stands, from altar tier `tier` on.
+class Plot:
+	var id: StringName = &""
+	var tier: int = 0
+	var cells: Array[Vector2i] = []
 
 
 class Layout:
+	var kind: int = Kind.NONE
+	## Where its pictures lie (the front one's decor.png and props/; the oak one's: SolidArt).
+	var art: String = ""
 	var size: Vector2i = Vector2i.ZERO
 	var altar: Vector2i = Vector2i.ZERO
 	var anchor: Vector2i = Vector2i.ZERO
@@ -22,32 +48,65 @@ class Layout:
 	var solid: Array[Vector2i] = []
 	var water: Array[Vector2i] = []
 	var floor_cells: Array[Vector2i] = []
-	## The start soil: the garden in front of the well (the person's choice: the altar's light holds no other open ground).
+	## The start soil: the village's garden (the person's choice, R69: the altar's light holds no other open ground).
 	var soil: Array[Vector2i] = []
+	## R92: the wood round the oak village, real trees (WorldData.PLACEABLE_TREE).
+	var trees: Array[Vector2i] = []
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
 	## the houses; up to 3 cells outside the village too).
 	var covered: Dictionary[Vector2i, bool] = {}
 	## The cells that go back to VILLAGE_FLOOR when what stood on them leaves (the floor and the altar's spot).
 	var under: Dictionary[Vector2i, bool] = {}
-	## Raw entries for VillageView (see build.py).
+	## R92: the plots in the file's order, and which one a cell is of.
+	var plots: Array[Plot] = []
+	var plot_at: Dictionary[Vector2i, Plot] = {}
+	## R93: which 4x4 px sub-cells of a village cell block (bit = row * WorldData.FINE + column); a solid cell without an entry blocks whole.
+	var fine: Dictionary[Vector2i, int] = {}
+	## Raw entries for VillageView and the villagers (see build.py). The front village's own: cells, sprites, decor, shade.
+	var villagers: Array = []
 	var cells: Array = []
 	var sprites: Array = []
 	var decor: Array = []
-	var villagers: Array = []
 	var shade: Array = []
+	## R93, the oak village's: its models (SolidArt), where they stand, the small plants, the mill's sails, the chimneys, the altar's three
+	## (Altar), and its lights [x, y, z, radius, plot].
+	var solids: Dictionary = {}
+	var pieces: Array = []
+	var pictures: Array = []
+	var sails: Dictionary = {}
+	var smoke: Array = []
+	var altars: Dictionary = {}
+	var lamps: Array = []
+	var glows: Array = []
+	## R93: village cells everyone must be able to reach (the doors, the roads' ends, the dock, the well ..): the tests'.
+	var places: Dictionary[String, Vector2i] = {}
+
+	func plot(id: StringName) -> Plot:
+		for p: Plot in plots:
+			if p.id == id:
+				return p
+		return null
 
 
-static var _layout: Layout = null
+static var _layouts: Dictionary[int, Layout] = {}
+## kind_of's two cells by map size: the index of FRONT's and OAK's anchor in the PLACEABLE layer (-1: that village does not fit).
+static var _anchors: Dictionary[Vector2i, Vector2i] = {}
+static var _fine: Dictionary[Vector3i, Dictionary] = {}
 
 
-static func layout() -> Layout:
-	if _layout != null:
-		return _layout
+## The layout of village `kind` (Kind.NONE: an empty one).
+static func layout(kind: int) -> Layout:
+	if _layouts.has(kind):
+		return _layouts[kind]
 	var l: Layout = Layout.new()
-	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT_PATH))
+	_layouts[kind] = l
+	if not DIRS.has(kind):
+		return l
+	l.kind = kind
+	l.art = DIRS[kind]
+	var parsed: Variant = JSON.parse_string(FileAccess.get_file_as_string(l.art + "layout.json"))
 	if not parsed is Dictionary:
-		push_error("Village: %s missing" % LAYOUT_PATH)
-		_layout = l
+		push_error("Village: %slayout.json missing" % l.art)
 		return l
 	var d: Dictionary = parsed
 	l.size = _vec(d["size"])
@@ -58,6 +117,7 @@ static func layout() -> Layout:
 	l.water = _vecs(d["water"])
 	l.floor_cells = _vecs(d["floor"])
 	l.soil = _vecs(d["soil"])
+	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
 	for c: Vector2i in l.floor_cells:
@@ -65,33 +125,118 @@ static func layout() -> Layout:
 	for y: int in Config.ALTAR_FOOTPRINT.y:
 		for x: int in Config.ALTAR_FOOTPRINT.x:
 			l.under[l.altar + Vector2i(x, y)] = true
-	l.cells = d["cells"]
-	l.sprites = d["sprites"]
-	l.decor = d["decor"]
+	var groups: Array = d.get("groups", [])
+	for e: Variant in groups:
+		var g: Dictionary = e
+		var p: Plot = Plot.new()
+		p.id = StringName(str(g["id"]))
+		p.tier = num(g["tier"])
+		p.cells = _vecs(g["cells"])
+		l.plots.append(p)
+		for c: Vector2i in p.cells:
+			l.plot_at[c] = p
 	l.villagers = d["villagers"]
-	l.shade = d["shade"]
-	_layout = l
+	l.cells = d.get("cells", [])
+	l.sprites = d.get("sprites", [])
+	l.decor = d.get("decor", [])
+	l.shade = d.get("shade", [])
+	l.solids = d.get("solids", {})
+	l.pieces = d.get("pieces", [])
+	l.pictures = d.get("pictures", [])
+	l.sails = d.get("sails", {})
+	l.smoke = d.get("smoke", [])
+	l.altars = d.get("altars", {})
+	l.lamps = d.get("lamps", [])
+	l.glows = d.get("glows", [])
+	var spots: Dictionary = d.get("places", {})
+	for k: String in spots:
+		l.places[k] = _vec(spots[k])
+	var masks: Dictionary = d.get("fine", {})
+	for k: String in masks:
+		l.fine[Vector2i(k.get_slice(",", 0).to_int(), k.get_slice(",", 1).to_int())] = num(masks[k])
 	return l
 
 
+## Test only: `l` is the village of its kind from now on (null: the files' again).
+static func test_layout(l: Layout) -> void:
+	if l == null:
+		_layouts.clear()
+	else:
+		_layouts[l.kind] = l
+	_anchors.clear()
+	_fine.clear()
+
+
+## The village a world made now gets (GameWorld.generate): the oak village with the new picture set, none with the old one.
+static func kind_for_new() -> int:
+	return test_new_kind if ArtStyle.fable else Kind.NONE
+
+
 ## The village's cell (0, 0) on a map of `size`: its altar spot lands where SurfaceGen puts the altar of a world without it.
-static func origin_for(size: Vector2i) -> Vector2i:
-	return (size - Config.ALTAR_FOOTPRINT) / 2 - layout().altar
+static func origin_for(size: Vector2i, kind: int) -> Vector2i:
+	return (size - Config.ALTAR_FOOTPRINT) / 2 - layout(kind).altar
 
 
-## The village fits on a map of `size` (a cell of grass all round).
-static func fits(size: Vector2i) -> bool:
-	var o: Vector2i = origin_for(size)
-	return layout().size != Vector2i.ZERO and o.x >= 1 and o.y >= 1 and o.x + layout().size.x <= size.x - 1 \
-		and o.y + layout().size.y <= size.y - 1
+## Village `kind` fits on a map of `size` (a cell of grass all round).
+static func fits(size: Vector2i, kind: int) -> bool:
+	var l: Layout = layout(kind)
+	var o: Vector2i = origin_for(size, kind)
+	return l.size != Vector2i.ZERO and o.x >= 1 and o.y >= 1 and o.x + l.size.x <= size.x - 1 and o.y + l.size.y <= size.y - 1
 
 
-## Whether `data` holds the village (the surface of a world made with it).
+## Which village `data` holds (Kind.NONE: none, or another map). Asked in hot loops: two bytes of the PLACEABLE layer.
+static func kind_of(data: WorldData) -> int:
+	if data == null or data.map_id != Config.MAP_SURFACE:
+		return Kind.NONE
+	if not _anchors.has(data.size):
+		_anchors[data.size] = Vector2i(_anchor_index(data.size, Kind.FRONT), _anchor_index(data.size, Kind.OAK))
+	var at: Vector2i = _anchors[data.size]
+	if at.x >= 0 and _is_water(data.layers[WorldData.Layer.PLACEABLE][at.x]):
+		return Kind.FRONT
+	if at.y >= 0 and _is_water(data.layers[WorldData.Layer.PLACEABLE][at.y]):
+		return Kind.OAK
+	return Kind.NONE
+
+
+static func _anchor_index(size: Vector2i, kind: int) -> int:
+	if not fits(size, kind):
+		return -1
+	var c: Vector2i = origin_for(size, kind) + layout(kind).anchor
+	return c.y * size.x + c.x
+
+
+## R93: the sub-cells of the cells that do not block whole in the village `data` holds (WorldData.fine), by cell index. Kept per map size and
+## village: read it, never write it.
+static func fine_cells(data: WorldData) -> Dictionary[int, int]:
+	var kind: int = kind_of(data)
+	var key: Vector3i = Vector3i(data.size.x, data.size.y, kind)
+	if not _fine.has(key):
+		var out: Dictionary[int, int] = {}
+		if kind != Kind.NONE:
+			var o: Vector2i = origin_for(data.size, kind)
+			var masks: Dictionary[Vector2i, int] = layout(kind).fine
+			for c: Vector2i in masks:
+				out[(o.y + c.y) * data.size.x + o.x + c.x] = masks[c]
+		_fine[key] = out
+	return _fine[key]
+
+
+static func _is_water(p: int) -> bool:
+	return p == WorldData.PLACEABLE_VILLAGE_WATER or p == WorldData.PLACEABLE_ICE  # R89: frozen a while
+
+
+## Whether `data` holds a village (the surface of a world made with one).
 static func present(data: WorldData) -> bool:
-	if data == null or data.map_id != Config.MAP_SURFACE or not fits(data.size):
-		return false
-	return data.get_value(WorldData.Layer.PLACEABLE, origin_for(data.size) + layout().anchor) in [WorldData.PLACEABLE_VILLAGE_WATER,
-		WorldData.PLACEABLE_ICE]  # R89: frozen a while
+	return kind_of(data) != Kind.NONE
+
+
+## The layout of the village `data` holds (an empty one without it), and its cell (0, 0) on that map.
+static func layout_of(data: WorldData) -> Layout:
+	return layout(kind_of(data))
+
+
+static func origin_of(data: WorldData) -> Vector2i:
+	return origin_for(data.size, kind_of(data))
 
 
 ## R82 (start-2): the village's south gate, the middle of the floor cells on its bottom row (where the path leaves it), in map cells;
@@ -99,7 +244,7 @@ static func present(data: WorldData) -> bool:
 static func south_gate(data: WorldData) -> Vector2i:
 	if not present(data):
 		return Vector2i(-1, -1)
-	var l: Layout = layout()
+	var l: Layout = layout_of(data)
 	var lo: int = l.size.x
 	var hi: int = -1
 	for c: Vector2i in l.floor_cells:
@@ -108,40 +253,49 @@ static func south_gate(data: WorldData) -> Vector2i:
 			hi = maxi(hi, c.x)
 	if hi < 0:
 		return Vector2i(-1, -1)
-	return origin_for(data.size) + Vector2i((lo + hi) / 2, l.size.y - 1)
+	return origin_of(data) + Vector2i((lo + hi) / 2, l.size.y - 1)
 
 
-## R82 (p2-base-3): cell `c` is one of the garden's start soil cells in front of the well (Layout.soil; false without the village).
+## R82 (p2-base-3): cell `c` is one of the garden's start soil cells (Layout.soil; false without the village).
 static func start_soil(data: WorldData, c: Vector2i) -> bool:
-	return present(data) and layout().soil.has(c - origin_for(data.size))
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and layout(kind).soil.has(c - origin_for(data.size, kind))
 
 
 ## The village's cells (empty without it).
 static func rect(data: WorldData) -> Rect2i:
-	return Rect2i(origin_for(data.size), layout().size) if present(data) else Rect2i()
+	var kind: int = kind_of(data)
+	return Rect2i(origin_for(data.size, kind), layout(kind).size) if kind != Kind.NONE else Rect2i()
 
 
 ## Cell `c` lies in the village or within `margin` cells of it (false without one).
 static func near(data: WorldData, c: Vector2i, margin: int = 0) -> bool:
-	return present(data) and Rect2i(origin_for(data.size), layout().size).grow(margin).has_point(c)
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and Rect2i(origin_for(data.size, kind), layout(kind).size).grow(margin).has_point(c)
 
 
 ## Whether someone standing on cell `c` is hidden behind a piece of the village (Layout.covered; false without one).
 static func covered(data: WorldData, c: Vector2i) -> bool:
-	return present(data) and layout().covered.has(c - origin_for(data.size))
+	var kind: int = kind_of(data)
+	return kind != Kind.NONE and layout(kind).covered.has(c - origin_for(data.size, kind))
 
 
-## The altar's footprint on its village spot.
-static func altar_rect_for(size: Vector2i) -> Rect2i:
-	return Rect2i(origin_for(size) + layout().altar, Config.ALTAR_FOOTPRINT)
+## The altar's footprint on its village spot (every village's altar has the same place on the map).
+static func altar_rect_for(size: Vector2i, kind: int) -> Rect2i:
+	return Rect2i(origin_for(size, kind) + layout(kind).altar, Config.ALTAR_FOOTPRINT)
 
 
-## SurfaceGen: the altar on the plaza, the village's cells and the garden's start soil (in place of SurfaceGen step 2; no random
-## numbers).
-static func stamp(data: WorldData) -> void:
-	var l: Layout = layout()
-	var o: Vector2i = origin_for(data.size)
-	data.altar_rect = altar_rect_for(data.size)
+## The altar's footprint on the spot of the village `data` holds.
+static func altar_home(data: WorldData) -> Rect2i:
+	return altar_rect_for(data.size, kind_of(data))
+
+
+## SurfaceGen: village `kind`: the altar on the plaza, the village's cells, R92 its trees, and the garden's start soil (in place of SurfaceGen
+## step 2; no random numbers). Its plots are floor: they stand from their tier on (raise_edits).
+static func stamp(data: WorldData, kind: int) -> void:
+	var l: Layout = layout(kind)
+	var o: Vector2i = origin_for(data.size, kind)
+	data.altar_rect = altar_rect_for(data.size, kind)
 	for y: int in range(data.altar_rect.position.y, data.altar_rect.end.y):
 		for x: int in range(data.altar_rect.position.x, data.altar_rect.end.x):
 			data.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_ALTAR)
@@ -151,14 +305,108 @@ static func stamp(data: WorldData) -> void:
 		data.set_value(WorldData.Layer.PLACEABLE, o + c, WorldData.PLACEABLE_VILLAGE_WATER)
 	for c: Vector2i in l.floor_cells:
 		data.set_value(WorldData.Layer.PLACEABLE, o + c, WorldData.PLACEABLE_VILLAGE_FLOOR)
+	for c: Vector2i in l.trees:
+		data.set_value(WorldData.Layer.PLACEABLE, o + c, WorldData.PLACEABLE_TREE)
 	for c: Vector2i in l.soil:
 		data.set_terrain(o + c, Terrain.SOIL)
+	data.layers_changed()  # R93: its fine cells
+
+
+# --- R92: the oak village's plots ---------------------------------------------------------------------------------------------------
+
+## The plot map cell `c` is of (null: none).
+static func plot_at(data: WorldData, c: Vector2i) -> Plot:
+	var l: Layout = layout_of(data)
+	return l.plot_at.get(c - origin_for(data.size, l.kind), null) if not l.plots.is_empty() else null
+
+
+## Whether plot `id` of `data`'s village stands: every cell of it blocks. &"" (what is there from the start) always does.
+static func raised(data: WorldData, id: StringName) -> bool:
+	if id.is_empty():
+		return true
+	var l: Layout = layout_of(data)
+	var p: Plot = l.plot(id)
+	if p == null:
+		return false
+	var o: Vector2i = origin_for(data.size, l.kind)
+	for c: Vector2i in p.cells:
+		if data.get_value(WorldData.Layer.PLACEABLE, o + c) != WorldData.PLACEABLE_VILLAGE:
+			return false
+	return true
+
+
+## Whether a plot due at altar tier `tier` does not stand yet.
+static func waiting(data: WorldData, tier: int) -> bool:
+	return not waiting_plots(data, tier).is_empty()
+
+
+## The plots due at altar tier `tier` that do not stand yet.
+static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
+	var out: Array[StringName] = []
+	for p: Plot in layout_of(data).plots:
+		if p.tier <= tier and not raised(data, p.id):
+			out.append(p.id)
+	return out
+
+
+## The edits that raise every plot due at altar tier `tier` that nothing is in the way of now, a whole plot or none of it (_clear). `bodies`: the feet of
+## everyone on the surface (players, heretics, creatures); `players`: the players' alone (none may be walled in); `predicted`: those whose
+## own machine walks them ahead of the host (a session's clients: Building.clear_of_others). The data is read, not written.
+static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [], players: Array[Vector2] = [],
+		predicted: Array[Vector2] = []) -> Array[EditLog.WorldEdit]:
+	var out: Array[EditLog.WorldEdit] = []
+	var l: Layout = layout_of(data)
+	if l.plots.is_empty() or not waiting(data, tier):
+		return out
+	var o: Vector2i = origin_for(data.size, l.kind)
+	var spots: Array[Vector2] = WorldItems.reserved_feet(data)
+	var going_up: Dictionary[Vector2i, bool] = {}  # with the plots raised before it in this list
+	for p: Plot in l.plots:
+		if p.tier > tier or raised(data, p.id):
+			continue
+		var cells: Array[Vector2i] = []
+		for c: Vector2i in p.cells:
+			cells.append(o + c)
+		if not _clear(data, cells, going_up, bodies, players, predicted, spots):
+			continue
+		for c: Vector2i in cells:
+			going_up[c] = true
+			if data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_VILLAGE:
+				out.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_VILLAGE))
+	return out
+
+
+## Whether the plot of map cells `cells` may stand now: only village floor on them (no death bag, merchant or altar), no drop, no feet of `bodies` nor of a
+## spot where players appear (`spots`; an altar moved beside it), the clearance from `predicted`, and nobody walled in by it and
+## `going_up`: no such spot, no player, not the merchant (Building.seals, Merchant.reachable).
+static func _clear(data: WorldData, cells: Array[Vector2i], going_up: Dictionary[Vector2i, bool], bodies: Array[Vector2],
+		players: Array[Vector2], predicted: Array[Vector2], spots: Array[Vector2]) -> bool:
+	for c: Vector2i in cells:
+		var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+		if (p != WorldData.PLACEABLE_VILLAGE_FLOOR and p != WorldData.PLACEABLE_VILLAGE) or not data.drops_at(c).is_empty():
+			return false
+		var px: Rect2 = Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE))
+		for list: Array[Vector2] in [bodies, players, spots] as Array[Array]:
+			for feet: Vector2 in list:
+				if px.intersects(Movement.feet_box(feet)):
+					return false
+	if not Building.clear_of_others(cells, predicted):
+		return false
+	var all: Array[Vector2i] = cells.duplicate()
+	all.append_array(going_up.keys())
+	var walkers: Array[Vector2] = spots.duplicate()
+	walkers.append_array(players)
+	if Building.seals(data, all, walkers):
+		return false
+	var him: Vector2i = Merchant.tile_of(data)
+	return him == Walls.NO_CELL or Merchant.reachable(data, him, all) or not Merchant.reachable(data, him)
 
 
 ## What cell `c` holds once the altar, a death bag or the merchant leaves it: the village floor where the village's paths, cobble and
 ## the altar's spot are, else nothing.
 static func under(data: WorldData, c: Vector2i) -> int:
-	if present(data) and layout().under.has(c - origin_for(data.size)):
+	var kind: int = kind_of(data)
+	if kind != Kind.NONE and layout(kind).under.has(c - origin_for(data.size, kind)):
 		return WorldData.PLACEABLE_VILLAGE_FLOOR
 	return WorldData.PLACEABLE_NONE
 
@@ -172,8 +420,9 @@ static func open_for(placeable: int) -> bool:
 ## The spawn slots' feet offsets (px from the altar's centre) for an altar on `altar_rect`: the layout's on the village spot (the
 ## plaza is narrow), Config.SPAWN_SLOTS anywhere else.
 static func slot_offsets(data: WorldData, altar_rect: Rect2i) -> Array[Vector2i]:
-	if present(data) and altar_rect == altar_rect_for(data.size) and layout().slots.size() == Config.SPAWN_SLOTS.size():
-		return layout().slots
+	var kind: int = kind_of(data)
+	if kind != Kind.NONE and altar_rect == altar_rect_for(data.size, kind) and layout(kind).slots.size() == Config.SPAWN_SLOTS.size():
+		return layout(kind).slots
 	return Config.SPAWN_SLOTS
 
 
@@ -196,3 +445,11 @@ static func num(v: Variant) -> int:
 		var f: float = v
 		return roundi(f)
 	return 0
+
+
+## A JSON number.
+static func real(v: Variant) -> float:
+	if v is float or v is int:
+		var f: float = v
+		return f
+	return 0.0

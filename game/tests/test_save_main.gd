@@ -165,6 +165,8 @@ func _check_restart() -> void:
 		and progressed.maps[Config.MAP_SURFACE].progress.altar_tier == 1, "M13 review: the kill and the raise wrote the world at once (progress)")
 	a.world_collection().put_test(4, 3)
 	a.prayer.prayers = 3  # prayers made (the next one's directions)
+	a.world_progress().pass_time(1, 0)  # R92: the second morning, the farmer served on it
+	a.world_progress().serve(&"farmer")
 	a.note_collection()
 	var spot: Vector2i = a.world.data.altar_rect.position + Vector2i(-6, 6)
 	a.world.apply_edit(Building.edit_for(&"stone_wall", spot))
@@ -203,6 +205,8 @@ func _check_restart() -> void:
 	check_eq(b.worlds[Config.MAP_DUNGEON].data.content_hash(), dungeon_hash, "the dungeon's too")
 	check_eq(b.world_progress().altar_tier, 1, "the altar's tier survived the restart")
 	check_eq(b.world.safe_zone.radius, Config.safe_radius_px_at(1), "its light is tier 1's")
+	check(b.world_progress().day == 2 and b.world_progress().day_tier == 1 and b.world_progress().served == ([&"farmer"] as Array[StringName]),
+		"R92: the villagers' day and whom it served, no day gone by on loading")
 	check(b.world_progress() == b.worlds[Config.MAP_DUNGEON].data.progress, "one progress on both maps again")
 	var fb: BossFight = b.boss_fight()
 	check(b.world_progress().boss_defeated and fb != null and fb.sim.state == BossSim.State.DEAD, "the boss stays dead")

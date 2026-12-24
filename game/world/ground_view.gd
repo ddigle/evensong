@@ -20,6 +20,10 @@ var data: WorldData
 var table: WangTable
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 
+## R93: a display cell with grass at every corner; the new set draws it from one big painting that does not repeat for 32 tiles
+## (TilesetBuilder.add_grass_macro).
+static var GRASS_KEY: int = Terrain.key_of_corners(PackedByteArray([Terrain.GRASS, Terrain.GRASS, Terrain.GRASS, Terrain.GRASS]))
+
 ## 2-2b: one table per picture set (ArtStyle.fable picks; TilesetBuilder.surface_path).
 static var _surface_tables: Dictionary[bool, WangTable] = {}
 
@@ -33,6 +37,8 @@ static func surface_table() -> WangTable:
 			push_error("GroundView: cannot load %s" % path)
 			return null
 		_surface_tables[ArtStyle.fable] = WangTable.from_tile_set(ts)
+		if ArtStyle.fable:
+			TilesetBuilder.add_grass_macro(ts)  # after the table: never one of its candidates
 	return _surface_tables[ArtStyle.fable]
 
 
@@ -187,7 +193,11 @@ func _draw_cell(d: Vector2i) -> void:
 		return
 	var key: int = data.key_at_display(d)
 	var e: WangTable.KeyEntry = table.entries[key]
-	var i: int = table.pick(key, d)
 	var chunk: Vector2i = chunk_of(d)
-	_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, e.sources[i], e.coords[i], 0)
+	if key == GRASS_KEY and table.tile_set.has_source(TilesetBuilder.SRC_GRASS_MACRO):
+		var n: int = TilesetBuilder.MACRO_TILES
+		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, TilesetBuilder.SRC_GRASS_MACRO, Vector2i(posmod(d.x, n), posmod(d.y, n)))
+	else:
+		var i: int = table.pick(key, d)
+		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, e.sources[i], e.coords[i], 0)
 	cells_written += 1

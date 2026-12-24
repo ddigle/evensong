@@ -11,6 +11,7 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 func run() -> Array[String]:
 	var set_was: bool = ArtStyle.fable
 	ArtStyle.fable = true  # a world with the start village: the stream
+	Village.test_new_kind = Village.Kind.FRONT  # R92: the front one's stream and bridge
 	_check_tables()
 	var w: GameWorld = _surface()
 	_check_ice(w)
@@ -22,6 +23,7 @@ func run() -> Array[String]:
 	_check_session()
 	_check_guest_senses()
 	await _check_main()
+	Village.test_new_kind = Village.Kind.OAK
 	ArtStyle.fable = set_was
 	return failures
 
@@ -107,7 +109,7 @@ func _check_ice(w: GameWorld) -> void:
 		row = row and Movement.can_stand(d, Arena.spawn_feet(b + Vector2i(x, 0)))
 	check(row, "a person walks from bank to bank")
 	check(Village.present(d), "the village is still the village")
-	var anchor: Vector2i = Village.origin_for(d.size) + Village.layout().anchor
+	var anchor: Vector2i = Village.origin_of(d) + Village.layout(Village.Kind.FRONT).anchor
 	var anchor_was: int = at(d, anchor)
 	put(d, anchor, WorldData.PLACEABLE_ICE)
 	check(Village.present(d), "with its own mark frozen too")
@@ -374,20 +376,20 @@ func _check_main() -> void:
 		p.tick_controls(Vector2i.ZERO, Vector2((b + Vector2i(1, 0)) * Config.TILE) + Vector2(8, 8), true, false, false, 1.0 / 60.0)
 		PM.step_main(main, 1)
 	check(main.world.data.count_value(WorldData.Layer.PLACEABLE, WorldData.PLACEABLE_ICE) >= 6 and p.inventory.count_of(Dust.ICE) == 0, "a click freezes the stream")
-	var img: Image = DustView.ice_image(main.world.data, b + Vector2i(1, 0), main.world.village.wet_at, Village.origin_for(main.world.data.size))
+	var img: Image = DustView.ice_image(main.world.data, b + Vector2i(1, 0), main.world.village.wet_at, Village.origin_of(main.world.data))
 	var drawn: int = 0
 	for i: int in img.get_width() * img.get_height():
 		drawn += 1 if img.get_pixel(i % img.get_width(), i / img.get_width()).a > 0.0 else 0
 	check(drawn > 100 and drawn < img.get_width() * img.get_height(), "the plate lies on the water, not the bank: %d px" % drawn)
 	# The bridge over the stream (its row is no water): no plate beside it paints over its planks.
 	var over: int = 0
-	for e: Variant in Village.layout().sprites:
+	for e: Variant in Village.layout(Village.Kind.FRONT).sprites:
 		var piece: Dictionary = e
 		if piece.get("flat", false) != true:
 			continue
 		var deck: Image = (load(VillageView.ART + "props/%s.png" % str(piece["name"])) as Texture2D).get_image()
-		var home: Vector2i = Village.origin_for(main.world.data.size)
-		for wc: Vector2i in Village.layout().water:
+		var home: Vector2i = Village.origin_of(main.world.data)
+		for wc: Vector2i in Village.layout(Village.Kind.FRONT).water:
 			var at: Vector2i = wc * Config.TILE - Vector2i(DustView.BANK_PX, DustView.BANK_PX) - Vector2i(Village.num(piece["x"]), Village.num(piece["y"]))
 			if not Rect2i(Vector2i.ZERO, deck.get_size()).intersects(Rect2i(at, Vector2i(Config.TILE, Config.TILE) * 2)):
 				continue

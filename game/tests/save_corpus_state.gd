@@ -31,6 +31,9 @@ static func describe(main: Main, cells: Array) -> Dictionary:
 	out["tier"] = progress.altar_tier
 	out["boss_defeated"] = progress.boss_defeated
 	out["boss2_defeated"] = progress.get("boss2_defeated")  # 2-3 R77 (null before it)
+	out["day"] = progress.get("day")  # R92 (null before it)
+	var served: Variant = progress.get("served")
+	out["served"] = str(served) if served != null else null
 	out["deaths"] = main.deaths
 	out["prayers"] = main.prayer.prayers if main.prayer != null else 0
 	var clock: Object = main.get("day_clock")

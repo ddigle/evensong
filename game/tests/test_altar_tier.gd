@@ -370,10 +370,10 @@ func _check_tier2_halo() -> void:
 	check_eq(cool, 0, "tier 2: no near-white cool rim (stone and slate iron)")
 	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
-	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
-	var origin: Vector2i = Village.origin_for(d.size)
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.FRONT)
+	var origin: Vector2i = Village.origin_of(d)
 	var view: Altar = Altar.new()
-	view.setup(d.altar_rect, origin)
+	view.setup(d.altar_rect, origin, Village.Kind.FRONT)
 	view.set_tier(2)
 	var away: Altar = Altar.new()
 	away.setup(d.altar_rect)
@@ -383,7 +383,7 @@ func _check_tier2_halo() -> void:
 	var pic: Image = LightGen.to_rgba8(view.sprite.texture.get_image())
 	var at: Vector2i = view.art_origin()
 	var chapel: Vector2i = Vector2i(-1, -1)
-	for e: Variant in Village.layout().sprites:
+	for e: Variant in Village.layout(Village.Kind.FRONT).sprites:
 		var p: Dictionary = e
 		if str(p["name"]) == "chapel":
 			chapel = Vector2i(Village.num(p["x"]), Village.num(p["y"]))
@@ -402,7 +402,7 @@ func _check_tier2_halo() -> void:
 	check(Altar.HALO_OVER_ALPHA > 0.0 and Altar.HALO_OVER_ALPHA < 1.0, "the halo over the village is see-through (%s)" % Altar.HALO_OVER_ALPHA)
 	# a piece whose feet are on or south of the altar's feet line stands in front of it: with the feet line at the village's top every piece
 	# does, and the halo stays whole (the picture itself)
-	var in_front: Texture2D = Altar.halo_over_village(Altar.FABLE_LIT_UP2, at - origin * Config.TILE, 0)
+	var in_front: Texture2D = Altar.halo_over_village(Altar.FABLE_LIT_UP2, at - origin * Config.TILE, 0, Village.Kind.FRONT)
 	check(in_front == Altar.FABLE_LIT_UP2, "the halo over pieces in front of the altar: whole")
 	var open: int = 0
 	var even: bool = true

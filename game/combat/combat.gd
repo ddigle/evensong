@@ -146,6 +146,41 @@ static func blocks_line(data: WorldData, c: Vector2i) -> bool:
 	return (bits & WorldData.BLOCK_WATER) == 0 and not data.blockers.is_empty() and data.blockers.has(c)
 
 
+## blocks_line for what flies through tile `c` from `from` to `to`. R93: in a cell that a turned wall or a prop only half fills (WorldData.fine) it
+## is stopped by what stands there, not by the cell: somebody can stand in its free part, and must be able to shoot out of it and be hit in it.
+static func stops(data: WorldData, c: Vector2i, from: Vector2, to: Vector2) -> bool:
+	if not blocks_line(data, c):
+		return false
+	if data.fine.is_empty() or not data.in_bounds(c) or (data.blocked_grid()[c.y * data.size.x + c.x] & WorldData.BLOCK_FINE) == 0 \
+			or data.blockers.has(c):
+		return true
+	return _in_fine(data.fine[c.y * data.size.x + c.x], c, from, to)
+
+
+## Whether segment `a`-`b` touches a blocking sub-cell (`mask`) of cell `c`.
+static func _in_fine(mask: int, c: Vector2i, a: Vector2, b: Vector2) -> bool:
+	var px: float = float(Config.TILE) / WorldData.FINE
+	for i: int in WorldData.FINE * WorldData.FINE:
+		if (mask & (1 << i)) == 0:
+			continue
+		var lo: Vector2 = Vector2(c * Config.TILE) + Vector2(i % WorldData.FINE, i / WorldData.FINE) * px
+		var t0: float = 0.0
+		var t1: float = 1.0
+		for axis: int in 2:
+			var d: float = b[axis] - a[axis]
+			if is_zero_approx(d):
+				if a[axis] < lo[axis] or a[axis] >= lo[axis] + px:
+					t1 = -1.0
+			else:
+				var u: float = (lo[axis] - a[axis]) / d
+				var v: float = (lo[axis] + px - a[axis]) / d
+				t0 = maxf(t0, minf(u, v))
+				t1 = minf(t1, maxf(u, v))
+		if t0 <= t1:
+			return true
+	return false
+
+
 ## No blocking tile between `a` and `b` (every tile the segment passes through, both ends' included;
 ## a grid walk, exact), tiles inside `ignore` not counted (a target's own footprint).
 ## Perf [7]: cells_on_line's walk, step for step (the same Vector2 sums), each tile asked as it is reached (blocks_line's rule on
@@ -178,7 +213,10 @@ static func line_clear(data: WorldData, a: Vector2, b: Vector2, ignore: Rect2i =
 			if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
 				return false
 			var bits: int = grid[c.y * w + c.x]
-			if (bits & WorldData.BLOCK_LINE) != 0 or ((bits & WorldData.BLOCK_WATER) == 0 and pillars and data.blockers.has(c)):
+			if (bits & (WorldData.BLOCK_FINE | WorldData.BLOCK_WATER)) == WorldData.BLOCK_FINE and not data.blockers.has(c):
+				if _in_fine(data.fine[c.y * w + c.x], c, a, b):  # R93
+					return false
+			elif (bits & WorldData.BLOCK_LINE) != 0 or ((bits & WorldData.BLOCK_WATER) == 0 and pillars and data.blockers.has(c)):
 				return false
 		if last:
 			return true
@@ -210,7 +248,7 @@ static func ground_clear(data: WorldData, a: Vector2, b: Vector2) -> bool:
 ## px, at most a figure's height, within `reach` px of `from`) with a clear line from `from`. A figure is drawn Config.BODY_HIT_HEIGHT_PX over
 ## its feet, so along a wall to the north the mouse on its body marks the wall's face (Arena.pick_points_at's reason too).
 static func under_face(data: WorldData, from: Vector2, at: Vector2, reach: float) -> Vector2:
-	if data == null or not blocks_line(data, Aim.cell_of(at)):
+	if data == null or not stops(data, Aim.cell_of(at), at, at):
 		return at
 	for k: int in range(1, ceili(Config.BODY_HIT_HEIGHT_PX) + 1):
 		var q: Vector2 = at + Vector2(0.0, k)

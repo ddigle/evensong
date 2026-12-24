@@ -611,10 +611,12 @@ func _tick(main: Main, p: Player, mouse: Vector2, n: int, press: bool, hold: boo
 
 
 func _check_main() -> void:
+	CliOptions.current().dummies = true  # --dummies (R92: a plain start has none)
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
 	main.spawn("paladin")
+	CliOptions.current().dummies = false
 	var p: Player = main.player
 	p.local_input = false
 	main.arenas[Config.MAP_SURFACE].spawning = false
@@ -635,7 +637,7 @@ func _check_main() -> void:
 	_tick(main, p, at, 1, false, true)
 	check(not data.altar_rect.has_area() and p.carrying_altar, "held long enough: picked up, carried")
 	check(main.hud.hold_fill == 0.0 and main.hud._note_texts.has(NamesKo.ALTAR_LIFTED), "lifted: the bar gone, the note says what stops")
-	check_eq(main.ghost.home, Village.altar_rect_for(data.size) if Village.present(data) else main.world.last_altar_rect,
+	check_eq(main.ghost.home, Village.altar_home(data) if Village.present(data) else main.world.last_altar_rect,
 		"carried: its home on the plaza outlined (with the village; R84: else where it was lifted from)")
 	check(main.ghost.home.has_area(), "R84: a home outlined either way")
 	check(main.world.altar == null and not main.world.lighting.altar_light.ground_light.enabled, "no altar node, no light")
@@ -695,7 +697,7 @@ func _check_main() -> void:
 		for s: int in range(1, Config.SPAWN_SLOTS.size()):
 			if d.position == main.world.spawn_point(s):
 				dummies_ok += 1
-	check_eq(dummies_ok, main.dummies.size(), "the dummies stand on the new spawn slots")
+	check(dummies_ok == 4 and main.dummies.size() == 4, "the dummies stand on the new spawn slots")
 	main.step_combat(TICK)
 	check(ally.vitals.alive() and ally.sim_position == main.world.spawn_point(1), "the waiting ally respawned at the new altar")
 	check(main.arenas[Config.MAP_SURFACE].in_light(AltarMove.centre_px(r)), "the arena's light follows")

@@ -66,6 +66,10 @@ var fields: FieldView
 var decor: DecorView
 ## 2-2c (● R68): the start village (world/village_view.gd), above the fields and below the ground decor.
 var village: VillageView
+## R93: the oak village's painted floor, what turns the solid models by the camera (with their shadows), and the leaves on the wind.
+var village_floor: VillageFloor
+var solids: SolidStage
+var leaves: LeafFall
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
 ## R89: ice, burnt ground and sensed ore (world/dust_view.gd), beside it.
@@ -107,7 +111,7 @@ func _ready() -> void:
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
 	var generated_data: WorldData = DungeonGen.build(world_seed, DungeonGen.size_of(map_id), map_id)[0] if map_id != Config.MAP_SURFACE \
-		else SurfaceGen.generate(world_seed, size, ArtStyle.fable)  # 2-2c (● R68): a world made with the new set starts in the village
+		else SurfaceGen.generate(world_seed, size, Village.kind_for_new())  # 2-2c (● R68, R92): a world made with the new set starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
 
@@ -131,7 +135,6 @@ func load_data(p_data: WorldData) -> void:
 	view_ms = (Time.get_ticks_usec() - t1) / 1000.0
 	safe_zone = SafeZone.for_world(data)
 	last_altar_rect = data.altar_rect  # M5-fix (empty when it is carried in the world received)
-	_place_altar()
 	if items == null:
 		items = ItemView.new(entities)
 	if decals == null:
@@ -155,13 +158,31 @@ func load_data(p_data: WorldData) -> void:
 		village.name = &"Village"
 		add_child(village)
 		move_child(village, fields.get_index() + 1)  # above the fields, below the ground decor
-	village.setup(data, entities)
-	decor.setup(data)
 	if builds == null:
 		builds = BuildView.new()
 		add_child(builds)
 		move_child(builds, decals.get_index() + 1)  # above the decals (entrance debris), below the entities
 	builds.setup(data)
+	if solids == null:
+		solids = SolidStage.new()
+		solids.darkness = lighting.evening
+		add_child(solids)
+		move_child(solids, builds.get_index() + 1)  # their shadows: above everything on the ground, below what stands
+		village.flats = Node2D.new()
+		village.flats.name = &"Flats"
+		add_child(village.flats)
+		move_child(village.flats, solids.get_index() + 1)
+		village_floor = VillageFloor.new()
+		add_child(village_floor)
+		move_child(village_floor, ground.get_index() + 1)
+		leaves = LeafFall.new()
+		add_child(leaves)
+		move_child(leaves, entities.get_index() + 1)
+	village_floor.setup(data, ground)
+	leaves.setup(data)
+	village.setup(data, entities, lighting.torches, solids, village_floor)
+	_place_altar()
+	decor.setup(data)
 	if purify_view == null:
 		purify_view = PurifyView.new()
 		add_child(purify_view)
@@ -176,7 +197,7 @@ func load_data(p_data: WorldData) -> void:
 		fixtures = FixtureView.new()
 		fixtures.name = &"Fixtures"
 		add_child(fixtures)
-	fixtures.setup(data, entities, decals, lighting.torches)
+	fixtures.setup(data, entities, decals, lighting.torches, solids)
 	items.setup(data)  # after the fixtures, as apply_edit adds them: at the same y (logs on a stump's tile) the drop lies in front
 	lighting.setup(safe_zone, lighting.evening_on)
 	if camera != null:
@@ -207,7 +228,8 @@ func _place_altar() -> void:
 		return
 	altar = Altar.new()
 	altar.name = &"Altar"
-	altar.setup(data.altar_rect, Village.origin_for(data.size) if Village.present(data) else Altar.NO_VILLAGE)  # polish 3: its halo there
+	altar.setup(data.altar_rect, Village.origin_of(data) if Village.present(data) else Altar.NO_VILLAGE, Village.kind_of(data),  # polish 3: its halo there
+		solids)
 	altar.set_tier(WorldProgress.tier_of(data))  # M12a: candA at tier 1
 	entities.add_child(altar)
 	entities.move_child(altar, 0)
@@ -248,6 +270,7 @@ func show_altar_raise() -> void:
 			raise_view.free()
 		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
 		raise_view.light = lighting.altar_light
+		raise_view.halo_shift = func() -> Vector2: return altar.halo_shift() if altar != null else Vector2.ZERO
 		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE
 		add_child(raise_view)
 		move_child(raise_view, entities.get_index())  # on the ground, below the characters
@@ -336,6 +359,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					ground.redraw_vertex(edit.cell)
 					fields.update_floor(edit.cell)  # M5a: wet tiles take their quadrants from the redrawn cells
 					decor.update_around(edit.cell)
+					village.update_around(edit.cell)  # R92
 			elif edit.layer == WorldData.Layer.CORRUPTION:
 				if cave != null:
 					cave.redraw_patch(edit.cell)  # 2-3: the second dungeon's corrupted floor (the surface's ash is its FLOOR)
@@ -343,6 +367,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				items.update_cell(edit.cell)
 				fields.update_cell(edit.cell)  # M5a: crops and wet soil
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.WALL or edit.layer == WorldData.Layer.ORE:
 				# loop 12-23: most mining edits only count a hit up (or empty an ore): the tiles, the floor patches and the decor look at the
 				# kind of a wall alone, so they stay.
@@ -353,6 +378,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
 					if not same_kind:
 						decor.update_cell(edit.cell)
+						village.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
 				if cave != null:
 					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
@@ -360,9 +386,11 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				dust_view.update_cell(edit.cell, was)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)  # R92: a plot of the oak village that stands now
 			elif edit.layer == WorldData.Layer.FLOOR_PIECE:
 				builds.update_cell(edit.cell)  # M7-rf: a floor piece laid or taken up (under a wall or not)
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)
 	return true
 
 

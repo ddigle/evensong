@@ -22,8 +22,9 @@ func run() -> Array[String]:
 	_check_rate()
 	_check_scan()
 	_check_look_ahead()
-	_check_limits(false)
-	_check_limits(true)
+	_check_limits(Village.Kind.NONE)
+	_check_limits(Village.Kind.FRONT)
+	_check_limits(Village.Kind.OAK)
 	_check_shrine_break()
 	_check_entrance()
 	_check_purified_again()
@@ -46,7 +47,7 @@ static func put(d: WorldData, edits: Array[EditLog.WorldEdit]) -> void:
 
 
 ## A surface (with its start village when `village`) and its dungeon, the small shrines put down as the offline game does, and the spread on them.
-static func spread_on(seed: int, village: bool = false) -> CorruptionSpread:
+static func spread_on(seed: int, village: int = Village.Kind.NONE) -> CorruptionSpread:
 	var d: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 	put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
 	var sp: CorruptionSpread = CorruptionSpread.new()
@@ -75,14 +76,14 @@ func _check_generator() -> void:
 	check_eq(SurfaceGen.ash_zones_of(again), d.ash_centres, "a loaded world's zones come from generating its seed again")
 	# seed 43's world made before the zones' middles kept off the start village keeps the zones it was made with, its shrines not down yet
 	for before: bool in [false, true]:
-		var made: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
-		var loaded: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, true, before)
+		var made: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT, before)
+		var loaded: WorldData = SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT, before)
 		loaded.ash_centres.clear()
 		check_eq(SurfaceGen.ash_zones_of(loaded), made.ash_centres, "a loaded village world has the zones it was made with (before the rule: %s)" % before)
-	check_ne(SurfaceGen.generate(43, Config.MAP_SIZE, true).ash_centres, SurfaceGen.generate(43, Config.MAP_SIZE, true, true).ash_centres,
+	check_ne(SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT).ash_centres, SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT, true).ash_centres,
 		"seed 43 is one the rule changed")
 	for seed: int in [1, 2, 3, 7, 11, 35, 81]:
-		for village: bool in [false, true]:
+		for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
 			var w: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 			var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w, w.ash_centres)
 			var ok: bool = spots.size() == w.ash_centres.size()
@@ -172,7 +173,7 @@ func _check_scan() -> void:
 	rng.seed = 7
 	var compared: int = 0
 	var differ: int = 0
-	for village: bool in [false, true]:
+	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
 		var sp: CorruptionSpread = spread_on(SEED, village)
 		var d: WorldData = sp.data
 		d.rare_zone = RareZone.place(d, SEED)
@@ -210,8 +211,8 @@ func _check_scan() -> void:
 func _check_look_ahead() -> void:
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = 11
-	var ahead: CorruptionSpread = spread_on(SEED, true)
-	var plain: CorruptionSpread = spread_on(SEED, true)
+	var ahead: CorruptionSpread = spread_on(SEED, Village.Kind.FRONT)
+	var plain: CorruptionSpread = spread_on(SEED, Village.Kind.FRONT)
 	for sp: CorruptionSpread in [ahead, plain] as Array[CorruptionSpread]:
 		sp.data.rare_zone = RareZone.place(sp.data, SEED)
 		sp.interval = 12
@@ -262,7 +263,7 @@ static func _told(edits: Array[EditLog.WorldEdit]) -> PackedStringArray:
 
 
 ## Where it never goes, with the land filled to its reach (`village`: a world with the start village).
-func _check_limits(village: bool) -> void:
+func _check_limits(village: int) -> void:
 	var sp: CorruptionSpread = spread_on(1, village)
 	var d: WorldData = sp.data
 	var a: Arena = Arena.new()

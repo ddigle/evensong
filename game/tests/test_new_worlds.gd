@@ -21,15 +21,15 @@ const LEAST_ASH: int = 30
 func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var n: int = 0
-	for village: bool in [false, true]:
-		var seeds: PackedInt32Array = WRONG_WITH.duplicate() if village else WRONG_WITHOUT.duplicate()
+	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
+		var seeds: PackedInt32Array = WRONG_WITH.duplicate() if village != Village.Kind.NONE else WRONG_WITHOUT.duplicate()
 		for s: int in range(FIRST_SEED, FIRST_SEED + SEEDS):
 			if not seeds.has(s):
 				seeds.append(s)
 		for s: int in seeds:
 			n += 1
 			var bad: PackedStringArray = problems(new_world(s, village), s)
-			check(bad.is_empty(), "seed %d village %s: %s" % [s, village, ", ".join(bad)])
+			check(bad.is_empty(), "seed %d village %s: %s" % [s, Village.Kind.keys()[village], ", ".join(bad)])
 	note("%d worlds, %d ms" % [n, Time.get_ticks_msec() - t0])
 	return failures
 
@@ -41,7 +41,7 @@ static func put(d: WorldData, edits: Array[EditLog.WorldEdit]) -> void:
 
 ## A fresh surface as the game starts it: generated, then the rare zone, the shrines, the second entrance (Main.setup_spread's order) and
 ## the merchant.
-static func new_world(s: int, village: bool) -> WorldData:
+static func new_world(s: int, village: int) -> WorldData:
 	var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, village)
 	d.rare_zone = RareZone.place(d, s)
 	put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
@@ -150,13 +150,12 @@ class Sight:
 		var image: Image
 		var at: Vector2i = Vector2i.ZERO
 		var foot: int = 0
-		var mirrored: bool = false
 
 		func covers(p: Vector2i) -> bool:
 			var l: Vector2i = p - at
 			if l.x < 0 or l.y < 0 or l.x >= image.get_width() or l.y >= image.get_height():
 				return false
-			return image.get_pixel(image.get_width() - 1 - l.x if mirrored else l.x, l.y).a > 0.5
+			return image.get_pixel(l.x, l.y).a > 0.5
 
 	static var _images: Dictionary[String, Image] = {}
 	static var _body: Array[Vector2i] = []
@@ -178,24 +177,33 @@ class Sight:
 		for i: int in grid.size():
 			if grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
-				_add(FixtureView.FABLE_TREE, FixtureView.tree_origin(c), (c.y + 1) * Config.TILE, FixtureView.tree_mirrored(c))
+				_add_solid(SolidArt.tree_key(c, d.size), Vector2i(FixtureView.tree_foot(c)), 0)  # R93
 		ArtStyle.fable = was
 		if not Village.present(d):
 			return
-		var o: Vector2i = Village.origin_for(d.size) * Config.TILE
-		for e: Variant in Village.layout().sprites:
+		var o: Vector2i = Village.origin_of(d) * Config.TILE
+		for e: Variant in Village.layout_of(d).sprites:
 			var p: Dictionary = e
 			if p.get("flat", false) != true:
-				var tex: Texture2D = load(VillageView.ART + "props/%s.png" % str(p["name"])) as Texture2D
+				var tex: Texture2D = load(Village.layout_of(d).art + "props/%s.png" % str(p["name"])) as Texture2D
 				var at: Vector2i = o + Vector2i(Village.num(p["x"]), Village.num(p["y"]))
-				_add(tex, at, at.y + Village.num(p["foot"]), false)
+				_add(image_of(tex), at, at.y + Village.num(p["foot"]))
+		for e: Variant in Village.layout_of(d).pieces:
+			var p: Dictionary = e
+			if not p.has("until"):  # R92: the oak village with all its houses up
+				_add_solid(StringName(str(p["solid"])), o + Vector2i(Village.num(p["x"]), Village.num(p["y"])), Village.num(p.get("sort", 0)))
 
-	func _add(tex: Texture2D, at: Vector2i, foot: int, mirrored: bool) -> void:
+	## R93: a solid model as it is seen from the middle, on foot `at`.
+	func _add_solid(key: StringName, at: Vector2i, sort: int) -> void:
+		if not _images.has(key):
+			_images[key] = SolidArt.middle_view(key)
+		_add(_images[key], at - SolidArt.spec(key).foot, at.y + sort)
+
+	func _add(image: Image, at: Vector2i, foot: int) -> void:
 		var p: Piece = Piece.new()
-		p.image = image_of(tex)
+		p.image = image
 		p.at = at
 		p.foot = foot
-		p.mirrored = mirrored
 		pieces.append(p)
 
 	## The pieces drawn in front of feet at `foot_y` whose pictures overlap px rect `box`.

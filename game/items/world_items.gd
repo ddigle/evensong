@@ -572,8 +572,8 @@ static func reserved_feet(data: WorldData) -> Array[Vector2]:
 		var centre: Vector2 = data.altar_center_px()
 		for o: Vector2i in Village.slot_offsets(data, data.altar_rect):
 			out.append(centre + Vector2(o))
-	if Village.present(data) and data.altar_rect != Village.altar_rect_for(data.size):
-		out.append_array(AltarMove.slot_feet(Village.altar_rect_for(data.size), data))
+	if Village.present(data) and data.altar_rect != Village.altar_home(data):
+		out.append_array(AltarMove.slot_feet(Village.altar_home(data), data))
 	return out
 
 

@@ -32,6 +32,8 @@ var from_radius: float = 0.0
 var on_start: Callable = Callable()
 ## Null: no flare (not the picture it is cut to).
 var flare: Sprite2D = null
+## R93: where the halo of the altar shown is from that picture's (Altar.halo_shift; invalid: right there).
+var halo_shift: Callable = Callable()
 
 
 func _init(at: Vector2, p_radius: float, with_flare: bool) -> void:
@@ -81,6 +83,9 @@ func advance(n: int) -> void:
 		light.show_reach(maxf(reach(age), from_radius))
 	if flare != null:
 		flare.visible = age >= 0 and age < Config.ALTAR_RAISE_FLARE_TICKS
+		if halo_shift.is_valid():
+			var at: Vector2 = halo_shift.call()
+			flare.offset = at
 		flare.frame = clampi(age * flare.hframes / Config.ALTAR_RAISE_FLARE_TICKS, 0, flare.hframes - 1)
 	queue_redraw()
 	if over() and auto_tick:

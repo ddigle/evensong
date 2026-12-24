@@ -1095,6 +1095,7 @@ func _check_main_scene() -> void:
 	var main: Main = packed.instantiate() as Main
 	if not check(main != null, "main.tscn root is Main"):
 		return
+	CliOptions.current().dummies = true  # --dummies (R92: a plain start has none)
 	add_node(main)
 	await await_frames(2)
 	var world: GameWorld = main.world
@@ -1198,3 +1199,9 @@ func _check_main_scene() -> void:
 	check_eq(shrines, Config.ASH_ZONE_COUNT, "2-3: the offline game put the ash zones' shrines down")
 	check_eq(world.entities.get_child_count() - items - trees - creatures - shrines, 1 + 1 + 4 + 1 + 1 + 1,
 		"entities: altar + player + 4 dummies (old ones freed) + the dungeon entrance (M3a) + the merchant (M8a) + the second entrance (R75) besides the %d gatherables and drops (M2b), the %d trees (M7b) and the %d small shrines (2-3)" % [items, trees, shrines])
+	# R92 (사람이 정함): a plain start, whatever the character: nobody stands there.
+	CliOptions.current().dummies = false
+	main.spawn("cleric")
+	check(main.dummies.is_empty() and world.entities.get_children().all(func(n: Node) -> bool: return not n.name.begins_with("Dummy_")),
+		"R92: without --dummies only the player stands at the start")
+	check(CliOptions.parse(PackedStringArray(["--dummies"])).dummies and not CliOptions.parse(PackedStringArray()).dummies, "R92: the flag asks for them")

@@ -72,6 +72,7 @@ func show_daylight(d: float) -> void:
 			l.set_meta(&"own_energy", l.energy)
 		var own: float = l.get_meta(&"own_energy")
 		l.energy = own * share
+		l.enabled = share > 0.0  # R92: by day none of them is drawn (the oak village alone has some twenty)
 
 
 func _unhandled_input(event: InputEvent) -> void:

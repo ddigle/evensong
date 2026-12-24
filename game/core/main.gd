@@ -3,8 +3,8 @@ extends Node2D
 ## Root of scenes/main.tscn, the run scene (M1 + M2a + M2b).
 ##
 ## Offline (no --host / --join): the world (world.tscn without its free camera), the local player
-## (class from --class, Config.DEFAULT_CLASS without it) on spawn slot 0, the other slice classes as
-## static dummies on the next slots facing the altar (so all five signatures show), and a
+## (class from --class, Config.DEFAULT_CLASS without it) on spawn slot 0, with --dummies the other slice classes as
+## static dummies on the next slots facing the altar (so all five signatures show; R92: never without the flag), and a
 ## PlayerCamera centred on the local player. M2a: the local player has `controls` on (mouse aim,
 ## hotbar use, body actions, actors/player.gd), the HUD shows its hotbar (ui/hud.gd) and a
 ## TargetMarker shows the aimed tile (world/target_marker.gd, between the ground and the entities).
@@ -177,6 +177,13 @@ const ALLY_OFFSETS: Array[Vector2i] = [Vector2i(18, 0), Vector2i(-18, 0), Vector
 
 var player: Player
 var dummies: Array[Character] = []
+## R92: the oak village's people on this machine (null: another world), the surface data they were made for, and this run's talks with them.
+var folk: VillagerFolk
+var visit: VillagerTalk.Visit
+var _folk_data: WorldData
+## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
+var _plots_told: Array[StringName] = []
+var _plots_waited: int = 0
 ## M3a: the worlds by map id (offline: the surface and the dungeon; in a session the surface only),
 ## and the map the local player is on.
 var worlds: Dictionary[int, GameWorld] = {}
@@ -458,6 +465,7 @@ func _ready() -> void:
 	setup_prayer()  # M10a (offline; M10b: a session's is the host's, shown_prayer)
 	_apply_loaded()  # M13a: the saved sims, before the test options (they go on top, like play)
 	_apply_test_options(options)
+	raise_village(true)  # R92: with everyone the world holds in place, before the merchant looks for his
 	setup_shop()  # M8a. M8 review: after the test options, as a host does (the merchant's tile keeps off their pieces and bodies)
 	_resume_place()  # R85
 	if not options.bot.is_empty():
@@ -600,6 +608,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = false
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
+	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -636,6 +645,8 @@ func _physics_process(delta: float) -> void:
 	step_forests()  # M7b
 	step_dusts()  # R89
 	step_shop()  # M8a
+	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
+		raise_village()  # R92
 	_show_purify()
 	_show_build_ghost()  # M7b
 	_show_merchant()  # M8a (M8: and which way he looks)
@@ -765,8 +776,8 @@ func spawn(local_class: String) -> void:
 	_connect_purify(player)
 	_connect_capture(player)  # M11b
 	world.entities.add_child(player)
-	# R82 (start-6, 사람이 정함): a saved character's game (the menu's) has no dummies; tests and screenshots keep them.
-	var with_dummies: bool = CliOptions.current().character_name.is_empty()
+	# R82 (start-6), R92 (사람이 정함): nobody stands at the start; tests and screenshots ask for the dummies (--dummies).
+	var with_dummies: bool = CliOptions.current().dummies
 	var slot: int = 1
 	for class_id: String in Config.CLASSES:
 		if class_id == local_class or not with_dummies:
@@ -1102,7 +1113,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role == Prayer.Role.PRAYING:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell)
+	var does: FKey.Does = FKey.press(player, cell, folk)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1110,6 +1121,9 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.STATION:
 		open_crafting(Crafting.station_aimed(current_world().data, player.sim_position, cell))  # R82 (craft-5): offline and in a session
+		return true
+	if does == FKey.Does.VILLAGER:
+		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1241,7 +1255,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell)
+	var does: FKey.Does = FKey.press(p, cell, folk)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1271,6 +1285,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 				else:
 					what = NamesKo.item(plant)
 			return PackedStringArray([f, "줍기 · " + what])
+		FKey.Does.VILLAGER:
+			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	if AltarMove.is_altar_cell(d, cell):
@@ -1565,10 +1581,68 @@ func players_on(map_id: int) -> Array[Player]:
 	return out
 
 
-## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged.
+## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged. R92: past its
+## end a new day begins for the villagers' requests (only here: a loaded or set clock is no day gone by).
 func step_day() -> void:
+	var was: int = day_clock.ticks
 	day_clock.step()
+	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
+		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 	_show_daylight()
+
+
+## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
+## surface opened or received (its data is new) gets them anew; in a session they only talk (VillagerTalk.Visit.requests off). They block nothing.
+func step_folk() -> void:
+	if world == null or world.data == null:
+		return
+	if world.data != _folk_data:
+		_folk_data = world.data
+		if folk != null:
+			folk.clear()
+		folk = null
+		visit = null
+		_plots_told.clear()
+		_plots_waited = 0
+		if Village.kind_of(world.data) == Village.Kind.OAK:
+			var l: Village.Layout = Village.layout_of(world.data)
+			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data)
+			folk = VillagerFolk.new()
+			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
+	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # hidden, or the host's hour is not here yet (_show_daylight)
+	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
+	folk.altar_at(world.data.altar_rect)
+	folk.step(day_clock.ticks, world.village.standing_plots(), player.sim_position if here else Vector2.INF)
+	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
+		_note_waiting_plots()
+
+
+## R92: a house the altar's tier brings that something keeps from rising is told of once (Village.WAIT_NOTE_TRIES looks after it was due), on every
+## machine of a session, from the cells it has.
+func _note_waiting_plots() -> void:
+	var due: Array[StringName] = Village.waiting_plots(world.data, WorldProgress.tier_of(world.data))
+	if due.all(func(id: StringName) -> bool: return _plots_told.has(id)):
+		_plots_waited = 0
+		return
+	_plots_waited += 1
+	if _plots_waited > Village.WAIT_NOTE_TRIES and hud != null:
+		_plots_told.append_array(due)
+		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
+
+
+## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
+func talk_to(id: StringName) -> void:
+	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase())
+	folk.say(id, r.text)
+	if hud != null:
+		hud.clear_refusal()
+	if r.gave == null:
+		return
+	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d" % [id, r.gave.item, r.gave.count, r.gave.reward])
+	if hud != null:
+		hud.bag_paid = true
+		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
 
 
 ## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
@@ -1626,6 +1700,25 @@ func setup_spread(fast: bool = false) -> void:
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
 	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, fast)
 	print("EVENSONG_SPREAD start %s" % spread.describe())
+
+
+## R92 (offline): the oak village gains what the altar's tier brings and nobody stands in the way of (WorldRules.raise_village), on either map: when
+## the world opens (`opening`: as if it had always stood), when the altar goes up and every Village.RAISE_RETRY_TICKS while something waits.
+func raise_village(opening: bool = false) -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w == null or w.data == null or not Village.waiting(w.data, WorldProgress.tier_of(w.data)):
+		return
+	var bodies: Array[Vector2] = heretics_on(Config.MAP_SURFACE)
+	bodies.append_array(creatures_on(Config.MAP_SURFACE))
+	var predicted: Array[Vector2] = []
+	for q: Player in players_on(Config.MAP_SURFACE):
+		if q != player:
+			predicted.append(q.sim_position)
+	var line: String = WorldRules.raise_village(w, bodies, bodies_on(Config.MAP_SURFACE), predicted, w.apply_edit)
+	if opening:
+		w.village.settle()
+	if not line.is_empty():
+		print("EVENSONG_VILLAGE " + line)
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
@@ -2385,7 +2478,8 @@ func _update_next_step() -> void:
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies)
+			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
+				Village.kind_of(player.data) == Village.Kind.OAK)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -2401,19 +2495,20 @@ func _update_next_step() -> void:
 ## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
 ## the station kinds the local player has stood at (one there counts as made).
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
-## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics).
+## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
+## open ground of its own (its stones still lie outside).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
-		miner: bool = false, relic_lies: bool = false) -> PackedStringArray:
+		miner: bool = false, relic_lies: bool = false, wide: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
-				return PackedStringArray(["", NamesKo.next_place(what, village)])
+				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
 		return tier1_step(inv, progress, met, miner, relic_lies)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
@@ -2423,7 +2518,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s != null and Gear.base(s.id) == Forest.AXE:
-			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
+			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village and not wide else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
 	var axe: Crafting.Ingredient = hand_input(Forest.AXE)
 	var stones: int = count_any(inv, axe)
 	if stones >= axe.count:
@@ -3389,6 +3484,7 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d cleansed=%d (recipe=%s)" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier],
 		lit_out, o.cleansed.size(), r.id])
 	world.show_altar_raise()
+	raise_village()  # R92
 
 
 ## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
@@ -3775,11 +3871,11 @@ func _f_press() -> void:
 	_f_ticks = 0
 
 
-## Quality 12-11: F aimed at the merchant or a chest with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
+## Quality 12-11: F aimed at the merchant or a chest (R92: or at a villager) with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST or does == FKey.Does.STATION) and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).
@@ -4368,7 +4464,7 @@ func _show_altar_ghost(p: Player) -> void:
 		return
 	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back). R84 (사람이 정함):
 	# in a world without the village, where it was lifted from (GameWorld.last_altar_rect; the host's edits keep it on a client too).
-	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else w.last_altar_rect
+	ghost.home = Village.altar_home(w.data) if Village.present(w.data) else w.last_altar_rect
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, p.aim_cell)
 	# M7c: worked out again only when the footprint, the world, a body's or a heretic's tile change, and every
 	# GHOST_RECHECK_TICKS (like the build ghost): M7b's seal check (Building.reaches from the nine new spawn slots) takes

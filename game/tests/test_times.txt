@@ -102,6 +102,7 @@ test_storage.gd 586
 test_text.gd 643
 test_trees.gd 1183
 test_village.gd 1867
+test_villagers.gd 2679
 test_workbench.gd 970
 test_world.gd 3735
 test_world_items.gd 1280

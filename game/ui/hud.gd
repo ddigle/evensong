@@ -654,6 +654,10 @@ static func note_plate(at: Vector2i, text: String, left: bool) -> Rect2i:
 	return Rect2i(x, at.y - 1, w + 2 * NOTE_PAD, UiText.LINE + 1)
 
 
+## R92: the bag's next change is a villager's payment (Main.talk_to): it sounds like coins, as at the merchant.
+var bag_paid: bool = false
+
+
 ## 2-1a (Sfx): a panel opening or closing (2-3: the chest's lid is its own); what the bag's change sounds like where it changed (Sfx.bag_event:
 ## a pick up, a craft at its station, into or out of the chest, coins at the merchant); 2-3: armour put on or taken off. Playtest 12-11: the
 ## same counts tell _watch_relics a relic came (one walk over the bag a look).
@@ -682,8 +686,9 @@ func _sounds() -> void:
 		if worn != _snd_worn and (Element.plain(worn) != Element.plain(_snd_worn) or Sfx.gained(_snd_items, items)):
 			Sfx.ui(&"equip")
 		elif items != _snd_items:
-			var place: StringName = Sfx.AT_SHOP if shop.is_open() else (Sfx.AT_CHEST if chest.is_open() else &"")
+			var place: StringName = Sfx.AT_SHOP if shop.is_open() or bag_paid else (Sfx.AT_CHEST if chest.is_open() else &"")
 			Sfx.ui(Sfx.bag_event(_snd_items, items, crafting.station.kind if crafting.is_open() else place))
+	bag_paid = false
 	_snd_bag = inventory
 	_snd_had = _snd_had or not items.is_empty() or not worn.is_empty()
 	_snd_worn = worn

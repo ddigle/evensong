@@ -1292,6 +1292,10 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("downed")
 
 
+## R93: a step back to where the last one began that gains less than this (px) is none. PROVISIONAL (a slowed step gains several times that).
+const HOLD_GAIN_PX: float = 0.05
+
+
 ## One step toward `to` (8 ways, Config.HERETIC_SPEED, walking's collision). Never into the light
 ## (unless Config.HERETIC_ENTERS_LIGHT): the step is cut to one axis, or not taken. Returns whether it moved.
 func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
@@ -1316,9 +1320,13 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 			next = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)
 		if next == h.pos:
 			continue
+		# R93: a slanted wall slid it aside and now it would step back: it stands before it (else it trembles there for good)
+		if not data.fine.is_empty() and next.distance_to(h.step_from) < h.pos.distance_to(h.step_from) and next.distance_to(to) > h.pos.distance_to(to) - HOLD_GAIN_PX:
+			continue
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
 			shut = by
 			continue
+		h.step_from = h.pos
 		h.pos = next
 		h.walking = true
 		h.facing = Movement.facing_for(t, h.facing)
@@ -1599,7 +1607,7 @@ func _step_flask(f: Flask, players: Array[Player]) -> void:
 		var from: Vector2 = f.pos
 		var blocked: bool = false
 		for c: Vector2i in Combat.cells_on_line(from, to):
-			if Combat.blocks_line(data, c):
+			if Combat.stops(data, c, from, to):
 				blocked = true
 				break
 		if blocked:
@@ -1839,7 +1847,7 @@ func _off_wall(p: Player, aim: int, reach: float) -> int:
 	var from: Vector2 = Combat.body_point(p.sim_position)
 	var dir: Vector2 = Combat.aim_vector(aim)
 	var wall: int = 0
-	while wall <= ceili(reach) and not Combat.blocks_line(data, Aim.cell_of(from + dir * wall)):
+	while wall <= ceili(reach) and not Combat.stops(data, Aim.cell_of(from + dir * wall), from + dir * wall, from + dir * wall):
 		wall += 1
 	var c: Vector2i = Aim.cell_of(from + dir * wall)
 	if wall > ceili(reach) or shrine_rect().has_point(c) or _spreading() and spread.shrine_at(c) >= 0 or boss != null and boss.pillar_at(c) >= 0:
@@ -2467,7 +2475,7 @@ func _step_shot(s: Shot, players: Array[Player]) -> Array[EditLog.WorldEdit]:
 			elif boss != null and boss.pillar_at(cc) >= 0:
 				why = "pillar"  # M12a: a shot is never the miner's blow: the refused mark
 				pillar = boss.pillar_at(cc)
-			elif Combat.blocks_line(data, cc):
+			elif Combat.stops(data, cc, from, s.pos):
 				why = "wall"
 			if not why.is_empty():
 				if cc != c:
@@ -3614,7 +3622,7 @@ func _step_bolt(b: BossFight.Bolt, players: Array[Player]) -> void:
 		if c != Aim.cell_of(from):
 			cells = Combat.cells_on_line(from, b.pos)
 		for cc: Vector2i in cells:
-			if Combat.blocks_line(data, cc):
+			if Combat.stops(data, cc, from, b.pos):
 				if cc != c:
 					b.pos = from
 				_stop_bolt(b, "wall")
@@ -3657,7 +3665,7 @@ func _step_bomb(f: Flask) -> void:
 	for to: Vector2 in flask_points(f.pos, f.target):
 		var from: Vector2 = f.pos
 		for c: Vector2i in Combat.cells_on_line(from, to):
-			if Combat.blocks_line(data, c):
+			if Combat.stops(data, c, from, to):
 				f.stopped_by = "wall"
 				_burst_bomb(f, from)
 				return

@@ -733,7 +733,8 @@ func _check_view() -> void:
 	await await_frames(1)
 	var data: WorldData = w.data
 	var farm: Farm = Farm.new(data)
-	check(w.fields != null and w.fields.get_index() == w.ground.get_index() + 1, "the fields draw right above the ground")
+	check(w.fields != null and w.fields.get_index() == w.village_floor.get_index() + 1 and w.village_floor.get_index() == w.ground.get_index() + 1,
+		"the fields draw right above the ground and the village's painted floor")
 	var grass: Array[Vector2i] = lit_grass(data)
 	var soil: Array[Vector2i] = soil_cells(data)
 	# Till three tiles in a row (soil next to soil), water, plant, grow through the world's edits.

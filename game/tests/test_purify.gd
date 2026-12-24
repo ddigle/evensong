@@ -378,7 +378,7 @@ func _check_channel_sim() -> void:
 ## spread, channels, holy water, a tree felled or grown, a station put down, the altar lifted and put back, its tier raised), after each sync,
 ## the list is the one the full rebuild gives (an arena that always builds it again, as before).
 func _check_spawn_tiles_in_place() -> void:
-	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, true)
+	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT)
 	apply(data, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(data, data.ash_centres)))
 	data.progress = WorldProgress.new()
 	var sp: CorruptionSpread = CorruptionSpread.new()

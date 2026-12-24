@@ -56,23 +56,23 @@ func _check_lantern_cost() -> void:
 
 
 func _check_start_field() -> void:
-	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, true)
+	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT)
 	if not check(Village.present(d), "setup: a village world"):
 		return
-	var soil: Vector2i = Village.origin_for(d.size) + Village.layout().soil[0]
+	var soil: Vector2i = Village.origin_of(d) + Village.layout(Village.Kind.FRONT).soil[0]
 	check(Village.start_soil(d, soil) and not Village.start_soil(d, soil + Vector2i(0, -40)), "the garden's start soil, nothing else")
 	check_eq(Farming.withers_at(d, soil), "", "with the altar home: it grows")
 	d.altar_rect = Rect2i(4, 4, Config.ALTAR_FOOTPRINT.x, Config.ALTAR_FOOTPRINT.y)  # the altar far away
 	check(not Farming.in_light(d, soil), "setup: the garden outside the light")
 	check_eq(Farming.withers_at(d, soil), "", "R82 (p2-base-3): the start garden still grows outside the light")
-	var grass: Vector2i = Village.origin_for(d.size) + Vector2i(-6, 4)
+	var grass: Vector2i = Village.origin_of(d) + Vector2i(-6, 4)
 	check(not Village.start_soil(d, grass) and Farming.withers_at(d, grass) == Farming.WHY_DARK, "other ground there: dark as before")
 
 
 func _check_gate_stones() -> void:
 	var found: int = 0
 	for s: int in [1, 2, 3, 7, 42]:
-		var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, true)
+		var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, Village.Kind.FRONT)
 		var gate: Vector2i = Village.south_gate(d)
 		if not check(gate.x >= 0, "seed %d: the gate" % s):
 			continue

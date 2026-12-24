@@ -389,6 +389,7 @@ func on_opened() -> void:
 	_setup_test_creatures()  # M11c
 	_setup_farms()
 	_setup_forests()  # M7c
+	raise_village(false)  # R92: before the merchant looks for his tile
 	_setup_shop()  # M8b: after the test pieces (the merchant's tile keeps off them)
 	_setup_prayer()  # M10b
 	_apply_loaded_rest()  # M13b: the saved world's shop clock, prayers made, deaths (its arenas, herd, boss, fields, stumps: in the setups)
@@ -1561,6 +1562,8 @@ func tick(action: NetBot.Action, now: int) -> void:
 	_step_forests()  # M7c: then the stumps grow back (offline Main: farms, forests)
 	_step_dusts()  # R89
 	_step_shop()  # M8b: then the shop's clock (offline Main: forests, shop)
+	if s.tick % Village.RAISE_RETRY_TICKS == 0 and not s.bots.finishing:
+		raise_village(true)  # R92
 	_trim_logs()
 	# A request's change, or any client frame handled (its acknowledgement goes out): not quiet.
 	if _changed or _frames > 0:
@@ -2122,6 +2125,22 @@ func _step_spread() -> void:
 	s.log_event("spread", "crept n=%d at=%s index=%d corrupted=%d world=%s" % [spread.newest.size(), "/".join(at),
 		s.log_for(Config.MAP_SURFACE).size() - 1, Purify.corrupted_count(w.data), s.edit_hash_text(w.data)])  # perf [14]: the hash with --net-out only
 	s.spread_crept.emit(spread.newest)
+
+
+## R92: the oak village gains what the altar's tier brings and nobody stands in the way of (offline Main.raise_village's rule and times). `logged`: as
+## the surface's edits to its players, one log line for all; else straight into the world (the start: nobody has joined yet).
+func raise_village(logged: bool) -> void:
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w == null or w.data == null or not Village.waiting(w.data, WorldProgress.tier_of(w.data)):
+		return
+	var bodies: Array[Vector2] = heretic_feet(Config.MAP_SURFACE)
+	bodies.append_array(creature_feet(Config.MAP_SURFACE))
+	var put: Callable = apply_world_edit.bind(Config.MAP_SURFACE, true) if logged else w.apply_edit
+	var line: String = WorldRules.raise_village(w, bodies, bodies_on(Config.MAP_SURFACE), clients_feet_on(Config.MAP_SURFACE), put)
+	if not logged:
+		w.village.settle()
+	if not line.is_empty():
+		s.log_event("village", "%s index=%d world=%s" % [line, s.log_for(Config.MAP_SURFACE).size(), s.edit_hash_text(w.data)])
 
 
 # --- farming, purification, the altar (M5c) ----------------------------------------------------------------
@@ -3554,6 +3573,7 @@ func _altar_raised(m: NetMember, r: Crafting.Recipe, o: Crafting.Outcome) -> voi
 		s.log_event("cleanse", "slot=%d tiles=%d edits=%d index=%d corrupted_left=%d world=%s" % [m.slot, o.cleansed.size(), o.edits.size(),
 			s.log_for(Config.MAP_SURFACE).size(), Purify.corrupted_count(s.world.data), s.world.data.content_hash().left(12)])
 	s.world.show_altar_raise()
+	raise_village(true)  # R92
 	var lit: int = 0
 	var spawn_tiles: int = -1
 	var sa: Arena = arenas.get(Config.MAP_SURFACE, null)

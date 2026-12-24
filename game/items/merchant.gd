@@ -84,6 +84,8 @@ static func spot_refusal(data: WorldData, c: Vector2i, bodies: Array[Vector2] = 
 	if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) or Walls.blocks(data, c) \
 			or Walls.is_wall(data, c) or Walls.is_face(data, c) or Walls.kind_at(data, c) != Walls.KIND_NONE:
 		return WHY_NOT_OPEN
+	if Village.plot_at(data, c) != null:
+		return WHY_NOT_OPEN  # R92: he only moves with the altar, so on a plot of the oak village he would keep its house from ever standing
 	if data.terrain_at(c) != Terrain.GRASS or data.get_value(WorldData.Layer.CORRUPTION, c) != 0:
 		return WHY_NOT_GRASS
 	if data.get_value(WorldData.Layer.VEGETATION, c) != 0:
@@ -113,9 +115,11 @@ static func spot_refusal(data: WorldData, c: Vector2i, bodies: Array[Vector2] = 
 
 ## M8 review: whether someone can stand next to tile `c` (the merchant's): one of the four tiles beside it walks
 ## Config.BUILD_SEAL_REACH_TILES away (Building.reaches, the seal rule's walk: 4 ways, doors open; `c` itself blocks while
-## Config.MERCHANT_BLOCKS).
-static func reachable(data: WorldData, c: Vector2i) -> bool:
+## Config.MERCHANT_BLOCKS). R92: `with`: tiles that would block too (a plot of the oak village about to stand).
+static func reachable(data: WorldData, c: Vector2i, with: Array[Vector2i] = []) -> bool:
 	var extra: Dictionary[Vector2i, bool] = {}
+	for t: Vector2i in with:
+		extra[t] = true
 	if Config.MERCHANT_BLOCKS:
 		extra[c] = true
 	for d: Vector2i in DungeonGen.STEPS:
@@ -125,7 +129,7 @@ static func reachable(data: WorldData, c: Vector2i) -> bool:
 
 
 ## How far a tree's crown hides someone behind it (rows up from the trunk's, columns to either side; the new set's, the larger).
-## PROVISIONAL (not in docs; measured on FixtureView.FABLE_TREE).
+## PROVISIONAL (not in docs; measured on the new set's trees).
 const CROWN_ROWS: int = 5
 const CROWN_SIDE: int = 3
 

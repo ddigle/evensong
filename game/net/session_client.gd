@@ -326,7 +326,7 @@ func on_welcome(payload: PackedByteArray) -> void:
 	s.edit_log.base = w.edit_position
 	# Diagnostic only: would this machine's generator have made the host's seed world? (The seed
 	# comes with the snapshot.)
-	var made: WorldData = SurfaceGen.generate(data.world_seed, data.size, Village.present(data))
+	var made: WorldData = SurfaceGen.generate(data.world_seed, data.size, Village.kind_of(data))
 	s.generator_hash = made.content_hash()
 	_ash_centres = made.ash_centres  # 2-4a
 	data.ash_centres = _ash_centres

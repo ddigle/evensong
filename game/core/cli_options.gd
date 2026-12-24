@@ -16,6 +16,7 @@ extends RefCounted
 ##   --overlay                    start with the debug overlay on (F3 toggles it)
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --fable-art                  2-2b: draw the front-village picture set (core/art_style.gd; the start menu has the same setting)
+##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
 ##   --transport=<enet|steam>     session transport (default enet; steam is a placeholder in M1)
 ##   --bot=<script>               scripted input for the local player (net/net_bot.gd)
@@ -50,7 +51,7 @@ extends RefCounted
 ##                                the mouse, and always aims
 ##   --test-action=<action>[:<frame>]   the local player shows this body action frozen at a frame
 ##                                (frame 1-based, default the middle one)
-##   --test-action-lineup[=<frame>]     instead of the dummies, the local class doing every body
+##   --test-action-lineup[=<frame>]     the local class doing every body
 ##                                action (rows facing south and east) frozen at a frame (default middle)
 ## M3a (offline):
 ##   --start-map=<surface|dungeon|dungeon2>  start on that map (a dungeon: at its arrival point; 2-3: dungeon2, the second one; offline)
@@ -192,6 +193,7 @@ var scale: int = 0
 var overlay: bool = false
 var no_evening: bool = false
 var fable_art: bool = false
+var dummies: bool = false
 var sfx_tour: bool = false
 var keep_running: bool = false
 var transport: String = Transports.DEFAULT_KIND
@@ -405,6 +407,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.no_evening = true
 			"fable-art":
 				o.fable_art = true
+			"dummies":
+				o.dummies = true
 			"sfx-tour":
 				o.sfx_tour = true
 			"keep-running":

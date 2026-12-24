@@ -39,8 +39,13 @@ const MAX_ATTEMPTS: int = 200
 ## (not in docs; so the village's edge meets plain grass).
 const VILLAGE_ASH_MARGIN: int = 3
 const VILLAGE_TREE_MARGIN: int = 3
+## R92: the first dungeon's entrance keeps this many cells off the oak village (off the front one: 1, as its worlds were made). Its footprint fills
+## the entrance's usual place, so the entrance goes to its edge: with room round it for its corruption past VILLAGE_ASH_MARGIN and away from the south
+## gate. No tree stands in front of it there (the second entrance's ENTRANCE2_CROWN_* rule) and no rare zone round it (RareZone.site_ok).
+## PROVISIONAL (not in docs).
+const OAK_ENTRANCE_MARGIN: int = 6
 ## The second entrance keeps trees (and stumps: they grow back) off the rows below it and the columns beside those, so no crown hides it or
-## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side: FixtureView.FABLE_TREE).
+## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side).
 const ENTRANCE2_CROWN_FRONT_TILES: int = 6
 const ENTRANCE2_CROWN_SIDE_TILES: int = 4
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants, as
@@ -61,16 +66,16 @@ const GATHER_EDGE: int = Config.GATHER_EDGE_TILES
 static var test_perturb: bool = false
 
 
-## 2-2c (● R68): `village` stamps the start village (world/village.gd) in place of steps 1 and 2, the altar on its plaza at the same
-## spot and the start soil in its garden; steps 3-6 then keep off it (Village.near). Without it the world is as before (GOLDEN_HASH).
+## 2-2c (● R68): `village` (Village.Kind, R92) stamps that start village (world/village.gd) in place of steps 1 and 2, the altar on its plaza at
+## the same spot, the start soil in its garden and the oak village's own trees; steps 3-6 then keep off it (Village.near). Without it the world is as before (GOLDEN_HASH).
 ## `zones_anywhere` (ash_zones_of only): step 3 as it was before a zone's middle kept off the village.
-static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: bool = false, zones_anywhere: bool = false) -> WorldData:
+static func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE, village: int = Village.Kind.NONE, zones_anywhere: bool = false) -> WorldData:
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = world_seed
-	if village and Village.fits(size):
-		Village.stamp(data)
+	if village != Village.Kind.NONE and Village.fits(size, village):
+		Village.stamp(data, village)
 	else:
 		_place_altar(data)
 		_place_soil(data, rng)
@@ -275,12 +280,13 @@ static func entrance_spot_ok(data: WorldData, rect: Rect2i) -> bool:
 	if not Rect2i(Vector2i(GATHER_EDGE, GATHER_EDGE), data.size - Vector2i(2 * GATHER_EDGE, 2 * GATHER_EDGE)).encloses(area):
 		return false
 	var min_px: float = Config.safe_radius_px() + Config.TILE
+	var off: int = OAK_ENTRANCE_MARGIN if Village.kind_of(data) == Village.Kind.OAK else 1
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):
 			var c: Vector2i = Vector2i(x, y)
 			if data.get_value(WorldData.Layer.VEGETATION, c) != 0 or data.get_value(WorldData.Layer.PLACEABLE, c) != 0:
 				return false
-			if Village.near(data, c, 1):
+			if Village.near(data, c, off):
 				return false
 			if data.terrain_at(c) == Terrain.SOIL:
 				return false
@@ -435,6 +441,9 @@ static func tree_spot_ok(data: WorldData, c: Vector2i) -> bool:
 	var way: Rect2i = entrance_rect(data)
 	if way.has_area() and way.grow(Config.TREE_ENTRANCE_CLEARANCE_TILES).has_point(c):
 		return false
+	if way.has_area() and Village.kind_of(data) == Village.Kind.OAK and Rect2i(way.position.x - ENTRANCE2_CROWN_SIDE_TILES, way.end.y,
+			way.size.x + 2 * ENTRANCE2_CROWN_SIDE_TILES, ENTRANCE2_CROWN_FRONT_TILES).has_point(c):
+		return false  # R92: older worlds' trees stay where they were made
 	var gap: int = Config.TREE_SPACING_TILES
 	for y3: int in range(c.y - gap, c.y + gap + 1):
 		for x3: int in range(c.x - gap, c.x + gap + 1):
@@ -490,7 +499,7 @@ static func ash_zones_of(data: WorldData) -> Array[Vector3i]:
 ## may match the other rule's ash as well (5 of the 109 such worlds of seeds 1-1200, after 600 spread ticks) and gets that rule's middles:
 ## harmless, for a world that spread has its shrines, and each feeds the same zone by either (the file keeps it too: WorldSave.apply_spread).
 static func _zones_again(data: WorldData) -> Array[Vector3i]:
-	var village: bool = Village.present(data)
+	var village: int = Village.kind_of(data)
 	var before: WorldData = generate(data.world_seed, data.size, village, true)
 	for z: Vector3i in before.ash_centres:
 		if Village.near(data, Vector2i(z.x, z.y), VILLAGE_ASH_MARGIN):

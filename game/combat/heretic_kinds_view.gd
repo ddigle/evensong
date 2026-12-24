@@ -475,15 +475,17 @@ static func _hot(h: HereticSim) -> bool:
 	return h.telegraph() - h.state_ticks <= AIM_HOT_TICKS
 
 
-## How far (px, at most `length`) from `from` along `dir` a bolt (`walk` false: the first tile that stops a shot, Combat.blocks_line, or the
-## light when heretics stay out of it) or a charging body (`walk`: the first tile that blocks walking) gets, in REACH_STEP_PX steps. View only.
+## How far (px, at most `length`) from `from` along `dir` a bolt (`walk` false: the first thing that stops a shot, Combat.stops, or the
+## light when heretics stay out of it) or a charging body (`walk`: the first place it cannot stand) gets, in REACH_STEP_PX steps. View only.
 static func reach(a: Arena, from: Vector2, dir: Vector2, length: float, walk: bool) -> float:
 	var d: float = 0.0
 	while d < length:
 		var next: float = minf(d + REACH_STEP_PX, length)
 		var at: Vector2 = from + dir * next
 		var c: Vector2i = Aim.cell_of(at)
-		if (not a.data.in_bounds(c) or Movement.is_blocked(a.data, c)) if walk else Combat.blocks_line(a.data, c):
+		# the free part of a half-filled cell (R93) stops neither
+		if (not a.data.in_bounds(c) or Movement.is_blocked(a.data, c) and not Movement.can_stand(a.data, at)) if walk \
+				else Combat.stops(a.data, c, from + dir * d, at):
 			break
 		if not walk and not Config.HERETIC_ENTERS_LIGHT and a.in_light(at):
 			break

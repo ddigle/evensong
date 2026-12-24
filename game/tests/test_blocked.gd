@@ -207,7 +207,7 @@ func _check_side_by_side() -> void:
 		var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 		rng.seed = hash([s, 0xB10C])
 		var plain: WorldData = SurfaceGen.generate(s)
-		var village: WorldData = NewWorlds.new_world(s, true)
+		var village: WorldData = NewWorlds.new_world(s, Village.Kind.FRONT)
 		var d1: WorldData = DungeonGen.generate(s)
 		var d2: WorldData = DungeonGen.generate2(s)
 		for pair: Array in [["surface", plain], ["village", village], ["dungeon1", d1], ["dungeon2", d2]]:
@@ -539,7 +539,7 @@ static func _put_ints(ctx: HashingContext, ints: Array[int]) -> void:
 
 ## The herd on the start village's surface: players walk through it (it bolts), walls go up in its way, one is poisoned, one stunned.
 func _herd_digest(s: int) -> String:
-	var d: WorldData = NewWorlds.new_world(s, true)
+	var d: WorldData = NewWorlds.new_world(s, Village.Kind.FRONT)
 	var herd: Creatures = Creatures.new()
 	herd.setup(d, s)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -606,7 +606,7 @@ func _fight_digest(map: int, s: int) -> String:
 	var d: WorldData
 	match map:
 		Config.MAP_SURFACE:
-			d = NewWorlds.new_world(s, true)
+			d = NewWorlds.new_world(s, Village.Kind.FRONT)
 		Config.MAP_DUNGEON:
 			d = DungeonGen.generate(s)
 		_:

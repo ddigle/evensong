@@ -114,7 +114,7 @@ func _check_placement() -> void:
 	# loop 12-23: with a start village its free grass takes one too, and no refusal sends the chest away from where it may go: on a path or a
 	# house it says the grass in the village, outside both it says where the chest goes (they used to say "out of the village" and "only in
 	# the light" in turn).
-	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
+	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.FRONT)
 	var ground: Rect2i = Village.rect(home)
 	var taken: int = 0
 	var said: Dictionary[String, int] = {}

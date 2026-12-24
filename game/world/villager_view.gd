@@ -1,0 +1,97 @@
+class_name VillagerView
+extends Node2D
+## R92: how one villager of the oak village looks: its own sheets (art/fable/folk/<id>_f01_idle.png, _walk.png: assets/concept/03-pixel/oak-folk
+## src/build.py --copy, drawn on the fable body's puppet), 32 px cells, rows south / east / north, west = the east row mirrored (● R19). The
+## node stands at the feet, so the y-sort sorts it like a character; the actors' light layer, like the players. Over it its name while this
+## machine's player is near (HeadName, as the other players') and a speech bubble (say; world/speech_bubble.gd). Only a picture: where it is,
+## which way it looks and whether it walks come from Villagers (show_spot), and nothing in the world knows it.
+
+const DIR: String = "res://art/fable/folk/%s_f01_%s.png"
+const IDLE_FRAMES: int = 4
+const WALK_FRAMES: int = 6
+## IMPL: the row over the tallest head (the farmer's hat, a step up), from the feet: the bubble's point stands there, the name ends there.
+const TOP_Y: int = -27
+
+var id: StringName = &""
+## Runs the pictures in _process (tests set it off and set `frame`).
+var animate: bool = true
+var walking: bool = false
+var facing: int = RigData.Dir.SOUTH
+var frame: int = 0
+var rig: Node2D
+var body: Sprite2D
+var tag: HeadName
+var bubble: SpeechBubble
+var _time: float = 0.0
+var _idle: Texture2D
+var _walk: Texture2D
+
+
+func _init(p_id: StringName = &"farmer") -> void:
+	id = p_id
+	name = StringName("Villager_%s" % id)
+	light_mask = Config.LIGHT_LAYER_ACTORS
+	_idle = load(DIR % [id, "idle"])
+	_walk = load(DIR % [id, "walk"])
+	rig = Node2D.new()
+	rig.name = &"Rig"
+	add_child(rig)
+	body = Sprite2D.new()
+	body.name = &"Body"
+	body.centered = false
+	body.vframes = RigData.ROWS
+	body.position = Vector2(-RigData.FRAME_ORIGIN)
+	body.light_mask = Config.LIGHT_LAYER_ACTORS
+	rig.add_child(body)
+	tag = HeadName.new()
+	tag.position.y = TOP_Y - UiText.LINE - HeadName.TOP_Y
+	add_child(tag)
+	bubble = SpeechBubble.new()
+	bubble.position.y = TOP_Y
+	add_child(bubble)
+	visible = false
+	_draw_frame()
+
+
+func _process(delta: float) -> void:
+	if not animate or not visible:
+		return
+	_time += delta
+	var each: float = Config.VILLAGER_WALK_FRAME_TIME if walking else Config.IDLE_FRAME_TIME
+	while _time >= each:
+		_time -= each
+		frame += 1
+	_draw_frame()
+
+
+## Shows `s` with the village's cell (0, 0) at `origin` (world px); `near`: this machine's player is near enough to read the name.
+func show_spot(s: Villagers.Spot, origin: Vector2, near: bool = false) -> void:
+	visible = s.outdoors and s.shown > 0.0
+	modulate.a = s.shown
+	position = (origin + s.pos).round()
+	if s.walking != walking:
+		walking = s.walking
+		frame = 0
+		_time = 0.0
+	facing = s.facing
+	tag.show_name(NamesKo.villager(id), near and not bubble.talking())
+	if not visible:
+		bubble.hush()
+	_draw_frame()
+
+
+## It says `text` over its head (another line replaces the one still up).
+func say(text: String) -> void:
+	bubble.say(text)
+	tag.visible = false
+
+
+func _draw_frame() -> void:
+	var n: int = WALK_FRAMES if walking else IDLE_FRAMES
+	body.texture = _walk if walking else _idle
+	if body.hframes != n:
+		body.frame = 0
+		body.hframes = n
+	frame = posmod(frame, n)
+	body.frame = RigData.sheet_row(facing) * n + frame
+	rig.scale.x = -1.0 if RigData.is_mirrored(facing) else 1.0
