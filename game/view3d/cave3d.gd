@@ -154,6 +154,8 @@ func _rock(c: Vector2i) -> void:
 	if faced(data, c):
 		_a.quad([_at(x0, y1, up), _at(x1, y1, up), _at(x1, y1, 0.0), _at(x0, y1, 0.0)], Vector3.BACK,
 			[Vector2(x0, y1 - RISE), Vector2(x1, y1 - RISE), Vector2(x1, y1), Vector2(x0, y1)])
+	elif Walls.is_built(data, c + Vector2i(0, 1)):  # a built wall, not as high, stands before it
+		_side([_at(x0, y1, up), _at(x1, y1, up), _at(x1, y1, 0.0), _at(x0, y1, 0.0)], Vector3.BACK, 1.0)
 	if not rock(data, c + Vector2i(0, -1)):  # its back: nobody sees it, but it keeps the light from coming through
 		_side([_at(x1, y0, up), _at(x0, y0, up), _at(x0, y0, 0.0), _at(x1, y0, 0.0)], Vector3.FORWARD, 1.0)
 	for east: bool in [false, true]:

@@ -16,7 +16,7 @@ extends RefCounted
 ##   --overlay                    start with the debug overlay on (F3 toggles it)
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --fable-art                  2-2b: draw the front-village picture set (core/art_style.gd; the start menu has the same setting)
-##   --hd2d                       R96: draw the surface in 3D (view3d/view3d.gd; the new picture set with it; F10 goes to the flat game and back)
+##   --hd2d                       R96: draw the world in 3D (view3d/view3d.gd; the new picture set with it; F10 goes to the flat game and back)
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
 ##   --transport=<enet|steam>     session transport (default enet; steam is a placeholder in M1)

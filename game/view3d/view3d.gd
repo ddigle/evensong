@@ -20,6 +20,8 @@ const ZONE_GAIN: float = 0.62
 const POND_AT: Vector2 = Vector2(740.8, 502.4)
 const POND_SIZE: Vector2 = Vector2(13.0, 13.5)
 const EDGE_WOOD: int = 260
+## The render layer of whoever carries a light.
+const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -35,7 +37,7 @@ static var live: View3D = null
 static var _floor_key: Array = []
 static var _floor_kept: Array[ArrayMesh] = []
 
-static var _signs_of: Array[StringName] = [&"SkillGround"]  # draw nothing themselves, and their children are unshaded
+static var _signs_of: Array[StringName] = [&"AllyMark"]  # draws nothing itself, and its child is unshaded
 
 var main: Main
 var world: GameWorld
@@ -64,7 +66,7 @@ var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoot
 var _hour: float = -1.0
 var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed first
 var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
-var _flash: RID = RID()  # PurifyView's unshaded part hangs on it, among the signs
+var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
@@ -159,7 +161,7 @@ func _start() -> void:
 	var win: Window = get_window()
 	_was_scale = win.content_scale_mode
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS  # the 3D picture at the window's own size, the HUD as before
-	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE)
+	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	world.solids.set_process(false)
 	_off = Vector2.INF
@@ -184,11 +186,12 @@ func _stop() -> void:
 		if l != null:
 			l.range_item_cull_mask = _dimmed[id]
 	_dimmed.clear()
-	if _flash.is_valid():
-		if is_instance_valid(world) and is_instance_valid(world.purify_view):
-			RenderingServer.canvas_item_set_parent(world.purify_view.glow.get_canvas_item(), world.purify_view.get_canvas_item())
-		RenderingServer.free_rid(_flash)
-		_flash = RID()
+	for id: int in _hung:
+		var part: Node2D = instance_from_id(id) as Node2D
+		if part != null and part.get_parent() is CanvasItem:
+			RenderingServer.canvas_item_set_parent(part.get_canvas_item(), (part.get_parent() as CanvasItem).get_canvas_item())
+		RenderingServer.free_rid(_hung[id])
+	_hung.clear()
 	for id: int in _layers:
 		var item: CanvasItem = instance_from_id(id) as CanvasItem
 		if item != null:
@@ -199,7 +202,7 @@ func _stop() -> void:
 		world.solids.set_process(world.solids.is_visible_in_tree())
 	if is_inside_tree():
 		get_window().content_scale_mode = _was_scale
-		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE
+		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	_lamps.clear()
 	_smoke.clear()
@@ -224,14 +227,23 @@ func _sort_layers() -> void:
 		var layer: int = Flat3D.UNDER if c.get_index() < line else Flat3D.ABOVE
 		if c == world.entities or c == world.solids or c == world.lighting or c == world.leaves or c == world.village.flats:
 			layer = Flat3D.NOWHERE
+		elif c.name == &"SkillGround":  # its children are signs, but for the pools and burnt stones that lie in the light like the floor
+			layer = Flat3D.WORLD
+			for part: Node in c.get_children():
+				if part is CanvasItem:
+					_put(part as CanvasItem, Flat3D.UNDER if part.name.begins_with("HereticKindsGroundLit") else Flat3D.SIGNS)
 		elif layer == Flat3D.UNDER and (_signs_of.has(c.name) or _unshaded(c)):
 			layer = Flat3D.SIGNS
 		_put(c, layer)
-	if world.purify_view != null and not _flash.is_valid():
-		_flash = RenderingServer.canvas_item_create()
-		RenderingServer.canvas_item_set_parent(_flash, world.purify_view.get_canvas())
-		RenderingServer.canvas_item_set_visibility_layer(_flash, Flat3D.SIGNS)
-		RenderingServer.canvas_item_set_parent(world.purify_view.glow.get_canvas_item(), _flash)
+	if world.purify_view != null:
+		_hang(world.purify_view.glow)
+	if world.dust_view != null:
+		_hang(world.dust_view.stars)
+	if Engine.get_process_frames() % 600 == 0:
+		for d: Dictionary in [_glints, _dimmed, _layers] as Array[Dictionary]:
+			for id: int in d.keys():
+				if not is_instance_id_valid(id):
+					d.erase(id)
 	if world.cave != null:
 		for g: Sprite2D in world.cave.glints:
 			if not _glints.has(g.get_instance_id()):
@@ -241,6 +253,18 @@ func _sort_layers() -> void:
 	for n: Node in main.get_children():
 		if n is Feel:
 			_put(n as Feel, Flat3D.ABOVE)
+
+
+## Among the signs, while what it is a part of stays where it is.
+func _hang(part: Node2D) -> void:
+	if part == null or _hung.has(part.get_instance_id()):
+		return
+	var on: RID = RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(on, part.get_canvas())
+	RenderingServer.canvas_item_set_visibility_layer(on, Flat3D.SIGNS)
+	RenderingServer.canvas_item_set_default_texture_filter(on, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+	RenderingServer.canvas_item_set_parent(part.get_canvas_item(), on)
+	_hung[part.get_instance_id()] = on
 
 
 static func _unshaded(c: CanvasItem) -> bool:
@@ -386,7 +410,7 @@ func _build_lights() -> void:
 	altar_lamp = _omni(14.0, Color(1.0, 0.82, 0.55))
 	altar_lamp.shadow_enabled = true
 	altar_lamp.shadow_blur = 1.4
-	altar_lamp.shadow_caster_mask = 1  # not the altar's own (Solids3D puts it on layer 2)
+	altar_lamp.shadow_caster_mask = 1 | CARRIER  # not the altar's own (Solids3D puts it on layer 2)
 	near_lamp = _omni(5.0, Color(1.0, 0.85, 0.66))
 	if cave != null:
 		sun.visible = false
@@ -578,12 +602,12 @@ func _light(_delta: float) -> void:
 			flat_lamp.range_item_cull_mask = 0
 		var holder: Node2D = carried[flat_lamp].node
 		if carried[flat_lamp].mesh != null:
-			carried[flat_lamp].mesh.layers = 2  # his own light throws no shadow of him
+			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
 		_lamp(flat_lamp, ground.at(holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
-		if cave != null:  # a wide one hangs high, or the floor would get it aslant and stay dark
+		if cave != null and l3.visible:  # a wide one hangs high, or the floor would get it aslant and stay dark
 			l3.position.y = maxf(l3.position.y, l3.omni_range * CAVE_WIDE)
 			l3.light_energy *= maxf(pow(l3.position.y, l3.omni_attenuation), 1.0)
 	for id: int in _lamps.keys():
