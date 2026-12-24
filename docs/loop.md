@@ -12,7 +12,7 @@
 | 입체 | `~/projects/evensong-look` | `docs/loop-look.md` |
 | 시프 | `~/projects/evensong-thief` | `docs/loop-thief.md` |
 
-- 마을(2-2d)은 사람이 보고 있는 세션이 만든다. 그 브랜치(`feat/oak-village`, `feat/solid-view`, `art/solid-village`)와 폴더는 읽기만 한다. 마을이 `main`에 들어가기 전에는 `world/village*.gd`, `world/fixture_view.gd`, `world/ground_view.gd`, `world/altar*.gd`, `actors/movement.gd`, `art/oak_village`를 고치지 않는다
+- 마을(2-2d)은 사람이 보고 있는 세션이 만든다. 첫 판은 `main`에 있다(PR #233). 폴더 `evensong-village`는 읽기만 한다. 마을을 고치는 일은 그 세션 몫이라, 갈래의 일에 꼭 필요한 만큼만 `world/village*.gd`, `world/fixture_view.gd`, `world/ground_view.gd`, `world/altar*.gd`, `actors/movement.gd`, `art/oak_village`를 고친다
 - 기록, 물을 것, 볼 것은 자기 갈래 파일에만 적는다. 이 문서와 다른 문서, 라운드 번호는 건드리지 않는다
 - 브랜치 이름은 `loop/<갈래>-<MMDD>-<번호>`(고침), `feat/<이름>`, `art/<이름>`
 - 전체 테스트와 내보내기는 기계에서 한 번에 하나만: `flock /tmp/evensong-full.lock`을 앞에 붙여 백그라운드로 돌린다
