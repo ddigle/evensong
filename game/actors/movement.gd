@@ -13,7 +13,18 @@ extends RefCounted
 ##   feet box flush as before). The step moves x first, then y, and stops flush against what it
 ##   hits, so a diagonal slides along a wall. Obstacles the box already overlaps before a move are
 ##   ignored, so nothing gets stuck inside.
+## - R93: a cell of the oak village that a turned house or a prop does not fill (WorldData.BLOCK_FINE) blocks by its 4x4 px sub-cells. Their
+##   edges are stairs, so a step that is stopped by one goes on along them (_slide): pressed against a slanted wall, or round a
+##   post, a character slides instead of hanging on a 4 px corner. Everything else keeps the rule above to the bit.
 ## - Facing is 4-way (facing_for).
+
+
+## R93: a sub-cell's side (px); how far to a side a slide looks for a way on (a wall turned 18 degrees or more has a stair within it) and its
+## share of the speed. PROVISIONAL (not in docs; by feel: along a wall at 45 degrees it is what is left of the speed).
+const FINE_PX: int = Config.TILE / WorldData.FINE
+const SLIDE_PX: int = 12
+const OPEN_PX: int = FINE_PX + 1
+const SLIDE_SHARE: float = 0.7
 
 
 static func velocity(input: Vector2i, speed: float = Config.WALK_SPEED) -> Vector2:
@@ -63,18 +74,35 @@ static func blocked_cells(data: WorldData, box: Rect2) -> Array[Vector2i]:
 	return out
 
 
-## Perf [7]: whether any cell x0..x1, y0..y1 is blocked (is_blocked; blocked_cells is not empty). Builds nothing: one byte per cell from
+## Perf [7]: whether any cell x0..x1, y0..y1 is blocked (is_blocked; blocked_cells is not empty; R93: a fine one where `box` lies). Builds nothing: one byte per cell from
 ## WorldData.blocked_grid, the pillars live.
-static func _blocked_in(data: WorldData, x0: int, x1: int, y0: int, y1: int) -> bool:
+static func _blocked_in(data: WorldData, x0: int, x1: int, y0: int, y1: int, box: Rect2) -> bool:
 	var grid: PackedByteArray = data.blocked_grid()
 	var w: int = data.size.x
 	var h: int = data.size.y
 	var pillars: bool = not data.blockers.is_empty()
 	for cy: int in range(y0, y1 + 1):
 		for cx: int in range(x0, x1 + 1):
-			if cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_WALK) != 0:
-				return true
+			if cx >= 0 and cy >= 0 and cx < w and cy < h:
+				var bits: int = grid[cy * w + cx]
+				if (bits & WorldData.BLOCK_FINE) != 0:
+					if _in_fine(data.fine[cy * w + cx], cx, cy, box):
+						return true
+				elif (bits & WorldData.BLOCK_WALK) != 0:
+					return true
 			if pillars and data.blockers.has(Vector2i(cx, cy)):
+				return true
+	return false
+
+
+## R93: whether `box` overlaps a blocking sub-cell (`mask`) of fine cell (cx, cy).
+static func _in_fine(mask: int, cx: int, cy: int, box: Rect2) -> bool:
+	var f: float = float(FINE_PX)
+	var left: float = float(cx * Config.TILE)
+	var top: float = float(cy * Config.TILE)
+	for y: int in range(maxi(floori((box.position.y - top) / f), 0), mini(ceili((box.end.y - top) / f), WorldData.FINE)):
+		for x: int in range(maxi(floori((box.position.x - left) / f), 0), mini(ceili((box.end.x - left) / f), WorldData.FINE)):
+			if (mask & (1 << (y * WorldData.FINE + x))) != 0:
 				return true
 	return false
 
@@ -104,11 +132,25 @@ static func obstacles(data: WorldData, box: Rect2) -> Array[Rect2]:
 	var out: Array[Rect2] = []
 	var t: float = float(Config.TILE)
 	for cell: Vector2i in blocked_cells(data, box):
-		out.append(Rect2(Vector2(cell) * t, Vector2(t, t)))
+		var mask: int = _fine_of(data, cell)
+		if mask < 0:
+			out.append(Rect2(Vector2(cell) * t, Vector2(t, t)))
+			continue
+		for i: int in WorldData.FINE * WorldData.FINE:
+			var r: Rect2 = Rect2(Vector2(cell) * t + Vector2(i % WorldData.FINE, i / WorldData.FINE) * FINE_PX, Vector2(FINE_PX, FINE_PX))
+			if (mask & (1 << i)) != 0 and r.intersects(box):
+				out.append(r)
 	for band: Rect2 in side_bands(data):
 		if band.intersects(box):
 			out.append(band)
 	return out
+
+
+## R93: the sub-cell bits of cell `c` (-1: it blocks whole, or not at all).
+static func _fine_of(data: WorldData, c: Vector2i) -> int:
+	if not data.in_bounds(c) or (data.blocked_grid()[c.y * data.size.x + c.x] & WorldData.BLOCK_FINE) == 0 or data.blockers.has(c):
+		return -1
+	return data.fine[c.y * data.size.x + c.x]
 
 
 ## True if a character may stand at `pos` (feet box inside the bounds, on no obstacle).
@@ -118,7 +160,7 @@ static func can_stand(data: WorldData, pos: Vector2) -> bool:
 	if not move_bounds(data).encloses(box):
 		return false
 	var t: float = float(Config.TILE)
-	if _blocked_in(data, floori(box.position.x / t), ceili(box.end.x / t) - 1, floori(box.position.y / t), ceili(box.end.y / t) - 1):
+	if _blocked_in(data, floori(box.position.x / t), ceili(box.end.x / t) - 1, floori(box.position.y / t), ceili(box.end.y / t) - 1, box):
 		return false
 	if data.altar_rect.has_area():
 		var fp: Rect2 = Rect2(Vector2(data.altar_rect.position * Config.TILE), Vector2(data.altar_rect.size * Config.TILE))
@@ -185,7 +227,81 @@ static func step(data: WorldData, pos: Vector2, input: Vector2i, delta: float, s
 		p.x = _move_axis(data, p, d.x, 0)
 	if d.y != 0.0:
 		p.y = _move_axis(data, p, d.y, 1)
+	if (p.x != pos.x + d.x or p.y != pos.y + d.y) and not data.fine.is_empty() and _near_fine(data, p):
+		return _slide(data, pos, p, d)
 	return p
+
+
+## R93: whether a fine cell lies within a slide's reach of someone at `pos`.
+static func _near_fine(data: WorldData, pos: Vector2) -> bool:
+	var grid: PackedByteArray = data.blocked_grid()
+	var box: Rect2 = feet_box(pos).grow(FINE_PX)
+	for cy: int in range(maxi(floori(box.position.y / Config.TILE), 0), mini(ceili(box.end.y / Config.TILE), data.size.y)):
+		for cx: int in range(maxi(floori(box.position.x / Config.TILE), 0), mini(ceili(box.end.x / Config.TILE), data.size.x)):
+			if (grid[cy * data.size.x + cx] & WorldData.BLOCK_FINE) != 0:
+				return true
+	return false
+
+
+## R93: the step from `pos` by `d` was stopped at `p` beside a fine cell: on along the stairs of its edge.
+##   one axis pressed   it goes to the nearer side the way is free again from, at most SLIDE_PX off, at SLIDE_SHARE of the speed
+##   a diagonal         the axis that is open (OPEN_PX: no stair right ahead) goes first; with neither open, back over the one stair that opens
+##                      the other axis (none: he stands square before the wall)
+## Only from what stands around him and the step itself, so the host and a predicting client go the same way.
+static func _slide(data: WorldData, pos: Vector2, p: Vector2, d: Vector2) -> Vector2:
+	if d.x == 0.0 or d.y == 0.0:
+		var main: int = 0 if d.x != 0.0 else 1
+		if p[main] != pos[main]:
+			return p  # it got on, if only a part
+		var ahead: Vector2 = Vector2.ZERO
+		ahead[main] = signf(d[main])
+		var plus: float = _free_from(data, pos, 1 - main, 1.0, ahead, SLIDE_PX)
+		var minus: float = _free_from(data, pos, 1 - main, -1.0, ahead, SLIDE_PX)
+		if plus == INF and minus == INF:
+			return p
+		return _nudge(data, pos, 1 - main, plus if plus <= minus else -minus, absf(d[main]))
+	var way: Vector2 = Vector2(signf(d.x), signf(d.y))
+	var room: Vector2 = Vector2(_reach(data, pos, way.x, 0), _reach(data, pos, way.y, 1))
+	if room.x >= OPEN_PX or (room.y < OPEN_PX and room.x > 0.0 and room.y > 0.0):
+		return p
+	if room.y >= OPEN_PX:  # that one first: the other would run him onto the stair he is about to pass
+		p.y = _move_axis(data, pos, d.y, 1)
+		p.x = _move_axis(data, Vector2(pos.x, p.y), d.x, 0)
+		return p
+	# In a corner of the stairs, or on his way out of one: decided from where he would be pressed into it, so the next tick decides the same.
+	var nook: Vector2 = pos + room * way
+	var up: Vector2 = Vector2(nook.x, nook.y - way.y * FINE_PX)
+	var aside: Vector2 = Vector2(nook.x - way.x * FINE_PX, nook.y)
+	var over_y: bool = can_stand(data, up) and _reach(data, up, way.x, 0) >= OPEN_PX
+	var over_x: bool = can_stand(data, aside) and _reach(data, aside, way.y, 1) >= OPEN_PX
+	if over_y:
+		return _nudge(data, pos, 1, up.y - pos.y, absf(d.y))
+	return _nudge(data, pos, 0, aside.x - pos.x, absf(d.x)) if over_x else p
+
+
+## How far (px, at most OPEN_PX) someone at `pos` gets along `axis` toward `side`.
+static func _reach(data: WorldData, pos: Vector2, side: float, axis: int) -> float:
+	return absf(_move_axis(data, pos, side * OPEN_PX, axis) - pos[axis])
+
+
+## How far (px, at most `most`) from `pos` along `axis` toward `side` a step `ahead` is free, with nothing in between; INF: it is not. Edges lie on
+## whole px, so the places looked at do too.
+static func _free_from(data: WorldData, pos: Vector2, axis: int, side: float, ahead: Vector2, most: int) -> float:
+	for n: int in range(1, most + 1):
+		var at: Vector2 = pos
+		at[axis] = floorf(pos[axis] + n) if side > 0.0 else ceilf(pos[axis] - n)
+		if not can_stand(data, at):
+			return INF
+		if can_stand(data, at + ahead):
+			return absf(at[axis] - pos[axis])
+	return INF
+
+
+## `pos` moved toward `by` px along `axis`, at most a step's share.
+static func _nudge(data: WorldData, pos: Vector2, axis: int, by: float, step_px: float) -> Vector2:
+	var out: Vector2 = pos
+	out[axis] += clampf(by, -step_px * SLIDE_SHARE, step_px * SLIDE_SHARE)
+	return out if can_stand(data, out) else pos
 
 
 static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) -> float:
@@ -213,6 +329,9 @@ static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) 
 	var pillars: bool = not data.blockers.is_empty()
 	for cy: int in range(floori(box.position.y / t), ceili(box.end.y / t)):
 		for cx: int in range(floori(box.position.x / t), ceili(box.end.x / t)):
+			if cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_FINE) != 0:
+				target[axis] = _stop_fine(data.fine[cy * w + cx], cx, cy, before, box, target[axis], amount, axis)
+				continue
 			if cx >= bx0 and cx <= bx1 and cy >= by0 and cy <= by1:
 				continue
 			if (cx >= 0 and cy >= 0 and cx < w and cy < h and (grid[cy * w + cx] & WorldData.BLOCK_WALK) != 0) \
@@ -232,6 +351,18 @@ static func _move_axis(data: WorldData, pos: Vector2, amount: float, axis: int) 
 			if band.intersects(box) and not band.intersects(before):
 				target[axis] = _stop_at(target[axis], band, amount, axis)
 	return target[axis]
+
+
+## R93: the same for the sub-cells (`mask`) of fine cell (cx, cy): each is an obstacle of its own, passed over too (a dash goes a sub-cell a tick).
+static func _stop_fine(mask: int, cx: int, cy: int, before: Rect2, after: Rect2, v: float, amount: float, axis: int) -> float:
+	var sweep: Rect2 = before.merge(after)
+	for i: int in WorldData.FINE * WorldData.FINE:
+		if (mask & (1 << i)) == 0:
+			continue
+		var r: Rect2 = Rect2(cx * Config.TILE + (i % WorldData.FINE) * FINE_PX, cy * Config.TILE + (i / WorldData.FINE) * FINE_PX, FINE_PX, FINE_PX)
+		if r.intersects(sweep) and not r.intersects(before):
+			v = _stop_at(v, r, amount, axis)
+	return v
 
 
 ## Where a move of `amount` along `axis` stops against obstacle `r` (flush with its near side), from `v`.

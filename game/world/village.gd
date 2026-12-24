@@ -36,7 +36,7 @@ class Plot:
 
 class Layout:
 	var kind: int = Kind.NONE
-	## Where its pictures lie (decor.png, props/).
+	## Where its pictures lie (the front one's decor.png and props/; the oak one's: SolidArt).
 	var art: String = ""
 	var size: Vector2i = Vector2i.ZERO
 	var altar: Vector2i = Vector2i.ZERO
@@ -58,14 +58,26 @@ class Layout:
 	## R92: the plots in the file's order, and which one a cell is of.
 	var plots: Array[Plot] = []
 	var plot_at: Dictionary[Vector2i, Plot] = {}
-	## Raw entries for VillageView and the villagers (see build.py).
+	## R93: which 4x4 px sub-cells of a village cell block (bit = row * WorldData.FINE + column); a solid cell without an entry blocks whole.
+	var fine: Dictionary[Vector2i, int] = {}
+	## Raw entries for VillageView and the villagers (see build.py). The front village's own: cells, sprites, decor, shade.
+	var villagers: Array = []
 	var cells: Array = []
 	var sprites: Array = []
 	var decor: Array = []
-	var villagers: Array = []
 	var shade: Array = []
+	## R93, the oak village's: its models (SolidArt), where they stand, the small plants, the mill's sails, the chimneys, the altar's three
+	## (Altar), and its lights [x, y, z, radius, plot].
+	var solids: Dictionary = {}
+	var pieces: Array = []
+	var pictures: Array = []
+	var sails: Dictionary = {}
+	var smoke: Array = []
+	var altars: Dictionary = {}
 	var lamps: Array = []
 	var glows: Array = []
+	## R93: village cells everyone must be able to reach (the doors, the roads' ends, the dock, the well ..): the tests'.
+	var places: Dictionary[String, Vector2i] = {}
 
 	func plot(id: StringName) -> Plot:
 		for p: Plot in plots:
@@ -77,6 +89,7 @@ class Layout:
 static var _layouts: Dictionary[int, Layout] = {}
 ## kind_of's two cells by map size: the index of FRONT's and OAK's anchor in the PLACEABLE layer (-1: that village does not fit).
 static var _anchors: Dictionary[Vector2i, Vector2i] = {}
+static var _fine: Dictionary[Vector3i, Dictionary] = {}
 
 
 ## The layout of village `kind` (Kind.NONE: an empty one).
@@ -120,14 +133,36 @@ static func layout(kind: int) -> Layout:
 		l.plots.append(p)
 		for c: Vector2i in p.cells:
 			l.plot_at[c] = p
-	l.cells = d["cells"]
-	l.sprites = d["sprites"]
-	l.decor = d["decor"]
 	l.villagers = d["villagers"]
-	l.shade = d["shade"]
+	l.cells = d.get("cells", [])
+	l.sprites = d.get("sprites", [])
+	l.decor = d.get("decor", [])
+	l.shade = d.get("shade", [])
+	l.solids = d.get("solids", {})
+	l.pieces = d.get("pieces", [])
+	l.pictures = d.get("pictures", [])
+	l.sails = d.get("sails", {})
+	l.smoke = d.get("smoke", [])
+	l.altars = d.get("altars", {})
 	l.lamps = d.get("lamps", [])
 	l.glows = d.get("glows", [])
+	var spots: Dictionary = d.get("places", {})
+	for k: String in spots:
+		l.places[k] = _vec(spots[k])
+	var masks: Dictionary = d.get("fine", {})
+	for k: String in masks:
+		l.fine[Vector2i(k.get_slice(",", 0).to_int(), k.get_slice(",", 1).to_int())] = num(masks[k])
 	return l
+
+
+## Test only: `l` is the village of its kind from now on (null: the files' again).
+static func test_layout(l: Layout) -> void:
+	if l == null:
+		_layouts.clear()
+	else:
+		_layouts[l.kind] = l
+	_anchors.clear()
+	_fine.clear()
 
 
 ## The village a world made now gets (GameWorld.generate): the oak village with the new picture set, none with the old one.
@@ -166,6 +201,22 @@ static func _anchor_index(size: Vector2i, kind: int) -> int:
 		return -1
 	var c: Vector2i = origin_for(size, kind) + layout(kind).anchor
 	return c.y * size.x + c.x
+
+
+## R93: the sub-cells of the cells that do not block whole in the village `data` holds (WorldData.fine), by cell index. Kept per map size and
+## village: read it, never write it.
+static func fine_cells(data: WorldData) -> Dictionary[int, int]:
+	var kind: int = kind_of(data)
+	var key: Vector3i = Vector3i(data.size.x, data.size.y, kind)
+	if not _fine.has(key):
+		var out: Dictionary[int, int] = {}
+		if kind != Kind.NONE:
+			var o: Vector2i = origin_for(data.size, kind)
+			var masks: Dictionary[Vector2i, int] = layout(kind).fine
+			for c: Vector2i in masks:
+				out[(o.y + c.y) * data.size.x + o.x + c.x] = masks[c]
+		_fine[key] = out
+	return _fine[key]
 
 
 static func _is_water(p: int) -> bool:
@@ -256,6 +307,7 @@ static func stamp(data: WorldData, kind: int) -> void:
 		data.set_value(WorldData.Layer.PLACEABLE, o + c, WorldData.PLACEABLE_TREE)
 	for c: Vector2i in l.soil:
 		data.set_terrain(o + c, Terrain.SOIL)
+	data.layers_changed()  # R93: its fine cells
 
 
 # --- R92: the oak village's plots ---------------------------------------------------------------------------------------------------
@@ -385,3 +437,11 @@ static func num(v: Variant) -> int:
 		var f: float = v
 		return roundi(f)
 	return 0
+
+
+## A JSON number.
+static func real(v: Variant) -> float:
+	if v is float or v is int:
+		var f: float = v
+		return f
+	return 0.0

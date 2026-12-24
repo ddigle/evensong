@@ -9,10 +9,6 @@ const SEED: int = 4242
 const FRONT_HASHES: Dictionary[int, String] = {1: "536f374cdfdd6e64d4d672711ca2c6b5", 43: "831d25263af40c302bafd0a270bd8f00",
 	4242: "bb3f55f172483e2fe4f90d1760aab61e"}
 const TIER_PLOTS: Array[Array] = [[], [&"inn", &"smithy", &"lamps1"], [&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"]]
-## The places anyone must reach in village cells (build.py DOORS): the doors, the two ends of the road, the dock, the well, the board.
-const PLACES: Dictionary[String, Vector2i] = {"chapel": Vector2i(39, 12), "cottage": Vector2i(10, 31), "inn": Vector2i(11, 13), "smithy": Vector2i(39, 31),
-	"mill": Vector2i(26, 9), "house_w": Vector2i(4, 20), "house_e": Vector2i(46, 19), "west": Vector2i(0, 22), "east": Vector2i(51, 20),
-	"dock": Vector2i(45, 24), "well": Vector2i(34, 20), "board": Vector2i(20, 19)}
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
@@ -231,13 +227,13 @@ func _check_places() -> void:
 				d.set_value(WorldData.Layer.PLACEABLE, o + c, WorldData.PLACEABLE_VILLAGE)
 		var walk: Dictionary[Vector2i, bool] = DungeonGen.reachable(d, home)
 		var missed: PackedStringArray = []
-		for place: String in PLACES:
-			if not walk.has(o + PLACES[place]):
+		for place: String in l.places:
+			if not walk.has(o + l.places[place]):
 				missed.append(place)
 		check(missed.is_empty(), "with %s up: every door is reached (not %s)" % [up, ", ".join(missed)])
 		var shut: Array[Vector2i] = []
 		for c: Vector2i in first:
-			if not walk.has(c) and not Movement.is_blocked(d, c):
+			if not walk.has(c) and not Movement.is_blocked(d, c) and not walks_out(d, c, walk):
 				shut.append(c - o)
 		check(shut.is_empty(), "with %s up: no ground is shut in (%s)" % [up, shut])
 		for f: Vector2 in AltarMove.slot_feet(d.altar_rect, d):
@@ -256,6 +252,27 @@ func _check_places() -> void:
 		check_eq(crossed, 0, "with %s up: nobody's way crosses anything solid" % str(up))
 	var spot: Vector2i = NewWorldsTest.chest_spot(plain, first, NewWorldsTest.Sight.new(plain))
 	check(spot != Walls.NO_CELL, "a first chest goes down in sight (at %s)" % (spot - o))
+
+
+## R93: whether someone on cell `c` gets by single px to a cell of `walk`: past a turned wall there is room the cells know nothing of.
+static func walks_out(d: WorldData, c: Vector2i, walk: Dictionary[Vector2i, bool]) -> bool:
+	var open: Array[Vector2i] = [Vector2i(Arena.spawn_feet(c))]
+	for y: int in Config.TILE:
+		for x: int in Config.TILE:
+			if not Movement.can_stand(d, Vector2(open[0])):
+				open[0] = c * Config.TILE + Vector2i(x, y)
+	if not Movement.can_stand(d, Vector2(open[0])):
+		return true  # nobody stands there
+	var seen: Dictionary[Vector2i, bool] = {open[0]: true}
+	while not open.is_empty():
+		var p: Vector2i = open.pop_back()
+		if walk.has(Aim.feet_cell(Vector2(p))):
+			return true
+		for n: Vector2i in [p + Vector2i.UP, p + Vector2i.DOWN, p + Vector2i.LEFT, p + Vector2i.RIGHT]:
+			if not seen.has(n) and Movement.can_stand(d, Vector2(n)):
+				seen[n] = true
+				open.append(n)
+	return false
 
 
 func _check_saves() -> void:
@@ -310,19 +327,19 @@ func _check_view() -> void:
 	await tree.create_timer(VillageView.RISE_SEC * 1.4).timeout
 	await await_frames(2)
 	check(v._puffs.is_empty() and v._tweens.is_empty() and (w.entities.get_node(^"Village_inn") as Sprite2D).self_modulate.a == 1.0, "and stands whole after it")
-	# the strips
-	check_eq(v._animated.size(), l.sprites.filter(func(e: Dictionary) -> bool: return e.has("frames")).size(), "every strip is stepped")
-	var frames: Dictionary[int, bool] = {}
+	# what moves
 	var sails: Sprite2D = w.entities.get_node(^"Village_sails") as Sprite2D
-	for ms: int in range(0, 2000, 50):
-		v.show_frames(ms)
+	var frames: Dictionary[int, bool] = {}
+	w.solids.look_from(sails.position)
+	for ms: int in range(0, 8000, 50):
+		w.solids.step(ms)
 		frames[sails.frame] = true
-	check(frames.size() == 6 and sails.hframes == 6, "the sails turn through all their frames")
-	check(v.is_processing(), "while the surface shows")
+	check(frames.size() == SolidArt.spec(&"sails").phases, "the sails turn through all their frames (%d)" % frames.size())
+	check(w.solids.is_processing() and w.village_floor.is_processing(), "while the surface shows")
 	w.visible = false
-	check(not v.is_processing(), "nothing steps while it is hidden")
+	check(not w.solids.is_processing() and not w.village_floor.is_processing() and not w.leaves.is_processing(), "nothing steps while it is hidden")
 	w.visible = true
-	check(v.is_processing(), "and on again")
+	check(w.solids.is_processing() and w.village_floor.is_processing(), "and on again")
 	_check_behind(w)
 	# lights by the hour
 	w.lighting.show_daylight(1.0)
@@ -333,27 +350,30 @@ func _check_view() -> void:
 	w.lighting.show_daylight(0.0)
 	check(v._lights.all(func(light: PointLight2D) -> bool: return not light.enabled), "none by day")
 	check(_most_lights(v) <= 10, "at most %d of them over one piece of the ground (Godot draws 16 on an item)" % _most_lights(v))
-	# a stamp of the ground goes with its grass
-	var stamp: Vector2i = Vector2i(-1, -1)
-	for c: Vector2i in v._stamps:
-		if v._stamps[c].visible:
-			stamp = c
+	# a plant goes with its grass, and so does the painted floor there
+	var o: Vector2i = Village.origin_of(w.data)
+	var at: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in v._plants:
+		if _plant_shows(v, c) and w.data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_NONE:
+			at = c
 			break
-	var at: Vector2i = Village.origin_of(w.data) + stamp
+	check(w.village_floor.covers(at), "the painted floor shows over plain grass")
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, at, Terrain.SOIL))
-	check(not v._stamps[stamp].visible, "tilled, the flowers there go")
+	check(not _plant_shows(v, at) and not w.village_floor.covers(at) and not w.village_floor.covers(at - Vector2i.ONE), "tilled, the flowers there go and the soil shows")
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, at, Terrain.GRASS))
-	check(v._stamps[stamp].visible, "and are back on grass")
+	check(_plant_shows(v, at) and w.village_floor.covers(at), "and are back on grass")
+	for c: Vector2i in l.soil:
+		check(not w.village_floor.covers(o + c), "the garden shows its own soil")
 	check(v.wet_at(l.anchor * Config.TILE + Vector2i(8, 8)) and v.open_water_at(l.anchor * Config.TILE + Vector2i(8, 8)), "the pond's water is told from its picture")
-	check(not v.open_water_at(Vector2i(45, 24) * Config.TILE + Vector2i(8, 8)), "not under the dock")
+	check(not v.open_water_at(jetty_px(l)), "not under the dock")
 	# the front village as before, without its two still figures
 	w.load_data(SurfaceGen.generate(SEED, Config.MAP_SIZE, Village.Kind.FRONT))
 	var fl: Village.Layout = Village.layout(Village.Kind.FRONT)
 	var stand: int = fl.sprites.filter(func(e: Dictionary) -> bool: return e.get("flat", false) != true).size()
-	check(v.standing.size() == stand and v._lights.is_empty() and not v.is_processing(), "the front village: its %d pieces, nothing that moves" % stand)
+	check(v.standing.size() == stand and v._lights.is_empty() and w.solids._near_lively.is_empty(), "the front village: its %d pieces, nothing that moves" % stand)
 	check(w.entities.get_node_or_null(^"Villager") == null, "its still villagers are gone (R92)")
 	w.load_data(SurfaceGen.generate(SEED))
-	check(v.standing.is_empty() and v.get_child_count() == 0, "no village: nothing")
+	check(v.standing.is_empty() and v.get_child_count() == 0 and w.village_floor.get_child_count() == 0 and v._seen.is_empty(), "no village: nothing")
 	check(w.entities.get_node_or_null(^"Village_oak") == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "its pieces and lights are gone")
 
 
@@ -372,29 +392,49 @@ func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 
 func _hidden_stakes(tier: int) -> int:
 	var n: int = 0
-	for e: Dictionary in Village.layout(Village.Kind.OAK).sprites:
-		n += 1 if e.has("until") and Village.layout(Village.Kind.OAK).plot(StringName(str(e["until"]))).tier <= tier else 0
+	for e: Dictionary in Village.layout(Village.Kind.OAK).pieces:  # each with its shadow
+		if e.has("until") and Village.layout(Village.Kind.OAK).plot(StringName(str(e["until"]))).tier <= tier:
+			n += 2 if SolidArt.shadow_texture(StringName(str(e["solid"]))) != null else 1
 	return n
+
+
+static func _plant_shows(v: VillageView, c: Vector2i) -> bool:
+	var sp: Sprite2D = v._plants[c][0]
+	return sp.visible
+
+
+## A village px on the dock's boards.
+static func jetty_px(l: Village.Layout) -> Vector2i:
+	for e: Dictionary in l.pieces:
+		if Village.num(e.get("sort", 0)) < VillageView.FLAT_SORT:
+			var key: StringName = StringName(str(e["solid"]))
+			var img: Image = SolidArt.middle_view(key)
+			var at: Vector2i = Vector2i(Village.num(e["x"]), Village.num(e["y"])) - SolidArt.spec(key).foot
+			for y: int in img.get_height():
+				for x: int in img.get_width():
+					if img.get_pixel(x, y).a > 0.5 and l.water.has((at + Vector2i(x, y)) / Config.TILE):
+						return at + Vector2i(x, y)
+	return Vector2i.ZERO
 
 
 ## Behind the mill, its sails and the inn: the whole of it turns see-through, with what is drawn over it; a plot that does not stand hides nobody.
 func _check_behind(w: GameWorld) -> void:
 	var v: VillageView = w.village
-	var o: Vector2 = Vector2(Village.origin_of(w.data) * Config.TILE)
 	var mill: Sprite2D = w.entities.get_node(^"Village_mill") as Sprite2D
 	var sails: Sprite2D = w.entities.get_node(^"Village_sails") as Sprite2D
 	var inn: Sprite2D = w.entities.get_node(^"Village_inn") as Sprite2D
-	check_eq(VillageView.box_of(sails).size.x, sails.texture.get_width() / 6.0, "a strip's box is one frame")
-	var over: int = 0
+	var over: Dictionary[StringName, int] = {}
 	for part: VillageView.Part in v._tall:
-		over += part.over.size()
-	check_eq(over, 6, "the sails and the five chimneys' smoke belong to their houses")
+		if not part.over.is_empty():
+			over[part.spec.key] = part.over.size()
+	check_eq(over.values().reduce(func(a: int, b: int) -> int: return a + b, 0), 1 + Village.layout(Village.Kind.OAK).smoke.size(),
+		"the sails and every chimney's smoke belong to their houses (%s)" % over)
 	for i: int in 30:
-		v.show_behind(o + Vector2(mill.position.x - o.x + 50.0, 90.0))
+		v.show_behind(mill.position + Vector2(0.0, -30.0))
 	check(is_equal_approx(mill.modulate.a, VillageView.BEHIND_ALPHA) and sails.modulate.a == mill.modulate.a and inn.modulate.a == 1.0,
 		"behind the mill: it and its sails turn see-through together (%.2f, %.2f)" % [mill.modulate.a, sails.modulate.a])
 	for i: int in 30:
-		v.show_behind(o + Vector2(inn.position.x - o.x + 60.0, 180.0))
+		v.show_behind(inn.position + Vector2(0.0, -30.0))
 	check(is_equal_approx(inn.modulate.a, VillageView.BEHIND_ALPHA) and mill.modulate.a == 1.0 and sails.modulate.a == 1.0, "behind the inn: the inn, the mill whole again")
 	for i: int in 30:
 		v.rest()
@@ -402,8 +442,9 @@ func _check_behind(w: GameWorld) -> void:
 	var bare: WorldData = oak()
 	var all_up: WorldData = w.data
 	w.load_data(bare)
+	var where: Vector2 = (w.entities.get_node(^"Village_inn") as Sprite2D).position + Vector2(0.0, -30.0)
 	for i: int in 30:
-		v.show_behind(o + Vector2(60.0 + 109.0, 180.0))
+		v.show_behind(where)
 	check_eq((w.entities.get_node(^"Village_inn") as Sprite2D).modulate.a, 1.0, "a house that is not there yet covers nobody")
 	w.load_data(all_up)
 

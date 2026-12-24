@@ -179,6 +179,11 @@ var _blocked_ok: bool = false
 const BLOCK_WALK: int = 1
 const BLOCK_LINE: int = 2
 const BLOCK_WATER: int = 4
+## R93: with BLOCK_WALK on a cell of the oak village a wall or a prop does not fill: walking asks its 4x4 px sub-cells (`fine`, by cell index:
+## Village.Layout.fine's bits). Whoever asks for the cell itself (lines, building, reach, ways) reads it as blocked, as ever.
+const BLOCK_FINE: int = 8
+const FINE: int = 4
+var fine: Dictionary[int, int] = {}
 
 
 ## 2-3 (● R75): whether the second entrance's seal is broken: the altar's tier is at least Config.ENTRANCE2_TIER.
@@ -316,6 +321,8 @@ func blocked_bits_at(c: Vector2i) -> int:
 	var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
 	if placeable_blocks(p) or Walls.blocks(self, c):
 		bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
+	if p == PLACEABLE_VILLAGE and fine.has(index_of(c)):
+		bits |= BLOCK_FINE
 	return bits
 
 
@@ -353,6 +360,10 @@ func _build_blocked() -> void:
 			if walled:
 				bits |= BLOCK_WALK | BLOCK_LINE  # not the stream: the stream blocks by itself (its bits have BLOCK_WALK)
 		_blocked[i] = bits
+	fine = Village.fine_cells(self)
+	for i: int in fine:
+		if places[i] == PLACEABLE_VILLAGE:
+			_blocked[i] |= BLOCK_FINE
 	_blocked_ok = true
 
 

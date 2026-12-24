@@ -66,6 +66,10 @@ var fields: FieldView
 var decor: DecorView
 ## 2-2c (● R68): the start village (world/village_view.gd), above the fields and below the ground decor.
 var village: VillageView
+## R93: the oak village's painted floor, what turns the solid models by the camera (with their shadows), and the leaves on the wind.
+var village_floor: VillageFloor
+var solids: SolidStage
+var leaves: LeafFall
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
 ## R89: ice, burnt ground and sensed ore (world/dust_view.gd), beside it.
@@ -155,13 +159,30 @@ func load_data(p_data: WorldData) -> void:
 		village.name = &"Village"
 		add_child(village)
 		move_child(village, fields.get_index() + 1)  # above the fields, below the ground decor
-	village.setup(data, entities, lighting.torches)
-	decor.setup(data)
 	if builds == null:
 		builds = BuildView.new()
 		add_child(builds)
 		move_child(builds, decals.get_index() + 1)  # above the decals (entrance debris), below the entities
 	builds.setup(data)
+	if solids == null:
+		solids = SolidStage.new()
+		solids.darkness = lighting.evening
+		add_child(solids)
+		move_child(solids, builds.get_index() + 1)  # their shadows: above everything on the ground, below what stands
+		village.flats = Node2D.new()
+		village.flats.name = &"Flats"
+		add_child(village.flats)
+		move_child(village.flats, solids.get_index() + 1)
+		village_floor = VillageFloor.new()
+		add_child(village_floor)
+		move_child(village_floor, ground.get_index() + 1)
+		leaves = LeafFall.new()
+		add_child(leaves)
+		move_child(leaves, entities.get_index() + 1)
+	village_floor.setup(data)
+	leaves.setup(data)
+	village.setup(data, entities, lighting.torches, solids, village_floor)
+	decor.setup(data)
 	if purify_view == null:
 		purify_view = PurifyView.new()
 		add_child(purify_view)
@@ -176,7 +197,7 @@ func load_data(p_data: WorldData) -> void:
 		fixtures = FixtureView.new()
 		fixtures.name = &"Fixtures"
 		add_child(fixtures)
-	fixtures.setup(data, entities, decals, lighting.torches)
+	fixtures.setup(data, entities, decals, lighting.torches, solids)
 	items.setup(data)  # after the fixtures, as apply_edit adds them: at the same y (logs on a stump's tile) the drop lies in front
 	lighting.setup(safe_zone, lighting.evening_on)
 	if camera != null:
