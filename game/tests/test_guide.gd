@@ -53,6 +53,8 @@ func _check_next_step() -> void:
 	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS, 0, bench_need)]), "the axe: chop logs")
 	inv.add(&"log", bench_need - 1)
 	check_eq(Main.next_step(inv)[1], NamesKo.next_step(NamesKo.NEXT_LOGS, bench_need - 1, bench_need), "logs counted")
+	check_eq(Main.next_step(inv, true, null, [] as Array[StringName], false, false, true)[1], NamesKo.next_step(NamesKo.NEXT_LOGS_OPEN, bench_need - 1, bench_need),
+		"R92: the oak village has trees to fell itself: nobody is sent out of it")
 	inv.add(&"log", 1)
 	check_eq(Main.next_step(inv), PackedStringArray([craft, NamesKo.NEXT_BENCH]), "enough logs: the workbench by hand")
 	inv.clear()

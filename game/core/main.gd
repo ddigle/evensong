@@ -2457,7 +2457,8 @@ func _update_next_step() -> void:
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies)
+			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
+				Village.kind_of(player.data) == Village.Kind.OAK)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -2473,9 +2474,10 @@ func _update_next_step() -> void:
 ## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
 ## the station kinds the local player has stood at (one there counts as made).
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
-## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics).
+## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wood_inside` (R92): the village has real trees
+## of its own (the oak village).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
-		miner: bool = false, relic_lies: bool = false) -> PackedStringArray:
+		miner: bool = false, relic_lies: bool = false, wood_inside: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -2495,7 +2497,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s != null and Gear.base(s.id) == Forest.AXE:
-			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
+			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village and not wood_inside else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
 	var axe: Crafting.Ingredient = hand_input(Forest.AXE)
 	var stones: int = count_any(inv, axe)
 	if stones >= axe.count:
