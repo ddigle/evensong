@@ -116,6 +116,24 @@ func _check_game() -> void:
 	var lamps: int = view._lamps.size()
 	await await_frames(2)
 	check_eq(view._lamps.size(), lamps + 2, "their lights are lamps")
+	# what is drawn over the ground, a light lying there, the shake
+	var burst: Node2D = Node2D.new()
+	burst.name = &"Burst_999"
+	world.entities.add_child(burst)
+	var fire: PointLight2D = TorchLight.make(40, 0.6, main.player.position)
+	world.entities.add_child(fire)
+	var raise: Node2D = Node2D.new()
+	world.add_child(raise)
+	world.move_child(raise, 0)
+	await await_frames(2)
+	check(view.cards._over.size() == 1 and view._lamps.size() == lamps + 3 and not fire.visible, "a burst lies over all, a light on the ground is a lamp")
+	burst.free()
+	raise.free()  # its layer was set: leaving must not trip over it
+	fire.free()
+	var spot: Vector2 = view.ground_under(Vector2(100, 80))
+	view.cam.h_offset = 0.4
+	view.cam.v_offset = -0.3
+	check(view.ground_under(Vector2(100, 80)).distance_to(spot) < 0.6, "the shake does not move the aim")
 	lamp.free()
 	bearer.free()
 	await await_frames(2)

@@ -20,7 +20,9 @@ const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 const PITCH: float = 0.66874  # asin(Ground3D.A)
 const PLANT_SWAY: float = 0.05
 ## Children by these names are written over the picture, as names and speech are.
-const WORDS: Array[StringName] = [&"HpBar", &"KindSign"]
+const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
+## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
+const OVERLAYS: Array[String] = ["Burst_", "Splash_", "DownBar_", "ShrineBar", "AshShrineBar_"]
 
 
 class Card:
@@ -33,12 +35,12 @@ class Card:
 	var plain: bool = false
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
-	var lights: Array[PointLight2D] = []
+	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
 	## What of it is written over the picture, out of the dark and never behind a roof (its name, its words, its
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
-	var lofted: Array[Node2D] = []
-	var glows: Array[Sprite2D] = []  # what the flat game draws unshaded: marked for card.gdshader
+	var lofted: Array = []
+	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
 
 
@@ -50,9 +52,13 @@ var hero: Node2D
 var hero_at: Vector2 = Vector2.ZERO
 ## The height of the plane the upper picture lies in (units).
 var floor_at: float = 0.0
+## NEAR, for the window as it is.
+var near: Rect2 = NEAR
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
 var _alive: Array[Card] = []
+var _over: Array[Card] = []   # OVERLAYS
+var _loose: Array[Card] = []  # lights that lie there by themselves
 var _fresh: Array[Node2D] = []
 var _entities: Node2D
 var _free_small: Array[int] = []
@@ -105,6 +111,8 @@ func leave() -> void:
 	_of.clear()
 	_plain.clear()
 	_alive.clear()
+	_over.clear()
+	_loose.clear()
 	_fresh.clear()
 
 
@@ -123,12 +131,19 @@ func _left(n: Node) -> void:
 		_of.erase(node)
 		_plain.erase(c)
 		_alive.erase(c)
+		_over.erase(c)
+		_loose.erase(c)
 		_drop(c, false)
 
 
 func _drop(c: Card, back: bool) -> void:
 	_far(c, back)
-	for l: Variant in c.lights:  # Variant: a freed one cannot be named by its class
+	if c.mesh == null and c.loft.is_valid():
+		if back and is_instance_valid(c.node) and is_instance_valid(_entities):
+			RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), _entities.get_canvas_item())
+		RenderingServer.free_rid(c.loft)
+		c.loft = RID()
+	for l: Variant in c.lights:
 		if is_instance_valid(l):
 			var light: PointLight2D = l
 			light.visible = true
@@ -148,11 +163,10 @@ func _far(c: Card, back: bool) -> void:
 	RenderingServer.free_rid(c.frame)
 	c.item = RID()
 	c.frame = RID()
-	if back:
-		for v: Variant in c.glows:
-			if is_instance_valid(v):
-				var g: Sprite2D = v
-				RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid() if g.material != null else RID())
+	for v: Variant in c.glows:  # `back` or not: nothing else gives the material back
+		if is_instance_valid(v):
+			var g: Sprite2D = v
+			RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid() if g.material != null else RID())
 	c.glows.clear()
 	if c.loft.is_valid():
 		if back:
@@ -168,10 +182,25 @@ func _far(c: Card, back: bool) -> void:
 
 
 func _dress(n: Node2D) -> void:
-	if not is_instance_valid(n) or n.get_parent() != _entities or _of.has(n) or solids.draws(n) or n is VillageSmoke or n is Altar:
+	if not is_instance_valid(n) or n.get_parent() != _entities or _of.has(n) or solids.draws(n) or n is VillageSmoke:
+		return
+	if n is Altar and (n as Altar).seen != null:
 		return
 	var c: Card = Card.new()
 	c.node = n
+	if n is PointLight2D:
+		c.lights.append(n)
+		n.visible = false
+		_of[n] = c
+		_loose.append(c)
+		return
+	for k: String in OVERLAYS:
+		if n.name.begins_with(k):
+			c.loft = _new_loft()
+			RenderingServer.canvas_item_set_parent(n.get_canvas_item(), c.loft)
+			_of[n] = c
+			_over.append(c)
+			return
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = unit()
 	c.plain = n is Sprite2D and n.get_child_count() == 0
@@ -272,10 +301,12 @@ func follow(center: Vector2) -> void:
 	for k: int in mini(_plain.size(), 40):
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
+	for c: Card in _over:
+		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -_up_of(c.node.position)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = hero_at if n == hero else n.position
-		if not n.visible or not NEAR.has_point(at - center):
+		if not n.visible or not near.has_point(at - center):
 			c.mesh.visible = false
 			_far(c, true)
 			continue
@@ -288,7 +319,7 @@ func follow(center: Vector2) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, n.position - Vector2(0.0, (ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)).round()))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, n.position - _up_of(at)))
 		c.mesh.visible = true
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 
@@ -299,13 +330,23 @@ func _raise_words(c: Card) -> void:
 	for n: Node in c.node.get_children():
 		if (n is HeadName or n is SpeechBubble or n.name in WORDS) and not c.lofted.has(n):
 			if not c.loft.is_valid():
-				c.loft = RenderingServer.canvas_item_create()
-				RenderingServer.canvas_item_set_parent(c.loft, _entities.get_canvas())
-				RenderingServer.canvas_item_set_visibility_layer(c.loft, Flat3D.ABOVE)
-				RenderingServer.canvas_item_set_default_texture_filter(c.loft, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+				c.loft = _new_loft()
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
+
+
+func _new_loft() -> RID:
+	var r: RID = RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(r, _entities.get_canvas())
+	RenderingServer.canvas_item_set_visibility_layer(r, Flat3D.ABOVE)
+	RenderingServer.canvas_item_set_default_texture_filter(r, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+	return r
+
+
+## How far up the upper picture (which is flat) what belongs to a place on a bank is moved.
+func _up_of(at: Vector2) -> Vector2:
+	return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
 
 
 func _corner(c: Card) -> Vector2i:
@@ -348,6 +389,8 @@ static func _glow_mark() -> ShaderMaterial:
 ## The lights that things standing here carry, with how high they are.
 func lights() -> Dictionary[PointLight2D, Card]:
 	var out: Dictionary[PointLight2D, Card] = {}
+	for c: Card in _loose:
+		out[c.node as PointLight2D] = c
 	for c: Card in _alive:
 		if c.cell >= 0:
 			for l: Variant in c.lights:

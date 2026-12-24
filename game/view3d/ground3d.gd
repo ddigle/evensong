@@ -80,22 +80,29 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	return Vector2.INF
 
 
-## A piece of the floor: squares of `d` px over `r` (world px), without what `hole` covers; UV in world px.
-func floor_mesh(r: Rect2i, d: int, hole: Rect2i, mat: Material) -> ArrayMesh:
+## A piece of the floor: squares of `d` px over `r` (world px), without what `hole` covers; UV in world px. Null: `hole` covers all of it.
+func floor_mesh(r: Rect2i, d: int, hole: Rect2i) -> ArrayMesh:
+	if hole.has_area() and hole.encloses(r):
+		return null
 	var w: int = r.size.x / d
 	var h: int = r.size.y / d
 	var pos: PackedVector3Array = PackedVector3Array()
 	var nrm: PackedVector3Array = PackedVector3Array()
 	var uv: PackedVector2Array = PackedVector2Array()
 	var idx: PackedInt32Array = PackedInt32Array()
+	var row: int = w + 3
+	var hs: PackedFloat32Array = PackedFloat32Array()  # one more all round, for the slopes
+	for j: int in range(-1, h + 2):
+		for i: int in range(-1, w + 2):
+			hs.append(height(Vector2(r.position + Vector2i(i, j) * d)))
+	var run: float = 2.0 * d * PX
 	for j: int in h + 1:
 		for i: int in w + 1:
 			var p: Vector2 = Vector2(r.position + Vector2i(i, j) * d)
-			pos.append(at(p))
+			var k: int = (j + 1) * row + i + 1
+			pos.append(Vector3(p.x * PX, hs[k], p.y / A * PX))
 			uv.append(p)
-			var dx: float = height(p + Vector2(4, 0)) - height(p - Vector2(4, 0))
-			var dy: float = height(p + Vector2(0, 4)) - height(p - Vector2(0, 4))
-			nrm.append(Vector3(-dx / 0.5, 1.0, -dy / (0.5 / A)).normalized())
+			nrm.append(Vector3(-(hs[k + 1] - hs[k - 1]) / run, 1.0, -(hs[k + row] - hs[k - row]) / (run / A)).normalized())
 	for j: int in h:
 		for i: int in w:
 			if hole.has_area() and hole.encloses(Rect2i(r.position + Vector2i(i, j) * d, Vector2i(d, d))):
@@ -110,5 +117,4 @@ func floor_mesh(r: Rect2i, d: int, hole: Rect2i, mat: Material) -> ArrayMesh:
 	arr[Mesh.ARRAY_INDEX] = idx
 	var m: ArrayMesh = ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(0, mat)
 	return m

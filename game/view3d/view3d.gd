@@ -20,10 +20,12 @@ const POND_AT: Vector2 = Vector2(740.8, 502.4)
 const POND_SIZE: Vector2 = Vector2(13.0, 13.5)
 const EDGE_WOOD: int = 260
 
-## --hd2d, or the player's setting.
+## --hd2d or F10.
 static var wanted: bool = false
 ## The one that draws now (null: the flat game shows).
 static var live: View3D = null
+static var _floor_key: Array = []
+static var _floor_kept: Array[ArrayMesh] = []
 
 var main: Main
 var world: GameWorld
@@ -48,7 +50,8 @@ var _leaves: GPUParticles3D
 var _flies: GPUParticles3D
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
-var _layers: Dictionary[CanvasItem, bool] = {}
+var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed first
+var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
@@ -147,9 +150,9 @@ func _stop() -> void:
 	live = null
 	cards.leave()
 	walls.leave()
-	for c: Variant in _layers:  # Variant: one that was freed since cannot be a CanvasItem
-		if is_instance_valid(c):
-			var item: CanvasItem = c
+	for id: int in _layers:
+		var item: CanvasItem = instance_from_id(id) as CanvasItem
+		if item != null:
 			item.visibility_layer = 1
 	_layers.clear()
 	if is_instance_valid(world):
@@ -161,6 +164,7 @@ func _stop() -> void:
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	_lamps.clear()
 	_smoke.clear()
+	_marks.clear()
 	for n: Node in get_children():
 		n.queue_free()
 	flat = null
@@ -190,7 +194,7 @@ func _sort_layers() -> void:
 func _put(c: CanvasItem, layer: int) -> void:
 	if c.visibility_layer != layer:
 		c.visibility_layer = layer
-		_layers[c] = true
+		_layers[c.get_instance_id()] = true
 
 
 # --- what is built once ------------------------------------------------------------------------------------------------------------------
@@ -210,8 +214,8 @@ func _build_floor(oak: bool) -> void:
 		var from: Vector2i = Vector2i((Vector2(at) / 32.0).floor()) * 32 - Vector2i(grown, grown)
 		var to: Vector2i = Vector2i((Vector2(at + Village.layout_of(world.data).size * Config.TILE) / 32.0).ceil()) * 32 + Vector2i(grown, grown)
 		fine = Rect2i(from, to - from)
-		_mesh(ground.floor_mesh(fine, 4, Rect2i(), _floor_mat))
-	_mesh(ground.floor_mesh(map.grow(1024), 32, fine, _floor_mat))
+	for m: ArrayMesh in _floor_of(map.grow(1024), fine):
+		_mesh(m)
 	if oak:
 		var pond: MeshInstance3D = MeshInstance3D.new()
 		var q: PlaneMesh = PlaneMesh.new()
@@ -237,9 +241,30 @@ func _build_floor(oak: bool) -> void:
 	add_child(_over)
 
 
+## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
+## renderer gives a mesh the light of eight lamps at most.
+func _floor_of(all: Rect2i, fine: Rect2i) -> Array[ArrayMesh]:
+	var key: Array = [all, fine, ground.origin]
+	if key != _floor_key:
+		_floor_key = key
+		_floor_kept.clear()
+		for part: Array in [[all, 32, fine, 512], [fine, 4, Rect2i(), 256]]:
+			var r: Rect2i = part[0]
+			var d: int = part[1]
+			var hole: Rect2i = part[2]
+			var side: int = part[3]
+			for y: int in range(r.position.y, r.end.y, side):
+				for x: int in range(r.position.x, r.end.x, side):
+					var m: ArrayMesh = ground.floor_mesh(Rect2i(x, y, side, side).intersection(r), d, hole)
+					if m != null and m.get_surface_count() > 0:
+						_floor_kept.append(m)
+	return _floor_kept
+
+
 func _mesh(m: ArrayMesh) -> void:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = m
+	n.material_override = _floor_mat
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 
@@ -393,6 +418,11 @@ func _follow(delta: float) -> void:
 	var off: Vector2 = main.camera.global_position - shake - p.position
 	_off = off if _off == Vector2.INF or _off.distance_to(off) > 160.0 else _off.lerp(off, 1.0 - exp(-delta * 22.0))
 	var middle: Vector2 = hero + _off
+	var view_px: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
+	if flat.fit(view_px):
+		_floor_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
+		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
+		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
 	solids.follow(delta)
 	walls.follow()
@@ -401,10 +431,9 @@ func _follow(delta: float) -> void:
 	cards.floor_at = ground.height(hero)
 	cards.follow(middle)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
-	_over.position = ground.at(flat.corner + Vector2(Flat3D.SIZE) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
+	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
 	# the camera: as far off as makes a px at the middle as big as the flat game's
-	var view: float = main.camera.get_viewport_rect().size.y / main.camera.zoom.y
-	var dist: float = view * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
+	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
 	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero) + LOOK_UP_PX * Ground3D.PX, 0)
 	cam.position = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
@@ -418,6 +447,7 @@ func _follow(delta: float) -> void:
 	_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
+	_mark_lamps()
 
 
 ## The hour and every lamp as the flat game's Lighting has them.
@@ -460,7 +490,7 @@ func _light(_delta: float) -> void:
 		if not seen.has(id):
 			_lamps[id].queue_free()
 			_lamps.erase(id)
-	for v: Variant in solids.lifts:
+	for v: Variant in solids.lifts.keys():
 		if is_instance_valid(v) and v is VillageSmoke:
 			var n: Node2D = v
 			if not _smoke.has(n):
@@ -470,6 +500,34 @@ func _light(_delta: float) -> void:
 			_smoke[n].visible = n.is_visible_in_tree()
 			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
 			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
+
+
+## What the altar's own drawing shows of a lamp that is not lit during a prayer (Altar.Look): an ember, soot, a guttering flame.
+func _mark_lamps() -> void:
+	var a: Altar = world.altar
+	var n: int = a.looks.size() if a != null and a.seen != null else 0
+	for i: int in n:
+		if i >= _marks.size():
+			var q: QuadMesh = QuadMesh.new()
+			q.size = Vector2(2.4, 3.0) * Ground3D.PX
+			var sm: StandardMaterial3D = StandardMaterial3D.new()
+			sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+			q.material = sm
+			var made: MeshInstance3D = MeshInstance3D.new()
+			made.mesh = q
+			made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(made)
+			_marks.append(made)
+		var look: int = a.looks[i]
+		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER
+		if _marks[i].visible:
+			var p: Vector3 = a.lamp_at(i)
+			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.A) * Ground3D.PX
+			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
+				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
+	for i: int in range(n, _marks.size()):
+		_marks[i].visible = false
 
 
 func _lamp(from: PointLight2D, at: Vector3) -> void:
@@ -514,4 +572,16 @@ func mouse_px() -> Vector2:
 func ground_under(screen: Vector2) -> Vector2:
 	if cam == null or not cam.is_inside_tree():
 		return Vector2.INF
-	return ground.hit(cam.project_ray_origin(screen), cam.project_ray_normal(screen))
+	var shake: Vector3 = cam.basis.x * cam.h_offset + cam.basis.y * cam.v_offset  # 2-1a: the camera's shake never moves the aim
+	return ground.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
+
+
+## What of the world the picture shows (px), about: as wide as at its middle.
+func seen_px() -> Rect2:
+	var s: Vector2 = get_viewport().get_visible_rect().size
+	var left: Vector2 = ground_under(Vector2(0.0, s.y / 2.0))
+	var top: Vector2 = ground_under(Vector2(s.x / 2.0, 0.0))
+	var low: Vector2 = ground_under(Vector2(s.x / 2.0, s.y))
+	if left == Vector2.INF or top == Vector2.INF or low == Vector2.INF:
+		return Rect2(flat.corner, Vector2(flat.size))
+	return Rect2(left.x, top.y, (top.x - left.x) * 2.0, low.y - top.y)

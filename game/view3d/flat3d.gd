@@ -1,7 +1,7 @@
 class_name Flat3D
 extends Node
 ## R96 (view only): what the game draws lying on the ground, as a picture for the 3D floor. A second look at the same 2D canvas, a window of it
-## round the camera at 1 px a px, seen without what stands (that is Cards3D's and Solids3D's) and without the 2D light. `over` is the same window
+## round the camera at 1 px a px, seen without what stands (that is Cards3D's and Solids3D's) and without the 2D light. `above` is the same window
 ## with only what the game draws above everything that stands (damage numbers, sparks).
 ## Who shows where goes by CanvasItem.visibility_layer (WORLD ..), which nothing else in the game uses.
 
@@ -9,13 +9,16 @@ const WORLD: int = 1 << 10
 const UNDER: int = 1 << 11
 const ABOVE: int = 1 << 12
 const NOWHERE: int = 1 << 13
-## The window (px) and how much more of it lies up the screen, where the camera sees farther. PROVISIONAL (measured on the 26 degree camera).
+## The window (px; larger where the game's view is, fit()) and how much more of it lies up the screen, where the camera sees farther. PROVISIONAL (measured on the 26 degree camera).
 const SIZE: Vector2i = Vector2i(1024, 640)
 const UP_PX: int = 70
+const VIEW: Vector2 = Vector2(512.0, 288.0)  # what those are for
 
 var under: SubViewport
 var above: SubViewport
 var corner: Vector2 = Vector2.ZERO
+var size: Vector2i = SIZE
+var scale: float = 1.0
 
 
 func _init() -> void:
@@ -40,6 +43,18 @@ func _window(layer: int) -> SubViewport:
 	return v
 
 
+## For a view of `view` px; true: the window changed.
+func fit(view: Vector2) -> bool:
+	var k: float = maxf(maxf(view.x / VIEW.x, view.y / VIEW.y), 1.0)
+	if is_equal_approx(k, scale):
+		return false
+	scale = k
+	size = Vector2i((Vector2(SIZE) * k / 2.0).ceil()) * 2
+	under.size = size
+	above.size = size
+	return true
+
+
 func look_at_canvas(w: World2D) -> void:
 	under.world_2d = w
 	above.world_2d = w
@@ -47,6 +62,6 @@ func look_at_canvas(w: World2D) -> void:
 
 ## The window round world px `center`.
 func follow(center: Vector2) -> void:
-	corner = (center - Vector2(SIZE) / 2.0 - Vector2(0.0, UP_PX)).round()
+	corner = (center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale)).round()
 	for v: SubViewport in [under, above] as Array[SubViewport]:
 		v.canvas_transform = Transform2D(0.0, -corner)
