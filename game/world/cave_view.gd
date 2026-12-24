@@ -28,6 +28,8 @@ extends Node2D
 
 ## R98: rock came or went on tile `c` (view3d/cave3d.gd).
 signal edited(c: Vector2i)
+## R100: what is in the face on tile `c` was drawn anew, or went.
+signal faced(c: Vector2i)
 
 ## What the old set's second dungeon is multiplied by.
 const DUNGEON2_TINT: Color = Color(1.0, 0.80, 0.76)
@@ -190,7 +192,8 @@ func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 			_draw_cell(Vector2i(dx, dy))
 	for c: Vector2i in faces.keys():
 		_free(faces[c])
-	faces.clear()
+		faces.erase(c)
+		faced.emit(c)
 	for c: Vector2i in Walls.wall_cells(data):
 		_update_overlays(c)
 		_update_face(c + Vector2i(0, 1))
@@ -857,11 +860,14 @@ func _add_glint(ore_sprite: Sprite2D, c: Vector2i, rows: int, top: int = 0) -> v
 
 
 func _update_face(c: Vector2i) -> void:
-	if faces.has(c):
+	var had: bool = faces.has(c)
+	if had:
 		_free(faces[c])
 		faces.erase(c)
 	var pick: int = face_decor(data, c) if ArtStyle.fable else -1
 	if pick < 0:
+		if had:
+			faced.emit(c)
 		return
 	var s: Sprite2D = Sprite2D.new()
 	s.name = "Face_%d_%d" % [c.x, c.y]
@@ -872,6 +878,7 @@ func _update_face(c: Vector2i) -> void:
 	s.position = crack_position(c + Vector2i(0, -1), true, true)
 	face_layer.add_child(s)
 	faces[c] = s
+	faced.emit(c)
 
 
 func _sprite(tex: Texture2D, pos: Vector2, node_name: String) -> Sprite2D:

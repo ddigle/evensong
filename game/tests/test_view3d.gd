@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
-## R96, R98, R99: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
+## R96, R98, R99, R100: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
 ## the tiles it blocks, the mouse finds the ground under it, a dungeon's rock stands where it blocks and goes when it is
-## mined, what is placed or found is a solid that follows its state, and switched off nothing of it is left in the flat game.
+## mined, what is placed, found or lies in the first dungeon is a solid that follows its state, and switched off nothing of it is left in the flat game.
 ## Headless draws nothing: how it looks is for a window.
 
 
@@ -364,6 +364,8 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 			check(c.body.mesh == Solids3D.mesh(&"pillar_saint_3" if saint else &"pillar_leader_3", "dungeon"), "a pillar that broke is a stump")
 			c.of.texture = had
 			break
+	if map == Config.MAP_DUNGEON:
+		await _check_relics(view, world)
 	# off and on: the flat picture is whole again
 	View3D.wanted = false
 	await await_frames(2)
@@ -375,6 +377,124 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
 		if not (l as PointLight2D).visible or (l as PointLight2D).range_item_cull_mask == 0:
 			changed.append(l.get_parent().name)
+	for s: Sprite2D in world.cave.faces.values() + world.decor.sprites.values():  # some were made while it was on
+		if s.visibility_layer != 1:
+			changed.append(s.name)
 	check(changed.is_empty() and world.lighting.visible, "off: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
 	View3D.wanted = true
 	await await_frames(2)
+
+
+## R100: what lies on the first dungeon's floor and in its faces: a solid for each picture, on its tile; it follows a strike and a torch.
+func _check_relics(view: View3D, world: GameWorld) -> void:
+	var without: PackedStringArray = []
+	for k: StringName in Relics3D.KEYS + Cave3D.IN_FACE + [Cave3D.TORN] as Array[StringName]:
+		if Solids3D.mesh(k, "dungeon") == null:
+			without.append(k)
+	check(without.is_empty() and Relics3D.KEYS.size() == DecorView.CAVE_GRAVE and Relics3D.TURNS.size() == DecorView.CAVE_GRAVE
+		and Cave3D.IN_FACE.size() == CaveView.FACE_DECOR_WEIGHTS.size(), "each picture has its solid (without: %s)" % ", ".join(without))
+	var off: PackedStringArray = []
+	for c: Vector2i in world.decor.sprites:
+		var s: Sprite2D = world.decor.sprites[c]
+		var i: int = DecorView.cave_textures().find(s.texture)
+		if s.visibility_layer != (Flat3D.NOWHERE if i < DecorView.CAVE_GRAVE else 1):
+			off.append("%s drawn" % c)
+		if i < DecorView.CAVE_GRAVE:
+			var reach: float = Relics3D._reach[i]
+			var at: Vector2 = Relics3D.place(c, s, reach) - Vector2(c * Config.TILE)
+			if reach > 8.0 or at.x < reach - 0.01 or at.x > 16.01 - reach or at.y < reach * Ground3D.A - 0.01 or at.y > 16.01 - reach * Ground3D.A:
+				off.append("%s at %s, %.1f px round" % [c, at, reach])
+	check(off.is_empty() and _lying(view) == world.decor.sprites.size(), "%d things lie on the floor, each on its own tile however it is turned (off: %s)" % [
+		_lying(view), ", ".join(off)])
+	# whatever has the floor's picture on it shows each px where the flat game has it: a boss's warning runs on over a slab, a crack over a fallen niche
+	var struck: Dictionary[Vector2i, int] = {}
+	for c: Vector2i in world.cave.faces:
+		struck[c] = world.data.get_value(WorldData.Layer.WALL, c + Vector2i(0, -1))
+	var hung: int = _hanging(view)
+	check(hung == struck.size() and hung > 8, "%d faces have something in them" % hung)
+	for c: Vector2i in struck:
+		world.data.set_value(WorldData.Layer.WALL, c + Vector2i(0, -1), struck[c] | (1 << Walls.HITS_SHIFT))
+		world.cave.redraw_wall(c + Vector2i(0, -1), true)
+	await await_frames(2)
+	var cloths: int = 0
+	var hidden: PackedStringArray = []
+	for c: Vector2i in struck:
+		var s: Sprite2D = world.cave.faces[c]
+		var cloth: bool = int(s.region_rect.position.x) / Config.TILE >= Cave3D.HOLES.size()
+		cloths += 1 if cloth else 0
+		if s.region_rect.position.y == 0.0 or s.visibility_layer != (Flat3D.NOWHERE if cloth else 1):
+			hidden.append(str(c))
+	check(hidden.is_empty() and _hanging(view) == cloths, "struck, the niches have fallen in and show their picture under the crack (not: %s)" % ", ".join(hidden))
+	var strays: int = 0
+	var seen: int = 0
+	var all: Array[MeshInstance3D] = []
+	all.assign(view.cave._parts.values() + view.relics.find_children("*", "MeshInstance3D", true, false))
+	for n: MeshInstance3D in all:
+		for i: int in n.mesh.get_surface_count():
+			if n.mesh.surface_get_material(i) != view._floor_mat:
+				continue
+			var arr: Array = n.mesh.surface_get_arrays(i)
+			var pos: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+			for k: int in pos.size():
+				seen += 1
+				var at: Vector2 = Ground3D.px_of(pos[k]) - Vector2(0.0, pos[k].y / Ground3D.PX * cos(Cave3D.PITCH))
+				strays += 1 if at.distance_to(uv[k]) > 0.05 else 0
+	check(strays == 0 and seen > 10000, "every px of the rock, the slabs and the fallen niches is where the flat game has it (%d of %d are not)" % [strays, seen])
+	for c: Vector2i in struck:
+		world.data.set_value(WorldData.Layer.WALL, c + Vector2i(0, -1), struck[c])
+		world.cave.redraw_wall(c + Vector2i(0, -1), true)
+	await await_frames(2)
+	check(_hanging(view) == hung, "and as they were")
+	for pick: int in Cave3D.HOLES.size():
+		view.cave._a.clear()
+		view.cave._stones(Vector2.ZERO, pick)
+		var away: int = 0
+		var p: PackedVector3Array = view.cave._a.pos
+		for k: int in range(0, p.size(), 3):
+			away += 1 if (p[k + 2] - p[k]).cross(p[k + 1] - p[k]).dot(Vector3(0.0, sin(Cave3D.PITCH), cos(Cave3D.PITCH))) <= 0.0 else 0
+		check(p.size() > 0 and away == 0, "each side of the stones in fallen niche %d faces the camera (%d do not)" % [pick, away])
+	# the wall two rows up goes: its face no longer hangs over the tile, and what lies there moves
+	var moved: int = 0
+	var left: PackedStringArray = []
+	for c: Vector2i in world.decor.sprites.keys():
+		var wall: Vector2i = c + Vector2i(0, -2)
+		if not Walls.is_natural(world.data, wall):
+			continue
+		var value: int = world.data.get_value(WorldData.Layer.WALL, wall)
+		var old: Vector2 = (world.decor.sprites[c] as Sprite2D).position
+		for w: int in [Walls.KIND_NONE, value] as Array[int]:
+			world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, wall, w))
+			view.cave.follow()
+			view.relics.follow()
+			var s: Sprite2D = world.decor.sprites.get(c, null)
+			var i: int = DecorView.cave_textures().find(s.texture) if s != null else DecorView.CAVE_GRAVE
+			if i >= DecorView.CAVE_GRAVE:
+				continue
+			moved += 1 if s.position != old else 0
+			var at: Vector2 = Relics3D.place(c, s, Relics3D._reach[i])
+			var there: bool = false
+			for n: Node3D in view.relics._all[c / DecorView.SQUARE].get_children():
+				there = there or n.position.distance_to(Cave3D._at(at.x, at.y, 0.0)) < 0.001
+			if not there:
+				left.append(str(c))
+	check(moved > 0 and left.is_empty(), "%d things moved with the rock above them, their solids too (not: %s)" % [moved, ", ".join(left)])
+	# a torch put down takes the thing on its tile
+	var spot: Vector2i = world.decor.sprites.keys()[0]
+	var lie: int = _lying(view)
+	for put: bool in [true, false]:
+		world.data.set_value(WorldData.Layer.PLACEABLE, spot, WorldData.PLACEABLE_TORCH if put else WorldData.PLACEABLE_NONE)
+		world.decor.update_cell(spot)
+		await await_frames(2)
+		check_eq(_lying(view), lie - (1 if put else 0), "a torch %s at %s" % ["put down" if put else "taken up", spot])
+
+
+static func _lying(view: View3D) -> int:
+	return view.relics.find_children("*", "MeshInstance3D", true, false).size()
+
+
+static func _hanging(view: View3D) -> int:
+	var n: int = 0
+	for part: MeshInstance3D in view.cave._parts.values():
+		n += part.get_child_count()
+	return n

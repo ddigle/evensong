@@ -49,7 +49,8 @@ const CAVE_GRAVE_KEPT: float = 0.8
 
 var data: WorldData
 var sprites: Dictionary[Vector2i, Sprite2D] = {}
-## Goes up when a surface tile is looked at again (an edit there); by square of SQUARE tiles, the revision of its last one (Decor3D redraws only those).
+## Goes up when a surface tile is looked at again (an edit there) or a cave tile's decor changes; by square of SQUARE tiles, the revision of its last
+## one (Decor3D and Relics3D redraw only those).
 const SQUARE: int = 16
 var revision: int = 0
 var changed: Dictionary[Vector2i, int] = {}
@@ -69,10 +70,11 @@ static func textures() -> Array[Texture2D]:
 
 func setup(p_data: WorldData) -> void:
 	data = p_data
-	for s: Sprite2D in sprites.values():
-		s.free()
-	sprites.clear()
 	changed.clear()
+	for c: Vector2i in sprites:
+		sprites[c].free()
+		_mark(c)
+	sprites.clear()
 	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
 		return
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
@@ -296,6 +298,7 @@ func _update_cave(c: Vector2i) -> void:
 		if s != null:
 			s.free()
 			sprites.erase(c)
+			_mark(c)
 		return
 	if s == null:
 		s = Sprite2D.new()
@@ -303,6 +306,9 @@ func _update_cave(c: Vector2i) -> void:
 		s.light_mask = Config.LIGHT_LAYER_WORLD
 		add_child(s)
 		sprites[c] = s
+	var at: Vector2 = cave_position(data, c, want)
+	if s.texture != cave_textures()[want] or s.position != at:  # it moves when the wall whose face hangs over its tile comes or goes
+		_mark(c)
 	s.texture = cave_textures()[want]
 	s.flip_h = want < CAVE_GRAVE and cave_looks(data.size)[c.y * data.size.x + c.x] % 2 == 1
-	s.position = cave_position(data, c, want)
+	s.position = at

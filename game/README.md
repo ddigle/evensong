@@ -282,7 +282,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | 폴더 | 내용 |
 |---|---|
 | `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
-| `view3d/` | HD-2D(● R96): 세계를 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)·던전의 바위(`cave3d`: 2D 그림을 시선 방향으로 벽에 비춘다)·풀과 꽃(`decor3d`)으로 나뉜다. 놓는 것·줍는 것의 입체는 `Cards3D.bodies()`가 2D 그림마다 정한다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`(`solids.*`)와 `hd2d-dungeon/src/bake.py`(`dungeon.*`), `hd2d-props/src/bake.py`(`props.*`)가 굽는다(`art/hd2d/`) |
+| `view3d/` | HD-2D(● R96): 세계를 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)·던전의 바위(`cave3d`: 2D 그림을 시선 방향으로 벽에 비춘다)·풀과 꽃(`decor3d`)·던전 1 바닥의 뼈와 석판(`relics3d`, 벽감은 `cave3d`)으로 나뉜다. 놓는 것·줍는 것의 입체는 `Cards3D.bodies()`가 2D 그림마다 정한다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`(`solids.*`)와 `hd2d-dungeon/src/bake.py`(`dungeon.*`), `hd2d-props/src/bake.py`(`props.*`)가 굽는다(`art/hd2d/`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |
