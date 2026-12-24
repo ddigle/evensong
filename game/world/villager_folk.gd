@@ -2,12 +2,23 @@ class_name VillagerFolk
 extends RefCounted
 ## R92: the oak village's people on one machine: a plan, a hold and a view for each entry of the layout's `villagers`. The caller (Main) makes
 ## one when the surface's picture is set up, steps it once a tick and asks who stands in F's reach. Pictures only: no save, no wire.
+##
+## While the altar is off the village's plaza (altar_at) they live their away days (Villagers.away_entry). Whoever such a change, or a house that has
+## just risen, puts somewhere else at once fades out where it was and in where it is (_eased); nobody pops up.
 
+## The plans they live by now (null: that one stays in, the altar being on its door).
 var plans: Array[Villagers.Plan] = []
 var views: Array[VillagerView] = []
 var holds: Array[Villagers.Hold] = []
 ## The village's cell (0, 0) in world px.
 var origin: Vector2 = Vector2.ZERO
+var _entries: Array[Dictionary] = []
+## The altar's own place in the village, and where it stood when the plans were last made (village cells; no area: carried).
+var _home: Rect2i = Rect2i()
+var _altar: Rect2i = Rect2i()
+## What each showed last (null: nothing yet) and the clock then.
+var _last: Array[Villagers.Spot] = []
+var _ticks: int = 0
 
 
 ## Puts the villagers of `entries` (the layout's) under `parent` (the y-sorted entities) for a village whose cell (0, 0) lies on map cell
@@ -15,6 +26,8 @@ var origin: Vector2 = Vector2.ZERO
 func setup(parent: Node2D, entries: Array, at: Vector2i, altar: Vector2i) -> void:
 	clear()
 	origin = Vector2(at * Config.TILE)
+	_home = Rect2i(altar, Config.ALTAR_FOOTPRINT)
+	_altar = _home
 	for e: Variant in entries:
 		var entry: Dictionary = e
 		var p: Villagers.Plan = Villagers.plan(entry, altar)
@@ -23,6 +36,8 @@ func setup(parent: Node2D, entries: Array, at: Vector2i, altar: Vector2i) -> voi
 			continue
 		var v: VillagerView = VillagerView.new(p.id)
 		parent.add_child(v)
+		_entries.append(entry)
+		_last.append(null)
 		plans.append(p)
 		views.append(v)
 		holds.append(Villagers.Hold.new())
@@ -33,21 +48,55 @@ func clear() -> void:
 		if is_instance_valid(v):
 			v.queue_free()
 	plans.clear()
+	_entries.clear()
+	_last.clear()
 	views.clear()
 	holds.clear()
+
+
+## The altar stands on map cells `rect` now (no area: it is carried): asked every tick, new plans only when it moved.
+func altar_at(rect: Rect2i) -> void:
+	if rect.has_area():
+		rect.position -= Vector2i(origin) / Config.TILE
+	if rect == _altar:
+		return
+	_altar = rect
+	for i: int in plans.size():
+		if rect == _home:
+			plans[i] = Villagers.plan(_entries[i], _home.position)
+			continue
+		var away: Dictionary = Villagers.away_entry(_entries[i], rect)
+		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
 
 
 ## Once a tick: everyone where the clock's `ticks` puts them. `raised`: the ids of the groups that stand (a villager of another is not here
 ## yet). `player_feet`: this machine's player on the surface (world px), Vector2.INF when it is not there, down or busy.
 func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.INF) -> void:
+	var jumped: bool = absi(posmod(ticks - _ticks + DayClock.cycle() / 2, DayClock.cycle()) - DayClock.cycle() / 2) > Villagers.Hold.JUMP_TICKS
+	_ticks = ticks
 	for i: int in views.size():
 		if not is_instance_valid(views[i]):
 			continue
-		var here: bool = plans[i].group.is_empty() or raised.has(plans[i].group)
-		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF)
+		var here: bool = plans[i] != null and (plans[i].group.is_empty() or raised.has(plans[i].group))
+		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF) if plans[i] != null else Villagers.Spot.new()
 		if not here:
 			s.outdoors = false
+			s.shown = 0.0
+		if _last[i] != null and not jumped:
+			s = _eased(_last[i], s)
+		_last[i] = s
 		views[i].show_spot(s, origin, player_feet.distance_to(origin + s.pos) <= Config.HEAD_NAME_RANGE_PX)
+
+
+## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.
+func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
+	var step_by: float = 1.0 / maxi(Config.VILLAGER_FADE_TICKS, 1)
+	if was.outdoors and was.shown > step_by and (not s.outdoors or was.pos.distance_to(s.pos) > Config.TILE):
+		was.shown -= step_by
+		was.walking = false
+		return was
+	s.shown = minf(s.shown, (was.shown if was.outdoors and was.pos.distance_to(s.pos) <= Config.TILE else 0.0) + step_by)
+	return s
 
 
 ## Who can be talked to from feet `player_feet` (world px): the nearest one shown within Config.VILLAGER_TALK_PX, &"" = nobody. `toward`: only those in

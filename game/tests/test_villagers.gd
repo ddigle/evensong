@@ -8,6 +8,7 @@ extends "res://tests/base_test.gd"
 ## broken ones), and main.tscn in an oak world: the figures there, F and the HUD's words (FKey), a hand-over, a session's F that sends nothing.
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const ShopTest := preload("res://tests/test_shop.gd")
 const LAYOUT: String = "res://art/oak_village/layout.json"
 const ART: String = "assets/concept/03-pixel/oak-folk"
@@ -18,10 +19,13 @@ var _layout: Dictionary = {}
 func run() -> Array[String]:
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_day()
+	_check_away()
 	_check_hold()
 	_check_pictures()
 	await _check_view()
+	_check_eased()
 	_check_lines()
+	_check_true_lines()
 	_check_requests()
 	_check_no_profit()
 	_check_hand_over()
@@ -110,6 +114,56 @@ func _check_day() -> void:
 	var one: Dictionary = _layout["villagers"][0]
 	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
 	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")
+
+
+func _oak(tier: int = 0) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
+	NewWorldsTest.put(d, Village.raise_edits(d, tier))
+	return d
+
+
+## The altar off the plaza: the same day, but home at dusk (the plaza is dark), and never through the altar wherever it may be set down.
+func _check_away() -> void:
+	var plans: Array[Villagers.Plan] = _plans()
+	for i: int in plans.size():
+		var entry: Dictionary = _layout["villagers"][i]
+		var p: Villagers.Plan = Villagers.plan(Villagers.away_entry(entry, Rect2i()), _altar(), Config.NET_TICK_RATE, true)
+		var same: bool = p.dusk_at == plans[i].dusk_at
+		for t: int in range(0, p.dusk_at, 50):
+			same = same and p.at(t).pos == plans[i].at(t).pos and p.at(t).outdoors == plans[i].at(t).outdoors
+		check(same, "%s: the day is the same until the dusk" % p.id)
+		check(p.in_at < Config.DAY_TICKS, "%s is in before the night (%d)" % [p.id, p.in_at])
+		var longest: float = 0.0
+		for t: int in range(p.dusk_at, DayClock.cycle()):
+			longest = maxf(longest, p.at(t - 1).pos.distance_to(p.at(t).pos))
+		check(longest <= p.speed + 0.001 and not p.at(Config.DAY_TICKS + 60).outdoors, "%s walks home, no jump (%.2f px)" % [p.id, longest])
+	var d: WorldData = _oak(2)
+	var o: Vector2i = Village.origin_of(d)
+	NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+	d.refresh_altar_rect()
+	var places: int = 0
+	var kept: int = 0
+	var through: int = 0
+	var size: Vector2i = Village.rect(d).size
+	for n: int in size.x * size.y:
+		var at: Rect2i = Rect2i(Vector2i(n % size.x, n / size.x), Config.ALTAR_FOOTPRINT)
+		if at.position == _altar() or AltarMove.place_refusal(d, Rect2i(o + at.position, at.size)) == AltarMove.WHY_NOT_OPEN:
+			continue
+		places += 1
+		for e: Dictionary in _layout["villagers"]:
+			var away: Dictionary = Villagers.away_entry(e, at)
+			if away.is_empty():
+				kept += 1
+				continue
+			var ways: Array = away["day"]
+			kept += 1 if ways.size() == 2 else 0
+			for way: Array in ways + [away["evening"], away["home"]]:
+				for c: Variant in way:
+					through += 1 if at.has_point(Villagers._cell(c)) else 0
+			if ways.size() == 2:
+				var stays: Villagers.Plan = Villagers.plan(away, _altar(), Config.NET_TICK_RATE, true)
+				check(stays.at(20000).outdoors and not stays.at(Config.DAY_TICKS).outdoors, "%s: at the door by day, in by night" % stays.id)
+	check(places > 400 and kept > 20 and through == 0, "%d places the altar covers no piece: nobody walks through it (%d; %d kept home)" % [places, through, kept])
 
 
 func _check_hold() -> void:
@@ -231,6 +285,81 @@ func _check_view() -> void:
 		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
 	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
 	check(SpeechBubble.seconds_for("네.") < SpeechBubble.seconds_for("먼 길 가시기 전에 고기라도 챙기세요."), "a longer line stays longer")
+
+
+## Steps `folk` once and returns the most a figure seen before and after moved (px).
+func _hop(folk: VillagerFolk, ticks: int, raised: Array[StringName]) -> float:
+	var was: Array[Vector2] = []
+	for v: VillagerView in folk.views:
+		was.append(v.position if v.visible else Vector2.INF)
+	folk.step(ticks, raised)
+	var most: float = 0.0
+	for i: int in was.size():
+		if was[i].is_finite() and folk.views[i].visible and folk.views[i].modulate.a > 1.5 / Config.VILLAGER_FADE_TICKS:
+			most = maxf(most, was[i].distance_to(folk.views[i].position))
+	return most
+
+
+## Nobody pops up: a risen house's owner fades in, and those by the altar fade out when it is lifted and in again when it is back.
+func _check_eased() -> void:
+	var root: Node2D = Node2D.new()
+	add_node(root)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var at: Vector2i = Vector2i(20, 10)
+	var entries: Array = _layout["villagers"]
+	folk.setup(root, entries, at, _altar())
+	var none: Array[StringName] = []
+	var inn: Array[StringName] = [&"inn"]
+	folk.step(20000, none)
+	check(folk.views[0].modulate.a == 1.0 and not folk.views[1].visible, "a world opened: who is there is there, no fade")
+	folk.step(20001, inn)
+	check(folk.views[1].visible and folk.views[1].modulate.a < 0.1, "the inn stands: its keeper only begins to show (%.2f)" % folk.views[1].modulate.a)
+	for t: int in Config.VILLAGER_FADE_TICKS:
+		folk.step(20002 + t, inn)
+	check(folk.views[1].modulate.a == 1.0, "and is there soon after")
+	var night: int = Config.DAY_TICKS + 60
+	folk.step(night, inn)
+	var stood: Vector2 = folk.views[0].position
+	var hop: float = 0.0
+	for t: int in range(1, 60):
+		folk.altar_at(Rect2i())
+		hop = maxf(hop, _hop(folk, night + t, inn))
+		if t == 5:
+			check(folk.views[0].visible and folk.views[0].position == stood and folk.views[0].modulate.a < 1.0, "the altar lifted at night: he fades where he stood")
+	check(not folk.views[0].visible and not folk.views[1].visible, "and is home: nobody by the dark plaza")
+	var home: Rect2i = Rect2i(at + _altar(), Config.ALTAR_FOOTPRINT)
+	for t: int in range(60, 120):
+		folk.altar_at(home)
+		hop = maxf(hop, _hop(folk, night + t, inn))
+	check(folk.views[0].visible and folk.views[0].position == stood and folk.views[0].modulate.a == 1.0 and hop <= 1.0, "set back: there again (%.1f px)" % hop)
+	var door: Vector2i = Villagers._cell(_layout["villagers"][0]["door"])
+	for t: int in 40:
+		folk.altar_at(Rect2i(at + door, Config.ALTAR_FOOTPRINT))
+		folk.step(20000 + t, inn)
+	check(not folk.views[0].visible and folk.views[1].visible, "the altar on his very door: he stays in, the others go about")
+	folk.clear()
+
+
+## What a line says stands or shines does: the altar moved, or a house whose ground is not clear, takes its lines away.
+func _check_true_lines() -> void:
+	check(Config.START_FIELD_ALWAYS_LIT and str(NamesKo.VILLAGER_LINES[&"farmer"][0][0]).contains("텃밭은 빛이 없어도"), "the village's garden needs no light (Farming.crop_light)")
+	var d: WorldData = _oak(1)
+	var inn_line: String = NamesKo.VILLAGER_LINES[&"farmer"][6][0]
+	check(inn_line.contains("여관") and VillagerTalk.lines_for(&"farmer", DayClock.Phase.DAY, _progress(1), d).has(inn_line), "the inn stands: he speaks of it")
+	check(not VillagerTalk.lines_for(&"farmer", DayClock.Phase.DAY, _progress(1), _oak()).has(inn_line), "it waits at tier 1: he does not")
+	for text: String in VillagerTalk.lines_for(&"innkeeper", DayClock.Phase.DAY, _progress(2), d):
+		check(not text.contains("풍차가"), "nor she of a mill that waits")
+	var by_altar: Dictionary[StringName, String] = {&"farmer": "제단 곁", &"innkeeper": "제단 불빛", &"miller": "빛을 쬐"}
+	for moved: bool in [false, true]:
+		if moved:
+			NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+			d.refresh_altar_rect()
+		for id: StringName in by_altar:
+			var said: bool = false
+			for text: String in VillagerTalk.lines_for(id, DayClock.Phase.DUSK, _progress(1), d):
+				said = said or text.contains(by_altar[id])
+			check(said != moved, "%s speaks of the altar's light at dusk only while it is there (moved: %s)" % [id, moved])
+		check(VillagerTalk.lines_for(&"farmer", DayClock.Phase.DUSK, _progress(1), d).size() >= 4, "and always has something to say")
 
 
 func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: int = 1) -> WorldProgress:
@@ -562,6 +691,19 @@ func _check_main() -> void:
 	main.day_clock.set_ticks(9000)
 	main.step_folk()
 	check(main.folk.views.all(func(v: VillagerView) -> bool: return v.visible), "tier 2: all four")
+	# the altar carried off its plaza: the evening is spent at home, and the talk knows it
+	main.day_clock.set_ticks(Config.DAY_TICKS + 60)
+	main.step_folk()
+	check(_view(main, &"farmer").visible and main.visit.data == data, "at night he stands by the altar")
+	for e: EditLog.WorldEdit in AltarMove.pickup_edits(data):
+		main.world.apply_edit(e)
+	for i: int in 40:
+		main.step_folk()
+	check(main.folk.views.all(func(v: VillagerView) -> bool: return not v.visible), "carried off: nobody gathers in the dark")
+	for e: EditLog.WorldEdit in AltarMove.place_edits(Village.altar_home(data)):
+		main.world.apply_edit(e)
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
 	p.teleport(main.world.spawn_point(0))
 	# a session: its F is a remark on this machine, nothing goes to the host (role set by hand: no peers needed for what is queued)
 	main.net.role = NetSession.Role.HOST

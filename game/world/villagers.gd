@@ -10,6 +10,9 @@ extends RefCounted
 ## stands facing the altar; Config.VILLAGER_HOME_TICKS into the night home, indoors until the morning. A way is walked at one speed along the
 ## middles of its cells' shared edges (path), so a staircase of cells is a straight slanted walk.
 ##
+## away_entry: the same day while the altar is not on the village's plaza (carried off, or set down elsewhere): at dusk it goes home instead, the
+## plaza being dark; with the altar across its way it keeps to its door.
+##
 ## Hold is this machine's own picture on top: a villager its player stands by stops and turns to it. It does so by showing an earlier moment
 ## of the same plan (a lag that grows while it is held and is made up after), so it never leaves its way and never jumps.
 
@@ -112,8 +115,8 @@ static func path(cells: Array[Vector2i]) -> PackedVector2Array:
 
 
 ## The plan of layout entry `entry`, with the altar's place at the village's own spot (`altar`: its footprint's top-left cell; where it stands
-## at dusk it faces it) and `tick_rate` ticks a second.
-static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET_TICK_RATE) -> Plan:
+## at dusk it faces it) and `tick_rate` ticks a second. `away`: `entry` is an away_entry, whose evening ends at home: in at once.
+static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET_TICK_RATE, away: bool = false) -> Plan:
 	var p: Plan = Plan.new()
 	p.id = StringName(str(entry["id"]))
 	p.group = StringName(str(entry.get("group", "")))
@@ -130,6 +133,8 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	var first_spot: int = p.out_at + _ticks(day[0], p.speed)
 	p.dusk_at = maxi(Config.DAY_TICKS - Config.DUSK_TICKS + (door.x * 71 + door.y * 173) % apart, first_spot)
 	p.home_at = maxi(Config.DAY_TICKS + Config.VILLAGER_HOME_TICKS + (door.x * 197 + door.y * 29) % apart, p.dusk_at + _ticks(evening, p.speed))
+	if away:
+		p.home_at = p.dusk_at + _ticks(evening, p.speed)
 	p.in_at = p.home_at + _ticks(home, p.speed)
 	_stand(p, 0, feet(door), RigData.Dir.SOUTH, false, false)
 	_go(p, p.out_at, day[0])
@@ -159,6 +164,31 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	_go(p, p.home_at, home)
 	_stand(p, p.in_at, feet(door), RigData.Dir.SOUTH, false, false)
 	return p
+
+
+## `entry` as it is lived with the altar off the plaza, on village cells `altar` (an empty rect: carried): home at dusk by the way it came out. The
+## altar on that way or the rounds (a cell beside it counts, as in build.py's ways): it stands at its door by day; on the door itself:
+## empty, nobody comes out.
+static func away_entry(entry: Dictionary, altar: Rect2i) -> Dictionary:
+	var out: Dictionary = entry.duplicate()
+	var ways: Array = entry["day"]
+	var first: Array = ways[0]
+	var back: Array = first.duplicate()
+	back.reverse()
+	out["evening"] = back
+	out["home"] = [entry["door"]]
+	if not altar.has_area():
+		return out
+	var wide: Rect2i = altar.grow_individual(1, 0, 1, 0)
+	if wide.has_point(_cell(entry["door"])):
+		return {}
+	for way: Array in ways:
+		for c: Variant in way:
+			if wide.has_point(_cell(c)):
+				out["day"] = [[entry["door"]], [entry["door"]]]
+				out["evening"] = [entry["door"]]
+				return out
+	return out
 
 
 ## Where the villager of `entry` is `ticks` into the day (a Plan kept is cheaper: one look-up a tick).

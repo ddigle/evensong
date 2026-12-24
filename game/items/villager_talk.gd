@@ -3,8 +3,8 @@ extends RefCounted
 ## R92 (● gameplay-design §3.1 말과 부탁: "F로 말을 걸면 때에 맞는 한마디를 하고, 하루에 하나씩 물건을 구해 달라고 부탁한다. 보상은 화폐"): what the oak
 ## village's people say and ask. Rules without scene code, like items/shop.gd; the words are NamesKo's.
 ##
-## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the altar's tier, the bosses), those that fit only now
-## first; `turn` (how many were said) goes on to the next one.
+## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the altar's tier and place, a house that stands, the
+## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
 ## same two days running), and a number between the row's two. Any stone answers a request for stone, any grade one for herbs or potions.
@@ -41,12 +41,15 @@ class Visit:
 	var world_seed: int = 0
 	## Requests are on (solo play); off: remarks only.
 	var requests: bool = true
+	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
+	var data: WorldData = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
 
-	func _init(p_seed: int = 0, p_requests: bool = true) -> void:
+	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
 		requests = p_requests
+		data = p_data
 
 	## The request of `id` still open today, null for none (served, a session, no progress).
 	func open_request(id: StringName, p: WorldProgress) -> Request:
@@ -88,7 +91,7 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		out.text = VillagerTalk.remark(id, phase, p, turn / 2 if r != null else turn)
+		out.text = VillagerTalk.remark(id, phase, p, turn / 2 if r != null else turn, data)
 		return out
 
 
@@ -96,21 +99,21 @@ static func knows(id: StringName) -> bool:
 	return IDS.has(id)
 
 
-## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's).
-static func remark(id: StringName, phase: int, p: WorldProgress, turn: int) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p)
+## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
+static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null) -> String:
+	var fits: PackedStringArray = lines_for(id, phase, p, data)
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
 ## Every line of `id` that is true now, those with a condition first (each part begun at another line every day).
-static func lines_for(id: StringName, phase: int, p: WorldProgress) -> PackedStringArray:
+static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])
 	var now: PackedStringArray = []
 	var ever: PackedStringArray = []
 	for row: Array in rows:
 		var text: String = row[0]
 		var when: Dictionary = row[1]
-		if not _holds(when, phase, p):
+		if not _holds(when, phase, p, data):
 			continue
 		if when.is_empty():
 			ever.append(text)
@@ -121,8 +124,11 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress) -> PackedStr
 
 
 ## Whether a line's conditions hold: `phase` one of `at` (DayClock.Phase), the altar's tier `tier` or more / under `below`, the leader and the saint
-## fallen or not (`leader`, `saint`).
-static func _holds(when: Dictionary, phase: int, p: WorldProgress) -> bool:
+## fallen or not (`leader`, `saint`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
+static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldData) -> bool:
+	var plot: StringName = when.get("plot", &"")
+	if data != null and (not Village.raised(data, plot) or when.has("home") and data.altar_rect != Village.altar_home(data)):
+		return false
 	var tier: int = p.altar_tier if p != null else 0
 	var at: Array = when.get("at", [phase])
 	var least: int = when.get("tier", 0)

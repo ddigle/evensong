@@ -240,6 +240,10 @@ for n, g, door, spots, eve in FOLK:
     for c in [door] + spots + [eve]: assert c not in bad and c not in water, (n, c, "blocked")
     for c in spots + [eve]: assert list(c) not in covered, (n, c, "behind a picture")
     folk.append({"id": n, "group": g, "door": list(door), "day": [way(a, b) for a, b in zip([door] + spots, spots + [spots[0]])], "evening": way(spots[0], eve), "home": way(eve, door)})
+# their ways are village floor, so no chest is put down on one (after the ways: way() goes by the floor)
+trod = {tuple(c) for f in folk for w in f["day"] + [f["evening"], f["home"]] for c in w}
+assert not trod & (soil | water | allsolid | altar) and all(j < H - 1 for _, j in trod - floor), sorted(trod - floor)
+floor |= trod
 
 # ---- small ground stamps (the surface's own decor pictures) on open grass
 dec = [op(ART / f"fable/decor_f01_{i}.png") if (ART / f"fable/decor_f01_{i}.png").exists() else op(OUT.parent / f"fable-surface/decor_f01_{i}.png") for i in range(1, 14)]

@@ -459,7 +459,7 @@ const NEXT_LOGS: String = "마을 밖에서 도끼로 나무 베기 · 통나무
 const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{need}"  # no village, or R92 the oak one: a real wood round its edge
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
-const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village
+const NEXT_PLACE_BENCH_OPEN: String = "작업대를 손에 들고 곁의 빈 땅을 클릭해 놓기"  # no start village, or the oak one with its open grass
 ## playtest2 dungeon1-2: past the workbench, the documented way to the tier-1 raise (Main.tier1_stage): the anvil's iron ({have}/{need} of
 ## its recipe's; the miner mines it, the merchant sells a little), the leader, the relic bench at the anvil, the raise at the relic bench.
 ## loop 12-23: what the anvil and the relic bench still lack, one input at a time (Main.station_step: {what} = the station, {of} = the input),
@@ -505,6 +505,10 @@ const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
+## R92: a house of the oak village is due and something lies on its ground (Main._note_waiting_plots); by the plot's id.
+const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터와 그 곁의 물건이나 제단을 치우세요"
+const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
+	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
 const RARE_ZONE: String = "희귀 생물 구역 · 희귀 생물은 {archer}만 사냥하고 잡습니다"
 ## Eight ways from east, clockwise on the screen (y grows south).
@@ -512,6 +516,16 @@ const COMPASS: PackedStringArray = ["동쪽", "남동쪽", "남쪽", "남서쪽"
 ## Where a bag on another map than the respawn's lies.
 const BAG_MAPS: Dictionary[int, String] = {Config.MAP_DUNGEON: "던전 안", Config.MAP_DUNGEON2: "타락한 던전 안"}
 const BAG_NEAR: String = "바로 곁"
+
+
+## The note for the plots `ids` that wait (each name once).
+static func plot_waits(ids: Array[StringName]) -> String:
+	var names: PackedStringArray = []
+	for id: StringName in ids:
+		var called: String = PLOTS.get(id, "")
+		if not called.is_empty() and not names.has(called):
+			names.append(called)
+	return PLOT_WAITS.format({"what": " · ".join(names)})
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).
@@ -1026,19 +1040,20 @@ const HAND_OVER: String = "건네기 · {item} {have}/{need}"
 ## The note beside the thanks: what the hand-over paid.
 const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
-## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands.
+## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands,
+## plot = that house stands, home = the altar is on the plaza (they gather there in the evening only then).
 const _LIT: Array = [DayClock.Phase.DAY]
 const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
 const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"farmer": [
-		["밭은 제단 빛 안에서만 됩니다. 빛이 떠나면 작물도 시들어요.", {}],
+		["마을 텃밭은 빛이 없어도 되지만, 다른 밭은 제단 빛이 떠나면 시들어요.", {}],
 		["물은 {water}이면 마릅니다. 젖은 밭에서만 자라니 자주 들여다보세요.", {}],
 		["약초는 {herbalist}가 거두면 상급이 되더군요. 손끝이 다른가 봅니다.", {}],
 		["벤 나무도 때가 되면 그루터기에서 다시 자랍니다. 서두를 것 없지요.", {}],
 		["안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.", {"at": _LIT}],
 		["아직은 조용한 마을입니다. 제단이 밝아지면 사람들이 돌아올 거예요.", {"below": 1}],
-		["여관에 불이 켜지니 저녁 먹을 데가 생겼습니다. 다 덕분이에요.", {"tier": 1}],
-		["해가 지면 저는 제단 곁으로 갑니다. 거기까지는 이단이 못 들어오거든요.", {"at": _LATE}],
+		["여관에 불이 켜지니 저녁 먹을 데가 생겼습니다. 다 덕분이에요.", {"tier": 1, "plot": &"inn"}],
+		["해가 지면 저는 제단 곁으로 갑니다. 거기까지는 이단이 못 들어오거든요.", {"at": _LATE, "home": true}],
 		["밤에는 이단이 두 배로 늘어요. 먼 밭일은 내일 하세요.", {"at": _LATE}],
 		["지도자가 쓰러졌다지요. 오랜만에 푹 잤습니다.", {"leader": true, "saint": false}],
 		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true}],
@@ -1049,10 +1064,10 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["쓰러지면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
 		["상인 물건은 떨어져도 얼마 지나면 다시 들어와요.", {}],
 		["어서 오세요. 아침 수프는 다 나갔지만 이야기라면 얼마든지 있어요.", {"at": _LIT}],
-		["오늘도 무사히 저녁이네요. 제단 불빛을 보면 마음이 놓여요.", {"at": _LATE}],
+		["오늘도 무사히 저녁이네요. 제단 불빛을 보면 마음이 놓여요.", {"at": _LATE, "home": true}],
 		["어두운데 어디 가시려고요? 횃불은 길만 밝힐 뿐 이단은 못 막아요.", {"at": _LATE}],
 		["타락한 던전이 열렸다고 손님들이 수군거려요. 부디 조심하세요.", {"tier": 1, "saint": false}],
-		["풍차가 도니까 빵 굽는 날이 늘었어요. 창문만 열면 냄새가 나지요?", {"tier": 2}],
+		["풍차가 도니까 빵 굽는 날이 늘었어요. 창문만 열면 냄새가 나지요?", {"tier": 2, "plot": &"mill"}],
 		["성자 이야기를 들었어요. 그분도 이제는 편히 쉬시겠지요.", {"saint": true}],
 	],
 	&"smith": [
@@ -1073,7 +1088,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["{archer} 손에 잡힌 짐승은 가죽이 고와요. 저는 흉내도 못 냅니다.", {}],
 		["제단 단계가 오를수록 빛이 멀리 닿습니다. 언덕에서도 보여요.", {}],
 		["옷이 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
-		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE}],
+		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE, "home": true}],
 		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
 		["언덕에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
 		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 언덕에서 다 보이지요.", {"saint": false}],

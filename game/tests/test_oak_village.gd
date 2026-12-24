@@ -21,6 +21,7 @@ const NONE: Array[Vector2] = []
 
 func run() -> Array[String]:
 	_check_stamp()
+	_check_ways()
 	_check_kinds()
 	_check_raise()
 	_check_waits()
@@ -90,6 +91,21 @@ func _check_stamp() -> void:
 	check(gate.y == Village.rect(d).end.y - 1 and absi(gate.x - d.altar_rect.get_center().x) <= 1, "the south gate is the road's end (%s)" % gate)
 	var tree: Vector2i = o + l.trees[0]
 	check_eq(Village.under(d, tree), WorldData.PLACEABLE_NONE, "a felled tree of the wood leaves open ground")
+
+
+## Nothing can be put on the people's ways (they never look what stands there): every cell of them is village floor.
+func _check_ways() -> void:
+	var d: WorldData = oak()
+	var o: Vector2i = Village.origin_of(d)
+	var open: Array[Vector2i] = []
+	for e: Dictionary in Village.layout_of(d).villagers:
+		var ways: Array = e["day"]
+		for way: Array in ways + [e["evening"], e["home"]]:
+			for at: Array in way:
+				var c: Vector2i = Vector2i(Village.num(at[0]), Village.num(at[1]))
+				if WorldItems.tile_refusal(d, o + c, true) != WorldItems.WHY_VILLAGE:
+					open.append(c)
+	check(open.is_empty(), "no chest goes down on a way (%s)" % str(open))
 
 
 func _check_kinds() -> void:
@@ -443,6 +459,16 @@ func _check_main() -> void:
 		for i: int in Village.RAISE_RETRY_TICKS + 1:
 			main._physics_process(1.0 / 60.0)
 		check(not Village.raised(d, &"smithy"), "as long as he is there")
+		var why: String = NamesKo.plot_waits([&"smithy"] as Array[StringName])
+		check(not main.hud._note_texts.has(why), "a moment on it is not spoken of")
+		for i: int in Village.RAISE_RETRY_TICKS * Village.WAIT_NOTE_TRIES:
+			main._physics_process(1.0 / 60.0)
+		check_eq(main.hud._note_texts.count(why), 1, "a while on it: the HUD says what is in the way (%s)" % why)
+		main.hud._note_texts.clear()
+		main.hud._note_until.clear()
+		for i: int in Village.RAISE_RETRY_TICKS * (Village.WAIT_NOTE_TRIES + 2):
+			main._physics_process(1.0 / 60.0)
+		check(not main.hud._note_texts.has(why), "once")
 		main.player.teleport(home)
 		for i: int in Village.RAISE_RETRY_TICKS + 1:
 			main._physics_process(1.0 / 60.0)

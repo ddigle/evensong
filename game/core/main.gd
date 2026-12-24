@@ -181,6 +181,9 @@ var dummies: Array[Character] = []
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
 var _folk_data: WorldData
+## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
+var _plots_told: Array[StringName] = []
+var _plots_waited: int = 0
 ## M3a: the worlds by map id (offline: the surface and the dungeon; in a session the surface only),
 ## and the map the local player is on.
 var worlds: Dictionary[int, GameWorld] = {}
@@ -1599,15 +1602,33 @@ func step_folk() -> void:
 			folk.clear()
 		folk = null
 		visit = null
+		_plots_told.clear()
+		_plots_waited = 0
 		if Village.kind_of(world.data) == Village.Kind.OAK:
 			var l: Village.Layout = Village.layout_of(world.data)
-			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session())
+			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data)
 			folk = VillagerFolk.new()
 			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
+	folk.altar_at(world.data.altar_rect)
 	folk.step(day_clock.ticks, world.village.standing_plots(), player.sim_position if here else Vector2.INF)
+	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
+		_note_waiting_plots()
+
+
+## R92: a house the altar's tier brings that something keeps from rising is told of once (Village.WAIT_NOTE_TRIES looks after it was due), on every
+## machine of a session, from the cells it has.
+func _note_waiting_plots() -> void:
+	var due: Array[StringName] = Village.waiting_plots(world.data, WorldProgress.tier_of(world.data))
+	if due.all(func(id: StringName) -> bool: return _plots_told.has(id)):
+		_plots_waited = 0
+		return
+	_plots_waited += 1
+	if _plots_waited > Village.WAIT_NOTE_TRIES and hud != null:
+		_plots_told.append_array(due)
+		hud.note(NamesKo.plot_waits(due), Config.NOTE_GOAL_MS)
 
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
@@ -2474,20 +2495,20 @@ func _update_next_step() -> void:
 ## playtest2 dungeon1-2: `progress` (the world's; null: over at the bench, as before) carries it on to the tier-1 raise (tier1_step); `met`:
 ## the station kinds the local player has stood at (one there counts as made).
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
-## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wood_inside` (R92): the village has real trees
-## of its own (the oak village).
+## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
+## open ground of its own (its stones still lie outside).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
-		miner: bool = false, relic_lies: bool = false, wood_inside: bool = false) -> PackedStringArray:
+		miner: bool = false, relic_lies: bool = false, wide: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
-		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village else NamesKo.NEXT_PLACE_BENCH_OPEN])
+		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
 	if _bench_passed(inv, met):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
-				return PackedStringArray(["", NamesKo.next_place(what, village)])
+				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
 		return tier1_step(inv, progress, met, miner, relic_lies)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
@@ -2497,7 +2518,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 	for i: int in inv.size():
 		var s: ItemStack = inv.stack_at(i)
 		if s != null and Gear.base(s.id) == Forest.AXE:
-			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village and not wood_inside else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
+			return PackedStringArray(["", NamesKo.next_step(NamesKo.NEXT_LOGS if village and not wide else NamesKo.NEXT_LOGS_OPEN, logs, bench.count)])
 	var axe: Crafting.Ingredient = hand_input(Forest.AXE)
 	var stones: int = count_any(inv, axe)
 	if stones >= axe.count:

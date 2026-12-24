@@ -21,6 +21,8 @@ enum Kind { NONE, FRONT, OAK }
 const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/"}
 ## A plot that still waits (someone is on it) is tried again this often (Main and SessionHost). PROVISIONAL (not in docs).
 const RAISE_RETRY_TICKS: int = 60
+## A plot found waiting more than this many of those times running is told to the player (somebody passing over it is not). PROVISIONAL (not in docs).
+const WAIT_NOTE_TRIES: int = 5
 
 ## Test only: the village a new world of the new set gets (Kind.OAK in the game), so tests about the front village's scenery can make a
 ## running game in it.
@@ -283,10 +285,16 @@ static func raised(data: WorldData, id: StringName) -> bool:
 
 ## Whether a plot due at altar tier `tier` does not stand yet.
 static func waiting(data: WorldData, tier: int) -> bool:
+	return not waiting_plots(data, tier).is_empty()
+
+
+## The plots due at altar tier `tier` that do not stand yet.
+static func waiting_plots(data: WorldData, tier: int) -> Array[StringName]:
+	var out: Array[StringName] = []
 	for p: Plot in layout_of(data).plots:
 		if p.tier <= tier and not raised(data, p.id):
-			return true
-	return false
+			out.append(p.id)
+	return out
 
 
 ## The edits that raise every plot due at altar tier `tier` that nothing is in the way of now, a whole plot or none of it (_clear). `bodies`: the feet of

@@ -61,6 +61,14 @@ func _check_next_step() -> void:
 	inv.add(Crafting.WORKBENCH, 1)
 	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH]), "a workbench in the bag: put it down")
 	check_eq(Main.next_step(inv, false)[1], NamesKo.NEXT_PLACE_BENCH_OPEN, "no village: no village named here either")
+	check_eq(Main.next_step(inv, true, null, [] as Array[StringName], false, false, true)[1], NamesKo.NEXT_PLACE_BENCH_OPEN,
+		"R92: the oak village has open grass of its own: beside him")
+	var oak: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+	var grass: int = 0
+	for n: int in Village.rect(oak).get_area():
+		var g: Vector2i = Village.rect(oak).position + Vector2i(n % Village.rect(oak).size.x, n / Village.rect(oak).size.x)
+		grass += 1 if WorldItems.tile_refusal(oak, g, true).is_empty() else 0
+	check(grass > 300, "and it takes a bench there (%d cells)" % grass)
 	var at: Vector2i = Vector2i(-1, -1)  # why the line says where: a village tile nothing else keeps a bench from
 	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.FRONT)
 	var ground: Rect2i = Village.rect(home)
@@ -110,6 +118,7 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: at the workbench")
 	inv.add(Crafting.ANVIL, 1)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_place(Crafting.ANVIL, true), "made: put it down")
+	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], false, false, true)[1], NamesKo.next_place(Crafting.ANVIL, false), "R92: beside him in the oak village")
 	for i: int in inv.size():
 		if inv.stack_at(i) != null and inv.stack_at(i).id != &"stone_a":
 			inv.slots[i] = null
@@ -195,6 +204,7 @@ func _check_words_fit() -> void:
 		NamesKo.NEXT_PLACE_BENCH, NamesKo.NEW_RECIPE % "작업대 · 괭이 · 물뿌리개", NamesKo.down_line(true), NamesKo.down_line(false),
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
+		NamesKo.plot_waits([&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"] as Array[StringName]),
 		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(true), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
@@ -274,7 +284,7 @@ func _check_next_step_line(main: Main) -> void:
 	check(not hud.next_step.is_empty(), "back up: again")
 	main.player.inventory.add(Crafting.WORKBENCH, 1)
 	PM.step_main(main, 1)
-	check_eq(hud.next_step[1], NamesKo.NEXT_PLACE_BENCH if Village.present(main.world.data) else NamesKo.NEXT_PLACE_BENCH_OPEN, "a workbench in the bag: put it down")
+	check_eq(hud.next_step[1], NamesKo.NEXT_PLACE_BENCH if Village.kind_of(main.world.data) == Village.Kind.FRONT else NamesKo.NEXT_PLACE_BENCH_OPEN, "a workbench in the bag: put it down")
 	for i: int in main.player.inventory.size():
 		var s: ItemStack = main.player.inventory.stack_at(i)
 		if s != null and s.id == Crafting.WORKBENCH:
