@@ -24,7 +24,7 @@ static func amount_at(d: float, radius: int) -> float:
 
 
 ## White RGB, alpha = light amount; 2 * (radius + 1) texels, the centre between the middle texels.
-static func image(radius: int) -> Image:
+static func image(radius: int, amount: Callable = amount_at) -> Image:
 	var size: int = 2 * (radius + 1)
 	var data: PackedByteArray = PackedByteArray()
 	data.resize(size * size * 4)
@@ -32,7 +32,7 @@ static func image(radius: int) -> Image:
 	var c: float = size / 2.0
 	for y: int in size:
 		for x: int in size:
-			var a: float = amount_at(Vector2(x + 0.5 - c, y + 0.5 - c).length(), radius)
+			var a: float = amount.call(Vector2(x + 0.5 - c, y + 0.5 - c).length(), radius)
 			data[i] = 255
 			data[i + 1] = 255
 			data[i + 2] = 255
@@ -45,6 +45,24 @@ static func texture_for(radius: int) -> ImageTexture:
 	if not _textures.has(radius):
 		_textures[radius] = ImageTexture.create_from_image(image(radius))
 	return _textures[radius]
+
+
+## R94: a village lamp's or window's light: the same reach, but it fades in many small steps, so no rings lie on the painted ground.
+## PROVISIONAL (by eye): how many.
+const SOFT_STEPS: int = 12
+
+static var _soft: Dictionary[int, ImageTexture] = {}
+
+
+static func soft_amount_at(d: float, radius: int) -> float:
+	var t: float = clampf(1.0 - d / radius, 0.0, 1.0)
+	return ceilf(smoothstep(0.0, 1.0, t) * SOFT_STEPS) / SOFT_STEPS if t > 0.0 else 0.0
+
+
+static func soft_texture_for(radius: int) -> ImageTexture:
+	if not _soft.has(radius):
+		_soft[radius] = ImageTexture.create_from_image(image(radius, soft_amount_at))
+	return _soft[radius]
 
 
 ## R83 (dungeon1-1): a player's body light (Config.BODY_LIGHT_*): on the actor layer only, so the bodies near it show and the ground stays dark.

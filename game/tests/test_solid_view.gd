@@ -150,6 +150,14 @@ func _check_world() -> void:
 	w.camera.position += Vector2(80.0, 0.0)
 	await await_frames(3)
 	check(w.solids.looks == looks and not w.solids.is_processing(), "hidden, nothing is turned")
+	# a map that is hidden before it enters the tree (the dungeons) must not run either: its darkness would rule the surface's shining pixels
+	var closed: Node2D = Node2D.new()
+	closed.visible = false
+	var idle: SolidStage = SolidStage.new()
+	closed.add_child(idle)
+	w.get_parent().add_child(closed)
+	check(not idle.is_processing(), "a stage made on a hidden map does not run")
+	closed.free()
 	w.visible = true
 	await await_frames(2)
 	check(w.solids.looks > looks, "and at once again when it shows")

@@ -11,7 +11,7 @@ extends Node2D
 ## floor is VillageFloor's; flat models (the dock) lie on `flats`, over the shadows; the mill's sails and the smoke hang on their house; the small
 ## plants stand by their feet and go when something is put on their cell. Some pieces, shadows and lights belong to a plot (Village.Plot) and show
 ## once it stands, others (the stakes on it) until then: update_cell reads that back from the cells after every edit, here and on a session's
-## client, with a short moment (_rise) when it changes. Its lamps and windows shine as the torches do (Lighting.show_daylight: by the hour; light
+## client, with a short moment (_rise) when it changes. Its lamps and windows shine by the hour as the torches do (Lighting.show_daylight: by the hour; light
 ## only, never safety).
 
 const ART: String = Village.DIRS[Village.Kind.FRONT]
@@ -30,8 +30,10 @@ const SHADE_EDGE_PX: float = 2.0
 ## Over the stream's water the shade is cool (review of quality 12-11: the warm brown made a mauve-grey band over the blue). PROVISIONAL (by eye:
 ## the water's deep blue-black, the same alpha).
 const SHADE_WATER: Color = Color8(0x14, 0x1c, 0x2a)
-## R92: a window's or a fire's light at night (a lamp's is a lantern's, Config.LANTERN_LIGHT_*). PROVISIONAL (not in docs; weaker than a wall torch).
-const GLOW_ENERGY: float = 0.55
+## R92, R94: a village lamp's light at night and a window's or a fire's. PROVISIONAL (by eye: under the altar's light too the grass keeps its
+## colour; a placed lantern's 0.95 burnt it to yellow there).
+const LAMP_ENERGY: float = 0.6
+const GLOW_ENERGY: float = 0.5
 ## R92: a plot that rises: its pieces fade in over this long, with up to this many puffs of dust at its foot. PROVISIONAL (not in docs; about as
 ## long as the altar's ring of light takes to pass, AltarRaise).
 const RISE_SEC: float = 1.2
@@ -278,7 +280,8 @@ func _build_lights(at: Vector2, lights: Node2D) -> void:
 		for e: Variant in _layout.lamps if lamp else _layout.glows:
 			var a: Array = e
 			var foot: Vector2 = at + Vector2(Village.num(a[0]), Village.num(a[1]))
-			var l: PointLight2D = TorchLight.make(Village.num(a[3]), Config.LANTERN_LIGHT_ENERGY if lamp else GLOW_ENERGY, foot)
+			var l: PointLight2D = TorchLight.make(Village.num(a[3]), LAMP_ENERGY if lamp else GLOW_ENERGY, foot)
+			l.texture = TorchLight.soft_texture_for(Village.num(a[3]))
 			l.name = "VillageLamp" if lamp else "VillageGlow"
 			lights.add_child(l)
 			_lights.append(l)

@@ -169,7 +169,8 @@ func shadow(key: StringName, foot: Vector2) -> Sprite2D:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_ENTER_TREE:
+	# READY too: the engine turns _process on just before it, and a hidden dungeon's darkness then ruled the surface's shining pixels
+	if what == NOTIFICATION_VISIBILITY_CHANGED or what == NOTIFICATION_ENTER_TREE or what == NOTIFICATION_READY:
 		set_process(is_visible_in_tree())
 
 
