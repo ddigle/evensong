@@ -19,6 +19,8 @@
 
 조작은 화면에 나온다. 속도 재기는 F9(또는 `-- --bench`)이고 결과는 화면과 `%APPDATA%\EvensongHD2D\bench_*.txt`에 남는다. 가벼운 렌더러로 보려면 `--rendering-method mobile`.
 
+Windows에서는 D3D12로 그린다. 스냅드래곤(Adreno X1)의 Vulkan 드라이버는 Forward+의 3D 셰이더를 컴파일하다 `UNREACHABLE executed!`를 찍고 죽는다(서피스 윈도우에서 겪음, godotengine/godot#116722). D3D12에서는 GPU·CPU 시간 칸이 0으로 나올 수 있어서 fps와 ms로 본다.
+
 ## 좌표
 
 1단위 = 16px. 마을 px (x, y) → (x/16, 높이/16, y/0.62/16). 움직임과 충돌은 게임처럼 2D px에서 하고, 3D는 그리기만 한다. 마우스는 화면에서 땅으로 쏜 선이 닿는 곳이다.
