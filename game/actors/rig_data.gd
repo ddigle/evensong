@@ -88,7 +88,7 @@ const CELLS: PackedInt32Array = [32, 32, 64, 64, 64, 64, 64, 64, 64, 32, 32, 64,
 ## First played column: the 64 cell sheets start with the reference picture (walk frame 0).
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1]
 ## Playtest 12-24: the sword lands on frame 2 (Config.WEAPON_ATTACKS), but the old set's sheet draws the blow on frame 4: the frame of it to show
-## for each frame played (one wind-up picture less, the blow's end held longer).
+## for each frame played (two wind-up pictures fewer, the blow's end held longer).
 const OLD_SWORD_FRAMES: PackedInt32Array = [0, 3, 4, 5, 6, 6, 7, 7]
 ## Character origin (between the feet) inside a frame: bottom edge, horizontally centred. Sprites
 ## sit at -FRAME_ORIGIN, so the node position is the feet and y-sort sorts by the feet.

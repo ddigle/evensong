@@ -200,7 +200,7 @@ ANIMS["watering"] = {x: _pour(x) for x in _CAN}
 
 # ---- bow: the left hand holds it out, the right draws; let go on frame 6. South and north he stands a quarter turned and the bow is canted, held in
 # the hand beside him (the playtest of 12-24: it lay flat on the belly, or hung over the head)
-_AIM = {"south": ((20, 28), 142, 1, 0.9), "north": ((7, 19), -52, 1, 0.9)}  # grip, the arrow's angle, foreshortening (across, along)
+_AIM = {"south": ((20, 28), 180, 1, 0.8, -38), "north": ((9, 16), 0, 1, 0.8, -60)}  # grip, the arrow's angle, foreshortening (across, along), the cant
 
 
 def _bow(face, draw, arrow, r="nock", t=(0, 0), out=0):

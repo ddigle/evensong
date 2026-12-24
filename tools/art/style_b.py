@@ -351,7 +351,7 @@ SIGS = {"sig_paladin_shield_v01": "sig_paladin_shield_v02", "sig_miner_pickaxe_v
 
 
 # Retime inside a sheet so the contact lands on the column config.gd expects (impact frame, 0-based after the start
-# column: pickaxe / hoe / sickle / axe / magic / throw 3, sword 4, watering 5, bow 6). Same frame count; an order lists
+# column: pickaxe / hoe / sickle / axe / magic / throw 3, sword 4 (RigData.OLD_SWORD_FRAMES plays it on frame 2 since 12-24), watering 5, bow 6). Same frame count; an order lists
 # which generated frame plays at each position (holds repeat a frame, the dropped ones are follow-through).
 RETIME = {
     "sword": {"south": [0, 1, 1, 2, 3, 4, 5, 6]},

@@ -128,12 +128,13 @@ def seg(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy), t
 
 
-def bow(grip, angle, draw, arrow, sq=1.0, fu=1.0):
-    """A bow held at `grip`, the arrow flying along `angle`; draw 0..1 pulls the string back; sq, fu < 1: foreshortened across / along the shot.
+def bow(grip, angle, draw, arrow, sq=1.0, fu=1.0, cant=0):
+    """A bow held at `grip`, the arrow flying along `angle`; draw 0..1 pulls the string back; sq, fu < 1: foreshortened across / along the shot;
+    cant: the limbs tipped that many degrees while the arrow keeps its line.
     Returns (bow layer, the string hand's place, the string's pixels)."""
     a = math.radians(angle)
     ux, uy = math.sin(a), -math.cos(a)
-    vx, vy = math.cos(a), math.sin(a)
+    vx, vy = math.cos(a + math.radians(cant)), math.sin(a + math.radians(cant))
 
     def at(u, v):
         return grip[0] + u * fu * ux + v * sq * vx, grip[1] + u * fu * uy + v * sq * vy
