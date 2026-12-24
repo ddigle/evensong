@@ -3,7 +3,7 @@ extends Node3D
 ## R96 (view only): the solid models as meshes. It mirrors SolidStage's list (the houses, trees, the altar and its fires: whatever is `make`d or
 ## `dress`ed there), so a plot going up, a tree coming down or the altar carried off show here by themselves. The meshes are baked by
 ## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has (solids.*), and by hd2d-dungeon/src/bake.py (dungeon.*: the
-## bodies Cards3D gives a dungeon's pillars, shrine and way out) and hd2d-props/src/bake.py (props.*: the bodies of what is placed or found).
+## bodies Cards3D gives a dungeon's pillars, shrine and way out; what Relics3D and Cave3D put on its floor and in its walls) and hd2d-props/src/bake.py (props.*: the bodies of what is placed or found).
 
 const DIR: String = "res://art/hd2d/"
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.

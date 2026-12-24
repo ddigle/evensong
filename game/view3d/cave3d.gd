@@ -1,7 +1,7 @@
 class_name Cave3D
 extends Node3D
 ## R98 (view only): a dungeon's rock standing in the 3D view. The flat game draws the rock as it looks from the camera's angle: its top on its own
-## tile, its face over the tile below. So its solid is known, and that very picture (Flat3D's, with its ore, its cracks, its niches) is thrown
+## tile, its face over the tile below. So its solid is known, and that very picture (Flat3D's, with its ore and its cracks) is thrown
 ## back onto it along the camera's look: a wall tile's top lies RISE px farther south than it is drawn and UP px high, its face stands on the
 ## lower edge of the face tile, where walking stops. What mining changes in the picture is there at once; only the shape is built again.
 ## Only the sides, which the flat game never shows, have a picture of their own (a piece of the tileset's face).
@@ -259,7 +259,7 @@ func _stones(at: Vector2, pick: int) -> void:
 			var o: PackedFloat32Array = [out[k], out[k + 1], out[k + n.x + 2], out[k + n.x + 1]]
 			for t: Vector3i in [Vector3i(0, 1, 2), Vector3i(0, 2, 3)] as Array[Vector3i]:
 				_a.fan([_on_face(at, a[t.x], o[t.x]), _on_face(at, a[t.y], o[t.y]), _on_face(at, a[t.z], o[t.z])],
-					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3.BACK)
+					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3(0.0, sin(PITCH), cos(PITCH)))  # moved along the camera's look, each still faces it
 
 
 ## How far each corner of FALLEN's grid lies before the face: what is light in the picture is a stone, what is dark the gap between two; its rim is

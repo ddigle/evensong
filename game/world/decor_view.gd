@@ -70,10 +70,11 @@ static func textures() -> Array[Texture2D]:
 
 func setup(p_data: WorldData) -> void:
 	data = p_data
-	for s: Sprite2D in sprites.values():
-		s.free()
-	sprites.clear()
 	changed.clear()
+	for c: Vector2i in sprites:
+		sprites[c].free()
+		_mark(c)
+	sprites.clear()
 	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
 		return
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
@@ -305,9 +306,9 @@ func _update_cave(c: Vector2i) -> void:
 		s.light_mask = Config.LIGHT_LAYER_WORLD
 		add_child(s)
 		sprites[c] = s
-		_mark(c)
-	elif s.texture != cave_textures()[want]:
+	var at: Vector2 = cave_position(data, c, want)
+	if s.texture != cave_textures()[want] or s.position != at:  # it moves when the wall whose face hangs over its tile comes or goes
 		_mark(c)
 	s.texture = cave_textures()[want]
 	s.flip_h = want < CAVE_GRAVE and cave_looks(data.size)[c.y * data.size.x + c.x] % 2 == 1
-	s.position = cave_position(data, c, want)
+	s.position = at

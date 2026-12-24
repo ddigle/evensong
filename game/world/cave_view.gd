@@ -192,7 +192,8 @@ func setup(p_data: WorldData, p_table: CaveTable = null) -> void:
 			_draw_cell(Vector2i(dx, dy))
 	for c: Vector2i in faces.keys():
 		_free(faces[c])
-	faces.clear()
+		faces.erase(c)
+		faced.emit(c)
 	for c: Vector2i in Walls.wall_cells(data):
 		_update_overlays(c)
 		_update_face(c + Vector2i(0, 1))

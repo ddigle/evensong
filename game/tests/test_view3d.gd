@@ -446,6 +446,39 @@ func _check_relics(view: View3D, world: GameWorld) -> void:
 		world.cave.redraw_wall(c + Vector2i(0, -1), true)
 	await await_frames(2)
 	check(_hanging(view) == hung, "and as they were")
+	for pick: int in Cave3D.HOLES.size():
+		view.cave._a.clear()
+		view.cave._stones(Vector2.ZERO, pick)
+		var away: int = 0
+		var p: PackedVector3Array = view.cave._a.pos
+		for k: int in range(0, p.size(), 3):
+			away += 1 if (p[k + 2] - p[k]).cross(p[k + 1] - p[k]).dot(Vector3(0.0, sin(Cave3D.PITCH), cos(Cave3D.PITCH))) <= 0.0 else 0
+		check(p.size() > 0 and away == 0, "each side of the stones in fallen niche %d faces the camera (%d do not)" % [pick, away])
+	# the wall two rows up goes: its face no longer hangs over the tile, and what lies there moves
+	var moved: int = 0
+	var left: PackedStringArray = []
+	for c: Vector2i in world.decor.sprites.keys():
+		var wall: Vector2i = c + Vector2i(0, -2)
+		if not Walls.is_natural(world.data, wall):
+			continue
+		var value: int = world.data.get_value(WorldData.Layer.WALL, wall)
+		var old: Vector2 = (world.decor.sprites[c] as Sprite2D).position
+		for w: int in [Walls.KIND_NONE, value] as Array[int]:
+			world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, wall, w))
+			view.cave.follow()
+			view.relics.follow()
+			var s: Sprite2D = world.decor.sprites.get(c, null)
+			var i: int = DecorView.cave_textures().find(s.texture) if s != null else DecorView.CAVE_GRAVE
+			if i >= DecorView.CAVE_GRAVE:
+				continue
+			moved += 1 if s.position != old else 0
+			var at: Vector2 = Relics3D.place(c, s, Relics3D._reach[i])
+			var there: bool = false
+			for n: Node3D in view.relics._all[c / DecorView.SQUARE].get_children():
+				there = there or n.position.distance_to(Cave3D._at(at.x, at.y, 0.0)) < 0.001
+			if not there:
+				left.append(str(c))
+	check(moved > 0 and left.is_empty(), "%d things moved with the rock above them, their solids too (not: %s)" % [moved, ", ".join(left)])
 	# a torch put down takes the thing on its tile
 	var spot: Vector2i = world.decor.sprites.keys()[0]
 	var lie: int = _lying(view)

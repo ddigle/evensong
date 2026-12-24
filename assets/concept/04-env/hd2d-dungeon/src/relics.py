@@ -146,18 +146,18 @@ def worn(seed=0):
 def hollow(s, x0, x1, r0, r1):
     """the inside of a hole in the face: columns x0 .. x1 (from the middle), rows r0 .. r1"""
     mid, w, lo, hi = (x0 + x1) / 2, (x1 - x0) / 2, z(r1), z(r0); c, h = (lo + hi) / 2, (hi - lo) / 2; soot = lambda fa, p, hh: np.where(hsh(fl(p[:, 0] / 2 + 90), fl(p[:, 1] / 2 + 90), fl(p[:, 2] / 2 + 90)) < .25, .9, 0)
-    s.box((mid, -DEEP - .5, c), (w + 1, .5, h + 1), PIT, base=3, mat=soot, g=1); s.box((mid, -DEEP / 2 - .1, lo - .5), (w + 1, DEEP / 2, .5), PIT, base=.6, mat=soot, g=1); s.box((mid, -DEEP / 2 - .1, hi + .5), (w + 1, DEEP / 2, .5), PIT, base=4, g=1)
+    s.box((mid, -DEEP - .5, c), (w + 1, .5, h + 1), PIT, base=3, mat=soot, g=1); s.box((mid, -DEEP / 2 - .1, lo - .6), (w + 1, DEEP / 2, .5), PIT, base=.6, mat=soot, g=1); s.box((mid, -DEEP / 2 - .1, hi + .5), (w + 1, DEEP / 2, .5), PIT, base=4, g=1)
     for x in (x0 - .5, x1 + .5): s.box((x, -DEEP / 2 - .1, c), (.5, DEEP / 2, h), PIT, base=1.6, mat=soot, g=1)
 
 
 def slab(s, c0, c1, r0, r1, base=1.4, out=.9, seed=0, back=1.):
-    """a dressed stone over columns c0 .. c1 and rows r0 .. r1 of the picture, `out` px before the face"""
+    """a dressed stone over columns c0 .. c1 and rows r0 .. r1 of the picture, `out` px before the face (two that overlap differ in it, or they flicker)"""
     s.box(((c0 + c1) / 2 - 8, (out - back) / 2, (z(r0) + z(r1)) / 2), ((c1 - c0) / 2, (out + back) / 2, (z(r0) - z(r1)) / 2), FRAME, base=base, mat=worn(seed), g=100)
 
 
 def arch(s, seed=0):
     hollow(s, -5, 5, 3, 17); slab(s, 2, 3, 4, 17, 1.6, seed=seed); slab(s, 13, 14, 4, 17, 4, seed=seed + 1); slab(s, 4, 12, 2, 3, 1.1, seed=seed + 2)
-    for a in (0, 1): slab(s, *((3, 5) if a == 0 else (11, 13)), 2.6, 4, 1.6 + a, seed=seed + 3 + a); slab(s, *((2.6, 4) if a == 0 else (12, 13.4)), 3.5, 5, 1.8 + a * 1.4, seed=seed + 5 + a)
+    for a in (0, 1): slab(s, *((3, 5) if a == 0 else (11, 13)), 2.6, 4, 1.6 + a, 1.05, seed + 3 + a); slab(s, *((2.6, 4) if a == 0 else (12, 13.4)), 3.5, 5, 1.8 + a * 1.4, 1.2, seed + 5 + a)
     slab(s, 1, 15, 17, 18, 1, 2.2, seed + 7); slab(s, 2, 14, 18, 19, 4.6, 1.2, seed + 8)
 
 
@@ -182,7 +182,7 @@ def dead(s, f, a=1, seed=0):
 
 
 def niche_shelves(s):
-    hollow(s, -6, 6, 3, 18); slab(s, 1, 15, 2, 3, 1.1, seed=31); slab(s, 1, 2, 3, 18, 1.6, seed=32); slab(s, 14, 15, 3, 18, 4, seed=33); slab(s, 1, 15, 9, 10, 1, 1.6, 34, DEEP); slab(s, 2, 14, 10, 11, 4.4, .6, 35, DEEP); slab(s, 1, 15, 11, 12, 1.3, .9, 36, DEEP); slab(s, 1, 15, 18, 19, 1, 1.6, 37)
+    hollow(s, -6, 6, 3, 18); slab(s, 1, 15, 2, 3, 1.1, seed=31); slab(s, 1, 2, 3, 18, 1.6, .8, 32); slab(s, 14, 15, 3, 18, 4, .8, 33); slab(s, 1, 15, 9, 10, 1, 1.6, 34, DEEP); slab(s, 2, 14, 10, 11, 4.4, .6, 35, DEEP); slab(s, 1, 15, 11, 12, 1.3, 1.05, 36, DEEP); slab(s, 1, 15, 18, 19, 1, 1.6, 37)
     dead(s, z(9), 1, 5); dead(s, z(18), -1, 6)
 
 
