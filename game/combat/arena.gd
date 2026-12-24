@@ -1292,6 +1292,10 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 				count("downed")
 
 
+## R93: a step back to where the last one began that gains less than this (px) is none. PROVISIONAL (a slowed step gains several times that).
+const HOLD_GAIN_PX: float = 0.05
+
+
 ## One step toward `to` (8 ways, Config.HERETIC_SPEED, walking's collision). Never into the light
 ## (unless Config.HERETIC_ENTERS_LIGHT): the step is cut to one axis, or not taken. Returns whether it moved.
 func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
@@ -1316,9 +1320,13 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 			next = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)
 		if next == h.pos:
 			continue
+		# R93: a slanted wall slid it aside and now it would step back: it stands before it (else it trembles there for good)
+		if not data.fine.is_empty() and next.distance_to(h.step_from) < h.pos.distance_to(h.step_from) and next.distance_to(to) > h.pos.distance_to(to) - HOLD_GAIN_PX:
+			continue
 		if not Config.HERETIC_ENTERS_LIGHT and not Combat.box_outside_light(data, safe, next):
 			shut = by
 			continue
+		h.step_from = h.pos
 		h.pos = next
 		h.walking = true
 		h.facing = Movement.facing_for(t, h.facing)

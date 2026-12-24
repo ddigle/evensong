@@ -49,6 +49,8 @@ const IDLE_FRAME_TICKS: int = 12
 
 var id: int = 0
 var pos: Vector2 = Vector2.ZERO
+## R93: where the last step of Arena._move_toward began (not saved, not sent: only so that a slide is not walked back and forth).
+var step_from: Vector2 = Vector2.INF
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE

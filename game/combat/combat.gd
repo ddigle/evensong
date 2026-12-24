@@ -213,7 +213,7 @@ static func line_clear(data: WorldData, a: Vector2, b: Vector2, ignore: Rect2i =
 			if c.x < 0 or c.y < 0 or c.x >= w or c.y >= h:
 				return false
 			var bits: int = grid[c.y * w + c.x]
-			if (bits & WorldData.BLOCK_FINE) != 0 and not data.blockers.has(c):
+			if (bits & (WorldData.BLOCK_FINE | WorldData.BLOCK_WATER)) == WorldData.BLOCK_FINE and not data.blockers.has(c):
 				if _in_fine(data.fine[c.y * w + c.x], c, a, b):  # R93
 					return false
 			elif (bits & WorldData.BLOCK_LINE) != 0 or ((bits & WorldData.BLOCK_WATER) == 0 and pillars and data.blockers.has(c)):
@@ -248,7 +248,7 @@ static func ground_clear(data: WorldData, a: Vector2, b: Vector2) -> bool:
 ## px, at most a figure's height, within `reach` px of `from`) with a clear line from `from`. A figure is drawn Config.BODY_HIT_HEIGHT_PX over
 ## its feet, so along a wall to the north the mouse on its body marks the wall's face (Arena.pick_points_at's reason too).
 static func under_face(data: WorldData, from: Vector2, at: Vector2, reach: float) -> Vector2:
-	if data == null or not blocks_line(data, Aim.cell_of(at)):
+	if data == null or not stops(data, Aim.cell_of(at), at, at):
 		return at
 	for k: int in range(1, ceili(Config.BODY_HIT_HEIGHT_PX) + 1):
 		var q: Vector2 = at + Vector2(0.0, k)

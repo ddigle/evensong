@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_cells_and_dash()
 	_check_lines()
 	_check_village()
+	_check_foes()
 	return failures
 
 
@@ -159,3 +160,79 @@ func _check_village() -> void:
 				fail("in the village: stuck at %s" % p)
 				return
 	check(near.size() > 10, "they stood in %d of the half-filled cells" % near.size())
+
+
+## What the review of 12-24 found: a foe in the free part of a half-filled cell shows the line its bolt flies and the way it charges; a throw at clear
+## ground there lands there; the pond stops one at its bank, and no shot; held by a slanted wall, a foe does not step to and fro.
+func _check_foes() -> void:
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+	for e: EditLog.WorldEdit in Village.raise_edits(d, 2):
+		d.set_value(e.layer, e.cell, e.value)
+	d.blocked_grid()
+	var a: Arena = Arena.new()
+	a.data = d
+	a.safe = SafeZone.for_world(d)
+	var shots: int = 0
+	var ways: int = 0
+	var bank: int = 0
+	var bad: PackedStringArray = []
+	for i: int in d.fine:
+		var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
+		var p: Vector2 = Vector2.INF
+		for k: int in 256:
+			var at: Vector2 = Vector2(c * Config.TILE + Vector2i(k % Config.TILE, k / Config.TILE))
+			if Aim.feet_cell(at) == c and Movement.can_stand(d, at):
+				p = at
+				break
+		if p == Vector2.INF:
+			continue
+		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE_WATER:
+			bank += 1
+			if not Combat.line_clear(d, Vector2(c * Config.TILE) + Vector2(0.5, 8.0), Vector2(c * Config.TILE) + Vector2(15.5, 8.0)):
+				bad.append("the pond stops a shot at %s" % c)
+			continue
+		var from: Vector2 = Combat.body_point(p)
+		for n: int in 8:
+			var dir: Vector2 = Vector2.from_angle(TAU * n / 8.0 + 0.1)
+			if Config.HERETIC_ENTERS_LIGHT or not a.in_light(from) and not a.in_light(from + dir * 48.0):
+				if Combat.line_clear(d, from, from + dir * 48.0):
+					shots += 1
+					if HereticKindsView.reach(a, from, dir, 48.0, false) < 40.0:
+						bad.append("no aim line from %s way %d" % [from, n])
+			if Movement.can_stand(d, p + dir * HereticKindsView.REACH_STEP_PX):
+				ways += 1
+				if HereticKindsView.reach(a, p, dir, 24.0, true) <= 0.0:
+					bad.append("no charge from %s way %d" % [p, n])
+		if Combat.under_face(d, from, p, 200.0) != p:
+			bad.append("a throw at %s lands elsewhere" % p)
+	# one of some 1300 lines begins on the very corner of a cell and is asked two ways (2727 of these were wrong before)
+	check(shots > 100 and ways > 100 and bank > 3 and bad.size() <= 1, "half-filled cells: %d lines, %d charges, %d at the bank, wrong %d: %s" % [
+		shots, ways, bank, bad.size(), bad.slice(0, 6)])
+	# a chase the review saw tremble within a px for good
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 5
+	var held: int = 0
+	var shake: int = 0
+	var o: Vector2 = Vector2(Village.origin_of(d) * Config.TILE)
+	while held < 40:
+		var h: HereticSim = HereticSim.new()
+		h.pos = (o + Vector2(rng.randf_range(0.0, 832.0), rng.randf_range(10.0, 576.0))).round()
+		var to: Vector2 = h.pos + Vector2.from_angle(rng.randf() * TAU) * 120.0
+		if not Movement.can_stand(d, h.pos) or not Combat.box_outside_light(d, a.safe, h.pos):
+			continue
+		for k: int in 300:
+			a._move_toward(h, to)
+		if h.pos.distance_to(to) < 24.0:
+			continue
+		held += 1
+		var at: Vector2 = h.pos
+		var path: float = 0.0
+		var most: float = 0.0
+		for k: int in 60:
+			var was: Vector2 = h.pos
+			a._move_toward(h, to)
+			path += was.distance_to(h.pos)
+			most = maxf(most, at.distance_to(h.pos))
+		shake += 1 if path > 10.0 and most < 2.0 else 0
+	# the few left pace one stair (4 px) up and down, which now and then ends within the 2 px (24 of the 40 trembled before)
+	check(shake <= 3, "%d of %d held foes tremble on the spot" % [shake, held])

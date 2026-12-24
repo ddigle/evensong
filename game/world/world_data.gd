@@ -321,7 +321,7 @@ func blocked_bits_at(c: Vector2i) -> int:
 	var bits: int = BLOCK_WATER if p == PLACEABLE_VILLAGE_WATER else 0
 	if placeable_blocks(p) or Walls.blocks(self, c):
 		bits |= BLOCK_WALK if p == PLACEABLE_VILLAGE_WATER else BLOCK_WALK | BLOCK_LINE
-	if p == PLACEABLE_VILLAGE and fine.has(index_of(c)):
+	if (p == PLACEABLE_VILLAGE or p == PLACEABLE_VILLAGE_WATER) and fine.has(index_of(c)):
 		bits |= BLOCK_FINE
 	return bits
 
@@ -362,7 +362,7 @@ func _build_blocked() -> void:
 		_blocked[i] = bits
 	fine = Village.fine_cells(self)
 	for i: int in fine:
-		if places[i] == PLACEABLE_VILLAGE:
+		if places[i] == PLACEABLE_VILLAGE or places[i] == PLACEABLE_VILLAGE_WATER:  # the pond's bank too
 			_blocked[i] |= BLOCK_FINE
 	_blocked_ok = true
 
