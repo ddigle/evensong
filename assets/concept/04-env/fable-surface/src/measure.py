@@ -135,7 +135,7 @@ def redrawn(folder):
     return out
 
 
-HIT = {"pickaxe": 3, "hoe": 3, "sickle": 3, "axe": 3, "sword": 4}
+HIT = {"pickaxe": 3, "hoe": 3, "sickle": 3, "axe": 3, "sword": 2}
 MARKS = {"paladin_shield": FACES, "herbalist_pouch": FACES, "miner_pickaxe": ["north"], "archer_bow": ["north"]}  # the faces where it is over the body
 HELD = {("pickaxe", "miner_pickaxe"), ("bow", "archer_bow")}  # in the hand, not drawn as a mark (rig_data.gd HELD_SIGNATURE)
 

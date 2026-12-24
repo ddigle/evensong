@@ -137,8 +137,8 @@ def bow(grip, angle, draw, arrow, sq=1.0, fu=1.0):
 
     def at(u, v):
         return grip[0] + u * fu * ux + v * sq * vx, grip[1] + u * fu * uy + v * sq * vy
-    bend = 2.6 + 1.6 * draw  # the limbs' ends come back as it is drawn
-    half = 7.6 - 0.8 * draw
+    bend = 2.4 + 1.0 * draw  # the limbs' ends come back as it is drawn
+    half = 7.8 - 0.5 * draw
     limb = [at(-bend * (v / half) ** 2, v) for v in (-half, -half * 0.75, -half * 0.45, 0, half * 0.45, half * 0.75, half)]
     nock = at(-bend - 4.2 * draw, 0)
     out = stroke([limb[0], nock, limb[-1]], ["t"], 0.5)

@@ -87,6 +87,9 @@ const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
 const CELLS: PackedInt32Array = [32, 32, 64, 64, 64, 64, 64, 64, 64, 32, 32, 64, 64]
 ## First played column: the 64 cell sheets start with the reference picture (walk frame 0).
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1]
+## Playtest 12-24: the sword lands on frame 2 (Config.WEAPON_ATTACKS), but the old set's sheet draws the blow on frame 4: the frame of it to show
+## for each frame played (one wind-up picture less, the blow's end held longer).
+const OLD_SWORD_FRAMES: PackedInt32Array = [0, 3, 4, 5, 6, 6, 7, 7]
 ## Character origin (between the feet) inside a frame: bottom edge, horizontally centred. Sprites
 ## sit at -FRAME_ORIGIN, so the node position is the feet and y-sort sorts by the feet.
 const FRAME_ORIGIN: Vector2i = Vector2i(16, 32)
@@ -281,6 +284,11 @@ static func sheet_row(direction: int) -> int:
 
 static func is_mirrored(direction: int) -> bool:
 	return direction == Dir.WEST
+
+
+## The sheet's frame to draw while frame `frame` of `anim` plays (OLD_SWORD_FRAMES, else the same).
+static func drawn_frame(anim: int, frame: int) -> int:
+	return OLD_SWORD_FRAMES[frame] if anim == Anim.SWORD and not ArtStyle.fable else frame
 
 
 ## Source rect of a body frame (frame 0 = the first played column; in a 64 cell sheet -1 is the

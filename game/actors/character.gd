@@ -204,7 +204,8 @@ func _refresh() -> void:
 	var sheet: Texture2D = RigData.sheet(anim)
 	if body.texture != sheet:
 		body.texture = sheet
-	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
+	var drawn: int = RigData.drawn_frame(anim, frame)
+	body.region_rect = Rect2(RigData.body_rect(row, drawn, anim))
 	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
 	hand_light.visible = _fable and hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
 	if hand_light.visible:
@@ -219,7 +220,7 @@ func _refresh() -> void:
 	if s.texture != signature.texture:
 		s.texture = signature.texture
 	s.region_rect = Rect2(signature.source_rect(row))
-	s.position = Vector2(RigData.layer_frame_pos(signature, anim, row, frame) - RigData.FRAME_ORIGIN)
+	s.position = Vector2(RigData.layer_frame_pos(signature, anim, row, drawn) - RigData.FRAME_ORIGIN)
 	var order: Array[StringName] = RigData.draw_order(row)
 	for i: int in order.size():
 		var node: Sprite2D = body if order[i] == RigData.SLOT_BODY else slots[order[i]]

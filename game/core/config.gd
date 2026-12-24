@@ -337,7 +337,7 @@ const START_WEAPON_SLOT: int = 7
 ## and fighting), shot speed px/s]. The attack rate is the action's length (Config.ACTION_FRAME_TICKS a
 ## frame, repeated while held).
 const WEAPON_ATTACKS: Dictionary[StringName, Array] = {
-	&"sword": [0, 14, 26.0, 120.0, 4, 0.0],
+	&"sword": [0, 14, 26.0, 120.0, 2, 0.0],  # playtest 12-24 (사람이 정함: a shorter wind-up): was frame 4; the swing is as long as before
 	&"pickaxe": [0, 10, 22.0, 90.0, 3, 0.0],
 	&"sickle": [0, 10, 22.0, 120.0, 3, 0.0],  # R84 (사람이 정함: the herbalist's damage up, about +30%; was 8, boss2_bot)
 	&"bow": [1, 12, 160.0, 0.0, 6, 220.0],
@@ -1055,7 +1055,7 @@ const SKILLS: Dictionary[StringName, Dictionary] = {
 	&"ground_slam": {"cooldown": 8 * 60, "anim": RigData.Anim.PICKAXE, "impact": 3, "radius_px": 40.0, "damage": 6,
 		"push_px": 16.0},
 	&"potion_throw": {"cooldown": 0, "anim": RigData.Anim.THROW, "impact": THROW_RELEASE_FRAME},
-	&"crushing_blow": {"cooldown": 8 * 60, "anim": RigData.Anim.SWORD, "impact": 4, "damage": 20, "reach_px": 28.0,
+	&"crushing_blow": {"cooldown": 8 * 60, "anim": RigData.Anim.SWORD, "impact": 2, "damage": 20, "reach_px": 28.0,
 		"arc_deg": 120.0, "stun_ticks": 60},
 	&"fan_shot": {"cooldown": 5 * 60, "anim": RigData.Anim.BOW, "impact": 6, "damage": 8, "arrows": 3, "spread_aim": 12,
 		"reach_px": 160.0, "speed": 220.0},

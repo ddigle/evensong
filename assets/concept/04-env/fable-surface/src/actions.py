@@ -204,10 +204,11 @@ def sigs():
             paint(cell, art, x, y)
         c.alpha_composite(cell, (i * 32, 0))
     out["sig_miner_pickaxe_f01.png"] = c
-    # archer: the big bow on the back (south / east: the limbs past the body's edge; north: across the back, string out)
+    # archer: the big bow slung across the back (south / east behind the body: the ends show over one shoulder and past the other hip; north: whole).
+    # Playtest of 12-24: upright beside the ear it read as a pole
     c = Image.new("RGBA", (96, 32))
-    for i, (a, b, bulge, string) in enumerate([((10, 30), (10, 13), 2, False), ((11, 30), (11, 13), 2, True),
-                                               ((8, 30), (23, 16), 2, True)]):
+    for i, (a, b, bulge, string) in enumerate([((23, 30), (8, 12), -2, True), ((8, 30), (10, 11), 2, True),
+                                               ((9, 30), (24, 12), 2, True)]):
         cell = Image.new("RGBA", (32, 32))
         art, x0, y0 = bow_art(a, b, bulge, string)
         paint(cell, art, x0, y0)
