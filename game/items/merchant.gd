@@ -129,7 +129,7 @@ static func reachable(data: WorldData, c: Vector2i, with: Array[Vector2i] = []) 
 
 
 ## How far a tree's crown hides someone behind it (rows up from the trunk's, columns to either side; the new set's, the larger).
-## PROVISIONAL (not in docs; measured on FixtureView.FABLE_TREE).
+## PROVISIONAL (not in docs; measured on the new set's trees).
 const CROWN_ROWS: int = 5
 const CROWN_SIDE: int = 3
 
