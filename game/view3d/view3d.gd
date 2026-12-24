@@ -6,7 +6,8 @@ extends Node3D
 ##   Flat3D     what lies on the ground, as the flat game draws it, laid on the 3D floor
 ##   Solids3D   the houses, trees and the altar as meshes
 ##   Cards3D    whoever stands there, as upright pictures
-##   Cave3D     a dungeon's rock
+##   Cave3D     a dungeon's rock and what is in its faces
+##   Relics3D   what lies on the first dungeon's floor
 ## --hd2d turns it on; F10 goes between it and the flat game at any time (nothing of the game changes). Off, none of this
 ## exists. It draws the map the player is on, and starts anew when he goes to another.
 
@@ -48,6 +49,7 @@ var cards: Cards3D
 var walls: Walls3D
 var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
+var relics: Relics3D  # null on the surface
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -137,6 +139,9 @@ func _start() -> void:
 		cave = Cave3D.new()
 		add_child(cave)
 		cave.setup(world.cave, _floor_mat)
+		relics = Relics3D.new()
+		add_child(relics)
+		relics.setup(world.decor, _floor_mat)
 	else:
 		_build_wood()
 	cards.cave = cave
@@ -183,6 +188,7 @@ func _stop() -> void:
 		decor.leave()
 	if cave != null:
 		cave.leave()
+		relics.leave()
 	for id: int in _glints:
 		var g: Sprite2D = instance_from_id(id) as Sprite2D
 		if g != null and g.material != null:
@@ -221,6 +227,7 @@ func _stop() -> void:
 	cards = null
 	walls = null
 	cave = null
+	relics = null
 	decor = null
 
 
@@ -542,6 +549,7 @@ func _follow(delta: float) -> void:
 	walls.follow()
 	if cave != null:
 		cave.follow()
+		relics.follow()
 	if decor != null:
 		decor.follow()
 	cards.hero = p

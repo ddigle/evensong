@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow", "numpy"]
 # ///
-"""HD-2D: the dungeons' solids (pillars, shrine, ways out) as meshes with pixel textures, for game/view3d (Solids3D, file "dungeon").
+"""HD-2D: the dungeons' solids (pillars, shrine, ways out, what lies on the floor and in the walls) as meshes with pixel textures, for game/view3d (Solids3D, file "dungeon").
 
   uv run -q --python 3.14.6 --with pillow --with numpy assets/concept/04-env/hd2d-dungeon/src/bake.py
 
@@ -17,13 +17,15 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent; sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE.parents[1] / "oak-village/src"), str(HERE)]
 import mesh3d  # noqa: E402  (before the modules: it imports oak-village's own bake)
-import exits, pillars, ray, shrine  # noqa: E402
+import exits, kit, pillars, ray, shrine  # noqa: E402
+del kit.SLOTS[1:], kit.SHINES[1:]             # room in the palette of 256 for one more module: a mesh takes its colours from the ramps' rgb, not from their slots
+import relics  # noqa: E402
 
 AT, OUT = mesh3d.AT, mesh3d.OUT
 TALL = ray.BMID / math.cos(mesh3d.PITCH)      # the models match the sprites where a px of height shows as BMID; the engine's camera shows cos(PITCH) of it
 
 
-def models(): return {k: f for m in (pillars, shrine, exits) for k, f in m.ALL.items()}
+def models(): return {k: f for m in (pillars, shrine, exits, relics) for k, f in m.ALL.items()}
 
 
 def solid(f):
