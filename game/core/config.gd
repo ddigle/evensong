@@ -1966,11 +1966,11 @@ const VILLAGER_WAIT_TICKS: int = 60 * 60
 ## IMPL (view only): seconds a step's picture stays (slower than a player's WALK_FRAME_TIME, as they walk slower).
 const VILLAGER_WALK_FRAME_TIME: float = 0.19
 ## PROVISIONAL (view only): a speech bubble stays BUBBLE_BASE_SEC and BUBBLE_CHAR_SEC a letter, fading over the last BUBBLE_FADE_SEC; its lines are
-## at most BUBBLE_TEXT_W px wide (13 or so Hangul), and it keeps BUBBLE_MARGIN_PX from the screen's edges.
+## at most BUBBLE_TEXT_W px wide (15 or so Hangul), and it keeps BUBBLE_MARGIN_PX from the screen's edges.
 const BUBBLE_BASE_SEC: float = 2.0
 const BUBBLE_CHAR_SEC: float = 0.09
 const BUBBLE_FADE_SEC: float = 0.4
-const BUBBLE_TEXT_W: int = 136
+const BUBBLE_TEXT_W: int = 150
 const BUBBLE_MARGIN_PX: int = 6
 ## PROVISIONAL (● R92 하루에 하나씩, 보상은 화폐; ○ which things, how many and for how much): each villager's requests:
 ## [item, the altar tier it is first asked at, the fewest, the most, silver for each]. Only what any class can go on getting (herbs from the

@@ -237,8 +237,8 @@ func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: in
 
 func _finished(text: String, what: String) -> void:
 	check(not text.is_empty() and not text.contains("{") and not text.contains("!") and text.right(1) in [".", "?"], "%s is a finished line: '%s'" % [what, text])
-	var lines: PackedStringArray = UiText.wrap(text, Config.BUBBLE_TEXT_W)
-	check(lines.size() <= 4, "%s fits four short lines (%d): '%s'" % [what, lines.size(), text])
+	var lines: PackedStringArray = SpeechBubble.lines_of(text)
+	check(lines.size() <= 4 and " ".join(lines) == text and SpeechBubble.size_of(lines).x <= Config.BUBBLE_TEXT_W + 2 * SpeechBubble.PAD.x, "%s fits four short lines (%d): '%s'" % [what, lines.size(), text])
 
 
 func _check_lines() -> void:

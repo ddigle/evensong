@@ -29,7 +29,7 @@ func _init() -> void:
 
 
 func say(text: String) -> void:
-	lines = UiText.wrap(text, Config.BUBBLE_TEXT_W)
+	lines = lines_of(text)
 	left = seconds_for(text)
 	visible = not lines.is_empty()
 	modulate.a = 1.0
@@ -54,6 +54,17 @@ func _process(delta: float) -> void:
 		return
 	modulate.a = clampf(left / Config.BUBBLE_FADE_SEC, 0.0, 1.0)
 	queue_redraw()
+
+
+## `text` in as few lines as Config.BUBBLE_TEXT_W allows, those as even as they go (no word left alone on the last).
+static func lines_of(text: String) -> PackedStringArray:
+	var out: PackedStringArray = UiText.wrap(text, Config.BUBBLE_TEXT_W)
+	for w: int in range(Config.BUBBLE_TEXT_W - 4, Config.BUBBLE_TEXT_W / 3, -4):
+		var tighter: PackedStringArray = UiText.wrap(text, w)
+		if tighter.size() > out.size():
+			break
+		out = tighter
+	return out
 
 
 ## How long `text` stays (seconds).
