@@ -198,9 +198,9 @@ def _pour(face):
 
 ANIMS["watering"] = {x: _pour(x) for x in _CAN}
 
-# ---- bow: the left hand holds it out, the right draws; let go on frame 6. South and north he stands a quarter turned and the bow is canted, held in
-# the hand beside him (the playtest of 12-24: it lay flat on the belly, or hung over the head). Facing north the bow is before him: his head hides its middle
-_AIM = {"south": ((20, 28), 180, 1, 0.8, -38), "north": ((12, 15), 0, 1, 0.8, -60)}  # grip, the arrow's angle, foreshortening (across, along), the cant
+# ---- bow: the left hand holds it out, the right draws; let go on frame 6. South and north the bow is canted and the
+# arrow lies on the body's middle line (the playtest of 12-24). Facing north the bow is before him: his head hides its lower limb
+_AIM = {"south": ((16, 28), 180, 1, 0.8, -38), "north": ((16, 12), 0, 1, 0.8, -40)}  # grip, the arrow's angle, foreshortening (across, along), the cant
 
 
 def _bow(face, draw, arrow, r="nock", t=(0, 0), out=0):
@@ -208,14 +208,14 @@ def _bow(face, draw, arrow, r="nock", t=(0, 0), out=0):
         return f(t=t, r=r, l=(26 + out, 23), tool=("bow", (26 + out, 22.5), 90, draw, arrow), z="front", legs="wide")
     (x, y), angle, *thin = _AIM[face]
     if face == "south":
-        return f(t=t, r=r, l=(x + out, y + out), tool=("bow", (x + out, y + out), angle, draw, arrow, *thin), z="front", legs="wide")
-    r = [(19.5, 24 + t[1]), (24, 23), (20, 19 + t[1])] if r == "nock" else r  # the drawing hand is behind the head: only the elbow shows
-    return f(t=t, r=r, rz="back", l=(x - out, y - out), lz="back", tool=("bow", (x - out, y - out), angle, draw, arrow, *thin), z="back", legs="wide")
+        return f(t=t, r=r, l=(x, y + out), tool=("bow", (x, y + out), angle, draw, arrow, *thin), z="front", legs="wide")
+    r = [(19.5, 24 + t[1]), (19.5, 22), (17, 20 + t[1])] if r == "nock" else r  # both hands are before him: the drawing arm keeps inside the shoulders
+    return f(t=t, r=r, rz="back", l=(14.5, 17 + t[1]), lz="back", tool=("bow", (x, y - out), angle, draw, arrow, *thin), z="back", legs="wide")
 
 
 _PULL = {"south": (0, -1), "east": (-1, 0), "north": (0, 1)}  # leaning back into the draw
-_OPEN = {"south": (9, 23), "east": (11, 23), "north": (25, 24)}  # the string hand after the shot
-_REST = {"south": (12, 26), "east": (19, 26), "north": (23, 26)}  # and before the draw
+_OPEN = {"south": (10, 24), "east": (11, 23), "north": (22, 25)}  # the string hand after the shot
+_REST = {"south": (12, 26), "east": (19, 26), "north": (22, 26)}  # and before the draw
 ANIMS["bow"] = {x: [_bow(x, 0, False, r=_REST[x]), _bow(x, 0.1, True), _bow(x, 0.5, True), _bow(x, 0.8, True, t=_PULL[x]), _bow(x, 1, True, t=_PULL[x]),
                     _bow(x, 1, True, t=_PULL[x]), _bow(x, 0, False, r=_OPEN[x], out=1), _bow(x, 0, False, r=_REST[x])] for x in ("south", "east", "north")}
 
