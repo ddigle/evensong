@@ -1945,6 +1945,48 @@ const SAVE_ON_PROGRESS: bool = true
 ## (Config.BOSS_RELIC: the boss does not come back, BOSS_RESPAWNS false), so a client that crashes after the kill keeps its relic.
 const SAVE_CLIENT_ON_RELIC: bool = true
 
+# --- PROVISIONAL, R92 (the oak village's people: world/villagers.gd, items/villager_talk.gd; offline first) -----------------------------
+
+## PROVISIONAL (○ gameplay-design §3.1 R92; none of these is in the docs): a villager walks at this speed (px/s, under half a player's WALK_SPEED).
+const VILLAGER_SPEED: float = 32.0
+## PROVISIONAL: how long one stands at a spot of its day at the least (each spot its own share of it, Villagers.PAUSE_SHARES), and how often it
+## looks another way there.
+const VILLAGER_PAUSE_TICKS: int = 15 * 60
+const VILLAGER_LOOK_TICKS: int = 4 * 60
+## PROVISIONAL: they leave home, set out for the altar (at the dusk's start) and go home each up to this much apart, so they never move in step.
+const VILLAGER_STAGGER_TICKS: int = 20 * 60
+## PROVISIONAL: how far into the night they set out for home.
+const VILLAGER_HOME_TICKS: int = 60 * 60
+## IMPL (view only): coming out of a door or going in fades over this many ticks.
+const VILLAGER_FADE_TICKS: int = 20
+## PROVISIONAL: the reach of F on a villager (px between the feet), where it also stops and turns to this machine's player; it waits so at most
+## VILLAGER_WAIT_TICKS (then walks on), and makes up the time lost walking half as fast again.
+const VILLAGER_TALK_PX: float = 28.0
+const VILLAGER_WAIT_TICKS: int = 60 * 60
+## IMPL (view only): seconds a step's picture stays (slower than a player's WALK_FRAME_TIME, as they walk slower).
+const VILLAGER_WALK_FRAME_TIME: float = 0.19
+## PROVISIONAL (view only): a speech bubble stays BUBBLE_BASE_SEC and BUBBLE_CHAR_SEC a letter, fading over the last BUBBLE_FADE_SEC; its lines are
+## at most BUBBLE_TEXT_W px wide (15 or so Hangul), and it keeps BUBBLE_MARGIN_PX from the screen's edges.
+const BUBBLE_BASE_SEC: float = 2.0
+const BUBBLE_CHAR_SEC: float = 0.09
+const BUBBLE_FADE_SEC: float = 0.4
+const BUBBLE_TEXT_W: int = 150
+const BUBBLE_MARGIN_PX: int = 6
+## PROVISIONAL (● R92 하루에 하나씩, 보상은 화폐; ○ which things, how many and for how much): each villager's requests:
+## [item, the altar tier it is first asked at, the fewest, the most, silver for each]. Only what any class can go on getting (herbs from the
+## field, logs, planks, any stone, meat, copper and silver ore, what is made of them): the mushrooms do not grow back, iron is the miner's, a whole
+## hide the archer's. Each pays more than the merchant (SHOP_BUYS) and never more than the thing costs bought from him or made from what he sells.
+const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
+	&"farmer": [
+		[&"wild_healing", 0, 3, 5, 4], [&"log", 0, 3, 5, 4], [&"stone_a", 0, 5, 8, 2], [&"wild_buff", 0, 3, 4, 4], [&"planks", 1, 4, 6, 3]],
+	&"innkeeper": [
+		[&"meat", 1, 2, 4, 5], [&"log", 1, 4, 6, 4], [&"wild_healing", 1, 3, 5, 4], [&"potion_healing", 1, 1, 2, 9], [&"potion_buff", 2, 1, 2, 9]],
+	&"smith": [
+		[&"ore_copper", 1, 3, 5, 6], [&"log", 1, 4, 6, 4], [&"stone_a", 1, 6, 9, 2], [&"ingot_copper", 1, 2, 3, 7], [&"ore_silver", 2, 2, 3, 12]],
+	&"miller": [
+		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7]],
+}
+
 # --- IMPL (agent choices) -------------------------------------------------------------------
 
 ## IMPL: seed used when no --seed is given.

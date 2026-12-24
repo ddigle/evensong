@@ -1,0 +1,457 @@
+extends "res://tests/base_test.gd"
+## R92, the oak village's people (● gameplay-design §3.1 큰나무 마을, 주민, 말과 부탁): their day (world/villagers.gd: every tick of the cycle for all
+## four of the layout: no step longer than a walking step while out of doors, on their ways' cells, out in the morning, by the altar and
+## facing it at dusk, indoors before the dawn; the pauses not in step), the hold beside a player (it stops, turns, goes on without a
+## jump), their pictures (byte copies of the art folder's, four outlines that differ, the view's cell, name and bubble), what they say (the lines'
+## conditions, Korean, numbers filled in, short), the requests (one a day, the same for the same world and day, no profit against the
+## merchant and the recipes for the whole table, all or nothing, the full bag), the day's number, and the save section FOLK (round trip, older formats,
+## broken ones).
+
+const SaveWorldTest := preload("res://tests/test_save_world.gd")
+const ShopTest := preload("res://tests/test_shop.gd")
+const LAYOUT: String = "res://art/oak_village/layout.json"
+const ART: String = "assets/concept/03-pixel/oak-folk"
+
+var _layout: Dictionary = {}
+
+
+func run() -> Array[String]:
+	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
+	_check_day()
+	_check_hold()
+	_check_pictures()
+	await _check_view()
+	_check_lines()
+	_check_requests()
+	_check_no_profit()
+	_check_hand_over()
+	_check_visit()
+	_check_save()
+	return failures
+
+
+func _altar() -> Vector2i:
+	return Villagers._cell(_layout["altar"])
+
+
+func _plans() -> Array[Villagers.Plan]:
+	var out: Array[Villagers.Plan] = []
+	for e: Variant in _layout["villagers"]:
+		var entry: Dictionary = e
+		out.append(Villagers.plan(entry, _altar()))
+	return out
+
+
+func _check_day() -> void:
+	var plans: Array[Villagers.Plan] = _plans()
+	var ids: Array[StringName] = []
+	var outs: Dictionary[int, bool] = {}
+	var middle: Vector2 = (Vector2(_altar()) + Vector2(1.5, 1.5)) * Config.TILE
+	check(Config.VILLAGER_SPEED < Config.WALK_SPEED * 0.6, "a villager walks clearly slower than a player")
+	for i: int in plans.size():
+		var p: Villagers.Plan = plans[i]
+		var entry: Dictionary = _layout["villagers"][i]
+		ids.append(p.id)
+		outs[p.out_at] = true
+		var cells: Dictionary[Vector2i, bool] = {}
+		for way: Variant in entry["day"] + [entry["evening"], entry["home"]]:
+			for c: Variant in way:
+				cells[Villagers._cell(c)] = true
+		var step: float = Config.VILLAGER_SPEED / Config.NET_TICK_RATE + 0.001
+		var longest: float = 0.0
+		var off: int = 0
+		var walked: int = 0
+		var changes: int = 0
+		var doors: int = 0
+		var last: Villagers.Spot = p.at(-1)
+		for t: int in DayClock.cycle():
+			var s: Villagers.Spot = p.at(t)
+			if s.outdoors and last.outdoors:
+				longest = maxf(longest, last.pos.distance_to(s.pos))
+			if s.outdoors != last.outdoors:
+				doors += 1
+				longest = maxf(longest, last.pos.distance_to(s.pos))  # it leaves and goes in at the door itself
+			walked += 1 if s.walking else 0
+			changes += 1 if s.facing != last.facing else 0
+			var c: Vector2i = Vector2i((s.pos + Vector2(0, Config.ARRIVAL_FEET_INSET_PX - 0.01)) / Config.TILE)
+			off += 0 if cells.has(c) else 1
+			last = s
+		check(longest <= step, "%s never jumps: %.3f px a tick (a step %.3f)" % [p.id, longest, step])
+		check(off == 0 and doors == 2, "%s keeps to its ways (%d ticks off), once out and once in (%d)" % [p.id, off, doors])
+		check(walked > Config.DAY_TICKS / 12 and walked < Config.DAY_TICKS * 2 / 3, "%s walks and rests: %d ticks walked" % [p.id, walked])
+		check(changes > 30, "%s looks about (%d turns)" % [p.id, changes])
+		check(not p.at(0).outdoors or p.out_at == 0, "%s sleeps at home as the day begins" % p.id)
+		check(p.out_at < Config.VILLAGER_STAGGER_TICKS and p.at(p.out_at + 60).outdoors, "%s comes out in the morning" % p.id)
+		check(p.in_at < DayClock.cycle() - Config.DAWN_TICKS and not p.at(DayClock.cycle() - Config.DAWN_TICKS).outdoors, "%s is in before the dawn" % p.id)
+		check(p.at(p.dusk_at).pos.distance_to(Villagers.feet(Villagers._cell(entry["evening"][0]))) < step and p.dusk_at >= Config.DAY_TICKS - Config.DUSK_TICKS,
+			"%s sets out for the altar at dusk from its first spot" % p.id)
+		var night: Villagers.Spot = p.at(Config.DAY_TICKS + 60)
+		check(night.outdoors and not night.walking and night.facing == RigData.facing_toward(night.pos, middle)
+			and night.pos.distance_to(middle) < 7 * Config.TILE, "%s stands by the altar as the night begins, facing it" % p.id)
+		check(is_equal_approx(p.at(p.out_at).shown, 0.0) and is_equal_approx(p.at(p.out_at + 600).shown, 1.0), "%s fades in at the door" % p.id)
+	check_eq(ids, VillagerTalk.IDS, "the layout's people are the ones the game knows")
+	check_eq(outs.size(), plans.size(), "each at its own time")
+	# not in step: over the day's middle the four do not all walk or all stand
+	var together: int = 0
+	for t: int in range(3000, 30000, 100):
+		var n: int = 0
+		for p: Villagers.Plan in plans:
+			n += 1 if p.at(t).walking else 0
+		together += 1 if n == plans.size() else 0
+	check(together < 60, "they do not walk in step (%d of 270 looks)" % together)
+	var one: Dictionary = _layout["villagers"][0]
+	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
+	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")
+
+
+func _check_hold() -> void:
+	var p: Villagers.Plan = _plans()[0]
+	var h: Villagers.Hold = Villagers.Hold.new()
+	var t: int = p.out_at + 200
+	check(p.at(t).walking, "it is on its way out")
+	h.step(p, t - 1)
+	var at: Vector2 = h.step(p, t).pos
+	var beside: Vector2 = at + Vector2(-14, 0)
+	var last: Vector2 = at
+	var longest: float = 0.0
+	for i: int in 900:
+		t += 1
+		var s: Villagers.Spot = h.step(p, t, beside)
+		longest = maxf(longest, last.distance_to(s.pos))
+		last = s.pos
+		if i == 899:
+			check(last.distance_to(at) < 0.01 and not s.walking and s.facing == RigData.Dir.WEST, "a player beside it: it stands and turns to them")
+	check(h.lag > 890, "fifteen seconds behind (%d ticks)" % h.lag)
+	var caught: int = 0
+	while h.lag > 0 and caught < 4000:
+		t += 1
+		caught += 1
+		var s2: Villagers.Spot = h.step(p, t)
+		longest = maxf(longest, last.distance_to(s2.pos))
+		last = s2.pos
+	check(h.lag == 0 and longest <= 2.0 * p.speed + 0.001, "left alone it makes up the time on its way, with no jump: %d ticks, %.2f px" % [caught, longest])
+	check(last.distance_to(p.at(t).pos) < 0.01, "and is where its day has it again")
+	# it does not wait for ever
+	t = p.out_at + 200
+	h = Villagers.Hold.new()
+	at = h.step(p, t).pos
+	for i: int in Config.VILLAGER_WAIT_TICKS + 200:
+		t += 1
+		last = h.step(p, t, at).pos
+	check(last.distance_to(at) > 8.0, "past a minute it excuses itself and walks on")
+	# a clock that jumped holds nobody back, a pinned one walks nobody on the spot
+	h.step(p, 30000, at)
+	check(h.lag == 0, "a clock set anew: on its plan at once")
+	h = Villagers.Hold.new()
+	var still: Villagers.Spot = null
+	for i: int in 60:
+		still = h.step(p, p.out_at + 200)
+	check(not still.walking and still.pos == p.at(p.out_at + 200).pos, "a pinned clock: it stands")
+
+
+func _check_pictures() -> void:
+	var repo: String = ProjectSettings.globalize_path("res://").path_join("..").path_join(ART)
+	var outlines: Array[PackedByteArray] = []
+	for id: StringName in VillagerTalk.IDS:
+		for anim: String in ["idle", "walk"]:
+			var path: String = VillagerView.DIR % [id, anim]
+			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(repo.path_join(path.get_file())), "%s is a byte copy" % path.get_file())
+			var tex: Texture2D = load(path)
+			var frames: int = VillagerView.IDLE_FRAMES if anim == "idle" else VillagerView.WALK_FRAMES
+			check_eq(Vector2i(tex.get_size()), Vector2i(frames, RigData.ROWS) * Config.CHAR_FRAME, "%s: %d frames, three rows" % [path.get_file(), frames])
+			var img: Image = LightGen.to_rgba8(tex.get_image())
+			for row: int in RigData.ROWS:
+				for f: int in frames:
+					var cell: Image = img.get_region(Rect2i(Vector2i(f, row) * Config.CHAR_FRAME, Config.CHAR_FRAME))
+					var used: Rect2i = cell.get_used_rect()
+					check(used.end.y == Config.CHAR_FRAME.y and used.position.y - Config.CHAR_FRAME.y > VillagerView.TOP_Y,
+						"%s %d,%d: feet on the last row, the head under the bubble's point" % [path.get_file(), f, row])
+			if anim == "idle":
+				var mask: PackedByteArray = PackedByteArray()
+				for y: int in Config.CHAR_FRAME.y:
+					for x: int in Config.CHAR_FRAME.x:
+						mask.append(1 if img.get_pixel(x, y).a > 0.5 else 0)
+				outlines.append(mask)
+	for i: int in outlines.size():
+		for j: int in i:
+			var differ: int = 0
+			for k: int in outlines[i].size():
+				differ += 1 if outlines[i][k] != outlines[j][k] else 0
+			check(differ >= 30, "%s and %s have other outlines (%d px)" % [VillagerTalk.IDS[i], VillagerTalk.IDS[j], differ])
+
+
+func _check_view() -> void:
+	var root: Node2D = Node2D.new()
+	add_node(root)
+	var folk: VillagerFolk = VillagerFolk.new()
+	var at: Vector2i = Vector2i(20, 10)
+	var entries: Array = _layout["villagers"]
+	folk.setup(root, entries, at, _altar())
+	var none: Array[StringName] = []
+	check_eq(folk.views.size(), 4, "four figures")
+	folk.step(9000, none)
+	var farmer: VillagerView = folk.views[0]
+	farmer.animate = false
+	check(farmer.visible and not folk.views[1].visible and not folk.views[3].visible, "before any building only the farmer is here")
+	check_eq(farmer.position, (Vector2(at * Config.TILE) + folk.plans[0].at(9000).pos).round(), "at its place on the map")
+	check(farmer.light_mask == Config.LIGHT_LAYER_ACTORS and farmer.body.light_mask == Config.LIGHT_LAYER_ACTORS, "lit like the players")
+	var raised: Array[StringName] = [&"inn", &"smithy", &"mill"]
+	folk.step(9001, raised, farmer.position + Vector2(10, 0))
+	check(folk.views.all(func(v: VillagerView) -> bool: return v.visible), "with the buildings all four")
+	check(farmer.tag.visible and farmer.tag.text == "농부" and farmer.facing == RigData.Dir.EAST, "near it: its name, and it turns")
+	check_eq(folk.near(farmer.position + Vector2(20, 0)), &"farmer", "in F's reach")
+	check_eq(folk.near(farmer.position + Vector2(Config.VILLAGER_TALK_PX + 1.0, 0)), &"", "out of it")
+	folk.say(&"farmer", "안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.")
+	folk.step(9002, raised, farmer.position + Vector2(10, 0))
+	check(farmer.bubble.visible and farmer.bubble.lines.size() >= 2 and not farmer.tag.visible, "it speaks over its head, the name away")
+	await tree.process_frame
+	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요."))
+	check(not farmer.bubble.visible, "the bubble goes by itself")
+	farmer.frame = 2
+	farmer.facing = RigData.Dir.WEST
+	farmer.walking = true
+	farmer._draw_frame()
+	check(farmer.body.hframes == 6 and farmer.body.frame == 6 + 2 and farmer.rig.scale.x == -1.0, "walking west: the east row's cell mirrored")
+	folk.step(DayClock.cycle() - 100, raised)
+	check(folk.views.all(func(v: VillagerView) -> bool: return not v.visible) and folk.near(farmer.position).is_empty(), "indoors at the dawn: nobody shown, nobody to talk to")
+	folk.clear()
+	check(folk.views.is_empty(), "cleared")
+	# the bubble keeps inside the screen
+	var screen: Rect2i = Rect2i(100, 50, 480, 270)
+	for head: Vector2i in [Vector2i(340, 200), Vector2i(102, 200), Vector2i(578, 200), Vector2i(340, 55), Vector2i(101, 51), Vector2i(340, 400)]:
+		var b: Rect2i = SpeechBubble.box(Vector2i(148, 44), head, screen)
+		check(screen.grow(-Config.BUBBLE_MARGIN_PX).encloses(b), "a bubble for a head at %s stays inside: %s" % [head, b])
+	check_eq(SpeechBubble.box(Vector2i(148, 44), Vector2i(340, 200), screen).position, Vector2i(340 - 74, 200 - 44 - SpeechBubble.POINT), "centred over the head")
+	check(SpeechBubble.seconds_for("네.") < SpeechBubble.seconds_for("먼 길 가시기 전에 고기라도 챙기세요."), "a longer line stays longer")
+
+
+func _progress(tier: int = 0, leader: bool = false, saint: bool = false, day: int = 1) -> WorldProgress:
+	var p: WorldProgress = WorldProgress.new()
+	p.altar_tier = tier
+	p.day_tier = tier
+	p.boss_defeated = leader
+	p.boss2_defeated = saint
+	p.day = day
+	return p
+
+
+func _finished(text: String, what: String) -> void:
+	check(not text.is_empty() and not text.contains("{") and not text.contains("!") and text.right(1) in [".", "?"], "%s is a finished line: '%s'" % [what, text])
+	var lines: PackedStringArray = SpeechBubble.lines_of(text)
+	check(lines.size() <= 4 and " ".join(lines) == text and SpeechBubble.size_of(lines).x <= Config.BUBBLE_TEXT_W + 2 * SpeechBubble.PAD.x, "%s fits four short lines (%d): '%s'" % [what, lines.size(), text])
+
+
+func _check_lines() -> void:
+	check_eq(Config.ENTRANCE2_TIER, 1, "the lines say the second dungeon opens at tier 1")
+	for id: StringName in VillagerTalk.IDS:
+		var rows: Array = NamesKo.VILLAGER_LINES[id]
+		check(rows.size() >= 6 and not NamesKo.villager(id).is_empty(), "%s has its name and %d lines" % [id, rows.size()])
+		var seen: Dictionary[String, bool] = {}
+		for row: Array in rows:
+			var raw: String = row[0]
+			_finished(NamesKo.villager_line(raw), String(id))
+			check(not seen.has(raw), "said once in its list")
+			seen[raw] = true
+		var heard: Dictionary[String, bool] = {}
+		for phase: int in DayClock.Phase.values():
+			for tier: int in Config.ALTAR_TIER_MAX + 1:
+				for bosses: int in 3:
+					var p: WorldProgress = _progress(tier, bosses > 0, bosses > 1)
+					var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p)
+					check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
+					for text: String in fits:
+						heard[text] = true
+		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
+		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
+	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
+	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])
+	for text: String in VillagerTalk.lines_for(&"smith", DayClock.Phase.DAY, _progress(1)):
+		check(not text.contains("해 지면") and not text.contains("쓰러뜨린"), "by day, the saint alive: no line of the night or its fall")
+
+
+func _check_requests() -> void:
+	for id: StringName in VillagerTalk.IDS:
+		for tier: int in Config.ALTAR_TIER_MAX + 1:
+			var kinds: Dictionary[StringName, bool] = {}
+			var last: StringName = &""
+			for day: int in range(1, 41):
+				var r: VillagerTalk.Request = VillagerTalk.request(id, 77, day, tier)
+				var again: VillagerTalk.Request = VillagerTalk.request(id, 77, day, tier)
+				if not check(r != null and r.count > 0 and r.reward > 0 and r.item != last, "%s day %d: a request, another than yesterday's" % [id, day]):
+					break
+				check(again.item == r.item and again.count == r.count and again.reward == r.reward, "the same however often it is worked out")
+				kinds[r.item] = true
+				last = r.item
+				_finished(NamesKo.villager_ask(id, r.item, r.count, r.reward), "%s asking for %s" % [id, r.item])
+			check(kinds.size() == VillagerTalk.rows_at(id, tier).size() and kinds.size() >= 4, "%s at tier %d asks for each of its %d things" % [id, tier, kinds.size()])
+		_finished(NamesKo.villager_thanks(id, 1), "thanks")
+		_finished(NamesKo.villager_thanks(id, 2), "thanks")
+	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
+	var counts: Dictionary[int, bool] = {}
+	var firsts: Dictionary[StringName, bool] = {}
+	for seed: int in 40:
+		var r: VillagerTalk.Request = VillagerTalk.request(&"farmer", seed, 1, 0)
+		firsts[r.item] = true
+		counts[r.count] = true
+	check(firsts.size() >= 3 and counts.size() >= 3, "another world, another request")
+
+
+## The least one of `item` costs with silver alone: bought from him or made from what he sells (every recipe walked until nothing gets cheaper).
+func _costs() -> Dictionary[StringName, float]:
+	var cost: Dictionary[StringName, float] = {}
+	for o: Shop.Offer in Shop.offers():
+		cost[o.item] = o.price
+	var better: bool = true
+	while better:
+		better = false
+		for r: Crafting.Recipe in Crafting.recipes():
+			if not ItemDB.has(r.output) or r.out_count <= 0:
+				continue
+			var sum: float = 0.0
+			for ing: Crafting.Ingredient in r.inputs:
+				var least: float = ShopTest.least_cost(ing, cost)
+				if least < 0.0:
+					sum = -1.0
+					break
+				sum += least * ing.count
+			if sum >= 0.0 and (not cost.has(r.output) or sum / r.out_count < cost[r.output] - 0.001):
+				cost[r.output] = sum / r.out_count
+				better = true
+	return cost
+
+
+func _check_no_profit() -> void:
+	var cost: Dictionary[StringName, float] = _costs()
+	check(cost.has(&"ingot_copper") and is_equal_approx(cost[&"ingot_copper"], 8.0), "an ingot costs its ore")
+	for id: StringName in Config.VILLAGER_REQUESTS:
+		for row: Array in Config.VILLAGER_REQUESTS[id]:
+			var item: StringName = row[0]
+			var least: int = row[2]
+			var most: int = row[3]
+			var each: int = row[4]
+			var asks: Dictionary = NamesKo.VILLAGER_ASKS[id]
+			check(ItemDB.has(item) and asks.has(item) and least >= 1 and most >= least and most <= ItemDB.get_def(item).stack_max,
+				"%s: %s is a thing, with its words and a number that fits a stack" % [id, item])
+			check_eq(ItemDB.get_def(item).durability, 0, "%s: nothing that wears" % item)
+			for a: StringName in VillagerTalk.answers(item):
+				check(each > Shop.pays_for(a), "%s for %s: %d, more than the merchant's %d" % [id, a, each, Shop.pays_for(a)])
+				check(Shop.price_of(a) < 0 or each <= Shop.price_of(a), "%s for %s: %d, not past the merchant's price %d" % [id, a, each, Shop.price_of(a)])
+				check(not cost.has(a) or each <= cost[a] + 0.001, "%s for %s: %d, not past what it costs in silver alone (%.1f)" % [id, a, each, cost.get(a, 0.0)])
+
+
+func _check_hand_over() -> void:
+	var r: VillagerTalk.Request = VillagerTalk.Request.new()
+	r.item = &"wild_healing"
+	r.count = 5
+	r.reward = 20
+	var p: WorldProgress = _progress()
+	var inv: Inventory = Inventory.new()
+	inv.add(&"wild_healing", 3, ItemDB.Grade.FINE)
+	inv.add(&"wild_healing", 1)
+	var before: String = inv.describe()
+	check_eq(VillagerTalk.hand_over(&"farmer", r, inv, p), VillagerTalk.WHY_SHORT, "four of five: refused")
+	check(inv.describe() == before and p.served.is_empty(), "nothing taken, nobody served")
+	inv.add(&"wild_healing", 3)
+	check_eq(VillagerTalk.hand_over(&"farmer", r, inv, p), "", "seven of any grade: done")
+	check(inv.count_of(&"wild_healing", ItemDB.Grade.COMMON) == 0 and inv.count_of(&"wild_healing", ItemDB.Grade.FINE) == 2 and Shop.money_in(inv) == 20,
+		"the plain ones first, the silver in: %s" % inv.describe())
+	check_eq(p.served, [&"farmer"] as Array[StringName], "served for today")
+	inv.add(&"wild_healing", 9)
+	check_eq(VillagerTalk.hand_over(&"farmer", r, inv, p), VillagerTalk.WHY_SERVED, "once a day")
+	# any stone
+	var stone: VillagerTalk.Request = VillagerTalk.Request.new()
+	stone.item = &"stone_a"
+	stone.count = 4
+	stone.reward = 8
+	var bag: Inventory = Inventory.new()
+	bag.add(&"stone_b", 2)
+	bag.add(&"stone_mossy", 3)
+	check(VillagerTalk.held(bag, &"stone_a") == 5 and VillagerTalk.hand_over(&"smith", stone, bag, p).is_empty() and VillagerTalk.held(bag, &"stone_a") == 1,
+		"any stone answers a request for stone")
+	# a full bag: nothing moves; the slot the things leave counts as room
+	var full: Inventory = Inventory.new()
+	for i: int in full.size():
+		full.add(&"log", 99)
+	full.remove(0, 99)
+	full.add(&"wild_healing", 6)
+	before = full.describe()
+	p.served.clear()
+	check_eq(VillagerTalk.hand_over(&"farmer", r, full, p), VillagerTalk.WHY_FULL, "no room for the silver: refused")
+	check(full.describe() == before and p.served.is_empty(), "all or nothing")
+	full.remove(0, 1)
+	check(VillagerTalk.hand_over(&"farmer", r, full, p).is_empty() and Shop.money_in(full) == 20, "the emptied slot takes the silver")
+	check(NamesKo.knows_refusal(VillagerTalk.WHY_FULL) and NamesKo.knows_refusal(VillagerTalk.WHY_SHORT), "the refusals have words")
+
+
+func _check_visit() -> void:
+	var p: WorldProgress = _progress()
+	var v: VillagerTalk.Visit = VillagerTalk.Visit.new(5)
+	var inv: Inventory = Inventory.new()
+	var r: VillagerTalk.Request = v.open_request(&"farmer", p)
+	inv.add(r.item, r.count)
+	check_eq(v.prompt(&"farmer", p, inv), "말 걸기", "before it asked: talk")
+	var first: VillagerTalk.Reply = v.talk(&"farmer", p, inv, DayClock.Phase.DAY)
+	check(first.gave == null and first.text == NamesKo.villager_ask(&"farmer", r.item, r.count, r.reward), "the first talk tells the request: %s" % first.text)
+	check_eq(v.prompt(&"farmer", p, inv), "건네기 · %s %d/%d" % [NamesKo.wanted(r.item), r.count, r.count], "then with enough: hand over")
+	inv.remove(0, 1)
+	check_eq(v.prompt(&"farmer", p, inv), "말 걸기 · %s %d/%d" % [NamesKo.wanted(r.item), r.count - 1, r.count], "short of it: talk, and how many")
+	var second: VillagerTalk.Reply = v.talk(&"farmer", p, inv, DayClock.Phase.DAY)
+	check(second.text != first.text and second.gave == null, "a remark in between")
+	check_eq(v.talk(&"farmer", p, inv, DayClock.Phase.DAY).text, first.text, "then the request again")
+	inv.add(r.item, 1)
+	var done: VillagerTalk.Reply = v.talk(&"farmer", p, inv, DayClock.Phase.DAY)
+	check(done.gave != null and done.gave.reward == r.reward and Shop.money_in(inv) == r.reward and p.served.has(&"farmer"), "handed over: %s" % done.text)
+	check(v.prompt(&"farmer", p, inv) == "말 걸기" and v.talk(&"farmer", p, inv, DayClock.Phase.DAY).gave == null, "only words for the rest of the day")
+	# the next day
+	check(not p.pass_time(100, 101) and p.pass_time(DayClock.cycle() - 1, 0) and p.day == 2 and p.served.is_empty(), "past the clock's end a new day")
+	check(v.open_request(&"farmer", p) != null and not v.told(&"farmer", p) and v.prompt(&"farmer", p, inv) == "말 걸기", "with a new request, not told yet")
+	# a tier gained during the day changes no request of that day
+	var was: VillagerTalk.Request = v.open_request(&"farmer", p)
+	p.raise_altar()
+	var now: VillagerTalk.Request = v.open_request(&"farmer", p)
+	check(was.item == now.item and was.count == now.count and p.day_tier == 0, "the altar raised at noon: the same request")
+	p.pass_time(5, 0)
+	check_eq(p.day_tier, 1, "from the next morning the new tier's")
+	# a session, a world without progress: remarks only
+	var guest: VillagerTalk.Visit = VillagerTalk.Visit.new(5, false)
+	for i: int in 6:
+		check(guest.talk(&"smith", p, inv, DayClock.Phase.DAY).gave == null and guest.open_request(&"smith", p) == null, "in a session no requests")
+	check(guest.prompt(&"smith", p, inv) == "말 걸기" and not v.talk(&"miller", null, inv, DayClock.Phase.NIGHT).text.is_empty(), "words all the same")
+
+
+func _check_save() -> void:
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.fresh(9)
+	var p: WorldProgress = rig.maps[Config.MAP_SURFACE].progress
+	p.day = 12
+	p.altar_tier = 2
+	p.day_tier = 1
+	p.serve(&"smith")
+	p.serve(&"farmer")
+	var bytes: PackedByteArray = rig.capture()
+	var s: WorldSave.Saved = WorldSave.read(bytes)
+	if not check(s.ok() and s.fitted.is_empty(), "the world reads: %s" % s.error):
+		return
+	var q: WorldProgress = s.maps[Config.MAP_SURFACE].progress
+	check(q.day == 12 and q.day_tier == 1 and q.served == p.served, "the day and who was served come back")
+	check(SaveWorldTest.differing(bytes, SaveWorldTest.Rig.loaded(s).capture()).is_empty(), "saved again the same")
+	var order: PackedStringArray = []
+	var sections: Dictionary[String, PackedByteArray] = SaveWorldTest.sections_of(bytes, order)
+	var old: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, WorldSave.TAGS_V5, 5))
+	var o: WorldProgress = old.maps[Config.MAP_SURFACE].progress if old.ok() else null
+	check(o != null and o.day == 1 and o.day_tier == 2 and o.served.is_empty(), "a format 5 file: the first day, its altar's tier, nobody served: %s" % old.error)
+	for bad: PackedByteArray in [PackedByteArray(), PackedByteArray([2]), PackedByteArray([0, 1]), PackedByteArray([1, 0, 0, 0, 0, 0, 0]),
+			PackedByteArray([1, 1, 0, 0, 0, 0, 1]), PackedByteArray([1, 1, 0, 0, 0, 0, 0, 9])]:
+		sections["FOLK"] = bad
+		check(not WorldSave.read(SaveWorldTest.rebuild(sections, order)).ok(), "a broken section is refused: %s" % str(bad))
+	var w: WorldSave.Writer = WorldSave.Writer.new()
+	w.u8(1)
+	w.u32(3)
+	w.u8(9)
+	w.u8(2)
+	w.text("farmer")
+	w.text("baker")
+	sections["FOLK"] = w.bytes
+	var fitted: WorldSave.Saved = WorldSave.read(SaveWorldTest.rebuild(sections, order))
+	var f: WorldProgress = fitted.maps[Config.MAP_SURFACE].progress if fitted.ok() else null
+	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX and fitted.fitted.size() == 2,
+		"a villager and a tier this game has not are fitted: %s" % " ".join(fitted.fitted))

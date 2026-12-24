@@ -57,6 +57,9 @@ extends RefCounted
 ## 2-3 (version 5, ● gameplay-design §9 R77): BOS2  the corrupted saint: u8 defeated (WorldProgress.boss2_defeated: not in a snapshot, so the maps'
 ## bytes and the wire stay as they were), then BOSS's form for its fight (u8 0: none). A file of version 1 to 4 (TAGS_V1 .. TAGS_V4) reads without
 ## it: not defeated, asleep, its pillars whole. 2-4c: a session's host writes its live fight (the second dungeon's arena), as offline.
+## R92 (version 6): FOLK  the villagers' requests (WorldProgress day, day_tier, served): u8 1 (0 = none: a world without progress), u32 the day, u8 the
+## altar tier at its start, u8 n + n x (u8 len + the id of a villager served that day). A file of version 1 to 5 (TAGS_V1 .. TAGS_V5) reads
+## without it: the first day, its tier the altar's, nobody served.
 ## A file that does not read (wrong magic, version, md5, a section or a value out of range, a map whose content hash after decoding is
 ## not the one saved) is refused whole: read() returns a Saved with `error` and no world (never half a world).
 ## M13 review: values that only lie outside this build's PROVISIONAL limits (a stack past its size, durability past full, a chest's other
@@ -67,9 +70,9 @@ extends RefCounted
 
 const MAGIC: PackedByteArray = [0x45, 0x56, 0x53, 0x57]
 ## The file format's version (bumped when a section changes; an older or newer file is refused with both numbers).
-const FORMAT_VERSION: int = 5
+const FORMAT_VERSION: int = 6
 ## 2-3: the oldest version read (version 1: TAGS_V1, the heretic record without its kind; version 2: TAGS_V2, no SPRD; version 3: TAGS_V3, no
-## second dungeon; version 4: TAGS_V4, no BOS2).
+## second dungeon; version 4: TAGS_V4, no BOS2; version 5: TAGS_V5, no FOLK).
 const FORMAT_VERSION_MIN: int = 1
 const HEADER_BYTES: int = 12
 const FOOTER_BYTES: int = 16
@@ -80,8 +83,10 @@ const TAGS_V3: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN
 	"TIME", "SPRD"]
 const TAGS_V4: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2"]
-const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+const TAGS_V5: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
 	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2"]
+const TAGS: PackedStringArray = ["META", "ITEM", "MAP0", "MAP1", "ARN0", "ARN1", "FRM0", "FRM1", "FOR0", "FOR1", "SHOP", "HERD", "BOSS",
+	"TIME", "SPRD", "MAP2", "ARN2", "FRM2", "FOR2", "BOS2", "FOLK"]
 ## 2-3: the most spread sources a SPRD section may hold (the entrance + a shrine per ash zone, with room).
 const MAX_SPREAD_SOURCES: int = 32
 ## The maps a world file holds. 2-3: the second dungeon may be missing (OPTIONAL_MAP).
@@ -454,6 +459,7 @@ static func capture(live: Live) -> PackedByteArray:
 	saint.u8(1 if WorldProgress.boss2_dead(surface) else 0)
 	saint.put(_record_bytes(boss_record(saint_arena.boss) if saint_arena != null and saint_arena.boss != null else live.boss2))
 	sections["BOS2"] = saint.bytes  # 2-3
+	sections["FOLK"] = _folk_bytes(WorldProgress.of(surface))  # R92
 	var out: Writer = Writer.new()
 	out.put(MAGIC)
 	out.u16(FORMAT_VERSION)
@@ -696,6 +702,21 @@ static func _spread_bytes(rec: SpreadRecord) -> PackedByteArray:
 	return w.bytes
 
 
+## R92: the villagers' section (the class comment's FOLK).
+static func _folk_bytes(p: WorldProgress) -> PackedByteArray:
+	var w: Writer = Writer.new()
+	if p == null:
+		w.u8(0)
+		return w.bytes
+	w.u8(1)
+	w.u32(p.day)
+	w.u8(p.day_tier)
+	w.u8(p.served.size())
+	for id: StringName in p.served:
+		w.text(String(id))
+	return w.bytes
+
+
 # --- reading -------------------------------------------------------------------------------------------------------
 
 static func _refused(why: String) -> Saved:
@@ -725,7 +746,7 @@ static func read(bytes: PackedByteArray) -> Saved:
 	var r: Reader = Reader.new(body, 6)
 	var flags: int = r.u16()
 	var count: int = r.u32()
-	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS_V4, TAGS][version - 1]  # 2-3
+	var tags: PackedStringArray = [TAGS_V1, TAGS_V2, TAGS_V3, TAGS_V4, TAGS_V5, TAGS][version - 1]  # 2-3
 	if flags != 0 or count != tags.size():
 		return _refused("%d sections (flags %d), version %d has %d" % [count, flags, version, tags.size()])
 	var sections: Dictionary[String, PackedByteArray] = {}
@@ -769,9 +790,46 @@ static func read(bytes: PackedByteArray) -> Saved:
 		why = _read_spread(sections["SPRD"], s)  # 2-3 (a version 1 or 2 file: none)
 	if why.is_empty() and version >= 5:
 		why = _read_boss2(sections["BOS2"], s)  # 2-3 (a file before it: the saint asleep, not defeated)
+	if why.is_empty():
+		why = _read_folk(sections["FOLK"] if version >= 6 else PackedByteArray([0]), s)  # R92 (a file before it: the first day)
 	if not why.is_empty():
 		return _refused(why)
 	return s
+
+
+## R92: the day and who was served on it, into the surface's progress. A villager this build does not know is left out.
+static func _read_folk(bytes: PackedByteArray, s: Saved) -> String:
+	var r: Reader = Reader.new(bytes)
+	var has: int = r.u8()
+	var surface: WorldData = s.maps.get(Config.MAP_SURFACE, null)
+	if has == 0:
+		if surface != null and surface.progress != null:
+			surface.progress.day_tier = surface.progress.altar_tier
+		return "" if r.done() else "FOLK is not one"
+	var day: int = r.u32()
+	var tier: int = r.u8()
+	var n: int = r.u8()
+	var served: Array[StringName] = []
+	for i: int in n:
+		var id: StringName = StringName(r.text())
+		if not r.ok or served.has(id):
+			return "FOLK is not one"
+		if VillagerTalk.knows(id):
+			served.append(id)
+		else:
+			s.fitted.append("FOLK: villager '%s', whom this game has not, left out" % id)
+	if has != 1 or not r.done() or day < 1 or day > 0x7FFFFFFF:
+		return "FOLK is not one"
+	if tier > Config.ALTAR_TIER_MAX:
+		s.fitted.append("FOLK: the day's altar tier %d cut to %d" % [tier, Config.ALTAR_TIER_MAX])
+		tier = Config.ALTAR_TIER_MAX
+	if surface != null:
+		if surface.progress == null:
+			surface.progress = WorldProgress.new()
+		surface.progress.day = day
+		surface.progress.day_tier = tier
+		surface.progress.served = served
+	return ""
 
 
 ## 2-3: the corruption spread (SPRD).

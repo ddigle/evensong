@@ -854,6 +854,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Shop.WHY_NOT_SOLD: "상인이 팔지 않는 물건입니다", Shop.WHY_NO_MERCHANT: "상인이 그 자리에 없습니다",
 	Storage.WHY_HOME: "제단 빛 안이나 마을 안의 빈 풀밭에 놓으세요", Storage.WHY_PAVED: "길과 집에는 못 놓습니다 · 마을 안의 빈 풀밭에 놓으세요",
 	Storage.WHY_NO_CHEST: "창고가 없습니다", Storage.WHY_CHEST_FULL: "창고가 가득 찼습니다",
+	# The villagers' requests (R92; the full bag is the shop's line).
+	VillagerTalk.WHY_SERVED: "오늘 부탁은 이미 들어주었습니다", VillagerTalk.WHY_SHORT: "부탁받은 것이 모자랍니다",
 }
 ## 2-3: the same reason said for what was tried (the `what` Main's handlers pass), where the plain line would mislead.
 const REFUSALS_FOR: Dictionary[String, Dictionary] = {
@@ -1009,3 +1011,134 @@ const UPGRADE_NEXT: String = "다음은 %s"
 static func upgrade_next(relic: StringName) -> String:
 	var text: String = UPGRADE_NEXT % item(relic)
 	return text + " · " + SAINT_RELIC_FROM if relic == Config.SAINT_RELIC else text
+
+
+# --- R92: the oak village's people (world/villagers.gd, items/villager_talk.gd) ------------------------------------------------------
+# PROVISIONAL words. What a line says of the game's rules is true in it (제단 빛, 밤, 농사, 던전, 상인); {names} are facts().
+
+const VILLAGERS: Dictionary[StringName, String] = {
+	&"farmer": "농부", &"innkeeper": "여관 주인", &"smith": "대장장이", &"miller": "방앗간 주인",
+}
+## The HUD's words for F beside a villager: plain, with an open request not yet in the bag, and with enough of it.
+const TALK: String = "말 걸기"
+const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
+const HAND_OVER: String = "건네기 · {item} {have}/{need}"
+const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
+## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands.
+const _LIT: Array = [DayClock.Phase.DAY]
+const _LATE: Array = [DayClock.Phase.DUSK, DayClock.Phase.NIGHT, DayClock.Phase.DAWN]
+const VILLAGER_LINES: Dictionary[StringName, Array] = {
+	&"farmer": [
+		["밭은 제단 빛 안에서만 됩니다. 빛이 떠나면 작물도 시들어요.", {}],
+		["물은 {water}이면 마릅니다. 젖은 밭에서만 자라니 자주 들여다보세요.", {}],
+		["약초는 {herbalist}가 거두면 상급이 되더군요. 손끝이 다른가 봅니다.", {}],
+		["벤 나무도 때가 되면 그루터기에서 다시 자랍니다. 서두를 것 없지요.", {}],
+		["안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.", {"at": _LIT}],
+		["아직은 조용한 마을입니다. 제단이 밝아지면 사람들이 돌아올 거예요.", {"below": 1}],
+		["여관에 불이 켜지니 저녁 먹을 데가 생겼습니다. 다 덕분이에요.", {"tier": 1}],
+		["해가 지면 저는 제단 곁으로 갑니다. 거기까지는 이단이 못 들어오거든요.", {"at": _LATE}],
+		["밤에는 이단이 두 배로 늘어요. 먼 밭일은 내일 하세요.", {"at": _LATE}],
+		["지도자가 쓰러졌다지요. 오랜만에 푹 잤습니다.", {"leader": true, "saint": false}],
+		["성자까지 쉬게 해 주셨군요. 이제 먼 땅에도 풀이 나겠지요.", {"saint": true}],
+	],
+	&"innkeeper": [
+		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
+		["창고 상자는 다 같이 쓰는 거예요. 무거운 건 넣어 두고 다니세요.", {}],
+		["쓰러지면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
+		["상인 물건은 떨어져도 얼마 지나면 다시 들어와요.", {}],
+		["어서 오세요. 아침 수프는 다 나갔지만 이야기라면 얼마든지 있어요.", {"at": _LIT}],
+		["오늘도 무사히 저녁이네요. 제단 불빛을 보면 마음이 놓여요.", {"at": _LATE}],
+		["어두운데 어디 가시려고요? 횃불은 길만 밝힐 뿐 이단은 못 막아요.", {"at": _LATE}],
+		["타락한 던전이 열렸다고 손님들이 수군거려요. 부디 조심하세요.", {"tier": 1, "saint": false}],
+		["풍차가 도니까 빵 굽는 날이 늘었어요. 창문만 열면 냄새가 나지요?", {"tier": 2}],
+		["성자 이야기를 들었어요. 그분도 이제는 편히 쉬시겠지요.", {"saint": true}],
+	],
+	&"smith": [
+		["장비는 부서지기 전에 고치세요. 모루에 주괴만 있으면 됩니다.", {}],
+		["철광석은 {miner}만 캡니다. 급하면 상인에게도 조금 있고요.", {}],
+		["구리는 던전 벽에서 누구나 캘 수 있습니다. 곡괭이만 챙기세요.", {}],
+		["죽을 고비를 넘기면 장비도 같이 상합니다. 돌아오면 모루부터 들르세요.", {}],
+		["불은 아침에 붙여야 종일 갑니다. 필요한 게 있으면 말씀하세요.", {"at": _LIT}],
+		["망치질은 해 지면 멈춥니다. 다들 자야 하니까요.", {"at": _LATE}],
+		["이단은 문을 못 엽니다. 벽만 잘 쌓아도 밤이 한결 편하지요.", {"at": _LATE}],
+		["은이 묻힌 곳은 타락한 던전뿐입니다. 은 장비는 철보다 오래갑니다.", {"tier": 1}],
+		["제단을 더 올리려면 성자의 성유물이 있어야 한답니다.", {"tier": 1, "below": 2, "saint": false}],
+		["성자를 쓰러뜨린 무기라니, 언제 한번 구경시켜 주십시오.", {"saint": true}],
+	],
+	&"miller": [
+		["바람 좋은 날엔 풍차가 노래를 합니다. 가만히 들어 보세요.", {}],
+		["기운 물약을 마시면 한동안 발이 빨라집니다. 급할 때 좋지요.", {}],
+		["{archer} 손에 잡힌 짐승은 가죽이 고와요. 저는 흉내도 못 냅니다.", {}],
+		["제단 단계가 오를수록 빛이 멀리 닿습니다. 언덕에서도 보여요.", {}],
+		["옷이 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
+		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE}],
+		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
+		["언덕에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
+		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 언덕에서 다 보이지요.", {"saint": false}],
+		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 오래 살고 볼 일이에요.", {"saint": true}],
+	],
+}
+## What each says when it asks ({item} {n} for {money} silver), by the thing asked for.
+const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
+	&"farmer": {
+		&"wild_healing": "모종으로 쓸 {item}가 모자랍니다. {n}개만 구해 주시면 은화 {money}닢을 드릴게요.",
+		&"wild_buff": "허리가 뻐근해서 {item}를 달여 먹으려고요. {n}개만 부탁드려요. 은화 {money}닢이면 될까요?",
+		&"log": "울타리가 또 넘어갔네요. {item} {n}개만 가져다주시면 은화 {money}닢을 드리겠습니다.",
+		&"stone_a": "밭둑을 다시 쌓으려고 합니다. {item}이나 {n}개만 모아 주시겠어요? 은화 {money}닢 드릴게요.",
+		&"planks": "닭장 문이 떨어졌어요. {item} {n}개만 있으면 되는데, 은화 {money}닢에 부탁드려도 될까요?",
+	},
+	&"innkeeper": {
+		&"meat": "저녁에 스튜를 끓이려는데 {item}가 없네요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"log": "난로에 넣을 {item}가 간당간당해요. {n}개만 부탁드려요. 은화 {money}닢을 챙겨 둘게요.",
+		&"wild_healing": "손님들께 {item} 차를 내드리고 싶어요. {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"potion_healing": "다친 손님이 있어서요. {item} {n}개만 구해 주실 수 있나요? 은화 {money}닢을 드릴게요.",
+		&"potion_buff": "새벽에 떠날 손님이 {item}을 찾으세요. {n}개만 부탁드려요. 은화 {money}닢입니다.",
+	},
+	&"smith": {
+		&"ore_copper": "화덕이 놀고 있습니다. {item} {n}개만 가져오시면 은화 {money}닢을 드리지요.",
+		&"log": "숯을 구울 {item}가 떨어졌습니다. {n}개면 됩니다. 은화 {money}닢 드리겠습니다.",
+		&"stone_a": "화덕 벽에 금이 갔습니다. {item}이나 {n}개만 모아 주십시오. 은화 {money}닢 드리지요.",
+		&"ingot_copper": "경첩을 만들려는데 {item}가 모자랍니다. {n}개에 은화 {money}닢, 어떻습니까?",
+		&"ore_silver": "제단 등잔을 손보려고 합니다. {item} {n}개만 구해 주시면 은화 {money}닢을 드리지요.",
+	},
+	&"miller": {
+		&"planks": "풍차 날개에 덧댈 {item}가 필요합니다. {n}개만 부탁드려요. 은화 {money}닢 드릴게요.",
+		&"wild_buff": "밀가루 자루를 나르다 지쳤습니다. {item} {n}개만 구해 주시겠어요? 은화 {money}닢 드릴게요.",
+		&"log": "굴대를 받칠 {item}가 있어야겠어요. {n}개 가져다주시면 은화 {money}닢을 드리겠습니다.",
+		&"meat": "빵만 먹고 살 수는 없더군요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
+		&"ingot_copper": "맷돌 축에 두를 {item}가 닳았습니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
+	},
+}
+const VILLAGER_THANKS: Dictionary[StringName, Array] = {
+	&"farmer": ["아이고, 고맙습니다. 덕분에 오늘 일을 마치겠네요.", "이렇게 빨리 구해 오시다니요. 여기 은화 받으세요."],
+	&"innkeeper": ["정말 고마워요. 다음에 오시면 따뜻한 자리로 드릴게요.", "딱 맞게 와 주셨네요. 약속한 은화예요."],
+	&"smith": ["좋은 물건입니다. 약속한 값입니다.", "고맙습니다. 이제 불을 다시 올려야겠군요."],
+	&"miller": ["고맙습니다. 손이 하얘서 은화에도 밀가루가 묻었네요.", "덕분에 풍차가 쉬지 않겠습니다. 받아 주세요."],
+}
+
+
+static func villager(id: StringName) -> String:
+	return VILLAGERS.get(id, "")
+
+
+## A remark's words with their numbers and names.
+static func villager_line(text: String) -> String:
+	return text.format(facts())
+
+
+## The thing a request names ("아무 돌": any stone does).
+static func wanted(item_id: StringName) -> String:
+	return stones() if Config.STONES.has(item_id) else item(item_id)
+
+
+## `id` asking for `n` of `item_id` for `money` silver.
+static func villager_ask(id: StringName, item_id: StringName, n: int, money: int) -> String:
+	var asks: Dictionary = VILLAGER_ASKS.get(id, {})
+	var text: String = asks.get(item_id, "")
+	return text.format({"item": wanted(item_id), "n": n, "money": money})
+
+
+## `id`'s thanks (another one the next day).
+static func villager_thanks(id: StringName, day: int) -> String:
+	var all: Array = VILLAGER_THANKS.get(id, [""])
+	return all[posmod(day, all.size())]

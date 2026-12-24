@@ -17,6 +17,12 @@ var boss_defeated: bool = false
 ## 2-3 (● gameplay-design §9 R77): the corrupted saint of the second dungeon was killed (it does not come back; the second entrance's spread has
 ## stopped for good). Never on the wire or in a snapshot (a session has no boss 2): the world file's own section keeps it (WorldSave "BOS2").
 var boss2_defeated: bool = false
+## R92 (the villagers' requests, items/villager_talk.gd): the day it is (the first is 1; DayClock only knows the hour), the altar tier at its start
+## (a tier gained during a day changes nobody's request that day) and which villagers were served on it. The world file's own section keeps them
+## (WorldSave "FOLK"); never on the wire or in a snapshot (● R92 "혼자 하는 판 먼저").
+var day: int = 1
+var day_tier: int = 0
+var served: Array[StringName] = []
 ## Moves whenever something here changed (views redraw on it).
 var revision: int = 0
 
@@ -77,6 +83,26 @@ func defeat_boss2() -> bool:
 	if boss2_defeated:
 		return false
 	boss2_defeated = true
+	revision += 1
+	return true
+
+
+## R92: the clock went from tick `was` to `now` in one tick of play: past its end a new day begins (true), nobody served on it yet.
+func pass_time(was: int, now: int) -> bool:
+	if now >= was:
+		return false
+	day += 1
+	day_tier = altar_tier
+	served.clear()
+	revision += 1
+	return true
+
+
+## R92: villager `id` was served today (once; false when it already was).
+func serve(id: StringName) -> bool:
+	if served.has(id):
+		return false
+	served.append(id)
 	revision += 1
 	return true
 
