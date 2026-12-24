@@ -1,0 +1,114 @@
+class_name Ground3D
+extends RefCounted
+## R96 (view only): where a point of the flat game lies in the 3D view, and back. The game's screen is an oblique look at a ground seen from
+## asin(A) above, so world px (x, y) are the ground's (x, y / A) at 16 px a unit; the camera looks from that angle and a px keeps its size.
+## The start village has real heights (its banks, the pond's bed: Solids3D's bake); they fade out past its edge. The rules know nothing of them.
+
+const A: float = 0.62
+const PX: float = 1.0 / 16.0
+## PROVISIONAL (by eye): how far past the village's edge its heights run out (px).
+const FADE_PX: float = 128.0
+
+var origin: Vector2 = Vector2.ZERO
+var size: Vector2 = Vector2.ZERO
+var _hm: PackedFloat32Array = PackedFloat32Array()
+var _w: int = 0
+var _h: int = 0
+var _step: float = 4.0
+var top: float = 0.0
+
+
+## The heights of the village whose corner lies on world px `at` (without this call the ground is flat).
+func set_heights(hm: PackedFloat32Array, w: int, h: int, step: float, village: Vector2, at: Vector2) -> void:
+	_hm = hm
+	_w = w
+	_h = h
+	_step = step
+	size = village
+	origin = at
+	for v: float in hm:
+		top = maxf(top, v * PX)
+
+
+## Height (units) of the ground at world px `p`.
+func height(p: Vector2) -> float:
+	if _w == 0:
+		return 0.0
+	var q: Vector2 = p - origin
+	var inside: Vector2 = q.clamp(Vector2.ZERO, size)
+	var off: float = q.distance_to(inside)
+	if off >= FADE_PX:
+		return 0.0
+	var x: float = clampf(inside.x / _step, 0.0, _w - 1.001)
+	var y: float = clampf(inside.y / _step, 0.0, _h - 1.001)
+	var i: int = int(x)
+	var j: int = int(y)
+	var o: int = j * _w + i
+	var v: float = lerpf(lerpf(_hm[o], _hm[o + 1], x - i), lerpf(_hm[o + _w], _hm[o + _w + 1], x - i), y - j) * PX
+	return v * (1.0 - smoothstep(0.0, FADE_PX, off)) if off > 0.0 else v
+
+
+## World px -> the 3D view, `up` px over the ground.
+func at(p: Vector2, up: float = 0.0) -> Vector3:
+	return Vector3(p.x * PX, height(p) + up * PX, p.y / A * PX)
+
+
+## The world px over which a point of the 3D view lies.
+static func px_of(w: Vector3) -> Vector2:
+	return Vector2(w.x / PX, w.z * A / PX)
+
+
+## The world px where a ray meets the ground (INF: it does not).
+func hit(from: Vector3, dir: Vector3) -> Vector2:
+	if dir.y >= -0.01:
+		return Vector2.INF
+	var t: float = (from.y - top) / -dir.y
+	var last: float = t
+	for k: int in 160:
+		var p: Vector3 = from + dir * t
+		if p.y <= height(px_of(p)) + 0.0001:
+			for m: int in 10:
+				var mid: float = (last + t) / 2.0
+				p = from + dir * mid
+				if p.y <= height(px_of(p)) + 0.0001:
+					t = mid
+				else:
+					last = mid
+			return px_of(from + dir * t)
+		last = t
+		t += 0.12 / -dir.y
+	return Vector2.INF
+
+
+## A piece of the floor: squares of `d` px over `r` (world px), without what `hole` covers; UV in world px.
+func floor_mesh(r: Rect2i, d: int, hole: Rect2i, mat: Material) -> ArrayMesh:
+	var w: int = r.size.x / d
+	var h: int = r.size.y / d
+	var pos: PackedVector3Array = PackedVector3Array()
+	var nrm: PackedVector3Array = PackedVector3Array()
+	var uv: PackedVector2Array = PackedVector2Array()
+	var idx: PackedInt32Array = PackedInt32Array()
+	for j: int in h + 1:
+		for i: int in w + 1:
+			var p: Vector2 = Vector2(r.position + Vector2i(i, j) * d)
+			pos.append(at(p))
+			uv.append(p)
+			var dx: float = height(p + Vector2(4, 0)) - height(p - Vector2(4, 0))
+			var dy: float = height(p + Vector2(0, 4)) - height(p - Vector2(0, 4))
+			nrm.append(Vector3(-dx / 0.5, 1.0, -dy / (0.5 / A)).normalized())
+	for j: int in h:
+		for i: int in w:
+			if hole.has_area() and hole.encloses(Rect2i(r.position + Vector2i(i, j) * d, Vector2i(d, d))):
+				continue
+			var o: int = j * (w + 1) + i
+			idx.append_array([o, o + 1, o + w + 2, o, o + w + 2, o + w + 1])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = pos
+	arr[Mesh.ARRAY_NORMAL] = nrm
+	arr[Mesh.ARRAY_TEX_UV] = uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var m: ArrayMesh = ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	m.surface_set_material(0, mat)
+	return m

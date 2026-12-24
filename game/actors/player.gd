@@ -348,6 +348,10 @@ func mouse_world() -> Vector2:
 		return sim_position + offset
 	if Pad.on:
 		return Pad.aim_point(self)
+	if View3D.live != null:  # R96: the ground under the mouse in the 3D view
+		var on_ground: Vector2 = View3D.live.mouse_px()
+		if on_ground != Vector2.INF:
+			return on_ground
 	return get_global_mouse_position() - PlayerCamera.shake_now()  # 2-1a: the camera's shake never moves the aim
 
 

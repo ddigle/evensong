@@ -1,0 +1,35 @@
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
+#include "zone.gdshaderinc"
+// A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
+uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
+uniform float sway = 0.0;
+instance uniform vec4 cell;    // x, y, w, h in px of the sheet
+
+void vertex() {
+	NORMAL = normalize(vec3(0.0, 0.75, 0.66));
+	vec3 at = MODEL_MATRIX[3].xyz;
+	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
+	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
+	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	vec4 p = PROJECTION_MATRIX * v;
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5, 1.0);
+	p.z = q.z / q.w * p.w;
+	POSITION = p;
+}
+
+void fragment() {
+	vec2 size = vec2(textureSize(sheet, 0));
+	vec2 px = clamp(UV * cell.zw, vec2(0.01), cell.zw - 0.01) + cell.xy;
+	vec2 seam = floor(px + 0.5);
+	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
+	px = clamp(px, cell.xy + 0.5, cell.xy + cell.zw - 0.5);
+	vec4 c = textureLod(sheet, px / size, 0.0);
+	if (!FRONT_FACING) {
+		NORMAL = -NORMAL;
+	}
+	ALBEDO = c.rgb;
+	EMISSION = c.rgb * zone_light(flat_px(NODE_POSITION_WORLD));
+	ALPHA = c.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
+}

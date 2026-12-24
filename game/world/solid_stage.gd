@@ -83,6 +83,8 @@ var center: Vector2 = Vector2.INF
 ## The canvas's darkness (CanvasModulate) that the shining pixels are drawn against; null: none.
 var darkness: CanvasModulate
 var _seen: Array[Seen] = []
+## R96: goes up whenever something came or went (view3d/solids3d.gd follows the list).
+var revision: int = 0
 var _near_lively: Array[Seen] = []  # with phases, near the screen
 ## Test only: how often things were turned.
 var looks: int = 0
@@ -139,6 +141,7 @@ func make_point(foot: Vector2) -> Seen:
 
 
 func add(e: Seen) -> void:
+	revision += 1
 	_seen.append(e)
 	if center != Vector2.INF:
 		e.turn(e.foot - center)
@@ -146,7 +149,13 @@ func add(e: Seen) -> void:
 			_near_lively.append(e)
 
 
+## Everything that turns here (not to be changed).
+func all() -> Array[Seen]:
+	return _seen
+
+
 func drop(e: Seen) -> void:
+	revision += 1
 	_seen.erase(e)
 	_near_lively.erase(e)
 

@@ -173,6 +173,22 @@ joypads/ignore_joypad_on_unfocused_application=true
 [rendering]
 
 renderer/rendering_method="forward_plus"
+rendering_device/driver.arm64="d3d12"
 textures/canvas_textures/default_texture_filter=0
 2d/snap/snap_2d_transforms_to_pixel=true
 2d/snap/snap_2d_vertices_to_pixel=true
+
+[shader_globals]
+
+hero={
+"type": "vec3",
+"value": Vector3(0, -1000, 0)
+}
+shine={
+"type": "float",
+"value": 0.6
+}
+zone={
+"type": "vec4",
+"value": Vector4(0, 0, 0, 0)
+}
