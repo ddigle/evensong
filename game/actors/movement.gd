@@ -227,7 +227,7 @@ static func step(data: WorldData, pos: Vector2, input: Vector2i, delta: float, s
 		p.x = _move_axis(data, p, d.x, 0)
 	if d.y != 0.0:
 		p.y = _move_axis(data, p, d.y, 1)
-	if (p.x != pos.x + d.x or p.y != pos.y + d.y) and not data.fine.is_empty() and _near_fine(data, p):
+	if p != pos + d and not data.fine.is_empty() and _near_fine(data, p):  # whole vectors: a sum of floats would differ by its 64 bits
 		return _slide(data, pos, p, d)
 	return p
 
