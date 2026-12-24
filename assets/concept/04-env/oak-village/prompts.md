@@ -1,6 +1,8 @@
 # 큰나무 마을 (R92, 2026-12-24)
 
-- 건물 여섯 채(`<이름>_o01.png`: chapel, inn, mill, smithy, cottage, small)는 생성 도구 없이 코드로 그렸다(생성 0회). `src/kit.py`가 지붕·벽·창·문 조각, `src/houses.py`가 건물이다
-  - 색은 fable 팔레트(전 예배당·농가 그림에서 센 색), 빛은 왼쪽 위, 문은 캐릭터 키에 맞춤
-  - 다시 만들기: `cd src && uv run -q --python 3.14.6 --with pillow houses.py`
-- 배치 시안 `mock_tier0~2_v01.png`: 제단 단계 0·1·2. `src/big.py <단계>`(조각은 `src/mock.py`, 게임의 기존 바닥·나무·소품). 시안일 뿐 게임 배치 파일은 아니다
+- 생성 도구 없이 코드로 그렸다(생성 0회). `src/kit.py` 지붕·벽·창·문 조각과 팔레트, `src/houses.py` 건물 여섯 채와 풍차 날개, `src/props.py` 소품 47종(좌판, 수레, 빨랫줄, 울타리, 연못가 갈대, 닭·고양이, 굴뚝 연기 등)
+  - 색은 fable 팔레트, 빛은 왼쪽 위, 문은 캐릭터 키에 맞춤. 참나무와 땅 타일은 전 시작 마을, 등불 기둥·나무·땅 무늬는 fable 것을 그대로 쓴다
+- `src/build.py --copy` → `game/art/oak_village/`(`layout.json`, `decor.png`, `props/`) → 임포트. `--debug`는 막힌 칸(빨강)·시작 자리(하늘)·주민의 길(흰 선)을 미리보기에 겹친다
+  - 검사: 모든 문·연못 부두·길 끝에 걸어서 닿는지, 집터가 물·제단과 겹치지 않는지, 텃밭 8칸 이상, 옛 마을의 물칸과 겹치지 않는 기준 칸(월드가 어느 마을인지 이것으로 안다)
+- `preview_tier0~2.png`: 제단 단계 0·1·2의 모습(낮)
+- 소품 모아 보기: `cd src && uv run -q --python 3.14.6 --with pillow props.py <파일.png>`

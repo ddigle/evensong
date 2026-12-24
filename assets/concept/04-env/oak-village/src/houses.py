@@ -162,7 +162,7 @@ def smithy():
     # sign: a horseshoe
     c.box(31,57,34,60,WOOD[1]) if False else None
     return c
-def mill():
+def mill(whole=True):
     c=C(132,146)
     cx=66
     # tower: tapering
@@ -196,21 +196,24 @@ def mill():
     for y in range(50,54): c.px(cx-25,y,K); c.px(cx+25,y,K)
     c.rect(cx-21,54,cx+21,56,STON[3])
     window(c,cx+4,88,11,12); door(c,cx-8,113,16,26)
-    # sails
-    hx,hy=cx,60
+    if whole: c.paste(sails(45),0,0)
+    return c
+def sails(deg):
+    """the mill's sails on their hub, turned by deg (a quarter turn looks the same)"""
     import math
+    c=C(132,146); hx,hy=66,60
     for q in range(4):
-        a=math.radians(45+90*q); ux,uy=math.cos(a),math.sin(a); vx,vy=-uy,ux
+        a=math.radians(deg+90*q); ux,uy=math.cos(a),math.sin(a); vx,vy=-uy,ux
         cells={}
-        for L10 in range(60,570):
+        for L10 in range(60,570,4):
             L=L10/10
-            for W10 in range(-10,125,5):
+            for W10 in range(-10,125,4):
                 W=W10/10; X=round(hx+ux*L+vx*W); Y=round(hy+uy*L+vy*W)
                 if W>1 and L<14: continue
                 if -1<=W<=1: k=WOOD[1] if W<0.3 else WOOD[3]; pr=3
                 elif W>10.6 or L>55: k=WOOD[2]; pr=2
                 elif int(L-14)%9==0: k=WOOD[2]; pr=2
-                else: k=H("e9d6b4") if (q in(0,3)) == (W<6) else PLAS[0]; pr=1
+                else: k=H("e9d6b4") if W<6 else PLAS[0]; pr=1
                 if (X,Y) not in cells or cells[(X,Y)][0]<pr: cells[(X,Y)]=(pr,k)
         for (X,Y),(p,k) in list(cells.items()):
             for dx,dy in((1,0),(-1,0),(0,1),(0,-1)):
@@ -236,7 +239,3 @@ def small():
     chimney(c,cx+14,16,8,18,"s3") 
     return c
 ALL={"chapel":chapel,"inn":longhouse,"smithy":smithy,"mill":mill,"cottage":cottage,"small":small}
-if __name__=="__main__":
-    from pathlib import Path
-    O=Path(__file__).resolve().parent.parent
-    for n,f in ALL.items(): f().img().save(O/f"{n}_o01.png"); print(n)
