@@ -169,6 +169,25 @@ func _check_settings() -> void:
 	legacy.save(path + ".old")
 	check(GameSettings.load_from(path + ".old").fable_art, "a file from before R70: the new set")
 	DirAccess.remove_absolute(path + ".old")
+	# R91: the full screen: nothing picked: only where the default window does not fit, and one it has stays; a pick holds everywhere.
+	check(GameSettings.window_fits(Vector2i(2560, 1400), 39) and GameSettings.window_fits(Vector2i(1920, 1152), 39), "1440p and 1920x1200: the window fits")
+	check(not GameSettings.window_fits(Vector2i(1920, 1032), 39) and not GameSettings.window_fits(Vector2i(1920, 1080), 39), "1080p, taskbar or not: it does not")
+	check(back.screen.is_empty() and back.wants_full(false, false) and not back.wants_full(false, true) and back.wants_full(true, true), "no pick: as it fits")
+	check_eq(panel._screen.text, "끔", "the button says how the window is")
+	(panel.find_child("Screen", true, false) as Button).pressed.emit()
+	check_eq(panel._screen.text, "켬", "a press: on")
+	var full: GameSettings = GameSettings.load_from(path)
+	check(full.screen == GameSettings.SCREEN_FULL and full.wants_full(false, true), "written, and read back")
+	(panel.find_child("Screen", true, false) as Button).pressed.emit()
+	check(panel._screen.text == "끔" and not GameSettings.load_from(path).wants_full(false, false), "again: the window, also where it does not fit")
+	var odd: ConfigFile = ConfigFile.new()
+	odd.set_value("screen", "mode", "sideways")
+	odd.save(path + ".odd")
+	check(GameSettings.load_from(path + ".odd").screen.is_empty(), "a mode it does not know: no pick")
+	DirAccess.remove_absolute(path + ".odd")
+	panel._art.text = "예전 · 다음 판"
+	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "the row's longest words fit the panel (%s)" % panel.get_combined_minimum_size())
+	panel._refresh()
 	back.fable_art = false
 	check(back.save() and not GameSettings.load_from(path).fable_art, "the old set picked and read back")
 	back.fable_art = true
@@ -386,6 +405,31 @@ func _check_title_and_start() -> void:
 	check(SaveStore.exists(t.store.character_path("하나")) and del_a.text == "지우기", "하나's 지우기 after that only asks")
 	del_z.pressed.emit()
 	check(not SaveStore.exists(t.store.character_path("하나")), "and the next press removes 하나")
+	# R91: a character that holds a boss's relic: a question of its own after 정말?, the keyboard on 취소, and Esc keeps it too.
+	for id: StringName in [Config.BOSS_RELIC, Config.SAINT_RELIC] as Array[StringName]:
+		var holder: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
+		holder.stacks[5] = ItemStack.new(id, 1, ItemDB.Grade.NONE)
+		SaveWorldTest._write(t.store.character_path("가온"), CharacterSave.encode(holder))
+		for way: String in ["취소", "Esc", "지우기"]:
+			t.show_screen(TitleMenu.Screen.CHARACTERS)
+			_press_delete(t._char_list)
+			await await_frames(2)
+			check(t.screen == TitleMenu.Screen.RELIC and SaveStore.exists(t.store.character_path("가온")), "%s: asked before it goes" % id)
+			check(t._relic_text.text.replace("\n", " ").contains(NamesKo.josa(NamesKo.item(id), "을", "를")) and t._relic_title.text.contains("가온"),
+				"with its name and the relic's: %s" % t._relic_text.text)
+			var asked: Control = t._screens[TitleMenu.Screen.RELIC]
+			check_eq(t.get_viewport().gui_get_focus_owner(), _button_in(asked, "취소"), "the keyboard is on 취소")
+			var box: Control = asked.get_child(0) as Control
+			check(box.size.x <= 480.0 and box.size.y <= 270.0 - TitleMenu.NAME_HEIGHT - 6.0, "the question fits the view (%s)" % box.size)
+			if way == "Esc":
+				var out: InputEventAction = InputEventAction.new()
+				out.action = &"ui_cancel"
+				out.pressed = true
+				t._unhandled_input(out)
+			else:
+				_button_in(asked, way).pressed.emit()
+			check_eq(t.screen, TitleMenu.Screen.CHARACTERS, "%s: back to the list" % way)
+			check_eq(SaveStore.exists(t.store.character_path("가온")), way != "지우기", "%s: %s" % [way, "gone" if way == "지우기" else "kept"])
 	# 지우기 twice.
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
 	var row: HBoxContainer = t._char_list.get_child(0) as HBoxContainer

@@ -4,6 +4,7 @@ extends PanelContainer
 ## one row per action in GameSettings.ACTIONS: click a row's key, then press a key or a mouse button (Esc keeps the old one, and so does a
 ## click on another of the panel's buttons, which then does what it says). Every change
 ## is applied at once and written to the settings file. `closed` when 닫기 (or Esc while no key is being picked).
+## R91: 전체 화면 (GameSettings.screen) beside the picture set.
 ## R89: the row over the keys turns the list to the controller's buttons (Pad.BUTTONS), picked the same way (Start or Esc keeps the old one).
 
 signal closed
@@ -23,6 +24,7 @@ var _list: Button
 var _note: Label
 var _master: HSlider
 var _art: Button
+var _screen: Button
 var _sfx: HSlider
 
 
@@ -43,9 +45,16 @@ func _init(p_settings: GameSettings) -> void:
 	var art_label: Label = MenuTheme.label("그림체")
 	art_label.custom_minimum_size = Vector2(70, 0)
 	art_row.add_child(art_label)
-	_art = MenuTheme.button("", _toggle_art, 120)
+	_art = MenuTheme.button("", _toggle_art, 84)
 	_art.name = &"Art"
 	art_row.add_child(_art)
+	var screen_label: Label = MenuTheme.label("전체 화면")
+	screen_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	art_row.add_child(screen_label)
+	_screen = MenuTheme.button("", _toggle_screen, 36)
+	_screen.name = &"Screen"
+	art_row.add_child(_screen)
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)
@@ -137,6 +146,19 @@ func _toggle_art() -> void:
 	_refresh()
 
 
+## R91: fills the screen or goes back to the window, at once.
+func _toggle_screen() -> void:
+	settings.screen = GameSettings.SCREEN_WINDOW if _full() else GameSettings.SCREEN_FULL
+	settings.apply_window()
+	_changed()
+	_refresh()
+
+
+## What the button says: the player's pick, else as the window is.
+func _full() -> bool:
+	return GameSettings.is_full() if settings.screen.is_empty() else settings.screen == GameSettings.SCREEN_FULL
+
+
 func _on_sfx(v: float) -> void:
 	settings.sfx = int(v)
 	Sfx.ui(&"note")
@@ -147,6 +169,7 @@ func _refresh() -> void:
 	_art.text = "새" if settings.fable_art else "예전"
 	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
 		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
+	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()
 	for action: StringName in _rows:

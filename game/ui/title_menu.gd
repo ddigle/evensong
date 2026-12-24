@@ -4,7 +4,8 @@ extends Control
 ## project's main scene. With any command-line flag (tests, bots, sessions, screenshots: CliOptions.wants_title) it hands over to
 ## scenes/main.tscn at once, as the game started before; with none (or --title) it is the start menu:
 ##   첫 화면: 시작하기 / 설정 / 끝내기
-##   캐릭터 고르기: the saved characters (name · class; one that does not load is shown and cannot be picked), 새 캐릭터, 지우기 (twice)
+##   캐릭터 고르기: the saved characters (name · class; one that does not load is shown and cannot be picked), 새 캐릭터, 지우기 (twice; R91: one that
+##     holds a boss's relic asks once more, with what goes with it)
 ##   새 캐릭터: name, class (● §2: fixed for good), hair and outfit colour (● brief §5.6 R64, BodyColors) with a walking preview
 ##   어떻게 할까요 (2-4): 혼자 하기 / 방 열기 / 들어가기
 ##   월드 고르기 (혼자 하기, 방 열기): the saved worlds (name · seed), 새 월드 (name, seed: empty = a random one), 지우기 (twice)
@@ -24,13 +25,15 @@ const TEXT_WIDTH: int = 274
 ## A save in the lists that does not load; one that is whole and that only this build cannot read (a newer one wrote it: _why_not).
 const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
+## R91 (사람이 정함): said before a character that holds a boss's relic is deleted ({relic} with its particle): the boss does not come back.
+const RELIC_GOES: String = "이 캐릭터가 {relic} 가지고 있습니다. 지우면 함께 사라집니다. 보스는 다시 나오지 않으므로 그 월드의 제단을 더 올리지 못할 수 있습니다."
 const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
 
 ## cut_name
 const NAME_W: int = 170
 const NAME_TAIL: int = 5
 
-enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN }
+enum Screen { MAIN, CHARACTERS, NEW_CHARACTER, WORLDS, NEW_WORLD, SETTINGS, MODE, ROOM, JOIN, RELIC }
 
 
 ## 2-4: a session being started from the menu: what was picked, so a failed start comes back to the same screen (a new character has no
@@ -95,6 +98,10 @@ var _settings_panel: SettingsPanel
 var _armed_delete: String = ""
 ## Playtest 12-11 (p2-menus-4): the 지우기 that asks now (one at a time).
 var _armed_button: Button = null
+## R91: the character the RELIC screen asks about, its name and what goes with it.
+var _relic_character: String = ""
+var _relic_title: Label
+var _relic_text: Label
 var _mode_title: Label
 var _new_world_go: Button
 var _room_title: Label
@@ -121,6 +128,7 @@ func _ready() -> void:
 	store = SaveStore.new(save_root)
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
+	settings.apply_window()
 	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	add_child(Pad.new())  # R89: whether a controller is in hand (its buttons are Godot's ui_* here)
 	theme = MenuTheme.get_theme()
@@ -187,6 +195,7 @@ func _build() -> void:
 	_screens[Screen.MODE] = _build_mode()
 	_screens[Screen.ROOM] = _build_room()
 	_screens[Screen.JOIN] = _build_join()
+	_screens[Screen.RELIC] = _build_relic()
 	_settings_panel = SettingsPanel.new(settings)
 	_settings_panel.closed.connect(show_screen.bind(Screen.MAIN))
 	_screens[Screen.SETTINGS] = _centred(_settings_panel)
@@ -302,6 +311,22 @@ func _build_join() -> Control:
 	row.add_child(_join_go)
 	row.add_child(MenuTheme.button("다른 캐릭터", _other_character))
 	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MODE)))
+	return box.get_parent().get_parent() as Control
+
+
+## R91: the question before a character with a boss's relic goes.
+func _build_relic() -> Control:
+	var box: VBoxContainer = _panel(290)
+	_relic_title = MenuTheme.label("", UiText.GOLD)
+	box.add_child(_relic_title)
+	_relic_text = MenuTheme.label("")
+	box.add_child(_relic_text)
+	var row: HBoxContainer = HBoxContainer.new()
+	box.add_child(row)
+	row.add_child(MenuTheme.button("지우기", func() -> void: _delete_character_now(_relic_character)))
+	var keep: Button = MenuTheme.button("취소", show_screen.bind(Screen.CHARACTERS))
+	keep.name = &"Keep"
+	row.add_child(keep)
 	return box.get_parent().get_parent() as Control
 
 
@@ -463,6 +488,9 @@ func _focus_first(root: Control) -> void:
 	if screen == Screen.ROOM:
 		(root.find_child("Go", true, false) as Button).grab_focus()  # not the first 복사
 		return
+	if screen == Screen.RELIC and root == _screens[Screen.RELIC]:
+		(root.find_child("Keep", true, false) as Button).grab_focus()  # a hasty Enter keeps the character
+		return
 	var b: Button = _first_button(root)
 	if b != null and b.is_visible_in_tree():
 		b.grab_focus()
@@ -611,6 +639,30 @@ func _arm_delete(b: Button, save_name: String, on_delete: Callable) -> void:
 
 
 func _delete_character(save_name: String) -> void:
+	var relics: PackedStringArray = relics_of(CharacterSave.load_from(store.character_path(save_name)).character)
+	if relics.is_empty():
+		_delete_character_now(save_name)
+		return
+	_relic_character = save_name
+	_relic_title.text = "%s · 정말 지울까요?" % cut_name(save_name)
+	_relic_text.text = MenuTheme.wrap(RELIC_GOES.format({"relic": NamesKo.josa(", ".join(relics), "을", "를")}), TEXT_WIDTH)
+	show_screen(Screen.RELIC)
+
+
+## R91: the names of the bosses' relics `c` holds (null: a character that does not load, none).
+static func relics_of(c: CharacterSave.Sheet) -> PackedStringArray:
+	var out: PackedStringArray = []
+	if c == null:
+		return out
+	for st: ItemStack in c.stacks:
+		if st != null and st.def() != null and st.def().is_relic() and not out.has(NamesKo.item(st.id)):
+			out.append(NamesKo.item(st.id))
+	return out
+
+
+func _delete_character_now(save_name: String) -> void:
+	if screen != Screen.CHARACTERS:
+		show_screen(Screen.CHARACTERS)
 	var gone: bool = _remove(store.character_path(save_name))
 	_fill_characters()
 	_say(_char_list_error, "" if gone else NOT_DELETED)
@@ -796,7 +848,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	match screen:
 		Screen.CHARACTERS:
 			show_screen(Screen.MAIN)
-		Screen.NEW_CHARACTER:
+		Screen.NEW_CHARACTER, Screen.RELIC:
 			show_screen(Screen.CHARACTERS)
 		Screen.MODE:
 			_mode_back()
