@@ -109,7 +109,7 @@ func _check_generator() -> void:
 
 
 ## A surface of `s` with its shrines and second entrance put down as the offline game does.
-static func surface(s: int, village: bool = false) -> WorldData:
+static func surface(s: int, village: int = Village.Kind.NONE) -> WorldData:
 	var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, village)
 	SpreadTest.put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
 	SpreadTest.put(d, SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(d)))
@@ -150,7 +150,7 @@ func _check_entrance() -> void:
 
 ## The second entrance as a spread source: nothing while sealed, then a tile an interval, never in the light's margin or the village.
 func _check_source() -> void:
-	var d: WorldData = surface(5, true)
+	var d: WorldData = surface(5, Village.Kind.FRONT)
 	d.progress = WorldProgress.new()
 	var sp: CorruptionSpread = CorruptionSpread.new()
 	sp.setup(d, DungeonGen.generate(5), 5, d.ash_centres)

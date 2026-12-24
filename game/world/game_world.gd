@@ -107,7 +107,7 @@ func _ready() -> void:
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
 	var generated_data: WorldData = DungeonGen.build(world_seed, DungeonGen.size_of(map_id), map_id)[0] if map_id != Config.MAP_SURFACE \
-		else SurfaceGen.generate(world_seed, size, ArtStyle.fable)  # 2-2c (● R68): a world made with the new set starts in the village
+		else SurfaceGen.generate(world_seed, size, Village.kind_for_new())  # 2-2c (● R68, R92): a world made with the new set starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
 
@@ -155,7 +155,7 @@ func load_data(p_data: WorldData) -> void:
 		village.name = &"Village"
 		add_child(village)
 		move_child(village, fields.get_index() + 1)  # above the fields, below the ground decor
-	village.setup(data, entities)
+	village.setup(data, entities, lighting.torches)
 	decor.setup(data)
 	if builds == null:
 		builds = BuildView.new()
@@ -207,7 +207,7 @@ func _place_altar() -> void:
 		return
 	altar = Altar.new()
 	altar.name = &"Altar"
-	altar.setup(data.altar_rect, Village.origin_for(data.size) if Village.present(data) else Altar.NO_VILLAGE)  # polish 3: its halo there
+	altar.setup(data.altar_rect, Village.origin_of(data) if Village.present(data) else Altar.NO_VILLAGE, Village.kind_of(data))  # polish 3: its halo there
 	altar.set_tier(WorldProgress.tier_of(data))  # M12a: candA at tier 1
 	entities.add_child(altar)
 	entities.move_child(altar, 0)
@@ -336,6 +336,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					ground.redraw_vertex(edit.cell)
 					fields.update_floor(edit.cell)  # M5a: wet tiles take their quadrants from the redrawn cells
 					decor.update_around(edit.cell)
+					village.update_around(edit.cell)  # R92
 			elif edit.layer == WorldData.Layer.CORRUPTION:
 				if cave != null:
 					cave.redraw_patch(edit.cell)  # 2-3: the second dungeon's corrupted floor (the surface's ash is its FLOOR)
@@ -343,6 +344,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				items.update_cell(edit.cell)
 				fields.update_cell(edit.cell)  # M5a: crops and wet soil
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.WALL or edit.layer == WorldData.Layer.ORE:
 				# loop 12-23: most mining edits only count a hit up (or empty an ore): the tiles, the floor patches and the decor look at the
 				# kind of a wall alone, so they stay.
@@ -353,6 +355,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 					builds.update_cell(edit.cell)  # M7b: built walls, doors, floor pieces
 					if not same_kind:
 						decor.update_cell(edit.cell)
+						village.update_cell(edit.cell)
 			elif edit.layer == WorldData.Layer.PLACEABLE:
 				if cave != null:
 					cave.redraw_placeable(edit.cell)  # the decor in the walls' faces keeps clear of torches
@@ -360,9 +363,11 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 				dust_view.update_cell(edit.cell, was)
 				items.update_bag_cell(edit.cell)
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)  # R92: a plot of the oak village that stands now
 			elif edit.layer == WorldData.Layer.FLOOR_PIECE:
 				builds.update_cell(edit.cell)  # M7-rf: a floor piece laid or taken up (under a wall or not)
 				decor.update_cell(edit.cell)
+				village.update_cell(edit.cell)
 	return true
 
 

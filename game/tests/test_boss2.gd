@@ -813,7 +813,7 @@ func _check_kill() -> void:
 
 
 func _check_spread() -> void:
-	var d: WorldData = D2.surface(5, true)
+	var d: WorldData = D2.surface(5, Village.Kind.FRONT)
 	d.progress = WorldProgress.new()
 	d.progress.altar_tier = Config.ENTRANCE2_TIER
 	var sp: CorruptionSpread = CorruptionSpread.new()

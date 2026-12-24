@@ -31,6 +31,25 @@ static func place_spread(w: GameWorld, world_seed: int, saved: WorldSave.Saved) 
 	return lines
 
 
+## R92: raises what the oak village on surface `w` is due at the altar's tier now and nothing is in the way of (Village.raise_edits, whose `bodies`,
+## `players` and `predicted` these are), each edit through `put` (GameWorld.apply_edit, or a host's own that sends it). Returns the log's line, "" when
+## nothing changed. Cheap to ask every second: a village with all its due plots standing, the front one and none at all end at once.
+static func raise_village(w: GameWorld, bodies: Array[Vector2], players: Array[Vector2], predicted: Array[Vector2], put: Callable) -> String:
+	if w == null or w.data == null:
+		return ""
+	var tier: int = WorldProgress.tier_of(w.data)
+	var edits: Array[EditLog.WorldEdit] = Village.raise_edits(w.data, tier, bodies, players, predicted)
+	if edits.is_empty():
+		return ""
+	for e: EditLog.WorldEdit in edits:
+		put.call(e)
+	var up: PackedStringArray = []
+	for p: Village.Plot in Village.layout_of(w.data).plots:
+		if Village.raised(w.data, p.id):
+			up.append(String(p.id))
+	return "tier=%d cells=%d standing=%s waiting=%s" % [tier, edits.size(), ",".join(up), Village.waiting(w.data, tier)]
+
+
 ## 2-3: the corruption spread on surface `surface` (its pieces put down: place_spread) with the first dungeon `dungeon` (null: unknown, its
 ## entrance stays active), its sources fresh (a loaded world's take their saved state after: WorldSave.apply_spread). `fast`: --spread-fast.
 static func make_spread(surface: WorldData, dungeon: WorldData, fast: bool) -> CorruptionSpread:

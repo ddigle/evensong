@@ -1029,14 +1029,14 @@ static func ash_glow_texture(cracked: bool) -> ImageTexture:
 	return _ash_glows[cracked]
 
 
-## Playtest craft-13: where the village lamp post's glass is (world px), or Vector2.INF without the village.
+## Playtest craft-13: where the front village's lamp post's glass is (world px), or Vector2.INF without it.
 static func village_lamp_at(d: WorldData) -> Vector2:
-	if not Village.present(d):
-		return Vector2.INF
-	for e: Variant in Village.layout().sprites:
+	if Village.kind_of(d) != Village.Kind.FRONT:
+		return Vector2.INF  # R92: the oak village's lamps are VillageView's
+	for e: Variant in Village.layout(Village.Kind.FRONT).sprites:
 		var p: Dictionary = e
 		if str(p["name"]) == "lamp":
-			return Vector2(Village.origin_for(d.size) * Config.TILE) + Vector2(Village.num(p["x"]), Village.num(p["y"])) \
+			return Vector2(Village.origin_of(d) * Config.TILE) + Vector2(Village.num(p["x"]), Village.num(p["y"])) \
 				+ Vector2(VILLAGE_LAMP_GLASS)
 	return Vector2.INF
 

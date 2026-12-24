@@ -458,6 +458,7 @@ func _ready() -> void:
 	setup_prayer()  # M10a (offline; M10b: a session's is the host's, shown_prayer)
 	_apply_loaded()  # M13a: the saved sims, before the test options (they go on top, like play)
 	_apply_test_options(options)
+	raise_village(true)  # R92: with everyone the world holds in place, before the merchant looks for his
 	setup_shop()  # M8a. M8 review: after the test options, as a host does (the merchant's tile keeps off their pieces and bodies)
 	_resume_place()  # R85
 	if not options.bot.is_empty():
@@ -636,6 +637,8 @@ func _physics_process(delta: float) -> void:
 	step_forests()  # M7b
 	step_dusts()  # R89
 	step_shop()  # M8a
+	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
+		raise_village()  # R92
 	_show_purify()
 	_show_build_ghost()  # M7b
 	_show_merchant()  # M8a (M8: and which way he looks)
@@ -1626,6 +1629,25 @@ func setup_spread(fast: bool = false) -> void:
 	var dw: GameWorld = _live_world(Config.MAP_DUNGEON)
 	spread = WorldRules.make_spread(w.data, dw.data if dw != null else null, fast)
 	print("EVENSONG_SPREAD start %s" % spread.describe())
+
+
+## R92 (offline): the oak village gains what the altar's tier brings and nobody stands in the way of (WorldRules.raise_village), on either map: when
+## the world opens (`opening`: as if it had always stood), when the altar goes up and every Village.RAISE_RETRY_TICKS while something waits.
+func raise_village(opening: bool = false) -> void:
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w == null or w.data == null or not Village.waiting(w.data, WorldProgress.tier_of(w.data)):
+		return
+	var bodies: Array[Vector2] = heretics_on(Config.MAP_SURFACE)
+	bodies.append_array(creatures_on(Config.MAP_SURFACE))
+	var predicted: Array[Vector2] = []
+	for q: Player in players_on(Config.MAP_SURFACE):
+		if q != player:
+			predicted.append(q.sim_position)
+	var line: String = WorldRules.raise_village(w, bodies, bodies_on(Config.MAP_SURFACE), predicted, w.apply_edit)
+	if opening:
+		w.village.settle()
+	if not line.is_empty():
+		print("EVENSONG_VILLAGE " + line)
 
 
 ## 2-3 (offline): one tick of the spread on the game clock (either map, like the farms). The tiles it takes go into the surface as edits, shimmer
@@ -3388,6 +3410,7 @@ func _altar_raised(r: Crafting.Recipe, o: Crafting.Outcome) -> void:
 	print("EVENSONG_ALTAR tier=%d radius_tiles=%d heretics_lit=%d cleansed=%d (recipe=%s)" % [tier, Config.ALTAR_TIER_RADIUS_TILES[tier],
 		lit_out, o.cleansed.size(), r.id])
 	world.show_altar_raise()
+	raise_village()  # R92
 
 
 ## 2-3 (GameWorld.altar_raised): someone raised the altar just now, here or in the session: the HUD says it, and the panel it was raised from
@@ -4367,7 +4390,7 @@ func _show_altar_ghost(p: Player) -> void:
 		return
 	# playtest (start-3): carried in a world with the start village, its home on the plaza outlined in gold (the way back). R84 (사람이 정함):
 	# in a world without the village, where it was lifted from (GameWorld.last_altar_rect; the host's edits keep it on a client too).
-	ghost.home = Village.altar_rect_for(w.data.size) if Village.present(w.data) else w.last_altar_rect
+	ghost.home = Village.altar_home(w.data) if Village.present(w.data) else w.last_altar_rect
 	var rect: Rect2i = AltarMove.place_rect(p.sim_position, p.aim_cell)
 	# M7c: worked out again only when the footprint, the world, a body's or a heretic's tile change, and every
 	# GHOST_RECHECK_TICKS (like the build ghost): M7b's seal check (Building.reaches from the nine new spawn slots) takes

@@ -71,7 +71,7 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 
 - 결과는 `game/build/evensong.exe` + `evensong.console.exe`(x64), `game/build/arm64/`의 둘(서피스 스냅드래곤). 두 파일을 한 폴더에 같이 둔다(콘솔 래퍼가 옆의 exe를 띄운다)
 - `build/arm64` 폴더가 없으면 ARM64 내보내기가 실패한다. 이 데스크탑에서는 ARM64를 실행해 볼 수 없다
-- `tests/`, `tools/`, 화풍 시험 장면(`scenes/dev/`)과 그 장면만 쓰는 `art/village_front/` 그림은 내보내기에서 뺀다(`villager/`의 네 방향 그림은 게임의 시작 마을이 써서 남긴다). `build/`는 임포트하지 않고 커밋하지 않는다
+- `tests/`, `tools/`, 화풍 시험 장면(`scenes/dev/`)과 그 장면만 쓰는 `art/village_front/` 그림은 내보내기에서 뺀다(`villager/`의 네 방향 그림은 R92부터 정면 마을도 쓰지 않지만 아직 남겨 둔다). `build/`는 임포트하지 않고 커밋하지 않는다
 
 ### 다시 만드는 파일
 
@@ -115,7 +115,8 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810
 - 게임패드(R89, `core/pad.gd`): 왼쪽 스틱 걷기, 오른쪽 스틱 조준(기울기 = 던지는 거리), RT 쓰기·공격, LT 철거, A 줍기·상호작용, B 대시, X·Y·LB·RB 스킬 1·2·3·고유, View 가방·제작, R3 손 제작, L3 컬렉션, 십자 왼·오 핫바, 위 무기 바꾸기, 밑 버리기, Start 메뉴. 창(가방·제작·창고·상인·컬렉션)에서는 스틱이나 십자로 칸을 옮기고 A 클릭, X Shift+클릭, B 닫기, LB·RB 핫바. 버튼은 설정의 "게임패드" 목록에서 바꾼다(`settings.cfg`의 `[pad]`). 마지막으로 만진 것이 게임패드면 안내 글자도 그 버튼으로 바뀐다(`Pad.WORDS`). 입력과 화면만이라 저장·전송 형식과 규칙은 그대로. 이름과 주소를 쓰는 칸은 키보드가 필요하다
 - 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림체"에서 예전으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 새 그림은 `art/fable/`에 있고 보기만 바뀐다. 무엇이 새 그림인지는 `core/art_style.gd` 머리 주석
-- 시작 마을(2-2c, ● R68): 새 화풍으로 **새로 만든** 월드는 지도 가운데에 정면 마을이 박힌다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 창고 상자는 빛 안이 아니어도 마을 안의 빈 땅이면 놓인다(`Storage.place_ok`, 마당의 빛 안에는 눈에 보이는 빈 땅이 없어서). 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
+- 참나무 마을(● R92): 새 화풍으로 **새로 만드는** 월드는 52×36칸 참나무 마을(`Village.Kind.OAK`, `game/art/oak_village/`)에서 시작하고, 이미 있는 월드는 아래의 정면 마을(`Kind.FRONT`) 그대로다. 어느 마을인지는 저장하지 않고 닻 물칸으로 읽는다(`Village.kind_of`, 저장 형식·프로토콜 그대로). 집터는 처음부터 마을 바닥(19)이라 아무것도 못 짓고, 제단 단계 1·2에 터 하나씩 통째로 막힌 칸(18)이 된다(`Village.raise_edits`: 사람·생물·떨어진 물건·가방·제단·상인이 있거나 누가 갇히면 그 터만 기다렸다가 약 1초마다 다시 본다). 부르는 곳은 `Main.raise_village`와 `SessionHost.raise_village`, 화면은 칸을 보고 스스로 바뀐다(`world/village_view.gd`). 테스트가 새 월드를 정면 마을로 받으려면 `Village.test_new_kind`
+- 정면 마을(2-2c, ● R68, R92 전에 만든 월드): 지도 가운데에 정면 마을이 박혀 있다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 창고 상자는 빛 안이 아니어도 마을 안의 빈 땅이면 놓인다(`Storage.place_ok`, 마당의 빛 안에는 눈에 보이는 빈 땅이 없어서). 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
 
 ### 키

@@ -422,7 +422,7 @@ static func surfaces_md5(tier: int) -> String:
 	var h: HashingContext = HashingContext.new()
 	h.start(HashingContext.HASH_MD5)
 	for seed: int in [1, 5, 9]:
-		for village: bool in [false, true]:
+		for village: int in [Village.Kind.NONE, Village.Kind.FRONT]:
 			var d: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 			d.progress = WorldProgress.new()
 			d.progress.altar_tier = tier

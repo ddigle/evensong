@@ -60,7 +60,7 @@ func _check_next_step() -> void:
 	check_eq(Main.next_step(inv), PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH]), "a workbench in the bag: put it down")
 	check_eq(Main.next_step(inv, false)[1], NamesKo.NEXT_PLACE_BENCH_OPEN, "no village: no village named here either")
 	var at: Vector2i = Vector2i(-1, -1)  # why the line says where: a village tile nothing else keeps a bench from
-	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, true)
+	var home: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.FRONT)
 	var ground: Rect2i = Village.rect(home)
 	for n: int in ground.get_area():
 		var c: Vector2i = ground.position + Vector2i(n % ground.size.x, n / ground.size.x)

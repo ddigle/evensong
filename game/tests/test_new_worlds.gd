@@ -21,15 +21,15 @@ const LEAST_ASH: int = 30
 func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var n: int = 0
-	for village: bool in [false, true]:
-		var seeds: PackedInt32Array = WRONG_WITH.duplicate() if village else WRONG_WITHOUT.duplicate()
+	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
+		var seeds: PackedInt32Array = WRONG_WITH.duplicate() if village != Village.Kind.NONE else WRONG_WITHOUT.duplicate()
 		for s: int in range(FIRST_SEED, FIRST_SEED + SEEDS):
 			if not seeds.has(s):
 				seeds.append(s)
 		for s: int in seeds:
 			n += 1
 			var bad: PackedStringArray = problems(new_world(s, village), s)
-			check(bad.is_empty(), "seed %d village %s: %s" % [s, village, ", ".join(bad)])
+			check(bad.is_empty(), "seed %d village %s: %s" % [s, Village.Kind.keys()[village], ", ".join(bad)])
 	note("%d worlds, %d ms" % [n, Time.get_ticks_msec() - t0])
 	return failures
 
@@ -41,7 +41,7 @@ static func put(d: WorldData, edits: Array[EditLog.WorldEdit]) -> void:
 
 ## A fresh surface as the game starts it: generated, then the rare zone, the shrines, the second entrance (Main.setup_spread's order) and
 ## the merchant.
-static func new_world(s: int, village: bool) -> WorldData:
+static func new_world(s: int, village: int) -> WorldData:
 	var d: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, village)
 	d.rare_zone = RareZone.place(d, s)
 	put(d, SurfaceGen.ash_shrine_edits(SurfaceGen.ash_shrine_spots(d, d.ash_centres)))
@@ -182,11 +182,11 @@ class Sight:
 		ArtStyle.fable = was
 		if not Village.present(d):
 			return
-		var o: Vector2i = Village.origin_for(d.size) * Config.TILE
-		for e: Variant in Village.layout().sprites:
+		var o: Vector2i = Village.origin_of(d) * Config.TILE
+		for e: Variant in Village.layout_of(d).sprites:
 			var p: Dictionary = e
-			if p.get("flat", false) != true:
-				var tex: Texture2D = load(VillageView.ART + "props/%s.png" % str(p["name"])) as Texture2D
+			if p.get("flat", false) != true and not p.has("until") and not p.has("frames"):  # R92: the oak village with all its houses up
+				var tex: Texture2D = load(Village.layout_of(d).art + "props/%s.png" % str(p["name"])) as Texture2D
 				var at: Vector2i = o + Vector2i(Village.num(p["x"]), Village.num(p["y"]))
 				_add(tex, at, at.y + Village.num(p["foot"]), false)
 

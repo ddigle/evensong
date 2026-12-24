@@ -20,7 +20,7 @@ var stars: Node2D
 var sensed: Array[Vector2i] = []
 var sense_left: int = 0
 static var _ice: Dictionary[Vector2i, Texture2D] = {}
-static var _ice_size: Vector2i = Vector2i.ZERO
+static var _ice_size: Vector3i = Vector3i.ZERO  # the map's size and which village it holds
 
 
 func _init() -> void:
@@ -42,9 +42,10 @@ func setup(p_data: WorldData, p_village: VillageView, p_purify: PurifyView) -> v
 	stars.queue_redraw()
 	for c: Vector2i in plates.keys():
 		_take(c)
-	if _ice_size != data.size:
-		_ice.clear()  # the village lies elsewhere
-		_ice_size = data.size
+	var on: Vector3i = Vector3i(data.size.x, data.size.y, Village.kind_of(data))
+	if _ice_size != on:
+		_ice.clear()  # the village lies elsewhere, or it is the other one (R92)
+		_ice_size = on
 	var grid: PackedByteArray = data.layers[WorldData.Layer.PLACEABLE]
 	if grid.has(WorldData.PLACEABLE_ICE) or grid.has(WorldData.PLACEABLE_BURNT):
 		for i: int in grid.size():
@@ -84,7 +85,7 @@ func _take(c: Vector2i) -> void:
 
 func _ice_texture(c: Vector2i) -> Texture2D:
 	if not _ice.has(c):
-		_ice[c] = ImageTexture.create_from_image(ice_image(data, c, village.open_water_at if village != null else Callable(), Village.origin_for(data.size)))
+		_ice[c] = ImageTexture.create_from_image(ice_image(data, c, village.open_water_at if village != null else Callable(), Village.origin_of(data)))
 	return _ice[c]
 
 

@@ -905,7 +905,7 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	p.inventory.clear()
 	p.inventory.seen.clear()
 	# craft-1: a standing piece of the start village is scenery (a world made with the village: the new set's).
-	var vd: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, true)
+	var vd: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT)
 	var piece: Vector2i = _village_piece(vd)
 	if check(piece != Walls.NO_CELL, "a village piece with open ground south of it"):
 		var villager: Player = Player.new()

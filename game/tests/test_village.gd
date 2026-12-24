@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## 2-2c, the start village (game-concept §14 ● R68, gameplay-design §3.1; world/village.gd, world/village_view.gd): a world made with
+## 2-2c, the front village (R92: of the worlds made before the oak village, tests/test_oak_village.gd; game-concept §14 ● R68, gameplay-design §3.1; world/village.gd, world/village_view.gd): a world made with
 ## the village gets it stamped at the start, the altar on its plaza at the map's middle and the start soil in the garden in front of the
 ## well (the person's choice), the rest of the generator off it; without it the world is unchanged. Its buildings and walls block walking
 ## and lines, its stream walking only; its floor is walkable but takes no field, and the altar lifted off its spot leaves the floor. The
@@ -28,21 +28,21 @@ func run() -> Array[String]:
 
 
 func _village_world() -> WorldData:
-	return SurfaceGen.generate(SEED, Config.MAP_SIZE, true)
+	return SurfaceGen.generate(SEED, Config.MAP_SIZE, Village.Kind.FRONT)
 
 
 func _check_generation() -> void:
 	var plain: WorldData = SurfaceGen.generate(SEED)
 	check(not Village.present(plain), "a world made without the village has none")
-	check_eq(SurfaceGen.generate(SEED, Config.MAP_SIZE, false).content_hash(), plain.content_hash(), "village off = the old world")
+	check_eq(SurfaceGen.generate(SEED, Config.MAP_SIZE, Village.Kind.NONE).content_hash(), plain.content_hash(), "village off = the old world")
 	var d: WorldData = _village_world()
 	if not check(Village.present(d), "a world made with the village holds it"):
 		return
 	check_eq(d.content_hash(), _village_world().content_hash(), "the same seed makes the same village world")
 	check_eq(d.altar_rect, plain.altar_rect, "the altar starts where it would without the village (the map's middle)")
-	check_eq(d.altar_rect, Village.altar_rect_for(d.size), "on the village's plaza")
-	var l: Village.Layout = Village.layout()
-	var o: Vector2i = Village.origin_for(d.size)
+	check_eq(d.altar_rect, Village.altar_home(d), "on the village's plaza")
+	var l: Village.Layout = Village.layout(Village.Kind.FRONT)
+	var o: Vector2i = Village.origin_of(d)
 	var counts: Dictionary[int, int] = {}
 	var r: Rect2i = Village.rect(d)
 	for y: int in range(r.position.y, r.end.y):
@@ -74,8 +74,8 @@ func _check_generation() -> void:
 
 func _check_cells() -> void:
 	var d: WorldData = _village_world()
-	var l: Village.Layout = Village.layout()
-	var o: Vector2i = Village.origin_for(d.size)
+	var l: Village.Layout = Village.layout(Village.Kind.FRONT)
+	var o: Vector2i = Village.origin_of(d)
 	var solid: Vector2i = o + l.solid[0]
 	var water: Vector2i = o + l.anchor
 	check(Movement.is_blocked(d, solid) and Combat.blocks_line(d, solid), "a building blocks walking and a shot")
@@ -133,7 +133,7 @@ func _check_altar_and_slots() -> void:
 		ok = ok and Movement.can_stand(d, f) and not px.intersects(Movement.feet_box(f))
 	check(ok, "every spawn slot on the plaza is standable and off the altar")
 	_check_walk_out(d, feet)
-	check(WorldItems.reserved_feet(d).has(centre + Vector2(Village.layout().slots[0])), "the reserved feet are the plaza's slots")
+	check(WorldItems.reserved_feet(d).has(centre + Vector2(Village.layout(Village.Kind.FRONT).slots[0])), "the reserved feet are the plaza's slots")
 	# lifted, the altar leaves the village floor; it may go back on its spot
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(d):
 		EditLog.apply_to_data(d, e)
@@ -349,7 +349,7 @@ func _check_view() -> void:
 	w.load_data(_village_world())
 	check(w.village != null and w.village.get_child_count() > 0, "the village view draws its ground on a village map")
 	check(w.entities.get_node_or_null(^"Village_chapel") != null, "the chapel stands among the entities (y-sorted)")
-	check_eq(w.spawn_point(0), w.data.altar_center_px() + Vector2(Village.layout().slots[0]), "spawn slot 0 is the plaza's")
+	check_eq(w.spawn_point(0), w.data.altar_center_px() + Vector2(Village.layout(Village.Kind.FRONT).slots[0]), "spawn slot 0 is the plaza's")
 	# lifted through the world (as a carrier's F), the altar's node goes and its spot is floor; put back, it stands again
 	var home: Rect2i = w.data.altar_rect
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data):
@@ -403,7 +403,7 @@ func _check_ground_art(w: GameWorld) -> void:
 		var b2: int = layer.get_cell_atlas_coords(c).y / 4
 		drawn[b2] = drawn.get(b2, 0) + 1
 	check(drawn.size() == 3, "the village cells draw all three blocks (%s)" % drawn)
-	var l: Village.Layout = Village.layout()
+	var l: Village.Layout = Village.layout(Village.Kind.FRONT)
 	var shade_c: Color = VillageView.SHADE_COLOR
 	var water_c: Color = VillageView.SHADE_WATER
 	check(shades.size() == l.shade.size() and shade_c.r > shade_c.b + 0.05 and shade_c.v > 0.1 and water_c.b > water_c.r,
@@ -415,7 +415,7 @@ func _check_ground_art(w: GameWorld) -> void:
 		var img2: Image = shades[i].texture.get_image()
 		var entry: Array = l.shade[i]
 		var alpha: float = entry[1]
-		var origin: Vector2i = Vector2i(shades[i].position - Vector2(Village.origin_for(w.data.size) * Config.TILE))
+		var origin: Vector2i = Vector2i(shades[i].position - Vector2(Village.origin_of(w.data) * Config.TILE))
 		for y: int in img2.get_height():
 			for x: int in img2.get_width():
 				var px: Color = img2.get_pixel(x, y)
@@ -673,6 +673,7 @@ func _check_behind(w: GameWorld) -> void:
 func _check_behind_main() -> void:
 	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
+	Village.test_new_kind = Village.Kind.FRONT  # R92: a new game is the oak village's; the fade is asked under the front one's oak
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	main.set_physics_process(false)
@@ -711,6 +712,7 @@ func _check_behind_main() -> void:
 				"perf [11]: back on the surface the oak fades again (%.2f)" % oak.modulate.a)
 	main.queue_free()
 	await await_frames(1)
+	Village.test_new_kind = Village.Kind.OAK
 	ArtStyle.fable = was
 
 

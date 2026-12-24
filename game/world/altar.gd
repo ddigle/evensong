@@ -101,6 +101,7 @@ var looks: PackedInt32Array = PackedInt32Array()
 var tier: int = 0
 ## Polish 3: the start village's cell (0, 0) on this map (setup; NO_VILLAGE: none), for the tier-2 halo over its pieces.
 var village_origin: Vector2i = NO_VILLAGE
+var village_kind: int = Village.Kind.NONE
 
 
 func _init() -> void:
@@ -130,9 +131,10 @@ func _init() -> void:
 
 
 ## Places the altar on a footprint given in cells. Polish 3: `p_village_origin`, the start village's cell (0, 0) on the map if it holds one.
-func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE) -> void:
+func setup(footprint_cells: Rect2i, p_village_origin: Vector2i = NO_VILLAGE, p_village_kind: int = Village.Kind.NONE) -> void:
 	footprint_px = Rect2i(footprint_cells.position * Config.TILE, footprint_cells.size * Config.TILE)
 	village_origin = p_village_origin
+	village_kind = p_village_kind
 	position = Vector2(footprint_px.position.x + footprint_px.size.x / 2.0, footprint_px.end.y)
 	sprite.position = Vector2(footprint_px.position + tier_shift(tier, fable)) - position
 	sprite.texture = picture()
@@ -203,24 +205,26 @@ func picture() -> Texture2D:
 	if lit != FABLE_LIT_UP2 or village_origin == NO_VILLAGE or not footprint_px.has_area():
 		return lit
 	var shift: Vector2i = village_origin * Config.TILE
-	return halo_over_village(lit, art_origin() - shift, footprint_px.end.y - shift.y)
+	return halo_over_village(lit, art_origin() - shift, footprint_px.end.y - shift.y, village_kind)
 
 
 ## Polish 3: picture `lit` (the tier-2 one) with the pixels of its rows above HALO_ROWS (but HALO_KEEP) at HALO_OVER_ALPHA (R84: all of them) when
 ## an opaque pixel of a standing start-village piece (Village.Layout.sprites, not the flat bridge) whose feet are north of `feet` lies under them: `at` is the
-## picture's top-left and `feet` the altar's feet line, both in village px. `lit` itself when nothing is under the halo. Cached.
-static func halo_over_village(lit: Texture2D, at: Vector2i, feet: int) -> Texture2D:
-	var key: String = "%s|%s|%d" % [lit.resource_path, at, feet]
+## picture's top-left and `feet` the altar's feet line, both in village px of village `kind` (Village.Kind). `lit` itself when nothing is under the halo. Cached.
+static func halo_over_village(lit: Texture2D, at: Vector2i, feet: int, kind: int) -> Texture2D:
+	var key: String = "%s|%s|%d|%d" % [lit.resource_path, at, feet, kind]
 	if _halo_pictures.has(key):
 		return _halo_pictures[key]
 	var img: Image = LightGen.to_rgba8(lit.get_image())
 	var halo: Rect2i = Rect2i(at, Vector2i(img.get_width(), HALO_ROWS))
 	var behind: Array[Array] = []  # [picture, its box in village px]
-	for e: Variant in Village.layout().sprites:
+	for e: Variant in Village.layout(kind).sprites:
 		var p: Dictionary = e
+		if p.has("group") or p.has("until") or p.has("frames"):
+			continue  # R92: what comes and goes with the village's plots, and the animated strips, never decide it (the picture is made once)
 		if p.get("flat", false) == true or Village.num(p["y"]) + Village.num(p["foot"]) >= feet:
 			continue
-		var tex: Texture2D = load(VillageView.ART + "props/%s.png" % str(p["name"])) as Texture2D
+		var tex: Texture2D = load(Village.layout(kind).art + "props/%s.png" % str(p["name"])) as Texture2D
 		var box: Rect2i = Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), Vector2i(tex.get_size()))
 		if box.intersects(halo):
 			behind.append([LightGen.to_rgba8(tex.get_image()), box])
