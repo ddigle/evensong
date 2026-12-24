@@ -75,8 +75,10 @@ func _check_next_step() -> void:
 	check_eq(Main.next_step(logs_only)[1], NamesKo.NEXT_BENCH, "logs without an axe: the workbench all the same")
 	# R91: tier-1 gear is the merchant's from the first minute, so its buyer is still shown the axe and the workbench; silver gear and the rare
 	# armour come from a station.
-	for id: StringName in [&"sword_t1", &"bow_t1", &"armor_t1", &"sword_t2", &"armor_t2"] as Array[StringName]:
-		var made: bool = Gear.tier(id) > 1
+	var past: Dictionary[StringName, bool] = {
+		&"sword_t1": false, &"bow_t1": false, &"armor_t1": false, &"sword_t2": true, &"armor_t2": true, &"armor_rare": true}
+	for id: StringName in past:
+		var made: bool = past[id]
 		var bought: Inventory = Inventory.new()
 		bought.add(id, 1)
 		check_eq(Main.next_step(bought).is_empty(), made, "%s in the bag: %s" % [id, "past the bench" if made else "stones first"])

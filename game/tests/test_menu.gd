@@ -172,6 +172,8 @@ func _check_settings() -> void:
 	# R91: the full screen: nothing picked: only where the default window does not fit, and one it has stays; a pick holds everywhere.
 	check(GameSettings.window_fits(Vector2i(2560, 1400), 39) and GameSettings.window_fits(Vector2i(1920, 1152), 39), "1440p and 1920x1200: the window fits")
 	check(not GameSettings.window_fits(Vector2i(1920, 1032), 39) and not GameSettings.window_fits(Vector2i(1920, 1080), 39), "1080p, taskbar or not: it does not")
+	check_eq(GameSettings.window_size_for(Vector2i(1920, 1032), 39), Vector2i(1440, 810), "1080p: the window comes down to 3x")
+	check_eq(GameSettings.window_size_for(Vector2i(3840, 2112), 39), Vector2i(1920, 1080), "4K: no larger than the default")
 	check(back.screen.is_empty() and back.wants_full(false, false) and not back.wants_full(false, true) and back.wants_full(true, true), "no pick: as it fits")
 	check_eq(panel._screen.text, "끔", "the button says how the window is")
 	(panel.find_child("Screen", true, false) as Button).pressed.emit()

@@ -128,7 +128,7 @@ func _ready() -> void:
 	store = SaveStore.new(save_root)
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
-	settings.apply_window()
+	settings.apply_window(true)
 	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	add_child(Pad.new())  # R89: whether a controller is in hand (its buttons are Godot's ui_* here)
 	theme = MenuTheme.get_theme()

@@ -154,9 +154,9 @@ func _toggle_screen() -> void:
 	_refresh()
 
 
-## What the button says: the player's pick, else as the window is.
+## What the button says: as the window is (a game started by flags does not follow the pick); headless, with no window, the pick.
 func _full() -> bool:
-	return GameSettings.is_full() if settings.screen.is_empty() else settings.screen == GameSettings.SCREEN_FULL
+	return settings.screen == GameSettings.SCREEN_FULL if DisplayServer.get_name() == "headless" else GameSettings.is_full()
 
 
 func _on_sfx(v: float) -> void:

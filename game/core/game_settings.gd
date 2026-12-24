@@ -190,16 +190,33 @@ func apply() -> void:
 
 
 ## Puts the window as `screen` says. Apart from apply(): only the start menu and the settings' own button do this, so a game started by flags
-## keeps its window. --scale and --screenshot pick a window of their own.
-func apply_window() -> void:
+## keeps its window. `at_start` (the start menu): --scale and --screenshot keep the window they picked. A window too big for the monitor
+## (left for the full screen on 1080p) comes down to the scale that fits, so its title bar stays in reach.
+func apply_window(at_start: bool = false) -> void:
 	var flags: CliOptions = CliOptions.current()
-	if DisplayServer.get_name() == "headless" or flags.scale > 0 or not flags.screenshot.is_empty():
+	if DisplayServer.get_name() == "headless" or at_start and (flags.scale > 0 or not flags.screenshot.is_empty()):
 		return
+	var win: Window = _root()
+	if win.mode == Window.MODE_MINIMIZED:
+		return
+	var usable: Vector2i = DisplayServer.screen_get_usable_rect().size
 	var now: bool = is_full()
-	var bar: int = DisplayServer.window_get_size_with_decorations().y - DisplayServer.window_get_size().y
-	var want: bool = wants_full(now, window_fits(DisplayServer.screen_get_usable_rect().size, bar))
+	var want: bool = wants_full(now, window_fits(usable, _title_bar()))
 	if want != now:
-		_root().mode = Window.MODE_FULLSCREEN if want else Window.MODE_WINDOWED
+		win.mode = Window.MODE_FULLSCREEN if want else Window.MODE_WINDOWED
+	if win.mode == Window.MODE_WINDOWED and (win.size.x > usable.x or win.size.y + _title_bar() > usable.y):
+		win.size = window_size_for(usable, _title_bar())
+		win.move_to_center()
+
+
+static func _title_bar() -> int:
+	return DisplayServer.window_get_size_with_decorations().y - DisplayServer.window_get_size().y
+
+
+## The largest whole scale of the picture, up to the default window's, that fits `usable` with `bar` px of title bar.
+static func window_size_for(usable: Vector2i, bar: int) -> Vector2i:
+	var most: int = Config.WINDOW_SIZE.x / Config.VIEW_SIZE.x
+	return Config.VIEW_SIZE * clampi(mini(usable.x / Config.VIEW_SIZE.x, (usable.y - bar) / Config.VIEW_SIZE.y), 1, most)
 
 
 ## Whether the game is to fill the screen: the player's pick, else where the window does not fit (`fits`). A full screen it has already (`now`)
