@@ -172,14 +172,8 @@ const TREE: Texture2D = preload("res://art/env/tree_v02.png")
 const STUMP: Texture2D = preload("res://art/env/stump_v01.png")
 const TREE_BOTTOM_ROW: int = 72
 const TREE_CENTRE_X: int = 32
-## 2-2b (● R67, ArtStyle.fable): the front-village oak (fable-draft props_large l0, 96x96: opaque bottom row 92, the trunk's middle
-## at the ground on column 57) and its stump (fable-surface stump_f01, the same canvas and place). The crown spreads about 3.3
-## tiles left and 2.2 right of the trunk and rises about 5.7 tiles (the old tree's clearances stay: crowns may overlap). View
-## only: every other tree (by tile) is drawn mirrored, so a forest does not repeat one picture.
-const FABLE_TREE: Texture2D = preload("res://art/fable/tree_f01.png")
-const FABLE_STUMP: Texture2D = preload("res://art/fable/stump_f01.png")
-const FABLE_TREE_BOTTOM_ROW: int = 92
-const FABLE_TREE_CENTRE_X: int = 57
+## R93 (ArtStyle.fable): the new set's trees and stumps are solid models (SolidArt: tree_0 .. tree_9 by tile, stump), the trunk's foot in the middle of
+## the tile's bottom edge, turned by the map's SolidStage, which holds their shadows.
 const POST: Texture2D = preload("res://art/env/prop_lantern_post_c_v03_lit.png")
 const POST_EMISSIVE: Texture2D = preload("res://art/env/prop_lantern_post_c_v03_emissive.png")
 const POST_BOTTOM_ROW: int = 46
@@ -213,6 +207,8 @@ const ARRIVAL_LIGHT_UP_PX: float = 8.0
 ## village pieces' rule) while this machine's player or an awake heretic stands behind it (in its picture's opaque box, north of its trunk's
 ## foot). PROVISIONAL: how often (ticks) the entities are looked through again for the player and the heretics.
 const TREE_SCAN_TICKS: int = 6
+## R93: how many tiles to a side and below him a solid tree can stand and still hide someone (the widest 105 px, the tallest 86).
+const FABLE_REACH: Vector2i = Vector2i(5, 7)
 ## Placeables drawn one tile at a time (update_cell).
 const TILE_FIXTURES: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_WALL_TORCH, WorldData.PLACEABLE_BAG,
 	WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_MERCHANT,
@@ -250,6 +246,10 @@ var _shakes: Dictionary[Vector2i, int] = {}
 ## Playtest start-12: the trees not whole now (fading or faded), what is looked for behind them (found every TREE_SCAN_TICKS) and the
 ## standing tree's opaque box in its picture (by picture set).
 var _faded: Dictionary[Vector2i, bool] = {}
+## R93: what turns the solid trees, and those (tile -> what it turns, and its shadow).
+var solids: SolidStage
+var _turning: Dictionary[Vector2i, SolidStage.Seen] = {}
+var _shadows: Dictionary[Vector2i, Sprite2D] = {}
 var _me: Player = null
 var _awake: Array[Heretic] = []
 var _scan_in: int = 0
@@ -258,8 +258,13 @@ static var _tree_boxes: Dictionary[Texture2D, Rect2i] = {}
 var _arches: Array[Node2D] = []
 
 
-func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D) -> void:
+func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D, p_solids: SolidStage = null) -> void:
 	clear()
+	if p_solids != null:
+		solids = p_solids
+	elif solids == null:
+		solids = SolidStage.new()  # a view by itself (tests)
+		add_child(solids)
 	data = p_data
 	entities = p_entities
 	decals = p_decals
@@ -279,6 +284,8 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 
 
 func clear() -> void:
+	for c: Vector2i in _turning.keys():
+		_stop_turning(c)
 	for c: Vector2i in nodes.keys():
 		_free(nodes[c])
 	for c: Vector2i in light_nodes.keys():
@@ -322,6 +329,7 @@ func update_cell(c: Vector2i) -> void:
 		var old_flame: Sprite2D = nodes[c].get_node_or_null(^"Flame") as Sprite2D
 		if old_flame != null:
 			_flames.erase(old_flame)
+		_stop_turning(c)
 		_free(nodes[c])
 		nodes.erase(c)
 		if light_nodes.has(c):
@@ -545,14 +553,14 @@ func _scan_behind() -> void:
 			_awake.append(n as Heretic)
 
 
-## The standing trees whose picture hides a figure with its feet at `feet` (VillageView.covers on the picture's opaque box).
+## The standing trees that hide a figure with its feet at `feet`: the old set's by its picture's opaque box (VillageView.covers), the new set's by
+## its model's crown and trunk (SolidArt.Spec.covers).
 static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
-	var tex: Texture2D = tree_texture(false)
-	var box: Rect2i = tree_box(tex)
-	var w: int = tex.get_width()
-	var reach_x: int = ceili(float(w) / Config.TILE) + 1
-	var reach_y: int = ceili(float(tex.get_height()) / Config.TILE) + 1
+	var fable: bool = ArtStyle.fable
+	var box: Rect2i = tree_box(TREE)
+	var reach_x: int = FABLE_REACH.x if fable else ceili(float(TREE.get_width()) / Config.TILE) + 1
+	var reach_y: int = FABLE_REACH.y if fable else ceili(float(TREE.get_height()) / Config.TILE) + 1
 	var at: Vector2i = Aim.cell_of(feet)
 	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]  # loop 12-23: read once (every tick, 120 tiles a foot)
 	for y: int in range(maxi(at.y, 0), mini(at.y + reach_y + 1, d.size.y)):
@@ -561,11 +569,12 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 			if grid[row + x] != WorldData.PLACEABLE_TREE:
 				continue
 			var c: Vector2i = Vector2i(x, y)
-			var b: Rect2i = box
-			if tree_mirrored(c):
-				b.position.x = w - b.end.x
-			var drawn: Rect2 = Rect2(Vector2(tree_origin(c) + b.position), Vector2(b.size))
-			if VillageView.covers(drawn, (c.y + 1) * Config.TILE, feet, 0.0):
+			if fable:
+				var s: SolidArt.Spec = SolidArt.spec(SolidArt.tree_key(c, d.size))
+				var foot: Vector2 = tree_foot(c)
+				if s != null and foot.y > feet.y and s.covers(feet - Vector2(0.0, 8.0) - foot):
+					out.append(c)
+			elif VillageView.covers(Rect2(Vector2(tree_origin(c) + box.position), Vector2(box.size)), (c.y + 1) * Config.TILE, feet, 0.0):
 				out.append(c)
 	return out
 
@@ -591,36 +600,56 @@ func _tree_sprite(c: Vector2i) -> Sprite2D:
 
 ## The tree sprite's x (relative to its node) when it stands still.
 static func tree_rest_x(c: Vector2i) -> float:
-	return float(tree_origin(c).x) - (c.x * Config.TILE + Config.TILE / 2)
+	return 0.0 if ArtStyle.fable else tree_origin(c).x - tree_foot(c).x
 
 
-## M7b: top-left (world px) of the tree / stump picture on tile `c`.
+## Where the trunk of the tree or stump on tile `c` stands (world px): its node, the y-sort's line.
+static func tree_foot(c: Vector2i) -> Vector2:
+	return Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+
+
+## M7b: top-left (world px) of the old set's tree / stump picture on tile `c`.
 static func tree_origin(c: Vector2i) -> Vector2i:
-	if ArtStyle.fable:
-		var w: int = FABLE_TREE.get_width()
-		var centre: int = w - 1 - FABLE_TREE_CENTRE_X if tree_mirrored(c) else FABLE_TREE_CENTRE_X
-		return Vector2i(c.x * Config.TILE + Config.TILE / 2 - centre, (c.y + 1) * Config.TILE - 1 - FABLE_TREE_BOTTOM_ROW)
 	return Vector2i(c.x * Config.TILE + Config.TILE / 2 - TREE_CENTRE_X, (c.y + 1) * Config.TILE - 1 - TREE_BOTTOM_ROW)
 
 
-## 2-2b: the tree or stump picture of the current picture set.
-static func tree_texture(stump: bool) -> Texture2D:
+## 2-2b: the tree or stump picture on tile `c` in the current picture set (R93: the new set's is its model's atlas; null: no such model).
+func tree_texture(c: Vector2i, stump: bool) -> Texture2D:
 	if ArtStyle.fable:
-		return FABLE_STUMP if stump else FABLE_TREE
+		var key: StringName = _tree_key(c, stump)
+		return SolidArt.texture(key) if SolidArt.has(key) else null
 	return STUMP if stump else TREE
 
 
-## 2-2b: whether the tree on tile `c` is drawn mirrored (front-village set only; by tile, so it never changes).
-static func tree_mirrored(c: Vector2i) -> bool:
-	return ArtStyle.fable and WangTable.hash01(c.x, c.y) < 0.5
+func _tree_key(c: Vector2i, stump: bool) -> StringName:
+	return &"stump" if stump else SolidArt.tree_key(c, data.size)
 
 
 func _add_tree(c: Vector2i, stump: bool) -> void:
-	var foot: Vector2 = Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
+	var foot: Vector2 = tree_foot(c)
 	var n: Node2D = _node(c, "%s_%d_%d" % ["Stump" if stump else "Tree", c.x, c.y], foot)
-	var s: Sprite2D = _sprite(n, tree_texture(stump), Vector2(tree_origin(c)), foot, Config.LIGHT_LAYER_WORLD)
-	s.name = &"Sprite"
-	s.flip_h = tree_mirrored(c)
+	if not ArtStyle.fable:
+		_sprite(n, tree_texture(c, stump), Vector2(tree_origin(c)), foot, Config.LIGHT_LAYER_WORLD).name = &"Sprite"
+		return
+	var key: StringName = _tree_key(c, stump)
+	if not SolidArt.has(key):
+		return
+	var seen: SolidStage.Seen = solids.make(key, foot, 0.0, foot)
+	seen.sprite.name = &"Sprite"
+	n.add_child(seen.sprite)
+	_turning[c] = seen
+	var shadow: Sprite2D = solids.shadow(key, foot)
+	if shadow != null:
+		_shadows[c] = shadow
+
+
+func _stop_turning(c: Vector2i) -> void:
+	if _turning.has(c):
+		solids.drop(_turning[c])
+		_turning.erase(c)
+	if _shadows.has(c):
+		_free(_shadows[c])
+		_shadows.erase(c)
 
 
 ## M8a: the merchant on tile `c` (a MerchantView at his feet, in the y-sorted entities).
@@ -1197,7 +1226,7 @@ func verify() -> Dictionary[String, int]:
 		elif grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 			want += 1
 			trees += 1  # M7b
-			var tex: Texture2D = tree_texture(grid[i] == WorldData.PLACEABLE_STUMP)
+			var tex: Texture2D = tree_texture(c, grid[i] == WorldData.PLACEABLE_STUMP)
 			if not nodes.has(c) or light_nodes.has(c) or _tree_sprite(c) == null or _tree_sprite(c).texture != tex:
 				bad += 1
 		elif grid[i] == WorldData.PLACEABLE_BAG:

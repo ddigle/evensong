@@ -81,6 +81,12 @@ const PART_ASH_VARIANTS: int = 30
 ## Perf [1]: the one source of every TileSet here, its packed PNGs' folder and the layout it keeps (PackedInt32Array of
 ## [part id, first column, columns] per part).
 const SRC_ATLAS: int = 0
+## R93: the new set's plain grass, one seamless painting of MACRO_TILES x MACRO_TILES tiles, as a second source made on the first load
+## (add_grass_macro: it is no part of the saved TileSet, and no key's candidate). `part_of` calls it PART_GRASS_MACRO.
+const SRC_GRASS_MACRO: int = 1
+const PART_GRASS_MACRO: int = 40
+const MACRO_TILES: int = 32
+const MACRO_PATH: String = "res://art/oak_village/grass_macro.png"
 const PACKED_DIR: String = "res://art/tiles/packed/"
 const META_PARTS: StringName = &"parts"
 
@@ -270,6 +276,34 @@ static func build_cave(path: String) -> TileSet:
 		td.set_custom_data(DATA_CONTEXT, PackedByteArray([CONTEXT_ANY, CONTEXT_ANY, CONTEXT_ANY, CONTEXT_ANY]))
 		td.probability = Config.VARIANT_WEIGHT
 	return ts
+
+
+## R93: gives the surface TileSet `ts` its grass painting (nothing without the file). A display cell lies half a tile off the map's cells, so the picture is
+## turned by as much: the px at (x mod 512, y mod 512) of the file lies on world px (x, y), as the village's floor was painted to meet it.
+static func add_grass_macro(ts: TileSet) -> void:
+	if ts.has_source(SRC_GRASS_MACRO) or not ResourceLoader.exists(MACRO_PATH):
+		return
+	var from: Image = LightGen.to_rgba8((load(MACRO_PATH) as Texture2D).get_image())
+	var side: int = MACRO_TILES * Config.TILE
+	var half: int = Config.TILE / 2
+	var img: Image = Image.create_empty(side, side, false, Image.FORMAT_RGBA8)
+	for y: int in 2:
+		for x: int in 2:
+			var at: Vector2i = Vector2i(x, y) * side - Vector2i(half, half)
+			var to: Rect2i = Rect2i(at, Vector2i(side, side)).intersection(Rect2i(0, 0, side, side))
+			img.blit_rect(from, Rect2i(to.position - at, to.size), to.position)
+	var source: TileSetAtlasSource = TileSetAtlasSource.new()
+	source.texture = ImageTexture.create_from_image(img)
+	source.texture_region_size = Vector2i(Config.TILE, Config.TILE)
+	ts.add_source(source, SRC_GRASS_MACRO)
+	var corners: PackedByteArray = PackedByteArray([Terrain.GRASS, Terrain.GRASS, Terrain.GRASS, Terrain.GRASS])
+	for y: int in MACRO_TILES:
+		for x: int in MACRO_TILES:
+			source.create_tile(Vector2i(x, y))
+			var td: TileData = source.get_tile_data(Vector2i(x, y), 0)
+			td.set_custom_data(DATA_CORNERS, corners)
+			td.set_custom_data(DATA_NAME, "grass_macro")
+	source.set_meta(META_PARTS, PackedInt32Array([PART_GRASS_MACRO, 0, MACRO_TILES]))
 
 
 ## Number of tiles over all atlas sources.

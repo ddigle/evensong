@@ -45,7 +45,7 @@ const VILLAGE_TREE_MARGIN: int = 3
 ## PROVISIONAL (not in docs).
 const OAK_ENTRANCE_MARGIN: int = 6
 ## The second entrance keeps trees (and stumps: they grow back) off the rows below it and the columns beside those, so no crown hides it or
-## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side: FixtureView.FABLE_TREE).
+## who arrives there. PROVISIONAL (not in docs; a new-set crown rises about 5.7 tiles and reaches 3.3 to a side).
 const ENTRANCE2_CROWN_FRONT_TILES: int = 6
 const ENTRANCE2_CROWN_SIDE_TILES: int = 4
 ## IMPL: WorldData.content_hash() of generate(Config.DEFAULT_SEED) with the current constants, as
