@@ -1,0 +1,136 @@
+extends "res://tests/base_test.gd"
+## R96: the 3D view of the surface (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
+## the tiles it blocks, the mouse finds the ground under it, a dungeon shows flat, and switched off nothing of it is left in the flat game.
+## Headless draws nothing: how it looks is for a window.
+
+
+func run() -> Array[String]:
+	var was: Array[bool] = [ArtStyle.fable, View3D.wanted]
+	ArtStyle.fable = true
+	_check_ground()
+	_check_meshes()
+	await _check_game()
+	ArtStyle.fable = was[0]
+	View3D.wanted = was[1]
+	return failures
+
+
+func _check_ground() -> void:
+	var g: Ground3D = Ground3D.new()
+	check_eq(g.hit(Vector3(1, 10, 10), Vector3(0, 1, 0)), Vector2.INF, "a look at the sky meets no ground")
+	var corner: Vector2 = Vector2(320.0, 480.0)
+	Solids3D.heights_into(g, corner)
+	var far: float = 0.0
+	var high: float = 0.0
+	for y: int in range(-160, int(g.size.y) + 160, 37):
+		for x: int in range(-160, int(g.size.x) + 160, 41):
+			var p: Vector2 = corner + Vector2(x, y)
+			var w: Vector3 = g.at(p)
+			high = maxf(high, absf(w.y))
+			far = maxf(far, Ground3D.px_of(w).distance_to(p))
+			var dir: Vector3 = Vector3(0.1, -sin(deg_to_rad(View3D.PITCH_DEG)), -cos(deg_to_rad(View3D.PITCH_DEG))).normalized()
+			var found: Vector2 = g.hit(w - dir * 40.0, dir)
+			# a bank nearer the eye may hide the point: then what is found lies in front of it (its steps may miss a rim by some px)
+			if found == Vector2.INF or (found.distance_to(p) > 4.0 and found.y < p.y):
+				far = INF
+	check(high > 0.1 and far < 0.01, "px -> 3D -> px, and by a ray (heights to %.2f, %.4f px off)" % [high, far])
+	check_eq(g.height(corner - Vector2(Ground3D.FADE_PX + 1.0, 0.0)), 0.0, "past the village's edge it is flat")
+
+
+func _check_meshes() -> void:
+	var without: PackedStringArray = []
+	var keys: Array[StringName] = [&"stump"]
+	for k: String in Village.layout(Village.Kind.OAK).solids:
+		keys.append(StringName(k))
+	for i: int in SolidArt.TREES:
+		keys.append(StringName("tree_%d" % i))
+	for k: StringName in keys:
+		var m: ArrayMesh = Solids3D.mesh(k)
+		if m == null and k != &"tower":  # the chapel's mesh has it
+			without.append(k)
+	check(without.is_empty(), "%d solids have meshes (without: %s)" % [keys.size(), ", ".join(without)])
+
+
+func _items_of(n: Node, out: Dictionary[CanvasItem, int]) -> void:
+	if n is CanvasItem:
+		out[n as CanvasItem] = (n as CanvasItem).visibility_layer
+	for c: Node in n.get_children():
+		_items_of(c, out)
+
+
+func _check_game() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(3)
+	if not check(main.world.data != null and main.player != null, "the game started"):
+		return
+	var world: GameWorld = main.world
+	var win: Window = main.get_window()
+	var scale_was: Window.ContentScaleMode = win.content_scale_mode
+	var mask_was: int = main.get_viewport().canvas_cull_mask
+	var layers_was: Dictionary[CanvasItem, int] = {}
+	_items_of(main, layers_was)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(2)
+	check(View3D.live == null and view.get_child_count() == 0, "not asked for, it is not there")
+	View3D.wanted = true
+	await await_frames(3)
+	if not check(View3D.live == view and view.cam.is_current(), "asked for, it draws"):
+		return
+	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
+	# the mouse: the ground at the middle of the picture is where the camera looks
+	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))
+	check(view.ground_under(middle).distance_to(main.player.position) < 1.5, "the ground under the player's feet is found there (%s, %s)" % [
+		view.ground_under(middle), main.player.position])
+	# a wall
+	var c: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(6, 0)
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_STONE
+	world.builds.update_cell(c)
+	await await_frames(1)
+	check(view.walls.get_child_count() >= 1, "a wall built now stands")
+	var foot: Rect2 = Walls3D.foot_of(world.data, c)
+	check(Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE * 2)).encloses(foot) and foot.end.y == (c.y + 2) * Config.TILE,
+		"over its own tile and the one its face hangs over (%s)" % foot)
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
+	world.builds.update_cell(c)
+	await await_frames(2)
+	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	# somebody comes and goes
+	var guest: Sprite2D = Sprite2D.new()
+	guest.texture = PlaceholderTexture2D.new()
+	var plain: int = view.cards.count().x
+	world.entities.add_child(guest)
+	await await_frames(2)
+	check_eq(view.cards.count().x, plain + 1, "a new thing has its card")
+	guest.free()
+	await await_frames(2)
+	check_eq(view.cards.count().x, plain, "and loses it")
+	# off
+	View3D.wanted = false
+	await await_frames(3)
+	check(View3D.live == null and view.get_child_count() == 0, "off: nothing of it is left (%d)" % view.get_child_count())
+	var changed: PackedStringArray = []
+	for i: CanvasItem in layers_was:
+		if is_instance_valid(i) and i.visibility_layer != layers_was[i]:
+			changed.append(i.name)
+	check(changed.is_empty(), "every layer is as it was (%s)" % ", ".join(changed))
+	var dark: PackedStringArray = []
+	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
+		if not (l as PointLight2D).visible:
+			dark.append(l.get_parent().name)
+	check(world.lighting.visible and dark.is_empty(), "the flat lights are back (%s)" % ", ".join(dark))
+	check(win.content_scale_mode == scale_was and main.get_viewport().canvas_cull_mask == mask_was, "and the window's scale and mask")
+	# on again, and away with the whole game
+	View3D.wanted = true
+	await await_frames(2)
+	check(View3D.live == view, "on again")
+	main.current_map = Config.MAP_DUNGEON
+	await await_frames(2)
+	check(View3D.live == null, "a dungeon shows flat")
+	main.current_map = Config.MAP_SURFACE
+	await await_frames(2)
+	check(View3D.live == view, "and the surface in 3D again")
+	main.get_parent().remove_child(main)
+	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
+	main.free()

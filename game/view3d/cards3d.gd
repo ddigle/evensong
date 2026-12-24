@@ -38,6 +38,7 @@ class Card:
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
 	var lofted: Array[Node2D] = []
+	var glows: Array[Sprite2D] = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
 
 
@@ -60,6 +61,7 @@ var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
 static var _unit_mesh: ArrayMesh
+static var _mark: ShaderMaterial
 
 
 func _init() -> void:
@@ -145,6 +147,11 @@ func _far(c: Card, back: bool) -> void:
 	RenderingServer.free_rid(c.frame)
 	c.item = RID()
 	c.frame = RID()
+	if back:
+		for g: Sprite2D in c.glows:
+			if is_instance_valid(g) and g.material != null:
+				RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid())
+	c.glows.clear()
 	if c.loft.is_valid():
 		if back:
 			for l: Node2D in c.lofted:
@@ -313,7 +320,19 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)
 	RenderingServer.canvas_item_set_default_texture_filter(c.item, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
+	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
+		var g: Sprite2D = n as Sprite2D
+		if g.material == FixtureView.unshaded_material():
+			RenderingServer.canvas_item_set_material(g.get_canvas_item(), _glow_mark().get_rid())
+			c.glows.append(g)
 	return true
+
+
+static func _glow_mark() -> ShaderMaterial:
+	if _mark == null:
+		_mark = ShaderMaterial.new()
+		_mark.shader = load("res://view3d/glow_mark.gdshader") as Shader
+	return _mark
 
 
 ## The lights that things standing here carry, with how high they are.

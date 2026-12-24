@@ -452,7 +452,9 @@ func _light(_delta: float) -> void:
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
 	for flat_lamp: PointLight2D in carried:
 		seen[flat_lamp] = true
-		_lamp(flat_lamp, carried[flat_lamp].mesh.position * Vector3(1, 0, 1) + Vector3(0, ground.height(carried[flat_lamp].node.position) + 0.9, 0.3))
+		var holder: Node2D = carried[flat_lamp].node
+		var off: Vector2 = flat_lamp.global_position - holder.global_position
+		_lamp(flat_lamp, ground.at(holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 	for flat_lamp: PointLight2D in _lamps.keys():
 		if not seen.has(flat_lamp):
 			_lamps[flat_lamp].queue_free()
@@ -464,6 +466,8 @@ func _light(_delta: float) -> void:
 				_smoke[n].position = solids.lifts[n]
 				add_child(_smoke[n])
 			_smoke[n].visible = n.is_visible_in_tree()
+			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
+			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
 
 
 func _lamp(from: PointLight2D, at: Vector3) -> void:

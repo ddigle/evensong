@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
+global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
 
 void vertex() {
@@ -29,7 +30,8 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	ALBEDO = c.rgb;
-	EMISSION = c.rgb * zone_light(flat_px(NODE_POSITION_WORLD));
+	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's
+	EMISSION = c.rgb * (zone_light(flat_px(NODE_POSITION_WORLD)) + glows * shine);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }
