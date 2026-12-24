@@ -19,19 +19,19 @@ const BIG_ROWS: int = 5
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 const PITCH: float = 0.66874  # asin(Ground3D.A)
 const PLANT_SWAY: float = 0.05
-## Children by these names are written over the picture, as names and speech are.
 ## How a solid stands: on the ground, on the ground against a wall's face (a way out), or up on the face (a wall torch).
 enum {ON_GROUND, ON_FOOT_OF_WALL, ON_WALL}
 ## Found things turn by their tile, so that no two stones lie alike: at most this much each way (radians).
 const TURN_STONE: float = PI / 2.0
 const TURN_MUSHROOM: float = 0.35
 ## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
-const LOW_PX: float = 34.0
+const LOW_PX: float = 33.0
 ## Where a solid's fire burns (px toward the camera from its origin, FLAME in the models' src): the picture with the flame lies that deep, so that it
 ## stays on its wick from every side.
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0}
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
+## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
 const OVERLAYS: Array[String] = ["Burst_", "Splash_", "DownBar_", "ShrineBar", "AshShrineBar_"]
@@ -337,7 +337,7 @@ func _show_body(c: Card) -> void:
 		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
 		var how: int = is_a[2]
 		c.body.position = _stand(c.node.position + c.of.position + c.of.offset + px, how)
-	var m: Color = c.of.modulate
+	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 
 

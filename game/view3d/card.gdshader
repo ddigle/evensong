@@ -6,12 +6,15 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
+uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
+varying flat vec4 box;
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
 
 void vertex() {
 	NORMAL = normalize(vec3(0.0, 0.75, 0.66));
 	vec3 at = MODEL_MATRIX[3].xyz;
 	stands = flat_px(at);
+	box = many ? INSTANCE_CUSTOM : cell;
 	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -23,10 +26,10 @@ void vertex() {
 
 void fragment() {
 	vec2 size = vec2(textureSize(sheet, 0));
-	vec2 px = clamp(UV * cell.zw, vec2(0.01), cell.zw - 0.01) + cell.xy;
+	vec2 px = clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy;
 	vec2 seam = floor(px + 0.5);
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
-	px = clamp(px, cell.xy + 0.5, cell.xy + cell.zw - 0.5);
+	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
 	vec4 c = textureLod(sheet, px / size, 0.0);
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;

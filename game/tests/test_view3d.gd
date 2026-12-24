@@ -95,6 +95,10 @@ func _check_props(main: Main, view: View3D) -> void:
 	c = _card_of(view, world.fixtures.nodes[cells[3]])
 	if check(c != null and c.body != null, "a lantern post is a solid"):
 		check((c.node.get_node(^"Glow") as CanvasItem).visibility_layer == Flat3D.NOWHERE, "whose glass shines by itself")
+		c.node.modulate = Color(1.0, 0.55, 0.45)
+		await await_frames(1)
+		var tint: Vector3 = c.body.get_instance_shader_parameter(&"tint")
+		check(tint.is_equal_approx(Vector3(1.0, 0.55, 0.45)), "a flash on the whole thing is on its solid (%s)" % tint)
 	world.fixtures.show_chest_open(Rect2i())
 	for i: int in cells.size():
 		d.set_value(WorldData.Layer.PLACEABLE, cells[i], had[i])
@@ -125,6 +129,13 @@ func _check_props(main: Main, view: View3D) -> void:
 	for tile: Vector2i in world.decor.sprites:
 		if world.decor.sprites[tile].texture != lies:
 			one = tile
+	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_STONE
+	world.decor.update_cell(one + Vector2i(0, -1))
+	await await_frames(1)
+	check(world.decor.sprites.has(one) and _flowers(view) < stand, "nor the one a wall's face covers")
+	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_NONE
+	world.decor.update_cell(one + Vector2i(0, -1))
+	await await_frames(1)
 	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_TORCH)
 	world.decor.update_cell(one)
 	await await_frames(1)
@@ -241,6 +252,10 @@ func _check_game() -> void:
 		if i != null and i.visibility_layer != layers_was[id]:
 			changed.append(i.name)
 	check(changed.is_empty(), "every layer is as it was (%s)" % ", ".join(changed))
+	for i: Node in world.entities.get_children() + Array(world.decor.get_children()):  # what came meanwhile too
+		if (i as CanvasItem).visibility_layer != 1 or (i.has_node(^"Sprite") and (i.get_node(^"Sprite") as CanvasItem).visibility_layer != 1):
+			changed.append(i.name)
+	check(changed.is_empty(), "and of what came meanwhile (%s)" % ", ".join(changed))
 	var dark: PackedStringArray = []
 	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
 		if not (l as PointLight2D).visible:
@@ -265,7 +280,6 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check(main.travel(map), "down to dungeon %d" % map)
 	var layers_was: Dictionary[int, int] = {}
 	_items_of(main.current_world(), layers_was)
-	layers_was.clear()
 	await await_frames(3)
 	if not check(View3D.live == view and view.world == main.current_world() and view.cave != null, "dungeon %d stands in 3D" % map):
 		return

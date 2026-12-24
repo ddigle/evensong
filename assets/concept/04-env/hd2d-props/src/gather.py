@@ -1,8 +1,7 @@
 """What lies on the surface to be picked up: stones and mushrooms, as solids of at most 14 parts.
 
 After game/art/fable/item_<key>_f01.png (16x16). The game turns each one by its place on the map, so nothing here has a front: tones go by
-height and by the way a face looks, never by left or right. TURN: the point (x, y) each one is to be turned about
-(the origin lies at its front edge: turned about that it would swing round it).
+height and by the way a face looks, never by left or right.
 """
 import sys
 from pathlib import Path
@@ -162,4 +161,3 @@ def mushroom_ash(s):
 KEYS = "stone_a stone_b stone_c stone_mossy stone_veined stone_mould mushroom_a mushroom_b mushroom_c mushroom_d mushroom_ash".split()
 ALL = {k: globals()[k] for k in KEYS}
 ORIGIN = dict(stone_a=(8, 14), stone_b=(8, 13), stone_c=(8, 14), stone_mossy=(8, 15), stone_veined=(8, 15), stone_mould=(8, 14), mushroom_a=(8, 15), mushroom_b=(8, 14), mushroom_c=(8, 15), mushroom_d=(8, 15), mushroom_ash=(8, 15))
-TURN = dict(stone_a=(0, -4.4), stone_b=(0, -4.6), stone_c=(.6, -4.4), stone_mossy=(0, -5), stone_veined=(0, -4.6), stone_mould=(0, -4.4), mushroom_a=(0, -3), mushroom_b=(-.2, -2), mushroom_c=(0, -2), mushroom_d=(0, -2), mushroom_ash=(0, -3))
