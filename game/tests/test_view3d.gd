@@ -1,6 +1,7 @@
 extends "res://tests/base_test.gd"
-## R96: the 3D view of the surface (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
-## the tiles it blocks, the mouse finds the ground under it, a dungeon shows flat, and switched off nothing of it is left in the flat game.
+## R96, R98: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
+## the tiles it blocks, the mouse finds the ground under it, a dungeon's rock stands where it blocks and goes when it is
+## mined, and switched off nothing of it is left in the flat game.
 ## Headless draws nothing: how it looks is for a window.
 
 
@@ -157,12 +158,121 @@ func _check_game() -> void:
 	View3D.wanted = true
 	await await_frames(2)
 	check(View3D.live == view, "on again")
-	main.current_map = Config.MAP_DUNGEON
-	await await_frames(2)
-	check(View3D.live == null, "a dungeon shows flat")
-	main.current_map = Config.MAP_SURFACE
-	await await_frames(2)
-	check(View3D.live == view, "and the surface in 3D again")
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
+		await _check_dungeon(main, view, map)
+	main.travel(Config.MAP_SURFACE)
+	await await_frames(3)
+	check(View3D.live == view and view.cave == null and view.world == world and view.sun.visible, "and the surface in 3D again")
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
+
+
+func _check_dungeon(main: Main, view: View3D, map: int) -> void:
+	check(main.travel(map), "down to dungeon %d" % map)
+	var layers_was: Dictionary[CanvasItem, int] = {}
+	_items_of(main.current_world(), layers_was)
+	var items: Array = layers_was.keys()  # plain, as some go meanwhile
+	layers_was.clear()
+	await await_frames(3)
+	if not check(View3D.live == view and view.world == main.current_world() and view.cave != null, "dungeon %d stands in 3D" % map):
+		return
+	var world: GameWorld = view.world
+	var d: WorldData = world.data
+	var cave: Cave3D = view.cave
+	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")
+	# the rock covers nothing one can walk on more than the flat picture does, and is where the picture has it
+	var off: PackedStringArray = []
+	var looks: int = 0
+	var dir: Vector3 = Vector3(0.0, -sin(Cave3D.PITCH), -cos(Cave3D.PITCH))
+	for y: int in range(1, d.size.y - 1):
+		for x: int in range(1, d.size.x - 1):
+			var c: Vector2i = Vector2i(x, y)
+			for g: Vector2 in [Vector2(1, 1), Vector2(15, 8), Vector2(8, 15)] as Array[Vector2]:
+				if cave.solid(Vector2(c * Config.TILE) + g) and not Movement.is_blocked(d, c):
+					off.append("%s covered" % c)
+			for up: float in [1.5, 9.5]:
+				var p: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, up)
+				var at: Array[Vector3] = cave.surface(p)
+				looks += 1
+				if cave.hit(at[0] - dir * 30.0, dir).distance_to(p) > 1.5:
+					off.append("%s" % p)
+	check(off.is_empty(), "a look at any px of dungeon %d finds that px, and no rock stands where one walks (%d looks; off: %s)" % [map, looks,
+		", ".join(off.slice(0, 6))])
+	# and by the real camera, round the player
+	var missed: PackedStringArray = []
+	for y: int in range(-6, 5):
+		for x: int in range(-12, 13):
+			var p: Vector2 = Vector2((Vector2i(main.player.position / Config.TILE) + Vector2i(x, y)) * Config.TILE) + Vector2(8.0, 9.5)
+			var shown: Vector2 = view.ground_under(view.cam.unproject_position(cave.surface(p)[0]))
+			if absf(shown.x - p.x) > 2.0 or absf(shown.y - p.y) > 2.0:
+				missed.append("%s->%s" % [p, shown])
+	check(missed.size() <= 3, "the mouse finds the px it is over (%d of 275 hidden or off: %s)" % [missed.size(), ", ".join(missed.slice(0, 5))])
+	check(main.get_viewport().canvas_cull_mask & (Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS) == 0, "the flat game draws nothing over it")
+	check(view._hung.has(world.purify_view.glow.get_instance_id()) and view._hung.has(world.dust_view.stars.get_instance_id()), "what glows is among the signs")
+	# mined: the shape follows
+	var face: Vector2i = Walls.NO_CELL
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			if face == Walls.NO_CELL and Cave3D.faced(d, Vector2i(x, y)) and Walls.is_natural(d, Vector2i(x, y - 1)):
+				face = Vector2i(x, y)
+	var k: Vector2i = BuildView.square_of(face)
+	var before: ArrayMesh = cave._parts[k].mesh as ArrayMesh
+	var above: Vector2 = Vector2(face * Config.TILE) + Vector2(8.0, 30.0)
+	check(cave.solid(above), "rock stands at %s" % face)
+	var i: int = face.y * d.size.x + face.x
+	var was: int = d.layers[WorldData.Layer.WALL][i]
+	d.layers[WorldData.Layer.WALL][i] = Walls.KIND_NONE
+	world.cave.redraw_wall(face)
+	await await_frames(2)
+	check(not cave.solid(above) and (cave._parts[k].mesh as ArrayMesh).surface_get_array_len(0) != before.surface_get_array_len(0),
+		"mined, it is gone from the shape")
+	d.layers[WorldData.Layer.WALL][i] = was
+	world.cave.redraw_wall(face)
+	await await_frames(2)
+	check(cave.solid(above), "and back")
+	# a built wall over rock goes on to it
+	var gap: Vector2i = Walls.NO_CELL
+	for y: int in range(4, d.size.y - 4):
+		for x: int in range(4, d.size.x - 4):
+			if gap == Walls.NO_CELL and not Movement.is_blocked(d, Vector2i(x, y)) and Walls.is_natural(d, Vector2i(x, y + 1)):
+				gap = Vector2i(x, y)
+	i = gap.y * d.size.x + gap.x
+	was = d.layers[WorldData.Layer.WALL][i]
+	d.layers[WorldData.Layer.WALL][i] = Walls.KIND_STONE
+	check_eq(Walls3D.foot_of(d, gap).end.y, (gap.y + 1) * Config.TILE + Cave3D.RISE, "a wall built at %s reaches the rock below it" % gap)
+	d.layers[WorldData.Layer.WALL][i] = was
+	# what stands there as a solid
+	var bodies: PackedStringArray = []
+	for c: Cards3D.Card in view.cards._alive:
+		if c.body != null:
+			bodies.append(c.node.name)
+	check(bodies.size() == (6 if map == Config.MAP_DUNGEON else 5), "the pillars, the shrine and the way out have bodies (%s)" % ", ".join(bodies))
+	for v: Array in Cards3D.bodies().values():
+		var key: StringName = v[0]
+		check(Solids3D.mesh(key, "dungeon") != null, "%s has a mesh" % key)
+	# its state changes: so does the body
+	for c: Cards3D.Card in view.cards._alive:
+		if c.body != null and c.node.name.begins_with("Pillar_"):
+			var saint: bool = map == Config.MAP_DUNGEON2
+			var had: Texture2D = c.of.texture
+			c.of.texture = SaintArt.pillar(3) if saint else LeaderArt.pillar(3)
+			view.cards._show_body(c)
+			check(c.body.mesh == Solids3D.mesh(&"pillar_saint_3" if saint else &"pillar_leader_3", "dungeon"), "a pillar that broke is a stump")
+			c.of.texture = had
+			break
+	# off and on: the flat picture is whole again
+	View3D.wanted = false
+	await await_frames(2)
+	var changed: PackedStringArray = []
+	for v: Variant in items:
+		if is_instance_valid(v):
+			var item: CanvasItem = v
+			if item.visibility_layer != 1:
+				changed.append(item.name)
+	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
+		if not (l as PointLight2D).visible or (l as PointLight2D).range_item_cull_mask == 0:
+			changed.append(l.get_parent().name)
+	check(changed.is_empty() and world.lighting.visible, "off: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
+	View3D.wanted = true
+	await await_frames(2)

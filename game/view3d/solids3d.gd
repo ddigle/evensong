@@ -2,7 +2,8 @@ class_name Solids3D
 extends Node3D
 ## R96 (view only): the solid models as meshes. It mirrors SolidStage's list (the houses, trees, the altar and its fires: whatever is `make`d or
 ## `dress`ed there), so a plot going up, a tree coming down or the altar carried off show here by themselves. The meshes are baked by
-## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has.
+## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has (solids.*), and by hd2d-dungeon/src/bake.py (dungeon.*: the
+## bodies Cards3D gives a dungeon's pillars, shrine and way out).
 
 const DIR: String = "res://art/hd2d/"
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
@@ -14,9 +15,9 @@ const SAIL_SPEED: float = 0.5
 const SAILS_TURN: float = 12.0
 
 static var _meshes: Dictionary[StringName, ArrayMesh] = {}
-static var _info: Dictionary = {}
-static var _bin: PackedByteArray = PackedByteArray()
-static var _mat: ShaderMaterial
+static var _info: Dictionary[String, Dictionary] = {}  # by file
+static var _bin: Dictionary[String, PackedByteArray] = {}
+static var _mat: Dictionary[String, ShaderMaterial] = {}
 
 var ground: Ground3D
 var stage: SolidStage
@@ -31,53 +32,54 @@ var _spinning: Array[MeshInstance3D] = []
 var _fires: Array[MeshInstance3D] = []
 
 
-static func info() -> Dictionary:
-	if _info.is_empty():
-		var j: JSON = load(DIR + "solids.json") as JSON
-		_info = j.data
-		_bin = FileAccess.get_file_as_bytes(DIR + "solids.bin").decompress(Village.num(_info["bytes"]), FileAccess.COMPRESSION_GZIP)
-	return _info
+static func info(file: String = "solids") -> Dictionary:
+	if not _info.has(file):
+		var j: JSON = load(DIR + file + ".json") as JSON
+		_info[file] = j.data
+		_bin[file] = FileAccess.get_file_as_bytes(DIR + file + ".bin").decompress(Village.num(_info[file]["bytes"]), FileAccess.COMPRESSION_GZIP)
+	return _info[file]
 
 
-static func material() -> ShaderMaterial:
-	if _mat == null:
-		_mat = ShaderMaterial.new()
-		_mat.shader = load("res://view3d/solid.gdshader") as Shader
-		_mat.set_shader_parameter(&"atlas", load(DIR + "solids.png") as Texture2D)
-	return _mat
+static func material(file: String = "solids") -> ShaderMaterial:
+	if not _mat.has(file):
+		_mat[file] = ShaderMaterial.new()
+		_mat[file].shader = load("res://view3d/solid.gdshader") as Shader
+		_mat[file].set_shader_parameter(&"atlas", load(DIR + file + ".png") as Texture2D)
+	return _mat[file]
 
 
 ## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
-static func mesh(key: StringName) -> ArrayMesh:
+static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
 	if not _meshes.has(key):
-		var all: Dictionary = info()["meshes"]
+		var all: Dictionary = info(file)["meshes"]
 		var e: Dictionary = all.get(String(key), {})
-		_meshes[key] = _read(e) if not e.is_empty() else null
+		_meshes[key] = _read(e, file) if not e.is_empty() else null
 	return _meshes[key]
 
 
-static func _read(e: Dictionary) -> ArrayMesh:
+static func _read(e: Dictionary, file: String) -> ArrayMesh:
+	var bin: PackedByteArray = _bin[file]
 	var at: int = Village.num(e["at"])
 	var n: int = Village.num(e["verts"])
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = _bin.slice(at, at + n * 12).to_vector3_array()
+	arr[Mesh.ARRAY_VERTEX] = bin.slice(at, at + n * 12).to_vector3_array()
 	at += n * 12
-	arr[Mesh.ARRAY_NORMAL] = _bin.slice(at, at + n * 12).to_vector3_array()
+	arr[Mesh.ARRAY_NORMAL] = bin.slice(at, at + n * 12).to_vector3_array()
 	at += n * 12
-	arr[Mesh.ARRAY_TEX_UV] = _bin.slice(at, at + n * 8).to_vector2_array()
+	arr[Mesh.ARRAY_TEX_UV] = bin.slice(at, at + n * 8).to_vector2_array()
 	at += n * 8
-	arr[Mesh.ARRAY_TEX_UV2] = _bin.slice(at, at + n * 8).to_vector2_array()
+	arr[Mesh.ARRAY_TEX_UV2] = bin.slice(at, at + n * 8).to_vector2_array()
 	at += n * 8
 	var col: PackedColorArray = PackedColorArray()
-	for v: float in _bin.slice(at, at + n * 4).to_float32_array():
+	for v: float in bin.slice(at, at + n * 4).to_float32_array():
 		col.append(Color(v, v, v))
 	at += n * 4
 	arr[Mesh.ARRAY_COLOR] = col
-	arr[Mesh.ARRAY_INDEX] = _bin.slice(at, at + Village.num(e["tris"]) * 12).to_int32_array()
+	arr[Mesh.ARRAY_INDEX] = bin.slice(at, at + Village.num(e["tris"]) * 12).to_int32_array()
 	var m: ArrayMesh = ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(0, material())
+	m.surface_set_material(0, material(file))
 	return m
 
 
@@ -87,7 +89,7 @@ static func heights_into(g: Ground3D, at: Vector2) -> void:
 	var from: int = Village.num(h["at"])
 	var n: int = Village.num(h["w"]) * Village.num(h["h"])
 	var px: Array = h["size"]
-	g.set_heights(_bin.slice(from, from + n * 4).to_float32_array(), Village.num(h["w"]), Village.num(h["h"]), Village.real(h["step"]), Vector2(Village.real(px[0]), Village.real(px[1])), at)
+	g.set_heights(_bin["solids"].slice(from, from + n * 4).to_float32_array(), Village.num(h["w"]), Village.num(h["h"]), Village.real(h["step"]), Vector2(Village.real(px[0]), Village.real(px[1])), at)
 
 
 func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:

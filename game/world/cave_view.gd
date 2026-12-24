@@ -26,6 +26,9 @@ extends Node2D
 ## iron tiles bleached (ore_texture), its corrupted floor drawn in code (patch_texture), one sprite a tile. The floor's sprites lie under
 ## the ores.
 
+## R98: rock came or went on tile `c` (view3d/cave3d.gd).
+signal edited(c: Vector2i)
+
 ## What the old set's second dungeon is multiplied by.
 const DUNGEON2_TINT: Color = Color(1.0, 0.80, 0.76)
 const ORE_TILES: Dictionary[int, Array] = {
@@ -371,6 +374,8 @@ func context_at(d: Vector2i) -> PackedByteArray:
 ## c or the tile below it, and the overlays of c and the tiles above and below it. `same_kind`: only its hits or its ore changed (every
 ## swing but the last): the overlays and the face under it alone (loop 12-23).
 func redraw_wall(c: Vector2i, same_kind: bool = false) -> void:
+	if not same_kind:
+		edited.emit(c)
 	if _batch:
 		_note_wall(c, same_kind)
 		return

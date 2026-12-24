@@ -33,6 +33,7 @@ class Card:
 	var item: RID = RID()   # in it, the canvas item the node's own hangs on
 	var big: bool = false
 	var plain: bool = false
+	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
 	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
@@ -40,12 +41,16 @@ class Card:
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
 	var lofted: Array = []
+	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
+	var body: MeshInstance3D
+	var of: Sprite2D
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
 
 
 var ground: Ground3D
 var solids: Solids3D
+var cave: Cave3D  # null on the surface
 var sheet: SubViewport
 var hero: Node2D
 ## Where the player is drawn, between two ticks and without the flat game's rounding to whole px.
@@ -66,6 +71,8 @@ var _free_big: Array[int] = []
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
+## Picture -> [the solid that stands for it (Solids3D, dungeon.*), the picture's px its origin is, whether it hangs on a wall's face].
+static var _bodies: Dictionary[Texture2D, Array] = {}
 static var _unit_mesh: ArrayMesh
 static var _mark: ShaderMaterial
 
@@ -78,6 +85,7 @@ func _init() -> void:
 	sheet.disable_3d = true
 	sheet.transparent_bg = true
 	sheet.world_2d = World2D.new()
+	sheet.canvas_cull_mask = 1
 	sheet.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	sheet.snap_2d_transforms_to_pixel = true
 	sheet.snap_2d_vertices_to_pixel = true
@@ -138,6 +146,10 @@ func _left(n: Node) -> void:
 
 func _drop(c: Card, back: bool) -> void:
 	_far(c, back)
+	if is_instance_valid(c.body):
+		c.body.queue_free()
+		if is_instance_valid(c.node):
+			_body_parts(c, 1)
 	if c.mesh == null and c.loft.is_valid():
 		if back and is_instance_valid(c.node) and is_instance_valid(_entities):
 			RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), _entities.get_canvas_item())
@@ -214,7 +226,60 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
+	c.push = 0.3 if n.name.begins_with("WallTorch") else 0.0
+	_give_body(c)
 	_alive.append(c)
+
+
+static func bodies() -> Dictionary[Texture2D, Array]:
+	if _bodies.is_empty():
+		for k: int in 4:
+			_bodies[LeaderArt.pillar(k)] = [StringName("pillar_leader_%d" % k), Vector2(16, 62), false]
+			_bodies[SaintArt.pillar(k)] = [StringName("pillar_saint_%d" % k), Vector2(16, 62), false]
+		_bodies[FixtureView.FABLE_SHRINE] = [&"shrine", Vector2(24, 47), false]
+		_bodies[FixtureView.FABLE_SHRINE_BROKEN] = [&"shrine_broken", Vector2(24, 47), false]
+		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]] = [&"exit_1", Vector2(24, 38), true]
+		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]] = [&"exit_2", Vector2(24, 38), true]
+	return _bodies
+
+
+func _give_body(c: Card) -> void:
+	if cave == null:
+		return
+	for n: Node in c.node.get_children():
+		var s: Sprite2D = n as Sprite2D
+		if s != null and s.texture != null and bodies().has(s.texture):
+			c.of = s
+			c.body = MeshInstance3D.new()
+			c.body.layers = 2  # its own fire throws no shadow of it
+			c.body.visible = false
+			add_child(c.body)
+			c.push = 1.0
+			c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_body_parts(c, Flat3D.NOWHERE)
+			return
+
+
+## Who shows what the body stands for: the picture, and the lines that made a pillar's cracks readable in the flat dark.
+func _body_parts(c: Card, layer: int) -> void:
+	for path: NodePath in [c.node.get_path_to(c.of) if is_instance_valid(c.of) else ^"Sprite", ^"Glints"] as Array[NodePath]:
+		var part: CanvasItem = c.node.get_node_or_null(path) as CanvasItem
+		if part != null:
+			part.visibility_layer = layer
+
+
+func _show_body(c: Card) -> void:
+	if c.tex != c.of.texture and bodies().has(c.of.texture):
+		c.tex = c.of.texture
+		var is_a: Array = bodies()[c.tex]
+		var key: StringName = is_a[0]
+		var px: Vector2 = is_a[1]
+		var hangs: bool = is_a[2]
+		c.body.mesh = Solids3D.mesh(key, "dungeon")
+		var at: Vector2 = c.node.position + c.of.position + px
+		c.body.position = cave.surface(at - Vector2(0, 8))[0] * Vector3(1, 0, 1) if hangs else ground.at(at)
+	var m: Color = c.of.modulate
+	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
 
 
 func _take_lights(c: Card) -> void:
@@ -268,7 +333,7 @@ func _material(tex: Texture2D, sway: float) -> ShaderMaterial:
 ## Lays card `c` so that the px box `box` (from the node's foot, y down) shows px `src` of its sheet.
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
 	var up: float = 1.0 / cos(PITCH)
-	c.mesh.position = ground.at(at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0)
+	c.mesh.position = ground.at(at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
 	if src != c.src:
 		c.src = src
@@ -308,8 +373,13 @@ func follow(center: Vector2) -> void:
 		var at: Vector2 = hero_at if n == hero else n.position
 		if not n.visible or not near.has_point(at - center):
 			c.mesh.visible = false
+			if c.body != null:
+				c.body.visible = false
 			_far(c, true)
 			continue
+		if c.body != null:
+			c.body.visible = true
+			_show_body(c)
 		if c.cell < 0 and not _near(c):
 			continue
 		var size: Vector2i = BIG if c.big else SMALL
@@ -374,12 +444,12 @@ func _near(c: Card) -> bool:
 	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
 		var g: Sprite2D = n as Sprite2D
 		if g.material == FixtureView.unshaded_material():
-			RenderingServer.canvas_item_set_material(g.get_canvas_item(), _glow_mark().get_rid())
+			RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
 			c.glows.append(g)
 	return true
 
 
-static func _glow_mark() -> ShaderMaterial:
+static func glow_mark() -> ShaderMaterial:
 	if _mark == null:
 		_mark = ShaderMaterial.new()
 		_mark.shader = load("res://view3d/glow_mark.gdshader") as Shader

@@ -1,0 +1,53 @@
+# /// script
+# requires-python = ">=3.12"
+# dependencies = ["pillow", "numpy"]
+# ///
+"""HD-2D: the dungeons' solids (pillars, shrine, ways out) as meshes with pixel textures, for game/view3d (Solids3D, file "dungeon").
+
+  uv run -q --python 3.14.6 --with pillow --with numpy assets/concept/04-env/hd2d-dungeon/src/bake.py
+
+The meshes and textures are made by oak-village/src/mesh3d.py; out come game/art/hd2d/dungeon.{png,bin,json}, laid out as solids.* is, without
+the heights. The keys are those of the modules' ALL.
+"""
+import gzip, json, math, sys
+from pathlib import Path
+import numpy as np
+from PIL import Image
+
+HERE = Path(__file__).resolve().parent; sys.dont_write_bytecode = True
+sys.path[:0] = [str(HERE.parents[1] / "oak-village/src"), str(HERE)]
+import mesh3d  # noqa: E402  (before the modules: it imports oak-village's own bake)
+import exits, pillars, ray, shrine  # noqa: E402
+
+AT, OUT = mesh3d.AT, mesh3d.OUT
+TALL = ray.BMID / math.cos(mesh3d.PITCH)      # the models match the sprites where a px of height shows as BMID; the engine's camera shows cos(PITCH) of it
+
+
+def models(): return {k: f for m in (pillars, shrine, exits) for k, f in m.ALL.items()}
+
+
+def solid(f):
+    s = ray.S(); f(s); M = mesh3d.mesh(s); M.pos = np.array(M.pos) * (1, TALL, 1); n = np.array(M.nrm) / (1, TALL, 1); M.nrm = n / np.linalg.norm(n, axis=1, keepdims=True); return M
+
+
+def pack():
+    """the smallest power-of-two atlas; of two as small, the squarer"""
+    best = None
+    for w in (128, 256, 512, 1024, 2048):
+        if w < max(p.shape[1] for p in AT.p) + 2: continue
+        mesh3d.ATLAS_W = w; im = AT.pack(); k = (im.shape[0] * w, max(im.shape[0], w), w)
+        if best is None or k < best[0]: best = k, im, AT.at, AT.size
+    _, im, AT.at, AT.size = best; return im
+
+
+def main():
+    meshes = {k: solid(f) for k, f in models().items()}; im = pack(); W, H = AT.size; blob, info = bytearray(), {}
+    for k, M in meshes.items():
+        uv = (np.array(M.uv, float) + np.array([AT.at[q] for q in M.patch], float)) / (W, H); info[k] = dict(at=len(blob), verts=len(M.pos), tris=len(M.idx) // 3)
+        for a, d in ((M.pos, np.float32), (M.nrm, np.float32), (uv, np.float32), (M.ex, np.float32), (M.tint, np.float32), (M.idx, np.int32)): blob += np.asarray(a, d).tobytes()
+    OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / "dungeon.png", optimize=True); (OUT / "dungeon.bin").write_bytes(gzip.compress(bytes(blob), 9, mtime=0))
+    (OUT / "dungeon.json").write_text(json.dumps(dict(a=ray.A, bytes=len(blob), meshes=info), separators=(",", ":")), encoding="utf-8", newline="\n")
+    print("atlas", (W, H), "patches", len(AT.p), "meshes", len(meshes), "raw", len(blob), "gz", (OUT / "dungeon.bin").stat().st_size)
+
+
+if __name__ == "__main__": main()

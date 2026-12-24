@@ -139,7 +139,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
 | F9 | 지금 저장 |
-| F10 | HD-2D(지상만)와 지금 그림 바꾸기. 새 그림 세트일 때만 |
+| F10 | HD-2D와 지금 그림 바꾸기. 새 그림 세트일 때만 |
 | Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F6 | (디버그) 도구 묶음 받기 / 몸 동작 차례로 |
 | F4 / F3 | 어둠(낮밤의 빛) 끄고 켜기 / 디버그 선 |
@@ -282,7 +282,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | 폴더 | 내용 |
 |---|---|
 | `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
-| `view3d/` | HD-2D(● R96): 지상을 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)으로 나뉜다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`가 굽는다(`art/hd2d/`) |
+| `view3d/` | HD-2D(● R96): 세계를 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)·던전의 바위(`cave3d`: 2D 그림을 시선 방향으로 벽에 비춘다)로 나뉜다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`(`solids.*`)와 `hd2d-dungeon/src/bake.py`(`dungeon.*`)가 굽는다(`art/hd2d/`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |

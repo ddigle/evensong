@@ -2,7 +2,8 @@ class_name Walls3D
 extends Node3D
 ## R96 (view only): the built walls and doors (BuildView's sheet, its stonework and its rules) standing in the 3D view, a mesh a square of
 ## Config.GROUND_QUADRANT tiles. The flat game draws a wall's top on its own tile and its face over the tile below, and both tiles block; so
-## the wall stands over both, a little in from the north, where nobody sees the gap.
+## the wall stands over both, a little in from the north, where nobody sees the gap. In a dungeon the rock below one begins farther south
+## (Cave3D): the wall goes on to it.
 
 const HEIGHT: float = 24.0  # px: the face's
 ## PROVISIONAL (by eye): how far in from its tile's north edge a wall begins where no wall goes on (px).
@@ -84,11 +85,17 @@ func _make(k: Vector2i) -> void:
 	_parts[k].mesh = m
 
 
+static func meets_rock(data: WorldData, c: Vector2i) -> bool:
+	return data.map_id != Config.MAP_SURFACE and Cave3D.rock(data, c + Vector2i(0, 1))
+
+
 ## Where wall `c` stands (world px): from its own tile, over the one below if that shows its face.
 static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
 	var t: float = Config.TILE
 	var from: float = c.y * t + (0.0 if Walls.is_built(data, c + Vector2i(0, -1)) else NORTH)
 	var to: float = (c.y + (2 if BuildView.shows_face(data, c) else 1)) * t
+	if meets_rock(data, c):
+		to += Cave3D.RISE
 	return Rect2(c.x * t, from, t, to - from)
 
 
@@ -107,7 +114,7 @@ func _wall(c: Vector2i) -> void:
 	var m: int = BuildView.mask_of(d, c)
 	var split: float = minf(r.end.y, (c.y + 1) * Config.TILE)
 	var z: float = split / Ground3D.A * Ground3D.PX
-	if face:
+	if face or meets_rock(d, c):
 		_flat(a.x, a.z, b.x, z, b.y, Rect2((m | 4) * Config.TILE, top.position.y, Config.TILE, split - r.position.y))
 		_flat(a.x, z, b.x, b.z, b.y, Rect2(((m & ~4) | 1) * Config.TILE, top.position.y, Config.TILE, Config.TILE))
 	else:

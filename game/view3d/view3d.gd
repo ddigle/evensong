@@ -6,8 +6,9 @@ extends Node3D
 ##   Flat3D     what lies on the ground, as the flat game draws it, laid on the 3D floor
 ##   Solids3D   the houses, trees and the altar as meshes
 ##   Cards3D    whoever stands there, as upright pictures
-## --hd2d turns it on; F10 goes between it and the flat game at any time (nothing of the game changes). So far only the surface: in a dungeon the
-## flat game shows. Off, none of this exists.
+##   Cave3D     a dungeon's rock
+## --hd2d turns it on; F10 goes between it and the flat game at any time (nothing of the game changes). Off, none of this
+## exists. It draws the map the player is on, and starts anew when he goes to another.
 
 const FOV: float = 26.0
 const PITCH_DEG: float = 38.3
@@ -19,6 +20,15 @@ const ZONE_GAIN: float = 0.62
 const POND_AT: Vector2 = Vector2(740.8, 502.4)
 const POND_SIZE: Vector2 = Vector2(13.0, 13.5)
 const EDGE_WOOD: int = 260
+## The render layer of whoever carries a light.
+const CARRIER: int = 4
+## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
+const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
+const CAVE_LAMP_GAIN: float = 4.6
+const CAVE_SHADOWS: int = 3
+## A wall's lamp shines from this far over the rock's top (px), so that the top catches some light and the next room none.
+const CAVE_LAMP_OVER: float = 7.0
+const CAVE_WIDE: float = 0.26
 
 ## --hd2d or F10.
 static var wanted: bool = false
@@ -27,6 +37,8 @@ static var live: View3D = null
 static var _floor_key: Array = []
 static var _floor_kept: Array[ArrayMesh] = []
 
+static var _signs_of: Array[StringName] = [&"AllyMark"]  # draws nothing itself, and its child is unshaded
+
 var main: Main
 var world: GameWorld
 var ground: Ground3D
@@ -34,6 +46,7 @@ var flat: Flat3D
 var solids: Solids3D
 var cards: Cards3D
 var walls: Walls3D
+var cave: Cave3D  # null on the surface
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -45,12 +58,15 @@ var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
 var _floor_mat: ShaderMaterial
 var _lamps: Dictionary[int, OmniLight3D] = {}  # by the flat light's instance id: it may be freed first
+var _dimmed: Dictionary[int, int] = {}  # what flat lamps carried by someone lit (their item mask): here it is the 3D ones' work
 var _smoke: Dictionary[Node2D, GPUParticles3D] = {}
 var _leaves: GPUParticles3D
 var _flies: GPUParticles3D
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
 var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed first
+var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
+var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
@@ -78,10 +94,11 @@ func _unhandled_key_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
-	var on: bool = wanted and main.world != null and main.world.data != null and main.current_map == Config.MAP_SURFACE and ArtStyle.fable \
-		and main.player != null and is_instance_valid(main.player)
-	if on and live != null and world != null and flat != null and (world != main.world or _data != main.world.data or solids.stage != world.solids):
-		_stop()  # another world was loaded
+	var now: GameWorld = main.current_world()
+	var on: bool = wanted and now != null and now.data != null and ArtStyle.fable and main.player != null and is_instance_valid(main.player) \
+		and main.player.get_parent() == now.entities
+	if on and live == self and (world != now or _data != now.data or solids.stage != now.solids):
+		_stop()  # another map, or another world was loaded
 	if on != (live == self):
 		if on:
 			_start()
@@ -95,10 +112,11 @@ func _process(delta: float) -> void:
 
 func _start() -> void:
 	live = self
-	world = main.world
+	world = main.current_world()
 	_data = world.data
 	ground = Ground3D.new()
-	var oak: bool = Village.kind_of(world.data) == Village.Kind.OAK
+	var below: bool = world.data.map_id != Config.MAP_SURFACE
+	var oak: bool = not below and Village.kind_of(world.data) == Village.Kind.OAK
 	if oak:
 		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE))
 	flat = Flat3D.new()
@@ -113,9 +131,15 @@ func _start() -> void:
 	walls.setup(world.builds, ground)
 	cards = Cards3D.new()
 	add_child(cards)
+	_build_floor(oak, below)
+	if below:
+		cave = Cave3D.new()
+		add_child(cave)
+		cave.setup(world.cave, _floor_mat)
+	else:
+		_build_wood()
+	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
-	_build_floor(oak)
-	_build_wood()
 	_build_lights()
 	_build_air()
 	cam = Camera3D.new()
@@ -137,7 +161,7 @@ func _start() -> void:
 	var win: Window = get_window()
 	_was_scale = win.content_scale_mode
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS  # the 3D picture at the window's own size, the HUD as before
-	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE)
+	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	world.solids.set_process(false)
 	_off = Vector2.INF
@@ -150,6 +174,24 @@ func _stop() -> void:
 	live = null
 	cards.leave()
 	walls.leave()
+	if cave != null:
+		cave.leave()
+	for id: int in _glints:
+		var g: Sprite2D = instance_from_id(id) as Sprite2D
+		if g != null and g.material != null:
+			RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid())
+	_glints.clear()
+	for id: int in _dimmed:
+		var l: PointLight2D = instance_from_id(id) as PointLight2D
+		if l != null:
+			l.range_item_cull_mask = _dimmed[id]
+	_dimmed.clear()
+	for id: int in _hung:
+		var part: Node2D = instance_from_id(id) as Node2D
+		if part != null and part.get_parent() is CanvasItem:
+			RenderingServer.canvas_item_set_parent(part.get_canvas_item(), (part.get_parent() as CanvasItem).get_canvas_item())
+		RenderingServer.free_rid(_hung[id])
+	_hung.clear()
 	for id: int in _layers:
 		var item: CanvasItem = instance_from_id(id) as CanvasItem
 		if item != null:
@@ -160,7 +202,7 @@ func _stop() -> void:
 		world.solids.set_process(world.solids.is_visible_in_tree())
 	if is_inside_tree():
 		get_window().content_scale_mode = _was_scale
-		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE
+		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	_lamps.clear()
 	_smoke.clear()
@@ -171,6 +213,7 @@ func _stop() -> void:
 	solids = null
 	cards = null
 	walls = null
+	cave = null
 
 
 ## Which picture each part of the world is in: what lies under the entities, what lies over them, or neither (it is 3D, or light).
@@ -184,11 +227,49 @@ func _sort_layers() -> void:
 		var layer: int = Flat3D.UNDER if c.get_index() < line else Flat3D.ABOVE
 		if c == world.entities or c == world.solids or c == world.lighting or c == world.leaves or c == world.village.flats:
 			layer = Flat3D.NOWHERE
+		elif c.name == &"SkillGround":  # its children are signs, but for the pools and burnt stones that lie in the light like the floor
+			layer = Flat3D.WORLD
+			for part: Node in c.get_children():
+				if part is CanvasItem:
+					_put(part as CanvasItem, Flat3D.UNDER if part.name.begins_with("HereticKindsGroundLit") else Flat3D.SIGNS)
+		elif layer == Flat3D.UNDER and (_signs_of.has(c.name) or _unshaded(c)):
+			layer = Flat3D.SIGNS
 		_put(c, layer)
+	if world.purify_view != null:
+		_hang(world.purify_view.glow)
+	if world.dust_view != null:
+		_hang(world.dust_view.stars)
+	if Engine.get_process_frames() % 600 == 0:
+		for d: Dictionary in [_glints, _dimmed, _layers] as Array[Dictionary]:
+			for id: int in d.keys():
+				if not is_instance_id_valid(id):
+					d.erase(id)
+	if world.cave != null:
+		for g: Sprite2D in world.cave.glints:
+			if not _glints.has(g.get_instance_id()):
+				_glints[g.get_instance_id()] = true
+				RenderingServer.canvas_item_set_material(g.get_canvas_item(), Cards3D.glow_mark().get_rid())
 	_put(world.builds.walls_part(), Flat3D.NOWHERE)
 	for n: Node in main.get_children():
 		if n is Feel:
 			_put(n as Feel, Flat3D.ABOVE)
+
+
+## Among the signs, while what it is a part of stays where it is.
+func _hang(part: Node2D) -> void:
+	if part == null or _hung.has(part.get_instance_id()):
+		return
+	var on: RID = RenderingServer.canvas_item_create()
+	RenderingServer.canvas_item_set_parent(on, part.get_canvas())
+	RenderingServer.canvas_item_set_visibility_layer(on, Flat3D.SIGNS)
+	RenderingServer.canvas_item_set_default_texture_filter(on, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
+	RenderingServer.canvas_item_set_parent(part.get_canvas_item(), on)
+	_hung[part.get_instance_id()] = on
+
+
+static func _unshaded(c: CanvasItem) -> bool:
+	var m: CanvasItemMaterial = c.material as CanvasItemMaterial
+	return m != null and m.light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED
 
 
 func _put(c: CanvasItem, layer: int) -> void:
@@ -199,10 +280,14 @@ func _put(c: CanvasItem, layer: int) -> void:
 
 # --- what is built once ------------------------------------------------------------------------------------------------------------------
 
-func _build_floor(oak: bool) -> void:
+func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat = ShaderMaterial.new()
 	_floor_mat.shader = load("res://view3d/ground.gdshader") as Shader
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
+	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
+	if below:
+		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
 	var map: Rect2i = Rect2i(world.map_rect_px())
@@ -214,8 +299,13 @@ func _build_floor(oak: bool) -> void:
 		var from: Vector2i = Vector2i((Vector2(at) / 32.0).floor()) * 32 - Vector2i(grown, grown)
 		var to: Vector2i = Vector2i((Vector2(at + Village.layout_of(world.data).size * Config.TILE) / 32.0).ceil()) * 32 + Vector2i(grown, grown)
 		fine = Rect2i(from, to - from)
-	for m: ArrayMesh in _floor_of(map.grow(1024), fine):
-		_mesh(m)
+	if below:
+		for y: int in range(0, map.size.y, 256):
+			for x: int in range(0, map.size.x, 256):
+				_mesh(ground.floor_mesh(Rect2i(x, y, 256, 256).intersection(map), 16, Rect2i()))
+	else:
+		for m: ArrayMesh in _floor_of(map.grow(1024), fine):
+			_mesh(m)
 	if oak:
 		var pond: MeshInstance3D = MeshInstance3D.new()
 		var q: PlaneMesh = PlaneMesh.new()
@@ -320,8 +410,11 @@ func _build_lights() -> void:
 	altar_lamp = _omni(14.0, Color(1.0, 0.82, 0.55))
 	altar_lamp.shadow_enabled = true
 	altar_lamp.shadow_blur = 1.4
-	altar_lamp.shadow_caster_mask = 1  # not the altar's own (Solids3D puts it on layer 2)
+	altar_lamp.shadow_caster_mask = 1 | CARRIER  # not the altar's own (Solids3D puts it on layer 2)
 	near_lamp = _omni(5.0, Color(1.0, 0.85, 0.66))
+	if cave != null:
+		sun.visible = false
+		sun.shadow_enabled = false
 
 
 func _omni(reach: float, c: Color) -> OmniLight3D:
@@ -334,6 +427,19 @@ func _omni(reach: float, c: Color) -> OmniLight3D:
 
 
 func _build_air() -> void:
+	if cave != null:  # dust in the still air
+		_flies = _specks(70, 9.0, 0.045, Color(0.62, 0.55, 0.47, 0.5))
+		var dm: ParticleProcessMaterial = _flies.process_material as ParticleProcessMaterial
+		dm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		dm.emission_box_extents = Vector3(18.0, 1.1, 18.0)
+		dm.direction = Vector3(0.3, -1.0, 0.1)
+		dm.initial_velocity_min = 0.02
+		dm.initial_velocity_max = 0.12
+		dm.gravity = Vector3.ZERO
+		_flies.visibility_aabb = AABB(Vector3(-20, -3, -20), Vector3(40, 6, 40))
+		_flies.preprocess = 8.0
+		add_child(_flies)
+		return
 	_leaves = _specks(170, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
 	var lm: ParticleProcessMaterial = _leaves.process_material as ParticleProcessMaterial
 	lm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
@@ -426,6 +532,8 @@ func _follow(delta: float) -> void:
 	flat.follow(middle)
 	solids.follow(delta)
 	walls.follow()
+	if cave != null:
+		cave.follow()
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
@@ -444,9 +552,12 @@ func _follow(delta: float) -> void:
 	var at: Vector3 = ground.at(hero, 10.0)
 	RenderingServer.global_shader_parameter_set(&"hero", at)
 	near_lamp.position = at + Vector3(0, 0.6, 0.6)
-	_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
+	if _leaves != null:
+		_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
+	if cave != null:
+		_shadows(at)
 	_mark_lamps()
 
 
@@ -455,7 +566,7 @@ func _light(_delta: float) -> void:
 	var l: Lighting = world.lighting
 	var hour: float = 0.0
 	if l.evening_on:
-		hour = l.daylight_shown if l.daylight_shown >= 0.0 else 0.5
+		hour = 1.0 if cave != null else (l.daylight_shown if l.daylight_shown >= 0.0 else 0.5)
 	if hour != _hour:
 		_hour = hour
 		_set_hour(hour)
@@ -478,14 +589,27 @@ func _light(_delta: float) -> void:
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
+		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK:  # on a wall's face
+			var on_wall: Vector3 = cave.surface(flat_lamp.position)[0]
+			_lamp(flat_lamp, Vector3(on_wall.x, (Cave3D.up + CAVE_LAMP_OVER) * Ground3D.PX, on_wall.z + 0.7))
 		else:
 			_lamp(flat_lamp, ground.at(flat_lamp.position + Vector2(0, LAMP_UP_PX), LAMP_UP_PX))
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
 	for flat_lamp: PointLight2D in carried:
 		seen[flat_lamp.get_instance_id()] = true
+		if flat_lamp.range_item_cull_mask != 0:
+			_dimmed[flat_lamp.get_instance_id()] = flat_lamp.range_item_cull_mask
+			flat_lamp.range_item_cull_mask = 0
 		var holder: Node2D = carried[flat_lamp].node
+		if carried[flat_lamp].mesh != null:
+			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
 		_lamp(flat_lamp, ground.at(holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
+		l3.shadow_caster_mask = 1
+		if cave != null and l3.visible:  # a wide one hangs high, or the floor would get it aslant and stay dark
+			l3.position.y = maxf(l3.position.y, l3.omni_range * CAVE_WIDE)
+			l3.light_energy *= maxf(pow(l3.position.y, l3.omni_attenuation), 1.0)
 	for id: int in _lamps.keys():
 		if not seen.has(id):
 			_lamps[id].queue_free()
@@ -530,6 +654,17 @@ func _mark_lamps() -> void:
 		_marks[i].visible = false
 
 
+## In a dungeon the lamps nearest the player throw shadows, so that their light stays in its room.
+func _shadows(at: Vector3) -> void:
+	var near: Array[OmniLight3D] = []
+	for l: OmniLight3D in _lamps.values():
+		if l.visible:
+			near.append(l)
+	near.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool: return a.position.distance_squared_to(at) < b.position.distance_squared_to(at))
+	for i: int in near.size():
+		near[i].shadow_enabled = i < CAVE_SHADOWS and near[i].omni_range > 2.5
+
+
 func _lamp(from: PointLight2D, at: Vector3) -> void:
 	var id: int = from.get_instance_id()
 	if not _lamps.has(id):
@@ -538,13 +673,24 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 	l.visible = from.enabled and from.energy > 0.01
 	if not l.visible:
 		return
+	if cave != null:
+		l.light_color = from.color
 	l.position = at
 	l.omni_range = from.texture.get_width() * from.texture_scale / 2.0 * Ground3D.PX * 1.4
-	l.light_energy = from.energy * LAMP_GAIN * minf(_hour * 2.0, 1.0)
+	l.light_energy = from.energy * (CAVE_LAMP_GAIN if cave != null else LAMP_GAIN) * minf(_hour * 2.0, 1.0)
 
 
 ## 0 day, 0.5 the dusk, 1 night (DayClock.darkness).
 func _set_hour(v: float) -> void:
+	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
+	near_lamp.visible = v > 0.3
+	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
+	if cave != null:
+		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
+		env.ambient_light_energy = 1.0
+		env.background_color = Color(0.012, 0.01, 0.014)
+		env.fog_light_color = env.background_color
+		return
 	var k: float = minf(v * 2.0, 1.0)
 	var m: float = maxf(v * 2.0 - 1.0, 0.0)
 	sun.light_color = Color(1.0, 0.93, 0.8).lerp(Color(1.0, 0.7, 0.46), k).lerp(Color(0.5, 0.6, 1.0), m)
@@ -556,10 +702,7 @@ func _set_hour(v: float) -> void:
 	var far: Color = Color(0.93, 0.8, 0.6).lerp(Color(0.85, 0.48, 0.36), k).lerp(Color(0.05, 0.05, 0.12), m)
 	env.background_color = far
 	env.fog_light_color = far
-	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
 	_flies.visible = v > 0.55
-	near_lamp.visible = v > 0.3
-	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
 
 
 # --- the mouse ---------------------------------------------------------------------------------------------------------------------------
@@ -573,6 +716,8 @@ func ground_under(screen: Vector2) -> Vector2:
 	if cam == null or not cam.is_inside_tree():
 		return Vector2.INF
 	var shake: Vector3 = cam.basis.x * cam.h_offset + cam.basis.y * cam.v_offset  # 2-1a: the camera's shake never moves the aim
+	if cave != null:
+		return cave.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
 	return ground.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
 
 
