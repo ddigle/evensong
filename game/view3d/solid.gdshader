@@ -5,6 +5,7 @@ render_mode cull_back, specular_disabled, diffuse_lambert_wrap;
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 global uniform vec3 hero;
 global uniform float shine;    // how bright windows and flames are
+instance uniform vec3 tint = vec3(1.0);    // over 1: a hit's flash
 instance uniform float risen = 1.0;    // a house going up: how much of it is there
 
 vec4 crisp(sampler2D tex, vec2 uv) {
@@ -27,8 +28,8 @@ const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1
 void fragment() {
 	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	ALBEDO = c.rgb * COLOR.r;
-	EMISSION = c.rgb * (UV2.y * shine + zone_light(flat_px(w)) * COLOR.r);
+	ALBEDO = c.rgb * COLOR.r * tint;
+	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_light(flat_px(w)) * COLOR.r);
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
