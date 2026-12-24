@@ -257,7 +257,7 @@ func _check_refusals() -> void:
 	for r: Crafting.Recipe in Crafting.recipes():
 		if not r.classes.is_empty():
 			check(NamesKo.knows_refusal(r.class_refusal()), "'%s' names its class" % r.class_refusal())
-	check_eq(NamesKo.refusal("paladin/cleric only"), "팔라딘 · 성직자만 할 수 있습니다", "two classes")
+	check_eq(NamesKo.refusal("paladin/cleric only"), "팔라딘 · 인도자만 할 수 있습니다", "two classes")
 	check_eq(NamesKo.refusal("something new"), NamesKo.REFUSED_ANY, "an unknown reason still says something, never the log's words")
 	check(not NamesKo.knows_refusal("nobody only"), "an unknown class is no class")
 	check(not NamesKo.refusal(WorldItems.WHY_NOT_PORTAL, "travel").contains("혼자"), "2-4b: a session opens the second dungeon too: no way there is never 'solo only'")

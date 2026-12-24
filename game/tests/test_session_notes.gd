@@ -159,7 +159,7 @@ func _check_room(main: Main, p: Player) -> void:
 	main._on_room_changed(false, "", "cleric")
 	check_eq(main.hud._note_texts, PackedStringArray([NamesKo.room_left("", "cleric"), NamesKo.room_joined("bob", "archer")]),
 		"in, then out (the newest on top)")
-	check_eq(NamesKo.room_left("", "cleric"), "성직자 님이 나갔습니다", "no name: the class says who")
+	check_eq(NamesKo.room_left("", "cleric"), "인도자 님이 나갔습니다", "no name: the class says who")
 	var me: NetMember = NetMember.new()
 	me.slot = 0
 	me.player = p

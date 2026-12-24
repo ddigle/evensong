@@ -53,7 +53,7 @@ func _session_room() -> void:
 	var m: Callable = func(name: String) -> String: return dir.path_join(name + ".marker")
 	var address: String = "127.0.0.1:%d" % port
 	var host_steps: PackedStringArray = ["screen:MAIN", "port:%d" % port, "click:시작하기"]
-	host_steps.append_array(_new_character("hosta", "성직자"))
+	host_steps.append_array(_new_character("hosta", "인도자"))
 	host_steps.append_array(["screen:MODE", "click:방 열기", "screen:WORLDS", "click:새 월드", "screen:NEW_WORLD", "frames:2", "type:roomw",
 		"click:다음", "screen:ROOM", "see:포트 %d" % port, "unseen:둘째 던전", "click:방 열기", "play", "players:1", "mark:" + str(m.call("open")),
 		"wait:" + str(m.call("again")), "players:2", "key:Escape", "see:친구에게 알려 줄 주소", "see:포트 %d" % port, "click:저장하고 방 닫기",
@@ -66,9 +66,9 @@ func _session_room() -> void:
 		_check_drive("room", host)
 		return
 	var guest_steps: PackedStringArray = ["screen:MAIN", "click:시작하기"]
-	guest_steps.append_array(_new_character("twin", "성직자"))
+	guest_steps.append_array(_new_character("twin", "인도자"))
 	guest_steps.append_array(["screen:MODE", "click:들어가기", "screen:JOIN", "frames:2", "type: %s " % address, "key:Enter",
-		"see:이미 방에 있는 직업입니다: 성직자", "screen:JOIN", "field:" + address, "click:다른 캐릭터"])
+		"see:이미 방에 있는 직업입니다: 인도자", "screen:JOIN", "field:" + address, "click:다른 캐릭터"])
 	guest_steps.append_array(_new_character("guest", "아처"))
 	guest_steps.append_array(["screen:JOIN", "field:" + address, "click:들어가기", "play", "players:2", "key:Escape", "unseen:친구에게 알려 줄 주소",
 		"click:저장하고 방 나가기", "screen:MAIN", "click:시작하기", "unseen:twin", "click:guest", "click:들어가기", "screen:JOIN", "field:" + address,

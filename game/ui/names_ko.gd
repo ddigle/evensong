@@ -266,7 +266,7 @@ static func benefit(id: StringName) -> String:
 
 ## 2-2: the classes' names. 2-3: the docs' words (game-concept §2, gameplay-design §2.2); until now 성기사 and 궁수, which no doc says.
 const CLASSES: Dictionary[String, String] = {
-	"paladin": "팔라딘", "miner": "광부", "archer": "아처", "cleric": "성직자", "herbalist": "약초사",
+	"paladin": "팔라딘", "miner": "광부", "archer": "아처", "cleric": "인도자", "herbalist": "약초사",
 }
 
 
@@ -667,7 +667,7 @@ const SAINT_WARDED_HOW: String = "끌어내거나 성수로 웅덩이를 지우�
 ## The group prayer (● R45): its gather to everyone on the surface (the cleric's own words: its F would stop it), the turn under the
 ## prompt (yours, another's), and how it ended (a participant's, another's), stopped, or no one joined (the cleric meditates). Its
 ## notes stay right of the HUD's lamps grid (tests/test_text.gd).
-const PRAYER_OPENS: String = "성직자가 기도를 엽니다 · 원 안에서 {f} ({gather})"
+const PRAYER_OPENS: String = "인도자가 기도를 엽니다 · 원 안에서 {f} ({gather})"
 const PRAYER_OPENED: String = "기도를 열었습니다 · 동료를 기다립니다 ({gather})"
 const PRAYER_ANSWER: String = "{keys} 답하세요"
 const PRAYER_TURN_OF: String = "{who} 차례"
@@ -676,7 +676,7 @@ const PRAYER_DONE_NO_FAITH: String = "등잔 {lit}/{n} · 신앙이 모자라 �
 const PRAYER_DONE_OTHERS: String = "기도가 끝났습니다 · 등잔 {lit}/{n}"
 const PRAYER_STOPPED: String = "기도가 멈췄습니다"
 const PRAYER_NOBODY: String = "아무도 참여하지 않아 묵상합니다"
-const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 성직자가 묵상합니다"
+const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 인도자가 묵상합니다"
 const PRAYER_NOBODY_ENDED: String = "아무도 참여하지 않아 기도가 끝났습니다"  # he may not meditate now (its zeal is on him still, he walks)
 
 
