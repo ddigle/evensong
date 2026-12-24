@@ -207,7 +207,7 @@ def sigs():
     # archer: the big bow slung across the back (south / east behind the body: the ends show over one shoulder and past the other hip; north: whole).
     # Playtest of 12-24: upright beside the ear it read as a pole
     c = Image.new("RGBA", (96, 32))
-    for i, (a, b, bulge, string) in enumerate([((23, 30), (8, 12), -2, True), ((7, 30), (14, 10), 2, True),
+    for i, (a, b, bulge, string) in enumerate([((23, 30), (8, 12), -2, True), ((11, 30), (15, 10), 2, True),
                                                ((9, 30), (24, 12), 2, True)]):
         cell = Image.new("RGBA", (32, 32))
         art, x0, y0 = bow_art(a, b, bulge, string)

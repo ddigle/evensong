@@ -1,7 +1,7 @@
 """몸 인형의 조각(손으로 적은 점 격자)과 색. rig.py가 이것을 정수 px로만 옮겨 13동작을 만든다.
 
 좌표는 32 프레임(x 0..31, y 0..31, 발 y 31). 글자 = 색, "." = 빈칸.
-머리 3방향은 PixelLab 몸(fe8931d5…)의 걷기 첫 장 머리 픽셀 그대로다(북쪽 머리 옆에 떠 있던 올리브 점 하나만 뺐다).
+머리 3방향은 PixelLab 몸(fe8931d5…)의 걷기 첫 장 머리에서 왔다. 얼굴은 그대로고, 정수리와 뒤통수는 12-24에 둥글게 고쳤다.
 몸통은 같은 그림에서 팔을 떼고 빈자리를 채운 것이다(남쪽 가슴은 옷 색으로: 전에는 어깨와 아랫단만 옷 색이 바뀌었다).
 """
 
@@ -27,9 +27,11 @@ PAL = {
 HAIR = set("BCDEFGHg")
 OUTFIT = set("RY")
 
-# the head: x 10..22, y 14..21
+# the head: x 10..22, y 13..21. 12-24 (사람이 고름, 시안 A): the crown is round and the back of the head draws in to the nape (it was a box: a
+# straight top and sides); the front's and the side's crowns were rounded with it. The faces are as they were
 HEAD = {
-    "south": (10, 14, ["..AAAAAAAAA.",
+    "south": (10, 13, ["....AAAAA...",
+                       "..AACFCEAAA.",
                        ".ABCDECFCEGA",
                        ".ABCDECFCEGA",
                        "AHABBIIJHAKA",
@@ -37,28 +39,30 @@ HEAD = {
                        "ACIIIAMMJIA.",
                        ".AAIINMMIIA.",
                        "..AANOOOOA.."]),
-    "east": (10, 14, ["..AAAAAAAA..",
+    "east": (10, 13, ["....AAAA....",
+                      "..AAECFCAA..",
                       ".AgCDECFCEA.",
                       "ACgCDECFCECA",
                       "AgggCEgKFACA",
                       "ACgCICCIAIA.",
-                      "ACgCIhIIKMA.",
-                      ".ACCAIIIMMA.",
-                      "..AAFFIIIA.."]),
-    "north": (10, 14, ["..AAAAAAAA..",
+                      ".ACCIhIIKMA.",
+                      "..ACAIIIMMA.",
+                      "...AFFIIIA.."]),
+    "north": (10, 13, ["....AAAA....",
+                       "..AAgCCgAA..",
                        ".ACggCCgCCA.",
                        "ACggCgCCgCCA",
                        "ACgCggCCgCCA",
-                       "ACgCggCCgCCA",
-                       "ACCCCCCCCCCA",
+                       "ACgCgCCCgCCA",
                        ".ACCCCCCCCA.",
-                       "..AACCCCAA.."]),
+                       "..ACCCCCCA..",
+                       "...AACCAA..."]),
 }
 
 # the eyelids down (lying): the same head, only the eyes' pixels differ. The back of the head has none
 SHUT = {
-    "south": (10, 14, HEAD["south"][2][:4] + ["AKILIIIMMIA.", "ACIIAAMMAJA."] + HEAD["south"][2][6:]),
-    "east": (10, 14, HEAD["east"][2][:4] + ["ACgCICCIIIA.", "ACgCIhIAKMA."] + HEAD["east"][2][6:]),
+    "south": (10, 13, HEAD["south"][2][:5] + ["AKILIIIMMIA.", "ACIIAAMMAJA."] + HEAD["south"][2][7:]),
+    "east": (10, 13, HEAD["east"][2][:5] + ["ACgCICCIIIA.", ".ACCIhIAKMA."] + HEAD["east"][2][7:]),
 }
 
 # the torso without arms, its own outline all round: y 22..28 (28 = the hem's outline)

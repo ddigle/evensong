@@ -22,7 +22,7 @@ extends RefCounted
 ##   anchor (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
 ##
 ## 2-2b / 2-3 (● R67, ● R70, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_<anim>.png, figure
-## about 18px on rows 14..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
+## about 19px on rows 13..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
 ## 0 in the 64 cells), feet y=31 / 47, rows south / east / north (a puppet: one head and one torso per direction moved by whole pixels,
 ## src/actions.py build, fable-surface prompts.md §6). Its signature layers sig_<class>_f01.png (32 cells per direction) sit on its own anchor table (RigAnchorsFable,
 ## measured with FABLE_TORSO_BAND / FABLE_HEAD_BAND). sheet(), anchor() and signature_for() pick the set by ArtStyle.fable.
@@ -108,11 +108,11 @@ const HELD_SIGNATURE: Dictionary[int, StringName] = {Anim.PICKAXE: &"pickaxe", A
 ## 2..31 with a head about half its height (head 2..15, torso 17..25).
 const TORSO_BAND: Vector2i = Vector2i(17, 25)
 const HEAD_BAND: Vector2i = Vector2i(2, 15)
-## 2-3: the front-village body stands on rows 14..31 (head 14..21, torso and belt 22..27).
+## 2-3: the front-village body stands on rows 13..31 (head 13..21, torso and belt 22..27).
 const FABLE_TORSO_BAND: Vector2i = Vector2i(22, 27)
-const FABLE_HEAD_BAND: Vector2i = Vector2i(14, 21)
-## The front-village halo's top-left in walk frame 0 (an 8x3 ring centred on the head, bottom row 12: one row above the head top).
-const FABLE_HALO_POS: Vector2i = Vector2i(12, 10)
+const FABLE_HEAD_BAND: Vector2i = Vector2i(13, 21)
+## The front-village halo's top-left in walk frame 0 (an 8x3 ring centred on the head, bottom row 11: one row above the head top).
+const FABLE_HALO_POS: Vector2i = Vector2i(12, 9)
 const TORSO_RADIUS: int = 4
 const HEAD_RADIUS: int = 8
 const ANCHOR_TOLERANCE: int = 60
@@ -196,7 +196,7 @@ static func signature_for(class_id: String) -> Signature:
 
 
 ## 2-3: the front-village body's layers (fable-surface src/actions.py "sigs"): one 32 cell per direction (south, east, north) drawn on
-## walk frame 0, like the v03 layers; the halo is one image whose bottom row sits just above the head top (row 14 facing every way).
+## walk frame 0, like the v03 layers; the halo is one image whose bottom row sits just above the head top (row 13 facing every way).
 static func fable_signature_for(class_id: String) -> Signature:
 	if _fable_signatures.is_empty():
 		_fable_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, ArtStyle.DIR + "sig_paladin_shield_f01.png",
