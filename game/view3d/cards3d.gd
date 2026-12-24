@@ -19,6 +19,18 @@ const BIG_ROWS: int = 5
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 const PITCH: float = 0.66874  # asin(Ground3D.A)
 const PLANT_SWAY: float = 0.05
+## How a solid stands: on the ground, on the ground against a wall's face (a way out), or up on the face (a wall torch).
+enum {ON_GROUND, ON_FOOT_OF_WALL, ON_WALL}
+## Found things turn by their tile, so that no two stones lie alike: at most this much each way (radians).
+const TURN_STONE: float = PI / 2.0
+const TURN_MUSHROOM: float = 0.35
+## Solids lower than this (px) have no hole where the player stands behind them: he looks over them. PROVISIONAL (by eye).
+const LOW_PX: float = 33.0
+## Where a solid's fire burns (px toward the camera from its origin, FLAME in the models' src): the picture with the flame lies that deep, so that it
+## stays on its wick from every side.
+const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0}
+## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
+const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -44,6 +56,9 @@ class Card:
 	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
 	var body: MeshInstance3D
 	var of: Sprite2D
+	var hides: Array = []  # names of the children the solid has in it
+	var alone: bool = false  # the solid is all there is to see: no picture needed
+	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
 
@@ -71,7 +86,8 @@ var _free_big: Array[int] = []
 var _turn: int = 0
 var _sheet_mat: ShaderMaterial
 var _mats: Dictionary[String, ShaderMaterial] = {}
-## Picture -> [the solid that stands for it (Solids3D, dungeon.*), the picture's px its origin is, whether it hangs on a wall's face].
+## Picture -> [the solid that stands for it (Solids3D), the picture's px its origin is, how it stands (ON_*), the solid's file, the names of
+## the node's other children that are in the solid too].
 static var _bodies: Dictionary[Texture2D, Array] = {}
 static var _unit_mesh: ArrayMesh
 static var _mark: ShaderMaterial
@@ -102,7 +118,7 @@ func setup(entities: Node2D, p_ground: Ground3D, p_solids: Solids3D) -> void:
 	ground = p_ground
 	solids = p_solids
 	_entities = entities
-	_sheet_mat = _material(sheet.get_texture(), 0.0)
+	_sheet_mat = material(sheet.get_texture(), 0.0)
 	for n: Node in entities.get_children():
 		_came(n)
 	entities.child_entered_tree.connect(_came)
@@ -226,7 +242,6 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
-	c.push = 0.3 if n.name.begins_with("WallTorch") else 0.0
 	_give_body(c)
 	_alive.append(c)
 
@@ -234,38 +249,81 @@ func _dress(n: Node2D) -> void:
 static func bodies() -> Dictionary[Texture2D, Array]:
 	if _bodies.is_empty():
 		for k: int in 4:
-			_bodies[LeaderArt.pillar(k)] = [StringName("pillar_leader_%d" % k), Vector2(16, 62), false]
-			_bodies[SaintArt.pillar(k)] = [StringName("pillar_saint_%d" % k), Vector2(16, 62), false]
-		_bodies[FixtureView.FABLE_SHRINE] = [&"shrine", Vector2(24, 47), false]
-		_bodies[FixtureView.FABLE_SHRINE_BROKEN] = [&"shrine_broken", Vector2(24, 47), false]
-		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]] = [&"exit_1", Vector2(24, 38), true]
-		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]] = [&"exit_2", Vector2(24, 38), true]
+			_bodies[LeaderArt.pillar(k)] = [StringName("pillar_leader_%d" % k), Vector2(16, 62), ON_GROUND, "dungeon", [&"Glints"]]
+			_bodies[SaintArt.pillar(k)] = [StringName("pillar_saint_%d" % k), Vector2(16, 62), ON_GROUND, "dungeon", [&"Glints"]]
+		_bodies[FixtureView.FABLE_SHRINE] = [&"shrine", Vector2(24, 47), ON_GROUND, "dungeon", []]
+		_bodies[FixtureView.FABLE_SHRINE_BROKEN] = [&"shrine_broken", Vector2(24, 47), ON_GROUND, "dungeon", []]
+		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]] = [&"exit_1", Vector2(24, 38), ON_FOOT_OF_WALL, "dungeon", []]
+		_bodies[FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]] = [&"exit_2", Vector2(24, 38), ON_FOOT_OF_WALL, "dungeon", []]
+		var f: Dictionary[int, Texture2D] = FixtureView.FABLE_FURNITURE
+		_prop(f[WorldData.PLACEABLE_ALCHEMY], &"alchemy_table")
+		_prop(f[WorldData.PLACEABLE_WORKBENCH], &"workbench")
+		_prop(f[WorldData.PLACEABLE_ANVIL], &"anvil")
+		_prop(f[WorldData.PLACEABLE_RELIC], &"relic_bench")
+		_prop(f[WorldData.PLACEABLE_CHEST], &"storage_chest")
+		_prop(FixtureView.FABLE_CHEST_OPEN, &"storage_chest_open")
+		_prop(f[WorldData.PLACEABLE_CIRCLE], &"magic_circle")
+		_prop(FixtureView.FABLE_SACK, &"sack")
+		_prop(FixtureView.FABLE_POST, &"lantern_post", [&"Glow"])
+		_prop(FixtureView.FABLE_FLOOR_TORCH, &"floor_torch")
+		_prop(FixtureView.FABLE_WALL_TORCH, &"wall_torch", [], ON_WALL)
+		_prop(FixtureView.FABLE_ENTRANCE, &"entrance")
+		_prop(FixtureView.FABLE_ENTRANCE2_SEALED, &"entrance2_sealed", [&"Seal"])
+		_prop(FixtureView.FABLE_ENTRANCE2_OPEN, &"entrance2_open")
+		_prop(FixtureView.cleansed(FixtureView.FABLE_ENTRANCE2_OPEN), &"entrance2_clean")
+		_prop(FixtureView.ASH_SHRINE, &"ash_shrine", [&"Glow"])
+		_prop(FixtureView.ASH_SHRINE_CRACKED, &"ash_shrine_cracked", [&"Glow"])
+		_prop(FixtureView.ASH_SHRINE_BROKEN, &"ash_shrine_broken")
+		for id: String in ItemView.FABLE_WORLD:
+			if not id.begins_with("wild_"):
+				_prop(ItemView.world_picture(StringName(id)), StringName(id))
 	return _bodies
 
 
+static func _prop(tex: Texture2D, key: StringName, hides: Array[StringName] = [], stands: int = ON_GROUND) -> void:
+	var px: Array = Solids3D.info("props")["origin"][String(key)]
+	_bodies[tex] = [key, Vector2(Village.real(px[0]), Village.real(px[1])), stands, "props", hides]
+
+
 func _give_body(c: Card) -> void:
-	if cave == null:
-		return
 	for n: Node in c.node.get_children():
 		var s: Sprite2D = n as Sprite2D
 		if s != null and s.texture != null and bodies().has(s.texture):
 			c.of = s
 			c.body = MeshInstance3D.new()
-			c.body.layers = 2  # its own fire throws no shadow of it
 			c.body.visible = false
+			var is_a: Array = bodies()[s.texture]
+			c.hides = is_a[4]
+			if is_a[3] == "dungeon":
+				c.body.layers = 2  # its own fire throws no shadow of it
+			elif cave != null and LAMPS.has(is_a[0]):
+				c.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(c.body)
-			c.push = 1.0
+			c.push = FIRE_AT[is_a[0]] * Ground3D.PX / cos(PITCH) if FIRE_AT.has(is_a[0]) else 1.0
 			c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_body_parts(c, Flat3D.NOWHERE)
 			return
 
 
-## Who shows what the body stands for: the picture, and the lines that made a pillar's cracks readable in the flat dark.
+## Who shows what the body stands for: the picture, and what else of the node is in the solid (a pillar's lines, a lamp's glass).
 func _body_parts(c: Card, layer: int) -> void:
-	for path: NodePath in [c.node.get_path_to(c.of) if is_instance_valid(c.of) else ^"Sprite", ^"Glints"] as Array[NodePath]:
-		var part: CanvasItem = c.node.get_node_or_null(path) as CanvasItem
+	if is_instance_valid(c.of):
+		c.of.visibility_layer = layer
+	for n: StringName in c.hides:
+		var part: CanvasItem = c.node.get_node_or_null(NodePath(n)) as CanvasItem
 		if part != null:
 			part.visibility_layer = layer
+
+
+## Whether the node has nothing for the picture beside its solid.
+func _alone(c: Card) -> bool:
+	if c.alone_of != c.node.get_child_count():
+		c.alone_of = c.node.get_child_count()
+		c.alone = true
+		for n: Node in c.node.get_children():
+			if n != c.of and n is CanvasItem and not c.hides.has(n.name):
+				c.alone = false
+	return c.alone
 
 
 func _show_body(c: Card) -> void:
@@ -274,12 +332,26 @@ func _show_body(c: Card) -> void:
 		var is_a: Array = bodies()[c.tex]
 		var key: StringName = is_a[0]
 		var px: Vector2 = is_a[1]
-		var hangs: bool = is_a[2]
-		c.body.mesh = Solids3D.mesh(key, "dungeon")
-		var at: Vector2 = c.node.position + c.of.position + px
-		c.body.position = cave.surface(at - Vector2(0, 8))[0] * Vector3(1, 0, 1) if hangs else ground.at(at)
-	var m: Color = c.of.modulate
+		var file: String = is_a[3]
+		c.body.mesh = Solids3D.mesh(key, file)
+		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
+		var how: int = is_a[2]
+		c.body.position = _stand(c.node.position + c.of.position + c.of.offset + px, how)
+	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
 	c.body.set_instance_shader_parameter(&"tint", Vector3(m.r, m.g, m.b))
+
+
+## Whether solid `m` is high enough to hide who stands behind it.
+func _veils(m: Mesh) -> float:
+	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / cos(PITCH) else 1.0
+
+
+func _stand(at: Vector2, how: int) -> Vector3:
+	if how == ON_FOOT_OF_WALL and cave != null:
+		return cave.surface(at - Vector2(0, 8))[0] * Vector3(1, 0, 1)
+	if how == ON_WALL and cave != null:
+		return cave.surface(at)[0]
+	return ground.at(at)
 
 
 func _take_lights(c: Card) -> void:
@@ -314,7 +386,8 @@ static func unit() -> ArrayMesh:
 	return _unit_mesh
 
 
-func _material(tex: Texture2D, sway: float) -> ShaderMaterial:
+## The card material of picture `tex`; `sway`: how far the wind bends it.
+func material(tex: Texture2D, sway: float) -> ShaderMaterial:
 	var key: String = "%d/%.2f" % [tex.get_instance_id(), sway]
 	if not _mats.has(key):
 		var m: ShaderMaterial = ShaderMaterial.new()
@@ -346,16 +419,37 @@ func _show_plain(c: Card) -> void:
 	c.mesh.visible = on
 	if not on:
 		return
+	if bodies().has(s.texture):
+		_show_found(c, s)
+		return
 	if c.tex != s.texture:
 		c.tex = s.texture
 		var plant: bool = s.name.begins_with("VillagePlant") or s.name.begins_with("@Sprite2D@") and s.material != null
-		c.mesh.material_override = _material(s.texture, PLANT_SWAY if plant else 0.0)
+		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
+		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)
 		src = Rect2(Vector2(s.frame_coords) * one, one)
 	_lay(c, s.position, s.get_rect(), src, s.flip_h)
+
+
+## A stone or a mushroom to be picked up: a solid by itself, no picture.
+func _show_found(c: Card, s: Sprite2D) -> void:
+	if c.tex != s.texture:
+		c.tex = s.texture
+		var is_a: Array = bodies()[c.tex]
+		var key: StringName = is_a[0]
+		var px: Vector2 = is_a[1]
+		var file: String = is_a[3]
+		var tile: Vector2i = Vector2i((s.position / Config.TILE).floor())
+		c.mesh.mesh = Solids3D.mesh(key, file)
+		c.mesh.set_instance_shader_parameter(&"veils", _veils(c.mesh.mesh))
+		c.mesh.rotation.y = (WangTable.hash01(tile.x + 401, tile.y + 811) * 2.0 - 1.0) * (TURN_STONE if String(key).begins_with("stone") else TURN_MUSHROOM)
+		var middle: Vector3 = c.mesh.mesh.get_aabb().get_center() * Vector3(1, 0, 1)  # it turns where it lies
+		c.mesh.position = _stand(s.position + s.offset + px, ON_GROUND) + middle - c.mesh.basis * middle
+	c.mesh.set_instance_shader_parameter(&"tint", Vector3(s.modulate.r, s.modulate.g, s.modulate.b))
 
 
 ## Every frame, once everyone has moved: `center` is the middle of the view (world px).
@@ -380,6 +474,10 @@ func follow(center: Vector2) -> void:
 		if c.body != null:
 			c.body.visible = true
 			_show_body(c)
+			if _alone(c):
+				c.mesh.visible = false
+				_far(c, true)
+				continue
 		if c.cell < 0 and not _near(c):
 			continue
 		var size: Vector2i = BIG if c.big else SMALL

@@ -49,6 +49,10 @@ const CAVE_GRAVE_KEPT: float = 0.8
 
 var data: WorldData
 var sprites: Dictionary[Vector2i, Sprite2D] = {}
+## Goes up when a surface tile is looked at again (an edit there); by square of SQUARE tiles, the revision of its last one (Decor3D redraws only those).
+const SQUARE: int = 16
+var revision: int = 0
+var changed: Dictionary[Vector2i, int] = {}
 
 static var _textures: Array[Texture2D] = []
 static var _cave_textures: Array[AtlasTexture] = []
@@ -68,6 +72,7 @@ func setup(p_data: WorldData) -> void:
 	for s: Sprite2D in sprites.values():
 		s.free()
 	sprites.clear()
+	changed.clear()
 	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
 		return
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
@@ -115,6 +120,8 @@ func update_cell(c: Vector2i) -> void:
 		return
 	if data.map_id != Config.MAP_SURFACE:
 		return
+	_mark(c)
+	_mark(c + Vector2i(0, 1))  # a built wall's face covers it
 	var want: int = pick(data, c)
 	var s: Sprite2D = sprites.get(c, null)
 	if want < 0:
@@ -135,6 +142,12 @@ func update_cell(c: Vector2i) -> void:
 	var size: Vector2i = Vector2i(tex.get_size())
 	s.position = Vector2(c.x * Config.TILE + Config.TILE / 2 + ox - size.x / 2,
 		(c.y + 1) * Config.TILE - FOOT_LIFT + oy - size.y)
+
+
+## Tile `c` may look different now.
+func _mark(c: Vector2i) -> void:
+	revision += 1
+	changed[c / SQUARE] = revision
 
 
 ## A floor edit at vertex `v` changes whether v and its 8 neighbours are free grass.

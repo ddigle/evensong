@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
-## R96, R98: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
+## R96, R98, R99: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
 ## the tiles it blocks, the mouse finds the ground under it, a dungeon's rock stands where it blocks and goes when it is
-## mined, and switched off nothing of it is left in the flat game.
+## mined, what is placed or found is a solid that follows its state, and switched off nothing of it is left in the flat game.
 ## Headless draws nothing: how it looks is for a window.
 
 
@@ -52,9 +52,111 @@ func _check_meshes() -> void:
 	check(without.is_empty(), "%d solids have meshes (without: %s)" % [keys.size(), ", ".join(without)])
 
 
-func _items_of(n: Node, out: Dictionary[CanvasItem, int]) -> void:
+	without.clear()
+	for v: Array in Cards3D.bodies().values():
+		var key: StringName = v[0]
+		var file: String = v[3]
+		if Solids3D.mesh(key, file) == null:
+			without.append(key)
+	check(without.is_empty(), "and so have what is placed, found or stands in a dungeon (without: %s)" % ", ".join(without))
+	var flat: PackedStringArray = []
+	for p: int in FixtureView.FABLE_FURNITURE:
+		if not Cards3D.bodies().has(FixtureView.furniture_texture(p)):
+			flat.append(str(p))
+	check(flat.is_empty(), "every station, chest and circle is a solid (not: %s)" % ", ".join(flat))
+
+
+func _card_of(view: View3D, n: Node) -> Cards3D.Card:
+	return view.cards._of.get(n, null)
+
+
+## What a player places, what lies about to be picked up, the flowers.
+func _check_props(main: Main, view: View3D) -> void:
+	var world: GameWorld = main.world
+	var d: WorldData = world.data
+	var at: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(-6, 4)
+	var had: PackedInt32Array = []
+	var cells: Array[Vector2i] = [at, at + Vector2i(1, 0), at + Vector2i(2, 0), at + Vector2i(4, 0)]
+	for c: Vector2i in cells:
+		had.append(d.get_value(WorldData.Layer.PLACEABLE, c))
+	var chest: Rect2i = Rect2i(at, Config.CHEST_FOOTPRINT)
+	d.put_placeable(chest, WorldData.PLACEABLE_CHEST)
+	d.put_placeable(Rect2i(cells[3], Vector2i.ONE), WorldData.PLACEABLE_LANTERN)
+	world.fixtures._add_tables()
+	world.fixtures.update_cell(cells[3])
+	await await_frames(2)
+	var c: Cards3D.Card = _card_of(view, world.fixtures.nodes[at])
+	if check(c != null and c.body != null, "a chest put down is a solid"):
+		check(c.body.visible and c.body.mesh == Solids3D.mesh(&"storage_chest", "props") and c.cell < 0 and not c.mesh.visible, "and nothing but the solid")
+	world.fixtures.show_chest_open(chest)
+	await await_frames(2)
+	c = _card_of(view, world.fixtures.nodes[at])
+	check(c != null and c.body != null and c.body.mesh == Solids3D.mesh(&"storage_chest_open", "props"), "opened, its lid is up")
+	c = _card_of(view, world.fixtures.nodes[cells[3]])
+	if check(c != null and c.body != null, "a lantern post is a solid"):
+		check((c.node.get_node(^"Glow") as CanvasItem).visibility_layer == Flat3D.NOWHERE, "whose glass shines by itself")
+		c.node.modulate = Color(1.0, 0.55, 0.45)
+		await await_frames(1)
+		var tint: Vector3 = c.body.get_instance_shader_parameter(&"tint")
+		check(tint.is_equal_approx(Vector3(1.0, 0.55, 0.45)), "a flash on the whole thing is on its solid (%s)" % tint)
+	world.fixtures.show_chest_open(Rect2i())
+	for i: int in cells.size():
+		d.set_value(WorldData.Layer.PLACEABLE, cells[i], had[i])
+	world.fixtures._add_tables()
+	world.fixtures.update_cell(cells[3])
+	await await_frames(2)
+	var solid: int = 0
+	var wrong: PackedStringArray = []
+	var turns: Dictionary[float, bool] = {}
+	for tile: Vector2i in world.items.plants:
+		c = _card_of(view, world.items.plants[tile])
+		var id: String = WorldItems.gatherable_at(d, tile)
+		if c == null or (c.mesh.mesh == Cards3D.unit()) != id.begins_with("wild_"):
+			wrong.append(id)
+		elif not id.begins_with("wild_"):
+			solid += 1
+			turns[c.mesh.rotation.y] = true
+	check(wrong.is_empty() and solid > 20, "%d stones and mushrooms are solids, the herbs are not (%s)" % [solid, ", ".join(wrong)])
+	check(turns.size() > solid / 2, "and lie each their own way (%d)" % turns.size())
+	var stand: int = 0
+	var lies: Texture2D = DecorView.textures()[Decor3D.LIES[0]]
+	for s: Sprite2D in world.decor.sprites.values():
+		if (s.visibility_layer == Flat3D.NOWHERE) == (s.texture == lies):
+			wrong.append(s.name)
+		stand += int(s.texture != lies)
+	check(wrong.is_empty() and stand > 100 and _flowers(view) == stand, "%d flowers and tufts stand, the leaves lie (%d)" % [stand, _flowers(view)])
+	var one: Vector2i = Walls.NO_CELL
+	for tile: Vector2i in world.decor.sprites:
+		if world.decor.sprites[tile].texture != lies:
+			one = tile
+	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_STONE
+	world.decor.update_cell(one + Vector2i(0, -1))
+	await await_frames(1)
+	check(world.decor.sprites.has(one) and _flowers(view) < stand, "nor the one a wall's face covers")
+	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_NONE
+	world.decor.update_cell(one + Vector2i(0, -1))
+	await await_frames(1)
+	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_TORCH)
+	world.decor.update_cell(one)
+	await await_frames(1)
+	check_eq(_flowers(view), stand - 1, "a tile built on has none")
+	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_NONE)
+	world.decor.update_cell(one)
+	await await_frames(1)
+
+
+func _flowers(view: View3D) -> int:
+	var n: int = 0
+	for m: MultiMeshInstance3D in view.decor.get_children():
+		if not m.is_queued_for_deletion():
+			n += m.multimesh.instance_count
+	return n
+
+
+## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
+func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 	if n is CanvasItem:
-		out[n as CanvasItem] = (n as CanvasItem).visibility_layer
+		out[n.get_instance_id()] = (n as CanvasItem).visibility_layer
 	for c: Node in n.get_children():
 		_items_of(c, out)
 
@@ -69,7 +171,7 @@ func _check_game() -> void:
 	var win: Window = main.get_window()
 	var scale_was: Window.ContentScaleMode = win.content_scale_mode
 	var mask_was: int = main.get_viewport().canvas_cull_mask
-	var layers_was: Dictionary[CanvasItem, int] = {}
+	var layers_was: Dictionary[int, int] = {}
 	_items_of(main, layers_was)
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
@@ -97,6 +199,7 @@ func _check_game() -> void:
 	world.builds.update_cell(c)
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	await _check_props(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()
@@ -144,10 +247,15 @@ func _check_game() -> void:
 	await await_frames(3)
 	check(View3D.live == null and view.get_child_count() == 0, "off: nothing of it is left (%d)" % view.get_child_count())
 	var changed: PackedStringArray = []
-	for i: CanvasItem in layers_was:
-		if is_instance_valid(i) and i.visibility_layer != layers_was[i]:
+	for id: int in layers_was:
+		var i: CanvasItem = instance_from_id(id) as CanvasItem
+		if i != null and i.visibility_layer != layers_was[id]:
 			changed.append(i.name)
 	check(changed.is_empty(), "every layer is as it was (%s)" % ", ".join(changed))
+	for i: Node in world.entities.get_children() + Array(world.decor.get_children()):  # what came meanwhile too
+		if (i as CanvasItem).visibility_layer != 1 or (i.has_node(^"Sprite") and (i.get_node(^"Sprite") as CanvasItem).visibility_layer != 1):
+			changed.append(i.name)
+	check(changed.is_empty(), "and of what came meanwhile (%s)" % ", ".join(changed))
 	var dark: PackedStringArray = []
 	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
 		if not (l as PointLight2D).visible:
@@ -170,10 +278,8 @@ func _check_game() -> void:
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check(main.travel(map), "down to dungeon %d" % map)
-	var layers_was: Dictionary[CanvasItem, int] = {}
+	var layers_was: Dictionary[int, int] = {}
 	_items_of(main.current_world(), layers_was)
-	var items: Array = layers_was.keys()  # plain, as some go meanwhile
-	layers_was.clear()
 	await await_frames(3)
 	if not check(View3D.live == view and view.world == main.current_world() and view.cave != null, "dungeon %d stands in 3D" % map):
 		return
@@ -245,12 +351,9 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	# what stands there as a solid
 	var bodies: PackedStringArray = []
 	for c: Cards3D.Card in view.cards._alive:
-		if c.body != null:
+		if c.body != null and Cards3D.bodies()[c.of.texture][3] == "dungeon":
 			bodies.append(c.node.name)
 	check(bodies.size() == (6 if map == Config.MAP_DUNGEON else 5), "the pillars, the shrine and the way out have bodies (%s)" % ", ".join(bodies))
-	for v: Array in Cards3D.bodies().values():
-		var key: StringName = v[0]
-		check(Solids3D.mesh(key, "dungeon") != null, "%s has a mesh" % key)
 	# its state changes: so does the body
 	for c: Cards3D.Card in view.cards._alive:
 		if c.body != null and c.node.name.begins_with("Pillar_"):
@@ -265,11 +368,10 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	View3D.wanted = false
 	await await_frames(2)
 	var changed: PackedStringArray = []
-	for v: Variant in items:
-		if is_instance_valid(v):
-			var item: CanvasItem = v
-			if item.visibility_layer != 1:
-				changed.append(item.name)
+	for id: int in layers_was:
+		var item: CanvasItem = instance_from_id(id) as CanvasItem
+		if item != null and item.visibility_layer != 1:
+			changed.append(item.name)
 	for l: Node in world.entities.find_children("*", "PointLight2D", true, false):
 		if not (l as PointLight2D).visible or (l as PointLight2D).range_item_cull_mask == 0:
 			changed.append(l.get_parent().name)

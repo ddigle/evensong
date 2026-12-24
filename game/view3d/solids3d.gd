@@ -3,7 +3,7 @@ extends Node3D
 ## R96 (view only): the solid models as meshes. It mirrors SolidStage's list (the houses, trees, the altar and its fires: whatever is `make`d or
 ## `dress`ed there), so a plot going up, a tree coming down or the altar carried off show here by themselves. The meshes are baked by
 ## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has (solids.*), and by hd2d-dungeon/src/bake.py (dungeon.*: the
-## bodies Cards3D gives a dungeon's pillars, shrine and way out).
+## bodies Cards3D gives a dungeon's pillars, shrine and way out) and hd2d-props/src/bake.py (props.*: the bodies of what is placed or found).
 
 const DIR: String = "res://art/hd2d/"
 ## Lying on the water or over it: they keep to height 0, not to the ground under them.
@@ -14,7 +14,7 @@ const SAIL_SPEED: float = 0.5
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
 
-static var _meshes: Dictionary[StringName, ArrayMesh] = {}
+static var _meshes: Dictionary[String, ArrayMesh] = {}  # by file and key
 static var _info: Dictionary[String, Dictionary] = {}  # by file
 static var _bin: Dictionary[String, PackedByteArray] = {}
 static var _mat: Dictionary[String, ShaderMaterial] = {}
@@ -50,11 +50,12 @@ static func material(file: String = "solids") -> ShaderMaterial:
 
 ## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
 static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
-	if not _meshes.has(key):
+	var id: String = file + "/" + key
+	if not _meshes.has(id):
 		var all: Dictionary = info(file)["meshes"]
 		var e: Dictionary = all.get(String(key), {})
-		_meshes[key] = _read(e, file) if not e.is_empty() else null
-	return _meshes[key]
+		_meshes[id] = _read(e, file) if not e.is_empty() else null
+	return _meshes[id]
 
 
 static func _read(e: Dictionary, file: String) -> ArrayMesh:
