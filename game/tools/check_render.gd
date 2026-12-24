@@ -1312,17 +1312,18 @@ static func compose(class_id: String, dir: int, anim: int, frame: int) -> Image:
 	var canvas: Image = Image.create_empty(COMPOSE_SIZE.x, COMPOSE_SIZE.y, false, Image.FORMAT_RGBA8)
 	var feet: Vector2i = COMPOSE_FEET
 	var row: int = RigData.sheet_row(dir)
+	var drawn: int = RigData.drawn_frame(anim, frame)
 	var sig: RigData.Signature = RigData.signature_for(class_id)
 	var frame_origin: Vector2i = feet - RigData.FRAME_ORIGIN
 	for slot: StringName in RigData.draw_order(row):
 		if slot == RigData.SLOT_BODY:
 			var sheet: Image = LightGen.to_rgba8(RigData.sheet(anim).get_image())
-			var r: Rect2i = RigData.body_rect(row, frame, anim)
+			var r: Rect2i = RigData.body_rect(row, drawn, anim)
 			canvas.blit_rect_mask(sheet, sheet, r, frame_origin - RigData.body_offset(anim))
 		elif slot == sig.slot and not RigData.hides_signature(sig, anim):
 			var layer: Image = LightGen.to_rgba8(sig.texture.get_image())
 			var r: Rect2i = sig.source_rect(row)
-			canvas.blit_rect_mask(layer, layer, r, frame_origin + RigData.layer_frame_pos(sig, anim, row, frame))
+			canvas.blit_rect_mask(layer, layer, r, frame_origin + RigData.layer_frame_pos(sig, anim, row, drawn))
 	if RigData.is_mirrored(dir):
 		canvas.flip_x()  # centred on the feet: local x -> -x
 	return canvas

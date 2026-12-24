@@ -7,7 +7,7 @@
 # ///
 """Per frame: the figure's box, area, colours, loose islands, baked light, and how much of the head and the torso are the rest picture's own pixels.
 
-head / torso: the share of the rest picture's pixels (walk column 0: the head's rows 14..21, the torso's core rows 22..27 x 12..19, no arms)
+head / torso: the share of the rest picture's pixels (walk column 0: the head's rows 13..21, the torso's core rows 22..27 x 12..19, no arms)
 found unchanged (exact colour) at the best whole-pixel offset. It cannot tell a pixel that was redrawn from one that an arm or a tool covers, so a
 swing whose arms cross the chest scores low even when nothing was redrawn. redrawn (only for the game's own sheets, which the puppet drew): the
 head's and the torso's pixels that differ from the rest picture at the pose's offset and lie outside the arms, the tool and their outline (their
@@ -28,7 +28,7 @@ ANIMS = {"walk": (6, 32, 0), "idle": (4, 32, 0), "pickaxe": (6, 64, 1), "hoe": (
          "watering": (8, 64, 1), "sword": (8, 64, 1), "bow": (8, 64, 1), "magic": (6, 64, 1), "throw": (7, 32, 0), "hurt": (6, 32, 0),
          "death": (7, 64, 0)}  # frames played, cell, first column (game/actors/rig_data.gd)
 FACES = ["south", "east", "north"]
-HEAD, TORSO, CORE = (14, 21), (22, 27), (12, 19)
+HEAD, TORSO, CORE = (13, 21), (22, 27), (12, 19)
 
 
 def frame(folder, anim, row, col):
@@ -135,7 +135,7 @@ def redrawn(folder):
     return out
 
 
-HIT = {"pickaxe": 3, "hoe": 3, "sickle": 3, "axe": 3, "sword": 4}
+HIT = {"pickaxe": 3, "hoe": 3, "sickle": 3, "axe": 3, "sword": 2}
 MARKS = {"paladin_shield": FACES, "herbalist_pouch": FACES, "miner_pickaxe": ["north"], "archer_bow": ["north"]}  # the faces where it is over the body
 HELD = {("pickaxe", "miner_pickaxe"), ("bow", "archer_bow")}  # in the hand, not drawn as a mark (rig_data.gd HELD_SIGNATURE)
 

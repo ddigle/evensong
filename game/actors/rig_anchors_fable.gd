@@ -9,9 +9,9 @@ extends RefCounted
 
 const TORSO: Array[Array] = [
 	[
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 1)],
@@ -39,9 +39,9 @@ const TORSO: Array[Array] = [
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
 	],
 	[
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(0, 0)],
+		[Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(1, 1), Vector2i(1, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(0, 0)],
+		[Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(0, 0)],
+		[Vector2i(1, 0), Vector2i(1, 0), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(0, 0), Vector2i(0, 0)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
@@ -56,7 +56,7 @@ const TORSO: Array[Array] = [
 	[
 		[Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 1), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0)],
 		[Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 0), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
+		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 1), Vector2i(0, 1), Vector2i(0, 0)],
@@ -76,9 +76,9 @@ const TORSO: Array[Array] = [
 ]
 const HEAD: Array[Array] = [
 	[
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 1)],
@@ -106,9 +106,9 @@ const HEAD: Array[Array] = [
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
 	],
 	[
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(1, 1), Vector2i(1, 0), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(1, 1), Vector2i(1, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(-1, -1), Vector2i(-1, 0), Vector2i(0, 0)],
+		[Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(1, 1), Vector2i(1, 1), Vector2i(1, 1), Vector2i(1, 1), Vector2i(0, 0), Vector2i(0, 0)],
+		[Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(2, 0), Vector2i(2, 1), Vector2i(2, 1), Vector2i(2, 1), Vector2i(0, 0), Vector2i(0, 0)],
+		[Vector2i(1, 0), Vector2i(1, 0), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(-1, -1), Vector2i(0, 0), Vector2i(0, 0)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0)],
@@ -131,9 +131,9 @@ const HEAD: Array[Array] = [
 		[Vector2i(0, 1), Vector2i(0, 2), Vector2i(0, 1), Vector2i(0, 1), Vector2i(0, 1), Vector2i(0, 0)],
 	],
 	[
-		[Vector2i(0, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(3, 8), Vector2i(4, 8), Vector2i(4, 8), Vector2i(4, 8)],
-		[Vector2i(1, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(0, 5), Vector2i(4, 7), Vector2i(4, 7), Vector2i(4, 7)],
-		[Vector2i(0, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(3, 3), Vector2i(3, 6), Vector2i(3, 6), Vector2i(3, 6)],
+		[Vector2i(0, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(5, 4), Vector2i(5, 7), Vector2i(5, 7), Vector2i(5, 7)],
+		[Vector2i(1, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(5, 6), Vector2i(5, 7), Vector2i(5, 7), Vector2i(5, 7)],
+		[Vector2i(0, 1), Vector2i(0, 3), Vector2i(2, 5), Vector2i(5, 4), Vector2i(5, 7), Vector2i(5, 7), Vector2i(5, 7)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(-1, 0), Vector2i(-1, 0), Vector2i(0, 2), Vector2i(0, 1), Vector2i(0, 0)],

@@ -581,7 +581,7 @@ func _check_pillar_blows() -> void:
 	_tick(r, 4)
 	var centre: Vector2 = f.pillars[i].centre()
 	pal.action = swing_at(centre)
-	_tick(r, PlayerSim.action_ticks(RigData.Anim.SWORD) + 2)
+	_tick(r, Combat.impact_tick(&"sword") + 4)  # while the refused mark still shows
 	pal.action = null
 	_tick(r, 2)
 	check(f.pillars[i].hits == 0 and f.stat("pillar_refused") >= 1, "a client paladin's sword on a pillar: refused on the host (hits %d)" % f.pillars[i].hits)

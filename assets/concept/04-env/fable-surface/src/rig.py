@@ -128,17 +128,18 @@ def seg(p, a, b):
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy), t
 
 
-def bow(grip, angle, draw, arrow, sq=1.0, fu=1.0):
-    """A bow held at `grip`, the arrow flying along `angle`; draw 0..1 pulls the string back; sq, fu < 1: foreshortened across / along the shot.
+def bow(grip, angle, draw, arrow, sq=1.0, fu=1.0, cant=0):
+    """A bow held at `grip`, the arrow flying along `angle`; draw 0..1 pulls the string back; sq, fu < 1: foreshortened across / along the shot;
+    cant: the limbs tipped that many degrees while the arrow keeps its line.
     Returns (bow layer, the string hand's place, the string's pixels)."""
     a = math.radians(angle)
     ux, uy = math.sin(a), -math.cos(a)
-    vx, vy = math.cos(a), math.sin(a)
+    vx, vy = math.cos(a + math.radians(cant)), math.sin(a + math.radians(cant))
 
     def at(u, v):
         return grip[0] + u * fu * ux + v * sq * vx, grip[1] + u * fu * uy + v * sq * vy
-    bend = 2.6 + 1.6 * draw  # the limbs' ends come back as it is drawn
-    half = 7.6 - 0.8 * draw
+    bend = 2.4 + 1.0 * draw  # the limbs' ends come back as it is drawn
+    half = 7.8 - 0.5 * draw
     limb = [at(-bend * (v / half) ** 2, v) for v in (-half, -half * 0.75, -half * 0.45, 0, half * 0.45, half * 0.75, half)]
     nock = at(-bend - 4.2 * draw, 0)
     out = stroke([limb[0], nock, limb[-1]], ["t"], 0.5)
@@ -360,7 +361,7 @@ def sheet(anim, poses):
     return s
 
 
-GLOW = {"a": (249, 237, 213), "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67)}  # the halo's golds (sig_cleric_halo_f01)
+GLOW = {"a": (249, 237, 213), "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67)}  # the halo's golds
 
 
 def glow(x, y, r, turn=0):

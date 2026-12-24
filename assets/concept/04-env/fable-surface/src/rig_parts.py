@@ -1,7 +1,7 @@
 """몸 인형의 조각(손으로 적은 점 격자)과 색. rig.py가 이것을 정수 px로만 옮겨 13동작을 만든다.
 
 좌표는 32 프레임(x 0..31, y 0..31, 발 y 31). 글자 = 색, "." = 빈칸.
-머리 3방향은 PixelLab 몸(fe8931d5…)의 걷기 첫 장 머리 픽셀 그대로다(북쪽 머리 옆에 떠 있던 올리브 점 하나만 뺐다).
+머리 3방향은 PixelLab 몸(fe8931d5…)의 걷기 첫 장 머리에서 왔다. 얼굴은 그대로고, 정수리와 뒤통수는 12-24에 둥글게 고쳤다.
 몸통은 같은 그림에서 팔을 떼고 빈자리를 채운 것이다(남쪽 가슴은 옷 색으로: 전에는 어깨와 아랫단만 옷 색이 바뀌었다).
 """
 
@@ -13,7 +13,8 @@ PAL = {
     "R": "5d7b82", "Y": "414e5e",
     # skin, eyes, hands (the eye and the chin sit 1 off the hair colours, so the swap skips them)
     "I": "e99e4d", "M": "edb864", "N": "f3ae94", "O": "c97a4e", "L": "8a4033", "h": "af6b45",
-    "J": "3f221f", "K": "582e26",  # trousers, boots and the collar
+    "J": "3f221f", "K": "582e26",  # trousers and the collar
+    "n": "a8693c", "m": "7d4a2b", "z": "5a3526",  # shoes: lit, plain, the far one
     "c": "322f39", "P": "3b383a",  # dark greys
     "U": "ab8d40", "V": "b6983e", "X": "6d5924", "a": "322e1d", "b": "483b19",  # olive shirt, belt
     # what the hands hold: the item icons' colours (05-ui/fable-icons)
@@ -27,9 +28,11 @@ PAL = {
 HAIR = set("BCDEFGHg")
 OUTFIT = set("RY")
 
-# the head: x 10..22, y 14..21
+# the head: x 10..22, y 13..21. 12-24 (사람이 고름, 시안 A): the crown is round and the back of the head draws in to the nape (it was a box: a
+# straight top and sides); the front's and the side's crowns were rounded with it. The faces are as they were
 HEAD = {
-    "south": (10, 14, ["..AAAAAAAAA.",
+    "south": (10, 13, ["....AAAAA...",
+                       "..AACFCEAAA.",
                        ".ABCDECFCEGA",
                        ".ABCDECFCEGA",
                        "AHABBIIJHAKA",
@@ -37,28 +40,30 @@ HEAD = {
                        "ACIIIAMMJIA.",
                        ".AAIINMMIIA.",
                        "..AANOOOOA.."]),
-    "east": (10, 14, ["..AAAAAAAA..",
+    "east": (10, 13, ["....AAAA....",
+                      "..AAECFCAA..",
                       ".AgCDECFCEA.",
                       "ACgCDECFCECA",
                       "AgggCEgKFACA",
                       "ACgCICCIAIA.",
-                      "ACgCIhIIKMA.",
-                      ".ACCAIIIMMA.",
-                      "..AAFFIIIA.."]),
-    "north": (10, 14, ["..AAAAAAAA..",
+                      ".ACCIhIIKMA.",
+                      "..ACAIIIMMA.",
+                      "...AFFIIIA.."]),
+    "north": (10, 13, ["....AAAA....",
+                       "..AAgCCgAA..",
                        ".ACggCCgCCA.",
                        "ACggCgCCgCCA",
                        "ACgCggCCgCCA",
-                       "ACgCggCCgCCA",
-                       "ACCCCCCCCCCA",
+                       "ACgCgCCCgCCA",
                        ".ACCCCCCCCA.",
-                       "..AACCCCAA.."]),
+                       "..ACCCCCCA..",
+                       "...AACCAA..."]),
 }
 
 # the eyelids down (lying): the same head, only the eyes' pixels differ. The back of the head has none
 SHUT = {
-    "south": (10, 14, HEAD["south"][2][:4] + ["AKILIIIMMIA.", "ACIIAAMMAJA."] + HEAD["south"][2][6:]),
-    "east": (10, 14, HEAD["east"][2][:4] + ["ACgCICCIIIA.", "ACgCIhIAKMA."] + HEAD["east"][2][6:]),
+    "south": (10, 13, HEAD["south"][2][:5] + ["AKILIIIMMIA.", "ACIIAAMMAJA."] + HEAD["south"][2][7:]),
+    "east": (10, 13, HEAD["east"][2][:5] + ["ACgCICCIIIA.", ".ACCIhIAKMA."] + HEAD["east"][2][7:]),
 }
 
 # the torso without arms, its own outline all round: y 22..28 (28 = the hem's outline)
@@ -86,64 +91,65 @@ TORSO = {
                        "..AAAAAA.."]),
 }
 
-# legs: y 27..31 (27 and 28 lie under the torso: they show only when it rises). Names: the poses' "legs".
+# legs: y 27..31 (27 and 28 lie under the torso: they show only when it rises). Names: the poses' "legs". 12-24 (사람이 고름, 발 시안 B): small
+# leather shoes straight under the legs (they were trouser-dark and splayed outward, and read as flippers); z = the far shoe facing east
 _F = {  # front and back views
     "stand": (12, 27, [".AJJJJA.",
                        ".AJJJJA.",
                        ".AJJJJA.",
-                       "AKKAAKKA",
-                       ".AA..AA."]),
+                       ".AnmnmA.",
+                       "..AAAA.."]),
     "step_l": (12, 27, [".AJJJJA.",   # the image's left foot forward (lower), the right one lifted
                         ".AJJJJA.",
-                        ".AJJAKKA",
-                        "AKKA.AA.",
-                        ".AA....."]),
+                        ".AJJnmA.",
+                        ".AnmAA..",
+                        "..AA...."]),
     "step_r": (12, 27, [".AJJJJA.",
                         ".AJJJJA.",
-                        "AKKAJJA.",
-                        ".AA.AKKA",
-                        ".....AA."]),
+                        ".AnmJJA.",
+                        "..AAnmA.",
+                        "....AA.."]),
     "wide": (10, 27, ["...AJJJJA...",
                       "...AJJJJA...",
                       "..AJJAAJJA..",
-                      ".AKKA..AKKA.",
-                      "..AA....AA.."]),
+                      "..AnmAAnmA..",
+                      "...AA..AA..."]),
     "knees": (11, 27, ["..AJJJJA..",
                        "..AJJJJA..",
                        ".AJJJJJJA.",
-                       ".AJJAAJJA.",
-                       "..AA..AA.."]),
+                       ".AnmJJnmA.",
+                       "..AAAAAA.."]),
 }
 _E = {
     "stand": (12, 27, ["..AJJJA.",
                        "..AJJJA.",
                        "..AJJA..",
-                       "..AKKKA.",
+                       "..AnmmA.",
                        "..AAAA.."]),
     "step_a": (10, 27, ["....AJJJA...",   # the near leg forward
                         "....AJJJA...",
-                        "...AcAAJJA..",
-                        ".AJJA..AKKKA",
-                        "..AA...AAAA."]),
+                        "...AzAJJA...",
+                        "..AzzAAnmmA.",
+                        "...AA..AAA.."]),
     "step_b": (10, 27, ["....AJJJA...",   # the near leg back, its heel up
                         "....AJJJA...",
-                        "...AJAAccA..",
-                        ".AKKA..AJJJA",
-                        "..AA...AAAA."]),
+                        "...AJJAzA...",
+                        "..AnmAAzzzA.",
+                        "...AA..AAA.."]),
     "pass": (12, 27, ["..AJJJA.",
                       "..AJJJA.",
-                      ".AKJJA..",
-                      ".AAKKKA.",
+                      "..AJJA..",
+                      "..AnmmA.",
                       "..AAAA.."]),
     "wide": (10, 27, ["....AJJJA...",
                       "....AJJJA...",
                       "...AJJAJJA..",
-                      "..AKKA.AKKKA",
-                      "..AAA..AAAA."]),
+                      "..AnmA.AnmmA",
+                      "...AA...AAA."]),
     "knees": (11, 27, ["...AJJJA..",
                        "..AJJJJA..",
                        ".AJJJJJJA.",
-                       ".AKAAJJJA.",
+                       ".AmAAnmmA.",
                        "..A..AAA.."]),
 }
 LEGS = {"south": _F, "north": _F, "east": _E}

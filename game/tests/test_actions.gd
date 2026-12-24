@@ -128,6 +128,8 @@ func _render_node(c: Character) -> Image:
 ## frame's anchor (torso, or head for the halo) unless the action holds it (miner pickaxe, archer
 ## bow), back gear behind the body except facing north, the others in front; west = east mirrored.
 func _expected(class_id: String, dir: int, anim: int, f: int) -> Image:
+	if anim == RigData.Anim.SWORD:
+		f = [0, 3, 4, 5, 6, 6, 7, 7][f]  # playtest 12-24: the blow (the sheet's frame 4) on frame 2, where the sword lands
 	var canvas: Image = Image.create_empty(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
 	var row: int = 1 if dir == RigData.Dir.WEST else dir
 	var doc: Array = DOC[anim]

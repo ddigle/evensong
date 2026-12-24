@@ -146,7 +146,8 @@ const FULL_BOT: String = "move:1,0,90;wait:120"
 ## once and stands in its reach (marked "ath1": the test starts c2) until c2 is in; then all three kill H1
 ## (c1 starts shooting first, the host last, so that each of them hits it).
 const FIGHT_HERETICS: String = "--test-heretic=54,57/63,61/74,58"
-const FIGHT_HOST: String = ("select:8;wait:30;waitdown:1,3000;walkdown;fight:1200,1,20;walkdown;hold:330;mark:revived;" +
+## The hold is REVIVE_TICKS (300) and what is left of the swing that felled H3 (the sword lands 36 ticks before it ends).
+const FIGHT_HOST: String = ("select:8;wait:30;waitdown:1,3000;walkdown;fight:1200,1,20;walkdown;hold:350;mark:revived;" +
 	"closein:18,900;fight:20,0,18;wait:40;mark:ath1;waitmap:3,surface,1800;wait:200;fight:1500,0,20;wait:240")
 const FIGHT_C1: String = ("select:8;walkto:63,53;fight:1200,2;walkto:72,57;waitlife:down,900;waitlife:alive,2400;mark:up;wait:30;" +
 	"walkto:58,57;waitmap:3,surface,1800;wait:60;fight:1500,0;wait:240")

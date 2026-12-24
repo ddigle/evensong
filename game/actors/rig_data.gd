@@ -22,7 +22,7 @@ extends RefCounted
 ##   anchor (● R27, actors/rig_anchors.gd, measured by tools/build_rig_anchors.gd).
 ##
 ## 2-2b / 2-3 (● R67, ● R70, ArtStyle.fable): the front-village body (assets/concept/04-env/fable-surface body_f01_<anim>.png, figure
-## about 18px on rows 14..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
+## about 19px on rows 13..31) has every animation in the same layout as v03: FRAME_COUNTS, CELLS, FIRST_COLUMN (column 0 = walk frame
 ## 0 in the 64 cells), feet y=31 / 47, rows south / east / north (a puppet: one head and one torso per direction moved by whole pixels,
 ## src/actions.py build, fable-surface prompts.md §6). Its signature layers sig_<class>_f01.png (32 cells per direction) sit on its own anchor table (RigAnchorsFable,
 ## measured with FABLE_TORSO_BAND / FABLE_HEAD_BAND). sheet(), anchor() and signature_for() pick the set by ArtStyle.fable.
@@ -87,6 +87,9 @@ const FRAME_COUNTS: PackedInt32Array = [6, 4, 6, 6, 6, 8, 8, 8, 6, 7, 6, 7, 6]
 const CELLS: PackedInt32Array = [32, 32, 64, 64, 64, 64, 64, 64, 64, 32, 32, 64, 64]
 ## First played column: the 64 cell sheets start with the reference picture (walk frame 0).
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1]
+## Playtest 12-24: the sword lands on frame 2 (Config.WEAPON_ATTACKS), but the old set's sheet draws the blow on frame 4: the frame of it to show
+## for each frame played (two wind-up pictures fewer, the blow's end held longer).
+const OLD_SWORD_FRAMES: PackedInt32Array = [0, 3, 4, 5, 6, 6, 7, 7]
 ## Character origin (between the feet) inside a frame: bottom edge, horizontally centred. Sprites
 ## sit at -FRAME_ORIGIN, so the node position is the feet and y-sort sorts by the feet.
 const FRAME_ORIGIN: Vector2i = Vector2i(16, 32)
@@ -105,16 +108,14 @@ const HELD_SIGNATURE: Dictionary[int, StringName] = {Anim.PICKAXE: &"pickaxe", A
 ## 2..31 with a head about half its height (head 2..15, torso 17..25).
 const TORSO_BAND: Vector2i = Vector2i(17, 25)
 const HEAD_BAND: Vector2i = Vector2i(2, 15)
-## 2-3: the front-village body stands on rows 14..31 (head 14..21, torso and belt 22..27).
+## 2-3: the front-village body stands on rows 13..31 (head 13..21, torso and belt 22..27).
 const FABLE_TORSO_BAND: Vector2i = Vector2i(22, 27)
-const FABLE_HEAD_BAND: Vector2i = Vector2i(14, 21)
-## The front-village halo's top-left in walk frame 0 (an 8x3 ring centred on the head, bottom row 12: one row above the head top).
-const FABLE_HALO_POS: Vector2i = Vector2i(12, 10)
+const FABLE_HEAD_BAND: Vector2i = Vector2i(13, 21)
 const TORSO_RADIUS: int = 4
 const HEAD_RADIUS: int = 8
 const ANCHOR_TOLERANCE: int = 60
 
-## Layer slots. Back = carried on the back (pickaxe, bow), arm = strapped to the arm (shield),
+## Layer slots. Back = carried on the back (pickaxe, bow, lamp staff), arm = strapped to the arm (shield),
 ## waist = at the hip (pouch), float = floating outside the frame (halo).
 const SLOT_BODY: StringName = &"body"
 const SLOT_BACK: StringName = &"back"
@@ -143,8 +144,6 @@ const ANCHOR_HEAD: StringName = &"head"
 ## Floating layers bob up 1 px on walk frames 2-4 (03-pixel/prompts.md 5차, halo). Idle and the
 ## actions: no bob.
 const FLOAT_BOB: Array[Array] = [[0, 0, -1, -1, -1, 0], [0, 0, 0, 0]]
-## The front-village body's head dips 1 px when a foot lands (walk frames 1 and 4): its halo keeps its height over it.
-const FABLE_FLOAT_BOB: Array[Array] = [[0, -1, 0, 0, -1, 0], [0, 0, 0, 0]]
 
 
 ## One class's signature layer.
@@ -193,7 +192,8 @@ static func signature_for(class_id: String) -> Signature:
 
 
 ## 2-3: the front-village body's layers (fable-surface src/actions.py "sigs"): one 32 cell per direction (south, east, north) drawn on
-## walk frame 0, like the v03 layers; the halo is one image whose bottom row sits just above the head top (row 14 facing every way).
+## walk frame 0, like the v03 layers. The cleric's lamp staff
+## (the user's pick of 12-24) is worn on the back; the old set keeps the halo.
 static func fable_signature_for(class_id: String) -> Signature:
 	if _fable_signatures.is_empty():
 		_fable_signatures["paladin"] = Signature.new(&"shield", SLOT_ARM, ArtStyle.DIR + "sig_paladin_shield_f01.png",
@@ -202,8 +202,8 @@ static func fable_signature_for(class_id: String) -> Signature:
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
 		_fable_signatures["archer"] = Signature.new(&"bow", SLOT_BACK, ArtStyle.DIR + "sig_archer_bow_f01.png",
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
-		_fable_signatures["cleric"] = Signature.new(&"halo", SLOT_FLOAT, ArtStyle.DIR + "sig_cleric_halo_f01.png",
-			LAYOUT_SINGLE, ANCHOR_HEAD, FABLE_HALO_POS)
+		_fable_signatures["cleric"] = Signature.new(&"lamp", SLOT_BACK, ArtStyle.DIR + "sig_cleric_lamp_f01.png",
+			LAYOUT_COLUMNS, ANCHOR_TORSO)
 		_fable_signatures["herbalist"] = Signature.new(&"pouch", SLOT_WAIST, ArtStyle.DIR + "sig_herbalist_pouch_f01.png",
 			LAYOUT_COLUMNS, ANCHOR_TORSO)
 	return _fable_signatures.get(class_id, null)
@@ -283,6 +283,11 @@ static func is_mirrored(direction: int) -> bool:
 	return direction == Dir.WEST
 
 
+## The sheet's frame to draw while frame `frame` of `anim` plays (OLD_SWORD_FRAMES, else the same).
+static func drawn_frame(anim: int, frame: int) -> int:
+	return OLD_SWORD_FRAMES[frame] if anim == Anim.SWORD and not ArtStyle.fable else frame
+
+
 ## Source rect of a body frame (frame 0 = the first played column; in a 64 cell sheet -1 is the
 ## start picture).
 static func body_rect(row: int, frame: int, anim: int = Anim.WALK) -> Rect2i:
@@ -321,7 +326,7 @@ static func shift(anim: int, row: int) -> int:
 static func bob(anim: int, frame: int) -> int:
 	if anim >= FLOAT_BOB.size():
 		return 0
-	var frames: Array = (FABLE_FLOAT_BOB if ArtStyle.fable else FLOAT_BOB)[anim]
+	var frames: Array = FLOAT_BOB[anim]
 	var value: int = frames[frame]
 	return value
 
