@@ -5,7 +5,7 @@ extends "res://tests/base_test.gd"
 ## jump), their pictures (byte copies of the art folder's, four outlines that differ, the view's cell, name and bubble), what they say (the lines'
 ## conditions, Korean, numbers filled in, short), the requests (one a day, the same for the same world and day, no profit against the
 ## merchant and the recipes for the whole table, all or nothing, the full bag), the day's number, and the save section FOLK (round trip, older formats,
-## broken ones).
+## broken ones), and main.tscn in an oak world: the figures there, F and the HUD's words (FKey), a hand-over, a session's F that sends nothing.
 
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const ShopTest := preload("res://tests/test_shop.gd")
@@ -27,6 +27,7 @@ func run() -> Array[String]:
 	_check_hand_over()
 	_check_visit()
 	_check_save()
+	await _check_main()
 	return failures
 
 
@@ -455,3 +456,133 @@ func _check_save() -> void:
 	var f: WorldProgress = fitted.maps[Config.MAP_SURFACE].progress if fitted.ok() else null
 	check(f != null and f.served == ([&"farmer"] as Array[StringName]) and f.day_tier == Config.ALTAR_TIER_MAX and fitted.fitted.size() == 2,
 		"a villager and a tier this game has not are fitted: %s" % " ".join(fitted.fitted))
+
+
+# --- main.tscn --------------------------------------------------------------------------------------------------------------------------
+
+## Stands the player of `main` `off` px from villager `id` looking to `sector`, and steps the villagers there.
+func _stand_by(main: Main, id: StringName, off: Vector2, sector: int) -> void:
+	for v: VillagerView in main.folk.views:
+		if v.id == id:
+			main.player.teleport(v.position + off)
+	main.player.aim_sector = sector
+	main.step_folk()
+
+
+## F pressed and let go, as the key does it (offline: the prayer's tap reads the player's held key).
+func _tap(main: Main) -> void:
+	main._f_press()
+	main.player.interact_held = false
+	main._track_f_tap()
+
+
+func _view(main: Main, id: StringName) -> VillagerView:
+	for v: VillagerView in main.folk.views:
+		if v.id == id:
+			return v
+	return null
+
+
+func _check_main() -> void:
+	var was: bool = ArtStyle.fable
+	ArtStyle.fable = true
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)  # every tick below is this test's
+	var p: Player = main.player
+	p.local_input = false
+	var data: WorldData = main.world.data
+	check(Village.kind_of(data) == Village.Kind.OAK and main.folk != null and main.folk.views.size() == 4, "a new world of the new set: its people are there")
+	check(main.dummies.is_empty(), "R92: nobody else stands at the start")
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
+	check(_view(main, &"farmer").visible and not _view(main, &"smith").visible, "tier 0: the farmer alone")
+	var east: int = Aim.Sector.EAST
+	var west: int = Aim.Sector.WEST
+	_stand_by(main, &"farmer", Vector2(-20, 0), east)
+	var c: Vector2i = Aim.target_cell(p.sim_position, east)
+	check_eq(FKey.press(p, c, main.folk), FKey.Does.VILLAGER, "beside him, looking his way: F speaks")
+	check_eq(FKey.press(p, c), FKey.Does.NOTHING, "no people on this machine: nothing there")
+	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "the HUD says so")
+	p.aim_sector = Aim.Sector.NORTH_EAST
+	check_eq(FKey.villager(p, c, main.folk), &"farmer", "roughly toward him is enough")
+	p.aim_sector = west
+	check(FKey.villager(p, Aim.target_cell(p.sim_position, west), main.folk).is_empty() and (main.prompt_for(p).is_empty() or main.prompt_for(p)[1] != NamesKo.TALK),
+		"his back to him: not")
+	p.aim_sector = east
+	check(FKey.villager(p, data.altar_rect.position, main.folk).is_empty(), "aimed at the altar: that F is the altar's")
+	p.prayer_role = Prayer.Role.MEDITATING
+	check_eq(FKey.press(p, c, main.folk), FKey.Does.NOTHING, "meditating: F ends that first")
+	p.prayer_role = Prayer.Role.NONE
+	# loot on the tile looked at comes first
+	var under: int = data.get_value(WorldData.Layer.PLACEABLE, c)
+	data.set_value(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_BAG)
+	check_eq(FKey.press(p, c, main.folk), FKey.Does.PICK_UP, "something to pick up on that tile: that first")
+	data.set_value(WorldData.Layer.PLACEABLE, c, under)
+	# the day's request: told, then handed over
+	var progress: WorldProgress = main.world_progress()
+	var r: VillagerTalk.Request = main.visit.open_request(&"farmer", progress)
+	for i: int in p.inventory.size():
+		var s: ItemStack = p.inventory.stack_at(i)
+		if s != null:
+			p.inventory.remove(i, s.count)
+	p.inventory.add(r.item, r.count)
+	_tap(main)
+	var said: VillagerView = _view(main, &"farmer")
+	check(said.bubble.visible and VillagerTalk.held(p.inventory, r.item) == r.count and main._f_consumed, "the first F tells the request, nothing taken, no prayer tap")
+	check_eq(main.prompt_for(p)[1], NamesKo.HAND_OVER.format({"item": NamesKo.wanted(r.item), "have": r.count, "need": r.count}), "the HUD: hand over")
+	_tap(main)
+	check(VillagerTalk.held(p.inventory, r.item) == 0 and Shop.money_in(p.inventory) == r.reward and progress.served == ([&"farmer"] as Array[StringName]),
+		"the next hands it over for %d silver" % r.reward)
+	check(main.hud._note_texts.has(NamesKo.VILLAGER_PAID.format({"money": r.reward})), "and a note says what it paid")
+	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "served: only talk")
+	# a downed ally beside him: F is the revive's
+	var ally: Player = main.add_ally("cleric", true)
+	ally.teleport(p.sim_position + Vector2(-6, 0))
+	check(main.revive_wins(p, FKey.Does.VILLAGER) and main.prompt_for(p)[1] == "소생", "beside a downed player F revives")
+	main.allies.erase(ally)
+	ally.get_parent().remove_child(ally)
+	ally.free()
+	# a day goes by only as the clock runs over its end
+	main.day_clock.set_ticks(DayClock.cycle() - 1)
+	check(progress.day == 1, "a set clock is no day gone by")
+	main.step_day()
+	check(progress.day == 2 and progress.served.is_empty(), "the next morning a new day: asked again")
+	# the houses' people come with the houses
+	progress.altar_tier = 2
+	main.raise_village(true)
+	main.day_clock.set_ticks(9000)
+	main.step_folk()
+	check(main.folk.views.all(func(v: VillagerView) -> bool: return v.visible), "tier 2: all four")
+	p.teleport(main.world.spawn_point(0))
+	# a session: its F is a remark on this machine, nothing goes to the host (role set by hand: no peers needed for what is queued)
+	main.net.role = NetSession.Role.HOST
+	main._folk_data = null
+	main.step_folk()
+	check(main.folk.views.size() == 4 and not main.visit.requests, "a session: the same people, no requests")
+	_stand_by(main, &"farmer", Vector2(-20, 0), east)
+	check_eq(main.prompt_for(p)[1], NamesKo.TALK, "the HUD: talk")
+	main.net.local_ops.clear()
+	_tap(main)
+	check(main.net.local_ops.is_empty() and _view(main, &"farmer").bubble.visible and main._f_consumed, "F there: it speaks, no request to the host, no prayer tap")
+	check(progress.served.is_empty(), "nobody is served")
+	p.aim_sector = west
+	_tap(main)
+	check(main.net.local_ops.size() == 1 and main.net.local_ops[0].op == NetProtocol.Op.PICKUP, "looking away the same F is a pick up request")
+	main.net.local_ops.clear()
+	# a client before the host's hour: nobody is moved by its own clock
+	main.net.role = NetSession.Role.CLIENT
+	var stood: Vector2 = _view(main, &"farmer").position
+	main.day_clock.set_ticks(20000)
+	main.step_folk()
+	check_eq(_view(main, &"farmer").position, stood, "a client waits for the host's hour")
+	main.net.role = NetSession.Role.OFFLINE
+	# another world without them
+	main.world.load_data(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT))
+	main.step_folk()
+	check(main.folk == null and main.world.entities.get_children().all(func(n: Node) -> bool: return not n is VillagerView or n.is_queued_for_deletion()),
+		"the front village has none")
+	main.queue_free()
+	await await_frames(1)
+	ArtStyle.fable = was

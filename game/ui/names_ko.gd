@@ -300,7 +300,7 @@ const HAND_EMPTY_OPEN: String = "아직 손으로 만들 것이 없습니다 · 
 ## class that cannot channel ({paladin}: facts()).
 const F_FACE_ENTRANCE: String = "입구를 바라보고 누르세요"
 const F_FACE_STAIRS: String = "계단을 바라보고 누르세요"
-const F_VILLAGE: String = "마을의 것입니다 · 나무와 돌은 마을 밖에 있습니다"
+const F_VILLAGE: String = "마을의 것입니다 · 나무와 돌은 들에서 구하세요"  # R92: true in both villages (the oak one has trees to fell round its edge)
 const F_ASH: String = "{paladin}의 정화나 성수로 씻습니다"
 ## F on a ripe crop (Main.pick_up): the sickle harvests it.
 const F_CROP: String = "낫으로 거두세요"
@@ -455,7 +455,7 @@ const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이
 const NEXT_STONES: String = "마을 밖 들에서 아무 돌이나 줍기 · {have}/{need}"
 const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
 const NEXT_AXE: String = "손 제작 · 도끼"
-const NEXT_LOGS: String = "마을 밖에서 도끼로 나무 베기 · 통나무 {have}/{need}"  # the village's own trees are its pieces (Forest.WHY_VILLAGE)
+const NEXT_LOGS: String = "마을 둘레의 나무를 도끼로 베기 · 통나무 {have}/{need}"  # its own trees are its pieces (Forest.WHY_VILLAGE); R92: the oak village's edge is a real wood
 const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{need}"
 const NEXT_BENCH: String = "손 제작 · 작업대"
 const NEXT_PLACE_BENCH: String = "작업대를 손에 들고 마을 밖 빈 땅을 클릭해 놓기"  # the village's ground refuses it (WorldItems.WHY_VILLAGE)
@@ -1023,6 +1023,8 @@ const VILLAGERS: Dictionary[StringName, String] = {
 const TALK: String = "말 걸기"
 const TALK_WANTS: String = "말 걸기 · {item} {have}/{need}"
 const HAND_OVER: String = "건네기 · {item} {have}/{need}"
+## The note beside the thanks: what the hand-over paid.
+const VILLAGER_PAID: String = "은화 {money}닢을 받았습니다"
 const VILLAGER_BAG_FULL: String = "드릴 은화가 있는데 가방이 가득 찼네요. 한 칸만 비우고 다시 말씀해 주세요."
 ## [the line, when it is true]: at = the hours (DayClock.Phase), tier / below = the altar's tier, leader / saint = that boss fell or still stands.
 const _LIT: Array = [DayClock.Phase.DAY]

@@ -927,9 +927,11 @@ func _check_world_scene() -> void:
 
 
 func _check_travel_in_main() -> void:
+	CliOptions.current().dummies = true  # --dummies (R92: a plain start has none)
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
+	CliOptions.current().dummies = false
 	check(main.worlds.size() == Config.MAP_COUNT and not main.worlds[Config.MAP_DUNGEON].visible \
 		and not main.worlds[Config.MAP_DUNGEON2].visible, "offline: three maps (R75: the second dungeon), the dungeons hidden")
 	var player: Player = main.player

@@ -737,9 +737,11 @@ func _check_facing_rule() -> void:
 ## main.tscn offline: he stands there from the start; F in reach opens the shop (the panel, the inventory, the player stands);
 ## clicks buy and sell; Tab, F, Esc close it; out of reach, down and another map close it; the prompt; the shop's clock.
 func _check_main() -> void:
+	CliOptions.current().dummies = true  # --dummies (R92: a plain start has none)
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
+	CliOptions.current().dummies = false
 	var p: Player = main.player
 	p.local_input = false
 	main.arenas[Config.MAP_SURFACE].spawning = false

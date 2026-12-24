@@ -256,6 +256,15 @@ func _risen(t: Tween) -> void:
 		settle()
 
 
+## The plots that stand, as shown (VillagerFolk: whose people are here).
+func standing_plots() -> Array[StringName]:
+	var out: Array[StringName] = []
+	for id: StringName in _raised:
+		if _raised[id]:
+			out.append(id)
+	return out
+
+
 ## Every plot as it stands, no moment left (a world just opened shows its houses as they are).
 func settle() -> void:
 	for t: Tween in _tweens:

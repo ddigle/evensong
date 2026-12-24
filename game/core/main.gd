@@ -3,8 +3,8 @@ extends Node2D
 ## Root of scenes/main.tscn, the run scene (M1 + M2a + M2b).
 ##
 ## Offline (no --host / --join): the world (world.tscn without its free camera), the local player
-## (class from --class, Config.DEFAULT_CLASS without it) on spawn slot 0, the other slice classes as
-## static dummies on the next slots facing the altar (so all five signatures show), and a
+## (class from --class, Config.DEFAULT_CLASS without it) on spawn slot 0, with --dummies the other slice classes as
+## static dummies on the next slots facing the altar (so all five signatures show; R92: never without the flag), and a
 ## PlayerCamera centred on the local player. M2a: the local player has `controls` on (mouse aim,
 ## hotbar use, body actions, actors/player.gd), the HUD shows its hotbar (ui/hud.gd) and a
 ## TargetMarker shows the aimed tile (world/target_marker.gd, between the ground and the entities).
@@ -177,6 +177,10 @@ const ALLY_OFFSETS: Array[Vector2i] = [Vector2i(18, 0), Vector2i(-18, 0), Vector
 
 var player: Player
 var dummies: Array[Character] = []
+## R92: the oak village's people on this machine (null: another world), the surface data they were made for, and this run's talks with them.
+var folk: VillagerFolk
+var visit: VillagerTalk.Visit
+var _folk_data: WorldData
 ## M3a: the worlds by map id (offline: the surface and the dungeon; in a session the surface only),
 ## and the map the local player is on.
 var worlds: Dictionary[int, GameWorld] = {}
@@ -601,6 +605,7 @@ func _physics_process(delta: float) -> void:
 			_village_rested = false
 		elif not _village_rested:
 			_village_rested = world.village.rest()  # perf [11]: the hidden surface's pieces come back, then wait
+	step_folk()  # R92: in a session too (each machine by the clock it has)
 	if _in_session():
 		_show_altar_ghost(player)  # M5c: where the carried altar would go down (the host decides)
 		_show_purify()  # M5c: the channels under way, from the players' states
@@ -768,8 +773,8 @@ func spawn(local_class: String) -> void:
 	_connect_purify(player)
 	_connect_capture(player)  # M11b
 	world.entities.add_child(player)
-	# R82 (start-6, 사람이 정함): a saved character's game (the menu's) has no dummies; tests and screenshots keep them.
-	var with_dummies: bool = CliOptions.current().character_name.is_empty()
+	# R82 (start-6), R92 (사람이 정함): nobody stands at the start; tests and screenshots ask for the dummies (--dummies).
+	var with_dummies: bool = CliOptions.current().dummies
 	var slot: int = 1
 	for class_id: String in Config.CLASSES:
 		if class_id == local_class or not with_dummies:
@@ -1105,7 +1110,7 @@ func pick_up() -> bool:
 	if not player.vitals.alive() or player.prayer_role == Prayer.Role.PRAYING:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
-	var does: FKey.Does = FKey.press(player, cell)
+	var does: FKey.Does = FKey.press(player, cell, folk)
 	if revive_wins(player, does):
 		return true  # quality 12-11: taken by the revive's hold (no window, no prayer tap)
 	if does == FKey.Does.NOTHING and _crop_takes_f(player, cell):
@@ -1113,6 +1118,9 @@ func pick_up() -> bool:
 		return true
 	if does == FKey.Does.STATION:
 		open_crafting(Crafting.station_aimed(current_world().data, player.sim_position, cell))  # R82 (craft-5): offline and in a session
+		return true
+	if does == FKey.Does.VILLAGER:
+		talk_to(FKey.villager(player, cell, folk))  # R92: offline and in a session; no request, and taken: no prayer tap
 		return true
 	if does == FKey.Does.PICK_UP:
 		cell = FKey.take_cell(player, cell)  # R82 (night-1): nothing on the aimed tile, the loot under the feet (a session's: attach_local_op)
@@ -1244,7 +1252,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if p.carrying_altar:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), "제단 내려놓기"])
 	var cell: Vector2i = Aim.target_cell(p.sim_position, p.aim_sector)
-	var does: FKey.Does = FKey.press(p, cell)
+	var does: FKey.Does = FKey.press(p, cell, folk)
 	if revive_wins(p, does):
 		return PackedStringArray([f + " 길게", "소생"])  # quality 12-11
 	match does:
@@ -1274,6 +1282,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 				else:
 					what = NamesKo.item(plant)
 			return PackedStringArray([f, "줍기 · " + what])
+		FKey.Does.VILLAGER:
+			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
 	if AltarMove.is_altar_cell(d, cell):
@@ -1568,10 +1578,50 @@ func players_on(map_id: int) -> Array[Player]:
 	return out
 
 
-## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged.
+## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged. R92: past its
+## end a new day begins for the villagers' requests (only here: a loaded or set clock is no day gone by).
 func step_day() -> void:
+	var was: int = day_clock.ticks
 	day_clock.step()
+	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
+		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
 	_show_daylight()
+
+
+## R92: one tick of the oak village's people, on any machine that shows it: where the clock puts them (Villagers), those whose house stands. A
+## surface opened or received (its data is new) gets them anew; in a session they only talk (VillagerTalk.Visit.requests off). They block nothing.
+func step_folk() -> void:
+	if world == null or world.data == null:
+		return
+	if world.data != _folk_data:
+		_folk_data = world.data
+		if folk != null:
+			folk.clear()
+		folk = null
+		visit = null
+		if Village.kind_of(world.data) == Village.Kind.OAK:
+			var l: Village.Layout = Village.layout_of(world.data)
+			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session())
+			folk = VillagerFolk.new()
+			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
+	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		return  # hidden, or the host's hour is not here yet (_show_daylight)
+	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
+	folk.step(day_clock.ticks, world.village.standing_plots(), player.sim_position if here else Vector2.INF)
+
+
+## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
+func talk_to(id: StringName) -> void:
+	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase())
+	folk.say(id, r.text)
+	if hud != null:
+		hud.clear_refusal()
+	if r.gave == null:
+		return
+	print("EVENSONG_VILLAGE request id=%s item=%s n=%d silver=%d" % [id, r.gave.item, r.gave.count, r.gave.reward])
+	if hud != null:
+		hud.bag_paid = true
+		hud.note(NamesKo.VILLAGER_PAID.format({"money": r.gave.reward}))
 
 
 ## 2-3: the surface's light and the HUD's mark at the clock's hour (the dungeon's darkness is its own). 2-4a: in a session too.
@@ -3797,11 +3847,11 @@ func _f_press() -> void:
 	_f_ticks = 0
 
 
-## Quality 12-11: F aimed at the merchant or a chest with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
+## Quality 12-11: F aimed at the merchant or a chest (R92: or at a villager) with a downed player in revive reach is the revive's (F held, Arena.reviver_for): their
 ## windows lock the player (Player.ui_locked: no F held), so with one open the hold could never run. A door or a pick up leaves the hold
 ## running; a way to another map is as it was.
 func revive_wins(p: Player, does: FKey.Does) -> bool:
-	return (does == FKey.Does.SHOP or does == FKey.Does.CHEST or does == FKey.Does.STATION) and p.vitals.alive() and _downed_beside(p)
+	return does in [FKey.Does.SHOP, FKey.Does.CHEST, FKey.Does.STATION, FKey.Does.VILLAGER] and p.vitals.alive() and _downed_beside(p)
 
 
 ## A downed player lies within Config.REVIVE_REACH_PX of player `p` (F there revives, Arena.reviver_for).

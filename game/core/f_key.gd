@@ -6,14 +6,15 @@ extends RefCounted
 ## A session's frame still makes its own request of the press (SessionHost.attach_local_op): the same order, and the host decides again.
 
 ## OUTSIDE: past the map's edge (the press is taken, and refused). NOTHING: the press is free to be the prayer's tap. STATION (R82 craft-5): a
-## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted).
-enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION }
+## crafting station's panel opens on this machine (Crafting.station_aimed; nothing goes to the host until a row is crafted). VILLAGER (R92): one of
+## the oak village's people is spoken to, on this machine only (nothing of it goes to the host).
+enum Does { NOTHING, TRAVEL, SEALED, SHOP, CHEST, DOOR, PICK_UP, OUTSIDE, CHANNEL, STATION, VILLAGER }
 
 
 ## F by player `p` on tile `c` (its target tile, so in reach): a way to another map, the merchant, a chest, a door, a crafting station (R82),
-## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), the paladin's channel (not aimed at the altar:
-## that F is the altar's), else nothing.
-static func press(p: Player, c: Vector2i) -> Does:
+## something to pick up (R82 night-1: on `c`, else on the player's own feet tile, take_cell), R92 one of the people of `folk` (this machine's;
+## null: none shown), the paladin's channel (not aimed at the altar: that F is the altar's), else nothing.
+static func press(p: Player, c: Vector2i, folk: VillagerFolk = null) -> Does:
 	var d: WorldData = p.data
 	if d == null:
 		return Does.NOTHING
@@ -34,6 +35,8 @@ static func press(p: Player, c: Vector2i) -> Does:
 		return Does.PICK_UP
 	if lies != WorldItems.WHY_NOTHING:
 		return Does.OUTSIDE
+	if not villager(p, c, folk).is_empty():
+		return Does.VILLAGER
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
@@ -49,3 +52,14 @@ static func take_cell(p: Player, c: Vector2i) -> Vector2i:
 		return c
 	var feet: Vector2i = Aim.feet_cell(p.sim_position)
 	return feet if WorldItems.pickup_check(d, p.sim_position, feet).is_empty() else c
+
+
+## R92: whom of `folk` F by player `p` aimed at tile `c` speaks to (&"": nobody): the nearest within Config.VILLAGER_TALK_PX in the half he looks to
+## (they walk about, so no one tile). Never aimed at the altar (at dusk they stand round it: that F lifts it or prays), nor while carrying it,
+## praying or meditating (that F leaves the prayer).
+static func villager(p: Player, c: Vector2i, folk: VillagerFolk) -> StringName:
+	var d: WorldData = p.data
+	if folk == null or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
+			or AltarMove.is_altar_cell(d, c):
+		return &""
+	return folk.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
