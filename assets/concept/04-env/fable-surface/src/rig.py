@@ -361,7 +361,7 @@ def sheet(anim, poses):
     return s
 
 
-GLOW = {"a": (249, 237, 213), "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67)}  # the halo's golds (sig_cleric_halo_f01)
+GLOW = {"a": (249, 237, 213), "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67)}  # the halo's golds
 
 
 def glow(x, y, r, turn=0):

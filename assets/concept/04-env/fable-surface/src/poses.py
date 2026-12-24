@@ -60,7 +60,7 @@ ANIMS["sword"] = {
 }
 
 # ---- pickaxe: the right hand lifts it (the left arm out, so the chest never goes under a sleeve), both bring it down on the tile in front.
-# North: in front of him is up and half hidden by his head, so it is cocked back low at his right and comes over to the front
+# North: in front of him is up and half hidden by his head; it stands over his right shoulder and comes down in the middle, the arm kept inside the shoulders
 ANIMS["pickaxe"] = {
     "south": [
         f(r=(9, 22), tool=("pickaxe", (9, 22), -25), z="front"),
@@ -79,12 +79,12 @@ ANIMS["pickaxe"] = {
         f(r=(23, 26), l=(20, 27), tool=("pickaxe", (23, 26), 60), z="front"),
     ],
     "north": [
-        f(r=(24, 23), l="hide", tool=("pickaxe", (24, 23), 55), z="front"),
-        f(t=(0, 1), r=(25, 21), l="hide", tool=("pickaxe", (25, 21), 100), z="front", legs="wide"),
-        f(t=(0, 1), r=(26, 20), l="hide", tool=("pickaxe", (26, 20), 128), z="front", legs="wide"),
-        f(t=(0, -1), r=(21, 15), rz="back", l="hide", tool=("pickaxe", (21, 15), -18), z="back", legs="wide", under=[smear(16, 20, 18, 18, 125, 20)]),
-        f(t=(0, -1), r=(21, 16), rz="back", l="hide", tool=("pickaxe", (21, 16), -15), z="back", legs="wide"),
-        f(r=(23, 20), l="hide", tool=("pickaxe", (23, 20), 25), z="back"),
+        f(r=(22, 24), l="hide", tool=("pickaxe", (22, 24), 28), z="front"),
+        f(t=(0, 1), r=(22, 22), l="hide", tool=("pickaxe", (22, 22), 14), z="front", legs="wide"),
+        f(t=(0, 1), r=(22, 21), l="hide", tool=("pickaxe", (22, 21), 34), z="front", legs="wide"),
+        f(t=(0, -1), r=[(19, 22), (18, 15)], rz="back", l="hide", tool=("pickaxe", (18, 15), -8), z="back", legs="wide", under=[smear(16, 20, 17, 18, 78, 12)]),
+        f(t=(0, -1), r=[(19, 22), (18, 16)], rz="back", l="hide", tool=("pickaxe", (18, 16), -6), z="back", legs="wide"),
+        f(r=(21, 20), rz="back", l="hide", tool=("pickaxe", (21, 20), 12), z="back"),
     ],
 }
 
@@ -107,12 +107,12 @@ ANIMS["hoe"] = {
         f(r=(22, 28), l=(19, 28), tool=("hoe", (21, 28), 105), z="front"),
     ],
     "north": [
-        f(r=(24, 23), l="hide", tool=("hoe", (24, 23), 55, dict(flip=-1)), z="front"),
-        f(t=(0, 1), r=(25, 21), l="hide", tool=("hoe", (25, 21), 100, dict(flip=-1)), z="front", legs="wide"),
-        f(t=(0, 1), r=(26, 20), l="hide", tool=("hoe", (26, 20), 128, dict(flip=-1)), z="front", legs="wide"),
-        f(t=(0, -1), r=(21, 15), rz="back", l="hide", tool=("hoe", (21, 15), -12, dict(flip=-1)), z="back", legs="wide", under=[smear(16, 20, 18, 18, 125, 20)]),
-        f(t=(0, 0), r=(22, 18), rz="back", l="hide", tool=("hoe", (22, 18), -12, dict(flip=-1)), z="back", legs="wide"),
-        f(r=(23, 21), l="hide", tool=("hoe", (23, 21), 8, dict(flip=-1)), z="back"),
+        f(r=(22, 24), l="hide", tool=("hoe", (22, 24), 28, dict(flip=-1)), z="front"),
+        f(t=(0, 1), r=(22, 22), l="hide", tool=("hoe", (22, 22), 14, dict(flip=-1)), z="front", legs="wide"),
+        f(t=(0, 1), r=(22, 21), l="hide", tool=("hoe", (22, 21), 34, dict(flip=-1)), z="front", legs="wide"),
+        f(t=(0, -1), r=[(19, 22), (18, 15)], rz="back", l="hide", tool=("hoe", (18, 15), -4, dict(flip=-1)), z="back", legs="wide", under=[smear(16, 20, 17, 18, 78, 12)]),
+        f(t=(0, 0), r=[(19, 22), (18, 18)], rz="back", l="hide", tool=("hoe", (18, 18), -4, dict(flip=-1)), z="back", legs="wide"),
+        f(r=(21, 21), rz="back", l="hide", tool=("hoe", (21, 21), 8, dict(flip=-1)), z="back"),
     ],
 }
 
@@ -136,12 +136,12 @@ ANIMS["axe"] = {
         f(r=(23, 26), l=(20, 27), tool=("axe", (23, 26), 70), z="front"),
     ],
     "north": [
-        f(r=(23, 23), l="hide", tool=("axe", (23, 23), 40, dict(flip=-1)), z="front"),
-        f(t=(1, 0), r=(25, 22), l="hide", tool=("axe", (25, 22), 62, dict(flip=-1)), z="front", legs="wide"),
-        f(t=(1, 0), r=(26, 22), l="hide", tool=("axe", (26, 22), 82, dict(flip=-1)), z="front", legs="wide"),
-        f(t=(0, -1), r=(22, 17), rz="back", l="hide", tool=("axe", (22, 17), -4, dict(flip=-1)), z="back", legs="wide", under=[smear(17, 20, 16, 17, 105, 24)]),
-        f(t=(0, -1), r=(22, 18), rz="back", l="hide", tool=("axe", (22, 18), 0, dict(flip=-1)), z="back", legs="wide"),
-        f(r=(23, 22), l="hide", tool=("axe", (22, 22), 14, dict(flip=-1)), z="back"),
+        f(r=(22, 24), l="hide", tool=("axe", (22, 24), 28, dict(flip=-1)), z="front"),
+        f(t=(1, 0), r=(23, 22), l="hide", tool=("axe", (23, 22), 26, dict(flip=-1)), z="front", legs="wide"),
+        f(t=(1, 0), r=(23, 21), l="hide", tool=("axe", (23, 21), 44, dict(flip=-1)), z="front", legs="wide"),
+        f(t=(0, -1), r=[(19, 22), (18, 16)], rz="back", l="hide", tool=("axe", (18, 16), -4, dict(flip=-1)), z="back", legs="wide", under=[smear(17, 20, 16, 17, 84, 20)]),
+        f(t=(0, -1), r=[(19, 22), (18, 17)], rz="back", l="hide", tool=("axe", (18, 17), 0, dict(flip=-1)), z="back", legs="wide"),
+        f(r=(21, 21), rz="back", l="hide", tool=("axe", (21, 21), 12, dict(flip=-1)), z="back"),
     ],
 }
 
@@ -201,6 +201,7 @@ ANIMS["watering"] = {x: _pour(x) for x in _CAN}
 # ---- bow: the left hand holds it out, the right draws; let go on frame 6. South and north the bow is canted and the
 # arrow lies on the body's middle line (the playtest of 12-24). Facing north the bow is before him: his head hides its lower limb
 _AIM = {"south": ((16, 28), 180, 1, 0.8, -38), "north": ((16, 12), 0, 1, 0.8, -40)}  # grip, the arrow's angle, foreshortening (across, along), the cant
+# the arrow runs down the middle of a pixel column (x + 0.5), as it runs along a row facing east: one pixel thick every way
 
 
 def _bow(face, draw, arrow, r="nock", t=(0, 0), out=0):
@@ -208,9 +209,9 @@ def _bow(face, draw, arrow, r="nock", t=(0, 0), out=0):
         return f(t=t, r=r, l=(26 + out, 23), tool=("bow", (26 + out, 22.5), 90, draw, arrow), z="front", legs="wide")
     (x, y), angle, *thin = _AIM[face]
     if face == "south":
-        return f(t=t, r=r, l=(x, y + out), tool=("bow", (x, y + out), angle, draw, arrow, *thin), z="front", legs="wide")
+        return f(t=t, r=r, l=(x, y + out), tool=("bow", (x + 0.5, y + out), angle, draw, arrow, *thin), z="front", legs="wide")
     r = [(19.5, 24 + t[1]), (19.5, 22), (17, 20 + t[1])] if r == "nock" else r  # both hands are before him: the drawing arm keeps inside the shoulders
-    return f(t=t, r=r, rz="back", l=(14.5, 17 + t[1]), lz="back", tool=("bow", (x, y - out), angle, draw, arrow, *thin), z="back", legs="wide")
+    return f(t=t, r=r, rz="back", l=(14.5, 17 + t[1]), lz="back", tool=("bow", (x + 0.5, y - out), angle, draw, arrow, *thin), z="back", legs="wide")
 
 
 _PULL = {"south": (0, -1), "east": (-1, 0), "north": (0, 1)}  # leaning back into the draw
@@ -224,11 +225,11 @@ ANIMS["bow"] = {x: [_bow(x, 0, False, r=_REST[x]), _bow(x, 0.1, True), _bow(x, 0
 ANIMS["magic"] = {
     "south": [
         f(r=(11, 25)),
-        f(r=(8, 22)),
-        f(t=(0, -1), r=(8, 20), legs="wide"),
-        f(t=(0, 1), r=(11, 32), legs="wide"),
-        f(t=(0, 1), r=(11, 31), legs="wide"),
-        f(r=(10, 28)),
+        f(r=(8, 23)),
+        f(t=(0, -1), r=(8, 21), legs="wide"),
+        f(t=(0, 1), r=(15, 32), legs="wide"),
+        f(t=(0, 1), r=(15, 31), legs="wide"),
+        f(r=(12, 28)),
     ],
     "east": [
         f(r=(19, 25)),
@@ -240,19 +241,19 @@ ANIMS["magic"] = {
     ],
     "north": [
         f(r=(22, 25)),
-        f(r=(23, 22)),
-        f(t=(0, 1), r=(24, 21), legs="wide"),
-        f(t=(0, -1), r=(23, 14), rz="back", legs="wide"),
-        f(t=(0, -1), r=(23, 15), rz="back", legs="wide"),
+        f(r=(23, 23)),
+        f(t=(0, 1), r=(23, 22), legs="wide"),
+        f(t=(0, -1), r=[(20, 19), (18, 11)], rz="back", legs="wide"),
+        f(t=(0, -1), r=[(20, 19), (18, 12)], rz="back", legs="wide"),
         f(r=(23, 24)),
     ],
 }
 
 # the light in the cleric's hand, frame by frame: (x, y, radius, diagonal rays). Outside the head and the torso (rig.light_sheet checks).
 LIGHT = {
-    "south": [[], [(7, 19, 1.2)], [(6, 16, 2.1)], [(10, 36, 3.1)], [(10, 36, 2.1, 1)], [(8, 31, 1.2)]],
+    "south": [[], [(7, 20, 1.2)], [(6, 17, 2.1)], [(15, 36, 3.1)], [(15, 36, 2.1, 1)], [(11, 32, 1.2)]],
     "east": [[], [(25, 22, 1.2)], [(25, 20, 2.1)], [(31, 21, 3.1)], [(31, 22, 2.1, 1)], [(25, 25, 1.2)]],
-    "north": [[], [(24, 19, 1.2)], [(26, 17, 2.1)], [(25, 9, 3.1)], [(25, 10, 2.1, 1)], [(25, 21, 1.2)]],
+    "north": [[], [(25, 20, 1.2)], [(26, 18, 2.1)], [(18, 6, 3.1)], [(18, 7, 2.1, 1)], [(25, 21, 1.2)]],
 }
 
 # ---- throw: an empty hand (what flies is drawn by the game), cocked behind the head, let go on frame 3
@@ -277,11 +278,11 @@ ANIMS["throw"] = {
     ],
     "north": [
         f(r=(23, 25)),
-        f(t=(0, 1), r=(24, 20), l=(10, 24), legs="step_r"),
-        f(t=(0, 1), r=(25, 19), l=(9, 21), legs="step_r"),
-        f(t=(0, -1), r=(23, 14), rz="back", l=(9, 26), legs="step_l"),
-        f(t=(0, -1), r=(22, 15), rz="back", l=(9, 26), legs="step_l"),
-        f(r=(22, 22), rz="back"),
+        f(t=(0, 1), r=(23, 21), l=(10, 27), legs="step_r"),
+        f(t=(0, 1), r=(23, 20), l=(10, 26), legs="step_r"),
+        f(t=(0, -1), r=[(20, 19), (19, 11)], rz="back", l=(10, 26), legs="step_l"),
+        f(t=(0, -1), r=[(20, 19), (18, 12)], rz="back", l=(10, 26), legs="step_l"),
+        f(r=(21, 22), rz="back"),
         f(),
     ],
 }

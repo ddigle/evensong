@@ -311,11 +311,9 @@ func _check_fable() -> void:
 	check(c.signature_sprite().visible, "fable: the signature layer shows in an action")
 	_check_hand_light(c)
 	c.end_action()
-	for dir: int in 4:  # the cleric's halo (its class since _check_hand_light) does not jump while the head dips with the steps
+	for dir: int in 4:  # the cleric's lamp staff (its class since _check_hand_light) is worn on the back: behind the body but facing north
 		c.direction = dir as RigData.Dir
-		for f: int in RigData.frame_count(RigData.Anim.WALK):
-			c.frame = f
-			check_eq(c.signature_sprite().position, Vector2(RigData.FABLE_HALO_POS - RigData.FRAME_ORIGIN), "fable: walk %s frame %d halo height" % [RigData.DIR_NAMES[dir], f])
+		check_eq(c.draw_order(), [&"body", &"back"] if dir == RigData.Dir.NORTH else [&"back", &"body"], "fable: %s lamp staff" % RigData.DIR_NAMES[dir])
 	c.free()
 	# the swap: each fable ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
 	var walk: Image = RigData.FABLE_WALK_SHEET.get_image()
@@ -346,7 +344,7 @@ func _check_hand_light(c: Character) -> void:
 		check(c.hand_light.visible and c.hand_light.region_rect == c.body.region_rect and c.hand_light.offset == c.body.position
 			and c.hand_light.scale == c.rig.scale, "hand light %s: on the body's cell" % RigData.DIR_NAMES[dir])
 		check(not sheet.get_region(Rect2i(c.hand_light.region_rect)).is_invisible(), "hand light %s: there on the casting frame" % RigData.DIR_NAMES[dir])
-	check_eq(c.draw_order().size(), 2, "hand light: not a rig layer (body and halo)")
+	check_eq(c.draw_order().size(), 2, "hand light: not a rig layer (body and lamp staff)")
 	c.hands_lit = false
 	c.show_action(RigData.Anim.MAGIC, 3)
 	check(not c.hand_light.visible, "hand light: off while drinking")

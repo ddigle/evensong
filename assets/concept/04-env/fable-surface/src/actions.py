@@ -79,7 +79,7 @@ SIG_COLOURS = {
     "s": (199, 164, 130),  # bow string (#c7a482)
     "l": (109, 89, 36), "k": (72, 59, 25), "y": (171, 141, 64),  # leather, its shade, the tie
     "e": (148, 129, 52), "E": (132, 107, 42),  # sprout (north star olive #948134, #846b2a)
-    "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67), "C": (204, 134, 48), "a": (249, 237, 213),  # halo gold
+    "H": (251, 225, 121), "h": (246, 197, 103), "c": (216, 169, 67), "C": (204, 134, 48), "a": (249, 237, 213),  # lamp light, brass
 }
 NO_OUTLINE = {"s"}
 
@@ -117,9 +117,11 @@ POUCH = [".e.e.",
          "lllll",
          "llllk",
          ".llk."]
-HALO = [".aHHHHa.",
-        "h......h",
-        ".cCCCCc."]
+LAMP = ["CcC",
+        "HaH",
+        "HaH",
+        "hHh",
+        "CcC"]
 
 
 def mirror(art):
@@ -214,10 +216,18 @@ def sigs():
         paint(cell, art, x0, y0)
         c.alpha_composite(cell, (i * 32, 0))
     out["sig_archer_bow_f01.png"] = c
-    # cleric: the halo, one image (rig_data FABLE_HALO_POS), no outline: it glows
-    c = Image.new("RGBA", (8, 3))
-    paint(c, HALO, 0, 0, outline=False)
-    out["sig_cleric_halo_f01.png"] = c
+    # cleric: a lamp on a staff, slung across the back like the bow, the lamp over the shoulder (the user's pick of 12-24: the ring over the head read as
+    # dead). The lamp is on the other shoulder than the bow's upper end facing north, beside the casting hand facing south
+    c = Image.new("RGBA", (96, 32))
+    for i, (a, b, (x, y)) in enumerate([((10, 29), (23, 11), (23, 12)), ((11, 30), (8, 10), (5, 11)), ((21, 29), (9, 12), (6, 12))]):
+        cell = Image.new("RGBA", (32, 32))
+        stick = [["."] * 32 for _ in range(32)]
+        for px, py in line(a, b):
+            stick[py][px] = "W" if py > 24 else "w"
+        paint(cell, ["".join(r) for r in stick], 0, 0)
+        paint(cell, LAMP, x, y)
+        c.alpha_composite(cell, (i * 32, 0))
+    out["sig_cleric_lamp_f01.png"] = c
     # herbalist: the seed pouch at the right hip, in front (south: the image's left; east: the back hip; north: the image's right)
     c = Image.new("RGBA", (96, 32))
     for i, (x, y) in enumerate([(7, 24), (10, 24), (20, 24)]):
@@ -232,7 +242,7 @@ def sigs():
 
 # What the game loads (game/art/fable): tests/test_actors.gd checks these are byte copies of the files here.
 GAME_FILES = [f"body_f01_{a}.png" for a in LAYOUT] + ["body_f01_magic_light.png", "sig_paladin_shield_f01.png", "sig_miner_pickaxe_f01.png",
-    "sig_archer_bow_f01.png", "sig_cleric_halo_f01.png", "sig_herbalist_pouch_f01.png"]
+    "sig_archer_bow_f01.png", "sig_cleric_lamp_f01.png", "sig_herbalist_pouch_f01.png"]
 
 
 def copy():

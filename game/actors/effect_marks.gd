@@ -13,7 +13,7 @@ extends Node2D
 ## 2-3 (ArtStyle.fable): the new set's own marks, 9x9 hand-placed pixels (FABLE_SHEET: one row, a cell per Kind; byte copies of assets/
 ## concept/05-ui/fable-marks, src/build.py --copy). A row of marks keeps its bottom edge where the old one had it (so whoever places the node
 ## by MARK_Y + SIZE, a creature, the boss, a pillar, needs no change), and a node nobody places sits just over the new body's head
-## (FABLE_BOTTOM: the new bodies are 18 px tall, the cleric's halo reaches 22). The maps below are the old set (unchanged).
+## (FABLE_BOTTOM: the new bodies are 18 px tall, the cleric's lamp reaches 23). The maps below are the old set (unchanged).
 
 enum Kind { BUFF, POISON, TAUNT, WARD, STUN, SLOW, ZEAL, REFUSED }
 

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dx007hq3u4ky2"
-path="res://.godot/imported/sig_cleric_halo_f01.png-436e466c2ab75bebc6981891aaca2bdd.ctex"
+uid="uid://b2mdm7id03dta"
+path="res://.godot/imported/sig_cleric_lamp_f01.png-0c509c58f688783c5c644a412b9c11ba.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/fable/sig_cleric_halo_f01.png"
-dest_files=["res://.godot/imported/sig_cleric_halo_f01.png-436e466c2ab75bebc6981891aaca2bdd.ctex"]
+source_file="res://art/fable/sig_cleric_lamp_f01.png"
+dest_files=["res://.godot/imported/sig_cleric_lamp_f01.png-0c509c58f688783c5c644a412b9c11ba.ctex"]
 
 [params]
 

@@ -7,31 +7,31 @@ idle     east   frames 4  redrawn head 0 torso 0  covered torso up to 26%
 idle     north  frames 4  redrawn head 0 torso 0  covered torso up to 19%
 pickaxe  south  frames 6  redrawn head 0 torso 0  covered torso up to 77%
 pickaxe  east   frames 6  redrawn head 0 torso 0  covered torso up to 46%
-pickaxe  north  frames 6  redrawn head 0 torso 0  covered torso up to 14%
+pickaxe  north  frames 6  redrawn head 0 torso 0  covered torso up to 16%
 hoe      south  frames 6  redrawn head 0 torso 0  covered torso up to 79%
 hoe      east   frames 6  redrawn head 0 torso 0  covered torso up to 50%
-hoe      north  frames 6  redrawn head 0 torso 0  covered torso up to 14%
+hoe      north  frames 6  redrawn head 0 torso 0  covered torso up to 17%
 sickle   south  frames 6  redrawn head 0 torso 0  covered torso up to 59%
 sickle   east   frames 6  redrawn head 0 torso 0  covered torso up to 46%
 sickle   north  frames 6  redrawn head 0 torso 0  covered torso up to 30%
 axe      south  frames 6  redrawn head 0 torso 0  covered torso up to 79%
 axe      east   frames 6  redrawn head 0 torso 0  covered torso up to 46%
-axe      north  frames 6  redrawn head 0 torso 0  covered torso up to 14%
+axe      north  frames 6  redrawn head 0 torso 0  covered torso up to 16%
 watering south  frames 8  redrawn head 0 torso 0  covered torso up to 77%
 watering east   frames 8  redrawn head 0 torso 0  covered torso up to 50%
 watering north  frames 8  redrawn head 0 torso 0  covered torso up to 0%
 sword    south  frames 8  redrawn head 0 torso 0  covered torso up to 62%
 sword    east   frames 8  redrawn head 0 torso 0  covered torso up to 56%
 sword    north  frames 8  redrawn head 0 torso 0  covered torso up to 30%
-bow      south  frames 8  redrawn head 0 torso 0  covered torso up to 91%
+bow      south  frames 8  redrawn head 0 torso 0  covered torso up to 88%
 bow      east   frames 8  redrawn head 0 torso 0  covered torso up to 46%
 bow      north  frames 8  redrawn head 0 torso 0  covered torso up to 0%
-magic    south  frames 6  redrawn head 0 torso 0  covered torso up to 35%
+magic    south  frames 6  redrawn head 0 torso 0  covered torso up to 48%
 magic    east   frames 6  redrawn head 0 torso 0  covered torso up to 46%
 magic    north  frames 6  redrawn head 0 torso 0  covered torso up to 24%
 throw    south  frames 7  redrawn head 0 torso 0  covered torso up to 58%
 throw    east   frames 7  redrawn head 0 torso 0  covered torso up to 46%
-throw    north  frames 7  redrawn head 0 torso 0  covered torso up to 27%
+throw    north  frames 7  redrawn head 0 torso 0  covered torso up to 30%
 hurt     south  frames 6  redrawn head 0 torso 0  covered torso up to 32%
 hurt     east   frames 6  redrawn head 0 torso 0  covered torso up to 44%
 hurt     north  frames 6  redrawn head 0 torso 0  covered torso up to 32%
@@ -41,10 +41,10 @@ death    north  frames 7  redrawn head 0 torso 0  covered torso up to 32%
 total redrawn 0
 
 # the swing, the shirt front, the tool hand under a class mark
-pickaxe  travel into the hit  south 31.9  east 32.9  north 24.7
-hoe      travel into the hit  south 33.0  east 33.2  north 24.1
+pickaxe  travel into the hit  south 31.9  east 32.9  north 11.6
+hoe      travel into the hit  south 33.0  east 33.2  north 11.6
 sickle   travel into the hit  south 25.2  east 32.4  north 17.2
-axe      travel into the hit  south 30.0  east 29.8  north 17.2
+axe      travel into the hit  south 30.0  east 29.8  north 13.2
 sword    travel into the hit  south 31.4  east 30.9  north 30.8
 walk     south front  12 12 12 12 12 12
 idle     south front  12 12 12 12
@@ -54,21 +54,19 @@ sickle   south front  12 12 12 10  9  9
 axe      south front  12 12 12  9  9 11
 watering south front  10 10  9  9  9  9 10 10
 sword    south front  12 12  9  8  8  8 10 12
-bow      south front   8  5  0  0  0  0 10  8
-magic    south front  12 12 12 12 12 12
+bow      south front   9  4  0  0  0  0 10  9
+magic    south front  12 12 12 11 11 12
 throw    south front  12 12 12 11 10 11 12
 hurt     south front  12 12 12 12 12 12
 sword    south hidden by herbalist_pouch  0 0 0 0 0 0 0 4
 sword    east  hidden by herbalist_pouch  0 0 0 0 0 0 0 2
 sword    north hidden by herbalist_pouch  0 0 0 0 0 0 0 1
 sword    north hidden by miner_pickaxe  0 0 0 0 0 0 4 0
-pickaxe  north hidden by herbalist_pouch  1 0 0 0 0 0
-pickaxe  north hidden by archer_bow  0 0 0 1 0 0
-hoe      north hidden by herbalist_pouch  1 0 0 0 0 0
-hoe      north hidden by miner_pickaxe  0 0 0 0 2 0
-hoe      north hidden by archer_bow  0 0 0 1 0 0
-axe      north hidden by herbalist_pouch  1 0 0 0 0 0
-axe      north hidden by miner_pickaxe  0 0 0 2 3 0
+pickaxe  north hidden by herbalist_pouch  3 0 0 0 0 0
+hoe      north hidden by herbalist_pouch  3 0 0 0 0 0
+hoe      north hidden by miner_pickaxe  0 0 2 0 0 1
+axe      north hidden by herbalist_pouch  3 0 0 0 0 0
+axe      north hidden by miner_pickaxe  0 0 0 0 0 1
 sickle   north hidden by paladin_shield  0 0 0 0 4 4
 sickle   north hidden by miner_pickaxe  0 0 0 3 0 0
 watering north hidden by herbalist_pouch  1 0 0 0 0 0 0 1
@@ -83,31 +81,31 @@ idle     east   head 100%  torso 100%  idle head 100%  idle torso 100%  area 142
 idle     north  head 100%  torso 100%  idle head 100%  idle torso 100%  area 164..170  loose 0  light   0  colours 12
 pickaxe  south  head 100%  torso  60%  idle head 100%  idle torso  60%  area 241..283  loose 0  light   0  colours 27
 pickaxe  east   head 100%  torso  54%  idle head 100%  idle torso  54%  area 229..256  loose 0  light   0  colours 22
-pickaxe  north  head 100%  torso  85%  idle head 100%  idle torso  85%  area 245..313  loose 0  light   0  colours 19
+pickaxe  north  head  96%  torso  85%  idle head  96%  idle torso  85%  area 234..275  loose 0  light   0  colours 19
 hoe      south  head 100%  torso  39%  idle head 100%  idle torso  39%  area 219..274  loose 0  light   0  colours 28
 hoe      east   head 100%  torso  50%  idle head 100%  idle torso  50%  area 215..241  loose 0  light   0  colours 23
-hoe      north  head 100%  torso  89%  idle head 100%  idle torso  89%  area 233..302  loose 1  light   0  colours 19
+hoe      north  head  95%  torso  85%  idle head  95%  idle torso  85%  area 215..266  loose 1  light   0  colours 19
 sickle   south  head 100%  torso  66%  idle head 100%  idle torso  66%  area 229..269  loose 1  light   0  colours 26
 sickle   east   head 100%  torso  50%  idle head 100%  idle torso  50%  area 217..277  loose 1  light   0  colours 21
 sickle   north  head 100%  torso  87%  idle head 100%  idle torso  87%  area 235..309  loose 0  light   0  colours 17
 axe      south  head 100%  torso  56%  idle head 100%  idle torso  56%  area 239..278  loose 1  light   0  colours 28
 axe      east   head 100%  torso  54%  idle head 100%  idle torso  54%  area 223..286  loose 1  light   0  colours 24
-axe      north  head 100%  torso  89%  idle head 100%  idle torso  89%  area 231..300  loose 0  light   0  colours 19
+axe      north  head  86%  torso  87%  idle head  86%  idle torso  87%  area 223..274  loose 1  light   0  colours 19
 watering south  head 100%  torso  56%  idle head 100%  idle torso  56%  area 204..226  loose 10  light   0  colours 28
 watering east   head 100%  torso  45%  idle head 100%  idle torso  45%  area 214..235  loose 10  light   0  colours 23
 watering north  head 100%  torso  89%  idle head 100%  idle torso  89%  area 245..279  loose 3  light   0  colours 20
 sword    south  head  97%  torso  60%  idle head  97%  idle torso  60%  area 219..350  loose 0  light   0  colours 27
 sword    east   head 100%  torso  50%  idle head 100%  idle torso  50%  area 185..375  loose 0  light   0  colours 23
 sword    north  head 100%  torso  87%  idle head 100%  idle torso  87%  area 238..367  loose 1  light   0  colours 18
-bow      south  head 100%  torso  16%  idle head 100%  idle torso  16%  area 198..212  loose 0  light   0  colours 27
+bow      south  head  98%  torso  18%  idle head  98%  idle torso  18%  area 199..211  loose 0  light   0  colours 27
 bow      east   head  96%  torso  52%  idle head  96%  idle torso  52%  area 242..263  loose 0  light   0  colours 22
-bow      north  head 100%  torso  89%  idle head 100%  idle torso  89%  area 225..233  loose 0  light   0  colours 18
-magic    south  head 100%  torso  83%  idle head 100%  idle torso  83%  area 179..202  loose 0  light   0  colours 22
+bow      north  head 100%  torso  89%  idle head 100%  idle torso  89%  area 215..226  loose 0  light   0  colours 18
+magic    south  head 100%  torso  83%  idle head 100%  idle torso  83%  area 175..200  loose 0  light   0  colours 22
 magic    east   head 100%  torso  52%  idle head 100%  idle torso  52%  area 148..178  loose 0  light   0  colours 18
-magic    north  head 100%  torso  95%  idle head 100%  idle torso  95%  area 177..202  loose 0  light   0  colours 13
+magic    north  head 100%  torso  95%  idle head 100%  idle torso  95%  area 177..192  loose 0  light   0  colours 13
 throw    south  head 100%  torso  64%  idle head 100%  idle torso  64%  area 166..214  loose 0  light   0  colours 22
 throw    east   head  97%  torso  50%  idle head  97%  idle torso  50%  area 146..200  loose 0  light   0  colours 18
-throw    north  head 100%  torso  83%  idle head 100%  idle torso  83%  area 170..209  loose 0  light   0  colours 13
+throw    north  head 100%  torso  83%  idle head 100%  idle torso  83%  area 170..196  loose 0  light   0  colours 13
 hurt     south  head 100%  torso  72%  idle head 100%  idle torso  72%  area 170..218  loose 0  light   0  colours 22
 hurt     east   head 100%  torso  50%  idle head 100%  idle torso  50%  area 142..179  loose 0  light   0  colours 18
 hurt     north  head 100%  torso  75%  idle head 100%  idle torso  75%  area 164..200  loose 0  light   0  colours 13
@@ -158,12 +156,12 @@ pickaxe  east  2  box 24x22 x  -1..22 y  10..31  area 256  colours 22  head 100%
 pickaxe  east  3  box 24x21 x  11..34 y  14..34  area 238  colours 20  head 100% (2, 1)   torso  56% (1, 1)    idle head 100% torso  56%  loose 0  light 0
 pickaxe  east  4  box 24x20 x  11..34 y  14..33  area 233  colours 20  head 100% (1, 1)   torso  56% (1, 1)    idle head 100% torso  56%  loose 0  light 0
 pickaxe  east  5  box 24x19 x  10..33 y  13..31  area 236  colours 21  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
-pickaxe  north 0  box 25x19 x  10..34 y  13..31  area 245  colours 18  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-pickaxe  north 1  box 27x18 x  10..36 y  14..31  area 256  colours 17  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-pickaxe  north 2  box 27x18 x  10..36 y  14..31  area 262  colours 17  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-pickaxe  north 3  box 24x29 x  10..33 y   3..31  area 313  colours 17  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
-pickaxe  north 4  box 16x28 x  10..25 y   4..31  area 251  colours 15  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
-pickaxe  north 5  box 22x24 x  10..31 y   8..31  area 257  colours 18  head 100% (0, 0)   torso  85% (0, 0)    idle head 100% torso  85%  loose 0  light 0
+pickaxe  north 0  box 21x19 x  10..30 y  13..31  area 244  colours 18  head  96% (0, 0)   torso  91% (0, 0)    idle head  96% torso  91%  loose 0  light 0
+pickaxe  north 1  box 20x22 x  10..29 y  10..31  area 237  colours 17  head 100% (0, 1)   torso  85% (0, 1)    idle head 100% torso  85%  loose 0  light 0
+pickaxe  north 2  box 21x22 x  10..30 y  10..31  area 242  colours 17  head 100% (0, 1)   torso  85% (0, 1)    idle head 100% torso  85%  loose 0  light 0
+pickaxe  north 3  box 22x29 x  10..31 y   3..31  area 275  colours 16  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
+pickaxe  north 4  box 14x28 x  10..23 y   4..31  area 234  colours 14  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
+pickaxe  north 5  box 19x24 x  10..28 y   8..31  area 240  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
 hoe      south 0  box 23x21 x  -1..21 y  11..31  area 249  colours 28  head 100% (0, 0)   torso  91% (0, 0)    idle head 100% torso  91%  loose 0  light 0
 hoe      south 1  box 24x25 x   0..23 y   7..31  area 268  colours 28  head 100% (0, 0)   torso  81% (0, 0)    idle head 100% torso  81%  loose 0  light 0
 hoe      south 2  box 22x27 x   2..23 y   5..31  area 274  colours 28  head 100% (0, -1)  torso  81% (0, -1)   idle head 100% torso  81%  loose 0  light 0
@@ -176,12 +174,12 @@ hoe      east  2  box 23x24 x   0..22 y   8..31  area 237  colours 23  head 100%
 hoe      east  3  box 24x22 x  11..34 y  14..35  area 231  colours 21  head 100% (2, 1)   torso  59% (1, 1)    idle head 100% torso  59%  loose 0  light 0
 hoe      east  4  box 23x22 x  10..32 y  14..35  area 222  colours 22  head 100% (0, 1)   torso  54% (0, 1)    idle head 100% torso  54%  loose 0  light 0
 hoe      east  5  box 22x24 x  10..31 y  13..36  area 220  colours 22  head 100% (0, 0)   torso  50% (0, 0)    idle head 100% torso  50%  loose 0  light 0
-hoe      north 0  box 24x20 x  10..33 y  12..31  area 235  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-hoe      north 1  box 27x18 x  10..36 y  14..31  area 247  colours 18  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-hoe      north 2  box 28x18 x  10..37 y  14..31  area 248  colours 18  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-hoe      north 3  box 24x29 x  10..33 y   3..31  area 302  colours 17  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 1  light 0
-hoe      north 4  box 14x25 x  10..23 y   7..31  area 233  colours 18  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-hoe      north 5  box 16x23 x  10..25 y   9..31  area 238  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+hoe      north 0  box 19x21 x  10..28 y  11..31  area 227  colours 19  head  95% (0, 0)   torso  93% (0, 0)    idle head  95% torso  93%  loose 0  light 0
+hoe      north 1  box 16x22 x  10..25 y  10..31  area 225  colours 18  head  97% (0, 1)   torso  85% (0, 1)    idle head  97% torso  85%  loose 0  light 0
+hoe      north 2  box 19x24 x  10..28 y   8..31  area 231  colours 18  head 100% (0, 1)   torso  87% (0, 1)    idle head 100% torso  87%  loose 0  light 0
+hoe      north 3  box 22x29 x  10..31 y   3..31  area 266  colours 16  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 1  light 0
+hoe      north 4  box 12x25 x  10..21 y   7..31  area 215  colours 15  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+hoe      north 5  box 14x23 x  10..23 y   9..31  area 218  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
 sickle   south 0  box 26x18 x  -4..21 y  14..31  area 247  colours 26  head 100% (0, 1)   torso  91% (0, 1)    idle head 100% torso  91%  loose 0  light 0
 sickle   south 1  box 30x18 x  -6..23 y  14..31  area 264  colours 26  head 100% (-1, 1)  torso  85% (-1, 1)   idle head 100% torso  85%  loose 0  light 0
 sickle   south 2  box 29x20 x  -5..23 y  12..31  area 263  colours 26  head 100% (-1, 1)  torso  85% (-1, 1)   idle head 100% torso  85%  loose 0  light 0
@@ -212,12 +210,12 @@ axe      east  2  box 24x22 x  -1..22 y  10..31  area 254  colours 23  head 100%
 axe      east  3  box 24x24 x  11..34 y   8..31  area 286  colours 22  head 100% (2, 0)   torso  56% (1, 0)    idle head 100% torso  56%  loose 1  light 0
 axe      east  4  box 24x19 x  11..34 y  13..31  area 240  colours 22  head 100% (1, 0)   torso  56% (1, 0)    idle head 100% torso  56%  loose 0  light 0
 axe      east  5  box 26x19 x  10..35 y  13..31  area 235  colours 22  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
-axe      north 0  box 21x21 x  10..30 y  11..31  area 241  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-axe      north 1  box 24x21 x  11..34 y  11..31  area 249  colours 19  head 100% (1, 0)   torso  89% (1, 0)    idle head 100% torso  89%  loose 0  light 0
-axe      north 2  box 26x19 x  11..36 y  13..31  area 255  colours 19  head 100% (1, 0)   torso  89% (1, 0)    idle head 100% torso  89%  loose 0  light 0
-axe      north 3  box 23x28 x  10..32 y   4..31  area 300  colours 18  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
-axe      north 4  box 15x26 x  10..24 y   6..31  area 250  colours 18  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
-axe      north 5  box 17x23 x  10..26 y   9..31  area 231  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+axe      north 0  box 19x21 x  10..28 y  11..31  area 232  colours 19  head  86% (0, 0)   torso  91% (0, 0)    idle head  86% torso  91%  loose 0  light 0
+axe      north 1  box 18x23 x  11..28 y   9..31  area 239  colours 19  head  93% (1, 0)   torso  87% (1, 0)    idle head  93% torso  87%  loose 0  light 0
+axe      north 2  box 21x23 x  11..31 y   9..31  area 243  colours 19  head 100% (1, 0)   torso  87% (1, 0)    idle head 100% torso  87%  loose 0  light 0
+axe      north 3  box 23x28 x  10..32 y   4..31  area 274  colours 16  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 1  light 0
+axe      north 4  box 12x27 x  10..21 y   5..31  area 230  colours 15  head 100% (0, -1)  torso  89% (0, -1)   idle head 100% torso  89%  loose 0  light 0
+axe      north 5  box 15x24 x  10..24 y   8..31  area 223  colours 19  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
 watering south 0  box 14x23 x   9..22 y  13..35  area 225  colours 26  head 100% (0, 0)   torso  66% (0, 0)    idle head 100% torso  66%  loose 0  light 0
 watering south 1  box 14x22 x   9..22 y  13..34  area 217  colours 26  head 100% (0, 0)   torso  58% (0, 0)    idle head 100% torso  58%  loose 0  light 0
 watering south 2  box 13x23 x  10..22 y  14..36  area 204  colours 26  head 100% (0, 1)   torso  56% (0, 1)    idle head 100% torso  56%  loose 0  light 0
@@ -266,14 +264,14 @@ sword    north 4  box 25x20 x  -4..20 y  12..31  area 240  colours 17  head 100%
 sword    north 5  box 25x20 x  -4..20 y  12..31  area 240  colours 17  head 100% (-1, -1) torso  95% (-1, -1)  idle head 100% torso  95%  loose 0  light 0
 sword    north 6  box 17x27 x  10..26 y   5..31  area 242  colours 18  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
 sword    north 7  box 23x20 x  10..32 y  12..31  area 238  colours 18  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
-bow      south 0  box 16x20 x   8..23 y  13..32  area 198  colours 26  head 100% (0, 0)   torso  47% (0, 0)    idle head 100% torso  47%  loose 0  light 0
-bow      south 1  box 16x21 x   8..23 y  13..33  area 203  colours 25  head 100% (0, 0)   torso  41% (0, 0)    idle head 100% torso  41%  loose 0  light 0
-bow      south 2  box 16x21 x   8..23 y  13..33  area 207  colours 22  head 100% (0, 0)   torso  18% (0, 0)    idle head 100% torso  18%  loose 0  light 0
-bow      south 3  box 15x22 x   9..23 y  12..33  area 211  colours 22  head 100% (0, -1)  torso  16% (0, -1)   idle head 100% torso  16%  loose 0  light 0
-bow      south 4  box 15x22 x   8..22 y  12..33  area 212  colours 22  head 100% (0, -1)  torso  18% (0, -1)   idle head 100% torso  18%  loose 0  light 0
-bow      south 5  box 15x22 x   8..22 y  12..33  area 212  colours 22  head 100% (0, -1)  torso  18% (0, -1)   idle head 100% torso  18%  loose 0  light 0
-bow      south 6  box 16x21 x   8..23 y  13..33  area 208  colours 26  head 100% (0, 0)   torso  62% (0, 0)    idle head 100% torso  62%  loose 0  light 0
-bow      south 7  box 16x20 x   8..23 y  13..32  area 198  colours 26  head 100% (0, 0)   torso  47% (0, 0)    idle head 100% torso  47%  loose 0  light 0
+bow      south 0  box 15x20 x   9..23 y  13..32  area 199  colours 26  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
+bow      south 1  box 15x21 x   9..23 y  13..33  area 203  colours 25  head 100% (0, 0)   torso  43% (0, 0)    idle head 100% torso  43%  loose 0  light 0
+bow      south 2  box 15x21 x   9..23 y  13..33  area 201  colours 22  head 100% (0, 0)   torso  18% (0, 0)    idle head 100% torso  18%  loose 0  light 0
+bow      south 3  box 15x22 x   9..23 y  12..33  area 209  colours 22  head 100% (0, -1)  torso  25% (0, -1)   idle head 100% torso  25%  loose 0  light 0
+bow      south 4  box 15x22 x   9..23 y  12..33  area 211  colours 22  head  98% (0, -1)  torso  25% (0, -1)   idle head  98% torso  25%  loose 0  light 0
+bow      south 5  box 15x22 x   9..23 y  12..33  area 211  colours 22  head  98% (0, -1)  torso  25% (0, -1)   idle head  98% torso  25%  loose 0  light 0
+bow      south 6  box 16x21 x   8..23 y  13..33  area 209  colours 26  head 100% (0, 0)   torso  64% (0, 0)    idle head 100% torso  64%  loose 0  light 0
+bow      south 7  box 15x20 x   9..23 y  13..32  area 199  colours 26  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
 bow      east  0  box 18x19 x  10..27 y  13..31  area 242  colours 20  head 100% (0, 0)   torso  52% (0, 0)    idle head 100% torso  52%  loose 0  light 0
 bow      east  1  box 23x19 x  10..32 y  13..31  area 257  colours 21  head 100% (0, 0)   torso  56% (0, 0)    idle head 100% torso  56%  loose 0  light 0
 bow      east  2  box 23x19 x  10..32 y  13..31  area 259  colours 21  head 100% (0, 0)   torso  56% (0, 0)    idle head 100% torso  56%  loose 0  light 0
@@ -282,20 +280,20 @@ bow      east  4  box 24x19 x   9..32 y  13..31  area 263  colours 22  head  96%
 bow      east  5  box 24x19 x   9..32 y  13..31  area 263  colours 22  head  96% (-1, 0)  torso  61% (-1, 0)   idle head  96% torso  61%  loose 0  light 0
 bow      east  6  box 20x19 x   9..28 y  13..31  area 258  colours 20  head 100% (0, 0)   torso  68% (0, 0)    idle head 100% torso  68%  loose 0  light 0
 bow      east  7  box 18x19 x  10..27 y  13..31  area 242  colours 20  head 100% (0, 0)   torso  52% (0, 0)    idle head 100% torso  52%  loose 0  light 0
-bow      north 0  box 16x25 x   8..23 y   7..31  area 225  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-bow      north 1  box 16x26 x   8..23 y   6..31  area 233  colours 15  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-bow      north 2  box 16x26 x   8..23 y   6..31  area 231  colours 15  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-bow      north 3  box 14x26 x   9..22 y   6..31  area 229  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-bow      north 4  box 14x26 x   9..22 y   6..31  area 229  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-bow      north 5  box 14x26 x   9..22 y   6..31  area 229  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
-bow      north 6  box 16x26 x   8..23 y   6..31  area 231  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
-bow      north 7  box 16x25 x   8..23 y   7..31  area 225  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+bow      north 0  box 15x25 x   9..23 y   7..31  area 215  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+bow      north 1  box 15x26 x   9..23 y   6..31  area 219  colours 15  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+bow      north 2  box 15x26 x   9..23 y   6..31  area 219  colours 15  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+bow      north 3  box 15x26 x   9..23 y   6..31  area 226  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
+bow      north 4  box 15x26 x   9..23 y   6..31  area 225  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
+bow      north 5  box 15x26 x   9..23 y   6..31  area 225  colours 14  head 100% (0, 1)   torso  89% (0, 1)    idle head 100% torso  89%  loose 0  light 0
+bow      north 6  box 15x26 x   9..23 y   6..31  area 222  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+bow      north 7  box 15x25 x   9..23 y   7..31  area 215  colours 17  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
 magic    south 0  box 13x19 x   9..21 y  13..31  area 179  colours 22  head 100% (0, 0)   torso  91% (0, 0)    idle head 100% torso  91%  loose 0  light 0
-magic    south 1  box 16x19 x   6..21 y  13..31  area 192  colours 22  head 100% (0, 0)   torso  91% (0, 0)    idle head 100% torso  91%  loose 0  light 0
-magic    south 2  box 16x20 x   6..21 y  12..31  area 202  colours 22  head 100% (0, -1)  torso  91% (0, -1)   idle head 100% torso  91%  loose 0  light 0
-magic    south 3  box 13x20 x   9..21 y  14..33  area 186  colours 22  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
-magic    south 4  box 13x19 x   9..21 y  14..32  area 183  colours 22  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
-magic    south 5  box 14x19 x   8..21 y  13..31  area 187  colours 22  head 100% (0, 0)   torso  89% (0, 0)    idle head 100% torso  89%  loose 0  light 0
+magic    south 1  box 16x19 x   6..21 y  13..31  area 191  colours 22  head 100% (0, 0)   torso  91% (0, 0)    idle head 100% torso  91%  loose 0  light 0
+magic    south 2  box 16x20 x   6..21 y  12..31  area 200  colours 22  head 100% (0, -1)  torso  91% (0, -1)   idle head 100% torso  91%  loose 0  light 0
+magic    south 3  box 12x20 x  10..21 y  14..33  area 179  colours 21  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
+magic    south 4  box 12x19 x  10..21 y  14..32  area 175  colours 21  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
+magic    south 5  box 12x19 x  10..21 y  13..31  area 182  colours 22  head 100% (0, 0)   torso  83% (0, 0)    idle head 100% torso  83%  loose 0  light 0
 magic    east  0  box 12x19 x  10..21 y  13..31  area 148  colours 16  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
 magic    east  1  box 13x19 x  10..22 y  13..31  area 157  colours 15  head 100% (0, 0)   torso  54% (0, 0)    idle head 100% torso  54%  loose 0  light 0
 magic    east  2  box 13x19 x   9..21 y  13..31  area 168  colours 16  head 100% (-1, 0)  torso  56% (-1, 0)   idle head 100% torso  56%  loose 0  light 0
@@ -303,10 +301,10 @@ magic    east  3  box 16x19 x  11..26 y  13..31  area 178  colours 17  head 100%
 magic    east  4  box 16x19 x  11..26 y  13..31  area 178  colours 16  head 100% (1, 0)   torso  54% (1, 0)    idle head 100% torso  54%  loose 0  light 0
 magic    east  5  box 12x19 x  10..21 y  13..31  area 152  colours 16  head 100% (0, 0)   torso  52% (0, 0)    idle head 100% torso  52%  loose 0  light 0
 magic    north 0  box 14x19 x  10..23 y  13..31  area 177  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
-magic    north 1  box 15x19 x  10..24 y  13..31  area 182  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
-magic    north 2  box 16x18 x  10..25 y  14..31  area 185  colours 12  head 100% (0, 1)   torso  95% (0, 1)    idle head 100% torso  95%  loose 0  light 0
-magic    north 3  box 15x20 x  10..24 y  12..31  area 202  colours 13  head 100% (0, -1)  torso  95% (0, -1)   idle head 100% torso  95%  loose 0  light 0
-magic    north 4  box 15x20 x  10..24 y  12..31  area 200  colours 13  head 100% (0, -1)  torso  95% (0, -1)   idle head 100% torso  95%  loose 0  light 0
+magic    north 1  box 15x19 x  10..24 y  13..31  area 181  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
+magic    north 2  box 15x18 x  10..24 y  14..31  area 180  colours 12  head 100% (0, 1)   torso  95% (0, 1)    idle head 100% torso  95%  loose 0  light 0
+magic    north 3  box 12x23 x  10..21 y   9..31  area 192  colours 13  head 100% (0, -1)  torso  95% (0, -1)   idle head 100% torso  95%  loose 0  light 0
+magic    north 4  box 12x22 x  10..21 y  10..31  area 187  colours 13  head 100% (0, -1)  torso  95% (0, -1)   idle head 100% torso  95%  loose 0  light 0
 magic    north 5  box 15x19 x  10..24 y  13..31  area 181  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
 throw    south 0  box 16x19 x   6..21 y  13..31  area 191  colours 22  head 100% (0, 0)   torso  91% (0, 0)    idle head 100% torso  91%  loose 0  light 0
 throw    south 1  box 17x20 x   6..22 y  12..31  area 206  colours 22  head 100% (0, -1)  torso  83% (0, -1)   idle head 100% torso  83%  loose 0  light 0
@@ -323,11 +321,11 @@ throw    east  4  box 14x18 x  11..24 y  14..31  area 164  colours 16  head 100%
 throw    east  5  box 12x19 x  10..21 y  13..31  area 149  colours 16  head 100% (0, 0)   torso  50% (0, 0)    idle head 100% torso  50%  loose 0  light 0
 throw    east  6  box 12x19 x  10..21 y  13..31  area 146  colours 16  head 100% (0, 0)   torso 100% (0, 0)    idle head 100% torso 100%  loose 0  light 0
 throw    north 0  box 15x19 x  10..24 y  13..31  area 181  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
-throw    north 1  box 18x18 x   8..25 y  14..31  area 189  colours 12  head 100% (0, 1)   torso  87% (0, 1)    idle head 100% torso  87%  loose 0  light 0
-throw    north 2  box 20x18 x   7..26 y  14..31  area 203  colours 12  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
-throw    north 3  box 18x20 x   7..24 y  12..31  area 209  colours 13  head 100% (0, -1)  torso  87% (0, -1)   idle head 100% torso  87%  loose 0  light 0
-throw    north 4  box 17x20 x   7..23 y  12..31  area 202  colours 13  head 100% (0, -1)  torso  87% (0, -1)   idle head 100% torso  87%  loose 0  light 0
-throw    north 5  box 14x19 x  10..23 y  13..31  area 179  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
+throw    north 1  box 17x18 x   8..24 y  14..31  area 184  colours 12  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
+throw    north 2  box 17x18 x   8..24 y  14..31  area 185  colours 12  head 100% (0, 1)   torso  83% (0, 1)    idle head 100% torso  83%  loose 0  light 0
+throw    north 3  box 14x23 x   8..21 y   9..31  area 196  colours 13  head 100% (0, -1)  torso  83% (0, -1)   idle head 100% torso  83%  loose 0  light 0
+throw    north 4  box 14x22 x   8..21 y  10..31  area 190  colours 13  head 100% (0, -1)  torso  83% (0, -1)   idle head 100% torso  83%  loose 0  light 0
+throw    north 5  box 13x19 x  10..22 y  13..31  area 176  colours 13  head 100% (0, 0)   torso  95% (0, 0)    idle head 100% torso  95%  loose 0  light 0
 throw    north 6  box 12x19 x  10..21 y  13..31  area 170  colours 12  head 100% (0, 0)   torso 100% (0, 0)    idle head 100% torso 100%  loose 0  light 0
 hurt     south 0  box 17x18 x   7..23 y  14..31  area 186  colours 22  head 100% (0, 1)   torso  72% (0, 0)    idle head 100% torso  72%  loose 0  light 0
 hurt     south 1  box 21x19 x   5..25 y  13..31  area 210  colours 22  head 100% (0, 0)   torso  72% (0, -1)   idle head 100% torso  72%  loose 0  light 0
