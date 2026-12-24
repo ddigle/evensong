@@ -106,6 +106,20 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	# a lamp and whoever carries one go out for good while it is on
+	var lamp: PointLight2D = TorchLight.make(80, 0.9, main.player.position)
+	world.lighting.torches.add_child(lamp)
+	var bearer: Node2D = Node2D.new()
+	bearer.position = main.player.position
+	bearer.add_child(TorchLight.make(80, 0.9, Vector2(0, -20)))
+	world.entities.add_child(bearer)
+	var lamps: int = view._lamps.size()
+	await await_frames(2)
+	check_eq(view._lamps.size(), lamps + 2, "their lights are lamps")
+	lamp.free()
+	bearer.free()
+	await await_frames(2)
+	check_eq(view._lamps.size(), lamps, "and gone with them")
 	# off
 	View3D.wanted = false
 	await await_frames(3)

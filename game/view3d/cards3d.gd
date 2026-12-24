@@ -128,9 +128,10 @@ func _left(n: Node) -> void:
 
 func _drop(c: Card, back: bool) -> void:
 	_far(c, back)
-	for l: PointLight2D in c.lights:
+	for l: Variant in c.lights:  # Variant: a freed one cannot be named by its class
 		if is_instance_valid(l):
-			l.visible = true
+			var light: PointLight2D = l
+			light.visible = true
 	if is_instance_valid(c.mesh):
 		c.mesh.queue_free()
 
@@ -148,15 +149,18 @@ func _far(c: Card, back: bool) -> void:
 	c.item = RID()
 	c.frame = RID()
 	if back:
-		for g: Sprite2D in c.glows:
-			if is_instance_valid(g) and g.material != null:
-				RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid())
+		for v: Variant in c.glows:
+			if is_instance_valid(v):
+				var g: Sprite2D = v
+				RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid() if g.material != null else RID())
 	c.glows.clear()
 	if c.loft.is_valid():
 		if back:
-			for l: Node2D in c.lofted:
-				if is_instance_valid(l) and l.get_parent() == c.node:
-					RenderingServer.canvas_item_set_parent(l.get_canvas_item(), c.node.get_canvas_item())
+			for v: Variant in c.lofted:
+				if is_instance_valid(v):
+					var l: Node2D = v
+					if l.get_parent() == c.node:
+						RenderingServer.canvas_item_set_parent(l.get_canvas_item(), c.node.get_canvas_item())
 		RenderingServer.free_rid(c.loft)
 		c.loft = RID()
 	c.lofted.clear()
@@ -179,12 +183,17 @@ func _dress(n: Node2D) -> void:
 		return
 	c.mesh.material_override = _sheet_mat
 	c.mesh.visible = false
-	for l: Node in n.find_children("*", "PointLight2D", true, false):
-		var light: PointLight2D = l as PointLight2D
-		c.lights.append(light)
-		light.visible = false  # the flat light would shine on the floor's picture; View3D has a lamp for it
+	_take_lights(c)
 	c.big = _is_big(n)
 	_alive.append(c)
+
+
+func _take_lights(c: Card) -> void:
+	for l: Node in c.node.find_children("*", "PointLight2D", true, false):
+		var light: PointLight2D = l as PointLight2D
+		if not c.lights.has(light):
+			c.lights.append(light)
+			light.visible = false  # the flat light would shine on the floor's picture; View3D has a lamp for it
 
 
 static func _is_big(n: Node2D) -> bool:
@@ -286,6 +295,7 @@ func follow(center: Vector2) -> void:
 
 func _raise_words(c: Card) -> void:
 	c.kids = c.node.get_child_count()
+	_take_lights(c)
 	for n: Node in c.node.get_children():
 		if (n is HeadName or n is SpeechBubble or n.name in WORDS) and not c.lofted.has(n):
 			if not c.loft.is_valid():
@@ -340,9 +350,10 @@ func lights() -> Dictionary[PointLight2D, Card]:
 	var out: Dictionary[PointLight2D, Card] = {}
 	for c: Card in _alive:
 		if c.cell >= 0:
-			for l: PointLight2D in c.lights:
+			for l: Variant in c.lights:
 				if is_instance_valid(l):
-					out[l] = c
+					var light: PointLight2D = l
+					out[light] = c
 	return out
 
 

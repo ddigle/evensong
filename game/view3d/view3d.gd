@@ -42,7 +42,7 @@ var lens: ColorRect
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
 var _floor_mat: ShaderMaterial
-var _lamps: Dictionary[PointLight2D, OmniLight3D] = {}
+var _lamps: Dictionary[int, OmniLight3D] = {}  # by the flat light's instance id: it may be freed first
 var _smoke: Dictionary[Node2D, GPUParticles3D] = {}
 var _leaves: GPUParticles3D
 var _flies: GPUParticles3D
@@ -147,9 +147,10 @@ func _stop() -> void:
 	live = null
 	cards.leave()
 	walls.leave()
-	for c: CanvasItem in _layers:
+	for c: Variant in _layers:  # Variant: one that was freed since cannot be a CanvasItem
 		if is_instance_valid(c):
-			c.visibility_layer = 1
+			var item: CanvasItem = c
+			item.visibility_layer = 1
 	_layers.clear()
 	if is_instance_valid(world):
 		world.lighting.visible = true
@@ -439,28 +440,29 @@ func _light(_delta: float) -> void:
 			l.altar_light.ground_light.energy * ZONE_GAIN * lerpf(0.35, 1.0, hour)))
 	else:
 		RenderingServer.global_shader_parameter_set(&"zone", Vector4.ZERO)
-	var seen: Dictionary[PointLight2D, bool] = {}
+	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
 		if flat_lamp == null:
 			continue
-		seen[flat_lamp] = true
+		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
 		else:
 			_lamp(flat_lamp, ground.at(flat_lamp.position + Vector2(0, LAMP_UP_PX), LAMP_UP_PX))
 	var carried: Dictionary[PointLight2D, Cards3D.Card] = cards.lights()
 	for flat_lamp: PointLight2D in carried:
-		seen[flat_lamp] = true
+		seen[flat_lamp.get_instance_id()] = true
 		var holder: Node2D = carried[flat_lamp].node
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
 		_lamp(flat_lamp, ground.at(holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
-	for flat_lamp: PointLight2D in _lamps.keys():
-		if not seen.has(flat_lamp):
-			_lamps[flat_lamp].queue_free()
-			_lamps.erase(flat_lamp)
-	for n: Node2D in solids.lifts:
-		if n is VillageSmoke and is_instance_valid(n):
+	for id: int in _lamps.keys():
+		if not seen.has(id):
+			_lamps[id].queue_free()
+			_lamps.erase(id)
+	for v: Variant in solids.lifts:
+		if is_instance_valid(v) and v is VillageSmoke:
+			var n: Node2D = v
 			if not _smoke.has(n):
 				_smoke[n] = _chimney()
 				_smoke[n].position = solids.lifts[n]
@@ -471,9 +473,10 @@ func _light(_delta: float) -> void:
 
 
 func _lamp(from: PointLight2D, at: Vector3) -> void:
-	if not _lamps.has(from):
-		_lamps[from] = _omni(1.0, Color(1.0, 0.72, 0.4))
-	var l: OmniLight3D = _lamps[from]
+	var id: int = from.get_instance_id()
+	if not _lamps.has(id):
+		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
+	var l: OmniLight3D = _lamps[id]
 	l.visible = from.enabled and from.energy > 0.01
 	if not l.visible:
 		return
