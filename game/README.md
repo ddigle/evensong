@@ -267,7 +267,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 | `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
 |---|---|---|
-| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다, 기기에서 확인 못 함. Vulkan이 안 되면 엔진이 D3D12로 바꾼다 |
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스에서 지금의 2D 게임은 돌지만 3D 셰이더는 Vulkan 드라이버가 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그때는 d3d12로 |
 | mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
 | gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
 

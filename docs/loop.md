@@ -9,7 +9,7 @@
 | 갈래 | 폴더 | 할 일과 기록 |
 |---|---|---|
 | 고침 | `~/projects/evensong` | `docs/loop-fix.md` |
-| 입체 | `~/projects/evensong-look` | `docs/loop-look.md` |
+| 입체 (HD-2D, R96. 첫 조각이 `main`에 들어갈 때까지 시작하지 않는다) | `~/projects/evensong-look` | `docs/loop-look.md` |
 | 시프 | `~/projects/evensong-thief` | `docs/loop-thief.md` |
 
 - 마을(2-2d)은 사람이 보고 있는 세션이 만든다. 첫 판은 `main`에 있다(PR #233). 폴더 `evensong-village`는 읽기만 한다. 마을을 고치는 일은 그 세션 몫이라, 갈래의 일에 꼭 필요한 만큼만 `world/village*.gd`, `world/fixture_view.gd`, `world/ground_view.gd`, `world/altar*.gd`, `actors/movement.gd`, `art/oak_village`를 고친다
