@@ -15,13 +15,14 @@ def f(**k):
     return k
 
 
-# ---- walk and idle: the upper body never changes, it only dips 1 px when a foot lands; the arms swing against the legs
-_WALK = [f(), f(t=(0, 1), legs="step_r", r=1, l=-1), f(legs="step_r", r=1, l=-1), f(), f(t=(0, 1), legs="step_l", r=-1, l=1), f(legs="step_l", r=-1, l=1)]
+# ---- walk and idle: the upper body never changes, it only rises 1 px as he steps off (12-24: it used to dip 1 px when a foot landed and the
+# tunic hid the lifted foot); the arms swing against the legs
+_WALK = [f(), f(legs="step_r", r=1, l=-1), f(t=(0, -1), legs="step_r", r=1, l=-1), f(), f(legs="step_l", r=-1, l=1), f(t=(0, -1), legs="step_l", r=-1, l=1)]
 ANIMS["walk"] = {
     "south": _WALK,
     "north": [p | ({"r": p["l"], "l": p["r"]} if "r" in p else {}) for p in _WALK],
-    "east": [f(), f(t=(0, 1), legs="step_a", r=(13, 27)), f(legs="step_a", r=(13, 26)), f(legs="pass"), f(t=(0, 1), legs="step_b", r=(19, 27)),
-             f(legs="step_b", r=(19, 26))],
+    "east": [f(), f(legs="step_a", r=(13, 27)), f(t=(0, -1), legs="step_a", r=(13, 25)), f(legs="pass"), f(legs="step_b", r=(19, 27)),
+             f(t=(0, -1), legs="step_b", r=(19, 25))],
 }
 ANIMS["idle"] = {x: [f(), f(), f(t=(0, 1)), f(t=(0, 1))] for x in ("south", "east", "north")}
 

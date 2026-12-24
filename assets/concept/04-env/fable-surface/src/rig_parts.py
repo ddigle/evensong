@@ -13,7 +13,8 @@ PAL = {
     "R": "5d7b82", "Y": "414e5e",
     # skin, eyes, hands (the eye and the chin sit 1 off the hair colours, so the swap skips them)
     "I": "e99e4d", "M": "edb864", "N": "f3ae94", "O": "c97a4e", "L": "8a4033", "h": "af6b45",
-    "J": "3f221f", "K": "582e26",  # trousers, boots and the collar
+    "J": "3f221f", "K": "582e26",  # trousers and the collar
+    "n": "a8693c", "m": "7d4a2b", "z": "5a3526",  # shoes: lit, plain, the far one
     "c": "322f39", "P": "3b383a",  # dark greys
     "U": "ab8d40", "V": "b6983e", "X": "6d5924", "a": "322e1d", "b": "483b19",  # olive shirt, belt
     # what the hands hold: the item icons' colours (05-ui/fable-icons)
@@ -90,64 +91,65 @@ TORSO = {
                        "..AAAAAA.."]),
 }
 
-# legs: y 27..31 (27 and 28 lie under the torso: they show only when it rises). Names: the poses' "legs".
+# legs: y 27..31 (27 and 28 lie under the torso: they show only when it rises). Names: the poses' "legs". 12-24 (사람이 고름, 발 시안 B): small
+# leather shoes straight under the legs (they were trouser-dark and splayed outward, and read as flippers); z = the far shoe facing east
 _F = {  # front and back views
     "stand": (12, 27, [".AJJJJA.",
                        ".AJJJJA.",
                        ".AJJJJA.",
-                       "AKKAAKKA",
-                       ".AA..AA."]),
+                       ".AnmnmA.",
+                       "..AAAA.."]),
     "step_l": (12, 27, [".AJJJJA.",   # the image's left foot forward (lower), the right one lifted
                         ".AJJJJA.",
-                        ".AJJAKKA",
-                        "AKKA.AA.",
-                        ".AA....."]),
+                        ".AJJnmA.",
+                        ".AnmAA..",
+                        "..AA...."]),
     "step_r": (12, 27, [".AJJJJA.",
                         ".AJJJJA.",
-                        "AKKAJJA.",
-                        ".AA.AKKA",
-                        ".....AA."]),
+                        ".AnmJJA.",
+                        "..AAnmA.",
+                        "....AA.."]),
     "wide": (10, 27, ["...AJJJJA...",
                       "...AJJJJA...",
                       "..AJJAAJJA..",
-                      ".AKKA..AKKA.",
-                      "..AA....AA.."]),
+                      "..AnmAAnmA..",
+                      "...AA..AA..."]),
     "knees": (11, 27, ["..AJJJJA..",
                        "..AJJJJA..",
                        ".AJJJJJJA.",
-                       ".AJJAAJJA.",
-                       "..AA..AA.."]),
+                       ".AnmJJnmA.",
+                       "..AAAAAA.."]),
 }
 _E = {
     "stand": (12, 27, ["..AJJJA.",
                        "..AJJJA.",
                        "..AJJA..",
-                       "..AKKKA.",
+                       "..AnmmA.",
                        "..AAAA.."]),
     "step_a": (10, 27, ["....AJJJA...",   # the near leg forward
                         "....AJJJA...",
-                        "...AcAAJJA..",
-                        ".AJJA..AKKKA",
-                        "..AA...AAAA."]),
+                        "...AzAJJA...",
+                        "..AzzAAnmmA.",
+                        "...AA..AAA.."]),
     "step_b": (10, 27, ["....AJJJA...",   # the near leg back, its heel up
                         "....AJJJA...",
-                        "...AJAAccA..",
-                        ".AKKA..AJJJA",
-                        "..AA...AAAA."]),
+                        "...AJJAzA...",
+                        "..AnmAAzzzA.",
+                        "...AA..AAA.."]),
     "pass": (12, 27, ["..AJJJA.",
                       "..AJJJA.",
-                      ".AKJJA..",
-                      ".AAKKKA.",
+                      "..AJJA..",
+                      "..AnmmA.",
                       "..AAAA.."]),
     "wide": (10, 27, ["....AJJJA...",
                       "....AJJJA...",
                       "...AJJAJJA..",
-                      "..AKKA.AKKKA",
-                      "..AAA..AAAA."]),
+                      "..AnmA.AnmmA",
+                      "...AA...AAA."]),
     "knees": (11, 27, ["...AJJJA..",
                        "..AJJJJA..",
                        ".AJJJJJJA.",
-                       ".AKAAJJJA.",
+                       ".AmAAnmmA.",
                        "..A..AAA.."]),
 }
 LEGS = {"south": _F, "north": _F, "east": _E}

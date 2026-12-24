@@ -9,9 +9,9 @@ extends RefCounted
 
 const TORSO: Array[Array] = [
 	[
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 1)],
@@ -76,9 +76,9 @@ const TORSO: Array[Array] = [
 ]
 const HEAD: Array[Array] = [
 	[
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
-		[Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 0)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
+		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1), Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, -1)],
 	],
 	[
 		[Vector2i(0, 0), Vector2i(0, 0), Vector2i(0, 1), Vector2i(0, 1)],
