@@ -21,6 +21,9 @@ var _cpu: PackedFloat64Array = PackedFloat64Array()
 var _calls: PackedFloat64Array = PackedFloat64Array()
 var _tris: PackedFloat64Array = PackedFloat64Array()
 var _last: int = 0
+var _scale: float = 1.0  # the person's own choice, put back at the end
+var _time: float = 0.0
+var _on: Dictionary[String, bool] = {}
 var _lines: PackedStringArray = PackedStringArray()
 
 
@@ -31,6 +34,9 @@ func _init(m: Node, s: int) -> void:
 
 
 func _ready() -> void:
+	_scale = get_viewport().scaling_3d_scale
+	_time = main.time_to
+	_on = main.on.duplicate()
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var vp: RID = get_viewport().get_viewport_rid()
 	RenderingServer.viewport_set_measure_render_time(vp, true)
@@ -55,7 +61,7 @@ func at_pass() -> int:
 func _go(n: int) -> void:
 	_pass = n
 	if (PASSES[n][2] as String) == "half":
-		get_viewport().scaling_3d_scale = 0.5
+		get_viewport().scaling_3d_scale = _scale * 0.5
 	_t = 0.0
 	_last = 0
 	for a: PackedFloat64Array in [_ms, _gpu, _cpu, _calls, _tris]:
@@ -123,7 +129,10 @@ func _process(delta: float) -> void:
 	print("saved ", ProjectSettings.globalize_path(path))
 	print("HD2D_BENCH done")
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
-	get_viewport().scaling_3d_scale = 1.0
+	get_viewport().scaling_3d_scale = _scale
+	main.time_to = _time
+	main.on = _on
+	main._apply()
 	done.emit("\n".join(_lines))
 	set_process(false)
 
