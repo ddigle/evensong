@@ -479,6 +479,7 @@ const NEXT_PLACE_OPEN: String = "{what} 들고 곁의 빈 땅을 클릭해 놓�
 const NEXT_RELIC_LIES: String = "바닥에 떨어진 성유물 줍기"
 const NEXT_RELIC_LIES_FULL: String = "가방을 한 칸 비우고 바닥의 성유물 줍기"
 const NEXT_LEADER: String = "던전 깊은 곳의 이단의 지도자 쓰러뜨리기"
+const NEXT_RELIC_STORED: String = "창고의 성유물을 꺼내 성물 제작대로"
 const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
@@ -1087,12 +1088,12 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람 좋은 날엔 풍차가 노래를 합니다. 가만히 들어 보세요.", {}],
 		["기운 물약을 마시면 한동안 발이 빨라집니다. 급할 때 좋지요.", {}],
 		["{archer} 손에 잡힌 짐승은 가죽이 고와요. 저는 흉내도 못 냅니다.", {}],
-		["제단 단계가 오를수록 빛이 멀리 닿습니다. 언덕에서도 보여요.", {}],
+		["제단 단계가 오를수록 빛이 멀리 닿습니다. 풍차 위에서도 보여요.", {}],
 		["옷이 하얗다고 웃지 마세요. 이게 다 밀가루입니다.", {"at": _LIT}],
 		["밤바람이 차네요. 저는 조금만 더 빛을 쬐다 들어가렵니다.", {"at": _LATE, "home": true}],
 		["밤에는 유난히 사나운 이단이 섞여 다닙니다. 혼자 멀리 가지 마세요.", {"at": _LATE}],
-		["언덕에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
-		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 언덕에서 다 보이지요.", {"saint": false}],
+		["여기에 다시 풍차가 돌 줄은 몰랐습니다. 고맙습니다.", {"tier": 2}],
+		["이단 사당을 부수면 그 구역은 더 번지지 않습니다. 풍차 위에서 다 보이지요.", {"saint": false}],
 		["성자가 잠든 뒤로 먼 하늘이 맑아졌습니다. 오래 살고 볼 일이에요.", {"saint": true}],
 	],
 }

@@ -2478,12 +2478,13 @@ func _update_next_step() -> void:
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
 		var progress: WorldProgress = WorldProgress.of(player.data)
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
-			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC),
+				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.grows(Village.kind_of(player.data)))
+				Village.grows(Village.kind_of(player.data)), _relic_stored(inv, progress, Config.BOSS_RELIC))
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
@@ -2500,9 +2501,9 @@ func _update_next_step() -> void:
 ## the station kinds the local player has stood at (one there counts as made).
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
-## open ground of its own (its stones still lie outside).
+## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest.
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
-		miner: bool = false, relic_lies: bool = false, wide: bool = false) -> PackedStringArray:
+		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
@@ -2513,7 +2514,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
-		return tier1_step(inv, progress, met, miner, relic_lies)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -2562,12 +2563,12 @@ enum Tier2 {NONE, ENTER, SAINT, RAISE}
 
 ## The tier-2 step bag `inv` is at in world `progress` on map `map`: the saint's relic in the bag -> the raise (on any map); the saint alive ->
 ## through the second entrance (the surface), the saint (the second dungeon); else (the saint down, his relic in another's bag; the first
-## dungeon) nothing. NONE below tier 1, with the second entrance shut and from tier 2 on.
-static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int) -> Tier2:
+## dungeon) nothing. `stored`: the relic lies in a storage chest, which counts as having it. NONE below tier 1, with the second entrance shut and from tier 2 on.
+static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, stored: bool = false) -> Tier2:
 	if progress == null or progress.altar_tier < maxi(NEXT_STEP_LAST_TIER, Config.ENTRANCE2_TIER) \
 			or progress.altar_tier >= NEXT_STEP_END_TIER:
 		return Tier2.NONE
-	if inv.count_of(Config.SAINT_RELIC) > 0:
+	if inv.count_of(Config.SAINT_RELIC) > 0 or stored:
 		return Tier2.RAISE
 	if progress.boss2_defeated:
 		return Tier2.NONE
@@ -2576,39 +2577,40 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int) -> Ti
 	return Tier2.ENTER if map == Config.MAP_SURFACE else Tier2.NONE
 
 
-## The line for tier2_stage as next_step's [key, words] (empty: none). `west`: the side the second entrance lies on; `relic_lies` as next_step's.
-static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, west: bool = false, relic_lies: bool = false) -> PackedStringArray:
+## The line for tier2_stage as next_step's [key, words] (empty: none). `west`: the side the second entrance lies on; `relic_lies`, `relic_stored` as next_step's.
+static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, west: bool = false, relic_lies: bool = false,
+		relic_stored: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
-	match tier2_stage(inv, progress, map):
+	match tier2_stage(inv, progress, map, relic_stored):
 		Tier2.ENTER:
 			return PackedStringArray(["", NamesKo.next_enter2(west)])
 		Tier2.SAINT:
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
-			return PackedStringArray(["", NamesKo.NEXT_RAISE2])
+			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
 
 ## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
 ## anvil; the relic in the bag -> the relic bench, then the raise; the leader alive -> the leader; else (the leader down, his relic in
-## another's bag) nothing.
-static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = []) -> Tier1:
+## another's bag) nothing. `stored`: the relic lies in a storage chest, which counts as having it (its bench is still to be made).
+static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], stored: bool = false) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
 	if not inv.has_seen(Crafting.ANVIL) and not met.has(Crafting.ANVIL):
 		return Tier1.ANVIL
-	if inv.count_of(Config.BOSS_RELIC) > 0:
+	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
 		return Tier1.RAISE if inv.has_seen(Crafting.station_icon(Crafting.RELIC)) or met.has(Crafting.RELIC) else Tier1.RELIC_BENCH
 	return Tier1.NONE if progress.boss_defeated else Tier1.LEADER
 
 
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
-		relic_lies: bool = false) -> PackedStringArray:
+		relic_lies: bool = false, relic_stored: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
-	match tier1_stage(inv, progress, met):
+	match tier1_stage(inv, progress, met, relic_stored):
 		Tier1.ANVIL:
 			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner)])
 		Tier1.LEADER:
@@ -2616,7 +2618,7 @@ static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[Strin
 		Tier1.RELIC_BENCH:
 			return PackedStringArray(["", station_step(Crafting.station_icon(Crafting.RELIC), inv, miner)])
 		Tier1.RAISE:
-			return PackedStringArray(["", NamesKo.NEXT_RAISE])
+			return PackedStringArray(["", NamesKo.NEXT_RAISE if inv.count_of(Config.BOSS_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
 
@@ -2654,18 +2656,37 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
 	if not down or progress.altar_tier >= NEXT_STEP_END_TIER or inv.count_of(relic) > 0:
 		return false
-	var maps: Array[WorldData] = [player.data]
-	if not _in_session():
-		for w: GameWorld in worlds.values():
-			if w.data != null and w.data != player.data:
-				maps.append(w.data)
-	for d: WorldData in maps:
+	for d: WorldData in _maps_known():
 		for drop: WorldData.Drop in d.drops.values():
 			if drop.item == relic:
 				if not _relic_told.has(relic) and inv.free_slots() == 0 and d == player.data:
 					_relic_told[relic] = true
 					hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
 				return true
+	return false
+
+
+## The maps this machine has the present state of, the player's first (a session: the one it is on alone).
+func _maps_known() -> Array[WorldData]:
+	var maps: Array[WorldData] = [player.data]
+	if not _in_session():
+		for w: GameWorld in worlds.values():
+			if w.data != null and w.data != player.data:
+				maps.append(w.data)
+	return maps
+
+
+## Whether boss relic `relic`, which the bag does not hold, lies in a storage chest of a map this machine has, while the altar is below the tier
+## it raises. Without this the next step's line went blank for as long as the relic was put away.
+func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
+	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
+	if progress == null or progress.altar_tier >= raises or inv.count_of(relic) > 0:
+		return false
+	for d: WorldData in _maps_known():
+		for chest: WorldData.Chest in d.chests.values():
+			for st: ItemStack in chest.slots:
+				if st != null and st.id == relic:
+					return true
 	return false
 
 

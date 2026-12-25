@@ -35,6 +35,13 @@ class Content:
 		if not text.is_empty():
 			blocks.append([[text, color]])
 
+	## Takes the lines that say one of `texts` out.
+	func leave_out(texts: PackedStringArray) -> void:
+		for i: int in range(blocks.size() - 1, -1, -1):
+			var first: Array = blocks[i][0]
+			if blocks[i].size() == 1 and texts.has(str(first[0])):
+				blocks.remove_at(i)
+
 	func says(text: String) -> bool:
 		for block: Array in blocks:
 			for seg: Array in block:
