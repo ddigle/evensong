@@ -10,6 +10,7 @@ extends Node
 ##   --bench=<surface_night|dungeon1_boss|dungeon2_saint>   the scene (SCENES)
 ##   --bench-seconds=<1..MAX_SECONDS>                       measured game time (default DEFAULT_SECONDS)
 ##   --bench-warm=<0..MAX_SECONDS>                          warm-up game time before it (default the scene's WARM_TICKS)
+##   --bench-parts                                          after it, the 3D picture's GPU time part by part (core/bench_parts.gd)
 ##   --bench-max-fps=<0..MAX_FPS_LIMIT>                     the frame cap while it runs (default MAX_FPS; 0 = none, vsync only)
 ##
 ## Scene keeping, bench only (never in play), as the perf-1211 measurers' probes did so the numbers compare with theirs: the local player's
@@ -405,6 +406,8 @@ func finish() -> void:
 	if RenderingServer.frame_post_draw.is_connected(_on_post_draw):
 		RenderingServer.frame_post_draw.disconnect(_on_post_draw)
 	report_text = _report(measured)
+	if measured and CliOptions.current().bench_parts:
+		report_text += "\n" + "\n".join(await BenchParts.new().run(_main))
 	print(report_text)
 	var dir: String = CliOptions.current().save_root().path_join("bench")
 	DirAccess.make_dir_recursive_absolute(dir)
