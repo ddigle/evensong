@@ -161,14 +161,6 @@ func _check_settings() -> void:
 	check_eq(InputMap.action_get_events(&"move_left").size(), 2, "the defaults give move_left its arrow back")
 	check_eq(GameSettings.action_label(&"interact"), "F", "back to the project's keys")
 	check_eq(GameSettings.action_label(&"dash"), "Space", "dash back on Space")
-	# 2-2b: the picture set is saved and applied, but a running game keeps its set until the next start. 2-3 (● R70): the new set is the
-	# default, also for a file from before R70 (its [art] fable = false was only the old default); the old set stays a choice.
-	check(GameSettings.load_from(path + ".none").fable_art, "no file: the new set")
-	var legacy: ConfigFile = ConfigFile.new()
-	legacy.set_value("art", "fable", false)
-	legacy.save(path + ".old")
-	check(GameSettings.load_from(path + ".old").fable_art, "a file from before R70: the new set")
-	DirAccess.remove_absolute(path + ".old")
 	# R91: the full screen: nothing picked: only where the default window does not fit, and one it has stays; a pick holds everywhere.
 	check(GameSettings.window_fits(Vector2i(2560, 1400), 39) and GameSettings.window_fits(Vector2i(1920, 1152), 39), "1440p and 1920x1200: the window fits")
 	check(not GameSettings.window_fits(Vector2i(1920, 1032), 39) and not GameSettings.window_fits(Vector2i(1920, 1080), 39), "1080p, taskbar or not: it does not")
@@ -187,23 +179,22 @@ func _check_settings() -> void:
 	odd.save(path + ".odd")
 	check(GameSettings.load_from(path + ".odd").screen.is_empty(), "a mode it does not know: no pick")
 	DirAccess.remove_absolute(path + ".odd")
-	panel._art.text = "예전 · 다음 판"
+	panel._low.text = "가볍게"
 	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "the row's longest words fit the panel (%s)" % panel.get_combined_minimum_size())
 	panel._refresh()
-	back.fable_art = false
-	check(back.save() and not GameSettings.load_from(path).fable_art, "the old set picked and read back")
-	back.fable_art = true
-	check(back.save() and GameSettings.load_from(path).fable_art, "the picture set read back")
-	ArtStyle.fable = false  # the key checks above applied the default (the new set): a game started with the old one
-	ArtStyle.locked = true
-	back.apply()
-	check(not ArtStyle.fable, "in a running game the set does not change")
-	ArtStyle.locked = false
-	back.apply()
-	check(ArtStyle.fable, "applied before a game: the new set")
-	back.fable_art = false
-	back.apply()
-	check(not ArtStyle.fable, "and back")
+	# R101: the picture as it is meant to be, or cheaper; which set it is drawn from is no choice any more, whatever an older file says.
+	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path + ".none").low, "no pick: the full picture")
+	(panel.find_child("Low", true, false) as Button).pressed.emit()
+	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
+	(panel.find_child("Low", true, false) as Button).pressed.emit()
+	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
+	var older: ConfigFile = ConfigFile.new()
+	older.set_value("art", "set", "old")
+	older.save(path + ".old")
+	ArtStyle.fable = false
+	GameSettings.load_from(path + ".old").apply()
+	check(ArtStyle.fable, "a file that picked the old set: the new one all the same")
+	DirAccess.remove_absolute(path + ".old")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 
@@ -261,8 +252,7 @@ func _check_title_and_start() -> void:
 	var t: TitleMenu = _title()
 	await await_frames(1)
 	check_eq(t.screen, TitleMenu.Screen.MAIN, "the menu opens on its first screen")
-	# ● R70: the start menu draws the new set by default, so the game it starts below does too (cleanup puts the old set back).
-	check(ArtStyle.fable and not ArtStyle.forced, "no settings file: the start menu picks the new set")
+	check(ArtStyle.fable, "the game it starts below is the new set's (cleanup puts the old set back)")
 	check(t.character_rows().is_empty() and t.world_rows().is_empty(), "an empty saves folder")
 	# Every screen fits the view of a 16:9 window.
 	t.set_anchors_preset(Control.PRESET_TOP_LEFT)

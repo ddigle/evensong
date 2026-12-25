@@ -22,11 +22,8 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
-	if options.fable_art:
-		ArtStyle.fable = true  # 2-2b: before anything is drawn (the start menu's setting can also turn it on)
-		ArtStyle.forced = true
-	if options.hd2d:
-		View3D.wanted = true  # R96
+	if options.fable_art or DisplayServer.get_name() != "headless":  # R101: whatever is drawn is drawn from the new set (view3d/)
+		ArtStyle.fable = true  # before anything is drawn
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:

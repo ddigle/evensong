@@ -217,6 +217,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	await process_frame
+	ArtStyle.fable = false  # R101: it checks the flat scene of the set from before R67; a window's Cli has turned the new one on
 	for arg: String in OS.get_cmdline_user_args():
 		if arg.begins_with("--out="):
 			out_dir = arg.substr(6)

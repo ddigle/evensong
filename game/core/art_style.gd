@@ -20,16 +20,11 @@ extends RefCounted
 ## (world/fixture_view.gd). The heretic leader, his pillars and his fight's effects (combat/leader_art.gd, res://art/fable/leader/,
 ## assets/concept/03-pixel/fable-leader). The marks over heads, the HP bars (actors/hp_bar.gd) and the projectiles (combat/shot_art.gd;
 ## 05-ui/fable-marks, 03-pixel/fable-shots).
-## 2-3 (● R70, 2026-12-08): the new set is the default of the start menu (GameSettings.FABLE_DEFAULT; the old set stays a setting).
-## This variable's own default stays false: a game started by flags (tests, bots, sessions) draws the old set unless --fable-art,
-## so world seeds and the tests do not move.
-## Set before a world is drawn: --fable-art (core/cli.gd) or the start menu's setting (core/game_settings.gd).
+## R101 (사람이 정함): a game with a window is always drawn from the new set (core/cli.gd; view3d/ has models for nothing else). This variable's own
+## default stays false: without a window (tests, bots, a headless host) it is the old set unless --fable-art, so world seeds and the tests do not move.
 
 const DIR: String = "res://art/fable/"
 
 static var fable: bool = false
-## --fable-art was given: the menu's setting cannot turn the set off for this run.
-static var forced: bool = false
-## A game is running (Main is in the tree): the set stays as it is until the game ends, so the pause menu's setting takes effect at
-## the next start (the ground, trees and decor are drawn once; the two sets must not mix on one screen).
+## A game is running (Main is in the tree): the set stays as it is until the game ends (the two sets must not mix on one screen).
 static var locked: bool = false

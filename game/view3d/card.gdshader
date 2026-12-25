@@ -6,6 +6,7 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
+instance uniform float there = 1.0;    // how much of it is drawn: less where someone stands behind it
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
 varying flat vec4 box;
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
@@ -24,7 +25,13 @@ void vertex() {
 	POSITION = p;
 }
 
+const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
+
 void fragment() {
+	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
+	if (!IN_SHADOW_PASS && (bayer[b.y * 4 + b.x] + 0.5) / 16.0 > there) {
+		discard;
+	}
 	vec2 size = vec2(textureSize(sheet, 0));
 	vec2 px = clamp(UV * box.zw, vec2(0.01), box.zw - 0.01) + box.xy;
 	vec2 seam = floor(px + 0.5);

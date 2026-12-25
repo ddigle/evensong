@@ -31,6 +31,10 @@ const LOW_PX: float = 33.0
 const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_torch": -2.6, &"wall_torch": 3.2, &"shrine": -3.8, &"sack": 0.0}
 ## Lamps: in a dungeon, where lamps throw shadows, they have none of their own.
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
+## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
+## and from how far (px) it jumps: he came by other means than walking.
+const GLIDE: float = 36.0
+const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -61,6 +65,9 @@ class Card:
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
+	var glides: bool = false  # GLIDE
+	var there: float = 1.0  # card.gdshader's
+	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 
 
 var ground: Ground3D
@@ -68,7 +75,7 @@ var solids: Solids3D
 var cave: Cave3D  # null on the surface
 var sheet: SubViewport
 var hero: Node2D
-## Where the player is drawn, between two ticks and without the flat game's rounding to whole px.
+## Where the player is drawn (between).
 var hero_at: Vector2 = Vector2.ZERO
 ## The height of the plane the upper picture lies in (units).
 var floor_at: float = 0.0
@@ -242,6 +249,7 @@ func _dress(n: Node2D) -> void:
 	c.mesh.visible = false
 	_take_lights(c)
 	c.big = _is_big(n)
+	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
 	_give_body(c)
 	_alive.append(c)
 
@@ -428,6 +436,9 @@ func _show_plain(c: Card) -> void:
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
+		c.there = s.modulate.a
+		c.mesh.set_instance_shader_parameter(&"there", c.there)
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)
@@ -453,7 +464,7 @@ func _show_found(c: Card, s: Sprite2D) -> void:
 
 
 ## Every frame, once everyone has moved: `center` is the middle of the view (world px).
-func follow(center: Vector2) -> void:
+func follow(center: Vector2, delta: float = 1.0) -> void:
 	for n: Node2D in _fresh:
 		_dress(n)
 	_fresh.clear()
@@ -464,7 +475,7 @@ func follow(center: Vector2) -> void:
 		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -_up_of(c.node.position)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
-		var at: Vector2 = hero_at if n == hero else n.position
+		var at: Vector2 = _where(c, delta)
 		if not n.visible or not near.has_point(at - center):
 			c.mesh.visible = false
 			if c.body != null:
@@ -487,9 +498,28 @@ func follow(center: Vector2) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, n.position - _up_of(at)))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - _up_of(at)))
 		c.mesh.visible = true
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
+
+
+## Where player `p` is between two ticks: as Player.update_draw, but not on whole px, which are several of the window's.
+static func between(p: Player) -> Vector2:
+	if p.smooth_draw and p.tick_from.distance_to(p.sim_position) <= Player.MAX_DRAWN_STEP_PX:
+		return p.tick_from.lerp(p.sim_position, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+	return p.position
+
+
+func _where(c: Card, delta: float) -> Vector2:
+	if c.node == hero:
+		c.at = hero_at
+	elif c.node is Player:
+		c.at = between(c.node as Player)
+	elif c.glides and c.at.distance_to(c.node.position) <= GLIDE_MAX_PX:
+		c.at = c.at.lerp(c.node.position, 1.0 - exp(-delta * GLIDE))
+	else:
+		c.at = c.node.position
+	return c.at
 
 
 func _raise_words(c: Card) -> void:
