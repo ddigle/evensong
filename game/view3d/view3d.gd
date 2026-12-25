@@ -265,6 +265,7 @@ func _start() -> void:
 	cam.far = 160.0
 	add_child(cam)
 	cam.make_current()
+	hold_sharp()  # the 3D picture at the window's own size, the HUD as before; first, for the lens measures it
 	_lens_layer = CanvasLayer.new()
 	_lens_layer.layer = -1  # over the 3D picture, under the HUD
 	add_child(_lens_layer)
@@ -276,7 +277,6 @@ func _start() -> void:
 	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dusk.visible = CliOptions.current().screenshot.is_empty()  # as _ease(): a screenshot is of the whole picture
 	_lens_layer.add_child(_dusk)
-	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
