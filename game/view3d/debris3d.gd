@@ -1,0 +1,135 @@
+class_name Debris3D
+extends Node3D
+## View only: what flies when a wall changes (GameWorld.apply_edit): bits of stone where a rock takes a hit or breaks and where a built wall comes down
+## (an ore's in its own colour) or a shrine breaks, dust along the foot of what goes up or down. Told by the edits alone, so every player sees it.
+
+## PROVISIONAL (by eye): how many bits a hit and a break throw, how many tiles from the player it is seen, how many bursts begin in one frame.
+const HIT_BITS: int = 4
+const BREAK_BITS: int = 16
+const DUST: int = 16
+const NEAR_TILES: float = 18.0
+const AT_ONCE: int = 6
+const ROCK: Color = Color(0.5, 0.4, 0.3)
+const ROCK_2: Color = Color(0.42, 0.4, 0.42)  # the second dungeon's
+const BUILT: Color = Color(0.6, 0.55, 0.53)
+const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
+const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
+## What a player puts down and takes up again.
+const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
+	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_CIRCLE]
+const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
+
+enum Kind { NONE, HIT, BREAK, PUT }
+
+var ground: Ground3D
+var _frame: int = -1
+var _now: int = 0
+static var _bits: ParticleProcessMaterial  # kept, so that no shader is made anew in a fight
+static var _box: BoxMesh
+static var _dust: ParticleProcessMaterial
+static var _puff: QuadMesh
+
+
+## What the edit of a WALL value `was` into `now` shows (a door opened or closed: nothing).
+static func kind_of(was: int, now: int) -> Kind:
+	var a: int = was & Walls.KIND_MASK
+	var b: int = now & Walls.KIND_MASK
+	if a == b:
+		return Kind.HIT if Walls.is_wall_kind(a) and not Walls.is_built_kind(a) and (now >> Walls.HITS_SHIFT) > (was >> Walls.HITS_SHIFT) else Kind.NONE
+	if Walls.is_wall_kind(a) and not Walls.is_wall_kind(b):
+		return Kind.BREAK
+	return Kind.PUT if Walls.is_built_kind(b) and not Walls.is_built_kind(a) else Kind.NONE
+
+
+## World `w` took edit `e`; the cell was `was` before.
+static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
+	var v: View3D = View3D.live
+	if v == null or v.debris == null or v.world != w or e.kind != EditLog.Kind.CELL:
+		return
+	var at: Vector2 = (Vector2(e.cell) + Vector2(0.5, 1.6)) * Config.TILE  # where it stood
+	var before: Vector2 = at + Vector2(0.0, 0.5 * Config.TILE)  # its face, two tiles down
+	if v.main.player == null or v.main.player.position.distance_to(at) > NEAR_TILES * Config.TILE:
+		return
+	if e.layer == WorldData.Layer.ORE and was > Walls.ORE_NONE and e.value == Walls.ORE_NONE:
+		v.debris.burst(at, HIT_BITS * 2, ORES[mini(was, ORES.size() - 1)], false)
+	elif e.layer == WorldData.Layer.PLACEABLE:
+		if SHRINES.get(was, -1) == e.value:
+			v.debris.burst(at, BREAK_BITS, DARK, true)
+		elif THINGS.has(was) != THINGS.has(e.value):
+			v.debris.burst((Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE, 0, DARK, true)
+	elif e.layer == WorldData.Layer.WALL:
+		var stone: Color = BUILT if Walls.is_built_kind(was & Walls.KIND_MASK) else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
+		match kind_of(was, e.value):
+			Kind.HIT:
+				v.debris.burst(before, HIT_BITS, stone, false)
+			Kind.BREAK:
+				v.debris.burst(at, BREAK_BITS, stone, true)
+			Kind.PUT:
+				v.debris.burst(before, 0, stone, true)
+
+
+## `n` bits of `stone` and (`dusty`) dust before the wall whose foot is at world px `at`.
+func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
+	var f: int = Engine.get_process_frames()
+	if f != _frame:
+		_frame = f
+		_now = 0
+	_now += 1
+	if _now > AT_ONCE:
+		return
+	if _bits == null:
+		_make()
+	var foot: Vector3 = ground.at(at)
+	if n > 0:
+		var bits: GPUParticles3D = _once(n, 0.7, _bits, _box, foot + Vector3(0.0, 0.8, 0.0))
+		var c: Color = stone.srgb_to_linear()
+		bits.set_instance_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
+	if dusty:
+		(_puff.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)  # as the chimneys'
+		_once(DUST, 0.75, _dust, _puff, foot + Vector3(0.0, 0.15, 0.1))
+
+
+func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Vector3) -> GPUParticles3D:
+	var p: GPUParticles3D = GPUParticles3D.new()
+	p.amount = n
+	p.lifetime = life
+	p.one_shot = true
+	p.explosiveness = 0.95
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.process_material = how
+	p.draw_pass_1 = what
+	p.position = at
+	add_child(p)
+	p.finished.connect(p.queue_free)
+	p.restart()
+	return p
+
+
+static func _make() -> void:
+	_bits = ParticleProcessMaterial.new()
+	_bits.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_bits.emission_box_extents = Vector3(0.4, 0.5, 0.1)
+	_bits.direction = Vector3(0.0, 0.8, 1.0)
+	_bits.spread = 55.0
+	_bits.initial_velocity_min = 1.2
+	_bits.initial_velocity_max = 3.6
+	_bits.gravity = Vector3(0.0, -11.0, 0.0)
+	_bits.scale_min = 0.6
+	_bits.scale_max = 1.5
+	_box = BoxMesh.new()
+	_box.size = Vector3(2.0, 2.0, 2.0) * Ground3D.PX
+	var m: ShaderMaterial = ShaderMaterial.new()
+	m.shader = load("res://view3d/bits.gdshader") as Shader
+	_box.material = m
+	var puff: GPUParticles3D = View3D._specks(DUST, 0.75, 0.2, Color(0.66, 0.57, 0.45, 0.4))
+	_dust = puff.process_material as ParticleProcessMaterial
+	_dust.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_dust.emission_box_extents = Vector3(0.5, 0.05, 0.12)
+	_dust.direction = Vector3(0.0, 0.6, 1.0)
+	_dust.spread = 80.0
+	_dust.initial_velocity_min = 0.3
+	_dust.initial_velocity_max = 1.1
+	_dust.gravity = Vector3(0.0, 0.5, 0.0)
+	_puff = puff.draw_pass_1 as QuadMesh
+	puff.free()
