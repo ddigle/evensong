@@ -506,7 +506,13 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			_raise_words(c)
 		if c.loft.is_valid():
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at)))
-		c.mesh.visible = true
+		var there: float = _thin(n)
+		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
+			there = minf(there, _thin((n as BossView).rig))
+		if there != c.there:
+			c.there = there
+			c.mesh.set_instance_shader_parameter(&"there", there)
+		c.mesh.visible = there > 0.02
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
 		if ash != c.gone:
@@ -514,6 +520,14 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 				View3D.live.debris.ash(at)
 			c.gone = ash
 			c.mesh.set_instance_shader_parameter(&"gone", ash)
+
+
+## How much of `n` is drawn, for one who fades: whole in the picture (its px would be cut off below a half), thinned out by card.gdshader.
+static func _thin(n: Node2D) -> float:
+	var a: float = n.modulate.a
+	if a < 1.0:
+		RenderingServer.canvas_item_set_modulate(n.get_canvas_item(), Color(n.modulate, 1.0))
+	return a
 
 
 ## Where the players, the foes and the beasts in the picture stand (world px), by instance id: the grass gives way to them (Decor3D).

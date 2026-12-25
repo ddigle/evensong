@@ -247,6 +247,53 @@ func _check_debris(view: View3D) -> void:
 	check(h.finished() and h.ashen(Heretic.ASH_TICKS) == 1.0, "all ash when it is gone")
 
 
+
+## A purification: one wave for the tiles of one moment, none for those that wait for the altar's ring; its plants come up one by one.
+func _check_rite(view: View3D) -> void:
+	var pv: PurifyView = view.world.purify_view
+	check(not pv.drawn and not pv.ash_layer.visible, "the flat lines are not drawn")
+	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
+	pv.flash([c, c + Vector2i(1, 0), c + Vector2i(0, 1)] as Array[Vector2i])
+	view.rite.follow()
+	pv.flash([c + Vector2i(0, 2), c + Vector2i(20, 0)] as Array[Vector2i])  # a guest's come in parts; another's far off
+	pv.advance(Rite3D.HOLD_TICKS)
+	view.rite.follow()
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "one wave each for two places")
+	pv.flash([c + Vector2i(3, 0)] as Array[Vector2i])
+	view.rite.follow()  # a guest: the word that they wait comes after them
+	pv.wait_for(func(_cell: Vector2i) -> int: return 20, 0)
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "none for what waits")
+	pv.advance(25)
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "nor when the ring has come")
+	var wide: Array[Vector2i] = []
+	for x: int in Rite3D.WIDEST * 2 + 1:
+		wide.append(c + Vector2i(x, 0))
+	pv.flash(wide)
+	view.rite.follow()
+	pv.advance(Rite3D.HOLD_TICKS)
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "nor for more than a rite cleanses")
+	pv.show_channels([PurifyView.Channel.new(c, 60)] as Array[PurifyView.Channel])
+	view.rite.follow()
+	check(view.rite.circles.size() == 1 and view.rite.circles[0].visible, "a circle round who channels")
+	pv.clear()
+	view.rite.follow()
+	check(not view.rite.circles[0].visible, "gone with the channel")
+	# what grows there
+	var d: Decor3D = view.decor
+	d._clean[c] = false
+	check(not Purify.is_corrupted(view.world.data, c), "setup: he stands on clean land")
+	check(d._birth(c, false) > d._clock, "comes up after the cleansing")
+	check_eq(d._birth(c, false), d._born.get(c, 0.0), "once")
+	# one who fades in: whole in the picture, thinned out by the shader
+	check_eq(Cards3D._thin(view.main.player), 1.0, "a whole one is left alone")
+	view.main.player.modulate.a = 0.3
+	check_between(Cards3D._thin(view.main.player), 0.29, 0.31, "a third of him")
+	view.main.player.modulate.a = 1.0
+
 ## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
 func _check_sails(view: View3D) -> void:
 	var parts: Array[SolidStage.Seen] = []
@@ -413,6 +460,7 @@ func _check_game() -> void:
 	flash.free()
 	await await_frames(2)
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
+	_check_rite(view)
 	_check_debris(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
@@ -505,6 +553,13 @@ func _check_game() -> void:
 	bearer.free()
 	await await_frames(2)
 	check_eq(view._lamps.size(), lamps, "and gone with them")
+	var dying: OmniLight3D = view._omni(1.0, Color.WHITE)
+	dying.light_energy = 200.0
+	check(view._dies(dying) and dying.light_energy < 200.0, "one put out dies down")
+	for i: int in 400:
+		view._dies(dying)
+	check(not view._dies(dying) and not dying.visible, "until it is out")
+	dying.free()
 	await _check_walk(main, view)
 	View3D.low = true
 	check(win.scaling_3d_scale < 1.0 and not view.env.ssao_enabled and not view.lens.visible, "the cheap picture is smaller and plainer")
@@ -666,6 +721,23 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
+	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
+	var own: PointLight2D = main.player.body_light
+	var lamp_id: int = own.get_instance_id()
+	check(view._lamps.has(lamp_id) and view._lamps[lamp_id].visible, "setup: he carries a light")
+	var was_on: bool = own.enabled
+	var energy: float = view._lamps[lamp_id].light_energy
+	var whole: float = energy
+	own.enabled = false
+	for k: int in 40:
+		view._light(0.0)
+		if view._lamps[lamp_id].light_energy > energy:
+			break
+		energy = view._lamps[lamp_id].light_energy
+	check(energy >= view._lamps[lamp_id].light_energy and energy < whole, "it only dies down (%.2f)" % view._lamps[lamp_id].light_energy)
+	own.enabled = was_on
+	view._light(0.0)
+	check(view._lamps[lamp_id].visible and view._lamps[lamp_id].light_energy > 0.0, "and is there again")
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")
 	# the rock covers nothing one can walk on more than the flat picture does, and is where the picture has it
 	var off: PackedStringArray = []
