@@ -126,7 +126,10 @@ func _check_tier1_steps() -> void:
 		"iron enough: the stones, any of them")
 	inv.add(&"stone_a", stones.count)
 	var planks: int = Main.station_input(Crafting.ANVIL, &"planks").count
-	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks), "then planks")
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.item(&"log"), 0, 1),
+		"then planks, of a log he has not (%d planks)" % planks)
+	inv.add(&"log", 1)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks), "with it: saw them")
 	inv.add(&"planks", planks)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: at the workbench")
 	inv.add(Crafting.ANVIL, 1)
@@ -157,6 +160,8 @@ func _check_tier1_steps() -> void:
 	inv.add(&"ingot_copper", copper)
 	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"ore_iron")), "then the iron (the ore: %s)" % Main.next_step(inv, true, progress)[1])
 	inv.add(&"ingot_iron", 1)
+	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"log")), "then the logs for the planks (%s)" % Main.next_step(inv, true, progress)[1])
+	inv.add(&"log", 4)
 	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"planks")), "then the planks")
 	inv.add(&"planks", Main.station_input(&"relic_bench", &"planks").count)
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH]), "all there: the bench at the anvil")

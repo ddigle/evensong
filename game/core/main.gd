@@ -2437,6 +2437,7 @@ func _guide_tick() -> void:
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
+	hud.relic_bench = not _gone.has(Crafting.RELIC)
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
@@ -2662,6 +2663,17 @@ static func relic_step(inv: Inventory) -> PackedStringArray:
 	return PackedStringArray(["", NamesKo.NEXT_RELIC_LIES if inv.free_slots() > 0 else NamesKo.NEXT_RELIC_LIES_FULL])
 
 
+## How many planks the workbench saws at once (Config.STATION_RECIPES).
+static var _log_makes: int = _planks_a_log()
+
+
+static func _planks_a_log() -> int:
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.WORKBENCH):
+		if r.output == &"planks":
+			return maxi(r.out_count, 1)
+	return 1
+
+
 ## loop 12-23: what to do next for station item `what` (the anvil, the relic bench): its first input that is short (the ore first, or the ore
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
 ## the line is the one place that names them.
@@ -2681,6 +2693,11 @@ static func station_step(what: StringName, inv: Inventory, miner: bool) -> Strin
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
 			var from: String = NamesKo.ORE_ANYONE if id == &"ingot_copper" else (NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON)
 			return NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
+		var log: Crafting.Ingredient = station_input(id, &"log", false)
+		if id == &"planks" and log != null:
+			var logs: int = ceili(float(ing.count - have) / _log_makes) * log.count
+			if count_any(inv, log) < logs:
+				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), count_any(inv, log), logs)
 		return NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS if id == &"planks" else NamesKo.NEXT_INPUT, what, NamesKo.ingredient(ing), have, ing.count)
 	return NamesKo.NEXT_MAKE_ANVIL if what == Crafting.ANVIL else NamesKo.NEXT_RELIC_BENCH
 

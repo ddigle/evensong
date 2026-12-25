@@ -267,6 +267,8 @@ var _steady_told: bool = false
 var _relic_told: Dictionary[StringName, bool] = {}
 ## The tier of the altar here (Main._guide_tick): a relic it is past is not told to raise it.
 var altar_tier: int = 0
+## A relic bench is there already (Main._guide_tick): how to make one is not told.
+var relic_bench: bool = false
 ## Quality 12-11: the prompts whose note (NamesKo.PROMPT_NOTES) was said in this game.
 var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
@@ -582,7 +584,7 @@ func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringNa
 			if altar_tier > (1 if id == Config.SAINT_RELIC else 0):  # Config.ALTAR_UPGRADE_FROM: a spare one, the raise is done
 				continue
 			_relic_told[id] = true
-			if NamesKo.RELIC_BENCH_HOW.has(id):
+			if NamesKo.RELIC_BENCH_HOW.has(id) and not relic_bench:
 				note(NamesKo.RELIC_BENCH_HOW[id], Config.NOTE_GOAL_MS)  # playtest2 dungeon2-q6: under the goal (the newest first)
 			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
 

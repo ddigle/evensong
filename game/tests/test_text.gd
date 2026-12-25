@@ -796,6 +796,14 @@ func _check_notes(hud: Hud) -> void:
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
 	check_eq(hud._note_texts[0], NamesKo.RELIC_GOT[Config.SAINT_RELIC], "then the saint's relic got is")
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._relic_told.clear()
+	hud.relic_bench = true
+	fresh.add(Config.BOSS_RELIC, 1)
+	hud._text_key()
+	check(hud._note_texts.size() == 1 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC], "with a relic bench there: not how to make one")
+	hud.relic_bench = false
 	hud.bind(held)
 	hud._note_texts.clear()
 	hud._note_until.clear()
