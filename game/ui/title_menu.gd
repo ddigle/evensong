@@ -761,9 +761,28 @@ func _delete_character_now(save_name: String) -> void:
 
 func _delete_world(save_name: String) -> void:
 	var gone: bool = _remove(store.world_path(save_name))
+	if gone:
+		_forget_world(save_name)
 	_fill_worlds()
 	_say(_world_list_error, "" if gone else NOT_DELETED)
 	_focus_first.call_deferred(_screens[screen])
+
+
+## No character comes back to a dungeon or a bag of deleted world `world`: a new one may take its name (Main._resume_place). A file that is not
+## exactly this build's stays as it is.
+func _forget_world(world: String) -> void:
+	for n: String in store.character_names():
+		var path: String = store.character_path(n)
+		var r: CharacterSave.Result = CharacterSave.load_from(path)
+		if not r.ok() or r.path != path or not r.fitted.is_empty() or r.character.place_world != world and r.character.bag_world != world:
+			continue
+		if r.character.place_world == world:
+			r.character.place_world = ""
+			r.character.place_map = -1
+		if r.character.bag_world == world:
+			r.character.bag_world = ""
+			r.character.bag_map = -1
+		SaveStore.write_atomic(path, CharacterSave.encode(r.character))
 
 
 ## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays

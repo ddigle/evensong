@@ -380,6 +380,10 @@ func _check_title_and_start() -> void:
 	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(t.store.world_path("w1"))
 	saved.character.hair = 3
+	saved.character.place_world = "w0"
+	saved.character.place_map = Config.MAP_DUNGEON
+	saved.character.bag_world = "w1"
+	saved.character.bag_map = Config.MAP_SURFACE
 	SaveWorldTest._write(w0, bytes)
 	SaveWorldTest._write((w0 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
 	check_eq(t.store.write_together([SaveStore.part(w0, bytes),
@@ -394,7 +398,9 @@ func _check_title_and_start() -> void:
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
 	await await_frames(1)
 	check(t.get_viewport().gui_get_focus_owner() != null, "and the keyboard is on a button of the list still")
-	check_eq(CharacterSave.load_from(t.store.character_path("안나")).character.hair, 3, "and its character is the last save's")
+	var kept: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
+	check_eq(kept.hair, 3, "and its character is the last save's")
+	check(kept.place_world.is_empty() and kept.bag_world == "w1", "who comes back to no dungeon of a new world of its name, but knows a bag elsewhere")
 	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
 	SaveWorldTest._write(t.store.character_path("하나"), CharacterSave.encode(saved.character))
 	t.show_screen(TitleMenu.Screen.CHARACTERS)
