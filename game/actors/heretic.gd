@@ -13,13 +13,6 @@ extends Node2D
 ## PLACEHOLDER: the knife's sheets in its colour (KIND_TINT) and shape (KIND_SHAPE), a bloated one growing by SWELL_SCALE as it swells, with a
 ## small code-drawn sign of its weapon.
 
-## The knife's sheets from before R67 and their cells (HereticSim.Anim order): only core/smoke.gd reads them, the game draws nothing from them.
-const SHEETS: Array[Texture2D] = [
-	preload("res://art/enemies/heretic_v02_walk.png"), preload("res://art/enemies/heretic_v02_idle.png"),
-	preload("res://art/enemies/heretic_v02_attack.png"), preload("res://art/enemies/heretic_v02_hurt.png"),
-	preload("res://art/enemies/heretic_v02_death.png"),
-]
-const CELLS: PackedInt32Array = [32, 32, 64, 32, 32]
 ## 2-3 PLACEHOLDER: the kinds' colours (multiplied over the sheet; warm, never blue: brief §4).
 const KIND_TINT: Dictionary[StringName, Color] = {
 	&"knife": Color(1.0, 1.0, 1.0), &"crossbow": Color(0.86, 0.92, 0.74), &"firebomb": Color(1.0, 0.80, 0.62),
@@ -53,10 +46,8 @@ const FX_LIFT_PX: float = 12.0
 ## drawn over him whole. A root's node sorts this far above its feet (its picture and its sign moved back down onto them), so a
 ## player standing on them draws in front. PROVISIONAL (by eye, the verifier's "about 4"): one a few px farther north is behind it as before.
 const ROOT_SORT_UP_PX: float = 4.0
-## IMPL: HP bar size. BAR_Y and BAR_FILL: only combat/combat_view.gd reads them.
+## IMPL: HP bar size.
 const BAR_SIZE: Vector2i = Vector2i(14, 2)
-const BAR_Y: int = -34
-const BAR_FILL: Color = Color8(0xa3, 0x49, 0x2c)
 ## 2-3: how far over its feet (px) a kind's sheets reach under the bar, its wind-up included: a raised knife, a lit staff, a lifted crossbow
 ## warn of the blow, so the bar (HpBar) sits over all of it and stays there; the marks a row over the bar. test_mark_art measures the sheets.
 const FABLE_TOPS: Dictionary[StringName, int] = {HereticSim.KNIFE: 30, HereticSim.CROSSBOW: 31, HereticSim.FIREBOMB: 26,

@@ -83,11 +83,6 @@ const DEAD_LIGHT_ENERGY: float = Config.SAINT_DEAD_LIGHT_ENERGY * 0.5
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
-## Always: these are the only pictures of him. Kept for ui/hud.gd, which still asks.
-static func on() -> bool:
-	return true
-
-
 ## Sheet `a` (BossSim.Anim, walk to cast) and its fire mask.
 static func sheet(a: int) -> Texture2D:
 	return HereticArt.texture(DIR + "leader_f01_%s.png" % BossSim.ANIM_NAMES[a])

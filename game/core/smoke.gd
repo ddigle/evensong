@@ -289,7 +289,7 @@ static func _check_actors(r: Report) -> void:
 		c.class_id = class_id
 		r.expect(c.signature_sprite() != null and c.signature_sprite().visible, "%s signature not shown" % class_id)
 		c.free()
-	for table: Array[Array] in [RigAnchors.TORSO, RigAnchors.HEAD, RigAnchorsFable.TORSO, RigAnchorsFable.HEAD]:
+	for table: Array[Array] in [RigAnchorsFable.TORSO, RigAnchorsFable.HEAD]:
 		for anim: int in RigData.ANIM_NAMES.size():
 			var rows: Array = table[anim]
 			r.expect_eq(rows.size(), RigData.ROWS, "anchor rows")
@@ -339,11 +339,6 @@ static func _check_combat(r: Report) -> void:
 		var tex: Texture2D = RigData.sheet(anim)
 		var want: Vector2i = Vector2i(RigData.cell(anim) * RigData.frame_count(anim), RigData.cell(anim) * RigData.ROWS)
 		r.expect(tex != null and Vector2i(tex.get_size()) == want, "%s sheet missing or not %s" % [RigData.ANIM_NAMES[anim], want])
-	for a: int in HereticSim.ANIM_NAMES.size():
-		var tex2: Texture2D = Heretic.SHEETS[a]
-		var c: int = Heretic.CELLS[a]
-		var want2: Vector2i = Vector2i(c * (HereticSim.FIRST_COLUMN[a] + HereticSim.FRAME_COUNTS[a]), c * RigData.ROWS)
-		r.expect(tex2 != null and Vector2i(tex2.get_size()) == want2, "heretic %s sheet not %s" % [HereticSim.ANIM_NAMES[a], want2])
 	for class_id: String in Config.CLASSES:
 		var weapon: StringName = Combat.class_weapon(class_id)
 		r.expect(ItemDB.has(weapon) and Combat.attack_for(weapon) != null, "class weapon of %s" % class_id)
@@ -608,10 +603,6 @@ static func _check_chain(r: Report) -> void:
 ## M7-rf: the wall stands on a floor piece laid first (three pieces put down); right-click takes the wall down and leaves the
 ## floor piece, a second takes the floor piece up.
 static func _check_build(r: Report) -> void:
-	for path: String in ["res://art/env/build_stone_candA_v02.png", "res://art/env/tree_v02.png", "res://art/env/stump_v01.png",
-			"res://art/env/prop_lantern_post_c_v03_lit.png", "res://art/env/prop_lantern_post_c_v03_emissive.png",
-			"res://art/chars/base_body_v03_axe.png"]:
-		r.expect(ResourceLoader.exists(path), "%s missing" % path)
 	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var trees: Array[Vector2i] = Forest.tree_cells(data)
 	r.expect_eq(trees.size(), Config.TREE_COUNT, "the seed's trees")

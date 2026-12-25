@@ -18,8 +18,6 @@ const DUST_DARK: Color = Color8(0x6b, 0x5e, 0x4f)
 const ASH: Color = Color8(0x1a, 0x17, 0x14)
 ## IMPL: dots along a ring one per this many px.
 const DOT_PX: float = 4.0
-## M12b (IMPL): the dots of a breaking pillar's fall ring from before R67, one per this many px (kept for tools/check_render.gd).
-const DUST_RING_STEP_PX: float = 2.0
 ## Playtest dungeon2-5: the whole fall circle is filled from the warning's first tick (the filling share on top grows toward
 ## the fall), so the miner sees where the stones come down as he sees the bosses' filled telegraphs. PROVISIONAL: a veil of the light dust
 ## (unshaded like the ring, so it shows on the dark floor too; a dark veil showed only where a torch lights the floor).

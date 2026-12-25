@@ -1119,7 +1119,7 @@ func _check_throw_retarget() -> void:
 	check(old.party().size() == 1 and old.party()[0] == old, "no party provider: alone")
 
 
-# --- the HUD row's rules (pixels: tools/check_render.gd "skills_hud") -------------------------------------
+# --- the HUD row's rules -------------------------------------
 
 func _check_hud_rules() -> void:
 	for view: Vector2i in [Vector2i(480, 270), Vector2i(540, 270), Vector2i(480, 360), Vector2i(640, 270)]:

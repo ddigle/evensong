@@ -585,16 +585,8 @@ func _check_marks() -> void:
 	hs.poison_ticks = 0
 	h.show_sim(hs)
 	check(h.marks.shown.is_empty(), "gone with the poison")
-	for k: int in EffectMarks.MAPS.size():
-		var img: Image = EffectMarks.image(k)
-		var opaque: int = 0
-		for y: int in EffectMarks.SIZE:
-			for x: int in EffectMarks.SIZE:
-				if img.get_pixel(x, y).a8 > 0:
-					opaque += 1
-		check(opaque > 15, "mark %d drawn (%d px)" % [k, opaque])
 	check_eq(Hud.effect_fill(0, Config.BUFF_TICKS), -1, "the HUD's time-left bar: none")
-	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.SIZE, "full")
+	check_eq(Hud.effect_fill(Config.BUFF_TICKS[ItemDB.Grade.FINE], Config.BUFF_TICKS), EffectMarks.FABLE_SIZE, "full")
 	check_eq(Hud.effect_fill(1, Config.BUFF_TICKS), 1, "at least 1 px while on")
 
 

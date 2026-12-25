@@ -17,12 +17,6 @@ extends Node
 ## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
-## From before R67, not drawn: these maps, arrow_texture(), bolt_texture(), pierce_texture() and fall_texture() are kept for tests/test_mark_art.gd.
-## Arrow (10 x 3): shaft wood, iron head, ivory fletching. Bolt (6 x 6): gold with an ivory core.
-const ARROW_MAP: Array = ["s.wwwwwwhm", "sswwwwwwmh", "s.wwwwwwhm"]
-## M9a: the piercing arrow (12 x 3): the arrow with a gold streak behind it (IMPL, a PLACEHOLDER).
-const PIERCE_MAP: Array = ["gg.wwwwwwwhm", "ggswwwwwwwmh", "gg.wwwwwwwhm"]
-const BOLT_MAP: Array = [".gggg.", "gglsgg", "glsssg", "glsssg", "gglsgg", ".gggg."]
 const SHRINE_BAR_Y: int = -40
 ## IMPL (named in M4-fix): the shrine's HP bar width (px).
 const SHRINE_BAR_WIDTH: int = 30
@@ -82,20 +76,6 @@ var ash_bars: Dictionary[Vector2i, Node2D] = {}
 
 ## IMPL (M6a): the splash picture's half size (px, a little more than Config.THROW_SPLASH_RADIUS_PX).
 const SPLASH_HALF: int = 27
-## The code-drawn splash from before R67, not drawn: from here to SHARD, splash_frame() and splash_image() are kept for tools/check_render.gd.
-const SPLASH_FRAMES: int = 3
-const SPLASH_DROPS: int = 10
-## IMPL (named in M6-fix): the inner ring of droplets (from the second frame) at this part of the outer ring's
-## radius, the rings turned this much (radians) per frame and the inner one this much more (so drops do not line up).
-const SPLASH_INNER_RING: float = 0.55
-const SPLASH_TURN_PER_FRAME: float = 0.3
-const SPLASH_INNER_TURN: float = 0.4
-const SPLASH_COLOURS: Array[Array] = [
-	[Color8(0xb8, 0x2e, 0x24), Color8(0x6e, 0x1c, 0x16)],
-	[Color8(0xe0, 0x86, 0x1a), Color8(0x8c, 0x4a, 0x22)],
-	[Color8(0xd5, 0xce, 0x40), Color8(0x6e, 0x66, 0x20), Color8(0xc4, 0x42, 0x1c)],
-]
-const SHARD: Color = Color8(0xef, 0xe3, 0xc6)
 ## IMPL (M9a): the code ring of a burst with no strip (burst_image): its frames over Config.SKILL_BURST_TICKS; its colours by Arena.BurstKind
 ## [dot, its dark corner] (the taunt faith gold, the slam copper dust, the heal gold with an ivory core); its dots: one per this many px of its
 ## circumference, at least BURST_MIN_DOTS. Only the snare's catch has no strip now.
@@ -132,14 +112,8 @@ const BURST_MIN_DOTS: int = 8
 const STRIKE_SHAPES: int = 7
 const STRIKE_SHAPE_SPREAD: float = 0.8
 const GOLDEN_ANGLE: float = 2.399963
-const ARROW_FALL_MAP: Array = ["s.s", "sws", ".w.", ".w.", ".h."]
-const ROCK_FALL_MAP: Array = [".kk.", "kmhk", "kmmk", ".kk."]
 
-static var _arrow: ImageTexture
-static var _bolt: ImageTexture
-static var _pierce: ImageTexture
 static var _burst: Dictionary[String, ImageTexture] = {}
-static var _strike: Dictionary[String, ImageTexture] = {}
 
 
 func setup(p_arena: Arena, p_entities: Node2D) -> void:
@@ -347,24 +321,6 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 	return n
 
 
-static func arrow_texture() -> ImageTexture:
-	if _arrow == null:
-		_arrow = ImageTexture.create_from_image(_image(ARROW_MAP))
-	return _arrow
-
-
-static func bolt_texture() -> ImageTexture:
-	if _bolt == null:
-		_bolt = ImageTexture.create_from_image(_image(BOLT_MAP))
-	return _bolt
-
-
-static func pierce_texture() -> ImageTexture:
-	if _pierce == null:
-		_pierce = ImageTexture.create_from_image(_image(PIERCE_MAP))
-	return _pierce
-
-
 ## M9a: a node per skill burst (its picture for its age; it follows its player, Arena._age_bursts).
 func _sync_bursts() -> void:
 	var seen: Dictionary[int, bool] = {}
@@ -541,13 +497,6 @@ static func fall_offset(left: int) -> int:
 	return Config.SKILL_FALL_HEIGHT_PX * left / maxi(Config.SKILL_FALL_TICKS, 1)
 
 
-static func fall_texture(kind: int, radius: float) -> ImageTexture:
-	var key: String = "fall/%d/%d" % [kind, roundi(radius)]
-	if not _strike.has(key):
-		_strike[key] = ImageTexture.create_from_image(fall_image(kind, radius))
-	return _strike[key]
-
-
 ## M9b: the spots (relative to the circle's middle) of the STRIKE_SHAPES falling shapes of a circle of `radius`: golden-angle spots
 ## within STRIKE_SHAPE_SPREAD of the radius (the k-th at sqrt((k + 0.5) / n) of it), whole px.
 static func fall_spots(radius: float) -> Array[Vector2i]:
@@ -557,25 +506,6 @@ static func fall_spots(radius: float) -> Array[Vector2i]:
 		var a: float = k * GOLDEN_ANGLE
 		out.append(Vector2i(roundi(rr * cos(a)), roundi(rr * sin(a))))
 	return out
-
-
-## M9b (not drawn, see ARROW_MAP): a strike's falling shapes for a circle of `radius` (a (2 * burst_half + 1) square):
-## the arrow or the rock map with its bottom
-## middle on each spot (fall_spots).
-static func fall_image(kind: int, radius: float) -> Image:
-	var half: int = burst_half(radius)
-	var img: Image = Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_RGBA8)
-	var shape: Array = ARROW_FALL_MAP if kind == Arena.StrikeKind.ARROWS else ROCK_FALL_MAP
-	var first: String = shape[0]
-	var w: int = first.length()
-	for spot: Vector2i in fall_spots(radius):
-		var top_left: Vector2i = Vector2i(half, half) + spot - Vector2i(w / 2, shape.size() - 1)
-		for y: int in shape.size():
-			var row: String = shape[y]
-			for x: int in w:
-				if ItemIcons.PALETTE.has(row[x]):
-					_put(img, top_left + Vector2i(x, y), ItemIcons.PALETTE[row[x]])
-	return img
 
 
 ## M9b: a picture node per zone (ground layer) at its point, its frame for its age.
@@ -599,18 +529,6 @@ func _sync_zones() -> void:
 static func _put(img: Image, p: Vector2i, c: Color) -> void:
 	if p.x >= 0 and p.y >= 0 and p.x < img.get_width() and p.y < img.get_height():
 		img.set_pixelv(p, c)
-
-
-static func _image(rows: Array) -> Image:
-	var first: String = rows[0]
-	var img: Image = Image.create_empty(first.length(), rows.size(), false, Image.FORMAT_RGBA8)
-	for y: int in rows.size():
-		var row: String = rows[y]
-		for x: int in row.length():
-			var ch: String = row[x]
-			if ItemIcons.PALETTE.has(ch):
-				img.set_pixel(x, y, ItemIcons.PALETTE[ch])
-	return img
 
 
 ## M6a: a node per thrown potion (on its arc) and per splash (the frame for its age).
@@ -674,43 +592,6 @@ func _sync_flasks() -> void:
 static func flask_offset(t: float) -> Vector2i:
 	var lift: int = Config.SHOT_DRAW_LIFT_PX + roundi(Config.THROW_ARC_PX * sin(clampf(t, 0.0, 1.0) * PI))
 	return Vector2i(-8, -8 - lift)
-
-
-## M6a (not drawn, see SPLASH_FRAMES): the splash frame for a splash `age` ticks old (SPLASH_FRAMES frames over Config.SPLASH_SHOW_TICKS).
-static func splash_frame(age: int) -> int:
-	return clampi(age * SPLASH_FRAMES / maxi(Config.SPLASH_SHOW_TICKS, 1), 0, SPLASH_FRAMES - 1)
-
-
-## M6a (not drawn): splash frame `frame` of a potion with effect `effect` (Potions.Effect): SPLASH_DROPS droplets (2x2 in
-## the potion colour, a dark corner) on a ring that grows to Config.THROW_SPLASH_RADIUS_PX, glass shards
-## (ivory) in the middle on the first frame, the poison's droplets with rust spots. (SPLASH_HALF * 2 + 1)
-## square, the splash point in the middle.
-static func splash_image(effect: int, frame: int) -> Image:
-	var size: int = SPLASH_HALF * 2 + 1
-	var img: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
-	var colours: Array = SPLASH_COLOURS[clampi(effect, 0, SPLASH_COLOURS.size() - 1)]
-	var r: float = Config.THROW_SPLASH_RADIUS_PX * (frame + 1) / SPLASH_FRAMES
-	# The outer ring of droplets, and (after the first frame) half as many on a ring half way out.
-	var rings: Array[Vector2] = [Vector2(r, SPLASH_DROPS)]
-	if frame > 0:
-		rings.append(Vector2(r * SPLASH_INNER_RING, SPLASH_DROPS / 2))
-	for ring: Vector2 in rings:
-		var drops: int = int(ring.y)
-		for k: int in drops:
-			var a: float = TAU * k / drops + frame * SPLASH_TURN_PER_FRAME + (0.0 if ring.x == r else SPLASH_INNER_TURN)
-			var at: Vector2i = Vector2i(roundi(SPLASH_HALF + ring.x * cos(a)), roundi(SPLASH_HALF + ring.x * sin(a)))
-			for dy: int in 2:
-				for dx: int in 2:
-					var p: Vector2i = at + Vector2i(dx, dy)
-					if p.x >= 0 and p.y >= 0 and p.x < size and p.y < size:
-						var c: Color = colours[1] if dx == 1 and dy == 1 else colours[0]
-						if colours.size() > 2 and k % 3 == 0 and dx == 0 and dy == 0:
-							c = colours[2]
-						img.set_pixelv(p, c)
-	if frame == 0:
-		for o: Vector2i in [Vector2i(0, 0), Vector2i(-2, -1), Vector2i(2, -1), Vector2i(-1, 2), Vector2i(1, 1)]:
-			img.set_pixelv(Vector2i(SPLASH_HALF, SPLASH_HALF) + o, SHARD)
-	return img
 
 
 func _sync_shrine() -> void:

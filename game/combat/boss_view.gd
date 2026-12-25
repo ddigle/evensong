@@ -45,26 +45,6 @@ const GLOW_MIN_ALPHA: int = 128
 const SHADOW_SIZE: Vector2i = Vector2i(28, 7)
 const SHADOW: Color = Color(0.06, 0.05, 0.04, 0.6)
 const SHADOW_EXPOSED: Color = Color(0.70, 0.22, 0.06, 0.7)
-## The HUD boss bar's icon from before R67 (LeaderArt.MITRE_MAP is drawn). Kept for ui/hud.gd and tools/check_render.gd, which still read it. Rows top first:
-## "k" outline, "d" clotted blood, "b" blood, "g" gold, "F" demon orange, "." nothing.
-const MITRE_MAP: Array = [
-	"...kk...",
-	"..kddk..",
-	"..kdbk..",
-	"..kdbk..",
-	".kddbdk.",
-	".kdbbdk.",
-	".kdFFdk.",
-	".kdFFdk.",
-	"kddbbddk",
-	"kddddddk",
-	"kggggggk",
-	"kkkkkkkk",
-]
-const MITRE_COLOURS: Dictionary[String, Color] = {
-	"k": Color8(0x1a, 0x17, 0x14), "d": Color8(0x2a, 0x08, 0x08), "b": Color8(0x5c, 0x10, 0x10), "g": Color8(0xc9, 0x93, 0x2b),
-	"F": Color8(0xff, 0x7a, 0x1a),
-}
 
 ## Per sheet: its glow texture (the sheet's pixels where the mask burns, the same layout) and, per frame (row x columns + column),
 ## the flame's middle from the feet (unmirrored, whole px) or NO_FIRE.

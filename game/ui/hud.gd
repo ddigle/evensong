@@ -36,7 +36,7 @@ extends CanvasLayer
 ## bottom lamp row, so everyone there reads the lamps here too.
 ## M11b: the collection panel (`collection`, ui/collection_panel.gd) that Main opens with K.
 ## M12a (PLACEHOLDER drawn in code, no text): the boss's HP bar at the top centre while Main shows it (show_boss: the local player in the
-## boss's room, the boss awake): the leader's mitre (BossView.MITRE_MAP) at its left, a scarlet fill over clotted blood, one pip per phase
+## boss's room, the boss awake): the leader's mitre (LeaderArt.MITRE_MAP) at its left, a scarlet fill over clotted blood, one pip per phase
 ## at its right (the phases reached lit demon orange), its frame ember while the boss is exposed (a pillar's debris). 2-3: the corrupted saint's
 ## has its cracked halo (SaintView.HALO_MAP) and its fill goes ash grey while it stands on a corruption pool (blows are halved).
 ## 2-3 text: the boss's name over its bar (and what the changed frame or fill means), the effects as rows (icon, bar, name, and for a moment or
@@ -944,9 +944,8 @@ func _draw_boss_bar() -> void:
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
 		canvas.draw_rect(Rect2(Vector2(at), Vector2(w, BOSS_BAR.y)), SaintView.WARD if boss_warded else BOSS_FILL)
-	var mark: Array = SaintView.HALO_MAP if boss_saint else (LeaderArt.MITRE_MAP if LeaderArt.on() else BossView.MITRE_MAP)
-	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else (
-		LeaderArt.MITRE_COLOURS if LeaderArt.on() else BossView.MITRE_COLOURS)
+	var mark: Array = SaintView.HALO_MAP if boss_saint else LeaderArt.MITRE_MAP
+	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else LeaderArt.MITRE_COLOURS
 	var first: String = mark[0]
 	var mitre_w: int = first.length()
 	var mitre_at: Vector2i = at + Vector2i(-mitre_w - 4, BOSS_BAR.y / 2 - mark.size() / 2 - 1)

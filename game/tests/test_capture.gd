@@ -799,7 +799,8 @@ func _check_marks() -> void:
 	c.refused_ticks = 0
 	v.show_sim(c)
 	check(not v.marks.shown.has(EffectMarks.Kind.REFUSED), "and goes")
-	check_eq(EffectMarks.MAPS.size(), EffectMarks.Kind.size(), "a map per mark")
+	EffectMarks.texture(0)
+	check_eq(EffectMarks._textures.size(), EffectMarks.Kind.size(), "a picture per mark")
 	check_eq(CombatView.BURST_COLOURS.size(), Arena.BurstKind.size(), "colours per burst")
 
 

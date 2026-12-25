@@ -16,18 +16,6 @@ enum Kind { BUFF, POISON, TAUNT, WARD, STUN, SLOW, ZEAL, REFUSED }
 const SIZE: int = 7
 const MARK_Y: int = -44
 const GAP: int = 1
-## The marks from before R67 as 7x7 character maps (ItemIcons.PALETTE): the game draws nothing from them, only tests read them (test_potions,
-## test_capture, test_skills_m9b).
-const MAPS: Array[Array] = [
-	["...k...", "..kak..", ".kaaak.", "kkaaakk", "..kak..", "..kak..", "..kkk.."],
-	["...k...", "..kyk..", ".kyyyk.", "kyyuyYk", "kyyyyYk", ".kYYYk.", "..kkk.."],
-	["..kkk..", "..kgk..", "..kgk..", "..kgk..", "..kkk..", "..kgk..", "..kkk.."],
-	["kkkkkkk", "kgggggk", "kggsggk", "kgsssgk", ".kgsgk.", "..kgk..", "...k..."],
-	["...k...", "..kgk..", "kkkgkkk", "kgggggk", ".kgsgk.", "kgk.kgk", "kk...kk"],
-	["..kkk..", "..khk..", "..khk..", "kkkhkkk", ".khhhk.", "..khk..", "...k..."],
-	["...k...", "..khk..", "..khk..", ".kkhkk.", "kgggggk", ".kkakk.", "...k..."],
-	["rr...rr", "rrr.rrr", ".rrrrr.", "..rrr..", ".rrrrr.", "rrr.rrr", "rr...rr"],
-]
 
 ## The sheet, its cell, and the marks' bottom edge over a player's feet.
 const SHEET: String = "res://art/fable/marks/marks_f01.png"
@@ -49,19 +37,6 @@ func _init() -> void:
 ## 2-3: the row's bottom edge at `y` from the feet (the node moves, the icons keep their places in it).
 func put_bottom(y: int) -> void:
 	position.y = y - MARK_Y - SIZE
-
-
-## The 7x7 image of effect `kind` (MAPS).
-static func image(kind: int) -> Image:
-	var img: Image = Image.create_empty(SIZE, SIZE, false, Image.FORMAT_RGBA8)
-	var rows: Array = MAPS[kind]
-	for y: int in SIZE:
-		var row: String = rows[y]
-		for x: int in SIZE:
-			var ch: String = row[x]
-			if ItemIcons.PALETTE.has(ch):
-				img.set_pixel(x, y, ItemIcons.PALETTE[ch])
-	return img
 
 
 static func texture(kind: int) -> Texture2D:
