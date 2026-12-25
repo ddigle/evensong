@@ -25,6 +25,7 @@ func run(main: Main) -> PackedStringArray:
 	_tree = main.get_tree()
 	var root: Window = _tree.root
 	_vp = root.get_viewport_rid()
+	View3D.held = true
 	Engine.max_fps = 0
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	main.set_physics_process(false)
@@ -74,6 +75,7 @@ func run(main: Main) -> PackedStringArray:
 		var saves: Vector2 = (whole + after) / 2.0 - off
 		lines.append("part      %-24s %6.2f ms (%5.1f%%)   a frame %6.2f ms" % [part, saves.x, 100.0 * saves.x / maxf(whole.x, 0.001), saves.y])
 		whole = after
+	View3D.held = false
 	return lines
 
 
@@ -121,10 +123,14 @@ static func _gpu(viewport: RID) -> float:
 	return RenderingServer.viewport_get_measured_render_time_gpu(viewport)
 
 
+var _flew: Array[GPUParticles3D] = []
+
+
 func _air(on: bool) -> void:
-	for p: GPUParticles3D in [v._leaves, v._flies] as Array[GPUParticles3D]:
-		if p != null:
-			p.visible = on
+	if not on:
+		_flew = ([v._leaves, v._flies] as Array[GPUParticles3D]).filter(func(p: GPUParticles3D) -> bool: return p != null and p.visible)
+	for p: GPUParticles3D in _flew:
+		p.visible = on
 
 
 func _lamps(on: bool) -> void:

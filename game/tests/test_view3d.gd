@@ -357,6 +357,16 @@ func _check_game() -> void:
 	for i: int in 1200:
 		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 15.05, DUE)
 	check_eq(View3D.eased, 0, "three hitches in every 60 frames do not make it smaller")
+	view._ease_begin()
+	for i: int in 1200:
+		view._ease_frame(33.4 if i % 30 == 7 else 16.65, 40.0 if i % 30 == 7 else 15.9, DUE)
+	check_eq(View3D.eased, 0, "nor do hitches of the graphics card in a full window")
+	view._ease_begin()
+	for i: int in 3 * View3D.EASE_FRAMES + View3D.EASE_SKIP:
+		view._ease_frame(18.52, 17.70, DUE)
+	check_eq(View3D.eased, 1, "54 fps with the card full comes down")
+	View3D.eased = 0
+	view._set_low()
 	for i: int in View3D.EASE_FRAMES:
 		view._ease_frame(33.4, 15.05, DUE)
 	for i: int in View3D.EASE_FRAMES * 3:

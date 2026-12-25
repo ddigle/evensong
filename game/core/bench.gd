@@ -468,7 +468,7 @@ func _report(measured: bool) -> String:
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
 		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.EASE_SCALES.size() - 1, View3D.EASE_SCALES[View3D.eased]]))
-		for e: Array in View3D.eased_when:  # a step inside the window: its numbers are of two pictures
+		for e: Array in View3D.eased_when if _window_msec > 0 else []:  # a step inside the window: its numbers are of two pictures
 			var when: int = e[0]
 			var at: float = when - _window_msec
 			lines.append("          came to step %d %.1f s %s the window began (%.1f ms a frame, gpu %.1f)" % [e[1], absf(at) / 1000.0, "before" if at < 0.0 else "AFTER", e[2], e[3]])

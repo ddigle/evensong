@@ -47,7 +47,7 @@ const EASE_LATE: float = 1.12
 const EASE_FAR: float = 1.5
 ## Short of EASE_LATE it is still too much where the graphics card alone fills this much of a frame and frames do come late: 56 fps for good
 ## (the Surface's full screen on step 2: 18.5 ms a frame, 17.7 of them the card's).
-const EASE_FULL: float = 0.97
+const EASE_FULL: float = 0.99
 const EASE_OVER: float = 1.02
 const EASE_GPU_MS: float = 12.0
 ## The first frames of a map or a step are slow by themselves; a hitch counts as no more than this many frames, or a few would tell of a
@@ -62,6 +62,7 @@ static var low: bool = false:
 	set(v):
 		if v != low:
 			eased = 0  # picked anew: seen anew
+			eased_when.clear()
 		low = v
 		if live != null:
 			live._set_low()  # at once, in a paused game too
@@ -69,6 +70,8 @@ static var low: bool = false:
 static var eased: int = 0
 ## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms].
 static var eased_when: Array[Array] = []
+## It stays on its step while the parts of the picture are measured (BenchParts).
+static var held: bool = false
 ## The one that draws now (null: none).
 static var live: View3D = null
 static var _floor_key: Array = []
@@ -353,6 +356,7 @@ func _ease() -> void:
 	if size != _ease_size:
 		if _ease_size != Vector2i.ZERO and eased > 0:
 			eased = 0
+			eased_when.clear()
 			_set_low()
 		_ease_size = size
 		_ease_begin()
@@ -375,13 +379,13 @@ func _ease() -> void:
 ## A frame `ms` after the one before, the graphics card busy `gpu_ms` of it, where `due` ms are wanted: comes down a step when they have
 ## been late for EASE_TIMES * EASE_FRAMES frames. Never up by itself: it would go back and forth.
 func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
-	if low or eased >= EASE_SCALES.size() - 1:
+	if low or held or eased >= EASE_SCALES.size() - 1:
 		return
 	_ease_n += 1
 	if _ease_n <= 0:
 		return
 	_ease_ms += minf(ms, due * EASE_MOST)
-	_ease_gpu += gpu_ms
+	_ease_gpu += minf(gpu_ms, due * EASE_FAR)
 	if _ease_n < EASE_FRAMES:
 		return
 	var mean: float = _ease_ms / _ease_n
