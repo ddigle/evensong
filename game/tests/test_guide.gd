@@ -174,6 +174,13 @@ func _check_tier1_steps() -> void:
 	var young: WorldProgress = WorldProgress.new()
 	check_eq(Main.next_step(old_hand, true, young, [], false, false, false, false, none)[1], NamesKo.next_step(NamesKo.NEXT_STONES, 0, Main.hand_input(Forest.AXE).count),
 		"a new world: from the stones on")
+	var rich: Inventory = Inventory.new()
+	rich.seen = old_hand.seen.duplicate()
+	rich.add(&"sword_t2", 1)
+	check_eq(Main.next_step(rich, true, young, [], false, false, false, false, none), PackedStringArray(["", NamesKo.NEXT_LEADER]), "with silver gear: past the stations (R91)")
+	rich.add(Config.BOSS_RELIC, 1)
+	check(Main.next_step(rich, true, young, [], false, false, false, false, none)[1].contains(NamesKo.stones()) or Main.next_step(rich, true, young, [], false, false, false, false, none)[1].contains("돌"),
+		"till the relic is his: then the stations are to be made")
 	check_eq(Main.next_step(old_hand, true, young, [Crafting.WORKBENCH], false, false, false, false, [Crafting.ANVIL, Crafting.RELIC] as Array[StringName])[1],
 		NamesKo.next_anvil(0, Main.station_input(Crafting.ANVIL, &"ore_iron").count), "a workbench there: the anvil")
 	young.boss_defeated = true

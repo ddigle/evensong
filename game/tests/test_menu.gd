@@ -75,6 +75,12 @@ func _check_settings() -> void:
 	check(fresh.sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken, "a torn file: the defaults, and it is told")
 	check(fresh.save() and FileAccess.get_file_as_bytes(torn + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3), "the old one kept beside it")
 	GameSettings.broken = false
+	fresh.sfx = 55
+	check(fresh.save() and fresh.save() and FileAccess.get_file_as_bytes(torn + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3),
+		"and it stays there however often the settings are saved")
+	check(s.save() and s.save() and not FileAccess.file_exists(path + SaveStore.BROKEN_EXT), "a whole file leaves none")
+	DirAccess.remove_absolute(torn)
+	check_eq(GameSettings.load_from(torn).sfx, 55, "the file gone (cut off while it was put in place): the one before it")
 	# loop 12-23: a file from before an action had its key (R83: drop took G): the player's choice stays and no key does two things.
 	for row: Array in [[{"dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:71", "interact": "key:32"}, "dash", "drop", "F"],
 			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"]]:
@@ -503,11 +509,21 @@ func _check_pause() -> void:
 		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
 	main.pause_menu.close()
 	check(not main.get_tree().paused, "and lets it go on")
-	# The press that closed it (Space or a click on 계속하기, over within the frame) is still "just pressed" for the next tick: nobody's.
+	# The press that closed it (Space or a click on 계속하기, over within the frame) is still "just pressed" for the next tick: nobody's. Alone,
+	# where nothing locks the player.
+	main.pause_menu.open()
+	check(not main.pause_menu._locked_here and main.get_tree().paused, "alone the game stops, the player is not locked")
+	for action: StringName in [&"use_item", &"dash"]:
+		Input.action_press(action)
+	main.pause_menu.close()
 	var first: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, true, true, true, false, true, 1)
 	check(not first.dash and first.anim < 0 and first.op == NetProtocol.Op.NONE, "the click on 계속하기 is no blow, dash or skill")
+	for action: StringName in [&"use_item", &"dash"]:
+		Input.action_release(action)
+	await await_frames(3)
 	main.pause_menu.open()
 	main.pause_menu.close()
+	check(not p._press_taken, "closed with Esc: a button held since before is not swallowed")
 	await await_frames(3)
 	var later: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false, true)
 	check(later.dash or p._buffer_dash > 0, "a press after that counts")

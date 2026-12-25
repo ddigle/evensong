@@ -2544,7 +2544,12 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = []) -> bool:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
-	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or has_silver_gear(inv)
+	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or _geared(inv)
+
+
+## Whether his silver gear takes him past the stations (R84, R91): till the leader's relic is in his bag. Then he needs them after all.
+static func _geared(inv: Inventory) -> bool:
+	return has_silver_gear(inv) and inv.count_of(Config.BOSS_RELIC) == 0
 
 
 ## Whether a station of `kind` was made: stood at in this world, or once held and not `gone` from it.
@@ -2612,7 +2617,7 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 		gone: Array[StringName] = []) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
-	if not _made(Crafting.ANVIL, inv, met, gone):
+	if not _made(Crafting.ANVIL, inv, met, gone) and not (_geared(inv) and gone.has(Crafting.ANVIL)):
 		return Tier1.ANVIL
 	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
 		return Tier1.RAISE if _made(Crafting.RELIC, inv, met, gone) else Tier1.RELIC_BENCH
@@ -2681,8 +2686,8 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 
 
 ## The station kinds the first hour's steps ask for that stand nowhere in this world and are not in the bag: a character who made them in another
-## world makes them here again (the line sent it to a relic bench that did not exist). None while the surface is not to be seen (a session's
-## guest in a dungeon). Looked up anew every STATIONS_LOOK_TICKS.
+## world makes them here again (the line sent it to a relic bench that did not exist). One put in a chest or lying on the ground is not gone. While the
+## surface is not to be seen (a session's dungeon) what was gone up there stays so. Looked up anew every STATIONS_LOOK_TICKS.
 const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
 var _gone_at: int = -STATIONS_LOOK_TICKS
@@ -2697,16 +2702,29 @@ func _stations_gone() -> Array[StringName]:
 		return _gone  # looked at again at once when one was made or put down
 	_gone_held = held
 	_gone_at = _ticks_run
-	_gone = []
 	var maps: Array[WorldData] = _maps_known()
-	if not maps.any(func(d: WorldData) -> bool: return d.map_id == Config.MAP_SURFACE):
-		return _gone
+	var above: bool = maps.any(func(d: WorldData) -> bool: return d.map_id == Config.MAP_SURFACE)
+	var now: Array[StringName] = []
 	for value: int in Crafting.STATION_OF:
 		var kind: StringName = Crafting.STATION_OF[value]
-		if [Crafting.WORKBENCH, Crafting.ANVIL, Crafting.RELIC].has(kind) and player.inventory.count_of(Crafting.station_icon(kind)) == 0 \
-				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
-			_gone.append(kind)
+		var icon: StringName = Crafting.station_icon(kind)
+		if [Crafting.WORKBENCH, Crafting.ANVIL, Crafting.RELIC].has(kind) and (above or _gone.has(kind)) and player.inventory.count_of(icon) == 0 \
+				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
+			now.append(kind)
+	_gone = now
 	return _gone
+
+
+## Whether item `id` lies on map `d` or in a storage chest there.
+static func _lies_or_stored(d: WorldData, id: StringName) -> bool:
+	for drop: WorldData.Drop in d.drops.values():
+		if drop.item == id:
+			return true
+	for chest: WorldData.Chest in d.chests.values():
+		for st: ItemStack in chest.slots:
+			if st != null and st.id == id:
+				return true
+	return false
 
 
 ## The maps this machine has the present state of, the player's first (a session: the one it is on alone).

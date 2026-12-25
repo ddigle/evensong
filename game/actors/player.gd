@@ -202,7 +202,7 @@ const BUFFER_KEY_1: int = -2
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
 ## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
 var _press_taken: bool = false
-## The drawn frame whose key presses a closing window took (take_presses; -1: none).
+## The tick after which a closing window took the keys' presses (take_presses; -1: none).
 var _keys_taken: int = -1
 var _hold_taken: bool = false
 ## F has been down since before this player went down (make_frame).
@@ -572,7 +572,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
-		if Engine.get_process_frames() <= _keys_taken + 1:
+		if Engine.get_physics_frames() <= _keys_taken + 1:
 			dash = false
 			skill = false
 			skill_slot = -1
@@ -1033,11 +1033,12 @@ func take_use() -> void:
 	_press_taken = true
 
 
-## The window that closed took every press of this drawn frame (a quick click on 계속하기 swung the sword, Space there dashed): the presses
-## Input still calls just pressed in the tick after it are nobody's.
+## The window that closed took the presses of this moment (a quick click on 계속하기 swung the sword, Space there dashed): what Input still calls
+## just pressed in the next tick is nobody's. A button held since before is no press: it goes on.
 func take_presses() -> void:
-	_press_taken = true
-	_keys_taken = Engine.get_process_frames()
+	if Input.is_action_just_pressed(&"use_item"):
+		_press_taken = true
+	_keys_taken = Engine.get_physics_frames()
 
 
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
