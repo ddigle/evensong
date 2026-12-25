@@ -74,6 +74,8 @@ static var low: bool = false:
 			live._set_low()  # at once, in a paused game too
 ## The step of EASE_SCALES it is on: kept over the maps, begun again with another window size.
 static var eased: int = 0
+## The window size it was seen in (one picked in the start menu, between two games, begins it again too).
+static var _eased_in: Vector2i = Vector2i.ZERO
 ## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms].
 static var eased_when: Array[Array] = []
 ## It stays on its step while the parts of the picture are measured (BenchParts).
@@ -389,11 +391,12 @@ func _ease_begin() -> void:
 func _ease() -> void:
 	var size: Vector2i = get_window().size
 	if size != _ease_size:
-		if _ease_size != Vector2i.ZERO and eased > 0:
+		if (_ease_size != Vector2i.ZERO or _eased_in != size) and eased > 0:
 			eased = 0
 			eased_when.clear()
 			_set_low()
 		_ease_size = size
+		_eased_in = size
 		_ease_begin()
 	var now: int = Time.get_ticks_usec()
 	var ms: float = (now - _ease_at) / 1000.0

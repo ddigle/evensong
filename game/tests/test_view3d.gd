@@ -649,6 +649,14 @@ func _check_game() -> void:
 	view._ease_size = win.size + Vector2i.ONE
 	view._ease()
 	check(View3D.eased == 0 and win.scaling_3d_scale == 1.0 and view.env.glow_enabled, "another window size: seen anew")
+	for same: bool in [true, false]:  # the next game's view
+		View3D.eased = 2
+		View3D._eased_in = win.size if same else win.size + Vector2i.ONE
+		view._ease_size = Vector2i.ZERO
+		view._ease()
+		check_eq(View3D.eased, 2 if same else 0, "a game begun after the window was %s in the start menu" % ("left as it was" if same else "changed"))
+	View3D.eased = 0
+	view._set_low()
 	# the map it leaves
 	var hero: Player = main.player
 	main.player = null
