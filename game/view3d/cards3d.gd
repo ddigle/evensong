@@ -600,9 +600,23 @@ func _corner(c: Card) -> Vector2i:
 	return Vector2i(c.cell % SMALL_COLS, c.cell / SMALL_COLS) * SMALL
 
 
+## A cell of the full sheet for whoever has no solid to be seen by: the one of the farthest flame, whose torch still stands there and gives light
+## (a base of 140 torches left no cell for a heretic, or for the player come back to it).
+func _make_room(big: bool) -> void:
+	var last: Card = null
+	for c: Card in _alive:
+		if c.cell >= 0 and c.big == big and c.body != null and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
+			last = c
+	if last != null:
+		last.mesh.visible = false
+		_far(last, true)
+
+
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
 	var from: Array[int] = _free_big if c.big else _free_small
+	if from.is_empty() and c.body == null:
+		_make_room(c.big)
 	if from.is_empty():
 		c.mesh.visible = false
 		return false

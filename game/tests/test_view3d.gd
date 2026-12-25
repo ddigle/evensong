@@ -443,6 +443,30 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	# more torches than the sheet has cells: who comes then is drawn, and one flame less
+	var lit: Array[Vector2i] = []
+	var by: Vector2i = Vector2i(main.player.position / Config.TILE)
+	for y: int in range(by.y - 9, by.y + 9):
+		for x: int in range(by.x - 14, by.x + 14):
+			if lit.size() < 170 and world.data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
+				lit.append(Vector2i(x, y))
+				world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_TORCH)
+				world.fixtures.update_cell(Vector2i(x, y))
+	await await_frames(2)
+	check_eq(view.cards._free_small.size(), 0, "setup: %d torches fill the sheet" % lit.size())
+	var late: Node2D = Node2D.new()
+	late.position = main.player.position
+	late.add_child(Sprite2D.new())
+	world.entities.add_child(late)
+	await await_frames(2)
+	check(_card_of(view, late).cell >= 0 and _card_of(view, late).mesh.visible, "who comes to a base of torches has his picture")
+	check(_card_of(view, main.player).mesh.visible, "and the player keeps his")
+	late.free()
+	for l: Vector2i in lit:
+		world.data.set_value(WorldData.Layer.PLACEABLE, l, WorldData.PLACEABLE_NONE)
+		world.fixtures.update_cell(l)
+	await await_frames(2)
+	check(view.cards._free_small.size() > 100, "the torches gone, the cells are free again (%d)" % view.cards._free_small.size())
 	# an effect that starts on somebody in the picture glows as one he came with
 	var me: Cards3D.Card = _card_of(view, main.player)
 	var marks: EffectMarks = main.player.get_node("EffectMarks")
