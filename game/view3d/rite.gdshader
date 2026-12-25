@@ -8,7 +8,8 @@ instance uniform float grow = 0.0;    // the circle: how much of the rite is don
 instance uniform float there = 1.0;
 instance uniform float turn = 0.0;
 instance uniform float wave = 0.0;    // 0 the rite's circle, 1 the wave that runs out when it is done
-uniform vec3 hue = vec3(1.5, 1.05, 0.42);
+instance uniform float flash = 0.0;    // the wave: how much all its ground lights up at first
+instance uniform vec3 hue = vec3(1.5, 1.05, 0.42);
 varying vec3 at;
 
 float hash2(vec2 p) {
@@ -40,7 +41,7 @@ void fragment() {
 	} else {
 		float n = hash2(vec2(floor(round_ * 90.0), 3.0)) * 0.5 + hash2(vec2(floor(round_ * 260.0), 9.0)) * 0.5;
 		a = step(r, grow) * smoothstep(grow - 0.2 - 0.25 * n, grow, r);
-		a += 0.45 * (1.0 - grow) * (1.0 - grow) * step(r, 1.0);
+		a += flash * (1.0 - grow) * (1.0 - grow) * step(r, 1.0);
 	}
 	ivec2 b = ivec2(abs(px)) % 4;
 	a = floor(clamp(a, 0.0, 1.0) * 6.0 + (bayer[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;

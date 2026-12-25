@@ -37,7 +37,7 @@ var _view: PurifyView
 var _seen: Dictionary[PurifyView.Flash, bool] = {}
 var _patches: Array[Patch] = []
 static var _mat: ShaderMaterial
-static var _motes: ParticleProcessMaterial
+static var _motes: Dictionary[Color, ParticleProcessMaterial] = {}
 static var _mote: QuadMesh
 
 
@@ -97,36 +97,56 @@ func _gather(f: PurifyView.Flash) -> void:
 	_patches.append(one)
 
 
+## Makes what the first rite would make (Debris3D.ready_all).
+func ready_all() -> void:
+	for hue: Color in [HUE, Fall3D.FIRE, Fall3D.TAINT] as Array[Color]:
+		if not _motes.has(hue):
+			_make(hue)
+	if _mat == null:
+		_mark(0.0).queue_free()
+
+
 func _wave(box: Rect2, tiles: int) -> void:
 	waves += 1
-	var at: Vector2 = box.get_center()
+	wave(box.get_center(), maxf(box.size.x, box.size.y) * 0.5 + 6.0, WAVE_SEC, HUE, LIGHT, 0.45)
+	motes(box, mini(tiles * MOTES, MOST_MOTES), HUE)
+
+
+## A wave of `hue` that runs `reach` px over the ground from world px `at`, with its light.
+func wave(at: Vector2, reach: float, sec: float, hue: Color, light: float, flash: float = 0.0) -> void:
 	var m: MeshInstance3D = _mark(1.0)
-	_lay(m, at, maxf(box.size.x, box.size.y) * 0.5 + 6.0)
+	_lay(m, at, reach)
+	m.set_instance_shader_parameter(&"flash", flash)
+	m.set_instance_shader_parameter(&"hue", Vector3(hue.r, hue.g * 0.95, hue.b * 0.7) * (1.0 if flash == 0.0 else 1.45))
 	var t: Tween = m.create_tween()
-	t.tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"grow", k), 0.0, 1.0, WAVE_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	t.parallel().tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"there", k), 1.0, 0.0, WAVE_SEC * 0.5).set_delay(WAVE_SEC * 0.5)
+	t.tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"grow", k), 0.0, 1.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	t.parallel().tween_method(func(k: float) -> void: m.set_instance_shader_parameter(&"there", k), 1.0, 0.0, sec * 0.5).set_delay(sec * 0.5)
 	t.tween_callback(m.queue_free)
 	var l: OmniLight3D = OmniLight3D.new()
-	l.light_color = HUE
-	l.light_energy = LIGHT
+	l.light_color = hue
+	l.light_energy = light
 	l.omni_range = 7.0
 	l.position = Vector3(0.0, 2.2, 0.0)
 	m.add_child(l)
-	m.create_tween().tween_property(l, ^"light_energy", 0.0, WAVE_SEC).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	if _motes == null:
-		_make()
+	m.create_tween().tween_property(l, ^"light_energy", 0.0, sec).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+
+
+## `n` motes of `hue` that rise off the ground of `box` (world px).
+func motes(box: Rect2, n: int, hue: Color) -> void:
+	if not _motes.has(hue):
+		_make(hue)
 	var p: GPUParticles3D = GPUParticles3D.new()
-	p.amount = mini(tiles * MOTES, MOST_MOTES)
+	p.amount = n
 	p.lifetime = 1.6
 	p.one_shot = true
 	p.explosiveness = 0.6
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	p.process_material = _motes
+	p.process_material = _motes[hue]
 	p.draw_pass_1 = _mote
 	# the material is every wave's: how wide it comes up is the node's own
 	p.scale = Vector3(box.size.x * 0.42 * Ground3D.PX, 1.0, box.size.y * 0.42 / Ground3D.A * Ground3D.PX)
-	p.position = ground.at(at)
+	p.position = ground.at(box.get_center())
 	add_child(p)
 	p.finished.connect(p.queue_free)
 	p.restart()
@@ -174,15 +194,16 @@ func _sheet(at: Vector2, reach: float) -> ArrayMesh:
 	return m
 
 
-static func _make() -> void:
-	var p: GPUParticles3D = View3D._specks(8, 1.6, 1.3 * Ground3D.PX, Color(2.2, 1.6, 0.7))
-	_motes = p.process_material as ParticleProcessMaterial
-	_motes.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	_motes.emission_box_extents = Vector3(1.0, 0.1, 1.0)
-	_motes.direction = Vector3.UP
-	_motes.spread = 12.0
-	_motes.initial_velocity_min = 0.5
-	_motes.initial_velocity_max = 1.6
-	_motes.gravity = Vector3(0.15, 0.3, 0.0)
+static func _make(hue: Color) -> void:
+	var p: GPUParticles3D = View3D._specks(8, 1.6, 1.3 * Ground3D.PX, Color(hue.r * 2.2, hue.g * 2.0, hue.b * 1.7))
+	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
+	_motes[hue] = m
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(1.0, 0.1, 1.0)
+	m.direction = Vector3.UP
+	m.spread = 12.0
+	m.initial_velocity_min = 0.5
+	m.initial_velocity_max = 1.6
+	m.gravity = Vector3(0.15, 0.3, 0.0)
 	_mote = p.draw_pass_1 as QuadMesh
 	p.free()

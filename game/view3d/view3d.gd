@@ -99,6 +99,7 @@ var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
 var rite: Rite3D
+var fall: Fall3D
 var ice: Ice3D  # null where no water lies in the ground
 var _data: WorldData
 var cam: Camera3D
@@ -206,6 +207,7 @@ func _start() -> void:
 	debris = Debris3D.new()
 	debris.ground = ground
 	add_child(debris)
+	debris.ready_all()
 	solids.follow(0.0)
 	walls = Walls3D.new()
 	add_child(walls)
@@ -241,6 +243,10 @@ func _start() -> void:
 	rite = Rite3D.new()
 	add_child(rite)
 	rite.setup(world.purify_view, ground)
+	rite.ready_all()
+	fall = Fall3D.new()
+	add_child(fall)
+	fall.setup(rite)
 	_build_lights()
 	_build_air()
 	cam = Camera3D.new()
@@ -343,6 +349,7 @@ func _stop() -> void:
 	solids = null
 	debris = null
 	rite = null
+	fall = null
 	cards = null
 	walls = null
 	ghost = null
@@ -765,13 +772,18 @@ func _follow(delta: float) -> void:
 	solids.follow(delta)
 	walls.follow()
 	rite.follow()
+	var arena: Arena = main.arenas.get(world.data.map_id)
+	fall.follow(arena.boss if arena != null else null)
+	if fall.watch(cards.folk(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
+		_dusk.color.a = 1.0
+		_dusk.visible = true
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	if cave != null:
 		cave.follow()
 		relics.follow()
 		drips.follow(flat)
 	if decor != null:
-		decor.follow()
+		decor.follow(middle)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
