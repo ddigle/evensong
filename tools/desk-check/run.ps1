@@ -1,6 +1,6 @@
 # Runs on the desktop's Windows, in the logged-in session (started by run.sh through a one-time scheduled task).
 # list.txt: one line per run: shot|<name>|<flags after -->, script|<name>.gd|<flags after --> (a SceneTree script beside the list, run by the
-# desktop's Godot on the build's files; OUT = the results' folder) or bench|<name>|<flags after -->. Shots run four at a time, the rest alone.
+# desktop's Godot on the build's files; OUT = the results' folder) or bench|<name>|<flags after -->. Shots and scripts run four at a time, benches alone after them.
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $here
 Remove-Item done.txt, out\* -ErrorAction SilentlyContinue
@@ -21,10 +21,15 @@ for ($i = 0; $i -lt $shots.Count; $i += 4) {
 	foreach ($g in $group) { Finish $g.P $g.Name 60 }
 }
 $env:OUT = $out
-foreach ($r in @($runs | Where-Object { $_[0] -eq 'script' })) {
-	$p = Start-Process 'C:\dev\tools\godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe' -PassThru -RedirectStandardOutput "out\$($r[1]).txt" -RedirectStandardError "out\$($r[1]).err.txt" `
-		-ArgumentList "--main-pack evensong.exe --resolution 1920x1080 --script $($here -replace '\\', '/')/$($r[1]) -- --no-save $($r[2])"
-	if (-not $p.WaitForExit(90000)) { taskkill /T /F /PID $p.Id | Out-Null; Add-Content out\slow.txt "$($r[1]) was closed after 90 s" }
+$scripts = @($runs | Where-Object { $_[0] -eq 'script' })
+for ($i = 0; $i -lt $scripts.Count; $i += 4) {
+	$group = @($scripts[$i..([Math]::Min($i + 3, $scripts.Count - 1))] | ForEach-Object {
+		[pscustomobject]@{ Name = $_[1]; P = Start-Process 'C:\dev\tools\godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe' -PassThru `
+			-RedirectStandardOutput "out\$($_[1]).txt" -RedirectStandardError "out\$($_[1]).err.txt" `
+			-ArgumentList "--main-pack evensong.exe --resolution 1920x1080 --script $($here -replace '\\', '/')/$($_[1]) -- --no-save $($_[2])" } })
+	foreach ($g in $group) {
+		if (-not $g.P.WaitForExit(90000)) { taskkill /T /F /PID $g.P.Id | Out-Null; Add-Content out\slow.txt "$($g.Name) was closed after 90 s" }
+	}
 }
 foreach ($r in @($runs | Where-Object { $_[0] -eq 'bench' })) {
 	Finish (Begin $r[1] "--resolution 1920x1080 -- --bench-seconds=10 --bench-warm=10 --save-dir=$here\saves $($r[2])") $r[1] 90
