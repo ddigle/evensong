@@ -281,6 +281,7 @@ func close() -> void:
 	get_tree().paused = false
 	if _locked_here and main.player != null and is_instance_valid(main.player):
 		main.player.ui_locked = false
+		main.player.take_presses()
 	_locked_here = false
 	resumed.emit()
 

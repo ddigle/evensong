@@ -466,6 +466,9 @@ func _notification(what: int) -> void:
 		_skill_text_until += by
 		if _refused_until != 0:
 			_refused_until += by
+		_r_flash_until += by
+		for kind: int in _effect_since:
+			_effect_since[kind] += by
 
 
 func _process(_delta: float) -> void:

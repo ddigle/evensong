@@ -383,8 +383,8 @@ static func covers(box: Rect2, foot_y: float, feet: Vector2, grow: float) -> boo
 
 
 ## One tick of a covering picture's fade: toward BEHIND_ALPHA while it hides someone (`behind`), back to whole after.
-static func fade(piece: CanvasItem, behind: bool) -> void:
-	piece.modulate.a = move_toward(piece.modulate.a, BEHIND_ALPHA if behind else 1.0, BEHIND_STEP)
+static func fade(piece: CanvasItem, behind: bool, ticks: int = 1) -> void:
+	piece.modulate.a = move_toward(piece.modulate.a, BEHIND_ALPHA if behind else 1.0, BEHIND_STEP * ticks)
 
 
 ## One tick (Main, the local player's feet): the pieces that hide him fade to BEHIND_ALPHA, the others come back. A piece fades whole: with what

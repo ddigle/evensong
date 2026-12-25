@@ -492,6 +492,14 @@ func _check_pause() -> void:
 		"the host went: the same menu stops the game (%s)" % main.pause_menu._title.text)
 	main.pause_menu.close()
 	check(not main.get_tree().paused, "and lets it go on")
+	# The press that closed it (Space or a click on 계속하기, over within the frame) is still "just pressed" for the next tick: nobody's.
+	var first: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, true, true, true, false, true, 1)
+	check(not first.dash and first.anim < 0 and first.op == NetProtocol.Op.NONE, "the click on 계속하기 is no blow, dash or skill")
+	main.pause_menu.open()
+	main.pause_menu.close()
+	await await_frames(3)
+	var later: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false, true)
+	check(later.dash or p._buffer_dash > 0, "a press after that counts")
 	# What the HUD's redraw key does not hold: a skill's key picked in 설정, a note that pushes the oldest out.
 	var draws: Array[int] = [0]
 	main.hud.canvas.draw.connect(func() -> void: draws[0] += 1)

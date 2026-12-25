@@ -377,6 +377,8 @@ func window_open() -> bool:
 
 func _button(code: String, down: bool) -> void:
 	if not down:
+		if CROSS.has(code):
+			_step_dir = Vector2i.ZERO  # the next tap is a step again, however soon
 		_hushed.erase(code)
 		for action: StringName in _pressed.keys():
 			if binds.get(action, "") == code or not binds.has(action):
@@ -460,15 +462,25 @@ func _process(_delta: float) -> void:
 
 ## The direction held in a window, 4 ways: the cross, else the left stick.
 func _window_dir() -> Vector2i:
-	for row: Array in [["b:11", Vector2i(0, -1)], ["b:12", Vector2i(0, 1)], ["b:13", Vector2i(-1, 0)], ["b:14", Vector2i(1, 0)]]:
-		if _down.has(row[0]):
-			return row[1]
+	for code: String in CROSS:
+		if _down.has(code):
+			return CROSS[code]
 	if left.length() < PRESS:
 		_stick_from_before = false
 	return dir4(left) if left.length() >= PRESS and not _stick_from_before else Vector2i.ZERO
 
 
+## The cross, a step on the press itself: a tap shorter than a drawn frame was over before _process looked.
+const CROSS: Dictionary[String, Vector2i] = {"b:11": Vector2i(0, -1), "b:12": Vector2i(0, 1), "b:13": Vector2i(-1, 0), "b:14": Vector2i(1, 0)}
+
+
 func _window_button(code: String) -> void:
+	if CROSS.has(code) and _step_dir != CROSS[code]:
+		_step_dir = CROSS[code]
+		_step_at = Time.get_ticks_msec() + REPEAT_FIRST_MS
+		main.hud.pad_enter()
+		main.hud.pad_step(_step_dir)
+		return
 	match code:
 		"b:0":
 			main.hud.pad_click(false)

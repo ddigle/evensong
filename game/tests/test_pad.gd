@@ -359,6 +359,16 @@ func _check_main() -> void:
 			check(p.inventory.armor == null and p.inventory.free_slots() == p.inventory.slots.size() - 1, "A takes it off into the bag")
 		tap(B)
 		await await_frames(2)
+	# A tap of the cross over within one drawn frame is a step too, and two of them two.
+	p.inventory.clear()
+	tap(JOY_BUTTON_BACK)
+	await await_frames(2)
+	var at_first: int = main.hud.slot_at(main.hud.pad_at)
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check_eq(main.hud.slot_at(main.hud.pad_at), at_first + 2, "two short taps, two slots")
+	tap(B)
+	await await_frames(2)
 	# The bag's card of the stack in hand tells of no button that does nothing there (the cross walks the slots).
 	p.inventory.clear()
 	p.inventory.add(&"stone_a", 6)

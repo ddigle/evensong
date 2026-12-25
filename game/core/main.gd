@@ -2482,6 +2482,7 @@ func _update_next_step() -> void:
 		if at != null and not _next_met.has(at.kind):
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
 		var progress: WorldProgress = WorldProgress.of(player.data)
+		var gone: Array[StringName] = _stations_gone()
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
@@ -2489,9 +2490,9 @@ func _update_next_step() -> void:
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.grows(Village.kind_of(player.data)), _relic_stored(inv, progress, Config.BOSS_RELIC))
+				Village.grows(Village.kind_of(player.data)), _relic_stored(inv, progress, Config.BOSS_RELIC), gone)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met, gone) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -2506,20 +2507,22 @@ func _update_next_step() -> void:
 ## the station kinds the local player has stood at (one there counts as made).
 ## loop 12-23: an anvil or a relic bench made and still in the bag is put down first; `miner`: the local player is one (its iron is its own to
 ## dig); `relic_lies`: the leader's relic lies on the ground (a full bag: BossFight._give_relics). `wide` (R92): the oak village, with real trees and
-## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest.
+## open ground of its own (its stones still lie outside). `relic_stored`: the leader's relic is in a storage chest. `gone`: the
+## station kinds that do not stand in this world, whatever the character once held in another (_stations_gone).
 static func next_step(inv: Inventory, village: bool = true, progress: WorldProgress = null, met: Array[StringName] = [],
-		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false) -> PackedStringArray:
+		miner: bool = false, relic_lies: bool = false, wide: bool = false, relic_stored: bool = false,
+		gone: Array[StringName] = []) -> PackedStringArray:
 	if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return PackedStringArray()  # R84: a world past the first hour (a new character in a raised world: no stones to pick up)
 	if relic_lies:
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
-	if _bench_passed(inv, met):
+	if _bench_passed(inv, met, gone):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
-		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored)
+		return tier1_step(inv, progress, met, miner, relic_lies, relic_stored, gone)
 	var craft: String = GameSettings.action_label(&"craft_hand")
 	var bench: Crafting.Ingredient = hand_input(Crafting.WORKBENCH)
 	var logs: int = count_any(inv, bench)
@@ -2538,10 +2541,15 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 
 ## R84: a character with better gear than anyone can buy is past the bench too (no stones to pick up). R91 (사람이 정함): tier 1 no longer
 ## counts: the merchant sells it from the first minute, and its buyer never saw the axe's and the workbench's steps.
-static func _bench_passed(inv: Inventory, met: Array[StringName]) -> bool:
+static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = []) -> bool:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
-	return inv.has_seen(Crafting.WORKBENCH) or met.has(Crafting.WORKBENCH) or has_silver_gear(inv)
+	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or has_silver_gear(inv)
+
+
+## Whether a station of `kind` was made: stood at in this world, or once held and not `gone` from it.
+static func _made(kind: StringName, inv: Inventory, met: Array[StringName], gone: Array[StringName]) -> bool:
+	return met.has(kind) or inv.has_seen(Crafting.station_icon(kind)) and not gone.has(kind)
 
 
 ## Whether bag `inv` holds (or wears) any gear of tier 2 (Gear.tier: the silver gear and the rare armour, both made at a station).
@@ -2600,22 +2608,23 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, west: 
 ## The tier-1 step bag `inv` is at in world `progress` (NONE: none, or over), `met` as next_step's: no anvil made (or stood at) -> the
 ## anvil; the relic in the bag -> the relic bench, then the raise; the leader alive -> the leader; else (the leader down, his relic in
 ## another's bag) nothing. `stored`: the relic lies in a storage chest, which counts as having it (its bench is still to be made).
-static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], stored: bool = false) -> Tier1:
+static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], stored: bool = false,
+		gone: Array[StringName] = []) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
-	if not inv.has_seen(Crafting.ANVIL) and not met.has(Crafting.ANVIL):
+	if not _made(Crafting.ANVIL, inv, met, gone):
 		return Tier1.ANVIL
 	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
-		return Tier1.RAISE if inv.has_seen(Crafting.station_icon(Crafting.RELIC)) or met.has(Crafting.RELIC) else Tier1.RELIC_BENCH
+		return Tier1.RAISE if _made(Crafting.RELIC, inv, met, gone) else Tier1.RELIC_BENCH
 	return Tier1.NONE if progress.boss_defeated else Tier1.LEADER
 
 
 ## The line for tier1_stage as next_step's [key, words] (empty: none).
 static func tier1_step(inv: Inventory, progress: WorldProgress, met: Array[StringName] = [], miner: bool = false,
-		relic_lies: bool = false, relic_stored: bool = false) -> PackedStringArray:
+		relic_lies: bool = false, relic_stored: bool = false, gone: Array[StringName] = []) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
-	match tier1_stage(inv, progress, met, relic_stored):
+	match tier1_stage(inv, progress, met, relic_stored, gone):
 		Tier1.ANVIL:
 			return PackedStringArray(["", station_step(Crafting.ANVIL, inv, miner)])
 		Tier1.LEADER:
@@ -2669,6 +2678,35 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 					hud.note(NamesKo.RELIC_FELL, Config.NOTE_GOAL_MS)
 				return true
 	return false
+
+
+## The station kinds the first hour's steps ask for that stand nowhere in this world and are not in the bag: a character who made them in another
+## world makes them here again (the line sent it to a relic bench that did not exist). None while the surface is not to be seen (a session's
+## guest in a dungeon). Looked up anew every STATIONS_LOOK_TICKS.
+const STATIONS_LOOK_TICKS: int = 30
+var _gone: Array[StringName] = []
+var _gone_at: int = -STATIONS_LOOK_TICKS
+var _gone_held: int = 0
+
+
+func _stations_gone() -> Array[StringName]:
+	var held: int = 0
+	for value: int in Crafting.STATION_OF:
+		held += player.inventory.count_of(Crafting.station_icon(Crafting.STATION_OF[value]))
+	if absi(_ticks_run - _gone_at) < STATIONS_LOOK_TICKS and held == _gone_held:
+		return _gone  # looked at again at once when one was made or put down
+	_gone_held = held
+	_gone_at = _ticks_run
+	_gone = []
+	var maps: Array[WorldData] = _maps_known()
+	if not maps.any(func(d: WorldData) -> bool: return d.map_id == Config.MAP_SURFACE):
+		return _gone
+	for value: int in Crafting.STATION_OF:
+		var kind: StringName = Crafting.STATION_OF[value]
+		if [Crafting.WORKBENCH, Crafting.ANVIL, Crafting.RELIC].has(kind) and player.inventory.count_of(Crafting.station_icon(kind)) == 0 \
+				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
+			_gone.append(kind)
+	return _gone
 
 
 ## The maps this machine has the present state of, the player's first (a session: the one it is on alone).

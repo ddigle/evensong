@@ -202,6 +202,8 @@ const BUFFER_KEY_1: int = -2
 ## A press of the use button that was not for the held item: the HUD took it (take_use, read by the next make_frame), and the button is
 ## still down from it or from a click with the altar carried (no repeat until it is let go: the click that puts the altar down swings nothing).
 var _press_taken: bool = false
+## The drawn frame whose key presses a closing window took (take_presses; -1: none).
+var _keys_taken: int = -1
 var _hold_taken: bool = false
 ## F has been down since before this player went down (make_frame).
 var _f_from_before: bool = false
@@ -569,6 +571,12 @@ func set_carrying_altar(on: bool) -> void:
 func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool, use_held: bool, dash: bool = false,
 		interact: bool = false, skill: bool = false, skill_slot: int = -1) -> NetProtocol.InputFrame:
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
+	if _keys_taken >= 0:
+		if Engine.get_process_frames() <= _keys_taken + 1:
+			dash = false
+			skill = false
+			skill_slot = -1
+		_keys_taken = -1
 	_hold_taken = use_held and (_press_taken or carrying_altar or (_hold_taken and not use_pressed))
 	use_pressed = use_pressed and not _press_taken
 	_press_taken = false
@@ -1025,6 +1033,13 @@ func take_use() -> void:
 	_press_taken = true
 
 
+## The window that closed took every press of this drawn frame (a quick click on 계속하기 swung the sword, Space there dashed): the presses
+## Input still calls just pressed in the tick after it are nobody's.
+func take_presses() -> void:
+	_press_taken = true
+	_keys_taken = Engine.get_process_frames()
+
+
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0
@@ -1245,8 +1260,14 @@ static func channel_frame(ticks: int) -> int:
 	return ((maxi(ticks, 1) - 1) / Config.ACTION_FRAME_TICKS) % RigData.frame_count(Config.PURIFY_ANIM)
 
 
-## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick (`four`: one of four ways, Pad.move_dir).
+## 1 while `action` is held; with `taps` for a tick too when it went down and up again within one drawn frame.
+static func _down(action: StringName, taps: bool) -> int:
+	return 1 if Input.is_action_pressed(action) or taps and Input.is_action_just_pressed(action) else 0
+
+
+## The move_* actions (WASD / arrows) as an 8-way input, else a controller's left stick (`four`: one of four ways, Pad.move_dir, for
+## a prayer's answer, which a short tap on a slow picture is too).
 static func read_input(four: bool = false) -> Vector2i:
-	var x: int = int(Input.is_action_pressed("move_right")) - int(Input.is_action_pressed("move_left"))
-	var y: int = int(Input.is_action_pressed("move_down")) - int(Input.is_action_pressed("move_up"))
+	var x: int = _down(&"move_right", four) - _down(&"move_left", four)
+	var y: int = _down(&"move_down", four) - _down(&"move_up", four)
 	return Vector2i(x, y) if x != 0 or y != 0 else Pad.move_dir(four)

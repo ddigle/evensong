@@ -155,7 +155,7 @@ func show_sim(h: HereticSim) -> void:
 	var sort_up: Vector2 = Vector2(0.0, ROOT_SORT_UP_PX) if h.kind == HereticSim.ROOT else Vector2.ZERO  # playtest p2-dungeon2-3
 	rig.position = Feel.jitter(_hitstop) + sort_up + recoil(h)  # R85: the crossbow's kick
 	kind_sign.position = sort_up
-	_hitstop = maxi(_hitstop - 1, 0)
+	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	var feet: Vector2 = h.pos.round() - sort_up
 	anim = h.anim()
 	var row: int = RigData.sheet_row(h.facing)

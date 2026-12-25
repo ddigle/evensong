@@ -162,7 +162,7 @@ func sync() -> void:
 		if ground.get_parent() == entities.get_parent() and ground.get_index() < at - 1:
 			ground.get_parent().move_child(ground, at - 1)  # over the pools (CombatView's ground layer, made later): its warnings cross them
 	boss.show_sim(fight.sim)
-	VillageView.fade(boss.rig, someone_behind())  # quality 12-11
+	VillageView.fade(boss.rig, someone_behind(), CombatView.steps)  # quality 12-11
 	_sync_bursts()
 	if entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree():
 		bursts.clear()  # review (12-12): CombatView's catch-up of a map coming back: what burst out of sight is not played late
@@ -277,9 +277,9 @@ func own_glint(look: int) -> Texture2D:
 
 
 func _sync_bursts() -> void:
-	ticks += 1
+	ticks += CombatView.steps
 	for b: Burst in bursts:
-		b.age += 1
+		b.age += CombatView.steps
 	bursts = bursts.filter(func(b: Burst) -> bool: return b.age < LeaderArt.burst_ticks(b.out))
 	var now: Dictionary[int, BossFight.Bolt] = {}
 	for bolt: BossFight.Bolt in fight.bolts:

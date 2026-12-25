@@ -166,6 +166,20 @@ func _check_tier1_steps() -> void:
 		if inv.stack_at(i) != null and inv.stack_at(i).id == &"relic_bench":
 			inv.slots[i] = null
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RAISE]), "a relic bench seen: raise the altar")
+	# The same character in a new world, where none of the three stands: everything is to be made again, however often it held them elsewhere.
+	var none: Array[StringName] = [Crafting.WORKBENCH, Crafting.ANVIL, Crafting.RELIC]
+	var old_hand: Inventory = Inventory.new()
+	for id: StringName in [Crafting.WORKBENCH, Crafting.ANVIL, &"relic_bench"]:
+		old_hand.seen[id] = true
+	var young: WorldProgress = WorldProgress.new()
+	check_eq(Main.next_step(old_hand, true, young, [], false, false, false, false, none)[1], NamesKo.next_step(NamesKo.NEXT_STONES, 0, Main.hand_input(Forest.AXE).count),
+		"a new world: from the stones on")
+	check_eq(Main.next_step(old_hand, true, young, [Crafting.WORKBENCH], false, false, false, false, [Crafting.ANVIL, Crafting.RELIC] as Array[StringName])[1],
+		NamesKo.next_anvil(0, Main.station_input(Crafting.ANVIL, &"ore_iron").count), "a workbench there: the anvil")
+	young.boss_defeated = true
+	old_hand.add(Config.BOSS_RELIC, 1)
+	check(Main.next_step(old_hand, true, young, [Crafting.WORKBENCH, Crafting.ANVIL], false, false, false, false, [Crafting.RELIC] as Array[StringName])[1] != NamesKo.NEXT_RAISE,
+		"the relic in the bag and no relic bench: its materials, not the raise")
 	progress.raise_altar()
 	check(Main.next_step(inv, true, progress).is_empty(), "tier 1: over (the second entrance's note leads on)")
 	# A workbench in the bag still says to put it down first.
@@ -307,6 +321,7 @@ func _check_next_step_line(main: Main) -> void:
 		var s: ItemStack = main.player.inventory.stack_at(i)
 		if s != null and s.id == Crafting.WORKBENCH:
 			main.player.inventory.remove(i, 1)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(2, 2), WorldData.PLACEABLE_WORKBENCH)  # it stands in this world now
 	PM.step_main(main, 1)
 	# playtest2 dungeon1-2: put down, the line goes on to the tier-1 raise (it ended here before).
 	var iron: int = Main.station_input(Crafting.ANVIL, &"ore_iron").count
@@ -323,6 +338,7 @@ func _check_next_step_line(main: Main) -> void:
 		var made: ItemStack = main.player.inventory.stack_at(i)
 		if made != null and made.id == Crafting.ANVIL:
 			main.player.inventory.remove(i, 1)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(4, 2), WorldData.PLACEABLE_ANVIL)
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil put down: the leader, in the dungeon too")
 	# loop 12-23: the leader's relic on the ground (the bag was full) is said once, and stays the line until it is taken up.
