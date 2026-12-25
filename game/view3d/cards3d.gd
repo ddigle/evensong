@@ -18,6 +18,9 @@ const BIG_ROWS: int = 5
 ## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the 26 degree camera).
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
 const PITCH: float = 0.66874  # asin(Ground3D.A)
+## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
+## the dark ones were as dark as the ground.
+const RIM: float = 0.26
 const PLANT_SWAY: float = 0.05
 ## How a solid stands: on the ground, on the ground against a wall's face (a way out), or up on the face (a wall torch).
 enum {ON_GROUND, ON_FOOT_OF_WALL, ON_WALL}
@@ -250,6 +253,8 @@ func _dress(n: Node2D) -> void:
 	_take_lights(c)
 	c.big = _is_big(n)
 	c.glides = n is Heretic or n is CreatureView or n is VillagerView or n is BossView
+	if n is Heretic or n is CreatureView:
+		c.mesh.set_instance_shader_parameter(&"rim", RIM)
 	_give_body(c)
 	_alive.append(c)
 

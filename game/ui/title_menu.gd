@@ -57,6 +57,11 @@ static var attempt: Attempt = null
 ## Only the first title of the process forwards a flagged start to the game (coming back from the pause menu stays here).
 static var _booted: bool = false
 
+## PROVISIONAL (by eye): the first screen's column at the left, over the night village (TitleBack): its edge, the big name's top, its buttons'.
+const COLUMN_X: int = 34
+const BIG_NAME_Y: int = 52
+const COLUMN_Y: int = 132
+
 var screen: Screen = Screen.MAIN
 var store: SaveStore
 var settings: GameSettings
@@ -95,6 +100,8 @@ var _hair_label: Label
 var _outfit_label: Label
 var _preview: Character
 var _settings_panel: SettingsPanel
+var _back: TitleBack
+var _small_name: Control
 var _armed_delete: String = ""
 ## Playtest 12-11 (p2-menus-4): the 지우기 that asks now (one at a time).
 var _armed_button: Button = null
@@ -170,7 +177,7 @@ func _forward() -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), MenuTheme.BG)
+	draw_rect(Rect2(Vector2.ZERO, size), MenuTheme.BG)  # until the picture is there
 
 
 # --- building ---------------------------------------------------------------------------------------------------------------------
@@ -189,7 +196,12 @@ static func add_name(to: Node) -> void:
 
 
 func _build() -> void:
-	add_name(self)
+	_back = TitleBack.new()
+	add_child(_back)
+	_small_name = Control.new()
+	_small_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_small_name)
+	add_name(_small_name)
 	_screens[Screen.MAIN] = _build_main()
 	_screens[Screen.CHARACTERS] = _build_characters()
 	_screens[Screen.NEW_CHARACTER] = _build_new_character()
@@ -225,14 +237,35 @@ func _centred(c: Control) -> Control:
 
 
 func _build_main() -> Control:
-	var box: VBoxContainer = _panel(140)
+	var holder: Control = Control.new()
+	holder.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(holder)
+	var p: PanelContainer = PanelContainer.new()
+	p.custom_minimum_size = Vector2(140, 0)
+	p.position = Vector2(COLUMN_X, COLUMN_Y)
+	holder.add_child(p)
+	_big_label(holder, "이븐송", UiText.GOLD, 4, BIG_NAME_Y)
+	_big_label(holder, "아홉 등불", UiText.INK, 2, BIG_NAME_Y + 46)
+	var box: VBoxContainer = VBoxContainer.new()
+	p.add_child(box)
 	box.add_child(MenuTheme.button("시작하기", show_screen.bind(Screen.CHARACTERS)))
 	box.add_child(MenuTheme.button("설정", show_screen.bind(Screen.SETTINGS)))
 	box.add_child(MenuTheme.button("끝내기", get_tree().quit))
 	if not last_error.is_empty():
 		box.add_child(MenuTheme.label(MenuTheme.wrap(last_error, TEXT_WIDTH), MenuTheme.ERROR_INK))
 		last_error = ""
-	return box.get_parent().get_parent() as Control
+	return holder
+
+
+## The name on the first screen, `times` the font's size, with a dark rim.
+func _big_label(to: Control, text: String, colour: Color, times: int, y: int) -> void:
+	var l: Label = MenuTheme.label(text, colour)
+	l.add_theme_font_size_override(&"font_size", UiText.SIZE * times)
+	l.add_theme_color_override(&"font_outline_color", UiText.RIM)
+	l.add_theme_constant_override(&"outline_size", times * 2)
+	l.position = Vector2(COLUMN_X, y)
+	to.add_child(l)
 
 
 func _build_characters() -> Control:
@@ -454,6 +487,8 @@ func show_screen(s: Screen) -> void:
 	_armed_button = null
 	for k: Screen in _screens:
 		_screens[k].visible = k == s
+	_small_name.visible = s != Screen.MAIN  # the first screen has it large
+	_back.show_for(s == Screen.MAIN)
 	match s:
 		Screen.MAIN:
 			_pick_for_join = false

@@ -646,17 +646,18 @@ func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
 
 
 func _chimney() -> GPUParticles3D:
-	var p: GPUParticles3D = _specks(26, 5.5, 0.34, Color(0.86, 0.8, 0.76, 0.42))
+	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34))
 	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
 	m.direction = Vector3(0.45, 1.0, 0.0)
-	m.spread = 9.0
+	m.spread = 14.0
+	(m.color_ramp as GradientTexture1D).gradient.set_offset(2, 0.3)  # thinner from there on
 	m.initial_velocity_min = 0.5
 	m.initial_velocity_max = 0.8
 	m.gravity = Vector3(0.12, 0.05, 0.0)
 	var c: Curve = Curve.new()
 	c.max_value = 3.0
 	c.add_point(Vector2(0, 0.7))
-	c.add_point(Vector2(1, 2.8))
+	c.add_point(Vector2(1, 2.4))
 	var ct: CurveTexture = CurveTexture.new()
 	ct.curve = c
 	m.scale_curve = ct

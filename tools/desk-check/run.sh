@@ -1,7 +1,7 @@
 #!/bin/bash
 # Pictures and speed from the real graphics card: runs an exported x64 build in the desktop's logged-in Windows session (R107).
 #   tools/desk-check/run.sh <lane> <folder with evensong.exe> <list> <folder for the results>
-# list: lines "shot|<name>|<game flags>" or "bench|<name>|<game flags>" (e.g. shot|night|--time=night --test-altar-tier=2)
+# list: lines "shot|<name>|<game flags>", "bench|<name>|<game flags>" or "script|<file beside the list>.gd|<game flags>" (e.g. shot|night|--time=night --test-altar-tier=2)
 # Needs the ssh alias "win" (or DESK=<alias>), so it runs outside the agent's sandbox. One check at a time on the machine (flock).
 # It leaves C:\Dev\evensong-check\<lane> (build, results) and nothing else: the scheduled task is removed at the end.
 set -eu
@@ -15,7 +15,7 @@ sum=$(sha256sum "$exe" | cut -d' ' -f1)
 there=$(win 30 "New-Item -ItemType Directory -Force '$dir' | Out-Null; if (Test-Path '$dir\\evensong.exe') { (Get-FileHash '$dir\\evensong.exe').Hash.ToLower() }" | grep -E '^[0-9a-f]{64}$' || true)
 mkdir -p "$got"; tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 sed 's/$/\r/' "$list" > "$tmp/list.txt"; cp "$here/run.ps1" "$tmp/run.ps1"
-{ echo "cd $ftp"; echo "put $tmp/list.txt"; echo "put $tmp/run.ps1"; [ "$sum" = "$there" ] || echo "put $exe"; } | timeout 170 sftp -q -b - "$desk" > /dev/null
+{ echo "cd $ftp"; echo "put $tmp/list.txt"; echo "put $tmp/run.ps1"; sed -n 's/^script|\([^|]*\)|.*/\1/p' "$list" | sort -u | while read -r f; do echo "put $(dirname "$list")/$f"; done; [ "$sum" = "$there" ] || echo "put $exe"; } | timeout 170 sftp -q -b - "$desk" > /dev/null
 # The task runs as the logged-in person without raised rights; only processes started from this lane's folder are ever closed.
 win 420 "\$t='evensong-check-$lane'; Remove-Item '$dir\\done.txt' -ErrorAction SilentlyContinue
 \$a = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -WindowStyle Hidden -File $dir\\run.ps1'
