@@ -253,6 +253,21 @@ func _check_ice(view: View3D) -> void:
 			check(jump < 0.12, "no step on the way off the ice (%.2f)" % jump)
 		check(off.is_empty(), "%s: %s" % ["frozen, it is walked on over the water" if on else "thawed, the plates are gone", ", ".join(off)])
 	check(Ice3D.TOP > View3D.POND_Y, "the ice lies over the water")
+	# the warnings and rings, which the floor has, lie over what covers it too
+	var over: Array[AABB] = []
+	for n: Node in view.get_children():
+		if n is MeshInstance3D and (n as MeshInstance3D).material_override == view._signs_mat:
+			over.append((n as MeshInstance3D).transform * (n as MeshInstance3D).get_aabb())
+	var bare: PackedStringArray = []
+	for c: Vector2i in deep:
+		var up: Vector3 = view.ground.at((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+		up.y = Ice3D.TOP
+		if not over.any(func(b: AABB) -> bool: return b.position.y > up.y and b.position.y < up.y + 0.05 and b.grow(0.1).has_point(Vector3(up.x, b.position.y, up.z))):
+			bare.append(str(c))
+	check(bare.is_empty(), "the signs lie over the pond and its ice (not: %s)" % ", ".join(bare))
+	var plank: Vector2 = view.ground.decks[0].get_center()
+	check(over.any(func(b: AABB) -> bool: return b.position.y > Ground3D.DECK_TOP and b.grow(0.1).has_point(Vector3(plank.x * Ground3D.PX, b.position.y, plank.y / Ground3D.A * Ground3D.PX))),
+		"and over the jetty's planks")
 
 
 
@@ -1319,7 +1334,17 @@ func _check_bank_walls(world: GameWorld, view: View3D) -> void:
 		if got != c + Vector2i.DOWN and got != c:
 			off.append("%d: %s" % [up, got])
 	check(off.is_empty(), "nothing on its face picks what lies behind it (%s)" % ", ".join(off))
+	# stepping off a bank does not throw the picture: the camera goes down after him
+	var was: Vector2 = view.main.player.sim_position
+	var most: float = 0.0
+	view._high = 18.0 * Ground3D.PX
 	view.ground = flat
+	for i: int in 60:
+		var before: float = view.cam.position.y
+		view._follow(1.0 / 60.0)
+		if i > 0:  # the first is from where this test had put it
+			most = maxf(most, before - view.cam.position.y)
+	check(most < 4.0 * Ground3D.PX and absf(view._high - flat.height(was)) < 0.02, "the camera eases to a new height (%.2f px at most, %.2f left)" % [most / Ground3D.PX, view._high - flat.height(was)])
 	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
 	check_eq(Walls3D.foot_to_be(world.data, c), foot, "the ghost knows where it will stand")
 	view.walls.ground = flat

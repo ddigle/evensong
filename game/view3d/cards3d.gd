@@ -40,7 +40,7 @@ const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
-## How far over the feet they are (px; a heretic's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
+## How far over the feet they are (px; a heretic's and a beast's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
 const HEAD: float = 30.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
 ## Each with how far over the feet it is (px).
@@ -612,7 +612,7 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
-	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else HEAD
+	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
 
 
 func _new_loft() -> RID:
