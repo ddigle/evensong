@@ -244,17 +244,29 @@ static func ground_clear(data: WorldData, a: Vector2, b: Vector2) -> bool:
 	return line_clear(data, body_point(a), body_point(b))
 
 
-## Loop 12-24: ground point `at` meant from ground point `from`: `at`, or where its tile stops a shot, the first point straight under it (whole
-## px, at most a figure's height, within `reach` px of `from`) with a clear line from `from`. A figure is drawn Config.BODY_HIT_HEIGHT_PX over
-## its feet, so along a wall to the north the mouse on its body marks the wall's face (Arena.pick_points_at's reason too).
+## Loop 12-24: ground point `at` meant from ground point `from`: `at`, or where its tile or one on the way stops a shot, the first point
+## straight under it (whole px, at most a figure's height, within `reach` px of `from`) with a clear line from `from`. A figure is drawn
+## Config.BODY_HIT_HEIGHT_PX over its feet, so along a wall to the north the mouse on its body marks the wall's face, and past the wall's end
+## what lies behind it (Arena.pick_points_at's reason too).
 static func under_face(data: WorldData, from: Vector2, at: Vector2, reach: float) -> Vector2:
-	if data == null or not stops(data, Aim.cell_of(at), at, at):
+	if data == null or line_clear(data, from, at):
 		return at
 	for k: int in range(1, ceili(Config.BODY_HIT_HEIGHT_PX) + 1):
 		var q: Vector2 = at + Vector2(0.0, k)
 		if from.distance_to(q) <= reach and line_clear(data, from, q):
 			return q
 	return at
+
+
+## Point `at` as it is meant when it lies on the picture of the boss there (taller than a circle's reach from its feet): beside its feet, where
+## the circles measure from (BossFight.in_circle), not on the ground behind it.
+static func at_boss_feet(data: WorldData, at: Vector2) -> Vector2:
+	var fight: BossFight = data.boss_fight if data != null else null
+	if fight == null or fight.sim == null or not fight.sim.alive():
+		return at
+	var off: Vector2 = at - fight.sim.pos
+	var on: bool = absf(off.x) <= fight.sim.own("hit_radius_px") and off.y < 0.0 and off.y >= -fight.sim.own("hit_height_px")
+	return Vector2(at.x, fight.sim.pos.y) if on else at
 
 
 ## The tiles segment `a`-`b` passes through, in order (Amanatides & Woo grid traversal).

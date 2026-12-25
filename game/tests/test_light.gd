@@ -10,6 +10,7 @@ extends "res://tests/base_test.gd"
 func run() -> Array[String]:
 	_check_rule()
 	_check_hard_texture()
+	_check_whole_textures()
 	_check_dither_texture()
 	_check_flame_mask()
 	await _check_world_nodes()
@@ -71,6 +72,27 @@ func _check_hard_texture() -> void:
 		border_lit += int(_alpha_at(img, 0, i) > 0) + int(_alpha_at(img, size - 1, i) > 0)
 	check_eq(border_lit, 0, "texture border ring is dark")
 	note("light image %dx%d built in %.1f ms (GDScript, once per zone)" % [size, size, ms])
+
+
+## Every texel of every tier's two pictures is light_at's (they are filled by the row).
+func _check_whole_textures() -> void:
+	for tiles: int in Config.ALTAR_TIER_RADIUS_TILES:
+		var zone: SafeZone = SafeZone.new(_default_zone().center + Vector2(3, 1), float(tiles * Config.TILE))
+		for edge: LightGen.Edge in [LightGen.Edge.HARD, LightGen.Edge.DITHER] as Array[LightGen.Edge]:
+			var band: int = Config.SAFE_EDGE_BAND_PX if edge == LightGen.Edge.DITHER else 0
+			var t0: int = Time.get_ticks_usec()
+			var img: Image = LightGen.zone_light_image(zone, edge, band)
+			var ms: float = (Time.get_ticks_usec() - t0) / 1000.0
+			var size: int = LightGen.texture_size(zone)
+			var origin: Vector2i = LightGen.texture_origin(zone)
+			var want: PackedByteArray = PackedByteArray()
+			want.resize(size * size * 4)
+			want.fill(255)
+			for y: int in size:
+				for x: int in size:
+					want[(y * size + x) * 4 + 3] = 255 if LightGen.light_at(zone, edge, band, origin + Vector2i(x, y)) > 0.5 else 0
+			check(img.get_data() == want, "radius %d tiles, edge %d: each texel is the rule's" % [tiles, edge])
+			note("radius %d tiles, edge %d: %.1f ms" % [tiles, edge, ms])
 
 
 ## Dither texture: lit texels are a subset of the zone; the inner disc is fully lit; the band

@@ -39,6 +39,11 @@ const Runner := preload("res://tests/run_all.gd")
 const SEED_PATH: String = "res://tests/test_times.txt"
 const LOCAL_PATH: String = "user://test_times.txt"
 const LOG_ROOT: String = "user://test_parallel"
+## IMPL: what failed or killed runs left there and in the session tests' folder is kept this many days, and a worker whose log grows past
+## this many bytes is ended (one that ran in a tree not imported yet wrote 4.5 GB of one error).
+const LOG_DAYS: int = 2
+const LOG_MAX_BYTES: int = 100 * 1024 * 1024
+const NET_ROOT: String = "user://net_test"
 ## IMPL: offline workers at most. The network workers set the run's length; more offline ones only add load.
 const MAX_JOBS: int = 8
 ## IMPL: network workers (a session test starts up to ten Godot processes of its own).
@@ -86,6 +91,7 @@ class Worker:
 	var running: bool = false
 	var exit_code: int = -1
 	var killed: bool = false
+	var flooded: bool = false  # its log passed LOG_MAX_BYTES
 	var started_ms: int = 0
 	var ended_ms: int = 0
 	var offset: int = 0
@@ -172,6 +178,8 @@ func _main() -> void:
 			_end(1)
 			return
 	var run_dir: String = LOG_ROOT.path_join("%d_%d" % [OS.get_process_id(), Time.get_unix_time_from_system()])
+	for root: String in [LOG_ROOT, NET_ROOT] as Array[String]:
+		forget_old(root, int(Time.get_unix_time_from_system()) - LOG_DAYS * 86400)
 	DirAccess.make_dir_recursive_absolute(run_dir)
 	for i: int in workers.size():
 		var w: Worker = workers[i]
@@ -209,7 +217,7 @@ func _main() -> void:
 			extras["startup errors" if line.begins_with("FAIL (startup)") else ("errors after the last file"
 				if line.begins_with("FAIL (after the last file)") else "worker errors")] = true
 		if w.killed:
-			extras["a worker past the deadline"] = true
+			extras["a worker that flooded its log" if w.flooded else "a worker past the deadline"] = true
 		elif w.summary.is_empty():
 			extras["a worker ended without its summary"] = true
 		elif w.exit_code != 0 and w.problems.is_empty() and _failed_in(w) == 0:
@@ -354,7 +362,8 @@ func _watch(workers: Array[Worker], deadline: int) -> void:
 			if not w.fresh and w.partial.is_empty():
 				_flush(w)
 			w.fresh = false
-			if OS.is_process_running(w.pid) and Time.get_ticks_msec() >= deadline:
+			w.flooded = w.offset > LOG_MAX_BYTES
+			if OS.is_process_running(w.pid) and (w.flooded or Time.get_ticks_msec() >= deadline):
 				kill_tree(w.pid)
 				w.killed = true
 				var gone: int = Time.get_ticks_msec() + 5000
@@ -371,7 +380,10 @@ func _watch(workers: Array[Worker], deadline: int) -> void:
 				_take(w, w.partial.get_string_from_utf8().trim_suffix("\r"))
 				w.partial = PackedByteArray()
 			_flush(w)
-			if w.killed:
+			if w.killed and w.flooded:
+				print("FAIL %s logged more than %d MB: killed with its child processes (an error over and over? a tree not imported?)  [%s]" % [w.name,
+					LOG_MAX_BYTES / 1024 / 1024, w.name])
+			elif w.killed:
 				print("FAIL %s past the deadline: killed with its child processes (--deadline=<sec>)  [%s]" % [w.name, w.name])
 			elif w.summary.is_empty():
 				print("FAIL %s ended without its summary (exit %d): it crashed or quit  [%s]" % [w.name, w.exit_code, w.name])
@@ -542,6 +554,33 @@ static func _int_flag(args: Dictionary[String, String], key: String, fallback: i
 		return fallback
 	var text: String = args[key]
 	return text.to_int() if text.is_valid_int() else -1
+
+
+## Removes the run folders in `root` in which nothing was written since `before` (unix time).
+static func forget_old(root: String, before: int) -> void:
+	if not DirAccess.dir_exists_absolute(root):
+		return  # nothing has run here yet
+	for run: String in DirAccess.get_directories_at(root):
+		var dir: String = root.path_join(run)
+		if _last_write(dir) < before:
+			_remove_tree(dir)
+
+
+static func _last_write(dir: String) -> int:
+	var last: int = FileAccess.get_modified_time(dir)
+	for file: String in DirAccess.get_files_at(dir):
+		last = maxi(last, FileAccess.get_modified_time(dir.path_join(file)))
+	return last
+
+
+static func _remove_tree(dir: String) -> void:
+	var at: DirAccess = DirAccess.open(dir)
+	if at == null:
+		return
+	for sub: String in at.get_directories():
+		if not at.is_link(sub):
+			_remove_tree(dir.path_join(sub))
+	remove_dir(dir)
 
 
 static func remove_dir(dir: String) -> void:

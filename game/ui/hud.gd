@@ -267,6 +267,8 @@ var _steady_told: bool = false
 var _relic_told: Dictionary[StringName, bool] = {}
 ## The tier of the altar here (Main._guide_tick): a relic it is past is not told to raise it.
 var altar_tier: int = 0
+## A relic bench is there already (Main._guide_tick): how to make one is not told.
+var relic_bench: bool = false
 ## Quality 12-11: the prompts whose note (NamesKo.PROMPT_NOTES) was said in this game.
 var _prompt_told: Dictionary[String, bool] = {}
 ## 2-1a (Sfx): as the sounds last saw them: how many of each item are held, of which inventory, the armour worn, the panel open (0 none,
@@ -510,8 +512,8 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
-	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(words):
-		_prompt_told[words] = true
+	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
+		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 
 
@@ -582,7 +584,7 @@ func _watch_relics(before: Dictionary[StringName, int], now: Dictionary[StringNa
 			if altar_tier > (1 if id == Config.SAINT_RELIC else 0):  # Config.ALTAR_UPGRADE_FROM: a spare one, the raise is done
 				continue
 			_relic_told[id] = true
-			if NamesKo.RELIC_BENCH_HOW.has(id):
+			if NamesKo.RELIC_BENCH_HOW.has(id) and not relic_bench:
 				note(NamesKo.RELIC_BENCH_HOW[id], Config.NOTE_GOAL_MS)  # playtest2 dungeon2-q6: under the goal (the newest first)
 			note(NamesKo.RELIC_GOT[id], Config.NOTE_GOAL_MS)
 
@@ -1520,6 +1522,11 @@ func over_bag(point: Vector2) -> bool:
 	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
 
 
+## What a mouse button may be bound to that works with the bag open (Main), and what the player polls (Player.read), which a click on the bag is not.
+const BAG_ACTIONS: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection", &"hotbar_prev", &"hotbar_next", &"hotbar_swap", &"drop"]
+const PRESSES: Array[StringName] = [&"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
+
+
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
 ## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
 ## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
@@ -1535,6 +1542,12 @@ func _input(event: InputEvent) -> void:
 	if not over_bag(at):
 		return
 	var mine: bool = player != null and is_instance_valid(player)
+	var windows: bool = chest.is_open() or shop.is_open()  # which it closes; it would craft, in that one
+	if mb.button_index != MOUSE_BUTTON_LEFT and not mb.is_action(&"use_item") and (windows and mb.is_action(&"interact")
+			or BAG_ACTIONS.any(func(a: StringName) -> bool: return mb.is_action(a))):
+		return  # a side button that opened the bag closes it again, wherever the pointer is
+	if mine and PRESSES.any(func(a: StringName) -> bool: return mb.is_action(a)):
+		player.take_presses()
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
 		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):
@@ -1606,6 +1619,9 @@ func pad_targets() -> Array[Rect2i]:
 		for i: int in inventory.size():
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+		if player != null and is_instance_valid(player) and player.skills_on:
+			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
+				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 	return out
 
 

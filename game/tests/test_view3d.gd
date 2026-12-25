@@ -191,6 +191,39 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 			break
 
 
+## The pond's jetty: whoever walks on it stands on its planks, and the way up to them has no step. What a figure draws under its foot is taken as
+## near as the ground there (foot.gdshaderinc).
+func _check_jetty(view: View3D) -> void:
+	var g: Ground3D = view.ground
+	check_eq(g.decks.size(), 1, "one jetty")
+	var r: Rect2 = g.decks[0]
+	var on: int = 0
+	var low: PackedStringArray = []
+	for y: int in range(int(r.position.y) - 24, int(r.end.y) + 24):
+		for x: int in range(int(r.position.x) - 24, int(r.end.x) + 24):
+			var p: Vector2 = Vector2(x, y)
+			if not Movement.can_stand(view.world.data, p):
+				continue
+			on += int(r.has_point(p))
+			if g.height(p) < -0.2:
+				low.append("%s %.2f" % [p, g.height(p)])
+	check(on > 100 and low.is_empty(), "nobody on it or beside it stands on the pond's bed (%d px on the planks; %d low: %s)" % [on, low.size(), low.slice(0, 5)])
+	var jump: float = 0.0
+	for x: int in range(int(r.position.x) - 24, int(r.end.x)):
+		jump = maxf(jump, absf(g.height(Vector2(x + 1, r.get_center().y)) - g.height(Vector2(x, r.get_center().y))))
+	check(jump < 0.12, "no step on the way (%.2f)" % jump)
+	view.cards.follow(view.main.player.position)
+	var c: Cards3D.Card = view.cards._of[view.main.player]
+	check_eq(c.under, 24.0 / c.src.size.y, "his cell hangs 24 px under his foot")
+	# the same px of the picture: on the ground a tool's head on the card, 11 px under the foot, and the ground itself
+	var foot: Vector3 = g.at(view.main.player.position)
+	var fwd: Vector3 = -view.cam.global_basis.z
+	var head: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(Cards3D.PITCH), 0)
+	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.A)
+	check((head - ground).cross(fwd).length() < 0.02, "setup: one line of sight")
+	check(absf((foot.y - head.y) / Ground3D.A - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
+
+
 ## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.
 func _check_ice(view: View3D) -> void:
 	var d: WorldData = view.world.data
@@ -220,6 +253,21 @@ func _check_ice(view: View3D) -> void:
 			check(jump < 0.12, "no step on the way off the ice (%.2f)" % jump)
 		check(off.is_empty(), "%s: %s" % ["frozen, it is walked on over the water" if on else "thawed, the plates are gone", ", ".join(off)])
 	check(Ice3D.TOP > View3D.POND_Y, "the ice lies over the water")
+	# the warnings and rings, which the floor has, lie over what covers it too
+	var over: Array[AABB] = []
+	for n: Node in view.get_children():
+		if n is MeshInstance3D and (n as MeshInstance3D).material_override == view._signs_mat:
+			over.append((n as MeshInstance3D).transform * (n as MeshInstance3D).get_aabb())
+	var bare: PackedStringArray = []
+	for c: Vector2i in deep:
+		var up: Vector3 = view.ground.at((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+		up.y = Ice3D.TOP
+		if not over.any(func(b: AABB) -> bool: return b.position.y > up.y and b.position.y < up.y + 0.05 and b.grow(0.1).has_point(Vector3(up.x, b.position.y, up.z))):
+			bare.append(str(c))
+	check(bare.is_empty(), "the signs lie over the pond and its ice (not: %s)" % ", ".join(bare))
+	var plank: Vector2 = view.ground.decks[0].get_center()
+	check(over.any(func(b: AABB) -> bool: return b.position.y > Ground3D.DECK_TOP and b.grow(0.1).has_point(Vector3(plank.x * Ground3D.PX, b.position.y, plank.y / Ground3D.A * Ground3D.PX))),
+		"and over the jetty's planks")
 
 
 
@@ -434,6 +482,7 @@ func _check_game() -> void:
 	world.builds.update_cell(c)
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	_check_bank_walls(world, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
@@ -465,6 +514,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	check(not view.ghost.shown.visible, "nothing in hand: no ghost")
 	await _check_props(main, view)
+	_check_jetty(view)
 	_check_ice(view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
@@ -499,6 +549,27 @@ func _check_game() -> void:
 	check(_card_of(view, late).cell >= 0 and _card_of(view, late).mesh.visible, "who comes to a base of torches has his picture")
 	check(_card_of(view, main.player).mesh.visible, "and the player keeps his")
 	late.free()
+	# a torch put down beside the player burns too, though the sheet is full: the farthest one's flame is left out for it
+	var near_by: Vector2i = lit[0]
+	for l: Vector2i in lit:
+		if l.distance_squared_to(by) < near_by.distance_squared_to(by):
+			near_by = l
+	world.data.set_value(WorldData.Layer.PLACEABLE, near_by, WorldData.PLACEABLE_NONE)
+	world.fixtures.update_cell(near_by)
+	await await_frames(3)
+	check_eq(view.cards._free_small.size(), 0, "setup: full again")
+	world.data.set_value(WorldData.Layer.PLACEABLE, near_by, WorldData.PLACEABLE_TORCH)
+	world.fixtures.update_cell(near_by)
+	await await_frames(3)
+	var unlit: float = INF
+	var burns: float = 0.0
+	for k: Cards3D.Card in view.cards._alive:
+		if k.body != null and k.lights.is_empty() and not k.big:
+			if k.cell < 0:
+				unlit = minf(unlit, k.at.distance_to(view.cards.hero_at))
+			else:
+				burns = maxf(burns, k.at.distance_to(view.cards.hero_at))
+	check(burns <= unlit + Config.TILE + 0.1, "no flame is left out for one more than a tile farther (%.0f lit, %.0f not)" % [burns, unlit])
 	for l: Vector2i in lit:
 		world.data.set_value(WorldData.Layer.PLACEABLE, l, WorldData.PLACEABLE_NONE)
 		world.fixtures.update_cell(l)
@@ -511,6 +582,17 @@ func _check_game() -> void:
 		marks.show_kinds(kinds)
 		check(marks._sprites.all(func(m: Sprite2D) -> bool: return me.glows.has(m)), "%d marks over the player glow" % kinds.size())
 	marks.show_kinds([])
+	var ward: Node2D = Node2D.new()  # drawn unshaded, without a picture
+	ward.name = &"Halo"
+	ward.material = FixtureView.unshaded_material()
+	var lit_one: Node2D = Node2D.new()
+	lit_one.position = main.player.position
+	lit_one.add_child(ward)
+	world.entities.add_child(lit_one)
+	await await_frames(2)
+	check(_card_of(view, lit_one).glows.has(ward), "an animal's ring glows too")
+	lit_one.free()
+	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
@@ -604,6 +686,20 @@ func _check_game() -> void:
 	view.cards.floor_at -= 18.0 * Ground3D.PX
 	check(feel != null and feel.raised(main.player.position).y > 12.0, "on a bank 18 px up they are moved up")
 	view.cards.floor_at = was_floor
+	var old_altar: Altar = Altar.new()
+	old_altar.process_mode = Node.PROCESS_MODE_DISABLED
+	view.world.entities.add_child(old_altar)
+	view.cards._dress(old_altar)
+	check(view.cards._of.has(old_altar) and view.cards._of[old_altar].mesh.layers & view.altar_lamp.shadow_caster_mask == 0, "an altar that is a picture throws no shadow of its own light")
+	old_altar.free()
+	# and aside of the middle it stays over the head, which leans outward there
+	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
+		var feet: Vector2 = main.player.position + away
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / cos(Cards3D.PITCH)))
+		var written: Vector2 = feet - Vector2(0, 33) - feel.raised(feet, 33.0)
+		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
+		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
+		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()
 	var spot: Vector2 = view.ground_under(Vector2(100, 80))
@@ -1172,11 +1268,99 @@ func _check_fall(main: Main, view: View3D, map: int) -> void:
 	late.watch([p], null)
 	p.visible = true
 	check_eq(late.wakes, 2, "a friend on another map wakes there")
+	var far: NetMember = NetMember.new()  # a host's friend whose body lies in a map that is not shown
+	far.player = Player.new()
+	main.net.members[7] = far
+	check(view._everyone() == ([far.player] as Array[Player]), "a session's players are watched whatever map they are on")
+	main.net.members.erase(7)
+	check(view._everyone().has(p), "without one, those of this map")
+	far.player.free()
 	Fall3D._lain[p.get_instance_id()] = -(Time.get_ticks_msec() - Fall3D.LATE_MSEC - 50)
 	late.watch([p], p)
 	check_eq(late.wakes, 2, "not when it was out of sight")
 	fall.free()
 	late.free()
+
+
+## Walls over the edge of a bank: none hangs in the air, none is sunk, and none is open to its neighbour (they stood at the height of their middle).
+func _check_bank_walls(world: GameWorld, view: View3D) -> void:
+	var hill: Ground3D = Ground3D.new()
+	var hm: PackedFloat32Array = PackedFloat32Array()
+	var c: Vector2i = Vector2i(main_cell(view)) + Vector2i(6, 0)
+	for j: int in 21:
+		for i: int in 21:
+			hm.append(18.0 if i <= 10 else 0.0)
+	hill.set_heights(hm, 21, 21, 4.0, Vector2(80, 80), Vector2((c - Vector2i(2, 2)) * Config.TILE) + Vector2(-4, 0))  # the edge runs through the tile's west side
+	var flat: Ground3D = view.walls.ground
+	view.walls.ground = hill
+	for x: int in 3:
+		world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x + x - 1] = Walls.KIND_STONE
+	var w: Walls3D = view.walls
+	var tops: Array[float] = []
+	for x: int in 3:
+		w._pos.clear()
+		w._nrm.clear()
+		w._uv.clear()
+		w._uv2.clear()
+		w._col.clear()
+		w._wall(c + Vector2i(x - 1, 0))
+		var foot: Rect2 = Walls3D.foot_of(world.data, c + Vector2i(x - 1, 0))
+		var lie: Vector2 = Walls3D.stands(hill, foot)
+		var low: float = INF
+		var high: float = -INF
+		var east: float = INF
+		for i: int in w._pos.size():
+			low = minf(low, w._pos[i].y)
+			high = maxf(high, w._pos[i].y)
+			if w._nrm[i] == Vector3.RIGHT and is_equal_approx(w._pos[i].x, foot.end.x * Ground3D.PX):
+				east = minf(east, w._pos[i].y)
+		check(low <= lie.x + 0.001 and absf(high - lie.y - Walls3D.HEIGHT * Ground3D.PX) < 0.001, "wall %d: from the lowest ground (%.2f <= %.2f) to its height over the highest" % [x, low, lie.x])
+		if x > 0 and tops[-1] > high + 0.1:
+			check(_east_low <= high + 0.001, "its higher neighbour's side is closed down to it (%.2f, %.2f)" % [_east_low, high])
+		_east_low = east
+		tops.append(high)
+	check(tops[0] > tops[2] + 1.0, "setup: over the edge of a bank (%s)" % [tops])
+	for x: int in 3:
+		world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x + x - 1] = Walls.KIND_NONE
+	# the ground falls away behind it: its whole face still picks the tile it hangs over, its top its own, and an open door reaches the ground
+	hm.clear()
+	for j: int in 21:
+		for i: int in 21:
+			hm.append(0.0 if j <= 12 else 18.0)
+	hill.set_heights(hm, 21, 21, 4.0, Vector2(80, 80), Vector2((c - Vector2i(2, 2)) * Config.TILE) + Vector2(0, 0))
+	view.ground = hill
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_STONE
+	var foot: Rect2 = Walls3D.foot_of(world.data, c)
+	var lie: Vector2 = Walls3D.stands(hill, foot)
+	check(lie.y - lie.x > 1.0, "setup: a bank (%s)" % lie)
+	var off: PackedStringArray = []
+	for up: int in range(1, int(Walls3D.HEIGHT)):
+		var stone: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, lie.y + up * Ground3D.PX, foot.end.y / Ground3D.A * Ground3D.PX)
+		var got: Vector2i = Aim.feet_cell(view.ground_under(view.cam.unproject_position(stone)))
+		if got != c + Vector2i.DOWN and got != c:
+			off.append("%d: %s" % [up, got])
+	check(off.is_empty(), "nothing on its face picks what lies behind it (%s)" % ", ".join(off))
+	# stepping off a bank does not throw the picture: the camera goes down after him
+	var was: Vector2 = view.main.player.sim_position
+	var most: float = 0.0
+	view._high = 18.0 * Ground3D.PX
+	view.ground = flat
+	for i: int in 60:
+		var before: float = view.cam.position.y
+		view._follow(1.0 / 60.0)
+		if i > 0:  # the first is from where this test had put it
+			most = maxf(most, before - view.cam.position.y)
+	check(most < 4.0 * Ground3D.PX and absf(view._high - flat.height(was)) < 0.02, "the camera eases to a new height (%.2f px at most, %.2f left)" % [most / Ground3D.PX, view._high - flat.height(was)])
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
+	check_eq(Walls3D.foot_to_be(world.data, c), foot, "the ghost knows where it will stand")
+	view.walls.ground = flat
+
+
+var _east_low: float = INF
+
+
+static func main_cell(view: View3D) -> Vector2i:
+	return Vector2i(view.main.player.position / Config.TILE)
 
 
 ## Water drips on bare floor outside the boss's room, the same tiles each time; what is put on a spot stops it, and it comes back.
@@ -1210,6 +1394,15 @@ func _check_drips(main: Main, view: View3D, map: int) -> void:
 			if under.x < 0 and Walls.is_face(d, Vector2i(x, y - 1)) and Movement.can_stand(d, Arena.spawn_feet(Vector2i(x, y))) \
 					and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
 				under = Vector2i(x, y)
+	# a lantern before a wall somebody built shines on it, not from within it
+	var open: Vector2i = c
+	d.layers[WorldData.Layer.WALL][(open.y - 2) * d.size.x + open.x] = Walls.KIND_STONE
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, open, WorldData.PLACEABLE_LANTERN))
+	await await_frames(2)
+	var by_wall: OmniLight3D = view._lamps[view.world.fixtures.light_nodes[open].get_instance_id()]
+	check(by_wall.position.z * Ground3D.A / Ground3D.PX > open.y * Config.TILE + 1.0, "a lantern right before a built wall hangs before its face")
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, open, 0))
+	d.layers[WorldData.Layer.WALL][(open.y - 2) * d.size.x + open.x] = Walls.KIND_NONE
 	var high: Array[float] = []
 	for at: Array in [[under, WorldData.PLACEABLE_TORCH], [c, WorldData.PLACEABLE_TORCH], [under, WorldData.PLACEABLE_LANTERN]]:
 		var t: Vector2i = at[0]

@@ -405,10 +405,7 @@ static func demolish(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2i
 		o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.WALL, at, 0))  # a floor piece under it stays
 	var left: int = inv.add(piece, Config.BUILD_REFUND)
 	if left > 0 and data.drops.size() < Config.MAX_DROPS:
-		var tile: Vector2i = Aim.feet_cell(feet)
-		var door: Vector2i = door_cell(data, tile)
-		if door != Walls.NO_CELL and door != at and WorldItems.bag_cell(data, feet) != Walls.NO_CELL:
-			tile = WorldItems.bag_cell(data, feet)
+		var tile: Vector2i = refund_tile(data, feet, at)
 		var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), piece, left,
 			ItemDB.normalize_grade(piece), centre)))
@@ -432,6 +429,16 @@ static func _doorway_refusal(data: WorldData, cells: Array[Vector2i], feet: Vect
 	if not clear_of_others(cells, others):
 		return WHY_NEAR  # M7c
 	return ""
+
+
+## Where what does not fit the bag falls, taken down by feet at `feet`: their tile, but not into a doorway, where F works the door (but the one
+## of the door at `gone`, just taken down).
+static func refund_tile(data: WorldData, feet: Vector2, gone: Vector2i = Walls.NO_CELL) -> Vector2i:
+	var tile: Vector2i = Aim.feet_cell(feet)
+	var door: Vector2i = door_cell(data, tile)
+	if door != Walls.NO_CELL and door != gone and WorldItems.bag_cell(data, feet) != Walls.NO_CELL:
+		return WorldItems.bag_cell(data, feet)
+	return tile
 
 
 ## The door F on tile `c` reaches: `c` itself, or the door above when `c` is its face tile (Walls.NO_CELL for none).

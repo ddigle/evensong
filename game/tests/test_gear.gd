@@ -494,6 +494,9 @@ func _check_repair_on(r: Crafting.Recipe) -> void:
 	var before: String = inv.describe()
 	check_eq(Crafting.craft(r, "cleric", inv).why, Crafting.WHY_NOTHING_TO_REPAIR, "nothing to repair")
 	check_eq(inv.describe(), before, "nothing changed")
+	var whole: Inventory = Crafting.copy_of(inv)
+	whole.remove(2, whole.count_of(&"ingot_iron"))
+	check_eq(Crafting.refusal(r, "cleric", whole), Crafting.WHY_NOTHING_TO_REPAIR, "nor with the last ingot spent: not that it is missing")
 	inv.stack_at(0).durability = 5
 	inv.remove(2, 2)
 	check_eq(inv.count_of(&"ingot_iron"), 1, "one ingot left")

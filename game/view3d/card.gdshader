@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
+#include "foot.gdshaderinc"
 // A picture standing upright, lit as one: its normal looks up and at the camera. Its half-clear px come from card_soft.
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
@@ -19,6 +20,7 @@ varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose
 
 void vertex() {
 	NORMAL = normalize(vec3(0.0, 0.75, 0.66));
+	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec3 at = MODEL_MATRIX[3].xyz;
 	stands = flat_px(at);
 	box = many ? INSTANCE_CUSTOM : cell;
@@ -45,7 +47,7 @@ void vertex() {
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5 + (IN_SHADOW_PASS ? 0.0 : down), 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

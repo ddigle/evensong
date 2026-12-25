@@ -205,6 +205,14 @@ const WHY_DOWN: String = "down"
 const WHY_SLOT_CHANGED: String = "the slot changed"
 
 
+## A joiner whose hello waits (_wait_for_ghost).
+class Held:
+	extends RefCounted
+	var hello: PackedByteArray
+	var ghost: int = 0  # the member's peer it may take the place of
+	var since_ms: int = 0
+
+
 ## A joiner whose world is still being sent, or (M3b, `entry`) a member being sent the map it went to.
 class Stream:
 	extends RefCounted
@@ -248,6 +256,7 @@ var connected_ms: Dictionary[int, int] = {}
 var refused_ms: Dictionary[int, int] = {}
 ## Audit 12-11 #49: when each member that sent LEAVE did (ms; _drop_silent_peers cuts one still connected past Config.NET_LEAVE_GRACE_SEC).
 var leaving_ms: Dictionary[int, int] = {}
+var held: Dictionary[int, Held] = {}  # by peer: a joiner that waits (_wait_for_ghost)
 ## Gatherables picked and drops picked up (whole or in part) in this session, for the results.
 var pickups: int = 0
 var _last_take_usec: int = 0
@@ -415,6 +424,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	connected_ms.erase(peer_id)
 	refused_ms.erase(peer_id)
 	leaving_ms.erase(peer_id)
+	_let_go_of(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
@@ -479,10 +489,11 @@ func on_sign(peer_id: int, payload: PackedByteArray) -> void:
 
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
 ## one that does not read refuses the join ("character", with the reason); without one it is a new character (the start kit, M12's way).
-func on_hello(peer_id: int, payload: PackedByteArray) -> void:
+## `may_wait`: it may first wait for its own ghost to go.
+func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> void:
 	if not s.active or s.over:
 		return
-	if roster.has(peer_id) or refused_ms.has(peer_id):
+	if roster.has(peer_id) or refused_ms.has(peer_id) or held.has(peer_id):
 		s.bad_messages += 1
 		return
 	connected_ms.erase(peer_id)
@@ -497,6 +508,11 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 		reason = NetProtocol.Refusal.VERSION
 	else:
 		reason = roster.refusal_for(class_id)
+		var again: String = pending_names.get(peer_id, "")
+		var ghost: int = _ghost_of(peer_id, again, class_id) if may_wait and reason != NetProtocol.Refusal.NONE else 0
+		if ghost != 0:
+			_wait_for_ghost(peer_id, ghost, payload)
+			return
 	if reason == NetProtocol.Refusal.NONE and pending_sheets.has(peer_id):
 		sheet = NetProtocol.decode_sheet(pending_sheets[peer_id])
 		if not sheet.ok:
@@ -540,6 +556,55 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 		stream.snapshot.chunk_count(), stream.snapshot.encode_usec, character_names[slot], _item_count(m.player.inventory),
 		m.player.inventory.count_of(ItemDB.MONEY)])
 	s.room_changed.emit(true, name, class_id)  # playtest together-7
+
+
+## Loop 12-26: a guest whose game died comes back while its old connection still stands in the room (ENet gives one up only after several
+## seconds): it was refused as its own ghost, and told to come with another character. The member of this name and class from the same address, or 0.
+## It may as well be alive (a game started twice; one who stands still sends nothing), so nobody is sent away for it: _wait_for_ghost.
+func _ghost_of(from: int, name: String, class_id: String) -> int:
+	if name.is_empty():
+		return 0
+	for peer: int in roster.peers():
+		var slot: int = roster.slot_of(peer)
+		if peer != 1 and s.members.has(slot) and s.members[slot].class_id == class_id and s.names.get(slot, "") == name \
+				and s.transport.address_of(peer) == s.transport.address_of(from):
+			return peer
+	return 0
+
+
+## The newcomer's hello waits while the old connection is asked whether it is alive: it answers, and the newcomer is refused as ever; it does
+## not within Config.NET_GHOST_SEC, and it is let go and the newcomer comes in.
+func _wait_for_ghost(peer_id: int, ghost: int, payload: PackedByteArray) -> void:
+	s.transport.probe(ghost, true)
+	held[peer_id] = Held.new()
+	held[peer_id].hello = payload
+	held[peer_id].ghost = ghost
+	held[peer_id].since_ms = Time.get_ticks_msec()
+
+
+func _admit_held(now: int) -> void:
+	for id: int in held.keys():
+		var h: Held = held[id]
+		var alive: bool = roster.has(h.ghost) and s.transport.answers(h.ghost)
+		if not alive and roster.has(h.ghost) and now - h.since_ms > int(Config.NET_GHOST_SEC * 1000.0):
+			s.log_event("dropped", "peer=%d reason=no_answer" % h.ghost)
+			s.multiplayer.multiplayer_peer.disconnect_peer(h.ghost)
+			on_peer_disconnected(h.ghost)  # now: ENet tells only when its goodbye too has gone unanswered (nobody is in the room by then)
+		var gone: bool = not roster.has(h.ghost)
+		if gone or alive:
+			s.log_event("held", "peer=%d behind=%d %s" % [id, h.ghost, "came_back" if gone else "still_there"])
+			_let_go_of(id)
+			on_hello(id, h.hello, false)
+
+
+## Peer `id` waits no more.
+func _let_go_of(id: int) -> void:
+	if not held.has(id):
+		return
+	var ghost: int = held[id].ghost
+	held.erase(id)
+	if not held.values().any(func(h: Held) -> bool: return h.ghost == ghost):
+		s.transport.probe(ghost, false)
 
 
 ## The stacks in `inv`'s slots (the log's measure of what a joiner brought).
@@ -1707,6 +1772,7 @@ func _send_states() -> void:
 
 
 func _drop_silent_peers(now: int) -> void:
+	_admit_held(now)
 	var peer: MultiplayerPeer = s.multiplayer.multiplayer_peer
 	for id: int in connected_ms.keys():
 		if now - connected_ms[id] > int(Config.NET_HELLO_TIMEOUT_SEC * 1000.0):
@@ -2733,7 +2799,7 @@ func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = WHY_DOWN
 	elif not off and p.carrying_altar:
 		why = AltarMove.WHY_CARRYING
-	elif not off and busy(p):
+	elif not off and p.to_sim().busy_next():  # dashing or staggered it may, as offline: the click was lost without a word
 		why = WHY_BUSY
 	else:
 		why = Gear.unequip(p.inventory) if off else Gear.equip(p.inventory, frame.slot)

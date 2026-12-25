@@ -1105,7 +1105,13 @@ func _check_throw_retarget() -> void:
 	# Beyond the throw's range: not picked.
 	ally.teleport(herb.sim_position + Vector2(Config.THROW_RANGE_PX + 8.0, 0))
 	press(herb, Skills.Slot.IDENTITY, ally.sim_position)
-	check(_last(why) == Skills.WHY_NO_ALLY and herb.action_anim == -1, "the ally beyond the throw's range: refused")
+	check(_last(why) == Skills.WHY_ALLY_FAR and herb.action_anim == -1, "the ally beyond the throw's range: refused")
+	ally.teleport(herb.sim_position + Vector2(40, 0))
+	ally.vitals.life = Vitals.Life.DOWN
+	press(herb, Skills.Slot.IDENTITY, ally.sim_position)
+	check(_last(why) == Skills.WHY_ALLY_DOWN and herb.action_anim == -1, "a downed one: refused, and says that")
+	ally.vitals.life = Vitals.Life.ALIVE
+	ally.teleport(herb.sim_position + Vector2(Config.THROW_RANGE_PX + 8.0, 0))
 	# The herbalist himself.
 	herb.vitals.hp = 50
 	var s: NetProtocol.InputFrame = press(herb, Skills.Slot.IDENTITY, herb.sim_position + Vector2(0, -10))

@@ -237,8 +237,9 @@ var glow: Callable = Callable()
 var healed: Callable = Callable()
 
 
-func raised(feet: Vector2) -> Vector2:
-	var up: Vector2 = up_of.call(feet) if up_of.is_valid() else Vector2.ZERO
+## `high`: how far over the feet it is (px).
+func raised(feet: Vector2, high: float = 0.0) -> Vector2:
+	var up: Vector2 = up_of.call(feet, high) if up_of.is_valid() else Vector2.ZERO
 	return up
 
 
@@ -249,7 +250,7 @@ func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2
 	var s: Spark = Spark.new()
 	s.feet = feet if feet != Vector2.INF else at
 	s.start = (at + (_scatter() * size).round()).round()
-	s.position = s.start - raised(s.feet)
+	s.position = s.start - raised(s.feet, s.feet.y - s.start.y)
 	s.modulate = tint
 	s.scale = Vector2(size, size)
 	add_child(s)
@@ -266,7 +267,7 @@ func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
 	n.colour = TONE_COLOURS[tone]
 	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
 	n.feet = feet
-	n.position = n.start - raised(feet)
+	n.position = n.start - raised(feet, up)
 	add_child(n)
 
 
@@ -292,7 +293,7 @@ class Spark:
 			queue_free()
 		else:
 			frame = f
-			position = start - (get_parent() as Feel).raised(feet)
+			position = start - (get_parent() as Feel).raised(feet, feet.y - start.y)
 
 
 ## One damage number (Galmuri9, UiText): rises easing out, fades at the end, goes.
@@ -314,7 +315,7 @@ class Number:
 			queue_free()
 			return
 		var rise: float = 1.0 - pow(1.0 - t, 3.0)
-		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round() - (get_parent() as Feel).raised(feet)
+		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round() - (get_parent() as Feel).raised(feet, feet.y - start.y)
 		modulate.a = clampf((1.0 - t) / Config.NUMBER_FADE_SHARE, 0.0, 1.0)
 
 	func _draw() -> void:

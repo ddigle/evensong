@@ -313,6 +313,9 @@ const ALTAR_LIFTED: String = "제단을 들었습니다 · 내려놓기 전까�
 const PROMPT_PILLAR: String = "기둥 무너뜨리기"
 const PROMPT_SHRINE: String = "이단의 제단 부수기"
 const PROMPT_ASH_SHRINE: String = "이단 사당 부수기"
+## With something in hand whose click does not strike (it would drink the potion).
+const PROMPT_SHRINE_ARM: String = "무기로 이단의 제단 부수기"
+const PROMPT_ASH_SHRINE_ARM: String = "무기로 이단 사당 부수기"
 const PROMPT_HARVEST: String = "낫으로 거두기"
 const PROMPT_DRY: String = "물뿌리개로 물 주기"
 const SHRINE_STOPS: String = "이단의 제단을 부수면 입구의 오염이 멈춥니다"
@@ -320,6 +323,7 @@ const ASH_SHRINE_STOPS: String = "이단 사당을 부수면 이 구역의 오�
 ## Quality 12-11: the note a prompt brings the first time it shows (by its words).
 const PROMPT_NOTES: Dictionary[String, String] = {
 	PROMPT_PILLAR: PILLAR_DEBRIS, PROMPT_SHRINE: SHRINE_STOPS, PROMPT_ASH_SHRINE: ASH_SHRINE_STOPS,
+	PROMPT_SHRINE_ARM: SHRINE_STOPS, PROMPT_ASH_SHRINE_ARM: ASH_SHRINE_STOPS,
 }
 ## 2-3: what a click or a key does in a panel (ui/info_card.gd).
 const HINTS: Dictionary[String, String] = {
@@ -423,6 +427,14 @@ static func recipe_does(r: Crafting.Recipe) -> String:
 
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
+	if not Pad.on:
+		if GameSettings.action_label(&"interact") == "Enter" or InputMap.action_get_events(&"interact").any(func(e: InputEvent) -> bool: return e is InputEventMouseButton):
+			text = text.replace(" · {f}", "")  # the Enter it names beside it; a mouse button makes nothing by itself (Main._crafting_input)
+		var closes: Array[StringName] = [&"toggle_inventory"]
+		if what != "buy":
+			closes.append(&"craft_hand")
+		if closes.any(func(a: StringName) -> bool: return GameSettings.action_label(a) == "Enter"):
+			text = text.replace(" · Enter", "")  # it closes the window (Main._crafting_input, _shop_input)
 	return text.format(facts())
 
 
@@ -487,7 +499,7 @@ const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
 ## loop 12-23: by the names the prompts and notes use (타락한 던전), and on which side the way in lies ({side}: ENTRANCE2_OPEN's).
-const NEXT_ENTER2: String = "{side} 먼 곳의 타락한 던전에 들어가기"
+const NEXT_ENTER2: String = "{side}의 타락한 던전에 들어가기"
 const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기"
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
@@ -620,8 +632,8 @@ static func next_place(what: StringName, village: bool) -> String:
 	return (NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
 
 
-static func next_enter2(west: bool) -> String:
-	return NEXT_ENTER2.format({"side": entrance2_side(west)})
+static func next_enter2(way: Vector2i) -> String:
+	return NEXT_ENTER2.format({"side": entrance2_side(way)})
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
@@ -662,7 +674,7 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
 ## would run over the effects' words at the left).
-const ENTRANCE2_OPEN: String = "{side} 먼 곳에 타락한 던전이 열렸습니다"
+const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 그곳에 있습니다"
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
 const RELIC_GOT: Dictionary[StringName, String] = {
@@ -673,7 +685,8 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
-const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
+	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
@@ -698,13 +711,17 @@ const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 인도자가
 const PRAYER_NOBODY_ENDED: String = "아무도 참여하지 않아 기도가 끝났습니다"  # he may not meditate now (its zeal is on him still, he walks)
 
 
-## Where the second entrance is from the altar (`west`), as a note.
-static func entrance2_open(west: bool) -> String:
-	return ENTRANCE2_OPEN.format({"side": entrance2_side(west)})
+## Where the second entrance is from the altar (`way`: tiles), as a note.
+static func entrance2_open(way: Vector2i) -> String:
+	return ENTRANCE2_OPEN.format({"side": entrance2_side(way)})
 
 
-static func entrance2_side(west: bool) -> String:
-	return "서쪽" if west else "동쪽"
+## PROVISIONAL: up to this many tiles away it is near by (somewhat more than the picture shows).
+const ENTRANCE2_NEAR: float = 24.0
+
+
+static func entrance2_side(way: Vector2i) -> String:
+	return "%s %s" % [COMPASS[posmod(roundi(Vector2(way).angle() / (PI / 4.0)), COMPASS.size())], "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
 
 
 ## The boss (`saint`) went home and is whole again.
@@ -761,10 +778,11 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_LOCKED: "잠긴 칸", Skills.WHY_LATER: "아직 없음", Skills.WHY_NO_SKILL: "스킬 없음", Skills.WHY_NO_WEAPON: "무기를 손에 드세요",
 	Skills.WHY_DOWN: "쓰러짐", Skills.WHY_DEAD: "죽음", Skills.WHY_CARRYING: "제단을 든 채", Skills.WHY_PANEL: "창이 열림",
 	Skills.WHY_BUSY: "동작 중", Skills.WHY_COOLDOWN: "재사용 대기", Skills.WHY_NO_ALLY: "마우스를 나나 동료에게 대세요",
+	Skills.WHY_ALLY_FAR: "동료가 너무 멈", Skills.WHY_ALLY_DOWN: "쓰러진 동료에게는 쓸 수 없음",
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
 	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음",
-	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
+	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
 const RESOURCES: Dictionary[String, String] = {
 	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",
@@ -867,7 +885,8 @@ const REFUSALS: Dictionary[String, String] = {
 	Purify.WHY_FLINCH: "움찔하는 중에는 정화할 수 없습니다 · 잠시 뒤에 누르세요",  # playtest2 dungeon2-1
 	Purify.WHY_FLINCH_POOL: "움찔하는 중에는 정화할 수 없습니다 · 웅덩이에서 나오세요",
 	Purify.WHY_CLEARED: "그새 오염이 사라졌습니다",  # playtest2 dungeon2-q2
-	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
+	Potions.WHY_NOT_POTION: "물약이 아닙니다", Potions.WHY_FULL_HP: "체력이 이미 가득합니다", Potions.WHY_STRONGER: "더 센 효과가 남아 있습니다",
+	Potions.WHY_NOT_DRINKABLE: "마실 수 없는 물약입니다",
 	Potions.WHY_GONE: "물약이 없습니다",
 	# The merchant and the storage chest.
 	Shop.WHY_MONEY: "은화가 모자랍니다", Shop.WHY_SOLD_OUT: "다 팔렸습니다 · 나중에 다시 들어옵니다", Shop.WHY_FULL: "가방이 가득 찼습니다",

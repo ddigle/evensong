@@ -45,7 +45,7 @@ func follow(fight: BossFight) -> void:
 	_stood = stands
 
 
-## The players on this map. Returns whether `me` woke at the altar in this frame.
+## `folk`: the players this machine has, a session's on every map (who dies in a dungeon enters the host's surface alive). Returns whether `me` woke at the altar in this frame.
 func watch(folk: Array[Player], me: Player) -> bool:
 	var woke: bool = false
 	var now: int = Time.get_ticks_msec() + 1
@@ -56,7 +56,7 @@ func watch(folk: Array[Player], me: Player) -> bool:
 		elif _lain.has(id):
 			var was: int = _lain[id]
 			_lain.erase(id)
-			if now - absi(was) < LATE_MSEC and (p == me or p.visible):  # a guest has those of other maps here too, hidden
+			if now - absi(was) < LATE_MSEC and (p == me or p.is_visible_in_tree()):  # not on a map that is not shown
 				_wake(p.sim_position, was < 0)
 				woke = woke or (was < 0 and p == me)
 	return woke

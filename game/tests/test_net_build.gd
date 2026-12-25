@@ -778,7 +778,7 @@ func _check_gear_requests() -> void:
 	check(m.player.inventory.armor != null, "free again: worn")
 	# Repairs at an anvil the host placed. M7-rf (the human's decision): Config.GEAR_REPAIR_AT_ANVIL is on and anyone repairs
 	# at the higher common cost, two ingots (Config.GEAR_REPAIR_COST_ANYONE). The switch turned off for one check (put back):
-	# refused. Then nothing worn, no material, one ingot (missing inputs), far from the anvil, then done for two.
+	# refused. Then no material, nothing worn, one ingot (missing inputs), far from the anvil, then done for two.
 	check(Gear.repair_on and Config.GEAR_REPAIR_AT_ANVIL, "repair at the anvil is on (M7-rf, the human's decision)")
 	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(62, 51), WorldData.PLACEABLE_ANVIL))
 	r.host.apply_world_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(63, 51), WorldData.PLACEABLE_ANVIL))
@@ -794,11 +794,13 @@ func _check_gear_requests() -> void:
 		and m.player.inventory.stack_at(slot_of(m.player.inventory, &"sword_t1")).durability == 40,
 		"repair switched off: refused at the anvil, the sword and the ingots as they were")
 	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL
-	m.player.inventory.stack_at(slot_of(m.player.inventory, &"sword_t1")).durability = 120
+	m.player.inventory.stack_at(slot_of(m.player.inventory, &"sword_t1")).durability = 40
 	m.player.inventory.remove(slot_of(m.player.inventory, &"ingot_iron"), 2)  # seen, not held
 	refill(m)
 	run_one(r, m, _craft(Config.MAP_SURFACE, &"repair_sword_t1"))
-	check_eq(m.refused(Crafting.WHY_MISSING), 1, "a repair with no iron ingot: missing inputs")
+	check(m.refused(Crafting.WHY_MISSING) == 1 and m.player.inventory.stack_at(slot_of(m.player.inventory, &"sword_t1")).durability == 40,
+		"a repair with no iron ingot: missing inputs, the sword as it was")
+	m.player.inventory.stack_at(slot_of(m.player.inventory, &"sword_t1")).durability = 120
 	give(m, &"ingot_iron", 2)
 	refill(m)
 	run_one(r, m, _craft(Config.MAP_SURFACE, &"repair_sword_t1"))

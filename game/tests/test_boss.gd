@@ -558,7 +558,8 @@ func _check_skills() -> void:
 			hold(p, weapon)
 		p.skills.resource = Skills.resource_cap(class_id)
 		_landed = null
-		press(p, slot, a.boss.aim_point())
+		# A point skill with the mouse on his head: farther over his feet than any of them reaches.
+		press(p, slot, a.boss.sim.pos - Vector2(0, a.boss.sim.own("hit_height_px") - 2.0) if Skills.POINT_SKILLS.has(id) else a.boss.aim_point())
 		check_eq(p.action_skill, id, "%s's %s starts" % [class_id, id])
 		ticks(p, Skills.impact_tick(id))
 		run_world(a, party, 90)
@@ -571,6 +572,10 @@ func _check_skills() -> void:
 			want = Skills.num_i(id, "damage") * a.boss.stat("boss_hits")
 		check_eq(boss_lost(a), want, "%s lands %d on the boss" % [id, want])
 		check(a.boss.stat("boss_hits") >= 1, "%s counted" % id)
+		if id == Skills.ROCKFALL:  # a friend right behind him: the mist goes to the friend, a rock to the boss
+			var friend: Vector2 = (a.boss.sim.pos - Vector2(0, 38)).round()
+			check_eq(Skills.reach_point(p.data, p.sim_position, friend, 160.0, false), friend, "what helps friends lands where it is pointed, behind the boss")
+			check_eq(Skills.reach_point(p.data, p.sim_position, friend, 160.0).y, roundf(a.boss.sim.pos.y), "what hurts at the boss's feet")
 		# Out of its reach it leaves the boss whole: a melee arc and the slam from just too far, the others used away from it.
 		var d2: WorldData = open_dungeon()
 		var a2: Arena = fight_on(d2, test_room())

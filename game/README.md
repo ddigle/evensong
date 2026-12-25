@@ -37,7 +37,7 @@ timeout 300 "$GODOT" --headless --path game --import < /dev/null
 ```bash
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=world < /dev/null        # test_world.gd 하나
 timeout 300 "$GODOT" --headless --path game --script res://tests/run_all.gd -- --only=core,world < /dev/null   # 여럿
-timeout 1800 "$GODOT" --headless --path game --script res://tests/run_all.gd < /dev/null                       # 전체 (약 25분)
+timeout 3000 "$GODOT" --headless --path game --script res://tests/run_all.gd < /dev/null                       # 전체 (약 31분)
 timeout 2000 "$GODOT" --headless --path game --script res://tests/run_parallel.gd < /dev/null                  # 전체를 병렬로 (약 8분)
 ```
 

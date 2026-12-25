@@ -1,14 +1,16 @@
 shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, shadows_disabled;
+#include "foot.gdshaderinc"
 // The see-through px of a card (a halo, a fading bag): over the solid ones, without light.
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
 instance uniform vec4 cell : instance_index(0);    // the same places as in card.gdshader: one mesh has them both
 instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
 
 void vertex() {
+	float down = foot_row(VERTEX, UV, length(MODEL_MATRIX[1].xyz));
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.55, 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.55 + down, 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

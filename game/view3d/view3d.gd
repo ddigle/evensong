@@ -123,6 +123,12 @@ var _dimmed: Dictionary[int, int] = {}  # what flat lamps carried by someone lit
 var _smoke: Dictionary[Node2D, GPUParticles3D] = {}
 var _leaves: GPUParticles3D
 var _flies: GPUParticles3D
+## The height of the ground under the player as the camera has it (units), smoothed: a step off a bank does not throw the whole picture.
+var _high: float = 0.0
+## PROVISIONAL (by eye): how fast it follows (1/s).
+const HIGH_EASE: float = 10.0
+var _signs_mat: ShaderMaterial  # signs.gdshader's: the warnings over what covers the ground
+var _decked: int = 0  # of Ground3D.decks, those that have theirs
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
 var _dawn: bool = false
@@ -537,6 +543,11 @@ func _build_floor(oak: bool, below: bool) -> void:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
 	_floor_mat.set_shader_parameter(&"flat_size", Vector2(Flat3D.SIZE))
+	_signs_mat = ShaderMaterial.new()
+	_signs_mat.shader = load("res://view3d/signs.gdshader") as Shader
+	_signs_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
+	_signs_mat.render_priority = 1  # over the water, which one looks through
+	_decked = 0
 	var map: Rect2i = Rect2i(world.map_rect_px())
 	_floor_mat.set_shader_parameter(&"map_size", Vector2(map.size))
 	var fine: Rect2i = Rect2i()
@@ -568,6 +579,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 		pond.position = Vector3(p.x * Ground3D.PX, POND_Y, p.y / Ground3D.A * Ground3D.PX)
 		pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pond)
+		_sign_sheet(Rect2(p - q.size * Vector2(0.5, 0.5 * Ground3D.A) / Ground3D.PX, q.size * Vector2(1.0, Ground3D.A) / Ground3D.PX), Ground3D.ICE_TOP)
 		ice = Ice3D.new()
 		add_child(ice)
 		ice.setup(ground, world.dust_view)
@@ -582,6 +594,18 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_over.material_override = om
 	_over.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_over)
+
+
+## The signs over `r` (world px), whose top lies `high` (units): the floor under it has them too, where nobody sees them.
+func _sign_sheet(r: Rect2, high: float) -> void:
+	var s: MeshInstance3D = MeshInstance3D.new()
+	var q: PlaneMesh = PlaneMesh.new()
+	q.size = Vector2(r.size.x, r.size.y / Ground3D.A) * Ground3D.PX
+	s.mesh = q
+	s.material_override = _signs_mat
+	s.position = Vector3(r.get_center().x * Ground3D.PX, high + 0.01, r.get_center().y / Ground3D.A * Ground3D.PX)
+	s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(s)
 
 
 ## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
@@ -768,13 +792,29 @@ func _chimney() -> GPUParticles3D:
 
 # --- every frame -------------------------------------------------------------------------------------------------------------------------
 
+## The players this machine has: a session's on every map, else those on this one.
+func _everyone() -> Array[Player]:
+	if main.net == null or main.net.members.is_empty():
+		return cards.folk()
+	var out: Array[Player] = []
+	for m: NetMember in main.net.members.values():
+		if m.player != null and is_instance_valid(m.player):
+			out.append(m.player)
+	return out
+
+
 func _follow(delta: float) -> void:
 	_sort_layers()
 	var p: Player = main.player
 	var hero: Vector2 = Cards3D.between(p)
 	var shake: Vector2 = PlayerCamera.shake_now()
 	var off: Vector2 = main.camera.global_position - shake - p.position
-	_off = off if _off == Vector2.INF or _off.distance_to(off) > 160.0 else _off.lerp(off, 1.0 - exp(-delta * 22.0))
+	if _off == Vector2.INF or _off.distance_to(off) > 160.0:
+		_off = off
+		_high = ground.height(hero)
+	else:
+		_off = _off.lerp(off, 1.0 - exp(-delta * 22.0))
+		_high = lerpf(_high, ground.height(hero), 1.0 - exp(-delta * HIGH_EASE))
 	var middle: Vector2 = hero + _off
 	var view_px: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
 	if flat.fit(view_px):
@@ -792,9 +832,10 @@ func _follow(delta: float) -> void:
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
 	debris.dashes(cards.folk())
-	if fall.watch(cards.folk(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
+	if fall.watch(_everyone(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
+	ghost.data = world.data
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
 	if cave != null:
@@ -806,16 +847,23 @@ func _follow(delta: float) -> void:
 		decor.follow(middle, view_px)
 	cards.hero = p
 	cards.hero_at = hero
-	cards.floor_at = ground.height(hero)
+	cards.floor_at = _high
+	# the camera: as far off as makes a px at the middle as big as the flat game's
+	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
+	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, _high + LOOK_UP_PX * Ground3D.PX, 0)
+	cards.eye = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
-	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
-	# the camera: as far off as makes a px at the middle as big as the flat game's
-	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
-	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero) + LOOK_UP_PX * Ground3D.PX, 0)
-	cam.position = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
+	_signs_mat.set_shader_parameter(&"flat_at", flat.corner)
+	_signs_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
+	while _decked < ground.decks.size():  # the jetty comes with the solids
+		var planks: Rect2 = ground.decks[_decked]
+		_decked += 1
+		_sign_sheet(Rect2(planks.position + Vector2(0, 4), planks.size - Vector2(0, 8)), Ground3D.DECK_TOP)
+	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
+	cam.position = cards.eye
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
@@ -864,8 +912,8 @@ func _light(_delta: float) -> void:
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
-		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK and (flat_lamp.name.begins_with("TorchLight_") \
-				or flat_lamp.name.begins_with("LanternLight_")):  # its flame is before the face over its tile, not on it: as high as in the open, by its foot
+		elif flat_lamp.name.begins_with("TorchLight_") or flat_lamp.name.begins_with("LanternLight_"):  # its flame is before the face, a rock's or
+				# a wall's, over its tile, not on or in it: by its foot
 			var foot_y: float = (flat_lamp.name.get_slice("_", 2).to_int() + 1) * Config.TILE - LAMP_UP_PX / 2.0
 			_lamp(flat_lamp, ground.at(Vector2(flat_lamp.position.x, foot_y), LAMP_UP_PX))
 		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK:  # on a wall's face
@@ -1033,12 +1081,20 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var d: WorldData = world.data
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
-	var up: float = ground.height(at) + Walls3D.HEIGHT * Ground3D.PX
-	var on: Vector2 = ground.px_of(from + dir * ((from.y - up) / -dir.y))
-	var c: Vector2i = Vector2i((on / Config.TILE).floor())
-	for wall: Vector2i in [c, c + Vector2i.UP] as Array[Vector2i]:
-		if d.in_bounds(wall) and Walls.is_built(d, wall) and not Walls.is_open_door(d, wall) and Walls3D.foot_of(d, wall).has_point(on):
+	var c: Vector2i = Vector2i((at / Config.TILE).floor())
+	for i: int in 30:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
+		var wall: Vector2i = c + Vector2i(i % 5 - 2, 4 - i / 5)
+		if not d.in_bounds(wall) or not Walls3D.topped(d, wall):
+			continue
+		var on: Vector2 = ground.px_of(from + dir * ((from.y - Walls3D.top_of(d, ground, wall)) / -dir.y))
+		if Walls3D.foot_of(d, wall).has_point(on):
 			return Vector2(on.x, clampf(at.y, wall.y * Config.TILE + 2.0, (wall.y + 1) * Config.TILE - 2.0))  # well inside: feet_cell counts its rim to the tile above
+		var foot: Rect2 = Walls3D.foot_of(d, wall)
+		if at.y < foot.position.y and BuildView.shows_face(d, wall):  # on a bank the ray through its face may come down behind it
+			var in_face: Vector3 = from + dir * ((foot.end.y / Ground3D.A * Ground3D.PX - from.z) / dir.z)
+			var low: Vector2 = Walls3D.stands(ground, foot)
+			if in_face.x / Ground3D.PX >= foot.position.x and in_face.x / Ground3D.PX < foot.end.x and in_face.y > low.x and in_face.y < low.y + Walls3D.HEIGHT * Ground3D.PX:
+				return Vector2(in_face.x / Ground3D.PX, foot.end.y - 2.0)
 	return at
 
 

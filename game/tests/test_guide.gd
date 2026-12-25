@@ -126,7 +126,10 @@ func _check_tier1_steps() -> void:
 		"iron enough: the stones, any of them")
 	inv.add(&"stone_a", stones.count)
 	var planks: int = Main.station_input(Crafting.ANVIL, &"planks").count
-	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks), "then planks")
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.item(&"log"), 0, 1),
+		"then planks, of a log he has not (%d planks)" % planks)
+	inv.add(&"log", 1)
+	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 0, planks), "with it: saw them")
 	inv.add(&"planks", planks)
 	check_eq(Main.next_step(inv, true, progress)[1], NamesKo.NEXT_MAKE_ANVIL, "all there: at the workbench")
 	inv.add(Crafting.ANVIL, 1)
@@ -157,6 +160,8 @@ func _check_tier1_steps() -> void:
 	inv.add(&"ingot_copper", copper)
 	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"ore_iron")), "then the iron (the ore: %s)" % Main.next_step(inv, true, progress)[1])
 	inv.add(&"ingot_iron", 1)
+	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"log")), "then the logs for the planks (%s)" % Main.next_step(inv, true, progress)[1])
+	inv.add(&"log", 4)
 	check(Main.next_step(inv, true, progress)[1].contains(NamesKo.item(&"planks")), "then the planks")
 	inv.add(&"planks", Main.station_input(&"relic_bench", &"planks").count)
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_RELIC_BENCH]), "all there: the bench at the anvil")
@@ -204,17 +209,35 @@ func _check_tier2_steps() -> void:
 	var inv: Inventory = Inventory.new()
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 0: the first hour's steps, not these")
 	progress.raise_altar()
-	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE), PackedStringArray(["", NamesKo.next_enter2(false)]), "tier 1 on the surface: in")
-	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, true)[1], NamesKo.next_enter2(true), "on the side it lies")
-	check(NamesKo.next_enter2(true).contains("타락한 던전") and NamesKo.NEXT_SAINT.contains("타락한 던전"), "by the name its way in shows")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE), PackedStringArray(["", NamesKo.next_enter2(Vector2i.ZERO)]), "tier 1 on the surface: in")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i(-50, 3))[1], NamesKo.next_enter2(Vector2i(-50, 3)), "on the side it lies")
+	check(NamesKo.next_enter2(Vector2i(-50, 3)).begins_with("서쪽 먼 곳") and NamesKo.next_enter2(Vector2i(8, 43)).begins_with("남쪽 먼 곳")
+		and NamesKo.next_enter2(Vector2i(1, -5)).begins_with("북쪽 가까운 곳"), "wherever the altar was carried")
+	check(NamesKo.next_enter2(Vector2i(-9, 9)).contains("타락한 던전") and NamesKo.NEXT_SAINT.contains("타락한 던전"), "by the name its way in shows")
 	check_eq(Main.tier2_step(inv, progress, Config.MAP_DUNGEON2), PackedStringArray(["", NamesKo.NEXT_SAINT]), "in the second dungeon: the saint")
 	check(Main.tier2_step(inv, progress, Config.MAP_DUNGEON).is_empty(), "the first dungeon: nothing (the saint is not there)")
 	progress.boss2_defeated = true
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "the saint down, his relic not in this bag (another's): nothing")
-	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, false, false, true), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]), "his relic in a chest: take it out")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, true), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]), "his relic in a chest: take it out")
 	inv.add(Config.SAINT_RELIC, 1)
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 		check_eq(Main.tier2_step(inv, progress, map), PackedStringArray(["", NamesKo.NEXT_RAISE2]), "his relic in the bag: raise (map %d)" % map)
+	var no_bench: Array[StringName] = [Crafting.RELIC]
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], Main.station_step(Crafting.station_icon(Crafting.RELIC), inv, false),
+		"no relic bench stands: how to make one")
+	inv.add(Crafting.station_icon(Crafting.RELIC), 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), false),
+		"it is in the bag: put it down")
+	inv.add(Crafting.ANVIL, 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), false),
+		"not the spare anvil beside it")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == Crafting.ANVIL:
+			inv.remove(i, 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE)[1], NamesKo.NEXT_RAISE2, "a spare one while another stands: raise")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == Crafting.station_icon(Crafting.RELIC):
+			inv.remove(i, 1)
 	progress.altar_tier = Config.ALTAR_TIER_MAX
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 2: over")
 
@@ -244,7 +267,7 @@ func _check_words_fit() -> void:
 		NamesKo.DEAD_BAG, NamesKo.DUSK_FIRST, NamesKo.DUSK_SAFE, NamesKo.DARK_FIRST, NamesKo.rare_zone(), NamesKo.friend_down("herbalist"),
 		NamesKo.bag_dropped(5, 120), NamesKo.bag_dropped(-1, 0, Config.MAP_DUNGEON2), NamesKo.DOWN % 30,
 		NamesKo.plot_waits([&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"] as Array[StringName]),
-		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(true), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
+		NamesKo.entry_how(Config.COLLECTION_ENTRIES[2]), NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT, NamesKo.NEXT_RAISE2, NamesKo.RELIC_FELL]
 	for text: String in lines:
 		check(not text.contains("{") and UiText.width(text) <= VIEW.x - 8, "'%s' fits (%d px)" % [text, UiText.width(text)])
 	# The next step's line at its widest leaves the corners' notes some room on a short note's row (playtest2 dungeon1-2: every step).
@@ -256,7 +279,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
-			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(true), NamesKo.NEXT_SAINT,
+			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(Vector2i(-9, 9)), NamesKo.NEXT_SAINT,
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
@@ -380,12 +403,12 @@ func _check_next_step_line(main: Main) -> void:
 	main.travel(Config.MAP_SURFACE)
 	main.world_progress().altar_tier = 1
 	PM.step_main(main, 1)
-	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_enter2(main._entrance2_west())]), "QA 12-15: tier 1, on to the second entrance")
+	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_enter2(main._entrance2_way())]), "QA 12-15: tier 1, on to the second entrance")
 	check(not main._next_done, "tier 1: not over")
-	var side: bool = main._entrance2_west()
+	var side: String = NamesKo.entrance2_side(main._entrance2_way())
 	var stood: Rect2i = main.world.last_altar_rect
 	main.world.last_altar_rect = Rect2i()
-	check_eq(main._entrance2_west(), side, "got while someone carries the altar: the same side")
+	check_eq(NamesKo.entrance2_side(main._entrance2_way()), side, "got while someone carries the altar: the same side")
 	main.world.last_altar_rect = stood
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
