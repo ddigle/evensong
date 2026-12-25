@@ -53,8 +53,9 @@ const SETTLE_FRAMES: int = 2
 ## Frames the runner waits after the last file before it takes the errors one last time.
 const FINAL_SETTLE_FRAMES: int = 10
 const PORT_ENV: String = "EVENSONG_TEST_PORT_BASE"
-## Blocks tried from the default base when no base is given (24621, 24641, ... 24801).
-const PORT_BLOCK_TRIES: int = 10
+## IMPL: blocks tried from the default base when no base is given (24621, 24641, ... 25401). A run with test_core.gd takes a second
+## block, so ten blocks were full with six runs.
+const PORT_BLOCK_TRIES: int = 40
 ## Addresses a UDP port is probed on. "*" is a dual-stack IPv6 socket, and Windows lets that share a
 ## port with another program's IPv4 socket (which then gets the IPv4 traffic the test clients send
 ## to 127.0.0.1); a probe on the IPv4 wildcard and on loopback finds those. Measured on Windows 11:
