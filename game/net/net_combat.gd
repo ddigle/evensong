@@ -1192,6 +1192,26 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 	return c
 
 
+## Whether the player of `slot` cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND) between host ticks `from` and `to`. A
+## blessing's own heals are none.
+const CAST_BURSTS: Array[int] = [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM, Arena.BurstKind.HEAL, Arena.BurstKind.OATH, Arena.BurstKind.HOLY,
+	Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP]
+func casts(slot: int, from: float, to: float) -> bool:
+	var blessing: bool = false
+	for z: ZoneTrack in zones.values():
+		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING:
+			blessing = true
+			if z.tick >= from and z.tick <= to:
+				return true
+	for st: StrikeTrack in strikes.values():
+		if st.owner == slot and st.tick >= from and st.tick <= to:
+			return true
+	for b: BurstTrack in bursts.values():
+		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not (blessing and b.kind == Arena.BurstKind.HEAL):
+			return true
+	return false
+
+
 ## M9c: the bursts, strikes and zones as the mirror arena's (CombatView draws them): each at the host's age at the drawing time
 ## (this client's own and those following its player at `t_fresh`, the others at `t_draw`); gone ones forgotten.
 func _sample_skills(t_fresh: float, t_draw: float, positions: Dictionary[int, Vector2]) -> void:
