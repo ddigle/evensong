@@ -1,0 +1,52 @@
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+// Skill show: upright light. kind 0 a pillar, 1 shafts from the sky, 2 a falling streak (its head below), 3 a slash (a crescent), 4 a glow.
+instance uniform vec3 hue = vec3(1.0);
+instance uniform vec2 size = vec2(1.0, 8.0);    // units
+instance uniform float there = 1.0;
+instance uniform float grow = 1.0;
+instance uniform int kind = 0;
+const float bay[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
+
+float hash2(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+float soft(float x, float t) {    // noise along x that slides
+	float i = floor(x);
+	return mix(hash2(vec2(i, t)), hash2(vec2(i + 1.0, t)), smoothstep(0.0, 1.0, x - i));
+}
+void fragment() {
+	vec2 cells = floor(size * 16.0);
+	vec2 px = floor(UV * cells);
+	vec2 p = (px + 0.5) / cells;
+	float up = 1.0 - p.y;
+	float x = abs(p.x - 0.5) * 2.0;
+	float a = 0.0;
+	if (kind == 0) {
+		float wide = there * (0.75 + 0.25 * hash2(vec2(floor(TIME * 24.0), 1.0)));
+		a = smoothstep(wide, wide * 0.25, x);
+		a += 0.7 * step(x, wide * 0.35);
+		a *= 0.7 + 0.5 * hash2(vec2(px.x, floor(px.y / 9.0 + TIME * 40.0)));
+		a *= step(up, grow) * (1.0 - 0.75 * up);
+	} else if (kind == 1) {
+		float slant = p.x * 9.0 + up * 1.6;
+		a = pow(soft(slant + TIME * 0.35, 2.0), 2.2) * 0.8 + pow(soft(slant * 2.3 - TIME * 0.5, 5.0), 3.0) * 0.5;
+		a *= smoothstep(1.0, 0.45, x) * smoothstep(0.0, 0.25, up) * there;
+	} else if (kind == 2) {
+		a = (1.0 - x) * pow(1.0 - up, 1.8) * 1.4 + step(x, 0.35) * pow(1.0 - up, 3.0);
+		a *= there;
+	} else if (kind == 3) {
+		vec2 q = p * 2.0 - 1.0;
+		float r = length(q);
+		float ang = fract(atan(q.y, q.x) / 6.28318 + 0.5);
+		float along = ang / max(grow, 0.001);
+		float thick = 0.34 * sin(clamp(along, 0.0, 1.0) * 3.14159) * there;
+		a = step(along, 1.0) * step(r, 0.98) * smoothstep(0.98 - thick, 0.98, r) * (0.35 + 0.9 * along);
+	} else {
+		a = pow(max(1.0 - length(p * 2.0 - 1.0), 0.0), 2.0) * there;
+	}
+	ivec2 b = ivec2(px) % 4;
+	a = floor(clamp(a, 0.0, 2.0) * 6.0 + (bay[b.y * 4 + b.x] + 0.5) / 16.0) / 6.0;
+	ALBEDO = hue * a;
+	ALPHA = 1.0;
+}

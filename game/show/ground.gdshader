@@ -1,0 +1,96 @@
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+// Skill show: light drawn on the ground in the ground's own px. mid: x, z of the middle (units).
+instance uniform vec3 mid;
+instance uniform vec3 hue = vec3(1.0);
+instance uniform float reach = 3.0;    // units
+instance uniform float grow = 1.0;     // 0..1
+instance uniform float there = 1.0;
+instance uniform float turn = 0.0;
+instance uniform float points = 9.0;   // of the star
+instance uniform int kind = 0;         // 0 a magic circle, 1 a shock ring, 2 cracks, 3 a pool of light, 4 a sun wheel
+varying vec3 at;
+
+const float bay[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
+float bayer_of(ivec2 b) {
+	return bay[b.y * 4 + b.x];
+}
+float hash2(vec2 p) {
+	return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+vec2 hash22(vec2 p) {
+	return vec2(hash2(p), hash2(p + 17.3));
+}
+void vertex() {
+	at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+float line(float d, float w) {
+	return step(abs(d), w);
+}
+float star(vec2 p, float n, float skip, float r, float w) {
+	float best = 0.0;
+	for (float i = 0.0; i < n; i += 1.0) {
+		float a = 6.28318 * i / n + turn;
+		float b = 6.28318 * (i + skip) / n + turn;
+		vec2 u = vec2(cos(a), sin(a)) * r;
+		vec2 v = vec2(cos(b), sin(b)) * r;
+		vec2 d = v - u;
+		float t = clamp(dot(p - u, d) / dot(d, d), 0.0, 1.0);
+		best = max(best, line(length(p - u - d * t), w) * step(t, grow * 1.6));
+	}
+	return best;
+}
+void fragment() {
+	vec2 px = floor(vec2(at.x, at.z * 0.62) * 16.0) + 0.5;
+	vec2 p = vec2(px.x / 16.0, px.y / 16.0 / 0.62) - mid.xz;
+	float r = length(p) / reach;
+	float ang = atan(p.y, p.x);
+	float one = 0.045 / reach;
+	float a = 0.0;
+	if (kind == 0 || kind == 4) {
+		float sweep = step(fract(ang / 6.28318 + 0.25), grow * 1.02);
+		a = max(a, line(r - 0.97, one * 1.3) * sweep);
+		a = max(a, line(r - 0.76, one * 0.8) * sweep);
+		a = max(a, 0.7 * line(r - 0.36, one * 0.8) * step(0.4, grow));
+		float n = 27.0;    // letters between the rings
+		float c = fract((ang - turn * 0.5) / 6.28318) * n;
+		vec2 g = vec2(floor(fract(c) * 7.0), floor((r - 0.79) / 0.15 * 6.0));
+		float mirrored = min(g.x, 6.0 - g.x);
+		float ink = step(0.5, hash2(vec2(mirrored, g.y) + floor(c) * 7.7)) * step(1.0, mirrored) * step(0.0, g.y) * step(g.y, 5.0);
+		a = max(a, ink * step(floor(c) / n, grow));
+		if (kind == 0) {
+			a = max(a, star(p, points, floor(points / 2.0), reach * 0.75, 0.05));
+		} else {
+			float rays = step(0.5, fract(ang / 6.28318 * 18.0 + turn)) * step(0.4, r) * step(r, 0.4 + 0.33 * grow * (0.6 + 0.4 * step(0.5, fract(ang / 6.28318 * 9.0 + turn * 0.5))));
+			a = max(a, rays * 0.8);
+		}
+		a = max(a, 0.16 * step(r, 0.97) * grow);
+	} else if (kind == 1) {
+		float n = hash2(vec2(floor(ang * 14.0), 3.0)) * 0.5 + hash2(vec2(floor(ang * 41.0), 9.0)) * 0.5;
+		float edge = grow;
+		float back = 0.16 + 0.22 * n;
+		a = step(r, edge) * smoothstep(edge - back, edge, r);
+	} else if (kind == 2) {
+		vec2 q = p * 1.15;
+		vec2 cell = floor(q);
+		float f1 = 9.0;
+		float f2 = 9.0;
+		for (int y = -1; y <= 1; y++) {
+			for (int x = -1; x <= 1; x++) {
+				vec2 o = cell + vec2(float(x), float(y));
+				float d = length(o + hash22(o + floor(mid.xz)) - q);
+				if (d < f1) { f2 = f1; f1 = d; } else if (d < f2) { f2 = d; }
+			}
+		}
+		float rough = hash2(floor(vec2(ang * 5.0, 1.0)));
+		float far = grow * (0.55 + 0.45 * rough);
+		a = step(f2 - f1, 0.085 * (1.15 - r)) * step(r, far) * (1.25 - r);
+		a += 0.10 * smoothstep(far, 0.0, r);
+	} else {
+		a = pow(max(1.0 - r, 0.0), 1.6) * grow;
+	}
+	ivec2 b = ivec2(abs(px)) % 4;
+	a = floor(clamp(a, 0.0, 1.6) * 6.0 + (bayer_of(b) + 0.5) / 16.0) / 6.0;
+	ALBEDO = hue * a;
+	ALPHA = there * step(r, 1.02);
+}

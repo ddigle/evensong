@@ -1,0 +1,34 @@
+shader_type spatial;
+render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
+#include "res://view3d/zone.gdshaderinc"
+// Skill show: solids of coloured px (swords, rocks, crystals). COLOR.a: how much of `glow` that part takes.
+instance uniform vec3 tint = vec3(1.0);
+instance uniform float glow = 0.0;
+instance uniform float gone = 0.0;     // how much has crumbled to bits of light
+instance uniform float grown = 1.0;    // along UV2.x: vines
+instance uniform vec3 rim = vec3(0.0);
+instance uniform float grain = 0.22;
+varying vec3 here;
+varying vec3 out_way;
+
+float hash3(vec3 p) {
+	return fract(sin(dot(p, vec3(12.99, 78.23, 37.72))) * 43758.5);
+}
+
+void vertex() {
+	here = VERTEX;
+	out_way = NORMAL;
+}
+
+void fragment() {
+	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = hash3(floor(here * 16.0 - out_way * 0.4 + 0.01));
+	if (h < gone || UV2.x > grown) {
+		discard;
+	}
+	vec3 c = COLOR.rgb * tint * (1.0 + grain * (h * 2.0 - 1.0));
+	ALBEDO = c;
+	float edge = pow(1.0 - abs(dot(normalize(NORMAL), normalize(VIEW))), 2.0);
+	EMISSION = c * (glow * COLOR.a + zone_light(flat_px(w)) * 0.6) + rim * floor(edge * 4.0 + 0.5) / 4.0;
+	EMISSION += rim * 3.0 * (1.0 - smoothstep(0.0, 0.14, h - gone)) * step(0.001, gone);
+}
