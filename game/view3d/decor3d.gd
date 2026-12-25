@@ -9,7 +9,7 @@ extends Node3D
 
 const SWAY: float = 0.07
 const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
-const FEET: int = 24  # card.gdshader's
+const FEET: int = 16  # card.gdshader's
 const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
 const CELL: int = 16
 ## Lies on the ground (DecorView.PATHS): leaves.
@@ -92,15 +92,15 @@ func tread(who: Dictionary[int, Vector2], delta: float) -> void:
 	for n: int in _trod.keys():
 		if not who.has(n):
 			_trod.erase(n)
-	var feet: PackedVector3Array = []
+	var feet: PackedVector4Array = []
 	for n: int in who:
 		var at: Vector2 = _trod.get(n, who[n])
 		at = who[n] if at.distance_to(who[n]) > 64.0 else at.lerp(who[n], 1.0 - exp(-delta * RISE))
 		_trod[n] = at
-		for p: Vector2 in [who[n], at] as Array[Vector2]:
-			if feet.size() < FEET:
-				var w: Vector3 = ground.at(p)
-				feet.append(Vector3(w.x, w.z, 1.0 if p == who[n] else 0.7))
+		if feet.size() < FEET:
+			var here: Vector3 = ground.at(who[n])
+			var back: Vector3 = ground.at(at)
+			feet.append(Vector4(here.x, here.z, back.x, back.z))
 	_mat.set_shader_parameter(&"feet_n", feet.size())
 	feet.resize(FEET)
 	_mat.set_shader_parameter(&"feet", feet)

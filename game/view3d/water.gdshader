@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx, diffuse_lambert_wrap;
+#include "zone.gdshaderinc"
 // The pond: ripples in whole px of the game (its pale rim is painted on the ground).
 varying vec3 at;
 
@@ -22,7 +23,7 @@ void fragment() {
 	float line = step(0.965, sin(px.y * 0.85 + noise(px * 0.07) * 8.0 + TIME * 0.8)) * step(0.55, noise(px * 0.11 + TIME * 0.1));
 	vec3 deep = vec3(0.075, 0.16, 0.2);
 	vec3 pale = vec3(0.21, 0.37, 0.4);
-	ALBEDO = mix(deep, pale, floor(wave * 5.0) / 5.0) + line * 0.35;
+	ALBEDO = (mix(deep, pale, floor(wave * 5.0) / 5.0) + line * 0.35) * under_clouds(flat_px(at));
 	NORMAL = normalize((VIEW_MATRIX * vec4((n - 1.0) * 0.12, 1.0, (wave - 0.5) * 0.12, 0.0)).xyz);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.7;
