@@ -28,6 +28,8 @@ const SPARK_ORIGIN: Vector2 = Vector2(13, 14)
 const TONE_COLOURS: Array[Color] = [UiText.INK, Color(0.88, 0.42, 0.3), Color(0.6, 0.82, 0.4), Color(0.84, 0.81, 0.25),
 	Color8(0x8f, 0x84, 0x76)]
 const SPARK_FOE: Color = Color.WHITE
+## R89: the spark of the local player's own blow whose element tells on that sort of foe (Element.blow), in Element.ALL's order.
+const SPARK_ELEMENT: Array[Color] = [Color(1.0, 0.5, 0.18), Color(0.5, 0.82, 1.0), Color(0.72, 0.86, 0.36)]
 const SPARK_HURT: Color = Color(1.0, 0.55, 0.45)
 const CHIP_STONE: Color = Color(0.72, 0.7, 0.66)
 const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
@@ -90,26 +92,34 @@ static func shown(host: CanvasItem) -> bool:
 ## shows only its number). `up` = how far up its body's middle is (the spark), `head` how far up its number starts (above
 ## its HP bar). `warded` (2-3): the saint's pool halved it (a grey number). Returns the hit pause's length (syncs) for the view's shake.
 static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, poison: bool, up: int = BODY_UP,
-		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false) -> int:
+		head: int = FOE_HEAD_UP, boss: bool = false, warded: bool = false, kind: Element.Foe = Element.Foe.HERETIC) -> int:
 	if not shown(host) or amount <= 0:
 		return 0
 	if poison and not killed:
 		_live._number(feet, head, "%d" % amount, Tone.POISON)
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
-	_live._spark(feet - Vector2(0, up), SPARK_FOE)
-	_live._number(feet, head, "%d" % amount, Tone.WARDED if warded else Tone.FOE)
 	var me: Player = local_player()
+	var mine: bool = me != null and me.landed_within(Config.OWN_HIT_TICKS) and me.sim_position.distance_to(feet) <= Config.OWN_HIT_REACH_PX + (up - BODY_UP)
+	var foe: Element.Foe = Element.Foe.BOSS if boss else kind
+	_live._spark(feet - Vector2(0, up), spark_of(me.action_item, me.inventory.selected_stack(), foe) if mine else SPARK_FOE)
+	_live._number(feet, head, "%d" % amount, Tone.WARDED if warded else Tone.FOE)
 	if me == null:
 		return Config.HITSTOP_TICKS
 	var far: float = me.sim_position.distance_to(feet)
 	if boss and killed and far <= Config.SHAKE_NEAR_PX:
 		PlayerCamera.add_trauma(Config.SHAKE_BOSS_DEATH)
-	elif me.landed_within(Config.OWN_HIT_TICKS) and far <= Config.OWN_HIT_REACH_PX + (up - BODY_UP):
+	elif mine:
 		_live._count(&"own_hit")
 		me.hold_pose()
 		PlayerCamera.add_trauma(Config.SHAKE_OWN_KILL if killed else Config.SHAKE_OWN_HIT)
 	return Config.HITSTOP_TICKS
+
+
+## The spark of a blow with `item`, `stack` in hand, on a `foe`: its element's colour where the element tells.
+static func spark_of(item: StringName, stack: ItemStack, foe: Element.Foe) -> Color:
+	var element: StringName = Element.working(stack) if stack != null and stack.id == item else &""
+	return SPARK_FOE if element.is_empty() or Element.blow(100, element, foe) == 100 else SPARK_ELEMENT[Element.ALL.find(element)]
 
 
 ## Player `p`'s HP went from `before` to its HP now (`poison`: by its poison tick; `downed`: it just went down).

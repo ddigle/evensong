@@ -17,6 +17,7 @@ func run() -> Array[String]:
 	_check_enchant()
 	_check_same_gear()
 	_check_blows()
+	_check_sparks()
 	_check_arrows()
 	_check_guard()
 	_check_texts()
@@ -239,6 +240,17 @@ func _check_blows() -> void:
 
 
 ## Real arrows of an ice bow (18, 15% zeal: 21): the element and the zeal land on a deer, neither on a rare one.
+## A blow whose element tells has the element's colour in its spark; another foe, another item in hand or a broken weapon: the plain one.
+func _check_sparks() -> void:
+	var fire: ItemStack = ItemStack.new(Element.variant(&"sword_t1", Element.FIRE), 1, 0, 90)
+	check(Feel.spark_of(fire.id, fire, Element.Foe.HERETIC) == Feel.SPARK_ELEMENT[0], "fire on a heretic: a red spark")
+	check(Feel.spark_of(fire.id, fire, Element.Foe.BEAST) == Feel.SPARK_FOE, "on a beast it does nothing: the plain one")
+	check(Feel.spark_of(&"sword_t1", fire, Element.Foe.HERETIC) == Feel.SPARK_FOE and Feel.spark_of(fire.id, null, Element.Foe.HERETIC) == Feel.SPARK_FOE,
+		"not struck with what is in hand: the plain one")
+	fire.durability = 0
+	check(Feel.spark_of(fire.id, fire, Element.Foe.HERETIC) == Feel.SPARK_FOE, "broken: the plain one")
+
+
 func _check_arrows() -> void:
 	for row: Array in [[&"deer", 26], [&"lamp_fox", 18]]:
 		var kind: StringName = row[0]

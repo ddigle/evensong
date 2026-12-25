@@ -262,6 +262,7 @@ func show_altar_raise() -> void:
 		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE
 		add_child(raise_view)
 		move_child(raise_view, entities.get_index())  # on the ground, below the characters
+		raise_view.stand(entities)
 		raise_view.advance(0)
 		if purify_view != null:
 			cleansed = purify_view.wait_for(raise_view.arrives, AltarRaise.FRESH_TICKS)
