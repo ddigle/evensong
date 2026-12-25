@@ -983,7 +983,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.progress = world_progress()
 	a.surface = world.data if world != null else null
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
-	if f.op == NetProtocol.Op.PICKUP or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
+	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
 	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
 		return
