@@ -301,6 +301,15 @@ func _check_notches(kind: int) -> void:
 	note("village %d: %d of %d foes and %d hares step to and fro" % [kind, foes, RUNS, hares])
 	check(foes <= 4, "%d of %d foes tremble at a wall" % [foes, RUNS])
 	check(hares == 0, "%d of %d hares hop at a wall" % [hares, RUNS])
+	# and a foe still goes round a corner that costs it some steps aside
+	var place: Vector2 = Vector2(889, 865) if kind == Village.Kind.OAK else Vector2(710, 873)
+	var goal: Vector2 = Vector2(836, 721) if kind == Village.Kind.OAK else Vector2(705, 769)
+	var walker: HereticSim = HereticSim.new()
+	walker.pos = place
+	a.data = _raised(kind, 2)
+	for k: int in 400:
+		a._move_toward(walker, goal)
+	check(walker.pos.distance_to(goal) < 4.0, "from %s to %s it comes round the corner (%s)" % [place, goal, walker.pos])
 
 
 ## The altar goes up a tier: whoever stood lawfully outside its light and is in it now gets out, round the houses where they stand in the way.

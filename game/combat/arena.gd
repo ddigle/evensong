@@ -1294,6 +1294,10 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 
 ## R93: a step back to where the last one began that gains less than this (px) is none. PROVISIONAL (a slowed step gains several times that).
 const HOLD_GAIN_PX: float = 0.05
+## PROVISIONAL (no doc): the steps to one side that bring it no nearer which it may take round what stands in its way, and how far its goal moves
+## before they are counted anew.
+const ASIDE_STEPS: int = 40
+const ASIDE_MOVED_PX: float = 8.0
 
 
 ## One step toward `to` (8 ways, Config.HERETIC_SPEED, walking's collision). Never into the light
@@ -1304,6 +1308,12 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 	var dir: Vector2i = Vector2i(0 if absf(d.x) < dz else (1 if d.x > 0.0 else -1), 0 if absf(d.y) < dz else (1 if d.y > 0.0 else -1))
 	if dir == Vector2i.ZERO:
 		return false
+	if not data.fine.is_empty():
+		if h.bound_for.distance_to(to) > ASIDE_MOVED_PX or d.length() < h.nearest_yet - 1.0:
+			if h.bound_for.distance_to(to) > ASIDE_MOVED_PX:
+				h.bound_for = to
+			h.nearest_yet = d.length()
+			h.aside = 0
 	var tries: Array[Vector2i] = [dir]
 	if dir.x != 0 and dir.y != 0:
 		tries.append(Vector2i(dir.x, 0))
@@ -1320,10 +1330,13 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 			next = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)
 		if next == h.pos:
 			continue
-		# One axis alone is for getting along a wall: at a finely divided one it slid out of the notch the first way brings it back into, every
-		# tick, and a crossbowman never stood still to shoot.
+		# One axis alone is for getting along a wall: in a notch of a finely divided one it slid back out of what the first way brings it into, every
+		# tick, and a crossbowman never stood still to shoot. Losing ground round a corner is allowed for ASIDE_STEPS, counted anew
+		# whenever it has come nearer than ever or is off to another place.
 		if i > 0 and not data.fine.is_empty() and next.distance_to(to) >= h.pos.distance_to(to):
-			continue
+			if h.aside >= ASIDE_STEPS:
+				continue
+			h.aside += 1
 		# R93: a slanted wall slid it aside and now it would step back: it stands before it (else it trembles there for good)
 		if not data.fine.is_empty() and next.distance_to(h.step_from) < h.pos.distance_to(h.step_from) and next.distance_to(to) > h.pos.distance_to(to) - HOLD_GAIN_PX:
 			continue
