@@ -7,7 +7,7 @@ uniform sampler2D flat_view : source_color, filter_linear, repeat_disable;
 uniform sampler2D meadow : source_color, filter_linear, repeat_enable;
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, over it and without light
 uniform float cave = 0.0;    // 1: past the map lies rock, no meadow
-uniform float veins = 0.0;    // 1: the second dungeon, whose violet lines live
+uniform float veins = 0.0;    // how much the violet lines live: 1 in the second dungeon, less in the corrupted land above
 uniform sampler2D rock : source_color, filter_nearest, repeat_disable;    // the tileset: ROCK_AT is a plain 16 px piece of the rock's top
 const ivec2 ROCK_AT = ivec2(0, 96);
 global uniform float shine;
@@ -46,8 +46,8 @@ void fragment() {
 	float band = clamp((zone.z - d) / 16.0, 0.0, 1.0);   // Config.SAFE_EDGE_BAND_PX: the last px in, dithered
 	vec3 lit = zone_light(lit_at) * step((bayer[abs(b.y) * 4 + abs(b.x)] + 0.5) / 16.0, band);
 	lit += shine * drawn * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
-	if (veins > 0.5) {
-		lit += vein_light(cell, TIME) * vein_of(v.rgb) * drawn / max(dot(c, vec3(0.4)), 0.05);
+	if (veins > 0.0) {
+		lit += vein_light(cell, TIME) * vein_of(v.rgb) * veins * drawn / max(dot(c, vec3(0.4)), 0.05);
 	}
 	EMISSION = c * lit * (1.0 - s.a) + s.rgb;
 }

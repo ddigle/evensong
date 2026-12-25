@@ -23,6 +23,7 @@ const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
+const ASH_VEINS: float = 0.6  # PROVISIONAL (by eye): the corrupted land's lines against the second dungeon's
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -451,7 +452,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
-	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0)
+	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
