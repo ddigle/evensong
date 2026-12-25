@@ -53,6 +53,7 @@ var keys: Dictionary[StringName, InputEvent] = {}
 ## action -> its picked controller button (Pad.BUTTONS), only the ones changed from Pad.DEFAULTS (R89).
 var pad: Dictionary[StringName, String] = {}
 var path: String = ""
+var _torn: bool = false  # what lies at `path` did not read
 
 ## The project's first event of each action, taken before any change (default_event).
 static var _defaults: Dictionary[StringName, InputEvent] = {}
@@ -70,20 +71,25 @@ static var broken: bool = false
 static var broken_none_before: bool = false
 
 
-## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there).
-static func load_from(p: String) -> GameSettings:
+## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there). `aside`: a torn file is put aside at once,
+## for the one who says so (the start menu); false: it stays where it is until something is written over it (_torn), so that a game started by
+## flags or a test does not take the word from the start menu.
+static func load_from(p: String, aside: bool = true) -> GameSettings:
 	_take_defaults()
 	var s: GameSettings = GameSettings.new()
 	s.path = p
 	s.low = CliOptions.current().low  # --low: as if it were picked
 	var cfg: ConfigFile = ConfigFile.new()
 	var err: Error = cfg.load(p)
-	if err == ERR_PARSE_ERROR:
+	if err == ERR_PARSE_ERROR and not aside:
+		s._torn = true
+	elif err == ERR_PARSE_ERROR:
 		broken = not SaveStore.set_aside(p).is_empty()  # kept as <p>.broken: the next save() would have written the defaults over it
-	if err != OK and not FileAccess.file_exists(p):
+	if err != OK and (s._torn or not FileAccess.file_exists(p)):
 		cfg = ConfigFile.new()
 		err = cfg.load(p + SaveStore.BAK_EXT) if FileAccess.file_exists(p + SaveStore.BAK_EXT) else err
-	broken_none_before = err != OK
+	if aside:
+		broken_none_before = err != OK
 	if err != OK:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
@@ -173,6 +179,9 @@ func save() -> bool:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	for action: StringName in pad:
 		cfg.set_value("pad", String(action), pad[action])
+	if _torn:
+		_torn = false
+		SaveStore.set_aside(path)
 	return SaveStore.write_atomic(path, cfg.encode_to_text().to_utf8_buffer()).is_empty()
 
 

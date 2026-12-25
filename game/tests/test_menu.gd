@@ -71,6 +71,11 @@ func _check_settings() -> void:
 	out.store_buffer(whole.slice(0, whole.size() - 3))
 	out.close()
 	allow_error("ConfigFile parse error", -1)
+	var quiet: GameSettings = GameSettings.load_from(torn, false)
+	check(quiet.sfx == GameSettings.VOLUME_DEFAULT and not GameSettings.broken and FileAccess.file_exists(torn), "a game started by flags leaves it for the start menu to tell of")
+	quiet.path = torn + "2"
+	DirAccess.copy_absolute(torn, torn + "2")
+	check(quiet.save() and FileAccess.get_file_as_bytes(torn + "2" + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3), "but writes nothing over it")
 	var fresh: GameSettings = GameSettings.load_from(torn)
 	check(fresh.sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken and GameSettings.broken_none_before, "a torn file: the defaults, and it is told")
 	check(fresh.save() and FileAccess.get_file_as_bytes(torn + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3), "the old one kept beside it")

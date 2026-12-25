@@ -188,10 +188,12 @@ func _check_settings_file() -> void:
 
 
 func _check_main() -> void:
-	var main: Main = add_node((load("res://scenes/main.tscn") as PackedScene).instantiate()) as Main
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	# The settings walked through below are read and written: not the person's own.
+	var kept: String = ProjectSettings.globalize_path("user://test_pad_%d_main" % OS.get_process_id())
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--no-village", "--save-dir=" + kept]))
+	add_node(main)
 	await await_frames(2)
-	var kept: String = ProjectSettings.globalize_path("user://test_pad_%d_main.cfg" % OS.get_process_id())
-	main.pause_menu.settings.path = kept  # the settings walked through below are written: not over the person's own
 	var p: Player = PM.place(main, "paladin", main.world.data.altar_rect.position + Vector2i(1, 4))
 	var ear: Ear = add_node(Ear.new()) as Ear
 	mouse()
@@ -475,7 +477,8 @@ func _check_main() -> void:
 	mouse()
 	main.get_parent().remove_child(main)
 	main.free()
-	_forget(kept)
+	_forget(GameSettings.file_for(kept))
+	DirAccess.remove_absolute(kept)
 	ear.get_parent().remove_child(ear)
 	ear.free()
 

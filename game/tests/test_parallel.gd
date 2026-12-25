@@ -39,8 +39,23 @@ class Child:
 var _held: Array[TCPServer] = []
 
 
+## What old runs left goes, what was written since stays.
+func _check_forget_old() -> void:
+	var root: String = "user://test_forget_%d" % OS.get_process_id()
+	DirAccess.make_dir_recursive_absolute(root.path_join("one/sub"))
+	for file: String in ["one/w00.log", "one/sub/host.log"]:
+		FileAccess.open(root.path_join(file), FileAccess.WRITE).store_string("x")
+	var now: int = int(Time.get_unix_time_from_system())
+	Parallel.forget_old(root, now - 60)
+	check(FileAccess.file_exists(root.path_join("one/sub/host.log")), "a run written to just now stays")
+	Parallel.forget_old(root, now + 60)
+	check(DirAccess.dir_exists_absolute(root) and DirAccess.get_directories_at(root).is_empty(), "an old one goes with all in it")
+	DirAccess.remove_absolute(root)
+
+
 func run() -> Array[String]:
 	_check_plan()
+	_check_forget_old()
 	var t0: int = Time.get_ticks_msec()
 	var parent_ports: String = "--ports-from-parent=%d" % Runner.port_first  # the fixtures bind no port
 	var all: Child = _start(["--timeout=2", "--jobs=3", parent_ports])
