@@ -11,6 +11,14 @@ const DAY: float = 1.6
 const SEEN: float = 340.0  # px from the player: a fight out of the picture takes no lamp
 const WARM: Color = Color(1.0, 0.74, 0.4)  # a white spark's own picture is gold
 
+## PROVISIONAL (by eye): which skill bursts light the ground, how much (by Arena.BurstKind; in their own colour, CombatView.BURST_COLOURS), a
+## potion's splash (by Potions.Effect), and how long (s). The heal has its motes' light (Debris3D.mend).
+const BURSTS: Dictionary[int, float] = {Arena.BurstKind.TAUNT: 0.6, Arena.BurstKind.OATH: 0.8, Arena.BurstKind.HOLY: 1.1, Arena.BurstKind.SLAM: 0.5,
+	Arena.BurstKind.SHIELD_BREAK: 0.5, Arena.BurstKind.POOL_CLEAN: 0.7}
+const SPLASHES: Array[Color] = [Color(1.0, 0.6, 0.45), Color(1.0, 0.55, 0.18), Color(0.9, 0.82, 0.28)]
+const SPLASH: float = 0.7
+const BURST_SEC: float = 0.45
+
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
@@ -33,6 +41,23 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 		_left.append(0.0)
 		_most.append(0.0)
 		_sec.append(SEC)
+
+
+## A skill's burst of `kind` that begins at `feet` on the map `host` draws.
+static func burst(host: CanvasItem, feet: Vector2, kind: int) -> void:
+	if BURSTS.has(kind) and _seen(host):
+		var c: Color = CombatView.BURST_COLOURS[kind][0]
+		View3D.live.glints.flash(feet, 8.0, c, BURSTS[kind], BURST_SEC)
+
+
+## A thrown potion with effect `effect` breaks at `feet`.
+static func splash(host: CanvasItem, feet: Vector2, effect: int) -> void:
+	if effect >= 0 and effect < SPLASHES.size() and _seen(host):
+		View3D.live.glints.flash(feet, 8.0, SPLASHES[effect], SPLASH, BURST_SEC)
+
+
+static func _seen(host: CanvasItem) -> bool:
+	return View3D.live != null and View3D.live.glints != null and Feel.shown(host)
 
 
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:

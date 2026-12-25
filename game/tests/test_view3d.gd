@@ -1124,6 +1124,11 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
 	view.glints.follow(1.0)
+	Glints3D.splash(view.world, feet, Potions.Effect.POISON)
+	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP)
+	view.glints.follow(0.01)
+	check_eq(view.glints.lit(), int(Feel.shown(view.world)), "a potion breaks with a light, a plain swing has none")
+	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
 
