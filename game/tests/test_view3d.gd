@@ -420,6 +420,9 @@ func _check_walk(main: Main, view: View3D) -> void:
 
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:
+	var from_above: bool = view.cave == null
+	view._set_hour(0.5, true)
+	var mist: float = view._mist
 	check(main.travel(map), "down to dungeon %d" % map)
 	var layers_was: Dictionary[int, int] = {}
 	_items_of(main.current_world(), layers_was)
@@ -428,6 +431,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 		return
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
+	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")

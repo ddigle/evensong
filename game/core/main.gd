@@ -2780,7 +2780,7 @@ func _note_friends_down() -> void:
 			continue
 		var id: int = o.get_instance_id()
 		now[id] = o.vitals.life
-		if o.vitals.life == Vitals.Life.DOWN:
+		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
 			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell

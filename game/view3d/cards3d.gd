@@ -512,6 +512,8 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 ## Where the players, the foes and the beasts in the picture stand (world px), by instance id: the grass gives way to them (Decor3D).
 func walkers() -> Dictionary[int, Vector2]:
 	var out: Dictionary[int, Vector2] = {}
+	if hero != null and is_instance_valid(hero):  # first: Decor3D.FEET are the most it takes
+		out[hero.get_instance_id()] = hero_at
 	for c: Card in _alive:
 		if c.mesh.visible and is_instance_valid(c.node) and (c.node is Player or c.node is Heretic or c.node is CreatureView):
 			out[c.node.get_instance_id()] = c.at

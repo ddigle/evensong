@@ -707,10 +707,11 @@ func _follow(delta: float) -> void:
 		drips.follow(flat)
 	if decor != null:
 		decor.follow()
-		decor.tread(cards.walkers(), delta)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
+	if decor != null:
+		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
@@ -861,6 +862,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 ## gold and its shade violet, so that the grass keeps its green.
 func _set_hour(v: float, dawn: bool = false) -> void:
 	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
+	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
 	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
@@ -883,7 +885,8 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	env.ambient_light_energy = lerpf(lerpf(0.86, 0.78, k), 0.85, m)
 	var sky: Color = Color(0.80, 0.76, 0.84) if dawn else Color(0.85, 0.48, 0.36)
 	var far: Color = Color(0.93, 0.8, 0.6).lerp(sky, k).lerp(Color(0.05, 0.05, 0.12), m)
-	_mist = minf(k, 1.0 - m) if dawn else 0.0
+	if dawn:
+		_mist = minf(k, 1.0 - m)
 	env.background_color = far
 	env.fog_light_color = far
 	_flies.visible = v > 0.55

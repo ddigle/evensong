@@ -13,7 +13,8 @@ vec3 zone_light(vec2 px) {
 	return vec3(1.0, 0.86, 0.62) * zone.w * step(d, zone.z) * mix(1.0, 0.72, d / max(zone.z, 1.0));
 }
 
-// The clouds that drift over by day: what is left of the light at world px `px`. PROVISIONAL (by eye): how wide (760 px a turn of the noise) and how fast.
+// The clouds that drift over by day: what is left of the light at world px `px`. PROVISIONAL (by eye): how wide (760 px a turn of the noise) and how fast (whole turns in the
+// 3600 s after which TIME begins again: no jump).
 float under_clouds(vec2 px) {
-	return clouds <= 0.0 ? 1.0 : 1.0 - clouds * smoothstep(0.52, 0.64, textureLod(cloud_noise, px / 760.0 + TIME * vec2(0.014, 0.005), 0.0).r);
+	return clouds <= 0.0 ? 1.0 : 1.0 - clouds * smoothstep(0.52, 0.64, textureLod(cloud_noise, px / 760.0 + TIME * vec2(50.0, 18.0) / 3600.0, 0.0).r);
 }
