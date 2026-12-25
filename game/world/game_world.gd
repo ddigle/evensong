@@ -325,6 +325,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 		was = data.get_value(edit.layer, edit.cell)
 	elif edit.kind == EditLog.Kind.DROP_PUT and data.drops.has(edit.drop_id):
 		was = 1
+	Takes3D.edited(self, edit)
 	if not EditLog.apply_to_data(data, edit):
 		return false
 	if mined and (not Walls.is_wall(data, edit.cell) or Walls.hits_at(data, edit.cell) > hits_before):
