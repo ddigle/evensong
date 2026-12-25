@@ -119,6 +119,9 @@ const ROPE_DASH: int = 4
 const ROPE_LIT: int = 2
 ## IMPL (M11 creature art review): how far below its tile's bottom edge a corpse sorts (past its drops on that edge, ItemView).
 const CORPSE_SORT_PX: int = 1
+## Heretic.ash. PROVISIONAL (by eye).
+const ASH_TICKS: int = 28
+var ash: float = 0.0
 ## IMPL (f02): the glow's strength, one step every GLOW_BREATH_TICKS of the creature's clock (a slow breath, never out).
 const GLOW_BREATH: Array[float] = [1.0, 0.94, 0.86, 0.8, 0.86, 0.94]
 const GLOW_BREATH_TICKS: int = 14
@@ -321,6 +324,7 @@ static func _measure() -> void:
 ## `once` (perf [2]): the only show of this tick (CombatView.creatures_by_owner). The hit pause then also counts down the show that was
 ## made before the herd's step, so it lasts and shakes as when every tick showed it twice.
 func show_sim(c: CreatureSim, once: bool = false) -> void:
+	ash = c.ashen(ASH_TICKS)
 	var walked: bool = sim_id == c.id and kind == c.kind and frame != CreatureSim.STAND
 	sim_id = c.id
 	if _snd_id == c.id and is_visible_in_tree():

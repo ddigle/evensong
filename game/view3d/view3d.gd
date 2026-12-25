@@ -86,6 +86,7 @@ var world: GameWorld
 var ground: Ground3D
 var flat: Flat3D
 var solids: Solids3D
+var debris: Debris3D
 var cards: Cards3D
 var walls: Walls3D
 var ghost: Ghost3D
@@ -190,6 +191,9 @@ func _start() -> void:
 	solids = Solids3D.new()
 	add_child(solids)
 	solids.setup(world.solids, ground)
+	debris = Debris3D.new()
+	debris.ground = ground
+	add_child(debris)
 	solids.follow(0.0)
 	walls = Walls3D.new()
 	add_child(walls)
@@ -314,6 +318,7 @@ func _stop() -> void:
 			n.queue_free()
 	flat = null
 	solids = null
+	debris = null
 	cards = null
 	walls = null
 	ghost = null

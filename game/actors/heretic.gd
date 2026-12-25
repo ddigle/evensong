@@ -81,6 +81,9 @@ var _snd_alive: bool = true
 ## 2-1a (Feel): poisoned at the last look, and the syncs left of the hit pause's shake.
 var _snd_poisoned: bool = false
 var _hitstop: int = 0
+## View only: how far the corpse has fallen to ash (Cards3D shows it), over its last ASH_TICKS. PROVISIONAL (by eye).
+const ASH_TICKS: int = 36
+var ash: float = 0.0
 ## The sim's animation (HereticSim.Anim) at the last show: FixtureView.fade_trees reads it (awake or not), and tests.
 var anim: int = HereticSim.Anim.IDLE
 var hp_ratio: float = 1.0
@@ -137,6 +140,7 @@ func _init() -> void:
 
 func show_sim(h: HereticSim) -> void:
 	sim_id = h.id
+	ash = h.ashen(ASH_TICKS)
 	var by_itself: bool = h.kind == HereticSim.BLOATED and not h.alive() and h.burst_in == 0  # R75: it burst, nobody hit it
 	if _snd_id == h.id and is_visible_in_tree() and not by_itself:
 		var lost: int = _snd_hp - h.hp
