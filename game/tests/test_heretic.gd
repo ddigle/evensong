@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## M4a, the heretic (one melee enemy, 03-pixel heretic_v02): its picture (sheet rows south / east / north,
+## M4a, the heretic (one melee enemy, the knife's f01 sheets, 03-pixel/fable-heretics): its picture (sheet rows south / east / north,
 ## west = east mirrored, the feet origin of 32 and 64 cells, the HP bar once hurt), the attack (the
 ## telegraph with the knife raised, the hit on the hit column in every direction, a dash dodges it),
 ## its behaviour (chase the nearest player in sight, not through walls, the leash, the altar light: it
@@ -11,6 +11,9 @@ extends "res://tests/base_test.gd"
 
 const TICK: float = 1.0 / 60.0
 const C := preload("res://tests/test_combat.gd")
+## The knife's sheets (HereticSim.Anim order) and their cells, as art/enemies/heretics_f01.json has them.
+const SHEET: String = "res://art/enemies/heretic_knife_f01_%s.png"
+const CELLS: Array[int] = [32, 32, 64, 32, 32]
 
 var _nodes: Array[Node] = []
 
@@ -77,10 +80,10 @@ func _check_view() -> void:
 			h.state_ticks = 0
 			view.show_sim(h)
 			var a: int = st[2]
-			var c: int = Heretic.CELLS[a]
+			var c: int = CELLS[a]
 			check_eq(view.anim, a, "%s %s anim" % [RigData.DIR_NAMES[dir], HereticSim.STATE_NAMES[st[0]]])
-			check(view.body.texture == Heretic.SHEETS[a], "%s sheet" % HereticSim.ANIM_NAMES[a])
-			check_eq(view.body.region_rect, Rect2((HereticSim.FIRST_COLUMN[a] + view.frame) * c, rows[dir] * c, c, c),
+			check(view.body.texture.resource_path == SHEET % HereticSim.ANIM_NAMES[a], "%s sheet" % HereticSim.ANIM_NAMES[a])
+			check_eq(view.body.region_rect, Rect2(HereticSim.FIRST_COLUMN[a] * c, rows[dir] * c, c, c),
 				"%s %s: row %d (west = east)" % [RigData.DIR_NAMES[dir], HereticSim.ANIM_NAMES[a], rows[dir]])
 			check_eq(view.rig.scale.x, -1.0 if dir == RigData.Dir.WEST else 1.0, "%s mirrored only facing west" % RigData.DIR_NAMES[dir])
 			var feet_in_cell: Vector2i = Vector2i(16, 32) if c == 32 else Vector2i(32, 48)
@@ -99,14 +102,13 @@ func _check_view() -> void:
 	h.state = HereticSim.State.DEAD
 	view.show_sim(h)
 	check(not view.bar.visible, "no bar on the dead")
-	# The sheets: rows x frames as the 13차 hand-off says.
+	# The sheets: rows x the sim's frames.
 	for a: int in HereticSim.ANIM_NAMES.size():
-		var tex: Texture2D = Heretic.SHEETS[a]
-		var c2: int = Heretic.CELLS[a]
+		var tex: Texture2D = load(SHEET % HereticSim.ANIM_NAMES[a]) as Texture2D
+		var c2: int = CELLS[a]
 		check_eq(Vector2i(tex.get_size()), Vector2i(c2 * (HereticSim.FIRST_COLUMN[a] + HereticSim.FRAME_COUNTS[a]), 3 * c2),
 			"heretic %s sheet size" % HereticSim.ANIM_NAMES[a])
 	check_eq(Array(HereticSim.FRAME_COUNTS), [6, 4, 8, 6, 7], "frames walk, idle, attack, hurt, death (13차)")
-	check_eq(Array(Heretic.CELLS), [32, 32, 64, 32, 32], "cells")
 	check_eq(Array(HereticSim.FIRST_COLUMN), [0, 0, 1, 0, 0], "first columns")
 
 
@@ -155,8 +157,7 @@ func _check_attack_timing() -> void:
 		check_eq(hit_tick - started, Config.HERETIC_TELEGRAPH_TICKS, "%s: the knife lands after the telegraph" % RigData.DIR_NAMES[dir])
 		var hit_frame: int = Config.HERETIC_HIT_COLUMN[row] - 1
 		check_eq(HereticSim.hit_frame(row), hit_frame, "%s: hit frame = hit column - 1" % RigData.DIR_NAMES[dir])
-		check_eq(hit_region_x, float(Config.HERETIC_HIT_COLUMN[row] * 64), "%s: the hit shows sheet column %d" % [
-			RigData.DIR_NAMES[dir], Config.HERETIC_HIT_COLUMN[row]])
+		check_eq(hit_region_x, float(4 * 64), "%s: the hit shows the sheet's hit column (heretics_f01.json, knife attack key 4)" % RigData.DIR_NAMES[dir])
 		var telegraph: Array = frames.slice(0, Config.HERETIC_TELEGRAPH_TICKS)
 		var hi: int = telegraph.max()
 		var lo: int = telegraph.min()

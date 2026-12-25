@@ -35,7 +35,7 @@ extends Node2D
 ## M4a (offline; a session has no damage or dash yet): the simulation state holds the Vitals (HP,
 ## stamina, dash, stagger, down / dead, actors/vitals.gd) and the playing action's aim. Space dashes,
 ## F held revives a downed player next to it (combat/arena.gd) or, while down, gives up. take_hit() is
-## a hit (the heretic's knife); the picture shows base_body_v03_hurt while staggered, base_body_v03_death
+## a hit (the heretic's knife); the picture shows the body's hurt sheet while staggered, its death sheet
 ## while down (then lying), nothing while dead (the death bag marks the spot). Signals: died (drop the
 ## bag), respawn_due (Main puts it back at the altar), action_impact on the weapon's hit frame
 ## (Combat.impact_tick; the pickaxe's is the M3a mining frame).
@@ -1169,7 +1169,7 @@ func _sync_view() -> void:
 		_held_frame = -1
 	_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
-	altar_mark.raise(not kinds.is_empty())  # 2-3: the new set's sits on the head
+	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
 
 
 ## The state this player came in with (a saved HP, a teammate already hurt or down) is no blow: the next look compares with it.

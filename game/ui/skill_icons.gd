@@ -1,8 +1,9 @@
 class_name SkillIcons
 extends RefCounted
-## M9a: the HUD's skill icons (PLACEHOLDERS drawn in code from 12x12 character maps in ItemIcons.PALETTE colours: no skill
-## art exists): one per built skill, a dim diamond for a skill that is named but not built yet (M9b: all fifteen are built, the
-## diamond stays for a skill without a map), a lock for the choice slot (not in the slice), and the 3x5 "R" glyph for the
+## M9a: the HUD's skill icons. 2-3 (● R73 "아이콘은 새 화풍으로"): every skill and the lock (the choice slot: not in the slice) have a
+## picture, FABLE_DIR + "<id>_f01.png" (16x16 like the item icons, drawn at the slot's (1, 1); assets/concept/05-ui/fable-skills,
+## src/build.py --copy). What has no file falls back to a picture drawn in code from the 12x12 character maps below (ItemIcons.PALETTE
+## colours): a map per skill, a dim diamond for a skill without one, a lock. The 3x5 "R" glyph is for the
 ## signature key (the HUD's digits draw 1 2 3). Layout values are IMPL.
 
 const SIZE: int = 12
@@ -255,9 +256,6 @@ const LOCK_MAP: Array = [
 ## The signature key's glyph, 3x5 like Hud.DIGITS.
 const R_GLYPH: Array = ["110", "101", "110", "101", "101"]
 
-## 2-3 (● R73 "아이콘은 새 화풍으로", ArtStyle.fable): every skill and the lock have a new-set icon, FABLE_DIR + "<id>_f01.png" (16x16
-## like the item icons, drawn at the slot's (1, 1); assets/concept/05-ui/fable-skills, src/build.py --copy). The maps above are the
-## old set (unchanged).
 const FABLE_DIR: String = "res://art/fable/skills/"
 const LOCK_ID: StringName = &"lock"
 
@@ -284,20 +282,18 @@ static func map_for(id: StringName) -> Array:
 
 
 static func texture_for(id: StringName) -> Texture2D:
-	if ArtStyle.fable:
-		var f: Texture2D = fable_texture(id)
-		if f != null:
-			return f
+	var f: Texture2D = fable_texture(id)
+	if f != null:
+		return f
 	if not _textures.has(id):
 		_textures[id] = ImageTexture.create_from_image(image_from(map_for(id)))
 	return _textures[id]
 
 
 static func lock_texture() -> Texture2D:
-	if ArtStyle.fable:
-		var f: Texture2D = fable_texture(LOCK_ID)
-		if f != null:
-			return f
+	var f: Texture2D = fable_texture(LOCK_ID)
+	if f != null:
+		return f
 	if not _textures.has(&"_lock"):
 		_textures[&"_lock"] = ImageTexture.create_from_image(image_from(LOCK_MAP))
 	return _textures[&"_lock"]
@@ -307,7 +303,7 @@ static func fable_path(id: StringName) -> String:
 	return FABLE_DIR + String(id) + "_f01.png"
 
 
-## The new set's icon of `id` (a skill or LOCK_ID), null when it has none (cached either way).
+## The icon file's picture of `id` (a skill or LOCK_ID), null when it has none (cached either way).
 static func fable_texture(id: StringName) -> Texture2D:
 	if not _fable_cache.has(id):
 		var path: String = fable_path(id)

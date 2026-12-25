@@ -6,24 +6,24 @@ extends "res://tests/base_test.gd"
 ## (● R27), the player's action timing (frames, duration, movement and facing locked, target tile
 ## reported, repeat while held, non-tools do nothing), and in main.tscn: left click with a tool, F6.
 
-const CheckRender := preload("res://tools/check_render.gd")
 const E: int = RigData.Dir.EAST
 
+const DIR: String = "res://art/fable/"
 ## [sheet file, frames per direction, cell] per action, from brief §5.6 "슬라이스 몸 동작" and
-## 03-pixel/prompts.md 21차 (written out here, not read from RigData).
+## 04-env/fable-surface/prompts.md §6 (written out here, not read from RigData).
 const DOC: Dictionary[int, Array] = {
-	RigData.Anim.PICKAXE: ["base_body_v03_pickaxe.png", 6, 64],
-	RigData.Anim.HOE: ["base_body_v03_hoe.png", 6, 64],
-	RigData.Anim.SICKLE: ["base_body_v03_sickle.png", 6, 64],
-	RigData.Anim.WATERING: ["base_body_v03_watering.png", 8, 64],
-	RigData.Anim.SWORD: ["base_body_v03_sword.png", 8, 64],
-	RigData.Anim.BOW: ["base_body_v03_bow.png", 8, 64],
-	RigData.Anim.MAGIC: ["base_body_v03_magic.png", 6, 64],
-	RigData.Anim.THROW: ["base_body_v03_throw.png", 7, 32],
-	RigData.Anim.AXE: ["base_body_v03_axe.png", 6, 64],  # M7b (appended after the poses)
+	RigData.Anim.PICKAXE: ["body_f01_pickaxe.png", 6, 64],
+	RigData.Anim.HOE: ["body_f01_hoe.png", 6, 64],
+	RigData.Anim.SICKLE: ["body_f01_sickle.png", 6, 64],
+	RigData.Anim.WATERING: ["body_f01_watering.png", 8, 64],
+	RigData.Anim.SWORD: ["body_f01_sword.png", 8, 64],
+	RigData.Anim.BOW: ["body_f01_bow.png", 8, 64],
+	RigData.Anim.MAGIC: ["body_f01_magic.png", 6, 64],
+	RigData.Anim.THROW: ["body_f01_throw.png", 7, 32],
+	RigData.Anim.AXE: ["body_f01_axe.png", 6, 64],  # M7b (appended after the poses)
 }
-## Re-pivot of each action's rows (south, east, north): the v03 sheets are cut with the feet on the cell's feet
-## row already (03-pixel 21차), so none.
+## Re-pivot of each action's rows (south, east, north): the sheets are drawn with the feet on the cell's feet
+## row already, so none.
 const PIVOT: Dictionary[int, Array] = {
 	RigData.Anim.PICKAXE: [0, 0, 0], RigData.Anim.HOE: [0, 0, 0], RigData.Anim.SICKLE: [0, 0, 0],
 	RigData.Anim.WATERING: [0, 0, 0], RigData.Anim.SWORD: [0, 0, 0], RigData.Anim.BOW: [0, 0, 0],
@@ -62,11 +62,11 @@ func _check_tables() -> void:
 		var frames: int = doc[1]
 		var first: int = 1 if cell == 64 else 0
 		check(RigData.is_action(anim), "%s is an action" % name)
-		check_eq(RigData.SHEET_PATHS[anim], "res://art/chars/" + str(doc[0]), "%s sheet" % name)
+		check_eq(RigData.sheet(anim).resource_path, DIR + str(doc[0]), "%s sheet" % name)
 		check_eq(RigData.frame_count(anim), frames, "%s frames" % name)
 		check_eq(RigData.cell(anim), cell, "%s cell" % name)
 		check_eq(RigData.body_offset(anim), Vector2i(16, 16) if cell == 64 else Vector2i.ZERO, "%s 32 frame inside the cell" % name)
-		var sheet: Image = _image(RigData.SHEET_PATHS[anim])
+		var sheet: Image = _image(RigData.sheet(anim).resource_path)
 		check_eq(sheet.get_size(), Vector2i(cell * (first + frames), cell * 3), "%s sheet size (start column %d + %d frames, 3 rows)" % [
 			name, first, frames])
 		for row: int in 3:
@@ -84,10 +84,10 @@ func _check_tables() -> void:
 ## with its feet row (y=31) on the feet, pixel for pixel (so every column shares those feet). Throw:
 ## each row's lowest opaque pixel over its frames is row 31 (re-pivoted to the frame bottom).
 func _check_foot_alignment() -> void:
-	var walk: Image = _image(RigData.SHEET_PATHS[RigData.Anim.WALK])
+	var walk: Image = _image(RigData.sheet(RigData.Anim.WALK).resource_path)
 	for anim: int in RigData.ACTION_ANIMS:
 		var name: String = RigData.ANIM_NAMES[anim]
-		var sheet: Image = _image(RigData.SHEET_PATHS[anim])
+		var sheet: Image = _image(RigData.sheet(anim).resource_path)
 		var cell: int = RigData.cell(anim)
 		for row: int in 3:
 			if cell == 64:
@@ -95,7 +95,7 @@ func _check_foot_alignment() -> void:
 				a.blit_rect_mask(sheet, sheet, Rect2i(0, row * 64, 64, 64), FEET - Vector2i(32, 48))
 				var b: Image = Image.create_empty(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
 				b.blit_rect_mask(walk, walk, Rect2i(0, row * 32, 32, 32), FEET - Vector2i(16, 32))
-				check_eq(CheckRender.count_diff(a, b), 0, "%s %s start column on the feet = walk frame 0 on the feet" % [
+				check(a.get_data() == b.get_data(), "%s %s start column on the feet = walk frame 0 on the feet" % [
 					name, RigData.DIR_NAMES[row]])
 				check_eq(RigData.body_rect(row, -1, anim), Rect2i(0, row * 64, 64, 64), "%s frame -1 = start column" % name)
 				check_eq(sheet.get_region(Rect2i(0, row * 64, 64, 64)).get_used_rect().end.y, 48, "%s %s start feet row y=47" % [
@@ -124,31 +124,28 @@ func _render_node(c: Character) -> Image:
 
 
 ## The same frame built from the sheets and the rules: body cell with its feet on FEET (64 cell: the
-## cell's (32, 48); 32 cell: (16, 32)), the signature layer at walk v01 position + re-pivot + the
-## frame's anchor (torso, or head for the halo) unless the action holds it (miner pickaxe, archer
-## bow), back gear behind the body except facing north, the others in front; west = east mirrored.
+## cell's (32, 48); 32 cell: (16, 32)), the signature layer at walk frame 0's place + re-pivot + the
+## frame's torso anchor unless the action holds it (miner pickaxe, archer
+## bow), back gear (the cleric's lamp staff too) behind the body except facing north, the others in front; west = east mirrored.
 func _expected(class_id: String, dir: int, anim: int, f: int) -> Image:
-	if anim == RigData.Anim.SWORD:
-		f = [0, 3, 4, 5, 6, 6, 7, 7][f]  # playtest 12-24: the blow (the sheet's frame 4) on frame 2, where the sword lands
 	var canvas: Image = Image.create_empty(CANVAS.x, CANVAS.y, false, Image.FORMAT_RGBA8)
 	var row: int = 1 if dir == RigData.Dir.WEST else dir
 	var doc: Array = DOC[anim]
 	var cell: int = doc[2]
 	var first: int = 1 if cell == 64 else 0
-	var sheet: Image = _image("res://art/chars/" + str(doc[0]))
+	var sheet: Image = _image(DIR + str(doc[0]))
 	var body_src: Rect2i = Rect2i((first + f) * cell, row * cell, cell, cell)
 	var body_at: Vector2i = FEET - (Vector2i(32, 48) if cell == 64 else Vector2i(16, 32))
 	var sig: RigData.Signature = RigData.signature_for(class_id)
 	var held: bool = (class_id == "miner" and anim == RigData.Anim.PICKAXE) or (class_id == "archer" and anim == RigData.Anim.BOW)
-	var table: Array[Array] = RigAnchors.HEAD if class_id == "cleric" else RigAnchors.TORSO
-	var rows: Array = table[anim]
+	var rows: Array = RigAnchorsFable.TORSO[anim]
 	var frames: Array = rows[row]
 	var anchor: Vector2i = frames[f]
 	var pivot: int = PIVOT[anim][row]
-	var sig_at: Vector2i = FEET - Vector2i(16, 32) + sig.pos_v01 + Vector2i(0, pivot) + anchor
+	var sig_at: Vector2i = FEET - Vector2i(16, 32) + Vector2i(0, pivot) + anchor
 	var layer: Image = _image(sig.path)
 	var sig_src: Rect2i = sig.source_rect(row)
-	var back: bool = class_id == "miner" or class_id == "archer"
+	var back: bool = class_id == "miner" or class_id == "archer" or class_id == "cleric"
 	var behind: bool = back and row != RigData.Dir.NORTH
 	if not held and behind:
 		canvas.blit_rect_mask(layer, layer, sig_src, sig_at)
@@ -197,14 +194,15 @@ func _check_node_render() -> void:
 	var walk0: PackedByteArray = _render_node(c2).get_data()
 	c2.show_action(RigData.Anim.SWORD, 4)
 	check(_render_node(c2).get_data() != walk0, "a sword frame differs from idle")
-	check(LightGen.count_opaque(_render_node(c2)) > 300, "a rendered frame has the body and the shield")
+	var body: Image = _image(c2.body.texture.resource_path).get_region(Rect2i(c2.body.region_rect))
+	check(LightGen.count_opaque(_render_node(c2)) > LightGen.count_opaque(body), "a rendered frame has the body and the shield")
 	c2.free()
 	note("action frames: %d node renders compared with sheet composites in %d ms" % [frames, Time.get_ticks_msec() - t0])
 
 
 ## ● R27: the miner's pickaxe action and the archer's bow action hide the back signature (it is the
 ## tool in hand); every other class keeps its signature as a layer in every action (the paladin's
-## shield while the sword swings, the herbalist's pouch while farming, the halo during magic).
+## shield while the sword swings, the herbalist's pouch while farming, the lamp staff during magic).
 func _check_hide_rules() -> void:
 	var hidden: Array[String] = []
 	for class_id: String in Config.CLASSES:

@@ -6,18 +6,11 @@ extends "res://tests/base_test.gd"
 ## scene main.tscn (local player from the keys, dummies, camera follow and clamp, y-sort parent,
 ## safe-zone rule, evening toggle).
 
-const CheckRender := preload("res://tools/check_render.gd")
+const FABLE_DIR: String = "res://art/fable/"
 
 ## Our art in game/art and where it was copied from (repo-relative). Checked byte for byte when the
 ## repo's assets/ folder is next to game/ (it is not in an exported build or a bare game/ copy).
 const ART_SOURCES: Dictionary[String, String] = {
-	"res://art/chars/base_body_v03_walk.png": "assets/concept/03-pixel/base_body_v03_walk.png",
-	"res://art/chars/base_body_v03_idle.png": "assets/concept/03-pixel/base_body_v03_idle.png",
-	"res://art/chars/sig_paladin_shield_v02.png": "assets/concept/03-pixel/sig_paladin_shield_v02.png",
-	"res://art/chars/sig_miner_pickaxe_v02.png": "assets/concept/03-pixel/sig_miner_pickaxe_v02.png",
-	"res://art/chars/sig_archer_bow_v02.png": "assets/concept/03-pixel/sig_archer_bow_v02.png",
-	"res://art/chars/sig_cleric_halo_v02.png": "assets/concept/03-pixel/sig_cleric_halo_v02.png",
-	"res://art/chars/sig_herbalist_pouch_v03.png": "assets/concept/03-pixel/sig_herbalist_pouch_v03.png",
 	"res://art/env/altar_v04.png": "assets/concept/04-env/altar_v04.png",
 	"res://art/env/altar_v04_unlit.png": "assets/concept/04-env/altar_v04_unlit.png",
 	"res://art/tiles/tiles_grass-soil_v03.png": "assets/concept/04-env/tiles_grass-soil_v03.png",
@@ -33,14 +26,6 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/tiles/tiles_ash_var_1_v02.png": "assets/concept/04-env/tiles_ash_var_1_v02.png",
 	"res://art/tiles/tiles_ash_var_2_v02.png": "assets/concept/04-env/tiles_ash_var_2_v02.png",
 	"res://art/tiles/tiles_ash_var_3_v02.png": "assets/concept/04-env/tiles_ash_var_3_v02.png",
-	"res://art/chars/base_body_v03_pickaxe.png": "assets/concept/03-pixel/base_body_v03_pickaxe.png",
-	"res://art/chars/base_body_v03_hoe.png": "assets/concept/03-pixel/base_body_v03_hoe.png",
-	"res://art/chars/base_body_v03_sickle.png": "assets/concept/03-pixel/base_body_v03_sickle.png",
-	"res://art/chars/base_body_v03_watering.png": "assets/concept/03-pixel/base_body_v03_watering.png",
-	"res://art/chars/base_body_v03_sword.png": "assets/concept/03-pixel/base_body_v03_sword.png",
-	"res://art/chars/base_body_v03_bow.png": "assets/concept/03-pixel/base_body_v03_bow.png",
-	"res://art/chars/base_body_v03_magic.png": "assets/concept/03-pixel/base_body_v03_magic.png",
-	"res://art/chars/base_body_v03_throw.png": "assets/concept/03-pixel/base_body_v03_throw.png",
 	"res://art/items/item_sprig_healing_v02.png": "assets/concept/04-env/item_sprig_healing_v02.png",
 	"res://art/items/item_sprig_buff_v02.png": "assets/concept/04-env/item_sprig_buff_v02.png",
 	"res://art/items/item_sprig_poison_v02.png": "assets/concept/04-env/item_sprig_poison_v02.png",
@@ -60,14 +45,7 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/items/item_stone_veined_v02.png": "assets/concept/04-env/item_stone_veined_v02.png",
 	"res://art/items/item_stone_mould_v02.png": "assets/concept/04-env/item_stone_mould_v02.png",
 	"res://art/items/item_stone_block_v02.png": "assets/concept/04-env/item_stone_block_v02.png",
-	# M4a: the base body's hurt and death, the heretic's five sheets, the death bag and the broken shrine's bones
-	"res://art/chars/base_body_v03_hurt.png": "assets/concept/03-pixel/base_body_v03_hurt.png",
-	"res://art/chars/base_body_v03_death.png": "assets/concept/03-pixel/base_body_v03_death.png",
-	"res://art/enemies/heretic_v02_walk.png": "assets/concept/03-pixel/heretic_v02_walk.png",
-	"res://art/enemies/heretic_v02_idle.png": "assets/concept/03-pixel/heretic_v02_idle.png",
-	"res://art/enemies/heretic_v02_attack.png": "assets/concept/03-pixel/heretic_v02_attack.png",
-	"res://art/enemies/heretic_v02_hurt.png": "assets/concept/03-pixel/heretic_v02_hurt.png",
-	"res://art/enemies/heretic_v02_death.png": "assets/concept/03-pixel/heretic_v02_death.png",
+	# M4a: the death bag and the broken shrine's bones
 	"res://art/env/prop_sack_small_v03.png": "assets/concept/04-env/prop_sack_small_v03.png",
 	"res://art/env/prop_bone_pile_a_v02.png": "assets/concept/04-env/prop_bone_pile_a_v02.png",
 	# M3a: the dungeon (04-env cliff tileset, ore tiles, cracks, props, ore items)
@@ -117,8 +95,7 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/env/relic_bench_v03.png": "assets/concept/04-env/relic_bench_v03.png",
 	"res://art/env/storage_chest_v02.png": "assets/concept/04-env/storage_chest_v02.png",
 	"res://art/env/flame_small_v01.png": "assets/concept/04-env/flame_small_v01.png",
-	# M7b: the axe chop sheet, the tree and its stump, the build sheet (● R37 stone candidate, touch-up v02), the lantern post.
-	"res://art/chars/base_body_v03_axe.png": "assets/concept/03-pixel/base_body_v03_axe.png",
+	# M7b: the tree and its stump, the build sheet (● R37 stone candidate, touch-up v02), the lantern post.
 	"res://art/env/tree_v02.png": "assets/concept/04-env/tree_v02.png",
 	"res://art/env/stump_v01.png": "assets/concept/04-env/stump_v01.png",
 	"res://art/env/build_stone_candA_v02.png": "assets/concept/04-env/build_stone_candA_v02.png",
@@ -130,17 +107,6 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/items/item_ingot_iron_a_v02.png": "assets/concept/04-env/item_ingot_iron_a_v02.png",
 	# M8: the pilgrim merchant's breathing idle (PixelLab 15차, the base body's idle layout).
 	"res://art/npcs/merchant_v02_idle.png": "assets/concept/03-pixel/merchant_v02_idle.png",
-	# M11 creature art: the five creatures' standing and walk sheets (PixelLab 16차, cleaned v02).
-	"res://art/creatures/hare_v02_rotations.png": "assets/concept/03-pixel/hare_v02_rotations.png",
-	"res://art/creatures/hare_v02_walk.png": "assets/concept/03-pixel/hare_v02_walk.png",
-	"res://art/creatures/deer_v02_rotations.png": "assets/concept/03-pixel/deer_v02_rotations.png",
-	"res://art/creatures/deer_v02_walk.png": "assets/concept/03-pixel/deer_v02_walk.png",
-	"res://art/creatures/lamp_fox_v02_rotations.png": "assets/concept/03-pixel/lamp_fox_v02_rotations.png",
-	"res://art/creatures/lamp_fox_v02_walk.png": "assets/concept/03-pixel/lamp_fox_v02_walk.png",
-	"res://art/creatures/silver_stag_v02_rotations.png": "assets/concept/03-pixel/silver_stag_v02_rotations.png",
-	"res://art/creatures/silver_stag_v02_walk.png": "assets/concept/03-pixel/silver_stag_v02_walk.png",
-	"res://art/creatures/ash_owl_v02_rotations.png": "assets/concept/03-pixel/ash_owl_v02_rotations.png",
-	"res://art/creatures/ash_owl_v02_walk.png": "assets/concept/03-pixel/ash_owl_v02_walk.png",
 	# M12a (● brief §5.7 R49): the altar's tier-1 candA with its companions, the heretic-side candB flames, the cracked support pillar.
 	"res://art/env/altar_up1_candA_v02.png": "assets/concept/04-env/altar_up1_candA_v02.png",
 	"res://art/env/altar_up1_candA_v02_unlit.png": "assets/concept/04-env/altar_up1_candA_v02_unlit.png",
@@ -166,19 +132,7 @@ const ART_SOURCES: Dictionary[String, String] = {
 	"res://art/enemies/boss_leader_v03_cast_emissive.png": "assets/concept/03-pixel/boss_leader_v03_cast_emissive.png",
 }
 const SIZES: Dictionary[String, Vector2i] = {
-	"res://art/chars/base_body_v03_walk.png": Vector2i(192, 96),
-	"res://art/chars/base_body_v03_idle.png": Vector2i(128, 96),
 	"res://art/npcs/merchant_v02_idle.png": Vector2i(128, 96),
-	"res://art/creatures/hare_v02_rotations.png": Vector2i(96, 24),
-	"res://art/creatures/hare_v02_walk.png": Vector2i(144, 72),
-	"res://art/creatures/deer_v02_rotations.png": Vector2i(160, 36),
-	"res://art/creatures/deer_v02_walk.png": Vector2i(240, 108),
-	"res://art/creatures/lamp_fox_v02_rotations.png": Vector2i(144, 24),
-	"res://art/creatures/lamp_fox_v02_walk.png": Vector2i(216, 72),
-	"res://art/creatures/silver_stag_v02_rotations.png": Vector2i(176, 44),
-	"res://art/creatures/silver_stag_v02_walk.png": Vector2i(264, 132),
-	"res://art/creatures/ash_owl_v02_rotations.png": Vector2i(64, 24),
-	"res://art/creatures/ash_owl_v02_walk.png": Vector2i(96, 72),
 	"res://art/env/altar_up1_candA_v02.png": Vector2i(56, 64),
 	"res://art/env/altar_up1_candA_v02_unlit.png": Vector2i(56, 64),
 	"res://art/env/altar_up1_candA_v02_litbase.png": Vector2i(56, 64),
@@ -200,26 +154,21 @@ const SIZES: Dictionary[String, Vector2i] = {
 	"res://art/enemies/boss_leader_v03_death_emissive.png": Vector2i(392, 144),
 	"res://art/enemies/boss_leader_v03_cast.png": Vector2i(576, 192),
 	"res://art/enemies/boss_leader_v03_cast_emissive.png": Vector2i(576, 192),
-	"res://art/chars/sig_paladin_shield_v02.png": Vector2i(192, 96),
-	"res://art/chars/sig_miner_pickaxe_v02.png": Vector2i(96, 32),
-	"res://art/chars/sig_archer_bow_v02.png": Vector2i(96, 32),
-	"res://art/chars/sig_cleric_halo_v02.png": Vector2i(12, 5),
-	"res://art/chars/sig_herbalist_pouch_v03.png": Vector2i(96, 32),
 	"res://art/env/altar_v04.png": Vector2i(48, 57),
 	"res://art/env/altar_v04_unlit.png": Vector2i(48, 57),
 }
 
 ## Expected visible layers per class and direction (south, east, north, west), back to front.
 ## Written out here on purpose (brief §5.6): back gear behind the body facing south / east / west,
-## in front facing north; shield, pouch and halo always in front.
+## in front facing north; shield and pouch always in front.
 const ORDER: Dictionary[String, Array] = {
 	"paladin": [[&"body", &"arm"], [&"body", &"arm"], [&"body", &"arm"], [&"body", &"arm"]],
 	"miner": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],
 	"archer": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],
-	"cleric": [[&"body", &"float"], [&"body", &"float"], [&"body", &"float"], [&"body", &"float"]],
+	"cleric": [[&"back", &"body"], [&"back", &"body"], [&"body", &"back"], [&"back", &"body"]],  # the lamp staff, on the back
 	"herbalist": [[&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"], [&"body", &"waist"]],
 }
-## Re-pivot x (south, east, north): the v03 sheets (03-pixel 21차) are cut with the feet on the frame bottom, so none.
+## Re-pivot x (south, east, north): the sheets are drawn with the feet on the frame bottom, so none.
 const PIVOT: Array[Array] = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0],
 	[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]]
 const TICK: float = 1.0 / 60.0
@@ -227,8 +176,8 @@ const TICK: float = 1.0 / 60.0
 
 func run() -> Array[String]:
 	_check_art()
-	_check_fable()
-	_check_fable_structures()
+	_check_body()
+	_check_structures()
 	_check_anchor_table()
 	_check_layer_order()
 	_check_mirror()
@@ -248,10 +197,10 @@ func run() -> Array[String]:
 	return failures
 
 
-## 2-2b (● R67): res://art/fable is a byte copy of assets/concept/04-env/fable-surface, and with ArtStyle.fable the rig draws the
-## new body. 2-3 (R70): every action has its own sheet in the v03 layout, the signature layer shows on the fable anchors, and the
-## colour presets swap the fable ramps.
-func _check_fable() -> void:
+## 2-2b (● R67): res://art/fable is a byte copy of assets/concept/04-env/fable-surface, and the rig draws its body. 2-3 (R70): every action
+## has its own sheet in the cells and frames of brief §5.6, the signature layer shows on its anchors, and the colour presets swap the
+## body's ramps.
+func _check_body() -> void:
 	var repo: String = ProjectSettings.globalize_path("res://").path_join("..")
 	var src_dir: String = repo.path_join("assets/concept/04-env/fable-surface")
 	# 2-3 (● R70): the altar, the dungeon entrance and the crops come from fable-structures (its src/build.py --copy)
@@ -259,13 +208,13 @@ func _check_fable() -> void:
 	# 2-3: the creatures and the merchant come from 03-pixel/fable-creatures (its src/build.py --copy)
 	var creatures_dir: String = repo.path_join("assets/concept/03-pixel/fable-creatures")
 	var files: int = 0
-	for f: String in DirAccess.get_files_at(ArtStyle.DIR):
+	for f: String in DirAccess.get_files_at(FABLE_DIR):
 		if f.ends_with(".png") or f.ends_with(".json"):
 			files += 1
 			for dir: String in [src_dir, structures_dir, creatures_dir]:
 				var src: String = dir.path_join(f)
 				if FileAccess.file_exists(src):
-					check_eq(FileAccess.get_md5(ArtStyle.DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
+					check_eq(FileAccess.get_md5(FABLE_DIR + f), FileAccess.get_md5(src), "%s is a byte copy of %s" % [f, dir.get_file()])
 	check(files >= 64, "res://art/fable holds the set (%d files)" % files)
 	# 2-3 (R75): the second dungeon's tiles and entrance, the corrupted's sheets and effects (their src/build.py --copy)
 	var folders: Dictionary[String, String] = {"dungeon2": "04-env/fable-dungeon2", "corrupted": "03-pixel/fable-corrupted",
@@ -273,24 +222,24 @@ func _check_fable() -> void:
 	for sub: String in folders:
 		var from: String = repo.path_join("assets/concept").path_join(folders[sub])
 		var off: PackedStringArray = []
-		for f: String in DirAccess.get_files_at(ArtStyle.DIR + sub):
-			if (f.ends_with(".png") or f.ends_with(".json")) and FileAccess.get_md5(ArtStyle.DIR + sub.path_join(f)) != FileAccess.get_md5(from.path_join(f)):
+		for f: String in DirAccess.get_files_at(FABLE_DIR + sub):
+			if (f.ends_with(".png") or f.ends_with(".json")) and FileAccess.get_md5(FABLE_DIR + sub.path_join(f)) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
 		check(off.is_empty(), "res://art/fable/%s is a byte copy of %s: %s" % [sub, folders[sub], ", ".join(off)])
 	for anim: int in RigData.ANIM_NAMES.size():
-		var old: Vector2i = Vector2i(RigData.sheet_for(anim, false).get_size())
-		check_eq(Vector2i(RigData.sheet_for(anim, true).get_size()), old, "fable %s: the v03 sheet size" % RigData.ANIM_NAMES[anim])
-	ArtStyle.fable = true
+		var cell: int = RigData.CELLS[anim]
+		check_eq(Vector2i(RigData.sheet(anim).get_size()), Vector2i(cell * (RigData.FIRST_COLUMN[anim] + RigData.FRAME_COUNTS[anim]), cell * 3),
+			"%s: its sheet's cells and frames" % RigData.ANIM_NAMES[anim])
 	var c: Character = Character.new()
 	c.animate = false
 	c.class_id = "paladin"
 	c.set_colors(1, 1)
-	check(c.body.texture == RigData.FABLE_IDLE_SHEET and c.body.material != null, "fable: idle sheet, colour preset on")
-	check(c.signature.path == ArtStyle.DIR + "sig_paladin_shield_f01.png", "fable: the new shield")
+	check(c.body.texture == RigData.IDLE_SHEET and c.body.material != null, "idle sheet, colour preset on")
+	check(c.signature.path == FABLE_DIR + "sig_paladin_shield_f01.png", "the new shield")
 	# Playtest p2-start-3: facing south the miner's pickaxe (on his back, under the body) peeks beside the head and rests on the shoulder: no
 	# pixel over the head's top (it read as a second halo there) and touching the body (walk frame 0, the cell the layer is drawn on).
-	var pick: Image = (load(ArtStyle.DIR + "sig_miner_pickaxe_f01.png") as Texture2D).get_image().get_region(Rect2i(0, 0, 32, 32))
-	var south: Image = RigData.FABLE_WALK_SHEET.get_image().get_region(Rect2i(0, 0, 32, 32))
+	var pick: Image = (load(FABLE_DIR + "sig_miner_pickaxe_f01.png") as Texture2D).get_image().get_region(Rect2i(0, 0, 32, 32))
+	var south: Image = RigData.WALK_SHEET.get_image().get_region(Rect2i(0, 0, 32, 32))
 	var touches: bool = false
 	for i: int in 32 * 32:
 		var at: Vector2i = Vector2i(i % 32, i / 32)
@@ -298,47 +247,46 @@ func _check_fable() -> void:
 			for n: Vector2i in [at + Vector2i.LEFT, at + Vector2i.RIGHT, at + Vector2i.UP, at + Vector2i.DOWN]:
 				touches = touches or Rect2i(0, 0, 32, 32).has_point(n) and south.get_pixelv(n).a > 0.5
 	check(pick.get_used_rect().position.y >= south.get_used_rect().position.y and touches,
-		"fable: the pickaxe facing south rests beside the head (top row %d, the head's %d), touching the body" % [pick.get_used_rect().position.y,
+		"the pickaxe facing south rests beside the head (top row %d, the head's %d), touching the body" % [pick.get_used_rect().position.y,
 		south.get_used_rect().position.y])
 	c.walking = true
 	c.direction = RigData.Dir.NORTH
 	c.frame = 3
-	check(c.body.texture == RigData.FABLE_WALK_SHEET and c.body.region_rect == Rect2(96, 64, 32, 32), "fable: walk north frame 3")
+	check(c.body.texture == RigData.WALK_SHEET and c.body.region_rect == Rect2(96, 64, 32, 32), "walk north frame 3")
 	c.show_action(RigData.Anim.SWORD, 2)
 	c.set_frame(2)
-	check(c.body.texture == RigData.FABLE_SHEETS[RigData.Anim.SWORD], "fable: the sword sheet")
-	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "fable: sword north frame 2 (start column first)")
-	check(c.signature_sprite().visible, "fable: the signature layer shows in an action")
+	check(c.body.texture == RigData.SHEETS[RigData.Anim.SWORD], "the sword sheet")
+	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "sword north frame 2 (start column first)")
+	check(c.signature_sprite().visible, "the signature layer shows in an action")
 	_check_hand_light(c)
 	c.end_action()
 	for dir: int in 4:  # the cleric's lamp staff (its class since _check_hand_light) is worn on the back: behind the body but facing north
 		c.direction = dir as RigData.Dir
-		check_eq(c.draw_order(), [&"body", &"back"] if dir == RigData.Dir.NORTH else [&"back", &"body"], "fable: %s lamp staff" % RigData.DIR_NAMES[dir])
+		check_eq(c.draw_order(), [&"body", &"back"] if dir == RigData.Dir.NORTH else [&"back", &"body"], "%s lamp staff" % RigData.DIR_NAMES[dir])
 	c.free()
-	# the swap: each fable ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
-	var walk: Image = RigData.FABLE_WALK_SHEET.get_image()
+	# the swap: each ramp colour is on the body (BodyColors sources), and the presets name the same colours by index
+	var walk: Image = RigData.WALK_SHEET.get_image()
 	var seen: Dictionary[Color, bool] = {}
 	for y: int in walk.get_height():
 		for x: int in walk.get_width():
 			if walk.get_pixel(x, y).a > 0.5:
 				seen[walk.get_pixel(x, y)] = true
-	for col: Color in BodyColors.FABLE_HAIR + BodyColors.FABLE_OUTFIT:
-		check(seen.has(col), "fable: swap source %s is drawn on the walk sheet" % col.to_html(false))
-	check_eq(BodyColors.FABLE_HAIR_PRESETS.size(), BodyColors.HAIR_PRESETS.size(), "fable: as many hair presets")
-	check_eq(BodyColors.FABLE_OUTFIT_PRESETS.size(), BodyColors.OUTFIT_PRESETS.size(), "fable: as many outfit presets")
-	check_eq(BodyColors.hair_name(2), "금발", "fable: hair preset 2 is still blond")
-	ArtStyle.fable = false
-	check_eq(BodyColors.outfit_name(0), "생성", "old set: outfit 0 named for its colour")
+	for col: Color in BodyColors.HAIR + BodyColors.OUTFIT:
+		check(seen.has(col), "swap source %s is drawn on the walk sheet" % col.to_html(false))
+	# a preset's index is saved and sent: what each names stays (R64's list; outfit 0 is the drawn blue-grey tunic)
+	check_eq(range(BodyColors.HAIR_PRESETS.size()).map(BodyColors.hair_name), ["갈색", "검정", "금발", "붉은색", "잿빛"], "hair presets by index")
+	check_eq(range(BodyColors.OUTFIT_PRESETS.size()).map(BodyColors.outfit_name), ["청회색", "진홍", "남색", "이끼", "보라", "검정"],
+		"outfit presets by index")
 
 
 ## The light in the praying cleric's hands (Character.hand_light): the body's cell of its own sheet in every direction, mirrored with the
-## rig facing west; nobody else's, no other action's, not while drinking, not in the old set.
+## rig facing west; nobody else's, no other action's, not while drinking.
 func _check_hand_light(c: Character) -> void:
-	check_eq(RigData.FABLE_MAGIC_LIGHT.get_size(), RigData.FABLE_SHEETS[RigData.Anim.MAGIC].get_size(), "hand light: the magic sheet's cells")
+	check_eq(RigData.MAGIC_LIGHT.get_size(), RigData.SHEETS[RigData.Anim.MAGIC].get_size(), "hand light: the magic sheet's cells")
 	c.show_action(RigData.Anim.MAGIC, 3)
 	check(not c.hand_light.visible, "hand light: not the paladin's")
 	c.class_id = "cleric"
-	var sheet: Image = RigData.FABLE_MAGIC_LIGHT.get_image()
+	var sheet: Image = RigData.MAGIC_LIGHT.get_image()
 	for dir: int in 4:
 		c.direction = dir as RigData.Dir
 		check(c.hand_light.visible and c.hand_light.region_rect == c.body.region_rect and c.hand_light.offset == c.body.position
@@ -369,16 +317,12 @@ func _check_hand_light(c: Character) -> void:
 		far.show_state(far.sim_position, RigData.Dir.SOUTH, false)
 	c.show_action(RigData.Anim.THROW, 3)
 	check(not c.hand_light.visible, "hand light: the magic action only")
-	ArtStyle.fable = false
-	c.show_action(RigData.Anim.MAGIC, 3)
-	check(not c.hand_light.visible, "hand light: not in the old set")
-	ArtStyle.fable = true
 
 
-## 2-3 (● R70): with the new set the surface's dungeon entrance is fable-structures' arch (steps drawn in, no stairs overlay) on the old
-## arch's place with its ash decal, and the fields draw its crop sheets (crops_v03's 112x48 layout; dry and watered differ only in the
-## seed mound). The altar's own checks are in test_altar_tier.gd.
-func _check_fable_structures() -> void:
+## 2-3 (● R70): the surface's dungeon entrance is fable-structures' arch (steps drawn in, no stairs overlay) on its footprint with its ash
+## decal, and the fields draw its crop sheets (112x48; dry and watered differ only in the seed mound). The altar's own checks are in
+## test_altar_tier.gd.
+func _check_structures() -> void:
 	var d: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var rect: Rect2i = d.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
 	var holder: Node2D = Node2D.new()
@@ -389,24 +333,21 @@ func _check_fable_structures() -> void:
 		layers.append(layer)
 	var fx: FixtureView = FixtureView.new()
 	holder.add_child(fx)
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	fx.setup(d, layers[0], layers[1], layers[2])
 	var n: Node2D = fx.nodes[rect.position]
 	var arch: Sprite2D = n.get_node_or_null(^"Arch") as Sprite2D
-	check(arch != null and arch.texture == FixtureView.FABLE_ENTRANCE, "fable: the entrance's arch")
-	check(n.get_node_or_null(^"Stairs") == null, "fable: its steps are in the picture (no stairs overlay)")
+	check(arch != null and arch.texture.resource_path == FABLE_DIR + "entrance_f01.png", "the entrance's arch")
+	check(n.get_node_or_null(^"Stairs") == null, "its steps are in the picture (no stairs overlay)")
 	if arch != null:
-		check_eq(Vector2i(arch.position + n.position), FixtureView.arch_origin(rect, rect.end.y * Config.TILE - 1), "fable: on the arch's place")
-		check_eq(FixtureView.FABLE_ENTRANCE.get_size(), FixtureView.ARCH.get_size(), "fable: the arch's canvas")
-	check(fx.debris.has(rect.position) and fx.debris[rect.position].texture == FixtureView.FABLE_DEBRIS, "fable: its ash decal")
-	check_eq(fx.verify()["mismatches"], 0, "fable: fixtures = data")
+		check_eq(Vector2i(arch.position + n.position), FixtureView.arch_origin(rect, rect.end.y * Config.TILE - 1), "on the arch's place")
+	check(fx.debris.has(rect.position) and fx.debris[rect.position].texture.resource_path == FABLE_DIR + "entrance_debris_f01.png", "its ash decal")
+	check_eq(fx.verify()["mismatches"], 0, "fixtures = data")
 	var dry: Texture2D = FieldView.crop_sheet(false)
 	var wet: Texture2D = FieldView.crop_sheet(true)
-	check(dry != null and dry.resource_path == FieldView.FABLE_CROPS_PATHS[false], "fable: the dry crop sheet")
-	check(wet != null and wet.resource_path == FieldView.FABLE_CROPS_PATHS[true], "fable: the watered one")
+	check(dry != null and dry.resource_path == FABLE_DIR + "crops_f01_sheet.png", "the dry crop sheet")
+	check(wet != null and wet.resource_path == FABLE_DIR + "crops_f01_sheet_wet.png", "the watered one")
 	if dry != null and wet != null:
-		check_eq(Vector2i(dry.get_size()), Vector2i(112, 48), "fable crops: crops_v03's layout")
+		check_eq(Vector2i(dry.get_size()), Vector2i(112, 48), "crops: 7 columns, 3 rows of 16 px")
 		var a: Image = LightGen.to_rgba8(dry.get_image())
 		var b: Image = LightGen.to_rgba8(wet.get_image())
 		var differ_out: int = 0
@@ -420,10 +361,7 @@ func _check_fable_structures() -> void:
 						differ_mound += 1
 					else:
 						differ_out += 1
-		check(differ_mound > 20 and differ_out == 0, "fable crops: dry and watered differ in the seed mound only (%d px, %d elsewhere)" % [differ_mound, differ_out])
-	ArtStyle.fable = false
-	check(FieldView.crop_sheet(false).resource_path != FieldView.FABLE_CROPS_PATHS[false], "old set: the old crop sheet")
-	ArtStyle.fable = was
+		check(differ_mound > 20 and differ_out == 0, "crops: dry and watered differ in the seed mound only (%d px, %d elsewhere)" % [differ_mound, differ_out])
 	holder.free()
 
 
@@ -452,22 +390,10 @@ func _check_anchor_table() -> void:
 	var torso: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_TORSO)
 	var head: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_HEAD)
 	var ms: int = Time.get_ticks_msec() - t0
-	check_eq(str(RigAnchors.TORSO), str(torso), "rig_anchors.gd TORSO = measured (run tools/build_rig_anchors.gd)")
-	check_eq(str(RigAnchors.HEAD), str(head), "rig_anchors.gd HEAD = measured (run tools/build_rig_anchors.gd)")
-	var source: String = FileAccess.get_file_as_string("res://actors/rig_anchors.gd")
-	check_eq(source, RigMeasure.anchors_source(torso, head), "rig_anchors.gd is exactly the tool's output")
-	# 2-3: the front-village body's own table (ArtStyle.fable)
-	var ft: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_TORSO, true)
-	var fh: Array[Array] = RigMeasure.measure_all(RigData.ANCHOR_HEAD, true)
-	check_eq(FileAccess.get_file_as_string("res://actors/rig_anchors_fable.gd"), RigMeasure.anchors_source(ft, fh, true),
-		"rig_anchors_fable.gd is exactly the tool's output (run tools/build_rig_anchors.gd)")
-	for anim: int in RigData.ANIM_NAMES.size():
-		for row: int in RigData.ROWS:
-			for f: int in RigData.frame_count(anim):
-				var t: Vector2i = ft[anim][row][f]
-				var h: Vector2i = fh[anim][row][f]
-				check(absi(t.x) <= RigData.TORSO_RADIUS and absi(t.y) <= RigData.TORSO_RADIUS, "fable torso anchor in radius")
-				check(absi(h.x) <= RigData.HEAD_RADIUS and absi(h.y) <= RigData.HEAD_RADIUS, "fable head anchor in radius")
+	check_eq(str(RigAnchorsFable.TORSO), str(torso), "rig_anchors_fable.gd TORSO = measured (run tools/build_rig_anchors.gd)")
+	check_eq(str(RigAnchorsFable.HEAD), str(head), "rig_anchors_fable.gd HEAD = measured (run tools/build_rig_anchors.gd)")
+	var source: String = FileAccess.get_file_as_string("res://actors/rig_anchors_fable.gd")
+	check_eq(source, RigMeasure.anchors_source(torso, head), "rig_anchors_fable.gd is exactly the tool's output")
 	for anim: int in RigData.ANIM_NAMES.size():
 		for row: int in RigData.ROWS:
 			for f: int in RigData.frame_count(anim):
@@ -481,7 +407,7 @@ func _check_anchor_table() -> void:
 				check_eq(RigData.anchor(anim, RigData.ANCHOR_HEAD, row, 0), Vector2i.ZERO, "walk frame 0 head = 0")
 			check_eq(RigData.shift(anim, row), PIVOT[anim][row], "re-pivot %s %s" % [RigData.ANIM_NAMES[anim],
 				RigData.DIR_NAMES[row]])
-	# ● R63 face lock: in the walk the head never slides sideways and only bobs by 1 px (03-pixel 21차).
+	# ● R63 face lock: in the walk the head never slides sideways and only bobs by 1 px.
 	for row: int in RigData.ROWS:
 		for f: int in RigData.frame_count(RigData.Anim.WALK):
 			var h: Vector2i = RigData.anchor(RigData.Anim.WALK, RigData.ANCHOR_HEAD, row, f)
@@ -552,12 +478,11 @@ func _check_mirror() -> void:
 
 
 ## Every class, animation, direction and frame: body frame region and signature layer position =
-## v01 position + re-pivot + anchor (+ halo bob), relative to the feet.
+## re-pivot + the frame's torso anchor, relative to the feet.
 func _check_layers_follow_anchors() -> void:
 	var checked: int = 0
 	for class_id: String in Config.CLASSES:
 		var c: Character = _new_character(class_id, RigData.Dir.SOUTH)
-		var sig: RigData.Signature = c.signature
 		for anim: int in RigData.BASE_ANIMS:
 			c.walking = anim == RigData.Anim.WALK
 			check_eq(c.anim, anim, "walking selects the %s animation" % RigData.ANIM_NAMES[anim])
@@ -569,34 +494,18 @@ func _check_layers_follow_anchors() -> void:
 					c.frame = f
 					check_eq(c.body.region_rect, Rect2(f * 32, row * 32, 32, 32), "body frame region")
 					check_eq(c.body.position, Vector2(-16, -32), "body sits on the feet")
-					var bob: int = 0
-					if sig.slot == RigData.SLOT_FLOAT and anim == RigData.Anim.WALK and f >= 2 and f <= 4:
-						bob = -1
-					var anchor: Vector2i = RigData.anchor(anim, sig.anchor, row, f)
+					var anchor: Vector2i = RigData.anchor(anim, RigData.ANCHOR_TORSO, row, f)
 					var pivots: Array = PIVOT[anim]
 					var pivot: int = pivots[row]
-					var want: Vector2i = sig.pos_v01 + Vector2i(0, pivot + bob) + anchor - Vector2i(16, 32)
+					var want: Vector2i = Vector2i(0, pivot) + anchor - Vector2i(16, 32)
 					check_eq(c.signature_sprite().position, Vector2(want), "%s %s %s frame %d layer position" % [
 						class_id, RigData.ANIM_NAMES[anim], RigData.DIR_NAMES[dir], f])
 					checked += 1
-		# Layer source cell per layout.
-		for dir: int in 3:
+		for dir: int in 3:  # its layer's cell: south, east, north in a row
 			c.direction = dir as RigData.Dir
-			var region: Rect2 = c.signature_sprite().region_rect
-			match class_id:
-				"paladin":
-					check_eq(region, Rect2(0, dir * 32, 32, 32), "shield: first cell of row %d" % dir)
-				"cleric":
-					check_eq(region, Rect2(0, 0, 12, 5), "halo: whole image")
-				_:
-					check_eq(region, Rect2(dir * 32, 0, 32, 32), "%s: column %d" % [class_id, dir])
+			check_eq(c.signature_sprite().region_rect, Rect2(dir * 32, 0, 32, 32), "%s: column %d" % [class_id, dir])
 		c.free()
 	check_eq(checked, 5 * (6 + 4) * 4, "layer positions checked")
-	# The halo sits just above the head top in walk frame 0 (v03 head top rows: S 2, E 0, N 2).
-	var halo: RigData.Signature = RigData.signature_for("cleric")
-	for row: int in 3:
-		var bottom: int = RigData.layer_frame_pos(halo, RigData.Anim.WALK, row, 0).y + 4
-		check_eq(bottom, 0, "halo bottom row on row 0, above the head top (%s)" % RigData.DIR_NAMES[row])
 
 
 func _check_animation() -> void:
@@ -759,7 +668,7 @@ static func _on_altar_art(pixels: Dictionary[Vector2i, bool], node: Vector2i, ar
 	return n
 
 
-## The side clearance is measured, not guessed: the base body's widest reach left / right of the
+## The side clearance (a rule: it stays as it is) is at least what the pictures need: the base body's widest reach left / right of the
 ## feet (every direction and frame) against the altar art's opaque columns. Then, pressed against
 ## either face at every level row, no body pixel of any frame lies on the altar art (the character
 ## is drawn behind the altar there, so it would be hidden). Carried gear is measured and noted.
@@ -773,7 +682,8 @@ func _check_altar_side_clearance() -> void:
 		for offset: Vector2i in px:
 			reach_left = maxi(reach_left, -offset.x)
 			reach_right = maxi(reach_right, offset.x)
-	var art: Image = LightGen.to_rgba8(Altar.LIT.get_image())
+	var altar_tex: Texture2D = Altar.tier_row(0)[0]
+	var art: Image = LightGen.to_rgba8(altar_tex.get_image())
 	var art_left: int = art.get_width()
 	var art_right: int = -1
 	for y: int in art.get_height():
@@ -785,7 +695,8 @@ func _check_altar_side_clearance() -> void:
 	var fp_w: int = Config.ALTAR_FOOTPRINT.x * Config.TILE
 	# West: node.x + reach_right < footprint x + art_left. East: node.x - reach_left > footprint x + art_right.
 	var want: Vector2i = Vector2i(maxi(0, reach_right + 1 - art_left - hw), maxi(0, art_right + 1 + reach_left - fp_w - hw))
-	check_eq(Config.ALTAR_SIDE_CLEARANCE, want, "side clearance from the body reach (left %d, right %d px) and the art columns %d..%d" % [
+	check(Config.ALTAR_SIDE_CLEARANCE.x >= want.x and Config.ALTAR_SIDE_CLEARANCE.y >= want.y,
+		"side clearance %s covers %s, from the body reach (left %d, right %d px) and the art columns %d..%d" % [Config.ALTAR_SIDE_CLEARANCE, want,
 		reach_left, reach_right, art_left, art_right])
 	note("altar side clearance %s: body reaches %d px left / %d px right of the feet, altar art opaque columns %d..%d of %d" % [
 		Config.ALTAR_SIDE_CLEARANCE, reach_left, reach_right, art_left, art_right, fp_w])
@@ -809,7 +720,7 @@ func _check_altar_side_clearance() -> void:
 				hidden += _on_altar_art(px, node, art, fp.position)
 	check(rows >= 2 * (fp.size.y - 2), "pressed against both faces at every level row (%d)" % rows)
 	check_eq(hidden, 0, "no body pixel of any frame lies on the altar art while pressed against a side face")
-	# Carried gear (back, arm, waist, float layers) may reach further than the body: how far behind
+	# Carried gear (back, arm, waist layers) may reach further than the body: how far behind
 	# the art's edge it can get at the pressed positions (README known issues).
 	var gear: Array = _widest_composites()
 	var gear_left: int = gear[0]
@@ -821,7 +732,7 @@ func _check_altar_side_clearance() -> void:
 
 
 ## [widest reach left of the feet, right of the feet, which composite reaches left, which right] over
-## every class, direction and frame (body + signature layer, tools/check_render.gd compose()).
+## every class, direction and frame (body + signature layer, _compose).
 static func _widest_composites() -> Array:
 	var left: int = 0
 	var right: int = 0
@@ -831,7 +742,7 @@ static func _widest_composites() -> Array:
 		for dir: int in 4:
 			for anim: int in RigData.BASE_ANIMS:
 				for f: int in RigData.frame_count(anim):
-					var used: Rect2i = CheckRender.compose(class_id, dir, anim, f).get_used_rect()
+					var used: Rect2i = _compose(class_id, dir, anim, f).get_used_rect()
 					var name: String = "%s facing %s" % [class_id, RigData.DIR_NAMES[dir]]
 					if 32 - used.position.x > left:
 						left = 32 - used.position.x
@@ -840,6 +751,24 @@ static func _widest_composites() -> Array:
 						right = used.end.x - 1 - 32
 						which_right = name
 	return [left, right, which_left, which_right]
+
+
+## The picture of a class facing `dir` on frame `frame` of `anim`, from the sheets and the rig's rules: 64 px square, the feet at (32, 48).
+static func _compose(class_id: String, dir: int, anim: int, frame: int) -> Image:
+	var canvas: Image = Image.create_empty(64, 64, false, Image.FORMAT_RGBA8)
+	var row: int = RigData.sheet_row(dir)
+	var sig: RigData.Signature = RigData.signature_for(class_id)
+	var origin: Vector2i = Vector2i(32, 48) - RigData.FRAME_ORIGIN
+	for slot: StringName in RigData.draw_order(row):
+		if slot == RigData.SLOT_BODY:
+			var sheet: Image = LightGen.to_rgba8(RigData.sheet(anim).get_image())
+			canvas.blit_rect_mask(sheet, sheet, RigData.body_rect(row, frame, anim), origin - RigData.body_offset(anim))
+		elif slot == sig.slot and not RigData.hides_signature(sig, anim):
+			var layer: Image = LightGen.to_rgba8(sig.texture.get_image())
+			canvas.blit_rect_mask(layer, layer, sig.source_rect(row), origin + RigData.layer_frame_pos(anim, row, frame))
+	if RigData.is_mirrored(dir):
+		canvas.flip_x()  # centred on the feet: local x -> -x
+	return canvas
 
 
 ## Random walks never end inside the altar or outside the map, and are deterministic.
@@ -1009,9 +938,9 @@ func _check_facing() -> void:
 	check_eq(RigData.facing_toward(Vector2(0, 0), Vector2(-3, -10)), N, "facing toward north")
 
 
-## Playtest p2-start-1: a chip (a tree or a wall taking a swing) in the new set is the hurt spark's half size beside the tile's middle, where a
+## Playtest p2-start-1: a chip (a tree or a wall taking a swing) is the hurt spark's half size beside the tile's middle, where a
 ## swinger standing south of it has his head: on the side away from the swinger, either side when he stands square below it or the host is
-## not a player (a wall's, GameWorld). The old set's stays full size on the middle.
+## not a player (a wall's, GameWorld).
 func _check_chip_spark() -> void:
 	var feel: Feel = add_node(Feel.new()) as Feel
 	var data: WorldData = _open_world()
@@ -1022,55 +951,45 @@ func _check_chip_spark() -> void:
 	p.setup(data, "miner", mid + Vector2(0.0, Config.TILE), RigData.Dir.NORTH)
 	add_node(p)
 	var wall: Node2D = add_node(Node2D.new()) as Node2D
-	var was: bool = ArtStyle.fable
 	var side_far: float = Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0
-	for case: Array in [[false, 0.0, true], [true, 0.0, true], [true, -6.0, true], [true, 6.0, true], [true, 0.0, false]]:
-		ArtStyle.fable = case[0]
-		var stand: float = case[1]
+	for case: Array in [[0.0, true], [-6.0, true], [6.0, true], [0.0, false]]:
+		var stand: float = case[0]
 		p.teleport(mid + Vector2(stand, Config.TILE))
 		feel._chip_frame = -1  # as on a new frame (one chip a frame, a few effects a frame)
 		feel._frame = -1
-		Feel.chip(p if case[2] else wall, tree, true)
+		Feel.chip(p if case[1] else wall, tree, true)
 		var spark: Feel.Spark = feel.get_child(feel.get_child_count() - 1) as Feel.Spark
 		var dx: float = spark.position.x - mid.x if spark != null else INF
-		var what: String = "%s, %s" % ["new set" if case[0] else "old set", ("swinger %+.0f px" % stand) if case[2] else "a wall"]
-		if not case[0]:
-			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "%s: full size on the middle (%.0f)" % [what, dx])
-		elif stand == 0.0:
+		var what: String = ("swinger %+.0f px" % stand) if case[1] else "a wall"
+		if stand == 0.0:
 			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and absf(dx) >= side_far,
 				"%s: half size beside the middle (%.0f)" % [what, dx])
 		else:
 			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE) and dx * -signf(stand) >= side_far,
 				"%s: half size on the side away from him (%.0f)" % [what, dx])
-	ArtStyle.fable = was
 	for n: Node in [feel, p, wall]:
 		n.get_parent().remove_child(n)
 		n.free()
 
 
 ## Playtest p2-dungeon2-3: a root the saint calls rises on a player's feet (a scatter pool is centred on him) and tied with him in the y-sort,
-## drawn over him whole. A root's node sorts a few px above its feet, so a player standing on them draws in front, its picture (and the old
-## set's roots sign) where it was; other kinds sort at their feet. Either set.
+## drawn over him whole. A root's node sorts a few px above its feet, so a player standing on them draws in front, its picture where it was;
+## other kinds sort at their feet.
 func _check_root_sort() -> void:
-	var was: bool = ArtStyle.fable
 	var feet: Vector2 = Vector2(200.0, 300.0)
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		for k: StringName in [HereticSim.ROOT, HereticSim.KNIFE]:
-			var h: HereticSim = HereticSim.new()
-			h.make(k, false)
-			h.pos = feet
-			var node: Heretic = add_node(Heretic.new()) as Heretic
-			node.show_sim(h)
-			var drawn: bool = node.position + node.rig.position == feet and node.position + node.kind_sign.position == feet
-			if k == HereticSim.ROOT:
-				check(node.position.x == feet.x and node.position.y < feet.y and drawn,
-					"a root sorts above its feet (%s), drawn on them (fable %s)" % [node.position, fable])
-			else:
-				check(node.position == feet and drawn, "a %s sorts at its feet (fable %s)" % [k, fable])
-			node.get_parent().remove_child(node)
-			node.free()
-	ArtStyle.fable = was
+	for k: StringName in [HereticSim.ROOT, HereticSim.KNIFE]:
+		var h: HereticSim = HereticSim.new()
+		h.make(k, false)
+		h.pos = feet
+		var node: Heretic = add_node(Heretic.new()) as Heretic
+		node.show_sim(h)
+		var drawn: bool = node.position + node.rig.position == feet and node.position + node.kind_sign.position == feet
+		if k == HereticSim.ROOT:
+			check(node.position.x == feet.x and node.position.y < feet.y and drawn, "a root sorts above its feet (%s), drawn on them" % node.position)
+		else:
+			check(node.position == feet and drawn, "a %s sorts at its feet" % k)
+		node.get_parent().remove_child(node)
+		node.free()
 
 
 func _check_spawn_slots() -> void:

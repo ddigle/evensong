@@ -23,14 +23,12 @@ class Ear:
 
 
 func run() -> Array[String]:
-	var art: bool = ArtStyle.fable  # the settings panel applies its file's
 	_check_rules()
 	_check_words()
 	_check_settings_file()
 	await _check_main()
 	await _check_title()
 	await _check_settings_panel()
-	ArtStyle.fable = art
 	Pad.on = false  # no node hears the mouse here any more
 	Pad.binds = Pad.DEFAULTS.duplicate()
 	return failures
