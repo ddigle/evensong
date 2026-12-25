@@ -1068,7 +1068,7 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 			break
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
-			if parent.has(n) or not data.in_bounds(n) or not Movement.passes(data, c, n):
+			if parent.has(n) or not data.in_bounds(n) or not Movement.passes(data, c, n, c == from):
 				continue
 			parent[n] = c
 			queue.append(n)

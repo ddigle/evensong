@@ -2680,8 +2680,9 @@ func _maps_known() -> Array[WorldData]:
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
-	if progress == null or progress.altar_tier >= raises or inv.count_of(relic) > 0:
-		return false
+	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
+	if not down or progress.altar_tier >= raises or inv.count_of(relic) > 0:
+		return false  # before the boss is down nobody has it: the chests are not looked through every tick
 	for d: WorldData in _maps_known():
 		for chest: WorldData.Chest in d.chests.values():
 			for st: ItemStack in chest.slots:

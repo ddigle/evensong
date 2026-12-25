@@ -175,14 +175,16 @@ static func can_stand(data: WorldData, pos: Vector2) -> bool:
 
 
 ## Whether the feet get from the middle of tile `c` to the middle of its neighbour `n`. Beside a finely divided tile (WorldData.fine) both
-## middles may be open with a fence between them.
-static func passes(data: WorldData, c: Vector2i, n: Vector2i) -> bool:
+## middles may be open with a fence between them. `first`: the walker stands on `c`, perhaps beside its blocked middle.
+static func passes(data: WorldData, c: Vector2i, n: Vector2i, first: bool = false) -> bool:
 	var to: Vector2 = (Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE
 	if not can_stand(data, to):
 		return false
 	if data.fine.is_empty() or not data.fine.has(data.index_of(c)) and not data.fine.has(data.index_of(n)):
 		return true
 	var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+	if first and not can_stand(data, from):
+		return true
 	for part: float in [0.25, 0.5, 0.75]:
 		if not can_stand(data, from.lerp(to, part)):
 			return false
@@ -208,7 +210,7 @@ static func way_to(data: WorldData, pos: Vector2, goal: Callable, most: int, thr
 			return out
 		for d: Vector2i in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT] as Array[Vector2i]:
 			var n: Vector2i = c + d
-			if parent.has(n) or not data.in_bounds(n) or not passes(data, c, n):
+			if parent.has(n) or not data.in_bounds(n) or not passes(data, c, n, c == from):
 				continue
 			if through.is_valid() and not through.call((Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE):
 				continue
