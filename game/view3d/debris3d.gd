@@ -24,6 +24,9 @@ const FIELD_UP: float = 0.15
 const EARTH: Color = Color(0.5, 0.33, 0.2)
 const WATER: Color = Color(0.5, 0.72, 0.86)
 const LEAF: Color = Color(0.4, 0.58, 0.22)
+## PROVISIONAL (by eye): how much dust a dash leaves at a time, and how far apart (px).
+const DASH_DUST: int = 6
+const DASH_GAP: float = 9.0
 const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
@@ -36,6 +39,7 @@ enum Kind { NONE, HIT, BREAK, PUT }
 var ground: Ground3D
 var _frame: int = -1
 var _now: int = 0
+var _dashed: Dictionary[int, Vector2] = {}  # where each that dashes left dust last, by its instance id
 static var _bits: ParticleProcessMaterial  # kept, so that no shader is made anew in a fight
 static var _hops: ParticleProcessMaterial  # the same, lower: a field's
 static var _box: BoxMesh
@@ -141,6 +145,22 @@ func ash(at: Vector2) -> void:
 		_make()
 	_dim(_flake)
 	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
+
+
+## Dust along the way of whoever dashes.
+func dashes(folk: Array[Player]) -> void:
+	var on: Dictionary[int, Vector2] = {}
+	for p: Player in folk:
+		if not p.vitals.dashing() or not p.visible:
+			continue
+		var me: int = p.get_instance_id()
+		var last: Vector2 = _dashed.get(me, Vector2.INF)
+		on[me] = last
+		if (not last.is_finite() or last.distance_to(p.position) >= DASH_GAP) and _may():
+			on[me] = p.position
+			_dim(_puff)
+			_once(DASH_DUST, 0.5, _dust, _puff, ground.at(p.position) + Vector3(0.0, 0.1, 0.05))
+	_dashed = on
 
 
 ## `amount` HP came back to the player at world px `at`: green and gold motes rise round the body, and light it.

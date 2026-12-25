@@ -1106,6 +1106,16 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 0, "and out again")
 	var n: int = view.debris.get_child_count()
+	var me: Array[Player] = [main.player]
+	view.debris.dashes(me)
+	check_eq(view.debris.get_child_count(), n, "who walks leaves no dust")
+	var still: int = main.player.vitals.dash_ticks
+	main.player.vitals.dash_ticks = 5
+	view.debris.dashes(me)
+	view.debris.dashes(me)
+	check_eq(view.debris.get_child_count(), n + 1, "a dash does, not twice at one place")
+	main.player.vitals.dash_ticks = still
+	n += 1
 	view.debris.mend(feet, Debris3D.MEND_LEAST - 1)
 	check_eq(view.debris.get_child_count(), n, "the altar's slow mending: a number only")
 	view.debris.mend(feet, 30)
