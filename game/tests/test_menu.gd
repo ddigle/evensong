@@ -613,6 +613,10 @@ func _check_reasons() -> void:
 		check(not text.contains("unknown item"), "no English log line in it")
 		if refusal == NetProtocol.Refusal.CLASS_TAKEN:
 			check(text.contains("아처") and text.ends_with("빈 직업: 광부, 인도자, 약초사"), "the class and the free ones: %s" % text)
+	var nobody: String = RoomText.refused("class_taken", Config.CLASSES, "miner")
+	check(nobody.contains("빈 직업이 없습니다") and not nobody.contains("다른 캐릭터로 들어가세요"), "every class taken: no advice to try another (%s)" % nobody)
+	var near: String = TitleMenu.cut_name("very-long-host-name.some-tailnet.ts.net:7001", TitleMenu.ADDRESS_W, TitleMenu.ADDRESS_TAIL)
+	check(near.ends_with(".net:7001") and near.contains(NamesKo.CUT_MARK) and UiText.width(near) <= TitleMenu.ADDRESS_W, "a long address keeps its end (%s)" % near)
 	# No answer: the connect timeout ends the session (SessionClient.before_tick), and the text says what to check.
 	var late: NetSession = _client_session()
 	var limit: int = int(Config.NET_CONNECT_TIMEOUT_SEC * 1000.0)

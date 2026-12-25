@@ -36,8 +36,10 @@ static func refused(name: String, taken: PackedStringArray, class_id: String) ->
 			for c: String in Config.CLASSES:
 				if not taken.has(c):
 					free.append(NamesKo.class_name_of(c))
+			if free.is_empty():
+				return "방에 빈 직업이 없습니다. 한 사람이 나가면 그 직업의 캐릭터로 들어갈 수 있습니다."
 			return "이미 방에 있는 직업입니다: %s. 다른 캐릭터로 들어가세요. 빈 직업: %s" % [NamesKo.class_name_of(class_id),
-				", ".join(free) if not free.is_empty() else "없음"]
+				", ".join(free)]
 		"character":
 			return "방이 이 캐릭터를 읽지 못했습니다. 모두 같은 빌드인지 확인하거나 다른 캐릭터로 들어가세요."
 	return "방과 말이 통하지 않습니다. " + SAME_BUILD  # class, bad_hello, bad_refusal: only another build sends or hears them

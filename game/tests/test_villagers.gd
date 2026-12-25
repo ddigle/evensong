@@ -746,6 +746,12 @@ func _check_main() -> void:
 	main.step_folk()
 	check_eq(_view(main, &"farmer").position, stood, "a client waits for the host's hour")
 	main.net.role = NetSession.Role.OFFLINE
+	for pair: Array in [[p.died, main._on_died], [p.respawn_due, main._on_respawn_due], [p.hurt, main._on_hurt]]:
+		var sig: Signal = pair[0]
+		var to: Callable = pair[1]
+		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
+	main._go_offline_combat()  # the host went and he plays on alone
+	check(main.visit.requests, "alone again they ask as in any solo game")
 	# another world without them
 	main.world.load_data(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT))
 	main.step_folk()

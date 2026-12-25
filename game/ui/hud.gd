@@ -632,10 +632,27 @@ func notes_at() -> Vector2i:
 			y = maxi(y, centre_stack_end(boss_ratio >= 0.0, dead_bag) + NOTES_UNDER)
 		return Vector2i(view_size().x - 4, y)
 	var at: Vector2i = Vector2i(4, effect_icon_at(_effect_since.size()).y)
-	for text: String in _note_texts:
+	var rows: PackedStringArray = note_rows()[0]
+	for text: String in rows:
 		if card.visible and card.rect.position.x > at.x and at.x + UiText.width(text) + NOTE_PAD >= card.rect.position.x:
 			at.y = maxi(at.y, card.rect.end.y + 2)
 	return at
+
+
+## The notes' lines as they are drawn and which note each is of: beside a panel in the top right corner a long one goes on in the next row, before
+## the panel (its last words, what to do, were behind it).
+func note_rows() -> Array:
+	var rows: PackedStringArray = []
+	var of: PackedInt32Array = []
+	var room: int = 0
+	if _panel_top_right():
+		var panel: Rect2i = CollectionPanel.panel_rect_for(view_size()) if collection.is_open() else crafting.panel_rect()
+		room = maxi(panel.position.x - 4 - 2 * NOTE_PAD, 60)
+	for i: int in _note_texts.size():
+		for line: String in (UiText.wrap(_note_texts[i], room) if room > 0 else PackedStringArray([_note_texts[i]])):
+			rows.append(line)
+			of.append(i)
+	return [rows, of]
 
 
 ## Playtest 12-11: the bottom of what the top middle shows for a downed player (the down block: its line, bars and help line; `boss`: lower,
@@ -722,10 +739,13 @@ func _draw_text() -> void:
 	# 2-3: beside a panel in the top right corner the notes stand at the left.
 	var note_at: Vector2i = notes_at()
 	var left: bool = _panel_top_right()
-	for i: int in _note_texts.size():
-		var a: float = clampf(float(_note_until[i] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
-		canvas.draw_rect(Rect2(note_plate(note_at, _note_texts[i], left)), Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
-		UiText.draw(canvas, note_at, _note_texts[i], Color(UiText.INK, a), 0 if left else 2)
+	var shown: Array = note_rows()
+	var rows: PackedStringArray = shown[0]
+	var of: PackedInt32Array = shown[1]
+	for i: int in rows.size():
+		var a: float = clampf(float(_note_until[of[i]] - now) / Config.NOTE_FADE_MS, 0.0, 1.0)
+		canvas.draw_rect(Rect2(note_plate(note_at, rows[i], left)), Color(FILL, REFUSED_PLATE * a))  # playtest 12-11: as a refusal's
+		UiText.draw(canvas, note_at, rows[i], Color(UiText.INK, a), 0 if left else 2)
 		note_at.y += UiText.LINE + 1
 	_draw_skill_text(view, now)
 
@@ -875,7 +895,7 @@ func _refresh_card() -> void:
 	if skill_slot_at(hover_point) >= 0:
 		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
 		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
-		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - SKILL_CARD_GAP), false)
+		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP), false)
 		return
 	var beside: Rect2i = Rect2i()
 	if collection.is_open():
@@ -908,7 +928,7 @@ static func skill_text_at(hotbar: int, view: Vector2i) -> Vector2i:
 ## prompt over the hotbar (prompt_rect) ends on nearly the same rows.
 static func skill_text_left(text: String, hotbar: int, view: Vector2i) -> Vector2i:
 	var at: Vector2i = skill_text_at(hotbar, view)
-	return Vector2i(maxi(at.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), at.y)
+	return Vector2i(maxi(at.x - UiText.width(text) / 2, skill_slot_origin(0, hotbar, view).x), at.y - skill_text_lift(hotbar, view))
 
 
 ## M10a: what the prayer's HUD shows now (redrawn when it changes): the zeal's time-left bar, the turn prompt and its bar.
@@ -1331,8 +1351,8 @@ func _draw_skill_row() -> void:
 					canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
 						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 				SkillLayer.KEY_PLATE:
-					if not key.is_empty():
-						_draw_key_plate(o, key)
+					if not key.is_empty() and not skill_key_wide(key):
+						_draw_key_plate(skill_key_plate(o, key), key)
 				SkillLayer.VEIL:
 					var rows: int = skill_veil_rows(player, slot)
 					if rows > 0:
@@ -1344,6 +1364,10 @@ func _draw_skill_row() -> void:
 						_draw_key_digits(slot, o + Vector2i(SLOT - 3, SLOT - 3))
 		if slot == Skills.Slot.SIGNATURE and Time.get_ticks_msec() < _r_flash_until:
 			_frame(r.grow(1), SELECT)  # playtest 12-11: R has come ready
+	var plates: Array[Rect2i] = skill_key_plates(hotbar, view)
+	for slot: int in plates.size():
+		if plates[slot].has_area():
+			_draw_key_plate(plates[slot], skill_key_shown(slot))
 	var bar: Rect2i = skill_bar_rect(hotbar, view)
 	var colour: Color = RESOURCE_COLOURS.get(class_id, SKILL_COST_MARK)
 	var cap: int = Skills.resource_cap(class_id)
@@ -1363,8 +1387,7 @@ func _draw_skill_row() -> void:
 ## 2-2: a key the player changed shows its name in the font instead of its digit. playtest2 menus-5b: the whole name (it was cut to three
 ## letters, over the icon), right-aligned in the bottom-right corner of the slot at `o` on a 1 px dark plate (skill_key_plate), cut only when
 ## wider than the slot's inside (`text`: skill_key_shown).
-func _draw_key_plate(o: Vector2i, text: String) -> void:
-	var plate: Rect2i = skill_key_plate(o, text)
+func _draw_key_plate(plate: Rect2i, text: String) -> void:
 	canvas.draw_rect(Rect2(plate), FRAME_DARK)
 	UiText.draw(canvas, Vector2i(plate.end.x - 1, plate.end.y - 1 - UiText.ASCENT), text, UiText.INK, 2)
 
@@ -1386,8 +1409,8 @@ func _draw_key_digits(slot: int, bottom_right: Vector2i) -> void:
 ## playtest2 menus-5b: the widest a rebound key's name may be on its plate inside the slot (the slot's width less the plate's 1 px margins).
 const SKILL_KEY_MAX_W: int = SLOT - 2
 ## R84 (사람이 정함: names were cut, 숫4 -> 숫, Caps -> Ca, PgUp and PgDn both Pg): a wider name sits whole on a plate above the slot, centred
-## on it, up to this wide (the slot and the gaps either side, less the plate's margins: two such plates side by side just meet); only a name
-## wider than that is cut.
+## on it and over the resource bar, up to this wide; only a name wider than that is cut. Two such side by side would run into each other: the
+## second stands a row higher (skill_key_plates).
 const SKILL_KEY_OUT_MAX_W: int = SLOT + 2 * SKILL_GAP - 2
 ## The plate's rows above the baseline (Galmuri9's tallest glyphs, 9 px, and a 1 px margin).
 const SKILL_KEY_PLATE_UP: int = 10
@@ -1397,7 +1420,8 @@ const SKILL_KEY_PLATE_UP: int = 10
 ## default one (its digit or R is drawn instead).
 static func skill_key_shown(slot: int) -> String:
 	var label: String = GameSettings.action_label(SKILL_ACTIONS[slot])
-	return "" if label == Skills.SLOT_KEYS[slot] else skill_key_text(label)
+	# the names that begin alike keep what tells them apart: 마우스 8 and 9, the cross's four
+	return "" if label == Skills.SLOT_KEYS[slot] else skill_key_text(label.replace("마우스 ", "마").replace("십자", ""))
 
 
 ## The rebound key's name as the slot shows it: whole, or (R84) its longest start that fits SKILL_KEY_OUT_MAX_W.
@@ -1410,13 +1434,40 @@ static func skill_key_text(label: String) -> String:
 
 ## The dark plate under the key's name `text` in the slot at `o`: 1 px round it, its right and bottom edges the slot's (the baseline one px up
 ## from the slot's bottom edge, so the text sits on the slot's inside).
-## R84: a name wider than the slot's inside sits on a plate above the slot, centred on it.
+## R84: a name wider than the slot's inside sits on a plate above the slot, centred on it, over the resource bar's frame (the bar went through it).
 static func skill_key_plate(o: Vector2i, text: String) -> Rect2i:
 	var w: int = UiText.width(text) + 2
 	var h: int = SKILL_KEY_PLATE_UP + 1
 	if w - 2 > SKILL_KEY_MAX_W:
-		return Rect2i(o + Vector2i((SLOT - w) / 2, -h), Vector2i(w, h))
+		return Rect2i(o + Vector2i((SLOT - w) / 2, -h - SKILL_BAR_GAP - SKILL_BAR_H - 2), Vector2i(w, h))
 	return Rect2i(o + Vector2i(SLOT - w, SLOT - h), Vector2i(w, h))
+
+
+static func skill_key_wide(text: String) -> bool:
+	return UiText.width(text) > SKILL_KEY_MAX_W
+
+
+## The plates over the skill row by slot (no area: that slot's name fits inside it, or its key is the default one): one that would run into the
+## one before it stands a row higher.
+static func skill_key_plates(hotbar: int, view: Vector2i) -> Array[Rect2i]:
+	var out: Array[Rect2i] = []
+	for slot: int in SkillState.SLOT_COUNT:
+		var text: String = skill_key_shown(slot)
+		var plate: Rect2i = skill_key_plate(skill_slot_origin(slot, hotbar, view), text) if skill_key_wide(text) else Rect2i()
+		if plate.has_area() and slot > 0 and out[slot - 1].intersects(plate):
+			plate.position.y -= plate.size.y
+		out.append(plate)
+	return out
+
+
+## How much higher the row's line of words stands over such plates.
+static func skill_text_lift(hotbar: int, view: Vector2i) -> int:
+	var top: int = skill_text_at(hotbar, view).y + UiText.LINE + SKILL_TEXT_GAP
+	var least: int = top
+	for plate: Rect2i in skill_key_plates(hotbar, view):
+		if plate.has_area():
+			least = mini(least, plate.position.y)
+	return top - least
 
 
 ## M7a: the armour slot: the worn piece (and its bar), else a dim armour outline.

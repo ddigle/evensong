@@ -937,6 +937,23 @@ func _check_r81() -> void:
 	check_eq(gone, oldest, "sweep: the seven oldest plain drops go (not the bag's, not the relic)")
 	check(d.drops.size() == Config.DROPS_SWEEP_AT and d.drops.has(in_bag.id) and d.drops.has(relic.id), "sweep: back to DROPS_SWEEP_AT")
 	check(arena.step([] as Array[Player]).is_empty(), "sweep: nothing more at DROPS_SWEEP_AT")
+	# Forgotten bags hold more than that alone: what is put down now is not gone the next tick, and the newest DROPS_LOOSE_KEPT stay.
+	var full: WorldData = open_world(Vector2i(40, 40))
+	var bagged: Vector2i = Vector2i(10, 10)
+	full.set_value(WorldData.Layer.PLACEABLE, bagged, WorldData.PLACEABLE_BAG)
+	for i: int in Config.DROPS_SWEEP_AT + 8:
+		EditLog.apply_to_data(full, EditLog.WorldEdit.drop_put(WorldData.Drop.new(full.new_drop_id(), &"stone_a", 2, 0, bagged * Config.TILE + Vector2i(8, 8))))
+	var quiet: Arena = Arena.new()
+	quiet.setup(full, 1)
+	quiet.spawning = false
+	var put: Array[int] = []
+	for i: int in Config.DROPS_LOOSE_KEPT + 6:
+		put.append(full.new_drop_id())
+		EditLog.apply_to_data(full, EditLog.WorldEdit.drop_put(WorldData.Drop.new(put[i], &"ore_iron", 1, 0, Vector2i(200, 200))))
+		for e: EditLog.WorldEdit in quiet.step([] as Array[Player]):
+			EditLog.apply_to_data(full, e)
+	check(full.drops.size() == Config.DROPS_SWEEP_AT + 8 + Config.DROPS_LOOSE_KEPT and put.slice(6).all(func(id: int) -> bool: return full.drops.has(id)),
+		"sweep: beside %d things in bags the newest %d lie on (%d in all)" % [Config.DROPS_SWEEP_AT + 8, Config.DROPS_LOOSE_KEPT, full.drops.size()])
 	# The altar's light heals, slowly, once the wait since the last HP lost is over; outside the light nothing.
 	var lit: WorldData = open_world(Vector2i(40, 40))
 	for e: EditLog.WorldEdit in AltarMove.place_edits(Rect2i(10, 10, 3, 3)):

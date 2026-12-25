@@ -94,6 +94,12 @@ var poison_timer: int = 0
 var poison_by: int = 0
 ## Display: the hit flash.
 var flash_ticks: int = 0
+## A player's blow makes it notice that player though a wall hides him (BossFight.can_target), as R84's heretics do: node instance id and the ticks
+## left. The host's AI only, not sent, not saved.
+var alert_by: int = 0
+var alert_ticks: int = 0
+## Whether that counts now: only while it sees nobody (between two it would run to and fro with every blow).
+var alert_on: bool = false
 ## Ticks no living player has stood in its room (awake).
 var empty_ticks: int = 0
 ## The heretics it called in phase 2 (their ids in the arena) and whether it called them this fight.

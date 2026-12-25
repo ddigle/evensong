@@ -269,7 +269,8 @@ func _check_main() -> void:
 		"raised while carried: the same side (%s)" % ", ".join(main.hud._note_texts))
 	# Notes beside an open panel (K, a station) are read whole: they run under neither the panel nor its card.
 	for pair: Array in [[true, "오염이 제단 빛 가까이 번져 옵니다"], [true, NamesKo.STEADY_ARMOR_NOTE],
-			[false, NamesKo.altar_raised(1)]]:
+			[false, NamesKo.altar_raised(1)], [true, NamesKo.ALTAR_TOP], [false, NamesKo.plot_waits([&"inn", &"smithy"] as Array[StringName])],
+			[true, str(NamesKo.RELIC_GOT[Config.SAINT_RELIC])], [false, str(NamesKo.RELIC_GOT[Config.SAINT_RELIC])]]:
 		var k: bool = pair[0]
 		var text: String = pair[1]
 		if k:
@@ -280,7 +281,11 @@ func _check_main() -> void:
 		main.hud._note_until = PackedInt64Array([Time.get_ticks_msec() + Config.NOTE_MS])
 		main.hud._refresh_card()
 		var panel: Rect2i = CollectionPanel.panel_rect_for(main.hud.view_size()) if k else main.hud.crafting.panel_rect()
-		var at_note: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(UiText.width(text), UiText.LINE))
+		var rows: PackedStringArray = main.hud.note_rows()[0]
+		check_eq(" ".join(rows), text, "all of it is there, in %d rows" % rows.size())
+		var at_note: Rect2i = Rect2i(main.hud.notes_at(), Vector2i(0, rows.size() * (UiText.LINE + 1) - 1))
+		for line: String in rows:
+			at_note.size.x = maxi(at_note.size.x, UiText.width(line))
 		check(main.hud.card.visible and not at_note.intersects(main.hud.card.rect) and not at_note.intersects(panel),
 			"%s open: '%s' at %s is clear of the card %s and the panel %s" % ["K" if k else "the bench", text, at_note, main.hud.card.rect, panel])
 		main.close_collection()
