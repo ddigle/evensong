@@ -682,7 +682,7 @@ func _check_shrine() -> void:
 	check(not b.shrine_rect().has_area() and view.shrine_bar == null, "a bolt breaks it; no bar")
 	check(w.fixtures.nodes.has(rect.position) and w.fixtures.nodes[rect.position].name == &"ShrineBroken", "the broken shrine is drawn")
 	check_eq(w.fixtures.verify()["mismatches"], 0, "fixtures = data")
-	check(not w.fixtures.light_nodes.has(rect.position) and w.fixtures.nodes[rect.position].get_node_or_null(^"Flame") == null,
+	check(not w.fixtures.light_nodes.has(rect.position) and w.fixtures.nodes[rect.position].get_node_or_null(^"FlameLeft") == null,
 		"its fire stays off (? fire colour)")
 	view.clear()
 	# M4-fix: the footprint is cached (Arena.shrine_rect). A client's mirror arena whose world gets the break

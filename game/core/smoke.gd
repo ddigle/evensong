@@ -149,7 +149,8 @@ static func _check_input(r: Report) -> void:
 
 
 static func _check_tileset(r: Report) -> WangTable:
-	var ts: TileSet = load(TilesetBuilder.SURFACE_FABLE_PATH) as TileSet
+	# as the file is: a map already drawn has added the big grass picture to the shared one
+	var ts: TileSet = ResourceLoader.load(TilesetBuilder.SURFACE_FABLE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
 	if not r.expect(ts != null, "cannot load %s" % TilesetBuilder.SURFACE_FABLE_PATH):
 		return null
 	r.expect_eq(ts.get_source_count(), EXPECTED_SOURCES, "tileset sources")

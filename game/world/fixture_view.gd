@@ -389,14 +389,14 @@ func _process(_delta: float) -> void:
 		var offset: int = g.get_meta(&"phase", 0)
 		g.visible = glint_on(now + offset)
 	for c: Vector2i in _shakes.keys():
-		var sprite: Sprite2D = _tree_sprite(c)
+		var tree: SolidStage.Seen = _turning.get(c, null)
 		var step: int = (now - _shakes[c]) / SHAKE_STEP_MS
-		if sprite == null or step >= SHAKE_STEPS.size():
+		if tree == null or step >= SHAKE_STEPS.size():
 			_shakes.erase(c)
-			if sprite != null:
-				solids.push(_turning[c], 0.0)
+			if tree != null:
+				solids.push(tree, 0.0)
 			continue
-		solids.push(_turning[c], SHAKE_STEPS[step])
+		solids.push(tree, SHAKE_STEPS[step])
 
 
 func _physics_process(_delta: float) -> void:

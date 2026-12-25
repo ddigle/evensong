@@ -352,6 +352,11 @@ func _check_view() -> void:
 	w.fixtures._shakes[t0] = Time.get_ticks_msec() - 1000
 	w.fixtures._process(0.0)
 	check_eq(s3.push, 0.0, "then stands again")
+	# chopped while the map was hidden, and a torch stands there by the time it shows
+	w.fixtures.shake(t0)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TORCH))
+	w.fixtures._process(0.0)
+	check(w.fixtures._shakes.is_empty(), "a torch on its tile does not shake")
 
 
 # --- main.tscn -------------------------------------------------------------------------------------------------
