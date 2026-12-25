@@ -253,7 +253,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	var box: AABB = view.ghost.shown.transform * view.ghost.shown.get_aabb()
 	var wall: Vector3 = view.ground.at(foot.position)
-	check(g.stands and view.ghost.shown.visible and absf(box.position.x - wall.x) < 0.01 and absf(box.position.z - wall.z) < 0.01
+	check(g.stands and view.ghost.shown.visible and absf(box.position.x - wall.x) < 0.03 and absf(box.position.z - wall.z) < 0.03
 		and absf(box.size.y - Walls3D.HEIGHT * Ground3D.PX) < 0.01, "a wall's ghost stands where the wall will (%s, %s)" % [box, wall])
 	for p: int in WorldItems.FOOTPRINT_OF:
 		var size: Vector2i = WorldItems.FOOTPRINT_OF[p]
@@ -297,10 +297,12 @@ func _check_game() -> void:
 	# felled: its stump is there at once, and it goes over, lies and is gone
 	world.data.set_value(WorldData.Layer.PLACEABLE, tree_at, WorldData.PLACEABLE_STUMP)
 	world.fixtures.update_cell(tree_at)
+	check(view.cards.players().has(main.player.position), "who may have felled it")
+	view.solids.players = func() -> Array[Vector2]: return [world.fixtures.tree_foot(tree_at) + Vector2(400, 0), world.fixtures.tree_foot(tree_at) + Vector2(12, 4)]
 	view.solids.follow(0.0)
 	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
 	view.solids.follow(Solids3D.FALL_TIME)
-	check(trunk.basis.y.normalized().y < 0.6, "it goes over")
+	check(trunk.basis.y.normalized().y < 0.6 and trunk.basis.y.x < 0.0, "it goes over, away from the nearest player")
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
 	await await_frames(2)
 	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")

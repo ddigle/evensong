@@ -28,8 +28,8 @@ var stage: SolidStage
 var shown: Dictionary[SolidStage.Seen, MeshInstance3D] = {}
 ## Where what hangs on a solid is in 3D, by its node (SolidStage.Seen.hung): fires, sails, lamps, smoke.
 var lifts: Dictionary[Node2D, Vector3] = {}
-## Where the player is (world px; View3D).
-var hero_at: Vector2 = Vector2.INF
+## Tells where the players on this map are (world px; Cards3D.players).
+var players: Callable = Callable()
 var falling: Array[Falling] = []
 var _rev: int = -1
 var _turn: int = 0
@@ -213,7 +213,12 @@ func _fell(m: MeshInstance3D, foot: Vector2) -> void:
 	var f: Falling = Falling.new()
 	f.mesh = m
 	f.at = m.basis
-	var away: Vector2 = foot - hero_at if hero_at.is_finite() else Vector2.RIGHT
+	var away: Vector2 = Vector2.RIGHT
+	var near: float = INF
+	for p: Vector2 in (players.call() if players.is_valid() else []):  # the nearest one felled it: nobody tells
+		if foot.distance_to(p) < near:
+			near = foot.distance_to(p)
+			away = foot - p
 	var to: Vector3 = Vector3(-1.0 if away.x < 0.0 else 1.0, 0.0, clampf(away.y / maxf(absf(away.x), 1.0), -0.6, 0.6)).normalized()  # across the picture, not at it
 	f.axis = Vector3.UP.cross(to)
 	var box: AABB = m.get_aabb()

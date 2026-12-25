@@ -50,7 +50,6 @@ func run(main: Main) -> PackedStringArray:
 		parts["blur"] = func(on: bool) -> void: v.lens.visible = on
 		parts["altar shadow"] = func(on: bool) -> void: v.altar_lamp.shadow_enabled = on
 	# not off but drawn another way ("on" is as the game has it)
-	parts["~depth first"] = func(on: bool) -> void: ProjectSettings.set_setting("rendering/driver/depth_prepass/enable", on)
 	parts["~decor lit by corners"] = func(on: bool) -> void: _other(Decor3D._mat, "render_mode ", "render_mode vertex_lighting, ", on)
 	parts["~decor half as much"] = func(on: bool) -> void: _half(on)
 	parts["~floor, no dark lines"] = func(on: bool) -> void: _other(v._floor_mat, FLOOR_LINES, "float line = 0.0;", on)
@@ -100,7 +99,7 @@ func _other(m: ShaderMaterial, from: String, to: String, on: bool) -> void:
 		return
 	_was[m] = m.shader
 	var s: Shader = Shader.new()
-	s.code = m.shader.code.replace(from, to)
+	s.code = m.shader.code.replace(from, to).replace("#include \"", "#include \"res://view3d/")  # a shader without a file has no folder
 	m.shader = s
 
 

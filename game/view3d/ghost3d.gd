@@ -3,6 +3,9 @@ extends Node3D
 ## View only: what the selected piece, station or carried altar would look like where it would go (BuildGhost, AltarGhost), standing there as it will, half see-through:
 ## in its own colours where it may go, deep red where not. What lies flat (outlines, refused tiles, a floor piece, the light's edge) the flat ghosts draw on the ground.
 
+## A little over and before what stands there already (another wall, the same station): two faces in one place flicker.
+const LIFT: Vector3 = Vector3(0.0, 0.02, 0.02)
+
 var ground: Ground3D
 var build: BuildGhost
 var altar: AltarGhost
@@ -65,5 +68,5 @@ func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
 	_mats[tex].set_shader_parameter(&"refused", 0.0 if allowed else 1.0)
 	shown.mesh = m
 	shown.material_override = _mats[tex]
-	shown.position = at
+	shown.position = at + LIFT
 	shown.visible = m != null

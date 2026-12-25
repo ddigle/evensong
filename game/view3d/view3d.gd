@@ -200,6 +200,7 @@ func _start() -> void:
 		relics.setup(world.decor, _floor_mat)
 	else:
 		_build_wood()
+	solids.players = cards.players
 	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
 	if not below:
@@ -706,7 +707,6 @@ func _follow(delta: float) -> void:
 		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
-	solids.hero_at = hero
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data))
