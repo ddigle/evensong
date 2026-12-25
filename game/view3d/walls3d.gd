@@ -124,16 +124,20 @@ static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
 
 ## Which picture wall `c`'s top takes over the tiles of row `y` (its own, or the one its face hangs over): BuildView.mask_of's sides, but by what
 ## stands there in 3D, where a wall's top reaches over its face too. No edge is drawn between two tops that meet. `whole`: only beside one that fills
-## the row from its north edge on, not one that begins NORTH px in.
+## the row from its north edge on, not one that begins NORTH px in. An open door has no top.
 static func top_mask(data: WorldData, c: Vector2i, y: int, whole: bool = false) -> int:
-	var m: int = BuildView.mask_of(data, c) & 5
+	var m: int = (1 if _topped(data, c + Vector2i(0, -1)) else 0) | (4 if _topped(data, c + Vector2i(0, 1)) else 0)
 	for side: Vector2i in [Vector2i(1, 2), Vector2i(-1, 8)] as Array[Vector2i]:
 		var n: Vector2i = Vector2i(c.x + side.x, y)
 		var up: Vector2i = n + Vector2i(0, -1)
-		var over: bool = Walls.is_built(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
-		if over or Walls.is_built(data, n) and (y == c.y and not whole or Walls.is_built(data, up)):
+		var over: bool = _topped(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
+		if over or _topped(data, n) and (y == c.y and not whole or _topped(data, up)):
 			m |= side.y
 	return m
+
+
+static func _topped(data: WorldData, c: Vector2i) -> bool:
+	return Walls.is_built(data, c) and not Walls.is_open_door(data, c)
 
 
 func _wall(c: Vector2i) -> void:
@@ -146,6 +150,10 @@ func _wall(c: Vector2i) -> void:
 	var b: Vector3 = Vector3(r.end.x * Ground3D.PX, floor_at + HEIGHT * Ground3D.PX, r.end.y / Ground3D.A * Ground3D.PX)
 	var stone: Rect2 = Rect2((posmod(c.x, BuildView.FABLE_PHASES.x) + BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x) * Config.TILE,
 		BuildView.FABLE_FACES_Y, Config.TILE, HEIGHT)
+	if open:  # nothing over the opening (the flat game's picture of it is a sill), only the leaf at its side
+		if face:
+			_face(c, a, b)
+		return
 	# the top, a tile's picture for each 16 px: over the face too, the stonework runs on
 	var top: Rect2i = BuildView.fable_top_rect(d, c)
 	var m: int = top_mask(d, c, c.y)
@@ -164,10 +172,9 @@ func _wall(c: Vector2i) -> void:
 	else:
 		_flat(a.x, z0, b.x, b.z, b.y, Rect2(m * Config.TILE, src_y, Config.TILE, r.end.y - from))
 	if face:
-		_quad(Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK,
-			Rect2(BuildView.fable_face_rect(d, c)), 1.0)
-	if open:
-		return
+		_face(c, a, b)
+	elif Walls.is_open_door(d, c + Vector2i(0, 1)):  # seen through the opening
+		_quad(Vector3(a.x, b.y, b.z), b, Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK, stone, 1.0)
 	if m & 1 == 0:
 		_quad(Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3.FORWARD, stone, 1.0)
 	for east: bool in [false, true]:
@@ -182,6 +189,11 @@ func _wall(c: Vector2i) -> void:
 		var hi: Vector3 = Vector3(0, b.y, 0)
 		var lo: Vector3 = Vector3(0, a.y, 0)
 		_quad(one + hi, two + hi, two + lo, one + lo, Vector3.RIGHT if east else Vector3.LEFT, stone, 1.0)
+
+
+func _face(c: Vector2i, a: Vector3, b: Vector3) -> void:
+	_quad(Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK,
+		Rect2(BuildView.fable_face_rect(builds.data, c)), 1.0)
 
 
 func _flat(x0: float, z0: float, x1: float, z1: float, y: float, src: Rect2) -> void:

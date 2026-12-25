@@ -111,6 +111,11 @@ func frame() -> int:
 	return (clock / each) % WALK_FRAMES
 
 
+## View only: HereticSim.ashen.
+func ashen(over: int) -> float:
+	return clampf(1.0 - float(Config.CREATURE_CORPSE_TICKS - state_ticks) / over, 0.0, 1.0) if state == State.DEAD else 0.0
+
+
 ## Gone for good (it has lain long enough).
 func finished() -> bool:
 	return state == State.DEAD and state_ticks >= Config.CREATURE_CORPSE_TICKS

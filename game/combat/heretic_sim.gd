@@ -315,6 +315,11 @@ func knife_out() -> bool:
 	return state == State.ATTACK
 
 
+## View only: how far its corpse has fallen to ash (0..1, whole at finished()), over the last `over` ticks it lies.
+func ashen(over: int) -> float:
+	return clampf(1.0 - float(death_ticks() + Config.HERETIC_CORPSE_TICKS - state_ticks) / over, 0.0, 1.0) if state == State.DEAD else 0.0
+
+
 ## Gone for good (the corpse has lain long enough).
 func finished() -> bool:
 	return state == State.DEAD and state_ticks >= death_ticks() + Config.HERETIC_CORPSE_TICKS

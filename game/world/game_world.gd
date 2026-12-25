@@ -330,6 +330,7 @@ func apply_edit(edit: EditLog.WorldEdit) -> bool:
 	if mined and (not Walls.is_wall(data, edit.cell) or Walls.hits_at(data, edit.cell) > hits_before):
 		Feel.chip(self, edit.cell, false)
 	Sfx.edited(self, edit, was)  # 2-3: doors, building, trees, ore, fields, purifying
+	Debris3D.edited(self, edit, was)
 	revision += 1
 	if data.altar_rect != altar_before:
 		# M5-fix: where it stood (picked up: the place it left; put down: the new one).
