@@ -33,10 +33,8 @@ const FIRE_AT: Dictionary[StringName, float] = {&"relic_bench": -12.7, &"floor_t
 const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"]
 ## PROVISIONAL (by eye): how fast the picture of whoever is drawn at whole px a tick (the enemies, the animals, the villagers) goes after him (1/s),
 ## and from how far (px) it jumps: he came by other means than walking.
-const GLIDE: float = 24.0
+const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
-## Never farther behind than this (px): blows and bars go by where he is.
-const GLIDE_BEHIND_PX: float = 1.5
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -500,7 +498,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, n.position - _up_of(at)))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - _up_of(at)))
 		c.mesh.visible = true
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 
@@ -518,8 +516,7 @@ func _where(c: Card, delta: float) -> Vector2:
 	elif c.node is Player:
 		c.at = between(c.node as Player)
 	elif c.glides and c.at.distance_to(c.node.position) <= GLIDE_MAX_PX:
-		var to: Vector2 = c.node.position
-		c.at = to + (c.at.lerp(to, 1.0 - exp(-delta * GLIDE)) - to).limit_length(GLIDE_BEHIND_PX)
+		c.at = c.at.lerp(c.node.position, 1.0 - exp(-delta * GLIDE))
 	else:
 		c.at = c.node.position
 	return c.at

@@ -316,10 +316,19 @@ func _check_walk(main: Main, view: View3D) -> void:
 	check(at.distance_to(c.node.position) < 0.01, "and gets there")
 	c.node.position.x = 200.0
 	check_eq(view.cards._where(c, 0.016), c.node.position, "one put elsewhere is there at once")
-	c.node.position.x += 4.0
-	view.cards._where(c, 0.016)
-	c.node.position.x += 4.0
-	check(view.cards._where(c, 0.016).distance_to(c.node.position) <= Cards3D.GLIDE_BEHIND_PX + 0.01, "nor does a fast one run away from its picture")
+	var least: float = INF
+	var most: float = 0.0
+	var ran: float = c.node.position.x
+	for i: int in 60:  # the hound's run, whole px a tick: 3 or 4
+		ran += 3.5
+		c.node.position.x = roundf(ran)
+		var was: float = c.at.x
+		view.cards._where(c, 1.0 / 60.0)
+		if i >= 20:
+			least = minf(least, c.at.x - was)
+			most = maxf(most, c.at.x - was)
+	check(most - least < 0.5, "a fast one goes evenly, not by whole px (%.2f to %.2f a frame)" % [least, most])
+	check(c.node.position.x - c.at.x < 6.0, "and not far behind (%.1f px)" % (c.node.position.x - c.at.x))
 	c.node.free()
 	check(view.cards._of[main.player].at == view.cards.hero_at, "and the local player's lamp goes with his picture")
 
