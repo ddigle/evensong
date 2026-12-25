@@ -32,11 +32,9 @@ func run() -> Array[String]:
 	return failures
 
 
-## The project's keys and full volume for the next files, even when this one stopped early; and the old picture set, which every game
-## started by flags draws (the start menu's default, the new set, must not reach the next files: their worlds would start in the village).
+## The project's keys and full volume for the next files, even when this one stopped early.
 func cleanup() -> void:
 	GameSettings.new().apply()
-	ArtStyle.fable = false
 	super.cleanup()
 
 
@@ -182,19 +180,12 @@ func _check_settings() -> void:
 	panel._low.text = "가볍게"
 	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "the row's longest words fit the panel (%s)" % panel.get_combined_minimum_size())
 	panel._refresh()
-	# R101: the picture as it is meant to be, or cheaper; which set it is drawn from is no choice any more, whatever an older file says.
+	# R101: the picture as it is meant to be, or cheaper.
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path + ".none").low, "no pick: the full picture")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "가볍게" and View3D.low and GameSettings.load_from(path).low, "a press: the cheap one, at once and written")
 	(panel.find_child("Low", true, false) as Button).pressed.emit()
 	check(panel._low.text == "좋게" and not View3D.low and not GameSettings.load_from(path).low, "again: the full one")
-	var older: ConfigFile = ConfigFile.new()
-	older.set_value("art", "set", "old")
-	older.save(path + ".old")
-	ArtStyle.fable = false
-	GameSettings.load_from(path + ".old").apply()
-	check(ArtStyle.fable, "a file that picked the old set: the new one all the same")
-	DirAccess.remove_absolute(path + ".old")
 	DirAccess.remove_absolute(path)  # the menu below reads no changed keys
 
 
@@ -252,7 +243,6 @@ func _check_title_and_start() -> void:
 	var t: TitleMenu = _title()
 	await await_frames(1)
 	check_eq(t.screen, TitleMenu.Screen.MAIN, "the menu opens on its first screen")
-	check(ArtStyle.fable, "the game it starts below is the new set's (cleanup puts the old set back)")
 	check(t.character_rows().is_empty() and t.world_rows().is_empty(), "an empty saves folder")
 	# Every screen fits the view of a 16:9 window.
 	t.set_anchors_preset(Control.PRESET_TOP_LEFT)

@@ -291,7 +291,7 @@ const ALTAR_RAISE: String = "제단 %d단계"
 ## 2-3: C with no hand recipe known yet. playtest (craft-1): the first thing to do (the axe is two plain stones, Config.BUILD_RECIPES; the logs
 ## need it, and the village's log piles are scenery).
 const HAND_EMPTY: String = "아직 손으로 만들 것이 없습니다 · 마을 밖 들에서 돌 2개를 주우면 도끼를 만듭니다"
-## Playtest 12-11 integration: the same where no start village stands (the old pictures' worlds, underground), as the next step's
+## Playtest 12-11 integration: the same where no start village stands (a world made without one, underground), as the next step's
 ## NEXT_STONES_OPEN.
 const HAND_EMPTY_OPEN: String = "아직 손으로 만들 것이 없습니다 · 들에서 돌 2개를 주우면 도끼를 만듭니다"
 
@@ -453,7 +453,7 @@ const DEAD_WAITS: String = "누군가 제단을 들고 있습니다 · 제단이
 ## The first hour's next step at the top middle (Main.next_step): {have}/{need} of a recipe's input; the craft lines follow the hand key.
 ## playtest2 start-2: the stones that count (R83: every kind, Config.STONES).
 const NEXT_STONES: String = "마을 밖 들에서 아무 돌이나 줍기 · {have}/{need}"
-const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village (made with the old pictures)
+const NEXT_STONES_OPEN: String = "들에서 아무 돌이나 줍기 · {have}/{need}"  # a world with no start village
 const NEXT_AXE: String = "손 제작 · 도끼"
 const NEXT_LOGS: String = "마을 밖에서 도끼로 나무 베기 · 통나무 {have}/{need}"  # the front village's own trees are its pieces (Forest.WHY_VILLAGE)
 const NEXT_LOGS_OPEN: String = "도끼로 나무 베기 · 통나무 {have}/{need}"  # no village, or R92 the oak one: a real wood round its edge

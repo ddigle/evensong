@@ -26,9 +26,8 @@ func run() -> Array[String]:
 	await _check_drop_left_behind()
 	_check_logging()
 	_check_view()
-	_check_fable_view()
-	_check_kept_views(false)
-	_check_kept_views(true)
+	_check_kind_art()
+	_check_kept_views()
 	for n: Node in _nodes:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()
@@ -769,8 +768,8 @@ static func _same_things(there: Dictionary[String, int], a: Arena) -> bool:
 	return ok
 
 
-## The pictures (PLACEHOLDER): the knife as before; another kind in its colour with its sign; an elite bigger in the elite colour; the
-## bolts drawn while they fly.
+## The pictures: a kind from its own sheet, not tinted, no sign; an elite from its _elite sheet at the same size (R84); the bolts drawn while
+## they fly.
 func _check_view() -> void:
 	var d: WorldData = C.open_world(Vector2i(40, 20))
 	var a: Arena = kind_arena(d)
@@ -782,9 +781,9 @@ func _check_view() -> void:
 	_nodes.append(he)
 	hk.show_sim(knife)
 	he.show_sim(elite)
-	check(hk.body.modulate == Color.WHITE and hk.rig.scale.y == 1.0 and not hk.kind_sign.visible, "the knife drawn as before")
-	check(he.body.modulate == Heretic.tint_of(HereticSim.CROSSBOW, true) and he.body.modulate != Color.WHITE
-		and is_equal_approx(he.rig.scale.y, Heretic.ELITE_SCALE) and he.kind_sign.visible, "an elite crossbow: its colours, its sign (R84: its size the others')")
+	check(hk.body.modulate == Color.WHITE and hk.rig.scale.y == 1.0 and not hk.kind_sign.visible, "the knife: not tinted, no sign")
+	check(he.body.texture == HereticArt.texture("heretic_crossbow_f01_idle_elite.png") and he.body.modulate == Color.WHITE
+		and he.rig.scale.y == 1.0 and not he.kind_sign.visible, "an elite crossbow: its elite sheet (R84: its size the others')")
 	var root: Node2D = add_node(Node2D.new()) as Node2D
 	var entities: Node2D = Node2D.new()
 	root.add_child(entities)
@@ -861,24 +860,17 @@ func _check_view() -> void:
 	Feel.player_hp(p, p.vitals.hp + 1, false, false)
 	hurts = feel.played.get(&"player_hurt", 0)
 	check(hurts == 2, "hurt elsewhere: the hurt mark as before")
-	# Quality 12-11 (art review 9): the old set's spark over the body; the new set's half size beside it.
-	var was_fable: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
-		p.vitals.hp -= 1
-		Feel.player_hp(p, p.vitals.hp + 1, false, false)
-		var spark: Feel.Spark = null
-		for n: Node in feel.get_children():
-			if n is Feel.Spark:
-				spark = n as Feel.Spark
-		var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
-		if fable:
-			check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
-				and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "new set: half size, beside the body (%.0f)" % dx)
-		else:
-			check(spark != null and spark.scale.x == 1.0 and absf(dx) <= Config.FEEL_SCATTER_PX, "old set: over the body as before (%.0f)" % dx)
-	ArtStyle.fable = was_fable
+	# Quality 12-11 (art review 9): the spark half size beside the body, not over it.
+	feel._frame = -1  # as on a new frame (the effects this one started would leave no room)
+	p.vitals.hp -= 1
+	Feel.player_hp(p, p.vitals.hp + 1, false, false)
+	var spark: Feel.Spark = null
+	for n: Node in feel.get_children():
+		if n is Feel.Spark:
+			spark = n as Feel.Spark
+	var dx: float = spark.position.x - p.sim_position.x if spark != null else INF
+	check(spark != null and is_equal_approx(spark.scale.x, Feel.HURT_SCALE)
+		and absf(dx) >= Feel.HURT_SIDE_PX - Config.FEEL_SCATTER_PX * Feel.HURT_SCALE - 1.0, "half size, beside the body (%.0f)" % dx)
 	view.clear()
 	check(view.kinds_view == null, "cleared")
 
@@ -896,10 +888,8 @@ static func posed(k: StringName, is_elite: bool, st: int, t: int) -> HereticSim:
 const KNIFE_EYE: int = 0x8a5fb0
 
 
-## 2-3 (ArtStyle.fable): the new set draws each kind from its f01 sheets (HereticArt, heretics_f01.json) with the sim's phases on the
-## sheet's columns; the old set keeps its pictures; the rules are the same with either.
-func _check_fable_view() -> void:
-	var was: bool = ArtStyle.fable
+## 2-3: each kind is drawn from its f01 sheets (HereticArt, heretics_f01.json) with the sim's phases on the sheet's columns.
+func _check_kind_art() -> void:
 	var kinds: Dictionary = HereticArt.manifest().get("kinds", {})
 	check_eq(kinds.size(), 8, "the manifests have the five kinds (R75: and the corrupted)")
 	for k: StringName in Config.HERETIC_KINDS:
@@ -953,18 +943,14 @@ func _check_fable_view() -> void:
 	tel = HereticSim.kind_num(HereticSim.PRIEST, "telegraph")
 	check_eq(HereticArt.pose(posed(HereticSim.PRIEST, false, HereticSim.State.ATTACK, tel)), ["cast", 4], "priest: the cast on the cast")
 	check_eq(HereticArt.pose(posed(HereticSim.PRIEST, false, HereticSim.State.DEAD, 0))[0], "death", "dead: the death")
-	# The old set: the knife's sheet as before, a charge on its walk frames.
-	var old: Array = Heretic.old_pose(posed(HereticSim.FLAGELLANT, false, HereticSim.State.ATTACK, tel + 7))
-	check_eq(old[0], HereticSim.Anim.WALK, "the old set: a charge runs on the walk frames")
-	# The view: the kind's sheet (an elite's _elite one, bigger, no tint), the firebomb's glow, the shield and heal pictures.
-	ArtStyle.fable = true
+	# The view: the kind's sheet (an elite's _elite one, no tint), the firebomb's glow, the shield and heal pictures.
 	var fb: Heretic = Heretic.new()
 	_nodes.append(fb)
 	var bomber: HereticSim = posed(HereticSim.FIREBOMB, true, HereticSim.State.IDLE, 0)
 	fb.show_sim(bomber)
 	var idle: Dictionary = HereticArt.anim_row(HereticSim.FIREBOMB, "idle")
 	check(fb.body.texture == HereticArt.texture(HereticArt.text(idle, "elite")) and fb.body.modulate == Color.WHITE
-		and is_equal_approx(fb.rig.scale.y, Heretic.ELITE_SCALE) and not fb.kind_sign.visible, "fable: an elite firebomb from its _elite sheet")
+		and is_equal_approx(fb.rig.scale.y, Heretic.ELITE_SCALE) and not fb.kind_sign.visible, "an elite firebomb from its _elite sheet")
 	check(fb.glow.visible and fb.glow.region_rect == fb.body.region_rect, "its flask's glow drawn unshaded over it")
 	var pr: Heretic = Heretic.new()
 	_nodes.append(pr)
@@ -973,7 +959,7 @@ func _check_fable_view() -> void:
 	priest.shield_ticks = 30
 	priest.heal_ticks = 10
 	pr.show_sim(priest)
-	check(pr.body.texture == HereticArt.texture("heretic_priest_f01_idle.png") and not pr.glow.visible, "fable: a priest's own sheet")
+	check(pr.body.texture == HereticArt.texture("heretic_priest_f01_idle.png") and not pr.glow.visible, "a priest's own sheet")
 	check(pr.shield_fx.visible and pr.heal_fx.visible, "its shield and heal pictures")
 	priest.shield = 0
 	priest.heal_ticks = 0
@@ -1019,56 +1005,37 @@ func _check_fable_view() -> void:
 							n += 1
 				eyes.append(n)
 			check(eyes.count(eyes[0]) == eyes.size(), "knife attack%s row %d: every column has the walk frame's eyes %s" % [" elite" if is_elite else "", row, eyes])
-	ArtStyle.fable = false
-	priest.shield = 5
-	pr.show_sim(priest)
-	check(pr.shield_fx.visible and pr.kind_sign.visible and pr.body.texture == Heretic.SHEETS[HereticSim.Anim.IDLE],
-		"the old set: the knife's sheet and the sign, the same shield picture")
-	# The rules do not read the picture set: the same fight, drawn with either set, goes the same way.
-	var runs: Array[String] = []
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		var d: WorldData = C.open_world(Vector2i(40, 20))
-		var a: Arena = kind_arena(d)
-		var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)))
-		var players: Array[Player] = [p]
-		var i: int = 0
-		for k: StringName in Config.HERETIC_KINDS:
-			a.spawn_heretic(C.feet(Vector2i(14 + i * 3, 6)), k, i % 2 == 1)
-			i += 1
-		var root: Node2D = add_node(Node2D.new()) as Node2D
-		var entities: Node2D = Node2D.new()
-		root.add_child(entities)
-		var view: CombatView = CombatView.new()
-		root.add_child(view)
-		view.setup(a, entities)
-		var log: PackedStringArray = []
-		var bolts_seen: int = 0
-		var bolts_fx: int = 0
-		for t: int in 240:
-			ticks(a, players, 1)
-			view.sync(players)
-			for n: Node2D in view.kinds_view.bolts.values():
-				bolts_seen += 1
-				if (n.get_node(^"Sprite") as Sprite2D).texture == HereticArt.texture("fx_bolt_f01.png"):
-					bolts_fx += 1
-			if t % 10 == 0:
-				var row: String = "%d" % p.vitals.hp
-				for h: HereticSim in a.heretics:
-					row += " %d:%d:%d" % [h.state, h.state_ticks, h.hp]
-				log.append(row)
-		check(bolts_seen > 0 and bolts_fx == bolts_seen, "a bolt is the fx_bolt picture with either set (%d/%d)" % [bolts_fx, bolts_seen])
-		view.clear()
-		runs.append("\n".join(log))
-	check(runs[0] == runs[1] and runs[0].length() > 0, "the same fight with either picture set")
-	ArtStyle.fable = was
+	# A crossbow's bolts in flight are the fx_bolt picture.
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = kind_arena(d)
+	var p: Player = player(d, "paladin", C.feet(Vector2i(20, 10)))
+	var players: Array[Player] = [p]
+	var i: int = 0
+	for k: StringName in Config.HERETIC_KINDS:
+		a.spawn_heretic(C.feet(Vector2i(14 + i * 3, 6)), k, i % 2 == 1)
+		i += 1
+	var root: Node2D = add_node(Node2D.new()) as Node2D
+	var entities: Node2D = Node2D.new()
+	root.add_child(entities)
+	var view: CombatView = CombatView.new()
+	root.add_child(view)
+	view.setup(a, entities)
+	var bolts_seen: int = 0
+	var bolts_fx: int = 0
+	for t: int in 240:
+		ticks(a, players, 1)
+		view.sync(players)
+		for n: Node2D in view.kinds_view.bolts.values():
+			bolts_seen += 1
+			if (n.get_node(^"Sprite") as Sprite2D).texture == HereticArt.texture("fx_bolt_f01.png"):
+				bolts_fx += 1
+	check(bolts_seen > 0 and bolts_fx == bolts_seen, "a bolt is the fx_bolt picture (%d/%d)" % [bolts_fx, bolts_seen])
+	view.clear()
 
 
 ## perf [5]: a heretic's view that skips a show when nothing it draws changed looks, tick for tick of a fight of every kind (elites, shields,
 ## heals, stuns, poison, bursting bodies), like one that sets everything every tick (its kept state forgotten before each show).
-func _check_kept_views(fable: bool) -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = fable
+func _check_kept_views() -> void:
 	var d: WorldData = C.open_world(Vector2i(60, 40))
 	var a: Arena = kind_arena(d)
 	var p: Player = player(d, "paladin", C.feet(Vector2i(30, 20)))
@@ -1109,15 +1076,14 @@ func _check_kept_views(fable: bool) -> void:
 				skipped += 1
 			if _picture(k) != _picture(f) and wrong < 3:
 				wrong += 1
-				fail("%s: perf [5] tick %d heretic %d (%s): kept %s, full %s" % ["new set" if fable else "old set", t, h.id, h.kind, _picture(k),
+				fail("perf [5] tick %d heretic %d (%s): kept %s, full %s" % [t, h.id, h.kind, _picture(k),
 					_picture(f)])
-	check(skipped > 0 and skipped < shows, "%s: perf [5] some shows skipped (%d of %d), not all" % ["new set" if fable else "old set", skipped, shows])
+	check(skipped > 0 and skipped < shows, "perf [5] some shows skipped (%d of %d), not all" % [skipped, shows])
 	for n: Heretic in kept.values() + full.values():
 		n.free()
-	ArtStyle.fable = was
 
 
 static func _picture(n: Heretic) -> Array:
 	return [n.position, n.body.texture, n.body.region_rect, n.body.position, n.body.modulate, n.rig.scale, n.glow.visible, n.glow.texture,
 		n.glow.region_rect, n.bar.visible, n.hp_ratio, n.marks.shown, n.marks.position, n.kind_sign.visible, n.shield_fx.visible,
-		n.heal_fx.visible, n.stun_stars.visible, n.stun_stars.region_rect, n.anim, n.frame, n.fable_anim, n.fable_column, n.kind, n.elite]
+		n.heal_fx.visible, n.stun_stars.visible, n.stun_stars.region_rect, n.anim, n.fable_anim, n.fable_column, n.kind, n.elite]

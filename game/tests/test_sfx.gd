@@ -98,11 +98,10 @@ static func _drain(pipe: FileAccess) -> String:
 	return bytes.get_string_from_utf8()
 
 
-## The tour applies the saved settings (this person's volume, keys, picture set): back to what every game started by flags has, for the rest
+## The tour applies the saved settings (this person's volume, keys): back to what every game started by flags has, for the rest
 ## of this file and the next ones (as test_menu leaves them).
 static func _put_back() -> void:
 	GameSettings.new().apply()
-	ArtStyle.fable = false
 
 
 func cleanup() -> void:

@@ -110,8 +110,6 @@ func _check_elite_size() -> void:
 
 
 func _check_cleansed_entrance() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	var tex: Texture2D = FixtureView.cleansed(FixtureView.FABLE_ENTRANCE2_OPEN)
 	var img: Image = tex.get_image()
 	var raw: Image = FixtureView.FABLE_ENTRANCE2_OPEN.get_image()
@@ -130,7 +128,6 @@ func _check_cleansed_entrance() -> void:
 	check(not FixtureView.entrance2_cleansed(d), "a world whose saint lives: not cleansed")
 	d.progress.boss2_defeated = true
 	check(FixtureView.entrance2_cleansed(d) == d.entrance2_open(), "the saint dead: cleansed once open")
-	ArtStyle.fable = was
 
 
 func _check_head_name() -> void:

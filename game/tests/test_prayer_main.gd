@@ -394,7 +394,11 @@ func _check_prayer_of_four(main: Main, south: Vector2i) -> void:
 	check_eq(main.world.altar.looks, shown, "the lamps show the result a while (lit, out)")
 	check_eq(main.hud.prayer_lamps, shown, "M10-fix: the HUD's grid shows the result too (the cleric still at the altar)")
 	step_main(main, Config.PRAYER_RESULT_SHOW_TICKS)
-	check(main.world.altar.looks.is_empty() and main.world.altar.flames.visible, "then the altar's own picture (○ R45)")
+	var burning: int = 0
+	for f: SolidStage.Seen in main.world.altar.fires:
+		burning += 1 if f.sprite.visible else 0
+	check(main.world.altar.looks.is_empty() and burning >= Config.PRAYER_TURNS and burning == main.world.altar.fires.size(),
+		"then the altar's own picture (○ R45: every lamp's fire burns, %d of %d with the candles)" % [burning, main.world.altar.fires.size()])
 	check(main.hud.prayer_lamps.is_empty(), "M10-fix: and no grid")
 	check(p.effect_marks.shown.has(EffectMarks.Kind.ZEAL) and allies[0].effect_marks.shown.has(EffectMarks.Kind.ZEAL),
 		"the zeal marks over the buffed")

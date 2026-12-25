@@ -358,19 +358,14 @@ class Seen:
 
 ## The same fight of each kind (an elite) drawn by the solo game's view of its arena and by a client's view of its mirror, which syncs twice a tick
 ## (a client draws every frame): the same bolts, spits, bottles, splashes and bursts at the same places every tick, the same pose while it
-## attacks, and the same sounds as often. Both picture sets.
+## attacks, and the same sounds as often.
 func _check_pictures_and_sounds() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		for kind: StringName in Config.HERETIC_KINDS:
-			var alone: Seen = _watch(kind, false)
-			var client: Seen = _watch(kind, true)
-			var label: String = "%s, %s set" % [kind, "new" if fable else "old"]
-			check_eq(_differ(alone, client), "", "%s: a client sees what a solo player sees" % label)
-			check(not alone.sounds.is_empty() and alone.sounds == client.sounds, "%s: and hears it (%s, a client %s)" % [label, alone.sounds,
-				client.sounds])
-	ArtStyle.fable = was
+	for kind: StringName in Config.HERETIC_KINDS:
+		var alone: Seen = _watch(kind, false)
+		var client: Seen = _watch(kind, true)
+		check_eq(_differ(alone, client), "", "%s: a client sees what a solo player sees" % kind)
+		check(not alone.sounds.is_empty() and alone.sounds == client.sounds, "%s: and hears it (%s, a client %s)" % [kind, alone.sounds,
+			client.sounds])
 	# A priest's shield: blows it holds, then the one that breaks it. A client's copy knows only whether it is up.
 	for as_client: bool in [false, true]:
 		var got: Dictionary[StringName, int] = _watch_shield(as_client)
@@ -473,7 +468,7 @@ func _watch(kind: StringName, as_client: bool) -> Seen:
 			attacking = attacking or x.id == h.id and x.state == HereticSim.State.ATTACK
 		if body != null and attacking:
 			out.attacks.append("%s %s" % [body.body.region_rect, body.rig.scale])
-		elif body != null and ArtStyle.fable and body.fable_anim == "attack":
+		elif body != null and body.fable_anim == "attack":
 			out.attacks.append("%s%s %s" % [LANDS, body.body.region_rect, body.rig.scale])  # a hound
 		else:
 			out.attacks.append("")

@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## Items (M2a): the item table (kinds, stacks, grades, the tool -> body action map, icons: art files
-## are 16x16 and code-drawn ones use only warm palette colours), the inventory (stacking, grades,
+## Items (M2a): the item table (kinds, stacks, grades, the tool -> body action map), the icons (16x16 files, the
+## code-drawn pictures only warm palette colours), the inventory (stacking, grades,
 ## overflow, full, remove, split, move / merge / swap, counts), the hotbar (select, Q / E wrap, the
 ## selected item's action), the HUD layout, the --give flag and the debug kit, and in main.tscn the
 ## hotbar keys, Tab and F5. M8a: money (kind MONEY). M11a: the hides and the meat (appended last).
@@ -11,70 +11,63 @@ const TOOLS: Dictionary[StringName, int] = {
 }
 ## M4a: the cleric's basic attack, a tool kind item playing the magic action (not in the debug kit).
 const M4_TOOLS: Dictionary[StringName, int] = {&"holy_light": RigData.Anim.MAGIC}
-## Item -> [icon file, world file] (04-env "본 제작" names), written out here on purpose.
-const ART: Dictionary[StringName, Array] = {
-	&"stone_block": ["item_stone_block_v02.png", "item_stone_block_v02.png"],
-	&"wild_healing": ["item_sprig_healing_v02.png", "item_wild_healing_v02.png"],
-	&"wild_buff": ["item_sprig_buff_v02.png", "item_wild_buff_v02.png"],
-	&"wild_poison": ["item_sprig_poison_v02.png", "item_wild_poison_v02.png"],
-	&"herb_clump": ["item_wild_herb_clump_v02.png", "item_wild_herb_clump_v02.png"],
-	&"mushroom_a": ["item_mushroom_a_v02.png", "item_mushroom_a_v02.png"],
-	&"mushroom_b": ["item_mushroom_b_v02.png", "item_mushroom_b_v02.png"],
-	&"mushroom_c": ["item_mushroom_c_v02.png", "item_mushroom_c_v02.png"],
-	&"mushroom_d": ["item_mushroom_d_v02.png", "item_mushroom_d_v02.png"],
-	&"mushroom_ash": ["item_mushroom_ash_v02.png", "item_mushroom_ash_v02.png"],
-	&"stone_a": ["item_stone_a_v02.png", "item_stone_a_v02.png"],
-	&"stone_b": ["item_stone_b_v02.png", "item_stone_b_v02.png"],
-	&"stone_c": ["item_stone_c_v02.png", "item_stone_c_v02.png"],
-	&"stone_mossy": ["item_stone_mossy_v02.png", "item_stone_mossy_v02.png"],
-	&"stone_veined": ["item_stone_veined_v02.png", "item_stone_veined_v02.png"],
-	&"stone_mould": ["item_stone_mould_v02.png", "item_stone_mould_v02.png"],
-	&"ore_copper": ["item_ore_copper_a_v02.png", "item_ore_copper_a_v02.png"],
-	&"ore_iron": ["item_ore_iron_a_v02.png", "item_ore_iron_a_v02.png"],
+## Item -> its world file (04-env "본 제작" names), written out here on purpose.
+const ART: Dictionary[StringName, String] = {
+	&"stone_block": "item_stone_block_v02.png",
+	&"wild_healing": "item_wild_healing_v02.png",
+	&"wild_buff": "item_wild_buff_v02.png",
+	&"wild_poison": "item_wild_poison_v02.png",
+	&"herb_clump": "item_wild_herb_clump_v02.png",
+	&"mushroom_a": "item_mushroom_a_v02.png",
+	&"mushroom_b": "item_mushroom_b_v02.png",
+	&"mushroom_c": "item_mushroom_c_v02.png",
+	&"mushroom_d": "item_mushroom_d_v02.png",
+	&"mushroom_ash": "item_mushroom_ash_v02.png",
+	&"stone_a": "item_stone_a_v02.png",
+	&"stone_b": "item_stone_b_v02.png",
+	&"stone_c": "item_stone_c_v02.png",
+	&"stone_mossy": "item_stone_mossy_v02.png",
+	&"stone_veined": "item_stone_veined_v02.png",
+	&"stone_mould": "item_stone_mould_v02.png",
+	&"ore_copper": "item_ore_copper_a_v02.png",
+	&"ore_iron": "item_ore_iron_a_v02.png",
 }
-## M3a: materials (the rest of ART are gatherables) and placeables (code icon, the placeable they put).
+## M3a: materials (the rest of ART are gatherables) and placeables (the placeable they put).
 const MATERIALS: Array[StringName] = [&"stone_block", &"ore_copper", &"ore_iron"]
 const PLACEABLES: Dictionary[StringName, int] = {&"torch": WorldData.PLACEABLE_TORCH,
 	&"alchemy_table": WorldData.PLACEABLE_ALCHEMY}
-## M6a: the potions (kind POTION, graded like their herbs, icons: regions of the 04-env items strip).
-const POTIONS: Dictionary[StringName, int] = {&"potion_healing": 3, &"potion_buff": 4, &"potion_poison": 5}
-## M5a: the seeds (kind SEED, no grade, icons: the strip's first three, the seed bags).
+## M6a: the potions (kind POTION, graded like their herbs).
+const POTIONS: Array[StringName] = [&"potion_healing", &"potion_buff", &"potion_poison"]
+## M5a: the seeds (kind SEED, no grade) and the crop each plants, from 0.
 const SEEDS: Dictionary[StringName, int] = {&"seed_healing": 0, &"seed_buff": 1, &"seed_poison": 2}
-## M5b: holy water (kind CONSUMABLE, no grade, the 04-env vial a), appended after the seeds.
-const CONSUMABLES: Dictionary[StringName, String] = {&"holy_water": "item_holy_water_a_v02.png"}
+## M5b: holy water (kind CONSUMABLE, no grade), appended after the seeds.
+const CONSUMABLES: Array[StringName] = [&"holy_water"]
 const HERBS: Array[StringName] = [&"wild_healing", &"wild_buff", &"wild_poison", &"herb_clump"]
-## M7a (appended after holy water): wood and ingots (materials, 04-env v02 icons), the stations and the chest (placeables
-## whose icon is their placed picture shrunk), the tier-1 weapons (tools playing their base weapon's action, the base's
-## code icon) and the armour (kind ARMOR, a code icon). Written out here on purpose.
-const M7_MATERIALS: Dictionary[StringName, String] = {&"log": "item_log_v02.png", &"planks": "item_planks_a_v02.png",
-	&"ingot_copper": "item_ingot_copper_a_v02.png", &"ingot_iron": "item_ingot_iron_a_v02.png"}
-const M7_PLACEABLES: Dictionary[StringName, Array] = {
-	&"workbench": [WorldData.PLACEABLE_WORKBENCH, "res://art/env/workbench_v03.png"],
-	&"anvil": [WorldData.PLACEABLE_ANVIL, "res://art/env/anvil_v03.png"],
-	&"relic_bench": [WorldData.PLACEABLE_RELIC, "res://art/env/relic_bench_v03.png"],
-	&"storage_chest": [WorldData.PLACEABLE_CHEST, "res://art/env/storage_chest_v02.png"]}
+## M7a (appended after holy water): wood and ingots (materials), the stations and the chest (placeables), the tier-1 weapons
+## (tools playing their base weapon's action) and the armour (kind ARMOR). Written out here on purpose.
+const M7_MATERIALS: Array[StringName] = [&"log", &"planks", &"ingot_copper", &"ingot_iron"]
+const M7_PLACEABLES: Dictionary[StringName, int] = {&"workbench": WorldData.PLACEABLE_WORKBENCH, &"anvil": WorldData.PLACEABLE_ANVIL,
+	&"relic_bench": WorldData.PLACEABLE_RELIC, &"storage_chest": WorldData.PLACEABLE_CHEST}
 const M7_WEAPONS: Dictionary[StringName, StringName] = {&"sword_t1": &"sword", &"bow_t1": &"bow",
 	&"holy_light_t1": &"holy_light", &"pickaxe_t1": &"pickaxe", &"sickle_t1": &"sickle"}
 const M7_ARMOR: Array[StringName] = [&"armor_t1"]
-## M7b (appended after the armour): the axe (a tool with its own action, a code icon) and the four build pieces (kind BUILD,
-## stack 99, icons composed from their placed art). Written out here on purpose.
+## M7b (appended after the armour): the axe (a tool with its own action) and the four build pieces (kind BUILD,
+## stack 99). Written out here on purpose.
 const M7B_TOOLS: Dictionary[StringName, int] = {&"axe": RigData.Anim.AXE}
-const M7B_PIECES: Dictionary[StringName, String] = {&"stone_wall": "res://art/env/build_stone_candA_v02.png",
-	&"door": "res://art/env/build_stone_candA_v02.png", &"stone_floor": "res://art/env/build_stone_candA_v02.png",
-	&"lantern": "res://art/env/prop_lantern_post_c_v03_lit.png"}
-## M8a (appended after the build pieces): money (kind MONEY, stack Config.STACK_MONEY, a code-drawn coin). Written out here.
+const M7B_PIECES: Array[StringName] = [&"stone_wall", &"door", &"stone_floor", &"lantern"]
+## M8a (appended after the build pieces): money (kind MONEY, stack Config.STACK_MONEY). Written out here.
 const M8_MONEY: Array[StringName] = [&"money"]
-## M11a (appended after money): the two hides (materials, 04-env icons, no grade) and the meat (kind FOOD, a code icon, eaten through
+## M11a (appended after money): the two hides (materials, no grade) and the meat (kind FOOD, eaten through
 ## the drink path). Written out here.
-const M11_HIDES: Dictionary[StringName, String] = {&"hide_fine": "item_leather_a_v02.png", &"hide_worn": "item_leather_c_v03.png"}
+const M11_HIDES: Array[StringName] = [&"hide_fine", &"hide_worn"]
 const M11_FOOD: Array[StringName] = [&"meat"]
-## M11b (appended after them): the snare (a consumable the capture spends), the rare material, the rare armour, their kinds and stacks; icons
-## drawn in code. Written out here.
+## M11b (appended after them): the snare (a consumable the capture spends), the rare material, the rare armour, their kinds and stacks.
+## Written out here.
 const M11B: Dictionary[StringName, Array] = {&"snare": [ItemDB.Kind.CONSUMABLE, 20], &"rare_essence": [ItemDB.Kind.MATERIAL, 99],
 	&"armor_rare": [ItemDB.Kind.ARMOR, 1]}
-## M12a: the boss's relic (its own kind, a code icon), appended at the table's end.
+## M12a: the boss's relic (its own kind), appended at the table's end.
 const M12_RELIC: Array[StringName] = [Config.BOSS_RELIC]
-## 2-3 (R75, appended): silver ore (a material, a code icon in the old set).
+## 2-3 (R75, appended): silver ore (a material).
 const R75_ORES: Array[StringName] = [&"ore_silver"]
 ## R77: the corrupted saint's relic.
 const R77_RELIC: Array[StringName] = [Config.SAINT_RELIC]
@@ -88,7 +81,6 @@ const R79_WEAPONS: Dictionary[StringName, StringName] = {&"sword_t2": &"sword", 
 func run() -> Array[String]:
 	_check_table()
 	_check_icons()
-	_check_fable_icons()
 	_check_add_and_stack()
 	_check_grades()
 	_check_full()
@@ -142,15 +134,13 @@ func _check_table() -> void:
 			continue  # test_element, test_dust
 		if M7_MATERIALS.has(id):
 			check_eq(def.kind, ItemDB.Kind.MATERIAL, "M7a: %s is a material" % id)
-			check_eq(def.icon_path, ItemDB.ART_DIR + M7_MATERIALS[id], "M7a: %s icon file" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M7a: %s stack size" % id)
 			check(not def.graded and def.durability == 0 and def.action == -1, "M7a: %s no grade, durability, action" % id)
 			continue
 		if M7_PLACEABLES.has(id):
 			check_eq(def.kind, ItemDB.Kind.PLACEABLE, "M7a: %s is a placeable" % id)
-			check_eq(def.place, M7_PLACEABLES[id][0], "M7a: %s puts its placeable down" % id)
-			check_eq(def.icon_path, M7_PLACEABLES[id][1], "M7a: %s icon from its placed picture" % id)
-			check(def.icon_fit and def.icon_code.is_empty() and def.action == -1, "M7a: %s icon shrunk, no action" % id)
+			check_eq(def.place, M7_PLACEABLES[id], "M7a: %s puts its placeable down" % id)
+			check_eq(def.action, -1, "M7a: %s no action" % id)
 			continue
 		if M7_WEAPONS.has(id):
 			var base_def: ItemDB.ItemDef = ItemDB.get_def(M7_WEAPONS[id])
@@ -160,7 +150,6 @@ func _check_table() -> void:
 			check_eq(Gear.base(id), base_def.id, "M7a: Gear.base(%s)" % id)
 			check_eq(def.tier, 1, "M7a: %s tier 1" % id)
 			check_eq(def.durability, Config.GEAR_DURABILITY[id], "M7a: %s durability" % id)
-			check_eq(String(def.icon_code), String(base_def.icon_code), "M7a: %s icon = its base's map (+ the tier mark)" % id)
 			check_eq(def.stack_max, Config.STACK_TOOL, "M7a: %s stacks to one" % id)
 			continue
 		if M7B_TOOLS.has(id):
@@ -168,42 +157,37 @@ func _check_table() -> void:
 			check_eq(def.action, M7B_TOOLS[id], "M7b: %s plays the axe action" % id)
 			check_eq(def.stack_max, Config.STACK_TOOL, "M7b: %s stacks to one" % id)
 			check(def.durability == 0 and def.tier == 0 and not def.graded, "M7b: %s no durability, tier, grade" % id)
-			check_eq(String(def.icon_code), String(id), "M7b: %s icon drawn in code" % id)
 			continue
 		if M7B_PIECES.has(id):
 			check_eq(def.kind, ItemDB.Kind.BUILD, "M7b: %s is a build piece" % id)
 			check(def.is_build() and not def.is_tool() and def.action == -1 and def.place == WorldData.PLACEABLE_NONE,
 				"M7b: %s is put down by the building rules, not as a placeable or an action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M7b: %s stack size" % id)
-			check_eq(def.icon_path, M7B_PIECES[id], "M7b: %s icon from its placed art" % id)
-			check(not def.icon_parts.is_empty() and def.icon_code.is_empty(), "M7b: %s icon composed of parts" % id)
 			check(Building.is_piece(id), "M7b: Building knows %s" % id)
 			continue
 		if M11_HIDES.has(id):
 			check_eq(def.kind, ItemDB.Kind.MATERIAL, "M11a: %s is a material" % id)
-			check_eq(def.icon_path, ItemDB.ART_DIR + M11_HIDES[id], "M11a: %s icon file" % id)
 			check(not def.graded and def.action == -1, "M11a: %s has no grade and no action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M11a: %s stack size" % id)
 			continue
 		if R75_ORES.has(id):
 			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
 				"R75: %s is a material like the other ores" % id)
-			check_eq(String(def.icon_code), String(id), "R75: %s icon drawn in code (old set)" % id)
 			continue
 		if R79_WEAPONS.has(id):
 			var silver_base: ItemDB.ItemDef = ItemDB.get_def(R79_WEAPONS[id])
 			check(def.kind == ItemDB.Kind.TOOL and def.action == silver_base.action and def.base == silver_base.id and Gear.base(id) == silver_base.id
-				and def.tier == 2 and def.stack_max == Config.STACK_TOOL and def.icon_code == silver_base.icon_code and not def.graded,
+				and def.tier == 2 and def.stack_max == Config.STACK_TOOL and not def.graded,
 				"R79: %s is its base weapon made better (tier 2)" % id)
 			check_eq(def.durability, Config.GEAR_DURABILITY[id], "R79: %s durability" % id)
 			continue
 		if id == &"armor_t2":
 			check(def.is_armor() and not def.is_tool() and def.action == -1 and def.tier == 2 and def.stack_max == 1
-				and def.durability == Config.GEAR_DURABILITY[id] and def.icon_code == id, "R79: the silver armour is worn, not used")
+				and def.durability == Config.GEAR_DURABILITY[id], "R79: the silver armour is worn, not used")
 			continue
 		if id == &"ingot_silver":
-			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1
-				and def.icon_code == id, "R79: the silver ingot is a material")
+			check(def.kind == ItemDB.Kind.MATERIAL and def.stack_max == Config.STACK_MATERIAL and not def.graded and def.action == -1,
+				"R79: the silver ingot is a material")
 			continue
 		if M12_RELIC.has(id) or R77_RELIC.has(id):
 			check_eq(def.kind, ItemDB.Kind.RELIC, "M12a: %s is a relic" % id)
@@ -211,18 +195,15 @@ func _check_table() -> void:
 				"M12a: %s is neither used nor placed" % id)
 			check_eq(def.stack_max, Config.STACK_RELIC, "M12a: %s stack size" % id)
 			check(not def.graded and def.durability == 0, "M12a: %s no grade, no durability" % id)
-			check_eq(String(def.icon_code), String(id), "M12a: %s icon drawn in code" % id)
 			continue
 		if M11B.has(id):
 			check_eq(def.kind, M11B[id][0], "M11b: %s kind" % id)
 			check_eq(def.stack_max, M11B[id][1], "M11b: %s stack size" % id)
 			check(not def.graded and def.action == -1, "M11b: %s no grade, no tool action (the click is its own)" % id)
-			check_eq(String(def.icon_code), String(id), "M11b: %s icon drawn in code" % id)
 			continue
 		if M11_FOOD.has(id):
 			check_eq(def.kind, ItemDB.Kind.FOOD, "M11a: %s is food" % id)
 			check(def.is_food() and not def.is_potion() and def.action == -1, "M11a: %s is eaten by a click, no tool action" % id)
-			check_eq(def.icon_code, id, "M11a: %s icon drawn in code" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "M11a: %s stack size" % id)
 			continue
 		if M8_MONEY.has(id):
@@ -232,13 +213,11 @@ func _check_table() -> void:
 			check_eq(def.stack_max, Config.STACK_MONEY, "M8a: %s stack size" % id)
 			check(Config.STACK_MONEY <= 255, "M8a: a stack of %s fits the one-byte counts of drops, chests and the wire" % id)
 			check(not def.graded and def.durability == 0 and def.tier == 0, "M8a: %s no grade, durability, tier" % id)
-			check_eq(String(def.icon_code), String(id), "M8a: %s icon drawn in code" % id)
 			continue
 		if M7_ARMOR.has(id):
 			check_eq(def.kind, ItemDB.Kind.ARMOR, "M7a: %s is armour" % id)
 			check(def.is_armor() and not def.is_tool() and def.action == -1, "M7a: %s worn, not used" % id)
 			check_eq(def.durability, Config.GEAR_DURABILITY[id], "M7a: %s durability" % id)
-			check_eq(String(def.icon_code), String(id), "M7a: %s icon drawn in code" % id)
 			continue
 		if TOOLS.has(id) or M4_TOOLS.has(id):
 			var want_action: int = TOOLS[id] if TOOLS.has(id) else M4_TOOLS[id]
@@ -246,43 +225,34 @@ func _check_table() -> void:
 			check_eq(def.action, want_action, "%s plays the %s action" % [id, RigData.ANIM_NAMES[want_action]])
 			check_eq(def.stack_max, Config.STACK_TOOL, "%s stacks to STACK_TOOL" % id)
 			check(not def.graded, "%s has no grade" % id)
-			check_eq(String(def.icon_code), String(id), "%s icon is drawn in code" % id)
 		elif PLACEABLES.has(id):
 			check_eq(def.kind, ItemDB.Kind.PLACEABLE, "%s is a placeable" % id)
 			check_eq(def.place, PLACEABLES[id], "%s puts its placeable down" % id)
 			check_eq(def.action, -1, "%s plays no action" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL, "%s stack size" % id)
-			check_eq(String(def.icon_code), String(id), "%s icon is drawn in code" % id)
 		elif POTIONS.has(id):
 			check_eq(def.kind, ItemDB.Kind.POTION, "%s is a potion" % id)
 			check(def.is_potion() and not def.is_tool(), "%s: potion, not tool" % id)
 			check_eq(def.action, -1, "%s plays no tool action (drink / throw are Potions')" % id)
 			check_eq(def.stack_max, Config.STACK_POTION, "%s stack size" % id)
 			check(def.graded, "%s graded (COMMON / FINE, like its herbs)" % id)
-			check_eq(def.icon_path, ItemDB.ART_DIR + ItemDB.ITEMS_STRIP, "%s icon from the items strip" % id)
-			check_eq(def.icon_region, Rect2i(POTIONS[id] * 16, 0, 16, 16), "%s icon region" % id)
 			check(def.world_path.is_empty(), "%s grows nowhere" % id)
 		elif SEEDS.has(id):
 			check_eq(def.kind, ItemDB.Kind.SEED, "%s is a seed" % id)
 			check_eq(def.action, -1, "%s plays no action (a click plants)" % id)
 			check_eq(def.stack_max, Config.STACK_SEED, "%s stack size" % id)
 			check(not def.graded, "%s has no grade (the harvest's grade is the harvester's)" % id)
-			check_eq(def.icon_path, ItemDB.ART_DIR + ItemDB.ITEMS_STRIP, "%s icon from the items strip" % id)
-			check_eq(def.icon_region, Rect2i(SEEDS[id] * 16, 0, 16, 16), "%s icon region" % id)
 			check_eq(Farming.seed_kind(id), SEEDS[id] + 1, "%s plants crop %d" % [id, SEEDS[id] + 1])
 		elif CONSUMABLES.has(id):
 			check_eq(def.kind, ItemDB.Kind.CONSUMABLE, "%s is a consumable" % id)
 			check_eq(def.action, -1, "%s plays no tool action (pouring is Purify's)" % id)
 			check_eq(def.stack_max, Config.STACK_HOLY_WATER, "%s stack size" % id)
 			check(not def.graded, "%s has no grade" % id)
-			check_eq(def.icon_path, ItemDB.ART_DIR + CONSUMABLES[id], "%s icon file" % id)
 			check(Purify.is_holy_water(id) and not Potions.is_potion(id), "%s: holy water, not a potion" % id)
 		else:
 			check_eq(def.action, -1, "%s plays no action" % id)
-			check(def.icon_code.is_empty(), "%s icon is art" % id)
-			var files: Array = ART.get(id, ["?", "?"])
-			check_eq(def.icon_path, ItemDB.ART_DIR + str(files[0]), "%s icon file" % id)
-			check_eq(def.world_path, ItemDB.ART_DIR + str(files[1]), "%s world file" % id)
+			var file: String = ART.get(id, "?")
+			check_eq(def.world_path, ItemDB.ART_DIR + file, "%s world file" % id)
 			var want_kind: int = ItemDB.Kind.MATERIAL if MATERIALS.has(id) else ItemDB.Kind.GATHERABLE
 			check_eq(def.kind, want_kind, "%s kind" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL if want_kind == ItemDB.Kind.MATERIAL else Config.STACK_GATHERABLE,
@@ -311,37 +281,33 @@ func _check_table() -> void:
 	check_eq(ItemDB.normalize_grade(&"nothing"), -1, "unknown item has no grade")
 
 
-## Art icons: 16x16 files that load (and the world pictures); code-drawn tool icons: 16x16, only
-## palette colours, outline present, no cool grey (B > R) anywhere.
+## 2-3 (● R70): every item's icon is its own file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the mushrooms and stones are
+## their world pictures byte for byte. The code pictures that are no item (ItemIcons.MAPS): 16x16, only palette colours, outline present, no
+## cool grey (B > R) anywhere.
 func _check_icons() -> void:
+	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
 	for id: StringName in ItemDB.ids():
 		var tex: Texture2D = ItemIcons.texture_for(id)
 		if not check(tex != null, "%s has an icon" % id):
 			continue
 		check_eq(Vector2i(tex.get_size()), Vector2i(16, 16), "%s icon is 16x16" % id)
+		check(ItemIcons.texture_for(id) == tex, "%s icon cached" % id)
 		var def: ItemDB.ItemDef = ItemDB.get_def(id)
 		if not def.world_path.is_empty():
 			var world: Texture2D = load(def.world_path) as Texture2D
 			check(world != null and Vector2i(world.get_size()) == Vector2i(16, 16), "%s world picture 16x16" % id)
-		check(ItemIcons.texture_for(id) == tex, "%s icon cached" % id)
+		if not Element.of(id).is_empty():  # R89: composed from its plain item's (test_element)
+			continue
+		var path: String = ItemIcons.fable_path(id)
+		check_eq(tex.resource_path, path, "%s draws its own file" % id)
+		var src: String = src_dir.path_join(path.get_file())
+		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
+			"the icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
+		if ItemView.FABLE_WORLD.has(String(id)) and not HERBS.has(id):  # the herbs are carried as a picked sprig
+			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(RigData.ART_DIR + "item_%s_f01.png" % id), "the %s icon is its world picture" % id)
 	check(ItemIcons.texture_for(&"nothing") == null, "no icon for an unknown item")
-	# M6a: a potion icon is exactly its 16x16 region of the strip (pixel by pixel).
-	var strip: Image = LightGen.to_rgba8((load(ItemDB.ART_DIR + ItemDB.ITEMS_STRIP) as Texture2D).get_image())
-	check_eq(strip.get_size(), Vector2i(288, 16), "the 04-env items strip: 18 icons of 16")
-	var strip_icons: Dictionary[StringName, int] = POTIONS.duplicate()
-	strip_icons.merge(SEEDS)  # M5a: the seed bags too
-	for potion: StringName in strip_icons:
-		var icon: Image = LightGen.to_rgba8(ItemIcons.texture_for(potion).get_image())
-		var region: Image = strip.get_region(Rect2i(strip_icons[potion] * 16, 0, 16, 16))
-		var diff: int = 0
-		var opaque_px: int = 0
-		for y: int in 16:
-			for x: int in 16:
-				if icon.get_pixel(x, y) != region.get_pixel(x, y):
-					diff += 1
-				if icon.get_pixel(x, y).a8 > 0:
-					opaque_px += 1
-		check(diff == 0 and opaque_px > 40, "%s icon = strip icon %d (%d differ, %d opaque)" % [potion, strip_icons[potion] + 1, diff, opaque_px])
+	for row_id: StringName in [Config.ALTAR_UPGRADE, Config.ALTAR_UPGRADE2]:
+		check(not ItemDB.has(row_id) and ItemIcons.texture_for(row_id) != null, "%s: a code picture that is no item" % row_id)
 	for code: StringName in ItemIcons.MAPS:
 		var rows: Array = ItemIcons.MAPS[code]
 		check_eq(rows.size(), 16, "%s map has 16 rows" % code)
@@ -369,49 +335,6 @@ func _check_icons() -> void:
 		check(opaque >= 30 and outline >= opaque / 3, "%s icon is a solid outlined shape (%d px, %d outline)" % [code, opaque, outline])
 		var img: Image = ItemIcons.image_from_map(code)
 		check_eq(LightGen.count_opaque(img), opaque, "%s image = map" % code)
-
-
-## 2-3 (● R70): with ArtStyle.fable every item's icon is its new-set file (16x16, a byte copy of assets/concept/05-ui/fable-icons), the
-## mushrooms and stones are their fable world pictures byte for byte, and the old set is back (the same old textures) with it off.
-func _check_fable_icons() -> void:
-	var src_dir: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/05-ui/fable-icons")
-	var was: bool = ArtStyle.fable
-	var old: Dictionary[StringName, Texture2D] = {}
-	ArtStyle.fable = false
-	for id: StringName in ItemDB.ids():
-		old[id] = ItemIcons.texture_for(id)
-	var old_upgrade: Texture2D = ItemIcons.texture_for(Config.ALTAR_UPGRADE)
-	ArtStyle.fable = true
-	var same_as_old: int = 0
-	for id: StringName in ItemDB.ids():
-		var path: String = ItemIcons.fable_path(id)
-		if not Element.of(id).is_empty():  # R89: composed from its plain item's (test_element)
-			check(ItemIcons.texture_for(id) != old[id], "fable: %s: from the new set's icon" % id)
-			continue
-		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
-			continue
-		var src: String = src_dir.path_join(path.get_file())
-		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
-			"fable icon of %s is a byte copy of fable-icons/%s" % [id, path.get_file()])
-		var tex: Texture2D = ItemIcons.texture_for(id)
-		check(tex != null and tex.resource_path == path and Vector2i(tex.get_size()) == Vector2i(16, 16),
-			"fable: %s draws its 16x16 new icon" % id)
-		if tex == old[id]:
-			same_as_old += 1
-		var def: ItemDB.ItemDef = ItemDB.get_def(id)
-		if ItemView.FABLE_WORLD.has(String(id)) and def.world_path == def.icon_path:  # the herbs are carried as a picked sprig
-			check_eq(FileAccess.get_md5(path), FileAccess.get_md5(ArtStyle.DIR + "item_%s_f01.png" % id),
-				"fable: the %s icon is its world picture" % id)
-	check_eq(same_as_old, 0, "fable: no item keeps its old icon")
-	check(old_upgrade != null and ItemIcons.texture_for(Config.ALTAR_UPGRADE) == old_upgrade and ItemIcons.texture_for(&"nothing") == null,
-		"fable: a code picture that is no item (the altar upgrade row) keeps its old look, an unknown item has none")
-	ArtStyle.fable = false
-	var back: int = 0
-	for id: StringName in ItemDB.ids():
-		if ItemIcons.texture_for(id) == old[id]:
-			back += 1
-	check_eq(back, ItemDB.count(), "old set: every item's old icon is back")
-	ArtStyle.fable = was
 
 
 func _check_add_and_stack() -> void:

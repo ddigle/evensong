@@ -1215,35 +1215,40 @@ func _check_zeal_skills() -> void:
 
 # --- the drawn pieces' rules ----------------------------------------------------------------------------------
 
+## The arrow on the key that asks for "up", 7 x 7 from the key's (2, 2) (assets/concept/05-ui/fable-marks/src/build.py KEY_ARROW).
+const KEY_ARROW: Array[String] = ["...i...", "..iii..", ".iiiii.", "ii.i.ii", "...i...", "...i...", "...i..."]
+
+
 func _check_views() -> void:
-	var up: Image = PrayerMark.arrow_image(Prayer.Dir.UP)
-	var down: Image = PrayerMark.arrow_image(Prayer.Dir.DOWN)
-	var left: Image = PrayerMark.arrow_image(Prayer.Dir.LEFT)
-	var right: Image = PrayerMark.arrow_image(Prayer.Dir.RIGHT)
-	var n: int = up.get_width()
-	check_eq(n, 9, "the arrow is 9 x 9")
-	var opaque: PackedInt32Array = PackedInt32Array([0, 0, 0, 0])
-	var turned: int = 0
-	for y: int in n:
-		for x: int in n:
-			var imgs: Array[Image] = [up, left, down, right]
-			for k: int in 4:
-				if imgs[k].get_pixel(x, y).a8 > 0:
-					opaque[k] += 1
-			if up.get_pixel(x, y) != down.get_pixel(x, n - 1 - y) or up.get_pixel(x, y) != left.get_pixel(y, x) \
-					or up.get_pixel(x, y) != right.get_pixel(n - 1 - y, x):
-				turned += 1
-	check(opaque[0] > 30 and opaque[0] == opaque[1] and opaque[1] == opaque[2] and opaque[2] == opaque[3],
-		"four arrows, the same picture turned (%s)" % opaque)
-	check_eq(turned, 0, "down = up flipped, left = up transposed, right = left mirrored")
-	check(up.get_pixel(4, 0).a8 > 0 and up.get_pixel(4, 8).a8 > 0 and up.get_pixel(0, 0).a8 == 0, "up points up")
-	check(left.get_pixel(0, 4).a8 > 0 and right.get_pixel(8, 4).a8 > 0, "left and right point that way")
-	var spark_img: Image = PrayerMark.spark_image(false)
-	var gone: Image = PrayerMark.spark_image(true)
-	check(spark_img.get_pixel(2, 2) == ItemIcons.PALETTE["g"] and gone.get_pixel(2, 2) == ItemIcons.PALETTE["m"]
-			and spark_img.get_pixel(2, 1) == ItemIcons.PALETTE["g"] and spark_img.get_pixel(0, 0).a8 == 0
-			and spark_img.get_pixel(1, 1) == ItemIcons.PALETTE["k"],
-		"the joined spark gold (filled in the middle: no ring, the cleric's halo is one), the left one iron grey")
+	# The arrow on each key (KEY_ARROW), turned its way: the px of the colour in the key's middle, which every way's arrow covers.
+	for d: int in Prayer.DIR_VECTORS.size():
+		var key: Image = PrayerMark.arrow_texture(d).get_image()
+		if not check_eq(key.get_size(), Vector2i(11, 11), "key %d is 11 x 11" % d):
+			continue
+		var wrong: int = 0
+		for y: int in KEY_ARROW.size():
+			for x: int in KEY_ARROW.size():
+				var at: Vector2i = Vector2i(x, y)
+				match d:
+					Prayer.Dir.LEFT:
+						at = Vector2i(y, x)
+					Prayer.Dir.DOWN:
+						at = Vector2i(x, KEY_ARROW.size() - 1 - y)
+					Prayer.Dir.RIGHT:
+						at = Vector2i(KEY_ARROW.size() - 1 - y, x)
+				if (key.get_pixelv(at + Vector2i(2, 2)) == key.get_pixel(5, 5)) != (KEY_ARROW[y][x] == "i"):
+					wrong += 1
+		check_eq(wrong, 0, "key %d: the arrow points its way" % d)
+	var joined: Image = PrayerMark.spark_texture(false).get_image()
+	var gone: Image = PrayerMark.spark_texture(true).get_image()
+	var other_shape: int = 0
+	for y: int in joined.get_height():
+		for x: int in joined.get_width():
+			if joined.get_pixel(x, y).a8 != gone.get_pixel(x, y).a8:
+				other_shape += 1
+	check(other_shape == 0 and joined.get_pixel(0, 0).a8 == 0 and joined.get_pixel(4, 4).a8 == 255, "one spark, filled in the middle (no ring)")
+	check(joined.get_pixel(4, 2) == Color8(0xfb, 0xe1, 0x79) and gone.get_pixel(4, 2) == Color8(0xb7, 0xb9, 0xba),
+		"the joined spark gold, the left one iron grey")
 	check_eq(PrayerMark.bar_fill(0), 0, "no meditation: no bar")
 	check_eq(PrayerMark.bar_fill(1), 1, "begun: one px")
 	check_eq(PrayerMark.bar_fill(Config.MEDITATE_TICKS / 2), 4, "half: 4 of 7")
@@ -1254,12 +1259,12 @@ func _check_views() -> void:
 	check(mark.visible and mark.kind == PrayerMark.Kind.TURN and mark.dir == Prayer.Dir.LEFT, "the turn mark")
 	mark.show_mark(PrayerMark.Kind.NONE)
 	check(not mark.visible, "none: hidden")
-	# Low: in the effect marks' rows just above the head (the head's top is Config.HEAD_ROOM_PX up); raised: above those marks.
-	check(PrayerMark.arrow_at().y + 9 <= -Config.HEAD_ROOM_PX - 8, "the arrow clear of the head (and the cleric's halo)")
-	check(PrayerMark.spark_at().y + 5 <= -Config.HEAD_ROOM_PX - 8, "the spark too")
+	# Low: just over the head (the bodies are 18 px tall, the cleric's lamp reaches 23); raised: above the effect marks' row.
+	check(PrayerMark.arrow_at().y + PrayerMark.KEY <= -23, "the arrow clear of the head (and the cleric's lamp)")
+	check(PrayerMark.spark_at().y + PrayerMark.SPARK <= -23, "the spark too")
 	check(PrayerMark.bar_at().y < PrayerMark.spark_at().y, "the meditation bar over the spark")
-	check(PrayerMark.arrow_at(true).y + 9 <= EffectMarks.MARK_Y, "raised: the arrow above the effect marks")
-	check(PrayerMark.spark_at(true).y + 5 <= EffectMarks.MARK_Y, "raised: the spark above them")
+	check(PrayerMark.arrow_at(true).y + PrayerMark.KEY <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "raised: the arrow above the effect marks")
+	check(PrayerMark.spark_at(true).y + PrayerMark.SPARK <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "raised: the spark above them")
 	mark.show_mark(PrayerMark.Kind.JOINED, -1, 0, true)
 	check(mark.raised and mark.visible, "a raised mark")
 	# The circle: a dashed gold ring at the radius between two dark lines.
@@ -1308,7 +1313,7 @@ func _check_views() -> void:
 	check_eq(Hud.prompt_fill(Config.PRAYER_ANSWER_WINDOW_TICKS), Hud.PROMPT_BAR.x, "the window bar full")
 	check_eq(Hud.prompt_fill(1), 1, "a tick left: one px")
 	check_eq(Hud.prompt_fill(0), 0, "none")
-	check_eq(Hud.zeal_fill(Config.PRAYER_ZEAL_TICKS), EffectMarks.SIZE, "the zeal bar full")
+	check_eq(Hud.zeal_fill(Config.PRAYER_ZEAL_TICKS), EffectMarks.FABLE_SIZE, "the zeal bar full")
 	check_eq(Hud.zeal_fill(0), -1, "no zeal: none")
 	var hp: Player = player(_world, "cleric", spot(0))
 	hp.skills.add_zeal(10, 100)

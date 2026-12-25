@@ -3,14 +3,20 @@ extends RefCounted
 ## Measures the per-frame torso / head anchors of the base body sheets (● R27, brief §5.6):
 ## for every frame, the move within +/-radius under which the most pixels of walk frame 0's band
 ## find a pixel of similar colour (sum of RGB differences < RigData.ANCHOR_TOLERANCE). Both frames
-## are compared un-shifted (each sheet by its own RigData.SHIFT re-pivot, all 0 for v03), because
+## are compared un-shifted (each sheet by its own RigData.SHIFT re-pivot, all 0), because
 ## the signature layers are placed on walk frame 0. Ties prefer the smaller move, then the
 ## first one in scan order (dy, then dx, ascending). The body actions (M2a) are measured the same
 ## way; in their 64 cells the 32 frame sits at RigData.body_offset (16, 16).
 ##
-## tools/build_rig_anchors.gd writes the result to actors/rig_anchors.gd; tests/test_actors.gd
+## tools/build_rig_anchors.gd writes the result to actors/rig_anchors_fable.gd; tests/test_actors.gd
 ## measures again and compares, so a changed sheet fails the test instead of drifting.
+## `fable` = false (the tool's first pass) still measures the body from before R67 (OLD_SHEET) into actors/rig_anchors.gd, which only
+## core/smoke.gd reads: the game draws nothing from it.
 ## Reads the imported textures (lossless) with get_image(), so it also works in an exported build.
+
+const OLD_SHEET: String = "res://art/chars/base_body_v03_%s.png"
+const OLD_TORSO_BAND: Vector2i = Vector2i(17, 25)
+const OLD_HEAD_BAND: Vector2i = Vector2i(2, 15)
 
 
 class Pixel:
@@ -22,8 +28,9 @@ class Pixel:
 	var b: int
 
 
-static func sheet_data(anim: int, fable: bool = ArtStyle.fable) -> Image:
-	var img: Image = RigData.sheet_for(anim, fable).get_image()
+static func sheet_data(anim: int, fable: bool = true) -> Image:
+	var tex: Texture2D = RigData.sheet(anim) if fable else load(OLD_SHEET % RigData.ANIM_NAMES[anim]) as Texture2D
+	var img: Image = tex.get_image()
 	if img.is_compressed():
 		img.decompress()
 	img.convert(Image.FORMAT_RGBA8)
@@ -93,15 +100,14 @@ static func measure(anim: int, row: int, band: Vector2i, radius: int, walk: Imag
 	return out
 
 
-## Full table: [anim][row] -> Array[Vector2i] per frame, for the torso or head band. 2-3: `fable` measures the front-village body's
-## sheets with its own bands (RigAnchorsFable).
-static func measure_all(part: StringName, fable: bool = false) -> Array[Array]:
+## Full table: [anim][row] -> Array[Vector2i] per frame, for the torso or head band.
+static func measure_all(part: StringName, fable: bool = true) -> Array[Array]:
 	var walk: Image = sheet_data(RigData.Anim.WALK, fable)
 	var band: Vector2i
 	if part == RigData.ANCHOR_HEAD:
-		band = RigData.FABLE_HEAD_BAND if fable else RigData.HEAD_BAND
+		band = RigData.HEAD_BAND if fable else OLD_HEAD_BAND
 	else:
-		band = RigData.FABLE_TORSO_BAND if fable else RigData.TORSO_BAND
+		band = RigData.TORSO_BAND if fable else OLD_TORSO_BAND
 	var radius: int = RigData.HEAD_RADIUS if part == RigData.ANCHOR_HEAD else RigData.TORSO_RADIUS
 	var out: Array[Array] = []
 	for anim: int in RigData.ANIM_NAMES.size():
@@ -113,8 +119,8 @@ static func measure_all(part: StringName, fable: bool = false) -> Array[Array]:
 	return out
 
 
-## GDScript source of actors/rig_anchors.gd (2-3 `fable`: actors/rig_anchors_fable.gd) for the measured tables.
-static func anchors_source(torso: Array[Array], head: Array[Array], fable: bool = false) -> String:
+## GDScript source of actors/rig_anchors_fable.gd (not `fable`: actors/rig_anchors.gd) for the measured tables.
+static func anchors_source(torso: Array[Array], head: Array[Array], fable: bool = true) -> String:
 	var lines: PackedStringArray = [
 		"class_name RigAnchorsFable" if fable else "class_name RigAnchors",
 		"extends RefCounted",
