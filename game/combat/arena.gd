@@ -2748,10 +2748,25 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
-		if spawn_ok(feet, players):
+		if spawn_ok(feet, players) and _leads_away(c, players):
 			return _spawn_corrupted(feet, c, players) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
+
+
+## In a dungeon: whether a walk leads from tile `c` to the stairs or to someone, a closed door shut. In a room or a wing the players walled off
+## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
+## whether one leads away from it at all (_try_spawn_free's rule for the night).
+func _leads_away(c: Vector2i, players: Array[Player]) -> bool:
+	if map_id == Config.MAP_SURFACE:
+		return true
+	var none: Dictionary[Vector2i, bool] = {}
+	var meet: Dictionary[Vector2i, bool] = {}
+	for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
+		var at: Vector2i = Aim.feet_cell(feet)
+		if Building.reaches(data, at, none, {}, -1, {}, true):
+			meet[at] = true
+	return Building.reaches(data, c, none, {}, -1 if meet.is_empty() else data.size.x + data.size.y, meet, true)
 
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
@@ -2802,7 +2817,7 @@ func _root_cell(players: Array[Player]) -> Vector2i:
 			ground.append(c)
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
-		var free: bool = spawn_ok(spawn_feet(c), players)
+		var free: bool = spawn_ok(spawn_feet(c), players) and _leads_away(c, players)
 		for h: HereticSim in heretics:
 			var d: Vector2i = Aim.feet_cell(h.pos) - c
 			free = free and not (h.rooted() and h.alive() and maxi(absi(d.x), absi(d.y)) <= 1)

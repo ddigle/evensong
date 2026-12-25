@@ -1095,6 +1095,36 @@ func _check_sight() -> void:
 	check(a2.boss.sim.target_id == 0 and circles == 0 and alone.vitals.hp == Config.PLAYER_HP_MAX,
 		"sight: behind the wall he is no target, no circle, full HP (target %d, circles %d, hp %d)" % [a2.boss.sim.target_id, circles,
 		alone.vitals.hp])
+	# He strikes it all the same (the arrow meets the picture, the sight is one line): it knows him from then on, for a while.
+	a2.boss.hit(1, alone.get_instance_id())
+	check(a2.boss.can_target(alone), "struck by him it knows where he is")
+	for t: int in 400:
+		run_world(a2, one, 1)
+		circles += a2.boss.circles.size()
+		if t % 60 == 0:
+			a2.boss.hit(1, alone.get_instance_id())
+	check(circles > 0, "and goes after him (%d circle ticks)" % circles)
+	a2.boss.sim.alert_ticks = 0
+	a2.boss.sim.pos = a2.boss.sim.home
+	check(not a2.boss.can_target(alone) and Config.BOSS_ALERT_TICKS > 0, "forgotten: the wall hides him again")
+	# On a real map: an archer whose feet the doorway's corner hides, but not the leader's figure from him, no longer shoots him dead unanswered.
+	var real: WorldData = DungeonGen.generate(2)
+	var ar: Arena = Arena.new()
+	ar.setup(real, 2)
+	ar.spawning = false
+	ar.threat_on = true
+	ar.boss = BossFight.new()
+	ar.boss.setup_for(ar, Config.MAP_DUNGEON, 2)
+	var archer: Player = player(real, "archer", Vector2(600, 517))
+	var few: Array[Player] = [archer]
+	run_world(ar, few, 2)
+	check(not ar.boss.room.holds(archer.sim_position) and not ar.boss.can_target(archer), "seed 2: beside the doorway he is not seen")
+	for t: int in 900:
+		if t % 55 == 0:
+			ar.boss.hit(12, archer.get_instance_id())
+		run_world(ar, few, 1)
+	check(archer.vitals.hp < Config.PLAYER_HP_MAX or ar.boss.sim.pos.distance_to(ar.boss.sim.home) > 40.0, "shot from there he answers (hp %d, he is %.0f px from home)" % [
+		archer.vitals.hp, ar.boss.sim.pos.distance_to(ar.boss.sim.home)])
 	# Outside the room with a clear line: seen; beyond sight_px: not.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())

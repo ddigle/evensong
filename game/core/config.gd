@@ -1432,6 +1432,8 @@ const BOSS_PUSHABLE: bool = false
 ## only with a clear line from its body to theirs (the heretics' sight, Combat.line_clear: walls and standing pillars stop it); inside the
 ## room nobody hides. true = M12a-c: anyone within BOSS sight_px, through walls (a player behind the room's wall got burning circles).
 const BOSS_SEES_THROUGH_WALLS: bool = false
+## PROVISIONAL (● R84's rule for the heretics, HERETIC_ALERT_TICKS; for the bosses it is not in the docs): how long a boss knows who struck it.
+const BOSS_ALERT_TICKS: int = 6 * 60
 ## PROVISIONAL (not in the docs; the task's "the arena goes quiet" at its death; M12c-fix, review): the phase-2 heretics it called that are
 ## still up are removed when it dies (true), like its reset removes them; false = M12a-c: they fight on after the kill.
 const BOSS_ADDS_LEAVE_AT_DEATH: bool = true

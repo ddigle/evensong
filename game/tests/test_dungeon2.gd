@@ -175,6 +175,15 @@ func _check_source() -> void:
 
 # --- the corrupted -------------------------------------------------------------------------------------------------
 
+## Whether every tile within `r` of `c` is open floor.
+static func _open_round(d: WorldData, c: Vector2i, r: int) -> bool:
+	for x: int in range(-r, r + 1):
+		for y: int in range(-r - 1, r + 1):
+			if not Movement.can_stand(d, Arena.spawn_feet(c + Vector2i(x, y))):
+				return false
+	return true
+
+
 func _check_spawns() -> void:
 	var d: WorldData = DungeonGen.generate2(1)
 	var a: Arena = K.game_arena(d, null)
@@ -201,6 +210,22 @@ func _check_spawns() -> void:
 	check(seen.size() == 3 and wrong.is_empty(), "only the three kinds, the roots on corrupted floor: %s %s" % [str(seen), ", ".join(wrong.slice(0, 3))])
 	check(most <= Config.CORRUPTED_CAP + 2, "at most a pack past the cap (%d)" % most)
 	a.heretics.clear()
+	# A room walled off by the players: nobody comes there (they filled the cap for good and the rest of the dungeon stood empty).
+	var shut: WorldData = DungeonGen.generate2(1)
+	var middle: Vector2i = Vector2i(-1, -1)
+	for c: Vector2i in a.spawn_cells:
+		if middle.x < 0 and Arena.spawn_feet(c).distance_to(p.sim_position) > 200.0 and _open_round(shut, c, 3):
+			middle = c
+	for x: int in range(-3, 4):
+		for y: int in range(-3, 4):
+			if maxi(absi(x), absi(y)) == 3:
+				shut.set_value(WorldData.Layer.WALL, middle + Vector2i(x, y), Walls.pack(Walls.KIND_STONE, 0))
+	var closed: Arena = K.game_arena(shut, null)
+	closed.spawn_cells = [middle]
+	check(middle.x >= 0 and closed.try_spawn(ps) == null, "nobody comes in a walled-off room (%s)" % middle)
+	for side: Vector2i in [Vector2i(0, 3), Vector2i(0, -3), Vector2i(3, 0), Vector2i(-3, 0)] as Array[Vector2i]:
+		shut.set_value(WorldData.Layer.WALL, middle + side, 0)
+	check(closed.try_spawn(ps) != null, "with a way out they do")
 	var lead: HereticSim = a.spawn_heretic(Arena.spawn_feet(a.spawn_cells[a.spawn_cells.size() / 2]), HereticSim.HOUND)
 	check(a.spawn_pack(lead, ps) == 2 and a.alive_heretics() == 3, "a hound comes with two more")
 	# seed 2: a lead just outside boss 2's room brings nobody into it

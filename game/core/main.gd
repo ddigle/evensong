@@ -2826,6 +2826,8 @@ func _go_offline_combat() -> void:
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		sig.connect(handler)
+	if visit != null:
+		visit.requests = true  # R92: a session's villagers ask for nothing, a solo game's do
 	# M6a: offline now, so potions work (and the throw's skill key).
 	player.potions_on = true
 	if not player.potion_refused.is_connected(_on_potion_refused):
