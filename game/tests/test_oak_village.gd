@@ -141,7 +141,7 @@ func _check_ways() -> void:
 					continue
 				fronts += 1
 				var v: Vector2i = Vector2i(x, y + 1)
-				over += 1 if l.plot_at.has(v) or l.ways.has(v) else 0
+				over += 1 if l.plot_at.has(v) or l.ways.has(v) or piece == &"door" and l.plot_at.has(v + Vector2i.DOWN) else 0
 	check(fronts > 100 and over == 0, "of the %d walls and doors that may go down here, %d cover a plot or a way" % [fronts, over])
 	# One built before that rule keeps the plot waiting, and is told of like anything else in the way.
 	var plot: Vector2i = o + l.plot(&"smithy").cells[0]

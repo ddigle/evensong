@@ -97,7 +97,7 @@ static func foe_hit(host: CanvasItem, feet: Vector2, amount: int, killed: bool, 
 		_live._number(feet, head, "%d" % amount, Tone.POISON)
 		return 0
 	_live._count(&"boss_hit" if boss else &"foe_hit")
-	_live._spark(feet - Vector2(0, up), SPARK_FOE)
+	_live._spark(feet - Vector2(0, up), SPARK_FOE, 1.0, feet)
 	_live._number(feet, head, "%d" % amount, Tone.WARDED if warded else Tone.FOE)
 	var me: Player = local_player()
 	if me == null:
@@ -131,12 +131,12 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		return
 	if pulse:
 		_live._count(&"player_burn")
-		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE)
+		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE, p.sim_position)
 	else:
 		_live._count(&"player_hurt")
 		# Quality 12-11: half size beside the body, not a disc over it.
 		var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
-		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE)
+		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE, p.sim_position)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
 
@@ -214,11 +214,24 @@ func _scatter() -> Vector2:
 		_rng.randi_range(-Config.FEEL_SCATTER_PX, Config.FEEL_SCATTER_PX))
 
 
-func _spark(at: Vector2, tint: Color, size: float = 1.0) -> void:
+## How far up what belongs to a place is moved in the 3D picture (Cards3D.up_of: this node is drawn on one flat sheet at the player's height,
+## the village's banks are not). Invalid: no 3D picture, not at all.
+var up_of: Callable = Callable()
+
+
+func raised(feet: Vector2) -> Vector2:
+	var up: Vector2 = up_of.call(feet) if up_of.is_valid() else Vector2.ZERO
+	return up
+
+
+## `feet`: of the figure it is at (none: `at` itself).
+func _spark(at: Vector2, tint: Color, size: float = 1.0, feet: Vector2 = Vector2.INF) -> void:
 	if not _room():
 		return
 	var s: Spark = Spark.new()
-	s.position = (at + (_scatter() * size).round()).round()
+	s.feet = feet if feet != Vector2.INF else at
+	s.start = (at + (_scatter() * size).round()).round()
+	s.position = s.start - raised(s.feet)
 	s.modulate = tint
 	s.scale = Vector2(size, size)
 	add_child(s)
@@ -232,7 +245,8 @@ func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
 	n.text = text
 	n.colour = TONE_COLOURS[tone]
 	n.start = (feet - Vector2(0, up) + Vector2(_scatter().x, 0.0)).round()
-	n.position = n.start
+	n.feet = feet
+	n.position = n.start - raised(feet)
 	add_child(n)
 
 
@@ -240,6 +254,8 @@ func _number(feet: Vector2, up: int, text: String, tone: int) -> void:
 class Spark:
 	extends Sprite2D
 
+	var start: Vector2 = Vector2.ZERO
+	var feet: Vector2 = Vector2.ZERO
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
@@ -256,6 +272,7 @@ class Spark:
 			queue_free()
 		else:
 			frame = f
+			position = start - (get_parent() as Feel).raised(feet)
 
 
 ## One damage number (Galmuri9, UiText): rises easing out, fades at the end, goes.
@@ -265,6 +282,7 @@ class Number:
 	var text: String = ""
 	var colour: Color = Color.WHITE
 	var start: Vector2 = Vector2.ZERO
+	var feet: Vector2 = Vector2.ZERO
 	var _born: int = Time.get_ticks_msec()
 
 	func _init() -> void:
@@ -276,7 +294,7 @@ class Number:
 			queue_free()
 			return
 		var rise: float = 1.0 - pow(1.0 - t, 3.0)
-		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round()
+		position = (start - Vector2(0.0, Config.NUMBER_RISE_PX * rise)).round() - (get_parent() as Feel).raised(feet)
 		modulate.a = clampf((1.0 - t) / Config.NUMBER_FADE_SHARE, 0.0, 1.0)
 
 	func _draw() -> void:

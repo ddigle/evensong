@@ -373,6 +373,8 @@ static func unlocked(r: Recipe, inv: Inventory) -> bool:
 		var seen_one: bool = false
 		for id: StringName in i.items():
 			seen_one = seen_one or inv.has_seen(id)
+		if i.stays and inv.has_seen(r.output):
+			seen_one = true  # he had it with this very element on (another's work): broken and mended it is the plain piece he never got
 		if not seen_one:
 			return false
 	if not r.is_repair() or inv.has_seen(r.repair):

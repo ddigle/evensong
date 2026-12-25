@@ -165,7 +165,7 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	var rows: Array[Array] = rows_at(id, tier)
 	if rows.is_empty():
 		return null
-	var row: Array = rows[posmod(_mix("%d %s" % [world_seed, id]) + day, rows.size())]
+	var row: Array = _turn_of(id, rows, _mix("%d %s" % [world_seed, id]) + day)
 	var least: int = row[2]
 	var most: int = row[3]
 	var each: int = row[4]
@@ -174,6 +174,21 @@ static func request(id: StringName, world_seed: int, day: int, tier: int) -> Req
 	r.count = least + _mix("%d %s %d" % [world_seed, id, day]) % (most - least + 1)
 	r.reward = r.count * each
 	return r
+
+
+## Whose turn it is of `id`'s rows, `rows` being those open now: the turns go over all of them, so that a tier's new row does not shift them (the
+## day after the raise asked for yesterday's thing again). In a closed row's turn comes the first open one that is no neighbour of its: today's
+## is never yesterday's nor tomorrow's, whatever the tier was then.
+static func _turn_of(id: StringName, rows: Array[Array], turn: int) -> Array:
+	var all: Array = Config.VILLAGER_REQUESTS[id]
+	var n: int = all.size()
+	var i: int = posmod(turn, n)
+	if rows.has(all[i]):
+		return all[i]
+	for k: int in n:
+		if rows.has(all[k]) and k != posmod(i + 1, n) and k != posmod(i - 1, n):
+			return all[k]
+	return rows[0]
 
 
 ## A number from a text, the same on every machine and in every build (the text's md5: neighbouring days give unlike numbers).

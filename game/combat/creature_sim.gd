@@ -32,6 +32,11 @@ var target: Vector2 = Vector2.ZERO
 var flee_from: Vector2 = Vector2.ZERO
 ## Its last step's way in this bolt (Creatures._walk).
 var fled: Vector2i = Vector2i.ZERO
+## The last step it took (px): a wall slides the ways left and right of a shut one to either side, so it would hop to and fro along it.
+var moved: Vector2 = Vector2.ZERO
+## The way clear round what stands in the straight ones (Creatures._walk_clear), and the tick it was last looked for (its state's).
+var way_out: PackedVector2Array = []
+var way_wait: int = 0
 ## Ticks the IDLE lasts (drawn from the herd's stream).
 var idle_ticks: int = 0
 var walking: bool = false
