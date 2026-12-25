@@ -11,14 +11,22 @@ const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const ShopTest := preload("res://tests/test_shop.gd")
 const LAYOUT: String = "res://art/oak_village/layout.json"
+const NEAR_LAYOUT: String = "res://art/near_village/layout.json"
 const ART: String = "assets/concept/03-pixel/oak-folk"
 
 var _layout: Dictionary = {}
+var _kind: int = Village.Kind.OAK
 
 
 func run() -> Array[String]:
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_day()
+	_kind = Village.Kind.NEAR  # R106: the same people's day there
+	_layout = JSON.parse_string(FileAccess.get_file_as_string(NEAR_LAYOUT))
+	_check_day()
+	_check_away()
+	_kind = Village.Kind.OAK
+	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_away()
 	_check_hold()
 	_check_pictures()
@@ -110,7 +118,7 @@ func _check_day() -> void:
 		var ways: Array = v["day"]
 		for w: Variant in ways + [v["evening"]]:
 			var cells: Array = w
-			check(not Village.layout(Village.Kind.OAK).covered.has(Villagers._cell(cells[-1])), "%s: %s is in sight" % [v["id"], cells[-1]])
+			check(not Village.layout(_kind).covered.has(Villagers._cell(cells[-1])), "%s: %s is in sight" % [v["id"], cells[-1]])
 	var one: Dictionary = _layout["villagers"][0]
 	check(Villagers.spot_at(one, _altar(), 5000).pos == plans[0].at(5000).pos, "spot_at is the plan's")
 	check(is_equal_approx(Villagers.plan(one, _altar(), 30).speed, plans[0].speed * 2.0), "half the ticks a second: twice the step")

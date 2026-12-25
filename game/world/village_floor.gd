@@ -1,6 +1,6 @@
 class_name VillageFloor
 extends Node2D
-## R93: the oak village's painted floor (art/oak_village/ground.png), right over the ground and under the fields. A display cell of the ground's dual
+## R93: the oak and the near village's painted floor (ground.png of the layout's folder), right over the ground and under the fields. A display cell of the ground's dual
 ## grid with a corner that is not grass (the garden, soil tilled since, ash) shows its own tile, but for the tile's grass, which stays painted: the
 ## mask has a texel per display cell, with the tile drawn there.
 ## It is cut into pieces of CHUNK cells, for a canvas item takes at most 15 lights.
@@ -44,7 +44,7 @@ func _init() -> void:
 	name = &"VillageFloor"
 
 
-## The floor of the oak village `p_data` holds (nothing for another map), over `p_ground` as it is drawn now.
+## The painted floor of the village `p_data` holds (nothing for another map), over `p_ground` as it is drawn now.
 func setup(p_data: WorldData, p_ground: GroundView) -> void:
 	_ground = p_ground
 	for n: Node in get_children():
@@ -56,7 +56,7 @@ func setup(p_data: WorldData, p_ground: GroundView) -> void:
 	data = p_data
 	_layout = Village.layout_of(data)
 	var path: String = _layout.art + "ground.png"
-	if _layout.kind == Village.Kind.OAK and not _layout.solids.is_empty() and ResourceLoader.exists(path):
+	if Village.grows(_layout.kind) and not _layout.solids.is_empty() and ResourceLoader.exists(path):
 		_build(load(path) as Texture2D)
 	_follow_visibility()
 

@@ -154,11 +154,12 @@ def plants(free):
 # the people (R92): door cell from their house, spots by day, the evening's by the altar; ways are found by build.py
 FOLK = [("farmer", "", "cottage", [(19, 29), (13, 30), (17, 24)], (23, 22)), ("innkeeper", "inn", "inn", [(12, 12), (16, 12), (9, 12)], (24, 22)),
         ("smith", "smithy", "smithy", [(36, 33), (38, 32), (35, 30)], (29, 21)), ("miller", "mill", "mill", [(33, 9), (37, 10), (34, 11)], (30, 20))]
-WOOD = (26.5, 18.6, 23, 14.6)     # the clearing: no trees in this ellipse
+WOOD = (26.5, 18.6, 23, 14.6)     # the clearing: no trees in this ellipse; and how far apart they stand
+THICK = 3.3
 PLACES = dict(well=(21.4, 28.3), notice=(20.9, 17.1)); ANCHOR = (46, 32)        # where the water cell that tells the village is looked for
 SLOTS = [(-54, 8), (54, 8), (0, -34), (-36, 44), (36, 44), (-54, -26), (54, -26), (-80, 24), (80, 24)]
 HOUSES = OAK_HOUSES; village = oak_village
 if which.NEAR:
     import near  # noqa: E402
-    from near import ALWAYS, ANCHOR, BEDS, FOLK, HOUSES, PLACES, POND_AT, WHEAT, WOOD  # noqa: E402, F811
+    from near import ALWAYS, ANCHOR, BEDS, FOLK, HOUSES, PLACES, POND_AT, THICK, WHEAT, WOOD  # noqa: E402, F811
     village = near.village

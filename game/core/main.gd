@@ -1606,7 +1606,7 @@ func step_folk() -> void:
 		visit = null
 		_plots_told.clear()
 		_plots_waited = 0
-		if Village.kind_of(world.data) == Village.Kind.OAK:
+		if Village.grows(Village.kind_of(world.data)):
 			var l: Village.Layout = Village.layout_of(world.data)
 			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data)
 			folk = VillagerFolk.new()
@@ -2481,7 +2481,7 @@ func _update_next_step() -> void:
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.kind_of(player.data) == Village.Kind.OAK)
+				Village.grows(Village.kind_of(player.data)))
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before

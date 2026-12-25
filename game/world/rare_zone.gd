@@ -72,7 +72,7 @@ static func site_ok(data: WorldData, c: Vector2i, r: int) -> bool:
 	var z: RareZone = RareZone.new(c, r)
 	if Village.near(data, c, r + 1):
 		return false  # 2-2c: not on the start village
-	if Village.kind_of(data) == Village.Kind.OAK and SurfaceGen.entrance_rect(data).grow(r + Config.RARE_ZONE_ASH_CLEARANCE_TILES + 2).has_point(c):
+	if Village.grows(Village.kind_of(data)) and SurfaceGen.entrance_rect(data).grow(r + Config.RARE_ZONE_ASH_CLEARANCE_TILES + 2).has_point(c):
 		return false  # R92: nor round the first entrance, whose corruption it would stop (only here: an older world's zone is worked out again on every load)
 	if data.altar_rect.has_area() \
 			and z.center_px().distance_to(data.altar_center_px()) < Config.RARE_ZONE_MIN_ALTAR_TILES * Config.TILE:

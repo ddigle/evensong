@@ -21,7 +21,7 @@ const LEAST_ASH: int = 30
 func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var n: int = 0
-	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
+	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK, Village.Kind.NEAR]:
 		var seeds: PackedInt32Array = WRONG_WITH.duplicate() if village != Village.Kind.NONE else WRONG_WITHOUT.duplicate()
 		for s: int in range(FIRST_SEED, FIRST_SEED + SEEDS):
 			if not seeds.has(s):

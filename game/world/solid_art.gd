@@ -4,6 +4,8 @@ extends RefCounted
 ## assets/concept/04-env/oak-village/src/build.py). Their meshes are view3d/solids3d.gd's; nothing is drawn from here.
 
 const TREES: int = 10
+## R106: the solids only the near village has, or has turned another way, are near/... (build.py --near); the rest of its are the oak village's.
+const NEAR: String = "near/"
 ## How much of a height shows on the screen's y (the camera's pitch), and the widest a top leaned to a side in the views a spec's box holds.
 const B_MID: float = 0.92
 const K_MAX: float = 0.2375
@@ -13,6 +15,8 @@ const TRUNK_PX: float = 7.0
 
 class Spec:
 	var key: StringName = &""
+	## The key without its village (`NEAR`): what thing it is.
+	var what: StringName = &""
 	var size: Vector2i = Vector2i.ONE
 	var foot: Vector2i = Vector2i.ZERO
 	## The highest point (px of height, not of the screen).
@@ -33,15 +37,17 @@ static var _specs: Dictionary[StringName, Spec] = {}
 ## Solid `key` (null: there is none).
 static func spec(key: StringName) -> Spec:
 	if _specs.is_empty():
-		var list: Dictionary = Village.layout(Village.Kind.OAK).solids
-		for k: String in list:
-			var d: Dictionary = list[k]
-			var s: Spec = Spec.new()
-			s.key = StringName(k)
-			s.size = Vector2i(Village.num(d["w"]), Village.num(d["h"]))
-			s.foot = Vector2i(Village.num(d["ox"]), Village.num(d["oy"]))
-			s.top = Village.real(d.get("top", 0))
-			_specs[s.key] = s
+		for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+			var list: Dictionary = Village.layout(kind).solids
+			for k: String in list:
+				var d: Dictionary = list[k]
+				var s: Spec = Spec.new()
+				s.key = StringName(k)
+				s.what = StringName(k.trim_prefix(NEAR))
+				s.size = Vector2i(Village.num(d["w"]), Village.num(d["h"]))
+				s.foot = Vector2i(Village.num(d["ox"]), Village.num(d["oy"]))
+				s.top = Village.real(d.get("top", 0))
+				_specs[s.key] = s
 	return _specs.get(key, null)
 
 
@@ -49,8 +55,8 @@ static func has(key: StringName) -> bool:
 	return spec(key) != null
 
 
-## Which tree the one on tile `c` of a `map`-sized surface is, by tile, so it never changes and every machine draws the same. In the oak village's
-## place as its ground.png was painted (build.py: the leaves lying under each are its own).
+## Which tree the one on tile `c` of a `map`-sized surface is, by tile, so it never changes and every machine draws the same. In a village's
+## place as its ground.png was painted (build.py: the leaves lying under each are its own; the oak and the near village have the same place).
 static func tree_key(c: Vector2i, map: Vector2i) -> StringName:
 	var v: Vector2i = c - Village.origin_for(map, Village.Kind.OAK)
 	if Rect2i(Vector2i.ZERO, Village.layout(Village.Kind.OAK).size).has_point(v):

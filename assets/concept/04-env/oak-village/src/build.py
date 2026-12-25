@@ -68,7 +68,7 @@ def main():
     mill = next(q for q in v.pieces if q["solid"] == "mill"); sails["sort"] = mill["y"] + mill["sort"] + 1 - sails["y"]
     face = (fd["face"] > 1) & ~fd["slope"]; low = subcells(base); fsub = subcells(face); things_px = base.copy(); solid_sub = low | fsub; gsub = {g: subcells(m) for g, m in by.items()}
     share = lambda m: {(int(i), int(j)): float(q) for (j, i), q in np.ndenumerate(m.reshape(H, 16, W, 16).mean((1, 3)))}
-    wet, deck = share(fd["pond"] < 0), share(lie); dock = {c for c in deck if deck[c] >= .4}; water = {c for c in wet if wet[c] >= WATER_SHARE} - dock
+    wet, deck = share(fd["pond"] < 0), share(lie); dock = {c for c in deck if deck[c] >= .4 and wet[c] > 0}; water = {c for c in wet if wet[c] >= WATER_SHARE} - dock
     altar = {(ALTAR[0] + a, ALTAR[1] + b) for a in range(3) for b in range(3)}; soil = set(SOIL); solid = cells_of(solid_sub); groups = {g: cells_of(q) for g, q in gsub.items()}
     for g, cs in groups.items(): note(not cs & solid, f"plot {g} shares cells with what always stands: {sorted(cs & solid)}"); [note(not cs & o, f"plots {g} and {k} share {sorted(cs & o)}") for k, o in groups.items() if k < g]
     every = set().union(solid, *groups.values())
@@ -86,7 +86,7 @@ def main():
     for i, j in order:
         x, y = i + .5, j + 1; yy_ = y - (1.6 if y > 20 else 0)
         if ((x - layout.WOOD[0]) / layout.WOOD[2]) ** 2 + ((yy_ - layout.WOOD[1]) / layout.WOOD[3]) ** 2 < 1 or (i, j) in every | water | soil or not open_(i, j) or fd["face"][j * 16:j * 16 + 16, i * 16:i * 16 + 16].any(): continue
-        if any(abs(i - a) + 1.4 * abs(j - b) < 3.3 for a, b in trees) or any(abs(x - a) < 5 and -1 < y - b < 5.4 for a, b in houses): continue
+        if any(abs(i - a) + 1.4 * abs(j - b) < layout.THICK for a, b in trees) or any(abs(x - a) < 5 and -1 < y - b < 5.4 for a, b in houses): continue
         if any(abs(x * 16 - e["x"]) < (20 if e["solid"].startswith(("rocks", "bush")) else 32) and -6 < y * 16 - e["y"] < (60 if e["solid"].startswith(("rocks", "bush", "fence")) else 88) for e in v.pieces): continue
         trees.append((i, j))
     tree_cells = set(trees)
@@ -147,6 +147,11 @@ def main():
         if n not in ("jetty", "boat"): note(not (q & (fd["pond"] < 1)).any(), f"{n} on water at {e['x'] / 16:.1f},{e['y'] / 16:.1f}")
         if n.split("_")[0] not in ("jetty", "boat", "hen", "cat", "stakes") and e["solid"] not in ("smithy_fire", "tower") and n not in layout.HOUSES: note(not (q & (fd["road"] < -6) & (fd["sq"] > 10)).any(), f"{n} in the road at {e['x'] / 16:.1f},{e['y'] / 16:.1f}")
         if n not in ("jetty", "boat"): note(not (q & face).any() or n.startswith("bush"), f"{n} in a bank at {e['x'] / 16:.1f},{e['y'] / 16:.1f}")
+
+    if which.NEAR:      # the 3D view's camera (view3d.gd: PITCH_DEG, FOV, 480 x 270) on someone who stands before the altar: every house is in it
+        for n, (m, x, y, d, *_) in layout.HOUSES.items():
+            r, t = math.radians(38.3), math.tan(math.radians(13)); Y, Z = (y * 16 - mid[1] - 44) / ray.A, 40; off = 135 / t; deep = off - Y * math.cos(r) - Z * math.sin(r) + 14 * math.sin(r); sx, sy = (x * 16 - mid[0]) / deep / t * 135, (Y * math.sin(r) - (Z - 14) * math.cos(r)) / deep / t * 135
+            print(f"  {n}: {sx:.0f}, {sy:.0f} of 240, 135"); note(abs(sx) < 225 and -125 < sy < 120, f"{n} is out of sight from the altar")
 
     # ---- the people's ways: cells, 4 ways, roads first
     bad = every | water | altar | tree_cells | soil | {(ALTAR[0] - 1, ALTAR[1] + k) for k in range(3)} | {(ALTAR[0] + 3, ALTAR[1] + k) for k in range(3)}

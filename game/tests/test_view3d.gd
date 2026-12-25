@@ -18,7 +18,7 @@ func _check_ground() -> void:
 	var g: Ground3D = Ground3D.new()
 	check_eq(g.hit(Vector3(1, 10, 10), Vector3(0, 1, 0)), Vector2.INF, "a look at the sky meets no ground")
 	var corner: Vector2 = Vector2(320.0, 480.0)
-	Solids3D.heights_into(g, corner)
+	Solids3D.heights_into(g, corner, Village.Kind.OAK)
 	var far: float = 0.0
 	var high: float = 0.0
 	for y: int in range(-160, int(g.size.y) + 160, 37):
@@ -39,13 +39,14 @@ func _check_ground() -> void:
 func _check_meshes() -> void:
 	var without: PackedStringArray = []
 	var keys: Array[StringName] = [&"stump"]
-	for k: String in Village.layout(Village.Kind.OAK).solids:
-		keys.append(StringName(k))
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+		for k: String in Village.layout(kind).solids:
+			keys.append(StringName(k))
 	for i: int in SolidArt.TREES:
 		keys.append(StringName("tree_%d" % i))
 	for k: StringName in keys:
 		var m: ArrayMesh = Solids3D.mesh(k)
-		if m == null and k != &"tower":  # the chapel's mesh has it
+		if m == null and SolidArt.spec(k).what != &"tower":  # the chapel's mesh has it
 			without.append(k)
 	check(without.is_empty(), "%d solids have meshes (without: %s)" % [keys.size(), ", ".join(without)])
 

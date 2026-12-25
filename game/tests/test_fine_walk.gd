@@ -16,8 +16,9 @@ func run() -> Array[String]:
 	_check_along()
 	_check_cells_and_dash()
 	_check_lines()
-	_check_village()
-	_check_foes()
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+		_check_village(kind)
+		_check_foes(kind)
 	return failures
 
 
@@ -125,8 +126,8 @@ func _check_lines() -> void:
 
 ## The oak village itself with everything up: whoever walks at random never gets into anything and never sticks; a client, who has the world from the
 ## host's snapshot, walks the very same steps ahead of it.
-func _check_village() -> void:
-	var host: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+func _check_village(kind: int) -> void:
+	var host: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, kind)
 	for e: EditLog.WorldEdit in Village.raise_edits(host, 2):
 		host.set_value(e.layer, e.cell, e.value)
 	var client: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host))
@@ -164,8 +165,8 @@ func _check_village() -> void:
 
 ## What the review of 12-24 found: a foe in the free part of a half-filled cell shows the line its bolt flies and the way it charges; a throw at clear
 ## ground there lands there; the pond stops one at its bank, and no shot; held by a slanted wall, a foe does not step to and fro.
-func _check_foes() -> void:
-	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.OAK)
+func _check_foes(kind: int) -> void:
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, kind)
 	for e: EditLog.WorldEdit in Village.raise_edits(d, 2):
 		d.set_value(e.layer, e.cell, e.value)
 	d.blocked_grid()

@@ -2,7 +2,7 @@ class_name Solids3D
 extends Node3D
 ## R96 (view only): the solid models as meshes. It mirrors SolidStage's list (the houses, trees, the altar and its fires: whatever is `make`d or
 ## `dress`ed there), so a plot going up, a tree coming down or the altar carried off show here by themselves. The meshes are baked by
-## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has (solids.*), and by hd2d-dungeon/src/bake.py (dungeon.*: the
+## assets/concept/04-env/oak-village/src/mesh3d.py under the names SolidArt has (solids.*, R106: near.*), and by hd2d-dungeon/src/bake.py (dungeon.*: the
 ## bodies Cards3D gives a dungeon's pillars, shrine and way out; what Relics3D and Cave3D put on its floor and in its walls) and hd2d-props/src/bake.py (props.*: the bodies of what is placed or found).
 
 const DIR: String = "res://art/hd2d/"
@@ -50,6 +50,8 @@ static func material(file: String = "solids") -> ShaderMaterial:
 
 ## The mesh of solid `key` (null: it has none; the tower is part of the chapel's).
 static func mesh(key: StringName, file: String = "solids") -> ArrayMesh:
+	if file == "solids" and key.begins_with(SolidArt.NEAR):
+		file = "near"
 	var id: String = file + "/" + key
 	if not _meshes.has(id):
 		var all: Dictionary = info(file)["meshes"]
@@ -84,13 +86,14 @@ static func _read(e: Dictionary, file: String) -> ArrayMesh:
 	return m
 
 
-## The village's heights into `g`, its corner on world px `at`.
-static func heights_into(g: Ground3D, at: Vector2) -> void:
-	var h: Dictionary = info()["heights"]
+## The heights of the village of `kind` into `g`, its corner on world px `at`.
+static func heights_into(g: Ground3D, at: Vector2, kind: int) -> void:
+	var file: String = "near" if kind == Village.Kind.NEAR else "solids"
+	var h: Dictionary = info(file)["heights"]
 	var from: int = Village.num(h["at"])
 	var n: int = Village.num(h["w"]) * Village.num(h["h"])
 	var px: Array = h["size"]
-	g.set_heights(_bin["solids"].slice(from, from + n * 4).to_float32_array(), Village.num(h["w"]), Village.num(h["h"]), Village.real(h["step"]), Vector2(Village.real(px[0]), Village.real(px[1])), at)
+	g.set_heights(_bin[file].slice(from, from + n * 4).to_float32_array(), Village.num(h["w"]), Village.num(h["h"]), Village.real(h["step"]), Vector2(Village.real(px[0]), Village.real(px[1])), at)
 
 
 func setup(p_stage: SolidStage, p_ground: Ground3D) -> void:
@@ -146,19 +149,19 @@ func _sync() -> void:
 		if not shown.has(e):
 			var n: MeshInstance3D = MeshInstance3D.new()
 			n.mesh = m
-			if SHADELESS.has(e.spec.key):
+			if SHADELESS.has(e.spec.what):
 				n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			elif String(e.spec.key).begins_with("altar"):
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)
 			shown[e] = n
 		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
-		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.key) else at
+		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.what) else at
 		shown[e].remove_meta(&"push")
 		_list.append(e)
-		if e.spec.key == &"flame":
+		if e.spec.what == &"flame":
 			_fires.append(shown[e])
-		elif e.spec.key == &"sails":
+		elif e.spec.what == &"sails":
 			_spinning.append(shown[e])
 		_look(e)
 

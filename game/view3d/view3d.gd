@@ -18,8 +18,7 @@ const LOOK_UP_PX: float = 8.0
 const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const ZONE_GAIN: float = 0.62
-const POND_AT: Vector2 = Vector2(740.8, 502.4)
-const POND_SIZE: Vector2 = Vector2(13.0, 13.5)
+const POND_RIM: float = 2.0
 const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
@@ -162,9 +161,10 @@ func _start() -> void:
 	_data = world.data
 	ground = Ground3D.new()
 	var below: bool = world.data.map_id != Config.MAP_SURFACE
-	var oak: bool = not below and Village.kind_of(world.data) == Village.Kind.OAK
+	var village: int = Village.kind_of(world.data)
+	var oak: bool = not below and Village.grows(village)
 	if oak:
-		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE))
+		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE), village)
 	flat = Flat3D.new()
 	add_child(flat)
 	flat.look_at_canvas(get_viewport().world_2d)
@@ -458,12 +458,15 @@ func _build_floor(oak: bool, below: bool) -> void:
 	if oak:
 		var pond: MeshInstance3D = MeshInstance3D.new()
 		var q: PlaneMesh = PlaneMesh.new()
-		q.size = POND_SIZE
+		var wet: Rect2 = Rect2(Vector2(Village.layout_of(world.data).water[0]), Vector2.ONE)
+		for c: Vector2i in Village.layout_of(world.data).water:
+			wet = wet.merge(Rect2(Vector2(c), Vector2.ONE))
+		q.size = Vector2(wet.size.x, wet.size.y / Ground3D.A) + Vector2.ONE * 2.0 * POND_RIM
 		pond.mesh = q
 		var m: ShaderMaterial = ShaderMaterial.new()
 		m.shader = load("res://view3d/water.gdshader") as Shader
 		pond.material_override = m
-		var p: Vector2 = Vector2(Village.origin_of(world.data) * Config.TILE) + POND_AT
+		var p: Vector2 = Vector2(Village.origin_of(world.data) * Config.TILE) + wet.get_center() * Config.TILE
 		pond.position = Vector3(p.x * Ground3D.PX, -0.13, p.y / Ground3D.A * Ground3D.PX)
 		pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pond)

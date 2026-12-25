@@ -325,7 +325,9 @@ extends RefCounted
 ## ground), which a version 25 peer would take for walls. No message changed.
 ## 27 (R93, the oak village's turned houses): walking, lines and shots meet what stands in a half-filled cell, not the whole cell, so a version 26
 ## peer would walk another way than its host. No message changed.
-const VERSION: int = 27
+## 28 (R106, the near village): a new world may hold a third village (Village.Kind.NEAR), whose half-filled cells a version 27 peer knows nothing of.
+## No message changed.
+const VERSION: int = 28
 
 const CH_CONTROL: int = 0
 const CH_INPUT: int = 1
