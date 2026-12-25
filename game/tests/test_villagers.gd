@@ -269,6 +269,11 @@ func _check_view() -> void:
 	folk.step(9001, raised, farmer.position + Vector2(10, 0))
 	check(folk.views.all(func(v: VillagerView) -> bool: return v.visible), "with the buildings all four")
 	check(farmer.tag.visible and farmer.tag.text == "농부" and farmer.facing == RigData.Dir.EAST, "near it: its name, and it turns")
+	var over: float = farmer.tag.position.y
+	farmer.show_name(true, farmer.position + Vector2(4, -20))
+	check(farmer.tag.visible and farmer.tag.position.y + HeadName.TOP_Y > 0.0, "a player behind it: the name goes under its feet, not over the player")
+	farmer.show_name(true, farmer.position + Vector2(4, 12))
+	check_eq(farmer.tag.position.y, over, "a player before it: over its head")
 	check_eq(folk.near(farmer.position + Vector2(20, 0)), &"farmer", "in F's reach")
 	check_eq(folk.near(farmer.position + Vector2(Config.VILLAGER_TALK_PX + 1.0, 0)), &"", "out of it")
 	folk.say(&"farmer", "안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.")
