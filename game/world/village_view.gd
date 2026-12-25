@@ -252,11 +252,11 @@ func _build_plants(at: Vector2) -> void:
 		sp.visible = _plants_on(c)
 
 
-## Whether the plants of map cell `c` still stand: grass, with nothing put, built or growing on it.
+## Whether the plants of map cell `c` still stand: grass, with nothing put, built or growing on it, and not under the face of the wall above.
 func _plants_on(c: Vector2i) -> bool:
 	return data.terrain_at(c) == Terrain.GRASS and PLANT_ON.has(data.get_value(WorldData.Layer.PLACEABLE, c)) \
 		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and data.get_value(WorldData.Layer.WALL, c) == 0 \
-		and data.get_value(WorldData.Layer.FLOOR_PIECE, c) == 0
+		and data.get_value(WorldData.Layer.FLOOR_PIECE, c) == 0 and not Walls.is_built(data, c + Vector2i(0, -1))
 
 
 ## R92: a light for each lamp and window of the oak village, on with the plot it is of (the front village's one lamp is FixtureView's).
@@ -284,10 +284,11 @@ func update_cell(c: Vector2i) -> void:
 	if kind == Village.Kind.NONE:
 		return
 	var v: Vector2i = c - _origin
-	if _plants.has(c):
-		var on: bool = _plants_on(c)
-		for sp: Sprite2D in _plants[c]:
-			sp.visible = on
+	for at: Vector2i in [c, c + Vector2i(0, 1)] as Array[Vector2i]:
+		if _plants.has(at):
+			var on: bool = _plants_on(at)
+			for sp: Sprite2D in _plants[at]:
+				sp.visible = on
 	var p: Village.Plot = _layout.plot_at.get(v, null)
 	if p == null:
 		return
