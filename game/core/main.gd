@@ -4785,10 +4785,10 @@ func _apply_test_options(options: CliOptions) -> void:
 	if options.test_aim != null:
 		var aim: Vector2 = options.test_aim
 		player.test_aim = aim
-	if not options.test_action.is_empty():
-		player.freeze_action(options.test_action[0], options.test_action[1])
 	if not options.test_look.is_empty():
 		player.character.set_draft(options.test_look, options.test_look_walk)
+	if not options.test_action.is_empty():
+		player.freeze_action(options.test_action[0], options.test_action[1])
 	if options.test_action_lineup > -2:
 		spawn_action_lineup(options.test_action_lineup)
 	if options.test_at != null:

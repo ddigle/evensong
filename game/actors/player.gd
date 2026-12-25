@@ -1004,6 +1004,8 @@ func freeze_action(anim: int, frame: int) -> void:
 	var f: int = frame if frame >= 0 else RigData.frame_count(anim) / 2
 	action_anim = anim
 	action_tick = clampi(f, 0, RigData.frame_count(anim) - 1) * Config.ACTION_FRAME_TICKS
+	if character.draft != null:
+		action_tick += maxi(character.draft_walk, 0)  # --test-look=thief-a:<ticks past the frame>: a draft's frames are shorter than the sword's
 	action_cell = aim_cell
 	walking = false
 	_sync_view()

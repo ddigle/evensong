@@ -154,8 +154,13 @@ func set_walking(value: bool) -> void:
 	_refresh()
 
 
+## The frames of an animation; the draft's swing (--test-look) has its own number.
+func _frames(p_anim: int) -> int:
+	return RigData.DRAFT_TICKS.size() if draft != null and p_anim == RigData.Anim.SWORD else RigData.frame_count(p_anim)
+
+
 func set_frame(value: int) -> void:
-	frame = posmod(value, RigData.frame_count(anim))
+	frame = posmod(value, _frames(anim))
 	_refresh()
 
 
@@ -168,7 +173,7 @@ func show_action(p_anim: int, p_frame: int) -> void:
 	action = p_anim
 	anim = p_anim
 	_time = 0.0
-	frame = clampi(p_frame, 0, RigData.frame_count(p_anim) - 1)
+	frame = clampi(p_frame, 0, _frames(p_anim) - 1)
 
 
 ## Back to walk / idle (by `walking`) from frame 0. Nothing if no action is shown.
@@ -227,7 +232,7 @@ func _refresh() -> void:
 	if s.texture != signature.texture:
 		s.texture = signature.texture
 	s.region_rect = Rect2(signature.source_rect(row))
-	s.position = Vector2(RigData.layer_frame_pos(shown, row, col) - RigData.FRAME_ORIGIN)
+	s.position = Vector2(RigData.layer_frame_pos(shown, row, mini(col, RigData.frame_count(shown) - 1)) - RigData.FRAME_ORIGIN)
 	var order: Array[StringName] = RigData.draw_order(row)
 	for i: int in order.size():
 		var node: Sprite2D = body if order[i] == RigData.SLOT_BODY else slots[order[i]]

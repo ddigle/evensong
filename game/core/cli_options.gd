@@ -164,7 +164,8 @@ extends RefCounted
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
 ##   --test-look=thief-<a|b|c>[:<0..5>]  R91 (draft, offline): the local player wears that draft's blades, its sword swing is the twin-blade swing
-##                                (--test-action=sword:<frame>); with a number it stands still in that walk frame
+##                                (--test-action=sword:<frame>); with a number it stands still in that walk frame, or shows the
+##                                swing that many ticks past the action's frame
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
 ##   --test-no-spread             test only, a session's host: no small shrines, no second entrance and no spread on its surface (the surface

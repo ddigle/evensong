@@ -2,7 +2,7 @@
 
 사람이 고르기 전의 시안이다. 생성 0회: 코드와 손으로 찍은 점뿐이라 도구·모델·job id가 없다. 게임의 클래스, 아이템, 규칙은 이 그림을 모른다.
 
-- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py` (2차), `src/thief3.py` (3차), `src/thief4.py --copy` (4차, 이어서 Godot `--import`)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py` (2차), `src/thief3.py` (3차), `src/thief4.py` (4차), `src/thief5.py --copy` (5차, 이어서 Godot `--import`)
 - 몸은 `04-env/fable-surface/src`의 조각 인형을 그대로 부른다(그쪽 파일은 고치지 않았다). 머리와 몸통이 지금 몸과 픽셀까지 같다
 - 허리의 쌍검: `sig_thief_blades_d01.png`(A, 양 허리, 권장), `sig_thief_blades_d01b.png`(B, 등허리에 교차). 가죽 칼집은 1배에서 잎사귀로 보여 뺐다
 - 휘두르기: `body_d01_twin.png`, 검과 같은 배치(8장, 64칸, 첫 칸은 시작 그림). 오른손 베기는 둘째 장, 왼손 베기는 여섯째 장에 맞는다. 0.8초에 두 번
@@ -39,3 +39,10 @@
 - `body_d04_twin_<휘두르기>_<칼>.png`: a 굵은 초승달, b 뛰어들어 돌기, c 주먹처럼 지르기. 멘 모습과 단검은 3차 그대로
 - 장마다의 시간은 `MS`(100, 50, 100, 150ms를 두 번). 칼이 팔뚝과 50도 안쪽으로 가까워지면 `measure()`가 멈춘다
 - 게임의 묶음(SETS): 셋 다 멘a 칼a, 휘두르기만 a, b, c. 대조표 `contact_d04.png`, `thief_d04_before.gif`는 3차 휘두르기 a
+
+## 5차 (사람: 거꾸로 쥐기를 취소하고 바로 쥐기, 동작을 자연스럽게 다시)
+
+- 바탕은 우리 팔라딘의 칼질(`04-env/fable-surface/src/poses.py`의 sword): 칼이 모든 장에 보이고, 한 장에 크게 긋고, 멈춘 자리에서 돌아온다. 시간의 나눔은 4차(SLYNYRD)에서 이어받았다
+- `body_d05_twin_<휘두르기>_<칼>.png`(12장, 첫 칸은 시작 그림): a 이어 베기, b 베고 찌르기, c 가위 베기. 멘 모습과 단검은 3차 그대로
+- 장마다의 시간은 `TICKS`(60분의 1초: 3, 5, 3, 5, 4, 4를 두 번). `measure()`가 칼과 팔뚝의 각도(50도 이하), 장 사이에 손과 칼이 움직인 폭을 찍는다. 궤적은 칼끝에서 계산한다
+- 게임의 묶음(SETS): 셋 다 멘a 칼a, 휘두르기만 a, b, c(4차 그림은 게임에서 뺐다). 한 장만 보기: `--test-look=thief-a:<틱> --test-action=sword:<n>`은 (n-1) x 6 + 틱째의 그림. 대조표 `contact_d05.png`, `thief_d05_before.gif`는 4차 휘두르기 a

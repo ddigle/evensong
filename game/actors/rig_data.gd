@@ -140,7 +140,7 @@ static func signature_for(class_id: String) -> Signature:
 
 
 ## Drafts (R91, --test-look=thief-<a|b|c>): the thief's blades crossed on the back and the twin-blade swing, shown in the sword's place on whatever class
-## plays (same frames and cells as the sword's sheet). Pictures to choose from: no class, item or rule knows them.
+## plays (the sword's cells, DRAFT_TICKS frames in the same time). Pictures to choose from: no class, item or rule knows them.
 const DRAFT_DIR: String = ART_DIR + "draft/"
 const DRAFTS: PackedStringArray = ["a", "b", "c"]
 
@@ -150,21 +150,20 @@ static func draft_signature(set_name: String) -> Signature:
 
 
 static func draft_twin_sheet(set_name: String) -> Texture2D:
-	return load(DRAFT_DIR + "body_d04_twin_%s.png" % set_name) as Texture2D
+	return load(DRAFT_DIR + "body_d05_twin_%s.png" % set_name) as Texture2D
 
 
-## The frame of a draft's swing at an action tick, for the picture only: wind-up, blow, hold, back = DRAFT_TICKS, twice. The action is as long as before.
-const DRAFT_TICKS: PackedInt32Array = [6, 3, 6, 9]
+## The frame of a draft's swing at an action tick, for the picture only: lift, cocked, blow, hold and two of coming back, twice. As long as before.
+const DRAFT_TICKS: PackedInt32Array = [3, 5, 3, 5, 4, 4, 3, 5, 3, 5, 4, 4]
 
 
 static func draft_frame(action_tick: int) -> int:
-	var cut: int = 24
-	var t: int = action_tick % cut
-	var f: int = 0
-	while t >= DRAFT_TICKS[f]:
-		t -= DRAFT_TICKS[f]
-		f += 1
-	return mini(action_tick / cut, 1) * DRAFT_TICKS.size() + f
+	var left: int = action_tick
+	for f: int in DRAFT_TICKS.size():
+		left -= DRAFT_TICKS[f]
+		if left < 0:
+			return f
+	return DRAFT_TICKS.size() - 1
 
 
 static func sheet(anim: int) -> Texture2D:
