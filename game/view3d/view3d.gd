@@ -6,6 +6,7 @@ extends Node3D
 ##   Flat3D     what lies on the ground, as the flat game draws it, laid on the 3D floor
 ##   Solids3D   the houses, trees and the altar as meshes
 ##   Cards3D    whoever stands there, as upright pictures
+##   Ghost3D    what is about to be built or put down
 ##   Cave3D     a dungeon's rock and what is in its faces
 ##   Relics3D   what lies on the first dungeon's floor
 ## R101 (사람이 정함): every game with a window is drawn so. It draws the map the player is on, and starts anew when he goes to another; until there is
@@ -75,6 +76,7 @@ var flat: Flat3D
 var solids: Solids3D
 var cards: Cards3D
 var walls: Walls3D
+var ghost: Ghost3D
 var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
@@ -181,6 +183,9 @@ func _start() -> void:
 	walls.setup(world.builds, ground)
 	cards = Cards3D.new()
 	add_child(cards)
+	ghost = Ghost3D.new()
+	add_child(ghost)
+	ghost.setup(ground, main.build_ghost, main.ghost)
 	_build_floor(oak, below)
 	if below:
 		cave = Cave3D.new()
@@ -252,6 +257,7 @@ func _stop() -> void:
 	let_sharp_go()
 	cards.leave()
 	walls.leave()
+	ghost.leave()
 	if decor != null:
 		decor.leave()
 	if cave != null:
@@ -294,6 +300,7 @@ func _stop() -> void:
 	solids = null
 	cards = null
 	walls = null
+	ghost = null
 	cave = null
 	relics = null
 	drips = null
@@ -701,6 +708,7 @@ func _follow(delta: float) -> void:
 	flat.follow(middle)
 	solids.follow(delta)
 	walls.follow()
+	ghost.follow(WorldProgress.tier_of(world.data))
 	if cave != null:
 		cave.follow()
 		relics.follow()

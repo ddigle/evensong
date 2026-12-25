@@ -240,8 +240,31 @@ func _check_game() -> void:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
 	check(Walls3D.top_mask(world.data, c + Vector2i(0, 1), c.y + 1) & 2 != 0 and Walls3D.top_mask(world.data, c + Vector2i(0, 2), c.y + 2) & 2 == 0,
 		"no edge between two tops that meet")
+	var turn: Vector2i = c + Vector2i(0, 2)
+	world.data.layers[WorldData.Layer.WALL][turn.y * world.data.size.x + turn.x - 1] = Walls.KIND_STONE
+	check(Walls3D.top_mask(world.data, turn, turn.y) & 8 != 0 and Walls3D.top_mask(world.data, turn, turn.y, true) & 8 == 0,
+		"but one down to where a neighbour that begins farther south begins")
+	world.data.layers[WorldData.Layer.WALL][turn.y * world.data.size.x + turn.x - 1] = Walls.KIND_NONE
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_NONE
+	# what would be built stands where it will, and the flat ghost leaves it to that
+	var g: BuildGhost = main.build_ghost
+	g.show_at(&"stone_wall", c, false)
+	view.ghost.follow(0)
+	var box: AABB = view.ghost.shown.transform * view.ghost.shown.get_aabb()
+	var wall: Vector3 = view.ground.at(foot.position)
+	check(g.stands and view.ghost.shown.visible and absf(box.position.x - wall.x) < 0.01 and absf(box.position.z - wall.z) < 0.01
+		and absf(box.size.y - Walls3D.HEIGHT * Ground3D.PX) < 0.01, "a wall's ghost stands where the wall will (%s, %s)" % [box, wall])
+	for p: int in WorldItems.FOOTPRINT_OF:
+		var size: Vector2i = WorldItems.FOOTPRINT_OF[p]
+		g.show_station(p, Rect2i(c, size), true, [] as Array[Vector2i])
+		view.ghost.follow(0)
+		box = view.ghost.shown.transform * view.ghost.shown.get_aabb()
+		var on: Vector3 = view.ground.at((Vector2(c) + Vector2(size) * Vector2(0.5, 1.0)) * Config.TILE)
+		check(view.ghost.shown.visible and absf(box.get_center().x - on.x) < 0.3 and absf(box.end.z - on.z) < 0.5, "station %d's ghost stands on its tiles (%s, %s)" % [p, box, on])
+	g.hide_ghost()
+	view.ghost.follow(0)
+	check(not view.ghost.shown.visible, "nothing in hand: no ghost")
 	await _check_props(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
