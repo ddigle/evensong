@@ -8,6 +8,7 @@ const SEC: float = 0.22
 const REACH: float = 3.4
 const NIGHT: float = 5.0
 const DAY: float = 1.6
+const SEEN: float = 340.0  # px from the player: a fight out of the picture takes no lamp
 const WARM: Color = Color(1.0, 0.74, 0.4)  # a white spark's own picture is gold
 
 var _lamps: Array[OmniLight3D] = []
@@ -35,6 +36,8 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 
 
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
+	if View3D.live != null and View3D.live.main.player != null and View3D.live.main.player.position.distance_to(feet) > SEEN:
+		return
 	var l: OmniLight3D = _lamps[_next]
 	var h: float = _hour.call()
 	l.position = _ground.at(feet, maxf(up, 6.0)) + Vector3(0.0, 0.0, 0.4)  # before the body, or its card would stay dark

@@ -960,7 +960,10 @@ func _check_takes(main: Main, view: View3D) -> void:
 	var w: GameWorld = view.world
 	t.follow(p, 0.0)
 	t._more.clear()
-	t._place = Vector2.INF
+	t._places.clear()
+	var bag: Array[ItemStack] = []
+	for i: int in p.inventory.size():
+		bag.append(p.inventory.stack_at(i).copy() if p.inventory.stack_at(i) != null else null)
 	p.inventory.add(&"stone_a", 1)
 	t.follow(p, 0.0)
 	check_eq(t.flying.size(), 0, "a thing that no place gave (bought, made): nothing flies")
@@ -971,14 +974,21 @@ func _check_takes(main: Main, view: View3D) -> void:
 	check_eq(t.flying.size(), 1, "the place after the bag: it flies")
 	t.follow(p, Takes3D.SEC * 2.0)
 	check_eq(t.flying.size(), 0, "and is in the hand")
+	p.inventory.add(&"log", 1)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 0, "what comes after it has no place of its own")
+	t._more.clear()
+	var c: Vector2i = Vector2i((p.position / Config.TILE).floor())
+	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 1))).is_finite(), "a hit that breaks nothing")
+	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)).is_finite(), "a tree that grows")
+	t._took(p.position)
 	p.inventory.add(&"log", 9)
 	t.follow(p, 0.0)
 	check_eq(t.flying.size(), Takes3D.EACH, "the bag after the place: many of one thing are a few pictures")
 	t.follow(p, Takes3D.SEC * 9.0)
-	t._place = Vector2.INF
 	w.data.drops[id] = WorldData.Drop.new(id, &"log", 2, 0, Vector2i(p.position) + Vector2i(400, 0))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
-	check(not t._place.is_finite(), "what a friend takes far away is not ours")
+	check(t._places.is_empty(), "what a friend takes far away is not ours")
 	var was: Array = [p.action_anim, p.action_item, p.action_tick, p.facing]
 	p.action_anim = Config.DRINK_ANIM
 	p.action_item = &"potion_healing"
@@ -993,6 +1003,11 @@ func _check_takes(main: Main, view: View3D) -> void:
 	p.action_item = was[1]
 	p.action_tick = was[2]
 	p.facing = was[3]
+	check(Takes3D._may_cast("cleric") and not Takes3D._may_cast("miner"), "a cleric's heal looks as a drink does")
+	for i: int in bag.size():
+		p.inventory.slots[i] = bag[i]
+	t.follow(p, 0.0)
+	t._more.clear()
 
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.

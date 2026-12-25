@@ -13,7 +13,11 @@ const MOST: int = 6
 const EACH: int = 3
 const NEXT: float = 0.07
 const HAND_UP: float = 11.0
+const MOST_PLACES: int = 9
 const DRINK_SIZE: float = 0.5
+
+## What a PLACEABLE tile is after something was taken from it.
+const GONE: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_VILLAGE]
 
 var flying: Array[Flight] = []
 var _drinks: Dictionary[int, Sprite3D] = {}  # by the player's instance id
@@ -21,7 +25,7 @@ var _ground: Ground3D
 var _hour: Callable
 var _bag: Inventory
 var _had: Dictionary[StringName, int] = {}
-var _place: Vector2 = Vector2.INF  # where something was taken last
+var _places: PackedVector2Array = []  # where something was taken last: a miner's one strike breaks nine walls
 var _place_at: int = -APART_MSEC
 var _more: Dictionary[StringName, int] = {}  # what came into the bag and has no place yet
 var _more_at: int = 0
@@ -46,8 +50,16 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit) -> void:
 		return
 	var at: Vector2 = place_of(w.data, e)
 	if at.is_finite() and at.distance_to(v.main.player.position) <= REACH:
-		v.takes._place = at
-		v.takes._place_at = Time.get_ticks_msec()
+		v.takes._took(at)
+
+
+func _took(at: Vector2) -> void:
+	var ms: int = Time.get_ticks_msec()
+	if ms - _place_at > APART_MSEC:
+		_places.clear()
+	_place_at = ms
+	if _places.size() < MOST_PLACES:
+		_places.append(at)
 
 
 ## The foot (world px) of what edit `e` may take from `d`; INF: it takes nothing.
@@ -58,7 +70,13 @@ static func place_of(d: WorldData, e: EditLog.WorldEdit) -> Vector2:
 			if lies != null and (e.kind == EditLog.Kind.DROP_REMOVE or e.drop.count < lies.count):
 				return Vector2(lies.pos) + Vector2(0.0, 0.5 * Config.TILE)
 		EditLog.Kind.CELL:
-			if e.layer != WorldData.Layer.FLOOR and e.layer != WorldData.Layer.CORRUPTION:
+			var gone: bool = false  # not a hit that breaks nothing, a crop that grows, a door, what is put there
+			match e.layer:
+				WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.VEGETATION, WorldData.Layer.FLOOR_PIECE:
+					gone = e.value == 0
+				WorldData.Layer.PLACEABLE:
+					gone = GONE.has(e.value)
+			if gone and d.get_value(e.layer, e.cell) != e.value:
 				return (Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE
 	return Vector2.INF
 
@@ -101,11 +119,14 @@ func _look(p: Player) -> void:
 		return
 	if ms - _more_at > APART_MSEC:
 		_more.clear()
-	elif _place.is_finite() and ms - _place_at <= APART_MSEC:
+	elif not _places.is_empty() and ms - _place_at <= APART_MSEC:
+		var n: int = 0
 		for id: StringName in _more:
 			for i: int in mini(_more[id], EACH):
-				_throw(id)
+				_throw(id, _places[n % _places.size()])
+				n += 1
 		_more.clear()
+		_places.clear()  # what comes next has a place of its own
 
 
 ## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty).
@@ -113,7 +134,7 @@ func drinks(folk: Array[Player]) -> void:
 	var on: Dictionary[int, bool] = {}
 	for p: Player in folk:
 		var id: StringName = p.heard_item()
-		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible:
+		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible or p.held_from_state and _may_cast(p.class_id()):
 			continue
 		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
 		if t >= 1.0 or p.facing == RigData.Dir.NORTH:  # empty; or behind the head
@@ -135,6 +156,15 @@ func drinks(folk: Array[Player]) -> void:
 			_drinks.erase(me)
 
 
+## Whether that class has a skill that looks as a drink does: of a friend's only the hotbar is known when it begins, so theirs is not shown.
+static func _may_cast(cls: String) -> bool:
+	for slot: int in SkillState.SLOT_COUNT:
+		var id: StringName = Skills.kit_skill(cls, slot)
+		if not id.is_empty() and Skills.anim(id) == Config.DRINK_ANIM:
+			return true
+	return false
+
+
 func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	var pic: Sprite3D = Sprite3D.new()
 	pic.texture = tex
@@ -149,13 +179,13 @@ func _picture(tex: Texture2D, size: float) -> Sprite3D:
 	return pic
 
 
-func _throw(id: StringName) -> void:
+func _throw(id: StringName, from: Vector2) -> void:
 	var tex: Texture2D = ItemIcons.texture_for(id)
 	if flying.size() >= MOST or tex == null:
 		return
 	var f: Flight = Flight.new()
 	f.pic = _picture(tex, 0.7)
 	f.pic.visible = false
-	f.from = _place + Vector2(randf_range(-4.0, 4.0), 0.0)
+	f.from = from + Vector2(randf_range(-4.0, 4.0), 0.0)
 	f.t = -flying.size() * NEXT / SEC
 	flying.append(f)

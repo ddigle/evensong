@@ -9,8 +9,12 @@ const BREAK_BITS: int = 16
 const DUST: int = 16
 const NEAR_TILES: float = 18.0
 const AT_ONCE: int = 6
+## PROVISIONAL (by eye): the least HP at once that shows motes, how many, their light's colour, size and time (s).
 const MEND_LEAST: int = 5  # the altar's slow mending, a point at a time, shows its number only
 const MEND_BITS: int = 18
+const MEND_LIGHT: Color = Color(0.85, 1.0, 0.5)
+const MEND_GLOW: float = 0.22
+const MEND_SEC: float = 0.7
 const ROCK: Color = Color(0.5, 0.4, 0.3)
 const ROCK_2: Color = Color(0.42, 0.4, 0.42)  # the second dungeon's
 const BUILT: Color = Color(0.6, 0.55, 0.53)
@@ -124,7 +128,7 @@ func mend(at: Vector2, amount: int) -> void:
 		_make()
 	_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + Vector3(0.0, 0.6, 0.3), 0.75)
 	if View3D.live != null and View3D.live.glints != null:
-		View3D.live.glints.flash(at, 10.0, Color(0.85, 1.0, 0.5), 0.22, 0.7)
+		View3D.live.glints.flash(at, 10.0, MEND_LIGHT, MEND_GLOW, MEND_SEC)
 
 
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
