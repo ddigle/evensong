@@ -45,10 +45,16 @@ func run(main: Main) -> PackedStringArray:
 		"scale x0.8": func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8,
 	}
 	if not View3D.cheap():
-		parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
+		if v.env.ssao_enabled:
+			parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
 		parts["glow"] = func(on: bool) -> void: v.env.glow_enabled = on
 		parts["blur"] = func(on: bool) -> void: v.lens.visible = on
-		parts["altar shadow"] = func(on: bool) -> void: v.altar_lamp.shadow_enabled = on
+		var lens: ShaderMaterial = v.lens.material as ShaderMaterial
+		parts["~blur, only the copy"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 0", on)
+		parts["~blur, 5 not 9 reads"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 5", on)
+		parts["~blur, no small copies"] = func(on: bool) -> void: _other(lens, "filter_linear_mipmap", "filter_linear", on)
+		if v.altar_lamp.shadow_enabled:
+			parts["altar shadow"] = func(on: bool) -> void: v.altar_lamp.shadow_enabled = on
 	# not off but drawn another way ("on" is as the game has it)
 	parts["~decor lit by corners"] = func(on: bool) -> void: _other(Decor3D._mat, "render_mode ", "render_mode vertex_lighting, ", on)
 	parts["~decor half as much"] = func(on: bool) -> void: _half(on)
@@ -60,6 +66,8 @@ func run(main: Main) -> PackedStringArray:
 		_gpu(flats[1].get_viewport_rid()), _gpu(flats[2].get_viewport_rid())])
 	for part: String in parts:
 		parts[part].call(false)
+		if part.begins_with("~"):
+			await _tree.create_timer(0.4, true, false, true).timeout  # a new shader is compiled first
 		var off: Vector2 = await _measure()
 		parts[part].call(true)
 		var after: Vector2 = await _measure()
