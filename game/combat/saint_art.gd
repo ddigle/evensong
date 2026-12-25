@@ -1,8 +1,7 @@
 class_name SaintArt
 extends RefCounted
-## 2-3 (● gameplay-design §9 R77, ArtStyle.fable): the corrupted saint's pictures, read from res://art/fable/saint/ when they are there (view only:
-## the rules and their timing are BossFight's whatever is drawn). Every piece stands alone: a file that is missing, or the old picture set, gives
-## null and the view draws its PLACEHOLDER (combat/saint_view.gd: the leader's sheets tinted, code-drawn effects; the first boss's pillar).
+## 2-3 (● gameplay-design §9 R77): the corrupted saint's pictures, read from res://art/fable/saint/ (view only: the rules and their timing are
+## BossFight's). Every file must be there (tests/test_boss2.gd _check_art).
 ##
 ## The body: saint_f01.json {"anims": {"<anim>": {file, emissive, cell, columns, frames, hit_column}}}, anims walk, idle, scatter, cross, slam,
 ## hurt, death; cells CELL with the feet on FEET, rows south, east, north (west mirrors east), the first played column = columns - frames. How a
@@ -41,8 +40,6 @@ const PILLAR_LOOKS: int = 4
 
 static var _manifest: Dictionary = {}
 static var _loaded: bool = false
-static var _looked: bool = false
-static var _body: bool = false
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
@@ -61,17 +58,6 @@ static func anim_row(anim: String) -> Dictionary:
 	var anims: Dictionary = manifest().get("anims", {})
 	var row: Dictionary = anims.get(anim, {})
 	return row
-
-
-## The saint's own body is drawn (the new set, every sheet there).
-static func has_body() -> bool:
-	if not _looked:  # once: the views ask every tick
-		_looked = true
-		_body = true
-		for anim: String in ANIMS:
-			var file: String = HereticArt.text(anim_row(anim), "file")
-			_body = _body and not file.is_empty() and ResourceLoader.exists(DIR + file)
-	return ArtStyle.fable and _body
 
 
 ## Animation `anim`'s sheet and its glowing part (null without a mask).
@@ -120,7 +106,7 @@ static func pose(b: BossSim) -> Array:
 	return [anim, mini(hit + (b.state_ticks - blow) / step, columns - 1)]
 
 
-## The pillar's picture of state `look` (null: the first boss's is drawn, PillarArt).
+## The pillar's picture of state `look`.
 static func pillar(look: int) -> Texture2D:
 	return _pillar_part(PILLAR, look)
 
@@ -131,8 +117,6 @@ static func pillar_glint(look: int) -> Texture2D:
 
 
 static func _pillar_part(path: String, look: int) -> Texture2D:
-	if not ArtStyle.fable or not ResourceLoader.exists(path):
-		return null
 	var k: String = "%s|%d" % [path, clampi(look, 0, PILLAR_LOOKS - 1)]
 	if not _pillars.has(k):
 		var whole: Texture2D = HereticArt.texture(path)
@@ -146,10 +130,9 @@ static func _pillar_part(path: String, look: int) -> Texture2D:
 
 # --- the effects -----------------------------------------------------------------------------------------------------------
 
-## Effect `fx`'s strip (null: its code-drawn placeholder).
+## Effect `fx`'s strip.
 static func strip(fx: String) -> Texture2D:
-	var path: String = DIR + "vfx/%s_f01.png" % fx
-	return HereticArt.texture(path) if ArtStyle.fable and ResourceLoader.exists(path) else null
+	return HereticArt.texture(DIR + "vfx/%s_f01.png" % fx)
 
 
 ## Effect `fx`'s manifest row ({}: none).
@@ -190,9 +173,8 @@ static func fx_anchor(fx: String) -> Vector2i:
 
 ## Everything the fight will draw, loaded now (BossFightView.setup: no hitch on its first frame).
 static func warm() -> void:
-	if has_body():
-		for anim: String in ANIMS:
-			glow(anim)
+	for anim: String in ANIMS:
+		glow(anim)
 	for fx: String in FX:
 		strip(fx)
 	for k: int in PILLAR_LOOKS:

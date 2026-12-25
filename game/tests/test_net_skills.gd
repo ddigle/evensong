@@ -570,8 +570,7 @@ func _check_ally_after_travel() -> void:
 		friend.vitals.hp = 40
 		check(cl.s.local.map_id == map and friend.visible and friend.data == me.data, "map %d: both there, one map" % map)
 		check(Skills.aim_target(me, SessionHost.players_with(cl.s, me), friend.sim_position) == friend, "map %d: the ring is under the friend" % map)
-		if ArtStyle.fable:
-			check_eq(friend.body_light.enabled, me.body_light.enabled, "map %d: his body light as mine" % map)
+		check_eq(friend.body_light.enabled, me.body_light.enabled, "map %d: his body light as mine" % map)
 	_free_rig(r)
 
 

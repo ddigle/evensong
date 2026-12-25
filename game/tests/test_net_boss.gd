@@ -10,7 +10,7 @@ extends "res://tests/test_net_combat.gd"
 ##   - flows: nothing sent while the boss rests; the three telegraphs drawn on every client where and when the host has them (the cleave's
 ##     wedge, the volley's lines and bolts, the burning circles and their eruption); a pillar broken by the miner, its dust and its debris
 ##     landing on every machine on the host's tick (12% of the boss's HP, the rubble walkable everywhere); a client's killing blow, one relic for
-##     each player on the dungeon, the flag on every machine; a client's altar upgrade: candA, 9 tiles of light and the host's spawn tiles on every
+##     each player on the dungeon, the flag on every machine; a client's altar upgrade: the raised altar's picture, 9 tiles of light and the host's spawn tiles on every
 ##     machine; late joiners mid-fight (the attack, the bolts, the circles, a falling pillar), after the kill and after the upgrade; traffic
 ##     during a fight; a version 13 hello is refused
 ##   - M12c-fix (review): the relics at the kill go to the members on the dungeon at that moment: a member who left in the poll right before a
@@ -862,7 +862,12 @@ func _check_upgrade_refusals() -> void:
 	_free_rig(r)
 
 
-## A client crafts the upgrade at a relic bench through its own input: the host raises the tier and every machine draws candA and the 9-tile
+## The raised altar's picture (tier 1: layout.json `altars`), as SessionHost.altar_picture names it.
+static func raised_picture() -> String:
+	return str(Village.layout(Village.Kind.OAK).altars["1"]["base"])
+
+
+## A client crafts the upgrade at a relic bench through its own input: the host raises the tier and every machine draws the raised altar and the 9-tile
 ## light from the host's number; the host's numbers (its light rule, its spawn tiles, a field tile in the ring) follow; a second client's relic at
 ## tier 1 is refused and kept.
 func _check_upgrade_flow() -> void:
@@ -890,8 +895,8 @@ func _check_upgrade_flow() -> void:
 	check_eq(progress.altar_tier, 1, "the host raised the tier")
 	check(host_lines(r, "altar tier=1 radius_tiles=9 radius_px=144").size() == 1, "logged with the host's numbers (%s)" % str(host_lines(r, "altar")))
 	check_eq(hm(r, pal).player.inventory.count_of(Config.BOSS_RELIC), 0, "its relic spent on the host")
-	check(r.surface.safe_zone.radius == 144.0 and r.surface.altar.tier == 1 and r.surface.altar.sprite.texture == Altar.LIT_UP1,
-		"the host draws candA and the 9-tile light")
+	check(r.surface.safe_zone.radius == 144.0 and r.surface.altar.tier == 1 and SessionHost.altar_picture(r.surface) == raised_picture(),
+		"the host draws the raised altar and the 9-tile light")
 	check(SafeZone.for_world(data).is_in_safe_zone(ring) and Farming.in_light(data, Aim.feet_cell(ring)), "the host's light rule takes the ring")
 	var spawn_after: int = r.host.arenas[Config.MAP_SURFACE].spawn_cells.size()
 	check(spawn_after <= spawn_before, "the host's spawn tiles worked out again (%d -> %d)" % [spawn_before, spawn_after])
@@ -900,8 +905,8 @@ func _check_upgrade_flow() -> void:
 	for c2: Client in clients:
 		var cs: SessionClient = c2.s.client
 		check(cs.progress.altar_tier == 1 and cs.tier_changes == 1, "peer %d: tier 1 from the world message" % c2.peer)
-		check(c2.surface.safe_zone.radius == 144.0 and c2.surface.altar.tier == 1 and c2.surface.altar.sprite.texture == Altar.LIT_UP1,
-			"peer %d: candA and the 9-tile light" % c2.peer)
+		check(c2.surface.safe_zone.radius == 144.0 and c2.surface.altar.tier == 1 and SessionHost.altar_picture(c2.surface) == raised_picture(),
+			"peer %d: the raised altar and the 9-tile light" % c2.peer)
 		check_eq(cs._light_width(), host_light, "peer %d: the light's texture = the host's" % c2.peer)
 		check_eq(c2.surface.data.content_hash(), data.content_hash(), "peer %d: the surface = the host's (the tier in its hash)" % c2.peer)
 		check(SafeZone.for_world(c2.surface.data).is_in_safe_zone(ring), "peer %d: the ring in its light too" % c2.peer)
@@ -1065,8 +1070,8 @@ func _check_boss_late_join() -> void:
 	_tick(r, 3)
 	var after: Client = _join(r, 105, CLERIC)
 	check(after.s.client.progress.altar_tier == 1 and after.s.client.progress.boss_defeated, "a joiner after both: tier 1 and the flag on its welcome")
-	check(after.surface.safe_zone.radius == 144.0 and after.surface.altar.sprite.texture == Altar.LIT_UP1 and after.s.client._light_width() == 290,
-		"candA and the 9-tile light from its snapshot")
+	check(after.surface.safe_zone.radius == 144.0 and SessionHost.altar_picture(after.surface) == raised_picture() and after.s.client._light_width() == 290,
+		"the raised altar and the 9-tile light from its snapshot")
 	check_eq(after.surface.data.content_hash(), r.surface.data.content_hash(), "its surface = the host's")
 	_down(r, after, r.dungeon.arrival_point())
 	var mf2: BossFight = _mirror(r, after)

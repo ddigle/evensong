@@ -155,7 +155,6 @@ func _check_tables() -> void:
 			"%s lands inside its action" % id)
 		check(Skills.cooldown_ticks(id) >= 0, "%s's cooldown" % id)
 		check(not ItemDB.has(id), "%s is no item id (action_item holds it)" % id)
-		check(SkillIcons.MAPS.has(id), "%s has an icon" % id)
 	check_eq(Skills.cooldown_ticks(Skills.POTION_THROW), 0, "the throw keeps M6's rate (no cooldown)")
 	check_eq(Skills.impact_tick(Skills.POTION_THROW), Potions.impact_tick(RigData.Anim.THROW), "the throw lands on M6's release frame")
 	check(Skills.is_skill(Skills.TAUNT) and not Skills.is_skill(Skills.POTION_THROW) and not Skills.is_skill(&"sword"),
@@ -163,18 +162,6 @@ func _check_tables() -> void:
 	check_eq(Player.impact_tick_of(Skills.HEAL, RigData.Anim.MAGIC), 3 * Config.ACTION_FRAME_TICKS, "a skill's impact tick")
 	check_eq(Player.impact_tick_of(&"potion_healing", RigData.Anim.THROW), Potions.impact_tick(RigData.Anim.THROW),
 		"a potion's impact tick unchanged")
-	var maps: Array[Array] = [SkillIcons.LATER_MAP, SkillIcons.LOCK_MAP]
-	for id2: StringName in SkillIcons.MAPS:
-		maps.append(SkillIcons.MAPS[id2])
-	for m: Array in maps:
-		var ok: bool = m.size() == SkillIcons.SIZE
-		for row2: Variant in m:
-			var line: String = row2
-			ok = ok and line.length() == SkillIcons.SIZE
-		check(ok, "an icon map is 12 x 12")
-	check(SkillIcons.texture_for(Skills.TAUNT).get_size() == Vector2(12, 12), "an icon texture is 12 x 12")
-	check(SkillIcons.map_for(&"guardian_oath") != SkillIcons.LATER_MAP and SkillIcons.map_for(&"no_such_skill") == SkillIcons.LATER_MAP,
-		"M9b: every built skill has its own icon; a skill without a map: the dim diamond")
 	check_eq(SkillIcons.R_GLYPH.size(), 5, "the R glyph has 5 rows")
 	var keys: Dictionary[String, int] = {"skill_1": KEY_1, "skill_2": KEY_2, "skill_3": KEY_3, "skill_signature": KEY_R}
 	for action: String in keys:
@@ -1211,12 +1198,12 @@ func _check_views() -> void:
 	view.sync(players)
 	check_eq(view.bursts.size(), 3, "a node per burst")
 	check(view.heretics.has(h.id) and view.heretics[h.id].marks.shown.has(EffectMarks.Kind.TAUNT), "the taunt mark over the heretic")
-	# A ring's dots lie on its ring.
-	for kind: int in [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM]:
+	# A code ring's dots lie on its ring (a burst with no strip: a snare's catch, SessionHost's one tile wide).
+	for radius: float in [float(Config.TILE), 64.0]:
 		for frame: int in CombatView.BURST_FRAMES:
-			var img: Image = CombatView.burst_image(kind, frame, 64.0)
-			var half: int = CombatView.burst_half(64.0)
-			var ring: float = 64.0 * (frame + 1) / CombatView.BURST_FRAMES
+			var img: Image = CombatView.burst_image(Arena.BurstKind.CAPTURE, frame, radius)
+			var half: int = CombatView.burst_half(radius)
+			var ring: float = radius * (frame + 1) / CombatView.BURST_FRAMES
 			var off_ring: int = 0
 			var opaque: int = 0
 			for y: int in img.get_height():
@@ -1226,14 +1213,7 @@ func _check_views() -> void:
 						var dist: float = Vector2(x - half, y - half).length()
 						if dist < ring - 2.5 or dist > ring + 2.5:
 							off_ring += 1
-			check(opaque >= CombatView.BURST_MIN_DOTS * 3 and off_ring == 0, "burst %d frame %d: dots on the ring (%d px, %d off)" % [kind, frame, opaque, off_ring])
-	var heal_img: Image = CombatView.burst_image(Arena.BurstKind.HEAL, 0, Config.SKILL_HEAL_SHOW_RADIUS_PX)
-	var heal_px: int = 0
-	for y2: int in heal_img.get_height():
-		for x2: int in heal_img.get_width():
-			if heal_img.get_pixel(x2, y2).a8 > 0:
-				heal_px += 1
-	check_eq(heal_px, 4 * 5, "the heal: four plus signs")
+			check(opaque >= CombatView.BURST_MIN_DOTS * 3 and off_ring == 0, "ring %d frame %d: dots on the ring (%d px, %d off)" % [roundi(radius), frame, opaque, off_ring])
 	# The heal follows the ally; the bursts end after their ticks.
 	ally.teleport(Vector2(260, 210))
 	step_all(players, a, 1)
@@ -1250,7 +1230,7 @@ func _check_views() -> void:
 	var s: Arena.Shot = a.skill_shot(pal, Skills.PIERCING_ARROW, 0, 16, 240.0, 260.0, true)
 	view.sync(players)
 	var sp: Sprite2D = view.shots[s.id].get_node(^"Sprite") as Sprite2D
-	check(sp.texture == CombatView.pierce_texture() and sp.texture != CombatView.arrow_texture(), "the piercing arrow's own picture")
+	check((sp.texture as AtlasTexture).atlas == ShotArt.sheet("pierce") and ShotArt.sheet("pierce") != ShotArt.sheet("arrow"), "the piercing arrow's own picture")
 	view.clear()
 	# The ally ring.
 	var mark: AllyMark = AllyMark.new()

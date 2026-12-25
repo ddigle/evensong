@@ -1,9 +1,8 @@
 class_name LeaderArt
 extends RefCounted
-## The heretic leader (boss 1) in the new set (ArtStyle.fable; view only: the rules, their timing and the wire are BossFight's whatever is drawn).
-## Made by assets/concept/03-pixel/fable-leader/src/build.py and copied byte for byte to res://art/fable/leader/. With the old set none of this is
-## used: BossView and BossFightView draw what they always did.
-##   the body   leader_f01_<BossSim.ANIM_NAMES>.png and its _emissive mask: the old sheets' cells, columns and blow columns (BossView.cell,
+## The heretic leader (boss 1): his pictures (view only: the rules, their timing and the wire are BossFight's). BossView and BossFightView draw them.
+## Made by assets/concept/03-pixel/fable-leader/src/build.py and copied byte for byte to res://art/fable/leader/.
+##   the body   leader_f01_<BossSim.ANIM_NAMES>.png and its _emissive mask: their cells, columns and blow columns (BossView.cell,
 ##              BossSim.HIT_COLUMN_*). In the mask the brazier's fire is full strength, the eyes, the burnt mitre and the fire in his hand weaker:
 ##              the light sits on the brazier (LIGHT_STRENGTH), no higher than LIGHT_UP_PX. A stun holds STUN_FRAME of the hurt sheet
 ##   the pillar pillar_f01.png, its four looks side by side on PillarArt's cell and foot point (the broken one has its own rubble), and
@@ -48,7 +47,7 @@ const ROCK_HEIGHT_PX: float = 84.0
 const DUST_FILL: Color = Color(BossFightView.DUST, 0.28)
 const ROCK_SHADOW: Color = Color(BossFightView.ASH, 0.55)
 
-## The HUD boss bar's icon (Hud, in BossView.MITRE_MAP's place and size): his burnt mitre over the bone face.
+## The HUD boss bar's icon (Hud): his burnt mitre over the bone face.
 const MITRE_MAP: Array = [
 	"...kk...",
 	"..k66k..",
@@ -84,9 +83,9 @@ const DEAD_LIGHT_ENERGY: float = Config.SAINT_DEAD_LIGHT_ENERGY * 0.5
 static var _pillars: Dictionary[String, AtlasTexture] = {}
 
 
-## The new set's leader is drawn.
+## Always: these are the only pictures of him. Kept for ui/hud.gd, which still asks.
 static func on() -> bool:
-	return ArtStyle.fable
+	return true
 
 
 ## Sheet `a` (BossSim.Anim, walk to cast) and its fire mask.
@@ -98,13 +97,13 @@ static func emissive(a: int) -> Texture2D:
 	return HereticArt.texture(DIR + "leader_f01_%s_emissive.png" % BossSim.ANIM_NAMES[a])
 
 
-## The pillar's picture of state `look`, and its cracks' lit edges (null with the old set: PillarArt's).
+## The pillar's picture of state `look`, and its cracks' lit edges.
 static func pillar(look: int) -> Texture2D:
-	return _pillar_part("pillar_f01.png", look) if on() else null
+	return _pillar_part("pillar_f01.png", look)
 
 
 static func pillar_glint(look: int) -> Texture2D:
-	return _pillar_part("pillar_f01_glint.png", look) if on() else null
+	return _pillar_part("pillar_f01_glint.png", look)
 
 
 static func _pillar_part(file: String, look: int) -> Texture2D:

@@ -1,21 +1,13 @@
 class_name SaintView
 extends BossView
-## 2-3 (● gameplay-design §9 R77): the corrupted saint's picture and, for BossFightView, its attacks on the ground. Its own sheets and effects come from
-## SaintArt (the new set, as far as the files are there); without them PLACEHOLDERS: the leader's sheets tinted like old linen (TINT; the scatter
-## and the cross on its cast sheet, the slam on its attack sheet) and effects drawn in code. Always drawn in code, whatever the set: the warnings
-## (the scatter's circles, the cross's four lines, the slam's circle filling up), measured from the rules' own numbers, and the ward: while its feet
-## are on a corruption pool (a blow then does half) ash motes turn round its hem; a halved blow shuts a grey ring round it and its number is grey
-## (Feel.Tone.WARDED), so a player sees why the damage is low.
+## 2-3 (● gameplay-design §9 R77): the corrupted saint's picture and, for BossFightView, its attacks on the ground. Its sheets and effects are
+## SaintArt's. Drawn in code: the warnings (the scatter's circles, the cross's four lines, the slam's circle filling up), measured from the
+## rules' own numbers, and the ward: while its feet are on a corruption pool (a blow then does half) ash motes turn round its hem; a halved
+## blow shuts a grey ring round it and its number is grey (Feel.Tone.WARDED), so a player sees why the damage is low.
 
-## PLACEHOLDER: the leader's sheets as the saint (a torn white vestment).
-const TINT: Color = Color(1.0, 0.93, 0.80)
-const SHEET_OF: Dictionary[int, int] = {
-	BossSim.Anim.SCATTER: BossSim.Anim.CAST, BossSim.Anim.CROSS: BossSim.Anim.CAST, BossSim.Anim.SLAM: BossSim.Anim.ATTACK,
-}
-## IMPL: the ward's grey (the HUD bar's fill too) and the light of the cross (old gold and ivory, brief §4 faith row).
+## IMPL: the ward's grey (the HUD bar's fill too) and the dots of the cross's warning (old gold, brief §4 faith row).
 const WARD: Color = Color8(0x8f, 0x84, 0x76)
 const LIGHT: Color = Color8(0xf4, 0xc9, 0x5d)
-const LIGHT_CORE: Color = Color8(0xef, 0xe3, 0xc6)
 ## IMPL: its halo's light (px over the feet; Config.SAINT_LIGHT_*), where the fallen halo lies, the ward's motes and ring.
 const HALO_UP: float = 36.0
 const FALLEN_HALO_UP: float = 5.0
@@ -51,7 +43,7 @@ const HALO_COLOURS: Dictionary[String, Color] = {
 }
 
 var ward: Node2D
-## The light of its fallen halo (dead, with its own pictures: the leader's have none).
+## The light of its fallen halo (dead).
 var ember: PointLight2D
 ## Its feet are on a pool now (BossFightView.sync); the ticks the last halved blow still shows.
 var warded: bool = false
@@ -85,10 +77,10 @@ func _make_light() -> PointLight2D:
 func show_sim(b: BossSim) -> void:
 	super(b)
 	ward_ticks = b.ward_ticks
-	ember.enabled = not b.alive() and SaintArt.has_body()
+	ember.enabled = not b.alive()
 	if b.alive():
 		light.energy = Config.SAINT_LIGHT_ENERGY
-	elif ember.enabled:  # its light goes out over the death frames as the fallen halo's comes up, and that one stays
+	else:  # its light goes out over the death frames as the fallen halo's comes up, and that one stays
 		var left: float = 1.0 - float(b.state_ticks) / (Config.HERETIC_DEATH_FRAME_TICKS * BossSim.FRAME_COUNTS[BossSim.Anim.DEATH])
 		light.energy = Config.SAINT_LIGHT_ENERGY * maxf(left, 0.0)
 		ember.energy = Config.SAINT_DEAD_LIGHT_ENERGY * (1.0 - maxf(left, 0.0))
@@ -98,12 +90,7 @@ func show_sim(b: BossSim) -> void:
 	ward.queue_redraw()
 
 
-func _show_picture(b: BossSim, row: int, mirror: float) -> void:
-	if not SaintArt.has_body():
-		super(b, row, mirror)
-		body.self_modulate = TINT
-		return
-	body.self_modulate = Color.WHITE
+func _show_picture(b: BossSim, row: int, _mirror: float) -> void:
 	var pose: Array = SaintArt.pose(b)
 	var name_now: String = pose[0]
 	frame = pose[1]
@@ -116,10 +103,6 @@ func _show_picture(b: BossSim, row: int, mirror: float) -> void:
 	body.position = -Vector2(SaintArt.FEET)
 	glow.position = body.position
 	light.position = Vector2(0.0, -HALO_UP)
-
-
-func _sheet_of(a: int) -> int:
-	return SHEET_OF.get(a, a)
 
 
 ## The motes round its hem while its feet are on a pool, and the ring a halved blow shuts round it.
@@ -167,13 +150,7 @@ static func draw_above(ci: CanvasItem, fight: BossFight) -> void:
 			continue
 		var share: float = float(c.left()) / DROP_TICKS
 		var at: Vector2 = (c.pos - Vector2(0.0, DROP_HEIGHT_PX * share * share)).round()
-		var tex: Texture2D = SaintArt.strip(SaintArt.DROP)
-		if tex != null:
-			_frame(ci, SaintArt.DROP, tex, SaintArt.fx_frame(SaintArt.DROP, c.age) % SaintArt.fx_frames(SaintArt.DROP), at)
-			continue
-		ci.draw_rect(Rect2(at - Vector2(3, 5), Vector2(7, 9)), BossFightView.ASH)
-		ci.draw_rect(Rect2(at - Vector2(2, 4), Vector2(5, 7)), BossFightView.CLOTTED)
-		ci.draw_rect(Rect2(at - Vector2(1, 1), Vector2(3, 3)), BossFightView.SCARLET)
+		_frame(ci, SaintArt.DROP, SaintArt.strip(SaintArt.DROP), SaintArt.fx_frame(SaintArt.DROP, c.age) % SaintArt.fx_frames(SaintArt.DROP), at)
 
 
 ## A beam's warning: its two edges and its middle line, the middle's dots running out, and its strip filling up from the body (full: it strikes).
@@ -199,45 +176,32 @@ static func _light(ci: CanvasItem, m: BossFight.Beam) -> void:
 	var slant: bool = absf(m.dir.x) > 0.1 and absf(m.dir.y) > 0.1
 	var fx: String = SaintArt.BEAM_DIAG if slant else SaintArt.BEAM
 	var tex: Texture2D = SaintArt.strip(fx)
-	ci.draw_set_transform(m.from.round(), m.dir.angle())
-	if tex != null:
-		var n: int = SaintArt.fx_frames(fx)
-		var src: Rect2 = SaintArt.fx_rect(fx, mini(int(share * n), n - 1))
-		var anchor: Vector2 = Vector2(SaintArt.fx_anchor(fx))
-		if slant:  # drawn south-east, flipped for the other three; cut square across its line like the straight one
-			ci.draw_set_transform(m.from.round(), 0.0, Vector2(signf(m.dir.x), signf(m.dir.y)))
-			var along: Vector2 = Vector2.ONE.normalized()
-			var side: Vector2 = along.orthogonal() * m.half_width
-			var quad: PackedVector2Array = [side, along * m.length + side, along * m.length - side, -side]
-			var uvs: PackedVector2Array = []
-			for q: Vector2 in quad:
-				uvs.append((src.position + anchor + q) / tex.get_size())
-			ci.draw_colored_polygon(quad, Color.WHITE, uvs, tex)
-		else:
-			src.size.x = minf(roundf(m.length), src.size.x)
-			ci.draw_texture_rect_region(tex, Rect2(-anchor, src.size), src)
+	var n: int = SaintArt.fx_frames(fx)
+	var src: Rect2 = SaintArt.fx_rect(fx, mini(int(share * n), n - 1))
+	var anchor: Vector2 = Vector2(SaintArt.fx_anchor(fx))
+	if slant:  # drawn south-east, flipped for the other three; cut square across its line like the straight one
+		ci.draw_set_transform(m.from.round(), 0.0, Vector2(signf(m.dir.x), signf(m.dir.y)))
+		var along: Vector2 = Vector2.ONE.normalized()
+		var side: Vector2 = along.orthogonal() * m.half_width
+		var quad: PackedVector2Array = [side, along * m.length + side, along * m.length - side, -side]
+		var uvs: PackedVector2Array = []
+		for q: Vector2 in quad:
+			uvs.append((src.position + anchor + q) / tex.get_size())
+		ci.draw_colored_polygon(quad, Color.WHITE, uvs, tex)
 	else:
-		var half: float = m.half_width
-		ci.draw_rect(Rect2(0.0, -half, m.length, half * 2.0), Color(LIGHT, 0.55 * (1.0 - share)))
-		ci.draw_rect(Rect2(0.0, -half * 0.45 * (1.0 - share), m.length, half * 0.9 * (1.0 - share)), Color(LIGHT_CORE, 1.0 - share * 0.6))
+		ci.draw_set_transform(m.from.round(), m.dir.angle())
+		src.size.x = minf(roundf(m.length), src.size.x)
+		ci.draw_texture_rect_region(tex, Rect2(-anchor, src.size), src)
 	ci.draw_set_transform(Vector2.ZERO)
 
 
-## What a blow leaves for a moment: its strip once, or rings going out (a root's rising stands among the figures: rise_sprite).
+## What a blow leaves for a moment: its strip once (a root's rising stands among the figures: rise_sprite).
 static func _flash(ci: CanvasItem, f: BossFight.Flash) -> void:
-	var fx: String = {&"land": SaintArt.LAND, &"slam": SaintArt.SLAM, &"rise": SaintArt.RISE}[f.what]
-	var tex: Texture2D = SaintArt.strip(fx)
-	if tex != null:
-		if SaintArt.fx_frame(fx, f.age) < SaintArt.fx_frames(fx) and f.what != &"rise":
-			_frame(ci, fx, tex, SaintArt.fx_frame(fx, f.age), f.pos)
+	if f.what == &"rise":
 		return
-	var ticks: int = 16
-	if f.age >= ticks:
-		return
-	var share: float = float(f.age) / ticks
-	var colour: Color = BossFightView.DUST if f.what == &"slam" else BossFightView.CLOTTED
-	BossFightView._ring(ci, f.pos, f.radius * (0.4 + 0.6 * share), Color(colour, 1.0 - share), 1.5)
-	BossFightView._ring(ci, f.pos, f.radius * (0.2 + 0.7 * share), Color(BossFightView.SCARLET, 1.0 - share), 2.5)
+	var fx: String = SaintArt.LAND if f.what == &"land" else SaintArt.SLAM
+	if SaintArt.fx_frame(fx, f.age) < SaintArt.fx_frames(fx):
+		_frame(ci, fx, SaintArt.strip(fx), SaintArt.fx_frame(fx, f.age), f.pos)
 
 
 static func _frame(ci: CanvasItem, fx: String, tex: Texture2D, f: int, at: Vector2) -> void:
@@ -245,17 +209,16 @@ static func _frame(ci: CanvasItem, fx: String, tex: Texture2D, f: int, at: Vecto
 	ci.draw_texture_rect_region(tex, Rect2(at.round() - Vector2(SaintArt.fx_anchor(fx)), src.size), src)
 
 
-## The roots bursting out of a pool round the one that grows there: a y-sorted figure just in front of it, or null (no picture, or over).
+## The roots bursting out of a pool round the one that grows there: a y-sorted figure just in front of it, or null (over).
 static func rise_sprite(f: BossFight.Flash) -> Node2D:
-	var tex: Texture2D = SaintArt.strip(SaintArt.RISE)
-	if f.what != &"rise" or tex == null or SaintArt.fx_frame(SaintArt.RISE, f.age) >= SaintArt.fx_frames(SaintArt.RISE):
+	if f.what != &"rise" or SaintArt.fx_frame(SaintArt.RISE, f.age) >= SaintArt.fx_frames(SaintArt.RISE):
 		return null
 	var n: Node2D = Node2D.new()
 	n.name = StringName("RootRise_%d" % f.id)
 	n.position = f.pos.round() + Vector2.DOWN
 	var s: Sprite2D = Sprite2D.new()
 	s.name = &"Sprite"
-	s.texture = tex
+	s.texture = SaintArt.strip(SaintArt.RISE)
 	s.centered = false
 	s.region_enabled = true
 	s.material = FixtureView.unshaded_material()  # it reads in the dark, like the other effects
@@ -266,7 +229,7 @@ static func rise_sprite(f: BossFight.Flash) -> Node2D:
 
 ## The one growing out of the pool at `at` is still below: the roots round it (rise_sprite) are not up yet (RISE's frames before ROOT_UP_FRAME).
 static func below(fight: BossFight, at: Vector2) -> bool:
-	if fight == null or SaintArt.strip(SaintArt.RISE) == null:
+	if fight == null:
 		return false
 	for f: BossFight.Flash in fight.flashes:
 		if f.what == &"rise" and f.pos == at and SaintArt.fx_frame(SaintArt.RISE, f.age) < ROOT_UP_FRAME:

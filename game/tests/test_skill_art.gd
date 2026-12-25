@@ -1,7 +1,7 @@
 extends "res://tests/base_test.gd"
-## 2-3 R73 (view only): the skill piece's new-set pictures and words. With ArtStyle.fable the HUD's skill row draws 16x16 icons (byte
+## 2-3 R73 (view only): the skill piece's pictures and words. The HUD's skill row draws 16x16 icons (byte
 ## copies of assets/concept/05-ui/fable-skills) and CombatView draws the skills as SkillVfx strips (byte copies of
-## assets/concept/03-pixel/fable-skill-vfx, R75 fable-corrupted/vfx; a kind with no strip keeps its rings); with it off the old set is back. Every skill has a
+## assets/concept/03-pixel/fable-skill-vfx, R75 fable-corrupted/vfx; a burst with no strip is a code ring). Every skill has a
 ## Korean name, every refusal a Korean reason, and the HUD shows them as a line over the skill row.
 
 const K := preload("res://tests/test_kinds.gd")
@@ -9,11 +9,9 @@ const C := preload("res://tests/test_combat.gd")
 
 
 func run() -> Array[String]:
-	var was: bool = ArtStyle.fable
 	_check_icons()
 	_check_vfx_files()
 	_check_view()
-	ArtStyle.fable = was
 	_check_names()
 	_check_hud_line()
 	return failures
@@ -26,29 +24,18 @@ func _assets(sub: String) -> String:
 func _check_icons() -> void:
 	var ids: Array[StringName] = Skills.ALL.duplicate()
 	ids.append(SkillIcons.LOCK_ID)
-	ArtStyle.fable = false
-	var old: Dictionary[StringName, Texture2D] = {}
-	for id: StringName in Skills.ALL:
-		old[id] = SkillIcons.texture_for(id)
-	var old_lock: Texture2D = SkillIcons.lock_texture()
-	ArtStyle.fable = true
+	var seen: Dictionary[String, StringName] = {}
 	for id: StringName in ids:
-		var path: String = SkillIcons.fable_path(id)
-		if not check(ResourceLoader.exists(path), "fable icon of %s exists" % id):
+		var path: String = "res://art/fable/skills/%s_f01.png" % id
+		if not check(ResourceLoader.exists(path), "the icon of %s exists" % id):
 			continue
 		var src: String = _assets("05-ui/fable-skills").path_join(path.get_file())
 		check(FileAccess.file_exists(src) and FileAccess.get_md5(path) == FileAccess.get_md5(src),
-			"fable icon of %s is a byte copy of fable-skills/%s" % [id, path.get_file()])
+			"the icon of %s is a byte copy of fable-skills/%s" % [id, path.get_file()])
+		check(not seen.has(FileAccess.get_md5(path)), "the icon of %s differs from the others" % id)
+		seen[FileAccess.get_md5(path)] = id
 		var tex: Texture2D = SkillIcons.lock_texture() if id == SkillIcons.LOCK_ID else SkillIcons.texture_for(id)
-		check(tex != null and tex.resource_path == path and Vector2i(tex.get_size()) == Vector2i(16, 16), "fable: %s draws its 16x16 icon" % id)
-		var before: Texture2D = old_lock if id == SkillIcons.LOCK_ID else old[id]
-		check(tex != before, "fable: %s is not its old icon" % id)
-	ArtStyle.fable = false
-	var back: int = 0
-	for id: StringName in Skills.ALL:
-		if SkillIcons.texture_for(id) == old[id]:
-			back += 1
-	check(back == Skills.ALL.size() and SkillIcons.lock_texture() == old_lock, "old set: every old icon is back")
+		check(tex != null and tex.resource_path == path and Vector2i(tex.get_size()) == Vector2i(16, 16), "%s draws its 16x16 icon" % id)
 
 
 func _check_vfx_files() -> void:
@@ -68,7 +55,7 @@ func _check_vfx_files() -> void:
 			"vfx %s is a byte copy of %s/%s" % [sheet, folder, path.get_file()])
 	for kind: int in Arena.BurstKind.values():
 		var has: bool = SkillVfx.burst_sheet(kind, 10.0) != &""
-		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch keeps its ring)" % kind)
+		check(has == (kind != Arena.BurstKind.CAPTURE), "burst kind %d: a strip (the snare's catch has none: its ring)" % kind)
 	check(SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "radius_px")) == &"taunt"
 		and SkillVfx.burst_sheet(Arena.BurstKind.TAUNT, Skills.num_f(Skills.TAUNT, "pull_radius_px")) == &"taunt_wide",
 		"the taunt's strip matches its reach (with and without the kinds)")
@@ -88,10 +75,9 @@ func _check_vfx_files() -> void:
 	check(SkillVfx.loop_frame(&"mist", SkillVfx.LOOP_FRAME_TICKS * 9) == 1, "a loop wraps")
 
 
-## CombatView with the new set: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
-## events lifted onto the figure), the snare's catch keeps its ring, a stunned heretic shows the looping stars.
+## CombatView: each burst, strike warning and zone is its strip (an arc turned to its aim, the heal and the new
+## events lifted onto the figure), the snare's catch is its ring, a stunned heretic shows the looping stars.
 func _check_view() -> void:
-	ArtStyle.fable = true
 	var d: WorldData = C.open_world(Vector2i(40, 30))
 	var a: Arena = K.kind_arena(d)
 	var holder: Node2D = Node2D.new()
@@ -158,17 +144,6 @@ func _check_view() -> void:
 	check_eq(ring.frame, SkillVfx.frames(&"rain_warn") - 1, "the warning is full just before it lands")
 	check_eq(zone.frame, 1, "the zone loops on")
 	view.clear()
-	ArtStyle.fable = false
-	var view2: CombatView = CombatView.new()
-	add_node(view2)
-	var ents2: Node2D = Node2D.new()
-	add_node(ents2)
-	view2.setup(a, ents2)
-	view2.sync(none)
-	var old_slam: Sprite2D = view2.bursts[made[Arena.BurstKind.SLAM].id].get_node(^"Sprite") as Sprite2D
-	check(old_slam.texture is ImageTexture and not old_slam.centered and not view2.heretics[h.id].stun_stars.visible and view2.burst_grounds.is_empty(),
-		"old set: the code rings, no stars, no split ground")
-	view2.clear()
 
 
 func _check_names() -> void:

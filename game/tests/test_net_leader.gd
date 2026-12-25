@@ -8,7 +8,7 @@ extends "res://tests/test_net_session.gd"
 ##           started is drawn on c1 from the host's tick, the debris lands there on the host's tick, both get one relic, the world's flag on
 ##           both. A late c2 (cleric) joins then and walks into the room: the boss lies dead and the pillars are as the host's.
 ##   altar   host (cleric) places a relic bench by the altar; c1 (paladin, a relic) crafts the altar upgrade at it (the crafting panel: a
-##           CRAFT); c2 (archer) watches. Every machine draws candA and the 9-tile light from the host's tier; a late c3 (miner) has them
+##           CRAFT); c2 (archer) watches. Every machine draws the raised altar and the 9-tile light from the host's tier; a late c3 (miner) has them
 ##           on its welcome.
 ## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=leader,altar).
 
@@ -199,7 +199,8 @@ func _session_altar() -> void:
 		check_eq(str(b.get("progress", "")), "altar_tier=1 boss_defeated=false", "altar/%s: tier 1" % inst.name)
 		check_eq(_num(b, "radius_px"), 144.0, "altar/%s: the 9-tile safe radius" % inst.name)
 		check_eq(_num(b, "light_px"), _num(hb, "light_px"), "altar/%s: the host's light (%s texels)" % [inst.name, hb.get("light_px")])
-		check_eq(str(b.get("altar_picture", "")), "candA", "altar/%s: candA drawn" % inst.name)
+		check_eq(str(b.get("altar_picture", "")), str(Village.layout(Village.Kind.OAK).altars["1"]["base"]),
+			"altar/%s: the raised altar drawn" % inst.name)
 		check(_flag(b, "ring_lit"), "altar/%s: the ring tier 1 adds is in its light (the host's field and spawn rule)" % inst.name)
 	check_eq(_num(hb, "light_px"), 290.0, "altar: 290 texels")
 	for c: Instance in [c1, c2]:
