@@ -712,6 +712,16 @@ func _check_to_title() -> void:
 	# Playtest 12-11 (p2-menus-1a): down in a world a file keeps, the menu says that leaving now is a death.
 	check(main.pause_menu._note.visible and main.pause_menu._note.text.replace("\n", " ").begins_with("지금 나가면 죽은 것으로"),
 		"down: the menu says leaving now is a death (%s)" % main.pause_menu._note.text.replace("\n", " "))
+	# In a session the game goes on behind the menu: helped up, then down again.
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.player.vitals.life = Vitals.Life.ALIVE
+	main.pause_menu._process(0.0)
+	check(not main.pause_menu._note.visible, "helped up while it is open: no such word")
+	main.player.vitals.life = Vitals.Life.DOWN
+	main.pause_menu._process(0.0)
+	check(main.pause_menu._note.visible, "down while it is open: said")
+	main.net.role = role
 	main.pause_menu._to_title.pressed.emit()
 	await await_frames(3)
 	var title: TitleMenu = tree.current_scene as TitleMenu

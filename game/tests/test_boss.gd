@@ -1445,6 +1445,7 @@ func _check_pillar_ground() -> void:
 	check_eq(Building.refusal(d, by, &"stone_wall", tile, 3), WorldItems.WHY_NOT_OPEN, "no wall on its rubble: the pillar stands again when the fight starts over")
 	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile), WorldItems.WHY_NOT_OPEN, "nor a workbench")
 	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_TORCH, tile), "", "a torch, which stands in nobody's way, goes down (test_pillars)")
+	check(WorldItems.bag_cell(d, Arena.spawn_feet(tile)) != tile, "a death bag falls beside it, not where the pillar stands again")
 	a.boss.hit(a.boss.sim.hp_max, 1, true)
 	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
 

@@ -273,6 +273,12 @@ func _check_ghost() -> void:
 	r.host.on_sign(50, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(50, hello)
 	check(member_of_peer(r, 50) != null, "setup: mina is in, and stands still")
+	var her: Player = member_of_peer(r, 50).player
+	check(r.host.bodies_on(Config.MAP_SURFACE).has(her.sim_position) and r.host.clients_feet_on(Config.MAP_SURFACE).has(her.sim_position), "she is in the way of what is built")
+	her.vitals.life = Vitals.Life.DEAD
+	check(not r.host.bodies_on(Config.MAP_SURFACE).has(her.sim_position) and r.host.clients_feet_on(Config.MAP_SURFACE).is_empty()
+		and r.host.others_on(Config.MAP_SURFACE, null).size() == r.host.bodies_on(Config.MAP_SURFACE).size(), "dead, waiting for the altar unseen, in nobody's")
+	her.vitals.life = Vitals.Life.ALIVE
 	r.host.on_sign(52, NetProtocol.encode_sign("yuri"))
 	r.host.on_hello(52, hello)
 	net.from[54] = "10.0.0.9"

@@ -191,6 +191,11 @@ func _check_prompt(main: Main, south: Vector2i) -> void:
 	var p: Player = place(main, "cleric", south, 100)
 	p.aim_sector = Aim.Sector.SOUTH
 	check_eq(main.prompt_for(p)[1], "묵상", "a cleric alone: F meditates, and the prompt says so")
+	p.skills.zeal_pct = 5
+	p.skills.zeal_ticks = 600
+	check(not main.prompt_for(p).has("묵상"), "zeal still lasts, F would be refused: not offered")
+	p.skills.zeal_pct = 0
+	p.skills.zeal_ticks = 0
 	main.add_ally("paladin", false)
 	check_eq(main.prompt_for(p)[1], "기도 시작", "a companion in the circle: F starts a prayer")
 	p = place(main, "paladin", south, 0)

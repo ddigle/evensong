@@ -26,6 +26,7 @@ var _title: Label
 var _to_title: Button
 var _resume: Button
 var _note: Label
+var _dies: bool = false  # _note says that leaving now is a death
 ## Playtest together-7: who is in the room (a session only).
 var _room: Label
 var _addresses: AddressBox
@@ -169,9 +170,8 @@ func open() -> void:
 	_addresses.visible = main.net.is_host()
 	if main.net.is_host():
 		_addresses.fill(RoomAddress.local_rows(), main.net.options.port)
-	if _leaving_dies():
-		_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
-		_note.visible = true
+	_dies = false
+	_warn()
 	refresh_room()
 	if not main._in_session():
 		get_tree().paused = true
@@ -179,6 +179,21 @@ func open() -> void:
 		main.player.ui_locked = true
 		_locked_here = true
 	_resume.grab_focus()
+
+
+## The open menu of a session: the game goes on behind it, and the player may go down or be helped up meanwhile.
+func _process(_delta: float) -> void:
+	if visible and _menu.visible and main._in_session():
+		_warn()
+
+
+func _warn() -> void:
+	var dies: bool = _leaving_dies()
+	if dies == _dies:
+		return
+	_dies = dies
+	_note.text = MenuTheme.wrap("지금 나가면 죽은 것으로 치고 재료·소모품의 절반을 쓰러진 자리 가방에 떨어뜨립니다.", NOTE_WIDTH)
+	_note.visible = dies
 
 
 ## Playtest 12-11 (p2-menus-1a): whether leaving now (저장하고 끝내기, 첫 화면으로, 방 나가기) is a death: the player is down and

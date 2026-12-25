@@ -1151,8 +1151,7 @@ func pick_up() -> bool:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
-			if hud != null:
-				hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
+			say_refused(WorldItems.WHY_SEALED, "travel")  # 2-3 (● R75); as in a session (a note a press pushed the others out)
 			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
 				WorldProgress.tier_of(data)])
 			return true
@@ -1311,11 +1310,11 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if Prayer.in_circle(d, p.sim_position):
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
-		if tap == "start":
+		if tap == "start" and not Prayer.zeal_blocks(p):
 			return PackedStringArray([f, "기도 시작"])
-		if tap == "meditate":
+		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
-		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
+		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
@@ -3051,7 +3050,7 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 func _other_bodies() -> Array[Vector2]:
 	var bodies: Array[Vector2] = []
 	for p: Player in players_on(current_map):
-		if p != player:
+		if p != player and not p.vitals.dead():
 			bodies.append(p.sim_position)
 	if _in_session():
 		bodies.append_array(net.bots.foe_positions())  # M7c: the heretics as this machine has them (the build ghost)
@@ -3072,7 +3071,7 @@ func _other_bodies() -> Array[Vector2]:
 func _other_players() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for p: Player in players_on(current_map):
-		if p != player:
+		if p != player and not p.vitals.dead():
 			out.append(p.sim_position)
 	return out
 
@@ -4752,7 +4751,8 @@ func _note_lifted() -> void:
 func bodies_on(map_id: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map_id):
-		out.append(q.sim_position)
+		if not q.vitals.dead():
+			out.append(q.sim_position)
 	return out
 
 

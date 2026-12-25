@@ -2601,7 +2601,7 @@ func _set_altar_down(m: NetMember, leaving: bool = false) -> bool:
 	var p: Player = m.player
 	var bodies: Array[Vector2] = []
 	for q: Player in players_on(m.map_id):
-		if not (leaving and q == p):
+		if not (leaving and q == p) and not q.vitals.dead():
 			bodies.append(q.sim_position)
 	bodies.append_array(creature_feet(m.map_id))  # M11 review
 	var rect: Rect2i = AltarMove.set_down_fallback(p.data, p.sim_position, altar_home, bodies, heretic_feet(m.map_id),
@@ -2639,7 +2639,8 @@ func _altar_followers(map: int) -> void:
 func bodies_on(map: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map):
-		out.append(q.sim_position)
+		if not q.vitals.dead():
+			out.append(q.sim_position)
 	return out
 
 
@@ -2649,7 +2650,7 @@ func clients_feet_on(map: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
-		if m.map_id == map and m != s.local:
+		if m.map_id == map and m != s.local and not m.player.vitals.dead():
 			out.append(m.player.sim_position)
 	return out
 
@@ -2698,7 +2699,7 @@ func fields_result() -> Dictionary:
 func others_on(map: int, p: Player) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map):
-		if q != p:
+		if q != p and not q.vitals.dead():
 			out.append(q.sim_position)
 	return out
 
