@@ -1693,6 +1693,7 @@ func reset(why: String) -> void:
 	for h: HereticSim in arena().heretics:
 		if h.alive():
 			h.pos = off_pillars(data, h.pos)
+			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
 	count("resets")
