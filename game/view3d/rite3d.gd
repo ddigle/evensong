@@ -33,6 +33,9 @@ class Patch:
 var ground: Ground3D
 var circles: Array[MeshInstance3D] = []
 var waves: int = 0  # how many began (tests)
+## The tiles just told to wait for a raised altar's ring, and how long (s): what grows there comes up after it (Decor3D.hold).
+var held: Dictionary[Vector2i, float] = {}
+var _put_off: Dictionary[PurifyView.Flash, bool] = {}
 var _view: PurifyView
 var _seen: Dictionary[PurifyView.Flash, bool] = {}
 var _patches: Array[Patch] = []
@@ -60,7 +63,14 @@ func leave() -> void:
 
 func follow() -> void:
 	var now: Dictionary[PurifyView.Flash, bool] = {}
+	held.clear()
+	for f: PurifyView.Flash in _put_off.keys():
+		if f.age >= 0:
+			_put_off.erase(f)
 	for f: PurifyView.Flash in _view.flashes:
+		if f.age < 0 and not _put_off.has(f):
+			_put_off[f] = true
+			held[f.cell] = -f.age / float(Config.NET_TICK_RATE)
 		if not _seen.has(f) and f.age >= 0:
 			_gather(f)
 		now[f] = true

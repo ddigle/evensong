@@ -265,8 +265,15 @@ func _check_rite(view: View3D) -> void:
 	pv.wait_for(func(_cell: Vector2i) -> int: return 20, 0)
 	view.rite.follow()
 	check_eq(view.rite.waves, 2, "none for what waits")
+	var ashes: Array[bool] = []
+	for f: PurifyView.Flash in pv.flashes:
+		ashes.append(f.ash.is_visible_in_tree())
+	check_eq(ashes, [false, false, false, false, false, true] as Array[bool], "whose ash lies there till the ring comes")
+	var secs: float = view.rite.held.get(c + Vector2i(3, 0), 0.0)
+	check(view.rite.held.size() == 1 and absf(secs - 20.0 / Config.NET_TICK_RATE) < 0.001, "and whose plants are told to wait (%s)" % view.rite.held)
 	pv.advance(25)
 	view.rite.follow()
+	check(view.rite.held.is_empty(), "once")
 	check_eq(view.rite.waves, 2, "nor when the ring has come")
 	var wide: Array[Vector2i] = []
 	for x: int in Rite3D.WIDEST * 2 + 1:
@@ -288,6 +295,11 @@ func _check_rite(view: View3D) -> void:
 	check(not Purify.is_corrupted(view.world.data, c), "setup: he stands on clean land")
 	check(d._birth(c, false) > d._clock, "comes up after the cleansing")
 	check_eq(d._birth(c, false), d._born.get(c, 0.0), "once")
+	d.hold({c: 2.0})  # the ring's word after the square was built
+	check(d._birth(c, false) > d._clock + 2.0, "after the altar's ring, if that is what cleanses it")
+	d._clean[c] = false
+	check(d._birth(c, false) > d._clock + 2.0, "and with the word first too")
+	d._held.clear()
 	# one who fades in: whole in the picture, thinned out by the shader
 	check_eq(Cards3D._thin(view.main.player), 1.0, "a whole one is left alone")
 	view.main.player.modulate.a = 0.3

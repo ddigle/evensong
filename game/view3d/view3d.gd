@@ -772,6 +772,7 @@ func _follow(delta: float) -> void:
 		relics.follow()
 		drips.follow(flat)
 	if decor != null:
+		decor.hold(rite.held)
 		decor.follow()
 	cards.hero = p
 	cards.hero_at = hero
