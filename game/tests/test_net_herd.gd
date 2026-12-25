@@ -3,18 +3,19 @@ extends "res://tests/test_net_session.gd"
 ## this file uses; tests/test_net_hunt.gd runs the scripted ones). Seed 1, heretic spawns off.
 ##   wilds  host (cleric, at the altar) + c1 (archer, two snares) + c2 (paladin, a bow): natural creatures. Both walk to the rare zone,
 ##          which every machine has from the snapshot (114, 63). c2's arrows at the zone's rare creatures do nothing (the zone's rule: anyone
-##          may walk in, only the archer hunts or captures there); c1 hurts one with its arrows and snares it (a second try: an arrow already
+##          may walk in, only the archer hunts or captures there): it shoots until one lands (they bolt, so a fixed number of shots now and
+##          then all missed). Then c1, who waited for that, hurts one with its arrows and snares it (a second try: an arrow already
 ##          in the air can kill what is nearly caught, M11b's known issue, the more so on a client that sees the HP a moment late). The
 ##          collection is the same everywhere; the herd lives on the host alone.
-##   herd   traffic: host (paladin) + c1 (archer) + c2 (cleric) among every creature of the caps (13, past their natural places: all near
+##   herd   (run by tests/test_net_crowd.gd) traffic: host (paladin) + c1 (archer) + c2 (cleric) among every creature of the caps (13, past their natural places: all near
 ##          the players), walking through them for 12 seconds, so they keep bolting and moving: the bytes against the README's numbers.
-## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=wilds,herd).
+## The runner flags of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=).
 
 const WILDS_C1_GIVE: String = "--give=snare:2"
-const WILDS_C1: String = ("walkto:97,63,900;walkto:112,63,600;mark:there;select:8;huntrare:2400,130;select:1;snare:900;select:8;huntrare:900,130;select:1;" +
+const WILDS_C1: String = ("walkto:97,63,900;walkto:112,63,600;mark:there;select:8;waitrefused:1500;huntrare:2400,130;select:1;snare:900;select:8;huntrare:900,130;select:1;" +
 	"snare:300;aim:off;mark:caught;wait:120")
 const WILDS_C2_GIVE: String = "--give=bow:1"
-const WILDS_C2: String = "select:1;walkto:97,63,900;walkto:109,64,600;waitseen:1,300;huntrare:700,110;aim:off;wait:60"
+const WILDS_C2: String = "select:1;walkto:97,63,900;walkto:109,64,600;waitseen:1,300;huntrefused:1500,110;aim:off;wait:60"
 const WILDS_HOST: String = "wait:60;mark:waited;wait:1800"
 ## Every creature of the caps around the host's player (a ring, as near as the light allows).
 const HERD_CREATURES: String = "--test-creature=hare:6,deer:4,lamp_fox:1,silver_stag:1,ash_owl:1"
@@ -42,16 +43,19 @@ func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var only_arg: String = args.get("net-sessions", "")
 	var only: PackedStringArray = only_arg.split(",", false)
-	if only.is_empty() or only.has("wilds"):
-		await _session_wilds()
-	if only.is_empty() or only.has("herd"):
-		await _session_herd()
+	await _run_sessions(only)
 	_check_logs()
 	note("herd sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
 	return failures
+
+
+## This file's session, or those of `only` ("herd" is tests/test_net_crowd.gd's: both took 82 s of the 120 a file has).
+func _run_sessions(only: PackedStringArray) -> void:
+	if only.is_empty() or only.has("wilds"):
+		await _session_wilds()
 
 
 func _session_wilds() -> void:

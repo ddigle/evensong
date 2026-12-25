@@ -35,16 +35,19 @@ func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var only_arg: String = args.get("net-sessions", "")
 	var only: PackedStringArray = only_arg.split(",", false)
-	if only.is_empty() or only.has("litany"):
-		await _session_litany()
-	if only.is_empty() or only.has("silent"):
-		await _session_silent()  # tests/test_net_vigil.gd's (here: its file stays well under the runner's 120 s)
+	await _run_litany(only)
 	_check_logs()
 	note("litany sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
 	return failures
+
+
+## This file's session, or those of `only`.
+func _run_litany(only: PackedStringArray) -> void:
+	if only.is_empty() or only.has("litany"):
+		await _session_litany()
 
 
 func _session_litany() -> void:

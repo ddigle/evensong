@@ -49,7 +49,7 @@ extends "res://tests/base_test.gd"
 ##         kills H3 and holds F next to c1 until it is up; the host strikes H1 once and stands in its reach
 ##         while c2 joins (mid-fight: H1 attacking the host, hurt); then all three kill H1. Everyone must
 ##         agree (positions, worlds, the heretics' HP as each saw it, the last enemy view).
-##   fight4 (M4b, run by tests/test_net_fight.gd) host + 3 clients (archer, miner, cleric) kill two
+##   fight4 (M4b, run by tests/test_net_fight4.gd) host + 3 clients (archer, miner, cleric) kill two
 ##         heretics together: four players in one fight, the traffic of a fight of four.
 ##
 ## Checked: exit codes, positions hash (with each player's map), world hash and picture (view hash)
@@ -731,7 +731,7 @@ func _session_fight4() -> void:
 	_fight_traffic_notes("fight4", host, cs[0])
 
 
-## M4-fix (run by tests/test_net_fight.gd): a client with a lagging, lossy link (round trip 120 ms, 5 % loss)
+## M4-fix (run by tests/test_net_fight4.gd): a client with a lagging, lossy link (round trip 120 ms, 5 % loss)
 ## that stands still between the heretic's strikes. Every hit lands on a client whose timers had run out (it
 ## sent no frames): the host never steps it itself and its prediction takes each hit as the host's event
 ## only (no vitals correction). Before (M4b's quiet-client rule) such a hit started host steps at once.

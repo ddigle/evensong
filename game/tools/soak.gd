@@ -9,13 +9,15 @@ extends SceneTree
 ## The game reads its own flags from the same command line (CliOptions.current: the --soak ones are unknown to it and ignored). --bot=wait:1
 ## makes the local player a bot's; a director here gives that bot one short script after another (NetBot.parse, the bot language the tests
 ## use), chosen from what the game has now: surface = farm, build and take down, the merchant, hunt, fight at night, chop, pray, a trip down
-## and back; dungeon = mine, fight, the boss, travel between the three maps; session = travel, mine, fight, wander (a client's inventory is
-## the host's, so no direct item keeping there). Offline only, the director keeps the bag usable (tools into the hotbar, junk out of a
+## and back; dungeon = mine, fight, the boss, travel between the three maps; session = all of these but the shop, the crafting and the chest,
+## and getting a downed friend up (a client's inventory is the host's, so no direct item keeping there: give the tools with --give). Offline only, the director keeps the bag usable (tools into the hotbar, junk out of a
 ## full bag) and, in a boss fight, the player's HP above KEEP_HP_PCT (scene keeping, as Bench does).
 ## --fixed-fps 60 runs the game clock as fast as the machine allows; a session must run in real time (the host's input gate counts it).
 ##
 ## Prints "EVENSONG_SOAK sample ..." every --soak-sample ticks (default one game minute): objects, nodes, orphan nodes, resources, static
-## memory (debug builds), frame time (mean / max in the window), the game's own counts; "EVENSONG_SOAK act ..." per script; at the end
+## memory (debug builds), frame time (mean / max in the window), the game's own counts; "EVENSONG_SOAK act ..." per script; in a session
+## "EVENSONG_SOAK world map=<m> edits=<n> hash=<h>" whenever a map's edit log grew (the host's and every client's lines with the same map and
+## count must have the same hash); "start" and "done" carry every map's hash; at the end
 ## "EVENSONG_SOAK done ..." and the window's close (Main.request_close: the saves, a client leaves its host, the game quits).
 
 const TPS: int = 60
@@ -106,6 +108,8 @@ class Probe:
 	var _first_objects: int = -1
 	var _first_nodes: int = -1
 	var _wall_start: int = 0
+	## Session: map id -> the edits its last "world" line was printed at.
+	var _hashed: Dictionary[int, int] = {}
 
 	func _ready() -> void:
 		process_priority = -1000
@@ -121,8 +125,8 @@ class Probe:
 			end_ticks = minutes * 60 * TPS
 			director = Director.new(main, mode, soak_seed)
 			director.only = acts
-			print("EVENSONG_SOAK start mode=%s minutes=%d class=%s map=%s role=%s" % [mode, minutes, main.player.class_id(),
-				Config.MAP_NAMES[main.current_map], NetSession.ROLE_NAMES[main.net.role]])
+			print("EVENSONG_SOAK start mode=%s minutes=%d class=%s map=%s role=%s worlds=%s" % [mode, minutes, main.player.class_id(),
+				Config.MAP_NAMES[main.current_map], NetSession.ROLE_NAMES[main.net.role], world_hashes()])
 		if closing or not is_instance_valid(main) or main.player == null or not is_instance_valid(main.player):
 			return
 		ticks += 1
@@ -135,10 +139,30 @@ class Probe:
 			_sample()
 		if ticks >= end_ticks:
 			closing = true
-			print("EVENSONG_SOAK done ticks=%d wall_s=%.0f %s" % [ticks, (Time.get_ticks_msec() - _wall_start) / 1000.0, director.summary()])
+			print("EVENSONG_SOAK done ticks=%d wall_s=%.0f worlds=%s %s" % [ticks, (Time.get_ticks_msec() - _wall_start) / 1000.0,
+				world_hashes(), director.summary()])
 			main.request_close()
 
+	## Every map's content hash: a world closed and opened again starts with the ones it was done with.
+	func world_hashes() -> String:
+		var out: PackedStringArray = []
+		for id: int in main.worlds:
+			if main.worlds[id].data != null:
+				out.append("%d:%s" % [id, main.worlds[id].data.content_hash().left(12)])
+		return "/".join(out)
+
+	## Session: this machine's world after each batch of edits, for comparing the machines afterwards.
+	func _hash_worlds() -> void:
+		for id: int in main.worlds:
+			var elog: EditLog = main.net.log_for(id)
+			if elog == null or main.worlds[id].data == null or _hashed.get(id, -1) == elog.size():
+				continue
+			_hashed[id] = elog.size()
+			print("EVENSONG_SOAK world map=%d edits=%d hash=%s" % [id, elog.size(), main.worlds[id].data.content_hash().left(12)])
+
 	func _process(_delta: float) -> void:
+		if main != null and is_instance_valid(main) and not closing and main.net != null and main.net.role != NetSession.Role.OFFLINE:
+			_hash_worlds()
 		var now: int = Time.get_ticks_usec()
 		if _last_usec > 0:
 			var d: int = now - _last_usec - _director_usec
@@ -301,7 +325,7 @@ class Director:
 				if night and rng.randf() < 0.5:
 					return "fight"
 				var pool: PackedStringArray = ["farm", "build", "shop", "hunt", "chop", "pray", "wander", "fight", "travel", "farm", "craft",
-					"chest", "drink"]
+					"chest", "drink", "talk", "talk", "raise"]
 				return pool[rng.randi() % pool.size()]
 			"dungeon":
 				if on_surface:
@@ -311,9 +335,11 @@ class Director:
 					return "boss"
 				var dpool: PackedStringArray = ["mine", "mine", "mine", "fight", "boss", "travel"]
 				return dpool[rng.randi() % dpool.size()]
-		var spool: PackedStringArray = ["wander", "fight", "travel", "mine", "travel"]
+		if not main.net.bots.downed_here().is_empty() and main.player.vitals.life == Vitals.Life.ALIVE:
+			return "revive"
+		var spool: PackedStringArray = ["wander", "fight", "travel", "mine", "travel", "boss", "boss"]
 		if on_surface:
-			spool = ["wander", "fight", "travel", "hunt"]
+			spool = ["wander", "fight", "travel", "hunt", "farm", "build", "chop", "pray"]
 		return spool[rng.randi() % spool.size()]
 
 	func _script_for(what: String) -> String:
@@ -349,6 +375,12 @@ class Director:
 				return _chest()
 			"drink":
 				return _drink()
+			"talk":
+				return _talk()
+			"raise":
+				return _raise()
+			"revive":
+				return "walkdown;hold:%d" % (Config.REVIVE_TICKS + 30)
 		return ""
 
 	# --- what the game has now
@@ -840,6 +872,70 @@ class Director:
 		var n: Vector2i = plan[0][0]
 		var t2: Vector2i = plan[0][1]
 		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:20;%s" % [n.x, n.y, t2.x, t2.y, moves]
+
+	## R92: up to the nearest villager outdoors, F three times (its line, the day's request, handing it over: the director puts what the request
+	## asks for into the bag now and then).
+	func _talk() -> String:
+		var d: WorldData = data()
+		if d.map_id != Config.MAP_SURFACE or not offline() or main.folk == null or main.world_progress() == null:
+			return ""
+		var from: Vector2 = main.player.sim_position
+		var who: VillagerView = null
+		for v: VillagerView in main.folk.views:
+			if v.visible and (who == null or v.position.distance_to(from) < who.position.distance_to(from)):
+				who = v
+		if who == null:
+			return ""
+		var wp: WorldProgress = main.world_progress()
+		var id: StringName = main.folk.plans[main.folk.views.find(who)].id
+		var r: VillagerTalk.Request = VillagerTalk.request(id, d.world_seed, wp.day, wp.day_tier)
+		if r != null and rng.randf() < 0.7 and main.player.inventory.free_slots() > KEEP_FREE_SLOTS:
+			main.player.inventory.add(r.item, r.count)
+			keeps["request"] = keeps.get("request", 0) + 1
+		var near: Dictionary[Vector2i, int] = reachable()
+		var at: Vector2i = Aim.feet_cell(who.position)
+		var best: Vector2i = Vector2i(-1, -1)
+		for c: Vector2i in near:
+			if best.x < 0 or feet_at(c).distance_to(who.position) < feet_at(best).distance_to(who.position):
+				best = c
+		if best.x < 0:
+			return ""
+		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:40;pick;wait:40;pick;wait:20" % [best.x, best.y, at.x, at.y]
+
+	## R79, R92: the altar one tier up at a relic bench, as a player does it (the director puts the relic, and a bench if none is near, into the
+	## bag): the village grows while the game runs.
+	func _raise() -> String:
+		var d: WorldData = data()
+		var wp: WorldProgress = main.world_progress()
+		if d.map_id != Config.MAP_SURFACE or not offline() or wp == null or not wp.can_raise():
+			return ""
+		var inv: Inventory = main.player.inventory
+		var relic: StringName = Config.BOSS_RELIC if wp.altar_tier == 0 else Config.SAINT_RELIC
+		if inv.count_of(relic) == 0 and inv.add(relic, 1) > 0:
+			return ""
+		var near: Dictionary[Vector2i, int] = reachable()
+		var benches: Array[Vector2i] = cells_with(WorldData.Layer.PLACEABLE, func(v: int) -> bool: return v == WorldData.PLACEABLE_RELIC, near)
+		var row: int = 0
+		var want: StringName = Config.ALTAR_UPGRADE if wp.altar_tier == 0 else Config.ALTAR_UPGRADE2
+		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(Crafting.RELIC, inv)
+		for i: int in shown.size():
+			if shown[i].id == want:
+				row = i + 1
+		if row == 0:
+			return ""
+		var plan: Array[Array] = approaches(benches, 1, near)
+		if not plan.is_empty():
+			var n: Vector2i = plan[0][0]
+			var b: Vector2i = plan[0][1]
+			return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;tab;wait:10;craft:%d;wait:200;tab" % [n.x, n.y, b.x, b.y, row]
+		var slot: int = slot_of(&"relic_bench")
+		if slot == 0:
+			return ""
+		for c: Vector2i in near:
+			var t: Vector2i = c + Vector2i(0, -1)
+			if near[c] >= 2 and WorldItems.place_refusal(d, feet_at(c), WorldData.PLACEABLE_RELIC, t).is_empty():
+				return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;tab;wait:10;craft:%d;wait:200;tab" % [slot, c.x, c.y, t.x, t.y, row]
+		return ""
 
 	## A potion: drunk (use), or thrown by the herbalist (key 1 toward a heretic or the ground ahead).
 	func _drink() -> String:

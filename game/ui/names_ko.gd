@@ -506,7 +506,7 @@ const DAWN: String = "날이 밝았습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
 ## R92: a house of the oak village is due and something lies on its ground (Main._note_waiting_plots); by the plot's id.
-const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터와 그 곁의 물건이나 제단을 치우세요"
+const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터와 그 곁의 물건, 벽, 제단을 치우세요"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).
@@ -802,7 +802,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_TOO_CLOSE: "같은 것이 너무 가까이 있습니다", WorldItems.WHY_RESERVED: "사람이 나타나는 자리입니다",
 	WorldItems.WHY_WORN: "닳은 장비는 버릴 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
-	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을 땅에는 놓을 수 없습니다 · 마을 밖에 놓으세요",
+	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
 	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
 	# The altar (AltarMove, Prayer).
 	AltarMove.WHY_NO_ALTAR: "제단이 없습니다", AltarMove.WHY_SURFACE: "제단은 지상에만 둡니다",
@@ -824,6 +824,7 @@ const REFUSALS: Dictionary[String, String] = {
 	# Building and doors.
 	Building.WHY_NOT_PIECE: "지을 수 있는 물건이 아닙니다", Building.WHY_DUNGEON: "던전에는 지을 수 없습니다",
 	Building.WHY_COST: "모자랍니다 · 제단 빛 밖에서는 {cost}개가 듭니다", Building.WHY_PIECE_THERE: "이미 지은 것이 있습니다",
+	Building.WHY_OVER_WAY: "마을의 길이나 집터를 가립니다 · 한 칸 옮겨 지으세요",
 	Building.WHY_PAVED: "마을의 길과 집에는 할 수 없습니다 · 빈 풀밭을 고르세요",
 	Building.WHY_FLOOR_FIRST: "바닥은 벽보다 먼저 깔아야 합니다", Building.WHY_ON_TOP: "위에 놓인 것이 있습니다",
 	Building.WHY_TOP_CHANGED: "방금 바뀌었습니다 · 다시 누르세요", Building.WHY_GROWING: "밭이나 풀이 있습니다",

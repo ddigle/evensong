@@ -65,6 +65,7 @@ const WHY_NOT_PIECE: String = "not a build piece"
 const WHY_DUNGEON: String = "no building in the dungeon"
 const WHY_COST: String = "not enough pieces"
 const WHY_PIECE_THERE: String = "a piece is there"
+const WHY_OVER_WAY: String = "its face would cover the village's way"  # or the ground a house of the village will stand on (Village.keeps_clear)
 const WHY_PAVED: String = "the village's paving"  # its paths and houses, bare as they look (● R68); its open grass takes pieces and fields
 ## M7-rf (PROVISIONAL Config.BUILD_FLOOR_UNDER_WALL off): a floor piece aimed at a built wall or door, or (review) at the
 ## tile below one (its face, a door's doorway).
@@ -240,6 +241,8 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		if kind == Walls.KIND_DOOR and (not data.in_bounds(below) or Walls.is_wall(data, below)):
 			return WHY_DOOR_BELOW
 		if data.in_bounds(below) and not Walls.is_wall(data, below):
+			if Village.keeps_clear(data, below):
+				return WHY_OVER_WAY
 			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, below)) or _growing(data, below) \
 					or not data.drops_at(below).is_empty():
 				return WHY_HIDES

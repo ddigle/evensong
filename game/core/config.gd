@@ -2191,11 +2191,13 @@ const SKILL_STUN_FRAME: int = 1
 ## IMPL (M9c): the most steps a session client's own skill copy runs in one tick to catch up with the host's time as heard
 ## (SessionClient._run_skills_copy).
 const NET_SKILLS_COPY_STEPS: int = 8
-## IMPL (M11c): a client gets the creatures within this box around its player (half width, half height, px): the view is VIEW_SIZE at
-## 16:9, wider on a 21:9 screen (aspect expand: half width 320), taller in a window of half a screen (960x1040: half height 260), and 20 px of
-## margin. So a herd wandering far off sends it nothing.
+## IMPL (M11c): a client gets the creatures within this box around its player (half width, half height, px; the box's middle lies
+## NET_CREATURE_VIEW_NORTH_PX north of the feet), so a herd wandering far off sends it nothing. HD-2D: the slanted camera sees much farther
+## to the north and at the top corners than the flat picture did (test_net_wild works its corners out): 496 px to a side at 21:9, 505 north
+## in half a window of 1440p, and to the south half the window's height.
 ## M11 review: the box stops at the map's edge as the camera does (SessionHost.in_view), so a view that fits in it always lies inside it.
-const NET_CREATURE_VIEW_PX: Vector2 = Vector2(340.0, 280.0)
+const NET_CREATURE_VIEW_PX: Vector2 = Vector2(530.0, 455.0)
+const NET_CREATURE_VIEW_NORTH_PX: float = 85.0
 ## IMPL (M11c): on a host a snare holds a creature this many ticks more than offline: the hold counts host ticks, the throw a client's
 ## frames, which a lost packet or the input jitter buffer (NET_INPUT_JITTER_FRAMES) can bring a few ticks late. Only a fleeing creature
 ## would use them (one at rest stands anyway).

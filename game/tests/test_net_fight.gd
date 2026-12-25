@@ -1,10 +1,9 @@
 extends "res://tests/test_net_session.gd"
 ## M4b: the real combat sessions (separate processes over localhost ENet, like tests/test_net_session.gd,
 ## whose helpers and checks this file uses): "fight" (two players and a late third against three heretics:
-## an arrow kill, a down and a revive, a late joiner mid-fight), "fight4" (four players in one fight) and
-## (M4-fix) "fightlag" (a lagging, lossy client struck while it stands still).
-## Kept in a file of its own so each file stays inside the runner's time limit per file. The runner flags
-## of test_net_session.gd apply (--net-exe, --net-keep; --net-sessions=fight or fight4 runs one of them).
+## an arrow kill, a down and a revive, a late joiner mid-fight). "fight4" and "fightlag" are tests/test_net_fight4.gd's.
+## Kept in files of their own so each file stays far inside the runner's time limit per file (all three took 79 s of the 120,
+## and more on a busy machine). The runner flags of test_net_session.gd apply (--net-exe, --net-keep, --net-sessions=).
 
 
 func run() -> Array[String]:
@@ -24,15 +23,16 @@ func run() -> Array[String]:
 	var t0: int = Time.get_ticks_msec()
 	var only_arg: String = args.get("net-sessions", "")
 	var only: PackedStringArray = only_arg.split(",", false)
-	if only.is_empty() or only.has("fight"):
-		await _session_fight()
-	if only.is_empty() or only.has("fight4"):
-		await _session_fight4()
-	if only.is_empty() or only.has("fightlag"):
-		await _session_fightlag()
+	await _run_sessions(only)
 	_check_logs()
 	note("fight sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
 	if failures.is_empty() and not _keep:
 		_remove_dir(_run_dir)
 	return failures
+
+
+## This file's sessions, or those of `only`.
+func _run_sessions(only: PackedStringArray) -> void:
+	if only.is_empty() or only.has("fight"):
+		await _session_fight()
