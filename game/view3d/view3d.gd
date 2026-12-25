@@ -731,7 +731,7 @@ func _follow(delta: float) -> void:
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
 	if ice != null:
-		ice.follow()
+		ice.follow(delta)
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data))
@@ -795,7 +795,7 @@ func _light(_delta: float) -> void:
 	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
-		if flat_lamp == null:
+		if flat_lamp == null or flat_lamp.self_modulate.a < 1.0:  # not before its house stands (VillageView._rise)
 			continue
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):

@@ -3,13 +3,16 @@ extends Node3D
 ## View only: the frozen tiles of the village's water (R89, DustView) as plates over it. The water lies under the ground's level here and its bed deeper, so
 ## the plates of the flat game would lie on the bed; whoever walks on one stands on it (Ground3D.frozen).
 
-## The plates' top (units; the water's is View3D.POND_Y). PROVISIONAL (by eye).
-const TOP: float = -0.09
+## The plates' top (units; the water's is View3D.POND_Y).
+const TOP: float = Ground3D.ICE_TOP
+## How fast whoever stands there comes up on new ice, or down when it is gone (a second). PROVISIONAL (by eye).
+const COMES: float = 6.0
 
 var ground: Ground3D
 var dust: DustView
 var plates: Dictionary[Vector2i, MeshInstance3D] = {}
 var _rev: int = -1
+var _moving: Dictionary[Vector2i, float] = {}  # tiles whose ice comes or goes: to how much
 var _one: PlaneMesh
 
 
@@ -21,7 +24,15 @@ func setup(p_ground: Ground3D, p_dust: DustView) -> void:
 	_one.size = Vector2(side, side / Ground3D.A) * Ground3D.PX
 
 
-func follow() -> void:
+func follow(delta: float) -> void:
+	for c: Vector2i in _moving.keys():
+		var was: float = ground.frozen.get(c, 0.0)
+		var there: float = move_toward(was, _moving[c], delta * COMES)
+		ground.frozen[c] = there
+		if there == _moving[c]:
+			_moving.erase(c)
+			if there == 0.0:
+				ground.frozen.erase(c)
 	if dust.revision == _rev:
 		return
 	_rev = dust.revision
@@ -29,7 +40,7 @@ func follow() -> void:
 		if not dust.is_ice(c):
 			plates[c].queue_free()
 			plates.erase(c)
-			ground.frozen.erase(c)
+			_moving[c] = 0.0
 	for c: Vector2i in dust.plates:
 		if plates.has(c) or not dust.is_ice(c):
 			continue
@@ -44,7 +55,7 @@ func follow() -> void:
 		p.position = Vector3(at.x * Ground3D.PX, TOP, at.y / Ground3D.A * Ground3D.PX)
 		add_child(p)
 		plates[c] = p
-		ground.frozen[c] = TOP
+		_moving[c] = 1.0
 	for c: Vector2i in plates:
 		var open: Array[float] = []
 		for n: Vector2i in [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT] as Array[Vector2i]:

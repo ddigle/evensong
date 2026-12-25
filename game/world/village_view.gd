@@ -300,7 +300,7 @@ func update_cell(c: Vector2i) -> void:
 	for part: Part in _parts:
 		if part.group == p.id or part.until == p.id:
 			part.node.visible = _shown(part)
-			if part.node.visible and part.group == p.id and not part.node is Light2D:
+			if part.node.visible and part.group == p.id:
 				fresh.append(part)
 	if now and is_visible_in_tree():
 		_rise(p, fresh)
@@ -314,7 +314,8 @@ func update_around(c: Vector2i) -> void:
 		_floor.update_vertex(c)
 
 
-## View only: plot `p`'s pieces fade in where they stand while dust goes up along its foot.
+## View only: plot `p`'s pieces come up (their self_modulate.a tells how far: Solids3D._lift, and View3D lights its lamps after) while dust goes up
+## along its foot.
 func _rise(p: Village.Plot, fresh: Array[Part]) -> void:
 	var t: Tween = create_tween().set_parallel(true)
 	_tweens.append(t)

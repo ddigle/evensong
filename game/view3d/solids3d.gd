@@ -36,6 +36,8 @@ var falling: Array[Falling] = []
 var burning: Array[Burning] = []
 ## A plot's pieces while the village grows (VillageView._rise): out of the ground, by where each will stand.
 var rising: Dictionary[SolidStage.Seen, Vector3] = {}
+var _deep: Dictionary[SolidStage.Seen, float] = {}  # how far under it each starts
+var _bears: Dictionary[Node2D, SolidStage.Seen] = {}  # what each hung node hangs on
 ## Tells whether the ground at a foot (world px) is burnt.
 var burnt: Callable = Callable()
 var _rev: int = -1
@@ -162,11 +164,13 @@ func _sync() -> void:
 	var now: Array[SolidStage.Seen] = stage.all()
 	var still: Dictionary[SolidStage.Seen, bool] = {}
 	lifts.clear()
+	_bears.clear()
 	for e: SolidStage.Seen in now:
 		still[e] = true
 		for h: SolidStage.Hung in e.hung:
 			if is_instance_valid(h.node):
-				lifts[h.node] = ground.at(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
+				_bears[h.node] = e
+				lifts[h.node] = ground.rest(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
 	for e: SolidStage.Seen in shown.keys():
 		if not still.has(e):
 			var tree: bool = String(e.spec.what).begins_with("tree_") and shown[e].visible
@@ -197,7 +201,7 @@ func _sync() -> void:
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)
 			shown[e] = n
-		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
+		var at: Vector3 = lifts.get(e.sprite, ground.rest(e.foot))
 		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.what) else at
 		shown[e].remove_meta(&"push")
 		if rising.has(e):
@@ -225,6 +229,7 @@ func _look(e: SolidStage.Seen) -> void:
 		n.set_meta(&"push", e.push)
 	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
 		rising[e] = n.position
+		_deep[e] = _depth(e)
 		_lift()
 
 
@@ -233,14 +238,29 @@ func _lift() -> void:
 		var n: MeshInstance3D = shown.get(e, null)
 		if n == null or not is_instance_valid(e.sprite):
 			rising.erase(e)
+			_deep.erase(e)
 			continue
 		var a: float = e.sprite.self_modulate.a
 		if a >= 1.0:
 			n.position = rising[e]
 			rising.erase(e)
+			_deep.erase(e)
 			continue
-		var tall: float = n.mesh.get_aabb().end.y + 0.1
-		n.position = rising[e] + Vector3(sin(a * 90.0) * 0.03 * (1.0 - a), -tall * pow(1.0 - a, 1.6), 0.0)
+		n.position = rising[e] + Vector3(sin(a * 90.0) * 0.03 * (1.0 - a), -_deep[e] * pow(1.0 - a, 1.6), 0.0)
+
+
+## How deep `e` starts: under the ground with all that is one with it (on the same foot, or hung on it: a house and its ivy, the mill and its sails).
+func _depth(e: SolidStage.Seen) -> float:
+	var foot: Vector2 = _bears[e.sprite].foot if _bears.has(e.sprite) else e.foot
+	var floor_y: float = ground.bed(foot)
+	var out: float = 0.0
+	for o: SolidStage.Seen in shown:
+		if not is_instance_valid(o.sprite) or not o.sprite.is_visible_in_tree():
+			continue
+		if (_bears[o.sprite].foot if _bears.has(o.sprite) else o.foot) == foot:
+			var home: Vector3 = rising.get(o, shown[o].position)
+			out = maxf(out, home.y + shown[o].mesh.get_aabb().end.y - floor_y)
+	return out + 0.1
 
 
 func _fell(m: MeshInstance3D, foot: Vector2) -> void:

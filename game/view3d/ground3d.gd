@@ -16,8 +16,12 @@ var _w: int = 0
 var _h: int = 0
 var _step: float = 4.0
 var top: float = 0.0
-## What lies over the water for a while and is walked on (Ice3D): its height by map tile.
+## What lies over the water for a while and is walked on (Ice3D), by map tile: how much of it is there (0..1).
 var frozen: Dictionary[Vector2i, float] = {}
+## The ice's height, how far past its tile it reaches, and over how many px more the way goes down from it to the bank. PROVISIONAL (by eye).
+const ICE_TOP: float = -0.09
+const ICE_PAST: float = DustView.BANK_PX
+const ICE_RAMP: float = 9.0
 
 
 ## The heights of the village whose corner lies on world px `at` (without this call the ground is flat).
@@ -34,10 +38,19 @@ func set_heights(hm: PackedFloat32Array, w: int, h: int, step: float, village: V
 
 ## Height (units) at world px `p`: of the ground, or of the ice over it.
 func height(p: Vector2) -> float:
-	if frozen.is_empty():
-		return bed(p)
-	var over: float = frozen.get(Vector2i((p / Config.TILE).floor()), -INF)
-	return maxf(bed(p), over)
+	var low: float = bed(p)
+	if frozen.is_empty() or low >= ICE_TOP:
+		return low
+	var c: Vector2i = Vector2i((p / Config.TILE).floor())
+	var over: float = 0.0
+	for y: int in range(-1, 2):
+		for x: int in range(-1, 2):
+			var there: float = frozen.get(c + Vector2i(x, y), 0.0)
+			if there > over:
+				var from: Vector2 = Vector2((c + Vector2i(x, y)) * Config.TILE)
+				var off: float = p.distance_to(p.clamp(from, from + Vector2(Config.TILE, Config.TILE)))
+				over = maxf(over, there * (1.0 - smoothstep(ICE_PAST, ICE_PAST + ICE_RAMP, off)))
+	return lerpf(low, ICE_TOP, over)
 
 
 ## Height (units) of the ground itself at world px `p`.
@@ -61,6 +74,11 @@ func bed(p: Vector2) -> float:
 ## World px -> the 3D view, `up` px over the ground.
 func at(p: Vector2, up: float = 0.0) -> Vector3:
 	return Vector3(p.x * PX, height(p) + up * PX, p.y / A * PX)
+
+
+## at() for what stands there for good: on the ground itself, whatever lies over it now.
+func rest(p: Vector2, up: float = 0.0) -> Vector3:
+	return Vector3(p.x * PX, bed(p) + up * PX, p.y / A * PX)
 
 
 ## The world px over which a point of the 3D view lies.

@@ -1,8 +1,9 @@
 shader_type spatial;
 render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "zone.gdshaderinc"
+#include "solid.gdshaderinc"
 // A tree the fire dust burns down (Solids3D): it goes black and is eaten from the crown down, the edge aglow. For that while instead of solid.gdshader.
-uniform sampler2D atlas : source_color, filter_nearest, repeat_disable;
+uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
 uniform float top = 1.0;    // its height
 uniform float gone = 0.0;    // 0: whole, 1: nothing left
 varying vec3 at;
@@ -11,13 +12,18 @@ float hash(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 4
 
 void vertex() {
 	at = VERTEX;
+	VERTEX.x += sway(VERTEX, MODEL_MATRIX[3].xyz, UV2.x, TIME);
 }
 
 void fragment() {
-	vec4 c = texture(atlas, UV);
+	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float left = mix(1.25, -0.2, gone) - at.y / top + (hash(floor(at * 8.0)) - 0.5) * 0.34;
 	if (left < 0.0) {
+		discard;
+	}
+	float grain = grain_at(FRAGCOORD.xy);
+	if (!IN_SHADOW_PASS && (grain > thin || holed(w, CAMERA_POSITION_WORLD, grain))) {
 		discard;
 	}
 	float black = clamp(gone * 4.0, 0.0, 1.0) * smoothstep(0.85, 0.3, left);

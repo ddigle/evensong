@@ -201,15 +201,52 @@ func _check_ice(view: View3D) -> void:
 	for on: bool in [true, false]:
 		for c: Vector2i in deep:
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_ICE if on else WorldData.PLACEABLE_VILLAGE_WATER))
-		view.ice.follow()
+		view.ice.follow(0.0)
+		view.ice.follow(1.0)
 		var off: PackedStringArray = []
 		for c: Vector2i in deep:
 			var foot: float = view.ground.height((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
-			if (foot == Ice3D.TOP) != on or view.ice.plates.has(c) != on or view.ground.bed((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE) > -0.4:
+			if is_equal_approx(foot, Ice3D.TOP) != on or view.ice.plates.has(c) != on or view.ground.bed((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE) > -0.4:
 				off.append("%s %.2f" % [c, foot])
+		if on:
+			var jump: float = 0.0
+			for c: Vector2i in deep:  # from the ice to the banks round it, a px at a time
+				for way: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT] as Array[Vector2]:
+					for px: int in 40:
+						var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE + way * px
+						jump = maxf(jump, absf(view.ground.height(from + way) - view.ground.height(from)))
+			check(jump < 0.12, "no step on the way off the ice (%.2f)" % jump)
 		check(off.is_empty(), "%s: %s" % ["frozen, it is walked on over the water" if on else "thawed, the plates are gone", ", ".join(off)])
 	check(Ice3D.TOP > View3D.POND_Y, "the ice lies over the water")
 
+
+
+## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
+func _check_sails(view: View3D) -> void:
+	var parts: Array[SolidStage.Seen] = []
+	for e: SolidStage.Seen in view.solids.shown:
+		if e.spec.what in [&"mill", &"sails"]:
+			parts.append(e)
+	if not check_eq(parts.size(), 2, "the mill and its sails"):
+		return
+	var hidden: Array[bool] = [parts[0].sprite.visible, parts[1].sprite.visible]
+	var apart: Vector3 = view.solids.shown[parts[0]].position - view.solids.shown[parts[1]].position
+	for a: float in [0.001, 0.4, 0.8, 1.0] as Array[float]:
+		for e: SolidStage.Seen in parts:
+			e.sprite.visible = true
+			e.sprite.self_modulate.a = a
+		for e: SolidStage.Seen in parts:
+			view.solids._look(e)
+		view.solids._lift()
+		check((view.solids.shown[parts[0]].position - view.solids.shown[parts[1]].position).is_equal_approx(apart), "one piece at %.1f" % a)
+		if a < 0.01:
+			for e: SolidStage.Seen in parts:
+				var n: MeshInstance3D = view.solids.shown[e]
+				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
+	check(view.solids.rising.is_empty(), "and stands")
+	for i: int in 2:
+		parts[i].sprite.visible = hidden[i]
+		view.solids._look(parts[i])
 
 
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
@@ -319,6 +356,7 @@ func _check_game() -> void:
 			seen_up += 1
 			break
 	check_eq(seen_up, 1, "the well was put up")
+	_check_sails(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
 	var trunk: Node3D = view.solids.shown[felled]
