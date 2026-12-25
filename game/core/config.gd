@@ -2077,6 +2077,9 @@ const MAX_DROPS: int = 256
 ## to it, so MAX_DROPS - this is room kept for a death bag, a felled tree's logs and an elite's reward (the 12-11 soak filled
 ## 256 after ~165 min and a death made no bag).
 const DROPS_SWEEP_AT: int = MAX_DROPS - 64
+## PROVISIONAL (not in the docs): so many of the newest loose drops stay all the same, as long as the map holds no more than MAX_DROPS. With
+## enough forgotten death bags on a map (their things never go, R81) the sweep took whatever was put down there the next tick.
+const DROPS_LOOSE_KEPT: int = 32
 ## IMPL: a join that has not been welcomed after this long fails (ENet itself gives up after ~31 s).
 const NET_CONNECT_TIMEOUT_SEC: float = 10.0
 ## IMPL: the host drops a connection that has not said hello after this long, and a refused one

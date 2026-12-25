@@ -811,7 +811,8 @@ func _altar_regen(players: Array[Player]) -> void:
 
 
 ## R81 (사람이 정함 "오래된 것부터 지움"): once `edits` are applied, the map holds no more than Config.DROPS_SWEEP_AT drops: the oldest
-## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each.
+## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each. The
+## newest Config.DROPS_LOOSE_KEPT stay (up to Config.MAX_DROPS in all).
 func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
 	if data == null:
 		return
@@ -825,7 +826,9 @@ func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
 			taken[e.drop_id] = true
 	if n <= Config.DROPS_SWEEP_AT:
 		return
-	for gone: int in WorldItems.oldest_plain_drops(data, n - Config.DROPS_SWEEP_AT, taken):
+	var plain: Array[int] = WorldItems.oldest_plain_drops(data, n, taken)
+	var most: int = maxi(plain.size() - Config.DROPS_LOOSE_KEPT, n - Config.MAX_DROPS)
+	for gone: int in plain.slice(0, clampi(n - Config.DROPS_SWEEP_AT, 0, maxi(most, 0))):
 		edits.append(EditLog.WorldEdit.drop_remove(gone))
 		count("drops_swept")
 
