@@ -306,6 +306,9 @@ static func _check_actors(r: Report) -> void:
 ## M2a: the body action sheets (sizes from their cells and frames), every item's icon (16x16; art or
 ## drawn in code) and world picture, each tool's action, and the M2a input actions.
 static func _check_items(r: Report) -> void:
+	for i: int in RigData.ANIM_NAMES.size() * Config.CLASSES.size():  # R108: every class's clothes, every animation
+		var worn: Texture2D = RigData.sheet(i % RigData.ANIM_NAMES.size(), Config.CLASSES[i / RigData.ANIM_NAMES.size()])
+		r.expect(worn != null and worn.get_size() == RigData.sheet(i % RigData.ANIM_NAMES.size()).get_size(), "clothes sheet %d missing or another size" % i)
 	for anim: int in RigData.ACTION_ANIMS:
 		var tex: Texture2D = RigData.sheet(anim)
 		var c: int = RigData.cell(anim)

@@ -344,14 +344,15 @@ def to_cell(c, cell):
     return im
 
 
-def sheet(anim, poses):
-    """The animation's sheet. poses: {face: [frames]}; a frame is a pose (compose) or a finished {(x, y): letter}."""
+def sheet(anim, poses, start=None):
+    """The animation's sheet. poses: {face: [frames]}; a frame is a pose (compose) or a finished {(x, y): letter}. start: {face: pose} of the
+    start column (walk frame 0) when it is more than the plain body standing (a costume's cape)."""
     n, cell, first = LAYOUT[anim]
     s = Image.new("RGBA", (cell * (n + first), cell * 3))
     for row, face in enumerate(FACES):
         frames = poses[face]
         assert len(frames) == n, (anim, face, len(frames))
-        for i, f in enumerate([{}] * first + frames):
+        for i, f in enumerate([(start or {}).get(face, {})] * first + frames):
             if "px" in f:
                 c = f["px"]
             else:

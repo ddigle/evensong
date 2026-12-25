@@ -17,6 +17,8 @@ extends RefCounted
 ##   a lying body cannot be placed by a move, 03-pixel prompts.md "동작 중 표식 붙이기 시험").
 ## - The axe (M7b) is appended after DEATH (the wire and the anchor table keep the other numbers); is_action() and
 ##   ACTION_ANIMS include it.
+## - body_f02_<class>_<anim>.png (R108): the same puppet in a class's own clothes, the same cells, frames and poses (src/costumes.py), so the anchors
+##   measured on body_f01 hold. The game draws these; the plain body is what a class without clothes of its own shows.
 ## - sig_<class>_f01.png: one signature layer per class (● R21), one 32 cell per direction (south, east, north) drawn on walk frame 0; a
 ##   layer moves by the per-frame torso anchor (● R27, actors/rig_anchors_fable.gd, measured by tools/build_rig_anchors.gd with
 ##   TORSO_BAND / HEAD_BAND).
@@ -125,6 +127,8 @@ class Signature:
 
 
 static var _signatures: Dictionary[String, Signature] = {}
+## Class -> its sheets in ANIM_NAMES order, read together the first time the class is shown.
+static var _costumes: Dictionary[String, Array] = {}
 
 
 ## Class -> signature layer (● R21, brief §5.6; fable-surface src/actions.py "sigs"). The cleric's lamp staff (the user's pick of 12-24) is worn
@@ -139,8 +143,16 @@ static func signature_for(class_id: String) -> Signature:
 	return _signatures.get(class_id, null)
 
 
-static func sheet(anim: int) -> Texture2D:
-	return SHEETS[anim]
+## The sheet of an animation: in the clothes of `class_id` (R108), or the plain body's.
+static func sheet(anim: int, class_id: String = "") -> Texture2D:
+	if not BodyColors.COSTUME.has(class_id):
+		return SHEETS[anim]
+	if not _costumes.has(class_id):
+		var sheets: Array[Texture2D] = []
+		for anim_name: String in ANIM_NAMES:
+			sheets.append(load(ART_DIR + "body_f02_%s_%s.png" % [class_id, anim_name]) as Texture2D)
+		_costumes[class_id] = sheets
+	return _costumes[class_id][anim]
 
 
 static func frame_count(anim: int) -> int:
