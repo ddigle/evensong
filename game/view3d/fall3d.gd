@@ -56,7 +56,7 @@ func watch(folk: Array[Player], me: Player) -> bool:
 		elif _lain.has(id):
 			var was: int = _lain[id]
 			_lain.erase(id)
-			if now - absi(was) < LATE_MSEC:
+			if now - absi(was) < LATE_MSEC and (p == me or p.visible):  # a guest has those of other maps here too, hidden
 				_wake(p.sim_position, was < 0)
 				woke = woke or (was < 0 and p == me)
 	return woke

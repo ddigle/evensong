@@ -954,6 +954,7 @@ static func _hanging(view: View3D) -> int:
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.
 func _check_fall(main: Main, view: View3D, map: int) -> void:
 	var fight: BossFight = main.arenas[map].boss
+	check(view.fall._fight == fight and fight == view.world.data.boss_fight, "the view watches the map's own fight")  # a session's is not in Main.arenas
 	var hp: int = fight.sim.hp
 	var state: int = fight.sim.state
 	var fall: Fall3D = Fall3D.new()
@@ -984,6 +985,11 @@ func _check_fall(main: Main, view: View3D, map: int) -> void:
 	late.watch([p], p)
 	p.vitals.life = Vitals.Life.ALIVE
 	check(not late.watch([p], p) and late.wakes == 2, "helped up: gold, and the picture stays")
+	Fall3D._lain[p.get_instance_id()] = -Time.get_ticks_msec()
+	p.visible = false
+	late.watch([p], null)
+	p.visible = true
+	check_eq(late.wakes, 2, "a friend on another map wakes there")
 	Fall3D._lain[p.get_instance_id()] = -(Time.get_ticks_msec() - Fall3D.LATE_MSEC - 50)
 	late.watch([p], p)
 	check_eq(late.wakes, 2, "not when it was out of sight")

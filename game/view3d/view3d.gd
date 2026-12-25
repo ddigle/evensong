@@ -226,7 +226,7 @@ func _start() -> void:
 		add_child(relics)
 		drips = Drips3D.new()
 		add_child(drips)
-		var lair: BossFight = main.arenas[world.data.map_id].boss if main.arenas.has(world.data.map_id) else null
+		var lair: BossFight = world.data.boss_fight
 		drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
 		relics.setup(world.decor, _floor_mat)
 	else:
@@ -772,8 +772,7 @@ func _follow(delta: float) -> void:
 	solids.follow(delta)
 	walls.follow()
 	rite.follow()
-	var arena: Arena = main.arenas.get(world.data.map_id)
-	fall.follow(arena.boss if arena != null else null)
+	fall.follow(world.data.boss_fight)
 	if fall.watch(cards.folk(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
@@ -783,7 +782,7 @@ func _follow(delta: float) -> void:
 		relics.follow()
 		drips.follow(flat)
 	if decor != null:
-		decor.follow(middle)
+		decor.follow(middle, view_px)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)

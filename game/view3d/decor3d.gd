@@ -12,8 +12,8 @@ const SWAY: float = 0.07
 const BUDGET_USEC: int = 700
 ## The same while a map just entered is still being filled in, out of sight.
 const FILL_USEC: int = 1800
-## What a map shows from its first frame on: the squares this near its middle (tiles, each way), a little more than the picture. The whole map at once took 0.24 s.
-const FIRST: Vector2i = Vector2i(22, 14)
+## What a map shows from its first frame on: the squares this near its middle (parts of the picture's size, each way): what the leaning camera sees and a little more. The whole map at once took 0.24 s.
+const FIRST: Vector2 = Vector2(0.73, 0.83)
 const FEET: int = 16  # card.gdshader's
 const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
 ## PROVISIONAL (by eye): over how long the plants of cleansed land (and the dead ones of land just taken) come up, each tile at a time of its own (seconds).
@@ -104,8 +104,8 @@ func leave() -> void:
 			s.visibility_layer = 1
 
 
-## `at`: the middle of the picture (world px): what is near it comes first.
-func follow(at: Vector2) -> void:
+## `at`: the middle of the picture (world px): what is near it comes first. `size`: how much it shows (world px).
+func follow(at: Vector2, size: Vector2 = Vector2(480, 270)) -> void:
 	if view.revision != _rev:
 		for k: Vector2i in view.changed:
 			if view.changed[k] > _rev and not _due.has(k):
@@ -115,7 +115,8 @@ func follow(at: Vector2) -> void:
 		return
 	var here: Vector2i = Vector2i((at / Config.TILE).floor())
 	if _all.is_empty():
-		var near: Rect2i = Rect2i(here - FIRST, FIRST * 2)
+		var far: Vector2i = Vector2i((size * FIRST / Config.TILE).ceil())
+		var near: Rect2i = Rect2i(here - far, far * 2)
 		for k: Vector2i in _due.duplicate():
 			if near.intersects(Rect2i(k * DecorView.SQUARE, Vector2i.ONE * DecorView.SQUARE)):
 				_due.erase(k)
