@@ -491,7 +491,7 @@ const NEXT_RELIC_BENCH: String = "모루에서 성물 제작대 만들기"
 const NEXT_RAISE: String = "성물 제작대에서 제단을 1단계로 올리기"
 ## QA 12-15 (사람이 정함): past the tier-1 raise (Main.tier2_stage): the second entrance (on the surface), the saint (down there), the raise.
 ## loop 12-23: by the names the prompts and notes use (타락한 던전), and on which side the way in lies ({side}: ENTRANCE2_OPEN's).
-const NEXT_ENTER2: String = "{side} 먼 곳의 타락한 던전에 들어가기"
+const NEXT_ENTER2: String = "{side}의 타락한 던전에 들어가기"
 const NEXT_SAINT: String = "타락한 던전의 타락한 성자 쓰러뜨리기"
 const NEXT_RAISE2: String = "성물 제작대에서 제단을 2단계로 올리기"
 ## A hand recipe the bag's things just unlocked (several: joined by " · ").
@@ -624,8 +624,8 @@ static func next_place(what: StringName, village: bool) -> String:
 	return (NEXT_PLACE if village else NEXT_PLACE_OPEN).format({"what": josa(item(what), "을", "를")})
 
 
-static func next_enter2(west: bool) -> String:
-	return NEXT_ENTER2.format({"side": entrance2_side(west)})
+static func next_enter2(way: Vector2i) -> String:
+	return NEXT_ENTER2.format({"side": entrance2_side(way)})
 # --- end playtest: guide ---------------------------------------------------------------------------------------------------------
 
 ## 2-3: the effects on the HUD (EffectMarks.Kind): the name, and what it does ({n} = the percent it has now).
@@ -666,7 +666,7 @@ const STEADY_ARMOR_NOTE: String = "은 갑옷 · 오염 웅덩이에 움찔하�
 # --- playtest: milestones (12-11: the boss, the relics, the altar's lead and the prayer said in words) ---------------------------
 ## The altar reached the tier that opens the second entrance (● R75): where it is from the altar, and what waits there (two lines: one
 ## would run over the effects' words at the left).
-const ENTRANCE2_OPEN: String = "{side} 먼 곳에 타락한 던전이 열렸습니다"
+const ENTRANCE2_OPEN: String = "{side}에 타락한 던전이 열렸습니다"
 const ENTRANCE2_HOLDS: String = "성자의 성유물이 그곳에 있습니다"
 ## A relic came into the bag: what it is for (Hud._watch_relics), and why a click with one in hand does nothing.
 const RELIC_GOT: Dictionary[StringName, String] = {
@@ -702,13 +702,17 @@ const PRAYER_NOBODY_OTHERS: String = "아무도 참여하지 않아 인도자가
 const PRAYER_NOBODY_ENDED: String = "아무도 참여하지 않아 기도가 끝났습니다"  # he may not meditate now (its zeal is on him still, he walks)
 
 
-## Where the second entrance is from the altar (`west`), as a note.
-static func entrance2_open(west: bool) -> String:
-	return ENTRANCE2_OPEN.format({"side": entrance2_side(west)})
+## Where the second entrance is from the altar (`way`: tiles), as a note.
+static func entrance2_open(way: Vector2i) -> String:
+	return ENTRANCE2_OPEN.format({"side": entrance2_side(way)})
 
 
-static func entrance2_side(west: bool) -> String:
-	return "서쪽" if west else "동쪽"
+## PROVISIONAL: up to this many tiles away it is near by (somewhat more than the picture shows).
+const ENTRANCE2_NEAR: float = 24.0
+
+
+static func entrance2_side(way: Vector2i) -> String:
+	return "%s %s" % [COMPASS[posmod(roundi(Vector2(way).angle() / (PI / 4.0)), COMPASS.size())], "먼 곳" if Vector2(way).length() > ENTRANCE2_NEAR else "가까운 곳"]
 
 
 ## The boss (`saint`) went home and is whole again.

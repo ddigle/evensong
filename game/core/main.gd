@@ -2404,8 +2404,8 @@ var _next_done: bool = false
 ## playtest2 dungeon1-2: the station kinds the local player has stood at (Main.next_step's `met`).
 var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
-var _west: bool = false
-var _west_altar: Rect2i = Rect2i()
+var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
+var _way2_altar: Rect2i = Rect2i()
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -2499,7 +2499,7 @@ func _update_next_step() -> void:
 				if not _next_met.has(kind):
 					_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
-			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC),
+			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
@@ -2613,14 +2613,14 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 	return Tier2.ENTER if map == Config.MAP_SURFACE else Tier2.NONE
 
 
-## The line for tier2_stage as next_step's [key, words] (empty: none). `west`: the side the second entrance lies on; `relic_lies`, `relic_stored` as next_step's.
-static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, west: bool = false, relic_lies: bool = false,
+## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored` as next_step's.
+static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
 		relic_stored: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
 		Tier2.ENTER:
-			return PackedStringArray(["", NamesKo.next_enter2(west)])
+			return PackedStringArray(["", NamesKo.next_enter2(way)])
 		Tier2.SAINT:
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
@@ -2794,18 +2794,18 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 	return false
 
 
-## The side of the altar the second entrance lies on (as _note_entrance2 says it), looked up again when the altar was moved.
-func _entrance2_west() -> bool:
+## The way from the altar to the second entrance (tiles, middle to middle; as _note_entrance2 says it), looked up again when the altar was moved.
+func _entrance2_way() -> Vector2i:
 	if world == null or world.data == null:
-		return false
+		return Vector2i.ZERO
 	var from: Rect2i = world.last_altar_rect
 	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
 		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
-	if _west_altar != from:
-		_west_altar = from
+	if _way2_altar != from:
+		_way2_altar = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
-		_west = way_in.has_area() and way_in.position.x < _west_altar.position.x
-	return _west
+		_way2 = way_in.get_center() - from.get_center() if way_in.has_area() else Vector2i.ZERO
+	return _way2
 
 
 ## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES); none: one of
@@ -3664,7 +3664,7 @@ func _note_entrance2(tier: int) -> void:
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area():
 		hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
-		hud.note(NamesKo.entrance2_open(way2.position.x < world.last_altar_rect.position.x), Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.entrance2_open(_entrance2_way()), Config.NOTE_GOAL_MS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).

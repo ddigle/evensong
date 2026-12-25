@@ -251,9 +251,9 @@ func _check_main() -> void:
 	check_eq(f.pillars[0].look(), 1, "--test-pillar-hits: cracked")
 	check(f.pillars[1].fallen and not main.worlds[Config.MAP_DUNGEON].data.blockers.has(f.pillars[1].tile), "--test-pillar-hits: 9 = rubble")
 	# The seal's note points from where the altar stands, or stood: raised again with it in hand.
-	var west: bool = SurfaceGen.entrance2_rect(main.world.data).position.x < main.world.data.altar_rect.position.x
+	var west: Vector2i = SurfaceGen.entrance2_rect(main.world.data).get_center() - main.world.data.altar_rect.get_center()
 	var says: String = NamesKo.entrance2_open(west)
-	check(west and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
+	check(west.x < -24 and main.hud._note_texts.has(says), "the second entrance is in the west, the note says so (%s)" % ", ".join(main.hud._note_texts))
 	# Playtest 12-11 (dungeon1-8): the lead is the newest line, over the raise's own, and it stays the goal's time.
 	check(main.hud._note_texts[0] == says and main.hud._note_texts.has(NamesKo.altar_raised(1))
 		and main.hud._note_until[0] - Time.get_ticks_msec() > Config.NOTE_MS, "the lead is the newest note and stays longer (%s)" % ", ".join(main.hud._note_texts))
