@@ -239,6 +239,12 @@ func _check_debris(view: View3D) -> void:
 	check_eq(view.debris.get_child_count(), before + 3, "a chest put down: dust")
 	Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP), WorldData.PLACEABLE_TREE)
 	check_eq(view.debris.get_child_count(), before + 3, "a tree has its own way to go")
+	var h: HereticSim = HereticSim.new()
+	h.state = HereticSim.State.DEAD
+	h.state_ticks = HereticSim.death_ticks() + Config.HERETIC_CORPSE_TICKS - Heretic.ASH_TICKS
+	check_eq(h.ashen(Heretic.ASH_TICKS), 0.0, "a corpse lies whole")
+	h.state_ticks += Heretic.ASH_TICKS
+	check(h.finished() and h.ashen(Heretic.ASH_TICKS) == 1.0, "all ash when it is gone")
 
 
 ## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.

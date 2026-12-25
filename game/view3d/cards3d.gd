@@ -70,6 +70,7 @@ class Card:
 	var kids: int = -1
 	var glides: bool = false  # GLIDE
 	var there: float = 1.0  # card.gdshader's
+	var gone: float = 0.0  # too
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 
 
@@ -507,6 +508,12 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at)))
 		c.mesh.visible = true
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
+		var ash: float = (n as Heretic).ash if n is Heretic else (n as CreatureView).ash if n is CreatureView else 0.0
+		if ash != c.gone:
+			if c.gone == 0.0 and View3D.live != null and View3D.live.debris != null:
+				View3D.live.debris.ash(at)
+			c.gone = ash
+			c.mesh.set_instance_shader_parameter(&"gone", ash)
 
 
 ## Where the players, the foes and the beasts in the picture stand (world px), by instance id: the grass gives way to them (Decor3D).

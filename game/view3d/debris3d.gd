@@ -28,6 +28,8 @@ static var _bits: ParticleProcessMaterial  # kept, so that no shader is made ane
 static var _box: BoxMesh
 static var _dust: ParticleProcessMaterial
 static var _puff: QuadMesh
+static var _ash: ParticleProcessMaterial
+static var _flake: QuadMesh
 
 
 ## What the edit of a WALL value `was` into `now` shows (a door opened or closed: nothing).
@@ -85,8 +87,21 @@ func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
 		var c: Color = stone.srgb_to_linear()
 		bits.set_instance_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
 	if dusty:
-		(_puff.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)  # as the chimneys'
+		_dim(_puff)
 		_once(DUST, 0.75, _dust, _puff, foot + Vector3(0.0, 0.15, 0.1))
+
+
+## A corpse at world px `at` falls to ash: flakes that the wind takes.
+func ash(at: Vector2) -> void:
+	if _bits == null:
+		_make()
+	_dim(_flake)
+	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0)).explosiveness = 0.35
+
+
+## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
+static func _dim(q: QuadMesh) -> void:
+	(q.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)
 
 
 func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Vector3) -> GPUParticles3D:
@@ -133,3 +148,14 @@ static func _make() -> void:
 	_dust.gravity = Vector3(0.0, 0.5, 0.0)
 	_puff = puff.draw_pass_1 as QuadMesh
 	puff.free()
+	var flakes: GPUParticles3D = View3D._specks(14, 1.3, 1.6 * Ground3D.PX, Color(0.1, 0.085, 0.09, 0.9))
+	_ash = flakes.process_material as ParticleProcessMaterial
+	_ash.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_ash.emission_box_extents = Vector3(0.7, 0.12, 0.1)
+	_ash.direction = Vector3(0.5, 1.0, 0.0)
+	_ash.spread = 30.0
+	_ash.initial_velocity_min = 0.3
+	_ash.initial_velocity_max = 0.9
+	_ash.gravity = Vector3(0.5, 0.25, 0.0)
+	_flake = flakes.draw_pass_1 as QuadMesh
+	flakes.free()
