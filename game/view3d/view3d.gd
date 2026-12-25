@@ -580,6 +580,7 @@ func _build_lights() -> void:
 	altar_lamp = _omni(14.0, Color(1.0, 0.82, 0.55))
 	altar_lamp.shadow_enabled = true
 	altar_lamp.shadow_blur = 1.4
+	altar_lamp.omni_shadow_mode = OmniLight3D.SHADOW_DUAL_PARABOLOID  # two pictures a frame, not six: nothing big throws its shadow
 	altar_lamp.shadow_caster_mask = 1 | CARRIER  # not the altar's own (Solids3D puts it on layer 2)
 	near_lamp = _omni(5.0, Color(1.0, 0.85, 0.66))
 	if cave != null:
