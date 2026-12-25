@@ -209,7 +209,7 @@ func _far(c: Card, back: bool) -> void:
 	c.frame = RID()
 	for v: Variant in c.glows:  # `back` or not: nothing else gives the material back
 		if is_instance_valid(v):
-			var g: Sprite2D = v
+			var g: CanvasItem = v
 			RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid() if g.material != null else RID())
 	c.glows.clear()
 	if c.loft.is_valid():
@@ -672,7 +672,7 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)
 	RenderingServer.canvas_item_set_default_texture_filter(c.item, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
-	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
+	for n: Node in c.node.find_children("*", "Node2D", true, false):
 		_glow(n, c)
 	for m: Node in c.node.get_children():
 		if m is EffectMarks and not m.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
@@ -680,9 +680,10 @@ func _near(c: Card) -> bool:
 	return true
 
 
+## Pictures, and an animal's ring and rope (drawn; the mark leaves nothing half clear, so not the saint's ward).
 func _glow(n: Node, c: Card) -> void:
-	var g: Sprite2D = n as Sprite2D
-	if g != null and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
+	var g: Node2D = n as Node2D
+	if g != null and (g is Sprite2D or g.name == &"Halo") and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
 		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
 		c.glows.append(g)
 

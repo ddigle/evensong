@@ -592,13 +592,15 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 		var why: String = _upgrade_refusal(r, progress, surface)
 		if not why.is_empty():
 			return why  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
+	if r.is_repair() and Gear.most_worn(inv, r.repair) == null:
+		return WHY_NOTHING_TO_REPAIR  # its row too stays after it was made
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
 		return WHY_HAS_ELEMENT  # the row stays after it was made
 	for i: Ingredient in r.inputs:
 		if have_input(inv, i) < i.count:
 			return WHY_MISSING
 	if r.is_repair():
-		return "" if Gear.most_worn(inv, r.repair) != null else WHY_NOTHING_TO_REPAIR
+		return ""
 	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()).broken():
 		return WHY_BROKEN_PIECE  # R89: no element works on it, and the crystals would be gone
 	if r.is_upgrade() or r.enchants():

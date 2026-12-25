@@ -567,6 +567,17 @@ func _check_game() -> void:
 		marks.show_kinds(kinds)
 		check(marks._sprites.all(func(m: Sprite2D) -> bool: return me.glows.has(m)), "%d marks over the player glow" % kinds.size())
 	marks.show_kinds([])
+	var ward: Node2D = Node2D.new()  # drawn unshaded, without a picture
+	ward.name = &"Halo"
+	ward.material = FixtureView.unshaded_material()
+	var lit_one: Node2D = Node2D.new()
+	lit_one.position = main.player.position
+	lit_one.add_child(ward)
+	world.entities.add_child(lit_one)
+	await await_frames(2)
+	check(_card_of(view, lit_one).glows.has(ward), "an animal's ring glows too")
+	lit_one.free()
+	await await_frames(2)
 	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)

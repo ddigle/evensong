@@ -36,7 +36,7 @@ static func refused(p: Player, f: NetProtocol.InputFrame, around: Around) -> Pac
 	var why: String = ""
 	var what: String = ""
 	if p.prayer_role == Prayer.Role.PRAYING and Config.PRAYER_REFUSES_REQUESTS \
-			and (f.op == NetProtocol.Op.DROP or f.op == NetProtocol.Op.DEMOLISH):
+			and (f.op == NetProtocol.Op.DROP or f.op == NetProtocol.Op.DEMOLISH or f.op == NetProtocol.Op.ARMOR):
 		return PackedStringArray([Skills.WHY_PRAYING, ""])  # the host refuses every request but the prayer's own; F and the click are its keys
 	match f.op:
 		NetProtocol.Op.USE:

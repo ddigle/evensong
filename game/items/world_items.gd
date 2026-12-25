@@ -180,7 +180,7 @@ static func take_back(data: WorldData, feet: Vector2, inv: Inventory, c: Vector2
 		for x: int in range(rect.position.x, rect.end.x):
 			o.edits.append(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x, y), Village.under(data, Vector2i(x, y))))
 	if inv.add(item, 1) > 0 and data.drops.size() < Config.MAX_DROPS:
-		var tile: Vector2i = Aim.feet_cell(feet)
+		var tile: Vector2i = Building.refund_tile(data, feet)
 		var centre: Vector2i = tile * Config.TILE + Vector2i(Config.TILE / 2, Config.TILE / 2)
 		o.edits.append(EditLog.WorldEdit.drop_put(WorldData.Drop.new(data.new_drop_id(), item, 1, ItemDB.normalize_grade(item), centre)))
 	return o

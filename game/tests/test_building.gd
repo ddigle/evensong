@@ -987,6 +987,14 @@ func _check_demolish_top_first() -> void:
 	check(w1.ok() and f1.ok() and dropped == PackedStringArray(["stone_wall", "stone_floor"]),
 		"a full inventory: the wall's piece, then the floor's, lie at the feet (%s)" % ", ".join(dropped))
 	check(not d.has_floor_piece(Vector2i(11, 9)) and Walls.kind_at(d, Vector2i(11, 9)) == Walls.KIND_NONE, "both gone")
+	# In a doorway a torch or a station taken back lies beside it as a wall's piece does: F there works the door.
+	var tile: Vector2i = Aim.feet_cell(feet)
+	put(d, tile, Walls.KIND_DOOR_OPEN)
+	d.set_value(WorldData.Layer.PLACEABLE, tile + Vector2i(1, 0), WorldData.PLACEABLE_TORCH)
+	var t1: WorldItems.Outcome = Building.demolish(d, feet, full, tile + Vector2i(1, 0))
+	var had: int = d.drops_at(tile).size()
+	apply(d, t1.edits)
+	check(t1.ok() and t1.item == &"torch" and d.drops_at(tile).size() == had, "taken back from a doorway: not into it (%s)" % t1.why)
 
 
 func _check_demolish() -> void:

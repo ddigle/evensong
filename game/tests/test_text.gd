@@ -1222,8 +1222,9 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.DROP, 9, here)[0], WorldItems.WHY_WORN, "worn gear stays in the bag")
 	p.inventory.slots[9] = null
 	p.prayer_role = Prayer.Role.PRAYING
-	check_eq([_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], _hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0]],
-		[Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: neither")
+	check_eq([_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], _hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0],
+		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
+		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():
