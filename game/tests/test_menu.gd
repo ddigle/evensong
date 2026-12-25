@@ -721,6 +721,23 @@ func _check_to_title() -> void:
 	main.player.vitals.life = Vitals.Life.DOWN
 	main.pause_menu._process(0.0)
 	check(main.pause_menu._note.visible, "down while it is open: said")
+	# Shift+G twice before the host's answer: half, then half of what is left.
+	main.player.vitals.life = Vitals.Life.ALIVE
+	main.player.inventory.clear()
+	main.player.inventory.add(&"log", 10)
+	main.player.inventory.select(0)
+	var asked: int = main.net.local_ops.size()
+	for i: int in 2:
+		main.drop_selected(true)
+	main.player.inventory.remove(0, 5)
+	main.drop_selected(true)
+	var counts: Array[int] = []
+	for op: NetProtocol.InputFrame in main.net.local_ops.slice(asked):
+		counts.append(op.count)
+	check_eq(counts, [5, 3, 1] as Array[int], "each half is of what will be left, the answer come or not")
+	main.net.local_ops.clear()
+	main.player.inventory.add(&"stone_a", 10)
+	main.player.vitals.life = Vitals.Life.DOWN
 	main.net.role = role
 	main.pause_menu._to_title.pressed.emit()
 	await await_frames(3)

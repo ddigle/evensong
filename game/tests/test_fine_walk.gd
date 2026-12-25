@@ -240,6 +240,23 @@ func _check_foes(kind: int) -> void:
 		shake += 1 if path > 10.0 and most < 2.0 else 0
 	# the few left pace one stair (4 px) up and down, which now and then ends within the 2 px (24 of the 40 trembled before)
 	check(shake <= 3, "%d of %d held foes tremble on the spot" % [shake, held])
+	# On the way home past such a wall: it gets there, or makes its home where it gets no nearer (4 of 120 hopped 4 px on and back for good).
+	var walks: int = 0
+	var never: int = 0
+	while walks < 200:
+		var h: HereticSim = HereticSim.new()
+		h.home = (o + Vector2(rng.randf_range(0.0, 832.0), rng.randf_range(10.0, 576.0))).round()
+		h.pos = (h.home + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(40.0, 250.0)).round()
+		if not Movement.can_stand(d, h.pos) or not Movement.can_stand(d, h.home) or not Combat.box_outside_light(d, a.safe, h.pos) \
+				or not Combat.box_outside_light(d, a.safe, h.home):
+			continue
+		walks += 1
+		a._set_state(h, HereticSim.State.RETURN)
+		for k: int in 900:
+			if h.state == HereticSim.State.RETURN:
+				a._go_home(h)
+		never += 1 if h.state == HereticSim.State.RETURN else 0
+	check_eq(never, 0, "of %d on their way home, this many still walk after 15 s" % walks)
 
 
 ## The village `kind` at the altar's tier `tier`, its houses up.

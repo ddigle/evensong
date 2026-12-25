@@ -558,11 +558,17 @@ func _check_sealing_others() -> void:
 	check_eq(o4.why, Building.WHY_SEALS, "a workbench closing the ring round its own placer: refused (nothing takes it away again)")
 	var o3: WorldItems.Outcome = WorldItems.place(d2, on(Vector2i(20, 16)), inv_with([[&"workbench", 1]]), 0, Vector2i(20, 17))
 	check(o3.ok(), "with nobody inside: put down (%s)" % o3.why)
+	# Against the map's top edge: no feet fit on the top row, so it is no way out.
+	var d3: WorldData = _plain(Vector2i(40, 40))
+	ring(d3, 17, 1, 23, 7, [Vector2i(20, 7), Vector2i(18, 1), Vector2i(19, 1), Vector2i(20, 1), Vector2i(21, 1), Vector2i(22, 1)])
+	var in_there: Array[Vector2] = [on(Vector2i(20, 4))]
+	check_eq(Building.refusal(d3, on(Vector2i(21, 8)), &"stone_wall", Vector2i(20, 7), 9, in_there, [] as Array[Vector2], in_there), Building.WHY_SEALS,
+		"a ring open only to the top row: closed")
 
 
 ## M7b's breadth-first sealing walk, written out (the reference the M7-fix walk must agree with).
 static func _ref_pass(data: WorldData, c: Vector2i, extra: Dictionary[Vector2i, bool]) -> bool:
-	if not data.in_bounds(c) or extra.has(c):
+	if not data.in_bounds(c) or extra.has(c) or c.y == 0:
 		return false
 	if Walls.is_door(data, c) or (not Walls.is_wall(data, c) and Walls.is_door(data, c + UP)):
 		return true

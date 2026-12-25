@@ -983,9 +983,9 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.progress = world_progress()
 	a.surface = world.data if world != null else null
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
+	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
+		return
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
-		if _f_elsewhere(player, f.cell):
-			return
 		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
 		if not here.is_empty():
 			hud.refuse(here)
@@ -1372,6 +1372,13 @@ static func seed_from_wild(inv: Inventory, herb: StringName) -> int:
 	return n
 
 
+## PROVISIONAL (not in the docs): how long _half_sent waits for the host's answer.
+const HALVES_MS: int = 1000
+var _halves: Array[int] = []  # what the stack holds after each half asked for, the first as it was
+var _halves_of: Array = []
+var _halves_until: int = 0
+
+
 ## F7 (debug): drop the selected stack on the target tile (M4a: not while down or dead).
 ## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
 ## handed part of one.
@@ -1381,6 +1388,10 @@ func drop_selected(half: bool = false) -> void:
 	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
+		if count > 0:
+			count = _half_sent(held)
+			if count == 0:
+				return
 		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
@@ -1388,11 +1399,26 @@ func drop_selected(half: bool = false) -> void:
 		player.inventory.selected, count, cell), "drop", cell)
 
 
+## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
+## will be left by then (the second press put the rest down too). 0: nothing will be left.
+func _half_sent(held: ItemStack) -> int:
+	var now: int = Time.get_ticks_msec()
+	var same: bool = _halves_of == [player.inventory.selected, held.id, held.grade] and now < _halves_until and _halves.has(held.count)
+	if not same:
+		_halves = [held.count]
+		_halves_of = [player.inventory.selected, held.id, held.grade]
+	var left: int = _halves[_halves.size() - 1]
+	var count: int = Storage.half_of(left) if left > 0 else 0
+	_halves.append(left - count)
+	_halves_until = now + HALVES_MS
+	return count
+
+
 ## Offline: a request's world edits go straight into the world.
 func _apply_offline(o: WorldItems.Outcome, what: String, cell: Vector2i) -> void:
 	if not o.ok():
 		print("EVENSONG_ITEMS %s refused at=%d,%d: %s" % [what, cell.x, cell.y, o.why])
-		if not (what == "pickup" and o.why == WorldItems.WHY_NOTHING and _f_elsewhere(player, cell)):
+		if not (what == "pickup" and o.why in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, cell)):
 			say_refused(o.why, what)
 		return
 	for e: EditLog.WorldEdit in o.edits:

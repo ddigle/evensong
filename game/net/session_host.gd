@@ -1541,7 +1541,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 static func wants_channel(p: Player, c: Vector2i) -> bool:
 	return p.data != null and p.purify_on and not p.carrying_altar and p.channel_tick == 0 and p.vitals.alive() \
 		and not AltarMove.is_altar_cell(p.data, c) \
-		and WorldItems.pickup_check(p.data, p.sim_position, c) == WorldItems.WHY_NOTHING \
+		and WorldItems.pickup_check(p.data, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] \
 		and Purify.channel_refusal(p.data, p.class_id(), p.sim_position).is_empty()
 
 
