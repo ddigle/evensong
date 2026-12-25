@@ -343,7 +343,6 @@ var _spread_entrance_noted: bool = false
 
 
 func _ready() -> void:
-	ArtStyle.locked = true  # 2-2b: the picture set holds until this game ends (GameSettings.apply)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()
@@ -5480,7 +5479,6 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
-	ArtStyle.locked = false
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:
 		_quit_saved = true

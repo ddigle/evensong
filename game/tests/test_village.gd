@@ -675,7 +675,7 @@ func _check_behind(w: GameWorld) -> void:
 func _check_behind_main() -> void:
 	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
-	Village.test_new_kind = Village.Kind.FRONT  # R92: a new game is the oak village's; the fade is asked under the front one's oak
+	Village.new_kind = Village.Kind.FRONT  # R92: a new game is the oak village's; the fade is asked under the front one's oak
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	main.set_physics_process(false)
@@ -714,7 +714,7 @@ func _check_behind_main() -> void:
 				"perf [11]: back on the surface the oak fades again (%.2f)" % oak.modulate.a)
 	main.queue_free()
 	await await_frames(1)
-	Village.test_new_kind = Village.Kind.OAK
+	Village.new_kind = Village.Kind.NONE
 	ArtStyle.fable = was
 
 

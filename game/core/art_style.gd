@@ -25,6 +25,6 @@ extends RefCounted
 
 const DIR: String = "res://art/fable/"
 
-static var fable: bool = false
+static var fable: bool = true
 ## A game is running (Main is in the tree): the set stays as it is until the game ends (the two sets must not mix on one screen).
 static var locked: bool = false

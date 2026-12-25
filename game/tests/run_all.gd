@@ -299,6 +299,7 @@ func _run_file(path: String, timeout_sec: float, previous: String) -> FileReport
 		messages.append_array(pending)
 		messages.append_array(_log.take_errors())
 		return report
+	Village.new_kind = Village.Kind.NONE  # a file that is about a village sets it; the next one starts plain again
 	var instance: Object = script.new()
 	var test: TestCase = instance as TestCase
 	if test == null:

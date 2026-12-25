@@ -125,12 +125,7 @@ func _check_kinds() -> void:
 		var got: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host))
 		check(got != null and Village.kind_of(got) == kind, "a joiner reads which village it got")
 		check_eq(SurfaceGen.generate(got.world_seed, got.size, Village.kind_of(got)).content_hash(), made_hash, "and makes the same world from its seed")
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
-	check_eq(Village.kind_for_new(), Village.Kind.OAK, "a new world of the new set starts in the oak village")
-	ArtStyle.fable = false
-	check_eq(Village.kind_for_new(), Village.Kind.NONE, "one of the old set in none")
-	ArtStyle.fable = was
+	check_eq(CliOptions.parse(PackedStringArray(["--no-village"])).no_village, true, "--no-village: a plain surface")
 
 
 func _check_raise() -> void:

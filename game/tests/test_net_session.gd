@@ -1403,7 +1403,7 @@ func _launch_plain(dir: String, name: String, engine_args: Array, flags: Array) 
 	args.append_array(["--log-file", inst.log_path])
 	for a: Variant in engine_args:
 		args.append(str(a))
-	args.append("--")
+	args.append_array(["--", "--no-village"])
 	for f: Variant in flags:
 		args.append(str(f))
 	inst.pid = OS.create_process(_exe, args, false)

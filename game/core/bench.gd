@@ -153,19 +153,19 @@ static func preset_args(name: String) -> PackedStringArray:
 	match name:
 		"surface_night":
 			var rounds: int = ceili(float(MAX_SECONDS * 2 * Engine.physics_ticks_per_second) / FIGHT_ROUND_TICKS) + 1
-			return PackedStringArray(["--fable-art", "--class=paladin", "--time=night", "--test-altar-tier=2", "--test-at=64,58",
+			return PackedStringArray(["--class=paladin", "--time=night", "--test-altar-tier=2", "--test-at=64,58",
 				"--test-heretic=60,62/63,63/66,62/68,64/58,64/62,66/66,66/70,62",
 				"--test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest,hound,bloated,root",
 				"--test-creature=hare:3,deer:2", "--test-select=8", "--test-build=" + "/".join(_surface_build()),
 				"--test-field=" + "/".join(_surface_fields()),
 				"--bot=select:8;aimfoe;" + ";".join(_repeat("fight:600,0,20;wait:20", rounds))])
 		"dungeon1_boss":
-			return PackedStringArray(["--fable-art", "--class=miner", "--test-boss", "--test-ally=paladin,archer,cleric,herbalist",
+			return PackedStringArray(["--class=miner", "--test-boss", "--test-ally=paladin,archer,cleric,herbalist",
 				"--test-dungeon-heretic=52,27/51,29/53,29/48,36/56,37/52,41",
 				"--test-heretic-kind=knife,crossbow,firebomb,flagellant,priest,knife", "--test-no-spawns", "--test-select=8",
 				"--bot=wait:300;walkpath:52,37;aimboss;bossfight:%d,14" % BOSS_FIGHT_TICKS])
 		"dungeon2_saint":
-			return PackedStringArray(["--fable-art", "--class=paladin", "--seed=3", "--boss2=0,3",
+			return PackedStringArray(["--class=paladin", "--seed=3", "--boss2=0,3",
 				"--bot=aimboss;bossfight:%d,14" % BOSS_FIGHT_TICKS])
 	return PackedStringArray()
 

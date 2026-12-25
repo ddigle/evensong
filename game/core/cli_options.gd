@@ -15,7 +15,7 @@ extends RefCounted
 ##                                of two session windows: the first one must not leave early)
 ##   --overlay                    start with the debug overlay on (F3 toggles it)
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
-##   --fable-art                  2-2b: the front-village picture set without a window too (core/art_style.gd; with one it is the only set, R101)
+##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
@@ -193,7 +193,7 @@ var frames: int = DEFAULT_FRAMES
 var scale: int = 0
 var overlay: bool = false
 var no_evening: bool = false
-var fable_art: bool = false
+var no_village: bool = false
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
@@ -407,8 +407,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.overlay = true
 			"no-evening":
 				o.no_evening = true
-			"fable-art":
-				o.fable_art = true
+			"no-village":
+				o.no_village = true
 			"low":
 				o.low = true
 			"dummies":

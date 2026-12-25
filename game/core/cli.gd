@@ -22,8 +22,8 @@ func _ready() -> void:
 		get_tree().quit(2)
 		return
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
-	if options.fable_art or DisplayServer.get_name() != "headless":  # R101: whatever is drawn is drawn from the new set (view3d/)
-		ArtStyle.fable = true  # before anything is drawn
+	if options.no_village:
+		Village.new_kind = Village.Kind.NONE  # before the scene generates its world
 	if options.low:
 		View3D.low = true
 	if options.test_snapshot_chunk_bytes > 0:

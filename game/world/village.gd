@@ -24,9 +24,9 @@ const RAISE_RETRY_TICKS: int = 60
 ## A plot found waiting more than this many of those times running is told to the player (somebody passing over it is not). PROVISIONAL (not in docs).
 const WAIT_NOTE_TRIES: int = 5
 
-## Test only: the village a new world of the new set gets (Kind.OAK in the game), so tests about the front village's scenery can make a
-## running game in it.
-static var test_new_kind: int = Kind.OAK
+## The village a world made now gets (GameWorld.generate). --no-village and the test runner set Kind.NONE: tests place things on tiles of the plain
+## surface and set a village where they are about one.
+static var new_kind: int = Kind.OAK
 
 
 ## R92: one thing the oak village gains (a house with its yard, a round of lamps): its cells block once it stands, from altar tier `tier` on.
@@ -165,11 +165,6 @@ static func test_layout(l: Layout) -> void:
 		_layouts[l.kind] = l
 	_anchors.clear()
 	_fine.clear()
-
-
-## The village a world made now gets (GameWorld.generate): the oak village with the new picture set, none with the old one.
-static func kind_for_new() -> int:
-	return test_new_kind if ArtStyle.fable else Kind.NONE
 
 
 ## The village's cell (0, 0) on a map of `size`: its altar spot lands where SurfaceGen puts the altar of a world without it.

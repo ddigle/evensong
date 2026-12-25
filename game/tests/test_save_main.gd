@@ -483,7 +483,7 @@ func _game(flags: Array, frames: int = PROCESS_FRAMES) -> Array:
 	var args: PackedStringArray = ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--log-file", log_path]
 	if frames > 0:
 		args.append_array(["--quit-after", str(frames)])
-	args.append("--")
+	args.append_array(["--", "--no-village"])
 	for f: Variant in flags:
 		args.append(str(f))
 	var pid: int = OS.create_process(OS.get_executable_path(), args, false)
