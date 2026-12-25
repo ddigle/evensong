@@ -68,6 +68,7 @@ static var _beds: Dictionary[Vector2i, Dictionary] = {}
 var _all: Dictionary[Vector2i, MultiMeshInstance3D] = {}  # by square
 var _clean: Dictionary[Vector2i, bool] = {}  # by tile: whether it was clean land when its square was last built
 var _born: Dictionary[Vector2i, float] = {}  # by tile: when what grows on it comes up (_clock), where the land was cleansed or taken just now
+var _held: Dictionary[Vector2i, float] = {}  # by tile: not before this (hold)
 var _clock: float = 1.0
 var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
@@ -243,8 +244,26 @@ func _birth(c: Vector2i, first: bool) -> float:
 	var was: bool = _clean.get(c, clean)
 	_clean[c] = clean
 	if clean != was and not first:
-		_born[c] = _clock + (0.15 + 0.85 * fposmod(sin(c.x * 12.99 + c.y * 78.23) * 43758.5, 1.0)) * COMES_UP
+		var from: float = _held.get(c, 0.0)
+		_born[c] = maxf(_clock, from) + _late(c)
 	return _born.get(c, 0.0)
+
+
+static func _late(c: Vector2i) -> float:
+	return (0.15 + 0.85 * fposmod(sin(c.x * 12.99 + c.y * 78.23) * 43758.5, 1.0)) * COMES_UP
+
+
+## The light that cleansed these tiles is still on its way (a raised altar's ring, Rite3D.held: seconds): nothing comes up there before it. The
+## squares that show them already (a guest hears of the ring after the tiles) are built again.
+func hold(tiles: Dictionary[Vector2i, float]) -> void:
+	for c: Vector2i in tiles:
+		_held[c] = _clock + tiles[c]
+		var born: float = _born.get(c, 0.0)
+		if born > _clock:
+			_born[c] = _held[c] + _late(c)
+			var k: Vector2i = Vector2i((Vector2(c) / DecorView.SQUARE).floor())
+			if _all.has(k) and not _due.has(k):
+				_due.append(k)
 
 
 ## What is near the tiles of square `k`: how far the nearest trunk is (tiles), or -1 beside something to pick, which nothing may hide.

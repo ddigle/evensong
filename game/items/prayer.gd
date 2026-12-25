@@ -83,6 +83,7 @@ const WHY_ZEAL: String = "zeal still lasts"
 const WHY_FAITH: String = "not enough faith"
 const WHY_COMBAT: String = "in combat"
 const WHY_MEDITATING: String = "meditating"
+const WHY_MEDITATED_AT: String = "someone meditates at it"
 ## M10-fix: why a prayer stopped at the gather's end (the cleric alone: Config.PRAYER_MIN_PARTICIPANTS).
 const WHY_NOBODY: String = "nobody joined"
 ## M10b: why the host refused an ANSWER (submit): the sender is in no prayer, it names another prayer, a turn not open yet, a turn
@@ -246,7 +247,7 @@ static func tap_refusal(p_data: WorldData, p: Player, players: Array[Player]) ->
 
 
 ## Whether `p` is in combat now (Config.PRAYER_COMBAT_*): it took damage within PRAYER_COMBAT_HURT_TICKS, or a live heretic of
-## `heretics` engaged with someone (a target, or watching the light's edge) stands within PRAYER_COMBAT_REACH_PX of the altar.
+## `heretics` engaged with someone (a target, or watching the light's edge) stands within PRAYER_COMBAT_REACH_PX of the altar's light.
 func in_combat(p: Player, heretics: Array[HereticSim]) -> bool:
 	var id: int = p.get_instance_id()
 	if hurt_at.has(id) and clock - hurt_at[id] < Config.PRAYER_COMBAT_HURT_TICKS:
@@ -254,9 +255,10 @@ func in_combat(p: Player, heretics: Array[HereticSim]) -> bool:
 	if data == null or not data.altar_rect.has_area():
 		return false
 	var centre: Vector2 = data.altar_center_px()
+	var reach: float = WorldProgress.radius_px(data) + Config.PRAYER_COMBAT_REACH_PX
 	for h: HereticSim in heretics:
 		if h.alive() and (h.has_target or h.state == HereticSim.State.EDGE) \
-				and h.pos.distance_to(centre) <= Config.PRAYER_COMBAT_REACH_PX:
+				and h.pos.distance_to(centre) <= reach:
 			return true
 	return false
 
@@ -890,6 +892,11 @@ func _end() -> void:
 ## Whether the altar may not be lifted now (a prayer under way or anyone meditating at it: README "M10a F").
 func blocks_lift() -> bool:
 	return running() or not meditators.is_empty()
+
+
+## Why it may not (blocks_lift).
+func lift_refusal() -> String:
+	return WHY_RUNNING if running() else WHY_MEDITATED_AT
 
 
 func describe() -> String:

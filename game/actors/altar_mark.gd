@@ -12,9 +12,7 @@ func _init() -> void:
 	centered = false
 	texture = load(PATH)
 	raise(false)
-	var mat: CanvasItemMaterial = CanvasItemMaterial.new()
-	mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
-	material = mat
+	material = FixtureView.unshaded_material()
 	visible = false
 
 

@@ -380,6 +380,10 @@ func _check_title_and_start() -> void:
 	var w0: String = t.store.world_path("w0")  # w1 again, first in the list
 	var bytes: PackedByteArray = FileAccess.get_file_as_bytes(t.store.world_path("w1"))
 	saved.character.hair = 3
+	saved.character.place_world = "w0"
+	saved.character.place_map = Config.MAP_DUNGEON
+	saved.character.bag_world = "w1"
+	saved.character.bag_map = Config.MAP_SURFACE
 	SaveWorldTest._write(w0, bytes)
 	SaveWorldTest._write((w0 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
 	check_eq(t.store.write_together([SaveStore.part(w0, bytes),
@@ -394,7 +398,45 @@ func _check_title_and_start() -> void:
 	check(not SaveStore.exists(w0) and not t._world_list_error.visible, "free: the world is gone")
 	await await_frames(1)
 	check(t.get_viewport().gui_get_focus_owner() != null, "and the keyboard is on a button of the list still")
-	check_eq(CharacterSave.load_from(t.store.character_path("안나")).character.hair, 3, "and its character is the last save's")
+	var kept: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
+	check_eq(kept.hair, 3, "and its character is the last save's")
+	check(kept.place_world.is_empty() and kept.bag_world == "w1", "who comes back to no dungeon of a new world of its name, but knows a bag elsewhere")
+	# Its file saved long ago, maybe by a newer build with words this one does not know: only the place and the bag go.
+	kept.place_world = "w0"
+	kept.place_map = Config.MAP_DUNGEON
+	kept.hp = 41
+	var old: String = CharacterSave.encode(kept).get_string_from_ascii()
+	var stamp: String = JSON.parse_string(old)["saved"]
+	old = old.replace(stamp, "2026-01-02T03:04:05").replace("\"hp\"", "\"later\": [1, 2.5], \"hp\"")
+	var less: Dictionary = JSON.parse_string(CharacterSave.without_world(old.to_ascii_buffer(), "w0").get_string_from_ascii())
+	var whole: Dictionary = JSON.parse_string(old)
+	check(whole.erase("place") and less == whole, "the rest of the file is as it was")
+	check(CharacterSave.without_world(old.to_ascii_buffer(), "w1").get_string_from_ascii().contains("\"map\": 1") \
+		and CharacterSave.without_world(old.to_ascii_buffer(), "w2").is_empty(), "a bag's world; and one he has nothing in")
+	# Another world's last save that is not in place yet, with a character who has a place in the deleted one: both are there after it.
+	SaveWorldTest._write(w0, bytes)
+	kept.place_world = "w0"
+	kept.place_map = Config.MAP_DUNGEON
+	kept.hair = 2
+	SaveWorldTest._write(t.store.character_path("안나"), CharacterSave.encode(kept))
+	kept.hair = 4
+	var w1: String = t.store.world_path("w1")
+	var newer: WorldSave.Saved = WorldSave.read(bytes)
+	SaveWorldTest._remove_dir(w1 + SaveStore.BAK_EXT)
+	DirAccess.remove_absolute(w1 + SaveStore.BAK_EXT)
+	SaveWorldTest._write((w1 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
+	check_eq(t.store.write_together([SaveStore.part(w1, bytes), SaveStore.part(t.store.character_path("안나"), CharacterSave.encode(kept))]), "",
+		"setup: w1's save waits (%s)" % newer.ok())
+	var note: int = Array(DirAccess.get_files_at(_dir)).filter(func(f: String) -> bool: return f.ends_with(SaveStore.NOTE_EXT)).size()
+	check_eq(note, 1, "setup: its note is there")
+	t.show_screen(TitleMenu.Screen.WORLDS)
+	_press_delete(t._world_list)
+	check(not SaveStore.exists(w0), "w0 is gone")
+	SaveWorldTest._remove_dir(w1 + SaveStore.BAK_EXT)
+	check_eq(t.store.finish([w1]), "", "the way free: w1's save is put in place")
+	var after: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
+	check(after.hair == 4 and FileAccess.get_file_as_bytes(w1) == bytes, "with its character's (%d)" % after.hair)
+	await await_frames(1)
 	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
 	SaveWorldTest._write(t.store.character_path("하나"), CharacterSave.encode(saved.character))
 	t.show_screen(TitleMenu.Screen.CHARACTERS)

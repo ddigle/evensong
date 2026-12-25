@@ -267,8 +267,15 @@ func _check_rite(view: View3D) -> void:
 	pv.wait_for(func(_cell: Vector2i) -> int: return 20, 0)
 	view.rite.follow()
 	check_eq(view.rite.waves, 2, "none for what waits")
+	var ashes: Array[bool] = []
+	for f: PurifyView.Flash in pv.flashes:
+		ashes.append(f.ash.is_visible_in_tree())
+	check_eq(ashes, [false, false, false, false, false, true] as Array[bool], "whose ash lies there till the ring comes")
+	var secs: float = view.rite.held.get(c + Vector2i(3, 0), 0.0)
+	check(view.rite.held.size() == 1 and absf(secs - 20.0 / Config.NET_TICK_RATE) < 0.001, "and whose plants are told to wait (%s)" % view.rite.held)
 	pv.advance(25)
 	view.rite.follow()
+	check(view.rite.held.is_empty(), "once")
 	check_eq(view.rite.waves, 2, "nor when the ring has come")
 	var wide: Array[Vector2i] = []
 	for x: int in Rite3D.WIDEST * 2 + 1:
@@ -290,6 +297,11 @@ func _check_rite(view: View3D) -> void:
 	check(not Purify.is_corrupted(view.world.data, c), "setup: he stands on clean land")
 	check(d._birth(c, false) > d._clock, "comes up after the cleansing")
 	check_eq(d._birth(c, false), d._born.get(c, 0.0), "once")
+	d.hold({c: 2.0})  # the ring's word after the square was built
+	check(d._birth(c, false) > d._clock + 2.0, "after the altar's ring, if that is what cleanses it")
+	d._clean[c] = false
+	check(d._birth(c, false) > d._clock + 2.0, "and with the word first too")
+	d._held.clear()
 	# a map just entered: what the picture shows at once, the rest after it
 	var fresh: Decor3D = Decor3D.new()
 	fresh.setup(view.world.decor, view.ground, view.cards)
@@ -399,6 +411,25 @@ func _check_game() -> void:
 	check_eq(off_wall, 0, "its whole top picks its tile")
 	var face: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, view.ground.height(foot.get_center()) + 4.0 * Ground3D.PX, foot.end.y / Ground3D.A * Ground3D.PX)
 	check_eq(Aim.feet_cell(view.ground_under(view.cam.unproject_position(face))), c + Vector2i.DOWN, "the foot of its face the tile below")
+	# the target's brackets lie on its top (the ground they are drawn on is under it), and only there
+	var aimed: TargetMarker = TargetMarker.new()
+	aimed.visible = true
+	aimed.position = Vector2(c * Config.TILE)
+	view.ghost.point(aimed, world.data)
+	var lies: Vector2 = Vector2(view.ghost.brackets.position.x, view.ghost.brackets.position.z * Ground3D.A) / Ground3D.PX
+	check(view.ghost.brackets.visible and foot.has_point(lies) and view.ghost.brackets.position.y > top_y, "a wall aimed at has the brackets on it (%s)" % lies)
+	aimed.position.y += Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(view.ghost.brackets.visible and Vector2(view.ghost.brackets.position.x, view.ghost.brackets.position.z * Ground3D.A).distance_to(lies * Ground3D.PX) < 0.01,
+		"its face aimed at (the tile below): on the same wall")
+	aimed.position.y += Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(not view.ghost.brackets.visible, "the ground before it shows its own")
+	aimed.position.y -= 2 * Config.TILE
+	aimed.position.x += 2 * Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(not view.ghost.brackets.visible, "the ground beside it shows its own")
+	aimed.free()
 	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
 	world.builds.update_cell(c)
 	await await_frames(2)
@@ -449,6 +480,38 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	# more torches than the sheet has cells: who comes then is drawn, and one flame less
+	var lit: Array[Vector2i] = []
+	var by: Vector2i = Vector2i(main.player.position / Config.TILE)
+	for y: int in range(by.y - 9, by.y + 9):
+		for x: int in range(by.x - 14, by.x + 14):
+			if lit.size() < 170 and world.data.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
+				lit.append(Vector2i(x, y))
+				world.data.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_TORCH)
+				world.fixtures.update_cell(Vector2i(x, y))
+	await await_frames(2)
+	check_eq(view.cards._free_small.size(), 0, "setup: %d torches fill the sheet" % lit.size())
+	var late: Node2D = Node2D.new()
+	late.position = main.player.position
+	late.add_child(Sprite2D.new())
+	world.entities.add_child(late)
+	await await_frames(2)
+	check(_card_of(view, late).cell >= 0 and _card_of(view, late).mesh.visible, "who comes to a base of torches has his picture")
+	check(_card_of(view, main.player).mesh.visible, "and the player keeps his")
+	late.free()
+	for l: Vector2i in lit:
+		world.data.set_value(WorldData.Layer.PLACEABLE, l, WorldData.PLACEABLE_NONE)
+		world.fixtures.update_cell(l)
+	await await_frames(2)
+	check(view.cards._free_small.size() > 100, "the torches gone, the cells are free again (%d)" % view.cards._free_small.size())
+	# an effect that starts on somebody in the picture glows as one he came with
+	var me: Cards3D.Card = _card_of(view, main.player)
+	var marks: EffectMarks = main.player.get_node("EffectMarks")
+	for kinds: Array[int] in [[EffectMarks.Kind.POISON] as Array[int], [EffectMarks.Kind.BUFF, EffectMarks.Kind.POISON] as Array[int]]:
+		marks.show_kinds(kinds)
+		check(marks._sprites.all(func(m: Sprite2D) -> bool: return me.glows.has(m)), "%d marks over the player glow" % kinds.size())
+	marks.show_kinds([])
+	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)
@@ -611,6 +674,14 @@ func _check_game() -> void:
 	view._ease_size = win.size + Vector2i.ONE
 	view._ease()
 	check(View3D.eased == 0 and win.scaling_3d_scale == 1.0 and view.env.glow_enabled, "another window size: seen anew")
+	for same: bool in [true, false]:  # the next game's view
+		View3D.eased = 2
+		View3D._eased_in = win.size if same else win.size + Vector2i.ONE
+		view._ease_size = Vector2i.ZERO
+		view._ease()
+		check_eq(View3D.eased, 2 if same else 0, "a game begun after the window was %s in the start menu" % ("left as it was" if same else "changed"))
+	View3D.eased = 0
+	view._set_low()
 	# the map it leaves
 	var hero: Player = main.player
 	main.player = null
@@ -718,7 +789,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	d.layers[WorldData.Layer.WALL] = kept
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
-	_check_drips(main, view, map)
+	await _check_drips(main, view, map)
 	_check_fall(main, view, map)
 	_check_glints(main, view)
 	_check_takes(main, view)
@@ -1103,3 +1174,21 @@ func _check_drips(main: Main, view: View3D, map: int) -> void:
 	for k: int in spots.size():
 		view.drips.follow()
 	check(view.drips.shown(i), "and falls again once it is gone")
+	# a torch on the floor right under a wall's face shines from its flame, as one in the open does
+	var under: Vector2i = Vector2i(-1, -1)
+	for y: int in range(1, d.size.y):
+		for x: int in d.size.x:
+			if under.x < 0 and Walls.is_face(d, Vector2i(x, y - 1)) and Movement.can_stand(d, Arena.spawn_feet(Vector2i(x, y))) \
+					and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
+				under = Vector2i(x, y)
+	var high: Array[float] = []
+	for at: Array in [[under, WorldData.PLACEABLE_TORCH], [c, WorldData.PLACEABLE_TORCH], [under, WorldData.PLACEABLE_LANTERN]]:
+		var t: Vector2i = at[0]
+		var what: int = at[1]
+		view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, what))
+		await await_frames(2)
+		var lamp: OmniLight3D = view._lamps[view.world.fixtures.light_nodes[t].get_instance_id()]
+		high.append(lamp.position.y)
+		check(absf(lamp.position.z - view.ground.at(Vector2(t.x, t.y + 1) * Config.TILE).z) < 1.0, "%s: by its own foot" % [at])
+		view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, 0))
+	check(absf(high[0] - high[1]) < 0.05 and absf(high[2] - high[1]) < 0.05, "a floor torch and a lantern under a wall (%s) are as high as one in the open (%s)" % [under, high])
