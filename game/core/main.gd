@@ -2626,10 +2626,11 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 		Tier2.SAINT:
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
-			for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
-				if gone.has(Crafting.RELIC) and inv.count_of(what) > 0:
-					return PackedStringArray(["", NamesKo.next_place(what, crowded)])
 			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
+				if inv.count_of(Crafting.station_icon(Crafting.RELIC)) > 0:
+					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded)])
+				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
+					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded)])
 				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
@@ -3712,7 +3713,7 @@ func _crafting_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
 			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
 		close_crafting()
-	elif _interacts(event) or _is_enter(event):
+	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"hotbar_prev"):

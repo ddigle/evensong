@@ -572,8 +572,8 @@ func _ghost_of(from: int, name: String, class_id: String) -> int:
 	return 0
 
 
-## The newcomer's hello waits while the transport finds out whether the old connection still answers: gone, and the newcomer comes in; not
-## within Config.NET_GHOST_SEC, and it is refused as ever.
+## The newcomer's hello waits while the old connection is asked whether it is alive: it answers, and the newcomer is refused as ever; it does
+## not within Config.NET_GHOST_SEC, and it is let go and the newcomer comes in.
 func _wait_for_ghost(peer_id: int, ghost: int, payload: PackedByteArray) -> void:
 	s.transport.probe(ghost, true)
 	held[peer_id] = Held.new()
@@ -585,8 +585,13 @@ func _wait_for_ghost(peer_id: int, ghost: int, payload: PackedByteArray) -> void
 func _admit_held(now: int) -> void:
 	for id: int in held.keys():
 		var h: Held = held[id]
+		var alive: bool = roster.has(h.ghost) and s.transport.answers(h.ghost)
+		if not alive and roster.has(h.ghost) and now - h.since_ms > int(Config.NET_GHOST_SEC * 1000.0):
+			s.log_event("dropped", "peer=%d reason=no_answer" % h.ghost)
+			s.multiplayer.multiplayer_peer.disconnect_peer(h.ghost)
+			on_peer_disconnected(h.ghost)  # now: ENet tells only when its goodbye too has gone unanswered (nobody is in the room by then)
 		var gone: bool = not roster.has(h.ghost)
-		if gone or now - h.since_ms > int(Config.NET_GHOST_SEC * 1000.0):
+		if gone or alive:
 			s.log_event("held", "peer=%d behind=%d %s" % [id, h.ghost, "came_back" if gone else "still_there"])
 			_let_go_of(id)
 			on_hello(id, h.hello, false)

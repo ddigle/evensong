@@ -558,6 +558,8 @@ static func _int_flag(args: Dictionary[String, String], key: String, fallback: i
 
 ## Removes the run folders in `root` in which nothing was written since `before` (unix time).
 static func forget_old(root: String, before: int) -> void:
+	if not DirAccess.dir_exists_absolute(root):
+		return  # nothing has run here yet
 	for run: String in DirAccess.get_directories_at(root):
 		var dir: String = root.path_join(run)
 		if _last_write(dir) < before:

@@ -83,9 +83,14 @@ func address_of(_peer_id: int) -> String:
 	return ""
 
 
-## `on`: a connection that does not answer within a few seconds is given up now, not after the usual time (one that is alive stays). false: as usual.
+## `on`: ask connection `peer_id` whether it is alive (answers). false: no more.
 func probe(_peer_id: int, _on: bool) -> void:
 	pass
+
+
+## Whether `peer_id` has answered since probe; asks again now and then, so call it every tick (true: the transport cannot tell).
+func answers(_peer_id: int) -> bool:
+	return true
 
 
 func pop_stats() -> Stats:

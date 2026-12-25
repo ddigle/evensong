@@ -156,6 +156,11 @@ class OpenTransport:
 		if on:
 			probed.append(peer_id)
 
+	var alive: Array[int] = []
+
+	func answers(peer_id: int) -> bool:
+		return alive.has(peer_id)
+
 	func can_send_to(_peer_id: int) -> bool:
 		return true
 
@@ -282,7 +287,8 @@ func _check_ghost() -> void:
 	check(r.host.held.has(51) and net.probed == [50] and not r.host.refused_ms.has(51), "hers from the same place: it waits, the old connection is asked")
 	r.host._admit_held(now)
 	check(r.host.held.has(51) and member_of_peer(r, 50) != null, "it waits on")
-	r.host._admit_held(now + int(Config.NET_GHOST_SEC * 1000.0) + 1000)
+	net.alive.append(50)
+	r.host._admit_held(now)
 	check(r.host.held.is_empty() and r.host.refused_ms.has(51) and member_of_peer(r, 50) != null and net.probed.is_empty(),
 		"the old one answers: it stays, the new one is refused, and the connection is timed as ever again")
 	# Two wait and one of them gives up: the other waits on.
@@ -291,9 +297,9 @@ func _check_ghost() -> void:
 		r.host.on_hello(peer, hello)
 	r.host.on_peer_disconnected(55)
 	check(r.host.held.keys() == [53] and net.probed == [50], "one of two that wait is gone: still asked")
-	# Her game died: the transport gives the old connection up.
-	r.host.on_peer_disconnected(50)
-	r.host._admit_held(Time.get_ticks_msec())
+	# Her game died: no answer.
+	net.alive.clear()
+	r.host._admit_held(Time.get_ticks_msec() + int(Config.NET_GHOST_SEC * 1000.0) + 1000)
 	check(member_of_peer(r, 53) != null and member_of_peer(r, 50) == null and r.host.roster.count() == 2 and r.host.held.is_empty()
 		and r.s.names[r.host.roster.slot_of(53)] == "mina", "the old one is dead: she is in, by her name")
 	_free_rig(r)

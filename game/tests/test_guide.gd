@@ -228,6 +228,12 @@ func _check_tier2_steps() -> void:
 	inv.add(Crafting.station_icon(Crafting.RELIC), 1)
 	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), false),
 		"it is in the bag: put it down")
+	inv.add(Crafting.ANVIL, 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), false),
+		"not the spare anvil beside it")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == Crafting.ANVIL:
+			inv.remove(i, 1)
 	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE)[1], NamesKo.NEXT_RAISE2, "a spare one while another stands: raise")
 	for i: int in inv.size():
 		if inv.stack_at(i) != null and inv.stack_at(i).id == Crafting.station_icon(Crafting.RELIC):

@@ -1542,7 +1542,7 @@ func _input(event: InputEvent) -> void:
 	if not over_bag(at):
 		return
 	var mine: bool = player != null and is_instance_valid(player)
-	var windows: bool = chest.is_open() or shop.is_open() or crafting.is_open()
+	var windows: bool = chest.is_open() or shop.is_open()  # which it closes; it would craft, in that one
 	if mb.button_index != MOUSE_BUTTON_LEFT and not mb.is_action(&"use_item") and (windows and mb.is_action(&"interact")
 			or BAG_ACTIONS.any(func(a: StringName) -> bool: return mb.is_action(a))):
 		return  # a side button that opened the bag closes it again, wherever the pointer is

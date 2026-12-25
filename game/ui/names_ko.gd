@@ -428,9 +428,8 @@ static func recipe_does(r: Crafting.Recipe) -> String:
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
 	if not Pad.on:
-		var f: String = GameSettings.action_label(&"interact")
-		if f == "좌클릭" or f == "Enter":
-			text = text.replace(" · {f}", "")  # the click or the Enter it names beside it
+		if GameSettings.action_label(&"interact") == "Enter" or InputMap.action_get_events(&"interact").any(func(e: InputEvent) -> bool: return e is InputEventMouseButton):
+			text = text.replace(" · {f}", "")  # the Enter it names beside it; a mouse button makes nothing by itself (Main._crafting_input)
 		var closes: Array[StringName] = [&"toggle_inventory"]
 		if what != "buy":
 			closes.append(&"craft_hand")
@@ -783,7 +782,7 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Skills.WHY_FULL_HP: "체력 가득", Skills.WHY_NO_ARENA: "쓸 수 없음", Skills.WHY_BROKEN: "무기가 부서짐", Skills.WHY_PRAYING: "기도 중",
 	Skills.WHY_CUT: "맞아서 끊김 · 다시 쓸 수 있음",  # playtest2 dungeon2-q5
 	Potions.WHY_NOT_POTION: "던질 물약을 손에 드세요", Potions.WHY_HERBALIST: "약초사만", Potions.WHY_GONE: "물약 없음",
-	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
+	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_STRONGER: "더 센 효과 중", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
 const RESOURCES: Dictionary[String, String] = {
 	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",

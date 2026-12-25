@@ -4,10 +4,8 @@ extends NetTransport
 ## (LAN, Tailscale 100.x). Byte counts come from ENetConnection statistics. Every connection gets
 ## Config.NET_ENET_THROTTLE (ENet's packet throttle never lowers, so it never drops state batches).
 
-## ENet's own: tries, the least and the most time (ms) without an answer.
-const ENET_TIMEOUT: Vector3i = Vector3i(32, 5000, 30000)
-
 var _peer: ENetMultiplayerPeer
+var _asked: Dictionary[int, Vector2i] = {}  # by peer probed: its throttle epoch then, and when it was asked last (ms)
 
 
 func kind() -> String:
@@ -65,12 +63,33 @@ func address_of(peer_id: int) -> String:
 	return p.get_remote_address() if p != null else ""
 
 
-## ENet itself pings every peer and has its answer, whatever the game sends.
+## ENet's own ping, which every peer acknowledges whatever its game does. ENet shows no "last heard": but the first acknowledgement after each
+## throttle interval moves the throttle's epoch, so with an interval shorter than NET_GHOST_ASK_MS the epoch moves with the answer. (Its own
+## timeout is no measure: it looks at the oldest unanswered message only, at doubling intervals, up to as long again as the peer has been dead.)
 func probe(peer_id: int, on: bool) -> void:
+	_asked.erase(peer_id)
 	var p: ENetPacketPeer = _peer.get_peer(peer_id) if _peer != null and super.can_send_to(peer_id) else null
-	if p != null:
-		var t: Vector3i = Config.NET_GHOST_TIMEOUT if on else ENET_TIMEOUT
-		p.set_timeout(t.x, t.y, t.z)
+	if p == null:
+		return
+	var t: Vector3i = Config.NET_ENET_THROTTLE
+	p.throttle_configure(Config.NET_GHOST_ASK_MS / 2 if on else t.x, t.y, t.z)
+	if on:
+		_asked[peer_id] = Vector2i(int(p.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE_EPOCH)), Time.get_ticks_msec())
+		p.ping()
+
+
+func answers(peer_id: int) -> bool:
+	var p: ENetPacketPeer = _peer.get_peer(peer_id) if _peer != null and super.can_send_to(peer_id) else null
+	if p == null or not _asked.has(peer_id):
+		return false
+	var asked: Vector2i = _asked[peer_id]
+	if int(p.get_statistic(ENetPacketPeer.PEER_PACKET_THROTTLE_EPOCH)) != asked.x:
+		return true
+	var now: int = Time.get_ticks_msec()
+	if now - asked.y >= Config.NET_GHOST_ASK_MS:
+		_asked[peer_id] = Vector2i(asked.x, now)
+		p.ping()
+	return false
 
 
 func pop_stats() -> Stats:
@@ -94,6 +113,7 @@ func close() -> void:
 	if _peer != null:
 		_peer.close()
 	_peer = null
+	_asked.clear()
 	state = State.CLOSED
 
 
