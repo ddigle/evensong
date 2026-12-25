@@ -48,7 +48,7 @@ func follow(tier: int) -> void:
 			if not _walls.has(door):
 				_walls[door] = Walls3D.alone(door)
 			var at: Vector2 = Vector2(build.cell * Config.TILE)
-			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, ground.height(at + Vector2(0.5, 1.4) * Config.TILE), 0), build.allowed)
+			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, ground.bed(at + Vector2(0.5, 1.4) * Config.TILE), 0), build.allowed)
 
 
 func _show_prop(tex: Texture2D, origin: Vector2i) -> void:

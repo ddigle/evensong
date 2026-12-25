@@ -20,6 +20,8 @@ const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const ZONE_GAIN: float = 0.62
 const POND_RIM: float = 2.0
+## The water's height (units).
+const POND_Y: float = -0.13
 const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
@@ -91,6 +93,7 @@ var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
+var ice: Ice3D  # null where no water lies in the ground
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -211,6 +214,8 @@ func _start() -> void:
 	else:
 		_build_wood()
 	solids.players = cards.players
+	var d: WorldData = world.data
+	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
 	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
 	if not below:
@@ -315,6 +320,7 @@ func _stop() -> void:
 	cave = null
 	relics = null
 	drips = null
+	ice = null
 	decor = null
 
 
@@ -508,9 +514,12 @@ func _build_floor(oak: bool, below: bool) -> void:
 		m.shader = load("res://view3d/water.gdshader") as Shader
 		pond.material_override = m
 		var p: Vector2 = Vector2(Village.origin_of(world.data) * Config.TILE) + wet.get_center() * Config.TILE
-		pond.position = Vector3(p.x * Ground3D.PX, -0.13, p.y / Ground3D.A * Ground3D.PX)
+		pond.position = Vector3(p.x * Ground3D.PX, POND_Y, p.y / Ground3D.A * Ground3D.PX)
 		pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pond)
+		ice = Ice3D.new()
+		add_child(ice)
+		ice.setup(ground, world.dust_view)
 	_over = MeshInstance3D.new()
 	var sheet: PlaneMesh = PlaneMesh.new()
 	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / Ground3D.A) * Ground3D.PX
@@ -722,6 +731,8 @@ func _follow(delta: float) -> void:
 		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
+	if ice != null:
+		ice.follow(delta)
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data))
@@ -785,7 +796,7 @@ func _light(_delta: float) -> void:
 	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
-		if flat_lamp == null:
+		if flat_lamp == null or not flat_lamp.visible or flat_lamp.self_modulate.a < 1.0:  # its house does not stand yet, or comes up (VillageView)
 			continue
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
@@ -822,7 +833,7 @@ func _light(_delta: float) -> void:
 				_smoke[n] = _chimney()
 				_smoke[n].position = solids.lifts[n]
 				add_child(_smoke[n])
-			_smoke[n].visible = n.is_visible_in_tree()
+			_smoke[n].visible = n.is_visible_in_tree() and n.self_modulate.a >= 1.0  # not before its house stands
 			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
 			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
 

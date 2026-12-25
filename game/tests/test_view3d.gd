@@ -177,14 +177,82 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
 	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
-	# a tree by a square's edge: what grew at its foot in the next square goes with it
+	# a tree by a square's edge: the next square knows of it; what grows at its foot stays when it is felled or burnt
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
 			var at: int = view.decor._rev
+			var foot: Dictionary[Vector2i, float] = view.decor._growing(c / DecorView.SQUARE)
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP))
 			check(view.world.decor.changed[c / DecorView.SQUARE + Vector2i(1, 0)] > at, "felled by the edge: the next square is drawn again too")
+			check(view.decor._growing(c / DecorView.SQUARE) == foot, "and its undergrowth stays")
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
 			break
+
+
+## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.
+func _check_ice(view: View3D) -> void:
+	var d: WorldData = view.world.data
+	var deep: Array[Vector2i] = []
+	for c: Vector2i in Village.layout_of(d).water:
+		var at: Vector2i = Village.origin_of(d) + c
+		if view.ground.height((Vector2(at) + Vector2(0.5, 0.5)) * Config.TILE) < -0.4:
+			deep.append(at)
+	check(deep.size() > 9 and view.ice != null, "the pond is deeper than its water's height on %d tiles" % deep.size())
+	for on: bool in [true, false]:
+		for c: Vector2i in deep:
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_ICE if on else WorldData.PLACEABLE_VILLAGE_WATER))
+		view.ice.follow(0.0)
+		view.ice.follow(1.0)
+		var off: PackedStringArray = []
+		for c: Vector2i in deep:
+			var foot: float = view.ground.height((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+			if is_equal_approx(foot, Ice3D.TOP) != on or view.ice.plates.has(c) != on or view.ground.bed((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE) > -0.4:
+				off.append("%s %.2f" % [c, foot])
+		if on:
+			var jump: float = 0.0
+			for c: Vector2i in deep:  # from the ice to the banks round it, a px at a time
+				for way: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT] as Array[Vector2]:
+					for px: int in 40:
+						var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE + way * px
+						jump = maxf(jump, absf(view.ground.height(from + way) - view.ground.height(from)))
+			check(jump < 0.12, "no step on the way off the ice (%.2f)" % jump)
+		check(off.is_empty(), "%s: %s" % ["frozen, it is walked on over the water" if on else "thawed, the plates are gone", ", ".join(off)])
+	check(Ice3D.TOP > View3D.POND_Y, "the ice lies over the water")
+
+
+
+## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
+func _check_sails(view: View3D) -> void:
+	var parts: Array[SolidStage.Seen] = []
+	for e: SolidStage.Seen in view.solids.shown:
+		if e.spec.what in [&"mill", &"sails"]:
+			parts.append(e)
+	if not check_eq(parts.size(), 2, "the mill and its sails"):
+		return
+	var hidden: Array[bool] = [parts[0].sprite.visible, parts[1].sprite.visible]
+	var apart: Vector3 = view.solids.shown[parts[0]].position - view.solids.shown[parts[1]].position
+	for a: float in [0.001, 0.4, 0.8, 1.0] as Array[float]:
+		for e: SolidStage.Seen in parts:
+			e.sprite.visible = true
+			e.sprite.self_modulate.a = a
+		for e: SolidStage.Seen in parts:
+			view.solids._look(e)
+		view.solids._lift()
+		check((view.solids.shown[parts[0]].position - view.solids.shown[parts[1]].position).is_equal_approx(apart), "one piece at %.1f" % a)
+		if a < 0.01:
+			for e: SolidStage.Seen in parts:
+				var n: MeshInstance3D = view.solids.shown[e]
+				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
+	check(view.solids.rising.is_empty(), "and stands")
+	var early: PackedStringArray = []
+	view._light(0.0)
+	for l: Node in view.world.lighting.torches.get_children():
+		if l is PointLight2D and not (l as PointLight2D).visible and view._lamps.has(l.get_instance_id()):
+			early.append(l.name)
+	check(early.is_empty(), "no lamp of a house that does not stand yet is lit (%s)" % ", ".join(early))
+	for i: int in 2:
+		parts[i].sprite.visible = hidden[i]
+		view.solids._look(parts[i])
 
 
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
@@ -275,6 +343,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	check(not view.ghost.shown.visible, "nothing in hand: no ghost")
 	await _check_props(main, view)
+	_check_ice(view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()
@@ -289,6 +358,30 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	var had: int = view.world.entities.get_child_count()
+	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
+	view.world.add_child(flash)
+	flash.stand(view.world.entities)
+	await await_frames(2)
+	check(view.cards._of.has(flash.flare) and view.cards._of[flash.flare].loft.is_valid(), "the altar's flare stands over the picture, not on the ground")
+	flash.free()
+	await await_frames(2)
+	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
+	var seen_up: int = 0
+	for e: SolidStage.Seen in view.solids.shown:
+		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
+			var home: Vector3 = view.solids.shown[e].position
+			e.sprite.self_modulate.a = 0.3
+			view.solids._look(e)
+			view.solids._lift()
+			var low: float = view.solids.shown[e].position.y
+			e.sprite.self_modulate.a = 1.0
+			view.solids.follow(0.0)
+			check(low < home.y - 0.2 and view.solids.shown[e].position == home and view.solids.rising.is_empty(), "what the village puts up comes out of the ground and stands")
+			seen_up += 1
+			break
+	check_eq(seen_up, 1, "the well was put up")
+	_check_sails(view)
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
 	var trunk: Node3D = view.solids.shown[felled]
@@ -315,6 +408,15 @@ func _check_game() -> void:
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
 	await await_frames(2)
 	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")
+	var other: Vector2i = world.fixtures._turning.keys()[0]
+	trunk = view.solids.shown[world.fixtures._turning[other]]
+	world.data.set_value(WorldData.Layer.PLACEABLE, other, WorldData.PLACEABLE_BURNT)
+	world.fixtures.update_cell(other)
+	view.solids.follow(0.0)
+	check(view.solids.burning.size() == 1 and view.solids.falling.is_empty() and is_instance_valid(trunk), "one the fire dust burns stands in flames, and does not go over")
+	view.solids.follow(Solids3D.BURN_TIME)
+	await await_frames(2)
+	check(view.solids.burning.is_empty() and not is_instance_valid(trunk), "until nothing is left of it")
 	# a lamp and whoever carries one go out for good while it is on
 	var lamp: PointLight2D = TorchLight.make(80, 0.9, main.player.position)
 	world.lighting.torches.add_child(lamp)
