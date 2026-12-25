@@ -528,10 +528,12 @@ func _check_pause() -> void:
 	# The button that went down on a panel is the panel's until it is let go, closed with Tab over it or not.
 	p.ui_locked = true
 	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
+	Input.action_press(&"use_item")
 	main.close_crafting()
 	for i: int in 3:
 		var on: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, i == 0, true)
 		check(not p.ui_locked and on.anim < 0 and on.op == NetProtocol.Op.NONE, "tick %d after a panel closed, the button still down: no blow" % i)
+	Input.action_release(&"use_item")
 	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
 	check(p.make_frame(Vector2i.ZERO, p.sim_position, true, true, true).op == NetProtocol.Op.USE, "let go and pressed again: a blow")
 	main.pause_menu.open()

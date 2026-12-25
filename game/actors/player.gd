@@ -1055,8 +1055,10 @@ func take_presses() -> void:
 ## The panel that held this player closed: its keys and the button still down on it (a click on a slot, Tab before letting go) start nothing here.
 func let_go() -> void:
 	ui_locked = false
-	take_presses()
-	_hold_taken = true
+	for action: StringName in [&"use_item", &"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]:
+		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+			take_presses()
+	_hold_taken = true  # (until it is up or pressed anew: make_frame)
 
 
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
