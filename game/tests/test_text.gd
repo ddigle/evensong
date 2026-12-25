@@ -439,7 +439,8 @@ func _check_fits() -> void:
 	for said: String in [NamesKo.F_FACE_ENTRANCE, NamesKo.F_FACE_STAIRS, NamesKo.F_VILLAGE, NamesKo.F_ASH.format(NamesKo.facts()),
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
-	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -495,7 +496,8 @@ func _check_prompt_row() -> void:
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
-	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
 		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
@@ -1032,11 +1034,16 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		p.purify_on = false  # the prompt, not the paladin's channel on the ash around it
 		var click: String = GameSettings.action_label(&"use_item")
 		var want: PackedStringArray = PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+		var in_hand: ItemStack = p.inventory.slots[p.inventory.selected]
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+		check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_ASH_SHRINE_ARM, "with a potion in hand, which the click would drink: with a weapon")
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(&"sword", 1, ItemDB.Grade.NONE)
 		check_eq(main.prompt_for(p), want, "aimed at a small shrine: what a click does")
 		var own: CorruptionSpread = main.spread
 		main.spread = null
 		main.net.role = NetSession.Role.CLIENT
 		check_eq(main.prompt_for(p), want, "and on a session's client (its host's spread)")
+		p.inventory.slots[p.inventory.selected] = in_hand
 		main.net.role = NetSession.Role.OFFLINE
 		main.spread = own
 		p.purify_on = true

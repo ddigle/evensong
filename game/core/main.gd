@@ -1341,10 +1341,12 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
 	if _spread_runs():
 		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+		var held: ItemStack = p.inventory.selected_stack()
+		var strikes: bool = held != null and Combat.attack_for(held.id) != null
 		if on == WorldData.PLACEABLE_SHRINE:
-			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
+			return PackedStringArray([click, NamesKo.PROMPT_SHRINE if strikes else NamesKo.PROMPT_SHRINE_ARM])
 		if on == WorldData.PLACEABLE_ASH_SHRINE:
-			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE if strikes else NamesKo.PROMPT_ASH_SHRINE_ARM])
 	if _crop_takes_f(p, c):
 		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()

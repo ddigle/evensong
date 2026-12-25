@@ -512,8 +512,8 @@ func show_prompt(key: String, words: String = "") -> void:
 	prompt = PackedStringArray() if key.is_empty() else PackedStringArray([key, words])
 	if prompt != was:
 		rev += 1  # R85 (perf [8])
-	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(words):
-		_prompt_told[words] = true
+	if not key.is_empty() and NamesKo.PROMPT_NOTES.has(words) and not _prompt_told.has(NamesKo.PROMPT_NOTES[words]):
+		_prompt_told[NamesKo.PROMPT_NOTES[words]] = true
 		note(NamesKo.PROMPT_NOTES[words])  # quality 12-11: what the short prompt leaves out, once
 
 
