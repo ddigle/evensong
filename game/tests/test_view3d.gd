@@ -173,6 +173,14 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
 			wrong.append(str(tile))
 	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	# a tree by a square's edge: what grew at its foot in the next square goes with it
+	for c: Vector2i in view.world.fixtures.nodes:
+		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
+			var at: int = view.decor._rev
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP))
+			check(view.world.decor.changed[c / DecorView.SQUARE + Vector2i(1, 0)] > at, "felled by the edge: the next square is drawn again too")
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
+			break
 
 
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.

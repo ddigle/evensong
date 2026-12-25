@@ -104,6 +104,9 @@ func _shade_of(t: Vector2i) -> Color:
 	for i: int in 4:
 		if data.terrain_at(_origin + t - Vector2i(i % 2, i / 2)) != Terrain.GRASS:
 			var drawn: Vector3i = _ground.drawn_at(_origin + t - Vector2i.ONE)
+			if drawn.x == TilesetBuilder.SRC_ASH_MACRO:  # R107: the mask knows the sets' own tiles
+				var ash: Vector2i = _ground.table.entries[GroundView.ASH_KEY].coords[0]
+				return Color8(0, ash.x, ash.y)
 			return Color8(0, maxi(drawn.y, 0), maxi(drawn.z, 0))
 	return Color.WHITE
 
