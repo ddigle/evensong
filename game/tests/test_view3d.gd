@@ -1264,6 +1264,27 @@ func _check_bank_walls(world: GameWorld, view: View3D) -> void:
 	check(tops[0] > tops[2] + 1.0, "setup: over the edge of a bank (%s)" % [tops])
 	for x: int in 3:
 		world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x + x - 1] = Walls.KIND_NONE
+	# the ground falls away behind it: its whole face still picks the tile it hangs over, its top its own, and an open door reaches the ground
+	hm.clear()
+	for j: int in 21:
+		for i: int in 21:
+			hm.append(0.0 if j <= 12 else 18.0)
+	hill.set_heights(hm, 21, 21, 4.0, Vector2(80, 80), Vector2((c - Vector2i(2, 2)) * Config.TILE) + Vector2(0, 0))
+	view.ground = hill
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_STONE
+	var foot: Rect2 = Walls3D.foot_of(world.data, c)
+	var lie: Vector2 = Walls3D.stands(hill, foot)
+	check(lie.y - lie.x > 1.0, "setup: a bank (%s)" % lie)
+	var off: PackedStringArray = []
+	for up: int in range(1, int(Walls3D.HEIGHT)):
+		var stone: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, lie.y + up * Ground3D.PX, foot.end.y / Ground3D.A * Ground3D.PX)
+		var got: Vector2i = Aim.feet_cell(view.ground_under(view.cam.unproject_position(stone)))
+		if got != c + Vector2i.DOWN and got != c:
+			off.append("%d: %s" % [up, got])
+	check(off.is_empty(), "nothing on its face picks what lies behind it (%s)" % ", ".join(off))
+	view.ground = flat
+	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
+	check_eq(Walls3D.foot_to_be(world.data, c), foot, "the ghost knows where it will stand")
 	view.walls.ground = flat
 
 

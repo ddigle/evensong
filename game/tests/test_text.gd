@@ -843,6 +843,24 @@ func _check_main() -> void:
 	check(main.hud.refused_now() == hand_empty and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# A relic bench seen up there is still there for whoever takes the leader's relic below (a session knows only the map he is on).
+	main._gone_at = -999999
+	main._stations_gone()
+	check(not main.hud.relic_bench, "no relic bench stands")
+	p.inventory.add(&"relic_bench", 1)
+	main._stations_gone()
+	check(main.hud.relic_bench, "one in the bag")
+	var up_there: WorldData = p.data
+	var role: int = main.net.role
+	p.data = WorldData.new()
+	p.data.map_id = Config.MAP_DUNGEON
+	main.net.role = NetSession.Role.HOST
+	main._gone_at = -999999
+	main._stations_gone()
+	check(main.hud.relic_bench, "still known in the dungeon")
+	main.net.role = role as NetSession.Role
+	p.data = up_there
+	p.inventory.remove(p.inventory.slots.find_custom(func(st: ItemStack) -> bool: return st != null and st.id == &"relic_bench"), 1)
 	# Playtest 12-11 (together-8): with the bag open a click on it is the bag's: a right click takes nothing down, a left click between two
 	# slots swings nothing; off the bag the right click still does.
 	main.hud.set_open(true)

@@ -805,6 +805,7 @@ func _follow(delta: float) -> void:
 	if fall.watch(_everyone(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
+	ghost.data = world.data
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	ghost.point(main.marker, world.data)
 	if cave != null:
@@ -1044,13 +1045,19 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
 	var c: Vector2i = Vector2i((at / Config.TILE).floor())
-	for i: int in 18:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
-		var wall: Vector2i = c + Vector2i(i % 3 - 1, 4 - i / 3)
+	for i: int in 30:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
+		var wall: Vector2i = c + Vector2i(i % 5 - 2, 4 - i / 5)
 		if not d.in_bounds(wall) or not Walls3D.topped(d, wall):
 			continue
 		var on: Vector2 = ground.px_of(from + dir * ((from.y - Walls3D.top_of(d, ground, wall)) / -dir.y))
 		if Walls3D.foot_of(d, wall).has_point(on):
 			return Vector2(on.x, clampf(at.y, wall.y * Config.TILE + 2.0, (wall.y + 1) * Config.TILE - 2.0))  # well inside: feet_cell counts its rim to the tile above
+		var foot: Rect2 = Walls3D.foot_of(d, wall)
+		if at.y < foot.position.y and BuildView.shows_face(d, wall):  # on a bank the ray through its face may come down behind it
+			var in_face: Vector3 = from + dir * ((foot.end.y / Ground3D.A * Ground3D.PX - from.z) / dir.z)
+			var low: Vector2 = Walls3D.stands(ground, foot)
+			if in_face.x / Ground3D.PX >= foot.position.x and in_face.x / Ground3D.PX < foot.end.x and in_face.y > low.x and in_face.y < low.y + Walls3D.HEIGHT * Ground3D.PX:
+				return Vector2(in_face.x / Ground3D.PX, foot.end.y - 2.0)
 	return at
 
 

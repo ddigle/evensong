@@ -115,9 +115,18 @@ static func meets_rock(data: WorldData, c: Vector2i) -> bool:
 
 ## Where wall `c` stands (world px): from its own tile, over the one below if that shows its face.
 static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
+	return foot(data, c, BuildView.shows_face(data, c))
+
+
+## The same for one to be built there (Ghost3D).
+static func foot_to_be(data: WorldData, c: Vector2i) -> Rect2:
+	return foot(data, c, data.in_bounds(c + Vector2i(0, 1)) and not Walls.is_wall(data, c + Vector2i(0, 1)))
+
+
+static func foot(data: WorldData, c: Vector2i, face: bool) -> Rect2:
 	var t: float = Config.TILE
 	var from: float = c.y * t + (0.0 if Walls.is_built(data, c + Vector2i(0, -1)) else NORTH)
-	var to: float = (c.y + (2 if BuildView.shows_face(data, c) else 1)) * t
+	var to: float = (c.y + (2 if face else 1)) * t
 	if meets_rock(data, c):
 		to += Cave3D.RISE
 	return Rect2(c.x * t, from, t, to - from)
@@ -177,7 +186,7 @@ func _wall(c: Vector2i) -> void:
 			_quad(p[i], p[(i + 1) % 4], p[(i + 1) % 4] + down, p[i] + down, n[i], deep, 1.0)
 	if open:  # nothing over the opening (the flat game's picture of it is a sill), only the leaf at its side
 		if face:
-			_face(c, a, b)
+			_face(c, Vector3(a.x, on.x, a.z), b)
 		return
 	# the top, a tile's picture for each 16 px: over the face too, the stonework runs on
 	var top: Rect2i = BuildView.fable_top_rect(d, c)

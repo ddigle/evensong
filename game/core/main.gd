@@ -2748,7 +2748,8 @@ func _stations_gone() -> Array[StringName]:
 				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
 			now.append(kind)
 	_gone = now
-	hud.relic_bench = above and not now.has(Crafting.RELIC)
+	if above:
+		hud.relic_bench = not now.has(Crafting.RELIC)  # in a session's dungeon: as it was up there
 	_standing = []
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):

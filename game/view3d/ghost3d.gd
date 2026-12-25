@@ -67,6 +67,9 @@ func leave() -> void:
 		build.stands = false
 
 
+var data: WorldData  # the map shown (View3D)
+
+
 ## `tier`: the altar's; `solid`: it stands as a solid in this world (an old front village's is a flat picture: AltarGhost's outline alone shows).
 func follow(tier: int, solid: bool = true) -> void:
 	shown.visible = false
@@ -85,8 +88,8 @@ func follow(tier: int, solid: bool = true) -> void:
 			if not _walls.has(door):
 				_walls[door] = Walls3D.alone(door)
 			var at: Vector2 = Vector2(build.cell * Config.TILE)
-			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, Walls3D.stands(ground,
-				Rect2(at + Vector2(0, Walls3D.NORTH), Vector2(Config.TILE, 2 * Config.TILE - Walls3D.NORTH))).y, 0), build.allowed)
+			var high: float = Walls3D.stands(ground, Walls3D.foot_to_be(data, build.cell)).y if data != null else ground.bed(at)
+			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, high, 0), build.allowed)
 
 
 func _show_prop(tex: Texture2D, origin: Vector2i) -> void:
