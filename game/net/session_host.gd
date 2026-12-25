@@ -1399,7 +1399,11 @@ func _attach_answer(p: Player, f: NetProtocol.InputFrame) -> void:
 ## DOOR, a DEMOLISH aims at the target tile (M7-rf review: and carries the piece this machine's world has on top there). M8b: F at
 ## the merchant in reach opens his shop panel here (NetSession.shop_wanted, no request); BUY / SELL carry their own tile.
 static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.InputFrame, action: NetBot.Action) -> void:
-	hold_altar(p, f, players_with(session, p))  # M5c: may put ALTAR_LIFT on this frame
+	var pr: Prayer = session.host.prayer if session.host != null else (session.client.prayer_net.mirror if session.client != null else null)
+	if pr != null and pr.data == p.data and pr.blocks_lift():
+		p.altar_hold_ticks = 0  # as offline (Main.step_altar_hold): no bar fills for what is refused
+	else:
+		hold_altar(p, f, players_with(session, p))  # M5c: may put ALTAR_LIFT on this frame
 	var q: NetProtocol.InputFrame = null
 	if action.op != null:
 		if f.op != NetProtocol.Op.NONE:

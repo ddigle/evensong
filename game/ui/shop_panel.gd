@@ -74,7 +74,7 @@ func open_for(p_shop: Shop, inv: Inventory, p_tile: Vector2i, p_map: int) -> voi
 	tile = p_tile
 	map = p_map
 	selected = clampi(selected, 0, maxi(entries() - 1, 0))
-	_rests = Vector2.INF
+	_rests = get_local_mouse_position()
 	_clear_flash()
 	visible = true
 	queue_redraw()

@@ -769,23 +769,15 @@ func _delete_world(save_name: String) -> void:
 
 
 ## No character comes back to a dungeon or a bag of deleted world `world`: a new one may take its name (Main._resume_place). A file that waits for
-## another one of its save (SaveStore.finish: written over, that save would be lost), or that this build would not write the same, stays as it is.
+## another one of its save (SaveStore.finish: written over, that save would be lost) stays as it is.
 func _forget_world(world: String) -> void:
 	for n: String in store.character_names():
 		var path: String = store.character_path(n)
 		if not store.finish([path]).is_empty():
 			continue
-		var bytes: PackedByteArray = SaveStore.read_bytes(path, Config.CHARACTER_FILE_MAX_BYTES)
-		var r: CharacterSave.Result = CharacterSave.read(bytes)
-		if not r.ok() or CharacterSave.encode(r.character) != bytes or r.character.place_world != world and r.character.bag_world != world:
-			continue
-		if r.character.place_world == world:
-			r.character.place_world = ""
-			r.character.place_map = -1
-		if r.character.bag_world == world:
-			r.character.bag_world = ""
-			r.character.bag_map = -1
-		store.write_together([SaveStore.part(path, CharacterSave.encode(r.character))])
+		var bytes: PackedByteArray = CharacterSave.without_world(SaveStore.read_bytes(path, Config.CHARACTER_FILE_MAX_BYTES), world)
+		if not bytes.is_empty():
+			store.write_together([SaveStore.part(path, bytes)])
 
 
 ## Removes a save, after the last save it was part of is in place (SaveStore.finish: the other file of that save, a character or a world, stays

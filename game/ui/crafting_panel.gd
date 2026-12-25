@@ -84,7 +84,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	class_id = p_class
 	selected = 0
 	first = 0
-	_rests = Vector2.INF
+	_rests = get_local_mouse_position()
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
 	refresh()

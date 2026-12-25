@@ -401,6 +401,18 @@ func _check_title_and_start() -> void:
 	var kept: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
 	check_eq(kept.hair, 3, "and its character is the last save's")
 	check(kept.place_world.is_empty() and kept.bag_world == "w1", "who comes back to no dungeon of a new world of its name, but knows a bag elsewhere")
+	# Its file saved long ago, maybe by a newer build with words this one does not know: only the place and the bag go.
+	kept.place_world = "w0"
+	kept.place_map = Config.MAP_DUNGEON
+	kept.hp = 41
+	var old: String = CharacterSave.encode(kept).get_string_from_ascii()
+	var stamp: String = JSON.parse_string(old)["saved"]
+	old = old.replace(stamp, "2026-01-02T03:04:05").replace("\"hp\"", "\"later\": [1, 2.5], \"hp\"")
+	var less: Dictionary = JSON.parse_string(CharacterSave.without_world(old.to_ascii_buffer(), "w0").get_string_from_ascii())
+	var whole: Dictionary = JSON.parse_string(old)
+	check(whole.erase("place") and less == whole, "the rest of the file is as it was")
+	check(CharacterSave.without_world(old.to_ascii_buffer(), "w1").get_string_from_ascii().contains("\"map\": 1") \
+		and CharacterSave.without_world(old.to_ascii_buffer(), "w2").is_empty(), "a bag's world; and one he has nothing in")
 	# Another world's last save that is not in place yet, with a character who has a place in the deleted one: both are there after it.
 	SaveWorldTest._write(w0, bytes)
 	kept.place_world = "w0"
