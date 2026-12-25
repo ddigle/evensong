@@ -173,6 +173,7 @@ extends RefCounted
 ##                                with --world / --character / --host / --join
 ##   --bench-seconds=<1..600>     the measured game time (default Bench.DEFAULT_SECONDS)
 ##   --bench-warm=<0..600>        the warm-up game time before it (default the scene's Bench.WARM_TICKS)
+##   --bench-parts                after it, what the 3D picture's GPU time goes into, part by part (core/bench_parts.gd)
 ##   --bench-max-fps=<0..1000>    the frame cap while it runs (default Bench.MAX_FPS; 0 = none, vsync only)
 ##
 ## Unknown flags are kept in `unknown` and ignored (the test runner passes its own flags such as
@@ -325,6 +326,7 @@ var bench: String = ""
 var bench_seconds: int = Bench.DEFAULT_SECONDS
 var bench_warm: int = -1
 var bench_max_fps: int = Bench.MAX_FPS
+var bench_parts: bool = false
 ## 2-2: how many user arguments there were (none: the start menu).
 var given: int = 0
 var errors: PackedStringArray = []
@@ -767,6 +769,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.bench_seconds = _parse_range(value, raw, o.errors, 1, Bench.MAX_SECONDS)
 			"bench-warm":
 				o.bench_warm = _parse_range(value, raw, o.errors, 0, Bench.MAX_SECONDS)
+			"bench-parts":
+				o.bench_parts = true
 			"bench-max-fps":
 				o.bench_max_fps = _parse_range(value, raw, o.errors, 0, Bench.MAX_FPS_LIMIT)
 			_:
