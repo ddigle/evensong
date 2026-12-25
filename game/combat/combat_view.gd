@@ -345,6 +345,7 @@ func _sync_bursts() -> void:
 			n.add_child(sp)
 			entities.add_child(n)
 			bursts[b.id] = n
+			Glints3D.burst(entities, b.pos, b.kind)
 		n.position = b.pos.round()
 		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)
@@ -583,6 +584,7 @@ func _sync_flasks() -> void:
 			n2.add_child(sp2)
 			entities.add_child(n2)
 			splashes[s.id] = n2
+			Glints3D.splash(entities, s.pos, Potions.effect_of(s.item))
 		var effect: int = Potions.effect_of(s.item)
 		var tex: Texture2D = ShotArt.splash(effect, s.age)
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D

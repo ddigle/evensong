@@ -1119,6 +1119,20 @@ func _check_takes(main: Main, view: View3D) -> void:
 	var c: Vector2i = Vector2i((p.position / Config.TILE).floor())
 	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 1))).is_finite(), "a hit that breaks nothing")
 	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)).is_finite(), "a tree that grows")
+	var was_there: int = w.data.get_value(WorldData.Layer.VEGETATION, c)
+	var bare: int = Farming.Field.new(Farming.KIND_NONE, 0, true).value()
+	w.data.set_value(WorldData.Layer.VEGETATION, c, Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE, true).value())
+	check(Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, bare)).is_finite(), "a harvest from a wet field")
+	w.data.set_value(WorldData.Layer.VEGETATION, c, bare)
+	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.VEGETATION, c, 0)).is_finite(), "a field that dries")
+	w.data.set_value(WorldData.Layer.VEGETATION, c, was_there)
+	var ripe: int = Farming.Field.new(Farming.KIND_HEALING, Farming.RIPE_STAGE).value()
+	var veg: int = WorldData.Layer.VEGETATION
+	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, c, Terrain.SOIL), Terrain.GRASS), Debris3D.EARTH, "tilled")
+	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, bare), 0), Debris3D.WATER, "watered")
+	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, bare), ripe), Debris3D.LEAF, "harvested")
+	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, 0), bare).a, 0.0, "dried: nothing flies")
+	check_eq(Debris3D.field_colour(EditLog.WorldEdit.new(veg, c, ripe), Farming.Field.new(Farming.KIND_HEALING, 3).value()).a, 0.0, "grown: nothing")
 	t._took(p.position)
 	p.inventory.add(&"log", 9)
 	t.follow(p, 0.0)
@@ -1159,6 +1173,16 @@ func _check_glints(main: Main, view: View3D) -> void:
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 0, "and out again")
 	var n: int = view.debris.get_child_count()
+	var me: Array[Player] = [main.player]
+	view.debris.dashes(me)
+	check_eq(view.debris.get_child_count(), n, "who walks leaves no dust")
+	var still: int = main.player.vitals.dash_ticks
+	main.player.vitals.dash_ticks = 5
+	view.debris.dashes(me)
+	view.debris.dashes(me)
+	check_eq(view.debris.get_child_count(), n + 1, "a dash does, not twice at one place")
+	main.player.vitals.dash_ticks = still
+	n += 1
 	view.debris.mend(feet, Debris3D.MEND_LEAST - 1)
 	check_eq(view.debris.get_child_count(), n, "the altar's slow mending: a number only")
 	view.debris.mend(feet, 30)
@@ -1166,6 +1190,11 @@ func _check_glints(main: Main, view: View3D) -> void:
 	check_eq(view.glints.lit(), 0, "its light comes with the next frame")
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
+	view.glints.follow(1.0)
+	Glints3D.splash(view.world, feet, Potions.Effect.POISON)
+	Glints3D.burst(view.world, feet, Arena.BurstKind.SWEEP)
+	view.glints.follow(0.01)
+	check_eq(view.glints.lit(), int(Feel.shown(view.world)), "a potion breaks with a light, a plain swing has none")
 	view.glints.follow(1.0)
 	if Feel._live != null:
 		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")

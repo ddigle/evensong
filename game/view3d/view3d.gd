@@ -802,6 +802,7 @@ func _follow(delta: float) -> void:
 	glints.follow(delta)
 	takes.follow(p, delta)
 	takes.drinks(cards.folk())
+	debris.dashes(cards.folk())
 	if fall.watch(_everyone(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
