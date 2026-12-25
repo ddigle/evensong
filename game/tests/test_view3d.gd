@@ -204,6 +204,10 @@ func _check_game() -> void:
 	world.entities.add_child(guest)
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain + 1, "a new thing has its card")
+	guest.modulate.a = 0.5
+	for i: int in plain / 40 + 2:
+		await await_frames(1)
+	check_eq(_card_of(view, guest).there, 0.5, "thinned as the flat one before whoever is behind it")
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
@@ -241,14 +245,17 @@ func _check_game() -> void:
 	check_eq(view._lamps.size(), lamps, "and gone with them")
 	await _check_walk(main, view)
 	View3D.low = true
-	await await_frames(1)
 	check(win.scaling_3d_scale < 1.0 and not view.env.ssao_enabled and not view.lens.visible, "the cheap picture is smaller and plainer")
 	View3D.low = false
-	await await_frames(1)
 	check(win.scaling_3d_scale == 1.0 and view.env.ssao_enabled and view.lens.visible, "and the full one back at once")
 	# the map it leaves
+	var hero: Player = main.player
+	main.player = null
+	await await_frames(2)
+	check(view._curtain.visible, "nobody to follow: the picture is dark")
+	main.player = hero
 	await _rest(view)
-	check(View3D.live == null and view.get_child_count() == 1 and view._curtain.visible, "left: nothing of it stays but the dark (%d)" % view.get_child_count())
+	check(View3D.live == null and view.get_child_count() == 1, "left: nothing of it stays but the dark (%d)" % view.get_child_count())
 	var changed: PackedStringArray = []
 	for id: int in layers_was:
 		var i: CanvasItem = instance_from_id(id) as CanvasItem
@@ -283,7 +290,6 @@ func _check_game() -> void:
 func _rest(view: View3D) -> void:
 	view.set_process(false)
 	view._stop()
-	view._curtain.visible = true
 	await await_frames(2)
 
 
@@ -310,6 +316,10 @@ func _check_walk(main: Main, view: View3D) -> void:
 	check(at.distance_to(c.node.position) < 0.01, "and gets there")
 	c.node.position.x = 200.0
 	check_eq(view.cards._where(c, 0.016), c.node.position, "one put elsewhere is there at once")
+	c.node.position.x += 4.0
+	view.cards._where(c, 0.016)
+	c.node.position.x += 4.0
+	check(view.cards._where(c, 0.016).distance_to(c.node.position) <= Cards3D.GLIDE_BEHIND_PX + 0.01, "nor does a fast one run away from its picture")
 	c.node.free()
 	check(view.cards._of[main.player].at == view.cards.hero_at, "and the local player's lamp goes with his picture")
 

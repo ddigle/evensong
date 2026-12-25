@@ -69,12 +69,13 @@ static func load_from(p: String) -> GameSettings:
 	_take_defaults()
 	var s: GameSettings = GameSettings.new()
 	s.path = p
+	s.low = CliOptions.current().low  # --low: as if it were picked
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(p) != OK:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
-	s.low = str(cfg.get_value("screen", "low", false)) == "true"
+	s.low = s.low or str(cfg.get_value("screen", "low", false)) == "true"
 	var mode: String = str(cfg.get_value("screen", "mode", ""))
 	if mode == SCREEN_FULL or mode == SCREEN_WINDOW:
 		s.screen = mode
@@ -169,7 +170,7 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
-	View3D.low = low or CliOptions.current().low
+	View3D.low = low
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
 	Pad.bind(pad_binds(), event_for(&"use_item"))

@@ -35,6 +35,8 @@ const LAMPS: Array[StringName] = [&"floor_torch", &"wall_torch", &"lantern_post"
 ## and from how far (px) it jumps: he came by other means than walking.
 const GLIDE: float = 24.0
 const GLIDE_MAX_PX: float = 24.0
+## Never farther behind than this (px): blows and bars go by where he is.
+const GLIDE_BEHIND_PX: float = 1.5
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
@@ -66,6 +68,7 @@ class Card:
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
 	var kids: int = -1
 	var glides: bool = false  # GLIDE
+	var there: float = 1.0  # card.gdshader's
 	var at: Vector2 = Vector2.INF  # where it is drawn (world px)
 
 
@@ -435,6 +438,9 @@ func _show_plain(c: Card) -> void:
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	if s.modulate.a != c.there:  # a building or tree picture before someone behind it (VillageView.show_behind)
+		c.there = s.modulate.a
+		c.mesh.set_instance_shader_parameter(&"there", c.there)
 	var src: Rect2 = s.region_rect
 	if not s.region_enabled:
 		var one: Vector2 = s.texture.get_size() / Vector2(s.hframes, s.vframes)
@@ -512,7 +518,8 @@ func _where(c: Card, delta: float) -> Vector2:
 	elif c.node is Player:
 		c.at = between(c.node as Player)
 	elif c.glides and c.at.distance_to(c.node.position) <= GLIDE_MAX_PX:
-		c.at = c.at.lerp(c.node.position, 1.0 - exp(-delta * GLIDE))
+		var to: Vector2 = c.node.position
+		c.at = to + (c.at.lerp(to, 1.0 - exp(-delta * GLIDE)) - to).limit_length(GLIDE_BEHIND_PX)
 	else:
 		c.at = c.node.position
 	return c.at

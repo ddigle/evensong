@@ -24,8 +24,6 @@ func _ready() -> void:
 	SurfaceGen.test_perturb = options.test_perturb_generator  # before the scene generates its world
 	if options.no_village:
 		Village.new_kind = Village.Kind.NONE  # before the scene generates its world
-	if options.low:
-		View3D.low = true
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:
