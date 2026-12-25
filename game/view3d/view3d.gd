@@ -77,6 +77,7 @@ var walls: Walls3D
 var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
+var drips: Drips3D  # null on the surface
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -183,6 +184,10 @@ func _start() -> void:
 		cave.setup(world.cave, _floor_mat)
 		relics = Relics3D.new()
 		add_child(relics)
+		drips = Drips3D.new()
+		add_child(drips)
+		var lair: BossFight = main.arenas[world.data.map_id].boss if main.arenas.has(world.data.map_id) else null
+		drips.setup(world, lair.room.room if lair != null and lair.room != null else Rect2i())
 		relics.setup(world.decor, _floor_mat)
 	else:
 		_build_wood()
@@ -273,6 +278,7 @@ func _stop() -> void:
 	walls = null
 	cave = null
 	relics = null
+	drips = null
 	decor = null
 
 
@@ -428,6 +434,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
+	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0)
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
@@ -675,6 +682,7 @@ func _follow(delta: float) -> void:
 	if cave != null:
 		cave.follow()
 		relics.follow()
+		drips.follow(flat)
 	if decor != null:
 		decor.follow()
 	cards.hero = p

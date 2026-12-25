@@ -343,6 +343,7 @@ func _show_body(c: Card) -> void:
 		var file: String = is_a[3]
 		c.body.mesh = Solids3D.mesh(key, file)
 		c.body.set_instance_shader_parameter(&"veils", _veils(c.body.mesh))
+		c.body.set_instance_shader_parameter(&"veins", 1.0 if String(key).begins_with("pillar_saint") else 0.0)
 		var how: int = is_a[2]
 		c.body.position = _stand(c.node.position + c.of.position + c.of.offset + px, how)
 	var m: Color = c.of.modulate * c.node.modulate  # a hit's flash is on the one (pillars) or the other (shrines)
