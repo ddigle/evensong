@@ -35,6 +35,10 @@ class Child:
 	var text: String = ""
 
 
+## The ports _hold_base() took.
+var _held: Array[TCPServer] = []
+
+
 func run() -> Array[String]:
 	_check_plan()
 	var t0: int = Time.get_ticks_msec()
@@ -46,13 +50,20 @@ func run() -> Array[String]:
 	var held: Child = _start(["--only=pass", "--jobs=1", "--port-base=%d" % Runner.port_first])
 	var pid_path: String = ProjectSettings.globalize_path("user://parallel_hang_%d.pid" % OS.get_process_id())
 	var hang: Child = _start(["--prefix=hang_", "--jobs=1", "--deadline=%d" % HANG_DEADLINE_SEC, "--hang-pid=" + pid_path, parent_ports])
-	await _wait([all, green, lag, held, hang])
+	var taken: int = _hold_base()
+	var env: String = OS.get_environment(Runner.PORT_ENV)
+	OS.unset_environment(Runner.PORT_ENV)
+	var second_run: Child = _start(["--only=pass", "--jobs=1"])
+	if not env.is_empty():
+		OS.set_environment(Runner.PORT_ENV, env)
+	await _wait([all, green, lag, held, hang, second_run])
+	_check_second_run(second_run, taken)
 	_check_fixture_run(all)
 	_check_green_run(green)
 	_check_lines_and_serial(lag)
 	_check_held_port_base(held)
 	_check_deadline(hang, pid_path)
-	note("five fixture runs at once: %d ms" % (Time.get_ticks_msec() - t0))
+	note("six fixture runs at once: %d ms" % (Time.get_ticks_msec() - t0))
 	return failures
 
 
@@ -140,6 +151,31 @@ func _check_deadline(c: Child, pid_path: String) -> void:
 	DirAccess.remove_absolute(pid_path)
 	if check(pid > 0, "the hanging file started its own process"):
 		check(OS.get_name() == "Windows" or Parallel.is_gone(pid), "the process its file started was ended too (pid %d)" % pid)
+
+
+## Holds the ports a parallel run without a base would take now, as another run does (its lock and its first worker's block). Returns
+## their base.
+func _hold_base() -> int:
+	for base: int in Parallel.PORT_BASES:
+		var span: TCPServer = Parallel.claim_base(base, 1)
+		if span == null:
+			continue
+		var block: TCPServer = Runner.claim_port_block(base, Config.NET_TEST_PORT_COUNT)
+		check(block != null and Parallel.claim_base(base, 1) == null, "a run's ports cannot be claimed twice")
+		span.stop()
+		check(Parallel.claim_base(base, 1) == null, "nor while a worker of a killed run still holds a block")
+		_held = [block]
+		return base
+	fail("no base of %s is free for the check" % [Parallel.PORT_BASES])
+	return -1
+
+
+## A run beside another one: without a base it goes to free ports instead of failing on the taken ones.
+func _check_second_run(c: Child, taken: int) -> void:
+	for block: TCPServer in _held:
+		block.stop()
+	check_eq(c.code, 0, "a second parallel run beside another passes: %s" % c.text.right(400))
+	check(not c.text.contains("ports %d-" % taken), "on other ports than %d" % taken)
 
 
 ## Starts run_parallel.gd on the fixtures with `user_args` (after --dir and --prefix) in a child process.

@@ -10,7 +10,8 @@ extends SceneTree
 ##   --jobs=<n>        workers for the offline files (default: processors / 2, at most MAX_JOBS)
 ##   --net-jobs=<n>    workers for the network files, test_net*.gd (default NET_JOBS)
 ##   --port-base=<n>   the run uses ports n..n+PORT_SPAN-1, worker k the block n + k * PORT_STRIDE
-##                     (default: EVENSONG_TEST_PORT_BASE, else DEFAULT_PORT_BASE)
+##                     (default: EVENSONG_TEST_PORT_BASE, else the first of PORT_BASES that no other parallel
+##                     run holds and where every worker's block is free)
 ##   --deadline=<sec>  workers still running then are killed with their child processes (kill_tree; default
 ##                     DEFAULT_DEADLINE_SEC)
 ##   --serial=<names>  files to run as SERIAL ones (names as --only=), besides SERIAL
@@ -57,8 +58,10 @@ const CORE_PROBE_SPAN: int = 21 * Config.NET_TEST_PORT_COUNT
 const PORT_SPAN: int = 1000
 @warning_ignore("integer_division")
 const MAX_WORKERS: int = (PORT_SPAN - CORE_PROBE_SPAN) / PORT_STRIDE + 1
-## IMPL: above the ports other lanes give run_all.gd (24621.. and 25000-29999 by hand).
-const DEFAULT_PORT_BASE: int = 30000
+## IMPL: tried in this order when no base is given. First above the ports other lanes give run_all.gd (24621.. and
+## 25000-29999 by hand), then below them, all under the ports Linux hands out itself (32768 and up). A second run on
+## the same machine, or the workers a killed run left behind, used to fail the whole run at 30000.
+const PORT_BASES: Array[int] = [30000, 31000, 29000, 28000, 27000]
 ## IMPL: a full parallel run took 450-460 s on the desktop (one process: 1558 s); run it under a `timeout` longer than this.
 const DEFAULT_DEADLINE_SEC: float = 1800.0
 const POLL_SEC: float = 0.25
@@ -97,6 +100,8 @@ class Worker:
 
 
 var _file_line: RegEx = RegEx.create_from_string("^(PASS|FAIL) (\\S+\\.gd) \\((\\d+) checks, (?:\\d+ failure\\(s\\), )?(\\d+) ms\\)$")
+## Held for the whole run, so that a second run without a base goes to the next one.
+var _port_lock: TCPServer = null
 var _passed: int = 0
 var _failed: PackedStringArray = []
 var _checks: int = 0
@@ -116,7 +121,7 @@ func _main() -> void:
 	var jobs: int = _int_flag(args, "jobs", clampi(floori(OS.get_processor_count() / 2.0), 1, MAX_JOBS))
 	var net_jobs: int = _int_flag(args, "net-jobs", NET_JOBS)
 	var base_text: String = args.get("port-base", OS.get_environment(Runner.PORT_ENV))
-	var base: int = DEFAULT_PORT_BASE if base_text.is_empty() else Runner.parse_port_base(base_text, PORT_SPAN)
+	var base: int = PORT_BASES[0] if base_text.is_empty() else Runner.parse_port_base(base_text, PORT_SPAN)
 	var deadline_text: String = args.get("deadline", "")
 	var deadline_sec: float = deadline_text.to_float() if deadline_text.is_valid_float() else DEFAULT_DEADLINE_SEC
 	if jobs < 1 or net_jobs < 1 or base < 0:
@@ -160,6 +165,12 @@ func _main() -> void:
 		print("FAIL %d workers do not fit in %d ports (at most %d: lower --jobs or --net-jobs)" % [workers.size(), PORT_SPAN, MAX_WORKERS])
 		_end(1)
 		return
+	if base_text.is_empty() and not args.has("ports-from-parent"):  # those workers use the ports of the run above this one
+		base = _claim_base(PORT_BASES, workers.size())
+		if base < 0:
+			print("FAIL no free ports for this run at %s: other runs hold them (or workers a killed run left)" % [PORT_BASES])
+			_end(1)
+			return
 	var run_dir: String = LOG_ROOT.path_join("%d_%d" % [OS.get_process_id(), Time.get_unix_time_from_system()])
 	DirAccess.make_dir_recursive_absolute(run_dir)
 	for i: int in workers.size():
@@ -225,6 +236,30 @@ func _main() -> void:
 	print("EVENSONG_TESTS done: %d passed, %d failed, %d checks, %d ms%s" % [_passed, all_failed.size(), _checks,
 		Time.get_ticks_msec() - t0, "" if extra_list.is_empty() else " (+ %s)" % ", ".join(extra_list)])
 	_end(1 if not all_failed.is_empty() or not extra_list.is_empty() else 0)
+
+
+## The first of `bases` for a run of `count` workers, held (see claim_base) until this driver ends, or -1.
+func _claim_base(bases: Array[int], count: int) -> int:
+	for base: int in bases:
+		_port_lock = claim_base(base, count)
+		if _port_lock != null:
+			return base
+	return -1
+
+
+## Claims ports base..base+PORT_SPAN-1 for a run of `count` workers: takes the span's lock (TCP 127.0.0.1 on its last port, which no
+## worker uses) and checks that each worker's block is free. Returns the held lock, or null.
+static func claim_base(base: int, count: int) -> TCPServer:
+	var lock: TCPServer = TCPServer.new()
+	if lock.listen(base + PORT_SPAN - 1, "127.0.0.1") != OK:
+		return null
+	for i: int in count:
+		var block: TCPServer = Runner.claim_port_block(base + i * PORT_STRIDE, Config.NET_TEST_PORT_COUNT)
+		if block == null:
+			lock.stop()
+			return null
+		block.stop()
+	return lock
 
 
 ## Workers for `files`: SERIAL ones in one "serial" worker, test_net*.gd in up to `net_jobs` "net"

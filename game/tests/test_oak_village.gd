@@ -98,7 +98,6 @@ func _check_stamp() -> void:
 	check_eq(Village.under(d, tree), WorldData.PLACEABLE_NONE, "a felled tree of the wood leaves open ground")
 
 
-## Nothing can be put on the people's ways (they never look what stands there): every cell of them is village floor.
 ## R105: worlds hold the village's cells and draw it from the layout, so what those cells are stays: a village laid out otherwise is a new
 ## Kind (R92), else the old worlds' houses block where none is drawn. Only what is looked at may change.
 func _check_kept() -> void:
@@ -117,6 +116,8 @@ func _check_kept() -> void:
 	check(looked >= 14, "%d of its pieces are only looked at (looks.py), without a flat picture that could hide anyone" % looked)
 
 
+## Nothing can be put on the people's ways (they never look what stands there): every cell of them is village floor, and no wall or door goes
+## down whose front would cover one, or a plot: the house stood up inside that front and shut the doorway for good.
 func _check_ways() -> void:
 	var d: WorldData = oak()
 	var o: Vector2i = Village.origin_of(d)
@@ -129,6 +130,32 @@ func _check_ways() -> void:
 				if WorldItems.tile_refusal(d, o + c, true) != WorldItems.WHY_VILLAGE:
 					open.append(c)
 	check(open.is_empty(), "no chest goes down on a way (%s)" % str(open))
+	var over: int = 0
+	var fronts: int = 0
+	var l: Village.Layout = Village.layout_of(d)
+	for y: int in range(-1, l.size.y):
+		for x: int in l.size.x:
+			var c: Vector2i = o + Vector2i(x, y)
+			for piece: StringName in [&"stone_wall", &"door"]:
+				if not Building.refusal(d, feet_by(c), piece, c, 3).is_empty():
+					continue
+				fronts += 1
+				var v: Vector2i = Vector2i(x, y + 1)
+				over += 1 if l.plot_at.has(v) or l.ways.has(v) else 0
+	check(fronts > 100 and over == 0, "of the %d walls and doors that may go down here, %d cover a plot or a way" % [fronts, over])
+	# One built before that rule keeps the plot waiting, and is told of like anything else in the way.
+	var plot: Vector2i = o + l.plot(&"smithy").cells[0]
+	d.set_value(WorldData.Layer.WALL, plot + Vector2i.UP, Walls.pack(Walls.KIND_DOOR_OPEN, 0))
+	NewWorldsTest.put(d, Village.raise_edits(d, 1))
+	check(not Village.raised(d, &"smithy") and str(Village.waiting_plots(d, 1)) == str([&"smithy"]), "a door over the smithy's plot: it waits (%s)" % [standing(d)])
+	d.set_value(WorldData.Layer.WALL, plot + Vector2i.UP, 0)
+	NewWorldsTest.put(d, Village.raise_edits(d, 1))
+	check(Village.raised(d, &"smithy"), "taken down: it stands")
+
+
+## Feet on the tile west of `c`: in reach, and out of the way of what is built there.
+static func feet_by(c: Vector2i) -> Vector2:
+	return Arena.spawn_feet(c + Vector2i(-1, 0))
 
 
 func _check_kinds() -> void:
