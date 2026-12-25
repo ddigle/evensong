@@ -752,6 +752,13 @@ func _check_main() -> void:
 		sig.disconnect(to.bind(p))  # a client's are not connected; _go_offline_combat connects them
 	main._go_offline_combat()  # the host went and he plays on alone
 	check(main.visit.requests, "alone again they ask as in any solo game")
+	# The same surface received anew (a guest comes up from a dungeon): what was told stays told, the talk goes on.
+	var talk: VillagerTalk.Visit = main.visit
+	main._plots_told = [&"inn"] as Array[StringName]
+	main.world.load_data(WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(main.world.data)))
+	main.step_folk()
+	check(main.visit == talk and main.visit.data == main.world.data and main._plots_told.has(&"inn") and main.folk != null,
+		"the same world again: nothing is told twice")
 	# another world without them
 	main.world.load_data(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT))
 	main.step_folk()

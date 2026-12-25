@@ -577,6 +577,18 @@ static func feet_on(data: WorldData) -> Array[Vector2]:
 	return f.feet() if f != null else [] as Array[Vector2]
 
 
+## Whether a pillar of the living boss on map `data` stands on tile `c`, or lies there as rubble: when the fight starts over it stands again, and
+## what was built on it meanwhile stood inside it.
+static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
+	var f: BossFight = data.boss_fight if data != null else null
+	if f == null or f.sim == null or not f.sim.alive():
+		return false
+	for p: Pillar in f.pillars:
+		if p.tile == c:
+			return true
+	return false
+
+
 func _block_standing() -> void:
 	for p: Pillar in pillars:
 		if p.blocks():

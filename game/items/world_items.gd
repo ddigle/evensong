@@ -551,7 +551,7 @@ static func tile_refusal(data: WorldData, t: Vector2i, multi: bool) -> String:
 	# M7b: an open door is still a wall (and its face tile its doorway): nothing goes on them.
 	if Walls.blocks(data, t) or Walls.is_wall(data, t) or Walls.is_face(data, t) or p != WorldData.PLACEABLE_NONE \
 			or data.get_value(WorldData.Layer.VEGETATION, t) != 0 or (multi and not data.drops_at(t).is_empty()) \
-			or data.blockers.has(t):  # M12c-fix (review): nor on a standing pillar's tile
+			or data.blockers.has(t) or BossFight.pillar_ground(data, t):  # M12c-fix (review): nor on a standing pillar's tile
 		return WHY_NOT_OPEN
 	return ""
 

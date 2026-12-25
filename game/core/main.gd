@@ -181,6 +181,7 @@ var dummies: Array[Character] = []
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
 var _folk_data: WorldData
+var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
 var _plots_told: Array[StringName] = []
 var _plots_waited: int = 0
@@ -972,6 +973,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
+	a.kept = _slots_kept()
 	if RequestHint.needs_bodies(f):
 		a.players = _other_players()
 		a.heretics = heretics_on(current_map)
@@ -1610,12 +1612,18 @@ func step_folk() -> void:
 		if folk != null:
 			folk.clear()
 		folk = null
-		visit = null
-		_plots_told.clear()
-		_plots_waited = 0
-		if Village.grows(Village.kind_of(world.data)):
+		# A guest gets the surface anew each time it comes up: the same world, so what was told stays told and the talk goes on.
+		var kind: int = Village.kind_of(world.data)
+		if visit != null and visit.world_seed == world.data.world_seed and _folk_kind == kind:
+			visit.data = world.data
+			visit.requests = not _in_session()
+		else:
+			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			_plots_told.clear()
+			_plots_waited = 0
+		_folk_kind = kind
+		if Village.grows(kind):
 			var l: Village.Layout = Village.layout_of(world.data)
-			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data)
 			folk = VillagerFolk.new()
 			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
@@ -2768,8 +2776,11 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 func _entrance2_west() -> bool:
 	if world == null or world.data == null:
 		return false
-	if _west_altar != world.last_altar_rect:
-		_west_altar = world.last_altar_rect
+	var from: Rect2i = world.last_altar_rect
+	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
+		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
+	if _west_altar != from:
+		_west_altar = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
 		_west = way_in.has_area() and way_in.position.x < _west_altar.position.x
 	return _west
@@ -3160,8 +3171,18 @@ func _show_build_ghost() -> void:
 		_show_station_ghost(w.data, station, cell)
 		return
 	var why: String = Building.refusal(w.data, player.sim_position, piece, cell, player.inventory.count_of(piece),
-		_other_bodies(), [] as Array[Vector2], _other_players())
+		_other_bodies(), _slots_kept(), _other_players())
 	build_ghost.show_at(piece, cell, why.is_empty())
+
+
+## In a session, while someone carries the altar: the feet of those who may appear round the place it left (SessionHost.carried_reserved_feet: the
+## host refuses what would cover them, and the ghost was gold there).
+func _slots_kept() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if _in_session() and Config.ALTAR_CARRIED_JOIN_AT_HOME and player.data == world.data and not world.data.altar_rect.has_area() \
+			and world.last_altar_rect.has_area():
+		out = AltarMove.slot_feet(world.last_altar_rect, world.data)
+	return out
 
 
 ## playtest (craft-2): the build ghost of station (or chest) `station` aimed at tile `cell`: where a click puts it (WorldItems.place_rect_from),
@@ -3170,7 +3191,7 @@ func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
 	var feet: Vector2 = player.sim_position
 	var rect: Rect2i = WorldItems.place_rect_from(station, cell, feet)
 	var bodies: Array[Vector2] = _other_bodies()
-	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
+	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, _slots_kept(), _other_players())
 	var bad: Array[Vector2i] = []
 	bodies.append(feet)
 	bodies.append_array(BossFight.feet_on(d))  # a living leader's tiles are red too (place_refusal reads it off the map, audit 2)

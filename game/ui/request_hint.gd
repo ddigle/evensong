@@ -22,6 +22,7 @@ class Around:
 	var bodies: Array[Vector2] = []  ## Feet of the other players, the heretics and the creatures (the altar put down: Main.altar_bodies).
 	var players: Array[Vector2] = []  ## Feet of the other players.
 	var heretics: Array[Vector2] = []
+	var kept: Array[Vector2] = []  ## Feet of those who may appear round the place a carried altar left (Main._slots_kept).
 	var party: Array[Player] = []  ## The players on this map, the local one too.
 	var prayer: Prayer = null
 	var progress: WorldProgress = null
@@ -118,7 +119,7 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 	if f.anim < 0:
 		var piece: StringName = Building.piece_in(p.inventory, f.slot)
 		if not piece.is_empty():
-			return Building.refusal(p.data, p.sim_position, piece, f.cell, p.inventory.count_of(piece), around.bodies, [] as Array[Vector2],
+			return Building.refusal(p.data, p.sim_position, piece, f.cell, p.inventory.count_of(piece), around.bodies, around.kept,
 				around.players)
 		var seed_kind: int = Farming.seed_kind_in(p.inventory, f.slot)
 		if seed_kind != Farming.KIND_NONE:
@@ -127,7 +128,7 @@ static func _use(p: Player, f: NetProtocol.InputFrame, around: Around) -> String
 			return ""
 		var own: Inventory = Inventory.new()  # place() takes the stack out of the inventory it is given
 		own.slots[f.slot] = st.copy()
-		return WorldItems.place(p.data, p.sim_position, own, f.slot, f.cell, around.bodies, [] as Array[Vector2], around.players).why
+		return WorldItems.place(p.data, p.sim_position, own, f.slot, f.cell, around.bodies, around.kept, around.players).why
 	if Gear.base(st.id) == Forest.AXE:
 		var no_chop: String = Forest.chop_refusal(p.data, p.sim_position, st.id, f.cell)
 		return no_chop if no_chop == Forest.WHY_VILLAGE else ""  # a swing at open ground is only a swing (as offline: Main.chop_impact)

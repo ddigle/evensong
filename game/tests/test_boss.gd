@@ -1308,6 +1308,7 @@ func _check_audit2() -> void:
 	_check_south_wall()
 	_check_rewake_feel()
 	_check_relic_spot()
+	_check_pillar_ground()
 	_check_adds_outside()
 	_check_nothing_on_boss()
 
@@ -1397,6 +1398,21 @@ func _check_rewake_feel() -> void:
 
 ## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
 ## (F there works the door), never on a bag (drawn under it, handed over last); open ground keeps the feet tile (_check_death).
+func _check_pillar_ground() -> void:
+	var tile: Vector2i = Vector2i(21, 20)
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room([tile]))
+	d.boss_fight = a.boss
+	var by: Vector2 = Arena.spawn_feet(tile + Vector2i(-1, -1))
+	check_eq(Building.refusal(d, by, &"stone_wall", tile + Vector2i.UP, 3), Building.WHY_HIDES, "a wall over a pillar: its front would hide it from the miner")
+	a.boss.set_pillar_hits(0, 99)
+	check(a.boss.pillars[0].fallen and not d.blockers.has(tile), "the pillar down")
+	check(not Building.refusal(d, by, &"lantern", tile, 3).is_empty() and not WorldItems.tile_refusal(d, tile, false).is_empty(),
+		"on its rubble nothing is put: it stands again when the fight starts over")
+	a.boss.hit(a.boss.sim.hp_max, 1, true)
+	check(not a.boss.sim.alive() and WorldItems.tile_refusal(d, tile, false).is_empty(), "the leader dead: open ground")
+
+
 func _check_relic_spot() -> void:
 	var spot: Vector2i = Vector2i(21, 20)
 	for what: String in ["door", "doorway", "bag"]:

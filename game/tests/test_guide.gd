@@ -382,6 +382,11 @@ func _check_next_step_line(main: Main) -> void:
 	PM.step_main(main, 1)
 	check_eq(hud.next_step, PackedStringArray(["", NamesKo.next_enter2(main._entrance2_west())]), "QA 12-15: tier 1, on to the second entrance")
 	check(not main._next_done, "tier 1: not over")
+	var side: bool = main._entrance2_west()
+	var stood: Rect2i = main.world.last_altar_rect
+	main.world.last_altar_rect = Rect2i()
+	check_eq(main._entrance2_west(), side, "got while someone carries the altar: the same side")
+	main.world.last_altar_rect = stood
 	main.world_progress().altar_tier = Config.ALTAR_TIER_MAX
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty() and main._next_done, "tier 2: over")
