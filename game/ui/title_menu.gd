@@ -334,6 +334,7 @@ func _build_join() -> Control:
 	_join_address.max_length = 120
 	_join_address.keep_editing_on_text_submit = true  # Enter on a bad address: the next key still goes into the field
 	_join_address.text_submitted.connect(func(_t: String) -> void: join())
+	_typed_at_once(_join_address)
 	box.add_child(_join_address)
 	_join_recent_label = MenuTheme.label("최근에 들어간 방", UiText.DIM)
 	box.add_child(_join_recent_label)
@@ -402,6 +403,7 @@ func _build_new_character() -> Control:
 	_char_name.max_length = Config.SAVE_NAME_MAX
 	_char_name.keep_editing_on_text_submit = true  # playtest 12-11: Enter on a refused name, the next key still goes into the field
 	_char_name.text_submitted.connect(func(_t: String) -> void: create_character())
+	_typed_at_once(_char_name)
 	left.add_child(_char_name)
 	left.add_child(MenuTheme.label("직업 (바꿀 수 없음)", UiText.DIM))
 	var classes: GridContainer = GridContainer.new()
@@ -461,12 +463,14 @@ func _build_new_world() -> Control:
 	_world_name.max_length = Config.SAVE_NAME_MAX
 	_world_name.keep_editing_on_text_submit = true  # playtest 12-11: like the character's name; Enter tries it like 만들기
 	_world_name.text_submitted.connect(func(_t: String) -> void: create_world())
+	_typed_at_once(_world_name)
 	box.add_child(_world_name)
 	_world_seed = LineEdit.new()
 	_world_seed.placeholder_text = "시드 (비우면 무작위)"
 	_world_seed.max_length = 18
 	_world_seed.keep_editing_on_text_submit = true
 	_world_seed.text_submitted.connect(func(_t: String) -> void: create_world())
+	_typed_at_once(_world_seed)
 	box.add_child(_world_seed)
 	_world_error = MenuTheme.label("", MenuTheme.ERROR_INK)
 	box.add_child(_world_error)
@@ -505,19 +509,55 @@ func show_screen(s: Screen) -> void:
 		Screen.JOIN:
 			_fill_join()
 		Screen.NEW_CHARACTER:
-			_char_name.text = ""
+			_char_name.text = free_name("캐릭터", store.character_path) if Pad.on else ""
+			_char_name.select_all()
 			_char_error.text = ""
 			_char_name.grab_focus.call_deferred()
 			# 2-3: the picture set (the colours' names), playtest 12-11 (p2-menus-6): the keys (the class's line) may have changed in the
 			# settings since the screen was built.
 			set_new_class(new_class)
 		Screen.NEW_WORLD:
-			_world_name.text = ""
+			_world_name.text = free_name("월드", store.world_path) if Pad.on else ""
+			_world_name.select_all()
 			_world_seed.text = ""
 			_world_error.text = ""
 			_new_world_go.text = "다음" if hosting else "만들고 시작"
 			_world_name.grab_focus.call_deferred()
 	_focus_first.call_deferred(_screens[s])
+
+
+## A name nobody has yet, for a player with only a controller in hand, who cannot type one ("캐릭터1", "캐릭터2" ..; `path_of`: a save's file by
+## its name). It is selected, so a keyboard's first key replaces it.
+static func free_name(word: String, path_of: Callable) -> String:
+	var n: int = 1
+	while n < 1000:
+		var path: String = path_of.call("%s%d" % [word, n])
+		if not SaveStore.exists(path):
+			break
+		n += 1
+	return "%s%d" % [word, n]
+
+
+## A field the focus comes to by the arrows, the cross or Tab takes the next key: Godot gives it the focus alone, and it stood there deaf
+## until Enter or a click. A field being written keeps the arrows and the first Esc for itself: here Up and Down still go on to the next one and
+## Esc still goes a screen back (while a Hangul syllable is being put together they are the keyboard's).
+func _typed_at_once(field: LineEdit) -> void:
+	field.focus_entered.connect(func() -> void:
+		if field.has_focus() and not field.is_editing():
+			field.edit(), CONNECT_DEFERRED)
+	field.gui_input.connect(func(event: InputEvent) -> void:
+		if not field.is_editing() or field.has_ime_text() or not event is InputEventKey:
+			return
+		if event.is_action_pressed(&"ui_cancel"):
+			field.accept_event()
+			_step_back()
+			return
+		for side: Side in [SIDE_TOP, SIDE_BOTTOM]:
+			if event.is_action_pressed(&"ui_up" if side == SIDE_TOP else &"ui_down", true):
+				field.accept_event()
+				var next: Control = field.find_valid_focus_neighbor(side)
+				if next != null:
+					next.grab_focus())
 
 
 func _focus_first(root: Control) -> void:
@@ -798,6 +838,8 @@ func _name_refusal(raw: String, taken: bool) -> String:
 
 ## 만들기: the new character's file is written when its first world starts (Main._write_new); until then it is only picked.
 func create_character() -> bool:
+	if Pad.on and _char_name.text.strip_edges().is_empty():
+		_char_name.text = free_name("캐릭터", store.character_path)  # the controller came to hand on this very screen
 	var n: String = _char_name.text.strip_edges().to_lower()
 	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.character_path(n)))
 	_char_error.text = why
@@ -808,6 +850,8 @@ func create_character() -> bool:
 
 
 func create_world() -> bool:
+	if Pad.on and _world_name.text.strip_edges().is_empty():
+		_world_name.text = free_name("월드", store.world_path)
 	var n: String = _world_name.text.strip_edges().to_lower()
 	var why: String = _name_refusal(n, SaveStore.name_refusal(n).is_empty() and SaveStore.exists(store.world_path(n)))
 	var seed_text: String = _world_seed.text.strip_edges()
@@ -881,8 +925,12 @@ func _start(flags: CliOptions) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event.is_action_pressed(&"ui_cancel"):
-		return
+	if event.is_action_pressed(&"ui_cancel"):
+		_step_back()
+
+
+## One screen back (Esc, a controller's B).
+func _step_back() -> void:
 	match screen:
 		Screen.CHARACTERS:
 			show_screen(Screen.MAIN)
