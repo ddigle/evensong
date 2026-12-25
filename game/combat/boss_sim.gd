@@ -100,6 +100,10 @@ var alert_by: int = 0
 var alert_ticks: int = 0
 ## Whether that counts now: only while it sees nobody (between two it would run to and fro with every blow).
 var alert_on: bool = false
+## Whom it went for last (node instance id) and how long it still knows where he is once a wall hides him: a step showed it one archer at a doorway
+## and hid the other, so between two it turned round every tick and never left its place.
+var keep_id: int = 0
+var keep_ticks: int = 0
 ## Ticks no living player has stood in its room (awake).
 var empty_ticks: int = 0
 ## The heretics it called in phase 2 (their ids in the arena) and whether it called them this fight.

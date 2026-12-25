@@ -189,14 +189,14 @@ static func _slots_refusal(data: WorldData, rect: Rect2i, px: Rect2, lift: Vecto
 			why = WHY_SLOTS
 			break
 	if why.is_empty():
-		# M7b: built walls (or anything that blocks) may not wall the new spawn slots in (Building.reaches, PROVISIONAL
+		# M7b: built walls (or anything that blocks) may not wall the new spawn slots in (Building.walks_out, PROVISIONAL
 		# Config.BUILD_SEAL_REACH_TILES; doors count as open).
 		var cells: Dictionary[Vector2i, bool] = {}
 		for y2: int in range(rect.position.y, rect.end.y):
 			for x2: int in range(rect.position.x, rect.end.x):
 				cells[Vector2i(x2, y2)] = true
 		for s2: Vector2 in slot_feet(rect, data):
-			if not Building.reaches(data, Aim.feet_cell(s2), cells):
+			if not Building.walks_out(data, Aim.feet_cell(s2), cells):
 				why = WHY_WALLED_IN
 				break
 	if lifted != WorldData.PLACEABLE_NONE:

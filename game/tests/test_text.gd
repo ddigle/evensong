@@ -395,6 +395,11 @@ func _check_fits() -> void:
 			for block: Array in sc.blocks:
 				_korean(str(block[0][0]), "%s's skill card %d" % [class_id, slot])
 			_card_fits(sc, "%s's skill card %d" % [class_id, slot])
+	for gone: StringName in [&"sword_t1", &"bow_t2", &"armor_t1", &"armor_t2", &"sword_t1_fire"]:
+		var dead: InfoCard.Content = InfoCard.of_stack(ItemStack.new(gone, 1, 0, 0))
+		check(dead.says(NamesKo.gear_broken(gone)) and not dead.says(NamesKo.item_does(gone, 0)) and InfoCard.of_stack(ItemStack.new(gone, 1, 0, 5)).says(NamesKo.item_does(gone, 0)),
+			"a broken %s tells what it does now: %s" % [gone, NamesKo.gear_broken(gone)])
+		_korean(NamesKo.gear_broken(gone), "a broken piece")
 	# A weapon skill's number is the one of the weapon in hand (Skills.weapon_damage).
 	for row: Array in [["sword", 20], ["sword_t1", 30], ["sword_t2", 40], ["bow_t2", 20]]:
 		var said: String = InfoCard.of_skill("paladin", Skills.Slot.WEAPON, ItemStack.new(StringName(str(row[0])), 1, 0, 50)).blocks[0][0][0]

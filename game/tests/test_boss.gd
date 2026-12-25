@@ -1099,6 +1099,7 @@ func _check_sight() -> void:
 	a2.boss.hit(1, alone.get_instance_id())
 	check(a2.boss.pick_target(one) == alone, "struck by him it knows where he is")
 	var in_sight: Player = player(d2, "paladin", Arena.spawn_feet(Vector2i(21, 23)))
+	a2.boss.sim.keep_ticks = 0
 	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == in_sight and a2.boss.burn_targets([alone, in_sight] as Array[Player]).size() == 1,
 		"with someone in sight the one behind the wall is left alone, however he strikes")
 	for t: int in 400:
@@ -1127,6 +1128,11 @@ func _check_sight() -> void:
 		run_world(ar, few, 1)
 	check(archer.vitals.hp < Config.PLAYER_HP_MAX or ar.boss.sim.pos.distance_to(ar.boss.sim.home) > 40.0, "shot from there he answers (hp %d, he is %.0f px from home)" % [
 		archer.vitals.hp, ar.boss.sim.pos.distance_to(ar.boss.sim.home)])
+	# Two of them at two doorways: it goes for one and stays with him, not round and round between them.
+	for row: Array in [[56, Vector2(440, 252), Vector2(728, 198)], [47, Vector2(456, 428), Vector2(312, 604)]]:
+		var seed: int = row[0]
+		var spots: Array[Vector2] = [row[1], row[2]]
+		_check_two_hidden(seed, spots)
 	# Outside the room with a clear line: seen; beyond sight_px: not.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())
@@ -1137,6 +1143,31 @@ func _check_sight() -> void:
 	check(Combat.line_clear(d3, Combat.body_point(a3.boss.sim.pos), Combat.body_point(far.sim_position)) and not a3.boss.can_target(far),
 		"sight: beyond sight_px with nothing between: not a target")
 	check_eq(a3.boss.taunt(seen, 400.0, 60), 1, "sight: a taunt with a clear line takes")
+
+
+## Two archers beside two doorways, whose arrows meet the boss while it sees neither, or one a step long.
+func _check_two_hidden(seed: int, spots: Array[Vector2]) -> void:
+	var pair_map: WorldData = DungeonGen.generate(seed)
+	var pa: Arena = Arena.new()
+	pa.setup(pair_map, seed)
+	pa.spawning = false
+	pa.threat_on = true
+	pa.boss = BossFight.new()
+	pa.boss.setup_for(pa, Config.MAP_DUNGEON, seed)
+	var two: Array[Player] = [player(pair_map, "archer", spots[0]), player(pair_map, "archer", spots[1])]
+	var turns: int = 0
+	var after: int = 0
+	var far_off: float = 0.0
+	for t: int in 1200:
+		if t % 50 == 0:
+			pa.boss.hit(6, two[t / 50 % 2].get_instance_id())
+		for p: Player in two:
+			p.vitals.hp = Config.PLAYER_HP_MAX
+		run_world(pa, two, 1)
+		turns += 1 if pa.boss.sim.target_id != after else 0
+		after = pa.boss.sim.target_id
+		far_off = maxf(far_off, pa.boss.sim.pos.distance_to(pa.boss.sim.home))
+	check(turns < 40 and far_off > 20.0, "seed %d, two hidden archers: it changed its target %d times in 20 s and got %.0f px from home" % [seed, turns, far_off])
 
 
 func _check_reset_immunity() -> void:
@@ -1308,6 +1339,7 @@ func _check_audit2() -> void:
 	_check_south_wall()
 	_check_rewake_feel()
 	_check_relic_spot()
+	_check_pillar_ground()
 	_check_adds_outside()
 	_check_nothing_on_boss()
 
@@ -1393,6 +1425,23 @@ func _check_rewake_feel() -> void:
 	v.free()
 	feel.get_parent().remove_child(feel)
 	feel.free()
+
+
+## What goes on and over a boss pillar's tile.
+func _check_pillar_ground() -> void:
+	var tile: Vector2i = Vector2i(21, 20)
+	var d: WorldData = open_dungeon()
+	var a: Arena = fight_on(d, test_room([tile]))
+	d.boss_fight = a.boss
+	var by: Vector2 = Arena.spawn_feet(tile + Vector2i(-1, -1))
+	check_eq(Building.refusal(d, by, &"stone_wall", tile + Vector2i.UP, 3), Building.WHY_HIDES, "a wall over a pillar: its front would hide it from the miner")
+	a.boss.set_pillar_hits(0, 99)
+	check(a.boss.pillars[0].fallen and not d.blockers.has(tile), "the pillar down")
+	check_eq(Building.refusal(d, by, &"stone_wall", tile, 3), WorldItems.WHY_NOT_OPEN, "no wall on its rubble: the pillar stands again when the fight starts over")
+	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile), WorldItems.WHY_NOT_OPEN, "nor a workbench")
+	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_TORCH, tile), "", "a torch, which stands in nobody's way, goes down (test_pillars)")
+	a.boss.hit(a.boss.sim.hp_max, 1, true)
+	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
 
 
 ## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway

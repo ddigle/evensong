@@ -181,6 +181,7 @@ var dummies: Array[Character] = []
 var folk: VillagerFolk
 var visit: VillagerTalk.Visit
 var _folk_data: WorldData
+var _folk_kind: int = Village.Kind.NONE
 ## R92 (_note_waiting_plots): the plots told of this run, and how many looks running another one waited.
 var _plots_told: Array[StringName] = []
 var _plots_waited: int = 0
@@ -972,6 +973,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	if f.op == NetProtocol.Op.CHANNEL and _downed_beside(player):
 		return  # as _on_purify_refused
 	var a: RequestHint.Around = RequestHint.Around.new()
+	a.kept = _slots_kept()
 	if RequestHint.needs_bodies(f):
 		a.players = _other_players()
 		a.heretics = heretics_on(current_map)
@@ -1610,12 +1612,18 @@ func step_folk() -> void:
 		if folk != null:
 			folk.clear()
 		folk = null
-		visit = null
-		_plots_told.clear()
-		_plots_waited = 0
-		if Village.grows(Village.kind_of(world.data)):
+		# A guest gets the surface anew each time it comes up: the same world, so what was told stays told and the talk goes on.
+		var kind: int = Village.kind_of(world.data)
+		if visit != null and visit.world_seed == world.data.world_seed and _folk_kind == kind:
+			visit.data = world.data
+			visit.requests = not _in_session()
+		else:
+			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data) if Village.grows(kind) else null
+			_plots_told.clear()
+			_plots_waited = 0
+		_folk_kind = kind
+		if Village.grows(kind):
 			var l: Village.Layout = Village.layout_of(world.data)
-			visit = VillagerTalk.Visit.new(world.data.world_seed, not _in_session(), world.data)
 			folk = VillagerFolk.new()
 			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
@@ -2483,6 +2491,10 @@ func _update_next_step() -> void:
 			_next_met.append(at.kind)  # a station stood at counts as made (a session: another's)
 		var progress: WorldProgress = WorldProgress.of(player.data)
 		var gone: Array[StringName] = _stations_gone()
+		if has_silver_gear(inv):
+			for kind: StringName in _standing:
+				if not _next_met.has(kind):
+					_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
@@ -2518,7 +2530,7 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 		return relic_step(inv)  # first of all, a spare station in the bag or a newcomer without one: what lies on the ground may be swept (R81)
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return PackedStringArray(["", NamesKo.NEXT_PLACE_BENCH if village and not wide else NamesKo.NEXT_PLACE_BENCH_OPEN])
-	if _bench_passed(inv, met, gone):
+	if _bench_passed(inv, met, gone, relic_stored):
 		for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
 			if progress != null and inv.count_of(what) > 0:
 				return PackedStringArray(["", NamesKo.next_place(what, village and not wide)])
@@ -2541,15 +2553,17 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 
 ## R84: a character with better gear than anyone can buy is past the bench too (no stones to pick up). R91 (사람이 정함): tier 1 no longer
 ## counts: the merchant sells it from the first minute, and its buyer never saw the axe's and the workbench's steps.
-static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = []) -> bool:
+static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = [],
+		stored: bool = false) -> bool:
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
-	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or _geared(inv)
+	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or _geared(inv, stored)
 
 
-## Whether his silver gear takes him past the stations (R84, R91): till the leader's relic is in his bag. Then he needs them after all.
-static func _geared(inv: Inventory) -> bool:
-	return has_silver_gear(inv) and inv.count_of(Config.BOSS_RELIC) == 0
+## Whether his silver gear takes him past the stations (R84, R91): till the leader's relic is in his bag or a chest (`stored`). Then he needs
+## them after all.
+static func _geared(inv: Inventory, stored: bool = false) -> bool:
+	return has_silver_gear(inv) and inv.count_of(Config.BOSS_RELIC) == 0 and not stored
 
 
 ## Whether a station of `kind` was made: stood at in this world, or once held and not `gone` from it.
@@ -2617,7 +2631,7 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 		gone: Array[StringName] = []) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
-	if not _made(Crafting.ANVIL, inv, met, gone) and not (_geared(inv) and gone.has(Crafting.ANVIL)):
+	if not _made(Crafting.ANVIL, inv, met, gone) and not (_geared(inv, stored) and gone.has(Crafting.ANVIL)):
 		return Tier1.ANVIL
 	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
 		return Tier1.RAISE if _made(Crafting.RELIC, inv, met, gone) else Tier1.RELIC_BENCH
@@ -2690,6 +2704,8 @@ func _relic_lies(inv: Inventory, progress: WorldProgress, relic: StringName) -> 
 ## surface is not to be seen (a session's dungeon) what was gone up there stays so. Looked up anew every STATIONS_LOOK_TICKS.
 const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
+## Those that stand on the maps looked at.
+var _standing: Array[StringName] = []
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _gone_held: int = 0
 
@@ -2712,6 +2728,10 @@ func _stations_gone() -> Array[StringName]:
 				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
 			now.append(kind)
 	_gone = now
+	_standing = []
+	for value: int in Crafting.STATION_OF:
+		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
+			_standing.append(Crafting.STATION_OF[value])
 	return _gone
 
 
@@ -2756,8 +2776,11 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 func _entrance2_west() -> bool:
 	if world == null or world.data == null:
 		return false
-	if _west_altar != world.last_altar_rect:
-		_west_altar = world.last_altar_rect
+	var from: Rect2i = world.last_altar_rect
+	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
+		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
+	if _west_altar != from:
+		_west_altar = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
 		_west = way_in.has_area() and way_in.position.x < _west_altar.position.x
 	return _west
@@ -3148,8 +3171,18 @@ func _show_build_ghost() -> void:
 		_show_station_ghost(w.data, station, cell)
 		return
 	var why: String = Building.refusal(w.data, player.sim_position, piece, cell, player.inventory.count_of(piece),
-		_other_bodies(), [] as Array[Vector2], _other_players())
+		_other_bodies(), _slots_kept(), _other_players())
 	build_ghost.show_at(piece, cell, why.is_empty())
+
+
+## In a session, while someone carries the altar: the feet of those who may appear round the place it left (SessionHost.carried_reserved_feet: the
+## host refuses what would cover them, and the ghost was gold there).
+func _slots_kept() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	if _in_session() and Config.ALTAR_CARRIED_JOIN_AT_HOME and player.data == world.data and not world.data.altar_rect.has_area() \
+			and world.last_altar_rect.has_area():
+		out = AltarMove.slot_feet(world.last_altar_rect, world.data)
+	return out
 
 
 ## playtest (craft-2): the build ghost of station (or chest) `station` aimed at tile `cell`: where a click puts it (WorldItems.place_rect_from),
@@ -3158,7 +3191,7 @@ func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
 	var feet: Vector2 = player.sim_position
 	var rect: Rect2i = WorldItems.place_rect_from(station, cell, feet)
 	var bodies: Array[Vector2] = _other_bodies()
-	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, [] as Array[Vector2], _other_players())
+	var why: String = WorldItems.place_refusal(d, feet, station, cell, bodies, _slots_kept(), _other_players())
 	var bad: Array[Vector2i] = []
 	bodies.append(feet)
 	bodies.append_array(BossFight.feet_on(d))  # a living leader's tiles are red too (place_refusal reads it off the map, audit 2)
@@ -3168,7 +3201,7 @@ func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
 			var stood_on: bool = false
 			for b: Vector2 in bodies:
 				stood_on = stood_on or Rect2(Vector2(t * Config.TILE), Vector2.ONE * Config.TILE).intersects(Movement.feet_box(b))
-			if stood_on or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
+			if stood_on or BossFight.pillar_ground(d, t) or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
 				bad.append(t)
 	build_ghost.show_station(station, rect, why.is_empty(), bad)
 

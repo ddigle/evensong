@@ -67,6 +67,7 @@ static func file_for(save_root: String) -> String:
 ## The last file read was no settings file any more and was put aside; the one before it is read instead, if there is one (the start menu says so
 ## once).
 static var broken: bool = false
+static var broken_none_before: bool = false
 
 
 ## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there).
@@ -82,6 +83,7 @@ static func load_from(p: String) -> GameSettings:
 	if err != OK and not FileAccess.file_exists(p):
 		cfg = ConfigFile.new()
 		err = cfg.load(p + SaveStore.BAK_EXT) if FileAccess.file_exists(p + SaveStore.BAK_EXT) else err
+	broken_none_before = err != OK
 	if err != OK:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))

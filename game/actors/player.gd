@@ -573,6 +573,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 	var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(0, input)
 	if _keys_taken >= 0:
 		if Engine.get_physics_frames() <= _keys_taken + 1:
+			_press_taken = _press_taken or use_pressed
 			dash = false
 			skill = false
 			skill_slot = -1
@@ -1036,8 +1037,6 @@ func take_use() -> void:
 ## The window that closed took the presses of this moment (a quick click on 계속하기 swung the sword, Space there dashed): what Input still calls
 ## just pressed in the next tick is nobody's. A button held since before is no press: it goes on.
 func take_presses() -> void:
-	if Input.is_action_just_pressed(&"use_item"):
-		_press_taken = true
 	_keys_taken = Engine.get_physics_frames()
 
 

@@ -445,6 +445,11 @@ func _check_two_worlds() -> void:
 	var q: Player = player(b, "archer", Vector2(100, 100))
 	check_eq(Collection.arrow_damage(12, p), 13, "this world's benefit")
 	check_eq(Collection.arrow_damage(12, q), 12, "not the other's")
+	for slot: int in [Skills.Slot.IDENTITY, Skills.Slot.WEAPON]:
+		var plain: int = Skills.num_i(Skills.kit_skill("archer", slot), "damage")
+		var card: String = str(InfoCard.of_skill("archer", slot, null, p).blocks)
+		check(card.contains("피해 %d" % Collection.arrow_hit(plain)) and str(InfoCard.of_skill("archer", slot, null, q).blocks).contains("피해 %d" % plain),
+			"the skill's card tells the damage with the benefit (%d, not %d): %s" % [Collection.arrow_hit(plain), plain, card])
 
 
 # --- recipes and the rare armour ------------------------------------------------------------------------------------
