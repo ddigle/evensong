@@ -13,8 +13,10 @@ const MOST: int = 6
 const EACH: int = 3
 const NEXT: float = 0.07
 const HAND_UP: float = 11.0
+const DRINK_SIZE: float = 0.5
 
 var flying: Array[Flight] = []
+var _drinks: Dictionary[int, Sprite3D] = {}  # by the player's instance id
 var _ground: Ground3D
 var _hour: Callable
 var _bag: Inventory
@@ -106,22 +108,54 @@ func _look(p: Player) -> void:
 		_more.clear()
 
 
+## Whoever drinks or eats holds it to the mouth until it works (its own figure's hands are empty).
+func drinks(folk: Array[Player]) -> void:
+	var on: Dictionary[int, bool] = {}
+	for p: Player in folk:
+		var id: StringName = p.heard_item()
+		if p.action_anim != Config.DRINK_ANIM or not Potions.is_drink(id) or not p.visible:
+			continue
+		var t: float = float(p.action_tick) / maxf(Potions.impact_tick(Config.DRINK_ANIM), 1.0)
+		if t >= 1.0 or p.facing == RigData.Dir.NORTH:  # empty; or behind the head
+			continue
+		var me: int = p.get_instance_id()
+		on[me] = true
+		if not _drinks.has(me):
+			_drinks[me] = _picture(ItemIcons.texture_for(id), DRINK_SIZE)
+			_drinks[me].billboard = BaseMaterial3D.BILLBOARD_DISABLED  # it tips
+		var side: float = PlayerSim.facing_vector(p.facing).x
+		var lift: float = smoothstep(0.0, 0.6, t)
+		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / cos(Cards3D.PITCH)  # as the figure's own card is stretched
+		_drinks[me].position = _ground.at(Cards3D.between(p), up) + Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
+			+ Vector3(0.0, sin(Cards3D.PITCH), cos(Cards3D.PITCH)) * 1.1  # straight toward the eye: before the body
+		_drinks[me].rotation = Vector3(-Cards3D.PITCH, 0.0, lift * 1.1 * side)
+	for me: int in _drinks.keys():
+		if not on.has(me):
+			_drinks[me].queue_free()
+			_drinks.erase(me)
+
+
+func _picture(tex: Texture2D, size: float) -> Sprite3D:
+	var pic: Sprite3D = Sprite3D.new()
+	pic.texture = tex
+	pic.pixel_size = Ground3D.PX * size
+	pic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	pic.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	pic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
+	pic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var hour: float = _hour.call()
+	pic.modulate = Color.WHITE.lerp(Color(0.72, 0.7, 0.8), hour)  # no light falls on it: a little darker at night
+	add_child(pic)
+	return pic
+
+
 func _throw(id: StringName) -> void:
 	var tex: Texture2D = ItemIcons.texture_for(id)
 	if flying.size() >= MOST or tex == null:
 		return
 	var f: Flight = Flight.new()
-	f.pic = Sprite3D.new()
-	f.pic.texture = tex
-	f.pic.pixel_size = Ground3D.PX * 0.7
-	f.pic.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	f.pic.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	f.pic.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
-	f.pic.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var hour: float = _hour.call()
-	f.pic.modulate = Color.WHITE.lerp(Color(0.72, 0.7, 0.8), hour)  # no light falls on it: a little darker at night
+	f.pic = _picture(tex, 0.7)
 	f.pic.visible = false
 	f.from = _place + Vector2(randf_range(-4.0, 4.0), 0.0)
 	f.t = -flying.size() * NEXT / SEC
-	add_child(f.pic)
 	flying.append(f)

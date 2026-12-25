@@ -979,6 +979,20 @@ func _check_takes(main: Main, view: View3D) -> void:
 	w.data.drops[id] = WorldData.Drop.new(id, &"log", 2, 0, Vector2i(p.position) + Vector2i(400, 0))
 	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
 	check(not t._place.is_finite(), "what a friend takes far away is not ours")
+	var was: Array = [p.action_anim, p.action_item, p.action_tick, p.facing]
+	p.action_anim = Config.DRINK_ANIM
+	p.action_item = &"potion_healing"
+	p.action_tick = 4
+	p.facing = RigData.Dir.EAST
+	t.drinks([p] as Array[Player])
+	check_eq(t._drinks.size(), 1, "a drink is in the hand")
+	p.action_tick = Potions.impact_tick(Config.DRINK_ANIM)
+	t.drinks([p] as Array[Player])
+	check_eq(t._drinks.size(), 0, "until it works")
+	p.action_anim = was[0]
+	p.action_item = was[1]
+	p.action_tick = was[2]
+	p.facing = was[3]
 
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
