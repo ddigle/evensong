@@ -1424,7 +1424,7 @@ static func apply_arena(a: Arena, rec: ArenaRecord) -> void:
 	for r: HereticRecord in rec.heretics:
 		var h: HereticSim = HereticSim.new()
 		h.id = r.id
-		h.pos = Dust.beside(a.data, r.pos)  # R89
+		h.pos = BossFight.off_pillars(a.data, Dust.beside(a.data, r.pos))  # R89; an awake boss's pillars are whole again
 		h.home = r.home
 		h.facing = r.facing
 		h.state = r.state
