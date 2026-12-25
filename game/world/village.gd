@@ -1,7 +1,7 @@
 class_name Village
 extends RefCounted
-## 2-2c (game-concept §14, ● R68; gameplay-design §3.1): the start village. A world made with the new picture set (ArtStyle.fable at
-## generation, SurfaceGen.generate) gets a village stamped at its start: the altar on the plaza, at the place the altar of a world without
+## 2-2c (game-concept §14, ● R68; gameplay-design §3.1): the start village. A new world (SurfaceGen.generate)
+## gets a village stamped at its start: the altar on the plaza, at the place the altar of a world without
 ## the village takes (the map's middle), and the village's cells around it in the PLACEABLE layer (WorldData.PLACEABLE_VILLAGE, _WATER,
 ## _FLOOR). Saves and the world a joiner receives carry those cells as they are, so the village needs no other flag.
 ##

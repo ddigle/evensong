@@ -1,6 +1,6 @@
 class_name LeafFall
 extends Node2D
-## R93 (view only): leaves on the wind over the new set's surface, three px each, stepped by the wall clock: the same field of them repeats every FIELD
+## R93 (view only): leaves on the wind over the surface, three px each, stepped by the wall clock: the same field of them repeats every FIELD
 ## px of the world, so they stay where they are while the camera moves. Only those on the screen are drawn, and none over ash.
 
 ## PROVISIONAL (not in docs; the approved picture's: 90 on 896 x 640 px): a field, how many in it, how long one falls, its way and sway, how often it is redrawn.
@@ -26,7 +26,7 @@ func _init() -> void:
 
 func setup(p_data: WorldData) -> void:
 	data = p_data
-	visible = ArtStyle.fable and data.map_id == Config.MAP_SURFACE
+	visible = data.map_id == Config.MAP_SURFACE
 
 
 func _notification(what: int) -> void:

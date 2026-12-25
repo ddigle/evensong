@@ -9,9 +9,7 @@ const NetCombatTest := preload("res://tests/test_net_combat.gd")
 
 
 func run() -> Array[String]:
-	var set_was: bool = ArtStyle.fable
-	ArtStyle.fable = true  # a world with the start village: the stream
-	Village.new_kind = Village.Kind.FRONT  # R92: the front one's stream and bridge
+	Village.new_kind = Village.Kind.FRONT  # a world with the start village (R92: the front one): its stream and bridge
 	_check_tables()
 	var w: GameWorld = _surface()
 	_check_ice(w)
@@ -24,7 +22,6 @@ func run() -> Array[String]:
 	_check_guest_senses()
 	await _check_main()
 	Village.new_kind = Village.Kind.NONE
-	ArtStyle.fable = set_was
 	return failures
 
 

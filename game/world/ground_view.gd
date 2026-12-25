@@ -20,26 +20,23 @@ var data: WorldData
 var table: WangTable
 var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 
-## R93: a display cell with grass at every corner; the new set draws it from one big painting that does not repeat for 32 tiles
+## R93: a display cell with grass at every corner; drawn from one big painting that does not repeat for 32 tiles
 ## (TilesetBuilder.add_grass_macro).
 static var GRASS_KEY: int = Terrain.key_of_corners(PackedByteArray([Terrain.GRASS, Terrain.GRASS, Terrain.GRASS, Terrain.GRASS]))
 
-## 2-2b: one table per picture set (ArtStyle.fable picks; TilesetBuilder.surface_path).
-static var _surface_tables: Dictionary[bool, WangTable] = {}
+static var _surface_table: WangTable
 
 
-## Loads the committed surface TileSet of the current picture set once and builds its lookup table.
+## Loads the committed surface TileSet once and builds its lookup table.
 static func surface_table() -> WangTable:
-	if not _surface_tables.has(ArtStyle.fable):
-		var path: String = TilesetBuilder.surface_path(ArtStyle.fable)
-		var ts: TileSet = load(path) as TileSet
+	if _surface_table == null:
+		var ts: TileSet = load(TilesetBuilder.SURFACE_FABLE_PATH) as TileSet
 		if ts == null:
-			push_error("GroundView: cannot load %s" % path)
+			push_error("GroundView: cannot load %s" % TilesetBuilder.SURFACE_FABLE_PATH)
 			return null
-		_surface_tables[ArtStyle.fable] = WangTable.from_tile_set(ts)
-		if ArtStyle.fable:
-			TilesetBuilder.add_grass_macro(ts)  # after the table: never one of its candidates
-	return _surface_tables[ArtStyle.fable]
+		_surface_table = WangTable.from_tile_set(ts)
+		TilesetBuilder.add_grass_macro(ts)  # after the table: never one of its candidates
+	return _surface_table
 
 
 static func chunk_of(d: Vector2i) -> Vector2i:

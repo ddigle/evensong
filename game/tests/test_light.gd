@@ -229,7 +229,9 @@ func _check_world_nodes() -> void:
 		sprites += 1
 	check_eq(sprites, 5, "body + 4 slot sprites")
 
-	# Altar on its footprint.
+	# The front village's altar (the flat picture: Altar.LIT) on its footprint.
+	world.load_data(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT))
+	altar = world.altar
 	var fp: Rect2i = Rect2i(world.data.altar_rect.position * Config.TILE, world.data.altar_rect.size * Config.TILE)
 	check_eq(altar.art_origin(), fp.position, "altar art top-left on the footprint top-left")
 	check_eq(Vector2i(altar.sprite.global_position), fp.position, "altar sprite placed there")

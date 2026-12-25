@@ -16,8 +16,8 @@ const SEEDS: int = 40
 
 func run() -> Array[String]:
 	_check_tileset()
-	_check_fable_first()
-	_check_fable_fixtures()
+	_check_first_dungeon()
+	_check_fixtures()
 	_check_cave_decor()
 	_check_torch_wall_faces()
 	_check_strike_batched()
@@ -37,9 +37,9 @@ func run() -> Array[String]:
 
 # --- tileset ---------------------------------------------------------------------------------
 
-## The first dungeon's new set: the old set's tiles in the old places (so both sets pick the same cells), then every corner key the old set
-## lacks, so a mined cave never falls back; its own pictures over them (ores, cracks).
-func _check_fable_first() -> void:
+## The first dungeon's tiles have every corner key a cave can make, so a mined cave never falls back; its own pictures over them (ores,
+## cracks).
+func _check_first_dungeon() -> void:
 	var from: String = ProjectSettings.globalize_path("res://").path_join("../assets/concept/04-env/fable-dungeon1")
 	var files: int = 0
 	var off: PackedStringArray = []
@@ -49,39 +49,16 @@ func _check_fable_first() -> void:
 			if FileAccess.get_md5(TilesetBuilder.DUNGEON1_DIR + f) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
 	check(files == 29 and off.is_empty(), "its %d files are byte copies of fable-dungeon1 (src/build.py --copy): %s" % [files, ", ".join(off)])
-	var old_set: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
-	var new_set: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
-	var differ: int = 0
-	# Perf [1]: one packed source each; a tile's place is its part (cliff sheet / variants) and its coords in that part's PNG.
-	var a: TileSetAtlasSource = old_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
-	var b: TileSetAtlasSource = new_set.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
-	var b_at: Dictionary[Vector3i, Vector2i] = {}
-	for i: int in b.get_tiles_count():
-		var at: Vector2i = b.get_tile_id(i)
-		b_at[TilesetBuilder.part_of(new_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))] = at
-	for i: int in a.get_tiles_count():
-		var at: Vector2i = a.get_tile_id(i)
-		var place: Vector3i = TilesetBuilder.part_of(old_set, Vector3i(TilesetBuilder.SRC_ATLAS, at.x, at.y))
-		if place.x < 0 or not b_at.has(place):
-			differ += 1
-			continue
-		for key: String in [TilesetBuilder.DATA_CORNERS, TilesetBuilder.DATA_CONTEXT]:
-			if a.get_tile_data(at, 0).get_custom_data(key) != b.get_tile_data(b_at[place], 0).get_custom_data(key):
-				differ += 1
-	check_eq(differ, 0, "the new set has the old set's tiles in the old places")
 	var columns: Array[Vector2i] = [Vector2i(Walls.V_FLOOR, Walls.V_FLOOR), Vector2i(Walls.V_WALL, Walls.V_WALL), Vector2i(Walls.V_WALL, Walls.V_FACE),
 		Vector2i(Walls.V_FACE, Walls.V_FLOOR), Vector2i(Walls.V_FACE, Walls.V_WALL), Vector2i(Walls.V_FLOOR, Walls.V_WALL)]
-	var table: CaveTable = CaveTable.from_tile_set(new_set)
+	var table: CaveTable = CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet)
 	var lacks: int = 0
 	for west: Vector2i in columns:
 		for east: Vector2i in columns:
 			if not table.is_exact(CaveTable.key_of(west.x, east.x, west.y, east.y)):
 				lacks += 1
-	check_eq(lacks, 0, "and every corner key a cave can make")
-	var was: bool = ArtStyle.fable
-	var old_crack: AtlasTexture = CaveView.crack_texture(true, 2)
-	ArtStyle.fable = true
-	check_eq(CaveView.tileset_path(Config.MAP_DUNGEON), TilesetBuilder.DUNGEON1_FABLE_PATH, "the new set's first dungeon")
+	check_eq(lacks, 0, "a tile for every corner key a cave can make")
+	check_eq(CaveView.tileset_path(Config.MAP_DUNGEON), TilesetBuilder.DUNGEON1_FABLE_PATH, "the first dungeon's tiles")
 	var d: WorldData = DungeonGen.build(1)[0]
 	d.set_value(WorldData.Layer.WALL, Walls.ore_cells(d)[0], Walls.pack(Walls.KIND_ROCK, 1))
 	var view: CaveView = add_node(CaveView.new()) as CaveView
@@ -93,7 +70,7 @@ func _check_fable_first() -> void:
 	var mirrored: bool = true
 	for c: Vector2i in view.ores:
 		var ore: int = Walls.ore_at(d, c)
-		kinds[ore] = CaveView.FABLE_ORES[ore].has(view.ores[c].texture.resource_path) and kinds.get(ore, true)
+		kinds[ore] = CaveView.ORES[ore].has(view.ores[c].texture.resource_path) and kinds.get(ore, true)
 		looks["%s|%s" % [view.ores[c].texture.resource_path, view.ores[c].flip_h]] = true
 		mirrored = mirrored and view.ores[c].flip_h == CaveView.ore_flipped(c)
 	var copper: bool = kinds.get(Walls.ORE_COPPER, false)
@@ -101,27 +78,20 @@ func _check_fable_first() -> void:
 	check(kinds.size() == 2 and copper and iron, "copper and iron from their own pictures: %s" % kinds)
 	check(mirrored and looks.size() >= 12, "in four variants each, mirrored by tile (quality pass 1211: one stamp repeated): %d looks" % looks.size())
 	var crack: AtlasTexture = CaveView.crack_texture(true, 2)
-	check(crack.atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON] and old_crack.atlas == CaveView.CRACK_FACE and crack.region == old_crack.region,
-		"its cracks on the old ones' frames, the old set's kept")
-	check(CaveView.crack_texture(true, 2, Config.MAP_DUNGEON2).atlas == CaveView.FABLE_CRACK_FACES[Config.MAP_DUNGEON2]
-		and CaveView.crack_texture(false, 2, Config.MAP_DUNGEON2).atlas == CaveView.FABLE_CRACK_TOPS[Config.MAP_DUNGEON2], "the second dungeon has its own")
-	ArtStyle.fable = was
+	check(crack.atlas == CaveView.CRACK_FACES[Config.MAP_DUNGEON]
+		and CaveView.crack_texture(false, 2).atlas == CaveView.CRACK_TOPS[Config.MAP_DUNGEON], "its cracks")
+	check(CaveView.crack_texture(true, 2, Config.MAP_DUNGEON2).atlas == CaveView.CRACK_FACES[Config.MAP_DUNGEON2]
+		and CaveView.crack_texture(false, 2, Config.MAP_DUNGEON2).atlas == CaveView.CRACK_TOPS[Config.MAP_DUNGEON2], "the second dungeon has its own")
 
 
 func _check_tileset() -> void:
-	var built: TileSet = TilesetBuilder.build_dungeon()
-	if not check(built != null, "dungeon tileset builds from art/tiles"):
-		return
 	var tmp: String = "user://dungeon_rebuild_check.tres"
-	check_eq(ResourceSaver.save(built, tmp), OK, "fresh build saves")
-	var fresh: String = TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(tmp))
-	var committed: String = TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(TilesetBuilder.DUNGEON_PATH))
-	check(committed.length() > 1000, "committed %s is readable" % TilesetBuilder.DUNGEON_PATH)
-	check_eq(fresh.md5_text(), committed.md5_text(), "fresh build = committed %s (run tools/build_tileset.gd and commit)" %
-		TilesetBuilder.DUNGEON_PATH)
-	# 2-3 (R75): the new set's two dungeons, the same tiles in the same places.
 	for path: String in [TilesetBuilder.DUNGEON1_FABLE_PATH, TilesetBuilder.DUNGEON2_FABLE_PATH]:
-		check_eq(ResourceSaver.save(TilesetBuilder.build_cave(path), tmp), OK, "%s builds and saves" % path)
+		var built: TileSet = TilesetBuilder.build_cave(path)
+		if not check(built != null, "%s builds from its PNGs" % path):
+			return
+		check_eq(ResourceSaver.save(built, tmp), OK, "%s saves" % path)
+		check(FileAccess.get_file_as_string(path).length() > 1000, "committed %s is readable" % path)
 		check_eq(TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(tmp)).md5_text(),
 			TestWorld.normalize_ext_ids(FileAccess.get_file_as_string(path)).md5_text(),
 			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
@@ -132,55 +102,56 @@ func _check_tileset() -> void:
 			fail(p)
 		check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % path)
 	var table: CaveTable = CaveView.cave_table()
-	check_eq(table.exact_keys, 21, "the cliff set covers 21 corner keys")
-	check_eq(CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON2_FABLE_PATH) as TileSet).exact_keys, 21, "and so does the second dungeon's")
+	check_eq(table.exact_keys, 36, "the first dungeon's cliff set covers every corner key a cave can make (6 west x 6 east columns)")
+	var second: CaveTable = CaveTable.from_tile_set(load(TilesetBuilder.DUNGEON2_FABLE_PATH) as TileSet)
+	check_eq(second.exact_keys, 21, "the second dungeon's 21 of them")
 	var map: Dictionary[String, int] = {"lower": Walls.V_FLOOR, "upper": Walls.V_WALL, "transition": Walls.V_FACE}
-	var infos: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + TilesetBuilder.DUNGEON_JSON, map)
-	check_eq(infos.size(), 25, "25 cliff tiles in the JSON")
-	var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
-	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource  # the cliff sheet: part 0, first column
-	var ok: int = 0
-	var with_context: int = 0
-	for info: TilesetBuilder.WangTileInfo in infos:
-		var td: TileData = source.get_tile_data(info.rect.position / Config.TILE, 0)
-		if td != null and td.get_custom_data(TilesetBuilder.DATA_CORNERS) == info.corners \
-				and td.get_custom_data(TilesetBuilder.DATA_CONTEXT) == info.context:
-			ok += 1
-		for v: int in info.context:
-			if v != TilesetBuilder.CONTEXT_ANY:
-				with_context += 1
-				break
-	check_eq(ok, 25, "every cliff tile is in the set at its box with its corners and context")
-	check(with_context >= 8, "the JSON's pattern context was read (%d tiles have some)" % with_context)
+	for path: String in TilesetBuilder.DUNGEON_FILES:
+		var files: Array = TilesetBuilder.DUNGEON_FILES[path]
+		var json: String = files[0] + files[2]
+		var infos: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(json, map)
+		var tiles: int = 25 + (15 if path == TilesetBuilder.DUNGEON1_FABLE_PATH else 0)  # the first one's 15 more keys
+		check_eq(infos.size(), tiles, "%s: its cliff tiles" % json)
+		var ts: TileSet = load(path) as TileSet
+		var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource  # the cliff sheet: part 0, first column
+		var ok: int = 0
+		var with_context: int = 0
+		for info: TilesetBuilder.WangTileInfo in infos:
+			var td: TileData = source.get_tile_data(info.rect.position / Config.TILE, 0)
+			if td != null and td.get_custom_data(TilesetBuilder.DATA_CORNERS) == info.corners \
+					and td.get_custom_data(TilesetBuilder.DATA_CONTEXT) == info.context:
+				ok += 1
+			for v: int in info.context:
+				if v != TilesetBuilder.CONTEXT_ANY:
+					with_context += 1
+					break
+		check_eq(ok, tiles, "%s: every cliff tile is in the set at its box with its corners and context" % path)
+		check(with_context >= 8, "%s: the JSON's pattern context was read (%d tiles have some)" % [json, with_context])
 	# The two tiles of key LULU (floor west, wall east): t1_10 where the wall's top ends above, t1_4 else.
 	var lulu: int = CaveTable.key_of(Walls.V_FLOOR, Walls.V_WALL, Walls.V_FLOOR, Walls.V_WALL)
 	var top_end: CaveTable.Candidate = table.pick(lulu, PackedByteArray([0, 0, 1, 1]), Vector2i(3, 3))
 	var plain: CaveTable.Candidate = table.pick(lulu, PackedByteArray([1, 1, 1, 1]), Vector2i(3, 3))
 	check(top_end != null and plain != null and top_end.coords == Vector2i(3, 3) and plain.coords == Vector2i(3, 4),
 		"context picks t1_10 at a wall's top end, t1_4 along it")
-	# A key the set lacks (a face right above a wall top) is drawn with a near key.
+	# A key a set lacks (the second dungeon's: a face right above a wall top) is drawn with a near key.
 	var gap: int = CaveTable.key_of(Walls.V_FACE, Walls.V_FACE, Walls.V_WALL, Walls.V_WALL)
-	check(not table.is_exact(gap) and table.pick(gap, PackedByteArray([1, 1, 1, 1]), Vector2i.ZERO) != null,
+	check(not second.is_exact(gap) and second.pick(gap, PackedByteArray([1, 1, 1, 1]), Vector2i.ZERO) != null,
 		"a missing key falls back to a near one")
 
 
-## The new set's fixtures: the old ones' canvases and bottom rows (nothing that blocks or is hit moves), the shrine's fire in its bowls (its
+## The fixtures' canvases and bottom rows (what blocks and is hit goes by them), the shrine's fire in its bowls (its
 ## hues, the lower part the same in every looped frame), the torch's gold, each dungeon's own way out.
-func _check_fable_fixtures() -> void:
-	var pictures: Dictionary[Texture2D, Array] = {
-		FixtureView.FABLE_SHRINE: [FixtureView.SHRINE, FixtureView.SHRINE_BOTTOM_ROW], FixtureView.FABLE_SHRINE_BROKEN: [FixtureView.SHRINE, FixtureView.SHRINE_BOTTOM_ROW],
-		FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]: [FixtureView.ARCH, FixtureView.ARCH_BOTTOM_ROW],
-		FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]: [FixtureView.ARCH, FixtureView.ARCH_BOTTOM_ROW],
+func _check_fixtures() -> void:
+	var pictures: Dictionary[Texture2D, int] = {
+		FixtureView.FABLE_SHRINE: FixtureView.SHRINE_BOTTOM_ROW, FixtureView.FABLE_SHRINE_BROKEN: FixtureView.SHRINE_BOTTOM_ROW,
+		FixtureView.FABLE_EXITS[Config.MAP_DUNGEON]: FixtureView.ARCH_BOTTOM_ROW, FixtureView.FABLE_EXITS[Config.MAP_DUNGEON2]: FixtureView.ARCH_BOTTOM_ROW,
 	}
 	for tex: Texture2D in pictures:
-		var old: Texture2D = pictures[tex][0]
-		var bottom: int = pictures[tex][1]
 		var used: Rect2i = LightGen.to_rgba8(tex.get_image()).get_used_rect()
-		check(tex.get_size() == old.get_size() and used.end.y - 1 == bottom, "%s: the old canvas and bottom row (%s)" % [tex.resource_path.get_file(), used])
-	check_eq(FixtureView.FABLE_WALL_TORCH.get_size(), FixtureView.WALL_TORCH.get_size(), "the wall torch's canvas")
+		check(tex.get_size() == Vector2(48, 48) and used.end.y - 1 == pictures[tex], "%s: 48 x 48, its bottom row (%s)" % [tex.resource_path.get_file(), used])
 	# Flame strip -> [its hues, how many rows at the bottom stand still]
-	var strips: Dictionary[Texture2D, Array] = {FixtureView.FABLE_HERETIC_FLAME_LARGE: [0.0, 30.0, 5], FixtureView.FABLE_HERETIC_FLAME_SMALL: [0.0, 30.0, 3],
-		FixtureView.FABLE_FLAME: [30.0, 60.0, 5]}
+	var strips: Dictionary[Texture2D, Array] = {FixtureView.HERETIC_FLAME_LARGE: [0.0, 30.0, 5], FixtureView.HERETIC_FLAME_SMALL: [0.0, 30.0, 3],
+		FixtureView.FLAME: [30.0, 60.0, 5]}
 	for tex: Texture2D in strips:
 		var img: Image = LightGen.to_rgba8(tex.get_image())
 		var w: int = img.get_width() / FixtureView.FLAME_FRAMES
@@ -200,10 +171,6 @@ func _check_fable_fixtures() -> void:
 				if c.a8 > 0 and (c.h * 360.0 < lo or c.h * 360.0 > hi):
 					off += 1
 		check(same and moved and off == 0, "%s: its lower %d rows still, its tongues moving, hues %d-%d (%d off)" % [tex.resource_path.get_file(), still, lo, hi, off])
-	var was: bool = ArtStyle.fable
-	var old_glow: ImageTexture = FixtureView.heretic_glow_texture(true)
-	ArtStyle.fable = true
-	check(FixtureView.heretic_glow_texture(true) != old_glow, "each picture set's own glow")
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 		var d: WorldData = DungeonGen.generate2(1) if map == Config.MAP_DUNGEON2 else DungeonGen.build(1)[0]
 		var layers: Array[Node2D] = [add_node(Node2D.new()) as Node2D, add_node(Node2D.new()) as Node2D, add_node(Node2D.new()) as Node2D]
@@ -216,12 +183,12 @@ func _check_fable_fixtures() -> void:
 			continue
 		var rect: Rect2i = DungeonGen.shrine_rect(d)
 		var shrine: Node2D = view.nodes[rect.position]
-		check((shrine.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE and shrine.get_node_or_null(^"FireLight") != null, "the new shrine, burning")
-		for spec: Array in FixtureView.FABLE_SHRINE_FLAMES:
+		check((shrine.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE and shrine.get_node_or_null(^"FireLight") != null, "the shrine, burning")
+		for spec: Array in FixtureView.SHRINE_FLAMES:
 			var large: bool = spec[0]
 			var flame_name: String = spec[2]
 			var flame: Sprite2D = shrine.get_node_or_null(NodePath(flame_name)) as Sprite2D
-			check(flame != null and flame.texture == FixtureView.heretic_flame(large), "%s: the new flame" % flame_name)
+			check(flame != null and flame.texture == FixtureView.heretic_flame(large), "%s: its flame" % flame_name)
 		for y: int in range(rect.position.y, rect.end.y):
 			for x: int in range(rect.position.x, rect.end.x):
 				d.set_value(WorldData.Layer.PLACEABLE, Vector2i(x, y), WorldData.PLACEABLE_SHRINE_BROKEN)
@@ -229,7 +196,6 @@ func _check_fable_fixtures() -> void:
 		var broken: Node2D = view.nodes[rect.position]
 		check(broken.name == &"ShrineBroken" and broken.get_child_count() == 1 and (broken.get_node(^"Sprite") as Sprite2D).texture == FixtureView.FABLE_SHRINE_BROKEN,
 			"broken: its own picture, no fire")
-	ArtStyle.fable = was
 
 
 ## What decor `view` shows: tile -> [picture, place, mirrored].
@@ -240,21 +206,13 @@ static func _decor_of(view: DecorView) -> Dictionary:
 	return out
 
 
-## The first dungeon's decor (new set, view only): on the floor only where nothing is, inside its tile and off the walls' faces; in the faces
-## away from the torches and the way out; after walls are mined, as a fresh view draws it. The old set and the second dungeon have none.
+## The first dungeon's decor (view only): on the floor only where nothing is, inside its tile and off the walls' faces; in the faces
+## away from the torches and the way out; after walls are mined, as a fresh view draws it. The second dungeon has none.
 func _check_cave_decor() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = false
-	var old: DecorView = add_node(DecorView.new()) as DecorView
-	var old_cave: CaveView = add_node(CaveView.new()) as CaveView
 	var d: WorldData = DungeonGen.build(1)[0]
-	old.setup(d)
-	old_cave.setup(d)
-	check(old.sprites.is_empty() and old_cave.faces.is_empty(), "the old set has none")
-	ArtStyle.fable = true
 	var second: DecorView = add_node(DecorView.new()) as DecorView
 	second.setup(DungeonGen.generate2(1))
-	check(second.sprites.is_empty(), "nor has the second dungeon")
+	check(second.sprites.is_empty(), "the second dungeon has none")
 	check_eq(DecorView.cave_textures().size(), DecorView.CAVE_GRAVE + 2, "the floor sheet's pictures and two grave slabs")
 	var off: PackedStringArray = []
 	var stamped: int = 0
@@ -356,14 +314,11 @@ func _check_cave_decor() -> void:
 	fresh.setup(d)
 	check(mined > 10 and _decor_of(view) == _decor_of(fresh) and _decor_of(view) != before, "%d walls mined: the floor's decor as a fresh view draws it" % mined)
 	check_eq(cave.verify()["overlay_mismatches"], 0, "and the faces'")
-	ArtStyle.fable = was
 
 
 ## A wall torch falls after its wall (Mining.strike's edits in their order): the faces are looked at again when it is gone, so the rock behind
 ## shows what a fresh view draws there.
 func _check_torch_wall_faces() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	var w: GameWorld = _world_node(Config.MAP_DUNGEON)
 	w.generate(1)
 	var d: WorldData = w.data
@@ -387,117 +342,108 @@ func _check_torch_wall_faces() -> void:
 		if w.cave.verify()["overlay_mismatches"] != 0:
 			off.append(str(c))
 	check(fell > 5 and bared > 0 and off.is_empty(), "%d torches' walls mined (%d bare a decorated face): drawn as a fresh view: %s" % [fell, bared, ", ".join(off)])
-	ArtStyle.fable = was
 
 
 ## Perf [6]: a miner's strikes (Mining.strike's edits: walls hit and broken, their ores, torches and drops) through GameWorld.apply_edits (the
 ## cave redrawn once a strike) draw what they draw edit by edit through apply_edit: the same tiles, and the same ore, crack, face and corrupted
-## floor sprites in the same child order (a faced wall's top crack overlaps the tile above), in both dungeons and both picture sets.
+## floor sprites in the same child order (a faced wall's top crack overlaps the tile above), in both dungeons.
 func _check_strike_batched() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
-			var one: GameWorld = _world_node(map)
-			var all: GameWorld = _world_node(map)
-			var d: WorldData = one.data
-			var targets: Array[Vector2i] = _strike_targets(d, 24)
-			var inv: Array[Inventory] = [Inventory.new(), Inventory.new()]
-			var written: Array[int] = [one.cave.cells_written, all.cave.cells_written]
-			var edits: int = 0
-			var broken: int = 0
-			var off: PackedStringArray = []
-			for round: int in 3:  # the miner's 2 hits on a 6-hit rock: cracked, cracked more, broken
-				for c: Vector2i in targets:
-					var feet: Vector2 = Vector2(c * Config.TILE) + Vector2(8, 40)
-					var r: Mining.Result = Mining.strike(d, feet, Mining.MINER_CLASS, inv[0], c + Vector2i(0, 1))  # on its face
-					for e: EditLog.WorldEdit in r.edits:
-						one.apply_edit(e)
-					all.apply_edits(Mining.strike(all.data, feet, Mining.MINER_CLASS, inv[1], c + Vector2i(0, 1)).edits)
-					edits += r.edits.size()
-					broken += r.broken.size()
-					var pairs: Array[Array] = [[one.cave.overlays, all.cave.overlays], [one.cave.face_layer, all.cave.face_layer],
-						[one.cave.patch_layer, all.cave.patch_layer]]
-					for pair: Array in pairs:
-						var a: Node = pair[0]
-						var b: Node = pair[1]
-						if _sprites_of(a) != _sprites_of(b) and off.size() < 5:
-							off.append("%s after %s round %d" % [a.name, c, round])
-				if one.cave.view_hash() != all.cave.view_hash():
-					off.append("tiles round %d" % round)
-			var label: String = "%s %s" % ["new set" if fable else "old set", "dungeon2" if map == Config.MAP_DUNGEON2 else "dungeon1"]
-			check(targets.size() == 24 and broken > 40 and off.is_empty() and d.layers == all.data.layers,
-				"%s: %d strikes (%d edits, %d walls broken) batched = edit by edit: %s" % [label, targets.size() * 3, edits, broken, ", ".join(off)])
-			var v: Dictionary[String, int] = all.cave.verify()
-			check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0, "%s: batched = the data %s" % [label, v])
-			var each: int = one.cave.cells_written - written[0]
-			var once: int = all.cave.cells_written - written[1]
-			check(once * 2 < each, "%s: display cells drawn edit by edit %d, batched %d" % [label, each, once])
-			note("%s: %d strikes, %d edits, %d walls broken; display cells drawn edit by edit %d, batched %d" % [label, targets.size() * 3, edits,
-				broken, each, once])
-			if map == Config.MAP_DUNGEON2:
-				check(one.cave.patch_layer.get_child_count() > 0, "%s: corrupted floor drawn (the patches compared)" % label)
-	ArtStyle.fable = was
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var one: GameWorld = _world_node(map)
+		var all: GameWorld = _world_node(map)
+		var d: WorldData = one.data
+		var targets: Array[Vector2i] = _strike_targets(d, 24)
+		var inv: Array[Inventory] = [Inventory.new(), Inventory.new()]
+		var written: Array[int] = [one.cave.cells_written, all.cave.cells_written]
+		var edits: int = 0
+		var broken: int = 0
+		var off: PackedStringArray = []
+		for round: int in 3:  # the miner's 2 hits on a 6-hit rock: cracked, cracked more, broken
+			for c: Vector2i in targets:
+				var feet: Vector2 = Vector2(c * Config.TILE) + Vector2(8, 40)
+				var r: Mining.Result = Mining.strike(d, feet, Mining.MINER_CLASS, inv[0], c + Vector2i(0, 1))  # on its face
+				for e: EditLog.WorldEdit in r.edits:
+					one.apply_edit(e)
+				all.apply_edits(Mining.strike(all.data, feet, Mining.MINER_CLASS, inv[1], c + Vector2i(0, 1)).edits)
+				edits += r.edits.size()
+				broken += r.broken.size()
+				var pairs: Array[Array] = [[one.cave.overlays, all.cave.overlays], [one.cave.face_layer, all.cave.face_layer],
+					[one.cave.patch_layer, all.cave.patch_layer]]
+				for pair: Array in pairs:
+					var a: Node = pair[0]
+					var b: Node = pair[1]
+					if _sprites_of(a) != _sprites_of(b) and off.size() < 5:
+						off.append("%s after %s round %d" % [a.name, c, round])
+			if one.cave.view_hash() != all.cave.view_hash():
+				off.append("tiles round %d" % round)
+		var label: String = "dungeon2" if map == Config.MAP_DUNGEON2 else "dungeon1"
+		check(targets.size() == 24 and broken > 40 and off.is_empty() and d.layers == all.data.layers,
+			"%s: %d strikes (%d edits, %d walls broken) batched = edit by edit: %s" % [label, targets.size() * 3, edits, broken, ", ".join(off)])
+		var v: Dictionary[String, int] = all.cave.verify()
+		check(v["mismatches"] == 0 and v["overlay_mismatches"] == 0, "%s: batched = the data %s" % [label, v])
+		var each: int = one.cave.cells_written - written[0]
+		var once: int = all.cave.cells_written - written[1]
+		check(once * 2 < each, "%s: display cells drawn edit by edit %d, batched %d" % [label, each, once])
+		note("%s: %d strikes, %d edits, %d walls broken; display cells drawn edit by edit %d, batched %d" % [label, targets.size() * 3, edits,
+			broken, each, once])
+		if map == Config.MAP_DUNGEON2:
+			check(one.cave.patch_layer.get_child_count() > 0, "%s: corrupted floor drawn (the patches compared)" % label)
 
 
 ## loop 12-23: an edit that only counts a hit up, or takes an ore, draws no tile again and leaves the picture a full redraw gives; the edits of
 ## one frame on a guest (CaveView.batch_frame) are drawn once at its end, or when the view is read.
 func _check_same_kind() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
-			var label: String = "%s dungeon %d" % ["new set" if fable else "old set", map]
-			var w: GameWorld = _world_node(map)
-			var full: GameWorld = _world_node(map)
-			var drawn: int = w.cave.cells_written
-			var off: PackedStringArray = []
-			for c: Vector2i in _strike_targets(w.data, 12):
-				for hits: int in range(1, Walls.max_hits(w.data, c)):
-					var e: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.kind_at(w.data, c), hits))
-					w.apply_edit(e)
-					full.apply_edit(e)
-					full.cave.redraw_wall(c)
-					full.decor.update_cell(c)
-				if Walls.ore_at(w.data, c) != Walls.ORE_NONE:
-					var o: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.ORE, c, Walls.ORE_NONE)
-					w.apply_edit(o)
-					full.apply_edit(o)
-					full.cave.redraw_wall(c)
-				for pair: Array in [[w.cave.overlays, full.cave.overlays], [w.cave.face_layer, full.cave.face_layer], [w.cave.patch_layer, full.cave.patch_layer]]:
-					var a: Node = pair[0]
-					var b: Node = pair[1]
-					var have: PackedStringArray = _sprites_of(a)
-					var want: PackedStringArray = _sprites_of(b)
-					if a == w.cave.patch_layer:  # a full redraw makes them again, at the end; they never overlap, so their order shows nothing
-						have.sort()
-						want.sort()
-					if have != want and off.size() < 5:
-						off.append("%s after %s" % [a.name, c])
-			check_eq(w.cave.cells_written, drawn, "%s: hits draw no tile again" % label)
-			check(off.is_empty() and w.cave.view_hash() == full.cave.view_hash() and w.decor.sprites.keys() == full.decor.sprites.keys(),
-				"%s: and leave the picture of a full redraw: %s" % [label, ", ".join(off)])
-			check_eq(w.cave.verify()["overlay_mismatches"], 0, "%s: the overlays are the data's" % label)
-			# One frame of a guest: nothing drawn until it ends; reading the view ends it too.
-			var walls: Array[Vector2i] = _strike_targets(w.data, 3)
-			for c: Vector2i in walls:
-				var gone: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0)
-				w.cave.batch_frame()
-				w.apply_edit(gone)
-				full.apply_edit(gone)
-			check_eq(w.cave.cells_written, drawn, "%s: a frame's edits wait for its end" % label)
-			check_eq(w.cave.view_hash(), full.cave.view_hash(), "%s: read: drawn" % label)
-			check(w.cave.cells_written > drawn, "%s: (tiles, this time)" % label)
-			# Nobody reads the view: the frame's own end draws it.
-			var runs: int = w.cave.batches_run
-			for c: Vector2i in _strike_targets(w.data, 3):
-				w.cave.batch_frame()
-				w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
-			check_eq(w.cave.batches_run, runs, "%s: nothing drawn within the frame" % label)
-			await await_frames(1)
-			check(w.cave.batches_run == runs + 1 and not w.cave._batch, "%s: once at its end, unasked" % label)
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var label: String = "dungeon %d" % map
+		var w: GameWorld = _world_node(map)
+		var full: GameWorld = _world_node(map)
+		var drawn: int = w.cave.cells_written
+		var off: PackedStringArray = []
+		for c: Vector2i in _strike_targets(w.data, 12):
+			for hits: int in range(1, Walls.max_hits(w.data, c)):
+				var e: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.kind_at(w.data, c), hits))
+				w.apply_edit(e)
+				full.apply_edit(e)
+				full.cave.redraw_wall(c)
+				full.decor.update_cell(c)
+			if Walls.ore_at(w.data, c) != Walls.ORE_NONE:
+				var o: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.ORE, c, Walls.ORE_NONE)
+				w.apply_edit(o)
+				full.apply_edit(o)
+				full.cave.redraw_wall(c)
+			for pair: Array in [[w.cave.overlays, full.cave.overlays], [w.cave.face_layer, full.cave.face_layer], [w.cave.patch_layer, full.cave.patch_layer]]:
+				var a: Node = pair[0]
+				var b: Node = pair[1]
+				var have: PackedStringArray = _sprites_of(a)
+				var want: PackedStringArray = _sprites_of(b)
+				if a == w.cave.patch_layer:  # a full redraw makes them again, at the end; they never overlap, so their order shows nothing
+					have.sort()
+					want.sort()
+				if have != want and off.size() < 5:
+					off.append("%s after %s" % [a.name, c])
+		check_eq(w.cave.cells_written, drawn, "%s: hits draw no tile again" % label)
+		check(off.is_empty() and w.cave.view_hash() == full.cave.view_hash() and w.decor.sprites.keys() == full.decor.sprites.keys(),
+			"%s: and leave the picture of a full redraw: %s" % [label, ", ".join(off)])
+		check_eq(w.cave.verify()["overlay_mismatches"], 0, "%s: the overlays are the data's" % label)
+		# One frame of a guest: nothing drawn until it ends; reading the view ends it too.
+		var walls: Array[Vector2i] = _strike_targets(w.data, 3)
+		for c: Vector2i in walls:
+			var gone: EditLog.WorldEdit = EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0)
+			w.cave.batch_frame()
+			w.apply_edit(gone)
+			full.apply_edit(gone)
+		check_eq(w.cave.cells_written, drawn, "%s: a frame's edits wait for its end" % label)
+		check_eq(w.cave.view_hash(), full.cave.view_hash(), "%s: read: drawn" % label)
+		check(w.cave.cells_written > drawn, "%s: (tiles, this time)" % label)
+		# Nobody reads the view: the frame's own end draws it.
+		var runs: int = w.cave.batches_run
+		for c: Vector2i in _strike_targets(w.data, 3):
+			w.cave.batch_frame()
+			w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0))
+		check_eq(w.cave.batches_run, runs, "%s: nothing drawn within the frame" % label)
+		await await_frames(1)
+		check(w.cave.batches_run == runs + 1 and not w.cave._batch, "%s: once at its end, unasked" % label)
 	# The top crack of a wall one tile thick stays off the floor north of it, and an ore under a built wall is cut like the tiles are drawn.
-	ArtStyle.fable = true
 	var one: GameWorld = _world_node(Config.MAP_DUNGEON)
 	var at: Vector2i = one.data.size / 2
 	for y: int in range(-3, 4):
@@ -513,7 +459,6 @@ func _check_same_kind() -> void:
 	top = one.cave.cracks[at][0]
 	check(not top.region_enabled and top.offset.y == 0.0, "rock north of it: whole again")
 	check_eq(one.cave.verify()["overlay_mismatches"], 0, "the overlays are the data's")
-	ArtStyle.fable = was
 
 
 ## Up to `n` walls the miner breaks with open floor two tiles below (its feet there): ores, torches and walls by the corrupted floor first.

@@ -6,12 +6,11 @@ extends "res://tests/base_test.gd"
 
 
 func run() -> Array[String]:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	_check_ground()
 	_check_meshes()
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	await _check_game()
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
 	return failures
 
 

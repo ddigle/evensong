@@ -754,7 +754,7 @@ func _check_view() -> void:
 	check_eq(v, {"wet": 3, "crops": 3, "missing_quads": 0, "mismatches": 0} as Dictionary[String, int], "the fields drawn = data")
 	check_eq(w.ground.verify()["mismatches"], 0, "the tilled ground drawn = data")
 	# Each wet quarter is the watered copy of the tile its display cell shows, at that quarter (written out here): perf (polish 1211) its
-	# pixels in the set's one wet atlas, the same as that quarter of the part's watered PNG.
+	# pixels in the one wet atlas, the same as that quarter of the part's watered PNG.
 	var bad_quads: int = 0
 	var atlas: Image = LightGen.to_rgba8(FieldView.wet_atlas().get_image())
 	for c: Vector2i in [row[0], soil[0], soil[3]]:
@@ -769,20 +769,11 @@ func _check_view() -> void:
 					or atlas.get_region(Rect2i(patch.sources[k])).get_data() != want.get_data():
 				bad_quads += 1
 	check_eq(bad_quads, 0, "every wet quarter: the watered tile's quarter at its corner, from the one wet atlas")
-	var parts: Array[int] = []
-	parts.assign(FieldView.WET_PATHS.keys())
-	var style: bool = ArtStyle.fable
-	for fable: bool in [false, true]:  # both picture sets: each part's whole watered PNG at its place in that set's atlas
-		ArtStyle.fable = fable
-		var paths: Dictionary[int, String] = FieldView.FABLE_WET_PATHS if fable else FieldView.WET_PATHS
-		var sheet: Image = LightGen.to_rgba8(FieldView.wet_atlas().get_image())
-		for part: int in parts:
-			var png: Image = LightGen.to_rgba8((load(paths[part]) as Texture2D).get_image())
-			var at: Vector2i = FieldView.wet_offsets()[part]
-			if sheet.get_region(Rect2i(at, png.get_size())).get_data() != png.get_data():
-				bad_quads += 1
-	ArtStyle.fable = style
-	check_eq(bad_quads, 0, "both sets' wet atlases hold their watered PNGs as they are")
+	for part: int in FieldView.WET_PATHS:
+		var png: Image = LightGen.to_rgba8((load(FieldView.WET_PATHS[part]) as Texture2D).get_image())
+		if atlas.get_region(Rect2i(FieldView.wet_offsets()[part], png.get_size())).get_data() != png.get_data():
+			bad_quads += 1
+	check_eq(bad_quads, 0, "the wet atlas holds each part's whole watered PNG as it is")
 	# Tilling next to a wet tile redraws its quarters (its display cells show other tiles now).
 	var next: Vector2i = row[0] + Vector2i(0, 1)
 	if data.terrain_at(next) == Terrain.GRASS and Farming.till_refusal(data, feet_for(next), next).is_empty():
@@ -805,34 +796,23 @@ func _check_view() -> void:
 	check(not w.fields.crops.has(soil[1]), "harvested: gone")
 	check_eq(w.fields.verify()["mismatches"], 0, "still = data")
 	check(w.items.verify()["mismatches"] == 0, "the gatherables' view ignores the fields")
-	# The recoloured sheets: only the mound's browns change, to colours of the soil tiles; the harvest column not.
-	var src: Image = LightGen.to_rgba8((load(FieldView.CROPS_PATH) as Texture2D).get_image())
-	check_eq(src.get_size(), Vector2i(112, 48), "crops_v03: 7 columns x 3 rows of 16")
-	for is_wet: bool in [false, true]:
-		var sheet: Image = LightGen.to_rgba8(FieldView.crop_sheet(is_wet).get_image())
-		var soil_img: Image = LightGen.to_rgba8((load("res://art/tiles/tiles_grass-soil_v03%s.png" % ("_watered" if is_wet else ""))
-			as Texture2D).get_image())
-		var soil_colours: Dictionary[int, bool] = {}
-		for y: int in soil_img.get_height():
-			for x: int in soil_img.get_width():
-				soil_colours[soil_img.get_pixel(x, y).to_rgba32()] = true
-		var changed: int = 0
-		var off_palette: int = 0
-		var harvest_changed: int = 0
-		for y: int in 48:
-			for x: int in 112:
-				var a: Color = src.get_pixel(x, y)
-				var b2: Color = sheet.get_pixel(x, y)
-				if a == b2:
-					continue
+	# The two sheets: one layout, the plants alike on dry and wet soil; only the mounds under them are drawn in the soil's own colours.
+	var dry: Image = LightGen.to_rgba8(FieldView.crop_sheet(false).get_image())
+	var soaked: Image = LightGen.to_rgba8(FieldView.crop_sheet(true).get_image())
+	check_eq([dry.get_size(), soaked.get_size()], [Vector2i(112, 48), Vector2i(112, 48)], "the crop sheets: 7 columns x 3 rows of 16")
+	var changed: int = 0
+	var shape: int = 0
+	var harvest_changed: int = 0
+	for y: int in 48:
+		for x: int in 112:
+			var a: Color = dry.get_pixel(x, y)
+			var b2: Color = soaked.get_pixel(x, y)
+			shape += 1 if a.a8 != b2.a8 else 0
+			if a != b2:
 				changed += 1
-				if x / 16 == FieldView.COLUMN_HARVEST:
-					harvest_changed += 1
-				if a.a8 != b2.a8 or not soil_colours.has(b2.to_rgba32()):
-					off_palette += 1
-		check(changed > 150, "%s sheet: %d mound pixels recoloured" % ["wet" if is_wet else "dry", changed])
-		check_eq(off_palette, 0, "every recoloured pixel is a colour of the %s soil tile" % ("watered" if is_wet else "dry"))
-		check_eq(harvest_changed, 0, "the harvest column untouched")
+				harvest_changed += 1 if x / 16 == FieldView.COLUMN_HARVEST else 0
+	check(changed > 0 and shape == 0, "the wet sheet: the same shapes, %d mound pixels darker" % changed)
+	check_eq(harvest_changed, 0, "the harvest column alike")
 
 
 # --- main.tscn offline ----------------------------------------------------------------------------------------

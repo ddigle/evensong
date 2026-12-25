@@ -25,26 +25,7 @@ func run() -> Array[String]:
 	return failures
 
 
-## 2-2b: the committed front-village surface set is a fresh build of res://art/fable (TilesetBuilder.FABLE_FILES) and has a
-## tile for every corner key the old set has.
-func _check_surface_rebuild(fable: bool) -> void:
-	var path: String = TilesetBuilder.surface_path(fable)
-	var built: TileSet = TilesetBuilder.build_surface(fable)
-	if not check(built != null, "%s builds" % path):
-		return
-	var tmp: String = "user://surface_fable_rebuild_check.tres"
-	check_eq(ResourceSaver.save(built, tmp), OK, "fresh build saves")
-	var fresh: String = normalize_ext_ids(FileAccess.get_file_as_string(tmp))
-	var committed: String = normalize_ext_ids(FileAccess.get_file_as_string(path))
-	check_eq(fresh.md5_text(), committed.md5_text(), "fresh build = committed %s (run tools/build_tileset.gd and commit)" % path)
-	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
-	var old_keys: int = WangTable.from_tile_set(load(TilesetBuilder.SURFACE_PATH) as TileSet).exact_keys
-	check_eq(WangTable.from_tile_set(built).exact_keys, old_keys, "%s covers the old set's corner keys" % path)
-	if fable:
-		_check_soil_edge_variants(built)
-
-
-## Polish 3 (art review 1211 (1)'s rest): the new set's field soil has more shapes of each of its four straight edges (fable-surface
+## Polish 3 (art review 1211 (1)'s rest): the field soil has more shapes of each of its four straight edges (fable-surface
 ## build.py soil_edges, TilesetBuilder._add_wang_variants; R85: four, two of them the band turned along): those keys keep their own tile
 ## first and get SOIL_EDGE_SHAPES more candidates whose
 ## outer rows and columns are their tile's (the seams join as before); every other key draws as without them (view only).
@@ -53,7 +34,7 @@ const SOIL_EDGE_SHAPES: int = 4
 
 func _check_soil_edge_variants(built: TileSet) -> void:
 	var with: WangTable = WangTable.from_tile_set(built)
-	var without: WangTable = WangTable.from_tile_set(TilesetBuilder.build_surface(true, false))
+	var without: WangTable = WangTable.from_tile_set(TilesetBuilder.build_surface(false))
 	var s: int = Terrain.SOIL
 	var g: int = Terrain.GRASS
 	var straight: Array[int] = [Terrain.key_of(s, s, g, g), Terrain.key_of(g, g, s, s), Terrain.key_of(g, s, g, s), Terrain.key_of(s, g, s, g)]
@@ -85,18 +66,17 @@ func _check_soil_edge_variants(built: TileSet) -> void:
 
 
 func _check_tileset_is_reproducible() -> void:
-	_check_surface_rebuild(true)  # 2-2b: the front-village set (the same sources and terrain ids)
 	var built: TileSet = TilesetBuilder.build_surface()
-	if not check(built != null, "tileset builds from art/tiles"):
+	if not check(built != null, "tileset builds from art/fable"):
 		return
 	var tmp: String = "user://surface_rebuild_check.tres"
 	check_eq(ResourceSaver.save(built, tmp), OK, "fresh build saves")
 	# ext_resource ids depend on the file the resource is saved to, so ids are replaced by paths.
 	var fresh: String = normalize_ext_ids(FileAccess.get_file_as_string(tmp))
-	var committed: String = normalize_ext_ids(FileAccess.get_file_as_string(TilesetBuilder.SURFACE_PATH))
-	check(committed.length() > 1000, "committed %s is readable" % TilesetBuilder.SURFACE_PATH)
+	var committed: String = normalize_ext_ids(FileAccess.get_file_as_string(TilesetBuilder.SURFACE_FABLE_PATH))
+	check(committed.length() > 1000, "committed %s is readable" % TilesetBuilder.SURFACE_FABLE_PATH)
 	if not check_eq(fresh.md5_text(), committed.md5_text(),
-			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % TilesetBuilder.SURFACE_PATH):
+			"fresh build = committed %s (run tools/build_tileset.gd and commit)" % TilesetBuilder.SURFACE_FABLE_PATH):
 		var a: PackedStringArray = fresh.split("\n")
 		var b: PackedStringArray = committed.split("\n")
 		for i: int in mini(a.size(), b.size()):
@@ -104,14 +84,16 @@ func _check_tileset_is_reproducible() -> void:
 				fail("first difference at line %d: fresh '%s' vs committed '%s'" % [i + 1, a[i], b[i]])
 				break
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(tmp))
+	_check_soil_edge_variants(built)
 
 	# Every Wang tile of both JSON files is in the committed set at its bounding box (perf [1]: moved right by its part's first column in
 	# the one packed source), with its corners (except the all-grass tile of the second set, which the first set already has).
-	var ts: TileSet = load(TilesetBuilder.SURFACE_PATH) as TileSet
+	# from the file: the one the game shares gets the grass painting as a second source (add_grass_macro)
+	var ts: TileSet = ResourceLoader.load(TilesetBuilder.SURFACE_FABLE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
 	check_eq(ts.get_source_count(), 1, "perf [1]: one source")
 	var source: TileSetAtlasSource = ts.get_source(TilesetBuilder.SRC_ATLAS) as TileSetAtlasSource
 	if not check(source != null and source.texture != null and source.texture.resource_path ==
-			TilesetBuilder.packed_path(TilesetBuilder.SURFACE_PATH), "its source is the packed PNG"):
+			TilesetBuilder.packed_path(TilesetBuilder.SURFACE_FABLE_PATH), "its source is the packed PNG"):
 		return
 	var sets: Array[Array] = [
 		[TilesetBuilder.PART_GRASS_SOIL, TilesetBuilder.GRASS_SOIL_JSON, Terrain.SOIL],
@@ -126,7 +108,7 @@ func _check_tileset_is_reproducible() -> void:
 		var tiles: Array[TilesetBuilder.WangTileInfo] = TilesetBuilder.read_pixellab(TilesetBuilder.ART_DIR + json, map)
 		check_eq(tiles.size(), 16, "%s has 16 Wang tiles" % json)
 		var column: int = -1
-		for p: TilesetBuilder.Part in TilesetBuilder.parts(TilesetBuilder.SURFACE_PATH):
+		for p: TilesetBuilder.Part in TilesetBuilder.parts(TilesetBuilder.SURFACE_FABLE_PATH):
 			if p.id == part_id:
 				column = p.column
 		if not check(column >= 0, "part %d is packed" % part_id):
@@ -146,11 +128,10 @@ func _check_tileset_is_reproducible() -> void:
 			check_eq(TilesetBuilder.part_of(ts, Vector3i(TilesetBuilder.SRC_ATLAS, coords.x, coords.y)),
 				Vector3i(part_id, coords.x - column, coords.y), "%s %s: its part and its place in its own PNG" % [json, info.name])
 		check_eq(keys.size(), 16, "%s covers all 16 two-terrain corner keys" % json)
-	for path: String in [TilesetBuilder.SURFACE_PATH, TilesetBuilder.SURFACE_FABLE_PATH]:
-		var problems: PackedStringArray = packed_problems(path)
-		for p: String in problems:
-			fail(p)
-		check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % path)
+	var problems: PackedStringArray = packed_problems(TilesetBuilder.SURFACE_FABLE_PATH)
+	for p: String in problems:
+		fail(p)
+	check(problems.is_empty(), "perf [1]: %s's packed PNG = a fresh pack of its parts, imported" % TilesetBuilder.SURFACE_FABLE_PATH)
 
 
 ## Perf [1]: what is wrong with TileSet `path`'s packed PNG (the committed file and its import) against a fresh pack of its parts'
@@ -217,6 +198,10 @@ func _check_wang_table() -> WangTable:
 		Terrain.key_of(1, 1, 1, 1): 1 + TilesetBuilder.SOIL_VARIANTS.size(),
 		Terrain.key_of(2, 2, 2, 2): 1 + TilesetBuilder.ASH_VARIANTS.size(),
 	}
+	var s: int = Terrain.SOIL
+	var g: int = Terrain.GRASS
+	for edge: int in [Terrain.key_of(s, s, g, g), Terrain.key_of(g, g, s, s), Terrain.key_of(g, s, g, s), Terrain.key_of(s, g, s, g)]:
+		expected_candidates[edge] = 1 + SOIL_EDGE_SHAPES
 	for key: int in Terrain.KEY_COUNT:
 		var e: WangTable.KeyEntry = table.entries[key]
 		check_eq(e.exact, Terrain.key_has_art(key), "key %d exact = has art" % key)

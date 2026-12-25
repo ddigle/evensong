@@ -4,37 +4,25 @@ extends Node2D
 ## the target marker and the entities), sets it up on load_data and updates the tile an edit touches.
 ##
 ## Watered soil (● brief §5.7 R29 "물 준 흙은 칸별 덧칠", no second soil tileset): a wet tile is drawn over the ground with
-## the 04-env watered copies of the soil tiles (tiles_grass-soil_v03_watered.png, tiles_soil_var_{1,2}_v01_watered.png,
-## the same layout as the dry ones; only the soil pixels differ). The ground is a dual grid (world/ground_view.gd): world
+## the watered copies of the soil tiles (WET_PATHS: assets/concept/04-env/fable-surface src/build.py, the same layout as the
+## dry ones; only the soil pixels differ, darkened). The ground is a dual grid (world/ground_view.gd): world
 ## tile v is the four quadrants around vertex v of the four display cells that have v as a corner, so a wet tile is those
 ## four 8x8 quadrants taken from the watered copy of the tile each display cell shows (GroundView.part_at). One WetPatch
 ## node per wet tile (a canvas item takes at most 15 lights; the ground's light layer, LIGHT_LAYER_WORLD). A floor edit
 ## redraws the wet tiles around it (their display cells may show other tiles now).
 ##
 ## Crops: one Sprite2D per crop under the y-sorted Entities, on the tile's bottom edge like a gatherable (ItemView): the
-## 04-env crops_v03_sheet.png (rows healing / buff / poison; columns stages 0..4, the harvest bunch, withered), the
-## actors' hard light like the gatherables. A withered crop shows the withered picture at any stage (the sheet has one,
-## of a grown plant: placeholder for the young ones, README). The sheet's soil mound is drawn in its own browns; 04-env
-## prompts.md says to recolour the mound to the soil it stands on ("작물 흙더미 색은 이 흙 색에 맞춰 바꿔 쓴다(물 준 칸에서는
-## 물 준 색으로)"), so the sheet is used in two recoloured copies, dry and wet (MOUND_*: the mound's browns to the dry /
-## watered soil tile's colours, measured from those tiles; the harvest column is left as it is).
+## crop sheet (assets/concept/04-env/fable-structures src/build.py; 112x48, rows healing / buff / poison; columns stages 0..4, the
+## harvest bunch, withered), the actors' hard light like the gatherables. A withered crop shows the withered picture at any stage
+## (the sheet has one, of a grown plant: placeholder for the young ones, README). Its seed mound is drawn in the soil's own
+## colours, so there are two sheets, one for the dry soil and one for the watered.
 
-const CROPS_PATH: String = "res://art/env/crops_v03_sheet.png"
-## Watered copies of the ground's soil PNGs (TilesetBuilder part ids; perf [1]: GroundView.part_at finds a drawn tile's part).
-const WET_PATHS: Dictionary[int, String] = {
-	TilesetBuilder.PART_GRASS_SOIL: "res://art/tiles/tiles_grass-soil_v03_watered.png",
-	TilesetBuilder.PART_SOIL_VARIANTS: "res://art/tiles/tiles_soil_var_1_v01_watered.png",
-	TilesetBuilder.PART_SOIL_VARIANTS + 1: "res://art/tiles/tiles_soil_var_2_v01_watered.png",
-}
-## 2-2b (● R67, ArtStyle.fable): the front-village soil's watered copies (fable-surface src/build.py: the soil pixels darkened).
-## 2-3 (● R70): and the front-village crops (assets/concept/04-env/fable-structures src/build.py), crops_v03's layout (112x48, rows
-## healing / buff / poison, columns stage 0..4, harvest, withered), its seed mound already in the fable soil's colours: a dry and a
-## watered sheet, so no recolouring here.
 const FABLE_CROPS_PATHS: Dictionary[bool, String] = {
 	false: "res://art/fable/crops_f01_sheet.png",
 	true: "res://art/fable/crops_f01_sheet_wet.png",
 }
-const FABLE_WET_PATHS: Dictionary[int, String] = {
+## Watered copies of the ground's soil PNGs (TilesetBuilder part ids; perf [1]: GroundView.part_at finds a drawn tile's part).
+const WET_PATHS: Dictionary[int, String] = {
 	TilesetBuilder.PART_GRASS_SOIL: "res://art/fable/tiles_grass-soil_f01_watered.png",
 	TilesetBuilder.PART_SOIL_VARIANTS: "res://art/fable/tiles_soil_var_1_f01_watered.png",
 	TilesetBuilder.PART_SOIL_VARIANTS + 1: "res://art/fable/tiles_soil_var_2_f01_watered.png",
@@ -44,14 +32,6 @@ const QUAD: int = 8
 ## Sheet columns: stages 0..4, then the harvest bunch and the withered plant.
 const COLUMN_HARVEST: int = 5
 const COLUMN_WITHERED: int = 6
-## IMPL (M5a, the 04-env note above): the mound's browns in crops_v03 (outline, fill, top light) -> the soil tile's dark
-## rim, fill and light colours (tiles_grass-soil_v03), and -> the watered tile's (tiles_grass-soil_v03_watered: the
-## soil fill 6a4528 becomes 4b3021 there, the dark 56321b becomes 331f16, the light bits 5c3c27). The seed mound (column
-## 0) also has a mid and a light brown.
-const MOUND_DRY: Dictionary[int, int] = {0x5b2e15: 0x56321b, 0x723f0e: 0x6a4528, 0x83501c: 0x7f5531}
-const MOUND_WET: Dictionary[int, int] = {0x5b2e15: 0x331f16, 0x723f0e: 0x4b3021, 0x83501c: 0x5c3c27}
-const SEED_MOUND_DRY: Dictionary[int, int] = {0x8c5a2c: 0x6a4528, 0xb0814e: 0x7f5531}
-const SEED_MOUND_WET: Dictionary[int, int] = {0x8c5a2c: 0x4b3021, 0xb0814e: 0x84603f}
 
 
 ## One wet tile: four quadrants of watered tiles.
@@ -75,11 +55,10 @@ var crops: Dictionary[Vector2i, Sprite2D] = {}
 var missing_quads: int = 0
 
 static var _wet_textures: Dictionary[String, Texture2D] = {}
-## Perf (polish 1211, as the ground's packed atlas, perf [1]): the watered copies of a picture set side by side in one texture (by
-## ArtStyle.fable), and where each part starts in it, so every wet tile's quadrants come from one texture and batch.
-static var _wet_atlas: Dictionary[bool, Texture2D] = {}
-static var _wet_at: Dictionary[bool, Dictionary] = {}
-static var _sheets: Dictionary[bool, Texture2D] = {}
+## Perf (polish 1211, as the ground's packed atlas, perf [1]): the watered copies side by side in one texture, and where each part starts
+## in it, so every wet tile's quadrants come from one texture and batch.
+static var _wet_atlas: Texture2D
+static var _wet_at: Dictionary[int, Vector2i] = {}
 
 
 ## Everything for `p_data` (the old drawing removed).
@@ -159,11 +138,11 @@ func _update_wet(c: Vector2i, on: bool) -> void:
 
 ## The quadrant `q` (0/1, 0/1 = the tile's NW / NE / SW / SE quarter) of wet tile `c`: [watered texture, source rect], or
 ## empty when that display cell shows no soil tile. Quarter q of tile c is the quadrant of display cell c + q - (1, 1)
-## at its corner c (the corner opposite q). The texture is the set's wet atlas, the rect the watered part's quadrant in it.
+## at its corner c (the corner opposite q). The texture is the wet atlas, the rect the watered part's quadrant in it.
 static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 	var d: Vector2i = c + q - Vector2i.ONE
 	var drawn: Vector3i = p_ground.part_at(d)
-	var offsets: Dictionary = wet_offsets()
+	var offsets: Dictionary[int, Vector2i] = wet_offsets()
 	if not offsets.has(drawn.x):
 		return []
 	var at: Vector2i = offsets[drawn.x]
@@ -171,77 +150,50 @@ static func wet_quad(p_ground: GroundView, c: Vector2i, q: Vector2i) -> Array:
 	return [wet_atlas(), Rect2(Vector2(at.x + drawn.y * CELL + local.x, at.y + drawn.z * CELL + local.y), Vector2(QUAD, QUAD))]
 
 
-## The current picture set's watered copies in one texture (see _wet_atlas), and where each part (TilesetBuilder part id) starts in it.
+## The watered copies in one texture (see _wet_atlas), and where each part (TilesetBuilder part id) starts in it.
 static func wet_atlas() -> Texture2D:
-	if not _wet_atlas.has(ArtStyle.fable):
+	if _wet_atlas == null:
 		_build_wet_atlas()
-	return _wet_atlas[ArtStyle.fable]
+	return _wet_atlas
 
 
-static func wet_offsets() -> Dictionary:
-	if not _wet_at.has(ArtStyle.fable):
+static func wet_offsets() -> Dictionary[int, Vector2i]:
+	if _wet_at.is_empty():
 		_build_wet_atlas()
-	return _wet_at[ArtStyle.fable]
+	return _wet_at
 
 
 ## The parts' watered PNGs (wet_texture), their pixels as they are, left to right in the order of the paths.
 static func _build_wet_atlas() -> void:
-	var paths: Dictionary[int, String] = FABLE_WET_PATHS if ArtStyle.fable else WET_PATHS
 	var images: Dictionary[int, Image] = {}
 	var size: Vector2i = Vector2i.ZERO
-	for part: int in paths:
+	for part: int in WET_PATHS:
 		var img: Image = LightGen.to_rgba8(wet_texture(part).get_image())
 		images[part] = img
 		size = Vector2i(size.x + img.get_width(), maxi(size.y, img.get_height()))
 	var atlas: Image = Image.create_empty(size.x, size.y, false, Image.FORMAT_RGBA8)
-	var offsets: Dictionary[int, Vector2i] = {}
 	var x: int = 0
 	for part: int in images:
 		var img: Image = images[part]
 		atlas.blit_rect(img, Rect2i(Vector2i.ZERO, img.get_size()), Vector2i(x, 0))
-		offsets[part] = Vector2i(x, 0)
+		_wet_at[part] = Vector2i(x, 0)
 		x += img.get_width()
-	_wet_atlas[ArtStyle.fable] = ImageTexture.create_from_image(atlas)
-	_wet_at[ArtStyle.fable] = offsets
+	_wet_atlas = ImageTexture.create_from_image(atlas)
 
 
 ## The watered copy of ground part `source` (TilesetBuilder part id; null: that part has no soil).
 static func wet_texture(source: int) -> Texture2D:
-	var paths: Dictionary[int, String] = FABLE_WET_PATHS if ArtStyle.fable else WET_PATHS
-	if not paths.has(source):
+	if not WET_PATHS.has(source):
 		return null
-	var path: String = paths[source]
+	var path: String = WET_PATHS[source]
 	if not _wet_textures.has(path):
 		_wet_textures[path] = load(path) as Texture2D
 	return _wet_textures[path]
 
 
-## The crop sheet with its mounds in the dry or the watered soil's colours (see the class comment). 2-3: the new set's own sheets.
+## The crop sheet for dry or watered soil (see the class comment).
 static func crop_sheet(is_wet: bool) -> Texture2D:
-	if ArtStyle.fable:
-		return load(FABLE_CROPS_PATHS[is_wet]) as Texture2D
-	if _sheets.has(is_wet):
-		return _sheets[is_wet]
-	var img: Image = LightGen.to_rgba8((load(CROPS_PATH) as Texture2D).get_image())
-	var map: Dictionary[int, int] = MOUND_WET if is_wet else MOUND_DRY
-	var seed_map: Dictionary[int, int] = SEED_MOUND_WET if is_wet else SEED_MOUND_DRY
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			var col: int = x / CELL
-			if col == COLUMN_HARVEST:
-				continue
-			var px: Color = img.get_pixel(x, y)
-			if px.a8 == 0:
-				continue
-			var rgb: int = (px.r8 << 16) | (px.g8 << 8) | px.b8
-			var to: int = map.get(rgb, -1)
-			if to < 0 and col == 0:
-				to = seed_map.get(rgb, -1)
-			if to >= 0:
-				img.set_pixel(x, y, Color8((to >> 16) & 0xff, (to >> 8) & 0xff, to & 0xff, px.a8))
-	var tex: Texture2D = ImageTexture.create_from_image(img)
-	_sheets[is_wet] = tex
-	return tex
+	return load(FABLE_CROPS_PATHS[is_wet]) as Texture2D
 
 
 ## The sheet cell a field's crop shows (row = crop, column = stage, or the withered plant).

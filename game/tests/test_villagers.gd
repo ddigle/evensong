@@ -620,8 +620,7 @@ func _view(main: Main, id: StringName) -> VillagerView:
 
 
 func _check_main() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(2)
@@ -629,7 +628,7 @@ func _check_main() -> void:
 	var p: Player = main.player
 	p.local_input = false
 	var data: WorldData = main.world.data
-	check(Village.kind_of(data) == Village.Kind.OAK and main.folk != null and main.folk.views.size() == 4, "a new world of the new set: its people are there")
+	check(Village.kind_of(data) == Village.Kind.OAK and main.folk != null and main.folk.views.size() == 4, "a new world: its people are there")
 	check(main.dummies.is_empty(), "R92: nobody else stands at the start")
 	main.day_clock.set_ticks(9000)
 	main.step_folk()
@@ -734,4 +733,4 @@ func _check_main() -> void:
 		"the front village has none")
 	main.queue_free()
 	await await_frames(1)
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
