@@ -1,5 +1,6 @@
 shader_type canvas_item;
 // The miniature look: sharp round the hero's row, soft toward the top and the bottom of the screen, a little darker in the corners.
+// Only the bands lens3d.gd copies are to be read here: k is 0 at their edges (Lens3D.TOP, BOTTOM) and hardly more for a good way in.
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear_mipmap;
 uniform float blur = 1.0;
 
@@ -24,6 +25,6 @@ void fragment() {
 		c = mix(c, s / n, smoothstep(0.0, 0.12, k));
 	}
 	vec2 v = (uv - 0.5) * vec2(1.05, 1.0);
-	c *= 1.0 - smoothstep(0.32, 0.95, length(v)) * 0.42 * blur;
+	c *= 1.0 - smoothstep(0.32, 0.95, length(v)) * 0.42 * blur;  // as in lens_sharp.gdshader
 	COLOR = vec4(c, 1.0);
 }

@@ -111,7 +111,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var altar_lamp: OmniLight3D
 var near_lamp: OmniLight3D  # a faint one the player carries, so that he is never lost in the dark
-var lens: ColorRect
+var lens: Lens3D
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
 var _floor_mat: ShaderMaterial
@@ -271,15 +271,11 @@ func _start() -> void:
 	cam.far = 160.0
 	add_child(cam)
 	cam.make_current()
+	hold_sharp()  # the 3D picture at the window's own size, the HUD as before; first, for the lens measures it
 	_lens_layer = CanvasLayer.new()
 	_lens_layer.layer = -1  # over the 3D picture, under the HUD
 	add_child(_lens_layer)
-	lens = ColorRect.new()
-	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lm: ShaderMaterial = ShaderMaterial.new()
-	lm.shader = load("res://view3d/lens.gdshader") as Shader
-	lens.material = lm
+	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
 	_dusk = ColorRect.new()
 	_dusk.color = Color.BLACK
@@ -287,7 +283,6 @@ func _start() -> void:
 	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_dusk.visible = CliOptions.current().screenshot.is_empty()  # as _ease(): a screenshot is of the whole picture
 	_lens_layer.add_child(_dusk)
-	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
