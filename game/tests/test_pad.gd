@@ -214,6 +214,11 @@ func _check_main() -> void:
 	check_eq(p.mouse_world() - p.sim_position, Vector2(0, -Pad.AIM_FAR_PX), "a full tilt: as far as it goes")
 	stick(true, Vector2.ZERO)
 	check_eq((p.mouse_world() - p.sim_position).normalized(), Vector2(0, -1), "let go: the aim stays")
+	for way3: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)] as Array[Vector2]:
+		stick(true, way3.normalized())
+		p.mouse_world()
+		stick(true, Vector2.ZERO)  # its two axes come back one after the other
+		check((p.mouse_world() - p.sim_position).normalized().distance_to(way3.normalized()) < 0.01, "let go of a diagonal: it stays (%s)" % way3)
 	# At rest with a potion in hand: whoever stands beside him is nearer than he is himself (the heal's pick), each way.
 	Pad._aim = Vector2.ZERO
 	for dir: int in [RigData.Dir.EAST, RigData.Dir.WEST, RigData.Dir.NORTH, RigData.Dir.SOUTH]:
@@ -376,6 +381,17 @@ func _check_main() -> void:
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	tap(JOY_BUTTON_DPAD_RIGHT)
 	check_eq(main.hud.slot_at(main.hud.pad_at), at_first + 2, "two short taps, two slots")
+	# The frame reaches the skill row, whose cards say what the skills do; a press there does nothing.
+	var held_before: PackedStringArray = [p.inventory.describe()]
+	for i: int in 30:
+		if main.hud.skill_slot_at(main.hud.pad_at) == 0:
+			break
+		tap(JOY_BUTTON_DPAD_RIGHT if main.hud.slot_at(main.hud.pad_at) % p.inventory.hotbar_size < p.inventory.hotbar_size - 1 else JOY_BUTTON_DPAD_DOWN)
+	tap(JOY_BUTTON_DPAD_RIGHT)
+	check(main.hud.skill_slot_at(main.hud.pad_at) >= 0 and main.hud.card_now() != null, "the frame stands on a skill: its card (%s)" % main.hud.pad_at)
+	tap(A)
+	check(held_before == PackedStringArray([p.inventory.describe()]) and p.action_anim < 0, "A there: nothing")
+	main.hud.pad_at = Vector2(Hud.slot_origin(at_first + 2, p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 8.0
 	# A thumb rolling over: the second pressed before the first is let go. One step each.
 	button(JOY_BUTTON_DPAD_RIGHT, true)
 	await await_frames(2)
@@ -530,6 +546,21 @@ func _check_title() -> void:
 	tap(JOY_BUTTON_DPAD_UP)
 	await await_frames(3)
 	check(menu.get_viewport().gui_get_focus_owner() == menu._world_name and menu._world_name.is_editing(), "back on the name: it is being written")
+	# More saves than the list shows: the cross still reaches every button under it, and the join screen's too.
+	var made: PackedStringArray = []
+	for i: int in 9:
+		for path: String in [menu.store.character_path("p%d" % i), menu.store.world_path("p%d" % i)]:
+			DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+			FileAccess.open(path, FileAccess.WRITE).store_string("x")
+			made.append(path)
+	menu.settings.addresses = PackedStringArray(["10.0.0.1:1", "10.0.0.2:2", "10.0.0.3:3"])
+	for s: TitleMenu.Screen in [TitleMenu.Screen.CHARACTERS, TitleMenu.Screen.WORLDS, TitleMenu.Screen.JOIN] as Array[TitleMenu.Screen]:
+		menu.show_screen(s)
+		await await_frames(4)
+		var missed: PackedStringArray = await _never_reached(menu, s)
+		check(missed.is_empty(), "screen %d: the cross reaches all of it (not: %s)" % [s, ", ".join(missed)])
+	for path: String in made:
+		DirAccess.remove_absolute(path)
 	mouse()
 	menu.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	await await_frames(3)
@@ -549,6 +580,29 @@ func _check_title() -> void:
 	check(menu.screen == TitleMenu.Screen.WORLDS, "one Esc: back")
 	menu.get_parent().remove_child(menu)
 	menu.free()
+
+
+## The buttons of screen `s` that no way of the cross from its first focus leads to.
+func _never_reached(menu: TitleMenu, s: TitleMenu.Screen) -> PackedStringArray:
+	var seen: Array[Control] = [menu.get_viewport().gui_get_focus_owner()]
+	var next: int = 0
+	while next < seen.size():
+		var from: Control = seen[next]
+		next += 1
+		for side: JoyButton in [JOY_BUTTON_DPAD_UP, JOY_BUTTON_DPAD_DOWN, JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_DPAD_RIGHT] as Array[JoyButton]:
+			from.grab_focus()
+			await await_frames(1)
+			tap(side)
+			await await_frames(1)
+			var to: Control = menu.get_viewport().gui_get_focus_owner()
+			if to != null and not seen.has(to):
+				seen.append(to)
+	var out: PackedStringArray = []
+	for n: Node in menu._screens[s].find_children("*", "Button", true, false):
+		var b: Button = n as Button
+		if b.is_visible_in_tree() and not b.disabled and not seen.has(b):
+			out.append(b.text)
+	return out
 
 
 func _check_settings_panel() -> void:

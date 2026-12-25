@@ -1608,6 +1608,9 @@ func pad_targets() -> Array[Rect2i]:
 		for i: int in inventory.size():
 			out.append(Rect2i(slot_origin(i, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 		out.append(Rect2i(armor_slot_origin(inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
+		if player != null and is_instance_valid(player) and player.skills_on:
+			for slot: int in SkillState.SLOT_COUNT:  # to read their cards: a press does nothing
+				out.append(Rect2i(skill_slot_origin(slot, inventory.hotbar_size, view), Vector2i(SLOT, SLOT)))
 	return out
 
 

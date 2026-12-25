@@ -66,6 +66,7 @@ static var binds: Dictionary[StringName, String] = DEFAULTS.duplicate()
 ## The aim's offset from the player's feet with the stick out, kept until he walks (ZERO = straight ahead).
 static var _aim: Vector2 = Vector2.ZERO  # the way (length 1), zero = straight ahead
 static var _tilt: float = 0.0  # 0..1, from the least distance to AIM_FAR_PX
+static var _turned: bool = false  # `right` has a new value that _aim has not (_take_aim)
 ## A window takes the controller now (every frame, _process), or a button pressed while it did is still down.
 static var _held_back: bool = false
 
@@ -109,6 +110,7 @@ func _exit_tree() -> void:
 	left = Vector2.ZERO
 	right = Vector2.ZERO
 	_aim = Vector2.ZERO
+	_turned = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
@@ -145,9 +147,19 @@ static func dir8(v: Vector2) -> Vector2i:
 	return Aim.SECTOR_OFFSETS[Aim.sector(v)]
 
 
+## The aim from the right stick, when it is asked for: a stick's two axes come as two events, and one let go from a diagonal was for the moment
+## between them pushed straight up or down, which stayed as the aim.
+static func _take_aim() -> void:
+	if _turned and right.length() >= STICK_DEAD:
+		_tilt = clampf((right.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
+		_aim = right.normalized()
+	_turned = false
+
+
 ## Where player `p` points with the controller, in world px: from his feet, or with a weapon in hand from where its blow or shot is measured
 ## (Combat.aim_origin), so it goes exactly the stick's way.
 static func aim_point(p: Player) -> Vector2:
+	_take_aim()
 	var near: float = AIM_ARMED_PX if _armed(p) else AIM_NEAR_PX
 	return _aim_from(p) + (_aim * lerpf(near, AIM_FAR_PX, _tilt) if _aim != Vector2.ZERO else Vector2(PlayerSim.facing_vector(p.facing)) * near)
 
@@ -174,6 +186,7 @@ static func points(p: Player, mouse: Vector2) -> bool:
 
 ## The camera's lean: the aim while the stick is out (PlayerCamera.lead_of takes it like the mouse's offset from the middle).
 static func lean() -> Vector2:
+	_take_aim()
 	return _aim * lerpf(AIM_NEAR_PX, AIM_FAR_PX, _tilt) if aiming() else Vector2.ZERO
 
 
@@ -294,6 +307,7 @@ func _use(value: bool) -> void:
 		left = Vector2.ZERO
 		right = Vector2.ZERO
 		_aim = Vector2.ZERO
+		_turned = false
 		_let_go()
 	if main != null and main.hud != null:
 		main.hud.relabel()
@@ -337,9 +351,7 @@ func _joy(event: InputEvent) -> void:
 			left = stick
 		else:
 			right = stick
-			if stick.length() >= STICK_DEAD:
-				_tilt = clampf((stick.length() - STICK_DEAD) / (1.0 - STICK_DEAD), 0.0, 1.0)
-				_aim = stick.normalized()
+			_turned = true
 		if in_world() or window_open():
 			get_viewport().set_input_as_handled()
 		return
@@ -436,6 +448,7 @@ func _let_go() -> void:
 # --- an open window ----------------------------------------------------------------------------------------
 
 func _process(_delta: float) -> void:
+	_take_aim()
 	var window: bool = on and window_open()
 	_held_back = window or not _hushed.is_empty() or (on and menu_open())
 	if main == null or main.hud == null:
