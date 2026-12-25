@@ -3,11 +3,15 @@
 Fields (distance to the roads, the yards, the square, the pond, the rises), bent by noise, then painted px by px. Places are in cells."""
 import math
 import numpy as np
-from kit import DIRT, FALLS, GRASS, PINK, STON, WATER, WOOD, CLOTH, PLUM, HAY
+from kit import FALLS, GRASS, STON, WATER, CLOTH, PLUM, HAY, BLUE, LEAF, Ramp
+# R105, for the 3D view's light: earth less red than kit's, the square a warm limestone with a rose stone here and there
+DIRT = Ramp("cda87a", "b99166", "a67f56", "936c49", "7f5a3d", "614332", "44302a")
+PAVE = Ramp("dcc8a6", "ccb593", "baa182", "a48b71", "86705e", "64524a", "45383a"); ROSE = Ramp("d9b49c", "c9a08a", "b58b78", "9e7566", "805e55", "604745", "443437")
 
 W_, H_ = 52, 36; PW, PH = W_ * 16, H_ * 16; MACRO = 512
 MAP_AT = (37, 28)       # the village's cell (0, 0) on the 128 x 96 map (Village.origin_for): its rim is painted to run into the macro there
 FACE = 14               # PROVISIONAL (by eye): px a rise stands above what lies south of it
+RISE = 1.3              # a px of the painted bank -> px of real height
 
 
 class Field:
@@ -81,9 +85,21 @@ def fields():
     face = below(inside, high); slope = (face > 0) & (climb < 1); return dict(high=high, dirt=dirt, road=rd, sq=sq, pond=pond, rut=rut, inside=inside, face=face, slope=slope)
 
 
+def lift(fd):
+    """px of real height (the 3D view's): the rises, steep under their lip with room for rubble at the foot, soft where a road climbs; the pond's bed"""
+    high = np.maximum(fd["high"], 1)[None, :].astype(float); t = np.clip(fd["face"] / high, 0, 1); T = np.where(fd["face"] > 0, 1 - np.clip((t - .08) / .56, 0, 1), np.where(fd["inside"], 1., 0.)) * fd["high"][None, :] * RISE
+    K = np.ones(31) / 31; smooth = T.copy()
+    for _ in range(2): smooth = np.apply_along_axis(lambda q: np.convolve(np.pad(q, 15, "edge"), K, "valid"), 0, smooth)
+    near = np.zeros_like(fd["slope"])
+    for q in range(-15, 16): near |= np.roll(fd["slope"], q, 0)
+    w = near.astype(float); k2 = np.ones(13) / 13
+    for ax in (0, 1): w = np.apply_along_axis(lambda q: np.convolve(np.pad(q, 6, "edge"), k2, "valid"), ax, w)
+    T = T * (1 - w) + smooth * w; return T - np.clip(-fd["pond"] / 7, 0, 1) * 7.
+
+
 def tone(f, macro):
     """how light the grass is, in steps"""
-    k = 2.05 + (f.fbm(74 if not macro else 73.1, 11) - .5) * 3.2 + (f.fbm(26, 14) - .5) * 1.7; return k
+    k = 2.05 + (f.fbm(74 if not macro else 73.1, 11) - .5) * (3.2 if macro else 3.8) + (f.fbm(26, 14) - .5) * 1.7; return k
 
 
 def grass(f, k, rng, hs, skip=None, wrap=False, n=None):
@@ -114,8 +130,8 @@ def macro():
     f = Field(MACRO, MACRO, period=MACRO); rng = np.random.default_rng(21); im, _ = grass(f, tone(f, True), rng, rng.random((MACRO, MACRO)), wrap=True); return im.astype(np.uint8)
 
 
-def paint(fd, shed=(), soil=()):
-    """shed: (x, y, r, ramp number) px where leaves lie; soil: the garden's cells -> RGBA array"""
+def paint(fd, shed=(), soil=(), doors=(), altar=(424, 312)):
+    """shed: (x, y, r, ramp number) px where leaves lie; soil: the garden's cells; doors: px, stones lie before them; altar: the middle of the ring -> RGBA array"""
     dirt, pond, inside, face, slope, sq = (fd[k] for k in ("dirt", "pond", "inside", "face", "slope", "sq")); hs = np.random.default_rng(5).random((PH, PW)); h2 = np.random.default_rng(6).random((PH, PW)); rg = np.random.default_rng(8)
     rim = np.minimum.reduce([xx, yy, PW - 1 - xx, PH - 1 - yy]); w = np.clip((rim - 14) / 60, 0, 1); far = Field(PW, PH, (MAP_AT[0] * 16, MAP_AT[1] * 16), MACRO)
     im, blade = grass(F, tone(F, False) * w + tone(far, True) * (1 - w), rg, hs, (dirt < -1) | (pond < 3)); G, D = GRASS.rgb, DIRT.rgb
@@ -125,7 +141,7 @@ def paint(fd, shed=(), soil=()):
             a, q = rg.random() * 6.283, rg.random() ** .6 * r; i, j = int(x + math.cos(a) * q), int(y + math.sin(a) * q * .66)
             if 1 <= i < PW - 2 and 1 <= j < PH - 2 and pond[j, i] > 2: c = FALLS[v].rgb[int(rg.integers(0, 3))]; im[j, i] = c; im[j + (rg.random() < .4), i + 1] = c if rg.random() < .6 else FALLS[v].rgb[3]
     # earth
-    kd = 2.1 + (fbm(52, 21) - .5) * 2.6 + (nz(9, 24) - .5) * 1.1; kd = np.where(hs < .05, kd + 1.1, np.where(hs > .965, kd - 1, kd)) + np.where(fd["rut"], .9, 0) + np.clip((dirt + 7) / 7, 0, 1) * .6; m = dirt < 0; im[m] = pick(DIRT, np.clip(kd, 1, 4))[m]
+    kd = 2.1 + (fbm(52, 21) - .5) * 2.6 + (nz(9, 24) - .5) * 1.1; kd = np.where(hs < .05, kd + 1.1, np.where(hs > .965, kd - 1, kd)) + np.where(fd["rut"], .9, 0) + np.clip((dirt + 7) / 7, 0, 1) * .9 - np.clip((-dirt - 7) / 16, 0, 1) * .7; m = dirt < 0; im[m] = pick(DIRT, np.clip(kd, 1, 4))[m]
     for _ in range(1500):       # pebbles
         x, y = int(rg.integers(3, PW - 5)), int(rg.integers(3, PH - 4))
         if dirt[y, x] > -5: continue
@@ -138,9 +154,17 @@ def paint(fd, shed=(), soil=()):
         for b in (-1, 0, 1):
             J = ju + b; I = np.floor((U - (J % 2) * CW / 2) / CW).astype(int) + a; q = R[J % 90, I % 90]; dx, dy = U - (I + .5 + (q[..., 0] - .5) * .5) * CW - (J % 2) * CW / 2, V - (J + .5 + (q[..., 1] - .5) * .44) * CH
             d = np.maximum(np.abs(dx) / 1.12, np.abs(dy)) * .55 + np.hypot(dx, dy) * .45; n1 = d < d1; d2 = np.where(n1, d1, np.minimum(d2, d)); d1 = np.where(n1, d, d1); idn = np.where(n1, (J % 90) * 90 + I % 90, idn); ox, oy = np.where(n1, dx, ox), np.where(n1, dy, oy)
-    st = R.reshape(-1, 3)[idn]; gap = d2 - d1; near = sq + (st[..., 2] - .5) * 30 < 0; on = near & (gap > 1.5) & (dirt < -2); ear = dirt < 0
+    st = R.reshape(-1, 3)[idn]; gap = d2 - d1; near = sq + (st[..., 2] - .5) * 30 < 0
+    for x, y in doors: near |= np.hypot(xx - x, (yy - y - 5) * 1.5) + (st[..., 2] - .5) * 16 < 17
+    near |= (fd["road"] < -3) & (st[..., 2] > .5 + np.clip(sq / 70, 0, .5) * 1.02) & (sq < 70)       # and some, ever fewer, along the roads out of it
+    on = near & (gap > 1.5) & (dirt < -2); ear = dirt < 0
     ks = 1.55 + (st[..., 0] - .5) * 1.7 + (fbm(60, 46) - .5) * 1.6 + np.where((gap < 3.2) & (ox + oy * 1.2 < 0), -1, np.where((gap < 3.1) & (ox + oy > 0), 1.1, 0)) + np.where(hs > .95, .8, 0)
-    j_ = near & ~on & ear; im[j_] = D[np.where(hs > .5, 4, 5)][j_]; im[on] = pick(PINK, np.clip(ks, 0, 4))[on]; mo = near & ~on & (nz(20, 48) > .62) & ear; im[mo] = G[np.where(hs > .6, 3, 4)][mo]
+    j_ = near & ~on & ear; im[j_] = D[np.where(hs > .5, 4, 5)][j_]; im[on] = np.where((st[..., 1] > .72)[..., None], pick(ROSE, np.clip(ks, 0, 4)), pick(PAVE, np.clip(ks, 0, 4)))[on]
+    # round the altar's own place: a ring of long stones, a lamp's tile for each of the nine in it
+    rx, ry = xx - altar[0], (yy - altar[1]) / .62; rr = np.hypot(rx, ry) + (nz(7, 49) - .5) * 1.2; tn = (np.arctan2(rx, -ry) / (2 * math.pi) + 1 + .5 / 36) % 1 * 36; ti = tn.astype(int); arc = np.minimum(tn - ti, 1 - tn + ti) * 2 * math.pi * rr / 36
+    ring = (rr > 47) & (rr < 63); seam = ring & ((arc < .75) | (rr < 48.2) | (rr > 61.8)); jj = np.random.default_rng(45).random(36)[ti]; lampt = ring & (ti % 4 == 0); kr = 1.9 + (jj - .5) * 1.5 + (hs > .93) * .7 + np.where(rr > 59.6, .8, np.where(rr < 50, -.8, 0)); near &= ~ring
+    im[ring] = pick(PAVE, np.clip(kr + .5, 0, 5))[ring]; im[lampt] = pick(BLUE, np.clip(kr - .3, 0, 3))[lampt]; u = np.hypot((np.minimum(tn - ti, 9) - .5) * 2 * math.pi * rr / 36, rr - 55); im[lampt & (u < 3.4)] = HAY.rgb[1]; im[lampt & (u < 1.7)] = HAY.rgb[0]; im[lampt & (u >= 3.4) & (u < 4.4)] = BLUE.rgb[3]; im[seam] = D[5]; on &= ~ring
+    mo = near & ~on & (nz(20, 48) > .62) & ear; im[mo] = G[np.where(hs > .6, 3, 4)][mo]
     # the grass hangs over the earth: a dark line below, blades reaching in
     im[(dirt >= 0) & (dirt < 2.2) & (hs < .75)] = G[4]; im[(dirt < 0) & (dirt > -1.5)] = D[5]; im[(dirt <= -1.5) & (dirt > -3.4) & (hs < .75)] = D[4]
     for y, x in zip(*np.where((np.abs(dirt) < 1.3) & (h2 < .20))): blade(x, y + 1, int(rg.integers(2, 6)), rg.integers(-1, 2), int(rg.integers(1, 4)))
@@ -148,9 +172,9 @@ def paint(fd, shed=(), soil=()):
     dp = np.clip(-pond / 26, 0, 1); kw = 2.6 + dp * 2.4 + (nz(16, 51) - .5) * 1.2; kw = np.where((np.sin(yy * 1.05 + nz(13, 52) * 9) > .93) & (nz(8, 53) > .6), kw - 1.4, kw); m = pond < 0; im[m] = pick(WATER, np.clip(kw, 1, 5))[m]
     m = (pond >= 0) & (pond < 4.6); im[m] = pick(DIRT, 3 + (pond < 1.6) * 2 + (hs > .7) * 1.)[m]; im[(pond >= 4.6) & (pond < 6) & (dirt > 0)] = G[5]; im[(pond < -1) & (pond > -2.3) & (nz(6, 55) > .42)] = WATER.rgb[0]
     # the rises: earth and stone under their south edges, worn steps where a road climbs
-    high = np.maximum(fd["high"], 1)[None, :]; foot = (face > 0) & (face == high); f = (face > 0) & ~slope; kf = np.where(face <= 2, 5, 2.6 + face * .24) + (nz(6, 61) - .5) * 2.2 + np.where(np.floor(xx + nz(9, 62) * 8) % 9 == 0, 1.2, 0); im[f] = pick(DIRT, np.clip(kf, 1, 6))[f]
-    rk = f & (nz(8, 63) > .56); lump = (np.floor((xx + nz(7, 65) * 6) / 7) + np.floor((yy + nz(7, 66) * 5) / 5) * 7).astype(int); im[rk] = pick(STON, np.clip(face * .24 + (lump * 37 % 11) / 9 - .3 + (hs - .5) * .9, 0, 4))[rk]; im[foot & ~slope] = G[6]
-    sl = slope; im[sl] = pick(DIRT, np.where(face % 5 == 0, 5.2, np.where(face % 5 == 1, .4, 1.9 + (nz(5, 67) - .5) * 1.6)))[sl]; board = sl & (face % 5 == 2) & (nz(10, 68) > .3); im[board] = WOOD.rgb[1]
+    high = np.maximum(fd["high"], 1)[None, :]; foot = (face > 0) & (face == high); f = (face > 0) & ~slope; kf = np.where(face <= 2, 5, 2.6 + face * .24) + (nz(6, 61) - .5) * 2.2; im[f] = pick(DIRT, np.clip(kf, 1, 6))[f]
+    lo = f & (face > high * .62 + (nz(5, 63) - .5) * 5); im[lo] = pick(GRASS, 4.2 + (nz(6, 64) - .5) * 2 + (hs - .5))[lo]
+    sl = slope; im[sl] = pick(DIRT, 2.4 + (nz(5, 67) - .5) * 2.2)[sl]
     side = sl & ((~np.roll(sl, 1, 1) & (np.roll(face, 1, 1) > 0)) | (~np.roll(sl, -1, 1) & (np.roll(face, -1, 1) > 0))); im[side] = D[6]
     for y, x in zip(*np.where((face == 1) & ~slope & (h2 < .6))):
         for q in range(int(rg.integers(1, 5))):

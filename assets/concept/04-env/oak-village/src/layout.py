@@ -2,10 +2,12 @@
 garden stands square to the grid. Every number here was placed by eye against ground.py's roads and checked by build.py."""
 import math
 import random
+import numpy as np
 from bake import spec
 from kit import CLOTH, HAY, LEAF, PLUM, RED
 from things import LAMP_AT
 from houses import HUB
+from ground import ROADS, curve
 import ray
 
 SIZE = (52, 36); ALTAR = (25, 18); SOIL = [(i, j) for i in range(24, 29) for j in (24, 25)]; OAK = (26.7, 14.9)
@@ -31,7 +33,11 @@ def ground(x, y, d, p):
 
 
 class Village:
-    def __init__(v): v.specs, v.pieces, v.lamps, v.glows, v.smoke, v.places, v.names = {}, [], [], [], [], {}, {}
+    def __init__(v): v.specs, v.pieces, v.lamps, v.glows, v.smoke, v.places, v.names = {}, [], [], [], [], {}, {}; v.looks, v.seen = {}, []
+
+    def look(v, key, model, x, y, d=0, g="", **k):
+        """R105: only looked at (looks.py): it blocks nothing and the checks of build.py do not see it"""
+        v.looks[key] = spec(model, d, k); v.seen.append(dict(solid=key, x=round(x * 16), y=round(y * 16), sort=-40, **({"group": g} if g else {})))
 
     def put(v, /, model, x, y, d=0, g="", until="", key="", sort=None, block=True, flat=False, **k):
         """k: spec's own fields, the rest go to the drawing"""
@@ -92,6 +98,12 @@ def village():
     for x, y, d, g in ((23.4, 30.4, 0, ""), (28.8, 29.4, 0, ""), (36.9, 13.5, 180, ""), (13.4, 26, 0, "lamps1"), (37.6, 24.9, 0, "lamps1"), (15, 15.4, 180, "lamps1"), (7.6, 17.2, 180, "lamps2"), (44.4, 26.2, 0, "lamps2"), (21.6, 9.6, 0, "lamps2")): v.lamp(x, y, d, g)
     for i, (x, y, c) in enumerate(((20.8, 13, 1), (33, 11.8, 2), (2.8, 26.4, 1), (20.6, 31.6, 0), (51, 23.2, 1), (2, 16.4, 2), (40.6, 19.8, 1), (16.4, 25.6, 3), (2.4, 22.6, 0), (43.6, 17.6, 2))): P("bush", x, y, i * 40, v=c, seed=i, **({"bloom": PLUM} if i % 2 else {}))
     m, x, y, d = HOUSES["mill"][:4]; px, py = ground(x, y, d, HUB); sails = dict(solid="sails", frames=24, x=round(px), y=round(py), z=HUB[2], fps=6, group="mill"); v.specs["sails"] = spec("sails", d, phases=24, views=(1, 1), fps=6)
+    # R105, for the 3D view: rock on the rises, steps up them, lights and flags from the oak, leaves on the walls, cattails
+    v.look("bank_e", "bank", 40, 15, i=0, at_=(640, 240)); v.look("bank_w", "bank", 9, 16, i=1, at_=(144, 256)); v.look("stairs_e", "stairs", 40, 15, i=3, at_=(640, 240)); v.look("stairs_w", "stairs", 16, 14, i=4, at_=(256, 224))
+    ox, oy = OAK; to = lambda x, y, z, z0=58: (z0, (x - ox) * 16, (y - oy) * 16 / ray.A, z)
+    v.look("oaklight", "oaklight", ox, oy); v.look("garland_a", "garland", ox, oy, to=to(20.6, 16, 31), n=2, sag=7, seed=1); v.look("garland_b", "garland", ox, oy, to=to(35, 17.8, 40), n=4, sag=9, seed=2); v.look("garland_c", "garland", ox, oy, 0, "lamps1", to=to(18.6, 20.4, 38), n=4, sag=8, seed=4)
+    for n, (m, x, y, d, *_) in HOUSES.items(): v.look(f"ivy_{n}", "ivy", x, y, d, "" if n in ALWAYS else n, of=m)
+    v.look("reeds", "reeds", 46, 29, at_=(736, 464))
     for i in range(10): v.specs[f"tree_{i}"] = spec("tree", args={"n": i}, **T)
     v.specs["stump"] = spec("stump"); v.specs["flame"] = spec("flame", phases=6, fps=8, views=(1, 1))
     for t in range(3): v.specs[f"altar_{t}"] = spec("altar", args={"tier": t}, step=1.5, rise=3)
@@ -112,6 +124,16 @@ def plants(free):
     out += [("wheat", WHEAT[0] + k % 7 * .72 + k // 7 * .35, WHEAT[1] + k // 7 * .72) for k in range(28)]
     out += [("grass_a", 45.8 + math.cos(k / 34 * 6.28) * 5.3 - math.sin(k / 34 * 6.28) * .9, 31.7 + math.sin(k / 34 * 6.28) * 3.2 - math.cos(k / 34 * 6.28) * 1.6) for k in range(34)]
     out += [(rng.choice(["grass_a", "grass_b", "grass_b", "cap", "leaves"]), rng.uniform(1, SIZE[0] - 1), rng.uniform(1, SIZE[1] - .4)) for _ in range(150)]
+    # R105: at the houses' feet, in drifts along the roads, under the trees' edge
+    for k, (n, (m, x, y, d, _, door, *_)) in enumerate(HOUSES.items()):
+        w, dd = {"inn": (44, 27), "smithy": (40, 24), "mill": (17, 25), "chapel": (22, 46), "cottage": (30, 25)}.get(m, (20, 23)); kinds = ("poppy", "cup", "daisy", "blue")
+        for q in range(12): u = rng.uniform(-w, w); u += 0 if abs(u - door[0]) > 13 else 26 if u > door[0] else -26; px, py = ground(x, y, d, (u, dd + rng.uniform(-2, 5))); out.append((rng.choice([kinds[k % 4], kinds[k % 4], kinds[(k + 1) % 4], "grass_a", "grass_b"]), px / 16, py / 16))
+    for k, (pts, w) in enumerate(ROADS):
+        c = curve(pts) / 16
+        for a, b in zip(c[2:-2:3], c[3:-1:3]):
+            v = (b - a) / max(1e-6, float(np.hypot(*(b - a)))); side = rng.choice((-1, 1)); kind = ("cup", "daisy", "blue", "poppy", "daisy")[(k + int(a[0] / 7)) % 5]
+            if rng.random() < .62:
+                for _ in range(5): o = side * (w / 32 + .45 + rng.random() * .8); t = rng.uniform(-.8, .8); out.append((rng.choice([kind, kind, "grass_a", "grass_b", "grass_b"]), a[0] - v[1] * o + v[0] * t, a[1] + v[0] * o * .8 + v[1] * t))
     return [(n, round(x * 16), round(y * 16)) for n, x, y in out if free(x * 16, y * 16)]
 
 

@@ -17,6 +17,7 @@ const NONE: Array[Vector2] = []
 
 func run() -> Array[String]:
 	_check_stamp()
+	_check_kept()
 	_check_ways()
 	_check_kinds()
 	_check_raise()
@@ -90,6 +91,23 @@ func _check_stamp() -> void:
 
 
 ## Nothing can be put on the people's ways (they never look what stands there): every cell of them is village floor.
+## R105: worlds hold the village's cells and draw it from the layout, so what those cells are stays: a village laid out otherwise is a new
+## Kind (R92), else the old worlds' houses block where none is drawn. Only what is looked at may change.
+func _check_kept() -> void:
+	var l: Village.Layout = Village.layout(Village.Kind.OAK)
+	var plots: Array = []
+	for p: Village.Plot in l.plots:
+		plots.append([String(p.id), p.tier, p.cells])
+	var cells: String = var_to_str([l.size, l.altar, l.anchor, l.slots, l.solid, l.water, l.floor_cells, l.soil, l.trees, plots, l.fine])
+	check_eq(cells.md5_text(), "2a33276f020925233773686a6317d298", "the village's cells are those the worlds made before were given")
+	var looked: int = 0
+	for e: Variant in l.pieces:
+		var piece: Dictionary = e
+		var spec: SolidArt.Spec = SolidArt.spec(StringName(str(piece["solid"])))
+		looked += 1 if spec.size == Vector2i.ONE else 0
+	check(looked >= 14, "%d of its pieces are only looked at (looks.py), without a flat picture that could hide anyone" % looked)
+
+
 func _check_ways() -> void:
 	var d: WorldData = oak()
 	var o: Vector2i = Village.origin_of(d)
