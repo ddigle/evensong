@@ -671,6 +671,14 @@ func _check_game() -> void:
 	view.cards.floor_at -= 18.0 * Ground3D.PX
 	check(feel != null and feel.raised(main.player.position).y > 12.0, "on a bank 18 px up they are moved up")
 	view.cards.floor_at = was_floor
+	# and aside of the middle it stays over the head, which leans outward there
+	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
+		var feet: Vector2 = main.player.position + away
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / cos(Cards3D.PITCH)))
+		var written: Vector2 = feet - Vector2(0, 33) - feel.raised(feet, 33.0)
+		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
+		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
+		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()
 	var spot: Vector2 = view.ground_under(Vector2(100, 80))

@@ -40,8 +40,12 @@ const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
+## How far over the feet they are (px; a heretic's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
+const HEAD: float = 30.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
-const OVERLAYS: Array[String] = ["Burst_", "Splash_", "Flare_", "DownBar_", "ShrineBar", "AshShrineBar_"]
+## Each with how far over the feet it is (px).
+const OVERLAYS: Dictionary[String, float] = {"Burst_": 0.0, "Splash_": 0.0, "Flare_": 0.0, "DownBar_": -CombatView.DOWN_BAR_Y,
+	"ShrineBar": -CombatView.SHRINE_BAR_Y, "AshShrineBar_": -CombatView.ASH_BAR_Y}
 
 
 class Card:
@@ -63,6 +67,7 @@ class Card:
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
 	var lofted: Array = []
+	var high: float = 0.0  # how far over the feet those are (px)
 	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
 	var body: MeshInstance3D
 	var of: Sprite2D
@@ -86,6 +91,8 @@ var hero: Node2D
 var hero_at: Vector2 = Vector2.ZERO
 ## The height of the plane the upper picture lies in (units).
 var floor_at: float = 0.0
+## Where the camera stands (units; zero: not known yet).
+var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
 var near: Rect2 = NEAR
 var _of: Dictionary[Node2D, Card] = {}
@@ -241,6 +248,7 @@ func _dress(n: Node2D) -> void:
 	for k: String in OVERLAYS:
 		if n.name.begins_with(k):
 			c.loft = _new_loft()
+			c.high = OVERLAYS[k]
 			RenderingServer.canvas_item_set_parent(n.get_canvas_item(), c.loft)
 			_of[n] = c
 			_over.append(c)
@@ -495,7 +503,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
 	for c: Card in _over:
-		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position)))
+		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position, c.high)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -521,7 +529,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at)))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at, c.high)))
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -604,6 +612,7 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
+	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else HEAD
 
 
 func _new_loft() -> RID:
@@ -614,9 +623,15 @@ func _new_loft() -> RID:
 	return r
 
 
-## How far up the upper picture (which is flat) what belongs to a place on a bank is moved.
-func up_of(at: Vector2) -> Vector2:
-	return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+## How far in the upper picture (which is flat, at the player's height) what stands `high` px over the feet at `at` is moved back, to lie before
+## its place on the upright card as the camera sees it: up for a bank, and away from the middle, where the card's head leans and the flat
+## picture does not (100 px aside a bar hung wholly beside the head).
+func up_of(at: Vector2, high: float = 0.0) -> Vector2:
+	var there: Vector3 = ground.at(at, high / cos(PITCH))
+	if eye.y <= there.y:
+		return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+	var seen: Vector2 = Ground3D.px_of(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
+	return (at - Vector2(0.0, high) - seen).round()
 
 
 func _corner(c: Card) -> Vector2i:

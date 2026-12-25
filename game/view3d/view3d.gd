@@ -819,15 +819,16 @@ func _follow(delta: float) -> void:
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
+	# the camera: as far off as makes a px at the middle as big as the flat game's
+	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
+	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero) + LOOK_UP_PX * Ground3D.PX, 0)
+	cards.eye = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
-	# the camera: as far off as makes a px at the middle as big as the flat game's
-	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
-	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero) + LOOK_UP_PX * Ground3D.PX, 0)
-	cam.position = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
+	cam.position = cards.eye
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
