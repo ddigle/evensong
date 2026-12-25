@@ -72,7 +72,7 @@ func _check_settings() -> void:
 	out.close()
 	allow_error("ConfigFile parse error", -1)
 	var fresh: GameSettings = GameSettings.load_from(torn)
-	check(fresh.sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken, "a torn file: the defaults, and it is told")
+	check(fresh.sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken and GameSettings.broken_none_before, "a torn file: the defaults, and it is told")
 	check(fresh.save() and FileAccess.get_file_as_bytes(torn + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3), "the old one kept beside it")
 	GameSettings.broken = false
 	fresh.sfx = 55
