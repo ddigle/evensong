@@ -3,7 +3,7 @@ extends SceneTree
 ## errors that come after hours, growing node / object counts or memory, growing tick time, saves that do not load again.
 ##
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=<surface|dungeon|session> [--soak-minutes=30]
-##         [--soak-sample=3600] [--soak-seed=1] --bot=wait:1 <the game's own flags: --world --character --class --save-dir --fable-art
+##         [--soak-sample=3600] [--soak-seed=1] --bot=wait:1 <the game's own flags: --world --character --class --save-dir
 ##         --host / --join ...>
 ##
 ## The game reads its own flags from the same command line (CliOptions.current: the --soak ones are unknown to it and ignored). --bot=wait:1
