@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bg4nw28rrcjic"
-path="res://.godot/imported/body_d01_twin.png-814f3f061a0bd2b29fa3681bbb7ef91b.ctex"
+uid="uid://f7c8c63qrf7m"
+path="res://.godot/imported/sig_thief_blades_d02_c.png-254aa682e526a5c630a04d5a6f0b034e.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/fable/draft/body_d01_twin.png"
-dest_files=["res://.godot/imported/body_d01_twin.png-814f3f061a0bd2b29fa3681bbb7ef91b.ctex"]
+source_file="res://art/fable/draft/sig_thief_blades_d02_c.png"
+dest_files=["res://.godot/imported/sig_thief_blades_d02_c.png-254aa682e526a5c630a04d5a6f0b034e.ctex"]
 
 [params]
 

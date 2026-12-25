@@ -52,8 +52,8 @@ var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
 var hand_light: Sprite2D
 var hands_lit: bool = true
-## --test-look=thief (RigData.draft_signature): drawn as the draft thief; draft_walk: the walk frame it stands still in, -1 = none.
-var draft: bool = false
+## --test-look (RigData.draft_twin_sheet): the draft thief's swing, null = no draft; draft_walk: the walk frame it stands still in, -1 = none.
+var draft: Texture2D
 var draft_walk: int = -1
 
 var _time: float = 0.0
@@ -122,11 +122,11 @@ func set_class_id(value: String) -> void:
 
 
 ## --test-look: the draft thief's blades in place of the class's mark.
-func set_draft(walk_frame: int) -> void:
+func set_draft(set_name: String, walk_frame: int) -> void:
 	slots[signature.slot].visible = false
-	draft = true
+	draft = RigData.draft_twin_sheet(set_name)
 	draft_walk = walk_frame
-	signature = RigData.draft_signature()
+	signature = RigData.draft_signature(set_name)
 	_refresh()
 
 
@@ -206,10 +206,10 @@ func _refresh() -> void:
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
 	var shown: int = anim
 	var col: int = frame
-	if draft and draft_walk >= 0 and action < 0:
+	if draft != null and draft_walk >= 0 and action < 0:
 		shown = RigData.Anim.WALK
 		col = draft_walk
-	var sheet: Texture2D = RigData.draft_twin_sheet() if draft and shown == RigData.Anim.SWORD else RigData.sheet(shown)
+	var sheet: Texture2D = draft if draft != null and shown == RigData.Anim.SWORD else RigData.sheet(shown)
 	if body.texture != sheet:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, col, shown))
@@ -220,7 +220,7 @@ func _refresh() -> void:
 		hand_light.region_rect = body.region_rect
 		hand_light.offset = body.position
 		hand_light.scale = rig.scale
-	var held: bool = RigData.hides_signature(signature, shown) or draft and shown == RigData.Anim.SWORD
+	var held: bool = RigData.hides_signature(signature, shown) or draft != null and shown == RigData.Anim.SWORD
 	for slot: StringName in RigData.SLOTS:
 		slots[slot].visible = slot == signature.slot and not held
 	var s: Sprite2D = slots[signature.slot]

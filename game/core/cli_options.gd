@@ -163,7 +163,7 @@ extends RefCounted
 ##   --boss2-gear=<iron|silver>   R79: the gear --boss2 puts on (silver: the class's silver weapon and the silver armour; default iron)
 ##   --altar2                     R79, offline: start at a relic bench near a tier-1 altar (an anvil beside it) with the saint's relic, silver ore and
 ##                                planks, and corruption at the edge of the tier-2 light (core/altar2_start.gd)
-##   --test-look=thief[:<0..5>]   R91 (draft, offline): the local player is drawn with the thief's blades, its sword swing as the twin-blade swing
+##   --test-look=thief-<a|b|c>[:<0..5>]  R91 (draft, offline): the local player wears that draft's blades, its sword swing is the twin-blade swing
 ##                                (--test-action=sword:<frame>); with a number it stands still in that walk frame
 ## 2-4a:
 ##   --test-no-regen              R81, test only: the altar's light does not heal (Arena.regen_on; tests that count HP in the light)
@@ -313,8 +313,9 @@ var test_heretic_kinds: Array[Array] = []
 var spread_fast: bool = false
 ## 2-4a: --test-no-spread (a session's host).
 var test_no_spread: bool = false
-## R91 (draft): --test-look=thief: -2 = off, -1 = as it stands, 0..5 = that walk frame (Character.set_draft).
-var test_look_thief: int = -2
+## R91 (draft): --test-look: which draft of the thief ("" = off), and the walk frame it stands in (-1 = none; Character.set_draft).
+var test_look: String = ""
+var test_look_walk: int = -1
 ## R81: --test-no-regen (WorldRules.setup_arena).
 var test_no_regen: bool = false
 ## 2-3: --dungeon2 (Main._apply_test_options; 2-4b: a host's SessionHost.on_opened).
@@ -602,10 +603,13 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 			"test-look":
 				var look: PackedStringArray = value.split(":")
 				var walk: int = look[1].to_int() if look.size() == 2 and look[1].is_valid_int() else -1
-				if look[0] != "thief" or look.size() > 2 or look.size() == 2 and (walk < 0 or walk >= RigData.frame_count(RigData.Anim.WALK)):
-					o.errors.append("%s: expected --test-look=thief[:<0..5>]" % raw)
+				var set_name: String = look[0].trim_prefix("thief-")
+				if look[0] == set_name or not RigData.DRAFTS.has(set_name) or look.size() > 2 \
+						or look.size() == 2 and (walk < 0 or walk >= RigData.frame_count(RigData.Anim.WALK)):
+					o.errors.append("%s: expected --test-look=thief-<a|b|c>[:<0..5>]" % raw)
 				else:
-					o.test_look_thief = walk
+					o.test_look = set_name
+					o.test_look_walk = walk
 			"test-no-regen":
 				o.test_no_regen = true
 			"dungeon2":

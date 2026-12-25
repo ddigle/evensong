@@ -139,21 +139,18 @@ static func signature_for(class_id: String) -> Signature:
 	return _signatures.get(class_id, null)
 
 
-## Draft (R91, --test-look=thief): the thief's worn blades and twin-blade swing, shown in the sword's place on whatever class plays (same frames, cells
-## and hands' reach as the sword's sheet). Pictures to choose from: no class, item or rule knows them.
+## Drafts (R91, --test-look=thief-<a|b|c>): the thief's blades crossed on the back and the twin-blade swing, shown in the sword's place on whatever class
+## plays (same frames and cells as the sword's sheet). Pictures to choose from: no class, item or rule knows them.
 const DRAFT_DIR: String = ART_DIR + "draft/"
-
-static var _draft_signature: Signature
-
-
-static func draft_signature() -> Signature:
-	if _draft_signature == null:
-		_draft_signature = Signature.new(&"blades", SLOT_WAIST, DRAFT_DIR + "sig_thief_blades_d01.png")
-	return _draft_signature
+const DRAFTS: PackedStringArray = ["a", "b", "c"]
 
 
-static func draft_twin_sheet() -> Texture2D:
-	return load(DRAFT_DIR + "body_d01_twin.png") as Texture2D
+static func draft_signature(set_name: String) -> Signature:
+	return Signature.new(&"blades", SLOT_BACK, DRAFT_DIR + "sig_thief_blades_d02_%s.png" % set_name)
+
+
+static func draft_twin_sheet(set_name: String) -> Texture2D:
+	return load(DRAFT_DIR + "body_d02_twin_%s.png" % set_name) as Texture2D
 
 
 static func sheet(anim: int) -> Texture2D:

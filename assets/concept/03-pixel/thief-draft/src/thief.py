@@ -1,14 +1,14 @@
 # 시프 시안(R91, 1단계): 허리에 찬 쌍검, 쌍검 휘두르기 8장 x 3방향, 스킬 아이콘 여섯. 생성 0회, 손으로 찍은 점과 코드뿐이다.
 # 몸은 새로 그리지 않는다: 04-env/fable-surface/src의 조각 인형(rig.py, poses.py)을 그대로 불러 자세만 더한다.
-# 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py [all|sheets|gifs|icons] [--copy]
+# 실행: uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py [all|sheets|gifs|icons]
 #   sheets  ../sig_thief_blades_d01.png, ../body_d01_twin.png    gifs  ../thief_d01_*.gif, ../contact_d01.png    icons  ../icon_<id>_d01.png
-#   --copy  시트 둘을 game/art/fable/draft/로(--test-look=thief가 읽는다)
+#   (1차. 사람이 고른 뒤의 2차는 thief2.py)
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]
 # ///
 """Draft pictures for the thief: worn twin blades, the twin-blade swing on the fable puppet, six skill icons."""
-import shutil, sys
+import sys
 from pathlib import Path
 from PIL import Image
 
@@ -205,8 +205,3 @@ if __name__ == "__main__":
     if what[0] in ("all", "icons"):
         import icons
         icons.build(OUT)
-    if "--copy" in sys.argv:
-        GAME.mkdir(parents=True, exist_ok=True)
-        for n in ("sig_thief_blades_d01.png", "body_d01_twin.png"):
-            shutil.copyfile(OUT / n, GAME / n)
-            print("copied", n)
