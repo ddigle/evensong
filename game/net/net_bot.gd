@@ -107,6 +107,9 @@ extends RefCounted
 ##   huntrare:<ticks>[,<px>]      shoot (one press every RARE_SHOT_TICKS: an arrow in the air would kill what is nearly caught) at the
 ##                                nearest live rare creature until a snare could take it, at most that long; with px, walk to it while
 ##                                it is farther than that
+##   huntrefused:<ticks>[,<px>]   (sessions) huntrare by someone who is no archer: go on until this machine has shown a creature refusing a blow
+##                                (a shot at one that bolts misses, so a number of shots proves nothing)
+##   waitrefused[:<ticks>]        (sessions) stand until this machine has shown that (default 1800 ticks)
 ##   snare:<ticks>                walk to the nearest rare creature a snare could take and click on it in reach, until none is left
 ##   collection                   K: open or close the collection panel
 ## M12a (offline: the boss as Main has it, `boss_aim`, `boss_state`, set before each step; a session has no boss until M12c):
@@ -134,7 +137,7 @@ const OPS: PackedStringArray = ["wait", "move", "edit", "mark", "leave", "stall"
 	"select", "drop", "give", "waitmap", "dash", "hold", "aimfoe", "fight", "closein", "waitfoe", "waitlife", "waitdown",
 	"walkdown", "tab", "craft", "throw", "waitfield", "store", "take", "unequip", "wreck", "waitwall", "heretic", "waitat",
 	"waitplaced", "waitchest", "waitfloor", "buy", "sell", "waitstock", "skill", "pray", "answer", "waitturn", "waitprayer", "hurt",
-	"aimprey", "hunt", "waitprey", "creature", "huntrare", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
+	"aimprey", "hunt", "waitprey", "creature", "huntrare", "huntrefused", "waitrefused", "snare", "collection", "waitseen", "aimboss", "bossfight", "waitboss", "walkpath", "waittime",
 	"close", "aimpool", "waitpool"]
 ## M12a: waitboss's states (BossFight's as Main names them: boss_state).
 const BOSS_STATES: PackedStringArray = ["sleep", "awake", "phase2", "dead"]
@@ -250,6 +253,8 @@ var prey: Array[Vector2] = []
 ## M11b: the live rare creatures among them, and whether a snare could take each now.
 var rare: Array[Vector2] = []
 var rare_ready: Array[bool] = []
+## Sessions: how often this machine showed a creature refusing a blow so far (the host: every refused blow).
+var rare_refused: int = 0
 ## M12a: the boss's aim point while it lives (null: no boss or dead) and its state (BOSS_STATES; "" = none), as Main has them.
 var boss_aim: Variant = null
 var boss_state: String = ""
@@ -433,9 +438,9 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 			c.item = StringName(args[0])
 			c.cell = Vector2i(args[1].to_int(), args[2].to_int())
 			c.count = args[3].to_int() if args.size() == 4 else 0
-		"huntrare":
+		"huntrare", "huntrefused":
 			if args.size() < 1 or args.size() > 2 or not _whole(args[0], 1) or (args.size() == 2 and not _whole(args[1], 1)):
-				return "expected huntrare:<ticks>[,<px>]"
+				return "expected %s:<ticks>[,<px>]" % c.op
 			c.ticks = args[0].to_int()
 			c.offset = Vector2(args[1].to_float() if args.size() == 2 else 0.0, 0.0)
 		"snare":
@@ -461,9 +466,9 @@ func _fill(c: Command, args: PackedStringArray) -> String:
 				return "expected hurt:<slot 0..%d>,<1..%d>" % [Config.MAX_PLAYERS - 1, Config.PLAYER_HP_MAX]
 			c.slot = args[0].to_int()
 			c.count = args[1].to_int()
-		"waitturn":
+		"waitturn", "waitrefused":
 			if args.size() > 1 or (args.size() == 1 and not _whole(args[0], 1)):
-				return "expected waitturn[:<ticks>]"
+				return "expected %s[:<ticks>]" % c.op
 			c.ticks = args[0].to_int() if args.size() == 1 else WAITMAP_LIMIT_TICKS
 		"waitprayer":
 			if args.size() < 1 or args.size() > 2 or not Prayer.PHASE_NAMES.has(args[0]) \
@@ -732,11 +737,11 @@ func _advance(a: Action, feet: Vector2) -> void:
 				a.collection = true  # M11b
 				_next()
 				return
-			"huntrare":
+			"huntrare", "huntrefused":
 				if _left < 0:
 					_left = c.ticks
 				var rare_at: int = _nearest_rare(feet, false)
-				if rare_at < 0 or _left <= 0 or rare_ready[rare_at]:
+				if rare_at < 0 or _left <= 0 or (rare_ready[rare_at] if c.op == "huntrare" else rare_refused > 0):
 					_next()
 				else:
 					_left -= 1
@@ -748,6 +753,13 @@ func _advance(a: Action, feet: Vector2) -> void:
 					else:
 						a.use_held = _left % RARE_SHOT_TICKS == 0
 					return
+			"waitrefused":
+				if _left < 0:
+					_left = c.ticks
+				_left -= 1
+				if rare_refused > 0 or _left <= 0:
+					_next()
+				return
 			"snare":
 				if _left < 0:
 					_left = c.ticks

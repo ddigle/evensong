@@ -135,6 +135,10 @@ func _creatures_for_bot() -> void:
 	bot.prey.clear()
 	bot.rare.clear()
 	bot.rare_ready.clear()
+	if s.host != null:
+		bot.rare_refused = s.host.hunt_refused
+	elif s.client != null and s.client.combat != null:
+		bot.rare_refused = s.client.combat.creature_marks.get("refused", 0)
 	var herd: Creatures = s.host.herd_on(s.local_map()) if s.host != null else (s.client._mirror_herd() if s.client != null else null)
 	if herd == null:
 		return
