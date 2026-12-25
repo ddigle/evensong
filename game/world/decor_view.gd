@@ -99,9 +99,13 @@ static func pick(p_data: WorldData, c: Vector2i) -> int:
 
 ## Tile `c` and its 8 neighbours are grass and `c` holds nothing.
 static func free_grass(p_data: WorldData, c: Vector2i) -> bool:
+	return free_ground(p_data, c, Terrain.GRASS)
+
+
+static func free_ground(p_data: WorldData, c: Vector2i, terrain: int) -> bool:
 	for dy: int in range(-1, 2):
 		for dx: int in range(-1, 2):
-			if p_data.terrain_at(c + Vector2i(dx, dy)) != Terrain.GRASS:
+			if p_data.terrain_at(c + Vector2i(dx, dy)) != terrain:
 				return false
 	for layer: int in [WorldData.Layer.VEGETATION, WorldData.Layer.PLACEABLE, WorldData.Layer.WALL, WorldData.Layer.FLOOR_PIECE]:
 		if p_data.get_value(layer, c) != 0:

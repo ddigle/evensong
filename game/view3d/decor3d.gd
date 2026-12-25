@@ -4,7 +4,8 @@ extends Node3D
 ## small one: the Mobile renderer gives a mesh the light of eight lamps at most). Fallen leaves stay in the floor's picture. In the flat game's
 ## canvas what stands here is not drawn (Flat3D.NOWHERE).
 ## R107 (view only, no node and no data of its own): past the village the meadow grows in drifts, so that one field does not look like the next:
-## tall grass that sways, one kind of flower together, ferns and grass at the foot of the trees, and bare turf between (grows_at).
+## tall grass that sways, one kind of flower together, ferns and grass at the foot of the trees, and bare turf between (cards_at).
+## On the corrupted land stand dead grass, thorns and now and then a rib (ash_at).
 
 const SWAY: float = 0.07
 const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
@@ -14,6 +15,9 @@ const LIES: Array[int] = [11]
 
 const TALL: String = "res://art/fable/decor_tall_f01.png"  # assets/concept/04-env/meadow/tall_grass.py
 const TALL_KINDS: int = 6
+const DEAD: String = "res://art/fable/decor_ash_f01.png"  # assets/concept/04-env/ash-ground/ash_growth.py: grass x3, thorns x2, ribs
+const DEAD_KINDS: int = 6
+const DEAD_FROM: float = 0.52
 ## The flowers a drift may be of (DecorView.PATHS): not the ones that look like an herb to pick or stand out from afar.
 const DRIFT_FLOWERS: Array[int] = [3, 4, 7, 8, 9, 10]
 const FERN: int = 12
@@ -34,7 +38,7 @@ var _due: Array[Vector2i] = []
 ## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
 static var _beds: Dictionary[Vector2i, Dictionary] = {}
 var _all: Dictionary[Vector2i, MultiMeshInstance3D] = {}  # by square
-var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are grows_at's
+var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
 
@@ -50,8 +54,10 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 		return
 	var all: Array[Texture2D] = DecorView.textures()
 	var tall: Image = LightGen.to_rgba8((load(TALL) as Texture2D).get_image())
-	var sheet: Image = Image.create_empty((all.size() + TALL_KINDS) * CELL, CELL, false, Image.FORMAT_RGBA8)
+	var sheet: Image = Image.create_empty((all.size() + TALL_KINDS + DEAD_KINDS) * CELL, CELL, false, Image.FORMAT_RGBA8)
 	sheet.blit_rect(tall, Rect2i(Vector2i.ZERO, tall.get_size()), Vector2i(all.size() * CELL, 0))
+	var dead: Image = LightGen.to_rgba8((load(DEAD) as Texture2D).get_image())
+	sheet.blit_rect(dead, Rect2i(Vector2i.ZERO, dead.get_size()), Vector2i((all.size() + TALL_KINDS) * CELL, 0))
 	for i: int in all.size():
 		var one: Image = LightGen.to_rgba8(all[i].get_image())
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * CELL, 0))
@@ -92,6 +98,8 @@ func _show(k: Vector2i) -> void:
 			var grown: Array[Vector3i] = []
 			if trunk >= 0.0 and (trunk <= TREE_REACH or bed.has(c)) and may_grow(view.data, c):
 				grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else bed[c])
+			elif trunk >= 0.0 and view.data.terrain_at(c) == Terrain.ASH and DecorView.free_ground(view.data, c, Terrain.ASH):
+				grown = ash_at(c)
 			for e: Vector3i in grown:
 				drifts[k] += 1
 				var tall: bool = e.x >= DecorView.PATHS.size()
@@ -186,6 +194,18 @@ static func cards_at(c: Vector2i, trunk: float = INF) -> Array[Vector3i]:
 		elif blooms:
 			picture = kind if h < FLOWER_SHARE else 0 if h < 0.7 else picture
 		out.append(Vector3i(picture, int(WangTable.hash01(c.x + i * 37, c.y + 401) * CELL), int(WangTable.hash01(c.x + 733, c.y + i * 53) * CELL)))
+	return out
+
+
+## What stands on tile `c` of the corrupted land, as cards_at's.
+static func ash_at(c: Vector2i) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var many: float = (drift(c, 2) - DEAD_FROM) / 0.24 + WangTable.hash01(c.x + 59, c.y + 307)
+	for i: int in clampi(int(many), 0, 2):
+		var h: float = WangTable.hash01(c.x * 11 + i * 71, c.y * 5 + i * 29)
+		var kind: int = int(h / 0.24) if h < 0.72 else 3 + int((h - 0.72) / 0.13) if h < 0.98 else 5
+		out.append(Vector3i(DecorView.PATHS.size() + TALL_KINDS + mini(kind, DEAD_KINDS - 1), int(WangTable.hash01(c.x + i * 41, c.y + 613) * CELL),
+			int(WangTable.hash01(c.x + 877, c.y + i * 47) * CELL)))
 	return out
 
 

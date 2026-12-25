@@ -93,7 +93,7 @@ func _check_trees(w: GameWorld) -> void:
 	check_eq(w.solids._seen.size(), count - 1, "gone: nothing of it is turned any more")
 
 
-## Plain grass is the one big picture by world px all over the map; where soil or ash meets it, the sets' own edges.
+## Plain grass and plain ash are each the one big picture by world px all over the map; where they or soil meet, the sets' own edges.
 func _check_grass(w: GameWorld) -> void:
 	var d: WorldData = w.data
 	var plain: int = 0
@@ -104,8 +104,12 @@ func _check_grass(w: GameWorld) -> void:
 			var c: Vector2i = Vector2i(x, y)
 			var drawn: Vector3i = w.ground.drawn_at(c)
 			var all: bool = true
+			var ash: bool = true
 			for corner: int in w.ground.drawn_corners(c):
 				all = all and corner == Terrain.GRASS
+				ash = ash and corner == Terrain.ASH
+			if ash != (drawn.x == TilesetBuilder.SRC_ASH_MACRO):
+				wrong += 1
 			var is_macro: bool = drawn.x == TilesetBuilder.SRC_GRASS_MACRO
 			if all != is_macro or is_macro and Vector2i(drawn.y, drawn.z) != Vector2i(x % TilesetBuilder.MACRO_TILES, y % TilesetBuilder.MACRO_TILES):
 				wrong += 1
