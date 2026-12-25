@@ -319,8 +319,10 @@ func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> boo
 		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
 		if next == c.pos or not can_walk(next, c):
 			continue
-		# Back along the wall it was just slid along, and no farther that way: it stands cornered.
-		if t != 0 and (next - c.pos).dot(c.moved) < 0.0 and (next - c.pos).dot(dir) <= 0.0:
+		# Aside is for getting along a wall. Back along it, or round the corner toward what it flees, it would hop to and fro: it stands cornered.
+		var turned: float = (next - c.pos).dot(c.moved)
+		var on: float = (next - c.pos).dot(dir)
+		if c.moved != Vector2.ZERO and (turned < -0.001 and on <= 0.0 or turned <= 0.001 and on < -0.001):
 			continue
 		c.moved = next - c.pos
 		c.pos = next
@@ -350,7 +352,7 @@ func _walk_clear(c: CreatureSim) -> void:
 					func(feet: Vector2) -> bool: return _stays_in_zone(feet, c) and (lit or Combat.box_outside_light(data, safe, feet)))
 		var round_it: Vector2i = Movement.along(c.way_out, c.pos)
 		var on: Vector2 = Movement.step(data, c.pos, round_it, Config.NET_TICK, v)
-		if on == c.pos:
+		if round_it == Vector2i.ZERO or c.pos.distance_to(c.way_out[0]) - on.distance_to(c.way_out[0]) <= Arena.HOLD_GAIN_PX:
 			c.way_out.clear()
 			return  # shut in: it stands
 		c.pos = on

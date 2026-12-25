@@ -1410,7 +1410,7 @@ func _walk_out_of_light(h: HereticSim) -> void:
 	var round_it: Vector2i = Movement.along(h.way_out, h.pos)
 	if round_it != Vector2i.ZERO:
 		var on: Vector2 = Movement.step(data, h.pos, round_it, Config.NET_TICK, heretic_speed(h))
-		if on != h.pos:
+		if h.pos.distance_to(h.way_out[0]) - on.distance_to(h.way_out[0]) > HOLD_GAIN_PX:
 			h.pos = on
 			h.walking = true
 			h.facing = Movement.facing_for(round_it, h.facing)

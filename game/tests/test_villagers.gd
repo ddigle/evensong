@@ -434,6 +434,13 @@ func _check_requests() -> void:
 				last = r.item
 				_finished(NamesKo.villager_ask(id, r.item, r.count, r.reward), "%s asking for %s" % [id, r.item])
 			check(kinds.size() == VillagerTalk.rows_at(id, tier).size() and kinds.size() >= 4, "%s at tier %d asks for each of its %d things" % [id, tier, kinds.size()])
+			# the altar goes up during the day: the next one's is another thing still
+			var same: int = 0
+			for seed: int in 40:
+				for day: int in range(1, 21):
+					var now: VillagerTalk.Request = VillagerTalk.request(id, seed, day, tier)
+					same += 1 if tier < Config.ALTAR_TIER_MAX and now.item == VillagerTalk.request(id, seed, day + 1, tier + 1).item else 0
+			check_eq(same, 0, "%s: tier %d and the day after %d: never the same thing" % [id, tier, tier + 1])
 		_finished(NamesKo.villager_thanks(id, 1), "thanks")
 		_finished(NamesKo.villager_thanks(id, 2), "thanks")
 	_finished(NamesKo.VILLAGER_BAG_FULL, "a full bag")
