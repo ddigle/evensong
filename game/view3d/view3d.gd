@@ -32,15 +32,32 @@ const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
 ## PROVISIONAL (not measured on a slow machine yet): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
+## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
+## the 3D picture is, of the window's size; the last one is drawn as the cheap one is. Measured there 12-25: a 1080p window holds 60 fps on
+## the first step, 2880x1920 on the last (0.6 of it is about a 1080p window's points, with the glow and the blur still there; not measured).
+## PROVISIONAL: the steps between, and what they go by (EASE_FRAMES frames on average this much slower than the screen, 60 fps or a lower
+## limit, with the graphics card busy this long: a slow processor is not helped by a smaller picture).
+const EASE_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.67]
+const EASE_FRAMES: int = 60
+const EASE_LATE: float = 1.12
+const EASE_FAR: float = 1.5
+const EASE_GPU_MS: float = 12.0
+## The first frames after a step are slow by themselves; one hitch counts no more than this (ms).
+const EASE_SKIP: int = 15
+const EASE_MOST_MS: float = 60.0
 ## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
 ## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and most lamps' shadows.
 static var low: bool = false:
 	set(v):
+		if v != low:
+			eased = 0  # picked anew: seen anew
 		low = v
 		if live != null:
 			live._set_low()  # at once, in a paused game too
+## The step of EASE_SCALES it is on: kept over the maps, begun again with another window size.
+static var eased: int = 0
 ## The one that draws now (null: none).
 static var live: View3D = null
 static var _floor_key: Array = []
@@ -80,6 +97,11 @@ var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _curtain: CanvasLayer  # before the flat scene, which nobody is to see
+var _ease_size: Vector2i = Vector2i.ZERO
+var _ease_n: int = 0
+var _ease_ms: float = 0.0
+var _ease_gpu: float = 0.0
+var _ease_at: int = 0
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
@@ -125,6 +147,7 @@ func _process(delta: float) -> void:
 	_curtain.visible = live != self
 	if live == self:
 		_follow(delta)
+		_ease()
 
 
 # --- on and off --------------------------------------------------------------------------------------------------------------------------
@@ -191,6 +214,8 @@ func _start() -> void:
 	world.lighting.visible = false
 	_off = Vector2.INF
 	_hour = -1.0
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	_ease_begin()
 	_set_low()
 
 
@@ -248,13 +273,69 @@ func _stop() -> void:
 	decor = null
 
 
+## Whether the picture is the cheap one: picked, or come down to.
+static func cheap() -> bool:
+	return low or eased >= EASE_SCALES.size() - 1
+
+
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
-	get_viewport().scaling_3d_scale = LOW_SCALE if low else 1.0
-	env.ssao_enabled = not low
-	env.glow_enabled = not low
-	lens.visible = not low
-	altar_lamp.shadow_enabled = not low
+	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
+	env.ssao_enabled = not cheap()
+	env.glow_enabled = not cheap()
+	lens.visible = not cheap()
+	altar_lamp.shadow_enabled = not cheap()
+
+
+## The step after `step` for frames `ms` apart on average with the graphics card busy `gpu_ms` of it, where `due` ms are wanted.
+static func eased_to(step: int, ms: float, gpu_ms: float, due: float) -> int:
+	if gpu_ms < EASE_GPU_MS or ms < due * EASE_LATE:
+		return step
+	return mini(step + (2 if ms > due * EASE_FAR else 1), EASE_SCALES.size() - 1)
+
+
+func _ease_begin() -> void:
+	_ease_n = -EASE_SKIP
+	_ease_ms = 0.0
+	_ease_gpu = 0.0
+	_ease_at = Time.get_ticks_usec()
+
+
+## Once a frame: comes down a step when the last frames were late. Never up by itself (it would go back and forth); a screenshot or a film is always whole.
+func _ease() -> void:
+	var size: Vector2i = get_window().size
+	if size != _ease_size:
+		if _ease_size != Vector2i.ZERO and eased > 0:
+			eased = 0
+			_set_low()
+		_ease_size = size
+		_ease_begin()
+	var now: int = Time.get_ticks_usec()
+	var ms: float = minf((now - _ease_at) / 1000.0, EASE_MOST_MS)
+	_ease_at = now
+	if low or eased >= EASE_SCALES.size() - 1 or not CliOptions.current().screenshot.is_empty() or not Engine.get_write_movie_path().is_empty():
+		return
+	_ease_n += 1
+	if _ease_n <= 0:
+		return
+	_ease_ms += ms
+	_ease_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	if _ease_n < EASE_FRAMES:
+		return
+	var hz: float = DisplayServer.screen_get_refresh_rate()
+	var fps: float = minf(hz, 60.0) if hz > 0.0 else 60.0
+	if Engine.max_fps > 0:
+		fps = minf(fps, Engine.max_fps)
+	var step: int = eased_to(eased, _ease_ms / _ease_n, _ease_gpu / _ease_n, 1000.0 / fps)
+	if step != eased:
+		eased = step
+		_set_low()
+		print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, EASE_SCALES[step], _ease_ms / _ease_n, _ease_gpu / _ease_n, size.x, size.y])
+		_ease_begin()
+	else:
+		_ease_n = 0
+		_ease_ms = 0.0
+		_ease_gpu = 0.0
 
 
 ## Which picture each part of the world is in: what lies under the entities, what lies over them, or neither (it is 3D, or light).
@@ -704,7 +785,7 @@ func _shadows(at: Vector3) -> void:
 			near.append(l)
 	near.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool: return a.position.distance_squared_to(at) < b.position.distance_squared_to(at))
 	for i: int in near.size():
-		near[i].shadow_enabled = i < (1 if low else CAVE_SHADOWS) and near[i].omni_range > 2.5
+		near[i].shadow_enabled = i < (1 if cheap() else CAVE_SHADOWS) and near[i].omni_range > 2.5
 
 
 func _lamp(from: PointLight2D, at: Vector3) -> void:

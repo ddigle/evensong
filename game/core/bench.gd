@@ -464,7 +464,7 @@ func _report(measured: bool) -> String:
 			roundi(root.get_visible_rect().size.x), roundi(root.get_visible_rect().size.y), DisplayServer.screen_get_size(screen).x,
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
-		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full"))
+		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.EASE_SCALES.size() - 1, View3D.EASE_SCALES[View3D.eased]]))
 	var wall: float = (Time.get_ticks_msec() - _window_msec) / 1000.0 if _window_msec > 0 else 0.0
 	lines.append("run       warm-up %d ticks, window %d ticks (%.1f s game time, %.1f s wall)" % [warm_ticks, tick_ms.size(),
 		float(tick_ms.size()) / hz, wall])
