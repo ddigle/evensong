@@ -204,6 +204,7 @@ func _sync() -> void:
 			if e.spec.what == &"jetty":
 				var box: AABB = m.get_aabb().grow(-0.1)  # its posts stand a little wider than its planks
 				var planks: Rect2 = Rect2(e.foot + Ground3D.px_of(box.position), Ground3D.px_of(box.size))
+				planks = planks.grow_individual(0, 4, 0, 4)  # his feet may stand that far over their edge
 				if not ground.decks.has(planks):
 					ground.decks.append(planks)
 		var at: Vector3 = lifts.get(e.sprite, ground.rest(e.foot))

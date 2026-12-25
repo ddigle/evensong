@@ -205,9 +205,9 @@ func _check_jetty(view: View3D) -> void:
 			if not Movement.can_stand(view.world.data, p):
 				continue
 			on += int(r.has_point(p))
-			if g.height(p) < -0.3:
+			if g.height(p) < -0.2:
 				low.append("%s %.2f" % [p, g.height(p)])
-	check(on > 100 and low.size() <= 4, "nobody on it or beside it stands on the pond's bed (%d px on the planks; %d low: %s)" % [on, low.size(), low.slice(0, 5)])
+	check(on > 100 and low.is_empty(), "nobody on it or beside it stands on the pond's bed (%d px on the planks; %d low: %s)" % [on, low.size(), low.slice(0, 5)])
 	var jump: float = 0.0
 	for x: int in range(int(r.position.x) - 24, int(r.end.x)):
 		jump = maxf(jump, absf(g.height(Vector2(x + 1, r.get_center().y)) - g.height(Vector2(x, r.get_center().y))))
