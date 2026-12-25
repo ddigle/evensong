@@ -1469,6 +1469,7 @@ func _check_character_file() -> void:
 	var no_class: Dictionary = good.duplicate(true)
 	no_class.erase("class")
 	refused.append(["no class", JSON.stringify(no_class).to_ascii_buffer()])
+	refused.append(["slots misspelt", JSON.stringify(good).replace("\"slots\"", "\"slott\"").to_ascii_buffer()])
 	for row: Array in [["item", "no_such_item"], ["item", 7], ["count", 0], ["count", 1.5], ["count", "3"], ["count", -1],
 			["grade", "fine"], ["grade", "epic"], ["grade", 1]]:
 		var key: String = row[0]

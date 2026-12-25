@@ -343,9 +343,9 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 	_snd_alive = c.alive()
 	_snd_poisoned = c.poisoned()
 	if once:
-		_hitstop = maxi(_hitstop - 1, 0)
+		_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	rig.position = Feel.jitter(_hitstop)
-	_hitstop = maxi(_hitstop - 1, 0)
+	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	kind = c.kind
 	var feet: Vector2 = c.pos.round()
 	row = RigData.sheet_row(c.facing)

@@ -541,7 +541,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 ## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
 ## renderer gives a mesh the light of eight lamps at most.
 func _floor_of(all: Rect2i, fine: Rect2i) -> Array[ArrayMesh]:
-	var key: Array = [all, fine, ground.origin]
+	var key: Array = [all, fine, ground.origin, Village.kind_of(world.data)]  # the two growing villages lie alike, their hills do not
 	if key != _floor_key:
 		_floor_key = key
 		_floor_kept.clear()
@@ -740,7 +740,7 @@ func _follow(delta: float) -> void:
 		ice.follow(delta)
 	solids.follow(delta)
 	walls.follow()
-	ghost.follow(WorldProgress.tier_of(world.data))
+	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	if cave != null:
 		cave.follow()
 		relics.follow()

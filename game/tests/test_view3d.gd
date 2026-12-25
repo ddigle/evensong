@@ -309,6 +309,7 @@ func _check_game() -> void:
 	await await_frames(3)
 	if not check(View3D.live == view and view.cam.is_current() and not view._curtain.visible, "then it draws"):
 		return
+	check(View3D._floor_key.has(Village.Kind.OAK), "the kept floor is this village's (the near one lies on the same tiles, with other hills)")
 	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
 	# the mouse: the ground at the middle of the picture is where the camera looks
 	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))

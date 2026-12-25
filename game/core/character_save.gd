@@ -307,6 +307,8 @@ static func read(bytes: PackedByteArray) -> Result:
 	if not _whole(selected_v, 0, Config.HOTBAR_SLOTS - 1):
 		return _refused("selected must be 0..%d" % (Config.HOTBAR_SLOTS - 1))
 	c.selected = _int(selected_v)
+	if not root.has("slots"):
+		return _refused("no slots")  # one wrong letter in the word opened the character with an empty bag, and the next save made it so for good
 	var slots_v: Variant = root.get("slots", [])
 	if typeof(slots_v) != TYPE_ARRAY:
 		return _refused("slots is not a list")

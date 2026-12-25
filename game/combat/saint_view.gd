@@ -86,7 +86,7 @@ func show_sim(b: BossSim) -> void:
 		ember.energy = Config.SAINT_DEAD_LIGHT_ENERGY * (1.0 - maxf(left, 0.0))
 		light.visible = left > 0.0
 		light.enabled = light.visible
-	_clock += 1
+	_clock += CombatView.steps
 	ward.queue_redraw()
 
 

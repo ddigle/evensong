@@ -1513,6 +1513,16 @@ func _check_view() -> void:
 		shook_once.append(once.rig.position)
 	check_eq(shook_once, shook, "perf [2]: one show a tick shakes as two did")
 	check(shook[0] != Vector2.ZERO, "and it does shake")
+	# A guest's picture: frames without a tick leave it as long as it is, one frame over three ticks takes three (CombatView.steps).
+	once._hitstop = Config.HITSTOP_TICKS
+	CombatView.steps = 0
+	for t: int in 5:
+		once.show_sim(deer)
+	check_eq(once._hitstop, Config.HITSTOP_TICKS, "a fast screen: five pictures within a tick, no shorter")
+	CombatView.steps = 3
+	once.show_sim(deer)
+	check_eq(once._hitstop, Config.HITSTOP_TICKS - 3, "a slow one: three ticks in a picture")
+	CombatView.steps = 1
 	twice.free()
 	once.free()
 	# perf [5]: a view that skips a show when nothing it draws changed looks, tick for tick of a herd that walks, flees, is hit, poisoned,

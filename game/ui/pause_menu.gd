@@ -282,6 +282,8 @@ func close() -> void:
 	if _locked_here and main.player != null and is_instance_valid(main.player):
 		main.player.ui_locked = false
 	_locked_here = false
+	if main.player != null and is_instance_valid(main.player):
+		main.player.take_presses()
 	resumed.emit()
 
 

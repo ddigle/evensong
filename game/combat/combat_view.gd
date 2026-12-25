@@ -207,6 +207,12 @@ func _unheard(f: Callable) -> void:
 
 ## Shows the arena as it is now; `players` = the players on this map (their down bars). perf [2]: nothing while the map is hidden (a host's
 ## map that only a guest is on, the map just left) unless `force` (catch_up): it is drawn as it is when it is shown again, unheard.
+## The game ticks since the last sync: 1 where every tick syncs once (alone, a host). A guest draws every frame of its screen, so it says here how
+## many ticks went by (none, or several): what the views count in ticks (the hit shake, the bursts, the flickers, the boss's fade) would run
+## with the frame rate.
+static var steps: int = 1
+
+
 func sync(players: Array[Player] = [], force: bool = false) -> void:
 	if arena == null:
 		return

@@ -228,7 +228,7 @@ const WORDS: Array[Array] = [
 	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
 	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use_it} 누르면"], ["땅을 클릭해", "땅에 {use_by}"], ["클릭해", "{use_by}"], ["클릭으로", "{use_by}"], ["클릭:", "A:"],
 	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
-	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1_by}"], ["{f} 키로", "{f_by}"],
+	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1_by}"], ["{f} 키로", "{f_by}"], ["{f} 키를", "{f_it}"],
 ]
 static var _said: Dictionary[String, String] = {}
 ## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
@@ -354,6 +354,8 @@ func _joy(event: InputEvent) -> void:
 	device = event.device
 	if down:
 		_down[code] = true
+		if CROSS.has(code):
+			_cross.append(code)
 		_use(true)
 	else:
 		_down.erase(code)
@@ -377,6 +379,11 @@ func window_open() -> bool:
 
 func _button(code: String, down: bool) -> void:
 	if not down:
+		_cross.erase(code)
+		if CROSS.has(code):
+			# The next tap is a step again, however soon; one still held goes on, its next step a while from now (a thumb rolling over).
+			_step_dir = CROSS[_cross[-1]] if not _cross.is_empty() else Vector2i.ZERO
+			_step_at = Time.get_ticks_msec() + REPEAT_FIRST_MS
 		_hushed.erase(code)
 		for action: StringName in _pressed.keys():
 			if binds.get(action, "") == code or not binds.has(action):
@@ -422,6 +429,7 @@ func _let_go() -> void:
 	for action: StringName in _pressed.keys():
 		_send(action, false)
 	_down.clear()
+	_cross.clear()
 	_hushed.clear()
 
 
@@ -460,15 +468,27 @@ func _process(_delta: float) -> void:
 
 ## The direction held in a window, 4 ways: the cross, else the left stick.
 func _window_dir() -> Vector2i:
-	for row: Array in [["b:11", Vector2i(0, -1)], ["b:12", Vector2i(0, 1)], ["b:13", Vector2i(-1, 0)], ["b:14", Vector2i(1, 0)]]:
-		if _down.has(row[0]):
-			return row[1]
+	if not _cross.is_empty():
+		return CROSS[_cross[-1]]
 	if left.length() < PRESS:
 		_stick_from_before = false
 	return dir4(left) if left.length() >= PRESS and not _stick_from_before else Vector2i.ZERO
 
 
+## The cross's buttons held now, the last pressed last.
+var _cross: Array[String] = []
+## The cross, a step on the press itself: a tap shorter than a drawn frame was over before _process looked.
+const CROSS: Dictionary[String, Vector2i] = {"b:11": Vector2i(0, -1), "b:12": Vector2i(0, 1), "b:13": Vector2i(-1, 0), "b:14": Vector2i(1, 0)}
+
+
 func _window_button(code: String) -> void:
+	var opens: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection"]
+	if CROSS.has(code) and not opens.any(func(action: StringName) -> bool: return binds.get(action, "") == code):
+		_step_dir = CROSS[code]
+		_step_at = Time.get_ticks_msec() + REPEAT_FIRST_MS
+		main.hud.pad_enter()
+		main.hud.pad_step(_step_dir)
+		return
 	match code:
 		"b:0":
 			main.hud.pad_click(false)
@@ -482,7 +502,7 @@ func _window_button(code: String) -> void:
 			_send(turn, true)
 			_send(turn, false)
 		_:
-			for action: StringName in [&"toggle_inventory", &"craft_hand", &"collection"] as Array[StringName]:
+			for action: StringName in opens:
 				if binds.get(action, "") == code:
 					_send(action, true)  # the button that opened it closes it
 					_send(action, false)

@@ -965,6 +965,11 @@ func drop_combat() -> void:
 
 
 ## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
+## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
+const DRAWN_STEPS_MAX: int = 30
+var _drawn_tick: int = 0
+
+
 func _draw_combat(t_fresh: float) -> void:
 	if combat == null or combat_view == null or not is_instance_valid(combat_view):
 		return
@@ -983,7 +988,10 @@ func _draw_combat(t_fresh: float) -> void:
 			combat.end_ward(slot)
 		var w: Vector2i = combat.ward_at(slot, t_fresh if m == s.local else t_fresh - interp_delay_ticks())
 		m.player.show_ward(w.x, w.y)
+	CombatView.steps = clampi(s.tick - _drawn_tick, 0, DRAWN_STEPS_MAX)
+	_drawn_tick = s.tick
 	combat_view.sync(players)
+	CombatView.steps = 1
 
 
 ## An enemy batch (unreliable: through the link simulation like the states).

@@ -142,6 +142,9 @@ func _ready() -> void:
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
 	settings.apply_window(true)
+	if GameSettings.broken:
+		GameSettings.broken = false
+		last_error = (last_error + " " if not last_error.is_empty() else "") + "설정 파일이 깨져 그 전 설정으로 시작합니다."
 	add_child(Sfx.new(false))  # 2-3: the buttons' clicks
 	add_child(Pad.new())  # R89: whether a controller is in hand (its buttons are Godot's ui_* here)
 	theme = MenuTheme.get_theme()
