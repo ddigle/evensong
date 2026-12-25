@@ -144,6 +144,11 @@ class CaptureSession:
 class OpenTransport:
 	extends NetTransport
 
+	var from: Dictionary[int, String] = {}
+
+	func address_of(peer_id: int) -> String:
+		return from.get(peer_id, "")
+
 	func can_send_to(_peer_id: int) -> bool:
 		return true
 
@@ -253,9 +258,7 @@ func _check_ghost() -> void:
 	var hello: PackedByteArray = NetProtocol.encode_hello(NetProtocol.class_index("archer"))
 	r.host.on_sign(50, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(50, hello)
-	r.host.streams.erase(50)  # its world has come
-	r.host.on_input(50, NetProtocol.encode_inputs([NetProtocol.InputFrame.new()] as Array[NetProtocol.InputFrame]))
-	check(member_of_peer(r, 50) != null and r.host.heard_ms.has(50), "setup: mina is in and plays")
+	check(member_of_peer(r, 50) != null, "setup: mina is in, and stands still")
 	r.host.on_sign(51, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(51, hello)
 	check(member_of_peer(r, 51) == null and member_of_peer(r, 50) != null, "while she is heard of nobody takes her place, the same name or not")
@@ -263,6 +266,10 @@ func _check_ghost() -> void:
 	r.host.on_sign(52, NetProtocol.encode_sign("yuri"))
 	r.host.on_hello(52, hello)
 	check(member_of_peer(r, 52) == null and member_of_peer(r, 50) != null, "silent for seconds: not for another name")
+	(r.s.transport as OpenTransport).from[54] = "10.0.0.9"
+	r.host.on_sign(54, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(54, hello)
+	check(member_of_peer(r, 54) == null and member_of_peer(r, 50) != null, "nor for one of the same name from elsewhere")
 	r.host.on_sign(53, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(53, hello)
 	check(member_of_peer(r, 53) != null and member_of_peer(r, 50) == null and r.host.roster.count() == 2, "she comes back: in, and her old self gone")

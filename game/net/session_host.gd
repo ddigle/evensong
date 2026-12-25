@@ -248,7 +248,7 @@ var connected_ms: Dictionary[int, int] = {}
 var refused_ms: Dictionary[int, int] = {}
 ## Audit 12-11 #49: when each member that sent LEAVE did (ms; _drop_silent_peers cuts one still connected past Config.NET_LEAVE_GRACE_SEC).
 var leaving_ms: Dictionary[int, int] = {}
-var heard_ms: Dictionary[int, int] = {}  # by peer: when its last input came (a client in the game sends them all the time)
+var heard_ms: Dictionary[int, int] = {}  # by peer: when it came in, or its last input did (one who stands still sends none)
 ## Gatherables picked and drops picked up (whole or in part) in this session, for the results.
 var pickups: int = 0
 var _last_take_usec: int = 0
@@ -499,7 +499,7 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 		reason = NetProtocol.Refusal.VERSION
 	else:
 		var again: String = pending_names.get(peer_id, "")
-		_drop_ghost(again, class_id)
+		_drop_ghost(peer_id, again, class_id)
 		reason = roster.refusal_for(class_id)
 	if reason == NetProtocol.Refusal.NONE and pending_sheets.has(peer_id):
 		sheet = NetProtocol.decode_sheet(pending_sheets[peer_id])
@@ -520,6 +520,7 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
+	heard_ms[peer_id] = Time.get_ticks_msec()
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
@@ -547,13 +548,14 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 
 
 ## Loop 12-26: a guest whose game died comes back while its old connection still stands in the room (ENet gives one up after 15 to 18 s): it was
-## refused as its own ghost, and told to come with another character. The member with this name and class that nothing has been heard of goes first.
-func _drop_ghost(name: String, class_id: String) -> void:
+## refused as its own ghost, and told to come with another character. The member with this name and class that nothing has been heard of goes first, if it came from the same address (one
+## who only stands still is silent too).
+func _drop_ghost(from: int, name: String, class_id: String) -> void:
 	if name.is_empty():
 		return
-	for peer: int in remote_peers():
+	for peer: int in roster.peers():
 		var slot: int = roster.slot_of(peer)
-		if heard_ms.has(peer) and Time.get_ticks_msec() - heard_ms[peer] > int(Config.NET_GHOST_SEC * 1000.0) and s.members.has(slot) \
+		if peer != 1 and heard_ms.has(peer) and s.transport.address_of(peer) == s.transport.address_of(from) and Time.get_ticks_msec() - heard_ms[peer] > int(Config.NET_GHOST_SEC * 1000.0) and s.members.has(slot) \
 				and s.members[slot].class_id == class_id and s.names.get(slot, "") == name:
 			s.log_event("dropped", "peer=%d reason=came_back" % peer)
 			on_peer_disconnected(peer)

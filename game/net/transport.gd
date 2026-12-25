@@ -78,6 +78,11 @@ func can_send_to(peer_id: int) -> bool:
 	return api != null and api.get_peers().has(peer_id)
 
 
+## Where `peer_id` is connected from ("" = the transport cannot tell).
+func address_of(_peer_id: int) -> String:
+	return ""
+
+
 func pop_stats() -> Stats:
 	return Stats.new()
 

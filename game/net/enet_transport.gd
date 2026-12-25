@@ -57,6 +57,11 @@ func can_send_to(peer_id: int) -> bool:
 	return p != null and p.get_state() == ENetPacketPeer.STATE_CONNECTED
 
 
+func address_of(peer_id: int) -> String:
+	var p: ENetPacketPeer = _peer.get_peer(peer_id) if _peer != null and super.can_send_to(peer_id) else null
+	return p.get_remote_address() if p != null else ""
+
+
 func pop_stats() -> Stats:
 	var s: Stats = Stats.new()
 	if _peer == null or _peer.host == null:
