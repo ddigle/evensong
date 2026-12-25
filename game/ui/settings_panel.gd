@@ -179,9 +179,15 @@ func _refresh() -> void:
 			_rows[action].text = Pad.label(code) if pad_list else GameSettings.label(settings.event_for(action))
 
 
+const UNSAVED: String = "설정을 저장하지 못했습니다"
+
+
 func _changed() -> void:
 	settings.apply()
-	settings.save()
+	if not settings.save() and not settings.path.is_empty():
+		_note.text = UNSAVED
+	elif _note.text == UNSAVED:
+		_note.text = ""
 
 
 func _pick(action: StringName) -> void:

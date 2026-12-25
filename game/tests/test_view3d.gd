@@ -231,6 +231,15 @@ func _check_game() -> void:
 	var foot: Rect2 = Walls3D.foot_of(world.data, c)
 	check(Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE * 2)).encloses(foot) and foot.end.y == (c.y + 2) * Config.TILE,
 		"over its own tile and the one its face hangs over (%s)" % foot)
+	# pointed at anywhere on its top, the tile is the wall's; on its face the one below; beside it the ground's own
+	var top_y: float = view.ground.height(foot.get_center()) + Walls3D.HEIGHT * Ground3D.PX
+	var off_wall: int = 0
+	for y: int in range(int(foot.position.y) + 1, int(foot.end.y), 2):
+		var stone: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, top_y, y / Ground3D.A * Ground3D.PX)
+		off_wall += 0 if Aim.feet_cell(view.ground_under(view.cam.unproject_position(stone))) == c else 1
+	check_eq(off_wall, 0, "its whole top picks its tile")
+	var face: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, view.ground.height(foot.get_center()) + 4.0 * Ground3D.PX, foot.end.y / Ground3D.A * Ground3D.PX)
+	check_eq(Aim.feet_cell(view.ground_under(view.cam.unproject_position(face))), c + Vector2i.DOWN, "the foot of its face the tile below")
 	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
 	world.builds.update_cell(c)
 	await await_frames(2)
@@ -328,6 +337,15 @@ func _check_game() -> void:
 	await await_frames(2)
 	check(view.cards._over.size() == 1 and view._lamps.size() == lamps + 3 and not fire.visible, "a burst lies over all, a light on the ground is a lamp")
 	burst.free()
+	# a number over someone on a bank goes up with him
+	var feel: Feel = null
+	for n: Node in main.get_children():
+		feel = n as Feel if n is Feel else feel
+	check(feel != null and feel.up_of.is_valid() and feel.raised(main.player.position) == Vector2.ZERO, "beside the player numbers stand as they are")
+	var was_floor: float = view.cards.floor_at
+	view.cards.floor_at -= 18.0 * Ground3D.PX
+	check(feel != null and feel.raised(main.player.position).y > 12.0, "on a bank 18 px up they are moved up")
+	view.cards.floor_at = was_floor
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()
 	var spot: Vector2 = view.ground_under(Vector2(100, 80))

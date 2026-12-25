@@ -19,6 +19,8 @@ func run() -> Array[String]:
 	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
 		_check_village(kind)
 		_check_foes(kind)
+		_check_notches(kind)
+		_check_out_of_light(kind)
 	return failures
 
 
@@ -237,3 +239,113 @@ func _check_foes(kind: int) -> void:
 		shake += 1 if path > 10.0 and most < 2.0 else 0
 	# the few left pace one stair (4 px) up and down, which now and then ends within the 2 px (24 of the 40 trembled before)
 	check(shake <= 3, "%d of %d held foes tremble on the spot" % [shake, held])
+
+
+## The village `kind` at the altar's tier `tier`, its houses up.
+static func _raised(kind: int, tier: int) -> WorldData:
+	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, kind)
+	d.progress = WorldProgress.new()
+	d.progress.altar_tier = tier
+	for e: EditLog.WorldEdit in Village.raise_edits(d, tier):
+		d.set_value(e.layer, e.cell, e.value)
+	d.blocked_grid()
+	return d
+
+
+## How often of `trail`'s last 40 steps one goes back on the last.
+static func _turns(trail: PackedVector2Array) -> int:
+	var n: int = 0
+	for i: int in range(maxi(trail.size() - 40, 2), trail.size()):
+		n += 1 if (trail[i] - trail[i - 1]).dot(trail[i - 1] - trail[i - 2]) < 0.0 else 0
+	return n
+
+
+## In a notch of a slanted wall a foe slid out sideways and back in with every tick (and one that shoots only from where it stands never did);
+## a hare that fled against a house hopped left and right.
+func _check_notches(kind: int) -> void:
+	var d: WorldData = _raised(kind, 0)
+	var a: Arena = Arena.new()
+	a.data = d
+	a.safe = SafeZone.for_world(d)
+	var herd: Creatures = Creatures.new()
+	herd.setup(d, 1, false)
+	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+	rng.seed = 9
+	var o: Vector2 = Vector2(Village.origin_of(d) * Config.TILE)
+	var foes: int = 0
+	var hares: int = 0
+	const RUNS: int = 300
+	for run: int in RUNS:
+		var at: Vector2 = Vector2.INF
+		while at == Vector2.INF or not Movement.can_stand(d, at) or not Combat.box_outside_light(d, a.safe, at):
+			at = (o + Vector2(rng.randf_range(0.0, 832.0), rng.randf_range(10.0, 576.0))).round()
+		var way: Vector2 = Vector2.from_angle(rng.randf() * TAU)
+		var h: HereticSim = HereticSim.new()
+		h.pos = at
+		var trail: PackedVector2Array = []
+		for k: int in 200:
+			a._move_toward(h, at + way * 90.0)
+			if k >= 140:
+				trail.append(h.pos)
+		foes += 1 if _turns(trail) >= 13 else 0
+		var c: CreatureSim = CreatureSim.new()
+		c.kind = &"hare"
+		c.pos = at
+		herd.bolt(c, at - way * 24.0)
+		trail.clear()
+		for k: int in 80:
+			herd._step_flee(c)
+			if k >= 20:
+				trail.append(c.pos)
+		hares += 1 if _turns(trail) >= 10 else 0
+	note("village %d: %d of %d foes and %d hares step to and fro" % [kind, foes, RUNS, hares])
+	check(foes <= 4, "%d of %d foes tremble at a wall" % [foes, RUNS])
+	check(hares == 0, "%d of %d hares hop at a wall" % [hares, RUNS])
+	# and a foe still goes round a corner that costs it some steps aside
+	var place: Vector2 = Vector2(889, 865) if kind == Village.Kind.OAK else Vector2(710, 873)
+	var goal: Vector2 = Vector2(836, 721) if kind == Village.Kind.OAK else Vector2(705, 769)
+	var walker: HereticSim = HereticSim.new()
+	walker.pos = place
+	a.data = _raised(kind, 2)
+	for k: int in 400:
+		a._move_toward(walker, goal)
+	check(walker.pos.distance_to(goal) < 4.0, "from %s to %s it comes round the corner (%s)" % [place, goal, walker.pos])
+
+
+## The altar goes up a tier: whoever stood lawfully outside its light and is in it now gets out, round the houses where they stand in the way.
+func _check_out_of_light(kind: int) -> void:
+	for tier: int in [1, 2]:
+		var was: SafeZone = SafeZone.for_world(_raised(kind, tier - 1))
+		var d: WorldData = _raised(kind, tier)
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.spawning = false
+		var herd: Creatures = Creatures.new()
+		herd.setup(d, 1, false)
+		var o: Vector2i = Village.origin_of(d)
+		var stay: PackedStringArray = []
+		var n: int = 0
+		for y: int in range(0, 36, 2):
+			for x: int in range(0, 52, 2):
+				var at: Vector2 = Arena.spawn_feet(o + Vector2i(x, y))
+				if not Movement.can_stand(d, at) or not Combat.box_outside_light(d, was, at) or Combat.box_outside_light(d, a.safe, at) \
+						or Movement.way_to(d, at, func(feet: Vector2) -> bool: return Combat.box_outside_light(d, a.safe, feet), 5000).is_empty():
+					continue
+				n += 1
+				var h: HereticSim = HereticSim.new()
+				h.pos = at
+				h.lit_out = true
+				var c: CreatureSim = CreatureSim.new()
+				c.kind = &"hare"
+				c.pos = at
+				for k: int in 1500:
+					if h.lit_out:
+						a._walk_out_of_light(h)
+					if not herd.can_walk(c.pos, c):
+						herd._walk_clear(c)
+				if not Combat.box_outside_light(d, a.safe, h.pos):
+					stay.append("a heretic from %s at %s" % [at, h.pos])
+				if not herd.can_walk(c.pos, c):
+					stay.append("a hare from %s at %s" % [at, c.pos])
+		# the few left stand in a corner off the middle of every tile about them, where no way of tile middles begins: they stand still there
+		check(n > 3 and stay.size() * 15 <= n, "village %d, tier %d: of %d places %d stay in the light: %s" % [kind, tier, n, stay.size(), stay.slice(0, 5)])

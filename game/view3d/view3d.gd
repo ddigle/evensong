@@ -441,6 +441,7 @@ func _sort_layers() -> void:
 	for n: Node in main.get_children():
 		if n is Feel:
 			_put(n as Feel, Flat3D.ABOVE)
+			(n as Feel).up_of = cards.up_of
 
 
 ## Among the signs, while what it is a part of stays where it is.
@@ -926,9 +927,25 @@ func ground_under(screen: Vector2) -> Vector2:
 	if cam == null or not cam.is_inside_tree():
 		return Vector2.INF
 	var shake: Vector3 = cam.basis.x * cam.h_offset + cam.basis.y * cam.v_offset  # 2-1a: the camera's shake never moves the aim
-	if cave != null:
-		return cave.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
-	return ground.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
+	var from: Vector3 = cam.project_ray_origin(screen) - shake
+	var dir: Vector3 = cam.project_ray_normal(screen)
+	var at: Vector2 = cave.hit(from, dir) if cave != null else ground.hit(from, dir)
+	return _on_wall(from, dir, at) if at != Vector2.INF else at
+
+
+## `at`, the ground behind what a ray points at, or a place on the tile of the built wall whose top it meets before that: the top stands
+## Walls3D.HEIGHT up, so its north rim lies over the tile behind it, and pointing at the stone there took that tile.
+func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
+	var d: WorldData = world.data
+	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
+		return at
+	var up: float = ground.height(at) + Walls3D.HEIGHT * Ground3D.PX
+	var on: Vector2 = ground.px_of(from + dir * ((from.y - up) / -dir.y))
+	var c: Vector2i = Vector2i((on / Config.TILE).floor())
+	for wall: Vector2i in [c, c + Vector2i.UP] as Array[Vector2i]:
+		if d.in_bounds(wall) and Walls.is_built(d, wall) and not Walls.is_open_door(d, wall) and Walls3D.foot_of(d, wall).has_point(on):
+			return Vector2(on.x, clampf(at.y, wall.y * Config.TILE + 2.0, (wall.y + 1) * Config.TILE - 2.0))  # well inside: feet_cell counts its rim to the tile above
+	return at
 
 
 ## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side

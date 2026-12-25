@@ -241,8 +241,8 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		if kind == Walls.KIND_DOOR and (not data.in_bounds(below) or Walls.is_wall(data, below)):
 			return WHY_DOOR_BELOW
 		if data.in_bounds(below) and not Walls.is_wall(data, below):
-			if Village.keeps_clear(data, below):
-				return WHY_OVER_WAY
+			if Village.keeps_clear(data, below) or kind == Walls.KIND_DOOR and Village.plot_at(data, below + DOWN) != null:
+				return WHY_OVER_WAY  # below a door's front is its one way out: the house would shut that too
 			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, below)) or _growing(data, below) \
 					or not data.drops_at(below).is_empty():
 				return WHY_HIDES

@@ -45,6 +45,7 @@ var _locked_here: bool = false
 
 ## The settings file this game's menus change (2-4: also the joined addresses, JoinCover).
 var settings: GameSettings
+var _applied: bool = false
 
 
 func _init(p_main: Main) -> void:
@@ -284,7 +285,12 @@ func close() -> void:
 	resumed.emit()
 
 
+## In a game started by flags nothing of the settings file is in effect until its owner opens this panel: then all of it is, as the panel says
+## (it showed keys the game did not have, and moving one slider changed them all).
 func _open_settings() -> void:
+	if not main.from_title and not _applied:
+		_applied = true
+		settings.apply()
 	_menu.visible = false
 	_settings.visible = true
 	_settings.take_focus()  # loop 12-24: the button that had it is hidden now, and the arrows had nothing to start from

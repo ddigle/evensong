@@ -507,7 +507,7 @@ const DAWN: String = "날이 밝았습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
 ## R92: a house of the oak village is due and something lies on its ground (Main._note_waiting_plots); by the plot's id.
-const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터와 그 곁의 물건, 벽, 제단을 치우세요"
+const PLOT_WAITS: String = "{what} 터가 막혀 있습니다 · 터 곁에서 비켜서고 물건과 벽, 제단은 치우세요"
 const PLOTS: Dictionary[StringName, String] = {&"inn": "여관", &"smithy": "대장간", &"mill": "풍차", &"house_w": "집", &"house_e": "집",
 	&"lamps1": "등불", &"lamps2": "등불"}
 ## The rare zone entered the first time (● game-concept §4: its rare creatures are the archer's).

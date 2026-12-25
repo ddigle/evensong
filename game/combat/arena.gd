@@ -1294,6 +1294,10 @@ func _knife(h: HereticSim, players: Array[Player]) -> void:
 
 ## R93: a step back to where the last one began that gains less than this (px) is none. PROVISIONAL (a slowed step gains several times that).
 const HOLD_GAIN_PX: float = 0.05
+## PROVISIONAL (no doc): the steps to one side that bring it no nearer which it may take round what stands in its way, and how far its goal moves
+## before they are counted anew.
+const ASIDE_STEPS: int = 40
+const ASIDE_MOVED_PX: float = 8.0
 
 
 ## One step toward `to` (8 ways, Config.HERETIC_SPEED, walking's collision). Never into the light
@@ -1304,6 +1308,12 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 	var dir: Vector2i = Vector2i(0 if absf(d.x) < dz else (1 if d.x > 0.0 else -1), 0 if absf(d.y) < dz else (1 if d.y > 0.0 else -1))
 	if dir == Vector2i.ZERO:
 		return false
+	if not data.fine.is_empty():
+		if h.bound_for.distance_to(to) > ASIDE_MOVED_PX or d.length() < h.nearest_yet - 1.0:
+			if h.bound_for.distance_to(to) > ASIDE_MOVED_PX:
+				h.bound_for = to
+			h.nearest_yet = d.length()
+			h.aside = 0
 	var tries: Array[Vector2i] = [dir]
 	if dir.x != 0 and dir.y != 0:
 		tries.append(Vector2i(dir.x, 0))
@@ -1320,6 +1330,13 @@ func _move_toward(h: HereticSim, to: Vector2, pace: float = 1.0) -> bool:
 			next = Movement.step(data, h.pos, t, Config.NET_TICK, heretic_speed(h) * pace)
 		if next == h.pos:
 			continue
+		# One axis alone is for getting along a wall: in a notch of a finely divided one it slid back out of what the first way brings it into, every
+		# tick, and a crossbowman never stood still to shoot. Losing ground round a corner is allowed for ASIDE_STEPS, counted anew
+		# whenever it has come nearer than ever or is off to another place.
+		if i > 0 and not data.fine.is_empty() and next.distance_to(to) >= h.pos.distance_to(to):
+			if h.aside >= ASIDE_STEPS:
+				continue
+			h.aside += 1
 		# R93: a slanted wall slid it aside and now it would step back: it stands before it (else it trembles there for good)
 		if not data.fine.is_empty() and next.distance_to(h.step_from) < h.pos.distance_to(h.step_from) and next.distance_to(to) > h.pos.distance_to(to) - HOLD_GAIN_PX:
 			continue
@@ -1378,7 +1395,13 @@ func _go_home(h: HereticSim) -> void:
 ## reached heretic `h` where it stood (sync_world set lit_out). It forgets its target, its watch and its threat and walks straight away from
 ## the altar's centre (8 ways at its speed, walking's collision; a step may still be in the light while it is no nearer the centre: cut to
 ## one axis, or the two ways beside a straight one, when the straight one is blocked). Once its box is outside the light that spot is its
-## home and it idles; stuck Config.HERETIC_HOME_STUCK_TICKS (walled in) it gives up there (it attacks nobody in the light anyway).
+## home and it idles. Stuck behind a wall (LIT_SEEK_TICKS) it looks once for a way round (Movement.way_to); stuck
+## Config.HERETIC_HOME_STUCK_TICKS (walled in) it gives up there (it attacks nobody in the light anyway).
+## PROVISIONAL (no doc): how long it is stuck before it looks for a way round, and how many tiles it looks over (the widest light is about 450).
+const LIT_SEEK_TICKS: int = 20
+const LIT_SEEK_TILES: int = 1500
+
+
 func _walk_out_of_light(h: HereticSim) -> void:
 	h.has_target = false
 	h.target_id = 0
@@ -1388,10 +1411,25 @@ func _walk_out_of_light(h: HereticSim) -> void:
 		_set_state(h, HereticSim.State.RETURN)
 	if Combat.box_outside_light(data, safe, h.pos) or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
 		h.lit_out = false
+		h.way_out.clear()
+		h.way_sought = false
 		h.home = h.pos
 		_set_state(h, HereticSim.State.IDLE)
 		count("walked_out" if Combat.box_outside_light(data, safe, h.pos) else "lit_stuck")
 		return
+	if h.stuck >= LIT_SEEK_TICKS and not h.way_sought:
+		h.way_sought = true
+		h.way_out = Movement.way_to(data, h.pos, func(feet: Vector2) -> bool: return Combat.box_outside_light(data, safe, feet), LIT_SEEK_TILES)
+	var round_it: Vector2i = Movement.along(h.way_out, h.pos)
+	if round_it != Vector2i.ZERO:
+		var on: Vector2 = Movement.step(data, h.pos, round_it, Config.NET_TICK, heretic_speed(h))
+		if h.pos.distance_to(h.way_out[0]) - on.distance_to(h.way_out[0]) > HOLD_GAIN_PX:
+			h.pos = on
+			h.walking = true
+			h.facing = Movement.facing_for(round_it, h.facing)
+			h.stuck = 0
+			return
+		h.way_out.clear()
 	var out: Vector2 = h.pos - safe.center
 	var dz: float = Config.HERETIC_AXIS_DEAD_ZONE_PX
 	var dir: Vector2i = Vector2i(0 if absf(out.x) < dz else (1 if out.x > 0.0 else -1), 0 if absf(out.y) < dz else (1 if out.y > 0.0 else -1))
