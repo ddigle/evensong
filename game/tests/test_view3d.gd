@@ -187,6 +187,29 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 			break
 
 
+## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.
+func _check_ice(view: View3D) -> void:
+	var d: WorldData = view.world.data
+	var deep: Array[Vector2i] = []
+	for c: Vector2i in Village.layout_of(d).water:
+		var at: Vector2i = Village.origin_of(d) + c
+		if view.ground.height((Vector2(at) + Vector2(0.5, 0.5)) * Config.TILE) < -0.4:
+			deep.append(at)
+	check(deep.size() > 9 and view.ice != null, "the pond is deeper than its water's height on %d tiles" % deep.size())
+	for on: bool in [true, false]:
+		for c: Vector2i in deep:
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_ICE if on else WorldData.PLACEABLE_VILLAGE_WATER))
+		view.ice.follow()
+		var off: PackedStringArray = []
+		for c: Vector2i in deep:
+			var foot: float = view.ground.height((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+			if (foot == Ice3D.TOP) != on or view.ice.plates.has(c) != on or view.ground.bed((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE) > -0.4:
+				off.append("%s %.2f" % [c, foot])
+		check(off.is_empty(), "%s: %s" % ["frozen, it is walked on over the water" if on else "thawed, the plates are gone", ", ".join(off)])
+	check(Ice3D.TOP > View3D.POND_Y, "the ice lies over the water")
+
+
+
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.
 func _items_of(n: Node, out: Dictionary[int, int]) -> void:
 	if n is CanvasItem:
@@ -266,6 +289,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	check(not view.ghost.shown.visible, "nothing in hand: no ghost")
 	await _check_props(main, view)
+	_check_ice(view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
 	guest.texture = PlaceholderTexture2D.new()

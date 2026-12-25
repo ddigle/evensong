@@ -16,6 +16,8 @@ var data: WorldData
 var village: VillageView
 var purify: PurifyView
 var plates: Dictionary[Vector2i, Sprite2D] = {}
+## Goes up when a plate comes or goes (Ice3D).
+var revision: int = 0
 var stars: Node2D
 var sensed: Array[Vector2i] = []
 var sense_left: int = 0
@@ -74,11 +76,18 @@ func update_cell(c: Vector2i, was: int) -> void:
 			purify.creep([c] as Array[Vector2i])
 	add_child(s)
 	plates[c] = s
+	revision += 1
+
+
+## Whether tile `c` shows ice (burnt ground is a plate too).
+func is_ice(c: Vector2i) -> bool:
+	return plates.has(c) and data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_ICE
 
 
 func _take(c: Vector2i) -> void:
 	var s: Sprite2D = plates[c]
 	plates.erase(c)
+	revision += 1
 	remove_child(s)
 	s.free()
 

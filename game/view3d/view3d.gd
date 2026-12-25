@@ -20,6 +20,8 @@ const LAMP_UP_PX: float = 14.0
 const LAMP_GAIN: float = 2.6
 const ZONE_GAIN: float = 0.62
 const POND_RIM: float = 2.0
+## The water's height (units).
+const POND_Y: float = -0.13
 const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
@@ -91,6 +93,7 @@ var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
+var ice: Ice3D  # null where no water lies in the ground
 var _data: WorldData
 var cam: Camera3D
 var env: Environment
@@ -315,6 +318,7 @@ func _stop() -> void:
 	cave = null
 	relics = null
 	drips = null
+	ice = null
 	decor = null
 
 
@@ -507,9 +511,12 @@ func _build_floor(oak: bool, below: bool) -> void:
 		m.shader = load("res://view3d/water.gdshader") as Shader
 		pond.material_override = m
 		var p: Vector2 = Vector2(Village.origin_of(world.data) * Config.TILE) + wet.get_center() * Config.TILE
-		pond.position = Vector3(p.x * Ground3D.PX, -0.13, p.y / Ground3D.A * Ground3D.PX)
+		pond.position = Vector3(p.x * Ground3D.PX, POND_Y, p.y / Ground3D.A * Ground3D.PX)
 		pond.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(pond)
+		ice = Ice3D.new()
+		add_child(ice)
+		ice.setup(ground, world.dust_view)
 	_over = MeshInstance3D.new()
 	var sheet: PlaneMesh = PlaneMesh.new()
 	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / Ground3D.A) * Ground3D.PX
@@ -721,6 +728,8 @@ func _follow(delta: float) -> void:
 		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
+	if ice != null:
+		ice.follow()
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data))

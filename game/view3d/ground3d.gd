@@ -16,6 +16,8 @@ var _w: int = 0
 var _h: int = 0
 var _step: float = 4.0
 var top: float = 0.0
+## What lies over the water for a while and is walked on (Ice3D): its height by map tile.
+var frozen: Dictionary[Vector2i, float] = {}
 
 
 ## The heights of the village whose corner lies on world px `at` (without this call the ground is flat).
@@ -30,8 +32,16 @@ func set_heights(hm: PackedFloat32Array, w: int, h: int, step: float, village: V
 		top = maxf(top, v * PX)
 
 
-## Height (units) of the ground at world px `p`.
+## Height (units) at world px `p`: of the ground, or of the ice over it.
 func height(p: Vector2) -> float:
+	if frozen.is_empty():
+		return bed(p)
+	var over: float = frozen.get(Vector2i((p / Config.TILE).floor()), -INF)
+	return maxf(bed(p), over)
+
+
+## Height (units) of the ground itself at world px `p`.
+func bed(p: Vector2) -> float:
 	if _w == 0:
 		return 0.0
 	var q: Vector2 = p - origin
@@ -94,7 +104,7 @@ func floor_mesh(r: Rect2i, d: int, hole: Rect2i) -> ArrayMesh:
 	var hs: PackedFloat32Array = PackedFloat32Array()  # one more all round, for the slopes
 	for j: int in range(-1, h + 2):
 		for i: int in range(-1, w + 2):
-			hs.append(height(Vector2(r.position + Vector2i(i, j) * d)))
+			hs.append(bed(Vector2(r.position + Vector2i(i, j) * d)))
 	var run: float = 2.0 * d * PX
 	for j: int in h + 1:
 		for i: int in w + 1:
