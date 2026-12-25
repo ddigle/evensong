@@ -214,7 +214,7 @@ func step(bodies: Callable, players: Callable = Callable(), guests: Callable = C
 ## Whether a player at feet `f` gets away from there now but not with the tiles `shut` closed.
 func _shut_in(f: Vector2, shut: Dictionary[Vector2i, bool]) -> bool:
 	var at: Vector2i = Aim.feet_cell(f)
-	return not Building.reaches(data, at, shut) and Building.reaches(data, at, {} as Dictionary[Vector2i, bool])
+	return not Building.walks_out(data, at, shut) and Building.walks_out(data, at, {} as Dictionary[Vector2i, bool])
 
 
 ## Whether a body at feet `f` stands on ground that goes back (an altar's spawn slot may not: AltarMove).

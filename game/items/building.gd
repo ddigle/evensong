@@ -539,16 +539,16 @@ static func seals(data: WorldData, cells: Array[Vector2i], spots: Array[Vector2]
 		else:
 			var seen: Dictionary[Vector2i, bool] = {}
 			if i == 0:
-				after = reaches(data, start2, extra, seen, r + spread)
+				after = walks_out(data, start2, extra, seen, r + spread)
 				if after:
 					shared = seen
 			else:
-				after = reaches(data, start2, extra, seen, r, shared if _cheb(start2, walk[0]) <= SEAL_SHARE_TILES else none)
+				after = walks_out(data, start2, extra, seen, r, shared if _cheb(start2, walk[0]) <= SEAL_SHARE_TILES else none)
 			if not after and not extra.has(start2):
 				shut = seen  # the whole region: no tile r (+ spread) away, no shared tile
 				shut_box = _box_of(seen)
 				after = _far_in(shut_box, start2, r)
-		if not after and reaches(data, start2, none):
+		if not after and walks_out(data, start2, none):
 			return true
 	return false
 
@@ -636,13 +636,19 @@ static func _detour_ring(data: WorldData, cells: Array[Vector2i], open_tiles: Ar
 ## breadth-first walk stepped on every tile within the reach first). `seen` gets the tiles walked (all of the region when
 ## the answer is false). For seals(): `radius` instead of the reach (-1 = the reach), and true as soon as the walk steps
 ## onto a tile of `meet` (tiles known to lead that far). `doors_shut`: for whom a closed door is a wall (heretics, animals: Config.DOOR_ANYONE).
-## Beside finely divided tiles (WorldData.fine, a new village's slanted walls), which count as blocked whole, a walk that gets nowhere is tried
-## again by the feet's own rule (Movement.passes): between two houses it called people shut in who walked out at their ease.
+## Whole tiles only: the animals, the heretics and the merchant are put where this says so. For people see walks_out.
 static func reaches(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool],
 		seen: Dictionary[Vector2i, bool] = {}, radius: int = -1, meet: Dictionary[Vector2i, bool] = {},
 		doors_shut: bool = false) -> bool:
-	return _walk_out(data, start, extra, seen, radius, meet, doors_shut, false) \
-		or not data.fine.is_empty() and _walk_out(data, start, extra, seen, radius, meet, doors_shut, true)
+	return _walk_out(data, start, extra, seen, radius, meet, doors_shut, false)
+
+
+## reaches() for a person's feet. Beside finely divided tiles (WorldData.fine, a new village's slanted walls), which count as blocked whole, a walk that gets nowhere is tried
+## again by the feet's own rule (Movement.passes): between two houses it called people shut in who walked out at their ease.
+static func walks_out(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool], seen: Dictionary[Vector2i, bool] = {}, radius: int = -1,
+		meet: Dictionary[Vector2i, bool] = {}) -> bool:
+	return _walk_out(data, start, extra, seen, radius, meet, false, false) \
+		or not data.fine.is_empty() and _walk_out(data, start, extra, seen, radius, meet, false, true)
 
 
 static func _walk_out(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool], seen: Dictionary[Vector2i, bool], radius: int,

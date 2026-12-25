@@ -551,7 +551,7 @@ static func tile_refusal(data: WorldData, t: Vector2i, multi: bool) -> String:
 	# M7b: an open door is still a wall (and its face tile its doorway): nothing goes on them.
 	if Walls.blocks(data, t) or Walls.is_wall(data, t) or Walls.is_face(data, t) or p != WorldData.PLACEABLE_NONE \
 			or data.get_value(WorldData.Layer.VEGETATION, t) != 0 or (multi and not data.drops_at(t).is_empty()) \
-			or data.blockers.has(t) or BossFight.pillar_ground(data, t):  # M12c-fix (review): nor on a standing pillar's tile
+			or data.blockers.has(t):  # M12c-fix (review): nor on a standing pillar's tile
 		return WHY_NOT_OPEN
 	return ""
 
@@ -638,6 +638,10 @@ static func place_refusal(data: WorldData, feet: Vector2, value: int, c: Vector2
 				# A chest told to go outside the village would only be refused there: its place is the grass in between.
 				return Storage.WHY_PAVED if tile_why == WHY_VILLAGE and value == WorldData.PLACEABLE_CHEST else tile_why
 	if WorldData.placeable_blocks(value):
+		for y2: int in range(rect.position.y, rect.end.y):
+			for x2: int in range(rect.position.x, rect.end.x):
+				if BossFight.pillar_ground(data, Vector2i(x2, y2)):
+					return WHY_NOT_OPEN  # a pillar's rubble takes a torch, nothing that stands in the way: the pillar comes back
 		var px: Rect2 = Rect2(Vector2(rect.position * Config.TILE), Vector2(rect.size * Config.TILE))
 		var all: Array[Vector2] = bodies.duplicate()
 		all.append_array(BossFight.feet_on(data))  # audit 2: nor on a living boss (its feet, its home)

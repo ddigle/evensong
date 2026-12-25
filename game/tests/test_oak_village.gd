@@ -10,6 +10,7 @@ const FRONT_HASHES: Dictionary[int, String] = {1: "536f374cdfdd6e64d4d672711ca2c
 	4242: "bb3f55f172483e2fe4f90d1760aab61e"}
 const TIER_PLOTS: Array[Array] = [[], [&"inn", &"smithy", &"lamps1"], [&"inn", &"smithy", &"lamps1", &"mill", &"house_w", &"house_e", &"lamps2"]]
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
+const FineWalk := preload("res://tests/test_fine_walk.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NONE: Array[Vector2] = []
@@ -256,7 +257,8 @@ func _check_waits() -> void:
 			NewWorldsTest.put(up, Village.raise_edits(up, 1))
 			held += 0 if Village.raised(up, inn.id) else 1
 			for f: Vector2 in AltarMove.slot_feet(rect, up):
-				check(Movement.can_stand(up, f) and Building.reaches(up, Aim.feet_cell(f), {} as Dictionary[Vector2i, bool]),
+				check(Movement.can_stand(up, f) and (Building.reaches(up, Aim.feet_cell(f), {} as Dictionary[Vector2i, bool])
+					or FineWalk._gets_away(up, f, Config.BUILD_SEAL_REACH_TILES * Config.TILE)),
 					"the altar at %s: its slot at %s is open and not walled in" % [rect.position, f])
 			NewWorldsTest.put(m, AltarMove.pickup_edits(m))
 			m.refresh_altar_rect()

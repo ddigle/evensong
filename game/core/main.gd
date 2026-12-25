@@ -3201,7 +3201,7 @@ func _show_station_ghost(d: WorldData, station: int, cell: Vector2i) -> void:
 			var stood_on: bool = false
 			for b: Vector2 in bodies:
 				stood_on = stood_on or Rect2(Vector2(t * Config.TILE), Vector2.ONE * Config.TILE).intersects(Movement.feet_box(b))
-			if stood_on or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
+			if stood_on or BossFight.pillar_ground(d, t) or not WorldItems.tile_refusal(d, t, rect.size != Vector2i.ONE).is_empty():
 				bad.append(t)
 	build_ghost.show_station(station, rect, why.is_empty(), bad)
 

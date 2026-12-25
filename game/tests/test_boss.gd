@@ -1427,8 +1427,7 @@ func _check_rewake_feel() -> void:
 	feel.free()
 
 
-## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
-## (F there works the door), never on a bag (drawn under it, handed over last); open ground keeps the feet tile (_check_death).
+## What goes on and over a boss pillar's tile.
 func _check_pillar_ground() -> void:
 	var tile: Vector2i = Vector2i(21, 20)
 	var d: WorldData = open_dungeon()
@@ -1438,12 +1437,15 @@ func _check_pillar_ground() -> void:
 	check_eq(Building.refusal(d, by, &"stone_wall", tile + Vector2i.UP, 3), Building.WHY_HIDES, "a wall over a pillar: its front would hide it from the miner")
 	a.boss.set_pillar_hits(0, 99)
 	check(a.boss.pillars[0].fallen and not d.blockers.has(tile), "the pillar down")
-	check(not Building.refusal(d, by, &"lantern", tile, 3).is_empty() and not WorldItems.tile_refusal(d, tile, false).is_empty(),
-		"on its rubble nothing is put: it stands again when the fight starts over")
+	check_eq(Building.refusal(d, by, &"stone_wall", tile, 3), WorldItems.WHY_NOT_OPEN, "no wall on its rubble: the pillar stands again when the fight starts over")
+	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile), WorldItems.WHY_NOT_OPEN, "nor a workbench")
+	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_TORCH, tile), "", "a torch, which stands in nobody's way, goes down (test_pillars)")
 	a.boss.hit(a.boss.sim.hp_max, 1, true)
-	check(not a.boss.sim.alive() and WorldItems.tile_refusal(d, tile, false).is_empty(), "the leader dead: open ground")
+	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
 
 
+## Audit 2: a full player's relic lies by the death bag's rule (WorldItems.bag_cell), as kill drops do: never on an open door or its doorway
+## (F there works the door), never on a bag (drawn under it, handed over last); open ground keeps the feet tile (_check_death).
 func _check_relic_spot() -> void:
 	var spot: Vector2i = Vector2i(21, 20)
 	for what: String in ["door", "doorway", "bag"]:
