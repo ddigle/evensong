@@ -205,6 +205,14 @@ const WHY_DOWN: String = "down"
 const WHY_SLOT_CHANGED: String = "the slot changed"
 
 
+## A joiner whose hello waits (_wait_for_ghost).
+class Held:
+	extends RefCounted
+	var hello: PackedByteArray
+	var ghost: int = 0  # the member's peer it may take the place of
+	var since_ms: int = 0
+
+
 ## A joiner whose world is still being sent, or (M3b, `entry`) a member being sent the map it went to.
 class Stream:
 	extends RefCounted
@@ -248,7 +256,7 @@ var connected_ms: Dictionary[int, int] = {}
 var refused_ms: Dictionary[int, int] = {}
 ## Audit 12-11 #49: when each member that sent LEAVE did (ms; _drop_silent_peers cuts one still connected past Config.NET_LEAVE_GRACE_SEC).
 var leaving_ms: Dictionary[int, int] = {}
-var heard_ms: Dictionary[int, int] = {}  # by peer: when it came in, or its last input did (one who stands still sends none)
+var held: Dictionary[int, Held] = {}  # by peer: a joiner that waits (_wait_for_ghost)
 ## Gatherables picked and drops picked up (whole or in part) in this session, for the results.
 var pickups: int = 0
 var _last_take_usec: int = 0
@@ -416,7 +424,7 @@ func on_peer_disconnected(peer_id: int) -> void:
 	connected_ms.erase(peer_id)
 	refused_ms.erase(peer_id)
 	leaving_ms.erase(peer_id)
-	heard_ms.erase(peer_id)
+	_let_go_of(peer_id)
 	streams.erase(peer_id)
 	pending_sheets.erase(peer_id)  # M13b: a character that came without its hello
 	pending_styles.erase(peer_id)
@@ -481,10 +489,11 @@ func on_sign(peer_id: int, payload: PackedByteArray) -> void:
 
 ## A joiner introduces itself. M13b: the character it sent just before (the sheet) is read here, after the version and the class rule:
 ## one that does not read refuses the join ("character", with the reason); without one it is a new character (the start kit, M12's way).
-func on_hello(peer_id: int, payload: PackedByteArray) -> void:
+## `may_wait`: it may first wait for its own ghost to go.
+func on_hello(peer_id: int, payload: PackedByteArray, may_wait: bool = true) -> void:
 	if not s.active or s.over:
 		return
-	if roster.has(peer_id) or refused_ms.has(peer_id):
+	if roster.has(peer_id) or refused_ms.has(peer_id) or held.has(peer_id):
 		s.bad_messages += 1
 		return
 	connected_ms.erase(peer_id)
@@ -498,9 +507,12 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	elif hello.version != NetProtocol.VERSION:
 		reason = NetProtocol.Refusal.VERSION
 	else:
-		var again: String = pending_names.get(peer_id, "")
-		_drop_ghost(peer_id, again, class_id)
 		reason = roster.refusal_for(class_id)
+		var again: String = pending_names.get(peer_id, "")
+		var ghost: int = _ghost_of(peer_id, again, class_id) if may_wait and reason != NetProtocol.Refusal.NONE else 0
+		if ghost != 0:
+			_wait_for_ghost(peer_id, ghost, payload)
+			return
 	if reason == NetProtocol.Refusal.NONE and pending_sheets.has(peer_id):
 		sheet = NetProtocol.decode_sheet(pending_sheets[peer_id])
 		if not sheet.ok:
@@ -520,7 +532,6 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	var slot: int = roster.admit(peer_id, class_id)
 	var m: NetMember = s.add_member(slot, peer_id, class_id, spawn_feet(slot), Config.SPAWN_FACING, Config.MAP_SURFACE, look)
 	m.gate = InputGate.new()
-	heard_ms[peer_id] = Time.get_ticks_msec()
 	_equip(m)
 	if sheet != null:
 		sheet.to_sheet().to_inventory(m.player.inventory)  # M13b: what it brought, in place of the start kit
@@ -547,21 +558,48 @@ func on_hello(peer_id: int, payload: PackedByteArray) -> void:
 	s.room_changed.emit(true, name, class_id)  # playtest together-7
 
 
-## Loop 12-26: a guest whose game died comes back while its old connection still stands in the room (ENet gives one up after 15 to 18 s): it was
-## refused as its own ghost, and told to come with another character. The member with this name and class that nothing has been heard of goes first, if it came from the same address (one
-## who only stands still is silent too).
-func _drop_ghost(from: int, name: String, class_id: String) -> void:
+## Loop 12-26: a guest whose game died comes back while its old connection still stands in the room (ENet gives one up only after several
+## seconds): it was refused as its own ghost, and told to come with another character. The member of this name and class from the same address, or 0.
+## It may as well be alive (a game started twice; one who stands still sends nothing), so nobody is sent away for it: _wait_for_ghost.
+func _ghost_of(from: int, name: String, class_id: String) -> int:
 	if name.is_empty():
-		return
+		return 0
 	for peer: int in roster.peers():
 		var slot: int = roster.slot_of(peer)
-		if peer != 1 and heard_ms.has(peer) and s.transport.address_of(peer) == s.transport.address_of(from) and Time.get_ticks_msec() - heard_ms[peer] > int(Config.NET_GHOST_SEC * 1000.0) and s.members.has(slot) \
-				and s.members[slot].class_id == class_id and s.names.get(slot, "") == name:
-			s.log_event("dropped", "peer=%d reason=came_back" % peer)
-			on_peer_disconnected(peer)
-			if s.multiplayer.multiplayer_peer != null:
-				s.multiplayer.multiplayer_peer.disconnect_peer(peer)
-			return
+		if peer != 1 and s.members.has(slot) and s.members[slot].class_id == class_id and s.names.get(slot, "") == name \
+				and s.transport.address_of(peer) == s.transport.address_of(from):
+			return peer
+	return 0
+
+
+## The newcomer's hello waits while the transport finds out whether the old connection still answers: gone, and the newcomer comes in; not
+## within Config.NET_GHOST_SEC, and it is refused as ever.
+func _wait_for_ghost(peer_id: int, ghost: int, payload: PackedByteArray) -> void:
+	s.transport.probe(ghost, true)
+	held[peer_id] = Held.new()
+	held[peer_id].hello = payload
+	held[peer_id].ghost = ghost
+	held[peer_id].since_ms = Time.get_ticks_msec()
+
+
+func _admit_held(now: int) -> void:
+	for id: int in held.keys():
+		var h: Held = held[id]
+		var gone: bool = not roster.has(h.ghost)
+		if gone or now - h.since_ms > int(Config.NET_GHOST_SEC * 1000.0):
+			s.log_event("held", "peer=%d behind=%d %s" % [id, h.ghost, "came_back" if gone else "still_there"])
+			_let_go_of(id)
+			on_hello(id, h.hello, false)
+
+
+## Peer `id` waits no more.
+func _let_go_of(id: int) -> void:
+	if not held.has(id):
+		return
+	var ghost: int = held[id].ghost
+	held.erase(id)
+	if not held.values().any(func(h: Held) -> bool: return h.ghost == ghost):
+		s.transport.probe(ghost, false)
 
 
 ## The stacks in `inv`'s slots (the log's measure of what a joiner brought).
@@ -1551,7 +1589,6 @@ func on_input(peer_id: int, payload: PackedByteArray) -> void:
 	if slot < 0 or not s.members.has(slot) or s.members[slot].gate == null:
 		s.unknown_senders += 1
 		return
-	heard_ms[peer_id] = Time.get_ticks_msec()
 	s.members[slot].gate.receive(NetProtocol.decode_inputs(payload))
 
 
@@ -1730,6 +1767,7 @@ func _send_states() -> void:
 
 
 func _drop_silent_peers(now: int) -> void:
+	_admit_held(now)
 	var peer: MultiplayerPeer = s.multiplayer.multiplayer_peer
 	for id: int in connected_ms.keys():
 		if now - connected_ms[id] > int(Config.NET_HELLO_TIMEOUT_SEC * 1000.0):

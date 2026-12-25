@@ -4,6 +4,9 @@ extends NetTransport
 ## (LAN, Tailscale 100.x). Byte counts come from ENetConnection statistics. Every connection gets
 ## Config.NET_ENET_THROTTLE (ENet's packet throttle never lowers, so it never drops state batches).
 
+## ENet's own: tries, the least and the most time (ms) without an answer.
+const ENET_TIMEOUT: Vector3i = Vector3i(32, 5000, 30000)
+
 var _peer: ENetMultiplayerPeer
 
 
@@ -60,6 +63,14 @@ func can_send_to(peer_id: int) -> bool:
 func address_of(peer_id: int) -> String:
 	var p: ENetPacketPeer = _peer.get_peer(peer_id) if _peer != null and super.can_send_to(peer_id) else null
 	return p.get_remote_address() if p != null else ""
+
+
+## ENet itself pings every peer and has its answer, whatever the game sends.
+func probe(peer_id: int, on: bool) -> void:
+	var p: ENetPacketPeer = _peer.get_peer(peer_id) if _peer != null and super.can_send_to(peer_id) else null
+	if p != null:
+		var t: Vector3i = Config.NET_GHOST_TIMEOUT if on else ENET_TIMEOUT
+		p.set_timeout(t.x, t.y, t.z)
 
 
 func pop_stats() -> Stats:

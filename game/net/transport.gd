@@ -83,6 +83,11 @@ func address_of(_peer_id: int) -> String:
 	return ""
 
 
+## `on`: a connection that does not answer within a few seconds is given up now, not after the usual time (one that is alive stays). false: as usual.
+func probe(_peer_id: int, _on: bool) -> void:
+	pass
+
+
 func pop_stats() -> Stats:
 	return Stats.new()
 
