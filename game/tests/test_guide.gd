@@ -533,7 +533,16 @@ func _check_friend_down(main: Main) -> void:
 	check_eq(shown(main), PackedStringArray([NamesKo.friend_down("archer")]), "far off and down: said")
 	PM.step_main(main, 3)
 	check_eq(shown(main).size(), 1, "once")
+	check_eq(main.hud.friend_marks.friends, [a] as Array[Player], "and marked at the picture's edge (FriendMarks) while down")
+	var view: Vector2 = Vector2(480, 270)
+	for at: Vector2 in [Vector2(5000, 135), Vector2(-900, -4000), Vector2(240, 280), Vector2(-3, 100)] as Array[Vector2]:
+		var mark: Vector2 = FriendMarks.edge(at, view)
+		check(not FriendMarks.seen(at, view) and Rect2(FriendMarks.INSET, view - 2.0 * FriendMarks.INSET).grow(0.01).has_point(mark)
+			and (mark - view / 2.0).normalized().dot((at - view / 2.0).normalized()) > 0.999, "a friend at %s of the picture: the mark at %s" % [at, mark])
+	check(FriendMarks.seen(Vector2(240, 135), view), "in the picture: no mark")
 	PM.clear_allies(main)
+	PM.step_main(main, 1)
+	check(main.hud.friend_marks.friends.is_empty(), "gone: no mark")
 	clear_notes(main)
 
 

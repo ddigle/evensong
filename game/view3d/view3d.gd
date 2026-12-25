@@ -890,6 +890,17 @@ func ground_under(screen: Vector2) -> Vector2:
 	return ground.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
 
 
+## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side
+## it lies on, far out.
+func on_screen(p: Vector2) -> Vector2:
+	var middle: Vector2 = get_viewport().get_visible_rect().size / 2.0
+	if cam != null and cam.is_inside_tree() and ground != null:
+		var at: Vector3 = ground.at(p, 8.0)
+		if (cam.global_transform.affine_inverse() * at).z < -1.0:
+			return cam.unproject_position(at)
+	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
+
+
 ## What of the world the picture shows (px), about: as wide as at its middle.
 func seen_px() -> Rect2:
 	var s: Vector2 = get_viewport().get_visible_rect().size
