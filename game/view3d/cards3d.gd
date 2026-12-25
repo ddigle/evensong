@@ -41,7 +41,7 @@ const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## How far over the feet they are (px; a heretic's and a beast's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
-const HEAD: float = 30.0
+const HEAD: float = 32.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
 ## Each with how far over the feet it is (px).
 const OVERLAYS: Dictionary[String, float] = {"Burst_": 0.0, "Splash_": 0.0, "Flare_": 0.0, "DownBar_": -CombatView.DOWN_BAR_Y,

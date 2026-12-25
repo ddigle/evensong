@@ -1,6 +1,7 @@
 # 새 화풍 몸(걷기·서기·동작 11종)과 상징 장비. 몸은 조각 인형이다: 조각 rig_parts.py, 자세 poses.py, 그리기 rig.py. 출력은 ../ 의 PNG.
 # 실행: uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py <명령>
 #   build [동작...]  body_f01_<동작>.png 13장과 body_f01_magic_light.png(성직자 손의 빛). 색 그룹(머리·옷)은 여기서 지켜지므로 swap_groups.py가 필요 없다
+#   costumes [클래스...]  다섯 클래스의 옷 입은 몸 body_f02_<클래스>_<동작>.png (costumes.py의 조각을 같은 자세로)
 #   sigs             상징 장비 sig_<직업>_f01.png 5장 (손으로 찍은 점)
 #   copy             game/art/fable로 (그 뒤 --import, tools/build_rig_anchors.gd, measure.py)
 #   gif              body_f01_actions_x2.gif 미리보기
@@ -16,8 +17,10 @@ from PIL import Image
 
 SRC = Path(__file__).resolve().parent
 sys.path.insert(0, str(SRC))
+import costumes as C  # noqa: E402
 import poses  # noqa: E402
 import rig  # noqa: E402
+import rig_parts as P  # noqa: E402
 from rig import LAYOUT  # noqa: E402
 
 RAW = SRC / "actions" / "raw"
@@ -38,6 +41,59 @@ def build(anims):
         s = rig.light_sheet("magic", poses.ANIMS["magic"], poses.LIGHT)
         s.save(OUT / "body_f01_magic_light.png")
         print("wrote body_f01_magic_light.png", s.size)
+
+
+# ---- the five classes' costumes: the same poses with costumes.py's pieces in the puppet's place
+BARE = (dict(rig.RGB), P.HEAD, P.SHUT, P.TORSO, P.REST_ARM)
+FEET_ROW = 31
+
+
+def dress(who):
+    """The puppet wears `who`'s clothes; None: bare again."""
+    colours, *pieces = BARE
+    rig.RGB.clear()
+    rig.RGB.update(colours)
+    P.HEAD, P.SHUT, P.TORSO, P.REST_ARM = pieces
+    if who:
+        rig.RGB.update({k: tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for k, v in C.PAL[who].items()})
+        P.HEAD, P.TORSO, P.REST_ARM = C.HEAD[who], C.TORSO[who], C.ARM[who]
+        P.SHUT = {f: C.shut(f, g) for f, g in C.HEAD[who].items() if f != "north"}
+
+
+def hung(who, face, pose, sway=0):
+    """`pose` with the cape or the hood's tail: behind the body facing south and east, over it facing north."""
+    piece = C.CLOTH.get(who, {}).get(face)
+    if not piece:
+        return pose
+    x, y, rows = piece
+    tx, ty = pose.get("t", (0, 0))
+    la = {(x + k + tx + (sway if j >= len(rows) // 2 else 0), y + j + ty): q for j, r in enumerate(rows) for k, q in enumerate(r)
+          if q != "."}
+    key = "over" if face == "north" else "under"
+    return pose | {key: [*pose.get(key, []), on_ground(la)]}
+
+
+def on_ground(c):
+    """What a lying hat or a kneeling robe would put under the ground is cut off at the feet row, with an outline there."""
+    out = {p: q for p, q in c.items() if p[1] <= FEET_ROW}
+    out.update({(x, FEET_ROW): "A" for x, y in c if y == FEET_ROW + 1 and (x, FEET_ROW) in out})
+    return out
+
+
+def costumes(names):
+    for who in names:
+        dress(who)
+        for a in LAYOUT:
+            art = {}
+            for face, frames in poses.ANIMS[a].items():
+                art[face] = [{"px": on_ground(rig.lying(face, p["at"], **hung(who, face, p["lie"])))} if "px" in p else
+                             {"px": on_ground(rig.compose(face, hung(who, face, p))[0])} if p.get("legs") == "knees" else
+                             hung(who, face, p, C.SWAY[face][i] if a == "walk" else 0) for i, p in enumerate(frames)]
+            rig.sheet(a, art, {face: hung(who, face, {}) for face in FACES}).save(OUT / f"body_f02_{who}_{a}.png")
+        if who == "cleric":  # the light in the hands is drawn over this body too: it may not touch the wider hood and robe either
+            rig.light_sheet("magic", poses.ANIMS["magic"], poses.LIGHT)
+        print("wrote", f"body_f02_{who}_*.png", len(LAYOUT))
+    dress(None)
 
 
 def gifs(scale=2, ms=110):
@@ -241,7 +297,7 @@ def sigs():
 
 
 # What the game loads (game/art/fable): tests/test_actors.gd checks these are byte copies of the files here.
-GAME_FILES = [f"body_f01_{a}.png" for a in LAYOUT] + ["body_f01_magic_light.png", "sig_paladin_shield_f01.png", "sig_miner_pickaxe_f01.png",
+GAME_FILES = [f"body_f01_{a}.png" for a in LAYOUT] + [f"body_f02_{w}_{a}.png" for w in C.PAL for a in LAYOUT] + ["body_f01_magic_light.png", "sig_paladin_shield_f01.png", "sig_miner_pickaxe_f01.png",
     "sig_archer_bow_f01.png", "sig_cleric_lamp_f01.png", "sig_herbalist_pouch_f01.png"]
 
 
@@ -291,6 +347,8 @@ if __name__ == "__main__":
         build([a for a in sys.argv[2:] if not a.startswith("--")] or list(LAYOUT))
     elif cmd == "fetch":
         fetch(sys.argv[2:])
+    elif cmd == "costumes":
+        costumes(sys.argv[2:] or list(C.PAL))
     elif cmd == "sigs":
         sigs()
     elif cmd == "copy":

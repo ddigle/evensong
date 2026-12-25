@@ -24,10 +24,10 @@ const SHRINE_BAR_WIDTH: int = 30
 const ASH_BAR_Y: int = -32
 const ASH_BAR_WIDTH: int = 16
 ## Playtest together-1: a hurt friend's HP over its head (another player standing below full; this machine's own player has the HUD's).
-## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the body's head (its outline right under the effect marks'
-## row; the cleric's halo top shows under it).
+## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the tallest hat (the paladin's
+## crest: 24 px over the feet, 25 in a step), its outline right under the effect marks' row.
 const FRIEND_BAR_SIZE: Vector2i = Vector2i(14, 2)
-const FRIEND_BAR_Y: int = -23
+const FRIEND_BAR_Y: int = -28
 
 var arena: Arena
 var entities: Node2D

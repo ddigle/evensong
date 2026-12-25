@@ -1,6 +1,6 @@
 class_name Character
 extends Node2D
-## Layered chibi character (● brief §5.6): the shared base body (walk 6 / idle 4 frames) plus one
+## Layered chibi character (● brief §5.6): the body in its class's clothes (R108; walk 6 / idle 4 frames) plus one
 ## class signature layer (● R21), 4 directions with west = east mirrored (● R19), per-direction draw
 ## order and per-frame anchors (● R27). Tables: actors/rig_data.gd, actors/rig_anchors.gd.
 ##
@@ -115,6 +115,7 @@ func set_class_id(value: String) -> void:
 		return
 	class_id = value
 	signature = sig
+	body.material = BodyColors.material(hair_color, outfit_color, class_id)
 	_refresh()
 
 
@@ -122,7 +123,7 @@ func set_class_id(value: String) -> void:
 func set_colors(hair: int, outfit: int) -> void:
 	hair_color = BodyColors.hair_index(hair)
 	outfit_color = BodyColors.outfit_index(outfit)
-	body.material = BodyColors.material(hair_color, outfit_color)
+	body.material = BodyColors.material(hair_color, outfit_color, class_id)
 
 
 func set_direction(value: RigData.Dir) -> void:
@@ -192,7 +193,7 @@ func _refresh() -> void:
 		return
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
-	var sheet: Texture2D = RigData.sheet(anim)
+	var sheet: Texture2D = RigData.sheet(anim, class_id)
 	if body.texture != sheet:
 		body.texture = sheet
 	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))

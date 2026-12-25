@@ -252,9 +252,9 @@ ANIMS["magic"] = {
 
 # the light in the cleric's hand, frame by frame: (x, y, radius, diagonal rays). Outside the head and the torso (rig.light_sheet checks).
 LIGHT = {
-    "south": [[], [(7, 20, 1.2)], [(6, 17, 2.1)], [(15, 36, 3.1)], [(15, 36, 2.1, 1)], [(11, 32, 1.2)]],
+    "south": [[], [(7, 20, 1.2)], [(5, 17, 2.1)], [(15, 36, 3.1)], [(15, 36, 2.1, 1)], [(11, 32, 1.2)]],
     "east": [[], [(25, 22, 1.2)], [(25, 20, 2.1)], [(31, 21, 3.1)], [(31, 22, 2.1, 1)], [(25, 25, 1.2)]],
-    "north": [[], [(25, 20, 1.2)], [(26, 18, 2.1)], [(18, 6, 3.1)], [(18, 7, 2.1, 1)], [(25, 21, 1.2)]],
+    "north": [[], [(25, 20, 1.2)], [(27, 18, 2.1)], [(18, 5, 3.1)], [(18, 7, 2.1, 1)], [(25, 21, 1.2)]],
 }
 
 # ---- throw: an empty hand (what flies is drawn by the game), cocked behind the head, let go on frame 3
