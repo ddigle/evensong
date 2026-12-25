@@ -46,7 +46,7 @@ void fragment() {
 	c *= 1.0 - 0.1 * step(0.86, hash(px + 13.0));
 	c = mix(c, vec3(0.6, 0.72, 0.74), max(step(two - one, 0.055), step(rim, 0.5)));
 	ALBEDO = c * under_clouds(flat_px(at));
-	EMISSION = c * zone_light(flat_px(at));
+	EMISSION = c * zone_dots(px + 0.5, px);
 	ROUGHNESS = 0.3;
 	SPECULAR = 0.6;
 }

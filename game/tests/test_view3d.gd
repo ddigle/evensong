@@ -244,6 +244,12 @@ func _check_sails(view: View3D) -> void:
 				var n: MeshInstance3D = view.solids.shown[e]
 				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
 	check(view.solids.rising.is_empty(), "and stands")
+	var early: PackedStringArray = []
+	view._light(0.0)
+	for l: Node in view.world.lighting.torches.get_children():
+		if l is PointLight2D and not (l as PointLight2D).visible and view._lamps.has(l.get_instance_id()):
+			early.append(l.name)
+	check(early.is_empty(), "no lamp of a house that does not stand yet is lit (%s)" % ", ".join(early))
 	for i: int in 2:
 		parts[i].sprite.visible = hidden[i]
 		view.solids._look(parts[i])
@@ -352,12 +358,22 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	var had: int = view.world.entities.get_child_count()
+	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
+	view.world.add_child(flash)
+	flash.stand(view.world.entities)
+	await await_frames(2)
+	check(view.cards._of.has(flash.flare) and view.cards._of[flash.flare].loft.is_valid(), "the altar's flare stands over the picture, not on the ground")
+	flash.free()
+	await await_frames(2)
+	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
 		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
 			var home: Vector3 = view.solids.shown[e].position
 			e.sprite.self_modulate.a = 0.3
 			view.solids._look(e)
+			view.solids._lift()
 			var low: float = view.solids.shown[e].position.y
 			e.sprite.self_modulate.a = 1.0
 			view.solids.follow(0.0)

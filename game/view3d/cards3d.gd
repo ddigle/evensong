@@ -41,7 +41,7 @@ const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
-const OVERLAYS: Array[String] = ["Burst_", "Splash_", "DownBar_", "ShrineBar", "AshShrineBar_"]
+const OVERLAYS: Array[String] = ["Burst_", "Splash_", "Flare_", "DownBar_", "ShrineBar", "AshShrineBar_"]
 
 
 class Card:

@@ -43,7 +43,7 @@ func _init(at: Vector2, p_radius: float, with_flare: bool) -> void:
 	material = Altar.unshaded_material()
 	if with_flare:
 		flare = Sprite2D.new()
-		flare.name = &"Flare"
+		flare.name = &"Flare_altar"  # Cards3D.OVERLAYS
 		flare.texture = FLARE
 		flare.hframes = FLARE.get_width() / FLARE_CELL.x
 		flare.material = Altar.unshaded_material()
@@ -56,7 +56,19 @@ func _physics_process(_delta: float) -> void:
 		advance(1)
 
 
+## Hangs the flare among the figures (`on`): it stands over the altar, and the ring alone lies on the ground (View3D paints the ground flat).
+func stand(on: Node2D) -> void:
+	if flare == null:
+		return
+	remove_child(flare)
+	flare.position = position
+	on.add_child(flare, true)
+
+
 func _exit_tree() -> void:
+	if is_instance_valid(flare) and flare.get_parent() != self:
+		flare.queue_free()
+		flare = null
 	_start()
 	if light != null and is_instance_valid(light):
 		light.show_reach(radius)

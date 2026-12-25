@@ -8,9 +8,18 @@ vec2 flat_px(vec3 at) {
 	return vec2(at.x * 16.0, at.z * 16.0 * 0.62);
 }
 
+const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
+
 vec3 zone_light(vec2 px) {
 	float d = distance(px, zone.xy);
 	return vec3(1.0, 0.86, 0.62) * zone.w * step(d, zone.z) * mix(1.0, 0.72, d / max(zone.z, 1.0));
+}
+
+// zone_light() at world px `px`, thinning out dot by dot over the last px of the disc (Config.SAFE_EDGE_BAND_PX); `cell`: the px of the picture it falls on.
+vec3 zone_dots(vec2 px, vec2 cell) {
+	ivec2 b = ivec2(cell) % 4;
+	float band = clamp((zone.z - distance(px, zone.xy)) / 16.0, 0.0, 1.0);
+	return zone_light(px) * step((bayer[abs(b.y) * 4 + abs(b.x)] + 0.5) / 16.0, band);
 }
 
 // The clouds that drift over by day: what is left of the light at world px `px`. PROVISIONAL (by eye): how wide (760 px a turn of the noise) and how fast (whole turns in the

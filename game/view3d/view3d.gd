@@ -796,7 +796,7 @@ func _light(_delta: float) -> void:
 	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
-		if flat_lamp == null or flat_lamp.self_modulate.a < 1.0:  # not before its house stands (VillageView._rise)
+		if flat_lamp == null or not flat_lamp.visible or flat_lamp.self_modulate.a < 1.0:  # its house does not stand yet, or comes up (VillageView)
 			continue
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):

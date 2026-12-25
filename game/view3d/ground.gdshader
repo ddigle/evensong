@@ -21,7 +21,6 @@ vec2 crisp(vec2 px) {
 }
 
 const float LINE_SHADE = 0.75;    // PROVISIONAL (by eye on boss 1's floor)
-const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
 
 void fragment() {
 	vec2 px = crisp(UV);
@@ -40,11 +39,7 @@ void fragment() {
 	c *= 1.0 - LINE_SHADE * drawn * step(0.9, line);
 	vec2 cell = floor(UV);
 	ALBEDO = c * (1.0 - s.a) * under_clouds(cell);
-	ivec2 b = ivec2(cell) % 4;
-	vec2 lit_at = cell + 0.5;
-	float d = distance(lit_at, zone.xy);
-	float band = clamp((zone.z - d) / 16.0, 0.0, 1.0);   // Config.SAFE_EDGE_BAND_PX: the last px in, dithered
-	vec3 lit = zone_light(lit_at) * step((bayer[abs(b.y) * 4 + abs(b.x)] + 0.5) / 16.0, band);
+	vec3 lit = zone_dots(cell + 0.5, cell);
 	lit += shine * drawn * (1.0 - smoothstep(0.01, 0.04, abs(v.a - 0.9)));    // glow_mark.gdshader's
 	if (veins > 0.0) {
 		lit += vein_light(cell, TIME) * vein_of(v.rgb) * veins * drawn / max(dot(c, vec3(0.4)), 0.05);

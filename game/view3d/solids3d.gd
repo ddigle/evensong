@@ -229,8 +229,6 @@ func _look(e: SolidStage.Seen) -> void:
 		n.set_meta(&"push", e.push)
 	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
 		rising[e] = n.position
-		_deep[e] = _depth(e)
-		_lift()
 
 
 func _lift() -> void:
@@ -246,6 +244,8 @@ func _lift() -> void:
 			rising.erase(e)
 			_deep.erase(e)
 			continue
+		if not _deep.has(e):
+			_deep[e] = _depth(e)
 		n.position = rising[e] + Vector3(sin(a * 90.0) * 0.03 * (1.0 - a), -_deep[e] * pow(1.0 - a, 1.6), 0.0)
 
 
