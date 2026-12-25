@@ -1097,16 +1097,18 @@ func _check_sight() -> void:
 		alone.vitals.hp])
 	# He strikes it all the same (the arrow meets the picture, the sight is one line): it knows him from then on, for a while.
 	a2.boss.hit(1, alone.get_instance_id())
-	check(a2.boss.can_target(alone), "struck by him it knows where he is")
+	check(a2.boss.pick_target(one) == alone, "struck by him it knows where he is")
+	var in_sight: Player = player(d2, "paladin", Arena.spawn_feet(Vector2i(21, 23)))
+	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == in_sight and a2.boss.burn_targets([alone, in_sight] as Array[Player]).size() == 1,
+		"with someone in sight the one behind the wall is left alone, however he strikes")
 	for t: int in 400:
 		run_world(a2, one, 1)
 		circles += a2.boss.circles.size()
 		if t % 60 == 0:
 			a2.boss.hit(1, alone.get_instance_id())
 	check(circles > 0, "and goes after him (%d circle ticks)" % circles)
-	a2.boss.sim.alert_ticks = 0
-	a2.boss.sim.pos = a2.boss.sim.home
-	check(not a2.boss.can_target(alone) and Config.BOSS_ALERT_TICKS > 0, "forgotten: the wall hides him again")
+	a2.boss.reset("test")
+	check(a2.boss.pick_target(one) == null, "a reset forgets him: the wall hides him again")
 	# On a real map: an archer whose feet the doorway's corner hides, but not the leader's figure from him, no longer shoots him dead unanswered.
 	var real: WorldData = DungeonGen.generate(2)
 	var ar: Arena = Arena.new()

@@ -895,7 +895,7 @@ func _refresh_card() -> void:
 	if skill_slot_at(hover_point) >= 0:
 		# playtest 12-11: a skill's card stands over the skill row (its line too), its right edge at the view's margin
 		var x: int = mini(skill_slot_origin(0, hotbar, view).x, view.x - InfoCard.MARGIN - InfoCard.WIDTH)
-		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - SKILL_CARD_GAP), false)
+		card.show_content(c, Vector2i(x, skill_text_at(hotbar, view).y - skill_text_lift(hotbar, view) - SKILL_CARD_GAP), false)
 		return
 	var beside: Rect2i = Rect2i()
 	if collection.is_open():
