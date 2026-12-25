@@ -453,7 +453,7 @@ func _report(measured: bool) -> String:
 	# What runs (after any fallback); the flags asked for are not visible here (OS.get_cmdline_args leaves the engine's own out).
 	lines.append("renderer  %s / %s (the project's default: %s / %s)" % [RenderingServer.get_current_rendering_method(),
 		RenderingServer.get_current_rendering_driver_name(), ProjectSettings.get_setting("rendering/renderer/rendering_method", "?"),
-		ProjectSettings.get_setting("rendering/rendering_device/driver.windows", "?")])
+		ProjectSettings.get_setting_with_override("rendering/rendering_device/driver")])
 	var root: Window = get_tree().root
 	if _headless:
 		lines.append("display   headless (no picture: render numbers not reported)")
