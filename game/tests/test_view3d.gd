@@ -720,6 +720,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
 	_check_fall(main, view, map)
+	_check_glints(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -949,6 +950,20 @@ static func _hanging(view: View3D) -> int:
 	for part: MeshInstance3D in view.cave._parts.values():
 		n += part.get_child_count()
 	return n
+
+
+## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
+func _check_glints(main: Main, view: View3D) -> void:
+	var feet: Vector2 = main.player.position
+	check_eq(view.glints.lit(), 0, "no hit, no light")
+	for i: int in Glints3D.MOST + 3:
+		view.glints.flash(feet, 12.0, Color.WHITE, 1.0)
+	view.glints.follow(0.01)
+	check_eq(view.glints.lit(), Glints3D.MOST, "many hits: no more lamps than there are")
+	view.glints.follow(Glints3D.SEC)
+	check_eq(view.glints.lit(), 0, "and out again")
+	if Feel._live != null:
+		check(Feel._live.glow == Callable(view.glints, &"flash"), "the sparks tell the 3D view")
 
 
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.
