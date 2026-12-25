@@ -2534,10 +2534,14 @@ func _update_next_step() -> void:
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
+			var met: Array[StringName] = _next_met
+			if _relic_stands and not met.has(Crafting.RELIC):  # another's (or another character's) does as well as his own, while it stands
+				met = _next_met.duplicate()
+				met.append(Crafting.RELIC)
+			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
 				Village.grows(Village.kind_of(player.data)), stored, gone)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met, gone, stored) and not lies:
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -2588,6 +2592,8 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 ## counts: the merchant sells it from the first minute, and its buyer never saw the axe's and the workbench's steps.
 static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = [],
 		stored: bool = false) -> bool:
+	if (inv.count_of(Config.BOSS_RELIC) > 0 or stored) and met.has(Crafting.RELIC):
+		return true  # nothing left but the raise
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
 	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or _geared(inv, stored)
@@ -2671,6 +2677,8 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 		gone: Array[StringName] = []) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
+	if (inv.count_of(Config.BOSS_RELIC) > 0 or stored) and met.has(Crafting.RELIC):
+		return Tier1.RAISE  # the bench stands: no anvil to make for it
 	if not _made(Crafting.ANVIL, inv, met, gone) and not (_geared(inv, stored) and gone.has(Crafting.ANVIL)):
 		return Tier1.ANVIL
 	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
@@ -2764,6 +2772,10 @@ var _gone: Array[StringName] = []
 var _standing: Array[StringName] = []
 var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
+var _relic_stands: bool = false  # a relic bench stands on the surface, as last seen up there
+var _stored_is: bool = false  # _relic_stored's last look before the boss is down
+var _stored_what: StringName = &""
+var _stored_at: int = -STATIONS_LOOK_TICKS
 var _gone_held: int = 0
 
 
@@ -2803,6 +2815,8 @@ func _stations_gone() -> Array[StringName]:
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
 			_standing.append(Crafting.STATION_OF[value])
+	if above:
+		_relic_stands = _standing.has(Crafting.RELIC)
 	return _gone
 
 
@@ -2832,9 +2846,20 @@ func _maps_known() -> Array[WorldData]:
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
-	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
-	if not down or progress.altar_tier >= raises or inv.count_of(relic) > 0:
-		return false  # before the boss is down nobody has it: the chests are not looked through every tick
+	if progress == null or progress.altar_tier >= raises or inv.count_of(relic) > 0:
+		_stored_what = &""  # looked for again as soon as it is out of the bag
+		return false
+	if not (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated):
+		# Only one brought from another world (R56) can be there: the chests are looked through now and then.
+		if absi(_ticks_run - _stored_at) >= STATIONS_LOOK_TICKS or relic != _stored_what:
+			_stored_at = _ticks_run
+			_stored_what = relic
+			_stored_is = _in_a_chest(relic)
+		return _stored_is
+	return _in_a_chest(relic)
+
+
+func _in_a_chest(relic: StringName) -> bool:
 	for d: WorldData in _maps_known():
 		for chest: WorldData.Chest in d.chests.values():
 			for st: ItemStack in chest.slots:
