@@ -2,10 +2,10 @@ class_name SkillShow
 extends Fx
 ## Skill show (branch feat/skill-show, not for main): two pictured skills a class, each as a function that plays it once.
 
-const SKILLS: PackedStringArray = ["judgement", "bulwark", "star_rain", "spirit_herd", "evening_bell", "nine_lanterns", "upheaval", "bright_vein",
+const SKILLS: PackedStringArray = ["judgement", "bulwark", "star_rain", "spirit_herd", "evening_bell", "rose_window", "dawn_wings", "upheaval", "bright_vein",
 	"night_forest", "moon_caps"]
 const CLASS_OF: Dictionary[String, String] = {"judgement": "paladin", "bulwark": "paladin", "star_rain": "archer", "spirit_herd": "archer",
-	"evening_bell": "cleric", "nine_lanterns": "cleric", "upheaval": "miner", "bright_vein": "miner", "night_forest": "herbalist", "moon_caps": "herbalist"}
+	"evening_bell": "cleric", "rose_window": "cleric", "dawn_wings": "cleric", "upheaval": "miner", "bright_vein": "miner", "night_forest": "herbalist", "moon_caps": "herbalist"}
 
 const SWORD: PackedStringArray = [
 	"...ggg", "..ggGG", "...ggg", "....kk", "....kk", "....kK", "....kk", "....kk", "g...gg", "ggggGG", ".gggGG", "..gggR", "...bbw", "...bww", "...bww",
@@ -17,14 +17,12 @@ const SHIELD: PackedStringArray = [
 	".....gg", "..gggGG", "gggbbbG", "gbbbbbG", "gbbbbbG", "gbbbbGw", "gbbbGGw", "gbbGwww", "gbbbGGw", "gbbbbGw", "gbbbbbG", "ggbbbbG", ".gbbbbG", ".ggbbbG",
 	"..ggbbG", "...ggbG", "....ggG", "......g"]
 const SHIELD_HUES: Dictionary = {"g": Color(0.8, 0.56, 0.2, 0.5), "G": Color(1.0, 0.84, 0.44, 1.0), "b": Color(0.3, 0.42, 0.66, 0.25), "w": Color(1.0, 0.96, 0.82, 1.6)}
-const LANTERN: PackedStringArray = [
-	"....g", "...g.", "...g.", "....g", "..ggG", ".gggG", ".gfff", ".gfFF", ".gfFw", ".gfww", ".gfFw", ".gfFF", ".gfff", ".gggG", "..ggG"]
-const LANTERN_HUES: Dictionary = {"g": Color(0.45, 0.32, 0.2, 0.0), "G": Color(0.72, 0.54, 0.3, 0.1), "f": Color(1.0, 0.66, 0.25, 0.8), "F": Color(1.0, 0.82, 0.45, 1.4),
-	"w": Color(1.0, 0.97, 0.82, 2.2)}
 const ARROW: PackedStringArray = ["w.w", "www", "w.w", ".g.", ".g.", ".g.", ".g.", ".g.", ".g.", ".g.", "www", ".w."]
 const ARROW_HUES: Dictionary = {"w": Color(0.86, 1.0, 0.94, 1.4), "g": Color(0.5, 0.8, 0.66, 0.7)}
 const FLOWER: PackedStringArray = [".p.p.", "ppypp", ".pyp.", "..s..", ".ss..", "..s.."]
 
+## Where all of the star rain comes from, seen from where it lands.
+const STAR_WAY: Vector3 = Vector3(-0.308, 0.941, -0.137)
 const SILVER: Vector3 = Vector3(0.62, 1.25, 1.0)
 const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
 const AMBER: Vector3 = Vector3(1.9, 0.85, 0.25)
@@ -43,7 +41,8 @@ func play(what: String) -> void:
 		"star_rain": await star_rain()
 		"spirit_herd": await spirit_herd()
 		"evening_bell": await evening_bell()
-		"nine_lanterns": await nine_lanterns()
+		"rose_window": await rose_window()
+		"dawn_wings": await dawn_wings()
 		"upheaval": await upheaval()
 		"bright_vein": await bright_vein()
 		"night_forest": await night_forest()
@@ -249,13 +248,24 @@ func star_rain() -> void:
 		if i % 2 == 1:
 			await wait(0.034)
 	await wait(0.25)
-	# the comet
+	# the comet: the greatest of them, on the very way of the others, and all it throws up goes on that way
 	var end: Vector3 = over(to)
-	var tail: MeshInstance3D = beam(Beam.STREAK, end + Vector3(-7.0, 17.0, -4.0), Vector2(2.6, 11.0), SILVER * 2.0)
-	tail.rotation.z = 0.4
-	ease_to(tail, ^"position", end, 0.26, Tween.TRANS_QUAD, Tween.EASE_IN)
-	await wait(0.25)
-	tail.queue_free()
+	var tail: MeshInstance3D = beam(Beam.STREAK, end + STAR_WAY * 24.0, Vector2(2.4, 15.0), SILVER * 1.7)
+	along(tail, STAR_WAY)
+	var core: MeshInstance3D = beam(Beam.STREAK, tail.position, Vector2(0.9, 9.0), Vector3(2.2, 2.6, 2.4))
+	along(core, STAR_WAY)
+	var head: MeshInstance3D = solid(crystal(2.2, 0.62, Color(0.75, 1.0, 0.92, 1.0), 3), tail.position)
+	along(head, STAR_WAY)
+	look(head, 2.4, SILVER)
+	var near: OmniLight3D = lamp(tail.position, Color(0.6, 1.0, 0.88), 9.0, 9.0)
+	for n: Node3D in [tail, core, head, near] as Array[Node3D]:
+		ease_to(n, ^"position", end, 0.42, Tween.TRANS_LINEAR)
+	await wait(0.24)
+	var sparks: GPUParticles3D = bits(end + STAR_WAY * 9.0, 60, Color(1.0, 2.4, 1.9), 0.7, {"box": Vector3(1.4, 4.0, 0.8), "dir": -STAR_WAY, "slow": 2.0, "fast": 8.0, "spread": 12.0, "g": -1.0, "burst": 0.3})
+	sparks.speed_scale = 1.4
+	await wait(0.18)
+	head.queue_free()
+	near.queue_free()
 	shake(1.0)
 	pulse = 3.0
 	sky.light_energy = 17.0
@@ -263,12 +273,26 @@ func star_rain() -> void:
 	strike(to, 90.0)
 	shock(to, 7.0, SILVER * 1.8, 0.6)
 	shock(to, 4.0, Vector3(1.6, 1.9, 1.8), 0.35)
-	pillar(end, 3.0, 14.0, SILVER * 1.5, 0.7)
-	bits(end + Vector3(0, 0.3, 0), 170, Color(1.2, 2.8, 2.2), 1.3, {"box": Vector3(0.8, 0.2, 0.8), "slow": 2.5, "fast": 10.0, "spread": 75.0, "vary": 0.06})
+	# its light stays on its way and thins out where it came down
+	run(tail, &"there", 1.0, 0.0, 0.75, 0.05)
+	run(core, &"there", 1.0, 0.0, 0.5)
+	ease_to(tail, ^"scale", Vector3(0.25, 1.25, 1.0), 0.8)
+	drop(tail, 0.85)
+	drop(core, 0.55)
+	var flash: MeshInstance3D = beam(Beam.GLOW, end + Vector3(0.0, 0.6, 0.4), Vector2(11.0, 8.0), SILVER * 1.6)
+	run(flash, &"there", 1.0, 0.0, 0.45)
+	drop(flash, 0.5)
+	var scar: MeshInstance3D = mark(Mark.CRACKS, to, 4.6, SILVER * 1.3)
+	run(scar, &"grow", 0.1, 1.0, 0.3)
+	run(scar, &"there", 1.0, 0.0, 1.0, 0.7)
+	drop(scar, 1.8)
+	var on: Vector3 = Vector3(-STAR_WAY.x, STAR_WAY.y * 0.75, -STAR_WAY.z)  # as a stone skips: on, and up
+	bits(end + Vector3(0, 0.3, 0), 110, Color(1.2, 2.8, 2.2), 1.3, {"box": Vector3(0.8, 0.2, 0.8), "dir": on, "slow": 3.0, "fast": 11.0, "spread": 38.0, "vary": 0.06})
+	bits(end + Vector3(0, 0.3, 0), 70, Color(1.0, 2.4, 1.9), 1.1, {"box": Vector3(0.8, 0.2, 0.8), "slow": 2.0, "fast": 7.0, "spread": 80.0, "vary": 0.06})
 	dust(end + Vector3(0, 0.2, 0), 36, Vector3(1.6, 0.1, 1.2))
 	run(ring, &"there", 1.0, 0.0, 0.6)
 	drop(ring, 0.7)
-	await wait(0.6)
+	await wait(0.7)
 	held = false
 	dim_to = 1.0
 	await wait(1.4)
@@ -276,13 +300,13 @@ func star_rain() -> void:
 
 func _star(at: Vector2, lit: bool) -> void:
 	var foot: Vector3 = over(at)
-	var s: MeshInstance3D = beam(Beam.STREAK, foot + Vector3(-3.6, 11.0, -1.6), Vector2(0.42, 5.2), SILVER * rng.randf_range(1.1, 1.9))
-	s.rotation.z = 0.32
+	var s: MeshInstance3D = beam(Beam.STREAK, foot + STAR_WAY * 11.7, Vector2(0.42, 5.2), SILVER * rng.randf_range(1.1, 1.9))
+	along(s, STAR_WAY)
 	await ease_to(s, ^"position", foot, 0.3, Tween.TRANS_LINEAR).finished
 	run(s, &"there", 1.0, 0.0, 0.12)
 	drop(s, 0.14)
 	var shaft: MeshInstance3D = solid(voxels(ARROW, ARROW_HUES, 1.0), foot + Vector3(-0.2, -0.12, -0.05), 0.9)
-	shaft.rotation = Vector3(0.0, 0.0, 0.3)
+	along(shaft, STAR_WAY)
 	look(shaft, 1.2)
 	melt(shaft, 0.6, 0.5)
 	shock(at, 0.95, SILVER * 1.3, 0.3)
@@ -451,72 +475,267 @@ func _bloom(at: Vector2, r: float, n: int, hues: Array[Color] = [Color(1.0, 0.86
 		melt(f, 0.7, 1.6 + rng.randf() * 0.6)
 
 
-## 아홉 등불: nine lanterns rise from round him, go out over the field, are joined by lines of light, and burn as nine pillars; for a breath it is day.
-func nine_lanterns() -> void:
-	to = beside(from, Vector2(0.0, 0.0))
-	crowd(to, 10, 4.4, 0.3)
-	ease_to(self, ^"zoom", -3.0, 1.0)
-	ease_to(self, ^"push", Vector3(0.0, 0.8, 0.0), 0.8)
+## 장미창: a rose window of coloured glass opens in the night; its nine petals catch fire one by one, and the light that comes through lays itself
+## over the field.
+func rose_window() -> void:
+	crowd(to, 8, 2.9)
+	ease_to(self, ^"push", Vector3(4.4, 3.5, 0.0), 0.8)
+	ease_to(self, ^"zoom", -4.6, 0.9)
+	await wait(0.5)
+	held = true
+	pose(RigData.Anim.MAGIC, to)
+	dim_to = 0.16
+	const WIDE: float = 9.6
+	var mid: Vector3 = over(to, 5.4) + Vector3(0.0, 0.0, -3.6)
+	var rose: MeshInstance3D = MeshInstance3D.new()
+	var q: QuadMesh = QuadMesh.new()
+	q.size = Vector2.ONE * WIDE
+	rose.mesh = q
+	rose.material_override = shader("res://show/rose.gdshader")
+	rose.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	rose.position = mid
+	rose.rotation.x = -0.32  # it leans to the viewer
+	rose.set_instance_shader_parameter(&"size", WIDE)
+	add_child(rose)
+	run(rose, &"drawn", 0.0, 1.0, 0.8)
+	var air: MeshInstance3D = beam(Beam.GLOW, mid + Vector3(0, 0, -0.4), Vector2(16.0, 16.0), GOLD * 0.3)
+	run(air, &"there", 0.0, 1.0, 1.2)
+	bits(over(from, 1.4), 40, Color(2.4, 1.8, 0.8), 0.9, {"dir": Vector3(0.7, 0.8, -0.3), "slow": 3.0, "fast": 9.0, "spread": 14.0, "g": 0.0, "burst": 0.3})
+	await wait(0.75)
+	var hues: Array[Color] = [Color(0.3, 0.55, 1.0), Color(1.0, 0.38, 0.55), Color(1.0, 0.76, 0.32)]
+	var lamps: Array[OmniLight3D] = []
+	for i: int in 3:
+		lamps.append(lamp(over(to, 2.4) + Vector3((i - 1) * 3.1, 0.0, 0.6 - absf(i - 1.0) * 0.8), hues[(3 - i) % 3], 0.0, 6.5))
+	run(rose, &"lit", 0.0, 9.0, 1.05, 0.0, Tween.EASE_IN_OUT)
+	for i: int in 9:
+		var a: float = TAU * i / 9.0
+		var c: Color = hues[i % 3]
+		bits(mid + Vector3(sin(a), cos(a), 0.05) * WIDE * 0.27, 14, Color(c.r * 2.4, c.g * 2.4, c.b * 2.4), 0.7, {"slow": 0.6, "fast": 3.0, "spread": 180.0, "g": -2.0})
+		shake(0.12)
+		await wait(0.105)
+	await wait(0.2)
+	# the light comes through
+	run(rose, &"flare", 0.0, 1.0, 0.25)
+	pulse = 1.6
+	shake(0.6)
+	var floor_: MeshInstance3D = MeshInstance3D.new()
+	var plane: PlaneMesh = PlaneMesh.new()
+	plane.size = Vector2.ONE * 11.6
+	floor_.mesh = plane
+	floor_.material_override = shader("res://show/rose_floor.gdshader")
+	floor_.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_.position = over(to, 0.05)
+	floor_.set_instance_shader_parameter(&"mid", floor_.position)
+	floor_.set_instance_shader_parameter(&"reach", 5.6)
+	add_child(floor_)
+	run(floor_, &"fall", 0.0, 1.0, 0.5)
+	var rays: Array[MeshInstance3D] = []
+	for i: int in 9:
+		var a: float = TAU * i / 9.0
+		var foot: Vector3 = over(to) + Vector3(sin(a) * 3.0, 0.0, -cos(a) * 3.0)
+		var top: Vector3 = mid + Vector3(sin(a), cos(a), 0.0) * WIDE * 0.27
+		var c: Color = hues[i % 3]
+		var ray: MeshInstance3D = beam(Beam.SHAFTS, foot, Vector2(2.6, foot.distance_to(top)), Vector3(c.r, c.g, c.b) * 0.8)
+		along(ray, (top - foot).normalized())
+		run(ray, &"there", 0.0, 1.0, 0.4)
+		rays.append(ray)
+	for l: OmniLight3D in lamps:
+		ease_to(l, ^"light_energy", 2.6 if l.light_color.g < 0.5 else 5.0, 0.4)
+	for i: int in 3:
+		await wait(0.3)
+		strike(to, 96.0, 16)
+		for h: HereticSim in foes:
+			var c: Color = hues[i]
+			bits(over(h.pos, 0.6), 8, Color(c.r * 2.6, c.g * 2.6, c.b * 2.6), 0.8, {"slow": 0.6, "fast": 3.0, "spread": 40.0, "g": 1.5})
+	await wait(0.2)
+	# the last of it, and the window breaks
+	shake(1.0)
+	pulse = 3.0
+	run(rose, &"flare", 1.0, 3.2, 0.12)
+	strike(to, 130.0, 150)
+	shock(to, 8.5, GOLD * 1.5, 0.75)
+	var flash: MeshInstance3D = beam(Beam.GLOW, mid + Vector3(0, 0, 0.4), Vector2(18.0, 18.0), Vector3(1.6, 1.3, 0.9))
+	run(flash, &"there", 1.0, 0.0, 0.6)
+	drop(flash, 0.65)
+	run(rose, &"gone", 0.0, 1.0, 0.7, 0.08, Tween.EASE_IN)
+	drop(rose, 0.85)
+	for c: Color in hues:
+		bits(mid, 80, Color(c.r * 2.2, c.g * 2.2, c.b * 2.2), 2.0, {"box": Vector3(3.4, 3.4, 0.2), "dir": Vector3(0.0, 0.2, 1.0), "slow": 0.6, "fast": 4.5, "spread": 60.0, "g": -4.0, "size": 2.6})
+	await wait(0.35)
+	for ray: MeshInstance3D in rays:
+		run(ray, &"there", 1.0, 0.0, 0.8)
+		drop(ray, 0.85)
+	run(air, &"there", 1.0, 0.0, 0.8)
+	drop(air, 0.85)
+	await wait(0.7)
+	run(floor_, &"there", 1.0, 0.0, 1.3)
+	for l: OmniLight3D in lamps:
+		ease_to(l, ^"light_energy", 0.0, 1.3)
+	held = false
+	dim_to = 1.0
+	ease_to(self, ^"zoom", 0.0, 1.5)
+	await wait(1.9)
+
+
+## 새벽의 날개: wings of light close round him, open over the field, and with two beats the night is blown away: for a breath it is morning.
+func dawn_wings() -> void:
+	to = from
+	crowd(to, 10, 4.6, 0.3)
+	ease_to(self, ^"zoom", -4.0, 1.0)
+	ease_to(self, ^"push", Vector3(0.0, 1.6, 0.0), 0.8)
 	await wait(0.4)
 	held = true
 	pose(RigData.Anim.MAGIC, beside(from, Vector2(0.0, 3.0)))
-	dim_to = 0.18
-	var m: ArrayMesh = voxels(LANTERN, LANTERN_HUES, 5.0, true)
-	var lit: Array[MeshInstance3D] = []
-	var lamps: Array[OmniLight3D] = []
-	var at: Array[Vector3] = [Vector3.ZERO, Vector3(1.0, 0.0, 0.0), Vector3.ZERO]  # turn; radius, height, 0; -
-	for i: int in 9:
-		var s: MeshInstance3D = solid(m, over(to), 1.5)
-		look(s, 1.1, GOLD * 0.2)
-		s.set_instance_shader_parameter(&"grain", 0.05)
-		lit.append(s)
-		lamps.append(lamp(over(to), Color(1.0, 0.72, 0.36), 0.0, 4.5))
-	var place: Callable = func(k: float) -> void:
-		var turn: float = k * k * 5.2
-		for i: int in 9:
-			var mine: float = clampf(k * 2.0 - i * 0.06, 0.0, 1.0)
-			var r: float = lerpf(1.1, 5.4, smoothstep(0.45, 1.0, k))
-			var a: float = TAU * i / 9.0 + turn - PI / 2.0
-			var up: float = lerpf(-1.0, 1.9, smoothstep(0.0, 1.0, mine)) + sin(k * 9.0 + i) * 0.12
-			lit[i].position = over(to, up) + Vector3(cos(a) * r, 0.0, sin(a) * r)
-			lamps[i].position = lit[i].position + Vector3(0.0, 0.5, 0.0)
-			lamps[i].light_energy = mine * 2.4
-	at.clear()
+	dim_to = 0.16
+	var wings: Array[Node3D] = [_wing(1.0), _wing(-1.0)]
+	var set_wings: Callable = func(open: float, beat: float) -> void:
+		for w: Node3D in wings:
+			_spread(w, open, beat)
+	set_wings.call(0.0, 0.0)
+	var glow: OmniLight3D = lamp(over(from, 2.2) + Vector3(0, 0, 0.8), Color(1.0, 0.86, 0.58), 0.0, 11.0)
+	ease_to(glow, ^"light_energy", 3.0, 0.8)
+	for w: Node3D in wings:
+		for f: MeshInstance3D in w.get_children():
+			run(f, &"gone", 1.0, 0.0, 0.7)
+	bits(over(from, 1.6), 90, Color(2.4, 1.9, 1.0), 0.9, {"box": Vector3(3.4, 1.8, 2.4), "radial": -9.0, "g": 0.0, "slow": 0.0, "fast": 0.5, "spread": 180.0, "burst": 0.1})
+	await wait(1.0)
+	# they open
 	var t: Tween = create_tween()
-	t.tween_method(place, 0.0, 1.0, 1.9)
-	await wait(1.15)
-	var ring: MeshInstance3D = mark(Mark.CIRCLE, to, 7.2, GOLD * 1.1)
-	ring.set_instance_shader_parameter(&"turn", 5.2 - PI / 2.0)
-	run(ring, &"grow", 0.0, 1.0, 0.9)
+	t.tween_method(func(k: float) -> void: set_wings.call(k, 0.0), 0.0, 1.0, 0.5).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	shake(0.5)
+	pulse = 1.4
+	glow.light_energy = 9.0
+	ease_to(glow, ^"light_energy", 5.0, 0.6)
+	shock(from, 5.0, GOLD * 1.1, 0.6)
+	var sky: MeshInstance3D = beam(Beam.SHAFTS, over(from) + Vector3(0, 0, -2.4), Vector2(17.0, 16.0), GOLD * 0.4)
+	run(sky, &"there", 0.0, 1.0, 0.8)
+	_shed(over(from, 2.4), 10, 4.5)
 	await wait(0.85)
-	# nine pillars, one after another round, then all
-	for i: int in 9:
-		var foot: Vector3 = lit[i].position * Vector3(1, 0, 1) + Vector3(0, over(to).y, 0)
-		pillar(foot, 1.2, 14.0, GOLD * 1.3, 1.5)
-		bits(foot + Vector3(0, 0.2, 0), 18, Color(2.8, 1.9, 0.7), 0.9, {"slow": 1.0, "fast": 6.0, "spread": 35.0})
-		lamps[i].light_energy = 7.0
-		shake(0.25)
-		await wait(0.05)
-	await wait(0.22)
-	shake(1.0)
-	pulse = 3.4
-	strike(to, 150.0)
-	pillar(over(to), 5.5, 16.0, GOLD * 1.3, 1.1)
-	shock(to, 10.0, GOLD * 1.6, 0.8)
-	shock(to, 6.0, Vector3(1.8, 1.6, 1.2), 0.45)
-	bits(over(to, 0.4), 200, Color(3.0, 2.1, 0.8), 1.6, {"box": Vector3(4.5, 0.2, 4.0), "slow": 1.0, "fast": 8.0, "spread": 30.0, "g": -3.0})
-	ease_to(self, ^"warm", 1.0, 0.25)
-	dim_to = 1.0
-	await wait(0.9)
-	run(ring, &"there", 1.0, 0.0, 1.0)
-	ease_to(self, ^"warm", 0.0, 1.4)
-	for i: int in 9:
-		ease_to(lit[i], ^"position:y", lit[i].position.y + 7.0, 1.6, Tween.TRANS_QUAD, Tween.EASE_IN)
-		melt(lit[i], 0.9, 0.7)
-		ease_to(lamps[i], ^"light_energy", 0.0, 1.2)
+	for i: int in 2:
+		var last: bool = i == 1
+		var up: Tween = create_tween()
+		up.tween_method(func(k: float) -> void: set_wings.call(1.0, k), 0.0, -1.0, 0.34).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		up.tween_method(func(k: float) -> void: set_wings.call(1.0, k), -1.0, 1.0, 0.15).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		up.tween_method(func(k: float) -> void: set_wings.call(1.0, k), 1.0, 0.0, 0.5).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		await wait(0.46)
+		shake(1.0 if last else 0.6)
+		pulse = 3.0 if last else 1.5
+		glow.light_energy = 15.0 if last else 9.0
+		ease_to(glow, ^"light_energy", 5.0, 0.5)
+		shock(from, 10.5 if last else 7.5, GOLD * 1.5, 0.7)
+		shock(from, 6.5, Vector3(1.7, 1.55, 1.25), 0.45)
+		_gust(from, 34 if last else 24, 8.5 if last else 6.5)
+		dust(over(from, 0.2), 40, Vector3(2.4, 0.1, 2.0))
+		strike(from, 150.0, 150 if last else 20)
+		if last:
+			ease_to(self, ^"warm", 1.0, 0.5)
+			dim_to = 1.0
+		await wait(0.55)
+	# morning: feathers come down, and where they lie something blooms
+	_shed(over(from, 5.5), 26, 7.5)
+	_bloom(from, 2.6, 9)
+	_bloom(from, 4.6, 14)
+	bits(over(from, 0.3), 120, Color(2.2, 1.7, 0.9), 2.2, {"box": Vector3(7.0, 0.1, 5.5), "g": 0.8, "slow": 0.2, "fast": 1.4, "spread": 15.0, "burst": 0.2})
+	await wait(1.1)
+	for w: Node3D in wings:
+		for f: MeshInstance3D in w.get_children():
+			melt(f, 0.8, rng.randf() * 0.4)
+		drop(w, 1.4)
+	run(sky, &"there", 1.0, 0.0, 1.3)
+	ease_to(glow, ^"light_energy", 0.0, 1.4)
+	await wait(0.5)
+	ease_to(self, ^"warm", 0.0, 1.6)
 	held = false
-	ease_to(self, ^"zoom", 0.0, 1.4)
-	await wait(1.9)
+	ease_to(self, ^"zoom", 0.0, 1.5)
+	await wait(2.0)
+
+
+## A feather `long` px, its quill below.
+static func _feather(long: int, wide: int) -> ArrayMesh:
+	var rows: PackedStringArray = []
+	for y: int in long:  # from the tip down
+		var k: float = float(y) / long
+		var w: int = roundi(wide * minf(sqrt(minf(k * 5.0, 1.0)), clampf((1.0 - k) * 4.0, 0.0, 1.0)))
+		var row: String = ""
+		for x: int in range(-wide, wide + 1):
+			if x == 0:
+				row += "s"
+			elif absi(x) > w or (x > 0 and (y * 7 + long) % 19 < 2 and x > 1):  # a barb parts here and there
+				row += "."
+			else:
+				row += "g" if absi(x) == w or k < 0.12 else "w"
+		rows.append(row)
+	return voxels(rows, {"s": Color(1.0, 0.92, 0.7, 1.7), "w": Color(1.0, 0.96, 0.86, 1.0), "g": Color(1.0, 0.78, 0.38, 1.3)}, 1.0)
+
+
+## One wing (`side` 1 right, -1 left): the long feathers behind, two rows of short ones before them. Their places: _spread.
+func _wing(side: float) -> Node3D:
+	var w: Node3D = Node3D.new()
+	w.position = over(from, 1.15) + Vector3(side * 0.22, 0.0, -0.35)
+	add_child(w)
+	w.set_meta(&"side", side)
+	const MANY: PackedInt32Array = [15, 12, 9]
+	const LONG: PackedFloat32Array = [1.0, 0.62, 0.36]
+	const LIT: PackedFloat32Array = [0.34, 0.5, 0.75]
+	for row: int in 3:
+		var n: int = MANY[row]
+		for i: int in n:
+			var k: float = float(i) / (n - 1)
+			var long: int = roundi(lerpf(20.0, 60.0, pow(k, 0.8)) * LONG[row])
+			var f: MeshInstance3D = solid(_feather(long, 2 if row == 2 else 3), Vector3.ZERO)
+			f.reparent(w, false)
+			f.set_meta(&"k", k)
+			f.set_meta(&"row", row)
+			f.set_instance_shader_parameter(&"grain", 0.06)
+			look(f, LIT[row], GOLD * 0.25)
+	return w
+
+
+## `open` 0: folded round him, 1: spread; `beat` -1: drawn up and back, 1: thrown down and forward.
+func _spread(w: Node3D, open: float, beat: float) -> void:
+	for f: MeshInstance3D in w.get_children():
+		var k: float = f.get_meta(&"k")
+		var row: int = f.get_meta(&"row")
+		var a: Vector2 = (Vector2(1.0, 2.1) * k).lerp(Vector2(1.0, 2.1).lerp(Vector2(3.5, 2.0 - beat * 1.0), k), k)
+		var shut: Vector2 = Vector2(0.75 * sin(k * PI), 1.2 - k * 0.5)
+		var at: Vector2 = shut.lerp(a, open)
+		var way: float = lerpf(deg_to_rad(-88.0), lerpf(deg_to_rad(-100.0), deg_to_rad(46.0 - beat * 34.0), pow(k, 1.15)), open)
+		f.position = Vector3(at.x, at.y, row * 0.09 + (1.0 - open) * 0.9 * k)
+		f.rotation = Vector3(0.0, 0.0, way - PI / 2.0)
+	var side: float = w.get_meta(&"side")
+	w.basis = Basis(Vector3.UP, side * (lerpf(-0.9, 0.12, open) - beat * 0.45)) * Basis.from_scale(Vector3(side, 1.0, 1.0))
+
+
+## Feathers thrown out over the ground on all sides of world px `at`.
+func _gust(at: Vector2, n: int, far: float) -> void:
+	var m: ArrayMesh = _feather(16, 2)
+	for i: int in n:
+		var a: float = TAU * i / n + rng.randf() * 0.2
+		var way: Vector3 = Vector3(cos(a), 0.0, sin(a))
+		var f: MeshInstance3D = solid(m, over(at, rng.randf_range(0.5, 1.8)) + way * 0.8, rng.randf_range(0.8, 1.3))
+		along(f, (way + Vector3(0, 0.12, 0)).normalized())
+		look(f, 0.55, GOLD * 0.3)
+		ease_to(f, ^"position", f.position + way * far * rng.randf_range(0.7, 1.1) + Vector3(0, rng.randf_range(-0.3, 0.8), 0), 0.75)
+		melt(f, 0.45, 0.4)
+
+
+## Feathers that come down swaying round `at`, over `wide` units.
+func _shed(at: Vector3, n: int, wide: float) -> void:
+	var m: ArrayMesh = _feather(14, 2)
+	for i: int in n:
+		var a: float = rng.randf() * TAU
+		var top: Vector3 = at + Vector3(cos(a) * wide, rng.randf_range(-0.5, 1.5), sin(a) * wide * 0.7) * sqrt(rng.randf())
+		var f: MeshInstance3D = solid(m, top)
+		look(f, 0.5, GOLD * 0.25)
+		var odd: float = rng.randf() * TAU
+		var low: float = view.ground.at(from).y + 0.1
+		var sec: float = rng.randf_range(1.6, 2.6)
+		var t: Tween = f.create_tween()
+		t.tween_method(func(k: float) -> void:
+			var sway: float = sin(k * 9.0 + odd)
+			f.position = Vector3(top.x + sway * 0.5, lerpf(top.y, low, k), top.z)
+			f.rotation = Vector3(0.5, odd + k * 2.0, 1.3 + sway * 0.6), 0.0, 1.0, sec)
+		melt(f, 0.5, sec)
 
 
 # --- miner -------------------------------------------------------------------------------------------------------------------------------

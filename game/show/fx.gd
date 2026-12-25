@@ -90,6 +90,13 @@ func run(n: GeometryInstance3D, key: StringName, a: float, b: float, sec: float,
 	return t
 
 
+## Turns `n` so that its upright lies along `way` (a unit vector), its face to the viewer as far as it goes.
+func along(n: Node3D, way: Vector3) -> void:
+	var big: Vector3 = n.scale
+	var side: Vector3 = way.cross(view.cam.global_basis.z).normalized()
+	n.basis = Basis(side, way, side.cross(way)).scaled_local(big)
+
+
 func drop(n: Node, sec: float) -> void:
 	get_tree().create_timer(sec).timeout.connect(n.queue_free)
 
