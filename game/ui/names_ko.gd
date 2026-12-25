@@ -40,7 +40,7 @@ const ELEMENTS: Dictionary[StringName, String] = {Element.FIRE: "불", Element.I
 ## What each element does on a weapon and on an armour.
 const ELEMENT_WEAPON: Dictionary[StringName, String] = {
 	Element.FIRE: "기본 공격이 이단에게 {fire}% 더 아픕니다.", Element.ICE: "기본 공격이 짐승에게 {ice}% 더 아픕니다(희귀 생물은 그대로).",
-	Element.EARTH: "기본 공격이 우두머리와 이단 제단에 {earth}% 더 아픕니다.",
+	Element.EARTH: "기본 공격이 우두머리와 제단, 사당에 {earth}% 더 아픕니다.",
 }
 const ELEMENT_ARMOR: Dictionary[StringName, String] = {
 	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격의 피해가 {ice_guard} 더 줄어듭니다.",
@@ -389,14 +389,17 @@ static func _ends_closed(text: String) -> bool:
 	return _final_of(text) != 0
 
 
-## The final consonant `text` is read with at its end (0 = none, FINAL_R = ㄹ): a syllable's own; a digit's ("마우스 8") and a lone letter's (a
-## key) as they are read in Korean. Any other end counts as open.
+## The final consonant `text` is read with at its end (0 = none, FINAL_R = ㄹ): a syllable's own; a digit's ("마우스 8"), a lone letter's and a
+## named key's ("Tab") as they are read in Korean. Any other end counts as open.
 const FINAL_R: int = 8
 const READ_FINALS: Dictionary[String, int] = {"0": 21, "1": FINAL_R, "3": 16, "6": 1, "7": FINAL_R, "8": FINAL_R}
 const LETTER_FINALS: Dictionary[String, int] = {"L": FINAL_R, "M": 16, "N": 4, "R": FINAL_R}
+const KEY_FINALS: Dictionary[String, int] = {"Tab": 17, "Home": 16, "PgUp": 17, "PgDn": 4, "Up": 17, "Down": 4, "Ctrl": FINAL_R}
 static func _final_of(text: String) -> int:
 	if text.is_empty():
 		return 0
+	if KEY_FINALS.has(text):
+		return KEY_FINALS[text]
 	var last: int = text.unicode_at(text.length() - 1)
 	if last >= 0xAC00 and last <= 0xD7A3:
 		return (last - 0xAC00) % 28
@@ -764,7 +767,7 @@ const SKILL_REFUSALS: Dictionary[String, String] = {
 	Potions.WHY_NOT_UP: "쓰러짐", Potions.WHY_NOT_DRINKABLE: "마실 수 없음",
 }
 const RESOURCES: Dictionary[String, String] = {
-	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "약초",
+	"paladin": "신념", "archer": "집중", "cleric": "신앙", "miner": "지구력", "herbalist": "회복 약초",
 }
 const SKILL_REFUSED_ANY: String = "쓸 수 없음"
 
@@ -801,7 +804,7 @@ const REFUSALS: Dictionary[String, String] = {
 	WorldItems.WHY_LOADING: "아직 불러오는 중입니다", WorldItems.WHY_NOTHING_TO_DROP: "떨어뜨릴 것이 없습니다",
 	WorldItems.WHY_NO_ROOM: "둘레에 내려놓을 자리가 없습니다", WorldItems.WHY_BODY: "누가 서 있습니다",
 	WorldItems.WHY_TOO_CLOSE: "같은 것이 너무 가까이 있습니다", WorldItems.WHY_RESERVED: "사람이 나타나는 자리입니다",
-	WorldItems.WHY_WORN: "닳은 장비는 버릴 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
+	WorldItems.WHY_WORN: "닳은 장비는 내려놓을 수 없습니다", SessionHost.WHY_SLOT_CHANGED: "가방이 방금 바뀌었습니다 · 다시 누르세요",
 	# playtest: interact (craft-2)
 	WorldItems.WHY_SELF: "한 칸 물러서서 놓으세요", WorldItems.WHY_VILLAGE: "마을의 길과 집에는 놓을 수 없습니다 · 빈 풀밭에 놓으세요",
 	Gear.WHY_NOT_ARMOR: "갑옷이 아닙니다", Gear.WHY_NO_ARMOR: "입은 갑옷이 없습니다", Gear.WHY_BROKEN: "부서졌습니다 · 모루에서 고치세요",
@@ -833,7 +836,7 @@ const REFUSALS: Dictionary[String, String] = {
 	Building.WHY_SEALS: "사람이 갇히는 자리입니다", Building.WHY_NOT_BUILT: "철거할 것이 없습니다",
 	Building.WHY_NATURAL: "던전 벽은 곡괭이로 캡니다", Building.WHY_NO_DOOR: "문이 없습니다", Building.WHY_DOORWAY: "문간이 비어 있지 않습니다",
 	Building.WHY_DOOR_ANYONE: "내 문이 아닙니다", Building.WHY_NEAR: "누가 너무 가까이 있습니다",
-	Building.WHY_SELF_FACE: "벽·문 아랫칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
+	Building.WHY_SELF_FACE: "벽·문 아래 칸에 서 있습니다 · 옆이나 위에서 지으세요",  # playtest2 base-1; review 12-12: a door's too
 	WorldItems.WHY_CHEST_HOLDS: "창고를 비워야 다시 주울 수 있습니다",  # R82 (start-11)
 	# Hunting and the snare.
 	Capture.WHY_NO_SNARE: "올가미가 없습니다", Capture.WHY_PREY: "흔한 짐승에게는 쓰지 않습니다 · 그냥 사냥하세요",
@@ -843,11 +846,11 @@ const REFUSALS: Dictionary[String, String] = {
 	Crafting.WHY_MISSING: "재료가 모자랍니다", Crafting.WHY_NO_ROOM: "넣을 자리가 없습니다", Crafting.WHY_BAD_RECIPE: "없는 제작법입니다",
 	Crafting.WHY_NOTHING_TO_REPAIR: "고칠 것이 없습니다", Crafting.WHY_BROKEN_PIECE: "부서진 장비입니다. 모루에서 먼저 고치세요", Crafting.WHY_NO_REPAIR: "지금은 고칠 수 없습니다",
 	Crafting.WHY_TIER_MAX: "제단이 이미 가장 높은 단계입니다", Crafting.WHY_NO_ALTAR: "올릴 제단이 없습니다",
-	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단 지도자의 성유물이 필요합니다",
+	Crafting.WHY_TIER_LOW: "제단이 아직 0단계입니다 · 먼저 이단의 지도자의 성유물이 필요합니다",
 	Crafting.WHY_TIER_PAST: "제단이 이미 1단계입니다 · 다음은 성자의 성유물이 필요합니다",
 	Crafting.WHY_ALTAR_CARRIED: "제단을 내려놓은 다음 올리세요",
 	# The fields.
-	Farming.WHY_NO_GROUND: "갈 수 있는 땅이 아닙니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
+	Farming.WHY_NO_GROUND: "밭으로 만들 수 없는 땅입니다", Farming.WHY_TILLED: "이미 갈아 둔 땅입니다", Farming.WHY_DARK: "제단 빛 안에서만 됩니다",
 	Farming.WHY_ASH_NEAR: "오염이 너무 가깝습니다 · 먼저 정화하세요", Farming.WHY_NOT_TILLED: "먼저 괭이로 땅을 가세요",
 	Farming.WHY_PLANTED: "이미 심은 밭입니다", Farming.WHY_NOT_SEED: "씨앗이 아닙니다", Farming.WHY_NO_CROP: "거둘 작물이 없습니다",
 	Farming.WHY_NOT_RIPE: "아직 덜 자랐습니다", Farming.WHY_WITHERED: "시들었습니다 · 제단 빛과 오염을 살피세요",
@@ -880,7 +883,7 @@ const REFUSALS_FOR: Dictionary[String, Dictionary] = {
 	# 2-4b: sessions open the second dungeon too, so no way there is the plain line (2-3 said "solo only" here).
 	"travel": {AltarMove.WHY_CARRYING: "제단을 든 채로는 지상을 떠날 수 없습니다"},
 	"hunt": {Capture.WHY_NOT_ARCHER: "희귀 생물은 {archer}만 사냥합니다"},
-	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 보스가 깔립니다"},  # playtest (dungeon1-12)
+	"pillar": {RequestHint.WHY_PILLAR: "기둥은 {miner}만 곡괭이로 부술 수 있습니다 · {miner}가 무너뜨리면 우두머리가 깔립니다"},  # playtest (dungeon1-12)
 	"use": {WorldItems.WHY_EMPTY: "손에 든 것이 없습니다"},
 }
 const REFUSED_ANY: String = "지금은 할 수 없습니다"
@@ -920,7 +923,7 @@ static func _only(why: String) -> String:
 ## slice (gameplay-design §3.0 R11, as the code has it: the paladin's purification channel, the miner's 3x3 and iron, the archer's fine hide
 ## and snare, the cleric's prayer and quick revive, the herbalist's fine herbs and poison). {weapon} = its class weapon's name.
 const CLASS_INFO: Dictionary[String, Array] = {
-	"paladin": ["{weapon} · 적을 끌어 모으고 동료를 지킵니다", "{f} 키로 둘레의 오염을 한꺼번에 정화합니다"],
+	"paladin": ["{weapon} · 적을 끌어모으고 동료를 지킵니다", "{f} 키로 둘레의 오염을 한꺼번에 정화합니다"],
 	"miner": ["{weapon} · 땅을 울리고 바위를 떨굽니다", "한 번에 3×3을 캐고 철광석도 캡니다"],
 	"archer": ["{weapon} · 멀리서 쏘아 맞힙니다", "고운 가죽을 얻고 희귀 생물을 잡습니다"],
 	"cleric": ["{weapon} · 동료를 치유하고 축복합니다", "기도를 이끌고 동료를 빨리 일으킵니다"],
@@ -975,13 +978,13 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 	&"arrow_rain": "마우스 자리에 화살비를 내립니다. 쓴 집중이 많을수록 셉니다.",
 	&"blessing": "{duration_ticks} 동안 나를 따르는 빛이 나와 빛 안의 동료를 조금씩 치유합니다.",
 	&"rockfall": "마우스 자리에 바위가 떨어져 피해 {damage}, 살아남은 적은 {stun_ticks} 기절합니다.",
-	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 치유 안개를 남깁니다.",
+	&"healing_mist": "마우스 자리에 {duration_ticks} 동안 회복 안개를 남깁니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.
 const RESOURCE_HOW: Dictionary[String, String] = {
 	"paladin": "신념 · 받은 피해만큼 찹니다", "archer": "집중 · 멈춰 서면 차고 움직이면 빠집니다",
-	"cleric": "신앙 · 치유 스킬로 채운 HP만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
+	"cleric": "신앙 · 치유 스킬로 채운 체력만큼 찹니다", "miner": "지구력 · 벽 한 칸을 캐면 {per} 찹니다",
 	"herbalist": "회복 약초 · 들에서 캐거나 밭에서 기릅니다",
 }
 ## A skill card's other lines: what the signature spends (the meter, the herbalist's herbs, the archer's all), the cooldown, the weapon slot,
@@ -1025,7 +1028,7 @@ static func resource_how(class_id: String) -> String:
 ## before it, the saint's relic's upgrade says where the relic comes from (the corrupted dungeon's boss, BossFight.setup_saint), under the
 ## relic's own line (one card row: tests/test_text.gd).
 const UPGRADE_DONE: String = "다 올렸습니다"
-const SAINT_RELIC_FROM: String = "타락한 던전 보스가 남깁니다"
+const SAINT_RELIC_FROM: String = "타락한 성자가 남깁니다"
 ## A made upgrade's card while the altar may go higher: the relic of the next (the tier-2 row shows only once that relic was seen).
 const UPGRADE_NEXT: String = "다음은 %s"
 
@@ -1059,7 +1062,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["물은 {water}이면 마릅니다. 젖은 밭에서만 자라니 자주 들여다보세요.", {}],
 		["약초는 {herbalist}가 거두면 상급이 되더군요. 손끝이 다른가 봅니다.", {}],
 		["벤 나무도 때가 되면 그루터기에서 다시 자랍니다. 서두를 것 없지요.", {}],
-		["안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.", {"at": _LIT}],
+		["안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.", {"at": _LIT}],
 		["아직은 조용한 마을입니다. 제단이 밝아지면 사람들이 돌아올 거예요.", {"below": 1}],
 		["여관에 불이 켜지니 저녁 먹을 데가 생겼습니다. 다 덕분이에요.", {"tier": 1, "plot": &"inn"}],
 		["해가 지면 저는 제단 곁으로 갑니다. 거기까지는 이단이 못 들어오거든요.", {"at": _LATE, "home": true}],
@@ -1070,7 +1073,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 	&"innkeeper": [
 		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
 		["창고 상자는 다 같이 쓰는 거예요. 무거운 건 넣어 두고 다니세요.", {}],
-		["쓰러지면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
+		["죽으면 가방 속 재료를 절반쯤 떨어뜨린답니다. 귀한 건 두고 가세요.", {}],
 		["상인 물건은 떨어져도 얼마 지나면 다시 들어와요.", {}],
 		["어서 오세요. 아침 수프는 다 나갔지만 이야기라면 얼마든지 있어요.", {"at": _LIT}],
 		["오늘도 무사히 저녁이네요. 제단 불빛을 보면 마음이 놓여요.", {"at": _LATE, "home": true}],
@@ -1083,7 +1086,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["장비는 부서지기 전에 고치세요. 모루에 주괴만 있으면 됩니다.", {}],
 		["철광석은 {miner}만 캡니다. 급하면 상인에게도 조금 있고요.", {}],
 		["구리는 던전 벽에서 누구나 캘 수 있습니다. 곡괭이만 챙기세요.", {}],
-		["죽을 고비를 넘기면 장비도 같이 상합니다. 돌아오면 모루부터 들르세요.", {}],
+		["한 번 죽었다 깨어나면 장비도 같이 상합니다. 돌아오면 모루부터 들르세요.", {}],
 		["불은 아침에 붙여야 종일 갑니다. 필요한 게 있으면 말씀하세요.", {"at": _LIT}],
 		["망치질은 해 지면 멈춥니다. 다들 자야 하니까요.", {"at": _LATE}],
 		["이단은 문을 못 엽니다. 벽만 잘 쌓아도 밤이 한결 편하지요.", {"at": _LATE}],
@@ -1132,7 +1135,7 @@ const VILLAGER_ASKS: Dictionary[StringName, Dictionary] = {
 		&"wild_buff": "밀가루 자루를 나르다 지쳤습니다. {item} {n}개만 구해 주시겠어요? 은화 {money}닢 드릴게요.",
 		&"log": "굴대를 받칠 {item}가 있어야겠어요. {n}개 가져다주시면 은화 {money}닢을 드리겠습니다.",
 		&"meat": "빵만 먹고 살 수는 없더군요. {item} {n}개만 구해 주시면 은화 {money}닢 드릴게요.",
-		&"ingot_copper": "맷돌 축에 두를 {item}가 닳았습니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
+		&"ingot_copper": "맷돌 축에 두를 {item}가 모자랍니다. {n}개만 부탁드려요. 은화 {money}닢입니다.",
 	},
 }
 const VILLAGER_THANKS: Dictionary[StringName, Array] = {

@@ -2501,10 +2501,11 @@ func _update_next_step() -> void:
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
+			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
 			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.grows(Village.kind_of(player.data)), _relic_stored(inv, progress, Config.BOSS_RELIC), gone)
+				Village.grows(Village.kind_of(player.data)), stored, gone)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met, gone) and not lies:
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")

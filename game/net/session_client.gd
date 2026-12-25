@@ -964,12 +964,12 @@ func drop_combat() -> void:
 	combat = null
 
 
-## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
 const DRAWN_STEPS_MAX: int = 30
 var _drawn_tick: int = 0
 
 
+## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
 func _draw_combat(t_fresh: float) -> void:
 	if combat == null or combat_view == null or not is_instance_valid(combat_view):
 		return
