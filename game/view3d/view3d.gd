@@ -832,7 +832,7 @@ func _light(_delta: float) -> void:
 				_smoke[n] = _chimney()
 				_smoke[n].position = solids.lifts[n]
 				add_child(_smoke[n])
-			_smoke[n].visible = n.is_visible_in_tree()
+			_smoke[n].visible = n.is_visible_in_tree() and n.self_modulate.a >= 1.0  # not before its house stands
 			var puff: StandardMaterial3D = (_smoke[n].draw_pass_1 as QuadMesh).material as StandardMaterial3D
 			puff.albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), _hour)
 

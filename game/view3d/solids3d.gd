@@ -34,6 +34,8 @@ var lifts: Dictionary[Node2D, Vector3] = {}
 var players: Callable = Callable()
 var falling: Array[Falling] = []
 var burning: Array[Burning] = []
+## A plot's pieces while the village grows (VillageView._rise): out of the ground, by where each will stand.
+var rising: Dictionary[SolidStage.Seen, Vector3] = {}
 ## Tells whether the ground at a foot (world px) is burnt.
 var burnt: Callable = Callable()
 var _rev: int = -1
@@ -146,6 +148,7 @@ func follow(delta: float) -> void:
 		_look(stage.pushed[i])
 		if stage.pushed[i].push == 0.0:
 			stage.pushed.remove_at(i)
+	_lift()
 	_fall(delta)
 	_blaze(delta)
 	for s: MeshInstance3D in _spinning:
@@ -197,6 +200,8 @@ func _sync() -> void:
 		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
 		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.what) else at
 		shown[e].remove_meta(&"push")
+		if rising.has(e):
+			rising[e] = shown[e].position
 		_list.append(e)
 		if e.spec.what == &"flame":
 			_fires.append(shown[e])
@@ -218,13 +223,24 @@ func _look(e: SolidStage.Seen) -> void:
 	if e.push != n.get_meta(&"push", 0.0):
 		n.position.x += (e.push - n.get_meta(&"push", 0.0)) * Ground3D.PX
 		n.set_meta(&"push", e.push)
-	var a: float = e.sprite.self_modulate.a
-	if a < 1.0 or n.has_meta(&"rising"):
-		n.set_instance_shader_parameter(&"risen", a)
-		if a < 1.0:
-			n.set_meta(&"rising", true)
-		else:
-			n.remove_meta(&"rising")
+	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
+		rising[e] = n.position
+		_lift()
+
+
+func _lift() -> void:
+	for e: SolidStage.Seen in rising.keys():
+		var n: MeshInstance3D = shown.get(e, null)
+		if n == null or not is_instance_valid(e.sprite):
+			rising.erase(e)
+			continue
+		var a: float = e.sprite.self_modulate.a
+		if a >= 1.0:
+			n.position = rising[e]
+			rising.erase(e)
+			continue
+		var tall: float = n.mesh.get_aabb().end.y + 0.1
+		n.position = rising[e] + Vector3(sin(a * 90.0) * 0.03 * (1.0 - a), -tall * pow(1.0 - a, 1.6), 0.0)
 
 
 func _fell(m: MeshInstance3D, foot: Vector2) -> void:

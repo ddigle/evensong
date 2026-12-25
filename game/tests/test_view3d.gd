@@ -306,6 +306,19 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	var seen_up: int = 0
+	for e: SolidStage.Seen in view.solids.shown:
+		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
+			var home: Vector3 = view.solids.shown[e].position
+			e.sprite.self_modulate.a = 0.3
+			view.solids._look(e)
+			var low: float = view.solids.shown[e].position.y
+			e.sprite.self_modulate.a = 1.0
+			view.solids.follow(0.0)
+			check(low < home.y - 0.2 and view.solids.shown[e].position == home and view.solids.rising.is_empty(), "what the village puts up comes out of the ground and stands")
+			seen_up += 1
+			break
+	check_eq(seen_up, 1, "the well was put up")
 	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
 	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
 	var trunk: Node3D = view.solids.shown[felled]

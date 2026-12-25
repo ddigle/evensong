@@ -8,7 +8,7 @@ global uniform vec3 hero;
 global uniform float shine;    // how bright windows and flames are
 instance uniform vec3 tint = vec3(1.0);    // over 1: a hit's flash
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
-instance uniform float risen = 1.0;    // a house going up: how much of it is there
+instance uniform float risen = 1.0;    // a felled tree on its way out: how much of it is there
 instance uniform float veins = 0.0;    // 1: its violet parts are the second dungeon's corruption, which lives
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 
