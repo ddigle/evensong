@@ -268,6 +268,23 @@ func _check_game() -> void:
 	check_eq(View3D.eased_to(2, 20.0, 18.0, DUE), 3, "still late: the last")
 	check_eq(View3D.eased_to(3, 40.0, 30.0, DUE), 3, "and no further")
 	check_eq(View3D.eased_to(0, 33.4, 5.0, DUE), 0, "a slow processor is not helped by it")
+	# the Surface's 1080p window holds 60 fps, but for a hitch now and then: it stays whole
+	view._ease_begin()
+	for i: int in 1200:
+		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 15.05, DUE)
+	check_eq(View3D.eased, 0, "three hitches in every 60 frames do not make it smaller")
+	for i: int in View3D.EASE_FRAMES:
+		view._ease_frame(33.4, 15.05, DUE)
+	for i: int in View3D.EASE_FRAMES * 3:
+		view._ease_frame(16.65, 15.05, DUE)
+	check_eq(View3D.eased, 0, "nor does one slow second")
+	view._ease_begin()
+	for i: int in View3D.EASE_SKIP + View3D.EASE_FRAMES * View3D.EASE_TIMES:
+		view._ease_frame(33.4, 32.7, DUE)
+	check(View3D.eased == 2 and win.scaling_3d_scale < 1.0, "its full screen comes down (%d)" % View3D.eased)
+	for i: int in 1200:
+		view._ease_frame(16.65, 16.0, DUE)
+	check_eq(View3D.eased, 2, "and stays there once it keeps up")
 	View3D.eased = 2
 	view._set_low()
 	check(win.scaling_3d_scale < 1.0 and view.env.glow_enabled and view.lens.visible, "a step down is smaller, with its glow and blur")

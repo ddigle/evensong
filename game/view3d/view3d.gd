@@ -35,16 +35,18 @@ const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
 ## the 3D picture is, of the window's size; the last one is drawn as the cheap one is. Measured there 12-25: a 1080p window holds 60 fps on
 ## the first step, 2880x1920 on the last (0.6 of it is about a 1080p window's points, with the glow and the blur still there; not measured).
-## PROVISIONAL: the steps between, and what they go by (EASE_FRAMES frames on average this much slower than the screen, 60 fps or a lower
-## limit, with the graphics card busy this long: a slow processor is not helped by a smaller picture).
+## PROVISIONAL: the steps between, and what they go by (EASE_TIMES times in a row EASE_FRAMES frames on average this much slower than the
+## screen, 60 fps or a lower limit, with the graphics card busy this long: a slow processor is not helped by a smaller picture).
 const EASE_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.67]
 const EASE_FRAMES: int = 60
+const EASE_TIMES: int = 3  # one slow second falls into two
 const EASE_LATE: float = 1.12
 const EASE_FAR: float = 1.5
 const EASE_GPU_MS: float = 12.0
-## The first frames after a step are slow by themselves; one hitch counts no more than this (ms).
-const EASE_SKIP: int = 15
-const EASE_MOST_MS: float = 60.0
+## The first frames of a map or a step are slow by themselves; a hitch counts as no more than this many frames, or a few would tell of a
+## machine that keeps up.
+const EASE_SKIP: int = 30
+const EASE_MOST: float = 2.0
 ## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
@@ -101,6 +103,7 @@ var _ease_size: Vector2i = Vector2i.ZERO
 var _ease_n: int = 0
 var _ease_ms: float = 0.0
 var _ease_gpu: float = 0.0
+var _ease_late: int = 0  # how many times in a row it was late
 var _ease_at: int = 0
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
@@ -298,10 +301,12 @@ func _ease_begin() -> void:
 	_ease_n = -EASE_SKIP
 	_ease_ms = 0.0
 	_ease_gpu = 0.0
+	_ease_late = 0
 	_ease_at = Time.get_ticks_usec()
 
 
-## Once a frame: comes down a step when the last frames were late. Never up by itself (it would go back and forth); a screenshot or a film is always whole.
+## Once a frame: sees whether the picture is too much for the machine. Not for a screenshot or a film, which are always whole, nor while another
+## window has the machine (a measuring run counts all the same).
 func _ease() -> void:
 	var size: Vector2i = get_window().size
 	if size != _ease_size:
@@ -311,31 +316,46 @@ func _ease() -> void:
 		_ease_size = size
 		_ease_begin()
 	var now: int = Time.get_ticks_usec()
-	var ms: float = minf((now - _ease_at) / 1000.0, EASE_MOST_MS)
+	var ms: float = (now - _ease_at) / 1000.0
 	_ease_at = now
-	if low or eased >= EASE_SCALES.size() - 1 or not CliOptions.current().screenshot.is_empty() or not Engine.get_write_movie_path().is_empty():
+	var flags: CliOptions = CliOptions.current()
+	if not flags.screenshot.is_empty() or not Engine.get_write_movie_path().is_empty():
 		return
-	_ease_n += 1
-	if _ease_n <= 0:
-		return
-	_ease_ms += ms
-	_ease_gpu += RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
-	if _ease_n < EASE_FRAMES:
+	if get_window().mode == Window.MODE_MINIMIZED or flags.bench.is_empty() and not get_window().has_focus():
+		_ease_begin()
 		return
 	var hz: float = DisplayServer.screen_get_refresh_rate()
 	var fps: float = minf(hz, 60.0) if hz > 0.0 else 60.0
 	if Engine.max_fps > 0:
 		fps = minf(fps, Engine.max_fps)
-	var step: int = eased_to(eased, _ease_ms / _ease_n, _ease_gpu / _ease_n, 1000.0 / fps)
-	if step != eased:
-		eased = step
-		_set_low()
-		print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, EASE_SCALES[step], _ease_ms / _ease_n, _ease_gpu / _ease_n, size.x, size.y])
-		_ease_begin()
-	else:
-		_ease_n = 0
-		_ease_ms = 0.0
-		_ease_gpu = 0.0
+	_ease_frame(ms, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()), 1000.0 / fps)
+
+
+## A frame `ms` after the one before, the graphics card busy `gpu_ms` of it, where `due` ms are wanted: comes down a step when they have
+## been late for EASE_TIMES * EASE_FRAMES frames. Never up by itself: it would go back and forth.
+func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
+	if low or eased >= EASE_SCALES.size() - 1:
+		return
+	_ease_n += 1
+	if _ease_n <= 0:
+		return
+	_ease_ms += minf(ms, due * EASE_MOST)
+	_ease_gpu += gpu_ms
+	if _ease_n < EASE_FRAMES:
+		return
+	var mean: float = _ease_ms / _ease_n
+	var gpu: float = _ease_gpu / _ease_n
+	_ease_n = 0
+	_ease_ms = 0.0
+	_ease_gpu = 0.0
+	var step: int = eased_to(eased, mean, gpu, due)
+	_ease_late = _ease_late + 1 if step != eased else 0
+	if _ease_late < EASE_TIMES:
+		return
+	eased = step
+	_set_low()
+	print("EVENSONG_VIEW3D eased step=%d scale=%.2f ms=%.1f gpu=%.1f window=%dx%d" % [step, EASE_SCALES[step], mean, gpu, get_window().size.x, get_window().size.y])
+	_ease_begin()
 
 
 ## Which picture each part of the world is in: what lies under the entities, what lies over them, or neither (it is 3D, or light).
