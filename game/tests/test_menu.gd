@@ -525,6 +525,19 @@ func _check_pause() -> void:
 	main.pause_menu.close()
 	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, true, false)
 	check(not p._hold_taken, "closed with Esc: a button held since before is not swallowed")
+	# The button that went down on a panel is the panel's until it is let go, closed with Tab over it or not.
+	p.ui_locked = true
+	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
+	main.close_crafting()
+	for i: int in 3:
+		var on: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, i == 0, true)
+		check(not p.ui_locked and on.anim < 0 and on.op == NetProtocol.Op.NONE, "tick %d after a panel closed, the button still down: no blow" % i)
+	p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false)
+	check(p.make_frame(Vector2i.ZERO, p.sim_position, true, true, true).op == NetProtocol.Op.USE, "let go and pressed again: a blow")
+	main.pause_menu.open()
+	main.open_chest(Rect2i(Vector2i.ZERO, Vector2i.ONE))
+	check(main._paused_over() and not main.chest_open(), "no chest opens under the pause menu")
+	main.pause_menu.close()
 	await await_frames(3)
 	var later: NetProtocol.InputFrame = p.make_frame(Vector2i.ZERO, p.sim_position, true, false, false, true)
 	check(later.dash or p._buffer_dash > 0, "a press after that counts")

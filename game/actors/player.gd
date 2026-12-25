@@ -1049,6 +1049,13 @@ func take_presses() -> void:
 	_keys_taken = Engine.get_physics_frames()
 
 
+## The panel that held this player closed: its keys and the button still down on it (a click on a slot, Tab before letting go) start nothing here.
+func let_go() -> void:
+	ui_locked = false
+	take_presses()
+	_hold_taken = true
+
+
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0

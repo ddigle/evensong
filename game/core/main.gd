@@ -1379,7 +1379,7 @@ func drop_selected(half: bool = false) -> void:
 	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
-		net.queue_op(request(NetProtocol.Op.DROP, -1, count))
+		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	_apply_offline(WorldItems.drop(current_world().data, player.sim_position, player.inventory,
@@ -2276,7 +2276,7 @@ func toggle_collection() -> void:
 func close_collection() -> void:
 	hud.collection.close()
 	if player != null and is_instance_valid(player):
-		player.ui_locked = false
+		player.let_go()
 
 
 func _collection_input(event: InputEvent) -> void:
@@ -3304,7 +3304,7 @@ func shop_open() -> bool:
 func open_shop(tile: Vector2i) -> void:
 	var sh: Shop = world_shop()
 	if sh == null or not (shop_on or _in_session()) or current_map != Merchant.MAP or crafting_open() or chest_open() \
-			or shop_open() or collection_open() or player == null or not player.vitals.alive() \
+			or shop_open() or collection_open() or _paused_over() or player == null or not player.vitals.alive() \
 			or (player.carrying_altar and not Config.SHOP_WHILE_CARRYING) or _praying_refuses("shop"):
 		return
 	var col: Collection = world_collection()
@@ -3321,7 +3321,7 @@ func close_shop() -> void:
 	hud.shop.close()
 	hud.set_open(false)
 	if player != null and is_instance_valid(player):
-		player.ui_locked = false
+		player.let_go()
 	if _in_session():
 		var kept: Array[NetProtocol.InputFrame] = []
 		for q: NetProtocol.InputFrame in net.local_ops:
@@ -3537,7 +3537,7 @@ func close_crafting() -> void:
 	hud.crafting.close()
 	hud.set_open(false)
 	if player != null and is_instance_valid(player):
-		player.ui_locked = false
+		player.let_go()
 
 
 ## Closes the panel when the player is no longer at its station (down, another map, the table gone). M7a: the chest
@@ -3770,10 +3770,16 @@ func chest_open() -> bool:
 	return hud != null and hud.chest.is_open()
 
 
+## Whether the pause menu is up: in a session F's request opens the chest or the shop a tick or more later, and it opened under the menu, with
+## nobody locked once that closed.
+func _paused_over() -> bool:
+	return pause_menu != null and pause_menu.is_open()
+
+
 ## F at the storage chest on footprint `rect`: its panel with the inventory, the player stands while it is open. M7c: in a
 ## session on this machine's world (NetSession.chest_wanted), whose chest slots follow the host's edits.
 func open_chest(rect: Rect2i) -> void:
-	if crafting_open() or chest_open() or shop_open() or collection_open() or player == null or not player.vitals.alive() \
+	if crafting_open() or chest_open() or shop_open() or collection_open() or _paused_over() or player == null or not player.vitals.alive() \
 			or _praying_refuses("chest"):
 		return
 	var chest: WorldData.Chest = current_world().data.chest_at(rect.position)
@@ -3792,7 +3798,7 @@ func close_chest() -> void:
 	hud.chest.close()
 	hud.set_open(false)
 	if player != null and is_instance_valid(player):
-		player.ui_locked = false
+		player.let_go()
 
 
 ## A click on inventory slot `slot` while the chest is open: store that stack (as much as fits). M7c: in a session a CHEST
