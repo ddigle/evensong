@@ -9,6 +9,8 @@ extends Node3D
 
 const SWAY: float = 0.07
 const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
+const FEET: int = 24  # card.gdshader's
+const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
 const CELL: int = 16
 ## Lies on the ground (DecorView.PATHS): leaves.
 const LIES: Array[int] = [11]
@@ -34,6 +36,7 @@ const TREE_REACH: float = 2.6
 var view: DecorView
 var ground: Ground3D
 var _rev: int = 0
+var _trod: Dictionary[int, Vector2] = {}  # by instance id: a foe is gone when it dies
 var _due: Array[Vector2i] = []
 ## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
 static var _beds: Dictionary[Vector2i, Dictionary] = {}
@@ -82,6 +85,25 @@ func follow() -> void:
 	for i: int in mini(_due.size(), AT_ONCE if not _all.is_empty() else _due.size()):  # a purifying or a night's spread changes many squares at once
 		var k: Vector2i = _due.pop_back()
 		_show(k)
+
+
+## The grass gives way to whoever walks through it (`who`: Cards3D.walkers), and rises again behind them: each has a place that comes after them.
+func tread(who: Dictionary[int, Vector2], delta: float) -> void:
+	for n: int in _trod.keys():
+		if not who.has(n):
+			_trod.erase(n)
+	var feet: PackedVector3Array = []
+	for n: int in who:
+		var at: Vector2 = _trod.get(n, who[n])
+		at = who[n] if at.distance_to(who[n]) > 64.0 else at.lerp(who[n], 1.0 - exp(-delta * RISE))
+		_trod[n] = at
+		for p: Vector2 in [who[n], at] as Array[Vector2]:
+			if feet.size() < FEET:
+				var w: Vector3 = ground.at(p)
+				feet.append(Vector3(w.x, w.z, 1.0 if p == who[n] else 0.7))
+	_mat.set_shader_parameter(&"feet_n", feet.size())
+	feet.resize(FEET)
+	_mat.set_shader_parameter(&"feet", feet)
 
 
 ## Square `k` as it is now.

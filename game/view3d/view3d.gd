@@ -23,6 +23,7 @@ const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
+const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
 const CAVE_SHADOWS: int = 3
@@ -705,6 +706,7 @@ func _follow(delta: float) -> void:
 		drips.follow(flat)
 	if decor != null:
 		decor.follow()
+		decor.tread(cards.walkers(), delta)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
@@ -860,6 +862,7 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
+	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
 	if cave != null:
 		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
 		env.ambient_light_energy = 1.0

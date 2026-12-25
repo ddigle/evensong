@@ -173,6 +173,10 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
 			wrong.append(str(tile))
 	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	# the grass gives way to who walks through it and rises behind them; who is gone leaves nothing
+	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
+	view.decor.tread({1: Vector2(110, 100)}, 0.1)
+	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
 	# a tree by a square's edge: what grew at its foot in the next square goes with it
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):

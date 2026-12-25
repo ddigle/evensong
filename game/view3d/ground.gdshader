@@ -38,8 +38,8 @@ void fragment() {
 	float line = max(max(textureLod(signs, at + vec2(one.x, 0.0), 0.0).a, textureLod(signs, at - vec2(one.x, 0.0), 0.0).a),
 			max(textureLod(signs, at + vec2(0.0, one.y), 0.0).a, textureLod(signs, at - vec2(0.0, one.y), 0.0).a));
 	c *= 1.0 - LINE_SHADE * drawn * step(0.9, line);
-	ALBEDO = c * (1.0 - s.a);
 	vec2 cell = floor(UV);
+	ALBEDO = c * (1.0 - s.a) * under_clouds(cell);
 	ivec2 b = ivec2(cell) % 4;
 	vec2 lit_at = cell + 0.5;
 	float d = distance(lit_at, zone.xy);

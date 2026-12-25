@@ -180,6 +180,14 @@ textures/canvas_textures/default_texture_filter=0
 
 [shader_globals]
 
+cloud_noise={
+"type": "sampler2D",
+"value": "res://art/fable/cloud_noise_f01.png"
+}
+clouds={
+"type": "float",
+"value": 0.0
+}
 hero={
 "type": "vec3",
 "value": Vector3(0, -1000, 0)
