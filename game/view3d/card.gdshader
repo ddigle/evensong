@@ -5,11 +5,12 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
-instance uniform vec4 cell;    // x, y, w, h in px of the sheet
-instance uniform float rim = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
-instance uniform float there = 1.0;    // how much of it is drawn: less where someone stands behind it
-instance uniform float gone = 0.0;    // a corpse: how far it has fallen to ash
-uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
+instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
+instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
+instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
+instance uniform float gone : instance_index(3) = 0.0;    // a corpse: how far it has fallen to ash
+uniform bool many = false;    // a MultiMesh: each has its cell in its custom data, and for the cell's y (0) when it comes up, if it is new
+uniform float now = 0.0;    // Decor3D's clock
 const int FEET = 16;    // Decor3D.FEET
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
 uniform int feet_n = 0;
@@ -23,6 +24,11 @@ void vertex() {
 	box = many ? INSTANCE_CUSTOM : cell;
 	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
 	if (many) {
+		box.y = 0.0;
+		if (INSTANCE_CUSTOM.y > 0.0) {
+			float k = clamp((now - INSTANCE_CUSTOM.y) / 0.5, 0.0, 1.0);
+			VERTEX.y *= k * (1.0 + 0.9 * (1.0 - k) * k);    // a little over its height, and back
+		}
 		float lean = 0.0;
 		float low = 0.0;
 		for (int i = 0; i < feet_n; i++) {
