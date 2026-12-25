@@ -6,6 +6,7 @@ uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
+instance uniform float rim = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there = 1.0;    // how much of it is drawn: less where someone stands behind it
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
 varying flat vec4 box;
@@ -44,6 +45,11 @@ void fragment() {
 	ALBEDO = c.rgb;
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's
 	EMISSION = c.rgb * (zone_light(stands) + glows * shine);
+	if (rim > 0.0 && c.a >= 0.5) {
+		vec2 here = floor(px) + 0.5;
+		float open = step(textureLod(sheet, (here - vec2(0.0, 1.0)) / size, 0.0).a, 0.5) + 0.7 * step(textureLod(sheet, (here + vec2(1.0, 0.0)) / size, 0.0).a, 0.5);
+		EMISSION += vec3(0.42, 0.48, 0.66) * min(open, 1.0) * rim * smoothstep(1.0, 1.9, shine);
+	}
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }

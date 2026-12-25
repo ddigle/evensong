@@ -172,6 +172,8 @@ func _check_game() -> void:
 	var mask_was: int = main.get_viewport().canvas_cull_mask
 	var layers_was: Dictionary[int, int] = {}
 	_items_of(main, layers_was)
+	var cover: TitleBack = TitleBack.new()  # a guest's JoinCover goes only after the game it covered is drawn
+	add_node(cover)
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	check(View3D.live == null and view._curtain.visible, "before its first frame the picture is dark")
@@ -183,6 +185,8 @@ func _check_game() -> void:
 	var middle: Vector2 = view.cam.unproject_position(view.ground.at(main.player.position))
 	check(view.ground_under(middle).distance_to(main.player.position) < 1.5, "the ground under the player's feet is found there (%s, %s)" % [
 		view.ground_under(middle), main.player.position])
+	cover.free()
+	check_eq(win.content_scale_mode, Window.CONTENT_SCALE_MODE_CANVAS_ITEMS, "the cover gone after the view came: still at the window's own size")
 	# a wall
 	var c: Vector2i = Vector2i(main.player.position / Config.TILE) + Vector2i(6, 0)
 	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_STONE

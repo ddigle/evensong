@@ -64,8 +64,8 @@ func _process(delta: float) -> void:
 	_draw_frame()
 
 
-## Shows `s` with the village's cell (0, 0) at `origin` (world px); `near`: this machine's player is near enough to read the name.
-func show_spot(s: Villagers.Spot, origin: Vector2, near: bool = false) -> void:
+## Shows `s` with the village's cell (0, 0) at `origin` (world px).
+func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 	visible = s.outdoors and s.shown > 0.0
 	modulate.a = s.shown
 	position = (origin + s.pos).round()
@@ -74,10 +74,14 @@ func show_spot(s: Villagers.Spot, origin: Vector2, near: bool = false) -> void:
 		frame = 0
 		_time = 0.0
 	facing = s.facing
-	tag.show_name(NamesKo.villager(id), near and not bubble.talking())
 	if not visible:
 		bubble.hush()
 	_draw_frame()
+
+
+## Its name over its head, while it says nothing.
+func show_name(on: bool) -> void:
+	tag.show_name(NamesKo.villager(id), on and visible and not bubble.talking())
 
 
 ## It says `text` over its head (another line replaces the one still up).

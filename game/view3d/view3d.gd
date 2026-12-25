@@ -105,7 +105,7 @@ var _ease_ms: float = 0.0
 var _ease_gpu: float = 0.0
 var _ease_late: int = 0  # how many times in a row it was late
 var _ease_at: int = 0
-var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
+static var _sharp: int = 0  # how many hold the window sharp (hold_sharp)
 
 
 func _init(p_main: Main) -> void:
@@ -215,9 +215,7 @@ func _start() -> void:
 	lm.shader = load("res://view3d/lens.gdshader") as Shader
 	lens.material = lm
 	_lens_layer.add_child(lens)
-	var win: Window = get_window()
-	_was_scale = win.content_scale_mode
-	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS  # the 3D picture at the window's own size, the HUD as before
+	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -227,10 +225,27 @@ func _start() -> void:
 	_set_low()
 
 
+## The window drawn at its own size while anything holds it so (this view, TitleBack), in the project's 480x270 when none does. Counted, for one
+## may go after the next has come (a guest's JoinCover is freed once the game it covered is drawn).
+static func hold_sharp() -> void:
+	_sharp += 1
+	_show_sharp()
+
+
+static func let_sharp_go() -> void:
+	_sharp -= 1
+	_show_sharp()
+
+
+static func _show_sharp() -> void:
+	(Engine.get_main_loop() as SceneTree).root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp > 0 else Window.CONTENT_SCALE_MODE_VIEWPORT
+
+
 func _stop() -> void:
 	if live != self:
 		return
 	live = null
+	let_sharp_go()
 	cards.leave()
 	walls.leave()
 	if decor != null:
@@ -262,7 +277,6 @@ func _stop() -> void:
 	if is_instance_valid(world):
 		world.lighting.visible = true
 	if is_inside_tree():
-		get_window().content_scale_mode = _was_scale
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
@@ -646,17 +660,18 @@ func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
 
 
 func _chimney() -> GPUParticles3D:
-	var p: GPUParticles3D = _specks(26, 5.5, 0.34, Color(0.86, 0.8, 0.76, 0.42))
+	var p: GPUParticles3D = _specks(44, 5.0, 0.15, Color(0.86, 0.8, 0.76, 0.34))
 	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
 	m.direction = Vector3(0.45, 1.0, 0.0)
-	m.spread = 9.0
+	m.spread = 14.0
+	(m.color_ramp as GradientTexture1D).gradient.set_offset(2, 0.3)  # thinner from there on
 	m.initial_velocity_min = 0.5
 	m.initial_velocity_max = 0.8
 	m.gravity = Vector3(0.12, 0.05, 0.0)
 	var c: Curve = Curve.new()
 	c.max_value = 3.0
 	c.add_point(Vector2(0, 0.7))
-	c.add_point(Vector2(1, 2.8))
+	c.add_point(Vector2(1, 2.4))
 	var ct: CurveTexture = CurveTexture.new()
 	ct.curve = c
 	m.scale_curve = ct

@@ -18,9 +18,8 @@ func _init(p_main: Main) -> void:
 
 
 func _ready() -> void:
-	var back: ColorRect = ColorRect.new()
-	back.color = MenuTheme.BG
-	back.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var back: TitleBack = TitleBack.new()
+	back.show_for(false)
 	add_child(back)
 	TitleMenu.add_name(self)
 	var holder: CenterContainer = CenterContainer.new()

@@ -6,9 +6,13 @@ extends RefCounted
 ## While the altar is off the village's plaza (altar_at) they live their away days (Villagers.away_entry). Whoever such a change, or a house that has
 ## just risen, puts somewhere else at once fades out where it was and in where it is (_eased); nobody pops up.
 
+## PROVISIONAL (by eye): how much nearer another must be to take the name.
+const NAME_KEEP_PX: float = 6.0
+
 ## The plans they live by now (null: that one stays in, the altar being on its door).
 var plans: Array[Villagers.Plan] = []
 var views: Array[VillagerView] = []
+var _named: StringName = &""  # whose name is shown
 var holds: Array[Villagers.Hold] = []
 ## The village's cell (0, 0) in world px.
 var origin: Vector2 = Vector2.ZERO
@@ -85,7 +89,26 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 		if _last[i] != null and not jumped:
 			s = _eased(_last[i], s)
 		_last[i] = s
-		views[i].show_spot(s, origin, player_feet.distance_to(origin + s.pos) <= Config.HEAD_NAME_RANGE_PX)
+		views[i].show_spot(s, origin)
+	_name_nearest(player_feet)
+
+
+## The name over the nearest one's head only: by the altar three stand so close that their names lay over each other. The one named keeps it
+## until another is NAME_KEEP_PX nearer.
+func _name_nearest(player_feet: Vector2) -> void:
+	var best: VillagerView = null
+	var least: float = Config.HEAD_NAME_RANGE_PX
+	for v: VillagerView in views:
+		if not is_instance_valid(v) or not v.visible:
+			continue
+		var far: float = v.position.distance_to(player_feet) - (NAME_KEEP_PX if v.id == _named else 0.0)
+		if far <= least:
+			least = far
+			best = v
+	_named = best.id if best != null else &""
+	for v: VillagerView in views:
+		if is_instance_valid(v):
+			v.show_name(v == best)
 
 
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.

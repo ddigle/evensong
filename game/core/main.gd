@@ -841,7 +841,7 @@ func _bind(p: Player) -> void:
 	if not _gave:
 		_gave = true
 		if CliOptions.current().test_pause and pause_menu != null:
-			pause_menu.open.call_deferred()  # QA 12-15: the pause menu (a session's room list) in a screenshot, offline or in a session
+			get_tree().create_timer(0.3).timeout.connect(pause_menu.open)  # QA 12-15: the pause menu in a screenshot, offline or in a session, once the 3D picture is there
 		for entry: Array in CliOptions.current().give:
 			var id: StringName = entry[0]
 			var count: int = entry[1]
