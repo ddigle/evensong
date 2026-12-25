@@ -313,6 +313,15 @@ class Maker:
 		for h: Color in [ca, cb, cc] as Array[Color]:
 			col.append(Color(h.srgb_to_linear(), h.a))
 
+	## Round, not faceted: corners in one place share the way they face.
+	func smooth() -> void:
+		var sum: Dictionary[Vector3, Vector3] = {}
+		for i: int in pos.size():
+			var k: Vector3 = pos[i].snappedf(0.001)
+			sum[k] = sum.get(k, Vector3.ZERO) + nrm[i]
+		for i: int in pos.size():
+			nrm[i] = sum[pos[i].snappedf(0.001)].normalized()
+
 	func done() -> ArrayMesh:
 		var arr: Array = []
 		arr.resize(Mesh.ARRAY_MAX)
@@ -358,8 +367,8 @@ static func voxels(rows: PackedStringArray, pal: Dictionary, deep: float = 2.0, 
 	return m.done()
 
 
-## A turned solid: `profile` rows of (radius, height) from the foot up (units), a colour for each row.
-static func turned(profile: PackedVector2Array, hues: PackedColorArray, sides: int, wild: float = 0.0, seed_: int = 1) -> ArrayMesh:
+## A turned solid: `profile` rows of (radius, height) from the foot up (units), a colour for each row. `soft`: lit round, no facets.
+static func turned(profile: PackedVector2Array, hues: PackedColorArray, sides: int, wild: float = 0.0, seed_: int = 1, soft: bool = false) -> ArrayMesh:
 	var r: RandomNumberGenerator = RandomNumberGenerator.new()
 	r.seed = seed_
 	var rings: Array[PackedVector3Array] = []
@@ -375,6 +384,8 @@ static func turned(profile: PackedVector2Array, hues: PackedColorArray, sides: i
 		for s: int in sides:
 			var e: int = (s + 1) % sides
 			m.quad(rings[i][e], rings[i][s], rings[i - 1][s], rings[i - 1][e], hues[i], hues[i - 1])
+	if soft:
+		m.smooth()
 	return m.done()
 
 

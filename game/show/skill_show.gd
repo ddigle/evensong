@@ -374,7 +374,7 @@ static func bell_mesh() -> ArrayMesh:
 	var light: Color = Color(1.0, 0.86, 0.5, 1.0)
 	var p: PackedVector2Array = [Vector2(1.45, 0.0), Vector2(1.62, 0.1), Vector2(1.5, 0.34), Vector2(1.5, 0.44), Vector2(1.2, 0.8), Vector2(1.02, 1.35), Vector2(0.98, 1.45), Vector2(0.94, 1.9),
 		Vector2(0.8, 2.2), Vector2(0.4, 2.42), Vector2(0.3, 2.5), Vector2(0.32, 2.75), Vector2(0.01, 2.8)]
-	return turned(p, [dark, light, brass, light, brass, brass, light, brass, brass, light, dark, dark, dark], 16)
+	return turned(p, [dark, light, brass, light, brass, brass, light, brass, brass, light, dark, dark, dark], 24, 0.0, 1, true)
 
 
 ## 저녁 종: the great bell of the evening prayer comes out of the sky and tolls three times; light goes over the ground, flowers of light open.
@@ -676,6 +676,7 @@ func _ray(a: Vector3, b: Vector3, hue: Vector3, sec: float) -> void:
 ## 하룻밤 숲: a seed thrown becomes an old oak in a breath; its vines hold the foes, flowers run out over the field, and it goes in petals.
 func night_forest() -> void:
 	crowd(to, 7, 2.8)
+	held = true
 	ease_to(self, ^"push", Vector3(3.9, 2.4, 0.0), 0.8)
 	ease_to(self, ^"zoom", -3.0, 1.0)
 	await wait(0.5)
@@ -700,6 +701,8 @@ func night_forest() -> void:
 	shock(to, 5.5, LEAF * 1.2, 0.6)
 	var glow: OmniLight3D = lamp(over(to, 2.0) + Vector3(0, 0, 1.6), Color(0.7, 1.0, 0.5), 2.0, 11.0)
 	ease_to(glow, ^"light_energy", 5.0, 0.8)
+	var crown: OmniLight3D = lamp(over(to, 6.5) + Vector3(-1.5, 0, 4.0), Color(1.0, 0.95, 0.7), 0.0, 10.0)
+	ease_to(crown, ^"light_energy", 6.0, 0.7)
 	dust(over(to, 0.1), 40, Vector3(1.4, 0.1, 1.0))
 	# the vines: out along the ground to each foe, and up round it
 	for h: HereticSim in foes:
@@ -737,6 +740,7 @@ func night_forest() -> void:
 	run(tree, &"risen", 1.0, 0.0, 0.8)
 	drop(tree, 0.85)
 	run(ring, &"there", 1.0, 0.0, 0.9)
+	ease_to(crown, ^"light_energy", 0.0, 0.8)
 	ease_to(glow, ^"light_energy", 0.0, 1.2)
 	held = false
 	dim_to = 1.0
@@ -779,7 +783,7 @@ static func cap_mesh() -> ArrayMesh:
 	var top: Color = Color(0.3, 0.86, 0.78, 0.8)
 	var p: PackedVector2Array = [Vector2(0.34, 0.0), Vector2(0.24, 0.25), Vector2(0.2, 0.95), Vector2(0.24, 1.3), Vector2(1.02, 1.12), Vector2(1.14, 1.2), Vector2(1.04, 1.5), Vector2(0.72, 1.82),
 		Vector2(0.3, 2.0), Vector2(0.01, 2.04)]
-	return turned(p, [stem, stem, stem, gill, gill, Color(0.7, 1.0, 0.9, 1.6), cap, cap, top, top], 12, 0.02, 3)
+	return turned(p, [stem, stem, stem, gill, gill, Color(0.7, 1.0, 0.9, 1.6), cap, cap, top, top], 16, 0.02, 3, true)
 
 
 ## 달버섯: caps as high as a house come up under the moon, one from the spores of the last; they breathe out light, and the whole field sleeps.

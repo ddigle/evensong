@@ -21,5 +21,5 @@ void fragment() {
 	}
 	float l = dot(c.rgb, vec3(0.3, 0.6, 0.1));
 	float rim = step(textureLod(sheet, (px + cell.xy + vec2(0.5, -0.5)) / one, 0.0).a, 0.5);
-	ALBEDO = hue * (0.25 + 1.5 * l) + hue * rim * 1.6 + vec3(0.25) * step(0.6, l);
+	ALBEDO = hue * (0.1 + 1.05 * l * l) * vec3(0.75, 1.0, 1.0) + hue * rim * 1.5 + vec3(0.2) * step(0.72, l);
 }
