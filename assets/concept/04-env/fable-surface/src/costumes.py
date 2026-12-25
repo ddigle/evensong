@@ -12,9 +12,9 @@ PAL = {
 }
 HEAD = {
 "paladin": {
- "south": (9, 8, ["....AAAAAA....", "....AokklA....", "....AokklA....", ".....AklA.....", "...AAAijAAA...", "..AdddijeefA..", ".AddddijeeefA.", ".AdddeijeeffA.", "AiiiiiijjjjjjA", "AeAOIIIIMMOAfA", "AeAIIAIIAIMAfA", "AfAIIAIMAMMAfA", ".AfAINIMNMAfA.", "..AAOOOOOOAA.."]),
+ "south": (9, 8, ["....AAAAAA....", "....AokklA....", "....AokklA....", ".....AklA.....", "...AAAijAAA...", "..AdddijeefA..", ".AddddijeeefA.", ".AdddeijeeffA.", "AiiiiiijjjjjjA", "AeACBIIMMHCAfA", "AeAIIAIIAIMAfA", "AfAIIAIMAMMAfA", ".AfAINIMNMAfA.", "..AAOOOOOOAA.."]),
  "east": (6, 8, ["......AAAAAA.....", "....AAokkkkkA....", "...AokkkkkkllA...", "..AokkkllAAAA....", ".AokklAAAiijAA...", ".AoklAAddiijeeA..", ".AkklAdddddeeefA.", ".AkllAddddeeeffA.",
-   "..AlAAjjjjjiiiiiA", "...A.AfeeeAIIMA..", ".....AfeeAIIAIA..", ".....AffeAIIKMA..", "......AffAIIMMA..", ".......AAAOOIA..."]),
+   "..AlAAjjjjjiiiiiA", "...A.AfeeeACFMA..", ".....AfeeAIIAIA..", ".....AffeAIIKMA..", "......AffAIIMMA..", ".......AAAOOIA..."]),
  "north": (9, 8, ["....AAAAAA....", "....AokklA....", "....AokklA....", "....AokklA....", "..AAAokklAAA..", "..AddokkleeA..", ".AdddokkleefA.", ".AdddokkleefA.", "AiiiiokkljjjjA", "AddddAklAeeffA", "AedddeAAeeeffA", ".AeeeeeeeeffA.", "..AffeeeeffA..", "...AAAAAAAA..."])},
 "cleric": {
  "south": (9, 11, ["....AAAAAA....", "..AAuuuuvvAA..", ".AuuuuuuvvvvA.", "AuuuuuuuvvvvyA", "AuiiiiddjjjjyA", "AuiCBBBCCCCjyA", "AuiCBIIIMMCjyA", "AuiIIAIIAIMjyA", "AviIIAIMAMMjyA", ".AviINIMNMjyA.", "..AvvOOOOjyA.."]),

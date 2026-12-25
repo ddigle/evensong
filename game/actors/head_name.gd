@@ -11,7 +11,7 @@ const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + Effe
 ## A 32-syllable name was drawn about 280 px wide over the head.
 const MAX_W: int = 80
 ## IMPL: the text's bottom over the feet with nothing over the head (clear of the HP bars, CombatView.FRIEND_BAR_Y; the villagers' place).
-const BARE_BOTTOM: int = -29
+const BARE_BOTTOM: int = -31
 
 var text: String = ""
 var _full: String = ""  # the name as given (`text` is it cut)

@@ -175,13 +175,17 @@ func _check_costumes() -> void:
 				there = there or walk.get_pixel(i % walk.get_width(), i / walk.get_width()) == col
 			check(there, "%s: the cloth %s is drawn" % [class_id, col.to_html(false)])
 			check(not col in BodyColors.HAIR, "%s: the cloth %s is no hair colour" % [class_id, col.to_html(false)])
+		var south: Image = walk.get_region(Rect2i(0, 0, 32, 32))
+		var hair: int = range(32 * 32).filter(func(i: int) -> bool: return south.get_pixel(i % 32, i / 32) in BodyColors.HAIR).size()
+		check(hair >= 4, "%s: some hair shows under the hat, so that its colour can be chosen (%d px)" % [class_id, hair])
 		check(BodyColors.material(0, 0, class_id) == null, "%s: preset 0 is the clothes as drawn" % class_id)
 		var dyed: PackedColorArray = BodyColors.material(0, 1, class_id).get_shader_parameter(&"src")
 		check_eq(Array(dyed), ramp, "%s: an outfit preset swaps its cloth" % class_id)
 		check_eq(BodyColors.costume_ramp(class_id, BodyColors.OUTFIT_PRESETS[1]).size(), ramp.size(), "%s: step for step" % class_id)
 	check_eq(seen.size(), Config.CLASSES.size(), "every class has clothes of its own")
 	check(off.is_empty(), "nothing hangs under the ground: %s" % ", ".join(off))
-	check(32 - top <= -CombatView.FRIEND_BAR_Y - 1, "the tallest hat (%d px) ends under a friend's HP bar" % (32 - top))
+	# the bar's box: its inside rows and an outline row under them
+	check(32 - top <= -CombatView.friend_bar_y() - CombatView.FRIEND_BAR_SIZE.y - 1, "the tallest hat (%d px) ends under a friend's HP bar" % (32 - top))
 
 
 ## The light in the praying cleric's hands (Character.hand_light): the body's cell of its own sheet in every direction, mirrored with the
