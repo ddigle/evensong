@@ -1048,6 +1048,7 @@ func show_head_name(name_text: String, near: bool) -> void:
 		if name_text.is_empty() or not near:
 			return
 		head_name = HeadName.new()
+		head_name.rest_on(not effect_marks.shown.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 		add_child(head_name)
 	head_name.show_name(name_text, near)
 
@@ -1170,6 +1171,8 @@ func _sync_view() -> void:
 	_hold = maxi(_hold - 1, 0)
 	altar_mark.visible = carrying_altar  # M5b
 	altar_mark.raise(not kinds.is_empty())  # 2-3: else it sits on the head
+	if head_name != null:
+		head_name.rest_on(not kinds.is_empty(), carrying_altar, prayer_mark.kind != PrayerMark.Kind.NONE)
 
 
 ## The state this player came in with (a saved HP, a teammate already hurt or down) is no blow: the next look compares with it.

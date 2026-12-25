@@ -143,6 +143,15 @@ func _check_head_name() -> void:
 	check(not other.head_name.visible, "no name: nothing")
 	other.show_head_name("순례길을오래걸어온아주아주긴이름의팔라딘입니다", true)  # QA 12-15: cut like the room list
 	check(UiText.width(other.head_name.text) <= HeadName.MAX_W and other.head_name.text.ends_with(NamesKo.CUT_MARK), "a long name is cut")
+	check_eq(other.head_name.position.y + HeadName.TOP_Y + UiText.LINE, float(HeadName.BARE_BOTTOM), "right over the head")
+	other.head_name.rest_on(true, false)
+	check(other.head_name.position.y + HeadName.TOP_Y + UiText.LINE <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "over the marks when there are some")
+	other.head_name.rest_on(false, true)
+	check_eq(other.head_name.position.y, 0.0, "over the carried altar")
+	other.prayer_mark.show_mark(PrayerMark.Kind.TURN, 0, 0, false)
+	other._sync_view()
+	check(other.head_name.position.y + HeadName.TOP_Y + UiText.LINE <= PrayerMark.arrow_at().y, "over a prayer's mark: whose turn it is stays readable")
+	other.prayer_mark.show_mark(PrayerMark.Kind.NONE)
 	check(HeadName.TOP_Y + UiText.LINE <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "over the effect marks")
 	check(Config.HEAD_NAME_RANGE_PX >= 4.0 * Config.TILE and Config.HEAD_NAME_RANGE_PX <= 6.0 * Config.TILE, "about five tiles")
 

@@ -52,6 +52,7 @@ var sprites: Dictionary[Vector2i, Sprite2D] = {}
 ## Goes up when a surface tile is looked at again (an edit there) or a cave tile's decor changes; by square of SQUARE tiles, the revision of its last
 ## one (Decor3D and Relics3D redraw only those).
 const SQUARE: int = 16
+const AROUND: int = 3
 var revision: int = 0
 var changed: Dictionary[Vector2i, int] = {}
 
@@ -99,9 +100,13 @@ static func pick(p_data: WorldData, c: Vector2i) -> int:
 
 ## Tile `c` and its 8 neighbours are grass and `c` holds nothing.
 static func free_grass(p_data: WorldData, c: Vector2i) -> bool:
+	return free_ground(p_data, c, Terrain.GRASS)
+
+
+static func free_ground(p_data: WorldData, c: Vector2i, terrain: int) -> bool:
 	for dy: int in range(-1, 2):
 		for dx: int in range(-1, 2):
-			if p_data.terrain_at(c + Vector2i(dx, dy)) != Terrain.GRASS:
+			if p_data.terrain_at(c + Vector2i(dx, dy)) != terrain:
 				return false
 	for layer: int in [WorldData.Layer.VEGETATION, WorldData.Layer.PLACEABLE, WorldData.Layer.WALL, WorldData.Layer.FLOOR_PIECE]:
 		if p_data.get_value(layer, c) != 0:
@@ -124,6 +129,8 @@ func update_cell(c: Vector2i) -> void:
 		return
 	_mark(c)
 	_mark(c + Vector2i(0, 1))  # a built wall's face covers it
+	for d: Vector2i in [Vector2i(-1, -1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(1, 1)] as Array[Vector2i]:
+		_mark((c + d * AROUND).clamp(Vector2i.ZERO, data.size - Vector2i.ONE))  # R107: what grows round it (Decor3D._growing)
 	var want: int = pick(data, c)
 	var s: Sprite2D = sprites.get(c, null)
 	if want < 0:

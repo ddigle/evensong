@@ -3,16 +3,42 @@ extends Node3D
 ## R99 (view only): the meadow's small flowers, ferns and grass (DecorView) as upright cards in the wind, one MultiMesh a square of the map (a
 ## small one: the Mobile renderer gives a mesh the light of eight lamps at most). Fallen leaves stay in the floor's picture. In the flat game's
 ## canvas what stands here is not drawn (Flat3D.NOWHERE).
+## R107 (view only, no node and no data of its own): past the village the meadow grows in drifts, so that one field does not look like the next:
+## tall grass that sways, one kind of flower together, ferns and grass at the foot of the trees, and bare turf between (cards_at).
+## On the corrupted land stand dead grass, thorns and now and then a rib (ash_at).
 
 const SWAY: float = 0.07
+const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
 const CELL: int = 16
 ## Lies on the ground (DecorView.PATHS): leaves.
 const LIES: Array[int] = [11]
 
+const TALL: String = "res://art/fable/decor_tall_f01.png"  # assets/concept/04-env/meadow/tall_grass.py
+const TALL_KINDS: int = 6
+const DEAD: String = "res://art/fable/decor_ash_f01.png"  # assets/concept/04-env/ash-ground/ash_growth.py: grass x3, thorns x2, ribs
+const DEAD_KINDS: int = 6
+const DEAD_FROM: float = 0.52
+## The flowers a drift may be of (DecorView.PATHS): not the ones that look like an herb to pick or stand out from afar.
+const DRIFT_FLOWERS: Array[int] = [3, 4, 7, 8, 9, 10]
+const FERN: int = 12
+## PROVISIONAL (by eye on the desktop): how wide the drifts are (tiles), from what value of the noise (0..1) grass and flowers grow, how many
+## stand on a tile in the middle of one, how far from a trunk its undergrowth reaches (tiles).
+const DRIFT_TILES: float = 7.0
+const GRASS_FROM: float = 0.56
+const FLOWER_FROM: float = 0.62
+const MOST: int = 5
+const BED_TILES: float = 19.0  # one kind of flower keeps to so wide a piece of the meadow
+const FLOWER_SHARE: float = 0.34
+const TREE_REACH: float = 2.6
+
 var view: DecorView
 var ground: Ground3D
 var _rev: int = 0
+var _due: Array[Vector2i] = []
+## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
+static var _beds: Dictionary[Vector2i, Dictionary] = {}
 var _all: Dictionary[Vector2i, MultiMeshInstance3D] = {}  # by square
+var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
 
@@ -27,7 +53,11 @@ func setup(p_view: DecorView, p_ground: Ground3D, cards: Cards3D) -> void:
 	if _mat != null:
 		return
 	var all: Array[Texture2D] = DecorView.textures()
-	var sheet: Image = Image.create_empty(all.size() * CELL, CELL, false, Image.FORMAT_RGBA8)
+	var tall: Image = LightGen.to_rgba8((load(TALL) as Texture2D).get_image())
+	var sheet: Image = Image.create_empty((all.size() + TALL_KINDS + DEAD_KINDS) * CELL, CELL, false, Image.FORMAT_RGBA8)
+	sheet.blit_rect(tall, Rect2i(Vector2i.ZERO, tall.get_size()), Vector2i(all.size() * CELL, 0))
+	var dead: Image = LightGen.to_rgba8((load(DEAD) as Texture2D).get_image())
+	sheet.blit_rect(dead, Rect2i(Vector2i.ZERO, dead.get_size()), Vector2i((all.size() + TALL_KINDS) * CELL, 0))
 	for i: int in all.size():
 		var one: Image = LightGen.to_rgba8(all[i].get_image())
 		sheet.blit_rect(one, Rect2i(Vector2i.ZERO, one.get_size()), Vector2i(i * CELL, 0))
@@ -44,20 +74,38 @@ func leave() -> void:
 
 
 func follow() -> void:
-	if view.revision == _rev:
-		return
-	for k: Vector2i in view.changed:
-		if view.changed[k] > _rev:
-			_show(k)
-	_rev = view.revision
+	if view.revision != _rev:
+		for k: Vector2i in view.changed:
+			if view.changed[k] > _rev and not _due.has(k):
+				_due.append(k)
+		_rev = view.revision
+	for i: int in mini(_due.size(), AT_ONCE if not _all.is_empty() else _due.size()):  # a purifying or a night's spread changes many squares at once
+		var k: Vector2i = _due.pop_back()
+		_show(k)
 
 
 ## Square `k` as it is now.
 func _show(k: Vector2i) -> void:
 	var at: Array[Transform3D] = []
 	var cells: PackedColorArray = []
+	var near: Dictionary[Vector2i, float] = _growing(k)
+	var bed: Dictionary[Vector2i, Array] = _bed(k)
+	drifts[k] = 0
 	for y: int in range(k.y * DecorView.SQUARE, (k.y + 1) * DecorView.SQUARE):
 		for x: int in range(k.x * DecorView.SQUARE, (k.x + 1) * DecorView.SQUARE):
+			var c: Vector2i = Vector2i(x, y)
+			var trunk: float = near.get(c, INF)
+			var grown: Array[Vector3i] = []
+			if trunk >= 0.0 and (trunk <= TREE_REACH or bed.has(c)) and may_grow(view.data, c):
+				grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else bed[c])
+			elif trunk >= 0.0 and may_wither(view.data, c):
+				grown = ash_at(c)
+			for e: Vector3i in grown:
+				drifts[k] += 1
+				var tall: bool = e.x >= DecorView.PATHS.size()
+				var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
+				at.append(Transform3D(Basis.from_scale(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX), ground.at(Vector2(c * CELL) + Vector2(e.y, e.z))))
+				cells.append(Color(e.x * CELL, 0.0, px.x, px.y))
 			var s: Sprite2D = view.sprites.get(Vector2i(x, y), null)
 			if s == null:
 				continue
@@ -83,3 +131,100 @@ func _show(k: Vector2i) -> void:
 	for i: int in at.size():
 		mm.set_instance_transform(i, at[i])
 		mm.set_instance_custom_data(i, cells[i])
+
+
+## What is near the tiles of square `k`: how far the nearest trunk is (tiles), or -1 beside something to pick, which nothing may hide.
+func _growing(k: Vector2i) -> Dictionary[Vector2i, float]:
+	var out: Dictionary[Vector2i, float] = {}
+	var reach: int = DecorView.AROUND  # TREE_REACH, rounded up
+	for y: int in range(k.y * DecorView.SQUARE - reach, (k.y + 1) * DecorView.SQUARE + reach):
+		for x: int in range(k.x * DecorView.SQUARE - reach, (k.x + 1) * DecorView.SQUARE + reach):
+			var c: Vector2i = Vector2i(x, y)
+			if not view.data.in_bounds(c):
+				continue
+			var stands: int = view.data.get_value(WorldData.Layer.PLACEABLE, c)
+			var tree: bool = stands == WorldData.PLACEABLE_TREE
+			if not tree and stands != WorldData.PLACEABLE_BAG and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
+				continue
+			var r: int = reach if tree else 1
+			for dy: int in range(-r, r + 1):
+				for dx: int in range(-r, r + 1):
+					var o: Vector2i = c + Vector2i(dx, dy)
+					var was: float = out.get(o, INF)
+					out[o] = minf(was, Vector2(dx, dy).length() if tree else -1.0)
+	return out
+
+
+func _bed(k: Vector2i) -> Dictionary[Vector2i, Array]:
+	if not _beds.has(k):
+		var made: Dictionary[Vector2i, Array] = {}
+		for y: int in range(k.y * DecorView.SQUARE, (k.y + 1) * DecorView.SQUARE):
+			for x: int in range(k.x * DecorView.SQUARE, (k.x + 1) * DecorView.SQUARE):
+				var cards: Array[Vector3i] = cards_at(Vector2i(x, y))
+				if not cards.is_empty():
+					made[Vector2i(x, y)] = cards
+		_beds[k] = made
+	return _beds[k]
+
+
+## Bare grass past the village that no wall's face covers.
+static func may_grow(data: WorldData, c: Vector2i) -> bool:
+	return data.in_bounds(c) and DecorView.free_grass(data, c) and not Village.near(data, c) and not Walls.is_built(data, c + Vector2i(0, -1))
+
+
+static func may_wither(data: WorldData, c: Vector2i) -> bool:
+	return data.in_bounds(c) and DecorView.free_ground(data, c, Terrain.ASH) and not Walls.is_built(data, c + Vector2i(0, -1))
+
+
+## The drifts' extra cards on tile `c` where they may grow: [picture (DecorView.PATHS, then TALL's), its foot's px in the tile] each. `trunk`: how
+## far the nearest one is (_growing). By tile alone like all decor, so every machine shows the same.
+static func cards_at(c: Vector2i, trunk: float = INF) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var grass: float = drift(c, 0)
+	var flower: float = drift(c, 1)
+	var shade: bool = trunk <= TREE_REACH
+	if not shade and grass < GRASS_FROM and flower < FLOWER_FROM:
+		return out
+	var many: float = maxf((grass - GRASS_FROM) / 0.2, (flower - FLOWER_FROM) / 0.2) * MOST
+	if shade:
+		many = maxf(many, 3.0 - trunk)
+	var blooms: bool = flower >= FLOWER_FROM and flower - FLOWER_FROM > grass - GRASS_FROM
+	var bed: Vector2 = (Vector2(c).rotated(0.6) + Vector2(_smooth(Vector2(c) / 5.0, 3), _smooth(Vector2(c) / 5.0, 4)) * 9.0) / BED_TILES
+	var kind: int = DRIFT_FLOWERS[int(WangTable.hash01(floori(bed.x) + 905, floori(bed.y) + 383) * DRIFT_FLOWERS.size())]
+	for i: int in mini(int(many + WangTable.hash01(c.x + 211, c.y + 89)), MOST):
+		var h: float = WangTable.hash01(c.x * 7 + i * 131, c.y * 13 + i * 17)
+		var picture: int = DecorView.PATHS.size() + int(h * TALL_KINDS)
+		if shade and h < 0.55:
+			picture = FERN if h < 0.3 else 0
+		elif blooms:
+			picture = kind if h < FLOWER_SHARE else 0 if h < 0.7 else picture
+		out.append(Vector3i(picture, int(WangTable.hash01(c.x + i * 37, c.y + 401) * CELL), int(WangTable.hash01(c.x + 733, c.y + i * 53) * CELL)))
+	return out
+
+
+## What stands on tile `c` of the corrupted land, as cards_at's.
+static func ash_at(c: Vector2i) -> Array[Vector3i]:
+	var out: Array[Vector3i] = []
+	var many: float = (drift(c, 2) - DEAD_FROM) / 0.24 + WangTable.hash01(c.x + 59, c.y + 307)
+	for i: int in clampi(int(many), 0, 2):
+		var h: float = WangTable.hash01(c.x * 11 + i * 71, c.y * 5 + i * 29)
+		var kind: int = int(h / 0.24) if h < 0.72 else 3 + int((h - 0.72) / 0.13) if h < 0.98 else 5
+		out.append(Vector3i(DecorView.PATHS.size() + TALL_KINDS + mini(kind, DEAD_KINDS - 1), int(WangTable.hash01(c.x + i * 41, c.y + 613) * CELL),
+			int(WangTable.hash01(c.x + 877, c.y + i * 47) * CELL)))
+	return out
+
+
+## Smooth noise over the map, 0..1; `field`: another one. Turned against the tiles and roughened, so that no edge of a drift runs along the grid.
+static func drift(c: Vector2i, field: int) -> float:
+	var p: Vector2 = Vector2(c).rotated(0.6) / DRIFT_TILES
+	return _smooth(p, field) * 0.76 + _smooth(p * 3.1, field + 7) * 0.24
+
+
+static func _smooth(p: Vector2, field: int) -> float:
+	var a: Vector2i = Vector2i(p.floor())
+	var f: Vector2 = p - Vector2(a)
+	f = f * f * (Vector2(3.0, 3.0) - 2.0 * f)
+	a += Vector2i(1511 + field * 677, 947 + field * 389)
+	var up: float = lerpf(WangTable.hash01(a.x, a.y), WangTable.hash01(a.x + 1, a.y), f.x)
+	var down: float = lerpf(WangTable.hash01(a.x, a.y + 1), WangTable.hash01(a.x + 1, a.y + 1), f.x)
+	return lerpf(up, down, f.y)

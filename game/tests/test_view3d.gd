@@ -124,24 +124,25 @@ func _check_props(main: Main, view: View3D) -> void:
 			wrong.append(s.name)
 		stand += int(s.texture != lies)
 	check(wrong.is_empty() and stand > 100 and _flowers(view) == stand, "%d flowers and tufts stand, the leaves lie (%d)" % [stand, _flowers(view)])
+	_check_drifts(view, d)
 	var one: Vector2i = Walls.NO_CELL
 	for tile: Vector2i in world.decor.sprites:
 		if world.decor.sprites[tile].texture != lies:
 			one = tile
 	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_STONE
 	world.decor.update_cell(one + Vector2i(0, -1))
-	await await_frames(1)
+	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
 	check(world.decor.sprites.has(one) and _flowers(view) < stand, "nor the one a wall's face covers")
 	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_NONE
 	world.decor.update_cell(one + Vector2i(0, -1))
-	await await_frames(1)
+	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
 	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_TORCH)
 	world.decor.update_cell(one)
-	await await_frames(1)
+	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
 	check_eq(_flowers(view), stand - 1, "a tile built on has none")
 	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_NONE)
 	world.decor.update_cell(one)
-	await await_frames(1)
+	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
 
 
 func _flowers(view: View3D) -> int:
@@ -149,7 +150,37 @@ func _flowers(view: View3D) -> int:
 	for m: MultiMeshInstance3D in view.decor.get_children():
 		if not m.is_queued_for_deletion():
 			n += m.multimesh.instance_count
+	for k: Vector2i in view.decor.drifts:
+		n -= view.decor.drifts[k]
 	return n
+
+
+## R107: the meadow's drifts: some tiles thick, others bare, nothing in the village, on what is built or beside an herb.
+func _check_drifts(view: View3D, d: WorldData) -> void:
+	var thick: int = 0
+	var bare: int = 0
+	for y: int in d.size.y:
+		for x: int in d.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			var n: int = Decor3D.cards_at(c).size() if Decor3D.may_grow(d, c) else 0
+			thick += int(n >= 3)
+			bare += int(n == 0 and DecorView.free_grass(d, c) and not Village.near(d, c))
+	check(thick > 300 and bare > thick, "%d tiles thick, %d bare" % [thick, bare])
+	var wrong: PackedStringArray = []
+	var near: Dictionary[Vector2i, float] = {}
+	for tile: Vector2i in view.world.items.plants:
+		near = view.decor._growing(tile / DecorView.SQUARE)
+		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
+			wrong.append(str(tile))
+	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	# a tree by a square's edge: what grew at its foot in the next square goes with it
+	for c: Vector2i in view.world.fixtures.nodes:
+		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
+			var at: int = view.decor._rev
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP))
+			check(view.world.decor.changed[c / DecorView.SQUARE + Vector2i(1, 0)] > at, "felled by the edge: the next square is drawn again too")
+			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
+			break
 
 
 ## `n` and what is under it, by instance id (some of it is freed on the way): its layer.

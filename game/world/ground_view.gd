@@ -23,6 +23,7 @@ var _chunks: Dictionary[Vector2i, TileMapLayer] = {}
 ## R93: a display cell with grass at every corner; drawn from one big painting that does not repeat for 32 tiles
 ## (TilesetBuilder.add_grass_macro).
 static var GRASS_KEY: int = Terrain.key_of_corners(PackedByteArray([Terrain.GRASS, Terrain.GRASS, Terrain.GRASS, Terrain.GRASS]))
+static var ASH_KEY: int = Terrain.key_of_corners(PackedByteArray([Terrain.ASH, Terrain.ASH, Terrain.ASH, Terrain.ASH]))
 
 static var _surface_table: WangTable
 
@@ -36,6 +37,7 @@ static func surface_table() -> WangTable:
 			return null
 		_surface_table = WangTable.from_tile_set(ts)
 		TilesetBuilder.add_grass_macro(ts)  # after the table: never one of its candidates
+		TilesetBuilder.add_ash_macro(ts)
 	return _surface_table
 
 
@@ -191,9 +193,10 @@ func _draw_cell(d: Vector2i) -> void:
 	var key: int = data.key_at_display(d)
 	var e: WangTable.KeyEntry = table.entries[key]
 	var chunk: Vector2i = chunk_of(d)
-	if key == GRASS_KEY and table.tile_set.has_source(TilesetBuilder.SRC_GRASS_MACRO):
+	var macro: int = TilesetBuilder.SRC_GRASS_MACRO if key == GRASS_KEY else TilesetBuilder.SRC_ASH_MACRO if key == ASH_KEY else -1
+	if macro >= 0 and table.tile_set.has_source(macro):
 		var n: int = TilesetBuilder.MACRO_TILES
-		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, TilesetBuilder.SRC_GRASS_MACRO, Vector2i(posmod(d.x, n), posmod(d.y, n)))
+		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, macro, Vector2i(posmod(d.x, n), posmod(d.y, n)))
 	else:
 		var i: int = table.pick(key, d)
 		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, e.sources[i], e.coords[i], 0)

@@ -20,6 +20,7 @@ vec2 crisp(vec2 px) {
 	return seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 }
 
+const float LINE_SHADE = 0.75;    // PROVISIONAL (by eye on boss 1's floor)
 const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
 
 void fragment() {
@@ -32,6 +33,11 @@ void fragment() {
 	float drawn = in_view.x * in_view.y * in_map.x * in_map.y;
 	c = mix(c, v.rgb, drawn * step(0.5, v.a));
 	vec4 s = textureLod(signs, (floor(px) + 0.5 - flat_at) / flat_size, 0.0) * drawn;
+	vec2 one = 1.0 / flat_size;    // a dark px round every line drawn on the floor: a boss's warnings stay readable in the red light he stands in
+	vec2 at = (floor(px) + 0.5 - flat_at) / flat_size;
+	float line = max(max(textureLod(signs, at + vec2(one.x, 0.0), 0.0).a, textureLod(signs, at - vec2(one.x, 0.0), 0.0).a),
+			max(textureLod(signs, at + vec2(0.0, one.y), 0.0).a, textureLod(signs, at - vec2(0.0, one.y), 0.0).a));
+	c *= 1.0 - LINE_SHADE * drawn * step(0.9, line);
 	ALBEDO = c * (1.0 - s.a);
 	vec2 cell = floor(UV);
 	ivec2 b = ivec2(cell) % 4;

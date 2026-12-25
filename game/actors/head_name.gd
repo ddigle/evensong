@@ -2,14 +2,16 @@ class_name HeadName
 extends Node2D
 ## R84 (사람이 정함, the #183 question: names over the heads only when near): another player's character name over its head, shown while
 ## the local player stands on the same map within Config.HEAD_NAME_RANGE_PX of it (Main._update_head_names, a session only). Drawn in the
-## UI font (UiText), unshaded so it reads at night, centred over the feet with its bottom GAP px over the effect marks and the carried
-## altar (their topmost place).
+## UI font (UiText), unshaded so it reads at night, centred over the feet right above what is over the head: nothing (and the HP bar), the
+## effect marks, a prayer's mark, or the carried altar.
 
 ## IMPL: the text's top row over the feet (the effect marks' raised top, then a line of text).
 const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + EffectMarks.GAP) - UiText.LINE
 ## PROVISIONAL (QA 12-15, as R85's room list): a long name is cut to this width (px, UiText; 8 Hangul syllables) with NamesKo.CUT_MARK.
 ## A 32-syllable name was drawn about 280 px wide over the head.
 const MAX_W: int = 80
+## IMPL: the text's bottom over the feet with nothing over the head (clear of the HP bars, CombatView.FRIEND_BAR_Y; the villagers' place).
+const BARE_BOTTOM: int = -27
 
 var text: String = ""
 var _full: String = ""  # the name as given (`text` is it cut)
@@ -31,6 +33,11 @@ func show_name(name_text: String, near: bool) -> void:
 		text = NamesKo.cut_to(name_text, MAX_W)
 		queue_redraw()
 	visible = on
+
+
+## Right above the head; `marks` over it: above those; the `altar` it carries or a prayer's mark (`prays`): at the top (TOP_Y).
+func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
+	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
 
 
 func _draw() -> void:
