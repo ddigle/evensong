@@ -520,6 +520,15 @@ func walkers() -> Dictionary[int, Vector2]:
 	return out
 
 
+## Where the players on this map are (world px).
+func players() -> Array[Vector2]:
+	var out: Array[Vector2] = []
+	for c: Card in _alive:
+		if is_instance_valid(c.node) and c.node is Player:
+			out.append(c.node.position)
+	return out
+
+
 ## Where player `p` is between two ticks: as Player.update_draw, but not on whole px, which are several of the window's.
 static func between(p: Player) -> Vector2:
 	if p.smooth_draw and p.tick_from.distance_to(p.sim_position) <= Player.MAX_DRAWN_STEP_PX:
