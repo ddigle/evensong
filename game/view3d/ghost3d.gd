@@ -30,12 +30,12 @@ func leave() -> void:
 		build.stands = false
 
 
-## `tier`: the altar's.
-func follow(tier: int) -> void:
+## `tier`: the altar's; `solid`: it stands as a solid in this world (an old front village's is a flat picture: AltarGhost's outline alone shows).
+func follow(tier: int, solid: bool = true) -> void:
 	shown.visible = false
 	if altar.is_visible_in_tree() and altar.rect.has_area():
 		var rows: Dictionary = Village.layout(Village.Kind.OAK).altars
-		if rows.has(str(tier)):
+		if solid and rows.has(str(tier)):
 			var row: Dictionary = rows[str(tier)]
 			_show(Solids3D.mesh(StringName(str(row["base"]))), "solids", ground.at((Vector2(altar.rect.position) + Vector2(altar.rect.size) * Vector2(0.5, 1.0)) * Config.TILE), altar.allowed)
 	elif build.is_visible_in_tree():

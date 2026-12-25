@@ -209,7 +209,7 @@ func show_sim(b: BossSim) -> void:
 	_snd_hp = b.hp
 	_snd_poisoned = b.poisoned()
 	rig.position = Feel.jitter(_hitstop)
-	_hitstop = maxi(_hitstop - 1, 0)
+	_hitstop = maxi(_hitstop - CombatView.steps, 0)
 	position = b.pos.round()
 	var row: int = RigData.sheet_row(b.facing)
 	var mirror: float = -1.0 if RigData.is_mirrored(b.facing) else 1.0
