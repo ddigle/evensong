@@ -2,7 +2,7 @@
 
 사람이 고르기 전의 시안이다. 생성 0회: 코드와 손으로 찍은 점뿐이라 도구·모델·job id가 없다. 게임의 클래스, 아이템, 규칙은 이 그림을 모른다.
 
-- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py --copy` (2차, 이어서 Godot `--import`)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py` (2차), `src/thief3.py --copy` (3차, 이어서 Godot `--import`)
 - 몸은 `04-env/fable-surface/src`의 조각 인형을 그대로 부른다(그쪽 파일은 고치지 않았다). 머리와 몸통이 지금 몸과 픽셀까지 같다
 - 허리의 쌍검: `sig_thief_blades_d01.png`(A, 양 허리, 권장), `sig_thief_blades_d01b.png`(B, 등허리에 교차). 가죽 칼집은 1배에서 잎사귀로 보여 뺐다
 - 휘두르기: `body_d01_twin.png`, 검과 같은 배치(8장, 64칸, 첫 칸은 시작 그림). 오른손 베기는 둘째 장, 왼손 베기는 여섯째 장에 맞는다. 0.8초에 두 번
@@ -17,3 +17,10 @@
 - `sig_thief_blades_d02<멘 모습>_<칼>.png`: 멘 모습 a 낮은 X, b 높은 X(칼자루 위), c 높은 X(칼자루 아래). 등 표식 자리(몸 뒤, 북쪽만 앞)
 - `body_d02_twin_<휘두르기>_<칼>.png`: 휘두르기 a 감아 베기, b 내리찍기. 칼은 a 곧은, b 휜, c 바늘(외곽선을 아래와 오른쪽에만)
 - 게임의 묶음(SETS): a = 멘a 칼a 휘a, b = 멘b 칼b 휘b, c = 멘c 칼c 휘a. 대조표 `contact_d02.png`
+
+## 3차 (사람: 단검으로 짧게, 동작이 어색함)
+
+- `sig_thief_blades_d03<멘 모습>_<칼>.png`: a 칼자루가 어깨 옆으로 보임(날 +2px), b 손에 든 길이 그대로
+- `body_d03_twin_<휘두르기>_<칼>.png`: 휘두르기 a 엇갈려 베기, b 찍기, c 가위 베기. 단검은 a 곧은(날 5px), b 휜(5.5px), c 조금 긴(7px)
+- 길이는 `STEEL` 하나에서 나온다. 궤적은 칼끝을 지나게 계산하고, 칼과 팔뚝의 각도와 전체 폭을 실행할 때마다 찍는다
+- 게임의 묶음(SETS): a = 멘a 칼a 휘a, b = 멘b 칼b 휘b, c = 멘a 칼c 휘c (2차 그림은 게임에서 뺐다). 대조표 `contact_d03.png`

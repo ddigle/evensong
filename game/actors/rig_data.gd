@@ -146,11 +146,11 @@ const DRAFTS: PackedStringArray = ["a", "b", "c"]
 
 
 static func draft_signature(set_name: String) -> Signature:
-	return Signature.new(&"blades", SLOT_BACK, DRAFT_DIR + "sig_thief_blades_d02_%s.png" % set_name)
+	return Signature.new(&"blades", SLOT_BACK, DRAFT_DIR + "sig_thief_blades_d03_%s.png" % set_name)
 
 
 static func draft_twin_sheet(set_name: String) -> Texture2D:
-	return load(DRAFT_DIR + "body_d02_twin_%s.png" % set_name) as Texture2D
+	return load(DRAFT_DIR + "body_d03_twin_%s.png" % set_name) as Texture2D
 
 
 static func sheet(anim: int) -> Texture2D:
