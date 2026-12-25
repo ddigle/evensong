@@ -741,6 +741,7 @@ func _follow(delta: float) -> void:
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
+	ghost.point(main.marker, world.data)
 	if cave != null:
 		cave.follow()
 		relics.follow()

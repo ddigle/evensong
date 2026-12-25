@@ -126,17 +126,17 @@ static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
 ## stands there in 3D, where a wall's top reaches over its face too. No edge is drawn between two tops that meet. `whole`: only beside one that fills
 ## the row from its north edge on, not one that begins NORTH px in. An open door has no top.
 static func top_mask(data: WorldData, c: Vector2i, y: int, whole: bool = false) -> int:
-	var m: int = (1 if _topped(data, c + Vector2i(0, -1)) else 0) | (4 if _topped(data, c + Vector2i(0, 1)) else 0)
+	var m: int = (1 if topped(data, c + Vector2i(0, -1)) else 0) | (4 if topped(data, c + Vector2i(0, 1)) else 0)
 	for side: Vector2i in [Vector2i(1, 2), Vector2i(-1, 8)] as Array[Vector2i]:
 		var n: Vector2i = Vector2i(c.x + side.x, y)
 		var up: Vector2i = n + Vector2i(0, -1)
-		var over: bool = _topped(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
-		if over or _topped(data, n) and (y == c.y and not whole or _topped(data, up)):
+		var over: bool = topped(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
+		if over or topped(data, n) and (y == c.y and not whole or topped(data, up)):
 			m |= side.y
 	return m
 
 
-static func _topped(data: WorldData, c: Vector2i) -> bool:
+static func topped(data: WorldData, c: Vector2i) -> bool:
 	return Walls.is_built(data, c) and not Walls.is_open_door(data, c)
 
 

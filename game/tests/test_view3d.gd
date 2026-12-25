@@ -335,6 +335,17 @@ func _check_game() -> void:
 	check_eq(off_wall, 0, "its whole top picks its tile")
 	var face: Vector3 = Vector3(foot.get_center().x * Ground3D.PX, view.ground.height(foot.get_center()) + 4.0 * Ground3D.PX, foot.end.y / Ground3D.A * Ground3D.PX)
 	check_eq(Aim.feet_cell(view.ground_under(view.cam.unproject_position(face))), c + Vector2i.DOWN, "the foot of its face the tile below")
+	# the target's brackets lie on its top (the ground they are drawn on is under it), and only there
+	var aimed: TargetMarker = TargetMarker.new()
+	aimed.visible = true
+	aimed.position = Vector2(c * Config.TILE)
+	view.ghost.point(aimed, world.data)
+	var lies: Vector2 = Vector2(view.ghost.brackets.position.x, view.ghost.brackets.position.z * Ground3D.A) / Ground3D.PX
+	check(view.ghost.brackets.visible and foot.has_point(lies) and view.ghost.brackets.position.y > top_y, "a wall aimed at has the brackets on it (%s)" % lies)
+	aimed.position.x += 2 * Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(not view.ghost.brackets.visible, "the ground beside it shows its own")
+	aimed.free()
 	world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x] = Walls.KIND_NONE
 	world.builds.update_cell(c)
 	await await_frames(2)
@@ -385,6 +396,14 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	# an effect that starts on somebody in the picture glows as one he came with
+	var me: Cards3D.Card = _card_of(view, main.player)
+	var marks: EffectMarks = main.player.get_node("EffectMarks")
+	for kinds: Array[int] in [[EffectMarks.Kind.POISON] as Array[int], [EffectMarks.Kind.BUFF, EffectMarks.Kind.POISON] as Array[int]]:
+		marks.show_kinds(kinds)
+		check(marks._sprites.all(func(m: Sprite2D) -> bool: return me.glows.has(m)), "%d marks over the player glow" % kinds.size())
+	marks.show_kinds([])
+	check(me.glows.any(func(m: Variant) -> bool: return is_instance_valid(m) and m is AltarMark), "and so does the altar he carries")
 	var had: int = view.world.entities.get_child_count()
 	var flash: AltarRaise = AltarRaise.new(Vector2(100, 100), 90.0, true)
 	view.world.add_child(flash)

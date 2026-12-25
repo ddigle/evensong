@@ -603,11 +603,25 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_default_texture_filter(c.item, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
 	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
-		var g: Sprite2D = n as Sprite2D
-		if g.material == FixtureView.unshaded_material():
-			RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
-			c.glows.append(g)
+		_glow(n, c)
+	var marks: Node = c.node.get_node_or_null(^"EffectMarks")
+	if marks != null and not marks.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
+		marks.child_entered_tree.connect(_on_mark.bind(c.node))
 	return true
+
+
+func _glow(n: Node, c: Card) -> void:
+	var g: Sprite2D = n as Sprite2D
+	if g != null and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
+		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
+		c.glows.append(g)
+
+
+func _on_mark(n: Node, holder: Node2D) -> void:
+	var c: Card = _of.get(holder)
+	if c != null and c.cell >= 0:
+		c.glows = c.glows.filter(func(v: Variant) -> bool: return is_instance_valid(v))
+		_glow(n, c)
 
 
 static func glow_mark() -> ShaderMaterial:
