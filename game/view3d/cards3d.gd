@@ -609,9 +609,25 @@ func _corner(c: Card) -> Vector2i:
 	return Vector2i(c.cell % SMALL_COLS, c.cell / SMALL_COLS) * SMALL
 
 
+## A cell of the full sheet for whoever has no solid to be seen by: the one of the farthest flame, whose torch still stands there and gives light
+## (a dungeon's shrine, which has its light itself, keeps its own)
+## (a base of 140 torches left no cell for a heretic, or for the player come back to it).
+func _make_room(big: bool) -> void:
+	var last: Card = null
+	for c: Card in _alive:
+		if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
+				and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
+			last = c
+	if last != null:
+		last.mesh.visible = false
+		_far(last, true)
+
+
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
 	var from: Array[int] = _free_big if c.big else _free_small
+	if from.is_empty() and c.body == null:
+		_make_room(c.big)
 	if from.is_empty():
 		c.mesh.visible = false
 		return false
@@ -626,11 +642,25 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_default_texture_filter(c.item, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
 	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
-		var g: Sprite2D = n as Sprite2D
-		if g.material == FixtureView.unshaded_material():
-			RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
-			c.glows.append(g)
+		_glow(n, c)
+	for m: Node in c.node.get_children():
+		if m is EffectMarks and not m.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
+			m.child_entered_tree.connect(_on_mark.bind(c.node))
 	return true
+
+
+func _glow(n: Node, c: Card) -> void:
+	var g: Sprite2D = n as Sprite2D
+	if g != null and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
+		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
+		c.glows.append(g)
+
+
+func _on_mark(n: Node, holder: Node2D) -> void:
+	var c: Card = _of.get(holder)
+	if c != null and c.cell >= 0:
+		c.glows = c.glows.filter(func(v: Variant) -> bool: return is_instance_valid(v))
+		_glow(n, c)
 
 
 static func glow_mark() -> ShaderMaterial:

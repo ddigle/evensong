@@ -35,6 +35,7 @@ class Flash:
 	var cell: Vector2i
 	var age: int = 0
 	var ash: Sprite2D
+	var waited: bool = false  # wait_for
 
 
 ## A channel under way: its centre tile and ticks so far (PlayerSim.channel_tick).
@@ -53,11 +54,14 @@ var flashes: Array[Flash] = []
 var channels: Array[Channel] = []
 ## 2-3: the tiles the spread just took (Flash: no ash smear).
 var creeps: Array[Flash] = []
-## False: the lines and the smears are not drawn, for Rite3D shows the purification (the spread's embers are, still).
+## False: the lines and the smears are not drawn, for Rite3D shows the purification (the spread's embers are, still, and the smears of the tiles
+## that wait for a raised altar's ring: the ash lies there until it comes).
 var drawn: bool = true:
 	set(v):
 		drawn = v
-		ash_layer.visible = v
+		ash_layer.visible = v or flashes.any(func(f: Flash) -> bool: return f.waited)
+		for f: Flash in flashes:
+			f.ash.visible = v or f.waited
 		glow.queue_redraw()
 var ash_layer: Node2D
 var glow: GlowDraw
@@ -119,6 +123,7 @@ func flash(cells: Array[Vector2i]) -> void:
 		s.centered = false
 		s.position = Vector2(c * Config.TILE + ash_offset(ash_index(c)))
 		s.light_mask = Config.LIGHT_LAYER_WORLD
+		s.visible = drawn
 		ash_layer.add_child(s)
 		f.ash = s
 		flashes.append(f)
@@ -133,6 +138,9 @@ func wait_for(arrives: Callable, fresh: int) -> int:
 		if f.age >= 0 and f.age <= fresh:
 			var ticks: int = arrives.call(f.cell)
 			f.age = -ticks
+			f.waited = true
+			f.ash.visible = true
+			ash_layer.visible = true
 			n += 1
 	glow.queue_redraw()
 	return n

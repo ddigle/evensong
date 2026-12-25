@@ -876,6 +876,17 @@ func _check_spawn_tiles() -> void:
 	lay(w, spawn, false)
 	check(arena.spawn_ok(Arena.spawn_feet(spawn), []) and arena.spawn_cells == cells0, "taken down: as before")
 	check_eq(Arena.surface_spawn_cells(w, SafeZone.for_world(w)), cells0, "worked out from scratch: the same tiles")
+	# Ash behind walls: in a shut ring nobody could leave it, and he kept a place of the cap.
+	var no: Array[Player] = []
+	var tiles: Dictionary[Vector2i, bool] = {}
+	check(arena._leads_away(spawn, no, tiles), "a spawn tile in the open: a way leads off")
+	for x: int in range(-3, 4):
+		for y: int in range(-3, 4):
+			if maxi(absi(x), absi(y)) == 3:
+				put(w, spawn + Vector2i(x, y), Walls.KIND_DOOR if x == 0 and y == 3 else Walls.KIND_STONE)
+	check(arena.spawn_ok(Arena.spawn_feet(spawn), []) and not arena._leads_away(spawn, no, tiles), "walled in with a shut door: no heretic there")
+	put(w, spawn + Vector2i(0, 3), Walls.KIND_DOOR_OPEN)
+	check(arena._leads_away(spawn, no, tiles), "its door open: again")
 	# The dungeon: walls and a door around the arrival room (Chebyshev 3), the door shut.
 	var dun: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
 	var dun_arena: Arena = Arena.new()

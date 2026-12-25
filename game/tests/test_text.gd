@@ -689,6 +689,22 @@ func _check_hud() -> void:
 	cp.move_selection(-1)
 	check(cp.in_view(cp.recipes.size() - 1) and cp.rows_past() == Vector2i(cp.recipes.size() - shown, 0), "on the last, the rows above")
 	check(cp.row_rect(cp.recipes.size() - 1).end.y + 1 + UiText.LINE <= cp.panel_rect().end.y, "the count's line is under the last row")
+	# The wheel goes through the list under the mouse; what a key framed is not what a click elsewhere makes.
+	var made: Array[int] = []
+	var note_made: Callable = func(i: int) -> void: made.append(i)
+	cp.craft_requested.connect(note_made)
+	var third: Vector2 = Rect2(cp.row_rect(cp.first + 2)).get_center()
+	cp.wheel(-1, third)
+	check(cp.first == cp.recipes.size() - shown - 1 and cp.selected == cp.first + 2, "a notch up: the list goes on, the frame stays under the mouse")
+	check(cp.click_at(third) == cp.selected and made == ([cp.selected] as Array[int]), "a click makes the framed one")
+	made.clear()
+	cp.move_selection(1)
+	cp._rests = third  # where the mouse is
+	cp.click_at(third)
+	check(made.is_empty() and cp.selected == cp.first + 2, "after a key a click on another row only frames it")
+	cp.click_at(third)
+	check_eq(made, [cp.selected] as Array[int], "the next makes it")
+	cp.craft_requested.disconnect(note_made)
 	cp.close()
 	# Playtest 12-11 (together-11): a stronger zeal over a weaker one (a prayer's over a meditation's) says its number again; a weaker not.
 	hud._effect_since[EffectMarks.Kind.ZEAL] = -Hud.EFFECT_WORDS_MS - 1
@@ -1030,6 +1046,7 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	# Where F means something else there, it stays that: meditating (F ends it), a downed ally beside (F held revives).
 	p.prayer_role = Prayer.Role.MEDITATING
 	check(not main._crop_takes_f(p, crop) and main.prompt_for(p)[1] == "묵상 끝내기", "meditating: F ends it, not the crop's")
+	check(not main.pick_up(), "whatever he aims at: the tap is the meditation's")
 	p.prayer_role = Prayer.Role.NONE
 	var downed: Player = main.add_ally("archer", true)
 	downed.teleport(p.sim_position + Vector2(10, 0))

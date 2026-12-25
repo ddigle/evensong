@@ -10,6 +10,8 @@ var ground: Ground3D
 var build: BuildGhost
 var altar: AltarGhost
 var shown: MeshInstance3D
+## The target's brackets (TargetMarker) on the top of the wall or shut door they are for: it stands over the ground they are drawn on.
+var brackets: MeshInstance3D
 var _mats: Dictionary[Texture2D, ShaderMaterial] = {}
 var _walls: Dictionary[bool, ArrayMesh] = {}
 
@@ -23,6 +25,40 @@ func setup(p_ground: Ground3D, p_build: BuildGhost, p_altar: AltarGhost) -> void
 	shown.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	shown.visible = false
 	add_child(shown)
+	brackets = MeshInstance3D.new()
+	brackets.mesh = _bracket_mesh()
+	brackets.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	brackets.visible = false
+	add_child(brackets)
+
+
+static func _bracket_mesh() -> PlaneMesh:
+	var img: Image = Image.create_empty(Config.TILE, Config.TILE, false, Image.FORMAT_RGBA8)
+	var px: Array[Array] = TargetMarker.pixels()
+	for p: Vector2i in px[1]:
+		img.set_pixelv(p, TargetMarker.EDGE)
+	for p: Vector2i in px[0]:
+		img.set_pixelv(p, TargetMarker.GOLD)
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	mat.albedo_texture = ImageTexture.create_from_image(img)
+	var m: PlaneMesh = PlaneMesh.new()
+	m.size = Vector2(Config.TILE, Config.TILE / Ground3D.A) * Ground3D.PX
+	m.material = mat
+	return m
+
+
+## `target`: Main's, on world `d`.
+func point(target: TargetMarker, d: WorldData) -> void:
+	var c: Vector2i = Vector2i(target.position) / Config.TILE
+	if not Walls3D.topped(d, c) and Walls3D.topped(d, c + Vector2i.UP) and BuildView.shows_face(d, c + Vector2i.UP):
+		c += Vector2i.UP  # its face, over this tile: a right click there takes that wall down
+	brackets.visible = target.visible and Walls3D.topped(d, c)
+	if brackets.visible:
+		var on: Vector2 = Walls3D.foot_of(d, c).get_center()
+		brackets.position = Vector3(on.x * Ground3D.PX, ground.bed(on) + Walls3D.HEIGHT * Ground3D.PX + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
 
 
 func leave() -> void:

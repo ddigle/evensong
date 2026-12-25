@@ -284,6 +284,40 @@ static func _read_root(bytes: PackedByteArray, root: Dictionary) -> String:
 	return ""
 
 
+## Character file `bytes` without the place and the bag it has in world `world`, all else as it is written there (another build's words too);
+## empty: it has none there, or it is no character file.
+static func without_world(bytes: PackedByteArray, world: String) -> PackedByteArray:
+	var root: Dictionary = {}
+	if not _read_root(bytes, root).is_empty():
+		return PackedByteArray()
+	var had: int = root.size()
+	for key: String in ["place", "bag"]:
+		var v: Variant = root.get(key, null)
+		if typeof(v) == TYPE_DICTIONARY:
+			var d: Dictionary = v
+			if str(d.get("world", "")) == world:
+				root.erase(key)
+	if root.size() == had:
+		return PackedByteArray()
+	return _ascii(JSON.stringify(_ints(root), "\t", false) + "\n").to_ascii_buffer()
+
+
+## Parsed JSON `v` with its whole numbers whole again (JSON reads every number as a float).
+static func _ints(v: Variant) -> Variant:
+	if _whole(v, -FIT_MAX, FIT_MAX):
+		return _int(v)
+	if typeof(v) == TYPE_ARRAY:
+		var list: Array = v
+		return list.map(_ints)
+	if typeof(v) == TYPE_DICTIONARY:
+		var from: Dictionary = v
+		var out: Dictionary = {}
+		for k: Variant in from:
+			out[k] = _ints(from[k])
+		return out
+	return v
+
+
 ## The character in file bytes `bytes`, or a Result with `error` (the class comment's checks).
 static func read(bytes: PackedByteArray) -> Result:
 	var root: Dictionary = {}

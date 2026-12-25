@@ -74,6 +74,7 @@ func open_for(p_shop: Shop, inv: Inventory, p_tile: Vector2i, p_map: int) -> voi
 	tile = p_tile
 	map = p_map
 	selected = clampi(selected, 0, maxi(entries() - 1, 0))
+	_rests = get_local_mouse_position()
 	_clear_flash()
 	visible = true
 	queue_redraw()
@@ -153,8 +154,11 @@ func inventory_slot_at(point: Vector2) -> int:
 func click_at(point: Vector2, shift: bool = false) -> bool:
 	var e: int = entry_at(point)
 	if e >= 0:
+		var sees: bool = e == selected or point != _rests
+		_rests = Vector2.INF
 		selected = e
-		buy_requested.emit(e)
+		if sees:
+			buy_requested.emit(e)
 		queue_redraw()
 		return true
 	var s: int = inventory_slot_at(point)
@@ -164,9 +168,14 @@ func click_at(point: Vector2, shift: bool = false) -> bool:
 	return false
 
 
+## As CraftingPanel._rests: a click on another entry than the one a key framed, the mouse not moved since, only frames it.
+var _rests: Vector2 = Vector2.INF
+
+
 ## The keyboard: moves the selected entry by `step` (left / right = 1, up / down = COLUMNS), staying on the entries.
 func move_selection(step: int) -> void:
 	selected = clampi(selected + step, 0, entries() - 1)
+	_rests = get_local_mouse_position()
 	queue_redraw()
 
 
@@ -196,6 +205,7 @@ func _process(_delta: float) -> void:
 
 func _input(event: InputEvent) -> void:
 	if visible and event is InputEventMouseMotion:
+		_rests = Vector2.INF
 		var e: int = entry_at(get_local_mouse_position())
 		if e >= 0 and e != selected:
 			selected = e

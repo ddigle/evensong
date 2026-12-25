@@ -74,6 +74,8 @@ static var low: bool = false:
 			live._set_low()  # at once, in a paused game too
 ## The step of EASE_SCALES it is on: kept over the maps, begun again with another window size.
 static var eased: int = 0
+## The window size it was seen in (one picked in the start menu, between two games, begins it again too).
+static var _eased_in: Vector2i = Vector2i.ZERO
 ## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms].
 static var eased_when: Array[Array] = []
 ## It stays on its step while the parts of the picture are measured (BenchParts).
@@ -396,11 +398,12 @@ func _ease_begin() -> void:
 func _ease() -> void:
 	var size: Vector2i = get_window().size
 	if size != _ease_size:
-		if _ease_size != Vector2i.ZERO and eased > 0:
+		if (_ease_size != Vector2i.ZERO or _eased_in != size) and eased > 0:
 			eased = 0
 			eased_when.clear()
 			_set_low()
 		_ease_size = size
+		_eased_in = size
 		_ease_begin()
 	var now: int = Time.get_ticks_usec()
 	var ms: float = (now - _ease_at) / 1000.0
@@ -777,11 +780,13 @@ func _follow(delta: float) -> void:
 		_dusk.color.a = 1.0
 		_dusk.visible = true
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
+	ghost.point(main.marker, world.data)
 	if cave != null:
 		cave.follow()
 		relics.follow()
 		drips.follow(flat)
 	if decor != null:
+		decor.hold(rite.held)
 		decor.follow(middle, view_px)
 	cards.hero = p
 	cards.hero_at = hero
@@ -843,6 +848,10 @@ func _light(_delta: float) -> void:
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
+		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK and (flat_lamp.name.begins_with("TorchLight_") \
+				or flat_lamp.name.begins_with("LanternLight_")):  # its flame is before the face over its tile, not on it: as high as in the open, by its foot
+			var foot_y: float = (flat_lamp.name.get_slice("_", 2).to_int() + 1) * Config.TILE - LAMP_UP_PX / 2.0
+			_lamp(flat_lamp, ground.at(Vector2(flat_lamp.position.x, foot_y), LAMP_UP_PX))
 		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK:  # on a wall's face
 			var on_wall: Vector3 = cave.surface(flat_lamp.position)[0]
 			_lamp(flat_lamp, Vector3(on_wall.x, (Cave3D.up + CAVE_LAMP_OVER) * Ground3D.PX, on_wall.z + 0.7))

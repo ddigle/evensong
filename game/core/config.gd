@@ -1202,9 +1202,9 @@ const PRAYER_ZEAL_FLOOR_PCT: int = 5
 const PRAYER_FAITH_COST: int = 30
 ## PROVISIONAL (● R45 "전투 중에는 시작할 수 없다"; what combat is is not in the docs, README "M10a 전투 중"): combat = the starter took
 ## damage within COMBAT_HURT_TICKS, or a live heretic engaged with someone (a target, or watching the light's edge) stands within
-## COMBAT_REACH_PX of the altar's centre (the light's 7 tiles + 5). Meditation follows the same rule.
+## COMBAT_REACH_PX of the light's rim, whatever the altar's tier (7 tiles + 5 at the first). Meditation follows the same rule.
 const PRAYER_COMBAT_HURT_TICKS: int = 5 * 60
-const PRAYER_COMBAT_REACH_PX: float = 12.0 * TILE
+const PRAYER_COMBAT_REACH_PX: float = 5.0 * TILE
 ## PROVISIONAL (● R45 "효과가 남은 동안은 다시 기도할 수 없다"; who blocks is ○, README "M10a 효과가 남은 동안"): a cleric who still has
 ## zeal may not start a prayer, a player who still has it may not join one or meditate. M10-fix: a meditation's zeal blocks only a
 ## new meditation, not a prayer (MEDITATION_ZEAL_BLOCKS_PRAYER).
