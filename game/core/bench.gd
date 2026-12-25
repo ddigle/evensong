@@ -10,6 +10,7 @@ extends Node
 ##   --bench=<surface_night|dungeon1_boss|dungeon2_saint>   the scene (SCENES)
 ##   --bench-seconds=<1..MAX_SECONDS>                       measured game time (default DEFAULT_SECONDS)
 ##   --bench-warm=<0..MAX_SECONDS>                          warm-up game time before it (default the scene's WARM_TICKS)
+##   --bench-parts                                          after it, the 3D picture's GPU time part by part (core/bench_parts.gd)
 ##   --bench-max-fps=<0..MAX_FPS_LIMIT>                     the frame cap while it runs (default MAX_FPS; 0 = none, vsync only)
 ##
 ## Scene keeping, bench only (never in play), as the perf-1211 measurers' probes did so the numbers compare with theirs: the local player's
@@ -405,6 +406,8 @@ func finish() -> void:
 	if RenderingServer.frame_post_draw.is_connected(_on_post_draw):
 		RenderingServer.frame_post_draw.disconnect(_on_post_draw)
 	report_text = _report(measured)
+	if measured and CliOptions.current().bench_parts:
+		report_text += "\n" + "\n".join(await BenchParts.new().run(_main))
 	print(report_text)
 	var dir: String = CliOptions.current().save_root().path_join("bench")
 	DirAccess.make_dir_recursive_absolute(dir)
@@ -465,6 +468,10 @@ func _report(measured: bool) -> String:
 			DisplayServer.screen_get_size(screen).y, DisplayServer.screen_get_refresh_rate(screen),
 			VSYNC_NAMES[vsync] if vsync >= 0 and vsync < VSYNC_NAMES.size() else str(vsync), Engine.max_fps])
 		lines.append("picture   %s" % ("low (--low)" if View3D.low else "full, step %d of %d (%.2f of the window)" % [View3D.eased, View3D.EASE_SCALES.size() - 1, View3D.EASE_SCALES[View3D.eased]]))
+		for e: Array in View3D.eased_when if _window_msec > 0 else []:  # a step inside the window: its numbers are of two pictures
+			var when: int = e[0]
+			var at: float = when - _window_msec
+			lines.append("          came to step %d %.1f s %s the window began (%.1f ms a frame, gpu %.1f)" % [e[1], absf(at) / 1000.0, "before" if at < 0.0 else "AFTER", e[2], e[3]])
 	var wall: float = (Time.get_ticks_msec() - _window_msec) / 1000.0 if _window_msec > 0 else 0.0
 	lines.append("run       warm-up %d ticks, window %d ticks (%.1f s game time, %.1f s wall)" % [warm_ticks, tick_ms.size(),
 		float(tick_ms.size()) / hz, wall])

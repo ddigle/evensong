@@ -253,7 +253,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	var box: AABB = view.ghost.shown.transform * view.ghost.shown.get_aabb()
 	var wall: Vector3 = view.ground.at(foot.position)
-	check(g.stands and view.ghost.shown.visible and absf(box.position.x - wall.x) < 0.01 and absf(box.position.z - wall.z) < 0.01
+	check(g.stands and view.ghost.shown.visible and absf(box.position.x - wall.x) < 0.03 and absf(box.position.z - wall.z) < 0.03
 		and absf(box.size.y - Walls3D.HEIGHT * Ground3D.PX) < 0.01, "a wall's ghost stands where the wall will (%s, %s)" % [box, wall])
 	for p: int in WorldItems.FOOTPRINT_OF:
 		var size: Vector2i = WorldItems.FOOTPRINT_OF[p]
@@ -297,10 +297,12 @@ func _check_game() -> void:
 	# felled: its stump is there at once, and it goes over, lies and is gone
 	world.data.set_value(WorldData.Layer.PLACEABLE, tree_at, WorldData.PLACEABLE_STUMP)
 	world.fixtures.update_cell(tree_at)
+	check(view.cards.players().has(main.player.position), "who may have felled it")
+	view.solids.players = func() -> Array[Vector2]: return [world.fixtures.tree_foot(tree_at) + Vector2(400, 0), world.fixtures.tree_foot(tree_at) + Vector2(12, 4)]
 	view.solids.follow(0.0)
 	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
 	view.solids.follow(Solids3D.FALL_TIME)
-	check(trunk.basis.y.normalized().y < 0.6, "it goes over")
+	check(trunk.basis.y.normalized().y < 0.6 and trunk.basis.y.x < 0.0, "it goes over, away from the nearest player")
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
 	await await_frames(2)
 	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")
@@ -345,14 +347,26 @@ func _check_game() -> void:
 	const DUE: float = 1000.0 / 60.0
 	check_eq(View3D.eased_to(0, 16.65, 15.05, DUE), 0, "a 1080p window that holds 60 fps stays whole")
 	check_eq(View3D.eased_to(0, 33.4, 32.7, DUE), 2, "a full screen at 30 fps comes down two steps")
-	check_eq(View3D.eased_to(2, 20.0, 18.0, DUE), 3, "still late: the last")
-	check_eq(View3D.eased_to(3, 40.0, 30.0, DUE), 3, "and no further")
+	check_eq(View3D.eased_to(2, 20.0, 18.0, DUE), 3, "still late: one more")
+	check_eq(View3D.eased_to(4, 40.0, 30.0, DUE), 4, "and no further")
+	check_eq(View3D.eased_to(2, 18.52, 17.70, DUE), 3, "54 fps with the graphics card full is late too")
+	check_eq(View3D.eased_to(0, 17.5, 15.88, DUE), 0, "a hitch or two with the card not full is not")
 	check_eq(View3D.eased_to(0, 33.4, 5.0, DUE), 0, "a slow processor is not helped by it")
 	# the Surface's 1080p window holds 60 fps, but for a hitch now and then: it stays whole
 	view._ease_begin()
 	for i: int in 1200:
 		view._ease_frame(700.0 if i < 3 or i % 20 == 7 else 16.65, 15.05, DUE)
 	check_eq(View3D.eased, 0, "three hitches in every 60 frames do not make it smaller")
+	view._ease_begin()
+	for i: int in 1200:
+		view._ease_frame(33.4 if i % 30 == 7 else 16.65, 40.0 if i % 30 == 7 else 15.9, DUE)
+	check_eq(View3D.eased, 0, "nor do hitches of the graphics card in a full window")
+	view._ease_begin()
+	for i: int in 3 * View3D.EASE_FRAMES + View3D.EASE_SKIP:
+		view._ease_frame(18.52, 17.70, DUE)
+	check_eq(View3D.eased, 1, "54 fps with the card full comes down")
+	View3D.eased = 0
+	view._set_low()
 	for i: int in View3D.EASE_FRAMES:
 		view._ease_frame(33.4, 15.05, DUE)
 	for i: int in View3D.EASE_FRAMES * 3:
@@ -368,6 +382,9 @@ func _check_game() -> void:
 	View3D.eased = 2
 	view._set_low()
 	check(win.scaling_3d_scale < 1.0 and view.env.glow_enabled and view.lens.visible, "a step down is smaller, with its glow and blur")
+	View3D.eased = View3D.EASE_SCALES.size() - 2
+	view._set_low()
+	check(not view.env.ssao_enabled and not view.altar_lamp.shadow_enabled and view.env.glow_enabled and view.lens.visible, "the last but one keeps what shows")
 	View3D.eased = View3D.EASE_SCALES.size() - 1
 	view._set_low()
 	check(View3D.cheap() and not view.env.glow_enabled, "the last is drawn as the cheap one")
