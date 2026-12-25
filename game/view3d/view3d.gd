@@ -111,7 +111,7 @@ var env: Environment
 var sun: DirectionalLight3D
 var altar_lamp: OmniLight3D
 var near_lamp: OmniLight3D  # a faint one the player carries, so that he is never lost in the dark
-var lens: ColorRect
+var lens: Lens3D
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
 var _floor_mat: ShaderMaterial
@@ -268,12 +268,7 @@ func _start() -> void:
 	_lens_layer = CanvasLayer.new()
 	_lens_layer.layer = -1  # over the 3D picture, under the HUD
 	add_child(_lens_layer)
-	lens = ColorRect.new()
-	lens.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var lm: ShaderMaterial = ShaderMaterial.new()
-	lm.shader = load("res://view3d/lens.gdshader") as Shader
-	lens.material = lm
+	lens = Lens3D.new()
 	_lens_layer.add_child(lens)
 	_dusk = ColorRect.new()
 	_dusk.color = Color.BLACK
