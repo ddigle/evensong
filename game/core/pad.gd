@@ -228,7 +228,7 @@ const WORDS: Array[Array] = [
 	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
 	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use_it} 누르면"], ["땅을 클릭해", "땅에 {use_by}"], ["클릭해", "{use_by}"], ["클릭으로", "{use_by}"], ["클릭:", "A:"],
 	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
-	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1_by}"], ["{f} 키로", "{f_by}"],
+	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1_by}"], ["{f} 키로", "{f_by}"], ["{f} 키를", "{f_it}"],
 ]
 static var _said: Dictionary[String, String] = {}
 ## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks

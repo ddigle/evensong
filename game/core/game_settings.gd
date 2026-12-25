@@ -64,6 +64,10 @@ static func file_for(save_root: String) -> String:
 	return save_root.path_join(FILE_NAME)
 
 
+## The last file read was no settings file any more and was put aside (the start menu says so once).
+static var broken: bool = false
+
+
 ## The settings in `p` (missing or unreadable: the defaults, with `path` set so save() writes there).
 static func load_from(p: String) -> GameSettings:
 	_take_defaults()
@@ -72,6 +76,8 @@ static func load_from(p: String) -> GameSettings:
 	s.low = CliOptions.current().low  # --low: as if it were picked
 	var cfg: ConfigFile = ConfigFile.new()
 	if cfg.load(p) != OK:
+		if FileAccess.file_exists(p) and not SaveStore.held(p):
+			broken = not SaveStore.set_aside(p).is_empty()  # kept as <p>.broken: the next save() would have written the defaults over it
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
@@ -147,7 +153,6 @@ static func _pct(v: Variant) -> int:
 func save() -> bool:
 	if path.is_empty():
 		return false
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
@@ -161,7 +166,7 @@ func save() -> bool:
 		cfg.set_value("keys", String(action), event_text(keys[action]))
 	for action: StringName in pad:
 		cfg.set_value("pad", String(action), pad[action])
-	return cfg.save(path) == OK
+	return SaveStore.write_atomic(path, cfg.encode_to_text().to_utf8_buffer(), false).is_empty()
 
 
 ## Puts these settings into the running game (the buses' volumes, the input map).

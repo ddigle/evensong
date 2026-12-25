@@ -585,6 +585,8 @@ func _check_settings_panel() -> void:
 	cross.apply()
 	tap(JOY_BUTTON_LEFT_STICK)
 	check_eq(Pad.words("갑옷을 손에 들고 클릭하면 입습니다."), "갑옷을 손에 들고 십자왼을 누르면 입습니다.", "use on the cross's left")
+	for held_text: String in [NamesKo.refusal(AltarMove.WHY_HOLD), NamesKo.refusal(Prayer.WHY_REVIVE)]:
+		check(Pad.words(held_text).contains("A를") and not Pad.words(held_text).contains("키"), "a button is no key: %s" % Pad.words(held_text))
 	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅에 십자왼으로 놓기", "and by it")
 	mouse()
 	s.apply()

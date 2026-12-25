@@ -64,6 +64,17 @@ func _check_settings() -> void:
 	var back: GameSettings = GameSettings.load_from(path)
 	check_eq(back.sfx, 40, "volume read back")
 	check_eq(GameSettings.label(back.event_for(&"interact")), "H", "picked key read back")
+	# A file cut short: the defaults, but the old text stays beside it (the next save wrote the defaults over it).
+	var whole: PackedByteArray = FileAccess.get_file_as_bytes(path)
+	var torn: String = path.get_base_dir().path_join("torn.cfg")
+	var out: FileAccess = FileAccess.open(torn, FileAccess.WRITE)
+	out.store_buffer(whole.slice(0, whole.size() - 3))
+	out.close()
+	allow_error("ConfigFile parse error", -1)
+	var fresh: GameSettings = GameSettings.load_from(torn)
+	check(fresh.sfx == GameSettings.VOLUME_DEFAULT and GameSettings.broken, "a torn file: the defaults, and it is told")
+	check(fresh.save() and FileAccess.get_file_as_bytes(torn + SaveStore.BROKEN_EXT) == whole.slice(0, whole.size() - 3), "the old one kept beside it")
+	GameSettings.broken = false
 	# loop 12-23: a file from before an action had its key (R83: drop took G): the player's choice stays and no key does two things.
 	for row: Array in [[{"dash": "key:71"}, "dash", "drop", "Space"], [{"dash": "key:71", "interact": "key:32"}, "dash", "drop", "F"],
 			[{"interact": "key:71", "dash": "key:71"}, "dash", "drop", "Space"]]:
