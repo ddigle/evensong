@@ -9,13 +9,15 @@ extends SceneTree
 ## The game reads its own flags from the same command line (CliOptions.current: the --soak ones are unknown to it and ignored). --bot=wait:1
 ## makes the local player a bot's; a director here gives that bot one short script after another (NetBot.parse, the bot language the tests
 ## use), chosen from what the game has now: surface = farm, build and take down, the merchant, hunt, fight at night, chop, pray, a trip down
-## and back; dungeon = mine, fight, the boss, travel between the three maps; session = travel, mine, fight, wander (a client's inventory is
-## the host's, so no direct item keeping there). Offline only, the director keeps the bag usable (tools into the hotbar, junk out of a
+## and back; dungeon = mine, fight, the boss, travel between the three maps; session = all of these but the shop, the crafting and the chest,
+## and getting a downed friend up (a client's inventory is the host's, so no direct item keeping there: give the tools with --give). Offline only, the director keeps the bag usable (tools into the hotbar, junk out of a
 ## full bag) and, in a boss fight, the player's HP above KEEP_HP_PCT (scene keeping, as Bench does).
 ## --fixed-fps 60 runs the game clock as fast as the machine allows; a session must run in real time (the host's input gate counts it).
 ##
 ## Prints "EVENSONG_SOAK sample ..." every --soak-sample ticks (default one game minute): objects, nodes, orphan nodes, resources, static
-## memory (debug builds), frame time (mean / max in the window), the game's own counts; "EVENSONG_SOAK act ..." per script; at the end
+## memory (debug builds), frame time (mean / max in the window), the game's own counts; "EVENSONG_SOAK act ..." per script; in a session
+## "EVENSONG_SOAK world map=<m> edits=<n> hash=<h>" whenever a map's edit log grew (the host's and every client's lines with the same map and
+## count must have the same hash); "start" and "done" carry every map's hash; at the end
 ## "EVENSONG_SOAK done ..." and the window's close (Main.request_close: the saves, a client leaves its host, the game quits).
 
 const TPS: int = 60
@@ -106,6 +108,8 @@ class Probe:
 	var _first_objects: int = -1
 	var _first_nodes: int = -1
 	var _wall_start: int = 0
+	## Session: map id -> the edits its last "world" line was printed at.
+	var _hashed: Dictionary[int, int] = {}
 
 	func _ready() -> void:
 		process_priority = -1000
@@ -121,8 +125,8 @@ class Probe:
 			end_ticks = minutes * 60 * TPS
 			director = Director.new(main, mode, soak_seed)
 			director.only = acts
-			print("EVENSONG_SOAK start mode=%s minutes=%d class=%s map=%s role=%s" % [mode, minutes, main.player.class_id(),
-				Config.MAP_NAMES[main.current_map], NetSession.ROLE_NAMES[main.net.role]])
+			print("EVENSONG_SOAK start mode=%s minutes=%d class=%s map=%s role=%s worlds=%s" % [mode, minutes, main.player.class_id(),
+				Config.MAP_NAMES[main.current_map], NetSession.ROLE_NAMES[main.net.role], world_hashes()])
 		if closing or not is_instance_valid(main) or main.player == null or not is_instance_valid(main.player):
 			return
 		ticks += 1
@@ -135,10 +139,30 @@ class Probe:
 			_sample()
 		if ticks >= end_ticks:
 			closing = true
-			print("EVENSONG_SOAK done ticks=%d wall_s=%.0f %s" % [ticks, (Time.get_ticks_msec() - _wall_start) / 1000.0, director.summary()])
+			print("EVENSONG_SOAK done ticks=%d wall_s=%.0f worlds=%s %s" % [ticks, (Time.get_ticks_msec() - _wall_start) / 1000.0,
+				world_hashes(), director.summary()])
 			main.request_close()
 
+	## Every map's content hash: a world closed and opened again starts with the ones it was done with.
+	func world_hashes() -> String:
+		var out: PackedStringArray = []
+		for id: int in main.worlds:
+			if main.worlds[id].data != null:
+				out.append("%d:%s" % [id, main.worlds[id].data.content_hash().left(12)])
+		return "/".join(out)
+
+	## Session: this machine's world after each batch of edits, for comparing the machines afterwards.
+	func _hash_worlds() -> void:
+		for id: int in main.worlds:
+			var elog: EditLog = main.net.log_for(id)
+			if elog == null or main.worlds[id].data == null or _hashed.get(id, -1) == elog.size():
+				continue
+			_hashed[id] = elog.size()
+			print("EVENSONG_SOAK world map=%d edits=%d hash=%s" % [id, elog.size(), main.worlds[id].data.content_hash().left(12)])
+
 	func _process(_delta: float) -> void:
+		if main != null and is_instance_valid(main) and not closing and main.net != null and main.net.role != NetSession.Role.OFFLINE:
+			_hash_worlds()
 		var now: int = Time.get_ticks_usec()
 		if _last_usec > 0:
 			var d: int = now - _last_usec - _director_usec
@@ -311,9 +335,11 @@ class Director:
 					return "boss"
 				var dpool: PackedStringArray = ["mine", "mine", "mine", "fight", "boss", "travel"]
 				return dpool[rng.randi() % dpool.size()]
-		var spool: PackedStringArray = ["wander", "fight", "travel", "mine", "travel"]
+		if not main.net.bots.downed_here().is_empty() and main.player.vitals.life == Vitals.Life.ALIVE:
+			return "revive"
+		var spool: PackedStringArray = ["wander", "fight", "travel", "mine", "travel", "boss", "boss"]
 		if on_surface:
-			spool = ["wander", "fight", "travel", "hunt"]
+			spool = ["wander", "fight", "travel", "hunt", "farm", "build", "chop", "pray"]
 		return spool[rng.randi() % spool.size()]
 
 	func _script_for(what: String) -> String:
@@ -349,6 +375,8 @@ class Director:
 				return _chest()
 			"drink":
 				return _drink()
+			"revive":
+				return "walkdown;hold:%d" % (Config.REVIVE_TICKS + 30)
 		return ""
 
 	# --- what the game has now
