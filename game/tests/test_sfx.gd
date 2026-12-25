@@ -432,6 +432,22 @@ func _check_shown() -> void:
 	b.tick = 100
 	nc.bursts[1] = b
 	check(nc.casts(2, 90.0, 110.0) and not nc.casts(1, 90.0, 110.0) and not nc.casts(2, 101.0, 130.0), "a slam of slot 2 at tick 100")
+	for kind: int in [Arena.ZoneKind.BLESSING, Arena.ZoneKind.MIST]:
+		var z: NetCombat.ZoneTrack = NetCombat.ZoneTrack.new()
+		z.kind = kind
+		z.owner = 3
+		z.tick = 200
+		nc.zones[kind] = z
+		for row: Array in [[260, false], [267, true]]:
+			var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+			e.kind = NetProtocol.ShotEvent.Kind.BURST
+			e.sub = Arena.BurstKind.HEAL
+			e.owner = 3
+			e.tick = row[0]
+			nc.bursts.clear()
+			nc._on_skill_event(e)
+			check_eq(nc.casts(3, 250.0, 270.0), row[1], "zone %d up: a heal at tick %d is a cast" % [kind, e.tick])
+		nc.zones.clear()
 
 
 func _check_bag() -> void:

@@ -158,6 +158,9 @@ var _shown_item: StringName = &""
 ## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
 var shown_casts: bool = false
 var _shown_bites: bool = true
+## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
+## state's time (Config.NET_STATE_HZ).
+const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
 ## The body action playing (RigData action anim) or -1, ticks since it started, its item and target.
 var action_anim: int = -1
 var action_tick: int = 0
@@ -1111,7 +1114,7 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	sim_position = pos
 	facing = p_facing
 	walking = p_walking
-	if p_action != action_anim or (p_action_tick < action_tick and not state_held.is_empty()):  # (a late state may step the tick back)
+	if p_action != action_anim or (p_action_tick < action_tick or p_action_tick <= SHOWN_LATE_TICKS) and not state_held.is_empty():  # (a late state may step the tick back)
 		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
@@ -1234,7 +1237,7 @@ func _sounds() -> void:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
-			if held_from_state and from < 0:
+			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
 			var ev: StringName = Sfx.action_event(action_anim, _heard_item(), _tool_bites()) if not shown_casts else &""
 			var land: int = _landing_tick()

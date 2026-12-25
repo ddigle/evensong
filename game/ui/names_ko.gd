@@ -40,7 +40,7 @@ const ELEMENTS: Dictionary[StringName, String] = {Element.FIRE: "불", Element.I
 ## What each element does on a weapon and on an armour.
 const ELEMENT_WEAPON: Dictionary[StringName, String] = {
 	Element.FIRE: "기본 공격이 이단에게 {fire}% 더 아픕니다.", Element.ICE: "기본 공격이 짐승에게 {ice}% 더 아픕니다(희귀 생물은 그대로).",
-	Element.EARTH: "기본 공격이 우두머리와 제단, 사당에 {earth}% 더 아픕니다.",
+	Element.EARTH: "기본 공격이 우두머리, 이단의 제단, 사당에 +{earth}%.",
 }
 const ELEMENT_ARMOR: Dictionary[StringName, String] = {
 	Element.FIRE: "던전에서 내 둘레를 더 넓게 비춥니다.", Element.ICE: "날아오는 공격의 피해가 {ice_guard} 더 줄어듭니다.",
@@ -394,7 +394,7 @@ static func _ends_closed(text: String) -> bool:
 const FINAL_R: int = 8
 const READ_FINALS: Dictionary[String, int] = {"0": 21, "1": FINAL_R, "3": 16, "6": 1, "7": FINAL_R, "8": FINAL_R}
 const LETTER_FINALS: Dictionary[String, int] = {"L": FINAL_R, "M": 16, "N": 4, "R": FINAL_R}
-const KEY_FINALS: Dictionary[String, int] = {"Tab": 17, "Home": 16, "PgUp": 17, "PgDn": 4, "Up": 17, "Down": 4, "Ctrl": FINAL_R}
+const KEY_FINALS: Dictionary[String, int] = {"Tab": 17, "Home": 16, "PgUp": 17, "PgDn": 4, "Up": 17, "Down": 4, "Ctrl": FINAL_R, "ScrLk": 1}
 static func _final_of(text: String) -> int:
 	if text.is_empty():
 		return 0
