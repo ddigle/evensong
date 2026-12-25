@@ -385,12 +385,12 @@ func landed_within(ticks: int) -> bool:
 
 
 func _landing_tick() -> int:
-	var item: StringName = _heard_item()
+	var item: StringName = heard_item()
 	return impact_tick_of(item, action_anim) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
 
 
 ## What its action is done with, as far as this machine knows.
-func _heard_item() -> StringName:
+func heard_item() -> StringName:
 	return _shown_item if held_from_state else action_item
 
 
@@ -1241,7 +1241,7 @@ func _sounds() -> void:
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
 			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
 				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
-			var ev: StringName = Sfx.action_event(action_anim, _heard_item(), _tool_bites()) if not shown_casts else &""
+			var ev: StringName = Sfx.action_event(action_anim, heard_item(), _tool_bites()) if not shown_casts else &""
 			var land: int = _landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)

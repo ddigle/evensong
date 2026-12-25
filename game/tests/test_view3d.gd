@@ -847,6 +847,8 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	var cave: Cave3D = view.cave
 	await _check_drips(main, view, map)
 	_check_fall(main, view, map)
+	_check_glints(main, view)
+	_check_takes(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -1076,6 +1078,86 @@ static func _hanging(view: View3D) -> int:
 	for part: MeshInstance3D in view.cave._parts.values():
 		n += part.get_child_count()
 	return n
+
+
+## What is taken from the world flies to the player: the edit and the bag in either order; what comes from nowhere does not.
+func _check_takes(main: Main, view: View3D) -> void:
+	var t: Takes3D = view.takes
+	var p: Player = main.player
+	var w: GameWorld = view.world
+	t.follow(p, 0.0)
+	t._more.clear()
+	t._places.clear()
+	var bag: Array[ItemStack] = []
+	for i: int in p.inventory.size():
+		bag.append(p.inventory.stack_at(i).copy() if p.inventory.stack_at(i) != null else null)
+	p.inventory.add(&"stone_a", 1)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 0, "a thing that no place gave (bought, made): nothing flies")
+	var id: int = 990001
+	w.data.drops[id] = WorldData.Drop.new(id, &"stone_a", 2, 0, Vector2i(p.position))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 1, "the place after the bag: it flies")
+	t.follow(p, Takes3D.SEC * 2.0)
+	check_eq(t.flying.size(), 0, "and is in the hand")
+	p.inventory.add(&"log", 1)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 0, "what comes after it has no place of its own")
+	t._more.clear()
+	var c: Vector2i = Vector2i((p.position / Config.TILE).floor())
+	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.WALL, c, Walls.pack(Walls.KIND_ROCK, 1))).is_finite(), "a hit that breaks nothing")
+	check(not Takes3D.place_of(w.data, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE)).is_finite(), "a tree that grows")
+	t._took(p.position)
+	p.inventory.add(&"log", 9)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), Takes3D.EACH, "the bag after the place: many of one thing are a few pictures")
+	t.follow(p, Takes3D.SEC * 9.0)
+	w.data.drops[id] = WorldData.Drop.new(id, &"log", 2, 0, Vector2i(p.position) + Vector2i(400, 0))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
+	check(t._places.is_empty(), "what a friend takes far away is not ours")
+	var was: Array = [p.action_anim, p.action_item, p.action_tick, p.facing]
+	p.action_anim = Config.DRINK_ANIM
+	p.action_item = &"potion_healing"
+	p.action_tick = 4
+	p.facing = RigData.Dir.EAST
+	t.drinks([p] as Array[Player])
+	check_eq(t._drinks.size(), 1, "a drink is in the hand")
+	p.action_tick = Potions.impact_tick(Config.DRINK_ANIM)
+	t.drinks([p] as Array[Player])
+	check_eq(t._drinks.size(), 0, "until it works")
+	p.action_anim = was[0]
+	p.action_item = was[1]
+	p.action_tick = was[2]
+	p.facing = was[3]
+	check(Takes3D._may_cast("cleric") and not Takes3D._may_cast("miner"), "a cleric's heal looks as a drink does")
+	for i: int in bag.size():
+		p.inventory.slots[i] = bag[i]
+	t.follow(p, 0.0)
+	t._more.clear()
+
+
+## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.
+func _check_glints(main: Main, view: View3D) -> void:
+	var feet: Vector2 = main.player.position
+	check_eq(view.glints.lit(), 0, "no hit, no light")
+	for i: int in Glints3D.MOST + 3:
+		view.glints.flash(feet, 12.0, Color.WHITE, 1.0)
+	view.glints.follow(0.01)
+	check_eq(view.glints.lit(), Glints3D.MOST, "many hits: no more lamps than there are")
+	view.glints.follow(Glints3D.SEC)
+	check_eq(view.glints.lit(), 0, "and out again")
+	var n: int = view.debris.get_child_count()
+	view.debris.mend(feet, Debris3D.MEND_LEAST - 1)
+	check_eq(view.debris.get_child_count(), n, "the altar's slow mending: a number only")
+	view.debris.mend(feet, 30)
+	check_eq(view.debris.get_child_count(), n + 1, "a drink: motes")
+	check_eq(view.glints.lit(), 0, "its light comes with the next frame")
+	view.glints.follow(Glints3D.SEC)
+	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
+	view.glints.follow(1.0)
+	if Feel._live != null:
+		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
 
 
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.
