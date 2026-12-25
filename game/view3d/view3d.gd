@@ -8,8 +8,8 @@ extends Node3D
 ##   Cards3D    whoever stands there, as upright pictures
 ##   Cave3D     a dungeon's rock and what is in its faces
 ##   Relics3D   what lies on the first dungeon's floor
-## --hd2d turns it on; F10 goes between it and the flat game at any time (nothing of the game changes). Off, none of this
-## exists. It draws the map the player is on, and starts anew when he goes to another.
+## R101 (사람이 정함): every game with a window is drawn so. It draws the map the player is on, and starts anew when he goes to another; until there is
+## one (a join under way) the picture is dark. Without a window (tests, a headless host) nothing draws and this is not there.
 
 const FOV: float = 26.0
 const PITCH_DEG: float = 38.3
@@ -30,10 +30,14 @@ const CAVE_SHADOWS: int = 3
 ## A wall's lamp shines from this far over the rock's top (px), so that the top catches some light and the next room none.
 const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
+## PROVISIONAL (not measured on a slow machine yet): how large the 3D picture is drawn when it is to be cheap, of the window's size.
+const LOW_SCALE: float = 0.67
+## Over the flat scene, under the HUD (10).
+const CURTAIN_LAYER: int = 5
 
-## --hd2d or F10.
-static var wanted: bool = false
-## The one that draws now (null: the flat game shows).
+## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and the lamps' shadows.
+static var low: bool = false
+## The one that draws now (null: none).
 static var live: View3D = null
 static var _floor_key: Array = []
 static var _floor_kept: Array[ArrayMesh] = []
@@ -71,6 +75,8 @@ var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed firs
 var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
+var _curtain: CanvasLayer  # before the flat scene, which nobody is to see
+var _low_now: bool = false
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
@@ -78,6 +84,15 @@ func _init(p_main: Main) -> void:
 	name = &"View3D"
 	main = p_main
 	process_priority = 10  # after the players, the camera and SolidStage
+	_curtain = CanvasLayer.new()
+	_curtain.name = &"Curtain"
+	_curtain.layer = CURTAIN_LAYER
+	var dark: ColorRect = ColorRect.new()
+	dark.color = Color.BLACK
+	dark.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_curtain.add_child(dark)
+	add_child(_curtain)
 
 
 func _exit_tree() -> void:
@@ -88,17 +103,14 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	var k: InputEventKey = event as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
-	if k.physical_keycode == KEY_F10:
-		wanted = not wanted
-		get_viewport().set_input_as_handled()
-	elif live == self and event.is_action_pressed(&"toggle_evening"):  # Lighting is hidden here and does not hear it
+	if live == self and event.is_action_pressed(&"toggle_evening"):  # Lighting is hidden here and does not hear it
 		world.lighting.set_evening(not world.lighting.evening_on)
 		get_viewport().set_input_as_handled()
 
 
 func _process(delta: float) -> void:
 	var now: GameWorld = main.current_world()
-	var on: bool = wanted and now != null and now.data != null and ArtStyle.fable and main.player != null and is_instance_valid(main.player) \
+	var on: bool = now != null and now.data != null and main.player != null and is_instance_valid(main.player) \
 		and main.player.get_parent() == now.entities
 	if on and live == self and (world != now or _data != now.data or solids.stage != now.solids):
 		_stop()  # another map, or another world was loaded
@@ -107,6 +119,7 @@ func _process(delta: float) -> void:
 			_start()
 		else:
 			_stop()
+	_curtain.visible = live != self
 	if live == self:
 		_follow(delta)
 
@@ -176,6 +189,7 @@ func _start() -> void:
 	world.solids.set_process(false)
 	_off = Vector2.INF
 	_hour = -1.0
+	_set_low()
 
 
 func _stop() -> void:
@@ -215,13 +229,15 @@ func _stop() -> void:
 		world.solids.set_process(world.solids.is_visible_in_tree())
 	if is_inside_tree():
 		get_window().content_scale_mode = _was_scale
+		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	_lamps.clear()
 	_smoke.clear()
 	_marks.clear()
 	for n: Node in get_children():
-		n.queue_free()
+		if n != _curtain:
+			n.queue_free()
 	flat = null
 	solids = null
 	cards = null
@@ -229,6 +245,16 @@ func _stop() -> void:
 	cave = null
 	relics = null
 	decor = null
+
+
+## How the picture is drawn: as it is meant to be, or cheap.
+func _set_low() -> void:
+	_low_now = low
+	get_viewport().scaling_3d_scale = LOW_SCALE if low else 1.0
+	env.ssao_enabled = not low
+	env.glow_enabled = not low
+	lens.visible = not low
+	altar_lamp.shadow_enabled = not low
 
 
 ## Which picture each part of the world is in: what lies under the entities, what lies over them, or neither (it is 3D, or light).
@@ -530,11 +556,11 @@ func _chimney() -> GPUParticles3D:
 # --- every frame -------------------------------------------------------------------------------------------------------------------------
 
 func _follow(delta: float) -> void:
+	if low != _low_now:
+		_set_low()
 	_sort_layers()
 	var p: Player = main.player
-	var hero: Vector2 = p.position
-	if p.smooth_draw and p.tick_from.distance_to(p.sim_position) <= Player.MAX_DRAWN_STEP_PX:
-		hero = p.tick_from.lerp(p.sim_position, clampf(Engine.get_physics_interpolation_fraction(), 0.0, 1.0))
+	var hero: Vector2 = Cards3D.between(p)
 	var shake: Vector2 = PlayerCamera.shake_now()
 	var off: Vector2 = main.camera.global_position - shake - p.position
 	_off = off if _off == Vector2.INF or _off.distance_to(off) > 160.0 else _off.lerp(off, 1.0 - exp(-delta * 22.0))
@@ -555,7 +581,7 @@ func _follow(delta: float) -> void:
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
-	cards.follow(middle)
+	cards.follow(middle, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
 	# the camera: as far off as makes a px at the middle as big as the flat game's
@@ -622,7 +648,7 @@ func _light(_delta: float) -> void:
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
-		_lamp(flat_lamp, ground.at(holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
 		if cave != null and l3.visible:  # a wide one hangs high, or the floor would get it aslant and stay dark
@@ -680,7 +706,7 @@ func _shadows(at: Vector3) -> void:
 			near.append(l)
 	near.sort_custom(func(a: OmniLight3D, b: OmniLight3D) -> bool: return a.position.distance_squared_to(at) < b.position.distance_squared_to(at))
 	for i: int in near.size():
-		near[i].shadow_enabled = i < CAVE_SHADOWS and near[i].omni_range > 2.5
+		near[i].shadow_enabled = i < (1 if low else CAVE_SHADOWS) and near[i].omni_range > 2.5
 
 
 func _lamp(from: PointLight2D, at: Vector3) -> void:

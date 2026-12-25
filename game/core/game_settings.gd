@@ -8,9 +8,8 @@ extends RefCounted
 ## (● R59: BGM later). Keys: each action in ACTIONS has one key or mouse button the player picks (the action's first event in the project's
 ## input map); the other events stay (the arrow keys, the wheel). Picking a key another action holds swaps the two. The development keys
 ## (F3-F9) and Esc (the pause menu) are fixed.
-## 2-2b (● R67): the picture set (ArtStyle), read before a world is drawn. 2-3 (● R70: the new set is the default): [art] set = "fable"
-## (the front-village set) or "old"; a file without it (or from before R70, whose [art] fable = false was only the old default) gets
-## FABLE_DEFAULT. Only the menus read this file, so a game started by flags (tests, bots) keeps ArtStyle's own default (the old set).
+## R101: [screen] low = true draws the 3D picture cheaper (View3D.low) for a machine it is too much for. (An older file's [art] set, the picture set
+## from before R67, is not read: there is one set.)
 ## R91 (사람이 정함): [screen] mode = "full" or "window", what the player picked; a file without it: the full screen where the default window
 ## with its title bar does not fit the monitor (1080p: the picture would be 3x, not the 4x of ● R31), else the window (apply_window).
 ## 2-4: [together] addresses = the last rooms joined from the menu, the newest first (RoomAddress texts, at most ADDRESSES_MAX).
@@ -18,8 +17,6 @@ extends RefCounted
 const FILE_NAME: String = "settings.cfg"
 const SFX_BUS: StringName = &"Sfx"
 const VOLUME_DEFAULT: int = 100
-## ● R70 (2026-12-08, the person): the start menu draws the new set unless the player picked the old one.
-const FABLE_DEFAULT: bool = true
 ## `screen`: what the player picked ("" = nothing yet).
 const SCREEN_FULL: String = "full"
 const SCREEN_WINDOW: String = "window"
@@ -48,7 +45,7 @@ const SHORT_KEYS: Dictionary[Key, String] = {
 
 var master: int = VOLUME_DEFAULT
 var sfx: int = VOLUME_DEFAULT
-var fable_art: bool = FABLE_DEFAULT
+var low: bool = false
 var addresses: PackedStringArray = []
 var screen: String = ""
 ## action -> its picked event (only the ones changed from the project's).
@@ -77,11 +74,7 @@ static func load_from(p: String) -> GameSettings:
 		return s
 	s.master = _pct(cfg.get_value("volume", "master", VOLUME_DEFAULT))
 	s.sfx = _pct(cfg.get_value("volume", "sfx", VOLUME_DEFAULT))
-	match str(cfg.get_value("art", "set", "")):
-		"fable":
-			s.fable_art = true
-		"old":
-			s.fable_art = false
+	s.low = str(cfg.get_value("screen", "low", false)) == "true"
 	var mode: String = str(cfg.get_value("screen", "mode", ""))
 	if mode == SCREEN_FULL or mode == SCREEN_WINDOW:
 		s.screen = mode
@@ -157,7 +150,8 @@ func save() -> bool:
 	var cfg: ConfigFile = ConfigFile.new()
 	cfg.set_value("volume", "master", master)
 	cfg.set_value("volume", "sfx", sfx)
-	cfg.set_value("art", "set", "fable" if fable_art else "old")
+	if low:
+		cfg.set_value("screen", "low", true)
 	if not screen.is_empty():
 		cfg.set_value("screen", "mode", screen)
 	if not addresses.is_empty():
@@ -175,8 +169,9 @@ func apply() -> void:
 	ensure_buses()
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
+	View3D.low = low or CliOptions.current().low
 	if not ArtStyle.locked:
-		ArtStyle.fable = fable_art or ArtStyle.forced
+		ArtStyle.fable = true
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
 	Pad.bind(pad_binds(), event_for(&"use_item"))

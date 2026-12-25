@@ -101,7 +101,7 @@ timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.g
 
 ## 실행
 
-인자 없이 켜면 시작 메뉴(2-2, `ui/title_menu.gd`): 시작하기 → 캐릭터 고르기·만들기(이름, 직업, 머리색·옷 색) → 혼자 하기 / 방 열기 / 들어가기(2-4, 아래 "메뉴로 같이 하기") → 월드 고르기·만들기 → 시작. 설정(볼륨, 그림체, 전체 화면, 키)도 여기와 일시정지(Esc)에 있다. 인자를 하나라도 주면 예전처럼 바로 게임이 켜진다(`--title`이면 다른 인자가 있어도 메뉴).
+인자 없이 켜면 시작 메뉴(2-2, `ui/title_menu.gd`): 시작하기 → 캐릭터 고르기·만들기(이름, 직업, 머리색·옷 색) → 혼자 하기 / 방 열기 / 들어가기(2-4, 아래 "메뉴로 같이 하기") → 월드 고르기·만들기 → 시작. 설정(볼륨, 화질, 전체 화면, 키)도 여기와 일시정지(Esc)에 있다. 인자를 하나라도 주면 예전처럼 바로 게임이 켜진다(`--title`이면 다른 인자가 있어도 메뉴).
 
 ```bash
 "$GODOT" --path game                                          # 시작 메뉴
@@ -115,7 +115,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810. 시작 메뉴로 켜면 설정의 "전체 화면"을 따르고, 고른 적이 없으면 그 창이 모니터에 다 들어가지 않을 때(1080p)만 전체 화면이다(R91, `GameSettings.apply_window`)
 - 게임패드(R89, `core/pad.gd`): 왼쪽 스틱 걷기, 오른쪽 스틱 조준(기울기 = 던지는 거리), RT 쓰기·공격, LT 철거, A 줍기·상호작용, B 대시, X·Y·LB·RB 스킬 1·2·3·고유, View 가방·제작, R3 손 제작, L3 컬렉션, 십자 왼·오 핫바, 위 무기 바꾸기, 밑 버리기, Start 메뉴. 창(가방·제작·창고·상인·컬렉션)에서는 스틱이나 십자로 칸을 옮기고 A 클릭, X Shift+클릭, B 닫기, LB·RB 핫바. 버튼은 설정의 "게임패드" 목록에서 바꾼다(`settings.cfg`의 `[pad]`). 마지막으로 만진 것이 게임패드면 안내 글자도 그 버튼으로 바뀐다(`Pad.WORDS`). 입력과 화면만이라 저장·전송 형식과 규칙은 그대로. 이름과 주소를 쓰는 칸은 키보드가 필요하다
 - 입체 그림(● R93): 새 화풍의 나무·제단과 참나무 마을의 집·소품은 각도별로 미리 찍은 입체다(`art/oak_village/solids`). 화면 가운데에서 떨어진 만큼 옆면이 보이고 발 위치는 그대로라 충돌·저장과 무관하다(고르기 `world/solid_art.gd`, 돌리기와 그림자 `world/solid_stage.gd`). 비스듬한 벽의 칸은 4×4px 조각으로 막고(`WorldData.fine`, `Movement._slide`, `Combat.stops`) 건설·길 찾기는 전처럼 칸 전체를 막힌 것으로 본다. 정면 마을이 있는 월드의 제단과 드는 제단·놓을 자리 표시는 평면 그대로다
-- 새 화풍(2-2b ● R67, 2-3 ● R70): 시작 메뉴로 켜면 기본이 새 화풍이고 설정 "그림체"에서 예전으로 바꿀 수 있다(다음에 월드를 열 때 적용). 인자로 바로 켜는 게임과 테스트는 기존 그림이고 `--fable-art`로 켠다. 새 그림은 `art/fable/`에 있고 보기만 바뀐다. 무엇이 새 그림인지는 `core/art_style.gd` 머리 주석
+- 화면(● R101): 창이 있는 게임은 언제나 HD-2D(`view3d/`)와 새 화풍(`art/fable/`)이다. 설정의 "화질"을 "가볍게"로 하면(인자로는 `--low`) 3D 그림을 창의 2/3 크기로 그리고 모서리 그늘·번짐·흐림·등불 그림자를 뺀다(`View3D.low`). 창이 없는 테스트와 봇은 R67 전 그림 벌이고 `--fable-art`로 새 벌이 된다(월드가 마을에서 시작하느냐도 이것을 따른다, `Village.kind_for_new`)
 - 참나무 마을(● R92): 새 화풍으로 **새로 만드는** 월드는 52×36칸 참나무 마을(`Village.Kind.OAK`, `game/art/oak_village/`)에서 시작하고, 이미 있는 월드는 아래의 정면 마을(`Kind.FRONT`) 그대로다. 어느 마을인지는 저장하지 않고 닻 물칸으로 읽는다(`Village.kind_of`, 저장 형식·프로토콜 그대로). 집터는 처음부터 마을 바닥(19)이라 아무것도 못 짓고, 제단 단계 1·2에 터 하나씩 통째로 막힌 칸(18)이 된다(`Village.raise_edits`: 사람·생물·떨어진 물건·가방·제단·상인이 있거나 누가 갇히면 그 터만 기다렸다가 약 1초마다 다시 본다). 부르는 곳은 `Main.raise_village`와 `SessionHost.raise_village`, 화면은 칸을 보고 스스로 바뀐다(`world/village_view.gd`). 테스트가 새 월드를 정면 마을로 받으려면 `Village.test_new_kind`
 - 참나무 마을 주민(● R92): 농부는 처음부터, 여관 주인·대장장이·방앗간 주인은 자기 집이 선 뒤 보인다. 자리는 지상 시계만으로 정해져(`world/villagers.gd`) 저장도 전송도 하지 않고, 아무것도 막지 않는다. `Main.step_folk`가 화면(`world/villager_folk.gd`)을 움직인다. 보는 쪽 반원의 1.75칸 안에 있으면 F로 말을 건다(`FKey.villager`: 상인·상자·문·작업대·줍기 다음, 기도 탭 앞. 제단을 바라본 F는 제단의 것). 혼자 하는 판에서는 첫 말에 그날의 부탁을 하고, 물건이 가방에 있으면 다음 F에 건네고 은화를 받는다(`items/villager_talk.gd`, 표는 `Config.VILLAGER_REQUESTS`). 세션에서는 한마디만 하고 호스트에 아무것도 보내지 않으며 날짜도 넘어가지 않는다
 - 정면 마을(2-2c, ● R68, R92 전에 만든 월드): 지도 가운데에 정면 마을이 박혀 있다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 창고 상자는 빛 안이 아니어도 마을 안의 빈 땅이면 놓인다(`Storage.place_ok`, 마당의 빛 안에는 눈에 보이는 빈 땅이 없어서). 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
@@ -139,7 +139,6 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 | C / K | 손 제작 / 컬렉션 |
 | 1 / 2 / R | 정체성 스킬 / 무기 스킬(클래스 무기를 들 때) / 시그니처 (3은 잠김) |
 | F9 | 지금 저장 |
-| F10 | HD-2D와 지금 그림 바꾸기. 새 그림 세트일 때만 |
 | Esc | 일시정지(혼자면 멈춤, 세션은 계속) / 열린 창 닫기 |
 | F5 / F6 | (디버그) 도구 묶음 받기 / 몸 동작 차례로 |
 | F4 / F3 | 어둠(낮밤의 빛) 끄고 켜기 / 디버그 선 |
@@ -248,7 +247,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 # 서피스: game\build\arm64\의 evensong.exe와 evensong.console.exe를 한 폴더에 두고, 그 폴더의 PowerShell에서
 .\evensong.console.exe -- --bench=surface_night    # 지상 밤 전투: 마을, 제단 2티어, 이단 여덟(정예 둘) + 밤 스폰, 동물, 밭
 .\evensong.console.exe -- --bench=dungeon1_boss    # 던전 1 지도자 2페이즈: 광부, 동료 넷, 이단 여섯
-.\evensong.console.exe -- --bench=surface_night --hd2d   # 같은 장면을 HD-2D로
+.\evensong.console.exe -- --bench=surface_night --low   # 같은 장면을 화질 "가볍게"로
 .\evensong.console.exe -- --bench=dungeon2_saint   # 던전 2 타락한 성자 2페이즈: 팔라딘, 웅덩이, 부른 무리
 ```
 
@@ -264,17 +263,16 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 ```powershell
 .\evensong.console.exe --rendering-driver d3d12 -- --bench=surface_night
 .\evensong.console.exe --rendering-method mobile -- --bench=surface_night
-.\evensong.console.exe --rendering-method gl_compatibility -- --bench=surface_night   # 맨 마지막에
 ```
 
 | `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
 |---|---|---|
 | forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스에서 지금의 2D 게임은 돌지만 3D 셰이더는 Vulkan 드라이버가 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그래서 ARM64 빌드는 d3d12가 기본이다(`project.godot`의 `driver.arm64`) |
 | mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
-| gl_compatibility | ARM 빌드는 OpenGL 3.3 드라이버(호환 팩)가 없으면 ANGLE(`opengl3_angle`)로 간다 | 엔진 코드에는 있으나 확인 못 함(아래) |
+| gl_compatibility | OpenGL | 쓰지 않는다: HD-2D의 모형이 검게 나온다(셰이더의 물건별 값이 256개까지만 된다, R101에 확인) |
 
 - 실제로 쓴 것은 보고서 `renderer` 줄이다(요청한 것이 안 되면 엔진이 바꾼다). `build` 줄이 `arm64`여야 네이티브다. x64 exe를 서피스에서 돌리면 `emulated`가 붙는다(에뮬레이션과 비교할 때)
-- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 렌더 CPU·GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. gl_compatibility는 빛이 조금 밝게 나온다. `--rendering-driver opengl3_angle`은 `Failed to create ANGLE OpenGL window` 뒤에 멈췄다. 서피스의 gl_compatibility도 이 길일 수 있으므로 맨 마지막에 해 보고, 1분 넘게 창이 안 뜨면 콘솔에서 Ctrl+C로 끈다(안 꺼지면 작업 관리자에서 evensong)
+- 이 데스크탑(내보낸 x64)에서 해 본 것: forward_plus·mobile × vulkan·d3d12와 gl_compatibility(네이티브 OpenGL)는 돌고 그리기 호출 수가 같다. d3d12는 렌더 CPU·GPU 시간을 주지 않고(`not reported`), 창 크기를 바꿀 때 엔진 오류 줄(`swap_chain_resize`)이 찍힌다. (이것은 2D 화면으로 잰 것이다. 렌더러 표의 gl_compatibility 줄을 본다)
 - ARM64 빌드는 내보내기만 확인했다(이 데스크탑에서 실행할 수 없다)
 
 ## 폴더
@@ -282,7 +280,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 | 폴더 | 내용 |
 |---|---|
 | `core/` | 시작과 흐름(`main.gd`), F가 하는 일(`f_key.gd`: 누르기와 안내가 같이 쓴다), 상수(`config.gd`), 명령줄(`cli_options.gd`), 스모크, 벤치마크(`bench.gd`), 저장, 효과음(`sfx.gd`, 표 `sfx_table.gd`, 듣는 곳 `sfx_ears.gd`·`sfx_scene.gd`, 둘러보기 `sfx_tour.gd`)·타격감(`feel.gd`) |
-| `view3d/` | HD-2D(● R96): 세계를 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 켜고 끄고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)·던전의 바위(`cave3d`: 2D 그림을 시선 방향으로 벽에 비춘다)·풀과 꽃(`decor3d`)·던전 1 바닥의 뼈와 석판(`relics3d`, 벽감은 `cave3d`)으로 나뉜다. 놓는 것·줍는 것의 입체는 `Cards3D.bodies()`가 2D 그림마다 정한다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`(`solids.*`)와 `hd2d-dungeon/src/bake.py`(`dungeon.*`), `hd2d-props/src/bake.py`(`props.*`)가 굽는다(`art/hd2d/`) |
+| `view3d/` | HD-2D(● R96): 세계를 3D로 그리는 화면. 규칙·저장·통신은 모른다. `view3d.gd`가 지도마다 새로 세우고, 땅(`ground3d`)·땅에 누운 그림(`flat3d`)·입체(`solids3d`)·서 있는 그림(`cards3d`)·지은 벽(`walls3d`)·던전의 바위(`cave3d`: 2D 그림을 시선 방향으로 벽에 비춘다)·풀과 꽃(`decor3d`)·던전 1 바닥의 뼈와 석판(`relics3d`, 벽감은 `cave3d`)으로 나뉜다. 놓는 것·줍는 것의 입체는 `Cards3D.bodies()`가 2D 그림마다 정한다. 입체는 `assets/concept/04-env/oak-village/src/mesh3d.py`(`solids.*`)와 `hd2d-dungeon/src/bake.py`(`dungeon.*`), `hd2d-props/src/bake.py`(`props.*`)가 굽는다(`art/hd2d/`) |
 | `world/` | 월드 데이터, 지상·던전 생성기, 타일셋, 벽·앞면, 밭, 나무, 설치물 그림 |
 | `actors/` | 플레이어, 캐릭터 리그와 기준점 표, 조준, 생물 그림, 스킬 상태 |
 | `items/` | 아이템 표, 인벤토리, 줍기·사용 규칙, 채굴, 제작, 농사, 정화, 제단 옮기기, 건설, 상점, 기도 |

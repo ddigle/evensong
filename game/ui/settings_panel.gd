@@ -10,7 +10,7 @@ extends PanelContainer
 signal closed
 
 ## Keys a player cannot pick: Esc (the pause menu) and the development keys F3-F9.
-const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9, KEY_F10]
+const FIXED_KEYS: Array[Key] = [KEY_ESCAPE, KEY_F3, KEY_F4, KEY_F5, KEY_F6, KEY_F7, KEY_F8, KEY_F9]
 const SIZE: Vector2 = Vector2(300, 236)
 ## A key's button (its name fits: GameSettings.label).
 const KEY_WIDTH: int = 56
@@ -23,7 +23,7 @@ var pad_list: bool = false
 var _list: Button
 var _note: Label
 var _master: HSlider
-var _art: Button
+var _low: Button
 var _screen: Button
 var _sfx: HSlider
 
@@ -40,21 +40,21 @@ func _init(p_settings: GameSettings) -> void:
 	_master.value_changed.connect(_on_master)
 	_sfx = _slider(box, "효과음", settings.sfx)
 	_sfx.value_changed.connect(_on_sfx)
-	var art_row: HBoxContainer = HBoxContainer.new()
-	box.add_child(art_row)
-	var art_label: Label = MenuTheme.label("그림체")
-	art_label.custom_minimum_size = Vector2(70, 0)
-	art_row.add_child(art_label)
-	_art = MenuTheme.button("", _toggle_art, 84)
-	_art.name = &"Art"
-	art_row.add_child(_art)
+	var look_row: HBoxContainer = HBoxContainer.new()
+	box.add_child(look_row)
+	var low_label: Label = MenuTheme.label("화질")
+	low_label.custom_minimum_size = Vector2(70, 0)
+	look_row.add_child(low_label)
+	_low = MenuTheme.button("", _toggle_low, 84)
+	_low.name = &"Low"
+	look_row.add_child(_low)
 	var screen_label: Label = MenuTheme.label("전체 화면")
 	screen_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	screen_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	art_row.add_child(screen_label)
+	look_row.add_child(screen_label)
 	_screen = MenuTheme.button("", _toggle_screen, 36)
 	_screen.name = &"Screen"
-	art_row.add_child(_screen)
+	look_row.add_child(_screen)
 	var list_row: HBoxContainer = HBoxContainer.new()
 	box.add_child(list_row)
 	var list_label: Label = MenuTheme.label("누르고 새로 누르기", UiText.DIM)
@@ -139,9 +139,9 @@ func _on_master(v: float) -> void:
 	_changed()
 
 
-## 2-2b (● R67): the picture set (ArtStyle); a world started after this draws with it.
-func _toggle_art() -> void:
-	settings.fable_art = not settings.fable_art
+## R101: the 3D picture as it is meant to be, or cheaper (View3D.low), at once.
+func _toggle_low() -> void:
+	settings.low = not settings.low
 	_changed()
 	_refresh()
 
@@ -166,9 +166,7 @@ func _on_sfx(v: float) -> void:
 
 
 func _refresh() -> void:
-	_art.text = "새" if settings.fable_art else "예전"
-	if ArtStyle.locked and settings.fable_art != ArtStyle.fable and not ArtStyle.forced:
-		_art.text += " · 다음 판"  # 2-2b: in a running game the set changes at the next start
+	_low.text = "가볍게" if settings.low else "좋게"
 	_screen.text = "켬" if _full() else "끔"
 	_list.text = "게임패드" if pad_list else "키보드·마우스"
 	var binds: Dictionary[StringName, String] = settings.pad_binds()

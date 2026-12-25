@@ -1,18 +1,17 @@
 extends "res://tests/base_test.gd"
 ## R96, R98, R99, R100: the 3D view (view3d/). It only looks: where a point lies in 3D and back, every solid has its mesh, a built wall stands over
 ## the tiles it blocks, the mouse finds the ground under it, a dungeon's rock stands where it blocks and goes when it is
-## mined, what is placed, found or lies in the first dungeon is a solid that follows its state, and switched off nothing of it is left in the flat game.
+## mined, what is placed, found or lies in the first dungeon is a solid that follows its state, and a map it leaves is whole again.
 ## Headless draws nothing: how it looks is for a window.
 
 
 func run() -> Array[String]:
-	var was: Array[bool] = [ArtStyle.fable, View3D.wanted]
+	var was: bool = ArtStyle.fable
 	ArtStyle.fable = true
 	_check_ground()
 	_check_meshes()
 	await _check_game()
-	ArtStyle.fable = was[0]
-	View3D.wanted = was[1]
+	ArtStyle.fable = was
 	return failures
 
 
@@ -175,11 +174,9 @@ func _check_game() -> void:
 	_items_of(main, layers_was)
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
-	await await_frames(2)
-	check(View3D.live == null and view.get_child_count() == 0, "not asked for, it is not there")
-	View3D.wanted = true
+	check(View3D.live == null and view._curtain.visible, "before its first frame the picture is dark")
 	await await_frames(3)
-	if not check(View3D.live == view and view.cam.is_current(), "asked for, it draws"):
+	if not check(View3D.live == view and view.cam.is_current() and not view._curtain.visible, "then it draws"):
 		return
 	check(not world.lighting.visible and view.cards.count().x > 300 and view.cards.count().z > 0, "the flat lights rest, the cards stand (%s)" % view.cards.count())
 	# the mouse: the ground at the middle of the picture is where the camera looks
@@ -242,10 +239,16 @@ func _check_game() -> void:
 	bearer.free()
 	await await_frames(2)
 	check_eq(view._lamps.size(), lamps, "and gone with them")
-	# off
-	View3D.wanted = false
-	await await_frames(3)
-	check(View3D.live == null and view.get_child_count() == 0, "off: nothing of it is left (%d)" % view.get_child_count())
+	await _check_walk(main, view)
+	View3D.low = true
+	await await_frames(1)
+	check(win.scaling_3d_scale < 1.0 and not view.env.ssao_enabled and not view.lens.visible, "the cheap picture is smaller and plainer")
+	View3D.low = false
+	await await_frames(1)
+	check(win.scaling_3d_scale == 1.0 and view.env.ssao_enabled and view.lens.visible, "and the full one back at once")
+	# the map it leaves
+	await _rest(view)
+	check(View3D.live == null and view.get_child_count() == 1 and view._curtain.visible, "left: nothing of it stays but the dark (%d)" % view.get_child_count())
 	var changed: PackedStringArray = []
 	for id: int in layers_was:
 		var i: CanvasItem = instance_from_id(id) as CanvasItem
@@ -263,7 +266,7 @@ func _check_game() -> void:
 	check(world.lighting.visible and dark.is_empty(), "the flat lights are back (%s)" % ", ".join(dark))
 	check(win.content_scale_mode == scale_was and main.get_viewport().canvas_cull_mask == mask_was, "and the window's scale and mask")
 	# on again, and away with the whole game
-	View3D.wanted = true
+	view.set_process(true)
 	await await_frames(2)
 	check(View3D.live == view, "on again")
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
@@ -274,6 +277,41 @@ func _check_game() -> void:
 	main.get_parent().remove_child(main)
 	check(View3D.live == null and win.content_scale_mode == scale_was, "the game closed: nothing holds on to it")
 	main.free()
+
+
+## As when the player goes to another map: it lets go of everything.
+func _rest(view: View3D) -> void:
+	view.set_process(false)
+	view._stop()
+	view._curtain.visible = true
+	await await_frames(2)
+
+
+## R101: whoever walks goes on between the whole px his node is on: another player as the local one, an enemy or an animal by gliding after it.
+func _check_walk(main: Main, view: View3D) -> void:
+	var c: Cards3D.Card = Cards3D.Card.new()
+	var p: Player = Player.new()
+	p.tick_from = Vector2(100.0, 50.0)
+	p.sim_position = Vector2(101.0, 50.5)
+	p.position = p.sim_position.round()
+	c.node = p
+	var at: Vector2 = view.cards._where(c, 0.016)
+	check(at.x >= 100.0 and at.x <= 101.0 and is_equal_approx(at.y - 50.0, (at.x - 100.0) / 2.0), "another player is drawn on his way, not on a whole px (%s)" % at)
+	p.free()
+	c.node = Node2D.new()
+	c.node.position = Vector2(10.0, 10.0)
+	c.glides = true
+	check_eq(view.cards._where(c, 0.016), Vector2(10.0, 10.0), "an enemy that came is where it is")
+	c.node.position.x = 11.0
+	at = view.cards._where(c, 0.016)
+	check(at.x > 10.0 and at.x < 11.0, "a step on it is on its way (%s)" % at)
+	for i: int in 40:
+		at = view.cards._where(c, 0.016)
+	check(at.distance_to(c.node.position) < 0.01, "and gets there")
+	c.node.position.x = 200.0
+	check_eq(view.cards._where(c, 0.016), c.node.position, "one put elsewhere is there at once")
+	c.node.free()
+	check(view.cards._of[main.player].at == view.cards.hero_at, "and the local player's lamp goes with his picture")
 
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:
@@ -366,9 +404,8 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 			break
 	if map == Config.MAP_DUNGEON:
 		await _check_relics(view, world)
-	# off and on: the flat picture is whole again
-	View3D.wanted = false
-	await await_frames(2)
+	# left and back: the flat scene is whole again
+	await _rest(view)
 	var changed: PackedStringArray = []
 	for id: int in layers_was:
 		var item: CanvasItem = instance_from_id(id) as CanvasItem
@@ -380,8 +417,8 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	for s: Sprite2D in world.cave.faces.values() + world.decor.sprites.values():  # some were made while it was on
 		if s.visibility_layer != 1:
 			changed.append(s.name)
-	check(changed.is_empty() and world.lighting.visible, "off: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
-	View3D.wanted = true
+	check(changed.is_empty() and world.lighting.visible, "left: dungeon %d is flat as it was (%s)" % [map, ", ".join(changed)])
+	view.set_process(true)
 	await await_frames(2)
 
 
