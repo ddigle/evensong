@@ -332,7 +332,7 @@ func _check_seals(kind: int) -> void:
 				if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c) != Building.WHY_SEALS:
 					# let through beside a half-filled tile: he does get away
 					var at: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_WORKBENCH, c, feet)
-					if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c).is_empty() and _by_fine(d, at) and _gets_away(d, feet, 192.0):
+					if (x + y) % 3 == 0 and _by_fine(d, at) and WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c).is_empty() and _gets_away(d, feet, 192.0):
 						allowed += 1
 						for t: int in at.size.x:
 							d.set_value(WorldData.Layer.PLACEABLE, at.position + Vector2i(t, 0), WorldData.PLACEABLE_WORKBENCH)

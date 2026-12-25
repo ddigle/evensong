@@ -276,11 +276,11 @@ func _check_view() -> void:
 	check_eq(farmer.tag.position.y, over, "a player before it: over its head")
 	check_eq(folk.near(farmer.position + Vector2(20, 0)), &"farmer", "in F's reach")
 	check_eq(folk.near(farmer.position + Vector2(Config.VILLAGER_TALK_PX + 1.0, 0)), &"", "out of it")
-	folk.say(&"farmer", "안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요.")
+	folk.say(&"farmer", "안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
 	folk.step(9002, raised, farmer.position + Vector2(10, 0))
 	check(farmer.bubble.visible and farmer.bubble.lines.size() >= 2 and not farmer.tag.visible, "it speaks over its head, the name away")
 	await tree.process_frame
-	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙 냄새가 진하네요."))
+	farmer.bubble._process(SpeechBubble.seconds_for("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요."))
 	check(not farmer.bubble.visible, "the bubble goes by itself")
 	farmer.frame = 2
 	farmer.facing = RigData.Dir.WEST

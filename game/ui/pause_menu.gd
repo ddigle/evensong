@@ -161,7 +161,7 @@ func open() -> void:
 	_unsaved.visible = false
 	_note.visible = false
 	_resume.text = "계속하기"
-	_title.text = "일시정지" if not main._in_session() else "메뉴 (세션은 계속됩니다)"
+	_title.text = "일시정지" if not main._in_session() else "메뉴 (게임은 계속됩니다)"
 	# 2-2 review: only a game the menu started goes back to it (a flagged start's flags would carry into the next game).
 	_to_title.visible = main.from_title
 	_to_title.disabled = false

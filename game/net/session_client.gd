@@ -906,6 +906,10 @@ func tick(action: NetBot.Action) -> void:
 	s.bots.client_after_tick(action)
 
 
+## IMPL: how far past the drawn moment a cast's effect still belongs to the action drawn (a skill lands on its own frame, a little after the weapon's).
+const CAST_AHEAD_TICKS: int = 12
+
+
 ## Every frame: the other players 100 ms behind the host (Interpolation).
 func draw_others() -> void:
 	var t: float = clock.host_tick_at(Interpolation.RemoteClock.now_ticks()) - interp_delay_ticks()
@@ -924,6 +928,7 @@ func draw_others() -> void:
 			# M3b: drawn only on this client's map; elsewhere followed (positions) but hidden.
 			m.player.visible = smp.map == s.local.map_id
 			m.player.state_held = smp.held
+			m.player.shown_casts = smp.action >= 0 and combat != null and combat.casts(slot, t - smp.action_tick, t + CAST_AHEAD_TICKS)
 			m.player.show_state(smp.pos, smp.facing, smp.walking, false, smp.action, smp.action_tick, smp.vitals, smp.channel)
 			if m.player.carrying_altar != smp.carrying:
 				m.player.set_carrying_altar(smp.carrying)  # M5c: the altar over its head
@@ -964,12 +969,12 @@ func drop_combat() -> void:
 	combat = null
 
 
-## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
 ## IMPL: the tick the combat was last drawn at, and the most ticks one drawing counts after a long stall.
 const DRAWN_STEPS_MAX: int = 30
 var _drawn_tick: int = 0
 
 
+## Every frame: the heretics, shots and shrine of this client's map at host time `t_fresh` (net/net_combat.gd).
 func _draw_combat(t_fresh: float) -> void:
 	if combat == null or combat_view == null or not is_instance_valid(combat_view):
 		return

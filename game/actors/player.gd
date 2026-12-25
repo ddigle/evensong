@@ -155,6 +155,12 @@ var state_held: StringName = &""
 ## What another machine's player had in hand when its action began (view only: a cleric's drink is no spell; the last potion leaves the hand
 ## before the drink ends).
 var _shown_item: StringName = &""
+## Whether its action is a skill's (NetCombat.casts; view only: what it holds is not what is heard), and whether the swing met something when it began.
+var shown_casts: bool = false
+var _shown_bites: bool = true
+## IMPL: the picture has an action some ticks before the way it faces and what it holds (Interpolation.sample: those are the older state's): one
+## state's time (Config.NET_STATE_HZ).
+const SHOWN_LATE_TICKS: int = Config.NET_TICK_RATE / Config.NET_STATE_HZ
 ## The body action playing (RigData action anim) or -1, ticks since it started, its item and target.
 var action_anim: int = -1
 var action_tick: int = 0
@@ -367,8 +373,8 @@ func hold_pose() -> void:
 	_hold = Config.HITSTOP_TICKS
 
 
-## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 for a player shown from states,
-## which carry no item) came at most `ticks` ago: by the action under way, or by the last landing the view saw.
+## 2-1a (Feel): its action's landing frame (impact_tick_of; Config.ACTION_FRAME_TICKS x 2 with an empty hand) came at most `ticks` ago: by the
+## action under way, or by the last landing the view saw.
 func landed_within(ticks: int) -> bool:
 	if _land_age <= ticks:
 		return true
@@ -379,7 +385,13 @@ func landed_within(ticks: int) -> bool:
 
 
 func _landing_tick() -> int:
-	return impact_tick_of(action_item, action_anim) if not action_item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+	var item: StringName = _heard_item()
+	return impact_tick_of(item, action_anim) if not item.is_empty() else Config.ACTION_FRAME_TICKS * 2
+
+
+## What its action is done with, as far as this machine knows.
+func _heard_item() -> StringName:
+	return _shown_item if held_from_state else action_item
 
 
 ## True while the mouse moved within Config.AIM_HOLD_SEC (always with a test aim).
@@ -648,7 +660,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		return f
 	if skills_on:
 		skill_aim_target = Skills.aim_target(self, party(), f.cursor)  # M9 review: none while a panel is open or carrying
-		skill_aim_refused = Skills.aim_refused(self, skill_aim_target)
+		skill_aim_refused = Skills.aim_refused(self, skill_aim_target, party())
 	if _channel_pending:
 		_channel_pending = false
 		if purify_on and vitals.alive() and not carrying_altar and data != null \
@@ -1040,6 +1052,15 @@ func take_presses() -> void:
 	_keys_taken = Engine.get_physics_frames()
 
 
+## The panel that held this player closed: its keys and the button still down on it (a click on a slot, Tab before letting go) start nothing here.
+func let_go() -> void:
+	ui_locked = false
+	for action: StringName in [&"use_item", &"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]:
+		if Input.is_action_pressed(action) or Input.is_action_just_pressed(action):
+			take_presses()
+	_hold_taken = true  # (until it is up or pressed anew: make_frame)
+
+
 ## 2-1b: forgets the held presses (Config.INPUT_BUFFER_TICKS): a panel, the altar carried, praying, down or staggered, another map.
 func clear_input_buffer() -> void:
 	_buffer_use = 0
@@ -1095,7 +1116,7 @@ func show_state(pos: Vector2, p_facing: int, p_walking: bool, tick: bool = false
 	sim_position = pos
 	facing = p_facing
 	walking = p_walking
-	if p_action != action_anim or (p_action_tick < action_tick and not state_held.is_empty()):  # (a late state may step the tick back)
+	if p_action != action_anim or (p_action_tick < action_tick or p_action_tick <= SHOWN_LATE_TICKS) and not state_held.is_empty():  # (a late state may step the tick back)
 		_shown_item = state_held
 	action_anim = p_action if RigData.is_action(p_action) else -1
 	action_tick = p_action_tick if action_anim >= 0 else 0
@@ -1217,9 +1238,11 @@ func _sounds() -> void:
 		if vitals.dashing() and not _snd_dash:
 			Sfx.play(&"dash", sim_position)
 		if action_anim >= 0:
-			var ev: StringName = Sfx.action_event(action_anim, _shown_item if held_from_state else action_item, _tool_bites())
-			var land: int = _landing_tick()
 			var from: int = _snd_tick if action_anim == _snd_anim and action_tick >= _snd_tick else -1
+			if held_from_state and (from < 0 or action_tick <= SHOWN_LATE_TICKS):
+				_shown_bites = _front_bites()  # as it begins: the wall this swing breaks is gone here before the swing lands
+			var ev: StringName = Sfx.action_event(action_anim, _heard_item(), _tool_bites()) if not shown_casts else &""
+			var land: int = _landing_tick()
 			if not ev.is_empty() and from < land and land <= action_tick:
 				Sfx.play(ev, sim_position)
 				_land_age = action_tick - land
@@ -1243,8 +1266,10 @@ func _sounds() -> void:
 
 
 ## 2-3 (Sfx): the pickaxe or the axe in this action meets a wall or a tree (a swing at nothing is only heard in the air). Another machine's
-## player (no item known here) always counts as meeting it.
+## player: _front_bites, its target is not in its state.
 func _tool_bites() -> bool:
+	if held_from_state:
+		return _shown_bites
 	if data == null or action_item.is_empty():
 		return true
 	if Gear.base(action_item) == Mining.PICKAXE:
@@ -1252,6 +1277,23 @@ func _tool_bites() -> bool:
 	if Gear.base(action_item) == Forest.AXE:
 		return Forest.chop_refusal(data, sim_position, action_item, action_cell).is_empty()
 	return true
+
+
+## Whether what it holds would meet a wall or a tree on one of the three tiles before it.
+func _front_bites() -> bool:
+	if data == null:
+		return true
+	var on: Vector2i = Aim.feet_cell(sim_position)
+	var ahead: Vector2i = FRONT[facing]
+	for side: int in [0, -1, 1]:
+		var c: Vector2i = on + ahead + Vector2i(ahead.y, ahead.x) * side
+		if Combat.is_mining_swing(data, _shown_item, c) or Forest.chop_refusal(data, sim_position, _shown_item, c).is_empty():
+			return true
+	return false
+
+
+## The tile before a body, by RigData.Dir.
+const FRONT: Array[Vector2i] = [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT]
 
 
 ## M5b: the frame of Config.PURIFY_ANIM a channel `ticks` in shows (the action looped, Config.ACTION_FRAME_TICKS a

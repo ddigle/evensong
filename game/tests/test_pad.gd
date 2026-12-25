@@ -155,8 +155,15 @@ static func _strings(v: Variant, out: Array[String]) -> void:
 			out.append(e)
 
 
+## The settings file and what GameSettings keeps beside it: a later run with the same process id would read them.
+static func _forget(path: String) -> void:
+	for end: String in ["", ".bak", ".broken", ".tmp"]:
+		DirAccess.remove_absolute(path + end)
+
+
 func _check_settings_file() -> void:
 	var path: String = ProjectSettings.globalize_path("user://test_pad_%d.cfg" % OS.get_process_id())
+	_forget(path)
 	var s: GameSettings = GameSettings.load_from(path)
 	check_eq(s.bind_pad(&"dash", "b:0"), &"interact", "dash on A: the two swap")
 	check_eq(s.pad_binds()[&"interact"], "b:1", "interact took B")
@@ -177,7 +184,7 @@ func _check_settings_file() -> void:
 	for action: StringName in binds:
 		seen[binds[action]] = true
 	check(seen.size() == binds.size() and not binds.has(&"move_up") and binds[&"use_item"] == "t:5", "a file edited by hand: one button, one action")
-	DirAccess.remove_absolute(path)
+	_forget(path)
 
 
 func _check_main() -> void:
@@ -543,6 +550,7 @@ func _check_title() -> void:
 
 func _check_settings_panel() -> void:
 	var path: String = ProjectSettings.globalize_path("user://test_pad_%d.cfg" % OS.get_process_id())
+	_forget(path)
 	var s: GameSettings = GameSettings.load_from(path)
 	var pad: Pad = add_node(Pad.new()) as Pad
 	axis(JOY_AXIS_LEFT_X, 0.9)
@@ -626,4 +634,4 @@ func _check_settings_panel() -> void:
 	panel.free()
 	pad.get_parent().remove_child(pad)
 	pad.free()
-	DirAccess.remove_absolute(path)
+	_forget(path)
