@@ -5259,7 +5259,8 @@ func _write_new() -> void:
 		character.outfit = player.character.outfit_color
 		character.hp = CharacterSave.hp_to_save(player.vitals)  # R82 (p2-base-q2)
 	if save_writes:
-		_save_files("new", not world_name.is_empty() and loaded == null, new_character)
+		if not _save_files("new", not world_name.is_empty() and loaded == null, new_character) and hud != null:
+			hud.note(_unsaved_words())  # at once, not at the first autosave
 
 
 ## The world or the character opened from its backup because its file is broken: the player is told (the last save's progress is missing).
@@ -5460,7 +5461,8 @@ func _tick_session_saves() -> void:
 	if net.client != null and not _character_live and net.client.inventories > 0:
 		_character_live = true
 		if not character_name.is_empty() and character == null and save_writes:
-			_save_files("new", false, true)
+			if not _save_files("new", false, true) and hud != null:
+				hud.note(_unsaved_words())
 	if _left_save_due:
 		_left_save_due = false
 		save_now("left")  # M13 review: once for every client that left since the last tick

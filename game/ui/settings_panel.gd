@@ -181,7 +181,8 @@ func _refresh() -> void:
 
 func _changed() -> void:
 	settings.apply()
-	settings.save()
+	if not settings.save() and not settings.path.is_empty():
+		_note.text = "설정을 저장하지 못했습니다"
 
 
 func _pick(action: StringName) -> void:

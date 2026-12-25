@@ -66,6 +66,8 @@ var screen: Screen = Screen.MAIN
 var store: SaveStore
 var settings: GameSettings
 var save_root: String = ""
+## --no-save given with --title: every game started from here has it too.
+var _no_save: bool = false
 ## The character picked (or made) for the world screen.
 var picked_character: String = ""
 var new_class: String = ""
@@ -135,6 +137,7 @@ func _ready() -> void:
 			_forward.call_deferred()
 			return
 	save_root = options.save_root()
+	_no_save = options.no_save
 	store = SaveStore.new(save_root)
 	settings = GameSettings.load_from(GameSettings.file_for(save_root))
 	settings.apply()
@@ -829,7 +832,12 @@ func _show_colors() -> void:
 func _name_refusal(raw: String, taken: bool) -> String:
 	if raw.strip_edges().is_empty():
 		return "이름을 넣으세요"
-	if not SaveStore.name_refusal(raw.strip_edges()).is_empty():
+	var n: String = raw.strip_edges().to_lower()
+	if SaveStore.RESERVED.has(n):
+		return "Windows가 쓰는 이름이라 쓸 수 없습니다"
+	if (n.begins_with("_") or n.begins_with("-")) and SaveStore.name_refusal("a" + n.left(Config.SAVE_NAME_MAX - 1)).is_empty():
+		return "이름은 글자나 숫자로 시작해야 합니다"
+	if not SaveStore.name_refusal(n).is_empty():
 		return "이름은 한글·영문 소문자·숫자·_·- 로, %d자까지" % Config.SAVE_NAME_MAX
 	if taken:
 		return "이미 있는 이름입니다"
@@ -877,6 +885,8 @@ func start_flags(world: String, world_seed: int = 0, session: String = "") -> Cl
 		args.append_array(["--class=" + new_class, "--hair=%d" % new_hair, "--outfit=%d" % new_outfit])
 	if not world.is_empty() and not SaveStore.exists(store.world_path(world)):
 		args.append("--seed=%d" % world_seed)
+	if _no_save:
+		args.append("--no-save")
 	return CliOptions.parse(args)
 
 

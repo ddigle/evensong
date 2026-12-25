@@ -478,7 +478,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
 	for c: Card in _over:
-		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -_up_of(c.node.position)))
+		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -504,7 +504,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - _up_of(at)))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at)))
 		c.mesh.visible = true
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 
@@ -560,7 +560,7 @@ func _new_loft() -> RID:
 
 
 ## How far up the upper picture (which is flat) what belongs to a place on a bank is moved.
-func _up_of(at: Vector2) -> Vector2:
+func up_of(at: Vector2) -> Vector2:
 	return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
 
 
