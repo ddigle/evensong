@@ -177,12 +177,14 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
 	view.decor.tread({1: Vector2(110, 100)}, 0.1)
 	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
-	# a tree by a square's edge: what grew at its foot in the next square goes with it
+	# a tree by a square's edge: the next square knows of it; what grows at its foot stays when it is felled or burnt
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
 			var at: int = view.decor._rev
+			var foot: Dictionary[Vector2i, float] = view.decor._growing(c / DecorView.SQUARE)
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP))
 			check(view.world.decor.changed[c / DecorView.SQUARE + Vector2i(1, 0)] > at, "felled by the edge: the next square is drawn again too")
+			check(view.decor._growing(c / DecorView.SQUARE) == foot, "and its undergrowth stays")
 			view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TREE))
 			break
 

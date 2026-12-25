@@ -32,6 +32,8 @@ const MOST: int = 5
 const BED_TILES: float = 19.0  # one kind of flower keeps to so wide a piece of the meadow
 const FLOWER_SHARE: float = 0.34
 const TREE_REACH: float = 2.6
+## What the undergrowth stands round: a tree, and where one stood, so that nothing else springs up beside it when it is felled or burnt.
+const TRUNKS: Array[int] = [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_BURNT]
 
 var view: DecorView
 var ground: Ground3D
@@ -165,7 +167,7 @@ func _growing(k: Vector2i) -> Dictionary[Vector2i, float]:
 			if not view.data.in_bounds(c):
 				continue
 			var stands: int = view.data.get_value(WorldData.Layer.PLACEABLE, c)
-			var tree: bool = stands == WorldData.PLACEABLE_TREE
+			var tree: bool = stands in TRUNKS
 			if not tree and stands != WorldData.PLACEABLE_BAG and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
 				continue
 			var r: int = reach if tree else 1
