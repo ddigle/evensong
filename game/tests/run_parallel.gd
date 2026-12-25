@@ -61,7 +61,7 @@ const MAX_WORKERS: int = (PORT_SPAN - CORE_PROBE_SPAN) / PORT_STRIDE + 1
 ## IMPL: tried in this order when no base is given. First above the ports other lanes give run_all.gd (24621.. and
 ## 25000-29999 by hand), then below them, all under the ports Linux hands out itself (32768 and up). A second run on
 ## the same machine, or the workers a killed run left behind, used to fail the whole run at 30000.
-const PORT_BASES: Array[int] = [30000, 31000, 29000, 28000, 27000]
+const PORT_BASES: Array[int] = [30000, 31000, 29000, 28000, 27000, 26000, 25000]
 ## IMPL: a full parallel run took 450-460 s on the desktop (one process: 1558 s); run it under a `timeout` longer than this.
 const DEFAULT_DEADLINE_SEC: float = 1800.0
 const POLL_SEC: float = 0.25

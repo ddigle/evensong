@@ -2193,10 +2193,11 @@ const SKILL_STUN_FRAME: int = 1
 const NET_SKILLS_COPY_STEPS: int = 8
 ## IMPL (M11c): a client gets the creatures within this box around its player (half width, half height, px; the box's middle lies
 ## NET_CREATURE_VIEW_NORTH_PX north of the feet), so a herd wandering far off sends it nothing. HD-2D: the slanted camera sees much farther
-## to the north and at the top corners than the flat picture did (test_net_wild works its corners out): 496 px to a side at 21:9, 505 north
-## in half a window of 1440p, and to the south half the window's height.
+## to the north and at the top corners than the flat picture did (test_net_wild works its corners out): 614 px to a side in a maximized
+## window of 2560x1080, 505 north in half a window of 1440p, and to the south half the window's height; 24 px more where the camera leans
+## toward the mouse. A 32:9 screen and an upright one still see a little past it.
 ## M11 review: the box stops at the map's edge as the camera does (SessionHost.in_view), so a view that fits in it always lies inside it.
-const NET_CREATURE_VIEW_PX: Vector2 = Vector2(530.0, 455.0)
+const NET_CREATURE_VIEW_PX: Vector2 = Vector2(640.0, 455.0)
 const NET_CREATURE_VIEW_NORTH_PX: float = 85.0
 ## IMPL (M11c): on a host a snare holds a creature this many ticks more than offline: the hold counts host ticks, the throw a client's
 ## frames, which a lost packet or the input jitter buffer (NET_INPUT_JITTER_FRAMES) can bring a few ticks late. Only a fleeing creature
