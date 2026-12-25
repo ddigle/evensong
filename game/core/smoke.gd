@@ -226,7 +226,8 @@ static func _check_dungeon2(r: Report) -> void:
 ## stairs, arrival point open, shrine) drawn with the cave view (every display cell by the rule), and
 ## the surface's entrance.
 static func _check_dungeon(r: Report) -> void:
-	var ts: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
+	# from the file: the one the game shares gets its floor painting as a second source (TilesetBuilder.add_cave_macro)
+	var ts: TileSet = ResourceLoader.load(TilesetBuilder.DUNGEON1_FABLE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
 	if not r.expect(ts != null, "dungeon tileset missing"):
 		return
 	r.expect_eq(ts.get_source_count(), 1, "dungeon tileset sources")

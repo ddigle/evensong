@@ -438,6 +438,14 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 		return
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
+	# walls against the rock south of them: their tops run on over it side by side
+	var w: Vector2i = Vector2i(main.player.position / Config.TILE)
+	var kept: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i]:
+		d.layers[WorldData.Layer.WALL][(w.y + o.y) * d.size.x + w.x + o.x] = Walls.KIND_ROCK if o.y == 1 else Walls.KIND_STONE
+	check(Walls3D.meets_rock(d, w) and Walls3D.top_mask(d, w, w.y + 1) & 2 != 0 and Walls3D.top_mask(d, w + Vector2i(1, 0), w.y + 1) & 8 != 0,
+		"no edge between two walls against the rock")
+	d.layers[WorldData.Layer.WALL] = kept
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)

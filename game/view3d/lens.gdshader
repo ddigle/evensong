@@ -13,9 +13,9 @@ void fragment() {
 		float lod = clamp(log2(k * 0.0095 / SCREEN_PIXEL_SIZE.y * 0.6), 0.0, 3.0);
 		vec3 s = textureLod(screen, uv, lod).rgb;
 		float n = 1.0;
-		for (int i = 0; i < 16; i++) {
+		for (int i = 0; i < 9; i++) {
 			float a = float(i) * 2.39996;
-			vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 16.0);
+			vec2 o = vec2(cos(a), sin(a)) * sqrt((float(i) + 0.5) / 9.0);
 			vec3 q = textureLod(screen, uv + o * r, lod).rgb;
 			float w = 1.0 + dot(q, vec3(0.7));  // lights spread a little more than the rest
 			s += q * w;

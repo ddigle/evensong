@@ -105,7 +105,9 @@ static func top_mask(data: WorldData, c: Vector2i, y: int) -> int:
 	var m: int = BuildView.mask_of(data, c) & 5
 	for side: Vector2i in [Vector2i(1, 2), Vector2i(-1, 8)] as Array[Vector2i]:
 		var n: Vector2i = Vector2i(c.x + side.x, y)
-		if Walls.is_built(data, n) or BuildView.shows_face(data, n + Vector2i(0, -1)):
+		var up: Vector2i = n + Vector2i(0, -1)
+		var over: bool = Walls.is_built(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
+		if over or Walls.is_built(data, n) and (y == c.y or Walls.is_built(data, up)):  # one that begins there begins NORTH px in
 			m |= side.y
 	return m
 
