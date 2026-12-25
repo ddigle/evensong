@@ -255,21 +255,44 @@ func _check_rite(view: View3D) -> void:
 	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
 	pv.flash([c, c + Vector2i(1, 0), c + Vector2i(0, 1)] as Array[Vector2i])
 	view.rite.follow()
+	pv.flash([c + Vector2i(0, 2), c + Vector2i(20, 0)] as Array[Vector2i])  # a guest's come in parts; another's far off
+	pv.advance(Rite3D.HOLD_TICKS)
 	view.rite.follow()
-	check_eq(view.rite.waves, 1, "one wave")
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "one wave each for two places")
 	pv.flash([c + Vector2i(3, 0)] as Array[Vector2i])
+	view.rite.follow()  # a guest: the word that they wait comes after them
 	pv.wait_for(func(_cell: Vector2i) -> int: return 20, 0)
 	view.rite.follow()
-	check_eq(view.rite.waves, 1, "none for what waits")
+	check_eq(view.rite.waves, 2, "none for what waits")
 	pv.advance(25)
 	view.rite.follow()
-	check_eq(view.rite.waves, 1, "nor when the ring has come")
+	check_eq(view.rite.waves, 2, "nor when the ring has come")
+	var wide: Array[Vector2i] = []
+	for x: int in 12:
+		wide.append(c + Vector2i(x, 0))
+	pv.flash(wide)
+	view.rite.follow()
+	pv.advance(Rite3D.HOLD_TICKS)
+	view.rite.follow()
+	check_eq(view.rite.waves, 2, "nor for more than a rite cleanses")
 	pv.show_channels([PurifyView.Channel.new(c, 60)] as Array[PurifyView.Channel])
 	view.rite.follow()
 	check(view.rite.circles.size() == 1 and view.rite.circles[0].visible, "a circle round who channels")
 	pv.clear()
 	view.rite.follow()
 	check(not view.rite.circles[0].visible, "gone with the channel")
+	# what grows there
+	var d: Decor3D = view.decor
+	d._clean[c] = false
+	check(not Purify.is_corrupted(view.world.data, c), "setup: he stands on clean land")
+	check(d._birth(c, false) > d._clock, "comes up after the cleansing")
+	check_eq(d._birth(c, false), d._born.get(c, 0.0), "once")
+	# one who fades in: whole in the picture, thinned out by the shader
+	check_eq(Cards3D._thin(view.main.player), 1.0, "a whole one is left alone")
+	view.main.player.modulate.a = 0.3
+	check_between(Cards3D._thin(view.main.player), 0.29, 0.31, "a third of him")
+	view.main.player.modulate.a = 1.0
 
 ## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
 func _check_sails(view: View3D) -> void:
@@ -511,6 +534,13 @@ func _check_game() -> void:
 	bearer.free()
 	await await_frames(2)
 	check_eq(view._lamps.size(), lamps, "and gone with them")
+	var dying: OmniLight3D = view._omni(1.0, Color.WHITE)
+	dying.light_energy = 200.0
+	check(view._dies(dying) and dying.light_energy < 200.0, "one put out dies down")
+	for i: int in 400:
+		view._dies(dying)
+	check(not view._dies(dying) and not dying.visible, "until it is out")
+	dying.free()
 	await _check_walk(main, view)
 	View3D.low = true
 	check(win.scaling_3d_scale < 1.0 and not view.env.ssao_enabled and not view.lens.visible, "the cheap picture is smaller and plainer")

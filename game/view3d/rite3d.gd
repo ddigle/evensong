@@ -11,14 +11,31 @@ const MOTES: int = 3
 const MOST_MOTES: int = 96
 const LIGHT: float = 3.0
 const OVER: float = 0.05  # units over the floor
+## A guest's tiles come one message each, and the word that they are a raised altar's (wait_for) after them: a patch waits this many ticks for the
+## rest of it. PROVISIONAL.
+const HOLD_TICKS: int = 4
+## No rite cleanses more tiles across than this; what does is a raised altar.
+const WIDEST: int = Config.PURIFY_RADIUS_TILES * 2 + 1
 const STEP: float = 4.0  # px between a sheet's points
 const HUE: Color = Color(1.0, 0.8, 0.42)
+
+## The tiles of one purification.
+class Patch:
+	extends RefCounted
+	var tiles: Rect2i
+	var flashes: Array[PurifyView.Flash] = []
+
+	## All of it has been told: nothing came for a while, or it has been put off (age < 0).
+	func quiet() -> bool:
+		return flashes[-1].age >= HOLD_TICKS or flashes[0].age < 0
+
 
 var ground: Ground3D
 var circles: Array[MeshInstance3D] = []
 var waves: int = 0  # how many began (tests)
 var _view: PurifyView
 var _seen: Dictionary[PurifyView.Flash, bool] = {}
+var _patches: Array[Patch] = []
 static var _mat: ShaderMaterial
 static var _motes: ParticleProcessMaterial
 static var _mote: QuadMesh
@@ -42,30 +59,42 @@ func leave() -> void:
 
 
 func follow() -> void:
+	var now: Dictionary[PurifyView.Flash, bool] = {}
+	for f: PurifyView.Flash in _view.flashes:
+		if not _seen.has(f) and f.age >= 0:
+			_gather(f)
+		now[f] = true
+	_seen = now
 	while circles.size() < _view.channels.size():
 		circles.append(_mark(0.0))
 	for i: int in circles.size():
-		circles[i].visible = i < _view.channels.size()
-		if circles[i].visible:
+		if i >= _view.channels.size():
+			circles[i].visible = circles[i].visible and not _patches.is_empty()  # until its wave runs out
+		else:
+			circles[i].visible = true
 			var c: PurifyView.Channel = _view.channels[i]
 			var done: float = float(c.ticks) / Config.PURIFY_CHANNEL_TICKS
 			_lay(circles[i], (Vector2(c.centre) + Vector2(0.5, 0.5)) * Config.TILE, (Config.PURIFY_RADIUS_TILES + 0.5) * Config.TILE)
 			circles[i].set_instance_shader_parameter(&"grow", done)
 			circles[i].set_instance_shader_parameter(&"turn", c.ticks / 60.0 * 0.03)
-	var box: Rect2 = Rect2()
-	var n: int = 0
-	var now: Dictionary[PurifyView.Flash, bool] = {}
-	for f: PurifyView.Flash in _view.flashes:
-		var waits: bool = _seen.has(f) or f.age < 0
-		now[f] = true
-		if waits:
-			continue
-		var tile: Rect2 = Rect2(Vector2(f.cell * Config.TILE), Vector2(Config.TILE, Config.TILE))
-		box = tile if n == 0 else box.merge(tile)
-		n += 1
-	_seen = now
-	if n > 0:
-		_wave(box, n)
+	for i: int in range(_patches.size() - 1, -1, -1):
+		if _patches[i].quiet():
+			var p: Patch = _patches.pop_at(i)
+			if p.tiles.size.x <= WIDEST and p.tiles.size.y <= WIDEST and p.flashes[0].age >= 0:
+				_wave(Rect2(p.tiles.position * Config.TILE, p.tiles.size * Config.TILE), p.flashes.size())
+
+
+func _gather(f: PurifyView.Flash) -> void:
+	for p: Patch in _patches:
+		var both: Rect2i = p.tiles.expand(f.cell).expand(f.cell + Vector2i.ONE)
+		if p.tiles.grow(1).has_point(f.cell) or (both.size.x <= WIDEST and both.size.y <= WIDEST):
+			p.tiles = both
+			p.flashes.append(f)
+			return
+	var one: Patch = Patch.new()
+	one.tiles = Rect2i(f.cell, Vector2i.ONE)
+	one.flashes.append(f)
+	_patches.append(one)
 
 
 func _wave(box: Rect2, tiles: int) -> void:

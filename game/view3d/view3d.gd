@@ -56,9 +56,11 @@ const EASE_GPU_MS: float = 12.0
 ## machine that keeps up.
 const EASE_SKIP: int = 30
 const EASE_MOST: float = 2.0
-## Over the flat scene, under the HUD (10).
 ## PROVISIONAL (by eye): how long a map takes to come out of the dark.
 const DUSK_SEC: float = 0.45
+## PROVISIONAL (by eye): how long a light takes to die down when it is put out (the altar's too, which comes up again as slowly).
+const OUT_SEC: float = 0.3
+## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
 ## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and most lamps' shadows.
@@ -108,6 +110,9 @@ var lens: ColorRect
 var _lens_layer: CanvasLayer
 var _over: MeshInstance3D
 var _floor_mat: ShaderMaterial
+var _altar_lit: float = -1.0  # how much of the altar's light is there (0..1); below 0: not looked at yet
+var _zone: Vector4 = Vector4.ZERO
+var _altar_energy: float = 0.0
 var _lamps: Dictionary[int, OmniLight3D] = {}  # by the flat light's instance id: it may be freed first
 var _dimmed: Dictionary[int, int] = {}  # what flat lamps carried by someone lit (their item mask): here it is the 3D ones' work
 var _smoke: Dictionary[Node2D, GPUParticles3D] = {}
@@ -258,6 +263,7 @@ func _start() -> void:
 	_dusk.color = Color.BLACK
 	_dusk.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dusk.visible = CliOptions.current().screenshot.is_empty()  # as _ease(): a screenshot is of the whole picture
 	_lens_layer.add_child(_dusk)
 	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
@@ -808,14 +814,15 @@ func _light(_delta: float) -> void:
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()
-	altar_lamp.visible = lit
+	_altar_lit = float(lit) if _altar_lit < 0.0 else move_toward(_altar_lit, float(lit), get_process_delta_time() / OUT_SEC)
+	altar_lamp.visible = _altar_lit > 0.0
 	if lit:
 		altar_lamp.position = ground.at(zone.center, 0.0) + Vector3(0, 3.3, 0.4)
-		altar_lamp.light_energy = lerpf(0.25, 3.2, hour) * (1.0 + 0.05 * sin(t * 7.0) + 0.03 * sin(t * 17.0))
-		RenderingServer.global_shader_parameter_set(&"zone", Vector4(zone.center.x, zone.center.y, zone.radius * l.altar_light.ground_light.texture_scale,
-			l.altar_light.ground_light.energy * ZONE_GAIN * lerpf(0.35, 1.0, hour)))
-	else:
-		RenderingServer.global_shader_parameter_set(&"zone", Vector4.ZERO)
+		_altar_energy = lerpf(0.25, 3.2, hour) * (1.0 + 0.05 * sin(t * 7.0) + 0.03 * sin(t * 17.0))
+		_zone = Vector4(zone.center.x, zone.center.y, zone.radius * l.altar_light.ground_light.texture_scale,
+			l.altar_light.ground_light.energy * ZONE_GAIN * lerpf(0.35, 1.0, hour))
+	altar_lamp.light_energy = _altar_energy * _altar_lit
+	RenderingServer.global_shader_parameter_set(&"zone", Vector4(_zone.x, _zone.y, _zone.z, _zone.w * _altar_lit) if _altar_lit > 0.0 else Vector4.ZERO)
 	var seen: Dictionary[int, bool] = {}
 	for n: Node in l.torches.get_children():
 		var flat_lamp: PointLight2D = n as PointLight2D
@@ -846,7 +853,7 @@ func _light(_delta: float) -> void:
 			l3.position.y = maxf(l3.position.y, l3.omni_range * CAVE_WIDE)
 			l3.light_energy *= maxf(pow(l3.position.y, l3.omni_attenuation), 1.0)
 	for id: int in _lamps.keys():
-		if not seen.has(id):
+		if not seen.has(id) and not _dies(_lamps[id]):
 			_lamps[id].queue_free()
 			_lamps.erase(id)
 	for v: Variant in solids.lifts.keys():
@@ -900,14 +907,26 @@ func _shadows(at: Vector3) -> void:
 		near[i].shadow_enabled = i < (1 if cheap() else CAVE_SHADOWS) and near[i].omni_range > 2.5
 
 
+## One frame of a lamp that was put out: false when nothing of it is left.
+func _dies(l: OmniLight3D) -> bool:
+	var most: float = l.get_meta(&"most", l.light_energy)
+	l.set_meta(&"most", most)
+	l.light_energy = move_toward(l.light_energy, 0.0, most * get_process_delta_time() / OUT_SEC)
+	l.visible = l.visible and l.light_energy > 0.0
+	return l.visible
+
+
 func _lamp(from: PointLight2D, at: Vector3) -> void:
 	var id: int = from.get_instance_id()
 	if not _lamps.has(id):
 		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
+		_lamps[id].visible = false
 	var l: OmniLight3D = _lamps[id]
-	l.visible = from.enabled and from.energy > 0.01
-	if not l.visible:
+	if not from.enabled or from.energy <= 0.01:
+		_dies(l)
 		return
+	l.visible = true
+	l.remove_meta(&"most")
 	if cave != null:
 		l.light_color = from.color
 	l.position = at
