@@ -951,6 +951,13 @@ static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
 
 
+## What a broken weapon or armour still does (Gear.attack_damage, defence).
+static func gear_broken(id: StringName) -> String:
+	if Gear.is_armor(id):
+		return "부서져서 피해를 막지 못합니다. 모루에서 고치세요."
+	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
+
+
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},
 ## {heal_hp}, ... as they are, a *_ticks one as a span ({stun_ticks} = "1초"), a *_px one in tiles ({radius_px} = "4칸").
 const SKILL_INFO: Dictionary[StringName, String] = {

@@ -166,7 +166,10 @@ func _frame(r: Rect2i, color: Color) -> void:
 ## An item stack: what it does, who or where, the stations that take it, how worn it is.
 static func of_stack(s: ItemStack) -> Content:
 	var c: Content = Content.new(NamesKo.item(s.id, s.grade), s.id)
-	c.line(NamesKo.item_does(s.id, s.grade))
+	if s.broken() and (Gear.is_armor(s.id) or Config.GEAR_DAMAGE_PCT.has(Element.plain(s.id))):
+		c.line(NamesKo.gear_broken(s.id), BAD)  # what it does now, not what it did
+	else:
+		c.line(NamesKo.item_does(s.id, s.grade))
 	c.line(NamesKo.item_note(s.id), UiText.DIM)
 	c.line(NamesKo.item_warns(s.id), BAD)
 	var at: String = NamesKo.used_at(s.id)
@@ -240,8 +243,9 @@ static func of_recipe(r: Crafting.Recipe, class_id: String, inv: Inventory, prog
 
 ## Playtest 12-11 (start-9): the skill slot `slot` (Skills.Slot) of class `class_id`: the skill's name and icon, what it does
 ## (NamesKo.skill_does), the weapon it needs (slot 2), what the signature spends and how its meter fills, the cooldown. The choice slot
-## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule).
-static func of_skill(class_id: String, slot: int, held: ItemStack = null) -> Content:
+## (● R42: none in the slice) says so. `held`: the stack in hand (a weapon skill's damage is with that weapon, Skills.weapon_damage's rule). `who`:
+## the player (the archer's arrows with the collection's benefit, Collection.arrow_damage; null: without).
+static func of_skill(class_id: String, slot: int, held: ItemStack = null, who: Player = null) -> Content:
 	if slot == Skills.Slot.CHOICE:
 		var none: Content = Content.new(NamesKo.SKILL_CHOICE)
 		none.picture = SkillIcons.lock_texture()
@@ -251,7 +255,10 @@ static func of_skill(class_id: String, slot: int, held: ItemStack = null) -> Con
 	var c: Content = Content.new(NamesKo.skill(id))
 	c.picture = SkillIcons.texture_for(id)
 	var with_it: bool = slot == Skills.Slot.WEAPON and held != null and Gear.base(held.id) == Combat.class_weapon(class_id)
-	c.line(NamesKo.skill_does(id, Gear.attack_damage(held, Skills.num_i(id, "damage")) if with_it else -1))
+	var hurts: int = Gear.attack_damage(held, Skills.num_i(id, "damage")) if with_it else -1
+	if id == Skills.PIERCING_ARROW or id == Skills.FAN_SHOT:
+		hurts = Collection.arrow_damage(hurts if with_it else Skills.num_i(id, "damage"), who)
+	c.line(NamesKo.skill_does(id, hurts))
 	if slot == Skills.Slot.WEAPON:
 		c.line(NamesKo.SKILL_NEEDS_WEAPON % NamesKo.josa(NamesKo.item(Combat.class_weapon(class_id)), "을", "를"), UiText.DIM)
 	if slot == Skills.Slot.SIGNATURE:

@@ -815,7 +815,7 @@ func card_now() -> InfoCard.Content:
 		return InfoCard.of_entry(collection.selected_row(), collection.collection) if collection.collection != null else null
 	var skill: int = skill_slot_at(hover_point)
 	if skill >= 0:
-		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack())  # playtest 12-11: with the bag open or closed
+		return InfoCard.of_skill(player.class_id(), skill, player.inventory.selected_stack(), player)  # playtest 12-11: with the bag open or closed
 	if not open or inventory == null:
 		return null
 	var slot: int = hovered_slot()
