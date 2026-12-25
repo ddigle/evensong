@@ -179,6 +179,7 @@ func _check_settings() -> void:
 	odd.save(path + ".odd")
 	check(GameSettings.load_from(path + ".odd").screen.is_empty(), "a mode it does not know: no pick")
 	DirAccess.remove_absolute(path + ".odd")
+	panel._low.text = "가볍게"
 	check(panel.get_combined_minimum_size().x <= SettingsPanel.SIZE.x, "the row's longest words fit the panel (%s)" % panel.get_combined_minimum_size())
 	panel._refresh()
 	# R101: the picture as it is meant to be, or cheaper; which set it is drawn from is no choice any more, whatever an older file says.

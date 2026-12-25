@@ -35,8 +35,12 @@ const LOW_SCALE: float = 0.67
 ## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
-## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and the lamps' shadows.
-static var low: bool = false
+## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and most lamps' shadows.
+static var low: bool = false:
+	set(v):
+		low = v
+		if live != null:
+			live._set_low()  # at once, in a paused game too
 ## The one that draws now (null: none).
 static var live: View3D = null
 static var _floor_key: Array = []
@@ -76,7 +80,6 @@ var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _curtain: CanvasLayer  # before the flat scene, which nobody is to see
-var _low_now: bool = false
 var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
@@ -249,7 +252,6 @@ func _stop() -> void:
 
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
-	_low_now = low
 	get_viewport().scaling_3d_scale = LOW_SCALE if low else 1.0
 	env.ssao_enabled = not low
 	env.glow_enabled = not low
@@ -556,8 +558,6 @@ func _chimney() -> GPUParticles3D:
 # --- every frame -------------------------------------------------------------------------------------------------------------------------
 
 func _follow(delta: float) -> void:
-	if low != _low_now:
-		_set_low()
 	_sort_layers()
 	var p: Player = main.player
 	var hero: Vector2 = Cards3D.between(p)
