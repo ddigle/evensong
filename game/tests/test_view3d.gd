@@ -247,6 +247,30 @@ func _check_debris(view: View3D) -> void:
 	check(h.finished() and h.ashen(Heretic.ASH_TICKS) == 1.0, "all ash when it is gone")
 
 
+
+## A purification: one wave for the tiles of one moment, none for those that wait for the altar's ring; its plants come up one by one.
+func _check_rite(view: View3D) -> void:
+	var pv: PurifyView = view.world.purify_view
+	check(not pv.drawn and not pv.ash_layer.visible, "the flat lines are not drawn")
+	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor())
+	pv.flash([c, c + Vector2i(1, 0), c + Vector2i(0, 1)] as Array[Vector2i])
+	view.rite.follow()
+	view.rite.follow()
+	check_eq(view.rite.waves, 1, "one wave")
+	pv.flash([c + Vector2i(3, 0)] as Array[Vector2i])
+	pv.wait_for(func(_cell: Vector2i) -> int: return 20, 0)
+	view.rite.follow()
+	check_eq(view.rite.waves, 1, "none for what waits")
+	pv.advance(25)
+	view.rite.follow()
+	check_eq(view.rite.waves, 1, "nor when the ring has come")
+	pv.show_channels([PurifyView.Channel.new(c, 60)] as Array[PurifyView.Channel])
+	view.rite.follow()
+	check(view.rite.circles.size() == 1 and view.rite.circles[0].visible, "a circle round who channels")
+	pv.clear()
+	view.rite.follow()
+	check(not view.rite.circles[0].visible, "gone with the channel")
+
 ## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
 func _check_sails(view: View3D) -> void:
 	var parts: Array[SolidStage.Seen] = []
@@ -394,6 +418,7 @@ func _check_game() -> void:
 	flash.free()
 	await await_frames(2)
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
+	_check_rite(view)
 	_check_debris(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:

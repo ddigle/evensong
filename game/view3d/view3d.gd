@@ -57,6 +57,8 @@ const EASE_GPU_MS: float = 12.0
 const EASE_SKIP: int = 30
 const EASE_MOST: float = 2.0
 ## Over the flat scene, under the HUD (10).
+## PROVISIONAL (by eye): how long a map takes to come out of the dark.
+const DUSK_SEC: float = 0.45
 const CURTAIN_LAYER: int = 5
 
 ## The settings' 화질 "가볍게" (or --low): a smaller picture without the soft shade in corners, the glow, the blur and most lamps' shadows.
@@ -94,6 +96,7 @@ var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
+var rite: Rite3D
 var ice: Ice3D  # null where no water lies in the ground
 var _data: WorldData
 var cam: Camera3D
@@ -119,6 +122,7 @@ var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
 var _marks: Array[MeshInstance3D] = []  # the altar's lamps while a prayer shows them other than lit
 var _curtain: CanvasLayer  # before the flat scene, which nobody is to see
+var _dusk: ColorRect  # over the picture, under the HUD: a map comes out of the dark
 var _ease_size: Vector2i = Vector2i.ZERO
 var _ease_n: int = 0
 var _ease_ms: float = 0.0
@@ -171,6 +175,9 @@ func _process(delta: float) -> void:
 	if live == self:
 		_follow(delta)
 		_ease()
+		if _dusk.visible:  # by short steps: the frame that builds a map is a long one
+			_dusk.color.a = move_toward(_dusk.color.a, 0.0, minf(delta, 1.0 / 30.0) / DUSK_SEC)
+			_dusk.visible = _dusk.color.a > 0.0
 
 
 # --- on and off --------------------------------------------------------------------------------------------------------------------------
@@ -226,6 +233,9 @@ func _start() -> void:
 		decor = Decor3D.new()
 		add_child(decor)
 		decor.setup(world.decor, ground, cards)
+	rite = Rite3D.new()
+	add_child(rite)
+	rite.setup(world.purify_view, ground)
 	_build_lights()
 	_build_air()
 	cam = Camera3D.new()
@@ -244,6 +254,11 @@ func _start() -> void:
 	lm.shader = load("res://view3d/lens.gdshader") as Shader
 	lens.material = lm
 	_lens_layer.add_child(lens)
+	_dusk = ColorRect.new()
+	_dusk.color = Color.BLACK
+	_dusk.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_dusk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_lens_layer.add_child(_dusk)
 	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
@@ -278,6 +293,7 @@ func _stop() -> void:
 	cards.leave()
 	walls.leave()
 	ghost.leave()
+	rite.leave()
 	if decor != null:
 		decor.leave()
 	if cave != null:
@@ -319,6 +335,7 @@ func _stop() -> void:
 	flat = null
 	solids = null
 	debris = null
+	rite = null
 	cards = null
 	walls = null
 	ghost = null
@@ -740,6 +757,7 @@ func _follow(delta: float) -> void:
 		ice.follow(delta)
 	solids.follow(delta)
 	walls.follow()
+	rite.follow()
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)
 	if cave != null:
 		cave.follow()

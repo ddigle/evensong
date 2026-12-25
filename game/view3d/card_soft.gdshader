@@ -2,7 +2,8 @@ shader_type spatial;
 render_mode cull_disabled, unshaded, depth_draw_never, shadows_disabled;
 // The see-through px of a card (a halo, a fading bag): over the solid ones, without light.
 uniform sampler2D sheet : source_color, filter_nearest, repeat_disable;
-instance uniform vec4 cell;
+instance uniform vec4 cell : instance_index(0);    // the same places as in card.gdshader: one mesh has them both
+instance uniform float there : instance_index(2) = 1.0;    // card.gdshader's
 
 void vertex() {
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
@@ -18,5 +19,5 @@ void fragment() {
 		discard;
 	}
 	ALBEDO = c.rgb / c.a;
-	ALPHA = c.a;
+	ALPHA = c.a * there;
 }
