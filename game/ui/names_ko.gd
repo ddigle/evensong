@@ -541,11 +541,11 @@ static func member_name(name: String, class_id: String) -> String:
 
 
 static func room_joined(name: String, class_id: String) -> String:
-	return "%s 님이 들어왔습니다" % member_name(name, class_id)
+	return "%s 님이 들어왔습니다" % cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
 
 static func room_left(name: String, class_id: String) -> String:
-	return "%s 님이 나갔습니다" % member_name(name, class_id)
+	return "%s 님이 나갔습니다" % cut_to(member_name(name, class_id), ROOM_NAME_MAX_W)
 
 
 ## The pause menu's line for a player in the room: its name and class ("fern · 아처"; the class alone without a name), "(나)" for this machine's.

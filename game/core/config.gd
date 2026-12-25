@@ -1432,6 +1432,8 @@ const BOSS_PUSHABLE: bool = false
 ## only with a clear line from its body to theirs (the heretics' sight, Combat.line_clear: walls and standing pillars stop it); inside the
 ## room nobody hides. true = M12a-c: anyone within BOSS sight_px, through walls (a player behind the room's wall got burning circles).
 const BOSS_SEES_THROUGH_WALLS: bool = false
+## PROVISIONAL (● R84's rule for the heretics, HERETIC_ALERT_TICKS; for the bosses it is not in the docs): how long a boss knows who struck it.
+const BOSS_ALERT_TICKS: int = 6 * 60
 ## PROVISIONAL (not in the docs; the task's "the arena goes quiet" at its death; M12c-fix, review): the phase-2 heretics it called that are
 ## still up are removed when it dies (true), like its reset removes them; false = M12a-c: they fight on after the kill.
 const BOSS_ADDS_LEAVE_AT_DEATH: bool = true
@@ -2075,6 +2077,9 @@ const MAX_DROPS: int = 256
 ## to it, so MAX_DROPS - this is room kept for a death bag, a felled tree's logs and an elite's reward (the 12-11 soak filled
 ## 256 after ~165 min and a death made no bag).
 const DROPS_SWEEP_AT: int = MAX_DROPS - 64
+## PROVISIONAL (not in the docs): so many of the newest loose drops stay all the same, as long as the map holds no more than MAX_DROPS. With
+## enough forgotten death bags on a map (their things never go, R81) the sweep took whatever was put down there the next tick.
+const DROPS_LOOSE_KEPT: int = 32
 ## IMPL: a join that has not been welcomed after this long fails (ENet itself gives up after ~31 s).
 const NET_CONNECT_TIMEOUT_SEC: float = 10.0
 ## IMPL: the host drops a connection that has not said hello after this long, and a refused one

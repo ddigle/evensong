@@ -665,6 +665,8 @@ func _step_awake(players: Array[Player]) -> void:
 		b.ward_ticks -= 1
 	if b.stun_immune > 0:
 		b.stun_immune -= 1
+	if b.alert_ticks > 0:
+		b.alert_ticks -= 1
 	if b.exposed_ticks > 0:
 		b.exposed_ticks -= 1
 	if b.slow_ticks > 0:
@@ -1079,10 +1081,12 @@ func _new_id() -> int:
 ## from its body point to the player's: a wall or a standing pillar between hides a player outside the room; inside the room nothing hides,
 ## not even a pillar, so the fight never loses a player behind one), outside the altar's light (the dungeon has none: the M4 rule as written).
 ## M12c-fix (review): the sight rule; before it a player behind the room's wall within sight_px got burning circles.
+## Whoever strikes it is known to it for BOSS_ALERT_TICKS though it does not see him, while it sees nobody else (alert_on, pick_target): its picture is wide and its sight one line, so from beside the doorway an
+## archer shot it dead while it stood at home without a target.
 func can_target(p: Player) -> bool:
 	if sim == null or not p.vitals.alive() or p.sim_position.distance_to(sim.pos) > sim.own("sight_px"):
 		return false
-	var seen: bool = room.holds(p.sim_position) or Combat.line_clear(data, Combat.body_point(sim.pos), Combat.body_point(p.sim_position))
+	var seen: bool = room.holds(p.sim_position) or sim.alert_on and sim.alert_ticks > 0 and p.get_instance_id() == sim.alert_by or Combat.line_clear(data, Combat.body_point(sim.pos), Combat.body_point(p.sim_position))
 	if not seen and not Config.BOSS_SEES_THROUGH_WALLS:
 		return false
 	return Config.HERETIC_ENTERS_LIGHT or not Combat.in_safe_light(data, arena().safe, p.sim_position)
@@ -1092,6 +1096,8 @@ func can_target(p: Player) -> bool:
 ## target with the highest threat (ties: the nearer, then the first), else the nearest valid one.
 func pick_target(players: Array[Player]) -> Player:
 	var b: BossSim = sim
+	b.alert_on = false
+	b.alert_on = not players.any(can_target)
 	if b.taunted():
 		for p: Player in players:
 			if p.get_instance_id() == b.taunt_by and can_target(p):
@@ -1167,6 +1173,9 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
+	if by != 0:
+		sim.alert_by = by
+		sim.alert_ticks = Config.BOSS_ALERT_TICKS
 	sim.empty_ticks = 0  # R83 (dungeon1-4): nor does it count while it is being hit (the leash still sends it home)
 	var dealt: int = amount
 	if sim.exposed():
@@ -1602,6 +1611,9 @@ func reset(why: String) -> void:
 	b.walking = false
 	b.stuck = 0
 	b.target_id = 0
+	b.alert_by = 0
+	b.alert_ticks = 0
+	b.alert_on = false
 	b.threat.clear()
 	b.taunt_by = 0
 	b.taunt_ticks = 0

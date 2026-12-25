@@ -811,7 +811,8 @@ func _altar_regen(players: Array[Player]) -> void:
 
 
 ## R81 (사람이 정함 "오래된 것부터 지움"): once `edits` are applied, the map holds no more than Config.DROPS_SWEEP_AT drops: the oldest
-## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each.
+## plain ones (WorldItems.oldest_plain_drops: no relic, none in a death bag, none `edits` already remove) go, a drop-remove edit each. The
+## newest Config.DROPS_LOOSE_KEPT stay (up to Config.MAX_DROPS in all).
 func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
 	if data == null:
 		return
@@ -825,7 +826,9 @@ func _sweep_drops(edits: Array[EditLog.WorldEdit]) -> void:
 			taken[e.drop_id] = true
 	if n <= Config.DROPS_SWEEP_AT:
 		return
-	for gone: int in WorldItems.oldest_plain_drops(data, n - Config.DROPS_SWEEP_AT, taken):
+	var plain: Array[int] = WorldItems.oldest_plain_drops(data, n, taken)
+	var most: int = maxi(plain.size() - Config.DROPS_LOOSE_KEPT, n - Config.MAX_DROPS)
+	for gone: int in plain.slice(0, clampi(n - Config.DROPS_SWEEP_AT, 0, maxi(most, 0))):
 		edits.append(EditLog.WorldEdit.drop_remove(gone))
 		count("drops_swept")
 
@@ -2745,13 +2748,33 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var free: HereticSim = _try_spawn_free(players)
 		if free != null or spawn_cells.is_empty():
 			return free
+	var within: Dictionary[Vector2i, bool] = {}
 	for attempt: int in Config.HERETIC_SPAWN_TRIES:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
-		if spawn_ok(feet, players):
+		if spawn_ok(feet, players) and _leads_away(c, players, within):
 			return _spawn_corrupted(feet, c, players) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
+
+
+## In a dungeon: whether a walk leads from tile `c` to the stairs or to someone, a closed door shut. In a room or a wing the players walled off
+## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
+## whether one leads away from it at all (_try_spawn_free's rule for the night).
+## `within`: the tiles walked to from there, filled by the first call of a spawn try (one walk over the map, not one for every tile tried).
+func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> bool:
+	if map_id == Config.MAP_SURFACE:
+		return true
+	var none: Dictionary[Vector2i, bool] = {}
+	if within.is_empty():
+		within[Walls.NO_CELL] = true  # looked for
+		for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
+			var at: Vector2i = Aim.feet_cell(feet)
+			if not within.has(at) and Building.reaches(data, at, none, {}, -1, {}, true):
+				var seen: Dictionary[Vector2i, bool] = {}
+				Building.reaches(data, at, none, seen, data.size.x + data.size.y, {}, true)
+				within.merge(seen)
+	return within.has(c) if within.size() > 1 else Building.reaches(data, c, none, {}, -1, {}, true)
 
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
@@ -2800,9 +2823,10 @@ func _root_cell(players: Array[Player]) -> Vector2i:
 	for c: Vector2i in spawn_cells:
 		if Purify.is_corrupted(data, c):
 			ground.append(c)
+	var within: Dictionary[Vector2i, bool] = {}
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
-		var free: bool = spawn_ok(spawn_feet(c), players)
+		var free: bool = spawn_ok(spawn_feet(c), players) and _leads_away(c, players, within)
 		for h: HereticSim in heretics:
 			var d: Vector2i = Aim.feet_cell(h.pos) - c
 			free = free and not (h.rooted() and h.alive() and maxi(absi(d.x), absi(d.y)) <= 1)
