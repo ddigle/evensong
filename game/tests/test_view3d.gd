@@ -721,6 +721,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	_check_drips(main, view, map)
 	_check_fall(main, view, map)
 	_check_glints(main, view)
+	_check_takes(main, view)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -950,6 +951,34 @@ static func _hanging(view: View3D) -> int:
 	for part: MeshInstance3D in view.cave._parts.values():
 		n += part.get_child_count()
 	return n
+
+
+## What is taken from the world flies to the player: the edit and the bag in either order; what comes from nowhere does not.
+func _check_takes(main: Main, view: View3D) -> void:
+	var t: Takes3D = view.takes
+	var p: Player = main.player
+	var w: GameWorld = view.world
+	t.follow(p, 0.0)
+	t._more.clear()
+	t._place = Vector2.INF
+	p.inventory.add(&"stone_a", 1)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 0, "a thing that no place gave (bought, made): nothing flies")
+	var id: int = 990001
+	w.data.drops[id] = WorldData.Drop.new(id, &"stone_a", 2, 0, Vector2i(p.position))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), 1, "the place after the bag: it flies")
+	t.follow(p, Takes3D.SEC * 2.0)
+	check_eq(t.flying.size(), 0, "and is in the hand")
+	p.inventory.add(&"log", 9)
+	t.follow(p, 0.0)
+	check_eq(t.flying.size(), Takes3D.EACH, "the bag after the place: many of one thing are a few pictures")
+	t.follow(p, Takes3D.SEC * 9.0)
+	t._place = Vector2.INF
+	w.data.drops[id] = WorldData.Drop.new(id, &"log", 2, 0, Vector2i(p.position) + Vector2i(400, 0))
+	w.apply_edit(EditLog.WorldEdit.drop_remove(id))
+	check(not t._place.is_finite(), "what a friend takes far away is not ours")
 
 
 ## A hit's spark lights the ground for a moment; a few lamps take turns, however many hits.

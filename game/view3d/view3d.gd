@@ -101,6 +101,7 @@ var drips: Drips3D  # null on the surface
 var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
+var takes: Takes3D
 var ice: Ice3D  # null where no water lies in the ground
 var _data: WorldData
 var cam: Camera3D
@@ -248,6 +249,9 @@ func _start() -> void:
 	glints = Glints3D.new()
 	add_child(glints)
 	glints.setup(ground, func() -> float: return _hour)
+	takes = Takes3D.new()
+	add_child(takes)
+	takes.setup(ground, func() -> float: return _hour)
 	fall = Fall3D.new()
 	add_child(fall)
 	fall.setup(rite)
@@ -355,6 +359,7 @@ func _stop() -> void:
 	rite = null
 	fall = null
 	glints = null
+	takes = null
 	cards = null
 	walls = null
 	ghost = null
@@ -780,6 +785,7 @@ func _follow(delta: float) -> void:
 	rite.follow()
 	fall.follow(world.data.boss_fight)
 	glints.follow(delta)
+	takes.follow(p, delta)
 	if fall.watch(cards.folk(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
