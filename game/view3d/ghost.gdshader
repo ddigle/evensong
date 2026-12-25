@@ -17,5 +17,5 @@ void fragment() {
 	}
 	float side = 0.72 + 0.28 * max(facing.y, 0.0) + 0.14 * max(facing.z, 0.0);    // so that its shape reads without light
 	float grey = dot(c.rgb, vec3(0.3, 0.59, 0.11));
-	ALBEDO = mix(c.rgb, vec3(0.42, 0.03, 0.03) * (0.6 + 1.6 * grey), refused) * COLOR.r * side;
+	ALBEDO = mix(c.rgb, vec3(0.31, 0.025, 0.025) * (0.6 + 1.5 * grey), refused) * COLOR.r * side;
 }

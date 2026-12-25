@@ -192,7 +192,7 @@ func _flat(x0: float, z0: float, x1: float, z1: float, y: float, src: Rect2) -> 
 ## Corners as seen from outside: top left, top right, bottom right, bottom left.
 func _quad(tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, n: Vector3, src: Rect2, shade: float) -> void:
 	var size: Vector2 = BuildView.sheet().get_size()
-	var s: Rect2 = src.grow(-0.02)
+	var s: Rect2 = src.grow(-0.2)  # crisp() blends half a screen px into the next picture on the sheet
 	var at: PackedVector3Array = [tl, tr, br, tl, br, bl]
 	var uv: PackedVector2Array = [s.position, Vector2(s.end.x, s.position.y), s.end, s.position, s.end, Vector2(s.position.x, s.end.y)]
 	for i: int in 6:
