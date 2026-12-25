@@ -401,6 +401,14 @@ func _check_game() -> void:
 	view.ghost.point(aimed, world.data)
 	var lies: Vector2 = Vector2(view.ghost.brackets.position.x, view.ghost.brackets.position.z * Ground3D.A) / Ground3D.PX
 	check(view.ghost.brackets.visible and foot.has_point(lies) and view.ghost.brackets.position.y > top_y, "a wall aimed at has the brackets on it (%s)" % lies)
+	aimed.position.y += Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(view.ghost.brackets.visible and Vector2(view.ghost.brackets.position.x, view.ghost.brackets.position.z * Ground3D.A).distance_to(lies * Ground3D.PX) < 0.01,
+		"its face aimed at (the tile below): on the same wall")
+	aimed.position.y += Config.TILE
+	view.ghost.point(aimed, world.data)
+	check(not view.ghost.brackets.visible, "the ground before it shows its own")
+	aimed.position.y -= 2 * Config.TILE
 	aimed.position.x += 2 * Config.TILE
 	view.ghost.point(aimed, world.data)
 	check(not view.ghost.brackets.visible, "the ground beside it shows its own")

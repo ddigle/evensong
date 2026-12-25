@@ -401,6 +401,30 @@ func _check_title_and_start() -> void:
 	var kept: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
 	check_eq(kept.hair, 3, "and its character is the last save's")
 	check(kept.place_world.is_empty() and kept.bag_world == "w1", "who comes back to no dungeon of a new world of its name, but knows a bag elsewhere")
+	# Another world's last save that is not in place yet, with a character who has a place in the deleted one: both are there after it.
+	SaveWorldTest._write(w0, bytes)
+	kept.place_world = "w0"
+	kept.place_map = Config.MAP_DUNGEON
+	kept.hair = 2
+	SaveWorldTest._write(t.store.character_path("안나"), CharacterSave.encode(kept))
+	kept.hair = 4
+	var w1: String = t.store.world_path("w1")
+	var newer: WorldSave.Saved = WorldSave.read(bytes)
+	SaveWorldTest._remove_dir(w1 + SaveStore.BAK_EXT)
+	DirAccess.remove_absolute(w1 + SaveStore.BAK_EXT)
+	SaveWorldTest._write((w1 + SaveStore.BAK_EXT).path_join("x"), PackedByteArray([1]))
+	check_eq(t.store.write_together([SaveStore.part(w1, bytes), SaveStore.part(t.store.character_path("안나"), CharacterSave.encode(kept))]), "",
+		"setup: w1's save waits (%s)" % newer.ok())
+	var note: int = Array(DirAccess.get_files_at(_dir)).filter(func(f: String) -> bool: return f.ends_with(SaveStore.NOTE_EXT)).size()
+	check_eq(note, 1, "setup: its note is there")
+	t.show_screen(TitleMenu.Screen.WORLDS)
+	_press_delete(t._world_list)
+	check(not SaveStore.exists(w0), "w0 is gone")
+	SaveWorldTest._remove_dir(w1 + SaveStore.BAK_EXT)
+	check_eq(t.store.finish([w1]), "", "the way free: w1's save is put in place")
+	var after: CharacterSave.Sheet = CharacterSave.load_from(t.store.character_path("안나")).character
+	check(after.hair == 4 and FileAccess.get_file_as_bytes(w1) == bytes, "with its character's (%d)" % after.hair)
+	await await_frames(1)
 	# Playtest 12-11 (p2-menus-4): one 정말? at a time, and the armed button keeps its width.
 	SaveWorldTest._write(t.store.character_path("하나"), CharacterSave.encode(saved.character))
 	t.show_screen(TitleMenu.Screen.CHARACTERS)

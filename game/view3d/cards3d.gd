@@ -601,11 +601,13 @@ func _corner(c: Card) -> Vector2i:
 
 
 ## A cell of the full sheet for whoever has no solid to be seen by: the one of the farthest flame, whose torch still stands there and gives light
+## (a dungeon's shrine, which has its light itself, keeps its own)
 ## (a base of 140 torches left no cell for a heretic, or for the player come back to it).
 func _make_room(big: bool) -> void:
 	var last: Card = null
 	for c: Card in _alive:
-		if c.cell >= 0 and c.big == big and c.body != null and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
+		if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
+				and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
 			last = c
 	if last != null:
 		last.mesh.visible = false

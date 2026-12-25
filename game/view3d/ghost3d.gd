@@ -53,6 +53,8 @@ static func _bracket_mesh() -> PlaneMesh:
 ## `target`: Main's, on world `d`.
 func point(target: TargetMarker, d: WorldData) -> void:
 	var c: Vector2i = Vector2i(target.position) / Config.TILE
+	if not Walls3D.topped(d, c) and Walls3D.topped(d, c + Vector2i.UP) and BuildView.shows_face(d, c + Vector2i.UP):
+		c += Vector2i.UP  # its face, over this tile: a right click there takes that wall down
 	brackets.visible = target.visible and Walls3D.topped(d, c)
 	if brackets.visible:
 		var on: Vector2 = Walls3D.foot_of(d, c).get_center()
