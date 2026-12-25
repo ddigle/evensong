@@ -389,6 +389,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
 	var cave: Cave3D = view.cave
+	_check_drips(main, view, map)
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")
 	# the rock covers nothing one can walk on more than the flat picture does, and is where the picture has it
 	var off: PackedStringArray = []
@@ -600,3 +601,29 @@ static func _hanging(view: View3D) -> int:
 	for part: MeshInstance3D in view.cave._parts.values():
 		n += part.get_child_count()
 	return n
+
+
+## Water drips on bare floor outside the boss's room, the same tiles each time; what is put on a spot stops it, and it comes back.
+func _check_drips(main: Main, view: View3D, map: int) -> void:
+	var d: WorldData = view.world.data
+	var room: Rect2i = main.arenas[map].boss.room.room
+	var spots: Array[Vector2i] = view.drips.spots
+	var bad: int = 0
+	for c: Vector2i in spots:
+		bad += 0 if Drips3D.dry(d, c) and not room.has_point(c) else 1
+	check(spots.size() > 5 and bad == 0 and room.has_area(), "map %d: %d drips, all on bare floor outside the boss's room (%d not)" % [map, spots.size(), bad])
+	check(Drips3D.spots_of(d, room) == spots, "always the same ones")
+	check_eq(view._floor_mat.get_shader_parameter(&"veins"), 1.0 if map == Config.MAP_DUNGEON2 else 0.0, "only the second dungeon's violet lines live")
+	var i: int = -1
+	for k: int in spots.size():
+		if i < 0 and view.drips.shown(k):
+			i = k
+	var c: Vector2i = spots[i]
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_TORCH))
+	for k: int in spots.size():
+		view.drips.follow()
+	check(not view.drips.shown(i), "a torch stands on one: it stops")
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, 0))
+	for k: int in spots.size():
+		view.drips.follow()
+	check(view.drips.shown(i), "and falls again once it is gone")
