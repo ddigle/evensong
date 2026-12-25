@@ -244,6 +244,12 @@ func _check_sails(view: View3D) -> void:
 				var n: MeshInstance3D = view.solids.shown[e]
 				check(n.position.y + n.mesh.get_aabb().end.y < view.ground.bed(e.foot) + 0.1, "%s starts under the ground" % e.spec.what)
 	check(view.solids.rising.is_empty(), "and stands")
+	var early: PackedStringArray = []
+	view._light(0.0)
+	for l: Node in view.world.lighting.torches.get_children():
+		if l is PointLight2D and not (l as PointLight2D).visible and view._lamps.has(l.get_instance_id()):
+			early.append(l.name)
+	check(early.is_empty(), "no lamp of a house that does not stand yet is lit (%s)" % ", ".join(early))
 	for i: int in 2:
 		parts[i].sprite.visible = hidden[i]
 		view.solids._look(parts[i])
@@ -349,6 +355,7 @@ func _check_game() -> void:
 			var home: Vector3 = view.solids.shown[e].position
 			e.sprite.self_modulate.a = 0.3
 			view.solids._look(e)
+			view.solids._lift()
 			var low: float = view.solids.shown[e].position.y
 			e.sprite.self_modulate.a = 1.0
 			view.solids.follow(0.0)

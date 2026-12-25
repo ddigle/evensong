@@ -141,7 +141,7 @@ func _wall(c: Vector2i) -> void:
 	var r: Rect2 = foot_of(d, c)
 	var open: bool = Walls.is_open_door(d, c)
 	var face: bool = BuildView.shows_face(d, c)
-	var floor_at: float = ground.height(r.get_center())
+	var floor_at: float = ground.bed(r.get_center())
 	var a: Vector3 = Vector3(r.position.x * Ground3D.PX, floor_at, r.position.y / Ground3D.A * Ground3D.PX)
 	var b: Vector3 = Vector3(r.end.x * Ground3D.PX, floor_at + HEIGHT * Ground3D.PX, r.end.y / Ground3D.A * Ground3D.PX)
 	var stone: Rect2 = Rect2((posmod(c.x, BuildView.FABLE_PHASES.x) + BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x) * Config.TILE,
