@@ -78,6 +78,13 @@ const MACRO_PATH: String = "res://art/oak_village/grass_macro.png"
 const SRC_ASH_MACRO: int = 2
 const PART_ASH_MACRO: int = 50
 const ASH_MACRO_PATH: String = "res://art/fable/ash_macro_f01.png"
+## The dungeons' floors too (assets/concept/04-env/cave-ground/cave_macros.py).
+const SRC_CAVE_MACRO: int = 3
+const PART_CAVE_MACRO: int = 60
+const CAVE_MACROS: Dictionary[String, String] = {
+	DUNGEON1_FABLE_PATH: ART_DIR + "cave1_macro_f01.png",
+	DUNGEON2_FABLE_PATH: ART_DIR + "cave2_macro_f01.png",
+}
 const PACKED_DIR: String = "res://art/tiles/packed/"
 const META_PARTS: StringName = &"parts"
 
@@ -245,6 +252,10 @@ static func add_grass_macro(ts: TileSet) -> void:
 
 static func add_ash_macro(ts: TileSet) -> void:
 	_add_macro(ts, SRC_ASH_MACRO, ASH_MACRO_PATH, Terrain.ASH, "ash_macro", PART_ASH_MACRO)
+
+
+static func add_cave_macro(ts: TileSet, path: String) -> void:
+	_add_macro(ts, SRC_CAVE_MACRO, CAVE_MACROS[path], Walls.V_FLOOR, "cave_macro", PART_CAVE_MACRO)
 
 
 static func _add_macro(ts: TileSet, id: int, path: String, terrain: int, tile_name: String, part: int) -> void:

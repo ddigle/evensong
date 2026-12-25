@@ -41,7 +41,9 @@ const ORES: Dictionary[int, Array] = {
 }
 ## 2-3: the corrupted floor: the overlay and its corners ("lower" = corrupted).
 const PATCH_PNG: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01_overlay.png"
+const PATCH_MACRO: String = TilesetBuilder.ART_DIR + "corrupt_macro_f01.png"
 const PATCH_JSON: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01.json"
+const FLOOR_KEY: int = 0  # CaveTable.key_of of four V_FLOOR corners
 ## Perf [15]: places a row in the corrupted floor's picture atlas (_build_patch_atlas: 189 pictures, 16 x 12 places of a tile).
 const PATCH_ATLAS_COLUMNS: int = 16
 ## The corners of a display cell (NW, NE, SW, SE) from its cell.
@@ -127,12 +129,17 @@ static func cave_table(map: int = Config.MAP_DUNGEON) -> CaveTable:
 			push_error("CaveView: cannot load %s" % path)
 			return null
 		_tables[path] = CaveTable.from_tile_set(ts)
+		TilesetBuilder.add_cave_macro(ts, path)  # after the table: never one of its candidates
 	return _tables[path]
 
 
 func _init() -> void:
 	patch_layer = Node2D.new()
 	patch_layer.name = &"Patches"
+	var painted: ShaderMaterial = ShaderMaterial.new()
+	painted.shader = load("res://world/patch.gdshader") as Shader
+	painted.set_shader_parameter(&"painting", load(PATCH_MACRO) as Texture2D)
+	patch_layer.material = painted
 	add_child(patch_layer)
 	face_layer = Node2D.new()
 	face_layer.name = &"Faces"
@@ -199,6 +206,7 @@ func _update_patch_cell(d: Vector2i) -> void:
 	s.texture = tex
 	s.centered = false
 	s.position = Vector2(d * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
+	s.use_parent_material = true
 	patch_layer.add_child(s)
 	patch_cells[d] = s
 	if _stained(d):
@@ -580,10 +588,16 @@ func _layer_for(chunk: Vector2i) -> TileMapLayer:
 
 
 func _draw_cell(d: Vector2i) -> void:
-	var c: CaveTable.Candidate = table.pick(key_at(d), context_at(d), d)
+	var key: int = key_at(d)
+	var chunk: Vector2i = GroundView.chunk_of(d)
+	if key == FLOOR_KEY and table.tile_set.has_source(TilesetBuilder.SRC_CAVE_MACRO):  # plain floor: its place of the one painting
+		var n: int = TilesetBuilder.MACRO_TILES
+		_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, TilesetBuilder.SRC_CAVE_MACRO, Vector2i(posmod(d.x, n), posmod(d.y, n)))
+		cells_written += 1
+		return
+	var c: CaveTable.Candidate = table.pick(key, context_at(d), d)
 	if c == null:
 		return
-	var chunk: Vector2i = GroundView.chunk_of(d)
 	_layer_for(chunk).set_cell(d - chunk * Config.GROUND_CHUNK, c.source, c.coords, 0)
 	cells_written += 1
 

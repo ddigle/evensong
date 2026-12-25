@@ -713,6 +713,16 @@ func _check_cave_view() -> void:
 	var fresh: CaveView = add_node(CaveView.new()) as CaveView
 	fresh.setup(d)
 	check_eq(view.view_hash(), fresh.view_hash(), "120 edits redrawn in place = a fresh view")
+	var plain: int = 0  # R107: plain floor is its place of the one painting, and nothing else is
+	var off: int = 0
+	var r: Rect2i = view.display_rect()
+	for y: int in range(r.position.y, r.end.y):
+		for x: int in range(r.position.x, r.end.x):
+			var t: Vector3i = view.drawn_at(Vector2i(x, y))
+			var floor_only: bool = view.key_at(Vector2i(x, y)) == CaveView.FLOOR_KEY
+			plain += 1 if floor_only else 0
+			off += 1 if floor_only != (t == Vector3i(TilesetBuilder.SRC_CAVE_MACRO, posmod(x, 32), posmod(y, 32))) else 0
+	check(plain > 100 and off == 0, "%d plain floor cells from the painting (%d wrong)" % [plain, off])
 	var v2: Dictionary[String, int] = view.verify()
 	check(v2["mismatches"] == 0 and v2["missing"] == 0 and v2["overlay_mismatches"] == 0, "after the edits %s" % v2)
 	note("cave view seed 1: %d display cells, %d ore overlays; after 120 random edits %d fallback cells" % [v["cells"],
