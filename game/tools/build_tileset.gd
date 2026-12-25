@@ -1,7 +1,6 @@
 extends SceneTree
-## Builds res://world/tilesets/surface.tres, (2-2b) surface_fable.tres and the cliff sets (TilesetBuilder.DUNGEON_FILES: M3a dungeon.tres,
-## the new set's dungeon1_fable.tres and dungeon2_fable.tres) from our PNG + JSON (world/tileset_builder.gd), and first (perf [1]) each
-## one's packed PNG (TilesetBuilder.pack_atlas -> res://art/tiles/packed/<name>.png) from its parts' PNGs. A TileSet takes its packed
+## Builds res://world/tilesets/surface_fable.tres and the cliff sets (TilesetBuilder.DUNGEON_FILES: dungeon1_fable.tres and
+## dungeon2_fable.tres) from our PNG + JSON (world/tileset_builder.gd), and first (perf [1]) each one's packed PNG (TilesetBuilder.pack_atlas -> res://art/tiles/packed/<name>.png) from its parts' PNGs. A TileSet takes its packed
 ## PNG as imported, so after a picture or layout change: this tool, --import, this tool again (README "다시 만드는 파일"):
 ##
 ##   godot --headless --path game --script res://tools/build_tileset.gd
@@ -15,13 +14,12 @@ extends SceneTree
 
 
 func _initialize() -> void:
-	var paths: PackedStringArray = [TilesetBuilder.SURFACE_PATH, TilesetBuilder.SURFACE_FABLE_PATH]
+	var paths: PackedStringArray = [TilesetBuilder.SURFACE_FABLE_PATH]
 	paths.append_array(PackedStringArray(TilesetBuilder.DUNGEON_FILES.keys()))
 	var ok: bool = true
 	for path: String in paths:
 		ok = _pack(path) and ok
-	ok = _save(TilesetBuilder.SURFACE_PATH, TilesetBuilder.build_surface()) and ok
-	ok = _save(TilesetBuilder.SURFACE_FABLE_PATH, TilesetBuilder.build_surface(true)) and ok
+	ok = _save(TilesetBuilder.SURFACE_FABLE_PATH, TilesetBuilder.build_surface()) and ok
 	for path: String in TilesetBuilder.DUNGEON_FILES:
 		ok = _save(path, TilesetBuilder.build_cave(path)) and ok
 	quit(0 if ok else 1)

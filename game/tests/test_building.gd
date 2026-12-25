@@ -57,7 +57,7 @@ func run() -> Array[String]:
 	_check_floor_under_wall_on()
 	await _check_view()
 	await _check_view_chunks()
-	_check_fable_view()
+	_check_sheet()
 	await _check_main()
 	_check_session()
 	_check_determinism()
@@ -1416,15 +1416,18 @@ func _check_view() -> void:
 	# Parts: top by mask, the L's inner corner dot (south-east: east and south walls, no wall between), faces and doors.
 	var l_parts: Array[Array] = BuildView.wall_parts(d, Vector2i(10, 10))
 	check_eq(l_parts.size(), 2, "the L corner: its top and its SE dot (no face: a wall below)")
-	check_eq(l_parts[1][0], Rect2i(32, 32, 16, 16), "the SE dot cell")
+	check_eq(l_parts[1][0], Rect2i(32, BuildView.DOTS_Y, 16, 16), "the SE dot cell")
 	var door_parts: Array[Array] = BuildView.wall_parts(d, Vector2i(4, 5))
-	check_eq(door_parts[door_parts.size() - 1], [Rect2i(64, 48, 16, 24), Vector2i(4, 6) * 16], "the closed door's face below it")
+	check_eq(door_parts[door_parts.size() - 1], [Rect2i(BuildView.Face.MIDDLE * 16, BuildView.DOORS_Y, 16, 24), Vector2i(4, 6) * 16], "the closed door's face below it")
 	put(d, Vector2i(4, 5), Walls.KIND_DOOR_OPEN)
 	var open_parts: Array[Array] = BuildView.wall_parts(d, Vector2i(4, 5))
-	check_eq(open_parts[open_parts.size() - 1][0], Rect2i(80, 48, 16, 24), "the open door's face")
-	check_eq(BuildView.wall_parts(d, Vector2i(4, 2))[0][0], Rect2i(((2 | 8) % 8) * 16, ((2 | 8) / 8) * 16, 16, 16), "top by mask")
+	check_eq(open_parts[open_parts.size() - 1][0], Rect2i((4 + BuildView.Face.MIDDLE) * 16, BuildView.DOORS_Y, 16, 24), "the open door's face (after the four closed ones)")
+	check_eq(open_parts[0][0], Rect2i((2 | 8) * 16, BuildView.DOOR_OPEN_TOP_Y, 16, 16), "and its top")
+	check_eq(BuildView.wall_parts(d, Vector2i(4, 2))[0][0], Rect2i((2 | 8) * 16, (4 % 3 + (2 % 2) * 3) * 16, 16, 16),
+		"top by mask, its row by the tile (the stonework repeats every 3 x 2 tiles)")
 	for c: Vector2i in [Vector2i(0, 0), Vector2i(5, 9), Vector2i(31, 17)]:
-		check_eq(BuildView.floor_rect(c).position.y, 32, "floor variant row (%s)" % c)
+		check_eq(BuildView.floor_rect(d, c), Rect2i(0, BuildView.FLOORS_Y + (c.x % 4 + (c.y % 4) * 4) * 16, 16, 16),
+			"a lone floor piece's row by the tile (the paving repeats every 4 x 4 tiles) (%s)" % c)
 	# GameWorld: the view follows the edits.
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	w.auto_generate = false
@@ -1470,124 +1473,118 @@ func _check_view() -> void:
 ## canvas item takes at most 15 lights: one item for every piece of the map left built floors and walls dark beside the torches past the
 ## 15th, spike RESULTS §4, like the ground's quadrants). Every floor chunk is drawn below every wall chunk and the wall chunks go in rows from
 ## the north, so whatever overlaps (a face hanging into the chunk below, onto its floor pieces) is drawn in the order the single item drew it;
-## an edit redraws only the chunks around it. Both picture sets.
+## an edit redraws only the chunks around it.
 func _check_view_chunks() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		var d: WorldData = _plain(Vector2i(40, 30))
-		for y: int in range(3, 21):
-			for x: int in range(3, 27):
-				lay(d, Vector2i(x, y))
-		for x: int in range(2, 28):
-			put(d, Vector2i(x, 2), Walls.KIND_STONE)
-			put(d, Vector2i(x, 7), Walls.KIND_STONE if x != 12 else Walls.KIND_DOOR)  # its faces hang over rows 8-9: the next chunk row
-			put(d, Vector2i(x, 15), Walls.KIND_STONE if x != 20 else Walls.KIND_DOOR_OPEN)
-		for y: int in range(3, 22):
-			put(d, Vector2i(2, y), Walls.KIND_STONE)
-			put(d, Vector2i(27, y), Walls.KIND_STONE)
-		put(d, Vector2i(16, 6), Walls.KIND_STONE)  # a face over the border row's wall
-		var view: BuildView = BuildView.new()
-		add_node(view)
-		view.setup(d)
-		await await_frames(1)
-		var q: int = Config.GROUND_QUADRANT
-		var squares: Dictionary[Vector2i, bool] = {}
-		for c: Vector2i in view.cells:
-			squares[Vector2i(c.x / q, c.y / q)] = true
-		var items: Array[Node] = view.find_children("*", "Node2D", true, false)
-		var lit: int = 0
-		for n: Node in items:
-			lit += 1 if (n as Node2D).light_mask == Config.LIGHT_LAYER_WORLD else 0
-		if not check(items.size() >= squares.size() and lit == items.size(),
-				"fable=%s: the pieces of %d squares drawn by %d canvas items under the view (%d with the world light)" % [fable, squares.size(),
-				items.size(), lit]):
+	var d: WorldData = _plain(Vector2i(40, 30))
+	for y: int in range(3, 21):
+		for x: int in range(3, 27):
+			lay(d, Vector2i(x, y))
+	for x: int in range(2, 28):
+		put(d, Vector2i(x, 2), Walls.KIND_STONE)
+		put(d, Vector2i(x, 7), Walls.KIND_STONE if x != 12 else Walls.KIND_DOOR)  # its faces hang over rows 8-9: the next chunk row
+		put(d, Vector2i(x, 15), Walls.KIND_STONE if x != 20 else Walls.KIND_DOOR_OPEN)
+	for y: int in range(3, 22):
+		put(d, Vector2i(2, y), Walls.KIND_STONE)
+		put(d, Vector2i(27, y), Walls.KIND_STONE)
+	put(d, Vector2i(16, 6), Walls.KIND_STONE)  # a face over the border row's wall
+	var view: BuildView = BuildView.new()
+	add_node(view)
+	view.setup(d)
+	await await_frames(1)
+	var q: int = Config.GROUND_QUADRANT
+	var squares: Dictionary[Vector2i, bool] = {}
+	for c: Vector2i in view.cells:
+		squares[Vector2i(c.x / q, c.y / q)] = true
+	var items: Array[Node] = view.find_children("*", "Node2D", true, false)
+	var lit: int = 0
+	for n: Node in items:
+		lit += 1 if (n as Node2D).light_mask == Config.LIGHT_LAYER_WORLD else 0
+	if not check(items.size() >= squares.size() and lit == items.size(),
+			"the pieces of %d squares drawn by %d canvas items under the view (%d with the world light)" % [squares.size(),
+			items.size(), lit]):
+		return
+	# In draw order (tree order), what each chunk draws: its tiles only, and every overlapping pair as the single item drew it.
+	var drawn: Array[Array] = []
+	var stray: int = 0
+	var chunks: Array[Node] = []
+	for n2: Node in items:
+		if n2.has_method("parts"):
+			chunks.append(n2)
+	for ch: Node in chunks:
+		var key: Vector2i = ch.get("key")
+		var its: Array = ch.call("parts")
+		for part: Array in its:
+			var cell: Vector2i = part[2]
+			stray += 0 if Vector2i(cell.x / q, cell.y / q) == key else 1
+			drawn.append(part)
+	var before: Array[Array] = _single_item_parts(d)
+	var order: Dictionary[String, int] = {}
+	for i: int in drawn.size():
+		order["%s|%s" % [drawn[i][0], drawn[i][1]]] = i
+	var missing: int = 0
+	var swapped: int = 0
+	for i2: int in before.size():
+		if not order.has("%s|%s" % [before[i2][0], before[i2][1]]):
+			missing += 1
 			continue
-		# In draw order (tree order), what each chunk draws: its tiles only, and every overlapping pair as the single item drew it.
-		var drawn: Array[Array] = []
-		var stray: int = 0
-		var chunks: Array[Node] = []
-		for n2: Node in items:
-			if n2.has_method("parts"):
-				chunks.append(n2)
-		for ch: Node in chunks:
-			var key: Vector2i = ch.get("key")
-			var its: Array = ch.call("parts")
-			for part: Array in its:
-				var cell: Vector2i = part[2]
-				stray += 0 if Vector2i(cell.x / q, cell.y / q) == key else 1
-				drawn.append(part)
-		var before: Array[Array] = _single_item_parts(d)
-		var order: Dictionary[String, int] = {}
-		for i: int in drawn.size():
-			order["%s|%s" % [drawn[i][0], drawn[i][1]]] = i
-		var missing: int = 0
-		var swapped: int = 0
-		for i2: int in before.size():
-			if not order.has("%s|%s" % [before[i2][0], before[i2][1]]):
-				missing += 1
-				continue
-			for j: int in range(i2 + 1, before.size()):
-				var a2: Rect2 = before[i2][1]
-				var b2: Rect2 = before[j][1]
-				if a2.intersects(b2) and order.get("%s|%s" % [before[j][0], before[j][1]], -1) < order["%s|%s" % [before[i2][0], before[i2][1]]]:
-					swapped += 1
-		check(stray == 0 and missing == 0 and drawn.size() == before.size() and swapped == 0,
-			"fable=%s: %d parts in %d chunks, each its own square's (%d stray), all of the single item's (%d missing, %d vs %d), overlaps in its order (%d swapped)"
-			% [fable, drawn.size(), chunks.size(), stray, missing, drawn.size(), before.size(), swapped])
-		# One edit (a wall inside square (1, 1), away from its borders): only that square's chunks draw again.
-		var counts: Dictionary[Node, int] = {}
-		for ch2: Node in chunks:
-			counts[ch2] = ch2.get("draws")
-		put(d, Vector2i(12, 11), Walls.KIND_STONE)
-		view.update_cell(Vector2i(12, 11))
+		for j: int in range(i2 + 1, before.size()):
+			var a2: Rect2 = before[i2][1]
+			var b2: Rect2 = before[j][1]
+			if a2.intersects(b2) and order.get("%s|%s" % [before[j][0], before[j][1]], -1) < order["%s|%s" % [before[i2][0], before[i2][1]]]:
+				swapped += 1
+	check(stray == 0 and missing == 0 and drawn.size() == before.size() and swapped == 0,
+		"%d parts in %d chunks, each its own square's (%d stray), all of the single item's (%d missing, %d vs %d), overlaps in its order (%d swapped)"
+		% [drawn.size(), chunks.size(), stray, missing, drawn.size(), before.size(), swapped])
+	# One edit (a wall inside square (1, 1), away from its borders): only that square's chunks draw again.
+	var counts: Dictionary[Node, int] = {}
+	for ch2: Node in chunks:
+		counts[ch2] = ch2.get("draws")
+	put(d, Vector2i(12, 11), Walls.KIND_STONE)
+	view.update_cell(Vector2i(12, 11))
+	await await_frames(1)
+	var again: Array[Vector2i] = []
+	for ch3: Node in chunks:
+		var now: int = ch3.get("draws")
+		if now > counts[ch3]:
+			again.append(ch3.get("key"))
+	check(not again.is_empty() and again.all(func(k: Vector2i) -> bool: return k == Vector2i(1, 1)),
+		"one edit redraws only its square's chunks (%s)" % [again])
+	# Audit 1211 review: edits on a square's edge change the picture of tiles in the squares around it: a new wall under row 7 takes the
+	# face off the wall above and changes its west and east neighbours' face kinds, and a floor piece two rows below a new wall
+	# with nothing between reads its face (floor_mask). Every chunk whose picture changed draws again.
+	var reached: Array[String] = []
+	var stale: Array[String] = []
+	var edge_edits: Array[Array] = [[Vector2i(16, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+		[Vector2i(23, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
+		[Vector2i(30, 16), WorldData.Layer.FLOOR_PIECE, WorldData.FLOOR_PIECE_STONE],
+		[Vector2i(30, 14), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)]]
+	for edit: Array in edge_edits:
+		var at: Vector2i = edit[0]
+		var layer: int = edit[1]
+		var value: int = edit[2]
+		var pictures: Dictionary[Node, String] = {}
+		var drew: Dictionary[Node, int] = {}
+		for ch4: Node in view.find_children("*", "Node2D", true, false):
+			if ch4.has_method("parts"):
+				pictures[ch4] = str(ch4.call("parts"))
+				drew[ch4] = ch4.get("draws")
+		d.set_value(layer, at, value)
+		view.update_cell(at)
 		await await_frames(1)
-		var again: Array[Vector2i] = []
-		for ch3: Node in chunks:
-			var now: int = ch3.get("draws")
-			if now > counts[ch3]:
-				again.append(ch3.get("key"))
-		check(not again.is_empty() and again.all(func(k: Vector2i) -> bool: return k == Vector2i(1, 1)),
-			"fable=%s: one edit redraws only its square's chunks (%s)" % [fable, again])
-		# Audit 1211 review: edits on a square's edge change the picture of tiles in the squares around it: a new wall under row 7 takes the
-		# face off the wall above and changes its west and east neighbours' face kinds (both sets), and a floor piece two rows below a new wall
-		# with nothing between reads its face (the new set's floor_mask). Every chunk whose picture changed draws again.
-		var reached: Array[String] = []
-		var stale: Array[String] = []
-		var edge_edits: Array[Array] = [[Vector2i(16, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
-			[Vector2i(23, 8), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)],
-			[Vector2i(30, 16), WorldData.Layer.FLOOR_PIECE, WorldData.FLOOR_PIECE_STONE],
-			[Vector2i(30, 14), WorldData.Layer.WALL, Walls.pack(Walls.KIND_STONE, 0)]]
-		for edit: Array in edge_edits:
-			var at: Vector2i = edit[0]
-			var layer: int = edit[1]
-			var value: int = edit[2]
-			var pictures: Dictionary[Node, String] = {}
-			var drew: Dictionary[Node, int] = {}
-			for ch4: Node in view.find_children("*", "Node2D", true, false):
-				if ch4.has_method("parts"):
-					pictures[ch4] = str(ch4.call("parts"))
-					drew[ch4] = ch4.get("draws")
-			d.set_value(layer, at, value)
-			view.update_cell(at)
-			await await_frames(1)
-			for ch5: Node in pictures:
-				if str(ch5.call("parts")) == pictures[ch5]:
-					continue
-				var key5: Vector2i = ch5.get("key")
-				if key5 != BuildView.square_of(at):
-					reached.append("%s>%s" % [at, key5])
-				if ch5.get("draws") == drew[ch5]:
-					stale.append("%s>%s" % [at, key5])
-		var want: Array[String] = ["(16, 8)>(2, 0)", "(16, 8)>(1, 0)", "(23, 8)>(3, 0)"]
-		if fable:
-			want.append("(30, 14)>(3, 2)")
-		check(stale.is_empty() and want.all(func(s: String) -> bool: return reached.has(s)),
-			"fable=%s: edits on squares' edges: every chunk whose picture changed drew again (%s stale; changed around: %s)" % [fable, stale,
-			reached])
-		view.get_parent().remove_child(view)
-		view.free()
-	ArtStyle.fable = was
+		for ch5: Node in pictures:
+			if str(ch5.call("parts")) == pictures[ch5]:
+				continue
+			var key5: Vector2i = ch5.get("key")
+			if key5 != BuildView.square_of(at):
+				reached.append("%s>%s" % [at, key5])
+			if ch5.get("draws") == drew[ch5]:
+				stale.append("%s>%s" % [at, key5])
+	var want: Array[String] = ["(16, 8)>(2, 0)", "(16, 8)>(1, 0)", "(23, 8)>(3, 0)", "(30, 14)>(3, 2)"]
+	check(stale.is_empty() and want.all(func(s: String) -> bool: return reached.has(s)),
+		"edits on squares' edges: every chunk whose picture changed drew again (%s stale; changed around: %s)" % [stale,
+		reached])
+	view.get_parent().remove_child(view)
+	view.free()
 
 
 ## What the single build item drew before the chunks, in its order ([sheet rect, world rect, tile]): every floor piece from the north, then
@@ -1602,7 +1599,7 @@ static func _single_item_parts(d: WorldData) -> Array[Array]:
 	var t: int = Config.TILE
 	for c: Vector2i in list:
 		if d.has_floor_piece(c):
-			out.append([BuildView.fable_floor_rect(d, c) if ArtStyle.fable else BuildView.floor_rect(c), Rect2(Vector2(c * t), Vector2(t, t)), c])
+			out.append([BuildView.floor_rect(d, c), Rect2(Vector2(c * t), Vector2(t, t)), c])
 	for c2: Vector2i in list:
 		if Walls.is_built(d, c2):
 			for part: Array in BuildView.wall_parts(d, c2):
@@ -1612,15 +1609,12 @@ static func _single_item_parts(d: WorldData) -> Array[Array]:
 	return out
 
 
-## 2-3 (● R70, ArtStyle.fable): the new set's sheet: every part a wall, door or floor piece asks for lies on it and is drawn there; between
+## 2-3 (● R70): the sheet: every part a wall, door or floor piece asks for lies on it and is drawn there; between
 ## an open door's jambs the picture is see-through on its tile and on its face (the floor piece under it and whoever walks through are
-## seen; a shut door is solid); a floor piece's edges follow its neighbours; the ghost shows the new pieces.
-func _check_fable_view() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+## seen; a shut door is solid); a floor piece's edges follow its neighbours; the ghost shows the lone pieces of the sheet.
+func _check_sheet() -> void:
 	var sheet: Image = LightGen.to_rgba8(BuildView.sheet().get_image())
 	var bounds: Rect2i = Rect2i(Vector2i.ZERO, sheet.get_size())
-	check_eq(BuildView.sheet(), BuildView.FABLE_SHEET, "fable: the new sheet")
 	var d: WorldData = _plain()
 	var door: Vector2i = Vector2i(4, 5)
 	for x: int in range(2, 7):
@@ -1637,9 +1631,9 @@ func _check_fable_view() -> void:
 					continue
 				for part: Array in BuildView.wall_parts(d, c):
 					var src: Rect2i = part[0]
-					check(bounds.encloses(src) and sheet.get_region(src).get_used_rect().has_area(), "fable: the wall's part %s is on the sheet (%s)" % [src, c])
+					check(bounds.encloses(src) and sheet.get_region(src).get_used_rect().has_area(), "the wall's part %s is on the sheet (%s)" % [src, c])
 		var parts: Array[Array] = BuildView.wall_parts(d, door)
-		check_eq(parts.size(), 2, "fable: the door's top and face")
+		check_eq(parts.size(), 2, "the door's top and face")
 		var clear: PackedInt32Array = [0, 0]
 		for i: int in 2:
 			var part_rect: Rect2i = parts[i][0]
@@ -1649,32 +1643,35 @@ func _check_fable_view() -> void:
 					if cell.get_pixel(x, y).a8 < 128:
 						clear[i] += 1
 		var want: PackedInt32Array = [4 * 16, 4 * 24] if kind == Walls.KIND_DOOR_OPEN else [0, 0]
-		check(clear == want, "fable: %s door: %s see-through pixels in the doorway's middle (%s)" % ["open" if kind == Walls.KIND_DOOR_OPEN else "shut", clear, want])
+		check(clear == want, "%s door: %s see-through pixels in the doorway's middle (%s)" % ["open" if kind == Walls.KIND_DOOR_OPEN else "shut", clear, want])
 	# Floor pieces: the edge follows the neighbours; a neighbouring wall, or its face above, carries the paving on.
 	var f: Vector2i = Vector2i(14, 12)
 	lay(d, f)
-	check_eq(BuildView.floor_mask(d, f), 0, "fable: a lone floor piece has four edges")
+	check_eq(BuildView.floor_mask(d, f), 0, "a lone floor piece has four edges")
 	lay(d, f + Vector2i(1, 0))
 	lay(d, f + Vector2i(0, 1))
-	check_eq(BuildView.floor_mask(d, f), 2 | 4, "fable: floor pieces east and south")
+	check_eq(BuildView.floor_mask(d, f), 2 | 4, "floor pieces east and south")
 	put(d, f + Vector2i(0, -2), Walls.KIND_STONE)
-	check_eq(BuildView.floor_mask(d, f), 1 | 2 | 4, "fable: a wall's face to the north")
+	check_eq(BuildView.floor_mask(d, f), 1 | 2 | 4, "a wall's face to the north")
 	var seen: Dictionary[Rect2i, bool] = {}
 	for y: int in 4:
 		for x: int in 4:
-			var src2: Rect2i = BuildView.fable_floor_rect(d, Vector2i(40 + x, 40 + y))
-			check(bounds.encloses(src2) and sheet.get_region(src2).get_used_rect().size == Vector2i(16, 16), "fable: floor piece %s is on the sheet" % src2)
+			var src2: Rect2i = BuildView.floor_rect(d, Vector2i(40 + x, 40 + y))
+			check(bounds.encloses(src2) and sheet.get_region(src2).get_used_rect().size == Vector2i(16, 16), "floor piece %s is on the sheet" % src2)
 			seen[src2] = true
-	check_eq(seen.size(), 16, "fable: 4 x 4 floor pieces before the paving repeats")
+	check_eq(seen.size(), 16, "4 x 4 floor pieces before the paving repeats")
 	for piece: StringName in [Building.STONE_WALL, Building.DOOR, Building.STONE_FLOOR, Building.LANTERN]:
-		var new_image: Image = BuildGhost.piece_image(piece)
-		var new_ghost: ImageTexture = BuildGhost.texture_for(piece, true)
-		ArtStyle.fable = false
-		var old_image: Image = BuildGhost.piece_image(piece)
-		check(new_image.get_size() == old_image.get_size() and new_image.get_data() != old_image.get_data()
-			and BuildGhost.texture_for(piece, true) != new_ghost, "fable: %s's ghost is the new piece on the old place" % piece)
-		ArtStyle.fable = true
-	ArtStyle.fable = was
+		var image: Image = BuildGhost.piece_image(piece)
+		if piece == Building.LANTERN:
+			check(image.get_data() == LightGen.to_rgba8(FixtureView.FABLE_POST.get_image()).get_data(), "the lantern's ghost is the post")
+			continue
+		# written out: the lone top or floor piece at x 0, the lone face (a door's: the shut one) under a wall's or a door's top
+		var top: Rect2i = Rect2i(0, BuildView.FLOORS_Y if piece == Building.STONE_FLOOR else 0, 16, 16)
+		var same: bool = image.get_region(Rect2i(0, 0, 16, 16)).get_data() == sheet.get_region(top).get_data()
+		if piece != Building.STONE_FLOOR:
+			var face: Rect2i = Rect2i(0, BuildView.DOORS_Y if piece == Building.DOOR else BuildView.FABLE_FACES_Y, 16, 24)
+			same = same and image.get_region(Rect2i(0, 16, 16, 24)).get_data() == sheet.get_region(face).get_data()
+		check(same and image.get_size() == Vector2i(16, 16 if piece == Building.STONE_FLOOR else 40), "%s's ghost is the piece alone" % piece)
 
 
 # --- main.tscn -----------------------------------------------------------------------------------------------

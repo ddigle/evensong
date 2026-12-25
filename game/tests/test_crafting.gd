@@ -498,10 +498,10 @@ func _check_table_drawn() -> void:
 		return
 	check_eq(node.position, FixtureView.foot_of(rect), "sorted at its footprint's bottom edge")
 	var sprite: Sprite2D = node.get_node(^"Sprite") as Sprite2D
-	check(sprite.texture == FixtureView.TABLE, "04-env alchemy_table_v05")
+	check(sprite.texture == FixtureView.FABLE_FURNITURE[WorldData.PLACEABLE_ALCHEMY], "the alchemy table's picture")
 	var top_left: Vector2 = node.position + sprite.position
 	check_eq(Vector2i(top_left), FixtureView.table_origin(rect), "its art centred on the footprint")
-	check_eq(int(top_left.y) + FixtureView.TABLE_BOTTOM_ROW, rect.end.y * Config.TILE - 1, "its opaque bottom row on the footprint's bottom")
+	check_eq(int(top_left.y) + FixtureView.FURNITURE_BOTTOM_ROW, rect.end.y * Config.TILE - 1, "its opaque bottom row on the footprint's bottom")
 	check_eq(world.fixtures.verify()["mismatches"], 0, "fixture view = data")
 	check(node.get_parent() == world.entities, "y-sorted with the characters")
 

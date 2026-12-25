@@ -62,7 +62,7 @@ var fixtures: FixtureView
 var decals: Node2D
 ## M5a: the fields (watered soil over the ground, crops among the entities; world/field_view.gd).
 var fields: FieldView
-## 2-2b (ArtStyle.fable): small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
+## 2-2b: small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
 var decor: DecorView
 ## 2-2c (● R68): the start village (world/village_view.gd), above the fields and below the ground decor.
 var village: VillageView
@@ -261,14 +261,14 @@ func altar_tier_changed() -> void:
 
 
 ## 2-3 (● R79, view only): the altar was raised just now (call after altar_tier_changed and the cleanse's edits; never for a load or a test
-## flag): the ring of light and, with the new set at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
+## flag): the ring of light and, at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
 func show_altar_raise() -> void:
 	var tier: int = WorldProgress.tier_of(data)
 	var cleansed: int = 0  # as the screen shows it: a client has the edits, not the craft
 	if data.altar_rect.has_area():
 		if raise_view != null and is_instance_valid(raise_view):
 			raise_view.free()
-		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
+		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, tier >= 2)
 		raise_view.light = lighting.altar_light
 		raise_view.halo_shift = func() -> Vector2: return altar.halo_shift() if altar != null else Vector2.ZERO
 		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE

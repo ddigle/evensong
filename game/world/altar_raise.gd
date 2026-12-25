@@ -5,7 +5,7 @@ extends Node2D
 ##           fast first, slowing at the edge, with a thin trail of motes behind it (pixels in code, the prayer's and the purification's gold
 ##           and ivory). PurifyView's cleansed tiles flash as it passes them (arrives), and the altar's light grows with it from the old
 ##           light's edge (`light`, `from_radius`; the safe zone itself is the new one at once).
-##   Flare   the new set's one-shot strip over the raised altar (FLARE, PixelLab vfx_workbench: assets/concept/04-env/fable-structures): cells of
+##   Flare   the one-shot strip over the raised altar (FLARE, PixelLab vfx_workbench: assets/concept/04-env/fable-structures): cells of
 ##           FLARE_CELL side by side, a cell's middle on the footprint's middle, over Config.ALTAR_RAISE_FLARE_TICKS. Only at tier 2 (it is cut to
 ##           that picture).
 ## GameWorld.show_altar_raise puts one under the characters (the flare goes over them) and it frees itself when both are over. Ages advance

@@ -1,10 +1,10 @@
 class_name CaveTable
 extends RefCounted
 ## Corner key -> tile table for the dungeon's dual grid (M3a), read from the custom data of the TileSet
-## TilesetBuilder.build_dungeon() makes ("corners", "context", TileData.probability).
+## TilesetBuilder.build_cave() makes ("corners", "context", TileData.probability).
 ##
 ## A corner key packs the four corner values (Walls.V_FLOOR / V_WALL / V_FACE) like Terrain keys:
-## NW + 3 NE + 9 SW + 27 SE (0..80). The 04-env cliff set has 21 of the 36 keys a dungeon can make.
+## NW + 3 NE + 9 SW + 27 SE (0..80). The first dungeon's set has all 36 keys a dungeon can make, the second's 21.
 ## Per key the candidates are:
 ##   - tiles whose context (the corners above the top two and below the bottom two, CONTEXT_ANY =
 ##     any) matches the cell's surroundings; the most specific matching ones win (the set has two

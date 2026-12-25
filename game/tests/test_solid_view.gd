@@ -9,8 +9,6 @@ const GLOW: int = 9
 
 
 func run() -> Array[String]:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	_check_views()
 	await _check_stage()
 	SolidArt.reset()
@@ -18,7 +16,6 @@ func run() -> Array[String]:
 		_check_atlases()
 		await _check_world()
 		await _check_flat_worlds()
-	ArtStyle.fable = was
 	return failures
 
 
@@ -251,21 +248,17 @@ func _check_grass(w: GameWorld) -> void:
 	check(wrong == 0 and plain > 1000 and macro.size() > 200, "%d plain grass cells from %d places of the picture (%d wrong)" % [plain, macro.size(), wrong])
 
 
-## The front village keeps its flat altar; a world without a village has the solid one; the old picture set has neither trees nor altar of it.
+## The front village keeps its flat altar; a world without a village has the solid one; the dungeon has nothing that turns.
 func _check_flat_worlds() -> void:
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	add_node(w)
 	await await_frames(1)
 	w.load_data(SurfaceGen.generate(Config.DEFAULT_SEED, Config.MAP_SIZE, Village.Kind.FRONT))
-	check(w.altar.seen == null and w.altar.sprite.texture == Altar.FABLE_LIT, "the front village's altar as it was")
+	check(w.altar.seen == null and w.altar.sprite.texture == Altar.LIT, "the front village's altar as it was")
 	w.load_data(SurfaceGen.generate(Config.DEFAULT_SEED))
 	check(w.altar.seen != null, "no village: the solid altar")
-	ArtStyle.fable = false
-	w.load_data(SurfaceGen.generate(Config.DEFAULT_SEED))
-	check(w.altar.seen == null and w.altar.sprite.texture == Altar.LIT and w.solids._seen.is_empty(), "the old set: nothing turns")
 	w.free()
 	var cave: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
-	ArtStyle.fable = true
 	add_node(cave)
 	await await_frames(1)
 	cave.load_data(DungeonGen.generate(Config.DEFAULT_SEED))

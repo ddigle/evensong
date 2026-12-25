@@ -35,8 +35,8 @@ func run() -> Array[String]:
 	_check_root()
 	_check_elites()
 	_check_views()
-	_check_fable_poses()
-	_check_fable_map()
+	_check_poses()
+	_check_map()
 	_check_art_seam()
 	_check_session()
 	await _check_main()
@@ -567,104 +567,98 @@ func _check_elites() -> void:
 	check_eq(cells.size(), 1, "all of it on one tile (one F)")
 
 
-## Both picture sets draw the three kinds, the spits and the pools, and the surface's second entrance sealed and open.
+## The three kinds from their own sheets, the spits and the pools, and what a spit leaves when it ends.
 func _check_views() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		var d: WorldData = C.open_world(Vector2i(40, 20))
-		var a: Arena = K.kind_arena(d)
-		var entities: Node2D = Node2D.new()
-		var ground: Node2D = Node2D.new()
-		add_node(entities)
-		add_node(ground)
-		var view: HereticKindsView = HereticKindsView.new()
-		view.setup(a, entities, ground)
-		for k: StringName in [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT]:
-			for elite: bool in [false, true]:
-				var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k, elite)
-				var body: Heretic = Heretic.new()
-				entities.add_child(body)
-				a._start_attack(h, Vector2.RIGHT)
-				for t: int in h.telegraph() + 2:
-					h.state_ticks = t
-					body.show_sim(h)
-				var sheet: String = body.body.texture.resource_path
-				check(sheet.begins_with(HereticArt.CORRUPTED_DIR + String(k)) == fable and (not fable or sheet.contains("_elite") == elite),
-					"%s drawn from its own sheet only in the new set: %s" % [k, sheet])
-				check(body.kind_sign.visible != fable and (not fable or is_equal_approx(body.rig.scale.y, Heretic.ELITE_SCALE if elite else 1.0)),
-					"%s: the old set's sign and shape only there (fable %s)" % [k, fable])
-		put_pool(a, C.feet(Vector2i(14, 10)))
-		a._spit(a.heretics[-1])
+	var d: WorldData = C.open_world(Vector2i(40, 20))
+	var a: Arena = K.kind_arena(d)
+	var entities: Node2D = Node2D.new()
+	var ground: Node2D = Node2D.new()
+	add_node(entities)
+	add_node(ground)
+	var view: HereticKindsView = HereticKindsView.new()
+	view.setup(a, entities, ground)
+	for k: StringName in [HereticSim.HOUND, HereticSim.BLOATED, HereticSim.ROOT]:
+		for elite: bool in [false, true]:
+			var h: HereticSim = a.spawn_heretic(C.feet(Vector2i(10, 10)), k, elite)
+			var body: Heretic = Heretic.new()
+			entities.add_child(body)
+			a._start_attack(h, Vector2.RIGHT)
+			for t: int in h.telegraph() + 2:
+				h.state_ticks = t
+				body.show_sim(h)
+			var sheet: String = body.body.texture.resource_path
+			check(sheet.begins_with(HereticArt.CORRUPTED_DIR + String(k)) and sheet.contains("_elite") == elite, "%s drawn from its own sheet: %s" % [k, sheet])
+			check(is_equal_approx(body.rig.scale.y, Heretic.ELITE_SCALE if elite else 1.0), "%s: drawn at its size (R84: an elite the same)" % k)
+	put_pool(a, C.feet(Vector2i(14, 10)))
+	a._spit(a.heretics[-1])
+	view.sync()
+	check(view.spits.size() == 3 and a.pools.size() == 1, "the spits are drawn")
+	for n: Node2D in view.spits.values():
+		check(n.get_child_count() > 0, "a spit: its picture")
+	for b: BossFight.Bolt in a.spits:
+		b.done = true  # it hit something or is spent (Arena._step_bolt)
+	a.spits.clear()
+	view.sync()
+	check(view.spits.is_empty() and view.splashes.size() == 3, "and go, with a splash each")
+	for t: int in 60:
 		view.sync()
-		check(view.spits.size() == 3 and a.pools.size() == 1, "the spits are drawn (fable %s)" % fable)
-		for n: Node2D in view.spits.values():
-			check((n.get_child_count() > 0) == fable, "a spit: its picture in the new set, the blob in the old")
-		for b: BossFight.Bolt in a.spits:
-			b.done = true  # it hit something or is spent (Arena._step_bolt)
-		a.spits.clear()
+	check(view.splashes.is_empty(), "that plays once")
+	a._spit(a.heretics[-1])
+	view.sync()
+	a.on_emptied()
+	view.sync()
+	check(view.spits.is_empty() and view.splashes.is_empty(), "the map left with spits in the air: gone, no splash")
+	# Review (12-12): its figures hidden (the local player left the map; CombatView's catch-up syncs it so before it shows again): a spit that
+	# ended out of sight leaves no splash to play on the return, and one playing as the map was left is dropped.
+	a._spit(a.heretics[-1])
+	view.sync()
+	entities.visible = false
+	a.spits[0].done = true
+	a.spits.clear()
+	view.sync()
+	check(view.spits.is_empty() and view.splashes.is_empty(), "a spit that ended out of sight: no splash")
+	entities.visible = true
+	a._spit(a.heretics[-1])
+	view.sync()
+	a.spits[0].done = true
+	a.spits.clear()
+	view.sync()
+	check_eq(view.splashes.size(), 1, "in sight: its splash")
+	entities.visible = false
+	view.sync()
+	check(view.splashes.is_empty(), "the map left while it plays: dropped")
+	entities.visible = true
+	a._spit(a.heretics[-1])
+	view.sync()
+	a.spits[0].done = true
+	a.spits.clear()
+	view.sync()  # cleared below with a splash still showing
+	# Playtest dungeon2-9: a pool with a corrupted body in it darkens over a few syncs (the body reads on it) and comes back once it is empty.
+	put_pool(a, C.feet(Vector2i(24, 10)))
+	var pool: Arena.Fire = a.pools[-1]
+	for h: HereticSim in a.heretics:
+		h.state = HereticSim.State.DEAD  # the bodies above stood on (10, 10): nobody near the pool
+	check(not HereticKindsView.occupied(a, pool), "an empty pool")
+	var stander: HereticSim = a.spawn_heretic(pool.pos + Vector2(3, 2), HereticSim.BLOATED)
+	view.sync()
+	var dim: float = view.pool_dim.get(pool.id, 0.0)
+	check(dim > 0.0 and dim < 1.0, "a bloated one in it: the pool starts to darken (%.2f)" % dim)
+	for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP):
 		view.sync()
-		check(view.spits.is_empty() and view.splashes.size() == (3 if fable else 0), "and go, with a splash in the new set")
-		for t: int in 60:
-			view.sync()
-		check(view.splashes.is_empty(), "that plays once")
-		a._spit(a.heretics[-1])
+	check_eq(view.pool_dim.get(pool.id, 0.0), 1.0, "then is dark under it")
+	stander.state = HereticSim.State.DEAD
+	for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP) + 1:
 		view.sync()
-		a.on_emptied()
-		view.sync()
-		check(view.spits.is_empty() and view.splashes.is_empty(), "the map left with spits in the air: gone, no splash (fable %s)" % fable)
-		# Review (12-12): its figures hidden (the local player left the map; CombatView's catch-up syncs it so before it shows again): a spit that
-		# ended out of sight leaves no splash to play on the return, and one playing as the map was left is dropped.
-		a._spit(a.heretics[-1])
-		view.sync()
-		entities.visible = false
-		a.spits[0].done = true
-		a.spits.clear()
-		view.sync()
-		check(view.spits.is_empty() and view.splashes.is_empty(), "a spit that ended out of sight: no splash (fable %s)" % fable)
-		entities.visible = true
-		a._spit(a.heretics[-1])
-		view.sync()
-		a.spits[0].done = true
-		a.spits.clear()
-		view.sync()
-		check_eq(view.splashes.size(), 1 if fable else 0, "in sight: its splash")
-		entities.visible = false
-		view.sync()
-		check(view.splashes.is_empty(), "the map left while it plays: dropped (fable %s)" % fable)
-		entities.visible = true
-		a._spit(a.heretics[-1])
-		view.sync()
-		a.spits[0].done = true
-		a.spits.clear()
-		view.sync()  # cleared below with a splash still showing
-		# Playtest dungeon2-9: a pool with a corrupted body in it darkens over a few syncs (the body reads on it) and comes back once it is empty.
-		put_pool(a, C.feet(Vector2i(24, 10)))
-		var pool: Arena.Fire = a.pools[-1]
-		for h: HereticSim in a.heretics:
-			h.state = HereticSim.State.DEAD  # the bodies above stood on (10, 10): nobody near the pool
-		check(not HereticKindsView.occupied(a, pool), "an empty pool (fable %s)" % fable)
-		var stander: HereticSim = a.spawn_heretic(pool.pos + Vector2(3, 2), HereticSim.BLOATED)
-		view.sync()
-		var dim: float = view.pool_dim.get(pool.id, 0.0)
-		check(dim > 0.0 and dim < 1.0, "a bloated one in it: the pool starts to darken (%.2f)" % dim)
-		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP):
-			view.sync()
-		check_eq(view.pool_dim.get(pool.id, 0.0), 1.0, "then is dark under it")
-		stander.state = HereticSim.State.DEAD
-		for t: int in ceili(1.0 / HereticKindsView.OCCUPIED_STEP) + 1:
-			view.sync()
-		check_eq(view.pool_dim.get(pool.id, 0.0), 0.0, "and lit again once nobody stands in it")
-		view.clear()
-		for n: Node2D in [entities, ground]:
-			n.get_parent().remove_child(n)
-			n.free()
-	ArtStyle.fable = was
+	check_eq(view.pool_dim.get(pool.id, 0.0), 0.0, "and lit again once nobody stands in it")
+	view.clear()
+	for n: Node2D in [entities, ground]:
+		n.get_parent().remove_child(n)
+		n.free()
 
 
-## The new set's poses: the hound's leap held through the lunge, then its bite; the bloated one's swell from its sheet, alive or killed, its
+## The poses: the hound's leap held through the lunge, then its bite; the bloated one's swell from its sheet, alive or killed, its
 ## widest column just before the burst, then the heap; the root's spit column on the spit. A pool's picture by its size.
-func _check_fable_poses() -> void:
+func _check_poses() -> void:
 	var hound: HereticSim = K.posed(HereticSim.HOUND, false, HereticSim.State.ATTACK, 0)
 	var tel: int = hound.telegraph()
 	var seen: Array = []
@@ -707,11 +701,9 @@ func _check_fable_poses() -> void:
 		"a pool's picture by its size")
 
 
-## The new set's second dungeon: its own tiles and silver, the corrupted floor as a dual grid that stops at the walls and follows a purify and a
+## The second dungeon: its own tiles and silver, the corrupted floor as a dual grid that stops at the walls and follows a purify and a
 ## wall; its entrance's own pictures, the seal glowing.
-func _check_fable_map() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+func _check_map() -> void:
 	var d: WorldData = DungeonGen.generate2(Config.DEFAULT_SEED)
 	var view: CaveView = CaveView.new()
 	_nodes.append(view)
@@ -731,7 +723,7 @@ func _check_fable_map() -> void:
 			var bright: Vector2i = Vector2i(glint.position) if glint != null else Vector2i.ZERO
 			if glint != null and ore_sp.flip_h:  # the glint's bright end, back in the unmirrored picture
 				bright.x = Config.TILE - 2 - bright.x
-			silver_ok = silver_ok and CaveView.FABLE_SILVER.has(ore_sp.texture.resource_path) and glint != null \
+			silver_ok = silver_ok and CaveView.SILVER.has(ore_sp.texture.resource_path) and glint != null \
 				and (glint.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED \
 				and glint.flip_h == ore_sp.flip_h and ore_sp.texture.get_image().get_pixelv(bright).a > 0.5
 			silver_seen[ore_sp.flip_h] = true
@@ -742,7 +734,7 @@ func _check_fable_map() -> void:
 	# Polish 3 (1211): no silver picture reaches the tile's top row (with the floor north of its wall that row is the floor's, the lump sat on
 	# the lip; fable-dungeon2 build.py ORE_TOP, as variant d), and none goes below row 11 (a faced wall shows rows 0-10)
 	var rows: Array[Vector2i] = []
-	for path: String in CaveView.FABLE_SILVER:
+	for path: String in CaveView.SILVER:
 		var used: Rect2i = (load(path) as Texture2D).get_image().get_used_rect()
 		rows.append(Vector2i(used.position.y, used.end.y - 1))
 	check(rows.all(func(r: Vector2i) -> bool: return r.x >= 1 and r.y <= 11), "the silver variants' rows (top, bottom) inside 1..11: %s" % [rows])
@@ -781,13 +773,11 @@ func _check_fable_map() -> void:
 	var arch: Sprite2D = n.get_node(^"Arch") as Sprite2D
 	check(n.name == &"Entrance2Sealed" and arch.texture == sealed and arch.modulate == Color.WHITE and n.get_node_or_null(^"Seal") != null
 		and (n.get_node(^"Seal") as Sprite2D).material == FixtureView.unshaded_material(), "drawn sealed, the seal glowing")
-	ArtStyle.fable = was
 
 
 ## The corrupted's own manifest (HereticArt.CORRUPTED_MANIFEST, its files relative to its folder): here a hound made of the
-## flagellant's rows. With it the new set draws the kind from its own sheets, without the placeholder's colour, shape and sign.
+## flagellant's rows. With it the kind is drawn from those sheets, uncoloured and in its own shape.
 func _check_art_seam() -> void:
-	var was: bool = ArtStyle.fable
 	var before: Dictionary = HereticArt.manifest()
 	HereticArt._manifest = before.duplicate(true)
 	var kinds: Dictionary = HereticArt._manifest["kinds"]
@@ -800,20 +790,18 @@ func _check_art_seam() -> void:
 	anims["attack"] = anims["windup"]
 	HereticArt._add_manifest({"kinds": {"hound": {"anims": anims}, "knife": {}}, "fx": {"spit": fx["flask"]}}, HereticArt.DIR)
 	check(HereticArt.has_kind(HereticSim.HOUND) and not HereticArt.anim_row(HereticSim.KNIFE, "walk").is_empty(), "a kind added, the heretics' own kept")
-	ArtStyle.fable = true
 	var h: HereticSim = HereticSim.new()
 	h.make(HereticSim.HOUND, false)
 	var view: Heretic = Heretic.new()
 	_nodes.append(view)
 	view.show_sim(h)
 	check(view.body.texture.resource_path == HereticArt.DIR + "heretic_flagellant_f01_idle.png" and view.body.modulate == Color.WHITE \
-		and view.rig.scale == Vector2.ONE and not view.kind_sign.visible, "drawn from its own sheet")
+		and view.rig.scale == Vector2.ONE, "drawn from its own sheet")
 	h.state = HereticSim.State.ATTACK
 	h.state_ticks = h.telegraph() + 1
 	view.show_sim(h)
 	check_eq(view.fable_anim, "charge", "its lunge the charge loop")
 	check(HereticArt.texture(HereticArt.text(HereticArt.fx_row("spit"), "file")) != null, "an effect's file too")
-	ArtStyle.fable = was
 	HereticArt._manifest = before
 
 

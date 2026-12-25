@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## M12b, the altar upgrade and what its light reaches (● game-concept §9.3 R49: the boss drop is the only thing the next tier needs; ● brief §5.7
-## R49: candA, the heretic-side fire demon orange, the faith-side flames candle gold; ○ §9.3 the safe radius grows; every number PROVISIONAL,
+## R49: the heretic-side fire demon orange, the faith-side flames candle gold; ○ §9.3 the safe radius grows; every number PROVISIONAL,
 ## README "임시값" M12a / M12b): the relic bench recipe (unlocked by the first relic and kept unlocked, one relic and nothing else for every
 ## class with an empty collection and no archer, exactly one of three spent, refused with nothing spent at tier 1) and, through main.tscn,
 ## only at the relic bench (not the workbench's, the anvil's or the hand's list; away from it the panel closes and a row press does nothing;
@@ -8,9 +8,9 @@ extends "res://tests/base_test.gd"
 ## tier 1 - the Farm kept its M5-fix causes over the raise before M12b - the building cost), the heretics (the spawn tiles exactly those
 ## outside the wider light, one standing where the light now reaches walks straight out of it, one beyond is left alone), the light's
 ## texels (= the safe zone at 9 tiles, its dithered edge inside it), the creatures (one in the ring walks out, a spawn spot just past the
-## old clearance refused), the merchant's tile and the prayer circle as they were, the world's view through a raise and a carry (candA and
+## old clearance refused), the merchant's tile and the prayer circle as they were, the world's view through a raise and a carry (its picture and
 ## the 9-tile light where the altar is put down), the flames' colours (demon orange only on the heretic side, candle gold only on the faith
-## side, the faith pictures byte for byte main's) and the shrine's fire through combat (lit, then out when the arena breaks it).
+## side) and the shrine's fire through combat (lit, then out when the arena breaks it).
 
 const TICK: float = 1.0 / 60.0
 
@@ -640,7 +640,9 @@ func _check_world_follows() -> void:
 	w.data.progress = WorldProgress.new()
 	w.data.progress.raise_altar()
 	w.altar_tier_changed()
-	check(w.altar.tier == 1 and w.altar.sprite.texture == Altar.LIT_UP1, "candA")
+	var row: Dictionary = Village.layout(Village.Kind.OAK).altars["1"]
+	var solid: Texture2D = SolidArt.texture(StringName(str(row["base"])))  # R93: the altar is a solid
+	check(w.altar.tier == 1 and w.altar.sprite.texture == solid, "tier 1's altar")
 	var home: Rect2i = w.data.altar_rect
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data):
 		w.apply_edit(e)
@@ -651,12 +653,12 @@ func _check_world_follows() -> void:
 	for e2: EditLog.WorldEdit in AltarMove.place_edits(to):
 		w.apply_edit(e2)
 	check_eq(w.data.altar_rect, to, "put down")
-	check(w.altar != null and w.altar.tier == 1 and w.altar.sprite.texture == Altar.LIT_UP1, "the altar put down is candA")
+	check(w.altar != null and w.altar.tier == 1 and w.altar.sprite.texture == solid, "the altar put down is tier 1's")
 	check_eq(w.safe_zone.radius, 144.0, "its zone 9 tiles there")
 	check_eq(w.safe_zone.center, AltarMove.centre_px(to), "around its new middle")
 	check(w.lighting.altar_light.is_lit() and w.lighting.altar_light.zone.radius == 144.0, "its light 9 tiles")
 	check(w.lighting.altar_light.actor_light.texture == AltarLight.texture_for(w.safe_zone, LightGen.Edge.HARD, 0), "the tier-1 texture")
-	check_eq(w.altar.art_origin(), to.position * Config.TILE + Vector2i(-4, -7), "candA drawn at the new place")
+	check_eq(w.altar.art_origin(), to.position * Config.TILE + Vector2i(-4, -7), "tier 1's place on the new footprint")
 
 
 # --- the flames' colours -------------------------------------------------------------------------------------------------------
@@ -686,10 +688,21 @@ func _check_flame_colours() -> void:
 		check_eq(off_hue(LightGen.to_rgba8(FixtureView.heretic_glow_texture(large).get_image()), 0.0, 30.0), 0, "its glow too")
 	check(hue(Config.HERETIC_FIRE_LIGHT_COLOR) < 30.0, "the shrine's light orange (%d deg)" % roundi(hue(Config.HERETIC_FIRE_LIGHT_COLOR)))
 	check(hue(BossFightView.ORANGE) < 30.0 and hue(BossFightView.SCARLET) < 30.0, "the boss's fire the same row")
-	# M12 boss art: the boss's fire is its sheets' own flame pixels (their glow: the brazier, the jet, the pillar, the ring), the same row.
-	for a: int in BossView.SHEETS.size():
+	# M12 boss art: the boss's fire is its sheets' own flame pixels (their glow: the brazier's, the mitre's embers, the eyes): only the three
+	# burning colours of the leader's palette (assets/concept/03-pixel/fable-leader/prompts.md), its core the shrine's orange.
+	var burning: PackedStringArray = ["ff7a1a", "ffb347", "ffe08a"]
+	for a: int in LeaderArt.SHEETS:
 		var g: Image = LightGen.to_rgba8(BossView.glow_texture(a).get_image())
-		check_eq(off_hue(g, 0.0, 30.0), 0, "the boss's %s fire: demon orange and blood only" % BossSim.ANIM_NAMES[a])
+		var seen: Dictionary[String, bool] = {}
+		for y: int in g.get_height():
+			for x: int in g.get_width():
+				if g.get_pixel(x, y).a8 > 0:
+					seen[g.get_pixel(x, y).to_html(false)] = true
+		var stray: PackedStringArray = []
+		for colour: String in seen:
+			if not burning.has(colour):
+				stray.append(colour)
+		check(seen.has("ff7a1a") and stray.is_empty(), "the boss's %s fire: its burning colours only %s" % [BossSim.ANIM_NAMES[a], stray])
 	# The faith side: candle gold, hues 30..60 (the torches, the relic bench's candle, the altar's lamps at both tiers).
 	for tex2: Texture2D in [FixtureView.FLAME, FixtureView.SMALL_FLAME]:
 		check_eq(off_hue(LightGen.to_rgba8(tex2.get_image()), 30.0, 60.0), 0, "%s: candle gold" % tex2.resource_path.get_file())
@@ -704,20 +717,6 @@ func _check_flame_colours() -> void:
 		check_eq(off_hue(flames, 30.0, 60.0), 0, "tier %d altar's flames: candle gold" % t)
 	check_eq(Config.TORCH_LIGHT_COLOR, Color(1.0, 0.86, 0.62), "the torches' light as main had it")
 	check_eq(Config.ALTAR_LIGHT_COLOR, Color(1.0, 0.97, 0.91), "the altar's light as main had it")
-	# The faith-side pictures are main's (cde5717) byte for byte.
-	var main_md5: Dictionary[String, String] = {
-		"flame_large_v01.png": "c60613343da6776d502410ee3762ac06", "flame_small_v01.png": "0c0f5e9cb111a73217bf0dfb33f15777",
-		"altar_v04.png": "24c6282aa7960283cdd352eb38733212", "altar_v04_unlit.png": "01fb9aabb6a725c3234f69109ed40827",
-		"prop_lantern_ground_v03_lit.png": "481ed0852cd806be7acfb57df9ac45ea",
-		"prop_lantern_ground_v03_emissive.png": "a0b80bce5a65039933f71bb4580f1743",
-		"prop_lantern_post_c_v03_lit.png": "477ead1cfdd4adfa71e2fc473710a106",
-		"prop_lantern_post_c_v03_emissive.png": "082015d50f53fd21f0be633453de86e8",
-		"prop_wall_torch_a_v02.png": "a26a0a08f5d1f114a93d26de5367a210", "relic_bench_v03.png": "470e84388aa634ee9e5a9810a60c7310",
-	}
-	for f: String in main_md5:
-		check_eq(FileAccess.get_md5("res://art/env/" + f), main_md5[f], "%s as on main" % f)
-	check(FixtureView.FLAME.resource_path.ends_with("flame_large_v01.png") and FixtureView.SMALL_FLAME.resource_path.ends_with(
-		"flame_small_v01.png") and FixtureView.LANTERN.resource_path.ends_with("prop_lantern_ground_v03_lit.png"), "the faith pictures in use")
 
 
 func _check_shrine_fire_combat() -> void:

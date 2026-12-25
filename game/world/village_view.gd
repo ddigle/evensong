@@ -1,7 +1,6 @@
 class_name VillageView
 extends Node2D
-## 2-2c (● R68, R92, R93): draws the village (world/village.gd: the front one or the oak one) of a map that holds it, in both picture sets (its
-## cells block whatever the set). The tall piece the local player walks behind turns see-through (show_behind), so he sees himself, and what lies
+## 2-2c (● R68, R92, R93): draws the village (world/village.gd: the front one or the oak one) of a map that holds it. The tall piece the local player walks behind turns see-through (show_behind), so he sees himself, and what lies
 ## there (a death bag, a drop), on his own screen.
 ##
 ## The front village (old worlds): ground tiles (Village.Layout.cells), decor stamps, shade and the flat bridge lie on this node, which GameWorld

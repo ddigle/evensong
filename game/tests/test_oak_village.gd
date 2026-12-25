@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## R92 (●), the oak village (world/village.gd Kind.OAK, world/village_view.gd): every world the new picture set makes starts in it, and which of the
+## R92 (●), the oak village (world/village.gd Kind.OAK, world/village_view.gd): every new world starts in it, and which of the
 ## two villages a world holds is read from its cells; a world of the front village is made exactly as before. Its plots are floor until the altar's
 ## tier raises them, by world edits, a whole plot at a time and never on anyone or anything; a save and a joiner's world carry them as they stand. Every
 ## door is reached with none and with all of them up. The view shows what stands, live, here and on a session's client.
@@ -475,10 +475,9 @@ func _most_lights(v: VillageView) -> int:
 
 # --- the running game ---------------------------------------------------------------------------------------------------------------
 
-## A new game of the new set: the altar goes up and the houses come, the player's own plot when he has left it.
+## A new game: the altar goes up and the houses come, the player's own plot when he has left it.
 func _check_main() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	main.set_physics_process(false)
@@ -512,14 +511,13 @@ func _check_main() -> void:
 		check(Merchant.tile_of(d) != Walls.NO_CELL and Merchant.reachable(d, Merchant.tile_of(d)), "the merchant is there and reached")
 	main.queue_free()
 	await await_frames(1)
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
 
 
 ## A session: the host's village stands as its tier says before anyone joins; what rises later reaches its players as the surface's edits, never on
 ## a guest; a guest makes the same world from the seed.
 func _check_session() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	var helper: NetCombatTest = NetCombatTest.new()
 	helper.tree = tree
 	var r: NetCombatTest.Rig = helper._rig("paladin")
@@ -543,5 +541,5 @@ func _check_session() -> void:
 	_check_shown(c.surface, 1, "the guest's screen")
 	helper._free_rig(r)
 	helper.cleanup()
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
 	await await_frames(1)

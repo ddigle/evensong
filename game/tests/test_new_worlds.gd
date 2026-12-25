@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## What a player needs in a fresh world, over many seeds with and without the start village (problems()): both dungeon entrances
 ## there, walked to and not behind a tree or a building, each with a tile its corruption may take (● gameplay-design §3.7, §7 R75); a
 ## shrine in each of the ash zones, on the zone's own ash, walked to, with room to spread; the altar, the merchant and a first storage
-## chest in sight; and nothing put or spawned where nobody can walk. The pictures are the new set's (the larger crowns).
+## chest in sight; and nothing put or spawned where nobody can walk.
 
 const FIRST_SEED: int = 1
 const SEEDS: int = 10
@@ -142,7 +142,7 @@ static func chest_spot(d: WorldData, walk: Dictionary[Vector2i, bool], sight: Si
 	return Walls.NO_CELL
 
 
-## What the standing village pieces and the trees of a map cover (the new set's pictures; a stump counts as the tree it grows back to).
+## What the standing village pieces and the trees of a map cover (a stump counts as the tree it grows back to).
 class Sight:
 	extends RefCounted
 	class Piece:
@@ -171,14 +171,11 @@ class Sight:
 		return _images[tex.resource_path]
 
 	func _init(d: WorldData) -> void:
-		var was: bool = ArtStyle.fable
-		ArtStyle.fable = true
 		var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]
 		for i: int in grid.size():
 			if grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
 				_add_solid(SolidArt.tree_key(c, d.size), Vector2i(FixtureView.tree_foot(c)), 0)  # R93
-		ArtStyle.fable = was
 		if not Village.present(d):
 			return
 		var o: Vector2i = Village.origin_of(d) * Config.TILE
@@ -256,7 +253,7 @@ class Sight:
 		if before(box, f.y).is_empty():
 			return 0.0
 		if _body.is_empty():
-			var im: Image = image_of(MerchantView.FABLE_SHEET)
+			var im: Image = image_of(MerchantView.SHEET)
 			for y: int in 32:
 				for x: int in 32:
 					if im.get_pixel(x, y).a > 0.5:
