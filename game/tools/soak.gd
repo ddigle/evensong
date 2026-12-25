@@ -325,7 +325,7 @@ class Director:
 				if night and rng.randf() < 0.5:
 					return "fight"
 				var pool: PackedStringArray = ["farm", "build", "shop", "hunt", "chop", "pray", "wander", "fight", "travel", "farm", "craft",
-					"chest", "drink"]
+					"chest", "drink", "talk", "talk", "raise"]
 				return pool[rng.randi() % pool.size()]
 			"dungeon":
 				if on_surface:
@@ -375,6 +375,10 @@ class Director:
 				return _chest()
 			"drink":
 				return _drink()
+			"talk":
+				return _talk()
+			"raise":
+				return _raise()
 			"revive":
 				return "walkdown;hold:%d" % (Config.REVIVE_TICKS + 30)
 		return ""
@@ -868,6 +872,70 @@ class Director:
 		var n: Vector2i = plan[0][0]
 		var t2: Vector2i = plan[0][1]
 		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:20;%s" % [n.x, n.y, t2.x, t2.y, moves]
+
+	## R92: up to the nearest villager outdoors, F three times (its line, the day's request, handing it over: the director puts what the request
+	## asks for into the bag now and then).
+	func _talk() -> String:
+		var d: WorldData = data()
+		if d.map_id != Config.MAP_SURFACE or not offline() or main.folk == null or main.world_progress() == null:
+			return ""
+		var from: Vector2 = main.player.sim_position
+		var who: VillagerView = null
+		for v: VillagerView in main.folk.views:
+			if v.visible and (who == null or v.position.distance_to(from) < who.position.distance_to(from)):
+				who = v
+		if who == null:
+			return ""
+		var wp: WorldProgress = main.world_progress()
+		var id: StringName = main.folk.plans[main.folk.views.find(who)].id
+		var r: VillagerTalk.Request = VillagerTalk.request(id, d.world_seed, wp.day, wp.day_tier)
+		if r != null and rng.randf() < 0.7 and main.player.inventory.free_slots() > KEEP_FREE_SLOTS:
+			main.player.inventory.add(r.item, r.count)
+			keeps["request"] = keeps.get("request", 0) + 1
+		var near: Dictionary[Vector2i, int] = reachable()
+		var at: Vector2i = Aim.feet_cell(who.position)
+		var best: Vector2i = Vector2i(-1, -1)
+		for c: Vector2i in near:
+			if best.x < 0 or feet_at(c).distance_to(who.position) < feet_at(best).distance_to(who.position):
+				best = c
+		if best.x < 0:
+			return ""
+		return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;pick;wait:40;pick;wait:40;pick;wait:20" % [best.x, best.y, at.x, at.y]
+
+	## R79, R92: the altar one tier up at a relic bench, as a player does it (the director puts the relic, and a bench if none is near, into the
+	## bag): the village grows while the game runs.
+	func _raise() -> String:
+		var d: WorldData = data()
+		var wp: WorldProgress = main.world_progress()
+		if d.map_id != Config.MAP_SURFACE or not offline() or wp == null or not wp.can_raise():
+			return ""
+		var inv: Inventory = main.player.inventory
+		var relic: StringName = Config.BOSS_RELIC if wp.altar_tier == 0 else Config.SAINT_RELIC
+		if inv.count_of(relic) == 0 and inv.add(relic, 1) > 0:
+			return ""
+		var near: Dictionary[Vector2i, int] = reachable()
+		var benches: Array[Vector2i] = cells_with(WorldData.Layer.PLACEABLE, func(v: int) -> bool: return v == WorldData.PLACEABLE_RELIC, near)
+		var row: int = 0
+		var want: StringName = Config.ALTAR_UPGRADE if wp.altar_tier == 0 else Config.ALTAR_UPGRADE2
+		var shown: Array[Crafting.Recipe] = Crafting.shown_recipes(Crafting.RELIC, inv)
+		for i: int in shown.size():
+			if shown[i].id == want:
+				row = i + 1
+		if row == 0:
+			return ""
+		var plan: Array[Array] = approaches(benches, 1, near)
+		if not plan.is_empty():
+			var n: Vector2i = plan[0][0]
+			var b: Vector2i = plan[0][1]
+			return "walkpath:%d,%d,1800;aimat:%d,%d;wait:5;tab;wait:10;craft:%d;wait:200;tab" % [n.x, n.y, b.x, b.y, row]
+		var slot: int = slot_of(&"relic_bench")
+		if slot == 0:
+			return ""
+		for c: Vector2i in near:
+			var t: Vector2i = c + Vector2i(0, -1)
+			if near[c] >= 2 and WorldItems.place_refusal(d, feet_at(c), WorldData.PLACEABLE_RELIC, t).is_empty():
+				return "select:%d;walkpath:%d,%d,1800;aimat:%d,%d;use:2;wait:30;tab;wait:10;craft:%d;wait:200;tab" % [slot, c.x, c.y, t.x, t.y, row]
+		return ""
 
 	## A potion: drunk (use), or thrown by the herbalist (key 1 toward a heretic or the ground ahead).
 	func _drink() -> String:
