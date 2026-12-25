@@ -333,6 +333,7 @@ func _stop() -> void:
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
 	_lamps.clear()
+	_altar_lit = -1.0
 	_smoke.clear()
 	_marks.clear()
 	for n: Node in get_children():
@@ -849,7 +850,7 @@ func _light(_delta: float) -> void:
 		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
-		if cave != null and l3.visible:  # a wide one hangs high, or the floor would get it aslant and stay dark
+		if cave != null and _is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
 			l3.position.y = maxf(l3.position.y, l3.omni_range * CAVE_WIDE)
 			l3.light_energy *= maxf(pow(l3.position.y, l3.omni_attenuation), 1.0)
 	for id: int in _lamps.keys():
@@ -907,6 +908,10 @@ func _shadows(at: Vector3) -> void:
 		near[i].shadow_enabled = i < (1 if cheap() else CAVE_SHADOWS) and near[i].omni_range > 2.5
 
 
+static func _is_on(from: PointLight2D) -> bool:
+	return from.enabled and from.energy > 0.01
+
+
 ## One frame of a lamp that was put out: false when nothing of it is left.
 func _dies(l: OmniLight3D) -> bool:
 	var most: float = l.get_meta(&"most", l.light_energy)
@@ -922,7 +927,7 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 		_lamps[id] = _omni(1.0, Color(1.0, 0.72, 0.4))
 		_lamps[id].visible = false
 	var l: OmniLight3D = _lamps[id]
-	if not from.enabled or from.energy <= 0.01:
+	if not _is_on(from):
 		_dies(l)
 		return
 	l.visible = true

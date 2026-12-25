@@ -269,7 +269,7 @@ func _check_rite(view: View3D) -> void:
 	view.rite.follow()
 	check_eq(view.rite.waves, 2, "nor when the ring has come")
 	var wide: Array[Vector2i] = []
-	for x: int in 12:
+	for x: int in Rite3D.WIDEST * 2 + 1:
 		wide.append(c + Vector2i(x, 0))
 	pv.flash(wide)
 	view.rite.follow()
@@ -702,6 +702,23 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
+	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
+	var own: PointLight2D = main.player.body_light
+	var lamp_id: int = own.get_instance_id()
+	check(view._lamps.has(lamp_id) and view._lamps[lamp_id].visible, "setup: he carries a light")
+	var was_on: bool = own.enabled
+	var energy: float = view._lamps[lamp_id].light_energy
+	var whole: float = energy
+	own.enabled = false
+	for k: int in 40:
+		view._light(0.0)
+		if view._lamps[lamp_id].light_energy > energy:
+			break
+		energy = view._lamps[lamp_id].light_energy
+	check(energy >= view._lamps[lamp_id].light_energy and energy < whole, "it only dies down (%.2f)" % view._lamps[lamp_id].light_energy)
+	own.enabled = was_on
+	view._light(0.0)
+	check(view._lamps[lamp_id].visible and view._lamps[lamp_id].light_energy > 0.0, "and is there again")
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")
 	# the rock covers nothing one can walk on more than the flat picture does, and is where the picture has it
 	var off: PackedStringArray = []

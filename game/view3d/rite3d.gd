@@ -14,7 +14,7 @@ const OVER: float = 0.05  # units over the floor
 ## A guest's tiles come one message each, and the word that they are a raised altar's (wait_for) after them: a patch waits this many ticks for the
 ## rest of it. PROVISIONAL.
 const HOLD_TICKS: int = 4
-## No rite cleanses more tiles across than this; what does is a raised altar.
+## No rite cleanses more tiles across than this; what is wider than two of them side by side is a raised altar.
 const WIDEST: int = Config.PURIFY_RADIUS_TILES * 2 + 1
 const STEP: float = 4.0  # px between a sheet's points
 const HUE: Color = Color(1.0, 0.8, 0.42)
@@ -80,7 +80,7 @@ func follow() -> void:
 	for i: int in range(_patches.size() - 1, -1, -1):
 		if _patches[i].quiet():
 			var p: Patch = _patches.pop_at(i)
-			if p.tiles.size.x <= WIDEST and p.tiles.size.y <= WIDEST and p.flashes[0].age >= 0:
+			if maxi(p.tiles.size.x, p.tiles.size.y) <= WIDEST * 2 and p.flashes[0].age >= 0:
 				_wave(Rect2(p.tiles.position * Config.TILE, p.tiles.size * Config.TILE), p.flashes.size())
 
 
