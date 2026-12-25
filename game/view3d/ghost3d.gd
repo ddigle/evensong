@@ -58,7 +58,8 @@ func point(target: TargetMarker, d: WorldData) -> void:
 	brackets.visible = target.visible and Walls3D.topped(d, c)
 	if brackets.visible:
 		var on: Vector2 = Walls3D.foot_of(d, c).get_center()
-		brackets.position = Vector3(on.x * Ground3D.PX, ground.bed(on) + Walls3D.HEIGHT * Ground3D.PX + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
+		var top: float = Walls3D.top_of(d, ground, c)
+		brackets.position = Vector3(on.x * Ground3D.PX, top + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
 
 
 func leave() -> void:
@@ -84,7 +85,8 @@ func follow(tier: int, solid: bool = true) -> void:
 			if not _walls.has(door):
 				_walls[door] = Walls3D.alone(door)
 			var at: Vector2 = Vector2(build.cell * Config.TILE)
-			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, ground.bed(at + Vector2(0.5, 1.4) * Config.TILE), 0), build.allowed)
+			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, Walls3D.stands(ground,
+				Rect2(at + Vector2(0, Walls3D.NORTH), Vector2(Config.TILE, 2 * Config.TILE - Walls3D.NORTH))).y, 0), build.allowed)
 
 
 func _show_prop(tex: Texture2D, origin: Vector2i) -> void:

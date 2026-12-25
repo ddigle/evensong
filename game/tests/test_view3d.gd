@@ -467,6 +467,7 @@ func _check_game() -> void:
 	world.builds.update_cell(c)
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	_check_bank_walls(world, view)
 	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
 	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
 		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
@@ -533,6 +534,27 @@ func _check_game() -> void:
 	check(_card_of(view, late).cell >= 0 and _card_of(view, late).mesh.visible, "who comes to a base of torches has his picture")
 	check(_card_of(view, main.player).mesh.visible, "and the player keeps his")
 	late.free()
+	# a torch put down beside the player burns too, though the sheet is full: the farthest one's flame is left out for it
+	var near_by: Vector2i = lit[0]
+	for l: Vector2i in lit:
+		if l.distance_squared_to(by) < near_by.distance_squared_to(by):
+			near_by = l
+	world.data.set_value(WorldData.Layer.PLACEABLE, near_by, WorldData.PLACEABLE_NONE)
+	world.fixtures.update_cell(near_by)
+	await await_frames(3)
+	check_eq(view.cards._free_small.size(), 0, "setup: full again")
+	world.data.set_value(WorldData.Layer.PLACEABLE, near_by, WorldData.PLACEABLE_TORCH)
+	world.fixtures.update_cell(near_by)
+	await await_frames(3)
+	var unlit: float = INF
+	var burns: float = 0.0
+	for k: Cards3D.Card in view.cards._alive:
+		if k.body != null and k.lights.is_empty() and not k.big:
+			if k.cell < 0:
+				unlit = minf(unlit, k.at.distance_to(view.cards.hero_at))
+			else:
+				burns = maxf(burns, k.at.distance_to(view.cards.hero_at))
+	check(burns <= unlit + Config.TILE + 0.1, "no flame is left out for one more than a tile farther (%.0f lit, %.0f not)" % [burns, unlit])
 	for l: Vector2i in lit:
 		world.data.set_value(WorldData.Layer.PLACEABLE, l, WorldData.PLACEABLE_NONE)
 		world.fixtures.update_cell(l)
@@ -1109,6 +1131,56 @@ func _check_fall(main: Main, view: View3D, map: int) -> void:
 	late.free()
 
 
+## Walls over the edge of a bank: none hangs in the air, none is sunk, and none is open to its neighbour (they stood at the height of their middle).
+func _check_bank_walls(world: GameWorld, view: View3D) -> void:
+	var hill: Ground3D = Ground3D.new()
+	var hm: PackedFloat32Array = PackedFloat32Array()
+	var c: Vector2i = Vector2i(main_cell(view)) + Vector2i(6, 0)
+	for j: int in 21:
+		for i: int in 21:
+			hm.append(18.0 if i <= 10 else 0.0)
+	hill.set_heights(hm, 21, 21, 4.0, Vector2(80, 80), Vector2((c - Vector2i(2, 2)) * Config.TILE) + Vector2(-4, 0))  # the edge runs through the tile's west side
+	var flat: Ground3D = view.walls.ground
+	view.walls.ground = hill
+	for x: int in 3:
+		world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x + x - 1] = Walls.KIND_STONE
+	var w: Walls3D = view.walls
+	var tops: Array[float] = []
+	for x: int in 3:
+		w._pos.clear()
+		w._nrm.clear()
+		w._uv.clear()
+		w._uv2.clear()
+		w._col.clear()
+		w._wall(c + Vector2i(x - 1, 0))
+		var foot: Rect2 = Walls3D.foot_of(world.data, c + Vector2i(x - 1, 0))
+		var lie: Vector2 = Walls3D.stands(hill, foot)
+		var low: float = INF
+		var high: float = -INF
+		var east: float = INF
+		for i: int in w._pos.size():
+			low = minf(low, w._pos[i].y)
+			high = maxf(high, w._pos[i].y)
+			if w._nrm[i] == Vector3.RIGHT and is_equal_approx(w._pos[i].x, foot.end.x * Ground3D.PX):
+				east = minf(east, w._pos[i].y)
+		check(low <= lie.x + 0.001 and absf(high - lie.y - Walls3D.HEIGHT * Ground3D.PX) < 0.001, "wall %d: from the lowest ground (%.2f <= %.2f) to its height over the highest" % [x, low, lie.x])
+		if x > 0 and tops[-1] > high + 0.1:
+			check(_east_low <= high + 0.001, "its higher neighbour's side is closed down to it (%.2f, %.2f)" % [_east_low, high])
+		_east_low = east
+		tops.append(high)
+	check(tops[0] > tops[2] + 1.0, "setup: over the edge of a bank (%s)" % [tops])
+	for x: int in 3:
+		world.data.layers[WorldData.Layer.WALL][c.y * world.data.size.x + c.x + x - 1] = Walls.KIND_NONE
+	view.walls.ground = flat
+
+
+var _east_low: float = INF
+
+
+static func main_cell(view: View3D) -> Vector2i:
+	return Vector2i(view.main.player.position / Config.TILE)
+
+
 ## Water drips on bare floor outside the boss's room, the same tiles each time; what is put on a spot stops it, and it comes back.
 func _check_drips(main: Main, view: View3D, map: int) -> void:
 	var d: WorldData = view.world.data
@@ -1140,6 +1212,15 @@ func _check_drips(main: Main, view: View3D, map: int) -> void:
 			if under.x < 0 and Walls.is_face(d, Vector2i(x, y - 1)) and Movement.can_stand(d, Arena.spawn_feet(Vector2i(x, y))) \
 					and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
 				under = Vector2i(x, y)
+	# a lantern before a wall somebody built shines on it, not from within it
+	var open: Vector2i = c
+	d.layers[WorldData.Layer.WALL][(open.y - 2) * d.size.x + open.x] = Walls.KIND_STONE
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, open, WorldData.PLACEABLE_LANTERN))
+	await await_frames(2)
+	var by_wall: OmniLight3D = view._lamps[view.world.fixtures.light_nodes[open].get_instance_id()]
+	check(by_wall.position.z * Ground3D.A / Ground3D.PX > open.y * Config.TILE + 1.0, "a lantern right before a built wall hangs before its face")
+	view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, open, 0))
+	d.layers[WorldData.Layer.WALL][(open.y - 2) * d.size.x + open.x] = Walls.KIND_NONE
 	var high: Array[float] = []
 	for at: Array in [[under, WorldData.PLACEABLE_TORCH], [c, WorldData.PLACEABLE_TORCH], [under, WorldData.PLACEABLE_LANTERN]]:
 		var t: Vector2i = at[0]

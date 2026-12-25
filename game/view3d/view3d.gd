@@ -859,8 +859,8 @@ func _light(_delta: float) -> void:
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
-		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK and (flat_lamp.name.begins_with("TorchLight_") \
-				or flat_lamp.name.begins_with("LanternLight_")):  # its flame is before the face over its tile, not on it: as high as in the open, by its foot
+		elif flat_lamp.name.begins_with("TorchLight_") or flat_lamp.name.begins_with("LanternLight_"):  # its flame is before the face, a rock's or
+				# a wall's, over its tile, not on or in it: by its foot
 			var foot_y: float = (flat_lamp.name.get_slice("_", 2).to_int() + 1) * Config.TILE - LAMP_UP_PX / 2.0
 			_lamp(flat_lamp, ground.at(Vector2(flat_lamp.position.x, foot_y), LAMP_UP_PX))
 		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK:  # on a wall's face
@@ -1028,11 +1028,13 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var d: WorldData = world.data
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
-	var up: float = ground.height(at) + Walls3D.HEIGHT * Ground3D.PX
-	var on: Vector2 = ground.px_of(from + dir * ((from.y - up) / -dir.y))
-	var c: Vector2i = Vector2i((on / Config.TILE).floor())
-	for wall: Vector2i in [c, c + Vector2i.UP] as Array[Vector2i]:
-		if d.in_bounds(wall) and Walls.is_built(d, wall) and not Walls.is_open_door(d, wall) and Walls3D.foot_of(d, wall).has_point(on):
+	var c: Vector2i = Vector2i((at / Config.TILE).floor())
+	for i: int in 18:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
+		var wall: Vector2i = c + Vector2i(i % 3 - 1, 4 - i / 3)
+		if not d.in_bounds(wall) or not Walls3D.topped(d, wall):
+			continue
+		var on: Vector2 = ground.px_of(from + dir * ((from.y - Walls3D.top_of(d, ground, wall)) / -dir.y))
+		if Walls3D.foot_of(d, wall).has_point(on):
 			return Vector2(on.x, clampf(at.y, wall.y * Config.TILE + 2.0, (wall.y + 1) * Config.TILE - 2.0))  # well inside: feet_cell counts its rim to the tile above
 	return at
 

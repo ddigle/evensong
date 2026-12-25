@@ -90,6 +90,8 @@ var near: Rect2 = NEAR
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
 var _alive: Array[Card] = []
+var _last: Dictionary[bool, Card] = {}  # _last_flame, by the size of cell, of frame
+var _last_on: int = -1
 var _over: Array[Card] = []   # OVERLAYS
 var _loose: Array[Card] = []  # lights that lie there by themselves
 var _fresh: Array[Node2D] = []
@@ -624,22 +626,37 @@ func _corner(c: Card) -> Vector2i:
 ## A cell of the full sheet for whoever has no solid to be seen by: the one of the farthest flame, whose torch still stands there and gives light
 ## (a dungeon's shrine, which has its light itself, keeps its own)
 ## (a base of 140 torches left no cell for a heretic, or for the player come back to it).
-func _make_room(big: bool) -> void:
-	var last: Card = null
-	for c: Card in _alive:
-		if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
-				and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
-			last = c
-	if last != null:
-		last.mesh.visible = false
-		_far(last, true)
+## For another flame only if that one is farther from the player by more than a tile (what was put down beside him burnt without a flame).
+func _make_room(c: Card) -> void:
+	var flame: bool = c.body != null and c.lights.is_empty()
+	var last: Card = _last_flame(c.big)
+	if last == null or flame and last.at.distance_to(hero_at) < c.node.position.distance_to(hero_at) + Config.TILE:
+		return
+	last.mesh.visible = false
+	_far(last, true)
+	_last.erase(c.big)
+
+
+## The flame on the sheet that is farthest from the player; looked for once a frame, and again when it has gone.
+func _last_flame(big: bool) -> Card:
+	if _last_on != Engine.get_process_frames():
+		_last_on = Engine.get_process_frames()
+		_last.clear()
+	if not _last.has(big):
+		var last: Card = null
+		for c: Card in _alive:
+			if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
+					and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
+				last = c
+		_last[big] = last
+	return _last[big] if _last[big] == null or _last[big].cell >= 0 else null
 
 
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
 	var from: Array[int] = _free_big if c.big else _free_small
-	if from.is_empty() and c.body == null:
-		_make_room(c.big)
+	if from.is_empty():
+		_make_room(c)
 	if from.is_empty():
 		c.mesh.visible = false
 		return false

@@ -8,6 +8,7 @@ extends Node3D
 const HEIGHT: float = 24.0  # px: the face's
 ## PROVISIONAL (by eye): how far in from its tile's north edge a wall begins where no wall goes on (px).
 const NORTH: float = 12.0
+const STEP: float = 0.01  # units: a lower one between two walls, or under one, is not closed
 
 var builds: BuildView
 var ground: Ground3D
@@ -140,16 +141,40 @@ static func topped(data: WorldData, c: Vector2i) -> bool:
 	return Walls.is_built(data, c) and not Walls.is_open_door(data, c)
 
 
+## How high the lowest (x) and the highest (y) ground under foot `r` lies (units): on a bank a wall goes down to the one and its top is counted from
+## the other, so that no corner hangs in the air and the ground hides none of its face.
+static func stands(ground: Ground3D, r: Rect2) -> Vector2:
+	var out: Vector2 = Vector2(INF, -INF)
+	for y: int in 3:
+		for x: int in 3:
+			var h: float = ground.bed(r.position + r.size * Vector2(x, y) / 2.0)
+			out = Vector2(minf(out.x, h), maxf(out.y, h))
+	return out
+
+
+## How high the top of wall `c` lies (units).
+static func top_of(data: WorldData, ground: Ground3D, c: Vector2i) -> float:
+	return stands(ground, foot_of(data, c)).y + HEIGHT * Ground3D.PX
+
+
 func _wall(c: Vector2i) -> void:
 	var d: WorldData = builds.data
 	var r: Rect2 = foot_of(d, c)
 	var open: bool = Walls.is_open_door(d, c)
 	var face: bool = BuildView.shows_face(d, c)
-	var floor_at: float = ground.bed(r.get_center())
+	var on: Vector2 = stands(ground, r)
+	var floor_at: float = on.y
 	var a: Vector3 = Vector3(r.position.x * Ground3D.PX, floor_at, r.position.y / Ground3D.A * Ground3D.PX)
 	var b: Vector3 = Vector3(r.end.x * Ground3D.PX, floor_at + HEIGHT * Ground3D.PX, r.end.y / Ground3D.A * Ground3D.PX)
 	var stone: Rect2 = Rect2((posmod(c.x, BuildView.FABLE_PHASES.x) + BuildView.Face.MIDDLE * BuildView.FABLE_PHASES.x) * Config.TILE,
 		BuildView.FABLE_FACES_Y, Config.TILE, HEIGHT)
+	if on.y - on.x > STEP and not open:  # stone from there down to the lowest ground
+		var deep: Rect2 = Rect2(stone.position, Vector2(Config.TILE, minf((on.y - on.x) / Ground3D.PX, HEIGHT)))
+		var p: Array[Vector3] = [Vector3(a.x, on.y, b.z), Vector3(b.x, on.y, b.z), Vector3(b.x, on.y, a.z), Vector3(a.x, on.y, a.z)]
+		var n: Array[Vector3] = [Vector3.BACK, Vector3.RIGHT, Vector3.FORWARD, Vector3.LEFT]
+		var down: Vector3 = Vector3(0.0, on.x - on.y, 0.0)
+		for i: int in 4:
+			_quad(p[i], p[(i + 1) % 4], p[(i + 1) % 4] + down, p[i] + down, n[i], deep, 1.0)
 	if open:  # nothing over the opening (the flat game's picture of it is a sill), only the leaf at its side
 		if face:
 			_face(c, a, b)
@@ -177,11 +202,16 @@ func _wall(c: Vector2i) -> void:
 		_quad(Vector3(a.x, b.y, b.z), b, Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK, stone, 1.0)
 	if m & 1 == 0:
 		_quad(Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3(a.x, a.y, a.z), Vector3(b.x, a.y, a.z), Vector3.FORWARD, stone, 1.0)
+	else:
+		_over(c + Vector2i.UP, Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), Vector3.FORWARD, stone)
+	if not face and topped(d, c + Vector2i.DOWN):
+		_over(c + Vector2i.DOWN, Vector3(a.x, b.y, b.z), b, Vector3.BACK, stone)
 	for east: bool in [false, true]:
 		var n: Vector2i = c + Vector2i(1 if east else -1, 0)
-		if Walls.is_built(d, n) and not Walls.is_open_door(d, n) and foot_of(d, n).encloses(Rect2(foot_of(d, n).position.x, r.position.y, r.size.x, r.size.y)):
-			continue
 		var x: float = b.x if east else a.x
+		if Walls.is_built(d, n) and not Walls.is_open_door(d, n) and foot_of(d, n).encloses(Rect2(foot_of(d, n).position.x, r.position.y, r.size.x, r.size.y)):
+			_over(n, Vector3(x, b.y, b.z if east else a.z), Vector3(x, b.y, a.z if east else b.z), Vector3.RIGHT if east else Vector3.LEFT, stone)
+			continue
 		var near: Vector3 = Vector3(x, 0, b.z)
 		var far: Vector3 = Vector3(x, 0, a.z)
 		var one: Vector3 = near if east else far
@@ -189,6 +219,14 @@ func _wall(c: Vector2i) -> void:
 		var hi: Vector3 = Vector3(0, b.y, 0)
 		var lo: Vector3 = Vector3(0, a.y, 0)
 		_quad(one + hi, two + hi, two + lo, one + lo, Vector3.RIGHT if east else Vector3.LEFT, stone, 1.0)
+
+
+## The side of a wall over its lower neighbour `n`, on a bank: from its top's edge (`left` to `right`, seen from there) down to that one's top.
+func _over(n: Vector2i, left: Vector3, right: Vector3, normal: Vector3, stone: Rect2) -> void:
+	var low: float = left.y - top_of(builds.data, ground, n)
+	if low > STEP:
+		var down: Vector3 = Vector3(0.0, -low, 0.0)
+		_quad(left, right, right + down, left + down, normal, Rect2(stone.position, Vector2(stone.size.x, minf(low / Ground3D.PX, HEIGHT))), 1.0)
 
 
 func _face(c: Vector2i, a: Vector3, b: Vector3) -> void:
