@@ -30,7 +30,7 @@ const CAVE_SHADOWS: int = 3
 ## A wall's lamp shines from this far over the rock's top (px), so that the top catches some light and the next room none.
 const CAVE_LAMP_OVER: float = 7.0
 const CAVE_WIDE: float = 0.26
-## PROVISIONAL (not measured on a slow machine yet): how large the 3D picture is drawn when it is to be cheap, of the window's size.
+## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
 ## the 3D picture is, of the window's size; the last one is drawn as the cheap one is. Measured there 12-25: a 1080p window holds 60 fps on
