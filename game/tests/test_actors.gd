@@ -93,20 +93,22 @@ func _check_body() -> void:
 			if (f.ends_with(".png") or f.ends_with(".json")) and FileAccess.get_md5(FABLE_DIR + sub.path_join(f)) != FileAccess.get_md5(from.path_join(f)):
 				off.append(f)
 		check(off.is_empty(), "res://art/fable/%s is a byte copy of %s: %s" % [sub, folders[sub], ", ".join(off)])
-	for anim: int in RigData.ANIM_NAMES.size():
-		var cell: int = RigData.CELLS[anim]
-		check_eq(Vector2i(RigData.sheet(anim).get_size()), Vector2i(cell * (RigData.FIRST_COLUMN[anim] + RigData.FRAME_COUNTS[anim]), cell * 3),
-			"%s: its sheet's cells and frames" % RigData.ANIM_NAMES[anim])
+	for class_id: String in PackedStringArray([""]) + Config.CLASSES:
+		for anim: int in RigData.ANIM_NAMES.size():
+			var cell: int = RigData.CELLS[anim]
+			check_eq(Vector2i(RigData.sheet(anim, class_id).get_size()), Vector2i(cell * (RigData.FIRST_COLUMN[anim] + RigData.FRAME_COUNTS[anim]), cell * 3),
+				"%s %s: its sheet's cells and frames" % [class_id, RigData.ANIM_NAMES[anim]])
+	_check_costumes()
 	var c: Character = Character.new()
 	c.animate = false
 	c.class_id = "paladin"
 	c.set_colors(1, 1)
-	check(c.body.texture == RigData.IDLE_SHEET and c.body.material != null, "idle sheet, colour preset on")
+	check(c.body.texture == RigData.sheet(RigData.Anim.IDLE, "paladin") and c.body.material != null, "idle sheet, colour preset on")
 	check(c.signature.path == FABLE_DIR + "sig_paladin_shield_f01.png", "the new shield")
 	# Playtest p2-start-3: facing south the miner's pickaxe (on his back, under the body) peeks beside the head and rests on the shoulder: no
 	# pixel over the head's top (it read as a second halo there) and touching the body (walk frame 0, the cell the layer is drawn on).
 	var pick: Image = (load(FABLE_DIR + "sig_miner_pickaxe_f01.png") as Texture2D).get_image().get_region(Rect2i(0, 0, 32, 32))
-	var south: Image = RigData.WALK_SHEET.get_image().get_region(Rect2i(0, 0, 32, 32))
+	var south: Image = RigData.sheet(RigData.Anim.WALK, "miner").get_image().get_region(Rect2i(0, 0, 32, 32))
 	var touches: bool = false
 	for i: int in 32 * 32:
 		var at: Vector2i = Vector2i(i % 32, i / 32)
@@ -119,10 +121,10 @@ func _check_body() -> void:
 	c.walking = true
 	c.direction = RigData.Dir.NORTH
 	c.frame = 3
-	check(c.body.texture == RigData.WALK_SHEET and c.body.region_rect == Rect2(96, 64, 32, 32), "walk north frame 3")
+	check(c.body.texture == RigData.sheet(RigData.Anim.WALK, "paladin") and c.body.region_rect == Rect2(96, 64, 32, 32), "walk north frame 3")
 	c.show_action(RigData.Anim.SWORD, 2)
 	c.set_frame(2)
-	check(c.body.texture == RigData.SHEETS[RigData.Anim.SWORD], "the sword sheet")
+	check(c.body.texture == RigData.sheet(RigData.Anim.SWORD, "paladin"), "the sword sheet")
 	check_eq(c.body.region_rect, Rect2(192, 128, 64, 64), "sword north frame 2 (start column first)")
 	check(c.signature_sprite().visible, "the signature layer shows in an action")
 	_check_hand_light(c)
@@ -140,10 +142,46 @@ func _check_body() -> void:
 				seen[walk.get_pixel(x, y)] = true
 	for col: Color in BodyColors.HAIR + BodyColors.OUTFIT:
 		check(seen.has(col), "swap source %s is drawn on the walk sheet" % col.to_html(false))
-	# a preset's index is saved and sent: what each names stays (R64's list; outfit 0 is the drawn blue-grey tunic)
+	# a preset's index is saved and sent: what each names stays (R64's list; outfit 0 is the class's clothes as drawn, R108)
 	check_eq(range(BodyColors.HAIR_PRESETS.size()).map(BodyColors.hair_name), ["갈색", "검정", "금발", "붉은색", "잿빛"], "hair presets by index")
-	check_eq(range(BodyColors.OUTFIT_PRESETS.size()).map(BodyColors.outfit_name), ["청회색", "진홍", "남색", "이끼", "보라", "검정"],
+	check_eq(range(BodyColors.OUTFIT_PRESETS.size()).map(BodyColors.outfit_name), ["기본", "진홍", "남색", "이끼", "보라", "검정"],
 		"outfit presets by index")
+
+
+## R108: each class in its own clothes: no two alike, nothing of them under the feet row in any frame (a kneeling paladin's cape, a lying hat), no higher over the feet than the bars and marks start while it stands or walks, the clothes' ramp on the sheet and an outfit preset
+## swapping just that.
+func _check_costumes() -> void:
+	var seen: Dictionary[String, bool] = {}
+	var off: PackedStringArray = []
+	var top: int = 32
+	for class_id: String in Config.CLASSES:
+		for anim: int in RigData.ANIM_NAMES.size():
+			var plain: Image = RigData.sheet(anim).get_image()
+			var worn: Image = RigData.sheet(anim, class_id).get_image()
+			for row: int in RigData.ROWS:
+				for f: int in RigData.frame_count(anim):
+					var r: Rect2i = RigData.body_rect(row, f, anim)
+					var used: Rect2i = worn.get_region(r).get_used_rect()
+					if used.end.y > maxi(plain.get_region(r).get_used_rect().end.y, r.size.y / 2 + 16):
+						off.append("%s %s %d/%d" % [class_id, RigData.ANIM_NAMES[anim], row, f])
+					if anim in RigData.BASE_ANIMS:
+						top = mini(top, used.position.y)
+		var walk: Image = RigData.sheet(RigData.Anim.WALK, class_id).get_image()
+		seen[FileAccess.get_md5(RigData.sheet(RigData.Anim.WALK, class_id).resource_path)] = true
+		var ramp: Array = BodyColors.COSTUME[class_id]
+		for col: Color in ramp:
+			var there: bool = false
+			for i: int in walk.get_width() * walk.get_height():
+				there = there or walk.get_pixel(i % walk.get_width(), i / walk.get_width()) == col
+			check(there, "%s: the cloth %s is drawn" % [class_id, col.to_html(false)])
+			check(not col in BodyColors.HAIR, "%s: the cloth %s is no hair colour" % [class_id, col.to_html(false)])
+		check(BodyColors.material(0, 0, class_id) == null, "%s: preset 0 is the clothes as drawn" % class_id)
+		var dyed: PackedColorArray = BodyColors.material(0, 1, class_id).get_shader_parameter(&"src")
+		check_eq(Array(dyed), ramp, "%s: an outfit preset swaps its cloth" % class_id)
+		check_eq(BodyColors.costume_ramp(class_id, BodyColors.OUTFIT_PRESETS[1]).size(), ramp.size(), "%s: step for step" % class_id)
+	check_eq(seen.size(), Config.CLASSES.size(), "every class has clothes of its own")
+	check(off.is_empty(), "nothing hangs under the ground: %s" % ", ".join(off))
+	check(32 - top <= -CombatView.FRIEND_BAR_Y - 1, "the tallest hat (%d px) ends under a friend's HP bar" % (32 - top))
 
 
 ## The light in the praying cleric's hands (Character.hand_light): the body's cell of its own sheet in every direction, mirrored with the
@@ -349,7 +387,7 @@ func _check_layers_follow_anchors() -> void:
 		for anim: int in RigData.BASE_ANIMS:
 			c.walking = anim == RigData.Anim.WALK
 			check_eq(c.anim, anim, "walking selects the %s animation" % RigData.ANIM_NAMES[anim])
-			check(c.body.texture == RigData.sheet(anim), "%s uses the %s sheet" % [class_id, RigData.ANIM_NAMES[anim]])
+			check(c.body.texture == RigData.sheet(anim, class_id), "%s uses the %s sheet" % [class_id, RigData.ANIM_NAMES[anim]])
 			for dir: int in 4:
 				c.direction = dir as RigData.Dir
 				var row: int = 1 if dir == RigData.Dir.WEST else dir
@@ -624,7 +662,7 @@ static func _compose(class_id: String, dir: int, anim: int, frame: int) -> Image
 	var origin: Vector2i = Vector2i(32, 48) - RigData.FRAME_ORIGIN
 	for slot: StringName in RigData.draw_order(row):
 		if slot == RigData.SLOT_BODY:
-			var sheet: Image = LightGen.to_rgba8(RigData.sheet(anim).get_image())
+			var sheet: Image = LightGen.to_rgba8(RigData.sheet(anim, class_id).get_image())
 			canvas.blit_rect_mask(sheet, sheet, RigData.body_rect(row, frame, anim), origin - RigData.body_offset(anim))
 		elif slot == sig.slot and not RigData.hides_signature(sig, anim):
 			var layer: Image = LightGen.to_rgba8(sig.texture.get_image())

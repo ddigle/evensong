@@ -84,10 +84,15 @@ func _check_tables() -> void:
 ## with its feet row (y=31) on the feet, pixel for pixel (so every column shares those feet). Throw:
 ## each row's lowest opaque pixel over its frames is row 31 (re-pivoted to the frame bottom).
 func _check_foot_alignment() -> void:
-	var walk: Image = _image(RigData.sheet(RigData.Anim.WALK).resource_path)
+	for class_id: String in PackedStringArray([""]) + Config.CLASSES:
+		_check_feet_of(class_id)
+
+
+func _check_feet_of(class_id: String) -> void:
+	var walk: Image = _image(RigData.sheet(RigData.Anim.WALK, class_id).resource_path)
 	for anim: int in RigData.ACTION_ANIMS:
-		var name: String = RigData.ANIM_NAMES[anim]
-		var sheet: Image = _image(RigData.sheet(anim).resource_path)
+		var name: String = "%s %s" % [class_id, RigData.ANIM_NAMES[anim]]
+		var sheet: Image = _image(RigData.sheet(anim, class_id).resource_path)
 		var cell: int = RigData.cell(anim)
 		for row: int in 3:
 			if cell == 64:
@@ -133,7 +138,7 @@ func _expected(class_id: String, dir: int, anim: int, f: int) -> Image:
 	var doc: Array = DOC[anim]
 	var cell: int = doc[2]
 	var first: int = 1 if cell == 64 else 0
-	var sheet: Image = _image(DIR + str(doc[0]))
+	var sheet: Image = _image(DIR + str(doc[0]).replace("f01", "f02_" + class_id))  # R108: in its class's clothes
 	var body_src: Rect2i = Rect2i((first + f) * cell, row * cell, cell, cell)
 	var body_at: Vector2i = FEET - (Vector2i(32, 48) if cell == 64 else Vector2i(16, 32))
 	var sig: RigData.Signature = RigData.signature_for(class_id)
