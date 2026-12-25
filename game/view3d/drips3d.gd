@@ -48,8 +48,13 @@ func setup(world: GameWorld, room: Rect2i) -> void:
 		_look(i)
 
 
-## Something may have been put on a spot, or taken from it: one of them is looked at each frame.
-func follow() -> void:
+## Something may have been put on a spot, or taken from it: one of them is looked at each frame. `flat`: whose warnings show through.
+func follow(flat: Flat3D = null) -> void:
+	if flat != null:
+		var m: ShaderMaterial = shape().surface_get_material(0) as ShaderMaterial
+		m.set_shader_parameter(&"signs", flat.signs.get_texture())
+		m.set_shader_parameter(&"flat_at", flat.corner)
+		m.set_shader_parameter(&"flat_size", Vector2(flat.size))
 	if spots.is_empty():
 		return
 	_next = (_next + 1) % spots.size()

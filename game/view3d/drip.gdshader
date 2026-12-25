@@ -6,7 +6,11 @@ const float FALL = 0.5;     // s
 const float RINGS = 0.9;
 const float SPLASH = 0.32;
 const float HIGH = 5.2;     // units
+uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as ground.gdshader has it: water never hides a warning
+uniform vec2 flat_at;
+uniform vec2 flat_size;
 varying flat vec4 own;
+varying vec2 world_px;
 varying flat float since;   // s since the drop met the floor (below 0: not yet)
 varying vec2 at;            // px from the spot's middle
 varying flat float part;
@@ -16,6 +20,7 @@ void vertex() {
 	part = UV2.x;
 	since = mod(TIME + own.x * own.y, own.y) - FALL;
 	at = VERTEX.xz * vec2(16.0, 16.0 * 0.62);
+	world_px = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(16.0, 16.0 * 0.62);
 	if (part > 0.5) {
 		vec3 mid = vec3(0.0);
 		float show = 0.0;
@@ -65,7 +70,7 @@ void fragment() {
 		ALBEDO = mix(vec3(0.03, 0.04, 0.052), vec3(0.62, 0.76, 0.84), pale);
 		EMISSION = vec3(0.05, 0.075, 0.1) * pale;
 		NORMAL = normalize((VIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-		ALPHA = mix(0.66, 0.95, pale) * (1.0 - 0.5 * rim);
+		ALPHA = mix(0.66, 0.95, pale) * (1.0 - 0.5 * rim) * (1.0 - textureLod(signs, (floor(world_px) + 0.5 - flat_at) / flat_size, 0.0).a);
 		ROUGHNESS = 0.2;
 		SPECULAR = 0.6;
 	}

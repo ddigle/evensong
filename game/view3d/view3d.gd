@@ -682,7 +682,7 @@ func _follow(delta: float) -> void:
 	if cave != null:
 		cave.follow()
 		relics.follow()
-		drips.follow()
+		drips.follow(flat)
 	if decor != null:
 		decor.follow()
 	cards.hero = p

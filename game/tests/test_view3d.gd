@@ -465,6 +465,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 			var had: Texture2D = c.of.texture
 			c.of.texture = SaintArt.pillar(3) if saint else LeaderArt.pillar(3)
 			view.cards._show_body(c)
+			check_eq(c.body.get_instance_shader_parameter(&"veins"), 1.0 if saint else 0.0, "a pillar's lines live in the second dungeon only")
 			check(c.body.mesh == Solids3D.mesh(&"pillar_saint_3" if saint else &"pillar_leader_3", "dungeon"), "a pillar that broke is a stump")
 			c.of.texture = had
 			break
