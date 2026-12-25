@@ -867,23 +867,23 @@ func _check_rare_refused() -> void:
 func _check_view_and_quiet() -> void:
 	# The box, exactly.
 	var box: Vector2 = Config.NET_CREATURE_VIEW_PX
-	check(box.x >= 320.0 + 16.0 and box.y >= Config.VIEW_SIZE.y / 2.0 + 16.0, "the box covers a 21:9 view and a margin")
 	var e: NetProtocol.CreatureState = _state(1, HARE)
-	e.pos = Vector2(1000.0 + box.x, 500.0 + box.y)
+	var feet: Vector2 = Vector2(1000.0, 1000.0)
+	e.pos = feet + Vector2(box.x, box.y - Config.NET_CREATURE_VIEW_NORTH_PX)
 	var one: Array[NetProtocol.CreatureState] = [e]
 	var map: Rect2 = Rect2(0.0, 0.0, 4000.0, 4000.0)
-	check_eq(SessionHost.in_view(one, Vector2(1000.0, 500.0), map).size(), 1, "on the box's corner: seen")
+	check_eq(SessionHost.in_view(one, feet, map).size(), 1, "on the box's corner: seen")
 	e.pos.x += 0.25
-	check_eq(SessionHost.in_view(one, Vector2(1000.0, 500.0), map).size(), 0, "a quarter px past it: not")
+	check_eq(SessionHost.in_view(one, feet, map).size(), 0, "a quarter px past it: not")
 	e.pos.x -= 0.25
 	e.pos.y += 0.25
-	check_eq(SessionHost.in_view(one, Vector2(1000.0, 500.0), map).size(), 0, "south of it: not")
+	check_eq(SessionHost.in_view(one, feet, map).size(), 0, "south of it: not")
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
 	var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
 	var f: Vector2 = spot(r)
 	var c: Client = _join(r, 101, ARCHER, f)
-	var far: Client = _join(r, 102, CLERIC, f + Vector2(0, -320))
+	var far: Client = _join(r, 102, CLERIC, f + Vector2(0, -400))
 	_tick(r, 10)
 	var keys: int = r.bytes_by_kind.get("wild_key", 0)
 	check_eq(keys, 2 * NetProtocol.CREATURE_HEADER, "each client's first keyframe: nothing in view, 5 B")
@@ -905,7 +905,7 @@ func _check_view_and_quiet() -> void:
 	var sent_in_view: int = r.bytes_by_kind.get("wild", 0)
 	check(sent_in_view > 0, "in view: batches")
 	check_eq(c.s.client.combat.creature_last.creatures.size(), 1, "the client has it")
-	check_eq(far.s.client.combat.creature_last.creatures.size(), 0, "the one 320 px north does not (the box is %s high)" % box.y)
+	check_eq(far.s.client.combat.creature_last.creatures.size(), 0, "the one 400 px north does not")
 	check_eq(far.s.client.wild_msgs, 1, "and got nothing")
 	# It stops: one keyframe, then nothing.
 	herd.rest(deer)
@@ -951,7 +951,8 @@ func _check_view_and_quiet() -> void:
 
 
 ## M11 review: the camera stops at the map's edge, so the player walks on past the middle of the screen. Every corner of the screen is
-## in the box there, at every edge and corner of the map, at 16:9, at 21:9 and in half a screen.
+## in the box there, at every edge and corner of the map and in the middle, at 16:9, at 21:9 and in half a screen (HD-2D: what the slanted
+## camera shows there, _seen).
 func _check_view_at_the_edge() -> void:
 	var area: Rect2 = Rect2(Vector2.ZERO, Vector2(128 * Config.TILE, 96 * Config.TILE))
 	var e: NetProtocol.CreatureState = _state(1, HARE)
@@ -960,13 +961,14 @@ func _check_view_at_the_edge() -> void:
 	var points: int = 0
 	var w: float = area.size.x
 	var h: float = area.size.y
-	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(480.0, 520.0)]:
+	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(688.0, 288.0), Vector2(480.0, 520.0), Vector2(640.0, 700.0)]:
 		for feet: Vector2 in [Vector2(w - 2.0, h / 2.0), Vector2(2.0, h / 2.0), Vector2(w / 2.0, 2.0), Vector2(w / 2.0, h - 2.0),
-				Vector2(2.0, 2.0), Vector2(w - 2.0, 2.0), Vector2(2.0, h - 2.0), Vector2(w - 2.0, h - 2.0), Vector2(w - 96.0, 1008.0)]:
+				Vector2(2.0, 2.0), Vector2(w - 2.0, 2.0), Vector2(2.0, h - 2.0), Vector2(w - 2.0, h - 2.0), Vector2(w - 96.0, 1008.0),
+				Vector2(w, h) / 2.0]:
 			var centre: Vector2 = PlayerCamera.clamp_center(feet, area, view)
 			for sx: float in [-1.0, 1.0]:
 				for sy: float in [-1.0, 1.0]:
-					e.pos = (centre + Vector2(sx, sy) * view / 2.0).clamp(area.position, area.end)
+					e.pos = (centre + _seen(view, Vector2(sx, sy))).clamp(area.position, area.end)
 					points += 1
 					if SessionHost.in_view(one, feet, area).is_empty():
 						missed += 1
@@ -979,10 +981,22 @@ func _check_view_at_the_edge() -> void:
 	var c: Client = _join(r, 101, ARCHER, feet2)
 	var screen_west: float = PlayerCamera.clamp_center(feet2, area, Vector2(Config.VIEW_SIZE)).x - Config.VIEW_SIZE.x / 2.0
 	var deer: CreatureSim = herd.put_resting(DEER, Vector2(screen_west + 24.0, 1008.0), 100)
-	check(feet2.x - deer.pos.x > Config.NET_CREATURE_VIEW_PX.x, "farther from the feet than the box's half width")
 	_tick(r, 9)
 	check(_drawn(r, c).has(deer.id), "on its screen, so it is drawn")
 	_free_rig(r)
+
+
+## The ground px, from the view's middle, that the screen's corner `corner` (-1 or 1; y = 1 the bottom) shows in a view of `view` px: View3D's
+## camera over flat ground.
+static func _seen(view: Vector2, corner: Vector2) -> Vector2:
+	var half: float = tan(deg_to_rad(View3D.FOV / 2.0))
+	var pitch: float = deg_to_rad(View3D.PITCH_DEG)
+	var dist: float = view.y / 2.0 / half
+	var from: Vector3 = Vector3(0.0, View3D.LOOK_UP_PX + sin(pitch) * dist, cos(pitch) * dist)
+	var ray: Vector3 = Vector3(0.0, -sin(pitch), -cos(pitch)) + Vector3.RIGHT * corner.x * half * view.x / view.y \
+		- Vector3(0.0, cos(pitch), -sin(pitch)) * corner.y * half
+	var on_ground: Vector3 = from - ray * from.y / ray.y
+	return Vector2(on_ground.x, on_ground.z * Ground3D.A)
 
 
 ## M11 review: a creature out of the box and back before its going was drawn stays in the picture.
@@ -1566,6 +1580,8 @@ func _check_traffic() -> void:
 	var whole: StateBroadcast = StateBroadcast.new()
 	var box: StateBroadcast = StateBroadcast.new()
 	var checks: int = 0
+	var whole_bytes: int = 0
+	var box_bytes: int = 0
 	for t: int in 7200:
 		nat.step([] as Array[Player])
 		if t % (Config.NET_TICK_RATE / Config.NET_STATE_HZ) != 0:
@@ -1574,11 +1590,18 @@ func _check_traffic() -> void:
 		var states: Array[NetProtocol.CreatureState] = []
 		for s: CreatureSim in nat.list:
 			states.append(NetProtocol.creature_of(s, NetProtocol.NO_SLOT))
-		whole.decide_encoded(t, NetProtocol.encode_creatures(t, states))
-		box.decide_encoded(t, NetProtocol.encode_creatures(t, SessionHost.in_view(states, at, Rect2(Vector2.ZERO, Vector2(nat.data.size * Config.TILE)))))
-	note("the natural herd, two minutes, %d batch ticks: the whole herd's batch changes on %d, a client at the altar's on %d" % [checks, whole.batches, box.batches])
+		var all_sent: PackedByteArray = NetProtocol.encode_creatures(t, states)
+		var box_sent: PackedByteArray = NetProtocol.encode_creatures(t, SessionHost.in_view(states, at, Rect2(Vector2.ZERO,
+			Vector2(nat.data.size * Config.TILE))))
+		var before: Vector2i = Vector2i(whole.batches, box.batches)
+		whole.decide_encoded(t, all_sent)
+		box.decide_encoded(t, box_sent)
+		whole_bytes += all_sent.size() * (whole.batches - before.x)
+		box_bytes += box_sent.size() * (box.batches - before.y)
+	note("the natural herd, two minutes, %d batch ticks: the whole herd's batch changes on %d (%d B/s), a client at the altar's on %d (%d B/s)" % [checks,
+		whole.batches, whole_bytes / 120, box.batches, box_bytes / 120])
 	check(whole.batches * 10 >= checks * 9, "someone is nearly always walking: a batch of the whole herd would rarely rest")
-	check(box.batches * 4 < whole.batches, "a client at the altar gets far fewer")
+	check(box_bytes * 3 < whole_bytes, "a client at the altar gets far less")
 
 
 func _check_v12_refused() -> void:

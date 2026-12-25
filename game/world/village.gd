@@ -66,6 +66,8 @@ class Layout:
 	## R92: the plots in the file's order, and which one a cell is of.
 	var plots: Array[Plot] = []
 	var plot_at: Dictionary[Vector2i, Plot] = {}
+	## Every cell the villagers walk or stand on, in any hour (they never look what is there).
+	var ways: Dictionary[Vector2i, bool] = {}
 	## R93: which 4x4 px sub-cells of a village cell block (bit = row * WorldData.FINE + column); a solid cell without an entry blocks whole.
 	var fine: Dictionary[Vector2i, int] = {}
 	## Raw entries for VillageView and the villagers (see build.py). The front village's own: cells, sprites, decor, shade.
@@ -142,6 +144,12 @@ static func layout(kind: int) -> Layout:
 		for c: Vector2i in p.cells:
 			l.plot_at[c] = p
 	l.villagers = d["villagers"]
+	for e: Variant in l.villagers:
+		var who: Dictionary = e
+		var walks: Array = who.get("day", [])
+		for way: Variant in walks + [who.get("evening", []), who.get("home", [])]:
+			for c: Vector2i in _vecs(way):
+				l.ways[c] = true
 	l.cells = d.get("cells", [])
 	l.sprites = d.get("sprites", [])
 	l.decor = d.get("decor", [])
@@ -328,6 +336,17 @@ static func plot_at(data: WorldData, c: Vector2i) -> Plot:
 	return l.plot_at.get(c - origin_for(data.size, l.kind), null) if not l.plots.is_empty() else null
 
 
+## Whether the front of a wall or a door may not come down over map cell `c`: a plot's (the house would stand up inside it and shut the door
+## for good) or one of the villagers' ways.
+static func keeps_clear(data: WorldData, c: Vector2i) -> bool:
+	var kind: int = kind_of(data)
+	if not grows(kind):
+		return false
+	var l: Layout = layout(kind)
+	var v: Vector2i = c - origin_for(data.size, kind)
+	return l.plot_at.has(v) or l.ways.has(v)
+
+
 ## Whether plot `id` of `data`'s village stands: every cell of it blocks. &"" (what is there from the start) always does.
 static func raised(data: WorldData, id: StringName) -> bool:
 	if id.is_empty():
@@ -384,14 +403,16 @@ static func raise_edits(data: WorldData, tier: int, bodies: Array[Vector2] = [],
 	return out
 
 
-## Whether the plot of map cells `cells` may stand now: only village floor on them (no death bag, merchant or altar), no drop, no feet of `bodies` nor of a
+## Whether the plot of map cells `cells` may stand now: only village floor on them (no death bag, merchant or altar; no front of a wall or door
+## built above it before keeps_clear, either), no drop, no feet of `bodies` nor of a
 ## spot where players appear (`spots`; an altar moved beside it), the clearance from `predicted`, and nobody walled in by it and
 ## `going_up`: no such spot, no player, not the merchant (Building.seals, Merchant.reachable).
 static func _clear(data: WorldData, cells: Array[Vector2i], going_up: Dictionary[Vector2i, bool], bodies: Array[Vector2],
 		players: Array[Vector2], predicted: Array[Vector2], spots: Array[Vector2]) -> bool:
 	for c: Vector2i in cells:
 		var p: int = data.get_value(WorldData.Layer.PLACEABLE, c)
-		if (p != WorldData.PLACEABLE_VILLAGE_FLOOR and p != WorldData.PLACEABLE_VILLAGE) or not data.drops_at(c).is_empty():
+		if (p != WorldData.PLACEABLE_VILLAGE_FLOOR and p != WorldData.PLACEABLE_VILLAGE) or not data.drops_at(c).is_empty() \
+				or Walls.is_face(data, c):
 			return false
 		var px: Rect2 = Rect2(Vector2(c * Config.TILE), Vector2(Config.TILE, Config.TILE))
 		for list: Array[Vector2] in [bodies, players, spots] as Array[Array]:

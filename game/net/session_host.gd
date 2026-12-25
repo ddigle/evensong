@@ -3318,11 +3318,11 @@ func _holder_slot(id: int) -> int:
 	return slot if m != null and m.player.get_instance_id() == id else NetProtocol.NO_SLOT
 
 
-## Those of `all` that a player whose feet are at `feet` on a map of `area` can see (Config.NET_CREATURE_VIEW_PX, a box like the screen).
+## Those of `all` that a player whose feet are at `feet` on a map of `area` can see (Config.NET_CREATURE_VIEW_PX, a box round what the 3D camera shows).
 ## M11 review: at the map's edge the camera stops and the player walks on past the middle of the screen: the box stops there too.
 static func in_view(all: Array[NetProtocol.CreatureState], feet: Vector2, area: Rect2) -> Array[NetProtocol.CreatureState]:
 	var box: Vector2 = Config.NET_CREATURE_VIEW_PX
-	var centre: Vector2 = PlayerCamera.clamp_center(feet, area, box * 2.0)
+	var centre: Vector2 = PlayerCamera.clamp_center(feet - Vector2(0.0, Config.NET_CREATURE_VIEW_NORTH_PX), area, box * 2.0)
 	var out: Array[NetProtocol.CreatureState] = []
 	for e: NetProtocol.CreatureState in all:
 		if absf(e.pos.x - centre.x) <= box.x and absf(e.pos.y - centre.y) <= box.y:
