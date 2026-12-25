@@ -1,9 +1,7 @@
-// What the solids' shaders share (solid, burning): pixel textures kept crisp at any size, the wind, and the holes for whoever stands behind.
+// What the solids' shaders share (solid, burning; after zone.gdshaderinc): pixel textures kept crisp at any size, the wind, and the holes for whoever stands behind.
 global uniform vec3 hero;
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
-
-const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0};
 
 vec4 crisp(sampler2D tex, vec2 uv) {
 	vec2 size = vec2(textureSize(tex, 0));

@@ -18,7 +18,7 @@ void fragment() {
 	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	ALBEDO = c.rgb * COLOR.r * tint * under_clouds(flat_px(w));
-	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_light(flat_px(w)) * COLOR.r);
+	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar
 		EMISSION += vein_light(px, TIME) * vein_of(c.rgb) * 0.22;

@@ -331,7 +331,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 			Sfx.play(&"hit", c.pos)
 		if lost > 0:
 			_hitstop = Feel.foe_hit(self, c.pos, lost, not c.alive(), Feel.poison_tick(_snd_poisoned or c.poisoned(), lost),
-				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4)
+				Feel.BODY_UP, height_of(c.kind) + BAR_GAP + BAR_HEIGHT + 4, false, false, Element.foe_of(c))
 	elif _snd_id != c.id:
 		_hitstop = 0
 	_snd_id = c.id
