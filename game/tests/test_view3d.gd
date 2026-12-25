@@ -330,6 +330,15 @@ func _check_game() -> void:
 	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
 	await await_frames(2)
 	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")
+	var other: Vector2i = world.fixtures._turning.keys()[0]
+	trunk = view.solids.shown[world.fixtures._turning[other]]
+	world.data.set_value(WorldData.Layer.PLACEABLE, other, WorldData.PLACEABLE_BURNT)
+	world.fixtures.update_cell(other)
+	view.solids.follow(0.0)
+	check(view.solids.burning.size() == 1 and view.solids.falling.is_empty() and is_instance_valid(trunk), "one the fire dust burns stands in flames, and does not go over")
+	view.solids.follow(Solids3D.BURN_TIME)
+	await await_frames(2)
+	check(view.solids.burning.is_empty() and not is_instance_valid(trunk), "until nothing is left of it")
 	# a lamp and whoever carries one go out for good while it is on
 	var lamp: PointLight2D = TorchLight.make(80, 0.9, main.player.position)
 	world.lighting.torches.add_child(lamp)

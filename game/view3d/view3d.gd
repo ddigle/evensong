@@ -214,6 +214,8 @@ func _start() -> void:
 	else:
 		_build_wood()
 	solids.players = cards.players
+	var d: WorldData = world.data
+	solids.burnt = func(foot: Vector2) -> bool: return d.get_value(WorldData.Layer.PLACEABLE, Vector2i(((foot - Vector2(0.0, 1.0)) / Config.TILE).floor())) == WorldData.PLACEABLE_BURNT
 	cards.cave = cave
 	cards.setup(world.entities, ground, solids)
 	if not below:

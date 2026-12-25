@@ -14,6 +14,8 @@ const SHADELESS: Array[StringName] = [&"flame", &"cat", &"hen_a", &"hen_b", &"he
 const FALL_TIME: float = 0.95
 const LIE_TIME: float = 0.55
 const GONE_TIME: float = 0.6
+## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
+const BURN_TIME: float = 1.5
 const SAIL_SPEED: float = 0.5
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
@@ -31,6 +33,9 @@ var lifts: Dictionary[Node2D, Vector3] = {}
 ## Tells where the players on this map are (world px; Cards3D.players).
 var players: Callable = Callable()
 var falling: Array[Falling] = []
+var burning: Array[Burning] = []
+## Tells whether the ground at a foot (world px) is burnt.
+var burnt: Callable = Callable()
 var _rev: int = -1
 var _turn: int = 0
 var _list: Array[SolidStage.Seen] = []
@@ -47,6 +52,15 @@ class Falling:
 	var to: float  # radians: till its crown lies on the ground
 	var top: Vector3  # where its crown comes to lie
 	var down: bool = false
+
+
+class Burning:
+	var mesh: MeshInstance3D
+	var fire: ShaderMaterial
+	var embers: GPUParticles3D
+	var light: OmniLight3D
+	var top: float
+	var age: float = 0.0
 
 
 static func info(file: String = "solids") -> Dictionary:
@@ -133,6 +147,7 @@ func follow(delta: float) -> void:
 		if stage.pushed[i].push == 0.0:
 			stage.pushed.remove_at(i)
 	_fall(delta)
+	_blaze(delta)
 	for s: MeshInstance3D in _spinning:
 		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
 	var t: float = Time.get_ticks_msec() / 1000.0
@@ -151,7 +166,10 @@ func _sync() -> void:
 				lifts[h.node] = ground.at(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
 	for e: SolidStage.Seen in shown.keys():
 		if not still.has(e):
-			if String(e.spec.what).begins_with("tree_") and shown[e].visible and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
+			var tree: bool = String(e.spec.what).begins_with("tree_") and shown[e].visible
+			if tree and burnt.is_valid() and burnt.call(e.foot):
+				_burn(shown[e])
+			elif tree and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
 				_fell(shown[e], e.foot)
 			else:
 				shown[e].queue_free()
@@ -247,6 +265,53 @@ func _fall(delta: float) -> void:
 		if left <= 0.0:
 			f.mesh.queue_free()
 			falling.remove_at(i)
+
+
+func _burn(m: MeshInstance3D) -> void:
+	var b: Burning = Burning.new()
+	b.mesh = m
+	b.top = m.get_aabb().end.y
+	b.fire = ShaderMaterial.new()
+	b.fire.shader = load("res://view3d/burning.gdshader") as Shader
+	b.fire.set_shader_parameter(&"atlas", (m.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"atlas"))
+	b.fire.set_shader_parameter(&"top", b.top)
+	m.material_override = b.fire
+	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0))
+	b.embers.explosiveness = 0.0
+	var p: ParticleProcessMaterial = b.embers.process_material as ParticleProcessMaterial
+	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(1.0, 0.25, 0.7)
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 2.0
+	p.gravity = Vector3(0.4, 0.9, 0.0)
+	add_child(b.embers)
+	b.light = OmniLight3D.new()
+	b.light.light_color = Color(1.0, 0.5, 0.18)
+	b.light.omni_range = 7.0
+	b.light.light_energy = 0.0
+	add_child(b.light)
+	burning.append(b)
+	_blaze(0.0)
+
+
+func _blaze(delta: float) -> void:
+	for i: int in range(burning.size() - 1, -1, -1):
+		var b: Burning = burning[i]
+		b.age += delta
+		var k: float = b.age / BURN_TIME
+		b.fire.set_shader_parameter(&"gone", minf(k, 1.0))
+		var at: Vector3 = b.mesh.position + Vector3(0.0, maxf(b.top * (1.0 - k), 0.1), 0.0)
+		b.embers.position = at
+		b.light.position = at + Vector3(0.0, 0.5, 1.0)
+		b.light.light_energy = 3.0 * sin(PI * clampf(k, 0.0, 1.0)) * (0.85 + 0.15 * sin(b.age * 31.0))
+		if k >= 1.0:
+			b.mesh.queue_free()
+			b.light.queue_free()
+			b.embers.emitting = false
+			get_tree().create_timer(b.embers.lifetime).timeout.connect(b.embers.queue_free)
+			burning.remove_at(i)
 
 
 ## The leaves a crown throws up when it comes down, `dim` as bright as by day.
