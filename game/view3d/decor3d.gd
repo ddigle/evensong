@@ -8,7 +8,12 @@ extends Node3D
 ## On the corrupted land stand dead grass, thorns and now and then a rib (ash_at).
 
 const SWAY: float = 0.07
-const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
+## How long a frame may spend on squares that changed (usec): a spread's tick changes seven, each 3 to 5 ms in one piece.
+const BUDGET_USEC: int = 700
+## The same while a map just entered is still being filled in, out of sight.
+const FILL_USEC: int = 1800
+## What a map shows from its first frame on: the squares this near its middle (parts of the picture's size, each way): what the leaning camera sees and a little more. The whole map at once took 0.24 s.
+const FIRST: Vector2 = Vector2(0.73, 0.83)
 const FEET: int = 16  # card.gdshader's
 const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
 ## PROVISIONAL (by eye): over how long the plants of cleansed land (and the dead ones of land just taken) come up, each tile at a time of its own (seconds).
@@ -37,11 +42,27 @@ const TREE_REACH: float = 2.6
 ## What the undergrowth stands round: a tree, and where one stood, so that nothing else springs up beside it when it is felled or burnt.
 const TRUNKS: Array[int] = [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_BURNT]
 
+## A square on its way: what stood there shows until the last row is in.
+class Job:
+	extends RefCounted
+	var k: Vector2i
+	var y: int
+	var near: Dictionary[Vector2i, float]
+	var bed: Dictionary[Vector2i, Array]
+	var first: bool
+	var grown: int = 0
+	var cards: PackedFloat32Array = []  # as MultiMesh.buffer: three rows of the transform, then the custom data
+
+	func add(size: Vector3, at: Vector3, data: Color) -> void:
+		cards.append_array(PackedFloat32Array([size.x, 0.0, 0.0, at.x, 0.0, size.y, 0.0, at.y, 0.0, 0.0, size.z, at.z, data.r, data.g, data.b, data.a]))
+
+
 var view: DecorView
 var ground: Ground3D
 var _rev: int = 0
 var _trod: Dictionary[int, Vector2] = {}  # by instance id: a foe is gone when it dies
 var _due: Array[Vector2i] = []
+var _job: Job  # the square being built again, a few rows a frame
 ## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
 static var _beds: Dictionary[Vector2i, Dictionary] = {}
 var _all: Dictionary[Vector2i, MultiMeshInstance3D] = {}  # by square
@@ -83,15 +104,53 @@ func leave() -> void:
 			s.visibility_layer = 1
 
 
-func follow() -> void:
+## `at`: the middle of the picture (world px): what is near it comes first. `size`: how much it shows (world px).
+func follow(at: Vector2, size: Vector2 = Vector2(480, 270)) -> void:
 	if view.revision != _rev:
 		for k: Vector2i in view.changed:
 			if view.changed[k] > _rev and not _due.has(k):
 				_due.append(k)
 		_rev = view.revision
-	for i: int in mini(_due.size(), AT_ONCE if not _all.is_empty() else _due.size()):  # a purifying or a night's spread changes many squares at once
-		var k: Vector2i = _due.pop_back()
-		_show(k)
+	if _due.is_empty() and _job == null:
+		return
+	var here: Vector2i = Vector2i((at / Config.TILE).floor())
+	if _all.is_empty():
+		var far: Vector2i = Vector2i((size * FIRST / Config.TILE).ceil())
+		var near: Rect2i = Rect2i(here - far, far * 2)
+		for k: Vector2i in _due.duplicate():
+			if near.intersects(Rect2i(k * DecorView.SQUARE, Vector2i.ONE * DecorView.SQUARE)):
+				_due.erase(k)
+				_show(k)
+		return
+	var from: int = Time.get_ticks_usec()
+	while (_job != null or not _due.is_empty()) and Time.get_ticks_usec() - from < (FILL_USEC if _all.size() < view.changed.size() else BUDGET_USEC):
+		if _job == null:
+			_job = _begin(_nearest(here))
+		elif _row(_job):
+			_job = null
+
+
+## Everything that waits, now (tests).
+func finish() -> void:
+	while _job != null and not _row(_job):
+		pass
+	_job = null
+	while not _due.is_empty():
+		_show(_nearest(Vector2i.ZERO))
+
+
+func _nearest(here: Vector2i) -> Vector2i:
+	var best: int = 0
+	for i: int in _due.size():
+		if _off(_due[i], here) < _off(_due[best], here):
+			best = i
+	var k: Vector2i = _due[best]
+	_due.remove_at(best)
+	return k
+
+
+static func _off(k: Vector2i, here: Vector2i) -> int:
+	return (k * DecorView.SQUARE + Vector2i.ONE * (DecorView.SQUARE / 2)).distance_squared_to(here)
 
 
 ## The grass gives way to whoever walks through it (`who`: Cards3D.walkers), and rises again behind them: each has a place that comes after them.
@@ -115,41 +174,52 @@ func tread(who: Dictionary[int, Vector2], delta: float) -> void:
 	_mat.set_shader_parameter(&"feet", feet)
 
 
-## Square `k` as it is now.
+## Square `k` as it is now, at once.
 func _show(k: Vector2i) -> void:
-	var at: Array[Transform3D] = []
-	var cells: PackedColorArray = []
-	var near: Dictionary[Vector2i, float] = _growing(k)
-	var bed: Dictionary[Vector2i, Array] = _bed(k)
-	drifts[k] = 0
-	var first: bool = not _all.has(k)
-	for y: int in range(k.y * DecorView.SQUARE, (k.y + 1) * DecorView.SQUARE):
-		for x: int in range(k.x * DecorView.SQUARE, (k.x + 1) * DecorView.SQUARE):
-			var c: Vector2i = Vector2i(x, y)
-			var trunk: float = near.get(c, INF)
-			var born: float = _birth(c, first)
-			var grown: Array[Vector3i] = []
-			if trunk >= 0.0 and (trunk <= TREE_REACH or bed.has(c)) and may_grow(view.data, c):
-				grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else bed[c])
-			elif trunk >= 0.0 and may_wither(view.data, c):
-				grown = ash_at(c)
-			for e: Vector3i in grown:
-				drifts[k] += 1
-				var tall: bool = e.x >= DecorView.PATHS.size()
-				var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
-				at.append(Transform3D(Basis.from_scale(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX), ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z))))
-				cells.append(Color(e.x * CELL, born, px.x, px.y))
-			var s: Sprite2D = view.sprites.get(Vector2i(x, y), null)
-			if s == null:
-				continue
-			var stands: bool = _kinds.has(s.texture)
-			s.visibility_layer = Flat3D.NOWHERE if stands else 1
-			if stands and not Walls.is_built(view.data, Vector2i(x, y - 1)):  # under a wall's face (Walls3D.foot_of) nothing shows
-				var size: Vector2 = s.texture.get_size()
-				at.append(Transform3D(Basis.from_scale(Vector3(size.x, size.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX),
-					ground.rest(s.position + size * Vector2(0.5, 1.0))))
-				cells.append(Color(_kinds[s.texture] * CELL, born, size.x, size.y))
-	if not _all.has(k):
+	var j: Job = _begin(k)
+	while not _row(j):
+		pass
+
+
+func _begin(k: Vector2i) -> Job:
+	var j: Job = Job.new()
+	j.k = k
+	j.y = k.y * DecorView.SQUARE
+	j.near = _growing(k)
+	j.bed = _bed(k)
+	j.first = not _all.has(k)
+	return j
+
+
+## The next row of `j`; true: it was the last, and the square shows.
+func _row(j: Job) -> bool:
+	for x: int in range(j.k.x * DecorView.SQUARE, (j.k.x + 1) * DecorView.SQUARE):
+		var c: Vector2i = Vector2i(x, j.y)
+		var trunk: float = j.near.get(c, INF)
+		var born: float = _birth(c, j.first)
+		var grown: Array[Vector3i] = []
+		if trunk >= 0.0 and (trunk <= TREE_REACH or j.bed.has(c)) and may_grow(view.data, c):
+			grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else j.bed[c])
+		elif trunk >= 0.0 and may_wither(view.data, c):
+			grown = ash_at(c)
+		for e: Vector3i in grown:
+			j.grown += 1
+			var tall: bool = e.x >= DecorView.PATHS.size()
+			var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
+			j.add(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), Color(e.x * CELL, born, px.x, px.y))
+		var s: Sprite2D = view.sprites.get(c, null)
+		if s == null:
+			continue
+		var stands: bool = _kinds.has(s.texture)
+		s.visibility_layer = Flat3D.NOWHERE if stands else 1
+		if stands and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
+			var size: Vector2 = s.texture.get_size()
+			j.add(Vector3(size.x, size.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX, ground.rest(s.position + size * Vector2(0.5, 1.0)),
+				Color(_kinds[s.texture] * CELL, born, size.x, size.y))
+	j.y += 1
+	if j.y < (j.k.y + 1) * DecorView.SQUARE:
+		return false
+	if not _all.has(j.k):
 		var made: MultiMeshInstance3D = MultiMeshInstance3D.new()
 		made.multimesh = MultiMesh.new()
 		made.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -158,12 +228,13 @@ func _show(k: Vector2i) -> void:
 		made.material_override = _mat
 		made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(made)
-		_all[k] = made
-	var mm: MultiMesh = _all[k].multimesh
-	mm.instance_count = at.size()
-	for i: int in at.size():
-		mm.set_instance_transform(i, at[i])
-		mm.set_instance_custom_data(i, cells[i])
+		_all[j.k] = made
+	drifts[j.k] = j.grown
+	var mm: MultiMesh = _all[j.k].multimesh
+	mm.instance_count = j.cards.size() / 16
+	if mm.instance_count > 0:
+		mm.buffer = j.cards
+	return true
 
 
 ## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before.

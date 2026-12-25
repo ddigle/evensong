@@ -70,6 +70,12 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 				v.debris.burst(before, 0, stone, true)
 
 
+## Makes what the first of each kind would make in the middle of a fight.
+func ready_all() -> void:
+	if _bits == null:
+		_make()
+
+
 ## `n` bits of `stone` and (`dusty`) dust before the wall whose foot is at world px `at`.
 func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
 	if not _may():
