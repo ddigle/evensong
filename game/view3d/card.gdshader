@@ -9,6 +9,9 @@ instance uniform vec4 cell;    // x, y, w, h in px of the sheet
 instance uniform float rim = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there = 1.0;    // how much of it is drawn: less where someone stands behind it
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
+const int FEET = 16;    // Decor3D.FEET
+uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
+uniform int feet_n = 0;
 varying flat vec4 box;
 varying flat vec2 stands;    // the px its foot is on (of a MultiMesh too, whose NODE_POSITION_WORLD is the whole's)
 
@@ -18,6 +21,20 @@ void vertex() {
 	stands = flat_px(at);
 	box = many ? INSTANCE_CUSTOM : cell;
 	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
+	if (many) {
+		float lean = 0.0;
+		float low = 0.0;
+		for (int i = 0; i < feet_n; i++) {
+			vec2 back = feet[i].zw - feet[i].xy;
+			float t = clamp(dot(at.xz - feet[i].xy, back) / max(dot(back, back), 1e-4), 0.0, 1.0);
+			vec2 off = at.xz - feet[i].xy - back * t;
+			float n = (1.0 - smoothstep(0.2, 1.0, length(off * vec2(1.0, 0.8)))) * (1.0 - t * min(length(back), 1.0));
+			lean += n * clamp(off.x / 0.3, -1.0, 1.0);    // through upright, so that no blade jumps across
+			low = max(low, n);
+		}
+		VERTEX.x += clamp(lean, -1.0, 1.0) * VERTEX.y * 0.6;
+		VERTEX.y *= 1.0 - 0.5 * low;
+	}
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
@@ -42,7 +59,7 @@ void fragment() {
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}
-	ALBEDO = c.rgb;
+	ALBEDO = c.rgb * under_clouds(stands);
 	float glows = sway > 0.0 ? 0.0 : 1.0 - smoothstep(0.01, 0.04, abs(c.a - 0.9));    // glow_mark.gdshader's
 	EMISSION = c.rgb * (zone_light(stands) + glows * shine);
 	if (rim > 0.0 && c.a >= 0.5) {

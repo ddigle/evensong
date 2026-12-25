@@ -23,6 +23,8 @@ const EDGE_WOOD: int = 260
 ## The render layer of whoever carries a light.
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
+const ASH_VEINS: float = 0.6  # PROVISIONAL (by eye): the corrupted land's lines against the second dungeon's
+const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
 const CAVE_SHADOWS: int = 3
@@ -94,6 +96,8 @@ var _leaves: GPUParticles3D
 var _flies: GPUParticles3D
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
+var _dawn: bool = false
+var _mist: float = 0.0  # 1: the middle of the dawn, whose air is thick
 var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed first
 var _glints: Dictionary[int, bool] = {}  # CaveView's, that have the glow's mark
 var _hung: Dictionary[int, RID] = {}  # unshaded parts of shaded things, by id: the canvas item each hangs on, among the signs
@@ -448,7 +452,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 	_floor_mat.set_shader_parameter(&"flat_view", flat.under.get_texture())
 	_floor_mat.set_shader_parameter(&"signs", flat.signs.get_texture())
 	_floor_mat.set_shader_parameter(&"cave", 1.0 if below else 0.0)
-	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0)
+	_floor_mat.set_shader_parameter(&"veins", 1.0 if world.data.map_id == Config.MAP_DUNGEON2 else 0.0 if below else ASH_VEINS)
 	if below:
 		_floor_mat.set_shader_parameter(&"rock", load(Cave3D.STONE_PNG[world.data.map_id]) as Texture2D)
 	_floor_mat.set_shader_parameter(&"meadow", load(TilesetBuilder.MACRO_PATH) as Texture2D)
@@ -706,6 +710,8 @@ func _follow(delta: float) -> void:
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = ground.height(hero)
+	if decor != null:
+		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
 	_floor_mat.set_shader_parameter(&"flat_at", flat.corner)
 	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, ground.height(hero), 0)
@@ -716,8 +722,8 @@ func _follow(delta: float) -> void:
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
-	env.fog_depth_begin = dist + 14.0
-	env.fog_depth_end = dist + 75.0
+	env.fog_depth_begin = dist + lerpf(14.0, -1.0, _mist)
+	env.fog_depth_end = dist + lerpf(75.0, 34.0, _mist)
 	var at: Vector3 = ground.at(hero, 10.0)
 	RenderingServer.global_shader_parameter_set(&"hero", at)
 	near_lamp.position = at + Vector3(0, 0.6, 0.6)
@@ -736,9 +742,11 @@ func _light(_delta: float) -> void:
 	var hour: float = 0.0
 	if l.evening_on:
 		hour = 1.0 if cave != null else (l.daylight_shown if l.daylight_shown >= 0.0 else 0.5)
-	if hour != _hour:
+	var dawn: bool = main.day_clock.phase() == DayClock.Phase.DAWN
+	if hour != _hour or dawn != _dawn:
 		_hour = hour
-		_set_hour(hour)
+		_dawn = dawn
+		_set_hour(hour, dawn)
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()
@@ -850,10 +858,14 @@ func _lamp(from: PointLight2D, at: Vector3) -> void:
 
 
 ## 0 day, 0.5 the dusk, 1 night (DayClock.darkness).
-func _set_hour(v: float) -> void:
+## R107 (화면 갈래): the dawn is not the dusk run back: a pale rose sun from the other side, blue shade, mist over the far fields; the dusk's sun is
+## gold and its shade violet, so that the grass keeps its green.
+func _set_hour(v: float, dawn: bool = false) -> void:
 	RenderingServer.global_shader_parameter_set(&"shine", lerpf(0.35, 1.9, v))
+	_mist = 0.0  # below ground too, whatever the hour was above
 	near_lamp.visible = v > 0.3
 	near_lamp.light_energy = maxf(v - 0.3, 0.0) * 1.1
+	RenderingServer.global_shader_parameter_set(&"clouds", 0.0 if cave != null else lerpf(CLOUDS, 0.0, minf(v * 1.6, 1.0)))
 	if cave != null:
 		env.ambient_light_color = Color.WHITE.lerp(CAVE_DARK[world.data.map_id], v)
 		env.ambient_light_energy = 1.0
@@ -862,13 +874,19 @@ func _set_hour(v: float) -> void:
 		return
 	var k: float = minf(v * 2.0, 1.0)
 	var m: float = maxf(v * 2.0 - 1.0, 0.0)
-	sun.light_color = Color(1.0, 0.93, 0.8).lerp(Color(1.0, 0.7, 0.46), k).lerp(Color(0.5, 0.6, 1.0), m)
-	sun.light_energy = lerpf(lerpf(1.62, 1.15, k), 0.26, m)
-	var from: Vector3 = Vector3(-0.62, 0.8, 0.42).lerp(Vector3(-0.95, 0.42, 0.3), k).lerp(Vector3(0.5, 0.85, 0.45), m).normalized()
+	var low: Color = Color(1.0, 0.82, 0.76) if dawn else Color(1.0, 0.76, 0.48)
+	sun.light_color = Color(1.0, 0.93, 0.8).lerp(low, k).lerp(Color(0.5, 0.6, 1.0), m)
+	sun.light_energy = lerpf(lerpf(1.62, 1.05 if dawn else 1.22, k), 0.26, m)
+	var side: Vector3 = Vector3(0.95, 0.46, 0.34) if dawn else Vector3(-0.95, 0.42, 0.3)
+	var from: Vector3 = Vector3(-0.62, 0.8, 0.42).lerp(side, k).lerp(Vector3(0.5, 0.85, 0.45), m).normalized()
 	sun.look_at_from_position(from * 40.0, Vector3.ZERO)
-	env.ambient_light_color = Color(0.66, 0.66, 0.82).lerp(Color(0.62, 0.52, 0.72), k).lerp(Color(0.24, 0.27, 0.5), m)
-	env.ambient_light_energy = lerpf(lerpf(0.86, 0.75, k), 0.85, m)
-	var far: Color = Color(0.93, 0.8, 0.6).lerp(Color(0.85, 0.48, 0.36), k).lerp(Color(0.05, 0.05, 0.12), m)
+	var shade: Color = Color(0.58, 0.68, 0.94) if dawn else Color(0.55, 0.52, 0.84)
+	env.ambient_light_color = Color(0.66, 0.66, 0.82).lerp(shade, k).lerp(Color(0.24, 0.27, 0.5), m)
+	env.ambient_light_energy = lerpf(lerpf(0.86, 0.78, k), 0.85, m)
+	var sky: Color = Color(0.80, 0.76, 0.84) if dawn else Color(0.85, 0.48, 0.36)
+	var far: Color = Color(0.93, 0.8, 0.6).lerp(sky, k).lerp(Color(0.05, 0.05, 0.12), m)
+	if dawn:
+		_mist = minf(k, 1.0 - m)
 	env.background_color = far
 	env.fog_light_color = far
 	_flies.visible = v > 0.55
@@ -888,6 +906,17 @@ func ground_under(screen: Vector2) -> Vector2:
 	if cave != null:
 		return cave.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
 	return ground.hit(cam.project_ray_origin(screen) - shake, cam.project_ray_normal(screen))
+
+
+## Where a figure whose feet are at world px `p` stands in the picture (about its waist). Behind the camera, or without a picture yet: on the side
+## it lies on, far out.
+func on_screen(p: Vector2) -> Vector2:
+	var middle: Vector2 = get_viewport().get_visible_rect().size / 2.0
+	if cam != null and cam.is_inside_tree() and ground != null:
+		var at: Vector3 = ground.at(p, 8.0)
+		if (cam.global_transform.affine_inverse() * at).z < -1.0:
+			return cam.unproject_position(at)
+	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
 ## What of the world the picture shows (px), about: as wide as at its middle.

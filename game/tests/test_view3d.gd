@@ -173,6 +173,10 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
 			wrong.append(str(tile))
 	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	# the grass gives way to who walks through it and rises behind them; who is gone leaves nothing
+	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
+	view.decor.tread({1: Vector2(110, 100)}, 0.1)
+	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
 	# a tree by a square's edge: what grew at its foot in the next square goes with it
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
@@ -231,6 +235,13 @@ func _check_game() -> void:
 	world.builds.update_cell(c)
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
+		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
+	check(Walls3D.top_mask(world.data, c + Vector2i(0, 1), c.y + 1) & 2 != 0 and Walls3D.top_mask(world.data, c + Vector2i(0, 2), c.y + 2) & 2 == 0,
+		"no edge between two tops that meet")
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
+		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_NONE
 	await _check_props(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
@@ -416,6 +427,9 @@ func _check_walk(main: Main, view: View3D) -> void:
 
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:
+	var from_above: bool = view.cave == null
+	view._set_hour(0.5, true)
+	var mist: float = view._mist
 	check(main.travel(map), "down to dungeon %d" % map)
 	var layers_was: Dictionary[int, int] = {}
 	_items_of(main.current_world(), layers_was)
@@ -424,6 +438,15 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 		return
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
+	# walls against the rock south of them: their tops run on over it side by side
+	var w: Vector2i = Vector2i(main.player.position / Config.TILE)
+	var kept: PackedByteArray = d.layers[WorldData.Layer.WALL].duplicate()
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)] as Array[Vector2i]:
+		d.layers[WorldData.Layer.WALL][(w.y + o.y) * d.size.x + w.x + o.x] = Walls.KIND_ROCK if o.y == 1 else Walls.KIND_STONE
+	check(Walls3D.meets_rock(d, w) and Walls3D.top_mask(d, w, w.y + 1) & 2 != 0 and Walls3D.top_mask(d, w + Vector2i(1, 0), w.y + 1) & 8 != 0,
+		"no edge between two walls against the rock")
+	d.layers[WorldData.Layer.WALL] = kept
+	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")

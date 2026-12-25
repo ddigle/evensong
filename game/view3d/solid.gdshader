@@ -32,7 +32,7 @@ const float bayer[16] = {0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1
 void fragment() {
 	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	ALBEDO = c.rgb * COLOR.r * tint;
+	ALBEDO = c.rgb * COLOR.r * tint * under_clouds(flat_px(w));
 	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_light(flat_px(w)) * COLOR.r);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar

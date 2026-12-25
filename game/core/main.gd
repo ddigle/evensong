@@ -365,7 +365,9 @@ func _ready() -> void:
 	add_child(SfxScene.new(self))  # 2-3: the prayer, the altar, nightfall, travel and refusals heard (view only)
 	add_child(Feel.new())  # 2-1a: sparks, damage numbers, the shake and the hit pause (view only)
 	if DisplayServer.get_name() != "headless":
-		add_child(View3D.new(self))  # R96, R101: the game's picture
+		var picture: View3D = View3D.new(self)  # R96, R101: the game's picture
+		add_child(picture)
+		hud.friend_marks.eye = picture.on_screen
 	marker = TargetMarker.new()
 	marker.name = &"TargetMarker"
 	world.add_child(marker)
@@ -2772,11 +2774,14 @@ func _check_rare_zone() -> void:
 ## the --test-ally players; in a session the members this machine has on its map, their vitals from the host's states).
 func _note_friends_down() -> void:
 	var now: Dictionary[int, int] = {}
+	hud.friend_marks.friends.clear()
 	for o: Player in players_on(player.data.map_id):
 		if o == player:
 			continue
 		var id: int = o.get_instance_id()
 		now[id] = o.vitals.life
+		if o.vitals.life == Vitals.Life.DOWN and player.vitals.alive():  # down yourself: nobody to go to
+			hud.friend_marks.friends.append(o)
 		if o.vitals.life == Vitals.Life.DOWN and _lives_seen.get(id, Vitals.Life.ALIVE) != Vitals.Life.DOWN:
 			hud.note(NamesKo.friend_down(o.class_id(), player.vitals.alive()))  # down yourself: only who fell
 	_lives_seen = now
