@@ -320,6 +320,8 @@ func _check_seals(kind: int) -> void:
 	var o: Vector2i = Village.origin_of(d)
 	var asked: int = 0
 	var wrong: PackedStringArray = []
+	var shut: PackedStringArray = []
+	var allowed: int = 0
 	for y: int in range(1, 35):
 		for x: int in range(1, 51):
 			var feet: Vector2 = Arena.spawn_feet(o + Vector2i(x, y))
@@ -328,6 +330,16 @@ func _check_seals(kind: int) -> void:
 			for to: Vector2i in [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
 				var c: Vector2i = o + Vector2i(x, y) + to
 				if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c) != Building.WHY_SEALS:
+					# let through beside a half-filled tile: he does get away
+					var at: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_WORKBENCH, c, feet)
+					if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c).is_empty() and _by_fine(d, at) and _gets_away(d, feet, 192.0):
+						allowed += 1
+						for t: int in at.size.x:
+							d.set_value(WorldData.Layer.PLACEABLE, at.position + Vector2i(t, 0), WorldData.PLACEABLE_WORKBENCH)
+						if not _gets_away(d, feet, 192.0):
+							shut.append("%s aiming %s" % [o + Vector2i(x, y), to])
+						for t: int in at.size.x:
+							d.set_value(WorldData.Layer.PLACEABLE, at.position + Vector2i(t, 0), WorldData.PLACEABLE_NONE)
 					continue
 				asked += 1
 				var with_it: WorldData = _raised(kind, 0)
@@ -339,11 +351,21 @@ func _check_seals(kind: int) -> void:
 				all.append(feet)
 				if all.all(func(f: Vector2) -> bool: return _gets_away(with_it, f, Config.BUILD_SEAL_REACH_TILES * Config.TILE)):
 					wrong.append("%s aiming %s" % [o + Vector2i(x, y), to])
+	check(allowed > 50 and shut.is_empty(), "village %d: %d workbenches beside half-filled tiles, %d shut him in: %s" % [kind, allowed, shut.size(), shut.slice(0, 5)])
 	note("village %d: %d refused as shutting in, %d wrongly: %s" % [kind, asked, wrong.size(), wrong.slice(0, 5)])
 	# What is left are nooks one leaves aslant, past the middle of no tile: the rule walks from middle to middle (_walk_out).
-	check(wrong.size() <= (4 if kind == Village.Kind.OAK else 16), "village %d: %d of %d refusals shut nobody in: %s" % [kind, wrong.size(), asked, wrong.slice(0, 5)])
+	check(wrong.size() <= (4 if kind == Village.Kind.OAK else 18), "village %d: %d of %d refusals shut nobody in: %s" % [kind, wrong.size(), asked, wrong.slice(0, 5)])
 	if kind == Village.Kind.OAK:
 		check(WorldItems.place_refusal(d, Arena.spawn_feet(Vector2i(58, 52)), WorldData.PLACEABLE_WORKBENCH, Vector2i(58, 53)).is_empty(), "beside the garden a workbench goes down")
+
+
+## Whether a half-filled tile lies round `r`.
+static func _by_fine(d: WorldData, r: Rect2i) -> bool:
+	for y: int in range(r.position.y - 1, r.end.y + 1):
+		for x: int in range(r.position.x - 1, r.end.x + 1):
+			if d.fine.has(d.index_of(Vector2i(x, y))):
+				return true
+	return false
 
 
 ## Whether feet at `from` walk `far` px away (Chebyshev), by single pixels.

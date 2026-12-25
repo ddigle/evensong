@@ -679,8 +679,8 @@ func _step_awake(players: Array[Player]) -> void:
 		b.stun_immune -= 1
 	if b.alert_ticks > 0:
 		b.alert_ticks -= 1
-	if b.alert_hold > 0:
-		b.alert_hold -= 1
+	if b.keep_ticks > 0:
+		b.keep_ticks -= 1
 	if b.exposed_ticks > 0:
 		b.exposed_ticks -= 1
 	if b.slow_ticks > 0:
@@ -1100,10 +1100,23 @@ func _new_id() -> int:
 func can_target(p: Player) -> bool:
 	if sim == null or not p.vitals.alive() or p.sim_position.distance_to(sim.pos) > sim.own("sight_px"):
 		return false
-	var seen: bool = room.holds(p.sim_position) or sim.alert_on and sim.alert_ticks > 0 and p.get_instance_id() == sim.alert_by or Combat.line_clear(data, Combat.body_point(sim.pos), Combat.body_point(p.sim_position))
+	var seen: bool = _in_view(p) or sim.keep_ticks > 0 and p.get_instance_id() == sim.keep_id \
+		or sim.alert_on and sim.alert_ticks > 0 and p.get_instance_id() == sim.alert_by
 	if not seen and not Config.BOSS_SEES_THROUGH_WALLS:
 		return false
 	return Config.HERETIC_ENTERS_LIGHT or not Combat.in_safe_light(data, arena().safe, p.sim_position)
+
+
+func _in_view(p: Player) -> bool:
+	return room.holds(p.sim_position) or Combat.line_clear(data, Combat.body_point(sim.pos), Combat.body_point(p.sim_position))
+
+
+## pick_target's choice `p`, known for Config.BOSS_KEEP_TICKS from when it last saw him (or was struck by him unseen and turned on him).
+func _gone_for(p: Player) -> Player:
+	if sim.alert_on or _in_view(p):
+		sim.keep_id = p.get_instance_id()
+		sim.keep_ticks = Config.BOSS_KEEP_TICKS
+	return p
 
 
 ## Its target (○ gameplay-design §2.3, the M9 rules): the taunting paladin while a taunt forces it, else (the arena's threat on) the valid
@@ -1111,19 +1124,11 @@ func can_target(p: Player) -> bool:
 func pick_target(players: Array[Player]) -> Player:
 	var b: BossSim = sim
 	b.alert_on = false
-	var sees: bool = players.any(can_target)
-	b.alert_on = not sees or b.alert_hold > 0
-	if not sees and b.alert_hold == 0 and b.alert_ticks > 0:
-		b.alert_hold = Config.BOSS_ALERT_HOLD_TICKS
+	b.alert_on = not players.any(can_target)
 	if b.taunted():
 		for p: Player in players:
 			if p.get_instance_id() == b.taunt_by and can_target(p):
-				return p
-	if b.alert_hold > 0:
-		for p: Player in players:
-			if p.get_instance_id() == b.alert_by and can_target(p):
-				return p
-		b.alert_hold = 0
+				return _gone_for(p)
 	if arena().threat_on:
 		var best: Player = null
 		var best_t: int = 0
@@ -1138,7 +1143,7 @@ func pick_target(players: Array[Player]) -> Player:
 				best_t = t
 				best_d = d
 		if best != null:
-			return best
+			return _gone_for(best)
 	var near: Player = null
 	var near_d: float = INF
 	for p: Player in players:
@@ -1148,7 +1153,7 @@ func pick_target(players: Array[Player]) -> Player:
 		if d2 < near_d:
 			near = p
 			near_d = d2
-	return near
+	return _gone_for(near) if near != null else null
 
 
 func add_threat(by: int, amount: int) -> void:
@@ -1195,7 +1200,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
-	if by != 0 and (sim.alert_hold == 0 or sim.alert_by == by):
+	if by != 0:
 		sim.alert_by = by
 		sim.alert_ticks = Config.BOSS_ALERT_TICKS
 	sim.empty_ticks = 0  # R83 (dungeon1-4): nor does it count while it is being hit (the leash still sends it home)
@@ -1636,7 +1641,8 @@ func reset(why: String) -> void:
 	b.alert_by = 0
 	b.alert_ticks = 0
 	b.alert_on = false
-	b.alert_hold = 0
+	b.keep_id = 0
+	b.keep_ticks = 0
 	b.threat.clear()
 	b.taunt_by = 0
 	b.taunt_ticks = 0

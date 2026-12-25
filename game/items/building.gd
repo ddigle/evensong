@@ -618,6 +618,8 @@ static func _detour_ring(data: WorldData, cells: Array[Vector2i], open_tiles: Ar
 		ring.append(Vector2i(a.x, y2))
 	var open: Array[bool] = []
 	for t: Vector2i in ring:
+		if data.in_bounds(t) and data.fine.has(data.index_of(t)):
+			return false  # half open: a way may lead through it that this ring does not see (the walk decides)
 		open.append(_passable(data, t, none))
 	var runs: int = 0
 	for i: int in ring.size():

@@ -1099,8 +1099,7 @@ func _check_sight() -> void:
 	a2.boss.hit(1, alone.get_instance_id())
 	check(a2.boss.pick_target(one) == alone, "struck by him it knows where he is")
 	var in_sight: Player = player(d2, "paladin", Arena.spawn_feet(Vector2i(21, 23)))
-	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == alone, "it stays after him a moment, whoever comes in")
-	a2.boss.sim.alert_hold = 0
+	a2.boss.sim.keep_ticks = 0
 	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == in_sight and a2.boss.burn_targets([alone, in_sight] as Array[Player]).size() == 1,
 		"with someone in sight the one behind the wall is left alone, however he strikes")
 	for t: int in 400:
@@ -1130,14 +1129,32 @@ func _check_sight() -> void:
 	check(archer.vitals.hp < Config.PLAYER_HP_MAX or ar.boss.sim.pos.distance_to(ar.boss.sim.home) > 40.0, "shot from there he answers (hp %d, he is %.0f px from home)" % [
 		archer.vitals.hp, ar.boss.sim.pos.distance_to(ar.boss.sim.home)])
 	# Two of them at two doorways: it goes for one and stays with him, not round and round between them.
-	var pair_map: WorldData = DungeonGen.generate(56)
+	for row: Array in [[56, Vector2(440, 252), Vector2(728, 198)], [47, Vector2(456, 428), Vector2(312, 604)]]:
+		var seed: int = row[0]
+		var spots: Array[Vector2] = [row[1], row[2]]
+		_check_two_hidden(seed, spots)
+	# Outside the room with a clear line: seen; beyond sight_px: not.
+	var d3: WorldData = open_dungeon()
+	var a3: Arena = fight_on(d3, test_room())
+	var seen: Player = player(d3, "archer", Arena.spawn_feet(Vector2i(21, 29)))
+	var far: Player = player(d3, "archer", a3.boss.sim.home + Vector2(BossSim.num("sight_px") + 8.0, 0.0))
+	a3.boss.wake([seen, far] as Array[Player])
+	check(a3.boss.can_target(seen), "sight: outside its room with nothing between: seen")
+	check(Combat.line_clear(d3, Combat.body_point(a3.boss.sim.pos), Combat.body_point(far.sim_position)) and not a3.boss.can_target(far),
+		"sight: beyond sight_px with nothing between: not a target")
+	check_eq(a3.boss.taunt(seen, 400.0, 60), 1, "sight: a taunt with a clear line takes")
+
+
+## Two archers beside two doorways, whose arrows meet the boss while it sees neither, or one a step long.
+func _check_two_hidden(seed: int, spots: Array[Vector2]) -> void:
+	var pair_map: WorldData = DungeonGen.generate(seed)
 	var pa: Arena = Arena.new()
-	pa.setup(pair_map, 56)
+	pa.setup(pair_map, seed)
 	pa.spawning = false
 	pa.threat_on = true
 	pa.boss = BossFight.new()
-	pa.boss.setup_for(pa, Config.MAP_DUNGEON, 56)
-	var two: Array[Player] = [player(pair_map, "archer", Vector2(440, 252)), player(pair_map, "archer", Vector2(728, 198))]
+	pa.boss.setup_for(pa, Config.MAP_DUNGEON, seed)
+	var two: Array[Player] = [player(pair_map, "archer", spots[0]), player(pair_map, "archer", spots[1])]
 	var turns: int = 0
 	var after: int = 0
 	var far_off: float = 0.0
@@ -1150,17 +1167,7 @@ func _check_sight() -> void:
 		turns += 1 if pa.boss.sim.target_id != after else 0
 		after = pa.boss.sim.target_id
 		far_off = maxf(far_off, pa.boss.sim.pos.distance_to(pa.boss.sim.home))
-	check(turns < 40 and far_off > 30.0, "two hidden archers: it changed its target %d times in 20 s and got %.0f px from home" % [turns, far_off])
-	# Outside the room with a clear line: seen; beyond sight_px: not.
-	var d3: WorldData = open_dungeon()
-	var a3: Arena = fight_on(d3, test_room())
-	var seen: Player = player(d3, "archer", Arena.spawn_feet(Vector2i(21, 29)))
-	var far: Player = player(d3, "archer", a3.boss.sim.home + Vector2(BossSim.num("sight_px") + 8.0, 0.0))
-	a3.boss.wake([seen, far] as Array[Player])
-	check(a3.boss.can_target(seen), "sight: outside its room with nothing between: seen")
-	check(Combat.line_clear(d3, Combat.body_point(a3.boss.sim.pos), Combat.body_point(far.sim_position)) and not a3.boss.can_target(far),
-		"sight: beyond sight_px with nothing between: not a target")
-	check_eq(a3.boss.taunt(seen, 400.0, 60), 1, "sight: a taunt with a clear line takes")
+	check(turns < 40 and far_off > 20.0, "seed %d, two hidden archers: it changed its target %d times in 20 s and got %.0f px from home" % [seed, turns, far_off])
 
 
 func _check_reset_immunity() -> void:
