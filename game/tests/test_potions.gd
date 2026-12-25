@@ -75,6 +75,13 @@ func _check_drink_rules() -> void:
 	v.hp = 40
 	check_eq(Potions.drink_refusal(&"potion_healing", ItemDB.Grade.COMMON, v), "", "healing when hurt")
 	check_eq(Potions.drink_refusal(&"potion_buff", ItemDB.Grade.COMMON, Vitals.new()), "", "the buff at full HP")
+	var fast: Vitals = Vitals.new()
+	fast.buff_pct = Potions.buff_pct(ItemDB.Grade.FINE)
+	fast.buff_ticks = Potions.buff_ticks(ItemDB.Grade.FINE) - 60
+	check_eq(Potions.drink_refusal(&"potion_buff", ItemDB.Grade.COMMON, fast), Potions.WHY_STRONGER, "a weaker one under a stronger that lasts longer: kept")
+	check_eq(Potions.drink_refusal(&"potion_buff", ItemDB.Grade.FINE, fast), "", "the same again: its time starts anew")
+	fast.buff_ticks = Potions.buff_ticks(ItemDB.Grade.COMMON) - 1
+	check_eq(Potions.drink_refusal(&"potion_buff", ItemDB.Grade.COMMON, fast), "", "one that would last longer than what is left: drunk")
 	check_eq(Potions.drink_refusal(&"potion_poison", ItemDB.Grade.COMMON, Vitals.new()),
 		"" if Config.DRINK_POISON_HARMS else Potions.WHY_NOT_DRINKABLE, "poison (Config.DRINK_POISON_HARMS)")
 	v.life = Vitals.Life.DOWN

@@ -994,9 +994,9 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
-## the altar or revives): nothing is said then.
+## the altar or revives; a purification that runs goes on): nothing is said then.
 func _f_elsewhere(p: Player, c: Vector2i) -> bool:
-	return p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
+	return p.carrying_altar or p.channel_tick > 0 or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
 
 
 ## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and

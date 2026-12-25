@@ -2794,7 +2794,7 @@ func _armor(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		why = WHY_DOWN
 	elif not off and p.carrying_altar:
 		why = AltarMove.WHY_CARRYING
-	elif not off and busy(p):
+	elif not off and p.to_sim().busy_next():  # dashing or staggered it may, as offline: the click was lost without a word
 		why = WHY_BUSY
 	else:
 		why = Gear.unequip(p.inventory) if off else Gear.equip(p.inventory, frame.slot)
