@@ -60,6 +60,17 @@ static func stick(right: bool, v: Vector2) -> void:
 	axis(JOY_AXIS_RIGHT_Y if right else JOY_AXIS_LEFT_Y, v.y)
 
 
+## Key `k` pressed and let go.
+static func key_tap(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventKey = InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
 ## A hand on the mouse: the controller is put down.
 static func mouse() -> void:
 	var e: InputEventMouseMotion = InputEventMouseMotion.new()
@@ -321,6 +332,12 @@ func _check_main() -> void:
 		tap(A)
 		await await_frames(2)
 		check_eq(p.inventory.count_of(Forest.AXE), 1, "A makes the selected one")
+		var made: String = NamesKo.hint("craft")
+		check(main.hud.card_now().says(made), "the recipe's card says A makes it")
+		main.hud.pad_at = Vector2(Hud.slot_origin(p.inventory.size() - 1, p.inventory.hotbar_size, main.hud.view_size())) + Vector2.ONE * 4.0
+		main.hud.hover_at(main.hud.pad_at)
+		check(main.hud.hovered_slot() == p.inventory.size() - 1 and main.hud.card_now() != null and not main.hud.card_now().says(made),
+			"not with the frame on an empty bag slot: A is that slot's there")
 		tap(B)
 		await await_frames(2)
 		check(not main.crafting_open(), "B closes it")
@@ -460,6 +477,37 @@ func _check_title() -> void:
 	tap(B)
 	await await_frames(3)
 	check(menu.screen == TitleMenu.Screen.MAIN, "B: back")
+	# A new character and a new world without a keyboard: a free name is there already.
+	menu.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	await await_frames(3)
+	check_eq(menu._char_name.text, "캐릭터1", "a name to go on with")
+	check(menu.create_character() and menu.picked_character == "캐릭터1", "and it is taken")
+	menu.show_screen(TitleMenu.Screen.NEW_WORLD)
+	await await_frames(3)
+	check_eq(menu._world_name.text, "월드1", "the world's too")
+	# Gone from the field and back by the cross: it takes the next key at once.
+	tap(JOY_BUTTON_DPAD_DOWN)
+	await await_frames(3)
+	tap(JOY_BUTTON_DPAD_UP)
+	await await_frames(3)
+	check(menu.get_viewport().gui_get_focus_owner() == menu._world_name and menu._world_name.is_editing(), "back on the name: it is being written")
+	mouse()
+	menu.show_screen(TitleMenu.Screen.NEW_CHARACTER)
+	await await_frames(3)
+	check(menu._char_name.text.is_empty() and menu._char_name.is_editing(), "with the mouse and keyboard: empty, to be typed")
+	# The arrows go through the fields though they are written in at once, and one Esc goes back.
+	menu.show_screen(TitleMenu.Screen.NEW_WORLD)
+	await await_frames(3)
+	var walked: PackedStringArray = []
+	for key: Key in [KEY_DOWN, KEY_DOWN, KEY_UP, KEY_UP]:
+		key_tap(key)
+		await await_frames(3)
+		var now: Control = menu.get_viewport().gui_get_focus_owner()
+		walked.append("seed" if now == menu._world_seed else "name" if now == menu._world_name else now.get_class())
+	check_eq(walked, PackedStringArray(["seed", "Button", "seed", "name"]), "down to the buttons and up again")
+	key_tap(KEY_ESCAPE)
+	await await_frames(3)
+	check(menu.screen == TitleMenu.Screen.WORLDS, "one Esc: back")
 	menu.get_parent().remove_child(menu)
 	menu.free()
 
@@ -513,8 +561,22 @@ func _check_settings_panel() -> void:
 	s.bind(&"use_item", right_click)
 	s.apply()
 	check_eq(Pad.words(Pad.words("클릭으로 쓰는 물건이 아닙니다")), "우클릭으로 쓰는 물건이 아닙니다", "changed once, however often it is read")
+	# The others the texts name, on a mouse button: no "키" after it.
+	s.bind(&"interact", right_click)
+	s.apply()
+	var out_of: String = NamesKo.refusal(Skills.WHY_PRAYING)
+	check_eq(Pad.words(Pad.words(out_of)), "기도 중입니다 · 우클릭으로 나갑니다", "interact on the right button")
+	check_eq(Pad.words(NamesKo.refusal(AltarMove.WHY_HOLD)), "우클릭을 더 길게 누르세요", "held")
 	GameSettings.new().apply()
 	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅을 클릭해 놓기", "back on the left button")
+	# The cross's names end in a consonant: "십자왼을", "십자왼으로".
+	var cross: GameSettings = GameSettings.new()
+	cross.bind_pad(&"use_item", "b:13")
+	cross.apply()
+	tap(JOY_BUTTON_LEFT_STICK)
+	check_eq(Pad.words("갑옷을 손에 들고 클릭하면 입습니다."), "갑옷을 손에 들고 십자왼을 누르면 입습니다.", "use on the cross's left")
+	check_eq(Pad.words("빈 땅을 클릭해 놓기"), "빈 땅에 십자왼으로 놓기", "and by it")
+	mouse()
 	s.apply()
 	axis(JOY_AXIS_LEFT_X, 0.72)
 	check_eq(Pad.move_dir(), Vector2i(1, 1), "back on the stick: still diagonal")

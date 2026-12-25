@@ -887,7 +887,7 @@ func _check_view_and_quiet() -> void:
 	_tick(r, 10)
 	var keys: int = r.bytes_by_kind.get("wild_key", 0)
 	check_eq(keys, 2 * NetProtocol.CREATURE_HEADER, "each client's first keyframe: nothing in view, 5 B")
-	var deer: CreatureSim = herd.spawn(DEER, f + Vector2(600, 0))
+	var deer: CreatureSim = herd.spawn(DEER, f + Vector2(Config.NET_CREATURE_VIEW_PX.x + 60.0, 0))
 	var walking: int = 0
 	for t: int in 300:
 		deer.state = CreatureSim.State.WANDER
@@ -922,7 +922,7 @@ func _check_view_and_quiet() -> void:
 	check_eq(r.host.creature_batches_sent, batches_then, "the same on the host's count")
 	check_eq(c.s.client.combat.creature_keyframes >= 2, true, "a keyframe after the last batch")
 	# It leaves the box: a batch without it.
-	deer.pos = f + Vector2(600, 0)
+	deer.pos = f + Vector2(Config.NET_CREATURE_VIEW_PX.x + 60.0, 0)
 	_tick(r, 9)
 	check_eq(c.s.client.combat.creature_last.creatures.size(), 0, "out of view: gone from the batches")
 	check(not _drawn(r, c).has(deer.id), "and from the picture")
@@ -961,7 +961,7 @@ func _check_view_at_the_edge() -> void:
 	var points: int = 0
 	var w: float = area.size.x
 	var h: float = area.size.y
-	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(688.0, 288.0), Vector2(480.0, 520.0), Vector2(640.0, 700.0)]:
+	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(688.0, 288.0), Vector2(768.0, 320.0), Vector2(853.0, 336.0), Vector2(480.0, 520.0), Vector2(640.0, 700.0)]:
 		for feet: Vector2 in [Vector2(w - 2.0, h / 2.0), Vector2(2.0, h / 2.0), Vector2(w / 2.0, 2.0), Vector2(w / 2.0, h - 2.0),
 				Vector2(2.0, 2.0), Vector2(w - 2.0, 2.0), Vector2(2.0, h - 2.0), Vector2(w - 2.0, h - 2.0), Vector2(w - 96.0, 1008.0),
 				Vector2(w, h) / 2.0]:
@@ -973,14 +973,16 @@ func _check_view_at_the_edge() -> void:
 					if SessionHost.in_view(one, feet, area).is_empty():
 						missed += 1
 	check_eq(missed, 0, "every corner of every screen is in the box (%d points)" % points)
-	# And a real client: inside the rare zone of the default seed, near the east edge, a deer at the screen's west side.
+	# And a real client: inside the rare zone of the default seed, near the east edge, a deer in the top west corner of a wide
+	# window: farther from the feet than the box is wide, for the camera has stopped at the edge.
 	var r: Rig = _rig(PALADIN)
 	await await_frames(1)
 	var herd: Creatures = r.host.herd_on(Config.MAP_SURFACE)
 	var feet2: Vector2 = Vector2(w - 96.0, 1008.0)
 	var c: Client = _join(r, 101, ARCHER, feet2)
-	var screen_west: float = PlayerCamera.clamp_center(feet2, area, Vector2(Config.VIEW_SIZE)).x - Config.VIEW_SIZE.x / 2.0
-	var deer: CreatureSim = herd.put_resting(DEER, Vector2(screen_west + 24.0, 1008.0), 100)
+	var wide: Vector2 = Vector2(853.0, 336.0)
+	var deer: CreatureSim = herd.put_resting(DEER, PlayerCamera.clamp_center(feet2, area, wide) + _seen(wide, Vector2(-1.0, -1.0)) + Vector2(24.0, 24.0), 100)
+	check(feet2.x - deer.pos.x > Config.NET_CREATURE_VIEW_PX.x, "farther from the feet than the box's half width")
 	_tick(r, 9)
 	check(_drawn(r, c).has(deer.id), "on its screen, so it is drawn")
 	_free_rig(r)
@@ -1011,7 +1013,7 @@ func _check_back_in_view() -> void:
 	_tick(r, 9)
 	var tracks: Dictionary[int, NetCombat.CreatureTrack] = c.s.client.combat.creatures
 	check(_drawn(r, c).has(deer.id), "in view: drawn")
-	deer.pos = f + Vector2(600, 0)
+	deer.pos = f + Vector2(Config.NET_CREATURE_VIEW_PX.x + 60.0, 0)
 	_tick(r, 3)
 	var track: NetCombat.CreatureTrack = tracks.get(deer.id, null)
 	if not check(track != null and track.gone_at >= 0, "a batch without it: its going is noted"):
@@ -1106,7 +1108,7 @@ func _check_late_join() -> void:
 	var first: Client = _join(r, 101, ARCHER, f)
 	r.host.collection().put_test(4, 7)
 	var fox: CreatureSim = herd.put_resting(FOX, f + Vector2(24, 0), 30)
-	var far_off: CreatureSim = herd.put_resting(DEER, f + Vector2(600, 0), 100)
+	var far_off: CreatureSim = herd.put_resting(DEER, f + Vector2(Config.NET_CREATURE_VIEW_PX.x + 60.0, 0), 100)
 	_tick(r, 6)
 	check_eq(first.s.client.collection.count(), 4, "the first client heard the change")
 	var late: Client = _join(r, 102, CLERIC, f + Vector2(-30, 0))

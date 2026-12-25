@@ -223,12 +223,12 @@ static func known(code: String) -> String:
 # --- the words ---------------------------------------------------------------------------------------------
 
 ## The texts that name the mouse or the keyboard, as they read with a controller in hand, tried in this order ({use} = the button of
-## use_item, {drop} = drop's). PROVISIONAL words (NamesKo style).
+## use_item, {drop} = drop's; {use_by} "X로", "십자왼으로", {use_it} "X를", "십자왼을"). PROVISIONAL words (NamesKo style).
 const WORDS: Array[Array] = [
 	["Shift+클릭", "X"], ["클릭 · {f} · Enter", "A"], ["클릭 · Enter", "A"], [" · Shift+{drop}: 반", ""],
-	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use}를 누르면"], ["땅을 클릭해", "땅에 {use}로"], ["클릭해", "{use}로"], ["클릭으로", "{use}로"], ["클릭:", "A:"],
+	["클릭하면 벗습니다", "A로 벗습니다"], ["클릭하면", "{use_it} 누르면"], ["땅을 클릭해", "땅에 {use_by}"], ["클릭해", "{use_by}"], ["클릭으로", "{use_by}"], ["클릭:", "A:"],
 	["마우스를 나나 동료에게 대세요", "나나 동료 쪽을 겨누세요"], ["마우스에 가장 가까운", "겨눈 곳에 가장 가까운"],
-	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1}로"], ["{f} 키로", "{f}로"],
+	["마우스 가까운", "겨눈 곳 가까운"], ["마우스 자리", "겨눈 자리"], ["{skill_1} 키로", "{skill_1_by}"], ["{f} 키로", "{f_by}"],
 ]
 static var _said: Dictionary[String, String] = {}
 ## loop 12-24: the same for the keyboard and mouse once use_item left the left button: the texts of its clicks in the world (a panel's clicks
@@ -237,14 +237,18 @@ const USE_WORDS: Array[Array] = [
 	["땅을 클릭해", "땅에 {by}"], ["들고 클릭하면", "들고 {by}"], ["클릭해 씁니다", "{by} 씁니다"], ["클릭하면 마셔 독에", "{by} 마시면 독에"], ["클릭으로 쓰는", "{by} 쓰는"],
 ]
 static var _use_by: String = ""
+## With the keyboard and mouse: [was, now] for the actions that left their key for a mouse button ("좌클릭 키로" -> "좌클릭으로").
+static var _mouse_words: Array[PackedStringArray] = []
 
 
 ## `text` as it reads now: WORDS while the controller is in hand, else USE_WORDS when use_item has another key, else itself.
 static func words(text: String) -> String:
-	if text.is_empty() or not on and _use_by.is_empty():
+	if text.is_empty() or not on and _use_by.is_empty() and _mouse_words.is_empty():
 		return text
 	if not on:
-		if not text.contains("클릭") or text.contains(_use_by):
+		for row: PackedStringArray in _mouse_words:
+			text = text.replace(row[0], row[1])
+		if _use_by.is_empty() or not text.contains("클릭") or text.contains(_use_by):
 			return text  # its words changed already (UiText.wrap, then each row in draw): "우클릭으로" holds "클릭으로"
 		for row: Array in USE_WORDS:
 			var was: String = row[0]
@@ -254,6 +258,10 @@ static func words(text: String) -> String:
 	if _said.has(text):
 		return _said[text]
 	var keys: Dictionary = {"use": label_of(&"use_item"), "f": label_of(&"interact"), "drop": label_of(&"drop"), "skill_1": label_of(&"skill_1")}
+	for key: String in ["use", "f", "skill_1"]:
+		var button: String = keys[key]
+		keys[key + "_by"] = NamesKo.with_key(button)
+		keys[key + "_it"] = NamesKo.josa(button, "을", "를")
 	var out: String = text
 	for row: Array in WORDS:
 		var from: String = row[0]
@@ -296,9 +304,15 @@ static func _show_pointer() -> void:
 
 
 ## New buttons (GameSettings.apply): the texts name them from now on.
-## `use`: use_item's key or mouse button (null: the left button).
-static func bind(p_binds: Dictionary[StringName, String], use: InputEvent = null) -> void:
+## `use`: use_item's key or mouse button (null: the left button); `others`: those of the other actions the texts name.
+static func bind(p_binds: Dictionary[StringName, String], use: InputEvent = null, others: Array[InputEvent] = []) -> void:
 	binds = p_binds
+	_mouse_words.clear()
+	for ev: InputEvent in others:
+		if ev is InputEventMouseButton:
+			var button: String = GameSettings.label(ev)
+			_mouse_words.append(PackedStringArray([button + " 키로", NamesKo.with_key(button)]))
+			_mouse_words.append(PackedStringArray([button + " 키를", NamesKo.josa(button, "을", "를")]))
 	var m: InputEventMouseButton = use as InputEventMouseButton
 	if use == null or m != null and m.button_index == MOUSE_BUTTON_LEFT:
 		_use_by = ""

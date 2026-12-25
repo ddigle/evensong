@@ -173,7 +173,7 @@ func apply() -> void:
 	View3D.low = low
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
-	Pad.bind(pad_binds(), event_for(&"use_item"))
+	Pad.bind(pad_binds(), event_for(&"use_item"), [event_for(&"interact"), event_for(&"skill_1")] as Array[InputEvent])
 	var picked: Array[InputEvent] = []
 	for row: Array in ACTIONS:
 		var a: StringName = row[0]

@@ -816,11 +816,22 @@ func card_now() -> InfoCard.Content:
 	if Rect2(Rect2i(armor_slot_origin(inventory.hotbar_size, view_size()), Vector2i(SLOT, SLOT))).has_point(hover_point):
 		return InfoCard.of_armor(inventory.armor)
 	if crafting.is_open():
-		return crafting.card()
+		return _by_the_pad(crafting.card(), slot, ["craft", "repair", "enchant", "raise"])
 	if shop.is_open():
-		return InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock) if shop.shop != null else null
+		return _by_the_pad(InfoCard.of_offer(shop.shop, inventory, shop.selected, shop.restock), slot, ["buy"]) if shop.shop != null else null
 	var held: ItemStack = inventory.stack_at(inventory.selected)
 	return InfoCard.of_stack(held) if held != null else null
+
+
+## Card `c` of the selected recipe or offer while the controller's frame stands on the empty bag slot `slot`: without the line of what A does
+## (`hints`), for there A is that slot's. A mouse there leaves Enter and F to the recipe.
+static func _by_the_pad(c: InfoCard.Content, slot: int, hints: PackedStringArray) -> InfoCard.Content:
+	if c != null and Pad.on and slot >= 0:
+		var lines: PackedStringArray = []
+		for h: String in hints:
+			lines.append(NamesKo.hint(h))
+		c.leave_out(lines)
+	return c
 
 
 ## Playtest 12-11 (start-9): the skill slot (Skills.Slot) under view px `point`, or -1 (none while the skill row is not shown).

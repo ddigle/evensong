@@ -138,6 +138,10 @@ func _check_tier1_steps() -> void:
 	check_eq(Main.next_step(inv, true, progress), PackedStringArray(["", NamesKo.NEXT_LEADER]), "an anvil seen: the leader")
 	progress.boss_defeated = true
 	check(Main.next_step(inv, true, progress).is_empty(), "the leader down, his relic not in this bag (another's): nothing")
+	var away: PackedStringArray = Main.next_step(inv, true, progress, [], false, false, false, true)
+	check(away.size() == 2 and away[1].contains(NamesKo.item(&"ore_copper")), "his relic put away in a chest: still the bench's materials (%s)" % [away])
+	check_eq(Main.next_step(inv, true, progress, [Crafting.RELIC], false, false, false, true), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]),
+		"with a relic bench: take it out of the chest")
 	check_eq(Main.next_step(inv, true, progress, [] as Array[StringName], false, true)[1], NamesKo.NEXT_RELIC_LIES, "on the ground (a full bag): pick it up")
 	var spare: Inventory = Crafting.copy_of(inv)
 	spare.add(Crafting.ANVIL, 1)
@@ -186,6 +190,7 @@ func _check_tier2_steps() -> void:
 	check(Main.tier2_step(inv, progress, Config.MAP_DUNGEON).is_empty(), "the first dungeon: nothing (the saint is not there)")
 	progress.boss2_defeated = true
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "the saint down, his relic not in this bag (another's): nothing")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, false, false, true), PackedStringArray(["", NamesKo.NEXT_RELIC_STORED]), "his relic in a chest: take it out")
 	inv.add(Config.SAINT_RELIC, 1)
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 		check_eq(Main.tier2_step(inv, progress, map), PackedStringArray(["", NamesKo.NEXT_RAISE2]), "his relic in the bag: raise (map %d)" % map)
@@ -230,7 +235,7 @@ func _check_words_fit() -> void:
 			NamesKo.next_input(NamesKo.NEXT_INPUT, Crafting.ANVIL, NamesKo.stones(), 10, 10),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, &"relic_bench", NamesKo.item(&"ingot_copper"), 2, 2),
 			NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS, Crafting.ANVIL, "", 2, 2), NamesKo.next_place(&"relic_bench", true),
-			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.next_enter2(true), NamesKo.NEXT_SAINT,
+			NamesKo.next_place(&"relic_bench", false), NamesKo.NEXT_RELIC_LIES, NamesKo.NEXT_RELIC_LIES_FULL, NamesKo.NEXT_RELIC_STORED, NamesKo.next_enter2(true), NamesKo.NEXT_SAINT,
 			NamesKo.next_anvil(10, 10), NamesKo.NEXT_LEADER, NamesKo.NEXT_RELIC_BENCH, NamesKo.NEXT_RAISE]:
 		check(not text.contains("{") and UiText.width(text) + 2 * Hud.NEXT_STEP_PAD <= VIEW.x / 2,
 			"the next step '%s' stays in the middle half (%d px)" % [text, UiText.width(text)])
@@ -339,6 +344,15 @@ func _check_next_step_line(main: Main) -> void:
 	check(hud.next_step.size() == 2 and hud.next_step[1] == NamesKo.NEXT_RELIC_LIES_FULL, "a spare workbench in the bag, down here: still the relic (%s)" % hud.next_step)
 	down.drops.erase(lying.id)
 	full.slots.assign(before)
+	# In a storage chest up in the village it is still his to raise the altar with: the line goes on (it went blank), whatever map he is on.
+	var chest: WorldData.Chest = WorldData.Chest.new()
+	chest.slots[3] = ItemStack.new(Config.BOSS_RELIC, 1, ItemDB.Grade.NONE)
+	main.world.data.chests[Vector2i(3, 3)] = chest
+	PM.step_main(main, 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "put away in a chest: on with the relic bench (%s)" % hud.next_step)
+	main.world.data.chests.erase(Vector2i(3, 3))
+	PM.step_main(main, 1)
+	check(hud.next_step.is_empty(), "in nobody's chest nor bag: nothing (%s)" % hud.next_step)
 	main.world_progress().boss_defeated = false
 	main.travel(Config.MAP_SURFACE)
 	main.world_progress().altar_tier = 1
