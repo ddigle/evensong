@@ -10,6 +10,7 @@ Every primitive of ray.S (box, cylinder, cone, ball) becomes polygons; its mater
 from the same palette ramps, WITHOUT the light bake.py paints in (the engine's sun does that). A crown's tufts become cards facing the camera,
 lit by the normal of the round mass they sit on.
 
+With --near: near.png, near.bin, near.json of the village round the square (near.py), only what the oak village has not.
 Out: game/art/hd2d/solids.png (textures), solids.bin (gzip: the vertices, then the village's heights), solids.json (what is where in it).
 The keys are layout.json's "solids" (SolidArt), so the game finds a mesh by the name it finds a picture by.
 Space: model X right, Y toward the viewer, Z up (px) -> Godot (X, Z, Y) / 16. World px (x, y) -> ground (x, y / A) / 16: the game's oblique
@@ -22,9 +23,10 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent; ROOT = HERE.parents[4]
 sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+import which  # noqa: E402
 import bake, ground, kit, layout, ray  # noqa: E402
 
-A = ray.A; GAME = ROOT / "game/art/oak_village"; OUT = ROOT / "game/art/hd2d"; U = 1 / 16; PITCH = math.asin(A)
+A = ray.A; NAME = "near" if which.NEAR else "solids"; GAME = ROOT / "game/art" / ("near_village" if which.NEAR else "oak_village"); OUT = ROOT / "game/art/hd2d"; U = 1 / 16; PITCH = math.asin(A)
 CAM = np.array([0, math.cos(PITCH), math.sin(PITCH)])       # toward the camera (model space)
 UPC = np.array([0, -math.sin(PITCH), math.cos(PITCH)])
 LIFT = -.15             # ramp steps the texture is lighter than a face straight in the 2D light: the engine's light only darkens
@@ -151,20 +153,21 @@ def heights():
 
 def main():
     v, sails = layout.village(); L = json.loads((GAME / "layout.json").read_text()); HM, size = heights(); meshes = {}
-    for k in L["solids"]:
+    for name in L["solids"]:
+        k = name.removeprefix(which.PRE)
         if k == "tower": continue  # the pictures need it apart for the sort; the chapel's mesh has it
         spec = v.specs.get(k) or v.looks[k]; s = bake.build(spec)
         if spec["part"] and k != "chapel": s.o = [o for o in s.o if o["part"] == spec["part"]]
-        meshes[k] = mesh(s, .02 if k == "oak" or k.startswith("bush") else .03 if k.startswith("tree_") or k == "reeds" else 0.)
-    im = AT.pack(); OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / "solids.png", optimize=True); W, H = AT.size; blob, info = bytearray(), {}
+        meshes[name] = mesh(s, .02 if k == "oak" or k.startswith("bush") else .03 if k.startswith("tree_") or k == "reeds" else 0.)
+    im = AT.pack(); OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / f"{NAME}.png", optimize=True); W, H = AT.size; blob, info = bytearray(), {}
     for k, M in meshes.items():
         off = np.array([AT.at[q] for q in M.patch], float); uv = (np.array(M.uv, float) + off) / (W, H); n = len(M.pos)
         info[k] = dict(at=len(blob), verts=n, tris=len(M.idx) // 3)
         for a, d in ((M.pos, np.float32), (M.nrm, np.float32), (uv, np.float32), (M.ex, np.float32), (M.tint, np.float32), (M.idx, np.int32)): blob += np.asarray(a, d).tobytes()
-    at = len(blob); blob += HM.tobytes(); (OUT / "solids.bin").write_bytes(gzip.compress(bytes(blob), 9, mtime=0))
+    at = len(blob); blob += HM.tobytes(); (OUT / f"{NAME}.bin").write_bytes(gzip.compress(bytes(blob), 9, mtime=0))
     out = dict(a=A, bytes=len(blob), meshes=info, heights=dict(at=at, w=HM.shape[1], h=HM.shape[0], step=STEP, size=list(size)))
-    (OUT / "solids.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8", newline="\n")
-    print("atlas", im.shape, "patches", len(AT.p), "meshes", len(meshes), "raw MB", round(len(blob) / 1e6, 1), "gz MB", round((OUT / "solids.bin").stat().st_size / 1e6, 1))
+    (OUT / f"{NAME}.json").write_text(json.dumps(out, separators=(",", ":")), encoding="utf-8", newline="\n")
+    print("atlas", im.shape, "patches", len(AT.p), "meshes", len(meshes), "raw MB", round(len(blob) / 1e6, 1), "gz MB", round((OUT / f"{NAME}.bin").stat().st_size / 1e6, 1))
 
 
 if __name__ == "__main__": main()

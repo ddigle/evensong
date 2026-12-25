@@ -5,7 +5,8 @@
 """The oak village (R92, R93) of solids: layout.json, jetty.png, pictures/, ground.png, grass_macro.png for
 game/art/oak_village, and a day preview of each altar tier. Models: houses.py, things.py, nature.py; places: layout.py; floor: ground.py.
 
-  uv run -q --python 3.14.6 --with pillow --with numpy build.py [--copy] [--debug] [--table]
+  uv run -q --python 3.14.6 --with pillow --with numpy build.py [--copy] [--debug] [--table] [--near]
+--near: the village whose houses stand round the square (near.py), into ../near-village and game/art/near_village.
 Village px: 16 a cell, (0, 0) the top-left of cell (0, 0). What each field means: game/world/village.gd and prompts.md.
 """
 import heapq, json, math, random, shutil, sys
@@ -13,10 +14,11 @@ from collections import deque
 from pathlib import Path
 import numpy as np
 from PIL import Image
+import which
 import bake, ground, layout, plants, ray, things
 from layout import ALTAR, FOLK, GROUPS, OAK, SLOTS, SOIL
 
-OUT = Path(__file__).resolve().parent.parent; ROOT = OUT.parents[3]; ART = ROOT / "game/art"; GAME = ART / "oak_village"; MADE = ("layout.json", "palette.png", "ground.png", "grass_macro.png")
+OAK_DIR = Path(__file__).resolve().parent.parent; ROOT = OAK_DIR.parents[3]; OUT = OAK_DIR.parent / "near-village" if which.NEAR else OAK_DIR; ART = ROOT / "game/art"; GAME = ART / ("near_village" if which.NEAR else "oak_village"); MADE = ("layout.json", "palette.png", "ground.png", "grass_macro.png")
 W, H = layout.SIZE; PW, PH = W * 16, H * 16
 FINE_PX = 4             # PROVISIONAL (a quarter): px of a 4 x 4 sub-cell a footprint must cover for it to block
 WATER_SHARE, FLOOR_SHARE = .3, .5      # PROVISIONAL: share of a cell that makes it water / the village's floor
@@ -83,7 +85,7 @@ def main():
     open_ = lambda i, j: fd["dirt"][max(0, j * 16 - 46):j * 16 + 24, max(0, i * 16 - 6):i * 16 + 22].min() > 1 and fd["pond"][max(0, j * 16 - 24):j * 16 + 18, max(0, i * 16 - 12):i * 16 + 28].min() > 2
     for i, j in order:
         x, y = i + .5, j + 1; yy_ = y - (1.6 if y > 20 else 0)
-        if ((x - 26.5) / 23) ** 2 + ((yy_ - 18.6) / 14.6) ** 2 < 1 or (i, j) in every | water | soil or not open_(i, j) or fd["face"][j * 16:j * 16 + 16, i * 16:i * 16 + 16].any(): continue
+        if ((x - layout.WOOD[0]) / layout.WOOD[2]) ** 2 + ((yy_ - layout.WOOD[1]) / layout.WOOD[3]) ** 2 < 1 or (i, j) in every | water | soil or not open_(i, j) or fd["face"][j * 16:j * 16 + 16, i * 16:i * 16 + 16].any(): continue
         if any(abs(i - a) + 1.4 * abs(j - b) < 3.3 for a, b in trees) or any(abs(x - a) < 5 and -1 < y - b < 5.4 for a, b in houses): continue
         if any(abs(x * 16 - e["x"]) < (20 if e["solid"].startswith(("rocks", "bush")) else 32) and -6 < y * 16 - e["y"] < (60 if e["solid"].startswith(("rocks", "bush", "fence")) else 88) for e in v.pieces): continue
         trees.append((i, j))
@@ -108,7 +110,7 @@ def main():
                 if 0 <= n[0] <= PH and 0 <= n[1] <= PW and ok[n] and not seen[n]: seen[n] = True; q.append(n)
         return seen, ok
     seen, ok = walk(GROUPS); bare, _ = walk(())
-    places = dict(v.places); places.update(west=(.5, places_y(fd, 0)), east=(W - .5, places_y(fd, W - 1)), south=(26.5, H - .1), dock=max(((i + .5, j + .6) for i, j in dock), default=(0, 0)), well=(21.4, 28.3), notice=(20.9, 17.1), garden=(26, 26.6)); spots = {}
+    places = dict(v.places); places.update(west=(.5, places_y(fd, 0)), east=(W - .5, places_y(fd, W - 1)), south=(26.5, H - .1), dock=max(((i + .5, j + .6) for i, j in dock), default=(0, 0)), **layout.PLACES, garden=(26, 26.6)); spots = {}
     for n, (x, y) in places.items():
         px, py = round(x * 16), round(y * 16)
         for s_, w in ((seen, "all up"), (bare, "none up")): note(s_[max(0, py - 8):py + 9, max(0, px - 8):px + 9].any(), f"not reached with {w}: {n} at {x:.1f},{y:.1f}")
@@ -172,8 +174,9 @@ def main():
     floor_im = ground.paint(fd, shed, doors=[(x * 16, y * 16) for x, y in v.places.values()], altar=mid); clear = np.pad(things_px | np.any(list(by.values()), 0) | face, 0)
     def free(x, y): x, y = int(x), int(y); return 8 < x < PW - 8 and 14 < y < PH - 2 and fd["dirt"][y, x] > 2 and fd["pond"][y, x] > 1 and not fd["face"][y, x] and not clear[max(0, y - 3):y + 4, max(0, x - 7):x + 8].any() and (x // 16, y // 16) not in soil
     pics = [{"name": n, "x": x, "y": y, "sway": plants.PLANTS[n][2]} for n, x, y in layout.plants(free)]
-    old = {(c[0] - 15, c[1] - 15) for c in json.loads((ART / "village/layout.json").read_text())["water"]}; anchor = min((c for c in water if wet[c] > .99 and (c[0] - ALTAR[0], c[1] - ALTAR[1]) not in old), key=lambda c: abs(c[0] - 46) + abs(c[1] - 32))
-    note((21 - 15 + ALTAR[0], 2 - 15 + ALTAR[1]) not in water, "the front village's anchor is water here too")
+    others = [json.loads((ART / d / "layout.json").read_text()) for d in (("village", "oak_village") if which.NEAR else ("village",))]; here = lambda c, q: (c[0] - q["altar"][0] + ALTAR[0], c[1] - q["altar"][1] + ALTAR[1]); old = {here(c, q) for q in others for c in q["water"]}
+    anchor = min((c for c in water if wet[c] > .99 and c not in old), key=lambda c: abs(c[0] - layout.ANCHOR[0]) + abs(c[1] - layout.ANCHOR[1]))
+    for q in others: note(here(q["anchor"], q) not in water, "another village's anchor is water here too")
     flat = lambda q: [round(q[0]), round(q[1] * ray.A), round(q[2], 1)]
     L = {"size": [W, H], "altar": list(ALTAR), "anchor": list(anchor), "slots": slots, "solid": sorted(map(list, solid)), "water": sorted(map(list, water)), "floor": sorted(map(list, floor)), "soil": sorted(map(list, soil)), "trees": sorted(map(list, trees)), "covered": covered,
          "groups": [{"id": g, "tier": t, "cells": sorted(map(list, groups[g]))} for g, t in GROUPS.items()], "fine": dict(sorted(fine.items())), "places": spots, "solids": info, "pieces": sorted(v.pieces, key=lambda e: e["y"] + e["sort"]), "pictures": sorted(pics, key=lambda e: e["y"]), "sails": sails,
@@ -185,12 +188,16 @@ def main():
     for w in LOG: print("  !", w)
     made = Path(bake.CACHE) / "out"; shutil.rmtree(made, ignore_errors=True); bake.save(baked, made); (made / "pictures").mkdir()
     for n in sorted({p["name"] for p in pics}): plants.make(n).save(made / "pictures" / f"{n}.png")
-    Image.fromarray(floor_im).save(made / "ground.png", optimize=True); Image.fromarray(ground.macro()).save(made / "grass_macro.png", optimize=True); (made / "layout.json").write_text(json.dumps(L, separators=(",", ":")), encoding="utf-8", newline="\n"); shutil.copyfile(made / "layout.json", OUT / "layout.json")
+    Image.fromarray(floor_im).save(made / "ground.png", optimize=True); Image.fromarray(ground.macro()).save(made / "grass_macro.png", optimize=True); (made / "layout.json").write_text(json.dumps(L, separators=(",", ":")), encoding="utf-8", newline="\n"); OUT.mkdir(exist_ok=True)
     print(f"{sum(f.stat().st_size for f in made.rglob('*') if f.is_file()) / 1e6:.1f} MB")
     import film; Image.fromarray(film.Village(made).frame("jetty", 0, film.BMID)[0]).save(made / "jetty.png")  # what of the water lies under the dock
     film.previews(made, OUT, "--debug" in sys.argv)
+    if which.NEAR: name_own(L, v); (made / "layout.json").write_text(json.dumps(L, separators=(",", ":")), encoding="utf-8", newline="\n")
+    shutil.copyfile(made / "layout.json", OUT / "layout.json")
     if LOG and "--copy" in sys.argv: sys.exit("not copied: mend the lines marked !")
     if "--copy" in sys.argv:  # not the atlases and their shadows: the game draws the solids from mesh3d.py's meshes
+        if which.NEAR: shutil.rmtree(made / "pictures"); (made / "grass_macro.png").unlink()       # the oak village's
+        GAME.mkdir(exist_ok=True)
         for d in ("pictures", "props"):
             for p in (GAME / d).glob("*"):
                 if not (made / d / p.name.removesuffix(".import")).exists(): p.unlink()
@@ -198,6 +205,17 @@ def main():
         for p in made.rglob("*"):
             if p.is_file() and p.parent.name not in ("solids", "shadows") and p.name != "palette.png": t = GAME / p.relative_to(made); t.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, t)
         print("copied")
+
+
+def name_own(L, v):
+    """near.py's layout in the game's names: a model that stands turned as the oak village's of that name does is that one, the rest are near/..., and
+    only these are described and meshed (mesh3d.py --near)"""
+    oak = layout.oak_village()[0]; base = json.loads((ART / "oak_village/layout.json").read_text()); named = {}
+    for k, sp in {**v.specs, **v.looks}.items():
+        same = (oak.specs.get(k) or oak.looks.get(k)) == sp and k in base["solids"] and k not in layout.near.GROUND; named[k] = k if same else which.PRE + k
+    for e in L["pieces"] + [L["sails"]]: e["solid"] = named[e["solid"]]
+    missing = {p["name"] for p in L["pictures"]} - {p["name"] for p in base["pictures"]}; assert not missing, missing
+    L["solids"] = {named[k]: i for k, i in L["solids"].items() if named[k] != k}; del L["altars"]
 
 
 def places_y(fd, i):
