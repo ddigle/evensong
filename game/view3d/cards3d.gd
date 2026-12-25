@@ -509,6 +509,17 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		_lay(c, at, Rect2(-Vector2(foot), Vector2(size)), Rect2(corner, size))
 
 
+## Where the players, the foes and the beasts in the picture stand (world px), by instance id: the grass gives way to them (Decor3D).
+func walkers() -> Dictionary[int, Vector2]:
+	var out: Dictionary[int, Vector2] = {}
+	if hero != null and is_instance_valid(hero):  # first: Decor3D.FEET are the most it takes
+		out[hero.get_instance_id()] = hero_at
+	for c: Card in _alive:
+		if c.mesh.visible and is_instance_valid(c.node) and (c.node is Player or c.node is Heretic or c.node is CreatureView):
+			out[c.node.get_instance_id()] = c.at
+	return out
+
+
 ## Where player `p` is between two ticks: as Player.update_draw, but not on whole px, which are several of the window's.
 static func between(p: Player) -> Vector2:
 	if p.smooth_draw and p.tick_from.distance_to(p.sim_position) <= Player.MAX_DRAWN_STEP_PX:

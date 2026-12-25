@@ -279,6 +279,10 @@ var _snd_panel: int = 0
 var _snd_had: bool = false
 
 
+## R107: where a friend who is down lies, past the picture's edge.
+var friend_marks: FriendMarks
+
+
 func _init() -> void:
 	layer = 10
 	name = &"Hud"
@@ -286,6 +290,9 @@ func _init() -> void:
 	canvas.name = &"Canvas"
 	add_child(canvas)
 	canvas.draw.connect(_draw_hud)
+	friend_marks = FriendMarks.new()
+	add_child(friend_marks)
+	move_child(friend_marks, 0)  # under every word
 	crafting = CraftingPanel.new()
 	add_child(crafting)
 	chest = ChestPanel.new()

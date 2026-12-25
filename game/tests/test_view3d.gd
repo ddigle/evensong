@@ -173,6 +173,10 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 		if near.get(tile + Vector2i(1, 1), 0.0) != -1.0 and (tile + Vector2i(1, 1)) / DecorView.SQUARE == tile / DecorView.SQUARE:
 			wrong.append(str(tile))
 	check(wrong.is_empty(), "every herb keeps its tiles clear (%s)" % ", ".join(wrong))
+	# the grass gives way to who walks through it and rises behind them; who is gone leaves nothing
+	view.decor.tread({1: Vector2(100, 100), 2: Vector2(300, 100)}, 0.1)
+	view.decor.tread({1: Vector2(110, 100)}, 0.1)
+	check(view.decor._trod.size() == 1 and view.decor._trod[1].x > 100.0 and view.decor._trod[1].x < 110.0, "the trodden place comes after the walker (%s)" % view.decor._trod)
 	# a tree by a square's edge: what grew at its foot in the next square goes with it
 	for c: Vector2i in view.world.fixtures.nodes:
 		if d.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE and c.x % DecorView.SQUARE == DecorView.SQUARE - 1 and not Village.near(d, c):
@@ -416,6 +420,9 @@ func _check_walk(main: Main, view: View3D) -> void:
 
 
 func _check_dungeon(main: Main, view: View3D, map: int) -> void:
+	var from_above: bool = view.cave == null
+	view._set_hour(0.5, true)
+	var mist: float = view._mist
 	check(main.travel(map), "down to dungeon %d" % map)
 	var layers_was: Dictionary[int, int] = {}
 	_items_of(main.current_world(), layers_was)
@@ -424,6 +431,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 		return
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
+	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	_check_drips(main, view, map)
 	check(not view.sun.visible and view._leaves == null and not view._lamps.is_empty(), "no sun and no leaves there, but lamps")
