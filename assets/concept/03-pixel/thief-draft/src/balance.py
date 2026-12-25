@@ -2,6 +2,7 @@
 # 실행: python3 assets/concept/03-pixel/thief-draft/src/balance.py
 # 한 적 앞에 붙어 서서 계속 때린다고 본다(걷기, 대시, 빗나감, 장비, 열정 없음). 60틱 = 1초. 맞으면 18틱 멈추고 하던 동작이 끊긴다(Config.HURT_TICKS).
 """Damage per second and time to kill, the thief's proposal beside the five classes."""
+import random
 import re
 from pathlib import Path
 
@@ -44,11 +45,13 @@ FLURRY = dict(name="flurry", cd=360, dmg=5, ticks=48, land=[6, 18, 30, 42])
 FINISH = dict(name="finish", cd=600, dmg=10, per=0.3, need=50, ticks=36, land=[18])
 
 
-def run(basic, skills, seconds=60, hit_every=0, combo=False, hp=0, start=0, finish_at=100):
+def run(basic, skills, seconds=60, hit_every=0, combo=False, hp=0, start=0, finish_at=100, seed=0):
     """Total damage in `seconds` (or, with hp, the tick the target falls)."""
     end, t, total, meter = seconds * 60, 0, 0, start
     ready = {s["name"]: 0 for s in skills}
-    hurt = [k * hit_every * 60 for k in range(1, 999)] if hit_every else []
+    rng, hurt = random.Random(seed), []
+    while hit_every and (not hurt or hurt[-1] < end):  # blows come unevenly, half to one and a half times the interval apart
+        hurt.append((hurt[-1] if hurt else 0) + rng.randint(hit_every * 30, hit_every * 90))
     while t < end:
         act = basic
         for s in skills:
@@ -81,22 +84,28 @@ def run(basic, skills, seconds=60, hit_every=0, combo=False, hp=0, start=0, fini
     return total
 
 
+def dps(basic, skills, hit_every, **kw):
+    """Mean of 300 minutes: blows at an even interval always meet the same moment of a swing, which skews a class up or down."""
+    n = 300 if hit_every else 1
+    return sum(run(basic, skills, 60, hit_every, seed=i, **kw) for i in range(n)) / n / 60
+
+
 if __name__ == "__main__":
     knife = const("HERETIC_HP")
-    print(f"| 클래스 | 기본 공격 | 닿는 거리 | 초당(기본만) | {knife} HP 처치 | 60초(안 맞음) | 10초마다 맞음 | 5초마다 맞음 |")
-    print("|---|---|---|---|---|---|---|---|")
+    print(f"| 클래스 | 기본 공격 | 닿는 거리 | 초당(기본만) | {knife} HP 처치 | 60초(안 맞음) | 10초마다 맞음 | 5초마다 맞음 | 3초마다 맞음 |")
+    print("|---|---|---|---|---|---|---|---|---|")
     for c, (w, sk) in CLASSES.items():
         b, ss = weapon(w), [skill(s) for s in sk]
-        dps = [run(b, ss, 60, h) / 60 for h in (0, 10, 5)]
+        row = [dps(b, ss, h) for h in (0, 10, 5, 3)]
         print(f"| {c} | {b['dmg']} / {b['ticks'] / 60:.1f}초 | {b['reach']:.0f} | {b['dmg'] / b['ticks'] * 60:.1f} | {run(b, [], hp=knife) / 60:.1f}초 | "
-              + " | ".join(f"{d:.1f}" for d in dps) + " |")
+              + " | ".join(f"{d:.1f}" for d in row) + " |")
     kit = [FINISH, FLURRY, SLIP]
-    dps = [max(run(THIEF, kit, 60, h, True, finish_at=n) for n in (50, 70, 100)) / 60 for h in (0, 10, 5)]
+    row = [max(dps(THIEF, kit, h, combo=True, finish_at=n) for n in (50, 70, 100)) for h in (0, 10, 5, 3)]
     lo, hi = THIEF["dmg"] * 2 / THIEF["ticks"] * 60, 2 * int(THIEF["dmg"] * (1 + PER) + 0.5) / THIEF["ticks"] * 60
     kill = [run(THIEF, [], combo=True, hp=knife, start=s) / 60 for s in (0, 100)]
     print(f"| 시프 (제안) | {THIEF['dmg']} x 2 / {THIEF['ticks'] / 60:.1f}초 | {THIEF['reach']:.0f} | {lo:.1f} -> {hi:.1f} | {kill[0]:.1f} -> {kill[1]:.1f}초 | "
-          + " | ".join(f"{d:.1f}" for d in dps) + " |")
-    print("basic only, with combo:", [round(run(THIEF, [], 60, h, True) / 60, 1) for h in (0, 10, 5)])
+          + " | ".join(f"{d:.1f}" for d in row) + " |")
+    print("basic only, with combo:", [round(dps(THIEF, [], h, combo=True), 1) for h in (0, 10, 5, 3)])
     print("flurry at combo 0 / 100:", [sum(int(5 * (1 + PER * min(100, m + GAIN * k) / 100) + 0.5) for k in range(4)) for m in (0, 100)],
           " finish at 50 / 100:", [round(10 + 0.3 * m) for m in (50, 100)])
     for s in ("ground_slam", "piercing_arrow", "crushing_blow", "fan_shot", "holy_burst", "heavy_strike", "sweep", "arrow_rain", "rockfall"):
