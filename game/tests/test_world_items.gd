@@ -252,9 +252,28 @@ static func _herb_spot(data: WorldData) -> Vector2i:
 	return Vector2i(-1, -1)
 
 
+## The host's own wheel: three notches in one tick show at once, and as they go one a tick the hand does not step back through them.
+func _check_host_wheel() -> void:
+	var h: Rig = _rig()
+	h.s.local = _member(h, 0, 1, "miner", _herb_spot(h.world.data) + Vector2i(-1, 0))
+	var bag: Inventory = h.s.local.player.inventory
+	bag.select(0)
+	for slot: int in [1, 2, 3]:
+		h.s.queue_op(Main.request(NetProtocol.Op.SELECT, slot))
+	var hands: PackedInt32Array = []
+	for t: int in 4:
+		var f: NetProtocol.InputFrame = NetProtocol.InputFrame.new(1, Vector2i.ZERO)
+		SessionHost.attach_local_op(h.s, h.s.local.player, f, NetBot.Action.new())
+		h.host.run_frame(h.s.local, f)
+		hands.append(bag.selected)
+	check_eq(hands, PackedInt32Array([3, 3, 3, 3]), "the host's three notches in one tick")
+	check_eq(h.s.local_ops.size(), 0, "all of them went")
+
+
 func _check_host_requests() -> void:
 	var r: Rig = _rig()
 	await await_frames(1)
+	_check_host_wheel()
 	var data: WorldData = r.world.data
 	var herb: Vector2i = _herb_spot(data)
 	var c1: NetMember = _member(r, 1, 100, "cleric", herb + Vector2i(-1, 0))

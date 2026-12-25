@@ -163,6 +163,7 @@ func run() -> Array[String]:
 	_check_pillar_cap()
 	_check_dead_pillars()
 	_check_mined_spawns()
+	_check_herd_under_altar()
 	_check_spawn_tiles_follow_terrain()
 	_check_fitting(bytes)
 	_check_character_file()
@@ -1058,6 +1059,27 @@ func _check_dead_pillars() -> void:
 	var shape: bool = str(want.slice(0, 2)) == str([[0, false, true], [broken, true, false]]) and str(want[2]).ends_with("true]")
 	check(shape, "(whole blocks, rubble does not, cracked blocks: %s)" % str(want))
 	check_eq(differing(b.capture(), r.capture()), PackedStringArray(), "and it saves again as it was")
+
+
+## An animal where the altar carried at the save is put back: beside it once opened (nothing walks out from inside its tiles).
+func _check_herd_under_altar() -> void:
+	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE)
+	var h: Creatures = Creatures.new()
+	h.setup(d, 3, true)
+	var rec: WorldSave.HerdRecord = WorldSave.HerdRecord.new()
+	var mid: Vector2i = d.altar_rect.get_center()
+	for c: Vector2i in [mid, mid + Vector2i(-1, 0), mid + Vector2i(0, 1)]:
+		var r: WorldSave.CreatureRecord = WorldSave.CreatureRecord.new()
+		r.id = rec.creatures.size() + 1
+		r.kind = &"hare"
+		r.pos = Arena.spawn_feet(c)
+		r.home = r.pos
+		r.hp = 1
+		rec.creatures.append(r)
+	WorldSave.apply_herd(h, rec)
+	check_eq(h.list.size(), 3, "setup: three animals under the altar")
+	for c: CreatureSim in h.list:
+		check(Movement.can_stand(d, c.pos), "animal %d under the altar put back stands free (%s)" % [c.id, c.pos])
 
 
 ## M13 review: the dungeon's spawn tiles follow mining (Arena._sync_dungeon_terrain). Before, the live arena kept the tiles of its setup

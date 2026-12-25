@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_settle()
 	_check_edits()
 	_check_actions()
+	_check_shown()
 	_check_bag()
 	_check_kinds()
 	_check_shield()
@@ -395,6 +396,58 @@ func _check_actions() -> void:
 		var row: Dictionary = Config.SKILLS[skill]
 		var anim: int = row["anim"]
 		check(Sfx.HEARD_WHERE_THEY_LAND.has(skill) != (not Sfx.action_event(anim, skill).is_empty()), "%s: heard once" % skill)
+
+
+## Another machine's player: the held item says when its action lands and what is heard, the tiles before it whether a pickaxe meets something,
+## the skill events whether it was a cast.
+func _check_shown() -> void:
+	check_eq(Sfx.action_event(RigData.Anim.MAGIC, &"sword"), &"", "a paladin's cast: no bolt of light")
+	check_eq(Sfx.action_event(RigData.Anim.MAGIC, &"holy_light"), &"magic", "a cleric's shot")
+	var d: WorldData = B.open_dungeon()
+	var p: Player = player(d, "archer", Arena.spawn_feet(Vector2i(20, 20)))
+	add_node(p)
+	var rows: Array[Array] = [[&"bow", RigData.Anim.BOW, &"bow", 6 * Config.ACTION_FRAME_TICKS, false],
+		[&"pickaxe", RigData.Anim.PICKAXE, &"swing", Mining.impact_tick(), false], [&"pickaxe", RigData.Anim.PICKAXE, &"pickaxe", Mining.impact_tick(), true]]
+	p.held_from_state = true
+	for row: Array in rows:
+		var held: StringName = row[0]
+		var anim: int = row[1]
+		var ev: StringName = row[2]
+		var at: int = row[3]
+		var rock: bool = row[4]
+		d.set_value(WorldData.Layer.WALL, Vector2i(21, 20), Walls.pack(Walls.KIND_ROCK, 0) if rock else 0)
+		p.state_held = held
+		p.show_state(p.sim_position, RigData.Dir.EAST, false)
+		var at_tick: int = -1
+		forget()
+		for t: int in 48:
+			p.show_state(p.sim_position, RigData.Dir.EAST, false, false, anim, t)
+			at_tick = t if count(ev) > 0 and at_tick < 0 else at_tick
+		check(at_tick == at and _sfx.played.size() == 1, "%s of another machine's player, rock %s: heard at %d, as it lands at %d (%s)" % [ev, rock,
+			at_tick, at, heard()])
+	var nc: NetCombat = NetCombat.new()
+	var b: NetCombat.BurstTrack = NetCombat.BurstTrack.new()
+	b.owner = 2
+	b.kind = Arena.BurstKind.SLAM
+	b.tick = 100
+	nc.bursts[1] = b
+	check(nc.casts(2, 90.0, 110.0) and not nc.casts(1, 90.0, 110.0) and not nc.casts(2, 101.0, 130.0), "a slam of slot 2 at tick 100")
+	for kind: int in [Arena.ZoneKind.BLESSING, Arena.ZoneKind.MIST]:
+		var z: NetCombat.ZoneTrack = NetCombat.ZoneTrack.new()
+		z.kind = kind
+		z.owner = 3
+		z.tick = 200
+		nc.zones[kind] = z
+		for row: Array in [[260, false], [267, true]]:
+			var e: NetProtocol.ShotEvent = NetProtocol.ShotEvent.new()
+			e.kind = NetProtocol.ShotEvent.Kind.BURST
+			e.sub = Arena.BurstKind.HEAL
+			e.owner = 3
+			e.tick = row[0]
+			nc.bursts.clear()
+			nc._on_skill_event(e)
+			check_eq(nc.casts(3, 250.0, 270.0), row[1], "zone %d up: a heal at tick %d is a cast" % [kind, e.tick])
+		nc.zones.clear()
 
 
 func _check_bag() -> void:

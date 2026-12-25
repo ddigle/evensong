@@ -206,6 +206,9 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 static func action_event(anim: int, item: StringName = &"", bites: bool = true) -> StringName:
 	if item in HEARD_WHERE_THEY_LAND:
 		return &""
+	var own: Combat.Attack = Combat.attack_for(item) if anim == RigData.Anim.MAGIC else null
+	if own != null and own.kind != Combat.Kind.BOLT:
+		return &""  # another machine's paladin: a skill cast, sword in hand
 	if anim == RigData.Anim.MAGIC and not item.is_empty():
 		if Potions.is_food(item):
 			return &"eat"

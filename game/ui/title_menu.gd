@@ -26,7 +26,7 @@ const TEXT_WIDTH: int = 274
 const NOT_LOADING: String = "열 수 없음"
 const OTHER_BUILD: String = "이 빌드로는 열 수 없음"
 ## R91 (사람이 정함): said before a character that holds a boss's relic is deleted ({relic} with its particle): the boss does not come back.
-const RELIC_GOES: String = "이 캐릭터가 {relic} 가지고 있습니다. 지우면 함께 사라집니다. 보스는 다시 나오지 않으므로 그 월드의 제단을 더 올리지 못할 수 있습니다."
+const RELIC_GOES: String = "이 캐릭터가 {relic} 가지고 있습니다. 지우면 함께 사라집니다. 우두머리는 다시 나오지 않으므로 그 월드의 제단을 더 올리지 못할 수 있습니다."
 const NOT_DELETED: String = "지우지 못했습니다. 다른 프로그램이 저장 파일을 쓰고 있습니다. 잠시 뒤 다시 해 보세요."
 
 ## cut_name

@@ -42,6 +42,10 @@ func run() -> Array[String]:
 ## playtest2 menus-5b: a rebound skill key shows its whole name (it was cut to three letters over the icon), right-aligned in the slot's
 ## bottom-right corner on a 1 px dark plate inside the slot; cut only when it is wider than the slot's inside.
 func _check_skill_keys() -> void:
+	for row: Array in [["Tab", "Tab을", "Tab으로"], ["Ctrl", "Ctrl을", "Ctrl로"], ["Home", "Home을", "Home으로"], ["PgDn", "PgDn을", "PgDn으로"],
+			["Shift", "Shift를", "Shift로"], ["F", "F를", "F로"], ["L", "L을", "L로"]]:
+		var key: String = row[0]
+		check_eq([NamesKo.josa(key, "을", "를"), NamesKo.with_key(key)] as Array[String], [row[1], row[2]] as Array[String], "%s with its particles" % key)
 	var o: Vector2i = Vector2i(100, 200)
 	var slot: Rect2i = Rect2i(o, Vector2i(Hud.SLOT, Hud.SLOT))
 	for label: String in ["[", "Kp 1", "휠 클릭", "숫1", "Bracketleft", "Mouse Wheel Down"]:

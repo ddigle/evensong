@@ -1481,7 +1481,7 @@ static func apply_herd(h: Creatures, rec: HerdRecord) -> void:
 		var c: CreatureSim = CreatureSim.new()
 		c.id = r.id
 		c.kind = r.kind
-		c.pos = Dust.beside(h.data, r.pos)  # R89
+		c.pos = _beside_altar(h.data, Dust.beside(h.data, r.pos))  # R89; the altar carried when it was written is put back, perhaps on it
 		c.home = r.home
 		c.facing = r.facing
 		c.state = r.state

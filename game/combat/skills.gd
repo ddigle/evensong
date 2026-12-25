@@ -398,9 +398,28 @@ static func aim_target(p: Player, party: Array[Player], cursor: Vector2) -> Play
 	return null
 
 
-## M9 review: the ring under `target` (aim_target's) shows a press that would be refused: the cleric's heal on an ally at full HP.
-static func aim_refused(p: Player, target: Player) -> bool:
-	return target != null and kit_skill(p.class_id(), Slot.IDENTITY) == HEAL and target.vitals.hp >= Config.PLAYER_HP_MAX
+## M9 review: the ring under `target` (aim_target's) shows a press that would be refused: the cleric's heal on an ally at full HP, a healing
+## potion nobody there needs.
+static func aim_refused(p: Player, target: Player, party: Array[Player] = []) -> bool:
+	if target == null:
+		return false
+	var id: StringName = kit_skill(p.class_id(), Slot.IDENTITY)
+	var s: ItemStack = p.inventory.selected_stack()
+	return id == HEAL and target.vitals.hp >= Config.PLAYER_HP_MAX or id == POTION_THROW and s != null and throw_wasted(s.id, target, party)
+
+
+## Whether potion `id` thrown at `target` would heal nobody: he and everyone up in its splash are at full HP (drinking it then is refused too).
+## Asked where the key is pressed; the host carries out a THROW as told (SessionHost._throw).
+static func throw_wasted(id: StringName, target: Player, party: Array[Player]) -> bool:
+	if Potions.effect_of(id) != Potions.Effect.HEAL or target.vitals.hp < Config.PLAYER_HP_MAX:
+		return false
+	var at: Vector2 = Combat.body_point(target.sim_position)
+	for q: Player in party:
+		var body: Vector2 = Combat.body_point(q.sim_position)
+		if q.vitals.alive() and q.vitals.hp < Config.PLAYER_HP_MAX and body.distance_to(at) <= Config.THROW_SPLASH_RADIUS_PX \
+				and Combat.line_clear(target.data, at, body):  # as Arena.in_splash
+			return false
+	return true
 
 
 # --- starting a skill ----------------------------------------------------------------------------------------
@@ -456,6 +475,9 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 				r.target = pick_with_hint(party, p, cursor, Config.THROW_RANGE_PX, hint)
 				if r.target == null:
 					r.why = WHY_NO_ALLY
+					return r
+				if throw_wasted(s.id, r.target, party):
+					r.why = WHY_FULL_HP
 					return r
 				r.throw_to = Potions.throw_target(origin, Combat.body_point(r.target.sim_position)).round()
 			else:

@@ -1283,6 +1283,14 @@ func _craft(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_altar_raised(m, r, o)
 
 
+## Whether a later notch of the host's own wheel waits to go: it shows already (NetSession.queue_op), and this one would step the hand back.
+func _select_waits() -> bool:
+	for q: NetProtocol.InputFrame in s.local_ops:
+		if q.op == NetProtocol.Op.SELECT:
+			return true
+	return false
+
+
 ## Select, then pick up, drop, give: rate, then the rules (items/world_items.gd).
 func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 	var p: Player = m.player
@@ -1293,7 +1301,8 @@ func _run_op(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		if frame.slot < 0 or frame.slot >= p.inventory.hotbar_size:
 			_refuse_op(m, frame, WorldItems.WHY_BAD_SLOT)
 			return
-		p.inventory.select(frame.slot)
+		if m != s.local or not _select_waits():
+			p.inventory.select(frame.slot)
 		m.count_done("select")
 		_changed = true
 		return

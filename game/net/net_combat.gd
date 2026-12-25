@@ -61,6 +61,8 @@ class BurstTrack:
 	var radius: float = 0.0
 	var aim: int = 0
 	var arc_deg: float = 360.0
+	## A standing zone's heal (_on_beat), told when it comes: the zone's track is gone before its last one is.
+	var pulse: bool = false
 
 
 ## M9c: a strike on its way (Arena.Strike: it lands at tick + delay).
@@ -844,6 +846,7 @@ func _on_skill_event(e: NetProtocol.ShotEvent) -> void:
 			b.radius = e.radius
 			b.aim = e.aim
 			b.arc_deg = e.arc_deg
+			b.pulse = b.kind == Arena.BurstKind.HEAL and _on_beat(b)
 			bursts[e.id] = b
 			var name: String = Arena.BurstKind.keys()[e.sub]
 			var n: int = bursts_seen.get(name, 0)
@@ -1190,6 +1193,32 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 		c.hold_ticks = 1
 		c.held_from = Combat.body_point(positions[a.e.holder]) if positions.has(a.e.holder) else c.pos
 	return c
+
+
+## Whether the player of `slot` cast a skill that is heard where it lands (Sfx.HEARD_WHERE_THEY_LAND) between host ticks `from` and `to`. The
+## heals of a blessing or a mist that stands are none (BurstTrack.pulse).
+const CAST_BURSTS: Array[int] = [Arena.BurstKind.TAUNT, Arena.BurstKind.SLAM, Arena.BurstKind.HEAL, Arena.BurstKind.OATH, Arena.BurstKind.HOLY,
+	Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP]
+func casts(slot: int, from: float, to: float) -> bool:
+	for z: ZoneTrack in zones.values():
+		if z.owner == slot and z.kind == Arena.ZoneKind.BLESSING and z.tick >= from and z.tick <= to:
+			return true
+	for st: StrikeTrack in strikes.values():
+		if st.owner == slot and st.tick >= from and st.tick <= to:
+			return true
+	for b: BurstTrack in bursts.values():
+		if b.owner == slot and b.tick >= from and b.tick <= to and CAST_BURSTS.has(b.kind) and not b.pulse:
+			return true
+	return false
+
+
+## Whether heal burst `b` came on a beat of a zone its owner has standing (Arena._pulse), not from a heal of his.
+func _on_beat(b: BurstTrack) -> bool:
+	for z: ZoneTrack in zones.values():
+		var skill: StringName = Skills.BLESSING if z.kind == Arena.ZoneKind.BLESSING else Skills.HEALING_MIST
+		if z.owner == b.owner and b.tick > z.tick and (b.tick - z.tick) % maxi(Skills.num_i(skill, "interval_ticks"), 1) == 0:
+			return true
+	return false
 
 
 ## M9c: the bursts, strikes and zones as the mirror arena's (CombatView draws them): each at the host's age at the drawing time

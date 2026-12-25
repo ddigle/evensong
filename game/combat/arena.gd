@@ -281,8 +281,20 @@ var spawn_timer: int = 0
 ## The shrine (dungeon): its footprint while it stands, hit points, display flash.
 var shrine_hp: int = 0
 var shrine_flash: int = 0
-## Tiles the spawner may put a heretic on (Config "M4a" spawning rows), computed once.
-var spawn_cells: Array[Vector2i] = []
+## Tiles the spawner may put a heretic on (Config "M4a" spawning rows). In a dungeon whose terrain changed (_sync_dungeon_terrain) they are worked
+## out when they are read next: a walk of the whole map, and digging changed it with every rock that broke.
+var spawn_cells: Array[Vector2i] = []:
+	get:
+		if _spawn_cells_due:
+			_spawn_cells_due = false
+			spawn_cells = dungeon_spawn_cells(data)
+		return spawn_cells
+	set(v):
+		_spawn_cells_due = false
+		spawn_cells = v
+var _spawn_cells_due: bool = false
+## How many ticks before a spawn try they are read for it: its own walk (_leads_away) has the try's tick.
+const SPAWN_CELLS_AHEAD_TICKS: int = 5
 ## Counters for logs and tests.
 var stats: Dictionary[String, int] = {}
 ## Quality 12-11, for the views only (no rule reads them): true while burning ground's or a corruption pool's own pulse hurts the players in
@@ -604,7 +616,7 @@ func _sync_dungeon_terrain() -> void:
 	if key == _synced_terrain:
 		return
 	_synced_terrain = key
-	spawn_cells = dungeon_spawn_cells(data)
+	_spawn_cells_due = true
 	count("terrain_synced")
 
 
@@ -779,6 +791,10 @@ func step(players: Array[Player]) -> Array[EditLog.WorldEdit]:
 	heretics = staying
 	if spawning and not players.is_empty():
 		spawn_timer += 1
+		if _spawn_cells_due and spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS and alive_heretics() < cap():
+			spawns_now()
+		elif spawn_timer == spawn_interval() - SPAWN_CELLS_AHEAD_TICKS + 2 and kinds_on and alive_heretics() < cap():
+			deep_cells()  # the elites' roll reads them (nothing to do while the terrain is as it was)
 		if spawn_timer >= spawn_interval():
 			spawn_timer = 0
 			leave_by_day(players)  # R83: the night's extra ones go first
@@ -2741,7 +2757,7 @@ func spawn_interval() -> int:
 ## 2-3: at night HERETIC_NIGHT_FREE_PCT percent of the tries (and all of them with no ash zone left) look away from the ash zones
 ## (_try_spawn_free); with kinds on the heretic's kind and elite are rolled (_spawn_rolled).
 func try_spawn(players: Array[Player]) -> HereticSim:
-	if not spawns_now() or alive_heretics() >= cap():
+	if alive_heretics() >= cap() or not spawns_now():
 		return null
 	if night_now() and not players.is_empty() \
 			and (spawn_cells.is_empty() or rng.randi_range(0, 99) < Config.HERETIC_NIGHT_FREE_PCT):
@@ -2753,7 +2769,7 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 		var c: Vector2i = spawn_cells[rng.randi_range(0, spawn_cells.size() - 1)]
 		var feet: Vector2 = spawn_feet(c)
 		if spawn_ok(feet, players) and _leads_away(c, players, within):
-			return _spawn_corrupted(feet, c, players) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
+			return _spawn_corrupted(feet, c, players, within) if map_id == Config.MAP_DUNGEON2 else _spawn_rolled(feet, c)
 	count("spawn_misses")
 	return null
 
@@ -2779,13 +2795,13 @@ func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2
 
 ## R75 (● §9): a spawn in the second dungeon at `feet` (tile `c`): the kind and elite rolled for its id as anywhere; a root goes on a corrupted
 ## tile instead (none free: a bloated one stays at `feet`), a hound brings the rest of its pack (no elites) to the free tiles round it (so a
-## pack may go past the cap). Returns the first one.
-func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player]) -> HereticSim:
+## pack may go past the cap). `within`: _leads_away's, filled by this try. Returns the first one.
+func _spawn_corrupted(feet: Vector2, c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> HereticSim:
 	if not kinds_on:
 		return null  # nothing but the corrupted lives there
 	var kind: StringName = roll_kind(next_id)
 	if kind == HereticSim.ROOT:
-		var ground: Vector2i = _root_cell(players)
+		var ground: Vector2i = _root_cell(players, within)
 		if ground == Walls.NO_CELL:
 			kind = HereticSim.BLOATED
 		else:
@@ -2818,12 +2834,11 @@ func spawn_pack(first: HereticSim, players: Array[Player]) -> int:
 
 
 ## R75: a random corrupted spawn tile for a root: free, and no other live root on it or next to it (Walls.NO_CELL: none).
-func _root_cell(players: Array[Player]) -> Vector2i:
+func _root_cell(players: Array[Player], within: Dictionary[Vector2i, bool]) -> Vector2i:
 	var ground: Array[Vector2i] = []
 	for c: Vector2i in spawn_cells:
 		if Purify.is_corrupted(data, c):
 			ground.append(c)
-	var within: Dictionary[Vector2i, bool] = {}
 	for attempt: int in (Config.HERETIC_SPAWN_TRIES if not ground.is_empty() else 0):
 		var c: Vector2i = ground[rng.randi_range(0, ground.size() - 1)]
 		var free: bool = spawn_ok(spawn_feet(c), players) and _leads_away(c, players, within)
