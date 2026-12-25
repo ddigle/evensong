@@ -52,6 +52,9 @@ var body: Sprite2D
 var slots: Dictionary[StringName, Sprite2D] = {}
 var hand_light: Sprite2D
 var hands_lit: bool = true
+## --test-look=thief (RigData.draft_signature): drawn as the draft thief; draft_walk: the walk frame it stands still in, -1 = none.
+var draft: bool = false
+var draft_walk: int = -1
 
 var _time: float = 0.0
 
@@ -115,6 +118,15 @@ func set_class_id(value: String) -> void:
 		return
 	class_id = value
 	signature = sig
+	_refresh()
+
+
+## --test-look: the draft thief's blades in place of the class's mark.
+func set_draft(walk_frame: int) -> void:
+	slots[signature.slot].visible = false
+	draft = true
+	draft_walk = walk_frame
+	signature = RigData.draft_signature()
 	_refresh()
 
 
@@ -192,25 +204,30 @@ func _refresh() -> void:
 		return
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
-	var sheet: Texture2D = RigData.sheet(anim)
+	var shown: int = anim
+	var col: int = frame
+	if draft and draft_walk >= 0 and action < 0:
+		shown = RigData.Anim.WALK
+		col = draft_walk
+	var sheet: Texture2D = RigData.draft_twin_sheet() if draft and shown == RigData.Anim.SWORD else RigData.sheet(shown)
 	if body.texture != sheet:
 		body.texture = sheet
-	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
-	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
-	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
+	body.region_rect = Rect2(RigData.body_rect(row, col, shown))
+	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(shown))
+	hand_light.visible = hands_lit and shown == RigData.Anim.MAGIC and class_id == "cleric"
 	if hand_light.visible:
 		hand_light.texture = RigData.MAGIC_LIGHT
 		hand_light.region_rect = body.region_rect
 		hand_light.offset = body.position
 		hand_light.scale = rig.scale
-	var held: bool = RigData.hides_signature(signature, anim)
+	var held: bool = RigData.hides_signature(signature, shown) or draft and shown == RigData.Anim.SWORD
 	for slot: StringName in RigData.SLOTS:
 		slots[slot].visible = slot == signature.slot and not held
 	var s: Sprite2D = slots[signature.slot]
 	if s.texture != signature.texture:
 		s.texture = signature.texture
 	s.region_rect = Rect2(signature.source_rect(row))
-	s.position = Vector2(RigData.layer_frame_pos(anim, row, frame) - RigData.FRAME_ORIGIN)
+	s.position = Vector2(RigData.layer_frame_pos(shown, row, col) - RigData.FRAME_ORIGIN)
 	var order: Array[StringName] = RigData.draw_order(row)
 	for i: int in order.size():
 		var node: Sprite2D = body if order[i] == RigData.SLOT_BODY else slots[order[i]]
