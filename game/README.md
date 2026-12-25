@@ -266,7 +266,7 @@ evensong.console.exe -- --join=<데스크탑 주소> --character=<이름> --clas
 
 | `--rendering-method` | `--rendering-driver` | ARM64 내보내기 |
 |---|---|---|
-| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스의 Vulkan 드라이버는 3D 셰이더를 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그래서 ARM64 빌드는 d3d12가 기본이다(`project.godot`의 `driver.arm64`) |
+| forward_plus (기본) | vulkan (기본), d3d12 | 들어 있다. Vulkan을 못 열면 엔진이 D3D12로 바꾼다. 서피스의 Vulkan 드라이버는 3D 셰이더를 컴파일하다 죽는다(`UNREACHABLE executed!`, godotengine/godot#116722. 대신 고르지 않고 꺼진다). 그래서 ARM64 빌드는 d3d12가 기본이고(`project.godot`의 `driver.arm64`), x64 빌드를 스냅드래곤에서 켜면 그래픽카드 이름을 보고 d3d12로 한 번 다시 켜진다(`core/driver_pick.gd`. 환경 변수 `EVENSONG_DRIVER_PICKED`가 있으면 그대로 둔다. 다시 켜진 쪽은 콘솔에 이어지지 않으므로 x64로 잴 때는 `--rendering-driver d3d12`를 직접 준다) |
 | mobile | vulkan, d3d12 | 들어 있다, 기기에서 확인 못 함 |
 | gl_compatibility | OpenGL | 쓰지 않는다: HD-2D의 모형이 검게 나온다(셰이더의 물건별 값이 256개까지만 된다, R101에 확인) |
 

@@ -71,6 +71,7 @@ func _check_project_settings() -> void:
 	check_eq(ProjectSettings.get_setting("rendering/2d/snap/snap_2d_vertices_to_pixel"), true, "snap vertices")
 	check_eq(ProjectSettings.get_setting("rendering/renderer/rendering_method"), "forward_plus", "renderer")
 	check_eq(ProjectSettings.get_setting("autoload/Cli"), "*res://core/cli.gd", "Cli autoload")
+	_check_driver()
 	for setting: String in WARNING_SETTINGS:
 		check_eq(ProjectSettings.get_setting(setting), 2, "%s = error" % setting)
 	check(FileAccess.file_exists("res://build/.gdignore"), "build/.gdignore keeps exports out of the import scan")
@@ -446,3 +447,19 @@ static func _scripts_under(dir: String) -> PackedStringArray:
 	for sub: String in DirAccess.get_directories_at(dir):
 		out.append_array(_scripts_under(dir.path_join(sub)))
 	return out
+
+
+## A Snapdragon draws with D3D12, whichever build it runs; the other machines keep Vulkan.
+func _check_driver() -> void:
+	const KEY: String = "rendering/rendering_device/driver"
+	check_eq(ProjectSettings.get_setting_with_override_and_custom_features(KEY, ["windows", "arm64"]), "d3d12", "the ARM64 build starts with D3D12")
+	check_eq(ProjectSettings.get_setting_with_override_and_custom_features(KEY, ["windows", "x86_64"]), "vulkan", "the x64 build with Vulkan")
+	const ADRENO: String = "Qualcomm(R) Adreno(TM) X1-85 GPU"
+	check(DriverPick.wrong("Windows", "vulkan", ADRENO, false), "an x64 build on a Snapdragon starts again")
+	check(not DriverPick.wrong("Windows", "vulkan", ADRENO, true), "but once")
+	check(not DriverPick.wrong("Windows", "d3d12", ADRENO, false), "not when it has D3D12")
+	check(not DriverPick.wrong("Windows", "vulkan", "NVIDIA GeForce RTX 5090", false), "nor another card")
+	check(not DriverPick.wrong("Linux", "vulkan", ADRENO, false), "nor another system")
+	check_eq(DriverPick.args_again([], []), PackedStringArray(["--rendering-driver", "d3d12"]), "no flags: the driver alone")
+	check_eq(DriverPick.args_again(["res://a.tscn"], ["--low"]), PackedStringArray(["res://a.tscn", "--rendering-driver", "d3d12", "--", "--low"]),
+		"the game's own flags stay behind the --")

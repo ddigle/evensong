@@ -118,6 +118,9 @@ var _pick_for_join: bool = false
 
 
 func _ready() -> void:
+	if DriverPick.leaving:
+		process_mode = Node.PROCESS_MODE_DISABLED
+		return
 	var options: CliOptions = options_override if options_override != null else CliOptions.current()
 	if not _booted:
 		_booted = true
