@@ -642,6 +642,13 @@ func _check_pick() -> void:
 	a1.vitals.hp = Config.PLAYER_HP_MAX
 	check(Skills.aim_target(h, hparty, a1.sim_position) == a1 and not Skills.aim_refused(h, a1),
 		"a buff throw at a full-HP ally: not refused (a buff, not a heal)")
+	h.skills_on = true
+	a1.vitals.buff_pct = Potions.buff_pct(ItemDB.Grade.FINE)
+	a1.vitals.buff_ticks = Potions.buff_ticks(ItemDB.Grade.FINE)
+	check(Skills.aim_refused(h, a1) and Skills.prepare(h, Skills.Slot.IDENTITY, a1.sim_position, hparty).why == Potions.WHY_STRONGER,
+		"a weaker buff under a stronger one that lasts longer: refused, and kept")
+	a1.vitals.buff_pct = 0
+	a1.vitals.buff_ticks = 0
 	# A healing potion nobody there needs stays in the bag (it broke over them and healed 0).
 	h.inventory.clear()
 	h.inventory.add(&"potion_healing", 1)
