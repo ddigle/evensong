@@ -641,7 +641,7 @@ func _build_air() -> void:
 	add_child(_flies)
 
 
-func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
+static func _specks(n: int, life: float, size: float, col: Color) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
@@ -706,6 +706,7 @@ func _follow(delta: float) -> void:
 		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
 		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
 	flat.follow(middle)
+	solids.hero_at = hero
 	solids.follow(delta)
 	walls.follow()
 	ghost.follow(WorldProgress.tier_of(world.data))

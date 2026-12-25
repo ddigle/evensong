@@ -294,6 +294,16 @@ func _check_game() -> void:
 	view.solids._look(felled)
 	check(is_equal_approx(Village.real(trunk.get_meta(&"thin")), 0.4), "one with an enemy behind it is thinned")
 	felled.sprite.modulate.a = 1.0
+	# felled: its stump is there at once, and it goes over, lies and is gone
+	world.data.set_value(WorldData.Layer.PLACEABLE, tree_at, WorldData.PLACEABLE_STUMP)
+	world.fixtures.update_cell(tree_at)
+	view.solids.follow(0.0)
+	check(view.solids.falling.size() == 1 and not view.solids.shown.has(felled) and is_instance_valid(trunk), "a felled tree does not vanish")
+	view.solids.follow(Solids3D.FALL_TIME)
+	check(trunk.basis.y.normalized().y < 0.6, "it goes over")
+	view.solids.follow(Solids3D.LIE_TIME + Solids3D.GONE_TIME + 0.01)
+	await await_frames(2)
+	check(view.solids.falling.is_empty() and not is_instance_valid(trunk), "and is gone")
 	# a lamp and whoever carries one go out for good while it is on
 	var lamp: PointLight2D = TorchLight.make(80, 0.9, main.player.position)
 	world.lighting.torches.add_child(lamp)
