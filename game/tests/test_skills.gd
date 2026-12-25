@@ -642,6 +642,20 @@ func _check_pick() -> void:
 	a1.vitals.hp = Config.PLAYER_HP_MAX
 	check(Skills.aim_target(h, hparty, a1.sim_position) == a1 and not Skills.aim_refused(h, a1),
 		"a buff throw at a full-HP ally: not refused (a buff, not a heal)")
+	# A healing potion nobody there needs stays in the bag (it broke over them and healed 0).
+	h.inventory.clear()
+	h.inventory.add(&"potion_healing", 1)
+	h.inventory.select(0)
+	h.skills_on = true
+	var hurt: Player = player(d, "miner", a1.sim_position + Vector2(8, 0))
+	var three: Array[Player] = [h, a1, hurt]
+	check(Skills.aim_refused(h, a1, three) and Skills.prepare(h, Skills.Slot.IDENTITY, a1.sim_position, three).why == Skills.WHY_FULL_HP,
+		"a healing throw where everyone is at full HP: refused")
+	hurt.vitals.hp = 50
+	check(not Skills.aim_refused(h, a1, three) and Skills.prepare(h, Skills.Slot.IDENTITY, a1.sim_position, three).ok(), "someone hurt beside him: thrown")
+	hurt.vitals.hp = Config.PLAYER_HP_MAX
+	a1.vitals.hp = 50
+	check(Skills.prepare(h, Skills.Slot.IDENTITY, a1.sim_position, three).ok(), "he is hurt himself: thrown")
 
 
 # --- threat (○ §2.3) ------------------------------------------------------------------------------------

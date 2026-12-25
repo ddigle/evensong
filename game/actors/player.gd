@@ -660,7 +660,7 @@ func make_frame(input: Vector2i, mouse: Vector2, aiming: bool, use_pressed: bool
 		return f
 	if skills_on:
 		skill_aim_target = Skills.aim_target(self, party(), f.cursor)  # M9 review: none while a panel is open or carrying
-		skill_aim_refused = Skills.aim_refused(self, skill_aim_target)
+		skill_aim_refused = Skills.aim_refused(self, skill_aim_target, party())
 	if _channel_pending:
 		_channel_pending = false
 		if purify_on and vitals.alive() and not carrying_altar and data != null \
