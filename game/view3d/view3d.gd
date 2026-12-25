@@ -756,6 +756,17 @@ func _chimney() -> GPUParticles3D:
 
 # --- every frame -------------------------------------------------------------------------------------------------------------------------
 
+## The players this machine has: a session's on every map, else those on this one.
+func _everyone() -> Array[Player]:
+	if main.net == null or main.net.members.is_empty():
+		return cards.folk()
+	var out: Array[Player] = []
+	for m: NetMember in main.net.members.values():
+		if m.player != null and is_instance_valid(m.player):
+			out.append(m.player)
+	return out
+
+
 func _follow(delta: float) -> void:
 	_sort_layers()
 	var p: Player = main.player
@@ -776,7 +787,7 @@ func _follow(delta: float) -> void:
 	walls.follow()
 	rite.follow()
 	fall.follow(world.data.boss_fight)
-	if fall.watch(cards.folk(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
+	if fall.watch(_everyone(), p) and CliOptions.current().screenshot.is_empty():  # the picture jumps to the altar: as into another map
 		_dusk.color.a = 1.0
 		_dusk.visible = true
 	ghost.follow(WorldProgress.tier_of(world.data), Village.kind_of(world.data) != Village.Kind.FRONT)

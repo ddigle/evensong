@@ -1095,6 +1095,13 @@ func _check_fall(main: Main, view: View3D, map: int) -> void:
 	late.watch([p], null)
 	p.visible = true
 	check_eq(late.wakes, 2, "a friend on another map wakes there")
+	var far: NetMember = NetMember.new()  # a host's friend whose body lies in a map that is not shown
+	far.player = Player.new()
+	main.net.members[7] = far
+	check(view._everyone() == ([far.player] as Array[Player]), "a session's players are watched whatever map they are on")
+	main.net.members.erase(7)
+	check(view._everyone().has(p), "without one, those of this map")
+	far.player.free()
 	Fall3D._lain[p.get_instance_id()] = -(Time.get_ticks_msec() - Fall3D.LATE_MSEC - 50)
 	late.watch([p], p)
 	check_eq(late.wakes, 2, "not when it was out of sight")
