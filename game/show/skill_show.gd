@@ -28,11 +28,14 @@ const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
 const AMBER: Vector3 = Vector3(1.9, 0.85, 0.25)
 const TEAL: Vector3 = Vector3(0.25, 1.35, 1.15)
 
+static var _feathers: Dictionary[Vector2i, ArrayMesh] = {}
+
 var from: Vector2  # the player's feet (world px)
 var to: Vector2  # the middle of the foes
 
 
 func play(what: String) -> void:
+	ready_all()
 	from = main.player.sim_position
 	to = beside(from, Vector2(6.6, 0.4))
 	match what:
@@ -652,6 +655,13 @@ func dawn_wings() -> void:
 
 ## A feather `long` px, its quill below.
 static func _feather(long: int, wide: int) -> ArrayMesh:
+	var id: Vector2i = Vector2i(long, wide)
+	if not _feathers.has(id):
+		_feathers[id] = _new_feather(long, wide)
+	return _feathers[id]
+
+
+static func _new_feather(long: int, wide: int) -> ArrayMesh:
 	var rows: PackedStringArray = []
 	for y: int in long:  # from the tip down
 		var k: float = float(y) / long
@@ -668,20 +678,32 @@ static func _feather(long: int, wide: int) -> ArrayMesh:
 	return voxels(rows, {"s": Color(1.0, 0.92, 0.7, 1.7), "w": Color(1.0, 0.96, 0.86, 1.0), "g": Color(1.0, 0.78, 0.38, 1.3)}, 1.0)
 
 
+const MANY: PackedInt32Array = [15, 12, 9]
+
+
+static func _long(k: float, row: int) -> int:
+	return roundi(lerpf(20.0, 60.0, pow(k, 0.8)) * (1.0 if row == 0 else 0.62 if row == 1 else 0.36))
+
+
+## Makes what is heavy to make (0.12 s) before the skill is used.
+static func ready_all() -> void:
+	for row: int in 3:
+		for i: int in MANY[row]:
+			_feather(_long(float(i) / (MANY[row] - 1), row), 2 if row == 2 else 3)
+
+
 ## One wing (`side` 1 right, -1 left): the long feathers behind, two rows of short ones before them. Their places: _spread.
 func _wing(side: float) -> Node3D:
 	var w: Node3D = Node3D.new()
 	w.position = over(from, 1.15) + Vector3(side * 0.22, 0.0, -0.35)
 	add_child(w)
 	w.set_meta(&"side", side)
-	const MANY: PackedInt32Array = [15, 12, 9]
-	const LONG: PackedFloat32Array = [1.0, 0.62, 0.36]
 	const LIT: PackedFloat32Array = [0.34, 0.5, 0.75]
 	for row: int in 3:
 		var n: int = MANY[row]
 		for i: int in n:
 			var k: float = float(i) / (n - 1)
-			var long: int = roundi(lerpf(20.0, 60.0, pow(k, 0.8)) * LONG[row])
+			var long: int = _long(k, row)
 			var f: MeshInstance3D = solid(_feather(long, 2 if row == 2 else 3), Vector3.ZERO)
 			f.reparent(w, false)
 			f.set_meta(&"k", k)

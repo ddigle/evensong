@@ -20,6 +20,7 @@ config/custom_user_dir_name="Evensong"
 [autoload]
 
 Cli="*res://core/cli.gd"
+Reel="*res://show/reel.gd"
 
 [debug]
 
