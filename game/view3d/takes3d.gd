@@ -53,6 +53,12 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit) -> void:
 		v.takes._took(at)
 
 
+## Whether VEGETATION value `v` is a plant, not bare soil.
+static func _grows(v: int) -> bool:
+	var f: Farming.Field = Farming.Field.of(v)
+	return v != 0 and (f == null or f.kind != Farming.KIND_NONE)
+
+
 func _took(at: Vector2) -> void:
 	var ms: int = Time.get_ticks_msec()
 	if ms - _place_at > APART_MSEC:
@@ -72,8 +78,10 @@ static func place_of(d: WorldData, e: EditLog.WorldEdit) -> Vector2:
 		EditLog.Kind.CELL:
 			var gone: bool = false  # not a hit that breaks nothing, a crop that grows, a door, what is put there
 			match e.layer:
-				WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.VEGETATION, WorldData.Layer.FLOOR_PIECE:
+				WorldData.Layer.WALL, WorldData.Layer.ORE, WorldData.Layer.FLOOR_PIECE:
 					gone = e.value == 0
+				WorldData.Layer.VEGETATION:
+					gone = _grows(d.get_value(e.layer, e.cell)) and not _grows(e.value)  # a field stays wet after the harvest
 				WorldData.Layer.PLACEABLE:
 					gone = GONE.has(e.value)
 			if gone and d.get_value(e.layer, e.cell) != e.value:

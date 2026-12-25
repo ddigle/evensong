@@ -18,6 +18,12 @@ const MEND_SEC: float = 0.7
 const ROCK: Color = Color(0.5, 0.4, 0.3)
 const ROCK_2: Color = Color(0.42, 0.4, 0.42)  # the second dungeon's
 const BUILT: Color = Color(0.6, 0.55, 0.53)
+## PROVISIONAL (by eye): how many bits a field throws, from how far up (units), and their colours.
+const FIELD_BITS: int = 9
+const FIELD_UP: float = 0.15
+const EARTH: Color = Color(0.5, 0.33, 0.2)
+const WATER: Color = Color(0.5, 0.72, 0.86)
+const LEAF: Color = Color(0.4, 0.58, 0.22)
 const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
@@ -31,6 +37,7 @@ var ground: Ground3D
 var _frame: int = -1
 var _now: int = 0
 static var _bits: ParticleProcessMaterial  # kept, so that no shader is made anew in a fight
+static var _hops: ParticleProcessMaterial  # the same, lower: a field's
 static var _box: BoxMesh
 static var _dust: ParticleProcessMaterial
 static var _puff: QuadMesh
@@ -67,6 +74,8 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 			v.debris.burst(at, BREAK_BITS, DARK, true)
 		elif THINGS.has(was) != THINGS.has(e.value):
 			v.debris.burst((Vector2(e.cell) + Vector2(0.5, 1.0)) * Config.TILE, 0, DARK, true)
+	elif field_colour(e, was).a > 0.0:
+		v.debris.burst((Vector2(e.cell) + Vector2(0.5, 0.7)) * Config.TILE, FIELD_BITS, field_colour(e, was), false, FIELD_UP, true)
 	elif e.layer == WorldData.Layer.WALL:
 		var stone: Color = BUILT if Walls.is_built_kind(was & Walls.KIND_MASK) else ROCK_2 if w.data.map_id == Config.MAP_DUNGEON2 else ROCK
 		match kind_of(was, e.value):
@@ -78,6 +87,20 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 				v.debris.burst(before, 0, stone, true)
 
 
+## What flies up when a field is worked: earth from the hoe, water from the can, leaves from the sickle; clear: nothing (it grows, it dries).
+static func field_colour(e: EditLog.WorldEdit, was: int) -> Color:
+	if e.layer == WorldData.Layer.FLOOR and e.value == Terrain.SOIL and was == Terrain.GRASS:
+		return EARTH
+	if e.layer == WorldData.Layer.VEGETATION:
+		var before: Farming.Field = Farming.Field.of(was)
+		var after: Farming.Field = Farming.Field.of(e.value)
+		if before != null and before.kind != Farming.KIND_NONE and (after == null or after.kind == Farming.KIND_NONE):
+			return LEAF
+		if after != null and after.wet and (before == null or not before.wet and before.kind == after.kind and before.stage == after.stage):
+			return WATER
+	return Color.TRANSPARENT
+
+
 ## Makes what the first of each kind would make in the middle of a fight.
 func ready_all() -> void:
 	if _bits == null:
@@ -85,14 +108,14 @@ func ready_all() -> void:
 
 
 ## `n` bits of `stone` and (`dusty`) dust before the wall whose foot is at world px `at`.
-func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
+func burst(at: Vector2, n: int, stone: Color, dusty: bool, up: float = 0.8, small: bool = false) -> void:
 	if not _may():
 		return
 	if _bits == null:
 		_make()
 	var foot: Vector3 = ground.at(at)
 	if n > 0:
-		var bits: GPUParticles3D = _once(n, 0.7, _bits, _box, foot + Vector3(0.0, 0.8, 0.0))
+		var bits: GPUParticles3D = _once(n, 0.45 if small else 0.7, _hops if small else _bits, _box, foot + Vector3(0.0, up, 0.0))
 		var c: Color = stone.srgb_to_linear()
 		bits.set_instance_shader_parameter(&"tint", Vector3(c.r, c.g, c.b))
 	if dusty:
@@ -164,6 +187,12 @@ static func _make() -> void:
 	_bits.gravity = Vector3(0.0, -11.0, 0.0)
 	_bits.scale_min = 0.6
 	_bits.scale_max = 1.5
+	_hops = _bits.duplicate() as ParticleProcessMaterial
+	_hops.emission_box_extents = Vector3(0.35, 0.05, 0.25)
+	_hops.direction = Vector3(0.0, 1.0, 0.2)
+	_hops.spread = 32.0
+	_hops.initial_velocity_min = 1.4
+	_hops.initial_velocity_max = 2.9
 	_box = BoxMesh.new()
 	_box.size = Vector3(2.0, 2.0, 2.0) * Ground3D.PX
 	var m: ShaderMaterial = ShaderMaterial.new()
