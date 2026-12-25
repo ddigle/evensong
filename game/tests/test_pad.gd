@@ -60,6 +60,17 @@ static func stick(right: bool, v: Vector2) -> void:
 	axis(JOY_AXIS_RIGHT_Y if right else JOY_AXIS_LEFT_Y, v.y)
 
 
+## Key `k` pressed and let go.
+static func key_tap(k: Key) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventKey = InputEventKey.new()
+		e.keycode = k
+		e.physical_keycode = k
+		e.pressed = down
+		Input.parse_input_event(e)
+	Input.flush_buffered_events()
+
+
 ## A hand on the mouse: the controller is put down.
 static func mouse() -> void:
 	var e: InputEventMouseMotion = InputEventMouseMotion.new()
@@ -484,6 +495,19 @@ func _check_title() -> void:
 	menu.show_screen(TitleMenu.Screen.NEW_CHARACTER)
 	await await_frames(3)
 	check(menu._char_name.text.is_empty() and menu._char_name.is_editing(), "with the mouse and keyboard: empty, to be typed")
+	# The arrows go through the fields though they are written in at once, and one Esc goes back.
+	menu.show_screen(TitleMenu.Screen.NEW_WORLD)
+	await await_frames(3)
+	var walked: PackedStringArray = []
+	for key: Key in [KEY_DOWN, KEY_DOWN, KEY_UP, KEY_UP]:
+		key_tap(key)
+		await await_frames(3)
+		var now: Control = menu.get_viewport().gui_get_focus_owner()
+		walked.append("seed" if now == menu._world_seed else "name" if now == menu._world_name else now.get_class())
+	check_eq(walked, PackedStringArray(["seed", "Button", "seed", "name"]), "down to the buttons and up again")
+	key_tap(KEY_ESCAPE)
+	await await_frames(3)
+	check(menu.screen == TitleMenu.Screen.WORLDS, "one Esc: back")
 	menu.get_parent().remove_child(menu)
 	menu.free()
 

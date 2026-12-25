@@ -1069,7 +1069,7 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 			break
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
-			if parent.has(n) or not data.in_bounds(n) or not _walks(data, c, n, fine):
+			if parent.has(n) or not data.in_bounds(n) or not _walks(data, c, n, fine, c == from):
 				continue
 			parent[n] = c
 			queue.append(n)
@@ -1083,14 +1083,16 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 
 
 ## Whether the feet get from the middle of tile `c` to the middle of its neighbour `n`. Beside a finely divided tile (Village.fine_cells) both
-## middles may be open with a fence between them.
-static func _walks(data: WorldData, c: Vector2i, n: Vector2i, fine: Dictionary[int, int]) -> bool:
+## middles may be open with a fence between them. `first`: the walker stands on `c`, perhaps beside its blocked middle.
+static func _walks(data: WorldData, c: Vector2i, n: Vector2i, fine: Dictionary[int, int], first: bool = false) -> bool:
 	var to: Vector2 = (Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE
 	if not Movement.can_stand(data, to):
 		return false
 	if not fine.has(data.index_of(c)) and not fine.has(data.index_of(n)):
 		return true
 	var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+	if first and not Movement.can_stand(data, from):
+		return true
 	for part: float in [0.25, 0.5, 0.75]:
 		if not Movement.can_stand(data, from.lerp(to, part)):
 			return false
