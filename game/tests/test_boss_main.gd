@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## M12a through main.tscn offline: the dungeon's arena has the boss fight from the world seed (the surface's none), the world's progress is one
 ## object on both maps' data, the fight's view (the boss, a node per pillar), --test-boss next to the arena (asleep) and inside it (awake),
 ## the HUD's boss bar (in its room while it is awake, else none), a kill through the local player's sword (the relic in the inventory,
-## the world's flag, the log), the relic bench's altar upgrade through the crafting panel (tier 1: the light, the zone, candA, the row
+## the world's flag, the log), the relic bench's altar upgrade through the crafting panel (tier 1: the light, the zone, the raised altar's picture, the row
 ## refused after), --test-pillar-hits and --test-altar-tier, the new flags' and bot commands' parsing, the bot's boss commands.
 
 const TICK: float = 1.0 / 60.0
@@ -238,7 +238,8 @@ func _check_main() -> void:
 	check_eq(main.world_progress().altar_tier, 1, "main: tier 1")
 	check_eq(p.inventory.count_of(Config.BOSS_RELIC), 0, "main: the relic spent")
 	check_eq(main.world.safe_zone.radius, float(9 * Config.TILE), "main: the zone 9 tiles (was %d)" % roundi(zone_before))
-	check(main.world.altar.tier == 1 and main.world.altar.sprite.texture == Altar.LIT_UP1, "main: candA")
+	check_eq(main.world.altar.tier, 1, "main: the altar raised")
+	check_eq(SessionHost.altar_picture(main.world), Village.layout(Village.Kind.OAK).altars["1"]["base"], "main: the raised altar's picture")
 	check_eq(main.world.lighting.altar_light.zone.radius, float(9 * Config.TILE), "main: the light is the zone")
 	check(not main.crafting_open() and main.world.raise_view != null, "main: the panel closed, the ring of light runs (2-3)")
 	# The click on that row closed the panel within its own press: the tick after it still reads the button, and uses nothing with it.

@@ -22,7 +22,7 @@ def main():
         for x in range(0, out.width, 16):
             out.paste(grass, (x, y))
     for i, (old, new) in enumerate(zip(OLD, NEW)):
-        for row, path in ((0, old and ART / "env" / f"{old}.png"), (1, OUT / f"{new}_f01.png")):
+        for row, path in ((0, old and REPO / "assets" / "concept" / "04-env" / f"{old}.png"), (1, OUT / f"{new}_f01.png")):
             if path:
                 im = Image.open(path).convert("RGBA")
                 im = im.crop(im.getbbox())

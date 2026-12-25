@@ -1114,56 +1114,52 @@ func _check_old_world() -> void:
 
 # --- the pictures --------------------------------------------------------------------------------------------------------------------
 
-## The view draws every state of the fight in both sets (placeholders or not) and shows the ward.
+## The view draws every state of the fight and shows the ward.
 func _check_view() -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		var a: Arena = saint_on([Vector2i(17, 12)])
-		var host: Node2D = Node2D.new()
-		var entities: Node2D = Node2D.new()
-		host.add_child(entities)
-		add_node(host)
-		var v: BossFightView = BossFightView.new()
-		host.add_child(v)
-		v.setup(a.boss, entities)
-		var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(30, 0)))
-		var party: Array[Player] = [p]
-		check(v.boss is SaintView, "the saint's own view")
-		# the pools' layer comes later (CombatView makes it with the first kinds): the warnings and beams still go over it
-		var pools_layer: Node2D = Node2D.new()
-		host.add_child(pools_layer)
-		host.move_child(pools_layer, entities.get_index())
-		v.sync()
-		check(v.ground.get_index() > pools_layer.get_index() and v.ground.get_index() < entities.get_index(), "its warnings lie over the pools, under the figures")
-		for what: int in BossSim.SAINT_ATTACKS:
-			attack(a, what, p, party, 0)
-			for t: int in 90:
-				B.run_world(a, party, 1)
-				a.boss.sim.recover = 9999
-				v.sync()
-				if v.boss.body.texture == null or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
-					fail("%s tick %d: no picture" % [BossSim.ATTACK_NAMES[what], t])
-					break
-		a.boss.sim.pos = a.pools[0].pos
-		a.boss.hit(20, p.get_instance_id())
-		v.sync()
-		var saint: SaintView = v.boss
-		check(saint.warded and saint.ward_ticks > 0, "the ward shows on a halved blow")
-		a.boss._flash(&"rise", B.near_home(a, Vector2(-40, 0)), 16.0)
-		v.sync()
-		check_eq(v.rises.size(), 1 if fable else 0, "a called root's rising stands among the figures (the old set: rings on the ground)")
-		B.run_world(a, party, BossFight.FLASH_TICKS)
-		v.sync()
-		check(v.rises.is_empty(), "and is gone")
-		_check_behind(v, a, p)
-		a.boss.hit(99999, p.get_instance_id())
-		B.run_world(a, party, 60)
-		v.sync()
-		check(not saint.warded and not saint.light.visible, "dead: no ward, no light")
-		check_eq(saint.ember.enabled, fable, "its own picture's fallen halo still glows")
-		v.clear()
-	ArtStyle.fable = was
+	var a: Arena = saint_on([Vector2i(17, 12)])
+	var host: Node2D = Node2D.new()
+	var entities: Node2D = Node2D.new()
+	host.add_child(entities)
+	add_node(host)
+	var v: BossFightView = BossFightView.new()
+	host.add_child(v)
+	v.setup(a.boss, entities)
+	var p: Player = player(a.data, "paladin", B.near_home(a, Vector2(30, 0)))
+	var party: Array[Player] = [p]
+	check(v.boss is SaintView, "the saint's own view")
+	# the pools' layer comes later (CombatView makes it with the first kinds): the warnings and beams still go over it
+	var pools_layer: Node2D = Node2D.new()
+	host.add_child(pools_layer)
+	host.move_child(pools_layer, entities.get_index())
+	v.sync()
+	check(v.ground.get_index() > pools_layer.get_index() and v.ground.get_index() < entities.get_index(), "its warnings lie over the pools, under the figures")
+	for what: int in BossSim.SAINT_ATTACKS:
+		attack(a, what, p, party, 0)
+		for t: int in 90:
+			B.run_world(a, party, 1)
+			a.boss.sim.recover = 9999
+			v.sync()
+			if v.boss.body.texture == null or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
+				fail("%s tick %d: no picture" % [BossSim.ATTACK_NAMES[what], t])
+				break
+	a.boss.sim.pos = a.pools[0].pos
+	a.boss.hit(20, p.get_instance_id())
+	v.sync()
+	var saint: SaintView = v.boss
+	check(saint.warded and saint.ward_ticks > 0, "the ward shows on a halved blow")
+	a.boss._flash(&"rise", B.near_home(a, Vector2(-40, 0)), 16.0)
+	v.sync()
+	check_eq(v.rises.size(), 1, "a called root's rising stands among the figures")
+	B.run_world(a, party, BossFight.FLASH_TICKS)
+	v.sync()
+	check(v.rises.is_empty(), "and is gone")
+	_check_behind(v, a, p)
+	a.boss.hit(99999, p.get_instance_id())
+	B.run_world(a, party, 60)
+	v.sync()
+	check(not saint.warded and not saint.light.visible, "dead: no ward, no light")
+	check(saint.ember.enabled, "its fallen halo still glows")
+	v.clear()
 	# The leader's figure does the same.
 	var l: Arena = B.fight_on(B.open_dungeon(), B.test_room())
 	var lhost: Node2D = Node2D.new()
@@ -1204,10 +1200,9 @@ func _check_behind(v: BossFightView, a: Arena, p: Player) -> void:
 ## The art contract: the manifest's seven sheets on 64 x 64 cells in three rows with the figure in its box, the warning poses held until the blow,
 ## the pillar's four looks, the effects as wide and long as the rules' reach.
 func _check_art() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	var drawn: PackedStringArray = []
-	if check(SaintArt.has_body(), "the manifest names its seven sheets and they are there"):
+	if check(Array(SaintArt.ANIMS).all(func(anim: String) -> bool:
+			return ResourceLoader.exists(SaintArt.DIR + HereticArt.text(SaintArt.anim_row(anim), "file"))), "the manifest names its seven sheets and they are there"):
 		for anim: String in SaintArt.ANIMS:
 			var row: Dictionary = SaintArt.anim_row(anim)
 			var columns: int = HereticArt.num(row, "columns")
@@ -1236,7 +1231,7 @@ func _check_art() -> void:
 						"%s cell %d: at most 45 px tall, on its feet: %s" % [anim, c, used])
 		drawn.append("body")
 	for path: String in [SaintArt.PILLAR, SaintArt.PILLAR_GLINT]:
-		check(ResourceLoader.exists(path) and Vector2i((load(path) as Texture2D).get_size()) == Vector2i(PillarArt.PICTURE.get_size()) * Vector2i(4, 1),
+		check(ResourceLoader.exists(path) and Vector2i((load(path) as Texture2D).get_size()) == PillarArt.SIZE * Vector2i(4, 1),
 			"%s: four looks of the first pillar's size" % path.get_file())
 	# the effects lie on the rules' places and are as wide as what they hurt
 	var reach: Dictionary[String, float] = {SaintArt.LAND: BossSim.attack_num(SCATTER, "radius_px"), SaintArt.SLAM: BossSim.attack_num(SLAM, "radius_px")}
@@ -1269,4 +1264,3 @@ func _check_art() -> void:
 			check(absf(far - length) <= 2.0 and absf(off - half) <= 1.5, "%s: the beam's length and width (%.1f, %.1f each side)" % [fx, far, off])
 		drawn.append(fx)
 	check_eq(drawn.size(), 1 + SaintArt.FX.size(), "every picture was looked at")
-	ArtStyle.fable = was

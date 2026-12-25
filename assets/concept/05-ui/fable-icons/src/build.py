@@ -2,7 +2,7 @@
 # (채집물 그림), 출력은 ../<item id>_f01.png (16x16).
 # 실행: uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py [icons|all] [--copy]   (all = 아이콘 + 대조표)
 # 게임에는 출력 PNG를 바이트 그대로 game/art/fable/icons/로 복사한다(--copy, test_items가 md5 확인).
-# sheet: 기존 아이콘(src/old/, game/tools/dump_item_icons.gd로 뽑음) 대 새 아이콘 대조표 ../contact_f01.png (HUD 칸 위 4배 + 1배, 이름).
+# sheet: 기존 아이콘(src/old/, 지금은 없는 도구로 뽑아 둔 것) 대 새 아이콘 대조표 ../contact_f01.png (HUD 칸 위 4배 + 1배, 이름).
 # /// script
 # requires-python = ">=3.12"
 # dependencies = ["pillow"]

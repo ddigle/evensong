@@ -6,12 +6,11 @@ extends "res://tests/base_test.gd"
 
 
 func run() -> Array[String]:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	_check_ground()
 	_check_meshes()
+	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	await _check_game()
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
 	return failures
 
 
@@ -211,6 +210,20 @@ func _check_game() -> void:
 	guest.free()
 	await await_frames(2)
 	check_eq(view.cards.count().x, plain, "and loses it")
+	var tree_at: Vector2i = world.fixtures._turning.keys()[0]
+	var felled: SolidStage.Seen = world.fixtures._turning[tree_at]
+	var trunk: Node3D = view.solids.shown[felled]
+	var stood: float = trunk.position.x
+	world.solids.push(felled, 1.0)
+	view.solids.follow(0.016)
+	check(trunk.position.x > stood, "a chopped tree is pushed aside")
+	world.solids.push(felled, 0.0)
+	view.solids.follow(0.016)
+	check(is_equal_approx(trunk.position.x, stood) and world.solids.pushed.is_empty(), "and stands again")
+	felled.sprite.modulate.a = 0.4
+	view.solids._look(felled)
+	check(is_equal_approx(Village.real(trunk.get_meta(&"thin")), 0.4), "one with an enemy behind it is thinned")
+	felled.sprite.modulate.a = 1.0
 	# a lamp and whoever carries one go out for good while it is on
 	var lamp: PointLight2D = TorchLight.make(80, 0.9, main.player.position)
 	world.lighting.torches.add_child(lamp)

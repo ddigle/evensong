@@ -1,6 +1,6 @@
 class_name HereticSim
 extends RefCounted
-## One heretic (M4a: the slice's one enemy kind, melee; 03-pixel heretic_v02 sheets): its state and
+## One heretic (M4a: the slice's one enemy kind, melee; 03-pixel heretic sheets): its state and
 ## the timing of its animations. The arena (combat/arena.gd) runs its behaviour each tick; the view is
 ## actors/heretic.gd. Values are PROVISIONAL (Config "M4a").
 ##
@@ -39,8 +39,7 @@ enum Anim { WALK, IDLE, ATTACK, HURT, DEATH }
 
 const STATE_NAMES: PackedStringArray = ["idle", "chase", "attack", "hurt", "edge", "return", "dead"]
 const ANIM_NAMES: PackedStringArray = ["walk", "idle", "attack", "hurt", "death"]
-## The knife's heretic_v02 sheet layout as rule timing (attack_ticks, hit_frame, hurt_ticks, death_ticks: the same with either picture
-## set). The drawing (the cells, the sheets, 2-3 the other kinds' pictures) is the view's: Heretic (CELLS, old_pose), HereticArt (f01).
+## The knife's sheet layout as rule timing (attack_ticks, hit_frame, hurt_ticks, death_ticks). The drawing is the view's: Heretic, HereticArt.
 const FRAME_COUNTS: PackedInt32Array = [6, 4, 8, 6, 7]
 const FIRST_COLUMN: PackedInt32Array = [0, 0, 1, 0, 0]
 ## IMPL: walk and idle frame times in ticks (the player's Config.WALK_FRAME_TIME / IDLE_FRAME_TIME).

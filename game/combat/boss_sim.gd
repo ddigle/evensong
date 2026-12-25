@@ -18,7 +18,7 @@ extends RefCounted
 enum State { SLEEP, CHASE, ATTACK, RETURN, DEAD }
 ## 2-3: SCATTER, CROSS and SLAM are the saint's (appended: an attack's number is on the wire and the first four keep theirs).
 enum Attack { NONE, CLEAVE, VOLLEY, BURN, SCATTER, CROSS, SLAM }
-## M12 boss art: its sheets (BossView.SHEETS). The first five are HereticSim.Anim's (same values, same frame counts); CAST is its own.
+## M12 boss art: its sheets (LeaderArt.sheet). The first five are HereticSim.Anim's (same values, same frame counts); CAST is its own.
 ## 2-3: SCATTER, CROSS and SLAM: the saint's action sheets (it has no ATTACK or CAST).
 enum Anim { WALK, IDLE, ATTACK, HURT, DEATH, CAST, SCATTER, CROSS, SLAM }
 

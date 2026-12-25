@@ -343,7 +343,6 @@ var _spread_entrance_noted: bool = false
 
 
 func _ready() -> void:
-	ArtStyle.locked = true  # 2-2b: the picture set holds until this game ends (GameSettings.apply)
 	if world.data == null:
 		world.generate(save_flags.world_seed if save_flags != null else CliOptions.current().world_seed)
 	var options: CliOptions = CliOptions.current()
@@ -4085,7 +4084,7 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 ## over the heads of `everyone` (none of the turn's arrow over `local`, this machine's own player), and on `hud` the local player's
 ## prompt `prompt` (Prayer.Dir, -1 = none) with `left` ticks of its window and the key it sent `sent` (-1 = none). M10-fix: and the
 ## lamps' grid while `local` is at the altar (it prays, meditates, or stands within Config.PRAYER_HUD_LAMPS_REACH_PX). Main every
-## tick; tools/check_render.gd draws a host's prayer and a client's mirror of it with it.
+## tick.
 static func show_prayer_from(pr: Prayer, on: bool, w: GameWorld, view: PrayerView, everyone: Array[Player], local: Player, h: Hud,
 		prompt: int, left: int, sent: int) -> void:
 	var looks: PackedInt32Array = PackedInt32Array()
@@ -5481,7 +5480,6 @@ func _tick_progress_saves() -> void:
 ## Quitting (get_tree().quit(), --quit-after, a test freeing this Main): the open world and character are written, unless they just were
 ## (_saved_to_leave: the window closed, back to the start menu, a session's end).
 func _exit_tree() -> void:
-	ArtStyle.locked = false
 	_join_save(false)  # perf [13]: an autosave under way is finished before anything quits
 	if _started and not _quit_saved:
 		_quit_saved = true

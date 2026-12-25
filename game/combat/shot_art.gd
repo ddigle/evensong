@@ -1,11 +1,11 @@
 class_name ShotArt
 extends RefCounted
-## 2-3 (ArtStyle.fable; view only): the new set's projectiles (CombatView draws them): the arrow and the piercing arrow, the holy bolt, a
+## 2-3 (view only): the projectiles (CombatView draws them): the arrow and the piercing arrow, the holy bolt, a
 ## thrown potion and where it breaks, the arrows and rocks of the sky strikes. Byte copies of assets/concept/03-pixel/fable-shots
 ## (src/build.py --copy: hand-placed pixels and drawing rules, no generated picture).
 ## A shot is never rotated: its sheet has a cell per direction (DIRS, clockwise from east, the shot in the cell's middle), so a 1 px shaft
 ## stays whole and outlined whichever way it flies. Its frames step with the way it has come, not with the clock: a paused shot stands still.
-## Sizes, places and what a shot hits are the old set's (Config.SHOT_DRAW_LIFT_PX, CombatView.flask_offset, SPLASH_HALF).
+## Sizes and places: Config.SHOT_DRAW_LIFT_PX, CombatView.flask_offset, SPLASH_HALF.
 
 const DIR: String = "res://art/fable/shots/"
 const DIRS: int = 32
@@ -79,7 +79,7 @@ static func splash(effect: int, age: int) -> AtlasTexture:
 	return cell("splash", SPLASH_CELL, clampi(age * SPLASH_FRAMES / maxi(Config.SPLASH_SHOW_TICKS, 1), 0, SPLASH_FRAMES - 1), maxi(effect, 0))
 
 
-## A strike's falling arrows or rocks (Arena.StrikeKind) over a circle of `radius`: the old set's places (CombatView.fall_spots), the far ones
+## A strike's falling arrows or rocks (Arena.StrikeKind) over a circle of `radius`, on CombatView.fall_spots, the far ones
 ## first; FALL_ROOM px taller than its ring's square.
 static func fall(kind: int, radius: float) -> ImageTexture:
 	var key: String = "%d/%d" % [kind, roundi(radius)]

@@ -4,7 +4,7 @@ extends "res://tests/base_test.gd"
 ## the surface's entrance with F, walk into the boss's room (it wakes for two: x1.6 HP), the miner's pick breaks two pillars over it (each
 ## nine swings through Main's action path, the dust, then the debris: 12% of its max HP, the long stun, the exposure; the HUD bar shows),
 ## the pick kills it (one relic each, the world's flag, the bar gone), F on the exit stairs takes him up, the relic bench's upgrade takes
-## his one relic, and the light grows: the zone, the light's texture, candA, and the rules reading it (the surface arena's light, the
+## his one relic, and the light grows: the zone, the light's texture, the raised altar's picture, and the rules reading it (the surface arena's light, the
 ## herd's, a field tile and a building cost in the ring).
 
 const TICK: float = 1.0 / 60.0
@@ -149,7 +149,7 @@ func _check_loop() -> void:
 	# The light grew, and what reads it follows.
 	check_eq(surface.safe_zone.radius, 144.0, "the zone 7 -> 9 tiles")
 	check_eq(surface.lighting.altar_light.actor_light.texture.get_width(), 290, "the light's texture 290")
-	check(surface.altar.sprite.texture == Altar.LIT_UP1, "candA")
+	check_eq(SessionHost.altar_picture(surface), Village.layout(Village.Kind.OAK).altars["1"]["base"], "the raised altar's picture")
 	for t3: int in 2:
 		step(main, p, Vector2i.ZERO, p.sim_position, false, false)
 	check_eq(main.arenas[Config.MAP_SURFACE].safe.radius, 144.0, "the surface arena's light rule")

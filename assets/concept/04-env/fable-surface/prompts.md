@@ -109,7 +109,7 @@ build.py: 두 세트 모두 북극성 팔레트(37색)로 맞추고 풀을 한 �
 - 버린 것(캐릭터에 남아 있음): fa_pickaxe_s·pickaxe2_s(호·도구 둘), fa_pickaxe_e·pickaxe3_e(분홍 머리·호), fa_hoe_s(노란 거대 괭이)·hoe_n(분홍 호), fa_sickle_n(낫 없음), fa_sword_s(칼이 머리 위에만)·sword2_s(몸이 뭉개짐), fa_magic2_s(가슴이 흰 덩이), fa_throw_s(뒤로 돌아 얼굴 없음), fa_death_s·death_n(쓰러지지 않고 커짐), fa_axe_s·axe_e(분홍 덩이·호), fa_hurt(skeleton-v3 `taking-punch`, 3방향)·hurt4_s
 - actions.py가 고친 것: 시작 그림을 프레임 0에서 찾아 칸 맞추기(차이 0~9), 머리 고정(● R63, 기준 머리를 찾은 자리에 붙임. 사망은 어긋남 20% 넘으면 AI 머리, 마법은 늘 붙임), 외곽선 없는 밝은 덩이(호·불꽃)·흰 점·발밑 땅선·외곽선만 남은 조각 지우기, 도구의 볼 분홍 → 쇠색, 자세는 몸 덩이만 남기고 머리 위를 비움, 몸 31색 + 도구색 6까지로 한 팔레트(자세는 몸색만), RETIME으로 접촉 프레임을 config의 칸에(곡괭이·괭이·낫·도끼·마법·던지기 3, 검 4, 물주기 5, 활 6)
 - 상징 장비(● R21) `sig_<직업>_f01.png`: 생성 없이 `actions.py sigs`가 점을 찍었다(쇠·놋쇠·나무는 몸·북극성 색, 외곽선 자동). 팔라딘 큰 방패(십자), 광부 등의 곡괭이, 궁수 등의 큰 활, 성직자 등불 지팡이(12-24 전에는 후광 8×3), 약초사 허리 씨앗 주머니. 기준점 표 `game/actors/rig_anchors_fable.gd`(tools/build_rig_anchors.gd)
-- 몸 색: `tools/art/swap_groups.py <이 폴더> --fable`이 머리 8색·옷 2색(BodyColors.FABLE_HAIR / FABLE_OUTFIT) 밖의 같은 색을 1 옮겼다(눈은 살색 사이라 남김). 걷기·서기도 바뀌어 다시 복사했다
+- 몸 색: 그때의 도구 `swap_groups.py`(지금은 없음)가 머리 8색·옷 2색(BodyColors.FABLE_HAIR / FABLE_OUTFIT) 밖의 같은 색을 1 옮겼다(눈은 살색 사이라 남김). 걷기·서기도 바뀌어 다시 복사했다
 - 미리보기 `body_f01_actions_x2.gif`(13동작 × 남·동·북·서, 2배), 게임 화면 `ingame_f01.png`(성직자, 금발·진홍, 둘레의 직업 더미)
 - 남았던 흠 (§6에서 없어짐. 마지막 줄의 "이끼"만 그대로)
   - 휘두름 호가 조금 남음: 곡괭이 북(4·5장), 검 남(4장). 도끼 남 4장 머리 위에 점 하나

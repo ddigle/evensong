@@ -37,8 +37,8 @@ const CHIP_WOOD: Color = Color(0.78, 0.58, 0.38)
 const SPARK_BURN: Color = Color(1.0, 0.62, 0.22)
 const BURN_SCALE: float = 0.5
 const BURN_UP: int = 3
-## Quality 12-11 (art review 9): with the new set (ArtStyle.fable) a player's hurt spark (the old set's picture, its first frames a filled 14 px
-## disc) is drawn at this scale this far to one side of the body's middle (either side), so it no longer covers the torso. PROVISIONAL (by eye).
+## Quality 12-11 (art review 9): a player's hurt spark (its first frames a filled 14 px disc) and a chip are drawn at this scale; the spark
+## this far to one side of the body's middle (either side), so it does not cover the torso. PROVISIONAL (by eye).
 const HURT_SCALE: float = 0.5
 const HURT_SIDE_PX: float = 9.0
 ## IMPL (quality 12-11, by_pulse): an arena that stepped burning ground within this many physics frames runs the pulses on this machine (a
@@ -47,7 +47,7 @@ const GROUND_FRAMES: int = 2
 ## IMPL (2-1a): where on a figure the spark and the number start, up from the feet (px; a 32 px character).
 const BODY_UP: int = 12
 const HEAD_UP: int = 30
-## IMPL (2-1a): a heretic's number starts above its HP bar (Heretic.BAR_Y).
+## IMPL (2-1a): a heretic's number starts above its HP bar.
 const FOE_HEAD_UP: int = 36
 
 static var _live: Feel = null
@@ -134,11 +134,9 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 		_live._spark(p.sim_position - Vector2(0, BURN_UP), SPARK_BURN, BURN_SCALE)
 	else:
 		_live._count(&"player_hurt")
-		if ArtStyle.fable:  # quality 12-11: the old set's spark, half size beside the body, not a disc over it
-			var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
-			_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE)
-		else:
-			_live._spark(p.sim_position - Vector2(0, BODY_UP), SPARK_HURT)
+		# Quality 12-11: half size beside the body, not a disc over it.
+		var side: float = HURT_SIDE_PX if _live._rng.randi() % 2 == 0 else -HURT_SIDE_PX
+		_live._spark(p.sim_position + Vector2(side, -BODY_UP), SPARK_HURT, HURT_SCALE)
 	if me:
 		PlayerCamera.add_trauma(Config.SHAKE_DOWNED if downed else Config.SHAKE_HURT)
 
@@ -154,7 +152,7 @@ static func by_pulse(p: Player, poison: bool) -> bool:
 
 
 ## A wall (or, `wood`, a tree) at tile `c` took a swing; a small shake when it was the local player's. One chip a frame (the
-## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the new set's is the hurt spark's half size
+## miner's swing hits a whole patch of walls at once: the first one shows it). Playtest p2-start-1: the hurt spark's half size
 ## beside the tile's middle (a swinger south of it has his head there), away from `host` when it is the swinger (a tree's), else either side.
 static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	if not shown(host) or _live._chip_frame == Engine.get_process_frames():
@@ -162,10 +160,7 @@ static func chip(host: CanvasItem, c: Vector2i, wood: bool) -> void:
 	_live._chip_frame = Engine.get_process_frames()
 	var at: Vector2 = Vector2(c * Config.TILE) + Vector2(Config.TILE, Config.TILE) / 2.0
 	_live._count(&"chip")
-	if ArtStyle.fable:
-		_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
-	else:
-		_live._spark(at, CHIP_WOOD if wood else CHIP_STONE)
+	_live._spark(at + Vector2(_live._side_away(host as Player, at.x), 0.0), CHIP_WOOD if wood else CHIP_STONE, HURT_SCALE)
 	var me: Player = local_player()
 	if me != null and me.landed_within(Config.OWN_HIT_TICKS) \
 			and me.sim_position.distance_to(at) <= Config.OWN_HIT_REACH_PX + Config.TILE:

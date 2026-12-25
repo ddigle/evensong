@@ -1,21 +1,20 @@
 extends "res://tests/base_test.gd"
-## The heretic leader in the new set (ArtStyle.fable, combat/leader_art.gd). Pictures only: the fight is test_boss's, the old set's sheets
+## The heretic leader's pictures (combat/leader_art.gd). Pictures only: the fight is test_boss's, which of them BossView shows
 ## test_boss_art's. What it checks:
 ##   files    res://art/fable/leader is a byte copy of assets/concept/03-pixel/fable-leader
-##   sheets   the old sheets' cells, columns and feet; the start and end columns = the walk's first frame; at most BossView.TALLEST_PX tall; standing,
+##   sheets   whole cells of BossView's layout, on the feet; the start and end columns = the walk's first frame; at most BossView.TALLEST_PX tall; standing,
 ##            hurt and every column before a blow inside the hit box (a spark's 1 px aside), the blow out of it
 ##   body     the mitre is the same pixels in every frame but the fallen one's (moved by whole px: bodies that change shape between frames were the
-##            human's complaint); the eye shows in every east frame (the old brazier hid the face); a hit's three frames stay within FLINCH_PX of
+##            human's complaint); the eye shows in every east frame (nothing hides the face); a hit's three frames stay within FLINCH_PX of
 ##            standing (6 to 7 px made him sink into the floor on every blow), the stun's is another one
 ##   blows    the cleave's fire stays high and back until the blow's column and is low and out on it; the cleave and the cast read apart
 ##   fire     the light sits on the brazier, not on the eyes or the mitre's embers; the glow is where the mask burns; falling, the staff stays on its side
 ##   strips   whole frames, opaque pixels, as far on the ground as the rule hurts and no farther; the sweep turned to all 32 directions, both ways
-##   view     a fight drawn in both sets: every attack, a bolt's burst, the volley's lanes as long as the bolts fly, a fallen pillar, the stun, the death
+##   view     a fight drawn: every attack, a bolt's burst, the volley's lanes as long as the bolts fly, a fallen pillar, the stun, the death
 ##            and its embers
 ##   ends     a bolt that hits bursts, one that nothing stopped only goes out: on the host and on a session's mirror (NetBoss)
 
 const B := preload("res://tests/test_boss.gd")
-const Old := preload("res://tests/test_boss_art.gd")
 const SRC: String = "assets/concept/03-pixel/fable-leader"
 ## The hit box either side of the feet (Config.BOSS hit_radius_px) and what a flame's tip may be over it.
 const SPARK_PX: int = 1
@@ -32,8 +31,6 @@ var _mask: Array[Image] = []
 
 
 func run() -> Array[String]:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	_check_files()
 	for a: int in LeaderArt.SHEETS:
 		_img.append(LightGen.to_rgba8(BossView.sheet(a).get_image()))
@@ -44,11 +41,8 @@ func run() -> Array[String]:
 	_check_fire()
 	_check_strips()
 	_check_sweep()
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		await _check_view(fable)
+	await _check_view()
 	_check_ends()
-	ArtStyle.fable = was
 	return failures
 
 
@@ -79,7 +73,7 @@ func _check_sheets() -> void:
 	var tallest: int = 0
 	for a: int in LeaderArt.SHEETS:
 		var nm: String = BossSim.ANIM_NAMES[a]
-		check_eq(_img[a].get_size(), Vector2i(BossView.SHEETS[a].get_size()), "%s: the old sheet's size" % nm)
+		check_eq(_img[a].get_size(), BossView.cell(a) * Vector2i(BossView.columns(a), RigData.ROWS), "%s: a cell per column and row" % nm)
 		check_eq(_mask[a].get_size(), _img[a].get_size(), "%s: its mask's" % nm)
 		check_eq(_semi(_img[a]), 0, "%s: no half-transparent pixel" % nm)
 		for row: int in RigData.ROWS:
@@ -225,10 +219,6 @@ func _check_fire() -> void:
 			check(BossView.fire_point(BossSim.Anim.DEATH, row, f).x * side > 0.0, "death %s %d: the staff falls on its own side" % [RigData.DIR_NAMES[row], f])
 	var at: Vector2 = BossView.fire_point(BossSim.Anim.IDLE, RigData.Dir.SOUTH, 0)
 	check(at.x <= -8.0 and at.y <= -32.0, "idle south: the light on the brazier beside him, not on his face (%s)" % at)
-	ArtStyle.fable = false
-	check(BossView.sheet(0) == BossView.SHEETS[0] and BossView.fire_point(BossSim.Anim.IDLE, 0, 0) != at, "the old set keeps its own sheets and flames")
-	ArtStyle.fable = true
-	check(BossView.sheet(0) != BossView.SHEETS[0] and BossView.fire_point(BossSim.Anim.IDLE, 0, 0) == at, "and the new one its own")
 
 
 func _check_strips() -> void:
@@ -255,10 +245,9 @@ func _check_strips() -> void:
 				if img.get_pixel(x, y).a8 > 0:
 					far = maxf(far, Vector2(x % c.x + 0.5 - LeaderArt.anchor(fx).x, dy).length())
 		check(far <= rules[fx] + 1.0 and far >= rules[fx] - 3.0, "%s: reaches as far as it hurts (%.1f of %d px)" % [fx, far, roundi(rules[fx])])
-	var stone: Vector2i = Vector2i(PillarArt.PICTURE.get_size())
 	for look: int in LeaderArt.PILLAR_LOOKS:
 		var img: Image = LightGen.to_rgba8(LeaderArt.pillar(look).get_image())
-		check_eq(img.get_size(), stone, "the pillar's look %d: the old picture's size" % look)
+		check_eq(img.get_size(), PillarArt.SIZE, "the pillar's look %d: PillarArt's size (origin)" % look)
 		check_eq(img.get_used_rect().end.y - 1, PillarArt.BOTTOM_ROW, "the pillar's look %d stands on the same row" % look)
 		check_eq(LeaderArt.pillar_glint(look).get_image().get_used_rect().has_area(), look > 0, "its glints: from the first crack on")
 
@@ -277,8 +266,7 @@ func _check_sweep() -> void:
 			check_eq(turn.determinant() < 0.0, mirrored, "its way round")
 
 
-func _check_view(fable: bool) -> void:
-	var nm: String = "new set" if fable else "old set"
+func _check_view() -> void:
 	var d: WorldData = B.open_dungeon()
 	var a: Arena = B.fight_on(d, B.test_room([Vector2i(17, 12), Vector2i(25, 12)]))
 	var host: Node2D = Node2D.new()
@@ -313,32 +301,32 @@ func _check_view(fable: bool) -> void:
 				for i: int in bs.volley_dirs.size():
 					lane_checks += 1
 					if kept[i] != a.boss.beam_reach(from, bs.volley_dirs[i], most):
-						fail("%s: perf [4] the kept lane %d is beam_reach's" % [nm, i])
+						fail("perf [4] the kept lane %d is beam_reach's" % [i])
 			burst = burst or not v.bursts.is_empty()
 			for bolt: BossFight.Bolt in a.boss.bolts:
 				if not flown.has(bolt.id):
 					check((bolt.origin - Vector2(0.0, Config.SHOT_DRAW_LIFT_PX) - LeaderArt.lane_start(bs)).cross(bolt.dir) == 0.0,
-						"%s: a bolt is drawn along its lane" % nm)
+						"a bolt is drawn along its lane")
 					flown[bolt.id] = bolt
 					lanes[bolt.id] = a.boss.beam_reach(bolt.origin, bolt.dir, BossSim.attack_num(BossSim.Attack.VOLLEY, "range_px"))
-			if fable and what == BossSim.Attack.CLEAVE:
+			if what == BossSim.Attack.CLEAVE:
 				check(v.boss.light.position.y >= -LeaderArt.LIGHT_UP_PX, "the cleave, tick %d: the light stays low, on whoever stands before him" % t)
 			if v.boss.body.texture != BossView.sheet(v.boss.anim) or not Rect2(Vector2.ZERO, v.boss.body.texture.get_size()).encloses(v.boss.body.region_rect):
-				fail("%s, %s tick %d: the wrong picture" % [nm, BossSim.ATTACK_NAMES[what], t])
+				fail("%s tick %d: the wrong picture" % [BossSim.ATTACK_NAMES[what], t])
 				break
 		await await_frames(2)  # the layers draw (a script error in a draw fails the run)
-	check_eq(burst, fable, "%s: a bolt that is gone bursts" % nm)
-	check(lane_checks > 0, "%s: perf [4] the volley's kept lanes were asked" % nm)
+	check(burst, "a bolt that is gone bursts")
+	check(lane_checks > 0, "perf [4] the volley's kept lanes were asked")
 	var past: int = 0
 	for id: int in flown:
 		var far: float = flown[id].origin.distance_to(flown[id].pos)
 		if flown[id].stopped_by == "player":
 			continue
 		past += 1
-		check(absf(far - lanes[id]) <= 4.0, "%s: a lane is as long as its bolt flies (%.0f of %.0f px, %s)" % [nm, lanes[id], far, flown[id].stopped_by])
-	check(past > 0, "%s: bolts that flew their whole way" % nm)
-	check(v.bolts_at.is_empty() and v.bolts_from.is_empty() and v.bursts.is_empty(), "%s: nothing of the bolts is kept" % nm)
-	check_eq((v.pillar_nodes[0].get_node(^"Sprite") as Sprite2D).texture == PillarArt.texture(0), not fable, "%s: its pillar" % nm)
+		check(absf(far - lanes[id]) <= 4.0, "a lane is as long as its bolt flies (%.0f of %.0f px, %s)" % [lanes[id], far, flown[id].stopped_by])
+	check(past > 0, "bolts that flew their whole way")
+	check(v.bolts_at.is_empty() and v.bolts_from.is_empty() and v.bursts.is_empty(), "nothing of the bolts is kept")
+	check((v.pillar_nodes[0].get_node(^"Sprite") as Sprite2D).texture == LeaderArt.pillar(0), "his pillar")
 	a.boss.pillars[0].hits = 9
 	a.boss.pillars[0].falling = roundi(Config.BOSS_PILLARS["telegraph_ticks"])
 	for t: int in roundi(Config.BOSS_PILLARS["telegraph_ticks"]) + BossFight.DEBRIS_SHOW_TICKS + 2:
@@ -346,24 +334,23 @@ func _check_view(fable: bool) -> void:
 		v.sync()
 		if t % 20 == 0:
 			await await_frames(1)
-	check(a.boss.pillars[0].fallen and v.looks[0] == 3, "%s: the fallen pillar's look" % nm)
+	check(a.boss.pillars[0].fallen and v.looks[0] == 3, "the fallen pillar's look")
 	a.boss.sim.stun_ticks = 30
 	v.sync()
-	check_eq([v.boss.anim, v.boss.frame], [BossSim.Anim.HURT, LeaderArt.STUN_FRAME if fable else Config.SKILL_STUN_FRAME], "%s: stunned" % nm)
+	check_eq([v.boss.anim, v.boss.frame], [BossSim.Anim.HURT, LeaderArt.STUN_FRAME], "stunned")
 	a.boss.hit(999999, p.get_instance_id())
 	B.run_world(a, party, 60)
 	v.sync()
 	await await_frames(1)
-	check_eq(v.boss.frame, BossSim.FRAME_COUNTS[BossSim.Anim.DEATH] - 1, "%s: he lies" % nm)
+	check_eq(v.boss.frame, BossSim.FRAME_COUNTS[BossSim.Anim.DEATH] - 1, "he lies")
 	v.sync()
 	var drawn: Vector2i = Vector2i(v.ground_redraws, v.above_redraws)
 	for t: int in 10:
 		B.run_world(a, party, 1)
 		v.sync()
-	check_eq(Vector2i(v.ground_redraws, v.above_redraws), drawn, "%s: perf [4] nothing moves: the layers are not drawn again" % nm)
-	check_eq(v.boss.light.enabled, fable, "%s: the fallen brazier's embers give a little light (the old set: none)" % nm)
-	if fable:
-		check(v.boss.light.energy < Config.BOSS_FIRE_LIGHT_ENERGY * 0.6 and v.boss.light.position.y > -12.0, "%s: faint, on the ground" % nm)
+	check_eq(Vector2i(v.ground_redraws, v.above_redraws), drawn, "perf [4] nothing moves: the layers are not drawn again")
+	check(v.boss.light.enabled, "the fallen brazier's embers give a little light")
+	check(v.boss.light.energy < Config.BOSS_FIRE_LIGHT_ENERGY * 0.6 and v.boss.light.position.y > -12.0, "faint, on the ground")
 	v.clear()
 
 

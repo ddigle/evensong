@@ -305,27 +305,7 @@ func _check_axe_action() -> void:
 
 # --- the pictures -----------------------------------------------------------------------------------------------
 
-static func _box(tex: Texture2D) -> Rect2i:
-	var img: Image = LightGen.to_rgba8(tex.get_image())
-	var lo: Vector2i = Vector2i(img.get_width(), img.get_height())
-	var hi: Vector2i = Vector2i(-1, -1)
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			if img.get_pixel(x, y).a8 >= 128:
-				lo = lo.min(Vector2i(x, y))
-				hi = hi.max(Vector2i(x, y))
-	return Rect2i(lo, hi - lo + Vector2i.ONE)
-
-
 func _check_view() -> void:
-	var tree_box: Rect2i = _box(FixtureView.TREE)
-	var stump_box: Rect2i = _box(FixtureView.STUMP)
-	check_eq(FixtureView.TREE.get_size(), Vector2(64, 80), "the tree canvas 64x80")
-	check_eq(FixtureView.STUMP.get_size(), Vector2(64, 80), "the stump on the same canvas")
-	check_eq(tree_box.end.y - 1, 72, "the tree's opaque bottom row: 72")
-	check_eq(stump_box.end.y - 1, 72, "the stump's: 72")
-	check_eq(tree_box, Rect2i(6, 2, 53, 71), "the tree's opaque box (the art notes: x 6-58, y 2-72)")
-	check(stump_box.position.x <= 32 and stump_box.end.x > 33, "the stump stands on the trunk's columns")
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	w.auto_generate = false
 	w.free_camera = false
@@ -340,17 +320,17 @@ func _check_view() -> void:
 			bad += 1
 			continue
 		var s: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-		var want_origin: Vector2 = Vector2(t.x * 16 + 8 - 32, (t.y + 1) * 16 - 1 - 72)
-		if s.texture != FixtureView.TREE or s.global_position != want_origin or s.centered or s.light_mask != Config.LIGHT_LAYER_WORLD:
+		var key: StringName = SolidArt.tree_key(t, w.data.size)  # R93: its solid, the trunk's foot on the node
+		if w.fixtures._turning[t].sprite != s or w.fixtures._turning[t].spec.key != key or s.global_position != n.global_position:
 			bad += 1
-	check_eq(bad, 0, "every tree: a node at its tile's bottom edge among the entities, its picture at (x*16+8-32, (y+1)*16-1-72)")
+	check_eq(bad, 0, "every tree: a node at its tile's bottom edge among the entities, its solid's foot there")
 	var fx: Dictionary[String, int] = w.fixtures.verify()
 	check(fx["trees"] == trees.size() and fx["mismatches"] == 0, "the fixture view has every tree (%s)" % fx)
 	var t0: Vector2i = trees[0]
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_STUMP))
 	var s2: Sprite2D = (w.fixtures.nodes[t0] as Node2D).get_node(^"Sprite") as Sprite2D
-	check(s2.texture == FixtureView.STUMP and s2.global_position == Vector2(t0.x * 16 + 8 - 32, (t0.y + 1) * 16 - 1 - 72),
-		"felled: the stump's picture in the same place")
+	check(w.fixtures._turning[t0].spec.key == &"stump" and s2.global_position == Vector2(t0.x * 16 + 8, (t0.y + 1) * 16),
+		"felled: the stump in the same place")
 	check_eq(w.fixtures.verify()["mismatches"], 0, "the view follows")
 	# Logs left on the trunk's tile lie in front of the stump and of the tree grown back, also after the world is loaded again.
 	var logs: WorldData.Drop = WorldData.Drop.new(900, &"log", 4, 0, t0 * Config.TILE + Vector2i(8, 8))
@@ -365,14 +345,18 @@ func _check_view() -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(900))
 	# The shake (PLACEHOLDER): the picture moves 1 px aside for a moment, then stands again.
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TREE))
-	var s3: Sprite2D = (w.fixtures.nodes[t0] as Node2D).get_node(^"Sprite") as Sprite2D
-	var rest: float = s3.position.x
+	var s3: SolidStage.Seen = w.fixtures._turning[t0]
 	w.fixtures.shake(t0)
 	w.fixtures._process(0.0)
-	check_eq(s3.position.x, rest + 1.0, "a chop: the tree moves 1 px")
+	check(s3.push == 1.0 and w.solids.pushed.has(s3), "a chop: the tree moves 1 px")
 	w.fixtures._shakes[t0] = Time.get_ticks_msec() - 1000
 	w.fixtures._process(0.0)
-	check_eq(s3.position.x, rest, "then stands again")
+	check_eq(s3.push, 0.0, "then stands again")
+	# chopped while the map was hidden, and a torch stands there by the time it shows
+	w.fixtures.shake(t0)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TORCH))
+	w.fixtures._process(0.0)
+	check(w.fixtures._shakes.is_empty(), "a torch on its tile does not shake")
 
 
 # --- main.tscn -------------------------------------------------------------------------------------------------

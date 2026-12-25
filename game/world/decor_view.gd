@@ -1,11 +1,11 @@
 class_name DecorView
 extends Node2D
-## 2-2b (● R67, ArtStyle.fable): small ground decor on the surface's grass (assets/concept/04-env/fable-surface decor_f01_*:
+## 2-2b (● R67): small ground decor on the surface's grass (assets/concept/04-env/fable-surface decor_f01_*:
 ## grass tufts, a pebble, flowers, leaves, a fern). The front-village picture is full of small props, and ground drawn from tiles
 ## alone looked regular (fable-draft prompts.md §6). View only: nothing goes into WorldData, nothing blocks or can be picked,
 ## and every machine draws the same (WangTable.hash01 of the tile). A tile gets decor when it and its 8 neighbours are grass
 ## and it holds nothing (no gatherable or crop, placeable, built wall or floor piece). GameWorld puts it right above the fields
-## (grass only, so the two never meet; below the decals and the entities) and updates the tiles an edit touches. The old picture set has none.
+## (grass only, so the two never meet; below the decals and the entities) and updates the tiles an edit touches.
 ##
 ## The first dungeon's floor has its own (assets/concept/04-env/fable-dungeon1 decor_floor_f01: stones, ash, bones, shards; decor_grave_f01:
 ## grave slabs flush with the floor), by the same rules: view only, by tile, on floor that holds nothing. Things lie along the walls more
@@ -75,7 +75,7 @@ func setup(p_data: WorldData) -> void:
 		sprites[c].free()
 		_mark(c)
 	sprites.clear()
-	if not ArtStyle.fable or data.map_id == Config.MAP_DUNGEON2:
+	if data.map_id == Config.MAP_DUNGEON2:
 		return
 	var spots: PackedByteArray = cave_spots(data.size) if data.map_id == Config.MAP_DUNGEON else PackedByteArray()  # made here, not on the first blow
 	for y: int in data.size.y:
@@ -111,7 +111,7 @@ static func free_grass(p_data: WorldData, c: Vector2i) -> bool:
 
 ## Redraws tile `c` (an edit of its vegetation, placeable, wall or floor piece).
 func update_cell(c: Vector2i) -> void:
-	if data == null or not ArtStyle.fable:
+	if data == null:
 		return
 	if data.map_id == Config.MAP_DUNGEON:  # a wall's face is the tile below it, and a tile's decor looks at the rock two rows up and down
 		var spots: PackedByteArray = cave_spots(data.size)

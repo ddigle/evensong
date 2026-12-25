@@ -27,7 +27,7 @@ SRC = Path(__file__).resolve().parent
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "dungeon1"
-OLD_JSON = REPO / "game" / "art" / "tiles" / "tiles_dungeon_v01.json"
+OLD_JSON = REPO / "assets" / "concept" / "04-env" / "tiles_dungeon_v01.json"
 NAMES = []
 
 
@@ -285,7 +285,7 @@ CRACK_FACE2 = {"#1a1714": "#0f0a0a", "#24201c": "#1c1413", "#5a5044": "#6e605a",
 
 def cracks():
     for part, name, m in (("top", "top", CRACK_TOP), ("face", "face", CRACK_FACE), ("top", "top2", CRACK_TOP2), ("face", "face2", CRACK_FACE2)):
-        im = Image.open(REPO / "game" / "art" / "tiles" / f"wall_crack_{part}_v01.png").convert("RGBA")
+        im = Image.open(REPO / "assets" / "concept" / "04-env" / f"wall_crack_{part}_v01.png").convert("RGBA")
         m = {hexc(a): hexc(b) for a, b in m.items()}
         for y in range(im.height):
             for x in range(im.width):

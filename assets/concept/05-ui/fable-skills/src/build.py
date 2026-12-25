@@ -8,7 +8,7 @@
 # dependencies = ["pillow"]
 # ///
 """Build the fable skill icons (16x16) from the PixelLab candidates in src/raw/."""
-import re, shutil, sys
+import re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -19,8 +19,8 @@ GAME = REPO / "game" / "art" / "fable" / "skills"
 FABLE = REPO / "game" / "art" / "fable"
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"
 NAMES = REPO / "game" / "ui" / "names_ko.gd"
-OLD_MAPS = REPO / "game" / "ui" / "skill_icons.gd"
-OLD_PAL = REPO / "game" / "items" / "item_icons.gd"
+OLD_MAPS = "game/ui/skill_icons.gd"
+OLD_PAL = "game/items/item_icons.gd"
 S = 16
 
 # Skill ids (Skills.ALL order) and the lock -> the PixelLab candidate (src/raw/<cell>.png), snapped to PAL.
@@ -119,10 +119,15 @@ def icons():
 
 
 # ---- the old set: the 12x12 code maps of game/ui/skill_icons.gd in ItemIcons.PALETTE colours
+def before(path):
+    """a game file as it was while it still drew the old set (R101 took that out)"""
+    return subprocess.run(["git", "show", f"2ef17005:{path}"], cwd=REPO, capture_output=True, check=True).stdout.decode("utf-8")
+
+
 def old_icons():
     pal = {k: (int(r, 16), int(g, 16), int(b, 16)) for k, r, g, b in
-           re.findall(r'"(\w)": Color8\(0x(\w\w), 0x(\w\w), 0x(\w\w)\)', OLD_PAL.read_text(encoding="utf-8"))}
-    text = OLD_MAPS.read_text(encoding="utf-8")
+           re.findall(r'"(\w)": Color8\(0x(\w\w), 0x(\w\w), 0x(\w\w)\)', before(OLD_PAL))}
+    text = before(OLD_MAPS)
     out = {}
     for name, body in re.findall(r'&"(\w+)": \[(.*?)\]', text, re.S) + [("lock", text[text.index("LOCK_MAP"):].split("]")[0])]:
         rows = re.findall(r'"([.\w]{12})"', body)

@@ -27,7 +27,7 @@ SRC = Path(__file__).resolve().parent
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable"
-OLD = REPO / "game" / "art" / "creatures"
+OLD = REPO / "assets" / "concept" / "03-pixel"
 sys.path.insert(0, str(REPO / "tools" / "art"))
 sys.path.insert(0, str(SRC))
 if len(sys.argv) < 2:
@@ -474,7 +474,7 @@ def compare():
         for i, kind in enumerate(list(KINDS) + ["merchant"]):
             fx = 34 + i * slot + slot // 2
             if kind == "merchant":
-                p = (REPO / "game/art/npcs/merchant_v02_idle.png") if band == 0 else (OUT / "merchant_f01_idle.png")
+                p = (REPO / "assets/concept/03-pixel/merchant_v02_idle.png") if band == 0 else (OUT / "merchant_f01_idle.png")
                 pic = cell_im(p, 0, 1, (32, 32))
                 can.alpha_composite(pic, (fx - 16, y0 - 31))
                 continue

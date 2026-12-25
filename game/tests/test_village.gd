@@ -367,7 +367,6 @@ func _check_view() -> void:
 	check(lamp != null and lamp.get_parent() == w.lighting.torches and lamp.position == FixtureView.village_lamp_at(w.data)
 		and glass.a > 0.5 and glass.r > 0.9 and glass.g > 0.7 and glass.b < 0.6,
 		"the lamp post's glass has a light (playtest craft-13: lit at night, scaled by day like the torches)")
-	_check_arch_fade(w)
 	w.load_data(SurfaceGen.generate(SEED))
 	check(w.fixtures.lamp_light == null and w.lighting.torches.get_node_or_null(^"VillageLamp") == null, "no village, no lamp light")
 	check_eq(w.village.get_child_count(), 0, "a map without the village draws none")
@@ -524,8 +523,8 @@ static func _edge_change(img: Image) -> int:
 	return most
 
 
-## Playtest start-12: a tree's crown turns see-through while this machine's player, or an awake heretic, stands behind it (the village's
-## fade), and comes back once nobody is; another player or a sleeping heretic there changes nothing.
+## Playtest start-12: a tree's crown turns see-through while an awake heretic stands behind it (the village's fade), and comes back once none is;
+## a sleeping one or a player there changes nothing (this machine's player has the 3D view's hole).
 func _check_tree_fade(w: GameWorld) -> void:
 	var tree: Vector2i = Walls.NO_CELL
 	for i: int in w.data.size.x * w.data.size.y:
@@ -541,50 +540,33 @@ func _check_tree_fade(w: GameWorld) -> void:
 	check(FixtureView.trees_hiding(w.data, behind).has(tree) and not FixtureView.trees_hiding(w.data, away).has(tree),
 		"its crown hides the tile behind it, not one in front")
 	# loop 12-23: the same trees in the same order as every tile asked by itself, at the map's edges too.
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true] as Array[bool]:  # R93: the new set's trees by their models
-		ArtStyle.fable = fable
-		var differ: int = 0
-		var found: int = 0
-		var box: Rect2i = FixtureView.tree_box(FixtureView.TREE)
-		for y: int in range(-2, w.data.size.y + 2, 3):
-			for x: int in range(-2, w.data.size.x + 2, 3):
-				var feet: Vector2 = Vector2(x * Config.TILE + (y % 5) * 3, y * Config.TILE + (x % 7) * 2)
-				var want: Array[Vector2i] = []
-				var at: Vector2i = Aim.cell_of(feet)
-				for ty: int in range(at.y, at.y + 9):
-					for tx: int in range(at.x - 9, at.x + 10):
-						var c: Vector2i = Vector2i(tx, ty)
-						if w.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
-							continue
-						var foot: Vector2 = FixtureView.tree_foot(c)
-						if (foot.y > feet.y and SolidArt.spec(SolidArt.tree_key(c, w.data.size)).covers(feet - Vector2(0.0, 8.0) - foot)) if fable \
-								else VillageView.covers(Rect2(FixtureView.tree_origin(c) + box.position, box.size), foot.y, feet, 0.0):
-							want.append(c)
-				found += want.size()
-				differ += 1 if FixtureView.trees_hiding(w.data, feet) != want else 0
-		check(found > 15 and differ == 0, "every foot of the map: the trees over it (%d trees, %d feet differ, new set %s)" % [found, differ, fable])
-	ArtStyle.fable = was
+	var differ: int = 0
+	var found: int = 0
+	for y: int in range(-2, w.data.size.y + 2, 3):
+		for x: int in range(-2, w.data.size.x + 2, 3):
+			var feet: Vector2 = Vector2(x * Config.TILE + (y % 5) * 3, y * Config.TILE + (x % 7) * 2)
+			var want: Array[Vector2i] = []
+			var at: Vector2i = Aim.cell_of(feet)
+			for ty: int in range(at.y, at.y + 9):
+				for tx: int in range(at.x - 9, at.x + 10):
+					var c: Vector2i = Vector2i(tx, ty)
+					if w.data.get_value(WorldData.Layer.PLACEABLE, c) != WorldData.PLACEABLE_TREE:
+						continue
+					var foot: Vector2 = FixtureView.tree_foot(c)
+					if foot.y > feet.y and SolidArt.spec(SolidArt.tree_key(c, w.data.size)).covers(feet - Vector2(0.0, 8.0) - foot):
+						want.append(c)
+			found += want.size()
+			differ += 1 if FixtureView.trees_hiding(w.data, feet) != want else 0
+	check(found > 15 and differ == 0, "every foot of the map: the trees over it (%d trees, %d feet differ)" % [found, differ])
 	var me: Player = Player.new()
 	me.local_input = false
 	w.entities.add_child(me)
 	me.setup(w.data, "paladin", behind)
-	var other: Player = Player.new()  # a friend (no controls) behind it: his own screen fades it, not this one
-	other.local_input = false
-	w.entities.add_child(other)
-	other.setup(w.data, "archer", behind)
-	for i: int in 30:
-		w.fixtures.fade_trees()
-	check_eq(sprite.modulate.a, 1.0, "a friend behind it: whole on this screen")
 	me.controls = true
 	w.fixtures._scan_in = 0
 	for i: int in 30:
 		w.fixtures.fade_trees()
-	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "this machine's player behind it: see-through (%.2f)" % sprite.modulate.a)
-	me.teleport(away)
-	for i: int in 30:
-		w.fixtures.fade_trees()
-	check_eq(sprite.modulate.a, 1.0, "whole again once he steps out")
+	check_eq(sprite.modulate.a, 1.0, "this machine's player behind it: whole")
 	var h: Heretic = Heretic.new()
 	w.entities.add_child(h)
 	h.position = behind
@@ -597,45 +579,12 @@ func _check_tree_fade(w: GameWorld) -> void:
 	for i: int in 30:
 		w.fixtures.fade_trees()
 	check(is_equal_approx(sprite.modulate.a, VillageView.BEHIND_ALPHA), "an awake one there (a crossbow aiming from behind it): see-through")
-	for n: Node in [me, other, h]:
+	for n: Node in [me, h]:
 		w.entities.remove_child(n)
 		n.free()
 	for i: int in 30:
 		w.fixtures.fade_trees()
 	check_eq(sprite.modulate.a, 1.0, "and whole when they are gone")
-
-
-## Playtest p2-menus-7: a dungeon entrance's arch (the first and the second, either picture set) turns see-through the trees' way while this
-## machine's player stands behind it (the row over its one-row footprint is walkable and the 48 px arch hid him), whole again once he is in front.
-func _check_arch_fade(w: GameWorld) -> void:
-	var was: bool = ArtStyle.fable
-	for fable: bool in [false, true]:
-		ArtStyle.fable = fable
-		w.load_data(_village_world())
-		for e: EditLog.WorldEdit in SurfaceGen.entrance2_edits(SurfaceGen.entrance2_spot(w.data)):
-			w.apply_edit(e)
-		var me: Player = Player.new()
-		me.local_input = false
-		w.entities.add_child(me)
-		me.setup(w.data, "paladin", Vector2.ZERO)
-		me.controls = true
-		for rect: Rect2i in [SurfaceGen.entrance_rect(w.data), SurfaceGen.entrance2_rect(w.data)]:
-			var arch: Node2D = w.fixtures.nodes.get(rect.position, null)
-			var what: String = "%s entrance at %s (fable %s)" % ["first" if rect == SurfaceGen.entrance_rect(w.data) else "second", rect.position, fable]
-			if not check(rect.has_area() and arch != null, what + ": drawn"):
-				continue
-			me.teleport(Arena.spawn_feet(rect.position + Vector2i(1, -1)))
-			w.fixtures._scan_in = 0
-			for i: int in 30:
-				w.fixtures.fade_trees()
-			check(is_equal_approx(arch.modulate.a, VillageView.BEHIND_ALPHA), what + ": see-through with him behind it (%.2f)" % arch.modulate.a)
-			me.teleport(Arena.spawn_feet(rect.position + Vector2i(0, 1)))
-			for i: int in 30:
-				w.fixtures.fade_trees()
-			check_eq(arch.modulate.a, 1.0, what + ": whole with him in front")
-		w.entities.remove_child(me)
-		me.free()
-	ArtStyle.fable = was
 
 
 ## A death bag under the oak or behind the chapel is found: the piece the player walks behind turns see-through, and no tile of the village
@@ -671,17 +620,15 @@ func _check_behind(w: GameWorld) -> void:
 	check(hidden > 40 and still.is_empty(), "%d tiles lie behind a building or the oak; hidden from beside them: %s" % [hidden, still.slice(0, 5)])
 
 
-## The same in the running game (Main's tick asks the view): a new game in the new set, the player under the oak, then back on the plaza.
+## The same in the running game (Main's tick asks the view): a new game, the player under the oak, then back on the plaza.
 func _check_behind_main() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
-	Village.test_new_kind = Village.Kind.FRONT  # R92: a new game is the oak village's; the fade is asked under the front one's oak
+	Village.new_kind = Village.Kind.FRONT  # R92: a new game is the oak village's; the fade is asked under the front one's oak
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	main.set_physics_process(false)
 	await await_frames(2)
 	var oak: Sprite2D = main.world.entities.get_node_or_null(^"Village_oak") as Sprite2D
-	if check(oak != null and main.player != null, "a new game in the new set starts in the village"):
+	if check(oak != null and main.player != null, "a new game starts in the village"):
 		main.player.local_input = false
 		var home: Vector2 = main.player.sim_position
 		for row: Array in [[Arena.spawn_feet(Vector2i(56, 38)), VillageView.BEHIND_ALPHA], [home, 1.0]]:
@@ -714,8 +661,7 @@ func _check_behind_main() -> void:
 				"perf [11]: back on the surface the oak fades again (%.2f)" % oak.modulate.a)
 	main.queue_free()
 	await await_frames(1)
-	Village.test_new_kind = Village.Kind.OAK
-	ArtStyle.fable = was
+	Village.new_kind = Village.Kind.NONE
 
 
 ## Whether the pieces in front of px box `box` cover it wholly, those that let a player with his feet at `feet` see through left out.

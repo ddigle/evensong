@@ -1,17 +1,16 @@
 class_name HereticArt
 extends RefCounted
-## 2-3 (● R70 새 화풍, ArtStyle.fable): the five heretic kinds' f01 sheets and effects (art/enemies/heretics_f01.json, made by
+## 2-3 (● R70 새 화풍): the five heretic kinds' f01 sheets and effects (art/enemies/heretics_f01.json, made by
 ## assets/concept/03-pixel/fable-heretics/src/build.py; records in its prompts.md) and how a heretic's state is shown on them. View only:
-## the rules' timing is the sim's (Config.HERETIC_KINDS, HereticSim), the same with either picture set (two machines in one session may
-## differ). The pose maps the sim's phases onto the sheet's columns with the manifest's `key` (the column the game acts on) and `hold`
+## the rules' timing is the sim's (Config.HERETIC_KINDS, HereticSim). The pose maps the sim's phases onto the sheet's columns with the manifest's `key` (the column the game acts on) and `hold`
 ## (columns that may loop while it aims):
-##   walk, idle, hurt, death   the frame HereticSim.frame() gives (the same counts on both sets: 6, 4, 6, 7)
+##   walk, idle, hurt, death   the frame HereticSim.frame() gives (the sheets have its counts: 6, 4, 6, 7)
 ##   the attack                its telegraph plays the columns before the key at Config.HERETIC_ATTACK_FRAME_TICKS each (with a hold:
 ##                             up to the hold, then the hold looping), the blow's tick shows the key column, then on to the last; an
 ##                             elite's next blow plays from the key again (the knife's slash, the crossbow's bolt, the firebomb's flask)
 ##   the flagellant            the crouch is its windup (the hold looping till the charge), the charge its charge loop, a stun its stun loop
 ##   a stun (another kind)     the hurt frame HereticSim gives (held)
-## The sheets' layout is the old one's: rows south, east, north (west mirrored), 32 cells (feet y 31) and 64 cells (the body's 32 at
+## The sheets' layout: rows south, east, north (west mirrored), 32 cells (feet y 31) and 64 cells (the body's 32 at
 ## (16, 16), feet y 47, column 0 the start picture).
 
 ## R75 (the second dungeon's corrupted: hound, bloated, root): their own manifest (CORRUPTED_MANIFEST, the same form: "kinds" and "fx", its files

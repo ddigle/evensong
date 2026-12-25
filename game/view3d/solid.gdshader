@@ -8,6 +8,7 @@ global uniform float shine;    // how bright windows and flames are
 instance uniform vec3 tint = vec3(1.0);    // over 1: a hit's flash
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float risen = 1.0;    // a house going up: how much of it is there
+instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 
 vec4 crisp(sampler2D tex, vec2 uv) {
 	vec2 size = vec2(textureSize(tex, 0));
@@ -36,6 +37,9 @@ void fragment() {
 	ivec2 b = ivec2(FRAGCOORD.xy / 2.0) % 4;
 	float grain = (bayer[b.y * 4 + b.x] + 0.5) / 16.0;
 	if (grain > risen) {
+		discard;
+	}
+	if (!IN_SHADOW_PASS && grain > thin) {
 		discard;
 	}
 	if (!IN_SHADOW_PASS && veils > 0.5) {

@@ -25,7 +25,7 @@ func _check_flags() -> void:
 		check_eq(o.errors, PackedStringArray(), "%s: its flags parse" % scene)
 		check_eq(o.bench, scene, "%s: the scene" % scene)
 		check(o.no_save, "%s: never saves" % scene)
-		check(o.fable_art and not o.bot.is_empty(), "%s: the new pictures and a bot" % scene)
+		check(not o.no_village and not o.bot.is_empty(), "%s: a village and a bot" % scene)
 		check(Bench.WARM_TICKS.has(scene) and Bench.SCENE_MAPS.has(scene), "%s: a warm-up and a map" % scene)
 	var night: CliOptions = CliOptions.parse(PackedStringArray(["--bench=surface_night"]))
 	check_eq([night.class_id, night.time_pin, night.test_heretics.size(), night.test_altar_tier], ["paladin", "night", 8, 2],

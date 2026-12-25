@@ -1,7 +1,7 @@
 extends SceneTree
 ## Dungeon 1 (seed 1) in the new set on the real GameWorld, with things a fresh dungeon does not have: a lantern put down between a copper and
 ## an iron vein, cracked and mined walls, the broken shrine. A picture check only: nothing in the game loads it. Needs a window; the command is
-## in ../prompts.md. --out=<folder>, --old for the old set.
+## in ../prompts.md. --out=<folder>.
 
 var out_dir: String = ""
 var w: GameWorld
@@ -9,12 +9,9 @@ var cam: Camera2D = Camera2D.new()
 
 
 func _initialize() -> void:
-	ArtStyle.fable = true
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--out="):
 			out_dir = a.substr(6)
-		elif a == "--old":
-			ArtStyle.fable = false
 	_run.call_deferred()
 
 

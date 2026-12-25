@@ -2,7 +2,7 @@ extends "res://tests/base_test.gd"
 ## What a player needs in a fresh world, over many seeds with and without the start village (problems()): both dungeon entrances
 ## there, walked to and not behind a tree or a building, each with a tile its corruption may take (● gameplay-design §3.7, §7 R75); a
 ## shrine in each of the ash zones, on the zone's own ash, walked to, with room to spread; the altar, the merchant and a first storage
-## chest in sight; and nothing put or spawned where nobody can walk. The pictures are the new set's (the larger crowns).
+## chest in sight; and nothing put or spawned where nobody can walk.
 
 const FIRST_SEED: int = 1
 const SEEDS: int = 10
@@ -142,16 +142,25 @@ static func chest_spot(d: WorldData, walk: Dictionary[Vector2i, bool], sight: Si
 	return Walls.NO_CELL
 
 
-## What the standing village pieces and the trees of a map cover (the new set's pictures; a stump counts as the tree it grows back to).
+## What the standing village pieces and the trees of a map cover (a stump counts as the tree it grows back to).
 class Sight:
 	extends RefCounted
 	class Piece:
 		extends RefCounted
 		var image: Image
+		var spec: SolidArt.Spec  # a solid: its shape instead of a picture
+		var size: Vector2i
 		var at: Vector2i = Vector2i.ZERO
 		var foot: int = 0
 
 		func covers(p: Vector2i) -> bool:
+			if spec != null:
+				if spec.key.begins_with("tree"):
+					return spec.covers(Vector2(p - at - spec.foot))
+				var lean: float = SolidArt.K_MAX * spec.top
+				var l0: Vector2i = p - at - spec.foot
+				return l0.x >= minf(lean - spec.foot.x, 0.0) and l0.x <= maxf(spec.size.x - spec.foot.x - lean, 0.0) \
+					and l0.y <= 0 and l0.y >= -minf(SolidArt.B_MID * spec.top, spec.foot.y)
 			var l: Vector2i = p - at
 			if l.x < 0 or l.y < 0 or l.x >= image.get_width() or l.y >= image.get_height():
 				return false
@@ -171,14 +180,11 @@ class Sight:
 		return _images[tex.resource_path]
 
 	func _init(d: WorldData) -> void:
-		var was: bool = ArtStyle.fable
-		ArtStyle.fable = true
 		var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]
 		for i: int in grid.size():
 			if grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 				var c: Vector2i = Vector2i(i % d.size.x, i / d.size.x)
 				_add_solid(SolidArt.tree_key(c, d.size), Vector2i(FixtureView.tree_foot(c)), 0)  # R93
-		ArtStyle.fable = was
 		if not Village.present(d):
 			return
 		var o: Vector2i = Village.origin_of(d) * Config.TILE
@@ -193,15 +199,18 @@ class Sight:
 			if not p.has("until"):  # R92: the oak village with all its houses up
 				_add_solid(StringName(str(p["solid"])), o + Vector2i(Village.num(p["x"]), Village.num(p["y"])), Village.num(p.get("sort", 0)))
 
-	## R93: a solid model as it is seen from the middle, on foot `at`.
+	## R93: a solid model on foot `at`.
 	func _add_solid(key: StringName, at: Vector2i, sort: int) -> void:
-		if not _images.has(key):
-			_images[key] = SolidArt.middle_view(key)
-		_add(_images[key], at - SolidArt.spec(key).foot, at.y + sort)
+		var s: SolidArt.Spec = SolidArt.spec(key)
+		_add(null, at - s.foot, at.y + sort)
+		pieces[pieces.size() - 1].spec = s
+		pieces[pieces.size() - 1].size = s.size
 
 	func _add(image: Image, at: Vector2i, foot: int) -> void:
 		var p: Piece = Piece.new()
 		p.image = image
+		if image != null:
+			p.size = image.get_size()
 		p.at = at
 		p.foot = foot
 		pieces.append(p)
@@ -210,7 +219,7 @@ class Sight:
 	func before(box: Rect2i, foot_y: int) -> Array[Piece]:
 		var out: Array[Piece] = []
 		for p: Piece in pieces:
-			if p.foot > foot_y and Rect2i(p.at, p.image.get_size()).intersects(box):
+			if p.foot > foot_y and Rect2i(p.at, p.size).intersects(box):
 				out.append(p)
 		return out
 
@@ -256,7 +265,7 @@ class Sight:
 		if before(box, f.y).is_empty():
 			return 0.0
 		if _body.is_empty():
-			var im: Image = image_of(MerchantView.FABLE_SHEET)
+			var im: Image = image_of(MerchantView.SHEET)
 			for y: int in 32:
 				for x: int in 32:
 					if im.get_pixel(x, y).a > 0.5:

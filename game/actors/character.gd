@@ -18,8 +18,8 @@ extends Node2D
 ## lands on the same feet as the 32 walk frame (● R26). The other signature layers stay on their
 ## per-frame anchors; the one the action holds in hand is hidden (● R27, RigData.hides_signature).
 ##
-## HandLight (Sprite2D, after Rig; not a rig layer): the light in the cleric's hands during the magic action, front-village set only
-## (RigData.FABLE_MAGIC_LIGHT, same cell as the body's, unshaded). hands_lit = false keeps it off (a drink uses the same action).
+## HandLight (Sprite2D, after Rig; not a rig layer): the light in the cleric's hands during the magic action
+## (RigData.MAGIC_LIGHT, same cell as the body's, unshaded). hands_lit = false keeps it off (a drink uses the same action).
 
 const SLOT_NODE_NAMES: Dictionary[StringName, StringName] = {
 	RigData.SLOT_BODY: &"Body", RigData.SLOT_BACK: &"Back", RigData.SLOT_ARM: &"Arm",
@@ -54,9 +54,6 @@ var hand_light: Sprite2D
 var hands_lit: bool = true
 
 var _time: float = 0.0
-## 2-3: the picture set the signature and the colour swap were picked for (ArtStyle.fable can change while the start menu's preview
-## exists; in a game it is locked).
-var _fable: bool = false
 
 
 func _init() -> void:
@@ -118,7 +115,6 @@ func set_class_id(value: String) -> void:
 		return
 	class_id = value
 	signature = sig
-	_fable = ArtStyle.fable
 	_refresh()
 
 
@@ -126,7 +122,6 @@ func set_class_id(value: String) -> void:
 func set_colors(hair: int, outfit: int) -> void:
 	hair_color = BodyColors.hair_index(hair)
 	outfit_color = BodyColors.outfit_index(outfit)
-	_fable = ArtStyle.fable
 	body.material = BodyColors.material(hair_color, outfit_color)
 
 
@@ -195,21 +190,16 @@ func draw_order() -> Array[StringName]:
 func _refresh() -> void:
 	if rig == null or signature == null:
 		return
-	if _fable != ArtStyle.fable:
-		_fable = ArtStyle.fable
-		signature = RigData.signature_for(class_id)
-		body.material = BodyColors.material(hair_color, outfit_color)
 	var row: int = RigData.sheet_row(direction)
 	rig.scale = Vector2(-1.0 if RigData.is_mirrored(direction) else 1.0, 1.0)
 	var sheet: Texture2D = RigData.sheet(anim)
 	if body.texture != sheet:
 		body.texture = sheet
-	var drawn: int = RigData.drawn_frame(anim, frame)
-	body.region_rect = Rect2(RigData.body_rect(row, drawn, anim))
+	body.region_rect = Rect2(RigData.body_rect(row, frame, anim))
 	body.position = Vector2(-RigData.FRAME_ORIGIN - RigData.body_offset(anim))
-	hand_light.visible = _fable and hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
+	hand_light.visible = hands_lit and anim == RigData.Anim.MAGIC and class_id == "cleric"
 	if hand_light.visible:
-		hand_light.texture = RigData.FABLE_MAGIC_LIGHT
+		hand_light.texture = RigData.MAGIC_LIGHT
 		hand_light.region_rect = body.region_rect
 		hand_light.offset = body.position
 		hand_light.scale = rig.scale
@@ -220,7 +210,7 @@ func _refresh() -> void:
 	if s.texture != signature.texture:
 		s.texture = signature.texture
 	s.region_rect = Rect2(signature.source_rect(row))
-	s.position = Vector2(RigData.layer_frame_pos(signature, anim, row, drawn) - RigData.FRAME_ORIGIN)
+	s.position = Vector2(RigData.layer_frame_pos(anim, row, frame) - RigData.FRAME_ORIGIN)
 	var order: Array[StringName] = RigData.draw_order(row)
 	for i: int in order.size():
 		var node: Sprite2D = body if order[i] == RigData.SLOT_BODY else slots[order[i]]

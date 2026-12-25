@@ -128,7 +128,7 @@ func _draw_station() -> void:
 ## playtest (craft-2): placeable `p`'s ghost picture (FixtureView.furniture_texture's opaque pixels where (x + y + `parity`) is even), in its
 ## own colours when `p_allowed`, else all RED.
 static func station_texture(p: int, p_allowed: bool, parity: int) -> ImageTexture:
-	var k: String = "station/%d/%s/%s/%d" % [p, p_allowed, ArtStyle.fable, parity]
+	var k: String = "station/%d/%s/%d" % [p, p_allowed, parity]
 	if not _images.has(k):
 		var src: Image = LightGen.to_rgba8(FixtureView.furniture_texture(p).get_image())
 		var out: Image = Image.create_empty(src.get_width(), src.get_height(), false, Image.FORMAT_RGBA8)
@@ -150,25 +150,21 @@ static func art_offset(p_piece: StringName) -> Vector2i:
 
 
 ## The piece's picture as built alone (no neighbours): a wall = the lone top + the lone face below it, a door = the lone top
-## + the closed door, a floor = floor piece A, a lantern = the post (RGBA8).
+## + the closed door, a floor = the lone floor piece, a lantern = the post (RGBA8).
 static func piece_image(p_piece: StringName) -> Image:
 	var sheet: Image = LightGen.to_rgba8(BuildView.sheet().get_image())
 	var t: int = Config.TILE
-	var fable: bool = ArtStyle.fable  # 2-3: the new set's lone pieces
 	match p_piece:
 		Building.STONE_WALL, Building.DOOR:
 			var img: Image = Image.create_empty(t, t + BuildView.FACE_SIZE.y, false, Image.FORMAT_RGBA8)
-			var door: bool = p_piece == Building.DOOR
 			img.blit_rect(sheet, Rect2i(0, 0, t, t), Vector2i.ZERO)
-			var face: Vector2i = Vector2i(BuildView.DOOR_CLOSED_X if door else 0, BuildView.FACES_Y)
-			if fable:
-				face = Vector2i(0, BuildView.FABLE_DOORS_Y if door else BuildView.FABLE_FACES_Y)
+			var face: Vector2i = Vector2i(0, BuildView.DOORS_Y if p_piece == Building.DOOR else BuildView.FABLE_FACES_Y)
 			img.blend_rect(sheet, Rect2i(face, BuildView.FACE_SIZE), Vector2i(0, t))
 			return img
 		Building.STONE_FLOOR:
-			return sheet.get_region(Rect2i(Vector2i(0, BuildView.FABLE_FLOORS_Y) if fable else BuildView.FLOORS_AT, Vector2i(t, t)))
+			return sheet.get_region(Rect2i(Vector2i(0, BuildView.FLOORS_Y), Vector2i(t, t)))
 		Building.LANTERN:
-			return LightGen.to_rgba8(FixtureView.post_texture().get_image())
+			return LightGen.to_rgba8(FixtureView.FABLE_POST.get_image())
 	return Image.create_empty(1, 1, false, Image.FORMAT_RGBA8)
 
 
@@ -188,7 +184,7 @@ static func ghost_image(p_piece: StringName, p_allowed: bool) -> Image:
 
 
 static func texture_for(p_piece: StringName, p_allowed: bool) -> ImageTexture:
-	var k: String = "%s/%s/%s" % [p_piece, p_allowed, ArtStyle.fable]
+	var k: String = "%s/%s" % [p_piece, p_allowed]
 	if not _images.has(k):
 		_images[k] = ImageTexture.create_from_image(ghost_image(p_piece, p_allowed))
 	return _images[k]

@@ -108,6 +108,10 @@ func follow(delta: float) -> void:
 	for k: int in n:
 		_turn = (_turn + 1) % _list.size()
 		_look(_list[_turn])
+	for i: int in range(stage.pushed.size() - 1, -1, -1):
+		_look(stage.pushed[i])
+		if stage.pushed[i].push == 0.0:
+			stage.pushed.remove_at(i)
 	for s: MeshInstance3D in _spinning:
 		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
 	var t: float = Time.get_ticks_msec() / 1000.0
@@ -150,6 +154,7 @@ func _sync() -> void:
 			shown[e] = n
 		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
 		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.key) else at
+		shown[e].remove_meta(&"push")
 		_list.append(e)
 		if e.spec.key == &"flame":
 			_fires.append(shown[e])
@@ -165,6 +170,12 @@ func _look(e: SolidStage.Seen) -> void:
 	var on: bool = e.sprite.is_visible_in_tree()
 	if n.visible != on:
 		n.visible = on
+	if e.sprite.modulate.a != n.get_meta(&"thin", 1.0):
+		n.set_meta(&"thin", e.sprite.modulate.a)
+		n.set_instance_shader_parameter(&"thin", e.sprite.modulate.a)
+	if e.push != n.get_meta(&"push", 0.0):
+		n.position.x += (e.push - n.get_meta(&"push", 0.0)) * Ground3D.PX
+		n.set_meta(&"push", e.push)
 	var a: float = e.sprite.self_modulate.a
 	if a < 1.0 or n.has_meta(&"rising"):
 		n.set_instance_shader_parameter(&"risen", a)

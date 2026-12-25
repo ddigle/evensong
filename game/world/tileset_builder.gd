@@ -1,6 +1,7 @@
 class_name TilesetBuilder
 extends RefCounted
-## Builds the surface TileSet from our PixelLab PNGs and their JSON corner data (res://art/tiles/).
+## Builds the surface TileSet from our PNGs and their JSON corner data (res://art/fable/: assets/concept/04-env/
+## fable-surface).
 ## The result only depends on those inputs, so building twice gives the same .tres
 ## (tools/build_tileset.gd saves it, tests/test_world.gd compares a fresh build with the file).
 ##
@@ -10,12 +11,12 @@ extends RefCounted
 ## and TileData.probability = weight among tiles with the same corners (variants).
 ##
 ## Parts (each PNG; until perf [1] each was its own source with this id):
-##   0       grass<->soil Wang set   tiles_grass-soil_v03.png + tiles_grass-soil_v01.json
-##   1       grass<->ash Wang set    tiles_grass-corruption_v05.png + tiles_grass-corruption_v02.json
-##           (its all-grass tile is skipped: part 0 already has one, they differ by 2 pixels)
-##   10..13  grass variants          tiles_grass_var_1..4_v02.png
-##   20..21  soil variants           tiles_soil_var_1..2_v01.png
-##   30..32  ash variants            tiles_ash_var_1..3_v02.png
+##   0       grass<->soil Wang set   tiles_grass-soil_f01.png + .json
+##   1       grass<->ash Wang set    tiles_grass-ash_f01.png + .json
+##           (its all-grass tile is skipped: part 0 already has one)
+##   10..13  grass variants          tiles_grass_var_1..4_f01.png
+##   20..21  soil variants           tiles_soil_var_1..2_f01.png
+##   30..32  ash variants            tiles_ash_var_1..3_f01.png
 ##
 ## Perf [1] (2026-12-11, one draw call for many tiles): every TileSet here has ONE TileSetAtlasSource (SRC_ATLAS) over one packed PNG
 ## (packed_path: res://art/tiles/packed/<tileset>.png). A source is one texture, and the canvas batches neighbouring cells only while
@@ -24,46 +25,32 @@ extends RefCounted
 ## ascending part id (part_files), each part's tiles at their own coords moved right by its first column (Part.column). Godot keeps a
 ## source's tile ids sorted by coords (x, then y), so WangTable / CaveTable read each key's candidates in the same order as from the
 ## old sources (by id, then x, then y): every cell keeps its variant and its pixels. The source keeps the layout as metadata
-## (META_PARTS; part_of) for what goes by part: the watered soil (FieldView) and check_render's files. test_world.gd / test_dungeon.gd
+## (META_PARTS; part_of) for what goes by part: the watered soil (FieldView). test_world.gd / test_dungeon.gd
 ## fail when a packed PNG is not a fresh pack of its parts.
-## 2-2b (● R67): build_surface(true) makes the same sources with the same terrain ids from the front-village set in
-## res://art/fable/ (ArtStyle, FABLE_FILES) and is saved as SURFACE_FABLE_PATH; GroundView loads the one ArtStyle picks.
 ##
-## The dungeon TileSet (M3a, build_dungeon, res://world/tilesets/dungeon.tres) comes from the 04-env
-## cliff tileset (corners lower / upper / transition = floor / wall / wall face, world/walls.gd), packed the same way (parts):
-##   0       floor<->wall cliff set  tiles_dungeon_v02.png + tiles_dungeon_v01.json (all 25 tiles; some
-##           corner keys have two tiles told apart by the corners above / below them: custom data
-##           "context" = [above NW, above NE, below SW, below SE], 255 = any, from the JSON pattern_4x4)
-##   10      inner variants          tiles_dungeon_v02_var.png (floor x3, wall top x2)
-## 2-3 (R75): build_dungeon(true) makes the same from the second dungeon's new-set files (res://art/fable/dungeon2/, the same tiles in the
-## same places), saved as DUNGEON2_FABLE_PATH (CaveView.tileset_path). The first dungeon's own new set (res://art/fable/dungeon1/,
-## build_cave(DUNGEON1_FABLE_PATH)) has the same 25 + 5 tiles in the same places too, and below them one tile for each of the 15 corner
-## keys the old set lacks (mined walls make them), so it draws every key a cave can have (DUNGEON_FILES lists each set's files).
+## The dungeons' TileSets (M3a, 2-3 R75, build_cave) come from each dungeon's cliff set (DUNGEON_FILES: res://art/fable/dungeon1/ and dungeon2/;
+## corners lower / upper / transition = floor / wall / wall face, world/walls.gd), packed the same way (parts):
+##   0       floor<->wall cliff set  its .png + .json (25 tiles; some corner keys have two tiles told apart by the corners above /
+##           below them: custom data "context" = [above NW, above NE, below SW, below SE], 255 = any, from the JSON pattern_4x4). The first
+##           dungeon's has below them one more tile for each of the 15 corner keys they lack (mined walls make them), so it draws every
+##           key a cave can have
+##   10      inner variants          its _var.png (floor x3, wall top x2)
 
-const ART_DIR: String = "res://art/tiles/"
-const SURFACE_PATH: String = "res://world/tilesets/surface.tres"
+const ART_DIR: String = "res://art/fable/"
 const SURFACE_FABLE_PATH: String = "res://world/tilesets/surface_fable.tres"
-const DUNGEON_PATH: String = "res://world/tilesets/dungeon.tres"
 const DUNGEON1_FABLE_PATH: String = "res://world/tilesets/dungeon1_fable.tres"
 const DUNGEON2_FABLE_PATH: String = "res://world/tilesets/dungeon2_fable.tres"
 const DATA_CORNERS: String = "corners"
 const DATA_NAME: String = "name"
 const DATA_CONTEXT: String = "context"
-const DUNGEON_PNG: String = "tiles_dungeon_v02.png"
-const DUNGEON_JSON: String = "tiles_dungeon_v01.json"
-const DUNGEON_VARIANTS_PNG: String = "tiles_dungeon_v02_var.png"
-const DUNGEON1_DIR: String = ArtStyle.DIR + "dungeon1/"
-const DUNGEON2_DIR: String = ArtStyle.DIR + "dungeon2/"
-const DUNGEON2_PNG: String = "tiles_dungeon2_f01.png"
-const DUNGEON2_JSON: String = "tiles_dungeon2_f01.json"
-const DUNGEON2_VARIANTS_PNG: String = "tiles_dungeon2_f01_var.png"
+const DUNGEON1_DIR: String = ART_DIR + "dungeon1/"
+const DUNGEON2_DIR: String = ART_DIR + "dungeon2/"
 ## Cliff TileSet -> its files [folder, tiles, their corners and places, inner variants].
 const DUNGEON_FILES: Dictionary[String, Array] = {
-	DUNGEON_PATH: [ART_DIR, DUNGEON_PNG, DUNGEON_JSON, DUNGEON_VARIANTS_PNG],
 	DUNGEON1_FABLE_PATH: [DUNGEON1_DIR, "tiles_dungeon1_f01.png", "tiles_dungeon1_f01.json", "tiles_dungeon1_f01_var.png"],
-	DUNGEON2_FABLE_PATH: [DUNGEON2_DIR, DUNGEON2_PNG, DUNGEON2_JSON, DUNGEON2_VARIANTS_PNG],
+	DUNGEON2_FABLE_PATH: [DUNGEON2_DIR, "tiles_dungeon2_f01.png", "tiles_dungeon2_f01.json", "tiles_dungeon2_f01_var.png"],
 }
-## Corner values of the variant tiles in tiles_dungeon_v02_var.png, left to right.
+## Corner values of the variant tiles in a cliff set's _var.png, left to right.
 const DUNGEON_VARIANT_CORNERS: PackedInt32Array = [Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_FLOOR, Walls.V_WALL, Walls.V_WALL]
 const PART_DUNGEON: int = 0
 const PART_DUNGEON_VARIANTS: int = 10
@@ -81,7 +68,7 @@ const PART_ASH_VARIANTS: int = 30
 ## Perf [1]: the one source of every TileSet here, its packed PNGs' folder and the layout it keeps (PackedInt32Array of
 ## [part id, first column, columns] per part).
 const SRC_ATLAS: int = 0
-## R93: the new set's plain grass, one seamless painting of MACRO_TILES x MACRO_TILES tiles, as a second source made on the first load
+## R93: the plain grass, one seamless painting of MACRO_TILES x MACRO_TILES tiles, as a second source made on the first load
 ## (add_grass_macro: it is no part of the saved TileSet, and no key's candidate). `part_of` calls it PART_GRASS_MACRO.
 const SRC_GRASS_MACRO: int = 1
 const PART_GRASS_MACRO: int = 40
@@ -90,32 +77,14 @@ const MACRO_PATH: String = "res://art/oak_village/grass_macro.png"
 const PACKED_DIR: String = "res://art/tiles/packed/"
 const META_PARTS: StringName = &"parts"
 
-const GRASS_SOIL_PNG: String = "tiles_grass-soil_v03.png"
-const GRASS_SOIL_JSON: String = "tiles_grass-soil_v01.json"
-const GRASS_ASH_PNG: String = "tiles_grass-corruption_v05.png"
-const GRASS_ASH_JSON: String = "tiles_grass-corruption_v02.json"
-const GRASS_VARIANTS: PackedStringArray = [
-	"tiles_grass_var_1_v02.png", "tiles_grass_var_2_v02.png", "tiles_grass_var_3_v02.png",
-	"tiles_grass_var_4_v02.png",
-]
-const SOIL_VARIANTS: PackedStringArray = ["tiles_soil_var_1_v01.png", "tiles_soil_var_2_v01.png"]
-const ASH_VARIANTS: PackedStringArray = [
-	"tiles_ash_var_1_v02.png", "tiles_ash_var_2_v02.png", "tiles_ash_var_3_v02.png",
-]
-## 2-2b: the surface's files per picture set (folder, Wang sets, variants).
-const OLD_FILES: Dictionary = {
-	"dir": ART_DIR, "soil_png": GRASS_SOIL_PNG, "soil_json": GRASS_SOIL_JSON, "ash_png": GRASS_ASH_PNG,
-	"ash_json": GRASS_ASH_JSON, "grass": GRASS_VARIANTS, "soil": SOIL_VARIANTS, "ash": ASH_VARIANTS,
-}
-const FABLE_GRASS: PackedStringArray = ["tiles_grass_var_1_f01.png", "tiles_grass_var_2_f01.png", "tiles_grass_var_3_f01.png",
+const GRASS_SOIL_PNG: String = "tiles_grass-soil_f01.png"
+const GRASS_SOIL_JSON: String = "tiles_grass-soil_f01.json"
+const GRASS_ASH_PNG: String = "tiles_grass-ash_f01.png"
+const GRASS_ASH_JSON: String = "tiles_grass-ash_f01.json"
+const GRASS_VARIANTS: PackedStringArray = ["tiles_grass_var_1_f01.png", "tiles_grass_var_2_f01.png", "tiles_grass_var_3_f01.png",
 	"tiles_grass_var_4_f01.png"]
-const FABLE_SOIL: PackedStringArray = ["tiles_soil_var_1_f01.png", "tiles_soil_var_2_f01.png"]
-const FABLE_ASH: PackedStringArray = ["tiles_ash_var_1_f01.png", "tiles_ash_var_2_f01.png", "tiles_ash_var_3_f01.png"]
-const FABLE_FILES: Dictionary = {
-	"dir": ArtStyle.DIR, "soil_png": "tiles_grass-soil_f01.png", "soil_json": "tiles_grass-soil_f01.json",
-	"ash_png": "tiles_grass-ash_f01.png", "ash_json": "tiles_grass-ash_f01.json",
-	"grass": FABLE_GRASS, "soil": FABLE_SOIL, "ash": FABLE_ASH,
-}
+const SOIL_VARIANTS: PackedStringArray = ["tiles_soil_var_1_f01.png", "tiles_soil_var_2_f01.png"]
+const ASH_VARIANTS: PackedStringArray = ["tiles_ash_var_1_f01.png", "tiles_ash_var_2_f01.png", "tiles_ash_var_3_f01.png"]
 const CORNER_NAMES: PackedStringArray = ["NW", "NE", "SW", "SE"]
 
 
@@ -189,17 +158,8 @@ static func read_pixellab(json_path: String, terrain_map: Dictionary[String, int
 	return out
 
 
-## The surface TileSet's path for a picture set (2-2b).
-static func surface_path(fable: bool) -> String:
-	return SURFACE_FABLE_PATH if fable else SURFACE_PATH
-
-
-## Polish 3: `edge_variants` false leaves out the Wang sets' edge variants (_add_wang_variants; the tests compare the two builds).
-static func build_surface(fable: bool = false, edge_variants: bool = true) -> TileSet:
-	var f: Dictionary = FABLE_FILES if fable else OLD_FILES
-	var dir: String = f["dir"]
-	var soil_json: String = f["soil_json"]
-	var ash_json: String = f["ash_json"]
+## The surface TileSet (saved as SURFACE_FABLE_PATH). Polish 3: `edge_variants` false leaves out the Wang sets' edge variants (_add_wang_variants; the tests compare the two builds).
+static func build_surface(edge_variants: bool = true) -> TileSet:
 	var ts: TileSet = TileSet.new()
 	ts.tile_size = Vector2i(Config.TILE, Config.TILE)
 	ts.add_custom_data_layer()
@@ -208,39 +168,34 @@ static func build_surface(fable: bool = false, edge_variants: bool = true) -> Ti
 	ts.add_custom_data_layer()
 	ts.set_custom_data_layer_name(1, DATA_NAME)
 	ts.set_custom_data_layer_type(1, TYPE_STRING)
-	var source: TileSetAtlasSource = _packed_source(ts, surface_path(fable), "packed_ground")
+	var source: TileSetAtlasSource = _packed_source(ts, SURFACE_FABLE_PATH, "packed_ground")
 	if source == null:
 		return null
 
 	var soil_map: Dictionary[String, int] = {"lower": Terrain.SOIL, "upper": Terrain.GRASS}
 	var ash_map: Dictionary[String, int] = {"lower": Terrain.ASH, "upper": Terrain.GRASS}
 	var used_keys: Dictionary[int, bool] = {}
-	var ok: bool = _add_wang_tiles(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", soil_json, soil_map, used_keys, dir)
-	ok = ok and _add_wang_tiles(source, _column_of(source, PART_GRASS_ASH), "grass_ash", ash_json, ash_map, used_keys, dir)
+	var ok: bool = _add_wang_tiles(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", ART_DIR + GRASS_SOIL_JSON, soil_map, used_keys)
+	ok = ok and _add_wang_tiles(source, _column_of(source, PART_GRASS_ASH), "grass_ash", ART_DIR + GRASS_ASH_JSON, ash_map, used_keys)
 	if edge_variants:
-		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", dir + soil_json, soil_map,
-			dir + str(f["soil_png"]))
-		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_ASH), "grass_ash", dir + ash_json, ash_map,
-			dir + str(f["ash_png"]))
-	var groups: Array[Array] = [[PART_GRASS_VARIANTS, "grass", Terrain.GRASS], [PART_SOIL_VARIANTS, "soil", Terrain.SOIL],
-		[PART_ASH_VARIANTS, "ash", Terrain.ASH]]
+		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_SOIL), "grass_soil", ART_DIR + GRASS_SOIL_JSON, soil_map,
+			ART_DIR + GRASS_SOIL_PNG)
+		ok = ok and _add_wang_variants(source, _column_of(source, PART_GRASS_ASH), "grass_ash", ART_DIR + GRASS_ASH_JSON, ash_map,
+			ART_DIR + GRASS_ASH_PNG)
+	var groups: Array[Array] = [[PART_GRASS_VARIANTS, "grass", Terrain.GRASS, GRASS_VARIANTS],
+		[PART_SOIL_VARIANTS, "soil", Terrain.SOIL, SOIL_VARIANTS], [PART_ASH_VARIANTS, "ash", Terrain.ASH, ASH_VARIANTS]]
 	for g: Array in groups:
 		var first: int = g[0]
 		var key: String = g[1]
 		var terrain: int = g[2]
-		var files: PackedStringArray = f[key]
+		var files: PackedStringArray = g[3]
 		for i: int in files.size():
 			var at: Vector2i = Vector2i(_column_of(source, first + i), 0)
 			ok = ok and at.x >= 0 and _add_variant_tile(source, at, "%s_var/%d" % [key, i + 1], terrain)
 	return ts if ok else null
 
 
-## The dungeon TileSet (M3a): the cliff set with corner and context data, and the inner variants. `second`: the second dungeon's new set.
-static func build_dungeon(second: bool = false) -> TileSet:
-	return build_cave(DUNGEON2_FABLE_PATH if second else DUNGEON_PATH)
-
-
-## The cliff TileSet saved as `path` (a key of DUNGEON_FILES).
+## The cliff TileSet saved as `path` (a key of DUNGEON_FILES): the cliff set with corner and context data, and the inner variants.
 static func build_cave(path: String) -> TileSet:
 	var files: PackedStringArray = PackedStringArray(DUNGEON_FILES[path])
 	var dir: String = files[0]
@@ -330,15 +285,13 @@ static func part_files(path: String) -> Array[Array]:
 		out.append([PART_DUNGEON, files[0] + files[1]])
 		out.append([PART_DUNGEON_VARIANTS, files[0] + files[3]])
 		return out
-	var f: Dictionary = FABLE_FILES if path == SURFACE_FABLE_PATH else OLD_FILES
-	var dir: String = f["dir"]
-	out.append([PART_GRASS_SOIL, dir + str(f["soil_png"])])
-	out.append([PART_GRASS_ASH, dir + str(f["ash_png"])])
-	for g: Array in [[PART_GRASS_VARIANTS, "grass"], [PART_SOIL_VARIANTS, "soil"], [PART_ASH_VARIANTS, "ash"]]:
+	out.append([PART_GRASS_SOIL, ART_DIR + GRASS_SOIL_PNG])
+	out.append([PART_GRASS_ASH, ART_DIR + GRASS_ASH_PNG])
+	for g: Array in [[PART_GRASS_VARIANTS, GRASS_VARIANTS], [PART_SOIL_VARIANTS, SOIL_VARIANTS], [PART_ASH_VARIANTS, ASH_VARIANTS]]:
 		var first: int = g[0]
-		var files: PackedStringArray = f[g[1]]
+		var files: PackedStringArray = g[1]
 		for i: int in files.size():
-			out.append([first + i, dir + files[i]])
+			out.append([first + i, ART_DIR + files[i]])
 	return out
 
 
@@ -407,7 +360,7 @@ static func part_of(ts: TileSet, drawn: Vector3i) -> Vector3i:
 ## missing, or the PNG's import is older than its parts' layout (run tools/build_tileset.gd, then --import).
 static func _packed_source(ts: TileSet, path: String, unique_id: String) -> TileSetAtlasSource:
 	var list: Array[Part] = parts(path)
-	var texture: Texture2D = _load_texture(packed_path(path).get_file(), PACKED_DIR)
+	var texture: Texture2D = _load_texture(packed_path(path))
 	if list.is_empty() or texture == null:
 		return null
 	var layout: PackedInt32Array = PackedInt32Array()
@@ -445,17 +398,17 @@ static func _new_atlas(ts: TileSet, source_id: int, texture: Texture2D, unique_i
 	return source
 
 
-static func _load_texture(file: String, dir: String = ART_DIR) -> Texture2D:
-	var texture: Texture2D = load(dir + file) as Texture2D
+static func _load_texture(file: String) -> Texture2D:
+	var texture: Texture2D = load(file) as Texture2D
 	if texture == null:
-		push_error("TilesetBuilder: cannot load %s%s (run --import first)" % [dir, file])
+		push_error("TilesetBuilder: cannot load %s (run --import first)" % file)
 	return texture
 
 
 ## A Wang set's tiles at their places in its PNG, moved right by `column` (its part's first column in the packed atlas).
 static func _add_wang_tiles(source: TileSetAtlasSource, column: int, name: String, json: String,
-		terrain_map: Dictionary[String, int], used_keys: Dictionary[int, bool], dir: String = ART_DIR) -> bool:
-	var tiles: Array[WangTileInfo] = read_pixellab(dir + json, terrain_map)
+		terrain_map: Dictionary[String, int], used_keys: Dictionary[int, bool]) -> bool:
+	var tiles: Array[WangTileInfo] = read_pixellab(json, terrain_map)
 	if tiles.is_empty() or column < 0:
 		return false
 	for info: WangTileInfo in tiles:
@@ -474,7 +427,7 @@ static func _add_wang_tiles(source: TileSetAtlasSource, column: int, name: Strin
 ## Polish 3 (art review 1211 (1)'s rest): a Wang set's PNG taller than its 4x4 tiles holds edge variants under them (fable-surface
 ## build.py soil_edges: the field soil's straight edges with other teeth, the seams the tile's own): every opaque tile in rows 4.. is
 ## another candidate of the Wang tile at its column and row % 4 (its corners), named after it with its block, at EDGE_VARIANT_WEIGHT. The
-## set's own tiles stay as they were (the tests compare a build without these). A 4-row PNG (the old set, the ash) adds none.
+## set's own tiles stay as they were (the tests compare a build without these). A 4-row PNG (the ash) adds none.
 static func _add_wang_variants(source: TileSetAtlasSource, column: int, name: String, json: String,
 		terrain_map: Dictionary[String, int], png: String) -> bool:
 	var img: Image = source_image(png)

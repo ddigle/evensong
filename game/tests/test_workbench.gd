@@ -37,8 +37,8 @@ const STATION_ITEM: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic_bench"}
 const KIND_OF: Dictionary[int, StringName] = {WorldData.PLACEABLE_WORKBENCH: &"workbench",
 	WorldData.PLACEABLE_ANVIL: &"anvil", WorldData.PLACEABLE_RELIC: &"relic"}
-## 2-3: a new set's picture this tall on its 16 px deep footprint leaves the head of a player (about 17 px) right behind it in sight.
-const FABLE_TALLEST: int = 30
+## 2-3: a picture this tall on its 16 px deep footprint leaves the head of a player (about 17 px) right behind it in sight.
+const TALLEST: int = 30
 
 var _nodes: Array[Node] = []
 
@@ -51,7 +51,7 @@ func run() -> Array[String]:
 	_check_reach()
 	_check_placement()
 	await _check_drawn()
-	_check_fable_drawn()
+	_check_pictures()
 	await _check_main()
 	_check_session()
 	_check_determinism()
@@ -427,7 +427,7 @@ func _check_drawn() -> void:
 		var flame: Sprite2D = node.get_node_or_null(^"Flame") as Sprite2D
 		if p == WorldData.PLACEABLE_RELIC:
 			if check(flame != null, "the relic bench's candle burns"):
-				check_eq(Vector2i(node.position + flame.position), Vector2i(top_left) + Vector2i(37, -4), "its flame at (37, -4) of the picture")
+				check_eq(Vector2i(node.position + flame.position), Vector2i(top_left) + FixtureView.RELIC_FLAME_AT, "its flame at its place in the picture (on the wick: _check_pictures)")
 				check(flame.material != null and (flame.material as CanvasItemMaterial).light_mode == CanvasItemMaterial.LIGHT_MODE_UNSHADED,
 					"the flame unshaded")
 				check_eq(flame.hframes, 5, "flame_small_v01: 5 frames")
@@ -437,82 +437,73 @@ func _check_drawn() -> void:
 	check_eq(world.fixtures.verify()["fixtures"] - world.fixtures.verify()["trees"], 4, "three stations + the entrance (M7b: besides the trees)")
 
 
-## 2-3 (● R70, ArtStyle.fable): the new set's stations, chest, lantern, post and sack stand where the old ones do: centred, the opaque
-## bottom row on the footprint's last pixel row (the small ones: on the old picture's row), no wider than the footprint; the candle's flame
-## sits on its wick; the lamps glow inside their glass; the open chest is the same box under a raised lid. None, the open chest too, is so
-## tall that it hides a player right behind it (FABLE_TALLEST).
-func _check_fable_drawn() -> void:
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true  # before the world is drawn (ArtStyle)
+## 2-3 (● R70): the stations, the chest, the floor torch, the post and the sack: centred, the opaque
+## bottom row on the footprint's last pixel row (the small ones: on the row FixtureView places them by), no wider than the footprint; the candle's flame
+## sits on its wick; the post's lamp glows inside its glass; the open chest is the same box under a raised lid. None, the open chest too, is so
+## tall that it hides a player right behind it (TALLEST).
+func _check_pictures() -> void:
 	var world: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	world.auto_generate = false
 	world.free_camera = false
 	add_node(world)
 	world.generate(Config.DEFAULT_SEED)
-	for p: int in FixtureView.FURNITURE:
+	for p: int in FixtureView.FURNITURE_NAMES:
 		var what: String = WorldData.PLACEABLE_NAMES[p]
 		var rect: Rect2i = Rect2i(Vector2i(59, 51), WorldItems.place_rect(p, Vector2i(60, 51)).size)
 		_put(world, rect, p)
 		var node: Node2D = world.fixtures.nodes.get(rect.position, null)
-		if not check(node != null, "fable: %s drawn" % what):
+		if not check(node != null, "%s drawn" % what):
 			continue
 		var sprite: Sprite2D = node.get_node(^"Sprite") as Sprite2D
-		check_eq(sprite.texture, FixtureView.FABLE_FURNITURE[p], "fable: %s: the new picture" % what)
+		check_eq(sprite.texture, FixtureView.FABLE_FURNITURE[p], "%s: its picture" % what)
 		var px: Rect2i = Rect2i(rect.position * Config.TILE, rect.size * Config.TILE)
 		var box: Rect2i = LightGen.to_rgba8(sprite.texture.get_image()).get_used_rect()
 		box.position += Vector2i(node.position + sprite.position)
-		check_eq(box.end.y, px.end.y, "fable: %s: opaque bottom row on the footprint's last row" % what)
-		check(box.position.x >= px.position.x and box.end.x <= px.end.x, "fable: %s: inside its footprint's width (%s in %s)" % [what, box, px])
-		check_eq(node.position, FixtureView.foot_of(rect), "fable: %s sorted as before" % what)
-		check(box.size.y <= FABLE_TALLEST, "fable: %s: whoever stands behind it stays in sight (%d px tall)" % [what, box.size.y])
+		check_eq(box.end.y, px.end.y, "%s: opaque bottom row on the footprint's last row" % what)
+		check(box.position.x >= px.position.x and box.end.x <= px.end.x, "%s: inside its footprint's width (%s in %s)" % [what, box, px])
+		check_eq(node.position, FixtureView.foot_of(rect), "%s sorted by its foot" % what)
+		check(box.size.y <= TALLEST, "%s: whoever stands behind it stays in sight (%d px tall)" % [what, box.size.y])
 		if p == WorldData.PLACEABLE_RELIC:
 			var flame: Sprite2D = node.get_node(^"Flame") as Sprite2D
 			var base: Vector2i = Vector2i(flame.position - sprite.position) + Vector2i(1, FixtureView.SMALL_FLAME.get_height() - 1)
 			var pic: Image = LightGen.to_rgba8(sprite.texture.get_image())
-			check(pic.get_pixelv(base).a8 == 255 and pic.get_pixelv(base - Vector2i(0, 2)).a8 == 0, "fable: the flame's base is in the candle's tip (%s)" % base)
+			check(pic.get_pixelv(base).a8 == 255 and pic.get_pixelv(base - Vector2i(0, 2)).a8 == 0, "the flame's base is in the candle's tip (%s)" % base)
 		if p == WorldData.PLACEABLE_CHEST:
 			world.fixtures.show_chest_open(rect)
 			var open: Sprite2D = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
-			check(open.texture == FixtureView.FABLE_CHEST_OPEN, "fable: the open chest")
+			check(open.texture == FixtureView.FABLE_CHEST_OPEN, "the open chest")
 			var tall: int = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image()).get_used_rect().size.y
-			check(tall <= FABLE_TALLEST, "fable: whoever opens the chest from behind stays in sight (%d px tall)" % tall)
+			check(tall <= TALLEST, "whoever opens the chest from behind stays in sight (%d px tall)" % tall)
 			var a: Image = LightGen.to_rgba8(FixtureView.FABLE_FURNITURE[p].get_image())
 			var b: Image = LightGen.to_rgba8(FixtureView.FABLE_CHEST_OPEN.get_image())
-			var rows: Rect2i = Rect2i(0, FixtureView.FABLE_BOTTOM_ROW - 11, a.get_width(), 12)
-			check(a.get_size() == b.get_size() and a.get_region(rows).get_data() == b.get_region(rows).get_data(), "fable: its box is the shut chest's, pixel for pixel")
+			var rows: Rect2i = Rect2i(0, FixtureView.FURNITURE_BOTTOM_ROW - 11, a.get_width(), 12)
+			check(a.get_size() == b.get_size() and a.get_region(rows).get_data() == b.get_region(rows).get_data(), "its box is the shut chest's, pixel for pixel")
 			world.fixtures.show_chest_open(Rect2i())
 			open = (world.fixtures.nodes[rect.position] as Node2D).get_node(^"Sprite") as Sprite2D
-			check(open.texture == FixtureView.FABLE_FURNITURE[p], "fable: shut again")
+			check(open.texture == FixtureView.FABLE_FURNITURE[p], "shut again")
 		_put(world, rect, WorldData.PLACEABLE_NONE)
 	# R83 (dungeon1-11): the torch put down is a floor torch with the wall torch's flame on its head, no more the hand lantern
 	var tc: Vector2i = Vector2i(60, 51)
 	_put(world, Rect2i(tc, Vector2i.ONE), WorldData.PLACEABLE_TORCH)
 	var torch: Node2D = world.fixtures.nodes.get(tc, null)
-	if check(torch != null, "fable: the torch drawn"):
+	if check(torch != null, "the torch drawn"):
 		var ts: Sprite2D = torch.get_node(^"Sprite") as Sprite2D
 		var tf: Sprite2D = torch.get_node_or_null(^"Flame") as Sprite2D
-		check(ts.texture == FixtureView.FABLE_FLOOR_TORCH and tf != null and tf.texture == FixtureView.FABLE_FLAME, "fable: the floor torch and its flame")
+		check(ts.texture == FixtureView.FABLE_FLOOR_TORCH and tf != null and tf.texture == FixtureView.FLAME, "the floor torch and its flame")
 		var pic: Image = LightGen.to_rgba8(ts.texture.get_image())
-		var head: Vector2i = Vector2i(tf.position - ts.position) + Vector2i(4, FixtureView.FABLE_FLAME.get_height() - 1)
-		check(pic.get_pixelv(head).a8 == 255 and pic.get_pixelv(head - Vector2i(0, 3)).a8 == 0, "fable: the flame stands on its head (%s)" % head)
-		check(pic.get_used_rect().size.y <= FABLE_TALLEST and world.fixtures.light_nodes.has(tc), "fable: low enough, and lit")
+		var head: Vector2i = Vector2i(tf.position - ts.position) + Vector2i(4, FixtureView.FLAME.get_height() - 1)
+		check(pic.get_pixelv(head).a8 == 255 and pic.get_pixelv(head - Vector2i(0, 3)).a8 == 0, "the flame stands on its head (%s)" % head)
+		check(pic.get_used_rect().size.y <= TALLEST and world.fixtures.light_nodes.has(tc), "low enough, and lit")
 		_put(world, Rect2i(tc, Vector2i.ONE), WorldData.PLACEABLE_NONE)
-		check(not world.fixtures.nodes.has(tc), "fable: taken back, gone")
-	check_eq(world.fixtures.verify()["mismatches"], 0, "fable: fixture view = data")
-	for pair: Array in [[FixtureView.FABLE_LANTERN, FixtureView.LANTERN], [FixtureView.FABLE_POST, FixtureView.POST], [FixtureView.FABLE_SACK, FixtureView.SACK]]:
-		var new_tex: Texture2D = pair[0]
-		var old_tex: Texture2D = pair[1]
-		check_eq(new_tex.get_size(), old_tex.get_size(), "fable %s: the old canvas" % new_tex.resource_path.get_file())
-		check_eq(LightGen.to_rgba8(new_tex.get_image()).get_used_rect().end.y, LightGen.to_rgba8(old_tex.get_image()).get_used_rect().end.y,
-			"fable %s: the old bottom row" % new_tex.resource_path.get_file())
-	for glow: ImageTexture in [FixtureView.glow_texture(), FixtureView.post_glow_texture()]:
-		var lit: int = LightGen.count_opaque(LightGen.to_rgba8(glow.get_image()))
-		check(lit >= 20 and lit <= 80, "fable: the lamp's glass glows (%d px)" % lit)
-	var fable_glow: ImageTexture = FixtureView.glow_texture()
-	ArtStyle.fable = false
-	check(FixtureView.glow_texture() != fable_glow and FixtureView.post_texture() == FixtureView.POST
-		and FixtureView.furniture_texture(WorldData.PLACEABLE_ANVIL) == FixtureView.ANVIL, "the old set is back with it off")
-	ArtStyle.fable = was
+		check(not world.fixtures.nodes.has(tc), "taken back, gone")
+	check_eq(world.fixtures.verify()["mismatches"], 0, "fixture view = data")
+	for row: Array in [[FixtureView.FABLE_FLOOR_TORCH, Vector2(24, 24), FixtureView.FLOOR_TORCH_BOTTOM_ROW],
+			[FixtureView.FABLE_POST, Vector2(32, 48), FixtureView.POST_BOTTOM_ROW], [FixtureView.FABLE_SACK, Vector2(24, 24), FixtureView.SACK_BOTTOM_ROW]]:
+		var tex: Texture2D = row[0]
+		check_eq(tex.get_size(), row[1], "%s: its canvas" % tex.resource_path.get_file())
+		check_eq(LightGen.to_rgba8(tex.get_image()).get_used_rect().end.y - 1, row[2], "%s: its bottom row" % tex.resource_path.get_file())
+	var lit: int = LightGen.count_opaque(LightGen.to_rgba8(FixtureView.post_glow_texture().get_image()))
+	check(lit >= 20 and lit <= 80, "the lamp's glass glows (%d px)" % lit)
 
 
 func _put(world: GameWorld, rect: Rect2i, p: int) -> void:

@@ -432,7 +432,7 @@ func _show_plain(c: Card) -> void:
 		return
 	if c.tex != s.texture:
 		c.tex = s.texture
-		var plant: bool = s.name.begins_with("VillagePlant") or s.name.begins_with("@Sprite2D@") and s.material != null
+		var plant: bool = s.name.begins_with("VillagePlant")
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON

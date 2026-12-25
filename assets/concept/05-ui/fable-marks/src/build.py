@@ -8,7 +8,7 @@
 # dependencies = ["pillow"]
 # ///
 """Build the fable marks (hand-placed pixels) and the old / new contact sheet."""
-import re, shutil, sys
+import re, shutil, subprocess, sys
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
@@ -315,8 +315,13 @@ def measure(marks):
     print("\n".join(lines))
 
 
+def before(path):
+    """a game file as it was while it still drew the old set (R101 took that out)"""
+    return subprocess.run(["git", "show", f"2ef17005:{path}"], cwd=REPO, capture_output=True, check=True).stdout.decode("utf-8")
+
+
 def old_maps():
-    text = (REPO / "game" / "items" / "item_icons.gd").read_text(encoding="utf-8")
+    text = before("game/items/item_icons.gd")
     pal = {k: (int(r, 16), int(g, 16), int(b, 16), 255) for k, r, g, b in
            re.findall(r'"(\w)": Color8\(0x(\w\w), 0x(\w\w), 0x(\w\w)\)', text)}
 
@@ -328,14 +333,13 @@ def old_maps():
                 if ch in pal:
                     im.putpixel((x, y), pal[ch])
         return im
-    actors = REPO / "game" / "actors"
-    t = (actors / "effect_marks.gd").read_text(encoding="utf-8")
+    t = before("game/actors/effect_marks.gd")
     body = t[t.index("const MAPS"):t.index("static var")]
     marks = [img(re.findall(r'"([.\w]{7})"', line)) for line in body.splitlines() if line.strip().startswith('["')]
-    t = (actors / "prayer_mark.gd").read_text(encoding="utf-8")
+    t = before("game/actors/prayer_mark.gd")
     arrow = img(re.findall(r'"([.\w]{9})"', t[t.index("const ARROW_MAP"):t.index("const SPARK_MAP")]))
     sp = re.findall(r'"([.\w]{5})"', t[t.index("const SPARK_MAP"):t.index("const ARROW_Y")])
-    t = (actors / "altar_mark.gd").read_text(encoding="utf-8")
+    t = before("game/actors/altar_mark.gd")
     altar = img(re.findall(r'"([.\w]{9})"', t[t.index("const MAP"):t.index("const MARK_Y")]))
     return marks, arrow, [img(sp), img(sp, {"g": "m"})], altar
 

@@ -3613,13 +3613,13 @@ func boss_result() -> Dictionary:
 	return out
 
 
-## M12c: the picture world `w`'s altar shows ("candA" at tier 1, "v04" at tier 0, "none" without one).
+## M12c: what world `w`'s altar shows ("none" without one): its solid's key (layout.json `altars`: "altar_1" at tier 1), else its picture's file.
 static func altar_picture(w: GameWorld) -> String:
 	if w == null or w.altar == null or not is_instance_valid(w.altar) or w.altar.sprite == null:
 		return "none"
-	if w.altar.sprite.texture == Altar.LIT_UP1:
-		return "candA"
-	return "v04" if w.altar.sprite.texture == Altar.LIT else "other"
+	if w.altar.seen != null:
+		return w.altar.seen.spec.key
+	return w.altar.sprite.texture.resource_path.get_file().get_basename()
 
 
 ## M12c: whether world `w`'s light rule takes the tile 8 tiles east of its altar's middle (the ring tier 1 adds: the fields' and the

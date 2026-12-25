@@ -189,7 +189,6 @@ func _start() -> void:
 	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
-	world.solids.set_process(false)
 	_off = Vector2.INF
 	_hour = -1.0
 	_set_low()
@@ -229,7 +228,6 @@ func _stop() -> void:
 	_layers.clear()
 	if is_instance_valid(world):
 		world.lighting.visible = true
-		world.solids.set_process(world.solids.is_visible_in_tree())
 	if is_inside_tree():
 		get_window().content_scale_mode = _was_scale
 		get_viewport().scaling_3d_scale = 1.0
@@ -268,7 +266,7 @@ func _sort_layers() -> void:
 		if c == null:
 			continue
 		var layer: int = Flat3D.UNDER if c.get_index() < line else Flat3D.ABOVE
-		if c == world.entities or c == world.solids or c == world.lighting or c == world.leaves or c == world.village.flats:
+		if c == world.entities or c == world.lighting:
 			layer = Flat3D.NOWHERE
 		elif c.name == &"SkillGround":  # its children are signs, but for the pools and burnt stones that lie in the light like the floor
 			layer = Flat3D.WORLD

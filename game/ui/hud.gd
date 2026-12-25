@@ -25,18 +25,18 @@ extends CanvasLayer
 ## in the bottom-right corner like a stack count; a cooling slot is veiled from the top by the share of its cooldown left with a
 ## gold sweep line at the veil's edge; the choice slot 3 is locked (dark, a lock: not in the slice); a named skill not built
 ## yet (M9b) shows a dim diamond; 2-3: a skill's name or why its key was refused shows as a line of text over the row, in place of
-## M9a's red frame, and ArtStyle.fable draws the new-set icons (SkillIcons.FABLE_DIR)), and above it the class
+## M9a's red frame), and above it the class
 ## resource: a bar in the class's colour with an ivory tick where the signature's cost is, or (the herbalist, whose material is
 ## items) one pip per healing herb carried.
 ## M10a (PLACEHOLDERS drawn in code): the zeal's icon (EffectMarks.Kind.ZEAL) and time-left bar after the other effects', and the
-## local player's turn prompt while its turn's window is open (Main: show_prayer_prompt): the arrow PrayerMark.ARROW_MAP drawn
-## PROMPT_SCALE times at the top centre and the window bar draining under it.
+## local player's turn prompt while its turn's window is open (Main: show_prayer_prompt): the arrow's key
+## (PrayerMark.prompt_texture) at the top centre and the window bar draining under it.
 ## M10-fix (PLACEHOLDER drawn in code): the nine lamps of the altar as a 3 x 3 grid at the top centre above the prompt, while a
 ## prayer's lamps show and the local player is at the altar (Main: show_prayer_lamps): participants south of the altar cover its
 ## bottom lamp row, so everyone there reads the lamps here too.
 ## M11b: the collection panel (`collection`, ui/collection_panel.gd) that Main opens with K.
 ## M12a (PLACEHOLDER drawn in code, no text): the boss's HP bar at the top centre while Main shows it (show_boss: the local player in the
-## boss's room, the boss awake): the leader's mitre (BossView.MITRE_MAP) at its left, a scarlet fill over clotted blood, one pip per phase
+## boss's room, the boss awake): the leader's mitre (LeaderArt.MITRE_MAP) at its left, a scarlet fill over clotted blood, one pip per phase
 ## at its right (the phases reached lit demon orange), its frame ember while the boss is exposed (a pillar's debris). 2-3: the corrupted saint's
 ## has its cracked halo (SaintView.HALO_MAP) and its fill goes ash grey while it stands on a corruption pool (blows are halved).
 ## 2-3 text: the boss's name over its bar (and what the changed frame or fill means), the effects as rows (icon, bar, name, and for a moment or
@@ -114,7 +114,6 @@ const ARMOR_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.28)
 ## ivory) and each class meter (paladin conviction faith gold, archer focus buff amber, cleric faith ivory, miner endurance
 ## copper, the herbalist's herbs healing red).
 const SKILL_GAP: int = 6
-const SKILL_ICON_AT: Vector2i = Vector2i(3, 3)
 const SKILL_BAR_H: int = 2
 const SKILL_BAR_GAP: int = 2
 const SKILL_PIP: Vector2i = Vector2i(5, 2)
@@ -148,9 +147,8 @@ const SKILL_INNER: Rect2i = Rect2i(2, 2, 14, 14)
 ## darkens them and its sweep line crosses them: the plate covers most of the veil's lower rows), the default 1 2 3 R digits over it.
 enum SkillLayer { ICON, KEY_PLATE, VEIL, KEY_DIGITS }
 const SKILL_LAYERS: Array[SkillLayer] = [SkillLayer.ICON, SkillLayer.KEY_PLATE, SkillLayer.VEIL, SkillLayer.KEY_DIGITS]
-## M10a (IMPL): the turn prompt at the top centre (the arrow PrayerMark.ARROW_MAP drawn PROMPT_SCALE times, its top PROMPT_TOP px
-## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the arrow; faith gold over the HUD fill).
-const PROMPT_SCALE: int = 3
+## M10a (IMPL): the turn prompt at the top centre (PrayerMark.prompt_texture, its top PROMPT_TOP px
+## from the top) and its draining window bar (PROMPT_BAR, PROMPT_BAR_GAP under the prompt; faith gold over the HUD fill).
 const PROMPT_TOP: int = 32  # playtest 12-11: under the lamps grid moved down (was 26)
 ## PROVISIONAL (playtest 12-11 together-3): px from the window bar down to the turn's words (prayer_answer), and from the grid's frame
 ## down to another's turn words.
@@ -158,8 +156,6 @@ const PROMPT_WORDS_GAP: int = 3
 const PROMPT_BAR: Vector2i = Vector2i(40, 2)
 const PROMPT_BAR_GAP: int = 4
 const PROMPT_FILL: Color = Color8(0xf4, 0xc9, 0x5d)
-## M10b (IMPL): a session client's sent key (show_prayer_sent) is the prompt's arrow at this alpha, its gold as ivory.
-const SENT_ALPHA: float = 0.6
 ## M10-fix (IMPL): the lamps' grid (show_prayer_lamps): its top, a lamp's square (a 1 px frame round 5 x 5) and the gap between, in
 ## the altar's order (turn i = lamp i, row by row from the top left). Each square: an opaque ash-black inside with the picture of
 ## its Altar.Look (LAMP_*_MAP, ItemIcons colours: lit = a gold flame with an ivory heart over a copper bowl; not yet = the dark
@@ -947,9 +943,8 @@ func _draw_boss_bar() -> void:
 	canvas.draw_rect(Rect2(Vector2(at), Vector2(BOSS_BAR)), BOSS_LOST)
 	if w > 0:
 		canvas.draw_rect(Rect2(Vector2(at), Vector2(w, BOSS_BAR.y)), SaintView.WARD if boss_warded else BOSS_FILL)
-	var mark: Array = SaintView.HALO_MAP if boss_saint else (LeaderArt.MITRE_MAP if LeaderArt.on() else BossView.MITRE_MAP)
-	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else (
-		LeaderArt.MITRE_COLOURS if LeaderArt.on() else BossView.MITRE_COLOURS)
+	var mark: Array = SaintView.HALO_MAP if boss_saint else LeaderArt.MITRE_MAP
+	var colours: Dictionary[String, Color] = SaintView.HALO_COLOURS if boss_saint else LeaderArt.MITRE_COLOURS
 	var first: String = mark[0]
 	var mitre_w: int = first.length()
 	var mitre_at: Vector2i = at + Vector2i(-mitre_w - 4, BOSS_BAR.y / 2 - mark.size() / 2 - 1)
@@ -1116,28 +1111,22 @@ func effects_key() -> String:
 
 ## M10a: the top-left of the turn prompt's arrow for a view of `view` px.
 static func prompt_origin(view: Vector2i) -> Vector2i:
-	var size: int = PrayerMark.ARROW_MAP[0].length() * PROMPT_SCALE
-	return Vector2i((view.x - size) / 2, PROMPT_TOP)
+	return Vector2i((view.x - PrayerMark.PROMPT) / 2, PROMPT_TOP)
 
 
 ## M10a: the window bar's inside (its 1 px dark frame around it) under the prompt's arrow.
 static func prompt_bar_at(view: Vector2i) -> Vector2i:
-	var size: int = PrayerMark.ARROW_MAP.size() * PROMPT_SCALE
-	return Vector2i((view.x - PROMPT_BAR.x) / 2, PROMPT_TOP + size + PROMPT_BAR_GAP)
+	return Vector2i((view.x - PROMPT_BAR.x) / 2, PROMPT_TOP + PrayerMark.PROMPT + PROMPT_BAR_GAP)
 
 
-## M10a: the turn prompt (see prayer_dir): the arrow drawn PROMPT_SCALE times and the window bar draining. M10b: or, after a session
-## client answered, the key it sent: that arrow dim (sent_colour), no bar.
+## M10a: the turn prompt (see prayer_dir) and the window bar draining. M10b: or, after a session client answered, the key it sent, looking
+## sent ("pressed, waiting", not a new prompt), no bar.
 func _draw_prayer_prompt() -> void:
 	var d: int = prayer_dir if prayer_dir >= 0 else prayer_sent
 	if d < 0:
 		return
 	var view: Vector2i = view_size()
-	var o: Vector2i = prompt_origin(view)
-	if ArtStyle.fable:
-		canvas.draw_texture(PrayerMark.prompt_texture(d, prayer_dir < 0), Vector2(o))  # 2-3: the new set's, drawn at its size (27 px too)
-	else:
-		_draw_prompt_map(d, o)
+	canvas.draw_texture(PrayerMark.prompt_texture(d, prayer_dir < 0), Vector2(prompt_origin(view)))
 	if prayer_dir < 0:
 		return
 	var bar: Vector2i = prompt_bar_at(view)
@@ -1148,24 +1137,6 @@ func _draw_prayer_prompt() -> void:
 ## Playtest 12-11: the top middle of the words under the turn prompt's window bar (its frame's bottom + PROMPT_WORDS_GAP).
 static func prompt_words_at(view: Vector2i) -> Vector2i:
 	return Vector2i(view.x / 2, prompt_bar_at(view).y + PROMPT_BAR.y + 1 + PROMPT_WORDS_GAP)
-
-
-## The old set's prompt at `o`: the arrow's map PROMPT_SCALE times.
-func _draw_prompt_map(d: int, o: Vector2i) -> void:
-	var img: Image = PrayerMark.arrow_image(d)
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			var c: Color = img.get_pixel(x, y)
-			if c.a8 > 0:
-				var drawn: Color = c if prayer_dir >= 0 else sent_colour(c)
-				canvas.draw_rect(Rect2(Vector2(o + Vector2i(x, y) * PROMPT_SCALE), Vector2(PROMPT_SCALE, PROMPT_SCALE)), drawn)
-
-
-## M10b: a sent key's arrow pixel of colour `c`: the faith gold fill as faith ivory at SENT_ALPHA (the outline stays ash black, at it
-## too), so it reads as "pressed, waiting" and not as a new prompt.
-static func sent_colour(c: Color) -> Color:
-	var base: Color = DIGIT if c.to_rgba32() == SELECT.to_rgba32() else c
-	return Color(base.r, base.g, base.b, SENT_ALPHA)
 
 
 ## M9a: what the skill row shows now (redrawn when it changes): per slot its veil height and refusal mark, the resource. Playtest 12-11
@@ -1215,7 +1186,7 @@ func vitals_key() -> String:
 		effect_fill(v.buff_ticks, Config.BUFF_TICKS), effect_fill(v.poison_ticks, Config.POISON_TICKS)]
 
 
-## M6a: the time-left bar's width (px, 0..EffectMarks.size(): the icon's) for `ticks` left of an effect whose longest
+## M6a: the time-left bar's width (px, 0..EffectMarks.FABLE_SIZE: the icon's) for `ticks` left of an effect whose longest
 ## duration is the largest of `durations` (by grade); -1 when it is not on.
 static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	if ticks <= 0:
@@ -1223,7 +1194,7 @@ static func effect_fill(ticks: int, durations: PackedInt32Array) -> int:
 	var longest: int = 1
 	for d: int in durations:
 		longest = maxi(longest, d)
-	return clampi(ceili(float(ticks) / longest * EffectMarks.size()), 1, EffectMarks.size())
+	return clampi(ceili(float(ticks) / longest * EffectMarks.FABLE_SIZE), 1, EffectMarks.FABLE_SIZE)
 
 
 ## M6a: the top-left of the HUD's effect icon `i` (in effect_kinds order), EFFECT_ICON_GAP below the stamina bar; 2-3: one row each
@@ -1339,8 +1310,7 @@ func _draw_skill_row() -> void:
 			match layer:
 				SkillLayer.ICON:
 					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
-					# 2-3: a new-set icon is 16 px like an item's, drawn where the hotbar draws one
-					canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
+					canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
 						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 				SkillLayer.KEY_PLATE:
 					if not key.is_empty():
@@ -1722,9 +1692,9 @@ func _draw_vitals() -> void:
 		var at: Vector2i = effect_icon_at(i)
 		canvas.draw_texture(EffectMarks.texture(kinds[i]), Vector2(at))
 		var fill: int = effect_bar(player, kinds[i])
-		UiText.draw(canvas, at + Vector2i(EffectMarks.size() + EFFECT_ICON_GAP, (EffectMarks.size() - 9) / 2), effect_words(player, kinds[i]))
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(EffectMarks.size(), 1)), FRAME_DARK)
-		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.size() + 1)), Vector2(fill, 1)), EFFECT_LEFT)
+		UiText.draw(canvas, at + Vector2i(EffectMarks.FABLE_SIZE + EFFECT_ICON_GAP, (EffectMarks.FABLE_SIZE - 9) / 2), effect_words(player, kinds[i]))
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(EffectMarks.FABLE_SIZE, 1)), FRAME_DARK)
+		canvas.draw_rect(Rect2(Vector2(at + Vector2i(0, EffectMarks.FABLE_SIZE + 1)), Vector2(fill, 1)), EFFECT_LEFT)
 	if v.life == Vitals.Life.DOWN:
 		# playtest night-7: the line with the seconds left over the bleed bar (it stands between a boss bar and these), the revive bar only
 		# while someone fills it, named; under them who could come.

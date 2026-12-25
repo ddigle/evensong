@@ -38,8 +38,8 @@ extends RefCounted
 ## Output: "EVENSONG_SMOKE ok key=value ..." or "EVENSONG_SMOKE FAIL <n> failure(s): a; b; ...".
 
 const EXPECTED_VERSION: Vector3i = Vector3i(4, 7, 2)
-const EXPECTED_SOURCES: int = 1        # perf [1]: one packed atlas (2 Wang sets + 4 grass + 2 soil + 3 ash variants)
-const EXPECTED_TILES: int = 40         # 16 + 15 (shared all-grass skipped) + 9 variants
+const EXPECTED_SOURCES: int = 1        # perf [1]: one packed atlas
+const EXPECTED_TILES: int = 56
 const EXPECTED_EXACT_KEYS: int = 31    # 16 grass/soil + 16 grass/ash - 1 shared all-grass
 const MOVE_KEYS: Dictionary[String, Array] = {
 	"move_left": [KEY_A, KEY_LEFT],
@@ -149,8 +149,9 @@ static func _check_input(r: Report) -> void:
 
 
 static func _check_tileset(r: Report) -> WangTable:
-	var ts: TileSet = load(TilesetBuilder.SURFACE_PATH) as TileSet
-	if not r.expect(ts != null, "cannot load %s" % TilesetBuilder.SURFACE_PATH):
+	# as the file is: a map already drawn has added the big grass picture to the shared one
+	var ts: TileSet = ResourceLoader.load(TilesetBuilder.SURFACE_FABLE_PATH, "", ResourceLoader.CACHE_MODE_IGNORE) as TileSet
+	if not r.expect(ts != null, "cannot load %s" % TilesetBuilder.SURFACE_FABLE_PATH):
 		return null
 	r.expect_eq(ts.get_source_count(), EXPECTED_SOURCES, "tileset sources")
 	r.expect_eq(TilesetBuilder.count_tiles(ts), EXPECTED_TILES, "tileset tiles")
@@ -221,17 +222,17 @@ static func _check_dungeon2(r: Report) -> void:
 	view.free()
 
 
-## M3a: the dungeon TileSet (1 packed source, 30 tiles, 21 corner keys), the seed-1 dungeon (hash, exit
+## M3a: the dungeon TileSet (1 packed source, 45 tiles, 36 corner keys), the seed-1 dungeon (hash, exit
 ## stairs, arrival point open, shrine) drawn with the cave view (every display cell by the rule), and
 ## the surface's entrance.
 static func _check_dungeon(r: Report) -> void:
-	var ts: TileSet = load(TilesetBuilder.DUNGEON_PATH) as TileSet
+	var ts: TileSet = load(TilesetBuilder.DUNGEON1_FABLE_PATH) as TileSet
 	if not r.expect(ts != null, "dungeon tileset missing"):
 		return
 	r.expect_eq(ts.get_source_count(), 1, "dungeon tileset sources")
-	r.expect_eq(TilesetBuilder.count_tiles(ts), 30, "dungeon tileset tiles")
+	r.expect_eq(TilesetBuilder.count_tiles(ts), 45, "dungeon tileset tiles")
 	var table: CaveTable = CaveTable.from_tile_set(ts)
-	r.expect_eq(table.exact_keys, 21, "dungeon corner keys with art")
+	r.expect_eq(table.exact_keys, 36, "dungeon corner keys with art")
 	var data: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
 	r.expect_eq(data.size, Config.DUNGEON_SIZE, "dungeon size")
 	r.expect_eq(data.content_hash(), DungeonGen.GOLDEN_HASH, "seed %d dungeon hash (DungeonGen.GOLDEN_HASH)" % Config.DEFAULT_SEED)
@@ -289,7 +290,7 @@ static func _check_actors(r: Report) -> void:
 		c.class_id = class_id
 		r.expect(c.signature_sprite() != null and c.signature_sprite().visible, "%s signature not shown" % class_id)
 		c.free()
-	for table: Array[Array] in [RigAnchors.TORSO, RigAnchors.HEAD, RigAnchorsFable.TORSO, RigAnchorsFable.HEAD]:
+	for table: Array[Array] in [RigAnchorsFable.TORSO, RigAnchorsFable.HEAD]:
 		for anim: int in RigData.ANIM_NAMES.size():
 			var rows: Array = table[anim]
 			r.expect_eq(rows.size(), RigData.ROWS, "anchor rows")
@@ -314,8 +315,8 @@ static func _check_items(r: Report) -> void:
 		var icon: Texture2D = ItemIcons.texture_for(id)
 		r.expect(icon != null and Vector2i(icon.get_size()) == Vector2i(16, 16), "icon of %s missing or not 16x16" % id)
 		var def: ItemDB.ItemDef = ItemDB.get_def(id)
-		if not def.world_path.is_empty():
-			r.expect(ResourceLoader.exists(def.world_path), "world picture of %s missing" % id)
+		if def.kind == ItemDB.Kind.GATHERABLE:
+			r.expect(ItemView.world_picture(id) != null, "world picture of %s missing" % id)
 		if def.is_tool():
 			tools += 1
 			r.expect(RigData.is_action(def.action), "tool %s has no body action" % id)
@@ -339,11 +340,6 @@ static func _check_combat(r: Report) -> void:
 		var tex: Texture2D = RigData.sheet(anim)
 		var want: Vector2i = Vector2i(RigData.cell(anim) * RigData.frame_count(anim), RigData.cell(anim) * RigData.ROWS)
 		r.expect(tex != null and Vector2i(tex.get_size()) == want, "%s sheet missing or not %s" % [RigData.ANIM_NAMES[anim], want])
-	for a: int in HereticSim.ANIM_NAMES.size():
-		var tex2: Texture2D = Heretic.SHEETS[a]
-		var c: int = Heretic.CELLS[a]
-		var want2: Vector2i = Vector2i(c * (HereticSim.FIRST_COLUMN[a] + HereticSim.FRAME_COUNTS[a]), c * RigData.ROWS)
-		r.expect(tex2 != null and Vector2i(tex2.get_size()) == want2, "heretic %s sheet not %s" % [HereticSim.ANIM_NAMES[a], want2])
 	for class_id: String in Config.CLASSES:
 		var weapon: StringName = Combat.class_weapon(class_id)
 		r.expect(ItemDB.has(weapon) and Combat.attack_for(weapon) != null, "class weapon of %s" % class_id)
@@ -398,8 +394,8 @@ static func _check_potions(r: Report) -> void:
 	var o: Crafting.Outcome = Crafting.craft(common, "miner", inv)
 	r.expect(o.ok() and inv.count_of(&"potion_healing", ItemDB.Grade.COMMON) == 1 and inv.count_of(&"wild_healing") == 0,
 		"a COMMON healing potion from two herbs (%s)" % o.why)
-	var tex: Texture2D = load("res://art/env/alchemy_table_v05.png") as Texture2D
-	r.expect(tex != null and Vector2i(tex.get_size()) == Vector2i(48, 32), "alchemy table art 48x32")
+	var tex: Texture2D = load("res://art/fable/stations/alchemy_table_f01.png") as Texture2D
+	r.expect(tex != null and Vector2i(tex.get_size()) == Vector2i(48, 48), "alchemy table art 48x48")
 	var surface: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var feet: Vector2 = Vector2(surface.altar_center_px()) + Vector2(0, 80)
 	var kit: Inventory = Inventory.new()
@@ -553,8 +549,8 @@ static func _check_purify(r: Report) -> void:
 ## a chest in the light holding something (the content hash covers it). Field `chain=<recipes>/<crafts> gear=<sword_t1
 ## damage>/<knife through armour>/<sword after a death> chest=<slots>`.
 static func _check_chain(r: Report) -> void:
-	for path: String in ["res://art/env/workbench_v03.png", "res://art/env/anvil_v03.png", "res://art/env/relic_bench_v03.png",
-			"res://art/env/storage_chest_v02.png", "res://art/env/flame_small_v01.png"]:
+	for path: String in ["res://art/fable/stations/workbench_f01.png", "res://art/fable/stations/anvil_f01.png",
+			"res://art/fable/stations/relic_bench_f01.png", "res://art/fable/stations/storage_chest_f01.png", "res://art/env/flame_small_v01.png"]:
 		r.expect(ResourceLoader.exists(path), "%s missing" % path)
 	var inv: Inventory = Inventory.new()
 	inv.add(&"log", 9)
@@ -608,10 +604,6 @@ static func _check_chain(r: Report) -> void:
 ## M7-rf: the wall stands on a floor piece laid first (three pieces put down); right-click takes the wall down and leaves the
 ## floor piece, a second takes the floor piece up.
 static func _check_build(r: Report) -> void:
-	for path: String in ["res://art/env/build_stone_candA_v02.png", "res://art/env/tree_v02.png", "res://art/env/stump_v01.png",
-			"res://art/env/prop_lantern_post_c_v03_lit.png", "res://art/env/prop_lantern_post_c_v03_emissive.png",
-			"res://art/chars/base_body_v03_axe.png"]:
-		r.expect(ResourceLoader.exists(path), "%s missing" % path)
 	var data: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
 	var trees: Array[Vector2i] = Forest.tree_cells(data)
 	r.expect_eq(trees.size(), Config.TREE_COUNT, "the seed's trees")
@@ -1008,7 +1000,7 @@ static func _check_boss(r: Report) -> void:
 	r.expect_eq(LightGen.count_opaque(Altar.tier_flame_image(1)), 97, "M12a: candA's 9 lamps and 4 candles")
 	r.expect_eq(FixtureView.HERETIC_FLAME_LARGE.get_size(), Vector2(40, 13), "M12a: the large heretic flame strip")
 	r.expect_eq(FixtureView.HERETIC_FLAME_SMALL.get_size(), Vector2(25, 8), "M12a: the small heretic flame strip")
-	r.expect_eq(PillarArt.PICTURE.get_size(), Vector2(32, 64), "M12a: the pillar picture")
+	r.expect_eq(LeaderArt.pillar(0).get_size(), Vector2(PillarArt.SIZE), "M12a: the pillar picture")
 	var icon: Texture2D = ItemIcons.texture_for(Config.BOSS_RELIC)
 	r.expect(icon != null and icon.get_width() == 16, "M12a: the relic's icon")
 	var p: Player = Player.new()

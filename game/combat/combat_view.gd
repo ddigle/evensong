@@ -1,36 +1,22 @@
 class_name CombatView
 extends Node
 ## Draws one map's arena (combat/arena.gd, M4a): a Heretic node per heretic, a sprite per shot in flight
-## (PLACEHOLDERS drawn in code: no arrow or bolt art exists), the shrine's HP bar and hit flash once it is
-## hurt, and over each downed player its bleed-out and revive bars. Nodes go under the map's y-sorted
+## (ShotArt), the shrine's HP bar (HpBar) and hit flash once it is hurt, and over each downed player its bleed-out and
+## revive bars. Nodes go under the map's y-sorted
 ## Entities (shots sort by their ground point and are drawn Config.SHOT_DRAW_LIFT_PX higher); bars are
 ## unshaded so they read in the dark. sync() after every arena step. M6a: thrown potions and their splashes
-## (_sync_flasks). M9a: the skills' bursts (_sync_bursts: the taunt's and the slam's rings, the heal's sparks over the healed
-## ally; PLACEHOLDERS drawn in code, unshaded) and the piercing arrow (the arrow with a gold tail).
-## M9b (PLACEHOLDERS drawn in code, unshaded): more bursts (the oath's and the holy burst's rings, where a strike landed, the
-## melee weapon skills' arcs in front of the attacker), the strikes (_sync_strikes: a warning ring on the ground that fills in
-## as the strike comes, then its arrows or rocks seen falling for its last Config.SKILL_FALL_TICKS) and the healing zones
-## (_sync_zones: the blessing's turning ring around the cleric, the mist's puffs). The flat ground pictures (a strike's ring, a
-## zone) go on a ground layer just before the entities (like the AllyMark: under every figure); the falling shapes and the
-## bursts sort with the entities.
+## (_sync_flasks). M9a: the skills' bursts (_sync_bursts). M9b: the strikes (_sync_strikes: a warning on the ground that fills in as the
+## strike comes, then its arrows or rocks seen falling for its last Config.SKILL_FALL_TICKS) and the healing zones (_sync_zones: the
+## blessing's turning ring around the cleric, the mist's puffs). The flat ground pictures (a strike's warning, a zone) go on a ground layer
+## just before the entities (like the AllyMark: under every figure); the falling shapes and the bursts sort with the entities.
+## 2-3 R73: the bursts, the strikes' warnings and the zones are SkillVfx strips; a burst with no strip (a snare's catch) is a ring drawn in
+## code (burst_image). The shots, the thrown potions, their splashes and what falls are ShotArt's. All unshaded, so they are seen at night.
 ## M11a: the surface's creatures (sync_creatures: a CreatureView per creature of Arena.herd, under the entities like a heretic).
 ## M12a: the arena's boss fight (Arena.boss) through a BossFightView child (combat/boss_fight_view.gd), made in setup, synced with the rest.
-## 2-3 R73: with ArtStyle.fable the bursts, the strikes' warning rings and the zones are SkillVfx strips (the code rings stay the old
-## set's, and a kind with no strip keeps them). The shots, the thrown potions, their splashes and the strikes' falling arrows and rocks are
-## ShotArt's (all unshaded, arrows too, so they are seen at night), the bars HpBar's; the maps and colours below stay the old set's.
 
-## IMPL: bars over a downed player: width, place above the feet, colours (bleed-out = rust, revive = the
-## faith gold, background ash black).
+## IMPL: bars over a downed player (bleed-out, revive): width, place above the feet.
 const DOWN_BAR_WIDTH: int = 16
 const DOWN_BAR_Y: int = -22
-const BAR_BACK: Color = Color8(0x1a, 0x17, 0x14)
-const BLEED: Color = Color8(0xa3, 0x49, 0x2c)
-const REVIVE: Color = Color8(0xf4, 0xc9, 0x5d)
-## Arrow (10 x 3): shaft wood, iron head, ivory fletching. Bolt (6 x 6): gold with an ivory core.
-const ARROW_MAP: Array = ["s.wwwwwwhm", "sswwwwwwmh", "s.wwwwwwhm"]
-## M9a: the piercing arrow (12 x 3): the arrow with a gold streak behind it (IMPL, a PLACEHOLDER).
-const PIERCE_MAP: Array = ["gg.wwwwwwwhm", "ggswwwwwwwmh", "gg.wwwwwwwhm"]
-const BOLT_MAP: Array = [".gggg.", "gglsgg", "glsssg", "glsssg", "gglsgg", ".gggg."]
 const SHRINE_BAR_Y: int = -40
 ## IMPL (named in M4-fix): the shrine's HP bar width (px).
 const SHRINE_BAR_WIDTH: int = 30
@@ -38,29 +24,24 @@ const SHRINE_BAR_WIDTH: int = 30
 const ASH_BAR_Y: int = -32
 const ASH_BAR_WIDTH: int = 16
 ## Playtest together-1: a hurt friend's HP over its head (another player standing below full; this machine's own player has the HUD's).
-## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the new body's head (its outline right under the effect marks'
-## row, EffectMarks.FABLE_BOTTOM; the cleric's halo top shows under it), in the old set a heretic's place (under the old marks' row).
+## PROVISIONAL (by eye): a heretic's box; the inside's top row just over the body's head (its outline right under the effect marks'
+## row; the cleric's halo top shows under it).
 const FRIEND_BAR_SIZE: Vector2i = Vector2i(14, 2)
-const FRIEND_BAR_Y_FABLE: int = -23
-const FRIEND_BAR_Y_OLD: int = Heretic.BAR_Y
-const FRIEND_FILL: Color = Color8(0xef, 0xe3, 0xc6)
+const FRIEND_BAR_Y: int = -23
 
 var arena: Arena
 var entities: Node2D
 var heretics: Dictionary[int, Heretic] = {}
 var shots: Dictionary[int, Node2D] = {}
 var shrine_bar: Node2D
-## M6a: thrown potions (the potion's icon, PLACEHOLDER composed from the 04-env items strip: no flying bottle
-## art exists; M6-fix: unshaded, so it reads in the evening and the dark dungeon) and splashes (PLACEHOLDER drawn
-## in code: droplets in the potion's colour spreading to the splash radius over Config.SPLASH_SHOW_TICKS,
-## unshaded).
+## M6a: thrown potions (ShotArt.flask; anything else keeps its item's icon) and splashes (ShotArt.splash), unshaded.
 var flasks: Dictionary[int, Node2D] = {}
 var splashes: Dictionary[int, Node2D] = {}
 ## M9a: a node per skill burst (Arena.bursts).
 var bursts: Dictionary[int, Node2D] = {}
-## 2-3: the ground part of a burst that splits the ground (SkillVfx.GROUND; the new set, on the ground layer).
+## 2-3: the ground part of a burst that splits the ground (SkillVfx.GROUND, on the ground layer).
 var burst_grounds: Dictionary[int, Node2D] = {}
-## M9b: per strike its ring (ground layer) and its falling shapes (entities); per zone its picture (ground layer); the ground layer
+## M9b: per strike its warning (ground layer) and its falling shapes (entities); per zone its picture (ground layer); the ground layer
 ## (a Node2D just before the entities in their parent, or under them when they have none).
 var strike_rings: Dictionary[int, Node2D] = {}
 var strike_falls: Dictionary[int, Node2D] = {}
@@ -93,32 +74,17 @@ var _shrine_node_rect: Rect2i = Rect2i()
 ## 2-3: the small heretic shrines' HP bars by tile (a hurt standing one only; Arena.spread).
 var ash_bars: Dictionary[Vector2i, Node2D] = {}
 
-## IMPL (M6a): the splash picture's half size (px, a little more than Config.THROW_SPLASH_RADIUS_PX), its
-## frames, droplets per frame, colours per effect [colour, its dark corner, (poison) the rust spot] (● brief
-## §5.7 R29: healing red, buff amber, poison yellow + rust; the values of ItemIcons.PALETTE) and the shards.
+## IMPL (M6a): the splash picture's half size (px, a little more than Config.THROW_SPLASH_RADIUS_PX).
 const SPLASH_HALF: int = 27
-const SPLASH_FRAMES: int = 3
-const SPLASH_DROPS: int = 10
-## IMPL (named in M6-fix): the inner ring of droplets (from the second frame) at this part of the outer ring's
-## radius, the rings turned this much (radians) per frame and the inner one this much more (so drops do not line up).
-const SPLASH_INNER_RING: float = 0.55
-const SPLASH_TURN_PER_FRAME: float = 0.3
-const SPLASH_INNER_TURN: float = 0.4
-const SPLASH_COLOURS: Array[Array] = [
-	[Color8(0xb8, 0x2e, 0x24), Color8(0x6e, 0x1c, 0x16)],
-	[Color8(0xe0, 0x86, 0x1a), Color8(0x8c, 0x4a, 0x22)],
-	[Color8(0xd5, 0xce, 0x40), Color8(0x6e, 0x66, 0x20), Color8(0xc4, 0x42, 0x1c)],
-]
-const SHARD: Color = Color8(0xef, 0xe3, 0xc6)
-## IMPL (M9a): a burst's frames over Config.SKILL_BURST_TICKS; its colours by Arena.BurstKind [dot, its dark corner] (the taunt
-## faith gold, the slam copper dust, the heal gold with an ivory core); the heal's sparks float this far above the feet (the
-## middle of the figure) and rise a px a frame; a ring's dots: one per this many px of its circumference, at least BURST_MIN_DOTS.
+## IMPL (M9a): the code ring of a burst with no strip (burst_image): its frames over Config.SKILL_BURST_TICKS; its colours by Arena.BurstKind
+## [dot, its dark corner] (the taunt faith gold, the slam copper dust, the heal gold with an ivory core); its dots: one per this many px of its
+## circumference, at least BURST_MIN_DOTS. Only the snare's catch has no strip now.
 const BURST_FRAMES: int = 3
 ## M9b rows (by Arena.BurstKind): the oath ivory with a gold corner, the holy burst gold with an ivory corner, the arrow rain's
 ## landing buff amber on dark wood, the rocks iron on ash black, the crushing blow's arc gold on wood, the heavy strike's copper
 ## light on copper dark, the sweep's iron light on iron. M11b: a snare's catch ivory with a gold corner on a ring of its own size.
-## 2-3 R73 (PLACEHOLDER rings for the old set): a shield breaking ivory with a cold corner, burning ground put out ash with an ivory
-## corner (steam), a flagellant's long stun gold on wood (over its head, like the heal's sparks).
+## 2-3 R73: a shield breaking ivory with a cold corner, burning ground put out ash with an ivory corner (steam), a flagellant's long stun
+## gold on wood.
 const BURST_COLOURS: Array[Array] = [
 	[Color8(0xf4, 0xc9, 0x5d), Color8(0x9c, 0x6a, 0x1f)],
 	[Color8(0xc0, 0x6a, 0x2e), Color8(0x8c, 0x4a, 0x22)],
@@ -134,50 +100,20 @@ const BURST_COLOURS: Array[Array] = [
 	[Color8(0xef, 0xe3, 0xc6), Color8(0x8a, 0x9b, 0xb0)],
 	[Color8(0xa3, 0x9d, 0x92), Color8(0xef, 0xe3, 0xc6)],
 	[Color8(0xf4, 0xc9, 0x5d), Color8(0x9c, 0x6a, 0x1f)],
-	# R75 (PLACEHOLDER rings, the old set): a pool cleared ivory with a gold corner, a body bursting blood on near-black, a root dug out copper
+	# R75: a pool cleared ivory with a gold corner, a body bursting blood on near-black, a root dug out copper
 	# dust on dark wood.
 	[Color8(0xef, 0xe3, 0xc6), Color8(0xf4, 0xc9, 0x5d)],
 	[Color8(0x9a, 0x2a, 0x20), Color8(0x2a, 0x12, 0x12)],
 	[Color8(0xc0, 0x6a, 0x2e), Color8(0x6f, 0x55, 0x22)],
 ]
-const HEAL_BURST_LIFT_PX: int = 14
 const BURST_DOT_SPACING_PX: float = 6.0
 const BURST_MIN_DOTS: int = 8
-## IMPL (M9b): a strike's warning: STRIKE_FRAMES steps of its inner ring over the delay (the ring at frame / STRIKE_FRAMES of the
-## radius), the outer ring's 1 px dots one per STRIKE_DOT_SPACING_PX of the circumference, a 3x3 plus in the middle; its colours
-## by Arena.StrikeKind [the ring and the plus, the inner ring] (arrows buff amber and dark wood, rocks rust and ash black); its
-## falling shapes (STRIKE_SHAPES of the map below, at golden-angle spots within STRIKE_SHAPE_SPREAD of the radius, each shape's
-## bottom middle on its spot).
-const STRIKE_FRAMES: int = 4
-const STRIKE_DOT_SPACING_PX: float = 4.0
-const STRIKE_COLOURS: Array[Array] = [
-	[Color8(0xe0, 0x86, 0x1a), Color8(0x6f, 0x55, 0x22)],
-	[Color8(0xb8, 0x43, 0x2f), Color8(0x1a, 0x17, 0x14)],
-]
+## IMPL (M9b): a strike's falling shapes: STRIKE_SHAPES of them, at golden-angle spots within STRIKE_SHAPE_SPREAD of the radius (fall_spots).
 const STRIKE_SHAPES: int = 7
 const STRIKE_SHAPE_SPREAD: float = 0.8
 const GOLDEN_ANGLE: float = 2.399963
-const ARROW_FALL_MAP: Array = ["s.s", "sws", ".w.", ".w.", ".h."]
-const ROCK_FALL_MAP: Array = [".kk.", "kmhk", "kmmk", ".kk."]
-## IMPL (M9b): a zone's frames (ZONE_FRAMES, one per ZONE_FRAME_TICKS, looping): the blessing's ring of 2x2 dots (ivory, a gold
-## corner) one per BURST_DOT_SPACING_PX of its circumference turned half a dot a frame; the mist's MIST_PUFFS puffs (the 5x5 map
-## below: healing red with an ivory heart; later ones over earlier ones) at golden-angle spots within MIST_SPREAD of the radius turned a sixteenth of a turn a
-## frame, inside a ring of 1 px healing-red dots (one per STRIKE_DOT_SPACING_PX).
-const ZONE_FRAMES: int = 4
-const ZONE_FRAME_TICKS: int = 8
-const BLESSING_COLOURS: Array[Color] = [Color8(0xef, 0xe3, 0xc6), Color8(0xf4, 0xc9, 0x5d)]
-const MIST_PUFFS: int = 9
-const MIST_SPREAD: float = 0.8
-const MIST_PUFF_MAP: Array = [".rrr.", "rrsrr", "rsssr", "rrsrr", ".rrr."]
-const MIST_EDGE: Color = Color8(0xb8, 0x2e, 0x24)
 
-static var _splash: Dictionary[int, ImageTexture] = {}
-static var _arrow: ImageTexture
-static var _bolt: ImageTexture
-static var _pierce: ImageTexture
 static var _burst: Dictionary[String, ImageTexture] = {}
-static var _strike: Dictionary[String, ImageTexture] = {}
-static var _zone: Dictionary[String, ImageTexture] = {}
 
 
 func setup(p_arena: Arena, p_entities: Node2D) -> void:
@@ -308,8 +244,7 @@ func sync(players: Array[Player] = [], force: bool = false) -> void:
 			n = _shot_node(s)
 			shots[s.id] = n
 		n.position = s.pos.round()
-		if ArtStyle.fable:
-			(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
+		(n.get_node(^"Sprite") as Sprite2D).texture = ShotArt.shot(s)
 	for id: int in shots.keys():
 		if not flying.has(id):
 			_free(shots[id])
@@ -376,37 +311,14 @@ func _shot_node(s: Arena.Shot) -> Node2D:
 	n.name = StringName("Shot_%d" % s.id)
 	var sp: Sprite2D = Sprite2D.new()
 	sp.name = &"Sprite"
-	sp.texture = arrow_texture() if s.kind == Combat.Kind.ARROW else bolt_texture()
-	if s.pierce:
-		sp.texture = pierce_texture()  # M9a
 	sp.position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-	sp.rotation = s.dir.angle() if s.kind == Combat.Kind.ARROW and not ArtStyle.fable else 0.0
 	sp.light_mask = Config.LIGHT_LAYER_ACTORS
-	if s.kind == Combat.Kind.BOLT or ArtStyle.fable:
-		sp.material = FixtureView.unshaded_material()
+	sp.material = FixtureView.unshaded_material()
 	n.add_child(sp)
 	if s.kind == Combat.Kind.BOLT:
 		n.add_child(TorchLight.small(Config.HOLY_BOLT_LIGHT_RADIUS_PX, Config.HOLY_BOLT_LIGHT_ENERGY, sp.position))  # R83: the holy light shines
 	entities.add_child(n)
 	return n
-
-
-static func arrow_texture() -> ImageTexture:
-	if _arrow == null:
-		_arrow = ImageTexture.create_from_image(_image(ARROW_MAP))
-	return _arrow
-
-
-static func bolt_texture() -> ImageTexture:
-	if _bolt == null:
-		_bolt = ImageTexture.create_from_image(_image(BOLT_MAP))
-	return _bolt
-
-
-static func pierce_texture() -> ImageTexture:
-	if _pierce == null:
-		_pierce = ImageTexture.create_from_image(_image(PIERCE_MAP))
-	return _pierce
 
 
 ## M9a: a node per skill burst (its picture for its age; it follows its player, Arena._age_bursts).
@@ -428,18 +340,17 @@ func _sync_bursts() -> void:
 			bursts[b.id] = n
 		n.position = b.pos.round()
 		var sprite: Sprite2D = n.get_node(^"Sprite") as Sprite2D
-		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius) if ArtStyle.fable else &""
-		if sheet != &"":  # 2-3 R73: the new set's strip (an arc turned to its aim)
+		var sheet: StringName = SkillVfx.burst_sheet(b.kind, b.radius)
+		if sheet != &"":  # 2-3 R73: its strip (an arc turned to its aim)
 			SkillVfx.show(sprite, sheet, SkillVfx.once_frame(sheet, b.age, Config.SKILL_BURST_TICKS), SkillVfx.burst_lift(b.kind),
 				Combat.aim_vector(b.aim).angle() if is_arc(b.kind) else 0.0, SkillVfx.scale_for(sheet, b.radius))
 			if SkillVfx.GROUND.has(b.kind):
 				_show_burst_ground(b, n, sprite, SkillVfx.scale_for(sheet, b.radius))
 			continue
-		var frame: int = burst_frame(b.age)
-		var tex: ImageTexture = burst_texture(b.kind, frame, b.radius, b.aim, b.arc_deg)
+		var tex: ImageTexture = burst_texture(b.kind, burst_frame(b.age), b.radius)
 		if sprite.texture != tex:
 			sprite.texture = tex
-		sprite.position = Vector2(burst_offset(b.kind, frame, b.radius))
+		sprite.position = -Vector2.ONE * burst_half(b.radius)  # centred on the feet
 	for id: int in bursts.keys():
 		if not seen.has(id):
 			_free(bursts[id])
@@ -476,22 +387,10 @@ static func burst_half(radius: float) -> int:
 	return ceili(radius) + 2
 
 
-## M9a: the top-left of a burst's picture relative to its feet: centred on the feet (the rings), or on the middle of the figure
-## and rising a px a frame (the heal).
-static func burst_offset(kind: int, frame: int, radius: float) -> Vector2i:
-	var half: int = burst_half(radius)
-	if kind == Arena.BurstKind.HEAL:
-		return Vector2i(-half, -half - HEAL_BURST_LIFT_PX - frame)
-	if kind == Arena.BurstKind.DAZE or kind == Arena.BurstKind.SHIELD_BREAK:
-		return Vector2i(-half, -half - HEAL_BURST_LIFT_PX)  # 2-3 R73: on the figure, not the feet
-	return Vector2i(-half, -half)
-
-
-static func burst_texture(kind: int, frame: int, radius: float, aim: int = 0, arc_deg: float = 360.0) -> ImageTexture:
-	var arc: bool = is_arc(kind)
-	var key: String = "%d/%d/%d/%d/%d" % [kind, frame, roundi(radius), aim if arc else 0, roundi(arc_deg) if arc else 360]
+static func burst_texture(kind: int, frame: int, radius: float) -> ImageTexture:
+	var key: String = "%d/%d/%d" % [kind, frame, roundi(radius)]
 	if not _burst.has(key):
-		_burst[key] = ImageTexture.create_from_image(burst_image(kind, frame, radius, aim, arc_deg))
+		_burst[key] = ImageTexture.create_from_image(burst_image(kind, frame, radius))
 	return _burst[key]
 
 
@@ -500,36 +399,21 @@ static func is_arc(kind: int) -> bool:
 	return kind == Arena.BurstKind.CRUSH or kind == Arena.BurstKind.HEAVY or kind == Arena.BurstKind.SWEEP
 
 
-## M9a: burst frame `frame` of `kind` (Arena.BurstKind) reaching `radius` px, a (2 * burst_half + 1) square with the burst's
-## point in the middle. The taunt and the slam: a ring of 2x2 dots (colour, the dark corner) at (frame + 1) / BURST_FRAMES of the
-## radius, one dot per BURST_DOT_SPACING_PX of its circumference (at least BURST_MIN_DOTS), turned half a dot each frame. The
-## heal: four plus signs (3x3, gold arms, an ivory middle) on a circle of the radius, turned a quarter of the way between them
-## each frame. M9b: the other rings like the taunt's; an arc (is_arc) = the ring's dots whose angle is within half of `arc_deg` of
-## aim code `aim` (the dot count is the whole ring's).
-static func burst_image(kind: int, frame: int, radius: float, aim: int = 0, arc_deg: float = 360.0) -> Image:
+## M9a: the ring of a burst with no strip: frame `frame` of `kind` (Arena.BurstKind) reaching `radius` px, a (2 * burst_half + 1) square with
+## the burst's point in the middle: 2x2 dots (colour, the dark corner) at (frame + 1) / BURST_FRAMES of the radius, one dot per
+## BURST_DOT_SPACING_PX of its circumference (at least BURST_MIN_DOTS), turned half a dot each frame.
+static func burst_image(kind: int, frame: int, radius: float) -> Image:
 	var half: int = burst_half(radius)
 	var size: int = half * 2 + 1
 	var img: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
 	var colours: Array = BURST_COLOURS[clampi(kind, 0, BURST_COLOURS.size() - 1)]
 	var c0: Color = colours[0]
 	var c1: Color = colours[1]
-	if kind == Arena.BurstKind.HEAL:
-		for k: int in 4:
-			var a: float = TAU * k / 4.0 + frame * TAU / 16.0
-			var at: Vector2i = Vector2i(roundi(half + radius * cos(a)), roundi(half + radius * sin(a)))
-			for o: Vector2i in [Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
-				_put(img, at + o, c0)
-			_put(img, at, c1)
-		return img
 	var r: float = radius * (frame + 1) / BURST_FRAMES
 	var dots: int = maxi(BURST_MIN_DOTS, ceili(TAU * r / BURST_DOT_SPACING_PX))
-	var arc: bool = is_arc(kind)
-	var mid: Vector2 = Combat.aim_vector(aim)
-	for k2: int in dots:
-		var a2: float = TAU * (k2 + 0.5 * frame) / dots
-		if arc and absf(mid.angle_to(Vector2.from_angle(a2))) > deg_to_rad(arc_deg) / 2.0 + 0.0001:
-			continue  # M9b: an arc draws only its part of the ring
-		var p: Vector2i = Vector2i(roundi(half + r * cos(a2)), roundi(half + r * sin(a2)))
+	for k: int in dots:
+		var a: float = TAU * (k + 0.5 * frame) / dots
+		var p: Vector2i = Vector2i(roundi(half + r * cos(a)), roundi(half + r * sin(a)))
 		for dy: int in 2:
 			for dx: int in 2:
 				_put(img, p + Vector2i(dx, dy), c1 if dx == 1 and dy == 1 else c0)
@@ -585,13 +469,9 @@ func _sync_strikes() -> void:
 			ring = _sprite_node("Strike_%d" % s.id, _ground_layer())
 			strike_rings[s.id] = ring
 		ring.position = s.pos.round()
-		var half: int = burst_half(s.radius)
-		var warn: StringName = SkillVfx.strike_sheet(s.kind) if ArtStyle.fable else &""
-		if warn != &"":  # 2-3 R73: the new set's warning, its frames over the delay
-			SkillVfx.show(ring.get_node(^"Sprite") as Sprite2D, warn, SkillVfx.once_frame(warn, s.age, s.delay), 0.0, 0.0,
-				SkillVfx.scale_for(warn, s.radius))
-		else:
-			_set_texture(ring, strike_texture(s.kind, strike_frame(s.age, s.delay), s.radius), Vector2(-half, -half))
+		var warn: StringName = SkillVfx.strike_sheet(s.kind)
+		SkillVfx.show(ring.get_node(^"Sprite") as Sprite2D, warn, SkillVfx.once_frame(warn, s.age, s.delay), 0.0, 0.0,
+			SkillVfx.scale_for(warn, s.radius))
 		var fall: Node2D = strike_falls.get(s.id, null)
 		if fall == null:
 			fall = _sprite_node("Fall_%d" % s.id, entities)
@@ -599,10 +479,8 @@ func _sync_strikes() -> void:
 		fall.position = s.pos.round()
 		var drop: int = fall_offset(s.left())
 		fall.visible = drop >= 0
-		if ArtStyle.fable:
-			_set_texture(fall, ShotArt.fall(s.kind, s.radius), Vector2(-half, -half - ShotArt.FALL_ROOM - maxi(drop, 0)))
-		else:
-			_set_texture(fall, fall_texture(s.kind, s.radius), Vector2(-half, -half - maxi(drop, 0)))
+		var half: int = burst_half(s.radius)
+		_set_texture(fall, ShotArt.fall(s.kind, s.radius), Vector2(-half, -half - ShotArt.FALL_ROOM - maxi(drop, 0)))
 	for id: int in strike_rings.keys():
 		if not seen.has(id):
 			_free(strike_rings[id])
@@ -612,56 +490,11 @@ func _sync_strikes() -> void:
 				strike_falls.erase(id)
 
 
-## M9b: the warning frame of a strike `age` ticks into a `delay` (STRIKE_FRAMES over the delay).
-static func strike_frame(age: int, delay: int) -> int:
-	return clampi(age * STRIKE_FRAMES / maxi(delay, 1), 0, STRIKE_FRAMES - 1)
-
-
 ## M9b: how far above the ground (px) a strike's shapes are with `left` ticks before it lands; -1 = not seen yet.
 static func fall_offset(left: int) -> int:
 	if left > Config.SKILL_FALL_TICKS:
 		return -1
 	return Config.SKILL_FALL_HEIGHT_PX * left / maxi(Config.SKILL_FALL_TICKS, 1)
-
-
-static func strike_texture(kind: int, frame: int, radius: float) -> ImageTexture:
-	var key: String = "ring/%d/%d/%d" % [kind, frame, roundi(radius)]
-	if not _strike.has(key):
-		_strike[key] = ImageTexture.create_from_image(strike_image(kind, frame, radius))
-	return _strike[key]
-
-
-static func fall_texture(kind: int, radius: float) -> ImageTexture:
-	var key: String = "fall/%d/%d" % [kind, roundi(radius)]
-	if not _strike.has(key):
-		_strike[key] = ImageTexture.create_from_image(fall_image(kind, radius))
-	return _strike[key]
-
-
-## M9b: a ring of 1 px dots of colour `c` at radius `r` around (half, half), one per STRIKE_DOT_SPACING_PX of its circumference.
-static func _dot_ring(img: Image, half: int, r: float, c: Color) -> void:
-	if r <= 0.0:
-		return
-	var dots: int = maxi(BURST_MIN_DOTS, ceili(TAU * r / STRIKE_DOT_SPACING_PX))
-	for k: int in dots:
-		var a: float = TAU * k / dots
-		_put(img, Vector2i(roundi(half + r * cos(a)), roundi(half + r * sin(a))), c)
-
-
-## M9b: a strike's warning frame `frame` of `kind` (Arena.StrikeKind) for a circle of `radius` (a (2 * burst_half + 1) square, the
-## point in the middle): the outer ring (1 px dots, the ring colour), the inner ring at frame / STRIKE_FRAMES of the radius (the
-## inner colour; none on frame 0) and a 3x3 plus in the middle (the ring colour).
-static func strike_image(kind: int, frame: int, radius: float) -> Image:
-	var half: int = burst_half(radius)
-	var img: Image = Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_RGBA8)
-	var colours: Array = STRIKE_COLOURS[clampi(kind, 0, STRIKE_COLOURS.size() - 1)]
-	var c0: Color = colours[0]
-	var c1: Color = colours[1]
-	_dot_ring(img, half, radius, c0)
-	_dot_ring(img, half, radius * frame / STRIKE_FRAMES, c1)
-	for o: Vector2i in [Vector2i(0, 0), Vector2i(0, -1), Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, 1)]:
-		_put(img, Vector2i(half, half) + o, c0)
-	return img
 
 
 ## M9b: the spots (relative to the circle's middle) of the STRIKE_SHAPES falling shapes of a circle of `radius`: golden-angle spots
@@ -675,24 +508,6 @@ static func fall_spots(radius: float) -> Array[Vector2i]:
 	return out
 
 
-## M9b: a strike's falling shapes for a circle of `radius` (the same square as its ring): the arrow or the rock map with its bottom
-## middle on each spot (fall_spots).
-static func fall_image(kind: int, radius: float) -> Image:
-	var half: int = burst_half(radius)
-	var img: Image = Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_RGBA8)
-	var shape: Array = ARROW_FALL_MAP if kind == Arena.StrikeKind.ARROWS else ROCK_FALL_MAP
-	var first: String = shape[0]
-	var w: int = first.length()
-	for spot: Vector2i in fall_spots(radius):
-		var top_left: Vector2i = Vector2i(half, half) + spot - Vector2i(w / 2, shape.size() - 1)
-		for y: int in shape.size():
-			var row: String = shape[y]
-			for x: int in w:
-				if ItemIcons.PALETTE.has(row[x]):
-					_put(img, top_left + Vector2i(x, y), ItemIcons.PALETTE[row[x]])
-	return img
-
-
 ## M9b: a picture node per zone (ground layer) at its point, its frame for its age.
 func _sync_zones() -> void:
 	var seen: Dictionary[int, bool] = {}
@@ -703,66 +518,12 @@ func _sync_zones() -> void:
 			n = _sprite_node("Zone_%d" % z.id, _ground_layer())
 			zones[z.id] = n
 		n.position = z.pos.round()
-		var half: int = burst_half(z.radius)
-		var loop: StringName = SkillVfx.zone_sheet(z.kind) if ArtStyle.fable else &""
-		if loop != &"":  # 2-3 R73: the new set's looping zone
-			SkillVfx.show(n.get_node(^"Sprite") as Sprite2D, loop, SkillVfx.loop_frame(loop, z.age), 0.0, 0.0, SkillVfx.scale_for(loop, z.radius))
-		else:
-			_set_texture(n, zone_texture(z.kind, zone_frame(z.age), z.radius), Vector2(-half, -half))
+		var loop: StringName = SkillVfx.zone_sheet(z.kind)
+		SkillVfx.show(n.get_node(^"Sprite") as Sprite2D, loop, SkillVfx.loop_frame(loop, z.age), 0.0, 0.0, SkillVfx.scale_for(loop, z.radius))
 	for id: int in zones.keys():
 		if not seen.has(id):
 			_free(zones[id])
 			zones.erase(id)
-
-
-## M9b: a zone's frame for its age (one per ZONE_FRAME_TICKS, looping over ZONE_FRAMES).
-static func zone_frame(age: int) -> int:
-	return (maxi(age, 0) / ZONE_FRAME_TICKS) % ZONE_FRAMES
-
-
-static func zone_texture(kind: int, frame: int, radius: float) -> ImageTexture:
-	var key: String = "%d/%d/%d" % [kind, frame, roundi(radius)]
-	if not _zone.has(key):
-		_zone[key] = ImageTexture.create_from_image(zone_image(kind, frame, radius))
-	return _zone[key]
-
-
-## M9b: the mist's puff spots (relative to its middle) on frame `frame` for a circle of `radius`: MIST_PUFFS golden-angle spots
-## within MIST_SPREAD of it, turned frame / 16 of a turn, whole px.
-static func mist_spots(frame: int, radius: float) -> Array[Vector2i]:
-	var out: Array[Vector2i] = []
-	for k: int in MIST_PUFFS:
-		var rr: float = radius * MIST_SPREAD * sqrt((k + 0.5) / MIST_PUFFS)
-		var a: float = k * GOLDEN_ANGLE + frame * TAU / 16.0
-		out.append(Vector2i(roundi(rr * cos(a)), roundi(rr * sin(a))))
-	return out
-
-
-## M9b: zone frame `frame` of `kind` (Arena.ZoneKind) for a circle of `radius` (a (2 * burst_half + 1) square, the point in the
-## middle). The blessing: a ring of 2x2 dots (ivory, a gold corner at (1, 1)) at the radius, one per BURST_DOT_SPACING_PX of the
-## circumference, turned half a dot a frame. The mist: its edge (1 px healing-red dots, one per STRIKE_DOT_SPACING_PX) and its
-## puffs (MIST_PUFF_MAP centred on each mist_spots spot).
-static func zone_image(kind: int, frame: int, radius: float) -> Image:
-	var half: int = burst_half(radius)
-	var img: Image = Image.create_empty(half * 2 + 1, half * 2 + 1, false, Image.FORMAT_RGBA8)
-	if kind == Arena.ZoneKind.BLESSING:
-		var dots: int = maxi(BURST_MIN_DOTS, ceili(TAU * radius / BURST_DOT_SPACING_PX))
-		for k: int in dots:
-			var a: float = TAU * (k + 0.5 * frame) / dots
-			var p: Vector2i = Vector2i(roundi(half + radius * cos(a)), roundi(half + radius * sin(a)))
-			for dy: int in 2:
-				for dx: int in 2:
-					_put(img, p + Vector2i(dx, dy), BLESSING_COLOURS[1] if dx == 1 and dy == 1 else BLESSING_COLOURS[0])
-		return img
-	_dot_ring(img, half, radius, MIST_EDGE)
-	var size: int = MIST_PUFF_MAP.size()
-	for spot: Vector2i in mist_spots(frame, radius):
-		for y: int in size:
-			var row: String = MIST_PUFF_MAP[y]
-			for x: int in size:
-				if ItemIcons.PALETTE.has(row[x]):
-					_put(img, Vector2i(half, half) + spot + Vector2i(x - size / 2, y - size / 2), ItemIcons.PALETTE[row[x]])
-	return img
 
 
 static func _put(img: Image, p: Vector2i, c: Color) -> void:
@@ -770,19 +531,7 @@ static func _put(img: Image, p: Vector2i, c: Color) -> void:
 		img.set_pixelv(p, c)
 
 
-static func _image(rows: Array) -> Image:
-	var first: String = rows[0]
-	var img: Image = Image.create_empty(first.length(), rows.size(), false, Image.FORMAT_RGBA8)
-	for y: int in rows.size():
-		var row: String = rows[y]
-		for x: int in row.length():
-			var ch: String = row[x]
-			if ItemIcons.PALETTE.has(ch):
-				img.set_pixel(x, y, ItemIcons.PALETTE[ch])
-	return img
-
-
-## M6a: a node per thrown potion (its icon on the arc) and per splash (the frame for its age).
+## M6a: a node per thrown potion (on its arc) and per splash (the frame for its age).
 func _sync_flasks() -> void:
 	var seen: Dictionary[int, bool] = {}
 	for f: Arena.Flask in arena.flasks:
@@ -803,7 +552,7 @@ func _sync_flasks() -> void:
 		n.position = f.pos.round()
 		var bottle: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		bottle.position = Vector2(flask_offset(f.progress()))
-		var turning: AtlasTexture = ShotArt.flask(f) if ArtStyle.fable else null
+		var turning: AtlasTexture = ShotArt.flask(f)
 		if turning != null:
 			bottle.texture = turning
 	for id: int in flasks.keys():
@@ -828,7 +577,7 @@ func _sync_flasks() -> void:
 			entities.add_child(n2)
 			splashes[s.id] = n2
 		var effect: int = Potions.effect_of(s.item)
-		var tex: Texture2D = ShotArt.splash(effect, s.age) if ArtStyle.fable else splash_texture(effect, splash_frame(s.age))
+		var tex: Texture2D = ShotArt.splash(effect, s.age)
 		var sprite: Sprite2D = n2.get_node(^"Sprite") as Sprite2D
 		if sprite.texture != tex:
 			sprite.texture = tex
@@ -843,50 +592,6 @@ func _sync_flasks() -> void:
 static func flask_offset(t: float) -> Vector2i:
 	var lift: int = Config.SHOT_DRAW_LIFT_PX + roundi(Config.THROW_ARC_PX * sin(clampf(t, 0.0, 1.0) * PI))
 	return Vector2i(-8, -8 - lift)
-
-
-## M6a: the splash frame for a splash `age` ticks old (SPLASH_FRAMES frames over Config.SPLASH_SHOW_TICKS).
-static func splash_frame(age: int) -> int:
-	return clampi(age * SPLASH_FRAMES / maxi(Config.SPLASH_SHOW_TICKS, 1), 0, SPLASH_FRAMES - 1)
-
-
-static func splash_texture(effect: int, frame: int) -> ImageTexture:
-	var key: int = maxi(effect, 0) * SPLASH_FRAMES + frame
-	if not _splash.has(key):
-		_splash[key] = ImageTexture.create_from_image(splash_image(effect, frame))
-	return _splash[key]
-
-
-## M6a: splash frame `frame` of a potion with effect `effect` (Potions.Effect): SPLASH_DROPS droplets (2x2 in
-## the potion colour, a dark corner) on a ring that grows to Config.THROW_SPLASH_RADIUS_PX, glass shards
-## (ivory) in the middle on the first frame, the poison's droplets with rust spots. (SPLASH_HALF * 2 + 1)
-## square, the splash point in the middle.
-static func splash_image(effect: int, frame: int) -> Image:
-	var size: int = SPLASH_HALF * 2 + 1
-	var img: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
-	var colours: Array = SPLASH_COLOURS[clampi(effect, 0, SPLASH_COLOURS.size() - 1)]
-	var r: float = Config.THROW_SPLASH_RADIUS_PX * (frame + 1) / SPLASH_FRAMES
-	# The outer ring of droplets, and (after the first frame) half as many on a ring half way out.
-	var rings: Array[Vector2] = [Vector2(r, SPLASH_DROPS)]
-	if frame > 0:
-		rings.append(Vector2(r * SPLASH_INNER_RING, SPLASH_DROPS / 2))
-	for ring: Vector2 in rings:
-		var drops: int = int(ring.y)
-		for k: int in drops:
-			var a: float = TAU * k / drops + frame * SPLASH_TURN_PER_FRAME + (0.0 if ring.x == r else SPLASH_INNER_TURN)
-			var at: Vector2i = Vector2i(roundi(SPLASH_HALF + ring.x * cos(a)), roundi(SPLASH_HALF + ring.x * sin(a)))
-			for dy: int in 2:
-				for dx: int in 2:
-					var p: Vector2i = at + Vector2i(dx, dy)
-					if p.x >= 0 and p.y >= 0 and p.x < size and p.y < size:
-						var c: Color = colours[1] if dx == 1 and dy == 1 else colours[0]
-						if colours.size() > 2 and k % 3 == 0 and dx == 0 and dy == 0:
-							c = colours[2]
-						img.set_pixelv(p, c)
-	if frame == 0:
-		for o: Vector2i in [Vector2i(0, 0), Vector2i(-2, -1), Vector2i(2, -1), Vector2i(-1, 2), Vector2i(1, 1)]:
-			img.set_pixelv(Vector2i(SPLASH_HALF, SPLASH_HALF) + o, SHARD)
-	return img
 
 
 func _sync_shrine() -> void:
@@ -971,21 +676,13 @@ func _draw_ash_bar(bar: Node2D) -> void:
 	var w: int = ASH_BAR_WIDTH
 	var ratio: float = bar.get_meta(&"ratio", 1.0)
 	var left: Vector2 = Vector2(-w / 2 - 1, ASH_BAR_Y - 1)
-	if ArtStyle.fable:
-		HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
-		return
-	bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
-	bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(ratio * w), 2)), Heretic.BAR_FILL)
+	HpBar.paint(bar, left, Vector2i(w, 2), ceili(ratio * w), HpBar.FOE)
 
 
 func _draw_shrine_bar() -> void:
 	var w: int = SHRINE_BAR_WIDTH
 	var left: Vector2 = Vector2(-w / 2 - 1, SHRINE_BAR_Y - 1)
-	if ArtStyle.fable:
-		HpBar.paint(shrine_bar, left, Vector2i(w, 2), ceili(_shrine_ratio * w), HpBar.FOE)
-		return
-	shrine_bar.draw_rect(Rect2(left, Vector2(w + 2, 4)), BAR_BACK)
-	shrine_bar.draw_rect(Rect2(left + Vector2.ONE, Vector2(ceili(_shrine_ratio * w), 2)), Heretic.BAR_FILL)
+	HpBar.paint(shrine_bar, left, Vector2i(w, 2), ceili(_shrine_ratio * w), HpBar.FOE)
 
 
 func _sync_down_bars(players: Array[Player]) -> void:
@@ -1022,14 +719,9 @@ func _draw_down_bar(b: Node2D) -> void:
 	var bleed: float = b.get_meta(&"bleed", 0.0)
 	var revive: float = b.get_meta(&"revive", 0.0)
 	var left: Vector2 = Vector2(-DOWN_BAR_WIDTH / 2 - 1, DOWN_BAR_Y - 1)
-	if ArtStyle.fable:
-		HpBar.paint(b, left, Vector2i(DOWN_BAR_WIDTH, 4), 0, HpBar.BLEED)
-		HpBar.fill_rows(b, left + Vector2(1, 1), Vector2i(ceili(bleed * DOWN_BAR_WIDTH), 2), HpBar.BLEED)
-		HpBar.fill_rows(b, left + Vector2(1, 3), Vector2i(ceili(revive * DOWN_BAR_WIDTH), 2), HpBar.GOLD)
-		return
-	b.draw_rect(Rect2(left, Vector2(DOWN_BAR_WIDTH + 2, 6)), BAR_BACK)
-	b.draw_rect(Rect2(left + Vector2(1, 1), Vector2(ceili(bleed * DOWN_BAR_WIDTH), 2)), BLEED)
-	b.draw_rect(Rect2(left + Vector2(1, 3), Vector2(ceili(revive * DOWN_BAR_WIDTH), 2)), REVIVE)
+	HpBar.paint(b, left, Vector2i(DOWN_BAR_WIDTH, 4), 0, HpBar.BLEED)
+	HpBar.fill_rows(b, left + Vector2(1, 1), Vector2i(ceili(bleed * DOWN_BAR_WIDTH), 2), HpBar.BLEED)
+	HpBar.fill_rows(b, left + Vector2(1, 3), Vector2i(ceili(revive * DOWN_BAR_WIDTH), 2), HpBar.GOLD)
 
 
 ## Playtest together-1: over every other player on this map that stands below full HP, its HP (HpBar, unshaded so it reads at night): the
@@ -1081,9 +773,9 @@ static func friend_bar_shown(p: Player) -> bool:
 		and p.vitals.hp < Config.PLAYER_HP_MAX
 
 
-## The friend bar's inside top row (px from the feet) in the set drawn now.
+## The friend bar's inside top row (px from the feet).
 static func friend_bar_y() -> int:
-	return FRIEND_BAR_Y_FABLE if ArtStyle.fable else FRIEND_BAR_Y_OLD
+	return FRIEND_BAR_Y
 
 
 ## The friend bar's filled width (px) at `hp` (at least 1 px while alive).
@@ -1095,11 +787,7 @@ func _draw_friend_bar(b: Node2D) -> void:
 	var hp: int = b.get_meta(&"hp", 0)
 	var fill: int = friend_fill(hp)
 	var left: Vector2 = Vector2(-FRIEND_BAR_SIZE.x / 2 - 1, friend_bar_y() - 1)
-	if ArtStyle.fable:
-		HpBar.paint(b, left, FRIEND_BAR_SIZE, fill, HpBar.ALLY)
-		return
-	b.draw_rect(Rect2(left, Vector2(FRIEND_BAR_SIZE + Vector2i(2, 2))), BAR_BACK)
-	b.draw_rect(Rect2(left + Vector2.ONE, Vector2(fill, FRIEND_BAR_SIZE.y)), FRIEND_FILL)
+	HpBar.paint(b, left, FRIEND_BAR_SIZE, fill, HpBar.ALLY)
 
 
 func _free(n: Node) -> void:

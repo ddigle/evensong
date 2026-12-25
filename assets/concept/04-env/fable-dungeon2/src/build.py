@@ -19,7 +19,7 @@ SRC = Path(__file__).resolve().parent
 OUT = SRC.parent
 REPO = OUT.parents[3]
 GAME = REPO / "game" / "art" / "fable" / "dungeon2"
-OLD_JSON = REPO / "game" / "art" / "tiles" / "tiles_dungeon_v01.json"
+OLD_JSON = REPO / "assets" / "concept" / "04-env" / "tiles_dungeon_v01.json"
 T = 16
 CLEAR = (0, 0, 0, 0)
 
@@ -236,7 +236,7 @@ ORE_TOP, ORE_BOTTOM = 1, 11  # the rows an ore's lump may take (polish 3: as var
 
 def ores():
     """Nuggets bedded in a lighter lump of rock (on the almost black wall top bare nuggets read as bones)."""
-    old_top = Image.open(REPO / "game" / "art" / "tiles" / "tiles_dungeon_v02.png").convert("RGBA").crop((0, 96, 16, 112))
+    old_top = Image.open(REPO / "assets" / "concept" / "04-env" / "tiles_dungeon_v02.png").convert("RGBA").crop((0, 96, 16, 112))
     # Quality pass 1211 (art review #11 for the first dungeon's ores; the silver had the same stamp: two variants, both a lump in the
     # middle): four variants, the nuggets moved off centre by (dx, dy) and some of them left out (`keep`); the game mirrors them by tile too.
     # Polish 3 (1211): a-c sat one row higher than d and their lump reached the tile's top row, so where the floor is north of the wall

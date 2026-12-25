@@ -1,11 +1,11 @@
 extends "res://tests/base_test.gd"
 ## M12a, the relic and the altar's tier 1 (● game-concept §9.3 R49: the boss drop is the one thing the altar's next tier needs, ● brief §5.7
-## R49: its picture is candA; ○ §9.3 the safe radius grows; every number PROVISIONAL, README "임시값" M12a): the relic item (a code icon,
+## R49: its picture with four candles; ○ §9.3 the safe radius grows; every number PROVISIONAL, README "임시값" M12a): the relic item (a code icon,
 ## kept out of the death bag, the merchant neither sells nor buys it, the chest takes it), the relic bench's upgrade (unlocked by the
 ## first relic, exactly one relic and nothing else, tier 0 -> 1, refused with nothing spent at the maximum and without a world's progress,
 ## anyone's, its CRAFT index after every older recipe), the light = safe radius 7 -> 9 tiles and every rule that reads it (heretic spawn
 ## tiles and the light rule, fields, building costs, the creatures' spawns, the merchant's tile, the prayer circle as it was, the
-## carried altar keeping the tier), the candA picture (its 9 lamps on the prayer's lamps, its candles), the heretic shrine's demon-orange
+## carried altar keeping the tier), the altar's pictures (their 9 lamps on the prayer's lamps, their candles), the heretic shrine's demon-orange
 ## fire (lit while it stands, out when broken, its light no safety; the faith flames still candle gold) and the pillar's four pictures
 ## (M12 boss art: the boss's view moved to test_boss_art.gd, its sheets replaced the code-drawn placeholder).
 
@@ -20,7 +20,6 @@ func run() -> Array[String]:
 	_check_radius_rules()
 	_check_carry_keeps_tier()
 	_check_altar_picture()
-	_check_fable_altar()
 	_check_tier2_altar()
 	await _check_world_view()
 	await _check_shrine_fire()
@@ -212,68 +211,17 @@ func _check_carry_keeps_tier() -> void:
 
 # --- the picture ----------------------------------------------------------------------------------------------------------------
 
+## The altar's flat pictures (Altar.TIER_ART): tier 0 48 x 57 with 81 flame px on the nine lamp spots (9 each), tier 1 56 x 64, (-4, -7) from
+## it, with 97 (the four candles' 4 each in columns 5-8 / 46-49); every lit/unlit difference of tier 0 in one lamp box.
 func _check_altar_picture() -> void:
-	check_eq(Altar.LIT_UP1.get_size(), Vector2(56, 64), "candA is 56x64")
-	check_eq(Altar.tier_shift(1), Vector2i(-4, -7), "placed (-4, -7) from altar_v04 (the art notes)")
+	check_eq(Altar.LIT.get_size(), Vector2(48, 57), "tier 0 is 48x57")
+	check_eq(Altar.LIT_UP1.get_size(), Vector2(56, 64), "tier 1 is 56x64")
+	check_eq(Altar.tier_shift(1), Vector2i(-4, -7), "placed (-4, -7) from tier 0 (the art notes)")
 	check_eq(Altar.lamp_shift(1), Vector2i(4, 7), "its lamps (4, 7) into the picture")
 	var mask0: Image = Altar.tier_flame_image(0)
-	var mask1: Image = Altar.tier_flame_image(1)
 	check_eq(LightGen.count_opaque(mask0), 81, "tier 0: 81 flame px (nine lamps)")
-	var candles: int = LightGen.count_opaque(mask1) - 81
-	check(candles > 0, "tier 1: the nine lamps and the four candles' flames (%d px)" % candles)
-	for y0: int in mask1.get_height():
-		for x0: int in mask1.get_width():
-			if mask1.get_pixel(x0, y0).a8 > 0 and not ((x0 >= 5 and x0 <= 8) or (x0 >= 46 and x0 <= 49)):
-				var on_lamp: bool = false
-				for k: int in Config.PRAYER_LAMP_FLAMES.size():
-					on_lamp = on_lamp or Rect2i(Altar.lamp_flame(k, 1), Altar.FLAME_SIZE).has_point(Vector2i(x0, y0))
-				if not on_lamp:
-					fail("a tier-1 flame pixel on neither a lamp nor a candle: %d,%d" % [x0, y0])
-	var lamp_px: int = 0
-	for i: int in Config.PRAYER_LAMP_FLAMES.size():
-		var f: Vector2i = Altar.lamp_flame(i, 1)
-		var here: int = 0
-		for dy: int in Altar.FLAME_SIZE.y:
-			for dx: int in Altar.FLAME_SIZE.x:
-				if mask1.get_pixel(f.x + dx, f.y + dy).a8 > 0:
-					here += 1
-		check_eq(here, 9, "lamp %d sits on candA's lamp (9 px)" % i)
-		lamp_px += here
-		check(Rect2i(Vector2i.ZERO, Vector2i(56, 64)).encloses(Altar.lamp_box(i, 1)), "lamp %d's box inside the picture" % i)
-	check_eq(lamp_px, 81, "all nine")
-	# A lamp box on candA covers its flame with candA's unlit picture (no flame left there).
-	var unlit: Image = LightGen.to_rgba8(Altar.UNLIT_UP1.get_image())
-	var lit: Image = LightGen.to_rgba8(Altar.LIT_UP1.get_image())
-	var b: Rect2i = Altar.lamp_box(0, 1)
-	var differ: int = 0
-	for y: int in range(b.position.y, b.end.y):
-		for x: int in range(b.position.x, b.end.x):
-			if lit.get_pixel(x, y) != unlit.get_pixel(x, y):
-				differ += 1
-	check(differ > 0, "the lit and unlit candA differ on lamp 0's box")
-	var view: Altar = Altar.new()
-	view.setup(Rect2i(10, 10, 3, 3))
-	check(view.sprite.texture == Altar.LIT, "tier 0: altar_v04")
-	view.set_tier(1)
-	check(view.sprite.texture == Altar.LIT_UP1, "tier 1: candA")
-	check(view.flames.texture == Altar.tier_flame_texture(1), "its flames")
-	check_eq(Vector2i(view.sprite.position + view.position), Vector2i(160, 160) + Vector2i(-4, -7), "drawn (-4, -7) from v04's place")
-	view.free()
-
-
-## 2-3 (● R70, ArtStyle.fable): the front-village altar keeps the pictures' contract (Altar.FABLE_TIER_ART): the same sizes and shifts,
-## tier 0's 81 flame px on the nine lamp spots (9 each) with every lit/unlit difference in one lamp box, tier 1's 97 (the four candles'
-## 16 in columns 5-8 / 46-49); an altar made with the new set draws it at both tiers and its lamps from it; the old set's mask is untouched.
-func _check_fable_altar() -> void:
-	check_eq(Altar.FABLE_LIT.get_size(), Altar.LIT.get_size(), "fable tier 0: altar_v04's canvas")
-	check_eq(Altar.FABLE_LIT_UP1.get_size(), Altar.LIT_UP1.get_size(), "fable tier 1: candA's canvas")
-	for t: int in 2:
-		check_eq(Altar.tier_row(t, true)[2], Altar.tier_row(t, false)[2], "fable tier %d: the same shift" % t)
-		check_eq(Altar.tier_row(t, true)[3], Altar.tier_row(t, false)[3], "fable tier %d: the same lamp shift" % t)
-	var mask0: Image = Altar.tier_flame_image(0, true)
-	check_eq(LightGen.count_opaque(mask0), 81, "fable tier 0: 81 flame px")
-	var lit: Image = LightGen.to_rgba8(Altar.FABLE_LIT.get_image())
-	var unlit: Image = LightGen.to_rgba8(Altar.FABLE_UNLIT.get_image())
+	var lit: Image = LightGen.to_rgba8(Altar.LIT.get_image())
+	var unlit: Image = LightGen.to_rgba8(Altar.UNLIT.get_image())
 	var outside: int = 0
 	for y: int in lit.get_height():
 		for x: int in lit.get_width():
@@ -284,9 +232,9 @@ func _check_fable_altar() -> void:
 						inside += 1
 				if inside != 1:
 					outside += 1
-	check_eq(outside, 0, "fable tier 0: every lit/unlit difference in one lamp box")
-	var mask1: Image = Altar.tier_flame_image(1, true)
-	check_eq(LightGen.count_opaque(mask1), 97, "fable tier 1: the nine lamps and four candles")
+	check_eq(outside, 0, "tier 0: every lit/unlit difference in one lamp box")
+	var mask1: Image = Altar.tier_flame_image(1)
+	check_eq(LightGen.count_opaque(mask1), 97, "tier 1: the nine lamps' 81 px and four candles' 4 each")
 	for i: int in Config.PRAYER_LAMP_FLAMES.size():
 		for t: int in 2:
 			var f: Vector2i = Altar.lamp_flame(i, t)
@@ -295,7 +243,8 @@ func _check_fable_altar() -> void:
 				for dx: int in Altar.FLAME_SIZE.x:
 					if (mask0 if t == 0 else mask1).get_pixel(f.x + dx, f.y + dy).a8 > 0:
 						here += 1
-			check_eq(here, 9, "fable tier %d lamp %d: 9 flame px" % [t, i])
+			check_eq(here, 9, "tier %d lamp %d: 9 flame px" % [t, i])
+		check(Rect2i(Vector2i.ZERO, Vector2i(56, 64)).encloses(Altar.lamp_box(i, 1)), "lamp %d's box inside the picture" % i)
 	var off: int = 0
 	for y1: int in mask1.get_height():
 		for x1: int in mask1.get_width():
@@ -305,36 +254,39 @@ func _check_fable_altar() -> void:
 					on_lamp = on_lamp or Rect2i(Altar.lamp_flame(k, 1), Altar.FLAME_SIZE).has_point(Vector2i(x1, y1))
 				if not on_lamp:
 					off += 1
-	check_eq(off, 0, "fable tier 1: every flame px on a lamp or a candle")
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
+	check_eq(off, 0, "tier 1: every flame px on a lamp or a candle")
+	# A lamp's box covers its flame with the unlit picture (no flame left there).
+	var unlit1: Image = LightGen.to_rgba8(Altar.UNLIT_UP1.get_image())
+	var lit1: Image = LightGen.to_rgba8(Altar.LIT_UP1.get_image())
+	var b: Rect2i = Altar.lamp_box(0, 1)
+	var differ: int = 0
+	for y2: int in range(b.position.y, b.end.y):
+		for x2: int in range(b.position.x, b.end.x):
+			if lit1.get_pixel(x2, y2) != unlit1.get_pixel(x2, y2):
+				differ += 1
+	check(differ > 0, "tier 1's lit and unlit pictures differ on lamp 0's box")
 	var view: Altar = Altar.new()
-	ArtStyle.fable = false  # the view keeps the set it was made with
 	view.setup(Rect2i(10, 10, 3, 3))
-	check(view.fable and view.sprite.texture == Altar.FABLE_LIT and view.flames.texture == Altar.tier_flame_texture(0, true),
-		"an altar made with the new set: its tier-0 picture and flames")
+	check(view.sprite.texture == Altar.LIT and view.flames.texture == Altar.tier_flame_texture(0), "a flat altar: its tier-0 picture and flames")
 	view.set_tier(1)
-	check(view.sprite.texture == Altar.FABLE_LIT_UP1 and view.flames.texture == Altar.tier_flame_texture(1, true), "and tier 1's")
-	check_eq(Vector2i(view.sprite.position + view.position), Vector2i(160, 160) + Vector2i(-4, -7), "drawn where candA is")
+	check(view.sprite.texture == Altar.LIT_UP1, "tier 1's picture")
+	check(view.flames.texture == Altar.tier_flame_texture(1), "its flames")
+	check_eq(Vector2i(view.sprite.position + view.position), Vector2i(160, 160) + Vector2i(-4, -7), "drawn (-4, -7) from tier 0's place")
 	view.free()
-	check_eq(LightGen.count_opaque(Altar.flame_image()), 81, "the old set's mask meanwhile")
-	check(Altar.flame_image() == Altar.tier_flame_image(0, false), "the old set's mask is altar_v04's (cached apart)")
-	ArtStyle.fable = was
 
 
-## 2-3 (● R79): tier 2's picture. The old set draws tier 1's; the new set its own (Altar.FABLE_LIT_UP2: 56 x 87, its footprint 4 px in and 30 px
+## 2-3 (● R79): tier 2's picture (Altar.LIT_UP2: 56 x 87, its footprint 4 px in and 30 px
 ## down) with nine flame px on every lamp and the rest in its candles' columns, and the flare strip cut in AltarRaise.FLARE_CELL.
 func _check_tier2_altar() -> void:
-	check_eq(Altar.tier_row(2, false).slice(0, 2), Altar.tier_row(1, false).slice(0, 2), "the old set: tier 2 as tier 1")
-	var art: Texture2D = Altar.tier_row(2, true)[0]
+	var art: Texture2D = Altar.tier_row(2)[0]
 	var lit: Image = LightGen.to_rgba8(art.get_image())
-	var unlit: Image = LightGen.to_rgba8(Altar.tier_unlit(2, true).get_image())
+	var unlit: Image = LightGen.to_rgba8(Altar.tier_unlit(2).get_image())
 	check(lit.get_size() == Vector2i(56, 87) and unlit.get_size() == lit.get_size(), "its canvas: %s" % lit.get_size())
-	check_eq([Altar.tier_shift(2, true), Altar.lamp_shift(2, true)], [Vector2i(-4, -30), Vector2i(4, 30)], "its place on the footprint")
-	var mask: Image = Altar.tier_flame_image(2, true)
+	check_eq([Altar.tier_shift(2), Altar.lamp_shift(2)], [Vector2i(-4, -30), Vector2i(4, 30)], "its place on the footprint")
+	var mask: Image = Altar.tier_flame_image(2)
 	var lamps: Array[Rect2i] = []
 	for i: int in Config.PRAYER_LAMP_FLAMES.size():
-		var f: Rect2i = Rect2i(Altar.lamp_flame(i, 2, true), Altar.FLAME_SIZE)
+		var f: Rect2i = Rect2i(Altar.lamp_flame(i, 2), Altar.FLAME_SIZE)
 		var here: int = 0
 		for y: int in range(f.position.y, f.end.y):
 			for x: int in range(f.position.x, f.end.x):
@@ -361,15 +313,13 @@ func _check_tier2_altar() -> void:
 ## it) while it stays whole over open ground and on a map without the village.
 func _check_tier2_halo() -> void:
 	var slate: Color = Color8(0x7f, 0x96, 0x9c)  # the north star's lightest slate (fable-structures build.py IRON)
-	var lit: Image = LightGen.to_rgba8(Altar.FABLE_LIT_UP2.get_image())
+	var lit: Image = LightGen.to_rgba8(Altar.LIT_UP2.get_image())
 	var cool: int = 0
 	for y: int in lit.get_height():
 		for x: int in lit.get_width():
 			var c: Color = lit.get_pixel(x, y)
 			cool += 1 if c.a > 0.0 and c.b > c.r and c.get_luminance() > slate.get_luminance() + 0.005 else 0
 	check_eq(cool, 0, "tier 2: no near-white cool rim (stone and slate iron)")
-	var was: bool = ArtStyle.fable
-	ArtStyle.fable = true
 	var d: WorldData = SurfaceGen.generate(1, Config.MAP_SIZE, Village.Kind.FRONT)
 	var origin: Vector2i = Village.origin_of(d)
 	var view: Altar = Altar.new()
@@ -378,8 +328,7 @@ func _check_tier2_halo() -> void:
 	var away: Altar = Altar.new()
 	away.setup(d.altar_rect)
 	away.set_tier(2)
-	ArtStyle.fable = was
-	check(away.sprite.texture == Altar.FABLE_LIT_UP2, "no village: the tier-2 picture as it is")
+	check(away.sprite.texture == Altar.LIT_UP2, "no village: the tier-2 picture as it is")
 	var pic: Image = LightGen.to_rgba8(view.sprite.texture.get_image())
 	var at: Vector2i = view.art_origin()
 	var chapel: Vector2i = Vector2i(-1, -1)
@@ -402,8 +351,8 @@ func _check_tier2_halo() -> void:
 	check(Altar.HALO_OVER_ALPHA > 0.0 and Altar.HALO_OVER_ALPHA < 1.0, "the halo over the village is see-through (%s)" % Altar.HALO_OVER_ALPHA)
 	# a piece whose feet are on or south of the altar's feet line stands in front of it: with the feet line at the village's top every piece
 	# does, and the halo stays whole (the picture itself)
-	var in_front: Texture2D = Altar.halo_over_village(Altar.FABLE_LIT_UP2, at - origin * Config.TILE, 0, Village.Kind.FRONT)
-	check(in_front == Altar.FABLE_LIT_UP2, "the halo over pieces in front of the altar: whole")
+	var in_front: Texture2D = Altar.halo_over_village(Altar.LIT_UP2, at - origin * Config.TILE, 0, Village.Kind.FRONT)
+	check(in_front == Altar.LIT_UP2, "the halo over pieces in front of the altar: whole")
 	var open: int = 0
 	var even: bool = true
 	for y3: int in Altar.HALO_ROWS:
@@ -434,14 +383,20 @@ func _check_world_view() -> void:
 	check_eq(heard[0], 1, "tier_changed heard")
 	check_eq(w.safe_zone.radius, float(9 * Config.TILE), "the world's zone: 9 tiles")
 	check(w.altar != null and w.altar.tier == 1, "the altar shows tier 1")
-	check(w.altar.sprite.texture == Altar.LIT_UP1, "candA")
+	check(w.altar.seen.spec.key == _solid(1), "its solid")
 	var tex1: Texture2D = w.lighting.altar_light.actor_light.texture
 	check(tex1 != tex0, "a wider light")
 	check_eq(tex1.get_width(), LightGen.texture_size(w.safe_zone), "its texture: the zone's size")
 	check(w.lighting.altar_light.zone.radius == w.safe_zone.radius, "the light is the zone")
 	w.data.progress.altar_tier = 0
 	w.altar_tier_changed()
-	check(w.altar.sprite.texture == Altar.LIT, "back at tier 0 (a test): altar_v04")
+	check(w.altar.seen.spec.key == _solid(0), "back at tier 0 (a test): tier 0's solid")
+
+
+## R93: the solid that stands for the altar at tier `t` (the oak village's layout.json).
+static func _solid(t: int) -> StringName:
+	var row: Dictionary = Village.layout(Village.Kind.OAK).altars[str(t)]
+	return StringName(str(row["base"]))
 
 
 # --- the heretic fire ---------------------------------------------------------------------------------------------------------
@@ -461,7 +416,7 @@ func _check_shrine_fire() -> void:
 		var g: Sprite2D = n.get_node_or_null(NodePath(flame_name + "Glow")) as Sprite2D
 		check(f != null and g != null, "the standing shrine burns: %s" % flame_name)
 		if f != null:
-			check(f.texture == FixtureView.HERETIC_FLAME_LARGE or f.texture == FixtureView.HERETIC_FLAME_SMALL, "demon orange (candB)")
+			check(f.texture == FixtureView.HERETIC_FLAME_LARGE or f.texture == FixtureView.HERETIC_FLAME_SMALL, "demon orange")
 			check_eq(f.hframes, FixtureView.FLAME_FRAMES, "its frames")
 		if g != null:
 			check(g.material == FixtureView.unshaded_material(), "its glow unshaded")
@@ -484,44 +439,10 @@ func _check_shrine_fire() -> void:
 				orange += 1
 	check(orange > 0, "the large flame's core is #ff7a1a")
 	check(LightGen.count_opaque(LightGen.to_rgba8(FixtureView.heretic_glow_texture(true).get_image())) > 0, "the glow has pixels")
-	# Faith-side flames stay candle gold.
-	check(FixtureView.FLAME.resource_path.ends_with("flame_large_v01.png"), "the wall torches' flame is the gold one")
-	check(FixtureView.SMALL_FLAME.resource_path.ends_with("flame_small_v01.png"), "the relic bench's candle too")
-	check(Altar.LIT.resource_path.ends_with("altar_v04.png"), "the altar's lamps too")
-	# Broken: out.
-	for y2: int in range(rect.position.y, rect.end.y):
-		for x2: int in range(rect.position.x, rect.end.x):
-			w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, Vector2i(x2, y2), WorldData.PLACEABLE_SHRINE_BROKEN))
-	var broken: Node2D = w.fixtures.nodes[rect.position]
-	check_eq(broken.name, &"ShrineBroken", "the broken shrine")
-	check(broken.get_node_or_null(^"FlameLeft") == null and broken.get_node_or_null(^"FireLight") == null, "its fire is out")
 
 
 # --- the pillar's pictures ----------------------------------------------------------------------------------------------------
 
 func _check_pillar_art() -> void:
-	var src: Image = LightGen.to_rgba8(PillarArt.PICTURE.get_image())
-	var imgs: Array[Image] = []
-	for k: int in 4:
-		var img: Image = PillarArt.image(k)
-		imgs.append(img)
-		check_eq(img.get_size(), Vector2i(32, 64), "state %d: 32x64" % k)
-		var half: int = 0
-		for y: int in img.get_height():
-			for x: int in img.get_width():
-				var a: int = img.get_pixel(x, y).a8
-				if a != 0 and a != 255:
-					half += 1
-		check_eq(half, 0, "state %d: no half-transparent pixel" % k)
-	check(imgs[0].get_data() == src.get_data(), "intact = the 04-env picture")
-	for k2: int in range(1, 4):
-		check(imgs[k2].get_data() != imgs[k2 - 1].get_data(), "state %d differs from %d" % [k2, k2 - 1])
-	var top3: int = 64
-	for y3: int in 64:
-		for x3: int in 32:
-			if imgs[3].get_pixel(x3, y3).a8 > 0:
-				top3 = mini(top3, y3)
-	check(top3 >= 38, "broken: only the stub (top row %d)" % top3)
-	check(PillarArt.texture(2) == PillarArt.texture(2), "cached")
 	check_eq(PillarArt.origin(Vector2i(10, 10)), Vector2i(10 * 16 + 8 - PillarArt.CENTRE_X, 11 * 16 - 1 - PillarArt.BOTTOM_ROW),
 		"stands on its tile's bottom row")

@@ -171,8 +171,6 @@ func apply() -> void:
 	_set_volume(&"Master", master)
 	_set_volume(SFX_BUS, sfx)
 	View3D.low = low
-	if not ArtStyle.locked:
-		ArtStyle.fable = true
 	# 2-2 review: one key, one action. A picked key leaves every other action's extra events too (interact on the Left arrow takes it
 	# from move_left; use_item on the wheel takes the notch from the hotbar).
 	Pad.bind(pad_binds(), event_for(&"use_item"))

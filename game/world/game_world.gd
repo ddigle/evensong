@@ -62,14 +62,13 @@ var fixtures: FixtureView
 var decals: Node2D
 ## M5a: the fields (watered soil over the ground, crops among the entities; world/field_view.gd).
 var fields: FieldView
-## 2-2b (ArtStyle.fable): small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
+## 2-2b: small ground decor (world/decor_view.gd), right above the fields (decor is on grass, fields on soil).
 var decor: DecorView
 ## 2-2c (● R68): the start village (world/village_view.gd), above the fields and below the ground decor.
 var village: VillageView
-## R93: the oak village's painted floor, what turns the solid models by the camera (with their shadows), and the leaves on the wind.
+## R93: the oak village's painted floor, and the list of the solid models.
 var village_floor: VillageFloor
 var solids: SolidStage
-var leaves: LeafFall
 ## M5b: purification's effects (world/purify_view.gd), above the decals, below the entities.
 var purify_view: PurifyView
 ## R89: ice, burnt ground and sensed ore (world/dust_view.gd), beside it.
@@ -111,7 +110,7 @@ func _ready() -> void:
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
 	var generated_data: WorldData = DungeonGen.build(world_seed, DungeonGen.size_of(map_id), map_id)[0] if map_id != Config.MAP_SURFACE \
-		else SurfaceGen.generate(world_seed, size, Village.kind_for_new())  # 2-2c (● R68, R92): a world made with the new set starts in a village
+		else SurfaceGen.generate(world_seed, size, Village.new_kind)  # 2-2c (● R68, R92): a new world starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)
 
@@ -165,21 +164,10 @@ func load_data(p_data: WorldData) -> void:
 	builds.setup(data)
 	if solids == null:
 		solids = SolidStage.new()
-		solids.darkness = lighting.evening
-		add_child(solids)
-		move_child(solids, builds.get_index() + 1)  # their shadows: above everything on the ground, below what stands
-		village.flats = Node2D.new()
-		village.flats.name = &"Flats"
-		add_child(village.flats)
-		move_child(village.flats, solids.get_index() + 1)
 		village_floor = VillageFloor.new()
 		add_child(village_floor)
 		move_child(village_floor, ground.get_index() + 1)
-		leaves = LeafFall.new()
-		add_child(leaves)
-		move_child(leaves, entities.get_index() + 1)
 	village_floor.setup(data, ground)
-	leaves.setup(data)
 	village.setup(data, entities, lighting.torches, solids, village_floor)
 	_place_altar()
 	decor.setup(data)
@@ -261,14 +249,14 @@ func altar_tier_changed() -> void:
 
 
 ## 2-3 (● R79, view only): the altar was raised just now (call after altar_tier_changed and the cleanse's edits; never for a load or a test
-## flag): the ring of light and, with the new set at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
+## flag): the ring of light and, at tier 2, the flare over the altar; the cleansed tiles' flashes wait for the ring.
 func show_altar_raise() -> void:
 	var tier: int = WorldProgress.tier_of(data)
 	var cleansed: int = 0  # as the screen shows it: a client has the edits, not the craft
 	if data.altar_rect.has_area():
 		if raise_view != null and is_instance_valid(raise_view):
 			raise_view.free()
-		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, altar.fable and tier >= 2)
+		raise_view = AltarRaise.new(data.altar_center_px(), safe_zone.radius, tier >= 2)
 		raise_view.light = lighting.altar_light
 		raise_view.halo_shift = func() -> Vector2: return altar.halo_shift() if altar != null else Vector2.ZERO
 		raise_view.from_radius = Config.ALTAR_TIER_RADIUS_TILES[maxi(tier - 1, 0)] * Config.TILE
