@@ -119,6 +119,7 @@ func _check_props(main: Main, view: View3D) -> void:
 	check(turns.size() > solid / 2, "and lie each their own way (%d)" % turns.size())
 	var stand: int = 0
 	var lies: Texture2D = DecorView.textures()[Decor3D.LIES[0]]
+	view.decor.finish()
 	for s: Sprite2D in world.decor.sprites.values():
 		if (s.visibility_layer == Flat3D.NOWHERE) == (s.texture == lies):
 			wrong.append(s.name)
@@ -131,21 +132,22 @@ func _check_props(main: Main, view: View3D) -> void:
 			one = tile
 	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_STONE
 	world.decor.update_cell(one + Vector2i(0, -1))
-	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
+	await await_frames(2)
 	check(world.decor.sprites.has(one) and _flowers(view) < stand, "nor the one a wall's face covers")
 	d.layers[WorldData.Layer.WALL][(one.y - 1) * d.size.x + one.x] = Walls.KIND_NONE
 	world.decor.update_cell(one + Vector2i(0, -1))
-	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
+	await await_frames(2)
 	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_TORCH)
 	world.decor.update_cell(one)
-	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
+	await await_frames(2)
 	check_eq(_flowers(view), stand - 1, "a tile built on has none")
 	d.set_value(WorldData.Layer.PLACEABLE, one, WorldData.PLACEABLE_NONE)
 	world.decor.update_cell(one)
-	await await_frames(2)  # a tile on a square's edge: two squares, one a frame
+	await await_frames(2)
 
 
 func _flowers(view: View3D) -> int:
+	view.decor.finish()
 	var n: int = 0
 	for m: MultiMeshInstance3D in view.decor.get_children():
 		if not m.is_queued_for_deletion():
@@ -300,6 +302,21 @@ func _check_rite(view: View3D) -> void:
 	d._clean[c] = false
 	check(d._birth(c, false) > d._clock + 2.0, "and with the word first too")
 	d._held.clear()
+	# a map just entered: what the picture shows at once, the rest after it
+	var fresh: Decor3D = Decor3D.new()
+	fresh.setup(view.world.decor, view.ground, view.cards)
+	fresh.follow(view.main.player.position)
+	var first: int = fresh._all.size()
+	check(fresh._all.has(c / DecorView.SQUARE) and first < d._all.size(), "%d of %d squares in the first frame" % [first, d._all.size()])
+	fresh.follow(view.main.player.position)
+	check(fresh._all.size() - first <= 3 and not fresh._due.is_empty(), "then a few")
+	fresh.finish()
+	d.finish()
+	check_eq(fresh._all.size(), d._all.size(), "until it is whole")
+	for k: Vector2i in d._all:
+		if fresh.drifts[k] != d.drifts[k] or fresh._all[k].multimesh.instance_count != d._all[k].multimesh.instance_count:
+			check(false, "square %s is the same either way" % k)
+	fresh.free()
 	# one who fades in: whole in the picture, thinned out by the shader
 	check_eq(Cards3D._thin(view.main.player), 1.0, "a whole one is left alone")
 	view.main.player.modulate.a = 0.3
@@ -773,6 +790,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
 	await _check_drips(main, view, map)
+	_check_fall(main, view, map)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -1002,6 +1020,52 @@ static func _hanging(view: View3D) -> int:
 	for part: MeshInstance3D in view.cave._parts.values():
 		n += part.get_child_count()
 	return n
+
+
+## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.
+func _check_fall(main: Main, view: View3D, map: int) -> void:
+	var fight: BossFight = main.arenas[map].boss
+	check(view.fall._fight == fight and fight == view.world.data.boss_fight, "the view watches the map's own fight")  # a session's is not in Main.arenas
+	var hp: int = fight.sim.hp
+	var state: int = fight.sim.state
+	var fall: Fall3D = Fall3D.new()
+	view.add_child(fall)
+	fall.setup(view.rite)
+	fall.follow(null)
+	fall.follow(fight)
+	fight.sim.state = BossSim.State.DEAD
+	fall.follow(fight)
+	fall.follow(fight)
+	check_eq(fall.falls, 1, "a boss's end shows once")
+	var late: Fall3D = Fall3D.new()
+	view.add_child(late)
+	late.setup(view.rite)
+	late.follow(fight)
+	late.follow(fight)
+	check_eq(late.falls, 0, "one long dead shows nothing")
+	fight.sim.state = state
+	fight.sim.hp = hp
+	var p: Player = main.player
+	check(not fall.watch([p], p) and fall.wakes == 0, "one who stands wakes to nothing")
+	p.vitals.life = Vitals.Life.DEAD
+	fall.watch([p], p)
+	p.vitals.life = Vitals.Life.ALIVE
+	check(late.watch([p], p) and late.wakes == 1, "one who died wakes in gold, on another map too")
+	check(not late.watch([p], p) and late.wakes == 1, "once")
+	p.vitals.life = Vitals.Life.DOWN
+	late.watch([p], p)
+	p.vitals.life = Vitals.Life.ALIVE
+	check(not late.watch([p], p) and late.wakes == 2, "helped up: gold, and the picture stays")
+	Fall3D._lain[p.get_instance_id()] = -Time.get_ticks_msec()
+	p.visible = false
+	late.watch([p], null)
+	p.visible = true
+	check_eq(late.wakes, 2, "a friend on another map wakes there")
+	Fall3D._lain[p.get_instance_id()] = -(Time.get_ticks_msec() - Fall3D.LATE_MSEC - 50)
+	late.watch([p], p)
+	check_eq(late.wakes, 2, "not when it was out of sight")
+	fall.free()
+	late.free()
 
 
 ## Water drips on bare floor outside the boss's room, the same tiles each time; what is put on a spot stops it, and it comes back.
