@@ -736,12 +736,17 @@ func _check_together_screens() -> void:
 	t._world_name.text = "room1"
 	t._world_seed.text = "5"
 	check(t.create_world() and t.screen == TitleMenu.Screen.ROOM and t.started == null, "방 열기: the room first, nothing started")
+	t._step_back()
+	check(t.screen == TitleMenu.Screen.NEW_WORLD and t._world_name.text == "room1" and t._world_seed.text == "5", "back: the world named just now, as it was")
+	check(t.create_world() and t.screen == TitleMenu.Screen.ROOM, "and on again")
 	var host: CliOptions = t.start_flags(t.room_world, t.room_seed, "--host=%d" % t.room_port)
 	check(host.errors.is_empty() and host.host and host.port == Config.DEFAULT_PORT and host.world_name == "room1" and host.world_seed == 5
 		and host.class_id == "miner", "the host's flags: --host --world --seed --character --class")
 	# w1 was played alone (_check_title_and_start); 2-4c: a room has all of it, so the room screen says nothing about it.
 	t.pick_world("w1")
 	check(t.screen == TitleMenu.Screen.ROOM and t.room_world == "w1" and t.started == null, "a world played alone opens as a room the same way")
+	t._step_back()
+	check(t.screen == TitleMenu.Screen.WORLDS, "back from a saved one: the list")
 	t.show_screen(TitleMenu.Screen.JOIN)
 	check_eq(t._join_address.text, "127.0.0.1:25003", "the last address is in the field")
 	check_eq(t._join_recent.get_child_count(), GameSettings.ADDRESSES_MAX, "and the last ones below")

@@ -5056,6 +5056,7 @@ func _on_net_ended(reason: String, code: int) -> void:
 			var site: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 			if site != null:
 				kept[map] = site
+		get_window().title = str(ProjectSettings.get_setting("application/config/name"))  # no client any more
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_respawn_due = 0
 		if hud != null:

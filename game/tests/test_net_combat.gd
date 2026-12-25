@@ -223,6 +223,7 @@ func run() -> Array[String]:
 	await _check_respawn_waits_for_stream()
 	_check_m12c_boss_on()  # M12c (M12a: none in a session)
 	_check_looks()  # 2-4a
+	_check_ghost()
 	return failures
 
 
@@ -245,6 +246,31 @@ func _check_m12c_boss_on() -> void:
 
 ## 2-4a: a joiner's look (the style message before its hello): its host player wears it and every player info the host sends carries it; none
 ## or a bad one is the drawn colours, never a refusal; one from a player already in changes nothing; one whose peer left is forgotten.
+## Loop 12-26: a guest whose game died is let in again at once in place of its old connection, but nobody else in place of anybody.
+func _check_ghost() -> void:
+	var r: Rig = _rig()
+	r.host.roster.allow_duplicates = false
+	var hello: PackedByteArray = NetProtocol.encode_hello(NetProtocol.class_index("archer"))
+	r.host.on_sign(50, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(50, hello)
+	r.host.streams.erase(50)  # its world has come
+	r.host.on_input(50, NetProtocol.encode_inputs([NetProtocol.InputFrame.new()] as Array[NetProtocol.InputFrame]))
+	check(member_of_peer(r, 50) != null and r.host.heard_ms.has(50), "setup: mina is in and plays")
+	r.host.on_sign(51, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(51, hello)
+	check(member_of_peer(r, 51) == null and member_of_peer(r, 50) != null, "while she is heard of nobody takes her place, the same name or not")
+	r.host.heard_ms[50] -= int(Config.NET_GHOST_SEC * 1000.0) + 100
+	r.host.on_sign(52, NetProtocol.encode_sign("yuri"))
+	r.host.on_hello(52, hello)
+	check(member_of_peer(r, 52) == null and member_of_peer(r, 50) != null, "silent for seconds: not for another name")
+	r.host.on_sign(53, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(53, hello)
+	check(member_of_peer(r, 53) != null and member_of_peer(r, 50) == null and r.host.roster.count() == 2, "she comes back: in, and her old self gone")
+	r.host.on_peer_disconnected(50)
+	check(member_of_peer(r, 53) != null, "the old connection's end, later, takes nobody")
+	_free_rig(r)
+
+
 func _check_looks() -> void:
 	var r: Rig = _rig()
 	var look: int = NetProtocol.look_code(2, 3)

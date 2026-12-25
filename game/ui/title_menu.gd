@@ -326,7 +326,7 @@ func _build_room() -> Control:
 	var go: Button = MenuTheme.button("방 열기", start_room)
 	go.name = &"Go"
 	row.add_child(go)
-	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.WORLDS)))
+	row.add_child(MenuTheme.button("뒤로", _room_back))
 	return box.get_parent().get_parent() as Control
 
 
@@ -821,6 +821,17 @@ func _mode_back() -> void:
 	_char_name.caret_column = _char_name.text.length()
 
 
+## 뒤로 (or Esc) from 방 열기: likewise a world named just now, which has no file until the room opens, goes back to 새 월드 with its name and seed.
+func _room_back() -> void:
+	if room_world.is_empty() or SaveStore.exists(store.world_path(room_world)):
+		show_screen(Screen.WORLDS)
+		return
+	show_screen(Screen.NEW_WORLD)
+	_world_name.text = room_world
+	_world_name.caret_column = _world_name.text.length()
+	_world_seed.text = str(room_seed)
+
+
 func _other_character() -> void:
 	_pick_for_join = true
 	show_screen(Screen.CHARACTERS)
@@ -973,5 +984,7 @@ func _step_back() -> void:
 			_mode_back()
 		Screen.WORLDS, Screen.JOIN:
 			show_screen(Screen.MODE)
-		Screen.NEW_WORLD, Screen.ROOM:
+		Screen.NEW_WORLD:
 			show_screen(Screen.WORLDS)
+		Screen.ROOM:
+			_room_back()

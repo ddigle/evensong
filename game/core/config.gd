@@ -2088,6 +2088,8 @@ const NET_CONNECT_TIMEOUT_SEC: float = 10.0
 ## that is still connected after REFUSE_GRACE (the refused client normally leaves by itself).
 const NET_HELLO_TIMEOUT_SEC: float = 5.0
 const NET_REFUSE_GRACE_SEC: float = 2.0
+## PROVISIONAL (loop 12-26): a guest unheard of for this long makes way for one of the same name and class (SessionHost._drop_ghost).
+const NET_GHOST_SEC: float = 3.0
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"
 ## IMPL: seconds per frame. Walk = the stage-3 walk GIFs (120 ms); idle (4 breathing frames) slower.

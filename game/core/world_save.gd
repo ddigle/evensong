@@ -420,7 +420,7 @@ static func capture(live: Live) -> PackedByteArray:
 	meta.u32(live.deaths)
 	meta.u32(live.prayers)
 	meta.u16(NetProtocol.VERSION)
-	meta.text(live.name)
+	meta.text(SaveStore.file_stem(live.name))  # as the file is called: text() is ASCII
 	sections["META"] = meta.bytes
 	var items: Writer = Writer.new()
 	var ids: Array[StringName] = ItemDB.ids()
