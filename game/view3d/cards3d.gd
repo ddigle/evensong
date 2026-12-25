@@ -255,6 +255,8 @@ func _dress(n: Node2D) -> void:
 			return
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = unit()
+	if n is Altar:
+		c.mesh.layers = 2  # as Solids3D's: an old village's, a picture, threw its own light's shadow over the plaza
 	c.plain = n is Sprite2D and n.get_child_count() == 0
 	c.lies = not c.plain
 	add_child(c.mesh)

@@ -427,6 +427,15 @@ static func recipe_does(r: Crafting.Recipe) -> String:
 
 static func hint(what: String) -> String:
 	var text: String = HINTS.get(what, "")
+	if not Pad.on:
+		var f: String = GameSettings.action_label(&"interact")
+		if f == "좌클릭" or f == "Enter":
+			text = text.replace(" · {f}", "")  # the click or the Enter it names beside it
+		var closes: Array[StringName] = [&"toggle_inventory"]
+		if what != "buy":
+			closes.append(&"craft_hand")
+		if closes.any(func(a: StringName) -> bool: return GameSettings.action_label(a) == "Enter"):
+			text = text.replace(" · Enter", "")  # it closes the window (Main._crafting_input, _shop_input)
 	return text.format(facts())
 
 
@@ -677,7 +686,8 @@ const RELIC_FELL: String = "가방이 가득 차 성유물이 바닥에 떨어�
 const RELIC_USE: String = "성물 제작대에서 씁니다"
 ## playtest2 dungeon2-q6: where the bench the first relic needs is made (an anvil recipe, Config.STATION_RECIPES), said under its goal (one
 ## line would run over the effects' words).
-const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
+const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다",
+	Config.SAINT_RELIC: "성물 제작대는 모루에서 구리·철 주괴와 널빤지로 만듭니다"}
 ## A boss fell; went back to its room and got its strength back (its HP full again); the first pillar of a fight came down.
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"

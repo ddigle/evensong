@@ -584,8 +584,11 @@ func _check_hud() -> void:
 		hud._note_texts])
 	hud._note_texts.clear()
 	hud._note_until.clear()
+	var stood: bool = hud.relic_bench
+	hud.relic_bench = true
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
-	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone (the bench stands by then)")
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone where the bench stands")
+	hud.relic_bench = stood
 	# An altar past that tier already: a spare relic asks for nothing.
 	hud._note_texts.clear()
 	hud._note_until.clear()
@@ -594,7 +597,7 @@ func _check_hud() -> void:
 	hud._watch_relics({}, {Config.BOSS_RELIC: 1})
 	check(hud._note_texts.is_empty(), "the altar is at tier 1: the leader's relic is not told to raise it (%s)" % [hud._note_texts])
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
-	check_eq(hud._note_texts.size(), 1, "the saint's is")
+	check(hud._note_texts.has(NamesKo.RELIC_GOT[Config.SAINT_RELIC]), "the saint's is")
 	hud.altar_tier = 0
 	hud._note_texts.clear()
 	hud._note_until.clear()

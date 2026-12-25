@@ -1522,6 +1522,11 @@ func over_bag(point: Vector2) -> bool:
 	return Rect2(Rect2i(armor_slot_origin(hb, view), Vector2i(SLOT, SLOT))).has_point(point)
 
 
+## What a mouse button may be bound to that works with the bag open (Main), and what the player polls (Player.read), which a click on the bag is not.
+const BAG_ACTIONS: Array[StringName] = [&"toggle_inventory", &"craft_hand", &"collection", &"hotbar_prev", &"hotbar_next", &"hotbar_swap", &"drop"]
+const PRESSES: Array[StringName] = [&"dash", &"skill_1", &"skill_2", &"skill_3", &"skill_signature"]
+
+
 ## M7a: a click on the armour slot while the inventory is open takes the worn armour off (Main), one on another slot is slot_clicked.
 ## Playtest 12-11 (together-8): any other mouse button pressed on the open bag (a gap between slots, a right click) is the bag's too: it
 ## reaches neither the world (Main's demolish) nor, when it is the use button, the held item (Player.take_use). The wheel still turns the hotbar.
@@ -1537,6 +1542,10 @@ func _input(event: InputEvent) -> void:
 	if not over_bag(at):
 		return
 	var mine: bool = player != null and is_instance_valid(player)
+	if mb.button_index != MOUSE_BUTTON_LEFT and not mb.is_action(&"use_item") and BAG_ACTIONS.any(func(a: StringName) -> bool: return mb.is_action(a)):
+		return  # a side button that opened the bag closes it again, wherever the pointer is
+	if mine and PRESSES.any(func(a: StringName) -> bool: return mb.is_action(a)):
+		player.take_presses()
 	if mb.button_index == MOUSE_BUTTON_LEFT:
 		var o: Vector2i = armor_slot_origin(inventory.hotbar_size, view_size())
 		if Rect2(Rect2i(o, Vector2i(SLOT, SLOT))).has_point(at):

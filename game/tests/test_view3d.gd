@@ -686,6 +686,11 @@ func _check_game() -> void:
 	view.cards.floor_at -= 18.0 * Ground3D.PX
 	check(feel != null and feel.raised(main.player.position).y > 12.0, "on a bank 18 px up they are moved up")
 	view.cards.floor_at = was_floor
+	var old_altar: Altar = Altar.new()
+	view.cards._dress(old_altar)
+	check(view.cards._of.has(old_altar) and view.cards._of[old_altar].mesh.layers & view.altar_lamp.shadow_caster_mask == 0, "an altar that is a picture throws no shadow of its own light")
+	view.cards._left(old_altar)
+	old_altar.free()
 	# and aside of the middle it stays over the head, which leans outward there
 	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away

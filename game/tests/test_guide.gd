@@ -222,6 +222,16 @@ func _check_tier2_steps() -> void:
 	inv.add(Config.SAINT_RELIC, 1)
 	for map: int in [Config.MAP_SURFACE, Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 		check_eq(Main.tier2_step(inv, progress, map), PackedStringArray(["", NamesKo.NEXT_RAISE2]), "his relic in the bag: raise (map %d)" % map)
+	var no_bench: Array[StringName] = [Crafting.RELIC]
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], Main.station_step(Crafting.station_icon(Crafting.RELIC), inv, false),
+		"no relic bench stands: how to make one")
+	inv.add(Crafting.station_icon(Crafting.RELIC), 1)
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE, Vector2i.ZERO, false, false, no_bench)[1], NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), false),
+		"it is in the bag: put it down")
+	check_eq(Main.tier2_step(inv, progress, Config.MAP_SURFACE)[1], NamesKo.NEXT_RAISE2, "a spare one while another stands: raise")
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == Crafting.station_icon(Crafting.RELIC):
+			inv.remove(i, 1)
 	progress.altar_tier = Config.ALTAR_TIER_MAX
 	check(Main.tier2_step(inv, progress, Config.MAP_SURFACE).is_empty(), "tier 2: over")
 

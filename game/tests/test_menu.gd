@@ -24,6 +24,7 @@ func run() -> Array[String]:
 	_check_colors()
 	await _check_title_and_start()
 	await _check_pause()
+	await _check_bound_buttons()
 	_check_addresses()
 	_check_reasons()
 	await _check_together_screens()
@@ -506,6 +507,74 @@ static func _press_delete(list: VBoxContainer) -> void:
 	var b: Button = list.get_child(0).get_child(1) as Button
 	b.pressed.emit()
 	b.pressed.emit()
+
+
+## Loop 12-26: actions moved to mouse buttons and to Enter, in the open windows.
+func _check_bound_buttons() -> void:
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	main.save_flags = CliOptions.parse(PackedStringArray(["--no-save", "--no-village", "--save-dir=" + _dir]))
+	add_node(main)
+	await await_frames(2)
+	var side: InputEventMouseButton = _button(MOUSE_BUTTON_XBUTTON1, Vector2.ZERO)
+	_bound(&"toggle_inventory", side)
+	var on_bag: Vector2 = Vector2(Hud.slot_origin(12, main.player.inventory.hotbar_size, main.hud.view_size())) + Vector2(8, 8)
+	_press(MOUSE_BUTTON_XBUTTON1, on_bag, main)
+	check(main.hud.open, "the side button opens the bag")
+	_press(MOUSE_BUTTON_XBUTTON1, on_bag, main)
+	check(not main.hud.open, "and closes it with the pointer on it")
+	# A skill on the left button: a click on the open bag is the bag's.
+	main.hud.set_open(true)
+	_bound(&"dash", _button(MOUSE_BUTTON_RIGHT, Vector2.ZERO))
+	main.player._keys_taken = -1
+	_press(MOUSE_BUTTON_RIGHT, on_bag, main)
+	check_eq(main.player._keys_taken, Engine.get_physics_frames(), "a dash on the right button: no dash from the bag")
+	main.hud.set_open(false)
+	# The pick-up key on the left button: a click beside the window makes nothing, Enter does.
+	_bound(&"interact", _button(MOUSE_BUTTON_LEFT, Vector2.ZERO))
+	main.player.inventory.clear()
+	main.player.inventory.add(&"log", 30)
+	main.toggle_hand()
+	if check(main.crafting_open(), "setup: the hand crafting is open"):
+		main._crafting_input(_button(MOUSE_BUTTON_LEFT, Vector2(3, 200)))
+		check_eq(main.player.inventory.count_of(&"log"), 30, "a click beside the window spends nothing")
+		check(not NamesKo.hint("craft").contains("좌클릭"), "nor does its hint name the click twice (%s)" % NamesKo.hint("craft"))
+		_bound(&"craft_hand", _key(KEY_ENTER))
+		check(not NamesKo.hint("craft").contains("Enter") and NamesKo.hint("buy").contains("Enter"), "Enter closes it: not named as what makes (%s)" % NamesKo.hint("craft"))
+		main._crafting_input(_key(KEY_ENTER))
+		check(not main.crafting_open() and main.player.inventory.count_of(&"log") == 30, "the key that opened it closes it")
+	GameSettings.new().apply()
+	main.get_parent().remove_child(main)
+	main.free()
+
+
+static func _bound(action: StringName, ev: InputEvent) -> void:
+	var s: GameSettings = GameSettings.new()
+	s.bind(action, ev)
+	s.apply()
+
+
+static func _button(b: MouseButton, at: Vector2) -> InputEventMouseButton:
+	var e: InputEventMouseButton = InputEventMouseButton.new()
+	e.button_index = b
+	e.pressed = true
+	e.position = at
+	return e
+
+
+static func _key(k: Key) -> InputEventKey:
+	var e: InputEventKey = InputEventKey.new()
+	e.physical_keycode = k
+	e.pressed = true
+	return e
+
+
+## Button `b` pressed and let go over view px `at` of the HUD.
+static func _press(b: MouseButton, at: Vector2, main: Main) -> void:
+	for down: bool in [true, false]:
+		var e: InputEventMouseButton = _button(b, main.hud.canvas.get_global_transform_with_canvas() * at)
+		e.pressed = down
+		Input.parse_input_event(e)
+		Input.flush_buffered_events()
 
 
 func _check_pause() -> void:

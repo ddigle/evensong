@@ -2500,7 +2500,8 @@ func _update_next_step() -> void:
 					_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
-				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
+				Village.present(player.data) and not Village.grows(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -2613,9 +2614,10 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 	return Tier2.ENTER if map == Config.MAP_SURFACE else Tier2.NONE
 
 
-## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored` as next_step's.
+## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored`, `miner`
+## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place).
 static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
-		relic_stored: bool = false) -> PackedStringArray:
+		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
@@ -2624,6 +2626,11 @@ static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: V
 		Tier2.SAINT:
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
+			for what: StringName in [Crafting.ANVIL, Crafting.station_icon(Crafting.RELIC)] as Array[StringName]:
+				if gone.has(Crafting.RELIC) and inv.count_of(what) > 0:
+					return PackedStringArray(["", NamesKo.next_place(what, crowded)])
+			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -2726,8 +2733,20 @@ const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
 ## Those that stand on the maps looked at.
 var _standing: Array[StringName] = []
+var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _gone_held: int = 0
+
+
+## `gone` (_stations_gone), and the anvil and the relic bench where they are only in the bag.
+func _not_standing(gone: Array[StringName]) -> Array[StringName]:
+	var out: Array[StringName] = gone.duplicate()
+	if not _surface_known:
+		return out  # a guest in a dungeon: one may stand up there
+	for kind: StringName in [Crafting.ANVIL, Crafting.RELIC] as Array[StringName]:
+		if not out.has(kind) and not _standing.has(kind) and player.inventory.count_of(Crafting.station_icon(kind)) > 0:
+			out.append(kind)
+	return out
 
 
 func _stations_gone() -> Array[StringName]:
@@ -2748,6 +2767,7 @@ func _stations_gone() -> Array[StringName]:
 				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
 			now.append(kind)
 	_gone = now
+	_surface_known = above
 	if above:
 		hud.relic_bench = not now.has(Crafting.RELIC)  # in a session's dungeon: as it was up there
 	_standing = []
@@ -3461,7 +3481,7 @@ func _on_bot_shop(buy_entry: int, sell_slot: int, sell_all: bool) -> void:
 
 func _shop_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"interact"):
+			or _interacts(event) and not _is_enter(event):
 		close_shop()
 	elif event.is_action_pressed(&"move_left"):
 		hud.shop.move_selection(-1)
@@ -3689,16 +3709,23 @@ func _crafting_input(event: InputEvent) -> void:
 		hud.crafting.move_selection(-1)
 	elif event.is_action_pressed(&"move_down"):
 		hud.crafting.move_selection(1)
-	elif event.is_action_pressed(&"interact") or _is_enter(event):
+	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
+			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
+		close_crafting()
+	elif _interacts(event) or _is_enter(event):
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
-	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"craft_hand"):
-		close_crafting()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## Whether `event` is the interact key in an open window. Bound to the left button it is no key there: a click counts where it lands, on what the
+## window shows (a click beside the window made the selected recipe).
+static func _interacts(event: InputEvent) -> bool:
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	return event.is_action_pressed(&"interact") and (click == null or click.button_index != MOUSE_BUTTON_LEFT)
 
 
 static func _is_enter(event: InputEvent) -> bool:
@@ -3893,8 +3920,7 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 
 
 func _chest_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"interact"):
+	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
