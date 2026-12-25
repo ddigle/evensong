@@ -604,9 +604,9 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
 	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
 		_glow(n, c)
-	var marks: Node = c.node.get_node_or_null(^"EffectMarks")
-	if marks != null and not marks.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
-		marks.child_entered_tree.connect(_on_mark.bind(c.node))
+	for m: Node in c.node.get_children():
+		if m is EffectMarks and not m.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
+			m.child_entered_tree.connect(_on_mark.bind(c.node))
 	return true
 
 
