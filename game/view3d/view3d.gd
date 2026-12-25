@@ -105,7 +105,7 @@ var _ease_ms: float = 0.0
 var _ease_gpu: float = 0.0
 var _ease_late: int = 0  # how many times in a row it was late
 var _ease_at: int = 0
-var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
+static var _sharp: int = 0  # how many hold the window sharp (hold_sharp)
 
 
 func _init(p_main: Main) -> void:
@@ -215,9 +215,7 @@ func _start() -> void:
 	lm.shader = load("res://view3d/lens.gdshader") as Shader
 	lens.material = lm
 	_lens_layer.add_child(lens)
-	var win: Window = get_window()
-	_was_scale = win.content_scale_mode
-	win.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS  # the 3D picture at the window's own size, the HUD as before
+	hold_sharp()  # the 3D picture at the window's own size, the HUD as before
 	get_viewport().canvas_cull_mask &= ~(Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS)
 	world.lighting.visible = false
 	_off = Vector2.INF
@@ -227,10 +225,27 @@ func _start() -> void:
 	_set_low()
 
 
+## The window drawn at its own size while anything holds it so (this view, TitleBack), in the project's 480x270 when none does. Counted, for one
+## may go after the next has come (a guest's JoinCover is freed once the game it covered is drawn).
+static func hold_sharp() -> void:
+	_sharp += 1
+	_show_sharp()
+
+
+static func let_sharp_go() -> void:
+	_sharp -= 1
+	_show_sharp()
+
+
+static func _show_sharp() -> void:
+	(Engine.get_main_loop() as SceneTree).root.content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS if _sharp > 0 else Window.CONTENT_SCALE_MODE_VIEWPORT
+
+
 func _stop() -> void:
 	if live != self:
 		return
 	live = null
+	let_sharp_go()
 	cards.leave()
 	walls.leave()
 	if decor != null:
@@ -262,7 +277,6 @@ func _stop() -> void:
 	if is_instance_valid(world):
 		world.lighting.visible = true
 	if is_inside_tree():
-		get_window().content_scale_mode = _was_scale
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))

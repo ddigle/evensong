@@ -23,7 +23,7 @@ win 420 "\$t='evensong-check-$lane'; Remove-Item '$dir\\done.txt' -ErrorAction S
 Register-ScheduledTask -TaskName \$t -Action \$a -Principal \$p -Force | Out-Null
 try { Start-ScheduledTask -TaskName \$t; for (\$i = 0; \$i -lt 390 -and -not (Test-Path '$dir\\done.txt'); \$i++) { Start-Sleep 1 } }
 finally { Unregister-ScheduledTask -TaskName \$t -Confirm:\$false }
-if (Test-Path '$dir\\done.txt') { 'finished' } else { 'NOT finished'; Get-Process evensong -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like '$dir\\*' } | Stop-Process -Force }"
+if (Test-Path '$dir\\done.txt') { 'finished' } else { 'NOT finished'; Get-Process evensong -ErrorAction SilentlyContinue | Where-Object { \$_.Path -like '$dir\\*' } | Stop-Process -Force; Get-CimInstance Win32_Process -Filter \"Name like 'Godot%'\" | Where-Object { \$_.CommandLine -like '*evensong-check/$lane/*' } | ForEach-Object { Stop-Process -Id \$_.ProcessId -Force } }"
 printf 'cd %s/out\nlcd %s\nget *\n' "$ftp" "$got" | timeout 120 sftp -q -b - "$desk" > /dev/null
 cat "$got"/slow.txt 2>/dev/null || true
 grep -hE "ERROR" "$got"/*.txt | sort | uniq -c | head -20 || true

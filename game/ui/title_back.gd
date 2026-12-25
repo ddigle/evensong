@@ -20,7 +20,6 @@ var _to_dim: float = 0.0
 var _time: float = 0.0
 var _glow: GradientTexture2D
 var _shade: GradientTexture2D
-var _was_scale: Window.ContentScaleMode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
 func _init() -> void:
@@ -38,12 +37,11 @@ func _init() -> void:
 
 
 func _enter_tree() -> void:
-	_was_scale = get_window().content_scale_mode
-	get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_CANVAS_ITEMS
+	View3D.hold_sharp()
 
 
 func _exit_tree() -> void:
-	get_window().content_scale_mode = _was_scale
+	View3D.let_sharp_go()
 
 
 func _ready() -> void:
