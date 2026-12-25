@@ -718,6 +718,13 @@ func _check_game() -> void:
 	check(not view._dies(dying) and not dying.visible, "until it is out")
 	dying.free()
 	await _check_walk(main, view)
+	for px: Vector2i in [Vector2i(960, 540), Vector2i(1920, 1080), Vector2i(2880, 1920), Vector2i(7680, 2160), Vector2i(960, 1308), Vector2i(64, 40)] as Array[Vector2i]:
+		var b: Array[Rect2i] = Lens3D.bands(px)
+		check(b[0].end.y >= mini(ceili(px.y * Lens3D.TOP) + Lens3D.SPARE, px.y) and b[1].position.y <= maxi(floori(px.y * Lens3D.BOTTOM) - Lens3D.SPARE, 0), "%s: the copies reach past the soft bands" % px)
+		check(b[1].end == px and b[1].position.y % Lens3D.WHOLE == 0, "and to the lower edge, on whole texels of the smaller ones")
+	var lens: Array[ColorRect] = view.lens.rects
+	check(lens[0].position == Vector2.ZERO and lens[0].size.y == lens[2].position.y and lens[2].size.y + lens[2].position.y == lens[1].position.y
+			and lens[1].get_rect().end == win.get_visible_rect().size and lens[2].position == lens[2].position.round(), "the lens covers the screen once, cut on whole units")
 	View3D.low = true
 	check(win.scaling_3d_scale < 1.0 and not view.env.ssao_enabled and not view.lens.visible, "the cheap picture is smaller and plainer")
 	View3D.low = false

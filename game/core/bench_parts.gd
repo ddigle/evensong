@@ -50,7 +50,8 @@ func run(main: Main) -> PackedStringArray:
 			parts["corner shade (ssao)"] = func(on: bool) -> void: v.env.ssao_enabled = on
 		parts["glow"] = func(on: bool) -> void: v.env.glow_enabled = on
 		parts["blur"] = func(on: bool) -> void: v.lens.visible = on
-		var lens: ShaderMaterial = v.lens.material as ShaderMaterial
+		var lens: ShaderMaterial = v.lens.soft
+		parts["~blur, all of it copied"] = func(on: bool) -> void: v.lens.copy_all(not on)
 		parts["~blur, only the copy"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 0", on)
 		parts["~blur, 5 not 9 reads"] = func(on: bool) -> void: _other(lens, "i < 9", "i < 5", on)
 		parts["~blur, no small copies"] = func(on: bool) -> void: _other(lens, "filter_linear_mipmap", "filter_linear", on)
