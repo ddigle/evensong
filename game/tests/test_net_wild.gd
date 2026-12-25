@@ -1089,6 +1089,9 @@ func _check_interpolation() -> void:
 	var nobody: Dictionary[int, Vector2] = {}
 	var away: CreatureSim = NetCombat.sample_creature(tr, 102.0, nobody)
 	check(away.held() and away.held_from == away.pos, "a holder not drawn here: no rope")
+	snap.e.state = CreatureSim.State.DEAD
+	NetCombat.sample_creature(tr, 102.0, nobody)
+	check_eq(NetCombat.sample_creature(tr, 100.0 + Config.CREATURE_CORPSE_TICKS, nobody).ashen(CreatureView.ASH_TICKS), 1.0, "its corpse turns to ash here too")
 	r.delay = 0
 	# A corpse draws dead, then goes.
 	herd.hit(hare, hare.hp, 0)

@@ -16,7 +16,7 @@ const DARK: Color = Color(0.3, 0.24, 0.27)  # a shrine's
 const SHRINES: Dictionary[int, int] = {WorldData.PLACEABLE_SHRINE: WorldData.PLACEABLE_SHRINE_BROKEN, WorldData.PLACEABLE_ASH_SHRINE: WorldData.PLACEABLE_ASH_SHRINE_BROKEN}
 ## What a player puts down and takes up again.
 const THINGS: Array[int] = [WorldData.PLACEABLE_TORCH, WorldData.PLACEABLE_ALCHEMY, WorldData.PLACEABLE_WORKBENCH, WorldData.PLACEABLE_ANVIL,
-	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_CIRCLE]
+	WorldData.PLACEABLE_CHEST, WorldData.PLACEABLE_LANTERN, WorldData.PLACEABLE_CIRCLE, WorldData.PLACEABLE_RELIC]
 const ORES: Array[Color] = [ROCK, Color(0.85, 0.42, 0.2), Color(0.62, 0.66, 0.74), Color(0.86, 0.88, 0.95)]  # by Walls.ORE_*
 
 enum Kind { NONE, HIT, BREAK, PUT }
@@ -72,12 +72,7 @@ static func edited(w: GameWorld, e: EditLog.WorldEdit, was: int) -> void:
 
 ## `n` bits of `stone` and (`dusty`) dust before the wall whose foot is at world px `at`.
 func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
-	var f: int = Engine.get_process_frames()
-	if f != _frame:
-		_frame = f
-		_now = 0
-	_now += 1
-	if _now > AT_ONCE:
+	if not _may():
 		return
 	if _bits == null:
 		_make()
@@ -91,12 +86,24 @@ func burst(at: Vector2, n: int, stone: Color, dusty: bool) -> void:
 		_once(DUST, 0.75, _dust, _puff, foot + Vector3(0.0, 0.15, 0.1))
 
 
+## Whether one more may begin in this frame.
+func _may() -> bool:
+	var f: int = Engine.get_process_frames()
+	if f != _frame:
+		_frame = f
+		_now = 0
+	_now += 1
+	return _now <= AT_ONCE
+
+
 ## A corpse at world px `at` falls to ash: flakes that the wind takes.
 func ash(at: Vector2) -> void:
+	if not _may():
+		return
 	if _bits == null:
 		_make()
 	_dim(_flake)
-	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0)).explosiveness = 0.35
+	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
 
 
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
@@ -104,12 +111,12 @@ static func _dim(q: QuadMesh) -> void:
 	(q.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)
 
 
-func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Vector3) -> GPUParticles3D:
+func _once(n: int, life: float, how: ParticleProcessMaterial, what: Mesh, at: Vector3, burst_of: float = 0.95) -> GPUParticles3D:
 	var p: GPUParticles3D = GPUParticles3D.new()
 	p.amount = n
 	p.lifetime = life
 	p.one_shot = true
-	p.explosiveness = 0.95
+	p.explosiveness = burst_of
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.process_material = how
