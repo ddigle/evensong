@@ -558,7 +558,8 @@ func _check_skills() -> void:
 			hold(p, weapon)
 		p.skills.resource = Skills.resource_cap(class_id)
 		_landed = null
-		press(p, slot, a.boss.aim_point())
+		# A point skill with the mouse on his head: farther over his feet than any of them reaches.
+		press(p, slot, a.boss.sim.pos - Vector2(0, a.boss.sim.own("hit_height_px") - 2.0) if Skills.POINT_SKILLS.has(id) else a.boss.aim_point())
 		check_eq(p.action_skill, id, "%s's %s starts" % [class_id, id])
 		ticks(p, Skills.impact_tick(id))
 		run_world(a, party, 90)

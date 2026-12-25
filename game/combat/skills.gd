@@ -67,6 +67,8 @@ const WHY_BUSY: String = "mid-action"
 const WHY_COOLDOWN: String = "cooling down"
 const WHY_RESOURCE: String = "not enough"
 const WHY_NO_ALLY: String = "no ally near the cursor"
+const WHY_ALLY_FAR: String = "that ally is out of range"
+const WHY_ALLY_DOWN: String = "that ally is down"
 const WHY_FULL_HP: String = "full hp"
 const WHY_NO_ARENA: String = "no arena"
 ## M9b: the held class weapon is broken while Gear.broken_unusable (Config.GEAR_BROKEN_UNUSABLE, off: a broken weapon works as its
@@ -275,9 +277,9 @@ static func busy(p: Player) -> bool:
 ## with no tile that stops a shot on it (Combat.line_clear: walls, wall faces, blocking placeables, the map's edge). So a burst,
 ## a strike or a cloud never lands behind a wall the caster cannot see past. Audit 1211: the line runs between the two body points
 ## (Combat.ground_clear, as the circle tests that use the point), so feet flush on a wall to the south reach as from a step off it.
-## Loop 12-24: a point in a wall is first taken for a figure standing under its face (Combat.under_face).
+## Loop 12-24: a point in or past a wall is first taken for the body of a figure standing under it (Combat.under_face), one on a boss for him.
 static func reach_point(data: WorldData, feet: Vector2, cursor: Vector2, range_px: float) -> Vector2:
-	var d: Vector2 = cursor - feet
+	var d: Vector2 = Combat.at_boss_feet(data, cursor) - feet
 	if d.length() > range_px:
 		d = d.normalized() * range_px
 	var target: Vector2 = (feet + d).round()
@@ -367,6 +369,14 @@ static func pick_ok(p: Player, caster: Player, cursor: Vector2, range_px: float,
 	if cursor_distance(p, cursor) > Config.SKILL_GRAB_RADIUS_PX + slack:
 		return false
 	return caster == null or p.sim_position.distance_to(caster.sim_position) <= range_px
+
+
+## Nobody was picked (pick_ally): why not the ally whose figure the cursor `cursor` is on, `none` when it is on nobody's.
+static func why_not_pointed(party: Array[Player], caster: Player, cursor: Vector2, none: String) -> String:
+	for p: Player in party:
+		if p != caster and p != null and is_instance_valid(p) and p.data == caster.data and cursor_distance(p, cursor) <= Config.SKILL_GRAB_RADIUS_PX:
+			return WHY_ALLY_FAR if p.vitals.alive() else WHY_ALLY_DOWN
+	return none
 
 
 ## M9 review (sessions, PROVISIONAL Config.SKILL_PICK_LAG_PX): the ally a heal or buff goes to on the host: `hint` (the ally the
@@ -460,8 +470,10 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 			r.target = pick_with_hint(party, p, cursor, num_f(HEAL, "range_px"), hint)
 			if r.target == null and Config.HEAL_SELF_WHEN_NONE:
 				r.target = p  # R82 (dungeon1-7): nobody near the cursor, the cleric heals itself
-			if r.target == null:
-				r.why = WHY_NO_ALLY
+				if p.vitals.hp >= Config.PLAYER_HP_MAX:
+					r.why = why_not_pointed(party, p, cursor, WHY_FULL_HP)
+			elif r.target == null:
+				r.why = why_not_pointed(party, p, cursor, WHY_NO_ALLY)
 			elif r.target.vitals.hp >= Config.PLAYER_HP_MAX:
 				r.why = WHY_FULL_HP
 		POTION_THROW:
@@ -474,7 +486,7 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 			if throw_picks_ally(s.id):
 				r.target = pick_with_hint(party, p, cursor, Config.THROW_RANGE_PX, hint)
 				if r.target == null:
-					r.why = WHY_NO_ALLY
+					r.why = why_not_pointed(party, p, cursor, WHY_NO_ALLY)
 					return r
 				if throw_wasted(s.id, r.target, party):
 					r.why = WHY_FULL_HP
