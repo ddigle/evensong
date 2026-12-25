@@ -28,7 +28,6 @@ A = ray.A; GAME = ROOT / "game/art/oak_village"; OUT = ROOT / "game/art/hd2d"; U
 CAM = np.array([0, math.cos(PITCH), math.sin(PITCH)])       # toward the camera (model space)
 UPC = np.array([0, -math.sin(PITCH), math.cos(PITCH)])
 LIFT = -.15             # ramp steps the texture is lighter than a face straight in the 2D light: the engine's light only darkens
-RISE = 1.3              # a px of the painted bank -> px of real height
 ATLAS_W = 2048; STEP = 4
 
 
@@ -146,15 +145,7 @@ def mesh(s, sway=0.):
 
 def heights():
     """the village's real ground: its banks and the pond's bed, px of height at every 4th px"""
-    fd = ground.fields(); PH, PW = fd["face"].shape
-    high = np.maximum(fd["high"], 1)[None, :].astype(float); t = np.clip(fd["face"] / high, 0, 1); T = np.where(fd["face"] > 0, 1 - np.clip((t - .08) / .8, 0, 1), np.where(fd["inside"], 1., 0.)) * fd["high"][None, :] * RISE
-    K = np.ones(31) / 31; smooth = T.copy()
-    for _ in range(2): smooth = np.apply_along_axis(lambda q: np.convolve(np.pad(q, 15, "edge"), K, "valid"), 0, smooth)
-    near = np.zeros_like(fd["slope"])
-    for q in range(-26, 27): near |= np.roll(fd["slope"], q, 0)
-    w = near.astype(float); k2 = np.ones(13) / 13
-    for ax in (0, 1): w = np.apply_along_axis(lambda q: np.convolve(np.pad(q, 6, "edge"), k2, "valid"), ax, w)
-    T = T * (1 - w) + smooth * w; T = T - np.clip(-fd["pond"] / 7, 0, 1) * 7.
+    fd = ground.fields(); PH, PW = fd["face"].shape; T = ground.lift(fd)
     ys, xs = np.minimum(np.arange(PH // STEP + 1) * STEP, PH - 1), np.minimum(np.arange(PW // STEP + 1) * STEP, PW - 1); return T[np.ix_(ys, xs)].astype(np.float32), (PW, PH)
 
 
@@ -162,9 +153,9 @@ def main():
     v, sails = layout.village(); L = json.loads((GAME / "layout.json").read_text()); HM, size = heights(); meshes = {}
     for k in L["solids"]:
         if k == "tower": continue  # the pictures need it apart for the sort; the chapel's mesh has it
-        spec = v.specs[k]; s = bake.build(spec)
+        spec = v.specs.get(k) or v.looks[k]; s = bake.build(spec)
         if spec["part"] and k != "chapel": s.o = [o for o in s.o if o["part"] == spec["part"]]
-        meshes[k] = mesh(s, .02 if k == "oak" or k.startswith("bush") else .03 if k.startswith("tree_") else 0.)
+        meshes[k] = mesh(s, .02 if k == "oak" or k.startswith("bush") else .03 if k.startswith("tree_") or k == "reeds" else 0.)
     im = AT.pack(); OUT.mkdir(exist_ok=True); Image.fromarray(im).save(OUT / "solids.png", optimize=True); W, H = AT.size; blob, info = bytearray(), {}
     for k, M in meshes.items():
         off = np.array([AT.at[q] for q in M.patch], float); uv = (np.array(M.uv, float) + off) / (W, H); n = len(M.pos)

@@ -169,7 +169,7 @@ def main():
 
     # ---- the floor and the plants
     shed = [(i * 16 + 8, j * 16 + 6, 34, bake.nature.TREES[(i * 7 + j * 13) % 10][0]) for i, j in trees] + [(OAK[0] * 16, OAK[1] * 16 + 4, 74, 0), (OAK[0] * 16, OAK[1] * 16 + 4, 60, 2)]
-    floor_im = ground.paint(fd, shed); clear = np.pad(things_px | np.any(list(by.values()), 0) | face, 0)
+    floor_im = ground.paint(fd, shed, doors=[(x * 16, y * 16) for x, y in v.places.values()], altar=mid); clear = np.pad(things_px | np.any(list(by.values()), 0) | face, 0)
     def free(x, y): x, y = int(x), int(y); return 8 < x < PW - 8 and 14 < y < PH - 2 and fd["dirt"][y, x] > 2 and fd["pond"][y, x] > 1 and not fd["face"][y, x] and not clear[max(0, y - 3):y + 4, max(0, x - 7):x + 8].any() and (x // 16, y // 16) not in soil
     pics = [{"name": n, "x": x, "y": y, "sway": plants.PLANTS[n][2]} for n, x, y in layout.plants(free)]
     old = {(c[0] - 15, c[1] - 15) for c in json.loads((ART / "village/layout.json").read_text())["water"]}; anchor = min((c for c in water if wet[c] > .99 and (c[0] - ALTAR[0], c[1] - ALTAR[1]) not in old), key=lambda c: abs(c[0] - 46) + abs(c[1] - 32))
@@ -178,6 +178,8 @@ def main():
     L = {"size": [W, H], "altar": list(ALTAR), "anchor": list(anchor), "slots": slots, "solid": sorted(map(list, solid)), "water": sorted(map(list, water)), "floor": sorted(map(list, floor)), "soil": sorted(map(list, soil)), "trees": sorted(map(list, trees)), "covered": covered,
          "groups": [{"id": g, "tier": t, "cells": sorted(map(list, groups[g]))} for g, t in GROUPS.items()], "fine": dict(sorted(fine.items())), "places": spots, "solids": info, "pieces": sorted(v.pieces, key=lambda e: e["y"] + e["sort"]), "pictures": sorted(pics, key=lambda e: e["y"]), "sails": sails,
          "altars": {str(t): {"base": f"altar_{t}", "flame": "flame", "flames": [flat(q) for q in things.LAMPS], "candles": [flat(q) for q in things.CANDLES.get(t, [])]} for t in range(3)}, "lamps": v.lamps, "glows": v.glows, "smoke": v.smoke, "villagers": folk}
+    for k, sp in v.looks.items(): L["solids"][k] = dict(w=1, h=1, ox=0, oy=0, nk=1, nb=1, sx=0, sy=0, phases=1, fps=0, top=0, sway=0.)      # no flat picture of them
+    L["pieces"] = sorted(v.seen, key=lambda e: e["y"]) + L["pieces"]
     if "--table" in sys.argv: bake.table(baked)
     print(f"pieces {len(v.pieces)} solid {len(solid)} fine {len(fine)} floor {len(floor)} water {len(water)} dock {sorted(dock)} trees {len(trees)} plants {len(pics)} shut-in cells {n_shut} anchor {anchor}\nplaces {spots}\nslots {slots}")
     for w in LOG: print("  !", w)

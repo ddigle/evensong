@@ -5,9 +5,9 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 from PIL import Image
-import houses, kit, nature, ray, things
+import houses, kit, looks, nature, ray, things
 
-MODELS = {**{k: (houses, f) for k, f in houses.ALL.items()}, **{k: (things, f) for k, f in things.ALL.items()}, **{k: (nature, f) for k, f in nature.ALL.items()}}
+MODELS = {**{k: (houses, f) for k, f in houses.ALL.items()}, **{k: (things, f) for k, f in things.ALL.items()}, **{k: (nature, f) for k, f in nature.ALL.items()}, **{k: (looks, f) for k, f in looks.ALL.items()}}
 CACHE = Path(tempfile.gettempdir()) / "oak_village_cache"; WORKERS = 10
 SRC = {m: Path(m.__file__).read_bytes() for m in (houses, things, nature, ray, kit)}
 MAX_SIDE = 8192

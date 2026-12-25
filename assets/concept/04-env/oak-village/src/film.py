@@ -16,6 +16,7 @@ SHADOW = (np.array([0x2a, 0x18, 0x20]), .36)
 class Village:
     def __init__(s, folder):
         s.dir = Path(folder); s.L = json.loads((s.dir / "layout.json").read_text()); s.pal = np.array(Image.open(s.dir / "palette.png")); rd = lambda d, k: np.array(Image.open(s.dir / d / f"{k}.png"))
+        s.L["pieces"] = [e for e in s.L["pieces"] if s.L["solids"][e["solid"]]["w"] > 1]; s.L["solids"] = {k: i for k, i in s.L["solids"].items() if i["w"] > 1}      # looks.py's have no flat picture
         s.solid = {k: rd("solids", k) for k in s.L["solids"]}; s.shade = {k: rd("shadows", k) for k in s.L["solids"]}; s.pic = {p["name"]: np.array(Image.open(s.dir / "pictures" / f"{p['name']}.png").convert("RGBA")) for p in s.L["pictures"]}
         s.w, s.h = s.L["size"][0] * 16, s.L["size"][1] * 16; m = np.array(Image.open(s.dir / "grass_macro.png").convert("RGB")); from ground import MAP_AT
         s.floor = np.tile(np.roll(m, (-MAP_AT[1] * 16 % 512, -MAP_AT[0] * 16 % 512), (0, 1)), (3, 3, 1))[:s.h, :s.w].copy(); g = np.array(Image.open(s.dir / "ground.png")); s.floor[g[..., 3] > 0] = g[g[..., 3] > 0][:, :3]

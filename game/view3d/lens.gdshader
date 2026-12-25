@@ -6,7 +6,7 @@ uniform float blur = 1.0;
 void fragment() {
 	vec2 uv = SCREEN_UV;
 	float y = uv.y - 0.52;
-	float k = (y < 0.0 ? smoothstep(0.17, 0.52, -y) : smoothstep(0.24, 0.52, y) * 0.62) * blur;
+	float k = (y < 0.0 ? smoothstep(0.23, 0.6, -y) : smoothstep(0.24, 0.52, y) * 0.62) * blur;
 	vec3 c = textureLod(screen, uv, 0.0).rgb;
 	if (k > 0.01) {
 		vec2 r = SCREEN_PIXEL_SIZE * (k * 0.0095 / SCREEN_PIXEL_SIZE.y);
