@@ -991,8 +991,17 @@ func _check_glints(main: Main, view: View3D) -> void:
 	check_eq(view.glints.lit(), Glints3D.MOST, "many hits: no more lamps than there are")
 	view.glints.follow(Glints3D.SEC)
 	check_eq(view.glints.lit(), 0, "and out again")
+	var n: int = view.debris.get_child_count()
+	view.debris.mend(feet, Debris3D.MEND_LEAST - 1)
+	check_eq(view.debris.get_child_count(), n, "the altar's slow mending: a number only")
+	view.debris.mend(feet, 30)
+	check_eq(view.debris.get_child_count(), n + 1, "a drink: motes")
+	check_eq(view.glints.lit(), 0, "its light comes with the next frame")
+	view.glints.follow(Glints3D.SEC)
+	check_eq(view.glints.lit(), 1, "and stays longer than a hit's")
+	view.glints.follow(1.0)
 	if Feel._live != null:
-		check(Feel._live.glow == Callable(view.glints, &"flash"), "the sparks tell the 3D view")
+		check(Feel._live.glow == Callable(view.glints, &"flash") and Feel._live.healed.is_valid(), "the sparks tell the 3D view")
 
 
 ## A boss's end is shown once, to those who saw it stand: not for one already dead when the map or its fight came.

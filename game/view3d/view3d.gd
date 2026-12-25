@@ -495,6 +495,7 @@ func _sort_layers() -> void:
 			_put(n as Feel, Flat3D.ABOVE)
 			(n as Feel).up_of = cards.up_of
 			(n as Feel).glow = glints.flash
+			(n as Feel).healed = debris.mend
 
 
 ## Among the signs, while what it is a part of stays where it is.

@@ -13,6 +13,7 @@ const WARM: Color = Color(1.0, 0.74, 0.4)  # a white spark's own picture is gold
 var _lamps: Array[OmniLight3D] = []
 var _left: PackedFloat32Array = []  # 1 .. 0
 var _most: PackedFloat32Array = []
+var _sec: PackedFloat32Array = []
 var _next: int = 0
 var _ground: Ground3D
 var _hour: Callable
@@ -30,9 +31,10 @@ func setup(ground: Ground3D, hour: Callable) -> void:
 		_lamps.append(l)
 		_left.append(0.0)
 		_most.append(0.0)
+		_sec.append(SEC)
 
 
-func flash(feet: Vector2, up: float, tint: Color, size: float) -> void:
+func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
 	var l: OmniLight3D = _lamps[_next]
 	var h: float = _hour.call()
 	l.position = _ground.at(feet, maxf(up, 6.0)) + Vector3(0.0, 0.0, 0.4)  # before the body, or its card would stay dark
@@ -40,6 +42,7 @@ func flash(feet: Vector2, up: float, tint: Color, size: float) -> void:
 	l.omni_range = REACH * lerpf(0.7, 1.0, clampf(size, 0.0, 1.0))
 	_most[_next] = lerpf(DAY, NIGHT, h) * size
 	_left[_next] = 1.0
+	_sec[_next] = sec
 	_next = (_next + 1) % MOST
 
 
@@ -47,7 +50,7 @@ func follow(delta: float) -> void:
 	for i: int in MOST:
 		if _left[i] > 0.0:
 			_lamps[i].light_energy = _most[i] * _left[i] * _left[i]
-			_left[i] = maxf(_left[i] - delta / SEC, 0.0)
+			_left[i] = maxf(_left[i] - delta / _sec[i], 0.0)
 			_lamps[i].visible = _left[i] > 0.0
 
 

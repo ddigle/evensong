@@ -130,6 +130,8 @@ static func player_hp(p: Player, before: int, poison: bool, downed: bool) -> voi
 	var me: bool = p == local_player()
 	if hp > before:
 		_live._number(p.sim_position, HEAD_UP, "+%d" % (hp - before), Tone.HEAL)
+		if _live.healed.is_valid():
+			_live.healed.call(p.sim_position, hp - before)
 		return
 	if hp == before and not downed:
 		return
@@ -231,6 +233,8 @@ var up_of: Callable = Callable()
 
 ## Told of each spark that starts, so that the 3D picture has its light: feet (world px), how far up (px), colour, size (Glints3D.flash).
 var glow: Callable = Callable()
+## Told of each player that gets HP back: feet (world px), how much (Debris3D.mend).
+var healed: Callable = Callable()
 
 
 func raised(feet: Vector2) -> Vector2:

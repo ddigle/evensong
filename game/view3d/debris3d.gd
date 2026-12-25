@@ -9,6 +9,8 @@ const BREAK_BITS: int = 16
 const DUST: int = 16
 const NEAR_TILES: float = 18.0
 const AT_ONCE: int = 6
+const MEND_LEAST: int = 5  # the altar's slow mending, a point at a time, shows its number only
+const MEND_BITS: int = 18
 const ROCK: Color = Color(0.5, 0.4, 0.3)
 const ROCK_2: Color = Color(0.42, 0.4, 0.42)  # the second dungeon's
 const BUILT: Color = Color(0.6, 0.55, 0.53)
@@ -30,6 +32,8 @@ static var _dust: ParticleProcessMaterial
 static var _puff: QuadMesh
 static var _ash: ParticleProcessMaterial
 static var _flake: QuadMesh
+static var _mend: ParticleProcessMaterial
+static var _mote: QuadMesh
 
 
 ## What the edit of a WALL value `was` into `now` shows (a door opened or closed: nothing).
@@ -112,6 +116,17 @@ func ash(at: Vector2) -> void:
 	_once(14, 1.3, _ash, _flake, ground.at(at) + Vector3(0.0, 0.2, 0.0), 0.35)
 
 
+## `amount` HP came back to the player at world px `at`: green and gold motes rise round the body, and light it.
+func mend(at: Vector2, amount: int) -> void:
+	if amount < MEND_LEAST or not _may():
+		return
+	if _bits == null:
+		_make()
+	_once(MEND_BITS, 0.9, _mend, _mote, ground.at(at) + Vector3(0.0, 0.6, 0.3), 0.75)
+	if View3D.live != null and View3D.live.glints != null:
+		View3D.live.glints.flash(at, 10.0, Color(0.85, 1.0, 0.5), 0.22, 0.7)
+
+
 ## Unshaded specks have no light of their own hour: darker at night, as the chimneys' smoke.
 static func _dim(q: QuadMesh) -> void:
 	(q.material as StandardMaterial3D).albedo_color = Color.WHITE.lerp(Color(0.34, 0.33, 0.44), View3D.live._hour if View3D.live != null else 0.0)
@@ -172,3 +187,14 @@ static func _make() -> void:
 	_ash.gravity = Vector3(0.5, 0.25, 0.0)
 	_flake = flakes.draw_pass_1 as QuadMesh
 	flakes.free()
+	var motes: GPUParticles3D = View3D._specks(MEND_BITS, 0.9, 1.5 * Ground3D.PX, Color(0.75, 1.0, 0.45, 1.0))
+	_mend = motes.process_material as ParticleProcessMaterial
+	_mend.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	_mend.emission_box_extents = Vector3(0.6, 0.55, 0.12)
+	_mend.direction = Vector3(0.0, 1.0, 0.0)
+	_mend.spread = 8.0
+	_mend.initial_velocity_min = 0.8
+	_mend.initial_velocity_max = 2.4
+	_mend.gravity = Vector3.ZERO
+	_mote = motes.draw_pass_1 as QuadMesh
+	motes.free()
