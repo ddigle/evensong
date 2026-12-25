@@ -735,6 +735,10 @@ func _check_to_title() -> void:
 	for op: NetProtocol.InputFrame in main.net.local_ops.slice(asked):
 		counts.append(op.count)
 	check_eq(counts, [5, 3, 1] as Array[int], "each half is of what will be left, the answer come or not")
+	main._on_request_made(Main.request(NetProtocol.Op.PICKUP))
+	main.net.local_ops.clear()
+	main.drop_selected(true)
+	check_eq(main.net.local_ops[0].count, 3, "after a pickup it goes by what the hand holds")
 	main.net.local_ops.clear()
 	main.player.inventory.add(&"stone_a", 10)
 	main.player.vitals.life = Vitals.Life.DOWN

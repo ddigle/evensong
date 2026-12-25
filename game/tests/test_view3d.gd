@@ -700,6 +700,22 @@ func _check_game() -> void:
 		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
 		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
 		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
+	# a bubble stays in the window wherever its speaker stands
+	var speaker: Node2D = Node2D.new()
+	var bubble: SpeechBubble = SpeechBubble.new()
+	bubble.position.y = -34.0
+	speaker.add_child(bubble)
+	view.world.entities.add_child(speaker)
+	bubble.lines = SpeechBubble.lines_of("안녕하세요. 오늘은 볕이 좋아서 흙냄새가 진하네요.")
+	var window: Rect2 = view.get_viewport().get_visible_rect()
+	for part: Vector2 in [Vector2(0.97, 0.5), Vector2(0.95, 0.93), Vector2(0.05, 0.93), Vector2(0.03, 0.75), Vector2(0.5, 0.12), Vector2(0.97, 0.1)] as Array[Vector2]:
+		speaker.position = view.ground_under(window.size * part)
+		var said: Rect2i = SpeechBubble.box(SpeechBubble.size_of(bubble.lines), Vector2i.ZERO, bubble._screen())
+		for corner: Vector2i in [said.position, said.end, Vector2i(said.end.x, said.position.y), Vector2i(said.position.x, said.end.y)] as Array[Vector2i]:
+			var p: Vector2 = bubble.shown_at() + Vector2(corner)
+			var on: Vector2 = view.cam.unproject_position(Vector3(p.x * Ground3D.PX, view.cards.floor_at, p.y / Ground3D.A * Ground3D.PX))
+			check(window.has_point(on), "a bubble of someone at %s of the window lies in it (%s of %s)" % [part, on, window.size])
+	speaker.free()
 	raise.free()  # its layer was set: leaving must not trip over it
 	fire.free()
 	var spot: Vector2 = view.ground_under(Vector2(100, 80))

@@ -2158,7 +2158,7 @@ const HERETIC_SPAWN_TRIES: int = 24
 const HERETIC_HOME_ARRIVE_PX: float = 1.5
 ## PROVISIONAL (not in the docs): one that loses its target this near its home stays there and has its home there: a step to the corner, the player
 ## out of sight, a step back, in sight again: it twitched on the spot for up to half a minute.
-const HERETIC_HOME_NEAR_PX: float = 24.0
+const HERETIC_HOME_NEAR_PX: float = 40.0
 const HERETIC_HOME_IDLE_PX: float = 2.0
 const HERETIC_HOME_STUCK_TICKS: int = 60
 const HERETIC_AXIS_DEAD_ZONE_PX: float = 0.5
