@@ -3452,6 +3452,7 @@ func _shop_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_down"):
 		hud.shop.move_selection(ShopPanel.COLUMNS)
 	elif _is_enter(event):
+		hud.hover_at(Hud.NOWHERE)  # the card is the offer's, and why not if it is refused
 		shop_buy(hud.shop.selected)
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
@@ -3669,6 +3670,7 @@ func _crafting_input(event: InputEvent) -> void:
 	elif event.is_action_pressed(&"move_down"):
 		hud.crafting.move_selection(1)
 	elif event.is_action_pressed(&"interact") or _is_enter(event):
+		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
 	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
 			or event.is_action_pressed(&"craft_hand"):

@@ -84,6 +84,7 @@ func open_for(at: Crafting.StationAt, inv: Inventory, p_class: String) -> void:
 	class_id = p_class
 	selected = 0
 	first = 0
+	_rests = Vector2.INF
 	visible = true
 	recipes.clear()  # the repair rows kept for the last opening
 	refresh()
@@ -138,9 +139,15 @@ func first_pick() -> int:
 	return 0
 
 
+## Where the mouse was when a key last moved the frame (INF: it has moved since). A click there, on another row than the framed one (whose
+## words the card shows), only frames that row.
+var _rests: Vector2 = Vector2.INF
+
+
 func move_selection(step: int) -> void:
 	if recipes.is_empty():
 		return
+	_rests = get_local_mouse_position()
 	selected = posmod(selected + step, recipes.size())
 	_keep_in_view()
 	queue_redraw()
@@ -258,14 +265,30 @@ func row_at(point: Vector2) -> int:
 	return -1
 
 
-## A click at viewport point `point`: selects the row there and asks to craft it. Returns the row or -1.
+## A click at viewport point `point`: selects the row there and asks to craft it (_rests: not yet). Returns the row or -1.
 func click_at(point: Vector2) -> int:
 	var i: int = row_at(point)
 	if i >= 0:
+		var sees: bool = i == selected or point != _rests
+		_rests = Vector2.INF
 		selected = i
 		queue_redraw()
-		craft_requested.emit(i)
+		if sees:
+			craft_requested.emit(i)
 	return i
+
+
+## A notch of the wheel at `point`: a list longer than its view goes on under the mouse, a short one moves the frame as the keys do.
+func wheel(step: int, point: Vector2) -> void:
+	var last: int = maxi(recipes.size() - fit(), 0)
+	if last == 0:
+		move_selection(step)
+		return
+	first = clampi(first + step, 0, last)
+	var under: int = row_at(point)
+	selected = under if under >= 0 else clampi(selected, first, first + fit() - 1)
+	_rests = point if under < 0 else Vector2.INF
+	queue_redraw()
 
 
 func _keep_in_view() -> void:
@@ -281,6 +304,7 @@ func _input(event: InputEvent) -> void:
 	if not visible:
 		return
 	if event is InputEventMouseMotion:
+		_rests = Vector2.INF
 		var hover: int = row_at(get_local_mouse_position())
 		if hover >= 0 and hover != selected:
 			selected = hover
@@ -291,7 +315,7 @@ func _input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 		elif mb.pressed and Rect2(panel_rect()).has_point(get_local_mouse_position()) \
 				and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			move_selection(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1)  # 2-3
+			wheel(-1 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1, get_local_mouse_position())  # 2-3
 			get_viewport().set_input_as_handled()
 
 

@@ -84,6 +84,7 @@ const WHY_BAD_RECIPE: String = "no such recipe"
 ## M7a: a repair recipe with no worn item of its kind.
 const WHY_NOTHING_TO_REPAIR: String = "nothing to repair"
 const WHY_BROKEN_PIECE: String = "broken: repair it first"
+const WHY_HAS_ELEMENT: String = "it has that element already"
 ## M7-fix: a repair while Gear.repair_on is off (Config.GEAR_REPAIR_AT_ANVIL; M7-rf: on by the human's decision, so only a
 ## test that turns the switch off reaches it).
 const WHY_NO_REPAIR: String = "repair is the engineer's work"
@@ -591,6 +592,8 @@ static func refusal(r: Recipe, class_id: String, inv: Inventory, progress: World
 		var why: String = _upgrade_refusal(r, progress, surface)
 		if not why.is_empty():
 			return why  # M12a: before the inputs: a host (M12c) or a maxed altar says why whatever is held
+	if r.enchants() and Gear.to_enchant(inv, r.inputs[0].items()) == null and Gear.to_enchant(inv, [r.output] as Array[StringName]) != null:
+		return WHY_HAS_ELEMENT  # the row stays after it was made
 	for i: Ingredient in r.inputs:
 		if have_input(inv, i) < i.count:
 			return WHY_MISSING

@@ -153,7 +153,7 @@ func _check_enchant() -> void:
 	check(o.ok() and o.item == &"sword_t1_fire", "fire on the sword (%s)" % o.why)
 	check(inv.stack_at(slot).id == &"sword_t1_fire" and inv.stack_at(slot).durability == 33, "in its own slot, as worn as it was")
 	check(inv.count_of(&"crystal_fire") == 1 and inv.count_of(SwordT1) == 0 and inv.has_seen(&"sword_t1_fire"), "for two crystals")
-	check_eq(Crafting.craft(fire, "cleric", inv).why, Crafting.WHY_MISSING, "fire on fire: nothing to change")
+	check_eq(Crafting.craft(fire, "cleric", inv).why, Crafting.WHY_HAS_ELEMENT, "fire on fire: nothing to change")
 	o = Crafting.craft(ice, "cleric", inv)
 	check(o.ok() and inv.stack_at(slot).id == &"sword_t1_ice" and inv.stack_at(slot).durability == 33, "ice takes the fire's place")
 	check_eq(Crafting.craft(fire, "cleric", inv).why, Crafting.WHY_MISSING, "one crystal is too few")
@@ -356,6 +356,9 @@ func _check_broken() -> void:
 	check(not Crafting.craft(r, "miner", inv).ok() and inv.count_of(&"crystal_fire") == 4, "the crystals stay")
 	inv.add(Element.variant(SwordT1, Element.ICE), 1)
 	check(Crafting.craft(r, "miner", inv).ok() and inv.stack_at(0).id == SwordT1 and inv.count_of(&"sword_t1_fire") == 1, "the whole one is taken instead")
+	var has: Inventory = bag({&"sword_t1_fire": 1, &"crystal_fire": 8})
+	check_eq(Crafting.refusal(r, "miner", has), Crafting.WHY_HAS_ELEMENT, "the row that stays after it: the sword has it already")
+	check(not NamesKo.refusal(Crafting.WHY_HAS_ELEMENT).is_empty(), "with words")
 	var fire: Dictionary[StringName, int] = {&"sword_t1_fire": 1, &"crystal_ice": 2}
 	# Another's fire sword, never a plain one: broken and mended he may put the fire back on.
 	var taken: Inventory = bag({&"sword_t1_fire": 1, &"crystal_fire": 4})
