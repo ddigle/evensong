@@ -994,9 +994,9 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
-## the altar or revives): nothing is said then.
+## the altar or revives; a purification that runs goes on): nothing is said then.
 func _f_elsewhere(p: Player, c: Vector2i) -> bool:
-	return p.carrying_altar or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
+	return p.carrying_altar or p.channel_tick > 0 or AltarMove.is_altar_cell(p.data, c) or Prayer.in_circle(p.data, p.sim_position) or _downed_beside(p)
 
 
 ## 2-3: the local player's blow met what only another class may hurt (RequestHint.shut_out): says whose it is, the same offline, on a host and
@@ -1341,10 +1341,12 @@ func _aimed_prompt(p: Player, c: Vector2i) -> PackedStringArray:
 			return PackedStringArray([click, NamesKo.PROMPT_PILLAR])
 	if _spread_runs():
 		var on: int = d.get_value(WorldData.Layer.PLACEABLE, c)
+		var held: ItemStack = p.inventory.selected_stack()
+		var strikes: bool = held != null and Combat.attack_for(held.id) != null
 		if on == WorldData.PLACEABLE_SHRINE:
-			return PackedStringArray([click, NamesKo.PROMPT_SHRINE])
+			return PackedStringArray([click, NamesKo.PROMPT_SHRINE if strikes else NamesKo.PROMPT_SHRINE_ARM])
 		if on == WorldData.PLACEABLE_ASH_SHRINE:
-			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+			return PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE if strikes else NamesKo.PROMPT_ASH_SHRINE_ARM])
 	if _crop_takes_f(p, c):
 		return PackedStringArray([click, NamesKo.PROMPT_HARVEST])
 	return PackedStringArray()
@@ -2402,8 +2404,8 @@ var _next_done: bool = false
 ## playtest2 dungeon1-2: the station kinds the local player has stood at (Main.next_step's `met`).
 var _next_met: Array[StringName] = []
 var _relic_told: Dictionary[StringName, bool] = {}
-var _west: bool = false
-var _west_altar: Rect2i = Rect2i()
+var _way2: Vector2i = Vector2i.ZERO  # _entrance2_way
+var _way2_altar: Rect2i = Rect2i()
 ## The hand recipes the local bag has unlocked (Recipe ids), from its first look on (_note_new_hand_recipes).
 var _hand_known: Dictionary[StringName, bool] = {}
 var _hand_inv: Inventory = null
@@ -2497,8 +2499,9 @@ func _update_next_step() -> void:
 				if not _next_met.has(kind):
 					_next_met.append(kind)  # past the steps that lead to them, he is not told to make what stands here
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
-			step = tier2_step(inv, progress, map, _entrance2_west(), _relic_lies(inv, progress, Config.SAINT_RELIC),
-				_relic_stored(inv, progress, Config.SAINT_RELIC))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
+				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
+				Village.present(player.data) and not Village.grows(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -2611,17 +2614,24 @@ static func tier2_stage(inv: Inventory, progress: WorldProgress, map: int, store
 	return Tier2.ENTER if map == Config.MAP_SURFACE else Tier2.NONE
 
 
-## The line for tier2_stage as next_step's [key, words] (empty: none). `west`: the side the second entrance lies on; `relic_lies`, `relic_stored` as next_step's.
-static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, west: bool = false, relic_lies: bool = false,
-		relic_stored: bool = false) -> PackedStringArray:
+## The line for tier2_stage as next_step's [key, words] (empty: none). `way`: where the second entrance lies (_entrance2_way); `relic_lies`, `relic_stored`, `miner`
+## as next_step's; `gone`: _not_standing; `crowded`: a village without open ground of its own (NamesKo.next_place).
+static func tier2_step(inv: Inventory, progress: WorldProgress, map: int, way: Vector2i = Vector2i.ZERO, relic_lies: bool = false,
+		relic_stored: bool = false, gone: Array[StringName] = [], miner: bool = false, crowded: bool = false) -> PackedStringArray:
 	if relic_lies:
 		return relic_step(inv)
 	match tier2_stage(inv, progress, map, relic_stored):
 		Tier2.ENTER:
-			return PackedStringArray(["", NamesKo.next_enter2(west)])
+			return PackedStringArray(["", NamesKo.next_enter2(way)])
 		Tier2.SAINT:
 			return PackedStringArray(["", NamesKo.NEXT_SAINT])
 		Tier2.RAISE:
+			if gone.has(Crafting.RELIC):  # taken up again, or never made in this world
+				if inv.count_of(Crafting.station_icon(Crafting.RELIC)) > 0:
+					return PackedStringArray(["", NamesKo.next_place(Crafting.station_icon(Crafting.RELIC), crowded)])
+				if gone.has(Crafting.ANVIL) and inv.count_of(Crafting.ANVIL) > 0:
+					return PackedStringArray(["", NamesKo.next_place(Crafting.ANVIL, crowded)])
+				return PackedStringArray(["", station_step(Crafting.ANVIL if gone.has(Crafting.ANVIL) else Crafting.station_icon(Crafting.RELIC), inv, miner)])
 			return PackedStringArray(["", NamesKo.NEXT_RAISE2 if inv.count_of(Config.SAINT_RELIC) > 0 else NamesKo.NEXT_RELIC_STORED])
 	return PackedStringArray()
 
@@ -2662,6 +2672,17 @@ static func relic_step(inv: Inventory) -> PackedStringArray:
 	return PackedStringArray(["", NamesKo.NEXT_RELIC_LIES if inv.free_slots() > 0 else NamesKo.NEXT_RELIC_LIES_FULL])
 
 
+## How many planks the workbench saws at once (Config.STATION_RECIPES).
+static var _log_makes: int = _planks_a_log()
+
+
+static func _planks_a_log() -> int:
+	for r: Crafting.Recipe in Crafting.recipes_for(Crafting.WORKBENCH):
+		if r.output == &"planks":
+			return maxi(r.out_count, 1)
+	return 1
+
+
 ## loop 12-23: what to do next for station item `what` (the anvil, the relic bench): its first input that is short (the ore first, or the ore
 ## its ingot is smelted from), else make it. A recipe whose inputs were never in the bag has no row at its bench (Crafting.shown_recipes), so
 ## the line is the one place that names them.
@@ -2681,6 +2702,11 @@ static func station_step(what: StringName, inv: Inventory, miner: bool) -> Strin
 				return NamesKo.next_input(NamesKo.NEXT_INPUT_SMELT, what, NamesKo.item(id), have, ing.count)
 			var from: String = NamesKo.ORE_ANYONE if id == &"ingot_copper" else (NamesKo.ORE_IRON_MINER if miner else NamesKo.ORE_IRON)
 			return NamesKo.next_input(NamesKo.NEXT_INPUT_ORE, what, NamesKo.ingredient(smelted), ore, short, from)
+		var log: Crafting.Ingredient = station_input(id, &"log", false)
+		if id == &"planks" and log != null:
+			var logs: int = ceili(float(ing.count - have) / _log_makes) * log.count
+			if count_any(inv, log) < logs:
+				return NamesKo.next_input(NamesKo.NEXT_INPUT, what, NamesKo.ingredient(log), count_any(inv, log), logs)
 		return NamesKo.next_input(NamesKo.NEXT_INPUT_PLANKS if id == &"planks" else NamesKo.NEXT_INPUT, what, NamesKo.ingredient(ing), have, ing.count)
 	return NamesKo.NEXT_MAKE_ANVIL if what == Crafting.ANVIL else NamesKo.NEXT_RELIC_BENCH
 
@@ -2708,8 +2734,20 @@ const STATIONS_LOOK_TICKS: int = 30
 var _gone: Array[StringName] = []
 ## Those that stand on the maps looked at.
 var _standing: Array[StringName] = []
+var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
 var _gone_held: int = 0
+
+
+## `gone` (_stations_gone), and the anvil and the relic bench where they are only in the bag.
+func _not_standing(gone: Array[StringName]) -> Array[StringName]:
+	var out: Array[StringName] = gone.duplicate()
+	if not _surface_known:
+		return out  # a guest in a dungeon: one may stand up there
+	for kind: StringName in [Crafting.ANVIL, Crafting.RELIC] as Array[StringName]:
+		if not out.has(kind) and not _standing.has(kind) and player.inventory.count_of(Crafting.station_icon(kind)) > 0:
+			out.append(kind)
+	return out
 
 
 func _stations_gone() -> Array[StringName]:
@@ -2730,6 +2768,9 @@ func _stations_gone() -> Array[StringName]:
 				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
 			now.append(kind)
 	_gone = now
+	_surface_known = above
+	if above:
+		hud.relic_bench = not now.has(Crafting.RELIC)  # in a session's dungeon: as it was up there
 	_standing = []
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
@@ -2774,18 +2815,18 @@ func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -
 	return false
 
 
-## The side of the altar the second entrance lies on (as _note_entrance2 says it), looked up again when the altar was moved.
-func _entrance2_west() -> bool:
+## The way from the altar to the second entrance (tiles, middle to middle; as _note_entrance2 says it), looked up again when the altar was moved.
+func _entrance2_way() -> Vector2i:
 	if world == null or world.data == null:
-		return false
+		return Vector2i.ZERO
 	var from: Rect2i = world.last_altar_rect
 	if not from.has_area():  # carried by someone when this machine got the surface: from its home, or the map's middle
 		from = Village.altar_home(world.data) if Village.present(world.data) else Rect2i(world.data.size / 2, Vector2i.ONE)
-	if _west_altar != from:
-		_west_altar = from
+	if _way2_altar != from:
+		_way2_altar = from
 		var way_in: Rect2i = SurfaceGen.entrance2_rect(world.data)
-		_west = way_in.has_area() and way_in.position.x < _west_altar.position.x
-	return _west
+		_way2 = way_in.get_center() - from.get_center() if way_in.has_area() else Vector2i.ZERO
+	return _way2
 
 
 ## playtest2 dungeon1-2: the input holding item `item` of the station recipe that makes `output` (Config.STATION_RECIPES); none: one of
@@ -3441,7 +3482,7 @@ func _on_bot_shop(buy_entry: int, sell_slot: int, sell_all: bool) -> void:
 
 func _shop_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"interact"):
+			or _interacts(event) and not _is_enter(event):
 		close_shop()
 	elif event.is_action_pressed(&"move_left"):
 		hud.shop.move_selection(-1)
@@ -3644,7 +3685,7 @@ func _note_entrance2(tier: int) -> void:
 	var way2: Rect2i = SurfaceGen.entrance2_rect(world.data)
 	if way2.has_area():
 		hud.note(NamesKo.ENTRANCE2_HOLDS, Config.NOTE_GOAL_MS)
-		hud.note(NamesKo.entrance2_open(way2.position.x < world.last_altar_rect.position.x), Config.NOTE_GOAL_MS)
+		hud.note(NamesKo.entrance2_open(_entrance2_way()), Config.NOTE_GOAL_MS)
 
 
 ## M6b: a CRAFT request (the map is set when it is put on a frame, SessionHost.attach_local_op).
@@ -3669,16 +3710,23 @@ func _crafting_input(event: InputEvent) -> void:
 		hud.crafting.move_selection(-1)
 	elif event.is_action_pressed(&"move_down"):
 		hud.crafting.move_selection(1)
-	elif event.is_action_pressed(&"interact") or _is_enter(event):
+	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
+			or event.is_action_pressed(&"craft_hand"):  # before Enter, which either may be bound to
+		close_crafting()
+	elif (event.is_action_pressed(&"interact") and not event is InputEventMouseButton) or _is_enter(event):  # a click counts where it lands
 		hud.hover_at(Hud.NOWHERE)  # the card is the row's, and why not if it is refused
 		craft_row(hud.crafting.selected)
-	elif event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"craft_hand"):
-		close_crafting()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
 	elif event.is_action_pressed(&"hotbar_next"):
 		select_hotbar(1)
+
+
+## Whether `event` is the interact key in an open window. Bound to the left button it is no key there: a click counts where it lands, on what the
+## window shows (a click beside the window made the selected recipe).
+static func _interacts(event: InputEvent) -> bool:
+	var click: InputEventMouseButton = event as InputEventMouseButton
+	return event.is_action_pressed(&"interact") and (click == null or click.button_index != MOUSE_BUTTON_LEFT)
 
 
 static func _is_enter(event: InputEvent) -> bool:
@@ -3873,8 +3921,7 @@ func _log_chest(what: String, m: Storage.Moved) -> void:
 
 
 func _chest_input(event: InputEvent) -> void:
-	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") \
-			or event.is_action_pressed(&"interact"):
+	if event.is_action_pressed(&"toggle_inventory") or event.is_action_pressed(&"ui_cancel") or _interacts(event):
 		close_chest()
 	elif event.is_action_pressed(&"hotbar_prev"):
 		select_hotbar(-1)
@@ -5039,6 +5086,7 @@ func _on_net_ended(reason: String, code: int) -> void:
 			var site: BossFight.Site = BossFight.dead_site_on(dungeon.data if dungeon != null else null)  # audit 2: before its mirror goes
 			if site != null:
 				kept[map] = site
+		get_window().title = str(ProjectSettings.get_setting("application/config/name"))  # no client any more
 		net.continue_offline()  # alone now: the keys drive the player as offline, its inventory is its own
 		_respawn_due = 0
 		if hud != null:

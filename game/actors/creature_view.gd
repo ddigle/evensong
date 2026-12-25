@@ -239,6 +239,11 @@ static func picture_offset(k: StringName) -> Vector2i:
 	return Vector2i(-s.x / 2, -s.y)
 
 
+## The bar's place (its outline's top row).
+func bar_y() -> int:
+	return -height_of(kind) - BAR_GAP - BAR_HEIGHT - 2
+
+
 ## How tall kind `k` stands: from its feet row to the first opaque row of the tallest of all its cells (the HP bar's place). perf [5]: kept
 ## per kind once measured (the sheets do not change while the game runs). `_set` says nothing any more: test_r85 still passes it.
 static func height_of(k: StringName, _set: bool = true) -> int:
@@ -398,7 +403,7 @@ func show_sim(c: CreatureSim, once: bool = false) -> void:
 			glow.region_rect = cell
 		glow.position = body.position
 		glow.modulate = Color(body.modulate, breath(c.clock))
-	var top: int = -height_of(kind) - BAR_GAP - BAR_HEIGHT - 2
+	var top: int = bar_y()
 	var ratio: float = float(c.hp) / c.hp_max()
 	bar.visible = c.alive() and c.hp < c.hp_max()
 	if ratio != hp_ratio or top != _bar_top:

@@ -58,12 +58,16 @@ func point(target: TargetMarker, d: WorldData) -> void:
 	brackets.visible = target.visible and Walls3D.topped(d, c)
 	if brackets.visible:
 		var on: Vector2 = Walls3D.foot_of(d, c).get_center()
-		brackets.position = Vector3(on.x * Ground3D.PX, ground.bed(on) + Walls3D.HEIGHT * Ground3D.PX + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
+		var top: float = Walls3D.top_of(d, ground, c)
+		brackets.position = Vector3(on.x * Ground3D.PX, top + LIFT.y / 2.0, on.y / Ground3D.A * Ground3D.PX)
 
 
 func leave() -> void:
 	if is_instance_valid(build):
 		build.stands = false
+
+
+var data: WorldData  # the map shown (View3D)
 
 
 ## `tier`: the altar's; `solid`: it stands as a solid in this world (an old front village's is a flat picture: AltarGhost's outline alone shows).
@@ -84,7 +88,8 @@ func follow(tier: int, solid: bool = true) -> void:
 			if not _walls.has(door):
 				_walls[door] = Walls3D.alone(door)
 			var at: Vector2 = Vector2(build.cell * Config.TILE)
-			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, ground.bed(at + Vector2(0.5, 1.4) * Config.TILE), 0), build.allowed)
+			var high: float = Walls3D.stands(ground, Walls3D.foot_to_be(data, build.cell)).y if data != null else ground.bed(at)
+			_show(_walls[door], "", ground.at(at) * Vector3(1, 0, 1) + Vector3(0, high, 0), build.allowed)
 
 
 func _show_prop(tex: Texture2D, origin: Vector2i) -> void:

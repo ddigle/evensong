@@ -46,22 +46,34 @@ static func light_at(zone: SafeZone, edge: Edge, band: int, px: Vector2i) -> flo
 	return 1.0 if t > bayer_threshold(px.x, px.y) else 0.0
 
 
-## White RGB, alpha = light amount (Godot adds light.rgb * light.a * energy).
+## White RGB, alpha = light amount (Godot adds light.rgb * light.a * energy). Row by row: what lies surely inside is filled at once and only
+## the edge asks light_at (texel by texel all of it took up to 130 ms, in the tick the altar is raised).
 static func zone_light_image(zone: SafeZone, edge: Edge, band: int) -> Image:
 	var size: int = texture_size(zone)
 	var origin: Vector2i = texture_origin(zone)
-	var data: PackedByteArray = PackedByteArray()
-	data.resize(size * size * 4)
-	var i: int = 0
+	var img: Image = Image.create_empty(size, size, false, Image.FORMAT_RGBA8)
+	img.fill(Color(1.0, 1.0, 1.0, 0.0))
+	var inner: float = zone.radius - (float(maxi(band, 0)) if edge == Edge.DITHER else 0.0)
+	var mid: float = zone.center.x - float(origin.x)
 	for y: int in size:
-		for x: int in size:
-			var a: int = 255 if light_at(zone, edge, band, origin + Vector2i(x, y)) > 0.5 else 0
-			data[i] = 255
-			data[i + 1] = 255
-			data[i + 2] = 255
-			data[i + 3] = a
-			i += 4
-	return Image.create_from_data(size, size, false, Image.FORMAT_RGBA8, data)
+		var dy: float = float(origin.y + y) + 0.5 - zone.center.y
+		var out: float = sqrt(maxf(zone.radius * zone.radius - dy * dy, 0.0)) + 2.0
+		var from: int = maxi(floori(mid - out), 0)
+		var to: int = mini(ceili(mid + out), size)
+		var whole: float = sqrt(maxf(inner * inner - dy * dy, 0.0)) - 2.0 if inner > 0.0 else 0.0
+		var a: int = to
+		var b: int = to
+		if whole > 1.0:
+			a = ceili(mid - whole)
+			b = floori(mid + whole)
+			img.fill_rect(Rect2i(a, y, b - a, 1), Color.WHITE)
+		for x: int in range(from, a):
+			if light_at(zone, edge, band, origin + Vector2i(x, y)) > 0.5:
+				img.set_pixel(x, y, Color.WHITE)
+		for x: int in range(b, to):
+			if light_at(zone, edge, band, origin + Vector2i(x, y)) > 0.5:
+				img.set_pixel(x, y, Color.WHITE)
+	return img
 
 
 static func luma8(c: Color) -> float:

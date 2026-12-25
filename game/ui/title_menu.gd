@@ -284,6 +284,7 @@ func _build_characters() -> Control:
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 캐릭터", show_screen.bind(Screen.NEW_CHARACTER)))
 	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MAIN)))
+	_beside(row)
 	return box.get_parent().get_parent() as Control
 
 
@@ -298,6 +299,7 @@ func _build_worlds() -> Control:
 	box.add_child(row)
 	row.add_child(MenuTheme.button("새 월드", show_screen.bind(Screen.NEW_WORLD)))
 	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MODE)))
+	_beside(row)
 	return box.get_parent().get_parent() as Control
 
 
@@ -326,7 +328,7 @@ func _build_room() -> Control:
 	var go: Button = MenuTheme.button("방 열기", start_room)
 	go.name = &"Go"
 	row.add_child(go)
-	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.WORLDS)))
+	row.add_child(MenuTheme.button("뒤로", _room_back))
 	return box.get_parent().get_parent() as Control
 
 
@@ -354,6 +356,7 @@ func _build_join() -> Control:
 	row.add_child(_join_go)
 	row.add_child(MenuTheme.button("다른 캐릭터", _other_character))
 	row.add_child(MenuTheme.button("뒤로", show_screen.bind(Screen.MODE)))
+	_beside(row)
 	return box.get_parent().get_parent() as Control
 
 
@@ -384,6 +387,24 @@ func _quiet_label(box: VBoxContainer, color: Color) -> Label:
 func _say(l: Label, text: String) -> void:
 	l.text = MenuTheme.wrap(text, TEXT_WIDTH)
 	l.visible = not text.is_empty()
+
+
+## The arrows and a controller's cross go from button to button of `row`: left alone, Godot takes what lies nearest, which beside a list that
+## scrolls was a row of the list, and 새 캐릭터 was never reached.
+static func _beside(row: Container) -> void:
+	for i: int in range(1, row.get_child_count()):
+		var one: Control = row.get_child(i - 1)
+		var two: Control = row.get_child(i)
+		one.focus_neighbor_right = one.get_path_to(two)
+		two.focus_neighbor_left = two.get_path_to(one)
+
+
+## Down from the last `last` controls of `list` goes to `to`.
+static func _leads_to(list: Array[Node], last: int, to: Control) -> void:
+	for n: Node in list.slice(-last):
+		var c: Control = n as Control
+		if c != null:
+			c.focus_neighbor_bottom = c.get_path_to(to)
 
 
 func _list_scroll(list: VBoxContainer) -> ScrollContainer:
@@ -643,6 +664,8 @@ func _fill_characters() -> void:
 		_char_list.add_child(MenuTheme.label("저장된 캐릭터가 없습니다", UiText.DIM))
 	for row: Array in rows:
 		_char_list.add_child(_save_row(row, pick_character.bind(str(row[0])), _delete_character.bind(str(row[0]))))
+	if not rows.is_empty():
+		_leads_to(_char_list.get_child(-1).get_children(), 2, _first_below(_char_list_error))
 
 
 ## 2-4
@@ -670,6 +693,8 @@ func _fill_join() -> void:
 		b.clip_text = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_join_recent.add_child(b)
+	var rest: int = _join_recent.get_child_count() % _join_recent.columns
+	_leads_to(_join_recent.get_children(), rest if rest > 0 else _join_recent.columns, _join_go)
 	_join_recent.visible = not settings.addresses.is_empty()
 	_join_recent_label.visible = _join_recent.visible
 	_say(_join_error, "")
@@ -696,6 +721,13 @@ func _fill_worlds() -> void:
 		_world_list.add_child(MenuTheme.label("저장된 월드가 없습니다", UiText.DIM))
 	for row: Array in rows:
 		_world_list.add_child(_save_row(row, pick_world.bind(str(row[0])), _delete_world.bind(str(row[0]))))
+	if not rows.is_empty():
+		_leads_to(_world_list.get_child(-1).get_children(), 2, _first_below(_world_list_error))
+
+
+## The first button of the row under the error line `l`.
+static func _first_below(l: Label) -> Control:
+	return l.get_parent().get_child(l.get_index() + 1).get_child(0) as Control
 
 
 func _save_row(row: Array, on_pick: Callable, on_delete: Callable) -> HBoxContainer:
@@ -819,6 +851,17 @@ func _mode_back() -> void:
 	show_screen(Screen.NEW_CHARACTER)
 	_char_name.text = picked_character
 	_char_name.caret_column = _char_name.text.length()
+
+
+## 뒤로 (or Esc) from 방 열기: likewise a world named just now, which has no file until the room opens, goes back to 새 월드 with its name and seed.
+func _room_back() -> void:
+	if room_world.is_empty() or SaveStore.exists(store.world_path(room_world)):
+		show_screen(Screen.WORLDS)
+		return
+	show_screen(Screen.NEW_WORLD)
+	_world_name.text = room_world
+	_world_name.caret_column = _world_name.text.length()
+	_world_seed.text = str(room_seed)
 
 
 func _other_character() -> void:
@@ -973,5 +1016,7 @@ func _step_back() -> void:
 			_mode_back()
 		Screen.WORLDS, Screen.JOIN:
 			show_screen(Screen.MODE)
-		Screen.NEW_WORLD, Screen.ROOM:
+		Screen.NEW_WORLD:
 			show_screen(Screen.WORLDS)
+		Screen.ROOM:
+			_room_back()

@@ -22,6 +22,11 @@ var frozen: Dictionary[Vector2i, float] = {}
 const ICE_TOP: float = -0.09
 const ICE_PAST: float = DustView.BANK_PX
 const ICE_RAMP: float = 9.0
+## The planks over the water that are walked on (the pond's jetty, Solids3D): their boxes in world px, how high they lie, and how far before them the
+## way goes up to them.
+var decks: Array[Rect2] = []
+const DECK_TOP: float = 0.15
+const DECK_RAMP: float = 5.0
 
 
 ## The heights of the village whose corner lies on world px `at` (without this call the ground is flat).
@@ -36,8 +41,17 @@ func set_heights(hm: PackedFloat32Array, w: int, h: int, step: float, village: V
 		top = maxf(top, v * PX)
 
 
-## Height (units) at world px `p`: of the ground, or of the ice over it.
+## Height (units) at world px `p`: of the ground, or of the ice or the planks over it.
 func height(p: Vector2) -> float:
+	for r: Rect2 in decks:
+		var off: float = p.distance_to(p.clamp(r.position, r.end))
+		if off < DECK_RAMP:
+			var low: float = _over_water(p)
+			return maxf(low, lerpf(DECK_TOP, low, smoothstep(0.0, DECK_RAMP, off)))
+	return _over_water(p)
+
+
+func _over_water(p: Vector2) -> float:
 	var low: float = bed(p)
 	if frozen.is_empty() or low >= ICE_TOP:
 		return low

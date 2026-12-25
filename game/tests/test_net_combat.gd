@@ -144,6 +144,23 @@ class CaptureSession:
 class OpenTransport:
 	extends NetTransport
 
+	var from: Dictionary[int, String] = {}
+
+	func address_of(peer_id: int) -> String:
+		return from.get(peer_id, "")
+
+	var probed: Array[int] = []
+
+	func probe(peer_id: int, on: bool) -> void:
+		probed.erase(peer_id)
+		if on:
+			probed.append(peer_id)
+
+	var alive: Array[int] = []
+
+	func answers(peer_id: int) -> bool:
+		return alive.has(peer_id)
+
 	func can_send_to(_peer_id: int) -> bool:
 		return true
 
@@ -223,6 +240,7 @@ func run() -> Array[String]:
 	await _check_respawn_waits_for_stream()
 	_check_m12c_boss_on()  # M12c (M12a: none in a session)
 	_check_looks()  # 2-4a
+	_check_ghost()
 	return failures
 
 
@@ -245,6 +263,48 @@ func _check_m12c_boss_on() -> void:
 
 ## 2-4a: a joiner's look (the style message before its hello): its host player wears it and every player info the host sends carries it; none
 ## or a bad one is the drawn colours, never a refusal; one from a player already in changes nothing; one whose peer left is forgotten.
+## Loop 12-26: a guest whose game died is let in again as soon as its old connection proves dead; one that is alive stays, and the newcomer is
+## refused. Nobody else waits for anybody.
+func _check_ghost() -> void:
+	var r: Rig = _rig()
+	r.host.roster.allow_duplicates = false
+	var net: OpenTransport = r.s.transport as OpenTransport
+	var hello: PackedByteArray = NetProtocol.encode_hello(NetProtocol.class_index("archer"))
+	r.host.on_sign(50, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(50, hello)
+	check(member_of_peer(r, 50) != null, "setup: mina is in, and stands still")
+	r.host.on_sign(52, NetProtocol.encode_sign("yuri"))
+	r.host.on_hello(52, hello)
+	net.from[54] = "10.0.0.9"
+	r.host.on_sign(54, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(54, hello)
+	check(r.host.refused_ms.has(52) and r.host.refused_ms.has(54) and r.host.held.is_empty() and net.probed.is_empty(),
+		"another name, or hers from elsewhere: refused as ever")
+	# Her game started twice: the first is alive.
+	var now: int = Time.get_ticks_msec()
+	r.host.on_sign(51, NetProtocol.encode_sign("mina"))
+	r.host.on_hello(51, hello)
+	check(r.host.held.has(51) and net.probed == [50] and not r.host.refused_ms.has(51), "hers from the same place: it waits, the old connection is asked")
+	r.host._admit_held(now)
+	check(r.host.held.has(51) and member_of_peer(r, 50) != null, "it waits on")
+	net.alive.append(50)
+	r.host._admit_held(now)
+	check(r.host.held.is_empty() and r.host.refused_ms.has(51) and member_of_peer(r, 50) != null and net.probed.is_empty(),
+		"the old one answers: it stays, the new one is refused, and the connection is timed as ever again")
+	# Two wait and one of them gives up: the other waits on.
+	for peer: int in [55, 53]:
+		r.host.on_sign(peer, NetProtocol.encode_sign("mina"))
+		r.host.on_hello(peer, hello)
+	r.host.on_peer_disconnected(55)
+	check(r.host.held.keys() == [53] and net.probed == [50], "one of two that wait is gone: still asked")
+	# Her game died: no answer.
+	net.alive.clear()
+	r.host._admit_held(Time.get_ticks_msec() + int(Config.NET_GHOST_SEC * 1000.0) + 1000)
+	check(member_of_peer(r, 53) != null and member_of_peer(r, 50) == null and r.host.roster.count() == 2 and r.host.held.is_empty()
+		and r.s.names[r.host.roster.slot_of(53)] == "mina", "the old one is dead: she is in, by her name")
+	_free_rig(r)
+
+
 func _check_looks() -> void:
 	var r: Rig = _rig()
 	var look: int = NetProtocol.look_code(2, 3)

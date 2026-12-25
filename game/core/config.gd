@@ -2088,6 +2088,11 @@ const NET_CONNECT_TIMEOUT_SEC: float = 10.0
 ## that is still connected after REFUSE_GRACE (the refused client normally leaves by itself).
 const NET_HELLO_TIMEOUT_SEC: float = 5.0
 const NET_REFUSE_GRACE_SEC: float = 2.0
+## PROVISIONAL (loop 12-26): how long a joiner whose name, class and address are a member's waits for that one's connection to answer
+## (SessionHost._wait_for_ghost; under NET_CONNECT_TIMEOUT_SEC with the world still to come; a game that stands still for a moment as it loads a
+## map is no dead one), and how often (ms) it is asked.
+const NET_GHOST_SEC: float = 4.0
+const NET_GHOST_ASK_MS: int = 250
 ## IMPL: class of the local player when --class is not given.
 const DEFAULT_CLASS: String = "paladin"
 ## IMPL: seconds per frame. Walk = the stage-3 walk GIFs (120 ms); idle (4 breathing frames) slower.

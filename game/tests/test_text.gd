@@ -439,7 +439,8 @@ func _check_fits() -> void:
 	for said: String in [NamesKo.F_FACE_ENTRANCE, NamesKo.F_FACE_STAIRS, NamesKo.F_VILLAGE, NamesKo.F_ASH.format(NamesKo.facts()),
 			NamesKo.F_CROP, NamesKo.ALTAR_LIFTED]:
 		widest = _wider(widest, said)
-	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		var line: int = UiText.width(Hud.key_tag(GameSettings.action_label(&"use_item"))) + Config.PROMPT_KEY_GAP + UiText.width(words)
 		check(line <= VIEW.x - 2 * InfoCard.MARGIN, "the prompt '%s' fits its line: %d px" % [words, line])
 	for why: String in NamesKo.REFUSALS:
@@ -466,7 +467,7 @@ func _check_milestone_fits() -> void:
 	var prayer: PackedStringArray = [NamesKo.prayer_opens(false), NamesKo.prayer_opens(true), NamesKo.prayer_done(r, true),
 		NamesKo.prayer_done(r, false), NamesKo.PRAYER_DONE_NO_FAITH.format({"lit": 9, "n": 9}), NamesKo.PRAYER_STOPPED, NamesKo.PRAYER_NOBODY,
 		NamesKo.PRAYER_NOBODY_OTHERS, NamesKo.PRAYER_NOBODY_ENDED]
-	var lines: PackedStringArray = [NamesKo.entrance2_open(true), NamesKo.entrance2_open(false), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
+	var lines: PackedStringArray = [NamesKo.entrance2_open(Vector2i(-9, 9)), NamesKo.entrance2_open(Vector2i(9, -9)), NamesKo.ENTRANCE2_HOLDS, NamesKo.BOSS_FELL,
 		NamesKo.SAINT_FELL, NamesKo.boss_reset(false), NamesKo.boss_reset(true), NamesKo.PILLAR_DEBRIS, NamesKo.saint_warded_note(),
 		NamesKo.SAINT_WARDED_HOW, NamesKo.RELIC_USE]
 	lines.append_array(NamesKo.RELIC_GOT.values())
@@ -495,7 +496,8 @@ func _check_prompt_row() -> void:
 	var click: String = GameSettings.action_label(&"use_item")
 	var rows: Array[PackedStringArray] = [[f + " 길게", NamesKo.DOWN_WAKE], [f + " 길게", NamesKo.DOWN_GIVE_UP],
 		[f, "봉인됨 — 제단 %d단계" % Config.ENTRANCE2_TIER], [f, "타락한 던전으로"]]
-	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
+	for words: String in [NamesKo.PROMPT_PILLAR, NamesKo.PROMPT_SHRINE, NamesKo.PROMPT_ASH_SHRINE, NamesKo.PROMPT_SHRINE_ARM,
+			NamesKo.PROMPT_ASH_SHRINE_ARM, NamesKo.PROMPT_HARVEST, NamesKo.PROMPT_DRY]:
 		rows.append(PackedStringArray([click, words]))
 	for kind: StringName in Crafting.STATION_OF.values():  # playtest2 base-6: the station Tab opens, named
 		rows.append(PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(kind)]))
@@ -582,8 +584,11 @@ func _check_hud() -> void:
 		hud._note_texts])
 	hud._note_texts.clear()
 	hud._note_until.clear()
+	var stood: bool = hud.relic_bench
+	hud.relic_bench = true
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
-	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone (the bench stands by then)")
+	check_eq(hud._note_texts, PackedStringArray([NamesKo.RELIC_GOT[Config.SAINT_RELIC]]), "the saint's: the goal alone where the bench stands")
+	hud.relic_bench = stood
 	# An altar past that tier already: a spare relic asks for nothing.
 	hud._note_texts.clear()
 	hud._note_until.clear()
@@ -592,7 +597,7 @@ func _check_hud() -> void:
 	hud._watch_relics({}, {Config.BOSS_RELIC: 1})
 	check(hud._note_texts.is_empty(), "the altar is at tier 1: the leader's relic is not told to raise it (%s)" % [hud._note_texts])
 	hud._watch_relics({}, {Config.SAINT_RELIC: 1})
-	check_eq(hud._note_texts.size(), 1, "the saint's is")
+	check(hud._note_texts.has(NamesKo.RELIC_GOT[Config.SAINT_RELIC]), "the saint's is")
 	hud.altar_tier = 0
 	hud._note_texts.clear()
 	hud._note_until.clear()
@@ -796,6 +801,14 @@ func _check_notes(hud: Hud) -> void:
 	fresh.add(Config.SAINT_RELIC, 1)
 	hud._text_key()
 	check_eq(hud._note_texts[0], NamesKo.RELIC_GOT[Config.SAINT_RELIC], "then the saint's relic got is")
+	hud._note_texts.clear()
+	hud._note_until.clear()
+	hud._relic_told.clear()
+	hud.relic_bench = true
+	fresh.add(Config.BOSS_RELIC, 1)
+	hud._text_key()
+	check(hud._note_texts.size() == 1 and hud._note_texts[0] == NamesKo.RELIC_GOT[Config.BOSS_RELIC], "with a relic bench there: not how to make one")
+	hud.relic_bench = false
 	hud.bind(held)
 	hud._note_texts.clear()
 	hud._note_until.clear()
@@ -833,6 +846,24 @@ func _check_main() -> void:
 	check(main.hud.refused_now() == hand_empty and not main.crafting_open(), "C before any recipe is known: %s" % main.hud.refused_now())
 	main.unequip_armor()
 	check_eq(main.hud.refused_now(), NamesKo.refusal(Gear.WHY_NO_ARMOR), "no armour to take off")
+	# A relic bench seen up there is still there for whoever takes the leader's relic below (a session knows only the map he is on).
+	main._gone_at = -999999
+	main._stations_gone()
+	check(not main.hud.relic_bench, "no relic bench stands")
+	p.inventory.add(&"relic_bench", 1)
+	main._stations_gone()
+	check(main.hud.relic_bench, "one in the bag")
+	var up_there: WorldData = p.data
+	var role: int = main.net.role
+	p.data = WorldData.new()
+	p.data.map_id = Config.MAP_DUNGEON
+	main.net.role = NetSession.Role.HOST
+	main._gone_at = -999999
+	main._stations_gone()
+	check(main.hud.relic_bench, "still known in the dungeon")
+	main.net.role = role as NetSession.Role
+	p.data = up_there
+	p.inventory.remove(p.inventory.slots.find_custom(func(st: ItemStack) -> bool: return st != null and st.id == &"relic_bench"), 1)
 	# Playtest 12-11 (together-8): with the bag open a click on it is the bag's: a right click takes nothing down, a left click between two
 	# slots swings nothing; off the bag the right click still does.
 	main.hud.set_open(true)
@@ -1024,11 +1055,16 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 		p.purify_on = false  # the prompt, not the paladin's channel on the ash around it
 		var click: String = GameSettings.action_label(&"use_item")
 		var want: PackedStringArray = PackedStringArray([click, NamesKo.PROMPT_ASH_SHRINE])
+		var in_hand: ItemStack = p.inventory.slots[p.inventory.selected]
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(&"potion_healing", 1, ItemDB.Grade.COMMON)
+		check_eq(main.prompt_for(p)[1], NamesKo.PROMPT_ASH_SHRINE_ARM, "with a potion in hand, which the click would drink: with a weapon")
+		p.inventory.slots[p.inventory.selected] = ItemStack.new(&"sword", 1, ItemDB.Grade.NONE)
 		check_eq(main.prompt_for(p), want, "aimed at a small shrine: what a click does")
 		var own: CorruptionSpread = main.spread
 		main.spread = null
 		main.net.role = NetSession.Role.CLIENT
 		check_eq(main.prompt_for(p), want, "and on a session's client (its host's spread)")
+		p.inventory.slots[p.inventory.selected] = in_hand
 		main.net.role = NetSession.Role.OFFLINE
 		main.spread = own
 		p.purify_on = true
@@ -1214,8 +1250,9 @@ func _check_request_hints() -> void:
 	check_eq(_hint(p, around, NetProtocol.Op.DROP, 9, here)[0], WorldItems.WHY_WORN, "worn gear stays in the bag")
 	p.inventory.slots[9] = null
 	p.prayer_role = Prayer.Role.PRAYING
-	check_eq([_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], _hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0]],
-		[Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: neither")
+	check_eq([_hint(p, around, NetProtocol.Op.DROP, 0, here)[0], _hint(p, around, NetProtocol.Op.DEMOLISH, 0, here)[0],
+		_hint(p, around, NetProtocol.Op.ARMOR, NetProtocol.ARMOR_OFF, here)[0]],
+		[Skills.WHY_PRAYING, Skills.WHY_PRAYING, Skills.WHY_PRAYING], "praying: none of them, nor the armour off")
 	p.prayer_role = Prayer.Role.NONE
 	var recipes: Array[Crafting.Recipe] = Crafting.recipes()
 	for i: int in recipes.size():

@@ -40,8 +40,12 @@ const GLIDE: float = 36.0
 const GLIDE_MAX_PX: float = 24.0
 ## Children by these names are written over the picture, as names and speech are.
 const WORDS: Array[StringName] = [&"HpBar", &"KindSign", &"FriendBar", &"PrayerMark"]
+## How far over the feet they are (px; a heretic's and a beast's from its own bar): PROVISIONAL, over a figure's head (HeadName.BARE_BOTTOM, a friend's bar).
+const HEAD: float = 30.0
 ## Entities by these names are pictures over the ground, not things that stand on it (a skill's burst, a splash) or bars: over the picture whole.
-const OVERLAYS: Array[String] = ["Burst_", "Splash_", "Flare_", "DownBar_", "ShrineBar", "AshShrineBar_"]
+## Each with how far over the feet it is (px).
+const OVERLAYS: Dictionary[String, float] = {"Burst_": 0.0, "Splash_": 0.0, "Flare_": 0.0, "DownBar_": -CombatView.DOWN_BAR_Y,
+	"ShrineBar": -CombatView.SHRINE_BAR_Y, "AshShrineBar_": -CombatView.ASH_BAR_Y}
 
 
 class Card:
@@ -53,6 +57,9 @@ class Card:
 	var big: bool = false
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
+	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
+	var rests: bool = false  # on the ground itself, under what is walked on over it
+	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
 	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
@@ -60,6 +67,7 @@ class Card:
 	## bar): hung on `loft`, in the flat game's canvas, where only Flat3D's upper picture looks.
 	var loft: RID = RID()
 	var lofted: Array = []
+	var high: float = 0.0  # how far over the feet those are (px)
 	## What stands there is a solid (Cards3D.bodies): its mesh, the sprite it stands for. The card has only the rest: flames, marks.
 	var body: MeshInstance3D
 	var of: Sprite2D
@@ -83,11 +91,15 @@ var hero: Node2D
 var hero_at: Vector2 = Vector2.ZERO
 ## The height of the plane the upper picture lies in (units).
 var floor_at: float = 0.0
+## Where the camera stands (units; zero: not known yet).
+var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
 var near: Rect2 = NEAR
 var _of: Dictionary[Node2D, Card] = {}
 var _plain: Array[Card] = []
 var _alive: Array[Card] = []
+var _last: Dictionary[bool, Card] = {}  # _last_flame, by the size of cell, of frame
+var _last_on: int = -1
 var _over: Array[Card] = []   # OVERLAYS
 var _loose: Array[Card] = []  # lights that lie there by themselves
 var _fresh: Array[Node2D] = []
@@ -204,7 +216,7 @@ func _far(c: Card, back: bool) -> void:
 	c.frame = RID()
 	for v: Variant in c.glows:  # `back` or not: nothing else gives the material back
 		if is_instance_valid(v):
-			var g: Sprite2D = v
+			var g: CanvasItem = v
 			RenderingServer.canvas_item_set_material(g.get_canvas_item(), g.material.get_rid() if g.material != null else RID())
 	c.glows.clear()
 	if c.loft.is_valid():
@@ -236,13 +248,17 @@ func _dress(n: Node2D) -> void:
 	for k: String in OVERLAYS:
 		if n.name.begins_with(k):
 			c.loft = _new_loft()
+			c.high = OVERLAYS[k]
 			RenderingServer.canvas_item_set_parent(n.get_canvas_item(), c.loft)
 			_of[n] = c
 			_over.append(c)
 			return
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = unit()
+	if n is Altar:
+		c.mesh.layers = 2  # as Solids3D's: an old village's, a picture, threw its own light's shadow over the plaza
 	c.plain = n is Sprite2D and n.get_child_count() == 0
+	c.lies = not c.plain
 	add_child(c.mesh)
 	_of[n] = c
 	if c.plain:
@@ -392,10 +408,15 @@ static func unit() -> ArrayMesh:
 	if _unit_mesh == null:
 		var arr: Array = []
 		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 1, 0), Vector3(0.5, 1, 0), Vector3(0.5, 0, 0), Vector3(-0.5, 0, 0)])
-		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
-		arr[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
-		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		var at: PackedVector3Array = []
+		var uv: PackedVector2Array = []
+		for y: float in [1.0, 0.5, 0.0]:  # the middle row goes to the foot's height (foot.gdshaderinc)
+			at.append_array([Vector3(-0.5, y, 0), Vector3(0.5, y, 0)])
+			uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
+		arr[Mesh.ARRAY_VERTEX] = at
+		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4])
 		_unit_mesh = ArrayMesh.new()
 		_unit_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return _unit_mesh
@@ -421,8 +442,12 @@ func material(tex: Texture2D, sway: float) -> ShaderMaterial:
 ## Lays card `c` so that the px box `box` (from the node's foot, y down) shows px `src` of its sheet.
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
 	var up: float = 1.0 / cos(PITCH)
-	c.mesh.position = ground.at(at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
+	c.mesh.position = (ground.rest(at) if c.rests else ground.at(at)) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
+	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
+	if under != c.under:
+		c.under = under
+		c.mesh.set_instance_shader_parameter(&"under", under)
 	if src != c.src:
 		c.src = src
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))
@@ -440,6 +465,7 @@ func _show_plain(c: Card) -> void:
 	if c.tex != s.texture:
 		c.tex = s.texture
 		var plant: bool = s.name.begins_with("VillagePlant")
+		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
@@ -479,7 +505,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		_turn = (_turn + 1) % _plain.size()
 		_show_plain(_plain[_turn])
 	for c: Card in _over:
-		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position)))
+		RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, -up_of(c.node.position, c.high)))
 	for c: Card in _alive:
 		var n: Node2D = c.node
 		var at: Vector2 = _where(c, delta)
@@ -505,7 +531,7 @@ func follow(center: Vector2, delta: float = 1.0) -> void:
 		if c.kids != n.get_child_count():
 			_raise_words(c)
 		if c.loft.is_valid():
-			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at)))
+			RenderingServer.canvas_item_set_transform(c.loft, Transform2D(0.0, at - up_of(at, c.high)))
 		var there: float = _thin(n)
 		if n is BossView:  # the boss before a player it hides (BossFightView.someone_behind)
 			there = minf(there, _thin((n as BossView).rig))
@@ -588,6 +614,7 @@ func _raise_words(c: Card) -> void:
 			var item: CanvasItem = n as CanvasItem
 			RenderingServer.canvas_item_set_parent(item.get_canvas_item(), c.loft)
 			c.lofted.append(n as Node2D)
+	c.high = -(c.node as Heretic).bar_y() if c.node is Heretic else float(-(c.node as CreatureView).bar_y()) if c.node is CreatureView else HEAD
 
 
 func _new_loft() -> RID:
@@ -598,9 +625,15 @@ func _new_loft() -> RID:
 	return r
 
 
-## How far up the upper picture (which is flat) what belongs to a place on a bank is moved.
-func up_of(at: Vector2) -> Vector2:
-	return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+## How far in the upper picture (which is flat, at the player's height) what stands `high` px over the feet at `at` is moved back, to lie before
+## its place on the upright card as the camera sees it: up for a bank, and away from the middle, where the card's head leans and the flat
+## picture does not (100 px aside a bar hung wholly beside the head).
+func up_of(at: Vector2, high: float = 0.0) -> Vector2:
+	var there: Vector3 = ground.at(at, high / cos(PITCH))
+	if eye.y <= there.y:
+		return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+	var seen: Vector2 = Ground3D.px_of(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
+	return (at - Vector2(0.0, high) - seen).round()
 
 
 func _corner(c: Card) -> Vector2i:
@@ -612,22 +645,37 @@ func _corner(c: Card) -> Vector2i:
 ## A cell of the full sheet for whoever has no solid to be seen by: the one of the farthest flame, whose torch still stands there and gives light
 ## (a dungeon's shrine, which has its light itself, keeps its own)
 ## (a base of 140 torches left no cell for a heretic, or for the player come back to it).
-func _make_room(big: bool) -> void:
-	var last: Card = null
-	for c: Card in _alive:
-		if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
-				and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
-			last = c
-	if last != null:
-		last.mesh.visible = false
-		_far(last, true)
+## For another flame only if that one is farther from the player by more than a tile (what was put down beside him burnt without a flame).
+func _make_room(c: Card) -> void:
+	var flame: bool = c.body != null and c.lights.is_empty()
+	var last: Card = _last_flame(c.big)
+	if last == null or flame and last.at.distance_to(hero_at) < c.node.position.distance_to(hero_at) + Config.TILE:
+		return
+	last.mesh.visible = false
+	_far(last, true)
+	_last.erase(c.big)
+
+
+## The flame on the sheet that is farthest from the player; looked for once a frame, and again when it has gone.
+func _last_flame(big: bool) -> Card:
+	if _last_on != Engine.get_process_frames():
+		_last_on = Engine.get_process_frames()
+		_last.clear()
+	if not _last.has(big):
+		var last: Card = null
+		for c: Card in _alive:
+			if c.cell >= 0 and c.big == big and c.body != null and c.lights.is_empty() \
+					and (last == null or c.at.distance_squared_to(hero_at) > last.at.distance_squared_to(hero_at)):
+				last = c
+		_last[big] = last
+	return _last[big] if _last[big] == null or _last[big].cell >= 0 else null
 
 
 ## Onto the sheet; false: it is full.
 func _near(c: Card) -> bool:
 	var from: Array[int] = _free_big if c.big else _free_small
-	if from.is_empty() and c.body == null:
-		_make_room(c.big)
+	if from.is_empty():
+		_make_room(c)
 	if from.is_empty():
 		c.mesh.visible = false
 		return false
@@ -641,7 +689,7 @@ func _near(c: Card) -> bool:
 	RenderingServer.canvas_item_set_parent(c.item, c.frame)
 	RenderingServer.canvas_item_set_default_texture_filter(c.item, RenderingServer.CANVAS_ITEM_TEXTURE_FILTER_NEAREST)
 	RenderingServer.canvas_item_set_parent(c.node.get_canvas_item(), c.item)
-	for n: Node in c.node.find_children("*", "Sprite2D", true, false):
+	for n: Node in c.node.find_children("*", "Node2D", true, false):
 		_glow(n, c)
 	for m: Node in c.node.get_children():
 		if m is EffectMarks and not m.child_entered_tree.is_connected(_on_mark):  # its icons are new ones whenever they change
@@ -649,9 +697,10 @@ func _near(c: Card) -> bool:
 	return true
 
 
+## Pictures, and an animal's ring and rope (drawn; the mark leaves nothing half clear, so not the saint's ward).
 func _glow(n: Node, c: Card) -> void:
-	var g: Sprite2D = n as Sprite2D
-	if g != null and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
+	var g: Node2D = n as Node2D
+	if g != null and (g is Sprite2D or g.name == &"Halo") and g.material == FixtureView.unshaded_material() and not c.glows.has(g):
 		RenderingServer.canvas_item_set_material(g.get_canvas_item(), glow_mark().get_rid())
 		c.glows.append(g)
 

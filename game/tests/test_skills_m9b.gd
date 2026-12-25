@@ -649,6 +649,13 @@ func _check_reach_flush() -> void:
 		var hand: Vector2 = Combat.body_point(cle2.sim_position)
 		var bottle: Vector2 = Potions.throw_point(d2, hand, him - Vector2(0, 14))
 		check(bottle.distance_to(him) <= 6.0 and Combat.line_clear(d2, hand, bottle), "and the bottle (%s)" % bottle)
+	# The wall over the caster ends before him: the mouse on his body is over open ground behind the wall's end.
+	for x: int in range(16, 24):
+		d2.set_value(WorldData.Layer.WALL, Vector2i(x, 10), 0)
+	var past: Vector2 = Vector2(23 * Config.TILE - 6, face.pos.y)
+	var on_him: Vector2 = Skills.reach_point(d2, cle2.sim_position, past - Vector2(0, 14), 112.0)
+	check(not Combat.ground_clear(d2, cle2.sim_position, past - Vector2(0, 14)) and on_him.distance_to(past) <= 14.0,
+		"past the wall's end: on him, not beside the caster (%s, he at %s)" % [on_him, past])
 
 
 # --- the holy burst ----------------------------------------------------------------------------------------------

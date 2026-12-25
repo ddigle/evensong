@@ -248,7 +248,8 @@ func run() -> Array[String]:
 	if only.has("fight4"):
 		await _session_fight4()
 	if not only.is_empty():
-		note("only the sessions %s ran (--net-sessions)" % ", ".join(only))
+		note("no session of this file is called %s (--net-sessions): none ran" % ", ".join(only) if _all.is_empty()
+			else "only the sessions %s ran (--net-sessions)" % ", ".join(only))
 	_check_logs()
 	note("sessions took %.1f s; run folder %s" % [(Time.get_ticks_msec() - t0) / 1000.0,
 		_run_dir if (_keep or not failures.is_empty()) else "(removed)"])
@@ -1403,7 +1404,7 @@ func _launch_plain(dir: String, name: String, engine_args: Array, flags: Array) 
 	args.append_array(["--log-file", inst.log_path])
 	for a: Variant in engine_args:
 		args.append(str(a))
-	args.append_array(["--", "--no-village"])
+	args.append_array(["--", "--no-village", "--lines"])
 	for f: Variant in flags:
 		args.append(str(f))
 	inst.pid = OS.create_process(_exe, args, false)

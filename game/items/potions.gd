@@ -24,6 +24,7 @@ enum Effect { HEAL, BUFF, POISON }
 
 ## Why a drink or a throw was refused (logs and tests count these).
 const WHY_NOT_POTION: String = "not a potion"
+const WHY_STRONGER: String = "a stronger one still works"
 const WHY_FULL_HP: String = "full hp"
 const WHY_NOT_DRINKABLE: String = "not for drinking"
 const WHY_NOT_UP: String = "not up"
@@ -91,7 +92,7 @@ static func impact_tick(anim: int) -> int:
 
 
 ## Why drinking potion `id` at `grade` with vitals `vit` is refused now ("" = it may be drunk).
-static func drink_refusal(id: StringName, _grade: int, vit: Vitals) -> String:
+static func drink_refusal(id: StringName, grade: int, vit: Vitals) -> String:
 	if not is_drink(id):
 		return WHY_NOT_POTION
 	var effect: int = ItemDB.get_def(id).effect
@@ -101,6 +102,8 @@ static func drink_refusal(id: StringName, _grade: int, vit: Vitals) -> String:
 		return WHY_FULL_HP
 	if effect == Effect.POISON and not Config.DRINK_POISON_HARMS:
 		return WHY_NOT_DRINKABLE
+	if effect == Effect.BUFF and Config.EFFECT_REFRESH_KEEPS_STRONGER and buff_pct(grade) <= vit.buff_pct and buff_ticks(grade) <= vit.buff_ticks:
+		return WHY_STRONGER  # a common one within the first seconds of a fine one was gone for nothing
 	return ""
 
 
@@ -140,7 +143,7 @@ static func throw_target(origin: Vector2, mouse: Vector2) -> Vector2:
 ## The point a potion that picks no ally is thrown at, the mouse at `mouse`: throw_target in whole px, a figure under a wall's face at its
 ## feet (Combat.under_face).
 static func throw_point(data: WorldData, origin: Vector2, mouse: Vector2) -> Vector2:
-	return Combat.under_face(data, origin, throw_target(origin, mouse).round(), Config.THROW_RANGE_PX)
+	return Combat.under_face(data, origin, throw_target(origin, Combat.at_boss_feet(data, mouse)).round(), Config.THROW_RANGE_PX)
 
 
 ## M6b: what a potion's effect / release frame did (release()).

@@ -98,7 +98,7 @@ func _init(p_main: Main) -> void:
 	_build_unsaved(holder)
 	_focus_on_hover(holder)
 	var flags: CliOptions = main.save_flags if main.save_flags != null else CliOptions.current()
-	settings = GameSettings.load_from(GameSettings.file_for(flags.save_root()))
+	settings = GameSettings.load_from(GameSettings.file_for(flags.save_root()), main.from_title)
 	_settings = SettingsPanel.new(settings)
 	_settings.visible = false
 	_settings.closed.connect(_close_settings)
