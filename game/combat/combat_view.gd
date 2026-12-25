@@ -281,7 +281,8 @@ static func _fade_in(node: Node2D) -> void:
 	if not node.is_inside_tree():
 		return
 	node.modulate.a = 0.0
-	node.create_tween().tween_property(node, ^"modulate:a", 1.0, Config.HERETIC_FADE_IN_SEC)
+	# in the physics frames: before Cards3D looks, which draws the fade another way
+	node.create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS).tween_property(node, ^"modulate:a", 1.0, Config.HERETIC_FADE_IN_SEC)
 
 
 ## M11a: the herd as it is now (Main after its step: the creatures' clock runs with nobody on the map too). perf [2]: nothing while the map

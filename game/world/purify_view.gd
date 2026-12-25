@@ -53,6 +53,12 @@ var flashes: Array[Flash] = []
 var channels: Array[Channel] = []
 ## 2-3: the tiles the spread just took (Flash: no ash smear).
 var creeps: Array[Flash] = []
+## False: the lines and the smears are not drawn, for Rite3D shows the purification (the spread's embers are, still).
+var drawn: bool = true:
+	set(v):
+		drawn = v
+		ash_layer.visible = v
+		glow.queue_redraw()
 var ash_layer: Node2D
 var glow: GlowDraw
 
@@ -64,6 +70,8 @@ class GlowDraw:
 
 	func _draw() -> void:
 		for f: PurifyView.Flash in view.flashes:
+			if not view.drawn:
+				break
 			for p: Vector2i in PurifyView.flash_pixels(f.age):
 				draw_rect(Rect2(Vector2(f.cell * Config.TILE + p), Vector2.ONE), PurifyView.GOLD)
 		for k: PurifyView.Flash in view.creeps:
@@ -71,6 +79,8 @@ class GlowDraw:
 			for p2: Vector2i in PurifyView.creep_pixels(k.cell, k.age):
 				draw_rect(Rect2(Vector2(k.cell * Config.TILE + p2), Vector2.ONE), col)
 		for ch: PurifyView.Channel in view.channels:
+			if not view.drawn:
+				break
 			var pts: Array[Vector2i] = PurifyView.mote_points(ch.centre)
 			var lit: int = PurifyView.motes_lit(ch.ticks)
 			for i: int in lit:

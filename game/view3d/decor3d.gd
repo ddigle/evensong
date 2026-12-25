@@ -11,6 +11,8 @@ const SWAY: float = 0.07
 const AT_ONCE: int = 1  # squares built again in one frame (about 2 ms each in a debug build)
 const FEET: int = 16  # card.gdshader's
 const RISE: float = 2.2  # PROVISIONAL (by eye): how fast the grass rises behind someone (a second)
+## PROVISIONAL (by eye): over how long the plants of cleansed land (and the dead ones of land just taken) come up, each tile at a time of its own (seconds).
+const COMES_UP: float = 1.6
 const CELL: int = 16
 ## Lies on the ground (DecorView.PATHS): leaves.
 const LIES: Array[int] = [11]
@@ -43,6 +45,9 @@ var _due: Array[Vector2i] = []
 ## By square, the tiles where something grows away from the trees: by tile alone, so worked out once a run.
 static var _beds: Dictionary[Vector2i, Dictionary] = {}
 var _all: Dictionary[Vector2i, MultiMeshInstance3D] = {}  # by square
+var _clean: Dictionary[Vector2i, bool] = {}  # by tile: whether it was clean land when its square was last built
+var _born: Dictionary[Vector2i, float] = {}  # by tile: when what grows on it comes up (_clock), where the land was cleansed or taken just now
+var _clock: float = 1.0
 var drifts: Dictionary[Vector2i, int] = {}  # by square: how many of its cards are cards_at's and ash_at's
 static var _kinds: Dictionary[Texture2D, int] = {}
 static var _mat: ShaderMaterial
@@ -91,6 +96,8 @@ func follow() -> void:
 
 ## The grass gives way to whoever walks through it (`who`: Cards3D.walkers), and rises again behind them: each has a place that comes after them.
 func tread(who: Dictionary[int, Vector2], delta: float) -> void:
+	_clock += delta
+	_mat.set_shader_parameter(&"now", _clock)
 	for n: int in _trod.keys():
 		if not who.has(n):
 			_trod.erase(n)
@@ -115,10 +122,12 @@ func _show(k: Vector2i) -> void:
 	var near: Dictionary[Vector2i, float] = _growing(k)
 	var bed: Dictionary[Vector2i, Array] = _bed(k)
 	drifts[k] = 0
+	var first: bool = not _all.has(k)
 	for y: int in range(k.y * DecorView.SQUARE, (k.y + 1) * DecorView.SQUARE):
 		for x: int in range(k.x * DecorView.SQUARE, (k.x + 1) * DecorView.SQUARE):
 			var c: Vector2i = Vector2i(x, y)
 			var trunk: float = near.get(c, INF)
+			var born: float = _birth(c, first)
 			var grown: Array[Vector3i] = []
 			if trunk >= 0.0 and (trunk <= TREE_REACH or bed.has(c)) and may_grow(view.data, c):
 				grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else bed[c])
@@ -129,7 +138,7 @@ func _show(k: Vector2i) -> void:
 				var tall: bool = e.x >= DecorView.PATHS.size()
 				var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
 				at.append(Transform3D(Basis.from_scale(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX), ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z))))
-				cells.append(Color(e.x * CELL, 0.0, px.x, px.y))
+				cells.append(Color(e.x * CELL, born, px.x, px.y))
 			var s: Sprite2D = view.sprites.get(Vector2i(x, y), null)
 			if s == null:
 				continue
@@ -139,7 +148,7 @@ func _show(k: Vector2i) -> void:
 				var size: Vector2 = s.texture.get_size()
 				at.append(Transform3D(Basis.from_scale(Vector3(size.x, size.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX),
 					ground.rest(s.position + size * Vector2(0.5, 1.0))))
-				cells.append(Color(_kinds[s.texture] * CELL, 0.0, size.x, size.y))
+				cells.append(Color(_kinds[s.texture] * CELL, born, size.x, size.y))
 	if not _all.has(k):
 		var made: MultiMeshInstance3D = MultiMeshInstance3D.new()
 		made.multimesh = MultiMesh.new()
@@ -155,6 +164,16 @@ func _show(k: Vector2i) -> void:
 	for i: int in at.size():
 		mm.set_instance_transform(i, at[i])
 		mm.set_instance_custom_data(i, cells[i])
+
+
+## When what stands on tile `c` comes up (_clock), 0 for what was there all along. `first`: its square was not shown before.
+func _birth(c: Vector2i, first: bool) -> float:
+	var clean: bool = not Purify.is_corrupted(view.data, c)
+	var was: bool = _clean.get(c, clean)
+	_clean[c] = clean
+	if clean != was and not first:
+		_born[c] = _clock + (0.15 + 0.85 * fposmod(sin(c.x * 12.99 + c.y * 78.23) * 43758.5, 1.0)) * COMES_UP
+	return _born.get(c, 0.0)
 
 
 ## What is near the tiles of square `k`: how far the nearest trunk is (tiles), or -1 beside something to pick, which nothing may hide.
