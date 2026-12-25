@@ -14,6 +14,8 @@ const SHADELESS: Array[StringName] = [&"flame", &"cat", &"hen_a", &"hen_b", &"he
 const FALL_TIME: float = 0.95
 const LIE_TIME: float = 0.55
 const GONE_TIME: float = 0.6
+## How long a tree burns (the fire dust, R89). PROVISIONAL (by eye): seconds.
+const BURN_TIME: float = 1.5
 const SAIL_SPEED: float = 0.5
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
@@ -31,6 +33,13 @@ var lifts: Dictionary[Node2D, Vector3] = {}
 ## Tells where the players on this map are (world px; Cards3D.players).
 var players: Callable = Callable()
 var falling: Array[Falling] = []
+var burning: Array[Burning] = []
+## A plot's pieces while the village grows (VillageView._rise): out of the ground, by where each will stand.
+var rising: Dictionary[SolidStage.Seen, Vector3] = {}
+var _deep: Dictionary[SolidStage.Seen, float] = {}  # how far under it each starts
+var _bears: Dictionary[Node2D, SolidStage.Seen] = {}  # what each hung node hangs on
+## Tells whether the ground at a foot (world px) is burnt.
+var burnt: Callable = Callable()
 var _rev: int = -1
 var _turn: int = 0
 var _list: Array[SolidStage.Seen] = []
@@ -47,6 +56,15 @@ class Falling:
 	var to: float  # radians: till its crown lies on the ground
 	var top: Vector3  # where its crown comes to lie
 	var down: bool = false
+
+
+class Burning:
+	var mesh: MeshInstance3D
+	var fire: ShaderMaterial
+	var embers: GPUParticles3D
+	var light: OmniLight3D
+	var top: float
+	var age: float = 0.0
 
 
 static func info(file: String = "solids") -> Dictionary:
@@ -132,7 +150,9 @@ func follow(delta: float) -> void:
 		_look(stage.pushed[i])
 		if stage.pushed[i].push == 0.0:
 			stage.pushed.remove_at(i)
+	_lift()
 	_fall(delta)
+	_blaze(delta)
 	for s: MeshInstance3D in _spinning:
 		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
 	var t: float = Time.get_ticks_msec() / 1000.0
@@ -144,14 +164,19 @@ func _sync() -> void:
 	var now: Array[SolidStage.Seen] = stage.all()
 	var still: Dictionary[SolidStage.Seen, bool] = {}
 	lifts.clear()
+	_bears.clear()
 	for e: SolidStage.Seen in now:
 		still[e] = true
 		for h: SolidStage.Hung in e.hung:
 			if is_instance_valid(h.node):
-				lifts[h.node] = ground.at(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
+				_bears[h.node] = e
+				lifts[h.node] = ground.rest(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
 	for e: SolidStage.Seen in shown.keys():
 		if not still.has(e):
-			if String(e.spec.what).begins_with("tree_") and shown[e].visible and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
+			var tree: bool = String(e.spec.what).begins_with("tree_") and shown[e].visible
+			if tree and burnt.is_valid() and burnt.call(e.foot):
+				_burn(shown[e])
+			elif tree and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
 				_fell(shown[e], e.foot)
 			else:
 				shown[e].queue_free()
@@ -176,9 +201,11 @@ func _sync() -> void:
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)
 			shown[e] = n
-		var at: Vector3 = lifts.get(e.sprite, ground.at(e.foot))
+		var at: Vector3 = lifts.get(e.sprite, ground.rest(e.foot))
 		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.what) else at
 		shown[e].remove_meta(&"push")
+		if rising.has(e):
+			rising[e] = shown[e].position
 		_list.append(e)
 		if e.spec.what == &"flame":
 			_fires.append(shown[e])
@@ -200,13 +227,40 @@ func _look(e: SolidStage.Seen) -> void:
 	if e.push != n.get_meta(&"push", 0.0):
 		n.position.x += (e.push - n.get_meta(&"push", 0.0)) * Ground3D.PX
 		n.set_meta(&"push", e.push)
-	var a: float = e.sprite.self_modulate.a
-	if a < 1.0 or n.has_meta(&"rising"):
-		n.set_instance_shader_parameter(&"risen", a)
-		if a < 1.0:
-			n.set_meta(&"rising", true)
-		else:
-			n.remove_meta(&"rising")
+	if e.sprite.self_modulate.a < 1.0 and on and not rising.has(e):
+		rising[e] = n.position
+		_deep[e] = _depth(e)
+		_lift()
+
+
+func _lift() -> void:
+	for e: SolidStage.Seen in rising.keys():
+		var n: MeshInstance3D = shown.get(e, null)
+		if n == null or not is_instance_valid(e.sprite):
+			rising.erase(e)
+			_deep.erase(e)
+			continue
+		var a: float = e.sprite.self_modulate.a
+		if a >= 1.0:
+			n.position = rising[e]
+			rising.erase(e)
+			_deep.erase(e)
+			continue
+		n.position = rising[e] + Vector3(sin(a * 90.0) * 0.03 * (1.0 - a), -_deep[e] * pow(1.0 - a, 1.6), 0.0)
+
+
+## How deep `e` starts: under the ground with all that is one with it (on the same foot, or hung on it: a house and its ivy, the mill and its sails).
+func _depth(e: SolidStage.Seen) -> float:
+	var foot: Vector2 = _bears[e.sprite].foot if _bears.has(e.sprite) else e.foot
+	var floor_y: float = ground.bed(foot)
+	var out: float = 0.0
+	for o: SolidStage.Seen in shown:
+		if not is_instance_valid(o.sprite) or not o.sprite.is_visible_in_tree():
+			continue
+		if (_bears[o.sprite].foot if _bears.has(o.sprite) else o.foot) == foot:
+			var home: Vector3 = rising.get(o, shown[o].position)
+			out = maxf(out, home.y + shown[o].mesh.get_aabb().end.y - floor_y)
+	return out + 0.1
 
 
 func _fell(m: MeshInstance3D, foot: Vector2) -> void:
@@ -247,6 +301,53 @@ func _fall(delta: float) -> void:
 		if left <= 0.0:
 			f.mesh.queue_free()
 			falling.remove_at(i)
+
+
+func _burn(m: MeshInstance3D) -> void:
+	var b: Burning = Burning.new()
+	b.mesh = m
+	b.top = m.get_aabb().end.y
+	b.fire = ShaderMaterial.new()
+	b.fire.shader = load("res://view3d/burning.gdshader") as Shader
+	b.fire.set_shader_parameter(&"atlas", (m.mesh.surface_get_material(0) as ShaderMaterial).get_shader_parameter(&"atlas"))
+	b.fire.set_shader_parameter(&"top", b.top)
+	m.material_override = b.fire
+	b.embers = View3D._specks(80, 1.1, 0.1, Color(2.2, 0.6, 0.1, 1.0))
+	b.embers.explosiveness = 0.0
+	var p: ParticleProcessMaterial = b.embers.process_material as ParticleProcessMaterial
+	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	p.emission_box_extents = Vector3(1.0, 0.25, 0.7)
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 2.0
+	p.gravity = Vector3(0.4, 0.9, 0.0)
+	add_child(b.embers)
+	b.light = OmniLight3D.new()
+	b.light.light_color = Color(1.0, 0.5, 0.18)
+	b.light.omni_range = 7.0
+	b.light.light_energy = 0.0
+	add_child(b.light)
+	burning.append(b)
+	_blaze(0.0)
+
+
+func _blaze(delta: float) -> void:
+	for i: int in range(burning.size() - 1, -1, -1):
+		var b: Burning = burning[i]
+		b.age += delta
+		var k: float = b.age / BURN_TIME
+		b.fire.set_shader_parameter(&"gone", minf(k, 1.0))
+		var at: Vector3 = b.mesh.position + Vector3(0.0, maxf(b.top * (1.0 - k), 0.1), 0.0)
+		b.embers.position = at
+		b.light.position = at + Vector3(0.0, 0.5, 1.0)
+		b.light.light_energy = 3.0 * sin(PI * clampf(k, 0.0, 1.0)) * (0.85 + 0.15 * sin(b.age * 31.0))
+		if k >= 1.0:
+			b.mesh.queue_free()
+			b.light.queue_free()
+			b.embers.emitting = false
+			get_tree().create_timer(b.embers.lifetime).timeout.connect(b.embers.queue_free)
+			burning.remove_at(i)
 
 
 ## The leaves a crown throws up when it comes down, `dim` as bright as by day.

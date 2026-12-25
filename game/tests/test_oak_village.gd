@@ -429,6 +429,12 @@ func _check_view() -> void:
 	check(not _plant_shows(v, at) and not w.village_floor.covers(at) and not w.village_floor.covers(at - Vector2i.ONE), "tilled, the flowers there go and the soil shows")
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.FLOOR, at, Terrain.GRASS))
 	check(_plant_shows(v, at) and w.village_floor.covers(at), "and are back on grass")
+	var over: Vector2i = at + Vector2i(0, -1)
+	var stood: int = w.data.get_value(WorldData.Layer.WALL, over)
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, over, Walls.KIND_STONE))
+	check(not _plant_shows(v, at), "a wall on the tile above: its face comes down over them")
+	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.WALL, over, stood))
+	check(_plant_shows(v, at), "and they are back when it is gone")
 	for c: Vector2i in l.soil:
 		check(not w.village_floor.covers(o + c), "the garden shows its own soil")
 	check(v.wet_at(l.anchor * Config.TILE + Vector2i(8, 8)) and v.open_water_at(l.anchor * Config.TILE + Vector2i(8, 8)), "the pond's water is told from its picture")

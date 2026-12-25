@@ -32,6 +32,8 @@ const MOST: int = 5
 const BED_TILES: float = 19.0  # one kind of flower keeps to so wide a piece of the meadow
 const FLOWER_SHARE: float = 0.34
 const TREE_REACH: float = 2.6
+## What the undergrowth stands round: a tree, and where one stood, so that nothing else springs up beside it when it is felled or burnt.
+const TRUNKS: Array[int] = [WorldData.PLACEABLE_TREE, WorldData.PLACEABLE_STUMP, WorldData.PLACEABLE_BURNT]
 
 var view: DecorView
 var ground: Ground3D
@@ -126,7 +128,7 @@ func _show(k: Vector2i) -> void:
 				drifts[k] += 1
 				var tall: bool = e.x >= DecorView.PATHS.size()
 				var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
-				at.append(Transform3D(Basis.from_scale(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX), ground.at(Vector2(c * CELL) + Vector2(e.y, e.z))))
+				at.append(Transform3D(Basis.from_scale(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX), ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z))))
 				cells.append(Color(e.x * CELL, 0.0, px.x, px.y))
 			var s: Sprite2D = view.sprites.get(Vector2i(x, y), null)
 			if s == null:
@@ -136,7 +138,7 @@ func _show(k: Vector2i) -> void:
 			if stands and not Walls.is_built(view.data, Vector2i(x, y - 1)):  # under a wall's face (Walls3D.foot_of) nothing shows
 				var size: Vector2 = s.texture.get_size()
 				at.append(Transform3D(Basis.from_scale(Vector3(size.x, size.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX),
-					ground.at(s.position + size * Vector2(0.5, 1.0))))
+					ground.rest(s.position + size * Vector2(0.5, 1.0))))
 				cells.append(Color(_kinds[s.texture] * CELL, 0.0, size.x, size.y))
 	if not _all.has(k):
 		var made: MultiMeshInstance3D = MultiMeshInstance3D.new()
@@ -165,7 +167,7 @@ func _growing(k: Vector2i) -> Dictionary[Vector2i, float]:
 			if not view.data.in_bounds(c):
 				continue
 			var stands: int = view.data.get_value(WorldData.Layer.PLACEABLE, c)
-			var tree: bool = stands == WorldData.PLACEABLE_TREE
+			var tree: bool = stands in TRUNKS
 			if not tree and stands != WorldData.PLACEABLE_BAG and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
 				continue
 			var r: int = reach if tree else 1
