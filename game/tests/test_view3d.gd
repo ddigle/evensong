@@ -191,6 +191,39 @@ func _check_drifts(view: View3D, d: WorldData) -> void:
 			break
 
 
+## The pond's jetty: whoever walks on it stands on its planks, and the way up to them has no step. What a figure draws under its foot is taken as
+## near as the ground there (foot.gdshaderinc).
+func _check_jetty(view: View3D) -> void:
+	var g: Ground3D = view.ground
+	check_eq(g.decks.size(), 1, "one jetty")
+	var r: Rect2 = g.decks[0]
+	var on: int = 0
+	var low: PackedStringArray = []
+	for y: int in range(int(r.position.y) - 24, int(r.end.y) + 24):
+		for x: int in range(int(r.position.x) - 24, int(r.end.x) + 24):
+			var p: Vector2 = Vector2(x, y)
+			if not Movement.can_stand(view.world.data, p):
+				continue
+			on += int(r.has_point(p))
+			if g.height(p) < -0.3:
+				low.append("%s %.2f" % [p, g.height(p)])
+	check(on > 100 and low.size() <= 4, "nobody on it or beside it stands on the pond's bed (%d px on the planks; %d low: %s)" % [on, low.size(), low.slice(0, 5)])
+	var jump: float = 0.0
+	for x: int in range(int(r.position.x) - 24, int(r.end.x)):
+		jump = maxf(jump, absf(g.height(Vector2(x + 1, r.get_center().y)) - g.height(Vector2(x, r.get_center().y))))
+	check(jump < 0.12, "no step on the way (%.2f)" % jump)
+	view.cards.follow(view.main.player.position)
+	var c: Cards3D.Card = view.cards._of[view.main.player]
+	check_eq(c.under, 24.0 / c.src.size.y, "his cell hangs 24 px under his foot")
+	# the same px of the picture: on the ground a tool's head on the card, 11 px under the foot, and the ground itself
+	var foot: Vector3 = g.at(view.main.player.position)
+	var fwd: Vector3 = -view.cam.global_basis.z
+	var head: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(Cards3D.PITCH), 0)
+	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.A)
+	check((head - ground).cross(fwd).length() < 0.02, "setup: one line of sight")
+	check(absf((foot.y - head.y) / Ground3D.A - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
+
+
 ## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.
 func _check_ice(view: View3D) -> void:
 	var d: WorldData = view.world.data
@@ -465,6 +498,7 @@ func _check_game() -> void:
 	view.ghost.follow(0)
 	check(not view.ghost.shown.visible, "nothing in hand: no ghost")
 	await _check_props(main, view)
+	_check_jetty(view)
 	_check_ice(view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()

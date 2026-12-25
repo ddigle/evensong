@@ -53,6 +53,8 @@ class Card:
 	var big: bool = false
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
+	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
+	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
 	var lights: Array = []  # of PointLight2D; plain, as one of them may be freed first (so are the next two)
@@ -243,6 +245,7 @@ func _dress(n: Node2D) -> void:
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = unit()
 	c.plain = n is Sprite2D and n.get_child_count() == 0
+	c.lies = not c.plain or n.name.begins_with("Fall_")
 	add_child(c.mesh)
 	_of[n] = c
 	if c.plain:
@@ -392,10 +395,15 @@ static func unit() -> ArrayMesh:
 	if _unit_mesh == null:
 		var arr: Array = []
 		arr.resize(Mesh.ARRAY_MAX)
-		arr[Mesh.ARRAY_VERTEX] = PackedVector3Array([Vector3(-0.5, 1, 0), Vector3(0.5, 1, 0), Vector3(0.5, 0, 0), Vector3(-0.5, 0, 0)])
-		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
-		arr[Mesh.ARRAY_TEX_UV] = PackedVector2Array([Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)])
-		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 2, 0, 2, 3])
+		var at: PackedVector3Array = []
+		var uv: PackedVector2Array = []
+		for y: float in [1.0, 0.5, 0.0]:  # the middle row goes to the foot's height (foot.gdshaderinc)
+			at.append_array([Vector3(-0.5, y, 0), Vector3(0.5, y, 0)])
+			uv.append_array([Vector2(0, 1.0 - y), Vector2(1, 1.0 - y)])
+		arr[Mesh.ARRAY_VERTEX] = at
+		arr[Mesh.ARRAY_NORMAL] = PackedVector3Array([Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK, Vector3.BACK])
+		arr[Mesh.ARRAY_TEX_UV] = uv
+		arr[Mesh.ARRAY_INDEX] = PackedInt32Array([0, 1, 3, 0, 3, 2, 2, 3, 5, 2, 5, 4])
 		_unit_mesh = ArrayMesh.new()
 		_unit_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return _unit_mesh
@@ -423,6 +431,10 @@ func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> v
 	var up: float = 1.0 / cos(PITCH)
 	c.mesh.position = ground.at(at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
+	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
+	if under != c.under:
+		c.under = under
+		c.mesh.set_instance_shader_parameter(&"under", under)
 	if src != c.src:
 		c.src = src
 		c.mesh.set_instance_shader_parameter(&"cell", Vector4(src.position.x, src.position.y, src.size.x, src.size.y))

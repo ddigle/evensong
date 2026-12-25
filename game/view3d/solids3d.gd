@@ -201,6 +201,11 @@ func _sync() -> void:
 				n.layers = 2  # its own light throws no shadow of it (View3D's altar lamp)
 			add_child(n)
 			shown[e] = n
+			if e.spec.what == &"jetty":
+				var box: AABB = m.get_aabb().grow(-0.1)  # its posts stand a little wider than its planks
+				var planks: Rect2 = Rect2(e.foot + Ground3D.px_of(box.position), Ground3D.px_of(box.size))
+				if not ground.decks.has(planks):
+					ground.decks.append(planks)
 		var at: Vector3 = lifts.get(e.sprite, ground.rest(e.foot))
 		shown[e].position = at * Vector3(1, 0, 1) if AFLOAT.has(e.spec.what) else at
 		shown[e].remove_meta(&"push")
