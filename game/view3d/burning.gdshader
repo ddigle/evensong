@@ -29,7 +29,7 @@ void fragment() {
 	float black = clamp(gone * 4.0, 0.0, 1.0) * smoothstep(0.85, 0.3, left);
 	ALBEDO = mix(c.rgb * COLOR.r * under_clouds(flat_px(w)), vec3(0.018, 0.014, 0.012), black);
 	float ember = hash(floor(at * 8.0) + 9.0);
-	EMISSION = c.rgb * zone_light(flat_px(w)) * COLOR.r * (1.0 - black) + step(0.02, gone) * (vec3(1.5, 0.34, 0.04) * step(left, 0.05) + vec3(0.8, 0.13, 0.01) * step(left, 0.2) * step(0.8, ember));
+	EMISSION = c.rgb * zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r * (1.0 - black) + step(0.02, gone) * (vec3(1.5, 0.34, 0.04) * step(left, 0.05) + vec3(0.8, 0.13, 0.01) * step(left, 0.2) * step(0.8, ember));
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = 0.5;
 }
