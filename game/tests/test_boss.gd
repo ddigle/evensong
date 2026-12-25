@@ -1099,6 +1099,8 @@ func _check_sight() -> void:
 	a2.boss.hit(1, alone.get_instance_id())
 	check(a2.boss.pick_target(one) == alone, "struck by him it knows where he is")
 	var in_sight: Player = player(d2, "paladin", Arena.spawn_feet(Vector2i(21, 23)))
+	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == alone, "it stays after him a moment, whoever comes in")
+	a2.boss.sim.alert_hold = 0
 	check(a2.boss.pick_target([alone, in_sight] as Array[Player]) == in_sight and a2.boss.burn_targets([alone, in_sight] as Array[Player]).size() == 1,
 		"with someone in sight the one behind the wall is left alone, however he strikes")
 	for t: int in 400:
@@ -1127,6 +1129,28 @@ func _check_sight() -> void:
 		run_world(ar, few, 1)
 	check(archer.vitals.hp < Config.PLAYER_HP_MAX or ar.boss.sim.pos.distance_to(ar.boss.sim.home) > 40.0, "shot from there he answers (hp %d, he is %.0f px from home)" % [
 		archer.vitals.hp, ar.boss.sim.pos.distance_to(ar.boss.sim.home)])
+	# Two of them at two doorways: it goes for one and stays with him, not round and round between them.
+	var pair_map: WorldData = DungeonGen.generate(56)
+	var pa: Arena = Arena.new()
+	pa.setup(pair_map, 56)
+	pa.spawning = false
+	pa.threat_on = true
+	pa.boss = BossFight.new()
+	pa.boss.setup_for(pa, Config.MAP_DUNGEON, 56)
+	var two: Array[Player] = [player(pair_map, "archer", Vector2(440, 252)), player(pair_map, "archer", Vector2(728, 198))]
+	var turns: int = 0
+	var after: int = 0
+	var far_off: float = 0.0
+	for t: int in 1200:
+		if t % 50 == 0:
+			pa.boss.hit(6, two[t / 50 % 2].get_instance_id())
+		for p: Player in two:
+			p.vitals.hp = Config.PLAYER_HP_MAX
+		run_world(pa, two, 1)
+		turns += 1 if pa.boss.sim.target_id != after else 0
+		after = pa.boss.sim.target_id
+		far_off = maxf(far_off, pa.boss.sim.pos.distance_to(pa.boss.sim.home))
+	check(turns < 40 and far_off > 30.0, "two hidden archers: it changed its target %d times in 20 s and got %.0f px from home" % [turns, far_off])
 	# Outside the room with a clear line: seen; beyond sight_px: not.
 	var d3: WorldData = open_dungeon()
 	var a3: Arena = fight_on(d3, test_room())

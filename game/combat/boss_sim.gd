@@ -100,6 +100,9 @@ var alert_by: int = 0
 var alert_ticks: int = 0
 ## Whether that counts now: only while it sees nobody (between two it would run to and fro with every blow).
 var alert_on: bool = false
+## Ticks it keeps after the one it went for so, whoever comes into sight or strikes meanwhile (between two archers at two doorways it turned round
+## every tick and never left its place).
+var alert_hold: int = 0
 ## Ticks no living player has stood in its room (awake).
 var empty_ticks: int = 0
 ## The heretics it called in phase 2 (their ids in the arena) and whether it called them this fight.

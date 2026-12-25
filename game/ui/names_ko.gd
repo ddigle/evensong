@@ -675,7 +675,7 @@ const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
-const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 적과 사람에게 잔해가 떨어집니다"
+const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 우두머리와 사람에게 잔해가 떨어집니다"
 ## The first time in a fight the saint stands on a pool (● R77: the blows on him are cut to {n}%), and what to do (two lines).
 const SAINT_WARDED_NOTE: String = "성자가 웅덩이 위에 있으면 받는 피해가 {n}%입니다"
 const SAINT_WARDED_HOW: String = "끌어내거나 성수로 웅덩이를 지우세요"

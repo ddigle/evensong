@@ -679,6 +679,8 @@ func _step_awake(players: Array[Player]) -> void:
 		b.stun_immune -= 1
 	if b.alert_ticks > 0:
 		b.alert_ticks -= 1
+	if b.alert_hold > 0:
+		b.alert_hold -= 1
 	if b.exposed_ticks > 0:
 		b.exposed_ticks -= 1
 	if b.slow_ticks > 0:
@@ -1109,11 +1111,19 @@ func can_target(p: Player) -> bool:
 func pick_target(players: Array[Player]) -> Player:
 	var b: BossSim = sim
 	b.alert_on = false
-	b.alert_on = not players.any(can_target)
+	var sees: bool = players.any(can_target)
+	b.alert_on = not sees or b.alert_hold > 0
+	if not sees and b.alert_hold == 0 and b.alert_ticks > 0:
+		b.alert_hold = Config.BOSS_ALERT_HOLD_TICKS
 	if b.taunted():
 		for p: Player in players:
 			if p.get_instance_id() == b.taunt_by and can_target(p):
 				return p
+	if b.alert_hold > 0:
+		for p: Player in players:
+			if p.get_instance_id() == b.alert_by and can_target(p):
+				return p
+		b.alert_hold = 0
 	if arena().threat_on:
 		var best: Player = null
 		var best_t: int = 0
@@ -1185,7 +1195,7 @@ func hit(amount: int, by: int = 0, whole: bool = false) -> int:
 		return 0
 	if sim.state == BossSim.State.SLEEP:
 		wake(_players_here())
-	if by != 0:
+	if by != 0 and (sim.alert_hold == 0 or sim.alert_by == by):
 		sim.alert_by = by
 		sim.alert_ticks = Config.BOSS_ALERT_TICKS
 	sim.empty_ticks = 0  # R83 (dungeon1-4): nor does it count while it is being hit (the leash still sends it home)
@@ -1626,6 +1636,7 @@ func reset(why: String) -> void:
 	b.alert_by = 0
 	b.alert_ticks = 0
 	b.alert_on = false
+	b.alert_hold = 0
 	b.threat.clear()
 	b.taunt_by = 0
 	b.taunt_ticks = 0
