@@ -2457,7 +2457,7 @@ func _altar_lift(m: NetMember, frame: NetProtocol.InputFrame) -> void:
 		_refuse_op(m, frame, AltarMove.WHY_HOLD)
 		return
 	if prayer != null and m.map_id == Config.MAP_SURFACE and prayer.blocks_lift():
-		_refuse_op(m, frame, Prayer.WHY_RUNNING)  # M10b: offline Main.step_altar_hold's rule (README "M10a F")
+		_refuse_op(m, frame, prayer.lift_refusal())  # M10b: offline Main.step_altar_hold's rule (README "M10a F")
 		return
 	if p.action_anim >= 0 or p.channel_tick > 0:
 		_refuse_op(m, frame, WHY_BUSY)

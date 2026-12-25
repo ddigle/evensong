@@ -1025,7 +1025,7 @@ func _say_lift_refused() -> void:
 			or not AltarMove.is_altar_cell(player.data, player.aim_cell):
 		return
 	var pr: Prayer = shown_prayer()
-	say_refused(Prayer.WHY_RUNNING if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
+	say_refused(pr.lift_refusal() if pr != null and pr.data == player.data and pr.blocks_lift() else AltarMove.pickup_refusal(player.data,
 		player.class_id(), player.sim_position, player.aim_cell))
 
 
@@ -1118,10 +1118,10 @@ func _select_slot(slot: int) -> void:
 
 ## F: pick up what lies on the target tile (offline: at once; in a session: a request). M4a: not while
 ## down or dead (F held then gives up, Vitals). M10a: returns whether the press was taken (a way down, the merchant, a chest, a door,
-## a pick up done, the paladin's channel): an untaken press let go soon is the prayer's tap (_track_f_tap). While praying F takes
-## nothing (its tap leaves the prayer).
+## a pick up done, the paladin's channel): an untaken press let go soon is the prayer's tap (_track_f_tap). While praying or meditating
+## F takes nothing (its tap ends that, as the prompt says).
 func pick_up() -> bool:
-	if not player.vitals.alive() or player.prayer_role == Prayer.Role.PRAYING:
+	if not player.vitals.alive() or player.prayer_role != Prayer.Role.NONE:
 		return false
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
 	var does: FKey.Does = FKey.press(player, cell, folk)
@@ -1300,7 +1300,8 @@ func prompt_for(p: Player) -> PackedStringArray:
 			return PackedStringArray([f, visit.prompt(FKey.villager(p, cell, folk), world_progress(), p.inventory)])  # R92
 	if _downed_beside(p):
 		return PackedStringArray([f + " 길게", "소생"])  # before the altar (held there F never lifts it: AltarMove.hold_counts) and the channel
-	if AltarMove.is_altar_cell(d, cell):
+	var at: Prayer = shown_prayer()
+	if AltarMove.is_altar_cell(d, cell) and not (at != null and at.data == d and at.blocks_lift()):
 		return PackedStringArray([f + " 길게", "제단 들기"])
 	if does == FKey.Does.CHANNEL:
 		return PackedStringArray([f, "정화"])

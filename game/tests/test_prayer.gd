@@ -351,9 +351,17 @@ func _check_start_refusals() -> void:
 	check_eq(pr.start_refusal(cleric, ps, hs), "", "a heretic idle near the altar: not combat")
 	h.has_target = true
 	check_eq(pr.start_refusal(cleric, ps, hs), Prayer.WHY_COMBAT, "a heretic chasing someone near the altar")
-	h.pos = _world.altar_center_px() + Vector2(Config.PRAYER_COMBAT_REACH_PX + 1.0, 0)
+	var had: WorldProgress = _world.progress
+	for t: int in range(1, Config.ALTAR_TIER_MAX + 1):  # its rim is farther out: one waiting at it is as near to the light
+		_world.progress = WorldProgress.new()
+		_world.progress.altar_tier = t
+		h.pos = _world.altar_center_px() + Vector2(WorldProgress.radius_px(_world) + 2.0 * Config.TILE, 0)
+		check_eq(pr.start_refusal(cleric, ps, hs), Prayer.WHY_COMBAT, "altar tier %d: one chasing just outside its light" % t)
+	_world.progress = had
+	var reach: float = WorldProgress.radius_px(_world) + Config.PRAYER_COMBAT_REACH_PX
+	h.pos = _world.altar_center_px() + Vector2(reach + 1.0, 0)
 	check_eq(pr.start_refusal(cleric, ps, hs), "", "farther than PRAYER_COMBAT_REACH_PX: not combat")
-	h.pos = _world.altar_center_px() + Vector2(Config.PRAYER_COMBAT_REACH_PX, 0)
+	h.pos = _world.altar_center_px() + Vector2(reach, 0)
 	check_eq(pr.start_refusal(cleric, ps, hs), Prayer.WHY_COMBAT, "at the reach: combat")
 	h.has_target = false
 	h.state = HereticSim.State.EDGE

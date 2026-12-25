@@ -1030,6 +1030,7 @@ func _check_f_words(main: Main, p: Player, d: WorldData) -> void:
 	# Where F means something else there, it stays that: meditating (F ends it), a downed ally beside (F held revives).
 	p.prayer_role = Prayer.Role.MEDITATING
 	check(not main._crop_takes_f(p, crop) and main.prompt_for(p)[1] == "묵상 끝내기", "meditating: F ends it, not the crop's")
+	check(not main.pick_up(), "whatever he aims at: the tap is the meditation's")
 	p.prayer_role = Prayer.Role.NONE
 	var downed: Player = main.add_ally("archer", true)
 	downed.teleport(p.sim_position + Vector2(10, 0))

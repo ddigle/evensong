@@ -199,6 +199,10 @@ func _check_prompt(main: Main, south: Vector2i) -> void:
 	check_eq(main.prompt_for(p)[1], "묵상", "a paladin beside a cleric: F meditates")
 	main.prayer.start(cleric)
 	check_eq(main.prompt_for(p)[1], "기도 참여", "a prayer gathers: F joins")
+	p.aim_sector = Aim.Sector.NORTH
+	check(AltarMove.is_altar_cell(p.data, Aim.target_cell(p.sim_position, p.aim_sector)), "setup: he faces the altar")
+	check_eq(main.prompt_for(p)[1], "기도 참여", "facing the altar too: it cannot be lifted now")
+	p.aim_sector = Aim.Sector.SOUTH
 	var role: int = main.net.role
 	main.prayer = null
 	main.net.role = NetSession.Role.CLIENT
