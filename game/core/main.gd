@@ -872,7 +872,7 @@ func _on_local_player_ready(p: Player) -> void:
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
 	for pair: Array in [[p.action_started, _on_action_started], [p.action_impact, _on_action_impact],
 			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused],
-			[p.purify_refused, _on_purify_refused]]:  # 2-3: holy water refused on this machine, as offline
+			[p.purify_refused, _on_purify_refused], [p.channel_done, _on_channel_done]]:  # 2-3: holy water refused on this machine, as offline
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
@@ -4649,7 +4649,12 @@ func _on_channel_done(cell: Vector2i) -> void:
 	var w: GameWorld = _world_of(player)
 	if w == null:
 		return
-	apply_purify(w, Purify.channel_done(w.data, cell), "channel", cell, player)
+	var r: Purify.Result = Purify.channel_done(w.data, cell)
+	if _in_session():  # the host purifies (after this: SessionHost._purified); that nothing was left to cleanse is said here
+		if not r.ok():
+			say_refused(r.why)
+		return
+	apply_purify(w, r, "channel", cell, player)
 
 
 func _on_channel_broken(why: String) -> void:
