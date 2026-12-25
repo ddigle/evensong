@@ -675,7 +675,7 @@ const RELIC_BENCH_HOW: Dictionary[StringName, String] = {Config.BOSS_RELIC: "성
 const BOSS_FELL: String = "이단의 지도자가 쓰러졌습니다"
 const SAINT_FELL: String = "타락한 성자가 쓰러졌습니다 · 먼 입구의 오염이 멈춥니다"
 const BOSS_RESET: String = "{boss}가 방으로 돌아가 힘을 되찾았습니다"
-const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 적과 사람에게 잔해가 떨어집니다"
+const PILLAR_DEBRIS: String = "기둥이 무너지면 둘레의 우두머리와 사람에게 잔해가 떨어집니다"
 ## The first time in a fight the saint stands on a pool (● R77: the blows on him are cut to {n}%), and what to do (two lines).
 const SAINT_WARDED_NOTE: String = "성자가 웅덩이 위에 있으면 받는 피해가 {n}%입니다"
 const SAINT_WARDED_HOW: String = "끌어내거나 성수로 웅덩이를 지우세요"
@@ -949,6 +949,13 @@ static func josa(word: String, closed: String, open: String) -> String:
 ## A key's name with 로 or 으로 ("F로", "휠로", "우클릭으로": after a final ㄹ it is 로).
 static func with_key(label: String) -> String:
 	return label + "로" if _final_of(label) == FINAL_R else josa(label, "으로", "로")
+
+
+## What a broken weapon or armour still does (Gear.attack_damage, defence).
+static func gear_broken(id: StringName) -> String:
+	if Gear.is_armor(id):
+		return "부서져서 피해를 막지 못합니다. 모루에서 고치세요."
+	return "부서져서 %s만큼만 아프게 합니다. 모루에서 고치세요." % item(Gear.base(id))
 
 
 ## What each skill does, one line of its card (InfoCard.of_skill; Skills.ALL ids). The numbers are its Config.SKILLS row's: {damage},

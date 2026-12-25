@@ -21,6 +21,7 @@ func run() -> Array[String]:
 		_check_foes(kind)
 		_check_notches(kind)
 		_check_out_of_light(kind)
+		_check_seals(kind)
 	return failures
 
 
@@ -310,6 +311,77 @@ func _check_notches(kind: int) -> void:
 	for k: int in 400:
 		a._move_toward(walker, goal)
 	check(walker.pos.distance_to(goal) < 4.0, "from %s to %s it comes round the corner (%s)" % [place, goal, walker.pos])
+
+
+## Beside a slanted wall a workbench was refused ("someone would be shut in") though the one who puts it down walks away from it: whatever the seal
+## rule still refuses here, a body of 10 x 4 px does not get out of either.
+func _check_seals(kind: int) -> void:
+	var d: WorldData = _raised(kind, 0)
+	var o: Vector2i = Village.origin_of(d)
+	var asked: int = 0
+	var wrong: PackedStringArray = []
+	var shut: PackedStringArray = []
+	var allowed: int = 0
+	for y: int in range(1, 35):
+		for x: int in range(1, 51):
+			var feet: Vector2 = Arena.spawn_feet(o + Vector2i(x, y))
+			if not Movement.can_stand(d, feet):
+				continue
+			for to: Vector2i in [Vector2i.DOWN, Vector2i.UP, Vector2i.LEFT, Vector2i.RIGHT] as Array[Vector2i]:
+				var c: Vector2i = o + Vector2i(x, y) + to
+				if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c) != Building.WHY_SEALS:
+					# let through beside a half-filled tile: he does get away
+					var at: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_WORKBENCH, c, feet)
+					if WorldItems.place_refusal(d, feet, WorldData.PLACEABLE_WORKBENCH, c).is_empty() and _by_fine(d, at) and _gets_away(d, feet, 192.0):
+						allowed += 1
+						for t: int in at.size.x:
+							d.set_value(WorldData.Layer.PLACEABLE, at.position + Vector2i(t, 0), WorldData.PLACEABLE_WORKBENCH)
+						if not _gets_away(d, feet, 192.0):
+							shut.append("%s aiming %s" % [o + Vector2i(x, y), to])
+						for t: int in at.size.x:
+							d.set_value(WorldData.Layer.PLACEABLE, at.position + Vector2i(t, 0), WorldData.PLACEABLE_NONE)
+					continue
+				asked += 1
+				var with_it: WorldData = _raised(kind, 0)
+				var r: Rect2i = WorldItems.place_rect_from(WorldData.PLACEABLE_WORKBENCH, c, feet)
+				for t: int in r.size.x * r.size.y:
+					with_it.set_value(WorldData.Layer.PLACEABLE, r.position + Vector2i(t % r.size.x, t / r.size.x), WorldData.PLACEABLE_WORKBENCH)
+				with_it.blocked_grid()
+				var all: Array[Vector2] = WorldItems.reserved_feet(d)  # whom the rule looks after: the one who places it, and where players appear
+				all.append(feet)
+				if all.all(func(f: Vector2) -> bool: return _gets_away(with_it, f, Config.BUILD_SEAL_REACH_TILES * Config.TILE)):
+					wrong.append("%s aiming %s" % [o + Vector2i(x, y), to])
+	check(allowed > 50 and shut.is_empty(), "village %d: %d workbenches beside half-filled tiles, %d shut him in: %s" % [kind, allowed, shut.size(), shut.slice(0, 5)])
+	note("village %d: %d refused as shutting in, %d wrongly: %s" % [kind, asked, wrong.size(), wrong.slice(0, 5)])
+	# What is left are nooks one leaves aslant, past the middle of no tile: the rule walks from middle to middle (_walk_out).
+	check(wrong.size() <= (4 if kind == Village.Kind.OAK else 18), "village %d: %d of %d refusals shut nobody in: %s" % [kind, wrong.size(), asked, wrong.slice(0, 5)])
+	if kind == Village.Kind.OAK:
+		check(WorldItems.place_refusal(d, Arena.spawn_feet(Vector2i(58, 52)), WorldData.PLACEABLE_WORKBENCH, Vector2i(58, 53)).is_empty(), "beside the garden a workbench goes down")
+
+
+## Whether a half-filled tile lies round `r`.
+static func _by_fine(d: WorldData, r: Rect2i) -> bool:
+	for y: int in range(r.position.y - 1, r.end.y + 1):
+		for x: int in range(r.position.x - 1, r.end.x + 1):
+			if d.fine.has(d.index_of(Vector2i(x, y))):
+				return true
+	return false
+
+
+## Whether feet at `from` walk `far` px away (Chebyshev), by single pixels.
+static func _gets_away(d: WorldData, from: Vector2, far: float) -> bool:
+	var seen: Dictionary[Vector2, bool] = {from: true}
+	var stack: Array[Vector2] = [from]
+	while not stack.is_empty():
+		var p: Vector2 = stack.pop_back()
+		if maxf(absf(p.x - from.x), absf(p.y - from.y)) >= far:
+			return true
+		for to: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+			var n: Vector2 = p + to * 2.0
+			if not seen.has(n) and Movement.can_stand(d, n) and Movement.can_stand(d, p + to):
+				seen[n] = true
+				stack.append(n)
+	return false
 
 
 ## The altar goes up a tier: whoever stood lawfully outside its light and is in it now gets out, round the houses where they stand in the way.

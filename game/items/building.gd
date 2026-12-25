@@ -214,7 +214,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		return WHY_COST
 	var kind: int = wall_kind_of(id)
 	var lays_floor: bool = floor_piece_of(id) != WorldData.FLOOR_PIECE_NONE
-	if Walls.is_natural(data, c) or data.blockers.has(c):
+	if Walls.is_natural(data, c) or data.blockers.has(c) or BossFight.pillar_ground(data, c) and not lays_floor:
 		return WorldItems.WHY_NOT_OPEN  # M12c-fix (review): nor on a standing pillar's tile (WorldData.blockers)
 	if lays_floor:
 		# M7-rf: the floor side's own byte: one floor piece a tile, laid before the wall or door that stands on it.
@@ -243,7 +243,7 @@ static func refusal(data: WorldData, feet: Vector2, id: StringName, c: Vector2i,
 		if data.in_bounds(below) and not Walls.is_wall(data, below):
 			if Village.keeps_clear(data, below) or kind == Walls.KIND_DOOR and Village.plot_at(data, below + DOWN) != null:
 				return WHY_OVER_WAY  # below a door's front is its one way out: the house would shut that too
-			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, below)) or _growing(data, below) \
+			if not Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, below)) or _growing(data, below) or BossFight.pillar_ground(data, below) \
 					or not data.drops_at(below).is_empty():
 				return WHY_HIDES
 	var cells: Array[Vector2i] = blocked_cells(data, id, c)
@@ -539,16 +539,16 @@ static func seals(data: WorldData, cells: Array[Vector2i], spots: Array[Vector2]
 		else:
 			var seen: Dictionary[Vector2i, bool] = {}
 			if i == 0:
-				after = reaches(data, start2, extra, seen, r + spread)
+				after = walks_out(data, start2, extra, seen, r + spread)
 				if after:
 					shared = seen
 			else:
-				after = reaches(data, start2, extra, seen, r, shared if _cheb(start2, walk[0]) <= SEAL_SHARE_TILES else none)
+				after = walks_out(data, start2, extra, seen, r, shared if _cheb(start2, walk[0]) <= SEAL_SHARE_TILES else none)
 			if not after and not extra.has(start2):
 				shut = seen  # the whole region: no tile r (+ spread) away, no shared tile
 				shut_box = _box_of(seen)
 				after = _far_in(shut_box, start2, r)
-		if not after and reaches(data, start2, none):
+		if not after and walks_out(data, start2, none):
 			return true
 	return false
 
@@ -618,6 +618,8 @@ static func _detour_ring(data: WorldData, cells: Array[Vector2i], open_tiles: Ar
 		ring.append(Vector2i(a.x, y2))
 	var open: Array[bool] = []
 	for t: Vector2i in ring:
+		if data.in_bounds(t) and data.fine.has(data.index_of(t)):
+			return false  # half open: a way may lead through it that this ring does not see (the walk decides)
 		open.append(_passable(data, t, none))
 	var runs: int = 0
 	for i: int in ring.size():
@@ -634,12 +636,26 @@ static func _detour_ring(data: WorldData, cells: Array[Vector2i], open_tiles: Ar
 ## breadth-first walk stepped on every tile within the reach first). `seen` gets the tiles walked (all of the region when
 ## the answer is false). For seals(): `radius` instead of the reach (-1 = the reach), and true as soon as the walk steps
 ## onto a tile of `meet` (tiles known to lead that far). `doors_shut`: for whom a closed door is a wall (heretics, animals: Config.DOOR_ANYONE).
+## Whole tiles only: the animals, the heretics and the merchant are put where this says so. For people see walks_out.
 static func reaches(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool],
 		seen: Dictionary[Vector2i, bool] = {}, radius: int = -1, meet: Dictionary[Vector2i, bool] = {},
 		doors_shut: bool = false) -> bool:
+	return _walk_out(data, start, extra, seen, radius, meet, doors_shut, false)
+
+
+## reaches() for a person's feet. Beside finely divided tiles (WorldData.fine, a new village's slanted walls), which count as blocked whole, a walk that gets nowhere is tried
+## again by the feet's own rule (Movement.passes): between two houses it called people shut in who walked out at their ease.
+static func walks_out(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool], seen: Dictionary[Vector2i, bool] = {}, radius: int = -1,
+		meet: Dictionary[Vector2i, bool] = {}) -> bool:
+	return _walk_out(data, start, extra, seen, radius, meet, false, false) \
+		or not data.fine.is_empty() and _walk_out(data, start, extra, seen, radius, meet, false, true)
+
+
+static func _walk_out(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i, bool], seen: Dictionary[Vector2i, bool], radius: int,
+		meet: Dictionary[Vector2i, bool], doors_shut: bool, fine: bool) -> bool:
 	var r: int = radius if radius >= 0 else Config.BUILD_SEAL_REACH_TILES
 	seen.clear()
-	if not _passable(data, start, extra, doors_shut):
+	if not _passable(data, start, extra, doors_shut) and not (fine and not extra.has(start) and data.in_bounds(start) and data.fine.has(data.index_of(start))):
 		return false
 	if meet.has(start):
 		return true
@@ -652,7 +668,8 @@ static func reaches(data: WorldData, start: Vector2i, extra: Dictionary[Vector2i
 		_steps_outward(c - start, order)
 		for d: Vector2i in order:
 			var n: Vector2i = c + d
-			if seen.has(n) or not _passable(data, n, extra, doors_shut):
+			if seen.has(n) or not (_passable(data, n, extra, doors_shut) and not (fine and data.fine.has(data.index_of(c)) and not Movement.passes(data, c, n, c == start)) \
+					or fine and data.in_bounds(n) and not extra.has(n) and data.fine.has(data.index_of(n)) and Movement.passes(data, c, n, c == start)):
 				continue
 			if _cheb(n, start) >= r or meet.has(n):
 				return true
