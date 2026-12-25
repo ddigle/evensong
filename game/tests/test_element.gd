@@ -239,7 +239,6 @@ func _check_blows() -> void:
 		check_eq(more, 0 if element.is_empty() else 1, "%s: one sort of enemy" % element)
 
 
-## Real arrows of an ice bow (18, 15% zeal: 21): the element and the zeal land on a deer, neither on a rare one.
 ## A blow whose element tells has the element's colour in its spark; another foe, another item in hand or a broken weapon: the plain one.
 func _check_sparks() -> void:
 	var fire: ItemStack = ItemStack.new(Element.variant(&"sword_t1", Element.FIRE), 1, 0, 90)
@@ -251,6 +250,7 @@ func _check_sparks() -> void:
 	check(Feel.spark_of(fire.id, fire, Element.Foe.HERETIC) == Feel.SPARK_FOE, "broken: the plain one")
 
 
+## Real arrows of an ice bow (18, 15% zeal: 21): the element and the zeal land on a deer, neither on a rare one.
 func _check_arrows() -> void:
 	for row: Array in [[&"deer", 26], [&"lamp_fox", 18]]:
 		var kind: StringName = row[0]

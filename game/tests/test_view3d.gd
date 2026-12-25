@@ -363,7 +363,7 @@ func _check_game() -> void:
 	view.world.add_child(flash)
 	flash.stand(view.world.entities)
 	await await_frames(2)
-	check(view.cards._of.has(flash.flare) and view.cards._of[flash.flare].loft != null, "the altar's flare stands over the picture, not on the ground")
+	check(view.cards._of.has(flash.flare) and view.cards._of[flash.flare].loft.is_valid(), "the altar's flare stands over the picture, not on the ground")
 	flash.free()
 	await await_frames(2)
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
