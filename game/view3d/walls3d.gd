@@ -99,6 +99,17 @@ static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
 	return Rect2(c.x * t, from, t, to - from)
 
 
+## Which picture wall `c`'s top takes over the tiles of row `y` (its own, or the one its face hangs over): BuildView.mask_of's sides, but by what
+## stands there in 3D, where a wall's top reaches over its face too. No edge is drawn between two tops that meet.
+static func top_mask(data: WorldData, c: Vector2i, y: int) -> int:
+	var m: int = BuildView.mask_of(data, c) & 5
+	for side: Vector2i in [Vector2i(1, 2), Vector2i(-1, 8)] as Array[Vector2i]:
+		var n: Vector2i = Vector2i(c.x + side.x, y)
+		if Walls.is_built(data, n) or BuildView.shows_face(data, n + Vector2i(0, -1)):
+			m |= side.y
+	return m
+
+
 func _wall(c: Vector2i) -> void:
 	var d: WorldData = builds.data
 	var r: Rect2 = foot_of(d, c)
@@ -111,14 +122,14 @@ func _wall(c: Vector2i) -> void:
 		BuildView.FABLE_FACES_Y, Config.TILE, HEIGHT)
 	# the top, a tile's picture for each 16 px: over the face too, the stonework runs on
 	var top: Rect2i = BuildView.fable_top_rect(d, c)
-	var m: int = BuildView.mask_of(d, c)
+	var m: int = top_mask(d, c, c.y)
 	var split: float = minf(r.end.y, (c.y + 1) * Config.TILE)
 	var z: float = split / Ground3D.A * Ground3D.PX
 	if face or meets_rock(d, c):
 		_flat(a.x, a.z, b.x, z, b.y, Rect2((m | 4) * Config.TILE, top.position.y, Config.TILE, split - r.position.y))
-		_flat(a.x, z, b.x, b.z, b.y, Rect2(((m & ~4) | 1) * Config.TILE, top.position.y, Config.TILE, Config.TILE))
+		_flat(a.x, z, b.x, b.z, b.y, Rect2(((top_mask(d, c, c.y + 1) & ~4) | 1) * Config.TILE, top.position.y, Config.TILE, Config.TILE))
 	else:
-		_flat(a.x, a.z, b.x, b.z, b.y, Rect2(top.position.x, top.position.y, Config.TILE, r.size.y))
+		_flat(a.x, a.z, b.x, b.z, b.y, Rect2(m * Config.TILE, top.position.y, Config.TILE, r.size.y))
 	if face:
 		_quad(Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK,
 			Rect2(BuildView.fable_face_rect(d, c)), 1.0)

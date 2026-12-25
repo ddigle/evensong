@@ -235,6 +235,13 @@ func _check_game() -> void:
 	world.builds.update_cell(c)
 	await await_frames(2)
 	check_eq(view.walls.get_child_count(), 0, "taken down, it is gone")
+	# an inner corner: the wall going south of it meets the top that lies over its neighbour's face, and only that
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
+		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_STONE
+	check(Walls3D.top_mask(world.data, c + Vector2i(0, 1), c.y + 1) & 2 != 0 and Walls3D.top_mask(world.data, c + Vector2i(0, 2), c.y + 2) & 2 == 0,
+		"no edge between two tops that meet")
+	for o: Vector2i in [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(0, 2)] as Array[Vector2i]:
+		world.data.layers[WorldData.Layer.WALL][(c.y + o.y) * world.data.size.x + c.x + o.x] = Walls.KIND_NONE
 	await _check_props(main, view)
 	# somebody comes and goes
 	var guest: Sprite2D = Sprite2D.new()
