@@ -595,12 +595,13 @@ func _clear(list: VBoxContainer) -> void:
 
 ## loop 12-24: a save's name as the menu writes it: a long one in Hangul pushed the buttons beside it off the 480 px view. Cut in its middle to
 ## NAME_W px (PROVISIONAL: two of them and a title's words fit), so names that differ at their ends stay apart beside 지우기.
-static func cut_name(save_name: String) -> String:
-	if UiText.width(save_name) <= NAME_W:
+## `w`, `ends`: another width, and how many of its last letters stay.
+static func cut_name(save_name: String, w: int = NAME_W, ends: int = NAME_TAIL) -> String:
+	if UiText.width(save_name) <= w:
 		return save_name
-	var tail: String = NamesKo.CUT_MARK + save_name.right(NAME_TAIL)
-	var n: int = save_name.length() - NAME_TAIL
-	while n > 1 and UiText.width(save_name.left(n) + tail) > NAME_W:
+	var tail: String = NamesKo.CUT_MARK + save_name.right(ends)
+	var n: int = save_name.length() - ends
+	while n > 1 and UiText.width(save_name.left(n) + tail) > w:
 		n -= 1
 	return save_name.left(n) + tail
 
@@ -648,6 +649,11 @@ func _fill_room() -> void:
 	_say(_room_error, "")
 
 
+## PROVISIONAL: a recent room's address on its button (px inside it), and how many of its last letters stay (the end of the name and the port).
+const ADDRESS_W: int = 120
+const ADDRESS_TAIL: int = 11
+
+
 ## 2-4: the newest address is in the field already (press Enter to go back to the same room).
 func _fill_join() -> void:
 	_join_title.text = "들어가기 · %s" % cut_name(picked_character)
@@ -657,7 +663,7 @@ func _fill_join() -> void:
 		_join_recent.remove_child(c)
 		c.queue_free()
 	for a: String in settings.addresses:
-		var b: Button = MenuTheme.button(a, _use_address.bind(a), 135)
+		var b: Button = MenuTheme.button(cut_name(a, ADDRESS_W, ADDRESS_TAIL), _use_address.bind(a), 135)
 		b.clip_text = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_join_recent.add_child(b)
@@ -808,8 +814,8 @@ func set_new_class(id: String) -> void:
 	for k: String in _class_buttons:
 		_class_buttons[k].button_pressed = k == id
 	var info: PackedStringArray = NamesKo.class_info(id)
-	_class_role.text = info[0]
-	_class_only.text = info[1]
+	_class_role.text = Pad.words(info[0])
+	_class_only.text = Pad.words(info[1])
 	_preview.class_id = id
 	_show_colors()
 

@@ -57,8 +57,8 @@ func _check_skill_keys() -> void:
 			check(slot.encloses(plate) and plate.end.x == slot.end.x and plate.end.y == slot.end.y
 				and plate.size.x == UiText.width(shown) + 2, "the key '%s': its plate in the slot's bottom-right corner (%s)" % [label, plate])
 		else:
-			check(plate.end.y == slot.position.y and absi(plate.get_center().x - slot.get_center().x) <= 1 and plate.size.x == UiText.width(shown) + 2,
-				"R84: the key '%s': its plate above the slot, centred (%s)" % [label, plate])
+			check(plate.end.y == Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).position.y - 1 - (Hud.skill_slot_origin(0, Config.HOTBAR_SLOTS, VIEW).y - slot.position.y) and absi(plate.get_center().x - slot.get_center().x) <= 1 and plate.size.x == UiText.width(shown) + 2,
+				"R84: the key '%s': its plate above the slot and the resource bar over it, centred (%s)" % [label, plate])
 	for wide: String in ["Caps", "PgUp", "PgDn", "Tab", "숫4"]:
 		check_eq(Hud.skill_key_text(wide), wide, "R84: '%s' whole (%d px)" % [wide, UiText.width(wide)])
 	# Review (12-12): what a slot draws for a key the player changed is that whole name (not its first three letters); a default key draws its
@@ -84,6 +84,26 @@ func _check_skill_keys() -> void:
 	rebound.apply()
 	var r_key: String = Hud.skill_key_shown(3)
 	check_eq(r_key, "Tab", "R on Tab draws its whole name")
+	# Three wide names side by side: none runs into another nor into the resource bar, and the row's words stand over them all.
+	for row: Array in [[&"skill_1", KEY_PAGEUP], [&"skill_2", KEY_PAGEDOWN], [&"skill_3", KEY_CAPSLOCK]]:
+		var action: StringName = row[0]
+		var code: Key = row[1]
+		var key_ev: InputEventKey = InputEventKey.new()
+		key_ev.physical_keycode = code
+		rebound.bind(action, key_ev)
+	rebound.apply()
+	var plates: Array[Rect2i] = Hud.skill_key_plates(Config.HOTBAR_SLOTS, VIEW)
+	var bar_top: Rect2i = Hud.skill_bar_rect(Config.HOTBAR_SLOTS, VIEW).grow(1)
+	for i: int in plates.size():
+		check(plates[i].has_area() and not plates[i].intersects(bar_top) and (i == 0 or not plates[i].intersects(plates[i - 1])),
+			"the plate of slot %d (%s) is clear of the bar and of its neighbour" % [i, plates[i]])
+		check(Hud.skill_text_left("집중 100 필요", Config.HOTBAR_SLOTS, VIEW).y + UiText.LINE <= plates[i].position.y, "the words stand over it")
+	for side: int in [8, 9]:
+		var thumb: InputEventMouseButton = InputEventMouseButton.new()
+		thumb.button_index = side as MouseButton
+		rebound.bind(&"skill_1" if side == 8 else &"skill_2", thumb)
+	rebound.apply()
+	check_eq([Hud.skill_key_shown(0), Hud.skill_key_shown(1)], ["마8", "마9"], "the thumb buttons keep their numbers")
 	GameSettings.new().apply()  # the project's keys again
 	check_eq(Hud.skill_key_shown(0), "", "the default key again: its digit, no name")
 	# Review (12-12): the plate goes under the cooldown veil (the veil darkens it and its sweep line crosses it: the plate had covered most of
@@ -444,7 +464,7 @@ func _check_milestone_fits() -> void:
 	lines.append_array(NamesKo.RELIC_BENCH_HOW.values())  # playtest2 dungeon2-q6
 	lines.append_array(NamesKo.PROMPT_NOTES.values())  # quality 12-11
 	lines.append_array(prayer)
-	var longest: String = "m".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
+	var longest: String = "가".repeat(Config.SAVE_NAME_MAX)  # playtest together-7: the widest name a room note can carry
 	lines.append_array([NamesKo.room_joined(longest, "paladin"), NamesKo.room_left(longest, "paladin"), NamesKo.room_joined("", "herbalist"),
 		NamesKo.room_left("", "herbalist")])
 	for text: String in lines:
