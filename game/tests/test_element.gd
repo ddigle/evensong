@@ -357,6 +357,11 @@ func _check_broken() -> void:
 	inv.add(Element.variant(SwordT1, Element.ICE), 1)
 	check(Crafting.craft(r, "miner", inv).ok() and inv.stack_at(0).id == SwordT1 and inv.count_of(&"sword_t1_fire") == 1, "the whole one is taken instead")
 	var fire: Dictionary[StringName, int] = {&"sword_t1_fire": 1, &"crystal_ice": 2}
+	# Another's fire sword, never a plain one: broken and mended he may put the fire back on.
+	var taken: Inventory = bag({&"sword_t1_fire": 1, &"crystal_fire": 4})
+	taken.stack_at(0).id = Element.plain(taken.stack_at(0).id)
+	check(not taken.has_seen(SwordT1) and Crafting.unlocked(r, taken), "it was his with this element: the row is there")
+	check(Crafting.craft(r, "miner", taken).ok(), "and made")
 	check_eq(Sfx.bag_event(fire, {SwordT1: 1, &"crystal_ice": 2}, &""), &"", "an element gone with the break: nothing was picked up")
 	check_eq(Sfx.bag_event(fire, {&"sword_t1_ice": 1}, Crafting.CIRCLE), Sfx.CRAFT_EVENTS[Crafting.CIRCLE], "an enchant is heard as one")
 

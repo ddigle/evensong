@@ -1059,7 +1059,6 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 	if data == null or not data.in_bounds(to) or not Movement.can_stand(data, (Vector2(to) + Vector2(0.5, 0.5)) * Config.TILE):
 		return out
 	var parent: Dictionary[Vector2i, Vector2i] = {from: from}
-	var fine: Dictionary[int, int] = Village.fine_cells(data)
 	var queue: Array[Vector2i] = [from]
 	var i: int = 0
 	while i < queue.size() and i < WALKPATH_SEARCH_MAX:
@@ -1069,7 +1068,7 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 			break
 		for d: Vector2i in DungeonGen.STEPS:
 			var n: Vector2i = c + d
-			if parent.has(n) or not data.in_bounds(n) or not _walks(data, c, n, fine, c == from):
+			if parent.has(n) or not data.in_bounds(n) or not Movement.passes(data, c, n, c == from):
 				continue
 			parent[n] = c
 			queue.append(n)
@@ -1080,23 +1079,6 @@ static func find_path(data: WorldData, from: Vector2i, to: Vector2i) -> Array[Ve
 		out.push_front(at)
 		at = parent[at]
 	return out
-
-
-## Whether the feet get from the middle of tile `c` to the middle of its neighbour `n`. Beside a finely divided tile (Village.fine_cells) both
-## middles may be open with a fence between them. `first`: the walker stands on `c`, perhaps beside its blocked middle.
-static func _walks(data: WorldData, c: Vector2i, n: Vector2i, fine: Dictionary[int, int], first: bool = false) -> bool:
-	var to: Vector2 = (Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE
-	if not Movement.can_stand(data, to):
-		return false
-	if not fine.has(data.index_of(c)) and not fine.has(data.index_of(n)):
-		return true
-	var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
-	if first and not Movement.can_stand(data, from):
-		return true
-	for part: float in [0.25, 0.5, 0.75]:
-		if not Movement.can_stand(data, from.lerp(to, part)):
-			return false
-	return true
 
 
 ## The direction (-1/0/1) that brings an axis distance `d` toward 0, 0 when within ARRIVE_PX.
