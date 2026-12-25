@@ -416,6 +416,8 @@ class CreatureTrack:
 	var snaps: Array[CreatureSnap] = []
 	## The host tick of the first batch it was missing from (-1 = still there).
 	var gone_at: int = -1
+	## The host tick it was first seen dead at (-1 = alive): how far its corpse is.
+	var dead_at: int = -1
 	## perf [10]: the creature NetCombat.sample draws for it, filled again in place every frame (null: not drawn yet).
 	var sim: CreatureSim = null
 
@@ -1171,6 +1173,11 @@ static func sample_creature(tr: CreatureTrack, t_draw: float, positions: Diction
 	c.facing = a.e.facing
 	c.walking = a.e.walking
 	c.state = a.e.state
+	if c.state != CreatureSim.State.DEAD:
+		tr.dead_at = -1
+	elif tr.dead_at < 0:
+		tr.dead_at = a.tick
+	c.state_ticks = maxi(floori(t_draw) - tr.dead_at, 0) if tr.dead_at >= 0 else 0
 	c.hp = a.e.hp
 	c.flash_ticks = maxi(a.e.flash - maxi(floori(t_draw - a.tick), 0), 0)
 	c.clock = maxi(floori(t_draw), 0)

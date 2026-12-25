@@ -8,6 +8,7 @@ global uniform float shine;
 instance uniform vec4 cell;    // x, y, w, h in px of the sheet
 instance uniform float rim = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there = 1.0;    // how much of it is drawn: less where someone stands behind it
+instance uniform float gone = 0.0;    // a corpse: how far it has fallen to ash
 uniform bool many = false;    // a MultiMesh: each has its cell in its custom data
 const int FEET = 16;    // Decor3D.FEET
 uniform vec4 feet[FEET];    // who walks through the grass: x and z in the world of where they are, and of where it has not risen yet behind them
@@ -55,6 +56,14 @@ void fragment() {
 	px = seam + clamp((px - seam) / max(fwidth(px), vec2(1e-5)), -0.5, 0.5);
 	px = clamp(px, box.xy + 0.5, box.xy + box.zw - 0.5);
 	vec4 c = textureLod(sheet, px / size, 0.0);
+	if (gone > 0.0) {    // px by px, the upper ones first
+		vec2 bit = floor(px) - box.xy;
+		float last = 0.75 * fract(sin(dot(bit, vec2(12.99, 78.23))) * 43758.5) + 0.25 * bit.y / box.w;
+		if (last < gone) {
+			discard;
+		}
+		c.rgb = mix(c.rgb, vec3(0.19, 0.17, 0.17), smoothstep(0.35, 0.0, last - gone) * min(gone * 6.0, 1.0));
+	}
 	if (!FRONT_FACING) {
 		NORMAL = -NORMAL;
 	}

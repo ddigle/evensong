@@ -221,6 +221,32 @@ func _check_ice(view: View3D) -> void:
 
 
 
+## A wall that breaks, comes down or goes up throws stone or dust; a door that opens does not.
+func _check_debris(view: View3D) -> void:
+	var rock: int = Walls.KIND_ROCK
+	for row: Array in [[rock, Walls.pack(rock, 1), Debris3D.Kind.HIT], [Walls.pack(rock, 2), 0, Debris3D.Kind.BREAK], [0, Walls.KIND_STONE, Debris3D.Kind.PUT],
+			[Walls.KIND_DOOR_OPEN, 0, Debris3D.Kind.BREAK], [Walls.KIND_DOOR, Walls.KIND_DOOR_OPEN, Debris3D.Kind.NONE], [rock, rock, Debris3D.Kind.NONE]] as Array[Array]:
+		var was: int = row[0]
+		var now: int = row[1]
+		check_eq(Debris3D.kind_of(was, now), row[2], "wall %d to %d" % [was, now])
+	var c: Vector2i = Vector2i((view.main.player.position / Config.TILE).floor()) + Vector2i(2, 0)
+	var before: int = view.debris.get_child_count()
+	Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.WALL, c, 0), Walls.KIND_STONE)
+	check_eq(view.debris.get_child_count(), before + 2, "stone and dust")
+	Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.WALL, c + Vector2i(60, 0), 0), Walls.KIND_STONE)
+	check_eq(view.debris.get_child_count(), before + 2, "far away: nothing")
+	Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_CHEST), WorldData.PLACEABLE_NONE)
+	check_eq(view.debris.get_child_count(), before + 3, "a chest put down: dust")
+	Debris3D.edited(view.world, EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, c, WorldData.PLACEABLE_STUMP), WorldData.PLACEABLE_TREE)
+	check_eq(view.debris.get_child_count(), before + 3, "a tree has its own way to go")
+	var h: HereticSim = HereticSim.new()
+	h.state = HereticSim.State.DEAD
+	h.state_ticks = HereticSim.death_ticks() + Config.HERETIC_CORPSE_TICKS - Heretic.ASH_TICKS
+	check_eq(h.ashen(Heretic.ASH_TICKS), 0.0, "a corpse lies whole")
+	h.state_ticks += Heretic.ASH_TICKS
+	check(h.finished() and h.ashen(Heretic.ASH_TICKS) == 1.0, "all ash when it is gone")
+
+
 ## The mill comes up in one piece: its sails keep to their axle, and nothing of it shows at first.
 func _check_sails(view: View3D) -> void:
 	var parts: Array[SolidStage.Seen] = []
@@ -368,6 +394,7 @@ func _check_game() -> void:
 	flash.free()
 	await await_frames(2)
 	check_eq(view.world.entities.get_child_count(), had, "and goes with its moment")
+	_check_debris(view)
 	var seen_up: int = 0
 	for e: SolidStage.Seen in view.solids.shown:
 		if e.sprite.is_visible_in_tree() and e.spec != null and String(e.spec.key).contains("well"):
