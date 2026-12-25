@@ -27,6 +27,11 @@ var key: Array = []
 ## playtest2 base-7: the 1 px outline is drawn from this child above the entities (z 1; unshaded like the ghost): a ghost on the tile just
 ## above a station or a tree was hidden whole under its picture. The filled ghost stays below the entities (under the player).
 var outline: Node2D = null
+## The 3D view stands what would be put down there itself (Ghost3D): only what lies flat is drawn here (the outline, the refused tiles, a floor piece).
+var stands: bool = false:
+	set(v):
+		stands = v
+		_redraw()
 
 static var _images: Dictionary[String, ImageTexture] = {}
 
@@ -86,7 +91,7 @@ func _draw() -> void:
 	if placeable != WorldData.PLACEABLE_NONE:
 		_draw_station()
 		return
-	if piece.is_empty():
+	if piece.is_empty() or (stands and piece != Building.STONE_FLOOR):
 		return
 	draw_texture(texture_for(piece, allowed), Vector2(art_offset(piece)))
 
@@ -116,7 +121,8 @@ func outline_points() -> Array[Vector2i]:
 func _draw_station() -> void:
 	var origin: Vector2i = FixtureView.furniture_origin(placeable, rect)
 	var at: Vector2i = rect.position * Config.TILE
-	draw_texture(station_texture(placeable, allowed, posmod(origin.x + origin.y, 2)), Vector2(origin - at))
+	if not stands:
+		draw_texture(station_texture(placeable, allowed, posmod(origin.x + origin.y, 2)), Vector2(origin - at))
 	for t: Vector2i in bad:
 		var lo: Vector2i = (t - rect.position) * Config.TILE
 		for y: int in Config.TILE:
