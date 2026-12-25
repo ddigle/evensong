@@ -169,15 +169,6 @@ static func burst_of(a: Arena, kind: int) -> Arena.Burst:
 	return null
 
 
-static func opaque(img: Image) -> int:
-	var n: int = 0
-	for y: int in img.get_height():
-		for x: int in img.get_width():
-			if img.get_pixel(x, y).a8 > 0:
-				n += 1
-	return n
-
-
 # --- the tables ------------------------------------------------------------------------------------------
 
 func _check_tables() -> void:
@@ -213,7 +204,6 @@ func _check_tables() -> void:
 		check(Skills.cooldown_ticks(id) > 0, "%s has a cooldown" % id)
 		check(RigData.is_action(Skills.anim(id)), "%s plays a body action the slice has" % id)
 		check(Skills.num_i(id, "impact") < RigData.frame_count(Skills.anim(id)), "%s lands inside its action" % id)
-		check(SkillIcons.MAPS.has(id) and SkillIcons.map_for(id) != SkillIcons.LATER_MAP, "%s has its own icon" % id)
 		check(not ItemDB.has(id) and Skills.is_skill(id), "%s is a skill id, no item id" % id)
 	check_eq(Skills.POINT_SKILLS, [Skills.HOLY_BURST, Skills.ARROW_RAIN, Skills.ROCKFALL, Skills.HEALING_MIST] as Array[StringName],
 		"the skills aimed at a point")
@@ -1274,94 +1264,15 @@ func _check_determinism() -> void:
 # --- what is drawn ------------------------------------------------------------------------------------------------
 
 func _check_views() -> void:
-	# Arcs: only the dots within half the arc of the aim.
-	for kind: int in [Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP]:
-		check(CombatView.is_arc(kind), "kind %d is an arc" % kind)
-		for frame: int in CombatView.BURST_FRAMES:
-			var img: Image = CombatView.burst_image(kind, frame, 28.0, 0, 120.0)
-			var half: int = CombatView.burst_half(28.0)
-			var wrong: int = 0
-			for y: int in img.get_height():
-				for x: int in img.get_width():
-					if img.get_pixel(x, y).a8 > 0 and absf(Vector2(x - half, y - half).angle()) > deg_to_rad(60.0 + 12.0):
-						wrong += 1
-			var full: Image = CombatView.burst_image(kind, frame, 28.0, 0, 360.0)
-			check(wrong == 0 and opaque(img) > 0 and opaque(img) < opaque(full), "arc %d frame %d: only in front (%d of %d px)" % [kind, frame, opaque(img), opaque(full)])
-	var west: Image = CombatView.burst_image(Arena.BurstKind.SWEEP, 2, 26.0, Combat.AIM_STEPS / 2, 120.0)
-	var east: Image = CombatView.burst_image(Arena.BurstKind.SWEEP, 2, 26.0, 0, 120.0)
-	var wh: int = CombatView.burst_half(26.0)
-	var west_right: int = 0
-	var east_left: int = 0
-	for y5: int in west.get_height():
-		for x5: int in west.get_width():
-			if west.get_pixel(x5, y5).a8 > 0 and x5 > wh + 2:
-				west_right += 1
-			if east.get_pixel(x5, y5).a8 > 0 and x5 < wh - 2:
-				east_left += 1
-	check(west_right == 0 and east_left == 0 and opaque(west) > 0, "an arc turns with its aim (west / east)")
-	for kind2: int in [Arena.BurstKind.OATH, Arena.BurstKind.HOLY, Arena.BurstKind.RAIN, Arena.BurstKind.ROCKS]:
-		var ring: Image = CombatView.burst_image(kind2, 2, 32.0)
-		var half2: int = CombatView.burst_half(32.0)
-		var off: int = 0
-		for y2: int in ring.get_height():
-			for x2: int in ring.get_width():
-				if ring.get_pixel(x2, y2).a8 > 0 and absf(Vector2(x2 - half2, y2 - half2).length() - 32.0) > 2.5:
-					off += 1
-		check(off == 0 and opaque(ring) >= CombatView.BURST_MIN_DOTS * 3, "ring %d: its dots on the ring" % kind2)
-	# The strike's warning: the outer ring at the radius, the inner ring at frame / STRIKE_FRAMES of it, the plus.
-	for frame2: int in CombatView.STRIKE_FRAMES:
-		var s_img: Image = CombatView.strike_image(Arena.StrikeKind.ROCKS, frame2, 28.0)
-		var hh: int = CombatView.burst_half(28.0)
-		var outer: int = 0
-		var inner: int = 0
-		var stray: int = 0
-		var inner_r: float = 28.0 * frame2 / CombatView.STRIKE_FRAMES
-		for y3: int in s_img.get_height():
-			for x3: int in s_img.get_width():
-				var px: Color = s_img.get_pixel(x3, y3)
-				if px.a8 == 0:
-					continue
-				var dist: float = Vector2(x3 - hh, y3 - hh).length()
-				if absf(dist - 28.0) <= 0.75:
-					outer += 1
-				elif frame2 > 0 and absf(dist - inner_r) <= 0.75:
-					inner += 1
-				elif dist > 1.01:
-					stray += 1
-		check(outer >= ceili(TAU * 28.0 / CombatView.STRIKE_DOT_SPACING_PX) - 2 and stray == 0 and (frame2 == 0 or inner > 0),
-			"warning frame %d: outer %d, inner %d, stray %d" % [frame2, outer, inner, stray])
-	check(CombatView.strike_frame(0, 60) == 0 and CombatView.strike_frame(59, 60) == 3 and CombatView.strike_frame(30, 60) == 2,
-		"the warning fills in over the delay")
+	for kind: int in Arena.BurstKind.values():
+		check_eq(CombatView.is_arc(kind), kind in [Arena.BurstKind.CRUSH, Arena.BurstKind.HEAVY, Arena.BurstKind.SWEEP], "burst %d: an arc" % kind)
 	check(CombatView.fall_offset(Config.SKILL_FALL_TICKS + 1) == -1 and CombatView.fall_offset(Config.SKILL_FALL_TICKS) == Config.SKILL_FALL_HEIGHT_PX
 		and CombatView.fall_offset(0) == 0, "the shapes are seen falling only in the last %d ticks" % Config.SKILL_FALL_TICKS)
-	var fall: Image = CombatView.fall_image(Arena.StrikeKind.ARROWS, 32.0)
-	var fh: int = CombatView.burst_half(32.0)
-	var tips: int = 0
-	for spot: Vector2i in CombatView.fall_spots(32.0):
+	var spots: Array[Vector2i] = CombatView.fall_spots(32.0)
+	check_eq(spots.size(), CombatView.STRIKE_SHAPES, "a spot per falling shape")
+	for spot: Vector2i in spots:
 		check(spot.length() <= 32.0 * CombatView.STRIKE_SHAPE_SPREAD + 1.0, "a falling shape inside the circle")
-		if fall.get_pixel(fh + spot.x, fh + spot.y).to_rgba32() == ItemIcons.PALETTE["h"].to_rgba32():
-			tips += 1
-	check_eq(tips, CombatView.STRIKE_SHAPES, "each arrow's iron tip on its spot")
-	# The zones: the blessing's ring on its radius; the mist's puffs and its edge.
-	var bless: Image = CombatView.zone_image(Arena.ZoneKind.BLESSING, 1, 64.0)
-	var bh: int = CombatView.burst_half(64.0)
-	var boff: int = 0
-	for y4: int in bless.get_height():
-		for x4: int in bless.get_width():
-			if bless.get_pixel(x4, y4).a8 > 0 and absf(Vector2(x4 - bh, y4 - bh).length() - 64.0) > 2.5:
-				boff += 1
-	check(boff == 0 and opaque(bless) > 100, "the blessing: a ring of dots on its radius")
-	var mist: Image = CombatView.zone_image(Arena.ZoneKind.MIST, 0, 32.0)
-	var mh: int = CombatView.burst_half(32.0)
-	var middles: int = 0
-	for spot2: Vector2i in CombatView.mist_spots(0, 32.0):
-		if mist.get_pixel(mh + spot2.x, mh + spot2.y).to_rgba32() == ItemIcons.PALETTE["s"].to_rgba32():
-			middles += 1
-	check(middles >= CombatView.MIST_PUFFS / 2 and opaque(mist) > CombatView.MIST_PUFFS * 10,
-		"the mist's puffs with their ivory hearts (%d middles, %d px)" % [middles, opaque(mist)])
-	check(CombatView.mist_spots(1, 32.0) != CombatView.mist_spots(0, 32.0) and CombatView.zone_frame(CombatView.ZONE_FRAME_TICKS) == 1,
-		"the mist drifts from frame to frame")
-	# The view's nodes: a ring on the ground layer, the falling shapes with the entities, the zone on the ground layer.
+	# The view's nodes: the warning on the ground layer, the falling shapes with the entities, the zone on the ground layer.
 	var d: WorldData = open_world()
 	var a: Arena = arena_for(d)
 	var holder: Node2D = Node2D.new()
@@ -1386,7 +1297,8 @@ func _check_views() -> void:
 	view.sync(none)
 	var fall_node: Node2D = view.strike_falls[s.id]
 	var sprite: Sprite2D = fall_node.get_node(^"Sprite") as Sprite2D
-	check(fall_node.visible and sprite.position.y == -CombatView.burst_half(28.0) - Config.SKILL_FALL_HEIGHT_PX, "the rocks start falling from above")
+	check(fall_node.visible and sprite.position.y == -CombatView.burst_half(28.0) - ShotArt.FALL_ROOM - Config.SKILL_FALL_HEIGHT_PX,
+		"the rocks start falling from above")
 	steps(a, none, Config.SKILL_FALL_TICKS)
 	view.sync(none)
 	check(view.strike_rings.is_empty() and view.strike_falls.is_empty(), "landed: the strike's nodes gone")
@@ -1403,38 +1315,17 @@ func _check_views() -> void:
 	check(hn.anim == HereticSim.Anim.HURT and hn.frame == Config.SKILL_STUN_FRAME, "and the hurt pose held")
 	view.clear()
 	check(view.ground == null and holder.get_child_count() == 1, "clear() frees the ground layer")
-	for kind3: int in [EffectMarks.Kind.WARD, EffectMarks.Kind.STUN, EffectMarks.Kind.SLOW]:
-		check(EffectMarks.image(kind3).get_size() == Vector2i(7, 7) and opaque(EffectMarks.image(kind3)) > 10, "mark %d is drawn" % kind3)
 
 
 # --- the HUD ---------------------------------------------------------------------------------------------------------
 
 func _check_hud() -> void:
-	# The ten icons' maps, pinned (the render check skills_hud draws a map against itself: a stray edit of a map would pass it).
-	# A deliberate new icon updates its digest here.
-	var digests: Dictionary[StringName, String] = {
-		&"crushing_blow": "2facb106faa74efe1121addc3cd350eb", &"fan_shot": "fd649cb4f6fe198d8c3fd86b72dc88d2",
-		&"holy_burst": "e7aaece377bae3364df4d7521a0e381a", &"heavy_strike": "690f0f0f404ad9d3481d42ea39f34766",
-		&"sweep": "6bfc4ad9cf703ecf6c69e44103165b24", &"guardian_oath": "7a2142443d29785862d36005da09b950",
-		&"arrow_rain": "4d32bb62a17b4a90a8c56adea9d799c4", &"blessing": "bccfd98387f17dc3ca20abe213da3847",
-		&"rockfall": "edee770b830b7eb90620df5f530258e8", &"healing_mist": "c16479c2e8f69fa0f779bf2aced3a4b1",
-	}
-	var maps_seen: Dictionary[String, StringName] = {}
-	for icon: StringName in digests:
-		var rows: PackedStringArray = []
-		for row: Variant in SkillIcons.MAPS[icon]:
-			var line: String = row
-			rows.append(line)
-		var joined: String = "\n".join(rows)
-		check_eq(joined.md5_text(), digests[icon], "%s's icon map as drawn (pinned)" % icon)
-		check(not maps_seen.has(joined), "%s's icon differs from the others" % icon)
-		maps_seen[joined] = icon
 	var d: WorldData = open_world()
 	for c: String in Config.CLASSES:
 		var p: Player = player(d, c, Vector2(100, 100))
 		for slot: int in [Skills.Slot.WEAPON, Skills.Slot.SIGNATURE]:
 			var id: StringName = Skills.kit_skill(c, slot)
-			check(SkillIcons.map_for(id) == SkillIcons.MAPS[id] and SkillIcons.texture_for(id) != null,
+			check(SkillIcons.texture_for(id).resource_path.get_file() == "%s_f01.png" % id,
 				"%s: slot %s shows %s's icon" % [c, Skills.SLOT_KEYS[slot], id])
 			p.skills.start_cooldown(slot, Skills.cooldown_ticks(id) / 2)
 			check_eq(Hud.skill_veil_rows(p, slot), 7, "%s: %s half cooled: half veiled" % [c, id])

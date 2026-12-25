@@ -1,15 +1,15 @@
 class_name HereticKindsView
 extends RefCounted
-## 2-3 (● gameplay-design §9 R70; the arena's kinds_on, offline): what the heretic kinds put in the world, drawn for CombatView, with
-## either picture set: the crossbow's bolt (fx_bolt along its flight, unshaded: it has no glow mask and flies in the dark), the firebomb's
+## 2-3 (● gameplay-design §9 R70; the arena's kinds_on, offline): what the heretic kinds put in the world, drawn for CombatView:
+## the crossbow's bolt (fx_bolt along its flight, unshaded: it has no glow mask and flies in the dark), the firebomb's
 ## flask on its arc (fx_flask) and the burning ground (fx_burn frames on the fire's disc), shaded like the figures and the ground with
 ## their _emissive glow once more unshaded on top (HereticArt, heretics_f01.json; the boss's fire's way). Drawn in code (PLACEHOLDER, no
 ## art): the ring where a flask will land (from the wind-up on), the crossbow's aim line and the flagellant's charge arrow while they
 ## telegraph, unshaded. The bolts and the flasks are y-sorted with the figures (entities); the rest lies on the ground layer under them.
 ## The sounds are view-only (Sfx): a bolt let go, a flask thrown, a charge, a priest's cast, a spit (the warnings and what lands: SfxEars).
-## R75 (● §9, the second dungeon's corrupted). The new set: a corruption pool is one whole picture as wide as it hurts (fx "pool", an elite's
-## "pool_big"), its rim and bubbles glowing; the roots' spits fx "spit", a splash (fx "spit_hit") where one ends. The old set's are code-drawn
-## PLACEHOLDERS (a stain with a dotted rim: POOL_*, a blob). Both, in code: the hound's lunge arrow (the flagellant's), the bloated one's burst
+## R75 (● §9, the second dungeon's corrupted): a corruption pool is one whole picture as wide as it hurts (fx "pool", an elite's
+## "pool_big"), its rim and bubbles glowing; the roots' spits fx "spit", a splash (fx "spit_hit") where one ends. In code:
+## the hound's lunge arrow (the flagellant's), the bloated one's burst
 ## ring while it swells, alive or dead, and the root's aim lines (an elite's one per spit).
 ## 2-4a: a session's client draws its mirror arena with it (NetCombat fills it, synced every frame, not every tick): the same pictures and
 ## sounds. Its clock is the arena's (Arena.now); what was already there when a newcomer first sees it makes no sound (LATE_TICKS).
@@ -29,18 +29,9 @@ const CHARGE: Color = Color8(0xc8, 0x32, 0x1f, 0xf0)
 const AIM_HOT: Color = Color8(0xff, 0x7a, 0x1a)         # demon orange: it lets go now
 const AIM_EDGE: Color = Color8(0x19, 0x10, 0x0f, 0xb0)   # the figures' outline
 const RING: Color = Color8(0xff, 0x7a, 0x1a, 0xd0)       # demon orange
-## IMPL: the burning ground is fx_burn frames at its middle and on a ring BURN_RING_SHARE of its radius out (flattened
-## like the rings), each a frame apart.
-## R75 PLACEHOLDER: a pool's stain (rows of 2 px blocks, ragged), its bubbles and its rim; the spit's blob.
-const POOL: Color = Color8(0x3a, 0x12, 0x12, 0xd8)
-const POOL_BUBBLE: Color = Color8(0xa3, 0x2c, 0x1e, 0xf0)
-const POOL_RIM: Color = Color8(0xc8, 0x32, 0x1f, 0xb0)
-const POOL_BUBBLES: int = 7
-const POOL_BUBBLE_TICKS: int = 24
 ## IMPL (R77: a scatter's five pools end on one tick): a pool's picture fades to this alpha over its last ticks (it hurts until it is gone).
 const POOL_FADE_TICKS: int = 45
 const POOL_FADE_ALPHA: float = 0.4
-const SPIT_RADIUS_PX: int = 2
 ## Playtest dungeon2-9. PROVISIONAL (by eye): the bloated one's burst warning filled as it swells (the saint's slam's fill, SaintView.FILL),
 ## its full reach in 2 px scarlet-on-orange dots. A pool a corrupted body stands in (a bloated one, olive on the green pool; a root, also the
 ## one rising out of it at the saint's call, before it is up) darkens to OCCUPIED_POOL, its glow to OCCUPIED_GLOW_ALPHA, OCCUPIED_STEP a sync
@@ -50,6 +41,8 @@ const OCCUPIED_POOL: Color = Color(0.5, 0.45, 0.5)
 const OCCUPIED_GLOW_ALPHA: float = 0.35
 const OCCUPIED_STEP: float = 0.125
 const OCCUPIED_SHARE: float = 0.8
+## IMPL: the burning ground is fx_burn frames at its middle and on a ring BURN_RING_SHARE of its radius out (flattened
+## like the rings), each a frame apart.
 const BURN_RING: int = 6
 const BURN_RING_SHARE: float = 0.6
 ## R84 (night-5, 사람이 정함: the fire's rule stays, step out of it): a fire the local player's feet stand in gets its reach drawn as a bright
@@ -193,24 +186,19 @@ func sync() -> void:
 
 ## perf [4]: everything _draw_ground and _draw_ground_lit read of the fires, pools and bombs (the heretics' warnings and swelling redraw every
 ## sync while they last): a fire's place, size and burn frame (its ring's frames are a frame apart, HereticArt.FX_FRAME_TICKS), a pool's place,
-## size, picture frame, the PLACEHOLDER's bubbles, its fading (POOL_FADE_TICKS) and darkening, a bomb's landing ring.
+## size, picture frame, its fading (POOL_FADE_TICKS) and darkening, a bomb's landing ring.
 func _ground_key() -> Array:
-	var key: Array = [ArtStyle.fable]
+	var key: Array = []
 	for f: Arena.Fire in arena.fires:
 		key.append_array([f.id, f.pos, f.radius, f.age / HereticArt.FX_FRAME_TICKS, _under_feet(f)])
 	key.append(-1)
 	for pool: Arena.Fire in arena.pools:
-		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS, pool.age / POOL_BUBBLE_TICKS,
+		key.append_array([pool.id, pool.pos, pool.radius, pool.age / HereticArt.FX_FRAME_TICKS,
 			clampi(pool.ticks - pool.age, 0, POOL_FADE_TICKS), pool_dim.get(pool.id, 0.0)])
 	key.append(-1)
 	for b: Arena.Flask in arena.bombs:
 		key.append_array([b.id, b.target])
 	return key
-
-
-## R75: the manifest's row of the corrupted's effect `fx` with the new set ({}: draw the PLACEHOLDER).
-static func corrupted_fx(fx: String) -> Dictionary:
-	return HereticArt.fx_row(fx) if ArtStyle.fable else {}
 
 
 ## R75: the pool picture drawn nearest to `radius`.
@@ -219,7 +207,7 @@ static func pool_fx(radius: float) -> String:
 	return "pool" if near <= absf(HereticArt.num(HereticArt.fx_row("pool_big"), "radius") - radius) else "pool_big"
 
 
-## R75: the roots' spits (fx "spit", or the old set's PLACEHOLDER blob), and the splash where one ended (not one gone with its emptied map).
+## R75: the roots' spits (fx "spit") and the splash where one ended (not one gone with its emptied map).
 ## Review (12-12): none while the figures are hidden (CombatView's catch-up of a map coming back: what ended out of sight is not played late).
 func _sync_spits() -> void:
 	var unseen: bool = entities != null and entities.is_inside_tree() and not entities.is_visible_in_tree()
@@ -228,22 +216,11 @@ func _sync_spits() -> void:
 		seen[b.id] = true
 		var n: Node2D = spits.get(b.id, null)
 		if n == null:
-			if corrupted_fx("spit").is_empty():
-				n = Node2D.new()
-				n.name = StringName("RootSpit_%d" % b.id)
-				n.material = FixtureView.unshaded_material()
-				var blob: Node2D = n
-				n.draw.connect(func() -> void:
-					var at: Vector2 = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-					blob.draw_circle(at, SPIT_RADIUS_PX + 1, POOL)
-					blob.draw_rect(Rect2(at - Vector2.ONE, Vector2(2, 2)), POOL_BUBBLE))
-				entities.add_child(n)
-			else:
-				n = _sprite("RootSpit_%d" % b.id, "spit")
-				for part: Node in n.get_children():
-					(part as Sprite2D).rotation = b.dir.angle()
-					(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
-					(part as Sprite2D).offset = _fx_offset("spit")
+			n = _sprite("RootSpit_%d" % b.id, "spit")
+			for part: Node in n.get_children():
+				(part as Sprite2D).rotation = b.dir.angle()
+				(part as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
+				(part as Sprite2D).offset = _fx_offset("spit")
 			n.set_meta(&"spit", b)
 			spits[b.id] = n
 			_sound(&"spit", "spit%d" % b.id, b.origin, b.born)
@@ -252,7 +229,7 @@ func _sync_spits() -> void:
 			(part as Sprite2D).region_rect = Rect2(HereticArt.fx_rect("spit", now_ticks(b.born)))
 	for id: int in spits:
 		var ended: BossFight.Bolt = spits[id].get_meta(&"spit")
-		if not seen.has(id) and ended.done and not unseen and not corrupted_fx("spit_hit").is_empty():
+		if not seen.has(id) and ended.done and not unseen:
 			var s: Node2D = _sprite("SpitHit_%d" % id, "spit_hit")
 			s.position = ended.pos.round()
 			(s.get_node(^"Sprite") as Sprite2D).position = Vector2(0, -Config.SHOT_DRAW_LIFT_PX)
@@ -322,10 +299,7 @@ func _draw_ground_lit() -> void:
 	for fire: Arena.Fire in arena.fires:
 		_draw_burn(ground_lit, fire, HereticArt.texture(HereticArt.text(HereticArt.fx_row("burn"), "file")))
 	for pool: Arena.Fire in arena.pools:
-		if corrupted_fx("pool").is_empty():
-			_draw_pool(ground_lit, pool)
-		else:
-			_draw_pool_art(ground_lit, pool, false)
+		_draw_pool_art(ground_lit, pool, false)
 
 
 ## R75: a pool's picture on `node` (`glowing`: its glowing pixels only), scaled only when its radius is off the drawn one (SkillVfx's slack).
@@ -384,16 +358,6 @@ func _step_pool_dim() -> void:
 	pool_dim = now
 
 
-## R75 PLACEHOLDER: a pool's stain: an ellipse (the rings' 0.6) of 2 px blocks with a ragged edge.
-func _draw_pool(node: Node2D, pool: Arena.Fire) -> void:
-	var r: int = roundi(pool.radius)
-	for y: int in range(-r, r, 2):
-		for x: int in range(-r, r, 2):
-			var edge: float = Vector2(x + 1, y + 1).length() / pool.radius
-			if edge < 0.82 + 0.18 * WangTable.hash01(x + pool.id * 7, y):
-				node.draw_rect(Rect2((pool.pos + Vector2(x, y * 0.6)).round(), Vector2(2, 2)), POOL)
-
-
 ## The burn frames of `fire` on `node` from texture `tex` (BURN_RING + 1 of them, a frame apart).
 func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
 	if tex == null:
@@ -415,14 +379,7 @@ func _draw_ground() -> void:
 			BossFightView._ring(ground, fire.pos, fire.radius, BossFightView.ORANGE, 2.0)  # R84: step out
 			BossFightView._ring(ground, fire.pos, fire.radius - 1.0, BossFightView.SCARLET, 2.0)
 	for pool: Arena.Fire in arena.pools:  # R75
-		if not corrupted_fx("pool").is_empty():
-			_draw_pool_art(ground, pool, true)
-			continue
-		_dot_ring(pool.pos, pool.radius, POOL_RIM)  # how far it hurts
-		for i: int in POOL_BUBBLES:
-			var t: int = pool.age / POOL_BUBBLE_TICKS + i * 5
-			var at: Vector2 = Vector2(pool.radius * 0.8 * WangTable.hash01(t, i + pool.id), 0.0).rotated(TAU * WangTable.hash01(i, t))
-			ground.draw_rect(Rect2((pool.pos + at * Vector2(1.0, 0.6)).round(), Vector2(2, 2) if i % 2 == 0 else Vector2.ONE), POOL_BUBBLE)
+		_draw_pool_art(ground, pool, true)
 	for f: Arena.Flask in arena.bombs:
 		_dot_ring(f.target + Vector2(0.0, Config.FEET_HEIGHT / 2.0), HereticSim.kind_num(HereticSim.FIREBOMB, "fire_radius_px"), RING)
 	for h: HereticSim in arena.heretics:

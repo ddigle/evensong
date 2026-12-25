@@ -10,13 +10,17 @@ extends "res://tests/base_test.gd"
 ## boss walking home), its stun over the immunity and the exposure (its own damage never raised by an exposure), a reset restoring every
 ## pillar, the kill leaving them as they are, and no tile edit (the dungeon's golden hash and its layers byte for byte after a whole
 ## pillar fight on the generated dungeon). M12c-fix (review): the spacing cut on the small fallback rooms (seeds 240, 259: 2 pillars before),
-## the crack glints (unshaded, so the states tell apart in the dark: none intact, more each state, only the cracks' ledges and the break
-## face), nothing placed, dropped or built on a standing pillar's tile (and all three once it lies as rubble).
+## the crack glints (unshaded, so the states tell apart in the dark: none intact, more with the deeper cracks, only the pictures' own lit
+## edges), nothing placed, dropped or built on a standing pillar's tile (and all three once it lies as rubble).
 
 const TICK: float = 1.0 / 60.0
 const ROOM: Rect2i = Rect2i(8, 6, 26, 20)
 ## The pillar most checks use (the boss's home (21, 16) is 9 tiles east, beyond every blow aimed at it).
 const SPOT: Vector2i = Vector2i(12, 20)
+## A crack's colour in the pillar's pictures (assets/concept/03-pixel/fable-saint/src/pillar.py HEX "k").
+const CRACK: Color = Color8(0x19, 0x10, 0x0f)
+## And its lit edges' (the same, "L", "M", "Q": the lightest stone).
+const LIT: Array[Color] = [Color8(0x9f, 0x91, 0x7d), Color8(0xbb, 0xae, 0x98), Color8(0xd2, 0xc8, 0xb2)]
 
 var _nodes: Array[Node] = []
 var _landed: Skills.Landed
@@ -349,7 +353,7 @@ func _check_states() -> void:
 		seen.append(f.pillars[0].look())
 		view.sync()
 		var s: Sprite2D = view.pillar_nodes[0].get_node(^"Sprite") as Sprite2D
-		check(s.texture == PillarArt.texture(f.pillars[0].look()), "blow %d: the view shows state %d" % [k + 1, f.pillars[0].look()])
+		check(s.texture == LeaderArt.pillar(f.pillars[0].look()), "blow %d: the view shows state %d" % [k + 1, f.pillars[0].look()])
 	check_eq(seen, [0, 0, 1, 1, 1, 2, 2, 2, 3] as Array[int], "intact, cracked, badly cracked: three blows each, the ninth breaks it")
 	check(not f.blow(0, m.get_instance_id(), true), "breaking: a tenth blow does not land")
 	check_eq(f.pillars[0].hits, per * 3, "nine")
@@ -361,11 +365,11 @@ func _check_states() -> void:
 	# The pictures' crack pixels grow state by state (state 1 reads beside the intact one: M12b's third crack).
 	var cracks: Array[int] = []
 	for look: int in 3:
-		var img: Image = PillarArt.image(look)
+		var img: Image = LightGen.to_rgba8(LeaderArt.pillar(look).get_image())
 		var n: int = 0
 		for y: int in img.get_height():
 			for x: int in img.get_width():
-				if img.get_pixel(x, y) == PillarArt.CRACK:
+				if img.get_pixel(x, y) == CRACK:
 					n += 1
 		cracks.append(n)
 	check(cracks[1] >= cracks[0] + 30, "cracked: at least 30 crack px more than intact (%d -> %d; M12b's third crack)" % [cracks[0], cracks[1]])
@@ -661,30 +665,27 @@ func _check_no_tile_edits() -> void:
 # --- M12c-fix: the glints, nothing on a pillar ---------------------------------------------------------------------------------
 
 func _check_glints() -> void:
-	var counts: Array[int] = []
-	for look: int in 4:
-		var g: Image = PillarArt.glint_image(look)
-		var pic: Image = PillarArt.image(look)
-		var whole: Image = PillarArt.image(0)
-		var n: int = 0
-		var wrong: int = 0
-		for y: int in g.get_height():
-			for x: int in g.get_width():
-				var c: Color = g.get_pixel(x, y)
-				if c.a8 == 0:
-					continue
-				n += 1
-				var under: Color = pic.get_pixel(x, y)
-				var own: bool = under.to_rgba32() == PillarArt.LEDGE.to_rgba32() or under.to_rgba32() == PillarArt.BREAK_FACE.to_rgba32()
-				var same_rgb: bool = c.r8 == under.r8 and c.g8 == under.g8 and c.b8 == under.b8
-				if not own or under == whole.get_pixel(x, y) or absf(c.a - PillarArt.GLINT_ALPHA) > 0.01 or not same_rgb:
-					wrong += 1
-		check_eq(wrong, 0, "glints: state %d's are its cracks' ledges and break face only, in their colour at %.2f" % [look,
-			PillarArt.GLINT_ALPHA])
-		counts.append(n)
-	check(counts[0] == 0 and counts[1] > 0 and counts[2] > counts[1] and counts[3] > 0,
-		"glints: none intact, more each crack state, the stub's break face (%s)" % str(counts))
-	note("pillar glints per state (px): %s" % str(counts))
+	for saint: bool in [false, true]:
+		var nm: String = "the saint's" if saint else "the leader's"
+		var counts: Array[int] = []
+		for look: int in 4:
+			var g: Image = LightGen.to_rgba8((SaintArt.pillar_glint(look) if saint else LeaderArt.pillar_glint(look)).get_image())
+			var pic: Image = LightGen.to_rgba8((SaintArt.pillar(look) if saint else LeaderArt.pillar(look)).get_image())
+			var n: int = 0
+			var wrong: int = 0
+			for y: int in g.get_height():
+				for x: int in g.get_width():
+					var c: Color = g.get_pixel(x, y)
+					if c.a8 == 0:
+						continue
+					n += 1
+					if c != pic.get_pixel(x, y) or not LIT.has(c):
+						wrong += 1
+			check_eq(wrong, 0, "glints, %s: state %d's are the picture's own lit edges" % [nm, look])
+			counts.append(n)
+		check(counts[0] == 0 and counts[1] > 0 and counts[2] > counts[1] and counts[3] > 0,
+			"glints, %s: none intact, more each crack state, the stub's break face (%s)" % [nm, str(counts)])
+		note("pillar glints per state (px), %s: %s" % [nm, str(counts)])
 	# The view draws them unshaded over the picture.
 	var d: WorldData = open_dungeon()
 	var a: Arena = fight_on(d, test_room([SPOT]))
@@ -699,7 +700,8 @@ func _check_glints() -> void:
 	check(glints != null and glints.material == FixtureView.unshaded_material() and glints.texture == null, "glints: intact, none drawn")
 	a.boss.set_pillar_hits(0, BossFight.Pillar.hits_per_state())
 	view.sync()
-	check(glints.texture == PillarArt.glint_texture(1), "glints: cracked, its glints unshaded over the picture")
+	check(glints.texture == LeaderArt.pillar_glint(1) and is_equal_approx(glints.self_modulate.a, PillarArt.GLINT_ALPHA),
+		"glints: cracked, its glints unshaded over the picture")
 	view.clear()
 
 

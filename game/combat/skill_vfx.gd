@@ -1,10 +1,10 @@
 class_name SkillVfx
 extends RefCounted
-## 2-3 (● gameplay-design §8 R73, view only): the new set's skill effects (ArtStyle.fable). PixelLab vfx_workbench strips made for this
+## 2-3 (● gameplay-design §8 R73, view only): the skill effects. PixelLab vfx_workbench strips made for this
 ## game (assets/concept/03-pixel/fable-skill-vfx, copied byte for byte to res://art/fable/skills/vfx/<name>_f01.png): the frames in one
-## row, each cell centred on the skill's point. CombatView draws them in place of the code rings when the set is on: a burst (one
-## shot over Config.SKILL_BURST_TICKS), a strike's warning (over its delay), a zone (looping). A kind with no strip (a snare's catch)
-## keeps its rings. The rules, the timing and the wire are untouched: the picture only reads the burst's kind, age, radius and aim.
+## row, each cell centred on the skill's point. CombatView draws them: a burst (one
+## shot over Config.SKILL_BURST_TICKS), a strike's warning (over its delay), a zone (looping). A burst with no strip (a snare's catch)
+## gets CombatView's code rings. The rules, the timing and the wire are untouched: the picture only reads the burst's kind, age, radius and aim.
 
 const DIR: String = "res://art/fable/skills/vfx/"
 ## R75: the second dungeon's strips lie with the corrupted's sheets (assets/concept/03-pixel/fable-corrupted/vfx).
@@ -52,11 +52,10 @@ static func path(sheet: StringName) -> String:
 	return (CORRUPTED_DIR if CORRUPTED.has(sheet) else DIR) + String(sheet) + "_f01.png"
 
 
-## The strip's texture (null when the file is missing: the caller keeps the code picture).
+## The strip's texture.
 static func texture(sheet: StringName) -> Texture2D:
 	if not _textures.has(sheet):
-		var p: String = path(sheet)
-		_textures[sheet] = load(p) as Texture2D if ResourceLoader.exists(p) else null
+		_textures[sheet] = load(path(sheet)) as Texture2D
 	return _textures[sheet]
 
 
@@ -70,21 +69,17 @@ static func frames(sheet: StringName) -> int:
 static func burst_sheet(kind: int, radius: float) -> StringName:
 	var best: StringName = &""
 	for s: StringName in BURSTS.get(kind, []):
-		if texture(s) == null:
-			continue
 		if best == &"" or absf(drawn_radius(s) - radius) < absf(drawn_radius(best) - radius):
 			best = s
 	return best
 
 
 static func strike_sheet(kind: int) -> StringName:
-	var s: StringName = STRIKES.get(kind, &"")
-	return s if s != &"" and texture(s) != null else &""
+	return STRIKES[kind]
 
 
 static func zone_sheet(kind: int) -> StringName:
-	var s: StringName = ZONES.get(kind, &"")
-	return s if s != &"" and texture(s) != null else &""
+	return ZONES[kind]
 
 
 static func drawn_radius(sheet: StringName) -> float:
