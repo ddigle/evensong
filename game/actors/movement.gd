@@ -174,6 +174,59 @@ static func can_stand(data: WorldData, pos: Vector2) -> bool:
 	return true
 
 
+## Whether the feet get from the middle of tile `c` to the middle of its neighbour `n`. Beside a finely divided tile (WorldData.fine) both
+## middles may be open with a fence between them.
+static func passes(data: WorldData, c: Vector2i, n: Vector2i) -> bool:
+	var to: Vector2 = (Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE
+	if not can_stand(data, to):
+		return false
+	if data.fine.is_empty() or not data.fine.has(data.index_of(c)) and not data.fine.has(data.index_of(n)):
+		return true
+	var from: Vector2 = (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+	for part: float in [0.25, 0.5, 0.75]:
+		if not can_stand(data, from.lerp(to, part)):
+			return false
+	return true
+
+
+## The middles of the tiles on the shortest 4-way walk from the feet at `pos` to the nearest tile where `goal` (a Callable of the feet) says yes,
+## over tiles where `through` does ("no Callable": any), among the nearest `most` tiles. Empty: none. A search, not for every tick.
+static func way_to(data: WorldData, pos: Vector2, goal: Callable, most: int, through: Callable = Callable()) -> PackedVector2Array:
+	var from: Vector2i = Vector2i((pos / Config.TILE).floor())
+	var parent: Dictionary[Vector2i, Vector2i] = {from: from}
+	var queue: Array[Vector2i] = [from]
+	var i: int = 0
+	var out: PackedVector2Array = []
+	while i < queue.size() and i < most:
+		var c: Vector2i = queue[i]
+		i += 1
+		if c != from and goal.call((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE):
+			while c != from:
+				out.append((Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE)
+				c = parent[c]
+			out.reverse()
+			return out
+		for d: Vector2i in [Vector2i.DOWN, Vector2i.RIGHT, Vector2i.UP, Vector2i.LEFT] as Array[Vector2i]:
+			var n: Vector2i = c + d
+			if parent.has(n) or not data.in_bounds(n) or not passes(data, c, n):
+				continue
+			if through.is_valid() and not through.call((Vector2(n) + Vector2(0.5, 0.5)) * Config.TILE):
+				continue
+			parent[n] = c
+			queue.append(n)
+	return out
+
+
+## The step (-1, 0, 1 an axis) from `pos` toward the first place of `way`, places within a pixel taken off it; ZERO: the way is walked.
+static func along(way: PackedVector2Array, pos: Vector2) -> Vector2i:
+	while not way.is_empty():
+		var d: Vector2 = way[0] - pos
+		if absf(d.x) > 1.0 or absf(d.y) > 1.0:
+			return Vector2i(0 if absf(d.x) <= 1.0 else int(signf(d.x)), 0 if absf(d.y) <= 1.0 else int(signf(d.y)))
+		way.remove_at(0)
+	return Vector2i.ZERO
+
+
 ## Where a walker at `pos` whose way to `to` is blocked stands once the axis it is within `dead` of is made good (that axis is not walked along):
 ## within half a pixel of the line of someone hugging a wall it hung on the corner before him. `pos` itself: nothing to make good, or no room.
 static func off_corner(data: WorldData, pos: Vector2, to: Vector2, dead: float) -> Vector2:

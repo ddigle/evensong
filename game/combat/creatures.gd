@@ -53,6 +53,9 @@ class Respawn:
 ## The eight walking directions, a turn in order (dir_of; the tries around the way it wants to go).
 const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0), Vector2i(-1, -1),
 	Vector2i(0, -1), Vector2i(1, -1)]
+## PROVISIONAL (no doc): how often a creature with no straight way clear looks for one round what is there, and over how many tiles.
+const CLEAR_SEEK_TICKS: int = 60
+const CLEAR_SEEK_TILES: int = 1500
 ## Steps of STEPS tried around the way it wants to go, in order.
 const FLEE_TURNS: Array[int] = [0, 1, -1, 2, -2]
 ## Every way of STEPS around the one straight out, in order (_way_clear: between two as near, the straighter).
@@ -292,6 +295,7 @@ func bolt(c: CreatureSim, from: Vector2) -> void:
 		return
 	c.flee_from = from
 	c.fled = Vector2i.ZERO
+	c.moved = Vector2.ZERO
 	_set_state(c, CreatureSim.State.FLEE)
 	count("bolts")
 
@@ -315,6 +319,10 @@ func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> boo
 		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
 		if next == c.pos or not can_walk(next, c):
 			continue
+		# Back along the wall it was just slid along, and no farther that way: it stands cornered.
+		if t != 0 and (next - c.pos).dot(c.moved) < 0.0 and (next - c.pos).dot(dir) <= 0.0:
+			continue
+		c.moved = next - c.pos
 		c.pos = next
 		c.fled = way
 		c.walking = true
@@ -326,10 +334,30 @@ func _walk(c: CreatureSim, dir: Vector2, speed: float, turns: Array[int]) -> boo
 ## `c` stands where can_walk says no: the altar's new light lies on it, or corrupted ground is under it (the light may cover corruption, so
 ## the way out of one can end there). It goes the shortest straight way to ground it may stand on (_way_clear), by the walls' rule alone
 ## (every step on that way is one can_walk refuses), and home moves with it. M11b: one bound to the rare zone stays in it (the light may
-## cover it: it stands where the zone ends).
+## cover it: it stands where the zone ends). With no straight way (a village's houses round it) it looks for one round them, now and then.
 func _walk_clear(c: CreatureSim) -> void:
-	var i: int = _way_clear(c)
 	var v: float = c.num_f("flee_speed")  # perf [12]: once
+	var i: int = _way_clear(c)
+	if i >= 0:
+		c.way_out.clear()
+	else:
+		if c.way_out.is_empty():
+			c.way_wait -= 1
+			if c.way_wait < 0:
+				c.way_wait = CLEAR_SEEK_TICKS
+				var lit: bool = not Combat.box_outside_light(data, safe, c.pos)
+				c.way_out = Movement.way_to(data, c.pos, func(feet: Vector2) -> bool: return can_walk(feet, c), CLEAR_SEEK_TILES,
+					func(feet: Vector2) -> bool: return _stays_in_zone(feet, c) and (lit or Combat.box_outside_light(data, safe, feet)))
+		var round_it: Vector2i = Movement.along(c.way_out, c.pos)
+		var on: Vector2 = Movement.step(data, c.pos, round_it, Config.NET_TICK, v)
+		if on == c.pos:
+			c.way_out.clear()
+			return  # shut in: it stands
+		c.pos = on
+		c.walking = true
+		c.facing = Movement.facing_for(round_it, c.facing)
+		c.home = c.pos
+		return
 	for t: int in FLEE_TURNS:
 		var way: Vector2i = STEPS[posmod(i + t, STEPS.size())]
 		var next: Vector2 = Movement.step(data, c.pos, way, Config.NET_TICK, v)
@@ -342,12 +370,12 @@ func _walk_clear(c: CreatureSim) -> void:
 
 
 ## The index in STEPS of the way whose straight line from `c` first reaches ground it may stand on, within Config.CREATURE_CLEAR_REACH_PX
-## and not through anything that blocks (nor through the light, when it stands outside it). None: straight out of the light.
+## and not through anything that blocks (nor through the light, when it stands outside it); -1: none.
 func _way_clear(c: CreatureSim) -> int:
 	var lit: bool = not Combat.box_outside_light(data, safe, c.pos)
 	var out: Vector2 = c.pos - safe.center
 	var straight: int = dir_of(out if out.length_squared() > 0.0001 else Vector2.DOWN)
-	var best: int = straight
+	var best: int = -1
 	var best_px: float = Config.CREATURE_CLEAR_REACH_PX + 1.0
 	for t: int in CLEAR_TURNS:
 		var i: int = posmod(straight + t, STEPS.size())

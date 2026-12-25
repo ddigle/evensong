@@ -50,6 +50,9 @@ var id: int = 0
 var pos: Vector2 = Vector2.ZERO
 ## R93: where the last step of Arena._move_toward began (not saved, not sent: only so that a slide is not walked back and forth).
 var step_from: Vector2 = Vector2.INF
+## The way out of a raised altar's light round what stands in the straight one (Arena._walk_out_of_light), looked for once each time.
+var way_out: PackedVector2Array = []
+var way_sought: bool = false
 var home: Vector2 = Vector2.ZERO
 var facing: int = RigData.Dir.SOUTH
 var state: int = State.IDLE
