@@ -2437,7 +2437,6 @@ func _guide_tick() -> void:
 	_note_loaded_bag()
 	hud.altar_tier = world_progress().altar_tier if world_progress() != null else 0
 	_update_next_step()
-	hud.relic_bench = not _gone.has(Crafting.RELIC)
 	HereticKindsView.watch_feet = player.sim_position if player.vitals.alive() else Vector2.INF  # R84: the fire under the feet
 	if player.vitals.life == Vitals.Life.DOWN:
 		hud.down_alone = nobody_to_raise(player)
@@ -2747,6 +2746,7 @@ func _stations_gone() -> Array[StringName]:
 				and not maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value) or _lies_or_stored(d, icon)):
 			now.append(kind)
 	_gone = now
+	hud.relic_bench = above and not now.has(Crafting.RELIC)
 	_standing = []
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):

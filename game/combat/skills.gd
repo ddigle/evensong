@@ -277,9 +277,10 @@ static func busy(p: Player) -> bool:
 ## with no tile that stops a shot on it (Combat.line_clear: walls, wall faces, blocking placeables, the map's edge). So a burst,
 ## a strike or a cloud never lands behind a wall the caster cannot see past. Audit 1211: the line runs between the two body points
 ## (Combat.ground_clear, as the circle tests that use the point), so feet flush on a wall to the south reach as from a step off it.
-## Loop 12-24: a point in or past a wall is first taken for the body of a figure standing under it (Combat.under_face), one on a boss for him.
-static func reach_point(data: WorldData, feet: Vector2, cursor: Vector2, range_px: float) -> Vector2:
-	var d: Vector2 = Combat.at_boss_feet(data, cursor) - feet
+## Loop 12-24: a point in or past a wall is first taken for the body of a figure standing under it (Combat.under_face), one on a boss for him
+## (`at_foes`: not of what only helps friends, who may stand behind him).
+static func reach_point(data: WorldData, feet: Vector2, cursor: Vector2, range_px: float, at_foes: bool = true) -> Vector2:
+	var d: Vector2 = (Combat.at_boss_feet(data, cursor) if at_foes else cursor) - feet
 	if d.length() > range_px:
 		d = d.normalized() * range_px
 	var target: Vector2 = (feet + d).round()
@@ -374,7 +375,7 @@ static func pick_ok(p: Player, caster: Player, cursor: Vector2, range_px: float,
 ## Nobody was picked (pick_ally): why not the ally whose figure the cursor `cursor` is on, `none` when it is on nobody's.
 static func why_not_pointed(party: Array[Player], caster: Player, cursor: Vector2, none: String) -> String:
 	for p: Player in party:
-		if p != caster and p != null and is_instance_valid(p) and p.data == caster.data and cursor_distance(p, cursor) <= Config.SKILL_GRAB_RADIUS_PX:
+		if p != caster and p != null and is_instance_valid(p) and p.data == caster.data and p.vitals.life != Vitals.Life.DEAD and cursor_distance(p, cursor) <= Config.SKILL_GRAB_RADIUS_PX:
 			return WHY_ALLY_FAR if p.vitals.alive() else WHY_ALLY_DOWN
 	return none
 
@@ -495,7 +496,7 @@ static func prepare(p: Player, slot: int, cursor: Vector2, party: Array[Player],
 			else:
 				r.throw_to = Potions.throw_point(p.data, origin, cursor)
 	if POINT_SKILLS.has(r.id):
-		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"))  # M9b
+		r.throw_to = reach_point(p.data, p.sim_position, cursor, num_f(r.id, "range_px"), r.id != HEALING_MIST)  # M9b
 	return r
 
 

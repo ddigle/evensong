@@ -54,6 +54,7 @@ class Card:
 	var plain: bool = false
 	var push: float = 0.0  # this much nearer the camera (units), on the same spot of the picture: what hangs on a wall
 	var lies: bool = false  # what it draws under its foot is on the ground there (a tool's head, an arrow that comes down)
+	var rests: bool = false  # on the ground itself, under what is walked on over it
 	var under: float = 0.0  # the part of its picture that is under its foot, as the shader has it
 	var tex: Texture2D
 	var src: Rect2 = Rect2()
@@ -247,7 +248,7 @@ func _dress(n: Node2D) -> void:
 	c.mesh = MeshInstance3D.new()
 	c.mesh.mesh = unit()
 	c.plain = n is Sprite2D and n.get_child_count() == 0
-	c.lies = not c.plain or n.name.begins_with("Fall_")
+	c.lies = not c.plain
 	add_child(c.mesh)
 	_of[n] = c
 	if c.plain:
@@ -431,7 +432,7 @@ func material(tex: Texture2D, sway: float) -> ShaderMaterial:
 ## Lays card `c` so that the px box `box` (from the node's foot, y down) shows px `src` of its sheet.
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
 	var up: float = 1.0 / cos(PITCH)
-	c.mesh.position = ground.at(at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
+	c.mesh.position = (ground.rest(at) if c.rests else ground.at(at)) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
 	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
 	if under != c.under:
@@ -454,6 +455,7 @@ func _show_plain(c: Card) -> void:
 	if c.tex != s.texture:
 		c.tex = s.texture
 		var plant: bool = s.name.begins_with("VillagePlant")
+		c.rests = plant  # the bank's reeds under the jetty, not on it
 		var grows: bool = plant or s.name.begins_with("Gather_") or s.name.begins_with("Crop_")
 		c.mesh.material_override = material(s.texture, PLANT_SWAY if grows else 0.0)
 		c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if plant else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
