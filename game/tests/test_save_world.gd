@@ -1061,10 +1061,6 @@ func _check_dead_pillars() -> void:
 	check_eq(differing(b.capture(), r.capture()), PackedStringArray(), "and it saves again as it was")
 
 
-## M13 review: the dungeon's spawn tiles follow mining (Arena._sync_dungeon_terrain). Before, the live arena kept the tiles of its setup
-## while a loaded one worked them out on the mined map, so after the same "everyone left" the two spawned elsewhere (ARN1 differed) and the
-## determinism claim did not hold where players had mined. Here: walls mined next to the far floor, the live arena's tiles = worked out on
-## the mined map, and a loaded world spawns its heretics where the world that never stopped does (stand-in players: the Rig has none).
 ## An animal where the altar carried at the save is put back: beside it once opened (nothing walks out from inside its tiles).
 func _check_herd_under_altar() -> void:
 	var d: WorldData = SurfaceGen.generate(3, Config.MAP_SIZE)
@@ -1086,6 +1082,10 @@ func _check_herd_under_altar() -> void:
 		check(Movement.can_stand(d, c.pos), "animal %d under the altar put back stands free (%s)" % [c.id, c.pos])
 
 
+## M13 review: the dungeon's spawn tiles follow mining (Arena._sync_dungeon_terrain). Before, the live arena kept the tiles of its setup
+## while a loaded one worked them out on the mined map, so after the same "everyone left" the two spawned elsewhere (ARN1 differed) and the
+## determinism claim did not hold where players had mined. Here: walls mined next to the far floor, the live arena's tiles = worked out on
+## the mined map, and a loaded world spawns its heretics where the world that never stopped does (stand-in players: the Rig has none).
 func _check_mined_spawns() -> void:
 	var a: Rig = Rig.fresh(SEED)
 	var dg: WorldData = a.maps[Config.MAP_DUNGEON]

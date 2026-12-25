@@ -409,7 +409,7 @@ static func aim_refused(p: Player, target: Player, party: Array[Player] = []) ->
 
 
 ## Whether potion `id` thrown at `target` would heal nobody: he and everyone up in its splash are at full HP (drinking it then is refused too).
-## Asked where the key is pressed; the host throws what it is told.
+## Asked where the key is pressed; the host carries out a THROW as told (SessionHost._throw).
 static func throw_wasted(id: StringName, target: Player, party: Array[Player]) -> bool:
 	if Potions.effect_of(id) != Potions.Effect.HEAL or target.vitals.hp < Config.PLAYER_HP_MAX:
 		return false
