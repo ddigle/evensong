@@ -756,7 +756,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	d.layers[WorldData.Layer.WALL] = kept
 	check((mist > 0.9 or not from_above) and view._mist == 0.0, "the dawn's mist stays above ground (%.1f)" % view._mist)
 	var cave: Cave3D = view.cave
-	_check_drips(main, view, map)
+	await _check_drips(main, view, map)
 	# his own light goes out as he falls: it dies down, though a dungeon's wide lights are made stronger for their height
 	var own: PointLight2D = main.player.body_light
 	var lamp_id: int = own.get_instance_id()
@@ -1012,3 +1012,21 @@ func _check_drips(main: Main, view: View3D, map: int) -> void:
 	for k: int in spots.size():
 		view.drips.follow()
 	check(view.drips.shown(i), "and falls again once it is gone")
+	# a torch on the floor right under a wall's face shines from its flame, as one in the open does
+	var under: Vector2i = Vector2i(-1, -1)
+	for y: int in range(1, d.size.y):
+		for x: int in d.size.x:
+			if under.x < 0 and Walls.is_face(d, Vector2i(x, y - 1)) and Movement.can_stand(d, Arena.spawn_feet(Vector2i(x, y))) \
+					and d.get_value(WorldData.Layer.PLACEABLE, Vector2i(x, y)) == WorldData.PLACEABLE_NONE:
+				under = Vector2i(x, y)
+	var high: Array[float] = []
+	for at: Array in [[under, WorldData.PLACEABLE_TORCH], [c, WorldData.PLACEABLE_TORCH], [under, WorldData.PLACEABLE_LANTERN]]:
+		var t: Vector2i = at[0]
+		var what: int = at[1]
+		view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, what))
+		await await_frames(2)
+		var lamp: OmniLight3D = view._lamps[view.world.fixtures.light_nodes[t].get_instance_id()]
+		high.append(lamp.position.y)
+		check(absf(lamp.position.z - view.ground.at(Vector2(t.x, t.y + 1) * Config.TILE).z) < 1.0, "%s: by its own foot" % [at])
+		view.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t, 0))
+	check(absf(high[0] - high[1]) < 0.05 and absf(high[2] - high[1]) < 0.05, "a floor torch and a lantern under a wall (%s) are as high as one in the open (%s)" % [under, high])

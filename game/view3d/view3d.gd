@@ -834,6 +834,10 @@ func _light(_delta: float) -> void:
 		seen[flat_lamp.get_instance_id()] = true
 		if solids.lifts.has(flat_lamp):
 			_lamp(flat_lamp, solids.lifts[flat_lamp])
+		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK and (flat_lamp.name.begins_with("TorchLight_") \
+				or flat_lamp.name.begins_with("LanternLight_")):  # its flame is before the face over its tile, not on it: as high as in the open, by its foot
+			var foot_y: float = (flat_lamp.name.get_slice("_", 2).to_int() + 1) * Config.TILE - LAMP_UP_PX / 2.0
+			_lamp(flat_lamp, ground.at(Vector2(flat_lamp.position.x, foot_y), LAMP_UP_PX))
 		elif cave != null and cave.surface(flat_lamp.position)[1] == Vector3.BACK:  # on a wall's face
 			var on_wall: Vector3 = cave.surface(flat_lamp.position)[0]
 			_lamp(flat_lamp, Vector3(on_wall.x, (Cave3D.up + CAVE_LAMP_OVER) * Ground3D.PX, on_wall.z + 0.7))

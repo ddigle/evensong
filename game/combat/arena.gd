@@ -2774,14 +2774,15 @@ func try_spawn(players: Array[Player]) -> HereticSim:
 	return null
 
 
-## In a dungeon: whether a walk leads from tile `c` to the stairs or to someone, a closed door shut. In a room or a wing the players walled off
+## On the surface: whether a walk leads away from tile `c`, a closed door shut (_try_spawn_free's rule: ash in a walled ring, or a house the
+## ash came up to). In a dungeon: whether one leads to the stairs or to someone. In a room or a wing the players walled off
 ## they stood for good, and once they had filled the cap nothing came anywhere else. With the stairs and everyone behind walls themselves:
 ## whether one leads away from it at all (_try_spawn_free's rule for the night).
 ## `within`: the tiles walked to from there, filled by the first call of a spawn try (one walk over the map, not one for every tile tried).
 func _leads_away(c: Vector2i, players: Array[Player], within: Dictionary[Vector2i, bool]) -> bool:
-	if map_id == Config.MAP_SURFACE:
-		return true
 	var none: Dictionary[Vector2i, bool] = {}
+	if map_id == Config.MAP_SURFACE:
+		return Building.reaches(data, c, none, {}, -1, {}, true)
 	if within.is_empty():
 		within[Walls.NO_CELL] = true  # looked for
 		for feet: Vector2 in [DungeonGen.arrival_point(data)] + players.map(func(p: Player) -> Vector2: return p.sim_position):
