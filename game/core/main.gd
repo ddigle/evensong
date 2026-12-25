@@ -660,40 +660,45 @@ func _physics_process(delta: float) -> void:
 	_tick_saves()  # M13a: the world's age, the autosave
 
 
-func _bot_tick(delta: float) -> void:
-	bot.foes.clear()
+## What bot `b` may know before its step: the foes, the prey, the boss, the friends down, the prayer.
+func tell_bot(b: NetBot) -> void:
+	b.foes.clear()
 	if ensure_combat(current_map):
 		for h: HereticSim in arenas[current_map].heretics:
 			if h.alive():
-				bot.foes.append(h.pos)
-		bot.prey.clear()  # M11a: aimprey, hunt, waitprey
-		bot.rare.clear()  # M11b: huntrare, snare
-		bot.rare_ready.clear()
+				b.foes.append(h.pos)
+		b.prey.clear()  # M11a: aimprey, hunt, waitprey
+		b.rare.clear()  # M11b: huntrare, snare
+		b.rare_ready.clear()
 		for c: CreatureSim in arenas[current_map].hunted():
 			if c.alive():
-				bot.prey.append(Creatures.aim_point(c))
+				b.prey.append(Creatures.aim_point(c))
 				if c.rare():
-					bot.rare.append(Creatures.aim_point(c))
-					bot.rare_ready.append(c.can_be_taken())
+					b.rare.append(Creatures.aim_point(c))
+					b.rare_ready.append(c.can_be_taken())
 		var f: BossFight = arenas[current_map].boss  # M12a: aimboss, bossfight, waitboss
-		bot.boss_state = boss_state_of(f)
-		bot.boss_aim = null
+		b.boss_state = boss_state_of(f)
+		b.boss_aim = null
 		if f != null and f.sim != null and f.sim.alive():
-			bot.boss_aim = f.aim_point()
-	bot.life = player.vitals.life
-	bot.day_phase = day_clock.phase()  # 2-4a: waittime
-	bot.downed.clear()
+			b.boss_aim = f.aim_point()
+	b.life = player.vitals.life
+	b.day_phase = day_clock.phase()  # 2-4a: waittime
+	b.downed.clear()
 	for p: Player in players_on(current_map):
 		if p.vitals.life == Vitals.Life.DOWN:
-			bot.downed.append(p.sim_position)
-	bot.world = player.data  # M5c: waitfield
+			b.downed.append(p.sim_position)
+	b.world = player.data  # M5c: waitfield
 	if prayer != null:
 		# M10a: the prayer as this machine has it (answer:auto, waitturn, waitprayer).
 		var pid: int = player.get_instance_id()
-		bot.prayer_phase = prayer.phase
-		bot.prayer_member = prayer.is_member(pid)
-		bot.prayer_dir = prayer.prompt_for(pid)
-		bot.prayer_window = prayer.turn_ticks + 1 if bot.prayer_dir >= 0 else 0
+		b.prayer_phase = prayer.phase
+		b.prayer_member = prayer.is_member(pid)
+		b.prayer_dir = prayer.prompt_for(pid)
+		b.prayer_window = prayer.turn_ticks + 1 if b.prayer_dir >= 0 else 0
+
+
+func _bot_tick(delta: float) -> void:
+	tell_bot(bot)
 	var a: NetBot.Action = bot.step(player.sim_position)
 	if a.f_tap:
 		_f_press()  # M10a: F pressed this tick and let go (the bot holds nothing): a tap once tick_controls ran

@@ -3,7 +3,7 @@ extends SceneTree
 ## errors that come after hours, growing node / object counts or memory, growing tick time, saves that do not load again.
 ##
 ##   godot --headless --fixed-fps 60 --path game --script res://tools/soak.gd -- --soak=<surface|dungeon|session> [--soak-minutes=30]
-##         [--soak-sample=3600] [--soak-seed=1] --bot=wait:1 <the game's own flags: --world --character --class --save-dir
+##         [--soak-sample=3600] [--soak-seed=1] [--soak-pad (then no --bot): with a controller's events alone, tools/pad_hands.gd] --bot=wait:1 <the game's own flags: --world --character --class --save-dir
 ##         --host / --join ...>
 ##
 ## The game reads its own flags from the same command line (CliOptions.current: the --soak ones are unknown to it and ignored). --bot=wait:1
@@ -50,6 +50,7 @@ var minutes: int = 30
 var sample_ticks: int = TPS * 60
 var soak_seed: int = 1
 var acts: PackedStringArray = []
+var pad: bool = false
 var probe: Probe
 
 
@@ -65,6 +66,8 @@ func _initialize() -> void:
 				sample_ticks = maxi(60, value.to_int())
 			"--soak-seed":
 				soak_seed = value.to_int()
+			"--soak-pad":
+				pad = true
 			"--soak-acts":
 				acts = value.split(",", false)
 	if not ["surface", "dungeon", "session"].has(mode):
@@ -79,6 +82,7 @@ func _initialize() -> void:
 	probe.sample_ticks = sample_ticks
 	probe.soak_seed = soak_seed
 	probe.acts = acts
+	probe.pad = pad
 	root.add_child.call_deferred(probe)
 
 
@@ -91,6 +95,9 @@ class Probe:
 	var sample_ticks: int = 0
 	var soak_seed: int = 0
 	var acts: PackedStringArray = []
+	var pad: bool = false
+	var hands: PadHands = null
+	var pad_bot: NetBot = null
 	var main: Main = null
 	var director: Director = null
 	var ticks: int = 0
@@ -119,9 +126,13 @@ class Probe:
 	func _physics_process(_delta: float) -> void:
 		if main == null:
 			var m: Main = soak.current_scene as Main
-			if m == null or m.player == null or not is_instance_valid(m.player) or _bot(m) == null:
+			if m == null or m.player == null or not is_instance_valid(m.player) or not pad and _bot(m) == null:
 				return
 			main = m
+			if pad:
+				hands = PadHands.new(m)
+				pad_bot = NetBot.new()
+				pad_bot.parse("wait:1")
 			end_ticks = minutes * 60 * TPS
 			director = Director.new(main, mode, soak_seed)
 			director.only = acts
@@ -131,7 +142,10 @@ class Probe:
 			return
 		ticks += 1
 		var t0: int = Time.get_ticks_usec()
-		director.step(_bot(main))
+		if not pad:
+			director.step(_bot(main))
+		else:
+			_by_hand()
 		var spent: int = Time.get_ticks_usec() - t0
 		_director_usec += spent
 		_director_max_usec = maxi(_director_max_usec, spent)
@@ -140,8 +154,17 @@ class Probe:
 		if ticks >= end_ticks:
 			closing = true
 			print("EVENSONG_SOAK done ticks=%d wall_s=%.0f worlds=%s %s" % [ticks, (Time.get_ticks_msec() - _wall_start) / 1000.0,
-				world_hashes(), director.summary()])
+				world_hashes(), director.summary() + ("" if hands == null else " taps=%d lost=%s" % [hands.taps, hands.lost])])
 			main.request_close()
+
+	## --soak-pad: the director's bot plays through a controller. It waits while the hands walk a window or press.
+	func _by_hand() -> void:
+		hands.step()
+		if hands.busy():
+			return
+		director.step(pad_bot)
+		main.tell_bot(pad_bot)
+		hands.act(pad_bot.step(main.player.sim_position))
 
 	## Every map's content hash: a world closed and opened again starts with the ones it was done with.
 	func world_hashes() -> String:
