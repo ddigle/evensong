@@ -14,6 +14,8 @@ extends Node2D
 ## only, never safety).
 
 const ART: String = Village.DIRS[Village.Kind.FRONT]
+## The plants (layout "pictures"), one set for every village that has them.
+const PICTURES: String = "res://art/oak_village/pictures/%s.png"
 const SETS: PackedStringArray = ["dg", "cg", "cd", "wg"]
 ## A piece the local player is behind: how much of it stays, how much changes a tick, the least height (feet to top, px) that hides anyone (the
 ## fences, benches and walls are lower), and how far round its picture it starts. PROVISIONAL (not in docs; by eye).
@@ -203,7 +205,7 @@ func _add_solid(p: Dictionary, foot: Vector2, sort: int) -> Part:
 		push_error("VillageView: no solid '%s'" % key)
 		return null
 	var seen: SolidStage.Seen = _stage.make(key, foot, float(sort))
-	seen.sprite.name = "Village_%s" % key
+	seen.sprite.name = "Village_%s" % seen.spec.what
 	_seen.append(seen)
 	_entities.add_child(seen.sprite)
 	standing.append(seen.sprite)
@@ -237,7 +239,7 @@ func _build_plants(at: Vector2) -> void:
 		var foot: Vector2 = at + _spot(p)
 		var sp: Sprite2D = Sprite2D.new()
 		sp.name = "VillagePlant_%d" % standing.size()  # the 3D view knows them by it
-		sp.texture = load(_layout.art + "pictures/%s.png" % str(p["name"])) as Texture2D
+		sp.texture = load(PICTURES % str(p["name"])) as Texture2D
 		sp.centered = false
 		sp.offset = Vector2(-(sp.texture.get_width() / 2), -sp.texture.get_height())
 		sp.position = foot
@@ -498,7 +500,7 @@ static func shade_box(pts: PackedVector2Array) -> Rect2i:
 ## Whether village px `v` of the ground drawn here is the stream's water (a blue pixel of the tile over it: the water-grass set's water is
 ## the only ground with more blue than red). The tile of cell c covers village px c * TILE + TILE / 2 on (_build_ground).
 func wet_at(v: Vector2i) -> bool:
-	if kind == Village.Kind.OAK:
+	if Village.grows(kind):
 		return _floor != null and _floor.wet_at(v)
 	if _ground_layer == null:
 		return false
@@ -528,8 +530,8 @@ func _flat_boxes() -> Array[Rect2i]:
 				_flat_images[Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), img.get_size())] = img
 		for e: Variant in _layout.pieces:
 			var p: Dictionary = e
-			if str(p["solid"]) == "jetty":  # the dock
-				var s: SolidArt.Spec = SolidArt.spec(&"jetty")
+			if str(p["solid"]).trim_prefix(SolidArt.NEAR) == "jetty":  # the dock
+				var s: SolidArt.Spec = SolidArt.spec(StringName(str(p["solid"])))
 				_flat_images[Rect2i(Vector2i(_spot(p)) - s.foot, s.size)] = LightGen.to_rgba8((load(_layout.art + "jetty.png") as Texture2D).get_image())
 	return _flat_images.keys()
 

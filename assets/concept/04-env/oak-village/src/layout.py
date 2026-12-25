@@ -9,6 +9,7 @@ from things import LAMP_AT
 from houses import HUB
 from ground import ROADS, curve
 import ray
+import which
 
 SIZE = (52, 36); ALTAR = (25, 18); SOIL = [(i, j) for i in range(24, 29) for j in (24, 25)]; OAK = (26.7, 14.9)
 GROUPS = {"inn": 1, "smithy": 1, "lamps1": 1, "mill": 2, "house_w": 2, "house_e": 2, "lamps2": 2}
@@ -17,7 +18,7 @@ B = dict(step=1.5, rise=3)          # buildings; the oak and the trees move in c
 C = dict(step=2, rise=4)          # the chapel: twice, nave and tower
 T = dict(step=2.4, rise=5, sway=1.)
 #            model, x, y, turn, args of the drawing, door (model px), chimney mouth, lights (x, y, z, radius)
-HOUSES = {"inn": ("inn", 11.4, 9, -17, {}, (8, 34), (-32, -7, 74), ((-27, 24, 20, 30), (8, 38, 20, 36), (34, 24, 22, 26))),
+OAK_HOUSES = {"inn": ("inn", 11.4, 9, -17, {}, (8, 34), (-32, -7, 74), ((-27, 24, 20, 30), (8, 38, 20, 36), (34, 24, 22, 26))),
           "smithy": ("smithy", 38.6, 28.6, 13, {}, (-28, 19), (23, -9, 70), ((-10, 22, 16, 20), (23, 4, 10, 48))),
           "mill": ("mill", 35.2, 6.9, 12, {}, (0, 22), None, ((0, 24, 30, 24),)),
           "chapel": ("chapel", 43.6, 7.2, 26, {}, (0, 47), None, ((0, 44, 30, 30), (24, 0, 18, 30))),
@@ -60,16 +61,32 @@ class Village:
             x += c; y += s
 
 
-def village():
-    v = Village(); P = v.put
+def raise_houses(v, houses, always):
+    """the houses with their stakes, doors, smoke, windows, the smith's fire and the chapel's tower"""
+    P = v.put
     P("oak", *OAK, sway=.5, step=3, rise=7)
-    for n, (m, x, y, d, k, door, mouth, lights) in HOUSES.items():
-        g = "" if n in ALWAYS else n; P(m, x, y, d, g, key=n, **k, **(dict(part="nave", **C) if n == "chapel" else B)); px, py = ground(x, y, d, door); v.places[n] = (px / 16, py / 16)
+    for n, (m, x, y, d, k, door, mouth, lights) in houses.items():
+        g = "" if n in always else n; P(m, x, y, d, g, key=n, **k, **(dict(part="nave", **C) if n == "chapel" else B)); px, py = ground(x, y, d, door); v.places[n] = (px / 16, py / 16)
         if g: w, h = {"inn": (44, 20), "smithy": (36, 16), "mill": (18, 18)}.get(n, (19, 14)); P("stakes", x, y, d, until=g, flat=True, key=f"stakes_{n}", W=w, DD=h)
         if mouth: px, py = ground(x, y, d, mouth); v.smoke.append([round(px), round(py), mouth[2], g])
         v.glows += [[*map(round, ground(x, y, d, q)), q[2], q[3], g] for q in lights]
-    m, x, y, d = HOUSES["smithy"][:4]; P("fire", x, y, d, "smithy", part="fire", phases=5, fps=7, like="smithy", block=False, key="smithy_fire")
-    m, x, y, d = HOUSES["chapel"][:4]; P("chapel", x, y, d, part="tower", like="chapel", key="tower")
+    m, x, y, d = houses["smithy"][:4]; P("fire", x, y, d, "smithy", part="fire", phases=5, fps=7, like="smithy", block=False, key="smithy_fire")
+    m, x, y, d = houses["chapel"][:4]; P("chapel", x, y, d, part="tower", like="chapel", key="tower")
+
+
+def turn_sails(v, houses):
+    m, x, y, d = houses["mill"][:4]; px, py = ground(x, y, d, HUB); v.specs["sails"] = spec("sails", d, phases=24, views=(1, 1), fps=6); return dict(solid="sails", frames=24, x=round(px), y=round(py), z=HUB[2], fps=6, group="mill")
+
+
+def rest(v):
+    """what every world has, village or not"""
+    for i in range(10): v.specs[f"tree_{i}"] = spec("tree", args={"n": i}, **T)
+    v.specs["stump"] = spec("stump"); v.specs["flame"] = spec("flame", phases=6, fps=8, views=(1, 1))
+    for t in range(3): v.specs[f"altar_{t}"] = spec("altar", args={"tier": t}, step=1.5, rise=3)
+
+
+def oak_village():
+    v = Village(); P = v.put; raise_houses(v, OAK_HOUSES, ALWAYS); HOUSES = OAK_HOUSES
     # the square
     P("stall", 18.2, 21, -22, "lamps1", pal=0); P("stall", 35, 18, 21, pal=1); P("well", 21.4, 27.2, 6); P("notice", 20.6, 16, -15); P("bench", 31.6, 14.6, 26); P("bench", 21, 23.9, -24); P("bench", 45, 28.1, 12)
     P("crates", 37.4, 18.6, 18); P("sacks", 36.6, 16.9, 10); P("basket", 20.4, 22.2, p=HAY); P("basket", 33.4, 19.5, p=RED); P("barrels", 15.6, 21.4, 20, "lamps1"); P("sign", 29.7, 33.1, 8); P("pots", 23.6, 14.9, 10, block=False)
@@ -97,23 +114,20 @@ def village():
     P("rocks", 22, 33.8, 0, seed=4); v.fence(19.4, 35.2, 10, 2); v.fence(31, 35.4, -12, 3)
     for x, y, d, g in ((23.4, 30.4, 0, ""), (28.8, 29.4, 0, ""), (36.9, 13.5, 180, ""), (13.4, 26, 0, "lamps1"), (37.6, 24.9, 0, "lamps1"), (15, 15.4, 180, "lamps1"), (7.6, 17.2, 180, "lamps2"), (44.4, 26.2, 0, "lamps2"), (21.6, 9.6, 0, "lamps2")): v.lamp(x, y, d, g)
     for i, (x, y, c) in enumerate(((20.8, 13, 1), (33, 11.8, 2), (2.8, 26.4, 1), (20.6, 31.6, 0), (51, 23.2, 1), (2, 16.4, 2), (40.6, 19.8, 1), (16.4, 25.6, 3), (2.4, 22.6, 0), (43.6, 17.6, 2))): P("bush", x, y, i * 40, v=c, seed=i, **({"bloom": PLUM} if i % 2 else {}))
-    m, x, y, d = HOUSES["mill"][:4]; px, py = ground(x, y, d, HUB); sails = dict(solid="sails", frames=24, x=round(px), y=round(py), z=HUB[2], fps=6, group="mill"); v.specs["sails"] = spec("sails", d, phases=24, views=(1, 1), fps=6)
+    sails = turn_sails(v, HOUSES)
     # R105, for the 3D view: rock on the rises, steps up them, lights and flags from the oak, leaves on the walls, cattails
     v.look("bank_e", "bank", 40, 15, i=0, at_=(640, 240)); v.look("bank_w", "bank", 9, 16, i=1, at_=(144, 256)); v.look("stairs_e", "stairs", 40, 15, i=3, at_=(640, 240)); v.look("stairs_w", "stairs", 16, 14, i=4, at_=(256, 224))
     ox, oy = OAK; to = lambda x, y, z, z0=58: (z0, (x - ox) * 16, (y - oy) * 16 / ray.A, z)
     v.look("oaklight", "oaklight", ox, oy); v.look("garland_a", "garland", ox, oy, to=to(20.6, 16, 31), n=2, sag=7, seed=1); v.look("garland_b", "garland", ox, oy, to=to(35, 17.8, 40), n=4, sag=9, seed=2); v.look("garland_c", "garland", ox, oy, 0, "lamps1", to=to(18.6, 20.4, 38), n=4, sag=8, seed=4)
     for n, (m, x, y, d, *_) in HOUSES.items(): v.look(f"ivy_{n}", "ivy", x, y, d, "" if n in ALWAYS else n, of=m)
     v.look("reeds", "reeds", 46, 29, at_=(736, 464))
-    for i in range(10): v.specs[f"tree_{i}"] = spec("tree", args={"n": i}, **T)
-    v.specs["stump"] = spec("stump"); v.specs["flame"] = spec("flame", phases=6, fps=8, views=(1, 1))
-    for t in range(3): v.specs[f"altar_{t}"] = spec("altar", args={"tier": t}, step=1.5, rise=3)
-    return v, sails
+    rest(v); return v, sails
 
 
 # beds of plants: (x, y, what), 14 clumps each; WHEAT rows behind the oak
 BEDS = [(20, 12.6, "daisy"), (34.4, 12.8, "cup"), (17.6, 27.6, "daisy"), (31.8, 29.4, "poppy"), (39.6, 21, "cup"), (8, 18.6, "daisy"), (2.8, 29, "poppy"), (14, 6.2, "blue"), (22.2, 11.2, "daisy"), (40, 10, "cup"), (49.6, 14, "daisy"), (42.6, 16, "poppy"), (41.6, 19.6, "daisy"), (48.6, 23, "blue"),
         (34.6, 34.6, "cup"), (25.4, 32, "poppy"), (18.4, 32.8, "daisy"), (3.2, 12.4, "cup"), (13.6, 19.4, "blue"), (42, 21.6, "cup"), (12.6, 24.6, "cup"), (28.8, 6, "daisy"), (21.4, 5.4, "blue"), (50.4, 27.6, "cup"), (6, 16, "poppy"), (29.6, 26.4, "daisy"), (24.2, 28.6, "blue"), (45.4, 22.4, "poppy")]
-WHEAT = (21.8, 3.6)
+WHEAT = (21.8, 3.6); POND_AT = (45.8, 31.7)
 
 
 def plants(free):
@@ -122,7 +136,7 @@ def plants(free):
     for x, y, k in BEDS:
         for _ in range(15): a, q = rng.random() * 6.28, rng.random() ** .6; out.append((rng.choice([k, k, k + "_big", "grass_a", "grass_b"]), x + math.cos(a) * q * 1.9, y + math.sin(a) * q * .9))
     out += [("wheat", WHEAT[0] + k % 7 * .72 + k // 7 * .35, WHEAT[1] + k // 7 * .72) for k in range(28)]
-    out += [("grass_a", 45.8 + math.cos(k / 34 * 6.28) * 5.3 - math.sin(k / 34 * 6.28) * .9, 31.7 + math.sin(k / 34 * 6.28) * 3.2 - math.cos(k / 34 * 6.28) * 1.6) for k in range(34)]
+    out += [("grass_a", POND_AT[0] + math.cos(k / 34 * 6.28) * 5.3 - math.sin(k / 34 * 6.28) * .9, POND_AT[1] + math.sin(k / 34 * 6.28) * 3.2 - math.cos(k / 34 * 6.28) * 1.6) for k in range(34)]
     out += [(rng.choice(["grass_a", "grass_b", "grass_b", "cap", "leaves"]), rng.uniform(1, SIZE[0] - 1), rng.uniform(1, SIZE[1] - .4)) for _ in range(150)]
     # R105: at the houses' feet, in drifts along the roads, under the trees' edge
     for k, (n, (m, x, y, d, _, door, *_)) in enumerate(HOUSES.items()):
@@ -140,4 +154,12 @@ def plants(free):
 # the people (R92): door cell from their house, spots by day, the evening's by the altar; ways are found by build.py
 FOLK = [("farmer", "", "cottage", [(19, 29), (13, 30), (17, 24)], (23, 22)), ("innkeeper", "inn", "inn", [(12, 12), (16, 12), (9, 12)], (24, 22)),
         ("smith", "smithy", "smithy", [(36, 33), (38, 32), (35, 30)], (29, 21)), ("miller", "mill", "mill", [(33, 9), (37, 10), (34, 11)], (30, 20))]
+WOOD = (26.5, 18.6, 23, 14.6)     # the clearing: no trees in this ellipse; and how far apart they stand
+THICK = 3.3
+PLACES = dict(well=(21.4, 28.3), notice=(20.9, 17.1)); ANCHOR = (46, 32)        # where the water cell that tells the village is looked for
 SLOTS = [(-54, 8), (54, 8), (0, -34), (-36, 44), (36, 44), (-54, -26), (54, -26), (-80, 24), (80, 24)]
+HOUSES = OAK_HOUSES; village = oak_village
+if which.NEAR:
+    import near  # noqa: E402
+    from near import ALWAYS, ANCHOR, BEDS, FOLK, HOUSES, PLACES, POND_AT, THICK, WHEAT, WOOD  # noqa: E402, F811
+    village = near.village

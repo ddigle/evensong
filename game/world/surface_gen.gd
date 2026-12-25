@@ -280,7 +280,7 @@ static func entrance_spot_ok(data: WorldData, rect: Rect2i) -> bool:
 	if not Rect2i(Vector2i(GATHER_EDGE, GATHER_EDGE), data.size - Vector2i(2 * GATHER_EDGE, 2 * GATHER_EDGE)).encloses(area):
 		return false
 	var min_px: float = Config.safe_radius_px() + Config.TILE
-	var off: int = OAK_ENTRANCE_MARGIN if Village.kind_of(data) == Village.Kind.OAK else 1
+	var off: int = OAK_ENTRANCE_MARGIN if Village.grows(Village.kind_of(data)) else 1
 	for y: int in range(area.position.y, area.end.y):
 		for x: int in range(area.position.x, area.end.x):
 			var c: Vector2i = Vector2i(x, y)
@@ -441,7 +441,7 @@ static func tree_spot_ok(data: WorldData, c: Vector2i) -> bool:
 	var way: Rect2i = entrance_rect(data)
 	if way.has_area() and way.grow(Config.TREE_ENTRANCE_CLEARANCE_TILES).has_point(c):
 		return false
-	if way.has_area() and Village.kind_of(data) == Village.Kind.OAK and Rect2i(way.position.x - ENTRANCE2_CROWN_SIDE_TILES, way.end.y,
+	if way.has_area() and Village.grows(Village.kind_of(data)) and Rect2i(way.position.x - ENTRANCE2_CROWN_SIDE_TILES, way.end.y,
 			way.size.x + 2 * ENTRANCE2_CROWN_SIDE_TILES, ENTRANCE2_CROWN_FRONT_TILES).has_point(c):
 		return false  # R92: older worlds' trees stay where they were made
 	var gap: int = Config.TREE_SPACING_TILES

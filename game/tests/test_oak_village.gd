@@ -13,6 +13,14 @@ const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const NetCombatTest := preload("res://tests/test_net_combat.gd")
 const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NONE: Array[Vector2] = []
+## R105: md5 of the cells of a village that worlds were made with, by kind.
+const KEPT: Dictionary[int, String] = {Village.Kind.OAK: "2a33276f020925233773686a6317d298"}
+## R106: WorldData.content_hash() of the oak village's worlds as they were made while it was the only one of its sort.
+const OAK_HASHES: Dictionary[int, String] = {1: "0bb53663bbfc99af5a70d3c8d18b7f2b", 43: "8d5287896e9a612a8146a61276cdd9ea",
+	4242: "81a2ee1c15684607516492dea3b2317d"}
+
+## The village asked about (test_near_village.gd: the near one).
+var kind: int = Village.Kind.OAK
 
 
 func run() -> Array[String]:
@@ -30,8 +38,8 @@ func run() -> Array[String]:
 	return failures
 
 
-static func oak(s: int = SEED) -> WorldData:
-	return SurfaceGen.generate(s, Config.MAP_SIZE, Village.Kind.OAK)
+func oak(s: int = SEED) -> WorldData:
+	return SurfaceGen.generate(s, Config.MAP_SIZE, kind)
 
 
 static func standing(d: WorldData) -> Array:
@@ -49,9 +57,9 @@ static func cell_of(d: WorldData, id: StringName) -> Vector2i:
 
 func _check_stamp() -> void:
 	var d: WorldData = oak()
-	if not check(Village.kind_of(d) == Village.Kind.OAK and Village.present(d), "a world made with the oak village holds it"):
+	if not check(Village.kind_of(d) == kind and Village.present(d), "a world made with the oak village holds it"):
 		return
-	var l: Village.Layout = Village.layout(Village.Kind.OAK)
+	var l: Village.Layout = Village.layout(kind)
 	var o: Vector2i = Village.origin_of(d)
 	var want: Dictionary[Vector2i, int] = {}
 	for c: Vector2i in l.solid:
@@ -94,12 +102,13 @@ func _check_stamp() -> void:
 ## R105: worlds hold the village's cells and draw it from the layout, so what those cells are stays: a village laid out otherwise is a new
 ## Kind (R92), else the old worlds' houses block where none is drawn. Only what is looked at may change.
 func _check_kept() -> void:
-	var l: Village.Layout = Village.layout(Village.Kind.OAK)
+	var l: Village.Layout = Village.layout(kind)
 	var plots: Array = []
 	for p: Village.Plot in l.plots:
 		plots.append([String(p.id), p.tier, p.cells])
 	var cells: String = var_to_str([l.size, l.altar, l.anchor, l.slots, l.solid, l.water, l.floor_cells, l.soil, l.trees, plots, l.fine])
-	check_eq(cells.md5_text(), "2a33276f020925233773686a6317d298", "the village's cells are those the worlds made before were given")
+	if KEPT.has(kind):
+		check_eq(cells.md5_text(), KEPT[kind], "the village's cells are those the worlds made before were given")
 	var looked: int = 0
 	for e: Variant in l.pieces:
 		var piece: Dictionary = e
@@ -126,22 +135,28 @@ func _check_kinds() -> void:
 	for s: int in FRONT_HASHES:
 		var f: WorldData = SurfaceGen.generate(s, Config.MAP_SIZE, Village.Kind.FRONT)
 		check_eq(f.content_hash(), FRONT_HASHES[s], "seed %d: a front village world is made as it always was" % s)
-		check(Village.kind_of(f) == Village.Kind.FRONT and Village.kind_of(oak(s)) == Village.Kind.OAK
+		check(Village.kind_of(f) == Village.Kind.FRONT and Village.kind_of(oak(s)) == kind
 			and Village.kind_of(SurfaceGen.generate(s)) == Village.Kind.NONE, "seed %d: each world's own village is told from its cells" % s)
 		for tier: int in 3:
 			check(Village.raise_edits(f, tier).is_empty() and not Village.waiting(f, tier), "the front village gains nothing at tier %d" % tier)
+	for s: int in OAK_HASHES:
+		check_eq(SurfaceGen.generate(s, Config.MAP_SIZE, Village.Kind.OAK).content_hash(), OAK_HASHES[s], "seed %d: an oak village world is made as it always was" % s)
+	for a: int in Village.KINDS:  # kind_of asks in this order: no village has water where another is told by
+		var at: Vector2i = Village.layout(a).anchor - Village.layout(a).altar
+		for b: int in Village.KINDS:
+			check(a == b or not Village.layout(b).water.has(at + Village.layout(b).altar), "village %d is not taken for village %d" % [b, a])
 	var frozen: WorldData = oak()
 	frozen.set_value(WorldData.Layer.PLACEABLE, Village.origin_of(frozen) + Village.layout_of(frozen).anchor, WorldData.PLACEABLE_ICE)
-	check_eq(Village.kind_of(frozen), Village.Kind.OAK, "its pond frozen: still the oak village")
-	var small: WorldData = SurfaceGen.generate(SEED, Vector2i(48, 40), Village.Kind.OAK)
+	check_eq(Village.kind_of(frozen), kind, "its pond frozen: still the oak village")
+	var small: WorldData = SurfaceGen.generate(SEED, Vector2i(48, 40), kind)
 	check(Village.kind_of(small) == Village.Kind.NONE and small.altar_rect.has_area(), "a map too small for it has none")
 	# a client makes the host's world again to compare it (SessionClient.on_welcome), also after the village grew
-	for kind: int in [Village.Kind.FRONT, Village.Kind.OAK]:
-		var host: WorldData = SurfaceGen.generate(SEED, Config.MAP_SIZE, kind)
+	for k: int in [Village.Kind.FRONT, kind]:
+		var host: WorldData = SurfaceGen.generate(SEED, Config.MAP_SIZE, k)
 		var made_hash: String = host.content_hash()
 		NewWorldsTest.put(host, Village.raise_edits(host, 2))
 		var got: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(host))
-		check(got != null and Village.kind_of(got) == kind, "a joiner reads which village it got")
+		check(got != null and Village.kind_of(got) == k, "a joiner reads which village it got")
 		check_eq(SurfaceGen.generate(got.world_seed, got.size, Village.kind_of(got)).content_hash(), made_hash, "and makes the same world from its seed")
 	check_eq(CliOptions.parse(PackedStringArray(["--no-village"])).no_village, true, "--no-village: a plain surface")
 
@@ -222,8 +237,8 @@ func _check_waits() -> void:
 	# The merchant never takes a plot, wherever the altar goes: he would keep it for good.
 	var plots: int = 0
 	var seen: int = 0
-	for y: int in range(2, 32, 4):
-		for x: int in range(2, 48, 4):
+	for y: int in range(2, 32, 3):
+		for x: int in range(2, 48, 3):
 			var rect: Rect2i = Rect2i(Village.origin_of(m) + Vector2i(x, y), Config.ALTAR_FOOTPRINT)
 			if not AltarMove.place_refusal(m, rect).is_empty():
 				continue
@@ -240,7 +255,7 @@ func _check_waits() -> void:
 ## Every door and end of the road is reached from the plaza, with no plot up, with each alone and with all; no open ground gets shut in by a plot; the
 ## people's ways (layout villagers) cross nothing solid; the merchant stays reachable.
 func _check_places() -> void:
-	var l: Village.Layout = Village.layout(Village.Kind.OAK)
+	var l: Village.Layout = Village.layout(kind)
 	var plain: WorldData = oak()
 	NewWorldsTest.put(plain, Merchant.settle_edits(plain))
 	var o: Vector2i = Village.origin_of(plain)
@@ -315,7 +330,7 @@ func _check_saves() -> void:
 		if not check(saved.ok(), "tier %d: the world is saved and read: %s" % [tier, saved.error]):
 			continue
 		var back: WorldData = saved.maps[Config.MAP_SURFACE]
-		check(back.layers[WorldData.Layer.PLACEABLE] == d.layers[WorldData.Layer.PLACEABLE] and Village.kind_of(back) == Village.Kind.OAK
+		check(back.layers[WorldData.Layer.PLACEABLE] == d.layers[WorldData.Layer.PLACEABLE] and Village.kind_of(back) == kind
 			and standing(back) == TIER_PLOTS[tier], "tier %d: it comes back as it stood (%s)" % [tier, standing(back)])
 		check(WorldProgress.tier_of(back) == tier and Village.raise_edits(back, tier).is_empty(), "tier %d: and nothing is raised again" % tier)
 
@@ -335,7 +350,7 @@ func _check_view() -> void:
 	var w: GameWorld = (load("res://scenes/world.tscn") as PackedScene).instantiate() as GameWorld
 	add_node(w)
 	await await_frames(1)
-	var l: Village.Layout = Village.layout(Village.Kind.OAK)
+	var l: Village.Layout = Village.layout(kind)
 	for tier: int in 3:
 		var d: WorldData = oak()
 		NewWorldsTest.put(d, Village.raise_edits(d, tier))
@@ -404,7 +419,7 @@ func _check_view() -> void:
 
 func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 	var wrong: PackedStringArray = []
-	for p: Village.Plot in Village.layout(Village.Kind.OAK).plots:
+	for p: Village.Plot in Village.layout(kind).plots:
 		var up: bool = p.tier <= tier
 		var own: Vector2i = _shown(w.village, p.id)
 		var stakes: Vector2i = _shown(w.village, p.id, true)
@@ -417,8 +432,8 @@ func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 
 func _hidden_stakes(tier: int) -> int:
 	var n: int = 0
-	for e: Dictionary in Village.layout(Village.Kind.OAK).pieces:
-		if e.has("until") and Village.layout(Village.Kind.OAK).plot(StringName(str(e["until"]))).tier <= tier:
+	for e: Dictionary in Village.layout(kind).pieces:
+		if e.has("until") and Village.layout(kind).plot(StringName(str(e["until"]))).tier <= tier:
 			n += 1
 	return n
 
@@ -431,9 +446,9 @@ static func _plant_shows(v: VillageView, c: Vector2i) -> bool:
 ## A village px on the dock's boards.
 static func jetty_px(l: Village.Layout) -> Vector2i:
 	for e: Dictionary in l.pieces:
-		if str(e["solid"]) == "jetty":
+		if str(e["solid"]).trim_prefix(SolidArt.NEAR) == "jetty":
 			var img: Image = LightGen.to_rgba8((load(l.art + "jetty.png") as Texture2D).get_image())
-			var at: Vector2i = Vector2i(Village.num(e["x"]), Village.num(e["y"])) - SolidArt.spec(&"jetty").foot
+			var at: Vector2i = Vector2i(Village.num(e["x"]), Village.num(e["y"])) - SolidArt.spec(StringName(str(e["solid"]))).foot
 			for y: int in img.get_height():
 				for x: int in img.get_width():
 					if img.get_pixel(x, y).a > 0.5 and l.water.has((at + Vector2i(x, y)) / Config.TILE):
@@ -458,13 +473,13 @@ func _most_lights(v: VillageView) -> int:
 
 ## A new game: the altar goes up and the houses come, the player's own plot when he has left it.
 func _check_main() -> void:
-	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	Village.new_kind = kind  # the runner makes plain worlds
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	main.set_physics_process(false)
 	await await_frames(2)
 	var d: WorldData = main.world.data
-	if check(Village.kind_of(d) == Village.Kind.OAK and standing(d).is_empty(), "a new game starts in the oak village, tier 0"):
+	if check(Village.kind_of(d) == kind and standing(d).is_empty(), "a new game starts in the oak village, tier 0"):
 		main.player.local_input = false
 		var home: Vector2 = main.player.sim_position
 		main.player.teleport(Arena.spawn_feet(cell_of(d, &"smithy")))
@@ -498,15 +513,15 @@ func _check_main() -> void:
 ## A session: the host's village stands as its tier says before anyone joins; what rises later reaches its players as the surface's edits, never on
 ## a guest; a guest makes the same world from the seed.
 func _check_session() -> void:
-	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
+	Village.new_kind = kind  # the runner makes plain worlds
 	var helper: NetCombatTest = NetCombatTest.new()
 	helper.tree = tree
 	var r: NetCombatTest.Rig = helper._rig("paladin")
 	var d: WorldData = r.surface.data
-	check(Village.kind_of(d) == Village.Kind.OAK and standing(d).is_empty(), "a host's new world is the oak village's")
-	r.s.generator_hash = SurfaceGen.generate(d.world_seed, d.size, Village.Kind.OAK).content_hash()  # NetSession.start's, before the merchant came
+	check(Village.kind_of(d) == kind and standing(d).is_empty(), "a host's new world is the oak village's")
+	r.s.generator_hash = SurfaceGen.generate(d.world_seed, d.size, kind).content_hash()  # NetSession.start's, before the merchant came
 	var c: NetCombatTest.Client = helper._join(r, 101, "archer")
-	check(c.s.active and Village.kind_of(c.surface.data) == Village.Kind.OAK, "a guest gets it")
+	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest gets it")
 	check(c.s.client.generator_match, "and its own generator makes the host's world")
 	var m: NetMember = NetCombatTest.hm(r, c)
 	m.player.teleport(Arena.spawn_feet(cell_of(d, &"inn") + Vector2i(-1, 0)))

@@ -16,6 +16,7 @@ extends RefCounted
 ##   --overlay                    start with the debug overlay on (F3 toggles it)
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
+##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
@@ -194,6 +195,8 @@ var scale: int = 0
 var overlay: bool = false
 var no_evening: bool = false
 var no_village: bool = false
+## R106: the kind a new world's start village is (Village.KIND_NAMES; -1: the usual one).
+var village: int = -1
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
@@ -409,6 +412,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 				o.no_evening = true
 			"no-village":
 				o.no_village = true
+			"village":
+				if Village.KIND_NAMES.has(value):
+					o.village = Village.KIND_NAMES[value]
+				else:
+					o.errors.append("%s: none, front, oak or near" % raw)
 			"low":
 				o.low = true
 			"dummies":

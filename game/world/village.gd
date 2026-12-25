@@ -5,8 +5,8 @@ extends RefCounted
 ## the village takes (the map's middle), and the village's cells around it in the PLACEABLE layer (WorldData.PLACEABLE_VILLAGE, _WATER,
 ## _FLOOR). Saves and the world a joiner receives carry those cells as they are, so the village needs no other flag.
 ##
-## R92 (●): there are two (Kind): FRONT, the front-village scene of the worlds made before, and OAK, the oak village of every new one. Which one
-## a world holds is read back from its cells (`kind_of`): each layout's anchor is a water cell the other never has at that map place.
+## R92 (●): there is FRONT (Kind), the front-village scene of the worlds made before, and OAK, the oak village. Which one a world holds is read
+## back from its cells (`kind_of`): each layout's anchor is a water cell the others never have at that map place.
 ##
 ## A layout (DIRS, layout.json; assets/concept/04-env/start-village and oak-village, src/build.py) is in village cells, cell (0, 0) at
 ## `origin_for`: size, the altar's top-left cell, the anchor, the solid / water / floor cells, the spawn slots while the altar stands on
@@ -16,9 +16,15 @@ extends RefCounted
 ## cells into PLACEABLE_VILLAGE (world edits like any other: saved, and sent to a session's players). Whether it stands is read from the
 ## cells (`raised`), never from the tier, so the picture and what blocks cannot differ.
 
-enum Kind { NONE, FRONT, OAK }
+## R106: a third, NEAR: the oak village's houses drawn in round the square, so that they are seen from the altar. It works as OAK does (`grows`).
+## The cells of a kind never change once worlds were made with it (tests/test_oak_village.gd): another layout is another kind.
 
-const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/"}
+enum Kind { NONE, FRONT, OAK, NEAR }
+
+const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/", Kind.NEAR: "res://art/near_village/"}
+## The kinds in the order `kind_of` asks for them, and --village's names for them (CliOptions).
+const KINDS: Array[int] = [Kind.FRONT, Kind.OAK, Kind.NEAR]
+const KIND_NAMES: Dictionary[String, int] = {"none": Kind.NONE, "front": Kind.FRONT, "oak": Kind.OAK, "near": Kind.NEAR}
 ## A plot that still waits (someone is on it) is tried again this often (Main and SessionHost). PROVISIONAL (not in docs).
 const RAISE_RETRY_TICKS: int = 60
 ## A plot found waiting more than this many of those times running is told to the player (somebody passing over it is not). PROVISIONAL (not in docs).
@@ -90,7 +96,7 @@ class Layout:
 
 static var _layouts: Dictionary[int, Layout] = {}
 ## kind_of's two cells by map size: the index of FRONT's and OAK's anchor in the PLACEABLE layer (-1: that village does not fit).
-static var _anchors: Dictionary[Vector2i, Vector2i] = {}
+static var _anchors: Dictionary[Vector2i, PackedInt32Array] = {}
 static var _fine: Dictionary[Vector3i, Dictionary] = {}
 
 
@@ -179,18 +185,25 @@ static func fits(size: Vector2i, kind: int) -> bool:
 	return l.size != Vector2i.ZERO and o.x >= 1 and o.y >= 1 and o.x + l.size.x <= size.x - 1 and o.y + l.size.y <= size.y - 1
 
 
-## Which village `data` holds (Kind.NONE: none, or another map). Asked in hot loops: two bytes of the PLACEABLE layer.
+## Which village `data` holds (Kind.NONE: none, or another map). Asked in hot loops: a few bytes of the PLACEABLE layer.
 static func kind_of(data: WorldData) -> int:
 	if data == null or data.map_id != Config.MAP_SURFACE:
 		return Kind.NONE
 	if not _anchors.has(data.size):
-		_anchors[data.size] = Vector2i(_anchor_index(data.size, Kind.FRONT), _anchor_index(data.size, Kind.OAK))
-	var at: Vector2i = _anchors[data.size]
-	if at.x >= 0 and _is_water(data.layers[WorldData.Layer.PLACEABLE][at.x]):
-		return Kind.FRONT
-	if at.y >= 0 and _is_water(data.layers[WorldData.Layer.PLACEABLE][at.y]):
-		return Kind.OAK
+		var found: PackedInt32Array = []
+		for kind: int in KINDS:
+			found.append(_anchor_index(data.size, kind))
+		_anchors[data.size] = found
+	var at: PackedInt32Array = _anchors[data.size]
+	for i: int in at.size():
+		if at[i] >= 0 and _is_water(data.layers[WorldData.Layer.PLACEABLE][at[i]]):
+			return KINDS[i]
 	return Kind.NONE
+
+
+## Whether `kind` is a village that grows with the altar and is drawn from solids, its floor one picture (R92, R93: OAK and NEAR).
+static func grows(kind: int) -> bool:
+	return kind == Kind.OAK or kind == Kind.NEAR
 
 
 static func _anchor_index(size: Vector2i, kind: int) -> int:

@@ -3,6 +3,7 @@
 Fields (distance to the roads, the yards, the square, the pond, the rises), bent by noise, then painted px by px. Places are in cells."""
 import math
 import numpy as np
+import which
 from kit import FALLS, GRASS, STON, WATER, CLOTH, PLUM, HAY, BLUE, LEAF, Ramp
 # R105, for the 3D view's light: earth less red than kit's, the square a warm limestone with a rose stone here and there
 DIRT = Ramp("cda87a", "b99166", "a67f56", "936c49", "7f5a3d", "614332", "44302a")
@@ -40,6 +41,8 @@ UP = (2, 4, 5)          # the yards on the rises
 SQUARE = (26.5, 19.4, 7.5, 4.05, -10)
 POND = [(45.4, 32, 4.2, 2.4, -22), (48.4, 30.2, 2.5, 1.8, -30)]
 RISES = [(39.8, 4.6, 11.8, 6.8, 5), (9.6, 5.4, 11, 6.6, -7)]
+REEDS = (40.5, 28.5, 51, 35.5)       # where cattails may stand
+if which.NEAR: from near import CLIMB, POND, REEDS, RISES, ROADS, SQUARE, UP, YARDS  # noqa: E402, F811
 
 
 def curve(pts):

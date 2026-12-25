@@ -113,9 +113,9 @@ def ivy(s, of): v, stems = IVY[of]; climber(s, v, stems, len(of) * 7)
 
 def reeds(s, at_):
     """cattails in the wet round the pond"""
-    at_ = Spot(*at_); r = random.Random(9); fd = land()[0]; pond = fd["pond"]; n = 0
+    at_ = Spot(*at_); r = random.Random(9); fd = land()[0]; pond = fd["pond"]; n = 0; a, b, c, d = ground.REEDS
     for _ in range(4000):
-        px, py = r.uniform(40.5 * 16, 51 * 16), r.uniform(28.5 * 16, 35.5 * 16); v = pond[int(py), int(px)]
+        px, py = r.uniform(a * 16, c * 16), r.uniform(b * 16, d * 16); v = pond[int(py), int(px)]
         if not -4 < v < 3 or fd["dirt"][int(py), int(px)] < 8 or hsh(int(px / 26), int(py / 22)) < .42: continue
         X, Y, Z = at_(px, py); h = r.uniform(8, 17); lean = r.uniform(-1.6, 1.6); s.beam((X, Y, Z - 2), (X + lean, Y, Z + h), .9, TURF, base=1 + r.random() * 1.6, g=7600 + n); n += 1
         if n % 3 == 0: s.cyl((X + lean, Y, Z + h), .95, 2, BARK, base=1.2, g=7600 + n)

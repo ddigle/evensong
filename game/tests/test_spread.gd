@@ -25,6 +25,7 @@ func run() -> Array[String]:
 	_check_limits(Village.Kind.NONE)
 	_check_limits(Village.Kind.FRONT)
 	_check_limits(Village.Kind.OAK)
+	_check_limits(Village.Kind.NEAR)
 	_check_shrine_break()
 	_check_entrance()
 	_check_purified_again()
@@ -83,7 +84,7 @@ func _check_generator() -> void:
 	check_ne(SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT).ash_centres, SurfaceGen.generate(43, Config.MAP_SIZE, Village.Kind.FRONT, true).ash_centres,
 		"seed 43 is one the rule changed")
 	for seed: int in [1, 2, 3, 7, 11, 35, 81]:
-		for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
+		for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK, Village.Kind.NEAR]:
 			var w: WorldData = SurfaceGen.generate(seed, Config.MAP_SIZE, village)
 			var spots: Array[Vector3i] = SurfaceGen.ash_shrine_spots(w, w.ash_centres)
 			var ok: bool = spots.size() == w.ash_centres.size()
@@ -173,7 +174,7 @@ func _check_scan() -> void:
 	rng.seed = 7
 	var compared: int = 0
 	var differ: int = 0
-	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK]:
+	for village: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK, Village.Kind.NEAR]:
 		var sp: CorruptionSpread = spread_on(SEED, village)
 		var d: WorldData = sp.data
 		d.rare_zone = RareZone.place(d, SEED)
