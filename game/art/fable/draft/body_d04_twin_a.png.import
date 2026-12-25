@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ct8n67pdln446"
-path="res://.godot/imported/body_d03_twin_a.png-de318dca6bb7e30e7a3e81b1232f91e8.ctex"
+uid="uid://cph6h7ncryylb"
+path="res://.godot/imported/body_d04_twin_a.png-e5fdb32d633f9eb563759634402b19b0.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/fable/draft/body_d03_twin_a.png"
-dest_files=["res://.godot/imported/body_d03_twin_a.png-de318dca6bb7e30e7a3e81b1232f91e8.ctex"]
+source_file="res://art/fable/draft/body_d04_twin_a.png"
+dest_files=["res://.godot/imported/body_d04_twin_a.png-e5fdb32d633f9eb563759634402b19b0.ctex"]
 
 [params]
 

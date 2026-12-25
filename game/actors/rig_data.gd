@@ -150,7 +150,21 @@ static func draft_signature(set_name: String) -> Signature:
 
 
 static func draft_twin_sheet(set_name: String) -> Texture2D:
-	return load(DRAFT_DIR + "body_d03_twin_%s.png" % set_name) as Texture2D
+	return load(DRAFT_DIR + "body_d04_twin_%s.png" % set_name) as Texture2D
+
+
+## The frame of a draft's swing at an action tick, for the picture only: wind-up, blow, hold, back = DRAFT_TICKS, twice. The action is as long as before.
+const DRAFT_TICKS: PackedInt32Array = [6, 3, 6, 9]
+
+
+static func draft_frame(action_tick: int) -> int:
+	var cut: int = 24
+	var t: int = action_tick % cut
+	var f: int = 0
+	while t >= DRAFT_TICKS[f]:
+		t -= DRAFT_TICKS[f]
+		f += 1
+	return mini(action_tick / cut, 1) * DRAFT_TICKS.size() + f
 
 
 static func sheet(anim: int) -> Texture2D:

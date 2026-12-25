@@ -2,7 +2,7 @@
 
 사람이 고르기 전의 시안이다. 생성 0회: 코드와 손으로 찍은 점뿐이라 도구·모델·job id가 없다. 게임의 클래스, 아이템, 규칙은 이 그림을 모른다.
 
-- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py` (2차), `src/thief3.py --copy` (3차, 이어서 Godot `--import`)
+- 다시 만들기: `uv run -q --python 3.14.6 assets/concept/03-pixel/thief-draft/src/thief.py all` (1차), `src/thief2.py` (2차), `src/thief3.py` (3차), `src/thief4.py --copy` (4차, 이어서 Godot `--import`)
 - 몸은 `04-env/fable-surface/src`의 조각 인형을 그대로 부른다(그쪽 파일은 고치지 않았다). 머리와 몸통이 지금 몸과 픽셀까지 같다
 - 허리의 쌍검: `sig_thief_blades_d01.png`(A, 양 허리, 권장), `sig_thief_blades_d01b.png`(B, 등허리에 교차). 가죽 칼집은 1배에서 잎사귀로 보여 뺐다
 - 휘두르기: `body_d01_twin.png`, 검과 같은 배치(8장, 64칸, 첫 칸은 시작 그림). 오른손 베기는 둘째 장, 왼손 베기는 여섯째 장에 맞는다. 0.8초에 두 번
@@ -24,3 +24,18 @@
 - `body_d03_twin_<휘두르기>_<칼>.png`: 휘두르기 a 엇갈려 베기, b 찍기, c 가위 베기. 단검은 a 곧은(날 5px), b 휜(5.5px), c 조금 긴(7px)
 - 길이는 `STEEL` 하나에서 나온다. 궤적은 칼끝을 지나게 계산하고, 칼과 팔뚝의 각도와 전체 폭을 실행할 때마다 찍는다
 - 게임의 묶음(SETS): a = 멘a 칼a 휘a, b = 멘b 칼b 휘b, c = 멘a 칼c 휘c (2차 그림은 게임에서 뺐다). 대조표 `contact_d03.png`
+
+## 4차 (사람: 단검 공격 동작이 여전히 어색함, 다른 게임에서 레퍼런스)
+
+레퍼런스에서는 자세와 시간의 짜임만 읽었다. 그 그림은 저장소에 없고 생성 도구에도 넣지 않았다. 본 날 2026-12-26.
+
+| 본 것 | 어디 | 가져온 것 | 분류 |
+|---|---|---|---|
+| Children of Morta, Kevin | [스팀](https://store.steampowered.com/app/330020/) 예고편 "11 facts" 1:27 | 치는 순간에는 칼 대신 몸 앞의 굵은 초승달 하나, 이어서 테두리만 남아 부서진다 → 휘두르기 a | 참고만 |
+| Sea of Stars, Serai | [스팀](https://store.steampowered.com/app/1244090/) 예고편 "Accolades" 0:52 | 두 칼을 들고 선다(약 0.2초), 낮게 뛰어든다(약 0.07초), 멈춘다(약 0.23초), 등을 보이며 돈다 → 휘두르기 b | 참고만 |
+| SLYNYRD Pixelblog 9 | [강좌](https://www.slynyrd.com/blog/2018/9/8/pixelblog-9-melee-attacks) | 치는 장 0.05초, 맞은 장 0.1초, 곧게 뻗는 잽과 크로스 → 휘두르기 c, 셋의 시간 | 참고만 |
+| c2games Dual Daggers (Top-Down) | [itch.io](https://c2games.itch.io/pixel-art-dual-daggers-animations-top-down), 유료 | 공개 미리보기에서 칼질마다 몸 전체가 접히고 펴지는 것 | 참고만 (사지 않음, 라이선스는 ZIP 안에만 있어 못 봤다) |
+
+- `body_d04_twin_<휘두르기>_<칼>.png`: a 굵은 초승달, b 뛰어들어 돌기, c 주먹처럼 지르기. 멘 모습과 단검은 3차 그대로
+- 장마다의 시간은 `MS`(100, 50, 100, 150ms를 두 번). 칼이 팔뚝과 50도 안쪽으로 가까워지면 `measure()`가 멈춘다
+- 게임의 묶음(SETS): 셋 다 멘a 칼a, 휘두르기만 a, b, c. 대조표 `contact_d04.png`, `thief_d04_before.gif`는 3차 휘두르기 a

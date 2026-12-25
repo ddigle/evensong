@@ -1158,6 +1158,8 @@ func _sync_view() -> void:
 			RigData.frame_count(RigData.Anim.HURT) - 1))
 	elif action_anim >= 0:
 		var f: int = _held_frame if _hold > 0 and _held_frame >= 0 else action_frame()  # 2-1a: the hit pause
+		if character.draft != null and action_anim == RigData.Anim.SWORD and _hold <= 0:
+			f = RigData.draft_frame(action_tick)  # --test-look: the draft's own shares of the same time
 		_held_frame = f
 		character.hands_lit = not Potions.is_drink(_shown_item if held_from_state else action_item)
 		character.show_action(action_anim, f)
