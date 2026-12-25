@@ -108,7 +108,7 @@ func _name_nearest(player_feet: Vector2) -> void:
 	_named = best.id if best != null else &""
 	for v: VillagerView in views:
 		if is_instance_valid(v):
-			v.show_name(v == best)
+			v.show_name(v == best, player_feet)
 
 
 ## `s` as it shows a tick after `was`: a step of the fade at the most, and first gone from where it was when it is somewhere else (or in) at once.

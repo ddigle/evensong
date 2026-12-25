@@ -72,6 +72,10 @@ func _make(k: Vector2i) -> void:
 	if not _parts.has(k):
 		_parts[k] = MeshInstance3D.new()
 		add_child(_parts[k])
+	_parts[k].mesh = _done(_mat)
+
+
+func _done(mat: Material) -> ArrayMesh:
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = _pos
@@ -81,8 +85,27 @@ func _make(k: Vector2i) -> void:
 	arr[Mesh.ARRAY_COLOR] = _col
 	var m: ArrayMesh = ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	m.surface_set_material(0, _mat)
-	_parts[k].mesh = m
+	m.surface_set_material(0, mat)
+	return m
+
+
+## A wall or a door by itself, from its tile's top-left (Ghost3D).
+static func alone(door: bool) -> ArrayMesh:
+	var w: Walls3D = Walls3D.new()
+	var t: float = Config.TILE
+	var a: Vector3 = Vector3(0.0, 0.0, NORTH / Ground3D.A * Ground3D.PX)
+	var b: Vector3 = Vector3(t * Ground3D.PX, HEIGHT * Ground3D.PX, 2.0 * t / Ground3D.A * Ground3D.PX)
+	var mid: float = t / Ground3D.A * Ground3D.PX
+	w._flat(a.x, a.z, b.x, mid, b.y, Rect2(4.0 * t, 0.0, t, t - NORTH))
+	w._flat(a.x, mid, b.x, b.z, b.y, Rect2(t, 0.0, t, t))
+	var stone: Rect2 = Rect2(0.0, BuildView.FABLE_FACES_Y, t, HEIGHT)
+	w._quad(Vector3(a.x, b.y, b.z), b, Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK, Rect2(0.0, BuildView.DOORS_Y, t, HEIGHT) if door else stone, 1.0)
+	w._quad(Vector3(b.x, b.y, a.z), Vector3(a.x, b.y, a.z), a, Vector3(b.x, a.y, a.z), Vector3.FORWARD, stone, 1.0)
+	w._quad(b, Vector3(b.x, b.y, a.z), Vector3(b.x, a.y, a.z), Vector3(b.x, a.y, b.z), Vector3.RIGHT, stone, 1.0)
+	w._quad(Vector3(a.x, b.y, a.z), Vector3(a.x, b.y, b.z), Vector3(a.x, a.y, b.z), a, Vector3.LEFT, stone, 1.0)
+	var m: ArrayMesh = w._done(null)
+	w.free()
+	return m
 
 
 static func meets_rock(data: WorldData, c: Vector2i) -> bool:
@@ -100,14 +123,15 @@ static func foot_of(data: WorldData, c: Vector2i) -> Rect2:
 
 
 ## Which picture wall `c`'s top takes over the tiles of row `y` (its own, or the one its face hangs over): BuildView.mask_of's sides, but by what
-## stands there in 3D, where a wall's top reaches over its face too. No edge is drawn between two tops that meet.
-static func top_mask(data: WorldData, c: Vector2i, y: int) -> int:
+## stands there in 3D, where a wall's top reaches over its face too. No edge is drawn between two tops that meet. `whole`: only beside one that fills
+## the row from its north edge on, not one that begins NORTH px in.
+static func top_mask(data: WorldData, c: Vector2i, y: int, whole: bool = false) -> int:
 	var m: int = BuildView.mask_of(data, c) & 5
 	for side: Vector2i in [Vector2i(1, 2), Vector2i(-1, 8)] as Array[Vector2i]:
 		var n: Vector2i = Vector2i(c.x + side.x, y)
 		var up: Vector2i = n + Vector2i(0, -1)
 		var over: bool = Walls.is_built(data, up) and (BuildView.shows_face(data, up) or meets_rock(data, up))
-		if over or Walls.is_built(data, n) and (y == c.y or Walls.is_built(data, up)):  # one that begins there begins NORTH px in
+		if over or Walls.is_built(data, n) and (y == c.y and not whole or Walls.is_built(data, up)):
 			m |= side.y
 	return m
 
@@ -127,11 +151,18 @@ func _wall(c: Vector2i) -> void:
 	var m: int = top_mask(d, c, c.y)
 	var split: float = minf(r.end.y, (c.y + 1) * Config.TILE)
 	var z: float = split / Ground3D.A * Ground3D.PX
+	var from: float = r.position.y
+	var first: int = top_mask(d, c, c.y, true)
+	if m & 1 and first != m:  # its neighbour begins farther south than it does: an edge down to there
+		from += NORTH
+		_flat(a.x, a.z, b.x, from / Ground3D.A * Ground3D.PX, b.y, Rect2(first * Config.TILE, top.position.y, Config.TILE, NORTH))
+	var z0: float = from / Ground3D.A * Ground3D.PX
+	var src_y: float = top.position.y + from - r.position.y
 	if face or meets_rock(d, c):
-		_flat(a.x, a.z, b.x, z, b.y, Rect2((m | 4) * Config.TILE, top.position.y, Config.TILE, split - r.position.y))
+		_flat(a.x, z0, b.x, z, b.y, Rect2((m | 4) * Config.TILE, src_y, Config.TILE, split - from))
 		_flat(a.x, z, b.x, b.z, b.y, Rect2(((top_mask(d, c, c.y + 1) & ~4) | 1) * Config.TILE, top.position.y, Config.TILE, Config.TILE))
 	else:
-		_flat(a.x, a.z, b.x, b.z, b.y, Rect2(m * Config.TILE, top.position.y, Config.TILE, r.size.y))
+		_flat(a.x, z0, b.x, b.z, b.y, Rect2(m * Config.TILE, src_y, Config.TILE, r.end.y - from))
 	if face:
 		_quad(Vector3(a.x, b.y, b.z), Vector3(b.x, b.y, b.z), Vector3(b.x, a.y, b.z), Vector3(a.x, a.y, b.z), Vector3.BACK,
 			Rect2(BuildView.fable_face_rect(d, c)), 1.0)
@@ -161,7 +192,7 @@ func _flat(x0: float, z0: float, x1: float, z1: float, y: float, src: Rect2) -> 
 ## Corners as seen from outside: top left, top right, bottom right, bottom left.
 func _quad(tl: Vector3, tr: Vector3, br: Vector3, bl: Vector3, n: Vector3, src: Rect2, shade: float) -> void:
 	var size: Vector2 = BuildView.sheet().get_size()
-	var s: Rect2 = src.grow(-0.02)
+	var s: Rect2 = src.grow(-0.2)  # crisp() blends half a screen px into the next picture on the sheet
 	var at: PackedVector3Array = [tl, tr, br, tl, br, bl]
 	var uv: PackedVector2Array = [s.position, Vector2(s.end.x, s.position.y), s.end, s.position, s.end, Vector2(s.position.x, s.end.y)]
 	for i: int in 6:

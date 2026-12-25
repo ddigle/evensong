@@ -10,6 +10,10 @@ const DIR: String = "res://art/hd2d/"
 const AFLOAT: Array[StringName] = [&"jetty", &"boat"]
 ## No shadow of their own: small, or flames.
 const SHADELESS: Array[StringName] = [&"flame", &"cat", &"hen_a", &"hen_b", &"hen_c", &"hen_d"]
+## A felled tree (its stump is there at once): it goes over away from whoever felled it, lies, and is gone. PROVISIONAL (by eye): seconds.
+const FALL_TIME: float = 0.95
+const LIE_TIME: float = 0.55
+const GONE_TIME: float = 0.6
 const SAIL_SPEED: float = 0.5
 ## The way the mill's sails face (degrees; layout.HOUSES["mill"]).
 const SAILS_TURN: float = 12.0
@@ -24,12 +28,25 @@ var stage: SolidStage
 var shown: Dictionary[SolidStage.Seen, MeshInstance3D] = {}
 ## Where what hangs on a solid is in 3D, by its node (SolidStage.Seen.hung): fires, sails, lamps, smoke.
 var lifts: Dictionary[Node2D, Vector3] = {}
+## Where the player is (world px; View3D).
+var hero_at: Vector2 = Vector2.INF
+var falling: Array[Falling] = []
 var _rev: int = -1
 var _turn: int = 0
 var _list: Array[SolidStage.Seen] = []
 var _sprites: Dictionary[int, bool] = {}
 var _spinning: Array[MeshInstance3D] = []
 var _fires: Array[MeshInstance3D] = []
+
+
+class Falling:
+	var mesh: MeshInstance3D
+	var axis: Vector3
+	var at: Basis
+	var age: float = 0.0
+	var to: float  # radians: till its crown lies on the ground
+	var top: Vector3  # where its crown comes to lie
+	var down: bool = false
 
 
 static func info(file: String = "solids") -> Dictionary:
@@ -115,6 +132,7 @@ func follow(delta: float) -> void:
 		_look(stage.pushed[i])
 		if stage.pushed[i].push == 0.0:
 			stage.pushed.remove_at(i)
+	_fall(delta)
 	for s: MeshInstance3D in _spinning:
 		s.rotate(Vector3(-sin(deg_to_rad(SAILS_TURN)), 0.0, cos(deg_to_rad(SAILS_TURN))), delta * SAIL_SPEED)
 	var t: float = Time.get_ticks_msec() / 1000.0
@@ -133,7 +151,10 @@ func _sync() -> void:
 				lifts[h.node] = ground.at(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.A) * Ground3D.PX
 	for e: SolidStage.Seen in shown.keys():
 		if not still.has(e):
-			shown[e].queue_free()
+			if String(e.spec.what).begins_with("tree_") and shown[e].visible and now.any(func(o: SolidStage.Seen) -> bool: return o.spec != null and o.spec.key == &"stump" and o.foot == e.foot):
+				_fell(shown[e], e.foot)
+			else:
+				shown[e].queue_free()
 			shown.erase(e)
 	_list.clear()
 	_sprites.clear()
@@ -186,6 +207,58 @@ func _look(e: SolidStage.Seen) -> void:
 			n.set_meta(&"rising", true)
 		else:
 			n.remove_meta(&"rising")
+
+
+func _fell(m: MeshInstance3D, foot: Vector2) -> void:
+	var f: Falling = Falling.new()
+	f.mesh = m
+	f.at = m.basis
+	var away: Vector2 = foot - hero_at if hero_at.is_finite() else Vector2.RIGHT
+	var to: Vector3 = Vector3(-1.0 if away.x < 0.0 else 1.0, 0.0, clampf(away.y / maxf(absf(away.x), 1.0), -0.6, 0.6)).normalized()  # across the picture, not at it
+	f.axis = Vector3.UP.cross(to)
+	var box: AABB = m.get_aabb()
+	f.to = PI / 2.0 - atan2(box.size.x * 0.36, box.end.y * 0.62)
+	f.top = m.position + to * box.end.y * 0.62 + Vector3(0.0, 0.8, 0.0)
+	falling.append(f)
+
+
+func _fall(delta: float) -> void:
+	for i: int in range(falling.size() - 1, -1, -1):
+		var f: Falling = falling[i]
+		f.age += delta
+		var k: float = f.age / FALL_TIME
+		var turn: float = pow(k, 2.4) if k < 1.0 else 1.0 - 0.05 * maxf(sin((k - 1.0) * 9.0), 0.0) * exp(-(k - 1.0) * 6.0)  # it springs once
+		f.mesh.basis = Basis(f.axis, f.to * turn) * f.at
+		if k >= 1.0 and not f.down:
+			f.down = true
+			var leaves: GPUParticles3D = burst(lerpf(1.0, 0.3, View3D.live._hour) if View3D.live != null else 1.0)
+			add_child(leaves)
+			leaves.position = f.top
+			leaves.finished.connect(leaves.queue_free)
+			leaves.restart()
+		var left: float = 1.0 - (f.age - FALL_TIME - LIE_TIME) / GONE_TIME
+		if left < 1.0:
+			f.mesh.set_instance_shader_parameter(&"risen", maxf(left, 0.0))
+		if left <= 0.0:
+			f.mesh.queue_free()
+			falling.remove_at(i)
+
+
+## The leaves a crown throws up when it comes down, `dim` as bright as by day.
+static func burst(dim: float) -> GPUParticles3D:
+	var p: GPUParticles3D = View3D._specks(70, 1.7, 0.12, Color(0.72, 0.36, 0.1, 1.0) * Color(dim, dim, dim))
+	p.one_shot = true
+	p.emitting = false
+	p.explosiveness = 0.95
+	var m: ParticleProcessMaterial = p.process_material as ParticleProcessMaterial
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(1.6, 0.3, 1.2)
+	m.direction = Vector3.UP
+	m.spread = 65.0
+	m.initial_velocity_min = 1.2
+	m.initial_velocity_max = 3.4
+	m.gravity = Vector3(0.0, -3.2, 0.0)
+	return p
 
 
 ## Whether `n` (a child of the entities) is one of the solids, or only holds one.

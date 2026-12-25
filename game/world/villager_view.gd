@@ -11,6 +11,10 @@ const IDLE_FRAMES: int = 4
 const WALK_FRAMES: int = 6
 ## IMPL: the row over the tallest head (the farmer's hat, a step up), from the feet: the bubble's point stands there, the name ends there.
 const TOP_Y: int = -27
+## IMPL: the name's top row under the feet, where it goes while the player stands where it would be over the head; and the px more it takes to
+## go back up, so that it does not jump about at the edge.
+const UNDER_Y: int = 3
+const UNDER_KEEP: float = 4.0
 
 var id: StringName = &""
 ## Runs the pictures in _process (tests set it off and set `frame`).
@@ -44,7 +48,7 @@ func _init(p_id: StringName = &"farmer") -> void:
 	body.light_mask = Config.LIGHT_LAYER_ACTORS
 	rig.add_child(body)
 	tag = HeadName.new()
-	tag.position.y = TOP_Y - UiText.LINE - HeadName.TOP_Y
+	tag.position.y = _name_y(false)
 	add_child(tag)
 	bubble = SpeechBubble.new()
 	bubble.position.y = TOP_Y
@@ -79,9 +83,19 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 	_draw_frame()
 
 
-## Its name over its head, while it says nothing.
-func show_name(on: bool) -> void:
+## Its name, while it says nothing: over its head, or under its feet while the player (its feet at `player_feet`, world px) would be behind it.
+func show_name(on: bool, player_feet: Vector2 = Vector2.INF) -> void:
 	tag.show_name(NamesKo.villager(id), on and visible and not bubble.talking())
+	if not tag.visible:
+		return
+	var more: float = UNDER_KEEP if tag.position.y == _name_y(true) else 0.0
+	var body_px: Rect2 = Rect2(player_feet - position + Vector2(-7.0, float(TOP_Y)), Vector2(14.0, float(-TOP_Y))).grow(more)
+	var w: float = UiText.width(tag.text)
+	tag.position.y = _name_y(player_feet.is_finite() and body_px.intersects(Rect2(-w / 2.0, TOP_Y - UiText.LINE, w, UiText.LINE)))
+
+
+static func _name_y(under: bool) -> float:
+	return float((UNDER_Y if under else TOP_Y - UiText.LINE) - HeadName.TOP_Y)
 
 
 ## It says `text` over its head (another line replaces the one still up).
