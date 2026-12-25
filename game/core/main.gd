@@ -981,7 +981,7 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.party = players_on(current_map)
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
-	a.surface = world.data if world != null else null
+	a.surface = _altar_ground()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
 	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
 		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
@@ -993,6 +993,23 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
+## has the altar as it was when he left, so there it is asked whether anybody carries it (the states tell of everyone, wherever they are).
+func _altar_ground() -> WorldData:
+	if world == null or net == null or net.role != NetSession.Role.CLIENT or player == null or player.data == null or player.data.map_id == Config.MAP_SURFACE:
+		return world.data if world != null else null
+	if _altar_known == null:
+		_altar_known = WorldData.new()
+	_altar_known.altar_rect = Rect2i(0, 0, 3, 3)
+	for m: NetMember in net.members.values():
+		if m.player != null and is_instance_valid(m.player) and m.player.carrying_altar:
+			_altar_known.altar_rect = Rect2i()
+	return _altar_known
+
+
+var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
@@ -3619,7 +3636,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 		return  # M10a
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
-	hud.crafting.surface = world.data if world != null else null
+	hud.crafting.surface = _altar_ground()
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)

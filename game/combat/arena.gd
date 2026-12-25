@@ -3442,6 +3442,8 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue
+			if not Combat.ground_clear(data, h.pos, p.sim_position):
+				continue  # behind a village's thin fence (whole tiles keep them farther apart): it runs on, into the fence
 			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)
 			if ev & PlayerSim.DOWNED:
 				count("downed")

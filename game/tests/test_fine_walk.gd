@@ -16,6 +16,7 @@ func run() -> Array[String]:
 	_check_along()
 	_check_cells_and_dash()
 	_check_lines()
+	_check_charge_at_fence()
 	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
 		_check_village(kind)
 		_check_foes(kind)
@@ -26,14 +27,14 @@ func run() -> Array[String]:
 
 
 ## A map with one block `box` px large round MID, turned by `deg`: village cells with their fine sub-cells.
-static func turned(box: Vector2, deg: float) -> WorldData:
+static func turned(box: Vector2, deg: float, mid: Vector2 = MID) -> WorldData:
 	var d: WorldData = WorldData.new(SIZE)
 	d.layers[WorldData.Layer.FLOOR].fill(Terrain.GRASS)
 	var masks: Dictionary[int, int] = {}
 	var f: int = Movement.FINE_PX
 	for y: int in SIZE.y * WorldData.FINE:
 		for x: int in SIZE.x * WorldData.FINE:
-			var at: Vector2 = (Vector2(x + 0.5, y + 0.5) * f - MID).rotated(-deg_to_rad(deg))
+			var at: Vector2 = (Vector2(x + 0.5, y + 0.5) * f - mid).rotated(-deg_to_rad(deg))
 			if absf(at.x) < box.x / 2.0 and absf(at.y) < box.y / 2.0:
 				var i: int = (y / WorldData.FINE) * SIZE.x + x / WorldData.FINE
 				masks[i] = masks.get(i, 0) | (1 << ((y % WorldData.FINE) * WorldData.FINE + x % WorldData.FINE))
@@ -438,3 +439,27 @@ func _check_out_of_light(kind: int) -> void:
 					stay.append("a hare from %s at %s" % [at, c.pos])
 		# the few left stand in a corner off the middle of every tile about them, where no way of tile middles begins: they stand still there
 		check(n > 3 and stay.size() * 15 <= n, "village %d, tier %d: of %d places %d stay in the light: %s" % [kind, tier, n, stay.size(), stay.slice(0, 5)])
+
+
+## A flagellant's charge on one side of a village's 4 px fence, somebody flush on the other: it runs into the fence, the one behind it unhurt.
+func _check_charge_at_fence() -> void:
+	var mid: Vector2 = MID + Vector2(0, 2)  # one row of sub-cells
+	for up: bool in [false, true]:
+		var d: WorldData = turned(Vector2(150.0, 4.0), 0.0, mid)
+		var a: Arena = Arena.new()
+		a.setup(d, 1)
+		a.kinds_on = true
+		var side: float = -1.0 if up else 1.0
+		var near: Vector2 = mid + Vector2(0, -2.0 if side > 0.0 else 2.0 + Config.FEET_HEIGHT)
+		var far: Vector2 = mid + Vector2(0, 2.0 + Config.FEET_HEIGHT if side > 0.0 else -2.0)
+		var h: HereticSim = a.spawn_heretic(near - Vector2(0, 20.0 * side), HereticSim.FLAGELLANT)
+		var p: Player = Player.new()
+		p.setup(d, "paladin", far)
+		check(near.distance_to(far) <= h.num("hit_radius_px") and Movement.can_stand(d, near) and Movement.can_stand(d, far), "setup: in its reach through the fence")
+		h.state = HereticSim.State.ATTACK
+		h.attack_dir = Vector2(0, side)
+		for k: int in 30:
+			if h.state == HereticSim.State.ATTACK:
+				a._charge(h, [p] as Array[Player])
+		check(p.vitals.hp == Config.PLAYER_HP_MAX and h.stunned(), "a charge at the fence is stunned by it and hurts nobody behind it (up: %s, %s)" % [up, a.stats])
+		p.free()
