@@ -98,7 +98,7 @@ func _show(k: Vector2i) -> void:
 			var grown: Array[Vector3i] = []
 			if trunk >= 0.0 and (trunk <= TREE_REACH or bed.has(c)) and may_grow(view.data, c):
 				grown.assign(cards_at(c, trunk) if trunk <= TREE_REACH else bed[c])
-			elif trunk >= 0.0 and view.data.terrain_at(c) == Terrain.ASH and DecorView.free_ground(view.data, c, Terrain.ASH):
+			elif trunk >= 0.0 and may_wither(view.data, c):
 				grown = ash_at(c)
 			for e: Vector3i in grown:
 				drifts[k] += 1
@@ -136,14 +136,15 @@ func _show(k: Vector2i) -> void:
 ## What is near the tiles of square `k`: how far the nearest trunk is (tiles), or -1 beside something to pick, which nothing may hide.
 func _growing(k: Vector2i) -> Dictionary[Vector2i, float]:
 	var out: Dictionary[Vector2i, float] = {}
-	var reach: int = ceili(TREE_REACH)
+	var reach: int = DecorView.AROUND  # TREE_REACH, rounded up
 	for y: int in range(k.y * DecorView.SQUARE - reach, (k.y + 1) * DecorView.SQUARE + reach):
 		for x: int in range(k.x * DecorView.SQUARE - reach, (k.x + 1) * DecorView.SQUARE + reach):
 			var c: Vector2i = Vector2i(x, y)
 			if not view.data.in_bounds(c):
 				continue
-			var tree: bool = view.data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_TREE
-			if not tree and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
+			var stands: int = view.data.get_value(WorldData.Layer.PLACEABLE, c)
+			var tree: bool = stands == WorldData.PLACEABLE_TREE
+			if not tree and stands != WorldData.PLACEABLE_BAG and view.data.get_value(WorldData.Layer.VEGETATION, c) == 0:
 				continue
 			var r: int = reach if tree else 1
 			for dy: int in range(-r, r + 1):
@@ -168,7 +169,11 @@ func _bed(k: Vector2i) -> Dictionary[Vector2i, Array]:
 
 ## Bare grass past the village that no wall's face covers.
 static func may_grow(data: WorldData, c: Vector2i) -> bool:
-	return DecorView.free_grass(data, c) and not Village.near(data, c) and not Walls.is_built(data, c + Vector2i(0, -1))
+	return data.in_bounds(c) and DecorView.free_grass(data, c) and not Village.near(data, c) and not Walls.is_built(data, c + Vector2i(0, -1))
+
+
+static func may_wither(data: WorldData, c: Vector2i) -> bool:
+	return data.in_bounds(c) and DecorView.free_ground(data, c, Terrain.ASH) and not Walls.is_built(data, c + Vector2i(0, -1))
 
 
 ## The drifts' extra cards on tile `c` where they may grow: [picture (DecorView.PATHS, then TALL's), its foot's px in the tile] each. `trunk`: how

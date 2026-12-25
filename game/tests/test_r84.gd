@@ -148,6 +148,10 @@ func _check_head_name() -> void:
 	check(other.head_name.position.y + HeadName.TOP_Y + UiText.LINE <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "over the marks when there are some")
 	other.head_name.rest_on(false, true)
 	check_eq(other.head_name.position.y, 0.0, "over the carried altar")
+	other.prayer_mark.show_mark(PrayerMark.Kind.TURN, 0, 0, false)
+	other._sync_view()
+	check(other.head_name.position.y + HeadName.TOP_Y + UiText.LINE <= PrayerMark.arrow_at().y, "over a prayer's mark: whose turn it is stays readable")
+	other.prayer_mark.show_mark(PrayerMark.Kind.NONE)
 	check(HeadName.TOP_Y + UiText.LINE <= EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE, "over the effect marks")
 	check(Config.HEAD_NAME_RANGE_PX >= 4.0 * Config.TILE and Config.HEAD_NAME_RANGE_PX <= 6.0 * Config.TILE, "about five tiles")
 

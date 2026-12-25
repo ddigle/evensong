@@ -3,7 +3,7 @@ extends Node2D
 ## R84 (사람이 정함, the #183 question: names over the heads only when near): another player's character name over its head, shown while
 ## the local player stands on the same map within Config.HEAD_NAME_RANGE_PX of it (Main._update_head_names, a session only). Drawn in the
 ## UI font (UiText), unshaded so it reads at night, centred over the feet right above what is over the head: nothing (and the HP bar), the
-## effect marks, or the carried altar.
+## effect marks, a prayer's mark, or the carried altar.
 
 ## IMPL: the text's top row over the feet (the effect marks' raised top, then a line of text).
 const TOP_Y: int = EffectMarks.FABLE_BOTTOM - 2 * (EffectMarks.FABLE_SIZE + EffectMarks.GAP) - UiText.LINE
@@ -35,9 +35,9 @@ func show_name(name_text: String, near: bool) -> void:
 	visible = on
 
 
-## Right above the head; `marks` or the `altar` over it: above those.
-func rest_on(marks: bool, altar: bool) -> void:
-	position.y = 0.0 if altar else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
+## Right above the head; `marks` over it: above those; the `altar` it carries or a prayer's mark (`prays`): at the top (TOP_Y).
+func rest_on(marks: bool, altar: bool, prays: bool = false) -> void:
+	position.y = 0.0 if altar or prays else (EffectMarks.FABLE_BOTTOM - EffectMarks.FABLE_SIZE - EffectMarks.GAP if marks else BARE_BOTTOM) - UiText.LINE - TOP_Y
 
 
 func _draw() -> void:
