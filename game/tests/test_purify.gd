@@ -798,6 +798,16 @@ func _check_main() -> void:
 			how.call()
 			check_eq(main.hud.refused_now(), "" if near else NamesKo.refusal(Prayer.WHY_MOVING), "a friend down beside: %s" % near)
 	main.allies.erase(ally)
+	# In a session the host cleanses; a full channel that found nothing left says so on the paladin's machine, as alone.
+	var role: int = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	var left: int = Purify.corrupted_count(data)
+	for clean: bool in [true, false]:
+		main.hud.clear_refusal()
+		main._on_channel_done(Vector2i(3, 3) if clean else a2)
+		check_eq(main.hud.refused_now(), NamesKo.refusal(Purify.WHY_CLEARED) if clean else "", "a session's channel done, nothing left there: %s" % clean)
+	check_eq(Purify.corrupted_count(data), left, "and nothing is cleansed here before the host does")
+	main.net.role = role
 	ally.queue_free()
 	_tick(main, p, centre_of(a2), Config.PURIFY_CHANNEL_TICKS, false)
 	check_eq(Purify.corrupted_count(data), b2, "nothing purified")

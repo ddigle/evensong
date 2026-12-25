@@ -299,11 +299,11 @@ static func open_bag(data: WorldData, inv: Inventory, c: Vector2i) -> Outcome:
 
 
 ## M4a: a free tile for a death bag: on the map, nothing blocking, no placeable, no gatherable, no drop. M7b: nor an open door
-## or its doorway (a wall still: closing it would cover the bag).
+## or its doorway (a wall still: closing it would cover the bag). Nor the rubble of a pillar that stands again when the boss's fight starts over.
 static func bag_spot_ok(data: WorldData, c: Vector2i) -> bool:
 	return data.in_bounds(c) and not Movement.is_blocked(data, c) and not Walls.is_wall(data, c) \
 		and not Walls.is_face(data, c) and Village.open_for(data.get_value(WorldData.Layer.PLACEABLE, c)) \
-		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and data.drops_at(c).is_empty()
+		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and data.drops_at(c).is_empty() and not BossFight.pillar_ground(data, c)
 
 
 ## M4a: the tile the bag of a player dying with feet at `feet` lies on: the feet tile, else the nearest

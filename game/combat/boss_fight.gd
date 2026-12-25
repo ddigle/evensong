@@ -589,6 +589,25 @@ static func pillar_ground(data: WorldData, c: Vector2i) -> bool:
 	return false
 
 
+## `feet`, or when a standing pillar is on them (it was rubble a moment ago, or when the world was saved) the nearest free tile around: from
+## inside it there is no way out and nothing hits.
+static func off_pillars(d: WorldData, feet: Vector2) -> Vector2:
+	var box: Rect2 = Movement.feet_box(feet)
+	var under: bool = false
+	for t: Vector2i in d.blockers:
+		under = under or Rect2(t * Config.TILE, Vector2i.ONE * Config.TILE).intersects(box)
+	if not under:
+		return feet
+	var best: Vector2 = feet
+	var c: Vector2i = Vector2i((feet / Config.TILE).floor())
+	for y: int in range(c.y - 2, c.y + 3):
+		for x: int in range(c.x - 2, c.x + 3):
+			var at: Vector2 = Arena.spawn_feet(Vector2i(x, y))
+			if Movement.can_stand(d, at) and (best == feet or at.distance_squared_to(feet) < best.distance_squared_to(feet)):
+				best = at
+	return best
+
+
 func _block_standing() -> void:
 	for p: Pillar in pillars:
 		if p.blocks():
@@ -1671,6 +1690,10 @@ func reset(why: String) -> void:
 		if was:
 			_wire(pillar_event(i))  # M12c: standing whole again
 	_block_standing()
+	for h: HereticSim in arena().heretics:
+		if h.alive():
+			h.pos = off_pillars(data, h.pos)
+			h.home = off_pillars(data, h.home)
 	_quiet()
 	debris.clear()
 	count("resets")

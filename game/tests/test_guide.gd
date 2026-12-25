@@ -396,6 +396,36 @@ func _check_next_step_line(main: Main) -> void:
 	main.world.data.chests[Vector2i(3, 3)] = chest
 	PM.step_main(main, 1)
 	check(hud.next_step.size() == 2 and hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "put away in a chest: on with the relic bench (%s)" % hud.next_step)
+	# A guest down here: his copy of the surface has the altar as it was when he left; whether it stands is whether anybody carries it.
+	var role: int = main.net.role
+	var as_left: Rect2i = main.world.data.altar_rect
+	main.net.role = NetSession.Role.CLIENT
+	main.world.data.altar_rect = Rect2i()
+	check(main._altar_ground().altar_rect.has_area(), "put down again since: it stands, whatever his copy has")
+	main.world.data.altar_rect = as_left
+	var friend: NetMember = NetMember.new()
+	friend.player = Player.new()
+	friend.player.carrying_altar = true
+	main.net.members[5] = friend
+	check(not main._altar_ground().altar_rect.has_area(), "lifted since: carried, whatever his copy has")
+	main.net.members.erase(5)
+	friend.player.free()
+	main.net.role = role
+	check(main._altar_ground() == main.world.data, "alone: the surface itself")
+	# Brought from another world (R56), this one's leader alive: the same.
+	main.world_progress().boss_defeated = false
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS + 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "a relic of another world in a chest, the leader alive: the same (%s)" % hud.next_step)
+	# Somebody else's relic bench stands up there: nothing to make, on to the raise.
+	var bench: Vector2i = Vector2i(5, 5)
+	var under: int = main.world.data.get_value(WorldData.Layer.PLACEABLE, bench)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench, WorldData.PLACEABLE_RELIC)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS + 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1] == NamesKo.NEXT_RELIC_STORED, "another's relic bench stands: take the relic there (%s)" % hud.next_step)
+	main.world.data.set_value(WorldData.Layer.PLACEABLE, bench, under)
+	PM.step_main(main, Main.STATIONS_LOOK_TICKS + 1)
+	check(hud.next_step.size() == 2 and hud.next_step[1].contains(NamesKo.item(&"relic_bench")), "taken away again: one is to be made (%s)" % hud.next_step)
+	main.world_progress().boss_defeated = true
 	main.world.data.chests.erase(Vector2i(3, 3))
 	PM.step_main(main, 1)
 	check(hud.next_step.is_empty(), "in nobody's chest nor bag: nothing (%s)" % hud.next_step)

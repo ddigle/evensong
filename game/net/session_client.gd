@@ -877,6 +877,8 @@ func tick(action: NetBot.Action) -> void:
 		leave_seq = frame.seq  # M13 review: the host's inventory message acknowledging this frame ends the leave (on_inventory)
 	_show_predicted(true)
 	_feel_dust(me, f)
+	if prediction.step_events & PlayerSim.CHANNEL_DONE:
+		me.channel_done.emit(prediction.sim.channel_cell)  # before the host's edits come: Main says so when nothing is left to cleanse here
 	if f.op != NetProtocol.Op.NONE:
 		s.request_ticks = 3
 	if f.anim >= 0 and prediction.sim.action == f.anim and prediction.sim.action_tick == 0:

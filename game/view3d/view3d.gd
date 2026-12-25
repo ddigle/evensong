@@ -1104,12 +1104,17 @@ func on_screen(p: Vector2) -> Vector2:
 	return middle + (p - main.player.position) * Vector2(1.0, 1.0 / Ground3D.A) * 100.0
 
 
-## What of the world the picture shows (px), about: as wide as at its middle.
-func seen_px() -> Rect2:
+## What the window shows of the upper picture (Flat3D.ABOVE: names, speech; it lies flat at the player's height), in px: as wide as at its row
+## `row`, for the camera sees less across the nearer it looks.
+func seen_px(row: float) -> Rect2:
 	var s: Vector2 = get_viewport().get_visible_rect().size
-	var left: Vector2 = ground_under(Vector2(0.0, s.y / 2.0))
-	var top: Vector2 = ground_under(Vector2(s.x / 2.0, 0.0))
-	var low: Vector2 = ground_under(Vector2(s.x / 2.0, s.y))
-	if left == Vector2.INF or top == Vector2.INF or low == Vector2.INF:
-		return Rect2(flat.corner, Vector2(flat.size))
-	return Rect2(left.x, top.y, (top.x - left.x) * 2.0, low.y - top.y)
+	var edge: Array[Vector2] = []
+	for at: Vector2 in [Vector2.ZERO, Vector2(0.0, s.y), Vector2(s.x, 0.0), s] as Array[Vector2]:
+		var dir: Vector3 = cam.project_ray_normal(at) if cam != null and cam.is_inside_tree() else Vector3.ZERO
+		if dir.y >= -0.01:
+			return Rect2(flat.corner, Vector2(flat.size))
+		var from: Vector3 = cam.project_ray_origin(at)
+		edge.append(Ground3D.px_of(from + dir * (from.y - cards.floor_at) / -dir.y))
+	var down: float = clampf(inverse_lerp(edge[0].y, edge[1].y, row), 0.0, 1.0)
+	var left: float = lerpf(edge[0].x, edge[1].x, down)
+	return Rect2(left, edge[0].y, lerpf(edge[2].x, edge[3].x, down) - left, edge[1].y - edge[0].y)

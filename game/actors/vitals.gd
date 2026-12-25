@@ -103,6 +103,10 @@ func at_rest() -> bool:
 	return hp == Config.PLAYER_HP_MAX and idle()
 
 
+func dead() -> bool:
+	return life == Life.DEAD
+
+
 func alive() -> bool:
 	return life == Life.ALIVE
 

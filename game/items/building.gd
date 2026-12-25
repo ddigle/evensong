@@ -704,8 +704,8 @@ static func _steps_outward(off: Vector2i, out: Array[Vector2i]) -> void:
 
 
 static func _passable(data: WorldData, c: Vector2i, extra: Dictionary[Vector2i, bool], doors_shut: bool = false) -> bool:
-	if not data.in_bounds(c) or extra.has(c):
-		return false
+	if not data.in_bounds(c) or extra.has(c) or float((c.y + 1) * Config.TILE) <= Movement.move_bounds(data).position.y:
+		return false  # (the top row: no feet fit there)
 	if not doors_shut and (Walls.is_door(data, c) or not Walls.is_wall(data, c) and Walls.is_door(data, c + UP)):
 		return true
 	return not Movement.is_blocked(data, c)

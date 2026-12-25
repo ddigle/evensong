@@ -210,7 +210,7 @@ class Held:
 	extends RefCounted
 	var hello: PackedByteArray
 	var ghost: int = 0  # the member's peer it may take the place of
-	var since_ms: int = 0
+	var ticks: int = 0  # how long it has waited: the host's own ticks, as after a host that stood still the answer has yet to be read
 
 
 ## A joiner whose world is still being sent, or (M3b, `entry`) a member being sent the map it went to.
@@ -579,14 +579,14 @@ func _wait_for_ghost(peer_id: int, ghost: int, payload: PackedByteArray) -> void
 	held[peer_id] = Held.new()
 	held[peer_id].hello = payload
 	held[peer_id].ghost = ghost
-	held[peer_id].since_ms = Time.get_ticks_msec()
 
 
-func _admit_held(now: int) -> void:
+func _admit_held() -> void:
 	for id: int in held.keys():
 		var h: Held = held[id]
+		h.ticks += 1
 		var alive: bool = roster.has(h.ghost) and s.transport.answers(h.ghost)
-		if not alive and roster.has(h.ghost) and now - h.since_ms > int(Config.NET_GHOST_SEC * 1000.0):
+		if not alive and roster.has(h.ghost) and h.ticks > int(Config.NET_GHOST_SEC * Config.NET_TICK_RATE):
 			s.log_event("dropped", "peer=%d reason=no_answer" % h.ghost)
 			s.multiplayer.multiplayer_peer.disconnect_peer(h.ghost)
 			on_peer_disconnected(h.ghost)  # now: ENet tells only when its goodbye too has gone unanswered (nobody is in the room by then)
@@ -1135,6 +1135,8 @@ func move_to_map(m: NetMember, to: int) -> void:
 	NetSession.move_player_node(m, w)
 	m.player.set_world(w.data, w.arrival_point(from))
 	broadcast.note_activity(s.tick)
+	if arenas.has(to):  # those there see his ward too (he himself gets the map's in send_combat_snapshot)
+		arenas[to].shot_events.append_array(arenas[to].ward_events([m.player] as Array[Player], s.tick))
 	if m == s.local:
 		s.local_map_changed.emit(to)
 	elif m.gate != null:
@@ -1539,7 +1541,7 @@ static func attach_local_op(session: NetSession, p: Player, f: NetProtocol.Input
 static func wants_channel(p: Player, c: Vector2i) -> bool:
 	return p.data != null and p.purify_on and not p.carrying_altar and p.channel_tick == 0 and p.vitals.alive() \
 		and not AltarMove.is_altar_cell(p.data, c) \
-		and WorldItems.pickup_check(p.data, p.sim_position, c) == WorldItems.WHY_NOTHING \
+		and WorldItems.pickup_check(p.data, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] \
 		and Purify.channel_refusal(p.data, p.class_id(), p.sim_position).is_empty()
 
 
@@ -1772,7 +1774,7 @@ func _send_states() -> void:
 
 
 func _drop_silent_peers(now: int) -> void:
-	_admit_held(now)
+	_admit_held()
 	var peer: MultiplayerPeer = s.multiplayer.multiplayer_peer
 	for id: int in connected_ms.keys():
 		if now - connected_ms[id] > int(Config.NET_HELLO_TIMEOUT_SEC * 1000.0):
@@ -2601,7 +2603,7 @@ func _set_altar_down(m: NetMember, leaving: bool = false) -> bool:
 	var p: Player = m.player
 	var bodies: Array[Vector2] = []
 	for q: Player in players_on(m.map_id):
-		if not (leaving and q == p):
+		if not (leaving and q == p) and not q.vitals.dead():
 			bodies.append(q.sim_position)
 	bodies.append_array(creature_feet(m.map_id))  # M11 review
 	var rect: Rect2i = AltarMove.set_down_fallback(p.data, p.sim_position, altar_home, bodies, heretic_feet(m.map_id),
@@ -2639,7 +2641,8 @@ func _altar_followers(map: int) -> void:
 func bodies_on(map: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map):
-		out.append(q.sim_position)
+		if not q.vitals.dead():
+			out.append(q.sim_position)
 	return out
 
 
@@ -2649,7 +2652,7 @@ func clients_feet_on(map: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for slot: int in s.slots():
 		var m: NetMember = s.members[slot]
-		if m.map_id == map and m != s.local:
+		if m.map_id == map and m != s.local and not m.player.vitals.dead():
 			out.append(m.player.sim_position)
 	return out
 
@@ -2698,7 +2701,7 @@ func fields_result() -> Dictionary:
 func others_on(map: int, p: Player) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map):
-		if q != p:
+		if q != p and not q.vitals.dead():
 			out.append(q.sim_position)
 	return out
 

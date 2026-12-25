@@ -98,12 +98,22 @@ static func drink_refusal(id: StringName, grade: int, vit: Vitals) -> String:
 	var effect: int = ItemDB.get_def(id).effect
 	if not vit.alive():
 		return WHY_NOT_UP
-	if effect == Effect.HEAL and vit.hp >= Config.PLAYER_HP_MAX and not Config.DRINK_AT_FULL_HP:
-		return WHY_FULL_HP
+	if effect == Effect.HEAL and Config.DRINK_AT_FULL_HP:
+		return ""
 	if effect == Effect.POISON and not Config.DRINK_POISON_HARMS:
 		return WHY_NOT_DRINKABLE
+	return useless(id, grade, vit)
+
+
+## Why potion `id` at `grade` would change nothing on somebody with vitals `vit` ("" = it would): a heal at full HP, a buff under one as strong
+## that lasts longer (a common one within the first seconds of a fine one was gone for nothing).
+static func useless(id: StringName, grade: int, vit: Vitals) -> String:
+	var def: ItemDB.ItemDef = ItemDB.get_def(id)  # food heals too
+	var effect: int = def.effect if def != null else -1
+	if effect == Effect.HEAL and vit.hp >= Config.PLAYER_HP_MAX:
+		return WHY_FULL_HP
 	if effect == Effect.BUFF and Config.EFFECT_REFRESH_KEEPS_STRONGER and buff_pct(grade) <= vit.buff_pct and buff_ticks(grade) <= vit.buff_ticks:
-		return WHY_STRONGER  # a common one within the first seconds of a fine one was gone for nothing
+		return WHY_STRONGER
 	return ""
 
 

@@ -1043,7 +1043,8 @@ func _check_agreement(label: String, host: Instance, clients: Array[Instance], p
 		check(_num(p, "reconciles") > 5, "%s/%s: prediction was reconciled (%s)" % [label, c.name, p.get("reconciles", 0)])
 		check_eq(p.get("pending", -1), 0, "%s/%s: every input frame acknowledged" % [label, c.name])
 		check_eq(_num(p, "facing_corrections"), 0.0, "%s/%s: the host's derived facing = the predicted one" % [label, c.name])
-		check_eq(_num(p, "action_corrections"), 0.0, "%s/%s: the host's body actions = the predicted ones" % [label, c.name])
+		var back: float = _captures_refused(h, str(roundi(_num(r, "slot"))))
+		check_eq(_num(p, "action_corrections"), back, "%s/%s: the host's body actions = the predicted ones, but for %d snares it refused" % [label, c.name, back])
 		check_eq(mine.get("gatherables", -1), hosts.get("gatherables", -2), "%s/%s: the same gatherables left" % [label, c.name])
 		check_eq(mine.get("drops", []), hosts.get("drops", []), "%s/%s: the same drops" % [label, c.name])
 		check(_flag(r, "bot_finished"), "%s/%s: bot finished" % [label, c.name])
@@ -1502,3 +1503,17 @@ static func _remove_dir(path: String) -> void:
 	for file: String in DirAccess.get_files_at(path):
 		DirAccess.remove_absolute(path.path_join(file))
 	DirAccess.remove_absolute(path)
+
+
+## How many snares of `slot` the host (its results `h`) refused: each was already thrown on the guest's machine, where the creature is drawn
+## 100 ms behind, and that throw is taken back.
+static func _captures_refused(h: Dictionary, slot: String) -> float:
+	var hunt: Dictionary = h.get("hunt", {})
+	var by_why: Dictionary = hunt.get("capture_refusals", {})
+	var ops: Dictionary = h.get("ops", {})
+	var of: Dictionary = ops.get(slot, {})
+	var mine: Dictionary = of.get("refused", {})
+	var n: float = 0.0
+	for why: String in by_why:
+		n += minf(_num(by_why, why, 0.0), _num(mine, why, 0.0))
+	return n

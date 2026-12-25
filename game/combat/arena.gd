@@ -1117,6 +1117,9 @@ func _step_heretic(h: HereticSim, players: Array[Player]) -> void:
 		if night_wanders(h) and h.pos.distance_to(h.home) <= Config.HERETIC_NIGHT_WANDER_PX[1] + Config.HERETIC_HOME_ARRIVE_PX:
 			_set_state(h, HereticSim.State.IDLE)
 			_wander(h)  # R83: round its home at night
+		elif h.state == HereticSim.State.CHASE and h.pos.distance_to(h.home) <= Config.HERETIC_HOME_NEAR_PX:
+			h.home = h.pos
+			_set_state(h, HereticSim.State.IDLE)
 		elif h.pos.distance_to(h.home) > Config.HERETIC_HOME_IDLE_PX:
 			_set_state(h, HereticSim.State.RETURN)
 			_go_home(h)
@@ -1156,6 +1159,7 @@ func _set_state(h: HereticSim, s: int) -> void:
 		h.state = s
 		h.state_ticks = 0
 		h.stuck = 0
+		h.home_yet = INF
 
 
 ## The nearest player on this map that is up, in sight (Config.HERETIC_SIGHT_PX, no wall between) and,
@@ -1398,11 +1402,14 @@ func _wander(h: HereticSim) -> void:
 
 ## Back toward home; there (or stuck a second) it idles and that spot is home.
 func _go_home(h: HereticSim) -> void:
-	var before: float = h.pos.distance_to(h.home)
-	if before <= Config.HERETIC_HOME_ARRIVE_PX or not _move_toward(h, h.home) or h.pos.distance_to(h.home) >= before - 0.01:
-		h.stuck += 1
-	else:
+	if h.pos.distance_to(h.home) > Config.HERETIC_HOME_ARRIVE_PX:
+		_move_toward(h, h.home)
+	# Nearer than ever, not than a tick ago: along a slanted wall it slid 4 px on and back for good.
+	if h.pos.distance_to(h.home) < h.home_yet - 0.01:
+		h.home_yet = h.pos.distance_to(h.home)
 		h.stuck = 0
+	else:
+		h.stuck += 1
 	if h.pos.distance_to(h.home) <= Config.HERETIC_HOME_ARRIVE_PX or h.stuck >= Config.HERETIC_HOME_STUCK_TICKS:
 		h.home = h.pos
 		_set_state(h, HereticSim.State.IDLE)
@@ -3435,6 +3442,8 @@ func _charge(h: HereticSim, players: Array[Player]) -> void:
 				continue
 			if not Config.HERETIC_ENTERS_LIGHT and in_light(p.sim_position):
 				continue
+			if not Combat.ground_clear(data, h.pos, p.sim_position):
+				continue  # behind a village's thin fence (whole tiles keep them farther apart): it runs on, into the fence
 			var ev: int = p.take_hit(h.num_i("damage"), true, false, Element.Hit.BLOW)
 			if ev & PlayerSim.DOWNED:
 				count("downed")

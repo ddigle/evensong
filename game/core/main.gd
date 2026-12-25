@@ -872,7 +872,7 @@ func _on_local_player_ready(p: Player) -> void:
 	p.gear_on = true  # M7c: the armour click is an ARMOR request (the host puts it on, wears it, sends its durability)
 	for pair: Array in [[p.action_started, _on_action_started], [p.action_impact, _on_action_impact],
 			[p.place_requested, _on_place_requested], [p.potion_refused, _on_potion_refused],
-			[p.purify_refused, _on_purify_refused]]:  # 2-3: holy water refused on this machine, as offline
+			[p.purify_refused, _on_purify_refused], [p.channel_done, _on_channel_done]]:  # 2-3: holy water refused on this machine, as offline
 		var sig: Signal = pair[0]
 		var handler: Callable = pair[1]
 		if not sig.is_connected(handler):
@@ -981,16 +981,35 @@ func _on_request_made(f: NetProtocol.InputFrame) -> void:
 	a.party = players_on(current_map)
 	a.prayer = shown_prayer()
 	a.progress = world_progress()
-	a.surface = world.data if world != null else null
+	a.surface = _altar_ground()
 	var r: PackedStringArray = RequestHint.refused(player, f, a)
+	if (f.op == NetProtocol.Op.PICKUP and r[0].is_empty()) or (f.op == NetProtocol.Op.DROP and not r[0].is_empty()):
+		_halves_until = 0  # _half_sent: what it counted on does not come, or more lies in the bag again
+	if r[1] == "pickup" and r[0] in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, f.cell):
+		return
 	if r[1] == "pickup" and r[0] == WorldItems.WHY_NOTHING:
-		if _f_elsewhere(player, f.cell):
-			return
 		var here: String = nothing_here(player, f.cell)  # playtest (start-4, craft-1, night-11) in a session too: what this tile is
 		if not here.is_empty():
 			hud.refuse(here)
 			return
 	say_refused(r[0], r[1], f.op != NetProtocol.Op.USE or f.anim < 0)
+
+
+## The surface, for the upgrade that needs the altar standing on it (Crafting.refusal). A guest in a dungeon hears nothing of the surface: his copy
+## has the altar as it was when he left, so there it is asked whether anybody carries it (the states tell of everyone, wherever they are).
+func _altar_ground() -> WorldData:
+	if world == null or net == null or net.role != NetSession.Role.CLIENT or player == null or player.data == null or player.data.map_id == Config.MAP_SURFACE:
+		return world.data if world != null else null
+	if _altar_known == null:
+		_altar_known = WorldData.new()
+	_altar_known.altar_rect = Rect2i(0, 0, 3, 3)
+	for m: NetMember in net.members.values():
+		if m.player != null and is_instance_valid(m.player) and m.player.carrying_altar:
+			_altar_known.altar_rect = Rect2i()
+	return _altar_known
+
+
+var _altar_known: WorldData = null  # _altar_ground's answer: nothing but an altar that stands, or none
 
 
 ## 2-3: whether F with nothing to pick up on tile `c` means something else for player `p` (let go it is the prayer's tap, held it lifts
@@ -1151,8 +1170,7 @@ func pick_up() -> bool:
 				hud.note("닫혀 있습니다")  # 2-3: a client that lost its host plays on without the map (2-4b: dungeon 2's world is there, empty)
 			return true  # refused (and logged) for a map never received; F on a way is never a pick up
 		FKey.Does.SEALED:
-			if hud != null:
-				hud.note("봉인되어 있습니다 · 제단을 %d단계로 올리세요" % Config.ENTRANCE2_TIER)  # 2-3 (● R75)
+			say_refused(WorldItems.WHY_SEALED, "travel")  # 2-3 (● R75); as in a session (a note a press pushed the others out)
 			print("EVENSONG_MAP travel refused to=%s: sealed (altar tier %d)" % [Config.MAP_NAMES[Config.MAP_DUNGEON2],
 				WorldProgress.tier_of(data)])
 			return true
@@ -1311,11 +1329,11 @@ func prompt_for(p: Player) -> PackedStringArray:
 	if Prayer.in_circle(d, p.sim_position):
 		var pr: Prayer = shown_prayer()
 		var tap: String = pr.tap_does(p, players_on(d.map_id)) if pr != null and pr.data == d else "meditate"
-		if tap == "start":
+		if tap == "start" and not Prayer.zeal_blocks(p):
 			return PackedStringArray([f, "기도 시작"])
-		if tap == "meditate":
+		if tap == "meditate" and not Prayer.zeal_blocks_meditation(p):
 			return PackedStringArray([f, "묵상"])
-		if tap == "join" and pr.phase == Prayer.Phase.GATHER:  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
+		if tap == "join" and pr.phase == Prayer.Phase.GATHER and not Prayer.zeal_blocks(p):  # its turns begun, F joins nothing (Prayer.WHY_CLOSED): no words
 			return PackedStringArray([f, "기도 참여"])
 	var field: Farming.Field = Farming.field_at(d, cell) if d.in_bounds(cell) else null
 	if field != null and field.kind != Farming.KIND_NONE and not field.wet and not field.withered and not field.ripe():
@@ -1373,6 +1391,13 @@ static func seed_from_wild(inv: Inventory, herb: StringName) -> int:
 	return n
 
 
+## PROVISIONAL (not in the docs): how long _half_sent waits for the host's answer.
+const HALVES_MS: int = 1000
+var _halves: Array[int] = []  # what the stack holds after each half asked for, the first as it was
+var _halves_of: Array = []
+var _halves_until: int = 0
+
+
 ## F7 (debug): drop the selected stack on the target tile (M4a: not while down or dead).
 ## R83 (together-8): G puts the held stack down on the aimed tile (it was the debug F7), Shift+G half of it (rounded up), so a friend can be
 ## handed part of one.
@@ -1382,6 +1407,10 @@ func drop_selected(half: bool = false) -> void:
 	var held: ItemStack = player.inventory.stack_at(player.inventory.selected)
 	var count: int = Storage.half_of(held.count) if half and held != null else 0
 	if _in_session():
+		if count > 0:
+			count = _half_sent(held)
+			if count == 0:
+				return
 		net.queue_op(request(NetProtocol.Op.DROP, player.inventory.selected, count))
 		return
 	var cell: Vector2i = Aim.target_cell(player.sim_position, player.aim_sector)
@@ -1389,11 +1418,27 @@ func drop_selected(half: bool = false) -> void:
 		player.inventory.selected, count, cell), "drop", cell)
 
 
+## A session's Shift+G: a request names how many, and the bag here changes only with the host's answer. Pressed again before that, half of what
+## will be left by then (the second press put the rest down too). 0: nothing will be left.
+func _half_sent(held: ItemStack) -> int:
+	var now: int = Time.get_ticks_msec()
+	var same: bool = _halves_of == [player.inventory.selected, held.id, held.grade] and now < _halves_until and _halves.has(held.count)
+	if not same:
+		_halves = [held.count]
+		_halves_of = [player.inventory.selected, held.id, held.grade]
+	var left: int = _halves[_halves.size() - 1]
+	var count: int = Storage.half_of(left) if left > 0 else 0
+	if count > 0:
+		_halves.append(left - count)
+		_halves_until = now + HALVES_MS
+	return count
+
+
 ## Offline: a request's world edits go straight into the world.
 func _apply_offline(o: WorldItems.Outcome, what: String, cell: Vector2i) -> void:
 	if not o.ok():
 		print("EVENSONG_ITEMS %s refused at=%d,%d: %s" % [what, cell.x, cell.y, o.why])
-		if not (what == "pickup" and o.why == WorldItems.WHY_NOTHING and _f_elsewhere(player, cell)):
+		if not (what == "pickup" and o.why in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE] and _f_elsewhere(player, cell)):
 			say_refused(o.why, what)
 		return
 	for e: EditLog.WorldEdit in o.edits:
@@ -2506,10 +2551,14 @@ func _update_next_step() -> void:
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
 			var stored: bool = _relic_stored(inv, progress, Config.BOSS_RELIC)
-			step = next_step(inv, Village.present(player.data), progress, _next_met, player.class_id() == Mining.MINER_CLASS, lies,
+			var met: Array[StringName] = _next_met
+			if _relic_stands and not met.has(Crafting.RELIC):  # another's (or another character's) does as well as his own, while it stands
+				met = _next_met.duplicate()
+				met.append(Crafting.RELIC)
+			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
 				Village.grows(Village.kind_of(player.data)), stored, gone)
 			_next_done = step.is_empty() and progress == null
-			if map != Config.MAP_SURFACE and not _bench_passed(inv, _next_met, gone, stored) and not lies:
+			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before
 	if _next_done or step.size() != 2:
 		hud.show_next_step("")
@@ -2560,6 +2609,8 @@ static func next_step(inv: Inventory, village: bool = true, progress: WorldProgr
 ## counts: the merchant sells it from the first minute, and its buyer never saw the axe's and the workbench's steps.
 static func _bench_passed(inv: Inventory, met: Array[StringName], gone: Array[StringName] = [],
 		stored: bool = false) -> bool:
+	if (inv.count_of(Config.BOSS_RELIC) > 0 or stored) and met.has(Crafting.RELIC):
+		return true  # nothing left but the raise
 	if inv.count_of(Crafting.WORKBENCH) > 0:
 		return false
 	return _made(Crafting.WORKBENCH, inv, met, gone) or _made(Crafting.ANVIL, inv, met, gone) and not gone.is_empty() or _geared(inv, stored)
@@ -2643,6 +2694,8 @@ static func tier1_stage(inv: Inventory, progress: WorldProgress, met: Array[Stri
 		gone: Array[StringName] = []) -> Tier1:
 	if progress == null or progress.altar_tier >= NEXT_STEP_LAST_TIER:
 		return Tier1.NONE
+	if (inv.count_of(Config.BOSS_RELIC) > 0 or stored) and met.has(Crafting.RELIC):
+		return Tier1.RAISE  # the bench stands: no anvil to make for it
 	if not _made(Crafting.ANVIL, inv, met, gone) and not (_geared(inv, stored) and gone.has(Crafting.ANVIL)):
 		return Tier1.ANVIL
 	if inv.count_of(Config.BOSS_RELIC) > 0 or stored:
@@ -2736,6 +2789,10 @@ var _gone: Array[StringName] = []
 var _standing: Array[StringName] = []
 var _surface_known: bool = false
 var _gone_at: int = -STATIONS_LOOK_TICKS
+var _relic_stands: bool = false  # a relic bench stands on the surface, as last seen up there
+var _stored_is: bool = false  # _relic_stored's last look before the boss is down
+var _stored_what: StringName = &""
+var _stored_at: int = -STATIONS_LOOK_TICKS
 var _gone_held: int = 0
 
 
@@ -2775,6 +2832,8 @@ func _stations_gone() -> Array[StringName]:
 	for value: int in Crafting.STATION_OF:
 		if maps.any(func(d: WorldData) -> bool: return d.layers[WorldData.Layer.PLACEABLE].has(value)):
 			_standing.append(Crafting.STATION_OF[value])
+	if above:
+		_relic_stands = _standing.has(Crafting.RELIC)
 	return _gone
 
 
@@ -2804,9 +2863,20 @@ func _maps_known() -> Array[WorldData]:
 ## it raises. Without this the next step's line went blank for as long as the relic was put away.
 func _relic_stored(inv: Inventory, progress: WorldProgress, relic: StringName) -> bool:
 	var raises: int = NEXT_STEP_LAST_TIER if relic == Config.BOSS_RELIC else NEXT_STEP_END_TIER
-	var down: bool = progress != null and (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated)
-	if not down or progress.altar_tier >= raises or inv.count_of(relic) > 0:
-		return false  # before the boss is down nobody has it: the chests are not looked through every tick
+	if progress == null or progress.altar_tier >= raises or inv.count_of(relic) > 0:
+		_stored_what = &""  # looked for again as soon as it is out of the bag
+		return false
+	if not (progress.boss_defeated if relic == Config.BOSS_RELIC else progress.boss2_defeated):
+		# Only one brought from another world (R56) can be there: the chests are looked through now and then.
+		if absi(_ticks_run - _stored_at) >= STATIONS_LOOK_TICKS or relic != _stored_what:
+			_stored_at = _ticks_run
+			_stored_what = relic
+			_stored_is = _in_a_chest(relic)
+		return _stored_is
+	return _in_a_chest(relic)
+
+
+func _in_a_chest(relic: StringName) -> bool:
 	for d: WorldData in _maps_known():
 		for chest: WorldData.Chest in d.chests.values():
 			for st: ItemStack in chest.slots:
@@ -3051,7 +3121,7 @@ func _on_place_requested(slot: int, cell: Vector2i) -> void:
 func _other_bodies() -> Array[Vector2]:
 	var bodies: Array[Vector2] = []
 	for p: Player in players_on(current_map):
-		if p != player:
+		if p != player and not p.vitals.dead():
 			bodies.append(p.sim_position)
 	if _in_session():
 		bodies.append_array(net.bots.foe_positions())  # M7c: the heretics as this machine has them (the build ghost)
@@ -3072,7 +3142,7 @@ func _other_bodies() -> Array[Vector2]:
 func _other_players() -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for p: Player in players_on(current_map):
-		if p != player:
+		if p != player and not p.vitals.dead():
 			out.append(p.sim_position)
 	return out
 
@@ -3566,7 +3636,7 @@ func open_crafting(at: Crafting.StationAt) -> void:
 		return  # M10a
 	# M12a: the altar upgrade's row needs the world's progress (M12c: a session's too: the host's, a client's copy of it; the host decides).
 	hud.crafting.progress = world_progress()
-	hud.crafting.surface = world.data if world != null else null
+	hud.crafting.surface = _altar_ground()
 	hud.crafting.open_for(at, player.inventory, player.class_id())
 	if not hud.crafting.craft_requested.is_connected(craft_row):
 		hud.crafting.craft_requested.connect(craft_row)
@@ -4596,7 +4666,12 @@ func _on_channel_done(cell: Vector2i) -> void:
 	var w: GameWorld = _world_of(player)
 	if w == null:
 		return
-	apply_purify(w, Purify.channel_done(w.data, cell), "channel", cell, player)
+	var r: Purify.Result = Purify.channel_done(w.data, cell)
+	if _in_session():  # the host purifies (after this: SessionHost._purified); that nothing was left to cleanse is said here
+		if not r.ok():
+			say_refused(r.why)
+		return
+	apply_purify(w, r, "channel", cell, player)
 
 
 func _on_channel_broken(why: String) -> void:
@@ -4752,7 +4827,8 @@ func _note_lifted() -> void:
 func bodies_on(map_id: int) -> Array[Vector2]:
 	var out: Array[Vector2] = []
 	for q: Player in players_on(map_id):
-		out.append(q.sim_position)
+		if not q.vitals.dead():
+			out.append(q.sim_position)
 	return out
 
 

@@ -71,6 +71,7 @@ var last_select: NetProtocol.InputFrame = null
 var base_seq: int = 0
 var base: PlayerSim = PlayerSim.new()
 
+var step_events: int = 0  # PlayerSim's events of the newest step_frame (not of a replay)
 var frames: int = 0
 var reconciles: int = 0
 var corrections: int = 0
@@ -140,8 +141,9 @@ func step_frame(frame: NetProtocol.InputFrame) -> NetProtocol.InputFrame:
 	var was_acting: bool = sim.action >= 0 or sim.channel_tick > 0
 	var facing_before: int = sim.facing
 	var idle_before: bool = sim.vit.idle()
-	_after_step(sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
-		frame.aim, channel_on_map(frame)))
+	step_events = sim.step(data, frame.dir, frame.look, frame.anim, frame.cell, Config.NET_TICK, frame.dash, frame.interact,
+		frame.aim, channel_on_map(frame))
+	_after_step(step_events)
 	# M5c: every frame of a purification channel too (they are the host's clock of it, like an action's).
 	var recorded: bool = frame.dir != Vector2i.ZERO or _last_dir != Vector2i.ZERO or frame.op != NetProtocol.Op.NONE \
 		or was_acting or sim.action >= 0 or sim.channel_tick > 0 or sim.facing != facing_before or frame.dash \

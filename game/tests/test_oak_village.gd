@@ -265,6 +265,7 @@ func _check_waits() -> void:
 	check(tried > 0 and held > 0, "%d altar places round the inn's plot, %d keep it down" % [tried, held])
 	# The merchant never takes a plot, wherever the altar goes: he would keep it for good.
 	var plots: int = 0
+	var on_way: int = 0
 	var seen: int = 0
 	for y: int in range(2, 32, 3):
 		for x: int in range(2, 48, 3):
@@ -275,10 +276,12 @@ func _check_waits() -> void:
 			m.refresh_altar_rect()
 			var to: Vector2i = Merchant.target(m)
 			seen += 1 if to != Walls.NO_CELL else 0
+			on_way += 1 if to != Walls.NO_CELL and Village.layout_of(m).ways.has(to - Village.origin_of(m)) else 0
 			plots += 1 if to != Walls.NO_CELL and Village.plot_at(m, to) != null else 0
 			NewWorldsTest.put(m, AltarMove.pickup_edits(m))
 			m.refresh_altar_rect()
 	check(seen > 10 and plots == 0, "for %d altar places the merchant stands off the plots (%d on one)" % [seen, plots])
+	check_eq(on_way, 0, "and off the ways and stops of the villagers, who would stand inside him")
 
 
 ## Every door and end of the road is reached from the plaza, with no plot up, with each alone and with all; no open ground gets shut in by a plot; the
