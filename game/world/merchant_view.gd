@@ -12,7 +12,7 @@ extends Node2D
 ## Over his head a small prompt (an ivory bubble with a coin, unshaded; a PLACEHOLDER drawn in code) shows while the
 ## local player stands next to him (show_prompt, Main): centred, its bottom row PROMPT_GAP px above the first opaque row of the
 ## cell shown (head_top: measured once from the sheet for every facing and frame and kept, so set_frame and set_facing never
-## read a texture). tools/check_render.gd compares the screen with the sheet; tests/test_merchant.gd checks the rules.
+## read a texture). tests/test_merchant.gd checks the rules.
 
 const SHEET: Texture2D = preload("res://art/fable/merchant_f01_idle.png")
 const FRAMES: int = 4

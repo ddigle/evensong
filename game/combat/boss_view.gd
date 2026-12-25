@@ -16,12 +16,6 @@ extends Node2D
 ##     marks (stun, slow, taunt, poison) MARKS_GAP rows over the tallest picture
 ## The node sits on the feet in the y-sorted entities.
 
-## The sheets from before R67 (BossSim.Anim order). Not drawn: kept for tests/test_altar_upgrade.gd and tools/check_render.gd, which still read them.
-const SHEETS: Array[Texture2D] = [
-	preload("res://art/enemies/boss_leader_v03_walk.png"), preload("res://art/enemies/boss_leader_v03_idle.png"),
-	preload("res://art/enemies/boss_leader_v03_attack.png"), preload("res://art/enemies/boss_leader_v03_hurt.png"),
-	preload("res://art/enemies/boss_leader_v03_death.png"), preload("res://art/enemies/boss_leader_v03_cast.png"),
-]
 ## --- the sheets' layout (IMPL "M12 보스 그림 시트": the art step's, 03-pixel prompts.md 17차 "game/에 넘길 것") ---
 ## The body cell (idle, walk, hurt, death: the feet on the bottom row y 47, the body's middle line x 27.5) and the feet point in it (the
 ## node sits there: the bottom row is drawn just above it, the middle line half a pixel left of it, like a heretic's (16, 32) of 32).

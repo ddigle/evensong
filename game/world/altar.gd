@@ -64,8 +64,6 @@ const FLAME_SIZE: Vector2i = Vector2i(2, 5)
 const HALO_ROWS: int = 32
 const HALO_KEEP: Array[Rect2i] = [Rect2i(4, 23, 5, 9), Rect2i(46, 23, 5, 9)]
 const HALO_OVER_ALPHA: float = 0.45
-## R93: the solid halo's middle: px of height, and how much higher on the screen than the flat picture's it lies in the middle view (off the art).
-const HALO_Z: float = 41.0
 const HALO_HIGHER: float = 7.0
 const NO_VILLAGE: Vector2i = Vector2i(-1048576, -1048576)
 
@@ -92,7 +90,6 @@ var village_kind: int = Village.Kind.NONE
 var stage: SolidStage
 var seen: SolidStage.Seen
 var fires: Array[SolidStage.Seen] = []
-var _shadow: Sprite2D
 var _lamps_at: Array[Vector3] = []
 
 
@@ -166,8 +163,6 @@ func _dress() -> bool:
 	if not SolidArt.has(key) or not SolidArt.has(fire):
 		return false
 	seen = stage.dress(sprite, key, position, 0.0, position)
-	seen.turned = lamp_flames.queue_redraw
-	_shadow = stage.shadow(key, position)
 	flames.visible = false
 	_lamps_at.clear()
 	var lamps: Array = row["flames"]
@@ -187,21 +182,12 @@ func _dress() -> bool:
 func _undress() -> void:
 	if seen == null:
 		return
-	if is_instance_valid(stage):
-		stage.drop(seen)
-		for f: SolidStage.Seen in fires:
-			stage.drop(f)
+	stage.drop(seen)
 	for f: SolidStage.Seen in fires:
+		stage.drop(f)
 		f.sprite.free()
 	fires.clear()
-	if is_instance_valid(_shadow):
-		_shadow.free()
 	seen = null
-	sprite.frame = 0
-	sprite.hframes = 1
-	sprite.vframes = 1
-	sprite.offset = Vector2.ZERO
-	sprite.material = null
 	flames.visible = looks.is_empty()
 
 
@@ -209,14 +195,13 @@ func _undress() -> void:
 func halo_shift() -> Vector2:
 	if seen == null:
 		return Vector2.ZERO
-	return Vector2(seen.lean.x * HALO_Z, (SolidArt.B_MID - seen.lean.y) * HALO_Z - HALO_HIGHER).round()
+	return Vector2(0.0, -HALO_HIGHER)
 
 
 ## R93: the lamps' fires as the prayer has them (the candles always burn).
 func _show_fires() -> void:
 	for i: int in _lamps_at.size():
 		fires[i].sprite.visible = i >= looks.size() or looks[i] == Look.LIT
-	lamp_flames.queue_redraw()
 
 
 ## M12a: the picture's top-left from tier 0's at tier `t`.
@@ -372,12 +357,6 @@ func show_lamps(p_looks: PackedInt32Array) -> void:
 	lamp_flames.queue_redraw()
 
 
-## R93: where lamp `i`'s flame begins (lamp_flame) on the solid as it is turned now, from the altar's foot.
-func _lamp_spot(i: int) -> Vector2i:
-	var p: Vector3 = _lamps_at[i]
-	return Vector2i(Vector2(p.x, p.y).round() + Vector2(seen.lean.x * p.z, -seen.lean.y * p.z).round()) - Vector2i(1, FLAME_SIZE.y - 1)
-
-
 ## R96: where lamp `i`'s flame is on the solid, from the altar's foot (px; z up).
 func lamp_at(i: int) -> Vector3:
 	return _lamps_at[i]
@@ -393,10 +372,12 @@ func _draw_cover() -> void:
 
 
 func _draw_flames() -> void:
-	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size() if seen == null else _lamps_at.size()):
-		var f: Vector2i = lamp_flame(i, tier) if seen == null else _lamp_spot(i)
+	if seen != null:
+		return
+	for i: int in mini(looks.size(), Config.PRAYER_LAMP_FLAMES.size()):
+		var f: Vector2i = lamp_flame(i, tier)
 		match looks[i]:
-			Look.LIT when seen == null:
+			Look.LIT:
 				var r: Rect2 = Rect2(Vector2(f), Vector2(FLAME_SIZE))
 				lamp_flames.draw_texture_rect_region(tier_flame_texture(tier), r, r)
 			Look.EMBER:

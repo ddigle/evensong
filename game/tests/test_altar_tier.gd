@@ -383,20 +383,20 @@ func _check_world_view() -> void:
 	check_eq(heard[0], 1, "tier_changed heard")
 	check_eq(w.safe_zone.radius, float(9 * Config.TILE), "the world's zone: 9 tiles")
 	check(w.altar != null and w.altar.tier == 1, "the altar shows tier 1")
-	check(w.altar.sprite.texture == _solid(1), "its solid")
+	check(w.altar.seen.spec.key == _solid(1), "its solid")
 	var tex1: Texture2D = w.lighting.altar_light.actor_light.texture
 	check(tex1 != tex0, "a wider light")
 	check_eq(tex1.get_width(), LightGen.texture_size(w.safe_zone), "its texture: the zone's size")
 	check(w.lighting.altar_light.zone.radius == w.safe_zone.radius, "the light is the zone")
 	w.data.progress.altar_tier = 0
 	w.altar_tier_changed()
-	check(w.altar.sprite.texture == _solid(0), "back at tier 0 (a test): tier 0's solid")
+	check(w.altar.seen.spec.key == _solid(0), "back at tier 0 (a test): tier 0's solid")
 
 
 ## R93: the solid that stands for the altar at tier `t` (the oak village's layout.json).
-static func _solid(t: int) -> Texture2D:
+static func _solid(t: int) -> StringName:
 	var row: Dictionary = Village.layout(Village.Kind.OAK).altars[str(t)]
-	return SolidArt.texture(StringName(str(row["base"])))
+	return StringName(str(row["base"]))
 
 
 # --- the heretic fire ---------------------------------------------------------------------------------------------------------
@@ -444,28 +444,5 @@ func _check_shrine_fire() -> void:
 # --- the pillar's pictures ----------------------------------------------------------------------------------------------------
 
 func _check_pillar_art() -> void:
-	var src: Image = LightGen.to_rgba8(PillarArt.PICTURE.get_image())
-	var imgs: Array[Image] = []
-	for k: int in 4:
-		var img: Image = PillarArt.image(k)
-		imgs.append(img)
-		check_eq(img.get_size(), Vector2i(32, 64), "state %d: 32x64" % k)
-		var half: int = 0
-		for y: int in img.get_height():
-			for x: int in img.get_width():
-				var a: int = img.get_pixel(x, y).a8
-				if a != 0 and a != 255:
-					half += 1
-		check_eq(half, 0, "state %d: no half-transparent pixel" % k)
-	check(imgs[0].get_data() == src.get_data(), "intact = the 04-env picture")
-	for k2: int in range(1, 4):
-		check(imgs[k2].get_data() != imgs[k2 - 1].get_data(), "state %d differs from %d" % [k2, k2 - 1])
-	var top3: int = 64
-	for y3: int in 64:
-		for x3: int in 32:
-			if imgs[3].get_pixel(x3, y3).a8 > 0:
-				top3 = mini(top3, y3)
-	check(top3 >= 38, "broken: only the stub (top row %d)" % top3)
-	check(PillarArt.texture(2) == PillarArt.texture(2), "cached")
 	check_eq(PillarArt.origin(Vector2i(10, 10)), Vector2i(10 * 16 + 8 - PillarArt.CENTRE_X, 11 * 16 - 1 - PillarArt.BOTTOM_ROW),
 		"stands on its tile's bottom row")

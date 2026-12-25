@@ -1271,8 +1271,7 @@ const PRAYER_JOIN_LAG_TICKS: int = 30
 ## way, melee the slower one, the ● common tier); `alert_px` (it bolts from a player up within this, feet to feet, wandering or
 ## idle; a hit makes it bolt at once, resting too); `wander_px` (how far from home it wanders); `cap` (alive at once) and
 ## `respawn_ticks` (game clock, from the death); `hit_radius_px` and `hit_height_px` (the drawn figure's box a shot must be
-## inside, Combat.shot_hits_body's rule at its size; M11a's rule, R85 (사람이 정함) re-measured on the new set's f02 sheets (the menu's
-## default; the rules are the same for either set): the height is the kind's tallest picture, CreatureView.height_of, the width half
+## inside, Combat.shot_hits_body's rule at its size; M11a's rule, R85 (사람이 정함) re-measured on the f02 sheets): the height is the kind's tallest picture, CreatureView.height_of, the width half
 ## its south standing picture + 1 px, no more than its widest standing picture + 2 px, README "M11 생물 그림"; the snare's
 ## click, Capture.target_at, and the gold ring go by the same box); `drops_hunter` and `drops_other` ([item, count] rows by the killing blow's class: ● the archer's whole hide,
 ## everyone else's damaged one and fewer, no dice).
@@ -2128,7 +2127,7 @@ const MAP_NAMES: PackedStringArray = ["surface", "dungeon", "dungeon2"]
 ## the tile below the wall (blocked: collision = what is drawn) and 3 px of the next one.
 const FACE_TOP_PX: int = 3
 const FACE_HEIGHT_PX: int = 24
-## IMPL: flame mask = pixels that differ between altar_v04 and altar_v04_unlit and are at least
+## IMPL: flame mask = pixels that differ between altar_f01 and altar_f01_unlit and are at least
 ## this bright (0-255 luma). Keeps the 81 flame pixels (9 lamps x 9), drops the warm glow on the
 ## stone (spike light module value).
 const FLAME_MIN_LUMA: float = 148.0
@@ -2201,7 +2200,7 @@ const NET_CREATURE_VIEW_PX: Vector2 = Vector2(340.0, 280.0)
 ## frames, which a lost packet or the input jitter buffer (NET_INPUT_JITTER_FRAMES) can bring a few ticks late. Only a fleeing creature
 ## would use them (one at rest stands anyway).
 const NET_CAPTURE_HOLD_SLACK_TICKS: int = 12
-## IMPL (M10a, measured from art/env/altar_v04.png and altar_v04_unlit.png; tests/test_prayer.gd measures them again): the nine lamps'
+## IMPL (M10a, measured from art/fable/altar_f01.png and altar_f01_unlit.png; tests/test_prayer.gd measures them again): the nine lamps'
 ## flame columns, top-left of each 2 x 5 flame in the altar picture, in the turns' order (row by row from the top left: turn i
 ## lights lamp i), and the box around a flame (relative to it) holding every pixel the lit and the unlit pictures differ in for
 ## that lamp (its flame and the glow on the stone): a lamp is drawn lit or unlit by that box of either picture.

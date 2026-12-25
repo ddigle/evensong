@@ -1,14 +1,14 @@
 class_name VillageView
 extends Node2D
-## 2-2c (● R68, R92, R93): draws the village (world/village.gd: the front one or the oak one) of a map that holds it. The tall piece the local player walks behind turns see-through (show_behind), so he sees himself, and what lies
+## 2-2c (● R68, R92, R93): draws the village (world/village.gd: the front one or the oak one) of a map that holds it. The front village's tall piece the local player walks behind turns see-through (show_behind), so he sees himself, and what lies
 ## there (a death bag, a drop), on his own screen.
 ##
 ## The front village (old worlds): ground tiles (Village.Layout.cells), decor stamps, shade and the flat bridge lie on this node, which GameWorld
 ## puts above the fields and below the decals; its pieces stand in the y-sorted entities by their feet. Its two still villagers are no longer drawn.
 ##
-## R93, the oak village: solid models (SolidArt) in the entities, turned by GameWorld's SolidStage, which also holds their shadows; its painted
-## floor is VillageFloor's; flat models (the dock) lie on `flats`, over the shadows; the mill's sails and the smoke hang on their house; the small
-## plants stand by their feet and go when something is put on their cell. Some pieces, shadows and lights belong to a plot (Village.Plot) and show
+## R93, the oak village: solid models (SolidArt) in the entities, listed in GameWorld's SolidStage (view3d/ draws them); its painted
+## floor is VillageFloor's; the mill's sails and the smoke hang on their house; the small
+## plants stand by their feet and go when something is put on their cell. Some pieces and lights belong to a plot (Village.Plot) and show
 ## once it stands, others (the stakes on it) until then: update_cell reads that back from the cells after every edit, here and on a session's
 ## client, with a short moment (_rise) when it changes. Its lamps and windows shine by the hour as the torches do (Lighting.show_daylight: by the hour; light
 ## only, never safety).
@@ -21,7 +21,6 @@ const BEHIND_ALPHA: float = 0.4
 const BEHIND_STEP: float = 0.08
 const BEHIND_MIN_PX: float = 45.0
 const BEHIND_GROW_PX: float = 8.0
-const SOLID_GROW_PX: float = 4.0
 ## The shade's colour (its alpha is the layout's) and how wide its dithered edge is (px). PROVISIONAL (art review 2026-12-11 (2), by eye:
 ## the north star's shadows are warm brown-black, brief §4 / §5.6, and black greyed the grass and the stream).
 const SHADE_COLOR: Color = Color8(0x3f, 0x22, 0x1f)
@@ -37,8 +36,7 @@ const GLOW_ENERGY: float = 0.5
 ## long as the altar's ring of light takes to pass, AltarRaise).
 const RISE_SEC: float = 1.2
 const RISE_PUFFS: int = 10
-## R93: pieces whose sort line lies this far up lie flat, under every figure (the layout's rule), and which plant cells keep their plants.
-const FLAT_SORT: int = -30
+## R93: which plant cells keep their plants.
 const PLANT_ON: Array[int] = [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE, WorldData.PLACEABLE_VILLAGE_FLOOR]
 
 
@@ -50,8 +48,6 @@ class Part:
 	## R93: the model it shows (null: a picture) and where that stands (world px).
 	var spec: SolidArt.Spec
 	var foot: Vector2 = Vector2.ZERO
-	## What is drawn right over this piece (the mill's sails, a house's smoke): it turns see-through with it.
-	var over: Array[CanvasItem] = []
 
 
 var data: WorldData
@@ -65,7 +61,6 @@ var _stage: SolidStage
 var _floor: VillageFloor
 ## R93: what turns with the camera (SolidStage), and where the flat models lie (GameWorld puts it over the shadows).
 var _seen: Array[SolidStage.Seen] = []
-var flats: Node2D
 ## Which plots stand, as shown now; what belongs to one; the pieces tall enough to hide someone; the lights (Lighting.torches').
 var _raised: Dictionary[StringName, bool] = {}
 var _parts: Array[Part] = []
@@ -181,8 +176,6 @@ func _build_solids(at: Vector2) -> void:
 		var part: Part = _add_solid(sails, at + _spot(sails), Village.num(sails.get("sort", 0)))
 		if mill != null and part != null:
 			_seen_of(mill).hang(part.node as Sprite2D, Vector3(part.foot.x - mill.foot.x, part.foot.y - mill.foot.y, Village.real(sails["z"])))
-			mill.over.append(part.node)
-			_tall.erase(part)
 	for e: Variant in _layout.smoke:
 		var a: Array = e
 		var from: Vector2 = at + Vector2(Village.num(a[0]), Village.num(a[1]))
@@ -196,8 +189,7 @@ func _build_solids(at: Vector2) -> void:
 		_entities.add_child(smoke)
 		standing.append(smoke)
 		_part(smoke, a[3])
-		_seen_of(house).hang(smoke, Vector3(from.x - house.foot.x, from.y - house.foot.y, Village.real(a[2])), Vector2(0.0, from.y - line.y))
-		house.over.append(smoke)
+		_seen_of(house).hang(smoke, Vector3(from.x - house.foot.x, from.y - house.foot.y, Village.real(a[2])))
 
 
 static func _spot(p: Dictionary) -> Vector2:
@@ -210,21 +202,14 @@ func _add_solid(p: Dictionary, foot: Vector2, sort: int) -> Part:
 	if not SolidArt.has(key):
 		push_error("VillageView: no solid '%s'" % key)
 		return null
-	var flat: bool = sort < FLAT_SORT and flats != null
-	var seen: SolidStage.Seen = _stage.make(key, foot, 0.0 if flat else float(sort))
+	var seen: SolidStage.Seen = _stage.make(key, foot, float(sort))
 	seen.sprite.name = "Village_%s" % key
 	_seen.append(seen)
-	(flats if flat else _entities).add_child(seen.sprite)
+	_entities.add_child(seen.sprite)
 	standing.append(seen.sprite)
 	var part: Part = _part(seen.sprite, p.get("group", ""), p.get("until", ""))
 	part.spec = seen.spec
 	part.foot = foot
-	if not flat and seen.spec.top >= BEHIND_MIN_PX:
-		_tall.append(part)
-	var shadow: Sprite2D = _stage.shadow(key, foot)
-	if shadow != null:
-		standing.append(shadow)
-		_part(shadow, part.group, part.until)
 	return part
 
 
@@ -251,9 +236,8 @@ func _build_plants(at: Vector2) -> void:
 		var p: Dictionary = e
 		var foot: Vector2 = at + _spot(p)
 		var sp: Sprite2D = Sprite2D.new()
-		sp.name = "VillagePlant"
+		sp.name = "VillagePlant_%d" % standing.size()  # the 3D view knows them by it
 		sp.texture = load(_layout.art + "pictures/%s.png" % str(p["name"])) as Texture2D
-		sp.material = SolidArt.plant_material(Village.real(p.get("sway", 0)))
 		sp.centered = false
 		sp.offset = Vector2(-(sp.texture.get_width() / 2), -sp.texture.get_height())
 		sp.position = foot
@@ -287,6 +271,7 @@ func _build_lights(at: Vector2, lights: Node2D) -> void:
 			_part(l, a[4])
 			var seen: SolidStage.Seen = _stage.make_point(foot)
 			seen.hang(l, Vector3(0.0, 0.0, Village.real(a[2])))
+			l.position.y -= roundf(SolidArt.B_MID * Village.real(a[2]))
 			_seen.append(seen)
 
 
@@ -389,13 +374,6 @@ static func hides(piece: Sprite2D, feet: Vector2) -> bool:
 	return -piece.offset.y >= BEHIND_MIN_PX and covers(box_of(piece), piece.position.y, feet, BEHIND_GROW_PX)
 
 
-## The same of a tall part, a model by its shape (SolidArt.Spec.covers).
-static func part_hides(part: Part, feet: Vector2) -> bool:
-	if part.spec == null:
-		return hides(part.node as Sprite2D, feet)
-	return (part.node as Node2D).position.y > feet.y and part.spec.covers(feet - Vector2(0.0, 8.0) - part.foot, SOLID_GROW_PX)
-
-
 ## Whether a picture drawn in box `box` (world px) with its feet line at `foot_y` hides a figure with its feet at `feet`: drawn in front of
 ## it (its feet line lower), the figure's middle inside the box grown by `grow`. Shared with FixtureView's trees (playtest start-12).
 static func covers(box: Rect2, foot_y: float, feet: Vector2, grow: float) -> bool:
@@ -411,15 +389,13 @@ static func fade(piece: CanvasItem, behind: bool) -> void:
 ## is drawn over it, and behind the mill's sails too.
 func show_behind(feet: Vector2) -> void:
 	for part: Part in _tall:
-		_fade_part(part, part.node.visible and part_hides(part, feet))
+		_fade_part(part, part.node.visible and hides(part.node as Sprite2D, feet))
 
 
 func _fade_part(part: Part, behind: bool) -> void:
 	if not behind and part.node.modulate.a >= 1.0:
 		return
 	fade(part.node, behind)
-	for o: CanvasItem in part.over:
-		o.modulate.a = part.node.modulate.a
 
 
 ## perf [11]: one tick of the pieces coming back while the surface is hidden (no one of this machine is behind them there). Returns whether
@@ -552,9 +528,9 @@ func _flat_boxes() -> Array[Rect2i]:
 				_flat_images[Rect2i(Vector2i(Village.num(p["x"]), Village.num(p["y"])), img.get_size())] = img
 		for e: Variant in _layout.pieces:
 			var p: Dictionary = e
-			var s: SolidArt.Spec = SolidArt.spec(StringName(str(p["solid"])))
-			if s != null and Village.num(p.get("sort", 0)) < FLAT_SORT:
-				_flat_images[Rect2i(Vector2i(_spot(p)) - s.foot, s.size)] = SolidArt.middle_view(s.key)
+			if str(p["solid"]) == "jetty":  # the dock
+				var s: SolidArt.Spec = SolidArt.spec(&"jetty")
+				_flat_images[Rect2i(Vector2i(_spot(p)) - s.foot, s.size)] = LightGen.to_rgba8((load(_layout.art + "jetty.png") as Texture2D).get_image())
 	return _flat_images.keys()
 
 

@@ -1231,7 +1231,7 @@ func _check_art() -> void:
 						"%s cell %d: at most 45 px tall, on its feet: %s" % [anim, c, used])
 		drawn.append("body")
 	for path: String in [SaintArt.PILLAR, SaintArt.PILLAR_GLINT]:
-		check(ResourceLoader.exists(path) and Vector2i((load(path) as Texture2D).get_size()) == Vector2i(PillarArt.PICTURE.get_size()) * Vector2i(4, 1),
+		check(ResourceLoader.exists(path) and Vector2i((load(path) as Texture2D).get_size()) == PillarArt.SIZE * Vector2i(4, 1),
 			"%s: four looks of the first pillar's size" % path.get_file())
 	# the effects lie on the rules' places and are as wide as what they hurt
 	var reach: Dictionary[String, float] = {SaintArt.LAND: BossSim.attack_num(SCATTER, "radius_px"), SaintArt.SLAM: BossSim.attack_num(SLAM, "radius_px")}

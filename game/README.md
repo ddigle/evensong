@@ -80,19 +80,18 @@ timeout 600 "$GODOT" --headless --path game --export-release "Windows ARM64" bui
 ```bash
 timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null; timeout 300 "$GODOT" --headless --path game --import < /dev/null && timeout 120 "$GODOT" --headless --path game --script res://tools/build_tileset.gd < /dev/null
 ```
-- 새 화풍 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
-- 새 화풍 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
-- 새 화풍 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
-- 새 화풍 던전 1(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py --copy`(`art/fable/dungeon1/`) → 임포트 → 위 타일셋 명령(`dungeon1_fable.tres`)
-- 새 화풍 보스 1(2-3): `uv run -q --python 3.13 assets/concept/03-pixel/fable-leader/src/build.py --copy`(`art/fable/leader/`) → 임포트. 효과 크기·칸 수가 바뀌면 `combat/leader_art.gd` `FX`도
-- 새 화풍 설비·창고·랜턴·건설 조각(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-stations/src/build.py all --copy`(`art/fable/stations/`) → 임포트. 아이템 아이콘보다 먼저(건설 조각 아이콘이 여기서 나온다)
-- 새 화풍 던전 2·타락 3종(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py --copy`(`art/fable/dungeon2/`) → `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy`(`art/fable/corrupted/`) → 임포트 → 위 타일셋 명령(`dungeon2_fable.tres`). 칸·기준점은 `corrupted_f01.json`, 효과 크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도. 기록은 각 폴더 prompts.md
-- 새 화풍 아이템 아이콘(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → 임포트(`art/fable/icons/<id>_f01.png`, 채집물 그림을 바꿨으면 그 뒤에). 대조표의 기존 아이콘은 `timeout 120 "$GODOT" --headless --path game --script res://tools/dump_item_icons.gd -- --out=<저장소>/assets/concept/05-ui/fable-icons/src/old < /dev/null`. 기록은 그 폴더 prompts.md
-- 새 화풍 스킬 아이콘·효과(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py all --copy`(`art/fable/skills/<id>_f01.png`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy`(`art/fable/skills/vfx/<이름>_f01.png`, 칸 수·크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도) → 임포트. 기록은 두 폴더 prompts.md
-- 새 화풍 표시·투사체(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-marks/src/build.py --copy`(`art/fable/marks/`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-shots/src/build.py --copy`(`art/fable/shots/`, 칸 수·크기가 바뀌면 `combat/shot_art.gd` `SHOTS`와 `tests/test_mark_art.gd` `FILES`도) → 임포트
-- 새 화풍 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
-- 몸 색 바꾸기 그룹: 몸 시트를 다시 만들면 `uv run --python 3.14.6 tools/art/swap_groups.py game/art/chars`(머리·옷 밖의 같은 색을 1 옮긴다. `--check`가 0이면 됨).
-- 캐릭터 기준점 표: 몸 시트(`art/chars/base_body_v03_*.png`, `art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors.gd`·`rig_anchors_fable.gd`(생성 파일)를 커밋
+- 그림: `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/build.py all --copy` → 임포트 → 위 타일셋 명령(`surface_fable.tres`). 기록은 그 폴더 prompts.md
+- 제단·던전 입구·작물: `uv run -q --python 3.14.6 assets/concept/04-env/fable-structures/src/build.py all --copy` → 임포트. 기록은 그 폴더 prompts.md
+- 생물(2-3): `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-creatures/src/build_f02.py --copy` → 임포트(걷기 측정은 `src/measure.py f02`). 순례 상인은 같은 폴더 `src/build.py all --copy`. 칸 크기가 바뀌면 `actors/creature_view.gd` `FABLE_CELLS`와 `tests/test_creatures.gd` `FABLE_SHEET_CELLS`도. 기록은 그 폴더 prompts.md
+- 던전 1(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon1/src/build.py --copy`(`art/fable/dungeon1/`) → 임포트 → 위 타일셋 명령(`dungeon1_fable.tres`)
+- 보스 1(2-3): `uv run -q --python 3.13 assets/concept/03-pixel/fable-leader/src/build.py --copy`(`art/fable/leader/`) → 임포트. 효과 크기·칸 수가 바뀌면 `combat/leader_art.gd` `FX`도
+- 설비·창고·랜턴·건설 조각(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-stations/src/build.py all --copy`(`art/fable/stations/`) → 임포트. 아이템 아이콘보다 먼저(건설 조각 아이콘이 여기서 나온다)
+- 던전 2·타락 3종(2-3): `uv run -q --python 3.13 assets/concept/04-env/fable-dungeon2/src/build.py --copy`(`art/fable/dungeon2/`) → `uv run -q --python 3.13 assets/concept/03-pixel/fable-corrupted/src/build.py --copy`(`art/fable/corrupted/`) → 임포트 → 위 타일셋 명령(`dungeon2_fable.tres`). 칸·기준점은 `corrupted_f01.json`, 효과 크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도. 기록은 각 폴더 prompts.md
+- 아이템 아이콘(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → 임포트(`art/fable/icons/<id>_f01.png`, 채집물 그림을 바꿨으면 그 뒤에). 기록은 그 폴더 prompts.md
+- 스킬 아이콘·효과(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-skills/src/build.py all --copy`(`art/fable/skills/<id>_f01.png`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-skill-vfx/src/build.py all --copy`(`art/fable/skills/vfx/<이름>_f01.png`, 칸 수·크기가 바뀌면 `combat/skill_vfx.gd` `SHEETS`도) → 임포트. 기록은 두 폴더 prompts.md
+- 표시·투사체(2-3): `uv run -q --python 3.14.6 assets/concept/05-ui/fable-marks/src/build.py --copy`(`art/fable/marks/`), `uv run -q --python 3.14.6 assets/concept/03-pixel/fable-shots/src/build.py --copy`(`art/fable/shots/`, 칸 수·크기가 바뀌면 `combat/shot_art.gd` `SHOTS`와 `tests/test_mark_art.gd` `FILES`도) → 임포트
+- 몸(걷기·서기·동작)·상징 장비(2-3): `uv run -q --python 3.14.6 assets/concept/04-env/fable-surface/src/actions.py build` → `sigs` → `copy` → 임포트 → 아래 기준점 표 → `src/measure.py`(머리·몸통이 프레임마다 같은지). 기록은 그 폴더 prompts.md §6
+- 캐릭터 기준점 표: 몸 시트(`art/fable/body_f01_*.png`)나 `actors/rig_measure.gd`를 바꿨을 때 `timeout 120 "$GODOT" --headless --path game --script res://tools/build_rig_anchors.gd < /dev/null` → `actors/rig_anchors_fable.gd`(생성 파일)를 커밋
 - 빛 그림(이단자·타락 3종·정예·효과·성자·봉인된 둘째 입구): 그 시트나 `_emissive` 마스크를 바꿨을 때 임포트 → `timeout 120 "$GODOT" --headless --path game --script res://tools/bake_glows.gd < /dev/null` → 임포트 → `art/glow/`(PNG와 .import)를 커밋(다르면 `test_glow_bake.gd` 실패). 게임은 처음 보이는 틱에 픽셀로 만들지 않고 이것을 불러 쓴다
 
 ### 스크린샷
@@ -114,9 +113,9 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 - 이름(`--world`, `--character`)을 주지 않으면 저장하지 않는다. 시작 자리에는 아무도 서 있지 않다(R92). 나머지 네 클래스가 더미로 선 화면이 필요한 테스트·스크린샷은 `--dummies`를 준다(혼자 할 때만)
 - 창은 기본 1920×1080(480×270의 4배). `--scale=3`이면 1440×810. 시작 메뉴로 켜면 설정의 "전체 화면"을 따르고, 고른 적이 없으면 그 창이 모니터에 다 들어가지 않을 때(1080p)만 전체 화면이다(R91, `GameSettings.apply_window`)
 - 게임패드(R89, `core/pad.gd`): 왼쪽 스틱 걷기, 오른쪽 스틱 조준(기울기 = 던지는 거리), RT 쓰기·공격, LT 철거, A 줍기·상호작용, B 대시, X·Y·LB·RB 스킬 1·2·3·고유, View 가방·제작, R3 손 제작, L3 컬렉션, 십자 왼·오 핫바, 위 무기 바꾸기, 밑 버리기, Start 메뉴. 창(가방·제작·창고·상인·컬렉션)에서는 스틱이나 십자로 칸을 옮기고 A 클릭, X Shift+클릭, B 닫기, LB·RB 핫바. 버튼은 설정의 "게임패드" 목록에서 바꾼다(`settings.cfg`의 `[pad]`). 마지막으로 만진 것이 게임패드면 안내 글자도 그 버튼으로 바뀐다(`Pad.WORDS`). 입력과 화면만이라 저장·전송 형식과 규칙은 그대로. 이름과 주소를 쓰는 칸은 키보드가 필요하다
-- 입체 그림(● R93): 새 화풍의 나무·제단과 참나무 마을의 집·소품은 각도별로 미리 찍은 입체다(`art/oak_village/solids`). 화면 가운데에서 떨어진 만큼 옆면이 보이고 발 위치는 그대로라 충돌·저장과 무관하다(고르기 `world/solid_art.gd`, 돌리기와 그림자 `world/solid_stage.gd`). 비스듬한 벽의 칸은 4×4px 조각으로 막고(`WorldData.fine`, `Movement._slide`, `Combat.stops`) 건설·길 찾기는 전처럼 칸 전체를 막힌 것으로 본다. 정면 마을이 있는 월드의 제단과 드는 제단·놓을 자리 표시는 평면 그대로다
-- 화면(● R101): 창이 있는 게임은 언제나 HD-2D(`view3d/`)와 새 화풍(`art/fable/`)이다. 설정의 "화질"을 "가볍게"로 하면(인자로는 `--low`) 3D 그림을 창의 2/3 크기로 그리고 모서리 그늘·번짐·흐림과 등불 그림자 대부분을 뺀다(`View3D.low`). 테스트의 월드는 마을 없는 지상이다(`Village.new_kind`, 인자로는 `--no-village`)
-- 참나무 마을(● R92): **새로 만드는** 월드는 52×36칸 참나무 마을(`Village.Kind.OAK`, `game/art/oak_village/`)에서 시작하고, 이미 있는 월드는 아래의 정면 마을(`Kind.FRONT`) 그대로다. 어느 마을인지는 저장하지 않고 닻 물칸으로 읽는다(`Village.kind_of`, 저장 형식·프로토콜 그대로). 집터는 처음부터 마을 바닥(19)이라 아무것도 못 짓고, 제단 단계 1·2에 터 하나씩 통째로 막힌 칸(18)이 된다(`Village.raise_edits`: 사람·생물·떨어진 물건·가방·제단·상인이 있거나 누가 갇히면 그 터만 기다렸다가 약 1초마다 다시 본다). 부르는 곳은 `Main.raise_village`와 `SessionHost.raise_village`, 화면은 칸을 보고 스스로 바뀐다(`world/village_view.gd`). 테스트가 새 월드를 정면 마을로 받으려면 `Village.test_new_kind`
+- 입체 그림(● R93, R96): 나무·제단과 참나무 마을의 집·소품은 3D 메시다(그리기 `view3d/solids3d.gd`). 어디에 무엇이 서 있는지는 `world/solid_stage.gd`의 목록이고 이름과 크기는 `world/solid_art.gd`다. 충돌·저장과 무관하다. 비스듬한 벽의 칸은 4×4px 조각으로 막고(`WorldData.fine`, `Movement._slide`, `Combat.stops`) 건설·길 찾기는 전처럼 칸 전체를 막힌 것으로 본다. 정면 마을이 있는 월드의 제단과 드는 제단·놓을 자리 표시는 평면 그대로다
+- 화면(● R101): 창이 있는 게임은 언제나 HD-2D(`view3d/`)다. 2D 장면은 화면에 바로 나오지 않고 3D의 재료로 남는다(바닥·누운 그림, 세워 거는 그림, 등불 자리). 설정의 "화질"을 "가볍게"로 하면(인자로는 `--low`) 3D 그림을 창의 2/3 크기로 그리고 모서리 그늘·번짐·흐림과 등불 그림자 대부분을 뺀다(`View3D.low`). 테스트의 월드는 마을 없는 지상이다(`Village.new_kind`, 인자로는 `--no-village`)
+- 참나무 마을(● R92): **새로 만드는** 월드는 52×36칸 참나무 마을(`Village.Kind.OAK`, `game/art/oak_village/`)에서 시작하고, 이미 있는 월드는 아래의 정면 마을(`Kind.FRONT`) 그대로다. 어느 마을인지는 저장하지 않고 닻 물칸으로 읽는다(`Village.kind_of`, 저장 형식·프로토콜 그대로). 집터는 처음부터 마을 바닥(19)이라 아무것도 못 짓고, 제단 단계 1·2에 터 하나씩 통째로 막힌 칸(18)이 된다(`Village.raise_edits`: 사람·생물·떨어진 물건·가방·제단·상인이 있거나 누가 갇히면 그 터만 기다렸다가 약 1초마다 다시 본다). 부르는 곳은 `Main.raise_village`와 `SessionHost.raise_village`, 화면은 칸을 보고 스스로 바뀐다(`world/village_view.gd`). 테스트가 새 월드를 정면 마을로 받으려면 `Village.new_kind`
 - 참나무 마을 주민(● R92): 농부는 처음부터, 여관 주인·대장장이·방앗간 주인은 자기 집이 선 뒤 보인다. 자리는 지상 시계만으로 정해져(`world/villagers.gd`) 저장도 전송도 하지 않고, 아무것도 막지 않는다. `Main.step_folk`가 화면(`world/villager_folk.gd`)을 움직인다. 보는 쪽 반원의 1.75칸 안에 있으면 F로 말을 건다(`FKey.villager`: 상인·상자·문·작업대·줍기 다음, 기도 탭 앞. 제단을 바라본 F는 제단의 것). 혼자 하는 판에서는 첫 말에 그날의 부탁을 하고, 물건이 가방에 있으면 다음 F에 건네고 은화를 받는다(`items/villager_talk.gd`, 표는 `Config.VILLAGER_REQUESTS`). 세션에서는 한마디만 하고 호스트에 아무것도 보내지 않으며 날짜도 넘어가지 않는다
 - 정면 마을(2-2c, ● R68, R92 전에 만든 월드): 지도 가운데에 정면 마을이 박혀 있다(`world/village.gd`가 PLACEABLE 층에 18 건물·19 바닥·20 냇물을 찍고, `world/village_view.gd`가 그린다. 옛 그림 벌에서도 마을이 있는 월드면 그린다). 제단은 예배당 앞 마당, 시작 밭은 우물 앞 텃밭(빛 안에 다른 빈 땅이 없어서, 사람이 정함). 바닥(19)은 걸을 수 있고 물건도 내려놓을 수 있지만 밭·건설·설치는 안 되고, 제단·가방·상인은 놓였다 떠나면 19를 되돌려 둔다. 창고 상자는 빛 안이 아니어도 마을 안의 빈 땅이면 놓인다(`Storage.place_ok`, 마당의 빛 안에는 눈에 보이는 빈 땅이 없어서). 냇물(20)은 걷기만 막고 사격은 통과. 프로토콜 v16. 그림과 칸 배치는 `assets/concept/04-env/start-village/src/build.py --copy`로 다시 만든다(`game/art/village/`)
 - 콘솔의 `EVENSONG_...` 줄이 기록이다. Godot 인자(`--quit-after` 등)는 `--` 앞에 쓴다
@@ -153,7 +152,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 "$GODOT" --path game -- --class=cleric --test-at=63,49 --test-resource=100 --test-ally=paladin,archer,miner --test-pray=c,lc,c --test-no-spawns   # 봇 동료 셋과 기도
 "$GODOT" --path game -- --class=archer --test-at-zone=0,0 --test-no-spawns --give=snare:4 --test-select=8   # 희귀 구역 한가운데
 "$GODOT" --path game -- --class=paladin --test-at=63,56 --time=night --test-heretic=60,64/66,58/63,60/61,53/65,53 --test-heretic-kind=knife:elite,crossbow,firebomb,flagellant:elite,priest   # 밤, 이단 다섯 종류(정예 둘)
-"$GODOT" --path game -- --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(새 화풍 시드 1)
+"$GODOT" --path game -- --spread-fast --test-at=20,34 --test-no-spawns --time=day   # 오염 확산을 빨리, 재 구역 사당 옆(시드 1)
 "$GODOT" --path game -- --dungeon2   # 둘째 입구 앞(열림, `--test-altar-tier=0`이면 봉인), 던전 2 안은 `--start-map=dungeon2`. 호스트(`--host`)도 같다(2-4b)
 "$GODOT" --path game -- --boss2 --seed=3 --class=paladin   # 보스 2(타락한 성자) 방 문 앞, 1티어 장비로. `--test-boss-hp`·`--test-boss-attack=scatter|cross|slam`, 은 장비는 `--boss2-gear=silver`
 "$GODOT" --path game -- --altar2 --class=paladin   # 1단계 제단 옆 성물 제작대 앞, 성자의 성유물과 은광석을 들고(Tab으로 2단계로 올리기, 오른쪽 모루에서 은 장비)
@@ -342,9 +341,7 @@ func run() -> Array[String]:
 - 타격감(`core/feel.gd`, 화면 쪽에서만): 맞음 파편(PixelLab VFX 프리셋), 피해·회복 숫자, 화면 흔들림, 맞은 쪽이 떨고 내 휘두르기가 잠깐 멈추는 히트스톱, 마우스 쪽으로 살짝 밀리는 카메라. 누가 때렸는지는 클라이언트에 오지 않아 "내 타격"은 가까이 있고 방금 휘두른 것으로 어림한다(지연이 크면 놓친다). 독 피해는 숫자만 나오는데, 독에 걸린 적이 작게(3 이하) 맞아도 독으로 본다. 나무 파편은 내 도끼만 보인다. 광부의 넓은 곡괭이질은 파편 하나. 끝날 때 콘솔에 `EVENSONG_FEEL ...` 한 줄
 - 2-1b 규칙 쪽 손맛(`config.gd` "2-1b"): 바쁠 때 누른 클릭·Space·스킬 키는 12틱 기억했다가 되는 첫 틱에 나간다(선입력. 그 사이 핫바를 바꾸거나 다른 지도로 가면 버린다). 대시는 하던 동작을 끊는다(끊긴 동작은 효과가 없고 스킬 비용·쿨다운도 들지 않는다. 맞아서 끊길 때와 같다). 무기 기본 공격(휘두르기·화살·볼트, 스킬 제외)에 맞은 이단·생물은 4px 밀린다(보스·플레이어는 안 밀림). 같은 규칙을 모두가 돌리므로 세션은 모두 새 빌드여야 한다(전송 형식은 v15 그대로)
 - 들고 있는 도구는 휘두를 때만 보인다(걷기·idle의 도구 레이어는 ○ concept-art-brief §5.6 2단계)
-- 기존 그림에서만: 열린 문 그림이 문간을 덮어 그 아래의 바닥 조각이 보이지 않는다
-- 기존 그림에서만: 1배 황혼에서 토끼와 등불 여우가 비슷해 보이고, 재 올빼미가 흰색으로 나왔고, 등불 여우 꼬리의 등불이 보이지 않는다
-- 보스: 기존 그림에서만: 동·서 모습에서 화로가 얼굴 앞에 온다. 휘두르기 남의 예고 동안 셋째 열이 큰 불꼬리를 끌며 지나가서 1배에서는 그때 친 것처럼 보일 수 있다(맞는 열은 5). 지팡이·불은 남·북에서 판정 상자(45×26) 밖이다. 보스 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
+- 보스: 곁에 선 사람·이단이 휘두르기 불과 시체 불씨를 가리는 것은 R54에 그대로 두기로 했다
 
 규칙·세션:
 

@@ -1312,7 +1312,7 @@ func _check_views() -> void:
 	view.sync(none)
 	var hn: Heretic = view.heretics[h.id]
 	check(hn.marks.shown.has(EffectMarks.Kind.STUN) and hn.marks.shown.has(EffectMarks.Kind.SLOW), "a stunned and slowed heretic shows both marks")
-	check(hn.anim == HereticSim.Anim.HURT and hn.frame == Config.SKILL_STUN_FRAME, "and the hurt pose held")
+	check(hn.anim == HereticSim.Anim.HURT and hn._shown_pose == ["hurt", Config.SKILL_STUN_FRAME], "and the hurt pose held")
 	view.clear()
 	check(view.ground == null and holder.get_child_count() == 1, "clear() frees the ground layer")
 

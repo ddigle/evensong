@@ -641,8 +641,7 @@ func _check_world_follows() -> void:
 	w.data.progress.raise_altar()
 	w.altar_tier_changed()
 	var row: Dictionary = Village.layout(Village.Kind.OAK).altars["1"]
-	var solid: Texture2D = SolidArt.texture(StringName(str(row["base"])))  # R93: the altar is a solid
-	check(w.altar.tier == 1 and w.altar.sprite.texture == solid, "tier 1's altar")
+	check(w.altar.tier == 1 and w.altar.seen.spec.key == StringName(str(row["base"])), "tier 1's altar")
 	var home: Rect2i = w.data.altar_rect
 	for e: EditLog.WorldEdit in AltarMove.pickup_edits(w.data):
 		w.apply_edit(e)
@@ -653,7 +652,7 @@ func _check_world_follows() -> void:
 	for e2: EditLog.WorldEdit in AltarMove.place_edits(to):
 		w.apply_edit(e2)
 	check_eq(w.data.altar_rect, to, "put down")
-	check(w.altar != null and w.altar.tier == 1 and w.altar.sprite.texture == solid, "the altar put down is tier 1's")
+	check(w.altar != null and w.altar.tier == 1 and w.altar.seen.spec.key == StringName(str(row["base"])), "the altar put down is tier 1's")
 	check_eq(w.safe_zone.radius, 144.0, "its zone 9 tiles there")
 	check_eq(w.safe_zone.center, AltarMove.centre_px(to), "around its new middle")
 	check(w.lighting.altar_light.is_lit() and w.lighting.altar_light.zone.radius == 144.0, "its light 9 tiles")

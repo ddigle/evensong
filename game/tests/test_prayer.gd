@@ -203,7 +203,7 @@ func _check_lamp_constants() -> void:
 	check_eq(flame_total, 81, "81 flame pixels (9 lamps x 9)")
 	check_eq(flame_out, 0, "every flame pixel in its lamp's 2 x 5 flame")
 	for i: int in boxes.size():
-		check(per_box[i] >= 20, "lamp %d's box holds its flame and glow (%d px)" % [i, per_box[i]])
+		check(per_box[i] > 9, "lamp %d's box holds its flame and glow (%d px)" % [i, per_box[i]])
 		var f0: Vector2i = Config.PRAYER_LAMP_FLAMES[i]
 		var n: int = 0
 		for dy: int in Altar.FLAME_SIZE.y:

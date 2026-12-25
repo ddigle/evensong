@@ -40,10 +40,6 @@ const HERETIC_FLAME_LARGE: Texture2D = preload("res://art/fable/dungeon1/flame_h
 const HERETIC_FLAME_LARGE_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_large_f01_emissive.png")
 const HERETIC_FLAME_SMALL: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01.png")
 const HERETIC_FLAME_SMALL_EMISSIVE: Texture2D = preload("res://art/fable/dungeon1/flame_heretic_small_f01_emissive.png")
-## Read by files outside world/ only (tests/test_actors.gd: ARCH; tools/check_render.gd: TABLE, LANTERN); nothing here draws them.
-const ARCH: Texture2D = preload("res://art/env/dungeon_entrance_v02.png")
-const TABLE: Texture2D = preload("res://art/env/alchemy_table_v05.png")
-const LANTERN: Texture2D = preload("res://art/env/prop_lantern_ground_v03_lit.png")
 const FABLE_SHRINE: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_f01.png")
 const FABLE_SHRINE_BROKEN: Texture2D = preload("res://art/fable/dungeon1/heretic_shrine_broken_f01.png")
 ## M12a: the standing shrine's flames [large?, the frame's top-left in its picture, node name] and where its light sits (picture px).
@@ -181,14 +177,8 @@ var _faded: Dictionary[Vector2i, bool] = {}
 ## R93: what turns the solid trees, and those (tile -> what it turns, and its shadow).
 var solids: SolidStage
 var _turning: Dictionary[Vector2i, SolidStage.Seen] = {}
-var _shadows: Dictionary[Vector2i, Sprite2D] = {}
-var _me: Player = null
 var _awake: Array[Heretic] = []
 var _scan_in: int = 0
-## Playtest p2-menus-7: the dungeon entrances' nodes (the arch with its steps and seal, both entrances), faded the trees' way.
-var _arches: Array[Node2D] = []
-## The arches' opaque boxes in their pictures.
-static var _boxes: Dictionary[Texture2D, Rect2i] = {}
 
 
 func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: Node2D, p_solids: SolidStage = null) -> void:
@@ -197,7 +187,6 @@ func setup(p_data: WorldData, p_entities: Node2D, p_decals: Node2D, p_lights: No
 		solids = p_solids
 	elif solids == null:
 		solids = SolidStage.new()  # a view by itself (tests)
-		add_child(solids)
 	data = p_data
 	entities = p_entities
 	decals = p_decals
@@ -238,8 +227,6 @@ func clear() -> void:
 	_glints.clear()
 	_shakes.clear()
 	_faded.clear()
-	_arches.clear()
-	_me = null
 	_awake.clear()
 	chest_open = Rect2i()
 
@@ -407,33 +394,31 @@ func _process(_delta: float) -> void:
 		if sprite == null or step >= SHAKE_STEPS.size():
 			_shakes.erase(c)
 			if sprite != null:
-				sprite.position.x = 0.0  # its place on its node: _add_tree
+				solids.push(_turning[c], 0.0)
 			continue
-		sprite.position.x = SHAKE_STEPS[step]
+		solids.push(_turning[c], SHAKE_STEPS[step])
 
 
 func _physics_process(_delta: float) -> void:
 	fade_trees()
 
 
-## Playtest start-12: one tick of the trees' fade (the village's BEHIND_STEP a tick): every standing tree whose crown hides this machine's
-## player or an awake heretic fades to VillageView.BEHIND_ALPHA, the others come back. Only on the map shown.
+## Playtest start-12: one tick of the trees' fade (the village's BEHIND_STEP a tick): every standing tree whose crown hides an
+## awake heretic fades to VillageView.BEHIND_ALPHA, the others come back (this machine's player has the 3D view's hole: solid.gdshader). Only
+## on the map shown.
 func fade_trees() -> void:
 	if data == null or entities == null or not entities.is_visible_in_tree():
 		return
 	if _faded.is_empty() and data.map_id != Config.MAP_SURFACE:
 		return
 	_scan_in -= 1
-	if _scan_in <= 0 or (_me != null and not is_instance_valid(_me)):
+	if _scan_in <= 0:
 		_scan_behind()
 	var feet: Array[Vector2] = []
-	if _me != null and is_instance_valid(_me) and _me.visible:
-		feet.append(_me.sim_position)
 	for h: Heretic in _awake:
 		if is_instance_valid(h) and h.visible and (h.anim == HereticSim.Anim.WALK or h.anim == HereticSim.Anim.ATTACK
 				or h.anim == HereticSim.Anim.HURT):
 			feet.append(h.position)
-	_fade_arches(feet)
 	var behind: Dictionary[Vector2i, bool] = {}
 	for f: Vector2 in feet:
 		for c: Vector2i in trees_hiding(data, f):
@@ -450,32 +435,12 @@ func fade_trees() -> void:
 			_faded.erase(c)
 
 
-## Playtest p2-menus-7: one tick of the entrances' fade, the trees' rule (VillageView.covers) on the arch picture's opaque box, its foot the
-## footprint's bottom edge (the row above is walkable and the 48 px arch hid whoever stood there).
-func _fade_arches(feet: Array[Vector2]) -> void:
-	for i: int in range(_arches.size() - 1, -1, -1):
-		var n: Node2D = _arches[i]
-		if not is_instance_valid(n) or n.is_queued_for_deletion():
-			_arches.remove_at(i)  # the second entrance redrawn (refresh_entrance2)
-			continue
-		var arch: Sprite2D = n.get_node(^"Arch") as Sprite2D
-		var box: Rect2i = opaque_box(arch.texture)
-		var drawn: Rect2 = Rect2(n.position + arch.position + Vector2(box.position), Vector2(box.size))
-		var behind: bool = false
-		for f: Vector2 in feet:
-			behind = behind or VillageView.covers(drawn, n.position.y, f, 0.0)
-		VillageView.fade(n, behind)
-
-
-## This machine's player (`controls`) and the heretics among the entities.
+## The heretics among the entities.
 func _scan_behind() -> void:
 	_scan_in = TREE_SCAN_TICKS
-	_me = null
 	_awake.clear()
 	for n: Node in entities.get_children():
-		if n is Player and (n as Player).controls:
-			_me = n as Player
-		elif n is Heretic:
+		if n is Heretic:
 			_awake.append(n as Heretic)
 
 
@@ -497,13 +462,6 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	return out
 
 
-## The opaque part of picture `tex` (its used rect, measured once).
-static func opaque_box(tex: Texture2D) -> Rect2i:
-	if not _boxes.has(tex):
-		_boxes[tex] = tex.get_image().get_used_rect()
-	return _boxes[tex]
-
-
 ## M7b: a chop landed on the tree on tile `c`: its picture shakes (PLACEHOLDER, SHAKE_STEPS).
 func shake(c: Vector2i) -> void:
 	if _tree_sprite(c) != null:
@@ -521,12 +479,6 @@ static func tree_foot(c: Vector2i) -> Vector2:
 	return Vector2(c.x * Config.TILE + Config.TILE / 2, (c.y + 1) * Config.TILE)
 
 
-## 2-2b, R93: the picture of the tree or stump on tile `c`: its model's atlas (null: no such model).
-func tree_texture(c: Vector2i, stump: bool) -> Texture2D:
-	var key: StringName = _tree_key(c, stump)
-	return SolidArt.texture(key) if SolidArt.has(key) else null
-
-
 func _tree_key(c: Vector2i, stump: bool) -> StringName:
 	return &"stump" if stump else SolidArt.tree_key(c, data.size)
 
@@ -541,18 +493,12 @@ func _add_tree(c: Vector2i, stump: bool) -> void:
 	seen.sprite.name = &"Sprite"
 	n.add_child(seen.sprite)
 	_turning[c] = seen
-	var shadow: Sprite2D = solids.shadow(key, foot)
-	if shadow != null:
-		_shadows[c] = shadow
 
 
 func _stop_turning(c: Vector2i) -> void:
 	if _turning.has(c):
 		solids.drop(_turning[c])
 		_turning.erase(c)
-	if _shadows.has(c):
-		_free(_shadows[c])
-		_shadows.erase(c)
 
 
 ## M8a: the merchant on tile `c` (a MerchantView at his feet, in the y-sorted entities).
@@ -651,7 +597,6 @@ const DEBRIS_AT: Vector2i = Vector2i(24, -12)
 func _add_entrance(rect: Rect2i) -> void:
 	var foot: Vector2 = foot_of(rect)
 	var n: Node2D = _node(rect.position, "Entrance", foot)
-	_arches.append(n)  # playtest p2-menus-7
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	_sprite(n, FABLE_ENTRANCE, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
 	var d: Sprite2D = _sprite(decals, FABLE_DEBRIS, Vector2(origin - DEBRIS_AT), Vector2.ZERO, Config.LIGHT_LAYER_WORLD)
@@ -734,7 +679,6 @@ func _add_entrance2(rect: Rect2i, open: bool) -> void:
 	var clean: bool = open and entrance2_cleansed(data)  # R84
 	var n: Node2D = _node(rect.position, String(entrance2_name(data)), foot)
 	n.set_meta(&"entrance2_rect", rect)
-	_arches.append(n)  # playtest p2-menus-7
 	var origin: Vector2i = arch_origin(rect, rect.end.y * Config.TILE - 1)
 	var arch: Texture2D = entrance2_texture(open)
 	_sprite(n, cleansed(arch) if clean else arch, Vector2(origin), foot, Config.LIGHT_LAYER_WORLD).name = &"Arch"
@@ -1031,8 +975,8 @@ func verify() -> Dictionary[String, int]:
 		elif grid[i] == WorldData.PLACEABLE_TREE or grid[i] == WorldData.PLACEABLE_STUMP:
 			want += 1
 			trees += 1  # M7b
-			var tex: Texture2D = tree_texture(c, grid[i] == WorldData.PLACEABLE_STUMP)
-			if not nodes.has(c) or light_nodes.has(c) or _tree_sprite(c) == null or _tree_sprite(c).texture != tex:
+			var key: StringName = _tree_key(c, grid[i] == WorldData.PLACEABLE_STUMP)
+			if not nodes.has(c) or light_nodes.has(c) or not _turning.has(c) or _turning[c].spec.key != key:
 				bad += 1
 		elif grid[i] == WorldData.PLACEABLE_BAG:
 			want += 1

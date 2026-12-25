@@ -338,20 +338,16 @@ func _check_view() -> void:
 	await tree.create_timer(VillageView.RISE_SEC * 1.4).timeout
 	await await_frames(2)
 	check(v._puffs.is_empty() and v._tweens.is_empty() and (w.entities.get_node(^"Village_inn") as Sprite2D).self_modulate.a == 1.0, "and stands whole after it")
-	# what moves
-	var sails: Sprite2D = w.entities.get_node(^"Village_sails") as Sprite2D
-	var frames: Dictionary[int, bool] = {}
-	w.solids.look_from(sails.position)
-	for ms: int in range(0, 8000, 50):
-		w.solids.step(ms)
-		frames[sails.frame] = true
-	check(frames.size() == SolidArt.spec(&"sails").phases, "the sails turn through all their frames (%d)" % frames.size())
-	check(w.solids.is_processing() and w.village_floor.is_processing(), "while the surface shows")
+	# what hangs on the houses
+	var hung: int = 0
+	for e: SolidStage.Seen in v._seen:
+		for h: SolidStage.Hung in e.hung:
+			hung += 1 if e.spec != null and e.sprite.visible == (h.node as CanvasItem).visible else 0
+	check_eq(hung, 1 + l.smoke.size(), "the sails and every chimney's smoke belong to a house and show with it")
 	w.visible = false
-	check(not w.solids.is_processing() and not w.village_floor.is_processing() and not w.leaves.is_processing(), "nothing steps while it is hidden")
+	check(not w.village_floor.is_processing(), "nothing steps while it is hidden")
 	w.visible = true
-	check(w.solids.is_processing() and w.village_floor.is_processing(), "and on again")
-	_check_behind(w)
+	check(w.village_floor.is_processing(), "and on again")
 	# lights by the hour
 	w.lighting.show_daylight(1.0)
 	var night: int = 0
@@ -381,7 +377,7 @@ func _check_view() -> void:
 	w.load_data(SurfaceGen.generate(SEED, Config.MAP_SIZE, Village.Kind.FRONT))
 	var fl: Village.Layout = Village.layout(Village.Kind.FRONT)
 	var stand: int = fl.sprites.filter(func(e: Dictionary) -> bool: return e.get("flat", false) != true).size()
-	check(v.standing.size() == stand and v._lights.is_empty() and w.solids._near_lively.is_empty(), "the front village: its %d pieces, nothing that moves" % stand)
+	check(v.standing.size() == stand and v._lights.is_empty() and v._seen.is_empty(), "the front village: its %d pieces, no solids" % stand)
 	check(w.entities.get_node_or_null(^"Villager") == null, "its still villagers are gone (R92)")
 	w.load_data(SurfaceGen.generate(SEED))
 	check(v.standing.is_empty() and v.get_child_count() == 0 and w.village_floor.get_child_count() == 0 and v._seen.is_empty(), "no village: nothing")
@@ -403,9 +399,9 @@ func _check_shown(w: GameWorld, tier: int, what: String) -> void:
 
 func _hidden_stakes(tier: int) -> int:
 	var n: int = 0
-	for e: Dictionary in Village.layout(Village.Kind.OAK).pieces:  # each with its shadow
+	for e: Dictionary in Village.layout(Village.Kind.OAK).pieces:
 		if e.has("until") and Village.layout(Village.Kind.OAK).plot(StringName(str(e["until"]))).tier <= tier:
-			n += 2 if SolidArt.shadow_texture(StringName(str(e["solid"]))) != null else 1
+			n += 1
 	return n
 
 
@@ -417,47 +413,14 @@ static func _plant_shows(v: VillageView, c: Vector2i) -> bool:
 ## A village px on the dock's boards.
 static func jetty_px(l: Village.Layout) -> Vector2i:
 	for e: Dictionary in l.pieces:
-		if Village.num(e.get("sort", 0)) < VillageView.FLAT_SORT:
-			var key: StringName = StringName(str(e["solid"]))
-			var img: Image = SolidArt.middle_view(key)
-			var at: Vector2i = Vector2i(Village.num(e["x"]), Village.num(e["y"])) - SolidArt.spec(key).foot
+		if str(e["solid"]) == "jetty":
+			var img: Image = LightGen.to_rgba8((load(l.art + "jetty.png") as Texture2D).get_image())
+			var at: Vector2i = Vector2i(Village.num(e["x"]), Village.num(e["y"])) - SolidArt.spec(&"jetty").foot
 			for y: int in img.get_height():
 				for x: int in img.get_width():
 					if img.get_pixel(x, y).a > 0.5 and l.water.has((at + Vector2i(x, y)) / Config.TILE):
 						return at + Vector2i(x, y)
 	return Vector2i.ZERO
-
-
-## Behind the mill, its sails and the inn: the whole of it turns see-through, with what is drawn over it; a plot that does not stand hides nobody.
-func _check_behind(w: GameWorld) -> void:
-	var v: VillageView = w.village
-	var mill: Sprite2D = w.entities.get_node(^"Village_mill") as Sprite2D
-	var sails: Sprite2D = w.entities.get_node(^"Village_sails") as Sprite2D
-	var inn: Sprite2D = w.entities.get_node(^"Village_inn") as Sprite2D
-	var over: Dictionary[StringName, int] = {}
-	for part: VillageView.Part in v._tall:
-		if not part.over.is_empty():
-			over[part.spec.key] = part.over.size()
-	check_eq(over.values().reduce(func(a: int, b: int) -> int: return a + b, 0), 1 + Village.layout(Village.Kind.OAK).smoke.size(),
-		"the sails and every chimney's smoke belong to their houses (%s)" % over)
-	for i: int in 30:
-		v.show_behind(mill.position + Vector2(0.0, -30.0))
-	check(is_equal_approx(mill.modulate.a, VillageView.BEHIND_ALPHA) and sails.modulate.a == mill.modulate.a and inn.modulate.a == 1.0,
-		"behind the mill: it and its sails turn see-through together (%.2f, %.2f)" % [mill.modulate.a, sails.modulate.a])
-	for i: int in 30:
-		v.show_behind(inn.position + Vector2(0.0, -30.0))
-	check(is_equal_approx(inn.modulate.a, VillageView.BEHIND_ALPHA) and mill.modulate.a == 1.0 and sails.modulate.a == 1.0, "behind the inn: the inn, the mill whole again")
-	for i: int in 30:
-		v.rest()
-	check(v.rest() and inn.modulate.a == 1.0, "at rest all are whole")
-	var bare: WorldData = oak()
-	var all_up: WorldData = w.data
-	w.load_data(bare)
-	var where: Vector2 = (w.entities.get_node(^"Village_inn") as Sprite2D).position + Vector2(0.0, -30.0)
-	for i: int in 30:
-		v.show_behind(where)
-	check_eq((w.entities.get_node(^"Village_inn") as Sprite2D).modulate.a, 1.0, "a house that is not there yet covers nobody")
-	w.load_data(all_up)
 
 
 ## The most of the village's lights that touch one 256 px square of the ground (a TileMapLayer's quadrant, one item to the renderer).

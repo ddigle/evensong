@@ -247,7 +247,7 @@ func _check_strips() -> void:
 		check(far <= rules[fx] + 1.0 and far >= rules[fx] - 3.0, "%s: reaches as far as it hurts (%.1f of %d px)" % [fx, far, roundi(rules[fx])])
 	for look: int in LeaderArt.PILLAR_LOOKS:
 		var img: Image = LightGen.to_rgba8(LeaderArt.pillar(look).get_image())
-		check_eq(img.get_size(), Vector2i(PillarArt.PICTURE.get_size()), "the pillar's look %d: PillarArt's size (origin)" % look)
+		check_eq(img.get_size(), PillarArt.SIZE, "the pillar's look %d: PillarArt's size (origin)" % look)
 		check_eq(img.get_used_rect().end.y - 1, PillarArt.BOTTOM_ROW, "the pillar's look %d stands on the same row" % look)
 		check_eq(LeaderArt.pillar_glint(look).get_image().get_used_rect().has_area(), look > 0, "its glints: from the first crack on")
 

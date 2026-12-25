@@ -25,7 +25,7 @@ extends RefCounted
 ## ascending part id (part_files), each part's tiles at their own coords moved right by its first column (Part.column). Godot keeps a
 ## source's tile ids sorted by coords (x, then y), so WangTable / CaveTable read each key's candidates in the same order as from the
 ## old sources (by id, then x, then y): every cell keeps its variant and its pixels. The source keeps the layout as metadata
-## (META_PARTS; part_of) for what goes by part: the watered soil (FieldView) and check_render's files. test_world.gd / test_dungeon.gd
+## (META_PARTS; part_of) for what goes by part: the watered soil (FieldView). test_world.gd / test_dungeon.gd
 ## fail when a packed PNG is not a fresh pack of its parts.
 ##
 ## The dungeons' TileSets (M3a, 2-3 R75, build_cave) come from each dungeon's cliff set (DUNGEON_FILES: res://art/fable/dungeon1/ and dungeon2/;
@@ -37,9 +37,6 @@ extends RefCounted
 ##   10      inner variants          its _var.png (floor x3, wall top x2)
 
 const ART_DIR: String = "res://art/fable/"
-## Read by core/smoke.gd only (it counts their tiles): the TileSets of before R67, no longer built or drawn.
-const SURFACE_PATH: String = "res://world/tilesets/surface.tres"
-const DUNGEON_PATH: String = "res://world/tilesets/dungeon.tres"
 const SURFACE_FABLE_PATH: String = "res://world/tilesets/surface_fable.tres"
 const DUNGEON1_FABLE_PATH: String = "res://world/tilesets/dungeon1_fable.tres"
 const DUNGEON2_FABLE_PATH: String = "res://world/tilesets/dungeon2_fable.tres"

@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["pillow", "numpy"]
 # ///
-"""The oak village (R92, R93) of solids: layout.json, solids/, shadows/, pictures/, palette.png, ground.png, grass_macro.png for
+"""The oak village (R92, R93) of solids: layout.json, jetty.png, pictures/, ground.png, grass_macro.png for
 game/art/oak_village, and a day preview of each altar tier. Models: houses.py, things.py, nature.py; places: layout.py; floor: ground.py.
 
   uv run -q --python 3.14.6 --with pillow --with numpy build.py [--copy] [--debug] [--table]
@@ -185,15 +185,16 @@ def main():
     for n in sorted({p["name"] for p in pics}): plants.make(n).save(made / "pictures" / f"{n}.png")
     Image.fromarray(floor_im).save(made / "ground.png", optimize=True); Image.fromarray(ground.macro()).save(made / "grass_macro.png", optimize=True); (made / "layout.json").write_text(json.dumps(L, separators=(",", ":")), encoding="utf-8", newline="\n"); shutil.copyfile(made / "layout.json", OUT / "layout.json")
     print(f"{sum(f.stat().st_size for f in made.rglob('*') if f.is_file()) / 1e6:.1f} MB")
-    import film; film.previews(made, OUT, "--debug" in sys.argv)
+    import film; Image.fromarray(film.Village(made).frame("jetty", 0, film.BMID)[0]).save(made / "jetty.png")  # what of the water lies under the dock
+    film.previews(made, OUT, "--debug" in sys.argv)
     if LOG and "--copy" in sys.argv: sys.exit("not copied: mend the lines marked !")
-    if "--copy" in sys.argv:
-        for d in ("solids", "shadows", "pictures", "props"):
+    if "--copy" in sys.argv:  # not the atlases and their shadows: the game draws the solids from mesh3d.py's meshes
+        for d in ("pictures", "props"):
             for p in (GAME / d).glob("*"):
                 if not (made / d / p.name.removesuffix(".import")).exists(): p.unlink()
             if (GAME / d).is_dir() and not any((GAME / d).iterdir()): (GAME / d).rmdir()
         for p in made.rglob("*"):
-            if p.is_file(): t = GAME / p.relative_to(made); t.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, t)
+            if p.is_file() and p.parent.name not in ("solids", "shadows") and p.name != "palette.png": t = GAME / p.relative_to(made); t.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(p, t)
         print("copied")
 
 

@@ -723,7 +723,7 @@ def crops():
 # The comparison for the person (not a game file): the old pictures (game/art/env, as the old set draws them) above the new ones, each on
 # the fable ground (grass; the crops on the dry and the watered soil tile), 3x: the altar, the altar with lamps 0..4 lit (the game's
 # rule: the unlit picture's BOX over each lamp not lit), tier 1, the entrance with its decal, the crop sheet.
-OLD = REPO / "game" / "art" / "env"
+OLD = REPO / "assets" / "concept" / "04-env"
 OLD_DEBRIS_AT = (24, 12)      # FixtureView.DEBRIS_ARCH_AT
 NEW_DEBRIS_AT = (24, -12)     # FixtureView.FABLE_DEBRIS_AT
 FONT = REPO / "game" / "art" / "fonts" / "Galmuri9.ttf"

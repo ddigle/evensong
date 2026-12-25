@@ -4084,7 +4084,7 @@ func _say_prayer(pr: Prayer, on: bool) -> void:
 ## over the heads of `everyone` (none of the turn's arrow over `local`, this machine's own player), and on `hud` the local player's
 ## prompt `prompt` (Prayer.Dir, -1 = none) with `left` ticks of its window and the key it sent `sent` (-1 = none). M10-fix: and the
 ## lamps' grid while `local` is at the altar (it prays, meditates, or stands within Config.PRAYER_HUD_LAMPS_REACH_PX). Main every
-## tick; tools/check_render.gd draws a host's prayer and a client's mirror of it with it.
+## tick.
 static func show_prayer_from(pr: Prayer, on: bool, w: GameWorld, view: PrayerView, everyone: Array[Player], local: Player, h: Hud,
 		prompt: int, left: int, sent: int) -> void:
 	var looks: PackedInt32Array = PackedInt32Array()

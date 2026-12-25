@@ -11,27 +11,9 @@ const TOOLS: Dictionary[StringName, int] = {
 }
 ## M4a: the cleric's basic attack, a tool kind item playing the magic action (not in the debug kit).
 const M4_TOOLS: Dictionary[StringName, int] = {&"holy_light": RigData.Anim.MAGIC}
-## Item -> its world file (04-env "본 제작" names), written out here on purpose.
-const ART: Dictionary[StringName, String] = {
-	&"stone_block": "item_stone_block_v02.png",
-	&"wild_healing": "item_wild_healing_v02.png",
-	&"wild_buff": "item_wild_buff_v02.png",
-	&"wild_poison": "item_wild_poison_v02.png",
-	&"herb_clump": "item_wild_herb_clump_v02.png",
-	&"mushroom_a": "item_mushroom_a_v02.png",
-	&"mushroom_b": "item_mushroom_b_v02.png",
-	&"mushroom_c": "item_mushroom_c_v02.png",
-	&"mushroom_d": "item_mushroom_d_v02.png",
-	&"mushroom_ash": "item_mushroom_ash_v02.png",
-	&"stone_a": "item_stone_a_v02.png",
-	&"stone_b": "item_stone_b_v02.png",
-	&"stone_c": "item_stone_c_v02.png",
-	&"stone_mossy": "item_stone_mossy_v02.png",
-	&"stone_veined": "item_stone_veined_v02.png",
-	&"stone_mould": "item_stone_mould_v02.png",
-	&"ore_copper": "item_ore_copper_a_v02.png",
-	&"ore_iron": "item_ore_iron_a_v02.png",
-}
+## Gatherables and materials.
+const ART: Array[StringName] = [&"stone_block", &"wild_healing", &"wild_buff", &"wild_poison", &"herb_clump", &"mushroom_a", &"mushroom_b", &"mushroom_c", &"mushroom_d",
+	&"mushroom_ash", &"stone_a", &"stone_b", &"stone_c", &"stone_mossy", &"stone_veined", &"stone_mould", &"ore_copper", &"ore_iron"]
 ## M3a: materials (the rest of ART are gatherables) and placeables (the placeable they put).
 const MATERIALS: Array[StringName] = [&"stone_block", &"ore_copper", &"ore_iron"]
 const PLACEABLES: Dictionary[StringName, int] = {&"torch": WorldData.PLACEABLE_TORCH,
@@ -236,7 +218,7 @@ func _check_table() -> void:
 			check_eq(def.action, -1, "%s plays no tool action (drink / throw are Potions')" % id)
 			check_eq(def.stack_max, Config.STACK_POTION, "%s stack size" % id)
 			check(def.graded, "%s graded (COMMON / FINE, like its herbs)" % id)
-			check(def.world_path.is_empty(), "%s grows nowhere" % id)
+			check(ItemView.world_picture(id) == null, "%s grows nowhere" % id)
 		elif SEEDS.has(id):
 			check_eq(def.kind, ItemDB.Kind.SEED, "%s is a seed" % id)
 			check_eq(def.action, -1, "%s plays no action (a click plants)" % id)
@@ -251,8 +233,7 @@ func _check_table() -> void:
 			check(Purify.is_holy_water(id) and not Potions.is_potion(id), "%s: holy water, not a potion" % id)
 		else:
 			check_eq(def.action, -1, "%s plays no action" % id)
-			var file: String = ART.get(id, "?")
-			check_eq(def.world_path, ItemDB.ART_DIR + file, "%s world file" % id)
+			check(ART.has(id), "%s is known here" % id)
 			var want_kind: int = ItemDB.Kind.MATERIAL if MATERIALS.has(id) else ItemDB.Kind.GATHERABLE
 			check_eq(def.kind, want_kind, "%s kind" % id)
 			check_eq(def.stack_max, Config.STACK_MATERIAL if want_kind == ItemDB.Kind.MATERIAL else Config.STACK_GATHERABLE,
@@ -293,8 +274,8 @@ func _check_icons() -> void:
 		check_eq(Vector2i(tex.get_size()), Vector2i(16, 16), "%s icon is 16x16" % id)
 		check(ItemIcons.texture_for(id) == tex, "%s icon cached" % id)
 		var def: ItemDB.ItemDef = ItemDB.get_def(id)
-		if not def.world_path.is_empty():
-			var world: Texture2D = load(def.world_path) as Texture2D
+		if def.kind == ItemDB.Kind.GATHERABLE:
+			var world: Texture2D = ItemView.world_picture(id)
 			check(world != null and Vector2i(world.get_size()) == Vector2i(16, 16), "%s world picture 16x16" % id)
 		if not Element.of(id).is_empty():  # R89: composed from its plain item's (test_element)
 			continue

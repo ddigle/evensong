@@ -148,10 +148,19 @@ class Sight:
 	class Piece:
 		extends RefCounted
 		var image: Image
+		var spec: SolidArt.Spec  # a solid: its shape instead of a picture
+		var size: Vector2i
 		var at: Vector2i = Vector2i.ZERO
 		var foot: int = 0
 
 		func covers(p: Vector2i) -> bool:
+			if spec != null:
+				if spec.key.begins_with("tree"):
+					return spec.covers(Vector2(p - at - spec.foot))
+				var lean: float = SolidArt.K_MAX * spec.top
+				var l0: Vector2i = p - at - spec.foot
+				return l0.x >= minf(lean - spec.foot.x, 0.0) and l0.x <= maxf(spec.size.x - spec.foot.x - lean, 0.0) \
+					and l0.y <= 0 and l0.y >= -minf(SolidArt.B_MID * spec.top, spec.foot.y)
 			var l: Vector2i = p - at
 			if l.x < 0 or l.y < 0 or l.x >= image.get_width() or l.y >= image.get_height():
 				return false
@@ -190,15 +199,18 @@ class Sight:
 			if not p.has("until"):  # R92: the oak village with all its houses up
 				_add_solid(StringName(str(p["solid"])), o + Vector2i(Village.num(p["x"]), Village.num(p["y"])), Village.num(p.get("sort", 0)))
 
-	## R93: a solid model as it is seen from the middle, on foot `at`.
+	## R93: a solid model on foot `at`.
 	func _add_solid(key: StringName, at: Vector2i, sort: int) -> void:
-		if not _images.has(key):
-			_images[key] = SolidArt.middle_view(key)
-		_add(_images[key], at - SolidArt.spec(key).foot, at.y + sort)
+		var s: SolidArt.Spec = SolidArt.spec(key)
+		_add(null, at - s.foot, at.y + sort)
+		pieces[pieces.size() - 1].spec = s
+		pieces[pieces.size() - 1].size = s.size
 
 	func _add(image: Image, at: Vector2i, foot: int) -> void:
 		var p: Piece = Piece.new()
 		p.image = image
+		if image != null:
+			p.size = image.get_size()
 		p.at = at
 		p.foot = foot
 		pieces.append(p)
@@ -207,7 +219,7 @@ class Sight:
 	func before(box: Rect2i, foot_y: int) -> Array[Piece]:
 		var out: Array[Piece] = []
 		for p: Piece in pieces:
-			if p.foot > foot_y and Rect2i(p.at, p.image.get_size()).intersects(box):
+			if p.foot > foot_y and Rect2i(p.at, p.size).intersects(box):
 				out.append(p)
 		return out
 

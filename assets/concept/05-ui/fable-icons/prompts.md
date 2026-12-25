@@ -6,7 +6,7 @@
 - 원본(생성 결과 그대로)은 `src/raw/a0..a63`, `b0..b63`, `c0..c63`. 리뷰 묶음은 쓴 칸만 고른 뒤 지웠고, 고른 칸은 태그 `fable-icons`인 오브젝트로 남았다(아래 표)
 - 게임 파일은 `src/build.py`가 이 폴더에 `<id>_f01.png`로 만들고 `--copy`로 `game/art/fable/icons/`에 바이트 복사한다(test_items가 md5 확인)
 - 다시 만들기: `uv run -q --python 3.14.6 assets/concept/05-ui/fable-icons/src/build.py all --copy` → Godot `--import`
-- 대조표 `contact_f01.png`: 아이템마다 기존 → 새 아이콘, HUD 칸(#2e2a26, 테두리 둘) 위 4배와 1배, 끝은 새 화풍 풀 위 1배·2배(바닥에 떨어진 모습). 기존 아이콘은 `src/old/`(`game/tools/dump_item_icons.gd`로 뽑음)
+- 대조표 `contact_f01.png`: 아이템마다 기존 → 새 아이콘, HUD 칸(#2e2a26, 테두리 둘) 위 4배와 1배, 끝은 새 화풍 풀 위 1배·2배(바닥에 떨어진 모습). 기존 아이콘은 `src/old/`(그때 도구로 뽑아 둔 것)
 - 은 장비 대조표(R79) `contact_t2_f01.png`: 무기마다 기본·1단계·은, 갑옷 셋, 주괴 셋, 광석 셋을 HUD 칸 위 6배와 1배, 풀 위 1배로
 - 게임 화면: `ingame_1_f01.png`·`ingame_2_f01.png`·`ingame_3_f01.png`(`--fable-art --time=day --test-inventory --give=...`, 480x270 1배), `ingame_hud_x4_f01.png`(셋의 핫바·인벤토리를 4배로 이어 붙임). 상자 창을 여는 시험 인자는 없어서 상자 화면은 찍지 않았다
 

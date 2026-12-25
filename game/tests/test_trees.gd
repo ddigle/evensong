@@ -321,8 +321,7 @@ func _check_view() -> void:
 			continue
 		var s: Sprite2D = n.get_node(^"Sprite") as Sprite2D
 		var key: StringName = SolidArt.tree_key(t, w.data.size)  # R93: its solid, the trunk's foot on the node
-		if s.texture != SolidArt.texture(key) or s.global_position != n.global_position or s.offset != Vector2(-SolidArt.spec(key).foot) \
-				or s.centered or s.light_mask != Config.LIGHT_LAYER_WORLD:
+		if w.fixtures._turning[t].sprite != s or w.fixtures._turning[t].spec.key != key or s.global_position != n.global_position:
 			bad += 1
 	check_eq(bad, 0, "every tree: a node at its tile's bottom edge among the entities, its solid's foot there")
 	var fx: Dictionary[String, int] = w.fixtures.verify()
@@ -330,7 +329,7 @@ func _check_view() -> void:
 	var t0: Vector2i = trees[0]
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_STUMP))
 	var s2: Sprite2D = (w.fixtures.nodes[t0] as Node2D).get_node(^"Sprite") as Sprite2D
-	check(s2.texture == SolidArt.texture(&"stump") and s2.global_position == Vector2(t0.x * 16 + 8, (t0.y + 1) * 16),
+	check(w.fixtures._turning[t0].spec.key == &"stump" and s2.global_position == Vector2(t0.x * 16 + 8, (t0.y + 1) * 16),
 		"felled: the stump in the same place")
 	check_eq(w.fixtures.verify()["mismatches"], 0, "the view follows")
 	# Logs left on the trunk's tile lie in front of the stump and of the tree grown back, also after the world is loaded again.
@@ -346,14 +345,13 @@ func _check_view() -> void:
 	w.apply_edit(EditLog.WorldEdit.drop_remove(900))
 	# The shake (PLACEHOLDER): the picture moves 1 px aside for a moment, then stands again.
 	w.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, t0, WorldData.PLACEABLE_TREE))
-	var s3: Sprite2D = (w.fixtures.nodes[t0] as Node2D).get_node(^"Sprite") as Sprite2D
-	var rest: float = s3.position.x
+	var s3: SolidStage.Seen = w.fixtures._turning[t0]
 	w.fixtures.shake(t0)
 	w.fixtures._process(0.0)
-	check_eq(s3.position.x, rest + 1.0, "a chop: the tree moves 1 px")
+	check(s3.push == 1.0 and w.solids.pushed.has(s3), "a chop: the tree moves 1 px")
 	w.fixtures._shakes[t0] = Time.get_ticks_msec() - 1000
 	w.fixtures._process(0.0)
-	check_eq(s3.position.x, rest, "then stands again")
+	check_eq(s3.push, 0.0, "then stands again")
 
 
 # --- main.tscn -------------------------------------------------------------------------------------------------

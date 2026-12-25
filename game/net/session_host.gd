@@ -3613,11 +3613,12 @@ func boss_result() -> Dictionary:
 	return out
 
 
-## M12c: the picture file world `w`'s altar shows, without its ending ("none" without an altar, "" for a picture made in code): its solid's
-## (layout.json `altars`: "altar_1" at tier 1).
+## M12c: what world `w`'s altar shows ("none" without one): its solid's key (layout.json `altars`: "altar_1" at tier 1), else its picture's file.
 static func altar_picture(w: GameWorld) -> String:
 	if w == null or w.altar == null or not is_instance_valid(w.altar) or w.altar.sprite == null:
 		return "none"
+	if w.altar.seen != null:
+		return w.altar.seen.spec.key
 	return w.altar.sprite.texture.resource_path.get_file().get_basename()
 
 

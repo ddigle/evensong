@@ -11,151 +11,18 @@ const FABLE_DIR: String = "res://art/fable/"
 ## Our art in game/art and where it was copied from (repo-relative). Checked byte for byte when the
 ## repo's assets/ folder is next to game/ (it is not in an exported build or a bare game/ copy).
 const ART_SOURCES: Dictionary[String, String] = {
-	"res://art/env/altar_v04.png": "assets/concept/04-env/altar_v04.png",
-	"res://art/env/altar_v04_unlit.png": "assets/concept/04-env/altar_v04_unlit.png",
-	"res://art/tiles/tiles_grass-soil_v03.png": "assets/concept/04-env/tiles_grass-soil_v03.png",
-	"res://art/tiles/tiles_grass-soil_v01.json": "assets/concept/04-env/tiles_grass-soil_v01.json",
-	"res://art/tiles/tiles_grass-corruption_v05.png": "assets/concept/04-env/tiles_grass-corruption_v05.png",
-	"res://art/tiles/tiles_grass-corruption_v02.json": "assets/concept/03-pixel/tiles_grass-corruption_v02.json",
-	"res://art/tiles/tiles_grass_var_1_v02.png": "assets/concept/04-env/tiles_grass_var_1_v02.png",
-	"res://art/tiles/tiles_grass_var_2_v02.png": "assets/concept/04-env/tiles_grass_var_2_v02.png",
-	"res://art/tiles/tiles_grass_var_3_v02.png": "assets/concept/04-env/tiles_grass_var_3_v02.png",
-	"res://art/tiles/tiles_grass_var_4_v02.png": "assets/concept/04-env/tiles_grass_var_4_v02.png",
-	"res://art/tiles/tiles_soil_var_1_v01.png": "assets/concept/04-env/tiles_soil_var_1_v01.png",
-	"res://art/tiles/tiles_soil_var_2_v01.png": "assets/concept/04-env/tiles_soil_var_2_v01.png",
-	"res://art/tiles/tiles_ash_var_1_v02.png": "assets/concept/04-env/tiles_ash_var_1_v02.png",
-	"res://art/tiles/tiles_ash_var_2_v02.png": "assets/concept/04-env/tiles_ash_var_2_v02.png",
-	"res://art/tiles/tiles_ash_var_3_v02.png": "assets/concept/04-env/tiles_ash_var_3_v02.png",
-	"res://art/items/item_sprig_healing_v02.png": "assets/concept/04-env/item_sprig_healing_v02.png",
-	"res://art/items/item_sprig_buff_v02.png": "assets/concept/04-env/item_sprig_buff_v02.png",
-	"res://art/items/item_sprig_poison_v02.png": "assets/concept/04-env/item_sprig_poison_v02.png",
-	"res://art/items/item_wild_healing_v02.png": "assets/concept/04-env/item_wild_healing_v02.png",
-	"res://art/items/item_wild_buff_v02.png": "assets/concept/04-env/item_wild_buff_v02.png",
-	"res://art/items/item_wild_poison_v02.png": "assets/concept/04-env/item_wild_poison_v02.png",
-	"res://art/items/item_wild_herb_clump_v02.png": "assets/concept/04-env/item_wild_herb_clump_v02.png",
-	"res://art/items/item_mushroom_a_v02.png": "assets/concept/04-env/item_mushroom_a_v02.png",
-	"res://art/items/item_mushroom_b_v02.png": "assets/concept/04-env/item_mushroom_b_v02.png",
-	"res://art/items/item_mushroom_c_v02.png": "assets/concept/04-env/item_mushroom_c_v02.png",
-	"res://art/items/item_mushroom_d_v02.png": "assets/concept/04-env/item_mushroom_d_v02.png",
-	"res://art/items/item_mushroom_ash_v02.png": "assets/concept/04-env/item_mushroom_ash_v02.png",
-	"res://art/items/item_stone_a_v02.png": "assets/concept/04-env/item_stone_a_v02.png",
-	"res://art/items/item_stone_b_v02.png": "assets/concept/04-env/item_stone_b_v02.png",
-	"res://art/items/item_stone_c_v02.png": "assets/concept/04-env/item_stone_c_v02.png",
-	"res://art/items/item_stone_mossy_v02.png": "assets/concept/04-env/item_stone_mossy_v02.png",
-	"res://art/items/item_stone_veined_v02.png": "assets/concept/04-env/item_stone_veined_v02.png",
-	"res://art/items/item_stone_mould_v02.png": "assets/concept/04-env/item_stone_mould_v02.png",
-	"res://art/items/item_stone_block_v02.png": "assets/concept/04-env/item_stone_block_v02.png",
-	# M4a: the death bag and the broken shrine's bones
-	"res://art/env/prop_sack_small_v03.png": "assets/concept/04-env/prop_sack_small_v03.png",
-	"res://art/env/prop_bone_pile_a_v02.png": "assets/concept/04-env/prop_bone_pile_a_v02.png",
-	# M3a: the dungeon (04-env cliff tileset, ore tiles, cracks, props, ore items)
-	"res://art/tiles/tiles_dungeon_v02.png": "assets/concept/04-env/tiles_dungeon_v02.png",
-	"res://art/tiles/tiles_dungeon_v02_var.png": "assets/concept/04-env/tiles_dungeon_v02_var.png",
-	"res://art/tiles/tiles_dungeon_v01.json": "assets/concept/04-env/tiles_dungeon_v01.json",
-	"res://art/tiles/tiles_ore_copper_a_v02.png": "assets/concept/04-env/tiles_ore_copper_a_v02.png",
-	"res://art/tiles/tiles_ore_copper_b_v02.png": "assets/concept/04-env/tiles_ore_copper_b_v02.png",
-	"res://art/tiles/tiles_ore_iron_a_v02.png": "assets/concept/04-env/tiles_ore_iron_a_v02.png",
-	"res://art/tiles/tiles_ore_iron_b_v02.png": "assets/concept/04-env/tiles_ore_iron_b_v02.png",
-	"res://art/tiles/wall_crack_top_v01.png": "assets/concept/04-env/wall_crack_top_v01.png",
-	"res://art/tiles/wall_crack_face_v01.png": "assets/concept/04-env/wall_crack_face_v01.png",
-	"res://art/env/heretic_shrine_v02.png": "assets/concept/04-env/heretic_shrine_v02.png",
+	# M3a / M4a: the ash shrines
 	"res://art/env/ash_shrine_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_f01.png",
 	"res://art/env/ash_shrine_f01_emissive.png": "assets/concept/04-env/heretic-shrine/ash_shrine_f01_emissive.png",
 	"res://art/env/ash_shrine_cracked_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_cracked_f01.png",
 	"res://art/env/ash_shrine_cracked_f01_emissive.png": "assets/concept/04-env/heretic-shrine/ash_shrine_cracked_f01_emissive.png",
 	"res://art/env/ash_shrine_broken_f01.png": "assets/concept/04-env/heretic-shrine/ash_shrine_broken_f01.png",
-	"res://art/env/dungeon_entrance_v02.png": "assets/concept/04-env/dungeon_entrance_v02.png",
-	"res://art/env/dungeon_entrance_stairs_v01.png": "assets/concept/04-env/dungeon_entrance_stairs_v01.png",
-	"res://art/env/dungeon_entrance_debris_v01.png": "assets/concept/04-env/dungeon_entrance_debris_v01.png",
-	"res://art/env/prop_wall_torch_a_v02.png": "assets/concept/04-env/prop_wall_torch_a_v02.png",
-	"res://art/env/flame_large_v01.png": "assets/concept/04-env/flame_large_v01.png",
-	"res://art/env/prop_lantern_ground_v03_lit.png": "assets/concept/04-env/prop_lantern_ground_v03_lit.png",
-	"res://art/env/prop_lantern_ground_v03_emissive.png": "assets/concept/04-env/prop_lantern_ground_v03_emissive.png",
-	"res://art/items/item_ore_copper_a_v02.png": "assets/concept/04-env/item_ore_copper_a_v02.png",
-	"res://art/items/item_ore_iron_a_v02.png": "assets/concept/04-env/item_ore_iron_a_v02.png",
-	# M6a: the alchemy table and the items strip (its potion icons).
-	"res://art/env/alchemy_table_v05.png": "assets/concept/04-env/alchemy_table_v05.png",
-	"res://art/items/items_v04_strip.png": "assets/concept/04-env/items_v04_strip.png",
-	# M5a: the watered soil (the soil tiles' watered copies) and the crops sheet.
-	"res://art/tiles/tiles_grass-soil_v03_watered.png": "assets/concept/04-env/tiles_grass-soil_v03_watered.png",
-	"res://art/tiles/tiles_soil_var_1_v01_watered.png": "assets/concept/04-env/tiles_soil_var_1_v01_watered.png",
-	"res://art/tiles/tiles_soil_var_2_v01_watered.png": "assets/concept/04-env/tiles_soil_var_2_v01_watered.png",
-	"res://art/env/crops_v03_sheet.png": "assets/concept/04-env/crops_v03_sheet.png",
-	# M5b: holy water's icon and the ash smears purification shows for a moment.
-	"res://art/items/item_holy_water_a_v02.png": "assets/concept/04-env/item_holy_water_a_v02.png",
-	# M11a: the two hides.
-	"res://art/items/item_leather_a_v02.png": "assets/concept/04-env/item_leather_a_v02.png",
-	"res://art/items/item_leather_c_v03.png": "assets/concept/04-env/item_leather_c_v03.png",
+	# M5b: the ash smears purification shows for a moment.
 	"res://art/env/decal_ashcreep_1_v01.png": "assets/concept/04-env/decal_ashcreep_1_v01.png",
 	"res://art/env/decal_ashcreep_2_v01.png": "assets/concept/04-env/decal_ashcreep_2_v01.png",
 	"res://art/env/decal_ashcreep_3_v01.png": "assets/concept/04-env/decal_ashcreep_3_v01.png",
-	# M7a: the stations, the chest, the relic bench's flame, wood and ingots.
-	"res://art/env/workbench_v03.png": "assets/concept/04-env/workbench_v03.png",
-	"res://art/env/anvil_v03.png": "assets/concept/04-env/anvil_v03.png",
-	"res://art/env/relic_bench_v03.png": "assets/concept/04-env/relic_bench_v03.png",
-	"res://art/env/storage_chest_v02.png": "assets/concept/04-env/storage_chest_v02.png",
+	# M7a: the relic bench's flame.
 	"res://art/env/flame_small_v01.png": "assets/concept/04-env/flame_small_v01.png",
-	# M7b: the tree and its stump, the build sheet (● R37 stone candidate, touch-up v02), the lantern post.
-	"res://art/env/tree_v02.png": "assets/concept/04-env/tree_v02.png",
-	"res://art/env/stump_v01.png": "assets/concept/04-env/stump_v01.png",
-	"res://art/env/build_stone_candA_v02.png": "assets/concept/04-env/build_stone_candA_v02.png",
-	"res://art/env/prop_lantern_post_c_v03_lit.png": "assets/concept/04-env/prop_lantern_post_c_v03_lit.png",
-	"res://art/env/prop_lantern_post_c_v03_emissive.png": "assets/concept/04-env/prop_lantern_post_c_v03_emissive.png",
-	"res://art/items/item_log_v02.png": "assets/concept/04-env/item_log_v02.png",
-	"res://art/items/item_planks_a_v02.png": "assets/concept/04-env/item_planks_a_v02.png",
-	"res://art/items/item_ingot_copper_a_v02.png": "assets/concept/04-env/item_ingot_copper_a_v02.png",
-	"res://art/items/item_ingot_iron_a_v02.png": "assets/concept/04-env/item_ingot_iron_a_v02.png",
-	# M8: the pilgrim merchant's breathing idle (PixelLab 15차, the base body's idle layout).
-	"res://art/npcs/merchant_v02_idle.png": "assets/concept/03-pixel/merchant_v02_idle.png",
-	# M12a (● brief §5.7 R49): the altar's tier-1 candA with its companions, the heretic-side candB flames, the cracked support pillar.
-	"res://art/env/altar_up1_candA_v02.png": "assets/concept/04-env/altar_up1_candA_v02.png",
-	"res://art/env/altar_up1_candA_v02_unlit.png": "assets/concept/04-env/altar_up1_candA_v02_unlit.png",
-	"res://art/env/altar_up1_candA_v02_litbase.png": "assets/concept/04-env/altar_up1_candA_v02_litbase.png",
-	"res://art/env/altar_up1_candA_v02_emissive.png": "assets/concept/04-env/altar_up1_candA_v02_emissive.png",
-	"res://art/env/flame_heretic_small_candB_v01.png": "assets/concept/04-env/flame_heretic_small_candB_v01.png",
-	"res://art/env/flame_heretic_small_candB_v01_emissive.png": "assets/concept/04-env/flame_heretic_small_candB_v01_emissive.png",
-	"res://art/env/flame_heretic_large_candB_v01.png": "assets/concept/04-env/flame_heretic_large_candB_v01.png",
-	"res://art/env/flame_heretic_large_candB_v01_emissive.png": "assets/concept/04-env/flame_heretic_large_candB_v01_emissive.png",
-	"res://art/env/boss_pillar_candA_v02.png": "assets/concept/04-env/boss_pillar_candA_v02.png",
-	# M12 boss art: the heretic leader's six sheets and their flame masks (PixelLab 17차, cleaned v02; the rotations sheet is not drawn).
-	"res://art/enemies/boss_leader_v03_walk.png": "assets/concept/03-pixel/boss_leader_v03_walk.png",
-	"res://art/enemies/boss_leader_v03_walk_emissive.png": "assets/concept/03-pixel/boss_leader_v03_walk_emissive.png",
-	"res://art/enemies/boss_leader_v03_idle.png": "assets/concept/03-pixel/boss_leader_v03_idle.png",
-	"res://art/enemies/boss_leader_v03_idle_emissive.png": "assets/concept/03-pixel/boss_leader_v03_idle_emissive.png",
-	"res://art/enemies/boss_leader_v03_attack.png": "assets/concept/03-pixel/boss_leader_v03_attack.png",
-	"res://art/enemies/boss_leader_v03_attack_emissive.png": "assets/concept/03-pixel/boss_leader_v03_attack_emissive.png",
-	"res://art/enemies/boss_leader_v03_hurt.png": "assets/concept/03-pixel/boss_leader_v03_hurt.png",
-	"res://art/enemies/boss_leader_v03_hurt_emissive.png": "assets/concept/03-pixel/boss_leader_v03_hurt_emissive.png",
-	"res://art/enemies/boss_leader_v03_death.png": "assets/concept/03-pixel/boss_leader_v03_death.png",
-	"res://art/enemies/boss_leader_v03_death_emissive.png": "assets/concept/03-pixel/boss_leader_v03_death_emissive.png",
-	"res://art/enemies/boss_leader_v03_cast.png": "assets/concept/03-pixel/boss_leader_v03_cast.png",
-	"res://art/enemies/boss_leader_v03_cast_emissive.png": "assets/concept/03-pixel/boss_leader_v03_cast_emissive.png",
-}
-const SIZES: Dictionary[String, Vector2i] = {
-	"res://art/npcs/merchant_v02_idle.png": Vector2i(128, 96),
-	"res://art/env/altar_up1_candA_v02.png": Vector2i(56, 64),
-	"res://art/env/altar_up1_candA_v02_unlit.png": Vector2i(56, 64),
-	"res://art/env/altar_up1_candA_v02_litbase.png": Vector2i(56, 64),
-	"res://art/env/altar_up1_candA_v02_emissive.png": Vector2i(56, 64),
-	"res://art/env/flame_heretic_small_candB_v01.png": Vector2i(25, 8),
-	"res://art/env/flame_heretic_small_candB_v01_emissive.png": Vector2i(25, 8),
-	"res://art/env/flame_heretic_large_candB_v01.png": Vector2i(40, 13),
-	"res://art/env/flame_heretic_large_candB_v01_emissive.png": Vector2i(40, 13),
-	"res://art/env/boss_pillar_candA_v02.png": Vector2i(32, 64),
-	"res://art/enemies/boss_leader_v03_walk.png": Vector2i(336, 144),
-	"res://art/enemies/boss_leader_v03_walk_emissive.png": Vector2i(336, 144),
-	"res://art/enemies/boss_leader_v03_idle.png": Vector2i(224, 144),
-	"res://art/enemies/boss_leader_v03_idle_emissive.png": Vector2i(224, 144),
-	"res://art/enemies/boss_leader_v03_attack.png": Vector2i(576, 192),
-	"res://art/enemies/boss_leader_v03_attack_emissive.png": Vector2i(576, 192),
-	"res://art/enemies/boss_leader_v03_hurt.png": Vector2i(336, 144),
-	"res://art/enemies/boss_leader_v03_hurt_emissive.png": Vector2i(336, 144),
-	"res://art/enemies/boss_leader_v03_death.png": Vector2i(392, 144),
-	"res://art/enemies/boss_leader_v03_death_emissive.png": Vector2i(392, 144),
-	"res://art/enemies/boss_leader_v03_cast.png": Vector2i(576, 192),
-	"res://art/enemies/boss_leader_v03_cast_emissive.png": Vector2i(576, 192),
-	"res://art/env/altar_v04.png": Vector2i(48, 57),
-	"res://art/env/altar_v04_unlit.png": Vector2i(48, 57),
 }
 
 ## Expected visible layers per class and direction (south, east, north, west), back to front.
@@ -366,10 +233,6 @@ func _check_structures() -> void:
 
 
 func _check_art() -> void:
-	for path: String in SIZES:
-		var tex: Texture2D = load(path) as Texture2D
-		if check(tex != null, "%s loads" % path):
-			check_eq(Vector2i(tex.get_size()), SIZES[path], "%s size" % path)
 	var repo: String = ProjectSettings.globalize_path("res://").path_join("..")
 	var compared: int = 0
 	for path: String in ART_SOURCES:

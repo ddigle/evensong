@@ -46,9 +46,6 @@ const PATCH_JSON: String = TilesetBuilder.DUNGEON2_DIR + "tiles_corrupt_f01.json
 const PATCH_ATLAS_COLUMNS: int = 16
 ## The corners of a display cell (NW, NE, SW, SE) from its cell.
 const CORNERS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(0, 1), Vector2i(1, 1)]
-## Read by tools/check_render.gd only; nothing here draws them.
-const CRACK_TOP: Texture2D = preload("res://art/tiles/wall_crack_top_v01.png")
-const CRACK_FACE: Texture2D = preload("res://art/tiles/wall_crack_face_v01.png")
 ## The cracks by map (the second dungeon's: a duller edge on its grey stones).
 const CRACK_TOPS: Dictionary[int, Texture2D] = {
 	Config.MAP_DUNGEON: preload("res://art/fable/dungeon1/wall_crack_top_f01.png"),

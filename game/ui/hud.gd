@@ -114,7 +114,6 @@ const ARMOR_EMPTY: Color = Color(1.0, 1.0, 1.0, 0.28)
 ## ivory) and each class meter (paladin conviction faith gold, archer focus buff amber, cleric faith ivory, miner endurance
 ## copper, the herbalist's herbs healing red).
 const SKILL_GAP: int = 6
-const SKILL_ICON_AT: Vector2i = Vector2i(3, 3)
 const SKILL_BAR_H: int = 2
 const SKILL_BAR_GAP: int = 2
 const SKILL_PIP: Vector2i = Vector2i(5, 2)
@@ -1311,8 +1310,7 @@ func _draw_skill_row() -> void:
 			match layer:
 				SkillLayer.ICON:
 					var tex: Texture2D = SkillIcons.lock_texture() if locked else SkillIcons.texture_for(Skills.kit_skill(class_id, slot))
-					# 2-3: the icon files are 16 px like an item's, drawn where the hotbar draws one (a code fallback is 12)
-					canvas.draw_texture(tex, Vector2(o + (SKILL_ICON_AT if tex.get_width() <= SkillIcons.SIZE else Vector2i(1, 1))),
+					canvas.draw_texture(tex, Vector2(o + Vector2i(1, 1)),
 						Color(1, 1, 1, SKILL_DIM_ALPHA) if slot < _skill_dims.size() and _skill_dims[slot] else Color.WHITE)  # playtest 12-11
 				SkillLayer.KEY_PLATE:
 					if not key.is_empty():

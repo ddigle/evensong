@@ -5,7 +5,6 @@ extends "res://tests/base_test.gd"
 ## light layers of ground / altar / characters, the altar art on its footprint, unshaded flames
 ## (mask = 81 pixels of the lit art), evening on / off.
 ##
-## What the screen shows is checked separately in a window (tools/check_render.gd, README).
 
 
 func run() -> Array[String]:
