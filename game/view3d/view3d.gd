@@ -27,6 +27,11 @@ const EDGE_WOOD: int = 260
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
 const ASH_VEINS: float = 0.6  # PROVISIONAL (by eye): the corrupted land's lines against the second dungeon's
+## A sky that is suddenly another one (Weather.toward) takes this long to change (s).
+const SKY_SEC: float = 2.5
+## PROVISIONAL (by eye): the leaves in the air on a still day, and in a full wind.
+const LEAVES: int = 170
+const LEAVES_IN_WIND: int = 700
 const CLOUDS: float = 0.3  # PROVISIONAL (by eye): how much of the day's light a cloud takes
 const CAVE_DARK: Dictionary[int, Color] = {Config.MAP_DUNGEON: Color(0.35, 0.30, 0.30), Config.MAP_DUNGEON2: Color(0.33, 0.28, 0.36)}
 const CAVE_LAMP_GAIN: float = 4.6
@@ -102,6 +107,7 @@ var cave: Cave3D  # null on the surface
 var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
+var weather: Weather3D  # null in a dungeon
 var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
@@ -133,6 +139,10 @@ var _signs_mat: ShaderMaterial  # signs.gdshader's: the warnings over what cover
 var _decked: int = 0  # of Ground3D.decks, those that have theirs
 var _off: Vector2 = Vector2.INF  # from the player to the camera's middle, smoothed (the flat camera goes by whole px)
 var _hour: float = -1.0
+## The surface's weather this frame, and the rain and the fog the light was last set for.
+var _sky: Weather = Weather.new()
+var _grey: float = 0.0
+var _haze: float = 0.0
 var _dawn: bool = false
 var _mist: float = 0.0  # 1: the middle of the dawn, whose air is thick
 var _layers: Dictionary[int, bool] = {}  # by instance id: one may be freed first
@@ -252,6 +262,8 @@ func _start() -> void:
 		decor = Decor3D.new()
 		add_child(decor)
 		decor.setup(world.decor, ground, cards)
+		weather = Weather3D.new()
+		add_child(weather)
 	rite = Rite3D.new()
 	add_child(rite)
 	rite.setup(world.purify_view, ground)
@@ -373,6 +385,7 @@ func _stop() -> void:
 	drips = null
 	ice = null
 	decor = null
+	weather = null
 
 
 ## Whether the picture is the cheap one: picked, or come down to.
@@ -714,7 +727,7 @@ func _build_air() -> void:
 		_flies.preprocess = 8.0
 		add_child(_flies)
 		return
-	_leaves = _specks(170, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
+	_leaves = _specks(LEAVES_IN_WIND, 9.0, 0.075, Color(0.72, 0.33, 0.1, 1.0))
 	var lm: ParticleProcessMaterial = _leaves.process_material as ParticleProcessMaterial
 	lm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	lm.emission_box_extents = Vector3(30.0, 2.0, 30.0)
@@ -864,6 +877,15 @@ func _follow(delta: float) -> void:
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
+	if cave == null:
+		_sky.toward(main.weather(), 2.0 if _hour < 0.0 else delta / SKY_SEC)
+	else:
+		_sky = Weather.new()  # no weather below, whatever it does above
+	RenderingServer.global_shader_parameter_set(&"wet", _sky.damp)
+	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
+	_floor_mat.set_shader_parameter(&"rain", _sky.rain)
+	if _leaves != null:
+		_blow(_sky.wind)
 	env.fog_depth_begin = dist + lerpf(14.0, -1.0, _mist)
 	env.fog_depth_end = dist + lerpf(75.0, 34.0, _mist)
 	var at: Vector3 = ground.at(hero, 10.0)
@@ -873,6 +895,8 @@ func _follow(delta: float) -> void:
 		_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
+	if weather != null:
+		weather.follow(_sky, ground, look * Vector3(1, 0, 1), _hour, delta)
 	if cave != null:
 		_shadows(at)
 	_mark_lamps()
@@ -885,10 +909,11 @@ func _light(_delta: float) -> void:
 	if l.evening_on:
 		hour = 1.0 if cave != null else (l.daylight_shown if l.daylight_shown >= 0.0 else 0.5)
 	var dawn: bool = main.day_clock.phase() == DayClock.Phase.DAWN
-	if hour != _hour or dawn != _dawn:
+	if hour != _hour or dawn != _dawn or _grey != _sky.rain or _haze != _sky.fog:
 		_hour = hour
 		_dawn = dawn
 		_set_hour(hour, dawn)
+		_set_sky()
 	var t: float = Time.get_ticks_msec() / 1000.0
 	var zone: SafeZone = l.altar_light.zone
 	var lit: bool = zone != null and l.altar_light.is_lit()
@@ -1053,6 +1078,31 @@ func _set_hour(v: float, dawn: bool = false) -> void:
 	env.background_color = far
 	env.fog_light_color = far
 	_flies.visible = v > 0.55
+
+
+## What the rain and the fog make of the hour's light (after _set_hour). PROVISIONAL (by eye).
+func _set_sky() -> void:
+	_grey = _sky.rain
+	_haze = _sky.fog
+	if cave != null or _grey <= 0.0 and _haze <= 0.0:
+		return
+	var dull: float = maxf(_grey, _haze * 0.7)
+	sun.light_energy *= 1.0 - 0.62 * dull
+	sun.light_color = sun.light_color.lerp(Color(0.86, 0.9, 1.0), dull * 0.7)
+	env.ambient_light_energy *= 1.0 + 0.1 * dull
+	env.ambient_light_color = env.ambient_light_color.lerp(Color(0.62, 0.7, 0.84) * lerpf(1.0, 0.45, maxf(_hour * 2.0 - 1.0, 0.0)), dull * 0.6)
+	var far: Color = Color(0.7, 0.75, 0.8).lerp(Color(0.09, 0.1, 0.17), _hour)
+	env.background_color = env.background_color.lerp(far, dull)
+	env.fog_light_color = env.background_color
+	_mist = maxf(_mist, maxf(_haze, _grey * 0.35))
+	RenderingServer.global_shader_parameter_set(&"clouds", lerpf(CLOUDS, 0.0, minf(_hour * 1.6, 1.0)) * (1.0 - dull))  # one grey sky, no shade that drifts
+	_flies.visible = _flies.visible and _grey < 0.3
+
+
+## The leaves in the air by the wind: more of them, and faster.
+func _blow(wind: float) -> void:
+	_leaves.amount_ratio = lerpf(LEAVES / float(LEAVES_IN_WIND), 1.0, wind)
+	_leaves.speed_scale = 1.0 + 2.0 * wind
 
 
 # --- the mouse ---------------------------------------------------------------------------------------------------------------------------

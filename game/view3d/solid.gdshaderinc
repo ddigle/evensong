@@ -1,5 +1,6 @@
 // What the solids' shaders share (solid, burning; after zone.gdshaderinc): pixel textures kept crisp at any size, the wind, and the holes for whoever stands behind.
 global uniform vec3 hero;
+global uniform float gale;    // the wind over the ordinary (Weather)
 instance uniform float veils = 1.0;    // 0: too low to hide anyone, so no hole is made in it
 instance uniform float thin = 1.0;    // a tree with an enemy behind it: how much of it is drawn
 
@@ -15,7 +16,7 @@ vec4 crisp(sampler2D tex, vec2 uv) {
 float sway(vec3 v, vec3 at, float give, float now) {
 	float t = now * 1.25 - at.x * 0.35 - at.z * 0.2 - v.x * 0.5;
 	float gust = 0.6 + 0.4 * sin(now * 0.31 - at.x * 0.06);
-	return give * gust * (sin(t) + 0.35 * sin(t * 2.7 + v.y));
+	return give * gust * (sin(t) * (1.0 + 0.6 * gale) + 0.35 * sin(t * 2.7 + v.y) * (1.0 + gale) + gale * 1.2);
 }
 
 float grain_at(vec2 frag) {

@@ -6,6 +6,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 uniform sampler2D sheet : source_color, filter_linear, repeat_disable;
 uniform float sway = 0.0;
 global uniform float shine;
+global uniform float gale;    // the wind over the ordinary (Weather)
 instance uniform vec4 cell : instance_index(0);    // x, y, w, h in px of the sheet
 instance uniform float rim : instance_index(1) = 0.0;    // how much of the moon its edge catches: whoever is to be seen coming in the dark
 instance uniform float there : instance_index(2) = 1.0;    // how much of it is drawn: less where someone stands behind it
@@ -24,7 +25,7 @@ void vertex() {
 	vec3 at = MODEL_MATRIX[3].xyz;
 	stands = flat_px(at);
 	box = many ? INSTANCE_CUSTOM : cell;
-	VERTEX.x += sway * VERTEX.y * sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3);
+	VERTEX.x += sway * VERTEX.y * (sin(TIME * 1.6 - at.x * 0.5 - at.z * 0.3) * (1.0 + 0.8 * gale) + gale * (1.1 + 0.7 * sin(TIME * 5.3 - at.x * 0.9)));
 	if (many) {
 		box.y = 0.0;
 		if (INSTANCE_CUSTOM.y > 0.0) {
@@ -47,7 +48,7 @@ void vertex() {
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5 + (IN_SHADOW_PASS ? 0.0 : down), 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down), 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }

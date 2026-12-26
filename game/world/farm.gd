@@ -7,9 +7,10 @@ extends RefCounted
 ## Every method returns world edits and never writes the data itself; the caller applies them to the map's GameWorld
 ## (GameWorld.apply_edit: data + views) before it calls anything here again (each call reads the tile from the data: a
 ## water() before the plant() edits are in would see bare soil), offline core/main.gd every physics tick, the host in M5c. Nothing here reads the clock or a
-## random number: the same actions on the same ticks give the same world (offline == host, tests/test_farming.gd).
+## random number: the same actions on the same ticks give the same world (offline == host, tests/test_farming.gd). Whether it rains is told it (`rain`).
 ##
 ## One step (one simulation tick), field tiles in row order:
+##   0. while it rains on the map (`rain`, Weather.waters): every tile with a crop is wet, its water full;
 ##   1. a crop withers the tick its tile is outside the light or corruption lies within reach (Farming.withers_at), and
 ##      revives the tick neither holds any more (its stage and growth kept: the light came back, M5b's purification);
 ##   2. a crop that is wet, not withered and not ripe grows one tick; Farming.stage_ticks of them make the next stage;
@@ -48,6 +49,8 @@ class Result:
 var data: WorldData
 ## Timers by tile index (y * width + x) of every field tile: a crop or a wet bare tile.
 var plots: Dictionary[int, Plot] = {}
+## It rains here (set by whoever steps it: Main, SessionHost). Bare soil dries and wets with the can only.
+var rain: bool = false
 ## Ticks stepped since setup.
 var ticks: int = 0
 ## Counters: tilled, planted, watered, harvested, grown (stages), withered, revived, dried.
@@ -140,7 +143,7 @@ func step() -> Array[EditLog.WorldEdit]:
 		if v >= Config.FIELD_BASE + Config.FIELD_KIND_STEP and v < Config.FIELD_BASE + Farming.KIND_COUNT * Config.FIELD_KIND_STEP \
 				and _withers.has(i):
 			var flags: int = (v - Config.FIELD_BASE) % Config.FIELD_STAGE_STEP
-			if flags & Farming.FLAG_WET == 0 and _withers[i] == (flags & Farming.FLAG_WITHERED != 0):
+			if not rain and flags & Farming.FLAG_WET == 0 and _withers[i] == (flags & Farming.FLAG_WITHERED != 0):
 				continue
 		var c: Vector2i = Vector2i(i % data.size.x, i / data.size.x)
 		var f: Farming.Field = Farming.field_at(data, c)
@@ -150,6 +153,11 @@ func step() -> Array[EditLog.WorldEdit]:
 			continue
 		var plot: Plot = plots[i]
 		var before: int = f.value()
+		if rain and f.kind != Farming.KIND_NONE:
+			if not f.wet:
+				f.wet = true
+				_count("rained")
+			plot.water_left = Config.WATER_TICKS
 		if f.kind != Farming.KIND_NONE:
 			if not _withers.has(i):
 				_withers[i] = not Farming.withers_at(data, c, zone).is_empty()

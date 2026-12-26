@@ -10,7 +10,16 @@ const LAMP_STEPS: PackedInt32Array = [-9, -7, -5, -2, 0, 3, 5, 7, 10]
 ## IMPL: the far seal breaks this long after the altar rose (sec), so the two are heard apart.
 const SEAL_AFTER: float = 1.4
 
+## The weather's loops (Weather; tools/sfx/weather.py): heard on the surface as strong as it is. PROVISIONAL, by the files' measure: how loud at most
+## (dB), and how fast one comes up or goes (of its whole a second: down in a dungeon it is soon still).
+const LOOPS: Dictionary[StringName, String] = {&"rain": "res://art/ambience/rain.ogg", &"wind": "res://art/ambience/wind.ogg"}
+const LOOP_DB: Dictionary[StringName, float] = {&"rain": -13.0, &"wind": -12.0}
+const LOOP_SPEED: float = 0.8
+
 var main: Main
+## The loops that sound, and how strong each is now (0..1).
+var loops: Dictionary[StringName, AudioStreamPlayer] = {}
+var loud: Dictionary[StringName, float] = {&"rain": 0.0, &"wind": 0.0}
 var _player: Player = null
 ## The surface at the last look (a world just loaded or just joined is told where its altar is, nobody moved it).
 var _data: WorldData = null
@@ -39,7 +48,7 @@ func _ready() -> void:
 	main.world.altar_raised.connect(_on_altar_raised)
 
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if main == null or main.player == null or not is_instance_valid(main.player):
 		_data = null
 		return
@@ -47,6 +56,7 @@ func _physics_process(_delta: float) -> void:
 		_listen_to(main.player)
 	_hear_travel()
 	_hear_day()
+	_hear_weather(delta)
 	_hear_prayer()
 	_hear_raise()
 	_data = main.world.data
@@ -82,6 +92,29 @@ func _hear_day() -> void:
 		elif now == DayClock.Phase.DAWN:
 			Sfx.ui(&"dawn")
 	_day_phase = now
+
+
+func _hear_weather(delta: float) -> void:
+	var w: Weather = main.weather() if main.current_map == Config.MAP_SURFACE else Weather.new()
+	for id: StringName in LOOPS:
+		var want: float = w.rain if id == &"rain" else w.wind
+		loud[id] = move_toward(loud[id], want, delta * LOOP_SPEED)
+		if loud[id] <= 0.0:
+			if loops.has(id):
+				loops[id].queue_free()
+				loops.erase(id)
+			continue
+		if not loops.has(id):
+			var p: AudioStreamPlayer = AudioStreamPlayer.new()
+			var s: AudioStreamOggVorbis = load(LOOPS[id]) as AudioStreamOggVorbis
+			s.loop = true
+			p.stream = s
+			p.bus = GameSettings.SFX_BUS
+			add_child(p)
+			loops[id] = p
+			if DisplayServer.get_name() != "headless":
+				p.play()
+		loops[id].volume_db = LOOP_DB[id] + linear_to_db(loud[id])
 
 
 func _hear_prayer() -> void:
