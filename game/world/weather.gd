@@ -21,7 +21,9 @@ const RAMP_TICKS: int = 15 * 60
 const DRY_TICKS: int = 45 * 60
 ## Rain this strong waters the crops.
 const WET_AT: float = 0.5
-## How far a session's day may be told a tick or two apart on two machines before they take it for another one.
+## A session's days begin at this number (session_key): the first one of a session begun as a day began, a new world's.
+const SESSION_DAYS: int = 1000000
+## An hour told a tick or two apart at a day's edge is still the same day; it is so for the half minute before it too.
 const SLACK_TICKS: int = 30 * 60
 
 ## How much of each there is (0..1), and how wet the ground is (it dries after the rain).
@@ -69,7 +71,7 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 
 ## What spell `slot` of a day has in it.
 static func kind_of(world_seed: int, day: int, slot: int) -> int:
-	if day <= 1 and slot == 0:
+	if slot == 0 and (day <= 1 or day == SESSION_DAYS):
 		return Kind.CLEAR
 	var c: Vector3i = CHANCES[slot]
 	var n: int = int(_chance(world_seed, day, slot, "kind") * 100.0)
@@ -95,12 +97,25 @@ static func of(what: int) -> Weather:
 static func session_key(clock: int, tick: int, now: int) -> int:
 	var cycle: int = DayClock.cycle()
 	var began: int = posmod(clock - tick + SLACK_TICKS, cycle) - SLACK_TICKS
-	return 1000000 + roundi(began / float(SLACK_TICKS * 2)) * 10000 + maxi(floori((now + began) / float(cycle)), 0)
+	return SESSION_DAYS + roundi(began / float(SLACK_TICKS * 2)) * 10000 + maxi(floori((now + began) / float(cycle)), 0)
 
 
 ## A number 0..1 from a text (its md5, as VillagerTalk._mix: the same on every machine and in every build).
 static func _chance(world_seed: int, day: int, slot: int, what: String) -> float:
 	return ("%d %d %d %s" % [world_seed, day, slot, what]).md5_text().left(7).hex_to_int() / float(0xfffffff)
+
+
+## A picture or a measurement of its own: the sky stays clear unless --weather says otherwise.
+static func stands_still(o: CliOptions) -> bool:
+	return o != null and (not o.screenshot.is_empty() or not o.bench.is_empty())
+
+
+## Goes from what it shows towards `to`, `step` at most: a guest that plays on without its host has another day, and with it another sky.
+func toward(to: Weather, step: float) -> void:
+	rain = move_toward(rain, to.rain, step)
+	fog = move_toward(fog, to.fog, step)
+	wind = move_toward(wind, to.wind, step)
+	damp = move_toward(damp, to.damp, step)
 
 
 func describe() -> String:

@@ -27,6 +27,8 @@ const EDGE_WOOD: int = 260
 const CARRIER: int = 4
 ## PROVISIONAL (by eye): a dungeon's light where no lamp is, a lamp's strength there, how many of the nearest lamps throw shadows.
 const ASH_VEINS: float = 0.6  # PROVISIONAL (by eye): the corrupted land's lines against the second dungeon's
+## A sky that is suddenly another one (Weather.toward) takes this long to change (s).
+const SKY_SEC: float = 2.5
 ## PROVISIONAL (by eye): the leaves in the air on a still day, and in a full wind.
 const LEAVES: int = 170
 const LEAVES_IN_WIND: int = 700
@@ -875,7 +877,8 @@ func _follow(delta: float) -> void:
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
-	_sky = main.weather() if cave == null else Weather.new()
+	if cave == null:
+		_sky.toward(main.weather(), 2.0 if _hour < 0.0 else delta / SKY_SEC)
 	RenderingServer.global_shader_parameter_set(&"wet", _sky.damp)
 	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
 	_floor_mat.set_shader_parameter(&"rain", _sky.rain)

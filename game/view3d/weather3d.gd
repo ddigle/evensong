@@ -32,6 +32,9 @@ var _rain: ShaderMaterial
 var _splash: ShaderMaterial
 var _gust: ShaderMaterial
 var _now: float = 1.0
+## The ground's heights for the fog, made when it first comes, and where they lie (units, x and z).
+var _land: ImageTexture
+var _land_at: Rect2
 var _next: int = 0
 var _due: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -49,6 +52,8 @@ func _init() -> void:
 	for i: int in SHEETS.size():
 		var q: PlaneMesh = PlaneMesh.new()
 		q.size = Vector2(70.0, 80.0)
+		q.subdivide_width = 69
+		q.subdivide_depth = 79
 		var one: MeshInstance3D = MeshInstance3D.new()
 		one.mesh = q
 		one.material_override = _material("res://view3d/fog.gdshader")
@@ -139,13 +144,30 @@ func _build_leaves() -> void:
 	add_child(leaves)
 
 
+## How high `ground` is, a px of the picture to a unit: the village and as far round it as its heights run out.
+func _heights(ground: Ground3D) -> Image:
+	var px: Rect2 = Rect2(ground.origin, ground.size).grow(Ground3D.FADE_PX)
+	var from: Vector2i = Vector2i((px.position * Vector2(1.0, 1.0 / Ground3D.A) * Ground3D.PX).floor())
+	var to: Vector2i = Vector2i((px.end * Vector2(1.0, 1.0 / Ground3D.A) * Ground3D.PX).ceil())
+	_land_at = Rect2(from, to - from)
+	var img: Image = Image.create_empty(to.x - from.x, to.y - from.y, false, Image.FORMAT_RF)
+	for y: int in img.get_height():
+		for x: int in img.get_width():
+			img.set_pixel(x, y, Color(ground.bed(Ground3D.px_of(Vector3(from.x + x + 0.5, 0.0, from.y + y + 0.5))), 0.0, 0.0))
+	return img
+
+
 ## One frame: `look` is the ground in the middle of the picture, `dark` how much of the night there is.
 func follow(w: Weather, ground: Ground3D, look: Vector3, dark: float, delta: float) -> void:
 	for i: int in sheets.size():
-		sheets[i].visible = w.fog > 0.0
-		if w.fog > 0.0:
-			sheets[i].position = look + Vector3(0.0, SHEETS[i], 0.0)
+		sheets[i].visible = w.fog > 0.0 and (i == 0 or not View3D.cheap())
+		if sheets[i].visible:
+			sheets[i].position = look.round() + Vector3(0.0, SHEETS[i], 0.0)  # its corners stay on the same places as one walks
 			var m: ShaderMaterial = sheets[i].material_override
+			if _land == null:
+				_land = ImageTexture.create_from_image(_heights(ground))
+			m.set_shader_parameter(&"land", _land)
+			m.set_shader_parameter(&"land_at", Vector4(_land_at.position.x, _land_at.position.y, _land_at.size.x, _land_at.size.y))
 			m.set_shader_parameter(&"much", w.fog)
 			m.set_shader_parameter(&"tone", FOG.lerp(FOG_NIGHT, dark))
 	var blows: float = clampf((w.wind - BLOWS_AT) / (1.0 - BLOWS_AT), 0.0, 1.0)

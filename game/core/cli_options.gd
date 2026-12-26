@@ -150,7 +150,7 @@ extends RefCounted
 ##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
 ##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
-##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather). Without it: the world's own while the clock runs, clear while --time
+##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather), on this machine: give it to host and guests alike. Without it: the world's own while the clock runs, clear while --time
 ##                                pins it, for a screenshot and in a --bench
 ##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
 ##                                order (the last one for the rest; default knife), :elite = an elite

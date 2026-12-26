@@ -1647,7 +1647,7 @@ func weather() -> Weather:
 	var o: CliOptions = CliOptions.current()
 	if o.weather >= 0:
 		return Weather.of(o.weather)
-	if day_clock.pinned or not o.screenshot.is_empty() or not o.bench.is_empty():
+	if day_clock.pinned or Weather.stands_still(o):
 		return Weather.new()
 	if _in_session():
 		return net.weather()

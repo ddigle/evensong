@@ -295,7 +295,7 @@ func weather() -> Weather:
 	if options != null and options.weather >= 0:
 		return Weather.of(options.weather)
 	var told: bool = client != null and client.hour != null
-	if world == null or world.data == null or day == null or day.pinned or role == Role.CLIENT and not told:
+	if world == null or world.data == null or day == null or day.pinned or Weather.stands_still(options) or role == Role.CLIENT and not told:
 		return Weather.new()
 	var key: int = Weather.session_key(client.hour.clock, client.hour.tick, client.host_now()) if told else Weather.session_key(day.ticks, tick, tick)
 	return Weather.at(world.data.world_seed, key, day.ticks)
