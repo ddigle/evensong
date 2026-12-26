@@ -126,7 +126,7 @@ func _check_day() -> void:
 
 
 func _oak(tier: int = 0) -> WorldData:
-	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, Village.Kind.OAK)
+	var d: WorldData = SurfaceGen.generate(5, Config.MAP_SIZE, _kind)
 	NewWorldsTest.put(d, Village.raise_edits(d, tier))
 	return d
 
