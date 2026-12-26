@@ -11,7 +11,7 @@ const SaveWorldTest := preload("res://tests/test_save_world.gd")
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 const ShopTest := preload("res://tests/test_shop.gd")
 const LAYOUT: String = "res://art/oak_village/layout.json"
-const NEAR_LAYOUT: String = "res://art/near_village/layout.json"
+const OTHERS: Dictionary[int, String] = {Village.Kind.NEAR: "res://art/near_village/layout.json", Village.Kind.RIVER: "res://art/river_village/layout.json"}
 const ART: String = "assets/concept/03-pixel/oak-folk"
 
 var _layout: Dictionary = {}
@@ -21,10 +21,11 @@ var _kind: int = Village.Kind.OAK
 func run() -> Array[String]:
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_day()
-	_kind = Village.Kind.NEAR  # R106: the same people's day there
-	_layout = JSON.parse_string(FileAccess.get_file_as_string(NEAR_LAYOUT))
-	_check_day()
-	_check_away()
+	for kind: int in OTHERS:  # R106: the same people's day there
+		_kind = kind
+		_layout = JSON.parse_string(FileAccess.get_file_as_string(OTHERS[kind]))
+		_check_day()
+		_check_away()
 	_kind = Village.Kind.OAK
 	_layout = JSON.parse_string(FileAccess.get_file_as_string(LAYOUT))
 	_check_away()

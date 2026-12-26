@@ -1,5 +1,5 @@
 extends "res://tests/base_test.gd"
-## The village's dance (world/feast.gd): some evenings, clear ones, the same for the same seed and day; in both villages the ring is free of walls and
+## The village's dance (world/feast.gd): some evenings, clear ones, the same for the same seed and day; in every village the ring is free of walls and
 ## the altar, evenly spread for as many as there are, everyone in step, nobody jumps, and all are in before the dawn; none with too few people, with
 ## the altar away or something built on the ring; what they say on such a day.
 
@@ -9,7 +9,7 @@ const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 
 func run() -> Array[String]:
 	_check_evenings()
-	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]:
 		_check_ring(kind)
 	_check_who()
 	_check_words()
@@ -177,7 +177,7 @@ func _check_words() -> void:
 
 ## The merchant finds his place off the ring, though his usual one is taken.
 func _check_merchant() -> void:
-	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR, Village.Kind.RIVER]:
 		var d: WorldData = _world(kind, 2)
 		for e: EditLog.WorldEdit in Merchant.settle_edits(d):
 			EditLog.apply_to_data(d, e)

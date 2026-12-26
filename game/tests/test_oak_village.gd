@@ -56,6 +56,11 @@ static func cell_of(d: WorldData, id: StringName) -> Vector2i:
 	return Village.origin_of(d) + Village.layout_of(d).plot(id).cells[0]
 
 
+## A cell at the inn's edge, and by no other plot.
+func by_inn(d: WorldData) -> Vector2i:
+	return cell_of(d, &"inn") + Vector2i(-1, 0)
+
+
 func _check_stamp() -> void:
 	var d: WorldData = oak()
 	if not check(Village.kind_of(d) == kind and Village.present(d), "a world made with the oak village holds it"):
@@ -95,8 +100,8 @@ func _check_stamp() -> void:
 		"nothing is built or put on a plot")
 	var gate: Vector2i = Village.south_gate(d)
 	check(gate.y == Village.rect(d).end.y - 1 and absi(gate.x - d.altar_rect.get_center().x) <= 1, "the south gate is the road's end (%s)" % gate)
-	var tree: Vector2i = o + l.trees[0]
-	check_eq(Village.under(d, tree), WorldData.PLACEABLE_NONE, "a felled tree of the wood leaves open ground")
+	if not l.trees.is_empty():
+		check_eq(Village.under(d, o + l.trees[0]), WorldData.PLACEABLE_NONE, "a felled tree of the wood leaves open ground")
 
 
 ## R105: worlds hold the village's cells and draw it from the layout, so what those cells are stays: a village laid out otherwise is a new
@@ -562,7 +567,7 @@ func _check_session() -> void:
 	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest gets it")
 	check(c.s.client.generator_match, "and its own generator makes the host's world")
 	var m: NetMember = NetCombatTest.hm(r, c)
-	m.player.teleport(Arena.spawn_feet(cell_of(d, &"inn") + Vector2i(-1, 0)))
+	m.player.teleport(Arena.spawn_feet(by_inn(d)))
 	r.host.world_progress().altar_tier = 1
 	var at: int = r.s.log_for(Config.MAP_SURFACE).size()
 	r.host.raise_village(true)
