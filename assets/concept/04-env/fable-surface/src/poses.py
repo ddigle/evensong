@@ -21,8 +21,8 @@ _WALK = [f(), f(legs="step_r", r=1, l=-1), f(t=(0, -1), legs="step_r", r=1, l=-1
 ANIMS["walk"] = {
     "south": _WALK,
     "north": [p | ({"r": p["l"], "l": p["r"]} if "r" in p else {}) for p in _WALK],
-    "east": [f(), f(legs="step_a", r=(13, 27)), f(t=(0, -1), legs="step_a", r=(13, 25)), f(legs="pass"), f(legs="step_b", r=(19, 27)),
-             f(t=(0, -1), legs="step_b", r=(19, 25))],
+    "east": [f(), f(legs="step_a", r="back"), f(t=(0, -1), legs="step_a", r="back"), f(legs="pass"), f(legs="step_b", r="fore"),
+             f(t=(0, -1), legs="step_b", r="fore")],
 }
 ANIMS["idle"] = {x: [f(), f(), f(t=(0, 1)), f(t=(0, 1))] for x in ("south", "east", "north")}
 

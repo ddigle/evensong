@@ -44,7 +44,7 @@ def build(anims):
 
 
 # ---- the five classes' costumes: the same poses with costumes.py's pieces in the puppet's place
-BARE = (dict(rig.RGB), P.HEAD, P.SHUT, P.TORSO, P.REST_ARM)
+BARE = (dict(rig.RGB), P.HEAD, P.SHUT, P.TORSO, P.REST_ARM, P.SWING_ARM)
 FEET_ROW = 31
 
 
@@ -53,10 +53,10 @@ def dress(who):
     colours, *pieces = BARE
     rig.RGB.clear()
     rig.RGB.update(colours)
-    P.HEAD, P.SHUT, P.TORSO, P.REST_ARM = pieces
+    P.HEAD, P.SHUT, P.TORSO, P.REST_ARM, P.SWING_ARM = pieces
     if who:
         rig.RGB.update({k: tuple(int(v[i:i + 2], 16) for i in (0, 2, 4)) for k, v in C.PAL[who].items()})
-        P.HEAD, P.TORSO, P.REST_ARM = C.HEAD[who], C.TORSO[who], C.ARM[who]
+        P.HEAD, P.TORSO, P.REST_ARM, P.SWING_ARM = C.HEAD[who], C.TORSO[who], C.ARM[who], C.SWING[who]
         P.SHUT = {f: C.shut(f, g) for f, g in C.HEAD[who].items() if f != "north"}
 
 
@@ -67,7 +67,7 @@ def hung(who, face, pose, sway=0):
         return pose
     x, y, rows = piece
     tx, ty = pose.get("t", (0, 0))
-    la = {(x + k + tx + (sway if j >= len(rows) // 2 else 0), y + j + ty): q for j, r in enumerate(rows) for k, q in enumerate(r)
+    la = {(x + k + tx + (sway if j >= (len(rows) - 2 if face == "south" else len(rows) // 2) else 0), y + j + ty): q for j, r in enumerate(rows) for k, q in enumerate(r)
           if q != "."}
     key = "over" if face == "north" else "under"
     return pose | {key: [*pose.get(key, []), on_ground(la)]}
