@@ -230,7 +230,7 @@ SMITH = dict(
     arm={
         "south": {"r": (8, 23, [".AR", "ARR", "ARY", "AII", "AOA", ".A."]), "l": (21, 23, ["RA.", "RYA", "RYA", "IIA", "AOA", ".A."])},
         "north": {"l": (8, 23, [".AR", "ARR", "ARY", "AII", "AOA", ".A."]), "r": (21, 23, ["RA.", "RYA", "RYA", "IIA", "AOA", ".A."])},
-        "east": {"r": (13, 23, [".RRY", "ARRY", "ARYA", "AIOA", ".AA."]), "l": None},
+        "east": {"r": (13, 23, [".RRY", "ARRY", "ARYA", "AMIA", "AIOA", ".AA."]), "l": None},
     },
 )
 

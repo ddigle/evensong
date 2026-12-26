@@ -129,7 +129,7 @@ func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
 	var home: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, 8.0)
 	var far: float = home.distance_to(middle)
 	if far > seen + BEYOND or far < seen + 40.0 and _now > 3.0:
-		_away[q] = _now + 0.5
+		_away[q] = _now + 0.12
 		return
 	_near[q] = many
 	for i: int in many:

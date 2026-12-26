@@ -18,6 +18,8 @@ const FARTHEST: int = 38
 const TRIES: int = 400
 ## It is seen this long before it lands (ticks).
 const FALL_TICKS: int = 200
+## What it leaves may reach a guest this many ticks late.
+const LATE: int = 60
 
 ## What this machine knows of the night's star: its day, the tick it lands at (-1: none tonight), and its tile once it falls ((-1, -1): not yet).
 var day: int = -1
@@ -25,6 +27,7 @@ var tick: int = -1
 var at: Vector2i = Vector2i(-1, -1)
 var _looked: bool = false  # its tile was looked for
 var _seen: bool = false  # what it left was there
+var _before: Dictionary[int, bool] = {}  # the drops like it that lay there before it came
 
 
 ## One tick: day `p_day` (-1: the clock tells none) stands at `ticks`. A star that begins to fall gets its tile.
@@ -34,17 +37,24 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	if p_day != day:
 		day = p_day
 		tick = tick_of(data.world_seed, day) if day >= 0 else -1
+		_seen = false
 		forget()
 	if not _looked and falls(ticks) and data.drops.size() < Config.MAX_DROPS:
 		_looked = true
 		at = spot(data, day)
+		for id: int in data.drops:
+			if _is_like(data, data.drops[id]):
+				_before[id] = true
 
 
-## A guest below ground hears nothing of what is built above: what he took for its tile there is no use up here.
+## A guest below ground hears nothing of what is built above: what he took for its tile there is no use up here
+## (once he saw it lie there, he knows).
 func forget() -> void:
+	if _seen:
+		return
 	at = Vector2i(-1, -1)
 	_looked = false
-	_seen = false
+	_before.clear()
 
 
 ## Whether it is on its way at `ticks`, or landing.
@@ -78,21 +88,26 @@ static func _lands_on(data: WorldData, c: Vector2i) -> bool:
 
 
 ## Where what it left lies, once it has landed ((-1, -1): taken, or it never came): by its tile, and for whoever came later or took another tile for it,
-## by what it is.
+## by what it is, out in the dark.
 func lies(data: WorldData, ticks: int) -> Vector2i:
 	if tick < 0 or ticks < tick:
 		return Vector2i(-1, -1)
-	var item: StringName = crystal(data.world_seed, day)
-	var n: int = many(data.world_seed, day)
 	var other: Vector2i = Vector2i(-1, -1)
-	for d: WorldData.Drop in data.drops.values():
-		if d.item != item or d.count != n:
+	for id: int in data.drops:
+		var d: WorldData.Drop = data.drops[id]
+		if _before.has(id) or not _is_like(data, d):
 			continue
 		if at.x >= 0 and maxi(absi(d.cell().x - at.x), absi(d.cell().y - at.y)) <= 5:
 			_seen = true
 			return d.cell()
 		other = d.cell()
-	return Vector2i(-1, -1) if _seen else other
+	if _seen or other.x < 0 or at.x >= 0 and ticks - tick < LATE or SafeZone.for_world(data).is_in_safe_zone(Vector2(other * Config.TILE) + Vector2(8, 8)):
+		return Vector2i(-1, -1)
+	return other
+
+
+func _is_like(data: WorldData, d: WorldData.Drop) -> bool:
+	return d.item == crystal(data.world_seed, day) and d.count == many(data.world_seed, day)
 
 
 ## The tick of day `day` it lands at (-1: none that night).

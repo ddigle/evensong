@@ -9,8 +9,6 @@ const TRAIL: float = 8.0
 const PAST: float = 26.0
 const LIGHT: float = 7.0
 const BEAM: float = 8.0
-## Its drop may reach a guest this many ticks late and still land with its wave.
-const LATE: int = 60
 const HUES: Dictionary[StringName, Color] = {&"crystal_fire": Color(1.0, 0.6, 0.35), &"crystal_ice": Color(0.55, 0.8, 1.0), &"crystal_earth": Color(0.75, 1.0, 0.55)}
 
 var landed: int = 0  # tests
@@ -72,7 +70,7 @@ func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2) -> void
 	if not falls:
 		_from = Vector3.INF
 	if not _lamp.visible:
-		if ticks < star.tick or ticks - star.tick >= LATE:
+		if ticks < star.tick or ticks - star.tick >= FallingStar.LATE:
 			_was = ticks
 		return
 	var hue: Color = HUES[FallingStar.crystal(data.world_seed, star.day)]
@@ -91,13 +89,13 @@ func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2) -> void
 		_lamp.light_energy = LIGHT
 		_was = ticks
 		return
-	if _was >= 0 and _was < star.tick and ticks - star.tick < LATE:
+	if _was >= 0 and _was < star.tick and ticks - star.tick < FallingStar.LATE:
 		landed += 1
 		Sfx.play(&"star_lands", px)
 		_rite.wave(px, 70.0, 1.6, hue, 8.0)
 		_rite.motes(Rect2(px - Vector2(30, 20), Vector2(60, 40)), 60, hue)
 		_was = ticks
-	elif ticks - star.tick >= LATE:
+	elif ticks - star.tick >= FallingStar.LATE:
 		_was = ticks
 	var b: ShaderMaterial = _beam.material_override
 	b.set_shader_parameter(&"head", _ground.at(px))

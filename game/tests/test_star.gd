@@ -50,13 +50,31 @@ func _check_landing() -> void:
 			if not check(edits.size() == 1, "one drop"):
 				continue
 			check(s.lies(d, t).x < 0, "nothing lies there yet")
-			EditLog.apply_to_data(d, edits[0])
-			var late: FallingStar = FallingStar.new()  # whoever comes later
-			late.follow(d, day, t + 50)
 			var wrong: FallingStar = FallingStar.new()  # a guest who took another tile for it
 			wrong.follow(d, day, t - 10)
 			wrong.at = Vector2i(c.x + 20, c.y)
-			check(wrong.lies(d, t) == c, "found by what it is")
+			EditLog.apply_to_data(d, edits[0])
+			var late: FallingStar = FallingStar.new()  # whoever comes later
+			late.follow(d, day, t + 50)
+			check(wrong.lies(d, t).x < 0 and wrong.lies(d, t + FallingStar.LATE) == c, "found by what it is, when it had the time to come")
+			var own: WorldData.Drop = WorldData.Drop.new(d.new_drop_id(), FallingStar.crystal(world_seed, day), FallingStar.many(world_seed, day), ItemDB.Grade.NONE,
+				d.altar_rect.get_center() * Config.TILE)
+			var kept: Dictionary[int, WorldData.Drop] = d.drops.duplicate()
+			d.drops.clear()
+			d.drops[own.id] = own
+			var joined: FallingStar = FallingStar.new()
+			joined.follow(d, day, t + 100)
+			check(joined.lies(d, t + 100).x < 0, "one's own crystals by the altar are no star")
+			own.pos = c * Config.TILE + Vector2i(8, 8)
+			var fourth: FallingStar = FallingStar.new()
+			fourth.follow(d, day, t - 10)
+			check(fourth.lies(d, t + 100).x < 0, "nor are those that lay there before it came")
+			d.drops.clear()
+			for id: int in kept:
+				d.drops[id] = kept[id]
+			check(s.lies(d, t) == c, "there")
+			s.forget()
+			check(s.at == c, "who saw it lie there knows it, whatever way he went")
 			check(s.lies(d, t) == c and late.at.x < 0 and late.lies(d, t + 50) == c, "then it does, for one who comes later too")
 			for drop: WorldData.Drop in d.drops.values():
 				check(drop.count >= 2 and drop.count <= 3 and Element.CRYSTALS.has(drop.item), "two or three crystals: %d %s" % [drop.count, drop.item])
