@@ -33,22 +33,20 @@ static func press(p: Player, c: Vector2i, folk: VillagerFolk = null) -> Does:
 	var lies: String = WorldItems.pickup_check(d, p.sim_position, c)
 	if lies.is_empty() or take_cell(p, c) != c:
 		return Does.PICK_UP
-	if lies != WorldItems.WHY_NOTHING:
-		return Does.OUTSIDE
 	if not villager(p, c, folk).is_empty():
 		return Does.VILLAGER
 	if p.purify_on and not p.carrying_altar and not AltarMove.is_altar_cell(d, c) \
 			and Purify.channel_refusal(d, p.class_id(), p.sim_position).is_empty():
 		return Does.CHANNEL
-	return Does.NOTHING
+	return Does.OUTSIDE if lies != WorldItems.WHY_NOTHING and not Prayer.in_circle(d, p.sim_position) else Does.NOTHING
 
 
-## R82 (night-1, 사람이 정함): the tile F by player `p` aimed at tile `c` picks up from: `c`, but where nothing lies there (WHY_NOTHING) and
+## R82 (night-1, 사람이 정함): the tile F by player `p` aimed at tile `c` picks up from: `c`, but where nothing lies there (WHY_NOTHING, or past the map's edge) and
 ## something does on the player's own feet tile (a drop, a death bag, a gatherable: standing on the loot), that tile. Only for a press that
 ## reaches the pick up (press's order: not a way, the merchant, a chest, a door or a station).
 static func take_cell(p: Player, c: Vector2i) -> Vector2i:
 	var d: WorldData = p.data
-	if d == null or WorldItems.pickup_check(d, p.sim_position, c) != WorldItems.WHY_NOTHING:
+	if d == null or not WorldItems.pickup_check(d, p.sim_position, c) in [WorldItems.WHY_NOTHING, WorldItems.WHY_OUTSIDE]:
 		return c
 	var feet: Vector2i = Aim.feet_cell(p.sim_position)
 	return feet if WorldItems.pickup_check(d, p.sim_position, feet).is_empty() else c

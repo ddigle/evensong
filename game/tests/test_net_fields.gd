@@ -832,6 +832,8 @@ func _check_channel_flow() -> void:
 	pick.aiming = true
 	pick.op = NetProtocol.InputFrame.new()
 	pick.op.op = NetProtocol.Op.PICKUP
+	var ends: Array[bool] = []  # what the guest's own machine finds when its channel is through (Main says it when nothing is left)
+	c.s.local.player.channel_done.connect(func(cell: Vector2i) -> void: ends.append(Purify.channel_done(c.surface.data, cell).ok()))
 	press(r, null, c, pick)
 	check_eq(c.s.client.prediction.sim.channel_tick, 1, "F with nothing to pick up: the channel starts at once in the prediction")
 	_tick(r, 2)
@@ -863,6 +865,7 @@ func _check_channel_flow() -> void:
 		"the archer saw the paladin channel (%d frames), each at the host's tick of it 100 ms before (%d off)" % [seen_by_other, shown_off])
 	var channels: int = m.ops_done.get("channel", 0)
 	check_eq(channels, 1, "one channel counted on the host")
+	check_eq(ends, [true] as Array[bool], "through once on the guest's machine too, before the host's edits came: something was left to cleanse")
 	check_prediction("channel / paladin", c)
 	# Holy water: the client walks three tiles west (to the purified disc's edge) and pours on the ash next to it; the
 	# host purifies its 3x3 and the client's count goes down.

@@ -150,8 +150,9 @@ static func out_of_sight(data: WorldData, c: Vector2i) -> bool:
 ## allows in rings of growing Chebyshev distance around it (row by row in a ring) out to Config.MERCHANT_SEARCH_TILES;
 ## Walls.NO_CELL when none does (or no altar). Where he stands now counts as free (the rule is where he would stand if he were
 ## not there: his tile is cleared for the search and put back). `in_sight`: leaves out the tiles where he is out_of_sight.
+## `off_ways`: and those the villagers walk or stand on (Village.Layout.ways: they never look who is there, and stood inside him).
 static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array[Vector2] = [],
-		predicted: Array[Vector2] = [], in_sight: bool = false) -> Vector2i:
+		predicted: Array[Vector2] = [], in_sight: bool = false, off_ways: bool = false) -> Vector2i:
 	var want: Vector2i = preferred_tile(data)
 	if want == Walls.NO_CELL or data.map_id != MAP:
 		return Walls.NO_CELL
@@ -159,12 +160,15 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 	if now != Walls.NO_CELL:
 		data.set_value(WorldData.Layer.PLACEABLE, now, WorldData.PLACEABLE_NONE)
 	var found: Vector2i = Walls.NO_CELL
+	var ways: Dictionary[Vector2i, bool] = Village.layout_of(data).ways if off_ways and Village.present(data) else ({} as Dictionary[Vector2i, bool])
 	for d: int in Config.MERCHANT_SEARCH_TILES + 1:
 		for y: int in range(want.y - d, want.y + d + 1):
 			for x: int in range(want.x - d, want.x + d + 1):
 				if found != Walls.NO_CELL or maxi(absi(x - want.x), absi(y - want.y)) != d:
 					continue
 				if in_sight and out_of_sight(data, Vector2i(x, y)):
+					continue
+				if off_ways and ways.has(Vector2i(x, y) - Village.origin_of(data)):
 					continue
 				if spot_refusal(data, Vector2i(x, y), bodies, others, predicted).is_empty():
 					found = Vector2i(x, y)
@@ -176,14 +180,14 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 
 
 ## M8 review: where settle_edits puts him: spot_for with `predicted` (the clearance), else without it (the clearance is a
-## preference: a tile within it beats staying on a spot the new altar needs); Walls.NO_CELL when neither finds one. A tile in sight first
-## (a preference too: no altar place is lost to it), then any.
+## preference: a tile within it beats staying on a spot the new altar needs); Walls.NO_CELL when neither finds one. A tile in sight and
+## off the villagers' ways first (preferences too: no altar place is lost to them), then one in sight, then any.
 static func target(data: WorldData, bodies: Array[Vector2] = [], others: Array[Vector2] = [],
 		predicted: Array[Vector2] = []) -> Vector2i:
-	for in_sight: bool in [true, false]:
-		var to: Vector2i = spot_for(data, bodies, others, predicted, in_sight)
+	for wish: int in [2, 1, 0] as Array[int]:
+		var to: Vector2i = spot_for(data, bodies, others, predicted, wish > 0, wish > 1)
 		if to == Walls.NO_CELL and not predicted.is_empty():
-			to = spot_for(data, bodies, others, [] as Array[Vector2], in_sight)
+			to = spot_for(data, bodies, others, [] as Array[Vector2], wish > 0, wish > 1)
 		if to != Walls.NO_CELL:
 			return to
 	return Walls.NO_CELL

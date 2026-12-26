@@ -712,6 +712,37 @@ func _check_to_title() -> void:
 	# Playtest 12-11 (p2-menus-1a): down in a world a file keeps, the menu says that leaving now is a death.
 	check(main.pause_menu._note.visible and main.pause_menu._note.text.replace("\n", " ").begins_with("지금 나가면 죽은 것으로"),
 		"down: the menu says leaving now is a death (%s)" % main.pause_menu._note.text.replace("\n", " "))
+	# In a session the game goes on behind the menu: helped up, then down again.
+	var role: NetSession.Role = main.net.role
+	main.net.role = NetSession.Role.CLIENT
+	main.player.vitals.life = Vitals.Life.ALIVE
+	main.pause_menu._process(0.0)
+	check(not main.pause_menu._note.visible, "helped up while it is open: no such word")
+	main.player.vitals.life = Vitals.Life.DOWN
+	main.pause_menu._process(0.0)
+	check(main.pause_menu._note.visible, "down while it is open: said")
+	# Shift+G twice before the host's answer: half, then half of what is left.
+	main.player.vitals.life = Vitals.Life.ALIVE
+	main.player.inventory.clear()
+	main.player.inventory.add(&"log", 10)
+	main.player.inventory.select(0)
+	var asked: int = main.net.local_ops.size()
+	for i: int in 2:
+		main.drop_selected(true)
+	main.player.inventory.remove(0, 5)
+	main.drop_selected(true)
+	var counts: Array[int] = []
+	for op: NetProtocol.InputFrame in main.net.local_ops.slice(asked):
+		counts.append(op.count)
+	check_eq(counts, [5, 3, 1] as Array[int], "each half is of what will be left, the answer come or not")
+	main._on_request_made(Main.request(NetProtocol.Op.DROP, main.player.inventory.slots.size() - 1, 1))
+	main.net.local_ops.clear()
+	main.drop_selected(true)
+	check_eq(main.net.local_ops[0].count, 3, "after a refused drop it goes by what the hand holds")
+	main.net.local_ops.clear()
+	main.player.inventory.add(&"stone_a", 10)
+	main.player.vitals.life = Vitals.Life.DOWN
+	main.net.role = role
 	main.pause_menu._to_title.pressed.emit()
 	await await_frames(3)
 	var title: TitleMenu = tree.current_scene as TitleMenu

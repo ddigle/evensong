@@ -31,12 +31,16 @@ const GOLDEN_HERD: String = "baa753a23a0ba448fcd426cf03a91491/13"
 ## surface was 5385eba66a9383d7ac88f17ba497bd18, dungeon 1 26519ff4608701aaa4ff4d016ae8235a, dungeon 2 99dbe07891f45a0846f54271af819499
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was 86c0645499f06858682b5c5727deb5cb
 ## (the same without that one change, checked).
-const GOLDEN_SURFACE_FIGHT: String = "38b2e4bb42a8acdc3a75ba4521b7f4f8/9/9"
+## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
+## it has come (HereticSim.home_yet); was 38b2e4bb42a8acdc3a75ba4521b7f4f8 (the same without those two changes, checked).
+const GOLDEN_SURFACE_FIGHT: String = "3955f730f70b6c73839a58d7c70c1dad/9/9"
 ## loop 12-24: a walker hung on a corner by less than the dead zone clears it (Movement.off_corner); was e1c49e0270e70455e7b3bb1f31f0522c
 ## (the same without that one change, checked).
 ## Then, loop 12-24: a swing hits a foe within 1 px of its feet whichever way it goes (Combat.ON_ORIGIN_PX); was
 ## 79bc5fb25f751149332aeda2b1cce0a0 (the same without that one change, checked).
-const GOLDEN_DUNGEON1_FIGHT: String = "009c083ba23f959f39d66e5b424a5483/6/6"
+## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
+## it has come (HereticSim.home_yet); was 009c083ba23f959f39d66e5b424a5483 (the same without those two changes, checked).
+const GOLDEN_DUNGEON1_FIGHT: String = "500fd683b414325cd01941c864f89d7f/6/6"
 ## R84: a pool's hit leaves no invulnerability (players in the bloated ones' pools take more hits); was 1a758cadea323f08f14f4fe9efec26b0
 ## (the old code's, matched with that one change turned back).
 ## loop 12-24: a hound within a step of its place beside the player stands (it stepped to and fro); was f529884326f921cdb51493194adf082f (the
@@ -47,7 +51,9 @@ const GOLDEN_DUNGEON1_FIGHT: String = "009c083ba23f959f39d66e5b424a5483/6/6"
 ## (the same without that one change, checked).
 ## Then, loop 12-24: a walker hung on a jamb or a corner by less than half its width goes round it (Movement.past_corner); was
 ## c423015519c7b5228b83db051a4751e1 (the same without that one change, checked).
-const GOLDEN_DUNGEON2_FIGHT: String = "69d881a2376d5a5e557eb51eb8eb85d9/8/9"
+## Then, loop 12-26: a heretic that loses its target near home stays there (Config.HERETIC_HOME_NEAR_PX), and gives its way home up by the nearest
+## it has come (HereticSim.home_yet); was 69d881a2376d5a5e557eb51eb8eb85d9 (the same without those two changes, checked).
+const GOLDEN_DUNGEON2_FIGHT: String = "2b0afb9cc439c7e600117c822270e54b/8/9"
 
 var _nodes: Array[Node] = []
 var _first_bad: Dictionary[String, String] = {}

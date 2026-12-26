@@ -1445,6 +1445,21 @@ func _check_pillar_ground() -> void:
 	check_eq(Building.refusal(d, by, &"stone_wall", tile, 3), WorldItems.WHY_NOT_OPEN, "no wall on its rubble: the pillar stands again when the fight starts over")
 	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile), WorldItems.WHY_NOT_OPEN, "nor a workbench")
 	check_eq(WorldItems.place_refusal(d, by, WorldData.PLACEABLE_TORCH, tile), "", "a torch, which stands in nobody's way, goes down (test_pillars)")
+	check(WorldItems.bag_cell(d, Arena.spawn_feet(tile)) != tile, "a death bag falls beside it, not where the pillar stands again")
+	# A heretic on a broken pillar's rubble when the fight starts over: beside the pillar, not walled in it; so it is in a loaded world.
+	var under: HereticSim = a.spawn_heretic(Arena.spawn_feet(tile))
+	var rec: WorldSave.ArenaRecord = WorldSave.ArenaRecord.new()
+	var saved: WorldSave.HereticRecord = WorldSave.HereticRecord.new()
+	saved.pos = under.pos
+	saved.home = under.pos
+	saved.hp = under.hp
+	rec.heretics.append(saved)
+	a.boss.reset("test")
+	check(d.blockers.has(tile) and Movement.can_stand(d, under.pos) and under.pos.distance_to(Arena.spawn_feet(tile)) < 40.0, "reset: a heretic on the rubble stands beside the pillar")
+	WorldSave.apply_arena(a, rec)
+	check(a.heretics.size() == 1 and Movement.can_stand(d, a.heretics[0].pos), "loaded with the pillar whole again: beside it too")
+	a.heretics.clear()
+	a.boss.set_pillar_hits(0, 99)
 	a.boss.hit(a.boss.sim.hp_max, 1, true)
 	check(not a.boss.sim.alive() and WorldItems.place_refusal(d, by, WorldData.PLACEABLE_WORKBENCH, tile) != WorldItems.WHY_NOT_OPEN, "the leader dead: open ground")
 

@@ -119,6 +119,12 @@ func _check_feet_pickup() -> void:
 	_drop(d, &"log", 1, aimed)
 	_drop(d, &"meat", 1, feet)
 	check_eq(FKey.take_cell(p, aimed), aimed, "something on the aimed tile: that one first")
+	# On the outermost column, looking off the map: as anywhere else.
+	var side: Vector2i = Vector2i(0, 12)
+	p.sim_position = Arena.spawn_feet(side)
+	check_eq(FKey.press(p, side + Vector2i.LEFT), FKey.Does.OUTSIDE, "nothing there: past the edge")
+	_drop(d, &"meat", 1, side)
+	check(FKey.press(p, side + Vector2i.LEFT) == FKey.Does.PICK_UP and FKey.take_cell(p, side + Vector2i.LEFT) == side, "the loot under the feet at the map's edge")
 
 
 static func _drop(d: WorldData, item: StringName, n: int, c: Vector2i) -> void:

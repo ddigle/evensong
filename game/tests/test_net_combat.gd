@@ -273,6 +273,23 @@ func _check_ghost() -> void:
 	r.host.on_sign(50, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(50, hello)
 	check(member_of_peer(r, 50) != null, "setup: mina is in, and stands still")
+	var her: Player = member_of_peer(r, 50).player
+	check(r.host.bodies_on(Config.MAP_SURFACE).has(her.sim_position) and r.host.clients_feet_on(Config.MAP_SURFACE).has(her.sim_position), "she is in the way of what is built")
+	her.vitals.life = Vitals.Life.DEAD
+	check(not r.host.bodies_on(Config.MAP_SURFACE).has(her.sim_position) and r.host.clients_feet_on(Config.MAP_SURFACE).is_empty()
+		and r.host.others_on(Config.MAP_SURFACE, null).size() == r.host.bodies_on(Config.MAP_SURFACE).size(), "dead, waiting for the altar unseen, in nobody's")
+	her.vitals.life = Vitals.Life.ALIVE
+	# She goes below under a ward: who is there already sees it over her.
+	her.skills.ward_pct = 50
+	her.skills.ward_ticks = 200
+	if check(r.host.arenas.has(Config.MAP_DUNGEON), "setup: the dungeon has its arena"):
+		r.host.arenas[Config.MAP_SURFACE].slots[her.get_instance_id()] = member_of_peer(r, 50).slot
+		r.host.arenas[Config.MAP_DUNGEON].slots[her.get_instance_id()] = member_of_peer(r, 50).slot
+		r.host.move_to_map(member_of_peer(r, 50), Config.MAP_DUNGEON)
+		var told: Array[NetProtocol.ShotEvent] = r.host.arenas[Config.MAP_DUNGEON].shot_events
+		check(told.size() == 1 and told[0].kind == NetProtocol.ShotEvent.Kind.WARD and told[0].slots == 1 << member_of_peer(r, 50).slot and told[0].ticks == 200,
+			"a warded player who comes to a map: those on it are told")
+		r.host.move_to_map(member_of_peer(r, 50), Config.MAP_SURFACE)
 	r.host.on_sign(52, NetProtocol.encode_sign("yuri"))
 	r.host.on_hello(52, hello)
 	net.from[54] = "10.0.0.9"
@@ -281,14 +298,13 @@ func _check_ghost() -> void:
 	check(r.host.refused_ms.has(52) and r.host.refused_ms.has(54) and r.host.held.is_empty() and net.probed.is_empty(),
 		"another name, or hers from elsewhere: refused as ever")
 	# Her game started twice: the first is alive.
-	var now: int = Time.get_ticks_msec()
 	r.host.on_sign(51, NetProtocol.encode_sign("mina"))
 	r.host.on_hello(51, hello)
 	check(r.host.held.has(51) and net.probed == [50] and not r.host.refused_ms.has(51), "hers from the same place: it waits, the old connection is asked")
-	r.host._admit_held(now)
+	r.host._admit_held()
 	check(r.host.held.has(51) and member_of_peer(r, 50) != null, "it waits on")
 	net.alive.append(50)
-	r.host._admit_held(now)
+	r.host._admit_held()
 	check(r.host.held.is_empty() and r.host.refused_ms.has(51) and member_of_peer(r, 50) != null and net.probed.is_empty(),
 		"the old one answers: it stays, the new one is refused, and the connection is timed as ever again")
 	# Two wait and one of them gives up: the other waits on.
@@ -299,7 +315,10 @@ func _check_ghost() -> void:
 	check(r.host.held.keys() == [53] and net.probed == [50], "one of two that wait is gone: still asked")
 	# Her game died: no answer.
 	net.alive.clear()
-	r.host._admit_held(Time.get_ticks_msec() + int(Config.NET_GHOST_SEC * 1000.0) + 1000)
+	r.host._admit_held()
+	check(r.host.held.keys() == [53], "one tick is no silence, however long the host stood still before it")
+	r.host.held[53].ticks = int(Config.NET_GHOST_SEC * Config.NET_TICK_RATE)
+	r.host._admit_held()
 	check(member_of_peer(r, 53) != null and member_of_peer(r, 50) == null and r.host.roster.count() == 2 and r.host.held.is_empty()
 		and r.s.names[r.host.roster.slot_of(53)] == "mina", "the old one is dead: she is in, by her name")
 	_free_rig(r)
