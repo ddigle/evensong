@@ -290,15 +290,20 @@ func world_of(map_id: int) -> GameWorld:
 	return world if map_id == Config.MAP_SURFACE else null
 
 
-## The surface's weather as every machine of the session works it out (Weather.session_key); a guest that has not heard the hour yet: clear.
+## The surface's weather as every machine of the session works it out; a guest that has not heard the hour yet: clear.
 func weather() -> Weather:
 	if options != null and options.weather >= 0:
 		return Weather.of(options.weather)
+	var key: int = sky_day()
+	return Weather.at(world.data.world_seed, key, day.ticks) if key >= 0 else Weather.new()
+
+
+## The day Weather and FallingStar go by here (Weather.session_key), -1 while there is none: no surface, a pinned clock, a guest without the hour.
+func sky_day() -> int:
 	var told: bool = client != null and client.hour != null
 	if world == null or world.data == null or day == null or day.pinned or Weather.stands_still(options) or role == Role.CLIENT and not told:
-		return Weather.new()
-	var key: int = Weather.session_key(client.hour.clock, client.hour.tick, client.host_now()) if told else Weather.session_key(day.ticks, tick, tick)
-	return Weather.at(world.data.world_seed, key, day.ticks)
+		return -1
+	return Weather.session_key(client.hour.clock, client.hour.tick, client.host_now()) if told else Weather.session_key(day.ticks, tick, tick)
 
 
 ## M3b: the map the local player is on (the surface before it exists).

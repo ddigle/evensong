@@ -3,7 +3,7 @@ extends RefCounted
 ## R92 (● gameplay-design §3.1 말과 부탁: "F로 말을 걸면 때에 맞는 한마디를 하고, 하루에 하나씩 물건을 구해 달라고 부탁한다. 보상은 화폐"): what the oak
 ## village's people say and ask. Rules without scene code, like items/shop.gd; the words are NamesKo's.
 ##
-## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the altar's tier and place, a house that stands, the
+## A remark (remark): a line of NamesKo.VILLAGER_LINES whose conditions hold now (the hour, the weather, the altar's tier and place, a house that stands, the
 ## bosses), those that fit only now first; `turn` (how many were said) goes on to the next one.
 ## A request (request): one a day for each villager, worked out from the world's seed, the day (WorldProgress.day) and the villager, so nothing of
 ## it is stored but the day and who was served: a row of Config.VILLAGER_REQUESTS the day's first altar tier allows, each in its turn (never the
@@ -45,6 +45,9 @@ class Visit:
 	var data: WorldData = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
+	## The sky each last spoke under, and the remark it was at as that sky came: a new weather's lines are said first.
+	var _skies: Dictionary[StringName, int] = {}
+	var _since: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
@@ -70,9 +73,9 @@ class Visit:
 		return (NamesKo.HAND_OVER if have >= r.count else NamesKo.TALK_WANTS).format(
 			{"item": NamesKo.wanted(r.item), "have": have, "need": r.count})
 
-	## F at `id` in phase `phase` (DayClock.Phase): hands the request's things over when it is known and they are in the bag; else tells the request
+	## F at `id` in phase `phase` (DayClock.Phase) under `sky` (Weather.Kind): hands the request's things over when it is known and they are in the bag; else tells the request
 	## (at first, then every other time), else makes a remark.
-	func talk(id: StringName, p: WorldProgress, inv: Inventory, phase: int) -> Reply:
+	func talk(id: StringName, p: WorldProgress, inv: Inventory, phase: int, sky: int = Weather.Kind.CLEAR) -> Reply:
 		var out: Reply = Reply.new()
 		var r: Request = open_request(id, p)
 		if r != null and inv != null and told(id, p) and VillagerTalk.held(inv, r.item) >= r.count:
@@ -88,10 +91,17 @@ class Visit:
 		if r != null and (not told(id, p) or turn % 2 == 0):
 			if not told(id, p):
 				_turns[id] = 1
+				_skies.erase(id)
+				_since.erase(id)
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		out.text = VillagerTalk.remark(id, phase, p, turn / 2 if r != null else turn, data)
+		var said: int = turn / 2 if r != null else turn
+		if sky != _skies.get(id, Weather.Kind.CLEAR):
+			_skies[id] = sky
+			_since[id] = said if sky != Weather.Kind.CLEAR else 0
+		var from: int = _since.get(id, 0)
+		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky)
 		return out
 
 
@@ -100,32 +110,38 @@ static func knows(id: StringName) -> bool:
 
 
 ## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
-static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p, data)
+static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR) -> String:
+	var fits: PackedStringArray = lines_for(id, phase, p, data, sky)
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
-## Every line of `id` that is true now, those with a condition first (each part begun at another line every day).
-static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null) -> PackedStringArray:
+## Every line of `id` that is true now, those of the weather first, then the others with a condition (each part begun at another line every day).
+static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])
+	var over: PackedStringArray = []
 	var now: PackedStringArray = []
 	var ever: PackedStringArray = []
 	for row: Array in rows:
 		var text: String = row[0]
 		var when: Dictionary = row[1]
-		if not _holds(when, phase, p, data):
+		if not _holds(when, phase, p, data, sky):
 			continue
 		if when.is_empty():
 			ever.append(text)
+		elif when.has("sky") and sky != Weather.Kind.CLEAR:
+			over.append(text)
 		else:
 			now.append(text)
 	var day: int = p.day if p != null else 1
-	return _begun_at(now, day) + _begun_at(ever, day)
+	return _begun_at(over, day) + _begun_at(now, day) + _begun_at(ever, day)
 
 
-## Whether a line's conditions hold: `phase` one of `at` (DayClock.Phase), the altar's tier `tier` or more / under `below`, the leader and the saint
+## Whether a line's conditions hold: `phase` one of `at` (DayClock.Phase), the weather one of `sky` (Weather.Kind), the altar's tier `tier` or more / under `below`, the leader and the saint
 ## fallen or not (`leader`, `saint`); in `data`'s village plot `plot` stands (it may wait past its tier) and the altar is `home` on the plaza.
-static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldData) -> bool:
+static func _holds(when: Dictionary, phase: int, p: WorldProgress, data: WorldData, sky: int) -> bool:
+	var skies: Array = when.get("sky", [sky])
+	if not skies.has(sky):
+		return false
 	var plot: StringName = when.get("plot", &"")
 	if data != null and (not Village.raised(data, plot) or when.has("home") and data.altar_rect != Village.altar_home(data)):
 		return false

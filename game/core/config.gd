@@ -1981,13 +1981,17 @@ const BUBBLE_MARGIN_PX: int = 6
 ## hide the archer's. Each pays more than the merchant (SHOP_BUYS) and never more than the thing costs bought from him or made from what he sells.
 const VILLAGER_REQUESTS: Dictionary[StringName, Array] = {
 	&"farmer": [
-		[&"wild_healing", 0, 3, 5, 4], [&"log", 0, 3, 5, 4], [&"stone_a", 0, 5, 8, 2], [&"wild_buff", 0, 3, 4, 4], [&"planks", 1, 4, 6, 3]],
+		[&"wild_healing", 0, 3, 5, 4], [&"log", 0, 3, 5, 4], [&"stone_a", 0, 5, 8, 2], [&"wild_buff", 0, 3, 4, 4], [&"planks", 1, 4, 6, 3],
+		[&"meat", 0, 2, 3, 5], [&"potion_buff", 1, 1, 2, 9]],
 	&"innkeeper": [
-		[&"meat", 1, 2, 4, 5], [&"log", 1, 4, 6, 4], [&"wild_healing", 1, 3, 5, 4], [&"potion_healing", 1, 1, 2, 9], [&"potion_buff", 2, 1, 2, 9]],
+		[&"meat", 1, 2, 4, 5], [&"log", 1, 4, 6, 4], [&"wild_healing", 1, 3, 5, 4], [&"potion_healing", 1, 1, 2, 9], [&"potion_buff", 2, 1, 2, 9],
+		[&"planks", 1, 4, 6, 3], [&"torch", 1, 3, 5, 3]],
 	&"smith": [
-		[&"ore_copper", 1, 3, 5, 6], [&"log", 1, 4, 6, 4], [&"stone_a", 1, 6, 9, 2], [&"ingot_copper", 1, 2, 3, 7], [&"ore_silver", 2, 2, 3, 12]],
+		[&"ore_copper", 1, 3, 5, 6], [&"log", 1, 4, 6, 4], [&"stone_a", 1, 6, 9, 2], [&"ingot_copper", 1, 2, 3, 7], [&"ore_silver", 2, 2, 3, 12],
+		[&"planks", 1, 4, 6, 3], [&"meat", 1, 2, 3, 5]],
 	&"miller": [
-		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7]],
+		[&"planks", 2, 4, 6, 3], [&"wild_buff", 2, 3, 4, 4], [&"log", 2, 3, 5, 4], [&"meat", 2, 2, 3, 5], [&"ingot_copper", 2, 2, 3, 7],
+		[&"stone_a", 2, 6, 9, 2], [&"potion_healing", 2, 1, 2, 9]],
 }
 
 # --- IMPL (agent choices) -------------------------------------------------------------------

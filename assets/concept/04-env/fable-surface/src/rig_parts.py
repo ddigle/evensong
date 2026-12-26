@@ -168,9 +168,24 @@ REST_ARM = {
     "north": {"l": _L, "r": _R},
     "east": {"r": (13, 24, [".RRY",
                             "YRRY",
+                            "AMIA",
                             "AIOA",
                             ".AA."]),
              "l": None},
+}
+# the same arm swinging as he walks east: behind him and before him. The sleeve and the hand are as big as the hanging arm's, so that nothing of it
+# grows or shrinks on the way (12-26, the user: the hand got small half-way)
+SWING_ARM = {
+    "back": (10, 24, ["...ARRY",
+                      ".ARRYA.",
+                      "AMIA...",
+                      "AIOA...",
+                      ".AA...."]),
+    "fore": (13, 24, [".RRYA..",
+                      ".ARRYA.",
+                      "..AAMIA",
+                      "...AIOA",
+                      "....AA."]),
 }
 
 # the watering can (copper, as its icon): from the side level and tipped (the spout to the right), from the front level and pouring.

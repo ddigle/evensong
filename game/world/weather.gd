@@ -53,8 +53,8 @@ static func at(world_seed: int, day: int, ticks: int) -> Weather:
 	if what == Kind.CLEAR:
 		return w
 	var most: int = long - DRY_TICKS
-	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, _chance(world_seed, day, slot, "long"))), most)
-	var from: int = int((most - lasts) * _chance(world_seed, day, slot, "from"))
+	var lasts: int = mini(int(long * lerpf(LASTS.x, LASTS.y, chance(world_seed, day, slot, "long"))), most)
+	var from: int = int((most - lasts) * chance(world_seed, day, slot, "from"))
 	var t: int = ticks - slot * long - from
 	var much: float = clampf(minf(t, lasts - t) / float(RAMP_TICKS), 0.0, 1.0)
 	match what:
@@ -74,7 +74,7 @@ static func kind_of(world_seed: int, day: int, slot: int) -> int:
 	if slot == 0 and (day <= 1 or day == SESSION_DAYS):
 		return Kind.CLEAR
 	var c: Vector3i = CHANCES[slot]
-	var n: int = int(_chance(world_seed, day, slot, "kind") * 100.0)
+	var n: int = int(chance(world_seed, day, slot, "kind") * 100.0)
 	if n < c.x:
 		return Kind.RAIN
 	if n < c.x + c.y:
@@ -100,8 +100,8 @@ static func session_key(clock: int, tick: int, now: int) -> int:
 	return SESSION_DAYS + roundi(began / float(SLACK_TICKS * 2)) * 10000 + maxi(floori((now + began) / float(cycle)), 0)
 
 
-## A number 0..1 from a text (its md5, as VillagerTalk._mix: the same on every machine and in every build).
-static func _chance(world_seed: int, day: int, slot: int, what: String) -> float:
+## A number 0..1 for thing `what`, number `slot`, of a day: from a text (its md5, as VillagerTalk._mix: the same on every machine and in every build).
+static func chance(world_seed: int, day: int, slot: int, what: String) -> float:
 	return ("%d %d %d %s" % [world_seed, day, slot, what]).md5_text().left(7).hex_to_int() / float(0xfffffff)
 
 

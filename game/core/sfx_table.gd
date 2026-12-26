@@ -130,6 +130,9 @@ const EVENTS: Dictionary[StringName, Array] = {
 	&"stairs": [-27.0, 1, 1, "tiny_soil_steps_01", "다른 층으로"],
 	&"nightfall": [-25.0, 1, 2, "sfx1_gong_01", "밤이 됨", -9.0],
 	&"dawn": [-27.0, 1, 2, "bird", "날이 밝음"],
+	&"birds_up": [-27.0, 1, 1, "cloth2,cloth4", "새 떼가 날아오름", 5.0],
+	&"star_falls": [-25.0, 1, 2, "cure8", "별똥별이 지나감", 3.0],
+	&"star_lands": [-19.0, 1, 2, "explosionCrunch_002", "별똥별이 떨어짐", -3.0],
 	# the altar and the prayer
 	&"prayer_start": [-21.0, 1, 2, "bell_ding3", "기도 시작", -5.0],
 	&"prayer_turn": [-22.0, 1, 2, "bell_ding2", "내 차례"],
