@@ -37,21 +37,22 @@ const CAVE_WIDE: float = 0.26
 ## PROVISIONAL (a Surface holds 60 fps with it on its full screen, 12-25): how large the 3D picture is drawn when it is to be cheap, of the window's size.
 const LOW_SCALE: float = 0.67
 ## The picture as it is meant to be comes down these steps where it is too much for the machine (a Surface's full screen: 30 fps): how large
-## the 3D picture is, of the window's size; the last one is drawn as the cheap one is, the one before it only without the shade in corners and the altar's shadows, which hardly show
-## (the glow and the blur do). Measured there 12-25: a 1080p window holds 60 fps on the first step; 2880x1920 takes the graphics card 17.7 ms
-## on step 2 (shade and shadows 1.9 of them) and 12.4 on the last.
+## the 3D picture is, of the window's size; the last one is drawn as the cheap one is, those from EASE_PLAIN on only without the shade in corners and
+## the altar's shadows, which hardly show (the glow and the blur do). Measured there: a 1080p window holds 60 fps on the first step; 2880x1920 takes
+## the graphics card 16.2-16.5 ms on step 2 with shade and shadows (57-59 fps, 12-26), 2.1 of them for these two, and 12.4 on the last.
 ## PROVISIONAL: the steps between, and what they go by (EASE_TIMES times in a row EASE_FRAMES frames on average this much slower than the
 ## screen, 60 fps or a lower limit, with the graphics card busy this long: a slow processor is not helped by a smaller picture).
 const EASE_SCALES: PackedFloat32Array = [1.0, 0.8, 0.6, 0.55, 0.67]
+const EASE_PLAIN: int = 2
 const EASE_FRAMES: int = 60
 const EASE_TIMES: int = 3  # one slow second falls into two
 const EASE_LATE: float = 1.12
 const EASE_FAR: float = 1.5
 ## Short of EASE_LATE it is still too much where the graphics card alone fills this much of a frame and frames do come late: 56 fps for good
-## (the Surface's full screen on step 2: 18.5 ms a frame, 17.7 of them the card's; 17.4 and 16.5 once the blur cost less, 57 fps and one frame
-## in six late. A 1080p window that keeps up but for a hitch: 15.9).
-const EASE_FULL: float = 0.97
-const EASE_OVER: float = 1.02
+## (the Surface's full screen on step 2: 18.5 ms a frame, 17.7 of them the card's; 17.0 and 16.2 once the blur cost less, 59 fps and one frame
+## in eight late. A 1080p window that keeps up but for a hitch: 15.9).
+const EASE_FULL: float = 0.96
+const EASE_OVER: float = 1.01
 const EASE_GPU_MS: float = 12.0
 ## The first frames of a map or a step are slow by themselves; a hitch counts as no more than this many frames, or a few would tell of a
 ## machine that keeps up.
@@ -382,7 +383,7 @@ static func cheap() -> bool:
 ## How the picture is drawn: as it is meant to be, or cheap.
 func _set_low() -> void:
 	get_viewport().scaling_3d_scale = LOW_SCALE if low else EASE_SCALES[eased]
-	var whole: bool = not low and eased < EASE_SCALES.size() - 2
+	var whole: bool = not low and eased < EASE_PLAIN
 	env.ssao_enabled = whole
 	env.glow_enabled = not cheap()
 	lens.visible = not cheap()
