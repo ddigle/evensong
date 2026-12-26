@@ -899,7 +899,8 @@ func _check_main() -> void:
 	var items: Array[StringName] = []
 	for dr: WorldData.Drop in here:
 		items.append(dr.item)
-	items.sort()
+	# sort() puts StringNames in the order of their addresses, not of their letters.
+	items.sort_custom(func(x: StringName, y: StringName) -> bool: return String(x) < String(y))
 	check_eq(items, [&"hide_fine", &"meat"] as Array[StringName], "main: the archer's hide and meat")
 	check_eq(main.world.items.verify()["mismatches"], 0, "main: the view shows them")
 	check(herd.kills.is_empty(), "main: the kill was logged and cleared")

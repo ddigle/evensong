@@ -448,8 +448,9 @@ func _scan_behind() -> void:
 static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var at: Vector2i = Aim.cell_of(feet)
+	var deep: float = Village.depth_of(d) / Ground3D.LOOK  # px of the ground in a px of the screen's height
 	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]  # loop 12-23: read once (every tick, 120 tiles a foot)
-	for y: int in range(maxi(at.y, 0), mini(at.y + TREE_REACH.y + 1, d.size.y)):
+	for y: int in range(maxi(at.y, 0), mini(at.y + ceili(TREE_REACH.y * deep) + 1, d.size.y)):
 		var row: int = y * d.size.x
 		for x: int in range(maxi(at.x - TREE_REACH.x, 0), mini(at.x + TREE_REACH.x + 1, d.size.x)):
 			if grid[row + x] != WorldData.PLACEABLE_TREE:
@@ -457,7 +458,7 @@ static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 			var c: Vector2i = Vector2i(x, y)
 			var s: SolidArt.Spec = SolidArt.spec(SolidArt.tree_key(c, d.size))
 			var foot: Vector2 = tree_foot(c)
-			if s != null and foot.y > feet.y and s.covers(feet - Vector2(0.0, 8.0) - foot):
+			if s != null and foot.y > feet.y and s.covers((feet - foot) / Vector2(1.0, deep) - Vector2(0.0, 8.0)):
 				out.append(c)
 	return out
 

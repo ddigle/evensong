@@ -26,7 +26,7 @@ void fragment() {
 	float n = textureLod(cloud_noise, px / 520.0 + turn * 0.37 + TIME * vec2(40.0, 9.0 - 18.0 * turn) / 3600.0, 0.0).r * 0.7
 			+ textureLod(cloud_noise, px / 170.0 + turn * 0.61 + TIME * vec2(90.0, 0.0) / 3600.0, 0.0).r * 0.3;
 	float thick = floor(smoothstep(0.3, 0.66, n) * 6.0 + 0.5) / 6.0;
-	float near = smoothstep(1.0, 5.5, distance(at.xz * vec2(1.0, 0.62), hero.xz * vec2(1.0, 0.62)));
+	float near = smoothstep(1.0, 5.5, distance(at.xz * vec2(1.0, ground_depth), hero.xz * vec2(1.0, ground_depth)));
 	ALBEDO = tone;
 	ALPHA = thick * 0.36 * much * mix(0.35, 1.0, near);
 }

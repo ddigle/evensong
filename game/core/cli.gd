@@ -26,6 +26,8 @@ func _ready() -> void:
 		Village.new_kind = Village.Kind.NONE  # before the scene generates its world
 	elif options.village >= 0:
 		Village.new_kind = options.village
+	elif options.map_new:
+		Village.new_kind = Village.Kind.RIVER
 	if options.test_snapshot_chunk_bytes > 0:
 		WorldSnapshot.chunk_bytes = options.test_snapshot_chunk_bytes
 	if options.test_shop_restock > 0:

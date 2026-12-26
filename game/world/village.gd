@@ -19,11 +19,15 @@ extends RefCounted
 ## R106: a third, NEAR: the oak village's houses drawn in round the square, so that they are seen from the altar. It works as OAK does (`grows`).
 ## The cells of a kind never change once worlds were made with it (tests/test_oak_village.gd): another layout is another kind.
 
-enum Kind { NONE, FRONT, OAK, NEAR }
+## R110: a fourth, RIVER, on trial (--map=new): laid out anew, on a hill and by a stream (layout.json by tools/village/river.py). It grows by the same
+## plots with the same people (`grows`), but nothing of it is drawn yet, all its open ground is village floor and its trees are cells that block.
 
-const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/", Kind.NEAR: "res://art/near_village/"}
-## The kinds in the order `kind_of` asks for them, and --village's names for them (CliOptions).
-const KINDS: Array[int] = [Kind.FRONT, Kind.OAK, Kind.NEAR]
+enum Kind { NONE, FRONT, OAK, NEAR, RIVER }
+
+const DIRS: Dictionary[int, String] = {Kind.FRONT: "res://art/village/", Kind.OAK: "res://art/oak_village/", Kind.NEAR: "res://art/near_village/",
+	Kind.RIVER: "res://art/river_village/"}
+## The kinds in the order `kind_of` asks for them, and --village's names for them (CliOptions; --map=new is RIVER's).
+const KINDS: Array[int] = [Kind.FRONT, Kind.OAK, Kind.NEAR, Kind.RIVER]
 const KIND_NAMES: Dictionary[String, int] = {"none": Kind.NONE, "front": Kind.FRONT, "oak": Kind.OAK, "near": Kind.NEAR}
 ## A plot that still waits (someone is on it) is tried again this often (Main and SessionHost). PROVISIONAL (not in docs).
 const RAISE_RETRY_TICKS: int = 60
@@ -48,7 +52,11 @@ class Layout:
 	var art: String = ""
 	var size: Vector2i = Vector2i.ZERO
 	var altar: Vector2i = Vector2i.ZERO
+	## How deep the map with this village lies in the 3D view (Ground3D.A). View only, but for what a session's guest is told of (SessionHost.in_view).
+	var depth: float = Ground3D.LOOK
 	var anchor: Vector2i = Vector2i.ZERO
+	## Where the road leaves it in the south, for a village whose lowest row is floor all along (x < 0: the middle of that row's floor, south_gate).
+	var gate: Vector2i = Vector2i(-1, -1)
 	## Feet offsets from the altar's centre (px) for Config.SPAWN_SLOTS' nine places while the altar stands on its village spot.
 	var slots: Array[Vector2i] = []
 	var solid: Array[Vector2i] = []
@@ -56,6 +64,8 @@ class Layout:
 	var floor_cells: Array[Vector2i] = []
 	## The start soil: the village's garden (the person's choice, R69: the altar's light holds no other open ground).
 	var soil: Array[Vector2i] = []
+	## Whether every cell of it is taken by those four and the altar (RIVER): no grass in it that takes a chest (Storage).
+	var full: bool = false
 	## R92: the wood round the oak village, real trees (WorldData.PLACEABLE_TREE).
 	var trees: Array[Vector2i] = []
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
@@ -86,6 +96,8 @@ class Layout:
 	var altars: Dictionary = {}
 	var lamps: Array = []
 	var glows: Array = []
+	## How high its ground lies, where that is worked out and not baked with its models (null: Solids3D.heights_into, or flat).
+	var land: VillageLand = null
 	## R93: village cells everyone must be able to reach (the doors, the roads' ends, the dock, the well ..): the tests'.
 	var places: Dictionary[String, Vector2i] = {}
 
@@ -119,12 +131,15 @@ static func layout(kind: int) -> Layout:
 	var d: Dictionary = parsed
 	l.size = _vec(d["size"])
 	l.altar = _vec(d["altar"])
+	l.depth = real(d.get("depth", Ground3D.LOOK))
 	l.anchor = _vec(d["anchor"])
+	l.gate = _vec(d.get("gate", [-1, -1]))
 	l.slots = _vecs(d["slots"])
 	l.solid = _vecs(d["solid"])
 	l.water = _vecs(d["water"])
 	l.floor_cells = _vecs(d["floor"])
 	l.soil = _vecs(d["soil"])
+	l.full = l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + Config.ALTAR_FOOTPRINT.x * Config.ALTAR_FOOTPRINT.y == l.size.x * l.size.y
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true
@@ -162,6 +177,9 @@ static func layout(kind: int) -> Layout:
 	l.altars = d.get("altars", {})
 	l.lamps = d.get("lamps", [])
 	l.glows = d.get("glows", [])
+	if d.has("land"):
+		var land: Dictionary = d["land"]
+		l.land = VillageLand.of(land)
 	var spots: Dictionary = d.get("places", {})
 	for k: String in spots:
 		l.places[k] = _vec(spots[k])
@@ -209,8 +227,18 @@ static func kind_of(data: WorldData) -> int:
 	return Kind.NONE
 
 
-## Whether `kind` is a village that grows with the altar and is drawn from solids, its floor one picture (R92, R93: OAK and NEAR).
+## Whether `kind` is a village that grows with the altar, with people who live in it (R92): what the rules ask.
 static func grows(kind: int) -> bool:
+	return is_modelled(kind) or kind == Kind.RIVER
+
+
+## Whether `kind` is drawn from the oak village's sort of solids, its floor one picture and its heights baked with them (R93): what the pictures ask.
+static func is_modelled(kind: int) -> bool:
+	return kind == Kind.OAK or kind == Kind.NEAR
+
+
+## Whether `kind` has open grass of its own to build on and trees to fell (R92): what the next step's words ask (Main).
+static func has_open_ground(kind: int) -> bool:
 	return kind == Kind.OAK or kind == Kind.NEAR
 
 
@@ -251,16 +279,23 @@ static func layout_of(data: WorldData) -> Layout:
 	return layout(kind_of(data))
 
 
+## How deep `data`'s map lies in the 3D view (Ground3D.A): a surface as its village has it, every other map as the camera looks.
+static func depth_of(data: WorldData) -> float:
+	return layout_of(data).depth
+
+
 static func origin_of(data: WorldData) -> Vector2i:
 	return origin_for(data.size, kind_of(data))
 
 
-## R82 (start-2): the village's south gate, the middle of the floor cells on its bottom row (where the path leaves it), in map cells;
-## (-1, -1) without the village.
+## R82 (start-2): the village's south gate, the middle of the floor cells on its bottom row (where the path leaves it) or Layout.gate, in map
+## cells; (-1, -1) without the village.
 static func south_gate(data: WorldData) -> Vector2i:
 	if not present(data):
 		return Vector2i(-1, -1)
 	var l: Layout = layout_of(data)
+	if l.gate.x >= 0:
+		return origin_of(data) + l.gate
 	var lo: int = l.size.x
 	var hi: int = -1
 	for c: Vector2i in l.floor_cells:

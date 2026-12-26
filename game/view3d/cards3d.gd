@@ -17,7 +17,7 @@ const BIG_COLS: int = 2
 const BIG_ROWS: int = 5
 ## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the 26 degree camera).
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
-const PITCH: float = 0.66874  # asin(Ground3D.A)
+const PITCH: float = 0.66874  # asin(Ground3D.LOOK)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
@@ -91,6 +91,8 @@ var hero: Node2D
 var hero_at: Vector2 = Vector2.ZERO
 ## The height of the plane the upper picture lies in (units).
 var floor_at: float = 0.0
+## The row (world px) at which that picture has everything over its own place: the player's (written()).
+var row: float = 0.0
 ## Where the camera stands (units; zero: not known yet).
 var eye: Vector3 = Vector3.ZERO
 ## NEAR, for the window as it is.
@@ -625,14 +627,25 @@ func _new_loft() -> RID:
 	return r
 
 
+## The px of the upper picture over which point `w` of its plane lies. Its px are as high as the camera sees them on every map, or on a deeper
+## one (Ground3D.A) all that is written would be pressed flat; so only at `row` they are the ground's, and up_of has the way for the rest.
+func written(w: Vector3) -> Vector2:
+	return Vector2(w.x / Ground3D.PX, w.z * Ground3D.LOOK / Ground3D.PX + row * (1.0 - 1.0 / Ground3D.per_px()))
+
+
+## Where row `y` (px) of the upper picture lies in the 3D view (z, units).
+func written_z(y: float) -> float:
+	return (y - row * (1.0 - 1.0 / Ground3D.per_px())) / Ground3D.LOOK * Ground3D.PX
+
+
 ## How far in the upper picture (which is flat, at the player's height) what stands `high` px over the feet at `at` is moved back, to lie before
 ## its place on the upright card as the camera sees it: up for a bank, and away from the middle, where the card's head leans and the flat
 ## picture does not (100 px aside a bar hung wholly beside the head).
 func up_of(at: Vector2, high: float = 0.0) -> Vector2:
 	var there: Vector3 = ground.at(at, high / cos(PITCH))
 	if eye.y <= there.y:
-		return Vector2(0.0, roundf((ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
-	var seen: Vector2 = Ground3D.px_of(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
+		return Vector2(0.0, roundf((at.y - row) * (1.0 - 1.0 / Ground3D.per_px()) + (ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+	var seen: Vector2 = written(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
 	return (at - Vector2(0.0, high) - seen).round()
 
 

@@ -1,0 +1,402 @@
+extends "res://tests/test_oak_village.gd"
+## R110, the river village (Village.Kind.RIVER, --map=new; its layout is made by tools/village/river.py): what test_oak_village.gd asks of a village that grows, but
+## for its pictures (it has none yet) and the building in it (all its ground is village floor); every way in it walked with the feet's own box at every
+## tier and with the altar carried off; the heights of its ground against the plan's; thirty seeds.
+
+const SEEDS: int = 30
+const WALK_PX: int = 4
+## The most the ground may rise or fall over a step of WALK_PX where one walks, the banks under planks apart (units; the stairs go up 1.2 in 3 tiles).
+const STEEPEST: float = 0.11
+## The same for a step over a ramp's side, from its top or its foot onto the ground beside it.
+const RAMP_SIDE: float = 0.41
+const HEIGHTS: String = "res://tests/fixtures/river_heights.json"
+
+
+func _init() -> void:
+	kind = Village.Kind.RIVER
+
+
+func run() -> Array[String]:
+	_check_flag()
+	_check_stamp()
+	_check_kinds()
+	_check_layout()
+	_check_raise()
+	_check_places()
+	_check_walks()
+	_check_altar_away()
+	_check_heights()
+	_check_seeds()
+	_check_saves()
+	await _check_kept_kind()
+	await _check_shows()
+	await _check_main()
+	await _check_session()
+	_check_plain_guest()
+	return failures
+
+
+## Its first cell is a barrel's, by a lamp: looked for, as the plan may shift.
+func by_inn(d: WorldData) -> Vector2i:
+	var l: Village.Layout = Village.layout(kind)
+	for c: Vector2i in l.plot(&"inn").cells:
+		for step: Vector2i in DungeonGen.STEPS:
+			var at: Vector2i = c + step
+			var alone: bool = l.floor_cells.has(at)
+			for i: int in 25:
+				var by: Vector2i = at + Vector2i(i % 5 - 2, i / 5 - 2)
+				alone = alone and (not l.plot_at.has(by) or l.plot(&"inn").cells.has(by))
+			if alone:
+				return Village.origin_of(d) + at
+	fail("no cell by the inn alone")
+	return Village.origin_of(d)
+
+
+## Nothing of it is drawn yet: a plot has no pieces to count.
+func _check_shown(_w: GameWorld, _tier: int, _what: String) -> void:
+	pass
+
+
+func _check_flag() -> void:
+	var usual: CliOptions = CliOptions.parse(PackedStringArray(["--seed=3"]))
+	check(not usual.map_new and usual.village < 0 and not CliOptions.parse(PackedStringArray(["--map=old"])).map_new, "without --map=new: nothing new")
+	var o: CliOptions = CliOptions.parse(PackedStringArray(["--map=new"]))
+	check(o.map_new and o.errors.is_empty(), "--map=new")
+	for bad: Array in [["--map=far"], ["--map=new", "--village=oak"], ["--no-village", "--map=new"]]:
+		check(not CliOptions.parse(PackedStringArray(bad)).errors.is_empty(), "%s is refused" % [bad])
+
+
+## What the plan says and the game does with it.
+func _check_layout() -> void:
+	var d: WorldData = oak()
+	var l: Village.Layout = Village.layout(kind)
+	var o: Vector2i = Village.origin_of(d)
+	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and Village.depth_of(d) == 1.0, "60 x 44 cells about the map's middle (%s), as deep as wide" % Village.rect(d))
+	check(Village.grows(kind) and not Village.is_modelled(kind) and not Village.has_open_ground(kind), "it grows, has no models and no open ground")
+	check_eq(l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + 9, l.size.x * l.size.y, "every cell of it is something: none is left to build on")
+	for other: int in Village.KINDS:
+		check_eq(Village.layout(other).full, other == kind, "village %d has no grass of its own" % other)
+	check(l.trees.is_empty() and l.fine.is_empty(), "its trees are cells that block, whole ones")
+	check_eq(Village.south_gate(d), o + l.places["south"], "the south gate is where the road leaves it")
+	for other: int in Village.KINDS:
+		if other != kind:
+			var at: Vector2i = Village.layout(other).anchor - Village.layout(other).altar + l.altar
+			check(not l.water.has(at), "no water where village %d is told by it" % other)
+			check(not Village.layout(other).water.has(l.anchor - l.altar + Village.layout(other).altar), "nor water of village %d where this one is" % other)
+	check(l.solid.has(Village.layout(Village.Kind.NEAR).anchor - Village.layout(Village.Kind.NEAR).altar + l.altar), "a stone lies there in the pond")
+	check_eq(l.slots.size(), Config.SPAWN_SLOTS.size(), "its own nine places to start on")
+	var zone: SafeZone = SafeZone.for_world(d)
+	for i: int in l.slots.size():
+		var feet: Vector2 = d.altar_center_px() + Vector2(l.slots[i])
+		check(zone.is_in_safe_zone(feet) and feet == AltarMove.slot_feet(d.altar_rect, d)[i], "place %d lies in the light" % i)
+		for k: int in i:
+			check(Vector2(l.slots[i] - l.slots[k]).length() >= 1.9 * Config.TILE, "places %d and %d lie apart" % [i, k])
+	check_eq(l.soil.size(), 10, "ten garden cells")
+	for c: Vector2i in l.soil:
+		check(Village.start_soil(d, o + c) and Farming.crop_light(d, o + c) and Farming.plant_refusal(d, Arena.spawn_feet(o + c + Vector2i(-1, 0)), "herbalist",
+			Farming.KIND_HEALING, o + c).is_empty(), "a crop grows on garden cell %s" % c)
+
+
+## The feet's places (a lattice of WALK_PX) reached from `from` in and about the village.
+static func _walked(d: WorldData, from: Vector2) -> Dictionary[Vector2i, bool]:
+	var box: Rect2i = Village.rect(d).grow(2)
+	var area: Rect2i = Rect2i(box.position * Config.TILE, box.size * Config.TILE)
+	var seen: Dictionary[Vector2i, bool] = {Vector2i(from): true}
+	var open: Array[Vector2i] = [Vector2i(from)]
+	while not open.is_empty():
+		var p: Vector2i = open.pop_back()
+		for s: Vector2i in DungeonGen.STEPS:
+			var n: Vector2i = p + s * WALK_PX
+			if not seen.has(n) and area.has_point(n) and Movement.can_stand(d, Vector2(n)):
+				seen[n] = true
+				open.append(n)
+	return seen
+
+
+## From every place to start on, all doors, work places, garden cells and the three roads: at every tier, and with the altar gone.
+func _check_walks() -> void:
+	var l: Village.Layout = Village.layout(kind)
+	for tier: int in 4:
+		var d: WorldData = oak()
+		NewWorldsTest.put(d, Village.raise_edits(d, mini(tier, 2)))
+		var o: Vector2i = Village.origin_of(d)
+		var starts: Array[Vector2] = AltarMove.slot_feet(d.altar_rect, d)
+		var what: String = "tier %d" % tier
+		var goals: Dictionary[String, Vector2i] = l.places.duplicate()
+		for e: Dictionary in l.villagers:
+			var ways: Array = e["day"]
+			for i: int in ways.size():
+				goals["%s %d" % [e["id"], i]] = Villagers._cell(ways[i][-1])
+			goals["%s evening" % e["id"]] = Villagers._cell(e["evening"][-1])
+		for c: Vector2i in l.soil:
+			goals["garden %s" % c] = c
+		if tier == 3:
+			what = "the altar gone"
+			NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+			d.refresh_altar_rect()
+			for i: int in Config.ALTAR_FOOTPRINT.x * Config.ALTAR_FOOTPRINT.y:
+				var c: Vector2i = l.altar + Vector2i(i % Config.ALTAR_FOOTPRINT.x, i / Config.ALTAR_FOOTPRINT.x)
+				goals["its spot %s" % c] = c
+				check_eq(d.get_value(WorldData.Layer.PLACEABLE, o + c), WorldData.PLACEABLE_VILLAGE_FLOOR, "its cell %s is floor" % c)
+		var seen: Dictionary[Vector2i, bool] = _walked(d, starts[0])
+		var cells: Dictionary[Vector2i, bool] = {}
+		for p: Vector2i in seen:
+			cells[Aim.feet_cell(Vector2(p))] = true
+		for s: Vector2 in starts:
+			check(Movement.can_stand(d, s) and seen.has(Vector2i(s)), "%s: start %s is on the same ground" % [what, s])
+		var missed: PackedStringArray = []
+		for g: String in goals:
+			if not cells.has(o + goals[g]):
+				missed.append(g)
+		check(missed.is_empty(), "%s: %d places are walked to (not %s)" % [what, goals.size(), ", ".join(missed)])
+		var cut: Array[Vector2i] = []
+		for c: Vector2i in l.floor_cells + l.soil:
+			if not cells.has(o + c) and not Movement.is_blocked(d, o + c):
+				cut.append(c)
+		check(cut.is_empty(), "%s: no open cell is cut off (%s)" % [what, cut])
+		for way: Array in [["west", Vector2i.LEFT], ["east", Vector2i.RIGHT], ["south", Vector2i.DOWN]]:
+			var side: String = way[0]
+			var out: Vector2i = way[1]
+			check(cells.has(o + l.places[side] + out), "%s: the %s road leads out" % [what, side])
+		var crossed: int = 0
+		for c: Vector2i in l.ways:
+			crossed += 0 if cells.has(o + c) and l.under.has(c) and not l.plot_at.has(c) else 1
+		check_eq(crossed, 0, "%s: nobody's way crosses anything solid or a plot" % what)
+		if tier == 0:
+			for e: Dictionary in l.villagers:
+				_check_ways_of(e, l)
+
+
+## A villager's ways hang together: from the door to the first spot, round the spots, to the altar and home.
+func _check_ways_of(e: Dictionary, l: Village.Layout) -> void:
+	var day: Array = e["day"]
+	var at: Vector2i = Villagers._cell(e["door"])
+	for way: Array in day + [e["evening"], e["home"]]:
+		var broken: int = 0
+		for c: Array in way:
+			broken += 1 if (Villagers._cell(c) - at).length_squared() > (0 if c == way[0] else 1) else 0
+			at = Villagers._cell(c)
+		check_eq(broken, 0, "%s: each way begins where the last ended and goes cell by cell" % e["id"])
+	check(at == Villagers._cell(e["door"]) and str(day[-1][-1]) == str(day[0][-1]), "%s comes home" % e["id"])
+	check(StringName(str(e["group"])).is_empty() or l.plot(StringName(str(e["group"]))) != null, "%s's house is a plot" % e["id"])
+
+
+## The altar carried off and set down elsewhere in the village: it goes down on the floor, the merchant finds a place off the plots and ways, the way
+## home stays open.
+func _check_altar_away() -> void:
+	var d: WorldData = oak()
+	NewWorldsTest.put(d, Village.raise_edits(d, 2))
+	NewWorldsTest.put(d, Merchant.settle_edits(d))
+	check(Merchant.tile_of(d) != Walls.NO_CELL and Merchant.reachable(d, Merchant.tile_of(d)), "the merchant stands by the altar")
+	var home: Rect2i = d.altar_rect
+	var before: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE].duplicate()
+	NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+	d.refresh_altar_rect()
+	var tried: int = 0
+	var bad: int = 0
+	for y: int in range(1, 42, 2):
+		for x: int in range(1, 58, 2):
+			var rect: Rect2i = Rect2i(Village.origin_of(d) + Vector2i(x, y), Config.ALTAR_FOOTPRINT)
+			if not AltarMove.place_refusal(d, rect).is_empty():
+				continue
+			tried += 1
+			NewWorldsTest.put(d, AltarMove.place_edits(rect))
+			d.refresh_altar_rect()
+			var to: Vector2i = Merchant.target(d)
+			bad += 1 if to == Walls.NO_CELL or Village.plot_at(d, to) != null or Village.layout_of(d).ways.has(to - Village.origin_of(d)) else 0
+			NewWorldsTest.put(d, AltarMove.pickup_edits(d))
+			d.refresh_altar_rect()
+	check(tried > 10 and bad == 0, "%d other places for the altar, the merchant badly off at %d" % [tried, bad])
+	check_eq(AltarMove.place_refusal(d, home), "", "it may come home")
+	NewWorldsTest.put(d, AltarMove.place_edits(home))
+	d.refresh_altar_rect()
+	check(d.layers[WorldData.Layer.PLACEABLE] == before, "and all is as it was")
+
+
+## A known gap, to be decided: a chest wants the altar's light or grass of the village (Storage.place_ok), and here the light at home lies on floor alone and
+## there is no grass. So it goes down nowhere, and what is said names neither, but what does help: the light of an altar that stands out of the village.
+func _check_first_chest(d: WorldData, _walk: Dictionary[Vector2i, bool]) -> void:
+	var said: Dictionary[String, int] = _chest_answers(d)
+	check(not said.has("") and said.has(Storage.WHY_NO_GRASS) and not said.has(Storage.WHY_HOME) and not said.has(Storage.WHY_PAVED) and not said.has(Storage.WHY_LIGHT),
+		"the altar at home: no place for a chest, and nobody is sent for grass (%s)" % said)
+	var away: WorldData = WorldSnapshot.decode_raw(WorldSnapshot.raw_bytes(d))
+	NewWorldsTest.put(away, AltarMove.pickup_edits(away))
+	away.refresh_altar_rect()
+	var out: Rect2i = Rect2i()
+	var ground: Rect2i = Village.rect(away).grow(Config.SAFE_RADIUS_TILES + 1)
+	for y: int in range(1, away.size.y - 3):
+		for x: int in range(1, away.size.x - 3):
+			var rect: Rect2i = Rect2i(Vector2i(x, y), Config.ALTAR_FOOTPRINT)
+			if not out.has_area() and not ground.intersects(rect) and AltarMove.place_refusal(away, rect).is_empty():
+				out = rect
+	if check(out.has_area(), "the altar goes down out of the village"):
+		NewWorldsTest.put(away, AltarMove.place_edits(out))
+		away.refresh_altar_rect()
+		check(_chest_answers(away).has(""), "and in its light there (%s) a chest does" % out)
+
+
+## What a player hears who puts a chest down on each cell of the map, from the cell above and from the one below it ("": it stands).
+static func _chest_answers(d: WorldData) -> Dictionary[String, int]:
+	var out: Dictionary[String, int] = {}
+	for y: int in range(1, d.size.y - 1):
+		for x: int in d.size.x:
+			for by: Vector2i in [Vector2i.UP, Vector2i.DOWN] as Array[Vector2i]:
+				var why: String = WorldItems.place_refusal(d, Arena.spawn_feet(Vector2i(x, y) + by), WorldData.PLACEABLE_CHEST, Vector2i(x, y))
+				out[why] = out.get(why, 0) + 1
+	return out
+
+
+## VillageLand against the plan: its own height of every cell; where one walks the ground goes on without a step; the water lies over its bed; a few
+## numbers by hand.
+func _check_heights() -> void:
+	var l: Village.Layout = Village.layout(kind)
+	var land: VillageLand = l.land
+	if not check(land != null and Village.layout(Village.Kind.OAK).land == null, "it has its heights, the others theirs"):
+		return
+	var file: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(HEIGHTS))
+	var plan: Array = file["height"]
+	var wet: Dictionary[Vector2i, bool] = {}
+	for c: Vector2i in l.water:
+		for y: int in range(-1, 2):
+			for x: int in range(-1, 2):
+				wet[c + Vector2i(x, y)] = true
+	var asked: int = 0
+	var off: PackedStringArray = []
+	for y: int in l.size.y:
+		for x: int in l.size.x:
+			var c: Vector2i = Vector2i(x, y)
+			var want: float = plan[y][x]
+			var got: float = land.height_at(_mid(c))
+			if wet.has(c):
+				if got > want + 0.006 or got < want - VillageLand.BED - 0.006:  # the plan's cells know no beds
+					off.append("%s %.3f, %.3f" % [c, got, want])
+				continue
+			asked += 1
+			if absf(got - want) > 0.006:
+				off.append("%s %.3f, %.3f" % [c, got, want])
+	check(asked > 2000 and off.is_empty(), "%d cells lie as high as the plan has them (%s)" % [asked, ", ".join(off.slice(0, 8))])
+	var levels: Dictionary[float, String] = {0.0: "altar_front", land.up: "mill"}
+	for h: float in levels:
+		check(absf(land.height_at(_mid(l.places[levels[h]])) - h) < 0.001, "%s lies at %.1f" % [levels[h], h])
+	for r: Vector4 in land.ramps:
+		var foot: Vector2 = (Vector2((r.x + r.y) / 2.0, r.w) + land.middle + Vector2(0.5, 0.5)) * Config.TILE
+		var run: float = (r.w - r.z) * Config.TILE
+		for part: float in [0.0, 0.25, 0.5, 1.0]:
+			check(absf(land.height_at(foot - Vector2(0.0, run * part)) - land.up * part) < 0.001, "ramp at %s: %d %% of the way up" % [foot, roundi(part * 100.0)])
+	check(land.height_at(_mid(l.anchor)) == -VillageLand.BED, "the pond's bed")
+	check(land.height_at(Vector2(-4000.0, 300.0)) == 0.0 and land.height_at(Vector2(4000.0, 300.0)) == 0.0, "flat far off to the sides")
+	# where the feet go
+	var d: WorldData = oak()
+	var o: Vector2 = Vector2(Village.origin_of(d) * Config.TILE)
+	var worst: float = 0.0
+	var side: float = 0.0
+	var at: Vector2 = Vector2.ZERO
+	for p: Vector2i in _walked(d, AltarMove.slot_feet(d.altar_rect, d)[0]):
+		var v: Vector2 = Vector2(p) - o
+		if wet.has(Vector2i((v / Config.TILE).floor())) or not Village.rect(d).has_point(Aim.feet_cell(Vector2(p))):  # north of it the plan's hill runs on
+			continue
+		for s: Vector2 in [Vector2(WALK_PX, 0), Vector2(0, WALK_PX)] as Array[Vector2]:
+			if Movement.can_stand(d, o + v + s):
+				var step: float = absf(land.height_at(v + s) - land.height_at(v))
+				if s.y == 0.0 and _over_ramp_side(land, v, v + s):
+					side = maxf(side, step)
+				elif step > worst:
+					worst = step
+					at = v
+	check(worst > 0.05 and worst <= STEEPEST, "nobody walks up or down a step (the most over %d px: %.3f at %s)" % [WALK_PX, worst, at])
+	check(side <= RAMP_SIDE, "but for a ramp's side (%.3f)" % side)
+
+
+## Whether village px `a` and `b` lie on the two sides of a ramp's edge.
+static func _over_ramp_side(land: VillageLand, a: Vector2, b: Vector2) -> bool:
+	for r: Vector4 in land.ramps:
+		var box: Rect2 = Rect2((Vector2(r.x, r.z) + land.middle + Vector2(0.5, 0.5)) * Config.TILE, Vector2(r.y - r.x, r.w - r.z) * Config.TILE)
+		if box.has_point(a) != box.has_point(b):
+			return true
+	return false
+
+
+static func _mid(c: Vector2i) -> Vector2:
+	return (Vector2(c) + Vector2(0.5, 0.5)) * Config.TILE
+
+
+## Both entrances, the ash zones with their shrines, the rare zone, the merchant, on thirty seeds and those that were wrong once: all right but for a first
+## storage chest, which has no place on any of them (_check_first_chest: the known gap; once it is closed this fails, and problems() is to be empty).
+func _check_seeds() -> void:
+	var seeds: PackedInt32Array = NewWorldsTest.WRONG_WITH.duplicate()
+	for s: int in range(1, SEEDS + 1):
+		if not seeds.has(s):
+			seeds.append(s)
+	for s: int in seeds:
+		var d: WorldData = NewWorldsTest.new_world(s, kind)
+		var bad: PackedStringArray = NewWorldsTest.problems(d, s)
+		check(bad == PackedStringArray(["no chest in sight"]) and d.rare_zone != null and Village.kind_of(d) == kind, "seed %d: %s" % [s, ", ".join(bad)])
+
+
+## The option is a new world's: the game started with it opens a saved oak world as it was, and gives a world it makes the river.
+func _check_kept_kind() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_river_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: NewWorldsTest.new_world(SEED, Village.Kind.OAK), Config.MAP_DUNGEON: DungeonGen.generate(SEED)}
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, SEED)
+	var bytes: PackedByteArray = WorldSave.capture(rig.live())
+	SaveWorldTest._write(SaveStore.new(dir).world_path("Kept"), bytes)
+	var cells: PackedByteArray = WorldSave.read(bytes).maps[Config.MAP_SURFACE].layers[WorldData.Layer.PLACEABLE]
+	Village.new_kind = kind
+	for world: String in ["Kept", "Made"]:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--map=new", "--test-no-spawns"]))
+		add_node(main)
+		main.set_physics_process(false)
+		await await_frames(1)
+		var d: WorldData = main.world.data
+		if world == "Kept":
+			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and Village.depth_of(d) == Ground3D.LOOK, "--map=new on a saved world: its own village")
+			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")
+		else:
+			check(main.loaded == null and Village.kind_of(d) == kind, "and a new one beside it gets the river's")
+		main.get_parent().remove_child(main)
+		main.free()
+	Village.new_kind = Village.Kind.NONE
+	SaveWorldTest._remove_dir(dir)
+
+
+## The option is the host's alone: a guest whose game was started without it gets the host's village, cell for cell.
+func _check_plain_guest() -> void:
+	Village.new_kind = kind
+	var helper: NetCombatTest = NetCombatTest.new()
+	helper.tree = tree
+	var r: NetCombatTest.Rig = helper._rig("paladin")
+	Village.new_kind = Village.Kind.OAK
+	var c: NetCombatTest.Client = helper._join(r, 101, "archer")
+	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest without --map=new gets the host's village")
+	for layer: int in [WorldData.Layer.PLACEABLE, WorldData.Layer.FLOOR]:
+		check(c.surface.data.layers[layer] == r.surface.data.layers[layer], "layer %d as the host has it" % layer)
+	helper._free_rig(r)
+	helper.cleanup()
+	Village.new_kind = Village.Kind.NONE
+
+
+## Plain ground for now, in the 2D scene and in the 3D view, its plots rising while it shows; and the map's own depth.
+func _check_shows() -> void:
+	Village.new_kind = kind
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	var view: View3D = View3D.new(main)
+	main.add_child(view)
+	await await_frames(3)
+	check(View3D.live == view and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
+	check(main.world.village_floor.get_child_count() == 0 and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
+	check(main.world.altar.seen != null, "but the altar's")
+	main.world_progress().altar_tier = 2
+	main.world.altar_tier_changed()
+	main.raise_village()
+	await await_frames(3)
+	check_eq(standing(main.world.data), TIER_PLOTS[2], "its plots rise")
+	var water: Vector2i = Village.origin_of(main.world.data) + Village.layout(kind).anchor
+	main.world.apply_edit(EditLog.WorldEdit.new(WorldData.Layer.PLACEABLE, water, WorldData.PLACEABLE_ICE))
+	await await_frames(2)
+	check_eq(Village.kind_of(main.world.data), kind, "its water frozen: still itself")
+	main.queue_free()
+	await await_frames(2)
+	Village.new_kind = Village.Kind.NONE

@@ -217,10 +217,11 @@ func _start() -> void:
 	live = self
 	world = main.current_world()
 	_data = world.data
+	Ground3D.A = Village.depth_of(_data)  # before anything is built: all of it goes by this
 	ground = Ground3D.new()
 	var below: bool = world.data.map_id != Config.MAP_SURFACE
 	var village: int = Village.kind_of(world.data)
-	var oak: bool = not below and Village.grows(village)
+	var oak: bool = not below and Village.is_modelled(village)
 	if oak:
 		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE), village)
 	flat = Flat3D.new()
@@ -376,6 +377,7 @@ func _stop() -> void:
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
+	Ground3D.A = Ground3D.LOOK
 	_lamps.clear()
 	_altar_lit = -1.0
 	_smoke.clear()
@@ -611,7 +613,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 		ice.setup(ground, world.dust_view)
 	_over = MeshInstance3D.new()
 	var sheet: PlaneMesh = PlaneMesh.new()
-	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / Ground3D.A) * Ground3D.PX
+	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / Ground3D.LOOK) * Ground3D.PX
 	_over.mesh = sheet
 	var om: ShaderMaterial = ShaderMaterial.new()
 	om.shader = load("res://view3d/over.gdshader") as Shader
@@ -637,7 +639,7 @@ func _sign_sheet(r: Rect2, high: float) -> void:
 ## The floor's meshes, kept for the next time the view starts (they take a while, and only a new world changes them). In squares, as the Mobile
 ## renderer gives a mesh the light of eight lamps at most.
 func _floor_of(all: Rect2i, fine: Rect2i) -> Array[ArrayMesh]:
-	var key: Array = [all, fine, ground.origin, Village.kind_of(world.data)]  # the two growing villages lie alike, their hills do not
+	var key: Array = [all, fine, ground.origin, Village.kind_of(world.data), Ground3D.A]  # the two growing villages lie alike, their hills do not
 	if key != _floor_key:
 		_floor_key = key
 		_floor_kept.clear()
@@ -669,7 +671,7 @@ func _build_wood() -> void:
 	var map: Rect2 = world.map_rect_px()
 	for i: int in EDGE_WOOD:
 		var out: float = 12.0 + rng.randf() * rng.randf() * 330.0
-		var p: Vector2 = Vector2(rng.randf_range(map.position.x - 300.0, map.end.x + 300.0), map.position.y - out)
+		var p: Vector2 = Vector2(rng.randf_range(map.position.x - 300.0, map.end.x + 300.0), map.position.y - out * Ground3D.per_px())
 		if i % 5 == 1:
 			p = Vector2(map.position.x - out, rng.randf_range(map.position.y, map.end.y))
 		elif i % 5 == 2:
@@ -843,11 +845,13 @@ func _follow(delta: float) -> void:
 		_high = lerpf(_high, ground.height(hero), 1.0 - exp(-delta * HIGH_EASE))
 	var middle: Vector2 = hero + _off
 	var view_px: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
+	var deep: Vector2 = Vector2(1.0, Ground3D.per_px())
 	if flat.fit(view_px):
 		_floor_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
-		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.A) * Ground3D.PX
-		cards.near = Rect2(Cards3D.NEAR.position * flat.scale, Cards3D.NEAR.size * flat.scale)
-	flat.follow(middle)
+		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.LOOK) * Ground3D.PX
+		cards.near = Rect2(Cards3D.NEAR.position * flat.scale * deep, Cards3D.NEAR.size * flat.scale * deep)
+	cards.row = hero.y
+	flat.follow(middle, Vector2(middle.x, hero.y + (middle.y - hero.y) / deep.y))
 	if ice != null:
 		ice.follow(delta)
 	solids.follow(delta)
@@ -870,7 +874,7 @@ func _follow(delta: float) -> void:
 		drips.follow(flat)
 	if decor != null:
 		decor.hold(rite.held)
-		decor.follow(middle, view_px)
+		decor.follow(middle, view_px * deep)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = _high
@@ -888,7 +892,8 @@ func _follow(delta: float) -> void:
 		var planks: Rect2 = ground.decks[_decked]
 		_decked += 1
 		_sign_sheet(Rect2(planks.position + Vector2(0, 4), planks.size - Vector2(0, 8)), Ground3D.DECK_TOP)
-	_over.position = ground.at(flat.corner + Vector2(flat.size) / 2.0) * Vector3(1, 0, 1) + Vector3(0, _high, 0)
+	var over: Vector2 = flat.above_corner + Vector2(flat.size) / 2.0
+	_over.position = Vector3(over.x * Ground3D.PX, _high, cards.written_z(over.y))
 	cam.position = cards.eye
 	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
@@ -912,7 +917,7 @@ func _follow(delta: float) -> void:
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
-		wild.follow(middle, view_px, cards.walkers(), _hour, _sky, delta)
+		wild.follow(middle, view_px * deep, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 	if feast != null:
@@ -1018,7 +1023,7 @@ func _mark_lamps() -> void:
 		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER
 		if _marks[i].visible:
 			var p: Vector3 = a.lamp_at(i)
-			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.A) * Ground3D.PX
+			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.LOOK) * Ground3D.PX  # within its model (Solids3D.lifts)
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
 				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
 	for i: int in range(n, _marks.size()):
@@ -1151,8 +1156,9 @@ func _on_wall(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	if d == null or dir.y >= -0.01 or Walls.is_natural(d, Aim.feet_cell(at)):
 		return at
 	var c: Vector2i = Vector2i((at / Config.TILE).floor())
-	for i: int in 30:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
-		var wall: Vector2i = c + Vector2i(i % 5 - 2, 4 - i / 5)
+	var south: int = ceili(4.0 * Ground3D.per_px())
+	for i: int in (south + 2) * 5:  # the walls about it, the nearest to the eye first; on a bank (Walls3D.stands) their tops lie higher than that over `at`
+		var wall: Vector2i = c + Vector2i(i % 5 - 2, south - i / 5)
 		if not d.in_bounds(wall) or not Walls3D.topped(d, wall):
 			continue
 		var on: Vector2 = ground.px_of(from + dir * ((from.y - Walls3D.top_of(d, ground, wall)) / -dir.y))
@@ -1186,9 +1192,9 @@ func seen_px(row: float) -> Rect2:
 	for at: Vector2 in [Vector2.ZERO, Vector2(0.0, s.y), Vector2(s.x, 0.0), s] as Array[Vector2]:
 		var dir: Vector3 = cam.project_ray_normal(at) if cam != null and cam.is_inside_tree() else Vector3.ZERO
 		if dir.y >= -0.01:
-			return Rect2(flat.corner, Vector2(flat.size))
+			return Rect2(flat.above_corner, Vector2(flat.size))
 		var from: Vector3 = cam.project_ray_origin(at)
-		edge.append(Ground3D.px_of(from + dir * (from.y - cards.floor_at) / -dir.y))
+		edge.append(cards.written(from + dir * (from.y - cards.floor_at) / -dir.y))
 	var down: float = clampf(inverse_lerp(edge[0].y, edge[1].y, row), 0.0, 1.0)
 	var left: float = lerpf(edge[0].x, edge[1].x, down)
 	return Rect2(left, edge[0].y, lerpf(edge[2].x, edge[3].x, down) - left, edge[1].y - edge[0].y)

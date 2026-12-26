@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Makes the river village's layout, game/art/river_village/layout.json (world/village.gd Kind.RIVER), from its plan, plan.json beside this.
+
+    python3 tools/village/river.py                 the plan here -> the layout
+    python3 tools/village/river.py NEW/plan.json   takes over what is needed of a newer plan first
+
+Only the standard library. The plan is in tiles, its origin the altar's middle; a village cell is (i + 29, j + 21). It stops with a line of what is wrong when the plan
+breaks a rule of the game's; what the plan cannot say (names, ways, the cell that tells the village) is made here. Also writes
+game/tests/fixtures/river_heights.json, the plan's own height of every cell, which tests/test_river_village.gd holds against VillageLand.
+
+Worlds hold the village's cells: once people play in worlds made with it, another set of cells is another Kind (tests/test_oak_village.gd, KEPT)."""
+import heapq
+import json
+import math
+import pathlib
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+GAME = HERE.parents[1] / "game"
+OUT = GAME / "art/river_village/layout.json"
+HEIGHTS = GAME / "tests/fixtures/river_heights.json"
+OTHERS = ("village", "oak_village", "near_village")      # the kinds that are told by a water cell already
+KEEP = ("map", "levels_y", "terrace_edges", "ramps", "flank", "stream", "ground", "ground_legend", "height", "blocked", "starts", "villagers", "places", "garden")
+SOLID = ("id", "level", "cells", "walk")
+# the plots in the order they are raised in (the talk and the notes go by these names), their tier, the plan's things that come with each
+PLOTS = {"inn": (1, ("inn", "inn_wing", "barrel_inn", "crates_inn")), "smithy": (1, ("smithy", "forge", "barrel_smith")), "lamps1": (1, ("lamp_3", "lamp_4", "lamp_5")),
+         "mill": (2, ("windmill", "sacks_mill")), "house_w": (2, ("house_w",)), "house_e": (2, ("house_e",)), "lamps2": (2, ("lamp_6", "lamp_7", "lamp_8"))}
+PLACES = {"windmill": "mill", "farmhouse": "cottage", "west_road": "west", "east_road": "east", "south_road": "south"}      # the game's names for the plan's
+FOLK = {"farmer": ("", "farmhouse"), "innkeeper": ("inn", "inn"), "smith": ("smithy", "smithy"), "miller": ("mill", "windmill")}
+WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step costs a villager, so that they keep to the ways
+FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
+DEPTH = 1.0      # a tile is as deep as it is wide (Village.Layout.depth)
+STEPS = 6      # the points between two of a stream's
+
+
+def need(ok, what):
+    if not ok:
+        sys.exit("river.py: " + what)
+
+
+def page(d):
+    """JSON with a line for each key, and for each row of a grid"""
+    row = lambda v: ",\n".join(json.dumps(r, separators=(",", ":")) for r in v)
+    one = lambda v: "[" + row(v) + "]" if isinstance(v, list) and v and isinstance(v[0], (str, dict)) or isinstance(v, list) and len(v) > 40 and isinstance(v[0], list) and len(v[0]) > 2 else json.dumps(v, separators=(",", ":"))
+    return "{" + ",\n".join(json.dumps(k) + ":" + one(v) for k, v in d.items()) + "}\n"
+
+
+def take(path):
+    """what is needed of a newer plan"""
+    p = json.loads(pathlib.Path(path).read_text())
+    q = {k: p[k] for k in KEEP}
+    q["solids"] = [{k: s[k] for k in SOLID if k in s} for s in p["solids"] if s["cells"] or s.get("walk")]
+    (HERE / "plan.json").write_text(page(q))
+
+
+def curve(points):
+    """a Catmull-Rom line through the points (x, z, half width)"""
+    first, last = [2 * a - b for a, b in zip(points[0], points[1])], [2 * a - b for a, b in zip(points[-1], points[-2])]
+    q, out = [first, *points, last], []
+    for i in range(1, len(q) - 2):
+        for n in range(STEPS):
+            t = n / STEPS
+            out.append([.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for a, b, c, d in zip(q[i - 1], q[i], q[i + 1], q[i + 2])])
+    return [[round(v, 5) for v in p] for p in [*out, points[-1]]]
+
+
+def land(p, altar):
+    """what VillageLand works the heights out from: tiles, the origin `middle` in village cells"""
+    s = p["stream"]
+    edges = [[*e["x"], e["z"]] for e in p["terrace_edges"]] + [[*r["x"], r["z"][0]] for r in p["ramps"]]
+    fall = sum(s["falls"][0]["x"]) / 2      # the upper water lies behind the edge it falls over, the lower one before it
+    split = [z for a, b, z in edges if a <= fall < b]
+    need(len(split) == 1, "the first fall is over no edge")
+    need(len(s["pools"]) == 3 and [q["up"] for q in s["pools"]] == [True, False, False], "the pools are not a spring, a fall's and a pond: VillageLand knows no others")
+    return {"middle": altar, "up": p["levels_y"]["hill"], "edges": sorted(edges), "ramps": [[*r["x"], *r["z"]] for r in p["ramps"]], "flank": p["flank"], "split": split[0],
+            "upper": curve(s["upper"]), "lower": curve(s["lower"]), "pools": [[*q["c"], *q["r"]] for q in s["pools"]]}
+
+
+def way(cost, a, b):
+    """the cheapest 4-connected cells from a to b, always the same ones"""
+    far, came, heap = {a: 0}, {}, [(0, a)]
+    while heap:
+        d, c = heapq.heappop(heap)
+        if c == b:
+            out = [c]
+            while c != a:
+                c = came[c]
+                out.append(c)
+            return out[::-1]
+        if d > far[c]:
+            continue
+        for s in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = (c[0] + s[0], c[1] + s[1])
+            if n in cost and d + cost[n] < far.get(n, math.inf):
+                far[n], came[n] = d + cost[n], c
+                heapq.heappush(heap, (far[n], n))
+    sys.exit(f"river.py: no way from {a} to {b}")
+
+
+def walked(start, shut, w, h):
+    """the cells reached from `start` by the sides, over the map's edge too: the land goes on there"""
+    seen, more = {start}, [start]
+    while more:
+        x, y = more.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n not in seen and n not in shut and -1 <= n[0] <= w and -1 <= n[1] <= h:
+                seen.add(n)
+                more.append(n)
+    return seen
+
+
+def make(p):
+    w, h = p["map"]["size"]
+    mi, mj = p["map"]["altar_cell"]
+    cell = lambda c: (c[0] + mi, c[1] + mj)
+    every = [(x, y) for y in range(h) for x in range(w)]
+    ground = {(x, y): p["ground"][y][x] for x, y in every}
+    shut = [{c for c in every if p["blocked"][str(level)][c[1]][c[0]] == "#"} for level in (0, 1, 2)]
+    need(set(ground.values()) <= set(p["ground_legend"]), "a kind of ground the legend has not")
+    top = (mi - 1, mj - 1)      # the altar's first cell
+    altar = {(top[0] + x, top[1] + y) for x in range(3) for y in range(3)}
+    need(altar <= shut[0], "the altar is not where it was")
+    garden = {cell(c) for c in p["garden"]}
+    need(len(garden) == 10 and not garden & shut[2], "the garden is not ten free cells")
+
+    # the plots: what each tier shuts, by the things that come with it
+    things = {s["id"]: s for s in p["solids"]}
+    late = {i for i, s in things.items() if s["level"] > 0}
+    named = [i for _t, ids in PLOTS.values() for i in ids]
+    need(late == set(named) and len(named) == len(set(named)), f"things without a plot, or plots without a thing: {late ^ set(named)}")
+    groups = []
+    for name, (tier, ids) in PLOTS.items():
+        need(all(things[i]["level"] == tier for i in ids), f"{name}: not all of tier {tier}")
+        groups.append({"id": name, "tier": tier, "cells": sorted({cell(c) for i in ids for c in things[i]["cells"]} - shut[0])})
+    for tier in (1, 2):
+        own = [c for g in groups if g["tier"] == tier for c in g["cells"]]
+        need(shut[tier - 1] <= shut[tier] and sorted(own) == sorted(shut[tier] - shut[tier - 1]), f"tier {tier}'s plots are not what it shuts")
+
+    # another village is told by a water cell at its place round the altar: here a stone lies there
+    told, wet_there = {}, set()
+    for name in OTHERS:
+        o = json.loads((GAME / "art" / name / "layout.json").read_text())
+        shift = lambda c, o=o: (c[0] - o["altar"][0] + top[0], c[1] - o["altar"][1] + top[1])
+        told[shift(o["anchor"])] = name
+        wet_there |= {shift(c) for c in o["water"]}
+    water = {c for c in every if ground[c] == "~"}
+    need(water <= shut[0], "water one walks on")
+    stones = sorted(water & set(told))
+    water -= set(stones)
+    x, y = cell([round(v) for v in p["stream"]["pools"][2]["c"]])
+    anchor = min(water - wet_there, key=lambda c: ((c[0] - x) ** 2 + (c[1] - y) ** 2, c))
+    need((anchor[0] - x) ** 2 + (anchor[1] - y) ** 2 < 9, "no cell of the pond's middle to tell the village by")
+
+    solid = shut[0] - water - altar
+    free = set(every) - shut[0] - garden      # all of it is village floor: nobody builds on the slopes, nor in the way
+
+    for level, closed in enumerate(shut):
+        cut = sorted((free | garden) - closed - walked(cell(p["starts"][0]), closed, w, h))
+        need(not cut, f"level {level}: nobody gets to the open cells {cut}")
+
+    # the people: roads first, off everything that stands at any tier, off the garden and the cells beside the altar (Villagers.away_entry)
+    beside = {(x + d, y) for x, y in altar for d in (-1, 1)}
+    cost = {c: WAY[ground[c]] for c in free - shut[2] - beside if ground[c] in WAY}
+    villagers = []
+    for v in p["villagers"]:
+        group, house = FOLK[v["id"]]
+        need(v["level"] == (PLOTS[group][0] if group else 0) and v["door"] == p["places"][house], f"{v['id']}: another house or tier")
+        door, evening, spots = cell(v["door"]), cell(v["evening"]), [cell(c) for c in v["work"]]
+        need({door, evening, *spots} <= cost.keys(), f"{v['id']}: a spot nobody can stand on")
+        round_ = [way(cost, a, b) for a, b in zip(spots, spots[1:] + spots[:1])]
+        villagers.append({"id": v["id"], "group": group, "door": door, "day": [way(cost, door, spots[0]), *round_], "evening": way(cost, spots[0], evening), "home": way(cost, evening, door)})
+    need([v["id"] for v in villagers] == list(FOLK), "the four people in their order")
+
+    need(len(p["starts"]) == 9 and all(cell(c) in free - shut[2] for c in p["starts"]), "not nine free places to start on")
+    places = {PLACES.get(k, k): cell(c) for k, c in p["places"].items()}
+    need(all(c in set(every) - shut[0] for c in places.values()), "a place is shut")
+    layout = {"size": [w, h], "altar": top, "anchor": anchor, "depth": DEPTH, "gate": places["south"], "slots": [[16 * i, 16 * j + FEET] for i, j in p["starts"]], "solid": sorted(solid), "water": sorted(water),
+              "floor": sorted(free), "soil": sorted(garden), "groups": groups, "places": places, "villagers": villagers, "land": land(p, [mi, mj])}
+    print(f"solid {len(solid)} (stones for the other villages' water: {stones}), water {len(water)}, floor {len(free)}, soil {len(garden)}, anchor {anchor}; " + ", ".join(f"{g['id']} {len(g['cells'])}" for g in groups))
+    return layout
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        take(sys.argv[1])
+    plan = json.loads((HERE / "plan.json").read_text())
+    OUT.parent.mkdir(exist_ok=True)
+    OUT.write_text(page(make(plan)))
+    HEIGHTS.write_text(page({"height": plan["height"]}))
