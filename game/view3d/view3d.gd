@@ -890,6 +890,8 @@ func _follow(delta: float) -> void:
 	cam.v_offset = -shake.y * Ground3D.PX
 	if cave == null:
 		_sky.toward(main.weather(), 2.0 if _hour < 0.0 else delta / SKY_SEC)
+	else:
+		_sky = Weather.new()  # no weather below, whatever it does above
 	RenderingServer.global_shader_parameter_set(&"wet", _sky.damp)
 	RenderingServer.global_shader_parameter_set(&"gale", _sky.wind)
 	_floor_mat.set_shader_parameter(&"rain", _sky.rain)
