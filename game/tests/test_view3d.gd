@@ -837,8 +837,12 @@ func _check_game() -> void:
 	view.set_process(true)
 	await await_frames(2)
 	check(View3D.live == view, "on again")
+	CliOptions.current().weather = Weather.Kind.RAIN
+	await await_frames(2)
+	check(view._sky.damp > 0.0 and view._sky.rain > 0.0, "rain over the surface")
 	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2] as Array[int]:
 		await _check_dungeon(main, view, map)
+	CliOptions.current().weather = -1
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(View3D.live == view and view.cave == null and view.world == world and view.sun.visible, "and the surface in 3D again")
@@ -904,6 +908,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	await await_frames(3)
 	if not check(View3D.live == view and view.world == main.current_world() and view.cave != null, "dungeon %d stands in 3D" % map):
 		return
+	check(view._sky.rain == 0.0 and view._sky.damp == 0.0 and view._sky.wind == 0.0 and view._sky.fog == 0.0, "no rain below while it rains above")
 	var world: GameWorld = view.world
 	var d: WorldData = world.data
 	# walls against the rock south of them: their tops run on over it side by side
