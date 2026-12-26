@@ -109,6 +109,7 @@ var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
 var weather: Weather3D  # null in a dungeon
 var star: Star3D  # null in a dungeon
+var feast: Feast3D  # likewise
 var wild: Wild3D  # null in a dungeon
 var rite: Rite3D
 var fall: Fall3D
@@ -280,6 +281,9 @@ func _start() -> void:
 		star = Star3D.new()
 		add_child(star)
 		star.setup(ground, rite)
+		feast = Feast3D.new()
+		add_child(feast)
+		feast.setup(ground, rite)
 		wild = Wild3D.new()
 		add_child(wild)
 		wild.setup(world.data, ground)
@@ -396,6 +400,7 @@ func _stop() -> void:
 	decor = null
 	weather = null
 	star = null
+	feast = null
 	wild = null
 
 
@@ -910,6 +915,8 @@ func _follow(delta: float) -> void:
 		wild.follow(middle, view_px, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
+	if feast != null:
+		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
 		weather.follow(_sky, ground, look * Vector3(1, 0, 1), _hour, delta)
 	if cave != null:

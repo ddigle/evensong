@@ -54,10 +54,10 @@ static func take_cell(p: Player, c: Vector2i) -> Vector2i:
 
 ## R92: whom of `folk` F by player `p` aimed at tile `c` speaks to (&"": nobody): the nearest within Config.VILLAGER_TALK_PX in the half he looks to
 ## (they walk about, so no one tile). Never aimed at the altar (at dusk they stand round it: that F lifts it or prays), nor while carrying it,
-## praying or meditating (that F leaves the prayer).
+## praying or meditating (that F leaves the prayer). In the prayer's circle never one who dances by (Feast: they would take the prayer's F in turn).
 static func villager(p: Player, c: Vector2i, folk: VillagerFolk) -> StringName:
 	var d: WorldData = p.data
 	if folk == null or d == null or d.map_id != Config.MAP_SURFACE or p.carrying_altar or p.prayer_role != Prayer.Role.NONE \
 			or AltarMove.is_altar_cell(d, c):
 		return &""
-	return folk.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]))
+	return folk.near(p.sim_position, Vector2(Aim.SECTOR_OFFSETS[posmod(p.aim_sector, 8)]), not Prayer.in_circle(d, p.sim_position))

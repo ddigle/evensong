@@ -410,7 +410,7 @@ func _check_lines() -> void:
 					for sky: int in Weather.Kind.values():
 						var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, null, sky)
 						check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
-						for text: String in fits:
+						for text: String in fits + VillagerTalk.lines_for(id, phase, p, null, sky, true):
 							heard[text] = true
 						if sky != Weather.Kind.CLEAR:
 							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])

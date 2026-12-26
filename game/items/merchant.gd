@@ -150,7 +150,7 @@ static func out_of_sight(data: WorldData, c: Vector2i) -> bool:
 ## allows in rings of growing Chebyshev distance around it (row by row in a ring) out to Config.MERCHANT_SEARCH_TILES;
 ## Walls.NO_CELL when none does (or no altar). Where he stands now counts as free (the rule is where he would stand if he were
 ## not there: his tile is cleared for the search and put back). `in_sight`: leaves out the tiles where he is out_of_sight.
-## `off_ways`: and those the villagers walk or stand on (Village.Layout.ways: they never look who is there, and stood inside him).
+## `off_ways`: and those the villagers walk, stand (Village.Layout.ways: they never look who is there, and stood inside him) or dance on (Feast).
 static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array[Vector2] = [],
 		predicted: Array[Vector2] = [], in_sight: bool = false, off_ways: bool = false) -> Vector2i:
 	var want: Vector2i = preferred_tile(data)
@@ -161,6 +161,7 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 		data.set_value(WorldData.Layer.PLACEABLE, now, WorldData.PLACEABLE_NONE)
 	var found: Vector2i = Walls.NO_CELL
 	var ways: Dictionary[Vector2i, bool] = Village.layout_of(data).ways if off_ways and Village.present(data) else ({} as Dictionary[Vector2i, bool])
+	var ring: Dictionary[Vector2i, bool] = Feast.tiles(data) if off_ways and Village.grows(Village.kind_of(data)) and data.altar_rect == Village.altar_home(data) else ({} as Dictionary[Vector2i, bool])
 	for d: int in Config.MERCHANT_SEARCH_TILES + 1:
 		for y: int in range(want.y - d, want.y + d + 1):
 			for x: int in range(want.x - d, want.x + d + 1):
@@ -168,7 +169,7 @@ static func spot_for(data: WorldData, bodies: Array[Vector2] = [], others: Array
 					continue
 				if in_sight and out_of_sight(data, Vector2i(x, y)):
 					continue
-				if off_ways and ways.has(Vector2i(x, y) - Village.origin_of(data)):
+				if off_ways and (ways.has(Vector2i(x, y) - Village.origin_of(data)) or ring.has(Vector2i(x, y))):
 					continue
 				if spot_refusal(data, Vector2i(x, y), bodies, others, predicted).is_empty():
 					found = Vector2i(x, y)

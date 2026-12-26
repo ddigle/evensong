@@ -20,6 +20,8 @@ var _entries: Array[Dictionary] = []
 ## The altar's own place in the village, and where it stood when the plans were last made (village cells; no area: carried).
 var _home: Rect2i = Rect2i()
 var _altar: Rect2i = Rect2i()
+## Who dances tonight (Feast), by number; none on other evenings.
+var _ring: Array[int] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
@@ -65,11 +67,41 @@ func altar_at(rect: Rect2i) -> void:
 	if rect == _altar:
 		return
 	_altar = rect
+	_plan_all()
+
+
+## Whether the evening is a Feast's (`on`), with the groups `raised` standing: asked every tick, new plans only when it changes. True when they dance.
+func dance(on: bool, raised: Array[StringName]) -> bool:
+	var ring: Array[int] = []
+	if on and _altar == _home:
+		for i: int in _entries.size():
+			if _is_here(i, raised):
+				ring.append(i)
+	if ring.size() < Feast.LEAST:
+		ring.clear()
+	if ring != _ring:
+		_ring = ring
+		_plan_all()
+	return not _ring.is_empty()
+
+
+func _is_here(i: int, raised: Array[StringName]) -> bool:
+	var group: StringName = StringName(str(_entries[i].get("group", "")))
+	return group.is_empty() or raised.has(group)
+
+
+func _plan_all() -> void:
+	var places: PackedVector2Array = []
+	for i: int in _ring:
+		var evening: Array = _entries[i]["evening"]
+		places.append(Villagers.feet(Villagers._cell(evening[evening.size() - 1])))
+	var spread: PackedFloat32Array = Feast.spread(places, (Vector2(_home.position) + Vector2(_home.size) / 2.0) * Config.TILE)
 	for i: int in plans.size():
-		if rect == _home:
-			plans[i] = Villagers.plan(_entries[i], _home.position)
+		if _altar == _home:
+			var k: int = _ring.find(i)
+			plans[i] = Villagers.plan(_entries[i], _home.position, Config.NET_TICK_RATE, false, spread[k] if k >= 0 else NAN)
 			continue
-		var away: Dictionary = Villagers.away_entry(_entries[i], rect)
+		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
 		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
 
 
@@ -81,7 +113,7 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 	for i: int in views.size():
 		if not is_instance_valid(views[i]):
 			continue
-		var here: bool = plans[i] != null and (plans[i].group.is_empty() or raised.has(plans[i].group))
+		var here: bool = plans[i] != null and _is_here(i, raised)
 		var s: Villagers.Spot = holds[i].step(plans[i], ticks, player_feet - origin if here else Vector2.INF) if plans[i] != null else Villagers.Spot.new()
 		if not here:
 			s.outdoors = false
@@ -98,9 +130,10 @@ func step(ticks: int, raised: Array[StringName], player_feet: Vector2 = Vector2.
 func _name_nearest(player_feet: Vector2) -> void:
 	var best: VillagerView = null
 	var least: float = Config.HEAD_NAME_RANGE_PX
-	for v: VillagerView in views:
-		if not is_instance_valid(v) or not v.visible:
-			continue
+	for i: int in views.size():
+		var v: VillagerView = views[i]
+		if not is_instance_valid(v) or not v.visible or _last[i] != null and _last[i].dances:
+			continue  # in the ring they pass by one after the other
 		var far: float = v.position.distance_to(player_feet) - (NAME_KEEP_PX if v.id == _named else 0.0)
 		if far <= least:
 			least = far
@@ -123,11 +156,14 @@ func _eased(was: Villagers.Spot, s: Villagers.Spot) -> Villagers.Spot:
 
 
 ## Who can be talked to from feet `player_feet` (world px): the nearest one shown within Config.VILLAGER_TALK_PX, &"" = nobody. `toward`: only those in
-## the half that way (ZERO: all round).
-func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO) -> StringName:
+## the half that way (ZERO: all round). `dancers`: those in the ring too.
+func near(player_feet: Vector2, toward: Vector2 = Vector2.ZERO, dancers: bool = true) -> StringName:
 	var best: StringName = &""
 	var least: float = Config.VILLAGER_TALK_PX
-	for v: VillagerView in views:
+	for i: int in views.size():
+		var v: VillagerView = views[i]
+		if not dancers and _last[i] != null and _last[i].dances:
+			continue
 		if is_instance_valid(v) and v.visible and v.position.distance_to(player_feet) <= least \
 				and (v.position - player_feet).dot(toward) >= 0.0:
 			least = v.position.distance_to(player_feet)

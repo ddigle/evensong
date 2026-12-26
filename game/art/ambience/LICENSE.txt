@@ -1,1 +1,2 @@
 rain.ogg and wind.ogg are our own, made from noise by tools/sfx/weather.py. Creative Commons Zero (CC0) 1.0: http://creativecommons.org/publicdomain/zero/1.0/
+feast.ogg is our own too, the tune and its sounds made by tools/sfx/feast.py. Creative Commons Zero (CC0) 1.0, as above.

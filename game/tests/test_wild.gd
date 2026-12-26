@@ -37,6 +37,7 @@ func _check_herd(d: WorldData, h: Array) -> void:
 	var home: Vector2 = Vector2(c * Config.TILE)
 	var ground: Ground3D = Ground3D.new()
 	var w: Wild3D = Wild3D.new()
+	w._rng.seed = 1
 	w.setup(d, ground)
 	var nobody: Dictionary[int, Vector2] = {}
 	var clear: Weather = Weather.new()
@@ -45,6 +46,7 @@ func _check_herd(d: WorldData, h: Array) -> void:
 	check_eq(w.beasts.any(mine), kind != Wild3D.Kind.BIRD, "out by night, but for the birds")
 	w.free()
 	w = Wild3D.new()
+	w._rng.seed = 1
 	w.setup(d, ground)
 	for i: int in 200:
 		w.follow(home, VIEW, nobody, 0.0, clear, 0.05)
@@ -83,6 +85,7 @@ func _check_walk(d: WorldData) -> void:
 	var nobody: Dictionary[int, Vector2] = {}
 	for view: Vector2 in [VIEW, Vector2(683.0, 384.0)] as Array[Vector2]:
 		var w: Wild3D = Wild3D.new()
+		w._rng.seed = 1
 		w.setup(d, Ground3D.new())
 		var known: Dictionary[int, bool] = {}
 		var made: int = 0
