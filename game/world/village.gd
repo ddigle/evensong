@@ -64,6 +64,8 @@ class Layout:
 	var floor_cells: Array[Vector2i] = []
 	## The start soil: the village's garden (the person's choice, R69: the altar's light holds no other open ground).
 	var soil: Array[Vector2i] = []
+	## Whether every cell of it is taken by those four and the altar (RIVER): no grass in it that takes a chest (Storage).
+	var full: bool = false
 	## R92: the wood round the oak village, real trees (WorldData.PLACEABLE_TREE).
 	var trees: Array[Vector2i] = []
 	## The open cells where a standing figure is a quarter or more behind a piece drawn in front of it (under the oak, behind the chapel and
@@ -137,6 +139,7 @@ static func layout(kind: int) -> Layout:
 	l.water = _vecs(d["water"])
 	l.floor_cells = _vecs(d["floor"])
 	l.soil = _vecs(d["soil"])
+	l.full = l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + Config.ALTAR_FOOTPRINT.x * Config.ALTAR_FOOTPRINT.y == l.size.x * l.size.y
 	l.trees = _vecs(d.get("trees", []))
 	for c: Vector2i in _vecs(d.get("covered", [])):
 		l.covered[c] = true

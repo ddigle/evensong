@@ -97,6 +97,18 @@ def way(cost, a, b):
     sys.exit(f"river.py: no way from {a} to {b}")
 
 
+def walked(start, shut, w, h):
+    """the cells reached from `start` by the sides, over the map's edge too: the land goes on there"""
+    seen, more = {start}, [start]
+    while more:
+        x, y = more.pop()
+        for n in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if n not in seen and n not in shut and -1 <= n[0] <= w and -1 <= n[1] <= h:
+                seen.add(n)
+                more.append(n)
+    return seen
+
+
 def make(p):
     w, h = p["map"]["size"]
     mi, mj = p["map"]["altar_cell"]
@@ -141,6 +153,10 @@ def make(p):
 
     solid = shut[0] - water - altar
     free = set(every) - shut[0] - garden      # all of it is village floor: nobody builds on the slopes, nor in the way
+
+    for level, closed in enumerate(shut):
+        cut = sorted((free | garden) - closed - walked(cell(p["starts"][0]), closed, w, h))
+        need(not cut, f"level {level}: nobody gets to the open cells {cut}")
 
     # the people: roads first, off everything that stands at any tier, off the garden and the cells beside the altar (Villagers.away_entry)
     beside = {(x + d, y) for x, y in altar for d in (-1, 1)}

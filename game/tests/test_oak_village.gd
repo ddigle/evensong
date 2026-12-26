@@ -331,8 +331,13 @@ func _check_places() -> void:
 				for at: Array in way:
 					crossed += 1 if Movement.is_blocked(d, o + Vector2i(Village.num(at[0]), Village.num(at[1]))) else 0
 		check_eq(crossed, 0, "with %s up: nobody's way crosses anything solid" % str(up))
-	var spot: Vector2i = NewWorldsTest.chest_spot(plain, first, NewWorldsTest.Sight.new(plain))
-	check(spot != Walls.NO_CELL, "a first chest goes down in sight (at %s)" % (spot - o))
+	_check_first_chest(plain, first)
+
+
+## `walk`: the cells reached from the plaza.
+func _check_first_chest(d: WorldData, walk: Dictionary[Vector2i, bool]) -> void:
+	var spot: Vector2i = NewWorldsTest.chest_spot(d, walk, NewWorldsTest.Sight.new(d))
+	check(spot != Walls.NO_CELL, "a first chest goes down in sight (at %s)" % (spot - Village.origin_of(d)))
 
 
 ## R93: whether someone on cell `c` gets by single px to a cell of `walk`: past a turned wall there is room the cells know nothing of.
