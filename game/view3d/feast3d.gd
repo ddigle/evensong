@@ -24,6 +24,7 @@ func setup(ground: Ground3D, rite: Rite3D) -> void:
 	_ground = ground
 	_rite = rite
 	_mat = Weather3D._material("res://view3d/petals.gdshader")
+	_mat.set_shader_parameter(&"flat_y", 0.7071 * Ground3D.per_px())
 	_petals = Weather3D.many(PETALS, _mat, Weather3D._corners())
 	add_child(_petals)
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()

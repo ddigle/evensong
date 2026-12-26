@@ -195,6 +195,10 @@ gale={
 "type": "float",
 "value": 0.0
 }
+ground_depth={
+"type": "float",
+"value": 0.62
+}
 hero={
 "type": "vec3",
 "value": Vector3(0, -1000, 0)

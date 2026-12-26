@@ -22,6 +22,8 @@ var above: SubViewport
 var signs: SubViewport
 var corner: Vector2 = Vector2.ZERO
 var size: Vector2i = SIZE
+## `above`'s: another one where its px are not the ground's (Cards3D.written).
+var above_corner: Vector2 = Vector2.ZERO
 var scale: float = 1.0
 
 
@@ -68,8 +70,11 @@ func look_at_canvas(w: World2D) -> void:
 	signs.world_2d = w
 
 
-## The window round world px `center`.
-func follow(center: Vector2) -> void:
-	corner = (center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale)).round()
-	for v: SubViewport in [under, above, signs] as Array[SubViewport]:
-		v.canvas_transform = Transform2D(0.0, -corner)
+## The window round world px `center`, `above`'s round `above_center`. On a deeper map (Ground3D.per_px) the camera sees more px, most of them up the
+## screen: the window has room enough for that at A = 1, it only lies farther up.
+func follow(center: Vector2, above_center: Vector2) -> void:
+	corner = (center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale * Ground3D.per_px())).round()
+	above_corner = (above_center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale)).round()
+	under.canvas_transform = Transform2D(0.0, -corner)
+	signs.canvas_transform = Transform2D(0.0, -corner)
+	above.canvas_transform = Transform2D(0.0, -above_corner)

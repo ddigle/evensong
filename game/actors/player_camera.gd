@@ -56,10 +56,21 @@ func follow() -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var view: Vector2 = get_viewport_rect().size / zoom
+	var seen: Vector2 = view * _deep()
 	var at: Vector2 = target.global_position.round() + _lead.round()
 	if _glance_age >= 0.0:
-		at += (glance_shift(clamp_center(at, bounds, view), _glance_at, view) * glance_share(_glance_age, _glance_hold)).round()
-	global_position = clamp_center(at, bounds, view).round() + shake
+		at += (_shift(clamp_center(at, bounds, seen), _glance_at, view) * glance_share(_glance_age, _glance_hold)).round()
+	global_position = clamp_center(at, bounds, seen).round() + shake
+
+
+## How many px of the ground a px of the screen shows, each way (the 3D view looks at it aslant: Ground3D.per_px).
+static func _deep() -> Vector2:
+	return Vector2(1.0, Ground3D.per_px())
+
+
+## glance_shift on the ground: `view` and its margins are the screen's px.
+static func _shift(from: Vector2, at: Vector2, view: Vector2) -> Vector2:
+	return glance_shift(from / _deep(), at / _deep(), view) * _deep()
 
 
 ## R79: shows map point `at` for `hold` seconds. Returns how long the camera takes to get there (sec); 0: no glance, `at` is well on the screen
@@ -68,9 +79,9 @@ func glance(at: Vector2, hold: float) -> float:
 	if target == null or not is_instance_valid(target):
 		return 0.0
 	var view: Vector2 = get_viewport_rect().size / zoom
-	var from: Vector2 = clamp_center(target.global_position.round(), bounds, view)
-	var shift: Vector2 = glance_shift(from, at, view)
-	if shift == Vector2.ZERO or glance_shift(from + shift, at, view).length() > 0.5:
+	var from: Vector2 = clamp_center(target.global_position.round(), bounds, view * _deep())
+	var shift: Vector2 = _shift(from, at, view)
+	if shift == Vector2.ZERO or _shift(from + shift, at, view).length() > 0.5:
 		return 0.0
 	_glance_at = at
 	_glance_hold = hold
@@ -127,7 +138,7 @@ func _step(delta: float) -> void:
 		want = lead_of(Pad.lean())
 	elif lead_on and not panel_open and p != null and p.mouse_used():
 		want = lead_of(get_global_mouse_position() - get_screen_center_position())
-	_lead = _lead.lerp(want, 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
+	_lead = _lead.lerp(want * _deep(), 1.0 - exp(-Config.CAMERA_LEAD_RATE * delta))
 	trauma = maxf(trauma - Config.SHAKE_DECAY_PER_SEC * delta, 0.0)
 	if trauma <= 0.0:
 		shake = Vector2.ZERO

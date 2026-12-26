@@ -61,7 +61,7 @@ static func _seen(host: CanvasItem) -> bool:
 
 
 func flash(feet: Vector2, up: float, tint: Color, size: float, sec: float = SEC) -> void:
-	if View3D.live != null and View3D.live.main.player != null and View3D.live.main.player.position.distance_to(feet) > SEEN:
+	if View3D.live != null and View3D.live.main.player != null and Ground3D.on_screen(View3D.live.main.player.position - feet).length() > SEEN:
 		return
 	var l: OmniLight3D = _lamps[_next]
 	var h: float = _hour.call()

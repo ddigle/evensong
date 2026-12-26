@@ -219,9 +219,9 @@ func _check_jetty(view: View3D) -> void:
 	var foot: Vector3 = g.at(view.main.player.position)
 	var fwd: Vector3 = -view.cam.global_basis.z
 	var head: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(Cards3D.PITCH), 0)
-	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.A)
+	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.LOOK)
 	check((head - ground).cross(fwd).length() < 0.02, "setup: one line of sight")
-	check(absf((foot.y - head.y) / Ground3D.A - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
+	check(absf((foot.y - head.y) / Ground3D.LOOK - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
 
 
 ## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.

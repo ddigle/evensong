@@ -17,7 +17,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec2 px = floor(at.xz * vec2(16.0, 10.0));
+	vec2 px = floor(at.xz * vec2(16.0, floor(16.0 * ground_depth + 0.5)));    // 10 px a unit at 0.62
 	float n = noise(px * vec2(0.09, 0.2) + vec2(TIME * 0.25, TIME * 0.12)) + noise(px * vec2(0.05, 0.13) - vec2(TIME * 0.18, 0.0));
 	float wave = n * 0.5;
 	float line = step(0.965, sin(px.y * 0.85 + noise(px * 0.07) * 8.0 + TIME * 0.8)) * step(0.55, noise(px * 0.11 + TIME * 0.1));

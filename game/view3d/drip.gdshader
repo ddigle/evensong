@@ -9,6 +9,7 @@ const float HIGH = 5.2;     // units
 uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Flat3D.signs, as ground.gdshader has it: water never hides a warning
 uniform vec2 flat_at;
 uniform vec2 flat_size;
+global uniform float ground_depth;    // Ground3D.A
 varying flat vec4 own;
 varying vec2 world_px;
 varying flat float since;   // s since the drop met the floor (below 0: not yet)
@@ -19,8 +20,8 @@ void vertex() {
 	own = INSTANCE_CUSTOM;
 	part = UV2.x;
 	since = mod(TIME + own.x * own.y, own.y) - FALL;
-	at = VERTEX.xz * vec2(16.0, 16.0 * 0.62);
-	world_px = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(16.0, 16.0 * 0.62);
+	at = VERTEX.xz * vec2(16.0, 16.0 * ground_depth);
+	world_px = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz * vec2(16.0, 16.0 * ground_depth);
 	if (part > 0.5) {
 		vec3 mid = vec3(0.0);
 		float show = 0.0;
