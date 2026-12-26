@@ -2181,6 +2181,10 @@ func _step_day() -> void:
 	day.step()
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
+	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
+	if w != null and w.data != null and not s.bots.finishing and day.night():
+		for e: EditLog.WorldEdit in FallingStar.landing(w.data, s.sky_day(), day.ticks):
+			apply_world_edit(e, Config.MAP_SURFACE)
 
 
 ## One tick of the spread on the game clock, whatever map anyone is on: the tiles it takes go out as the surface's edits (quiet: one line for

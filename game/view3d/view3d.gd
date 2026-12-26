@@ -106,6 +106,7 @@ var decor: Decor3D  # null in a dungeon
 var relics: Relics3D  # null on the surface
 var drips: Drips3D  # null on the surface
 var weather: Weather3D  # null in a dungeon
+var star: Star3D  # null in a dungeon
 var rite: Rite3D
 var fall: Fall3D
 var glints: Glints3D
@@ -272,6 +273,10 @@ func _start() -> void:
 	takes = Takes3D.new()
 	add_child(takes)
 	takes.setup(ground, func() -> float: return _hour)
+	if not below:
+		star = Star3D.new()
+		add_child(star)
+		star.setup(ground, rite)
 	fall = Fall3D.new()
 	add_child(fall)
 	fall.setup(rite)
@@ -384,6 +389,7 @@ func _stop() -> void:
 	ice = null
 	decor = null
 	weather = null
+	star = null
 
 
 ## Whether the picture is the cheap one: picked, or come down to.
@@ -890,6 +896,8 @@ func _follow(delta: float) -> void:
 		_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
+	if star != null:
+		star.follow(world.data, main.sky_day(), main.day_clock.ticks, middle)
 	if weather != null:
 		weather.follow(_sky, ground, look * Vector3(1, 0, 1), _hour, delta)
 	if cave != null:

@@ -520,6 +520,8 @@ const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## The first rain of a game (Weather: it waters the crops).
+## A star falls (FallingStar), `way` (px) from the player.
+const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"
@@ -544,6 +546,10 @@ static func plot_waits(ids: Array[StringName]) -> String:
 		if not called.is_empty() and not names.has(called):
 			names.append(called)
 	return PLOT_WAITS.format({"what": " · ".join(names)})
+
+
+static func star_falls(way: Vector2) -> String:
+	return STAR_FALLS.format({"way": COMPASS[posmod(roundi(way.angle() / (PI / 4.0)), COMPASS.size())]})
 
 
 ## The respawned player's bag: `way` of COMPASS and `tiles` away on the same map (way < 0: on map `map`; tiles 0: right there).

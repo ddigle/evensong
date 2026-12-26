@@ -332,6 +332,7 @@ var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
 var _weather_logged: int = Weather.Kind.CLEAR
 var _rain_said: bool = false
+var _star_said: int = -1
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
@@ -1647,14 +1648,22 @@ func weather() -> Weather:
 	var o: CliOptions = CliOptions.current()
 	if o.weather >= 0:
 		return Weather.of(o.weather)
+	var key: int = sky_day()
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	return Weather.at(w.data.world_seed, key, day_clock.ticks) if key >= 0 and w != null and w.data != null else Weather.new()
+
+
+## The day the surface's sky goes by (Weather, FallingStar), -1 while there is none: a pinned clock, a screenshot, a bench, no surface.
+func sky_day() -> int:
+	var o: CliOptions = CliOptions.current()
 	if day_clock.pinned or not o.screenshot.is_empty() or not o.bench.is_empty():
-		return Weather.new()
+		return -1
 	if _in_session():
-		return net.weather()
+		return net.sky_day()
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null:
-		return Weather.new()
-	return Weather.at(w.data.world_seed, w.data.progress.day if w.data.progress != null else 1, day_clock.ticks)
+		return -1
+	return w.data.progress.day if w.data.progress != null else 1
 
 
 ## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged. R92: past its
@@ -1664,6 +1673,10 @@ func step_day() -> void:
 	day_clock.step()
 	if world_progress() != null and world_progress().pass_time(was, day_clock.ticks):
 		print("EVENSONG_VILLAGE day=%d tier=%d" % [world_progress().day, world_progress().day_tier])
+	var land: GameWorld = _live_world(Config.MAP_SURFACE)
+	if land != null and land.data != null:
+		for e: EditLog.WorldEdit in FallingStar.landing(land.data, sky_day(), day_clock.ticks):
+			land.apply_edit(e)
 	_show_daylight()
 
 
@@ -1741,6 +1754,28 @@ func _show_daylight() -> void:
 		_note_daylight(was, _day_phase_logged)  # playtest: guide
 	if _ticks_run % 30 == 0:
 		_note_weather()
+		_note_star()
+
+
+## A star on its way (FallingStar) is told of once, with which way it goes from the player.
+func _note_star() -> void:
+	var key: int = sky_day()
+	if key < 0 or key == _star_said or not day_clock.night() or hud == null or current_map != Config.MAP_SURFACE or player == null:
+		return
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w == null or w.data == null:
+		return
+	var data: WorldData = w.data
+	var left: int = FallingStar.tick_of(data.world_seed, key) - day_clock.ticks
+	if left < 0 or left > FallingStar.FALL_TICKS:
+		return
+	_star_said = key
+	var c: Vector2i = FallingStar.spot(data, key)
+	if c.x < 0:
+		return
+	Sfx.ui(&"star_falls")
+	hud.note(NamesKo.star_falls(Vector2(c * Config.TILE) - player.sim_position), Config.NOTE_GOAL_MS)
+	print("EVENSONG_STAR at=%d,%d item=%s" % [c.x, c.y, FallingStar.crystal(data.world_seed, key)])
 
 
 ## The first rain of a game says what it does for the fields; every change is logged.

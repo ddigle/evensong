@@ -11,7 +11,7 @@ const B := preload("res://tests/test_boss.gd")
 const B2 := preload("res://tests/test_boss2.gd")
 const TICK: float = 1.0 / 60.0
 ## The folders whose scripts ask for sounds.
-const CODE: PackedStringArray = ["res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
+const CODE: PackedStringArray = ["res://view3d", "res://actors", "res://combat", "res://core", "res://items", "res://net", "res://ui", "res://world"]
 
 var _nodes: Array[Node] = []
 var _sfx: Sfx = null
