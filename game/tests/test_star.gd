@@ -53,6 +53,10 @@ func _check_landing() -> void:
 			EditLog.apply_to_data(d, edits[0])
 			var late: FallingStar = FallingStar.new()  # whoever comes later
 			late.follow(d, day, t + 50)
+			var wrong: FallingStar = FallingStar.new()  # a guest who took another tile for it
+			wrong.follow(d, day, t - 10)
+			wrong.at = Vector2i(c.x + 20, c.y)
+			check(wrong.lies(d, t) == c, "found by what it is")
 			check(s.lies(d, t) == c and late.at.x < 0 and late.lies(d, t + 50) == c, "then it does, for one who comes later too")
 			for drop: WorldData.Drop in d.drops.values():
 				check(drop.count >= 2 and drop.count <= 3 and Element.CRYSTALS.has(drop.item), "two or three crystals: %d %s" % [drop.count, drop.item])

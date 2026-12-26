@@ -1765,6 +1765,9 @@ func _note_star() -> void:
 	var w: GameWorld = _live_world(Config.MAP_SURFACE)
 	if w == null or w.data == null:
 		return
+	if _in_session() and current_map != Config.MAP_SURFACE:
+		star.forget()
+		return
 	star.follow(w.data, sky_day(), day_clock.ticks)
 	if star.at.x < 0 or star.day == _star_said or not star.falls(day_clock.ticks) or hud == null or current_map != Config.MAP_SURFACE or player == null:
 		return

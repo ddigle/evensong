@@ -420,6 +420,19 @@ func _check_lines() -> void:
 			visit.talk(id, null, null, DayClock.Phase.DAY)
 		check_eq(visit.talk(id, null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text, VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0, null, Weather.Kind.RAIN),
 			"%s speaks of the rain as it comes, however many talks before" % id)
+		var bag: Inventory = Inventory.new()
+		var p2: WorldProgress = _progress(1)
+		var home: VillagerTalk.Visit = VillagerTalk.Visit.new(1)
+		for talks: int in 8:
+			home.talk(id, p2, bag, DayClock.Phase.DAY)
+		for day: int in 2:
+			p2.day += day
+			var first: String = ""
+			for talks: int in 3:
+				var said: String = home.talk(id, p2, bag, DayClock.Phase.DAY, Weather.Kind.RAIN).text
+				if first.is_empty() and VillagerTalk.lines_for(id, DayClock.Phase.DAY, p2, null, Weather.Kind.RAIN).has(said):
+					first = said
+			check_eq(first, VillagerTalk.remark(id, DayClock.Phase.DAY, p2, 0, null, Weather.Kind.RAIN), "%s, rain on day %d after many talks" % [id, day])
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
 	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])

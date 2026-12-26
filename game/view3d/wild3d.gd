@@ -15,9 +15,12 @@ const FLOCK: Array[Vector2i] = [Vector2i(1, 3), Vector2i(1, 2), Vector2i(4, 7)]
 const SHY: Array[float] = [104.0, 58.0, 50.0]
 const PACE: Array[Vector2] = [Vector2(14.0, 128.0), Vector2(22.0, 112.0), Vector2(12.0, 120.0)]
 const FROM_LIGHT: Array[float] = [7.0, 2.0, -40.0]
-## They come up out of the grass this far from the middle of the picture (px) and are forgotten a bit farther out.
-const SIGHT: float = 420.0
-const FORGET: float = 520.0
+## How far the picture shows, in halves of its diagonal; they are there from so much beyond that (px), and forgotten a bit farther out.
+const SHOWS: float = 1.46
+const BEYOND: float = 90.0
+const FORGET: float = 170.0
+## A square with no herd to come is asked again after so long (s): its ground may be cleansed, or built on.
+const AGAIN: float = 30.0
 ## Scared off, a herd stays away this long (s); one that flees is gone after so long at most.
 const AWAY: float = 100.0
 const FLEE_SEC: float = 3.6
@@ -44,9 +47,8 @@ var beasts: Array[Beast] = []
 var fled: int = 0  # tests
 var _ground: Ground3D
 var _data: WorldData
-var _zone: SafeZone
 var _mat: ShaderMaterial
-var _near: Dictionary[Vector2i, bool] = {}  # the squares whose herd is out
+var _near: Dictionary[Vector2i, int] = {}  # the squares whose herd is out, and how many of it
 var _away: Dictionary[Vector2i, float] = {}  # square -> when its herd comes back
 var _now: float = 0.0
 var _rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -59,7 +61,6 @@ func _init() -> void:
 func setup(data: WorldData, ground: Ground3D) -> void:
 	_data = data
 	_ground = ground
-	_zone = SafeZone.for_world(data)
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://view3d/card.gdshader") as Shader
 	_mat.set_shader_parameter(&"sheet", load("res://art/env/wild.png") as Texture2D)
@@ -83,46 +84,54 @@ static func herd(data: WorldData, zone: SafeZone, q: Vector2i) -> Array[Variant]
 	return []
 
 
-## One frame: `middle` of the picture (world px), whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky.
-func follow(middle: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float) -> void:
+## One frame: `middle` of the picture (world px) and its size `view`, whoever walks there (Cards3D.walkers), the hour (0 day .. 1 night) and the sky.
+func follow(middle: Vector2, view: Vector2, walkers: Dictionary[int, Vector2], hour: float, sky: Weather, delta: float) -> void:
 	_now += delta
-	var from: Vector2i = Vector2i(((middle - Vector2(SIGHT, SIGHT)) / (SQUARE * Config.TILE)).floor())
-	var to: Vector2i = Vector2i(((middle + Vector2(SIGHT, SIGHT)) / (SQUARE * Config.TILE)).floor())
+	var seen: float = view.length() * 0.5 * SHOWS
+	var r: Vector2 = Vector2.ONE * (seen + BEYOND)
+	var asleep: bool = hour > 0.6 or sky.rain > 0.2  # the birds: by night, or under the leaves
+	var from: Vector2i = Vector2i(((middle - r) / (SQUARE * Config.TILE)).floor())
+	var to: Vector2i = Vector2i(((middle + r) / (SQUARE * Config.TILE)).floor())
 	for y: int in range(from.y, to.y + 1):
 		for x: int in range(from.x, to.x + 1):
 			var q: Vector2i = Vector2i(x, y)
 			if not _near.has(q) and _now >= _away.get(q, 0.0):
-				_come(q, middle, hour, sky)
+				_come(q, middle, seen, asleep)
+	var who: Array[Vector2] = walkers.values()
 	for i: int in range(beasts.size() - 1, -1, -1):
 		var b: Beast = beasts[i]
-		_live(b, walkers.values(), delta)
-		if b.there <= 0.0 and b.doing == Doing.FLEE or b.at.distance_to(middle) > FORGET:
+		if asleep and b.kind == Kind.BIRD and b.doing != Doing.FLEE:
+			_scare(b, b.at - Vector2.from_angle(_rng.randf() * TAU) * 10.0, true)
+		_live(b, who, delta)
+		if b.there <= 0.0 and b.doing == Doing.FLEE or b.at.distance_to(middle) > seen + FORGET:
 			b.mesh.queue_free()
 			beasts.remove_at(i)
+			_near[b.herd] -= 1
+			if _near[b.herd] <= 0:
+				_near.erase(b.herd)
 			continue
 		_show(b)
-	for q: Vector2i in _near.keys():
-		if not beasts.any(func(b: Beast) -> bool: return b.herd == q):
-			_near.erase(q)
 
 
-## The herd of square `q` comes out, if this is its hour, and nobody sees it come: at the first look it stands there.
-func _come(q: Vector2i, middle: Vector2, hour: float, sky: Weather) -> void:
-	_near[q] = true
-	var h: Array[Variant] = herd(_data, _zone, q)
+## The herd of square `q` comes out, if this is its hour and its home lies just beyond the picture, which shows `seen` px from its `middle`: nobody sees
+## it come. At the first look it stands there.
+func _come(q: Vector2i, middle: Vector2, seen: float, asleep: bool) -> void:
+	var h: Array[Variant] = herd(_data, SafeZone.for_world(_data), q)
 	if h.is_empty():
-		_away[q] = INF
+		_away[q] = _now + AGAIN
 		return
 	var kind: int = h[0]
 	var many: int = h[1]
 	var c: Vector2i = h[2]
-	if kind == Kind.BIRD and (hour > 0.6 or sky.rain > 0.2):  # asleep, or under the leaves
+	if kind == Kind.BIRD and asleep:
 		_away[q] = _now + 10.0
 		return
 	var home: Vector2 = Vector2(c * Config.TILE) + Vector2(8.0, 8.0)
-	if _now > 3.0 and home.distance_to(middle) < SIGHT * 0.75:  # in sight: later
-		_away[q] = _now + 4.0
+	var far: float = home.distance_to(middle)
+	if far > seen + BEYOND or far < seen + 40.0 and _now > 3.0:
+		_away[q] = _now + 0.5
 		return
+	_near[q] = many
 	for i: int in many:
 		var b: Beast = Beast.new()
 		b.kind = kind
@@ -154,7 +163,7 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 			return
 	if b.doing == Doing.STROLL:
 		var next: Vector2 = b.at + b.way * PACE[b.kind].x * delta
-		if b.wait <= 0.0 or not _free(next):
+		if b.wait <= 0.0 or not _free(next) or Purify.is_corrupted(_data, Vector2i((next / Config.TILE).floor())):
 			b.doing = Doing.REST
 			b.wait = _rng.randf_range(1.5, 6.0)
 		else:
@@ -168,8 +177,8 @@ func _live(b: Beast, walkers: Array[Vector2], delta: float) -> void:
 
 
 ## One that takes fright takes its herd with it.
-func _scare(b: Beast, of: Vector2) -> void:
-	if b.kind == Kind.BIRD:
+func _scare(b: Beast, of: Vector2, quiet: bool = false) -> void:
+	if b.kind == Kind.BIRD and not quiet:
 		Sfx.play(&"birds_up", b.at)
 	_away[b.herd] = _now + AWAY
 	for o: Beast in beasts:

@@ -907,7 +907,7 @@ func _follow(delta: float) -> void:
 	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
-		wild.follow(middle, cards.walkers(), _hour, _sky, delta)
+		wild.follow(middle, view_px, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 	if weather != null:

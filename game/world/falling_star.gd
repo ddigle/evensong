@@ -23,6 +23,8 @@ const FALL_TICKS: int = 200
 var day: int = -1
 var tick: int = -1
 var at: Vector2i = Vector2i(-1, -1)
+var _looked: bool = false  # its tile was looked for
+var _seen: bool = false  # what it left was there
 
 
 ## One tick: day `p_day` (-1: the clock tells none) stands at `ticks`. A star that begins to fall gets its tile.
@@ -32,9 +34,17 @@ func follow(data: WorldData, p_day: int, ticks: int) -> void:
 	if p_day != day:
 		day = p_day
 		tick = tick_of(data.world_seed, day) if day >= 0 else -1
-		at = Vector2i(-1, -1)
-	if at.x < 0 and falls(ticks) and data.drops.size() < Config.MAX_DROPS:
+		forget()
+	if not _looked and falls(ticks) and data.drops.size() < Config.MAX_DROPS:
+		_looked = true
 		at = spot(data, day)
+
+
+## A guest below ground hears nothing of what is built above: what he took for its tile there is no use up here.
+func forget() -> void:
+	at = Vector2i(-1, -1)
+	_looked = false
+	_seen = false
 
 
 ## Whether it is on its way at `ticks`, or landing.
@@ -67,16 +77,22 @@ static func _lands_on(data: WorldData, c: Vector2i) -> bool:
 	return data.in_bounds(c) and data.blocked_grid()[c.y * data.size.x + c.x] == 0
 
 
-## Where what it left lies, once it has landed ((-1, -1): taken, or it never came): whoever comes later finds it by what it is, out in the dark.
+## Where what it left lies, once it has landed ((-1, -1): taken, or it never came): by its tile, and for whoever came later or took another tile for it,
+## by what it is.
 func lies(data: WorldData, ticks: int) -> Vector2i:
 	if tick < 0 or ticks < tick:
 		return Vector2i(-1, -1)
 	var item: StringName = crystal(data.world_seed, day)
 	var n: int = many(data.world_seed, day)
+	var other: Vector2i = Vector2i(-1, -1)
 	for d: WorldData.Drop in data.drops.values():
-		if d.item == item and d.count == n and (at.x < 0 or maxi(absi(d.cell().x - at.x), absi(d.cell().y - at.y)) <= 5):
+		if d.item != item or d.count != n:
+			continue
+		if at.x >= 0 and maxi(absi(d.cell().x - at.x), absi(d.cell().y - at.y)) <= 5:
+			_seen = true
 			return d.cell()
-	return Vector2i(-1, -1)
+		other = d.cell()
+	return Vector2i(-1, -1) if _seen else other
 
 
 ## The tick of day `day` it lands at (-1: none that night).

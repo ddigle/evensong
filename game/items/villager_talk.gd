@@ -91,6 +91,8 @@ class Visit:
 		if r != null and (not told(id, p) or turn % 2 == 0):
 			if not told(id, p):
 				_turns[id] = 1
+				_skies.erase(id)
+				_since.erase(id)
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
