@@ -266,6 +266,9 @@ def compose(face, pose, body=True):
         z = g[side + "z"] or ("back" if face == "east" and side == "l" else "mid")
         if hand == "hide":
             continue
+        if isinstance(hand, str):  # swinging: P.SWING_ARM's "back" or "fore"
+            arms[side] = ("rest", move(grid(P.SWING_ARM[hand]), tx, ty), z)
+            continue
         if hand is None or isinstance(hand, int):  # hanging; a number: that many px lower (an arm swinging in step)
             rest = P.REST_ARM[face][side]
             if rest:
