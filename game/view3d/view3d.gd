@@ -48,8 +48,9 @@ const EASE_TIMES: int = 3  # one slow second falls into two
 const EASE_LATE: float = 1.12
 const EASE_FAR: float = 1.5
 ## Short of EASE_LATE it is still too much where the graphics card alone fills this much of a frame and frames do come late: 56 fps for good
-## (the Surface's full screen on step 2: 18.5 ms a frame, 17.7 of them the card's).
-const EASE_FULL: float = 0.99
+## (the Surface's full screen on step 2: 18.5 ms a frame, 17.7 of them the card's; 17.4 and 16.5 once the blur cost less, 57 fps and one frame
+## in six late. A 1080p window that keeps up but for a hitch: 15.9).
+const EASE_FULL: float = 0.97
 const EASE_OVER: float = 1.02
 const EASE_GPU_MS: float = 12.0
 ## The first frames of a map or a step are slow by themselves; a hitch counts as no more than this many frames, or a few would tell of a
@@ -76,7 +77,7 @@ static var low: bool = false:
 static var eased: int = 0
 ## The window size it was seen in (one picked in the start menu, between two games, begins it again too).
 static var _eased_in: Vector2i = Vector2i.ZERO
-## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms].
+## When it came down, for the bench's report: [Time.get_ticks_msec(), the step, ms a frame, the graphics card's ms (a full frame at most)].
 static var eased_when: Array[Array] = []
 ## It stays on its step while the parts of the picture are measured (BenchParts).
 static var held: bool = false
@@ -441,7 +442,7 @@ func _ease_frame(ms: float, gpu_ms: float, due: float) -> void:
 	if _ease_n <= 0:
 		return
 	_ease_ms += minf(ms, due * EASE_MOST)
-	_ease_gpu += minf(gpu_ms, due * EASE_FAR)
+	_ease_gpu += minf(gpu_ms, due)  # a full frame at most: a hitch of the card is not a card that is full
 	if _ease_n < EASE_FRAMES:
 		return
 	var mean: float = _ease_ms / _ease_n
