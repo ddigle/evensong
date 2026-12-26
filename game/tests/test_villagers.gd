@@ -407,10 +407,13 @@ func _check_lines() -> void:
 			for tier: int in Config.ALTAR_TIER_MAX + 1:
 				for bosses: int in 3:
 					var p: WorldProgress = _progress(tier, bosses > 0, bosses > 1)
-					var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p)
-					check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
-					for text: String in fits:
-						heard[text] = true
+					for sky: int in Weather.Kind.values():
+						var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, p, null, sky)
+						check(fits.size() >= 4, "%s always has something to say (%d)" % [id, fits.size()])
+						for text: String in fits:
+							heard[text] = true
+						if sky != Weather.Kind.CLEAR:
+							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])
 		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())

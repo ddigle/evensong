@@ -1715,7 +1715,7 @@ func _note_waiting_plots() -> void:
 
 ## R92: F at villager `id`: it says its line in the bubble; solo it may tell the day's request or take what it asked for (the silver is in the bag then).
 func talk_to(id: StringName) -> void:
-	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase())
+	var r: VillagerTalk.Reply = visit.talk(id, world_progress(), player.inventory, day_clock.phase(), weather().kind())
 	folk.say(id, r.text)
 	if hud != null:
 		hud.clear_refusal()
