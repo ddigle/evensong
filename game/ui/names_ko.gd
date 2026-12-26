@@ -1125,7 +1125,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 불어서 빨래가 금방 마르겠어요. 날아가지만 않으면요.", {"sky": [Weather.Kind.WIND]}],
 		["새벽에 떠나는 손님들은 늘 말수가 적더라고요. 저도 조용히 배웅만 해요.", {}],
 		["모두 제단에 모여 기도하는 저녁이 저는 제일 좋아요.", {"at": _LATE, "home": true}],
-		["날이 맑으니 오늘 저녁엔 다들 춤추러 나올 거예요. 해 질 녘에 제단 앞으로 오세요.", {"feast": true, "at": _LIT}],
+		["날이 맑으니 오늘 저녁엔 다들 춤추러 나올 거예요. 해 질 녘에 제단 앞으로 오세요.", {"feast": true, "at": _LIT, "sky": [Weather.Kind.CLEAR, Weather.Kind.WIND]}],
 		["여관을 비워 두고 나왔어요. 이런 밤에 방에 있을 손님은 없으니까요.", {"feast": true, "at": _LATE}],
 	],
 	&"smith": [
@@ -1165,7 +1165,7 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 참 좋습니다. 오늘은 밀을 두 배는 빻겠습니다.", {"sky": [Weather.Kind.WIND]}],
 		["바람이 셀 때는 날개 가까이 가지 마세요. 보기보다 빠릅니다.", {"sky": [Weather.Kind.WIND]}],
 		["새벽에는 온 마을에 빵 냄새가 퍼집니다. 제 자랑이지요.", {}],
-		["오늘 저녁엔 풍차도 쉬고 저도 춤을 춥니다. 하늘을 보니 비는 안 오겠어요.", {"feast": true, "at": _LIT}],
+		["오늘 저녁엔 풍차도 쉬고 저도 춤을 춥니다. 하늘을 보니 비는 안 오겠어요.", {"feast": true, "at": _LIT, "sky": [Weather.Kind.CLEAR, Weather.Kind.WIND]}],
 		["밀가루가 날려도 봐주세요. 돌다 보면 어쩔 수가 없습니다.", {"feast": true, "at": _LATE}],
 		["지도자가 쓰러진 뒤로는 던전 쪽 바람에서도 재 냄새가 덜 납니다.", {"leader": true, "saint": false}],
 	],

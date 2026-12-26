@@ -9,7 +9,7 @@ extends RefCounted
 
 ## PROVISIONAL, all of these: on how many of 100 evenings (it needs a clear one too); how many people it takes; when the ring forms, when the first turn
 ## begins; how much longer than on other evenings they stay; the ring (px); how fast they go beside their walk.
-const CHANCE: int = 70
+const CHANCE: int = 60
 const LEAST: int = 3
 const FROM: int = Config.DAY_TICKS - 15 * 60
 const TURNS_FROM: int = FROM + 5 * 60
@@ -24,8 +24,19 @@ const HOP: float = 2.0
 const TOLD_AT: int = Config.DAY_TICKS - Config.DUSK_TICKS
 const CORNERS: int = 48
 
+## The last answer of on() and what it was asked for: it is asked twice a second.
+static var _asked: Vector2i = Vector2i(-1, -1)
+static var _was: bool = false
+
 
 static func on(world_seed: int, day: int) -> bool:
+	if _asked != Vector2i(world_seed, day):
+		_asked = Vector2i(world_seed, day)
+		_was = _is_on(world_seed, day)
+	return _was
+
+
+static func _is_on(world_seed: int, day: int) -> bool:
 	if int(Weather.chance(world_seed, day, 0, "feast") * 100.0) >= CHANCE:
 		return false
 	for t: int in range(TOLD_AT, UNTIL + 1, 600):
@@ -40,9 +51,14 @@ static func turns() -> int:
 	return (UNTIL - TURNS_FROM - 6 * 60) / TURN_TICKS
 
 
+## The last one's end.
+static func end() -> int:
+	return TURNS_FROM + turns() * TURN_TICKS
+
+
 ## How much of it there is at `ticks` (0..1): it comes up with the first turn and goes with the last.
 static func much(ticks: int) -> float:
-	return clampf(minf(ticks - TURNS_FROM + 60, TURNS_FROM + turns() * TURN_TICKS - ticks) / 120.0, 0.0, 1.0)
+	return clampf(minf(ticks - TURNS_FROM + 60, end() - ticks) / 120.0, 0.0, 1.0)
 
 
 ## Point `angle` of the ring round `middle`.
@@ -78,11 +94,18 @@ static func arc(middle: Vector2, from: float, by: float) -> PackedVector2Array:
 	return out
 
 
+## The map's tiles the ring round the altar of `data` goes over.
+static func tiles(data: WorldData) -> Dictionary[Vector2i, bool]:
+	var out: Dictionary[Vector2i, bool] = {}
+	for p: Vector2 in arc(Vector2(data.altar_rect.get_center()) * Config.TILE + Vector2(Config.TILE, Config.TILE) / 2.0, 0.0, TAU):
+		out[Vector2i((p / Config.TILE).floor())] = true
+	return out
+
+
 ## Whether nothing was built on the ring round the altar of `data`.
 static func has_room(data: WorldData) -> bool:
 	var grid: PackedByteArray = data.blocked_grid()
-	for p: Vector2 in arc(Vector2(data.altar_rect.get_center()) * Config.TILE + Vector2(Config.TILE, Config.TILE) / 2.0, 0.0, TAU):
-		var c: Vector2i = Vector2i((p / Config.TILE).floor())
+	for c: Vector2i in tiles(data):
 		if not data.in_bounds(c) or grid[c.y * data.size.x + c.x] != 0:
 			return false
 	return true

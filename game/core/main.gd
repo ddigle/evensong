@@ -336,6 +336,7 @@ var _star_said: int = -1
 ## The village dances this evening (Feast; step_folk), and the last day it was told of.
 var feast: bool = false
 var _feast_said: int = -1
+var _feast_wait: int = 0  # steps till the next look, at once after the surface was away
 ## The night's falling star (view3d/star3d.gd draws it).
 var star: FallingStar = FallingStar.new()
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
@@ -1697,6 +1698,7 @@ func step_folk() -> void:
 			folk.clear()
 		folk = null
 		feast = false
+		_feast_wait = 0
 		# A guest gets the surface anew each time it comes up: the same world, so what was told stays told and the talk goes on.
 		var kind: int = Village.kind_of(world.data)
 		if visit != null and visit.world_seed == world.data.world_seed and _folk_kind == kind:
@@ -1712,11 +1714,15 @@ func step_folk() -> void:
 			folk = VillagerFolk.new()
 			folk.setup(world.entities, l.villagers, Village.origin_of(world.data), l.altar)
 	if folk == null or not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		feast = false
+		_feast_wait = 0
 		return  # hidden, or the host's hour is not here yet (_show_daylight)
 	var here: bool = player.data == world.data and player.vitals.alive() and not player.ui_locked
 	folk.altar_at(world.data.altar_rect)
 	var stand: Array[StringName] = world.village.standing_plots()
-	if _ticks_run % 30 == 0:
+	_feast_wait -= 1
+	if _feast_wait < 0:
+		_feast_wait = 29
 		_look_for_feast(stand)
 	folk.step(day_clock.ticks, stand, player.sim_position if here else Vector2.INF)
 	if _ticks_run % Village.RAISE_RETRY_TICKS == 0:
@@ -1729,7 +1735,7 @@ func _look_for_feast(stand: Array[StringName]) -> void:
 	feast = folk.dance(day >= 0 and Feast.on(world.data.world_seed, day) and Feast.has_room(world.data), stand)
 	if visit != null:
 		visit.feast = feast
-	if not feast or _feast_said == day or day_clock.ticks < Feast.TOLD_AT or day_clock.ticks > Feast.UNTIL or current_map != Config.MAP_SURFACE or hud == null:
+	if not feast or _feast_said == day or day_clock.ticks < Feast.TOLD_AT or day_clock.ticks >= Feast.end() or current_map != Config.MAP_SURFACE or hud == null:
 		return
 	_feast_said = day
 	hud.note(NamesKo.FEAST_TONIGHT, Config.NOTE_GOAL_MS)

@@ -3,6 +3,7 @@ extends "res://tests/base_test.gd"
 ## the altar, evenly spread for as many as there are, everyone in step, nobody jumps, and all are in before the dawn; none with too few people, with
 ## the altar away or something built on the ring; what they say on such a day.
 
+const DAYS_1: Array[int] = [6, 16]  # seed 1, the first twenty days
 const NewWorldsTest := preload("res://tests/test_new_worlds.gd")
 
 
@@ -12,6 +13,8 @@ func run() -> Array[String]:
 		_check_ring(kind)
 	_check_who()
 	_check_words()
+	_check_merchant()
+	await _check_main()
 	return failures
 
 
@@ -19,7 +22,8 @@ func _check_evenings() -> void:
 	var n: int = 0
 	for day: int in range(1, 201):
 		var on: bool = Feast.on(1, day)
-		check(on == Feast.on(1, day), "the same when asked again")
+		if day <= 20:
+			check(on == DAYS_1.has(day), "seed 1, day %d: the same on every machine and in every build (%s)" % [day, on])
 		n += 1 if on else 0
 		for t: int in range(Feast.TOLD_AT, Feast.UNTIL, 60 * 15) if on else []:
 			var w: Weather = Weather.at(1, day, t)
@@ -161,9 +165,76 @@ func _check_words() -> void:
 			var fits: PackedStringArray = VillagerTalk.lines_for(id, phase, null, null, Weather.Kind.CLEAR, true)
 			var plain: PackedStringArray = VillagerTalk.lines_for(id, phase, null)
 			check(not plain.has(fits[0]) and fits.size() == plain.size() + 1, "%s speaks of the dance first: %s" % [id, fits[0]])
+			for text: String in VillagerTalk.lines_for(id, phase, null, null, Weather.Kind.RAIN, true):
+				check(not text.contains("맑으니") and not text.contains("비는 안"), "%s, in the rain: %s" % [id, text])
 	var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(3, false)
 	for i: int in 5:
 		visit.talk(&"smith", null, null, DayClock.Phase.DAY)
 	visit.feast = true
 	check_eq(visit.talk(&"smith", null, null, DayClock.Phase.DAY).text, VillagerTalk.remark(&"smith", DayClock.Phase.DAY, null, 0, null, Weather.Kind.CLEAR, true),
 		"after many talks too")
+
+
+## The merchant finds his place off the ring, though his usual one is taken.
+func _check_merchant() -> void:
+	for kind: int in [Village.Kind.OAK, Village.Kind.NEAR]:
+		var d: WorldData = _world(kind, 2)
+		for e: EditLog.WorldEdit in Merchant.settle_edits(d):
+			EditLog.apply_to_data(d, e)
+		check(Merchant.tile_of(d) != Walls.NO_CELL and Feast.has_room(d), "village %d: he stands off the ring" % kind)
+		var usual: Vector2 = (Vector2(Merchant.preferred_tile(d)) + Vector2(0.5, 0.5)) * Config.TILE
+		var to: Vector2i = Merchant.target(d, [usual], [usual])
+		check(to != Merchant.preferred_tile(d) and not Feast.tiles(d).has(to), "village %d, somebody on his place: he goes to %s, not on the ring" % [kind, to])
+
+
+## In the game: told once, seen at once when the surface comes up, F in the prayer's circle is the prayer's.
+func _check_main() -> void:
+	Village.new_kind = Village.Kind.OAK
+	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+	add_node(main)
+	await await_frames(2)
+	main.set_physics_process(false)
+	var p: Player = main.player
+	p.local_input = false
+	var progress: WorldProgress = main.world_progress()
+	progress.altar_tier = 2
+	main.raise_village(true)
+	var day: int = 1
+	while not Feast.on(main.world.data.world_seed, day) or Feast.on(main.world.data.world_seed, day + 1):
+		day += 1
+	progress.day = day
+	main.day_clock.set_ticks(9000)
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.feast and main.visit.feast and not main.hud._note_texts.has(NamesKo.FEAST_TONIGHT), "it is that day: they speak of it, no note yet")
+	main.day_clock.set_ticks(Feast.TURNS_FROM + 100)
+	main._feast_wait = 0
+	main.step_folk()
+	check(main.hud._note_texts.has(NamesKo.FEAST_TONIGHT), "at dusk the note")
+	var middle: Vector2 = main.world.data.altar_center_px()
+	var who: Vector2 = main.folk.views[0].position
+	check(absf(who.distance_to(middle) - Feast.RADIUS) < 1.5, "in the ring")
+	p.teleport(who + (who - middle).normalized() * 8.0)
+	p.aim_sector = posmod(roundi((who - p.sim_position).angle() / (PI / 4.0)), 8)
+	var on: Array[int] = []
+	for sector: int in 8:
+		p.aim_sector = sector
+		if not FKey.villager(p, Aim.target_cell(p.sim_position, sector), main.folk).is_empty():
+			on.append(sector)
+	check(Prayer.in_circle(main.world.data, p.sim_position) and on.is_empty(), "in the circle no dancer takes the F (%s)" % [on])
+	p.teleport(who + (who - middle).normalized() * 20.0)
+	for sector: int in 8:
+		p.aim_sector = sector
+		if not FKey.villager(p, Aim.target_cell(p.sim_position, sector), main.folk).is_empty():
+			on.append(sector)
+	check(not Prayer.in_circle(main.world.data, p.sim_position) and not on.is_empty(), "from outside one speaks to them")
+	main.world.visible = false
+	main.step_folk()
+	check(not main.feast, "below ground: none")
+	progress.day = day + 1
+	main.world.visible = true
+	main.step_folk()
+	check(not main.feast and not main.folk.plans[0].at(Feast.TURNS_FROM + 100).dances, "up again on another evening: not for one step")
+	Village.new_kind = Village.Kind.NONE
+	check_eq(SfxScene.tune_at(Feast.TURNS_FROM, 20.0), 0.0, "the tune begins with the first turn")
+	check(is_equal_approx(SfxScene.tune_at(Feast.TURNS_FROM - 60, 20.0), 19.0), "and a second early in its last bar")

@@ -17,12 +17,15 @@ const LOOPS: Dictionary[StringName, String] = {&"rain": "res://art/ambience/rain
 const LOOP_DB: Dictionary[StringName, float] = {&"rain": -13.0, &"wind": -12.0, &"feast": -11.0}
 ## The tune of the dance (Feast) is whole this near the altar and gone that far from it (px).
 const TUNE_PX: Vector2 = Vector2(90.0, 420.0)
+## It may be this far off the clock (sec).
+const TUNE_SLACK: float = 0.12
 const LOOP_SPEED: float = 0.8
 
 var main: Main
 ## The loops that sound, and how strong each is now (0..1).
 var loops: Dictionary[StringName, AudioStreamPlayer] = {}
 var loud: Dictionary[StringName, float] = {&"rain": 0.0, &"wind": 0.0, &"feast": 0.0}
+var _tune_off: int = 0  # ticks it has been so
 var _player: Player = null
 ## The surface at the last look (a world just loaded or just joined is told where its altar is, nobody moved it).
 var _data: WorldData = null
@@ -116,9 +119,26 @@ func _hear_weather(delta: float) -> void:
 			add_child(p)
 			loops[id] = p
 			if DisplayServer.get_name() != "headless":
-				# the tune's bars go by the clock, so that everyone claps where the ring stands
-				p.play(fposmod((main.day_clock.ticks - Feast.TURNS_FROM) / float(Config.NET_TICK_RATE), s.get_length()) if id == &"feast" else 0.0)
+				p.play(tune_at(main.day_clock.ticks, s.get_length()) if id == &"feast" else 0.0)
 		loops[id].volume_db = LOOP_DB[id] + linear_to_db(loud[id])
+	if loops.has(&"feast") and loops[&"feast"].playing:
+		_keep_time(loops[&"feast"])
+
+
+## The tune's bars go by the surface's clock, so that the claps fall where the ring stands: set right when it is off (at its start, and after a long
+## frame, whose ticks the game drops while the sound goes on).
+func _keep_time(p: AudioStreamPlayer) -> void:
+	var long: float = p.stream.get_length()
+	var due: float = tune_at(main.day_clock.ticks, long)
+	var off: float = wrapf(p.get_playback_position() - due, -long / 2.0, long / 2.0)
+	_tune_off = _tune_off + 1 if absf(off) > TUNE_SLACK else 0
+	if _tune_off > 20:
+		_tune_off = 0
+		p.seek(due)
+
+
+static func tune_at(ticks: int, long: float) -> float:
+	return fposmod((ticks - Feast.TURNS_FROM) / float(Config.NET_TICK_RATE), long)
 
 
 func _tune() -> float:

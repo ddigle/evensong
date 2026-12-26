@@ -205,7 +205,7 @@ static func _dance(p: Plan, place: Vector2, middle: Vector2, ring: float) -> voi
 		p.legs[p.legs.size() - 1].pace = Feast.PACE
 		_stand(p, t + _ticks(turn, p.speed * Feast.PACE), at, facing, false)
 		p.legs[p.legs.size() - 1].dances = true
-	t = Feast.TURNS_FROM + Feast.turns() * Feast.TURN_TICKS
+	t = Feast.end()
 	_go(p, t, back)
 	_stand(p, t + _ticks(back, p.speed), place, RigData.facing_toward(place, middle), false)
 

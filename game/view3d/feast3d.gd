@@ -7,7 +7,6 @@ extends Node3D
 const PETALS: int = 140
 const HUE: Color = Color(0.34, 0.22, 0.1)
 
-var turns_begun: int = 0  # tests
 var _petals: MultiMeshInstance3D
 var _mat: ShaderMaterial
 var _ground: Ground3D
@@ -44,11 +43,10 @@ func follow(on: bool, ticks: int, middle: Vector2, delta: float) -> void:
 	var turn: int = floori((ticks - Feast.TURNS_FROM) / float(Feast.TURN_TICKS))
 	var in_turn: int = posmod(ticks - Feast.TURNS_FROM, Feast.TURN_TICKS)
 	if turn != _turn and turn >= 0 and in_turn < 30:
-		turns_begun += 1
 		_rite.wave(middle, Feast.RADIUS + 14.0, 1.6, HUE, 0.6)
 	_turn = turn
 	_way = move_toward(_way, (1.0 if turn % 2 == 0 else -1.0) if in_turn < Feast.TURN_TICKS * 0.8 else 0.0, delta * 1.5)
 	_round += _way * delta * 0.75
 	_mat.set_shader_parameter(&"much", much)
-	_mat.set_shader_parameter(&"round", _round)
+	_mat.set_shader_parameter(&"gone", _round)
 	_mat.set_shader_parameter(&"middle", _ground.at(middle))
