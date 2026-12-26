@@ -56,7 +56,7 @@ func setup(p_data: WorldData, p_ground: GroundView) -> void:
 	data = p_data
 	_layout = Village.layout_of(data)
 	var path: String = _layout.art + "ground.png"
-	if Village.grows(_layout.kind) and not _layout.solids.is_empty() and ResourceLoader.exists(path):
+	if Village.is_modelled(_layout.kind) and not _layout.solids.is_empty() and ResourceLoader.exists(path):
 		_build(load(path) as Texture2D)
 	_follow_visibility()
 

@@ -2637,7 +2637,7 @@ func _update_next_step() -> void:
 		if progress != null and progress.altar_tier >= NEXT_STEP_LAST_TIER:
 			step = tier2_step(inv, progress, map, _entrance2_way(), _relic_lies(inv, progress, Config.SAINT_RELIC),
 				_relic_stored(inv, progress, Config.SAINT_RELIC), _not_standing(gone), player.class_id() == Mining.MINER_CLASS,
-				Village.present(player.data) and not Village.grows(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
+				Village.present(player.data) and not Village.has_open_ground(Village.kind_of(player.data)))  # QA 12-15 (사람이 정함): past the first hour, on to the tier-2 raise
 			_next_done = step.is_empty() and progress.altar_tier >= NEXT_STEP_END_TIER
 		else:
 			var lies: bool = _relic_lies(inv, progress, Config.BOSS_RELIC)
@@ -2647,7 +2647,7 @@ func _update_next_step() -> void:
 				met = _next_met.duplicate()
 				met.append(Crafting.RELIC)
 			step = next_step(inv, Village.present(player.data), progress, met, player.class_id() == Mining.MINER_CLASS, lies,
-				Village.grows(Village.kind_of(player.data)), stored, gone)
+				Village.has_open_ground(Village.kind_of(player.data)), stored, gone)
 			_next_done = step.is_empty() and progress == null
 			if map != Config.MAP_SURFACE and not _bench_passed(inv, met, gone, stored) and not lies:
 				step = PackedStringArray()  # R84: from the anvil's step on (its iron is mined down there), as from the leader's before

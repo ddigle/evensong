@@ -17,6 +17,7 @@ extends RefCounted
 ##   --no-evening                 start with the evening darkness and the altar light off (F4 toggles)
 ##   --no-village                 a new world is the plain surface, without its start village (tests, bots: Village.new_kind)
 ##   --village=<none|front|oak|near>  R106: the start village a new world gets (a saved world keeps its own)
+##   --map=<old|new>              R110, on trial: new = a new world gets the village laid out anew (Village.Kind.RIVER; a saved world keeps its own)
 ##   --low                        R101: the 3D picture drawn cheaper (the settings' 화질 "가볍게")
 ##   --dummies                    offline: the other classes stand on the next spawn slots (tests, screenshots; R92: a plain start has none)
 ##   --sfx-tour                   2-3: instead of the game, every sound effect one after another by name (core/sfx_tour.gd)
@@ -200,6 +201,8 @@ var no_evening: bool = false
 var no_village: bool = false
 ## R106: the kind a new world's start village is (Village.KIND_NAMES; -1: the usual one).
 var village: int = -1
+## R110: --map=new.
+var map_new: bool = false
 var low: bool = false
 var dummies: bool = false
 var sfx_tour: bool = false
@@ -423,6 +426,11 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.village = Village.KIND_NAMES[value]
 				else:
 					o.errors.append("%s: none, front, oak or near" % raw)
+			"map":
+				if value in ["old", "new"]:
+					o.map_new = value == "new"
+				else:
+					o.errors.append("%s: old or new" % raw)
 			"low":
 				o.low = true
 			"dummies":
@@ -788,6 +796,8 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 	if o.join and not o.world_name.is_empty():
 		# M13b: ● R54 the world is the host's (a client plays the host's world and never writes it); a client brings its character.
 		o.errors.append("--world: the world is the host's (--host --world=<name>); a client joins with --character=<name>")
+	if o.map_new and (o.no_village or o.village >= 0):
+		o.errors.append("--map=new: brings its own village; not with --village / --no-village")
 	if not o.bench.is_empty():
 		o.no_save = true  # perf-1211: a bench never writes (its scene's test flags would go into a world)
 		if o.host or o.join or not o.world_name.is_empty() or not o.character_name.is_empty():

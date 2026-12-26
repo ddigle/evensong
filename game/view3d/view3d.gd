@@ -221,7 +221,7 @@ func _start() -> void:
 	ground = Ground3D.new()
 	var below: bool = world.data.map_id != Config.MAP_SURFACE
 	var village: int = Village.kind_of(world.data)
-	var oak: bool = not below and Village.grows(village)
+	var oak: bool = not below and Village.is_modelled(village)
 	if oak:
 		Solids3D.heights_into(ground, Vector2(Village.origin_of(world.data) * Config.TILE), village)
 	flat = Flat3D.new()

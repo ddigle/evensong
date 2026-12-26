@@ -502,7 +502,7 @@ static func shade_box(pts: PackedVector2Array) -> Rect2i:
 ## Whether village px `v` of the ground drawn here is the stream's water (a blue pixel of the tile over it: the water-grass set's water is
 ## the only ground with more blue than red). The tile of cell c covers village px c * TILE + TILE / 2 on (_build_ground).
 func wet_at(v: Vector2i) -> bool:
-	if Village.grows(kind):
+	if Village.is_modelled(kind):
 		return _floor != null and _floor.wet_at(v)
 	if _ground_layer == null:
 		return false
