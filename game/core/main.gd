@@ -1656,7 +1656,7 @@ func weather() -> Weather:
 ## The day the surface's sky goes by (Weather, FallingStar), -1 while there is none: a pinned clock, a screenshot, a bench, no surface.
 func sky_day() -> int:
 	var o: CliOptions = CliOptions.current()
-	if day_clock.pinned or not o.screenshot.is_empty() or not o.bench.is_empty():
+	if day_clock.pinned or Weather.stands_still(o):
 		return -1
 	if _in_session():
 		return net.sky_day()

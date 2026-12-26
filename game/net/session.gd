@@ -301,7 +301,7 @@ func weather() -> Weather:
 ## The day Weather and FallingStar go by here (Weather.session_key), -1 while there is none: no surface, a pinned clock, a guest without the hour.
 func sky_day() -> int:
 	var told: bool = client != null and client.hour != null
-	if world == null or world.data == null or day == null or day.pinned or role == Role.CLIENT and not told:
+	if world == null or world.data == null or day == null or day.pinned or Weather.stands_still(options) or role == Role.CLIENT and not told:
 		return -1
 	return Weather.session_key(client.hour.clock, client.hour.tick, client.host_now()) if told else Weather.session_key(day.ticks, tick, tick)
 

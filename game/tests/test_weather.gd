@@ -63,6 +63,8 @@ func _check_session() -> void:
 			days += 1 if host != last else 0
 			last = host
 		check(days >= 3 and days <= 4, "the days go by (%d in three, began at %d)" % [days, began])
+	for s: int in 40:
+		check_eq(Weather.kind_of(s, Weather.session_key(0, 0, 3000), 0), Weather.Kind.CLEAR, "a new world's first morning is clear in a session too (%d)" % s)
 	check_eq(Weather.session_key(cycle - 1, 0, 0), Weather.session_key(0, 0, 0), "an hour told a tick apart at the day's edge is the same session's")
 
 
