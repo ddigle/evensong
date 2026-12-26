@@ -33,6 +33,9 @@ class Spot:
 	var outdoors: bool = false
 	## How much of it shows (0..1: the door's fade).
 	var shown: float = 0.0
+	## In the ring round the altar (Feast), and how high off the ground (px).
+	var dances: bool = false
+	var hop: float = 0.0
 
 
 ## One stretch of the day: from tick `from` (to the next leg's) along `path` (one point: it stands there).
@@ -46,6 +49,9 @@ class Leg:
 	## Standing: which way at first, and whether it looks about.
 	var facing: int = RigData.Dir.SOUTH
 	var looks: bool = false
+	## Its part in the dance: how fast it goes beside a walk.
+	var dances: bool = false
+	var pace: float = 1.0
 
 	func length() -> float:
 		return marks[marks.size() - 1]
@@ -80,7 +86,7 @@ class Plan:
 		var s: Spot = Spot.new()
 		s.outdoors = leg.outdoors
 		var done: int = t - leg.from
-		var gone: float = done * speed
+		var gone: float = done * speed * leg.pace
 		if leg.path.size() > 1 and gone < leg.length():
 			s.walking = true
 			var i: int = 1
@@ -94,6 +100,9 @@ class Plan:
 			var look: int = done / maxi(Config.VILLAGER_LOOK_TICKS, 1)
 			if leg.looks and look > 0:
 				s.facing = LOOKS[(look + leg.from + String(id).length()) % LOOKS.size()]
+		if leg.dances:
+			s.dances = true
+			s.hop = absf(sin(PI * (t - Feast.TURNS_FROM) / Feast.BEAT_TICKS)) * Feast.HOP * (0.5 if s.walking else 1.0)
 		if s.outdoors:
 			s.shown = clampf(minf(t - out_at, in_at - t) / float(maxi(Config.VILLAGER_FADE_TICKS, 1)), 0.0, 1.0)
 		return s
@@ -116,7 +125,9 @@ static func path(cells: Array[Vector2i]) -> PackedVector2Array:
 
 ## The plan of layout entry `entry`, with the altar's place at the village's own spot (`altar`: its footprint's top-left cell; where it stands
 ## at dusk it faces it) and `tick_rate` ticks a second. `away`: `entry` is an away_entry, whose evening ends at home: in at once.
-static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET_TICK_RATE, away: bool = false) -> Plan:
+## `ring`: the evening is a Feast's, and this its place in the ring (radians; NAN: an evening like any other).
+static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET_TICK_RATE, away: bool = false,
+		ring: float = NAN) -> Plan:
 	var p: Plan = Plan.new()
 	p.id = StringName(str(entry["id"]))
 	p.group = StringName(str(entry.get("group", "")))
@@ -135,6 +146,8 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	p.home_at = maxi(Config.DAY_TICKS + Config.VILLAGER_HOME_TICKS + (door.x * 197 + door.y * 29) % apart, p.dusk_at + _ticks(evening, p.speed))
 	if away:
 		p.home_at = p.dusk_at + _ticks(evening, p.speed)
+	if not is_nan(ring):
+		p.home_at += Feast.LONGER
 	p.in_at = p.home_at + _ticks(home, p.speed)
 	_stand(p, 0, feet(door), RigData.Dir.SOUTH, false, false)
 	_go(p, p.out_at, day[0])
@@ -161,9 +174,40 @@ static func plan(entry: Dictionary, altar: Vector2i, tick_rate: int = Config.NET
 	var place: Vector2 = evening.path[evening.path.size() - 1]
 	var middle: Vector2 = (Vector2(altar) + Vector2(Config.ALTAR_FOOTPRINT) / 2.0) * Config.TILE
 	_stand(p, p.dusk_at + _ticks(evening, p.speed), place, RigData.facing_toward(place, middle), false)
+	if not is_nan(ring):
+		_dance(p, place, middle, ring)
 	_go(p, p.home_at, home)
 	_stand(p, p.in_at, feet(door), RigData.Dir.SOUTH, false, false)
 	return p
+
+
+## The evening's dance from `place` by the altar and back there (Feast), `ring` being its place in the ring.
+static func _dance(p: Plan, place: Vector2, middle: Vector2, ring: float) -> void:
+	var own: float = (place - middle).angle()
+	var points: PackedVector2Array = PackedVector2Array([place])
+	points.append_array(Feast.arc(middle, own, angle_difference(own, ring)))
+	var there: Leg = _along(points)
+	var home: PackedVector2Array = points.duplicate()
+	home.reverse()
+	var back: Leg = _along(home)
+	var at: Vector2 = Feast.point(middle, ring)
+	var facing: int = RigData.facing_toward(at, middle)
+	var t: int = maxi(Feast.FROM, p.legs[p.legs.size() - 1].from)
+	_go(p, t, there)
+	p.legs[p.legs.size() - 1].dances = true
+	_stand(p, t + _ticks(there, p.speed), at, facing, false)
+	p.legs[p.legs.size() - 1].dances = true
+	for k: int in Feast.turns():
+		t = Feast.TURNS_FROM + k * Feast.TURN_TICKS
+		var turn: Leg = _along(Feast.arc(middle, ring, TAU if k % 2 == 0 else -TAU))
+		_go(p, t, turn)
+		p.legs[p.legs.size() - 1].dances = true
+		p.legs[p.legs.size() - 1].pace = Feast.PACE
+		_stand(p, t + _ticks(turn, p.speed * Feast.PACE), at, facing, false)
+		p.legs[p.legs.size() - 1].dances = true
+	t = Feast.TURNS_FROM + Feast.turns() * Feast.TURN_TICKS
+	_go(p, t, back)
+	_stand(p, t + _ticks(back, p.speed), place, RigData.facing_toward(place, middle), false)
 
 
 ## `entry` as it is lived with the altar off the plaza, on village cells `altar` (an empty rect: carried): home at dusk by the way it came out. The
@@ -207,8 +251,12 @@ static func _walk(way: Variant) -> Leg:
 	var cells: Array[Vector2i] = []
 	for c: Variant in way:
 		cells.append(_cell(c))
+	return _along(path(cells))
+
+
+static func _along(points: PackedVector2Array) -> Leg:
 	var leg: Leg = Leg.new()
-	leg.path = path(cells)
+	leg.path = points
 	leg.marks.append(0.0)
 	for i: int in range(1, leg.path.size()):
 		leg.marks.append(leg.marks[i - 1] + leg.path[i - 1].distance_to(leg.path[i]))
@@ -278,10 +326,14 @@ class Hold:
 			lag = 0
 			tired = false
 			moved = 0
+		if lag > 0 and p.at(ticks).dances:
+			lag = 0  # the ring does not wait (VillagerFolk fades it over to its place)
 		var s: Spot = p.at(ticks - lag)
 		var by: bool = s.outdoors and near.is_finite() and s.pos.distance_to(near) <= Config.VILLAGER_TALK_PX
 		if lag >= Config.VILLAGER_WAIT_TICKS:
 			tired = true
+		if by and s.dances:
+			by = false  # nobody stops the ring
 		if by and not tired:
 			if s.walking:
 				lag += maxi(moved, 0)

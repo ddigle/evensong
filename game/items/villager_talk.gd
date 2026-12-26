@@ -43,9 +43,12 @@ class Visit:
 	var requests: bool = true
 	## The surface, for what the lines say stands in the village (null: as at the altar's tier, the altar at home).
 	var data: WorldData = null
+	## They dance tonight (Feast).
+	var feast: bool = false
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
-	## The sky each last spoke under, and the remark it was at as that sky came: a new weather's lines are said first.
+	## The sky each last spoke under (with FEAST: on the day of a dance), and the remark it was at as that sky came: a new weather's lines are said first.
+	const FEAST: int = 100
 	var _skies: Dictionary[StringName, int] = {}
 	var _since: Dictionary[StringName, int] = {}
 
@@ -97,11 +100,12 @@ class Visit:
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
 		var said: int = turn / 2 if r != null else turn
-		if sky != _skies.get(id, Weather.Kind.CLEAR):
-			_skies[id] = sky
-			_since[id] = said if sky != Weather.Kind.CLEAR else 0
+		var under: int = sky + (FEAST if feast else 0)
+		if under != _skies.get(id, Weather.Kind.CLEAR):
+			_skies[id] = under
+			_since[id] = said if under != Weather.Kind.CLEAR else 0
 		var from: int = _since.get(id, 0)
-		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky)
+		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky, feast)
 		return out
 
 
@@ -110,13 +114,15 @@ static func knows(id: StringName) -> bool:
 
 
 ## The line `id` says as its number `turn` in phase `phase` of a world with progress `p` (null: a new one's) and surface `data` (Visit.data).
-static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR) -> String:
-	var fits: PackedStringArray = lines_for(id, phase, p, data, sky)
+static func remark(id: StringName, phase: int, p: WorldProgress, turn: int, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
+		feast: bool = false) -> String:
+	var fits: PackedStringArray = lines_for(id, phase, p, data, sky, feast)
 	return "" if fits.is_empty() else NamesKo.villager_line(fits[posmod(turn, fits.size())])
 
 
-## Every line of `id` that is true now, those of the weather first, then the others with a condition (each part begun at another line every day).
-static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR) -> PackedStringArray:
+## Every line of `id` that is true now, those of a day with a dance and of the weather first, then the others with a condition (each part begun at another line every day).
+static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldData = null, sky: int = Weather.Kind.CLEAR,
+		feast: bool = false) -> PackedStringArray:
 	var rows: Array = NamesKo.VILLAGER_LINES.get(id, [])
 	var over: PackedStringArray = []
 	var now: PackedStringArray = []
@@ -124,11 +130,11 @@ static func lines_for(id: StringName, phase: int, p: WorldProgress, data: WorldD
 	for row: Array in rows:
 		var text: String = row[0]
 		var when: Dictionary = row[1]
-		if not _holds(when, phase, p, data, sky):
+		if when.has("feast") and not feast or not _holds(when, phase, p, data, sky):
 			continue
 		if when.is_empty():
 			ever.append(text)
-		elif when.has("sky") and sky != Weather.Kind.CLEAR:
+		elif when.has("feast") or when.has("sky") and sky != Weather.Kind.CLEAR:
 			over.append(text)
 		else:
 			now.append(text)

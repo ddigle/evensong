@@ -521,6 +521,7 @@ const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
+const FEAST_TONIGHT: String = "주민들이 춤을 추러 제단 앞에 모입니다"
 ## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
@@ -1104,6 +1105,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 세네요. 울타리가 또 넘어갈까 봐 걱정입니다.", {"sky": [Weather.Kind.WIND]}],
 		["새벽 공기는 달아요. 그때 물을 주면 작물이 더 좋아하는 것 같아요.", {}],
 		["씨앗은 심은 만큼 돌아옵니다. 몇 알은 꼭 남겨 두세요.", {}],
+		["오늘은 밭일을 일찍 접으려고요. 저녁에 제단 앞에서 다 같이 춤추기로 했거든요.", {"feast": true, "at": _LIT}],
+		["발이 꼬여도 아무도 안 웃어요. 같이 도시지요.", {"feast": true, "at": _LATE}],
 	],
 	&"innkeeper": [
 		["먼 길 가시기 전에 고기라도 챙기세요. 먹으면 다친 데가 좀 낫습니다.", {}],
@@ -1122,6 +1125,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 불어서 빨래가 금방 마르겠어요. 날아가지만 않으면요.", {"sky": [Weather.Kind.WIND]}],
 		["새벽에 떠나는 손님들은 늘 말수가 적더라고요. 저도 조용히 배웅만 해요.", {}],
 		["모두 제단에 모여 기도하는 저녁이 저는 제일 좋아요.", {"at": _LATE, "home": true}],
+		["날이 맑으니 오늘 저녁엔 다들 춤추러 나올 거예요. 해 질 녘에 제단 앞으로 오세요.", {"feast": true, "at": _LIT}],
+		["여관을 비워 두고 나왔어요. 이런 밤에 방에 있을 손님은 없으니까요.", {"feast": true, "at": _LATE}],
 	],
 	&"smith": [
 		["장비는 부서지기 전에 고치세요. 모루에 주괴만 있으면 됩니다.", {}],
@@ -1140,6 +1145,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 불면 풀무질을 덜 해도 됩니다. 이런 날은 불이 잘 붙지요.", {"sky": [Weather.Kind.WIND]}],
 		["무기는 떠나기 전에 한 번 더 보십시오. 싸우다 부러지면 늦습니다.", {}],
 		["지도자가 쓰러졌다는 소식에 망치가 다 가볍습니다.", {"leader": true, "saint": false}],
+		["저녁에 춤을 춘답니다. 저는 박자만 맞출 겁니다. 아마도요.", {"feast": true, "at": _LIT}],
+		["망치질보다 이게 더 숨이 찹니다.", {"feast": true, "at": _LATE}],
 	],
 	&"miller": [
 		["바람 좋은 날엔 풍차가 노래를 합니다. 가만히 들어 보세요.", {}],
@@ -1158,6 +1165,8 @@ const VILLAGER_LINES: Dictionary[StringName, Array] = {
 		["바람이 참 좋습니다. 오늘은 밀을 두 배는 빻겠습니다.", {"sky": [Weather.Kind.WIND]}],
 		["바람이 셀 때는 날개 가까이 가지 마세요. 보기보다 빠릅니다.", {"sky": [Weather.Kind.WIND]}],
 		["새벽에는 온 마을에 빵 냄새가 퍼집니다. 제 자랑이지요.", {}],
+		["오늘 저녁엔 풍차도 쉬고 저도 춤을 춥니다. 하늘을 보니 비는 안 오겠어요.", {"feast": true, "at": _LIT}],
+		["밀가루가 날려도 봐주세요. 돌다 보면 어쩔 수가 없습니다.", {"feast": true, "at": _LATE}],
 		["지도자가 쓰러진 뒤로는 던전 쪽 바람에서도 재 냄새가 덜 납니다.", {"leader": true, "saint": false}],
 	],
 }

@@ -45,9 +45,11 @@ func _init() -> void:
 	_rain = _material("res://view3d/rain.gdshader")
 	_splash = _material("res://view3d/splash.gdshader")
 	_gust = _material("res://view3d/gust.gdshader")
-	streaks = _many(STREAKS, _rain, _corners())
-	splashes = _many(SPLASHES, _splash, _corners())
-	gusts = _many(GUSTS, _gust, _strip())
+	streaks = many(STREAKS, _rain, _corners())
+	splashes = many(SPLASHES, _splash, _corners())
+	gusts = many(GUSTS, _gust, _strip())
+	for n: Node3D in [streaks, splashes, gusts]:
+		add_child(n)
 	_build_leaves()
 	for i: int in SHEETS.size():
 		var q: PlaneMesh = PlaneMesh.new()
@@ -105,7 +107,8 @@ static func _mesh_of(uv: PackedVector2Array) -> Array:
 	return arr
 
 
-func _many(n: int, m: ShaderMaterial, arr: Array) -> MultiMeshInstance3D:
+## `n` of the shape `arr` that shader `m` puts where they are; hidden.
+static func many(n: int, m: ShaderMaterial, arr: Array) -> MultiMeshInstance3D:
 	var a: ArrayMesh = ArrayMesh.new()
 	a.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	a.surface_set_material(0, m)
@@ -119,7 +122,6 @@ func _many(n: int, m: ShaderMaterial, arr: Array) -> MultiMeshInstance3D:
 	out.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	out.custom_aabb = AABB(Vector3(-1e5, -1e3, -1e5), Vector3(2e5, 2e3, 2e5))  # the shaders put them round the look
 	out.visible = false
-	add_child(out)
 	return out
 
 

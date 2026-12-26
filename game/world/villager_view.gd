@@ -78,6 +78,7 @@ func show_spot(s: Villagers.Spot, origin: Vector2) -> void:
 		frame = 0
 		_time = 0.0
 	facing = s.facing
+	rig.position.y = -roundf(s.hop)
 	if not visible:
 		bubble.hush()
 	_draw_frame()
