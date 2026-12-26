@@ -5,6 +5,7 @@ extends "res://tests/base_test.gd"
 
 const DEEP: float = 1.0
 const LOWER: float = 1.2  # units
+const FIRE_GAP: float = 0.2  # units, from a fire's foot to the nearest corner of its lamp or candle
 
 
 func run() -> Array[String]:
@@ -119,6 +120,7 @@ func _check_game() -> void:
 	_stand(main, view, home)
 	_check_mouse(main, view)
 	_check_written(main, view)
+	_check_altar(main, view)
 	# the camera stops where its picture ends, not where a flat one would
 	_stand(main, view, Vector2(world.data.size.x * Config.TILE / 2.0, 20.0))
 	check_eq(main.camera.global_position.y, roundf(size.y / 2.0 / Ground3D.LOOK), "at the map's north edge")
@@ -235,6 +237,56 @@ func _check_written(main: Main, view: View3D) -> void:
 	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.LOOK)
 	check((under - ground).cross(fwd).length() < 0.02 and absf((foot.y - under.y) / Ground3D.LOOK - (under - ground).dot(fwd)) < 0.02,
 		"the ground behind a card's px lies by the camera's angle, not by the map's depth (foot.gdshaderinc)")
+
+
+## A model's own depth is the camera's on every map: at each tier the altar's fires burn on the lamps and candles of its model, each where it burns on a map
+## of the usual depth, and the marks of a prayer lie there too.
+func _check_altar(main: Main, view: View3D) -> void:
+	var altar: Altar = main.world.altar
+	var was: int = altar.tier
+	var lamps: int = Config.PRAYER_LAMP_FLAMES.size()
+	for tier: int in 3:
+		altar.set_tier(tier)
+		if not check(altar.seen != null and altar.fires.size() == lamps + (0 if tier == 0 else 4), "tier %d: the altar's model and its fires" % tier):
+			continue
+		Ground3D.A = Ground3D.LOOK
+		var usual: PackedVector3Array = _fires_at(altar, view)
+		Ground3D.A = DEEP
+		var here: PackedVector3Array = _fires_at(altar, view)
+		var points: PackedVector3Array = view.solids.shown[altar.seen].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		var moved: float = 0.0
+		var worst: float = 0.0
+		for i: int in here.size():
+			moved = maxf(moved, here[i].distance_to(usual[i]))
+			var gap: float = INF
+			for p: Vector3 in points:
+				gap = minf(gap, p.distance_to(here[i]))
+			worst = maxf(worst, gap)
+		check(moved < 0.001 and worst < FIRE_GAP, "tier %d: every fire burns on the model (%.2f units off it, %.2f from its place)" % [tier, worst, moved])
+		var embers: PackedInt32Array = []
+		embers.resize(lamps)
+		embers.fill(Altar.Look.EMBER)
+		altar.show_lamps(embers)
+		view._mark_lamps()
+		var off: float = 0.0
+		for i: int in lamps:
+			var way: Vector3 = view._marks[i].position - view.solids.shown[altar.seen].position - usual[i]
+			off = maxf(off, Vector2(way.x, way.z).length())
+		check(off < 0.001, "tier %d: an ember glows where its lamp's fire was (%.2f units off)" % [tier, off])
+		altar.show_lamps(PackedInt32Array())
+	altar.set_tier(was)
+	view.solids.follow(0.0)
+	view._mark_lamps()
+
+
+## Where the altar's fires are drawn now, from its model's foot.
+func _fires_at(altar: Altar, view: View3D) -> PackedVector3Array:
+	view.solids.stage.revision += 1
+	view.solids.follow(0.0)
+	var out: PackedVector3Array = []
+	for f: SolidStage.Seen in altar.fires:
+		out.append(view.solids.shown[f].position - view.solids.shown[altar.seen].position)
+	return out
 
 
 ## Px `p` of the upper picture, in 3D.

@@ -1023,7 +1023,7 @@ func _mark_lamps() -> void:
 		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER
 		if _marks[i].visible:
 			var p: Vector3 = a.lamp_at(i)
-			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.A) * Ground3D.PX
+			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.LOOK) * Ground3D.PX  # within its model (Solids3D.lifts)
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
 				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
 	for i: int in range(n, _marks.size()):

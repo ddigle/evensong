@@ -5,7 +5,8 @@ extends RefCounted
 ## A map may lie deeper or flatter than that (Village.Layout.depth): with A = 1 a tile is as deep as it is wide, and looks lower than wide.
 ## The start village has real heights (its banks, the pond's bed: Solids3D's bake); they fade out past its edge. The rules know nothing of them.
 
-## The sine of the camera's angle over the ground (Cards3D.PITCH). It is the same on every map: what is to look upright, in shape or in its place in the picture goes by this.
+## The sine of the camera's angle over the ground (Cards3D.PITCH). It is the same on every map: what is to look upright, in shape or in its place in the picture goes by this,
+## and so does what lies within a baked model (art/hd2d: they are made for this depth).
 const LOOK: float = 0.62
 ## The depth of the map that is drawn now: View3D sets it as it starts and puts LOOK back as it stops. Where a flat point lies goes by this,
 ## here and in the shaders (`ground_depth`). Without a picture ask Village.depth_of.
