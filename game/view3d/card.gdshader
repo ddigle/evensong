@@ -47,7 +47,7 @@ void vertex() {
 	// nearer in depth only, so that what is drawn a little under the feet lies on the ground
 	vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	vec4 p = PROJECTION_MATRIX * v;
-	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + 0.5 + (IN_SHADOW_PASS ? 0.0 : down), 1.0);
+	vec4 q = PROJECTION_MATRIX * vec4(v.xy, v.z + (IN_SHADOW_PASS ? 0.0 : 0.5 + down), 1.0);
 	p.z = q.z / q.w * p.w;
 	POSITION = p;
 }
