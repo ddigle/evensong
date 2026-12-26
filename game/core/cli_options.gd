@@ -150,6 +150,8 @@ extends RefCounted
 ##   --time=<day|dusk|night|dawn>  the surface's clock stands still at that hour (screenshots, tests: dusk = the M1 evening); --time=<n>
 ##                                starts it n ticks into a day (Config.DAY_TICKS of day, then the night) and lets it run. Without it a
 ##                                --screenshot stands at dusk (as every screenshot before the clock)
+##   --weather=<clear|rain|fog|wind>  the surface's weather stays that (Weather). Without it: the world's own while the clock runs, clear while --time
+##                                pins it, for a screenshot and in a --bench
 ##   --test-heretic-kind=<kind>[:elite][,...]   the kinds (Config.HERETIC_KINDS) of the --test-heretic / --test-dungeon-heretic heretics in
 ##                                order (the last one for the rest; default knife), :elite = an elite
 ##   --spread-fast                the corruption spreads every Config.SPREAD_FAST_INTERVAL_TICKS in place of SPREAD_INTERVAL_TICKS (to watch
@@ -307,6 +309,8 @@ var title: bool = false
 ## morning, a saved one's); --test-heretic-kind: [kind (StringName), elite (bool)] per test heretic in order.
 var time_pin: String = ""
 var time_start: int = -1
+## --weather: Weather.Kind, or -1 for the world's own.
+var weather: int = -1
 var test_heretic_kinds: Array[Array] = []
 ## 2-3: --spread-fast (WorldRules.make_spread).
 var spread_fast: bool = false
@@ -593,6 +597,10 @@ static func parse(argv: PackedStringArray) -> CliOptions:
 					o.time_start = value.to_int()
 				else:
 					o.errors.append("%s: expected --time=<day|dusk|night|dawn> or a tick >= 0" % raw)
+			"weather":
+				o.weather = Weather.NAMES.find(value)
+				if o.weather < 0:
+					o.errors.append("%s: expected --weather=<%s>" % [raw, "|".join(Weather.NAMES)])
 			"spread-fast":
 				o.spread_fast = true
 			"test-no-spread":

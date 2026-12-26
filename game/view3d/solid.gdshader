@@ -5,6 +5,7 @@ render_mode cull_back, specular_disabled, diffuse_lambert_wrap;
 #include "solid.gdshaderinc"
 // Solids: pixel textures kept crisp at any size, wind, shining panes, and a hole where the player stands behind.
 uniform sampler2D atlas : source_color, filter_linear, repeat_disable;
+global uniform float wet;
 global uniform float shine;    // how bright windows and flames are
 instance uniform vec3 tint = vec3(1.0);    // over 1: a hit's flash
 instance uniform float risen = 1.0;    // a felled tree on its way out: how much of it is there
@@ -17,7 +18,7 @@ void vertex() {
 void fragment() {
 	vec4 c = crisp(atlas, UV);
 	vec3 w = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	ALBEDO = c.rgb * COLOR.r * tint * under_clouds(flat_px(w));
+	ALBEDO = c.rgb * (1.0 - 0.16 * wet) * COLOR.r * tint * under_clouds(flat_px(w));
 	EMISSION = c.rgb * (max(tint - 1.0, 0.0) + UV2.y * shine + zone_dots(flat_px(w), floor(UV * vec2(textureSize(atlas, 0)))) * COLOR.r);
 	if (veins > 0.5) {
 		vec2 px = floor(flat_px(w) + vec2(0.0, w.y * 32.0));    // up along the pillar

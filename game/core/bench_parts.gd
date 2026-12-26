@@ -42,6 +42,7 @@ func run(main: Main) -> PackedStringArray:
 		"solids (houses, trees)": func(on: bool) -> void: v.solids.visible = on,
 		"walls": func(on: bool) -> void: v.walls.visible = on,
 		"leaves and flies": func(on: bool) -> void: _air(on),
+		"rain or fog": func(on: bool) -> void: if v.weather != null: v.weather.visible = on,
 		"lamps": func(on: bool) -> void: _lamps(on),
 		"scale x0.8": func(on: bool) -> void: root.scaling_3d_scale = scale if on else scale * 0.8,
 	}

@@ -330,6 +330,8 @@ var _ticks_run: int = 0
 ## phase last logged (EVENSONG_DAY).
 var day_clock: DayClock = DayClock.new()
 var _day_phase_logged: int = -1
+var _weather_logged: int = Weather.Kind.CLEAR
+var _rain_said: bool = false
 ## 2-3 (offline; 2-4a: a session's is its host's, SessionHost.spread): the corruption's slow spread on the surface (world/corruption_spread.gd), stepped every
 ## tick of play on either map (step_spread, like the farms); setup_spread puts the ash zones' small shrines down when the surface has none
 ## (a new world, a world saved before them). The surface's arena hits its shrines (Arena.spread). Whether the HUD said the corruption is
@@ -1640,6 +1642,21 @@ func players_on(map_id: int) -> Array[Player]:
 	return out
 
 
+## The surface's weather now (Weather): --weather's; clear while --time pins the clock, for a screenshot and in a bench; a session's is NetSession's.
+func weather() -> Weather:
+	var o: CliOptions = CliOptions.current()
+	if o.weather >= 0:
+		return Weather.of(o.weather)
+	if day_clock.pinned or not o.screenshot.is_empty() or not o.bench.is_empty():
+		return Weather.new()
+	if _in_session():
+		return net.weather()
+	var w: GameWorld = _live_world(Config.MAP_SURFACE)
+	if w == null or w.data == null:
+		return Weather.new()
+	return Weather.at(w.data.world_seed, w.data.progress.day if w.data.progress != null else 1, day_clock.ticks)
+
+
 ## 2-3 (offline): one tick of the surface's clock (none while --time pins it), its light and the HUD's mark; a new phase is logged. R92: past its
 ## end a new day begins for the villagers' requests (only here: a loaded or set clock is no day gone by).
 func step_day() -> void:
@@ -1722,6 +1739,20 @@ func _show_daylight() -> void:
 		_day_phase_logged = day_clock.phase()
 		print("EVENSONG_DAY %s" % day_clock.describe())
 		_note_daylight(was, _day_phase_logged)  # playtest: guide
+	if _ticks_run % 30 == 0:
+		_note_weather()
+
+
+## The first rain of a game says what it does for the fields; every change is logged.
+func _note_weather() -> void:
+	var w: Weather = weather()
+	if w.kind() == _weather_logged:
+		return
+	_weather_logged = w.kind()
+	print("EVENSONG_WEATHER %s" % w.describe())
+	if _weather_logged == Weather.Kind.RAIN and not _rain_said and hud != null and CliOptions.current().weather < 0:
+		_rain_said = true
+		hud.note(NamesKo.RAIN_FIRST)
 
 
 ## playtest start-7, night-8: what a phase reached in play means (not the first look, not a pinned clock): the evening (the world's first one,
@@ -4486,6 +4517,7 @@ func step_farms() -> void:
 		if not Config.FARM_RUNS_WITHOUT_PLAYERS and players_on(id).is_empty():
 			continue
 		var w: GameWorld = worlds[id]
+		farms[id].rain = id == Config.MAP_SURFACE and weather().waters()
 		for e: EditLog.WorldEdit in farms[id].step():
 			var was: Farming.Field = Farming.field_at(w.data, e.cell)
 			w.apply_edit(e)

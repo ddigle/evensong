@@ -2259,12 +2259,14 @@ func _step_farms() -> void:
 	var maps: Array[int] = []
 	maps.assign(farms.keys())
 	maps.sort()
+	var rains: bool = not maps.is_empty() and s.weather().waters()
 	for map: int in maps:
 		if not Config.FARM_RUNS_WITHOUT_PLAYERS and players_on(map).is_empty():
 			continue
 		var f: Farm = farm_of(map)
 		if f == null:
 			continue
+		f.rain = rains and map == Config.MAP_SURFACE
 		for e: EditLog.WorldEdit in f.step():
 			var was: Farming.Field = Farming.field_at(f.data, e.cell)
 			apply_world_edit(e, map)

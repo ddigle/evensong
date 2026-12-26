@@ -191,6 +191,10 @@ clouds={
 "type": "float",
 "value": 0.0
 }
+gale={
+"type": "float",
+"value": 0.0
+}
 hero={
 "type": "vec3",
 "value": Vector3(0, -1000, 0)
@@ -198,6 +202,10 @@ hero={
 shine={
 "type": "float",
 "value": 0.6
+}
+wet={
+"type": "float",
+"value": 0.0
 }
 zone={
 "type": "vec4",
