@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
 ## Ground3D.A, the depth of the map that is drawn (Village.Layout.depth): as it was on every map there is, and what the 3D view, the mouse and a
-## session's guests do on a map whose tiles are as deep as they are wide (1.0). No village has that yet: the oak one is given it here.
+## session's guests do on a map whose tiles are as deep as they are wide (1.0). The oak village is given it here.
 ## Headless draws nothing: how it looks is for a window.
 
 const DEEP: float = 1.0

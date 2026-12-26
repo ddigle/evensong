@@ -5,9 +5,10 @@ extends "res://tests/test_oak_village.gd"
 
 const SEEDS: int = 30
 const WALK_PX: int = 4
-## The most the ground may rise or fall over a step of WALK_PX where one walks, the banks under planks apart (units): up or down the screen (the
-## stairs go up 1.2 in 3 tiles), and across, where one steps from the side of a ramp's top row onto the terrace beside it.
-const STEEPEST: Vector2 = Vector2(0.41, 0.11)
+## The most the ground may rise or fall over a step of WALK_PX where one walks, the banks under planks apart (units; the stairs go up 1.2 in 3 tiles).
+const STEEPEST: float = 0.11
+## The same for a step over a ramp's side, from its top or its foot onto the ground beside it.
+const RAMP_SIDE: float = 0.41
 const HEIGHTS: String = "res://tests/fixtures/river_heights.json"
 
 
@@ -30,12 +31,24 @@ func run() -> Array[String]:
 	await _check_shows()
 	await _check_main()
 	await _check_session()
+	_check_plain_guest()
 	return failures
 
 
-## Its first cell is a barrel's, by a lamp.
+## Its first cell is a barrel's, by a lamp: looked for, as the plan may shift.
 func by_inn(d: WorldData) -> Vector2i:
-	return Village.origin_of(d) + Vector2i(40, 18)
+	var l: Village.Layout = Village.layout(kind)
+	for c: Vector2i in l.plot(&"inn").cells:
+		for step: Vector2i in DungeonGen.STEPS:
+			var at: Vector2i = c + step
+			var alone: bool = l.floor_cells.has(at)
+			for i: int in 25:
+				var by: Vector2i = at + Vector2i(i % 5 - 2, i / 5 - 2)
+				alone = alone and (not l.plot_at.has(by) or l.plot(&"inn").cells.has(by))
+			if alone:
+				return Village.origin_of(d) + at
+	fail("no cell by the inn alone")
+	return Village.origin_of(d)
 
 
 ## Nothing of it is drawn yet: a plot has no pieces to count.
@@ -234,15 +247,32 @@ func _check_heights() -> void:
 	# where the feet go
 	var d: WorldData = oak()
 	var o: Vector2 = Vector2(Village.origin_of(d) * Config.TILE)
-	var worst: Vector2 = Vector2.ZERO
+	var worst: float = 0.0
+	var side: float = 0.0
+	var at: Vector2 = Vector2.ZERO
 	for p: Vector2i in _walked(d, AltarMove.slot_feet(d.altar_rect, d)[0]):
 		var v: Vector2 = Vector2(p) - o
-		if wet.has(Vector2i((v / Config.TILE).floor())) or not Rect2(Vector2.ZERO, l.size * Config.TILE).has_point(v):
+		if wet.has(Vector2i((v / Config.TILE).floor())) or not Village.rect(d).has_point(Aim.feet_cell(Vector2(p))):  # north of it the plan's hill runs on
 			continue
 		for s: Vector2 in [Vector2(WALK_PX, 0), Vector2(0, WALK_PX)] as Array[Vector2]:
 			if Movement.can_stand(d, o + v + s):
-				worst = worst.max(s / WALK_PX * absf(land.height_at(v + s) - land.height_at(v)))
-	check(worst.y > 0.05 and worst.x <= STEEPEST.x and worst.y <= STEEPEST.y, "nobody walks up or down a step (the most over %d px: %s)" % [WALK_PX, worst])
+				var step: float = absf(land.height_at(v + s) - land.height_at(v))
+				if s.y == 0.0 and _over_ramp_side(land, v, v + s):
+					side = maxf(side, step)
+				elif step > worst:
+					worst = step
+					at = v
+	check(worst > 0.05 and worst <= STEEPEST, "nobody walks up or down a step (the most over %d px: %.3f at %s)" % [WALK_PX, worst, at])
+	check(side <= RAMP_SIDE, "but for a ramp's side (%.3f)" % side)
+
+
+## Whether village px `a` and `b` lie on the two sides of a ramp's edge.
+static func _over_ramp_side(land: VillageLand, a: Vector2, b: Vector2) -> bool:
+	for r: Vector4 in land.ramps:
+		var box: Rect2 = Rect2((Vector2(r.x, r.z) + land.middle + Vector2(0.5, 0.5)) * Config.TILE, Vector2(r.y - r.x, r.w - r.z) * Config.TILE)
+		if box.has_point(a) != box.has_point(b):
+			return true
+	return false
 
 
 static func _mid(c: Vector2i) -> Vector2:
@@ -271,6 +301,22 @@ func _check_kept_kind() -> void:
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: SurfaceGen.generate(SEED, Config.MAP_SIZE, Village.Kind.OAK), Config.MAP_DUNGEON: DungeonGen.generate(SEED)}
 	var saved: WorldSave.Saved = WorldSave.read(WorldSave.capture(SaveWorldTest.Rig.on_maps(maps, SEED).live()))
 	check(saved.ok() and Village.kind_of(saved.maps[Config.MAP_SURFACE]) == Village.Kind.OAK, "--map=new on a saved world: its own village")
+	Village.new_kind = Village.Kind.NONE
+
+
+## The option is the host's alone: a guest whose game was started without it gets the host's village, cell for cell.
+func _check_plain_guest() -> void:
+	Village.new_kind = kind
+	var helper: NetCombatTest = NetCombatTest.new()
+	helper.tree = tree
+	var r: NetCombatTest.Rig = helper._rig("paladin")
+	Village.new_kind = Village.Kind.OAK
+	var c: NetCombatTest.Client = helper._join(r, 101, "archer")
+	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest without --map=new gets the host's village")
+	for layer: int in [WorldData.Layer.PLACEABLE, WorldData.Layer.FLOOR]:
+		check(c.surface.data.layers[layer] == r.surface.data.layers[layer], "layer %d as the host has it" % layer)
+	helper._free_rig(r)
+	helper.cleanup()
 	Village.new_kind = Village.Kind.NONE
 
 
