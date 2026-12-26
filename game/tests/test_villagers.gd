@@ -415,6 +415,11 @@ func _check_lines() -> void:
 						if sky != Weather.Kind.CLEAR:
 							check(not VillagerTalk.lines_for(id, phase, p).has(fits[0]), "%s speaks of the %s first: %s" % [id, Weather.NAMES[sky], fits[0]])
 		check_eq(heard.size(), rows.size(), "%s: every line comes up some time" % id)
+		var visit: VillagerTalk.Visit = VillagerTalk.Visit.new(1, false)
+		for talks: int in 3:
+			visit.talk(id, null, null, DayClock.Phase.DAY)
+		check_eq(visit.talk(id, null, null, DayClock.Phase.DAY, Weather.Kind.RAIN).text, VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0, null, Weather.Kind.RAIN),
+			"%s speaks of the rain as it comes, however many talks before" % id)
 		check(VillagerTalk.remark(id, DayClock.Phase.DAY, null, 0) != VillagerTalk.remark(id, DayClock.Phase.DAY, null, 1), "%s does not repeat itself at once" % id)
 	var late: PackedStringArray = VillagerTalk.lines_for(&"farmer", DayClock.Phase.NIGHT, _progress())
 	check(late[0].contains("밤") or late[0].contains("해가 지면") or late[0].contains("아직은"), "what fits the hour comes first: %s" % late[0])

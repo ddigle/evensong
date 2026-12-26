@@ -519,9 +519,9 @@ const DAWN_JOINED: String = "새벽입니다 · 아직 이단이 늘어나 있�
 const DUSK_SAFE: String = "제단 빛 안은 안전합니다"
 const DUSK: String = "해가 집니다"
 const DAWN: String = "날이 밝았습니다"
-## The first rain of a game (Weather: it waters the crops).
 ## A star falls (FallingStar), `way` (px) from the player.
 const STAR_FALLS: String = "별똥별이 {way}으로 떨어집니다"
+## The first rain of a game (Weather: it waters the crops).
 const RAIN_FIRST: String = "비가 옵니다 · 심은 작물이 저절로 젖습니다"
 ## A dungeon reached the first time with no torch in the bag (● §3.0 R11: the merchant sells them).
 const DARK_FIRST: String = "어둡습니다 · 횃불을 바닥에 놓으세요 (상인이 팝니다)"

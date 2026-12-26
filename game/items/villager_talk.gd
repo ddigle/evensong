@@ -45,6 +45,9 @@ class Visit:
 	var data: WorldData = null
 	var _told: Dictionary[StringName, int] = {}
 	var _turns: Dictionary[StringName, int] = {}
+	## The sky each last spoke under, and the remark it was at as that sky came: a new weather's lines are said first.
+	var _skies: Dictionary[StringName, int] = {}
+	var _since: Dictionary[StringName, int] = {}
 
 	func _init(p_seed: int = 0, p_requests: bool = true, p_data: WorldData = null) -> void:
 		world_seed = p_seed
@@ -91,7 +94,12 @@ class Visit:
 			_told[id] = p.day
 			out.text = NamesKo.villager_ask(id, r.item, r.count, r.reward)
 			return out
-		out.text = VillagerTalk.remark(id, phase, p, turn / 2 if r != null else turn, data, sky)
+		var said: int = turn / 2 if r != null else turn
+		if sky != _skies.get(id, Weather.Kind.CLEAR):
+			_skies[id] = sky
+			_since[id] = said if sky != Weather.Kind.CLEAR else 0
+		var from: int = _since.get(id, 0)
+		out.text = VillagerTalk.remark(id, phase, p, said - from, data, sky)
 		return out
 
 

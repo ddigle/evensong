@@ -6,6 +6,7 @@ extends "res://tests/base_test.gd"
 func run() -> Array[String]:
 	_check_nights()
 	_check_landing()
+	_check_door()
 	return failures
 
 
@@ -35,23 +36,62 @@ func _check_landing() -> void:
 			if t < 0 or tried >= 6:
 				continue
 			tried += 1
-			var c: Vector2i = FallingStar.spot(d, day)
-			if not check(c.x >= 0, "seed %d day %d: there is a place" % [world_seed, day]):
+			var s: FallingStar = FallingStar.new()
+			s.follow(d, day, t - FallingStar.FALL_TICKS)
+			check(s.at.x < 0 and not s.falls(t - FallingStar.FALL_TICKS), "not yet")
+			s.follow(d, day, t - FallingStar.FALL_TICKS + 1)
+			var c: Vector2i = s.at
+			if not check(c.x >= 0 and s.falls(t), "seed %d day %d: there is a place" % [world_seed, day]):
 				continue
 			places[c] = true
 			check(DecorView.free_grass(d, c) and not zone.is_in_safe_zone(Vector2(c * Config.TILE) + Vector2(8, 8)), "free grass out of the light: %s" % c)
-			check(FallingStar.landing(d, day, t - 1).is_empty() and FallingStar.landing(d, day, t + 1).is_empty(), "only in its tick")
-			check(FallingStar.landing(d, -1, t).is_empty(), "no day, no star")
-			var edits: Array[EditLog.WorldEdit] = FallingStar.landing(d, day, t)
+			check(s.landing(d, t - 1).is_empty() and s.landing(d, t + 1).is_empty(), "only in its tick")
+			var edits: Array[EditLog.WorldEdit] = s.landing(d, t)
 			if not check(edits.size() == 1, "one drop"):
 				continue
-			check(not FallingStar.lies(d, c), "nothing lies there yet")
+			check(s.lies(d, t).x < 0, "nothing lies there yet")
 			EditLog.apply_to_data(d, edits[0])
-			check(FallingStar.lies(d, c) and FallingStar.spot(d, day) == c, "then it does, and the place is still the same")
+			var late: FallingStar = FallingStar.new()  # whoever comes later
+			late.follow(d, day, t + 50)
+			check(s.lies(d, t) == c and late.at.x < 0 and late.lies(d, t + 50) == c, "then it does, for one who comes later too")
 			for drop: WorldData.Drop in d.drops.values():
 				check(drop.count >= 2 and drop.count <= 3 and Element.CRYSTALS.has(drop.item), "two or three crystals: %d %s" % [drop.count, drop.item])
 				items[drop.item] = true
 			d.drops.clear()
-			check(not FallingStar.lies(d, c), "taken: gone")
+			check(s.lies(d, t).x < 0, "taken: gone")
+			# built on while it falls: beside it, and what one was told stays true
+			d.set_value(WorldData.Layer.WALL, c, Walls.KIND_STONE)
+			s.follow(d, day, t - 5)
+			edits = s.landing(d, t)
+			if check(s.at == c and edits.size() == 1, "it still comes down"):
+				EditLog.apply_to_data(d, edits[0])
+				var by: Vector2i = s.lies(d, t)
+				check(by != c and maxi(absi(by.x - c.x), absi(by.y - c.y)) <= 2, "right beside: %s, %s" % [c, by])
+			d.set_value(WorldData.Layer.WALL, c, 0)
+			d.drops.clear()
+			s.follow(d, -1, t)
+			check(s.tick < 0 and s.at.x < 0 and s.landing(d, t).is_empty(), "no day, no star")
 		check(tried >= 4, "seed %d has its stars" % world_seed)
 	check(items.size() == 3 and places.size() > 8, "every element comes, at many places (%d, %d)" % [items.size(), places.size()])
+
+
+## An altar with walls all round and its door shut: one can still go out.
+func _check_door() -> void:
+	var d: WorldData = SurfaceGen.generate(1)
+	var ring: Rect2i = d.altar_rect.grow(6)
+	for y: int in range(ring.position.y, ring.end.y):
+		for x: int in range(ring.position.x, ring.end.x):
+			var c: Vector2i = Vector2i(x, y)
+			if not ring.grow(-1).has_point(c):
+				d.set_value(WorldData.Layer.PLACEABLE, c, 0)
+				d.set_value(WorldData.Layer.WALL, c, Walls.KIND_STONE)
+	check(FallingStar.spot(d, 2).x < 0, "walled in: nowhere to go")
+	for side: Vector2i in [Vector2i(d.altar_rect.get_center().x, ring.end.y - 1), Vector2i(ring.end.x - 1, d.altar_rect.get_center().y)] as Array[Vector2i]:
+		d.set_value(WorldData.Layer.WALL, side, Walls.KIND_DOOR)
+		check(FallingStar.spot(d, 2).x >= 0, "through the shut door at %s" % side)
+		d.set_value(WorldData.Layer.WALL, side, Walls.KIND_STONE)
+	d.set_value(WorldData.Layer.WALL, Vector2i(ring.end.x - 1, d.altar_rect.get_center().y), Walls.KIND_DOOR)
+	var t: int = Time.get_ticks_usec()
+	for day: int in 20:
+		FallingStar.spot(d, day)
+	print("star spot: %.2f ms" % ((Time.get_ticks_usec() - t) / 20000.0))

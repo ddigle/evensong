@@ -909,7 +909,7 @@ func _follow(delta: float) -> void:
 	if wild != null:
 		wild.follow(middle, cards.walkers(), _hour, _sky, delta)
 	if star != null:
-		star.follow(world.data, main.sky_day(), main.day_clock.ticks, middle)
+		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 	if weather != null:
 		weather.follow(_sky, ground, look * Vector3(1, 0, 1), _hour, delta)
 	if cave != null:

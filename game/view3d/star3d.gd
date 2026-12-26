@@ -1,7 +1,7 @@
 class_name Star3D
 extends Node3D
-## View only: a falling star (FallingStar), worked out on every machine from the hour: it comes over the player on its way to where it lands, whatever way
-## that is, with its light on the ground; it lands in a wave of light, and a pale beam stands there until what it left is taken.
+## View only: a falling star (FallingStar, Main.star): it comes over the player on its way to where it lands, whatever way
+## that is, with its light on the ground; it lands in a wave of light, and a pale beam stands there until what it left is taken, or till morning.
 
 ## PROVISIONAL (by eye): how high it is over the player (units), and how high for each unit it still has to go; its trail (units); its light.
 const OVER: float = 7.5
@@ -9,6 +9,8 @@ const TRAIL: float = 8.0
 const PAST: float = 26.0
 const LIGHT: float = 7.0
 const BEAM: float = 8.0
+## Its drop may reach a guest this many ticks late and still land with its wave.
+const LATE: int = 60
 const HUES: Dictionary[StringName, Color] = {&"crystal_fire": Color(1.0, 0.6, 0.35), &"crystal_ice": Color(0.55, 0.8, 1.0), &"crystal_earth": Color(0.75, 1.0, 0.55)}
 
 var landed: int = 0  # tests
@@ -17,9 +19,6 @@ var _rite: Rite3D
 var _trail: MeshInstance3D
 var _beam: MeshInstance3D
 var _lamp: OmniLight3D
-var _day: int = -1
-var _tick: int = -1
-var _spot: Vector2i = Vector2i(-1, -1)
 var _from: Vector3 = Vector3.INF
 var _was: int = -1
 
@@ -63,58 +62,49 @@ func _strip(beam: float) -> MeshInstance3D:
 	return n
 
 
-## One frame at tick `ticks` of day `day` (-1: the clock tells none); `me`: the player's feet (world px).
-func follow(data: WorldData, day: int, ticks: int, me: Vector2) -> void:
-	if day != _day:
-		_day = day
-		_tick = FallingStar.tick_of(data.world_seed, day) if day >= 0 else -1
-		_spot = Vector2i(-1, -1)
+## One frame of star `star` at tick `ticks` of its day; `me`: the player's feet (world px).
+func follow(data: WorldData, star: FallingStar, ticks: int, me: Vector2) -> void:
+	var falls: bool = star.falls(ticks) and star.at.x >= 0 and ticks < star.tick
+	var lies: Vector2i = Vector2i(-1, -1) if falls else star.lies(data, ticks)
+	_trail.visible = falls
+	_beam.visible = lies.x >= 0
+	_lamp.visible = falls or lies.x >= 0
+	if not falls:
 		_from = Vector3.INF
-		_was = -1
-	var left: int = _tick - ticks
-	if _tick < 0 or left > FallingStar.FALL_TICKS or ticks < Config.DAY_TICKS:
-		_trail.visible = false
-		_beam.visible = false
-		_lamp.visible = false
-		_was = ticks
+	if not _lamp.visible:
+		if ticks < star.tick or ticks - star.tick >= LATE:
+			_was = ticks
 		return
-	if _spot.x < 0:
-		_spot = FallingStar.spot(data, day)
-		if _spot.x < 0:
-			_tick = -1
-			return
-	var hue: Color = HUES[FallingStar.crystal(data.world_seed, day)]
-	var px: Vector2 = Vector2(_spot * Config.TILE) + Vector2(8.0, 10.0)
-	var end: Vector3 = _ground.at(px, 4.0)
-	_trail.visible = left > 0
-	if left > 0:
+	var hue: Color = HUES[FallingStar.crystal(data.world_seed, star.day)]
+	var px: Vector2 = Vector2((star.at if falls else lies) * Config.TILE) + Vector2(8.0, 10.0)
+	_lamp.light_color = hue
+	if falls:
+		var end: Vector3 = _ground.at(px, 4.0)
 		if _from == Vector3.INF:
 			_from = _start(end, _ground.at(me))
-		var k: float = 1.0 - left / float(FallingStar.FALL_TICKS)
-		var at: Vector3 = _from.lerp(end, k)
+		var at: Vector3 = _from.lerp(end, 1.0 - (star.tick - ticks) / float(FallingStar.FALL_TICKS))
 		var m: ShaderMaterial = _trail.material_override
 		m.set_shader_parameter(&"head", at)
 		m.set_shader_parameter(&"back", (_from - end).normalized() * TRAIL)
 		m.set_shader_parameter(&"hue", hue)
 		_lamp.position = at
-		_lamp.light_color = hue
 		_lamp.light_energy = LIGHT
-	elif _was >= 0 and _was < _tick and ticks - _tick < 30:
+		_was = ticks
+		return
+	if _was >= 0 and _was < star.tick and ticks - star.tick < LATE:
 		landed += 1
 		Sfx.play(&"star_lands", px)
 		_rite.wave(px, 70.0, 1.6, hue, 8.0)
 		_rite.motes(Rect2(px - Vector2(30, 20), Vector2(60, 40)), 60, hue)
-	_was = ticks
-	_beam.visible = left <= 0 and FallingStar.lies(data, _spot)
-	if _beam.visible:
-		var b: ShaderMaterial = _beam.material_override
-		b.set_shader_parameter(&"head", _ground.at(px))
-		b.set_shader_parameter(&"back", Vector3(0.0, BEAM, 0.0))
-		b.set_shader_parameter(&"hue", hue)
-		_lamp.position = _ground.at(px, 14.0)
-		_lamp.light_color = hue
-		_lamp.light_energy = 1.3
-	_lamp.visible = _trail.visible or _beam.visible
+		_was = ticks
+	elif ticks - star.tick >= LATE:
+		_was = ticks
+	var b: ShaderMaterial = _beam.material_override
+	b.set_shader_parameter(&"head", _ground.at(px))
+	b.set_shader_parameter(&"back", Vector3(0.0, BEAM, 0.0))
+	b.set_shader_parameter(&"hue", hue)
+	_lamp.position = _ground.at(px, 14.0)
+	_lamp.light_energy = 1.3
 
 
 ## Where it comes from: behind player `me` as seen from where it lands (`end`), so high that it goes OVER them.

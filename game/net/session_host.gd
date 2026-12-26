@@ -350,6 +350,8 @@ var leaves: int = 0
 var day: DayClock = null
 var _phase_sent: int = -1
 var spread: CorruptionSpread = null
+## The night's falling star: this machine puts down what it leaves.
+var star: FallingStar = FallingStar.new()
 var kinds_seen: Dictionary[String, int] = {}
 var _kind_ids: Dictionary[Vector2i, bool] = {}
 var fx_seen: Dictionary[String, int] = {}
@@ -2182,8 +2184,9 @@ func _step_day() -> void:
 	if day.phase() != was:
 		s.log_event("time", "%s tick=%d" % [day.describe(), s.tick])
 	var w: GameWorld = s.world_of(Config.MAP_SURFACE)
-	if w != null and w.data != null and not s.bots.finishing and day.night():
-		for e: EditLog.WorldEdit in FallingStar.landing(w.data, s.sky_day(), day.ticks):
+	if w != null and w.data != null and not s.bots.finishing:
+		star.follow(w.data, s.sky_day(), day.ticks)
+		for e: EditLog.WorldEdit in star.landing(w.data, day.ticks):
 			apply_world_edit(e, Config.MAP_SURFACE)
 
 

@@ -163,7 +163,7 @@ game/build/evensong.console.exe -- --world=home --character=me      # 내보낸 
 
 - 낮밤(2-3, 세션은 2-4a: 호스트의 시계 하나, `--time`도 호스트의 것): `--time=day|dusk|night|dawn`은 그 시각에 멈춘다(`dusk` = 예전 저녁). `--time=<틱>`은 거기서 흐른다(낮 36000틱 + 밤 18000틱). `--screenshot`만 주면 `dusk`에 멈춘다
 - 날씨(12-26): 지상에 비·안개·바람이 왔다 간다. 월드의 시드와 날, 시각에서 계산하므로 저장도 전송도 하지 않는다(`world/weather.gd`. 세션은 호스트가 알린 시각과 틱에서 날을 센다). 비가 오는 동안 심은 작물이 젖는다(`Farm.rain`). `--weather=clear|rain|fog|wind`는 그 날씨로 고정한다. `--time`으로 시계를 멈추거나 `--screenshot`, `--bench`이면 맑다. 소리는 `tools/sfx/weather.py`가 만든다. 얼마나 자주·오래 오는지와 그림의 값은 모두 임시값이다
-- 별똥별(12-26): 밤, 시각, 떨어지는 칸이 시드와 날에서 나온다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
+- 별똥별(12-26): 밤과 시각과 원소는 시드와 날에서 나오고, 떨어지는 칸은 떨어지기 시작할 때 정해진다(`world/falling_star.gd`). 떨어지는 틱에 호스트가 결정을 놓는다. 저장·전송되는 것은 그 물건뿐이다
 - 들짐승(12-26): 참새 떼·토끼·사슴은 화면에만 있다(`view3d/wild3d.gd`). 사는 자리는 시드에서 나오고, 움직임은 컴퓨터마다 다르다. 그림은 `assets/concept/04-env/fable-surface/src/wild.py`가 그린다
 - 이단 종류(`Config.HERETIC_KINDS`)와 섞는 비율(`HERETIC_MIX`), 정예(`HERETIC_ELITE_*`), 밤 규칙(`HERETIC_NIGHT_*`)은 config.gd의 2-3 블록. 그림: 종류마다 f01 시트(`actors/heretic_art.gd`가 `art/enemies/heretics_f01.json`을 읽어 심의 단계를 key·hold 열에 맞춘다, 정예는 `_elite` 시트). 화살·화염병·불바닥·치유·방패는 fx_* 그림. 창 스크린샷에서 시간이 흐르게 하려면 `--fixed-fps 60`을 `--path` 앞에 준다
 - 인챈트(R89): 규칙은 `items/element.gd`, 숫자는 config.gd의 `ELEMENT_*`·`CRYSTAL_*`·`CIRCLE_RECIPES`. 원소 입힌 장비는 `<장비>_<fire|ice|earth>`라는 아이템이고(표의 끝, 아이콘은 `item_icons.gd`가 얹음) 장비의 규칙을 물을 때는 `Element.plain(id)`로 원래 장비를 본다. 아이템은 127종을 넘을 수 없다(손에 든 것이 7비트, `test_element`). 해 보기: `--give=magic_circle:1,sword_t1:1,crystal_fire:4`
