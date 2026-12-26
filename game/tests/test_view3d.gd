@@ -753,6 +753,7 @@ func _check_game() -> void:
 	check_eq(View3D.eased_to(4, 40.0, 30.0, DUE), 4, "and no further")
 	check_eq(View3D.eased_to(2, 18.52, 17.70, DUE), 3, "54 fps with the graphics card full is late too")
 	check_eq(View3D.eased_to(2, 17.39, 16.50, DUE), 3, "57 fps with the card all but full too (the Surface's full screen, 12-26)")
+	check_eq(View3D.eased_to(2, 17.01, 16.16, DUE), 3, "and 59 fps, one frame in eight late")
 	check_eq(View3D.eased_to(0, 17.5, 15.88, DUE), 0, "a hitch or two with the card not full is not")
 	check_eq(View3D.eased_to(0, 33.4, 5.0, DUE), 0, "a slow processor is not helped by it")
 	# the Surface's 1080p window holds 60 fps, but for a hitch now and then: it stays whole
@@ -787,12 +788,13 @@ func _check_game() -> void:
 	for i: int in 1200:
 		view._ease_frame(16.65, 16.0, DUE)
 	check_eq(View3D.eased, 2, "and stays there once it keeps up")
-	View3D.eased = 2
+	View3D.eased = 1
 	view._set_low()
-	check(win.scaling_3d_scale < 1.0 and view.env.glow_enabled and view.lens.visible, "a step down is smaller, with its glow and blur")
-	View3D.eased = View3D.EASE_SCALES.size() - 2
-	view._set_low()
-	check(not view.env.ssao_enabled and not view.altar_lamp.shadow_enabled and view.env.glow_enabled and view.lens.visible, "the last but one keeps what shows")
+	check(win.scaling_3d_scale < 1.0 and view.env.ssao_enabled and view.altar_lamp.shadow_enabled and view.lens.visible, "a step down is only smaller")
+	for step: int in range(View3D.EASE_PLAIN, View3D.EASE_SCALES.size() - 1):
+		View3D.eased = step
+		view._set_low()
+		check(not view.env.ssao_enabled and not view.altar_lamp.shadow_enabled and view.env.glow_enabled and view.lens.visible, "step %d keeps what shows" % step)
 	View3D.eased = View3D.EASE_SCALES.size() - 1
 	view._set_low()
 	check(View3D.cheap() and not view.env.glow_enabled, "the last is drawn as the cheap one")
