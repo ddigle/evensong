@@ -27,7 +27,7 @@ func _check_ground() -> void:
 			var w: Vector3 = g.at(p)
 			high = maxf(high, absf(w.y))
 			far = maxf(far, Ground3D.px_of(w).distance_to(p))
-			var dir: Vector3 = Vector3(0.1, -sin(deg_to_rad(View3D.PITCH_DEG)), -cos(deg_to_rad(View3D.PITCH_DEG))).normalized()
+			var dir: Vector3 = Vector3(0.1, -sin(deg_to_rad(MapCam.OLD.tilt)), -cos(deg_to_rad(MapCam.OLD.tilt))).normalized()
 			var found: Vector2 = g.hit(w - dir * 40.0, dir)
 			# a bank nearer the eye may hide the point: then what is found lies in front of it (its steps may miss a rim by some px)
 			if found == Vector2.INF or (found.distance_to(p) > 4.0 and found.y < p.y):
@@ -218,10 +218,10 @@ func _check_jetty(view: View3D) -> void:
 	# the same px of the picture: on the ground a tool's head on the card, 11 px under the foot, and the ground itself
 	var foot: Vector3 = g.at(view.main.player.position)
 	var fwd: Vector3 = -view.cam.global_basis.z
-	var head: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(Cards3D.PITCH), 0)
-	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.LOOK)
+	var head: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(MapCam.OLD.angle), 0)
+	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / MapCam.OLD.sine)
 	check((head - ground).cross(fwd).length() < 0.02, "setup: one line of sight")
-	check(absf((foot.y - head.y) / Ground3D.LOOK - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
+	check(absf((foot.y - head.y) / MapCam.OLD.sine - (head - ground).dot(fwd)) < 0.02, "the shader brings it as near as the ground (%.2f)" % (head - ground).dot(fwd))
 
 
 ## R89: the village's water frozen: a plate over it, and whoever walks there stands on the plate and not on the bed.
@@ -695,7 +695,7 @@ func _check_game() -> void:
 	# and aside of the middle it stays over the head, which leans outward there
 	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away
-		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / cos(Cards3D.PITCH)))
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / cos(MapCam.OLD.angle)))
 		var written: Vector2 = feet - Vector2(0, 33) - feel.raised(feet, 33.0)
 		var shown: Vector2 = view.cam.unproject_position(Vector3(written.x * Ground3D.PX, view.cards.floor_at, written.y / Ground3D.A * Ground3D.PX))
 		var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
@@ -946,7 +946,7 @@ func _check_dungeon(main: Main, view: View3D, map: int) -> void:
 	# the rock covers nothing one can walk on more than the flat picture does, and is where the picture has it
 	var off: PackedStringArray = []
 	var looks: int = 0
-	var dir: Vector3 = Vector3(0.0, -sin(Cave3D.PITCH), -cos(Cave3D.PITCH))
+	var dir: Vector3 = Vector3(0.0, -sin(MapCam.OLD.angle), -cos(MapCam.OLD.angle))
 	for y: int in range(1, d.size.y - 1):
 		for x: int in range(1, d.size.x - 1):
 			var c: Vector2i = Vector2i(x, y)
@@ -1094,7 +1094,7 @@ func _check_relics(view: View3D, world: GameWorld) -> void:
 			var uv: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
 			for k: int in pos.size():
 				seen += 1
-				var at: Vector2 = Ground3D.px_of(pos[k]) - Vector2(0.0, pos[k].y / Ground3D.PX * cos(Cave3D.PITCH))
+				var at: Vector2 = Ground3D.px_of(pos[k]) - Vector2(0.0, pos[k].y / Ground3D.PX * cos(MapCam.OLD.angle))
 				strays += 1 if at.distance_to(uv[k]) > 0.05 else 0
 	check(strays == 0 and seen > 10000, "every px of the rock, the slabs and the fallen niches is where the flat game has it (%d of %d are not)" % [strays, seen])
 	for c: Vector2i in struck:
@@ -1108,7 +1108,7 @@ func _check_relics(view: View3D, world: GameWorld) -> void:
 		var away: int = 0
 		var p: PackedVector3Array = view.cave._a.pos
 		for k: int in range(0, p.size(), 3):
-			away += 1 if (p[k + 2] - p[k]).cross(p[k + 1] - p[k]).dot(Vector3(0.0, sin(Cave3D.PITCH), cos(Cave3D.PITCH))) <= 0.0 else 0
+			away += 1 if (p[k + 2] - p[k]).cross(p[k + 1] - p[k]).dot(Vector3(0.0, sin(MapCam.OLD.angle), cos(MapCam.OLD.angle))) <= 0.0 else 0
 		check(p.size() > 0 and away == 0, "each side of the stones in fallen niche %d faces the camera (%d do not)" % [pick, away])
 	# the wall two rows up goes: its face no longer hangs over the tile, and what lies there moves
 	var moved: int = 0

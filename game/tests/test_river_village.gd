@@ -71,7 +71,7 @@ func _check_layout() -> void:
 	var d: WorldData = oak()
 	var l: Village.Layout = Village.layout(kind)
 	var o: Vector2i = Village.origin_of(d)
-	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and Village.depth_of(d) == 1.0, "60 x 44 cells about the map's middle (%s), as deep as wide" % Village.rect(d))
+	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and MapCam.of(d) == MapCam.LAND, "60 x 44 cells about the map's middle (%s), with the new maps' camera" % Village.rect(d))
 	check(Village.grows(kind) and not Village.is_modelled(kind) and not Village.has_open_ground(kind), "it grows, has no models and no open ground")
 	check_eq(l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + 9, l.size.x * l.size.y, "every cell of it is something: none is left to build on")
 	for other: int in Village.KINDS:
@@ -353,7 +353,7 @@ func _check_kept_kind() -> void:
 		for map: int in set_of.sizes:
 			check_eq(main.worlds[map].data.size, set_of.sizes[map], "%s: dungeon %d's size" % [world, map])
 		if world == "Kept":
-			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and Village.depth_of(d) == Ground3D.LOOK, "--map=new on a saved world: its own village")
+			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and MapCam.of(d) == MapCam.OLD and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == MapCam.OLD, "--map=new on a saved world: its own village")
 			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")
 		else:
 			check(main.loaded == null and Village.kind_of(d) == kind, "and a new one beside it gets the river's")
@@ -388,7 +388,7 @@ func _check_shows() -> void:
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
-	check(View3D.live == view and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
+	check(View3D.live == view and MapCam.now == MapCam.LAND and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
 	check(main.world.village_floor.get_child_count() == 0 and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
 	check(main.world.altar.seen != null, "but the altar's")
 	main.world_progress().altar_tier = 2

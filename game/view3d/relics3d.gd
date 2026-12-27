@@ -83,6 +83,7 @@ func _show(k: Vector2i) -> void:
 				var at: Vector2 = place(Vector2i(x, y), s, _reach[i])
 				n.position = Cave3D._at(at.x, at.y, 0.0)
 				n.rotation.y = deg_to_rad(turn_of(Vector2i(x, y), i, s.flip_h))
+				n.scale = MapCam.now.model()
 			else:
 				n.mesh = _slab(s.position, i - KEYS.size())
 			all.add_child(n)
@@ -126,7 +127,7 @@ func _slab(at: Vector2, look: int) -> ArrayMesh:
 				var out: Vector2 = middle - (c + d) / 2.0
 				f.fan([_seen(at + d, _high(high, d)), _seen(at + c, _high(high, c)), low[(i + 1) % top.size()], low[i]], [at + d, at + c, at + c, at + d], Vector3(out.x, 0.0, out.y))
 			var away: Vector2 = (a + b) / 2.0 - middle
-			var fall: Vector2 = Vector2(0.0, cos(Cave3D.PITCH))
+			var fall: Vector2 = Vector2(0.0, MapCam.OLD.rise)
 			f.fan([_seen(at + a, ha), _seen(at + b, hb), _seen(at + b + fall * hb, 0.0), _seen(at + a + fall * ha, 0.0)],
 				[at + a, at + b, at + b + fall * hb, at + a + fall * ha], Vector3(away.x, 0.0, away.y))
 	var m: ArrayMesh = ArrayMesh.new()
@@ -140,4 +141,4 @@ static func _high(high: Vector3, p: Vector2) -> float:
 
 ## The flat game's px `p`, `high` px over the floor.
 static func _seen(p: Vector2, high: float) -> Vector3:
-	return Cave3D._at(p.x, p.y + high * cos(Cave3D.PITCH), high)
+	return Cave3D._at(p.x, p.y + high * MapCam.OLD.rise, high * (MapCam.OLD.rise / MapCam.now.rise))

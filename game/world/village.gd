@@ -52,8 +52,8 @@ class Layout:
 	var art: String = ""
 	var size: Vector2i = Vector2i.ZERO
 	var altar: Vector2i = Vector2i.ZERO
-	## How deep the map with this village lies in the 3D view (Ground3D.A). View only, but for what a session's guest is told of (SessionHost.in_view).
-	var depth: float = Ground3D.LOOK
+	## How the 3D view looks at the map with this village (MapCam.of).
+	var cam: MapCam = MapCam.OLD
 	var anchor: Vector2i = Vector2i.ZERO
 	## Where the road leaves it in the south, for a village whose lowest row is floor all along (x < 0: the middle of that row's floor, south_gate).
 	var gate: Vector2i = Vector2i(-1, -1)
@@ -131,7 +131,7 @@ static func layout(kind: int) -> Layout:
 	var d: Dictionary = parsed
 	l.size = _vec(d["size"])
 	l.altar = _vec(d["altar"])
-	l.depth = real(d.get("depth", Ground3D.LOOK))
+	l.cam = MapCam.LAND if kind == Kind.RIVER else MapCam.OLD
 	l.anchor = _vec(d["anchor"])
 	l.gate = _vec(d.get("gate", [-1, -1]))
 	l.slots = _vecs(d["slots"])
@@ -277,11 +277,6 @@ static func present(data: WorldData) -> bool:
 ## The layout of the village `data` holds (an empty one without it), and its cell (0, 0) on that map.
 static func layout_of(data: WorldData) -> Layout:
 	return layout(kind_of(data))
-
-
-## How deep `data`'s map lies in the 3D view (Ground3D.A): a surface as its village has it, every other map as the camera looks.
-static func depth_of(data: WorldData) -> float:
-	return layout_of(data).depth
 
 
 static func origin_of(data: WorldData) -> Vector2i:

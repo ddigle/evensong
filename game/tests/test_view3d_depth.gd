@@ -1,6 +1,6 @@
 extends "res://tests/base_test.gd"
-## Ground3D.A, the depth of the map that is drawn (Village.Layout.depth): as it was on every map there is, and what the 3D view, the mouse and a
-## session's guests do on a map whose tiles are as deep as they are wide (1.0). The oak village is given it here.
+## The camera of the map that is drawn (MapCam): as it was on every map there is, and what the 3D view, the mouse and a session's guests do on a map
+## whose tiles are as deep as they are wide (1.0), looked at from the same angle and with a new map's camera (R112). The oak village is given those here.
 ## Headless draws nothing: how it looks is for a window.
 
 const DEEP: float = 1.0
@@ -13,21 +13,37 @@ func run() -> Array[String]:
 	_check_ground()
 	_check_guests()
 	Village.new_kind = Village.Kind.OAK
-	await _check_game()
+	await _check_game(deep())
+	await _check_game(MapCam.LAND)
+	Village.layout(Village.Kind.OAK).cam = MapCam.OLD
 	Village.new_kind = Village.Kind.NONE
 	Village.test_layout(null)
-	Ground3D.A = Ground3D.LOOK
+	MapCam.use(MapCam.OLD)
 	return failures
+
+
+## The old camera over ground as deep as it is wide.
+static func deep() -> MapCam:
+	var c: MapCam = MapCam.new(MapCam.OLD.tilt, MapCam.OLD.fov, DEEP, MapCam.OLD.rise)
+	c.angle = MapCam.OLD.angle
+	c.sine = MapCam.OLD.sine
+	c.page = c.sine
+	c.along = DEEP / tan(c.angle)
+	return c
 
 
 ## Numbers, as they were when A was a constant.
 func _check_as_it_was() -> void:
 	check_eq(Ground3D.A, 0.62, "nothing drawn: the depth all maps had")
 	for kind: int in [Village.Kind.NONE, Village.Kind.FRONT, Village.Kind.OAK, Village.Kind.NEAR] as Array[int]:
-		check_eq(Village.layout(kind).depth, 0.62, "village %d keeps it" % kind)
+		check_eq(Village.layout(kind).cam, MapCam.OLD, "village %d keeps it" % kind)
 	var global: Dictionary = ProjectSettings.get_setting("shader_globals/ground_depth", {})
 	check_eq(global.get("value", 0.0), 0.62, "the shaders begin with it")
-	check(absf(sin(Cards3D.PITCH) - Ground3D.LOOK) < 0.0001 and absf(sin(deg_to_rad(View3D.PITCH_DEG)) - Ground3D.LOOK) < 0.001, "LOOK is the camera's sine")
+	var sine: Dictionary = ProjectSettings.get_setting("shader_globals/look_sine", {})
+	check(is_equal_approx(Village.real(sine.get("value", 0.0)), 0.62) and MapCam.OLD.sine == 0.62, "and with the camera's sine")
+	check(MapCam.OLD.along == MapCam.OLD.rise and absf(MapCam.OLD.along - MapCam.OLD.depth / tan(MapCam.OLD.angle)) < 0.0001 and MapCam.OLD.model() == Vector3.ONE,
+		"what stands covers as many px of the ground as it is drawn high")
+	check(absf(sin(MapCam.OLD.angle) - MapCam.OLD.sine) < 0.0001 and absf(sin(deg_to_rad(MapCam.OLD.tilt)) - MapCam.OLD.sine) < 0.001, "which it is")
 	var g: Ground3D = Ground3D.new()
 	check_eq(g.at(Vector2(160.0, 62.0), 16.0), Vector3(10.0, 1.0, 6.25), "px -> 3D")
 	check_eq(Ground3D.px_of(Vector3(10.0, 1.0, 6.25)), Vector2(160.0, 62.0), "3D -> px")
@@ -42,7 +58,7 @@ func _check_as_it_was() -> void:
 
 
 func _check_ground() -> void:
-	Ground3D.A = DEEP
+	MapCam.use(deep())
 	var g: Ground3D = Ground3D.new()
 	check_eq(g.at(Vector2(160.0, 64.0)) - g.at(Vector2(144.0, 48.0)), Vector3(1.0, 0.0, 1.0), "a tile is a unit each way")
 	var corner: Vector2 = Vector2(320.0, 480.0)
@@ -52,7 +68,7 @@ func _check_ground() -> void:
 	var high: float = 0.0
 	var hidden: int = 0
 	var points: int = 0
-	var look: Vector3 = Vector3(0.1, -sin(deg_to_rad(View3D.PITCH_DEG)), -cos(deg_to_rad(View3D.PITCH_DEG))).normalized()
+	var look: Vector3 = Vector3(0.1, -sin(deg_to_rad(MapCam.OLD.tilt)), -cos(deg_to_rad(MapCam.OLD.tilt))).normalized()
 	for y: int in range(-160, int(g.size.y) + 160, 37):
 		for x: int in range(-160, int(g.size.x) + 160, 41):
 			var p: Vector2 = corner + Vector2(x, y)
@@ -70,7 +86,7 @@ func _check_ground() -> void:
 	var floor_box: AABB = g.floor_mesh(Rect2i(0, 0, 64, 64), 16, Rect2i()).get_aabb()
 	check(floor_box.size.x == 4.0 and floor_box.size.z == 4.0, "the floor's squares are square (%s)" % floor_box)
 	check(is_equal_approx(Walls3D.alone(false).get_aabb().end.z, 2.0), "a wall covers its two tiles")
-	Ground3D.A = Ground3D.LOOK
+	MapCam.use(MapCam.OLD)
 
 
 ## What a guest is sent reaches as far on the ground as his screen does.
@@ -86,14 +102,14 @@ func _check_guests() -> void:
 		check_eq(SessionHost.in_view(one, feet, area).size(), 1, "the old box's edge")
 		e.pos.y += out
 		check_eq(SessionHost.in_view(one, feet, area).size(), 0, "and no farther")
-		e.pos = feet + Vector2(0.0, edge / Ground3D.LOOK - out)
-		check_eq(SessionHost.in_view(one, feet, area, DEEP).size(), 1, "a deeper map: as far on the screen")
+		e.pos = feet + Vector2(0.0, edge * deep().told() - out)
+		check_eq(SessionHost.in_view(one, feet, area, deep().told()).size(), 1, "a deeper map: as far on the screen")
 		e.pos.y += out * 2.0
-		check_eq(SessionHost.in_view(one, feet, area, DEEP).size(), 0, "and no farther")
+		check_eq(SessionHost.in_view(one, feet, area, deep().told()).size(), 0, "and no farther")
 
 
-func _check_game() -> void:
-	Village.layout(Village.Kind.OAK).depth = DEEP
+func _check_game(cam: MapCam) -> void:
+	Village.layout(Village.Kind.OAK).cam = cam
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
 	await await_frames(3)
@@ -101,19 +117,20 @@ func _check_game() -> void:
 		return
 	var world: GameWorld = main.world
 	main.camera.lead_on = false
-	check_eq(Village.depth_of(world.data), DEEP, "the world's depth is its village's")
-	check_eq(Ground3D.A, Ground3D.LOOK, "not drawn yet")
+	check(MapCam.of(world.data) == cam, "the world's camera is its village's")
+	check_eq(Ground3D.A, 0.62, "not drawn yet")
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
-	if not check(View3D.live == view and Ground3D.A == DEEP, "drawn: the map's own depth"):
+	if not check(View3D.live == view and MapCam.now == cam and Ground3D.A == DEEP, "drawn: the map's own depth"):
 		return
 	check(View3D._floor_key.has(DEEP), "the kept floor is of this depth")
 	var home: Vector2 = main.player.position
 	main.process_mode = Node.PROCESS_MODE_DISABLED
 	var size: Vector2 = main.camera.get_viewport_rect().size
 	for shown: Vector2 in [size, Vector2(640, 700), Vector2(1200, 500)] as Array[Vector2]:
-		main.camera.zoom = size / shown
+		if cam.share == 0.0:
+			main.camera.zoom = size / shown
 		_stand(main, view, home)
 		_check_picture(main, view, "a view of %s" % shown)
 	main.camera.zoom = Vector2.ONE
@@ -123,18 +140,41 @@ func _check_game() -> void:
 	_check_altar(main, view)
 	# the camera stops where its picture ends, not where a flat one would
 	_stand(main, view, Vector2(world.data.size.x * Config.TILE / 2.0, 20.0))
-	check_eq(main.camera.global_position.y, roundf(size.y / 2.0 / Ground3D.LOOK), "at the map's north edge")
+	if cam.share == 0.0:
+		check_eq(main.camera.global_position.y, roundf(size.y / 2.0 / MapCam.OLD.sine), "at the map's north edge")
+	else:
+		_check_place(main, view, cam)
 	_stand(main, view, home)
 	main.process_mode = Node.PROCESS_MODE_INHERIT
 	main.travel(Config.MAP_DUNGEON)
 	await await_frames(3)
-	check(View3D.live == view and view.cave != null and Ground3D.A == Ground3D.LOOK, "a dungeon keeps the camera's: its rock is drawn along the look")
+	check(View3D.live == view and view.cave != null and MapCam.now == MapCam.OLD, "an old world's dungeon keeps the old camera")
 	main.travel(Config.MAP_SURFACE)
 	await await_frames(3)
 	check(View3D.live == view and view.cave == null and Ground3D.A == DEEP, "and the surface has its own again")
 	main.get_parent().remove_child(main)
-	check_eq(Ground3D.A, Ground3D.LOOK, "the game closed: as before it")
+	check(MapCam.now == MapCam.OLD and Ground3D.A == 0.62, "the game closed: as before it")
 	main.free()
+
+
+## R112: where a new map's camera has the player: his feet at the height they are meant to be, a figure of 51 dots as high as it is meant to be, his
+## head in the picture at the map's edges; and what the camera is said to see (MapCam.reach) is what it sees.
+func _check_place(main: Main, view: View3D, cam: MapCam) -> void:
+	var s: Vector2 = view.get_viewport().get_visible_rect().size
+	var map: Rect2 = main.world.map_rect_px()
+	for at: Vector2 in [map.get_center() + Vector2(0, map.size.y * 0.3), Vector2(map.get_center().x, 6.0), Vector2(map.get_center().x, map.end.y - 2.0)] as Array[Vector2]:
+		_stand(main, view, at)
+		var foot: Vector2 = view.cam.unproject_position(view.ground.at(at)) / s
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(at, MapCam.FIGURE_PX)) / s
+		if at.y > map.size.y * 0.5 and at.y < map.size.y * 0.9:
+			check_between(foot.y, cam.feet - 0.005, cam.feet + 0.005, "his feet")
+			check_between(foot.y - head.y, cam.share * 0.95, cam.share * 1.05, "his height")
+			var seen: Rect2 = cam.reach(main.camera.get_viewport_rect().size / main.camera.zoom, 0.0)
+			var from: Vector3 = view.cam.project_ray_origin(Vector2.ZERO)
+			var dir: Vector3 = view.cam.project_ray_normal(Vector2.ZERO)
+			var corner: Vector2 = Ground3D.px_of(from + dir * ((from.y - view._high) / -dir.y)) - at
+			check(corner.distance_to(seen.position) < 2.0, "the far corner is where it is said to be (%s, %s)" % [corner, seen.position])
+		check(head.y > 0.05 and foot.y < 0.95, "%s: he is in the picture (%s to %s)" % [at, head, foot])
 
 
 ## The player at `at`, and the view as it is with him there for good.
@@ -209,7 +249,7 @@ func _check_written(main: Main, view: View3D) -> void:
 	var px: float = view.get_viewport().get_visible_rect().size.y / main.camera.get_viewport_rect().size.y * main.camera.zoom.y
 	for away: Vector2 in [Vector2.ZERO, Vector2(150, 0), Vector2(-100, 0), Vector2(0, -140), Vector2(0, 90), Vector2(120, -110)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away
-		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / cos(Cards3D.PITCH)))
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet, 33.0 / MapCam.now.rise))
 		var up: Vector2 = feet - Vector2(0, 33) - cards.up_of(feet, 33.0)
 		var shown: Vector2 = view.cam.unproject_position(_paper(cards, up))
 		check(head.distance_to(shown) < 1.5 * px, "a number stays over the head %s off (%.1f px away)" % [away, head.distance_to(shown) / px])
@@ -233,9 +273,9 @@ func _check_written(main: Main, view: View3D) -> void:
 	speaker.free()
 	var foot: Vector3 = view.ground.at(main.player.position)
 	var fwd: Vector3 = -view.cam.global_basis.z
-	var under: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / cos(Cards3D.PITCH), 0)
-	var ground: Vector3 = foot + Vector3(0, 0, 11.0 * Ground3D.PX / Ground3D.LOOK)
-	check((under - ground).cross(fwd).length() < 0.02 and absf((foot.y - under.y) / Ground3D.LOOK - (under - ground).dot(fwd)) < 0.02,
+	var under: Vector3 = foot + Vector3(0, -11.0 * Ground3D.PX / MapCam.now.rise, 0)
+	var ground: Vector3 = foot + Vector3(0, 0, (foot.y - under.y) / tan(MapCam.now.angle))
+	check((under - ground).cross(fwd).length() < 0.02 and absf((foot.y - under.y) / MapCam.now.sine - (under - ground).dot(fwd)) < 0.02,
 		"the ground behind a card's px lies by the camera's angle, not by the map's depth (foot.gdshaderinc)")
 
 
@@ -249,9 +289,10 @@ func _check_altar(main: Main, view: View3D) -> void:
 		altar.set_tier(tier)
 		if not check(altar.seen != null and altar.fires.size() == lamps + (0 if tier == 0 else 4), "tier %d: the altar's model and its fires" % tier):
 			continue
-		Ground3D.A = Ground3D.LOOK
+		var here_by: MapCam = MapCam.now
+		MapCam.use(MapCam.OLD)
 		var usual: PackedVector3Array = _fires_at(altar, view)
-		Ground3D.A = DEEP
+		MapCam.use(here_by)
 		var here: PackedVector3Array = _fires_at(altar, view)
 		var points: PackedVector3Array = view.solids.shown[altar.seen].mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 		var moved: float = 0.0

@@ -108,6 +108,7 @@ func _show(m: ArrayMesh, file: String, at: Vector3, allowed: bool) -> void:
 		_mats[tex].set_shader_parameter(&"atlas", tex)
 	_mats[tex].set_shader_parameter(&"refused", 0.0 if allowed else 1.0)
 	shown.mesh = m
+	shown.scale = MapCam.now.model() if file == "props" else Vector3.ONE
 	shown.material_override = _mats[tex]
 	shown.position = at + LIFT
 	shown.visible = m != null

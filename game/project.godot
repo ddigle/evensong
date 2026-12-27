@@ -203,6 +203,10 @@ hero={
 "type": "vec3",
 "value": Vector3(0, -1000, 0)
 }
+look_sine={
+"type": "float",
+"value": 0.62
+}
 shine={
 "type": "float",
 "value": 0.6

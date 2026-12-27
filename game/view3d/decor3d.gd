@@ -207,7 +207,7 @@ func _row(j: Job) -> bool:
 			j.grown += 1
 			var tall: bool = e.x >= DecorView.PATHS.size()
 			var px: Vector2 = Vector2(CELL, CELL) if tall else DecorView.textures()[e.x].get_size()
-			j.add(Vector3(px.x, px.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), Color(e.x * CELL, born, px.x, px.y))
+			j.add(Vector3(px.x, px.y / MapCam.now.rise, CELL) * Ground3D.PX, ground.rest(Vector2(c * CELL) + Vector2(e.y, e.z)), Color(e.x * CELL, born, px.x, px.y))
 		var s: Sprite2D = view.sprites.get(c, null)
 		if s == null:
 			continue
@@ -215,7 +215,7 @@ func _row(j: Job) -> bool:
 		s.visibility_layer = Flat3D.NOWHERE if stands else 1
 		if stands and not Walls.is_built(view.data, c + Vector2i.UP):  # under a wall's face (Walls3D.foot_of) nothing shows
 			var size: Vector2 = s.texture.get_size()
-			j.add(Vector3(size.x, size.y / cos(Cards3D.PITCH), CELL) * Ground3D.PX, ground.rest(s.position + size * Vector2(0.5, 1.0)),
+			j.add(Vector3(size.x, size.y / MapCam.now.rise, CELL) * Ground3D.PX, ground.rest(s.position + size * Vector2(0.5, 1.0)),
 				Color(_kinds[s.texture] * CELL, born, size.x, size.y))
 	j.y += 1
 	if j.y < (j.k.y + 1) * DecorView.SQUARE:

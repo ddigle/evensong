@@ -360,14 +360,16 @@ func _step_pool_dim() -> void:
 
 ## The burn frames of `fire` on `node` from texture `tex` (BURN_RING + 1 of them, a frame apart).
 func _draw_burn(node: Node2D, fire: Arena.Fire, tex: Texture2D) -> void:
+	var deep: float = Ground3D.per_px()  # it lies on the ground: where the 3D view shows that flatter than it is drawn (R112), it is drawn deeper
 	if tex == null:
 		return
 	for i: int in BURN_RING + 1:
 		var at: Vector2 = fire.pos
 		if i > 0:
-			at += Vector2(fire.radius * BURN_RING_SHARE, 0.0).rotated(TAU * i / BURN_RING) * Vector2(1.0, 0.6)
+			at += Vector2(fire.radius * BURN_RING_SHARE, 0.0).rotated(TAU * i / BURN_RING) * Vector2(1.0, minf(0.6 * deep, 1.0))
 		var src: Rect2 = Rect2(HereticArt.fx_rect("burn", fire.age + i * HereticArt.FX_FRAME_TICKS))
-		node.draw_texture_rect_region(tex, Rect2((at - src.size / 2.0).round(), src.size), src)
+		var size: Vector2 = src.size * Vector2(1.0, deep)
+		node.draw_texture_rect_region(tex, Rect2((at - size / 2.0).round(), size), src)
 
 
 func _draw_ground() -> void:

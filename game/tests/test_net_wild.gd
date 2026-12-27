@@ -961,17 +961,22 @@ func _check_view_at_the_edge() -> void:
 	var points: int = 0
 	var w: float = area.size.x
 	var h: float = area.size.y
-	for view: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(688.0, 288.0), Vector2(768.0, 320.0), Vector2(853.0, 336.0), Vector2(480.0, 520.0), Vector2(640.0, 700.0)]:
+	for window: Vector2 in [Vector2(Config.VIEW_SIZE), Vector2(640.0, 270.0), Vector2(688.0, 288.0), Vector2(768.0, 320.0), Vector2(853.0, 336.0), Vector2(480.0, 520.0), Vector2(640.0, 700.0)]:
 		for feet: Vector2 in [Vector2(w - 2.0, h / 2.0), Vector2(2.0, h / 2.0), Vector2(w / 2.0, 2.0), Vector2(w / 2.0, h - 2.0),
 				Vector2(2.0, 2.0), Vector2(w - 2.0, 2.0), Vector2(2.0, h - 2.0), Vector2(w - 2.0, h - 2.0), Vector2(w - 96.0, 1008.0),
 				Vector2(w, h) / 2.0]:
-			var centre: Vector2 = PlayerCamera.clamp_center(feet, area, view)
-			for sx: float in [-1.0, 1.0]:
-				for sy: float in [-1.0, 1.0]:
-					e.pos = (centre + _seen(view, Vector2(sx, sy))).clamp(area.position, area.end)
-					points += 1
-					if SessionHost.in_view(one, feet, area).is_empty():
-						missed += 1
+			for cam: MapCam in [MapCam.OLD, MapCam.LAND] as Array[MapCam]:  # R112: and a new map's, leaning as far north as it may
+				MapCam.use(cam)
+				var view: Vector2 = cam.view_of(window)
+				var lean: Vector2 = Vector2(0.0, -Config.CAMERA_LEAD_MAX_PX * cam.per_px()) if cam != MapCam.OLD else Vector2.ZERO
+				var centre: Vector2 = PlayerCamera.inside(feet + lean, area, view)
+				for sx: float in [-1.0, 1.0]:
+					for sy: float in [-1.0, 1.0]:
+						e.pos = (centre + _seen(view, Vector2(sx, sy))).clamp(area.position, area.end)
+						points += 1
+						if SessionHost.in_view(one, feet, area, cam.told()).is_empty():
+							missed += 1
+	MapCam.use(MapCam.OLD)
 	check_eq(missed, 0, "every corner of every screen is in the box (%d points)" % points)
 	# And a real client: inside the rare zone of the default seed, near the east edge, a deer in the top west corner of a wide
 	# window: farther from the feet than the box is wide, for the camera has stopped at the edge.
@@ -991,10 +996,10 @@ func _check_view_at_the_edge() -> void:
 ## The ground px, from the view's middle, that the screen's corner `corner` (-1 or 1; y = 1 the bottom) shows in a view of `view` px: View3D's
 ## camera over flat ground.
 static func _seen(view: Vector2, corner: Vector2) -> Vector2:
-	var half: float = tan(deg_to_rad(View3D.FOV / 2.0))
-	var pitch: float = deg_to_rad(View3D.PITCH_DEG)
+	var half: float = tan(deg_to_rad(MapCam.now.fov / 2.0))
+	var pitch: float = deg_to_rad(MapCam.now.tilt)
 	var dist: float = view.y / 2.0 / half
-	var from: Vector3 = Vector3(0.0, View3D.LOOK_UP_PX + sin(pitch) * dist, cos(pitch) * dist)
+	var from: Vector3 = MapCam.now.lift(view.y) / Ground3D.PX + Vector3(0.0, sin(pitch) * dist, cos(pitch) * dist)
 	var ray: Vector3 = Vector3(0.0, -sin(pitch), -cos(pitch)) + Vector3.RIGHT * corner.x * half * view.x / view.y \
 		- Vector3(0.0, cos(pitch), -sin(pitch)) * corner.y * half
 	var on_ground: Vector3 = from - ray * from.y / ray.y

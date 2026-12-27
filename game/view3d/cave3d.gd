@@ -4,11 +4,12 @@ extends Node3D
 ## tile, its face over the tile below. So its solid is known, and that very picture (Flat3D's, with its ore and its cracks) is thrown
 ## back onto it along the camera's look: a wall tile's top lies RISE px farther south than it is drawn and UP px high, its face stands on the
 ## lower edge of the face tile, where walking stops. What mining changes in the picture is there at once; only the shape is built again.
+## R112: a new map's camera looks from lower down and nothing in it is stretched: the rock is as high as its picture (RISE px), which no longer lies
+## where the flat game draws it but keeps each px on its place in the rock, and rock to the south hides the last px of the floor before it.
 ## Only the sides, which the flat game never shows, have a picture of their own (a piece of the tileset's face).
 ## R100: what CaveView hangs in the faces. A niche is a hole in the face with a solid in it, the cloth a solid before it. A niche fallen in keeps
 ## its picture, for the cracks are read on it: its stones stand out of the face, each px of them where the flat game has it.
 
-const PITCH: float = Cards3D.PITCH
 ## How many of a face's drawn px stand (the last ones are its shadow on the floor), and how far below its tile's top they begin.
 const FACE_AT: int = Config.TILE / 2 + Config.FACE_TOP_PX
 const RISE: float = 2.0 * Config.TILE - FACE_AT
@@ -30,7 +31,10 @@ const FALLEN_MIDDLE: float = 0.26
 const FALLEN_OUT: float = 9.0
 
 static var _bulges: Dictionary[int, PackedFloat32Array] = {}  # by picture: FALLEN's grid
-static var up: float = RISE / cos(PITCH)  # px
+## How high the rock is (px).
+static var up: float:
+	get:
+		return RISE / MapCam.now.rise
 
 var data: WorldData
 var cave: CaveView
@@ -232,6 +236,7 @@ func _face(c: Vector2i, at: Vector2, part: Node3D) -> void:
 	n.mesh = Solids3D.mesh(TORN if fell else IN_FACE[pick], "dungeon")
 	n.set_instance_shader_parameter(&"veils", 0.0)
 	n.position = _at(at.x + Config.TILE / 2.0, at.y + RISE, 0.0)
+	n.scale = MapCam.now.model()
 	part.add_child(n)
 
 
@@ -245,7 +250,7 @@ func _piece(at: Vector2, r: Rect2) -> void:
 
 ## Px `p` of that face in 3D, `out` ground px before it: along the camera's look, so that it is still seen where it is drawn.
 static func _on_face(at: Vector2, p: Vector2, out: float = 0.0) -> Vector3:
-	return _at(at.x + p.x, at.y + RISE + out, (RISE - p.y + out) / cos(PITCH))
+	return _at(at.x + p.x, at.y + RISE + out, (RISE - p.y + out * MapCam.now.rise / MapCam.now.along) / MapCam.now.rise)
 
 
 func _stones(at: Vector2, pick: int) -> void:
@@ -259,7 +264,7 @@ func _stones(at: Vector2, pick: int) -> void:
 			var o: PackedFloat32Array = [out[k], out[k + 1], out[k + n.x + 2], out[k + n.x + 1]]
 			for t: Vector3i in [Vector3i(0, 1, 2), Vector3i(0, 2, 3)] as Array[Vector3i]:
 				_a.fan([_on_face(at, a[t.x], o[t.x]), _on_face(at, a[t.y], o[t.y]), _on_face(at, a[t.z], o[t.z])],
-					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3(0.0, sin(PITCH), cos(PITCH)))  # moved along the camera's look, each still faces it
+					[at + a[t.x], at + a[t.y], at + a[t.z]], Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)))  # moved along the camera's look, each still faces it
 
 
 ## How far each corner of FALLEN's grid lies before the face: what is light in the picture is a stone, what is dark the gap between two; its rim is
@@ -326,7 +331,7 @@ func surface(p: Vector2) -> Array[Vector3]:
 	for y: int in [b, b - 1]:
 		var base: float = (y + 2.0) * Config.TILE
 		if faced(data, Vector2i(x, y)) and p.y >= base - RISE and p.y < base:
-			return [_at(p.x, base, (base - p.y) / cos(PITCH)), Vector3.BACK]
+			return [_at(p.x, base, (base - p.y) / MapCam.now.rise), Vector3.BACK]
 	if rock(data, Vector2i(x, floori(p.y / Config.TILE))):
 		return [_at(p.x, p.y + RISE, up), Vector3.UP]
 	return [_at(p.x, p.y, 0.0), Vector3.UP]
@@ -342,6 +347,6 @@ func hit(from: Vector3, dir: Vector3) -> Vector2:
 	while p.y > 0.0:
 		var g: Vector2 = Ground3D.px_of(p)
 		if solid(g):
-			return Vector2(g.x, g.y - p.y / Ground3D.PX * cos(PITCH))
+			return Vector2(g.x, g.y - p.y / Ground3D.PX * MapCam.now.rise)
 		p += step
 	return Ground3D.px_of(p - step * (p.y / step.y))
