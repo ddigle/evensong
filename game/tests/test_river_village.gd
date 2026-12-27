@@ -349,6 +349,9 @@ func _check_kept_kind() -> void:
 		main.set_physics_process(false)
 		await await_frames(1)
 		var d: WorldData = main.world.data
+		var set_of: DungeonSet = DungeonSet.OLD if world == "Kept" else DungeonSet.WIDE  # R112
+		for map: int in set_of.sizes:
+			check_eq(main.worlds[map].data.size, set_of.sizes[map], "%s: dungeon %d's size" % [world, map])
 		if world == "Kept":
 			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and Village.depth_of(d) == Ground3D.LOOK, "--map=new on a saved world: its own village")
 			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")

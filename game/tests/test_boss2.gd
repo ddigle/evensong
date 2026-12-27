@@ -172,14 +172,17 @@ func _check_tables() -> void:
 
 func _check_room() -> void:
 	var counts: Dictionary[int, int] = {}
-	for s: int in range(1, 21):
-		var r: BossRoom.Layout = BossRoom.for_saint(s)
-		var d: WorldData = DungeonGen.generate2(s)
+	for i: int in 80:
+		var by: DungeonSet = DungeonSet.OLD if i < 20 else DungeonSet.WIDE  # seeds 1..20, and R112's 1..60
+		var s: int = i + 1 if i < 20 else i - 19
+		var size: Vector2i = by.sizes[Config.MAP_DUNGEON2]
+		var r: BossRoom.Layout = BossRoom.for_saint(s, size)
+		var d: WorldData = DungeonGen.generate2(s, size)
 		counts[r.pillars.size()] = counts.get(r.pillars.size(), 0) + 1
-		if r.room != DungeonGen.boss2_room(s) or r.pillars.size() < roundi(Config.BOSS_PILLARS["min_count"]) \
+		if r.room != DungeonGen.boss2_room(s, size) or r.pillars.size() < roundi(Config.BOSS_PILLARS["min_count"]) \
 				or not Movement.can_stand(d, r.home_feet()) or r.doors.is_empty():
 			fail("seed %d: %s" % [s, r.describe()])
-	note("the saint's pillars on seeds 1..20: %s" % counts)
+	note("the saint's pillars on seeds 1..20 and the wide 1..60: %s" % counts)
 	# a room dug into since: the saint and the same pillars
 	var old: WorldSave.Saved = WorldSave.read(FileAccess.get_file_as_bytes(FIXTURE_V4))
 	if not check(old.ok(), "the format 4 world reads: %s" % old.error):

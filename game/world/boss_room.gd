@@ -62,9 +62,9 @@ class Layout:
 			room.size.y, room_index, distance, " (fallback)" if fallback else "", home_tile.x, home_tile.y, str(pillars)]
 
 
-## The boss room of world seed `world_seed` (its dungeon generated again here: the rooms as generated).
-static func for_seed(world_seed: int) -> Layout:
-	var built: Array = DungeonGen.build(world_seed)
+## The boss room of world seed `world_seed` (its dungeon, of `size`, generated again here: the rooms as generated).
+static func for_seed(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE) -> Layout:
+	var built: Array = DungeonGen.build(world_seed, size)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	return choose(data, gen, world_seed)
@@ -74,6 +74,7 @@ static func for_seed(world_seed: int) -> Layout:
 static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> Layout:
 	var out: Layout = Layout.new()
 	var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(data)
+	var least: Vector2i = DungeonSet.of(data.size).leader_room
 	var best: int = -1
 	var best_d: int = -1
 	var big: int = -1
@@ -84,7 +85,7 @@ static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> 
 			continue
 		var r: Rect2i = gen.rooms[i]
 		var d: int = room_distance(r, dist)
-		if r.size.x >= Config.BOSS_ARENA_MIN_SIZE.x and r.size.y >= Config.BOSS_ARENA_MIN_SIZE.y and d > best_d:
+		if r.size.x >= least.x and r.size.y >= least.y and d > best_d:
 			best = i
 			best_d = d
 		var area: int = walk_of(r).get_area()
@@ -108,11 +109,11 @@ static func choose(data: WorldData, gen: DungeonGen.Layout, world_seed: int) -> 
 	return out
 
 
-## 2-3: the saint's room of world seed `world_seed`: the second dungeon generated again (whatever was dug or built there since changes neither
+## 2-3: the saint's room of world seed `world_seed`: the second dungeon (of `size`) generated again (whatever was dug or built there since changes neither
 ## its home tile nor its pillars, so a saved pillar keeps its number).
-static func for_saint(world_seed: int) -> Layout:
+static func for_saint(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) -> Layout:
 	var out: Layout = Layout.new()
-	var built: Array = DungeonGen.build(world_seed, Config.DUNGEON2_SIZE, Config.MAP_DUNGEON2)
+	var built: Array = DungeonGen.build(world_seed, size, Config.MAP_DUNGEON2)
 	var data: WorldData = built[0]
 	var gen: DungeonGen.Layout = built[1]
 	if gen.boss_room < 0:

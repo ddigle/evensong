@@ -256,7 +256,7 @@ var _step_tick: int = -1
 
 ## For the dungeon of world seed `world_seed` on `p_arena` (its data): the room from the seed (BossRoom.for_seed).
 func setup(p_arena: Arena, world_seed: int) -> void:
-	setup_with(p_arena, BossRoom.for_seed(world_seed), world_seed)
+	setup_with(p_arena, BossRoom.for_seed(world_seed, p_arena.data.size), world_seed)
 
 
 ## 2-4c: the fight of map `map` (BossSim.who_on: the leader in the first dungeon, the saint in the second) for world seed `world_seed` on
@@ -270,7 +270,7 @@ func setup_for(p_arena: Arena, map: int, world_seed: int) -> void:
 
 ## 2-3 (● R77): the corrupted saint for the second dungeon of world seed `world_seed` on `p_arena`. 2-4c: a session host's arena too.
 func setup_saint(p_arena: Arena, world_seed: int) -> void:
-	setup_saint_with(p_arena, BossRoom.for_saint(world_seed), world_seed)
+	setup_saint_with(p_arena, BossRoom.for_saint(world_seed, p_arena.data.size), world_seed)
 
 
 func setup_saint_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> void:

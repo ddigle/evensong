@@ -47,6 +47,9 @@ signal altar_raised(tier: int, cleansed: int)
 ## M3a: which map this world shows and generates (Config.MAP_SURFACE or MAP_DUNGEON).
 @export var map_id: int = Config.MAP_SURFACE
 
+## R112: by which numbers a dungeon made here is laid out: its surface's (Main.add_dungeon).
+var dungeons: DungeonSet = DungeonSet.OLD
+
 var data: WorldData
 var safe_zone: SafeZone
 var altar: Altar
@@ -105,11 +108,10 @@ func _ready() -> void:
 		lighting.set_evening(not CliOptions.current().no_evening)
 
 
-## Generates this world's map from `world_seed` (`size` = the surface's; the dungeon has its own,
-## Config.DUNGEON_SIZE).
+## Generates this world's map from `world_seed` (`size` = the surface's; the dungeons have their own, `dungeons`').
 func generate(world_seed: int, size: Vector2i = Config.MAP_SIZE) -> void:
 	var t0: int = Time.get_ticks_usec()
-	var generated_data: WorldData = DungeonGen.build(world_seed, DungeonGen.size_of(map_id), map_id)[0] if map_id != Config.MAP_SURFACE \
+	var generated_data: WorldData = DungeonGen.build(world_seed, dungeons.sizes[map_id], map_id)[0] if map_id != Config.MAP_SURFACE \
 		else SurfaceGen.generate(world_seed, size, Village.new_kind)  # 2-2c (● R68, R92): a new world starts in a village
 	generation_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	load_data(generated_data)

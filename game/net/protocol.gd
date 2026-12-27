@@ -1743,8 +1743,8 @@ class StashMsg:
 	var cell: Vector2i = Vector2i.ZERO
 
 
-## The map a valid one (or none), the tile inside that map's size.
-static func decode_stash(bytes: PackedByteArray) -> StashMsg:
+## The map a valid one (or none), the tile inside that map's size (R112: `dungeons`: the world's).
+static func decode_stash(bytes: PackedByteArray, dungeons: DungeonSet = DungeonSet.OLD) -> StashMsg:
 	var m: StashMsg = StashMsg.new()
 	if bytes.size() != STASH_SIZE:
 		return m
@@ -1755,7 +1755,7 @@ static func decode_stash(bytes: PackedByteArray) -> StashMsg:
 		return m
 	if map >= Config.MAP_COUNT:
 		return m
-	var size: Vector2i = Config.MAP_SIZE if map == Config.MAP_SURFACE else DungeonGen.size_of(map)
+	var size: Vector2i = Config.MAP_SIZE if map == Config.MAP_SURFACE else dungeons.sizes[map]
 	if cell.x >= size.x or cell.y >= size.y:
 		return m
 	m.map = map

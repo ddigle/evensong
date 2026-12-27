@@ -2982,7 +2982,7 @@ static func surface_spawn_cells(p_data: WorldData, p_safe: SafeZone) -> Array[Ve
 	return out
 
 
-## Dungeon spawn tiles: floor standable on the dungeon's own terrain at least Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES
+## Dungeon spawn tiles: floor standable on the dungeon's own terrain at least DungeonSet.spawn_from
 ## walking steps (4-neighbour) from the arrival point's tile, so heretics come from rooms away from the arrival room.
 ## M7-fix: the walk and the standing test read the terrain only (terrain_blocked: the generator's walls as mining left them,
 ## the stairs, the shrine), never what players built or placed, so walls and a door around the arrival room keep the
@@ -2994,8 +2994,9 @@ static func dungeon_spawn_cells(p_data: WorldData) -> Array[Vector2i]:
 		return out
 	var dist: Dictionary[Vector2i, int] = arrival_distances(p_data)
 	var kept: Rect2i = DungeonGen.boss2_room(p_data.world_seed, p_data.size) if p_data.map_id == Config.MAP_DUNGEON2 else Rect2i()
+	var from: int = DungeonSet.of(p_data.size).spawn_from
 	for c: Vector2i in dist:
-		if dist[c] >= Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
+		if dist[c] >= from and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
 			out.append(c)
 	out.sort()
 	return out

@@ -39,6 +39,8 @@ func _check_codecs() -> void:
 		check(not NetProtocol.decode_roster(bad).ok, "roster: %s refused" % [bad])
 	var st: NetProtocol.StashMsg = NetProtocol.decode_stash(NetProtocol.encode_stash(Config.MAP_DUNGEON2, Vector2i(71, 53)))
 	check(st.ok and st.map == Config.MAP_DUNGEON2 and st.cell == Vector2i(71, 53), "stash: round trip")
+	var far: PackedByteArray = NetProtocol.encode_stash(Config.MAP_DUNGEON, Config.WIDE_DUNGEON_SIZE - Vector2i.ONE)
+	check(NetProtocol.decode_stash(far, DungeonSet.WIDE).ok and not NetProtocol.decode_stash(far).ok, "stash: R112, a tile only a wide dungeon has")
 	st = NetProtocol.decode_stash(NetProtocol.encode_stash(-1, Vector2i(5, 5)))
 	check(st.ok and st.map == -1, "stash: no bag fell")
 	for bad: PackedByteArray in [NetProtocol.encode_stash(Config.MAP_DUNGEON, Config.DUNGEON_SIZE), PackedByteArray([0, 0, 0, 0]),
