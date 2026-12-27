@@ -33,6 +33,7 @@ func run() -> Array[String]:
 	await _check_main()
 	await _check_session()
 	_check_plain_guest()
+	_check_below()
 	return failures
 
 
@@ -361,6 +362,34 @@ func _check_kept_kind() -> void:
 		main.free()
 	Village.new_kind = Village.Kind.NONE
 	SaveWorldTest._remove_dir(dir)
+
+
+## R112: the wide dungeons under it, saved and read again or sent to a guest: tile for tile, and by their size alone the boss has the room it had.
+func _check_below() -> void:
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: NewWorldsTest.new_world(SEED, kind)}
+	for map: int in DungeonSet.WIDE.sizes:
+		var built: Array = DungeonGen.build(SEED, DungeonSet.WIDE.sizes[map], map)
+		maps[map] = built[0]
+	var two: WorldData = maps[Config.MAP_DUNGEON2]
+	maps.erase(Config.MAP_DUNGEON2)
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, SEED)
+	var room: String = rig.arenas[Config.MAP_DUNGEON].boss.room.describe()
+	check_eq(room, BossRoom.for_seed(SEED, Config.WIDE_DUNGEON_SIZE).describe(), "the leader's room is the wide dungeon's (%s)" % room)
+	var s: WorldSave.Saved = WorldSave.read(WorldSave.capture(rig.live()))
+	if check(s.ok(), "saved and read: %s" % s.error):
+		var again: SaveWorldTest.Rig = SaveWorldTest.Rig.loaded(s)
+		check_eq(again.maps[Config.MAP_DUNGEON].content_hash(), maps[Config.MAP_DUNGEON].content_hash(), "the dungeon as it was")
+		check_eq(again.arenas[Config.MAP_DUNGEON].boss.room.describe(), room, "and the leader's room")
+		check(again.arenas[Config.MAP_DUNGEON].spawn_cells == rig.arenas[Config.MAP_DUNGEON].spawn_cells, "and where heretics come")
+	for d: WorldData in [maps[Config.MAP_DUNGEON], two] as Array[WorldData]:
+		var sent: WorldSnapshot.Packed = WorldSnapshot.encode(d)
+		var got: WorldData = WorldSnapshot.unpack(sent.bytes, sent.raw_size)
+		check(got != null and got.content_hash() == d.content_hash() and MapCam.of(got) == MapCam.CAVE, "map %d sent to a guest: the same, with its camera" % d.map_id)
+	var a: Arena = Arena.new()
+	a.setup(two, SEED)
+	a.boss = BossFight.new()
+	a.boss.setup_for(a, Config.MAP_DUNGEON2, SEED)
+	check_eq(a.boss.room.room, DungeonGen.boss2_room(SEED, two.size), "the saint's room is the one kept for it")
 
 
 ## The option is the host's alone: a guest whose game was started without it gets the host's village, cell for cell.
