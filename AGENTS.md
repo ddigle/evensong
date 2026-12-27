@@ -17,6 +17,7 @@
 - docs/gameplay-design.md — 어떻게 플레이되는가 (층 1~5)
 - docs/concept-art-brief.md — 컨셉아트 제작 절차, 프롬프트, 북극성
 - docs/loop.md — 사람 없이 이어서 일할 때(`/goal`, 또는 이어서 돌리라고 했을 때)의 규칙 (R88). 갈래별 할 일은 docs/loop-*.md (R95). 루프에서는 아래의 PR·머지와 ○ 확인 규칙보다 먼저다
+- docs/design/ — 항목별 설계 세션의 규칙(README.md)과 결과 (R111)
 
 규칙:
 - 저장소의 docs/가 유일한 원본이다 (2026-10-02부터. R13까지 Claude 채팅에서 쓰던 사본은 더 쓰지 않는다)
