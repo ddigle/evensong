@@ -22,6 +22,7 @@ var _landed: Skills.Landed
 
 func run() -> Array[String]:
 	_check_rooms()
+	_check_wide_sight()
 	_check_wake_and_scaling()
 	_check_cleave()
 	_check_volley()
@@ -255,6 +256,27 @@ func _check_rooms() -> void:
 	# The pillars block walking and shots like a station.
 	var p0: Vector2i = a.boss.pillars[0].tile
 	check(Movement.is_blocked(dungeon, p0) and Combat.blocks_line(dungeon, p0), "a pillar blocks walking and a shot")
+
+
+## R112: a wide dungeon's boss room is longer than the boss's sight: whoever is in it is a target from end to end, and outside it as before.
+func _check_wide_sight() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var farthest: float = 0.0
+		var lost: int = 0
+		for s: int in range(1, 11):
+			var d: WorldData = DungeonGen.build(s, DungeonSet.WIDE.sizes[map], map)[0]
+			var a: Arena = Arena.new()
+			a.setup(d, s)
+			a.boss = BossFight.new()
+			a.boss.setup_for(a, map, s)
+			var walk: Rect2i = a.boss.room.walk
+			var p: Player = player(d, "archer", Arena.spawn_feet(walk.position))
+			a.boss.sim.pos = Arena.spawn_feet(walk.end - Vector2i.ONE)
+			farthest = maxf(farthest, p.sim_position.distance_to(a.boss.sim.pos))
+			lost += 0 if a.boss.can_target(p) else 1
+			p.teleport(a.boss.sim.pos + Vector2(0.0, a.boss.sim.own("sight_px") + 40.0))
+			check(not a.boss.can_target(p), "map %d seed %d: past its sight outside the room he is none" % [map, s])
+		check(lost == 0 and farthest > Config.BOSS["sight_px"], "map %d: corner to corner (%.0f px at most) it loses nobody (%d)" % [map, farthest, lost])
 
 
 # --- wake, scaling -----------------------------------------------------------------------------------------------------------

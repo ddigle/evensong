@@ -219,6 +219,8 @@ var id: StringName = BossSim.LEADER
 var _arena: WeakRef = null
 var data: WorldData
 var room: BossRoom.Layout
+## R112: its room is a wide dungeon's, longer than its sight: it sees whoever is in there from end to end (can_target).
+var whole_room: bool = false
 ## Null when the dungeon has no boss room.
 var sim: BossSim = null
 var pillars: Array[Pillar] = []
@@ -293,6 +295,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	else:
 		rng.seed = hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT])
 	room = p_room
+	whole_room = DungeonSet.of(data.size).wide
 	stats.clear()
 	events.clear()
 	pending_edits.clear()
@@ -1117,7 +1120,9 @@ func _new_id() -> int:
 ## Whoever strikes it is known to it for BOSS_ALERT_TICKS though it does not see him, while it sees nobody else (alert_on, pick_target): its picture is wide and its sight one line, so from beside the doorway an
 ## archer shot it dead while it stood at home without a target.
 func can_target(p: Player) -> bool:
-	if sim == null or not p.vitals.alive() or p.sim_position.distance_to(sim.pos) > sim.own("sight_px"):
+	if sim == null or not p.vitals.alive():
+		return false
+	if p.sim_position.distance_to(sim.pos) > sim.own("sight_px") and not (whole_room and room.holds(p.sim_position)):
 		return false
 	var seen: bool = _in_view(p) or sim.keep_ticks > 0 and p.get_instance_id() == sim.keep_id \
 		or sim.alert_on and sim.alert_ticks > 0 and p.get_instance_id() == sim.alert_by

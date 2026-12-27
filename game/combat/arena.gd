@@ -385,7 +385,7 @@ var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
 ## outside step()) or for the caller that leaves the map idle (take_drops_due).
 var drops_due: Array[EditLog.WorldEdit] = []
-## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
+## 2-3: the dungeon's spawn tiles far enough in for an elite (DungeonSet.elite_from) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
 var _deep_done: bool = false
@@ -2922,7 +2922,7 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 	return pct > 0 and posmod(hash([kind_seed, id, 2]), 100) < pct
 
 
-## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
+## 2-3: the dungeon's tiles at least DungeonSet.elite_from walking tiles from the arrival (worked out again when its terrain
 ## changes, like its spawn tiles: terrain_now).
 func deep_cells() -> Dictionary[Vector2i, bool]:
 	if map_id == Config.MAP_SURFACE or data == null:
@@ -2935,8 +2935,9 @@ func deep_cells() -> Dictionary[Vector2i, bool]:
 	_deep_cells.clear()
 	count("deep_built")  # audit 1211 #36/#60 review: tests count the walks
 	var dist: Dictionary[Vector2i, int] = arrival_distances(data)
+	var from: int = DungeonSet.of(data.size).elite_from
 	for c: Vector2i in dist:
-		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
+		if dist[c] >= from:
 			_deep_cells[c] = true
 	return _deep_cells
 

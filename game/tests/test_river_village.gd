@@ -29,6 +29,7 @@ func run() -> Array[String]:
 	_check_seeds()
 	_check_saves()
 	await _check_kept_kind()
+	await _check_kept_below()
 	await _check_shows()
 	await _check_main()
 	await _check_session()
@@ -377,6 +378,39 @@ func _check_kept_kind() -> void:
 	SaveWorldTest._remove_dir(dir)
 
 
+## R112: saved down there and opened again without --map=new: he is below, in the dungeon as he left it, with its camera.
+func _check_kept_below() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_below_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var flags: PackedStringArray = ["--save-dir=" + dir, "--world=w", "--character=me", "--test-no-spawns", "--class=miner"]
+	Village.new_kind = kind
+	var hole: Vector2i = Vector2i(77, 57)  # past the old dungeon's edge
+	var left: String = ""
+	for turn: int in 2:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(flags)
+		add_node(main)
+		await await_frames(2)
+		var d: WorldData = main.worlds[Config.MAP_DUNGEON].data
+		if turn == 0:
+			check(main.travel(Config.MAP_DUNGEON), "setup: he goes down")
+			check(Walls.is_wall(d, hole), "setup: rock at %s" % hole)
+			EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.WALL, hole, 0))
+			left = d.content_hash()
+			Village.new_kind = Village.Kind.OAK
+			flags.remove_at(flags.size() - 1)  # a saved one has his class
+		else:
+			var view: View3D = View3D.new(main)
+			main.add_child(view)
+			await await_frames(2)
+			check(main.loaded != null and main.current_map == Config.MAP_DUNGEON and d.content_hash() == left, "he is below again, in the dungeon as he left it")
+			var seen: Vector2 = main.camera.get_viewport_rect().size
+			check(MapCam.now == MapCam.CAVE and main.camera.zoom.is_equal_approx(seen / MapCam.CAVE.view_of(seen)), "with its camera (%s)" % main.camera.zoom)
+		main.get_parent().remove_child(main)
+		main.free()
+	Village.new_kind = Village.Kind.NONE
+	SaveWorldTest._remove_dir(dir)
+
+
 ## R112: the wide dungeons under it, saved and read again or sent to a guest: tile for tile, and by their size alone the boss has the room it had.
 func _check_below() -> void:
 	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: NewWorldsTest.new_world(SEED, kind)}
@@ -416,6 +450,9 @@ func _check_plain_guest() -> void:
 	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest without --map=new gets the host's village")
 	for layer: int in [WorldData.Layer.PLACEABLE, WorldData.Layer.FLOOR]:
 		check(c.surface.data.layers[layer] == r.surface.data.layers[layer], "layer %d as the host has it" % layer)
+	var far: Vector2i = Config.WIDE_DUNGEON_SIZE - Vector2i.ONE  # R112: a bag fallen past where an old dungeon ends
+	c.s.client.on_stash(NetProtocol.encode_stash(Config.MAP_DUNGEON, far))
+	check_eq(c.s.bad_messages, 0, "he is told of a bag at %s" % far)
 	helper._free_rig(r)
 	helper.cleanup()
 	Village.new_kind = Village.Kind.NONE

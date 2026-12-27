@@ -667,6 +667,8 @@ func _check_wide_set() -> void:
 		check_eq(DungeonGen.seeds_digest(DungeonGen.SEEDS_DIGEST_COUNT, map, DungeonSet.WIDE), DungeonGen.WIDE_SEEDS_GOLDEN[map], "and other seeds'")
 		check(DungeonSet.of(size) == DungeonSet.WIDE and DungeonSet.of(DungeonSet.OLD.sizes[map]) == DungeonSet.OLD, "map %d: the set by the size" % map)
 	var bad: PackedStringArray = []
+	var all: Dictionary[int, int] = {}
+	var deep: Dictionary[int, int] = {}
 	for seed: int in range(1, WIDE_SEEDS + 1):
 		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
 			var built: Array = DungeonGen.build(seed, DungeonSet.WIDE.sizes[map], map)
@@ -676,11 +678,25 @@ func _check_wide_set() -> void:
 			var cells: Array[Vector2i] = Arena.dungeon_spawn_cells(d)
 			if cells.size() < 200:
 				bad.append("%d/%d: %d spawn tiles" % [seed, map, cells.size()])
+			all[map] = all.get(map, 0) + cells.size()
+			for c: Vector2i in cells:
+				deep[map] = deep.get(map, 0) + (1 if dist[c] >= Config.WIDE_ELITE_DEEP_TILES else 0)
 			for c: Vector2i in cells:
 				if dist[c] < Config.WIDE_SPAWN_ARRIVAL_MIN_TILES or l.rooms[l.arrival_room].has_point(c):
 					bad.append("%d/%d: %s by the arrival" % [seed, map, c])
 					break
 	check(bad.is_empty(), "%d seeds: the wide dungeons' spawn tiles: %s" % [WIDE_SEEDS, ", ".join(bad.slice(0, 6))])
+	for map: int in all:
+		var share: float = float(deep[map]) / all[map]
+		var usual: float = 0.64 if map == Config.MAP_DUNGEON else 0.80
+		check_between(share, usual - 0.04, usual + 0.04, "map %d: as many of them are an elite's as in the old dungeons" % map)
+	var arena: Arena = Arena.new()
+	arena.setup(DungeonGen.generate(1, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]), 1)
+	var least: int = 9999
+	var steps: Dictionary[Vector2i, int] = Arena.arrival_distances(arena.data)
+	for c: Vector2i in arena.deep_cells():
+		least = mini(least, steps[c])
+	check_eq(least, Config.WIDE_ELITE_DEEP_TILES, "and the arena goes by it")
 
 
 func _check_surface_entrance() -> void:

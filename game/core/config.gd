@@ -1748,6 +1748,8 @@ const WIDE_CORRIDOR_WIDTH: int = 4
 const WIDE_DUNGEON2_BOSS_ROOM_SIZE: Vector2i = Vector2i(21, 15)
 const WIDE_BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(12, 11)
 const WIDE_SPAWN_ARRIVAL_MIN_TILES: int = 26
+## PROVISIONAL: the share of the spawn tiles an elite may stand on is the old dungeons' (64 and 80 %; from 30 steps on it was 92 and 96).
+const WIDE_ELITE_DEEP_TILES: int = 43
 const WIDE_DUNGEON_VEINS: Dictionary[StringName, int] = {&"copper": 12, &"iron": 7}
 const WIDE_DUNGEON2_VEINS: Dictionary[StringName, int] = {&"silver": 13, &"iron": 5, &"copper": 3}
 const WIDE_DUNGEON_WALL_TORCH_SPACING: int = 8

@@ -19,6 +19,8 @@ var saint_room: Vector2i
 var leader_room: Vector2i
 ## Heretics come from no nearer to the arrival than this (walking tiles).
 var spawn_from: int
+## And elites from no nearer than this.
+var elite_from: int
 var patches: int
 var patch_min: int
 var patch_max: int
@@ -50,6 +52,7 @@ static func _old() -> DungeonSet:
 	s.saint_room = Config.DUNGEON2_BOSS_ROOM_SIZE
 	s.leader_room = Config.BOSS_ARENA_MIN_SIZE
 	s.spawn_from = Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES
+	s.elite_from = Config.HERETIC_ELITE_DEEP_TILES
 	s.patches = Config.DUNGEON2_PATCHES
 	s.patch_min = Config.DUNGEON2_PATCH_MIN
 	s.patch_max = Config.DUNGEON2_PATCH_MAX
@@ -70,6 +73,7 @@ static func _wide() -> DungeonSet:
 	s.saint_room = Config.WIDE_DUNGEON2_BOSS_ROOM_SIZE
 	s.leader_room = Config.WIDE_BOSS_ARENA_MIN_SIZE
 	s.spawn_from = Config.WIDE_SPAWN_ARRIVAL_MIN_TILES
+	s.elite_from = Config.WIDE_ELITE_DEEP_TILES
 	s.patches = Config.WIDE_PATCHES
 	s.patch_min = Config.WIDE_PATCH_MIN
 	s.patch_max = Config.WIDE_PATCH_MAX

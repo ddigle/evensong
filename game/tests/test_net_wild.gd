@@ -991,6 +991,21 @@ func _check_view_at_the_edge() -> void:
 	_tick(r, 9)
 	check(_drawn(r, c).has(deer.id), "on its screen, so it is drawn")
 	_free_rig(r)
+	# R112: the host goes by the map's camera: a deer north of the usual box is told of where a new map's camera sees it, and nowhere else.
+	var its: Village.Layout = Village.layout(Village.Kind.NONE)
+	for cam: MapCam in [MapCam.OLD, MapCam.LAND] as Array[MapCam]:
+		r = _rig()
+		await await_frames(1)
+		check(Village.layout_of(r.surface.data) == its, "setup: a map without a village")
+		its.cam = cam
+		var stands: Vector2 = Vector2(w / 2.0, 900.0)  # the map ends far enough from the box both ways
+		c = _join(r, 101, ARCHER, stands)
+		var north: float = Config.NET_CREATURE_VIEW_PX.y + Config.NET_CREATURE_VIEW_NORTH_PX
+		deer = r.host.herd_on(Config.MAP_SURFACE).put_resting(DEER, stands - Vector2(0.0, north * (1.0 + cam.told()) / 2.0 if cam != MapCam.OLD else north + 8.0), 100)
+		_tick(r, 9)
+		check_eq(_drawn(r, c).has(deer.id), cam != MapCam.OLD, "%.0f px north, tilt %.1f" % [stands.y - deer.pos.y, cam.tilt])
+		its.cam = MapCam.OLD
+		_free_rig(r)
 
 
 ## The ground px, from the view's middle, that the screen's corner `corner` (-1 or 1; y = 1 the bottom) shows in a view of `view` px: View3D's
