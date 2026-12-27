@@ -61,6 +61,16 @@ func _check_heads(main: Main, view: View3D, where: String) -> void:
 	check(arena.heretics.size() == AROUND.size() and worst < 1.5 and missed == 0, "%s: a mouse anywhere on a heretic aims at him (%.2f px off, %d miss; by the ground alone %d)" % [
 		where, worst, missed, astray])
 	check(astray > 0, "%s: which the ground alone does not give" % where)
+	# two in a row, one right behind the other, in either order of the list: the front one is meant
+	var two: Array[Cards3D.Card] = []
+	for c: Cards3D.Card in view.cards._alive:
+		if c.node is Heretic and two.size() < 2:
+			two.append(c)
+	for turn: int in 2:
+		two[turn].at = feet + Vector2(50.0, 10.0)
+		two[1 - turn].at = feet + Vector2(50.0, -5.0)
+		var head: Vector2 = view.cam.unproject_position(view.ground.at(feet + Vector2(50.0, 10.0), 22.0))
+		check(view.meant_at(head).distance_to(feet + Vector2(50.0, -12.0)) < 1.5, "%s: of two the one in front (%s)" % [where, view.meant_at(head) - feet])
 	var own: Vector2 = view.cam.unproject_position(view.ground.at(feet, 14.0))
 	check(view.meant_at(own) == view.ground_under(own), "%s: not the one who aims" % where)
 	main.process_mode = Node.PROCESS_MODE_INHERIT

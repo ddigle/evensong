@@ -656,6 +656,7 @@ func written_z(y: float) -> float:
 ## gives that by itself. The nearest to the eye is taken; not `hero`, who aims.
 func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 	var out: Vector2 = Vector2.INF
+	var nearest: float = at.y  # whose feet are north of that stands behind what is met there
 	for c: Card in _alive:
 		var box: Vector2 = figure(c.node)
 		if box == Vector2.ZERO or c.node == hero or not c.mesh.visible or c.gone > 0.0 or c.at == Vector2.INF:
@@ -663,7 +664,8 @@ func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
 		var feet: Vector3 = ground.at(c.at)
 		var on: Vector3 = from + dir * ((feet.z - from.z) / dir.z)
 		var up: float = (on.y - feet.y) / Ground3D.PX * MapCam.now.rise
-		if absf(on.x - feet.x) <= box.x * Ground3D.PX and up >= 0.0 and up <= box.y and c.at.y >= at.y and (out == Vector2.INF or c.at.y > out.y + 0.01):
+		if absf(on.x - feet.x) <= box.x * Ground3D.PX and up >= 0.0 and up <= box.y and c.at.y >= nearest:
+			nearest = c.at.y
 			out = Vector2(on.x / Ground3D.PX, c.at.y - up)
 	return out
 

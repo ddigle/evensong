@@ -33,6 +33,7 @@ var along: float
 var page: float
 
 static var OLD: MapCam = _old()
+## PROVISIONAL (○ concept-art-brief §5.6 R112: to be walked in, then settled): a new map's village and open land, and its dungeons.
 static var LAND: MapCam = MapCam.new(27.6, 28.0, 1.0, 1.0, 0.63, SHARE)
 static var CAVE: MapCam = MapCam.new(32.0, 28.0, 1.0, 1.0, 0.60, SHARE)
 ## The one that is looked through now (nothing drawn: OLD).

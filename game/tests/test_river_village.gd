@@ -343,9 +343,13 @@ func _check_kept_kind() -> void:
 	SaveWorldTest._write(SaveStore.new(dir).world_path("Kept"), bytes)
 	var cells: PackedByteArray = WorldSave.read(bytes).maps[Config.MAP_SURFACE].layers[WorldData.Layer.PLACEABLE]
 	Village.new_kind = kind
-	for world: String in ["Kept", "Made"]:
+	var made: Dictionary[int, String] = {}
+	for world: String in ["Kept", "Made", "Made"]:  # the second time without the option: from its file
+		var from_file: bool = world == "Made" and not made.is_empty()
+		if from_file:
+			Village.new_kind = Village.Kind.OAK
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--map=new", "--test-no-spawns"]))
+		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns"] + ([] if from_file else ["--map=new"])))
 		add_node(main)
 		main.set_physics_process(false)
 		await await_frames(1)
@@ -356,7 +360,16 @@ func _check_kept_kind() -> void:
 		if world == "Kept":
 			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and MapCam.of(d) == MapCam.OLD and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == MapCam.OLD, "--map=new on a saved world: its own village")
 			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")
+		elif from_file:
+			check(main.loaded != null and MapCam.of(d) == MapCam.LAND, "the new one again, from its file")
+			for map: int in made:
+				var w: WorldData = main.worlds[map].data
+				check(w.content_hash() == made[map] and MapCam.of(w) == MapCam.CAVE, "dungeon %d as it was made, with its camera" % map)
+				var by_seed: BossRoom.Layout = BossRoom.for_seed(w.world_seed, w.size) if map == Config.MAP_DUNGEON else BossRoom.for_saint(w.world_seed, w.size)
+				check_eq(main.arenas[map].boss.room.describe(), by_seed.describe(), "and its boss's room")
 		else:
+			for map: int in DungeonSet.WIDE.sizes:
+				made[map] = main.worlds[map].data.content_hash()
 			check(main.loaded == null and Village.kind_of(d) == kind, "and a new one beside it gets the river's")
 		main.get_parent().remove_child(main)
 		main.free()
