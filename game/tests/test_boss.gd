@@ -22,6 +22,7 @@ var _landed: Skills.Landed
 
 func run() -> Array[String]:
 	_check_rooms()
+	_check_wide_sight()
 	_check_wake_and_scaling()
 	_check_cleave()
 	_check_volley()
@@ -167,12 +168,15 @@ func _check_rooms() -> void:
 	var used: int = 0
 	var fallbacks: int = 0
 	var counts: Dictionary[int, int] = {}
-	for s: int in range(1, 31):
-		var built: Array = DungeonGen.build(s)
+	for n_seed: int in 90:
+		var by: DungeonSet = DungeonSet.OLD if n_seed < 30 else DungeonSet.WIDE  # seeds 1..30, and R112's 1..60
+		var s: int = n_seed + 1 if n_seed < 30 else n_seed - 29
+		var size: Vector2i = by.sizes[Config.MAP_DUNGEON]
+		var built: Array = DungeonGen.build(s, size)
 		var data: WorldData = built[0]
 		var gen: DungeonGen.Layout = built[1]
-		var r: BossRoom.Layout = BossRoom.for_seed(s)
-		var again: BossRoom.Layout = BossRoom.for_seed(s)
+		var r: BossRoom.Layout = BossRoom.for_seed(s, size)
+		var again: BossRoom.Layout = BossRoom.for_seed(s, size)
 		if not check(r.has_room(), "seed %d: a boss room" % s):
 			continue
 		used += 1
@@ -187,12 +191,12 @@ func _check_rooms() -> void:
 			if i == gen.arrival_room or i == gen.shrine_room or i == r.room_index:
 				continue
 			var other: Rect2i = gen.rooms[i]
-			var big: bool = other.size.x >= Config.BOSS_ARENA_MIN_SIZE.x and other.size.y >= Config.BOSS_ARENA_MIN_SIZE.y
+			var big: bool = other.size.x >= by.leader_room.x and other.size.y >= by.leader_room.y
 			if not r.fallback and big:
 				check(BossRoom.room_distance(other, dist) <= r.distance, "seed %d: no big room farther (%d)" % [s, i])
 			if r.fallback:
 				check(not big, "seed %d: the fallback only when no room is big" % s)
-		check(r.distance >= Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES, "seed %d: far from the stairs (%d steps)" % [s, r.distance])
+		check(r.distance >= by.spawn_from, "seed %d: far from the stairs (%d steps)" % [s, r.distance])
 		var n: int = r.pillars.size()
 		counts[n] = counts.get(n, 0) + 1
 		check(n >= roundi(Config.BOSS_PILLARS["min_count"]) and n <= roundi(Config.BOSS_PILLARS["count"]), "seed %d: 3 or 4 pillars (%d)" % [s, n])
@@ -235,7 +239,7 @@ func _check_rooms() -> void:
 			for st2: Vector2i in DungeonGen.STEPS:
 				beside = beside or reach.has(p3 + st2)
 			check(beside, "seed %d: a free tile beside pillar %s" % [s, p3])
-	note("boss rooms on seeds 1..30: %d, fallbacks %d, pillar counts %s" % [used, fallbacks, counts])
+	note("boss rooms on seeds 1..30 and the wide 1..60: %d, fallbacks %d, pillar counts %s" % [used, fallbacks, counts])
 	# No tile edit: the generated worlds are the goldens, also with the boss fight on the dungeon's arena (its blockers are not tiles).
 	var dungeon: WorldData = DungeonGen.generate(Config.DEFAULT_SEED)
 	var a: Arena = Arena.new()
@@ -252,6 +256,27 @@ func _check_rooms() -> void:
 	# The pillars block walking and shots like a station.
 	var p0: Vector2i = a.boss.pillars[0].tile
 	check(Movement.is_blocked(dungeon, p0) and Combat.blocks_line(dungeon, p0), "a pillar blocks walking and a shot")
+
+
+## R112: a wide dungeon's boss room is longer than the boss's sight: whoever is in it is a target from end to end, and outside it as before.
+func _check_wide_sight() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var farthest: float = 0.0
+		var lost: int = 0
+		for s: int in range(1, 11):
+			var d: WorldData = DungeonGen.build(s, DungeonSet.WIDE.sizes[map], map)[0]
+			var a: Arena = Arena.new()
+			a.setup(d, s)
+			a.boss = BossFight.new()
+			a.boss.setup_for(a, map, s)
+			var walk: Rect2i = a.boss.room.walk
+			var p: Player = player(d, "archer", Arena.spawn_feet(walk.position))
+			a.boss.sim.pos = Arena.spawn_feet(walk.end - Vector2i.ONE)
+			farthest = maxf(farthest, p.sim_position.distance_to(a.boss.sim.pos))
+			lost += 0 if a.boss.can_target(p) else 1
+			p.teleport(a.boss.sim.pos + Vector2(0.0, a.boss.sim.own("sight_px") + 40.0))
+			check(not a.boss.can_target(p), "map %d seed %d: past its sight outside the room he is none" % [map, s])
+		check(lost == 0 and farthest > Config.BOSS["sight_px"], "map %d: corner to corner (%.0f px at most) it loses nobody (%d)" % [map, farthest, lost])
 
 
 # --- wake, scaling -----------------------------------------------------------------------------------------------------------

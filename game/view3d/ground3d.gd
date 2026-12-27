@@ -1,19 +1,16 @@
 class_name Ground3D
 extends RefCounted
 ## R96 (view only): where a point of the flat game lies in the 3D view, and back. The game's screen is an oblique look at a ground seen from
-## asin(LOOK) above, so world px (x, y) are the ground's (x, y / A) at 16 px a unit; the camera looks from that angle and with A = LOOK a px keeps its size.
-## A map may lie deeper or flatter than that (Village.Layout.depth): with A = 1 a tile is as deep as it is wide, and looks lower than wide.
+## asin(0.62) above, so world px (x, y) are the ground's (x, y / A) at 16 px a unit; the old maps' camera looks from that angle and with A = 0.62 a px
+## keeps its size. A map may lie deeper than that (MapCam.depth): with A = 1 a tile is as deep as it is wide, and looks lower than wide.
 ## The start village has real heights (its banks, the pond's bed: Solids3D's bake); they fade out past its edge. The rules know nothing of them.
 
-## The sine of the camera's angle over the ground (Cards3D.PITCH). It is the same on every map: what is to look upright, in shape or in its place in the picture goes by this,
-## and so does what lies within a baked model (art/hd2d: they are made for this depth).
-const LOOK: float = 0.62
-## The depth of the map that is drawn now: View3D sets it as it starts and puts LOOK back as it stops. Where a flat point lies goes by this,
-## here and in the shaders (`ground_depth`). Without a picture ask Village.depth_of.
-static var A: float = LOOK:
-	set(v):
-		A = v
-		RenderingServer.global_shader_parameter_set(&"ground_depth", v)
+## The depth of the map that is drawn now (MapCam.use). Where a flat point lies goes by this, here and in the shaders (`ground_depth`). What is to
+## look upright, in shape or in its place in the picture, goes by the camera's angle instead (MapCam.now), and what lies within a baked model by
+## MapCam.OLD.sine (art/hd2d: they are made for that depth). Without a picture ask MapCam.of.
+static var A: float:
+	get:
+		return MapCam.now.depth
 const PX: float = 1.0 / 16.0
 ## PROVISIONAL (by eye): how far past the village's edge its heights run out (px).
 const FADE_PX: float = 128.0
@@ -104,9 +101,9 @@ func rest(p: Vector2, up: float = 0.0) -> Vector3:
 	return Vector3(p.x * PX, bed(p) + up * PX, p.y / A * PX)
 
 
-## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).
+## MapCam.per_px of the map that is drawn now.
 static func per_px() -> float:
-	return A / LOOK
+	return MapCam.now.per_px()
 
 
 ## A way over the ground (world px) as long as the picture shows it.

@@ -219,6 +219,8 @@ var id: StringName = BossSim.LEADER
 var _arena: WeakRef = null
 var data: WorldData
 var room: BossRoom.Layout
+## R112: its room is a wide dungeon's, longer than its sight: it sees whoever is in there from end to end (can_target).
+var whole_room: bool = false
 ## Null when the dungeon has no boss room.
 var sim: BossSim = null
 var pillars: Array[Pillar] = []
@@ -256,7 +258,7 @@ var _step_tick: int = -1
 
 ## For the dungeon of world seed `world_seed` on `p_arena` (its data): the room from the seed (BossRoom.for_seed).
 func setup(p_arena: Arena, world_seed: int) -> void:
-	setup_with(p_arena, BossRoom.for_seed(world_seed), world_seed)
+	setup_with(p_arena, BossRoom.for_seed(world_seed, p_arena.data.size), world_seed)
 
 
 ## 2-4c: the fight of map `map` (BossSim.who_on: the leader in the first dungeon, the saint in the second) for world seed `world_seed` on
@@ -270,7 +272,7 @@ func setup_for(p_arena: Arena, map: int, world_seed: int) -> void:
 
 ## 2-3 (● R77): the corrupted saint for the second dungeon of world seed `world_seed` on `p_arena`. 2-4c: a session host's arena too.
 func setup_saint(p_arena: Arena, world_seed: int) -> void:
-	setup_saint_with(p_arena, BossRoom.for_saint(world_seed), world_seed)
+	setup_saint_with(p_arena, BossRoom.for_saint(world_seed, p_arena.data.size), world_seed)
 
 
 func setup_saint_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> void:
@@ -293,6 +295,7 @@ func setup_with(p_arena: Arena, p_room: BossRoom.Layout, world_seed: int) -> voi
 	else:
 		rng.seed = hash([world_seed, Config.MAP_DUNGEON, Config.BOSS_SALT])
 	room = p_room
+	whole_room = DungeonSet.of(data.size).wide
 	stats.clear()
 	events.clear()
 	pending_edits.clear()
@@ -1117,7 +1120,9 @@ func _new_id() -> int:
 ## Whoever strikes it is known to it for BOSS_ALERT_TICKS though it does not see him, while it sees nobody else (alert_on, pick_target): its picture is wide and its sight one line, so from beside the doorway an
 ## archer shot it dead while it stood at home without a target.
 func can_target(p: Player) -> bool:
-	if sim == null or not p.vitals.alive() or p.sim_position.distance_to(sim.pos) > sim.own("sight_px"):
+	if sim == null or not p.vitals.alive():
+		return false
+	if p.sim_position.distance_to(sim.pos) > sim.own("sight_px") and not (whole_room and room.holds(p.sim_position)):
 		return false
 	var seen: bool = _in_view(p) or sim.keep_ticks > 0 and p.get_instance_id() == sim.keep_id \
 		or sim.alert_on and sim.alert_ticks > 0 and p.get_instance_id() == sim.alert_by

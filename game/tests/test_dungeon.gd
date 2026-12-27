@@ -12,6 +12,7 @@ extends "res://tests/base_test.gd"
 
 const TestWorld := preload("res://tests/test_world.gd")
 const SEEDS: int = 40
+const WIDE_SEEDS: int = 60
 
 
 func run() -> Array[String]:
@@ -22,8 +23,10 @@ func run() -> Array[String]:
 	_check_torch_wall_faces()
 	_check_strike_batched()
 	await _check_same_kind()
-	_check_generator_rules()
+	_check_generator_rules(DungeonSet.OLD, SEEDS)
+	_check_generator_rules(DungeonSet.WIDE, WIDE_SEEDS)  # R112
 	_check_determinism()
+	_check_wide_set()
 	_check_surface_entrance()
 	_check_cave_view()
 	_check_collision()
@@ -491,17 +494,17 @@ static func _sprites_of(layer: Node) -> PackedStringArray:
 
 # --- generator -------------------------------------------------------------------------------
 
-func _check_generator_rules() -> void:
+func _check_generator_rules(by: DungeonSet, seeds: int) -> void:
 	var bad: Dictionary[String, int] = {}
 	var fallbacks: int = 0
 	var arrival_two: int = 0
 	var notes_kept: PackedStringArray = []
 	var view: CaveView = add_node(CaveView.new()) as CaveView
-	for seed: int in range(1, SEEDS + 1):
-		var built: Array = DungeonGen.build(seed)
+	for seed: int in range(1, seeds + 1):
+		var built: Array = DungeonGen.build(seed, by.sizes[Config.MAP_DUNGEON])
 		var d: WorldData = built[0]
 		var lay: DungeonGen.Layout = built[1]
-		_count(bad, "size / map id", d.size != Config.DUNGEON_SIZE or d.map_id != Config.MAP_DUNGEON)
+		_count(bad, "size / map id", d.size != by.sizes[Config.MAP_DUNGEON] or d.map_id != Config.MAP_DUNGEON)
 		_count(bad, "rooms", lay.rooms.size() < 4)
 		var b: int = Config.DUNGEON_BORDER_TILES
 		var border_ok: bool = true
@@ -607,10 +610,10 @@ func _check_generator_rules() -> void:
 			"ore veins in rock, each minable from reachable floor", "both ore kinds", "wall torches on faced rock (at least 2)",
 			"every room with a wall torch spot has a wall torch",
 			"arrival room lit (a wall torch, one per side of the stairs that has a spot)", "floor layer unused", "cave view = rule (no mismatch, nothing missing, overlays)"]:
-		check_eq(bad.get(rule, 0), 0, "%d seeds: %s" % [SEEDS, rule])
-	check(fallbacks <= SEEDS, "generated dungeons rarely need a fallback tile (%d display cells in %d seeds)" % [fallbacks, SEEDS])
+		check_eq(bad.get(rule, 0), 0, "%d seeds, wide %s: %s" % [seeds, by.wide, rule])
+	check(fallbacks <= seeds, "generated dungeons rarely need a fallback tile (%d display cells in %d seeds)" % [fallbacks, seeds])
 	note("dungeon rules over %d seeds; fallback display cells in all: %d; arrival rooms with two wall torches: %d" % [
-		SEEDS, fallbacks, arrival_two])
+		seeds, fallbacks, arrival_two])
 	for line: String in notes_kept:
 		note(line)
 
@@ -651,6 +654,49 @@ func _check_determinism() -> void:
 	check_ne(a.content_hash(), SurfaceGen.generate(Config.DEFAULT_SEED).content_hash(), "the dungeon is not the surface")
 	check_eq(DungeonGen.seeds_digest(), DungeonGen.SEEDS_GOLDEN, "M3b: the dungeons of seeds 1..%d unchanged (DungeonGen.SEEDS_GOLDEN, --smoke)" %
 		DungeonGen.SEEDS_DIGEST_COUNT)
+
+
+## R112: the wide dungeons are the same everywhere too, known by their size, and their heretics come from outside the arrival room, far enough
+## off; an old one is read by the old numbers.
+func _check_wide_set() -> void:
+	for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+		var size: Vector2i = DungeonSet.WIDE.sizes[map]
+		var built: Array = DungeonGen.build(Config.DEFAULT_SEED, size, map)
+		var d: WorldData = built[0]
+		check_eq(d.content_hash(), DungeonGen.WIDE_GOLDEN[map], "the wide dungeon of map %d unchanged (DungeonGen.WIDE_GOLDEN)" % map)
+		check_eq(DungeonGen.seeds_digest(DungeonGen.SEEDS_DIGEST_COUNT, map, DungeonSet.WIDE), DungeonGen.WIDE_SEEDS_GOLDEN[map], "and other seeds'")
+		check(DungeonSet.of(size) == DungeonSet.WIDE and DungeonSet.of(DungeonSet.OLD.sizes[map]) == DungeonSet.OLD, "map %d: the set by the size" % map)
+	var bad: PackedStringArray = []
+	var all: Dictionary[int, int] = {}
+	var deep: Dictionary[int, int] = {}
+	for seed: int in range(1, WIDE_SEEDS + 1):
+		for map: int in [Config.MAP_DUNGEON, Config.MAP_DUNGEON2]:
+			var built: Array = DungeonGen.build(seed, DungeonSet.WIDE.sizes[map], map)
+			var d: WorldData = built[0]
+			var l: DungeonGen.Layout = built[1]
+			var dist: Dictionary[Vector2i, int] = Arena.arrival_distances(d)
+			var cells: Array[Vector2i] = Arena.dungeon_spawn_cells(d)
+			if cells.size() < 200:
+				bad.append("%d/%d: %d spawn tiles" % [seed, map, cells.size()])
+			all[map] = all.get(map, 0) + cells.size()
+			for c: Vector2i in cells:
+				deep[map] = deep.get(map, 0) + (1 if dist[c] >= Config.WIDE_ELITE_DEEP_TILES else 0)
+			for c: Vector2i in cells:
+				if dist[c] < Config.WIDE_SPAWN_ARRIVAL_MIN_TILES or l.rooms[l.arrival_room].has_point(c):
+					bad.append("%d/%d: %s by the arrival" % [seed, map, c])
+					break
+	check(bad.is_empty(), "%d seeds: the wide dungeons' spawn tiles: %s" % [WIDE_SEEDS, ", ".join(bad.slice(0, 6))])
+	for map: int in all:
+		var share: float = float(deep[map]) / all[map]
+		var usual: float = 0.64 if map == Config.MAP_DUNGEON else 0.80
+		check_between(share, usual - 0.04, usual + 0.04, "map %d: as many of them are an elite's as in the old dungeons" % map)
+	var arena: Arena = Arena.new()
+	arena.setup(DungeonGen.generate(1, DungeonSet.WIDE.sizes[Config.MAP_DUNGEON]), 1)
+	var least: int = 9999
+	var steps: Dictionary[Vector2i, int] = Arena.arrival_distances(arena.data)
+	for c: Vector2i in arena.deep_cells():
+		least = mini(least, steps[c])
+	check_eq(least, Config.WIDE_ELITE_DEEP_TILES, "and the arena goes by it")
 
 
 func _check_surface_entrance() -> void:

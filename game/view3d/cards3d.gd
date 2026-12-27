@@ -15,9 +15,9 @@ const BIG: Vector2i = Vector2i(256, 204)
 const BIG_FOOT: Vector2i = Vector2i(128, 168)
 const BIG_COLS: int = 2
 const BIG_ROWS: int = 5
-## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the 26 degree camera).
+## What is nearer the camera's middle than this (px) has its card (the far side of the screen lies deeper). PROVISIONAL (the old maps' camera; a
+## new one's: View3D).
 const NEAR: Rect2 = Rect2(-460.0, -330.0, 920.0, 560.0)
-const PITCH: float = 0.66874  # asin(Ground3D.LOOK)
 ## PROVISIONAL (by eye, on the desktop's screen 12-25): how much of the moon a heretic's or a beast's edge catches at night and in a dungeon; without it
 ## the dark ones were as dark as the ground.
 const RIM: float = 0.26
@@ -72,6 +72,7 @@ class Card:
 	var body: MeshInstance3D
 	var of: Sprite2D
 	var hides: Array = []  # names of the children the solid has in it
+	var on_wall: bool = false  # it hangs on a rock's face, or stands at its foot
 	var alone: bool = false  # the solid is all there is to see: no picture needed
 	var alone_of: int = -1  # `alone` was looked at with this many children
 	var glows: Array = []  # what the flat game draws unshaded: marked for card.gdshader
@@ -326,12 +327,14 @@ func _give_body(c: Card) -> void:
 			c.body.visible = false
 			var is_a: Array = bodies()[s.texture]
 			c.hides = is_a[4]
+			c.on_wall = is_a[2] != ON_GROUND
+			c.body.scale = MapCam.now.model()
 			if is_a[3] == "dungeon":
 				c.body.layers = 2  # its own fire throws no shadow of it
 			elif cave != null and LAMPS.has(is_a[0]):
 				c.body.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(c.body)
-			c.push = FIRE_AT[is_a[0]] * Ground3D.PX / cos(PITCH) if FIRE_AT.has(is_a[0]) else 1.0
+			c.push = FIRE_AT[is_a[0]] * Ground3D.PX / cos(MapCam.now.angle) if FIRE_AT.has(is_a[0]) else 1.0
 			c.mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_body_parts(c, Flat3D.NOWHERE)
 			return
@@ -376,7 +379,7 @@ func _show_body(c: Card) -> void:
 
 ## Whether solid `m` is high enough to hide who stands behind it.
 func _veils(m: Mesh) -> float:
-	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / cos(PITCH) else 1.0
+	return 0.0 if m == null or m.get_aabb().size.y < LOW_PX * Ground3D.PX / MapCam.OLD.rise else 1.0
 
 
 func _stand(at: Vector2, how: int) -> Vector3:
@@ -441,10 +444,19 @@ func material(tex: Texture2D, sway: float) -> ShaderMaterial:
 	return _mats[key]
 
 
+## Where px `at` of card `c`'s node is. What hangs on a rock's face is drawn over the ground behind it: a camera that looks along the drawing's own
+## slant shows it on the face from there too, another needs its place on the face.
+func _foot(c: Card, at: Vector2) -> Vector3:
+	if c.on_wall and cave != null and not is_equal_approx(MapCam.now.rise, MapCam.now.along):
+		return cave.surface(at)[0]
+	return ground.rest(at) if c.rests else ground.at(at)
+
+
 ## Lays card `c` so that the px box `box` (from the node's foot, y down) shows px `src` of its sheet.
 func _lay(c: Card, at: Vector2, box: Rect2, src: Rect2, flip: bool = false) -> void:
-	var up: float = 1.0 / cos(PITCH)
-	c.mesh.position = (ground.rest(at) if c.rests else ground.at(at)) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(PITCH), cos(PITCH)) * c.push
+	var look: MapCam = MapCam.now
+	var up: float = 1.0 / look.rise
+	c.mesh.position = _foot(c, at) + Vector3((box.position.x + box.size.x / 2.0) * Ground3D.PX, -box.end.y * Ground3D.PX * up, 0.0) + Vector3(0.0, sin(look.angle), cos(look.angle)) * c.push
 	c.mesh.scale = Vector3(box.size.x * Ground3D.PX * (-1.0 if flip else 1.0), box.size.y * Ground3D.PX * up, 1.0)
 	var under: float = clampf(box.end.y / box.size.y, 0.0, 1.0) if c.lies else 0.0
 	if under != c.under:
@@ -491,6 +503,7 @@ func _show_found(c: Card, s: Sprite2D) -> void:
 		var file: String = is_a[3]
 		var tile: Vector2i = Vector2i((s.position / Config.TILE).floor())
 		c.mesh.mesh = Solids3D.mesh(key, file)
+		c.mesh.scale = MapCam.now.model()
 		c.mesh.set_instance_shader_parameter(&"veils", _veils(c.mesh.mesh))
 		c.mesh.rotation.y = (WangTable.hash01(tile.x + 401, tile.y + 811) * 2.0 - 1.0) * (TURN_STONE if String(key).begins_with("stone") else TURN_MUSHROOM)
 		var middle: Vector3 = c.mesh.mesh.get_aabb().get_center() * Vector3(1, 0, 1)  # it turns where it lies
@@ -630,21 +643,52 @@ func _new_loft() -> RID:
 ## The px of the upper picture over which point `w` of its plane lies. Its px are as high as the camera sees them on every map, or on a deeper
 ## one (Ground3D.A) all that is written would be pressed flat; so only at `row` they are the ground's, and up_of has the way for the rest.
 func written(w: Vector3) -> Vector2:
-	return Vector2(w.x / Ground3D.PX, w.z * Ground3D.LOOK / Ground3D.PX + row * (1.0 - 1.0 / Ground3D.per_px()))
+	return Vector2(w.x / Ground3D.PX, w.z * MapCam.now.page / Ground3D.PX + row * (1.0 - 1.0 / MapCam.now.per_letter()))
 
 
 ## Where row `y` (px) of the upper picture lies in the 3D view (z, units).
 func written_z(y: float) -> float:
-	return (y - row * (1.0 - 1.0 / Ground3D.per_px())) / Ground3D.LOOK * Ground3D.PX
+	return (y - row * (1.0 - 1.0 / MapCam.now.per_letter())) / MapCam.now.page * Ground3D.PX
+
+
+## The world px a look from the eye (`from`, `dir`) means where it meets someone standing there before the ground at `at` (INF: none): so far up from
+## his feet as it meets him, as in the flat game, whose rules take a mouse on a figure's head for the figure (Combat.points_at). The old maps' camera
+## gives that by itself. The nearest to the eye is taken; not `hero`, who aims.
+func pointed_at(from: Vector3, dir: Vector3, at: Vector2) -> Vector2:
+	var out: Vector2 = Vector2.INF
+	var nearest: float = at.y  # whose feet are north of that stands behind what is met there
+	for c: Card in _alive:
+		var box: Vector2 = figure(c.node)
+		if box == Vector2.ZERO or c.node == hero or not c.mesh.visible or c.gone > 0.0 or c.at == Vector2.INF:
+			continue
+		var feet: Vector3 = ground.at(c.at)
+		var on: Vector3 = from + dir * ((feet.z - from.z) / dir.z)
+		var up: float = (on.y - feet.y) / Ground3D.PX * MapCam.now.rise
+		if absf(on.x - feet.x) <= box.x * Ground3D.PX and up >= 0.0 and up <= box.y and c.at.y >= nearest:
+			nearest = c.at.y
+			out = Vector2(on.x / Ground3D.PX, c.at.y - up)
+	return out
+
+
+## Half the width and the height (px) of the box the rules give the figure `n` (ZERO: it is none).
+static func figure(n: Node2D) -> Vector2:
+	var row: Dictionary = {}
+	if n is BossView:
+		row = Config.BOSS2 if n is SaintView else Config.BOSS
+	elif n is CreatureView:
+		row = Config.CREATURES.get((n as CreatureView).kind, {})
+	if not row.is_empty():
+		return Vector2(Village.real(row["hit_radius_px"]), Village.real(row["hit_height_px"]))
+	return Vector2(Config.BODY_HIT_RADIUS_PX, Config.BODY_HIT_HEIGHT_PX) if n is Player or n is Heretic or n is VillagerView else Vector2.ZERO
 
 
 ## How far in the upper picture (which is flat, at the player's height) what stands `high` px over the feet at `at` is moved back, to lie before
 ## its place on the upright card as the camera sees it: up for a bank, and away from the middle, where the card's head leans and the flat
 ## picture does not (100 px aside a bar hung wholly beside the head).
 func up_of(at: Vector2, high: float = 0.0) -> Vector2:
-	var there: Vector3 = ground.at(at, high / cos(PITCH))
+	var there: Vector3 = ground.at(at, high / MapCam.now.rise)
 	if eye.y <= there.y:
-		return Vector2(0.0, roundf((at.y - row) * (1.0 - 1.0 / Ground3D.per_px()) + (ground.height(at) - floor_at) / Ground3D.PX * cos(PITCH)))
+		return Vector2(0.0, roundf((at.y - row) * (1.0 - 1.0 / MapCam.now.per_letter()) + (ground.height(at) - floor_at) / Ground3D.PX * cos(MapCam.now.angle)))
 	var seen: Vector2 = written(eye + (there - eye) * (eye.y - floor_at) / (eye.y - there.y))
 	return (at - Vector2(0.0, high) - seen).round()
 

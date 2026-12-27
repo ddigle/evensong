@@ -170,7 +170,7 @@ func _sync() -> void:
 		for h: SolidStage.Hung in e.hung:
 			if is_instance_valid(h.node):
 				_bears[h.node] = e
-				lifts[h.node] = ground.rest(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / Ground3D.LOOK) * Ground3D.PX  # within a model: its own depth, not the map's
+				lifts[h.node] = ground.rest(e.foot, h.at.z) + Vector3(h.at.x, 0.0, h.at.y / MapCam.OLD.sine) * Ground3D.PX  # within a model: its own depth, not the map's
 	for e: SolidStage.Seen in shown.keys():
 		if not still.has(e):
 			var tree: bool = String(e.spec.what).begins_with("tree_") and shown[e].visible

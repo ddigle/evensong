@@ -29,7 +29,6 @@ PLACES = {"windmill": "mill", "farmhouse": "cottage", "west_road": "west", "east
 FOLK = {"farmer": ("", "farmhouse"), "innkeeper": ("inn", "inn"), "smith": ("smithy", "smithy"), "miller": ("mill", "windmill")}
 WAY = {"=": 1, "o": 1, "b": 1, "/": 1, ".": 3}      # PROVISIONAL: what a step costs a villager, so that they keep to the ways
 FEET = 4      # px a standing figure's feet lie below its tile's middle (Config.ARRIVAL_FEET_INSET_PX from the lower edge)
-DEPTH = 1.0      # a tile is as deep as it is wide (Village.Layout.depth)
 STEPS = 6      # the points between two of a stream's
 
 
@@ -174,7 +173,7 @@ def make(p):
     need(len(p["starts"]) == 9 and all(cell(c) in free - shut[2] for c in p["starts"]), "not nine free places to start on")
     places = {PLACES.get(k, k): cell(c) for k, c in p["places"].items()}
     need(all(c in set(every) - shut[0] for c in places.values()), "a place is shut")
-    layout = {"size": [w, h], "altar": top, "anchor": anchor, "depth": DEPTH, "gate": places["south"], "slots": [[16 * i, 16 * j + FEET] for i, j in p["starts"]], "solid": sorted(solid), "water": sorted(water),
+    layout = {"size": [w, h], "altar": top, "anchor": anchor, "gate": places["south"], "slots": [[16 * i, 16 * j + FEET] for i, j in p["starts"]], "solid": sorted(solid), "water": sorted(water),
               "floor": sorted(free), "soil": sorted(garden), "groups": groups, "places": places, "villagers": villagers, "land": land(p, [mi, mj])}
     print(f"solid {len(solid)} (stones for the other villages' water: {stones}), water {len(water)}, floor {len(free)}, soil {len(garden)}, anchor {anchor}; " + ", ".join(f"{g['id']} {len(g['cells'])}" for g in groups))
     return layout

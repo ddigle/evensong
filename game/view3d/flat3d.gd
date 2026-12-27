@@ -12,7 +12,8 @@ const UNDER: int = 1 << 11
 const ABOVE: int = 1 << 12
 const NOWHERE: int = 1 << 13
 const SIGNS: int = 1 << 14
-## The window (px; larger where the game's view is, fit()) and how much more of it lies up the screen, where the camera sees farther. PROVISIONAL (measured on the 26 degree camera).
+## The window (px; larger where the game's view is, fit()) and how much more of it lies up the screen, where the camera sees farther. PROVISIONAL (measured on the old maps'
+## camera; for a new map's they are worked out, MapCam.reach).
 const SIZE: Vector2i = Vector2i(1024, 640)
 const UP_PX: int = 70
 const VIEW: Vector2 = Vector2(512.0, 288.0)  # what those are for
@@ -25,6 +26,7 @@ var size: Vector2i = SIZE
 ## `above`'s: another one where its px are not the ground's (Cards3D.written).
 var above_corner: Vector2 = Vector2.ZERO
 var scale: float = 1.0
+var _reach: Rect2 = Rect2()  # a new map's: what the window is for, round the player's place
 
 
 func _init() -> void:
@@ -53,11 +55,21 @@ func _window(layer: int) -> SubViewport:
 
 ## For a view of `view` px; true: the window changed.
 func fit(view: Vector2) -> bool:
+	if MapCam.now.share > 0.0:
+		var seen: Rect2 = MapCam.now.reach(view)
+		if seen == _reach:
+			return false
+		_reach = seen
+		return _size(Vector2i((seen.grow(MapCam.SPARE_PX).size / 2.0).ceil()) * 2)
 	var k: float = maxf(maxf(view.x / VIEW.x, view.y / VIEW.y), 1.0)
 	if is_equal_approx(k, scale):
 		return false
 	scale = k
-	size = Vector2i((Vector2(SIZE) * k / 2.0).ceil()) * 2
+	return _size(Vector2i((Vector2(SIZE) * k / 2.0).ceil()) * 2)
+
+
+func _size(px: Vector2i) -> bool:
+	size = px
 	under.size = size
 	above.size = size
 	signs.size = size
@@ -75,6 +87,9 @@ func look_at_canvas(w: World2D) -> void:
 func follow(center: Vector2, above_center: Vector2) -> void:
 	corner = (center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale * Ground3D.per_px())).round()
 	above_corner = (above_center - Vector2(size) / 2.0 - Vector2(0.0, UP_PX * scale)).round()
+	if _reach.has_area():
+		corner = (center + _reach.position - Vector2.ONE * MapCam.SPARE_PX).round()
+		above_corner = (above_center + _reach.position / Vector2(1.0, MapCam.now.per_letter()) - Vector2.ONE * MapCam.SPARE_PX).round()
 	under.canvas_transform = Transform2D(0.0, -corner)
 	signs.canvas_transform = Transform2D(0.0, -corner)
 	above.canvas_transform = Transform2D(0.0, -above_corner)

@@ -3,7 +3,8 @@ extends RefCounted
 ## Seeded first dungeon (M3a; ○ game-concept §12 "첫 던전 1개 (= 첫 오염 원천)", ○ gameplay-design
 ## §3.1 "던전 = 나가는 층. 별도 맵"). Same seed + size -> same WorldData on every machine: only
 ## RandomNumberGenerator (PCG32) and integer cell math, no float noise (unlike SurfaceGen's ash edges).
-## Every number is PROVISIONAL (core/config.gd "M3a").
+## Every number is PROVISIONAL (core/config.gd "M3a"); R112: they are named below as Config has them for the old worlds, those of a new map's
+## dungeons are DungeonSet.WIDE's.
 ##
 ##   1. Rock everywhere (WALL = ROCK), an unbreakable BEDROCK ring Config.DUNGEON_BORDER_TILES wide.
 ##   2. Rooms: up to Config.DUNGEON_ROOM_COUNT rectangles (DUNGEON_ROOM_MIN..MAX), at least
@@ -54,6 +55,11 @@ const SEED_MULTIPLIER: int = 2654435761
 const SEED_SALT2: int = 0x2D0E5
 const GOLDEN_HASH2: String = "47ad208082e158da65f02e21dfdeca94"
 const SEEDS_GOLDEN2: String = "7bc61002c01fd5a357a4f83b88c1b999"
+## R112: the same four of the wide dungeons (DungeonSet.WIDE).
+const WIDE_GOLDEN: Dictionary[int, String] = {Config.MAP_DUNGEON: "ae631cbcbe47e20eda002e1e7bd06722",
+	Config.MAP_DUNGEON2: "aa9a7f1cedf7796affd5a6ca31a4fbb8"}
+const WIDE_SEEDS_GOLDEN: Dictionary[int, String] = {Config.MAP_DUNGEON: "7f9fd6660c93cf50d9ea7af0bcb5691f",
+	Config.MAP_DUNGEON2: "c84ebec852cc94ec67aec7c6c8cb64cd"}
 const STEPS: Array[Vector2i] = [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 
 
@@ -69,11 +75,6 @@ class Layout:
 	var boss_room: int = -1
 
 
-## 2-3: the size of dungeon `map`.
-static func size_of(map: int) -> Vector2i:
-	return Config.DUNGEON2_SIZE if map == Config.MAP_DUNGEON2 else Config.DUNGEON_SIZE
-
-
 static func generate(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE) -> WorldData:
 	return build(world_seed, size)[0]
 
@@ -83,9 +84,10 @@ static func generate2(world_seed: int, size: Vector2i = Config.DUNGEON2_SIZE) ->
 	return build(world_seed, size, Config.MAP_DUNGEON2)[0]
 
 
-## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment).
+## [WorldData, Layout]. 2-3: `map`: which dungeon (the class comment). R112: `size` also says by which numbers it is laid out (DungeonSet.of).
 static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: int = Config.MAP_DUNGEON) -> Array:
 	var second: bool = map == Config.MAP_DUNGEON2
+	var by: DungeonSet = DungeonSet.of(size)
 	var data: WorldData = WorldData.new(size)
 	data.world_seed = world_seed
 	data.map_id = map
@@ -95,17 +97,17 @@ static func build(world_seed: int, size: Vector2i = Config.DUNGEON_SIZE, map: in
 	rng.seed = (world_seed * SEED_MULTIPLIER + (SEED_SALT2 if second else SEED_SALT)) & 0x7fffffffffffffff
 	_fill_rock(data)
 	if second:
-		_place_boss_room(data, rng, layout)
-	_place_rooms(data, rng, layout, Config.DUNGEON2_ROOM_COUNT if second else Config.DUNGEON_ROOM_COUNT)
-	_join_rooms(data, rng, layout)
+		_place_boss_room(data, rng, layout, by)
+	_place_rooms(data, rng, layout, by, Config.DUNGEON2_ROOM_COUNT if second else Config.DUNGEON_ROOM_COUNT)
+	_join_rooms(data, rng, layout, by.corridor)
 	_place_exit(data, layout)
 	if not second:
 		_place_shrine(data, layout)
-	_place_wall_torches(data, layout, true)
-	_place_veins(data, rng, Config.DUNGEON2_VEINS if second else Config.DUNGEON_VEINS)
-	_place_wall_torches(data, layout, false, Config.DUNGEON2_WALL_TORCH_SPACING if second else Config.DUNGEON_WALL_TORCH_SPACING)
+	_place_wall_torches(data, layout, true, by.torch_spacing[map])
+	_place_veins(data, rng, by.veins[map])
+	_place_wall_torches(data, layout, false, by.torch_spacing[map])
 	if second:
-		_place_patches(data, rng, layout)
+		_place_patches(data, rng, layout, by)
 	return [data, layout]
 
 
@@ -123,9 +125,9 @@ static var _boss_rooms: Dictionary[Vector3i, Rect2i] = {}
 
 
 ## 2-3: the room kept for boss 2: the first room placed (so nothing is in its way).
-static func _place_boss_room(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
-	var lo: int = Config.DUNGEON_BORDER_TILES + Config.DUNGEON_ROOM_GAP
-	var fp: Vector2i = Config.DUNGEON2_BOSS_ROOM_SIZE
+static func _place_boss_room(data: WorldData, rng: RandomNumberGenerator, layout: Layout, by: DungeonSet) -> void:
+	var lo: int = Config.DUNGEON_BORDER_TILES + by.room_gap
+	var fp: Vector2i = by.saint_room
 	var most: Vector2i = data.size - Vector2i(lo, lo) - fp
 	if most.x < lo or most.y < lo:
 		return
@@ -137,7 +139,7 @@ static func _place_boss_room(data: WorldData, rng: RandomNumberGenerator, layout
 
 ## 2-3: corrupted patches on the open floor (never in the boss's room nor near the arrival): each grown from a random floor tile by a random walk
 ## over open floor, DUNGEON2_PATCH_MIN..MAX tiles.
-static func _place_patches(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
+static func _place_patches(data: WorldData, rng: RandomNumberGenerator, layout: Layout, by: DungeonSet) -> void:
 	var start: Vector2i = Aim.feet_cell(arrival_below(layout.exit_rect)) if layout.exit_rect.has_area() else Vector2i(-99, -99)
 	var kept: Rect2i = layout.rooms[layout.boss_room].grow(1) if layout.boss_room >= 0 else Rect2i()
 	var floor_cells: Array[Vector2i] = []
@@ -146,15 +148,15 @@ static func _place_patches(data: WorldData, rng: RandomNumberGenerator, layout: 
 		for x: int in data.size.x:
 			var c: Vector2i = Vector2i(x, y)
 			if not _open(data, c) or kept.has_point(c) \
-					or maxi(absi(c.x - start.x), absi(c.y - start.y)) < Config.DUNGEON2_PATCH_ARRIVAL_TILES:
+					or maxi(absi(c.x - start.x), absi(c.y - start.y)) < by.patch_from:
 				continue
 			open[c] = true
 			floor_cells.append(c)
 	if floor_cells.is_empty():
 		return
-	for n: int in Config.DUNGEON2_PATCHES:
+	for n: int in by.patches:
 		var at: Vector2i = floor_cells[rng.randi_range(0, floor_cells.size() - 1)]
-		var size: int = rng.randi_range(Config.DUNGEON2_PATCH_MIN, Config.DUNGEON2_PATCH_MAX)
+		var size: int = rng.randi_range(by.patch_min, by.patch_max)
 		var patch: Array[Vector2i] = [at]
 		data.set_value(WorldData.Layer.CORRUPTION, at, Config.DUNGEON2_ZONE)
 		for step: int in size * 6:
@@ -183,18 +185,18 @@ static func _carve(data: WorldData, rect: Rect2i) -> void:
 			data.set_value(WorldData.Layer.WALL, Vector2i(x, y), 0)
 
 
-static func _place_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout, rooms: int = Config.DUNGEON_ROOM_COUNT) -> void:
-	var lo: int = Config.DUNGEON_BORDER_TILES + Config.DUNGEON_ROOM_GAP
+static func _place_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout, by: DungeonSet, rooms: int) -> void:
+	var lo: int = Config.DUNGEON_BORDER_TILES + by.room_gap
 	for n: int in rooms:
 		for attempt: int in MAX_ATTEMPTS:
-			var w: int = rng.randi_range(Config.DUNGEON_ROOM_MIN.x, Config.DUNGEON_ROOM_MAX.x)
-			var h: int = rng.randi_range(Config.DUNGEON_ROOM_MIN.y, Config.DUNGEON_ROOM_MAX.y)
+			var w: int = rng.randi_range(by.room_min.x, by.room_max.x)
+			var h: int = rng.randi_range(by.room_min.y, by.room_max.y)
 			if data.size.x - 2 * lo < w or data.size.y - 2 * lo < h:
 				break
 			var r: Rect2i = Rect2i(rng.randi_range(lo, data.size.x - lo - w), rng.randi_range(lo, data.size.y - lo - h), w, h)
 			var clear: bool = true
 			for other: Rect2i in layout.rooms:
-				if other.grow(Config.DUNGEON_ROOM_GAP).intersects(r):
+				if other.grow(by.room_gap).intersects(r):
 					clear = false
 					break
 			if clear:
@@ -207,9 +209,8 @@ static func _center(r: Rect2i) -> Vector2i:
 	return r.position + r.size / 2
 
 
-static func _join_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout) -> void:
-	var half: int = Config.DUNGEON_CORRIDOR_WIDTH / 2
-	var w: int = Config.DUNGEON_CORRIDOR_WIDTH
+static func _join_rooms(data: WorldData, rng: RandomNumberGenerator, layout: Layout, w: int) -> void:
+	var half: int = w / 2
 	for i: int in range(1, layout.rooms.size()):
 		var a: Vector2i = _center(layout.rooms[i])
 		var best: int = 0
@@ -334,7 +335,7 @@ static func _open(data: WorldData, c: Vector2i) -> bool:
 	return data.in_bounds(c) and not Movement.is_blocked(data, c)
 
 
-static func _place_veins(data: WorldData, rng: RandomNumberGenerator, veins: Dictionary[StringName, int] = Config.DUNGEON_VEINS) -> void:
+static func _place_veins(data: WorldData, rng: RandomNumberGenerator, veins: Dictionary[StringName, int]) -> void:
 	var seeds: Array[Vector2i] = []
 	for c: Vector2i in Walls.wall_cells(data):
 		if _vein_seed_ok(data, c):
@@ -363,14 +364,14 @@ static func _place_veins(data: WorldData, rng: RandomNumberGenerator, veins: Dic
 
 
 ## Wall torches on every room's north wall (the row above the room's top row). A spot is wanted every
-## Config.DUNGEON_WALL_TORCH_SPACING tiles, or in the arrival room one on each side of the exit stairs
+## `spacing` tiles, or in the arrival room one on each side of the exit stairs
 ## (clear of the arch, which is wider than the stairs). A wanted spot that is not a torch spot
 ## (wall_torch_spot_ok: a corridor opening, ore, no face below) moves to the nearest torch spot on the
 ## same wall: within (SPACING - 1) / 2 tiles for the spaced ones; for the two beside the stairs the
 ## nearest on that side of the stairs, else the nearest anywhere on the wall. Torches keep one tile
 ## between them. A room that got none this way gets one at the spot nearest its middle, if its wall
 ## has any spot at all. `arrival` true: the arrival room only (before the veins); false: the others.
-static func _place_wall_torches(data: WorldData, layout: Layout, arrival: bool, spacing: int = Config.DUNGEON_WALL_TORCH_SPACING) -> void:
+static func _place_wall_torches(data: WorldData, layout: Layout, arrival: bool, spacing: int) -> void:
 	for i: int in layout.rooms.size():
 		if (i == layout.arrival_room) != arrival or i == layout.boss_room:
 			continue
@@ -440,12 +441,13 @@ static func _torch_spot_near(data: WorldData, y: int, from: int, away: int, reac
 	return -1
 
 
-## md5 over the content hashes of the dungeons of seeds 1..count (see SEEDS_GOLDEN; 2-3: `map` = the second one's, SEEDS_GOLDEN2).
-static func seeds_digest(count: int = SEEDS_DIGEST_COUNT, map: int = Config.MAP_DUNGEON) -> String:
+## md5 over the content hashes of the dungeons of seeds 1..count (see SEEDS_GOLDEN; 2-3: `map` = the second one's, SEEDS_GOLDEN2; R112: `by`,
+## the wide ones', WIDE_SEEDS_GOLDEN).
+static func seeds_digest(count: int = SEEDS_DIGEST_COUNT, map: int = Config.MAP_DUNGEON, by: DungeonSet = DungeonSet.OLD) -> String:
 	var ctx: HashingContext = HashingContext.new()
 	ctx.start(HashingContext.HASH_MD5)
 	for i: int in count:
-		var d: WorldData = build(i + 1, size_of(map), map)[0]
+		var d: WorldData = build(i + 1, by.sizes[map], map)[0]
 		ctx.update(d.content_hash().to_ascii_buffer())
 	return ctx.finish().hex_encode()
 

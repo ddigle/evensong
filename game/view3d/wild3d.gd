@@ -244,8 +244,8 @@ func _show(b: Beast) -> void:
 				frame = 1 if fmod(b.t, 1.7) < 0.5 else 0
 			else:
 				hop = roundf(2.0 * absf(sin(b.t * 14.0)))
-	var tall: float = CELL.y / cos(Cards3D.PITCH) * Ground3D.PX
-	b.mesh.position = _ground.at(b.at, 0.0) + Vector3(0.0, hop * Ground3D.PX / cos(Cards3D.PITCH), 0.0)
+	var tall: float = CELL.y / MapCam.now.rise * Ground3D.PX
+	b.mesh.position = _ground.at(b.at, 0.0) + Vector3(0.0, hop * Ground3D.PX / MapCam.now.rise, 0.0)
 	b.mesh.scale = Vector3(CELL.x * Ground3D.PX * (-1.0 if b.left else 1.0), tall, 1.0)
 	b.mesh.set_instance_shader_parameter(&"cell", Vector4(frame * CELL.x, b.kind * CELL.y, CELL.x, CELL.y))
 	b.mesh.set_instance_shader_parameter(&"there", b.there)

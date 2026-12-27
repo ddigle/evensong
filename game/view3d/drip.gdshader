@@ -10,6 +10,7 @@ uniform sampler2D signs : source_color, filter_nearest, repeat_disable;    // Fl
 uniform vec2 flat_at;
 uniform vec2 flat_size;
 global uniform float ground_depth;    // Ground3D.A
+global uniform float look_sine;    // MapCam.sine
 varying flat vec4 own;
 varying vec2 world_px;
 varying flat float since;   // s since the drop met the floor (below 0: not yet)
@@ -52,7 +53,7 @@ void fragment() {
 		vec2 p = floor(at) + 0.5;
 		float turn = own.w * 6.283;
 		float a = atan(p.y * 1.5, p.x);
-		float far = length(p * vec2(1.0, 1.45));
+		float far = length(p * vec2(1.0, max(1.45 * (look_sine / ground_depth), 1.0)));    // as flat as it is drawn in the flat game's px, or round where they lie deeper
 		float edge = own.z * (1.0 + 0.16 * sin(a * 3.0 + turn) + 0.1 * sin(a * 5.0 - turn * 2.0));
 		if (far > edge) {
 			discard;

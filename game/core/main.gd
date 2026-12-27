@@ -513,6 +513,7 @@ func add_dungeon(generate: bool = true, map: int = Config.MAP_DUNGEON) -> void:
 	w.map_id = map
 	w.free_camera = false
 	w.auto_generate = generate
+	w.dungeons = DungeonSet.under(world.data)  # R112: a new map has wide ones
 	w.visible = false
 	add_child(w)
 	if not generate:

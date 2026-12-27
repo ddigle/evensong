@@ -562,7 +562,7 @@ func on_roster(payload: PackedByteArray) -> void:
 func on_stash(payload: PackedByteArray) -> void:
 	if not s.active or s.over:
 		return
-	var m: NetProtocol.StashMsg = NetProtocol.decode_stash(payload)
+	var m: NetProtocol.StashMsg = NetProtocol.decode_stash(payload, DungeonSet.under(s.world_of(Config.MAP_SURFACE).data))
 	if not m.ok:
 		s.bad_messages += 1
 		return

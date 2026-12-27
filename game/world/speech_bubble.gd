@@ -101,6 +101,8 @@ func _screen() -> Rect2i:
 	if View3D.live != null:  # R96: the 3D view sees farther up
 		var at: Vector2 = shown_at()
 		var r: Rect2 = View3D.live.seen_px(at.y)
+		if MapCam.now.share > 0.0:  # R112: that camera sees much less across the nearer it looks: no wider than at the foot of a bubble the top pushed down
+			r = View3D.live.seen_px(maxf(at.y, r.position.y + Config.BUBBLE_MARGIN_PX + size_of(lines).y))
 		return Rect2i(Vector2i((r.position - at).ceil()), Vector2i(r.size.floor()))
 	var seen: Rect2 = get_viewport().get_canvas_transform().affine_inverse() * get_viewport_rect()
 	return Rect2i(Vector2i((seen.position - global_position).ceil()), Vector2i(seen.size.floor()))

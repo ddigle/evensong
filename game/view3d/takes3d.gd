@@ -154,10 +154,10 @@ func drinks(folk: Array[Player]) -> void:
 			_drinks[me].billboard = BaseMaterial3D.BILLBOARD_DISABLED  # it tips
 		var side: float = PlayerSim.facing_vector(p.facing).x
 		var lift: float = smoothstep(0.0, 0.6, t)
-		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / cos(Cards3D.PITCH)  # as the figure's own card is stretched
+		var up: float = lerpf(8.0, 13.0 if side != 0.0 else 9.5, lift) / MapCam.now.rise  # as the figure's own card is stretched
 		_drinks[me].position = _ground.at(Cards3D.between(p), up) + Vector3(lerpf(9.0, 6.0, lift) * side * Ground3D.PX, 0.0, 0.0) \
-			+ Vector3(0.0, sin(Cards3D.PITCH), cos(Cards3D.PITCH)) * 1.1  # straight toward the eye: before the body
-		_drinks[me].rotation = Vector3(-Cards3D.PITCH, 0.0, lift * 1.1 * side)
+			+ Vector3(0.0, sin(MapCam.now.angle), cos(MapCam.now.angle)) * 1.1  # straight toward the eye: before the body
+		_drinks[me].rotation = Vector3(-MapCam.now.angle, 0.0, lift * 1.1 * side)
 	for me: int in _drinks.keys():
 		if not on.has(me):
 			_drinks[me].queue_free()

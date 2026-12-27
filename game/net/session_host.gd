@@ -3410,10 +3410,9 @@ func _holder_slot(id: int) -> int:
 
 
 ## Those of `all` that a player whose feet are at `feet` on a map of `area` can see (Config.NET_CREATURE_VIEW_PX, a box round what the 3D camera shows;
-## `depth`: the map's, Village.depth_of: of a deeper one it shows more px from north to south).
+## `deep`: so many times as far north and south: the map's camera, MapCam.told).
 ## M11 review: at the map's edge the camera stops and the player walks on past the middle of the screen: the box stops there too.
-static func in_view(all: Array[NetProtocol.CreatureState], feet: Vector2, area: Rect2, depth: float = Ground3D.LOOK) -> Array[NetProtocol.CreatureState]:
-	var deep: float = depth / Ground3D.LOOK
+static func in_view(all: Array[NetProtocol.CreatureState], feet: Vector2, area: Rect2, deep: float = 1.0) -> Array[NetProtocol.CreatureState]:
 	var box: Vector2 = Config.NET_CREATURE_VIEW_PX * Vector2(1.0, deep)
 	var centre: Vector2 = PlayerCamera.clamp_center(feet - Vector2(0.0, Config.NET_CREATURE_VIEW_NORTH_PX * deep), area, box * 2.0)
 	var out: Array[NetProtocol.CreatureState] = []
@@ -3434,10 +3433,10 @@ func _send_creatures(batch_tick: bool) -> void:
 		return
 	var all: Array[NetProtocol.CreatureState] = _creature_states(herd)
 	var area: Rect2 = s.world_of(Config.MAP_SURFACE).map_rect_px()
-	var depth: float = Village.depth_of(s.world_of(Config.MAP_SURFACE).data)
+	var deep: float = MapCam.of(s.world_of(Config.MAP_SURFACE).data).told()
 	for peer: int in peers:
 		var m: NetMember = s.members[roster.slot_of(peer)]
-		var payload: PackedByteArray = NetProtocol.encode_creatures(s.tick, in_view(all, m.player.sim_position, area, depth))
+		var payload: PackedByteArray = NetProtocol.encode_creatures(s.tick, in_view(all, m.player.sim_position, area, deep))
 		m.creature_cast.note_activity(s.tick)
 		match m.creature_cast.decide_encoded(s.tick, payload):
 			StateBroadcast.Send.BATCH:
@@ -3459,7 +3458,7 @@ func _creature_snapshot(peer: int) -> void:
 	var m: NetMember = s.members[slot]
 	var area: Rect2 = s.world_of(Config.MAP_SURFACE).map_rect_px()
 	var payload: PackedByteArray = NetProtocol.encode_creatures(s.tick, in_view(_creature_states(herd), m.player.sim_position, area,
-		Village.depth_of(s.world_of(Config.MAP_SURFACE).data)))
+		MapCam.of(s.world_of(Config.MAP_SURFACE).data).told()))
 	s.send_wild_keyframe(peer, payload)
 	m.creature_cast.sent(payload)
 	creature_keyframes_sent += 1

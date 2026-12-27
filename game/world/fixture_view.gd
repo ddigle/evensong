@@ -448,7 +448,7 @@ func _scan_behind() -> void:
 static func trees_hiding(d: WorldData, feet: Vector2) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	var at: Vector2i = Aim.cell_of(feet)
-	var deep: float = Village.depth_of(d) / Ground3D.LOOK  # px of the ground in a px of the screen's height
+	var deep: float = MapCam.of(d).along / MapCam.OLD.rise  # px of the ground behind a px of the tree's picture
 	var grid: PackedByteArray = d.layers[WorldData.Layer.PLACEABLE]  # loop 12-23: read once (every tick, 120 tiles a foot)
 	for y: int in range(maxi(at.y, 0), mini(at.y + ceili(TREE_REACH.y * deep) + 1, d.size.y)):
 		var row: int = y * d.size.x

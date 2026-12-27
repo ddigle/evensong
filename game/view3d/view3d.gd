@@ -12,8 +12,6 @@ extends Node3D
 ## R101 (사람이 정함): every game with a window is drawn so. It draws the map the player is on, and starts anew when he goes to another; until there is
 ## one (a join under way) the picture is dark. Without a window (tests, a headless host) nothing draws and this is not there.
 
-const FOV: float = 26.0
-const PITCH_DEG: float = 38.3
 ## PROVISIONAL (the trial the user approved, prototypes/hd2d-spike on feat/hd2d-spike): the lights and the air by the hour.
 const LOOK_UP_PX: float = 8.0
 const LAMP_UP_PX: float = 14.0
@@ -67,6 +65,9 @@ const EASE_MOST: float = 2.0
 const DUSK_SEC: float = 0.45
 ## PROVISIONAL (by eye): how long a light takes to die down when it is put out (the altar's too, which comes up again as slowly).
 const OUT_SEC: float = 0.3
+## PROVISIONAL (by eye): how far past what a new map's camera sees of the ground someone still has his card (px): his head is higher than his feet.
+const CARD_SIDE_PX: float = 60.0
+const CARD_SOUTH_PX: float = 130.0
 ## Over the flat scene, under the HUD (10).
 const CURTAIN_LAYER: int = 5
 
@@ -217,7 +218,8 @@ func _start() -> void:
 	live = self
 	world = main.current_world()
 	_data = world.data
-	Ground3D.A = Village.depth_of(_data)  # before anything is built: all of it goes by this
+	MapCam.use(MapCam.of(_data))  # before anything is built: all of it goes by this
+	main.camera.follow()  # how much of the map it shows goes by it too
 	ground = Ground3D.new()
 	var below: bool = world.data.map_id != Config.MAP_SURFACE
 	var village: int = Village.kind_of(world.data)
@@ -294,7 +296,7 @@ func _start() -> void:
 	_build_lights()
 	_build_air()
 	cam = Camera3D.new()
-	cam.fov = FOV
+	cam.fov = MapCam.now.fov
 	cam.near = 4.0
 	cam.far = 160.0
 	add_child(cam)
@@ -377,7 +379,7 @@ func _stop() -> void:
 		get_viewport().scaling_3d_scale = 1.0
 		get_viewport().canvas_cull_mask |= Flat3D.WORLD | Flat3D.ABOVE | Flat3D.SIGNS
 	RenderingServer.global_shader_parameter_set(&"hero", Vector3(0, -1000, 0))
-	Ground3D.A = Ground3D.LOOK
+	MapCam.use(MapCam.OLD)
 	_lamps.clear()
 	_altar_lit = -1.0
 	_smoke.clear()
@@ -613,7 +615,7 @@ func _build_floor(oak: bool, below: bool) -> void:
 		ice.setup(ground, world.dust_view)
 	_over = MeshInstance3D.new()
 	var sheet: PlaneMesh = PlaneMesh.new()
-	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / Ground3D.LOOK) * Ground3D.PX
+	sheet.size = Vector2(Flat3D.SIZE.x, Flat3D.SIZE.y / MapCam.now.page) * Ground3D.PX
 	_over.mesh = sheet
 	var om: ShaderMaterial = ShaderMaterial.new()
 	om.shader = load("res://view3d/over.gdshader") as Shader
@@ -845,13 +847,16 @@ func _follow(delta: float) -> void:
 		_high = lerpf(_high, ground.height(hero), 1.0 - exp(-delta * HIGH_EASE))
 	var middle: Vector2 = hero + _off
 	var view_px: Vector2 = main.camera.get_viewport_rect().size / main.camera.zoom
-	var deep: Vector2 = Vector2(1.0, Ground3D.per_px())
+	var look: MapCam = MapCam.now
+	var deep: Vector2 = Vector2(1.0, look.per_px())
+	var shows: Vector2 = view_px * deep if look.share == 0.0 else look.reach(view_px).size.max(look.reach(view_px).position.abs() * 2.0) / Wild3D.SHOWS
 	if flat.fit(view_px):
 		_floor_mat.set_shader_parameter(&"flat_size", Vector2(flat.size))
-		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / Ground3D.LOOK) * Ground3D.PX
-		cards.near = Rect2(Cards3D.NEAR.position * flat.scale * deep, Cards3D.NEAR.size * flat.scale * deep)
+		(_over.mesh as PlaneMesh).size = Vector2(flat.size.x, flat.size.y / look.page) * Ground3D.PX
+		cards.near = Rect2(Cards3D.NEAR.position * flat.scale * deep, Cards3D.NEAR.size * flat.scale * deep) if look.share == 0.0 \
+			else look.reach(view_px).grow_individual(CARD_SIDE_PX, CARD_SIDE_PX, CARD_SIDE_PX, CARD_SOUTH_PX)
 	cards.row = hero.y
-	flat.follow(middle, Vector2(middle.x, hero.y + (middle.y - hero.y) / deep.y))
+	flat.follow(middle, Vector2(middle.x, hero.y + (middle.y - hero.y) / look.per_letter()))
 	if ice != null:
 		ice.follow(delta)
 	solids.follow(delta)
@@ -874,14 +879,15 @@ func _follow(delta: float) -> void:
 		drips.follow(flat)
 	if decor != null:
 		decor.hold(rite.held)
-		decor.follow(middle, view_px * deep)
+		decor.follow(middle, shows)
 	cards.hero = p
 	cards.hero_at = hero
 	cards.floor_at = _high
 	# the camera: as far off as makes a px at the middle as big as the flat game's
-	var dist: float = view_px.y * Ground3D.PX / 2.0 / tan(deg_to_rad(FOV / 2.0))
-	var look: Vector3 = ground.at(middle) * Vector3(1, 0, 1) + Vector3(0, _high + LOOK_UP_PX * Ground3D.PX, 0)
-	cards.eye = look + Vector3(0, sin(deg_to_rad(PITCH_DEG)), cos(deg_to_rad(PITCH_DEG))) * dist
+	var dist: float = look.away(view_px.y)
+	var foot: Vector3 = ground.at(middle) * Vector3(1, 0, 1)
+	var up: Vector3 = look.lift(view_px.y)
+	cards.eye = foot + Vector3(0, _high + up.y, up.z) + look.back() * dist
 	if decor != null:
 		decor.tread(cards.walkers(), delta)
 	cards.follow(middle, delta)
@@ -895,7 +901,7 @@ func _follow(delta: float) -> void:
 	var over: Vector2 = flat.above_corner + Vector2(flat.size) / 2.0
 	_over.position = Vector3(over.x * Ground3D.PX, _high, cards.written_z(over.y))
 	cam.position = cards.eye
-	cam.rotation = Vector3(-deg_to_rad(PITCH_DEG), 0, 0)
+	cam.rotation = Vector3(-deg_to_rad(look.tilt), 0, 0)
 	cam.h_offset = shake.x * Ground3D.PX
 	cam.v_offset = -shake.y * Ground3D.PX
 	if cave == null:
@@ -913,17 +919,17 @@ func _follow(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set(&"hero", at)
 	near_lamp.position = at + Vector3(0, 0.6, 0.6)
 	if _leaves != null:
-		_leaves.position = look * Vector3(1, 0, 1) + Vector3(0, 9.0, 0)
-	_flies.position = look * Vector3(1, 0, 1) + Vector3(0, 0.9, 0)
+		_leaves.position = foot + Vector3(0, 9.0, 0)
+	_flies.position = foot + Vector3(0, 0.9, 0)
 	_light(delta)
 	if wild != null:
-		wild.follow(middle, view_px * deep, cards.walkers(), _hour, _sky, delta)
+		wild.follow(middle, shows, cards.walkers(), _hour, _sky, delta)
 	if star != null:
 		star.follow(world.data, main.star, main.day_clock.ticks, middle)
 	if feast != null:
 		feast.follow(main.feast, main.day_clock.ticks, world.data.altar_center_px(), delta)
 	if weather != null:
-		weather.follow(_sky, ground, look * Vector3(1, 0, 1), _hour, delta)
+		weather.follow(_sky, ground, foot, _hour, delta)
 	if cave != null:
 		_shadows(at)
 	_mark_lamps()
@@ -980,7 +986,7 @@ func _light(_delta: float) -> void:
 		if carried[flat_lamp].mesh != null:
 			carried[flat_lamp].mesh.layers = CARRIER  # his own light throws no shadow of him
 		var off: Vector2 = flat_lamp.global_position - holder.global_position
-		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / cos(Cards3D.PITCH)) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
+		_lamp(flat_lamp, ground.at(carried[flat_lamp].at if carried[flat_lamp].at != Vector2.INF else holder.position, maxf(-off.y, LAMP_UP_PX) / MapCam.now.rise) + Vector3(off.x * Ground3D.PX, 0.0, 0.5))
 		var l3: OmniLight3D = _lamps[flat_lamp.get_instance_id()]
 		l3.shadow_caster_mask = 1
 		if cave != null and _is_on(flat_lamp):  # a wide one hangs high, or the floor would get it aslant and stay dark
@@ -1023,7 +1029,7 @@ func _mark_lamps() -> void:
 		_marks[i].visible = look == Altar.Look.EMBER or look == Altar.Look.SOOT or look == Altar.Look.GUTTER
 		if _marks[i].visible:
 			var p: Vector3 = a.lamp_at(i)
-			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / Ground3D.LOOK) * Ground3D.PX  # within its model (Solids3D.lifts)
+			_marks[i].position = ground.at(a.position, p.z + 1.5) + Vector3(p.x, 0.0, p.y / MapCam.OLD.sine) * Ground3D.PX  # within its model (Solids3D.lifts)
 			((_marks[i].mesh as QuadMesh).material as StandardMaterial3D).albedo_color = Altar.EMBER if look == Altar.Look.EMBER \
 				else (Altar.SOOT if look == Altar.Look.SOOT else Altar.GUTTER_TIP)
 	for i: int in range(n, _marks.size()):
@@ -1134,19 +1140,33 @@ func _blow(wind: float) -> void:
 
 # --- the mouse ---------------------------------------------------------------------------------------------------------------------------
 
-## The world px on the ground under the mouse (INF: none, the sky).
+## The world px on the ground under the mouse (INF: none, the sky), or for one who stands before it that far up him (Cards3D.pointed_at).
 func mouse_px() -> Vector2:
-	return ground_under(get_viewport().get_mouse_position())
+	return meant_at(get_viewport().get_mouse_position())
+
+
+func meant_at(screen: Vector2) -> Vector2:
+	var at: Vector2 = ground_under(screen)
+	if at == Vector2.INF or MapCam.now.share == 0.0:
+		return at
+	var who: Vector2 = cards.pointed_at(cam.project_ray_origin(screen) - _shake(), cam.project_ray_normal(screen), at)
+	return who if who != Vector2.INF else at
+
+
+## 2-1a: the camera's shake never moves the aim.
+func _shake() -> Vector3:
+	return cam.basis.x * cam.h_offset + cam.basis.y * cam.v_offset
 
 
 func ground_under(screen: Vector2) -> Vector2:
 	if cam == null or not cam.is_inside_tree():
 		return Vector2.INF
-	var shake: Vector3 = cam.basis.x * cam.h_offset + cam.basis.y * cam.v_offset  # 2-1a: the camera's shake never moves the aim
-	var from: Vector3 = cam.project_ray_origin(screen) - shake
+	var from: Vector3 = cam.project_ray_origin(screen) - _shake()
 	var dir: Vector3 = cam.project_ray_normal(screen)
 	var at: Vector2 = cave.hit(from, dir) if cave != null else ground.hit(from, dir)
-	return _on_wall(from, dir, at) if at != Vector2.INF else at
+	if at == Vector2.INF:
+		return at
+	return _on_wall(from, dir, at)
 
 
 ## `at`, the ground behind what a ray points at, or a place on the tile of the built wall whose top it meets before that: the top stands

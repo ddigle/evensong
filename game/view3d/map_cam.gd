@@ -1,0 +1,143 @@
+class_name MapCam
+extends RefCounted
+## R112 (view only): how the camera of the 3D view looks at a map. A map has one of these (`of`), View3D takes it as it starts (`use`), and whatever
+## goes by the tilt, the picture's height or the ground's depth reads it from `now`; the shaders have `ground_depth` and `look_sine`. OLD is the
+## look of every map made before: a picture for each px of the flat game, upright things drawn 1.27 times as high as they are, for the flat
+## game's px stand for that. LAND and CAVE are a new map's (--map=new) surface and its dungeons.
+## The rules know nothing of it; only what a session's guest is told of goes by the guest's view (box).
+
+## PROVISIONAL (○ concept-art-brief §5.6 R112): a figure of FIGURE_PX (51 dots) fills this share of the picture's height, on foot over FEET of it.
+const FIGURE_PX: float = 25.5
+const SHARE: float = 0.11
+## PROVISIONAL (by eye): how much lower than the player the ground may lie that is still drawn (units), and what the ground's picture has over (px).
+const LOWER: float = 1.2
+const SPARE_PX: float = 32.0
+## PROVISIONAL (by eye): at the map's edge the player goes at most this share of the picture off his place in it.
+const PULL: float = 0.13
+
+## The camera's angle over the ground, and its height of view (degrees).
+var tilt: float
+var fov: float
+## How deep the ground is drawn: 1 = a tile as deep as it is wide.
+var depth: float
+## How many drawn px a px of height has (1: nothing is stretched upright).
+var rise: float
+## Where in the picture's height the player's feet are, and his share of it; 0 for both: OLD's way, a px as large as the flat game's.
+var feet: float
+var share: float
+## Worked out of those: the angle (radians), its sine, and how many px of the ground lie behind a px of height as the camera sees it.
+var angle: float
+var sine: float
+var along: float
+## `sine` for the upper picture (names, speech), which lies flat at the player's height: at his place in the picture its px are as high as wide.
+var page: float
+
+static var OLD: MapCam = _old()
+## PROVISIONAL (○ concept-art-brief §5.6 R112: to be walked in, then settled): a new map's village and open land, and its dungeons.
+static var LAND: MapCam = MapCam.new(27.6, 28.0, 1.0, 1.0, 0.63, SHARE)
+static var CAVE: MapCam = MapCam.new(32.0, 28.0, 1.0, 1.0, 0.60, SHARE)
+## The one that is looked through now (nothing drawn: OLD).
+static var now: MapCam = OLD
+
+
+func _init(p_tilt: float, p_fov: float, p_depth: float, p_rise: float, p_feet: float = 0.0, p_share: float = 0.0) -> void:
+	tilt = p_tilt
+	fov = p_fov
+	depth = p_depth
+	rise = p_rise
+	feet = p_feet
+	share = p_share
+	angle = deg_to_rad(tilt)
+	sine = sin(angle)
+	along = depth / tan(angle)
+	page = sine + cos(angle) * (2.0 * feet - 1.0) * tan(deg_to_rad(fov / 2.0)) if share > 0.0 else sine
+
+
+## Its angle is asin(0.62), said twice, rounded: the camera's turn by the degrees, all else by the other.
+static func _old() -> MapCam:
+	var c: MapCam = MapCam.new(38.3, 26.0, 0.62, 1.0)
+	c.angle = 0.66874
+	c.sine = 0.62
+	c.page = c.sine
+	c.rise = cos(c.angle)
+	c.along = c.rise
+	return c
+
+
+## The camera of the map `data`.
+static func of(data: WorldData) -> MapCam:
+	if data == null:
+		return OLD
+	if data.map_id == Config.MAP_SURFACE:
+		return Village.layout_of(data).cam
+	return CAVE if DungeonSet.of(data.size).wide else OLD
+
+
+static func use(cam: MapCam) -> void:
+	now = cam
+	RenderingServer.global_shader_parameter_set(&"ground_depth", cam.depth)
+	RenderingServer.global_shader_parameter_set(&"look_sine", cam.sine)
+
+
+## How many px of the ground, from north to south, a px of the picture's height shows (1 where a px keeps its size).
+func per_px() -> float:
+	return depth / sine
+
+
+## per_px of the upper picture (Cards3D.written).
+func per_letter() -> float:
+	return depth / page
+
+
+## The models of art/hd2d's dungeon.* and props.* are made as high as OLD draws them: what they are to be scaled by, upright.
+func model() -> Vector3:
+	return Vector3(1.0, OLD.rise / rise, 1.0)
+
+
+## How much of the flat game's px the picture shows in a window of `window` of them.
+func view_of(window: Vector2) -> Vector2:
+	return window if share == 0.0 else window * FIGURE_PX * cos(angle) / share / window.y
+
+
+## How far the camera is from the middle of a picture `high` px high (units).
+func away(high: float) -> float:
+	return high * Ground3D.PX / 2.0 / tan(deg_to_rad(fov / 2.0))
+
+
+## The way from there to the camera.
+func back() -> Vector3:
+	return Vector3(0.0, sin(deg_to_rad(tilt)), cos(deg_to_rad(tilt)))
+
+
+## The middle of the picture over the player's place on the ground: LOOK_UP_PX up, or so far up the picture that his feet are at `feet`.
+func lift(high: float) -> Vector3:
+	if share == 0.0:
+		return Vector3(0.0, View3D.LOOK_UP_PX * Ground3D.PX, 0.0)
+	return Vector3(0.0, cos(angle), -sine) * (2.0 * feet - 1.0) * high * Ground3D.PX / 2.0
+
+
+## Up to how many times Config.NET_CREATURE_VIEW_PX a session's guest is told of the animals, north and south (SessionHost.in_view): as far as his
+## picture can show the ground, at the map's edge and leaning toward the mouse too.
+func told() -> float:
+	if share == 0.0:
+		return per_px()
+	var high: float = view_of(Vector2.ONE).y
+	return (-reach(Vector2.ONE * high).position.y + (PULL * high + Config.CAMERA_LEAD_MAX_PX) * per_px()) \
+		/ (Config.NET_CREATURE_VIEW_PX.y + Config.NET_CREATURE_VIEW_NORTH_PX)
+
+
+## The feet's place under the middle of the picture (px of the picture).
+func below(high: float) -> float:
+	return (feet - 0.5) * high if share > 0.0 else 0.0
+
+
+## The ground a picture of `view` px shows round the player's place (px of the ground; as wide as at its far edge), `lower` units under it too.
+func reach(view: Vector2, lower: float = LOWER) -> Rect2:
+	var from: Vector3 = lift(view.y) + back() * away(view.y)
+	var half: float = tan(deg_to_rad(fov / 2.0))
+	var out: Array[Vector2] = []
+	for up: float in [half, -half] as Array[float]:
+		var dir: Vector3 = Vector3(half * view.x / view.y, up * cos(angle) - sine, -cos(angle) - up * sine)
+		var at: Vector3 = from + dir * (from.y + lower) / -dir.y
+		out.append(Vector2(at.x, at.z * depth) / Ground3D.PX)
+	return Rect2(-out[0].x, out[0].y, 2.0 * out[0].x, out[1].y - out[0].y)

@@ -1734,6 +1734,30 @@ const DUNGEON2_PATCH_MIN: int = 8
 const DUNGEON2_PATCH_MAX: int = 20
 const DUNGEON2_PATCH_ARRIVAL_TILES: int = 8
 const DUNGEON2_ZONE: int = 1
+## PROVISIONAL (○ gameplay-design §3.1 R112: 새 던전의 방과 통로): the dungeons of a world whose surface is a new map (DungeonSet.WIDE; every other
+## world keeps the numbers above). People there are about 1.3 times as tall and the camera sees 6.7 tiles south of them: rooms about 1.5 times
+## as large and corridors of 4 tiles fill the picture with floor. The maps grow so that all rooms find a place, the veins with the length of wall,
+## the torches keep as many lamps in the picture. BOSS_ARENA_MIN_SIZE is any room, so that the leader takes the farthest; the heretics come from
+## 26 steps on, or some would come inside the arrival room. The numbers of rooms and the heretics' caps stay.
+const WIDE_DUNGEON_SIZE: Vector2i = Vector2i(80, 60)
+const WIDE_DUNGEON2_SIZE: Vector2i = Vector2i(90, 68)
+const WIDE_ROOM_MIN: Vector2i = Vector2i(12, 11)
+const WIDE_ROOM_MAX: Vector2i = Vector2i(19, 14)
+const WIDE_ROOM_GAP: int = 2
+const WIDE_CORRIDOR_WIDTH: int = 4
+const WIDE_DUNGEON2_BOSS_ROOM_SIZE: Vector2i = Vector2i(21, 15)
+const WIDE_BOSS_ARENA_MIN_SIZE: Vector2i = Vector2i(12, 11)
+const WIDE_SPAWN_ARRIVAL_MIN_TILES: int = 26
+## PROVISIONAL: the share of the spawn tiles an elite may stand on is the old dungeons' (64 and 80 %; from 30 steps on it was 92 and 96).
+const WIDE_ELITE_DEEP_TILES: int = 43
+const WIDE_DUNGEON_VEINS: Dictionary[StringName, int] = {&"copper": 12, &"iron": 7}
+const WIDE_DUNGEON2_VEINS: Dictionary[StringName, int] = {&"silver": 13, &"iron": 5, &"copper": 3}
+const WIDE_DUNGEON_WALL_TORCH_SPACING: int = 8
+const WIDE_DUNGEON2_WALL_TORCH_SPACING: int = 13
+const WIDE_PATCHES: int = 20
+const WIDE_PATCH_MIN: int = 11
+const WIDE_PATCH_MAX: int = 28
+const WIDE_PATCH_ARRIVAL_TILES: int = 11
 ## PROVISIONAL (the new ore, only in the second dungeon; its numbers are not in the docs): silver's hardness (anyone mines it, like copper) and
 ## the hits a tile takes.
 ## PROVISIONAL: the second dungeon's heretic cap (a hound pack may go past it by its size less one) and the ticks between two spawn tries.
@@ -2214,7 +2238,7 @@ const NET_SKILLS_COPY_STEPS: int = 8
 ## NET_CREATURE_VIEW_NORTH_PX north of the feet), so a herd wandering far off sends it nothing. HD-2D: the slanted camera sees much farther
 ## to the north and at the top corners than the flat picture did (test_net_wild works its corners out): 614 px to a side in a maximized
 ## window of 2560x1080, 505 north in half a window of 1440p, and to the south half the window's height; 24 px more where the camera leans
-## toward the mouse. A 32:9 screen and an upright one still see a little past it. A deeper map (Village.depth_of) has it as much taller.
+## toward the mouse. A 32:9 screen and an upright one still see a little past it. Another camera has it taller (MapCam.told).
 ## M11 review: the box stops at the map's edge as the camera does (SessionHost.in_view), so a view that fits in it always lies inside it.
 const NET_CREATURE_VIEW_PX: Vector2 = Vector2(640.0, 455.0)
 const NET_CREATURE_VIEW_NORTH_PX: float = 85.0

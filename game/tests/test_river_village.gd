@@ -29,10 +29,12 @@ func run() -> Array[String]:
 	_check_seeds()
 	_check_saves()
 	await _check_kept_kind()
+	await _check_kept_below()
 	await _check_shows()
 	await _check_main()
 	await _check_session()
 	_check_plain_guest()
+	_check_below()
 	return failures
 
 
@@ -71,7 +73,7 @@ func _check_layout() -> void:
 	var d: WorldData = oak()
 	var l: Village.Layout = Village.layout(kind)
 	var o: Vector2i = Village.origin_of(d)
-	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and Village.depth_of(d) == 1.0, "60 x 44 cells about the map's middle (%s), as deep as wide" % Village.rect(d))
+	check(Village.rect(d) == Rect2i(34, 26, 60, 44) and MapCam.of(d) == MapCam.LAND, "60 x 44 cells about the map's middle (%s), with the new maps' camera" % Village.rect(d))
 	check(Village.grows(kind) and not Village.is_modelled(kind) and not Village.has_open_ground(kind), "it grows, has no models and no open ground")
 	check_eq(l.solid.size() + l.water.size() + l.floor_cells.size() + l.soil.size() + 9, l.size.x * l.size.y, "every cell of it is something: none is left to build on")
 	for other: int in Village.KINDS:
@@ -342,22 +344,99 @@ func _check_kept_kind() -> void:
 	SaveWorldTest._write(SaveStore.new(dir).world_path("Kept"), bytes)
 	var cells: PackedByteArray = WorldSave.read(bytes).maps[Config.MAP_SURFACE].layers[WorldData.Layer.PLACEABLE]
 	Village.new_kind = kind
-	for world: String in ["Kept", "Made"]:
+	var made: Dictionary[int, String] = {}
+	for world: String in ["Kept", "Made", "Made"]:  # the second time without the option: from its file
+		var from_file: bool = world == "Made" and not made.is_empty()
+		if from_file:
+			Village.new_kind = Village.Kind.OAK
 		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
-		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--map=new", "--test-no-spawns"]))
+		main.save_flags = CliOptions.parse(PackedStringArray(["--save-dir=" + dir, "--world=" + world, "--test-no-spawns"] + ([] if from_file else ["--map=new"])))
 		add_node(main)
 		main.set_physics_process(false)
 		await await_frames(1)
 		var d: WorldData = main.world.data
+		var set_of: DungeonSet = DungeonSet.OLD if world == "Kept" else DungeonSet.WIDE  # R112
+		for map: int in set_of.sizes:
+			check_eq(main.worlds[map].data.size, set_of.sizes[map], "%s: dungeon %d's size" % [world, map])
 		if world == "Kept":
-			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and Village.depth_of(d) == Ground3D.LOOK, "--map=new on a saved world: its own village")
+			check(main.loaded != null and Village.kind_of(d) == Village.Kind.OAK and MapCam.of(d) == MapCam.OLD and MapCam.of(main.worlds[Config.MAP_DUNGEON].data) == MapCam.OLD, "--map=new on a saved world: its own village")
 			check(d.layers[WorldData.Layer.PLACEABLE] == cells, "cell for cell")
+		elif from_file:
+			check(main.loaded != null and MapCam.of(d) == MapCam.LAND, "the new one again, from its file")
+			for map: int in made:
+				var w: WorldData = main.worlds[map].data
+				check(w.content_hash() == made[map] and MapCam.of(w) == MapCam.CAVE, "dungeon %d as it was made, with its camera" % map)
+				var by_seed: BossRoom.Layout = BossRoom.for_seed(w.world_seed, w.size) if map == Config.MAP_DUNGEON else BossRoom.for_saint(w.world_seed, w.size)
+				check_eq(main.arenas[map].boss.room.describe(), by_seed.describe(), "and its boss's room")
 		else:
+			for map: int in DungeonSet.WIDE.sizes:
+				made[map] = main.worlds[map].data.content_hash()
 			check(main.loaded == null and Village.kind_of(d) == kind, "and a new one beside it gets the river's")
 		main.get_parent().remove_child(main)
 		main.free()
 	Village.new_kind = Village.Kind.NONE
 	SaveWorldTest._remove_dir(dir)
+
+
+## R112: saved down there and opened again without --map=new: he is below, in the dungeon as he left it, with its camera.
+func _check_kept_below() -> void:
+	var dir: String = OS.get_temp_dir().path_join("evensong_test_below_%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()])
+	var flags: PackedStringArray = ["--save-dir=" + dir, "--world=w", "--character=me", "--test-no-spawns", "--class=miner"]
+	Village.new_kind = kind
+	var hole: Vector2i = Vector2i(77, 57)  # past the old dungeon's edge
+	var left: String = ""
+	for turn: int in 2:
+		var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
+		main.save_flags = CliOptions.parse(flags)
+		add_node(main)
+		await await_frames(2)
+		var d: WorldData = main.worlds[Config.MAP_DUNGEON].data
+		if turn == 0:
+			check(main.travel(Config.MAP_DUNGEON), "setup: he goes down")
+			check(Walls.is_wall(d, hole), "setup: rock at %s" % hole)
+			EditLog.apply_to_data(d, EditLog.WorldEdit.new(WorldData.Layer.WALL, hole, 0))
+			left = d.content_hash()
+			Village.new_kind = Village.Kind.OAK
+			flags.remove_at(flags.size() - 1)  # a saved one has his class
+		else:
+			var view: View3D = View3D.new(main)
+			main.add_child(view)
+			await await_frames(2)
+			check(main.loaded != null and main.current_map == Config.MAP_DUNGEON and d.content_hash() == left, "he is below again, in the dungeon as he left it")
+			var seen: Vector2 = main.camera.get_viewport_rect().size
+			check(MapCam.now == MapCam.CAVE and main.camera.zoom.is_equal_approx(seen / MapCam.CAVE.view_of(seen)), "with its camera (%s)" % main.camera.zoom)
+		main.get_parent().remove_child(main)
+		main.free()
+	Village.new_kind = Village.Kind.NONE
+	SaveWorldTest._remove_dir(dir)
+
+
+## R112: the wide dungeons under it, saved and read again or sent to a guest: tile for tile, and by their size alone the boss has the room it had.
+func _check_below() -> void:
+	var maps: Dictionary[int, WorldData] = {Config.MAP_SURFACE: NewWorldsTest.new_world(SEED, kind)}
+	for map: int in DungeonSet.WIDE.sizes:
+		var built: Array = DungeonGen.build(SEED, DungeonSet.WIDE.sizes[map], map)
+		maps[map] = built[0]
+	var two: WorldData = maps[Config.MAP_DUNGEON2]
+	maps.erase(Config.MAP_DUNGEON2)
+	var rig: SaveWorldTest.Rig = SaveWorldTest.Rig.on_maps(maps, SEED)
+	var room: String = rig.arenas[Config.MAP_DUNGEON].boss.room.describe()
+	check_eq(room, BossRoom.for_seed(SEED, Config.WIDE_DUNGEON_SIZE).describe(), "the leader's room is the wide dungeon's (%s)" % room)
+	var s: WorldSave.Saved = WorldSave.read(WorldSave.capture(rig.live()))
+	if check(s.ok(), "saved and read: %s" % s.error):
+		var again: SaveWorldTest.Rig = SaveWorldTest.Rig.loaded(s)
+		check_eq(again.maps[Config.MAP_DUNGEON].content_hash(), maps[Config.MAP_DUNGEON].content_hash(), "the dungeon as it was")
+		check_eq(again.arenas[Config.MAP_DUNGEON].boss.room.describe(), room, "and the leader's room")
+		check(again.arenas[Config.MAP_DUNGEON].spawn_cells == rig.arenas[Config.MAP_DUNGEON].spawn_cells, "and where heretics come")
+	for d: WorldData in [maps[Config.MAP_DUNGEON], two] as Array[WorldData]:
+		var sent: WorldSnapshot.Packed = WorldSnapshot.encode(d)
+		var got: WorldData = WorldSnapshot.unpack(sent.bytes, sent.raw_size)
+		check(got != null and got.content_hash() == d.content_hash() and MapCam.of(got) == MapCam.CAVE, "map %d sent to a guest: the same, with its camera" % d.map_id)
+	var a: Arena = Arena.new()
+	a.setup(two, SEED)
+	a.boss = BossFight.new()
+	a.boss.setup_for(a, Config.MAP_DUNGEON2, SEED)
+	check_eq(a.boss.room.room, DungeonGen.boss2_room(SEED, two.size), "the saint's room is the one kept for it")
 
 
 ## The option is the host's alone: a guest whose game was started without it gets the host's village, cell for cell.
@@ -371,6 +450,9 @@ func _check_plain_guest() -> void:
 	check(c.s.active and Village.kind_of(c.surface.data) == kind, "a guest without --map=new gets the host's village")
 	for layer: int in [WorldData.Layer.PLACEABLE, WorldData.Layer.FLOOR]:
 		check(c.surface.data.layers[layer] == r.surface.data.layers[layer], "layer %d as the host has it" % layer)
+	var far: Vector2i = Config.WIDE_DUNGEON_SIZE - Vector2i.ONE  # R112: a bag fallen past where an old dungeon ends
+	c.s.client.on_stash(NetProtocol.encode_stash(Config.MAP_DUNGEON, far))
+	check_eq(c.s.bad_messages, 0, "he is told of a bag at %s" % far)
 	helper._free_rig(r)
 	helper.cleanup()
 	Village.new_kind = Village.Kind.NONE
@@ -385,7 +467,7 @@ func _check_shows() -> void:
 	var view: View3D = View3D.new(main)
 	main.add_child(view)
 	await await_frames(3)
-	check(View3D.live == view and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
+	check(View3D.live == view and MapCam.now == MapCam.LAND and Ground3D.A == 1.0 and Village.kind_of(main.world.data) == kind, "it is drawn, a tile as deep as it is wide")
 	check(main.world.village_floor.get_child_count() == 0 and view.ice == null and main.world.village._seen.is_empty(), "with no pictures of another village's")
 	check(main.world.altar.seen != null, "but the altar's")
 	main.world_progress().altar_tier = 2

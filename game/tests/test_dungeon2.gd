@@ -58,17 +58,32 @@ func player(d: WorldData, class_id: String, at: Vector2) -> Player:
 # --- the map -------------------------------------------------------------------------------------------------------
 
 func _check_generator() -> void:
+	_check_rules(DungeonSet.OLD, SEEDS)
+	_check_rules(DungeonSet.WIDE, 60)  # R112
 	check_eq(DungeonGen.generate2(Config.DEFAULT_SEED).content_hash(), DungeonGen.GOLDEN_HASH2, "the seed's second dungeon, the same every time")
 	check_eq(DungeonGen.seeds_digest(DungeonGen.SEEDS_DIGEST_COUNT, Config.MAP_DUNGEON2), DungeonGen.SEEDS_GOLDEN2, "and other seeds'")
+	# silver is mined like the other ores
+	var d1: WorldData = DungeonGen.generate2(1)
+	var vein: Vector2i = Walls.NO_CELL
+	for c: Vector2i in Walls.ore_cells(d1):
+		if Walls.ore_at(d1, c) == Walls.ORE_SILVER:
+			vein = c
+	check_eq(Walls.max_hits(d1, vein), Config.WALL_HITS_SILVER, "a silver tile's hits")
+	check_eq(Walls.ORE_ITEMS[Walls.ORE_SILVER], &"ore_silver", "it gives silver ore")
+	check_eq(NamesKo.item(&"ore_silver"), "은광석", "its name")
+
+
+func _check_rules(by: DungeonSet, seeds: int) -> void:
 	var bad: PackedStringArray = []
-	for s: int in range(1, SEEDS + 1):
-		var built: Array = DungeonGen.build(s, Config.DUNGEON2_SIZE, Config.MAP_DUNGEON2)
+	var size: Vector2i = by.sizes[Config.MAP_DUNGEON2]
+	for s: int in range(1, seeds + 1):
+		var built: Array = DungeonGen.build(s, size, Config.MAP_DUNGEON2)
 		var d: WorldData = built[0]
 		var l: DungeonGen.Layout = built[1]
-		var room: Rect2i = DungeonGen.boss2_room(s)
-		if d.map_id != Config.MAP_DUNGEON2 or d.size != Config.DUNGEON2_SIZE:
+		var room: Rect2i = DungeonGen.boss2_room(s, size)
+		if d.map_id != Config.MAP_DUNGEON2 or d.size != size:
 			bad.append("%d: map or size" % s)
-		if room != l.rooms[l.boss_room] or room.size != Config.DUNGEON2_BOSS_ROOM_SIZE or l.arrival_room == l.boss_room:
+		if room != l.rooms[l.boss_room] or room.size != by.saint_room or l.arrival_room == l.boss_room:
 			bad.append("%d: the boss room %s" % [s, str(room)])
 		if DungeonGen.exit_rect(d).size != Config.EXIT_FOOTPRINT or not Movement.can_stand(d, DungeonGen.arrival_point(d)) \
 				or DungeonGen.shrine_rect(d).has_area():
@@ -88,24 +103,15 @@ func _check_generator() -> void:
 			for x: int in d.size.x:
 				var c: Vector2i = Vector2i(x, y)
 				if Purify.is_corrupted(d, c) and (Walls.is_wall(d, c) or room.has_point(c) or not walk.has(c) \
-						or maxi(absi(c.x - start.x), absi(c.y - start.y)) < Config.DUNGEON2_PATCH_ARRIVAL_TILES):
+						or maxi(absi(c.x - start.x), absi(c.y - start.y)) < by.patch_from):
 					bad.append("%d: corrupted floor at %d,%d" % [s, x, y])
-		if Purify.corrupted_count(d) < Config.DUNGEON2_PATCHES * 4:
+		if Purify.corrupted_count(d) < by.patches * 4:
 			bad.append("%d: too little corrupted floor" % s)
 		for c: Vector2i in Walls.ore_cells(DungeonGen.generate(s)):
 			if Walls.ore_at(DungeonGen.generate(s), c) == Walls.ORE_SILVER:
 				bad.append("%d: silver in the first dungeon" % s)
 			break
-	check(bad.is_empty(), "the second dungeon's rules over %d seeds: %s" % [SEEDS, ", ".join(bad.slice(0, 6))])
-	# silver is mined like the other ores
-	var d1: WorldData = DungeonGen.generate2(1)
-	var vein: Vector2i = Walls.NO_CELL
-	for c: Vector2i in Walls.ore_cells(d1):
-		if Walls.ore_at(d1, c) == Walls.ORE_SILVER:
-			vein = c
-	check_eq(Walls.max_hits(d1, vein), Config.WALL_HITS_SILVER, "a silver tile's hits")
-	check_eq(Walls.ORE_ITEMS[Walls.ORE_SILVER], &"ore_silver", "it gives silver ore")
-	check_eq(NamesKo.item(&"ore_silver"), "은광석", "its name")
+	check(bad.is_empty(), "the second dungeon's rules over %d seeds, wide %s: %s" % [seeds, by.wide, ", ".join(bad.slice(0, 6))])
 
 
 ## A surface of `s` with its shrines and second entrance put down as the offline game does.

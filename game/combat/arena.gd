@@ -385,7 +385,7 @@ var _fx_id: int = 1
 ## 2-3: an elite's kill's drops (Config.HERETIC_ELITE_DROPS) waiting for the next step's edits (a kill comes from a player's blow too,
 ## outside step()) or for the caller that leaves the map idle (take_drops_due).
 var drops_due: Array[EditLog.WorldEdit] = []
-## 2-3: the dungeon's spawn tiles far enough in for an elite (Config.HERETIC_ELITE_DEEP_TILES) and the terrain they were worked out on.
+## 2-3: the dungeon's spawn tiles far enough in for an elite (DungeonSet.elite_from) and the terrain they were worked out on.
 var _deep_cells: Dictionary[Vector2i, bool] = {}
 var _deep_terrain: int = 0
 var _deep_done: bool = false
@@ -2922,7 +2922,7 @@ func roll_elite(id: int, c: Vector2i) -> bool:
 	return pct > 0 and posmod(hash([kind_seed, id, 2]), 100) < pct
 
 
-## 2-3: the dungeon's tiles at least Config.HERETIC_ELITE_DEEP_TILES walking tiles from the arrival (worked out again when its terrain
+## 2-3: the dungeon's tiles at least DungeonSet.elite_from walking tiles from the arrival (worked out again when its terrain
 ## changes, like its spawn tiles: terrain_now).
 func deep_cells() -> Dictionary[Vector2i, bool]:
 	if map_id == Config.MAP_SURFACE or data == null:
@@ -2935,8 +2935,9 @@ func deep_cells() -> Dictionary[Vector2i, bool]:
 	_deep_cells.clear()
 	count("deep_built")  # audit 1211 #36/#60 review: tests count the walks
 	var dist: Dictionary[Vector2i, int] = arrival_distances(data)
+	var from: int = DungeonSet.of(data.size).elite_from
 	for c: Vector2i in dist:
-		if dist[c] >= Config.HERETIC_ELITE_DEEP_TILES:
+		if dist[c] >= from:
 			_deep_cells[c] = true
 	return _deep_cells
 
@@ -2982,7 +2983,7 @@ static func surface_spawn_cells(p_data: WorldData, p_safe: SafeZone) -> Array[Ve
 	return out
 
 
-## Dungeon spawn tiles: floor standable on the dungeon's own terrain at least Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES
+## Dungeon spawn tiles: floor standable on the dungeon's own terrain at least DungeonSet.spawn_from
 ## walking steps (4-neighbour) from the arrival point's tile, so heretics come from rooms away from the arrival room.
 ## M7-fix: the walk and the standing test read the terrain only (terrain_blocked: the generator's walls as mining left them,
 ## the stairs, the shrine), never what players built or placed, so walls and a door around the arrival room keep the
@@ -2994,8 +2995,9 @@ static func dungeon_spawn_cells(p_data: WorldData) -> Array[Vector2i]:
 		return out
 	var dist: Dictionary[Vector2i, int] = arrival_distances(p_data)
 	var kept: Rect2i = DungeonGen.boss2_room(p_data.world_seed, p_data.size) if p_data.map_id == Config.MAP_DUNGEON2 else Rect2i()
+	var from: int = DungeonSet.of(p_data.size).spawn_from
 	for c: Vector2i in dist:
-		if dist[c] >= Config.HERETIC_SPAWN_ARRIVAL_MIN_TILES and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
+		if dist[c] >= from and not kept.has_point(c) and terrain_can_stand(p_data, spawn_feet(c)):
 			out.append(c)
 	out.sort()
 	return out
