@@ -623,6 +623,7 @@ func _check_pin(main: Main, p: Player) -> void:
 	check(not Hud.can_pin(Crafting.recipe(&"repair_sword_t1"), "paladin") and not Hud.can_pin(null, "paladin")
 		and not Hud.can_pin(Crafting.recipe(&"snare"), "paladin") and Hud.can_pin(Crafting.recipe(&"snare"), "archer"),
 		"not a repair, nor what the class cannot make")
+	check(not Hud.can_pin(Crafting.recipe(Config.CALL_LEADER), "paladin"), "nor a boss's call")
 	check(hud.pin_line().is_empty(), "not over the panel")
 	main.toggle_tab()
 	check_eq(hud.pin_line(), PackedStringArray([NamesKo.item(&"armor_t1") + ":", "%s 2/3" % NamesKo.item(&"ingot_iron")]), "closed: only what is short")

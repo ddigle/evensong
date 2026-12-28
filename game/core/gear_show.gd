@@ -9,10 +9,19 @@ extends Node
 ##   pinned   the same with the panel open: its header and its row
 ##   hammer   the sword just mended, its metal at its brightest (Hammer)
 ##   hammered the second press, in time
+##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
+##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
+##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
+##   door     before the dungeon's entrance with the same two: its prompt counts them too
+##   first    the first silver gear made at the anvil, its sparks (made at frame FIRST_AT at the latest: a later --frames is later in their flight)
+##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
+##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "door", "first", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
+## IMPL (first).
+const FIRST_AT: int = 140
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
 const AFTER: int = 5
 
@@ -35,6 +44,9 @@ static func start(p_main: Main, p_what: String, p_frames: int) -> void:
 
 func set_up() -> void:
 	var p: Player = main.player
+	if what == "shop" or what == "sell":
+		_at_the_merchant.call_deferred()  # he stands only once the start is over
+		return
 	p.inventory.wear(ItemStack.new(&"armor_t1", 1, 0, 60))
 	p.inventory.add(&"ingot_silver", 2)
 	Main.ready_kit(p)
@@ -51,11 +63,46 @@ func set_up() -> void:
 		"hammer", "hammered":
 			p.inventory.stack_at(p.inventory.selected).durability = 40
 			open_on(&"repair_sword_t1")
+		"wear":
+			p.inventory.add(&"armor_t2", 1)
+			main.hud.set_open(true)
+		"worn":
+			p.inventory.stack_at(p.inventory.selected).durability = 58
+			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
+			main.hud.set_open(true)
+		"first":
+			p.inventory.add(&"ingot_silver", 10)
+			open_on(&"armor_t2")
+		"hint", "door":
+			p.inventory.stack_at(p.inventory.selected).durability = 40
+			p.inventory.armor.durability = 30
+			if what == "door":
+				var way: Rect2i = main.current_world().data.footprints(WorldData.PLACEABLE_ENTRANCE)[0]
+				p.teleport(Arena.spawn_feet(Vector2i(way.get_center().x, way.end.y)))
+				p.test_aim = Vector2(0, -Config.TILE)
+				main.camera.follow()
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1
 			if what == "broke":
 				_blade.id = Element.variant(_blade.id, Element.FIRE)
+
+
+func _at_the_merchant() -> void:
+	var inv: Inventory = main.player.inventory
+	var tile: Vector2i = Merchant.tile_of(main.world.data)
+	main.player.teleport(Arena.spawn_feet(tile + Vector2i(0, 1)))
+	main.camera.follow()
+	var first: StringName = Combat.class_weapon(main.player.class_id())
+	for i: int in inv.hotbar_size:
+		if inv.stack_at(i) != null and inv.stack_at(i).id == first:
+			inv.select(i)
+	inv.add(ItemDB.MONEY, 40)
+	var better: StringName = StringName(String(first) + "_t1")
+	if what == "sell":
+		inv.add(better, 1)
+	main.open_shop(tile)
+	main.hud.shop.selected = maxi(Shop.offers().find_custom(func(o: Shop.Offer) -> bool: return o.item == better), 0)
 
 
 ## The anvil's panel, on the row of recipe `id`.
@@ -74,7 +121,7 @@ func open_on(id: StringName) -> void:
 
 func _process(_delta: float) -> void:
 	_since += 1
-	if _since >= AFTER and Engine.get_process_frames() >= frames - BEFORE:
+	if _since >= AFTER and Engine.get_process_frames() >= (mini(FIRST_AT, frames - BEFORE) if what == "first" else frames - BEFORE):
 		set_process(false)
 		_moment()
 
@@ -82,10 +129,24 @@ func _process(_delta: float) -> void:
 func _moment() -> void:
 	if _blade != null:
 		Gear.wear(_blade, 1)
+	if what == "sell":  # now: the card leaves a slot when the offer picked changes
+		_hover(StringName(String(Combat.class_weapon(main.player.class_id())) + "_t1"))
+	elif what == "wear":
+		_hover(&"armor_t2")
 	var panel: CraftingPanel = main.hud.crafting
+	if what == "first" and panel.is_open():
+		main.craft_row(panel.selected)
 	if what.begins_with("hammer") and panel.is_open():
 		main.craft_row(panel.selected)
 		while panel.hammer != null and panel.hammer.ticks < Config.HAMMER_FROM_TICKS:
 			panel.hammer.step()
 		if what == "hammered":
 			main.craft_row(panel.selected)
+
+
+## The mouse on the bag's slot of `item`.
+func _hover(item: StringName) -> void:
+	var inv: Inventory = main.player.inventory
+	for i: int in inv.size():
+		if inv.stack_at(i) != null and inv.stack_at(i).id == item:
+			main.hud.hover_at(Vector2(Hud.slot_origin(i, inv.hotbar_size, main.hud.view_size())) + Vector2(5, 5))

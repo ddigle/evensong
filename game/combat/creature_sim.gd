@@ -44,6 +44,8 @@ var walking: bool = false
 var stun_ticks: int = 0
 var slow_pct: int = 0
 var slow_ticks: int = 0
+## The weaker one that waits for that to end (Slow): not sent, and not in a save.
+var slow_next: Vector2i = Vector2i.ZERO
 ## A thrown poison (Arena._splash): damage per poison tick, ticks left, ticks to the next, who threw it (node instance id: the
 ## killing blow's class is the thrower's).
 var poison_damage: int = 0
@@ -127,6 +129,22 @@ func stunned() -> bool:
 
 func slowed() -> bool:
 	return alive() and slow_ticks > 0 and slow_pct > 0
+
+
+## One more slow on it, and a tick of what it has (Slow).
+func slow_more(pct: int, ticks: int) -> void:
+	_slowed_by(Slow.add(Vector2i(slow_pct, slow_ticks), slow_next, Vector2i(pct, ticks)))
+
+
+func slow_tick() -> void:
+	if slow_ticks > 0:
+		_slowed_by(Slow.tick(Vector2i(slow_pct, slow_ticks), slow_next))
+
+
+func _slowed_by(both: Array[Vector2i]) -> void:
+	slow_pct = both[0].x
+	slow_ticks = both[0].y
+	slow_next = both[1]
 
 
 func poisoned() -> bool:

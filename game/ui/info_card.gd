@@ -305,12 +305,14 @@ static func _recipe_change(r: Crafting.Recipe, inv: Inventory, who: Player) -> A
 	return compare(_against(inv, mine), mine, made, who)
 
 
-## The armour slot: the worn piece, or what goes there.
-static func of_armor(worn: ItemStack) -> Content:
+## The armour slot: the worn piece, or what goes there. `from`: where a Shift+click puts armour on now ("": nowhere, it sells or stores there).
+static func of_armor(worn: ItemStack, from: String = "") -> Content:
 	if worn == null:
 		var c: Content = Content.new("갑옷 칸")
 		c.line("입은 갑옷이 없습니다.")
 		c.line("갑옷을 손에 들고 클릭하면 입습니다.", UiText.DIM)
+		if not from.is_empty():
+			c.line(from + " " + NamesKo.hint("wear"), UiText.DIM)
 		return c
 	var c2: Content = of_stack(worn)
 	c2.line("입고 있습니다 · 클릭하면 벗습니다", UiText.GOLD)
@@ -460,19 +462,21 @@ static func of_offer(shop: Shop, inv: Inventory, index: int, restock: int, who: 
 
 
 ## A stack of the player's at the merchant: the item and what it sells for.
-static func of_sale(s: ItemStack) -> Content:
-	var c: Content = of_stack(s)
+static func of_sale(s: ItemStack, inv: Inventory = null, who: Player = null) -> Content:
+	var c: Content = of_gear(s, inv, who)
 	if s.id == ItemDB.MONEY:
 		return c
 	var each: int = Shop.pays_for_stack(s)
 	if each <= 0:
 		c.line(NamesKo.refusal(Shop.WHY_WORN_OUT if Shop.pays_for(s.id) > 0 else Shop.WHY_NOT_BOUGHT), BAD)
+		_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 		return c
 	if s.count == 1:
 		c.line("팔면 은화 %d" % each, UiText.GOLD)
 	else:
 		c.blocks.append([["하나에 은화 %d" % each, UiText.GOLD], ["모두 %d" % (each * s.count), UiText.GOLD]])
 	c.line(NamesKo.hint("sell" if s.count > 1 else "sell_one"), UiText.DIM)
+	_fit(c, BAG_MAX_H, [NamesKo.item_note(s.id), NamesKo.item_does(s.id, s.grade)])
 	return c
 
 

@@ -4,7 +4,7 @@ extends SceneTree
 ## real game offline (main.tscn, a world of its own seed, nothing written): --boss2's ready character (Main.ready_kit) against the room as it is.
 ##
 ##   godot --headless --path game --script res://tools/boss2_bot.gd -- [--boss=saint|leader] [--classes=paladin,archer] [--gears=iron,silver] [--seeds=1,2,3]
-##         [--hp=2100] [--react=15] [--potions=3] [--water=3] [--herbs=0] [--poison=0] [--max-seconds=600] [--stats]
+##         [--hp=2100] [--react=15] [--potions=3] [--water=3] [--herbs=0] [--poison=0] [--choice=spirit_herd] [--max-seconds=600] [--stats]
 ##
 ## Prints one "EVENSONG_BOT2 ..." line per fight and a table at the end (win / loss / time, seconds from its waking, damage taken, what it landed;
 ## RESET: the saint was left alone and healed, that fight's time says nothing).
@@ -15,7 +15,7 @@ extends SceneTree
 ## saint stands on a pool so that it walks off it (or pours holy water there when it is beside it), uses its class's skills (not the taunt: it is
 ## alone) and drinks below half HP. The miner brings the pillars down on it; the herbalist throws poison and makes his mist when he has the stuff.
 ## --potions: healing potions carried (the kit's 3), --water: holy water, --herbs / --poison: the herbalist's healing herbs and poison potions (the
-## kit has none).
+## kit has none). --choice: a skill in slot 3 (give the classes that have it), used on the boss as soon as it is rested and reaches it.
 
 const TICK: float = 1.0 / 60.0
 const DIRS: Array[Vector2i] = [Vector2i.ZERO, Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1), Vector2i(1, 1), Vector2i(1, -1),
@@ -31,6 +31,8 @@ var seeds: PackedInt32Array = [1, 2, 3]
 var boss_hp: int = 0
 ## Against the heretics' leader in the first dungeon instead of the saint.
 var leader: bool = false
+## The skill in slot 3 (Config.CHOICE_ROWS), used on the boss whenever it reaches it (none: as it was).
+var choice: StringName = &""
 var react: int = 15
 var kit_potions: int = Config.BOSS2_TEST_KIT[&"potion_healing"]
 var max_seconds: int = 600
@@ -96,6 +98,8 @@ func _initialize() -> void:
 				seeds.clear()
 				for s: String in value.split(",", false):
 					seeds.append(s.to_int())
+			"--choice":
+				choice = StringName(value)
 			"--boss":
 				if value not in ["leader", "saint"]:
 					push_error("boss2_bot: --boss=<leader|saint>, not %s" % value)
@@ -188,6 +192,7 @@ func _fight(class_id: String, gear: String, world_seed: int) -> Result:
 	a.spawning = false
 	a.heretics.clear()
 	p.local_input = false
+	p.skills.choice = choice
 	var out: Result = Result.new()
 	out.class_id = class_id
 	out.gear = gear
@@ -579,11 +584,15 @@ class Brain:
 
 	## The skill key worth pressing now (-1: none).
 	func _skill(foe: Vector2) -> int:
-		for slot: int in [Skills.Slot.SIGNATURE, Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
+		for slot: int in [Skills.Slot.SIGNATURE, Skills.Slot.CHOICE, Skills.Slot.WEAPON, Skills.Slot.IDENTITY]:
 			if not Skills.refusal(p, slot).is_empty():
 				continue
-			var id: StringName = Skills.kit_skill(p.class_id(), slot)
+			var id: StringName = Skills.slot_skill(p, slot)
 			var near: float = f.sim.pos.distance_to(p.sim_position)
+			if slot == Skills.Slot.CHOICE:
+				if near > Skills.num_f(id, "range_px" if Skills.at_point(id) else "reach_px") or f.warded():
+					continue
+				return slot
 			match id:
 				&"taunt", &"potion_throw":
 					continue
@@ -606,6 +615,8 @@ class Brain:
 		return -1
 
 	func _skill_mouse(slot: int, foe: Vector2) -> Vector2:
+		if slot == Skills.Slot.CHOICE:
+			return f.sim.pos
 		match Skills.kit_skill(p.class_id(), slot):
 			&"heal", &"blessing", &"healing_mist", &"guardian_oath":
 				return Combat.body_centre(p.sim_position)

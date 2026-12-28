@@ -311,6 +311,18 @@ func _check_name() -> void:
 	main._physics_process(1.0 / 60.0)
 	var name_bottom: float = node.trick_name.position.y + HeadName.TOP_Y + UiText.LINE
 	check(not node.marks.shown.is_empty() and name_bottom <= node.bar_y() - 2 - EffectMarks.FABLE_SIZE, "poisoned: the name over the marks, not in them")
+	var other: HereticSim = a.spawn_heretic(main.player.sim_position + Vector2(-50, 0), HereticSim.CROSSBOW, true)
+	main._physics_process(1.0 / 60.0)
+	main._physics_process(1.0 / 60.0)
+	var second: Heretic = main._combat_view_of(main.current_map).heretics[other.id]
+	check(node.trick_name.visible and (second.trick_name == null or not second.trick_name.visible), "two of them near: the nearer one's name alone")
+	other.pos = main.player.sim_position + Vector2(-30, 0)
+	main._physics_process(1.0 / 60.0)
+	check(node.trick_name.visible, "a little nearer: the name stays where it is")
+	other.pos = main.player.sim_position + Vector2(-20, 0)
+	main._physics_process(1.0 / 60.0)
+	check(second.trick_name != null and second.trick_name.visible and not node.trick_name.visible, "much nearer: it goes over")
+	a.heretics.erase(other)
 	main.player.teleport(h.pos + Vector2(0, 126))
 	main._physics_process(1.0 / 60.0)
 	check(node.trick_name.visible, "a crossbow's is there before it can shoot")
