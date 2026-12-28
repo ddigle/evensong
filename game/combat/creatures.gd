@@ -212,10 +212,7 @@ func _step_one(c: CreatureSim, awake: Array[Player]) -> void:
 		_tick_poison(c)
 		if not c.alive():
 			return
-	if c.slow_ticks > 0:
-		c.slow_ticks -= 1
-		if c.slow_ticks == 0:
-			c.slow_pct = 0
+	c.slow_tick()
 	if c.hold_ticks > 0:
 		c.hold_ticks -= 1  # M11b: a snare holds it until its throw lands or runs out
 		return
@@ -703,16 +700,11 @@ func stun(c: CreatureSim, ticks: int) -> void:
 		count("stunned")
 
 
-## A hit's slow (the sweep; Config.EFFECT_REFRESH_KEEPS_STRONGER like a heretic's).
+## A hit's slow (the sweep; with one that runs: Slow.add).
 func slow(c: CreatureSim, pct: int, ticks: int) -> void:
 	if not c.alive() or pct <= 0 or ticks <= 0:
 		return
-	if c.slow_ticks > 0 and Config.EFFECT_REFRESH_KEEPS_STRONGER:
-		c.slow_pct = maxi(c.slow_pct, pct)
-		c.slow_ticks = maxi(c.slow_ticks, ticks)
-	else:
-		c.slow_pct = clampi(pct, 0, 100)
-		c.slow_ticks = ticks
+	c.slow_more(pct, ticks)
 	count("slowed")
 
 
