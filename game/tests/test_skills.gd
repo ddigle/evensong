@@ -1122,6 +1122,8 @@ func _check_ground_slam() -> void:
 	var thrown: int = a2.stats.get("walled", 0)
 	check(h6.hp == 40 - dmg - Arena._wall_blow(dmg) and h6.stun_ticks == Config.WALL_HIT_STUN_TICKS and thrown == 1,
 		"thrown against it: hurt again, and it reels (hp %d)" % h6.hp)
+	var crack: Array[Arena.Burst] = a2.bursts.filter(func(b: Arena.Burst) -> bool: return b.kind == Arena.BurstKind.HEAVY)
+	check(crack.size() == 1 and Combat.aim_vector(crack[0].aim).x > 0.9 and crack[0].pos == h6.pos, "the stone cracks where it struck, on the wall's side")
 	_check_walled(dmg, radius, push)
 	# Never into the light.
 	var sd: WorldData = SurfaceGen.generate(Config.DEFAULT_SEED)
@@ -1165,6 +1167,11 @@ func _check_walled(dmg: int, radius: float, push: float) -> void:
 	check(far.hp == 40 - dmg and far.stun_ticks == 0, "one that went more than half of the way is only held")
 	a.slam(m, radius, dmg, push)
 	check(far.hp == 40 - 2 * dmg - Arena._wall_blow(dmg) and far.stun_ticks > 0, "the next one throws it against the wall")
+	var big: HereticSim = a.spawn_heretic(far.pos + Vector2(0, -4), HereticSim.KNIFE, true)
+	var big_hp: int = big.hp
+	a.slam(m, radius, dmg, push)
+	check(big.hp == big_hp - dmg - Arena._wall_blow(dmg) and big.stun_ticks > 0, "an elite as well")
+	a.heretics.erase(big)
 	var weak: HereticSim = a.spawn_heretic(far.pos + Vector2(0, 12))
 	weak.hp = dmg + 1
 	a.herd = Creatures.new()

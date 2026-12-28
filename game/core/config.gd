@@ -290,6 +290,7 @@ const HIT_PUSH_PX: float = 4.0
 ## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
 const WALL_HIT_STUN_TICKS: int = 30
+const WALL_HIT_SHOW_PX: float = 16.0
 ## PROVISIONAL (not in docs): a hit staggers a player for HURT_TICKS (no moving, no new action or dash;
 ## the playing action is cut off) while base_body_v03_hurt plays at HURT_FRAME_TICKS a frame, and no
 ## further damage lands for HURT_INVULN_TICKS. The heretic uses the same stagger rule

@@ -2153,7 +2153,7 @@ func shove(h: HereticSim, dir: Vector2, dist: float, blow: int, by: int) -> void
 		return
 	hit_heretic(h, _wall_blow(blow), by)
 	stun_heretic(h, Config.WALL_HIT_STUN_TICKS)
-	_show_walled(h.pos, by)
+	_show_walled(h.pos, dir, by)
 
 
 ## shove for a creature.
@@ -2162,7 +2162,7 @@ func shove_creature(c: CreatureSim, dir: Vector2, dist: float, blow: int, by: in
 		return
 	hit_creature(c, _wall_blow(blow), by)
 	herd.stun(c, Config.WALL_HIT_STUN_TICKS)
-	_show_walled(c.pos, by)
+	_show_walled(c.pos, dir, by)
 
 
 ## Whether what was pushed `dist` px along `dir` from `from` and went only `gone` was held by something that stops a shot (not by water or the light).
@@ -2175,7 +2175,9 @@ static func _wall_blow(blow: int) -> int:
 	return maxi(roundi(blow * Config.WALL_HIT_PCT / 100.0), 1)
 
 
-func _show_walled(at: Vector2, by: int) -> void:
+## What stops it cracks where it struck (the heavy strike's split stone, towards the wall), and stars stand over it.
+func _show_walled(at: Vector2, dir: Vector2, by: int) -> void:
+	add_burst(BurstKind.HEAVY, at, Config.WALL_HIT_SHOW_PX, 0, by).aim = Combat.aim_code(dir)
 	add_burst(BurstKind.DAZE, at, Config.SKILL_HEAL_SHOW_RADIUS_PX, 0, by)
 	count("walled")
 
