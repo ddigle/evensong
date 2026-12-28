@@ -570,13 +570,13 @@ static func _gap(a: Rect2i, b: Rect2i) -> int:
 	return maxi(dx, dy)
 
 
-## Whether a wall, a door (open too: what can be made does not change with it) or something of the village (a house, its walls) stands between
-## the middles of footprints `a` and `b`.
+## Whether a wall, a door or something of the village (a house, its walls) stands between the middles of footprints `a` and `b`. An open door as a
+## shut one, its face below it too (Walls.blocks lets both through): what can be made does not change with it.
 ## Furniture does not count: the station and the chests block a line themselves (Combat.blocks_line).
 static func _walled_off(data: WorldData, a: Rect2i, b: Rect2i) -> bool:
 	var t: float = float(Config.TILE)
 	for c: Vector2i in Combat.cells_on_line((Vector2(a.position) + Vector2(a.size) / 2.0) * t, (Vector2(b.position) + Vector2(b.size) / 2.0) * t):
-		if Walls.blocks(data, c) or Walls.is_open_door(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
+		if Walls.is_wall(data, c) or Walls.is_face(data, c) or data.get_value(WorldData.Layer.PLACEABLE, c) == WorldData.PLACEABLE_VILLAGE:
 			return true
 	return false
 
