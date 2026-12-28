@@ -71,22 +71,32 @@ static func attack_damage(stack: ItemStack, base_damage: int) -> int:
 
 ## The defence of the armour `inv` wears (0 without, or when it is broken).
 static func defence(inv: Inventory) -> int:
-	if inv == null or inv.armor == null or inv.armor.broken():
+	return defence_of(inv.armor) if inv != null else 0
+
+
+## The defence armour `worn` gives (0 for none, or when it is broken).
+static func defence_of(worn: ItemStack) -> int:
+	if worn == null or worn.broken():
 		return 0
-	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(inv.armor.id), 0)
+	var d: int = Config.ARMOR_DEFENCE.get(Element.plain(worn.id), 0)
 	return d
 
 
 ## 2-3 (● R79): whether who wears `inv`'s armour does not flinch from a corruption pool's pulse (Config.STEADY_ARMOR, not broken).
 static func steady(inv: Inventory) -> bool:
-	return inv != null and inv.armor != null and not inv.armor.broken() and Config.STEADY_ARMOR.has(Element.plain(inv.armor.id))
+	return inv != null and steady_piece(inv.armor)
+
+
+## Whether armour `worn` is one of those (and not broken).
+static func steady_piece(worn: ItemStack) -> bool:
+	return worn != null and not worn.broken() and Config.STEADY_ARMOR.has(Element.plain(worn.id))
 
 
 ## A heretic's hit of `amount` on a player wearing `inv`'s armour: less the defence, at most Config.ARMOR_MAX_CUT_PCT of it
 ## (an unarmoured hit is unchanged). M11b: `extra` = defence the world adds (Collection.defence_bonus), with or without armour.
 static func after_armor(amount: int, inv: Inventory, extra: int = 0) -> int:
 	var d: int = defence(inv) + extra
-	if d <= 0:
+	if d <= 0 or amount <= 0:
 		return amount
 	return amount - mini(d, amount * Config.ARMOR_MAX_CUT_PCT / 100)
 
@@ -103,6 +113,19 @@ static func wear(stack: ItemStack, points: int) -> bool:
 	return true
 
 
+## The wear of one use of `stack`: a tempered one spends a use of that instead (Hammer). A death's wear is not a use.
+static func use_wear(stack: ItemStack, points: int) -> void:
+	if stack.tempered > 0 and stack.durability > 0:
+		stack.tempered -= 1
+	else:
+		wear(stack, points)
+
+
+## Whether `inv` holds the very stack `piece` (the worn armour too).
+static func holds(inv: Inventory, piece: ItemStack) -> bool:
+	return piece != null and (inv.armor == piece or inv.slots.has(piece))
+
+
 ## M7c: the stack an action played with `item` from hotbar slot `slot` of `inv` plays (null when the slot no longer holds
 ## that item): its tier-1 damage and its wear (offline Main._attack and the host's SessionHost._attack).
 static func playing_stack(inv: Inventory, slot: int, item: StringName) -> ItemStack:
@@ -116,7 +139,7 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 	var s: ItemStack = inv.stack_at(slot)
 	if s == null or s.id != item or s.max_durability() <= 0:
 		return null
-	wear(s, Config.GEAR_WEAR_PER_ATTACK)
+	use_wear(s, Config.GEAR_WEAR_PER_ATTACK)
 	inv.changed.emit()
 	return s
 
@@ -125,20 +148,43 @@ static func wear_weapon(inv: Inventory, slot: int, item: StringName) -> ItemStac
 static func wear_armor(inv: Inventory) -> bool:
 	if inv == null or inv.armor == null or inv.armor.max_durability() <= 0 or inv.armor.durability <= 0:
 		return false
-	wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
+	use_wear(inv.armor, Config.GEAR_WEAR_PER_HIT)
 	inv.changed.emit()
 	return true
 
 
-## What a player with `inv` has on now: the worn armour and the weapon or tool in hand (what a death wears, ● §2.6 "장착 장비").
-static func in_use(inv: Inventory) -> Array[ItemStack]:
+## What a player of `class_id` with `inv` has on now (what a death wears, ● §2.6 "장착 장비"): the worn armour and the weapon or tool in hand. With
+## anything else in hand (a torch, a potion, a broken piece) the weapon it fights with instead (_weapon_by): a change of slot at the last moment
+## saves nothing.
+static func in_use(inv: Inventory, class_id: String) -> Array[ItemStack]:
 	var out: Array[ItemStack] = []
 	var hand: ItemStack = inv.stack_at(inv.selected)
-	if hand != null and hand.max_durability() > 0 and not is_armor(hand.id):
+	if hand == null or hand.durability <= 0 or is_armor(hand.id):
+		hand = _weapon_by(inv, class_id)
+	if hand != null:
 		out.append(hand)
 	if inv.armor != null:
 		out.append(inv.armor)
 	return out
+
+
+## The weapon a player of `class_id` fights with, as Main.weapon_slot finds it (the hotbar's: its class's first, else the first), of those that
+## can still wear: the basic weapon every class starts with does not stand in for a better one. None in the hotbar: the same in the bag, whose
+## weapons the skills use too (put away it is no safer). Null: none.
+static func _weapon_by(inv: Inventory, class_id: String) -> ItemStack:
+	var own: StringName = Combat.class_weapon(class_id)
+	for part: Array[ItemStack] in [inv.slots.slice(0, inv.hotbar_size), inv.slots.slice(inv.hotbar_size)] as Array[Array]:
+		var first: ItemStack = null
+		for s: ItemStack in part:
+			if s == null or s.durability <= 0 or Combat.attack_for(s.id) == null:
+				continue
+			if base(s.id) == own:
+				return s
+			if first == null:
+				first = s
+		if first != null:
+			return first
+	return null
 
 
 ## The death wear (● §2.6 "장착 장비는 유지하되 내구도 손상"): each of `gear`, what the player had on when it went down (Player.down_gear), loses
@@ -208,6 +254,31 @@ static func most_worn(inv: Inventory, item: StringName) -> ItemStack:
 	all.append(inv.armor)
 	for s: ItemStack in all:
 		if s != null and Element.plain(s.id) == item and s.worn() and (best == null or s.durability < best.durability):
+			best = s
+	return best
+
+
+## What `stack` would take the place of for the holder of `inv`: for an armour the worn piece; for a weapon the one of its kind in hand, else the
+## best of the others carried (damage, then what is left of it). Null: nothing does, or `stack` is that piece itself.
+static func rival(inv: Inventory, stack: ItemStack) -> ItemStack:
+	if inv == null or stack == null:
+		return null
+	if is_armor(stack.id):
+		return inv.armor if inv.armor != stack else null
+	var kind: StringName = base(stack.id)
+	if not Config.WEAPON_ATTACKS.has(kind):
+		return null
+	var hand: ItemStack = inv.stack_at(inv.selected)
+	if hand == stack:
+		return null
+	if hand != null and base(hand.id) == kind:
+		return hand
+	var best: ItemStack = null
+	for s: ItemStack in inv.slots:
+		if s == null or s == stack or base(s.id) != kind:
+			continue
+		if best == null or attack_damage(s, 100) > attack_damage(best, 100) \
+				or attack_damage(s, 100) == attack_damage(best, 100) and s.durability > best.durability:
 			best = s
 	return best
 
