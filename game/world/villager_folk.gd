@@ -22,6 +22,8 @@ var _home: Rect2i = Rect2i()
 var _altar: Rect2i = Rect2i()
 ## Who dances tonight (Feast), by number; none on other evenings.
 var _ring: Array[int] = []
+## When it rains today (Weather.rains).
+var _rains: Array[Vector2i] = []
 ## What each showed last (null: nothing yet) and the clock then.
 var _last: Array[Villagers.Spot] = []
 var _ticks: int = 0
@@ -58,6 +60,7 @@ func clear() -> void:
 	_last.clear()
 	views.clear()
 	holds.clear()
+	_rains = []
 
 
 ## The altar stands on map cells `rect` now (no area: it is carried): asked every tick, new plans only when it moved.
@@ -85,6 +88,13 @@ func dance(on: bool, raised: Array[StringName]) -> bool:
 	return not _ring.is_empty()
 
 
+## It rains from when to when today (Weather.rains): asked now and then, new plans only when it changes.
+func rain_at(rains: Array[Vector2i]) -> void:
+	if rains != _rains:
+		_rains = rains
+		_plan_all()
+
+
 func _is_here(i: int, raised: Array[StringName]) -> bool:
 	var group: StringName = StringName(str(_entries[i].get("group", "")))
 	return group.is_empty() or raised.has(group)
@@ -100,9 +110,12 @@ func _plan_all() -> void:
 		if _altar == _home:
 			var k: int = _ring.find(i)
 			plans[i] = Villagers.plan(_entries[i], _home.position, Config.NET_TICK_RATE, false, spread[k] if k >= 0 else NAN)
+			Villagers.keep_dry(plans[i], _entries[i], _rains, i)
 			continue
 		var away: Dictionary = Villagers.away_entry(_entries[i], _altar)
 		plans[i] = Villagers.plan(away, _home.position, Config.NET_TICK_RATE, true) if not away.is_empty() else null
+		if plans[i] != null:
+			Villagers.keep_dry(plans[i], away, _rains, i)
 
 
 ## Once a tick: everyone where the clock's `ticks` puts them. `raised`: the ids of the groups that stand (a villager of another is not here

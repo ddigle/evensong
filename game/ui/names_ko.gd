@@ -70,7 +70,7 @@ const ITEM_INFO: Dictionary[StringName, Array] = {
 	&"stone_wall": ["벽을 세웁니다. 적이 지나가지 못합니다.", "제단 빛 밖에서는 {cost}개가 듭니다. {demolish}: 철거"],
 	&"door": ["벽 사이에 답니다. {f} 키로 여닫습니다.", "이단은 문을 열지 못합니다. 제단 빛 밖에서는 {cost}개가 듭니다."],
 	&"stone_floor": ["바닥에 깝니다.", "벽을 세울 자리라면 벽보다 먼저 까세요. 제단 빛 밖에서는 {cost}개가 듭니다."],
-	&"lantern": ["세워 두면 둘레를 밝힙니다.", "적을 막는 것은 제단 빛뿐입니다. 제단 빛 밖에서도 1개로 세웁니다."],
+	&"lantern": ["세워 두면 둘레를 밝힙니다. 걸어오는 적은 못 막습니다.", "제단 빛 밖에서도 1개로 세웁니다. 다 밝힌 순례길 둘레에는 적이 생기지 않습니다."],
 	&"wild_healing": ["회복 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다. {herbalist}의 스킬에도 듭니다."],
 	&"wild_buff": ["기운 물약의 재료입니다.", "들에서 캐거나 밭에서 기릅니다."],
 	&"wild_poison": ["독 물약의 재료입니다.", "독 물약은 {herbalist}만 만듭니다."],
@@ -710,7 +710,18 @@ const STATION_PROMPT: String = "제작 · %s"
 
 ## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
 static func station_prompt(kind: StringName, repairs: int = 0) -> String:
-	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (" · 고칠 것 %d" % repairs if repairs > 0 and kind == Crafting.ANVIL else "")
+	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (to_mend(repairs) if kind == Crafting.ANVIL else "")
+
+
+## The way to map `to`. `repairs`: as station_prompt's, told before a dungeon: gear is mended up here (docs/design/gear.md, ○). It holds nobody back.
+static func way_prompt(to: int, repairs: int = 0) -> String:
+	if to == Config.MAP_SURFACE:
+		return "지상으로"
+	return ("타락한 던전으로" if to == Config.MAP_DUNGEON2 else "던전으로") + to_mend(repairs)
+
+
+static func to_mend(repairs: int) -> String:
+	return " · 고칠 것 %d" % repairs if repairs > 0 else ""
 
 
 ## The next step's words with the facts they name.
@@ -877,7 +888,8 @@ const SKILLS: Dictionary[StringName, String] = {
 }
 
 ## The choice skills' (slot 3, Config.CHOICE_ROWS; PROVISIONAL, docs/design/combat.md §3: every name is a working one).
-const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 검", &"upheaval": "대지 융기"}
+const CHOICE_SKILLS: Dictionary[StringName, String] = {&"judgement": "심판의 검", &"upheaval": "대지 융기", &"spirit_herd": "숲의 영혼들",
+	&"night_forest": "하룻밤 숲"}
 
 ## 2-3: what the HUD says over the skill row when a skill key is refused (Skills.WHY_* and the throw's Potions.WHY_*; the two that
 ## share a string with a Skills one, full hp and no arena, are the Skills keys). Skills.WHY_RESOURCE names the class meter (RESOURCES:
@@ -1232,6 +1244,8 @@ const SKILL_INFO: Dictionary[StringName, String] = {
 const CHOICE_INFO: Dictionary[StringName, String] = {
 	&"judgement": "마우스 자리에 빛의 검이 떨어져 피해 {damage}, 맞은 적을 밀치고 {taunt_ticks} 동안 나에게 끌어옵니다.",
 	&"upheaval": "앞으로 {reach_px}까지 바위가 솟아 피해 {damage}, 적을 밀쳐 냅니다. 땅에 박힌 뿌리는 뽑힙니다.",
+	&"spirit_herd": "숲의 짐승들이 앞으로 {reach_px}을 달려 피해 {damage}, 지나간 자리의 적을 양옆으로 밀어냅니다.",
+	&"night_forest": "마우스 자리에 숲이 돋아 피해 {damage}, 뿌리가 감긴 적은 {slow_ticks} 동안 {slow_pct}% 느려집니다.",
 }
 ## How each class meter fills, on its signature's card (Config "M9a 자원"; {per} = the miner's rate; the paladin's and the cleric's "만큼" is
 ## their rate of 1 a HP, which tests/test_text.gd holds them to). The herbalist's is the healing herb he carries.

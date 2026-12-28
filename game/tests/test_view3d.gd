@@ -8,6 +8,7 @@ extends "res://tests/base_test.gd"
 func run() -> Array[String]:
 	_check_ground()
 	_check_meshes()
+	_check_places()
 	Village.new_kind = Village.Kind.OAK  # the runner makes plain worlds
 	await _check_game()
 	Village.new_kind = Village.Kind.NONE
@@ -34,6 +35,40 @@ func _check_ground() -> void:
 				far = INF
 	check(high > 0.1 and far < 0.01, "px -> 3D -> px, and by a ray (heights to %.2f, %.4f px off)" % [high, far])
 	check_eq(g.height(corner - Vector2(Ground3D.FADE_PX + 1.0, 0.0)), 0.0, "past the village's edge it is flat")
+
+
+## Every instance uniform of a shader, its includes' too, has a place (instance_index) of its own, and what one mesh is drawn with (a card and
+## its half-clear px) agrees on them. Two on one place is no error to Godot: the later one just never arrives.
+func _check_places() -> void:
+	var shaders: Array[PackedStringArray] = [PackedStringArray(["res://view3d/card.gdshader", "res://view3d/card_soft.gdshader"])]
+	for dir: String in ["res://view3d", "res://view3d/town", "res://view3d/deep", "res://view3d/casts"]:
+		for f: String in DirAccess.get_files_at(dir):
+			if f.ends_with(".gdshader"):
+				shaders.append(PackedStringArray([dir.path_join(f)]))
+	var most: int = 0
+	for together: PackedStringArray in shaders:
+		var of: Dictionary[int, String] = {}
+		var clash: PackedStringArray = []
+		for path: String in together:
+			_places(path, of, clash, {})
+		most = maxi(most, of.size())
+		check(clash.is_empty(), "%s: two instance uniforms on one place: %s" % [" + ".join(together), ", ".join(clash)])
+	check(shaders.size() > 50 and most >= 6, "the shaders were read (%d, at most %d places)" % [shaders.size(), most])
+
+
+func _places(path: String, of: Dictionary[int, String], clash: PackedStringArray, seen: Dictionary[String, bool]) -> void:
+	if seen.has(path):
+		return
+	seen[path] = true
+	var text: String = FileAccess.get_file_as_string(path)
+	check(text != "", "%s can be read" % path)
+	for m: RegExMatch in RegEx.create_from_string("(?m)^\\s*#include\\s+\"([^\"]+)\"").search_all(text):
+		var to: String = m.get_string(1)
+		_places(to if to.begins_with("res://") else path.get_base_dir().path_join(to), of, clash, seen)
+	for m: RegExMatch in RegEx.create_from_string("(?m)^\\s*instance uniform \\w+ (\\w+)[^;/]*instance_index\\((\\d+)\\)").search_all(text):
+		var at: int = m.get_string(2).to_int()
+		if of.get_or_add(at, m.get_string(1)) != m.get_string(1):
+			clash.append("%s and %s on %d" % [of[at], m.get_string(1), at])
 
 
 func _check_meshes() -> void:
@@ -692,6 +727,17 @@ func _check_game() -> void:
 	view.cards._dress(old_altar)
 	check(view.cards._of.has(old_altar) and view.cards._of[old_altar].mesh.layers & view.altar_lamp.shadow_caster_mask == 0, "an altar that is a picture throws no shadow of its own light")
 	old_altar.free()
+	# the dark ones give off some of their own colours at night, nobody else does
+	for n: Node2D in [Heretic.new(), CreatureView.new()] as Array[Node2D]:
+		n.process_mode = Node.PROCESS_MODE_DISABLED
+		view.world.entities.add_child(n)
+		view.cards._dress(n)
+		var own: Variant = view.cards._of[n].mesh.get_instance_shader_parameter(&"own")
+		check_eq(own, Cards3D.own_light(false) if n is Heretic else null, "own light: %s" % ("a heretic" if n is Heretic else "a beast"))
+		n.free()
+	check(Cards3D.own_light(false) == Vector2(Cards3D.OWN_LIGHT, 0.0) and Cards3D.own_light(true) == Vector2(0.0, Cards3D.OWN_LIGHT), "by the night above ground, always below")
+	var glow: CliOptions = CliOptions.parse(PackedStringArray(["--test-night-glow=0.6"]))
+	check(glow.errors.is_empty() and glow.test_night_glow == 0.6 and not CliOptions.parse(PackedStringArray(["--test-night-glow=x"])).errors.is_empty(), "--test-night-glow")
 	# and aside of the middle it stays over the head, which leans outward there
 	for away: Vector2 in [Vector2(150, 0), Vector2(-100, 0), Vector2(0, -90), Vector2(0, 60)] as Array[Vector2]:
 		var feet: Vector2 = main.player.position + away
@@ -1258,6 +1304,25 @@ func _check_casts(main: Main, view: View3D) -> void:
 		a.casts.clear()
 		view.casts.follow(a, true, 0.016)
 		check(its.is_queued_for_deletion(), "%s: gone before its time, nothing of it stays" % id)
+	# the forest's roots go with the foe while that slow lasts, longer than the cast's picture
+	var held: HereticSim = a.spawn_heretic(p.sim_position + Vector2(40, 0))
+	p.action_target = held.pos
+	var wood: ChoiceCasts.Cast = a.casts.begin(Skills.NIGHT_FOREST, p, 1)
+	for i: int in wood.lands_at(0) + 1:
+		a.casts.step()
+	view.casts.follow(a, true, 0.016)
+	check_eq(view.casts._coils.size(), 1, "roots round the foe it met")
+	a.casts.clear()
+	held.pos += Vector2(16, 0)
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.size() == 1 and view.casts._coils[0].node.position.is_equal_approx(view.casts.over(held.pos)), "they walk with it")
+	held.slow_ticks = 0
+	view.casts.follow(a, true, 0.016)
+	check(view.casts._coils.is_empty(), "and let go with the slow")
+	a.heretics.erase(held)
+	for way: Array in [[Vector2(1, 0.2), RigData.Dir.EAST], [Vector2(-1, 0.2), RigData.Dir.WEST], [Vector2(0.2, -1), RigData.Dir.NORTH], [Vector2(0.2, 1), RigData.Dir.SOUTH]]:
+		var dir: Vector2 = way[0]
+		check_eq(Casts3D.way_of(dir), way[1], "the herd looks where it runs (%s)" % dir)
 	var key: InputEventAction = InputEventAction.new()
 	key.action = &"skill_3"
 	key.pressed = true

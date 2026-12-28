@@ -80,6 +80,8 @@ var dust_view: DustView
 var builds: BuildView
 ## M11b: the rare zone's picture (show_rare_zone, once the herd has placed it).
 var rare_view: RareZoneView
+## A rare creature's tracks this morning (show_tracks), beside it.
+var tracks: TracksView
 ## 2-3: the last raise being shown (null or freed: none).
 var raise_view: AltarRaise
 ## M7b: edits applied since this world was loaded. M7c: chest slot edits applied (an open chest panel redraws on them).
@@ -207,6 +209,17 @@ func show_rare_zone() -> void:
 		add_child(rare_view)
 		move_child(rare_view, decals.get_index())
 	rare_view.setup(data)
+
+
+## A rare creature's tracks (RareTracks): above the fields, below the decals.
+func show_tracks(kind: StringName, prints: Array[RareTracks.Print], plain: float) -> void:
+	if tracks == null:
+		if prints.is_empty():
+			return
+		tracks = TracksView.new()
+		add_child(tracks)
+		move_child(tracks, decals.get_index())
+	tracks.show_prints(kind, prints, plain)
 
 
 func _place_altar() -> void:
