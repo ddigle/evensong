@@ -107,6 +107,10 @@ func _check_hearth() -> void:
 	for i: int in HearthLight.UP_TICKS + 1:
 		h.step(parent, at)
 	check(h.light.energy > first and h.light.energy > HearthLight.ENERGY * 0.9 and h.light.position == at, "it comes up")
+	h.step(parent, at, 0.5)
+	check(h.light.energy < HearthLight.ENERGY * 0.6 and h.light.energy > 0.0, "at dusk half of it")
+	h.step(parent, at, 0.0)
+	check(not h.light.enabled, "by day none, like the lamps")
 	for i: int in HearthLight.OUT_TICKS + 1:
 		h.step(parent, Vector2.INF)
 	check(h.light == null and h.lit == 0.0, "the door open: out")

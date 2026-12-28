@@ -1742,7 +1742,8 @@ func _look_for_shelter() -> void:
 	if hud == null:
 		return
 	if world != null and world.lighting != null:
-		_hearth.step(world.lighting.torches, _hearth_at if player != null and world.data == player.data else Vector2.INF)
+		_hearth.step(world.lighting.torches, _hearth_at if player != null and world.data == player.data else Vector2.INF,
+			DayClock.torch_scale_at(day_clock.darkness()) if world.data.map_id == Config.MAP_SURFACE else 1.0)
 	if _ticks_run % Config.SHELTER_LOOK_TICKS != 0:
 		return
 	var now: Shelter.State = Shelter.State.NONE

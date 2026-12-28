@@ -19,8 +19,9 @@ var lit: float = 0.0
 var _clock: int = 0
 
 
-## One tick: on a shelter whose light stands at `at` (px; INF: he rests in none), among the lamps of `parent`.
-func step(parent: Node, at: Vector2) -> void:
+## One tick: on a shelter whose light stands at `at` (px; INF: he rests in none), among the lamps of `parent`. `share`: the lamps' by the hour
+## (DayClock.torch_scale_at; 1 below ground), kept to as Lighting.show_daylight does with the others.
+func step(parent: Node, at: Vector2, share: float = 1.0) -> void:
 	_clock += 1
 	if light != null and (not is_instance_valid(light) or light.get_parent() != parent):
 		if is_instance_valid(light):
@@ -41,4 +42,7 @@ func step(parent: Node, at: Vector2) -> void:
 		light.color = COLOUR
 		light.texture = TorchLight.soft_texture_for(RADIUS_PX)
 		parent.add_child(light)
-	light.energy = ENERGY * smoothstep(0.0, 1.0, lit) * (1.0 + BREATH * sin(TAU * _clock / BREATH_TICKS))
+	var own: float = ENERGY * smoothstep(0.0, 1.0, lit) * (1.0 + BREATH * sin(TAU * _clock / BREATH_TICKS))
+	light.set_meta(&"own_energy", own)
+	light.energy = own * share
+	light.enabled = share > 0.0
