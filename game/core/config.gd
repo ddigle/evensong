@@ -287,7 +287,7 @@ const INPUT_BUFFER_TICKS: int = 12
 ## slam's push). The boss and players are never pushed. 0 = off.
 const HIT_PUSH_PX: float = 4.0
 ## PROVISIONAL (docs/design/combat.md "벽에 박기"): a foe a skill pushes (not a basic hit) that something a shot stops at holds back before half of
-## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, at least 1, and it reels this long. 0 percent = off.
+## its push is thrown against it (Arena.shove): WALL_HIT_PCT percent of that blow again, rounded down, at least 1, and it reels this long. 0 percent = off.
 const WALL_HIT_PCT: int = 40
 const WALL_HIT_STUN_TICKS: int = 30
 const WALL_HIT_SHOW_PX: float = 16.0
