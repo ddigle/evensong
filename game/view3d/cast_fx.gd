@@ -13,14 +13,41 @@ const GOLD: Vector3 = Vector3(1.7, 1.15, 0.42)
 enum Mark { CIRCLE, SHOCK, CRACKS, POOL, WHEEL }
 enum Beam { PILLAR, SHAFTS, STREAK, SLASH, GLOW }
 
+## One cast's picture.
+class Show:
+	extends RefCounted
+	## Everything of it hangs on this, and goes with it.
+	var root: Node3D = Node3D.new()
+	var done: int = 0
+	var blade: MeshInstance3D
+	var ring: MeshInstance3D
+	var sky: MeshInstance3D
+	var glow: OmniLight3D
+	var rocks: Array[MeshInstance3D] = []
+	var yoke: Node3D
+	## What has struck it and was shown.
+	var seen: int = 0
+
 var ground: Ground3D
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
+## What everything made now hangs on: one node a cast, gone with it (null: this).
+var home: Node3D
 static var _mats: Dictionary[String, Material] = {}
+## One of each, however many are drawn: the flat sheets the light is on, the specks' cubes and ways of flying.
+static var _sheets: Dictionary[String, Mesh] = {}
+static var _flights: Dictionary[String, ParticleProcessMaterial] = {}
+static var _fades: CurveTexture
+
+
+func put(n: Node3D) -> void:
+	var on: Node3D = home if is_instance_valid(home) else self
+	on.add_child(n)
 
 
 ## Tween of property `path` of `of` to `to`; ease out unless `how`.
 func ease_to(of: Object, path: NodePath, to: Variant, sec: float, how: Tween.TransitionType = Tween.TRANS_CUBIC, way: Tween.EaseType = Tween.EASE_OUT) -> Tween:
-	var t: Tween = create_tween()
+	var its: Node = of as Node
+	var t: Tween = its.create_tween() if its != null else create_tween()  # it ends with what it changes
 	t.tween_property(of, path, to, sec).set_trans(how).set_ease(way)
 	return t
 
@@ -49,6 +76,7 @@ func shader(path: String) -> ShaderMaterial:
 	return _mats[path] as ShaderMaterial
 
 
+## A light in the air. The cheap picture (the Surface's) has none: what glows glows by itself.
 func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0, shadow: bool = false) -> OmniLight3D:
 	var l: OmniLight3D = OmniLight3D.new()
 	l.light_color = hue
@@ -56,8 +84,9 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 	l.omni_range = reach
 	l.omni_attenuation = 1.1
 	l.shadow_enabled = shadow
+	l.visible = not View3D.cheap()
 	l.position = at
-	add_child(l)
+	put(l)
 	if sec > 0.0:
 		ease_to(l, ^"light_energy", 0.0, sec, Tween.TRANS_QUAD, Tween.EASE_IN)
 		drop(l, sec)
@@ -67,16 +96,15 @@ func lamp(at: Vector3, hue: Color, energy: float, reach: float, sec: float = 0.0
 ## Light on the ground round world px `at`.
 func mark(kind: Mark, at: Vector2, reach: float, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	var q: PlaneMesh = PlaneMesh.new()
-	q.size = Vector2(1.0, 1.0 / Ground3D.A) * reach * 2.1  # round in the flat map's px, as the rules' circle is
-	n.mesh = q
+	n.mesh = _sheet("ground")
+	n.scale = Vector3(1.0, 1.0, 1.0 / Ground3D.A) * reach * 2.1  # round in the flat map's px, as the rules' circle is
 	n.material_override = shader(MARK)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = ground.at(at) + Vector3(0.0, 0.04, 0.0)
 	n.set_instance_shader_parameter(&"kind", kind)
 	n.set_instance_shader_parameter(&"reach", reach)
 	n.set_instance_shader_parameter(&"hue", hue)
-	add_child(n)
+	put(n)
 	n.set_instance_shader_parameter(&"mid", n.global_position)
 	return n
 
@@ -88,21 +116,38 @@ func shock(at: Vector2, reach: float, hue: Vector3, sec: float = 0.55) -> void:
 	drop(n, sec + 0.05)
 
 
+## One unit across: "ground" lies, "foot" stands on its place, "middle" stands round it, "ball" is a unit in radius.
+static func _sheet(which: String) -> Mesh:
+	if not _sheets.has(which):
+		if which == "ground":
+			var flat: PlaneMesh = PlaneMesh.new()
+			flat.size = Vector2.ONE
+			_sheets[which] = flat
+		elif which == "ball":
+			var ball: SphereMesh = SphereMesh.new()
+			ball.radius = 1.0
+			ball.height = 2.0
+			_sheets[which] = ball
+		else:
+			var q: QuadMesh = QuadMesh.new()
+			q.size = Vector2.ONE
+			q.center_offset = Vector3(0.0, 0.5 if which == "foot" else 0.0, 0.0)
+			_sheets[which] = q
+	return _sheets[which]
+
+
 ## Upright light with its foot at `foot`.
 func beam(kind: Beam, foot: Vector3, size: Vector2, hue: Vector3) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	var q: QuadMesh = QuadMesh.new()
-	q.size = size
-	if kind != Beam.SLASH and kind != Beam.GLOW:
-		q.center_offset = Vector3(0.0, size.y / 2.0, 0.0)
-	n.mesh = q
+	n.mesh = _sheet("middle" if kind == Beam.SLASH or kind == Beam.GLOW else "foot")
+	n.scale = Vector3(size.x, size.y, 1.0)
 	n.material_override = shader(BEAM)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = foot
 	n.set_instance_shader_parameter(&"kind", kind)
 	n.set_instance_shader_parameter(&"size", size)
 	n.set_instance_shader_parameter(&"hue", hue)
-	add_child(n)
+	put(n)
 	return n
 
 
@@ -123,11 +168,37 @@ func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> G
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-14, -4, -14), Vector3(28, 24, 28))
+	var way: Vector3 = o.get("dir", Vector3.UP)
+	way = way.snappedf(0.25)  # so that there are not endlessly many
+	p.process_material = _flight(hue, way, o)
+	p.draw_pass_1 = _cube(_num(o, "size", 1.6), o.has("solid"))
+	p.position = at
+	put(p)
+	if p.one_shot:
+		p.finished.connect(p.queue_free)
+		p.restart()
+	return p
+
+
+## How specks of `hue` and `o` fly toward `way`: made once for all that fly so.
+static func _flight(hue: Color, way: Vector3, o: Dictionary) -> ParticleProcessMaterial:
+	var rest: Dictionary = o.duplicate()
+	rest.erase("dir")  # `way`, rounded
+	var key: String = "%s %s %s" % [hue, way, rest]
+	if _flights.has(key):
+		return _flights[key]
+	if _fades == null:
+		var c: Curve = Curve.new()
+		c.add_point(Vector2(0.0, 1.0))
+		c.add_point(Vector2(0.6, 0.9))
+		c.add_point(Vector2(1.0, 0.0))
+		_fades = CurveTexture.new()
+		_fades.curve = c
 	var m: ParticleProcessMaterial = ParticleProcessMaterial.new()
 	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
 	var box: Vector3 = o.get("box", Vector3(0.2, 0.2, 0.2))
 	m.emission_box_extents = box
-	m.direction = o.get("dir", Vector3.UP)
+	m.direction = way
 	m.spread = _num(o, "spread", 60.0)
 	m.initial_velocity_min = _num(o, "slow", 1.0)
 	m.initial_velocity_max = _num(o, "fast", 6.0)
@@ -139,27 +210,22 @@ func bits(at: Vector3, n: int, hue: Color, life: float, o: Dictionary = {}) -> G
 	m.radial_accel_max = _num(o, "radial", 0.0)
 	m.scale_min = 0.6
 	m.scale_max = 1.5
-	var c: Curve = Curve.new()
-	c.add_point(Vector2(0.0, 1.0))
-	c.add_point(Vector2(0.6, 0.9))
-	c.add_point(Vector2(1.0, 0.0))
-	var ct: CurveTexture = CurveTexture.new()
-	ct.curve = c
-	m.scale_curve = ct
+	m.scale_curve = _fades
 	m.color = hue
 	m.hue_variation_min = -_num(o, "vary", 0.02)
 	m.hue_variation_max = _num(o, "vary", 0.02)
-	p.process_material = m
-	var b: BoxMesh = BoxMesh.new()
-	b.size = Vector3.ONE * _num(o, "size", 1.6) * PX
-	b.material = _bit_mat(o.has("solid"))
-	p.draw_pass_1 = b
-	p.position = at
-	add_child(p)
-	if p.one_shot:
-		p.finished.connect(p.queue_free)
-		p.restart()
-	return p
+	_flights[key] = m
+	return m
+
+
+static func _cube(px: float, lit: bool) -> Mesh:
+	var key: String = "cube %.1f %s" % [px, lit]
+	if not _sheets.has(key):
+		var b: BoxMesh = BoxMesh.new()
+		b.size = Vector3.ONE * px * PX
+		b.material = _bit_mat(lit)
+		_sheets[key] = b
+	return _sheets[key]
 
 
 static func _bit_mat(lit: bool) -> StandardMaterial3D:
@@ -186,9 +252,10 @@ func solid(m: Mesh, at: Vector3, big: float = 1.0) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
 	n.mesh = m
 	n.material_override = shader(SOLID)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = at
 	n.scale = Vector3.ONE * big
-	add_child(n)
+	put(n)
 	return n
 
 
@@ -202,6 +269,15 @@ func look(n: GeometryInstance3D, glow: float, rim: Vector3 = Vector3.ZERO, tint:
 func melt(n: GeometryInstance3D, sec: float, after: float = 0.0) -> void:
 	run(n, &"gone", 0.0, 1.0, sec, after, Tween.EASE_IN)
 	drop(n, sec + after + 0.05)
+
+
+## Less of it for one who stands far off (Feel's rule).
+static func _shake(at: Vector2, much: float) -> void:
+	var v: View3D = View3D.live
+	if v == null or v.main.player == null:
+		return
+	var off: float = v.main.player.position.distance_to(at)
+	PlayerCamera.add_trauma(much * clampf(1.0 - off / Config.SHAKE_NEAR_PX, 0.0, 1.0))
 
 
 class Maker:
@@ -222,7 +298,7 @@ class Maker:
 			nrm.append(n)
 			uv2.append(Vector2(along, 0.0))
 		for h: Color in [ca, cb, cc] as Array[Color]:
-			col.append(Color(h.srgb_to_linear(), h.a))
+			col.append(Color(h.srgb_to_linear(), h.a / 2.0))  # a mesh keeps 0 to 1 only: the shader doubles it
 
 	## Round, not faceted: corners in one place share the way they face.
 	func smooth() -> void:

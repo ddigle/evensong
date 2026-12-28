@@ -25,6 +25,8 @@ class Cast:
 	var met: Dictionary[int, bool] = {}
 	## star_rain: whom each spot is for (instance ids; empty: whoever stands there).
 	var marks: PackedInt64Array = PackedInt64Array()
+	## bulwark: where it broke what flew in (for the picture).
+	var broken: PackedVector2Array = PackedVector2Array()
 
 	## The tick spot `i` comes down on.
 	func lands_at(i: int) -> int:
@@ -159,12 +161,13 @@ func _stands(foe: int) -> Vector2:
 	return Vector2.INF
 
 
-## A bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands.
+## A bolt that flies from `from` to `to` (at body height) comes in over a bulwark that stands: it breaks there.
 func stops(from: Vector2, to: Vector2) -> bool:
 	for c: Cast in list:
 		if c.skill == Skills.BULWARK and c.done == 0:
 			var mid: Vector2 = Combat.body_point(c.spots[0])
 			if from.distance_to(mid) > c.radius and to.distance_to(mid) <= c.radius:
+				c.broken.append(to)
 				return true
 	return false
 
@@ -206,6 +209,7 @@ func _heal(c: Cast, players: Array[Player]) -> void:
 			a.add_burst(Arena.BurstKind.HEAL, p.sim_position, Config.SKILL_HEAL_SHOW_RADIUS_PX, p.get_instance_id(), c.owner_id)
 
 
+## It comes down though its caster is down by now, as an arrow in the air does (whoever is hit does not turn to one that is down).
 func _land(c: Cast, at: Vector2) -> void:
 	var a: Arena = _arena.get_ref()
 	var only: int = c.marks[c.done - 1] if not c.marks.is_empty() else 0
@@ -218,7 +222,7 @@ func _land(c: Cast, at: Vector2) -> void:
 	var foes: int = c.hits - was
 	for q: CreatureSim in a.hunted():
 		if q.alive() and (q.get_instance_id() == only if only != 0 else a.creature_in_circle(at, c.radius, q)) \
-				and a.creature_open(q, c.owner_id) and c.meets(q):
+				and c.meets(q) and a.creature_open(q, c.owner_id):
 			_on_creature(c, at, q)
 	if a.boss != null:
 		if a.boss.sim != null and (a.boss.sim.get_instance_id() == only and a.boss.sim.open_to_hits() if only != 0 else a.boss.in_circle(at, c.radius)) \
@@ -228,7 +232,7 @@ func _land(c: Cast, at: Vector2) -> void:
 		if c.skill == Skills.UPHEAVAL:
 			for i: int in a.boss.pillars_in_circle(at, c.radius):
 				if c.meets(a.boss.pillars[i]):
-					a.boss.blow(i, c.owner_id, true)
+					a.boss.blow(i, c.owner_id, BossFight.miner_blow(Creatures.player_of(c.owner_id), &""))
 	if c.skill == Skills.EVENING_BELL:
 		a.douse_fires(at, c.radius, c.owner_id)
 		a.cleanse_pools(at, c.radius, c.owner_id)
@@ -251,7 +255,7 @@ func _on_heretic(c: Cast, at: Vector2, h: HereticSim) -> void:
 		a.add_burst(Arena.BurstKind.ROOT_DUG, h.pos, float(Config.TILE), 0, c.owner_id)
 		a.count("roots_dug")
 	var leaves: bool = h.state == HereticSim.State.RETURN  # the taunt's rule: one that walks home does not turn
-	a.hit_heretic(h, h.num_i("dig_damage") if digs else c.damage, c.owner_id)
+	a.hit_heretic(h, maxi(h.num_i("dig_damage"), c.damage) if digs else c.damage, c.owner_id)
 	if not h.alive():
 		return
 	a._push(h, _away(c, at, h.pos), _throws(c))

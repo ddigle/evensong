@@ -1,13 +1,15 @@
 extends SceneTree
-## Films the choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
-##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures
+## Films the class's choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
+##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear
 ## The foes stand still and are about to strike when it comes down, so the blow shows what it does to them.
 ## Pictures: OUT/<skill>_<turn>_<ticks since the cast>.png. The turn "first" has a skill's first use in it (its stall, if any), "dark" the light
-## that goes down before the blow. The paladin does the miner's skill too: only the figure is another one.
+## that goes down before the blow. They are kept in memory and written when the turn is over, and the frame after each is not counted.
 
-const AGES: PackedInt32Array = [8, 22, 29, 31, 34, 40, 52, 75]
-const TURNS: Array[Array] = [[&"judgement", "first"], [&"judgement", "day"], [&"judgement", "dark"], [&"upheaval", "first"], [&"upheaval", "day"],
-	[&"judgement", "night"], [&"judgement", "night_dark"], [&"upheaval", "night"]]
+## Ticks after its last blow, when a picture is taken too.
+const AFTER: PackedInt32Array = [4, 10, 22, 45, 70]
+const TURNS: PackedStringArray = ["first", "day", "night"]
+## Only the sword takes the light away.
+const DARK: PackedStringArray = ["dark", "night_dark"]
 
 var _main: Main
 
@@ -28,21 +30,21 @@ func _go() -> void:
 	_main.camera.follow()
 	for i: int in 60:
 		await process_frame
-	for turn: Array in TURNS:
-		var skill: StringName = turn[0]
-		var name: String = turn[1]
-		await _turn(skill, name)
+	for skill: StringName in Skills.choices(_main.player.class_id()):
+		for name: String in TURNS + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
+			await _turn(skill, name)
 	quit()
 
 
 func _turn(skill: StringName, name: String) -> void:
 	var p: Player = _main.player
 	var a: Arena = _main.arenas[_main.current_map]
-	var points: bool = Skills.at_point(skill)
+	var points: bool = Skills.num_f(skill, "reach_px") <= 0.0
+	var reach: float = 0.0 if not Skills.at_point(skill) and points else 36.0 if skill == Skills.ROSE_WINDOW else 80.0 if points else 96.0
 	CliOptions.current().test_choice_dark = name.ends_with("dark")
 	_main.day_clock.ticks = Config.DAY_TICKS + Config.NIGHT_TICKS / 2 if name.begins_with("night") else Config.DAY_TICKS / 2
 	p.skills.choice = skill
-	var to: Vector2 = p.sim_position + Vector2(80 if points else 96, 0)
+	var to: Vector2 = p.sim_position + Vector2(reach, 0)
 	p.test_aim = to - p.sim_position
 	for off: Vector2 in ([Vector2(-20, -8), Vector2(18, 6), Vector2(2, 20), Vector2(4, -24), Vector2(50, 0)] if points \
 			else [Vector2(-62, 2), Vector2(-40, -4), Vector2(-16, 4), Vector2(2, -2), Vector2(-30, 44)]) as Array[Vector2]:
@@ -51,6 +53,10 @@ func _turn(skill: StringName, name: String) -> void:
 		_hold(a)
 		await process_frame
 	p.skills.start_cooldown(Skills.Slot.CHOICE, 0)
+	p.vitals.hp = 40 if skill == Skills.ROSE_WINDOW else p.vitals.hp  # he stands in its light
+	if skill == Skills.STAR_RAIN:
+		for h: HereticSim in a.heretics:
+			a.casts.note(p.get_instance_id(), h)
 	Input.action_press(&"skill_3")
 	await physics_frame
 	await physics_frame
@@ -64,29 +70,76 @@ func _turn(skill: StringName, name: String) -> void:
 
 func _film(a: Arena, name: String) -> void:
 	var left: int = 0
+	var ages: PackedInt32Array = []
 	var hit: int = a.stats.get("cast_hits", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
+	var shots: Dictionary[String, Image] = {}
+	var taken: bool = false  # in the frame before
+	var begun: bool = false
+	var from: int = Engine.get_physics_frames()
 	for i: int in 900:
 		await process_frame
 		var now: int = Time.get_ticks_usec()
-		ms.append((now - last) / 1000.0)
+		if not taken:
+			ms.append((now - last) / 1000.0)
+		taken = false
 		last = now
+		begun = begun or not a.casts.list.is_empty()
+		if a.casts.list.is_empty() and (begun or Engine.get_physics_frames() > from + 60):
+			break
 		_hold(a)
-		if left < AGES.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= AGES[left]:
+		if ages.is_empty() and begun:
+			ages = _ages(a.casts.list[0])
+		if begun and a.casts.list[0].skill == Skills.BULWARK and a.casts.list[0].age % 40 == 30 and a.bolts.is_empty() and a.casts.list[0].done == 0:
+			_shoot(a, a.casts.list[0])
+		if left < ages.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= ages[left]:
 			var age: int = a.casts.list[0].age
 			if View3D.live != null:
 				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png("%s/%s_%02d.png" % [OS.get_environment("OUT"), name, age])
-			last = Time.get_ticks_usec()  # the saving is not the game's
-			while left < AGES.size() and AGES[left] <= age:
+				shots["%s/%s_%02d.png" % [OS.get_environment("OUT"), name, age]] = root.get_texture().get_image()
+				taken = true
+			while left < ages.size() and ages[left] <= age:
 				left += 1
-		if left == AGES.size():
+		if begun and left == ages.size():
 			break
+	for path: String in shots:
+		shots[path].save_png(path)
+	if not begun:
+		print("FILM %s: no cast" % name)
+		return
 	ms.sort()
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
 		print("FILM %s hits=%d frames=%d max=%.1f ms second=%.1f ms mid=%.1f ms" % [name, hits - hit, ms.size(), ms[-1], ms[-2], ms[ms.size() / 2]])
+
+
+## When cast `c` is looked at: early, half way to a late blow, round its first blow and after its last.
+static func _ages(c: ChoiceCasts.Cast) -> PackedInt32Array:
+	var first: int = c.lands_at(0)
+	var last: int = c.lands_at(c.spots.size() - 1)
+	var out: PackedInt32Array = [mini(8, first)]
+	for t: int in ([first / 2] if first > 60 else []) + [first - 1, first + 1, first + 4, first + 10]:
+		if t > out[-1]:
+			out.append(t)
+	for t: int in AFTER:
+		if last + t > out[-1]:
+			out.append(last + t)
+	return out
+
+
+## Bolts from two sides at the bulwark.
+static func _shoot(a: Arena, c: ChoiceCasts.Cast) -> void:
+	for way: Vector2 in [Vector2.LEFT, Vector2(0.6, 0.8)] as Array[Vector2]:
+		var b: BossFight.Bolt = BossFight.Bolt.new()
+		b.id = 9000 + c.age + a.bolts.size()
+		b.origin = Combat.body_point(c.spots[0]) - way * 110.0
+		b.pos = b.origin
+		b.dir = way
+		b.speed = 200.0
+		b.left = 90
+		b.damage = 1
+		a.bolts.append(b)
 
 
 ## Till the first blow the foes are kept on their spots with their arms raised.

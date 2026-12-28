@@ -1,5 +1,5 @@
 class_name Casts3D
-extends CastFx
+extends CastScenes
 ## The choice skills (key 3) in 3D: looks at the arena's casts (ChoiceCasts) and shows each from the tick it began; what comes down comes down
 ## when the rules say so (Cast.done), so a blow is felt where and when it is seen. View only.
 
@@ -9,11 +9,7 @@ const SWORD: PackedStringArray = [
 	"...bww", "....bw", "....bw", ".....w", ".....w"]
 const SWORD_HUES: Dictionary = {"g": Color(0.86, 0.6, 0.2, 0.5), "G": Color(1.0, 0.82, 0.4, 0.8), "k": Color(0.42, 0.26, 0.16, 0.0), "K": Color(0.55, 0.36, 0.2, 0.0),
 	"R": Color(1.0, 0.95, 0.8, 1.6), "b": Color(0.72, 0.76, 0.84, 0.5), "w": Color(1.0, 0.97, 0.88, 1.2)}
-const AMBER: Vector3 = Vector3(1.9, 0.85, 0.25)
-const SILVER: Vector3 = Vector3(0.62, 1.25, 1.0)
 const LEAF: Vector3 = Vector3(0.65, 1.3, 0.45)
-const FLOWER: PackedStringArray = [".p.p.", "ppypp", ".pyp.", "..s..", ".ss..", "..s.."]
-const PETALS: Array[Color] = [Color(1.0, 0.62, 0.7, 0.6), Color(1.0, 0.95, 0.9, 0.7), Color(1.0, 0.85, 0.35, 0.7)]
 ## The herd: its kinds, how far behind the first (units), how far off the line (a share of the half width) and how big.
 const HERD: Array[Array] = [[&"silver_stag", 0.0, 0.0, 1.5], [&"deer", 1.2, -0.75, 1.15], [&"deer", 1.6, 0.7, 1.15], [&"lamp_fox", 0.7, 0.35, 1.1],
 	[&"hare", 0.9, -0.4, 1.2]]
@@ -27,21 +23,13 @@ const FALLS: float = 0.1
 const SHAKE_SWORD: float = 0.8
 const SHAKE_ROCK: float = 0.18
 const SHAKE_LAST: float = 0.4
-## PROVISIONAL (○ combat.md §3, to compare): how much of the sun's and the sky's light goes before the sword lands, and in how long (s). The
+## PROVISIONAL (○ combat.md §3 "30%까지", to compare): how much of the sun's and the sky's light goes before the sword lands (30% of it is
+## left), in how long and how long it stays so (s): the design's 0.3 s before the blow, and a little. The
 ## warnings on the ground have no light of their own to lose (signs.gdshader), so they stand out the more.
-const DARKEST: float = 0.3
-const DARK_SEC: float = 0.3
+const DARKEST: float = 0.7
+const DARK_SEC: float = 0.15
+const DARK_STAYS: float = 0.2
 const SPIRES: int = 6
-
-## One cast's picture.
-class Show:
-	extends RefCounted
-	var done: int = 0
-	var blade: MeshInstance3D
-	var ring: MeshInstance3D
-	var sky: MeshInstance3D
-	var glow: OmniLight3D
-	var rocks: Array[MeshInstance3D] = []
 
 ## How much of the light is gone now (View3D takes it off).
 var dark: float = 0.0
@@ -50,7 +38,6 @@ var _shows: Dictionary[int, Show] = {}
 var _warm: bool = false
 static var _sword: ArrayMesh
 static var _spires: Array[ArrayMesh] = []
-static var _flowers: Array[ArrayMesh] = []
 
 
 func setup(p_ground: Ground3D) -> void:
@@ -68,6 +55,7 @@ func ready_all() -> void:
 	var one: Array[Node3D] = [mark(Mark.CIRCLE, at, 0.1, Vector3.ZERO), beam(Beam.PILLAR, over(at), Vector2(0.1, 0.1), Vector3.ZERO),
 		solid(_sword, over(at, -1.0), 0.02), solid(_spires[0], over(at, -1.0), 0.02), bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1}),
 		bits(over(at, -1.0), 2, Color.BLACK, 0.2, {"size": 0.1, "solid": true, "box": Vector3.ONE * 0.1})]
+	one.append_array(ready_scenes())
 	for n: Node3D in one:
 		drop(n, 0.5)
 
@@ -84,6 +72,7 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 			_go(c)
 	for id: int in _shows.keys():
 		if not on.has(id):
+			_shows[id].root.queue_free()  # over, or gone before its time (another map, a fight that ended)
 			_shows.erase(id)
 			_dark_to = 0.0
 
@@ -91,13 +80,20 @@ func follow(a: Arena, open: bool, delta: float) -> void:
 func _go(c: ChoiceCasts.Cast) -> void:
 	if not _shows.has(c.id):
 		_shows[c.id] = Show.new()
-		if c.skill == Skills.JUDGEMENT:
-			_hang(c, _shows[c.id])
-		elif c.skill == Skills.SPIRIT_HERD:
-			_run_out(c)
-		elif c.skill == Skills.NIGHT_FOREST:
-			_sprout(c)
+		add_child(_shows[c.id].root)
+		home = _shows[c.id].root
+		match c.skill:
+			Skills.JUDGEMENT: _hang(c, _shows[c.id])
+			Skills.SPIRIT_HERD: _run_out(c)
+			Skills.NIGHT_FOREST: _sprout(c)
+			Skills.BULWARK: bulwark_up(c, _shows[c.id])
+			Skills.STAR_RAIN: stars_out(c, _shows[c.id])
+			Skills.EVENING_BELL: bell_down(c, _shows[c.id])
+			Skills.ROSE_WINDOW: window_opens(c, _shows[c.id])
+			Skills.BRIGHT_VEIN: vein_runs(c, _shows[c.id])
+			Skills.MOON_CAPS: caps_thrown(c, _shows[c.id])
 	var s: Show = _shows[c.id]
+	home = s.root
 	while s.done < c.done:
 		s.done += 1
 		match c.skill:
@@ -105,9 +101,20 @@ func _go(c: ChoiceCasts.Cast) -> void:
 			Skills.UPHEAVAL: _rise(c, s)
 			Skills.SPIRIT_HERD: _pass(c, s)
 			Skills.NIGHT_FOREST: _bloom_out(c)
+			Skills.BULWARK: bulwark_flung(c, s)
+			Skills.STAR_RAIN: star_lands(c, s)
+			Skills.EVENING_BELL: bell_tolls(c, s)
+			Skills.ROSE_WINDOW: window_breaks(c, s)
+			Skills.BRIGHT_VEIN: vein_breaks(c, s)
+			Skills.MOON_CAPS: caps_up(c, s)
+	if c.skill == Skills.STAR_RAIN:
+		stars_wait(c, s)
+	elif c.skill == Skills.BULWARK:
+		bulwark_struck(c, s)
+	home = null
 	if c.skill == Skills.JUDGEMENT and s.done == 0:
 		var left: float = float(c.lands_at(0) - c.age) / Config.NET_TICK_RATE
-		if left <= DARK_SEC and CliOptions.current().test_choice_dark:
+		if left <= DARK_SEC + DARK_STAYS and CliOptions.current().test_choice_dark:
 			_dark_to = DARKEST
 		var down: float = clampf(1.0 - left / FALLS, 0.0, 1.0)
 		s.blade.position.y = over(c.spots[0]).y + lerpf(HANGS + 0.8 * minf(c.age / 12.0, 1.0), -DEEP * 0.5, down * down)
@@ -187,8 +194,10 @@ func _rise(c: ChoiceCasts.Cast, s: Show) -> void:
 		s.glow = lamp(over(at, 0.8), Color(1.0, 0.6, 0.25), 7.0, 5.0)
 	s.glow.position = over(at, 0.8)  # one light that runs with them
 	bits(over(at, 0.2), 14, EARTH, 0.7, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.5, "spread": 45.0, "g": -16.0, "size": 2.6, "solid": true})
-	bits(over(at, 0.2), 9, Color(3.0, 1.2, 0.3), 0.6, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.0, "spread": 40.0})
-	dust(over(at, 0.1), 8, Vector3(0.7, 0.05, 0.5))
+	if not View3D.cheap():
+		bits(over(at, 0.2), 9, Color(3.0, 1.2, 0.3), 0.6, {"box": Vector3(0.5, 0.1, 0.4), "slow": 2.0, "fast": 6.0, "spread": 40.0})
+	if last:
+		dust(over(at, 0.1), 20, Vector3(1.0, 0.05, 0.7))
 	_shake(at, SHAKE_LAST if last else SHAKE_ROCK)
 	if not last:
 		return
@@ -227,7 +236,7 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 	n.set_instance_shader_parameter(&"hue", SILVER * 0.8)
 	n.set_instance_shader_parameter(&"flip", turn < 0.0)
 	n.set_instance_shader_parameter(&"there", 0.0)
-	add_child(n)
+	put(n)
 	var trail: GPUParticles3D = bits(over(c.from, 0.5), int(26 * big), Color(0.7, 1.9, 1.5), 0.5, {"stay": true, "burst": 0.0, "g": 0.4, "slow": 0.0, "fast": 0.7,
 		"box": Vector3(0.5, 0.4, 0.1) * big})
 	var glow: OmniLight3D = lamp(over(c.from, 1.2), Color(0.55, 1.0, 0.82), 2.6, 4.5) if off == 0.0 else null
@@ -245,7 +254,7 @@ func _spirit(c: ChoiceCasts.Cast, kind: StringName, behind: float, off: float, b
 		n.set_instance_shader_parameter(&"cell", Vector4(float(int(gone / 16.0) % CreatureSim.WALK_FRAMES) * cell.x, cell.y, cell.x, cell.y))
 		n.set_instance_shader_parameter(&"there", clampf((along + 24.0) / 24.0, 0.0, 1.0) * clampf((far + 14.0 - along) / 24.0, 0.0, 1.0))
 	run_.call(0.0)
-	var t: Tween = create_tween()
+	var t: Tween = home.create_tween()  # it goes with the cast
 	t.tween_method(run_, 0.0, way + 14.0, (way + 14.0) / fast)
 	t.tween_callback(func() -> void:
 		n.queue_free()
@@ -268,9 +277,8 @@ static func _ghost(kind: StringName) -> ShaderMaterial:
 func _pass(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[s.done - 1]
 	shock(at, c.radius * PX, SILVER * 0.8, 0.35)
-	for side: float in [-1.0, 1.0] as Array[float]:
-		var out: Vector2 = c.dir.orthogonal() * side
-		bits(over(at + out * c.radius * 0.4, 0.4), 8, Color(1.0, 2.4, 1.9), 0.5, {"dir": Vector3(out.x, 0.6, out.y), "slow": 1.5, "fast": 5.0, "spread": 35.0})
+	var out: Vector2 = c.dir.orthogonal() * (1.0 if s.done % 2 == 0 else -1.0)  # one side after the other: half the specks to fly
+	bits(over(at + out * c.radius * 0.4, 0.4), 12, Color(1.0, 2.4, 1.9), 0.5, {"dir": Vector3(out.x, 0.6, out.y), "slow": 1.5, "fast": 5.0, "spread": 35.0})
 	_shake(at, SHAKE_ROCK * 0.7)
 
 
@@ -302,7 +310,7 @@ func _bloom_out(c: ChoiceCasts.Cast) -> void:
 	tree.mesh = Solids3D.mesh(&"tree_3")
 	tree.position = over(at)
 	tree.scale = Vector3.ONE * 0.02
-	add_child(tree)
+	put(tree)
 	ease_to(tree, ^"scale", Vector3.ONE * 1.25, 0.22, Tween.TRANS_BACK)
 	ease_to(tree, ^"rotation:y", 0.8, 0.9)
 	var shrink: Tween = tree.create_tween()
@@ -316,7 +324,7 @@ func _bloom_out(c: ChoiceCasts.Cast) -> void:
 		var many: int = 5 + i * 4
 		for j: int in many:
 			var a: float = TAU * j / many + rng.randf() * 0.4
-			var f: MeshInstance3D = solid(_flower(i), over(beside(at, Vector2(cos(a), sin(a)) * wide * (0.35 + 0.28 * i) * rng.randf_range(0.9, 1.05))), 0.01)
+			var f: MeshInstance3D = solid(flower_mesh(i), over(beside(at, Vector2(cos(a), sin(a)) * wide * (0.35 + 0.28 * i) * rng.randf_range(0.9, 1.05))), 0.01)
 			look(f, 1.0)
 			ease_to(f, ^"scale", Vector3.ONE * rng.randf_range(0.7, 1.0), 0.3, Tween.TRANS_BACK)
 			melt(f, 0.5, 0.8 + rng.randf() * 0.3)
@@ -328,12 +336,6 @@ func _bloom_out(c: ChoiceCasts.Cast) -> void:
 	for h: HereticSim in a_.heretics:
 		if h.alive() and c.met.has(h.get_instance_id()):
 			_bind(at, h.pos)
-
-
-static func _flower(i: int) -> ArrayMesh:
-	while _flowers.size() < PETALS.size():
-		_flowers.append(voxels(FLOWER, {"p": PETALS[_flowers.size()], "y": Color(1.0, 0.75, 0.3, 1.6), "s": Color(0.45, 0.6, 0.25, 0.3)}, 1.0))
-	return _flowers[i % _flowers.size()]
 
 
 func _root(at: Vector2, off: Vector2, sec: float) -> void:
@@ -363,12 +365,3 @@ func _grow(pts: PackedVector3Array, thick: float, sec: float) -> void:
 	run(v, &"grown", 0.0, 1.0, sec)
 	run(v, &"gone", 0.0, 1.0, 0.4, sec + 0.9)
 	drop(v, sec + 1.35)
-
-
-## Less of it for one who stands far off (Feel's rule).
-static func _shake(at: Vector2, much: float) -> void:
-	var v: View3D = View3D.live
-	if v == null or v.main.player == null:
-		return
-	var off: float = v.main.player.position.distance_to(at)
-	PlayerCamera.add_trauma(much * clampf(1.0 - off / Config.SHAKE_NEAR_PX, 0.0, 1.0))

@@ -125,16 +125,13 @@ static func seconds(ticks: int) -> float:
 
 func _dome(at: Vector3, reach: float) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	var ball: SphereMesh = SphereMesh.new()
-	ball.radius = reach
-	ball.height = reach * 2.0
-	n.mesh = ball
+	n.mesh = _sheet("ball")
 	n.material_override = shader(DOME)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = at
-	n.scale.z = 1.0 / Ground3D.A  # its foot is the rules' circle
+	n.scale = Vector3(1.0, 1.0, 1.0 / Ground3D.A) * reach  # its foot is the rules' circle
 	n.set_instance_shader_parameter(&"hue", GOLD * 0.5)
-	add_child(n)
+	put(n)
 	return n
 
 
@@ -142,15 +139,15 @@ func _dome(at: Vector3, reach: float) -> MeshInstance3D:
 func bulwark_up(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var wide: float = c.radius * PX
-	s.ring = keep(s, mark(Mark.WHEEL, at, wide, GOLD * 0.6)) as MeshInstance3D
+	s.ring = mark(Mark.WHEEL, at, wide, GOLD * 0.6)
 	run(s.ring, &"grow", 0.0, 1.0, 0.3)
 	run(s.ring, &"turn", 0.0, 1.6, seconds(c.delay))
-	s.glow = keep(s, lamp(over(at, 2.0), Color(1.0, 0.84, 0.5), 0.0, 8.0)) as OmniLight3D
+	s.glow = lamp(over(at, 2.0), Color(1.0, 0.84, 0.5), 0.0, 8.0)
 	ease_to(s.glow, ^"light_energy", 2.4, 0.4)
 	for i: int in SHIELDS:
 		var a: float = TAU * i / SHIELDS
 		var foot: Vector3 = over(beside(at, Vector2(cos(a), sin(a) / Ground3D.A) * wide * 0.93))
-		var n: MeshInstance3D = keep(s, solid(shield_mesh(), foot + Vector3(0.0, -2.2, 0.0), 1.1)) as MeshInstance3D
+		var n: MeshInstance3D = solid(shield_mesh(), foot + Vector3(0.0, -2.2, 0.0), 1.1)
 		n.rotation.y = PI / 2.0 - a
 		look(n, 0.7, GOLD * 0.35)
 		n.set_instance_shader_parameter(&"grain", 0.1)
@@ -159,7 +156,7 @@ func bulwark_up(c: ChoiceCasts.Cast, s: Show) -> void:
 		t.tween_interval(i * 0.02)
 		t.tween_property(n, ^"position:y", foot.y + 0.1, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	dust(over(at, 0.1), 20, Vector3(wide, 0.05, wide))
-	s.sky = keep(s, _dome(over(at), wide)) as MeshInstance3D
+	s.sky = _dome(over(at), wide)
 	run(s.sky, &"there", 0.0, 1.0, 0.3, 0.12)
 	_shake(at, SHAKE_MIDDLE)
 
@@ -206,13 +203,13 @@ func bulwark_flung(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## An arrow of light goes up, and a star comes out over each of his foes.
 func stars_out(c: ChoiceCasts.Cast, s: Show) -> void:
-	var up: MeshInstance3D = keep(s, beam(Beam.STREAK, over(c.from, 1.4), Vector2(0.4, 4.0), SILVER * 1.6)) as MeshInstance3D
+	var up: MeshInstance3D = beam(Beam.STREAK, over(c.from, 1.4), Vector2(0.4, 4.0), SILVER * 1.6)
 	up.rotation.z = PI - 0.12
 	ease_to(up, ^"position", over(c.from, 16.0) + Vector3(1.2, 0.0, 0.0), 0.3, Tween.TRANS_QUAD, Tween.EASE_IN)
 	drop(up, 0.32)
 	bits(over(c.from, 1.6), 20, Color(1.0, 2.2, 1.7), 0.6, {"slow": 1.0, "fast": 5.0, "spread": 25.0})
 	for i: int in c.spots.size():
-		var n: MeshInstance3D = keep(s, solid(stone_mesh(2), over(c.spots[i], STAR_HIGH), 0.02)) as MeshInstance3D
+		var n: MeshInstance3D = solid(stone_mesh(2), over(c.spots[i], STAR_HIGH), 0.02)
 		look(n, 2.2, SILVER)
 		ease_to(n, ^"scale", Vector3(1.5, 0.7, 1.5), 0.25, Tween.TRANS_BACK)
 		s.rocks.append(n)
@@ -239,7 +236,7 @@ func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
 	shock(at, 1.1, SILVER * 1.4, 0.3)
 	bits(over(at, 0.4), 14, Color(1.0, 2.4, 1.9), 0.5, {"slow": 1.5, "fast": 5.0, "spread": 60.0})
 	if s.glow == null:
-		s.glow = keep(s, lamp(over(at, 1.0), Color(0.6, 1.0, 0.85), 0.0, 4.5)) as OmniLight3D
+		s.glow = lamp(over(at, 1.0), Color(0.6, 1.0, 0.85), 0.0, 4.5)
 	s.glow.position = over(at, 1.0)  # one light that goes from star to star
 	s.glow.light_energy = 6.0
 	_shake(at, SHAKE_SMALL)
@@ -253,15 +250,15 @@ func star_lands(c: ChoiceCasts.Cast, s: Show) -> void:
 ## The bell comes down out of the sky behind him, and swings so that its tongue strikes on each toll's tick.
 func bell_down(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
-	s.ring = keep(s, mark(Mark.WHEEL, at, c.radius * PX, GOLD * 0.5)) as MeshInstance3D
+	s.ring = mark(Mark.WHEEL, at, c.radius * PX, GOLD * 0.5)
 	run(s.ring, &"grow", 0.0, 1.0, seconds(c.delay))
 	run(s.ring, &"turn", 0.0, 1.2, seconds(c.lands_at(c.spots.size() - 1)))
-	s.sky = keep(s, beam(Beam.SHAFTS, over(at) + Vector3(0, 0, -1.6), Vector2(8.0, 13.0), GOLD * 0.3)) as MeshInstance3D
+	s.sky = beam(Beam.SHAFTS, over(at) + Vector3(0, 0, -1.6), Vector2(8.0, 13.0), GOLD * 0.3)
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
-	s.glow = keep(s, lamp(over(at, 3.4), Color(1.0, 0.8, 0.46), 0.0, 10.0)) as OmniLight3D
+	s.glow = lamp(over(at, 3.4), Color(1.0, 0.8, 0.46), 0.0, 10.0)
 	ease_to(s.glow, ^"light_energy", 2.4, 0.5)
-	s.yoke = keep(s, Node3D.new()) as Node3D
-	add_child(s.yoke)
+	s.yoke = Node3D.new()
+	put(s.yoke)
 	s.yoke.position = over(at, BELL_HIGH + 5.0) + Vector3(0, 0, -1.3)
 	for m: ArrayMesh in [bell_mesh(), tongue_mesh()] as Array[ArrayMesh]:
 		var n: MeshInstance3D = solid(m, Vector3(0.0, -2.8 * BELL, 0.0), BELL)
@@ -319,28 +316,26 @@ func _flowers_of_light(at: Vector2, r: float, n: int) -> void:
 
 func _window(at: Vector3, wide: float) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	var q: QuadMesh = QuadMesh.new()
-	q.size = Vector2.ONE * wide
-	n.mesh = q
+	n.mesh = _sheet("middle")
+	n.scale = Vector3(wide, wide, 1.0)
 	n.material_override = shader(ROSE)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = at
 	n.rotation.x = -0.32  # it leans to the viewer
 	n.set_instance_shader_parameter(&"size", wide)
-	add_child(n)
+	put(n)
 	return n
 
 
 func _window_floor(at: Vector3, reach: float) -> MeshInstance3D:
 	var n: MeshInstance3D = MeshInstance3D.new()
-	var plane: PlaneMesh = PlaneMesh.new()
-	plane.size = Vector2(1.0, 1.0 / Ground3D.A) * reach * 2.1
-	n.mesh = plane
+	n.mesh = _sheet("ground")
+	n.scale = Vector3(1.0, 1.0, 1.0 / Ground3D.A) * reach * 2.1
 	n.material_override = shader(ROSE_FLOOR)
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	n.position = at
 	n.set_instance_shader_parameter(&"reach", reach)
-	add_child(n)
+	put(n)
 	n.set_instance_shader_parameter(&"mid", n.global_position)
 	return n
 
@@ -350,16 +345,16 @@ func _window_floor(at: Vector3, reach: float) -> MeshInstance3D:
 func window_opens(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var sec: float = seconds(c.delay)
-	s.blade = keep(s, _window(over(at) + WINDOW_AT, WINDOW)) as MeshInstance3D
+	s.blade = _window(over(at) + WINDOW_AT, WINDOW)
 	s.blade.set_instance_shader_parameter(&"there", WINDOW_VEIL)
 	run(s.blade, &"drawn", 0.0, 1.0, 0.4)
 	run(s.blade, &"lit", 0.0, 9.0, sec, 0.0, Tween.EASE_IN_OUT)
-	s.ring = keep(s, _window_floor(over(at, 0.05), c.radius * PX)) as MeshInstance3D
+	s.ring = _window_floor(over(at, 0.05), c.radius * PX)
 	run(s.ring, &"fall", 0.0, 1.0, 0.45)
-	s.sky = keep(s, beam(Beam.SHAFTS, over(at), Vector2(c.radius * PX * 1.8, WINDOW_AT.y + 1.0), GOLD * 0.35)) as MeshInstance3D
+	s.sky = beam(Beam.SHAFTS, over(at), Vector2(c.radius * PX * 1.8, WINDOW_AT.y + 1.0), GOLD * 0.35)
 	along(s.sky, WINDOW_AT.normalized())
 	run(s.sky, &"there", 0.0, 1.0, 0.5)
-	s.glow = keep(s, lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)) as OmniLight3D
+	s.glow = lamp(over(at, 2.0), Color(1.0, 0.72, 0.62), 0.0, 6.5)
 	ease_to(s.glow, ^"light_energy", 3.0, 0.5)
 	bits(over(c.from, 1.4), 20, Color(2.4, 1.8, 0.8), 0.7, {"slow": 1.0, "fast": 5.0, "spread": 40.0, "g": 0.0})
 
@@ -389,10 +384,10 @@ func window_breaks(c: ChoiceCasts.Cast, s: Show) -> void:
 
 ## His pick is in the ground: light runs out in its cracks.
 func vein_runs(c: ChoiceCasts.Cast, s: Show) -> void:
-	s.ring = keep(s, mark(Mark.CRACKS, c.spots[0], c.radius * PX, Vector3(0.3, 0.9, 1.0))) as MeshInstance3D
+	s.ring = mark(Mark.CRACKS, c.spots[0], c.radius * PX, Vector3(0.3, 0.9, 1.0))
 	run(s.ring, &"grow", 0.0, 1.0, seconds(c.delay))
 	shock(c.spots[0], 1.6, AMBER, 0.3)
-	s.glow = keep(s, lamp(over(c.spots[0], 1.2), Color(0.8, 0.95, 1.0), 0.0, 8.0)) as OmniLight3D
+	s.glow = lamp(over(c.spots[0], 1.2), Color(0.8, 0.95, 1.0), 0.0, 8.0)
 	ease_to(s.glow, ^"light_energy", 3.0, seconds(c.delay))
 
 
@@ -458,12 +453,12 @@ func _drawn_home(foe: Vector2, whom: int, at: Vector2) -> void:
 func caps_thrown(c: ChoiceCasts.Cast, s: Show) -> void:
 	var at: Vector2 = c.spots[0]
 	var sec: float = seconds(c.delay)
-	s.ring = keep(s, mark(Mark.POOL, at, c.radius * PX, TEAL * 0.8)) as MeshInstance3D
+	s.ring = mark(Mark.POOL, at, c.radius * PX, TEAL * 0.8)
 	run(s.ring, &"grow", 0.0, 1.0, sec)
-	s.sky = keep(s, mark(Mark.CIRCLE, at, c.radius * PX, TEAL * 0.7)) as MeshInstance3D
+	s.sky = mark(Mark.CIRCLE, at, c.radius * PX, TEAL * 0.7)
 	s.sky.set_instance_shader_parameter(&"points", 7.0)
 	run(s.sky, &"grow", 0.0, 1.0, sec)
-	var n: MeshInstance3D = keep(s, beam(Beam.GLOW, over(c.from, 1.2), Vector2(1.2, 1.2), TEAL * 1.4)) as MeshInstance3D
+	var n: MeshInstance3D = beam(Beam.GLOW, over(c.from, 1.2), Vector2(1.2, 1.2), TEAL * 1.4)
 	var from: Vector3 = over(c.from, 1.2)
 	var to: Vector3 = over(at, 0.1)
 	var fly: Callable = func(k: float) -> void: n.position = from.lerp(to, k) + Vector3(0.0, sin(k * PI) * 1.8, 0.0)
