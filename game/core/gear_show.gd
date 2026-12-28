@@ -11,10 +11,11 @@ extends Node
 ##   hammered the second press, in time
 ##   wear     the bag open on a silver armour, its card (Shift+click puts it on)
 ##   worn     the bag open, the worn gear beside it: a sword half gone, a silver armour of ice
+##   hint     beside the anvil with a sword and an armour worn down: the prompt counts them
 ##   shop     the merchant's goods in the first gear: the iron marked better, the iron sword's card
 ##   sell     an iron sword in the bag about to be sold, the first one in hand
 
-const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "shop", "sell"]
+const SHOWS: PackedStringArray = ["compare", "low", "broke", "pin", "pinned", "hammer", "hammered", "wear", "worn", "hint", "shop", "sell"]
 ## IMPL: frames before the picture (--frames) the moment comes.
 const BEFORE: int = 6
 ## IMPL: and at least this many after the start: the HUD has seen the bag as it was.
@@ -65,6 +66,9 @@ func set_up() -> void:
 			p.inventory.stack_at(p.inventory.selected).durability = 58
 			p.inventory.wear(ItemStack.new(&"armor_t2_ice", 1, 0, 100))
 			main.hud.set_open(true)
+		"hint":
+			p.inventory.stack_at(p.inventory.selected).durability = 40
+			p.inventory.armor.durability = 30
 		"low", "broke":
 			_blade = p.inventory.stack_at(p.inventory.selected)
 			_blade.durability = _blade.max_durability() / 4 + 1 if what == "low" else 1

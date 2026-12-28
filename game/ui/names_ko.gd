@@ -707,8 +707,9 @@ static func rare_zone() -> String:
 const STATION_PROMPT: String = "제작 · %s"
 
 
-static func station_prompt(kind: StringName) -> String:
-	return STATION_PROMPT % item(Crafting.station_icon(kind))
+## `repairs`: how many pieces the player has that are worth a repair there (Gear.to_repair; an anvil's alone).
+static func station_prompt(kind: StringName, repairs: int = 0) -> String:
+	return STATION_PROMPT % item(Crafting.station_icon(kind)) + (" · 고칠 것 %d" % repairs if repairs > 0 and kind == Crafting.ANVIL else "")
 
 
 ## The next step's words with the facts they name.

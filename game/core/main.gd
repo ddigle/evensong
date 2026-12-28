@@ -1349,7 +1349,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		FKey.Does.DOOR:
 			return PackedStringArray([f, "문"])
 		FKey.Does.STATION:
-			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind)])  # R82 (craft-5)
+			return PackedStringArray([f, NamesKo.station_prompt(Crafting.station_aimed(d, p.sim_position, cell).kind, Gear.to_repair(p.inventory))])  # R82 (craft-5)
 		FKey.Does.PICK_UP:
 			cell = FKey.take_cell(p, cell)  # R82 (night-1)
 			var what: String = "가방"
@@ -1389,7 +1389,7 @@ func prompt_for(p: Player) -> PackedStringArray:
 		return PackedStringArray([GameSettings.action_label(&"use_item"), NamesKo.PROMPT_DRY])  # playtest (craft-5): where F says nothing
 	var station: Crafting.StationAt = Crafting.station_for(d, p.sim_position, cell)  # playtest2 base-6: the one Tab opens, named
 	if station != null:
-		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind)])
+		return PackedStringArray([GameSettings.action_label(&"toggle_inventory"), NamesKo.station_prompt(station.kind, Gear.to_repair(p.inventory))])
 	return PackedStringArray()
 
 

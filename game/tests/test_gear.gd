@@ -48,6 +48,7 @@ func run() -> Array[String]:
 	_check_death_wear()
 	_check_compare()
 	_check_betters()
+	_check_to_repair()
 	_check_repair()
 	_check_broken()
 	await _check_main()
@@ -1040,6 +1041,25 @@ func _check_repair_twice(main: Main) -> void:
 
 
 ## Gear.betters (the merchant's gold arrow): only over what is worn or fought with, and only for one's class.
+func _check_to_repair() -> void:
+	var inv: Inventory = Inventory.new()
+	check_eq(Gear.to_repair(inv), 0, "nothing")
+	inv.slots[0] = ItemStack.new(&"sword", 1, 0)  # wears no more than a plank does
+	inv.slots[1] = ItemStack.new(&"sword_t1", 1, 0, 61)
+	inv.slots[2] = ItemStack.new(&"sword_t2_fire", 1, 0)
+	check_eq(Gear.to_repair(inv), 0, "over half, new, or never wearing: none")
+	inv.slots[1].durability = 60
+	inv.slots[20] = ItemStack.new(&"bow_t1", 1, 0, 0)
+	inv.armor = ItemStack.new(&"armor_t2", 1, 0, 65)
+	check_eq(Gear.to_repair(inv), 3, "half gone in hand's reach, broken in the bag, the armour on")
+	for kind: StringName in Crafting.STATION_OF.values():
+		check(NamesKo.station_prompt(kind, 3).contains("고칠 것 3") == (kind == Crafting.ANVIL), "%s: the anvil's alone" % kind)
+	check(not NamesKo.station_prompt(Crafting.ANVIL, 0).contains("고칠"), "nothing to mend: as before")
+	Gear.repair_on = false
+	check_eq(Gear.to_repair(inv), 0, "no repairs in this game: none")
+	Gear.repair_on = Config.GEAR_REPAIR_AT_ANVIL
+
+
 func _check_betters() -> void:
 	var inv: Inventory = Inventory.new()
 	inv.add(&"sword", 1)
@@ -1073,6 +1093,12 @@ func _check_shows() -> void:
 			"hammer", "hammered":
 				var h: Hammer = main.hud.crafting.hammer
 				check(h != null and h.blow == (Hammer.Blow.HIT if what == "hammered" else Hammer.Blow.NONE), "%s: on the panel" % what)
+			"hint":
+				check(main.hud.prompt.size() == 2 and main.hud.prompt[1] == "제작 · 모루 · 고칠 것 2", "hint: the anvil's prompt counts both: %s" % main.hud.prompt)
+				var mine: Inventory = main.player.inventory
+				mine.stack_at(mine.selected).durability = mine.stack_at(mine.selected).max_durability()
+				await _hud_looks()
+				check(main.hud.prompt[1] == "제작 · 모루 · 고칠 것 1", "hint: one mended: %s" % main.hud.prompt)
 			"worn":
 				check(main.hud.worn.visible and main.hud.worn._lines.size() >= 3, "worn: the panel is there")
 			"wear":
