@@ -101,6 +101,7 @@ test_r82.gd 66
 test_r83.gd 40
 test_r84.gd 20
 test_r85.gd 27
+test_rare_tracks.gd 1100
 test_rare_zone.gd 2064
 test_river_village.gd 13009
 test_save_corpus.gd 8236
