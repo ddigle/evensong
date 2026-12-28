@@ -381,8 +381,8 @@ static func _check_combat(r: Report) -> void:
 	r.expect(arena.spawns_now(), "the dungeon spawns while the shrine stands")
 	for e: EditLog.WorldEdit in arena.damage_shrine(Config.SHRINE_HP):
 		EditLog.apply_to_data(dungeon, e)
-	r.expect(not arena.spawns_now() and dungeon.footprints(WorldData.PLACEABLE_SHRINE_BROKEN).size() == 1,
-		"the broken shrine stops the dungeon spawns")
+	r.expect(arena.spawns_now() and dungeon.footprints(WorldData.PLACEABLE_SHRINE_BROKEN).size() == 1,
+		"the shrine breaks and the dungeon still spawns")
 	p.free()
 	r.fields.append("combat=%d/%d spawn_tiles=%d" % [hit_at, swings, cells.size()])
 

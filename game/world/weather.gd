@@ -2,7 +2,8 @@ class_name Weather
 extends RefCounted
 ## The surface's weather (12-26, an agent's idea on the person's word to go on inventing content: ○, not ●): rain, fog and wind that come and go.
 ## Pure, like Villagers: worked out from the world's seed, the day and the hour (DayClock.ticks), so nothing is stored or sent, and every machine
-## of a session has the same sky. The one rule in it: rain waters the crops (Farm.rain). The rest is seen (Weather3D, View3D) and heard (SfxScene).
+## of a session has the same sky. The rules in it: rain waters the crops (Farm.rain), and at a night's end it brings more mushrooms (WildGrowth). The
+## rest is seen (Weather3D, View3D) and heard (SfxScene).
 ##
 ## A day and night are SLOTS spells long; each is clear or has one kind in it, which comes up and is gone again before the spell ends, so no
 ## spell needs to know the one before. The first morning of a world is clear.
