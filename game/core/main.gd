@@ -2701,7 +2701,7 @@ func _note_broken(placeable: int) -> void:
 		hud.note("이단 사당이 무너졌습니다: 이 구역의 오염이 멈춥니다")
 	elif not _spread_entrance_noted:
 		_spread_entrance_noted = true
-		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈춥니다")
+		hud.note("이단의 제단이 무너졌습니다: 입구의 오염이 멈추고 이단이 뜸해집니다")
 
 
 func _on_hurt(amount: int, downed: bool, p: Player) -> void:
@@ -4265,7 +4265,7 @@ func equip_armor(slot: int, bag: bool = false) -> void:
 ## A Shift+click on armour in slot `i` of the open bag: on at once, the piece worn before in its place; what is in hand stays. Refused as the
 ## click with it in hand is (the host's SessionHost._armor). In a session only from the hotbar yet: the request carries no other slot.
 func wear_slot(i: int) -> void:
-	if player == null or not player.vitals.alive():
+	if player == null or not player.vitals.alive() or not player.gear_on:
 		return
 	if _praying_refuses("wear"):
 		return

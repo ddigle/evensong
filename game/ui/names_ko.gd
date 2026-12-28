@@ -1105,10 +1105,11 @@ static func worn_hit(of: String, amount: int, left: int, element: StringName, mo
 	return "%s %d→%d%s" % [of, amount, left, "" if why.is_empty() else " (%s)" % ", ".join(why)]
 
 
-## `other`: the first of `names` is not the weapon the panel shows (it is carried, not in use).
+## `other`: the last of `names` is not the weapon the panel shows (it is carried, not in use).
 static func worn_death(names: PackedStringArray, other: bool = false) -> String:
-	var all: String = names[0] if names.size() == 1 else josa(names[0], "과", "와") + " " + names[1]
-	return "쓰러지면 " + ("지닌 " if other else "") + "%s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
+	var last: String = ("지닌 " if other else "") + names[-1]
+	var all: String = last if names.size() == 1 else josa(names[0], "과", "와") + " " + last
+	return "쓰러지면 %s의 내구가 %d%% 줄어듭니다" % [all, Config.GEAR_DEATH_WEAR_PCT]
 
 
 ## What a piece of gear is set beside on its card (InfoCard.compare), and what changes.
