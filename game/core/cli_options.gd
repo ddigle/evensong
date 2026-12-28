@@ -95,9 +95,10 @@ extends RefCounted
 ## M9b (offline screenshot / test flag):
 ##   --test-resource=<n>          the local player's class meter starts at n (0..100, cut to its class's cap; the herbalist has
 ##                                no meter: give him healing herbs with --give)
-## M9c (a host: its members):
-##   --test-choice[=dark]         key 3 has the class's first choice skill (offline; the collection panel, K, changes it); dark: the light goes
+## combat.md §3 (offline only: a session keeps slot 3 locked):
+##   --test-choice[=dark]         key 3 has the class's first choice skill (the collection panel, K, changes it); dark: the light goes
 ##                                down for a moment before the big blow lands (to compare)
+## M9c (a host: its members):
 ##   --test-start-resource=<class>:<n>[,...]   that class's meter starts at n when it joins and when the bots start (0..100, cut to the cap): a session
 ##                                test can use a signature at once
 ## M10a (offline screenshot / test flag):

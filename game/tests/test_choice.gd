@@ -13,6 +13,7 @@ var _nodes: Array[Node] = []
 func run() -> Array[String]:
 	_check_slot()
 	_check_off_the_wire()
+	_check_numbers()
 	_check_judgement()
 	_check_upheaval()
 	_check_herd()
@@ -68,7 +69,14 @@ func _check_slot() -> void:
 
 
 ## Neither the lists whose order goes over the wire nor the kit know the choice skills.
-	# The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.
+func _check_off_the_wire() -> void:
+	for id: StringName in Config.CHOICE_ROWS:
+		check(not Skills.ALL.has(id) and not Config.SKILLS.has(id), "%s: not among the wire's skills" % id)
+	check(not NetProtocol.SKILLS_COOLDOWN_SLOTS.has(Skills.Slot.CHOICE), "slot 3's cooldown is not sent: while so, a session keeps it locked")
+
+
+## The numbers a saved world will hold (0 = none): agreed with the save format, never given to another skill.
+func _check_numbers() -> void:
 	var numbers: Dictionary[StringName, int] = {&"bulwark": 1, &"judgement": 2, &"spirit_herd": 1, &"star_rain": 2, &"evening_bell": 1,
 		&"rose_window": 2, &"upheaval": 1, &"bright_vein": 2, &"moon_caps": 1, &"night_forest": 2}
 	for c: String in Config.CHOICE_SKILLS:
@@ -76,12 +84,6 @@ func _check_slot() -> void:
 		for id: StringName in Skills.choices(c):
 			check_eq(Skills.num_i(id, "number"), numbers[id], "%s keeps its number" % id)
 			check_eq(Skills.choice_numbered(c, numbers[id]), id, "%s is found by it" % id)
-
-
-func _check_off_the_wire() -> void:
-	for id: StringName in Config.CHOICE_ROWS:
-		check(not Skills.ALL.has(id) and not Config.SKILLS.has(id), "%s: not among the wire's skills" % id)
-	check(not NetProtocol.SKILLS_COOLDOWN_SLOTS.has(Skills.Slot.CHOICE), "slot 3's cooldown is not sent: while so, a session keeps it locked")
 
 
 func _check_judgement() -> void:

@@ -1,13 +1,14 @@
 extends SceneTree
-## Films the choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
-##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures
+## Films the class's choice skills (key 3) in the running game, on foes that stand round their place, and prints how long the frames took. For list.txt:
+##   script|film.gd|--class=paladin --test-choice --test-no-spawns --test-no-creatures --weather=clear
 ## The foes stand still and are about to strike when it comes down, so the blow shows what it does to them.
 ## Pictures: OUT/<skill>_<turn>_<ticks since the cast>.png. The turn "first" has a skill's first use in it (its stall, if any), "dark" the light
-## that goes down before the blow. The paladin does the miner's skill too: only the figure is another one.
+## that goes down before the blow. They are kept in memory and written when the turn is over, and the frame after each is not counted.
 
-const AGES: PackedInt32Array = [8, 22, 29, 31, 34, 40, 52, 75]
-const TURNS: Array[Array] = [[&"judgement", "first"], [&"judgement", "day"], [&"judgement", "dark"], [&"upheaval", "first"], [&"upheaval", "day"],
-	[&"judgement", "night"], [&"judgement", "night_dark"], [&"upheaval", "night"]]
+const AGES: PackedInt32Array = [8, 22, 29, 31, 34, 40, 52, 75, 100]
+const TURNS: PackedStringArray = ["first", "day", "night"]
+## Only the sword takes the light away.
+const DARK: PackedStringArray = ["dark", "night_dark"]
 
 var _main: Main
 
@@ -28,10 +29,9 @@ func _go() -> void:
 	_main.camera.follow()
 	for i: int in 60:
 		await process_frame
-	for turn: Array in TURNS:
-		var skill: StringName = turn[0]
-		var name: String = turn[1]
-		await _turn(skill, name)
+	for skill: StringName in Skills.choices(_main.player.class_id()):
+		for name: String in TURNS + (DARK if skill == Skills.JUDGEMENT else PackedStringArray()):
+			await _turn(skill, name)
 	quit()
 
 
@@ -67,22 +67,36 @@ func _film(a: Arena, name: String) -> void:
 	var hit: int = a.stats.get("cast_hits", 0)
 	var last: int = Time.get_ticks_usec()
 	var ms: PackedFloat32Array = []
+	var shots: Dictionary[String, Image] = {}
+	var taken: bool = false  # in the frame before
+	var begun: bool = false
+	var from: int = Engine.get_physics_frames()
 	for i: int in 900:
 		await process_frame
 		var now: int = Time.get_ticks_usec()
-		ms.append((now - last) / 1000.0)
+		if not taken:
+			ms.append((now - last) / 1000.0)
+		taken = false
 		last = now
+		begun = begun or not a.casts.list.is_empty()
+		if a.casts.list.is_empty() and (begun or Engine.get_physics_frames() > from + 60):
+			break
 		_hold(a)
 		if left < AGES.size() and not a.casts.list.is_empty() and a.casts.list[0].age >= AGES[left]:
 			var age: int = a.casts.list[0].age
 			if View3D.live != null:
 				await RenderingServer.frame_post_draw
-				root.get_texture().get_image().save_png("%s/%s_%02d.png" % [OS.get_environment("OUT"), name, age])
-			last = Time.get_ticks_usec()  # the saving is not the game's
+				shots["%s/%s_%02d.png" % [OS.get_environment("OUT"), name, age]] = root.get_texture().get_image()
+				taken = true
 			while left < AGES.size() and AGES[left] <= age:
 				left += 1
 		if left == AGES.size():
 			break
+	for path: String in shots:
+		shots[path].save_png(path)
+	if not begun:
+		print("FILM %s: no cast" % name)
+		return
 	ms.sort()
 	if ms.size() > 2:
 		var hits: int = a.stats.get("cast_hits", 0)
