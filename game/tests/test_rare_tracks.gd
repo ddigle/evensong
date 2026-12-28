@@ -3,9 +3,14 @@ extends "res://tests/base_test.gd"
 
 
 func run() -> Array[String]:
-	for kind: int in Village.Kind.size():
-		for world_seed: int in [1, 2, 3]:
-			_check_prints(kind, world_seed)
+	for tier: int in Config.ALTAR_TIER_MAX + 1:
+		var some: int = 0
+		for kind: int in Village.Kind.size():
+			for world_seed: int in [1, 2, 3]:
+				some += 1 if _check_prints(kind, world_seed, tier) else 0
+		check(some >= Village.Kind.size() * 3 * 2 / 3, "tier %d: most mornings have them (%d)" % [tier, some])
+	_check_moved()
+	_check_field()
 	_check_whose()
 	_check_when()
 	_check_none()
@@ -21,26 +26,58 @@ func _land(kind: int, world_seed: int) -> WorldData:
 	return d
 
 
-## They begin outside the light, as near it as there is ground for them, lead towards the zone, and end far from it.
-func _check_prints(kind: int, world_seed: int) -> void:
+## They begin just outside the light, lead towards the zone, and end far from it. Returns whether there are any.
+func _check_prints(kind: int, world_seed: int, tier: int) -> bool:
 	var d: WorldData = _land(kind, world_seed)
-	var on: String = "village %d seed %d" % [kind, world_seed]
+	d.progress.altar_tier = tier
+	var on: String = "village %d seed %d tier %d" % [kind, world_seed, tier]
 	var p: Array[RareTracks.Print] = RareTracks.prints(d, 2)
-	check(p.size() >= RareTracks.LEAST and p.size() <= RareTracks.MOST, "%s: %d prints" % [on, p.size()])
 	if p.is_empty():
-		return
-	var light: SafeZone = SafeZone.for_world(d)
+		return false
+	check(p.size() >= RareTracks.LEAST and p.size() <= RareTracks.MOST, "%s: %d prints" % [on, p.size()])
+	_check_place(d, p, on)
 	var to: Vector2 = d.rare_zone.center_px()
-	var out: float = p[0].at.distance_to(light.center) - light.radius
-	check(out > 0.0 and out <= RareTracks.OUT_PX + RareTracks.STEP_PX, "%s: just outside the light" % on)
 	for q: RareTracks.Print in p:
 		var c: Vector2i = Vector2i((q.at / Config.TILE).floor())
 		check(d.blocked_grid()[c.y * d.size.x + c.x] == 0 and d.get_value(WorldData.Layer.VEGETATION, c) == 0 and not Village.covered(d, c), "%s: on open ground" % on)
 		check(q.way.dot((to - q.at).normalized()) > 0.9, "%s: it points to the zone" % on)
 	check(p[-1].at.distance_to(to) < p[0].at.distance_to(to), "%s: they lead there" % on)
-	check(p[-1].at.distance_to(to) > d.rare_zone.radius_px() + 8.0 * Config.TILE, "%s: the way only, not the place" % on)
-	var again: Array[RareTracks.Print] = RareTracks.prints(_land(kind, world_seed), 2)
+	var again: Array[RareTracks.Print] = RareTracks.prints(d, 2)
 	check(again.size() == p.size() and again[0].at == p[0].at, "%s: the same on every machine" % on)
+	return true
+
+
+## All of them within some seven tiles of the light, and none within eight of the zone.
+func _check_place(d: WorldData, p: Array[RareTracks.Print], on: String) -> void:
+	var light: SafeZone = SafeZone.for_world(d)
+	for q: RareTracks.Print in p:
+		var out: float = (q.at.distance_to(light.center) - light.radius) / Config.TILE
+		check(out > 0.0 and out <= (2.0 if q == p[0] else 7.0), "%s: by the light (%.1f)" % [on, out])
+		check(q.at.distance_to(d.rare_zone.center_px()) > d.rare_zone.radius_px() + 8.0 * Config.TILE, "%s: the way only, not the place" % on)
+
+
+## The altar set down nearer and nearer to the zone: they stop short of it, and at last there are none.
+func _check_moved() -> void:
+	var d: WorldData = _land(Village.Kind.NONE, 1)
+	var from: Vector2 = Vector2(d.altar_rect.position)
+	var to: Vector2 = Vector2(d.rare_zone.center)
+	var some: int = 0
+	var last: int = 0
+	for i: int in 20:
+		d.altar_rect.position = Vector2i(from.lerp(to, i / 20.0))
+		var p: Array[RareTracks.Print] = RareTracks.prints(d, 2)
+		some += 1 if not p.is_empty() else 0
+		last = p.size()
+		_check_place(d, p, "the altar moved %d of 20 of the way" % i)
+	check(some >= 4 and last == 0, "some on the way, none beside the zone: %d, %d" % [some, last])
+
+
+func _check_field() -> void:
+	var d: WorldData = _land(Village.Kind.NONE, 1)
+	for q: RareTracks.Print in RareTracks.prints(d, 2):
+		d.set_value(WorldData.Layer.FLOOR, Vector2i((q.at / Config.TILE).floor()), Terrain.SOIL)
+	for q: RareTracks.Print in RareTracks.prints(d, 2):
+		check(d.terrain_at(Vector2i((q.at / Config.TILE).floor())) != Terrain.SOIL, "none on a tilled field")
 
 
 func _check_whose() -> void:
@@ -80,7 +117,7 @@ func _check_none() -> void:
 	check(RareTracks.prints(d, 1).is_empty(), "not below ground")
 
 
-## In the game: an archer sees them in the morning, others do not; caught, they are gone.
+## In the game: everybody sees them in the morning; caught, they are gone, and with the map hidden.
 func _check_shown() -> void:
 	var main: Main = (load("res://scenes/main.tscn") as PackedScene).instantiate() as Main
 	add_node(main)
@@ -88,17 +125,19 @@ func _check_shown() -> void:
 	main.set_physics_process(false)
 	main._ticks_run = 0
 	main.day_clock.ticks = 600
-	main.player.character.class_id = "archer"
+	main.player.character.class_id = "paladin"
 	main.step_tracks()
 	var v: TracksView = main.world.tracks
-	check(v != null and v.visible and v.prints.size() >= RareTracks.LEAST, "an archer sees them")
+	check(v != null and v.visible and v.prints.size() >= RareTracks.LEAST, "a paladin sees them too")
 	if v == null:
 		return
 	check(v.get_index() > main.world.ground.get_index() and v.get_index() < main.world.entities.get_index(), "on the ground, under the characters")
-	main.player.character.class_id = "paladin"
+	main.world.visible = false
+	main._ticks_run = 7
 	main.step_tracks()
-	check(not v.visible, "no archer there: none")
-	main.player.character.class_id = "archer"
+	check(not v.visible, "the map hidden: put away at once, no old ones as it comes back")
+	main.world.visible = true
+	main._ticks_run = 0
 	main.step_tracks()
 	check(v.visible, "again")
 	main.day_clock.ticks = RareTracks.LIE_TICKS

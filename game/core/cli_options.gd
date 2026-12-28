@@ -89,8 +89,8 @@ extends RefCounted
 ##   --test-build=<x>,<y>:<wall|door|door_open|floor|lantern>[/...]   built pieces on those tiles, past the building rules
 ##   --test-shelter               a closed, lit room of 5 x 3 tiles (Shelter) on the start map, at the nearest place that takes one (out of the altar's
 ##                                light, off the stairs), the local player in it
-##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --class=archer --time=<early tick>), of
-##                                the kind lamp_fox, silver_stag or ash_owl
+##   --test-tracks[=<kind>]       the local player beside this morning's tracks of a rare creature (RareTracks; with --time=<early tick>), of the
+##                                kind lamp_fox, silver_stag or ash_owl (the other two are put in the world's collection for it: with --save saved so)
 ##   --test-greet[=stroke]        the lamp fox lives in the altar's light (VillageBeasts) and runs out to meet the local player, put outside its edge, now (by
 ##                                night: with --time=night); =stroke: he stands beside it on its seat and it is being stroked for good
 ## M8b (offline and a host: the world's shop):

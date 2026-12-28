@@ -1885,15 +1885,14 @@ func step_folk() -> void:
 		_note_waiting_plots()
 
 
-## Twice a second: this morning's tracks of a rare creature (RareTracks), while somebody who could take one is on the surface. On any machine that shows it.
+## Twice a second: this morning's tracks of a rare creature (RareTracks), on any machine that shows the surface, whoever plays there.
 func step_tracks() -> void:
-	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE or not world.visible or _ticks_run % 30 != 0:
+	if world == null or world.data == null or world.data.map_id != Config.MAP_SURFACE or world.visible and _ticks_run % 30 != 0:
 		return
 	var day: int = maxi(sky_day(), 0)
 	var plain: float = RareTracks.plain(day_clock.ticks)
-	if net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null) \
-			or not players_on(Config.MAP_SURFACE).any(func(p: Player) -> bool: return p.class_id() == Config.HUNTER_CLASS):
-		plain = 0.0
+	if not world.visible or net.role == NetSession.Role.CLIENT and (net.client == null or net.client.hour == null):
+		plain = 0.0  # hidden: put away, not to be seen for a moment on another day
 	if plain <= 0.0:
 		_tracks_for = []
 		world.show_tracks(&"", [], 0.0)

@@ -2,23 +2,25 @@ class_name RareTracks
 extends RefCounted
 ## The tracks of a rare creature (docs/design/life.md "발굴", ○): in the morning a few faint prints lie just outside the altar's light and lead off towards
 ## the rare zone, of a kind the world's collection does not hold yet: which way to go for it, without a word. They tell the way only, never the place,
-## and are gone before noon. Whether anyone here can take such a creature is the caller's to ask (Main.step_tracks).
+## and are gone before noon. Everybody sees them: an archer takes the creature, but anyone may show him the way.
 ## Pure: from the seed, the day, the clock, the collection and the map, so nothing is stored or sent and a session's machines agree by themselves.
 
 ## The rare kinds and the collection's entry each is taken for.
 const ENTRIES: Dictionary[StringName, StringName] = {&"lamp_fox": &"take_lamp_fox", &"silver_stag": &"take_silver_stag", &"ash_owl": &"take_ash_owl"}
 ## PROVISIONAL, all of these (by eye): how long in the morning they lie there and how long they take to go (ticks); how many prints at the most and at
 ## the least, how far one from the next and how far to the side of their line (px); how far outside the light the first is (px); how far round the light
-## from the straight way they may begin (radians), and how far out at the most, where houses' backs, paving, grass or trees are at its edge (px).
+## from the straight way they may begin (radians), and how far out at the most (px: a morning with no open ground there has none); how far from the
+## zone's edge they end at the least (px).
 const LIE_TICKS: int = 150 * 60
 const FADE_TICKS: int = 30 * 60
-const MOST: int = 10
-const LEAST: int = 6
-const STEP_PX: float = 9.0
+const MOST: int = 8
+const LEAST: int = 5
+const STEP_PX: float = 11.0
 const SIDE_PX: float = 2.5
 const FROM_LIGHT_PX: float = 8.0
 const ASIDE: Array[float] = [0.0, 0.12, -0.12, 0.24, -0.24, 0.4, -0.4, 0.6, -0.6]
-const OUT_PX: float = 8.0 * Config.TILE
+const OUT_PX: float = 1.0 * Config.TILE + FROM_LIGHT_PX
+const SHORT_PX: float = 8.0 * Config.TILE
 
 
 ## One print: where (px), and which way it points.
@@ -63,7 +65,7 @@ static func prints(data: WorldData, day: int) -> Array[Print]:
 	return none
 
 
-## Prints from `from` on, `way`, left and right in turn, as far as the ground is open, MOST at the most.
+## Prints from `from` on, `way`, left and right in turn, as far as the ground is open and the zone still SHORT_PX off, MOST at the most.
 static func _line(data: WorldData, from: Vector2, way: Vector2) -> Array[Print]:
 	var out: Array[Print] = []
 	for i: int in MOST:
@@ -71,13 +73,13 @@ static func _line(data: WorldData, from: Vector2, way: Vector2) -> Array[Print]:
 		p.at = (from + way * STEP_PX * i + way.orthogonal() * (SIDE_PX if i % 2 == 0 else -SIDE_PX)).round()
 		p.way = way
 		var c: Vector2i = Vector2i((p.at / Config.TILE).floor())
-		if not _takes(data, c) or data.rare_zone.has_tile(c):
+		if not _takes(data, c) or p.at.distance_to(data.rare_zone.center_px()) <= data.rare_zone.radius_px() + SHORT_PX:
 			break
 		out.append(p)
 	return out
 
 
-## Whether a print shows on tile `c`: open ground (a village's paths too), no built floor, nothing growing on it, not behind a house.
+## Whether a print shows on tile `c`: open ground (a village's paths too), no field, no built floor, nothing growing on it, not behind a house.
 static func _takes(data: WorldData, c: Vector2i) -> bool:
-	return data.in_bounds(c) and data.blocked_grid()[c.y * data.size.x + c.x] == 0 and data.get_value(WorldData.Layer.PLACEABLE, c) in [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR] \
+	return data.in_bounds(c) and data.terrain_at(c) != Terrain.SOIL and data.blocked_grid()[c.y * data.size.x + c.x] == 0 and data.get_value(WorldData.Layer.PLACEABLE, c) in [WorldData.PLACEABLE_NONE, WorldData.PLACEABLE_VILLAGE_FLOOR] \
 		and data.get_value(WorldData.Layer.VEGETATION, c) == 0 and not data.has_floor_piece(c) and not Village.covered(data, c)
